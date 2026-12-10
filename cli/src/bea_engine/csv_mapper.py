@@ -1154,7 +1154,9 @@ def parse_decimal(value: str) -> str:
     raise UsageError(f"Bad --decimal {value!r}: use 'comma' or 'point'.")
 
 
-def _refuse_surplus_fields(source: Path, line: int, headers: list[str], record: list[str]) -> None:
+def _refuse_surplus_fields(
+    source: Path, line: int, headers: list[str], record: list[str], *, headerless: bool = False
+) -> None:
     """Refuse a row carrying more fields than the header declares.
 
     Keying the row by enumerating the headers silently dropped everything past
@@ -1173,8 +1175,10 @@ def _refuse_surplus_fields(source: Path, line: int, headers: list[str], record: 
     if len(record) <= len(headers) or not any(cell.strip() for cell in record[len(headers) :]):
         return
     surplus = ", ".join(repr(cell) for cell in record[len(headers) :][:3])
+    # With no header row (`--csv header=none`) the first row sets the width.
+    declares = "the first row has" if headerless else "the header declares"
     raise UsageError(
-        f"Line {line} of {source.name} has {len(record)} fields but the header declares {len(headers)}: {surplus}.",
+        f"Line {line} of {source.name} has {len(record)} fields but {declares} {len(headers)}: {surplus}.",
         details=[
             'A value containing the delimiter must be quoted, as in "-1,234.56".',
             "If the file uses a different separator, name it with --delimiter.",
@@ -1210,7 +1214,7 @@ def _is_header_repeat(row: dict[str, str], headers: list[str]) -> bool:
 
 @contextmanager
 def open_records(
-    source: Path, *, delimiter: str | None = None, encoding: str = "utf-8", skip: int = 0
+    source: Path, *, delimiter: str | None = None, encoding: str = "utf-8", skip: int = 0, headerless: bool = False
 ) -> Iterator[tuple[list[str], Iterator[tuple[int, dict[str, str]]]]]:
     """The stripped header row, and each data row with the line it starts on.
 
@@ -1221,6 +1225,10 @@ def open_records(
     folding every later row into one field. When ``delimiter`` is omitted the
     sampled rows choose among comma, semicolon, tab, and pipe. ``skip`` drops
     that many leading records (`--csv skip=N`) before the header is read.
+
+    ``headerless`` (`--csv header=none`) reads a file with no header row: the
+    first record is the first data row, and the columns are named by position,
+    `1` to the first record's width, as the frontend's reader names them.
     """
     _refuse_utf16(source)
     delim = detect_delimiter(source, encoding=encoding, skip=skip) if delimiter is None else delimiter
@@ -1259,9 +1267,15 @@ def open_records(
         # spaces folded too: a doubled BOM or a U+200B left `Date`
         # unmatchable while the column list showed it plain (w5/531), and
         # direction marks and soft hyphens did the same (w5/716).
-        headers = [_normalize_header(cell) for cell in first or []]
+        if headerless:
+            headers = [str(position) for position in range(1, len(first or []) + 1)]
+        else:
+            headers = [_normalize_header(cell) for cell in first or []]
 
         def rows() -> Iterator[tuple[int, dict[str, str]]]:
+            if headerless and first is not None:
+                # No header row: the first record is the first transaction.
+                yield header_start, dict(zip(headers, first, strict=True))
             # `line_num` counts lines *consumed*, so after the header it names
             # the header's own line and after each record the record's last
             # line. A record therefore starts one past wherever the reader was
@@ -1270,7 +1284,7 @@ def open_records(
             start = reader.line_num + 1
             try:
                 for record in reader:
-                    _refuse_surplus_fields(source, start, headers, record)
+                    _refuse_surplus_fields(source, start, headers, record, headerless=headerless)
                     yield start, {name: record[i] if i < len(record) else "" for i, name in enumerate(headers)}
                     start = reader.line_num + 1
             except csv.Error as exc:
@@ -1501,8 +1515,11 @@ class CsvImporter:
         delimiter_source: str = "--delimiter",
         ledger: Path | None = None,
         time_per_row: bool = False,
+        headerless: bool = False,
     ) -> None:
         self._delimiter_source = delimiter_source
+        # `--csv header=none`: the mapping names columns by position (w1/540).
+        self._headerless = headerless
         # A remedy to paste names the ledger it is about (w5/838, as w5/619).
         self._bea = bea_command(ledger) if ledger is not None else "bea"
         if not _has_year_directive(date_format):
@@ -1646,6 +1663,11 @@ class CsvImporter:
         if category_header is not None:
             wanted.setdefault("category", category_header)
         for role, column in wanted.items():
+            if counts[column] == 0 and self._headerless:
+                raise UsageError(
+                    f"The mapping names column {column} for {role}, but the rows of {source.name} have "
+                    f"{len(headers)} column{'s' if len(headers) != 1 else ''}; positions count from 1."
+                )
             if counts[column] == 0:
                 other = unsplit_header(headers, self._delimiter)
                 if other is not None:
@@ -1673,6 +1695,9 @@ class CsvImporter:
                     )
                 lookalike = _lookalike_header(column, headers)
                 hint = f" Did you mean {lookalike!r}? Column names are case-sensitive." if lookalike else ""
+                if not hint and column.isdigit():
+                    # A position names a column only in a file with no header row (w1/540).
+                    hint = " To name columns by position in a file with no header row, add header=none to --csv."
                 raise UsageError(f"The mapping names column {column!r} for {role}, which {source.name} lacks.{hint}")
             if counts[column] > 1:
                 raise UsageError(
@@ -1808,10 +1833,9 @@ class CsvImporter:
         category_header = columns.get("category")
         rows: list[Any] = []
         source = Path(filepath)
-        with open_records(source, delimiter=self._delimiter, encoding=self._encoding, skip=self._skip) as (
-            headers,
-            records,
-        ):
+        with open_records(
+            source, delimiter=self._delimiter, encoding=self._encoding, skip=self._skip, headerless=self._headerless
+        ) as (headers, records):
             if category_header is None:
                 category_header = next((h for h in headers if h.casefold() == "category"), None)
             self._check_columns(source, headers, category_header)

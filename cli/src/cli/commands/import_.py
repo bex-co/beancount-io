@@ -18,7 +18,7 @@ from contextlib import contextmanager
 from enum import StrEnum
 from itertools import groupby
 from pathlib import Path
-from typing import Annotated, Any
+from typing import TYPE_CHECKING, Annotated, Any
 
 import typer
 
@@ -28,6 +28,10 @@ from cli.config import config_dir
 from cli.errors import BeaError, UsageError
 from cli.paths import expand_path, held_descriptor, is_descriptor_path
 from cli.utils import IntoPath, NonEmptyPath, atomic_write, exclusive_lock, inert_diff
+
+if TYPE_CHECKING:
+    # Imported where used at run time: the CSV mapper is not loaded for other imports.
+    from cli.csv_mapper import CsvMapping, FirstTransaction
 
 
 class Duplicates(StrEnum):
@@ -206,7 +210,7 @@ def _unread_header_hint(
     pasted command's savings rows into checking, on columns no file had
     (w5/470). The typed account is kept, and the header bea read is listed.
     """
-    from cli.csv_mapper import detect_delimiter, find_header_record, read_header, shown_header
+    from cli.csv_mapper import detect_delimiter, find_header_record, first_transaction, read_header, shown_header
 
     try:
         headers = read_header(source, delimiter=delimiter, encoding=encoding, skip=skip)
@@ -243,6 +247,11 @@ def _unread_header_hint(
     if found is not None and found[1] != skip:
         line, index = found
         return f"Line {line} of {source.name} looks like the header row. Pass --csv skip={index} to start there."
+    transaction = first_transaction(source, delimiter=used, encoding=encoding, skip=skip)
+    if transaction is not None:
+        # Not "its columns": they are the first row's values, and naming them
+        # read that row as the header and never imported it (w1/540).
+        return _no_header_advice(transaction, account, name=source.name)
     # Headers print escaped: anything normalization left unprintable must
     # still be visible enough to type back or report (w5/716).
     shown = ", ".join(shown_header(header) for header in headers) if headers else ""
@@ -251,6 +260,54 @@ def _unread_header_hint(
         f"For a CSV export whose header row bea could not read, map the columns directly.{columns} "
         "Name them with --csv date=COLUMN,amount=COLUMN,narration=COLUMN "
         f"--account {shlex.quote(account) if account else 'ACCOUNT'}."
+    )
+
+
+def _no_header_advice(transaction: FirstTransaction, account: str | None, *, name: str) -> str:
+    """That a file has no header row, its first line being a transaction, and the positional `--csv` reading it."""
+    from cli.csv_mapper import shown_header
+
+    shown = ", ".join(shown_header(cell) for cell in transaction.cells)
+    advice = (
+        f"{name} looks like it has no header row, since line {transaction.line} ({shown}) reads as a transaction, "
+        "not as column names. Map its columns by position, counting from 1: "
+        f"--csv {_shell_spec(transaction.example)} --account {shlex.quote(account) if account else 'ACCOUNT'}."
+    )
+    if transaction.narration is None:
+        advice += " Replace N with the position of the description column."
+    return advice
+
+
+def _refuse_value_named(
+    source: Path, spec: str, mapping: CsvMapping, transaction: FirstTransaction, account: str | None
+) -> None:
+    """Refuse a mapping whose columns are the cells of a first line that reads as a transaction (w1/540).
+
+    Following the old advice named the first row's values as columns: that
+    row was read as the header, and every row but it was written, with exit
+    0. The positional line names the same cells by where they stand.
+    """
+    from cli.csv_mapper import split_spec
+
+    cells = transaction.cells
+    named = {
+        role: column
+        for role, column in mapping.columns.items()
+        # A constant `currency=EUR` is no column at all.
+        if not (role == "currency" and column not in cells)
+    }
+    if not named or any(column not in cells for column in named.values()):
+        return
+    parts = []
+    for part in split_spec(spec):
+        role = part.partition("=")[0].strip()
+        parts.append(f"{role}={cells.index(named[role]) + 1}" if role in named else part.strip())
+    positional = ",".join(["header=none", *parts])
+    raise UsageError(
+        f"--csv names its columns by the cells of line {transaction.line} of {source.name}, but that line reads as "
+        "a transaction, not as a header row: read as the header, it would never be imported. Map the columns by "
+        f"position instead: --csv {_shell_spec(positional)} "
+        f"--account {shlex.quote(account) if account else 'ACCOUNT'}. Nothing was written."
     )
 
 
@@ -444,21 +501,40 @@ def _inferred_mapping(
     encoding: str = "utf-8",
     account: str | None = None,
     skip: int = 0,
+    headerless: bool = False,
 ) -> str | None:
     """A `--csv` spec read off the export's header row.
 
     `--csv auto` fails for any unreadable header. The automatic attempt falls
     back to Python importers only when no columns were recognized at all.
+    A file with no header row (`headerless`, or a first line that reads as a
+    transaction) has no names to read: positions are offered, never guessed
+    into a write.
     """
     from cli.csv_mapper import (
         detect_delimiter,
         direction_word_columns,
         find_header_record,
+        first_transaction,
         infer_mapping,
         read_header,
         shown_header,
     )
 
+    if headerless:
+        used = delimiter if delimiter is not None else detect_delimiter(source, encoding=encoding, skip=skip)
+        transaction = first_transaction(source, delimiter=used, encoding=encoding, skip=skip)
+        shown = shlex.quote(account) if account else "ACCOUNT"
+        raise UsageError(
+            "--csv header=none names no columns, and bea does not guess their positions. "
+            + (
+                _no_header_advice(transaction, account, name=source.name)
+                if transaction is not None
+                else "Name each column by its position, counting from 1, as in "
+                f"--csv header=none,date=1,amount=2,narration=3 --account {shown}."
+            ),
+            details=notes,
+        )
     headers = read_header(source, delimiter=delimiter, encoding=encoding, skip=skip)
     directions = direction_word_columns(source, delimiter=delimiter, encoding=encoding, skip=skip)
     inferred = infer_mapping(headers, directions)
@@ -493,6 +569,13 @@ def _inferred_mapping(
             raise UsageError(
                 f"Cannot read a column mapping from line {skip + 1} of {source.name}: line {line} looks like "
                 f"the header row. Pass --csv skip={index} to start there.",
+                details=notes,
+            )
+        transaction = first_transaction(source, delimiter=used, encoding=encoding, skip=skip)
+        if transaction is not None:
+            raise UsageError(
+                f"Cannot read a column mapping from {source.name}: "
+                + _no_header_advice(transaction, account, name="it"),
                 details=notes,
             )
         unsplit = _unsplit_header(headers, used)
@@ -703,6 +786,19 @@ def _entry_skip(entry: dict[str, Any]) -> int | None:
         return None
 
 
+def _entry_headerless(entry: dict[str, Any]) -> bool:
+    """Whether a remembered mapping reads a file with no header row (`header=none`)."""
+    from cli.csv_mapper import parse_mapping
+
+    mapping = entry.get("mapping")
+    if not isinstance(mapping, str):
+        return False
+    try:
+        return parse_mapping(mapping).headerless
+    except UsageError:
+        return False
+
+
 def _usable_rules(entry: dict[str, Any], notes: list[str]) -> None:
     """Drop a remembered `--rules` path that cannot be used, announcing it."""
     from cli.csv_mapper import load_rules
@@ -787,7 +883,13 @@ def _proven_date_note(name: str, date_format: str, proof: tuple[str, str] | None
 
 
 def _recall_csv(
-    file: Path, source: Path, account: str | None = None, *, notes: list[str], skip: int | None = None
+    file: Path,
+    source: Path,
+    account: str | None = None,
+    *,
+    notes: list[str],
+    skip: int | None = None,
+    headerless: bool | None = None,
 ) -> dict[str, Any] | None:
     """A remembered `--csv` run for this root ledger and CSV header row, if any.
 
@@ -797,42 +899,52 @@ def _recall_csv(
     dropped (sign is never re-applied across files) and an unreadable
     remembered `--rules` path degrades to an unruled import, each announced
     in `notes`. The caller persists the repaired entry only after success.
+
+    A `header=none` mapping is known by the file's shape, not its first row:
+    no header row and the same width (w1/540). Its first line must still read
+    as a transaction, or it would claim a headed export of that width.
     """
-    from cli.csv_mapper import header_signature, parse_mapping, read_header
+    from cli.csv_mapper import first_transaction, header_signature, parse_mapping, read_header
 
     record = _csv_record(file, reading=True)
     if not _is_record(record):
         return None
     sources = _stored_sources(record)
 
-    def headers_with(skip_value: int) -> list[str] | None:
+    def headers_with(skip_value: int, positional: bool) -> list[str] | None:
+        encoding = "utf-8"
         try:
-            return read_header(source, skip=skip_value)
+            headers = read_header(source, skip=skip_value, headerless=positional)
         except UsageError:
             # A non-UTF-8 export can still match a remembered mapping: fingerprint
             # with the decoding that works, then replay the mapping's own key.
             from cli.csv_mapper import probe_decoding
 
             try:
-                return read_header(source, encoding=probe_decoding(source), skip=skip_value)
+                encoding = probe_decoding(source)
+                headers = read_header(source, encoding=encoding, skip=skip_value, headerless=positional)
             except (UsageError, OSError):
                 return None
+        if positional and first_transaction(source, delimiter=None, encoding=encoding, skip=skip_value) is None:
+            return None
+        return headers
 
     matches = []
-    by_skip: dict[int, list[str] | None] = {}
+    by_skip: dict[tuple[int, bool], list[str] | None] = {}
 
-    def headers_at(skip_value: int) -> list[str] | None:
-        if skip_value not in by_skip:
-            by_skip[skip_value] = headers_with(skip_value)
-        return by_skip[skip_value]
+    def headers_at(skip_value: int, positional: bool) -> list[str] | None:
+        if (skip_value, positional) not in by_skip:
+            by_skip[skip_value, positional] = headers_with(skip_value, positional)
+        return by_skip[skip_value, positional]
 
     for entry in sources:
         # Each entry is matched against the file read with its own skip: a
         # plain read would match a skip=N entry against a file whose headers
         # sit at line 1, then replay a skip that misreads it (w5/758). A typed
-        # skip declares this file's header line, so it matches every entry.
+        # skip declares this file's header line, so it matches every entry,
+        # and a typed header=none that the file has none.
         entry_skip = skip if skip is not None else (_entry_skip(entry) or 0)
-        headers = headers_at(entry_skip)
+        headers = headers_at(entry_skip, headerless if headerless is not None else _entry_headerless(entry))
         if (
             headers
             and header_signature(headers) == header_signature(entry.get("headers"))
@@ -910,12 +1022,14 @@ def _recall_ofx(file: Path, source: Path, account: str | None = None, *, notes: 
     return entry
 
 
-def _reads_header(source: Path, delimiter: str, headers: Any, skip: int = 0) -> bool:
+def _reads_header(source: Path, delimiter: str, headers: Any, skip: int = 0, headerless: bool = False) -> bool:
     """Whether a remembered delimiter still reads this file's header as the remembered one."""
     from cli.csv_mapper import header_signature, probe_decoding, read_header
 
     try:
-        found = read_header(source, delimiter=delimiter, encoding=probe_decoding(source), skip=skip)
+        found = read_header(
+            source, delimiter=delimiter, encoding=probe_decoding(source), skip=skip, headerless=headerless
+        )
     except (UsageError, OSError):
         return False
     return found is not None and header_signature(found) == header_signature(headers)
@@ -1044,7 +1158,8 @@ def import_entries(
             "--csv",
             help="Column mapping (date=Date, amount=Amount, narration=Description, ...; delimiter=';' overrides "
             "detection, encoding=cp1252 overrides UTF-8, decimal=comma|point forces the convention, skip=2 skips "
-            "leading rows), or 'auto' to read the header row; no Python importer needed",
+            "leading rows, header=none names the columns of a file with no header row by position: date=1), or "
+            "'auto' to read the header row; no Python importer needed",
         ),
     ] = None,
     csv_account: Annotated[str | None, typer.Option("--account", help="Source account for --csv or --ofx rows")] = None,
@@ -1123,6 +1238,7 @@ def import_entries(
     from cli.csv_mapper import (
         date_order,
         detect_delimiter,
+        first_transaction,
         infer_date_format,
         inspect_date_column,
         matches_known_date,
@@ -1157,6 +1273,10 @@ def import_entries(
     csv_encoding = "utf-8"
     csv_decimal: str | None = None
     csv_skip: int | None = None
+    # `header=none` typed in --csv: the file has no header row (w1/540). The
+    # mapping read below carries it; this is for the recall before that.
+    typed_headerless: bool | None = None
+    csv_headerless = False
     if csv_mapping is not None and config is not None:
         raise UsageError("Pass --csv or --config, not both.")
     if ofx and (csv_mapping is not None or config is not None):
@@ -1316,8 +1436,9 @@ def import_entries(
             encoding_note = f", encoding {csv_encoding}" if csv_encoding != "utf-8" else ""
             decimal_note = f", decimal {csv_decimal}" if csv_decimal is not None else ""
             skip_note = f", skip {csv_skip}" if csv_skip is not None else ""
+            header_note = ", no header row" if csv_headerless else ""
             frontend_notes.append(
-                f"Using column mapping (--csv{delimiter_note}{encoding_note}{decimal_note}{skip_note})."
+                f"Using column mapping (--csv{delimiter_note}{encoding_note}{decimal_note}{skip_note}{header_note})."
             )
         frontend_notes.extend(recall_notes)
         frontend_notes.extend(inferred_notes)
@@ -1398,6 +1519,8 @@ def import_entries(
                 csv_decimal = peek.decimal
             if peek.skip is not None:
                 csv_skip = peek.skip
+            if peek.headerless:
+                typed_headerless = True
             if not peek.columns:
                 # Keys without columns (`encoding=`, `delimiter=`, `sign=` alone)
                 # apply on top of the mapping remembered for this header and
@@ -1409,7 +1532,10 @@ def import_entries(
                 _check_delimiter_conflict(flag_delimiter, peek.delimiter)
                 if peek.delimiter is not None:
                     csv_delimiter = peek.delimiter
-                if _recall_csv(file, source, csv_account, notes=[], skip=csv_skip) is not None:
+                if (
+                    _recall_csv(file, source, csv_account, notes=[], skip=csv_skip, headerless=typed_headerless)
+                    is not None
+                ):
                     typed_keys = peek
                     typed_key_names = {part.partition("=")[0].strip() for part in split_spec(csv_request)}
                     csv_request = None
@@ -1423,6 +1549,7 @@ def import_entries(
                             encoding=csv_encoding,
                             account=csv_account,
                             skip=csv_skip or 0,
+                            headerless=peek.headerless,
                         )
                     if peek.sign != "bank" and csv_request is not None:
                         csv_request = f"{csv_request},sign={peek.sign}"
@@ -1483,7 +1610,9 @@ def import_entries(
                         "A flag-free run of this bank account now uses them."
                     )
     if not ofx_mode and csv_request is None and config is None:
-        remembered = _recall_csv(file, source, csv_account, notes=recall_notes, skip=csv_skip)
+        remembered = _recall_csv(
+            file, source, csv_account, notes=recall_notes, skip=csv_skip, headerless=typed_headerless
+        )
         if remembered is not None:
             if recall_notes:
                 csv_to_remember = remembered
@@ -1549,7 +1678,13 @@ def import_entries(
             if csv_delimiter is None and isinstance(stored_delimiter, str):
                 # Re-validated per file: the header matched under detection, so
                 # a remembered separator that reads it differently is stale.
-                if _reads_header(source, stored_delimiter, remembered.get("headers"), csv_skip or 0):
+                if _reads_header(
+                    source,
+                    stored_delimiter,
+                    remembered.get("headers"),
+                    csv_skip or 0,
+                    headerless=recalled_spec is not None and recalled_spec.headerless,
+                ):
                     csv_delimiter = carried_delimiter = stored_delimiter
                 else:
                     recall_notes.append(
@@ -1709,6 +1844,12 @@ def import_entries(
             csv_delimiter = spec_delimiter
         if mapping.encoding is not None:
             csv_encoding = mapping.encoding
+        csv_headerless = mapping.headerless
+        if not csv_headerless:
+            transaction = first_transaction(source, delimiter=csv_delimiter, encoding=csv_encoding, skip=csv_skip or 0)
+            if transaction is not None:
+                with preserve_settings_notes():
+                    _refuse_value_named(source, csv_request, mapping, transaction, csv_run_account)
         headers: list[str] | None = None
         prior: dict[str, Any] | None = None
         if not remembered_run:
@@ -1719,7 +1860,13 @@ def import_entries(
                 from cli.csv_mapper import read_header
 
                 # With the separator in force, so the header remembered is the one read (w5/922).
-                headers = read_header(source, delimiter=csv_delimiter, encoding=csv_encoding, skip=csv_skip or 0)
+                headers = read_header(
+                    source,
+                    delimiter=csv_delimiter,
+                    encoding=csv_encoding,
+                    skip=csv_skip or 0,
+                    headerless=csv_headerless,
+                )
                 prior = _find_csv_entry(file, headers, csv_run_account or "")
             except UsageError:
                 headers = None
@@ -1734,6 +1881,7 @@ def import_entries(
                     encoding=csv_encoding,
                     mapped_columns=mapping.columns,
                     skip=csv_skip or 0,
+                    headerless=csv_headerless,
                     # One source account's exports share a convention: what an
                     # earlier one proved decides a column that reads either way,
                     # which otherwise went month-first for a day-first bank.
@@ -1830,6 +1978,7 @@ def import_entries(
                     encoding=csv_encoding,
                     skip=csv_skip or 0,
                     mapped_columns=mapping.columns,
+                    headerless=csv_headerless,
                     # The remembered choice competes too: a custom format that
                     # still reads every date is not a mismatch (w5/911).
                     also=[recalled_date_format],
@@ -1853,9 +2002,9 @@ def import_entries(
         for line in frontend_notes:
             output.note(line)
         # The engine's parser rejects `delimiter=`, `encoding=`, `decimal=`,
-        # and `skip=` by design: the frontend owns the merge above and
-        # forwards columns only.
-        forward_spec = _strip_spec_keys(csv_request, {"delimiter", "encoding", "decimal", "skip"})
+        # `skip=`, and `header=` by design: the frontend owns the merge above
+        # and forwards columns only.
+        forward_spec = _strip_spec_keys(csv_request, {"delimiter", "encoding", "decimal", "skip", "header"})
         argv += ["--csv", forward_spec, "--account", csv_run_account, "--config-source", csv_origin]
         if csv_encoding != "utf-8":
             argv += ["--encoding", csv_encoding]
@@ -1863,6 +2012,8 @@ def import_entries(
             argv += ["--decimal", csv_decimal]
         if csv_skip is not None:
             argv += ["--skip", str(csv_skip)]
+        if csv_headerless:
+            argv.append("--no-header")
         argv += ["--date-format", date_format]
         if times_per_row:
             # Inferred from a timed column: the engine reads each row's time

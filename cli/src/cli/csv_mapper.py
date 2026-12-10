@@ -40,8 +40,12 @@ _MAPPING_FIELDS = frozenset(
         "decimal",
         "direction",
         "skip",
+        "header",
     }
 )
+
+#: A column position under `header=none`: counted from 1, written without a leading zero.
+_POSITION = re.compile(r"[1-9][0-9]*")
 
 
 @dataclass(frozen=True)
@@ -54,6 +58,8 @@ class CsvMapping:
     encoding: str | None = None
     decimal: str | None = None
     skip: int | None = None
+    #: `header=none`: the file has no header row, and `columns` holds positions (`1` is the first column).
+    headerless: bool = False
 
     def column(self, name: str) -> str | None:
         return self.columns.get(name)
@@ -191,10 +197,11 @@ def _missing_pair(part: str) -> str:
 def parse_mapping(spec: str) -> CsvMapping:
     """Parse `--csv field=Column,...` into a validated mapping (exit 2 on misuse).
 
-    `delimiter=`, `encoding=`, `decimal=`, and `skip=` are parsing directives,
-    not columns: the frontend strips them before forwarding the spec, and the
-    engine's copy of this parser rejects them — that rejection is the safety
-    net proving the strip happened.
+    `delimiter=`, `encoding=`, `decimal=`, `skip=`, and `header=` are parsing
+    directives, not columns: the frontend strips them before forwarding the
+    spec, and the engine's copy of this parser rejects them — that rejection is
+    the safety net proving the strip happened. Under `header=none` every column
+    is named by its position, `currency=` alone also taking a commodity.
     """
     columns: dict[str, str] = {}
     sign = "bank"
@@ -203,6 +210,7 @@ def parse_mapping(spec: str) -> CsvMapping:
     encoding: str | None = None
     decimal: str | None = None
     skip: int | None = None
+    header: bool | None = None
     for part in split_spec(spec):
         name, separator, column = part.partition("=")
         name = name.strip()
@@ -241,6 +249,10 @@ def parse_mapping(spec: str) -> CsvMapping:
             if skip is not None:
                 raise UsageError("Duplicate --csv field 'skip'.")
             skip = _parse_skip_value(column)
+        elif name == "header":
+            if header is not None:
+                raise UsageError("Duplicate --csv field 'header'.")
+            header = _parse_header_value(column)
         elif name in columns:
             raise UsageError(f"Duplicate --csv field {name!r}.")
         else:
@@ -274,11 +286,27 @@ def parse_mapping(spec: str) -> CsvMapping:
             )
         if "direction" in columns and sign == "ledger":
             raise UsageError("--csv direction=Column already decides each row's direction; drop sign=ledger.")
-    return CsvMapping(columns=columns, sign=sign, delimiter=delimiter, encoding=encoding, decimal=decimal, skip=skip)
+        if header is not None:
+            for role, column in columns.items():
+                # `currency=EUR` stays a commodity: no position is a word.
+                if _POSITION.fullmatch(column) is None and not (role == "currency" and not column.isdigit()):
+                    raise UsageError(
+                        f"With header=none, --csv names each column by its position, counting from 1 "
+                        f"(date=1 is the first column); got {role}={column!r}."
+                    )
+    return CsvMapping(
+        columns=columns,
+        sign=sign,
+        delimiter=delimiter,
+        encoding=encoding,
+        decimal=decimal,
+        skip=skip,
+        headerless=header is not None,
+    )
 
 
 def validate_reading_keys(spec: str) -> None:
-    """Refuse a bad `encoding=`, `delimiter=`, `decimal=`, or `skip=` in a `--csv` spec, whatever else it holds.
+    """Refuse a bad `encoding=`, `delimiter=`, `decimal=`, `skip=` or `header=` in `--csv`, whatever else it holds.
 
     They decide how the file is read, so a spec that is otherwise
     incomplete must still not let a typo through: on a non-UTF-8 export the
@@ -297,6 +325,8 @@ def validate_reading_keys(spec: str) -> None:
             _parse_decimal_value(column.strip())
         elif name.strip() == "skip":
             _parse_skip_value(column.strip())
+        elif name.strip() == "header":
+            _parse_header_value(column.strip())
 
 
 def _parse_encoding_value(column: str) -> str:
@@ -355,6 +385,16 @@ def _parse_skip_value(column: str) -> int:
     if skip < 0:
         raise UsageError(f"Bad --csv skip {column!r}: use a whole number of leading rows.")
     return skip
+
+
+def _parse_header_value(column: str) -> bool:
+    """Accept `--csv header=none`, the one value: the file has no header row."""
+    if spec_value(column).casefold() == "none":
+        return True
+    raise UsageError(
+        f"Bad --csv header {column!r}: write header=none for a file with no header row, whose first line is "
+        "already a transaction."
+    )
 
 
 def load_rules(path: Path) -> list[CsvRule]:
@@ -459,7 +499,7 @@ _TEXT_ROLES = frozenset({"payee", "narration"})
 
 
 def direction_word_columns(
-    source: Path, *, delimiter: str | None = None, encoding: str = "utf-8", skip: int = 0
+    source: Path, *, delimiter: str | None = None, encoding: str = "utf-8", skip: int = 0, headerless: bool = False
 ) -> frozenset[str]:
     """Headers whose cells hold a value, and only DEBIT/CREDIT words.
 
@@ -471,7 +511,10 @@ def direction_word_columns(
     """
     only_words: dict[str, bool] = {}
     try:
-        with open_records(source, delimiter=delimiter, encoding=encoding, skip=skip) as (headers, rows):
+        with open_records(source, delimiter=delimiter, encoding=encoding, skip=skip, headerless=headerless) as (
+            headers,
+            rows,
+        ):
             for _line, row in rows:
                 if _is_header_repeat(row, headers):
                     continue
@@ -842,7 +885,7 @@ def _is_header_repeat(row: dict[str, str], headers: list[str]) -> bool:
 
 @contextmanager
 def open_records(
-    source: Path, *, delimiter: str | None = None, encoding: str = "utf-8", skip: int = 0
+    source: Path, *, delimiter: str | None = None, encoding: str = "utf-8", skip: int = 0, headerless: bool = False
 ) -> Iterator[tuple[list[str], Iterator[tuple[int, dict[str, str]]]]]:
     """The stripped header row, and each data row with the line it starts on.
 
@@ -853,6 +896,10 @@ def open_records(
     folding every later row into one field. When ``delimiter`` is omitted the
     sampled rows choose among comma, semicolon, tab, and pipe. ``skip`` drops
     that many leading records (`--csv skip=N`) before the header is read.
+
+    ``headerless`` (`--csv header=none`) reads a file with no header row: the
+    first record is the first data row, and the columns are named by position,
+    `1` to the first record's width.
     """
     _refuse_utf16(source)
     delim = detect_delimiter(source, encoding=encoding, skip=skip) if delimiter is None else delimiter
@@ -891,9 +938,15 @@ def open_records(
         # spaces folded too: a doubled BOM or a U+200B left `Date`
         # unmatchable while the column list showed it plain (w5/531), and
         # direction marks and soft hyphens did the same (w5/716).
-        headers = [_normalize_header(cell) for cell in first or []]
+        if headerless:
+            headers = [str(position) for position in range(1, len(first or []) + 1)]
+        else:
+            headers = [_normalize_header(cell) for cell in first or []]
 
         def rows() -> Iterator[tuple[int, dict[str, str]]]:
+            if headerless and first is not None:
+                # No header row: the first record is the first transaction.
+                yield header_start, dict(zip(headers, first, strict=True))
             # As in the engine's reader: a record starts one line past wherever
             # the reader was before it, which stays right across multiline cells.
             start = reader.line_num + 1
@@ -937,6 +990,7 @@ def infer_date_format(
     skip: int = 0,
     also: Sequence[str] = (),
     mapped_columns: dict[str, str] | None = None,
+    headerless: bool = False,
 ) -> tuple[str | None, bool]:
     """The one date format that parses this column, and whether others also did.
 
@@ -949,7 +1003,14 @@ def infer_date_format(
     which the import skips, so an ignored authorization cannot vote (w5/1087).
     """
     reading = inspect_date_column(
-        source, column, delimiter=delimiter, encoding=encoding, skip=skip, also=also, mapped_columns=mapped_columns
+        source,
+        column,
+        delimiter=delimiter,
+        encoding=encoding,
+        skip=skip,
+        also=also,
+        mapped_columns=mapped_columns,
+        headerless=headerless,
     )
     return reading.date_format, reading.ambiguous
 
@@ -1018,6 +1079,7 @@ def _date_cells(
     encoding: str,
     mapped_columns: dict[str, str] | None,
     skip: int,
+    headerless: bool,
 ) -> Generator[tuple[int, int, str]]:
     """Each non-empty date cell the import reads, as (row, line, stripped value).
 
@@ -1027,7 +1089,10 @@ def _date_cells(
     mapping that decides which cells count; without it only the date cell
     does. A file without the column yields nothing.
     """
-    with open_records(source, delimiter=delimiter, encoding=encoding, skip=skip) as (headers, rows):
+    with open_records(source, delimiter=delimiter, encoding=encoding, skip=skip, headerless=headerless) as (
+        headers,
+        rows,
+    ):
         if column not in headers:
             return
         counted = set((mapped_columns or {"date": column}).values())
@@ -1059,6 +1124,7 @@ def inspect_date_column(
     skip: int = 0,
     also: Sequence[str] = (),
     prefer: str | None = None,
+    headerless: bool = False,
 ) -> DateReading:
     """The one date format that parses this column, whether others also did,
     and — when none fits — the cell that ruled out the last candidate.
@@ -1099,7 +1165,13 @@ def inspect_date_column(
 
     def cells() -> Generator[tuple[int, int, str]]:
         return _date_cells(
-            source, column, delimiter=delimiter, encoding=encoding, mapped_columns=mapped_columns, skip=skip
+            source,
+            column,
+            delimiter=delimiter,
+            encoding=encoding,
+            mapped_columns=mapped_columns,
+            skip=skip,
+            headerless=headerless,
         )
 
     try:
@@ -1399,6 +1471,95 @@ def find_header_record(source: Path, *, delimiter: str | None, encoding: str) ->
     return None
 
 
+#: Every header synonym: a cell naming one is a column name, not a transaction's
+#: value. A direction word (`DEBIT`) is a transaction's value too, so not one.
+_ALL_SYNONYMS = frozenset(synonym for synonyms in _HEADER_SYNONYMS.values() for synonym in synonyms) - DIRECTION_WORDS
+
+#: An amount cell once its currency symbols, sign, accounting parentheses and
+#: padding are off: digits, grouped or not, with an optional decimal part. Loose
+#: on purpose: it only tells a transaction's value from a column's name.
+_AMOUNT_CORE = re.compile(r"\d+(?:[.,'\u00a0 ]\d+)*")
+
+
+def _reads_as_date(cell: str) -> bool:
+    """Whether a known date format reads the cell, a time of day after it allowed."""
+    text = cell.strip()
+    clock = _TIME_OF_DAY.search(text)
+    if clock is not None:
+        text = text[: clock.start()]
+    return any(_parses(text, candidate) for candidate in _DATE_FORMATS)
+
+
+def _reads_as_amount(cell: str) -> bool:
+    core = "".join(char for char in cell if unicodedata.category(char) != "Sc").strip().strip("+-\u2212()").strip()
+    return _AMOUNT_CORE.fullmatch(core) is not None
+
+
+@dataclass(frozen=True)
+class FirstTransaction:
+    """A file's first record when it reads as a transaction, not as column names (w1/540).
+
+    ``example`` is the positional `--csv` spec read off it, as
+    `header=none,date=1,amount=2,narration=5`; ``narration`` is None when no
+    cell holds text, and the example then says `narration=N`.
+    """
+
+    line: int
+    cells: list[str]
+    example: str
+    narration: int | None
+
+
+def _transaction_example(cells: list[str]) -> tuple[str, int | None] | None:
+    """The positional spec for a record with a date cell and another amount cell, naming no header synonym."""
+    if any(cell.casefold() in _ALL_SYNONYMS for cell in cells):
+        return None
+    date = next((index for index, cell in enumerate(cells) if _reads_as_date(cell)), None)
+    if date is None:
+        return None
+    amounts = [index for index, cell in enumerate(cells) if index != date and _reads_as_amount(cell)]
+    if not amounts:
+        return None
+    # `12.03.2024` reads as both; a cell that is no date is the likelier amount.
+    amount = next((index for index in amounts if not _reads_as_date(cells[index])), amounts[0])
+    texts = [
+        index
+        for index, cell in enumerate(cells)
+        if index not in (date, amount) and cell.casefold() not in DIRECTION_WORDS and any(c.isalpha() for c in cell)
+    ]
+    narration = max(texts, key=lambda index: sum(c.isalpha() for c in cells[index]), default=None)
+    shown = "N" if narration is None else str(narration + 1)
+    return f"header=none,date={date + 1},amount={amount + 1},narration={shown}", narration
+
+
+def first_transaction(source: Path, *, delimiter: str | None, encoding: str, skip: int = 0) -> FirstTransaction | None:
+    """The first record after `skip`, when it reads as a transaction rather than a header row.
+
+    Some banks (Wells Fargo's account activity) export no header row at all.
+    Taken as the header, the first transaction's cells were listed as the
+    file's columns, and a mapping naming them read every row but that one
+    (w1/540). A record reads as a transaction when a known date format reads
+    one cell, another reads as an amount, and no cell is a header synonym.
+    Anything unreadable is None: the refusal stands on its own terms.
+    """
+    try:
+        with open_records(source, delimiter=delimiter, encoding=encoding, skip=skip, headerless=True) as (
+            _positions,
+            rows,
+        ):
+            first = next(rows, None)
+    except (OSError, UnicodeDecodeError, UsageError):
+        return None
+    if first is None:
+        return None
+    line, row = first
+    cells = [_normalize_header(cell) for cell in row.values()]
+    found = _transaction_example(cells)
+    if found is None:
+        return None
+    return FirstTransaction(line=line, cells=cells, example=found[0], narration=found[1])
+
+
 def header_signature(headers: list[str] | None) -> str | None:
     """Identify a CSV source by its header row without storing file contents."""
     if not headers:
@@ -1410,15 +1571,20 @@ def header_signature(headers: list[str] | None) -> str | None:
 
 
 def read_header(
-    source: Path, *, delimiter: str | None = None, encoding: str = "utf-8", skip: int = 0
+    source: Path, *, delimiter: str | None = None, encoding: str = "utf-8", skip: int = 0, headerless: bool = False
 ) -> list[str] | None:
     """Read a CSV header row, or None when the file is not a readable CSV.
 
     Decode failures raise ``UsageError`` so import does not claim the header
     had zero columns and suggest a ``--csv`` mapping that cannot help.
+    ``headerless`` names the columns by position (`open_records`), which is
+    how a remembered mapping knows a headerless file: by its width.
     """
     try:
-        with open_records(source, delimiter=delimiter, encoding=encoding, skip=skip) as (headers, _rows):
+        with open_records(source, delimiter=delimiter, encoding=encoding, skip=skip, headerless=headerless) as (
+            headers,
+            _rows,
+        ):
             return headers or None
     except UnicodeDecodeError as exc:
         raise _decode_usage_error(source, exc, encoding) from None

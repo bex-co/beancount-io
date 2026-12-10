@@ -630,6 +630,9 @@ def import_entries(
         typer.Option("--decimal", help="Decimal convention for --csv amounts: 'comma' or 'point'."),
     ] = None,
     skip: Annotated[int, typer.Option("--skip", help="Leading rows to skip before the --csv header.")] = 0,
+    no_header: Annotated[
+        bool, typer.Option("--no-header", help="The --csv file has no header row; the mapping names positions.")
+    ] = False,
     rules_file: Annotated[
         Path | None, typer.Option("--rules", help="TOML categorization rules for --csv or --ofx rows.", readable=False)
     ] = None,
@@ -700,6 +703,7 @@ def import_entries(
                 encoding=encoding,
                 decimal=decimal,
                 skip=skip,
+                headerless=no_header,
                 rules_file=rules_file,
                 default_account=default_account,
                 config=config,

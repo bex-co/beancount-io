@@ -107,7 +107,7 @@ Usage: bea import [OPTIONS] {source}
 
 | Option | Type | Default | Help |
 | --- | --- | --- | --- |
-| `--csv` | str |  | Column mapping (date=Date, amount=Amount, narration=Description, ...; delimiter=';' overrides detection, encoding=cp1252 overrides UTF-8, decimal=comma\|point forces the convention, skip=2 skips leading rows), or 'auto' to read the header row; no Python importer needed |
+| `--csv` | str |  | Column mapping (date=Date, amount=Amount, narration=Description, ...; delimiter=';' overrides detection, encoding=cp1252 overrides UTF-8, decimal=comma\|point forces the convention, skip=2 skips leading rows, header=none names the columns of a file with no header row by position: date=1), or 'auto' to read the header row; no Python importer needed |
 | `--account` | str |  | Source account for --csv or --ofx rows |
 | `--ofx` | flag |  | OFX/QFX bank export; detected from the file when omitted, no Python importer needed |
 | `--date-format` | str |  | strptime date format for --csv; inferred from the file if unset |

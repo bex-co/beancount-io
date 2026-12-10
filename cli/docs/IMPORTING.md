@@ -146,7 +146,24 @@ name; the fullwidth `￡` and `￦` read as `£` and `₩`.
 is required. The file may start with a BOM and with blank lines before the
 header (error line numbers still count them); when title lines push the header
 down, `--csv skip=N` starts the header after N leading records, and the
-refusals name the header's line with the skip that reaches it. A data row that
+refusals name the header's line with the skip that reaches it. Some banks
+(Wells Fargo's account activity download among them) export no header row at
+all, starting with the first transaction:
+`"01/15/2025","-5.25","*","","STARBUCKS STORE 123"`. Map such a file by
+position with `header=none`, counting columns from 1:
+`--csv header=none,date=1,amount=2,narration=5`. Every record is then a row,
+the first included, and `skip=` still drops leading records before it. Every
+mapped column is a position under `header=none`, except that `currency=` may
+still name a commodity; a position past the file's width is refused naming
+the width. A first line that reads as a transaction — a cell a known date
+format reads, another that reads as an amount, and no cell that names a
+column such as `Date` or `Amount` — is never listed as the file's columns:
+with no `--csv`, and with `--csv auto`, the refusal says the file looks like
+it has no header row and gives the `header=none` line with the positions it
+could read off that line. A `--csv` that names its columns by that line's
+cells (`date=01/15/2025,…`) is refused too, naming the line and the
+positional form, because read as the header that transaction would never be
+imported. A data row that
 repeats the header exactly — a page break in a paged export — is skipped with
 a note, while a row whose date cell no known format reads is refused as not a
 data row. Header cells are stripped before
@@ -388,8 +405,10 @@ row then arrives once, in the next export. A mapping without `status=` imports
 such rows as they are, and a column that marks some rows so is named in a note
 suggesting `status=` for it; a date that will not parse on such a row says so too.
 
-The mapping is remembered per root ledger, CSV header row, and source account,
-along with the `--rules` path, `--default-account`, an explicit
+The mapping is remembered per root ledger, CSV header row, and source account
+(for a `header=none` mapping, per the file's shape instead: no header row and
+its number of columns, so next month's export, whose first transaction
+differs, still matches), along with the `--rules` path, `--default-account`, an explicit
 `--date-format`, a delimiter you passed (`--delimiter` or `delimiter=`; a
 detected one is re-detected for each file, and a remembered one that no longer
 reads the header gives way to detection with a note), a `decimal=` you

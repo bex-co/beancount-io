@@ -206,6 +206,7 @@ def answer(
     config_source: str = "--config",
     delimiter_source: str = "--delimiter",
     time_per_row: bool = False,
+    headerless: bool = False,
 ) -> dict[str, Any]:
     """Extract, review, optionally write, and answer with the preview payload.
 
@@ -305,6 +306,7 @@ def answer(
             delimiter_source=delimiter_source,
             ledger=file,
             time_per_row=time_per_row,
+            headerless=headerless,
         )
         preview_config = csv_mapping
         account, entries = _extracted_rows(importer, source, existing, logs)

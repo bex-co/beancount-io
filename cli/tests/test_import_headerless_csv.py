@@ -1,0 +1,181 @@
+"""A bank CSV with no header row imports by position, and never loses its first row (w1/540).
+
+Wells Fargo's account-activity download starts with the first transaction:
+five quoted columns (date, amount, `*`, an empty check number, description).
+The refusals listed that transaction's cells as "its columns" and said to name
+them with `--csv`. Doing so read the transaction as the header, and `--apply`
+wrote every row but the first with exit 0. Nothing could map such a file.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+from typer.testing import CliRunner
+
+from cli.csv_mapper import first_transaction, parse_mapping
+from cli.errors import UsageError
+from cli.main import app
+
+LEDGER = """option "operating_currency" "USD"
+2025-01-01 open Assets:Checking USD
+2025-01-01 open Expenses:Uncategorized
+"""
+WELLS_FARGO = (
+    '"01/15/2025","-5.25","*","","STARBUCKS STORE 123"\n'
+    '"01/16/2025","2000.00","*","","ACME PAYROLL"\n'
+    '"01/17/2025","-40.00","*","","SHELL OIL"\n'
+)
+NEXT_MONTH = '"02/03/2025","-12.00","*","","CORNER CAFE"\n"02/04/2025","-3.50","*","","BUS FARE"\n'
+POSITIONAL = "header=none,date=1,amount=2,narration=5"
+
+
+@pytest.fixture
+def ledger(tmp_path: Path, bea_config_dir: Path) -> Path:
+    path = tmp_path / "main.bean"
+    path.write_text(LEDGER)
+    (tmp_path / "wf.csv").write_text(WELLS_FARGO)
+    return path
+
+
+def _import(ledger: Path, source: str, *extra: str) -> tuple[int, dict, str]:
+    result = CliRunner().invoke(
+        app, ["--json", "--no-input", "--file", str(ledger), "import", str(ledger.parent / source), *extra]
+    )
+    payload = json.loads(result.stdout) if result.exit_code == 0 else json.loads(result.stderr)
+    message = payload["error"]["message"] if result.exit_code else ""
+    return result.exit_code, payload, " ".join(message.split())
+
+
+@pytest.mark.parametrize("csv", [(), ("--csv", "auto")], ids=["no-csv", "csv-auto"])
+def test_the_refusal_says_there_is_no_header_row_and_gives_the_positional_line(
+    ledger: Path, csv: tuple[str, ...]
+) -> None:
+    code, _payload, message = _import(ledger, "wf.csv", "--account", "Assets:Checking", *csv)
+
+    assert code == 2, message
+    assert "Its columns are" not in message
+    assert "looks like it has no header row, since line 1 (01/15/2025, -5.25, *, , STARBUCKS STORE 123)" in message
+    assert f"--csv {POSITIONAL} --account Assets:Checking." in message
+
+
+def test_the_positional_mapping_writes_every_row_the_first_included(ledger: Path) -> None:
+    code, payload, message = _import(ledger, "wf.csv", "--account", "Assets:Checking", "--csv", POSITIONAL, "--apply")
+
+    assert code == 0, message
+    data = payload["data"]
+    assert data["written"] == 3
+    assert [(row["date"], row["amount"]) for row in data["rows"]] == [
+        ("2025-01-15", "-5.25 USD"),
+        ("2025-01-16", "2000.00 USD"),
+        ("2025-01-17", "-40.00 USD"),
+    ]
+    assert '2025-01-15 ! "STARBUCKS STORE 123"' in ledger.read_text()
+
+
+def test_a_mapping_named_by_the_first_rows_cells_is_refused_and_writes_nothing(ledger: Path) -> None:
+    before = ledger.read_bytes()
+
+    code, _payload, message = _import(
+        ledger,
+        "wf.csv",
+        "--account",
+        "Assets:Checking",
+        "--csv",
+        "date=01/15/2025,amount=-5.25,narration=STARBUCKS STORE 123",
+        "--apply",
+    )
+
+    assert code == 2
+    assert "--csv names its columns by the cells of line 1 of wf.csv" in message
+    assert "it would never be imported" in message
+    assert f"--csv {POSITIONAL} --account Assets:Checking. Nothing was written." in message
+    assert ledger.read_bytes() == before
+
+
+def test_the_mapping_is_remembered_by_shape_not_by_the_first_row(ledger: Path) -> None:
+    code, _payload, message = _import(ledger, "wf.csv", "--account", "Assets:Checking", "--csv", POSITIONAL, "--apply")
+    assert code == 0, message
+    (ledger.parent / "wf-feb.csv").write_text(NEXT_MONTH)
+    (ledger.parent / "headed.csv").write_text("Date,Amount,Flag,Check,Description\n2025-03-01,-1.00,*,,TEA\n")
+
+    code, payload, message = _import(ledger, "wf-feb.csv", "--apply")
+
+    assert code == 0, message
+    assert payload["data"]["written"] == 2
+    assert f"Using settings remembered from wf.csv for wf-feb.csv: --csv {POSITIONAL}" in " ".join(
+        payload["data"]["notes"]
+    )
+    # A headed export of the same width is read by its own header, not claimed by the headerless memory.
+    code, payload, message = _import(ledger, "headed.csv", "--account", "Assets:Checking")
+    assert code == 0, message
+    assert "Read the column mapping from the header row" in " ".join(payload["data"]["notes"])
+
+
+def test_a_position_past_the_files_width_is_refused_naming_the_width(ledger: Path) -> None:
+    code, _payload, message = _import(
+        ledger, "wf.csv", "--account", "Assets:Checking", "--csv", "header=none,date=1,amount=2,narration=7"
+    )
+
+    assert code == 2
+    assert "names column 7 for narration, but the rows of wf.csv have 5 columns" in message
+
+
+def test_a_position_without_header_none_points_at_it(ledger: Path) -> None:
+    code, _payload, message = _import(
+        ledger, "wf.csv", "--account", "Assets:Checking", "--csv", "date=1,amount=2,narration=5"
+    )
+
+    assert code == 2
+    assert "add header=none to --csv" in message
+
+
+def test_header_none_maps_positions_and_a_constant_currency() -> None:
+    mapping = parse_mapping("header=none,date=1,amount=2,narration=5,currency=EUR")
+
+    assert mapping.headerless
+    assert mapping.columns == {"date": "1", "amount": "2", "narration": "5", "currency": "EUR"}
+    assert not parse_mapping("date=Date,amount=Amount,narration=Memo").headerless
+
+
+@pytest.mark.parametrize(
+    ("spec", "refusal"),
+    [
+        ("header=none,date=Date,amount=2,narration=5", "names each column by its position"),
+        ("header=none,date=01,amount=2,narration=5", "names each column by its position"),
+        ("header=none,date=1,amount=2,narration=5,currency=0", "names each column by its position"),
+        ("header=yes,date=1,amount=2,narration=5", "Bad --csv header"),
+        ("header=none,header=none,date=1,amount=2,narration=5", "Duplicate --csv field 'header'"),
+    ],
+)
+def test_header_none_refuses_what_is_not_a_position(spec: str, refusal: str) -> None:
+    with pytest.raises(UsageError, match=refusal):
+        parse_mapping(spec)
+
+
+@pytest.mark.parametrize(
+    "first",
+    [
+        "Date,Amount,Flag,Check,Description",
+        "Account statement,January 2025",
+        "Opening balance,Date,01/01/2025,1000.00",
+        "01/15/2025,*,STARBUCKS",
+    ],
+)
+def test_a_header_or_preamble_line_is_no_transaction(tmp_path: Path, first: str) -> None:
+    source = tmp_path / "head.csv"
+    source.write_text(f"{first}\n")
+
+    assert first_transaction(source, delimiter=",", encoding="utf-8") is None
+
+
+def test_a_transaction_line_names_its_positions(tmp_path: Path) -> None:
+    source = tmp_path / "wf.csv"
+    source.write_text("\n" + WELLS_FARGO)
+
+    found = first_transaction(source, delimiter=None, encoding="utf-8")
+
+    assert found is not None
+    assert (found.line, found.example) == (2, POSITIONAL)
