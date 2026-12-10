@@ -19,6 +19,7 @@ import {
   isRedirect,
 } from "@tanstack/react-router";
 import { GraphQLError, type FormattedExecutionResult } from "graphql";
+import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RouterContext } from "@/common/types/router-context";
 import {
@@ -274,6 +275,44 @@ async function mountPage(client: ApolloClient) {
     );
   });
 }
+
+it.each([
+  { embedded: true, message: "Failed to copy" },
+  {
+    embedded: false,
+    message: "Could not copy the link. You can copy it from your address bar.",
+  },
+])(
+  "explains a refused profile copy with embedded=$embedded",
+  async ({ embedded, message }) => {
+    const user = userEvent.setup();
+    const copy = vi
+      .spyOn(navigator.clipboard, "writeText")
+      .mockRejectedValue(
+        new DOMException("Clipboard write denied", "NotAllowedError"),
+      );
+    const notify = vi.spyOn(toast, "error").mockReturnValue("copy-refused");
+    const frame = document.createElement("iframe");
+    document.body.append(frame);
+    vi.stubGlobal("top", embedded ? frame.contentWindow : window);
+    try {
+      expect(window.top !== window).toBe(embedded);
+      await mountPage(api().client);
+      await user.click(
+        await screen.findByRole("button", { name: "Copy link" }),
+      );
+      expect(copy).toHaveBeenCalledExactlyOnceWith(
+        `${window.location.origin}/ledger/alice`,
+      );
+      expect(notify).toHaveBeenCalledExactlyOnceWith(message);
+    } finally {
+      vi.unstubAllGlobals();
+      copy.mockRestore();
+      notify.mockRestore();
+      frame.remove();
+    }
+  },
+);
 
 describe("profile lookup failures after navigation or refetch", () => {
   it.each(["NOT_FOUND", "BAD_USER_INPUT", "FORBIDDEN"])(

@@ -14,6 +14,7 @@ import { FileEditApproval } from "../file-edit-approval";
 import { ReceiptInsertApproval } from "../receipt-insert-approval";
 import type { AgentUITools } from "../../../types/agent-tool-types";
 import { Bot, Check, Copy } from "lucide-react";
+import { toast } from "sonner";
 import { ToolActivityGroup } from "./tool-activity-group";
 import { DynamicToolActivityGroup } from "./dynamic-tool-activity-group";
 import { SentFileParts } from "./sent-file-parts";
@@ -109,7 +110,7 @@ function CopyReplyButton({ text }: { text: string }) {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      // Ignore clipboard permission failures.
+      toast.error(t("common.copyFailed"));
     }
   };
 

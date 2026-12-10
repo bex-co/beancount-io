@@ -1,5 +1,7 @@
-import { describe, it, expect } from "vitest";
-import { render } from "@testing-library/react";
+import { describe, it, expect, vi } from "vitest";
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { toast } from "sonner";
 import { AgentMessageList, type AgentUIMessage } from "../agent-message-list";
 
 function streamingMessage(parts: AgentUIMessage["parts"]): AgentUIMessage {
@@ -57,6 +59,28 @@ describe("AgentMessageList streaming caret", () => {
 
     expect(container.querySelectorAll(".animate-pulse")).toHaveLength(0);
   });
+});
+
+it("reports a refused attempt to copy an assistant reply", async () => {
+  const user = userEvent.setup();
+  const copy = vi
+    .spyOn(navigator.clipboard, "writeText")
+    .mockRejectedValue(
+      new DOMException("Clipboard write denied", "NotAllowedError"),
+    );
+  const notify = vi.spyOn(toast, "error").mockReturnValue("copy-refused");
+  try {
+    renderList(
+      streamingMessage([{ type: "text", text: "Reply to copy." }]),
+      false,
+    );
+    await user.click(screen.getByRole("button", { name: "Copy", exact: true }));
+    expect(copy).toHaveBeenCalledExactlyOnceWith("Reply to copy.");
+    expect(notify).toHaveBeenCalledExactlyOnceWith("Failed to copy");
+  } finally {
+    copy.mockRestore();
+    notify.mockRestore();
+  }
 });
 
 it("sets the direction of each block in a mixed-language assistant reply", () => {

@@ -65,7 +65,13 @@ export default function UserProfilePage() {
       );
       toast.success(t("userProfile.linkCopied"));
     } catch {
-      toast.error(t("userProfile.copyLinkError"));
+      toast.error(
+        t(
+          window.self !== window.top
+            ? "common.copyFailed"
+            : "userProfile.copyLinkError",
+        ),
+      );
     }
   };
 
