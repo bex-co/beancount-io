@@ -20,6 +20,7 @@ import { useTranslations } from "@/common/hooks/use-translations";
 import { useErrorMessage } from "@/common/lib/errors/error-message";
 import { useQueryRetry } from "@/common/hooks/use-query-retry";
 import { formatInventoryEntries } from "@/common/lib/format/inventory-cell";
+import { formatDerivedIsoDecimal } from "@/common/lib/format/format-derived-decimal";
 import {
   ACCOUNT_CELL_CLASS,
   StatisticsErrorState,
@@ -42,10 +43,8 @@ const DATE_HEADER_CLASS =
 /**
  * A balance map as the reader sees it.
  *
- * These are unit quantities, not derived ratios, so they go through the shared
- * lossless decimal formatting Holdings and BQL already use. Running them
- * through `Number` and the locale number formatter silently rounded 4.00995
- * ETH to 4.01 — a quantity the reader cannot reconcile against Holdings.
+ * Keep the source digits of unit quantities such as 4.00995 ETH. Apply the
+ * Journal's ISO quotient rule to a balance calculated from an expression.
  * An empty balance is zero in the reader's digits (Persian `۰`, w5/1220); an
  * absent one is the dashboard's `—`, not an English "N/A".
  */
@@ -58,7 +57,10 @@ function Balance({ balance }: { balance: Record<string, unknown> | null }) {
 
   return entries.map(({ currency, amount }) => (
     <span key={currency} className="block">
-      <LedgerAmount number={amount} currency={currency} />
+      <LedgerAmount
+        number={formatDerivedIsoDecimal(amount, currency)}
+        currency={currency}
+      />
     </span>
   ));
 }

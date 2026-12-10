@@ -291,6 +291,38 @@ describe("AccountLastEntries", () => {
     }
   });
 
+  it("rounds an ISO quotient and keeps the recorded balance precision", () => {
+    vi.mocked(apolloClient.useQuery).mockReturnValue(
+      createAccountEntriesMockData([
+        {
+          account: "Assets:Split",
+          date: "2026-09-16",
+          balance: { USD: "3.333333333333333333333333333" },
+        },
+        {
+          account: "Assets:Subcent",
+          date: "2026-09-16",
+          balance: { USD: "0.0040" },
+        },
+        {
+          account: "Assets:Token",
+          date: "2026-09-16",
+          balance: { ETH: "0.002345678901234567" },
+        },
+      ]),
+    );
+
+    render(<AccountLastEntries ledgerId="open_ledger/example" />);
+
+    for (const amount of [
+      "3.33 USD",
+      "0.0040 USD",
+      "0.002345678901234567 ETH",
+    ]) {
+      expect(screen.getByText(amount)).toBeVisible();
+    }
+  });
+
   it("links each last-entry date to that entry's page, as Fava links it to the entry", () => {
     vi.mocked(apolloClient.useQuery).mockReturnValue(
       createAccountEntriesMockData([

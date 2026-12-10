@@ -98,3 +98,13 @@ export function formatDerivedDecimal(
   // Preserve a nonzero quote below the smallest denomination (w4/1067).
   return boundAtRecordedPlaces(value, currency, recordedPlaces);
 }
+
+/** Apply the ISO quotient rule where all other recorded digits must be kept. */
+export function formatDerivedIsoDecimal(
+  value: string,
+  currency: string,
+): string {
+  return hasExcessIsoFractionDigits(value, currency)
+    ? formatDerivedDecimal(value, currency)
+    : value;
+}

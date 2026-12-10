@@ -71,6 +71,7 @@ import {
 } from "@/common/lib/ledger-action-search";
 import { normalizeListSearchText } from "@/common/lib/list-search-params";
 import { LedgerAmount } from "@/common/components/ledger-amount";
+import { formatDerivedIsoDecimal } from "@/common/lib/format/format-derived-decimal";
 import { useFormatCount } from "@/common/hooks/use-format-count";
 import { useFormatLedgerNumber } from "@/common/hooks/use-format-ledger-number";
 import { getErrorMessageKey } from "@/common/lib/errors/error-message";
@@ -242,7 +243,10 @@ function BalanceCell({
           .sort(([left], [right]) => compareCurrencyCodes(left, right))
           .map(([currency, amount]) => (
             <span key={currency} className="tabular-nums sm:whitespace-nowrap">
-              <LedgerAmount number={amount} currency={currency} />
+              <LedgerAmount
+                number={formatDerivedIsoDecimal(amount, currency)}
+                currency={currency}
+              />
             </span>
           ))}
         <span className="text-xs">{t("page.accounts.withSubAccounts")}</span>
@@ -266,7 +270,11 @@ function BalanceCell({
             className="font-medium tabular-nums sm:whitespace-nowrap"
           >
             <LedgerAmount
-              number={amount as string | number}
+              number={
+                typeof amount === "string"
+                  ? formatDerivedIsoDecimal(amount, currency)
+                  : (amount as number)
+              }
               currency={currency}
             />
           </span>

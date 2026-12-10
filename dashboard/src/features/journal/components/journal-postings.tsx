@@ -11,7 +11,7 @@ import { useTranslations } from "@/common/hooks/use-translations";
 import { formatLedgerDate } from "@/common/lib/format/ledger-date";
 import {
   formatDerivedDecimal,
-  hasExcessIsoFractionDigits,
+  formatDerivedIsoDecimal,
 } from "@/common/lib/format/format-derived-decimal";
 import { cn } from "@/common/lib/utils/utils";
 import {
@@ -44,11 +44,7 @@ function PostingUnits({ units }: { units: JournalAmount }) {
   const { number, currency } = units;
   return (
     <LedgerAmount
-      number={
-        hasExcessIsoFractionDigits(number, currency)
-          ? formatDerivedDecimal(number, currency)
-          : number
-      }
+      number={formatDerivedIsoDecimal(number, currency)}
       currency={currency}
     />
   );

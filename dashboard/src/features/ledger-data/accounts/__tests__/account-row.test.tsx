@@ -96,6 +96,27 @@ describe("AccountRow", () => {
 });
 
 describe("AccountRow balance states", () => {
+  it.each(["balance", "subtotal"])(
+    "rounds an ISO quotient in the %s and keeps the recorded precision",
+    async (placement) => {
+      const inventory = {
+        USD: "3.333333333333333333333333333",
+        EUR: "0.0040",
+        ETH: "0.002345678901234567",
+      };
+      const { balanceCell } = await renderRow(
+        { balance: placement === "balance" ? inventory : {} },
+        placement === "subtotal" ? inventory : undefined,
+      );
+
+      expect(within(balanceCell).getByText("3.33 USD")).toBeVisible();
+      expect(within(balanceCell).getByText("0.0040 EUR")).toBeVisible();
+      expect(
+        within(balanceCell).getByText("0.002345678901234567 ETH"),
+      ).toBeVisible();
+    },
+  );
+
   it.each([
     ["2026-12-31", "Closes", false],
     ["2026-12-07", "Closed", true],

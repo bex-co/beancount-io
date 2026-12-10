@@ -68,6 +68,7 @@ const context: GetLedgerEntryContextQuery["getLedgerEntryContext"] = {
       currency: "EUR",
     },
     "Assets:Empty": [],
+    "Assets:Lots": ["3 QATC {3.333333333333333333333333333 USD, 2026-07-05}"],
   },
   balances_after: {
     "Assets:Empty": [],
@@ -77,6 +78,9 @@ const context: GetLedgerEntryContextQuery["getLedgerEntryContext"] = {
     },
     "Equity:Adjustments": ["33953638000.00 EUR"],
     "Assets:Brokerage": ["175 ACME", "-10230.00 USD", "0.000000001 GLD"],
+    "Assets:Lots": ["3.333333333333333333333333333 USD"],
+    "Equity:Opening": ["-31323.333333333333333333333333333 USD"],
+    "Assets:Precise": ["0.0040 USD", "0.002345678901234567 ETH"],
   },
 };
 // Each amount is a line of its own, in the reader's separators.
@@ -87,12 +91,16 @@ const rows = {
       ["Assets:Brokerage", "150 ACME\n-10,230.00 USD"],
       ["Expenses:Precise", "-9,007,199,254,740,993.123456789 EUR"],
       ["Assets:Empty", "0"],
+      ["Assets:Lots", "3 QATC {3.33 USD, 2026-07-05}"],
     ],
     after: [
       ["Assets:Empty", "0"],
       ["Expenses:Precise", "9,007,199,254,740,993.123456788 EUR"],
       ["Equity:Adjustments", "33,953,638,000.00 EUR"],
       ["Assets:Brokerage", "175 ACME\n0.000000001 GLD\n-10,230.00 USD"],
+      ["Assets:Lots", "3.33 USD"],
+      ["Equity:Opening", "-31,323.33 USD"],
+      ["Assets:Precise", "0.002345678901234567 ETH\n0.0040 USD"],
     ],
   },
   de: {
@@ -101,12 +109,16 @@ const rows = {
       ["Assets:Brokerage", "150 ACME\n-10.230,00 USD"],
       ["Expenses:Precise", "-9.007.199.254.740.993,123456789 EUR"],
       ["Assets:Empty", "0"],
+      ["Assets:Lots", "3 QATC {3,33 USD, 2026-07-05}"],
     ],
     after: [
       ["Assets:Empty", "0"],
       ["Expenses:Precise", "9.007.199.254.740.993,123456788 EUR"],
       ["Equity:Adjustments", "33.953.638.000,00 EUR"],
       ["Assets:Brokerage", "175 ACME\n0,000000001 GLD\n-10.230,00 USD"],
+      ["Assets:Lots", "3,33 USD"],
+      ["Equity:Opening", "-31.323,33 USD"],
+      ["Assets:Precise", "0,002345678901234567 ETH\n0,0040 USD"],
     ],
   },
 };

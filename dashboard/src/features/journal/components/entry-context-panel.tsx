@@ -17,6 +17,7 @@ import { Alert, AlertDescription } from "@/common/components/ui/alert";
 import { Amount } from "@/common/components/amount";
 import { AccountPath } from "@/common/components/account-name";
 import { LedgerAmount } from "@/common/components/ledger-amount";
+import { formatDerivedIsoDecimal } from "@/common/lib/format/format-derived-decimal";
 import { useFormatLedgerNumber } from "@/common/hooks/use-format-ledger-number";
 import {
   Table,
@@ -240,7 +241,7 @@ function DiscoveredDocument({
 /**
  * One account's balance: each currency or lot on its own line, since a lot
  * has commas of its own (`10 GLD {205.78 USD, 2016-05-05}`), in the reader's
- * separators with every source digit (w5/1237). No amounts is a zero balance.
+ * separators. ISO quotients follow the Journal's display precision (w5/1631).
  */
 function EntryBalanceAmounts({
   amounts,
@@ -262,17 +263,23 @@ function EntryBalanceAmounts({
         <LedgerAmount
           key={index}
           className="block"
-          number={amount.number}
+          number={formatDerivedIsoDecimal(amount.number, amount.currency)}
           currency={amount.currency}
         />
       );
     }
     return (
       <Amount key={index} className="block">
-        <LedgerAmount number={amount.number} currency={amount.currency} />
+        <LedgerAmount
+          number={formatDerivedIsoDecimal(amount.number, amount.currency)}
+          currency={amount.currency}
+        />
         {" {"}
         <LedgerAmount
-          number={amount.cost.number}
+          number={formatDerivedIsoDecimal(
+            amount.cost.number,
+            amount.cost.currency,
+          )}
           currency={amount.cost.currency}
         />
         {`${amount.cost.rest}}`}

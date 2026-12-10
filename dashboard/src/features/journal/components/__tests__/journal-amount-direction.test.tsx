@@ -124,6 +124,47 @@ describe.each(["lines", "days"] as const)(
     });
 
     it.each([
+      {
+        asserted: "3.00",
+        difference: "0.333333333333333333333333333",
+        currency: "USD",
+        shown: "3.33 USD · 0.33 USD",
+      },
+      {
+        asserted: "3.0000",
+        difference: "0.0040",
+        currency: "USD",
+        shown: "3.0040 USD · 0.0040 USD",
+      },
+      {
+        asserted: "0.000000000000000000",
+        difference: "0.002345678901234567",
+        currency: "ETH",
+        shown: "0.002345678901234567 ETH · 0.002345678901234567 ETH",
+      },
+    ])(
+      "shows the accumulated amount and difference as $shown",
+      async ({ asserted, difference, currency, shown }) => {
+        await renderTable(
+          layout,
+          [{ directive: balance(asserted, difference, null, currency) }],
+          "en",
+        );
+        const entry = screen.getByRole("button", {
+          name: /^Open entry 2024-03-03 Balance/,
+        });
+        expect(entry.closest("tr")).toHaveTextContent(
+          `accumulated ${shown} too much`,
+        );
+        expect(entry).toHaveAccessibleName(
+          expect.stringContaining(
+            `accumulated ${shown.replace(" · ", " ")} too much`,
+          ),
+        );
+      },
+    );
+
+    it.each([
       ["en", "4,000,000 COMMON", "Balance"],
       ["de", "4.000.000 COMMON", "Saldo"],
     ] as const)(
