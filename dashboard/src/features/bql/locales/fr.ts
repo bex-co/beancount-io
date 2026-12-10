@@ -250,6 +250,30 @@ const frBql: Record<string, TranslationEntry> = {
     description:
       "Query error when a value has the wrong type for a comparison or function",
   },
+  "bql.errors.nullFunctionArgument": {
+    message:
+      "Cette fonction échoue sur les valeurs {nullValue}. Excluez-les d'abord, par exemple avec {where}, ou appliquez la fonction après l'agrégation.",
+    description:
+      "Query error for a function that rejects NULL; {nullValue} is NULL and {where} is a BQL filter, both left untranslated",
+  },
+  "bql.errors.negateInventory": {
+    message:
+      "Pour inverser le signe des positions, additionnez les unités dont le signe a été inversé avec {units}. Pour les nombres, utilisez {numbers} et regroupez-les par devise.",
+    description:
+      "Query error when negating an inventory; {units} and {numbers} are BQL expressions left untranslated",
+  },
+  "bql.errors.filterPositionCurrency": {
+    message:
+      "Cette fonction filtre un inventaire. Additionnez d'abord les positions avec {inventory}.",
+    description:
+      "Query error when filtering a single position by currency; {inventory} is a BQL expression left untranslated",
+  },
+  "bql.errors.balancesWindowLots": {
+    message:
+      "Une vente de cette période utilise un lot acheté avant son début. Pour totaliser les lignes d'écriture de cette période, remplacez {balances} par {postings} et gardez le même filtre.",
+    description:
+      "Query error when a balance report sells a lot opened before its date window; {balances} and {postings} are BQL statements left untranslated",
+  },
   "bql.errors.printFrom": {
     message:
       "Ce moteur de requêtes ne peut pas filtrer avec {printFrom}. Utilisez {select} pour obtenir des lignes filtrées, ou {print} seul pour tout le grand livre en syntaxe Beancount.",

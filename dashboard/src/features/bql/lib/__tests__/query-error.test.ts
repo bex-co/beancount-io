@@ -384,6 +384,52 @@ describe("getQueryErrorFeedback", () => {
     ).toEqual(feedback);
   });
 
+  it.each([
+    [
+      "type error: STARTSWITH expects two strings. This engine rejects a NULL argument here, where stock (and upper, year, month, day) pass NULL through, so one NULL payee, narration, or date fails the whole query. Drop the NULL rows first (WHERE payee IS NOT NULL), or apply the function after aggregating.",
+      {
+        key: "bql.errors.nullFunctionArgument",
+        params: { nullValue: "NULL", where: "WHERE payee IS NOT NULL" },
+      },
+    ],
+    [
+      "type error: NEG expects a number or amount. This engine negates numbers and amounts, not inventories: negate each posting with sum(neg(units(position))), or a number with neg(sum(number)) grouped by currency.",
+      {
+        key: "bql.errors.negateInventory",
+        params: {
+          units: "sum(neg(units(position)))",
+          numbers: "neg(sum(number))",
+        },
+      },
+    ],
+    [
+      "type error: FILTER_CURRENCY expects (inventory, string). This engine filters an inventory, not a position: use filter_currency(sum(position), 'USD').",
+      {
+        key: "bql.errors.filterPositionCurrency",
+        params: { inventory: "filter_currency(sum(position), 'USD')" },
+      },
+    ],
+    [
+      "evaluation error: No matching lot for VHT in Assets:US:ETrade:VHT. BALANCES with a FROM window fails on this engine when the window sells a lot bought before it: sum the window's postings with SELECT account, sum(position) FROM <the same filter> GROUP BY account.",
+      {
+        key: "bql.errors.balancesWindowLots",
+        params: {
+          balances: "BALANCES FROM",
+          postings: "SELECT account, sum(position) FROM … GROUP BY account",
+        },
+      },
+    ],
+  ])("uses the supported spelling from %s", (message, feedback) => {
+    expect(
+      getQueryErrorFeedback(
+        graphQLError(
+          `Invalid BQL query: Query execution error: ${message}`,
+          "BAD_USER_INPUT",
+        ),
+      ),
+    ).toEqual(feedback);
+  });
+
   // The ledger's other refusals, which the page reduced to "information
   // provided is invalid" (w5/1239). Recorded from production on
   // open_ledger/example, each after the query that drew it.

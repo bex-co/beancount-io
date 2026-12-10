@@ -232,6 +232,30 @@ const jaBql: Record<string, TranslationEntry> = {
     description:
       "Query error when a value has the wrong type for a comparison or function",
   },
+  "bql.errors.nullFunctionArgument": {
+    message:
+      "この関数は {nullValue} 値を受け取るとエラーになります。先に {where} などで除外するか、集計してから関数を適用してください。",
+    description:
+      "Query error for a function that rejects NULL; {nullValue} is NULL and {where} is a BQL filter, both left untranslated",
+  },
+  "bql.errors.negateInventory": {
+    message:
+      "ポジションの符号を反転するには、{units} で数量の符号を反転して合計してください。数値の場合は、{numbers} を使い、通貨ごとにグループ化してください。",
+    description:
+      "Query error when negating an inventory; {units} and {numbers} are BQL expressions left untranslated",
+  },
+  "bql.errors.filterPositionCurrency": {
+    message:
+      "この関数は在庫を絞り込みます。まず {inventory} でポジションを集計してください。",
+    description:
+      "Query error when filtering a single position by currency; {inventory} is a BQL expression left untranslated",
+  },
+  "bql.errors.balancesWindowLots": {
+    message:
+      "この期間の売却には、期間開始前に購入したロットが含まれています。この期間の仕訳行を合計するには、{balances} を {postings} に置き換え、同じフィルターを使ってください。",
+    description:
+      "Query error when a balance report sells a lot opened before its date window; {balances} and {postings} are BQL statements left untranslated",
+  },
   "bql.errors.printFrom": {
     message:
       "このクエリエンジンでは {printFrom} で絞り込めません。絞り込んだ行には {select} を、Beancount 構文の帳簿全体には条件なしの {print} を使用してください。",

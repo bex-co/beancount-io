@@ -242,6 +242,30 @@ const bgBql: Record<string, TranslationEntry> = {
     description:
       "Query error when a value has the wrong type for a comparison or function",
   },
+  "bql.errors.nullFunctionArgument": {
+    message:
+      "Тази функция не приема стойности {nullValue}. Първо ги изключете с филтър, например {where}, или приложете функцията след агрегирането.",
+    description:
+      "Query error for a function that rejects NULL; {nullValue} is NULL and {where} is a BQL filter, both left untranslated",
+  },
+  "bql.errors.negateInventory": {
+    message:
+      "За да обърнете знака на позициите, съберете количествата с обърнат знак чрез {units}. За числа използвайте {numbers} и групирайте по валута.",
+    description:
+      "Query error when negating an inventory; {units} and {numbers} are BQL expressions left untranslated",
+  },
+  "bql.errors.filterPositionCurrency": {
+    message:
+      "Тази функция филтрира наличност. Първо сумирайте позициите с {inventory}.",
+    description:
+      "Query error when filtering a single position by currency; {inventory} is a BQL expression left untranslated",
+  },
+  "bql.errors.balancesWindowLots": {
+    message:
+      "Продажба в този период използва партида, купена преди него. За да сумирате осчетоводяванията за периода, заменете {balances} с {postings} и запазете същия филтър.",
+    description:
+      "Query error when a balance report sells a lot opened before its date window; {balances} and {postings} are BQL statements left untranslated",
+  },
   "bql.errors.printFrom": {
     message:
       "Тази машина за заявки не може да филтрира с {printFrom}. Използвайте {select} за филтрирани редове или само {print} за целия леджър в синтаксиса на Beancount.",

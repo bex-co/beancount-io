@@ -227,6 +227,30 @@ const koBql: Record<string, TranslationEntry> = {
     description:
       "Query error when a value has the wrong type for a comparison or function",
   },
+  "bql.errors.nullFunctionArgument": {
+    message:
+      "이 함수는 {nullValue} 값에서 오류가 납니다. 먼저 {where} 같은 조건으로 이 값을 제외하거나 집계한 뒤 함수를 적용하세요.",
+    description:
+      "Query error for a function that rejects NULL; {nullValue} is NULL and {where} is a BQL filter, both left untranslated",
+  },
+  "bql.errors.negateInventory": {
+    message:
+      "포지션의 부호를 바꾸려면 {units}로 부호를 바꾼 수량을 합산하세요. 숫자의 부호를 바꾸려면 {numbers}를 사용하고 통화별로 그룹화하세요.",
+    description:
+      "Query error when negating an inventory; {units} and {numbers} are BQL expressions left untranslated",
+  },
+  "bql.errors.filterPositionCurrency": {
+    message:
+      "이 함수는 보유 내역을 필터링합니다. {inventory}로 포지션을 먼저 합산하세요.",
+    description:
+      "Query error when filtering a single position by currency; {inventory} is a BQL expression left untranslated",
+  },
+  "bql.errors.balancesWindowLots": {
+    message:
+      "이 기간의 매도 중에는 기간 시작 전에 매수한 로트가 포함되어 있습니다. 기간 내 기입 항목을 합산하려면 {balances}를 {postings}로 바꾸고 같은 필터를 유지하세요.",
+    description:
+      "Query error when a balance report sells a lot opened before its date window; {balances} and {postings} are BQL statements left untranslated",
+  },
   "bql.errors.printFrom": {
     message:
       "이 쿼리 엔진은 {printFrom}(으)로 필터링할 수 없습니다. 필터링된 행에는 {select}을(를), Beancount 구문의 전체 원장에는 조건 없는 {print}을(를) 사용하세요.",

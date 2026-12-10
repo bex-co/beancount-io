@@ -221,6 +221,29 @@ const zhBql: Record<string, TranslationEntry> = {
     description:
       "Query error when a value has the wrong type for a comparison or function",
   },
+  "bql.errors.nullFunctionArgument": {
+    message:
+      "此函数遇到 {nullValue} 值时会报错。你可以先用 {where} 等条件排除这些值，或在聚合后再应用函数。",
+    description:
+      "Query error for a function that rejects NULL; {nullValue} is NULL and {where} is a BQL filter, both left untranslated",
+  },
+  "bql.errors.negateInventory": {
+    message:
+      "要反转头寸的符号，请用 {units} 将数量取反后求和。要反转数值的符号，请用 {numbers} 并按币种分组。",
+    description:
+      "Query error when negating an inventory; {units} and {numbers} are BQL expressions left untranslated",
+  },
+  "bql.errors.filterPositionCurrency": {
+    message: "此函数筛选的是持仓集合。请先用 {inventory} 汇总头寸。",
+    description:
+      "Query error when filtering a single position by currency; {inventory} is a BQL expression left untranslated",
+  },
+  "bql.errors.balancesWindowLots": {
+    message:
+      "此期间的一笔卖出使用了期初前购入的批次。要汇总此期间的分录，请将 {balances} 替换为 {postings}，并保留相同的筛选条件。",
+    description:
+      "Query error when a balance report sells a lot opened before its date window; {balances} and {postings} are BQL statements left untranslated",
+  },
   "bql.errors.printFrom": {
     message:
       "此查询引擎无法用 {printFrom} 筛选。要筛选行，请用 {select}；要以 Beancount 语法输出整个账本，请用不带条件的 {print}。",

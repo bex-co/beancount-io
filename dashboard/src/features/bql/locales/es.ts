@@ -250,6 +250,30 @@ const esBql: Record<string, TranslationEntry> = {
     description:
       "Query error when a value has the wrong type for a comparison or function",
   },
+  "bql.errors.nullFunctionArgument": {
+    message:
+      "Esta función falla con valores {nullValue}. Exclúyelos primero, por ejemplo con {where}, o aplica la función después de agregar los datos.",
+    description:
+      "Query error for a function that rejects NULL; {nullValue} is NULL and {where} is a BQL filter, both left untranslated",
+  },
+  "bql.errors.negateInventory": {
+    message:
+      "Para invertir el signo de las posiciones, suma las unidades con el signo invertido mediante {units}. Para invertir el signo de los números, usa {numbers} y agrupa por moneda.",
+    description:
+      "Query error when negating an inventory; {units} and {numbers} are BQL expressions left untranslated",
+  },
+  "bql.errors.filterPositionCurrency": {
+    message:
+      "Esta función filtra un inventario. Suma primero las posiciones con {inventory}.",
+    description:
+      "Query error when filtering a single position by currency; {inventory} is a BQL expression left untranslated",
+  },
+  "bql.errors.balancesWindowLots": {
+    message:
+      "Una venta de este período usa un lote comprado antes. Para sumar los apuntes del período, sustituye {balances} por {postings} y conserva el mismo filtro.",
+    description:
+      "Query error when a balance report sells a lot opened before its date window; {balances} and {postings} are BQL statements left untranslated",
+  },
   "bql.errors.printFrom": {
     message:
       "Este motor de consultas no puede filtrar con {printFrom}. Usa {select} para obtener filas filtradas, o {print} a secas para el libro completo en sintaxis de Beancount.",

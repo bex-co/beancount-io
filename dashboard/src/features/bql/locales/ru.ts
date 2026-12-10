@@ -253,6 +253,30 @@ const ruBql: Record<string, TranslationEntry> = {
     description:
       "Query error when a value has the wrong type for a comparison or function",
   },
+  "bql.errors.nullFunctionArgument": {
+    message:
+      "Эта функция выдаёт ошибку при значениях {nullValue}. Сначала исключите их, например с помощью {where}, или примените функцию после агрегирования.",
+    description:
+      "Query error for a function that rejects NULL; {nullValue} is NULL and {where} is a BQL filter, both left untranslated",
+  },
+  "bql.errors.negateInventory": {
+    message:
+      "Чтобы поменять знак позиций, сложите количества с обратным знаком с помощью {units}. Для чисел используйте {numbers} и сгруппируйте их по валюте.",
+    description:
+      "Query error when negating an inventory; {units} and {numbers} are BQL expressions left untranslated",
+  },
+  "bql.errors.filterPositionCurrency": {
+    message:
+      "Эта функция фильтрует совокупность позиций. Сначала сложите позиции с помощью {inventory}.",
+    description:
+      "Query error when filtering a single position by currency; {inventory} is a BQL expression left untranslated",
+  },
+  "bql.errors.balancesWindowLots": {
+    message:
+      "При продаже в этом периоде используется лот, купленный до начала периода. Чтобы суммировать проводки за этот период, замените {balances} на {postings} и сохраните тот же фильтр.",
+    description:
+      "Query error when a balance report sells a lot opened before its date window; {balances} and {postings} are BQL statements left untranslated",
+  },
   "bql.errors.printFrom": {
     message:
       "Этот движок запросов не умеет фильтровать с помощью {printFrom}. Используйте {select} для отфильтрованных строк или просто {print} для всей книги в синтаксисе Beancount.",

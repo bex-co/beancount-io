@@ -250,6 +250,30 @@ const caBql: Record<string, TranslationEntry> = {
     description:
       "Query error when a value has the wrong type for a comparison or function",
   },
+  "bql.errors.nullFunctionArgument": {
+    message:
+      "Aquesta funció falla amb valors {nullValue}. Excloeu-los abans, per exemple amb {where}, o apliqueu la funció després d'agregar les dades.",
+    description:
+      "Query error for a function that rejects NULL; {nullValue} is NULL and {where} is a BQL filter, both left untranslated",
+  },
+  "bql.errors.negateInventory": {
+    message:
+      "Per canviar el signe de les posicions, sumeu les unitats amb el signe invertit mitjançant {units}. Per canviar el signe dels nombres, feu servir {numbers} i agrupeu-los per moneda.",
+    description:
+      "Query error when negating an inventory; {units} and {numbers} are BQL expressions left untranslated",
+  },
+  "bql.errors.filterPositionCurrency": {
+    message:
+      "Aquesta funció filtra un inventari. Sumeu primer les posicions amb {inventory}.",
+    description:
+      "Query error when filtering a single position by currency; {inventory} is a BQL expression left untranslated",
+  },
+  "bql.errors.balancesWindowLots": {
+    message:
+      "Una venda dins d'aquest període fa servir un lot comprat abans. Per sumar els apunts del període, substituïu {balances} per {postings} i mantingueu el mateix filtre.",
+    description:
+      "Query error when a balance report sells a lot opened before its date window; {balances} and {postings} are BQL statements left untranslated",
+  },
   "bql.errors.printFrom": {
     message:
       "Aquest motor de consultes no pot filtrar amb {printFrom}. Feu servir {select} per obtenir files filtrades, o {print} sol per al llibre complet en sintaxi de Beancount.",

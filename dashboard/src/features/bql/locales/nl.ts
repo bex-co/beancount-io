@@ -245,6 +245,30 @@ const nlBql: Record<string, TranslationEntry> = {
     description:
       "Query error when a value has the wrong type for a comparison or function",
   },
+  "bql.errors.nullFunctionArgument": {
+    message:
+      "Deze functie geeft een fout bij {nullValue}-waarden. Filter ze eerst weg, bijvoorbeeld met {where}, of pas de functie na het aggregeren toe.",
+    description:
+      "Query error for a function that rejects NULL; {nullValue} is NULL and {where} is a BQL filter, both left untranslated",
+  },
+  "bql.errors.negateInventory": {
+    message:
+      "Wil je het teken van posities omkeren, tel dan de eenheden met omgekeerd teken op met {units}. Gebruik {numbers} voor getallen en groepeer op valuta.",
+    description:
+      "Query error when negating an inventory; {units} and {numbers} are BQL expressions left untranslated",
+  },
+  "bql.errors.filterPositionCurrency": {
+    message:
+      "Deze functie filtert een voorraad. Tel de posities eerst op met {inventory}.",
+    description:
+      "Query error when filtering a single position by currency; {inventory} is a BQL expression left untranslated",
+  },
+  "bql.errors.balancesWindowLots": {
+    message:
+      "Bij een verkoop in deze periode wordt een partij gebruikt die vóór de periode is gekocht. Wil je de boekingsregels van deze periode optellen, vervang dan {balances} door {postings} en behoud hetzelfde filter.",
+    description:
+      "Query error when a balance report sells a lot opened before its date window; {balances} and {postings} are BQL statements left untranslated",
+  },
   "bql.errors.printFrom": {
     message:
       "Deze query-engine kan niet filteren met {printFrom}. Gebruik {select} voor gefilterde rijen, of alleen {print} voor het hele grootboek in Beancount-syntaxis.",

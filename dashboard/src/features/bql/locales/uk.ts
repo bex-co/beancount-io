@@ -249,6 +249,30 @@ const ukBql: Record<string, TranslationEntry> = {
     description:
       "Query error when a value has the wrong type for a comparison or function",
   },
+  "bql.errors.nullFunctionArgument": {
+    message:
+      "Ця функція повертає помилку для значень {nullValue}. Спочатку відфільтруйте їх, наприклад за допомогою {where}, або застосуйте функцію після агрегування.",
+    description:
+      "Query error for a function that rejects NULL; {nullValue} is NULL and {where} is a BQL filter, both left untranslated",
+  },
+  "bql.errors.negateInventory": {
+    message:
+      "Щоб змінити знак позицій, підсумуйте кількості з протилежним знаком за допомогою {units}. Для чисел використовуйте {numbers} і групуйте за валютою.",
+    description:
+      "Query error when negating an inventory; {units} and {numbers} are BQL expressions left untranslated",
+  },
+  "bql.errors.filterPositionCurrency": {
+    message:
+      "Ця функція фільтрує сукупність позицій. Спочатку підсумуйте позиції за допомогою {inventory}.",
+    description:
+      "Query error when filtering a single position by currency; {inventory} is a BQL expression left untranslated",
+  },
+  "bql.errors.balancesWindowLots": {
+    message:
+      "Продаж у цьому періоді використовує лот, придбаний до його початку. Щоб підсумувати проводки за цей період, замініть {balances} на {postings} і залиште той самий фільтр.",
+    description:
+      "Query error when a balance report sells a lot opened before its date window; {balances} and {postings} are BQL statements left untranslated",
+  },
   "bql.errors.printFrom": {
     message:
       "Цей рушій запитів не вміє фільтрувати за допомогою {printFrom}. Використовуйте {select} для відфільтрованих рядків або просто {print} для всієї книги в синтаксисі Beancount.",

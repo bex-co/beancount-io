@@ -246,6 +246,30 @@ const deBql: Record<string, TranslationEntry> = {
     description:
       "Query error when a value has the wrong type for a comparison or function",
   },
+  "bql.errors.nullFunctionArgument": {
+    message:
+      "Diese Funktion schlägt bei {nullValue}-Werten fehl. Filtern Sie diese zuerst heraus, zum Beispiel mit {where}, oder wenden Sie die Funktion nach dem Aggregieren an.",
+    description:
+      "Query error for a function that rejects NULL; {nullValue} is NULL and {where} is a BQL filter, both left untranslated",
+  },
+  "bql.errors.negateInventory": {
+    message:
+      "Um das Vorzeichen der Positionen umzukehren, summieren Sie die negierten Einheiten mit {units}. Für Zahlen verwenden Sie {numbers} und gruppieren nach Währung.",
+    description:
+      "Query error when negating an inventory; {units} and {numbers} are BQL expressions left untranslated",
+  },
+  "bql.errors.filterPositionCurrency": {
+    message:
+      "Diese Funktion filtert einen Bestand. Summieren Sie die Positionen zuerst mit {inventory}.",
+    description:
+      "Query error when filtering a single position by currency; {inventory} is a BQL expression left untranslated",
+  },
+  "bql.errors.balancesWindowLots": {
+    message:
+      "Ein Verkauf in diesem Zeitraum greift auf ein Los zurück, das davor gekauft wurde. Um die Buchungszeilen des Zeitraums zu summieren, ersetzen Sie {balances} durch {postings} und behalten Sie denselben Filter bei.",
+    description:
+      "Query error when a balance report sells a lot opened before its date window; {balances} and {postings} are BQL statements left untranslated",
+  },
   "bql.errors.printFrom": {
     message:
       "Diese Abfrage-Engine kann nicht mit {printFrom} filtern. Verwenden Sie {select} für gefilterte Zeilen oder ein einfaches {print} für das ganze Hauptbuch in Beancount-Syntax.",

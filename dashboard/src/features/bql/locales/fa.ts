@@ -242,6 +242,30 @@ const faBql: Record<string, TranslationEntry> = {
     description:
       "Query error when a value has the wrong type for a comparison or function",
   },
+  "bql.errors.nullFunctionArgument": {
+    message:
+      "این تابع با مقدارهای {nullValue} خطا می‌دهد. ابتدا آن‌ها را با شرطی مانند {where} کنار بگذارید یا تابع را پس از تجمیع اجرا کنید.",
+    description:
+      "Query error for a function that rejects NULL; {nullValue} is NULL and {where} is a BQL filter, both left untranslated",
+  },
+  "bql.errors.negateInventory": {
+    message:
+      "برای معکوس کردن علامت موقعیت‌ها، تعداد واحدها را با علامت معکوس به کمک {units} جمع کنید. برای عددها از {numbers} استفاده کنید و آن‌ها را بر اساس ارز گروه‌بندی کنید.",
+    description:
+      "Query error when negating an inventory; {units} and {numbers} are BQL expressions left untranslated",
+  },
+  "bql.errors.filterPositionCurrency": {
+    message:
+      "این تابع روی موجودی فیلتر اعمال می‌کند. ابتدا موقعیت‌ها را با {inventory} جمع کنید.",
+    description:
+      "Query error when filtering a single position by currency; {inventory} is a BQL expression left untranslated",
+  },
+  "bql.errors.balancesWindowLots": {
+    message:
+      "فروشی در این بازه از دسته‌ای استفاده می‌کند که پیش از شروع بازه خریداری شده است. برای جمع کردن ثبت‌های این بازه، {balances} را با {postings} جایگزین کنید و همان فیلتر را نگه دارید.",
+    description:
+      "Query error when a balance report sells a lot opened before its date window; {balances} and {postings} are BQL statements left untranslated",
+  },
   "bql.errors.printFrom": {
     message:
       "این موتور پرس‌وجو نمی‌تواند با {printFrom} فیلتر کند. برای ردیف‌های فیلترشده از {select} و برای کل دفترکل با نحو Beancount از {print} ساده استفاده کنید.",

@@ -135,6 +135,40 @@ const AT_VALUE_REPLACEMENTS = {
 /** Refusals whose feedback takes nothing from the message: BQL spellings only. */
 const FIXED_REFUSALS: [RegExp, QueryErrorFeedback][] = [
   [
+    /\bThis engine rejects a NULL argument here\b/,
+    {
+      key: "bql.errors.nullFunctionArgument",
+      params: { nullValue: "NULL", where: "WHERE payee IS NOT NULL" },
+    },
+  ],
+  [
+    /\bThis engine negates numbers and amounts, not inventories\b/,
+    {
+      key: "bql.errors.negateInventory",
+      params: {
+        units: "sum(neg(units(position)))",
+        numbers: "neg(sum(number))",
+      },
+    },
+  ],
+  [
+    /\bThis engine filters an inventory, not a position\b/,
+    {
+      key: "bql.errors.filterPositionCurrency",
+      params: { inventory: "filter_currency(sum(position), 'USD')" },
+    },
+  ],
+  [
+    /\bBALANCES with a FROM window fails on this engine\b/,
+    {
+      key: "bql.errors.balancesWindowLots",
+      params: {
+        balances: "BALANCES FROM",
+        postings: "SELECT account, sum(position) FROM … GROUP BY account",
+      },
+    },
+  ],
+  [
     /\bThis engine (?:cannot|does not) apply PRINT FROM\b/,
     {
       key: "bql.errors.printFrom",
@@ -447,9 +481,6 @@ export function getQueryErrorFeedback(
       if (INVALID_REGEX_PATTERN.test(gqlError.message)) {
         return { key: "bql.errors.invalidRegex" };
       }
-      if (TYPE_ERROR_PATTERN.test(gqlError.message)) {
-        return { key: "bql.errors.typeError" };
-      }
       if (DATE_ARITHMETIC_PATTERN.test(gqlError.message)) {
         return {
           key: "bql.errors.dateArithmetic",
@@ -499,6 +530,9 @@ export function getQueryErrorFeedback(
         pattern.test(gqlError.message),
       );
       if (refusal) return refusal[1];
+      if (TYPE_ERROR_PATTERN.test(gqlError.message)) {
+        return { key: "bql.errors.typeError" };
+      }
     }
   }
   return { key: getErrorMessageKey(error) };

@@ -129,6 +129,14 @@ describe("QueryResultCard engine diagnostics", () => {
       "Query execution error: type error: EMPTY expects an inventory",
       "A value has the wrong type for this comparison or function. Check what the column or function returns.",
     ],
+    [
+      "Query execution error: type error: STARTSWITH expects two strings. This engine rejects a NULL argument here.",
+      "This function fails on NULL values. Filter them out first, for example with WHERE payee IS NOT NULL, or apply the function after aggregating.",
+    ],
+    [
+      "Query execution error: evaluation error: No matching lot for VHT in Assets:US:ETrade:VHT. BALANCES with a FROM window fails on this engine when the window sells a lot bought before it.",
+      "A sale in this window uses a lot bought before it. To total the window's postings, replace BALANCES FROM with SELECT account, sum(position) FROM … GROUP BY account and keep the same filter.",
+    ],
     // The ledger's other refusals, as production words them (w5/1239).
     [
       "This engine cannot apply PRINT FROM predicates to non-transaction directives. Use SELECT … FROM entries WHERE … for filtered rows, or plain PRINT for the complete ledger in Beancount syntax.",

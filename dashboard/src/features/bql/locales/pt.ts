@@ -249,6 +249,30 @@ const ptBql: Record<string, TranslationEntry> = {
     description:
       "Query error when a value has the wrong type for a comparison or function",
   },
+  "bql.errors.nullFunctionArgument": {
+    message:
+      "Esta função falha com valores {nullValue}. Exclua-os primeiro, por exemplo com {where}, ou aplique a função após a agregação.",
+    description:
+      "Query error for a function that rejects NULL; {nullValue} is NULL and {where} is a BQL filter, both left untranslated",
+  },
+  "bql.errors.negateInventory": {
+    message:
+      "Para inverter o sinal das posições, some as unidades com sinal invertido usando {units}. Para números, use {numbers} e agrupe por moeda.",
+    description:
+      "Query error when negating an inventory; {units} and {numbers} are BQL expressions left untranslated",
+  },
+  "bql.errors.filterPositionCurrency": {
+    message:
+      "Esta função filtra um inventário. Some primeiro as posições com {inventory}.",
+    description:
+      "Query error when filtering a single position by currency; {inventory} is a BQL expression left untranslated",
+  },
+  "bql.errors.balancesWindowLots": {
+    message:
+      "Uma venda neste período usa um lote comprado antes do seu início. Para somar os lançamentos do período, substitua {balances} por {postings} e mantenha o mesmo filtro.",
+    description:
+      "Query error when a balance report sells a lot opened before its date window; {balances} and {postings} are BQL statements left untranslated",
+  },
   "bql.errors.printFrom": {
     message:
       "Este mecanismo de consultas não consegue filtrar com {printFrom}. Use {select} para obter linhas filtradas, ou apenas {print} para o livro-razão inteiro em sintaxe Beancount.",

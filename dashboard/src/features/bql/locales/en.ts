@@ -239,6 +239,30 @@ const enBql: Record<string, TranslationEntry> = {
     description:
       "Query error when a value has the wrong type for a comparison or function",
   },
+  "bql.errors.nullFunctionArgument": {
+    message:
+      "This function fails on {nullValue} values. Filter them out first, for example with {where}, or apply the function after aggregating.",
+    description:
+      "Query error for a function that rejects NULL; {nullValue} is NULL and {where} is a BQL filter, both left untranslated",
+  },
+  "bql.errors.negateInventory": {
+    message:
+      "To negate positions, sum the negated units with {units}. To negate numbers, use {numbers} and group by currency.",
+    description:
+      "Query error when negating an inventory; {units} and {numbers} are BQL expressions left untranslated",
+  },
+  "bql.errors.filterPositionCurrency": {
+    message:
+      "This function filters an inventory. Sum the positions first with {inventory}.",
+    description:
+      "Query error when filtering a single position by currency; {inventory} is a BQL expression left untranslated",
+  },
+  "bql.errors.balancesWindowLots": {
+    message:
+      "A sale in this window uses a lot bought before it. To total the window's postings, replace {balances} with {postings} and keep the same filter.",
+    description:
+      "Query error when a balance report sells a lot opened before its date window; {balances} and {postings} are BQL statements left untranslated",
+  },
   "bql.errors.printFrom": {
     message:
       "This query engine can't filter with {printFrom}. Use {select} for filtered rows, or plain {print} for the whole ledger in Beancount syntax.",

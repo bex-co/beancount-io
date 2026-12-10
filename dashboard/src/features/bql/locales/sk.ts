@@ -249,6 +249,30 @@ const skBql: Record<string, TranslationEntry> = {
     description:
       "Query error when a value has the wrong type for a comparison or function",
   },
+  "bql.errors.nullFunctionArgument": {
+    message:
+      "Táto funkcia zlyhá pri hodnotách {nullValue}. Najprv ich odfiltrujte, napríklad pomocou {where}, alebo funkciu použite až po agregácii.",
+    description:
+      "Query error for a function that rejects NULL; {nullValue} is NULL and {where} is a BQL filter, both left untranslated",
+  },
+  "bql.errors.negateInventory": {
+    message:
+      "Ak chcete obrátiť znamienko pozícií, sčítajte jednotky s opačným znamienkom pomocou {units}. Pri číslach použite {numbers} a zoskupte ich podľa meny.",
+    description:
+      "Query error when negating an inventory; {units} and {numbers} are BQL expressions left untranslated",
+  },
+  "bql.errors.filterPositionCurrency": {
+    message:
+      "Táto funkcia filtruje súbor pozícií. Najprv pozície sčítajte pomocou {inventory}.",
+    description:
+      "Query error when filtering a single position by currency; {inventory} is a BQL expression left untranslated",
+  },
+  "bql.errors.balancesWindowLots": {
+    message:
+      "Pri predaji v tomto období sa používa lot kúpený pred jeho začiatkom. Ak chcete sčítať účtovné riadky za dané obdobie, nahraďte {balances} výrazom {postings} a ponechajte rovnaký filter.",
+    description:
+      "Query error when a balance report sells a lot opened before its date window; {balances} and {postings} are BQL statements left untranslated",
+  },
   "bql.errors.printFrom": {
     message:
       "Tento dotazovací nástroj nedokáže filtrovať pomocou {printFrom}. Na filtrované riadky použite {select}, na celú účtovnú knihu v syntaxi Beancount samotné {print}.",
