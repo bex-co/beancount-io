@@ -11,6 +11,8 @@ on:
       - "dashboard/src/**/*.graphql"
       - "mobile/src/common/graphql/**"
       - "cli/openapi/v1.json"
+      # Generated from the agent tools' Zod schemas; a hand edit must fail too.
+      - "dashboard/src/features/ai-agent/types/agent-tool-types.ts"
       - ".github/workflows/ci-backend-parity.yml"
   pull_request:
     branches: [main]
@@ -22,6 +24,8 @@ on:
       - "dashboard/src/**/*.graphql"
       - "mobile/src/common/graphql/**"
       - "cli/openapi/v1.json"
+      # Generated from the agent tools' Zod schemas; a hand edit must fail too.
+      - "dashboard/src/features/ai-agent/types/agent-tool-types.ts"
       - ".github/workflows/ci-backend-parity.yml"
 
 concurrency:
@@ -64,3 +68,8 @@ jobs:
       # CLI client (from cli/: make spec-sync && make codegen), or CI (cli)
       # fails its spec-check on main.
       - run: diff -q docs/openapi/v1.json ../../cli/openapi/v1.json
+      # The dashboard's agent tool types are generated from the agent tools'
+      # Zod schemas: a schema change must regenerate them in the same change
+      # (from backend-cluster/backend-v2: yarn generate-agent-tool-types).
+      - run: yarn generate-agent-tool-types
+      - run: git diff --exit-code ../../dashboard/src/features/ai-agent/types/agent-tool-types.ts

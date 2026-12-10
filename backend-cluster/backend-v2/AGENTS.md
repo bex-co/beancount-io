@@ -19,7 +19,7 @@ The GraphQL, REST and MCP API gateway, git proxy and scheduled jobs; `src/__test
 - Ledger-service deadlines live in `src/foundation/fava/api-client.ts`; never add a second timeout in a transport adapter.
 - Read ADR 0007 (`../../docs/adrs/ADR007-backend-v2-mcp-surface.md`) before changing `mcp-route.ts`; each rule there fixed a production break.
 - Add an env var only for a secret or a deployment-varying value (otherwise a typed default in `src/config/config.ts`); document it in `.env.example` and `README.md`, with placeholders in `deploy/docker-mac` and root `bex.yaml` when they need it.
-- Never hand-edit generated clients. After a source contract changes, run `yarn codegen`: the admin spec, the Fava and Gitea clients and the dashboard's agent tool types have no CI drift check.
+- Never hand-edit generated clients. After a source contract changes, run `yarn codegen`: the admin spec and the Fava and Gitea clients have no CI drift check.
 - `yarn eval*` and `yarn mcp:agent-eval` make billed model calls: run them by hand, never in CI. For agent-eval follow `docs/mcp-agent-eval.md`, never provision a stack, and change `journeys.json` with its oracle test.
 - `yarn mcp:conformance <base-url>` only observes, so it is safe against production; it reads QA tokens from the root `.env`, so keep tokens off argv.
 
