@@ -497,6 +497,9 @@ REST and GraphQL do (w31-routine/126). The entry edits and deletes report it too
 `updateEntrySource`, `deleteEntrySource` and `deleteEntrySources` commit
 exactly what their projection checked (w31-routine/131), and a budget they orphan is
 an error only the ledger reports, not the errors resource (w31-routine/170).
+`renameAccount` runs the file writes' gate over the files it rewrites, budgets
+included, so a budget it orphans is one too (w31-routine/437); a budget on the
+renamed account or under it is renamed with it and counts as the same budget.
 
 `renameLedgerFile` and `revertCommit` project bean-check the same way but
 never refuse the commit for new errors: each reports the verdict, in the
@@ -3216,6 +3219,15 @@ another account or another directive, and a `deleteEntrySource` or
 `valid: false` with it in `newErrors`, unless `allowInvalid` records them;
 REST and GraphQL do the same. An edit that keeps the `open` (another date,
 more currencies) passes, as does deleting the budget with it (w31-routine/170).
+So does `renameAccount` when it moves the last account under a budgeted parent
+out from under it: renaming `Expenses:Food:Groceries`, the only account under
+a budgeted `Expenses:Food`, to `Expenses:Groceries` is refused with
+`VALIDATION_FAILED` naming the `Expenses:Food` budget at its `file:line`, and
+previews as `valid: false` with it in `newErrors`, unless `allowInvalid`
+records it; REST `POST …/rename-account` and GraphQL `renameLedgerAccount` do
+the same. A budget on the renamed account or under it is renamed with it, so
+renaming `Expenses:Food` itself, or a child while another stays under it,
+passes, as does a budget that matched nothing before (w31-routine/437).
 `renameLedgerFile` cannot drop one: it moves a file's text unchanged, and a
 rename that would take that file, or a file it includes, out of what the
 ledger loads is refused unless `updateIncludes` rewrites the include lines in

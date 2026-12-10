@@ -9,6 +9,7 @@ import { HealthResolver } from "@/features/healthz/api/health-resolver";
 import { LedgerWorkflow } from "@/features/ledger/workflow/ledger-workflow";
 import { AccountRenameWorkflow } from "@/features/ledger/workflow/account-rename-workflow";
 import { LedgerRepoService } from "@/features/ledger/service/ledger-repo-service";
+import { LedgerAccountService } from "@/features/ledger/service/ledger-account-service";
 import {
   AuthorizationService,
   SourceBackedRelationshipEvaluator,
@@ -232,6 +233,7 @@ async function fixture(lostRace: string) {
     new AccountRenameWorkflow(
       new LedgerRepoService(fava as never, authorization),
       ledgerData,
+      new LedgerAccountService(fava as never, authorization),
       authorization,
       // No bank connections on this ledger.
       { list: async () => [], remap: async () => {} },

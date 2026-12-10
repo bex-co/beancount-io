@@ -7,6 +7,7 @@ import { LedgerMutationResolver } from "@/features/ledger/api/resolvers/ledger-r
 import { HealthResolver } from "@/features/healthz/api/health-resolver";
 import { LedgerWorkflow } from "@/features/ledger/workflow/ledger-workflow";
 import { LedgerRepoService } from "@/features/ledger/service/ledger-repo-service";
+import { LedgerAccountService } from "@/features/ledger/service/ledger-account-service";
 import { AccountRenameWorkflow } from "@/features/ledger/workflow/account-rename-workflow";
 import type { LedgerBankMapping } from "@/features/ledger/workflow/account-rename-workflow.types";
 import {
@@ -226,7 +227,13 @@ async function fixture(
     config,
     authorization,
     undefined,
-    new AccountRenameWorkflow(ledgerRepo, ledgerData, authorization, bank),
+    new AccountRenameWorkflow(
+      ledgerRepo,
+      ledgerData,
+      new LedgerAccountService(fava as never, authorization),
+      authorization,
+      bank,
+    ),
   );
   resolver = new LedgerMutationResolver(workflow);
   const rest = await startV1TestServer(

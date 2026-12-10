@@ -914,7 +914,8 @@ changed line, `bankMappings`, the verdict, and `commit` on a real write), the
 refusals (`BAD_USER_INPUT` for an invalid name, another root or a merge,
 `NOT_FOUND` for an account no loaded file names, `FORBIDDEN` for a credential
 that cannot write, `VALIDATION_FAILED` for new bean-check errors without
-`allowInvalid`) and the preview, which reports new errors without refusing.
+`allowInvalid`, a budget the rename strands among them, at its `file:line`,
+w31-routine/437) and the preview, which reports new errors without refusing.
 `rename-account-parity.test.ts` runs the real adapters and the real workflow
 over a fake repository through each surface. MCP nests the verdict under
 `validation`, as every MCP write does.

@@ -307,6 +307,7 @@ export function buildWorkflowLayer(input: {
     new AccountRenameWorkflow(
       input.services.ledgerRepo,
       input.services.ledgerData,
+      input.services.ledgerAccount,
       input.services.authorization,
       new PlaidLedgerBankMappings(
         input.clients.favaClientFactory,

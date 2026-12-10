@@ -123,6 +123,18 @@ function fixture(
   const ledgerData = {
     getErrors: jest.fn(async () => options.baselineErrors ?? []),
   };
+  // The ledger's accounts: those an `open` in its loaded files opens.
+  const ledgerAccount = {
+    getAccounts: jest.fn(async () => [
+      ...new Set(
+        [...files]
+          .filter(([path]) => !options.unloaded?.includes(path))
+          .flatMap(([, text]) =>
+            [...text.matchAll(/^\S+ open (\S+)/gmu)].map((match) => match[1]!),
+          ),
+      ),
+    ]),
+  };
   const mappings = options.mappings ?? [];
   const bankMappings = {
     list: jest.fn(async () => mappings),
@@ -138,6 +150,7 @@ function fixture(
   const workflow = new AccountRenameWorkflow(
     ledgerRepo as never,
     ledgerData as never,
+    ledgerAccount,
     authorization as never,
     bankMappings,
   );
@@ -151,6 +164,7 @@ function fixture(
   return {
     ledgerRepo,
     ledgerData,
+    ledgerAccount,
     bankMappings,
     authorization,
     workflow,
@@ -303,6 +317,79 @@ describe("AccountRenameWorkflow (w1/m43)", () => {
         rename({ from: "Assets:Bank:Checking", to: "Assets:Bank:Main" }),
       ).rejects.toMatchObject({ category: "VALIDATION_FAILED" });
       expect(ledgerRepo.changeGeneratedFiles).not.toHaveBeenCalled();
+    });
+  });
+
+  // bean-check never reads a `custom "budget"` account, so the rename runs
+  // the file writes' budget check (w31-routine/437).
+  describe("budgets (w31-routine/437)", () => {
+    const HOME = [
+      "2026-01-01 open Expenses:Home:Rent USD",
+      '2026-01-01 custom "budget" Expenses:Home "monthly" 300 USD',
+      "",
+    ].join("\n");
+    const STRANDED =
+      "budget account Expenses:Home is not opened in this ledger, nor is any account under it";
+
+    it.each([
+      ["beside its account's open", { "home.bean": HOME }, "home.bean:2"],
+      [
+        "in a file the rename leaves alone",
+        {
+          "home.bean": HOME.split("\n")[0]!,
+          "budgets.bean": HOME.split("\n")[1]!,
+        },
+        "budgets.bean:1",
+      ],
+    ])(
+      "names a budget %s whose last account the rename moves out from under it, refusing the commit unless allowInvalid",
+      async (_, files, source) => {
+        const { ledgerRepo, rename } = fixture({
+          files: { "main.bean": MAIN, ...files },
+        });
+        const move = { from: "Expenses:Home:Rent", to: "Expenses:Rent" };
+        const preview = await rename({ ...move, dryRun: true });
+        expect(preview.validation).toEqual({
+          errorsBefore: 0,
+          errorsAfter: 1,
+          newErrors: [{ message: expect.stringContaining(STRANDED), source }],
+          valid: false,
+        });
+        await expect(rename(move)).rejects.toMatchObject({
+          category: "VALIDATION_FAILED",
+        });
+        expect(ledgerRepo.changeGeneratedFiles).not.toHaveBeenCalled();
+        const forced = await rename({ ...move, allowInvalid: true });
+        expect(forced.validation.valid).toBe(false);
+        expect(ledgerRepo.changeGeneratedFiles).toHaveBeenCalledTimes(1);
+      },
+    );
+
+    it("keeps a budget it renames with its account, one that matched nothing before included", async () => {
+      const { rename } = fixture({
+        files: {
+          "main.bean": MAIN,
+          "home.bean": `${HOME}2026-01-01 custom "budget" Expenses:Home:Snacks "monthly" 20 USD\n`,
+        },
+      });
+      const result = await rename({
+        from: "Expenses:Home",
+        to: "Expenses:House",
+      });
+      expect(result.commit).toBe("c0ffee");
+      expect(result.validation).toMatchObject({ newErrors: [], valid: true });
+    });
+
+    it("reads no accounts when no loaded file holds a budget", async () => {
+      const { ledgerAccount, rename } = fixture({
+        files: { "main.bean": MAIN, "2026.bean": YEAR },
+      });
+      const result = await rename({
+        from: "Assets:Bank:Checking",
+        to: "Assets:Bank:Main",
+      });
+      expect(result.validation.valid).toBe(true);
+      expect(ledgerAccount.getAccounts).not.toHaveBeenCalled();
     });
   });
 

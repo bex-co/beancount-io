@@ -12,6 +12,7 @@ import type {
   LedgerFileEntry,
 } from "@/features/ledger/service/ledger-repo-service";
 import type { ILedgerDataService } from "@/features/ledger/service/ledger-data-service";
+import type { ILedgerAccountService } from "@/features/ledger/service/ledger-account-service";
 import { gateFileWrite } from "@/features/ledger/utils/file-write-gate";
 import { commitRename } from "@/features/ledger/utils/rename-write-race";
 import { LEDGER_ENTRY_POINT } from "@/features/ledger/utils/ledger-entry-point";
@@ -67,6 +68,13 @@ type RepoDeps = Pick<
 > &
   ILedgerGeneratedFileWriter;
 
+/**
+ * What the budget check reads of the ledger (w31-routine/437): the accounts it
+ * opens. A rename keeps every budget it rewrites, under the new name, so it
+ * never adds one whose currency or date the opens and closes would judge.
+ */
+type AccountDeps = Pick<ILedgerAccountService, "getAccounts">;
+
 /** A file a rename moves out of an account's documents folder, at the sha it was listed with. */
 type DocumentMove = { from: string; to: string; sha: string };
 
@@ -79,7 +87,9 @@ type DocumentMove = { from: string; to: string; sha: string };
  * The account's documents folders move in the same commit (w31-routine/149), with
  * every `document` line that names a moved file, and the gate checks the tree
  * the moves leave (w31-routine/181); bank mappings move after it, and back after a
- * revert of it (w31-routine/150).
+ * revert of it (w31-routine/150). The gate is the file writes' own, budgets
+ * included, so moving the last account under a budgeted parent out from under
+ * it is a new error (w31-routine/437).
  */
 export class AccountRenameWorkflow implements IAccountRenameWorkflow {
   private readonly logger = logger.child({ module: "account-rename" });
@@ -87,6 +97,7 @@ export class AccountRenameWorkflow implements IAccountRenameWorkflow {
   constructor(
     private readonly ledgerRepo: RepoDeps,
     private readonly ledgerData: Pick<ILedgerDataService, "getErrors">,
+    private readonly ledgerAccount: AccountDeps,
     private readonly authorization: Pick<
       IAuthorizationService,
       "authorizeOrThrow"
@@ -192,20 +203,25 @@ export class AccountRenameWorkflow implements IAccountRenameWorkflow {
         },
       ];
     });
+    const rewritten = changed.map((file) => ({
+      path: file.path,
+      content: file.renamed.text,
+    }));
     // Independent reads: the mappings need only the ledger, not the verdict.
     // A preview reports new errors; only a commit is refused for them (w23-routine/219).
     // An error the ledger had that names the account is the same error under
-    // its new name, not a new one (w31-routine/114).
+    // its new name, not a new one (w31-routine/114), and so is a budget on it.
     const [validation, mappings] = await Promise.all([
       gateFileWrite(
-        { ledgerRepo: this.ledgerRepo, ledgerData: this.ledgerData },
+        {
+          ledgerRepo: this.ledgerRepo,
+          ledgerData: this.ledgerData,
+          ledgerAccount: this.ledgerAccount,
+        },
         identity,
         ledgerId,
         [
-          ...changed.map((file) => ({
-            path: file.path,
-            content: file.renamed.text,
-          })),
+          ...rewritten,
           // The tree the commit leaves (w31-routine/181): each moved file gone from
           // its folder and present in the new one. Only its path is checked,
           // so its bytes are not read.
@@ -215,7 +231,9 @@ export class AccountRenameWorkflow implements IAccountRenameWorkflow {
           ]),
         ],
         dryRun || allowInvalid,
-        { account: { from, to } },
+        // The budget check reads the files it judges, so it gets the text
+        // files alone, never a moved statement (w31-routine/437).
+        { account: { from, to }, budgetOverlays: rewritten },
       ),
       this.mappingMoves(ledgerId, identity, (account) =>
         renameAccountName(account, from, to),

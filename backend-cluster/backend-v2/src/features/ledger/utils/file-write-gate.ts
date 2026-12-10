@@ -14,6 +14,7 @@ import {
   type BudgetClose,
   type BudgetOpen,
 } from "./budget-account-check";
+import { renameAccountName } from "./account-rename";
 import {
   atCurrentLines,
   atLinesBeforeEdits,
@@ -171,12 +172,19 @@ async function unwrittenLoadedFiles(
  *
  * It reads the ledger as it stands, so a write that commits first and reads
  * its verdict back (the revert) runs it before the commit (w31-routine/171).
+ *
+ * Given the account the write renames (`renaming`), a budget the written files
+ * held on it or under it is the same budget under its new name, kept rather
+ * than added, and is judged by its old name against the ledger as it stands.
+ * So the account rename reports only the budgets it strands: moving the last
+ * account under a budgeted parent out from under it (w31-routine/437).
  */
 export async function unopenedBudgets(
   services: FileWriteGateServices,
   identity: Identity,
   ledgerId: string,
   overlays: FileOverlay[],
+  renaming?: AccountRenaming,
 ): Promise<BeanCheckError[]> {
   const { ledgerRepo, ledgerAccount } = services;
   if (!ledgerAccount || !ledgerRepo.getFilesContent) return [];
@@ -191,15 +199,22 @@ export async function unopenedBudgets(
       paths: overlays.map(({ path }) => path),
     })
   ).map(({ content }) => fileBudgetAccounts(content));
-  const budgeted = new Set(
-    current.flatMap(({ budgets }) => budgets.map(({ account }) => account)),
+  // Each budget the files held, under the name the write leaves it on.
+  const held = current.flatMap(({ budgets }) =>
+    budgets.map((budget) => ({
+      ...budget,
+      account:
+        (renaming &&
+          renameAccountName(budget.account, renaming.from, renaming.to)) ??
+        budget.account,
+      was: budget.account,
+    })),
   );
-  const budgetedIn = new Set(
-    current.flatMap(({ budgets }) => budgets.map(budgetKey)),
-  );
-  const budgetedOn = new Set(
-    current.flatMap(({ budgets }) => budgets.map(datedKey)),
-  );
+  // A kept budget's account by the name the ledger has it under.
+  const formerly = new Map(held.map(({ account, was }) => [account, was]));
+  const budgeted = new Set(held.map(({ account }) => account));
+  const budgetedIn = new Set(held.map(budgetKey));
+  const budgetedOn = new Set(held.map(datedKey));
   const reopened = new Set(written.flatMap(openedIn));
   const dropped = new Set(
     current.flatMap(openedIn).filter((account) => !reopened.has(account)),
@@ -239,7 +254,12 @@ export async function unopenedBudgets(
     ),
   ];
   // An added budget's account, currency and date are new to the files too.
-  if (gone.size === 0 && !budgets.some(({ newDate }) => newDate)) return [];
+  // Without a budget there is nothing to judge, so the accounts go unread.
+  if (
+    budgets.length === 0 ||
+    (gone.size === 0 && !budgets.some(({ newDate }) => newDate))
+  )
+    return [];
   const { ledgerOwner, ledgerName } = parseLedgerId(ledgerId);
   const before = await ledgerAccount.getAccounts(
     ledgerOwner,
@@ -255,7 +275,9 @@ export async function unopenedBudgets(
     const message = unopenedBudgetAccount(account, opened);
     // A budget that matched nothing before is an error the ledger had.
     return message === undefined ||
-      (!added && unopenedBudgetAccount(account, before) !== undefined)
+      (!added &&
+        unopenedBudgetAccount(formerly.get(account) ?? account, before) !==
+          undefined)
       ? []
       : [{ message, source: `${path}:${line}` }];
   });
@@ -355,7 +377,11 @@ export async function unopenedBudgets(
  *
  * Given the account the write renames (`account`), an error the ledger had
  * that names it matches its copy under the new name, in the preview and the
- * commit alike (w31-routine/114).
+ * commit alike (w31-routine/114), as a budget on it matches its copy.
+ *
+ * The budget check reads `budgetOverlays` when given, in place of `overlays`:
+ * the account rename's text files, without the documents it moves unread
+ * (w31-routine/437).
  *
  * Given the lines the write drops (`droppedLines`) or replaces (`edits`, for
  * the files it edits rather than writes whole), a refusal or a `dryRun` names
@@ -375,12 +401,14 @@ export async function gateFileWrite(
     droppedLines,
     edits,
     dryRun = false,
+    budgetOverlays = overlays,
   }: {
     renames?: FileRenames;
     account?: AccountRenaming;
     droppedLines?: DroppedLines;
     edits?: LineEdits;
     dryRun?: boolean;
+    budgetOverlays?: FileOverlay[];
   } = {},
 ): Promise<WriteValidation> {
   const getErrors = services.ledgerData?.getErrors;
@@ -406,7 +434,7 @@ export async function gateFileWrite(
   const [before, projectedErrors, budgetErrors] = await Promise.all([
     readBaseline(),
     services.ledgerRepo.checkProjectedFiles({ ledgerId, identity, overlays }),
-    unopenedBudgets(services, identity, ledgerId, overlays),
+    unopenedBudgets(services, identity, ledgerId, budgetOverlays, account),
   ]);
   if ("failure" in before) {
     return {

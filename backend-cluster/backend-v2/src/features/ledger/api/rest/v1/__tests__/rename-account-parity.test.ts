@@ -174,6 +174,8 @@ async function fixture(
     digits?: boolean;
     /** Lines main.bean starts with (w31-routine/214). */
     head?: string;
+    /** budgets.bean, a loaded file of opens and budgets (w31-routine/437). */
+    budgets?: string;
   } = {},
 ) {
   const files = new Map([
@@ -197,6 +199,14 @@ async function fixture(
     ...(options.digits
       ? [["digits.bean", { content: DIGITS, sha: "sha-digits" }] as const]
       : []),
+    ...(options.budgets
+      ? [
+          [
+            "budgets.bean",
+            { content: options.budgets, sha: "sha-budgets" },
+          ] as const,
+        ]
+      : []),
     ...(options.documentLines
       ? [
           [
@@ -217,6 +227,8 @@ async function fixture(
     from_path?: string;
     sha?: string | null;
   }[][] = [];
+  /** Every path whose content was read, statements included. */
+  const reads: string[] = [];
   const ledgerRepo = {
     projectedSourceFiles: async () => [...files.keys()],
     // One level, as the repo service lists it: a folder Git does not have is
@@ -242,8 +254,10 @@ async function fixture(
         lastCommitSha: null,
       }));
     },
-    getFilesContent: async ({ paths }: { paths: string[] }) =>
-      paths.map((path) => ({ path, ...files.get(path)! })),
+    getFilesContent: async ({ paths }: { paths: string[] }) => {
+      reads.push(...paths);
+      return paths.map((path) => ({ path, ...files.get(path)! }));
+    },
     checkProjectedFiles: async ({
       overlays,
     }: {
@@ -309,6 +323,16 @@ async function fixture(
       ...(options.failing ? [failingAssertion("Assets:Bank:Checking")] : []),
     ],
   };
+  // The ledger's accounts: those an `open` in its files opens, as they stand.
+  const ledgerAccount = {
+    getAccounts: async () => [
+      ...new Set(
+        [...texts.values()].flatMap((text) =>
+          [...text.matchAll(/^\S+ open (\S+)/gmu)].map((match) => match[1]!),
+        ),
+      ),
+    ],
+  };
   const authorization = {
     authorizeOrThrow: async () => {
       if (options.readOnly)
@@ -331,6 +355,7 @@ async function fixture(
     new AccountRenameWorkflow(
       ledgerRepo as never,
       ledgerData as never,
+      ledgerAccount,
       authorization as never,
       // No bank connections on this ledger.
       { list: async () => [], remap: async () => {} },
@@ -377,7 +402,7 @@ async function fixture(
       const result = await graphql({
         schema,
         source:
-          'mutation($from:String!,$to:String!,$dryRun:Boolean,$allowInvalid:Boolean) { renameLedgerAccount(ledgerId:"alice/main",from:$from,to:$to,dryRun:$dryRun,allowInvalid:$allowInvalid) { message dryRun from to commit valid newErrors { message } accounts { from to } files { path changes { line before after } } documents { from to } bankMappings { plaidAccount from to updated } } }',
+          'mutation($from:String!,$to:String!,$dryRun:Boolean,$allowInvalid:Boolean) { renameLedgerAccount(ledgerId:"alice/main",from:$from,to:$to,dryRun:$dryRun,allowInvalid:$allowInvalid) { message dryRun from to commit valid newErrors { message source } accounts { from to } files { path changes { line before after } } documents { from to } bankMappings { plaidAccount from to updated } } }',
         variableValues: args,
         contextValue: { identity, getCurrentIdentity: () => identity },
       });
@@ -416,6 +441,7 @@ async function fixture(
   return {
     files,
     commits,
+    reads,
     call,
     close: async () => {
       await client.close();
@@ -1167,5 +1193,130 @@ describe.each(SURFACES)("renameAccount on %s (w1/m43)", (surface) => {
     } finally {
       await env.close();
     }
+  });
+
+  // w31-routine/437: the rename runs the file writes' budget check. bean-check
+  // never reads a `custom "budget"` account, so moving the last account under
+  // a budgeted parent out from under it committed as clean, while
+  // updateLedgerFiles refused the same text.
+  describe("a budget the rename strands (w31-routine/437)", () => {
+    const BUDGETS = [
+      "2026-01-01 open Expenses:Home:Rent USD",
+      '2026-01-01 custom "budget" Expenses:Home "monthly" 300.00 USD',
+      "",
+    ].join("\n");
+    const STRAND = { from: "Expenses:Home:Rent", to: "Expenses:Rent" };
+    const STRANDED =
+      "budget account Expenses:Home is not opened in this ledger, nor is any account under it";
+    type Verdict = {
+      valid?: boolean;
+      newErrors?: { message: string; source?: string | null }[];
+    };
+    // MCP nests the verdict under validation; REST and GraphQL flatten it.
+    const verdictOf = (result: Record<string, unknown> | undefined) =>
+      ((result as { validation?: Verdict } | undefined)?.validation ??
+        result ??
+        {}) as Verdict;
+
+    it("previews the rename as invalid, naming the budget at its line", async () => {
+      const env = await fixture({ budgets: BUDGETS });
+      try {
+        const preview = await env.call(surface, { ...STRAND, dryRun: true });
+        expect(preview.success).toBe(true);
+        const verdict = verdictOf(preview.result);
+        expect(verdict.valid).toBe(false);
+        expect(verdict.newErrors).toEqual([
+          expect.objectContaining({
+            message: expect.stringContaining(STRANDED),
+            source: "budgets.bean:2",
+          }),
+        ]);
+        expect(env.commits).toHaveLength(0);
+      } finally {
+        await env.close();
+      }
+    });
+
+    it("refuses the commit unless allowInvalid, which commits and reports the budget", async () => {
+      const env = await fixture({ budgets: BUDGETS });
+      try {
+        const refused = await env.call(surface, STRAND);
+        expect(refused).toMatchObject({
+          success: false,
+          code: "VALIDATION_FAILED",
+        });
+        expect(refused.message).toContain(STRANDED);
+        expect(refused.message).toContain("(budgets.bean:2)");
+        expect(env.commits).toHaveLength(0);
+        const forced = await env.call(surface, {
+          ...STRAND,
+          allowInvalid: true,
+        });
+        expect(forced.success).toBe(true);
+        expect(env.commits).toHaveLength(1);
+        const verdict = verdictOf(forced.result);
+        expect(verdict.valid).toBe(false);
+        expect(verdict.newErrors?.map((error) => error.source)).toEqual([
+          "budgets.bean:2",
+        ]);
+      } finally {
+        await env.close();
+      }
+    });
+
+    it.each([
+      [
+        "the budgeted parent itself",
+        BUDGETS,
+        { from: "Expenses:Home", to: "Expenses:House" },
+      ],
+      [
+        "a child while another stays under the parent",
+        `${BUDGETS}2026-01-01 open Expenses:Home:Power USD\n`,
+        STRAND,
+      ],
+    ])("previews and commits renaming %s", async (_, budgets, rename) => {
+      const env = await fixture({ budgets });
+      try {
+        const preview = await env.call(surface, { ...rename, dryRun: true });
+        expect(verdictOf(preview.result)).toMatchObject({
+          valid: true,
+          newErrors: [],
+        });
+        const renamed = await env.call(surface, rename);
+        expect(renamed.success).toBe(true);
+        expect(env.commits).toHaveLength(1);
+        expect(env.commits[0][0]).toMatchObject({ path: "budgets.bean" });
+      } finally {
+        await env.close();
+      }
+    });
+
+    it("moves a documents folder beside a budget without reading the statements", async () => {
+      const env = await fixture({
+        documents: [STATEMENT],
+        budgets:
+          '2026-01-01 custom "budget" Assets:Bank:Checking "monthly" 100.00 USD\n',
+      });
+      try {
+        const renamed = await env.call(surface, RENAME);
+        expect(renamed.success).toBe(true);
+        expect(verdictOf(renamed.result)).toMatchObject({
+          valid: true,
+          newErrors: [],
+        });
+        expect(env.commits[0].map((op) => [op.operation, op.path])).toEqual([
+          ["update", "main.bean"],
+          ["update", "2026.bean"],
+          ["update", "budgets.bean"],
+          ["move", "docs/Assets/Bank/Main/2026-08-15.statement.pdf"],
+        ]);
+        expect(env.reads.filter((path) => path.startsWith("docs/"))).toEqual(
+          [],
+        );
+      } finally {
+        await env.close();
+      }
+    });
   });
 });
