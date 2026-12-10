@@ -1,7 +1,7 @@
 # ADR001: Selling the beancount.io Plans in the Mobile Apps
 
 - Status: Proposed
-- Status notes: Revived 2026-10-25: the owner decided to sell the beancount.io plans in the iOS and Android apps. This revision replaces the 2026-07-27 design and ends the 2026-10-03 deferral. The web half is built ([w7/m6](../../.pm/w7/blocked/m6/README.md), waiting on its browser check); the apps half ([w7/m8](../../.pm/w7/blocked/m8/README.md)) has added the store purchase client, a development-only sandbox harness, the per-store purchase switch (off until launch), and the plan sheet. The sheet has store prices, the 3.1.2 disclosures, store management and the iOS refund request, but no purchase action yet. The owner's device sandbox purchase and the Play subscriptions were done on 2026-12-10. On the same day [w7/m3](../../.pm/w7/done/m3/README.md) added App Store verification to the backend (`confirmStorePurchase`, the Server Notifications endpoint, and account deletion that releases App Store purchases), which is not deployed yet. It waits on Google Play verification in m4.
+- Status notes: Revived 2026-10-25: the owner decided to sell the beancount.io plans in the iOS and Android apps. This revision replaces the 2026-07-27 design and ends the 2026-10-03 deferral. The web half is built ([w7/m6](../../.pm/w7/blocked/m6/README.md), waiting on its browser check); the apps half ([w7/m8](../../.pm/w7/blocked/m8/README.md)) has added the store purchase client, a development-only sandbox harness, the per-store purchase switch (off until launch), and the plan sheet. The sheet has store prices, the 3.1.2 disclosures, store management and the iOS refund request, but no purchase action yet. The owner's device sandbox purchase and the Play subscriptions were done on 2026-12-10; the Android app does not sell Organization yearly (D1). On the same day [w7/m3](../../.pm/w7/done/m3/README.md) added App Store verification to the backend (`confirmStorePurchase`, the Server Notifications endpoint, and account deletion that releases App Store purchases), which is not deployed yet. It waits on Google Play verification in m4.
 - Date: 2026-07-27 (revised 2026-10-25)
 - Decision owners: Mobile and Backend
 - Scope: plan purchase, plan changes, and plan limits on iOS and Android, and the Web and backend changes those require. Web billing through Stripe stays as [PRFAQ005](../prfaqs/PRFAQ005-plan-changes-and-yearly-billing.md) defines it.
@@ -414,7 +414,7 @@ What a subscriber sees depends on three things: which source bills them (none, S
 
 ## Open Questions and Release Gates
 
-The owner confirmed the release decisions in [w7/m2](../../.pm/w7/m2/README.md). Production release requires end-to-end tests for ownership, duplicate billing, refunds and revocations, sandbox purchases, and reconciliation. Organization yearly on the App Store also requires the higher price approval described in D1.
+The owner confirmed the release decisions in [w7/m2](../../.pm/w7/done/m2/README.md). Production release requires end-to-end tests for ownership, duplicate billing, refunds and revocations, sandbox purchases, and reconciliation. Organization yearly on the App Store also requires the higher price approval described in D1.
 
 ## References
 
