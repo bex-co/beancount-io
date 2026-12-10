@@ -164,14 +164,26 @@ const getStyles = (theme: ColorTheme) =>
       textAlign: "center",
       maxWidth: "92%",
     },
+    // The date and its badges wrap at large text sizes; a wrapped row spans
+    // the hero, so its lines are centred like the rest of the hero.
     heroMeta: {
       flexDirection: "row",
       flexWrap: "wrap",
+      justifyContent: "center",
       alignItems: "center",
       gap: space.sm,
       marginTop: 12,
     },
+    // The calendar icon and the date wrap as one item, so the icon never ends
+    // a line on its own.
+    heroDateGroup: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: space.sm,
+      flexShrink: 1,
+    },
     heroDate: {
+      flexShrink: 1,
       fontSize: fontSizes.sm,
       color: theme.black80,
     },
@@ -867,16 +879,18 @@ const TransactionDetailImpl = ({
             </Text>
           ) : null}
           <View style={styles.heroMeta}>
-            <Ionicons
-              name="calendar-outline"
-              accessibilityElementsHidden
-              importantForAccessibility="no"
-              size={16}
-              color={theme.black80}
-            />
-            <Text key={`hero-date-${fontScale}`} style={styles.heroDate}>
-              {formattedDate}
-            </Text>
+            <View style={styles.heroDateGroup}>
+              <Ionicons
+                name="calendar-outline"
+                accessibilityElementsHidden
+                importantForAccessibility="no"
+                size={16}
+                color={theme.black80}
+              />
+              <Text key={`hero-date-${fontScale}`} style={styles.heroDate}>
+                {formattedDate}
+              </Text>
+            </View>
             {heroBadges.map((badge) =>
               badge.tone === "warning" ? (
                 <View key={badge.key} style={styles.statusBadge}>
