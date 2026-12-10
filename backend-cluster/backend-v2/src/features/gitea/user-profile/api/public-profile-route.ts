@@ -4,6 +4,15 @@ import { json } from "@/server/rest/v1-schemas";
 
 export const publicProfileQuery = z.object({ username: z.string() }).strict();
 const optionalText = z.string().nullable().optional();
+/** A profile repository, as the profile read and the paged ledger read return it. */
+export const profileRepository = z.object({
+  name: z.string(),
+  fullName: z.string(),
+  description: optionalText,
+  isPrivate: z.boolean(),
+  createdAt: z.date(),
+  updatedAt: z.date(),
+});
 const publicProfile = z.object({
   profile: z.object({
     username: z.string(),
@@ -28,16 +37,7 @@ const publicProfile = z.object({
       repoFullName: optionalText,
     }),
   ),
-  repositories: z.array(
-    z.object({
-      name: z.string(),
-      fullName: z.string(),
-      description: optionalText,
-      isPrivate: z.boolean(),
-      createdAt: z.date(),
-      updatedAt: z.date(),
-    }),
-  ),
+  repositories: z.array(profileRepository),
 });
 
 export const publicProfileRoute = anonymousV1Route({
@@ -45,7 +45,7 @@ export const publicProfileRoute = anonymousV1Route({
   path: "/api-gateway/v1/social/profile",
   summary: "Read a public user profile",
   description:
-    "Profile, activities, and repositories by username. Authenticated self-views retain existing private-repository/activity enrichment and follow status; other views use the public client. Activity/repository lists retain the existing 20/50 limits and fallback behavior.",
+    "Profile, activities, and repositories by username. Authenticated self-views retain existing private-repository/activity enrichment and follow status; other views use the public client. Activity/repository lists retain the existing 20/50 limits and fallback behavior; the repositories are the 50 most recently updated. To search, sort or page through all of a profile's ledgers, read GET /api-gateway/v1/social/repositories.",
   query: publicProfileQuery,
   responses: { 200: json("Public profile", publicProfile) },
   handler: async ({ layers }, { query, identity }) =>

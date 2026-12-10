@@ -62,9 +62,12 @@ const optionalPageArray: Signal = (query, result) =>
       : { limit: HOST_DEFAULT_LIMIT },
   )(query, result);
 
-/** `{ <rows>, total }` social lists, where `total` is only the page size. */
+/**
+ * `{ <rows>, total }` social lists, where `total` is only the page size, or,
+ * when `counted`, every match (a profile's ledgers, w3-routine/m70).
+ */
 const socialRows =
-  (rows: string): Signal =>
+  (rows: string, counted = false): Signal =>
   (query, result) => {
     const entries = list(field(result, rows));
     if (!entries) return undefined;
@@ -72,6 +75,7 @@ const socialRows =
       returned: entries.length,
       page: number(query.page) ?? 1,
       limit: number(query.limit) ?? 20,
+      total: counted ? number(field(result, "total")) : undefined,
     });
   };
 
@@ -121,6 +125,7 @@ const SIGNALS: Record<string, Signal> = {
   userFollowers: socialRows("users"),
   userFollowing: socialRows("users"),
   userStarredRepos: socialRows("repositories"),
+  userRepositories: socialRows("repositories", true),
 };
 
 /** Every read that carries a page signal, by the name the surfaces share. */

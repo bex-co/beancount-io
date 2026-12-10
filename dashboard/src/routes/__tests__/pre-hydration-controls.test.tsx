@@ -331,6 +331,17 @@ const commitAuthor = {
   email: "alice@example.test",
   date: "2026-11-30T00:00:00Z",
 };
+
+/** The profile's thirteen ledgers, for its profile read and its paged read. */
+const profileLedgers = (username: string) =>
+  Array.from({ length: 13 }, (_, index) => ({
+    name: `books-${index}`,
+    fullName: `${username}/books-${index}`,
+    description: null,
+    isPrivate: false,
+    createdAt: "2026-01-01T00:00:00Z",
+    updatedAt: commitAuthor.date,
+  }));
 const commit = {
   sha: commitSha,
   shortSha: commitSha.slice(0, 7),
@@ -415,14 +426,16 @@ function fixture(
             repoName: "books",
             repoFullName: `${username}/books`,
           })),
-          repositories: Array.from({ length: 13 }, (_, index) => ({
-            name: `books-${index}`,
-            fullName: `${username}/books-${index}`,
-            description: null,
-            isPrivate: false,
-            createdAt: "2026-01-01T00:00:00Z",
-            updatedAt: commitAuthor.date,
-          })),
+          repositories: profileLedgers(username),
+        },
+      };
+    }
+    case "GetUserRepositories": {
+      const ledgers = profileLedgers(String(variables.username));
+      return {
+        getUserRepositories: {
+          total: ledgers.length,
+          repositories: ledgers.slice(0, Number(variables.limit)),
         },
       };
     }

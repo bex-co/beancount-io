@@ -5,7 +5,6 @@ import {
   TabsTrigger,
   TabsContent,
 } from "@/common/components/ui/tabs";
-import { Button } from "@/common/components/ui/button";
 import { ContinuationControl } from "@/common/components/continuation-control";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useFormatCount } from "@/common/hooks/use-format-count";
@@ -17,6 +16,7 @@ import { RepositoryListItem } from "./repository-list-item";
 import { BookOpen, ChevronDown, Loader2, Star, Users } from "lucide-react";
 import { LedgerCollection } from "./ledger-collection";
 import { ProfileActivity } from "./profile-activity";
+import { SocialListError } from "./social-list-error";
 import type {
   UserActivityFeedItem,
   UserRepository,
@@ -34,36 +34,6 @@ interface UserProfileTabsProps {
   followingCount: number;
   starredReposCount: number;
   initialTab?: string;
-}
-
-/**
- * A failed first read is not an empty list. Until it is retried the panel must
- * say the list could not be loaded, not that the person has no followers —
- * the profile's own counts come from a different, still-successful read.
- */
-function SocialListError({
-  onRetry,
-  retrying,
-}: {
-  onRetry: () => void;
-  retrying: boolean;
-}) {
-  const { t } = useTranslations();
-  return (
-    <div className="flex flex-col items-center gap-3 py-6 sm:py-8">
-      <p role="alert" className="text-sm text-destructive">
-        {t("userProfile.listLoadError")}
-      </p>
-      <Button
-        variant="outline"
-        onClick={onRetry}
-        loading={retrying}
-        className="h-11 px-6"
-      >
-        {t("common.tryAgain")}
-      </Button>
-    </div>
-  );
 }
 
 function SocialContinuation({
@@ -251,7 +221,7 @@ export function UserProfileTabs({
           <LedgerCollection
             key={`collection-${username}`}
             username={username}
-            repositories={repositories}
+            profileRepositories={repositories}
           />
           <ProfileActivity
             key={`activity-${username}`}

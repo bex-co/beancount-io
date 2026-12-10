@@ -1,5 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import {
+  ApolloClient,
+  ApolloLink,
+  InMemoryCache,
+  Observable,
+} from "@apollo/client";
+import { ApolloProvider } from "@apollo/client/react";
 import userEvent from "@testing-library/user-event";
 import {
   Outlet,
@@ -9,9 +16,14 @@ import {
   createRoute,
   createRouter,
 } from "@tanstack/react-router";
-import type { UserRepository } from "@/graphql/definitions";
+import type {
+  GetUserRepositoriesQueryVariables,
+  UserRepository,
+} from "@/graphql/definitions";
 import { getScrollRestorationKey } from "@/common/lib/navigation/list-scroll-restoration";
 import { userProfileSearchSchema } from "../../lib/search";
+import { ledgerPage } from "../../__tests__/ledger-pages";
+import { toast } from "sonner";
 import { LedgerCollection } from "../ledger-collection";
 
 vi.mock("@/common/hooks/use-translations", async () => {
@@ -27,11 +39,13 @@ vi.mock("@/common/hooks/use-translations", async () => {
   };
 });
 
-function makeRepositories(length: number): UserRepository[] {
+vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
+
+function makeRepositories(length: number, digits = 2): UserRepository[] {
   return Array.from({ length }, (_, index) => ({
     __typename: "UserRepository",
-    name: `ledger-${String(index).padStart(2, "0")}`,
-    fullName: `owner/ledger-${String(index).padStart(2, "0")}`,
+    name: `ledger-${String(index).padStart(digits, "0")}`,
+    fullName: `owner/ledger-${String(index).padStart(digits, "0")}`,
     description: index === 0 ? "Household budget" : null,
     isPrivate: index === 0,
     createdAt: "2026-01-01T00:00:00Z",
@@ -40,6 +54,64 @@ function makeRepositories(length: number): UserRepository[] {
 }
 
 const repositories = makeRepositories(15);
+
+type Variables = GetUserRepositoriesQueryVariables;
+
+/**
+ * The API's `getUserRepositories` over one profile's ledgers (`ledgerPage`),
+ * recording each request. `failNext` answers a chosen request with an error
+ * instead; `missingRead` answers as a gateway that predates the read.
+ */
+function serveLedgers(
+  ledgers: UserRepository[],
+  options: { missingRead?: boolean } = {},
+) {
+  const requests: Variables[] = [];
+  const failures: ((variables: Variables) => boolean)[] = [];
+  const link = new ApolloLink(
+    (operation) =>
+      new Observable((observer) => {
+        const variables = operation.variables as Variables;
+        requests.push(variables);
+        const failing = failures.findIndex((matches) => matches(variables));
+        setTimeout(() => {
+          if (options.missingRead) {
+            observer.next({
+              errors: [
+                {
+                  message:
+                    'Cannot query field "getUserRepositories" on type "Query".',
+                  extensions: { code: "GRAPHQL_VALIDATION_FAILED" },
+                },
+              ],
+            });
+            observer.complete();
+            return;
+          }
+          if (failing !== -1) {
+            failures.splice(failing, 1);
+            observer.error(new Error("Ledger list unavailable"));
+            return;
+          }
+          observer.next({ data: ledgerPage(ledgers, variables) });
+          observer.complete();
+        }, 0);
+      }),
+  );
+  const client = new ApolloClient({ link, cache: new InMemoryCache() });
+  clients.push(client);
+  return {
+    client,
+    requests,
+    /** Fail the next request that `matches`. */
+    failNext(matches: (variables: Variables) => boolean) {
+      failures.push(matches);
+    },
+  };
+}
+
+const clients: ApolloClient[] = [];
+let server: ReturnType<typeof serveLedgers>;
 
 function buildRouter(
   initialEntry: string,
@@ -60,7 +132,7 @@ function buildRouter(
       return (
         <LedgerCollection
           username={username}
-          repositories={profileRepositories}
+          profileRepositories={profileRepositories}
         />
       );
     },
@@ -82,26 +154,40 @@ function buildRouter(
   });
 }
 
+function renderServed(router: ReturnType<typeof buildRouter>) {
+  render(
+    <ApolloProvider client={server.client}>
+      <RouterProvider router={router} />
+    </ApolloProvider>,
+  );
+}
+
 async function mountAt(
   initialEntry = "/ledger/owner",
   profileRepositories?: UserRepository[],
   scrollRestoration = false,
+  serverOptions: { missingRead?: boolean } = {},
 ) {
   cleanup();
+  server = serveLedgers(profileRepositories ?? repositories, serverOptions);
   const router = buildRouter(initialEntry, {
     repositories: profileRepositories,
     scrollRestoration,
   });
   await router.load();
-  render(<RouterProvider router={router} />);
+  renderServed(router);
   await waitFor(() => {
     expect(screen.getByRole("searchbox")).toBeInTheDocument();
+  });
+  await waitFor(() => {
+    expect(screen.queryByRole("status")).toBeInTheDocument();
   });
   return router;
 }
 
 afterEach(() => {
   cleanup();
+  clients.splice(0).forEach((client) => client.stop());
 });
 
 function mockWindowScroll() {
@@ -177,7 +263,7 @@ describe("LedgerCollection scroll restoration", () => {
 });
 
 describe("LedgerCollection discovery", () => {
-  it("searches the entire collection by name and description, ignoring case and outer whitespace", async () => {
+  it("asks the server to search the whole collection, without outer whitespace", async () => {
     const user = userEvent.setup();
     await mountAt();
     expect(
@@ -185,18 +271,28 @@ describe("LedgerCollection discovery", () => {
     ).not.toBeInTheDocument();
     const input = screen.getByRole("searchbox", { name: "Search ledgers…" });
     await user.type(input, "  HOUSEHOLD  ");
+    await waitFor(() => {
+      expect(screen.getAllByRole("link")).toHaveLength(1);
+    });
     expect(
       screen.getByRole("heading", { name: "ledger-00" }),
     ).toBeInTheDocument();
-    expect(screen.getAllByRole("link")).toHaveLength(1);
+    expect(server.requests.at(-1)).toMatchObject({ q: "HOUSEHOLD", page: 1 });
     expect(screen.getByRole("status")).toHaveTextContent(
       "Showing 1 of 1 ledgers",
     );
+    // The heading still counts every ledger, not the matches.
+    expect(
+      screen.getByRole("heading", { name: /Ledgers/, level: 2 }),
+    ).toHaveTextContent("Ledgers 15");
     await user.clear(input);
     await user.type(input, "LEDGER-14");
-    expect(
-      screen.getByRole("heading", { name: "ledger-14" }),
-    ).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getAllByRole("link")).toHaveLength(1);
+      expect(
+        screen.getByRole("heading", { name: "ledger-14" }),
+      ).toBeInTheDocument();
+    });
   });
 
   it("sorts by recency by default and supports alphabetical browsing without mutating the data", async () => {
@@ -216,6 +312,10 @@ describe("LedgerCollection discovery", () => {
         "/ledger/owner/ledger-00",
       );
     });
+    expect(server.requests.map((request) => request.sort)).toEqual([
+      "updated",
+      "name",
+    ]);
     expect(repositories[0].name).toBe("ledger-00");
   });
 
@@ -242,17 +342,19 @@ describe("LedgerCollection discovery", () => {
     const user = userEvent.setup();
     await mountAt();
     await user.type(screen.getByRole("searchbox"), "nonexistent");
+    expect(
+      await screen.findByText(/No ledgers match your search/),
+    ).toBeInTheDocument();
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent(
       "Showing 0 of 0 ledgers",
     );
-    expect(
-      screen.getByText(/No ledgers match your search/),
-    ).toBeInTheDocument();
     await user.click(
       screen.getAllByRole("button", { name: "Clear search" })[1],
     );
-    expect(screen.getAllByRole("link")).toHaveLength(12);
+    await waitFor(() => {
+      expect(screen.getAllByRole("link")).toHaveLength(12);
+    });
     expect(screen.getByRole("searchbox")).toHaveFocus();
   });
 });
@@ -290,59 +392,142 @@ describe("LedgerCollection keyboard focus through Show more ledgers", () => {
   });
 });
 
-describe("LedgerCollection at the profile API's preview limit", () => {
-  const capped = makeRepositories(50);
+describe("LedgerCollection pages through the server", () => {
+  const many = makeRepositories(130, 3);
+  const names = () =>
+    screen
+      .getAllByRole("link")
+      .map((link) => link.getAttribute("href")?.split("/").at(-1));
 
-  it("says a capped list is a loaded preview, not the whole inventory", async () => {
+  it("counts every ledger and asks for a page only when Show more passes what is loaded", async () => {
     const user = userEvent.setup();
-    await mountAt("/ledger/owner", capped);
+    await mountAt("/ledger/owner", many);
     expect(
-      screen.getByRole("region", { name: /Ledgers/ }),
-    ).toHaveAccessibleDescription(
-      "Only the first 50 ledgers are loaded here. This profile may have more.",
+      screen.getByRole("heading", { name: /Ledgers/, level: 2 }),
+    ).toHaveTextContent("Ledgers 130");
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Showing 12 of 130 ledgers",
     );
-    for (let page = 0; page < 4; page++) {
-      await user.click(
-        screen.getByRole("button", { name: "Show more ledgers" }),
-      );
-    }
+    expect(screen.queryByText(/loaded/)).not.toBeInTheDocument();
+    expect(server.requests).toEqual([
+      { username: "owner", sort: "updated", page: 1, limit: 48 },
+    ]);
+
+    const more = () =>
+      user.click(screen.getByRole("button", { name: "Show more ledgers" }));
+    for (let press = 0; press < 3; press++) await more();
+    expect(screen.getAllByRole("link")).toHaveLength(48);
+    expect(server.requests).toHaveLength(1);
+
+    await more();
     await waitFor(() => {
-      expect(screen.getAllByRole("link")).toHaveLength(50);
+      expect(screen.getAllByRole("link")).toHaveLength(60);
+    });
+    expect(server.requests.at(-1)).toEqual({
+      username: "owner",
+      sort: "updated",
+      page: 2,
+      limit: 48,
     });
     expect(screen.getByRole("status")).toHaveTextContent(
-      "Showing 50 of 50 loaded ledgers",
+      "Showing 60 of 130 ledgers",
     );
-    // No fabricated overall total, and no claim that a 51st ledger exists.
-    expect(screen.queryByText(/\b51\b/)).not.toBeInTheDocument();
   });
 
-  it("scopes a no-match search to the loaded preview", async () => {
-    const user = userEvent.setup();
-    await mountAt("/ledger/owner?q=stock-example", capped);
-    expect(screen.queryByRole("link")).not.toBeInTheDocument();
+  it("restores a long revealed count A–Z by reading every page it needs", async () => {
+    await mountAt("/ledger/owner?sort=name&show=600", many);
+    await waitFor(() => {
+      expect(screen.getAllByRole("link")).toHaveLength(130);
+    });
+    expect(names()[0]).toBe("ledger-000");
+    expect(names().at(-1)).toBe("ledger-129");
+    expect(server.requests.map((request) => request.page)).toEqual([1, 2, 3]);
     expect(
-      screen.getByText(
-        "None of the 50 loaded ledgers match your search. This profile may have more ledgers that are not loaded here.",
-      ),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByText(/No ledgers match your search/),
+      screen.queryByRole("button", { name: "Show more ledgers" }),
     ).not.toBeInTheDocument();
-    expect(screen.getByRole("status")).toHaveTextContent(
-      "Showing 0 of 0 loaded ledgers",
-    );
-    await user.click(
-      screen.getAllByRole("button", { name: "Clear search" })[1],
-    );
-    expect(screen.getAllByRole("link")).toHaveLength(12);
   });
 
-  it("keeps complete-inventory wording below the limit", async () => {
-    await mountAt("/ledger/owner", makeRepositories(49));
-    expect(screen.queryByText(/loaded/)).not.toBeInTheDocument();
+  it("finds a ledger the first page does not hold", async () => {
+    await mountAt("/ledger/owner?q=ledger-000", many);
+    await waitFor(() => {
+      expect(names()).toEqual(["ledger-000"]);
+    });
+    expect(server.requests).toContainEqual({
+      username: "owner",
+      q: "ledger-000",
+      sort: "updated",
+      page: 1,
+      limit: 48,
+    });
+    await waitFor(() => {
+      expect(
+        screen.getByRole("heading", { name: /Ledgers/, level: 2 }),
+      ).toHaveTextContent("Ledgers 130");
+    });
+  });
+
+  it("keeps the list and offers Try Again when a later page fails", async () => {
+    const user = userEvent.setup();
+    await mountAt("/ledger/owner?show=48", many);
+    server.failNext((variables) => variables.page === 2);
+    await user.click(screen.getByRole("button", { name: "Show more ledgers" }));
+
+    expect(
+      await screen.findByText("Could not load more results."),
+    ).toBeInTheDocument();
+    expect(screen.getAllByRole("link")).toHaveLength(48);
+    await user.click(screen.getByRole("button", { name: "common.tryAgain" }));
+    await waitFor(() => {
+      expect(screen.getAllByRole("link")).toHaveLength(60);
+    });
+    expect(
+      screen.queryByText("Could not load more results."),
+    ).not.toBeInTheDocument();
+  });
+
+  it("offers Try Again in place when the first read fails", async () => {
+    cleanup();
+    server = serveLedgers(repositories);
+    server.failNext(() => true);
+    const router = buildRouter("/ledger/owner");
+    await router.load();
+    renderServed(router);
+
+    const user = userEvent.setup();
+    expect(
+      await screen.findByText("Could not load this list."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("No ledgers")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "common.tryAgain" }));
+    await waitFor(() => {
+      expect(screen.getAllByRole("link")).toHaveLength(12);
+    });
+  });
+
+  it("keeps the list and reports it when a background re-read fails", async () => {
+    const user = userEvent.setup();
+    const router = await mountAt();
+    await user.click(screen.getAllByRole("link")[0]);
+    await screen.findByTestId("ledger-page");
+    server.failNext((variables) => variables.page === 1);
+    await act(async () => router.history.back());
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    expect(screen.getAllByRole("link")).toHaveLength(12);
+    expect(screen.queryByText("Could not load this list.")).toBeNull();
+  });
+
+  it("falls back to the profile's own ledgers on an API without the read", async () => {
+    const user = userEvent.setup();
+    await mountAt("/ledger/owner", repositories, false, { missingRead: true });
+    expect(screen.getAllByRole("link")).toHaveLength(12);
     expect(screen.getByRole("status")).toHaveTextContent(
-      "Showing 12 of 49 ledgers",
+      "Showing 12 of 15 ledgers",
     );
+    await user.type(screen.getByRole("searchbox"), "household");
+    await waitFor(() => {
+      expect(names()).toEqual(["ledger-00"]);
+    });
   });
 });
 
@@ -476,8 +661,9 @@ describe("LedgerCollection navigation during a pending search write", () => {
   it("never rewrites the destination while a ledger read is in flight", async () => {
     const user = userEvent.setup();
     const { router, release } = buildRaceRouter();
+    server = serveLedgers(repositories);
     await router.load();
-    render(<RouterProvider router={router} />);
+    renderServed(router);
     await waitFor(() => {
       expect(screen.getByRole("searchbox")).toBeInTheDocument();
     });
@@ -516,13 +702,14 @@ describe("LedgerCollection search preserved across a fast departure", () => {
     const user = userEvent.setup();
     const router = await mountAt();
 
-    // Type and open a card well inside the 250ms window.
-    await user.type(screen.getByRole("searchbox"), "ledger-00");
-    expect(router.state.location.search).not.toMatchObject({ q: "ledger-00" });
+    // Type and open a card well inside the 250ms window (the newest ledger,
+    // which the unsearched first page already shows).
+    await user.type(screen.getByRole("searchbox"), "ledger-14");
+    expect(router.state.location.search).not.toMatchObject({ q: "ledger-14" });
 
-    await user.click(screen.getByRole("link", { name: /ledger-00/ }));
+    await user.click(screen.getByRole("link", { name: /ledger-14/ }));
     await waitFor(() => {
-      expect(router.state.location.pathname).toBe("/ledger/owner/ledger-00");
+      expect(router.state.location.pathname).toBe("/ledger/owner/ledger-14");
     });
 
     await act(async () => {
@@ -534,9 +721,9 @@ describe("LedgerCollection search preserved across a fast departure", () => {
     });
     // The search the reader could still see when they left is the one they
     // come back to, along with its filtered result.
-    expect(router.state.location.search).toMatchObject({ q: "ledger-00" });
+    expect(router.state.location.search).toMatchObject({ q: "ledger-14" });
     await waitFor(() => {
-      expect(screen.getByRole("searchbox")).toHaveValue("ledger-00");
+      expect(screen.getByRole("searchbox")).toHaveValue("ledger-14");
     });
   });
 });
@@ -621,7 +808,9 @@ describe("LedgerCollection write ownership across departures", () => {
 
     expect(screen.getByRole("searchbox")).toHaveValue("");
     expect(router.state.location.search).not.toMatchObject({ q: "ledger-14" });
-    expect(screen.getAllByRole("link")).toHaveLength(12);
+    await waitFor(() => {
+      expect(screen.getAllByRole("link")).toHaveLength(12);
+    });
   });
 
   it("commits a cleared search when the reader opens a card", async () => {

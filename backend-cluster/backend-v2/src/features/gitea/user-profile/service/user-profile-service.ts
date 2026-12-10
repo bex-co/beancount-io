@@ -19,7 +19,9 @@ import {
   UserListResponse,
   RepositoryListItem,
   RepositoryListResponse,
+  UserRepositoryPage,
 } from "../api/user-profile-resolver.types";
+import { profileLedgerSearch, type ProfileLedgerArgs } from "./profile-ledgers";
 import { logger } from "@/shared/logger";
 import {
   DomainError,
@@ -49,6 +51,11 @@ export interface IUserProfileService {
     username: string,
     userId?: string,
   ): Promise<PublicUserProfileResponse>;
+  getUserRepositories(
+    username: string,
+    args?: ProfileLedgerArgs,
+    viewerUserId?: string,
+  ): Promise<UserRepositoryPage>;
   followUser(username: string, identity: Identity): Promise<FollowUserResponse>;
   ensureFollowing(username: string, identity: Identity): Promise<void>;
   unfollowUser(
@@ -96,34 +103,8 @@ export class UserProfileService implements IUserProfileService {
     username: string,
     userId?: string,
   ): Promise<PublicUserProfileResponse> {
-    assertNoNul(username, "username");
-    assertUsernameSegment(username, "username");
     const giteaClient = this.giteaClientFactory.getAnonymousApiClient();
-
-    // Fetch user profile
-    let userResponse;
-    try {
-      userResponse = await giteaClient.users.userGet(username, {
-        format: "json",
-      });
-    } catch (error) {
-      if (error instanceof DomainError) throw error;
-      if (isMissingUserLookupError(error)) {
-        throw new NotFoundError("User", username, USER_NOT_FOUND_HINT);
-      }
-      logger.error("Error fetching user from Gitea", { username, error });
-      throw new InternalServerError(
-        "Failed to fetch user from Gitea",
-        error instanceof Error ? error : undefined,
-      );
-    }
-
-    const user = userResponse.data;
-
-    if (!user) {
-      throw new NotFoundError("User", username, USER_NOT_FOUND_HINT);
-    }
-
+    const user = await this.getGiteaUser(username);
     const targetUsername = user.login || username;
 
     // Check if current user is following (if authenticated)
@@ -146,10 +127,7 @@ export class UserProfileService implements IUserProfileService {
       }
     }
 
-    const currentGiteaUsername = await this.getCurrentGiteaUsername(userId);
-    const isViewingOwnProfile =
-      Boolean(userId) &&
-      currentGiteaUsername?.toLowerCase() === username.toLowerCase();
+    const isViewingOwnProfile = await this.isOwnProfile(username, userId);
 
     // Fetch activities with conditional authentication
     // If user is viewing their own profile, use authenticated client to fetch activities
@@ -199,21 +177,11 @@ export class UserProfileService implements IUserProfileService {
     // oldest and hid every ledger created after them (w5/1236).
     let repositories: Repository[] = [];
     try {
-      // Without `uid` the search covers every owner's repositories.
-      if (!user.id) throw new Error("Gitea user has no id");
-      const reposClient =
-        isViewingOwnProfile && userId
-          ? await this.giteaClientFactory.getUserApiClient(userId)
-          : giteaClient;
-      const reposResponse = await reposClient.repos.repoSearch(
-        {
-          uid: user.id,
-          exclusive: true,
-          sort: "updated",
-          order: "desc",
-          limit: 50,
-        },
-        { format: "json" },
+      const reposResponse = await this.searchOwnerRepositories(
+        user,
+        isViewingOwnProfile,
+        userId,
+        { sort: "updated", order: "desc", limit: 50 },
       );
       repositories = reposResponse.data?.data || [];
     } catch (error) {
@@ -228,6 +196,116 @@ export class UserProfileService implements IUserProfileService {
       activities: activities.map((a) => this.transformActivity(a)),
       repositories: repositories.map((r) => this.transformRepository(r)),
     };
+  }
+
+  /**
+   * One page of a profile's ledgers, searched, sorted and counted by Gitea
+   * across all of them (w3-routine/m70), where the profile read keeps only
+   * its 50 most recently updated. Visibility follows the profile read: the
+   * owner's own view reads with their client, private ledgers included, and
+   * everyone else reads with the public client. Unlike the older social
+   * lists, a failed read is an error: an empty page would claim the profile
+   * has no ledgers.
+   */
+  async getUserRepositories(
+    username: string,
+    args: ProfileLedgerArgs = {},
+    viewerUserId?: string,
+  ): Promise<UserRepositoryPage> {
+    const search = profileLedgerSearch(args);
+    const [user, ownView] = await Promise.all([
+      this.getGiteaUser(username),
+      this.isOwnProfile(username, viewerUserId),
+    ]);
+    try {
+      const response = await this.searchOwnerRepositories(
+        user,
+        ownView,
+        viewerUserId,
+        search,
+      );
+      const rows = response.data?.data;
+      const total = Number(response.headers?.get("X-Total-Count") ?? NaN);
+      if (!rows || !Number.isSafeInteger(total) || total < 0) {
+        throw new Error("Gitea search returned no rows or no total count");
+      }
+      return {
+        repositories: rows.map((r) => this.transformRepository(r)),
+        total,
+      };
+    } catch (error) {
+      logger.error("Failed to search a profile's repositories", {
+        username,
+        error,
+      });
+      throw new ServiceUnavailableError("Gitea repository search");
+    }
+  }
+
+  /**
+   * One Gitea search of the profile owner's own repositories as the viewer
+   * may see them: the owner's own view reads with their client, private
+   * repositories included; anyone else reads with the public client.
+   */
+  private async searchOwnerRepositories(
+    user: User,
+    ownView: boolean,
+    viewerUserId: string | undefined,
+    query: {
+      q?: string;
+      includeDesc?: boolean;
+      sort: string;
+      order: string;
+      page?: number;
+      limit: number;
+    },
+  ) {
+    // Without `uid` the search covers every owner's repositories.
+    if (!user.id) throw new Error("Gitea user has no id");
+    const client =
+      ownView && viewerUserId
+        ? await this.giteaClientFactory.getUserApiClient(viewerUserId)
+        : this.giteaClientFactory.getAnonymousApiClient();
+    return client.repos.repoSearch(
+      { uid: user.id, exclusive: true, ...query },
+      { format: "json" },
+    );
+  }
+
+  /** The Gitea account behind a profile; NOT_FOUND when there is none. */
+  private async getGiteaUser(username: string): Promise<User> {
+    assertNoNul(username, "username");
+    assertUsernameSegment(username, "username");
+    let userResponse;
+    try {
+      userResponse = await this.giteaClientFactory
+        .getAnonymousApiClient()
+        .users.userGet(username, { format: "json" });
+    } catch (error) {
+      if (error instanceof DomainError) throw error;
+      if (isMissingUserLookupError(error)) {
+        throw new NotFoundError("User", username, USER_NOT_FOUND_HINT);
+      }
+      logger.error("Error fetching user from Gitea", { username, error });
+      throw new InternalServerError(
+        "Failed to fetch user from Gitea",
+        error instanceof Error ? error : undefined,
+      );
+    }
+    if (!userResponse.data) {
+      throw new NotFoundError("User", username, USER_NOT_FOUND_HINT);
+    }
+    return userResponse.data;
+  }
+
+  /** Whether the signed-in caller is the profile's own user. */
+  private async isOwnProfile(
+    username: string,
+    userId?: string,
+  ): Promise<boolean> {
+    if (!userId) return false;
+    const current = await this.getCurrentGiteaUsername(userId);
+    return current?.toLowerCase() === username.toLowerCase();
   }
 
   /**

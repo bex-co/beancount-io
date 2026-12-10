@@ -40,6 +40,7 @@ export const PAGED_GRAPHQL_FIELDS: Record<
   getUserFollowers: { read: "userFollowers", query: own },
   getUserFollowing: { read: "userFollowing", query: own },
   getUserStarredRepos: { read: "userStarredRepos", query: own },
+  getUserRepositories: { read: "userRepositories", query: own },
   getFeed: { read: "getFeed", query: own },
 };
 

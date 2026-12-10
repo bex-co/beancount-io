@@ -12,6 +12,8 @@ import {
   unsyncedTransactionsQuery,
 } from "@/features/ledger/api/rest/v1/banks-handler";
 import { publicProfileQuery } from "@/features/gitea/user-profile/api/public-profile-route";
+import { profileLedgersQuery } from "@/features/gitea/user-profile/api/profile-ledgers-route";
+import { PROFILE_LEDGER_DOCS } from "@/features/gitea/user-profile/service/profile-ledgers";
 import {
   SOCIAL_READS,
   socialListQuery,
@@ -507,7 +509,7 @@ const RESOURCE_DESCRIPTORS: readonly McpResourceDescriptor[] = [
     name: "publicUserProfile",
     title: "Public user profile",
     description:
-      "Profile, activities, and repositories for username. Authenticated self-views retain existing private enrichment; other targets use the public view.",
+      "Profile, activities, and repositories for username. Authenticated self-views retain existing private enrichment; other targets use the public view. The repositories are the 50 most recently updated; to search, sort or page through all of them, read beancount://social/repositories.",
     uriTemplate: "beancount://social/profile",
     queryNames: Object.keys(publicProfileQuery.shape),
     mimeType: "application/json",
@@ -516,6 +518,26 @@ const RESOURCE_DESCRIPTORS: readonly McpResourceDescriptor[] = [
       return JSON.stringify(
         await context.socialService.getUserProfile(
           username,
+          context.identity.userId,
+        ),
+      );
+    },
+  },
+  {
+    name: "userRepositories",
+    title: "A profile's ledgers",
+    description: PROFILE_LEDGER_DOCS.read,
+    uriTemplate: "beancount://social/repositories",
+    queryNames: Object.keys(profileLedgersQuery.shape),
+    mimeType: "application/json",
+    read: async (context, variables) => {
+      const { username, ...args } = profileLedgersQuery.parse(variables);
+      return pagedResourceContent(
+        "userRepositories",
+        args,
+        await context.socialService.getUserRepositories(
+          username,
+          args,
           context.identity.userId,
         ),
       );

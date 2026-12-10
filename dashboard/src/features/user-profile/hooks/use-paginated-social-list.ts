@@ -15,7 +15,7 @@ type Continuation<TItem> = {
   hasMore: boolean;
 };
 
-function dedupeByIdentity<TItem>(
+export function dedupeByIdentity<TItem>(
   items: TItem[],
   identityKey: (item: TItem) => string,
 ): TItem[] {

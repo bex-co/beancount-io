@@ -1,5 +1,6 @@
 import { feedRoute } from "../../feed/api/feed-route";
 import { publicProfileRoute } from "./public-profile-route";
+import { profileLedgersRoute } from "./profile-ledgers-route";
 import type Router from "@koa/router";
 import { z } from "@/shared/zod-openapi-setup";
 import {
@@ -64,6 +65,7 @@ export const SOCIAL_READS = [
 ] as const;
 export const SOCIAL_V1_ROUTES = [
   publicProfileRoute,
+  profileLedgersRoute,
   feedRoute,
   ...SOCIAL_READS.map((read) =>
     anonymousV1Route({

@@ -1,4 +1,5 @@
 import { ArgsType, Field, ObjectType } from "type-graphql";
+import { PROFILE_LEDGER_DOCS } from "../service/profile-ledgers";
 
 @ObjectType()
 export class UserProfile {
@@ -73,6 +74,15 @@ export class UserRepository {
 
   @Field(() => Date)
   updatedAt: Date;
+}
+
+@ObjectType({ description: "One page of a profile's ledgers" })
+export class UserRepositoryPage {
+  @Field(() => [UserRepository])
+  repositories: UserRepository[];
+
+  @Field(() => Number, { description: PROFILE_LEDGER_DOCS.total })
+  total: number;
 }
 
 @ObjectType()
@@ -180,5 +190,38 @@ export class GetUserListArgs {
   page?: number;
 
   @Field(() => Number, { nullable: true, defaultValue: 20 })
+  limit?: number;
+}
+
+@ArgsType()
+export class GetUserRepositoriesArgs {
+  @Field(() => String, { description: PROFILE_LEDGER_DOCS.username })
+  username: string;
+
+  @Field(() => String, { nullable: true, description: PROFILE_LEDGER_DOCS.q })
+  q?: string;
+
+  @Field(() => String, {
+    nullable: true,
+    description: PROFILE_LEDGER_DOCS.sort,
+  })
+  sort?: string;
+
+  @Field(() => String, {
+    nullable: true,
+    description: PROFILE_LEDGER_DOCS.order,
+  })
+  order?: string;
+
+  @Field(() => Number, {
+    nullable: true,
+    description: PROFILE_LEDGER_DOCS.page,
+  })
+  page?: number;
+
+  @Field(() => Number, {
+    nullable: true,
+    description: PROFILE_LEDGER_DOCS.limit,
+  })
   limit?: number;
 }

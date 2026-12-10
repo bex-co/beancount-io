@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { GetUserRepositoriesQueryVariables } from "@/graphql/definitions";
 import { searchEnum } from "@/common/lib/search-params/tolerant";
 import {
   normalizeListSearchCount,
@@ -28,11 +29,10 @@ export const LEDGER_COLLECTION_PAGE_SIZE = 12;
 export const LEDGER_COLLECTION_MAX_SHOW = 600;
 
 /**
- * The profile API returns at most this many repositories (see the public
- * profile route's documented 20/50 limits). A list that reaches it is a
- * preview: the profile may own more ledgers than it contains.
+ * Ledgers per `getUserRepositories` request: four "Show more" steps at once,
+ * within the API's 50 per page, so most reveals need no request.
  */
-export const PROFILE_LEDGER_PREVIEW_LIMIT = 50;
+const PROFILE_LEDGER_FETCH_SIZE = 4 * LEDGER_COLLECTION_PAGE_SIZE;
 
 export const LEDGER_COLLECTION_SORTS = ["updated", "name"] as const;
 
@@ -95,3 +95,27 @@ export const userProfileSearchSchema = z
 
     return search;
   });
+
+/**
+ * The `getUserRepositories` reads the collection makes for a search: its first
+ * page and, while it searches, the unfiltered page whose total the heading
+ * counts (in the default order, which a sort change does not re-read). The
+ * loader prefetches the same reads, so the server renders from the cache.
+ */
+export function profileLedgerReads(
+  username: string,
+  query: string,
+  sort: LedgerCollectionSort,
+): {
+  page: GetUserRepositoriesQueryVariables;
+  inventory?: GetUserRepositoriesQueryVariables;
+} {
+  const q = query.trim();
+  const first = { username, page: 1, limit: PROFILE_LEDGER_FETCH_SIZE };
+  return {
+    page: { ...first, sort, ...(q && { q }) },
+    ...(q && {
+      inventory: { ...first, sort: DEFAULT_LEDGER_COLLECTION_SORT },
+    }),
+  };
+}

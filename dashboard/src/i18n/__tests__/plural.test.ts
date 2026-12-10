@@ -16,9 +16,6 @@ const NON_PLURAL_COUNTS = new Set([
   "aiAgent.tokensPerMonth",
   "userSettings.aiTokensPerMonth",
   "userSettings.includedDirectives",
-  // These only render at or above the 50-ledger preview cap.
-  "userProfile.noMatchesInPreview",
-  "userProfile.previewNotice",
 ]);
 
 describe("pluralCategories", () => {

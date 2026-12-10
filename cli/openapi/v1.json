@@ -23904,7 +23904,7 @@
     "/api-gateway/v1/social/profile": {
       "get": {
         "summary": "Read a public user profile",
-        "description": "Profile, activities, and repositories by username. Authenticated self-views retain existing private-repository/activity enrichment and follow status; other views use the public client. Activity/repository lists retain the existing 20/50 limits and fallback behavior.",
+        "description": "Profile, activities, and repositories by username. Authenticated self-views retain existing private-repository/activity enrichment and follow status; other views use the public client. Activity/repository lists retain the existing 20/50 limits and fallback behavior; the repositories are the 50 most recently updated. To search, sort or page through all of a profile's ledgers, read GET /api-gateway/v1/social/repositories.",
         "tags": [
           "Ledger v1"
         ],
@@ -24063,6 +24063,269 @@
                     "profile",
                     "activities",
                     "repositories"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request failed validation against the documented schema",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No credential, or a credential that no longer resolves",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1Error"
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "The action needs a paid plan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credential lacks the permission this business action requires",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such ledger, or no access to it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The change conflicts with the resource's current state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The server failed; the request may be retried",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A dependency is unavailable (`SERVICE_UNAVAILABLE`; retry later), or the deployment lacks configuration this operation needs (`CONFIGURATION_ERROR`; retrying will not help, `error.metadata.hint` names what the operator must set)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api-gateway/v1/social/repositories": {
+      "get": {
+        "summary": "Read a page of a profile's ledgers",
+        "description": "One page of a profile's ledgers that the caller may see: the owner's own view includes their private ledgers, everyone else sees public ones. Searched, sorted and paged by the server; total counts every match. An unknown username is NOT_FOUND, and a failed read is an error rather than an empty page.",
+        "tags": [
+          "Ledger v1"
+        ],
+        "security": [
+          {},
+          {
+            "bearerAuth": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "The profile's username"
+            },
+            "required": true,
+            "description": "The profile's username",
+            "name": "username",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "Keep ledgers whose name or description contains this text, ignoring case"
+            },
+            "required": false,
+            "description": "Keep ledgers whose name or description contains this text, ignoring case",
+            "name": "q",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "updated",
+                "name"
+              ],
+              "description": "\"updated\" (the default) orders by last update; \"name\" orders by name"
+            },
+            "required": false,
+            "description": "\"updated\" (the default) orders by last update; \"name\" orders by name",
+            "name": "sort",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "description": "\"asc\" or \"desc\"; defaults to \"desc\" for updated (newest first) and \"asc\" for name (A–Z)"
+            },
+            "required": false,
+            "description": "\"asc\" or \"desc\"; defaults to \"desc\" for updated (newest first) and \"asc\" for name (A–Z)",
+            "name": "order",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "1-based page number; defaults to 1"
+            },
+            "required": false,
+            "description": "1-based page number; defaults to 1",
+            "name": "page",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "description": "Ledgers per page, 1 to 50; defaults to 20"
+            },
+            "required": false,
+            "description": "Ledgers per page, 1 to 50; defaults to 20",
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of a profile's ledgers",
+            "headers": {
+              "X-Has-More": {
+                "description": "`true` when more entries remain after this page.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true",
+                    "false"
+                  ]
+                }
+              },
+              "X-Total-Count": {
+                "description": "The whole filtered count; sent only by reads that know it.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Link": {
+                "description": "The next page as `<path?query>; rel=\"next\"`; sent only when more remains.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "repositories": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "fullName": {
+                            "type": "string"
+                          },
+                          "description": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "isPrivate": {
+                            "type": "boolean"
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "updatedAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "fullName",
+                          "isPrivate",
+                          "createdAt",
+                          "updatedAt"
+                        ]
+                      }
+                    },
+                    "total": {
+                      "type": "number",
+                      "description": "How many ledgers match, across every page"
+                    }
+                  },
+                  "required": [
+                    "repositories",
+                    "total"
                   ]
                 }
               }

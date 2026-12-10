@@ -5,13 +5,23 @@ import {
   useRouter,
   useSearch,
 } from "@tanstack/react-router";
-import { BookOpen, ChevronDown, Search, SearchX, X } from "lucide-react";
+import {
+  BookOpen,
+  ChevronDown,
+  Loader2,
+  Search,
+  SearchX,
+  X,
+} from "lucide-react";
 import { Button } from "@/common/components/ui/button";
 import { Input } from "@/common/components/ui/input";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useFormatCount } from "@/common/hooks/use-format-count";
+import { useRefreshFailedToast } from "@/common/hooks/use-refresh-failed-toast";
 import type { UserRepository } from "@/graphql/definitions";
 import { RepositoryListItem } from "./repository-list-item";
+import { SocialListError } from "./social-list-error";
+import { useProfileLedgers } from "../hooks/use-profile-ledgers";
 import {
   normalizeListSearchCount,
   normalizeListSearchText,
@@ -22,7 +32,6 @@ import {
   isLedgerCollectionSort,
   LEDGER_COLLECTION_MAX_SHOW,
   LEDGER_COLLECTION_PAGE_SIZE as PAGE_SIZE,
-  PROFILE_LEDGER_PREVIEW_LIMIT,
   type LedgerCollectionSort,
   type UserProfileSearch,
 } from "../lib/search";
@@ -33,12 +42,17 @@ const PROFILE_ROUTE = "/ledger/$username" as const;
 /** Delay before a keystroke reaches the URL, so typing adds no history churn. */
 const QUERY_URL_DEBOUNCE_MS = 250;
 
+/**
+ * A profile's ledgers, searched, sorted and paged by the server across all of
+ * them (w3-routine/m70). `profileRepositories` is the profile read's own
+ * newest 50, used only while the API predates the paged read.
+ */
 export function LedgerCollection({
   username,
-  repositories,
+  profileRepositories,
 }: {
   username: string;
-  repositories: UserRepository[];
+  profileRepositories: UserRepository[];
 }) {
   const { t } = useTranslations();
   const formatCount = useFormatCount();
@@ -156,81 +170,73 @@ export function LedgerCollection({
     if (requestedShow > PAGE_SIZE) updateSearch({ show: undefined });
   };
 
-  const search = query.trim().toLocaleLowerCase();
-  const filtered = repositories
-    .filter((repo) =>
-      `${repo.name} ${repo.description || ""}`
-        .toLocaleLowerCase()
-        .includes(search),
-    )
-    .sort((a, b) =>
-      sort === "name"
-        ? a.name.localeCompare(b.name)
-        : (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0) ||
-          a.name.localeCompare(b.name),
-    );
-  // A restored count is clamped against the live result count, so a shrunken
-  // collection (or a filtered one) never claims to show more than it has.
-  const visibleCount = Math.min(
-    requestedShow,
-    Math.max(filtered.length, PAGE_SIZE),
-  );
-  const visible = filtered.slice(0, visibleCount);
+  const {
+    ledgers: visible,
+    total,
+    inventory,
+    hasMore,
+    loading,
+    refreshing,
+    error,
+    refreshError,
+    retry,
+    retrying,
+    loadingMore,
+    loadMoreError,
+    retryLoadMore,
+  } = useProfileLedgers({
+    username,
+    query: urlQuery,
+    sort,
+    show: requestedShow,
+    profileRepositories,
+  });
+  useRefreshFailedToast(refreshError, retry);
 
   const grid = useRef<HTMLDivElement>(null);
   // How many ledgers showed when a focused "Show more ledgers" was pressed.
   // While more remain the button keeps focus; the press that reveals the last
   // ones unmounts it, so focus moves to the first ledger it revealed instead
-  // of falling to the page body (w5/1273, as ContinuationControl does).
+  // of falling to the page body (w5/1273, as ContinuationControl does). A
+  // press that has to wait for a page keeps the mark until the page lands.
   const revealedFrom = useRef<number | null>(null);
   useLayoutEffect(() => {
     const from = revealedFrom.current;
     revealedFrom.current = null;
-    if (from === null || visible.length < filtered.length) return;
+    if (from === null || hasMore) return;
     const active = document.activeElement;
     if (active && active !== document.body) return;
     const links = grid.current?.querySelectorAll<HTMLAnchorElement>("a");
     links?.[from]?.focus({ preventScroll: true });
-  }, [visible.length, filtered.length]);
-
-  // At the server's cap the list is a preview, not the whole inventory, so the
-  // count, the empty search, and the result status all say "loaded".
-  const isPreview = repositories.length >= PROFILE_LEDGER_PREVIEW_LIMIT;
+  }, [visible.length, hasMore]);
 
   const clearSearch = () => {
     editQuery("");
     searchInput.current?.focus();
   };
 
+  const hasLedgers = (inventory ?? total) > 0;
+  const searching = Boolean(urlQuery.trim());
+
   return (
-    <section
-      aria-labelledby="ledger-collection-heading"
-      aria-describedby={isPreview ? "ledger-collection-preview" : undefined}
-      className="min-w-0"
-    >
+    <section aria-labelledby="ledger-collection-heading" className="min-w-0">
       <div className="mb-6">
         <h2
           id="ledger-collection-heading"
           className="flex items-center gap-3 text-xl font-semibold tracking-tight"
         >
           {t("userProfile.repositories")}{" "}
-          <span className="rounded-md bg-muted px-2 py-0.5 text-xs font-medium tabular-nums text-muted-foreground">
-            {formatCount(repositories.length)}
-          </span>
+          {inventory !== undefined && (
+            <span className="rounded-md bg-muted px-2 py-0.5 text-xs font-medium tabular-nums text-muted-foreground">
+              {formatCount(inventory)}
+            </span>
+          )}
         </h2>
         <p className="mt-1.5 text-sm text-muted-foreground">
           {t("userProfile.browseDescription")}
         </p>
-        {isPreview && (
-          <p
-            id="ledger-collection-preview"
-            className="mt-1.5 text-sm text-muted-foreground"
-          >
-            {t("userProfile.previewNotice", { count: repositories.length })}
-          </p>
-        )}
       </div>
-      {repositories.length > 0 && (
+      {(hasLedgers || query || urlQuery) && (
         <div className="mb-5 flex flex-col gap-3 sm:flex-row">
           <div className="relative flex-1">
             <Search
@@ -292,27 +298,36 @@ export function LedgerCollection({
           </div>
         </div>
       )}
-      {filtered.length === 0 ? (
+      {error ? (
+        <SocialListError
+          onRetry={retry}
+          retrying={retrying}
+          className="rounded-xl border border-dashed px-6 py-14 sm:py-14"
+        />
+      ) : loading ? (
+        <div className="flex justify-center py-14">
+          <Loader2
+            aria-hidden="true"
+            className="size-6 animate-spin text-muted-foreground"
+          />
+        </div>
+      ) : visible.length === 0 ? (
         <div className="flex flex-col items-center rounded-xl border border-dashed px-6 py-14 text-center">
-          {repositories.length === 0 ? (
-            <BookOpen
+          {searching ? (
+            <SearchX
               aria-hidden="true"
               className="mb-4 size-8 text-muted-foreground"
             />
           ) : (
-            <SearchX
+            <BookOpen
               aria-hidden="true"
               className="mb-4 size-8 text-muted-foreground"
             />
           )}
           <p className="text-sm text-muted-foreground">
-            {repositories.length === 0
-              ? t("userProfile.noRepositories")
-              : isPreview
-                ? t("userProfile.noMatchesInPreview", {
-                    count: repositories.length,
-                  })
-                : t("userProfile.noMatches")}
+            {searching
+              ? t("userProfile.noMatches")
+              : t("userProfile.noRepositories")}
           </p>
           {query && (
             <Button variant="outline" onClick={clearSearch} className="mt-4">
@@ -321,7 +336,11 @@ export function LedgerCollection({
           )}
         </div>
       ) : (
-        <div ref={grid} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div
+          ref={grid}
+          aria-busy={refreshing || undefined}
+          className="grid grid-cols-1 gap-4 sm:grid-cols-2"
+        >
           {visible.map((repo) => (
             <RepositoryListItem
               key={repo.fullName}
@@ -331,35 +350,49 @@ export function LedgerCollection({
           ))}
         </div>
       )}
-      {repositories.length > 0 && (
+      {!error && !loading && hasLedgers && (
         <div className="mt-6 flex flex-col items-center gap-4">
           <p role="status" className="text-xs text-muted-foreground">
-            {t(
-              isPreview
-                ? "userProfile.resultsInPreview"
-                : "userProfile.results",
-              {
-                shown: visible.length,
-                total: filtered.length,
-              },
-            )}
+            {t("userProfile.results", { shown: visible.length, total })}
           </p>
-          {visible.length < filtered.length && (
-            <Button
-              variant="outline"
-              disabled={!hydrated}
-              onClick={(event) => {
-                revealedFrom.current =
-                  document.activeElement === event.currentTarget
-                    ? visible.length
-                    : null;
-                updateSearch({ show: visibleCount + PAGE_SIZE });
-              }}
-              className="h-11 px-6"
-            >
-              {t("userProfile.showMoreLedgers")}
-              <ChevronDown aria-hidden="true" className="size-4" />
-            </Button>
+          {loadMoreError ? (
+            <>
+              <p role="alert" className="text-sm text-destructive">
+                {t("userProfile.loadMoreError")}
+              </p>
+              <Button
+                variant="outline"
+                onClick={retryLoadMore}
+                className="h-11 px-6"
+              >
+                {t("common.tryAgain")}
+              </Button>
+            </>
+          ) : (
+            hasMore && (
+              <Button
+                variant="outline"
+                disabled={!hydrated}
+                // Stays focusable while a page loads, so focus is not lost.
+                aria-disabled={loadingMore || undefined}
+                onClick={(event) => {
+                  if (loadingMore) return;
+                  revealedFrom.current =
+                    document.activeElement === event.currentTarget
+                      ? visible.length
+                      : null;
+                  updateSearch({ show: requestedShow + PAGE_SIZE });
+                }}
+                className="h-11 px-6"
+              >
+                {t("userProfile.showMoreLedgers")}
+                {loadingMore ? (
+                  <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+                ) : (
+                  <ChevronDown aria-hidden="true" className="size-4" />
+                )}
+              </Button>
+            )
           )}
         </div>
       )}

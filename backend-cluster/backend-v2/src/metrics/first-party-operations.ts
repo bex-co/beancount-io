@@ -128,6 +128,7 @@ const CURRENT_OPERATIONS = [
   "GetUserFollowers",
   "GetUserFollowing",
   "GetUserProfile",
+  "GetUserRepositories",
   "GetUserStarredRepos",
   "IncomeStatement",
   "InsertReceiptTransaction",

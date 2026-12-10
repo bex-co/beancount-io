@@ -10,7 +10,10 @@ import {
   UserListResponse,
   RepositoryListResponse,
   GetUserListArgs,
+  GetUserRepositoriesArgs,
+  UserRepositoryPage,
 } from "./user-profile-resolver.types";
+import { PROFILE_LEDGER_DOCS } from "../service/profile-ledgers";
 
 @Resolver()
 export class UserProfileResolver {
@@ -33,6 +36,20 @@ export class UserProfileResolver {
     @Ctx() ctx: IContext,
   ): Promise<PublicUserProfileResponse> {
     return this.userProfileService.getUserProfile(args.username, ctx.userId);
+  }
+
+  /** One page of a profile's ledgers (PUBLIC; the owner's view adds private ones). */
+  @AllowAnonymous()
+  @Query(() => UserRepositoryPage, { description: PROFILE_LEDGER_DOCS.read })
+  async getUserRepositories(
+    @Args() { username, ...args }: GetUserRepositoriesArgs,
+    @Ctx() ctx: IContext,
+  ): Promise<UserRepositoryPage> {
+    return this.userProfileService.getUserRepositories(
+      username,
+      args,
+      ctx.userId,
+    );
   }
 
   /**

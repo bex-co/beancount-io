@@ -21,7 +21,10 @@ import {
 import { GraphQLError, type FormattedExecutionResult } from "graphql";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RouterContext } from "@/common/types/router-context";
-import { GetUserProfileDocument } from "@/graphql/definitions";
+import {
+  GetUserProfileDocument,
+  GetUserRepositoriesDocument,
+} from "@/graphql/definitions";
 import { createLocalization } from "@/i18n/init";
 import { userProfileLoader } from "../loader";
 import UserProfilePage from "../pages/user-profile-page";
@@ -67,16 +70,29 @@ function gqlFailure(
   return { errors: [new GraphQLError(message, { extensions: { code } })] };
 }
 
+const ledgerPage: FormattedExecutionResult = {
+  data: {
+    getUserRepositories: {
+      __typename: "UserRepositoryPage",
+      total: 0,
+      repositories: [],
+    },
+  },
+};
+
 const clients: ApolloClient[] = [];
-function api(initialResult = profileResult) {
+/** The profile read answers `result`; the ledger collection's read `ledgers`. */
+function api(initialResult = profileResult, ledgers = ledgerPage) {
   let result = initialResult;
   const requests = vi.fn();
+  const ledgerRequests = vi.fn();
   const client = new ApolloClient({
     cache: new InMemoryCache(),
     link: new ApolloLink((operation) => {
-      requests(operation.variables);
+      const isLedgers = operation.operationName === "GetUserRepositories";
+      (isLedgers ? ledgerRequests : requests)(operation.variables);
       return new Observable((observer) => {
-        observer.next(result);
+        observer.next(isLedgers ? ledgers : result);
         observer.complete();
       });
     }),
@@ -85,6 +101,7 @@ function api(initialResult = profileResult) {
   return {
     client,
     requests,
+    ledgerRequests,
     respondWith(next: FormattedExecutionResult) {
       result = next;
     },
@@ -95,9 +112,10 @@ function loaderInput(client: ApolloClient) {
   return {
     params: { username: "alice" },
     context: { client, localization: createLocalization() },
-    location: { href: "/ledger/alice?tab=followers#people" } as Parameters<
-      typeof userProfileLoader
-    >[0]["location"],
+    location: {
+      href: "/ledger/alice?tab=followers#people",
+      search: { tab: "followers" },
+    } as Parameters<typeof userProfileLoader>[0]["location"],
     abortController: new AbortController(),
     preload: false,
     cause: "enter" as const,
@@ -175,6 +193,49 @@ describe("profile route lookup", () => {
     expect(error.options).toMatchObject({
       to: "/auth/login",
       search: { next: "/ledger/alice?tab=followers#people" },
+    });
+  });
+
+  it("prefetches the ledger collection's first page beside the profile", async () => {
+    const { client, ledgerRequests } = api();
+    await userProfileLoader(loaderInput(client));
+    expect(ledgerRequests).toHaveBeenCalledExactlyOnceWith({
+      username: "alice",
+      sort: "updated",
+      page: 1,
+      limit: 48,
+    });
+    expect(
+      client.readQuery({
+        query: GetUserRepositoriesDocument,
+        variables: { username: "alice", sort: "updated", page: 1, limit: 48 },
+      }),
+    ).toEqual(ledgerPage.data);
+  });
+
+  it("prefetches a searched page and the unfiltered total the heading counts", async () => {
+    const { client, ledgerRequests } = api();
+    const input = loaderInput(client);
+    await userProfileLoader({
+      ...input,
+      location: { ...input.location, search: { q: " rocket ", sort: "name" } },
+    });
+    expect(ledgerRequests.mock.calls.map(([variables]) => variables)).toEqual([
+      { username: "alice", q: "rocket", sort: "name", page: 1, limit: 48 },
+      { username: "alice", sort: "updated", page: 1, limit: 48 },
+    ]);
+  });
+
+  it("leaves the ledger read to the collection while staying on the profile", async () => {
+    const { client, ledgerRequests } = api();
+    await userProfileLoader({ ...loaderInput(client), cause: "stay" });
+    expect(ledgerRequests).not.toHaveBeenCalled();
+  });
+
+  it("still opens the profile when the ledger prefetch fails", async () => {
+    const { client } = api(profileResult, gqlFailure("SERVICE_UNAVAILABLE"));
+    await expect(userProfileLoader(loaderInput(client))).resolves.toEqual({
+      profileExists: true,
     });
   });
 

@@ -2,7 +2,18 @@ import { act, fireEvent, waitFor } from "@testing-library/react";
 import { hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import type { UserRepository } from "@/graphql/definitions";
+import {
+  ApolloClient,
+  ApolloLink,
+  InMemoryCache,
+  Observable,
+} from "@apollo/client";
+import { ApolloProvider } from "@apollo/client/react";
+import {
+  GetUserRepositoriesDocument,
+  type UserRepository,
+} from "@/graphql/definitions";
+import { profileLedgerReads } from "../../lib/search";
 
 /**
  * Profile search and sort are server-rendered and controlled; a term typed or
@@ -63,14 +74,51 @@ const repositories: UserRepository[] = ["household", "example"].map(
   }),
 );
 
+/** A client whose cache holds what the profile loader prefetched. */
+function prefetchedClient(ssrMode: boolean) {
+  const page = {
+    getUserRepositories: {
+      __typename: "UserRepositoryPage" as const,
+      total: 1,
+      repositories: [repositories[0]],
+    },
+  };
+  const client = new ApolloClient({
+    ssrMode,
+    cache: new InMemoryCache(),
+    link: new ApolloLink(
+      () =>
+        new Observable((observer) => {
+          observer.next({ data: page });
+          observer.complete();
+        }),
+    ),
+  });
+  const reads = profileLedgerReads("owner", String(router.search.q), "updated");
+  for (const variables of [reads.page, reads.inventory!]) {
+    client.writeQuery({
+      query: GetUserRepositoriesDocument,
+      variables,
+      data: page,
+    });
+  }
+  return client;
+}
+
 describe("profile search and sort before and after hydration", () => {
   it("are unavailable in server markup, keep the URL values, then take changes", async () => {
-    const view = (
-      <LedgerCollection username="owner" repositories={repositories} />
+    const collection = (
+      <LedgerCollection username="owner" profileRepositories={repositories} />
     );
+    const server = prefetchedClient(true);
+    const browser = prefetchedClient(false);
     const container = document.createElement("div");
     document.body.appendChild(container);
-    container.innerHTML = renderToString(view);
+    container.innerHTML = renderToString(
+      <ApolloProvider client={server}>{collection}</ApolloProvider>,
+    );
+    // The loader's page is in the server markup.
+    expect(container.querySelectorAll("a")).toHaveLength(1);
     const search = container.querySelector<HTMLInputElement>(
       'input[type="search"]',
     )!;
@@ -82,7 +130,11 @@ describe("profile search and sort before and after hydration", () => {
 
     const recoverable = vi.fn();
     await act(async () => {
-      hydrateRoot(container, view, { onRecoverableError: recoverable });
+      hydrateRoot(
+        container,
+        <ApolloProvider client={browser}>{collection}</ApolloProvider>,
+        { onRecoverableError: recoverable },
+      );
     });
     await waitFor(() => expect(search).toBeEnabled());
     expect(sort).toBeEnabled();
@@ -94,5 +146,7 @@ describe("profile search and sort before and after hydration", () => {
     expect(router.navigate).toHaveBeenCalled();
     expect(recoverable).not.toHaveBeenCalled();
     container.remove();
+    server.stop();
+    browser.stop();
   });
 });

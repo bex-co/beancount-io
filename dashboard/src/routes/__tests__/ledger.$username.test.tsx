@@ -15,6 +15,8 @@ import {
   createRouter,
 } from "@tanstack/react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { GetUserRepositoriesQueryVariables } from "@/graphql/definitions";
+import { ledgerPage } from "@/features/user-profile/__tests__/ledger-pages";
 import type { RouterContext } from "@/common/types/router-context";
 import { createLocalization } from "@/i18n/init";
 import { LocalizationProvider } from "@/i18n/provider";
@@ -55,13 +57,33 @@ afterEach(() => {
   clients.splice(0).forEach((client) => client.stop());
 });
 
+const ledgers = ["house", "trip"].map((name) => ({
+  __typename: "UserRepository" as const,
+  name,
+  fullName: `alice/${name}`,
+  description: null,
+  isPrivate: false,
+  createdAt: "2026-01-01T00:00:00Z",
+  updatedAt: "2026-01-02T00:00:00Z",
+}));
+
 /** Opens `entry` through the real route's search validation and page. */
 async function mountProfile(entry: string) {
   const client = new ApolloClient({
     cache: new InMemoryCache(),
     link: new ApolloLink(
-      () =>
+      (operation) =>
         new Observable((observer) => {
+          if (operation.operationName === "GetUserRepositories") {
+            observer.next({
+              data: ledgerPage(
+                ledgers,
+                operation.variables as GetUserRepositoriesQueryVariables,
+              ),
+            });
+            observer.complete();
+            return;
+          }
           observer.next({
             data: {
               getUserProfile: {
@@ -81,15 +103,7 @@ async function mountProfile(entry: string) {
                   created: null,
                 },
                 activities: [],
-                repositories: ["house", "trip"].map((name) => ({
-                  __typename: "UserRepository",
-                  name,
-                  fullName: `alice/${name}`,
-                  description: null,
-                  isPrivate: false,
-                  createdAt: "2026-01-01T00:00:00Z",
-                  updatedAt: "2026-01-02T00:00:00Z",
-                })),
+                repositories: ledgers,
               },
             },
           });
@@ -138,8 +152,9 @@ async function expectLedgersTab() {
       "Ledgers",
     ),
   );
+  // The collection's search shows once its first page has loaded.
   expect(screen.getByRole("tabpanel", { name: "Ledgers" })).toContainElement(
-    screen.getByRole("searchbox", { name: "Search ledgers…" }),
+    await screen.findByRole("searchbox", { name: "Search ledgers…" }),
   );
 }
 

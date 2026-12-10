@@ -1,0 +1,248 @@
+import { createCache } from "cache-manager";
+import { UserProfileService } from "../user-profile-service";
+import { createCacheHelper } from "@/shared/cache";
+import {
+  OWNER,
+  elsewhere,
+  fakeGitea,
+  ledgers,
+  secret,
+  type FakeRepo,
+} from "./profile-ledger-fixtures";
+import {
+  BadUserInputError,
+  ErrorCategory,
+  NotFoundError,
+  ServiceUnavailableError,
+} from "@/shared/errors";
+
+function setup(repos: FakeRepo[] = [...ledgers(), secret, elsewhere]) {
+  const anonymous = fakeGitea(repos);
+  const own = fakeGitea(repos, OWNER.id);
+  const getUserApiClient = jest.fn(async () => own.client);
+  const service = new UserProfileService(
+    {
+      getAnonymousApiClient: () => anonymous.client,
+      getUserApiClient,
+    } as never,
+    {
+      user: {
+        getById: async (_db: unknown, userId: string) => ({
+          ledger_username: userId === "usr_owner" ? "Open" : "someone",
+        }),
+      },
+    } as never,
+    {} as never,
+    {} as never,
+    createCacheHelper(createCache()),
+  );
+  return { service, anonymous, own, getUserApiClient };
+}
+
+const names = (page: { repositories: { name: string }[] }) =>
+  page.repositories.map((r) => r.name);
+
+describe("UserProfileService.getUserRepositories", () => {
+  it("reads the owner's newest 20 public ledgers by default, with the whole count", async () => {
+    const { service, anonymous } = setup();
+
+    const page = await service.getUserRepositories("open");
+
+    expect(anonymous.repoSearch).toHaveBeenCalledWith(
+      {
+        uid: OWNER.id,
+        exclusive: true,
+        includeDesc: true,
+        sort: "updated",
+        order: "desc",
+        page: 1,
+        limit: 20,
+      },
+      { format: "json" },
+    );
+    expect(page.total).toBe(60);
+    const newest = ledgers()
+      .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
+      .slice(0, 20)
+      .map((r) => r.name);
+    expect(names(page)).toEqual(newest);
+    expect(page.repositories[0]).toMatchObject({
+      fullName: `open/${newest[0]}`,
+      isPrivate: false,
+      updatedAt: expect.any(Date),
+    });
+  });
+
+  it("pages through every ledger A–Z, past the 50 most recently updated", async () => {
+    const { service, anonymous } = setup();
+
+    const pages = await Promise.all(
+      [1, 2, 3].map((page) =>
+        service.getUserRepositories("open", { sort: "name", page, limit: 25 }),
+      ),
+    );
+
+    expect(anonymous.repoSearch.mock.calls[0][0]).toMatchObject({
+      sort: "alpha",
+      order: "asc",
+    });
+    expect(pages.map((p) => p.total)).toEqual([60, 60, 60]);
+    expect(pages.map((p) => p.repositories.length)).toEqual([25, 25, 10]);
+    const all = pages.flatMap(names);
+    expect(all).toEqual(
+      ledgers()
+        .map((r) => r.name)
+        .sort(),
+    );
+    expect(all[0].startsWith("a-")).toBe(true);
+    expect(all.at(-1)!.startsWith("z-")).toBe(true);
+  });
+
+  it("honours an explicit order", async () => {
+    const { service } = setup();
+
+    const page = await service.getUserRepositories("open", {
+      sort: "name",
+      order: "desc",
+      limit: 3,
+    });
+
+    expect(names(page)).toEqual(
+      ledgers()
+        .map((r) => r.name)
+        .sort()
+        .reverse()
+        .slice(0, 3),
+    );
+  });
+
+  it("searches names and descriptions across every ledger, trimming the query", async () => {
+    const { service, anonymous } = setup();
+    const oldest = ledgers()
+      .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
+      .at(-1)!.name;
+
+    const byName = await service.getUserRepositories("open", {
+      q: `  ${oldest.toUpperCase()} `,
+    });
+    const byDescription = await service.getUserRepositories("open", {
+      q: "payroll",
+    });
+
+    expect(anonymous.repoSearch.mock.calls[0][0]).toMatchObject({
+      q: oldest.toUpperCase(),
+    });
+    expect(byName).toMatchObject({ total: 1 });
+    expect(names(byName)).toEqual([oldest]);
+    expect(names(byDescription)).toEqual(["d-ledger-3"]);
+  });
+
+  it("sends no query for a blank search", async () => {
+    const { service, anonymous } = setup();
+
+    const page = await service.getUserRepositories("open", { q: "   " });
+
+    expect(anonymous.repoSearch.mock.calls[0][0]).not.toHaveProperty("q");
+    expect(page.total).toBe(60);
+  });
+
+  it("includes private ledgers in the owner's own view only", async () => {
+    const { service, own, anonymous, getUserApiClient } = setup();
+
+    const mine = await service.getUserRepositories(
+      "open",
+      { limit: 1 },
+      "usr_owner",
+    );
+    const theirs = await service.getUserRepositories(
+      "open",
+      { limit: 1 },
+      "usr_reader",
+    );
+    const nobody = await service.getUserRepositories("open", { limit: 1 });
+
+    expect(getUserApiClient).toHaveBeenCalledTimes(1);
+    expect(getUserApiClient).toHaveBeenCalledWith("usr_owner");
+    expect(own.repoSearch).toHaveBeenCalledTimes(1);
+    expect(mine).toMatchObject({ total: 61 });
+    expect(mine.repositories[0]).toMatchObject({
+      name: "secret",
+      isPrivate: true,
+    });
+    expect(anonymous.repoSearch).toHaveBeenCalledTimes(2);
+    for (const page of [theirs, nobody]) {
+      expect(page.total).toBe(60);
+      expect(names(page)).not.toContain("secret");
+    }
+  });
+
+  it.each([
+    [{ sort: "alpha" }, "sort"],
+    [{ sort: "" }, "sort"],
+    [{ order: "up" }, "order"],
+    [{ page: 0 }, "page"],
+    [{ page: 1.5 }, "page"],
+    [{ limit: 0 }, "limit"],
+    [{ limit: 51 }, "limit"],
+    [{ q: "a\u0000b" }, "q"],
+  ])("refuses %j as bad input before reading the host", async (args, field) => {
+    const { service, anonymous } = setup();
+
+    const refusal = service.getUserRepositories("open", args);
+
+    await expect(refusal).rejects.toBeInstanceOf(BadUserInputError);
+    await expect(refusal).rejects.toMatchObject({ metadata: { field } });
+    expect(anonymous.client.users.userGet).not.toHaveBeenCalled();
+    expect(anonymous.repoSearch).not.toHaveBeenCalled();
+  });
+
+  it("is NOT_FOUND for a username with no account", async () => {
+    const { service, anonymous } = setup();
+    anonymous.client.users.userGet.mockRejectedValue(
+      new Response(null, { status: 404 }),
+    );
+
+    await expect(service.getUserRepositories("ghost")).rejects.toBeInstanceOf(
+      NotFoundError,
+    );
+    expect(anonymous.repoSearch).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      "the search fails",
+      (repoSearch: jest.Mock) =>
+        repoSearch.mockRejectedValue(new Error("Gitea is down")),
+    ],
+    [
+      "the host sends no count",
+      (repoSearch: jest.Mock) =>
+        repoSearch.mockResolvedValue({
+          data: { data: [], ok: true },
+          headers: new Headers(),
+        }),
+    ],
+  ])("is unavailable, not an empty page, when %s", async (_case, break_) => {
+    const { service, anonymous } = setup();
+    break_(anonymous.repoSearch);
+
+    const failure = service.getUserRepositories("open");
+
+    await expect(failure).rejects.toBeInstanceOf(ServiceUnavailableError);
+    await expect(failure).rejects.toMatchObject({
+      category: ErrorCategory.SERVICE_UNAVAILABLE,
+    });
+  });
+
+  it("searches nothing rather than every owner when Gitea gives no user id", async () => {
+    const { service, anonymous } = setup();
+    anonymous.client.users.userGet.mockResolvedValue({
+      data: { login: "open" },
+    } as never);
+
+    await expect(service.getUserRepositories("open")).rejects.toBeInstanceOf(
+      ServiceUnavailableError,
+    );
+    expect(anonymous.repoSearch).not.toHaveBeenCalled();
+  });
+});

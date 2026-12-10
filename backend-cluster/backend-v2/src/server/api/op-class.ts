@@ -199,6 +199,8 @@ const R = {
 export const SOCIAL_PUBLIC_EXCLUSIONS = {
   "Query.getUserProfile":
     "Profiles and their public activities/repositories are community discovery; authenticated self-enrichment does not change target visibility.",
+  "Query.getUserRepositories":
+    "A profile's ledgers are community discovery, as the profile read that lists its newest ones; the owner's own view adds their private ledgers without changing what anyone else sees.",
   "Query.getUserFollowers":
     "Follower lists are public social-graph discovery in the current product contract.",
   "Query.getUserFollowing":
@@ -1645,6 +1647,10 @@ const SOCIAL_DISCOVERY_BINDINGS: Record<
   "Query.getUserProfile": {
     rest: "GET /api-gateway/v1/social/profile",
     mcpResource: "publicUserProfile",
+  },
+  "Query.getUserRepositories": {
+    rest: "GET /api-gateway/v1/social/repositories",
+    mcpResource: "userRepositories",
   },
   "Query.getUserFollowers": {
     rest: "GET /api-gateway/v1/social/followers",

@@ -55,7 +55,8 @@ export function offsetPage(input: {
 }
 
 /**
- * A page of a numbered read that cannot count what is left. A full page may be
+ * A page of a numbered read. With a `total` (and a `limit`), `hasMore` is
+ * exact. A read that cannot count what is left only knows a full page may be
  * followed by another, so `hasMore` is `returned >= limit`: the last page of an
  * exact multiple reads `hasMore: true` and the next page comes back empty.
  * Without a `limit` (a read that returns everything) nothing remains.
@@ -64,16 +65,20 @@ export function numberedPage(input: {
   returned: number;
   page?: number;
   limit?: number;
+  total?: number;
 }): PageInfo {
   const page = input.page ?? 1;
   const hasMore =
     input.limit !== undefined &&
     input.limit > 0 &&
-    input.returned >= input.limit;
+    (input.total !== undefined
+      ? (page - 1) * input.limit + input.returned < input.total
+      : input.returned >= input.limit);
   return {
     returned: input.returned,
     ...(input.limit !== undefined && { limit: input.limit }),
     page,
+    ...(input.total !== undefined && { total: input.total }),
     hasMore,
     ...(hasMore && { nextPage: page + 1 }),
   };

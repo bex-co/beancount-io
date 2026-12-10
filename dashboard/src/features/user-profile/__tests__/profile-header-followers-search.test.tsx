@@ -17,9 +17,11 @@ import {
 } from "@tanstack/react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RouterContext } from "@/common/types/router-context";
+import type { GetUserRepositoriesQueryVariables } from "@/graphql/definitions";
 import { createLocalization } from "@/i18n/init";
 import { LocalizationProvider } from "@/i18n/provider";
 import { userProfileSearchSchema } from "../lib/search";
+import { ledgerPage } from "./ledger-pages";
 import UserProfilePage from "../pages/user-profile-page";
 
 vi.unmock("react-i18next");
@@ -72,8 +74,18 @@ async function mountProfile() {
   const client = new ApolloClient({
     cache: new InMemoryCache(),
     link: new ApolloLink(
-      () =>
+      (operation) =>
         new Observable((observer) => {
+          if (operation.operationName === "GetUserRepositories") {
+            observer.next({
+              data: ledgerPage(
+                repositories,
+                operation.variables as GetUserRepositoriesQueryVariables,
+              ),
+            });
+            observer.complete();
+            return;
+          }
           observer.next({
             data: {
               getUserProfile: {
@@ -162,8 +174,10 @@ async function narrowCollection(
       show: 24,
     }),
   );
-  expect(ledgers()).toHaveLength(20);
-  expect(ledgers()[0]).toBe("house-00");
+  await waitFor(() => {
+    expect(ledgers()).toHaveLength(20);
+    expect(ledgers()[0]).toBe("house-00");
+  });
   return user;
 }
 
@@ -183,8 +197,10 @@ async function expectCollectionKept(
   expect(screen.getByRole("combobox", { name: "Sort ledgers" })).toHaveValue(
     "name",
   );
-  expect(ledgers()).toHaveLength(20);
-  expect(ledgers()[0]).toBe("house-00");
+  await waitFor(() => {
+    expect(ledgers()).toHaveLength(20);
+    expect(ledgers()[0]).toBe("house-00");
+  });
 }
 
 afterEach(() => {

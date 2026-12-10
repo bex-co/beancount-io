@@ -1,18 +1,18 @@
 # w3-routine · m70 — A profile's ledgers: search, sort and pages from the server, on every surface
 
-**Worker:** worker3 **Goal:** a public profile's Ledgers tab searches, sorts and pages through every ledger the viewer may see, through one owner-scoped read that anonymous viewers can call on REST, GraphQL and MCP, instead of working on the 50 ledgers the profile read returns. **Status:** todo
+**Worker:** worker3 **Goal:** a public profile's Ledgers tab searches, sorts and pages through every ledger the viewer may see, through one owner-scoped read that anonymous viewers can call on REST, GraphQL and MCP, instead of working on the 50 ledgers the profile read returns. **Status:** done
 
 ## Tasks (in order)
 
 | id | title | est | depends_on |
 | --- | --- | --- | --- |
-| t001 | backend-v2: one page of a profile's ledgers, searched and sorted by the host, with an exact total | 45m | — |
-| t002 | backend-v2: the read on GraphQL, REST and MCP, with its page signal, docs and parity test | 60m | t001 |
-| t003 | Dashboard: the Ledgers tab searches, sorts and pages on the server | 90m | t002 |
-| t004 | Adoption surface | 15m | t003 |
-| t005 | Simplify | 15m | t004 |
-| t006 | Test coverage | 30m | t004 |
-| t007 | Closeout | 10m | t005, t006 |
+| t001 | backend-v2: one page of a profile's ledgers, searched and sorted by the host, with an exact total — **DONE** | 45m | — |
+| t002 | backend-v2: the read on GraphQL, REST and MCP, with its page signal, docs and parity test — **DONE** | 60m | t001 |
+| t003 | Dashboard: the Ledgers tab searches, sorts and pages on the server — **DONE** | 90m | t002 |
+| t004 | Adoption surface — **DONE** | 15m | t003 |
+| t005 | Simplify — **DONE** | 15m | t004 |
+| t006 | Test coverage — **DONE** | 30m | t004 |
+| t007 | Closeout — **DONE** | 10m | t005, t006 |
 
 ## Definition of done
 

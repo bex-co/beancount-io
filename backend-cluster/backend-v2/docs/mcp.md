@@ -2824,7 +2824,21 @@ and may include private activities/repositories; other usernames and anonymous
 views use the public client. This existing self-enrichment is independent of
 ledger scopes/pins. Activity and repository reads retain their 20/50 limits; the
 repositories are the owner's 50 most recently updated that the viewer may see,
-newest first.
+newest first. To search, sort or page through all of them, read
+`beancount://social/repositories` below.
+
+`beancount://social/repositories{?username,q,sort,order,page,limit}` matches
+GraphQL `getUserRepositories` and `GET /api-gateway/v1/social/repositories`.
+It returns one page of the profile's ledgers as `{ repositories, total }`,
+with the same visibility as the profile: your own username includes your
+private ledgers; anyone else's, or an anonymous read, includes public ones
+only. `q` keeps ledgers whose name or description contains it, ignoring case.
+`sort` is `updated` (the default) or `name`; `order` is `asc` or `desc` and
+defaults to newest first for `updated` and A–Z for `name`. `page` defaults to
+1 and `limit` to 20, at most 50. Unlike the lists above, `total` counts every
+matching ledger, so the page signal's `hasMore` is exact. An unknown username
+is `NOT_FOUND`, a bad argument is refused before any read, and a failed read
+is an error rather than an empty page.
 
 GraphQL represents an anonymous `isFollowing` as null; REST omits it. A failed
 activity or repository read falls back to an empty collection independently;

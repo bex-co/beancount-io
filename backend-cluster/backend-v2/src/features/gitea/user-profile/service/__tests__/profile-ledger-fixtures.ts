@@ -1,0 +1,110 @@
+/**
+ * A fake of Gitea's `GET /repos/search` for a profile's ledgers
+ * (w3-routine/m70), shared by the service and parity tests. It answers as
+ * Gitea does: `uid` with `exclusive` keeps the owner's own repositories, `q`
+ * matches the name (and the description with `includeDesc`) ignoring case,
+ * `sort`/`order` order them, private ones reach only their signed-in owner,
+ * and the whole match count comes back in `X-Total-Count`.
+ */
+export const OWNER = { id: 7, login: "open" };
+const OTHER = { id: 8, login: "other" };
+const day = (n: number) => new Date(Date.UTC(2026, 0, 1 + n)).toISOString();
+
+export type FakeRepo = {
+  id: number;
+  name: string;
+  full_name: string;
+  description?: string;
+  private: boolean;
+  owner: { id: number; login: string };
+  created_at: string;
+  updated_at: string;
+};
+
+/** 60 public ledgers named across the alphabet, updated in an unrelated order. */
+export function ledgers(): FakeRepo[] {
+  return Array.from({ length: 60 }, (_, i) => {
+    const name = `${String.fromCharCode(97 + (i % 26))}-ledger-${i}`;
+    return {
+      id: i + 1,
+      name,
+      full_name: `open/${name}`,
+      description: i === 3 ? "Quarterly Payroll books" : "Examples",
+      private: false,
+      owner: OWNER,
+      created_at: day(i),
+      // 7 and 60 are coprime, so this is a permutation of 60 days.
+      updated_at: day(100 + ((i * 7) % 60)),
+    };
+  });
+}
+
+/** The owner's private ledger, updated last of all. */
+export const secret: FakeRepo = {
+  id: 61,
+  name: "secret",
+  full_name: "open/secret",
+  private: true,
+  owner: OWNER,
+  created_at: day(61),
+  updated_at: day(300),
+};
+
+/** Another owner's public ledger, which no search by the owner's id returns. */
+export const elsewhere: FakeRepo = {
+  ...secret,
+  id: 62,
+  name: "a-elsewhere",
+  full_name: "other/a-elsewhere",
+  private: false,
+  owner: OTHER,
+};
+
+type SearchQuery = {
+  q?: string;
+  includeDesc?: boolean;
+  uid?: number;
+  exclusive?: boolean;
+  sort?: string;
+  order?: string;
+  page?: number;
+  limit?: number;
+};
+
+/** A Gitea client reading as `signedInAs` (anonymous when absent). */
+export function fakeGitea(repos: FakeRepo[], signedInAs?: number) {
+  const repoSearch = jest.fn(async (q: SearchQuery) => {
+    const keyword = q.q?.toLowerCase();
+    const found = repos.filter(
+      (r) =>
+        (!r.private || r.owner.id === signedInAs) &&
+        (!q.uid || r.owner.id === q.uid) &&
+        (!keyword ||
+          r.name.toLowerCase().includes(keyword) ||
+          (q.includeDesc &&
+            r.description?.toLowerCase().includes(keyword) === true)),
+    );
+    const key = q.sort === "updated" ? "updated_at" : "name";
+    found.sort((a, b) => a[key].localeCompare(b[key]));
+    if (q.order === "desc") found.reverse();
+    const start = ((q.page ?? 1) - 1) * (q.limit ?? 30);
+    return {
+      data: { data: found.slice(start, start + (q.limit ?? 30)), ok: true },
+      headers: new Headers({ "X-Total-Count": String(found.length) }),
+    };
+  });
+  return {
+    repoSearch,
+    client: {
+      users: {
+        userGet: jest.fn(async (login: string) => {
+          if (login.toLowerCase() !== OWNER.login) {
+            throw new Response(null, { status: 404 });
+          }
+          return { data: { id: OWNER.id, login: OWNER.login } };
+        }),
+      },
+      repos: { repoSearch },
+    },
+  };
+}

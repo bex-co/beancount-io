@@ -1,4 +1,5 @@
 import { ApolloLink } from "@apollo/client";
+import { CombinedGraphQLErrors } from "@apollo/client/errors";
 import {
   Kind,
   visit,
@@ -23,6 +24,25 @@ const NEWER_FIELDS: Readonly<Record<string, readonly string[]>> = {
 };
 
 const UNKNOWN_FIELD = /^Cannot query field "(\w+)" on type "(\w+)"\./;
+
+/**
+ * Whether a gateway refused `type.field` as unknown: a whole read it does not
+ * serve yet, which its caller answers some other way until production does.
+ */
+export function refusesUnknownField(
+  error: unknown,
+  type: string,
+  field: string,
+): boolean {
+  return (
+    CombinedGraphQLErrors.is(error) &&
+    error.errors.some(({ message, extensions }) => {
+      if (extensions?.code !== "GRAPHQL_VALIDATION_FAILED") return false;
+      const match = UNKNOWN_FIELD.exec(message);
+      return match?.[1] === field && match[2] === type;
+    })
+  );
+}
 
 /**
  * The newer fields a refusal names, or null when it refuses anything else:

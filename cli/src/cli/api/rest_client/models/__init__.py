@@ -222,6 +222,12 @@ from .get_api_gateway_v1_social_profile_response_200_profile import GetApiGatewa
 from .get_api_gateway_v1_social_profile_response_200_repositories_item import (
     GetApiGatewayV1SocialProfileResponse200RepositoriesItem,
 )
+from .get_api_gateway_v1_social_repositories_order import GetApiGatewayV1SocialRepositoriesOrder
+from .get_api_gateway_v1_social_repositories_response_200 import GetApiGatewayV1SocialRepositoriesResponse200
+from .get_api_gateway_v1_social_repositories_response_200_repositories_item import (
+    GetApiGatewayV1SocialRepositoriesResponse200RepositoriesItem,
+)
+from .get_api_gateway_v1_social_repositories_sort import GetApiGatewayV1SocialRepositoriesSort
 from .get_api_gateway_v1_social_starred_repositories_response_200 import (
     GetApiGatewayV1SocialStarredRepositoriesResponse200,
 )
@@ -687,6 +693,10 @@ __all__ = (
     "GetApiGatewayV1SocialProfileResponse200ActivitiesItem",
     "GetApiGatewayV1SocialProfileResponse200Profile",
     "GetApiGatewayV1SocialProfileResponse200RepositoriesItem",
+    "GetApiGatewayV1SocialRepositoriesOrder",
+    "GetApiGatewayV1SocialRepositoriesResponse200",
+    "GetApiGatewayV1SocialRepositoriesResponse200RepositoriesItem",
+    "GetApiGatewayV1SocialRepositoriesSort",
     "GetApiGatewayV1SocialStarredRepositoriesResponse200",
     "GetApiGatewayV1SocialStarredRepositoriesResponse200RepositoriesItem",
     "GetApiGatewayV1TempAssetsDownloadUrlResponse200",

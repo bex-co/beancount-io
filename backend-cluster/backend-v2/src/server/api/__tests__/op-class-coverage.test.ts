@@ -198,9 +198,11 @@ describe("op-class coverage", () => {
     // 88 since `oidcLinked`, the Settings check for a linked OIDC sign-in;
     // 90 since w31-routine/m1 added `getLedgerFavaOptions` and `getLedgerBcioOptions`,
     // the root twins of the nested `Ledger.favaOptions` and
-    // `Ledger.bcioOptions` that REST and the resources bind to.
+    // `Ledger.bcioOptions` that REST and the resources bind to; 91 since
+    // w3-routine/m70 added `getUserRepositories`, a profile's ledgers paged,
+    // searched and sorted on the server.
     expect(graphqlOps.filter((op) => op.startsWith("GQL Query.")).length).toBe(
-      90,
+      91,
     );
     // 63 since w2/m28:t005 added `appendLedgerText`, the Beancount-text
     // dialect of `bulkEntries`, on all three surfaces; 64 since w2/m32 added
@@ -414,9 +416,10 @@ describe("op-class coverage", () => {
     // options GraphQL already served. w22/m6:t001 adds `ledgerHoldings`,
     // w22/m6:t002 adds `ledgerRegister`, w22/m6:t003 adds `ledgerCapitalGains`.
     // w31-routine/m1 adds `ledgerFavaOptions` and `ledgerBcioOptions`, the Fava and
-    // beancount.io options GraphQL already served.
+    // beancount.io options GraphQL already served. w3-routine/m70 adds
+    // `userRepositories`, a profile's ledgers one page at a time.
     const resources = mcpOps.filter((op) => op.startsWith("MCP resource:"));
-    expect(resources).toHaveLength(68);
+    expect(resources).toHaveLength(69);
   });
 });
 

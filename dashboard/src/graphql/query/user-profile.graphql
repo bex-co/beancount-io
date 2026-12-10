@@ -32,6 +32,32 @@ query GetUserProfile($username: String!) {
   }
 }
 
+query GetUserRepositories(
+  $username: String!
+  $q: String
+  $sort: String
+  $page: Float
+  $limit: Float
+) {
+  getUserRepositories(
+    username: $username
+    q: $q
+    sort: $sort
+    page: $page
+    limit: $limit
+  ) {
+    repositories {
+      name
+      fullName
+      description
+      isPrivate
+      createdAt
+      updatedAt
+    }
+    total
+  }
+}
+
 query GetUserFollowers($username: String!, $page: Float, $limit: Float) {
   getUserFollowers(username: $username, page: $page, limit: $limit) {
     users {

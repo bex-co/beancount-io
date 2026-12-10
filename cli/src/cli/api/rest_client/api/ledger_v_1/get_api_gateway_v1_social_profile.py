@@ -109,7 +109,9 @@ def sync_detailed(
 
      Profile, activities, and repositories by username. Authenticated self-views retain existing private-
     repository/activity enrichment and follow status; other views use the public client.
-    Activity/repository lists retain the existing 20/50 limits and fallback behavior.
+    Activity/repository lists retain the existing 20/50 limits and fallback behavior; the repositories
+    are the 50 most recently updated. To search, sort or page through all of a profile's ledgers, read
+    GET /api-gateway/v1/social/repositories.
 
     Args:
         username (str):
@@ -142,7 +144,9 @@ def sync(
 
      Profile, activities, and repositories by username. Authenticated self-views retain existing private-
     repository/activity enrichment and follow status; other views use the public client.
-    Activity/repository lists retain the existing 20/50 limits and fallback behavior.
+    Activity/repository lists retain the existing 20/50 limits and fallback behavior; the repositories
+    are the 50 most recently updated. To search, sort or page through all of a profile's ledgers, read
+    GET /api-gateway/v1/social/repositories.
 
     Args:
         username (str):
@@ -170,7 +174,9 @@ async def asyncio_detailed(
 
      Profile, activities, and repositories by username. Authenticated self-views retain existing private-
     repository/activity enrichment and follow status; other views use the public client.
-    Activity/repository lists retain the existing 20/50 limits and fallback behavior.
+    Activity/repository lists retain the existing 20/50 limits and fallback behavior; the repositories
+    are the 50 most recently updated. To search, sort or page through all of a profile's ledgers, read
+    GET /api-gateway/v1/social/repositories.
 
     Args:
         username (str):
@@ -201,7 +207,9 @@ async def asyncio(
 
      Profile, activities, and repositories by username. Authenticated self-views retain existing private-
     repository/activity enrichment and follow status; other views use the public client.
-    Activity/repository lists retain the existing 20/50 limits and fallback behavior.
+    Activity/repository lists retain the existing 20/50 limits and fallback behavior; the repositories
+    are the 50 most recently updated. To search, sort or page through all of a profile's ledgers, read
+    GET /api-gateway/v1/social/repositories.
 
     Args:
         username (str):

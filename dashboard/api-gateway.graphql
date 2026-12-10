@@ -242,6 +242,33 @@ type Query {
     username: String!
   ): PublicUserProfileResponse!
 
+  """
+  One page of a profile's ledgers that the caller may see: the owner's own view includes their private ledgers, everyone else sees public ones. Searched, sorted and paged by the server; total counts every match. An unknown username is NOT_FOUND, and a failed read is an error rather than an empty page.
+  """
+  getUserRepositories(
+    """The profile's username"""
+    username: String!
+
+    """
+    Keep ledgers whose name or description contains this text, ignoring case
+    """
+    q: String
+
+    """"updated" (the default) orders by last update; "name" orders by name"""
+    sort: String
+
+    """
+    "asc" or "desc"; defaults to "desc" for updated (newest first) and "asc" for name (A–Z)
+    """
+    order: String
+
+    """1-based page number; defaults to 1"""
+    page: Float
+
+    """Ledgers per page, 1 to 50; defaults to 20"""
+    limit: Float
+  ): UserRepositoryPage!
+
   """Get user's followers"""
   getUserFollowers(
     """Username to fetch list for"""
@@ -1225,6 +1252,14 @@ type UserRepository {
   isPrivate: Boolean!
   createdAt: DateTimeISO!
   updatedAt: DateTimeISO!
+}
+
+"""One page of a profile's ledgers"""
+type UserRepositoryPage {
+  repositories: [UserRepository!]!
+
+  """How many ledgers match, across every page"""
+  total: Float!
 }
 
 type UserListResponse {

@@ -31,6 +31,7 @@ export type McpRequestContext = Omit<ToolContext, "ledgerId"> & {
   socialService: Pick<
     IUserProfileService,
     | "getUserProfile"
+    | "getUserRepositories"
     | "getUserFollowers"
     | "getUserFollowing"
     | "getUserStarredRepos"
