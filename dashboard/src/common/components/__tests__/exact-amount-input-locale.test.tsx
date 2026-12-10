@@ -43,13 +43,16 @@ async function field(language: string) {
 }
 
 describe("ExactAmountInput reads typed separators", () => {
-  it("keeps full-width text visible and announces the exact booked amount", async () => {
-    const { input, sent, type } = await field("ja");
-    type("１２．５０");
-    expect(sent.at(-1)).toBe("12.50");
-    expect(input).toHaveValue("１２．５０");
-    expect(input).toHaveAccessibleDescription("12.50 として記録されます");
-  });
+  it.each(["１２．５０", "＋１２．５０"])(
+    "keeps %s visible and announces the exact booked amount",
+    async (amount) => {
+      const { input, sent, type } = await field("ja");
+      type(amount);
+      expect(sent.at(-1)).toBe("12.50");
+      expect(input).toHaveValue(amount);
+      expect(input).toHaveAccessibleDescription("12.50 として記録されます");
+    },
+  );
 
   it("asks before booking an ambiguous full-width amount", async () => {
     const { input, sent, type } = await field("de");

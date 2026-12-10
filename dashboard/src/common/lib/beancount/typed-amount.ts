@@ -63,6 +63,7 @@ export function parseTypedAmount(
     )
     .replace(/[\u066b\uff0e]/g, ".")
     .replace(/\uff0c/g, ",")
+    .replace(/\uff0b/g, "+")
     .replace(/\uff0d/g, "-")
     .replace(/[\u066c\s\u00a0\u202f']/g, "")
     .replace(/^\u2212/, "-");

@@ -30,6 +30,7 @@ describe("parseTypedAmount", () => {
     ["1e3", false, "1000"],
     // Full-width keyboard spelling uses the same rules as ASCII.
     ["１２．５０", false, "12.50"],
+    ["＋１２．５０", false, "12.50"],
     ["－１２．５０", false, "-12.50"],
     ["１２，５０", true, "12.50"],
     ["１，２３４．５６", false, "1234.56"],
