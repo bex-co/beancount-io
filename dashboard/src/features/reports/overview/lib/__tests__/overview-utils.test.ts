@@ -399,6 +399,23 @@ describe("Money movement leaves refunds out of its top categories", () => {
     expect(snapshot.categories).toEqual([]);
   });
 
+  it("lists spending in each unit when the month's net balance is empty", () => {
+    const snapshot = snapshotOf(
+      {},
+      {
+        "Expenses:Food": { USD: "20.00" },
+        "Expenses:Food:Refund": { USD: "-20.00" },
+        "Expenses:Travel": { EUR: "30.00" },
+        "Expenses:Travel:Refund": { EUR: "-30.00" },
+      },
+    );
+    expect(snapshot.total).toEqual([{ currency: "USD", value: 0, exact: "0" }]);
+    expect(rows(snapshot)).toEqual([
+      ["Expenses:Travel", undefined],
+      ["Expenses:Food", undefined],
+    ]);
+  });
+
   it("applies the same rule to Money in: a reversed income is no top source", () => {
     // Income is recorded negative; the reversal is booked back positive.
     const snapshot = snapshotOf(

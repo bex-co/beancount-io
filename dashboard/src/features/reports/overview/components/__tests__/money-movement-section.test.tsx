@@ -261,6 +261,48 @@ describe("Money movement averages", () => {
     }));
 
   it.each([
+    { series: "expenses", label: "Money out", sign: 1, currency: "USD" },
+    { series: "income", label: "Money in", sign: -1, currency: "USD" },
+    { series: "expenses", label: "Money out", sign: 1, currency: "EUR" },
+  ] as const)(
+    "compares a recorded zero in $label with its $currency average",
+    ({ series, label, sign, currency }) => {
+      const points = [
+        ...quarter({ [currency]: String(50 * sign) }),
+        {
+          date: "2026-04-30",
+          balance: {},
+          accountBalances: {
+            [series === "income" ? "Income:Salary" : "Expenses:Food"]: {},
+          },
+        },
+      ];
+      render(
+        <Section
+          {...props}
+          income={series === "income" ? points : []}
+          expenses={series === "expenses" ? points : []}
+        />,
+      );
+      const card = (name: string) =>
+        screen
+          .getByRole("heading", { name })
+          .closest<HTMLElement>('[data-slot="card"]')!;
+      const recorded = within(card(label));
+      expect(recorded.getByText(`0.00 ${currency}`)).toBeVisible();
+      expect(
+        recorded.getByText("3-month average").parentElement,
+      ).toHaveTextContent(`50.00 ${currency}`);
+      expect(recorded.getByText("100% below")).toBeVisible();
+      const absent = within(
+        card(label === "Money in" ? "Money out" : "Money in"),
+      );
+      expect(absent.getByText("—")).toBeVisible();
+      expect(absent.queryByText(/month average/)).toBeNull();
+    },
+  );
+
+  it.each([
     {
       pastIncome: "-100.00",
       currentIncome: "50.00",

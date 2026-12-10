@@ -880,6 +880,50 @@ describe("NetWorthCard monthly change", () => {
     renderCard([{ date: "2016-02-29", balance: { JPY: "100000" } }]);
     expect(change()).toBeNull();
   });
+
+  it.each<{
+    previous: Record<string, unknown>;
+    current: Record<string, unknown>;
+    headline: string;
+    difference: string;
+  }>([
+    {
+      previous: { USD: "-750.00" },
+      current: {},
+      headline: "0 USD",
+      difference: "+750.00 USD · +100%",
+    },
+    {
+      previous: {},
+      current: { USD: "950.00" },
+      headline: "950.00 USD",
+      difference: "+950.00 USD",
+    },
+    {
+      previous: { JPY: "1000" },
+      current: {},
+      headline: "0 JPY",
+      difference: "-1000 JPY · -100%",
+    },
+  ])(
+    "shows $headline and $difference when a recorded balance is empty",
+    ({ previous, current, headline, difference }) => {
+      renderCard([
+        { date: "2016-01-31", balance: previous },
+        { date: "2016-02-29", balance: current },
+      ]);
+      expect(screen.getByText(headline)).toBeInTheDocument();
+      expect(change()?.replace("page.overview.fromPreviousMonth", "")).toBe(
+        difference,
+      );
+    },
+  );
+
+  it("shows a dash when there is no balance point", () => {
+    renderCard([]);
+    expect(screen.getByText("—")).toBeInTheDocument();
+    expect(change()).toBeNull();
+  });
 });
 
 /**

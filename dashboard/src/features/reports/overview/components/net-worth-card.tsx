@@ -42,6 +42,7 @@ import {
   periodPage,
   prioritizeCurrency,
   toLocalISODate,
+  zeroAmountForEmptyBalance,
 } from "../lib/overview-utils";
 import {
   throughCurrentMonth,
@@ -398,20 +399,25 @@ export function NetWorthCard({
     );
     return data.filter((point) => page.has(point.date));
   }, [data, past, shownIndex, throughNow]);
-  const latestAmounts = prioritizeCurrency(
-    getBalanceAmounts(latest?.balance),
-    primaryCurrency,
+  const previousAmounts = getBalanceAmounts(previous?.balance);
+  const latestZero = zeroAmountForEmptyBalance(
+    latest?.balance,
+    getComparableAmount(previousAmounts, primaryCurrency)?.currency ??
+      primaryCurrency,
   );
+  const latestAmounts = latestZero
+    ? [latestZero]
+    : prioritizeCurrency(getBalanceAmounts(latest?.balance), primaryCurrency);
   const latestComparable = getComparableAmount(latestAmounts, primaryCurrency);
   // The change subtracts last month's amount in the same currency. A month
   // that held only another currency has nothing to compare: subtracting it
   // would report unlike units as a gain (w4/993).
-  const previousComparable =
-    previous && latestComparable
-      ? (getBalanceAmounts(previous.balance).find(
-          (amount) => amount.currency === latestComparable.currency,
-        ) ?? null)
-      : null;
+  const previousComparable = latestComparable
+    ? (previousAmounts.find(
+        (amount) => amount.currency === latestComparable.currency,
+      ) ??
+      zeroAmountForEmptyBalance(previous?.balance, latestComparable.currency))
+    : null;
   const change =
     latestComparable && previousComparable
       ? amountDifference(latestComparable, previousComparable)

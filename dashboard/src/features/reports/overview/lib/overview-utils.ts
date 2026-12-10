@@ -176,6 +176,16 @@ export function getBalanceAmounts(
     .sort((a, b) => a.currency.localeCompare(b.currency));
 }
 
+/** The ledger omits zero quantities from a recorded balance. */
+export function zeroAmountForEmptyBalance(
+  balance: DataSeries[number]["balance"] | undefined,
+  currency: string,
+): CurrencyAmount | null {
+  return balance && Object.keys(balance).length === 0
+    ? { currency, value: 0, exact: "0" }
+    : null;
+}
+
 const decimalOf = (amount: CurrencyAmount) =>
   amount.exact ?? parseDecimalNumber(String(amount.value)) ?? "0";
 
@@ -449,10 +459,16 @@ export function getMovementSnapshot({
         }))
       : moving.map(({ account, amounts }) => ({ account, amounts }));
 
+  const average = averageBalances(previousPoints, inverted, preferredCurrency);
+  const zero = zeroAmountForEmptyBalance(
+    point?.balance,
+    getComparableAmount(average, preferredCurrency)?.currency ??
+      preferredCurrency,
+  );
   return {
     date,
-    total,
-    average: averageBalances(previousPoints, inverted, preferredCurrency),
+    total: zero ? [zero] : total,
+    average,
     categories,
   };
 }
