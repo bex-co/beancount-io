@@ -23,6 +23,7 @@ import { GetLedgerDirContentDocument } from "@/graphql/definitions";
 import { Button } from "@/common/components/ui/button";
 import { Skeleton } from "@/common/components/ui/skeleton";
 import { useTranslations } from "@/common/hooks/use-translations";
+import { isPlainClick } from "@/common/lib/navigation/is-plain-click";
 import { decodeLedgerId } from "@/common/lib/utils/encode";
 import { cn } from "@/common/lib/utils/utils";
 import { compareDirEntries, getFileType } from "../lib/utils";
@@ -66,7 +67,7 @@ interface FileTreeProps {
   currentPath: string;
   currentType: "file" | "dir";
   /** After a file link is followed (a sheet closes itself here). */
-  onNavigate?: (path: string) => void;
+  onNavigate?: (pathname: string) => void;
   newFile?: NewFileState;
 }
 
@@ -246,7 +247,7 @@ interface FolderEntriesProps {
   openFolders: ReadonlySet<string>;
   onToggle: (folder: string, open: boolean) => void;
   errorCounts: ReadonlyMap<string, number>;
-  onNavigate?: (path: string) => void;
+  onNavigate?: (pathname: string) => void;
   onRendered: () => void;
   newFile?: NewFileState;
 }
@@ -657,16 +658,7 @@ function FileRow({
         params={{ ledgerOwner, ledgerName, branch: "main", _splat: path }}
         aria-current={isCurrent ? "page" : undefined}
         onClick={(event) => {
-          if (
-            !event.defaultPrevented &&
-            event.button === 0 &&
-            !event.altKey &&
-            !event.ctrlKey &&
-            !event.metaKey &&
-            !event.shiftKey
-          ) {
-            onNavigate?.(path);
-          }
+          if (isPlainClick(event)) onNavigate?.(event.currentTarget.pathname);
         }}
         className={cn(
           ROW,

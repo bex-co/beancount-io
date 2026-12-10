@@ -26,10 +26,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { FilePaneHeader, FilesWorkspace } from "../files-workspace";
 
 vi.mock("@/common/hooks/use-ledger-permission", () => ({
-  useLedgerPermission: () => ({ canWrite: false }),
+  useLedgerPermission: () => ({ canWrite: true }),
 }));
 
-const files = ["accounts.bean", "README.md"].map((path) => ({
+const unicodeFile = "Café + notes (1).bean";
+const files = ["accounts.bean", "README.md", unicodeFile].map((path) => ({
   __typename: "LedgerFileContent",
   name: path,
   path,
@@ -99,8 +100,17 @@ async function openFiles(nextFile?: Promise<void>, fromUpload = false) {
       </FilesWorkspace>
     ),
   });
+  const directory = createRoute({
+    getParentRoute: () => root,
+    path: "/ledger/$ledgerOwner/$ledgerName/files/tree/$branch/$",
+    component: () => (
+      <FilesWorkspace ledgerId="fixture/books" currentPath="" currentType="dir">
+        <FilePaneHeader title="Root folder" treeButton={false} />
+      </FilesWorkspace>
+    ),
+  });
   const router = createRouter({
-    routeTree: root.addChildren([file, upload]),
+    routeTree: root.addChildren([file, upload, directory]),
     history: createMemoryHistory({
       initialEntries: [
         fromUpload
@@ -140,6 +150,40 @@ describe("Files sheet focus", () => {
     const { trigger, user } = await openFiles();
     await user.keyboard("{Escape}");
     await waitFor(() => expect(trigger).toHaveFocus());
+  });
+
+  it("hands focus to a file whose pathname needs URL encoding", async () => {
+    const { user, sheet } = await openFiles();
+    await user.click(
+      within(sheet).getByRole("treeitem", { name: unicodeFile }),
+    );
+    await screen.findByRole("heading", { name: unicodeFile });
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Files" })).toHaveFocus(),
+    );
+  });
+
+  it.each([false, true])(
+    "focuses the root folder heading after Enter on the ledger link (from upload: %s)",
+    async (fromUpload) => {
+      const { user, sheet } = await openFiles(undefined, fromUpload);
+      const root = within(sheet).getByRole("link", { name: "books" });
+      act(() => root.focus());
+      await user.keyboard("{Enter}");
+      const heading = await screen.findByRole("heading", {
+        name: "Root folder",
+      });
+      await waitFor(() => expect(heading).toHaveFocus());
+    },
+  );
+
+  it("hands focus to the Upload Files pane's Files button", async () => {
+    const { user, sheet, trigger } = await openFiles();
+    await user.click(within(sheet).getByRole("link", { name: "Upload Files" }));
+    await screen.findByRole("heading", { name: "Upload files" });
+    const newTrigger = screen.getByRole("button", { name: "Files" });
+    expect(newTrigger).not.toBe(trigger);
+    await waitFor(() => expect(newTrigger).toHaveFocus());
   });
 
   it("moves focus to the new Files button when the next file finishes loading", async () => {

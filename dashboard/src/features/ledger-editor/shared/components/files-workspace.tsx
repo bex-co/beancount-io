@@ -5,10 +5,13 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type MouseEvent,
   type ReactNode,
+  type RefObject,
 } from "react";
 import {
   Link,
+  trimPathRight,
   useRouter,
   useRouterState,
   type AnyRouter,
@@ -30,6 +33,7 @@ import {
   TooltipTrigger,
 } from "@/common/components/ui/tooltip";
 import { useTranslations } from "@/common/hooks/use-translations";
+import { isPlainClick } from "@/common/lib/navigation/is-plain-click";
 import { decodeLedgerId } from "@/common/lib/utils/encode";
 import { cn } from "@/common/lib/utils/utils";
 import { getParentPath } from "../lib/utils";
@@ -50,6 +54,7 @@ const WorkspaceContext = FilesWorkspaceContext;
 /** The tree sheet below 1024px, and a file being created in the tree. */
 const TreeSheetContext = createContext<{
   router: AnyRouter;
+  pathname: string;
   open: boolean;
   setOpen: (open: boolean) => void;
   newFile?: NewFileState;
@@ -60,33 +65,54 @@ const TreeSheetContext = createContext<{
   takeStartedDraft: () => boolean;
 } | null>(null);
 
-interface FileFocusRequest {
+interface PaneFocusRequest {
   from: string;
   to: string;
 }
 
 // The source pane and its sheet can unmount before the destination mounts.
 // Keep the handoff with the router so it survives either order.
-const pendingFileFocus = new WeakMap<AnyRouter, FileFocusRequest>();
-const mountedFileButtons = new WeakMap<
+const pendingFileFocus = new WeakMap<AnyRouter, PaneFocusRequest>();
+const mountedFileTargets = new WeakMap<
   AnyRouter,
-  { file: string; button: HTMLButtonElement }
+  { pathname: string; element: HTMLElement }
 >();
-const fileFocusKey = (ledgerId: string, path: string) =>
-  JSON.stringify([ledgerId, path]);
 
-function focusSelectedFile(router: AnyRouter) {
+function focusDestinationPane(router: AnyRouter) {
   const request = pendingFileFocus.get(router);
-  const trigger = mountedFileButtons.get(router);
-  if (!request || !trigger) return;
-  if (trigger.file === request.from && trigger.file !== request.to) return;
+  const target = mountedFileTargets.get(router);
+  if (!request || !target) return;
+  if (target.pathname === request.from && target.pathname !== request.to)
+    return;
   pendingFileFocus.delete(router);
   if (
-    trigger.file === request.to &&
+    target.pathname === request.to &&
     !document.activeElement?.closest('[data-slot="editor-frame"]')
   ) {
-    trigger.button.focus({ preventScroll: true });
+    target.element.focus({ preventScroll: true });
   }
+}
+
+function usePaneFocusTarget(
+  ref: RefObject<HTMLElement | null>,
+  enabled = true,
+) {
+  const sheet = useContext(TreeSheetContext);
+  const router = sheet?.router;
+  const pathname = sheet?.pathname;
+  const hydrated = useHydrated();
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!router || !hydrated || !enabled || !element || !pathname) return;
+    const target = { pathname, element };
+    mountedFileTargets.set(router, target);
+    focusDestinationPane(router);
+    return () => {
+      if (mountedFileTargets.get(router) === target)
+        mountedFileTargets.delete(router);
+    };
+  }, [enabled, hydrated, pathname, ref, router]);
+  return hydrated;
 }
 
 /**
@@ -110,6 +136,11 @@ export function FilesWorkspace({
 }) {
   const { t } = useTranslations();
   const router = useRouter();
+  // A pending navigation changes the URL before the destination pane mounts.
+  const pathname = useRouterState({
+    select: (state) =>
+      trimPathRight(state.matches.at(-1)?.pathname ?? state.location.pathname),
+  });
   // A new file is named in the tree, as in VS Code. Below 1024px the tree is
   // a sheet: it opens for the name and closes once the draft begins.
   const narrow = useIsMobile(1024);
@@ -152,6 +183,7 @@ export function FilesWorkspace({
       <TreeSheetContext.Provider
         value={{
           router,
+          pathname,
           open: sheetOpen,
           setOpen: setSheetOpen,
           newFile,
@@ -213,12 +245,21 @@ function targetFolder(scope: WorkspaceScope): string {
 }
 
 /** The tree's title row: back to the ledger's root, new file, upload. */
-function FileTreeHeader({ inSheet = false }: { inSheet?: boolean }) {
+function FileTreeHeader({
+  inSheet = false,
+  onNavigate,
+}: {
+  inSheet?: boolean;
+  onNavigate?: (pathname: string) => void;
+}) {
   const scope = useContext(WorkspaceContext);
   const { t } = useTranslations();
   if (!scope) return null;
   const { ledgerOwner, ledgerName } = decodeLedgerId(scope.ledgerId);
   const folder = targetFolder(scope);
+  const followLink = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (isPlainClick(event)) onNavigate?.(event.currentTarget.pathname);
+  };
   const action = (label: string, link: ReactNode) => (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -247,6 +288,7 @@ function FileTreeHeader({ inSheet = false }: { inSheet?: boolean }) {
       <Link
         to="/ledger/$ledgerOwner/$ledgerName/files/tree/$branch/$"
         params={{ ledgerOwner, ledgerName, branch: "main", _splat: "" }}
+        onClick={onNavigate ? followLink : undefined}
         className="flex min-h-8 min-w-0 flex-1 items-center gap-2 rounded-md text-sm font-semibold text-foreground outline-none hover:underline underline-offset-4 focus-visible:ring-2 focus-visible:ring-ring"
       >
         <FolderTree
@@ -288,6 +330,7 @@ function FileTreeHeader({ inSheet = false }: { inSheet?: boolean }) {
               }}
               search={{}}
               aria-label={t("ledgerEditor.uploadFiles")}
+              onClick={onNavigate ? followLink : undefined}
             >
               <Upload aria-hidden="true" className="size-4" />
             </Link>,
@@ -303,7 +346,6 @@ function FileTreeHeader({ inSheet = false }: { inSheet?: boolean }) {
  * start edge. Nothing outside the Files workspace renders it.
  */
 function FilesTreeButton() {
-  const hydrated = useHydrated();
   const scope = useContext(WorkspaceContext);
   const sheetState = useContext(TreeSheetContext);
   const router = sheetState?.router;
@@ -312,19 +354,17 @@ function FilesTreeButton() {
   const open = sheetState ? sheetState.open : localOpen;
   const setOpen = sheetState ? sheetState.setOpen : setLocalOpen;
   const triggerRef = useRef<HTMLButtonElement>(null);
-  const selectedFile = useRef<FileFocusRequest | null>(null);
-  const file = scope ? fileFocusKey(scope.ledgerId, scope.currentPath) : null;
-  useLayoutEffect(() => {
-    const button = triggerRef.current;
-    if (!router || !hydrated || !button || file === null) return;
-    const trigger = { file, button };
-    mountedFileButtons.set(router, trigger);
-    focusSelectedFile(router);
-    return () => {
-      if (mountedFileButtons.get(router) === trigger)
-        mountedFileButtons.delete(router);
-    };
-  }, [file, hydrated, router]);
+  const hydrated = usePaneFocusTarget(triggerRef);
+  const selectedPane = useRef<PaneFocusRequest | null>(null);
+  const followFromSheet = (pathname: string) => {
+    if (sheetState) {
+      selectedPane.current = {
+        from: sheetState.pathname,
+        to: trimPathRight(pathname),
+      };
+    }
+    setOpen(false);
+  };
   if (!scope) return null;
   return (
     <Sheet
@@ -362,14 +402,14 @@ function FilesTreeButton() {
               ?.focus();
             return;
           }
-          const request = selectedFile.current;
+          const request = selectedPane.current;
           if (!router || !request) return;
-          selectedFile.current = null;
+          selectedPane.current = null;
           event.preventDefault();
           pendingFileFocus.set(router, request);
-          focusSelectedFile(router);
+          focusDestinationPane(router);
           // A slow load can leave this pane in place while the sheet closes.
-          // Keep a focus target until the selected file's header renders.
+          // Keep a focus target until the destination pane's header renders.
           if (document.activeElement === document.body) {
             triggerRef.current?.focus({ preventScroll: true });
           }
@@ -413,7 +453,7 @@ function FilesTreeButton() {
             <SheetHeader className="sr-only">
               <SheetTitle>{t("ledgerEditor.files")}</SheetTitle>
             </SheetHeader>
-            <FileTreeHeader inSheet />
+            <FileTreeHeader inSheet onNavigate={followFromSheet} />
           </>
         )}
         <nav
@@ -426,15 +466,7 @@ function FilesTreeButton() {
             currentPath={scope.currentPath}
             currentType={scope.currentType}
             newFile={sheetState?.newFile}
-            onNavigate={(path) => {
-              if (router) {
-                selectedFile.current = {
-                  from: fileFocusKey(scope.ledgerId, scope.currentPath),
-                  to: fileFocusKey(scope.ledgerId, path),
-                };
-              }
-              setOpen(false);
-            }}
+            onNavigate={followFromSheet}
           />
         </nav>
       </SheetContent>
@@ -504,6 +536,9 @@ export function FilePaneHeader({
           ? getParentPath([newFile.dir, newFile.name].filter(Boolean).join("/"))
           : "";
   const Title = heading ? "h1" : "div";
+  const titleRef = useRef<HTMLElement>(null);
+  const focusTitle = heading && !treeButton;
+  usePaneFocusTarget(titleRef, focusTitle);
   return (
     <div
       className={cn(
@@ -538,7 +573,19 @@ export function FilePaneHeader({
             )}
           </div>
         )}
-        <Title className="min-w-0 text-base font-semibold">{title}</Title>
+        <Title
+          ref={
+            focusTitle
+              ? (element) => {
+                  titleRef.current = element;
+                }
+              : undefined
+          }
+          tabIndex={focusTitle ? -1 : undefined}
+          className="min-w-0 text-base font-semibold"
+        >
+          {title}
+        </Title>
       </div>
       {actions && (
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
