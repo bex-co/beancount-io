@@ -1,5 +1,4 @@
 import { useMemo } from "react";
-import { useFormatNumber } from "@/common/hooks/use-format-number";
 import { useFiscalYearEnd } from "@/common/hooks/use-fiscal-year-end";
 import { useIsDarkTheme } from "@/common/hooks/use-theme";
 import type {
@@ -17,6 +16,7 @@ import type { ChartInterval } from "@/common/types/chart";
 import type { ChartPeriodSeries } from "../components/chart-period-table";
 import type { LegendSelectionProps } from "../lib/legend-selection";
 import { ReportChartFrame } from "../components/report-chart-frame";
+import { useSignedPeriodAmountText } from "../components/use-period-amount";
 import {
   createEmptyStatementChart,
   createStatementChartOption,
@@ -35,8 +35,7 @@ interface CashFlowChartProps extends LegendSelectionProps {
  * Exact decimal strings stay exact inside the statement model; charts plot
  * floats, so convert only at the chart boundary like the sibling charts do.
  */
-function toChartNumber(value: string | undefined): number {
-  if (value === undefined) return 0;
+function toChartNumber(value: string): number {
   const numericValue = parseFloat(value);
   return isNaN(numericValue) ? 0 : numericValue;
 }
@@ -54,7 +53,7 @@ export function NetCashFlowChart({
   legendSelection,
   onLegendSelectionChange,
 }: CashFlowChartProps) {
-  const formatNum = useFormatNumber();
+  const formatTooltipAmount = useSignedPeriodAmountText();
   const fiscalYearEnd = useFiscalYearEnd();
   const { language } = useTranslations().i18n;
   const isDark = useIsDarkTheme();
@@ -73,14 +72,21 @@ export function NetCashFlowChart({
     });
     const currencyList = sortUsdFirst(Array.from(currencies), primarySeries);
 
-    const seriesData: BarSeriesOption[] = currencyList.map((currency) => ({
-      name: currency,
-      type: "bar",
-      data: data.map((point) => toChartNumber(point.net[currency])),
-      emphasis: {
-        focus: "series",
-      },
+    // The model's exact decimals, with the chart's plotted zero (w4/996).
+    const periodSeries = currencyList.map((unit) => ({
+      unit,
+      values: data.map((point) => point.net[unit] ?? "0"),
     }));
+    const seriesData: BarSeriesOption[] = periodSeries.map(
+      ({ unit, values }) => ({
+        name: unit,
+        type: "bar",
+        data: values.map(toChartNumber),
+        emphasis: {
+          focus: "series",
+        },
+      }),
+    );
 
     const dates = data.map((point) => point.date);
 
@@ -90,34 +96,25 @@ export function NetCashFlowChart({
         type: "shadow",
       },
       formatter: ((params: TooltipComponentFormatterCallbackParams) => {
-        if (Array.isArray(params)) {
-          let result = `<div><strong>${formatDateAxis(params[0].name, interval ?? "monthly", fiscalYearEnd)}</strong></div>`;
-          params.forEach((param) => {
-            const value = param.value;
-            const formattedValue =
-              typeof value === "number"
-                ? value >= 0
-                  ? `+${formatNum(value)}`
-                  : formatNum(value)
-                : "0";
-            result += `<div style="color: ${param.color}">
+        if (!Array.isArray(params) || params.length === 0) return "";
+        let result = `<div><strong>${formatDateAxis(params[0].name, interval ?? "monthly", fiscalYearEnd)}</strong></div>`;
+        params.forEach((param) => {
+          const series = periodSeries[param.seriesIndex ?? -1];
+          const amount = series?.values[param.dataIndex];
+          if (!series || amount === undefined) return;
+          const formattedValue = formatTooltipAmount(amount, series.unit);
+          result += `<div style="color: ${param.color}">
               <span style="display:inline-block;margin-right:4px;border-radius:10px;width:10px;height:10px;background-color:${param.color};"></span>
-              ${param.seriesName}: <span style="color: ${param.color}; font-weight: bold;">${formattedValue}</span>
+              ${series.unit}: <span style="color: ${param.color}; font-weight: bold;">${formattedValue}</span>
             </div>`;
-          });
-          return result;
-        }
-        return "";
+        });
+        return result;
       }) as TooltipComponentFormatterCallback<TooltipComponentFormatterCallbackParams>,
     };
 
     return {
       units: currencyList,
-      // The model's exact decimals, with the chart's plotted zero (w4/996).
-      periodSeries: currencyList.map((currency) => ({
-        unit: currency,
-        values: data.map((point) => point.net[currency] ?? "0"),
-      })),
+      periodSeries,
       chartOption: createStatementChartOption({
         dates,
         language,
@@ -135,7 +132,7 @@ export function NetCashFlowChart({
     fiscalYearEnd,
     language,
     primarySeries,
-    formatNum,
+    formatTooltipAmount,
     isDark,
   ]);
 
@@ -168,7 +165,7 @@ export function ActivityBreakdownChart({
   legendSelection,
   onLegendSelectionChange,
 }: CashFlowChartProps) {
-  const formatNum = useFormatNumber();
+  const formatTooltipAmount = useSignedPeriodAmountText();
   const fiscalYearEnd = useFiscalYearEnd();
   const { t, i18n } = useTranslations();
   const { language } = i18n;
@@ -203,14 +200,21 @@ export function ActivityBreakdownChart({
     // stack key is the currency so activities accumulate within each group.
     const chartColors = getChartColors(isDark);
     const seriesData: BarSeriesOption[] = [];
+    const periodSeries: ChartPeriodSeries[] = [];
     currencyList.forEach((currency) => {
       CASH_FLOW_ACTIVITIES.forEach((activity, activityIndex) => {
+        const values = data.map(
+          (point) => point.activities[activity][currency] ?? "0",
+        );
+        periodSeries.push({
+          unit: currency,
+          account: activityLabels[activityIndex],
+          values,
+        });
         seriesData.push({
           name: currency,
           type: "bar",
-          data: data.map((point) =>
-            toChartNumber(point.activities[activity][currency]),
-          ),
+          data: values.map(toChartNumber),
           stack: currency,
           itemStyle: {
             color: chartColors[activityIndex % chartColors.length],
@@ -233,56 +237,22 @@ export function ActivityBreakdownChart({
           return "";
         }
 
-        const param = params;
-        const value = param.value;
-        if (
-          value === null ||
-          value === undefined ||
-          (typeof value !== "number" && typeof value !== "string")
-        ) {
-          return "";
-        }
-
-        const numericValue =
-          typeof value === "string" ? parseFloat(value) : Number(value);
-        if (isNaN(numericValue)) {
-          return "";
-        }
-
-        const formattedValue =
-          numericValue >= 0
-            ? `+${formatNum(numericValue)}`
-            : formatNum(numericValue);
-
-        // seriesName is the currency; derive the activity from the series index
-        const activity =
-          param.seriesIndex != null
-            ? (activityLabels[
-                param.seriesIndex % CASH_FLOW_ACTIVITIES.length
-              ] ?? "")
-            : "";
+        const series = periodSeries[params.seriesIndex ?? -1];
+        const amount = series?.values[params.dataIndex];
+        if (!series || amount === undefined) return "";
+        const formattedValue = formatTooltipAmount(amount, series.unit);
 
         return `<div>
-          <div><strong>${formatDateAxis(param.name, interval ?? "monthly", fiscalYearEnd)}</strong></div>
-          <div>${activity}</div>
-          <div>${formattedValue} ${param.seriesName}</div>
+          <div><strong>${formatDateAxis(params.name, interval ?? "monthly", fiscalYearEnd)}</strong></div>
+          <div>${series.account ?? ""}</div>
+          <div>${formattedValue} ${series.unit}</div>
         </div>`;
       }) as TooltipComponentFormatterCallback<TooltipComponentFormatterCallbackParams>,
     };
 
     return {
       units: currencyList,
-      // One labelled segment per activity in each currency's column, with
-      // the model's exact decimals and the chart's plotted zero (w4/996).
-      periodSeries: currencyList.flatMap((currency) =>
-        CASH_FLOW_ACTIVITIES.map((activity, activityIndex) => ({
-          unit: currency,
-          account: activityLabels[activityIndex],
-          values: data.map(
-            (point) => point.activities[activity][currency] ?? "0",
-          ),
-        })),
-      ),
+      periodSeries,
       chartOption: createStatementChartOption({
         dates,
         language,
@@ -300,7 +270,7 @@ export function ActivityBreakdownChart({
     fiscalYearEnd,
     language,
     primarySeries,
-    formatNum,
+    formatTooltipAmount,
     operating,
     investing,
     financing,

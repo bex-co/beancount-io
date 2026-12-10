@@ -2,7 +2,14 @@ import { render } from "@testing-library/react";
 import type { EChartsOption } from "echarts";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { LineChart } from "@/features/reports/balance-sheet/line-chart";
+import {
+  ActivityBreakdownChart,
+  NetCashFlowChart,
+} from "@/features/reports/cash-flow/cash-flow-charts";
+import type { CashFlowIntervalPoint } from "@/features/reports/cash-flow/lib/model";
+import { PeriodDataDisclosures } from "@/features/reports/components/period-data-disclosures";
 import { SingleDateBalanceChart } from "@/features/reports/income-statement/date-balance-chart/single-date-balance-chart";
+import { StackDateBalanceChart } from "@/features/reports/income-statement/date-balance-chart/stack-date-balance-chart";
 
 /**
  * A tooltip is the detailed readout, so it has to agree with the journal below
@@ -204,5 +211,92 @@ describe("changes over time tooltip", () => {
         value: 1234.5,
       }),
     ).toContain("+1,234.5");
+  });
+});
+
+describe("statement tooltip period precision", () => {
+  const date = "2017-12-31";
+  const point: CashFlowIntervalPoint = {
+    date,
+    activities: { operating: {}, investing: {}, financing: {} },
+    net: {},
+    rounding: {},
+  };
+  const hovered = (unit: string, seriesIndex: number, value: number) => ({
+    name: date,
+    seriesName: unit,
+    seriesIndex,
+    dataIndex: 0,
+    value,
+    color: "#000",
+  });
+
+  it.each([
+    ["USD", "3703.90", "+3,703.90"],
+    ["BTC", "0.12345678", "+0.12345678"],
+    ["USD", "0", "0"],
+  ])("reads the exact net %s cash flow for %s", (unit, source, amount) => {
+    render(<NetCashFlowChart data={[{ ...point, net: { [unit]: source } }]} />);
+    expect(text(tooltipFormatter()([hovered(unit, 0, Number(source))]))).toBe(
+      `${date.slice(0, 7)} ${unit}: ${amount}`,
+    );
+  });
+
+  it("reads the displayed zero when a positive amount rounds to zero", () => {
+    render(
+      <PeriodDataDisclosures
+        value={{ conversion: "at_cost", isOpen: () => false, setOpen: vi.fn() }}
+      >
+        <NetCashFlowChart data={[{ ...point, net: { USD: "0.004" } }]} />
+      </PeriodDataDisclosures>,
+    );
+    expect(text(tooltipFormatter()([hovered("USD", 0, 0.004)]))).toContain(
+      "USD: 0.00",
+    );
+  });
+
+  it("reads the exact financing amount in the hovered currency", () => {
+    render(
+      <ActivityBreakdownChart
+        data={[
+          {
+            ...point,
+            activities: {
+              operating: { USD: "123.45" },
+              investing: {},
+              financing: { USD: "-5631.70", BTC: "0.12345678" },
+            },
+          },
+        ]}
+      />,
+    );
+    expect(text(tooltipFormatter()(hovered("USD", 2, -5631.7)))).toContain(
+      "page.cashFlow.financing -5,631.70 USD",
+    );
+    expect(text(tooltipFormatter()(hovered("BTC", 5, 0.12345678)))).toContain(
+      "page.cashFlow.financing +0.12345678 BTC",
+    );
+  });
+
+  it("reads the hovered stacked account with its displayed sign and digits", () => {
+    const account = "Income:US:Hoogle:Match401k";
+    render(
+      <StackDateBalanceChart
+        inverted
+        data={[
+          {
+            date,
+            balance: { USD: "9090.00" },
+            accountBalances: {
+              "Income:Other": { USD: "90.00" },
+              [account]: { USD: "9000.00" },
+            },
+          },
+        ]}
+      />,
+    );
+    expect(text(tooltipFormatter()(hovered("USD", 1, -9000)))).toContain(
+      `${account} -9,000.00 USD`,
+    );
   });
 });

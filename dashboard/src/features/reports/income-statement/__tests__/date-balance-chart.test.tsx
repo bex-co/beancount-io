@@ -479,8 +479,8 @@ describe("DateBalanceChart", () => {
     it("names the first and later account segments in every currency group", () => {
       const { format, item } = renderStackedTooltip();
       const expected = [
-        ["Income:Consulting", "-6000 USD"],
-        ["Income:Development", "-9500 USD"],
+        ["Income:Consulting", "-6,000 USD"],
+        ["Income:Development", "-9,500 USD"],
         ["Income:Consulting", "-80 EUR"],
         ["Income:Development", "-120 EUR"],
       ];
@@ -510,11 +510,11 @@ describe("DateBalanceChart", () => {
         const html = format({ ...item(0), seriesIndex });
         expect(html).not.toContain("Income:");
         expect(html).toContain("<strong>2026-01</strong>");
-        expect(html).toContain("-6000 USD");
+        expect(html).toContain("-6,000 USD");
       }
     });
 
-    it("keeps item-only value validation and signed scalar formatting", () => {
+    it("keeps item-only value validation and formats the scalar fallback when no series is known", () => {
       const { format, item } = renderStackedTooltip();
       expect(format([item(0)])).toBe("");
       expect(format([])).toBe("");
@@ -522,11 +522,13 @@ describe("DateBalanceChart", () => {
         expect(format({ ...item(0), value })).toBe("");
       }
       for (const [value, expected] of [
-        ["-6000.5", "-6000.5 USD"],
+        ["-6000.5", "-6,000.5 USD"],
         [100.5, "+100.5 USD"],
-        [0, "+0 USD"],
+        [0, "0 USD"],
       ]) {
-        expect(format({ ...item(1), value })).toContain(String(expected));
+        expect(format({ ...item(1), seriesIndex: undefined, value })).toContain(
+          `<div>${expected}</div>`,
+        );
       }
     });
 

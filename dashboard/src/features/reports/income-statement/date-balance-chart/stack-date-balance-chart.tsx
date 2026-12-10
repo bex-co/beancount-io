@@ -1,5 +1,4 @@
 import { useMemo } from "react";
-import { useFormatNumber } from "@/common/hooks/use-format-number";
 import { useFiscalYearEnd } from "@/common/hooks/use-fiscal-year-end";
 import { useIsDarkTheme } from "@/common/hooks/use-theme";
 import { useTranslations } from "@/common/hooks/use-translations";
@@ -12,8 +11,10 @@ import type {
 } from "echarts";
 import { getChartColors } from "@/common/lib/chart/color";
 import { formatDateAxis } from "@/common/lib/chart/chart";
+import { parseDecimalNumber } from "@/common/lib/beancount/decimal-number";
 import type { ChartPeriodSeries } from "../../components/chart-period-table";
 import { ReportChartFrame } from "../../components/report-chart-frame";
+import { useSignedPeriodAmountText } from "../../components/use-period-amount";
 import {
   createEmptyStatementChart,
   createStatementChartOption,
@@ -35,7 +36,7 @@ export function StackDateBalanceChart({
   legendSelection,
   onLegendSelectionChange,
 }: BaseChartProps) {
-  const formatNum = useFormatNumber();
+  const formatTooltipAmount = useSignedPeriodAmountText();
   const fiscalYearEnd = useFiscalYearEnd();
   const { language } = useTranslations().i18n;
   const isDark = useIsDarkTheme();
@@ -132,44 +133,27 @@ export function StackDateBalanceChart({
           return "";
         }
 
-        const param = params;
-        const value = param.value;
+        const { value, seriesIndex, dataIndex, seriesName } = params;
+        const scalar =
+          typeof value === "number" || typeof value === "string"
+            ? parseDecimalNumber(String(value))
+            : null;
+        if (scalar === null) return "";
 
-        // Skip if value is invalid
-        if (
-          value === null ||
-          value === undefined ||
-          (typeof value !== "number" && typeof value !== "string")
-        ) {
-          return "";
-        }
-
-        const numericValue =
-          typeof value === "string" ? parseFloat(value) : Number(value);
-        if (isNaN(numericValue)) {
-          return "";
-        }
-
-        const formattedValue =
-          numericValue >= 0
-            ? `+${formatNum(numericValue)}`
-            : formatNum(numericValue);
-
-        // seriesName is the currency; derive the account from the series index
-        const seriesIndex = param.seriesIndex;
-        const account =
-          accountList.length > 0 &&
-          typeof seriesIndex === "number" &&
-          Number.isInteger(seriesIndex) &&
-          seriesIndex >= 0 &&
-          seriesIndex < seriesData.length
-            ? (accountList[seriesIndex % accountList.length] ?? "")
-            : "";
+        // If ECharts supplies no usable series index, keep the scalar
+        // readout without assigning it to an account.
+        const series =
+          typeof seriesIndex === "number"
+            ? periodSeries[seriesIndex]
+            : undefined;
+        const unit = series?.unit ?? seriesName ?? "";
+        const amount = series?.values[dataIndex] ?? scalar;
+        const formattedValue = formatTooltipAmount(amount, unit);
 
         return `<div>
-          <div><strong>${formatDateAxis(param.name, interval ?? "monthly", fiscalYearEnd)}</strong></div>
-          <div>${account}</div>
-          <div>${formattedValue} ${param.seriesName}</div>
+          <div><strong>${formatDateAxis(params.name, interval ?? "monthly", fiscalYearEnd)}</strong></div>
+          <div>${series?.account ?? ""}</div>
+          <div>${formattedValue} ${unit}</div>
         </div>`;
       }) as TooltipComponentFormatterCallback<TooltipComponentFormatterCallbackParams>,
     };
@@ -195,7 +179,7 @@ export function StackDateBalanceChart({
     language,
     primarySeries,
     inverted,
-    formatNum,
+    formatTooltipAmount,
     isDark,
   ]);
 
