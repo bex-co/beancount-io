@@ -301,6 +301,31 @@
   }
 }
 
+/* Forced colors removes the shadows behind Tailwind rings. This rule sits
+   outside the layers so outline-none cannot suppress the keyboard cue.
+   Menu highlights and native Select options already show focus. Monaco
+   paints focus on the editor rather than its hidden input surface. */
+@media (forced-colors: active) {
+  :focus-visible:not(
+    :where(
+      .monaco-editor textarea.inputarea,
+      .monaco-editor .native-edit-context,
+      [data-slot^="dropdown-menu-"][data-highlighted],
+      [data-slot="select-item"]
+    )
+  ) {
+    outline: 2px solid CanvasText;
+  }
+
+  :focus-visible:where(
+    .hierarchy-scroll,
+    [data-slot="tabs-content"],
+    [class~="focus-visible:ring-inset"]
+  ) {
+    outline-offset: -2px;
+  }
+}
+
 /* Hide Monaco Editor cursor in read-only mode */
 .hide-cursor .cursor,
 .hide-cursor .cursors-layer {
