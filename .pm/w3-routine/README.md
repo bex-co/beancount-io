@@ -100,6 +100,8 @@
 
 - [x] **m69** — [Commodities honours the Time filter on every surface](./done/m69/README.md) (7 tasks) ← promoted 683 (routine `dashboard-qa` 2026-12-06)
 
+- [ ] **m70** — [A profile's ledgers: search, sort and pages from the server, on every surface](./m70/README.md) (7 tasks) ← promoted 667 (routine `dashboard-qa` follow-up 2026-12-04, unblocked 2026-12-09 by w5/1236)
+
 ## Inbox
 
 - [650](./done/650.md) — Saving a file shows "Out of date — click to refresh" for the user's own write (≤1h) ← user report 2026-11-01 — **done** 2026-11-01 (`2ef426039`)
@@ -107,6 +109,7 @@
 
 ## Dropped
 
+- ~~**667**~~ — A public profile's ledger sort and search see only the 50 ledgers the API returns — dropped 2026-12-09: promotion completed; carried as [m70](./m70/README.md) with its full record in `source-667.md`.
 - ~~**683**~~ — The Commodities page ignores the Time filter, and its price read accepts no time window on any surface — dropped 2026-12-06: promotion completed; carried as [m69](./done/m69/README.md) with its full record in `source-683.md`.
 - ~~**668**~~ — Check whether Bank Sync's transaction filter cuts long bank or account names mid-letter — dropped 2026-12-04: it reproduces, and it duplicates the shared `SelectTrigger` fix in w5/1410, whose Blast radius already names this caller. The bank filter (`TransactionFilterSelect`, `w-45`) passes nothing to `SelectValue`, so it gets the shared rule: in headless Chromium, "American Express Bank" reads "American Express Ba", cut mid-letter (130px of value box for 152px of text, `display: flex`, `text-overflow: clip`). With the value made a truncating block as w5/1410 proposes, the same trigger reads "American Express …", so no change of its own is needed; the dropdown already lists full names. The account filter (`TransactionMultiFilterSelect`) is a `Button` with a `truncate` span and already ends in "…".
 - ~~**666**~~ — Triage: ledger-card initials on profile pages fall just under 4.5:1 contrast — dropped 2026-12-04: the initials are decorative, so the text-contrast rule does not apply (WCAG 1.4.3 exempts pure decoration). Their badge is `aria-hidden="true"` in `dashboard/src/features/user-profile/components/repository-list-item.tsx` (since `5855c32a6`, so the deployed build has it too), and the same card shows the ledger name as its heading text, which also names the link.
