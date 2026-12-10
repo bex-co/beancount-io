@@ -27,6 +27,26 @@ function giteaBaseUrl(): string {
   return `${config.gitea.baseUrl}/api/v1`;
 }
 
+const fetchGitea: typeof fetch = (input, init) => {
+  if (
+    init?.method !== "PATCH" ||
+    typeof init.body !== "string" ||
+    typeof input !== "string" ||
+    !/^\/api\/v1\/repos\/[^/]+\/[^/]+$/u.test(new URL(input).pathname)
+  ) {
+    return fetch(input, init);
+  }
+
+  // Gitea 1.24 can replace a UTF-8 character split across its JSON reader's
+  // buffers. Escape UTF-16 code units in the wire JSON so supplementary
+  // characters become surrogate pairs and Gitea stores the original text.
+  const body = init.body.replace(
+    /[\u0080-\uffff]/g,
+    (unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, "0")}`,
+  );
+  return fetch(input, { ...init, body });
+};
+
 function memoizedClient(
   credentialKey: string,
   create: () => GiteaApi<unknown>,
@@ -58,6 +78,7 @@ export const createGiteaClientFromAuthHeader = (
   memoizedClient(`header:${authorizationHeader}`, () => {
     return new GiteaApi({
       baseUrl: giteaBaseUrl(),
+      customFetch: fetchGitea,
       // Default every request to JSON response parsing. The generated client only
       // populates `response.data` when a `format` is set (otherwise `.data` stays
       // null), so without this default any call that forgets a per-call

@@ -48,6 +48,35 @@ describe("gitea-client-factory", () => {
     expect(res.data).toEqual({ login: "alice" });
   });
 
+  it.each([
+    ["CJK", '"账本"\\\n' + "账本".repeat(700)],
+    ["2,048 characters with emoji", "a".repeat(1024) + "😀".repeat(1024)],
+  ])(
+    "sends a long %s repository description as ASCII JSON",
+    async (_, description) => {
+      const fetchSpy = jest
+        .spyOn(global, "fetch")
+        .mockResolvedValue(Response.json({ description }));
+      const client = createGiteaClientFromAuthHeader("token fixture");
+
+      const result = await client.repos.repoEdit("alice", "books", {
+        description,
+        private: true,
+      });
+
+      const [url, init] = fetchSpy.mock.calls[0] as [string, RequestInit];
+      const body = String(init.body);
+      expect(url).toBe("http://gitea-test:3123/api/v1/repos/alice/books");
+      expect(init.headers).toMatchObject({
+        Authorization: "token fixture",
+        "Content-Type": "application/json",
+      });
+      expect(Buffer.byteLength(body, "utf8")).toBe(body.length);
+      expect(JSON.parse(body)).toEqual({ description, private: true });
+      expect(result.data.description).toBe(description);
+    },
+  );
+
   it("memoizes per credential and separates distinct credentials", () => {
     const a1 = createGiteaClientFromAuthHeader("Basic aaa");
     const a2 = createGiteaClientFromAuthHeader("Basic aaa");
