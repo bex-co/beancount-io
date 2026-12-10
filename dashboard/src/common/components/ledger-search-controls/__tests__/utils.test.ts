@@ -2,8 +2,51 @@ import { describe, it, expect } from "vitest";
 import {
   escapeFilterRegex,
   getIndentLevel,
+  resolveAccountFilterDraft,
   serializePayeeFilter,
 } from "../utils";
+
+describe("Account filter drafts", () => {
+  const suggestions = [
+    { value: "Expenses:Food:Restaurant" },
+    { value: "Health:Food:Restaurant" },
+  ];
+
+  it.each(["Restaur", "res", "Expenses:Food:Rest"])(
+    "completes %s with the first suggestion",
+    (draft) => {
+      expect(resolveAccountFilterDraft(draft, suggestions)).toBe(
+        "Expenses:Food:Restaurant",
+      );
+    },
+  );
+
+  it.each(["Food", "fOoD", "Expenses:Food", "Groceries|Coffee", "^Assets"])(
+    "keeps the whole-component run or expression %s",
+    (draft) => {
+      expect(resolveAccountFilterDraft(draft, suggestions)).toBe(draft);
+    },
+  );
+
+  it("keeps an unmatched fragment", () => {
+    expect(resolveAccountFilterDraft("xyz", [])).toBe("xyz");
+  });
+
+  it("reads a trailing colon as the parent account", () => {
+    expect(resolveAccountFilterDraft("Expenses:Food:", suggestions)).toBe(
+      "Expenses:Food",
+    );
+  });
+
+  it("uses an accent-folded suggestion's actual name when the ledger needs it", () => {
+    expect(
+      resolveAccountFilterDraft("cafe", [{ value: "Expenses:Café" }]),
+    ).toBe("Expenses:Café");
+    expect(
+      resolveAccountFilterDraft("café", [{ value: "Expenses:Café" }]),
+    ).toBe("café");
+  });
+});
 
 /**
  * Mirrors the ledger service's STRING token + matcher: strip the delimiters

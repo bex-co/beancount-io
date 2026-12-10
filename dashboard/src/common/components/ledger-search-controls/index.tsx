@@ -36,7 +36,11 @@ import {
   Combobox,
   type ComboboxOption,
 } from "@/common/components/ui/combobox.tsx";
-import { getIndentLevel, serializePayeeFilter } from "./utils.ts";
+import {
+  getIndentLevel,
+  resolveAccountFilterDraft,
+  serializePayeeFilter,
+} from "./utils.ts";
 import { generateAllAccountPaths } from "@/common/lib/utils/account-utils.ts";
 import { useTranslations } from "@/common/hooks/use-translations.ts";
 import { clearLedgerFilters } from "@/common/lib/ledger-search-params/clear";
@@ -68,6 +72,7 @@ interface SearchControlComboboxProps {
   items: SearchControlItem[];
   foldSearch?: (text: string) => string;
   filterOptions?: ComponentProps<typeof Combobox>["filterOptions"];
+  resolveDraftValue?: ComponentProps<typeof Combobox>["resolveDraftValue"];
   renderLabel?: (label: string) => ReactNode;
   selected: string;
   onChange: (value: string) => void;
@@ -95,6 +100,7 @@ export const SearchControlCombobox = ({
   items,
   foldSearch,
   filterOptions,
+  resolveDraftValue,
   renderLabel,
   selected,
   onChange,
@@ -135,6 +141,7 @@ export const SearchControlCombobox = ({
         options={options}
         foldSearch={foldSearch}
         filterOptions={filterOptions}
+        resolveDraftValue={resolveDraftValue}
         renderLabel={renderLabel}
         value={selected}
         onValueChange={onChange}
@@ -409,6 +416,7 @@ export const LedgerSearchControls = ({
           <SearchControlCombobox
             items={sortedAccounts}
             filterOptions={filterAccountSuggestions}
+            resolveDraftValue={resolveAccountFilterDraft}
             renderLabel={(account) => (
               <span className="min-w-0 text-start wrap-anywhere">
                 <AccountPath account={account} />

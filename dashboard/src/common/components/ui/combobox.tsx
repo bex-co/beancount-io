@@ -66,6 +66,11 @@ interface ComboboxProps extends ComboboxFieldProps {
   ) => ComboboxOption[];
   /** Highlight the first suggestion for a draft and let Tab pick it, too. */
   autoSelect?: boolean;
+  /** Resolve a custom draft on commit. A resolution to the first option highlights it. */
+  resolveDraftValue?: (
+    value: string,
+    suggestions: readonly ComboboxOption[],
+  ) => string;
   /** Optional visual rendering. The plain label still names the option. */
   renderLabel?: (label: string) => React.ReactNode;
   value: string;
@@ -111,6 +116,7 @@ export function Combobox({
   foldSearch,
   filterOptions,
   autoSelect = false,
+  resolveDraftValue,
   renderLabel,
   value,
   onValueChange,
@@ -226,11 +232,18 @@ export function Combobox({
   }, [options, search, foldSearch, filterOptions]);
   const hasOptions = filteredOptions.length > 0;
   const listboxOpen = open && hasOptions;
+  const draftValue =
+    allowCustom && inputValue !== value && resolveDraftValue
+      ? resolveDraftValue(inputValue, filteredOptions)
+      : inputValue;
+  const completesDraft =
+    draftValue !== inputValue && draftValue === filteredOptions[0]?.value;
   const firstSuggestion =
     listboxOpen &&
-    autoSelect &&
-    search &&
-    !filteredOptions.some((option) => option.value === inputValue)
+    (completesDraft ||
+      (autoSelect &&
+        search &&
+        !filteredOptions.some((option) => option.value === inputValue)))
       ? 0
       : -1;
   const highlightedIndex =
@@ -338,7 +351,8 @@ export function Combobox({
     if (!allowCustom) {
       reconcileOption();
     } else if (triggerOn === "blur") {
-      send(inputValue);
+      if (draftValue !== inputValue) handleSelect(draftValue);
+      else send(inputValue);
     }
   };
 
@@ -370,10 +384,7 @@ export function Combobox({
       if (highlightedOption) {
         pickOption(highlightedOption.value);
       } else if (allowCustom) {
-        // Use custom value
-        committedRef.current = inputValue;
-        send(inputValue);
-        setOpen(false);
+        handleSelect(draftValue);
       } else {
         reconcileOption(true);
       }
@@ -396,7 +407,7 @@ export function Combobox({
         setChosenIndex(Math.max(highlightedIndex - 1, 0));
       }
     } else if (e.key === "Tab" && open) {
-      if (autoSelect && highlightedOption) {
+      if ((autoSelect || completesDraft) && highlightedOption) {
         pickOption(highlightedOption.value);
       } else {
         setOpen(false);

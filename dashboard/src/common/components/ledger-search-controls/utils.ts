@@ -1,3 +1,6 @@
+import { foldLedgerAccountFilter } from "@/common/lib/beancount/account-search";
+import { lowercaseSearchText } from "@/common/lib/lowercase-search-text";
+
 /**
  * Helper function to calculate indent level for hierarchical items
  * e.g., "income" = 0, "income:work" = 1, "income:work:salary" = 2
@@ -6,13 +9,28 @@ export const getIndentLevel = (item: string): number => {
   return (item.match(/:/g) || []).length;
 };
 
-/**
- * The ledger filter language compiles a quoted STRING value into a
- * case-insensitive regex (`new RegExp(value, "i")`), so literal punctuation in a
- * payee name must be escaped before it reaches the `filter` search param.
- */
 const REGEX_METACHARACTERS = /[.*+?^${}()|[\]\\]/g;
 
+/** Keep whole names and patterns, and complete a fragment with the first match. */
+export function resolveAccountFilterDraft(
+  draft: string,
+  suggestions: readonly { value: string }[],
+): string {
+  if (draft.search(REGEX_METACHARACTERS) >= 0) return draft;
+
+  const account = draft.replace(/([^:]):+$/u, "$1");
+  const componentKey = (value: string) =>
+    `:${lowercaseSearchText(foldLedgerAccountFilter(value))}:`;
+  const run = componentKey(account);
+  // Suggestions fold Latin accents too. The ledger requires their actual
+  // spelling, so a suggestion alone does not make the draft a whole match.
+  return !account ||
+    suggestions.some(({ value }) => componentKey(value).includes(run))
+    ? account
+    : (suggestions[0]?.value ?? account);
+}
+
+/** Escape punctuation before a payee name reaches the ledger as a regex. */
 export const escapeFilterRegex = (value: string): string =>
   value.replace(REGEX_METACHARACTERS, "\\$&");
 

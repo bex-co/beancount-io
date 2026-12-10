@@ -22,7 +22,7 @@ const attributesMock = {
     data: {
       getLedgerAttributes: {
         __typename: "LedgerAttributes",
-        accounts: ["Assets:Bank:Checking"],
+        accounts: ["Assets:Bank:Checking", "Expenses:Food:Restaurant"],
         years: ["2016", "2017"],
         tags: ["trip"],
         links: [],
@@ -61,6 +61,73 @@ describe("LedgerSearchControls offered fields", () => {
     expect(await screen.findByPlaceholderText("Time")).toBeInTheDocument();
     expect(screen.getByPlaceholderText("Account")).toBeInTheDocument();
     expect(screen.getByPlaceholderText(FILTER_PLACEHOLDER)).toBeInTheDocument();
+  });
+
+  it.each(["Enter", "Tab", "blur"])(
+    "applies the shown account suggestion on %s",
+    async (method) => {
+      const user = userEvent.setup();
+      const { setSearchParams } = renderControls({
+        time: "",
+        account: "",
+        filter: "",
+      });
+      const input = await screen.findByPlaceholderText("Account");
+      await user.type(input, "Restaur");
+      const account = "Expenses:Food:Restaurant";
+      const option = await screen.findByRole("option", {
+        name: account,
+        exact: true,
+      });
+      const highlighted = input.getAttribute("aria-activedescendant");
+      expect(setSearchParams).not.toHaveBeenCalled();
+
+      if (method === "blur")
+        await user.click(screen.getByPlaceholderText("Time"));
+      else await user.keyboard(`{${method}}`);
+
+      expect(setSearchParams).toHaveBeenCalledExactlyOnceWith({ account });
+      expect(highlighted).toBe(option.id);
+    },
+  );
+
+  it("keeps a whole account component without highlighting a suggestion", async () => {
+    const user = userEvent.setup();
+    const { setSearchParams } = renderControls({
+      time: "",
+      account: "",
+      filter: "",
+    });
+    const input = await screen.findByPlaceholderText("Account");
+    await user.type(input, "Checking");
+    await screen.findByRole("option", {
+      name: "Assets:Bank:Checking",
+      exact: true,
+    });
+    expect(input).not.toHaveAttribute("aria-activedescendant");
+
+    await user.keyboard("{Enter}");
+    expect(setSearchParams).toHaveBeenCalledExactlyOnceWith({
+      account: "Checking",
+    });
+  });
+
+  it("commits the parent even when the draft has a trailing account separator", async () => {
+    const user = userEvent.setup();
+    const { setSearchParams } = renderControls({
+      time: "",
+      account: "",
+      filter: "",
+    });
+    const input = await screen.findByPlaceholderText("Account");
+    await user.type(input, "Expenses:Food:");
+    expect(input).not.toHaveAttribute("aria-activedescendant");
+
+    await user.keyboard("{Tab}");
+    expect(setSearchParams).toHaveBeenCalledExactlyOnceWith({
+      account: "Expenses:Food",
+    });
+    expect(input).toHaveValue("Expenses:Food");
   });
 
   it("wraps an RTL option at the row's reading edge and picks the plain account", async () => {
