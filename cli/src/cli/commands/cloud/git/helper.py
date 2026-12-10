@@ -141,26 +141,34 @@ def state_lock(announce: Callable[[str], None] | None = None) -> Iterator[None]:
     one saved last. Whoever holds this reads the record again first, so a
     helper that waited hands Git the token the first one stored.
 
-    On POSIX the lock needs only read access to its file, so a read-only one
-    or a directory in its place still holds Git commands back. A lock file
-    that cannot be created because the configuration folder itself cannot be
-    written (a read-only volume, a folder that is not writable) goes on
-    without it, as before: what the change writes there meets the checks
-    every write makes (w1/533). In a folder bea can write, a lock it still
-    cannot take refuses the change instead, with nothing changed and the lock
-    file named (`AuthError`): the record could be saved there, so going on
-    let parallel helpers each mint a token again (w1/536). A wait past
-    `LOCK_WAIT` ends in a `ConflictError`, with nothing changed.
+    The configuration folder is first created and made private (0700), as
+    every write makes it: a folder bea owns but made `0500`, or one not
+    created yet, looked unwritable here and went on without the lock, then
+    the save made it writable and succeeded, so parallel helpers each minted
+    (w1/538). On POSIX the lock needs only read access to its file, so a
+    read-only one or a directory in its place still holds Git commands back.
+    A lock file that cannot be created because the folder still cannot be
+    written (a read-only volume, another user's folder) goes on without it,
+    as before: what the change writes there meets the checks every write
+    makes (w1/533). In a folder bea can write, a lock it still cannot take
+    refuses the change instead, with nothing changed and the lock file named
+    (`AuthError`): the record could be saved there, so going on let parallel
+    helpers each mint a token again (w1/536). A wait past `LOCK_WAIT` ends in
+    a `ConflictError`, with nothing changed.
 
     A wait that lasts `LOCK_NOTICE` says so once, through `announce`:
     `output.note` by default, which `--json` keeps silent (w1/537).
     """
     from cli import output
+    from cli.auth.credentials import private_directory
     from cli.errors import AuthError, ConflictError
     from cli.utils import LockBusy, exclusive_lock
 
     lock = lock_path()
     say = announce or output.note
+    # A folder no chmod makes writable is left to `_lock_trouble` and to the checks of the write itself.
+    with contextlib.suppress(BeaError):
+        private_directory(lock)
 
     def waiting() -> None:
         say(f"Waiting up to {LOCK_WAIT:g} seconds for another bea to finish with Git's sign-in (it holds {lock}) ...")
@@ -180,7 +188,7 @@ def state_lock(announce: Callable[[str], None] | None = None) -> Iterator[None]:
 
 
 def _lock_trouble(lock: Path, exc: OSError) -> str | None:
-    """What kept `exc`'s lock on `lock` from being taken, or None when its folder cannot be written at all."""
+    """What kept `exc`'s lock on `lock` from being taken, or None when no chmod makes its folder writable."""
     from cli.utils import on_read_only_file_system
 
     folder = lock.parent

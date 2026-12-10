@@ -3864,11 +3864,12 @@ What it does, and the decisions behind it (w22/m12):
 - **`bea cloud git setup --undo`** removes exactly the two config values and
   revokes the token. Signed out, it still removes the local setup, exits
   **1**, and names the token it could not revoke. It first checks that it can
-  remove `git-credential.json`: in a folder it cannot write, on a read-only
-  volume, or with the file marked immutable, it exits **3**, changes neither
-  the Git config nor the server, and says "Nothing was changed". A removal
-  that still fails at the end says what was undone and which file to delete,
-  exit **3** (**1** when the token could not be revoked either).
+  remove `git-credential.json`: in another user's folder it cannot write, on
+  a read-only volume, or with the file marked immutable, it exits **3**,
+  changes neither the Git config nor the server, and says "Nothing was
+  changed". A removal that still fails at the end says what was undone and
+  which file to delete, exit **3** (**1** when the token could not be revoked
+  either).
 
 One server at a time: `setup` for a second server exits **2** until the first
 is undone. `BEA_API_URL` must name the same server in the shell where Git
@@ -3906,9 +3907,12 @@ write, a lock file it cannot open or lock at all (another user's it cannot
 read, a named pipe) is never gone around: the change is refused, exit **3**,
 naming the lock file, with nothing minted or changed (the helper says so on
 its one stderr line, and Git prompts); move the file out of the way and retry.
-A configuration folder the lock file cannot be created in, because the folder
-itself cannot be written, goes on without the lock as before; what the change
-writes there is checked as every write is.
+Before it takes the lock, bea creates the configuration folder and makes it
+owner-only (`0700`), as every write does, so a folder bea owns but left
+`0500`, or one not created yet (signed in through `BEA_TOKEN` alone), is
+locked like any other. A folder that still cannot be written (a read-only
+volume, another user's folder) goes on without the lock as before; what the
+change writes there is checked as every write is.
 
 ## Cloud: hosted ledgers
 

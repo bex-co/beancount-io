@@ -1044,19 +1044,36 @@ def test_get_mints_past_a_staged_copy_an_older_bea_left_in_the_way(httpx_mock: H
 
 @pytest.mark.parametrize("json_output", [False, True], ids=["human", "json"])
 def test_undo_in_a_folder_it_cannot_write_changes_nothing(
-    httpx_mock: HTTPXMock, signed_in: None, git_config: Path, bea_config_dir: Path, json_output: bool
+    httpx_mock: HTTPXMock,
+    signed_in: None,
+    git_config: Path,
+    bea_config_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    json_output: bool,
 ) -> None:
-    """The repro: the Git config was edited and the token revoked, then a raw `[Errno 13]`, exit 1."""
+    """The repro: the Git config was edited and the token revoked, then a raw `[Errno 13]`, exit 1.
+
+    The folder is another user's, so no chmod makes it writable; a `0500`
+    one bea owns is made private again first (w1/538).
+    """
     if os.geteuid() == 0:
         pytest.skip("root removes files from a 0500 folder")
     helper.install_helper(_GIT)
     configured = git_config.read_text()
     stored = _stored()
-    bea_config_dir.chmod(0o500)
+    real_chmod = os.chmod
+    real_chmod(bea_config_dir, 0o500)
+
+    def not_the_owner(path: Path | str, mode: int, **kwargs: bool) -> None:
+        if os.fspath(path) == str(bea_config_dir):
+            raise PermissionError(errno.EPERM, os.strerror(errno.EPERM), str(path))
+        real_chmod(path, mode, **kwargs)
+
+    monkeypatch.setattr(os, "chmod", not_the_owner)
     try:
         result = _setup("--undo", json_output=json_output)
     finally:
-        bea_config_dir.chmod(0o700)
+        real_chmod(bea_config_dir, 0o700)
 
     assert result.exit_code == 3, result.output
     refusal = (
@@ -1070,6 +1087,28 @@ def test_undo_in_a_folder_it_cannot_write_changes_nothing(
     assert httpx_mock.get_requests() == []
     assert git_config.read_text() == configured
     assert helper.load_state() == stored
+
+
+def test_undo_in_a_0500_folder_bea_owns_makes_it_private_and_finishes(
+    httpx_mock: HTTPXMock, signed_in: None, git_config: Path, bea_config_dir: Path
+) -> None:
+    """The lock on Git's sign-in makes bea's own folder `0700` again, as the setup that wrote it did (w1/538)."""
+    if os.geteuid() == 0:
+        pytest.skip("root writes into a 0500 folder")
+    helper.install_helper(_GIT)
+    _stored()
+    _revoke(httpx_mock)
+    bea_config_dir.chmod(0o500)
+    try:
+        result = _setup("--undo")
+        mode = stat.S_IMODE(bea_config_dir.stat().st_mode)
+    finally:
+        bea_config_dir.chmod(0o700)
+
+    assert result.exit_code == 0, result.output
+    assert mode == 0o700
+    assert git_config.read_text() == _SEEDED_CONFIG
+    assert not helper.state_path().exists()
 
 
 def test_undo_of_an_immutable_record_changes_nothing(
@@ -1313,6 +1352,82 @@ def test_parallel_git_commands_that_cannot_open_the_lock_mint_nothing(
     assert answers == [("", refusal)] * 3
     assert (key_server.minted, key_server.revoked) == ([], [])
     assert helper.load_state() == stored
+
+
+def test_parallel_git_commands_in_a_folder_bea_made_read_only_mint_one_token(
+    key_server: _KeyServer, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, bea_config_dir: Path
+) -> None:
+    """A `0500` folder bea owns, with no lock file in it yet: each helper went on unlocked, and each minted (w1/538).
+
+    The lock was skipped as if the folder could not be written at all, yet
+    the save makes it `0700` again and succeeds, so `cloud logout` revoked
+    only the token saved last. The folder is made private before the lock,
+    as every write makes it.
+    """
+    if os.geteuid() == 0:
+        pytest.skip("root writes into a 0500 folder")
+    monkeypatch.setenv("BEA_API_URL", key_server.url)
+    save_credentials("session-token", "2099-01-01T00:00:00+00:00", api_url=key_server.url)
+    _stored(api_url=key_server.url, key_id="k0", token="fake-k0", expires_at=_lapsed())
+    assert not helper.lock_path().exists()
+    bea_config_dir.chmod(0o500)
+    try:
+        answers = _race(key_server, tmp_path)
+        mode = stat.S_IMODE(bea_config_dir.stat().st_mode)
+    finally:
+        bea_config_dir.chmod(0o700)
+
+    waiting = f"bea: {_waiting()}\n"
+    assert [stderr.replace(waiting, "", 1) for _, stderr in answers] == ["", "", ""], answers
+    assert [stdout for stdout, _ in answers] == ["username=bea\npassword=fake-k1\n"] * 3
+    assert (key_server.minted, key_server.revoked) == (["k1"], ["k0"])
+    state = helper.load_state()
+    assert state is not None and (state.key_id, state.token) == ("k1", "fake-k1")
+    assert mode == 0o700
+
+
+def _busy() -> bool:
+    """Whether some bea holds Git's sign-in right now."""
+    from cli.utils import LockBusy, exclusive_lock
+
+    try:
+        with exclusive_lock(helper.lock_path(), wait=0):
+            return False
+    except LockBusy:
+        return True
+
+
+@pytest.mark.parametrize("json_output", [False, True], ids=["human", "json"])
+def test_setup_with_no_configuration_folder_yet_mints_under_the_lock(
+    httpx_mock: HTTPXMock, git_config: Path, bea_config_dir: Path, monkeypatch: pytest.MonkeyPatch, json_output: bool
+) -> None:
+    """Signed in through `BEA_TOKEN` alone, there was no folder for the lock, so setup minted without it (w1/538).
+
+    The mint's own check then created the folder and the save succeeded, so
+    a second setup started alongside took the lock nobody held, read no
+    record, and minted a token of its own.
+    """
+    monkeypatch.setenv("BEA_TOKEN", "session-token")
+    assert not bea_config_dir.exists()
+    _flags(httpx_mock, selfHost=True)
+    _ledgers(httpx_mock, _ledger())
+    held: list[bool] = []
+
+    def minted(request: httpx.Request) -> httpx.Response:
+        held.append(_busy())
+        return httpx.Response(200, json=_minted())
+
+    httpx_mock.add_callback(minted, method="POST", url=f"{_API}/api-gateway/v1/api-keys")
+
+    result = _setup(json_output=json_output)
+
+    assert result.exit_code == 0, result.output
+    assert held == [True]
+    assert not _busy()
+    assert stat.S_IMODE(bea_config_dir.stat().st_mode) == 0o700
+    state = helper.load_state()
+    assert state is not None and (state.key_id, state.token) == ("key_1", "bcio_minted")
+    assert _helper_for(_LEDGER_URL).endswith(" cloud git credential")
 
 
 def test_erase_keeps_a_token_another_helper_stored_after_it_read_the_record(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -98,7 +98,7 @@ def write_private(path: Path, payload: str) -> None:
     copy, one put the other's token in place, and the other failed saying
     "Nothing was written" (w1/535).
     """
-    _private_directory(path)
+    private_directory(path)
     try:
         fd, staged = tempfile.mkstemp(prefix=f"{path.name}.", suffix=".tmp", dir=path.parent)
     except OSError as exc:
@@ -127,7 +127,7 @@ def require_private_destination(path: Path) -> None:
     immutable file can block in a writable folder (w1/534). The staged copy
     needs no check: its name is new on every write (w1/535).
     """
-    _private_directory(path)
+    private_directory(path)
     if (problem := _in_the_way(path)) is not None:
         raise AuthError(f"Cannot write {path}: {problem}")
 
@@ -158,7 +158,7 @@ def require_removable(path: Path) -> None:
         raise AuthError(f"Cannot remove {path}: {problem}")
 
 
-def _private_directory(path: Path) -> None:
+def private_directory(path: Path) -> None:
     """Make the directory `path` is written into private to its owner (0700), or refuse as every other write does."""
     directory = path.parent
     try:
