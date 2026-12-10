@@ -1,8 +1,9 @@
-import { AuthorizationService } from "@/server/api/authorization";
 import type { Identity } from "@/server/api/identity";
 import { ErrorCategory } from "@/shared/errors";
-import type { IBillingIdentityModel } from "../../data/billing-identity-model";
-import { StoreBillingService } from "../store-billing-service";
+import {
+  inMemoryStoreBilling,
+  storeBillingService,
+} from "./in-memory-store-billing";
 
 const identity = (userId: string): Identity => ({
   userId,
@@ -10,49 +11,11 @@ const identity = (userId: string): Identity => ({
   scopes: new Set(),
 });
 
-/** One identity per account, as the table's primary key holds it. */
-function inMemoryIdentities(): Pick<IBillingIdentityModel, "findOrCreate"> {
-  const rows = new Map<
-    string,
-    Awaited<ReturnType<IBillingIdentityModel["findOrCreate"]>>
-  >();
-  return {
-    findOrCreate: async (_db, userId) => {
-      const row = rows.get(userId) ?? {
-        userId,
-        appleAppAccountToken: `apple-${userId}`,
-        googleObfuscatedAccountId: `google-${userId}`,
-        createdAt: new Date(),
-      };
-      rows.set(userId, row);
-      return row;
-    },
-  };
-}
-
-const service = (
-  billingIdentity: Pick<
-    IBillingIdentityModel,
-    "findOrCreate"
-  > = inMemoryIdentities(),
-) =>
-  new StoreBillingService(
-    {
-      billingIdentity: {
-        findByAppleToken: async () => null,
-        deleteByUserId: async () => {},
-        ...billingIdentity,
-      },
-      storeSubscription: {} as never,
-      storeBillingEvent: {} as never,
-      user: {} as never,
-    },
-    {} as never,
-    new AuthorizationService({
-      check: async ({ user, object }) => user === object,
-    }),
-    { verifier: {} as never, reader: null },
-  );
+const service = (models = inMemoryStoreBilling().models) =>
+  storeBillingService(models, {
+    appStore: { verifier: {} as never, reader: null },
+    now: new Date(0),
+  });
 
 describe("storeBillingIdentity (ADR 001 D4, D13)", () => {
   it("returns the same identifiers on every read", async () => {
@@ -78,16 +41,17 @@ describe("storeBillingIdentity (ADR 001 D4, D13)", () => {
     await expect(
       service().storeBillingIdentity(identity("usr_alice")),
     ).resolves.toEqual({
-      appleAppAccountToken: "apple-usr_alice",
+      appleAppAccountToken: "00000000-0000-4000-8000-000000000100",
       googleObfuscatedAccountId: "google-usr_alice",
     });
   });
 
   it("creates nothing for a credential that may not read billing", async () => {
-    const findOrCreate = jest.fn();
+    const { models } = inMemoryStoreBilling();
+    const findOrCreate = jest.spyOn(models.billingIdentity, "findOrCreate");
 
     await expect(
-      service({ findOrCreate }).storeBillingIdentity({
+      service(models).storeBillingIdentity({
         ...identity("usr_alice"),
         method: "apikey",
       }),

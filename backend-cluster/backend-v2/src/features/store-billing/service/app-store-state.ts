@@ -1,3 +1,4 @@
+import { AutoRenewStatus, Status } from "@apple/app-store-server-library";
 import type {
   AppStoreRenewalInfo,
   AppStoreTransaction,
@@ -9,32 +10,26 @@ import {
   type UpsertStoreSubscriptionInput,
 } from "../data/store-subscription-model";
 import { storePlan } from "./store-catalog";
+import { RENEWING_STATUSES } from "./store-subscription-grant";
 
 /** Apple's subscription status, as its API and notifications report it. */
 const APPLE_STATUSES: Readonly<Record<number, StoreSubscriptionStatus>> = {
-  1: StoreSubscriptionStatus.ACTIVE,
-  2: StoreSubscriptionStatus.EXPIRED,
+  [Status.ACTIVE]: StoreSubscriptionStatus.ACTIVE,
+  [Status.EXPIRED]: StoreSubscriptionStatus.EXPIRED,
   // Billing retry after the grace period: Apple keeps trying the payment,
   // but the plan's access has stopped.
-  3: StoreSubscriptionStatus.ON_HOLD,
-  4: StoreSubscriptionStatus.GRACE,
-  5: StoreSubscriptionStatus.REVOKED,
+  [Status.BILLING_RETRY]: StoreSubscriptionStatus.ON_HOLD,
+  [Status.BILLING_GRACE_PERIOD]: StoreSubscriptionStatus.GRACE,
+  [Status.REVOKED]: StoreSubscriptionStatus.REVOKED,
 };
-
-/** Statuses under which Apple will bill the subscription again. */
-const BILLABLE: ReadonlySet<StoreSubscriptionStatus> = new Set([
-  StoreSubscriptionStatus.ACTIVE,
-  StoreSubscriptionStatus.GRACE,
-  StoreSubscriptionStatus.ON_HOLD,
-]);
 
 /** What Apple says about one subscription, every part of it verified. */
 export interface AppStoreReading {
   environment: StoreEnvironment;
   transaction: AppStoreTransaction;
   renewal: AppStoreRenewalInfo | null;
-  /** Apple's status (1 to 5); null when all there is is a transaction. */
-  status: number | null;
+  /** Null when all there is is a transaction. */
+  status: Status | null;
 }
 
 /** A subscription row before it is given an owner. */
@@ -60,28 +55,30 @@ function normalizedStatus(
 }
 
 /**
- * The normalized row for an App Store subscription (ADR 001 D4, D11).
+ * The normalized row for an App Store subscription (ADR 001 D4, D11), or null
+ * for a purchase that sells no Beancount plan.
  *
- * A product outside the catalog fails closed as UNKNOWN. A refund or
- * revocation ends access at its verified time. Without Apple's status, a lone
- * transaction is active until it expires and is taken to renew, as a new
- * subscription does, until a notification or a re-read says otherwise.
+ * A refund or revocation ends access at its verified time. Without Apple's
+ * status, a lone transaction is active until it expires and is taken to
+ * renew, as a new subscription does, until a notification or a re-read says
+ * otherwise.
  */
 export function appStoreState(
   reading: AppStoreReading,
   now: Date,
-): AppStoreState {
+): AppStoreState | null {
   const { environment, transaction, renewal } = reading;
-  const productId = transaction.productId ?? "";
+  const { productId, originalTransactionId } = transaction;
+  if (!productId || !originalTransactionId) return null;
   const plan = storePlan(StoreProvider.APP_STORE, productId);
+  if (!plan) return null;
   const expiresAt = date(transaction.expiresDate);
   const revokedAt = date(transaction.revocationDate);
-  const status = plan
-    ? normalizedStatus(reading, expiresAt, now)
-    : StoreSubscriptionStatus.UNKNOWN;
+  const status = normalizedStatus(reading, expiresAt, now);
 
   const willRenew =
-    BILLABLE.has(status) && (renewal ? renewal.autoRenewStatus === 1 : true);
+    RENEWING_STATUSES.has(status) &&
+    (!renewal || renewal.autoRenewStatus === AutoRenewStatus.ON);
   const nextProduct = renewal?.autoRenewProductId;
   const accessEndsAt =
     status === StoreSubscriptionStatus.REVOKED
@@ -93,12 +90,12 @@ export function appStoreState(
   return {
     provider: StoreProvider.APP_STORE,
     environment,
-    externalId: transaction.originalTransactionId ?? "",
+    externalId: originalTransactionId,
     replacedById: null,
     productId,
     basePlanId: null,
-    tier: plan?.tier ?? null,
-    cycle: plan?.interval ?? null,
+    tier: plan.tier,
+    cycle: plan.interval,
     providerStatus:
       reading.status === null ? "transaction" : String(reading.status),
     status,

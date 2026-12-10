@@ -73,23 +73,31 @@ async function verified<T>(verify: () => Promise<T>): Promise<T> {
   }
 }
 
+/** One `make` per App Store environment Beancount accepts (D8). */
+export function perEnvironment<T>(
+  make: (environment: Environment) => T,
+): Record<StoreEnvironment, T> {
+  return {
+    [StoreEnvironment.PRODUCTION]: make(Environment.PRODUCTION),
+    [StoreEnvironment.SANDBOX]: make(Environment.SANDBOX),
+  };
+}
+
 export class AppStoreVerifier implements IAppStoreVerifier {
   private readonly verifiers: Record<StoreEnvironment, SignedDataVerifier>;
 
   constructor(options: AppStoreVerifierOptions) {
     const roots = options.rootCertificates.map((pem) => Buffer.from(pem));
-    const verifier = (environment: Environment) =>
-      new SignedDataVerifier(
-        roots,
-        options.onlineChecks,
-        environment,
-        options.bundleId,
-        options.appAppleId,
-      );
-    this.verifiers = {
-      [StoreEnvironment.PRODUCTION]: verifier(Environment.PRODUCTION),
-      [StoreEnvironment.SANDBOX]: verifier(Environment.SANDBOX),
-    };
+    this.verifiers = perEnvironment(
+      (environment) =>
+        new SignedDataVerifier(
+          roots,
+          options.onlineChecks,
+          environment,
+          options.bundleId,
+          options.appAppleId,
+        ),
+    );
   }
 
   transaction(signed: string) {

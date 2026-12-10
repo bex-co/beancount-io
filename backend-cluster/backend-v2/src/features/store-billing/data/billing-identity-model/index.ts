@@ -1,2 +1,2 @@
-export type { IBillingIdentityModel } from "./types";
+export type { BillingIdentity, IBillingIdentityModel } from "./types";
 export { BillingIdentityPostgresModel } from "./postgres-impl";

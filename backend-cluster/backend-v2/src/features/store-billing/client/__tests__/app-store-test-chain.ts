@@ -202,3 +202,54 @@ export const aRenewalInfo = (overrides: Record<string, unknown> = {}) => ({
   appAccountToken: sandboxTransaction.appAccountToken,
   ...overrides,
 });
+
+/** One App Store Server Notification, built around the recorded purchase. */
+export interface NotificationFixture {
+  notificationType: string;
+  subtype?: string;
+  /** Apple's subscription status in `data.status`. */
+  status?: number;
+  /** When Apple signed it; the readings inside are signed then too. */
+  signedDate?: number;
+  /** The recorded transaction's changes; null for no transaction. */
+  transaction?: Record<string, unknown> | null;
+  renewal?: Record<string, unknown> | null;
+  /** In place of `data`, for a notification about no subscription. */
+  instead?: Record<string, unknown>;
+}
+
+/** A sandbox notification as App Store Connect delivers it: its `signedPayload`. */
+export function aNotification(
+  signer: TestChain,
+  fixture: NotificationFixture,
+  notificationUUID: string,
+): string {
+  const signedDate =
+    fixture.signedDate ?? sandboxTransaction.purchaseDate + 60_000;
+  const data = fixture.instead
+    ? undefined
+    : {
+        appAppleId: APP_STORE_APP_APPLE_ID,
+        bundleId: APP_STORE_BUNDLE_ID,
+        bundleVersion: "1.20261210.1",
+        environment: "Sandbox",
+        status: fixture.status,
+        signedTransactionInfo:
+          fixture.transaction === null
+            ? undefined
+            : signer.sign(aTransaction({ signedDate, ...fixture.transaction })),
+        signedRenewalInfo:
+          fixture.renewal === null || fixture.transaction === null
+            ? undefined
+            : signer.sign(aRenewalInfo({ signedDate, ...fixture.renewal })),
+      };
+  return signer.sign({
+    notificationType: fixture.notificationType,
+    subtype: fixture.subtype,
+    notificationUUID,
+    version: "2.0",
+    signedDate,
+    data,
+    ...fixture.instead,
+  });
+}

@@ -2,16 +2,17 @@ import http from "node:http";
 import Router from "@koa/router";
 import Koa from "koa";
 import bodyParser from "koa-bodyparser";
-import { AuthorizationService } from "@/server/api/authorization";
 import { restErrorMiddleware } from "@/server/rest/error-middleware";
 import {
-  aRenewalInfo,
+  aNotification,
   aTransaction,
   testChain,
   testVerifier,
 } from "../../client/__tests__/app-store-test-chain";
-import { inMemoryStoreBilling } from "../../service/__tests__/in-memory-store-billing";
-import { StoreBillingService } from "../../service/store-billing-service";
+import {
+  inMemoryStoreBilling,
+  storeBillingService,
+} from "../../service/__tests__/in-memory-store-billing";
 import {
   APP_STORE_NOTIFICATIONS_PATH,
   setAppStoreNotificationsRoute,
@@ -23,13 +24,10 @@ let server: http.Server;
 let url: string;
 
 beforeAll(async () => {
-  const storeBilling = new StoreBillingService(
-    store.models,
-    {} as never,
-    new AuthorizationService({ check: async () => false }),
-    { verifier: testVerifier(chain), reader: null },
-    () => new Date(aTransaction().purchaseDate + 60_000),
-  );
+  const storeBilling = storeBillingService(store.models, {
+    appStore: { verifier: testVerifier(chain), reader: null },
+    now: new Date(aTransaction().purchaseDate + 60_000),
+  });
   const router = new Router();
   router.use(restErrorMiddleware());
   setAppStoreNotificationsRoute(router, { services: { storeBilling } });
@@ -60,20 +58,11 @@ const post = (body: unknown) =>
   });
 
 const subscribed = (signer = chain) =>
-  signer.sign({
-    notificationType: "SUBSCRIBED",
-    subtype: "INITIAL_BUY",
-    notificationUUID: "00000000-0000-4000-8000-000000000a01",
-    version: "2.0",
-    signedDate: aTransaction().signedDate,
-    data: {
-      bundleId: "io.beancount.ios",
-      environment: "Sandbox",
-      status: 1,
-      signedTransactionInfo: signer.sign(aTransaction()),
-      signedRenewalInfo: signer.sign(aRenewalInfo()),
-    },
-  });
+  aNotification(
+    signer,
+    { notificationType: "SUBSCRIBED", subtype: "INITIAL_BUY", status: 1 },
+    "00000000-0000-4000-8000-000000000a01",
+  );
 
 describe(`POST ${APP_STORE_NOTIFICATIONS_PATH} (ADR 001 D7)`, () => {
   it("acknowledges a signed notification with 200 once it is stored", async () => {

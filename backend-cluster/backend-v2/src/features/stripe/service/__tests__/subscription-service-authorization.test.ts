@@ -182,15 +182,11 @@ describe("SubscriptionService authorization boundary", () => {
   );
 
   it("covers every billing action in the registry", () => {
-    // Store identifiers and purchases belong to `StoreBillingService`, tested
-    // beside it.
-    const storeActions: readonly string[] = [
-      AUTHORIZATION_ACTIONS.USER_BILLING_STORE_IDENTITY_READ,
-      AUTHORIZATION_ACTIONS.USER_BILLING_STORE_PURCHASE_CONFIRM,
-    ];
+    // `user.billing.store_*` belongs to `StoreBillingService`, tested beside it.
     const registered = Object.values(AUTHORIZATION_ACTIONS).filter(
       (action) =>
-        action.startsWith("user.billing.") && !storeActions.includes(action),
+        action.startsWith("user.billing.") &&
+        !action.startsWith("user.billing.store_"),
     );
     expect(registered.length).toBeGreaterThanOrEqual(9);
     expect(BILLING_CASES.map(({ action }) => action).sort()).toEqual(

@@ -10,7 +10,7 @@ const GRANTING_STATUSES: ReadonlySet<StoreSubscriptionStatus> = new Set([
 ]);
 
 /** A held subscription still renews once its payment recovers. */
-const RENEWING_STATUSES: ReadonlySet<StoreSubscriptionStatus> = new Set([
+export const RENEWING_STATUSES: ReadonlySet<StoreSubscriptionStatus> = new Set([
   ...GRANTING_STATUSES,
   StoreSubscriptionStatus.ON_HOLD,
 ]);

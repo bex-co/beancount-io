@@ -1,6 +1,13 @@
 import type { IModels } from "@/foundation/models/types";
 import type { User } from "@/features/auth/data/user-model/types";
-import type { IBillingIdentityModel } from "../../data/billing-identity-model";
+import {
+  AuthorizationService,
+  type IAuthorizationService,
+} from "@/server/api/authorization";
+import type {
+  BillingIdentity,
+  IBillingIdentityModel,
+} from "../../data/billing-identity-model";
 import type {
   IStoreBillingEventModel,
   StoreBillingEvent,
@@ -10,10 +17,12 @@ import type {
   StorePurchaseKey,
   StoreSubscription,
 } from "../../data/store-subscription-model";
+import {
+  type AppStoreAccess,
+  StoreBillingService,
+} from "../store-billing-service";
 
-type BillingIdentity = Awaited<
-  ReturnType<IBillingIdentityModel["findOrCreate"]>
->;
+type StoreBillingModels = ConstructorParameters<typeof StoreBillingService>[0];
 
 /**
  * The store billing tables in memory, with the semantics the Postgres models
@@ -163,4 +172,28 @@ export function inMemoryStoreBilling(
       });
     },
   };
+}
+
+/**
+ * A `StoreBillingService` over `models`, at a fixed time, with a PDP that
+ * lets each account manage only its own billing.
+ */
+export function storeBillingService(
+  models: StoreBillingModels,
+  options: {
+    appStore: AppStoreAccess;
+    now: Date;
+    authorization?: Pick<IAuthorizationService, "authorizeOrThrow">;
+  },
+): StoreBillingService {
+  return new StoreBillingService(
+    models,
+    {} as never,
+    options.authorization ??
+      new AuthorizationService({
+        check: async ({ user, object }) => user === object,
+      }),
+    options.appStore,
+    () => options.now,
+  );
 }

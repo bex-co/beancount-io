@@ -1,15 +1,16 @@
 import "reflect-metadata";
 import { graphql } from "graphql";
 import { buildSchema } from "type-graphql";
-import { AuthorizationService } from "@/server/api/authorization";
 import type { Identity } from "@/server/api/identity";
 import {
   aTransaction,
   testChain,
   testVerifier,
 } from "../../client/__tests__/app-store-test-chain";
-import { inMemoryStoreBilling } from "../../service/__tests__/in-memory-store-billing";
-import { StoreBillingService } from "../../service/store-billing-service";
+import {
+  inMemoryStoreBilling,
+  storeBillingService,
+} from "../../service/__tests__/in-memory-store-billing";
 import { StoreBillingResolver } from "../store-billing-resolver";
 
 const chain = testChain();
@@ -25,25 +26,11 @@ const schema = buildSchema({
 
 function api() {
   const store = inMemoryStoreBilling({ usr_alice: "alice@example.com" });
-  const billingIdentity = {
-    ...store.models.billingIdentity,
-    findOrCreate: async (_db: unknown, userId: string) => ({
-      userId,
-      appleAppAccountToken: "apple-token",
-      googleObfuscatedAccountId: "google-id",
-      createdAt: new Date(),
-    }),
-  };
   resolver = new StoreBillingResolver(
-    new StoreBillingService(
-      { ...store.models, billingIdentity },
-      {} as never,
-      new AuthorizationService({
-        check: async ({ user, object }) => user === object,
-      }),
-      { verifier: testVerifier(chain), reader: null },
-      () => NOW,
-    ),
+    storeBillingService(store.models, {
+      appStore: { verifier: testVerifier(chain), reader: null },
+      now: NOW,
+    }),
   );
   const run = async (
     source: string,
@@ -93,8 +80,8 @@ describe("Query.storeBillingIdentity (ADR 001 D13)", () => {
 
     expect(result.errors).toBeUndefined();
     expect(result.data?.storeBillingIdentity).toEqual({
-      appleAppAccountToken: "apple-token",
-      googleObfuscatedAccountId: "google-id",
+      appleAppAccountToken: "00000000-0000-4000-8000-000000000100",
+      googleObfuscatedAccountId: "google-usr_alice",
     });
   });
 

@@ -1,5 +1,4 @@
 import { SubscriptionTier } from "@/features/stripe/service/stripe";
-import { AuthorizationService } from "@/server/api/authorization";
 import type { Identity } from "@/server/api/identity";
 import { ErrorCategory } from "@/shared/errors";
 import type { IAppStoreSubscriptionReader } from "../../client/app-store-api";
@@ -19,8 +18,11 @@ import {
   StoreSubscriptionStatus,
 } from "../../data/store-subscription-model";
 import { grantedTier } from "../store-subscription-grant";
-import { maskEmail, StoreBillingService } from "../store-billing-service";
-import { inMemoryStoreBilling } from "./in-memory-store-billing";
+import { maskEmail } from "../store-billing-service";
+import {
+  inMemoryStoreBilling,
+  storeBillingService,
+} from "./in-memory-store-billing";
 
 /** Between the recorded purchase and its first sandbox renewal. */
 const NOW = new Date(aTransaction().purchaseDate + 6 * 60 * 60 * 1000);
@@ -48,18 +50,13 @@ function setup(
     usr_alice: "alice@example.com",
     usr_bob: "bob@example.org",
   });
-  const service = new StoreBillingService(
-    store.models,
-    {} as never,
-    new AuthorizationService({
-      check: async ({ user, object }) => user === object,
-    }),
-    {
+  const service = storeBillingService(store.models, {
+    appStore: {
       verifier: options.verifier ?? testVerifier(chain),
       reader: options.reader ?? null,
     },
-    () => NOW,
-  );
+    now: NOW,
+  });
   const confirm = (identity: Identity, transaction: object = aTransaction()) =>
     service.confirmStorePurchase(identity, {
       provider: StoreProvider.APP_STORE,
@@ -331,24 +328,16 @@ describe("confirmStorePurchase for the App Store (ADR 001 D7, D8, D9)", () => {
       order.push("authorize");
     });
     const verifier = testVerifier(chain);
-    const service = new StoreBillingService(
-      store.models,
-      {} as never,
-      { authorizeOrThrow } as never,
-      {
-        verifier: {
-          ...verifier,
-          transaction: async (signed: string) => {
-            order.push("verify");
-            return verifier.transaction(signed);
-          },
-          renewalInfo: verifier.renewalInfo.bind(verifier),
-          notification: verifier.notification.bind(verifier),
-        },
-        reader: null,
-      },
-      () => NOW,
-    );
+    const transaction = verifier.transaction.bind(verifier);
+    verifier.transaction = async (signed) => {
+      order.push("verify");
+      return transaction(signed);
+    };
+    const service = storeBillingService(store.models, {
+      appStore: { verifier, reader: null },
+      now: NOW,
+      authorization: { authorizeOrThrow } as never,
+    });
 
     await service.confirmStorePurchase(alice, {
       provider: StoreProvider.APP_STORE,

@@ -1,5 +1,4 @@
 import { SubscriptionTier } from "@/features/stripe/service/stripe";
-import { AuthorizationService } from "@/server/api/authorization";
 import { ErrorCategory } from "@/shared/errors";
 import type { IAppStoreSubscriptionReader } from "../../client/app-store-api";
 import {
@@ -7,9 +6,10 @@ import {
   type IAppStoreVerifier,
 } from "../../client/app-store-verifier";
 import {
+  aNotification,
   aRenewalInfo,
   aTransaction,
-  type TestChain,
+  type NotificationFixture,
   testChain,
   testVerifier,
 } from "../../client/__tests__/app-store-test-chain";
@@ -20,8 +20,10 @@ import {
 } from "../../data/store-subscription-model";
 import { APP_STORE_APP_APPLE_ID, APP_STORE_BUNDLE_ID } from "../store-catalog";
 import { grantedTier } from "../store-subscription-grant";
-import { StoreBillingService } from "../store-billing-service";
-import { inMemoryStoreBilling } from "./in-memory-store-billing";
+import {
+  inMemoryStoreBilling,
+  storeBillingService,
+} from "./in-memory-store-billing";
 
 /*
  * App Store Server Notifications V2 (ADR 001 D3, D7, D11).
@@ -53,59 +55,15 @@ const RENEWED = {
 const REFUNDED = PURCHASED + 2 * HOUR;
 const GRACE_ENDS = EXPIRES + 3 * DAY;
 
-interface NotificationFixture {
-  notificationType: string;
-  subtype?: string;
-  /** Apple's subscription status in `data.status`. */
-  status?: number;
-  /** When Apple signed it; the readings inside are signed then too. */
-  signedDate?: number;
-  /** The recorded transaction's changes; null for no transaction. */
-  transaction?: Record<string, unknown> | null;
-  renewal?: Record<string, unknown> | null;
-  /** In place of `data`, for a notification about no subscription. */
-  instead?: Record<string, unknown>;
-}
-
 let delivered = 0;
 
-/** A notification as App Store Connect delivers it: its `signedPayload`. */
-function signedPayload(
-  fixture: NotificationFixture,
-  options: { uuid?: string; signer?: TestChain } = {},
-): string {
-  const signer = options.signer ?? chain;
-  const signedDate = fixture.signedDate ?? PURCHASED + MINUTE;
-  delivered += 1;
-  const data = fixture.instead
-    ? undefined
-    : {
-        appAppleId: APP_STORE_APP_APPLE_ID,
-        bundleId: APP_STORE_BUNDLE_ID,
-        bundleVersion: "1.20261210.1",
-        environment: "Sandbox",
-        status: fixture.status,
-        signedTransactionInfo:
-          fixture.transaction === null
-            ? undefined
-            : signer.sign(aTransaction({ signedDate, ...fixture.transaction })),
-        signedRenewalInfo:
-          fixture.renewal === null || fixture.transaction === null
-            ? undefined
-            : signer.sign(aRenewalInfo({ signedDate, ...fixture.renewal })),
-      };
-  return signer.sign({
-    notificationType: fixture.notificationType,
-    subtype: fixture.subtype,
-    notificationUUID:
-      options.uuid ??
-      `00000000-0000-4000-8000-${String(delivered).padStart(12, "0")}`,
-    version: "2.0",
-    signedDate,
-    data,
-    ...fixture.instead,
-  });
-}
+/** Each delivery its own notificationUUID, unless it is a redelivery. */
+const signedPayload = (fixture: NotificationFixture, signer = chain) =>
+  aNotification(
+    signer,
+    fixture,
+    `00000000-0000-4000-8000-${String(++delivered).padStart(12, "0")}`,
+  );
 
 function setup(
   options: {
@@ -114,18 +72,13 @@ function setup(
   } = {},
 ) {
   const store = inMemoryStoreBilling({ usr_alice: "alice@example.com" });
-  const service = new StoreBillingService(
-    store.models,
-    {} as never,
-    new AuthorizationService({
-      check: async ({ user, object }) => user === object,
-    }),
-    {
+  const service = storeBillingService(store.models, {
+    appStore: {
       verifier: options.verifier ?? testVerifier(chain),
       reader: options.reader ?? null,
     },
-    () => NOW,
-  );
+    now: NOW,
+  });
   const notify = (payload: string) =>
     service.handleAppStoreNotification(payload);
   return { store, service, notify };
@@ -987,13 +940,11 @@ describe("unsigned and forged notifications (ADR 001 D7)", () => {
     ["a payload that is not a JWS", "not-a-signed-payload"],
     [
       "a notification signed by another chain",
-      signedPayload(subscribed, { signer: testChain() }),
+      signedPayload(subscribed, testChain()),
     ],
     [
       "a chain whose intermediate is not Apple's",
-      signedPayload(subscribed, {
-        signer: testChain({ plainIntermediate: true }),
-      }),
+      signedPayload(subscribed, testChain({ plainIntermediate: true })),
     ],
     [
       "a tampered notification",

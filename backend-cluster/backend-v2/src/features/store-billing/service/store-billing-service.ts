@@ -20,8 +20,12 @@ import type {
   AppStoreSubscriptionRead,
   IAppStoreSubscriptionReader,
 } from "../client/app-store-api";
-import type { ResponseBodyV2DecodedPayload } from "@apple/app-store-server-library";
 import {
+  APIException,
+  type ResponseBodyV2DecodedPayload,
+} from "@apple/app-store-server-library";
+import {
+  type AppStoreRenewalInfo,
   type AppStoreTransaction,
   AppStoreVerificationError,
   type IAppStoreVerifier,
@@ -35,10 +39,7 @@ import {
 import { type AppStoreReading, appStoreState } from "./app-store-state";
 import { grantedTier } from "./store-subscription-grant";
 
-export {
-  StoreEnvironment,
-  StoreProvider,
-} from "../data/store-subscription-model";
+export { StoreProvider } from "../data/store-subscription-model";
 
 const storeBillingLogger = logger.child({ module: "store-billing" });
 
@@ -175,16 +176,36 @@ export class StoreBillingService implements IStoreBillingService {
       );
     }
 
-    const { environment, payload: transaction } = await this.verified(() =>
-      this.appStore.verifier.transaction(signed),
+    return this.refusingUnsigned("signedTransaction", () =>
+      this.confirmAppStorePurchase(identity, signed),
     );
+  }
+
+  public async handleAppStoreNotification(
+    signedPayload: string | undefined,
+  ): Promise<void> {
+    const signed = signedPayload?.trim();
+    if (!signed) {
+      throw new BadUserInputError(
+        "An App Store notification needs its signedPayload.",
+        "signedPayload",
+      );
+    }
+    await this.refusingUnsigned("signedPayload", () =>
+      this.processAppStoreNotification(signed),
+    );
+  }
+
+  private async confirmAppStorePurchase(
+    identity: Identity,
+    signed: string,
+  ): Promise<StorePurchaseView> {
+    const { environment, payload: transaction } =
+      await this.appStore.verifier.transaction(signed);
     // The token StoreKit carried names the account that bought (D4).
-    const token = transaction.appAccountToken;
-    const buyer = token
-      ? await this.models.billingIdentity.findByAppleToken(this.db, token)
-      : null;
-    if (buyer && buyer.userId !== identity.userId) {
-      throw await this.ownedElsewhere(buyer.userId);
+    const buyer = await this.tokenOwner(transaction.appAccountToken);
+    if (buyer && buyer !== identity.userId) {
+      throw await this.ownedElsewhere(buyer);
     }
 
     const state = appStoreState(
@@ -196,7 +217,7 @@ export class StoreBillingService implements IStoreBillingService {
       }),
       this.now(),
     );
-    if (state.tier === null || state.externalId === "") {
+    if (!state) {
       throw new BadUserInputError(
         "This App Store product does not sell a Beancount plan.",
         "signedTransaction",
@@ -240,20 +261,9 @@ export class StoreBillingService implements IStoreBillingService {
     return this.view(row);
   }
 
-  public async handleAppStoreNotification(
-    signedPayload: string | undefined,
-  ): Promise<void> {
-    const signed = signedPayload?.trim();
-    if (!signed) {
-      throw new BadUserInputError(
-        "An App Store notification needs its signedPayload.",
-        "signedPayload",
-      );
-    }
-    const { environment, payload: notification } = await this.verified(
-      () => this.appStore.verifier.notification(signed),
-      "signedPayload",
-    );
+  private async processAppStoreNotification(signed: string): Promise<void> {
+    const { environment, payload: notification } =
+      await this.appStore.verifier.notification(signed);
     if (!notification.notificationUUID) {
       throw new BadUserInputError(
         "This App Store notification has no notificationUUID.",
@@ -261,19 +271,14 @@ export class StoreBillingService implements IStoreBillingService {
       );
     }
     const inHand = await this.notificationReading(environment, notification);
-    const { event, isNew } = await this.models.storeBillingEvent.record(
-      this.db,
-      {
-        provider: StoreProvider.APP_STORE,
-        environment,
-        externalEventId: notification.notificationUUID,
-        payload: redactedNotification(
-          notification,
-          inHand?.transaction ?? null,
-        ),
-      },
-    );
-    if (!isNew && event.processedAt) return;
+    const { event } = await this.models.storeBillingEvent.record(this.db, {
+      provider: StoreProvider.APP_STORE,
+      environment,
+      externalEventId: notification.notificationUUID,
+      payload: redactedNotification(notification, inHand?.transaction ?? null),
+    });
+    // A new event is never processed yet; this is a redelivery.
+    if (event.processedAt) return;
 
     const outcome = {
       notificationType: notification.notificationType,
@@ -290,14 +295,15 @@ export class StoreBillingService implements IStoreBillingService {
         status: row?.status ?? null,
       });
     } catch (error) {
+      const errorType = redactedError(error);
       await this.models.storeBillingEvent.markFailed(
         this.db,
         event.id,
-        redactedError(error),
+        errorType,
       );
       storeBillingLogger.warn("App Store notification failed", {
         ...outcome,
-        errorType: redactedError(error),
+        errorType,
       });
       throw error;
     }
@@ -315,27 +321,18 @@ export class StoreBillingService implements IStoreBillingService {
     const data = notification.data;
     const signedTransaction = data?.signedTransactionInfo;
     if (!signedTransaction) return null;
-    const transaction = await this.verified(
-      () => this.appStore.verifier.transaction(signedTransaction),
-      "signedPayload",
-    );
+    const transaction =
+      await this.appStore.verifier.transaction(signedTransaction);
     if (transaction.environment !== environment) {
       throw new BadUserInputError(
         "This App Store notification mixes sandbox and production data.",
         "signedPayload",
       );
     }
-    const signedRenewal = data.signedRenewalInfo;
-    const renewal = signedRenewal
-      ? await this.verified(
-          () => this.appStore.verifier.renewalInfo(signedRenewal, environment),
-          "signedPayload",
-        )
-      : null;
     return {
       environment,
       transaction: transaction.payload,
-      renewal,
+      renewal: await this.renewalInfo(data.signedRenewalInfo, environment),
       status: typeof data.status === "number" ? data.status : null,
     };
   }
@@ -352,14 +349,10 @@ export class StoreBillingService implements IStoreBillingService {
     const reading = await this.current(inHand);
     const state = appStoreState(reading, this.now());
     // Nothing outside the catalog grants a plan, so nothing is stored.
-    if (state.tier === null || state.externalId === "") return null;
-    const token = reading.transaction.appAccountToken;
-    const owner = token
-      ? await this.models.billingIdentity.findByAppleToken(this.db, token)
-      : null;
+    if (!state) return null;
     return this.models.storeSubscription.upsert(this.db, {
       ...state,
-      userId: owner?.userId ?? null,
+      userId: await this.tokenOwner(reading.transaction.appAccountToken),
     });
   }
 
@@ -383,19 +376,19 @@ export class StoreBillingService implements IStoreBillingService {
       storeBillingLogger.warn(
         "App Store Server API read failed; using the signed transaction",
         {
-          errorType: error instanceof Error ? error.name : typeof error,
-          httpStatusCode: (error as { httpStatusCode?: unknown })
-            ?.httpStatusCode,
-          apiError: (error as { apiError?: unknown })?.apiError,
+          errorType: redactedError(error),
+          ...(error instanceof APIException && {
+            httpStatusCode: error.httpStatusCode,
+            apiError: error.apiError,
+          }),
         },
       );
       return inHand;
     }
     if (!read) return inHand;
 
-    const { signedTransactionInfo, signedRenewalInfo } = read;
-    const latest = await this.verified(() =>
-      this.appStore.verifier.transaction(signedTransactionInfo),
+    const latest = await this.appStore.verifier.transaction(
+      read.signedTransactionInfo,
     );
     if (
       latest.environment !== environment ||
@@ -403,26 +396,44 @@ export class StoreBillingService implements IStoreBillingService {
     ) {
       return inHand;
     }
-    const renewal = signedRenewalInfo
-      ? await this.verified(() =>
-          this.appStore.verifier.renewalInfo(signedRenewalInfo, environment),
-        )
-      : null;
     return {
       environment,
       transaction: latest.payload,
-      renewal,
+      renewal: await this.renewalInfo(read.signedRenewalInfo, environment),
       status: read.status,
     };
   }
 
-  /** Apple's verification, refused as the caller's input when it fails. */
-  private async verified<T>(
-    verify: () => Promise<T>,
-    field: "signedTransaction" | "signedPayload" = "signedTransaction",
+  private async renewalInfo(
+    signed: string | null | undefined,
+    environment: StoreEnvironment,
+  ): Promise<AppStoreRenewalInfo | null> {
+    return signed
+      ? this.appStore.verifier.renewalInfo(signed, environment)
+      : null;
+  }
+
+  /** The account a StoreKit `appAccountToken` names, or null for none. */
+  private async tokenOwner(token: string | undefined): Promise<string | null> {
+    if (!token) return null;
+    const owner = await this.models.billingIdentity.findByAppleToken(
+      this.db,
+      token,
+    );
+    return owner?.userId ?? null;
+  }
+
+  /**
+   * Apple's verification failure, refused as the caller's input that carried
+   * the data, or as a retryable outage when only Apple's revocation check
+   * could not be reached.
+   */
+  private async refusingUnsigned<T>(
+    field: "signedTransaction" | "signedPayload",
+    run: () => Promise<T>,
   ): Promise<T> {
     try {
-      return await verify();
+      return await run();
     } catch (error) {
       if (!(error instanceof AppStoreVerificationError)) throw error;
       if (error.retryable) {
