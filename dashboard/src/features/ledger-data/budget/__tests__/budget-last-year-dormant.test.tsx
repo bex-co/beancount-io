@@ -30,13 +30,23 @@ import {
   GetLedgerJournalDocument,
 } from "@/graphql/definitions";
 import { en } from "@/i18n/locales";
+import {
+  END_OF_YEAR,
+  type FiscalYearEnd,
+} from "@/common/lib/fava-options/fiscal-year";
 import LedgerBudgetPage from "../index";
 import type { BudgetEntry } from "../types";
 
 vi.unmock("@/common/hooks/use-translations");
 vi.unmock("react-i18next");
 
-const { query } = vi.hoisted(() => ({ query: vi.fn() }));
+const { query, fiscal } = vi.hoisted(() => ({
+  query: vi.fn(),
+  fiscal: { yearEnd: undefined as FiscalYearEnd | undefined },
+}));
+vi.mock("@/common/hooks/use-fiscal-year-end", () => ({
+  useFiscalYearEnd: () => fiscal.yearEnd ?? END_OF_YEAR,
+}));
 vi.mock("@apollo/client/react", () => ({
   useQuery: query,
   useApolloClient: () => ({ query: vi.fn() }),
@@ -138,6 +148,7 @@ beforeEach(async () => {
     resources: { en: { translation: en } },
     interpolation: { escapeValue: false, prefix: "{", suffix: "}" },
   });
+  fiscal.yearEnd = undefined;
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(2026, 10, 27, 12));
 });
@@ -332,6 +343,42 @@ describe("Budget on the last day of a live period (w5/1510)", () => {
       for (const reading of [row, card]) {
         expect(reading).toContain(period);
         expect(reading).toContain(verdict);
+      }
+    },
+  );
+});
+
+// The w5/1497 fiscal fixture on its QA ledger, whose entries end on
+// 2026-08-29: mobile's Budget card and Home panel read it the same way, from
+// the same cases (w23-routine/315).
+describe("Budget's fiscal year still running (w23-routine/315)", () => {
+  it.each([
+    ["3600.00", "In progress", "17%"],
+    ["21600.01", "Above target", "100%"],
+  ])(
+    "shows FY2027 rent with an actual of %s as %s, %s",
+    async (actual, verdict, share) => {
+      vi.setSystemTime(new Date(2026, 11, 9, 17, 30));
+      fiscal.yearEnd = { month: 6, day: 30 };
+      ledger = {
+        dataThrough: "2026-08-29",
+        budget: budgetEntry(
+          "Expenses:Housing:Rent",
+          "2026-01-01",
+          "21600.00",
+          "fiscal_year",
+        ),
+        bucketEnds: ["2026-06-30", "2026-12-09"],
+        spent: { "2026-12-09": actual },
+      };
+      await mountPage();
+      const { row, card } = await summaryAfterChoosing("This year");
+
+      for (const reading of [row, card]) {
+        expect(reading).toContain("FY2027");
+        expect(reading).toContain("21,600.00 USD");
+        expect(reading).toContain(verdict);
+        expect(reading).toContain(share);
       }
     },
   );
