@@ -6,27 +6,57 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // `layout()` measures the box, automatic layout resizes it later.
 let layoutHeight = 5;
 let boxHeight = 813;
+let scrollHeight = 2_500;
+let scrollTop = 0;
+let editorNode: HTMLDivElement;
 const layoutListeners = new Set<() => void>();
+const contentSizeListeners = new Set<
+  (event: { contentHeightChanged: boolean }) => void
+>();
+const cursorListeners = new Set<() => void>();
 function resize(height: number) {
   if (height === layoutHeight) return;
   layoutHeight = height;
   layoutListeners.forEach((listener) => listener());
+}
+function growContent(height: number) {
+  scrollHeight = height;
+  contentSizeListeners.forEach((listener) =>
+    listener({ contentHeightChanged: true }),
+  );
 }
 // The height each centring ran at: a line centred in a 5px view sits at the
 // top, and a later resize keeps it there.
 const centredAt: number[] = [];
 
 const editor = {
-  revealLine: vi.fn(),
+  revealLine: vi.fn(() => {
+    scrollTop = scrollHeight - layoutHeight;
+  }),
+  getScrollHeight: () => scrollHeight,
+  setScrollTop: vi.fn((top: number) => {
+    scrollTop = Math.min(top, scrollHeight - layoutHeight);
+  }),
   revealLineInCenter: vi.fn(() => {
     centredAt.push(layoutHeight);
   }),
   setPosition: vi.fn(),
+  restoreViewState: vi.fn(),
   focus: vi.fn(),
   layout: vi.fn(() => resize(boxHeight)),
   onDidLayoutChange: vi.fn((listener: () => void) => {
     layoutListeners.add(listener);
     return { dispose: () => layoutListeners.delete(listener) };
+  }),
+  onDidContentSizeChange: vi.fn(
+    (listener: (event: { contentHeightChanged: boolean }) => void) => {
+      contentSizeListeners.add(listener);
+      return { dispose: () => contentSizeListeners.delete(listener) };
+    },
+  ),
+  onDidChangeCursorPosition: vi.fn((listener: () => void) => {
+    cursorListeners.add(listener);
+    return { dispose: () => cursorListeners.delete(listener) };
   }),
   getLayoutInfo: () => ({ height: layoutHeight, viewportColumn: 80 }),
   deltaDecorations: vi.fn((_old: string[], next: unknown[]) =>
@@ -36,7 +66,7 @@ const editor = {
   onDidCompositionStart: vi.fn(),
   onDidCompositionEnd: vi.fn(),
   getVisibleRanges: vi.fn(() => []),
-  getDomNode: vi.fn(() => null),
+  getDomNode: vi.fn(() => editorNode),
   getModel: vi.fn(() => ({
     getLineCount: () => 120,
     getLineMaxColumn: () => 1,
@@ -85,7 +115,12 @@ describe("TextEditor initial scroll", () => {
     vi.clearAllMocks();
     layoutHeight = 5;
     boxHeight = 813;
+    scrollHeight = 2_500;
+    scrollTop = 0;
+    editorNode = document.createElement("div");
     layoutListeners.clear();
+    contentSizeListeners.clear();
+    cursorListeners.clear();
     centredAt.length = 0;
   });
 
@@ -96,6 +131,70 @@ describe("TextEditor initial scroll", () => {
       expect(editor.revealLine).toHaveBeenCalledWith(120);
     },
   );
+
+  it("keeps the last line visible after the read-only file wraps again", async () => {
+    render(<TextEditor content="" filename="main.bean" readOnly />);
+    expect(scrollTop).toBe(1_687);
+
+    act(() => growContent(3_100));
+    await waitFor(() => expect(scrollTop).toBe(2_287));
+    expect(editor.focus).not.toHaveBeenCalled();
+
+    act(() => resize(700));
+    await waitFor(() => expect(scrollTop).toBe(2_400));
+  });
+
+  it.each(["wheel", "cursor"])(
+    "lets the reader move away from the last line with %s",
+    async (interaction) => {
+      render(<TextEditor content="" filename="main.bean" readOnly />);
+
+      act(() => {
+        growContent(3_100);
+        if (interaction === "wheel")
+          editorNode.dispatchEvent(new Event("wheel"));
+        else cursorListeners.forEach((listener) => listener());
+        scrollTop = 1_000;
+      });
+      await act(
+        () =>
+          new Promise<void>((resolve) =>
+            requestAnimationFrame(() => resolve()),
+          ),
+      );
+      expect(scrollTop).toBe(1_000);
+    },
+  );
+
+  it("keeps the saved view when the file wraps again", async () => {
+    const saved = {
+      cursorState: [],
+      viewState: {
+        scrollLeft: 0,
+        firstPosition: { lineNumber: 42, column: 1 },
+        firstPositionDeltaTop: 0,
+      },
+      contributionsState: {},
+    };
+    render(
+      <TextEditor
+        content=""
+        filename="main.bean"
+        readOnly
+        viewState={{ read: () => saved, write: vi.fn() }}
+      />,
+    );
+    expect(editor.restoreViewState).toHaveBeenCalledWith(saved);
+    expect(editor.revealLine).not.toHaveBeenCalled();
+
+    await act(async () => {
+      growContent(3_100);
+      await new Promise<void>((resolve) =>
+        requestAnimationFrame(() => resolve()),
+      );
+    });
+    expect(editor.setScrollTop).not.toHaveBeenCalled();
+  });
 
   it.each(["README.md", "importers/config.py", "notes.txt"])(
     "opens %s at line 1",

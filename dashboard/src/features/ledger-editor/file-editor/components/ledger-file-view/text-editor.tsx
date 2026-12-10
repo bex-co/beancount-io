@@ -85,6 +85,44 @@ function showLine(
   ]);
 }
 
+function pinInitialEnd(editor: monaco.editor.IStandaloneCodeEditor) {
+  const domNode = editor.getDomNode();
+  const interactions = ["wheel", "pointerdown", "keydown"] as const;
+  let frame: number | undefined;
+
+  const revealEnd = () => {
+    if (frame !== undefined) return;
+    frame = requestAnimationFrame(() => {
+      frame = undefined;
+      // Monaco clamps the position to the bottom, including a wrapped last line.
+      editor.setScrollTop(editor.getScrollHeight());
+    });
+  };
+  const stop = () => {
+    if (frame !== undefined) cancelAnimationFrame(frame);
+    frame = undefined;
+    for (const listener of listeners) listener?.dispose();
+    for (const event of interactions)
+      domNode?.removeEventListener(event, stop, true);
+  };
+  const listeners = [
+    editor.onDidLayoutChange?.(revealEnd),
+    editor.onDidContentSizeChange?.(({ contentHeightChanged }) => {
+      if (contentHeightChanged) revealEnd();
+    }),
+    editor.onDidChangeCursorPosition?.(stop),
+    editor.onDidChangeModelContent?.(stop),
+    editor.onDidChangeModel?.(stop),
+    editor.onDidDispose?.(stop),
+  ];
+  // A scroll event can also come from Monaco moving the viewport during reflow.
+  // Capture the reader's input before Monaco handles the gesture or key.
+  for (const event of interactions) {
+    domNode?.addEventListener(event, stop, { capture: true, passive: true });
+  }
+  return { dispose: stop };
+}
+
 export const TextEditor = ({
   content,
   filename,
@@ -115,6 +153,7 @@ export const TextEditor = ({
   const [shown, setShown] = useState(false);
   const focusWhenShownRef = useRef(false);
   const isProgrammaticScrollRef = useRef(false);
+  const initialEndRef = useRef<monaco.IDisposable | null>(null);
 
   const language = getFileLanguage(filename);
   const theme = useBeancountEditorTheme();
@@ -308,6 +347,7 @@ export const TextEditor = ({
           lineNumber: lastLine,
           column: model.getLineMaxColumn(lastLine),
         });
+        initialEndRef.current = pinInitialEnd(editor);
         if (!readOnly) focusWhenShownRef.current = autoFocus;
       }
     } else if (!readOnly) {
@@ -333,6 +373,8 @@ export const TextEditor = ({
     if (!editor || !monacoApi || lineNumber === shownLineRef.current) return;
     shownLineRef.current = lineNumber;
     if (!lineNumber || lineNumber <= 0) return;
+    initialEndRef.current?.dispose();
+    initialEndRef.current = null;
     decorationsRef.current = showLine(
       editor,
       monacoApi,
