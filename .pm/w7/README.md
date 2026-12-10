@@ -7,7 +7,7 @@
 - [x] **m1** — [Plan limits resolve from Stripe and store subscriptions alike](./done/m1/README.md) (10 tasks) ← ADR 001 implementation via `/pm` 2026-11-01
 - [x] **m2** — [Store products, notifications, and release-gate decisions are in place](./done/m2/README.md) (8 tasks) ← ADR 001 implementation via `/pm` 2026-11-01
 - [x] **m3** — [App Store purchases verify and stay current on the backend](./done/m3/README.md) (7 tasks) ← ADR 001 implementation via `/pm` 2026-11-01
-- [ ] **m4** — [Google Play purchases verify, acknowledge, and stay current on the backend](./m4/README.md) (6 tasks; 4 done) ← ADR 001 implementation via `/pm` 2026-11-01
+- [ ] **m4** — [Google Play purchases verify, acknowledge, and stay current on the backend](./m4/README.md) (6 tasks; 5 done) ← ADR 001 implementation via `/pm` 2026-11-01
 - [ ] **m5** — [Store subscriptions reconcile on a schedule and support can see them](./blocked/m5/README.md) (8 tasks) ← ADR 001 implementation via `/pm` 2026-11-01 — **blocked:** m3 and m4
 - [ ] **m6** — [The web dashboard shows each billing source and sends plan changes to their home](./blocked/m6/README.md) (10 tasks) ← ADR 001 implementation via `/pm` 2026-11-01 — **blocked:** the browser check across billing sources
 - [ ] **m7** — [The apps show the plan, its billing source, and limit refusals that say whose plan it is](./blocked/m7/README.md) (9 tasks) ← ADR 001 implementation via `/pm` 2026-11-01 — **blocked:** authenticated Commodities check and m3/t004
