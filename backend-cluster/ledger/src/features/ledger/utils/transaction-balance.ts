@@ -299,17 +299,8 @@ export function checkTransactionBalance(
         },
       };
     }
-    if (residuals.length > 1) {
-      return {
-        ok: false,
-        value: {
-          kind: "uninterpolatable",
-          message: `cannot interpolate one omitted amount across multiple currencies (${residuals.map((residual) => residual.currency).join(", ")})`,
-        },
-      };
-    }
-    // Exactly one currency is off: the omitted amount is its negation, so the
-    // transaction balances by construction. Nothing further to check.
+    // The engine fills the omitted posting with the negation of each currency's
+    // residual. Leave its units out of the text and let projection check booking.
     return { ok: true, value: { residuals: [] } };
   }
 

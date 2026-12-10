@@ -197,6 +197,54 @@ describe("bulk entries refuse a write that adds ledger errors", () => {
     expect(baselineReads).toBe(1);
   });
 
+  it("previews and commits the same elided posting across currencies", async () => {
+    mainContent = [
+      'option "operating_currency" "USD"',
+      "2026-01-01 open Expenses:Food:Restaurant",
+      "2026-01-01 open Expenses:Food:Coffee",
+      "2026-01-01 open Assets:US:BofA",
+      "",
+    ].join("\n");
+    const entries = [
+      {
+        type: "transaction",
+        item: {
+          date: "2026-10-17",
+          flag: "*",
+          narration: "Multi-currency opening",
+          postings: [
+            {
+              account: "Expenses:Food:Restaurant",
+              units: { number: "10", currency: "EUR" },
+            },
+            {
+              account: "Expenses:Food:Coffee",
+              units: { number: "5", currency: "GBP" },
+            },
+            { account: "Assets:US:BofA" },
+          ],
+        },
+      },
+    ];
+    const preview = await post({ entries, dryRun: true, allowInvalid: true });
+    const previewBody = (await preview.json()) as Record<string, any>;
+    expect(preview.status).toBe(200);
+    expect(previewBody.data.new_errors).toEqual([]);
+    expect(committed).toEqual([]);
+    const previewText = previewBody.data.preview[0].text;
+    expect(previewText.split("\n")).toContain("  Assets:US:BofA");
+
+    const commit = await post({ entries });
+    const commitBody = (await commit.json()) as Record<string, any>;
+    expect(commit.status).toBe(200);
+    expect(commitBody.data.new_errors).toEqual(previewBody.data.new_errors);
+    expect(committed).toHaveLength(1);
+    expect(committed[0].files[0].path).toBe("main.bean");
+    expect(fromB64(committed[0].files[0].content).endsWith(previewText)).toBe(
+      true,
+    );
+  });
+
   // w31-routine/400: the check reads the file without its byte-order mark, as the
   // load does; the bytes committed keep it.
   it("keeps a marked file's byte-order mark in the bytes it commits", async () => {

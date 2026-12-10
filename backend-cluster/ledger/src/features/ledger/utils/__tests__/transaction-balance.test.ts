@@ -343,14 +343,13 @@ describe("checkTransactionBalance", () => {
     ).toEqual({ ok: true, value: { residuals: [] } });
   });
 
-  it("refuses an elided posting across multiple currencies", () => {
+  it("accepts one elided posting across multiple currencies", () => {
     const check = checkTransactionBalance([
       posting("Expenses:Food", "10.00"),
       { account: "Assets:Cash", units: { number: "-5.00", currency: "EUR" } },
       posting("Equity:Open"),
     ]);
-    expect(check.ok).toBe(false);
-    if (!check.ok) expect(check.value.kind).toBe("uninterpolatable");
+    expect(check).toEqual({ ok: true, value: { residuals: [] } });
   });
 
   it("computes multi-currency residuals exactly", () => {
