@@ -1,10 +1,16 @@
 import { CombinedGraphQLErrors } from "@apollo/client/errors";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { hardNavigate } from "@/common/lib/navigation/hard-navigate";
 import {
   buildUnauthenticatedLoginHref,
+  handleSignedOutSession,
   shouldRedirectForUnauthenticatedError,
   locationAsNext,
 } from "../auth-error-link";
+
+vi.mock("@/common/lib/navigation/hard-navigate", () => ({
+  hardNavigate: vi.fn(),
+}));
 
 function graphQLError(code: string): CombinedGraphQLErrors {
   return new CombinedGraphQLErrors({
@@ -67,6 +73,10 @@ describe("buildUnauthenticatedLoginHref", () => {
     );
   });
 
+  it("sends a reader with no destination to the bare sign-in page", () => {
+    expect(buildUnauthenticatedLoginHref(undefined)).toBe("/auth/login");
+  });
+
   it("preserves Ask search so login return keeps question and mode", () => {
     const next =
       "/ledger/open_ledger/example/ask?mode=sandbox&q=qa-20260908-login-context+%2B+%E9%9B%B6+%26+savings&lang=en";
@@ -107,5 +117,43 @@ describe("locationAsNext", () => {
   it("falls back to the root rather than repairing something hostile", () => {
     expect(at("//evil.example/path")).toBe("/");
     expect(at("/%2509/evil.example")).toBe("/");
+  });
+
+  // A browser that drops the session cookie answered a right password with
+  // /auth/login?next=%2Fauth%2Flogin%3Flang%3Den and an empty form (w5/1536).
+  it.each(["/auth/login", "/auth/login/", "/auth/sign-up", "/auth/logout"])(
+    "never makes the sign-in page %s its own destination",
+    (pathname) => {
+      expect(at(pathname, "?lang=en")).toBeUndefined();
+    },
+  );
+
+  it("keeps the destination a sign-in page was carrying", () => {
+    expect(
+      at(
+        "/auth/login",
+        "?next=%2Fledger%2Falice%2Fbooks%3Ftime%3D2016&lang=en",
+      ),
+    ).toBe("/ledger/alice/books?time=2016");
+  });
+
+  it("drops a carried destination that is itself a sign-in page or hostile", () => {
+    expect(at("/auth/login", "?next=%2Fauth%2Flogin%3Flang%3Den")).toBe(
+      undefined,
+    );
+    expect(at("/auth/login", "?next=%2F%2Fevil.example")).toBeUndefined();
+  });
+
+  it("still returns to pages under /auth/ that are destinations", () => {
+    expect(at("/auth/login/device")).toBe("/auth/login/device");
+    expect(at("/auth/welcome")).toBe("/auth/welcome");
+  });
+});
+
+describe("handleSignedOutSession", () => {
+  it("sends a refused session on the sign-in page to the bare sign-in page", () => {
+    window.history.replaceState(null, "", "/auth/login?lang=en");
+    handleSignedOutSession();
+    expect(hardNavigate).toHaveBeenCalledExactlyOnceWith("/auth/login");
   });
 });

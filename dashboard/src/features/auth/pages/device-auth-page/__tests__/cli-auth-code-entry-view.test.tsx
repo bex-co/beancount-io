@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CombinedGraphQLErrors } from "@apollo/client/errors";
@@ -356,5 +356,93 @@ describe("CliAuthCodeEntryView", () => {
     expect(
       screen.getByText("Enter the 8-character code shown in your terminal."),
     ).toBeInTheDocument();
+  });
+});
+
+/**
+ * An input method (pinyin, romaji, Korean) sends its whole composing text on
+ * every keystroke and commits it at the end. These replay what Chromium's
+ * field holds at each step (w5/1556): the IME inserts at the caret and the
+ * page must leave that text alone until the composition ends.
+ */
+describe("CliAuthCodeEntryView under an input method", () => {
+  function compose(
+    input: HTMLInputElement,
+    steps: string[],
+    { at = input.value.length } = {},
+  ) {
+    const before = input.value.slice(0, at);
+    const after = input.value.slice(at);
+    fireEvent.compositionStart(input);
+    for (const text of steps) {
+      const caret = before.length + text.length;
+      fireEvent.input(input, {
+        target: {
+          value: before + text + after,
+          selectionStart: caret,
+          selectionEnd: caret,
+        },
+        isComposing: true,
+      });
+      // The value is what the IME wrote, not a reformatted code.
+      expect(input).toHaveValue(before + text + after);
+    }
+    fireEvent.compositionEnd(input);
+  }
+
+  it("enters a composed code once, when the composition ends", () => {
+    const { onSubmit, input } = renderView();
+    act(() => input.focus());
+
+    compose(input, ["a", "ab", "abc"]);
+
+    expect(input).toHaveValue("ABC");
+    expect(input.selectionStart).toBe(3);
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("inserts composed text at the caret and keeps the caret after it", async () => {
+    const { onSubmit, user, input } = renderView();
+    await user.type(input, "abcde");
+    expect(input).toHaveValue("ABCD-E");
+
+    compose(input, ["x", "xy"], { at: 2 });
+
+    expect(input).toHaveValue("ABXY-CDE");
+    expect(input.selectionStart).toBe(4);
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it.each(["compositionend-last", "input-last"])(
+    "continues with the code only after the composition that completes it (%s)",
+    async (end) => {
+      const { onSubmit, user, input } = renderView();
+      await user.type(input, "abcdef");
+
+      fireEvent.compositionStart(input);
+      for (const text of ["g", "gh"]) {
+        fireEvent.input(input, {
+          target: { value: `ABCD-EF${text}` },
+          isComposing: true,
+        });
+      }
+      expect(onSubmit).not.toHaveBeenCalled();
+
+      fireEvent.compositionEnd(input);
+      if (end === "input-last") {
+        // Safari reports the commit as one more input event, not composing.
+        fireEvent.input(input, { target: { value: input.value } });
+      }
+      expect(onSubmit).toHaveBeenCalledExactlyOnceWith("ABCD-EFGH");
+    },
+  );
+
+  it("reads full-width letters an input method commits as the code", () => {
+    const { input } = renderView();
+    act(() => input.focus());
+
+    compose(input, ["ａ", "ａｂ", "ａｂｃ"]);
+
+    expect(input).toHaveValue("ABC");
   });
 });

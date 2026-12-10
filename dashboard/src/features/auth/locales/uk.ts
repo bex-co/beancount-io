@@ -199,6 +199,27 @@ const ukAuth: Record<string, TranslationEntry> = {
     message: "Неправильна електронна адреса або пароль.",
     description: "Error title when login fails",
   },
+  "auth.loginBlocked": {
+    message:
+      "Цей обліковий запис заблоковано. Якщо ви вважаєте, що це помилка, зверніться до підтримки Beancount.io.",
+    description:
+      "Sign-in error for a blocked account on the managed service; a support link follows",
+  },
+  "auth.loginBlockedSelfHosted": {
+    message:
+      "Цей обліковий запис заблоковано. Якщо ви вважаєте, що це помилка, зверніться до людини, яка обслуговує цей сервер.",
+    description: "Sign-in error for a blocked account on a self-hosted server",
+  },
+  "auth.contactSupport": {
+    message: "Звернутися до підтримки",
+    description: "Support link after the blocked-account sign-in error",
+  },
+  "auth.cookiesBlocked": {
+    message:
+      "Ваш браузер блокує файли cookie для {site}, тому сеанс не може зберегтися. Дозвольте файли cookie для цього сайту в налаштуваннях браузера й увійдіть знову.",
+    description:
+      "Sign-in error when the browser refuses cookies; {site} is the host name",
+  },
   "auth.loginRateLimited": {
     message:
       "Забагато спроб входу. Зачекайте кілька хвилин і спробуйте ще раз або скиньте пароль.",

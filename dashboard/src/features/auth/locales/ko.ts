@@ -178,6 +178,27 @@ const koAuth: Record<string, TranslationEntry> = {
     message: "이메일 주소 또는 비밀번호가 올바르지 않습니다.",
     description: "Error title when login fails",
   },
+  "auth.loginBlocked": {
+    message:
+      "이 계정은 차단되었습니다. 잘못된 조치라고 생각되면 Beancount.io 지원팀에 문의하세요.",
+    description:
+      "Sign-in error for a blocked account on the managed service; a support link follows",
+  },
+  "auth.loginBlockedSelfHosted": {
+    message:
+      "이 계정은 차단되었습니다. 잘못된 조치라고 생각되면 이 서버를 운영하는 사람에게 문의하세요.",
+    description: "Sign-in error for a blocked account on a self-hosted server",
+  },
+  "auth.contactSupport": {
+    message: "지원팀에 문의",
+    description: "Support link after the blocked-account sign-in error",
+  },
+  "auth.cookiesBlocked": {
+    message:
+      "브라우저가 {site}의 쿠키를 차단하고 있어 로그인 상태를 유지할 수 없습니다. 브라우저 설정에서 이 사이트의 쿠키를 허용한 후 다시 로그인하세요.",
+    description:
+      "Sign-in error when the browser refuses cookies; {site} is the host name",
+  },
   "auth.loginRateLimited": {
     message:
       "로그인 시도가 너무 많습니다. 몇 분 후에 다시 시도하거나 비밀번호를 재설정하세요.",

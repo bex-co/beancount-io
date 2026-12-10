@@ -33,10 +33,14 @@ const USER_CODE_IN_TEXT =
   /(?:^|[^A-Z0-9])([A-Z0-9]{4})-?([A-Z0-9]{4})(?![A-Z0-9])/;
 
 function normalizeUserCode(value: string): string {
-  return value
-    .toUpperCase()
-    .replace(/[^A-Z0-9]/g, "")
-    .slice(0, USER_CODE_LENGTH);
+  return (
+    value
+      // An input method in full-width mode commits "ａｂｃ"; read it as "abc".
+      .normalize("NFKC")
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, "")
+      .slice(0, USER_CODE_LENGTH)
+  );
 }
 
 function formatUserCode(code: string): string {
@@ -64,6 +68,10 @@ export function CliAuthCodeEntryView({ onSubmit }: CliAuthCodeEntryViewProps) {
   const { t } = useTranslations();
   const inputRef = useRef<HTMLInputElement>(null);
   const [entry, setEntry] = useState({ code: "", caret: 0 });
+  // What an input method shows while it composes, left exactly as it is: a
+  // value rewritten under a composition makes the browser lose its range and
+  // type the whole composing text again (w5/1556).
+  const [composing, setComposing] = useState<string | null>(null);
   const [error, setError] = useState("");
   const userCode = entry.code;
 
@@ -90,6 +98,11 @@ export function CliAuthCodeEntryView({ onSubmit }: CliAuthCodeEntryViewProps) {
     if (next.length === USER_CODE_LENGTH) {
       onSubmit(formatUserCode(next));
     }
+  };
+
+  const commitInput = (input: HTMLInputElement) => {
+    setComposing(null);
+    updateUserCode(input.value, input.selectionStart ?? input.value.length);
   };
 
   const handleBeforeInput = useEffectEvent((event: InputEvent) => {
@@ -225,13 +238,18 @@ export function CliAuthCodeEntryView({ onSubmit }: CliAuthCodeEntryViewProps) {
           <Input
             ref={inputRef}
             id="cli-auth-user-code"
-            value={formatUserCode(userCode)}
-            onChange={({ currentTarget }) =>
-              updateUserCode(
-                currentTarget.value,
-                currentTarget.selectionStart ?? currentTarget.value.length,
-              )
-            }
+            value={composing ?? formatUserCode(userCode)}
+            onChange={({ currentTarget, nativeEvent }) => {
+              if ((nativeEvent as InputEvent).isComposing) {
+                setComposing(currentTarget.value);
+              } else {
+                commitInput(currentTarget);
+              }
+            }}
+            // Browsers differ in whether this comes before or after the
+            // composition's last input event; whichever is not composing
+            // commits the text, once.
+            onCompositionEnd={({ currentTarget }) => commitInput(currentTarget)}
             placeholder="XXXX-XXXX"
             autoComplete="off"
             autoCapitalize="characters"

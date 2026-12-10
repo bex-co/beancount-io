@@ -70,9 +70,8 @@ export default function LoginPage() {
       void navigate({ to: "/auth/welcome" });
     }
   };
-  const { onSubmit, isLoading, serverError, isRateLimited } = useLoginForm({
-    onSuccess,
-  });
+  const { onSubmit, isLoading, serverError, supportHref, isRateLimited } =
+    useLoginForm({ onSuccess });
 
   return (
     <>
@@ -132,6 +131,7 @@ export default function LoginPage() {
                 onSubmit={onSubmit}
                 isLoading={isLoading}
                 serverError={serverError}
+                supportHref={supportHref}
                 onRecoveryClick={isRateLimited ? setRecoveryEmail : undefined}
                 showSignUpLink={signUpOpen}
                 returnTo={safeNext}

@@ -91,18 +91,14 @@ export default function ResetPasswordPage() {
   const {
     register,
     handleSubmit,
-    watch,
     formState: { errors, isSubmitting },
   } = useForm<ResetPasswordFormData>({
     resolver: zodResolver(resetPasswordSchema),
-    mode: "onBlur",
+    // Checked on submit, then as the reader corrects a field, so leaving a
+    // field never moves the links and buttons below it mid-click (w5/1549).
+    mode: "onSubmit",
+    reValidateMode: "onChange",
   });
-
-  // Watch password fields to enable/disable submit button
-  const newPassword = watch("newPassword");
-  const confirmPassword = watch("confirmPassword");
-  const passwordsMatch =
-    newPassword && confirmPassword && newPassword === confirmPassword;
 
   const onSubmit = async (data: ResetPasswordFormData) => {
     setError("");
@@ -377,7 +373,7 @@ export default function ResetPasswordPage() {
 
                 <Button
                   type="submit"
-                  disabled={isSubmitting || isResetting || !passwordsMatch}
+                  disabled={isSubmitting || isResetting}
                   className="w-full"
                   size="lg"
                 >

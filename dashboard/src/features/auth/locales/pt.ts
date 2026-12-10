@@ -199,6 +199,27 @@ const ptAuth: Record<string, TranslationEntry> = {
     message: "E-mail ou senha incorretos.",
     description: "Error title when login fails",
   },
+  "auth.loginBlocked": {
+    message:
+      "Esta conta foi bloqueada. Se você acha que isso é um engano, entre em contato com o suporte do Beancount.io.",
+    description:
+      "Sign-in error for a blocked account on the managed service; a support link follows",
+  },
+  "auth.loginBlockedSelfHosted": {
+    message:
+      "Esta conta foi bloqueada. Se você acha que isso é um engano, entre em contato com a pessoa que administra este servidor.",
+    description: "Sign-in error for a blocked account on a self-hosted server",
+  },
+  "auth.contactSupport": {
+    message: "Falar com o suporte",
+    description: "Support link after the blocked-account sign-in error",
+  },
+  "auth.cookiesBlocked": {
+    message:
+      "Seu navegador está bloqueando os cookies de {site}, por isso sua sessão não pode ser mantida. Permita os cookies deste site nas configurações do navegador e faça login novamente.",
+    description:
+      "Sign-in error when the browser refuses cookies; {site} is the host name",
+  },
   "auth.loginRateLimited": {
     message:
       "Muitas tentativas de login. Aguarde alguns minutos e tente novamente, ou redefina sua senha.",

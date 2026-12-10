@@ -197,6 +197,25 @@ const zhAuth: Record<string, TranslationEntry> = {
     message: "电子邮件地址或密码不正确。",
     description: "Error title when login fails",
   },
+  "auth.loginBlocked": {
+    message: "此账户已被封禁。如果你认为这是误判，请联系 Beancount.io 支持。",
+    description:
+      "Sign-in error for a blocked account on the managed service; a support link follows",
+  },
+  "auth.loginBlockedSelfHosted": {
+    message: "此账户已被封禁。如果你认为这是误判，请联系运行这台服务器的人。",
+    description: "Sign-in error for a blocked account on a self-hosted server",
+  },
+  "auth.contactSupport": {
+    message: "联系支持",
+    description: "Support link after the blocked-account sign-in error",
+  },
+  "auth.cookiesBlocked": {
+    message:
+      "你的浏览器阻止了 {site} 的 Cookie，因此无法保持登录状态。请在浏览器设置中允许此网站的 Cookie，然后重新登录。",
+    description:
+      "Sign-in error when the browser refuses cookies; {site} is the host name",
+  },
   "auth.loginRateLimited": {
     message: "登录尝试次数过多。请等待几分钟后重试，或重置密码。",
     description:

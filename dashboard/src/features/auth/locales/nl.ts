@@ -199,6 +199,27 @@ const nlAuth: Record<string, TranslationEntry> = {
     message: "Het e-mailadres of wachtwoord is onjuist.",
     description: "Error title when login fails",
   },
+  "auth.loginBlocked": {
+    message:
+      "Dit account is geblokkeerd. Denk je dat dit een vergissing is, neem dan contact op met de support van Beancount.io.",
+    description:
+      "Sign-in error for a blocked account on the managed service; a support link follows",
+  },
+  "auth.loginBlockedSelfHosted": {
+    message:
+      "Dit account is geblokkeerd. Denk je dat dit een vergissing is, neem dan contact op met de persoon die deze server beheert.",
+    description: "Sign-in error for a blocked account on a self-hosted server",
+  },
+  "auth.contactSupport": {
+    message: "Contact opnemen met support",
+    description: "Support link after the blocked-account sign-in error",
+  },
+  "auth.cookiesBlocked": {
+    message:
+      "Je browser blokkeert cookies voor {site}, waardoor je niet ingelogd kunt blijven. Sta cookies voor deze site toe in je browserinstellingen en log daarna opnieuw in.",
+    description:
+      "Sign-in error when the browser refuses cookies; {site} is the host name",
+  },
   "auth.loginRateLimited": {
     message:
       "Te veel inlogpogingen. Wacht een paar minuten en probeer het opnieuw, of reset je wachtwoord.",

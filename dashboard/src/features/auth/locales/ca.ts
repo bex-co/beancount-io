@@ -200,6 +200,27 @@ const caAuth: Record<string, TranslationEntry> = {
     message: "L’adreça electrònica o la contrasenya no són correctes.",
     description: "Error title when login fails",
   },
+  "auth.loginBlocked": {
+    message:
+      "Aquest compte s'ha bloquejat. Si creieu que és un error, contacteu amb l'assistència de Beancount.io.",
+    description:
+      "Sign-in error for a blocked account on the managed service; a support link follows",
+  },
+  "auth.loginBlockedSelfHosted": {
+    message:
+      "Aquest compte s'ha bloquejat. Si creieu que és un error, contacteu amb la persona que gestiona aquest servidor.",
+    description: "Sign-in error for a blocked account on a self-hosted server",
+  },
+  "auth.contactSupport": {
+    message: "Contacteu amb l'assistència",
+    description: "Support link after the blocked-account sign-in error",
+  },
+  "auth.cookiesBlocked": {
+    message:
+      "El vostre navegador bloqueja les galetes de {site}, de manera que no podeu mantenir la sessió iniciada. Permeteu les galetes d'aquest lloc a la configuració del navegador i torneu a iniciar la sessió.",
+    description:
+      "Sign-in error when the browser refuses cookies; {site} is the host name",
+  },
   "auth.loginRateLimited": {
     message:
       "Massa intents d'inici de sessió. Espereu uns minuts i torneu-ho a provar, o restabliu la contrasenya.",

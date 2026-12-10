@@ -149,3 +149,57 @@ describe("LoginForm password rule", () => {
     );
   });
 });
+
+/**
+ * Pressing a link or button blurs the field first. An error inserted on blur
+ * moved Forgot Password? 14px down before the mouse came up, so the first
+ * click after a mistyped email did nothing (w5/1549). jsdom has no layout:
+ * what proves the layout stays still is that nothing is inserted until the
+ * reader submits.
+ */
+describe("LoginForm validation timing", () => {
+  it("adds nothing to the form when a mistyped email loses focus to Forgot Password?", async () => {
+    const user = userEvent.setup();
+    const onForgotPasswordClick = vi.fn();
+    render(
+      <LoginForm
+        {...defaultProps}
+        onForgotPasswordClick={onForgotPasswordClick}
+      />,
+    );
+    const email = screen.getByLabelText(/^email/i);
+    await user.type(email, "qa-20261208-not-an-email");
+
+    await user.click(screen.getByRole("button", { name: "Forgot Password?" }));
+
+    expect(onForgotPasswordClick).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(email).not.toHaveAttribute("aria-invalid");
+  });
+
+  it("still refuses the mistyped email on Sign In, then clears it as it is corrected", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    render(<LoginForm {...defaultProps} onSubmit={onSubmit} />);
+    const email = screen.getByLabelText(/^email/i);
+    await user.type(email, "qa-20261208-not-an-email");
+    await user.type(screen.getByLabelText("Password"), "synthetic-password");
+
+    await user.click(screen.getByRole("button", { name: "Sign In" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Please enter a valid email address",
+    );
+    expect(email).toHaveAttribute("aria-invalid", "true");
+    expect(email).toHaveAccessibleDescription(
+      "Please enter a valid email address",
+    );
+    expect(email).toHaveFocus();
+    expect(onSubmit).not.toHaveBeenCalled();
+
+    await user.clear(email);
+    await user.type(email, "reader@example.com");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(email).not.toHaveAttribute("aria-invalid");
+  });
+});

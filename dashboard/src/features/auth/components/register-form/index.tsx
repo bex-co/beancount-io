@@ -91,7 +91,10 @@ export function RegisterForm({
     formState: { errors, isSubmitting },
   } = useForm<RegisterFormData>({
     resolver: zodResolver(registerSchema),
-    mode: "onBlur",
+    // Checked on submit, then as the reader corrects a field, so leaving a
+    // field never moves the links and buttons below it mid-click (w5/1549).
+    mode: "onSubmit",
+    reValidateMode: "onChange",
     defaultValues: { username: defaultUsername },
   });
 
@@ -141,7 +144,14 @@ export function RegisterForm({
   return (
     // Defence in depth: a native submission puts fields in a body, not
     // the URL. The disabled button below stops it happening at all.
-    <form className="space-y-6" method="post" onSubmit={handleSubmit(onSubmit)}>
+    // `noValidate` leaves a mistyped field to the form's own messages; the
+    // browser's would block the submit first, untranslated and unassociated.
+    <form
+      className="space-y-6"
+      method="post"
+      onSubmit={handleSubmit(onSubmit)}
+      noValidate
+    >
       <div className="grid grid-cols-2 gap-4">
         <div className="space-y-2">
           <Label htmlFor="firstName" className="text-foreground">

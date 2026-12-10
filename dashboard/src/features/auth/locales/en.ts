@@ -183,6 +183,27 @@ const enAuth: Record<string, TranslationEntry> = {
     message: "The email or password is incorrect.",
     description: "Error shown when a password sign-in is refused",
   },
+  "auth.loginBlocked": {
+    message:
+      "This account has been blocked. If you think this is a mistake, contact Beancount.io support.",
+    description:
+      "Sign-in error for a blocked account on the managed service; a support link follows",
+  },
+  "auth.loginBlockedSelfHosted": {
+    message:
+      "This account has been blocked. If you think this is a mistake, contact the person who runs this server.",
+    description: "Sign-in error for a blocked account on a self-hosted server",
+  },
+  "auth.contactSupport": {
+    message: "Contact support",
+    description: "Support link after the blocked-account sign-in error",
+  },
+  "auth.cookiesBlocked": {
+    message:
+      "Your browser is blocking cookies for {site}, so you can't stay signed in. Allow cookies for this site in your browser settings, then sign in again.",
+    description:
+      "Sign-in error when the browser refuses cookies; {site} is the host name",
+  },
   "auth.loginRateLimited": {
     message:
       "Too many sign-in attempts. Wait a few minutes and try again, or reset your password.",

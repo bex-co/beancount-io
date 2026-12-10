@@ -12,7 +12,7 @@ import {
   type PlanChoice,
   type PlanInterval,
 } from "@/common/lib/subscription/plan-change";
-import { ENTERPRISE_CONTACT_URL } from "@/common/lib/subscription/tier-config";
+import { SUPPORT_URL } from "@/common/lib/subscription/tier-config";
 import {
   BILLING_CYCLES,
   cyclePrice,
@@ -215,11 +215,7 @@ export function PlanPicker({
 
               {card.userTier === "ENTERPRISE" && !isCurrent ? (
                 <Button asChild size="sm" variant="outline" className="w-full">
-                  <a
-                    href={ENTERPRISE_CONTACT_URL}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
+                  <a href={SUPPORT_URL} target="_blank" rel="noreferrer">
                     {t("userSettings.contactUs")}
                   </a>
                 </Button>

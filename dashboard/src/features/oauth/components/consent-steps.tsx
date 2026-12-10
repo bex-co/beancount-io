@@ -61,7 +61,7 @@ export function ConsentLoginStep({
   const { signUpOpen } = useDeploymentInfo();
   const { href } = useLocation();
 
-  const { onSubmit, isLoading, serverError } = useLoginForm({
+  const { onSubmit, isLoading, serverError, supportHref } = useLoginForm({
     onSuccess: async () => {
       await client.resetStore();
       onSuccess();
@@ -83,6 +83,7 @@ export function ConsentLoginStep({
         onSubmit={onSubmit}
         isLoading={isLoading}
         serverError={serverError}
+        supportHref={supportHref}
         onForgotPasswordClick={onForgotPasswordClick}
         onRegisterClick={onRegisterClick}
         showSignUpLink={signUpOpen}

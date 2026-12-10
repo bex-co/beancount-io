@@ -201,6 +201,27 @@ const frAuth: Record<string, TranslationEntry> = {
     message: "L’adresse e-mail ou le mot de passe est incorrect.",
     description: "Error title when login fails",
   },
+  "auth.loginBlocked": {
+    message:
+      "Ce compte a été bloqué. Si vous pensez qu'il s'agit d'une erreur, contactez l'assistance Beancount.io.",
+    description:
+      "Sign-in error for a blocked account on the managed service; a support link follows",
+  },
+  "auth.loginBlockedSelfHosted": {
+    message:
+      "Ce compte a été bloqué. Si vous pensez qu'il s'agit d'une erreur, contactez la personne qui gère ce serveur.",
+    description: "Sign-in error for a blocked account on a self-hosted server",
+  },
+  "auth.contactSupport": {
+    message: "Contacter l'assistance",
+    description: "Support link after the blocked-account sign-in error",
+  },
+  "auth.cookiesBlocked": {
+    message:
+      "Votre navigateur bloque les cookies de {site}, votre session ne peut donc pas rester ouverte. Autorisez les cookies pour ce site dans les paramètres de votre navigateur, puis reconnectez-vous.",
+    description:
+      "Sign-in error when the browser refuses cookies; {site} is the host name",
+  },
   "auth.loginRateLimited": {
     message:
       "Trop de tentatives de connexion. Patientez quelques minutes et réessayez, ou réinitialisez votre mot de passe.",

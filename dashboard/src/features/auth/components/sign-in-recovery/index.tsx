@@ -94,7 +94,10 @@ export function SignInRecovery({
   } = useForm<RecoveryFormData>({
     resolver: zodResolver(schema),
     defaultValues: { email: initialEmail ?? "", code: "", password: "" },
-    mode: "onBlur",
+    // Checked on submit, then as the reader corrects a field, so leaving a
+    // field never moves the links and buttons below it mid-click (w5/1549).
+    mode: "onSubmit",
+    reValidateMode: "onChange",
   });
 
   useEffect(() => {

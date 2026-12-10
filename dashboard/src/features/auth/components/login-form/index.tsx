@@ -22,6 +22,8 @@ export type LoginFormProps = {
   onSubmit: (data: LoginFormData) => Promise<void>;
   isLoading: boolean;
   serverError: string;
+  /** Where to get help with the refusal in `serverError`, when there is one. */
+  supportHref?: string;
   showForgotPasswordLink?: boolean;
   showSignUpLink?: boolean;
   onForgotPasswordClick?: () => void;
@@ -35,6 +37,7 @@ export function LoginForm({
   onSubmit,
   isLoading,
   serverError,
+  supportHref,
   showForgotPasswordLink = true,
   showSignUpLink = true,
   onForgotPasswordClick,
@@ -73,7 +76,11 @@ export function LoginForm({
     formState: { errors, isSubmitting },
   } = useForm<LoginFormData>({
     resolver: zodResolver(loginSchema),
-    mode: "onBlur",
+    // Checked on submit, then as the reader corrects a field. An error that
+    // appeared on blur moved the links below it while the mouse was still
+    // down, so the click that left the field was lost (w5/1549).
+    mode: "onSubmit",
+    reValidateMode: "onChange",
   });
 
   const hydrated = useHydrated();
@@ -173,7 +180,22 @@ export function LoginForm({
 
       {serverError && (
         <Alert variant="destructive" id={serverErrorId}>
-          <AlertDescription>{serverError}</AlertDescription>
+          <AlertDescription>
+            {serverError}
+            {supportHref && (
+              <>
+                {" "}
+                <a
+                  href={supportHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-medium underline underline-offset-4"
+                >
+                  {t("auth.contactSupport")}
+                </a>
+              </>
+            )}
+          </AlertDescription>
         </Alert>
       )}
 

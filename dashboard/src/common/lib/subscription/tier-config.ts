@@ -39,8 +39,11 @@ export const TIERS: TierInfo[] = [
   },
 ];
 
-/** Where the Enterprise card sends people: the plan is arranged with us. */
-export const ENTERPRISE_CONTACT_URL = "https://beancount.io/tg";
+/**
+ * Beancount.io's support channel: where the Enterprise card sends people (the
+ * plan is arranged with us) and where a blocked account gets help.
+ */
+export const SUPPORT_URL = "https://beancount.io/tg";
 
 export function getTierInfo(tier: UserTier): TierInfo | null {
   return TIERS.find((t) => t.userTier === tier) ?? null;

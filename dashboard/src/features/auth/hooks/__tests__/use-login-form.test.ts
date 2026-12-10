@@ -25,6 +25,18 @@ describe("signInRefusalKey", () => {
     },
   );
 
+  // The server refuses a blocked account only once its password is right
+  // (w5/1604); "permission to perform this action" read like an app fault.
+  it("says a FORBIDDEN sign-in is a blocked account, with the managed service's help", () => {
+    expect(signInRefusalKey(refusal("FORBIDDEN"))).toBe("auth.loginBlocked");
+  });
+
+  it("sends a blocked account on a self-hosted server to the person who runs it", () => {
+    expect(signInRefusalKey(refusal("FORBIDDEN"), true)).toBe(
+      "auth.loginBlockedSelfHosted",
+    );
+  });
+
   it("leaves other refusals to the shared error messages", () => {
     expect(signInRefusalKey(refusal("SERVICE_UNAVAILABLE"))).toBeNull();
     expect(signInRefusalKey(new TypeError("Failed to fetch"))).toBeNull();

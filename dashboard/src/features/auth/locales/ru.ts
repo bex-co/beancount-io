@@ -199,6 +199,27 @@ const ruAuth: Record<string, TranslationEntry> = {
     message: "Неверный адрес электронной почты или пароль.",
     description: "Error title when login fails",
   },
+  "auth.loginBlocked": {
+    message:
+      "Этот аккаунт заблокирован. Если вы считаете, что это ошибка, обратитесь в поддержку Beancount.io.",
+    description:
+      "Sign-in error for a blocked account on the managed service; a support link follows",
+  },
+  "auth.loginBlockedSelfHosted": {
+    message:
+      "Этот аккаунт заблокирован. Если вы считаете, что это ошибка, обратитесь к человеку, который обслуживает этот сервер.",
+    description: "Sign-in error for a blocked account on a self-hosted server",
+  },
+  "auth.contactSupport": {
+    message: "Связаться с поддержкой",
+    description: "Support link after the blocked-account sign-in error",
+  },
+  "auth.cookiesBlocked": {
+    message:
+      "Ваш браузер блокирует файлы cookie для {site}, поэтому сеанс не может сохраниться. Разрешите файлы cookie для этого сайта в настройках браузера и войдите снова.",
+    description:
+      "Sign-in error when the browser refuses cookies; {site} is the host name",
+  },
   "auth.loginRateLimited": {
     message:
       "Слишком много попыток входа. Подождите несколько минут и попробуйте снова или сбросьте пароль.",

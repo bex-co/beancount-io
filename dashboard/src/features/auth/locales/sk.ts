@@ -199,6 +199,27 @@ const skAuth: Record<string, TranslationEntry> = {
     message: "Nesprávny e-mail alebo heslo.",
     description: "Error title when login fails",
   },
+  "auth.loginBlocked": {
+    message:
+      "Tento účet bol zablokovaný. Ak si myslíte, že ide o omyl, kontaktujte podporu Beancount.io.",
+    description:
+      "Sign-in error for a blocked account on the managed service; a support link follows",
+  },
+  "auth.loginBlockedSelfHosted": {
+    message:
+      "Tento účet bol zablokovaný. Ak si myslíte, že ide o omyl, kontaktujte osobu, ktorá tento server spravuje.",
+    description: "Sign-in error for a blocked account on a self-hosted server",
+  },
+  "auth.contactSupport": {
+    message: "Kontaktovať podporu",
+    description: "Support link after the blocked-account sign-in error",
+  },
+  "auth.cookiesBlocked": {
+    message:
+      "Váš prehliadač blokuje súbory cookie pre {site}, preto nemôžete zostať prihlásení. Povoľte súbory cookie pre túto stránku v nastaveniach prehliadača a potom sa znova prihláste.",
+    description:
+      "Sign-in error when the browser refuses cookies; {site} is the host name",
+  },
   "auth.loginRateLimited": {
     message:
       "Príliš veľa pokusov o prihlásenie. Počkajte niekoľko minút a skúste to znova, alebo si resetujte heslo.",

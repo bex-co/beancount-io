@@ -180,6 +180,27 @@ const jaAuth: Record<string, TranslationEntry> = {
     message: "メールアドレスまたはパスワードが正しくありません。",
     description: "Error title when login fails",
   },
+  "auth.loginBlocked": {
+    message:
+      "このアカウントはブロックされています。誤りだと思われる場合は、Beancount.io のサポートにお問い合わせください。",
+    description:
+      "Sign-in error for a blocked account on the managed service; a support link follows",
+  },
+  "auth.loginBlockedSelfHosted": {
+    message:
+      "このアカウントはブロックされています。誤りだと思われる場合は、このサーバーの運用者にお問い合わせください。",
+    description: "Sign-in error for a blocked account on a self-hosted server",
+  },
+  "auth.contactSupport": {
+    message: "サポートに問い合わせる",
+    description: "Support link after the blocked-account sign-in error",
+  },
+  "auth.cookiesBlocked": {
+    message:
+      "お使いのブラウザが {site} の Cookie をブロックしているため、ログイン状態を維持できません。ブラウザの設定でこのサイトの Cookie を許可してから、もう一度ログインしてください。",
+    description:
+      "Sign-in error when the browser refuses cookies; {site} is the host name",
+  },
   "auth.loginRateLimited": {
     message:
       "ログインの試行回数が多すぎます。数分待ってから再度お試しいただくか、パスワードをリセットしてください。",

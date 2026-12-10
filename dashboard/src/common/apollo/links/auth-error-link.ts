@@ -87,22 +87,40 @@ export function shouldRedirectForUnauthenticatedError(
  * not attach `reason=expired` here. Reserve that query flag for callers that
  * positively know the session expired.
  */
-export function buildUnauthenticatedLoginHref(next: string): string {
-  return `/auth/login?next=${encodeURIComponent(next)}`;
+export function buildUnauthenticatedLoginHref(next?: string): string {
+  return next ? `/auth/login?next=${encodeURIComponent(next)}` : "/auth/login";
 }
 
 /**
- * The current page as a safe relative `next` for login.
+ * Pages that sign a reader in, up or out. Returning to one after signing in
+ * only shows the form again, so none of them is ever a `next`. The device
+ * page under `/auth/login/` and the welcome page are real destinations.
+ */
+const SIGN_IN_PAGE =
+  /^\/auth\/(?:login|sign-up|forgot-password|reset-password|callback|logout)\/?(?:[?#]|$)/;
+
+/**
+ * The current page as a safe relative `next` for login, or none.
  *
  * This link has a native `Location`, not a parsed router one, so `hash` still
  * carries its `#` and the three parts reassemble without gluing the fragment
  * onto the query — the mistake the router-based producers have to avoid. The
  * result is validated like every other `next` and replaced with the app root
  * rather than repaired if it does not come out relative.
+ *
+ * On a sign-in page this keeps the destination the page was already carrying
+ * (w5/1536): a browser that drops the session cookie had turned a sign-in into
+ * a reload of `/auth/login?next=/auth/login…` with an empty form.
  */
 export function locationAsNext(
   location: Pick<Location, "pathname" | "search" | "hash">,
-): string {
+): string | undefined {
+  if (SIGN_IN_PAGE.test(location.pathname)) {
+    const carried = getSafeRedirectPath(
+      new URLSearchParams(location.search).get("next") ?? undefined,
+    );
+    return carried && !SIGN_IN_PAGE.test(carried) ? carried : undefined;
+  }
   return (
     getSafeRedirectPath(
       `${location.pathname}${location.search}${location.hash}`,

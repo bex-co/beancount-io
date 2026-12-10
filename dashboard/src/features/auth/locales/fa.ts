@@ -199,6 +199,27 @@ const faAuth: Record<string, TranslationEntry> = {
     message: "آدرس ایمیل یا رمز عبور نادرست است.",
     description: "Error title when login fails",
   },
+  "auth.loginBlocked": {
+    message:
+      "این حساب مسدود شده است. اگر فکر می‌کنید اشتباهی رخ داده است، با پشتیبانی Beancount.io تماس بگیرید.",
+    description:
+      "Sign-in error for a blocked account on the managed service; a support link follows",
+  },
+  "auth.loginBlockedSelfHosted": {
+    message:
+      "این حساب مسدود شده است. اگر فکر می‌کنید اشتباهی رخ داده است، با شخصی که این سرور را اداره می‌کند تماس بگیرید.",
+    description: "Sign-in error for a blocked account on a self-hosted server",
+  },
+  "auth.contactSupport": {
+    message: "تماس با پشتیبانی",
+    description: "Support link after the blocked-account sign-in error",
+  },
+  "auth.cookiesBlocked": {
+    message:
+      "مرورگر شما کوکی‌های {site} را مسدود می‌کند، بنابراین نمی‌توانید وارد حساب خود بمانید. در تنظیمات مرورگر، کوکی‌های این سایت را مجاز کنید و سپس دوباره وارد شوید.",
+    description:
+      "Sign-in error when the browser refuses cookies; {site} is the host name",
+  },
   "auth.loginRateLimited": {
     message:
       "تعداد تلاش‌های ورود بیش از حد است. چند دقیقه صبر کنید و دوباره امتحان کنید، یا رمز عبور خود را بازنشانی کنید.",

@@ -200,6 +200,27 @@ const deAuth: Record<string, TranslationEntry> = {
     message: "Die E-Mail-Adresse oder das Passwort ist falsch.",
     description: "Error title when login fails",
   },
+  "auth.loginBlocked": {
+    message:
+      "Dieses Konto wurde gesperrt. Wenn Sie glauben, dass es sich um einen Fehler handelt, wenden Sie sich an den Beancount.io-Support.",
+    description:
+      "Sign-in error for a blocked account on the managed service; a support link follows",
+  },
+  "auth.loginBlockedSelfHosted": {
+    message:
+      "Dieses Konto wurde gesperrt. Wenn Sie glauben, dass es sich um einen Fehler handelt, wenden Sie sich an die Person, die diesen Server betreibt.",
+    description: "Sign-in error for a blocked account on a self-hosted server",
+  },
+  "auth.contactSupport": {
+    message: "Support kontaktieren",
+    description: "Support link after the blocked-account sign-in error",
+  },
+  "auth.cookiesBlocked": {
+    message:
+      "Ihr Browser blockiert Cookies für {site}, daher können Sie nicht angemeldet bleiben. Erlauben Sie Cookies für diese Website in Ihren Browsereinstellungen und melden Sie sich dann erneut an.",
+    description:
+      "Sign-in error when the browser refuses cookies; {site} is the host name",
+  },
   "auth.loginRateLimited": {
     message:
       "Zu viele Anmeldeversuche. Warten Sie einige Minuten und versuchen Sie es erneut, oder setzen Sie Ihr Passwort zurück.",

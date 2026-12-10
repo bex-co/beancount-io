@@ -1,19 +1,19 @@
 # w0 · m16 — Signing in, on the web or for `bea login`, never fails without saying why
 
-**Worker:** worker1 **Goal:** a person whose sign-in cannot go through is told what happened and what to do, instead of an empty form, a generic "permission" error, a dead click or a wrong code. That covers a browser that blocks cookies, an account that has been blocked, a mistyped email before Forgot Password?, and a `bea login` code typed through an input method. **Status:** todo
+**Worker:** worker1 **Goal:** a person whose sign-in cannot go through is told what happened and what to do, instead of an empty form, a generic "permission" error, a dead click or a wrong code. That covers a browser that blocks cookies, an account that has been blocked, a mistyped email before Forgot Password?, and a `bea login` code typed through an input method. **Status:** in progress (t001–t004, t006–t008 done; t005 and t009 wait on the production dashboard deploy)
 
 ## Tasks (in order)
 
 | id | title | est | depends_on |
 | --- | --- | --- | --- |
-| [t001](./t001.md) | Sign-in says the browser refused the session cookie and how to allow it (w5/1536) | 45m | — |
-| [t002](./t002.md) | A blocked account is told it is blocked and where to get help (w5/1604) | 30m | — |
-| [t003](./t003.md) | Forgot Password? takes the first click after a mistyped email (w5/1549) | 40m | — |
-| [t004](./t004.md) | The `bea login` code field types once under an input method and never submits mid-composition (w5/1556) | 45m | — |
+| [t001](./done/t001.md) | Sign-in says the browser refused the session cookie and how to allow it (w5/1536) — **DONE** | 45m | — |
+| [t002](./done/t002.md) | A blocked account is told it is blocked and where to get help (w5/1604) — **DONE** | 30m | — |
+| [t003](./done/t003.md) | Forgot Password? takes the first click after a mistyped email (w5/1549) — **DONE** | 40m | — |
+| [t004](./done/t004.md) | The `bea login` code field types once under an input method and never submits mid-composition (w5/1556) — **DONE** | 45m | — |
 | [t005](./t005.md) | Production check after the dashboard deploy | 20m | t001, t002, t003, t004 |
-| [t006](./t006.md) | Adoption surface | 15m | t001, t002, t003, t004 |
-| [t007](./t007.md) | Simplify | 20m | t006 |
-| [t008](./t008.md) | Test coverage | 30m | t006 |
+| [t006](./done/t006.md) | Adoption surface — **DONE** | 15m | t001, t002, t003, t004 |
+| [t007](./done/t007.md) | Simplify — **DONE** | 20m | t006 |
+| [t008](./done/t008.md) | Test coverage — **DONE** | 30m | t006 |
 | [t009](./t009.md) | Closeout | 15m | t005, t008 |
 
 ## Definition of done

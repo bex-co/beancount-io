@@ -200,6 +200,27 @@ const esAuth: Record<string, TranslationEntry> = {
     message: "El correo electrónico o la contraseña no son correctos.",
     description: "Error title when login fails",
   },
+  "auth.loginBlocked": {
+    message:
+      "Esta cuenta ha sido bloqueada. Si crees que es un error, contacta con el soporte de Beancount.io.",
+    description:
+      "Sign-in error for a blocked account on the managed service; a support link follows",
+  },
+  "auth.loginBlockedSelfHosted": {
+    message:
+      "Esta cuenta ha sido bloqueada. Si crees que es un error, contacta con la persona que administra este servidor.",
+    description: "Sign-in error for a blocked account on a self-hosted server",
+  },
+  "auth.contactSupport": {
+    message: "Contactar con soporte",
+    description: "Support link after the blocked-account sign-in error",
+  },
+  "auth.cookiesBlocked": {
+    message:
+      "Tu navegador está bloqueando las cookies de {site}, así que no puedes mantener la sesión iniciada. Permite las cookies de este sitio en la configuración del navegador y vuelve a iniciar sesión.",
+    description:
+      "Sign-in error when the browser refuses cookies; {site} is the host name",
+  },
   "auth.loginRateLimited": {
     message:
       "Demasiados intentos de inicio de sesión. Espera unos minutos e inténtalo de nuevo, o restablece tu contraseña.",

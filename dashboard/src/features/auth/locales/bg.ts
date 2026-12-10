@@ -199,6 +199,27 @@ const bgAuth: Record<string, TranslationEntry> = {
     message: "Имейл адресът или паролата са неправилни.",
     description: "Error title when login fails",
   },
+  "auth.loginBlocked": {
+    message:
+      "Този акаунт е блокиран. Ако смятате, че това е грешка, свържете се с поддръжката на Beancount.io.",
+    description:
+      "Sign-in error for a blocked account on the managed service; a support link follows",
+  },
+  "auth.loginBlockedSelfHosted": {
+    message:
+      "Този акаунт е блокиран. Ако смятате, че това е грешка, свържете се с човека, който поддържа този сървър.",
+    description: "Sign-in error for a blocked account on a self-hosted server",
+  },
+  "auth.contactSupport": {
+    message: "Свържете се с поддръжката",
+    description: "Support link after the blocked-account sign-in error",
+  },
+  "auth.cookiesBlocked": {
+    message:
+      "Браузърът ви блокира бисквитките за {site}, затова не можете да останете влезли в профила си. Разрешете бисквитките за този сайт в настройките на браузъра, след което влезте отново.",
+    description:
+      "Sign-in error when the browser refuses cookies; {site} is the host name",
+  },
   "auth.loginRateLimited": {
     message:
       "Твърде много опити за вход. Изчакайте няколко минути и опитайте отново или нулирайте паролата си.",

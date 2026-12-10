@@ -1,6 +1,6 @@
 import type { UserTier } from "@/common/hooks/use-user-limits";
 import {
-  ENTERPRISE_CONTACT_URL,
+  SUPPORT_URL,
   planLabelKey,
 } from "@/common/lib/subscription/tier-config";
 import {
@@ -86,7 +86,7 @@ export function PlanBillingSource({
     if (selfHost) return null;
     content = (
       <a
-        href={ENTERPRISE_CONTACT_URL}
+        href={SUPPORT_URL}
         target="_blank"
         rel="noreferrer"
         className="font-medium text-primary hover:underline"

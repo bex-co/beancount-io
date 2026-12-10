@@ -268,6 +268,10 @@ const ALLOWED_LATIN = [
   "Filter",
   "filter",
   "Commodities",
+  // What browsers call cookies in their own settings: "файлы cookie",
+  // "Cookie とサイトデータ", "Cookie 和网站数据" (w0/m16).
+  "cookie",
+  "Cookie",
   // Product tiers, channels and the query language, used untranslated by
   // policy rather than left behind by a translator.
   "Pro",

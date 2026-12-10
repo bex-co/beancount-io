@@ -84,7 +84,7 @@ describe("ResetPasswordPage", () => {
 
       const passwordInput = screen.getByLabelText("New Password");
       await user.type(passwordInput, "1234567");
-      await user.tab();
+      await user.click(screen.getByRole("button", { name: "Reset password" }));
 
       await waitFor(() => {
         expect(
@@ -100,7 +100,7 @@ describe("ResetPasswordPage", () => {
       const passwordInput = screen.getByLabelText("New Password");
       // 37 characters, but 74 bytes.
       await user.type(passwordInput, "é".repeat(37));
-      await user.tab();
+      await user.click(screen.getByRole("button", { name: "Reset password" }));
 
       await waitFor(() => {
         expect(
@@ -155,47 +155,34 @@ describe("ResetPasswordPage", () => {
 
       await user.type(passwordInput, "password123");
       await user.type(confirmPasswordInput, "password456");
-      await user.tab();
+      await user.click(screen.getByRole("button", { name: "Reset password" }));
 
       await waitFor(() => {
         expect(screen.getByText("Passwords do not match")).toBeInTheDocument();
       });
     });
 
-    it("should disable submit button when passwords do not match", async () => {
+    // A disabled button would say nothing about why: the mismatch is
+    // explained when the reader submits, and nothing is sent.
+    it("should explain mismatched passwords on submit instead of resetting", async () => {
       const user = userEvent.setup();
       render(<ResetPasswordPage />);
 
-      const passwordInput = screen.getByLabelText("New Password");
+      await user.type(screen.getByLabelText("New Password"), "password123");
       const confirmPasswordInput = screen.getByLabelText(
         "Confirm New Password",
       );
-
-      await user.type(passwordInput, "password123");
       await user.type(confirmPasswordInput, "password456");
+      await user.tab();
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 
-      const submitButton = screen.getByRole("button", {
-        name: "Reset password",
-      });
-      expect(submitButton).toBeDisabled();
-    });
+      await user.click(screen.getByRole("button", { name: "Reset password" }));
 
-    it("should enable submit button when passwords match", async () => {
-      const user = userEvent.setup();
-      render(<ResetPasswordPage />);
-
-      const passwordInput = screen.getByLabelText("New Password");
-      const confirmPasswordInput = screen.getByLabelText(
-        "Confirm New Password",
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "Passwords do not match",
       );
-
-      await user.type(passwordInput, "password123");
-      await user.type(confirmPasswordInput, "password123");
-
-      const submitButton = screen.getByRole("button", {
-        name: "Reset password",
-      });
-      expect(submitButton).not.toBeDisabled();
+      expect(confirmPasswordInput).toHaveFocus();
+      expect(mockMutation).not.toHaveBeenCalled();
     });
 
     it("should show success state on successful password reset", async () => {

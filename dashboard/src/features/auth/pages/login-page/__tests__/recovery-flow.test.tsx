@@ -13,6 +13,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderToString } from "react-dom/server";
@@ -20,6 +21,7 @@ import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import LoginPage from "..";
 import { SignInRecovery } from "@/features/auth/components/sign-in-recovery";
+import { DeploymentInfoDocument } from "@/graphql/definitions";
 
 const mocks = vi.hoisted(() => ({
   search: {} as { next?: string; recovery?: string },
@@ -64,7 +66,7 @@ const CODE = "123456";
 const CHALLENGE = `rcv_${"a".repeat(64)}`;
 const clients: ApolloClient[] = [];
 
-function network() {
+function network({ keepsSession = true, selfHost = false } = {}) {
   type Pending = {
     name: string;
     variables: Record<string, unknown>;
@@ -72,6 +74,7 @@ function network() {
     refuse: (code: string, retryAfter?: number) => void;
   };
   const pending: Pending[] = [];
+  let identityChecks = 0;
   const client = new ApolloClient({
     cache: new InMemoryCache(),
     link: new ApolloLink(
@@ -84,10 +87,21 @@ function network() {
               data: {
                 deploymentInfo: {
                   __typename: "DeploymentInfoResponse",
-                  selfHost: false,
+                  selfHost,
                   signUpOpen: true,
+                  oidcProviderName: null,
                 },
               },
+            });
+            observer.complete();
+            return;
+          }
+          // The check that a sign-in's session cookie stuck, answered as the
+          // browser's cookie jar would have it.
+          if (operation.operationName === "GetCurrentUser") {
+            identityChecks += 1;
+            observer.next({
+              data: { userProfile: keepsSession ? PROFILE : null },
             });
             observer.complete();
             return;
@@ -117,6 +131,7 @@ function network() {
   clients.push(client);
   return {
     pending,
+    identityChecks: () => identityChecks,
     client,
     page: () => (
       <ApolloProvider client={client}>
@@ -141,6 +156,27 @@ async function credentials(code = CODE) {
   if (input) await user.type(input, code);
   return user;
 }
+
+const PROFILE = {
+  __typename: "UserProfileResponse",
+  id: "synthetic-id",
+  locale: "en",
+  defaultCurrency: "USD",
+  lastName: "Owner",
+  firstName: "Synthetic",
+  emailReportStatus: "DISABLED",
+  email: EMAIL,
+  username: "synthetic_owner",
+  tier: "FREE",
+  hasEverSubscribed: false,
+  limits: {
+    __typename: "UserLimits",
+    ledgersUsed: 0,
+    ledgersMax: 1,
+    collaboratorsPerLedgerMax: 0,
+    maxDirectives: 1000,
+  },
+};
 
 const session = {
   signInWithEmailCode: {
@@ -565,4 +601,127 @@ describe("the real login form and Apollo recovery mutations", () => {
       expect(api.pending).toHaveLength(0);
     },
   );
+});
+
+describe("a sign-in the browser or the server cannot let through", () => {
+  const signIn = async () => {
+    const user = await credentials();
+    await user.click(
+      screen.getByRole("button", { name: "Sign In", exact: true }),
+    );
+    return user;
+  };
+
+  function expectFormKept() {
+    expect(screen.getByLabelText("Email address")).toHaveValue(EMAIL);
+    const password = screen.getByLabelText("Password", { exact: true });
+    expect(password).toHaveValue(PASSWORD);
+    expect(password).toHaveFocus();
+  }
+
+  // Chrome's own "block all site data" ignores every cookie write while
+  // navigator.cookieEnabled still reads true (w5/1536).
+  it("says the browser refuses cookies and sends no sign-in that cannot stick", async () => {
+    vi.spyOn(Document.prototype, "cookie", "set").mockImplementation(
+      () => undefined,
+    );
+    const api = network();
+    render(api.page());
+    await signIn();
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(
+      "Your browser is blocking cookies for localhost, so you can't stay signed in. Allow cookies for this site in your browser settings, then sign in again.",
+    );
+    expect(api.pending).toHaveLength(0);
+    expect(api.identityChecks()).toBe(0);
+    expectFormKept();
+    expect(mocks.track).not.toHaveBeenCalled();
+  });
+
+  it("says the same when the session a sign-in set did not stick, instead of reloading", async () => {
+    mocks.search = { next: "/ledger/owner/book" };
+    const api = network({ keepsSession: false });
+    render(api.page());
+    await signIn();
+    await waitFor(() => expect(api.pending[0]?.name).toBe("SignIn"));
+    await act(async () =>
+      api.pending[0].succeed({ signIn: session.signInWithEmailCode }),
+    );
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Your browser is blocking cookies for localhost",
+    );
+    expect(api.identityChecks()).toBe(1);
+    expectFormKept();
+    expect(mocks.hardNavigate).not.toHaveBeenCalled();
+    expect(mocks.getDefaultLedger).not.toHaveBeenCalled();
+    expect(mocks.postMobile).not.toHaveBeenCalled();
+    expect(mocks.track).not.toHaveBeenCalled();
+  });
+
+  it("checks the session once and continues as before when it stuck", async () => {
+    const api = network();
+    render(api.page());
+    await signIn();
+    await waitFor(() => expect(api.pending[0]?.name).toBe("SignIn"));
+    await act(async () =>
+      api.pending[0].succeed({ signIn: session.signInWithEmailCode }),
+    );
+
+    await waitFor(() =>
+      expect(mocks.navigate).toHaveBeenCalledExactlyOnceWith({
+        to: "/auth/welcome",
+      }),
+    );
+    expect(api.identityChecks()).toBe(1);
+    expect(mocks.track).toHaveBeenCalledExactlyOnceWith("login", {
+      method: "password",
+    });
+  });
+
+  // The server refuses a blocked account once its password is right, with a
+  // FORBIDDEN whose own prose never reaches the page (w5/1604).
+  it("tells a blocked account so, and where the managed service helps", async () => {
+    const api = network();
+    render(api.page());
+    await signIn();
+    await waitFor(() => expect(api.pending[0]?.name).toBe("SignIn"));
+    await act(async () => api.pending[0].refuse("FORBIDDEN"));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(
+      "This account has been blocked. If you think this is a mistake, contact Beancount.io support.",
+    );
+    expect(alert).not.toHaveTextContent("permission");
+    expect(alert).not.toHaveTextContent("synthetic private provider detail");
+    expect(
+      within(alert).getByRole("link", { name: "Contact support" }),
+    ).toHaveAttribute("href", "https://beancount.io/tg");
+    expectFormKept();
+    expect(
+      screen.getByLabelText("Password", { exact: true }),
+    ).toHaveAccessibleDescription(/This account has been blocked/);
+  });
+
+  it("sends a blocked account on a self-hosted server to the person who runs it", async () => {
+    const api = network({ selfHost: true });
+    render(api.page());
+    await waitFor(() =>
+      expect(
+        api.client.readQuery({ query: DeploymentInfoDocument })?.deploymentInfo
+          .selfHost,
+      ).toBe(true),
+    );
+    await signIn();
+    await waitFor(() => expect(api.pending[0]?.name).toBe("SignIn"));
+    await act(async () => api.pending[0].refuse("FORBIDDEN"));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(
+      "This account has been blocked. If you think this is a mistake, contact the person who runs this server.",
+    );
+    expect(within(alert).queryByRole("link")).toBeNull();
+    expectFormKept();
+  });
 });

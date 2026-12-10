@@ -172,7 +172,7 @@ describe("RegisterForm password rule", () => {
       "Choose a password (min 8 characters)",
     );
     await user.type(screen.getByLabelText("Password"), "seven77");
-    await user.tab();
+    await user.click(screen.getByRole("button", { name: "Create account" }));
 
     expect(
       await screen.findByText("Password must be at least 8 characters"),
@@ -186,7 +186,7 @@ describe("RegisterForm password rule", () => {
 
     // 72 characters would fit; three bytes each, 25 do not.
     await user.type(screen.getByLabelText("Password"), "€".repeat(25));
-    await user.tab();
+    await user.click(screen.getByRole("button", { name: "Create account" }));
 
     expect(
       await screen.findByText(/^Password is too long\. Use at most 72/),
@@ -219,5 +219,41 @@ describe("RegisterForm legal links", () => {
     expect(
       screen.getByRole("button", { name: "Create account" }),
     ).toBeInTheDocument();
+  });
+});
+
+// The links and buttons under a field lost their first click the same way on
+// Sign Up when leaving the field inserted its error (w5/1549).
+describe("RegisterForm validation timing", () => {
+  it("adds nothing to the form when a mistyped email loses focus to Sign In", async () => {
+    const user = userEvent.setup();
+    const onSignInClick = vi.fn();
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    render(
+      <RegisterForm
+        onSubmit={onSubmit}
+        isLoading={false}
+        serverError=""
+        defaultUsername="un_generated1"
+        showSignInLink={true}
+        onSignInClick={onSignInClick}
+      />,
+    );
+    const email = screen.getByLabelText("Email address");
+    await user.type(email, "qa-20261208-not-an-email");
+
+    await user.click(screen.getByRole("button", { name: "Sign In" }));
+
+    expect(onSignInClick).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(email).not.toHaveAttribute("aria-invalid");
+
+    await user.click(screen.getByRole("button", { name: "Create account" }));
+
+    expect(
+      await screen.findByText("Please enter a valid email address"),
+    ).toHaveAttribute("role", "alert");
+    expect(email).toHaveAttribute("aria-invalid", "true");
+    expect(onSubmit).not.toHaveBeenCalled();
   });
 });
