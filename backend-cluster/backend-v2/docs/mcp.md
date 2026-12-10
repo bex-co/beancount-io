@@ -2984,7 +2984,10 @@ way Beancount resolves it, so a document routed to `books/docs.bean` reads
 `../documents/…`. Requires write capability
 with current content and asset write access; unowned temporary keys are
 concealed as not found. The result is `{success}`. No preview; a failed entry
-write keeps the temporary upload for retry.
+write keeps the temporary upload for retry. Once the entries commit, either
+storage deletes the upload, so a repeat with its key answers `NOT_FOUND`
+"Temporary asset not found"; a `requestId` retry returns the first result
+instead (w31-routine/432).
 
 `renameLedgerFile` accepts `oldPath`, `newPath`, optional `message` (or
 `description`), optional `updateIncludes`, optional `dry_run`, and optional

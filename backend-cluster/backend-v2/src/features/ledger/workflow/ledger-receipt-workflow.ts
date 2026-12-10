@@ -366,6 +366,10 @@ export class LedgerReceiptWorkflow implements ILedgerReceiptWorkflow {
       throw error;
     }
 
+    // Consumed like S3 storage's: left in place, the same key stored a second
+    // copy and booked the transaction again (w31-routine/432).
+    await this.deleteConsumedUpload(receiptObjectKey);
+
     return {
       success: true,
       ...(committed.files !== undefined && { files: committed.files }),
@@ -374,6 +378,21 @@ export class LedgerReceiptWorkflow implements ILedgerReceiptWorkflow {
       }),
       ...(committed.commit && { commit: committed.commit }),
     };
+  }
+
+  /**
+   * Delete the temporary upload once the entries naming its receipt have
+   * committed, so its key answers NOT_FOUND from then on. Never earlier: a
+   * refused write keeps it for a retry. A failed delete only warns, since the
+   * insert itself has committed.
+   */
+  private async deleteConsumedUpload(receiptObjectKey: string): Promise<void> {
+    await this.assetStorage.deleteTempAsset(receiptObjectKey).catch((error) => {
+      moduleLogger.warn("Failed to delete temp receipt asset after promotion", {
+        receiptObjectKey,
+        error,
+      });
+    });
   }
 
   private async s3Strategy(params: {
@@ -423,12 +442,7 @@ export class LedgerReceiptWorkflow implements ILedgerReceiptWorkflow {
       "web",
     );
 
-    await this.assetStorage.deleteTempAsset(receiptObjectKey).catch((error) => {
-      moduleLogger.warn("Failed to delete temp receipt asset after promotion", {
-        receiptObjectKey,
-        error,
-      });
-    });
+    await this.deleteConsumedUpload(receiptObjectKey);
 
     return {
       success: true,

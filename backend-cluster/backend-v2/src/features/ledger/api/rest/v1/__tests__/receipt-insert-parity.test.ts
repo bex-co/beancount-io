@@ -11,7 +11,11 @@ import { FavaApiError } from "@/foundation/fava/api-client";
 import { S3Client } from "@aws-sdk/client-s3";
 import { AssetStorageService } from "@/features/s3/service/asset-storage-service";
 import { formatError } from "@/server/graphql/format-error";
-import { NotFoundError, UnbalancedTransactionError } from "@/shared/errors";
+import {
+  NewLedgerErrorsError,
+  NotFoundError,
+  UnbalancedTransactionError,
+} from "@/shared/errors";
 import {
   AuthorizationService,
   SourceBackedRelationshipEvaluator,
@@ -347,7 +351,10 @@ it("stores the receipt in git with a linked document when configured", async () 
       );
     }
     expect(f.copy).not.toHaveBeenCalled();
-    expect(f.deleteTemp).not.toHaveBeenCalled();
+    // The committed insert consumes its upload, as S3 storage's does
+    // (w31-routine/432).
+    expect(f.deleteTemp).toHaveBeenCalledTimes(3);
+    expect(f.deleteTemp).toHaveBeenCalledWith(receiptObjectKey);
   } finally {
     await f.close();
   }
@@ -779,6 +786,7 @@ it("stores nothing in git when the entry is refused", async () => {
   try {
     expect((await f.rest()).status).toBe(500);
     expect(f.createFile).not.toHaveBeenCalled();
+    expect(f.deleteTemp).not.toHaveBeenCalled();
   } finally {
     await f.close();
   }
@@ -803,6 +811,8 @@ it("takes a stored receipt back out when the final write is refused", async () =
       sha: "sha-receipt",
       message: `docs: remove receipt ${stored.path}; its entry was refused`,
     });
+    // Kept for a retry (w31-routine/432).
+    expect(f.deleteTemp).not.toHaveBeenCalled();
   } finally {
     await f.close();
   }
@@ -1194,6 +1204,205 @@ it("answers a consumed receipt key as NOT_FOUND on REST, GraphQL and MCP without
     await f.close();
     send.mockRestore();
   }
+});
+
+/**
+ * w31-routine/432. Git storage committed the receipt but never deleted its
+ * upload, so the same key inserted again: a second receipt file and a second
+ * transaction, where S3 storage answers NOT_FOUND.
+ */
+describe("git storage consumes the temporary upload", () => {
+  type Surface = "rest" | "gql" | "mcp";
+  type Outcome =
+    | { ok: true; body: unknown }
+    | { ok: false; error: { code: string; message: string; hint?: string } };
+  const surfaces: Surface[] = ["rest", "gql", "mcp"];
+  const gone = "https://temp-store.test/";
+  const realFetch = globalThis.fetch;
+
+  beforeEach(() => {
+    fakeRedisIdempotencyState.reset();
+    // A deleted upload's presigned GET answers 404, as the object store's does.
+    jest
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async (url, init) =>
+        String(url).startsWith(gone)
+          ? new Response("NoSuchKey", { status: 404 })
+          : realFetch(url, init),
+      );
+  });
+  afterEach(() => jest.restoreAllMocks());
+
+  /** A git-storage fixture whose upload is readable until it is deleted. */
+  async function gitFixture() {
+    const f = await fixture();
+    f.state.bcio = { receipt_storage: "git" };
+    const uploads = new Set([receiptObjectKey]);
+    f.deleteTemp.mockImplementation(async (...args: unknown[]) => {
+      uploads.delete(args[0] as string);
+      return undefined;
+    });
+    f.download.mockImplementation(async (...args: unknown[]) => {
+      const key = args[0] as string;
+      return {
+        downloadUrl: uploads.has(key)
+          ? `data:application/pdf;base64,${receiptBytes.toString("base64")}`
+          : `${gone}${key}`,
+      };
+    });
+    const committedWrites = () =>
+      (f.write.mock.calls as unknown[][]).filter((call) => call[6] !== true);
+    return { ...f, uploads, committedWrites };
+  }
+
+  async function insertVia(
+    f: Awaited<ReturnType<typeof fixture>>,
+    surface: Surface,
+    requestId?: string,
+  ): Promise<Outcome> {
+    const args = { receiptObjectKey, input, ...(requestId && { requestId }) };
+    if (surface === "rest") {
+      const response = await f.rest(args);
+      const json = await response.json();
+      if (response.status === 200) return { ok: true, body: json };
+      const { code, message, metadata } = json.error;
+      return { ok: false, error: { code, message, hint: metadata?.hint } };
+    }
+    if (surface === "gql") {
+      const result = await f.gql(
+        args,
+        "success commit entryHashes",
+        "receiptObjectKey:$receiptObjectKey,requestId:$requestId",
+        "$receiptObjectKey:String!,$requestId:String",
+      );
+      if (!result.errors)
+        return { ok: true, body: result.data!.insertReceiptTransaction };
+      const { message, extensions } = formatError(
+        result.errors[0].toJSON(),
+        result.errors[0],
+      ) as { message: string; extensions: { code: string; hint?: string } };
+      return {
+        ok: false,
+        error: { code: extensions.code, message, hint: extensions.hint },
+      };
+    }
+    const result = await f.mcp(args);
+    const content = result.structuredContent as {
+      result?: unknown;
+      error?: { code: string; message: string; hint?: string };
+    };
+    if (!result.isError) return { ok: true, body: content.result };
+    const { code, message, hint } = content.error!;
+    return { ok: false, error: { code, message, hint } };
+  }
+
+  it.each(surfaces)(
+    "deletes the upload once inserted via %s, so a repeat on every surface answers NOT_FOUND and commits nothing",
+    async (first) => {
+      const f = await gitFixture();
+      try {
+        expect(await insertVia(f, first)).toMatchObject({ ok: true });
+        expect(f.deleteTemp).toHaveBeenCalledTimes(1);
+        expect(f.deleteTemp).toHaveBeenCalledWith(receiptObjectKey);
+        expect(f.uploads.has(receiptObjectKey)).toBe(false);
+
+        for (const surface of surfaces) {
+          expect(await insertVia(f, surface)).toEqual({
+            ok: false,
+            error: {
+              code: "NOT_FOUND",
+              message: "Temporary asset not found",
+              hint: TEMP_ASSET_NOT_FOUND_HINT,
+            },
+          });
+        }
+        // One receipt file and one entries commit, from the first insert.
+        expect(f.createFile).toHaveBeenCalledTimes(1);
+        expect(f.committedWrites()).toHaveLength(1);
+        expect(f.deleteTemp).toHaveBeenCalledTimes(1);
+      } finally {
+        await f.close();
+      }
+    },
+  );
+
+  it("answers the committed insert on every surface when the delete fails", async () => {
+    const f = await gitFixture();
+    f.deleteTemp.mockRejectedValue(new Error("fixture delete failed"));
+    try {
+      for (const surface of surfaces)
+        expect(await insertVia(f, surface)).toMatchObject({ ok: true });
+      expect(f.committedWrites()).toHaveLength(3);
+      expect(f.deleteTemp).toHaveBeenCalledTimes(3);
+    } finally {
+      await f.close();
+    }
+  });
+
+  it.each(surfaces)(
+    "keeps the upload when the entries are refused via %s, so a retry with the key succeeds",
+    async (surface) => {
+      const f = await gitFixture();
+      // The transaction passes its check; the document directive is refused
+      // at the commit, its account closed on the date.
+      let refuse = true;
+      f.write.mockImplementation(async (...args: unknown[]) => {
+        if (args[6] === true || !refuse) return { success: true };
+        refuse = false;
+        throw new NewLedgerErrorsError(
+          "entries",
+          1,
+          "Account Expenses:Food is closed on 2026-09-01 (main.bean:3)",
+        );
+      });
+      try {
+        expect(await insertVia(f, surface)).toMatchObject({
+          ok: false,
+          error: { code: "VALIDATION_FAILED" },
+        });
+        expect(f.deleteFile).toHaveBeenCalledTimes(1);
+        expect(f.deleteTemp).not.toHaveBeenCalled();
+        expect(f.uploads.has(receiptObjectKey)).toBe(true);
+
+        expect(await insertVia(f, surface)).toMatchObject({ ok: true });
+        expect(f.createFile).toHaveBeenCalledTimes(2);
+        expect(f.committedWrites()).toHaveLength(2);
+        expect(f.deleteTemp).toHaveBeenCalledTimes(1);
+        expect(f.uploads.has(receiptObjectKey)).toBe(false);
+      } finally {
+        await f.close();
+      }
+    },
+  );
+
+  it.each(surfaces)(
+    "replays a requestId retry via %s after the upload is gone, without a second commit",
+    async (surface) => {
+      const f = await gitFixture();
+      f.write.mockImplementation(async (...args: unknown[]) =>
+        args[6] === true
+          ? { success: true }
+          : {
+              success: true,
+              files: ["main.bean"],
+              entryHashes: ["doc-hash", "tx-hash"],
+              commit: "abc123def",
+            },
+      );
+      try {
+        const inserted = await insertVia(f, surface, "rcpt-git");
+        expect(inserted).toMatchObject({ ok: true });
+        expect(f.uploads.has(receiptObjectKey)).toBe(false);
+
+        expect(await insertVia(f, surface, "rcpt-git")).toEqual(inserted);
+        expect(f.createFile).toHaveBeenCalledTimes(1);
+        expect(f.committedWrites()).toHaveLength(1);
+        expect(f.deleteTemp).toHaveBeenCalledTimes(1);
+      } finally {
+        await f.close();
+      }
+    },
+  );
 });
 
 /**
