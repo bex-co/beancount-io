@@ -722,7 +722,10 @@ export function JournalLines({
         {/* Named columns, pinned while the reader scrolls a long page. */}
         {/* Flush with the top of the scrolling page, past its padding, so
             no row shows above the header or through a gap. */}
-        <thead className="sticky -top-4 z-[1] md:-top-6 bg-muted text-xs text-muted-foreground">
+        <thead
+          data-pinned-journal-heading
+          className="sticky -top-4 z-[1] md:-top-6 bg-muted text-xs text-muted-foreground"
+        >
           <tr className="border-b border-border/60">
             <th
               scope="col"

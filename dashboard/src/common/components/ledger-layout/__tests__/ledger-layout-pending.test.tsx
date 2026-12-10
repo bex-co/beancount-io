@@ -176,6 +176,14 @@ describe("LedgerLayout pending outlet", () => {
     expect(pane).toHaveFocus();
   });
 
+  it("reserves space in the scroll pane only for a pinned Journal heading", () => {
+    render(<LedgerLayout />);
+
+    expect(document.getElementById(MAIN_CONTENT_ID)).toHaveClass(
+      "has-[[data-pinned-journal-heading]]:has-[.journal:focus-within]:scroll-pt-12",
+    );
+  });
+
   it("lets the rendered ledger outlet flow across print pages and hides the chrome", () => {
     expect(
       readFileSync(resolve(process.cwd(), "src/style.css"), "utf8"),

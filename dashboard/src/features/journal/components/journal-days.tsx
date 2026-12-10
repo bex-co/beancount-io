@@ -719,6 +719,7 @@ export function JournalDays({
           <TableBody key={day.date}>
             <TableRow className="border-b border-border/50 bg-muted/30 hover:bg-muted/30">
               <TableHead
+                data-pinned-journal-heading
                 scope="rowgroup"
                 colSpan={4}
                 className="sticky -top-4 z-[1] h-auto bg-muted px-4 py-1.5 text-xs font-medium tracking-wide text-muted-foreground tabular-nums sm:px-5 md:-top-6"

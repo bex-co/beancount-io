@@ -124,6 +124,10 @@ describe("the Journal as a ledger of days", () => {
       "Fri, Sep 8, 2017",
       "Thu, Sep 7, 2017",
     ]);
+    for (const day of days) {
+      expect(day).toHaveAttribute("data-pinned-journal-heading");
+      expect(day).toHaveClass("sticky");
+    }
     // Both September 7 entries sit in that day's row group.
     const september7 = days[1].closest("tbody")!;
     expect(

@@ -121,6 +121,16 @@ async function renderLines(
 describe("the Journal's compact lines", () => {
   afterEach(() => vi.unstubAllGlobals());
 
+  it("marks the pinned column heading for focus scrolling", async () => {
+    await renderLines([dinner]);
+
+    const heading = screen
+      .getByRole("columnheader", { name: "Date" })
+      .closest("thead");
+    expect(heading).toHaveAttribute("data-pinned-journal-heading");
+    expect(heading).toHaveClass("sticky");
+  });
+
   it.each([true, false])(
     "lets the payee use the width left by its narration (clickable: %s)",
     async (clickable) => {

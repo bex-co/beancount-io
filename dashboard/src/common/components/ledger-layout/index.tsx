@@ -198,6 +198,9 @@ export function LedgerLayout() {
                 data-scroll-restoration-id="ledger-content"
                 className={cn(
                   "relative flex min-h-0 flex-1 flex-col outline-none has-[[data-disable-scroll-anchoring]]:[overflow-anchor:none]",
+                  // Keep Journal focus below the pinned heading while retaining
+                  // the ordinary scroll position for skip links and pagers.
+                  "has-[[data-pinned-journal-heading]]:has-[.journal:focus-within]:scroll-pt-12",
                   isCommitWorkspace || isFilesWorkspace
                     ? "overflow-hidden"
                     : "overflow-auto",
