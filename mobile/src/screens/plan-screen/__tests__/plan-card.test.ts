@@ -214,6 +214,55 @@ describe("planCard (ADR 001 D14)", () => {
     ).toEqual({ key: "planRenewsOn", date: END });
   });
 
+  // A Stripe plan bought on the Web while a store plan runs out waits for it
+  // as a trial (ADR 001 D15 4): Stripe's period end is the trial's end.
+  const STORE_ENDS = "2027-03-03T00:00:00Z";
+  const waiting = () =>
+    stripe({ status: "trialing", currentPeriodEnd: STORE_ENDS });
+  const deferred = [
+    [AppStore, "planDeferredStartAppStore"],
+    [GooglePlay, "planDeferredStartGooglePlay"],
+  ] as const;
+  for (const [provider, key] of deferred) {
+    it(`says a Stripe plan starts when its ${provider} plan ends, not that it renews (w23-routine/326)`, () => {
+      const ending = store({
+        provider,
+        accessEndsAt: STORE_ENDS,
+        willRenew: false,
+      });
+
+      expect(
+        planCard("GROWTH", status(Stripe, ending, [waiting()]), "ios"),
+      ).toEqual({
+        planKey: "planGrowth",
+        cycleKey: null,
+        status: { key, date: STORE_ENDS },
+        sourceKey: "planBilledByStripe",
+        managedOnKey: null,
+      });
+    });
+  }
+
+  it("says when a waiting Stripe plan starts without a store row", () => {
+    expect(
+      planCard("GROWTH", status(Stripe, null, [waiting()]), "ios"),
+    ).toEqual({
+      planKey: "planGrowth",
+      cycleKey: null,
+      status: { key: "planStartsOn", date: STORE_ENDS },
+      sourceKey: "planBilledByStripe",
+      managedOnKey: null,
+    });
+  });
+
+  it("says when a waiting Stripe plan starts when the store names no date", () => {
+    const ending = store({ accessEndsAt: null, willRenew: false });
+
+    expect(
+      planCard("GROWTH", status(Stripe, ending, [waiting()]), "ios").status,
+    ).toEqual({ key: "planStartsOn", date: STORE_ENDS });
+  });
+
   it("claims no date or cycle from Stripe subscriptions that all ended", () => {
     const card = planCard(
       "GROWTH",

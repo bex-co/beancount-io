@@ -160,6 +160,11 @@ export const zh: Translations = {
   planChangesOn: "{{date}} 变更",
   planChangesToOn: "{{date}} 变更为 {{plan}}",
   planPaymentFailed: "续订付款失败",
+  planStartsOn: "{{date}} 开始",
+  planDeferredStartAppStore:
+    "你的 App Store 计划将于 {{date}} 结束，此计划届时开始。",
+  planDeferredStartGooglePlay:
+    "你的 Google Play 计划将于 {{date}} 结束，此计划届时开始。",
   planBilledByStripe: "通过 Stripe 计费",
   planBilledByAppStore: "通过 App Store 计费",
   planBilledByGooglePlay: "通过 Google Play 计费",

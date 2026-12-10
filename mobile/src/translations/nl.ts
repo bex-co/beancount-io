@@ -176,6 +176,11 @@ export const nl: Translations = {
   planChangesOn: "Wijzigt op {{date}}",
   planChangesToOn: "Wijzigt op {{date}} naar {{plan}}",
   planPaymentFailed: "Verlengingsbetaling mislukt",
+  planStartsOn: "Begint op {{date}}",
+  planDeferredStartAppStore:
+    "Je App Store-abonnement eindigt op {{date}}. Dit abonnement begint dan.",
+  planDeferredStartGooglePlay:
+    "Je Google Play-abonnement eindigt op {{date}}. Dit abonnement begint dan.",
   planBilledByStripe: "Gefactureerd via Stripe",
   planBilledByAppStore: "Gefactureerd via de App Store",
   planBilledByGooglePlay: "Gefactureerd via Google Play",

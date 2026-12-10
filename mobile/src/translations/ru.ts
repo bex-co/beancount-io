@@ -180,6 +180,11 @@ export const ru: Translations = {
   planChangesOn: "Изменится {{date}}",
   planChangesToOn: "Сменится на {{plan}} {{date}}",
   planPaymentFailed: "Не удалось оплатить продление",
+  planStartsOn: "Начнётся {{date}}",
+  planDeferredStartAppStore:
+    "Ваш тарифный план App Store заканчивается {{date}}. Этот план начнётся тогда же.",
+  planDeferredStartGooglePlay:
+    "Ваш тарифный план Google Play заканчивается {{date}}. Этот план начнётся тогда же.",
   planBilledByStripe: "Оплата через Stripe",
   planBilledByAppStore: "Оплата через App Store",
   planBilledByGooglePlay: "Оплата через Google Play",

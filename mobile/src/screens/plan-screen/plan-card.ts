@@ -84,7 +84,31 @@ function storeStatus(store: StorePlan): PlanCardStatus | null {
   };
 }
 
-function stripeStatus(plan: StripePlan): PlanCardStatus | null {
+/**
+ * A Stripe plan bought while a store plan runs out starts when that plan ends
+ * (ADR 001 D15), in the Web's words. Without the store's date, Stripe's period
+ * end during the wait is the start.
+ */
+function deferredStart(
+  plan: StripePlan,
+  store: StorePlan | null | undefined,
+): PlanCardStatus {
+  if (!store?.accessEndsAt) {
+    return { key: "planStartsOn", date: plan.currentPeriodEnd };
+  }
+  return {
+    key:
+      store.provider === BillingSource.GooglePlay
+        ? "planDeferredStartGooglePlay"
+        : "planDeferredStartAppStore",
+    date: store.accessEndsAt,
+  };
+}
+
+function stripeStatus(
+  plan: StripePlan,
+  store: StorePlan | null | undefined,
+): PlanCardStatus | null {
   // Stripe is retrying a failed renewal, so no renewal or end date holds yet.
   // The Web's failed-renewal banner says where to fix it; the apps only state
   // it (ADR 001 D15).
@@ -95,6 +119,8 @@ function stripeStatus(plan: StripePlan): PlanCardStatus | null {
   if (plan.cancelAtPeriodEnd) {
     return { key: "planEndsOn", date: plan.currentPeriodEnd };
   }
+  // There are no trials (ADR 001): a trial only holds back a plan's start.
+  if (plan.status === "trialing") return deferredStart(plan, store);
   if (plan.scheduledChange) {
     const { effectiveAt, tier, interval } = plan.scheduledChange;
     // An older server, or a price outside the catalog, names no plan.
@@ -165,10 +191,13 @@ export function planCard(
   if (source !== BillingSource.Stripe || tier === "ENTERPRISE") return plain;
 
   const stripe = holdingPlan(data.subscriptions);
+  // A plan waiting to start is not the one the account has yet, so its cycle
+  // is not this plan's, as on the Web.
+  const waiting = stripe?.status === "trialing";
   return {
     ...plain,
-    cycleKey: cycleKey(stripe?.items[0]?.price.interval),
-    status: stripe ? stripeStatus(stripe) : null,
+    cycleKey: waiting ? null : cycleKey(stripe?.items[0]?.price.interval),
+    status: stripe ? stripeStatus(stripe, store) : null,
     sourceKey: "planBilledByStripe",
   };
 }

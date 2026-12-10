@@ -180,6 +180,11 @@ export const sk: Translations = {
   planChangesOn: "Zmení sa {{date}}",
   planChangesToOn: "Zmení sa na {{plan}} {{date}}",
   planPaymentFailed: "Platba za obnovenie zlyhala",
+  planStartsOn: "Začne sa {{date}}",
+  planDeferredStartAppStore:
+    "Váš plán z App Store sa končí {{date}}. Tento plán sa vtedy začne.",
+  planDeferredStartGooglePlay:
+    "Váš plán z Google Play sa končí {{date}}. Tento plán sa vtedy začne.",
   planBilledByStripe: "Fakturované cez Stripe",
   planBilledByAppStore: "Fakturované cez App Store",
   planBilledByGooglePlay: "Fakturované cez Google Play",
