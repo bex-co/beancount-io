@@ -49,6 +49,6 @@ Controls: Smart Import locks its source, currency, row checkboxes, targets and A
 
 ## Dedupe
 
-Searched `.pm/**`, including `done/` and `blocked/`, for `transaction-review-table`, Bank Sync or Plaid with submit, delete, pending, focus, indeterminate and "Failed to submit". w4/280 (pending lock) and w3-routine/136 (partial Select all) are done for Smart Import only; [w5/1276](../../done/m61/source-w5-1276.md) (open) is Smart Import's "Import Failed" screen. No item covers the Bank Sync table's writes.
+Searched `.pm/**`, including `done/` and `blocked/`, for `transaction-review-table`, Bank Sync or Plaid with submit, delete, pending, focus, indeterminate and "Failed to submit". w4/280 (pending lock) and w3-routine/136 (partial Select all) are done for Smart Import only; [w5/1276](../m61/source-w5-1276.md) (open) is Smart Import's "Import Failed" screen. No item covers the Bank Sync table's writes.
 
 **Unverified:** a real Plaid connection and real refusals (simulated as described), the success path, 390px, right-to-left locales, screen readers (the `aria-checked` value was read from the DOM).

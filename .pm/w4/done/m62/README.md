@@ -1,6 +1,6 @@
 # w4 · m62 — Bank Sync's AI Fill fills only what you'd accept, on the row it was made for
 
-**Worker:** worker1 **Goal:** a user turning their weekly bank feed into ledger entries can press AI Fill and trust that every account it fills belongs to that row, that a guess they would reject stays blank, and that a target they picked meanwhile is kept; Bank Sync's AI stays inside the plan's AI allowance. **Status:** blocked (t001–t004, t006–t008 done; t005 and t009 wait on the production deploy)
+**Worker:** worker1 **Goal:** a user turning their weekly bank feed into ledger entries can press AI Fill and trust that every account it fills belongs to that row, that a guess they would reject stays blank, and that a target they picked meanwhile is kept; Bank Sync's AI stays inside the plan's AI allowance. **Status:** done
 
 **Severity:** major (wrong accounts are filled with a success toast, and Submit writes them to the ledger; Bank Sync's model spend is unbounded). **Estimate:** ~3½h of implementation, ~1½h of closing tasks. backend-v2 and dashboard; each suggestion gains one field on GraphQL, REST and MCP.
 
@@ -12,11 +12,11 @@
 | [t002](./done/t002.md) | Bank Sync's model calls stay inside the plan's AI allowance, 500 rows at a time (w5/1447) — **DONE** | 60m | t001 |
 | [t003](./done/t003.md) | AI Fill fills its own row, keeps your picks, and skips low-confidence guesses (w5/1411) — **DONE** | 45m | t001 |
 | [t004](./done/t004.md) | Submit and Delete show the server's reason and hold the table while they write (w5/1412) — **DONE** | 45m | — |
-| [t005](./t005.md) | Production check after the deploy — **blocked** | 20m | t002, t003, t004 |
+| [t005](./done/t005.md) | Production check after the deploy — **DONE** | 20m | t002, t003, t004 |
 | [t006](./done/t006.md) | Adoption surface — **DONE** | 15m | t002, t003, t004 |
 | [t007](./done/t007.md) | Simplify — **DONE** | 20m | t006 |
 | [t008](./done/t008.md) | Test coverage — **DONE** | 40m | t006 |
-| [t009](./t009.md) | Closeout — **blocked** | 15m | t005, t008 |
+| [t009](./done/t009.md) | Closeout — **DONE** | 15m | t005, t008 |
 
 ## Definition of done
 
@@ -26,7 +26,11 @@
 - A refused Submit or Delete shows the server's reason, and the table cannot change while a write runs.
 - Tests fail on the pre-fix code, the backend-v2 and dashboard gates pass, and t005's checks pass on production.
 
-## Blocked
+## Unblocked
+
+**Unblocked 2026-12-09** — the hosted dashboard and gateway passed both the Bank Sync simulation and the published contract checks in [t005](./done/t005.md).
+
+History of the block:
 
 **Blocked 2026-12-07.** Every implementation and closing task that can run here is done. What is left is the production check, t005, and the Closeout, t009, which depends on it.
 
@@ -53,3 +57,9 @@
 ## Scope and dedupe
 
 The owner decision recorded in t002 answers ADR011's open Follow-up on the Plaid call sites. [w22/m10](../../../w22/blocked/m10/README.md) (Set for selected, blocked on the Plaid sandbox) stays where it is; t003 keeps its fill-blank default working.
+
+## Verification
+
+On December 9, the hosted dashboard (`main-Bjor81eP.js`) passed the Bank Sync check using the dedicated synthetic QA ledger and browser-held Plaid reads and responses. A suggestion for a row absent from the review was ignored, the reordered suggestion reached its own transaction ID, the 0.2-confidence guess stayed blank, and the Payroll account picked during the request stayed `Income:Salary`. The toast counted exactly one filled row. Select all reported a mixed state after one row was selected. During simulated Submit the target controls locked. The simulated missing-target-file refusal displayed beside the preserved picks. No bank was connected, no AI request was sent, and no ledger mutation reached the server.
+
+The hosted OpenAPI operation and the hosted MCP `bankSuggestedCategories` resource template both describe `transactionId` and the AI allowance. Neither describes the ledger's own history as the source of suggestions. The temporary read-only QA key used to list MCP templates was revoked immediately after the check.

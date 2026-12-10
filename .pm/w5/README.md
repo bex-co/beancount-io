@@ -64,11 +64,11 @@
 - ~~**052**~~ — Missing rename source refused BAD_USER_INPUT, not NOT_FOUND — dropped 2026-10-02: the note records the throw as deliberate and offers "or document the category" as a fix. Its sibling for comparison gets NOT_FOUND only by accident of wording (see [036](./done/036.md)), and the one real question — which code a missing file should carry on the edit and rename paths — is already in [051](./done/051.md).
 - ~~**466**~~ — SIGTERM/SIGHUP to `treeify`/`doctor`/`example` leaves the upstream child running — dropped 2026-10-15: duplicates open [437](./done/437.md), which covers the same `capture_native` gap for `example`, `treeify` and doctor captures, plus cloud `git clone` and `upgrade`; the work stays tracked there.
 
-- ~~**1411**~~ — Bank Sync's AI Fill erases picks, fills low-confidence guesses and pairs suggestions with rows by position — dropped 2026-12-06: promoted to [w4/m62](../w4/blocked/m62/README.md) (t001, t003), with the full report kept as [source-w5-1411.md](../w4/blocked/m62/source-w5-1411.md); user routed it to w4 via `/pmx`.
+- ~~**1411**~~ — Bank Sync's AI Fill erases picks, fills low-confidence guesses and pairs suggestions with rows by position — dropped 2026-12-06: promoted to [w4/m62](../w4/done/m62/README.md) (t001, t003), with the full report kept as [source-w5-1411.md](../w4/done/m62/source-w5-1411.md); user routed it to w4 via `/pmx`.
 
-- ~~**1447**~~ — Bank Sync's AI calls skip the plan's AI allowance and send every staged row in one prompt — dropped 2026-12-06: promoted to [w4/m62](../w4/blocked/m62/README.md) (t002), with the full report kept as [source-w5-1447.md](../w4/blocked/m62/source-w5-1447.md); user routed it to w4 via `/pmx`.
+- ~~**1447**~~ — Bank Sync's AI calls skip the plan's AI allowance and send every staged row in one prompt — dropped 2026-12-06: promoted to [w4/m62](../w4/done/m62/README.md) (t002), with the full report kept as [source-w5-1447.md](../w4/done/m62/source-w5-1447.md); user routed it to w4 via `/pmx`.
 
-- ~~**1412**~~ — Bank Sync's Submit and Delete throw away the server's reason and leave the table editable while writing — dropped 2026-12-06: promoted to [w4/m62](../w4/blocked/m62/README.md) (t004), with the full report kept as [source-w5-1412.md](../w4/blocked/m62/source-w5-1412.md); user routed it to w4 via `/pmx`.
+- ~~**1412**~~ — Bank Sync's Submit and Delete throw away the server's reason and leave the table editable while writing — dropped 2026-12-06: promoted to [w4/m62](../w4/done/m62/README.md) (t004), with the full report kept as [source-w5-1412.md](../w4/done/m62/source-w5-1412.md); user routed it to w4 via `/pmx`.
 
 - ~~**1288**~~ — Cash Flow leaves out cash held in an account that has a sub-account — dropped 2026-12-06: promoted to [w4/m63](../w4/blocked/m63/README.md) (t001), with the full report kept as [source-w5-1288.md](../w4/blocked/m63/source-w5-1288.md); user routed it to w4 via `/pmx`.
 
