@@ -72,7 +72,7 @@ The tests mock the chart, so they cannot show a blank canvas. Also run the real 
 
 **Adjacent states:** loading, denied, expired session and failed reads do not change, because the chart only draws data that has already loaded.
 
-**Related:** [1284](./source-w5-1284.md), [1285](./source-w5-1285.md) and [1286](./source-w5-1286.md) are separate bugs in the same component, each with its own cause. They touch the same lines, so land them one after another. Open [1271](../../../w5/1271.md) also has a share of the wrong total, but on the Overview's "Top spending", which is different code.
+**Related:** [1284](./source-w5-1284.md), [1285](./source-w5-1285.md) and [1286](./source-w5-1286.md) are separate bugs in the same component, each with its own cause. They touch the same lines, so land them one after another. Open [1271](../../../w5/done/1271.md) also has a share of the wrong total, but on the Overview's "Top spending", which is different code.
 
 ## Dedupe
 

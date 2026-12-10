@@ -37,6 +37,15 @@
   - Hover american-airlines' Trial Balance Equity chart (59.2% / 35.2% / 5.6%), AppFolio's Equity (63.4% / 36.6%, `324.118 MUSD`), and `open_ledger/example`'s 2016 income filtered to `Income:US:Federal` (`18,000 IRAUSD`, "Amounts are shown in IRAUSD."). Rerun w5/1284 and w5/1285 on the disposable QA ledger, then remove the directives they added.
   - Then run t008.
 
+
+### Production recheck on 2026-12-09
+
+The deployment condition was met. The dashboard serves `main-Bjor81eP.js` and the chart displays the milestone's alternate-unit notice. Adyen's Balance Sheet shows `14,724,103,000.00` with the EUR and Other columns inside their cards at 1280px and 1024px. The example Income Statement's columns also fit at 1024px. The American Airlines and AppFolio Equity charts drew their expected shares, AppFolio retained `324.118 MUSD`, and the IRAUSD-only income chart displayed `18,000 IRAUSD`. On the disposable QA ledger, the chart rendered the 50%, 45% and 5% expense tiles and both fine BTC quantities at 1440px and 390px. The QA ledger was restored byte for byte.
+
+**Current blocker:** the example Cash Flow operating account table is 474px wide inside a 450px card at 1024px, leaving the trailing Other column outside the card. Chromium reproduced it on production and a current local production build. The table protects its deepest account row with a minimum width of 194px for the indent, expander and readable label. The USD and Other columns need the remaining 279px. Removing the account minimum in a browser probe restored the 450px table, which demonstrates the constraint but skips its deep-label protection.
+
+**Unblock:** a dashboard change makes the Cash Flow operating table fit at 1024px while retaining a usable deep account label and the full monetary amounts. Deploy that change and rerun t004. The dashboard maintainer owns the layout change and the owner deploys it.
+
 ## Source + Goal linkage
 
 - **Source:** `/pm-brainstorm more for w4` candidate 3, 2026-12-06, verified against `main` at `0adde2024` and routed to w4 by the user via `/pmx`. It promotes five w5 notes filed by the `dashboard-qa` routine, whose full reports are kept here: [source-w5-1405.md](./source-w5-1405.md), [source-w5-1283.md](./source-w5-1283.md), [source-w5-1284.md](./source-w5-1284.md), [source-w5-1285.md](./source-w5-1285.md) and [source-w5-1286.md](./source-w5-1286.md).
@@ -47,4 +56,4 @@
 
 ## Scope and dedupe
 
-[w5/1421](../../../w5/done/1421.md) (trailing zeros in Overview and the statement tables), [w5/1240](../../../w5/1240.md) (duplicate landmarks) and [w5/1317](../../../w5/1317.md) (collapsed branches reopening) stay in w5.
+[w5/1421](../../../w5/done/1421.md) (trailing zeros in Overview and the statement tables), [w5/1240](../../../w5/done/1240.md) (duplicate landmarks) and [w5/1317](../../../w5/done/1317.md) (collapsed branches reopening) stay in w5.
