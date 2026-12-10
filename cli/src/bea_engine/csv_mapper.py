@@ -39,6 +39,7 @@ _MAPPING_FIELDS = frozenset(
         "date",
         "amount",
         "payee",
+        "payer",
         "narration",
         "id",
         "currency",
@@ -771,6 +772,11 @@ def parse_mapping(spec: str) -> CsvMapping:
         raise UsageError(
             f"--csv needs payee=Column or narration=Column for the description; got {spec!r}. "
             "A single bank description column belongs in narration=."
+        )
+    if "payer" in columns and "payee" not in columns:
+        raise UsageError(
+            "--csv payer=Column needs payee=Column: who paid names the payee of a row that moves money in, "
+            "who was paid every other row's."
         )
     has_amount = "amount" in columns
     has_pair = "debit" in columns or "credit" in columns
@@ -2054,7 +2060,11 @@ class CsvImporter:
                 self._check_stated_currencies(row, where, currency, amount_columns, headed)
                 # An unmapped or blank payee is absent, not empty: a bare `""`
                 # payee would be printed into every entry the mapping writes.
-                payee = self._cell(row, where, "payee") or None
+                # An export that heads who paid and who was paid apart puts the
+                # account holder in one of the two on every row (DKB's
+                # `Zahlungspflichtige*r` and `Zahlungsempfänger*in`), so a row
+                # that moves money in is paid by its `payer=` column (w1/568).
+                payee = self._cell(row, where, "payer" if "payer" in columns and number > 0 else "payee") or None
                 narration = self._cell(row, where, "narration")
                 counter, flag, rule, attribution = self._categorize(row, where, payee, narration, category_header)
                 meta = new_metadata(filepath, line)

@@ -27,6 +27,7 @@ _MAPPING_FIELDS = frozenset(
         "date",
         "amount",
         "payee",
+        "payer",
         "narration",
         "id",
         "currency",
@@ -272,6 +273,11 @@ def parse_mapping(spec: str) -> CsvMapping:
             raise UsageError(
                 f"--csv needs payee=Column or narration=Column for the description; got {spec!r}. "
                 "A single bank description column belongs in narration=."
+            )
+        if "payer" in columns and "payee" not in columns:
+            raise UsageError(
+                "--csv payer=Column needs payee=Column: who paid names the payee of a row that moves money in, "
+                "who was paid every other row's."
             )
         has_amount = "amount" in columns
         has_pair = "debit" in columns or "credit" in columns

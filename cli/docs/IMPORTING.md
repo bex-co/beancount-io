@@ -83,7 +83,13 @@ Inside the quotes two double quotes in a row are one literal quote, as in CSV, s
 `date` is required, as is at least one of
 `payee` and `narration` — a single bank description column belongs in
 `narration`, which keeps the payee field free for the merchant that
-payee-based reporting groups by. `id` and `currency` are optional. Amounts
+payee-based reporting groups by. An export that heads who paid and who was
+paid apart, such as DKB's `Zahlungspflichtige*r` and `Zahlungsempfänger*in`,
+puts the account holder in one of the two on every row: map who was paid as
+`payee=` and who paid as `payer=`, and a row that moves money into the account
+takes its payee from `payer=` (a blank cell leaves it without one) while every
+other row keeps `payee=`. `payer=` needs `payee=`; Smart Import reads DKB's
+export the same way. `id` and `currency` are optional. Amounts
 take either `amount=Column` or the `debit=A,credit=B` pair (exactly one of the
 two). With the pair, the *column* decides the direction and the cell supplies
 only the magnitude: a debit posts negative and a credit positive however the
