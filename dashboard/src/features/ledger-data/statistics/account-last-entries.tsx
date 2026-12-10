@@ -8,7 +8,6 @@ import {
 } from "@/common/components/ui/table";
 import { Skeleton } from "@/common/components/ui/skeleton";
 import { Activity, ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
-import { useState } from "react";
 import {
   GetLedgerAccountLastEntriesDocument,
   type GetLedgerAccountLastEntriesQuery,
@@ -30,6 +29,11 @@ import { AccountPath } from "@/common/components/account-name";
 import { LedgerAmount } from "@/common/components/ledger-amount";
 import { useFormatLedgerNumber } from "@/common/hooks/use-format-ledger-number";
 import { useHydrated } from "@/common/hooks/use-hydrated";
+import { useUrlView } from "@/common/hooks/use-url-view";
+import { DEFAULT_LAST_ENTRY_SORT, LAST_ENTRY_SORTS } from "./search";
+
+const ACCOUNT_HEADER_CLASS =
+  "whitespace-nowrap px-2 sm:px-3 py-1.5 sm:py-2 text-muted-foreground text-xs sm:text-sm";
 
 // On phones the dates set the column width, and the translated header wraps.
 const DATE_HEADER_CLASS =
@@ -72,7 +76,7 @@ function AccountLastEntriesLoadingState() {
     >
       <TableHeader>
         <TableRow className="bg-muted/50">
-          <TableHead className="whitespace-nowrap px-2 sm:px-3 py-1.5 sm:py-2 text-muted-foreground text-xs sm:text-sm">
+          <TableHead className={ACCOUNT_HEADER_CLASS}>
             {t("component.searchControls.account")}
           </TableHead>
           <TableHead className={DATE_HEADER_CLASS}>
@@ -105,6 +109,39 @@ function AccountLastEntriesLoadingState() {
 const LINK_CLASS =
   "text-primary hover:text-primary/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm";
 
+function SortableHeader({
+  label,
+  order,
+  onSort,
+  className,
+}: {
+  label: string;
+  order: "ascending" | "descending" | undefined;
+  onSort: () => void;
+  className: string;
+}) {
+  const hydrated = useHydrated();
+  const Icon =
+    order === "ascending"
+      ? ArrowUp
+      : order === "descending"
+        ? ArrowDown
+        : ArrowUpDown;
+  return (
+    <TableHead aria-sort={order} className={className}>
+      <button
+        type="button"
+        disabled={!hydrated}
+        onClick={onSort}
+        className="inline-flex min-h-6 items-center gap-1 rounded-sm text-start hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+      >
+        {label}
+        <Icon aria-hidden="true" className="size-3 shrink-0" />
+      </button>
+    </TableHead>
+  );
+}
+
 /**
  * Account last entries table component
  */
@@ -114,8 +151,18 @@ function AccountLastEntriesTable({
   data: GetLedgerAccountLastEntriesQuery;
 }) {
   const { t, i18n } = useTranslations();
-  const hydrated = useHydrated();
-  const [dateOrder, setDateOrder] = useState<"ascending" | "descending">();
+  // Time, Account and Filter changes can unmount the page while its loader runs.
+  const [sort, setSort] = useUrlView(
+    "/ledger/$ledgerOwner/$ledgerName/statistics",
+    LAST_ENTRY_SORTS,
+    DEFAULT_LAST_ENTRY_SORT,
+    "lastEntrySort",
+  );
+  const sortByDate = sort === "date-asc" || sort === "date-desc";
+  const order =
+    sort === "account-desc" || sort === "date-desc"
+      ? "descending"
+      : "ascending";
   const { ledgerOwner, ledgerName } = useParams({
     from: "/ledger/$ledgerOwner/$ledgerName/statistics",
   });
@@ -123,21 +170,17 @@ function AccountLastEntriesTable({
   const entries = data.getLedgerAccountLastEntries
     .map((entry) => ({ ...entry, date: formatDateISO(entry.date) }))
     .sort((a, b) => {
-      if (dateOrder && a.date !== b.date) {
+      if (sortByDate && a.date !== b.date) {
         // Undated rows follow real dates in both directions.
         if (!a.date || !b.date) return a.date ? -1 : 1;
-        return dateOrder === "ascending"
+        return order === "ascending"
           ? a.date.localeCompare(b.date)
           : b.date.localeCompare(a.date);
       }
-      return collator.compare(a.account, b.account);
+      return sort === "account-desc"
+        ? collator.compare(b.account, a.account)
+        : collator.compare(a.account, b.account);
     });
-  const DateSortIcon =
-    dateOrder === "ascending"
-      ? ArrowUp
-      : dateOrder === "descending"
-        ? ArrowDown
-        : ArrowUpDown;
 
   return (
     <StatisticsSection
@@ -149,27 +192,22 @@ function AccountLastEntriesTable({
     >
       <TableHeader>
         <TableRow className="bg-muted/50">
-          <TableHead
-            aria-sort={dateOrder ? undefined : "ascending"}
-            className="whitespace-nowrap px-2 sm:px-3 py-1.5 sm:py-2 text-muted-foreground text-xs sm:text-sm"
-          >
-            {t("component.searchControls.account")}
-          </TableHead>
-          <TableHead aria-sort={dateOrder} className={DATE_HEADER_CLASS}>
-            <button
-              type="button"
-              disabled={!hydrated}
-              onClick={() =>
-                setDateOrder((order) =>
-                  order === "ascending" ? "descending" : "ascending",
-                )
-              }
-              className="inline-flex min-h-6 items-center gap-1 rounded-sm text-start hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
-            >
-              {t("page.statistics.lastEntryDate")}
-              <DateSortIcon aria-hidden="true" className="size-3 shrink-0" />
-            </button>
-          </TableHead>
+          <SortableHeader
+            label={t("component.searchControls.account")}
+            order={sortByDate ? undefined : order}
+            onSort={() =>
+              setSort(sort === "account-asc" ? "account-desc" : "account-asc")
+            }
+            className={ACCOUNT_HEADER_CLASS}
+          />
+          <SortableHeader
+            label={t("page.statistics.lastEntryDate")}
+            order={sortByDate ? order : undefined}
+            onSort={() =>
+              setSort(sort === "date-asc" ? "date-desc" : "date-asc")
+            }
+            className={DATE_HEADER_CLASS}
+          />
           <TableHead className="text-end whitespace-nowrap px-2 sm:px-3 py-1.5 sm:py-2 text-muted-foreground text-xs sm:text-sm">
             {t("journal.balance")}
           </TableHead>

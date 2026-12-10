@@ -16,6 +16,8 @@ import { statisticsLoader } from "../loader";
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@tanstack/react-router")>()),
   useParams: () => ({ ledgerOwner: "open_ledger", ledgerName: "books" }),
+  useSearch: () => ({}),
+  useNavigate: () => vi.fn(),
   Link: ({ children }: { children: ReactNode }) => <a href="#">{children}</a>,
 }));
 vi.mock("@/common/hooks/use-ledger-search-params", () => ({
@@ -114,7 +116,14 @@ describe("Statistics route loader", () => {
       search: Record<string, unknown>;
     }) => unknown;
     expect(
-      loaderDeps({ search: { time: 2025, filter: "#trip", lang: "de" } }),
+      loaderDeps({
+        search: {
+          time: 2025,
+          filter: "#trip",
+          lang: "de",
+          lastEntrySort: "date-desc",
+        },
+      }),
     ).toEqual({ time: "2025", filter: "#trip", account: "" });
   });
 

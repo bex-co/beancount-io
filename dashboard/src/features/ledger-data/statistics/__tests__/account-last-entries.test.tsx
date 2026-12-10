@@ -7,12 +7,24 @@ import * as apolloClient from "@apollo/client/react";
 import type { GetLedgerAccountLastEntriesQuery } from "@/graphql/definitions";
 import type { MockQueryResult } from "@/test/mocks/apollo";
 
+const route = vi.hoisted(() => ({ search: {} as Record<string, unknown> }));
+
 // Mock dependencies
 vi.mock("@tanstack/react-router", () => ({
   useParams: () => ({
     ledgerOwner: "open_ledger",
     ledgerName: "example",
   }),
+  useSearch: () => route.search,
+  useNavigate:
+    () =>
+    ({
+      search,
+    }: {
+      search: (prev: typeof route.search) => typeof route.search;
+    }) => {
+      route.search = search(route.search);
+    },
   Link: ({
     children,
     to,
@@ -39,6 +51,14 @@ vi.mock("@tanstack/react-router", () => ({
 vi.mock("@apollo/client/react", () => ({
   useQuery: vi.fn(),
 }));
+
+vi.mock("@/common/hooks/use-ledger-search-params", () => ({
+  useLedgerSearchParams: () => ({ searchParams: route.search }),
+}));
+
+afterEach(() => {
+  route.search = {};
+});
 
 // Type-safe mock function for useQuery
 function mockUseQueryReturn(
@@ -111,6 +131,11 @@ describe("AccountLastEntries", () => {
     expect(accountHeader).toHaveAttribute("aria-sort", "ascending");
     expect(dateHeader).not.toHaveAttribute("aria-sort");
 
+    const accountSort = within(accountHeader).getByRole("button", {
+      name: "Account",
+    });
+    await user.tab();
+    expect(accountSort).toHaveFocus();
     await user.tab();
     const sort = within(dateHeader).getByRole("button", {
       name: "Last Entry Date",
@@ -125,6 +150,45 @@ describe("AccountLastEntries", () => {
     expect(accounts()).toEqual([recent, intermediate, oldest, tied, undated]);
     expect(dateHeader).toHaveAttribute("aria-sort", "descending");
     expect(sort).toHaveFocus();
+
+    await user.tab({ shift: true });
+    expect(accountSort).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(accounts()).toEqual([oldest, intermediate, undated, tied, recent]);
+    expect(accountHeader).toHaveAttribute("aria-sort", "ascending");
+    expect(dateHeader).not.toHaveAttribute("aria-sort");
+
+    await user.keyboard(" ");
+    expect(accounts()).toEqual([recent, tied, undated, intermediate, oldest]);
+    expect(accountHeader).toHaveAttribute("aria-sort", "descending");
+    expect(accountSort).toHaveFocus();
+  });
+
+  it("keeps the chosen date order when a new Time scope replaces the page", async () => {
+    const user = userEvent.setup();
+    const data = createAccountEntriesMockData([
+      { account: "Assets:Cash", date: "2017-02-07", balance: {} },
+      { account: "Assets:Savings", date: "2017-09-02", balance: {} },
+    ]);
+    vi.mocked(apolloClient.useQuery).mockReturnValue(data);
+    const page = <AccountLastEntries ledgerId="open_ledger/example" />;
+    const initial = render(page);
+    const dateSort = screen.getByRole("button", { name: "Last Entry Date" });
+    await user.click(dateSort);
+    await user.click(dateSort);
+    expect(dateSort.closest("th")).toHaveAttribute("aria-sort", "descending");
+
+    route.search = { ...route.search, time: 2017 };
+    initial.unmount();
+    render(page);
+
+    expect(
+      screen.getByRole("columnheader", { name: "Last Entry Date" }),
+    ).toHaveAttribute("aria-sort", "descending");
+    const table = within(
+      screen.getByRole("table", { name: "Account Last Entries" }),
+    );
+    expect(table.getAllByRole("row")[1]).toHaveTextContent("Assets:Savings");
   });
 
   it("should render with responsive table structure when data is loaded", () => {

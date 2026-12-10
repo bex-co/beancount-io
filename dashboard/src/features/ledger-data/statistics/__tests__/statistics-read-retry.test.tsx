@@ -19,6 +19,8 @@ import LedgerStatisticsPage from "../index";
 
 vi.mock("@tanstack/react-router", () => ({
   useParams: () => ({ ledgerOwner: "open_ledger", ledgerName: "books" }),
+  useSearch: () => ({}),
+  useNavigate: () => vi.fn(),
   Link: ({ children }: { children: ReactNode }) => <a href="#">{children}</a>,
 }));
 vi.mock("@/common/hooks/use-ledger-search-params", () => ({
