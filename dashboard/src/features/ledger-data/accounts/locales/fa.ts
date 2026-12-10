@@ -228,6 +228,21 @@ const faAccounts: Record<string, TranslationEntry> = {
     description:
       "Toast shown after an account was closed; {account} is the account name",
   },
+  "page.accounts.accountCloseScheduledToast": {
+    message: "حساب {account} در تاریخ {date} بسته می‌شود",
+    description:
+      "Toast after scheduling a close; {account} is the account name and {date} is the future close date",
+  },
+  "page.accounts.closeAlreadyScheduled": {
+    message:
+      "در تاریخ {date} بسته می‌شود. برای تغییر تاریخ، دستور بستن حساب را ویرایش کنید.",
+    description:
+      "Reason the Close Account action is unavailable; {date} is the existing future close date",
+  },
+  "page.accounts.openCloseDirective": {
+    message: "باز کردن دستور بستن حساب",
+    description: "Account menu link to the source of its scheduled close",
+  },
   "page.accounts.accountDeletedToast": {
     message: "حساب {account} حذف شد",
     description: "Toast shown after deleting an account",

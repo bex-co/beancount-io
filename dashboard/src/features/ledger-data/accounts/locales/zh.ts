@@ -222,6 +222,20 @@ const zhAccounts: Record<string, TranslationEntry> = {
     description:
       "Toast shown after an account was closed; {account} is the account name",
   },
+  "page.accounts.accountCloseScheduledToast": {
+    message: "账户 {account} 将于 {date} 关闭",
+    description:
+      "Toast after scheduling a close; {account} is the account name and {date} is the future close date",
+  },
+  "page.accounts.closeAlreadyScheduled": {
+    message: "将于 {date} 关闭。你可以编辑关闭指令来更改日期。",
+    description:
+      "Reason the Close Account action is unavailable; {date} is the existing future close date",
+  },
+  "page.accounts.openCloseDirective": {
+    message: "打开关闭指令",
+    description: "Account menu link to the source of its scheduled close",
+  },
   "page.accounts.accountDeletedToast": {
     message: "帐户 {account} 已删除",
     description: "Toast shown after deleting an account",

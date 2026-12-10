@@ -229,6 +229,21 @@ const ukAccounts: Record<string, TranslationEntry> = {
     description:
       "Toast shown after an account was closed; {account} is the account name",
   },
+  "page.accounts.accountCloseScheduledToast": {
+    message: "Рахунок {account} буде закрито {date}",
+    description:
+      "Toast after scheduling a close; {account} is the account name and {date} is the future close date",
+  },
+  "page.accounts.closeAlreadyScheduled": {
+    message:
+      "Рахунок закриється {date}. Щоб змінити дату, відредагуйте директиву закриття.",
+    description:
+      "Reason the Close Account action is unavailable; {date} is the existing future close date",
+  },
+  "page.accounts.openCloseDirective": {
+    message: "Відкрити директиву закриття",
+    description: "Account menu link to the source of its scheduled close",
+  },
   "page.accounts.accountDeletedToast": {
     message: "Обліковий запис {account} видалено",
     description: "Toast shown after deleting an account",

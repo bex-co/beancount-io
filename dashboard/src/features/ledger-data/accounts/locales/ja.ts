@@ -228,6 +228,21 @@ const jaAccounts: Record<string, TranslationEntry> = {
     description:
       "Toast shown after an account was closed; {account} is the account name",
   },
+  "page.accounts.accountCloseScheduledToast": {
+    message: "口座 {account} は {date} に閉鎖されます",
+    description:
+      "Toast after scheduling a close; {account} is the account name and {date} is the future close date",
+  },
+  "page.accounts.closeAlreadyScheduled": {
+    message:
+      "{date} に閉鎖されます。日付を変更するには、口座の閉鎖ディレクティブを編集してください。",
+    description:
+      "Reason the Close Account action is unavailable; {date} is the existing future close date",
+  },
+  "page.accounts.openCloseDirective": {
+    message: "閉鎖ディレクティブを開く",
+    description: "Account menu link to the source of its scheduled close",
+  },
   "page.accounts.accountDeletedToast": {
     message: "アカウント {account} が削除されました",
     description: "Toast shown after deleting an account",

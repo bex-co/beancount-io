@@ -106,7 +106,12 @@ describe("AccountRow balance states", () => {
       vi.setSystemTime(new Date("2026-12-07T12:00:00"));
       try {
         const account = "Assets:Bank";
-        await renderRow({ account, balance: {}, closedAt });
+        await renderRow({
+          account,
+          balance: {},
+          closedAt,
+          closeEntryHash: "scheduled-close",
+        });
 
         const row = screen.getByRole("row");
         expect(within(row).getByText(label, { exact: true })).toBeVisible();
@@ -122,12 +127,25 @@ describe("AccountRow balance states", () => {
             within(row).getByRole("button", { name: `Actions for ${account}` }),
           );
         await screen.findByRole("menuitem", { name: "Open register" });
-        const close = screen.queryByRole("menuitem", { name: "Close Account" });
+        const close = screen.queryByRole("menuitem", {
+          name: /^Close Account/,
+        });
+        const source = screen.queryByRole("menuitem", {
+          name: "Open close directive",
+        });
         if (isClosed) {
           expect(close).not.toBeInTheDocument();
+          expect(source).not.toBeInTheDocument();
         } else {
           expect(close).toBeVisible();
-          expect(close).not.toHaveAttribute("aria-disabled");
+          expect(close).toHaveAttribute("aria-disabled", "true");
+          expect(close).toHaveTextContent(
+            "Closes on 2026-12-31. Edit the close directive to change the date.",
+          );
+          expect(source).toHaveAttribute(
+            "href",
+            "/ledger/alice/books/entry/scheduled-close",
+          );
         }
       } finally {
         vi.useRealTimers();

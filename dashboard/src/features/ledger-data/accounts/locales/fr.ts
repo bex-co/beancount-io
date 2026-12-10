@@ -233,6 +233,21 @@ const frAccounts: Record<string, TranslationEntry> = {
     description:
       "Toast shown after an account was closed; {account} is the account name",
   },
+  "page.accounts.accountCloseScheduledToast": {
+    message: "Le compte {account} sera clôturé le {date}",
+    description:
+      "Toast after scheduling a close; {account} is the account name and {date} is the future close date",
+  },
+  "page.accounts.closeAlreadyScheduled": {
+    message:
+      "Clôture prévue le {date}. Modifiez la directive de clôture pour changer la date.",
+    description:
+      "Reason the Close Account action is unavailable; {date} is the existing future close date",
+  },
+  "page.accounts.openCloseDirective": {
+    message: "Ouvrir la directive de clôture",
+    description: "Account menu link to the source of its scheduled close",
+  },
   "page.accounts.accountDeletedToast": {
     message: "Compte {account} supprimé",
     description: "Toast shown after deleting an account",

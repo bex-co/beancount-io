@@ -47,6 +47,7 @@ import {
   BookOpen,
   Info,
   Ellipsis,
+  FileText,
   Plus,
   Search,
   Trash2,
@@ -300,7 +301,8 @@ function AccountActions({
   const { t } = useTranslations();
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const canDelete = account.entryCount === 0 && account.referenceCount === 0;
-  const canClose = !isClosed && isBalanceEmpty(account.balance);
+  const scheduledClose = isClosed ? null : (account.closedAt ?? null);
+  const canClose = account.closedAt == null && isBalanceEmpty(account.balance);
   // An action this account cannot take stays in the menu, greyed, with the
   // reason, rather than vanishing from some rows and not others.
   const unavailable =
@@ -347,7 +349,8 @@ function AccountActions({
                 unavailable,
               )}
               onSelect={() => {
-                if (triggerRef.current) onClose(account, triggerRef.current);
+                if (canClose && triggerRef.current)
+                  onClose(account, triggerRef.current);
               }}
             >
               <Archive className={cn("h-4 w-4", !canClose && "mt-0.5")} />
@@ -355,14 +358,33 @@ function AccountActions({
                 {t("page.accounts.closeAccount")}
                 {!canClose && (
                   <span className="text-xs text-muted-foreground">
-                    {account.balance == null
-                      ? t("page.accounts.closeInLedgerFile", {
-                          directive: "close",
+                    {scheduledClose !== null
+                      ? t("page.accounts.closeAlreadyScheduled", {
+                          date: scheduledClose,
                         })
-                      : t("page.accounts.closeNeedsZeroBalance")}
+                      : account.balance == null
+                        ? t("page.accounts.closeInLedgerFile", {
+                            directive: "close",
+                          })
+                        : t("page.accounts.closeNeedsZeroBalance")}
                   </span>
                 )}
               </span>
+            </DropdownMenuItem>
+          )}
+          {scheduledClose !== null && account.closeEntryHash && (
+            <DropdownMenuItem asChild>
+              <Link
+                to="/ledger/$ledgerOwner/$ledgerName/entry/$entryHash"
+                params={{
+                  ledgerOwner,
+                  ledgerName,
+                  entryHash: account.closeEntryHash,
+                }}
+              >
+                <FileText className="h-4 w-4" />
+                {t("page.accounts.openCloseDirective")}
+              </Link>
             </DropdownMenuItem>
           )}
           {!isClosed && <DropdownMenuSeparator />}

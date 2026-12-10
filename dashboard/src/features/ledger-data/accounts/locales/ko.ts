@@ -226,6 +226,21 @@ const koAccounts: Record<string, TranslationEntry> = {
     description:
       "Toast shown after an account was closed; {account} is the account name",
   },
+  "page.accounts.accountCloseScheduledToast": {
+    message: "{account} 계정은 {date}에 폐쇄됩니다",
+    description:
+      "Toast after scheduling a close; {account} is the account name and {date} is the future close date",
+  },
+  "page.accounts.closeAlreadyScheduled": {
+    message:
+      "{date}에 폐쇄됩니다. 날짜를 바꾸려면 계정 폐쇄 지시문을 수정하세요.",
+    description:
+      "Reason the Close Account action is unavailable; {date} is the existing future close date",
+  },
+  "page.accounts.openCloseDirective": {
+    message: "계정 폐쇄 지시문 열기",
+    description: "Account menu link to the source of its scheduled close",
+  },
   "page.accounts.accountDeletedToast": {
     message: "계정 {account} 삭제됨",
     description: "Toast shown after deleting an account",

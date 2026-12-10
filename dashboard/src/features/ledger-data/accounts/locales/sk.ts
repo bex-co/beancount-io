@@ -228,6 +228,20 @@ const skAccounts: Record<string, TranslationEntry> = {
     description:
       "Toast shown after an account was closed; {account} is the account name",
   },
+  "page.accounts.accountCloseScheduledToast": {
+    message: "Účet {account} sa uzavrie {date}",
+    description:
+      "Toast after scheduling a close; {account} is the account name and {date} is the future close date",
+  },
+  "page.accounts.closeAlreadyScheduled": {
+    message: "Uzavrie sa {date}. Dátum zmeníte úpravou príkazu na uzavretie.",
+    description:
+      "Reason the Close Account action is unavailable; {date} is the existing future close date",
+  },
+  "page.accounts.openCloseDirective": {
+    message: "Otvoriť príkaz na uzavretie",
+    description: "Account menu link to the source of its scheduled close",
+  },
   "page.accounts.accountDeletedToast": {
     message: "Účet {account} bol odstránený",
     description: "Toast shown after deleting an account",

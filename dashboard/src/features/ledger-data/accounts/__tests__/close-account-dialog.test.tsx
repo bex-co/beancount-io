@@ -272,6 +272,38 @@ describe("CloseAccountDialog close date", () => {
     ).toBeInTheDocument();
     fireEvent.click(submit());
     expect(await sentDate()).toBe("2026-11-27");
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith(
+        "Account Assets:Checking closed",
+      ),
+    );
+  });
+
+  it("announces the date after scheduling a close", async () => {
+    render(<CloseAccountDialog {...defaultProps} />);
+    fireEvent.change(dateField(), { target: { value: "2026-12-31" } });
+    fireEvent.click(submit());
+    expect(await sentDate()).toBe("2026-12-31");
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith(
+        "Account Assets:Checking closes on 2026-12-31",
+      ),
+    );
+  });
+
+  it("does not open an add-close dialog when the account already has a close", () => {
+    render(
+      <CloseAccountDialog
+        {...defaultProps}
+        account={{
+          ...account,
+          closedAt: "2026-12-31",
+          closeEntryHash: "scheduled-close",
+        }}
+      />,
+    );
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(mockMutation).not.toHaveBeenCalled();
   });
 
   it("offers the open date for an account opened after today", async () => {
@@ -308,6 +340,11 @@ describe("CloseAccountDialog close date", () => {
     ).toBeInTheDocument();
     fireEvent.click(submit());
     expect(await sentDate()).toBe("2026-08-31");
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith(
+        "Account Assets:Checking closed",
+      ),
+    );
   });
 
   it("refuses a date before the open date in the form, without a request", () => {

@@ -69,7 +69,8 @@ export function CloseAccountDialog({
   // field is locked while a close is in flight, so the busy text and the
   // prepared request always name the same day even if the clock rolls over
   // meanwhile (w4/1084); the next opening starts from its own day.
-  const openKey = open && account ? account.entryHash : null;
+  const isClosing = open && account !== null && account.closedAt == null;
+  const openKey = isClosing ? account.entryHash : null;
   const [draft, setDraft] = useState<{
     key: string;
     offered: string;
@@ -104,7 +105,14 @@ export function CloseAccountDialog({
   };
 
   const doConfirm = async (): Promise<boolean | void> => {
-    if (!account || closeDate === undefined || dateProblem) return;
+    if (
+      !account ||
+      account.closedAt != null ||
+      closeDate === undefined ||
+      dateProblem
+    )
+      return;
+    const scheduled = closeDate > todayIsoDate();
     setError(null);
     try {
       const result = await entryWrite.send(() =>
@@ -122,7 +130,14 @@ export function CloseAccountDialog({
       );
       if (result.data?.bulkEntries.success) {
         toast.success(
-          t("page.accounts.accountClosedToast", { account: account.account }),
+          scheduled
+            ? t("page.accounts.accountCloseScheduledToast", {
+                account: account.account,
+                date: closeDate,
+              })
+            : t("page.accounts.accountClosedToast", {
+                account: account.account,
+              }),
         );
         onSuccess();
         dismiss();
@@ -141,7 +156,7 @@ export function CloseAccountDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
+    <Dialog open={isClosing} onOpenChange={handleOpenChange}>
       <DialogContent
         busy={pending}
         className="sm:max-w-[440px]"
