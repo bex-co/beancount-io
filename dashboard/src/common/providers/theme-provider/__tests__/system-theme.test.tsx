@@ -7,12 +7,11 @@ import { THEME_STORAGE_KEY } from "../utils";
 
 type MediaListener = (event: MediaQueryListEvent) => void;
 
-function installMatchMedia(initialDark: boolean) {
+function mockMediaQuery(query: string, initialMatch: boolean) {
   const listeners = new Set<MediaListener>();
-  let matches = initialDark;
   const media = {
-    matches,
-    media: "(prefers-color-scheme: dark)",
+    matches: initialMatch,
+    media: query,
     onchange: null,
     addEventListener: (_type: string, listener: MediaListener) => {
       listeners.add(listener);
@@ -24,21 +23,34 @@ function installMatchMedia(initialDark: boolean) {
     removeListener: () => {},
     dispatchEvent: () => false,
   };
-  Object.defineProperty(window, "matchMedia", {
-    configurable: true,
-    writable: true,
-    value: vi.fn(() => media),
-  });
   return {
-    setDark(next: boolean) {
-      matches = next;
+    media,
+    setMatches(next: boolean) {
       media.matches = next;
-      const event = { matches: next } as MediaQueryListEvent;
+      const event = { matches: next, media: query } as MediaQueryListEvent;
       for (const listener of listeners) {
         listener(event);
       }
     },
     listenerCount: () => listeners.size,
+  };
+}
+
+function installMatchMedia(initialDark: boolean, initialForcedColors = false) {
+  const dark = mockMediaQuery("(prefers-color-scheme: dark)", initialDark);
+  const forced = mockMediaQuery("(forced-colors: active)", initialForcedColors);
+  Object.defineProperty(window, "matchMedia", {
+    configurable: true,
+    writable: true,
+    value: vi.fn((query: string) =>
+      query === forced.media.media ? forced.media : dark.media,
+    ),
+  });
+  return {
+    setDark: dark.setMatches,
+    setForcedColors: forced.setMatches,
+    listenerCount: dark.listenerCount,
+    forcedListenerCount: forced.listenerCount,
   };
 }
 
@@ -305,6 +317,37 @@ describe("ThemeProvider on page load", () => {
     expect(screen.getByTestId("pref")).toHaveTextContent("system");
     expect(screen.getByTestId("resolved")).toHaveTextContent("dark");
   });
+
+  it.each([
+    { saved: "light", systemDark: true, expected: "dark" },
+    { saved: "dark", systemDark: false, expected: "light" },
+  ])(
+    "applies the OS palette in forced colors with $saved saved",
+    async ({ saved, systemDark, expected }) => {
+      const media = installMatchMedia(systemDark, true);
+      localStorage.setItem(THEME_STORAGE_KEY, saved);
+      const view = render(
+        <ThemeProvider>
+          <Probe />
+        </ThemeProvider>,
+      );
+
+      expect(screen.getByTestId("pref")).toHaveTextContent(saved);
+      expect(screen.getByTestId("resolved")).toHaveTextContent(expected);
+      expect(document.documentElement).toHaveClass(expected);
+
+      await act(async () => media.setForcedColors(false));
+      expect(screen.getByTestId("resolved")).toHaveTextContent(saved);
+      expect(document.documentElement).toHaveClass(saved);
+
+      await act(async () => media.setForcedColors(true));
+      expect(screen.getByTestId("resolved")).toHaveTextContent(expected);
+      expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe(saved);
+
+      view.unmount();
+      expect(media.forcedListenerCount()).toBe(0);
+    },
+  );
 });
 
 // Chrome blocking site data, or third-party cookies inside an embed's iframe,

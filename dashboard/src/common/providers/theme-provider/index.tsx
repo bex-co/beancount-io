@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useMediaQuery } from "@/common/hooks/use-media-query";
 import { ThemeProviderContext } from "./context.ts";
 import type { ResolvedTheme, Theme } from "./type.ts";
 import {
@@ -69,6 +70,7 @@ export function ThemeProvider({
   // This prevents hydration mismatch
   const [theme, setTheme] = useState<Theme>(getInitialTheme);
   const [systemTheme, setSystemTheme] = useState<ResolvedTheme>(getSystemTheme);
+  const forcedColors = useMediaQuery("(forced-colors: active)");
 
   // After hydration, load the saved theme (URL query param > localStorage >
   // defaultTheme) and mark as hydrated in the same effect, so React applies
@@ -83,7 +85,7 @@ export function ThemeProvider({
     setIsHydrated(true);
   }, [storageKey]);
 
-  // Keep system appearance reactive while the preference is "system".
+  // Track the system palette for the System preference and forced colors.
   useEffect(() => {
     if (!isHydrated) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- Seeds the subscription below with the current value; the alternative (lazy useState initializer) would read matchMedia during render
@@ -91,7 +93,9 @@ export function ThemeProvider({
     return subscribeSystemTheme(setSystemTheme);
   }, [isHydrated]);
 
-  const resolvedTheme: ResolvedTheme = theme === "system" ? systemTheme : theme;
+  // Canvas colors must match the system palette used by the surrounding UI.
+  const resolvedTheme: ResolvedTheme =
+    forcedColors || theme === "system" ? systemTheme : theme;
 
   // Apply theme to DOM by adding/removing class on <html> element
   // ONLY apply after hydration to prevent mismatch
