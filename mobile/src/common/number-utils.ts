@@ -11,22 +11,19 @@ import {
 } from "./number-locale";
 import { absDecimal, parseDecimal, roundDecimal } from "./decimal-number";
 
-const SHORT_NUMBER_SUFFIXES = [
-  { value: 1, symbol: "" },
-  { value: 1e3, symbol: "K" },
-  { value: 1e6, symbol: "M" },
-  { value: 1e9, symbol: "B" },
-  { value: 1e12, symbol: "T" },
-  { value: 1e15, symbol: "Q" },
-];
+type CompactTier = { value: number; suffix: string };
 
 type CompactStyle = {
   decimal: string;
-  /** One per `SHORT_NUMBER_SUFFIXES` tier, spacing included. */
-  suffixes: readonly string[];
+  /** Ascending magnitudes with their suffixes, spacing included. */
+  tiers: readonly CompactTier[];
   /** Whether the currency follows the number ("1,5 Tsd. $"). */
   currencyAfter: boolean;
 };
+
+/** A short scale stepping by 10³: 1, thousand, million, and on. */
+const thousands = (suffixes: readonly string[]): CompactTier[] =>
+  suffixes.map((suffix, i) => ({ value: 10 ** (3 * i), suffix }));
 
 /**
  * Each app language's short scale, after CLDR's short compact forms. The
@@ -39,68 +36,84 @@ type CompactStyle = {
 const COMPACT_STYLES: Record<string, CompactStyle> = {
   en: {
     decimal: ".",
-    suffixes: ["", "K", "M", "B", "T", "Q"],
+    tiers: thousands(["", "K", "M", "B", "T", "Q"]),
     currencyAfter: false,
   },
   zh: {
     decimal: ".",
-    suffixes: ["", "千", "百万", "十亿", "万亿", "千万亿"],
+    // Chinese counts in 万 (10⁴) and 亿 (10⁸) and writes a value under 10,000
+    // whole, as CLDR and the dashboard do: "$1.5万", "3050亿", "$5000". Its
+    // tiers once stepped by 10³ and read "$15千" and "305十亿"
+    // (w23-routine/317).
+    tiers: [
+      { value: 1, suffix: "" },
+      { value: 1e4, suffix: "万" },
+      { value: 1e8, suffix: "亿" },
+      { value: 1e12, suffix: "万亿" },
+    ],
     currencyAfter: false,
   },
   bg: {
     decimal: ",",
-    suffixes: ["", " хил.", " млн.", " млрд.", " трлн.", " квадрлн."],
+    tiers: thousands(["", " хил.", " млн.", " млрд.", " трлн.", " квадрлн."]),
     currencyAfter: true,
   },
   ca: {
     decimal: ",",
-    suffixes: ["", " k", " M", " kM", " B", " kB"],
+    tiers: thousands(["", " k", " M", " kM", " B", " kB"]),
     currencyAfter: true,
   },
   de: {
     decimal: ",",
-    suffixes: ["", " Tsd.", " Mio.", " Mrd.", " Bio.", " Brd."],
+    tiers: thousands(["", " Tsd.", " Mio.", " Mrd.", " Bio.", " Brd."]),
     currencyAfter: true,
   },
   es: {
     decimal: ",",
-    suffixes: ["", " mil", " M", " mil M", " B", " mil B"],
+    tiers: thousands(["", " mil", " M", " mil M", " B", " mil B"]),
     currencyAfter: true,
   },
   fa: {
     // The Arabic decimal separator, as Intl writes it in Persian (w21/933).
     decimal: "\u066b",
-    suffixes: ["", " هزار", " میلیون", " میلیارد", " تریلیون", " کوادریلیون"],
+    tiers: thousands([
+      "",
+      " هزار",
+      " میلیون",
+      " میلیارد",
+      " تریلیون",
+      " کوادریلیون",
+    ]),
     currencyAfter: false,
   },
   fr: {
     decimal: ",",
-    suffixes: ["", " k", " M", " Md", " Bn", " Bd"],
+    tiers: thousands(["", " k", " M", " Md", " Bn", " Bd"]),
     currencyAfter: true,
   },
   nl: {
     decimal: ",",
-    suffixes: ["", "K", " mln.", " mld.", " bln.", " bld."],
+    tiers: thousands(["", "K", " mln.", " mld.", " bln.", " bld."]),
     currencyAfter: false,
   },
   pt: {
     decimal: ",",
-    suffixes: ["", " mil", " mi", " bi", " tri", " quatri"],
+    tiers: thousands(["", " mil", " mi", " bi", " tri", " quatri"]),
     currencyAfter: false,
   },
   ru: {
     decimal: ",",
-    suffixes: ["", " тыс.", " млн", " млрд", " трлн", " квадрлн"],
+    tiers: thousands(["", " тыс.", " млн", " млрд", " трлн", " квадрлн"]),
     currencyAfter: true,
   },
   sk: {
     decimal: ",",
-    suffixes: ["", " tis.", " mil.", " mld.", " bil.", " bld."],
+    tiers: thousands(["", " tis.", " mil.", " mld.", " bil.", " bld."]),
     currencyAfter: true,
   },
   uk: {
     decimal: ",",
-    suffixes: ["", " тис.", " млн", " млрд", " трлн", " квадрлн"],
+    tiers: thousands(["", " тис.", " млн", " млрд", " трлн", " квадрлн"]),
     currencyAfter: true,
   },
 };
@@ -128,22 +141,25 @@ export const shortNumber = (number: number | string, locale = "en"): string => {
 
   const sign = num < 0 ? "-" : "";
   const absNum = Math.abs(num);
+  const style = compactStyle(locale);
+  const { tiers } = style;
 
-  // The largest suffix the magnitude reaches, promoted when one-decimal
-  // rounding would show 1000 of it (999,999 is "1.0M", not "1000.0K"). The
-  // largest suffix has nothing to promote to.
-  const last = SHORT_NUMBER_SUFFIXES.length - 1;
+  // The largest tier the magnitude reaches, promoted when one-decimal
+  // rounding would show a whole next tier of it (999,999 is "1.0M", not
+  // "1000.0K"; in Chinese 99,999,999 is "1.0亿", not "10000.0万"). The largest
+  // tier has nothing to promote to.
+  const last = tiers.length - 1;
   let tier = last;
-  while (tier > 0 && absNum < SHORT_NUMBER_SUFFIXES[tier].value) tier--;
+  while (tier > 0 && absNum < tiers[tier].value) tier--;
   if (
     tier < last &&
-    Number((absNum / SHORT_NUMBER_SUFFIXES[tier].value).toFixed(1)) >= 1000
+    Number((absNum / tiers[tier].value).toFixed(1)) >=
+      tiers[tier + 1].value / tiers[tier].value
   ) {
     tier++;
   }
 
-  const { value } = SHORT_NUMBER_SUFFIXES[tier];
-  const style = compactStyle(locale);
+  const { value, suffix } = tiers[tier];
   const shortNum = absNum / value;
   // Whole values drop the decimal at every magnitude: "0", "50", "1K".
   const digits = Number.isInteger(shortNum)
@@ -156,7 +172,7 @@ export const shortNumber = (number: number | string, locale = "en"): string => {
   // and so do full amounts (w21/882).
   const written =
     locale.split(/[-_]/)[0] === "fa" ? localizeDigits(digits, locale) : digits;
-  return sign + written + style.suffixes[tier];
+  return sign + written + suffix;
 };
 
 /**

@@ -336,7 +336,27 @@ describe("compact amounts in the app's language", () => {
     expect(formatShortMoneyWithCurrency(305e9, "USD", "de")).toBe("305 Mrd. $");
     expect(formatShortMoneyWithCurrency(1500, "USD", "ru")).toBe("1,5 тыс. $");
     expect(formatShortMoneyWithCurrency(-2.5e6, "USD", "fr")).toBe("-2,5 M $");
-    expect(formatShortMoneyWithCurrency(1500, "USD", "zh")).toBe("$1.5千");
+  });
+
+  // w23-routine/317: Chinese read "$15千" and "305十亿", a thousand-based
+  // scale it does not count in.
+  it("counts Chinese in 万 and 亿 and leaves a value under 10,000 whole", () => {
+    expect(formatShortMoneyWithCurrency(1500, "USD", "zh")).toBe("$1500");
+    expect(formatShortMoneyWithCurrency(5000, "USD", "zh")).toBe("$5000");
+    expect(formatShortMoneyWithCurrency(10000, "USD", "zh")).toBe("$1万");
+    expect(formatShortMoneyWithCurrency(15000, "USD", "zh")).toBe("$1.5万");
+    expect(formatShortMoneyWithCurrency(1.5e6, "USD", "zh")).toBe("$150万");
+    expect(formatShortMoneyWithCurrency(305e9, "USD", "zh")).toBe("$3050亿");
+    expect(formatShortMoneyWithCurrency(2.5e12, "USD", "zh")).toBe("$2.5万亿");
+    expect(formatShortMoneyWithCurrency(-15000, "USD", "zh")).toBe("-$1.5万");
+    expect(shortNumber(15000, "zh-CN")).toBe("1.5万");
+  });
+
+  it("promotes a Chinese value whose rounding reaches the next tier", () => {
+    expect(shortNumber(9999.94, "zh")).toBe("9999.9");
+    expect(shortNumber(9999.96, "zh")).toBe("1.0万");
+    expect(shortNumber(99999999, "zh")).toBe("1.0亿");
+    expect(shortNumber(1e16, "zh")).toBe("10000万亿");
   });
 
   it("leaves English as it was", () => {
