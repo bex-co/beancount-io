@@ -492,6 +492,12 @@ const koImporter: Record<string, TranslationEntry> = {
     description:
       "Import refusal for several selected rows whose amounts carry a currency symbol other than the chosen import currency. {rows} lists their row numbers, possibly ending in …",
   },
+  "importer.configure.headerCurrencyConflict": {
+    message:
+      "{column} 열의 머리글에는 금액이 {headerCurrency}(으)로 표시되어 있지만, 이 가져오기는 {currency}(으)로 기록합니다.",
+    description:
+      "Import refusal: the bank file's amount column names its currency in its header, as N26's Amount (EUR) does, and the chosen import currency is another. {column} is the column's name as the file writes it, {headerCurrency} the code in it, {currency} the selected currency code",
+  },
   "importer.configure.currencyConflictRemedy": {
     message:
       "한 번의 가져오기에는 하나의 통화만 기록됩니다. 해당 행의 통화를 선택하거나 선택을 해제한 뒤 따로 가져오세요. 아직 아무것도 가져오지 않았습니다.",

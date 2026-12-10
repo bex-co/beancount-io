@@ -609,6 +609,12 @@ const skImporter: Record<string, TranslationEntry> = {
     description:
       "Import refusal for several selected rows whose amounts carry a currency symbol other than the chosen import currency. {rows} lists their row numbers, possibly ending in …",
   },
+  "importer.configure.headerCurrencyConflict": {
+    message:
+      "Hlavička stĺpca {column} uvádza, že jeho sumy sú v {headerCurrency}, ale tento import by ich zaúčtoval ako {currency}.",
+    description:
+      "Import refusal: the bank file's amount column names its currency in its header, as N26's Amount (EUR) does, and the chosen import currency is another. {column} is the column's name as the file writes it, {headerCurrency} the code in it, {currency} the selected currency code",
+  },
   "importer.configure.currencyConflictRemedy": {
     message:
       "Jeden import účtuje iba jednu menu. Vyberte menu týchto riadkov alebo zrušte ich výber a importujte ich samostatne. Nič sa neimportovalo.",

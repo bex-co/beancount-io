@@ -575,6 +575,12 @@ const frImporter: Record<string, TranslationEntry> = {
     description:
       "Import refusal for several selected rows whose amounts carry a currency symbol other than the chosen import currency. {rows} lists their row numbers, possibly ending in …",
   },
+  "importer.configure.headerCurrencyConflict": {
+    message:
+      "L'en-tête de la colonne {column} indique que ses montants sont en {headerCurrency}, mais cette importation les comptabiliserait en {currency}.",
+    description:
+      "Import refusal: the bank file's amount column names its currency in its header, as N26's Amount (EUR) does, and the chosen import currency is another. {column} is the column's name as the file writes it, {headerCurrency} the code in it, {currency} the selected currency code",
+  },
   "importer.configure.currencyConflictRemedy": {
     message:
       "Une importation ne comptabilise qu’une seule devise. Choisissez la devise de ces lignes, ou désélectionnez-les et importez-les séparément. Rien n’a été importé.",

@@ -1,3 +1,4 @@
+import type { AmountColumnCurrency } from "../types";
 import { amountCurrencySymbols } from "../utils/csv-validator";
 import type { ImportConfigTransactionValues } from "./import-config-draft";
 
@@ -34,4 +35,21 @@ export function findImportCurrencyConflicts(
     }
   }
   return [...bySymbol.values()];
+}
+
+/**
+ * The amount column whose header names a currency other than the import's
+ * (N26's `Amount (EUR)` under USD), while any row is selected: every amount
+ * in it would be booked as the other currency with no conversion, as `bea
+ * import` refuses too (w1/559, w1/561). Null when there is nothing to refuse.
+ */
+export function findHeaderCurrencyConflict(
+  transactions: Pick<ImportConfigTransactionValues, "selected">[],
+  currency: string,
+  amountCurrency: AmountColumnCurrency | undefined,
+): AmountColumnCurrency | null {
+  if (!amountCurrency || amountCurrency.currency === currency.trim()) {
+    return null;
+  }
+  return transactions.some((txn) => txn.selected) ? amountCurrency : null;
 }

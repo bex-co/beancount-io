@@ -294,3 +294,112 @@ describe("bank column names (w0/m11)", () => {
     expect(row.errors).toBeUndefined();
   });
 });
+
+/**
+ * N26 heads its amount column `Amount (EUR)` and Apple Card `Amount (USD)`:
+ * the currency is in the header, not the cells. The free reading refused
+ * both files for having no Amount column, and read `Amount` while ignoring
+ * an `Amount (EUR)` beside it. It now maps the column and hands its
+ * currency to Configure, which refuses to post it as another (w1/561), as
+ * `bea import` does (w1/559).
+ */
+describe("an amount header naming its currency (w1/561)", () => {
+  it("previews a Date,Description,Amount (EUR) file and carries its currency", () => {
+    const parsed = parseLines([
+      "Date,Description,Amount (EUR)",
+      "2026-09-01,Sample Market,-23.40",
+      "2026-09-02,Example Employer,2500.00",
+    ]);
+    expect(parsed.fileFailure).toBeUndefined();
+    expect(parsed.validCount).toBe(2);
+    expect(parsed.rows.map((row) => row.amountInput)).toEqual([
+      "-23.40",
+      "2500.00",
+    ]);
+    expect(parsed.amountCurrency).toEqual({
+      column: "Amount (EUR)",
+      currency: "EUR",
+    });
+  });
+
+  it("previews Apple Card's export with no other change", () => {
+    const parsed = parseLines([
+      "Transaction Date,Clearing Date,Description,Merchant,Category,Type,Amount (USD),Purchased By",
+      "09/14/2026,09/15/2026,SAMPLE COFFEE 0042,Sample Coffee,Restaurants,Purchase,4.50,Jane Doe",
+    ]);
+    expect(parsed.fileFailure).toBeUndefined();
+    expect(read(parsed)).toEqual([
+      {
+        date: "2026-09-14",
+        payee: "Sample Coffee",
+        description: "SAMPLE COFFEE 0042",
+        amountInput: "4.50",
+      },
+    ]);
+    expect(parsed.amountCurrency).toEqual({
+      column: "Amount (USD)",
+      currency: "USD",
+    });
+  });
+
+  it("reads a translated amount header with its code (Betrag (EUR))", () => {
+    const parsed = parseLines([
+      "Buchungstag;Verwendungszweck;Betrag (EUR)",
+      "01.09.2026;Kaffee;-4,50",
+    ]);
+    expect(parsed.fileFailure).toBeUndefined();
+    expect(parsed.rows[0].amount).toBe(-4.5);
+    expect(parsed.amountCurrency).toEqual({
+      column: "Betrag (EUR)",
+      currency: "EUR",
+    });
+  });
+
+  it("refuses Amount beside Amount (EUR) rather than pick one", () => {
+    expect(
+      parseLines([
+        "Date,Description,Amount,Amount (EUR)",
+        "2026-09-01,Coffee,-4.50,-4.50",
+      ]).fileFailure,
+    ).toEqual({ kind: "columns" });
+  });
+
+  it("refuses a second amount whose header carries a code, naming it", () => {
+    expect(
+      parseLines([
+        "Date,Description,Amount (EUR),Debit (EUR)",
+        "2026-09-01,Coffee,-4.50,4.50",
+      ]).fileFailure,
+    ).toEqual({
+      kind: "posting-column",
+      column: "Debit (EUR)",
+      role: "amount",
+    });
+  });
+
+  it.each(["Amount (net)", "Amount (eur)", "Amount (USD, net)", "Amount EUR"])(
+    "claims no amount for %s, as bea import does not",
+    (header) => {
+      expect(
+        parseLines([`Date,Description,${header}`, "2026-09-01,Coffee,-4.50"])
+          .fileFailure,
+      ).toEqual({ kind: "columns" });
+    },
+  );
+
+  it("never reads a code as an amount for a text column (Description (EUR))", () => {
+    expect(
+      parseLines(["Date,Description (EUR),Amount", "2026-09-01,Coffee,-4.50"])
+        .fileFailure,
+    ).toEqual({ kind: "columns" });
+  });
+
+  it("names no currency for a plain Amount column", () => {
+    const parsed = parseLines([
+      "Date,Description,Amount",
+      "2026-09-01,Coffee,-4.50",
+    ]);
+    expect(parsed.validCount).toBe(1);
+    expect(parsed.amountCurrency).toBeUndefined();
+  });
+});

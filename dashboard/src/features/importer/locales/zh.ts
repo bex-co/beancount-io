@@ -487,6 +487,12 @@ const zhImporter: Record<string, TranslationEntry> = {
     description:
       "Import refusal for several selected rows whose amounts carry a currency symbol other than the chosen import currency. {rows} lists their row numbers, possibly ending in …",
   },
+  "importer.configure.headerCurrencyConflict": {
+    message:
+      "{column} 列的表头注明其金额以 {headerCurrency} 计价，但本次导入会将其记为 {currency}。",
+    description:
+      "Import refusal: the bank file's amount column names its currency in its header, as N26's Amount (EUR) does, and the chosen import currency is another. {column} is the column's name as the file writes it, {headerCurrency} the code in it, {currency} the selected currency code",
+  },
   "importer.configure.currencyConflictRemedy": {
     message:
       "一次导入只能记一种货币。请选择这些行所用的货币，或取消选择它们并单独导入。尚未导入任何内容。",

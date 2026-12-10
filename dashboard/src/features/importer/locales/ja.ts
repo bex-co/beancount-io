@@ -495,6 +495,12 @@ const jaImporter: Record<string, TranslationEntry> = {
     description:
       "Import refusal for several selected rows whose amounts carry a currency symbol other than the chosen import currency. {rows} lists their row numbers, possibly ending in …",
   },
+  "importer.configure.headerCurrencyConflict": {
+    message:
+      "{column} 列の見出しでは金額が {headerCurrency} とされていますが、このインポートでは {currency} として記帳されます。",
+    description:
+      "Import refusal: the bank file's amount column names its currency in its header, as N26's Amount (EUR) does, and the chosen import currency is another. {column} is the column's name as the file writes it, {headerCurrency} the code in it, {currency} the selected currency code",
+  },
   "importer.configure.currencyConflictRemedy": {
     message:
       "1 回のインポートで記帳できる通貨は 1 つです。これらの行の通貨を選択するか、選択を解除して別にインポートしてください。まだ何もインポートされていません。",

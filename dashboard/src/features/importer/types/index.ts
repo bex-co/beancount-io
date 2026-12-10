@@ -32,6 +32,14 @@ export type PostingColumn = {
   role: "currency" | "direction" | "amount";
 };
 
+/** An amount column whose header names its currency: N26's `Amount (EUR)`. */
+export type AmountColumnCurrency = {
+  /** The column's name as the header writes it. */
+  column: string;
+  /** The code the header names, which every amount in the column is in. */
+  currency: string;
+};
+
 export type ParsedRow = {
   /** Stable UI identity for preview row forms; not submitted to the API. */
   id: string;
@@ -143,6 +151,11 @@ export type CSVParseResult = {
    * (w5/1530).
    */
   skippedLines?: number;
+  /**
+   * The amount column's header names the currency its amounts are written
+   * in, so Configure refuses to post them in another (w1/561).
+   */
+  amountCurrency?: AmountColumnCurrency;
 };
 
 /**

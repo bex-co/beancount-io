@@ -535,6 +535,12 @@ const faImporter: Record<string, TranslationEntry> = {
     description:
       "Import refusal for several selected rows whose amounts carry a currency symbol other than the chosen import currency. {rows} lists their row numbers, possibly ending in …",
   },
+  "importer.configure.headerCurrencyConflict": {
+    message:
+      "سرستون {column} می‌گوید مبلغ‌های آن به {headerCurrency} است، اما این واردسازی آن‌ها را به {currency} ثبت می‌کند.",
+    description:
+      "Import refusal: the bank file's amount column names its currency in its header, as N26's Amount (EUR) does, and the chosen import currency is another. {column} is the column's name as the file writes it, {headerCurrency} the code in it, {currency} the selected currency code",
+  },
   "importer.configure.currencyConflictRemedy": {
     message:
       "هر واردسازی فقط یک ارز را ثبت می‌کند. ارزی را که این ردیف‌ها به آن نوشته شده‌اند انتخاب کنید، یا انتخاب آن‌ها را بردارید و جداگانه واردشان کنید. چیزی وارد نشده است.",

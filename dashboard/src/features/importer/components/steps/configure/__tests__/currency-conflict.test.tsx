@@ -2,7 +2,10 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { TransactionConfigForm } from "../transaction-config-form";
+import { ConfigureStep } from "..";
+import { parseCSVContent } from "../../../../hooks/use-csv-parser";
 import type {
+  AmountColumnCurrency,
   ImportResult,
   ImportTransaction,
   ParsedRow,
@@ -100,10 +103,11 @@ const onSubmit = vi.fn<
   successCount: 1,
 }));
 
-function renderForm(rows: ParsedRow[]) {
+function renderForm(rows: ParsedRow[], amountCurrency?: AmountColumnCurrency) {
   render(
     <TransactionConfigForm
       rows={rows}
+      amountCurrency={amountCurrency}
       ledgerId="owner/ledger"
       configDraft={null}
       onConfigDraftChange={() => {}}
@@ -308,4 +312,87 @@ describe("Configure refuses a currency the bank file contradicts", () => {
       ).toEqual(amounts.map((amount) => [amount, currency]));
     },
   );
+});
+
+/**
+ * N26's `Amount (EUR)` names the currency of every amount in its column.
+ * Posting those rows in the ledger's USD would book euros as dollars with no
+ * conversion, which `bea import` refuses since w1/559 (w1/561).
+ */
+describe("Configure refuses a currency the amount header contradicts", () => {
+  beforeEach(() => onSubmit.mockClear());
+  const N26 = { column: "Amount (EUR)", currency: "EUR" };
+  const N26_ROWS = [row("a", "-23.40"), row("b", "2500.00")];
+
+  const headerConflict = () =>
+    within(conflictAlert()!)
+      .queryAllByText(/importer\.configure\.headerCurrencyConflict \{/)
+      .map((line) => JSON.parse(line.textContent!.replace(/^[^{]*/, "")));
+
+  it("names the column and its currency, and sends nothing under USD", async () => {
+    const user = userEvent.setup();
+    renderForm(N26_ROWS, N26);
+    await mapAccounts(user);
+
+    expect(headerConflict()).toEqual([
+      { column: "Amount (EUR)", headerCurrency: "EUR", currency: "USD" },
+    ]);
+    await user.click(importButton());
+    await waitFor(() => expect(conflictAlert()).toHaveFocus());
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("imports every row in the header's currency once it is chosen", async () => {
+    const user = userEvent.setup();
+    renderForm(N26_ROWS, N26);
+    await mapAccounts(user);
+    await chooseCurrency(user, "EUR");
+
+    expect(conflictAlert()).toBeUndefined();
+    await user.click(importButton());
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(
+      onSubmit.mock.calls[0]![0].map((txn) => [txn.amount, txn.currency]),
+    ).toEqual([
+      ["-23.40", "EUR"],
+      ["2500.00", "EUR"],
+    ]);
+  });
+
+  it("reaches Configure from the parsed file", async () => {
+    const user = userEvent.setup();
+    const parsed = parseCSVContent(
+      "Date,Description,Amount (EUR)\n2026-09-01,Sample Market,-23.40\n",
+      "mdy",
+    );
+    render(
+      <ConfigureStep
+        parseResult={parsed}
+        ledgerId="owner/ledger"
+        configDraft={null}
+        onConfigDraftChange={() => {}}
+        onSubmit={onSubmit}
+        onBack={() => {}}
+      />,
+    );
+    await mapAccounts(user);
+
+    expect(headerConflict()).toEqual([
+      { column: "Amount (EUR)", headerCurrency: "EUR", currency: "USD" },
+    ]);
+    await user.click(importButton());
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("still refuses a cell symbol the header's currency rules out", async () => {
+    const user = userEvent.setup();
+    renderForm([row("a", "£2.50"), row("b", "-1")], N26);
+    await mapAccounts(user);
+    await chooseCurrency(user, "EUR");
+
+    expect(headerConflict()).toEqual([]);
+    expect(conflictParams()).toEqual([
+      expect.objectContaining({ rows: "1", symbol: "£", currency: "EUR" }),
+    ]);
+  });
 });

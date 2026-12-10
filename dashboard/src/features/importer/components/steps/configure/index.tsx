@@ -33,6 +33,7 @@ export function ConfigureStep({
   return (
     <TransactionConfigForm
       rows={parseResult.rows}
+      amountCurrency={parseResult.amountCurrency}
       ledgerId={ledgerId}
       configDraft={configDraft}
       onConfigDraftChange={onConfigDraftChange}

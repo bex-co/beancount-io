@@ -3,6 +3,7 @@
  */
 
 import type {
+  AmountColumnCurrency,
   DateOrder,
   MixedDateOrder,
   ParsedRow,
@@ -969,6 +970,38 @@ const HEADER_ALIASES = new Map<string, HeaderAlias>([
 ]);
 
 /**
+ * A header that names its column's currency in parentheses: N26's
+ * `Amount (EUR)`, Apple Card's `Amount (USD)`, `Betrag (EUR)`. The name in
+ * front reads as it would alone, and the code says what every cell is
+ * written in, as `bea import` reads it (`cli/src/cli/csv_mapper.py`
+ * `_CODED_HEADER`, w1/559). `Amount (net)` names no code.
+ */
+const CODED_HEADER = /^(.+?)\s*\(([A-Z]{3})\)$/;
+
+function splitHeaderCurrency(column: string): {
+  name: string;
+  currency: string | null;
+} {
+  const coded = CODED_HEADER.exec(column.trim());
+  return coded
+    ? { name: coded[1], currency: coded[2] }
+    : { name: column, currency: null };
+}
+
+/**
+ * The import field a header cell names, if any. An amount alias may carry
+ * its currency (`Amount (EUR)`) and keeps its rank, so a file with both
+ * `Amount` and `Amount (EUR)` stays ambiguous (w1/561).
+ */
+function headerAlias(column: string): HeaderAlias | null {
+  const alias = HEADER_ALIASES.get(headerName(column));
+  if (alias) return alias;
+  const { name, currency } = splitHeaderCurrency(column);
+  const coded = currency ? HEADER_ALIASES.get(headerName(name)) : undefined;
+  return coded?.field === "amount" ? coded : null;
+}
+
+/**
  * Running balances: never a row's amount or text, so a four-column header
  * never has its description inferred from one (`Date,Payee,Amount,Balance`).
  */
@@ -1018,6 +1051,11 @@ export type HeaderDetection = {
    * is recognized but not supported must be reported, never guessed at.
    */
   supported: boolean;
+  /**
+   * The amount column when its header names the currency every amount in
+   * it is written in (`Amount (EUR)`); null when it names none.
+   */
+  amountCurrency: AmountColumnCurrency | null;
 };
 
 // The CLI's header synonyms for columns that change what a row posts
@@ -1119,7 +1157,8 @@ const DIRECTION_WORDS = new Set([
 const FULL_DIRECTION_WORDS = new Set(["debit", "credit"]);
 
 function postingRoleByName(column: string): "currency" | "amount" | null {
-  const name = headerName(column);
+  // `Debit (EUR)` is a second amount as surely as `Debit` (w1/561).
+  const name = headerName(splitHeaderCurrency(column).name);
   if (CURRENCY_HEADERS.has(name)) return "currency";
   if (AMOUNT_HEADERS.has(name)) return "amount";
   return null;
@@ -1216,6 +1255,7 @@ export function detectHeaderRow(
     isHeader: false,
     fields: [],
     supported: false,
+    amountCurrency: null,
   };
 
   if (columns.length === 0) return notHeader;
@@ -1224,9 +1264,7 @@ export function detectHeaderRow(
     return notHeader;
   }
 
-  const named = columns.map(
-    (column) => HEADER_ALIASES.get(headerName(column)) ?? null,
-  );
+  const named = columns.map(headerAlias);
   const hasDateHeader = named.some((alias) => alias?.field === "date");
   const hasCompanionHeader = named.some(
     (alias) => alias !== null && alias.field !== "date",
@@ -1276,7 +1314,9 @@ export function detectHeaderRow(
     unclaimed.length === 1 &&
     unclaimed[0] === "description" &&
     postingRoleByName(columns[unknownIndexes[0]]) === null &&
-    !BALANCE_HEADERS.has(headerName(columns[unknownIndexes[0]])) &&
+    !BALANCE_HEADERS.has(
+      headerName(splitHeaderCurrency(columns[unknownIndexes[0]]).name),
+    ) &&
     !holdsOnlyDirectionWords(records, unknownIndexes[0]) &&
     !holdsOnlyAmounts(records, unknownIndexes[0]);
   if (inferable) {
@@ -1287,7 +1327,13 @@ export function detectHeaderRow(
     REQUIRED_FIELDS.every((required) => countOf(required) === 1) &&
     countOf("payee") <= 1;
 
-  return { isHeader: true, fields, supported };
+  const amountColumn = supported ? columns[fields.indexOf("amount")] : "";
+  const { currency } = splitHeaderCurrency(amountColumn);
+  const amountCurrency = currency
+    ? { column: amountColumn.trim(), currency }
+    : null;
+
+  return { isHeader: true, fields, supported, amountCurrency };
 }
 
 /**

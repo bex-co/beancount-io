@@ -488,6 +488,7 @@ export function parseCSVContent(
         ? "recognized-layout"
         : undefined,
     ...(table.skippedLines > 0 ? { skippedLines: table.skippedLines } : {}),
+    ...(header.amountCurrency ? { amountCurrency: header.amountCurrency } : {}),
     ...(dateColumn.reading.kind === "assumed"
       ? {
           assumedDateOrder: {

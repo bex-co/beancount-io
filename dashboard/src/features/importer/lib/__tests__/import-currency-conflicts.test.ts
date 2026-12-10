@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { amountCurrencySymbols } from "../../utils/csv-validator";
-import { findImportCurrencyConflicts } from "../import-currency-conflicts";
+import {
+  findHeaderCurrencyConflict,
+  findImportCurrencyConflicts,
+} from "../import-currency-conflicts";
 
 /**
  * Smart Import stripped `€`/`£` to parse the number and then posted every row
@@ -160,5 +163,23 @@ describe("findImportCurrencyConflicts", () => {
     expect(
       findImportCurrencyConflicts([row(0, "€-1.25", false)], "USD"),
     ).toEqual([]);
+  });
+});
+
+describe("findHeaderCurrencyConflict (w1/561)", () => {
+  const N26 = { column: "Amount (EUR)", currency: "EUR" };
+  const selected = [{ selected: false }, { selected: true }];
+
+  it("refuses another currency than the amount header names", () => {
+    expect(findHeaderCurrencyConflict(selected, "USD", N26)).toEqual(N26);
+  });
+
+  it("clears under the header's own currency, with no selected row, or with no code", () => {
+    expect(findHeaderCurrencyConflict(selected, "EUR", N26)).toBeNull();
+    expect(findHeaderCurrencyConflict(selected, " EUR ", N26)).toBeNull();
+    expect(
+      findHeaderCurrencyConflict([{ selected: false }], "USD", N26),
+    ).toBeNull();
+    expect(findHeaderCurrencyConflict(selected, "USD", undefined)).toBeNull();
   });
 });

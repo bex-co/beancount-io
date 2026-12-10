@@ -535,6 +535,12 @@ const nlImporter: Record<string, TranslationEntry> = {
     description:
       "Import refusal for several selected rows whose amounts carry a currency symbol other than the chosen import currency. {rows} lists their row numbers, possibly ending in …",
   },
+  "importer.configure.headerCurrencyConflict": {
+    message:
+      "Volgens de kop van de kolom {column} staan de bedragen in {headerCurrency}, maar deze import zou ze boeken als {currency}.",
+    description:
+      "Import refusal: the bank file's amount column names its currency in its header, as N26's Amount (EUR) does, and the chosen import currency is another. {column} is the column's name as the file writes it, {headerCurrency} the code in it, {currency} the selected currency code",
+  },
   "importer.configure.currencyConflictRemedy": {
     message:
       "Eén import boekt één valuta. Kies de valuta van die rijen, of deselecteer ze en importeer ze apart. Er is niets geïmporteerd.",

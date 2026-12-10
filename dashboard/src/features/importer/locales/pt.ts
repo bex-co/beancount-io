@@ -572,6 +572,12 @@ const ptImporter: Record<string, TranslationEntry> = {
     description:
       "Import refusal for several selected rows whose amounts carry a currency symbol other than the chosen import currency. {rows} lists their row numbers, possibly ending in …",
   },
+  "importer.configure.headerCurrencyConflict": {
+    message:
+      "O cabeçalho da coluna {column} indica que os valores estão em {headerCurrency}, mas esta importação os lançaria em {currency}.",
+    description:
+      "Import refusal: the bank file's amount column names its currency in its header, as N26's Amount (EUR) does, and the chosen import currency is another. {column} is the column's name as the file writes it, {headerCurrency} the code in it, {currency} the selected currency code",
+  },
   "importer.configure.currencyConflictRemedy": {
     message:
       "Uma importação lança uma única moeda. Escolha a moeda dessas linhas ou desmarque-as e importe-as separadamente. Nada foi importado.",

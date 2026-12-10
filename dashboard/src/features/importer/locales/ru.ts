@@ -610,6 +610,12 @@ const ruImporter: Record<string, TranslationEntry> = {
     description:
       "Import refusal for several selected rows whose amounts carry a currency symbol other than the chosen import currency. {rows} lists their row numbers, possibly ending in …",
   },
+  "importer.configure.headerCurrencyConflict": {
+    message:
+      "Заголовок столбца «{column}» указывает, что суммы в нём в {headerCurrency}, но этот импорт провёл бы их как {currency}.",
+    description:
+      "Import refusal: the bank file's amount column names its currency in its header, as N26's Amount (EUR) does, and the chosen import currency is another. {column} is the column's name as the file writes it, {headerCurrency} the code in it, {currency} the selected currency code",
+  },
   "importer.configure.currencyConflictRemedy": {
     message:
       "Один импорт проводит только одну валюту. Выберите валюту этих строк или снимите с них выбор и импортируйте их отдельно. Ничего не импортировано.",

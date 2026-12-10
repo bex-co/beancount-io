@@ -576,6 +576,12 @@ const caImporter: Record<string, TranslationEntry> = {
     description:
       "Import refusal for several selected rows whose amounts carry a currency symbol other than the chosen import currency. {rows} lists their row numbers, possibly ending in …",
   },
+  "importer.configure.headerCurrencyConflict": {
+    message:
+      "La capçalera de la columna {column} indica que els seus imports són en {headerCurrency}, però aquesta importació els registraria en {currency}.",
+    description:
+      "Import refusal: the bank file's amount column names its currency in its header, as N26's Amount (EUR) does, and the chosen import currency is another. {column} is the column's name as the file writes it, {headerCurrency} the code in it, {currency} the selected currency code",
+  },
   "importer.configure.currencyConflictRemedy": {
     message:
       "Una importació registra una sola moneda. Trieu la moneda d’aquestes files, o desmarqueu-les i importeu-les per separat. No s’ha importat res.",

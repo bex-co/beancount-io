@@ -609,6 +609,12 @@ const ukImporter: Record<string, TranslationEntry> = {
     description:
       "Import refusal for several selected rows whose amounts carry a currency symbol other than the chosen import currency. {rows} lists their row numbers, possibly ending in …",
   },
+  "importer.configure.headerCurrencyConflict": {
+    message:
+      "Заголовок стовпця «{column}» вказує, що суми в ньому в {headerCurrency}, але цей імпорт провів би їх як {currency}.",
+    description:
+      "Import refusal: the bank file's amount column names its currency in its header, as N26's Amount (EUR) does, and the chosen import currency is another. {column} is the column's name as the file writes it, {headerCurrency} the code in it, {currency} the selected currency code",
+  },
   "importer.configure.currencyConflictRemedy": {
     message:
       "Один імпорт проводить лише одну валюту. Виберіть валюту цих рядків або зніміть із них вибір та імпортуйте їх окремо. Нічого не імпортовано.",

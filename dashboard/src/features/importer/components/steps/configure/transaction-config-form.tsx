@@ -38,6 +38,7 @@ import {
   type AISuggestion,
 } from "../../../utils/categorize-in-batches";
 import type {
+  AmountColumnCurrency,
   ParsedRow,
   ImportResult,
   ImportTransaction,
@@ -49,7 +50,10 @@ import {
   toImportConfigDraft,
   type ImportConfigDraft,
 } from "../../../lib/import-config-draft";
-import { findImportCurrencyConflicts } from "../../../lib/import-currency-conflicts";
+import {
+  findHeaderCurrencyConflict,
+  findImportCurrencyConflicts,
+} from "../../../lib/import-currency-conflicts";
 import { useLedger } from "@/common/hooks/use-ledger";
 import { isCurrencyToken } from "@/common/lib/beancount/currency-token";
 import { useAccountAvailability } from "@/common/hooks/use-account-availability";
@@ -69,6 +73,8 @@ const SOURCE_POSTING = "source";
 
 interface TransactionConfigFormProps {
   rows: ParsedRow[];
+  /** The amount column, when its header names its currency (`Amount (EUR)`). */
+  amountCurrency?: AmountColumnCurrency;
   ledgerId: string;
   configDraft: ImportConfigDraft | null;
   onConfigDraftChange: (draft: ImportConfigDraft) => void;
@@ -85,6 +91,7 @@ interface TransactionConfigFormProps {
 
 export function TransactionConfigForm({
   rows,
+  amountCurrency,
   ledgerId,
   configDraft,
   onConfigDraftChange,
@@ -311,7 +318,7 @@ export function TransactionConfigForm({
   const handleSubmit = async (data: FormData) => {
     // One Currency posts every selected row, so a row written in another is
     // refused, and focus moves to the alert saying why (w4/m44).
-    if (currencyConflicts.length > 0) {
+    if (hasCurrencyConflict) {
       conflictAlertRef.current?.focus();
       return false;
     }
@@ -383,6 +390,13 @@ export function TransactionConfigForm({
     watchedTransactions,
     watchedCurrency,
   );
+  const headerConflict = findHeaderCurrencyConflict(
+    watchedTransactions,
+    watchedCurrency,
+    amountCurrency,
+  );
+  const hasCurrencyConflict =
+    headerConflict !== null || currencyConflicts.length > 0;
 
   // The ledger refuses the whole batch for one account it cannot post to on
   // a row's date: never opened (a typo, a half-typed name), opened later, or
@@ -585,10 +599,19 @@ export function TransactionConfigForm({
               />
             </div>
 
-            {currencyConflicts.length > 0 && (
+            {hasCurrencyConflict && (
               <Alert variant="destructive" ref={conflictAlertRef} tabIndex={-1}>
                 <AlertCircle className="h-4 w-4" />
                 <AlertDescription>
+                  {headerConflict && (
+                    <p>
+                      {t("importer.configure.headerCurrencyConflict", {
+                        column: headerConflict.column,
+                        headerCurrency: headerConflict.currency,
+                        currency: watchedCurrency,
+                      })}
+                    </p>
+                  )}
                   {currencyConflicts.map((conflict) => (
                     <p key={conflict.symbol}>
                       {t("importer.configure.currencyConflict", {

@@ -535,6 +535,12 @@ const bgImporter: Record<string, TranslationEntry> = {
     description:
       "Import refusal for several selected rows whose amounts carry a currency symbol other than the chosen import currency. {rows} lists their row numbers, possibly ending in …",
   },
+  "importer.configure.headerCurrencyConflict": {
+    message:
+      "Заглавието на колоната {column} посочва, че сумите в нея са в {headerCurrency}, но този импорт би ги осчетоводил като {currency}.",
+    description:
+      "Import refusal: the bank file's amount column names its currency in its header, as N26's Amount (EUR) does, and the chosen import currency is another. {column} is the column's name as the file writes it, {headerCurrency} the code in it, {currency} the selected currency code",
+  },
   "importer.configure.currencyConflictRemedy": {
     message:
       "Един импорт осчетоводява само една валута. Изберете валутата на тези редове или премахнете избора им и ги импортирайте отделно. Нищо не е импортирано.",
