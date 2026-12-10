@@ -63,6 +63,16 @@ const bgImporter: Record<string, TranslationEntry> = {
     message: "Поддържа CSV, PDF, OFX и изображения до 10 MB",
     description: "Supported file formats hint",
   },
+  "importer.upload.csvRowLimit_one": {
+    message: "CSV файловете могат да имат до {count} ред",
+    description:
+      "Upload hint: the most rows one CSV import takes, plural form one",
+  },
+  "importer.upload.csvRowLimit_other": {
+    message: "CSV файловете могат да имат до {count} реда",
+    description:
+      "Upload hint: the most rows one CSV import takes, plural form other",
+  },
   "importer.upload.chooseFile": {
     message: "Преглед на файлове",
     description: "Button to open file picker",
@@ -73,7 +83,7 @@ const bgImporter: Record<string, TranslationEntry> = {
   },
   "importer.upload.csvFormatHint": {
     message:
-      "Използвайте колони за Дата, Описание и Сума, както и Получател, ако файлът ви има такава; другите колони, например Салдо, се пренебрегват. Колоната с датата може да се казва и „Transaction Date“, „Posting Date“, „Post Date“ или „Booking Date“. Датите може да са записани като 2026-08-25, 08/25/2026, 25/08/2026 или 25.08.2026, а дали първо е денят или месецът, се определя от файла. Отрицателните стойности представляват разходи. Сумите трябва да се импортират точно — стойностите, които биха загубили цифри, се отбелязват, за да можете да ги съкратите, преди да продължите.",
+      "Използвайте колони за Дата, Описание и Сума, както и Получател, ако файлът ви има такава; другите колони, например Салдо, се пренебрегват. Редовете над заглавния ред, например името на сметката или периодът на извлечението, се пропускат. Колоната с датата може да се казва и „Transaction Date“, „Posting Date“, „Post Date“ или „Booking Date“. Датите може да са записани като 2026-08-25, 08/25/2026, 25/08/2026 или 25.08.2026, а дали първо е денят или месецът, се определя от файла. Отрицателните стойности представляват разходи. Сумите трябва да се импортират точно — стойностите, които биха загубили цифри, се отбелязват, за да можете да ги съкратите, преди да продължите.",
     description: "Instructions for CSV file format",
   },
   "importer.upload.aiProcessingHint": {
@@ -136,6 +146,18 @@ const bgImporter: Record<string, TranslationEntry> = {
       "Заглавният ред не назовава точно по веднъж всяка от колоните Дата, Описание и Сума или назовава повече от една колона Получател.",
     description:
       "Why the free reading refused a CSV: its header lacks a date, description or amount column, names one twice, or names more than one payee column",
+  },
+  "importer.aiOffer.reason.columnsOnLine": {
+    message:
+      "Заглавието на ред {line} не назовава точно по веднъж всяка от колоните Дата, Описание и Сума или назовава повече от една колона Получател.",
+    description:
+      "Why the free reading refused a CSV: its header row, found below lines it skipped, lacks a date, description or amount column, names one twice, or names more than one payee column; {line} is the header's line number in the file",
+  },
+  "importer.aiOffer.reason.unknownHeader": {
+    message:
+      "Ред {line} изглежда като заглавен ред, но интелигентният импорт не познава тези имена на колони: {columns}.",
+    description:
+      "Why the free reading refused a CSV: the line above its transactions names columns, but in words Smart Import does not read; {line} is that line's number in the file and {columns} its cells as a list",
   },
   "importer.aiOffer.reason.currencyColumn": {
     message:
@@ -236,6 +258,22 @@ const bgImporter: Record<string, TranslationEntry> = {
       "В този CSV няма какво да се импортира. Експортирайте извлечението от банката отново и качете новия файл.",
     description: "What to do when an uploaded CSV has nothing in it",
   },
+  "importer.error.tooManyRows": {
+    message: "Този файл има твърде много редове",
+    description: "Title when a CSV has more rows than one import takes",
+  },
+  "importer.error.tooManyRowsDescription_one": {
+    message:
+      "Умният импорт чете до {count} ред от един CSV. Разделете извлечението на по-малки файлове, например по един на тримесечие, и ги качете един след друг.",
+    description:
+      "How to import a CSV past the row limit {count}, plural form one",
+  },
+  "importer.error.tooManyRowsDescription_other": {
+    message:
+      "Умният импорт чете до {count} реда от един CSV. Разделете извлечението на по-малки файлове, например по един на тримесечие, и ги качете един след друг.",
+    description:
+      "How to import a CSV past the row limit {count}, plural form other",
+  },
   "importer.error.unreadableFile": {
     message: "Този файл не може да бъде прочетен",
     description:
@@ -289,6 +327,10 @@ const bgImporter: Record<string, TranslationEntry> = {
     message: "{count} Грешки",
     description:
       "Badge label for error transaction count, plural form for count category other",
+  },
+  "importer.preview.errorsListedFirst": {
+    message: "Редовете с грешки са показани първи.",
+    description: "Note above a Preview of several pages",
   },
   "importer.preview.row": {
     message: "Ред",
@@ -349,6 +391,21 @@ const bgImporter: Record<string, TranslationEntry> = {
   "importer.preview.validationErrorsTitle": {
     message: "Открити грешки при валидацията",
     description: "Alert title for validation errors",
+  },
+  "importer.preview.skippedLines": {
+    message: "Пропуснати са {count} реда над заглавния ред.",
+    description:
+      "Preview notice: the file's header row was below its first line, and this many lines of text above it (an account name, a statement period, Excel's sep= line) were left out of the rows ({count} lines)",
+  },
+  "importer.preview.skippedLines_one": {
+    message: "Пропуснат е {count} ред над заглавния ред.",
+    description:
+      "Preview notice that lines of text above the header row were skipped, plural form for count category one",
+  },
+  "importer.preview.skippedLines_other": {
+    message: "Пропуснати са {count} реда над заглавния ред.",
+    description:
+      "Preview notice that lines of text above the header row were skipped, plural form for count category other",
   },
   "importer.preview.recordWidthError": {
     message:
@@ -508,6 +565,18 @@ const bgImporter: Record<string, TranslationEntry> = {
   "importer.configure.importButton_other": {
     message: "Импортирай {count} транзакции",
     description: "Button text to import multiple transactions with count",
+  },
+  "importer.configure.partiallyImported_one": {
+    message:
+      "Първата {count} транзакция е импортирана и вече не е избрана. Останалите не са импортирани: {message}",
+    description:
+      "A later import batch was refused after {count} rows landed, plural form one",
+  },
+  "importer.configure.partiallyImported_other": {
+    message:
+      "Първите {count} транзакции са импортирани и вече не са избрани. Останалите не са импортирани: {message}",
+    description:
+      "A later import batch was refused after {count} rows landed, plural form other",
   },
   "importer.configure.sourceAccountRequired": {
     message: "Изходната сметка е задължителна",

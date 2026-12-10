@@ -137,16 +137,30 @@ export type CSVParseResult = {
   assumedDateOrder?: { order: DateOrder; example: string };
   /** Why nothing in the file could be read, for the AI offer to say. */
   fileFailure?: CsvFileFailure;
+  /**
+   * Lines of text above the header row (an account name, a statement
+   * period, Excel's `sep=;`) left out of the rows, for Preview to say
+   * (w5/1530).
+   */
+  skippedLines?: number;
 };
 
 /**
  * Why the free CSV reading refused a whole file: a record that is not valid
  * CSV, a header that does not name date, description and amount once each
- * (and payee at most once), or an extra column that changes what a row posts.
+ * (and payee at most once), a header whose column names it does not know,
+ * or an extra column that changes what a row posts.
  */
 export type CsvFileFailure =
   | { kind: "malformed"; record: number }
-  | { kind: "columns" }
+  /** `line`: the header's line in the file, when lines above it were skipped. */
+  | { kind: "columns"; line?: number }
+  /**
+   * The line above the transactions names columns, but none Smart Import
+   * reads; reading the rows by position would take the wrong column for the
+   * amount (w5/1561). `columns` are its cells as the file writes them.
+   */
+  | { kind: "unknown-header"; line: number; columns: string[] }
   | ({ kind: "posting-column" } & PostingColumn);
 
 /**

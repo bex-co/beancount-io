@@ -6,6 +6,7 @@ import { Alert, AlertDescription } from "@/common/components/ui/alert";
 import { cn } from "@/common/lib/utils/utils";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useCSVParser } from "../../../hooks/use-csv-parser";
+import { MAX_IMPORT_ROWS } from "../../../hooks/use-multi-stage-parser";
 import type { CSVParseResult } from "../../../types";
 import {
   detectFileFormat,
@@ -220,6 +221,10 @@ export function FileUpload({ onParsed, onFileSelected }: FileUploadProps) {
                 </h2>
                 <p className="text-xs text-muted-foreground mt-1">
                   {t("importer.upload.supportedFormats")}
+                </p>
+                {/* A longer CSV is refused once read (w5/1532). */}
+                <p className="text-xs text-muted-foreground">
+                  {t("importer.upload.csvRowLimit", { count: MAX_IMPORT_ROWS })}
                 </p>
               </div>
               <Button

@@ -1,19 +1,19 @@
 # w0 · m14 — Smart Import never books a running balance as an amount, and previews a year of rows
 
-**Worker:** worker1 **Goal:** a bank CSV uploaded as the bank gave it reaches Smart Import's Preview with the bank's own amounts, or is refused with a reason the reader can act on. Lines above the header, an Excel `sep=` line and column names in the reader's language no longer make the free path read a running balance as each row's amount, a year of a busy account previews without crashing the tab, and a one-currency Source Account sets the import's currency. **Status:** todo
+**Worker:** worker1 **Goal:** a bank CSV uploaded as the bank gave it reaches Smart Import's Preview with the bank's own amounts, or is refused with a reason the reader can act on. Lines above the header, an Excel `sep=` line and column names in the reader's language no longer make the free path read a running balance as each row's amount, a year of a busy account previews without crashing the tab, and a one-currency Source Account sets the import's currency. **Status:** in progress (t001–t004, t006–t008 done; t005 and t009 wait on the production deploys)
 
 ## Tasks (in order)
 
 | id | title | est | depends_on |
 | --- | --- | --- | --- |
-| [t001](./t001.md) | Find the header among the first records, skip preamble and `sep=` lines, and take the delimiter from the header record (w5/1530) | 60m | — |
-| [t002](./t002.md) | Read each catalog's translated column names and common bank names, and refuse a header-shaped first row by naming its cells instead of reading it by position (w5/1561) | 60m | t001 |
-| [t003](./t003.md) | Preview renders a bounded window: 20,000 rows reach Preview without a crash, and a file past the row limit is refused with the limit named (w5/1532) | 60m | — |
-| [t004](./t004.md) | A one-currency Source Account sets Currency, and a currency it refuses gets a notice before Import (w5/1563) | 45m | — |
+| [t001](./done/t001.md) | Find the header among the first records, skip preamble and `sep=` lines, and take the delimiter from the header record (w5/1530) — **DONE** | 60m | — |
+| [t002](./done/t002.md) | Read each catalog's translated column names and common bank names, and refuse a header-shaped first row by naming its cells instead of reading it by position (w5/1561) — **DONE** | 60m | t001 |
+| [t003](./done/t003.md) | Preview renders a bounded window: 20,000 rows reach Preview without a crash, and a file past the row limit is refused with the limit named (w5/1532) — **DONE** | 60m | — |
+| [t004](./done/t004.md) | A one-currency Source Account sets Currency, and a currency it refuses gets a notice before Import (w5/1563) — **DONE** | 45m | — |
 | [t005](./t005.md) | Production check after the backend-v2 and dashboard deploys | 20m | t001, t002, t003, t004 |
-| [t006](./t006.md) | Adoption surface | 15m | t001, t002, t003, t004 |
-| [t007](./t007.md) | Simplify | 20m | t006 |
-| [t008](./t008.md) | Test coverage | 30m | t006 |
+| [t006](./done/t006.md) | Adoption surface — **DONE** | 15m | t001, t002, t003, t004 |
+| [t007](./done/t007.md) | Simplify — **DONE** | 20m | t006 |
+| [t008](./done/t008.md) | Test coverage — **DONE** | 30m | t006 |
 | [t009](./t009.md) | Closeout | 15m | t005, t008 |
 
 ## Definition of done

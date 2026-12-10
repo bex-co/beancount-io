@@ -9,6 +9,7 @@ import {
 } from "@/test/ledger-write-refresh";
 import { useImportSubmit } from "../use-import-submit";
 import type { ImportTransaction } from "../../types";
+import type { AddEntryInput } from "@/graphql/definitions";
 
 const { track } = vi.hoisted(() => ({ track: vi.fn() }));
 vi.mock("@/common/analytics", () => ({ track }));
@@ -618,6 +619,131 @@ describe("useImportSubmit", () => {
       });
 
       expect(track.mock.calls).toEqual([["import_failed", {}]]);
+    });
+  });
+  // -------------------------------------------------------------------------
+  // Batches the server takes (w5/1532)
+  // -------------------------------------------------------------------------
+  describe("batches of at most 1000 entries (w5/1532)", () => {
+    // Answers queued for calls a test never makes must not reach the next.
+    beforeEach(() => mockMutate.mockReset());
+
+    const client = () => apollo.client as ApolloClient;
+    const accepted = {
+      data: { bulkEntries: { success: true, message: null } },
+    };
+    const opens = [
+      { type: "OPEN", open: { date: "2026-01-01", account: "Expenses:A" } },
+      { type: "OPEN", open: { date: "2026-01-01", account: "Expenses:B" } },
+    ] as unknown as AddEntryInput[];
+    const transactions = (count: number) =>
+      Array.from({ length: count }, (_, index) =>
+        makeTransaction({ rowIndex: index, payee: `Payee ${index}` }),
+      );
+    type SentEntry = { type: string; transaction?: { payee: string } };
+    const sent = () =>
+      mockMutate.mock.calls.map(
+        ([arg]) => arg.variables as { entries: SentEntry[]; requestId: string },
+      );
+
+    it("sends 2,500 transactions in calls of 1000, the opens first", async () => {
+      mockMutate.mockResolvedValue(accepted);
+      const { result } = renderHook(() => useImportSubmit(ledgerId));
+
+      let outcome: unknown;
+      await act(async () => {
+        outcome = await result.current.submitImport(transactions(2500), opens);
+      });
+
+      const calls = sent();
+      expect(calls.map((call) => call.entries.length)).toEqual([
+        1000, 1000, 502,
+      ]);
+      expect(calls[0].entries.slice(0, 2)).toEqual(opens);
+      const written = calls.flatMap((call) => call.entries).slice(2);
+      expect(written.every((entry) => entry.type === "TRANSACTION")).toBe(true);
+      expect(written.map((entry) => entry.transaction?.payee)).toEqual(
+        transactions(2500).map((txn) => txn.payee),
+      );
+      // Each batch is its own write, retried under its own id.
+      expect(new Set(calls.map((call) => call.requestId)).size).toBe(3);
+      expect(outcome).toEqual({
+        success: true,
+        message: null,
+        successCount: 2500,
+      });
+      expect(track.mock.calls).toEqual([["import_completed", {}]]);
+    });
+
+    it("reports what landed when a later call is refused, and refreshes", async () => {
+      const clearsBefore = seedReadsBeforeWrite(client(), ledgerId);
+      mockMutate.mockResolvedValueOnce(accepted).mockResolvedValueOnce({
+        data: {
+          bulkEntries: {
+            success: false,
+            message: "Account Expenses:Typo was never opened",
+          },
+        },
+      });
+      const { result } = renderHook(() => useImportSubmit(ledgerId));
+
+      let outcome: unknown;
+      await act(async () => {
+        outcome = await result.current.submitImport(transactions(2500), opens);
+      });
+
+      // The third batch is not sent after the second is refused.
+      expect(mockMutate).toHaveBeenCalledTimes(2);
+      expect(outcome).toEqual({
+        success: false,
+        message: "Account Expenses:Typo was never opened",
+        // The first call held the two opens and 998 transactions.
+        successCount: 998,
+      });
+      expect(refreshAfterSeed(client(), clearsBefore)).toEqual(REFRESHED);
+      expect(track.mock.calls).toEqual([["import_failed", {}]]);
+    });
+
+    it("reports what landed when a later call fails to send", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      mockMutate
+        .mockResolvedValueOnce(accepted)
+        .mockResolvedValueOnce(accepted)
+        .mockRejectedValueOnce(new Error("Network error"));
+      const { result } = renderHook(() => useImportSubmit(ledgerId));
+
+      let outcome: unknown;
+      await act(async () => {
+        outcome = await result.current.submitImport(transactions(2500));
+      });
+
+      expect(outcome).toEqual({
+        success: false,
+        message: "Something went wrong. Please try again.",
+        successCount: 2000,
+      });
+      expect(track.mock.calls).toEqual([["import_failed", {}]]);
+    });
+
+    it("writes nothing when the first call is refused", async () => {
+      const clearsBefore = seedReadsBeforeWrite(client(), ledgerId);
+      mockMutate.mockResolvedValueOnce({
+        data: { bulkEntries: { success: false, message: "Refused" } },
+      });
+      const { result } = renderHook(() => useImportSubmit(ledgerId));
+
+      let outcome: unknown;
+      await act(async () => {
+        outcome = await result.current.submitImport(transactions(2500));
+      });
+
+      expect(mockMutate).toHaveBeenCalledTimes(1);
+      expect(outcome).toEqual({
+        success: false,
+        message: "Refused",
+        successCount: 0,
+      });
+      expect(refreshAfterSeed(client(), clearsBefore)).toEqual(UNTOUCHED);
     });
   });
 });

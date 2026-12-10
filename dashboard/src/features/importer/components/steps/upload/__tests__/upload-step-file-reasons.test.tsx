@@ -19,6 +19,7 @@ vi.mock("@/common/hooks/use-translations", () => ({
   useTranslations: () => ({
     t: (key: string, params?: Record<string, unknown>) =>
       params ? `${key}(${Object.values(params).join(",")})` : key,
+    i18n: { language: "en" },
   }),
 }));
 vi.mock("@/common/analytics", () => ({ track: vi.fn() }));
@@ -81,6 +82,20 @@ describe("the AI offer says why the free reading refused the CSV (w5/1446)", () 
       ["Date,Payee,Amount", "2026-08-02,qa,-12.50"],
       "importer.aiOffer.reason.columns",
     ],
+    [
+      "the line of a header missing a column under a preamble (w5/1530)",
+      [
+        "Account: Checking ****1234",
+        "Date,Payee,Amount",
+        "2026-08-02,qa,-12.50",
+      ],
+      "importer.aiOffer.reason.columnsOnLine(2)",
+    ],
+    [
+      "a header in words it does not know, cell by cell (w5/1561)",
+      ["Data,Opis,Kwota,Saldo", "2026-08-01,Kawa,-4.50,995.50"],
+      "importer.aiOffer.reason.unknownHeader(1,Data, Opis, Kwota, Saldo)",
+    ],
   ])("names %s above the buttons", async (_, lines, reason) => {
     const { container } = render(<UploadStep onParseComplete={vi.fn()} />);
 
@@ -111,6 +126,54 @@ describe("the AI offer says why the free reading refused the CSV (w5/1446)", () 
     expect(onParseComplete.mock.calls[0][0].validCount).toBe(1);
     expect(screen.queryByText("importer.aiOffer.title")).toBeNull();
   });
+
+  it.each([
+    [
+      "an account line above Date,Description,Amount,Balance",
+      [
+        "Account: Checking ****1234",
+        "",
+        "Date,Description,Amount,Balance",
+        "2026-08-01,Coffee,-4.50,995.50",
+        "2026-08-02,Salary,1234.56,2230.06",
+      ],
+      ["-4.50", "1234.56"],
+    ],
+    [
+      "Excel's sep=; line",
+      ["sep=;", "Date;Payee;Description;Amount", "2026-08-01;qa;Lunch;-12,50"],
+      ["-12,50"],
+    ],
+    [
+      "the German hint's column names",
+      [
+        "Datum;Beschreibung;Betrag;Saldo",
+        "01.08.2026;Bäckerei Brötchen;-4,50;995,50",
+        "02.08.2026;Gehalt August;1.234,56;2.230,06",
+      ],
+      ["-4,50", "1.234,56"],
+    ],
+  ])(
+    "previews %s for free with the bank's amounts (w5/1530, w5/1561)",
+    async (_, lines, amounts) => {
+      const onParseComplete = vi.fn();
+      const { container } = render(
+        <UploadStep onParseComplete={onParseComplete} />,
+      );
+
+      choose(container, csv(lines));
+
+      await waitFor(() => expect(onParseComplete).toHaveBeenCalledTimes(1));
+      const result = onParseComplete.mock.calls[0][0];
+      expect(result.validCount).toBe(amounts.length);
+      expect(result.errorCount).toBe(0);
+      expect(
+        result.rows.map((row: { amountInput: string }) => row.amountInput),
+      ).toEqual(amounts);
+      expect(screen.queryByText("importer.aiOffer.title")).toBeNull();
+      expect(parseLLMFile).not.toHaveBeenCalled();
+    },
+  );
 
   it("forgets the reason when the reader goes back for another file", async () => {
     const { container } = render(<UploadStep onParseComplete={vi.fn()} />);

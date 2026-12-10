@@ -9,6 +9,7 @@ import type {
   PostingColumn,
 } from "../types";
 import { parseDecimalNumber } from "@/common/lib/beancount/decimal-number";
+import { foldAccountSearch } from "@/common/lib/beancount/account-search";
 
 /**
  * Validate date format (YYYY-MM-DD)
@@ -809,25 +810,72 @@ export type ImportColumnField = "date" | "payee" | "description" | "amount";
 
 type HeaderAlias = { field: ImportColumnField; rank: number };
 
+/**
+ * A header cell as the alias tables compare it: folded as the account search
+ * folds names (case, Latin accents, full-width letters, Persian's
+ * zero-width non-joiner and Arabic letter forms), trimmed, with runs of
+ * whitespace as one space, so `Descripcion`, `ＤＡＴＥ` and `تاريخ` read as
+ * the names banks mean.
+ */
+const headerName = (column: string) =>
+  foldAccountSearch(column).trim().replace(/\s+/g, " ");
+
 const aliases = (field: ImportColumnField, rank: number, names: string[]) =>
-  names.map((name): [string, HeaderAlias] => [name, { field, rank }]);
+  names.map((name): [string, HeaderAlias] => [
+    headerName(name),
+    { field, rank },
+  ]);
 
 /**
- * Accepted header spellings, lowercased, with the field each fills: the
- * names banks give these columns, as `bea import --csv auto` reads them
- * (`cli/src/cli/csv_mapper.py` `_HEADER_SYNONYMS`). When two columns
- * could fill one field the lower rank wins, so a card export's
- * `Transaction Date` beats its `Post Date` and `Description` beats `Memo`;
- * two of the same rank stay ambiguous.
+ * Accepted header spellings, with the field each fills. The English names
+ * are the ones banks give these columns, as `bea import --csv auto` reads
+ * them (`cli/src/cli/csv_mapper.py` `_HEADER_SYNONYMS`). The others are the
+ * names each catalog's upload hint and Preview columns tell the reader to
+ * use, in all 15 languages, and the names common banks in those languages
+ * export (w5/1561); the CLI reads English names only. When two columns could
+ * fill one field the lower rank wins, so a card export's `Transaction Date`
+ * beats its `Post Date`, `Description` beats `Memo` and `Verwendungszweck`
+ * beats `Buchungstext`; two of the same rank stay ambiguous. Balance columns
+ * (`Saldo`, `残高`) are named nowhere here, so they are ignored like
+ * `Balance`.
  */
 const HEADER_ALIASES = new Map<string, HeaderAlias>([
-  ...aliases("date", 0, ["date", "transaction date"]),
+  ...aliases("date", 0, [
+    "date",
+    "transaction date",
+    // The upload hint's and Preview's names.
+    "datum",
+    "fecha",
+    "data",
+    "дата",
+    "日付",
+    "日期",
+    "날짜",
+    "تاریخ",
+    // Banks' names for the day of the transaction.
+    "fecha operación",
+    "fecha de operación",
+    "date opération",
+    "date d'opération",
+    "date de l'opération",
+    "取引日",
+    "利用日",
+    "交易日期",
+    "거래일",
+    "거래일자",
+    "дата операции",
+    "дата операції",
+  ]),
   ...aliases("date", 1, [
     "posting date",
     "post date",
     "posted date",
     "date posted",
     "booking date",
+    "buchungstag",
+    "buchungsdatum",
+    "boekdatum",
+    "记账日期",
   ]),
   ...aliases("payee", 0, [
     "payee",
@@ -835,11 +883,108 @@ const HEADER_ALIASES = new Map<string, HeaderAlias>([
     "merchant name",
     "name",
     "counterparty",
+    "empfänger",
+    "zahlungsempfänger",
+    "auftraggeber/empfänger",
+    "begünstigter/zahlungspflichtiger",
+    "beguenstigter/zahlungspflichtiger",
+    "beneficiario",
+    "bénéficiaire",
+    "支払先",
+    "利用店名",
+    "收款人",
+    "对方户名",
+    "수취인",
+    "begunstigde",
+    "tegenpartij",
+    "naam",
+    "beneficiari",
+    "príjemca",
+    "получатель",
+    "отримувач",
+    "одержувач",
+    "получател",
+    "دریافت‌کننده",
   ]),
-  ...aliases("description", 0, ["description", "narration"]),
-  ...aliases("description", 1, ["memo", "details"]),
-  ...aliases("amount", 0, ["amount"]),
+  ...aliases("description", 0, [
+    "description",
+    "narration",
+    "beschreibung",
+    "verwendungszweck",
+    "descripción",
+    "concepto",
+    "libellé",
+    "説明",
+    "摘要",
+    "描述",
+    "설명",
+    "적요",
+    "omschrijving",
+    "beschrijving",
+    "descrição",
+    "histórico",
+    "descripció",
+    "concepte",
+    "popis",
+    "описание",
+    "опис",
+    "призначення платежу",
+    "شرح",
+    "توضیحات",
+  ]),
+  ...aliases("description", 1, [
+    "memo",
+    "details",
+    "buchungstext",
+    "内容",
+    "mededelingen",
+    "lançamento",
+  ]),
+  ...aliases("amount", 0, [
+    "amount",
+    "betrag",
+    "importe",
+    "monto",
+    "montant",
+    "金額",
+    "利用金額",
+    "金额",
+    "交易金额",
+    "금액",
+    "거래금액",
+    "bedrag",
+    "valor",
+    "import",
+    "suma",
+    "сумма",
+    "сума",
+    "сумма операции",
+    "сума операції",
+    "مبلغ",
+  ]),
 ]);
+
+/**
+ * Running balances: never a row's amount or text, so a four-column header
+ * never has its description inferred from one (`Date,Payee,Amount,Balance`).
+ */
+const BALANCE_HEADERS = new Set(
+  [
+    "balance",
+    "running balance",
+    "saldo",
+    "kontostand",
+    "solde",
+    "残高",
+    "余额",
+    "잔액",
+    "zostatok",
+    "остаток",
+    "залишок",
+    "салдо",
+    "مانده",
+  ].map(headerName),
+);
 
 const IMPORT_FIELDS: ImportColumnField[] = [
   "date",
@@ -875,20 +1020,79 @@ export type HeaderDetection = {
 // (`cli/src/cli/csv_mapper.py` `_HEADER_SYNONYMS`, and the engine's `_DIRECTION_*`):
 // ignoring one would post every row in the wrong currency or direction, or
 // at the wrong amount.
-const CURRENCY_HEADERS = new Set(["currency", "currency code", "ccy"]);
-const AMOUNT_HEADERS = new Set([
-  "transaction amount",
-  "debit",
-  "withdrawal",
-  "withdrawals",
-  "money out",
-  "paid out",
-  "credit",
-  "deposit",
-  "deposits",
-  "money in",
-  "paid in",
-]);
+// Their names in the catalogs' languages are refused the same way, so a
+// file the translated aliases above make readable never loses its currency
+// or a second amount to the one Currency and Amount the reader gets
+// (w5/1561). German `Valuta` is a value date, so the Dutch word for
+// currency is left out.
+const CURRENCY_HEADERS = new Set(
+  [
+    "currency",
+    "currency code",
+    "ccy",
+    "währung",
+    "waehrung",
+    "moneda",
+    "divisa",
+    "devise",
+    "monnaie",
+    "munt",
+    "moeda",
+    "mena",
+    "валюта",
+    "通貨",
+    "货币",
+    "币种",
+    "통화",
+    "ارز",
+  ].map(headerName),
+);
+const AMOUNT_HEADERS = new Set(
+  [
+    "transaction amount",
+    "debit",
+    "withdrawal",
+    "withdrawals",
+    "money out",
+    "paid out",
+    "credit",
+    "deposit",
+    "deposits",
+    "money in",
+    "paid in",
+    "soll",
+    "haben",
+    "cargo",
+    "abono",
+    "débito",
+    "crédito",
+    "càrrec",
+    "abonament",
+    "entrada",
+    "saída",
+    "入金",
+    "出金",
+    "入金額",
+    "出金額",
+    "收入",
+    "支出",
+    "收入金额",
+    "支出金额",
+    "입금",
+    "출금",
+    "입금액",
+    "출금액",
+    "приход",
+    "расход",
+    "надходження",
+    "списання",
+    "дебет",
+    "кредит",
+    "дебит",
+    "برداشت",
+    "واریز",
+  ].map(headerName),
+);
 const DIRECTION_HEADERS = new Set([
   "type",
   "transactiontype",
@@ -909,9 +1113,6 @@ const DIRECTION_WORDS = new Set([
   "bij",
 ]);
 const FULL_DIRECTION_WORDS = new Set(["debit", "credit"]);
-
-const headerName = (column: string) =>
-  column.trim().toLowerCase().replace(/\s+/g, " ");
 
 function postingRoleByName(column: string): "currency" | "amount" | null {
   const name = headerName(column);
@@ -1046,8 +1247,9 @@ export function detectHeaderRow(
   // export keeps working without a bespoke alias. Date and amount are never
   // inferred — guessing those invents a wrong calendar day or a wrong
   // monetary value, which is the failure this name-based mapping exists to
-  // prevent — and neither is a currency, amount or direction column read as
-  // text. Payee is optional, so an unknown column is never guessed to be one.
+  // prevent — and neither is a currency, amount, direction or running
+  // balance column read as text. Payee is optional, so an unknown column is
+  // never guessed to be one.
   const unclaimed = IMPORT_FIELDS.filter((field) => countOf(field) === 0);
   const unknownIndexes = named.flatMap((alias, index) =>
     alias === null ? [index] : [],
@@ -1058,6 +1260,7 @@ export function detectHeaderRow(
     unclaimed.length === 1 &&
     unclaimed[0] === "description" &&
     postingRoleByName(columns[unknownIndexes[0]]) === null &&
+    !BALANCE_HEADERS.has(headerName(columns[unknownIndexes[0]])) &&
     !holdsOnlyDirectionWords(records, unknownIndexes[0]);
   if (inferable) {
     fields[unknownIndexes[0]] = "description";
@@ -1068,6 +1271,45 @@ export function detectHeaderRow(
     countOf("payee") <= 1;
 
   return { isHeader: true, fields, supported };
+}
+
+/**
+ * How many records the header is looked for among, as `bea import` checks
+ * (`cli/src/bea_engine/csv_mapper.py` `_header_line_for`): an account name,
+ * number or statement period above the table is skipped (w5/1530).
+ */
+export const HEADER_SEARCH_RECORDS = 10;
+
+/** A cell a header could hold: words, no digits (`Saldo`, `残高`). */
+const isColumnName = (cell: string) =>
+  /\p{L}/u.test(cell) && !/\p{Nd}/u.test(cell);
+
+/**
+ * The record above the transactions that names columns no alias knows, by
+ * its index: the last one before the first record holding a date that has
+ * that record's width, two or more cells and only words in them. Reading it
+ * by position would take a `Saldo` column for the amount (w5/1561), so the
+ * file is refused, naming its cells. Null when the transactions come first
+ * or nothing above them looks like a header.
+ */
+export function findUnknownHeader(records: readonly string[][]): number | null {
+  const firstData = records
+    .slice(0, HEADER_SEARCH_RECORDS + 1)
+    .findIndex((record) => record.some((cell) => readDateCell(cell) !== null));
+  if (firstData <= 0) return null;
+  const width = lengthWithoutTrailingBlanks(records[firstData]);
+  for (let index = firstData - 1; index >= 0; index -= 1) {
+    const record = records[index];
+    const named = record.filter((cell) => cell.trim() !== "");
+    if (
+      lengthWithoutTrailingBlanks(record) === width &&
+      named.length >= 2 &&
+      named.every(isColumnName)
+    ) {
+      return index;
+    }
+  }
+  return null;
 }
 
 /**

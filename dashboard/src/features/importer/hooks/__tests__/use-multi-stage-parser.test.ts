@@ -1,7 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { act, renderHook } from "@testing-library/react";
-import { useMultiStageParser } from "../use-multi-stage-parser";
-import type { CSVParseResult } from "../../types";
+import {
+  MAX_IMPORT_ROWS,
+  useMultiStageParser,
+} from "../use-multi-stage-parser";
+import { CsvTooManyRowsError } from "../../utils/decode-csv-bytes";
+import type { CSVParseResult, ParsedRow } from "../../types";
 
 const parseCSVFile = vi.fn();
 const parseLLMFile = vi.fn();
@@ -194,4 +198,86 @@ describe("useMultiStageParser", () => {
     expect(parseCSVFile).not.toHaveBeenCalled();
     expect(parseLLMFile).toHaveBeenCalledTimes(1);
   });
+});
+
+/**
+ * A 20,000-row statement crashed the tab, and a longer one cannot be imported
+ * in one pass either (w5/1532): past the row limit the file is refused once
+ * read, naming the limit, and never offered to AI parsing.
+ */
+describe("useMultiStageParser row limit", () => {
+  beforeEach(() => {
+    parseCSVFile.mockReset();
+    parseLLMFile.mockReset();
+  });
+
+  const rowsOf = (count: number, errors?: string[]): ParsedRow[] =>
+    Array.from({ length: count }, (_, index) => ({
+      id: `row-${index}`,
+      date: "2026-01-01",
+      payee: "QA",
+      description: "Row",
+      amount: -1,
+      amountInput: "-1",
+      errors,
+    }));
+
+  it("takes a file at the limit", async () => {
+    const atLimit: CSVParseResult = {
+      rows: rowsOf(MAX_IMPORT_ROWS),
+      validCount: MAX_IMPORT_ROWS,
+      errorCount: 0,
+      hasErrors: false,
+    };
+    parseCSVFile.mockResolvedValue(atLimit);
+
+    const { result } = renderHook(() => useMultiStageParser());
+    let parsed: CSVParseResult | null | undefined;
+    await act(async () => {
+      parsed = await result.current.parseFile(csvFile("year.csv"));
+    });
+
+    expect(MAX_IMPORT_ROWS).toBeGreaterThanOrEqual(20_000);
+    expect(parsed).toBe(atLimit);
+    expect(result.current.stage).toBe("complete");
+  });
+
+  it.each([
+    ["readable rows", undefined],
+    ["rows the client could not read", ["Unsupported CSV columns"]],
+  ])(
+    "refuses a file past the limit with %s, naming it, without an AI offer",
+    async (_, errors) => {
+      const rows = rowsOf(MAX_IMPORT_ROWS + 1, errors);
+      parseCSVFile.mockResolvedValue({
+        rows,
+        validCount: errors ? 0 : rows.length,
+        errorCount: errors ? rows.length : 0,
+        hasErrors: Boolean(errors),
+      } satisfies CSVParseResult);
+
+      const { result } = renderHook(() => useMultiStageParser());
+      let refusal: unknown;
+      await act(async () => {
+        await result.current
+          .parseFile(csvFile("decade.csv"))
+          .catch((err: unknown) => {
+            refusal = err;
+          });
+      });
+
+      expect(refusal).toBeInstanceOf(CsvTooManyRowsError);
+      expect(refusal).toMatchObject({
+        rows: MAX_IMPORT_ROWS + 1,
+        limit: MAX_IMPORT_ROWS,
+      });
+      expect(result.current.stage).toBe("error");
+      expect(result.current.error).toBe(refusal);
+
+      await act(async () => {
+        await result.current.parseWithAi();
+      });
+      expect(parseLLMFile).not.toHaveBeenCalled();
+    },
+  );
 });

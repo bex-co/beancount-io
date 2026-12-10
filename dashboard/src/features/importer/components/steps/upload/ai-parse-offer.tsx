@@ -2,6 +2,7 @@ import { FileQuestion, Sparkles } from "lucide-react";
 import { Card, CardContent } from "@/common/components/ui/card";
 import { Button } from "@/common/components/ui/button";
 import { useTranslations } from "@/common/hooks/use-translations";
+import { useFormatCount } from "@/common/hooks/use-format-count";
 import type { CsvFileFailure } from "../../../types";
 
 const POSTING_COLUMN_KEYS = {
@@ -10,15 +11,31 @@ const POSTING_COLUMN_KEYS = {
   amount: "importer.aiOffer.reason.amountColumn",
 } as const;
 
-type Translate = ReturnType<typeof useTranslations>["t"];
+type Translations = ReturnType<typeof useTranslations>;
 
 /** The reader's words for why the free reading refused the file. */
-function reasonText(t: Translate, reason: CsvFileFailure): string {
+function reasonText(
+  { t, i18n }: Translations,
+  formatCount: (value: number) => string,
+  reason: CsvFileFailure,
+): string {
   switch (reason.kind) {
     case "malformed":
       return t("importer.aiOffer.reason.malformed", { record: reason.record });
     case "columns":
-      return t("importer.aiOffer.reason.columns");
+      return reason.line
+        ? t("importer.aiOffer.reason.columnsOnLine", {
+            line: formatCount(reason.line),
+          })
+        : t("importer.aiOffer.reason.columns");
+    case "unknown-header":
+      return t("importer.aiOffer.reason.unknownHeader", {
+        line: formatCount(reason.line),
+        columns: new Intl.ListFormat(i18n.language, {
+          type: "unit",
+          style: "short",
+        }).format(reason.columns),
+      });
     case "posting-column":
       return t(POSTING_COLUMN_KEYS[reason.role], { column: reason.column });
   }
@@ -41,7 +58,9 @@ export function AiParseOffer({
   onParseWithAi: () => void;
   onReset: () => void;
 }) {
-  const { t } = useTranslations();
+  const translations = useTranslations();
+  const formatCount = useFormatCount();
+  const { t } = translations;
   return (
     <Card>
       <CardContent className="py-2">
@@ -60,7 +79,7 @@ export function AiParseOffer({
             )}
             {reason && (
               <p className="text-sm font-medium text-foreground">
-                {reasonText(t, reason)}
+                {reasonText(translations, formatCount, reason)}
               </p>
             )}
             <p className="text-sm text-muted-foreground">

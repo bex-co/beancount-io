@@ -63,6 +63,16 @@ const faImporter: Record<string, TranslationEntry> = {
     message: "پشتیبانی از CSV، PDF، OFX و تصاویر تا 10 مگابایت",
     description: "Supported file formats hint",
   },
+  "importer.upload.csvRowLimit_one": {
+    message: "فایل‌های CSV می‌توانند حداکثر {count} ردیف داشته باشند",
+    description:
+      "Upload hint: the most rows one CSV import takes, plural form one",
+  },
+  "importer.upload.csvRowLimit_other": {
+    message: "فایل‌های CSV می‌توانند حداکثر {count} ردیف داشته باشند",
+    description:
+      "Upload hint: the most rows one CSV import takes, plural form other",
+  },
   "importer.upload.chooseFile": {
     message: "مرور فایل‌ها",
     description: "Button to open file picker",
@@ -73,7 +83,7 @@ const faImporter: Record<string, TranslationEntry> = {
   },
   "importer.upload.csvFormatHint": {
     message:
-      "از ستون‌های تاریخ، شرح و مبلغ استفاده کنید و اگر فایل شما ستون دریافت‌کننده دارد، از آن هم؛ ستون‌های دیگر، مانند مانده، نادیده گرفته می‌شوند. عنوان ستون تاریخ می‌تواند Transaction Date، Posting Date، Post Date یا Booking Date هم باشد. تاریخ‌ها می‌توانند به شکل 2026-08-25، 08/25/2026، 25/08/2026 یا 25.08.2026 نوشته شوند و اینکه روز اول می‌آید یا ماه، از خود فایل خوانده می‌شود. مقادیر منفی نشان‌دهنده هزینه‌ها هستند. مبلغ‌ها باید دقیق وارد شوند — مقادیری که رقمی از دست می‌دهند علامت‌گذاری می‌شوند تا پیش از ادامه کوتاهشان کنید.",
+      "از ستون‌های تاریخ، شرح و مبلغ استفاده کنید و اگر فایل شما ستون دریافت‌کننده دارد، از آن هم؛ ستون‌های دیگر، مانند مانده، نادیده گرفته می‌شوند. سطرهای بالای سطر سرستون، مانند نام حساب یا دورهٔ صورت‌حساب، نادیده گرفته می‌شوند. عنوان ستون تاریخ می‌تواند Transaction Date، Posting Date، Post Date یا Booking Date هم باشد. تاریخ‌ها می‌توانند به شکل 2026-08-25، 08/25/2026، 25/08/2026 یا 25.08.2026 نوشته شوند و اینکه روز اول می‌آید یا ماه، از خود فایل خوانده می‌شود. مقادیر منفی نشان‌دهنده هزینه‌ها هستند. مبلغ‌ها باید دقیق وارد شوند — مقادیری که رقمی از دست می‌دهند علامت‌گذاری می‌شوند تا پیش از ادامه کوتاهشان کنید.",
     description: "Instructions for CSV file format",
   },
   "importer.upload.aiProcessingHint": {
@@ -135,6 +145,18 @@ const faImporter: Record<string, TranslationEntry> = {
       "سطر سرستون هر یک از ستون‌های تاریخ، شرح و مبلغ را دقیقاً یک بار نام نمی‌برد، یا بیش از یک ستون دریافت‌کننده دارد.",
     description:
       "Why the free reading refused a CSV: its header lacks a date, description or amount column, names one twice, or names more than one payee column",
+  },
+  "importer.aiOffer.reason.columnsOnLine": {
+    message:
+      "سطر سرستون (سطر {line}) هر یک از ستون‌های تاریخ، شرح و مبلغ را دقیقاً یک بار نام نمی‌برد، یا بیش از یک ستون دریافت‌کننده دارد.",
+    description:
+      "Why the free reading refused a CSV: its header row, found below lines it skipped, lacks a date, description or amount column, names one twice, or names more than one payee column; {line} is the header's line number in the file",
+  },
+  "importer.aiOffer.reason.unknownHeader": {
+    message:
+      "سطر {line} شبیه سطر سرستون است، اما ورود هوشمند این نام‌های ستون را نمی‌شناسد: {columns}.",
+    description:
+      "Why the free reading refused a CSV: the line above its transactions names columns, but in words Smart Import does not read; {line} is that line's number in the file and {columns} its cells as a list",
   },
   "importer.aiOffer.reason.currencyColumn": {
     message:
@@ -236,6 +258,22 @@ const faImporter: Record<string, TranslationEntry> = {
       "این CSV چیزی برای وارد کردن ندارد. صورت‌حساب را دوباره از بانک خود صادر کنید و فایل تازه را بارگذاری کنید.",
     description: "What to do when an uploaded CSV has nothing in it",
   },
+  "importer.error.tooManyRows": {
+    message: "این فایل ردیف‌های بیش از حدی دارد",
+    description: "Title when a CSV has more rows than one import takes",
+  },
+  "importer.error.tooManyRowsDescription_one": {
+    message:
+      "ورود هوشمند حداکثر {count} ردیف را از یک فایل CSV می‌خواند. صورت‌حساب را به فایل‌های کوچک‌تر، مثلاً یکی برای هر فصل، تقسیم کنید و آن‌ها را یکی‌یکی بارگذاری کنید.",
+    description:
+      "How to import a CSV past the row limit {count}, plural form one",
+  },
+  "importer.error.tooManyRowsDescription_other": {
+    message:
+      "ورود هوشمند حداکثر {count} ردیف را از یک فایل CSV می‌خواند. صورت‌حساب را به فایل‌های کوچک‌تر، مثلاً یکی برای هر فصل، تقسیم کنید و آن‌ها را یکی‌یکی بارگذاری کنید.",
+    description:
+      "How to import a CSV past the row limit {count}, plural form other",
+  },
   "importer.error.unreadableFile": {
     message: "این فایل خوانده نمی‌شود",
     description:
@@ -288,6 +326,10 @@ const faImporter: Record<string, TranslationEntry> = {
     message: "{count} خطاها",
     description:
       "Badge label for error transaction count, plural form for count category other",
+  },
+  "importer.preview.errorsListedFirst": {
+    message: "ردیف‌های دارای خطا اول نمایش داده می‌شوند.",
+    description: "Note above a Preview of several pages",
   },
   "importer.preview.row": {
     message: "ردیف",
@@ -349,6 +391,21 @@ const faImporter: Record<string, TranslationEntry> = {
   "importer.preview.validationErrorsTitle": {
     message: "خطاهای اعتبارسنجی یافت شد",
     description: "Alert title for validation errors",
+  },
+  "importer.preview.skippedLines": {
+    message: "{count} سطر بالای سطر سرستون نادیده گرفته شد.",
+    description:
+      "Preview notice: the file's header row was below its first line, and this many lines of text above it (an account name, a statement period, Excel's sep= line) were left out of the rows ({count} lines)",
+  },
+  "importer.preview.skippedLines_one": {
+    message: "{count} سطر بالای سطر سرستون نادیده گرفته شد.",
+    description:
+      "Preview notice that lines of text above the header row were skipped, plural form for count category one",
+  },
+  "importer.preview.skippedLines_other": {
+    message: "{count} سطر بالای سطر سرستون نادیده گرفته شد.",
+    description:
+      "Preview notice that lines of text above the header row were skipped, plural form for count category other",
   },
   "importer.preview.recordWidthError": {
     message:
@@ -508,6 +565,18 @@ const faImporter: Record<string, TranslationEntry> = {
   "importer.configure.importButton_other": {
     message: "وارد کردن {count} تراکنش",
     description: "Button text to import multiple transactions with count",
+  },
+  "importer.configure.partiallyImported_one": {
+    message:
+      "{count} تراکنش نخست وارد شد و دیگر انتخاب نشده است. بقیه وارد نشدند: {message}",
+    description:
+      "A later import batch was refused after {count} rows landed, plural form one",
+  },
+  "importer.configure.partiallyImported_other": {
+    message:
+      "{count} تراکنش نخست وارد شدند و دیگر انتخاب نشده‌اند. بقیه وارد نشدند: {message}",
+    description:
+      "A later import batch was refused after {count} rows landed, plural form other",
   },
   "importer.configure.sourceAccountRequired": {
     message: "حساب منبع الزامی است",

@@ -63,6 +63,26 @@ const ruImporter: Record<string, TranslationEntry> = {
     message: "Поддерживает CSV, PDF, OFX и изображения до 10 МБ",
     description: "Supported file formats hint",
   },
+  "importer.upload.csvRowLimit_one": {
+    message: "CSV-файл может содержать не более {count} строки",
+    description:
+      "Upload hint: the most rows one CSV import takes, plural form one",
+  },
+  "importer.upload.csvRowLimit_few": {
+    message: "CSV-файл может содержать не более {count} строк",
+    description:
+      "Upload hint: the most rows one CSV import takes, plural form few",
+  },
+  "importer.upload.csvRowLimit_many": {
+    message: "CSV-файл может содержать не более {count} строк",
+    description:
+      "Upload hint: the most rows one CSV import takes, plural form many",
+  },
+  "importer.upload.csvRowLimit_other": {
+    message: "CSV-файл может содержать не более {count} строки",
+    description:
+      "Upload hint: the most rows one CSV import takes, plural form other",
+  },
   "importer.upload.chooseFile": {
     message: "Обзор файлов",
     description: "Button to open file picker",
@@ -73,7 +93,7 @@ const ruImporter: Record<string, TranslationEntry> = {
   },
   "importer.upload.csvFormatHint": {
     message:
-      "Используйте столбцы «Дата», «Описание» и «Сумма», а также «Получатель», если он есть в файле; другие столбцы, например «Остаток», игнорируются. Столбец даты может также называться «Transaction Date», «Posting Date», «Post Date» или «Booking Date». Даты можно записывать как 2026-08-25, 08/25/2026, 25/08/2026 или 25.08.2026, а то, что идёт первым — день или месяц, определяется по файлу. Отрицательные значения обозначают расходы. Суммы должны импортироваться точно — значения, которые потеряли бы цифры, помечаются, чтобы вы могли сократить их перед продолжением.",
+      "Используйте столбцы «Дата», «Описание» и «Сумма», а также «Получатель», если он есть в файле; другие столбцы, например «Остаток», игнорируются. Строки над строкой заголовка, например название счёта или период выписки, пропускаются. Столбец даты может также называться «Transaction Date», «Posting Date», «Post Date» или «Booking Date». Даты можно записывать как 2026-08-25, 08/25/2026, 25/08/2026 или 25.08.2026, а то, что идёт первым — день или месяц, определяется по файлу. Отрицательные значения обозначают расходы. Суммы должны импортироваться точно — значения, которые потеряли бы цифры, помечаются, чтобы вы могли сократить их перед продолжением.",
     description: "Instructions for CSV file format",
   },
   "importer.upload.aiProcessingHint": {
@@ -136,6 +156,18 @@ const ruImporter: Record<string, TranslationEntry> = {
       "Строка заголовка не называет ровно по одному разу каждый из столбцов «Дата», «Описание» и «Сумма» или называет больше одного столбца «Получатель».",
     description:
       "Why the free reading refused a CSV: its header lacks a date, description or amount column, names one twice, or names more than one payee column",
+  },
+  "importer.aiOffer.reason.columnsOnLine": {
+    message:
+      "Заголовок в строке {line} не называет ровно по одному разу каждый из столбцов «Дата», «Описание» и «Сумма» или называет больше одного столбца «Получатель».",
+    description:
+      "Why the free reading refused a CSV: its header row, found below lines it skipped, lacks a date, description or amount column, names one twice, or names more than one payee column; {line} is the header's line number in the file",
+  },
+  "importer.aiOffer.reason.unknownHeader": {
+    message:
+      "Строка {line} похожа на строку заголовка, но умный импорт не знает таких названий столбцов: {columns}.",
+    description:
+      "Why the free reading refused a CSV: the line above its transactions names columns, but in words Smart Import does not read; {line} is that line's number in the file and {columns} its cells as a list",
   },
   "importer.aiOffer.reason.currencyColumn": {
     message:
@@ -235,6 +267,34 @@ const ruImporter: Record<string, TranslationEntry> = {
       "В этом CSV нечего импортировать. Экспортируйте выписку из банка заново и загрузите новый файл.",
     description: "What to do when an uploaded CSV has nothing in it",
   },
+  "importer.error.tooManyRows": {
+    message: "В этом файле слишком много строк",
+    description: "Title when a CSV has more rows than one import takes",
+  },
+  "importer.error.tooManyRowsDescription_one": {
+    message:
+      "Умный импорт читает не более {count} строки из одного CSV. Разделите выписку на файлы поменьше, например по одному на квартал, и загрузите их по очереди.",
+    description:
+      "How to import a CSV past the row limit {count}, plural form one",
+  },
+  "importer.error.tooManyRowsDescription_few": {
+    message:
+      "Умный импорт читает не более {count} строк из одного CSV. Разделите выписку на файлы поменьше, например по одному на квартал, и загрузите их по очереди.",
+    description:
+      "How to import a CSV past the row limit {count}, plural form few",
+  },
+  "importer.error.tooManyRowsDescription_many": {
+    message:
+      "Умный импорт читает не более {count} строк из одного CSV. Разделите выписку на файлы поменьше, например по одному на квартал, и загрузите их по очереди.",
+    description:
+      "How to import a CSV past the row limit {count}, plural form many",
+  },
+  "importer.error.tooManyRowsDescription_other": {
+    message:
+      "Умный импорт читает не более {count} строки из одного CSV. Разделите выписку на файлы поменьше, например по одному на квартал, и загрузите их по очереди.",
+    description:
+      "How to import a CSV past the row limit {count}, plural form other",
+  },
   "importer.error.unreadableFile": {
     message: "Не удаётся прочитать этот файл",
     description:
@@ -308,6 +368,10 @@ const ruImporter: Record<string, TranslationEntry> = {
     description:
       "Badge label for error transaction count, plural form for count category other",
   },
+  "importer.preview.errorsListedFirst": {
+    message: "Строки с ошибками показаны первыми.",
+    description: "Note above a Preview of several pages",
+  },
   "importer.preview.row": {
     message: "Строка",
     description: "Table header for row number column",
@@ -380,6 +444,31 @@ const ruImporter: Record<string, TranslationEntry> = {
   "importer.preview.validationErrorsTitle": {
     message: "Обнаружены ошибки проверки",
     description: "Alert title for validation errors",
+  },
+  "importer.preview.skippedLines": {
+    message: "Пропущено {count} строк над строкой заголовка.",
+    description:
+      "Preview notice: the file's header row was below its first line, and this many lines of text above it (an account name, a statement period, Excel's sep= line) were left out of the rows ({count} lines)",
+  },
+  "importer.preview.skippedLines_one": {
+    message: "Пропущена {count} строка над строкой заголовка.",
+    description:
+      "Preview notice that lines of text above the header row were skipped, plural form for count category one",
+  },
+  "importer.preview.skippedLines_few": {
+    message: "Пропущены {count} строки над строкой заголовка.",
+    description:
+      "Preview notice that lines of text above the header row were skipped, plural form for count category few",
+  },
+  "importer.preview.skippedLines_many": {
+    message: "Пропущено {count} строк над строкой заголовка.",
+    description:
+      "Preview notice that lines of text above the header row were skipped, plural form for count category many",
+  },
+  "importer.preview.skippedLines_other": {
+    message: "Пропущено {count} строки над строкой заголовка.",
+    description:
+      "Preview notice that lines of text above the header row were skipped, plural form for count category other",
   },
   "importer.preview.recordWidthError": {
     message:
@@ -559,6 +648,30 @@ const ruImporter: Record<string, TranslationEntry> = {
   "importer.configure.importButton_other": {
     message: "Импортировать {count} транзакции",
     description: "Button text to import fractional transactions with count",
+  },
+  "importer.configure.partiallyImported_one": {
+    message:
+      "Первая {count} транзакция импортирована и снята с выбора. Остальные не импортированы: {message}",
+    description:
+      "A later import batch was refused after {count} rows landed, plural form one",
+  },
+  "importer.configure.partiallyImported_few": {
+    message:
+      "Первые {count} транзакции импортированы и сняты с выбора. Остальные не импортированы: {message}",
+    description:
+      "A later import batch was refused after {count} rows landed, plural form few",
+  },
+  "importer.configure.partiallyImported_many": {
+    message:
+      "Первые {count} транзакций импортированы и сняты с выбора. Остальные не импортированы: {message}",
+    description:
+      "A later import batch was refused after {count} rows landed, plural form many",
+  },
+  "importer.configure.partiallyImported_other": {
+    message:
+      "Первые {count} транзакции импортированы и сняты с выбора. Остальные не импортированы: {message}",
+    description:
+      "A later import batch was refused after {count} rows landed, plural form other",
   },
   "importer.configure.sourceAccountRequired": {
     message: "Исходный счет обязателен",

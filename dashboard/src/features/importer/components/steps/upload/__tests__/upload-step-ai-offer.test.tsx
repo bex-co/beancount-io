@@ -21,6 +21,7 @@ vi.mock("@/common/hooks/use-translations", () => ({
   useTranslations: () => ({
     t: (key: string, params?: Record<string, string>) =>
       params ? `${key}(${Object.values(params).join(",")})` : key,
+    i18n: { language: "en" },
   }),
 }));
 

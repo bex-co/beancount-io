@@ -59,6 +59,11 @@ const koImporter: Record<string, TranslationEntry> = {
     message: "CSV, PDF, OFX, 최대 10MB 이미지 파일 지원",
     description: "Supported file formats hint",
   },
+  "importer.upload.csvRowLimit_other": {
+    message: "CSV 파일은 최대 {count}행까지",
+    description:
+      "Upload hint: the most rows one CSV import takes, plural form other",
+  },
   "importer.upload.chooseFile": {
     message: "파일 찾아보기",
     description: "Button to open file picker",
@@ -69,7 +74,7 @@ const koImporter: Record<string, TranslationEntry> = {
   },
   "importer.upload.csvFormatHint": {
     message:
-      "날짜, 설명, 금액 열을 사용하세요. 수취인 열은 파일에 있으면 함께 읽습니다. 잔액 같은 다른 열은 무시됩니다. 날짜 열의 머리글은 Transaction Date, Posting Date, Post Date, Booking Date 중 하나여도 됩니다. 날짜는 2026-08-25, 08/25/2026, 25/08/2026, 25.08.2026 형식으로 쓸 수 있으며, 일과 월 중 무엇이 먼저인지는 파일에서 판단합니다. 음수 값은 지출을 나타냅니다. 금액은 정확히 가져와야 하며, 자릿수가 손실될 값은 표시되므로 계속하기 전에 줄일 수 있습니다.",
+      "날짜, 설명, 금액 열을 사용하세요. 수취인 열은 파일에 있으면 함께 읽습니다. 잔액 같은 다른 열은 무시됩니다. 머리글 행 위의 줄(계좌 이름이나 명세서 기간 등)은 건너뜁니다. 날짜 열의 머리글은 Transaction Date, Posting Date, Post Date, Booking Date 중 하나여도 됩니다. 날짜는 2026-08-25, 08/25/2026, 25/08/2026, 25.08.2026 형식으로 쓸 수 있으며, 일과 월 중 무엇이 먼저인지는 파일에서 판단합니다. 음수 값은 지출을 나타냅니다. 금액은 정확히 가져와야 하며, 자릿수가 손실될 값은 표시되므로 계속하기 전에 줄일 수 있습니다.",
     description: "Instructions for CSV file format",
   },
   "importer.upload.aiProcessingHint": {
@@ -131,6 +136,18 @@ const koImporter: Record<string, TranslationEntry> = {
       "머리글 행에 날짜, 설명, 금액 열이 각각 정확히 한 번씩 있지 않거나, 수취인 열이 두 개 이상 있습니다.",
     description:
       "Why the free reading refused a CSV: its header lacks a date, description or amount column, names one twice, or names more than one payee column",
+  },
+  "importer.aiOffer.reason.columnsOnLine": {
+    message:
+      "{line}번째 줄의 머리글 행에 날짜, 설명, 금액 열이 각각 정확히 한 번씩 있지 않거나, 수취인 열이 두 개 이상 있습니다.",
+    description:
+      "Why the free reading refused a CSV: its header row, found below lines it skipped, lacks a date, description or amount column, names one twice, or names more than one payee column; {line} is the header's line number in the file",
+  },
+  "importer.aiOffer.reason.unknownHeader": {
+    message:
+      "{line}번째 줄은 머리글 행으로 보이지만, 스마트 가져오기는 이 열 이름을 알지 못합니다: {columns}.",
+    description:
+      "Why the free reading refused a CSV: the line above its transactions names columns, but in words Smart Import does not read; {line} is that line's number in the file and {columns} its cells as a list",
   },
   "importer.aiOffer.reason.currencyColumn": {
     message:
@@ -230,6 +247,16 @@ const koImporter: Record<string, TranslationEntry> = {
       "이 CSV에는 가져올 내용이 없습니다. 은행에서 명세서를 다시 내보낸 뒤 새 파일을 업로드하세요.",
     description: "What to do when an uploaded CSV has nothing in it",
   },
+  "importer.error.tooManyRows": {
+    message: "이 파일은 행이 너무 많습니다",
+    description: "Title when a CSV has more rows than one import takes",
+  },
+  "importer.error.tooManyRowsDescription_other": {
+    message:
+      "스마트 가져오기는 CSV 파일 하나에서 최대 {count}행까지 읽습니다. 명세서를 분기별 등 더 작은 파일로 나눈 뒤 하나씩 업로드하세요.",
+    description:
+      "How to import a CSV past the row limit {count}, plural form other",
+  },
   "importer.error.unreadableFile": {
     message: "이 파일을 읽을 수 없습니다",
     description:
@@ -273,6 +300,10 @@ const koImporter: Record<string, TranslationEntry> = {
     message: "{count} 오류",
     description:
       "Badge label for error transaction count, plural form for count category other",
+  },
+  "importer.preview.errorsListedFirst": {
+    message: "오류가 있는 행이 먼저 표시됩니다.",
+    description: "Note above a Preview of several pages",
   },
   "importer.preview.row": {
     message: "행",
@@ -328,6 +359,16 @@ const koImporter: Record<string, TranslationEntry> = {
   "importer.preview.validationErrorsTitle": {
     message: "유효성 검사 오류 발견",
     description: "Alert title for validation errors",
+  },
+  "importer.preview.skippedLines": {
+    message: "머리글 행 위의 {count}줄을 건너뛰었습니다.",
+    description:
+      "Preview notice: the file's header row was below its first line, and this many lines of text above it (an account name, a statement period, Excel's sep= line) were left out of the rows ({count} lines)",
+  },
+  "importer.preview.skippedLines_other": {
+    message: "머리글 행 위의 {count}줄을 건너뛰었습니다.",
+    description:
+      "Preview notice that lines of text above the header row were skipped, plural form for count category other",
   },
   "importer.preview.recordWidthError": {
     message:
@@ -477,6 +518,12 @@ const koImporter: Record<string, TranslationEntry> = {
   "importer.configure.importButton_other": {
     message: "거래 {count}건 가져오기",
     description: "Button text to import multiple transactions with count",
+  },
+  "importer.configure.partiallyImported_other": {
+    message:
+      "처음 {count}건의 거래를 가져오고 선택 해제했습니다. 나머지는 가져오지 못했습니다: {message}",
+    description:
+      "A later import batch was refused after {count} rows landed, plural form other",
   },
   "importer.configure.sourceAccountRequired": {
     message: "소스 계정은 필수입니다",

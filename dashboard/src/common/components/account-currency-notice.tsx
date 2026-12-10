@@ -3,8 +3,9 @@ import { cn } from "@/common/lib/utils/utils";
 
 /**
  * The notice under a posting whose account refuses its currency
- * (`refusesCurrency`). It warns before Create; the reader may still send any
- * currency.
+ * (`refusesCurrency`): New Entry's postings (w0/m13), and Smart Import's
+ * Currency and target accounts (w5/1563). It warns before Create or Import;
+ * the reader may still send any currency.
  */
 export function AccountCurrencyNotice({
   id,

@@ -63,6 +63,26 @@ const skImporter: Record<string, TranslationEntry> = {
     message: "Podporuje CSV, PDF, OFX a obrázky do 10 MB",
     description: "Supported file formats hint",
   },
+  "importer.upload.csvRowLimit_one": {
+    message: "Súbor CSV môže mať najviac {count} riadok",
+    description:
+      "Upload hint: the most rows one CSV import takes, plural form one",
+  },
+  "importer.upload.csvRowLimit_few": {
+    message: "Súbor CSV môže mať najviac {count} riadky",
+    description:
+      "Upload hint: the most rows one CSV import takes, plural form few",
+  },
+  "importer.upload.csvRowLimit_many": {
+    message: "Súbor CSV môže mať najviac {count} riadka",
+    description:
+      "Upload hint: the most rows one CSV import takes, plural form many",
+  },
+  "importer.upload.csvRowLimit_other": {
+    message: "Súbor CSV môže mať najviac {count} riadkov",
+    description:
+      "Upload hint: the most rows one CSV import takes, plural form other",
+  },
   "importer.upload.chooseFile": {
     message: "Prehľadávať súbory",
     description: "Button to open file picker",
@@ -73,7 +93,7 @@ const skImporter: Record<string, TranslationEntry> = {
   },
   "importer.upload.csvFormatHint": {
     message:
-      "Použite stĺpce Dátum, Popis a Suma a tiež Príjemca, ak ho váš súbor má; ostatné stĺpce, napríklad Zostatok, sa ignorujú. Stĺpec s dátumom sa môže volať aj Transaction Date, Posting Date, Post Date alebo Booking Date. Dátumy môžu byť zapísané ako 2026-08-25, 08/25/2026, 25/08/2026, 25.08.2026 alebo 25 Aug 2026 a to, či je prvý deň alebo mesiac, sa určí zo súboru. Záporné hodnoty predstavujú výdavky. Sumy sa musia importovať presne — hodnoty, ktoré by stratili číslice, sú označené, aby ste ich mohli pred pokračovaním skrátiť.",
+      "Použite stĺpce Dátum, Popis a Suma a tiež Príjemca, ak ho váš súbor má; ostatné stĺpce, napríklad Zostatok, sa ignorujú. Riadky nad hlavičkou, napríklad názov účtu alebo obdobie výpisu, sa preskočia. Stĺpec s dátumom sa môže volať aj Transaction Date, Posting Date, Post Date alebo Booking Date. Dátumy môžu byť zapísané ako 2026-08-25, 08/25/2026, 25/08/2026, 25.08.2026 alebo 25 Aug 2026 a to, či je prvý deň alebo mesiac, sa určí zo súboru. Záporné hodnoty predstavujú výdavky. Sumy sa musia importovať presne — hodnoty, ktoré by stratili číslice, sú označené, aby ste ich mohli pred pokračovaním skrátiť.",
     description: "Instructions for CSV file format",
   },
   "importer.upload.aiProcessingHint": {
@@ -135,6 +155,18 @@ const skImporter: Record<string, TranslationEntry> = {
       "Hlavička nepomenúva každý zo stĺpcov Dátum, Popis a Suma práve raz alebo pomenúva viac ako jeden stĺpec Príjemca.",
     description:
       "Why the free reading refused a CSV: its header lacks a date, description or amount column, names one twice, or names more than one payee column",
+  },
+  "importer.aiOffer.reason.columnsOnLine": {
+    message:
+      "Hlavička na riadku {line} nepomenúva každý zo stĺpcov Dátum, Popis a Suma práve raz alebo pomenúva viac ako jeden stĺpec Príjemca.",
+    description:
+      "Why the free reading refused a CSV: its header row, found below lines it skipped, lacks a date, description or amount column, names one twice, or names more than one payee column; {line} is the header's line number in the file",
+  },
+  "importer.aiOffer.reason.unknownHeader": {
+    message:
+      "Riadok {line} vyzerá ako hlavička, ale inteligentný import tieto názvy stĺpcov nepozná: {columns}.",
+    description:
+      "Why the free reading refused a CSV: the line above its transactions names columns, but in words Smart Import does not read; {line} is that line's number in the file and {columns} its cells as a list",
   },
   "importer.aiOffer.reason.currencyColumn": {
     message:
@@ -234,6 +266,34 @@ const skImporter: Record<string, TranslationEntry> = {
       "Tento CSV neobsahuje nič na import. Exportujte výpis z banky znova a nahrajte nový súbor.",
     description: "What to do when an uploaded CSV has nothing in it",
   },
+  "importer.error.tooManyRows": {
+    message: "Tento súbor má príliš veľa riadkov",
+    description: "Title when a CSV has more rows than one import takes",
+  },
+  "importer.error.tooManyRowsDescription_one": {
+    message:
+      "Inteligentný import načíta z jedného CSV najviac {count} riadok. Rozdeľte výpis na menšie súbory, napríklad jeden za štvrťrok, a nahrajte ich postupne.",
+    description:
+      "How to import a CSV past the row limit {count}, plural form one",
+  },
+  "importer.error.tooManyRowsDescription_few": {
+    message:
+      "Inteligentný import načíta z jedného CSV najviac {count} riadky. Rozdeľte výpis na menšie súbory, napríklad jeden za štvrťrok, a nahrajte ich postupne.",
+    description:
+      "How to import a CSV past the row limit {count}, plural form few",
+  },
+  "importer.error.tooManyRowsDescription_many": {
+    message:
+      "Inteligentný import načíta z jedného CSV najviac {count} riadka. Rozdeľte výpis na menšie súbory, napríklad jeden za štvrťrok, a nahrajte ich postupne.",
+    description:
+      "How to import a CSV past the row limit {count}, plural form many",
+  },
+  "importer.error.tooManyRowsDescription_other": {
+    message:
+      "Inteligentný import načíta z jedného CSV najviac {count} riadkov. Rozdeľte výpis na menšie súbory, napríklad jeden za štvrťrok, a nahrajte ich postupne.",
+    description:
+      "How to import a CSV past the row limit {count}, plural form other",
+  },
   "importer.error.unreadableFile": {
     message: "Tento súbor sa nedá prečítať",
     description:
@@ -307,6 +367,10 @@ const skImporter: Record<string, TranslationEntry> = {
     description:
       "Badge label for error transaction count, plural form for count category other",
   },
+  "importer.preview.errorsListedFirst": {
+    message: "Riadky s chybami sú zobrazené ako prvé.",
+    description: "Note above a Preview of several pages",
+  },
   "importer.preview.row": {
     message: "Riadok",
     description: "Table header for row number column",
@@ -379,6 +443,31 @@ const skImporter: Record<string, TranslationEntry> = {
   "importer.preview.validationErrorsTitle": {
     message: "Nájdené chyby validácie",
     description: "Alert title for validation errors",
+  },
+  "importer.preview.skippedLines": {
+    message: "{count} riadkov nad hlavičkou bolo preskočených.",
+    description:
+      "Preview notice: the file's header row was below its first line, and this many lines of text above it (an account name, a statement period, Excel's sep= line) were left out of the rows ({count} lines)",
+  },
+  "importer.preview.skippedLines_one": {
+    message: "{count} riadok nad hlavičkou bol preskočený.",
+    description:
+      "Preview notice that lines of text above the header row were skipped, plural form for count category one",
+  },
+  "importer.preview.skippedLines_few": {
+    message: "{count} riadky nad hlavičkou boli preskočené.",
+    description:
+      "Preview notice that lines of text above the header row were skipped, plural form for count category few",
+  },
+  "importer.preview.skippedLines_many": {
+    message: "{count} riadka nad hlavičkou bolo preskočených.",
+    description:
+      "Preview notice that lines of text above the header row were skipped, plural form for count category many",
+  },
+  "importer.preview.skippedLines_other": {
+    message: "{count} riadkov nad hlavičkou bolo preskočených.",
+    description:
+      "Preview notice that lines of text above the header row were skipped, plural form for count category other",
   },
   "importer.preview.recordWidthError": {
     message:
@@ -558,6 +647,30 @@ const skImporter: Record<string, TranslationEntry> = {
   "importer.configure.importButton_other": {
     message: "Importovať {count} transakcií",
     description: "Button text to import multiple transactions with count",
+  },
+  "importer.configure.partiallyImported_one": {
+    message:
+      "Prvá {count} transakcia bola importovaná a už nie je vybraná. Ostatné neboli importované: {message}",
+    description:
+      "A later import batch was refused after {count} rows landed, plural form one",
+  },
+  "importer.configure.partiallyImported_few": {
+    message:
+      "Prvé {count} transakcie boli importované a už nie sú vybrané. Ostatné neboli importované: {message}",
+    description:
+      "A later import batch was refused after {count} rows landed, plural form few",
+  },
+  "importer.configure.partiallyImported_many": {
+    message:
+      "Prvé {count} transakcie boli importované a už nie sú vybrané. Ostatné neboli importované: {message}",
+    description:
+      "A later import batch was refused after {count} rows landed, plural form many",
+  },
+  "importer.configure.partiallyImported_other": {
+    message:
+      "Prvých {count} transakcií bolo importovaných a už nie sú vybrané. Ostatné neboli importované: {message}",
+    description:
+      "A later import batch was refused after {count} rows landed, plural form other",
   },
   "importer.configure.sourceAccountRequired": {
     message: "Zdrojový účet je povinný",

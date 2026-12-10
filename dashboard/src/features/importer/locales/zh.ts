@@ -61,6 +61,11 @@ const zhImporter: Record<string, TranslationEntry> = {
     message: "支持 CSV、PDF、OFX 和图像文件，最大 10 MB",
     description: "Supported file formats hint",
   },
+  "importer.upload.csvRowLimit_other": {
+    message: "CSV 文件最多 {count} 行",
+    description:
+      "Upload hint: the most rows one CSV import takes, plural form other",
+  },
   "importer.upload.chooseFile": {
     message: "浏览文件",
     description: "Button to open file picker",
@@ -71,7 +76,7 @@ const zhImporter: Record<string, TranslationEntry> = {
   },
   "importer.upload.csvFormatHint": {
     message:
-      "使用列：日期、描述和金额；如果你的文件有收款人列，也会一并读取。余额等其他列会被忽略。日期列的标题也可以是 Transaction Date、Posting Date、Post Date 或 Booking Date。日期可以写成 2026-08-25、08/25/2026、25/08/2026 或 25.08.2026，日和月哪个在前会从文件中判断。负值表示支出。金额必须精确导入——会丢失数字的值会被标记，以便你在继续之前将其缩短。",
+      "使用列：日期、描述和金额；如果你的文件有收款人列，也会一并读取。余额等其他列会被忽略。标题行上方的行（如账户名称或对账单期间）会被跳过。日期列的标题也可以是 Transaction Date、Posting Date、Post Date 或 Booking Date。日期可以写成 2026-08-25、08/25/2026、25/08/2026 或 25.08.2026，日和月哪个在前会从文件中判断。负值表示支出。金额必须精确导入——会丢失数字的值会被标记，以便你在继续之前将其缩短。",
     description: "Instructions for CSV file format",
   },
   "importer.upload.aiProcessingHint": {
@@ -132,6 +137,18 @@ const zhImporter: Record<string, TranslationEntry> = {
       "标题行没有把日期、描述和金额各列恰好列出一次，或者列出了不止一个收款人列。",
     description:
       "Why the free reading refused a CSV: its header lacks a date, description or amount column, names one twice, or names more than one payee column",
+  },
+  "importer.aiOffer.reason.columnsOnLine": {
+    message:
+      "第 {line} 行的标题行没有把日期、描述和金额各列恰好列出一次，或者列出了不止一个收款人列。",
+    description:
+      "Why the free reading refused a CSV: its header row, found below lines it skipped, lacks a date, description or amount column, names one twice, or names more than one payee column; {line} is the header's line number in the file",
+  },
+  "importer.aiOffer.reason.unknownHeader": {
+    message:
+      "第 {line} 行看起来是标题行，但智能导入无法识别这些列名：{columns}。",
+    description:
+      "Why the free reading refused a CSV: the line above its transactions names columns, but in words Smart Import does not read; {line} is that line's number in the file and {columns} its cells as a list",
   },
   "importer.aiOffer.reason.currencyColumn": {
     message:
@@ -231,6 +248,16 @@ const zhImporter: Record<string, TranslationEntry> = {
       "此 CSV 中没有可导入的内容。请从银行重新导出对账单，然后上传新文件。",
     description: "What to do when an uploaded CSV has nothing in it",
   },
+  "importer.error.tooManyRows": {
+    message: "此文件行数过多",
+    description: "Title when a CSV has more rows than one import takes",
+  },
+  "importer.error.tooManyRowsDescription_other": {
+    message:
+      "智能导入每个 CSV 最多读取 {count} 行。请将对账单拆分为较小的文件（例如每季度一个），然后依次上传。",
+    description:
+      "How to import a CSV past the row limit {count}, plural form other",
+  },
   "importer.error.unreadableFile": {
     message: "无法读取此文件",
     description:
@@ -272,6 +299,10 @@ const zhImporter: Record<string, TranslationEntry> = {
     message: "{count} 错误",
     description:
       "Badge label for error transaction count, plural form for count category other",
+  },
+  "importer.preview.errorsListedFirst": {
+    message: "有错误的行排在最前面。",
+    description: "Note above a Preview of several pages",
   },
   "importer.preview.row": {
     message: "行",
@@ -326,6 +357,16 @@ const zhImporter: Record<string, TranslationEntry> = {
   "importer.preview.validationErrorsTitle": {
     message: "发现验证错误",
     description: "Alert title for validation errors",
+  },
+  "importer.preview.skippedLines": {
+    message: "已跳过标题行上方的 {count} 行。",
+    description:
+      "Preview notice: the file's header row was below its first line, and this many lines of text above it (an account name, a statement period, Excel's sep= line) were left out of the rows ({count} lines)",
+  },
+  "importer.preview.skippedLines_other": {
+    message: "已跳过标题行上方的 {count} 行。",
+    description:
+      "Preview notice that lines of text above the header row were skipped, plural form for count category other",
   },
   "importer.preview.recordWidthError": {
     message:
@@ -472,6 +513,11 @@ const zhImporter: Record<string, TranslationEntry> = {
   "importer.configure.importButton_other": {
     message: "导入{count}笔交易",
     description: "Button text to import multiple transactions with count",
+  },
+  "importer.configure.partiallyImported_other": {
+    message: "前 {count} 笔交易已导入，并已取消选择。其余交易未导入：{message}",
+    description:
+      "A later import batch was refused after {count} rows landed, plural form other",
   },
   "importer.configure.sourceAccountRequired": {
     message: "源账户是必需的",

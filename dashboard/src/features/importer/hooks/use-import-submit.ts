@@ -16,12 +16,24 @@ import type {
 } from "@/graphql/definitions";
 import type { ImportTransaction, ImportResult } from "../types";
 
+/**
+ * The most entries one `bulkEntries` call may carry; the server refuses a
+ * longer batch whole. Mirrors `MAX_BULK_ENTRIES` in
+ * `backend-cluster/backend-v2/src/features/ledger/utils/bulk-entries-cap.ts`.
+ */
+const MAX_BULK_ENTRIES = 1000;
+
 export type UseImportSubmitReturn = {
   /**
    * Resolves with the attempt's outcome. A refusal carries the server's
    * message, once, for the Configure form to show beside Import (w5/1276).
-   * `openEntries` open the accounts the reader chose to open, in the same
-   * all-or-nothing batch (w5/1277).
+   * `openEntries` open the accounts the reader chose to open, in the first
+   * batch (w5/1277).
+   *
+   * The rows go in sequential calls of at most `MAX_BULK_ENTRIES` entries,
+   * each all-or-nothing (w5/1532). A refusal after the first call is a
+   * partial import: `successCount` says how many of `transactions`, from the
+   * front, the ledger already holds.
    */
   submitImport: (
     transactions: ImportTransaction[],
@@ -63,14 +75,19 @@ export function useImportSubmit(ledgerId: string): UseImportSubmitReturn {
       // One outcome per attempt, reported to analytics bare: the event name
       // answers how often imports land or are refused, and no ledger content
       // leaves the browser (docs/event-taxonomy.md §4).
-      const settle = (success: boolean, message: string | null) => {
+      const settle = (
+        success: boolean,
+        message: string | null,
+        // Each bulkEntries call is atomic (all-or-nothing): the count follows
+        // from the batches the server accepted, since it reports only
+        // overall success.
+        successCount = 0,
+      ) => {
         const result: ImportResult = {
           success,
           message:
             success || message ? message : t("importer.finish.failedMessage"),
-          // bulkEntries is atomic (all-or-nothing): the count follows from
-          // the input size since the server reports only overall success.
-          successCount: success ? transactions.length : 0,
+          successCount,
         };
         setImportResult(result);
         track(success ? "import_completed" : "import_failed", {});
@@ -119,18 +136,45 @@ export function useImportSubmit(ledgerId: string): UseImportSubmitReturn {
           },
         );
 
-        // Built once: a retry resends the same batch under the same id.
-        const variables = entryWrite.withRequestId({
-          ledgerId,
-          entries: [
-            ...openEntries,
-            ...transactionInputs.map((transaction) => ({
-              type: LedgerEntryType.Transaction,
-              transaction,
-            })),
-          ],
-        });
-        const result = await entryWrite.send(() => bulkEntries({ variables }));
+        const entries: AddEntryInput[] = [
+          ...openEntries,
+          ...transactionInputs.map((transaction) => ({
+            type: LedgerEntryType.Transaction,
+            transaction,
+          })),
+        ];
+        let landed = 0;
+        let message: string | null = null;
+        let refused = false;
+        let start = 0;
+        do {
+          // Built once per batch: a retry resends it under the same id.
+          const variables = entryWrite.withRequestId({
+            ledgerId,
+            entries: entries.slice(start, start + MAX_BULK_ENTRIES),
+          });
+          try {
+            const result = await entryWrite.send(() =>
+              bulkEntries({ variables }),
+            );
+            message = result.data?.bulkEntries?.message || null;
+            refused = !(result.data?.bulkEntries?.success ?? false);
+            if (!refused) landed += 1;
+          } catch (error) {
+            // Nothing landed yet: the attempt fails as one request would.
+            if (start === 0) throw error;
+            console.error("Import error:", error);
+            message = formatError(error);
+            refused = true;
+          }
+          start += MAX_BULK_ENTRIES;
+        } while (!refused && start < entries.length);
+        // Batches land in order from the front, the account openings first.
+        const written = Math.max(
+          0,
+          Math.min(landed * MAX_BULK_ENTRIES, entries.length) -
+            openEntries.length,
+        );
 
         // Ensure minimum 2-second delay for better UX
         const elapsedTime = Date.now() - startTime;
@@ -139,14 +183,14 @@ export function useImportSubmit(ledgerId: string): UseImportSubmitReturn {
           await new Promise((resolve) => setTimeout(resolve, remainingTime));
         }
 
-        const ok = result.data?.bulkEntries?.success ?? false;
-        if (ok) {
-          // Every page refetches what it shows, and Out of date takes this
-          // commit as the reader's own (w5/1230).
+        // Every page refetches what it shows, and Out of date takes this
+        // commit as the reader's own (w5/1230); earlier batches of a refused
+        // import are in the ledger too.
+        if (landed > 0) {
           refreshAfterWrite();
           void writeOutcome.report(before);
         }
-        return settle(ok, result.data?.bulkEntries?.message || null);
+        return settle(!refused, message, written);
       } catch (error) {
         console.error("Import error:", error);
         // Handle network/API errors

@@ -47,8 +47,9 @@ import {
 import { useLedger } from "@/common/hooks/use-ledger";
 import { track } from "@/common/analytics";
 import { AccountAvailabilityNotice } from "@/common/components/account-availability-notice";
-import { AccountCurrencyNotice } from "./account-currency-notice";
-import { refusesCurrency, useAccountCurrency } from "./account-currency";
+import { AccountCurrencyNotice } from "@/common/components/account-currency-notice";
+import { refusesCurrency } from "@/common/lib/beancount/account-currency";
+import { useAccountCurrency } from "@/common/hooks/use-account-currency";
 import { ExactAmountInput } from "@/common/components/exact-amount-input";
 import { useAccountAvailability } from "@/common/hooks/use-account-availability";
 import { usePendingSubmit } from "@/common/hooks/use-pending-submit";

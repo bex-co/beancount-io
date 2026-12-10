@@ -64,6 +64,21 @@ const caImporter: Record<string, TranslationEntry> = {
     message: "Compatible amb CSV, PDF, OFX i imatges fins a 10 MB",
     description: "Supported file formats hint",
   },
+  "importer.upload.csvRowLimit_one": {
+    message: "Els fitxers CSV poden tenir fins a {count} fila",
+    description:
+      "Upload hint: the most rows one CSV import takes, plural form one",
+  },
+  "importer.upload.csvRowLimit_many": {
+    message: "Els fitxers CSV poden tenir fins a {count} files",
+    description:
+      "Upload hint: the most rows one CSV import takes, plural form many",
+  },
+  "importer.upload.csvRowLimit_other": {
+    message: "Els fitxers CSV poden tenir fins a {count} files",
+    description:
+      "Upload hint: the most rows one CSV import takes, plural form other",
+  },
   "importer.upload.chooseFile": {
     message: "Explorar fitxers",
     description: "Button to open file picker",
@@ -74,7 +89,7 @@ const caImporter: Record<string, TranslationEntry> = {
   },
   "importer.upload.csvFormatHint": {
     message:
-      "Utilitzeu columnes per a Data, Descripció i Import, i Beneficiari si el vostre fitxer en té; les altres columnes, com ara Saldo, s'ignoren. La columna de data també es pot dir Transaction Date, Posting Date, Post Date o Booking Date. Les dates es poden escriure 2026-08-25, 08/25/2026, 25/08/2026, 25.08.2026 o 25 Aug 2026, i si va primer el dia o el mes es dedueix del fitxer. Els valors negatius representen despeses. Els imports s'han d'importar exactament: els valors que perdrien dígits es marquen perquè els pugueu escurçar abans de continuar.",
+      "Utilitzeu columnes per a Data, Descripció i Import, i Beneficiari si el vostre fitxer en té; les altres columnes, com ara Saldo, s'ignoren. Les línies per sobre de la fila de capçalera, com ara el nom del compte o el període de l'extracte, s'ometen. La columna de data també es pot dir Transaction Date, Posting Date, Post Date o Booking Date. Les dates es poden escriure 2026-08-25, 08/25/2026, 25/08/2026, 25.08.2026 o 25 Aug 2026, i si va primer el dia o el mes es dedueix del fitxer. Els valors negatius representen despeses. Els imports s'han d'importar exactament: els valors que perdrien dígits es marquen perquè els pugueu escurçar abans de continuar.",
     description: "Instructions for CSV file format",
   },
   "importer.upload.aiProcessingHint": {
@@ -137,6 +152,18 @@ const caImporter: Record<string, TranslationEntry> = {
       "La fila de capçalera no anomena exactament una vegada cadascuna de les columnes Data, Descripció i Import, o anomena més d'una columna Beneficiari.",
     description:
       "Why the free reading refused a CSV: its header lacks a date, description or amount column, names one twice, or names more than one payee column",
+  },
+  "importer.aiOffer.reason.columnsOnLine": {
+    message:
+      "La fila de capçalera de la línia {line} no anomena exactament una vegada cadascuna de les columnes Data, Descripció i Import, o anomena més d'una columna Beneficiari.",
+    description:
+      "Why the free reading refused a CSV: its header row, found below lines it skipped, lacks a date, description or amount column, names one twice, or names more than one payee column; {line} is the header's line number in the file",
+  },
+  "importer.aiOffer.reason.unknownHeader": {
+    message:
+      "La línia {line} sembla una fila de capçalera, però la importació intel·ligent no coneix aquests noms de columna: {columns}.",
+    description:
+      "Why the free reading refused a CSV: the line above its transactions names columns, but in words Smart Import does not read; {line} is that line's number in the file and {columns} its cells as a list",
   },
   "importer.aiOffer.reason.currencyColumn": {
     message:
@@ -237,6 +264,28 @@ const caImporter: Record<string, TranslationEntry> = {
       "Aquest CSV no conté res per importar. Torneu a exportar l'extracte des del banc i pengeu el fitxer nou.",
     description: "What to do when an uploaded CSV has nothing in it",
   },
+  "importer.error.tooManyRows": {
+    message: "Aquest fitxer té massa files",
+    description: "Title when a CSV has more rows than one import takes",
+  },
+  "importer.error.tooManyRowsDescription_one": {
+    message:
+      "La importació intel·ligent llegeix fins a {count} fila d’un sol CSV. Dividiu l’extracte en fitxers més petits, per exemple un per trimestre, i pengeu-los un darrere l’altre.",
+    description:
+      "How to import a CSV past the row limit {count}, plural form one",
+  },
+  "importer.error.tooManyRowsDescription_many": {
+    message:
+      "La importació intel·ligent llegeix fins a {count} files d’un sol CSV. Dividiu l’extracte en fitxers més petits, per exemple un per trimestre, i pengeu-los un darrere l’altre.",
+    description:
+      "How to import a CSV past the row limit {count}, plural form many",
+  },
+  "importer.error.tooManyRowsDescription_other": {
+    message:
+      "La importació intel·ligent llegeix fins a {count} files d’un sol CSV. Dividiu l’extracte en fitxers més petits, per exemple un per trimestre, i pengeu-los un darrere l’altre.",
+    description:
+      "How to import a CSV past the row limit {count}, plural form other",
+  },
   "importer.error.unreadableFile": {
     message: "No es pot llegir aquest fitxer",
     description:
@@ -300,6 +349,10 @@ const caImporter: Record<string, TranslationEntry> = {
     message: "{count} errors",
     description:
       "Badge label for error transaction count, plural form for count category other",
+  },
+  "importer.preview.errorsListedFirst": {
+    message: "Les files amb errors es mostren primer.",
+    description: "Note above a Preview of several pages",
   },
   "importer.preview.row": {
     message: "Fila",
@@ -368,6 +421,26 @@ const caImporter: Record<string, TranslationEntry> = {
   "importer.preview.validationErrorsTitle": {
     message: "S'han trobat errors de validació",
     description: "Alert title for validation errors",
+  },
+  "importer.preview.skippedLines": {
+    message: "S'han omès {count} línies per sobre de la fila de capçalera.",
+    description:
+      "Preview notice: the file's header row was below its first line, and this many lines of text above it (an account name, a statement period, Excel's sep= line) were left out of the rows ({count} lines)",
+  },
+  "importer.preview.skippedLines_one": {
+    message: "S'ha omès {count} línia per sobre de la fila de capçalera.",
+    description:
+      "Preview notice that lines of text above the header row were skipped, plural form for count category one",
+  },
+  "importer.preview.skippedLines_many": {
+    message: "S'han omès {count} línies per sobre de la fila de capçalera.",
+    description:
+      "Preview notice that lines of text above the header row were skipped, plural form for count category many",
+  },
+  "importer.preview.skippedLines_other": {
+    message: "S'han omès {count} línies per sobre de la fila de capçalera.",
+    description:
+      "Preview notice that lines of text above the header row were skipped, plural form for count category other",
   },
   "importer.preview.recordWidthError": {
     message:
@@ -537,6 +610,24 @@ const caImporter: Record<string, TranslationEntry> = {
   "importer.configure.importButton_many": {
     message: "Importar {count} transaccions",
     description: "Button text to import multiple transactions with count",
+  },
+  "importer.configure.partiallyImported_one": {
+    message:
+      "S’ha importat {count} transacció, la primera, i ja no està seleccionada. La resta no s’ha importat: {message}",
+    description:
+      "A later import batch was refused after {count} rows landed, plural form one",
+  },
+  "importer.configure.partiallyImported_many": {
+    message:
+      "S’han importat les {count} primeres transaccions i ja no estan seleccionades. La resta no s’ha importat: {message}",
+    description:
+      "A later import batch was refused after {count} rows landed, plural form many",
+  },
+  "importer.configure.partiallyImported_other": {
+    message:
+      "S’han importat les {count} primeres transaccions i ja no estan seleccionades. La resta no s’ha importat: {message}",
+    description:
+      "A later import batch was refused after {count} rows landed, plural form other",
   },
   "importer.configure.sourceAccountRequired": {
     message: "El compte d'origen és obligatori",

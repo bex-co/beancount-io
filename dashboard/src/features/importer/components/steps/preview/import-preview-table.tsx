@@ -1,4 +1,4 @@
-import { useState, useEffect, useId } from "react";
+import { useState, useEffect, useId, useMemo, useRef } from "react";
 import { AlertCircle, CheckCircle } from "lucide-react";
 import {
   Card,
@@ -19,6 +19,8 @@ import { Badge } from "@/common/components/ui/badge";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { EditablePreviewRow } from "./editable-preview-row";
 import { DateOrderNotice } from "./date-order-notice";
+import { RowPagination } from "../../row-pagination";
+import { clampPage, ROWS_PER_PAGE } from "../../../lib/row-pages";
 import type { ParsedRow, CSVParseResult, DateOrder } from "../../../types";
 import { createParsedRowId, withDateOrder } from "../../../utils/csv-validator";
 
@@ -33,6 +35,36 @@ function withStableRowIds(rows: ParsedRow[]): ParsedRow[] {
   );
 }
 
+const hasRowErrors = (row: ParsedRow) => Boolean(row.errors?.length);
+
+/**
+ * A file longer than one page lists its rows with errors first, so the
+ * reader fixes them without paging through the statement (w5/1532). The
+ * order is taken once, when the rows arrive: a row the reader repairs stays
+ * where it is rather than jumping away mid-edit. `null` keeps the file's
+ * order.
+ */
+function errorsFirstOrder(rows: ParsedRow[]): string[] | null {
+  if (rows.length <= ROWS_PER_PAGE) return null;
+  const failing = rows.filter(hasRowErrors);
+  if (failing.length === 0) return null;
+  return [...failing, ...rows.filter((row) => !hasRowErrors(row))].map(
+    (row) => row.id,
+  );
+}
+
+/**
+ * Row positions in `order`. Edits keep a row's id and the order is taken
+ * again whenever rows arrive, so it names every row but the deleted ones.
+ */
+function orderedIndices(rows: ParsedRow[], order: string[]): number[] {
+  const at = new Map(rows.map((row, index) => [row.id, index]));
+  return order.flatMap((id) => {
+    const index = at.get(id);
+    return index === undefined ? [] : [index];
+  });
+}
+
 export function ImportPreviewTable({
   result,
   onResultChange,
@@ -44,20 +76,30 @@ export function ImportPreviewTable({
   const [editableRows, setEditableRows] = useState<ParsedRow[]>(() =>
     withStableRowIds(result.rows),
   );
+  const [rowOrder, setRowOrder] = useState(() =>
+    errorsFirstOrder(editableRows),
+  );
+  const [page, setPage] = useState(0);
+  const tableRef = useRef<HTMLDivElement>(null);
+  // The rows this table already holds: the ones it mounted with, then the
+  // ones it last handed to `onResultChange`, which come back as
+  // `result.rows`. An edit keeps the order and the page it was made on, and
+  // a 20,000-row file is not ordered again for it.
+  const committedRows = useRef<ParsedRow[]>(result.rows);
 
   // Update local state when result prop changes (e.g., new file uploaded)
   // This is necessary to sync external state with internal editable state
   useEffect(() => {
-    setEditableRows(withStableRowIds(result.rows)); // eslint-disable-line react-hooks/set-state-in-effect
+    if (result.rows === committedRows.current) return;
+    const rows = withStableRowIds(result.rows);
+    setEditableRows(rows); // eslint-disable-line react-hooks/set-state-in-effect
+    setRowOrder(errorsFirstOrder(rows));
+    setPage(0);
   }, [result.rows]);
 
   // Calculate counts from current editable rows
-  const validCount = editableRows.filter(
-    (row) => !row.errors || row.errors.length === 0,
-  ).length;
-  const errorCount = editableRows.filter(
-    (row) => row.errors && row.errors.length > 0,
-  ).length;
+  const errorCount = editableRows.filter(hasRowErrors).length;
+  const validCount = editableRows.length - errorCount;
   const hasErrors = errorCount > 0;
 
   // The rest of the result (the assumed date order, how it was read) stays
@@ -66,10 +108,9 @@ export function ImportPreviewTable({
     newRows: ParsedRow[],
     changes: Partial<CSVParseResult> = {},
   ) => {
+    committedRows.current = newRows;
     setEditableRows(newRows);
-    const newErrorCount = newRows.filter(
-      (row) => row.errors && row.errors.length > 0,
-    ).length;
+    const newErrorCount = newRows.filter(hasRowErrors).length;
     onResultChange?.({
       ...result,
       ...changes,
@@ -93,10 +134,26 @@ export function ImportPreviewTable({
   const assumedDateOrder = result.assumedDateOrder;
   const handleDateOrderChange = (order: DateOrder) => {
     if (!assumedDateOrder) return;
-    commitRows(withDateOrder(editableRows, order), {
+    // Every ambiguous date is read again, so the errors are ordered afresh.
+    const rows = withDateOrder(editableRows, order);
+    setRowOrder(errorsFirstOrder(rows));
+    setPage(0);
+    commitRows(rows, {
       assumedDateOrder: { ...assumedDateOrder, order },
     });
   };
+
+  // One page of rows is mounted; the counts above cover every row.
+  const shownPage = clampPage(page, editableRows.length);
+  const ordered = useMemo(
+    () => (rowOrder ? orderedIndices(editableRows, rowOrder) : null),
+    [editableRows, rowOrder],
+  );
+  const pageStart = shownPage * ROWS_PER_PAGE;
+  const pageEnd = Math.min(pageStart + ROWS_PER_PAGE, editableRows.length);
+  const pageIndices = ordered
+    ? ordered.slice(pageStart, pageEnd)
+    : Array.from({ length: pageEnd - pageStart }, (_, i) => pageStart + i);
 
   return (
     <Card>
@@ -143,6 +200,15 @@ export function ImportPreviewTable({
         </div>
       </CardHeader>
       <CardContent>
+        {result.skippedLines ? (
+          // The header was below the first line: say how many lines of text
+          // above it were left out, so nothing goes missing unseen (w5/1530).
+          <p className="mb-4 rounded-lg border bg-muted/50 p-4 text-sm">
+            {t("importer.preview.skippedLines", {
+              count: result.skippedLines,
+            })}
+          </p>
+        ) : null}
         {assumedDateOrder && (
           <DateOrderNotice
             order={assumedDateOrder.order}
@@ -150,7 +216,12 @@ export function ImportPreviewTable({
             onOrderChange={handleDateOrderChange}
           />
         )}
-        <div className="rounded-md border">
+        {rowOrder && (
+          <p className="mb-3 text-sm text-muted-foreground">
+            {t("importer.preview.errorsListedFirst")}
+          </p>
+        )}
+        <div ref={tableRef} className="rounded-md border scroll-mt-4">
           <Table className="min-w-[760px]" aria-labelledby={titleId}>
             <TableHeader>
               <TableRow>
@@ -185,10 +256,10 @@ export function ImportPreviewTable({
                   </TableCell>
                 </TableRow>
               ) : (
-                editableRows.map((row, index) => (
+                pageIndices.map((index) => (
                   <EditablePreviewRow
-                    key={row.id}
-                    row={row}
+                    key={editableRows[index].id}
+                    row={editableRows[index]}
                     index={index}
                     onChange={handleRowChange}
                     onDelete={handleRowDelete}
@@ -198,6 +269,13 @@ export function ImportPreviewTable({
             </TableBody>
           </Table>
         </div>
+        <RowPagination
+          total={editableRows.length}
+          page={shownPage}
+          onPageChange={setPage}
+          pageStartRef={tableRef}
+          className="mt-4"
+        />
 
         {hasErrors && (
           <div className="mt-4 p-4 bg-destructive/10 border border-destructive/20 rounded-lg">

@@ -64,6 +64,16 @@ const deImporter: Record<string, TranslationEntry> = {
     message: "Unterstützt CSV, PDF, OFX und Bilddateien bis 10 MB",
     description: "Supported file formats hint",
   },
+  "importer.upload.csvRowLimit_one": {
+    message: "CSV-Dateien können bis zu {count} Zeile enthalten",
+    description:
+      "Upload hint: the most rows one CSV import takes, plural form one",
+  },
+  "importer.upload.csvRowLimit_other": {
+    message: "CSV-Dateien können bis zu {count} Zeilen enthalten",
+    description:
+      "Upload hint: the most rows one CSV import takes, plural form other",
+  },
   "importer.upload.chooseFile": {
     message: "Dateien durchsuchen",
     description: "Button to open file picker",
@@ -74,7 +84,7 @@ const deImporter: Record<string, TranslationEntry> = {
   },
   "importer.upload.csvFormatHint": {
     message:
-      "Verwenden Sie Spalten für Datum, Beschreibung und Betrag, dazu Empfänger, falls Ihre Datei diese Spalte hat; andere Spalten wie Saldo werden ignoriert. Die Datumsspalte darf auch Transaction Date, Posting Date, Post Date oder Booking Date heißen. Datumsangaben können als 2026-08-25, 08/25/2026, 25/08/2026, 25.08.2026 oder 25 Aug 2026 geschrieben sein; ob Tag oder Monat zuerst steht, wird aus der Datei gelesen. Negative Werte stehen für Ausgaben. Beträge müssen exakt importiert werden – Werte, die Ziffern verlieren würden, werden markiert, damit Sie sie vor dem Fortfahren kürzen können.",
+      "Verwenden Sie Spalten für Datum, Beschreibung und Betrag, dazu Empfänger, falls Ihre Datei diese Spalte hat; andere Spalten wie Saldo werden ignoriert. Zeilen über der Kopfzeile, etwa ein Kontoname oder der Auszugszeitraum, werden übersprungen. Die Datumsspalte darf auch Transaction Date, Posting Date, Post Date oder Booking Date heißen. Datumsangaben können als 2026-08-25, 08/25/2026, 25/08/2026, 25.08.2026 oder 25 Aug 2026 geschrieben sein; ob Tag oder Monat zuerst steht, wird aus der Datei gelesen. Negative Werte stehen für Ausgaben. Beträge müssen exakt importiert werden – Werte, die Ziffern verlieren würden, werden markiert, damit Sie sie vor dem Fortfahren kürzen können.",
     description: "Instructions for CSV file format",
   },
   "importer.upload.aiProcessingHint": {
@@ -137,6 +147,18 @@ const deImporter: Record<string, TranslationEntry> = {
       "Die Kopfzeile nennt nicht jede der Spalten Datum, Beschreibung und Betrag genau einmal, oder sie nennt mehr als eine Empfängerspalte.",
     description:
       "Why the free reading refused a CSV: its header lacks a date, description or amount column, names one twice, or names more than one payee column",
+  },
+  "importer.aiOffer.reason.columnsOnLine": {
+    message:
+      "Die Kopfzeile in Zeile {line} nennt nicht jede der Spalten Datum, Beschreibung und Betrag genau einmal, oder sie nennt mehr als eine Empfängerspalte.",
+    description:
+      "Why the free reading refused a CSV: its header row, found below lines it skipped, lacks a date, description or amount column, names one twice, or names more than one payee column; {line} is the header's line number in the file",
+  },
+  "importer.aiOffer.reason.unknownHeader": {
+    message:
+      "Zeile {line} sieht wie eine Kopfzeile aus, aber der Smart Import kennt diese Spaltennamen nicht: {columns}.",
+    description:
+      "Why the free reading refused a CSV: the line above its transactions names columns, but in words Smart Import does not read; {line} is that line's number in the file and {columns} its cells as a list",
   },
   "importer.aiOffer.reason.currencyColumn": {
     message:
@@ -237,6 +259,22 @@ const deImporter: Record<string, TranslationEntry> = {
       "Diese CSV enthält nichts zum Importieren. Exportieren Sie den Kontoauszug erneut bei Ihrer Bank und laden Sie die neue Datei hoch.",
     description: "What to do when an uploaded CSV has nothing in it",
   },
+  "importer.error.tooManyRows": {
+    message: "Diese Datei hat zu viele Zeilen",
+    description: "Title when a CSV has more rows than one import takes",
+  },
+  "importer.error.tooManyRowsDescription_one": {
+    message:
+      "Der intelligente Import liest bis zu {count} Zeile aus einer CSV-Datei. Teilen Sie den Kontoauszug in kleinere Dateien auf, etwa eine pro Quartal, und laden Sie diese nacheinander hoch.",
+    description:
+      "How to import a CSV past the row limit {count}, plural form one",
+  },
+  "importer.error.tooManyRowsDescription_other": {
+    message:
+      "Der intelligente Import liest bis zu {count} Zeilen aus einer CSV-Datei. Teilen Sie den Kontoauszug in kleinere Dateien auf, etwa eine pro Quartal, und laden Sie diese nacheinander hoch.",
+    description:
+      "How to import a CSV past the row limit {count}, plural form other",
+  },
   "importer.error.unreadableFile": {
     message: "Diese Datei kann nicht gelesen werden",
     description:
@@ -290,6 +328,10 @@ const deImporter: Record<string, TranslationEntry> = {
     message: "{count} Fehler",
     description:
       "Badge label for error transaction count, plural form for count category other",
+  },
+  "importer.preview.errorsListedFirst": {
+    message: "Zeilen mit Fehlern werden zuerst angezeigt.",
+    description: "Note above a Preview of several pages",
   },
   "importer.preview.row": {
     message: "Zeile",
@@ -352,6 +394,21 @@ const deImporter: Record<string, TranslationEntry> = {
   "importer.preview.validationErrorsTitle": {
     message: "Validierungsfehler gefunden",
     description: "Alert title for validation errors",
+  },
+  "importer.preview.skippedLines": {
+    message: "{count} Zeilen über der Kopfzeile wurden übersprungen.",
+    description:
+      "Preview notice: the file's header row was below its first line, and this many lines of text above it (an account name, a statement period, Excel's sep= line) were left out of the rows ({count} lines)",
+  },
+  "importer.preview.skippedLines_one": {
+    message: "{count} Zeile über der Kopfzeile wurde übersprungen.",
+    description:
+      "Preview notice that lines of text above the header row were skipped, plural form for count category one",
+  },
+  "importer.preview.skippedLines_other": {
+    message: "{count} Zeilen über der Kopfzeile wurden übersprungen.",
+    description:
+      "Preview notice that lines of text above the header row were skipped, plural form for count category other",
   },
   "importer.preview.recordWidthError": {
     message:
@@ -511,6 +568,18 @@ const deImporter: Record<string, TranslationEntry> = {
   "importer.configure.importButton_other": {
     message: "{count} Transaktionen importieren",
     description: "Button text to import multiple transactions with count",
+  },
+  "importer.configure.partiallyImported_one": {
+    message:
+      "Die erste {count} Transaktion wurde importiert und ist nicht mehr ausgewählt. Der Rest wurde nicht importiert: {message}",
+    description:
+      "A later import batch was refused after {count} rows landed, plural form one",
+  },
+  "importer.configure.partiallyImported_other": {
+    message:
+      "Die ersten {count} Transaktionen wurden importiert und sind nicht mehr ausgewählt. Der Rest wurde nicht importiert: {message}",
+    description:
+      "A later import batch was refused after {count} rows landed, plural form other",
   },
   "importer.configure.sourceAccountRequired": {
     message: "Quellkonto ist erforderlich",

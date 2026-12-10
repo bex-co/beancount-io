@@ -63,6 +63,21 @@ const ptImporter: Record<string, TranslationEntry> = {
     message: "Suporta CSV, PDF, OFX e imagens até 10 MB",
     description: "Supported file formats hint",
   },
+  "importer.upload.csvRowLimit_one": {
+    message: "Arquivos CSV podem ter até {count} linha",
+    description:
+      "Upload hint: the most rows one CSV import takes, plural form one",
+  },
+  "importer.upload.csvRowLimit_many": {
+    message: "Arquivos CSV podem ter até {count} linhas",
+    description:
+      "Upload hint: the most rows one CSV import takes, plural form many",
+  },
+  "importer.upload.csvRowLimit_other": {
+    message: "Arquivos CSV podem ter até {count} linhas",
+    description:
+      "Upload hint: the most rows one CSV import takes, plural form other",
+  },
   "importer.upload.chooseFile": {
     message: "Procurar arquivos",
     description: "Button to open file picker",
@@ -73,7 +88,7 @@ const ptImporter: Record<string, TranslationEntry> = {
   },
   "importer.upload.csvFormatHint": {
     message:
-      "Use colunas para Data, Descrição e Valor, e Beneficiário se o seu arquivo tiver essa coluna; as outras colunas, como Saldo, são ignoradas. A coluna de data também pode se chamar Transaction Date, Posting Date, Post Date ou Booking Date. As datas podem ser escritas 2026-08-25, 08/25/2026, 25/08/2026, 25.08.2026 ou 25 Aug 2026, e se o dia ou o mês vem primeiro é deduzido do arquivo. Valores negativos representam despesas. Os valores devem ser importados com exatidão — valores que perderiam dígitos são sinalizados para que você possa encurtá-los antes de continuar.",
+      "Use colunas para Data, Descrição e Valor, e Beneficiário se o seu arquivo tiver essa coluna; as outras colunas, como Saldo, são ignoradas. As linhas acima da linha de cabeçalho, como o nome da conta ou o período do extrato, são ignoradas. A coluna de data também pode se chamar Transaction Date, Posting Date, Post Date ou Booking Date. As datas podem ser escritas 2026-08-25, 08/25/2026, 25/08/2026, 25.08.2026 ou 25 Aug 2026, e se o dia ou o mês vem primeiro é deduzido do arquivo. Valores negativos representam despesas. Os valores devem ser importados com exatidão — valores que perderiam dígitos são sinalizados para que você possa encurtá-los antes de continuar.",
     description: "Instructions for CSV file format",
   },
   "importer.upload.aiProcessingHint": {
@@ -135,6 +150,18 @@ const ptImporter: Record<string, TranslationEntry> = {
       "A linha de cabeçalho não nomeia exatamente uma vez cada uma das colunas Data, Descrição e Valor, ou nomeia mais de uma coluna Beneficiário.",
     description:
       "Why the free reading refused a CSV: its header lacks a date, description or amount column, names one twice, or names more than one payee column",
+  },
+  "importer.aiOffer.reason.columnsOnLine": {
+    message:
+      "O cabeçalho na linha {line} não nomeia exatamente uma vez cada uma das colunas Data, Descrição e Valor, ou nomeia mais de uma coluna Beneficiário.",
+    description:
+      "Why the free reading refused a CSV: its header row, found below lines it skipped, lacks a date, description or amount column, names one twice, or names more than one payee column; {line} is the header's line number in the file",
+  },
+  "importer.aiOffer.reason.unknownHeader": {
+    message:
+      "A linha {line} parece ser uma linha de cabeçalho, mas a importação inteligente não conhece estes nomes de coluna: {columns}.",
+    description:
+      "Why the free reading refused a CSV: the line above its transactions names columns, but in words Smart Import does not read; {line} is that line's number in the file and {columns} its cells as a list",
   },
   "importer.aiOffer.reason.currencyColumn": {
     message:
@@ -235,6 +262,28 @@ const ptImporter: Record<string, TranslationEntry> = {
       "Este CSV não tem nada para importar. Exporte o extrato do seu banco novamente e envie o novo arquivo.",
     description: "What to do when an uploaded CSV has nothing in it",
   },
+  "importer.error.tooManyRows": {
+    message: "Este arquivo tem linhas demais",
+    description: "Title when a CSV has more rows than one import takes",
+  },
+  "importer.error.tooManyRowsDescription_one": {
+    message:
+      "A importação inteligente lê até {count} linha de um único CSV. Divida o extrato em arquivos menores, por exemplo um por trimestre, e envie-os um de cada vez.",
+    description:
+      "How to import a CSV past the row limit {count}, plural form one",
+  },
+  "importer.error.tooManyRowsDescription_many": {
+    message:
+      "A importação inteligente lê até {count} linhas de um único CSV. Divida o extrato em arquivos menores, por exemplo um por trimestre, e envie-os um de cada vez.",
+    description:
+      "How to import a CSV past the row limit {count}, plural form many",
+  },
+  "importer.error.tooManyRowsDescription_other": {
+    message:
+      "A importação inteligente lê até {count} linhas de um único CSV. Divida o extrato em arquivos menores, por exemplo um por trimestre, e envie-os um de cada vez.",
+    description:
+      "How to import a CSV past the row limit {count}, plural form other",
+  },
   "importer.error.unreadableFile": {
     message: "Não é possível ler este arquivo",
     description:
@@ -297,6 +346,10 @@ const ptImporter: Record<string, TranslationEntry> = {
     message: "{count} erros",
     description:
       "Badge label for error transaction count, plural form for count category other",
+  },
+  "importer.preview.errorsListedFirst": {
+    message: "As linhas com erros aparecem primeiro.",
+    description: "Note above a Preview of several pages",
   },
   "importer.preview.row": {
     message: "Linha",
@@ -364,6 +417,26 @@ const ptImporter: Record<string, TranslationEntry> = {
   "importer.preview.validationErrorsTitle": {
     message: "Erros de validação encontrados",
     description: "Alert title for validation errors",
+  },
+  "importer.preview.skippedLines": {
+    message: "{count} linhas acima da linha de cabeçalho foram ignoradas.",
+    description:
+      "Preview notice: the file's header row was below its first line, and this many lines of text above it (an account name, a statement period, Excel's sep= line) were left out of the rows ({count} lines)",
+  },
+  "importer.preview.skippedLines_one": {
+    message: "{count} linha acima da linha de cabeçalho foi ignorada.",
+    description:
+      "Preview notice that lines of text above the header row were skipped, plural form for count category one",
+  },
+  "importer.preview.skippedLines_many": {
+    message: "{count} linhas acima da linha de cabeçalho foram ignoradas.",
+    description:
+      "Preview notice that lines of text above the header row were skipped, plural form for count category many",
+  },
+  "importer.preview.skippedLines_other": {
+    message: "{count} linhas acima da linha de cabeçalho foram ignoradas.",
+    description:
+      "Preview notice that lines of text above the header row were skipped, plural form for count category other",
   },
   "importer.preview.recordWidthError": {
     message:
@@ -533,6 +606,24 @@ const ptImporter: Record<string, TranslationEntry> = {
   "importer.configure.importButton_many": {
     message: "Importar {count} transações",
     description: "Button text to import multiple transactions with count",
+  },
+  "importer.configure.partiallyImported_one": {
+    message:
+      "{count} transação, a primeira, foi importada e ficou desmarcada. O restante não foi importado: {message}",
+    description:
+      "A later import batch was refused after {count} rows landed, plural form one",
+  },
+  "importer.configure.partiallyImported_many": {
+    message:
+      "As primeiras {count} transações foram importadas e ficaram desmarcadas. O restante não foi importado: {message}",
+    description:
+      "A later import batch was refused after {count} rows landed, plural form many",
+  },
+  "importer.configure.partiallyImported_other": {
+    message:
+      "As primeiras {count} transações foram importadas e ficaram desmarcadas. O restante não foi importado: {message}",
+    description:
+      "A later import batch was refused after {count} rows landed, plural form other",
   },
   "importer.configure.sourceAccountRequired": {
     message: "A conta de origem é obrigatória",

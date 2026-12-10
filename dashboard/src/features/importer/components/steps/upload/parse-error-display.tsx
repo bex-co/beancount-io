@@ -18,6 +18,7 @@ import {
 import {
   CsvEmptyError,
   CsvEncodingError,
+  CsvTooManyRowsError,
 } from "../../../utils/decode-csv-bytes";
 import type { FileFormat } from "../../../types";
 
@@ -227,8 +228,9 @@ function NotConfiguredError({
  * A refusal of the file itself, which another try would meet again: say
  * what to do with the file instead. A CSV whose bytes are not UTF-8 is
  * re-saved rather than imported as changed text (w4/278); an empty one is
- * exported again (w2/128); a file the server refused (BAD_USER_INPUT), such
- * as an image format the AI cannot read, is replaced, not retried (w5/1480).
+ * exported again (w2/128); one past the row limit is split (w5/1532); a file
+ * the server refused (BAD_USER_INPUT), such as an image format the AI cannot
+ * read, is replaced, not retried (w5/1480).
  */
 function FileRefusalError({
   title,
@@ -277,6 +279,18 @@ export function ParseErrorDisplay({
       <FileRefusalError
         title={t("importer.error.emptyFile")}
         description={t("importer.error.emptyFileDescription")}
+        onReset={onReset}
+      />
+    );
+  }
+
+  if (error instanceof CsvTooManyRowsError) {
+    return (
+      <FileRefusalError
+        title={t("importer.error.tooManyRows")}
+        description={t("importer.error.tooManyRowsDescription", {
+          count: error.limit,
+        })}
         onReset={onReset}
       />
     );

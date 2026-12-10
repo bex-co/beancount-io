@@ -60,6 +60,11 @@ const jaImporter: Record<string, TranslationEntry> = {
     message: "CSV、PDF、OFX、および最大10MBの画像ファイルに対応",
     description: "Supported file formats hint",
   },
+  "importer.upload.csvRowLimit_other": {
+    message: "CSV ファイルは最大 {count} 行まで",
+    description:
+      "Upload hint: the most rows one CSV import takes, plural form other",
+  },
   "importer.upload.chooseFile": {
     message: "ファイルを参照",
     description: "Button to open file picker",
@@ -70,7 +75,7 @@ const jaImporter: Record<string, TranslationEntry> = {
   },
   "importer.upload.csvFormatHint": {
     message:
-      "日付・説明・金額の列を使用してください。支払先の列は、ファイルにあれば読み取ります。残高などほかの列は無視されます。日付の列の見出しは Transaction Date、Posting Date、Post Date、Booking Date でもかまいません。日付は 2026-08-25、08/25/2026、25/08/2026、25.08.2026 のように書けます。日と月のどちらが先かはファイルから判断します。負の値は支出を表します。金額は正確に取り込む必要があり、桁が失われる値には印が付くので、続行する前に短くしてください。",
+      "日付・説明・金額の列を使用してください。支払先の列は、ファイルにあれば読み取ります。残高などほかの列は無視されます。見出し行より上の行（口座名や明細の期間など）は読み飛ばします。日付の列の見出しは Transaction Date、Posting Date、Post Date、Booking Date でもかまいません。日付は 2026-08-25、08/25/2026、25/08/2026、25.08.2026 のように書けます。日と月のどちらが先かはファイルから判断します。負の値は支出を表します。金額は正確に取り込む必要があり、桁が失われる値には印が付くので、続行する前に短くしてください。",
     description: "Instructions for CSV file format",
   },
   "importer.upload.aiProcessingHint": {
@@ -132,6 +137,18 @@ const jaImporter: Record<string, TranslationEntry> = {
       "見出し行に、日付・説明・金額の列がそれぞれちょうど 1 回ずつ含まれていないか、支払先の列が 2 つ以上あります。",
     description:
       "Why the free reading refused a CSV: its header lacks a date, description or amount column, names one twice, or names more than one payee column",
+  },
+  "importer.aiOffer.reason.columnsOnLine": {
+    message:
+      "{line} 行目の見出し行に、日付・説明・金額の列がそれぞれちょうど 1 回ずつ含まれていないか、支払先の列が 2 つ以上あります。",
+    description:
+      "Why the free reading refused a CSV: its header row, found below lines it skipped, lacks a date, description or amount column, names one twice, or names more than one payee column; {line} is the header's line number in the file",
+  },
+  "importer.aiOffer.reason.unknownHeader": {
+    message:
+      "{line} 行目は見出し行のようですが、スマートインポートはこれらの列名を認識できません：{columns}。",
+    description:
+      "Why the free reading refused a CSV: the line above its transactions names columns, but in words Smart Import does not read; {line} is that line's number in the file and {columns} its cells as a list",
   },
   "importer.aiOffer.reason.currencyColumn": {
     message:
@@ -231,6 +248,16 @@ const jaImporter: Record<string, TranslationEntry> = {
       "この CSV にはインポートする内容がありません。銀行から明細をもう一度エクスポートし、新しいファイルをアップロードしてください。",
     description: "What to do when an uploaded CSV has nothing in it",
   },
+  "importer.error.tooManyRows": {
+    message: "このファイルは行数が多すぎます",
+    description: "Title when a CSV has more rows than one import takes",
+  },
+  "importer.error.tooManyRowsDescription_other": {
+    message:
+      "スマートインポートが 1 つの CSV から読み取れるのは最大 {count} 行です。明細を四半期ごとなどの小さなファイルに分割し、順番にアップロードしてください。",
+    description:
+      "How to import a CSV past the row limit {count}, plural form other",
+  },
   "importer.error.unreadableFile": {
     message: "このファイルは読み取れません",
     description:
@@ -275,6 +302,10 @@ const jaImporter: Record<string, TranslationEntry> = {
     message: "{count} エラー",
     description:
       "Badge label for error transaction count, plural form for count category other",
+  },
+  "importer.preview.errorsListedFirst": {
+    message: "エラーのある行を先頭に表示しています。",
+    description: "Note above a Preview of several pages",
   },
   "importer.preview.row": {
     message: "行",
@@ -331,6 +362,16 @@ const jaImporter: Record<string, TranslationEntry> = {
   "importer.preview.validationErrorsTitle": {
     message: "検証エラーが見つかりました",
     description: "Alert title for validation errors",
+  },
+  "importer.preview.skippedLines": {
+    message: "見出し行より上の {count} 行をスキップしました。",
+    description:
+      "Preview notice: the file's header row was below its first line, and this many lines of text above it (an account name, a statement period, Excel's sep= line) were left out of the rows ({count} lines)",
+  },
+  "importer.preview.skippedLines_other": {
+    message: "見出し行より上の {count} 行をスキップしました。",
+    description:
+      "Preview notice that lines of text above the header row were skipped, plural form for count category other",
   },
   "importer.preview.recordWidthError": {
     message:
@@ -480,6 +521,12 @@ const jaImporter: Record<string, TranslationEntry> = {
   "importer.configure.importButton_other": {
     message: "{count}件のトランザクションをインポート",
     description: "Button text to import multiple transactions with count",
+  },
+  "importer.configure.partiallyImported_other": {
+    message:
+      "最初の {count} 件のトランザクションをインポートし、選択を外しました。残りはインポートされていません：{message}",
+    description:
+      "A later import batch was refused after {count} rows landed, plural form other",
   },
   "importer.configure.sourceAccountRequired": {
     message: "ソース口座は必須です",

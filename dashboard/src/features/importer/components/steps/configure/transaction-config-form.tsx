@@ -54,12 +54,18 @@ import { useLedger } from "@/common/hooks/use-ledger";
 import { isCurrencyToken } from "@/common/lib/beancount/currency-token";
 import { useAccountAvailability } from "@/common/hooks/use-account-availability";
 import { AccountAvailabilityNotice } from "@/common/components/account-availability-notice";
+import { AccountCurrencyNotice } from "@/common/components/account-currency-notice";
+import { refusesCurrency } from "@/common/lib/beancount/account-currency";
+import { useAccountCurrency } from "@/common/hooks/use-account-currency";
 import type { AddEntryInput } from "@/graphql/definitions";
 import { useImportDuplicates } from "../../../hooks/use-import-duplicates";
 import { importAccountAvailability } from "../../../lib/import-account-availability";
 
 /** Row numbers a currency conflict names before eliding the rest. */
 const CONFLICT_ROWS_SHOWN = 5;
+
+/** The one posting whose account sets Currency: the Source Account's. */
+const SOURCE_POSTING = "source";
 
 interface TransactionConfigFormProps {
   rows: ParsedRow[];
@@ -88,8 +94,24 @@ export function TransactionConfigForm({
   const { t, i18n } = useTranslations();
   const targetsHeadingId = useId();
   const refusalId = useId();
+  const currencyNoticeId = useId();
   const { primaryCurrency } = useLedger();
   const validRows = useMemo(() => getValidImportRows(rows), [rows]);
+
+  // Which accounts the ledger can post to on a row's date, and which
+  // currencies each one's `open` allows (w5/1277, w0/m13).
+  const accounts = useAccountAvailability(ledgerId);
+  // A Source Account the ledger opened for one currency sets Currency unless
+  // the reader chose one, as a New Entry posting's account does; a remount
+  // from the draft keeps whose Currency it was (w5/1563).
+  const accountCurrency = useAccountCurrency(
+    accounts,
+    primaryCurrency,
+    configDraft?.currencySetBy
+      ? [[SOURCE_POSTING, configDraft.currencySetBy]]
+      : undefined,
+  );
+  const currencySetBy = accountCurrency.setBy;
 
   const formSchema = useMemo(
     () =>
@@ -211,11 +233,18 @@ export function TransactionConfigForm({
             ),
           },
           retainedChoices,
+          currencySetBy(SOURCE_POSTING),
         ),
       );
     });
     return () => subscription.unsubscribe();
-  }, [form, onConfigDraftChange, primaryCurrency, retainedChoices]);
+  }, [
+    form,
+    onConfigDraftChange,
+    primaryCurrency,
+    retainedChoices,
+    currencySetBy,
+  ]);
 
   const { categorizeTransactions, loading: aiLoading } =
     useAICategorization(ledgerId);
@@ -306,7 +335,31 @@ export function TransactionConfigForm({
       }),
     );
     const result = await onSubmit(transactions, availability.openEntries);
-    if (!result.success) setRefusal(result.message);
+    if (!result.success && result.successCount > 0) {
+      // The import goes in batches, and one refused after the first leaves
+      // the earlier ones in the ledger (w5/1532). Those rows are unselected,
+      // so Import sends only the rest, and the refusal says how many landed.
+      const written = new Set(
+        selectedTransactions.slice(0, result.successCount).map((txn) => txn.id),
+      );
+      form.setValue(
+        "transactions",
+        form
+          .getValues("transactions")
+          .map((txn) =>
+            written.has(txn.id) ? { ...txn, selected: false } : txn,
+          ),
+        { shouldDirty: true },
+      );
+      setRefusal(
+        t("importer.configure.partiallyImported", {
+          count: result.successCount,
+          message: result.message ?? "",
+        }),
+      );
+    } else if (!result.success) {
+      setRefusal(result.message);
+    }
     return result.success;
   };
 
@@ -335,7 +388,6 @@ export function TransactionConfigForm({
   // a row's date: never opened (a typo, a half-typed name), opened later, or
   // closed before. Say so under the field before Import, as New Entry does,
   // and offer to open a new name in the same batch (w5/1277).
-  const accounts = useAccountAvailability(ledgerId);
   const availability = importAccountAvailability(
     accounts,
     watchedSource,
@@ -369,6 +421,11 @@ export function TransactionConfigForm({
     // A name never opened is refused on every day: the default text says so.
     return undefined;
   })();
+
+  // Every row posts the Source Account in Currency; one its `open` refuses
+  // is said under Currency before Import, which stays available (w5/1563).
+  const sourceCurrencies = accounts.currencies(watchedSource);
+  const currencyRefused = refusesCurrency(sourceCurrencies, watchedCurrency);
 
   // Rows the ledger already holds start unselected, so a re-upload or an
   // overlapping statement is not booked twice (w2/122); the reader can still
@@ -442,7 +499,21 @@ export function TransactionConfigForm({
                       <AccountCombobox
                         ledgerId={ledgerId}
                         value={field.value}
-                        onValueChange={field.onChange}
+                        onValueChange={(value) => {
+                          const currency = accountCurrency.forAccount(
+                            SOURCE_POSTING,
+                            value,
+                          );
+                          field.onChange(value);
+                          if (currency !== null) {
+                            // A blank Currency's error clears once filled.
+                            form.setValue("defaultCurrency", currency, {
+                              shouldDirty: true,
+                              shouldValidate:
+                                form.getFieldState("defaultCurrency").invalid,
+                            });
+                          }
+                        }}
                         disabled={pending}
                         placeholder={t(
                           "importer.configure.sourceAccountPlaceholder",
@@ -478,11 +549,19 @@ export function TransactionConfigForm({
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>{t("importer.configure.currency")}</FormLabel>
-                    <FormControl>
+                    <FormControl
+                      aria-describedby={
+                        currencyRefused ? currencyNoticeId : undefined
+                      }
+                    >
                       <CurrencyCombobox
                         ledgerId={ledgerId}
                         value={field.value}
-                        onValueChange={field.onChange}
+                        onValueChange={(value) => {
+                          accountCurrency.chosen(SOURCE_POSTING, value);
+                          field.onChange(value);
+                        }}
+                        preferred={sourceCurrencies}
                         disabled={pending}
                         className={cn(
                           !field.value && "border-destructive ring-destructive",
@@ -490,6 +569,14 @@ export function TransactionConfigForm({
                       />
                     </FormControl>
                     <FormMessage />
+                    {currencyRefused && (
+                      <AccountCurrencyNotice
+                        id={currencyNoticeId}
+                        account={watchedSource}
+                        allowed={sourceCurrencies}
+                        currency={field.value}
+                      />
+                    )}
                     <p className="text-xs text-muted-foreground mt-1">
                       {t("importer.configure.currencyHint")}
                     </p>

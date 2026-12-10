@@ -1,5 +1,5 @@
 import { Amount } from "@/common/components/amount";
-import { useEffect, useRef, useState, useMemo } from "react";
+import { useEffect, useId, useRef, useState, useMemo } from "react";
 import {
   useFieldArray,
   Control,
@@ -37,10 +37,14 @@ import { useTranslations } from "@/common/hooks/use-translations";
 import { useErrorMessage } from "@/common/lib/errors/error-message";
 import { AccountCombobox } from "@/common/components/ledger-comboboxes";
 import { AccountAvailabilityNotice } from "@/common/components/account-availability-notice";
+import { AccountCurrencyNotice } from "@/common/components/account-currency-notice";
+import { refusesCurrency } from "@/common/lib/beancount/account-currency";
 import type { AccountAvailabilityCheck } from "@/common/hooks/use-account-availability";
 import { toast } from "sonner";
 import { formatImportDateForDisplay } from "../../../utils/format-import-date";
 import type { ImportAccountAvailability } from "../../../lib/import-account-availability";
+import { clampPage, ROWS_PER_PAGE } from "../../../lib/row-pages";
+import { RowPagination } from "../../row-pagination";
 
 interface TransactionFormData {
   sourceAccount: string;
@@ -108,6 +112,10 @@ export function AccountMappingTable({
 
   const [searchQuery, setSearchQuery] = useState("");
   const [amountFilter, setAmountFilter] = useState<AmountFilter>("all");
+  // One page of the filtered rows is mounted (w5/1532); a new filter starts
+  // at its first page.
+  const [page, setPage] = useState(0);
+  const tableRef = useRef<HTMLDivElement>(null);
   const [isAILoading, setIsAILoading] = useState(false);
 
   const loading = isAILoading || aiLoading;
@@ -162,6 +170,11 @@ export function AccountMappingTable({
     [watchedTransactions],
   );
 
+  // Every row posts its target in the import's Currency; a target whose
+  // `open` refuses it is said on the row before Import (w5/1563).
+  const currency = useWatch({ control, name: "defaultCurrency" }) ?? "";
+  const currencyNoticeId = useId();
+
   // Filter transactions based on search and amount filter
   const filteredIndices = useMemo(() => {
     return fields
@@ -188,6 +201,11 @@ export function AccountMappingTable({
 
   // Calculate stats
   const filteredCount = filteredIndices.length;
+  const shownPage = clampPage(page, filteredCount);
+  const pageIndices = filteredIndices.slice(
+    shownPage * ROWS_PER_PAGE,
+    (shownPage + 1) * ROWS_PER_PAGE,
+  );
   const missingAccountCount = transactions.filter(
     (txn) =>
       txn?.selected && (!txn.targetAccount || txn.targetAccount.length === 0),
@@ -243,14 +261,20 @@ export function AccountMappingTable({
           <Input
             placeholder={t("importer.accountMapping.searchPlaceholder")}
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onChange={(e) => {
+              setSearchQuery(e.target.value);
+              setPage(0);
+            }}
             className="pl-9"
           />
         </div>
 
         <Select
           value={amountFilter}
-          onValueChange={(value) => setAmountFilter(value as AmountFilter)}
+          onValueChange={(value) => {
+            setAmountFilter(value as AmountFilter);
+            setPage(0);
+          }}
         >
           {/* The selected value is not the control's purpose (w4/319). */}
           <SelectTrigger
@@ -277,7 +301,7 @@ export function AccountMappingTable({
       </div>
 
       {/* Table */}
-      <div className="rounded-md border">
+      <div ref={tableRef} className="rounded-md border scroll-mt-4">
         <Table className="min-w-[960px]" aria-labelledby={labelledBy}>
           <TableHeader>
             <TableRow>
@@ -352,7 +376,7 @@ export function AccountMappingTable({
                 </TableCell>
               </TableRow>
             ) : (
-              filteredIndices.map((index) => {
+              pageIndices.map((index) => {
                 const field = fields[index];
                 const txn = transactions[index];
                 if (!txn) return null;
@@ -363,6 +387,11 @@ export function AccountMappingTable({
                 const targetRefused =
                   txn.selected &&
                   !!accounts?.blocks([txn.targetAccount], txn.date);
+                const targetCurrencies =
+                  accounts?.currencies(txn.targetAccount) ?? [];
+                const targetCurrencyRefused =
+                  txn.selected && refusesCurrency(targetCurrencies, currency);
+                const targetCurrencyNoticeId = `${currencyNoticeId}-${field.id}`;
 
                 return (
                   <TableRow
@@ -425,7 +454,13 @@ export function AccountMappingTable({
                         }}
                         render={({ field, fieldState }) => (
                           <FormItem>
-                            <FormControl>
+                            <FormControl
+                              aria-describedby={
+                                targetCurrencyRefused
+                                  ? targetCurrencyNoticeId
+                                  : undefined
+                              }
+                            >
                               <AccountCombobox
                                 ledgerId={ledgerId}
                                 value={field.value}
@@ -457,6 +492,14 @@ export function AccountMappingTable({
                                 disabled={disabled}
                               />
                             )}
+                            {targetCurrencyRefused && (
+                              <AccountCurrencyNotice
+                                id={targetCurrencyNoticeId}
+                                account={txn.targetAccount}
+                                allowed={targetCurrencies}
+                                currency={currency}
+                              />
+                            )}
                           </FormItem>
                         )}
                       />
@@ -468,6 +511,12 @@ export function AccountMappingTable({
           </TableBody>
         </Table>
       </div>
+      <RowPagination
+        total={filteredCount}
+        page={shownPage}
+        onPageChange={setPage}
+        pageStartRef={tableRef}
+      />
 
       {/* Validation Alert */}
       {(missingAccountCount > 0 || unavailableAccountCount > 0) && (

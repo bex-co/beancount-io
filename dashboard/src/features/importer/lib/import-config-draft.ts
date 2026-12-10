@@ -1,3 +1,4 @@
+import type { CurrencySetBy } from "@/common/hooks/use-account-currency";
 import type { ParsedRow } from "../types";
 import { parseAmount, parseDate } from "../utils/csv-validator";
 
@@ -15,6 +16,12 @@ export type ImportConfigRowDraft = {
 export type ImportConfigDraft = {
   sourceAccount: string;
   defaultCurrency: string;
+  /**
+   * Who set `defaultCurrency`: a one-currency Source Account, or the reader,
+   * whose choice a later Source Account never replaces (w5/1563). Absent
+   * while it is the ledger's currency.
+   */
+  currencySetBy?: CurrencySetBy;
   rows: Record<string, ImportConfigRowDraft>;
 };
 
@@ -107,10 +114,13 @@ export function retainedRowChoices(
 /**
  * Persist only configuration choices: the form's rows, plus `retained`
  * choices for preview rows outside it; mappings for removed rows drop out.
+ * `currencySetBy` says whose Currency it is, so a remounted form still keeps
+ * the reader's own.
  */
 export function toImportConfigDraft(
   values: ImportConfigFormValues,
   retained: Record<string, ImportConfigRowDraft> = {},
+  currencySetBy?: CurrencySetBy,
 ): ImportConfigDraft {
   const rows: Record<string, ImportConfigRowDraft> = { ...retained };
   for (const txn of values.transactions) {
@@ -122,6 +132,7 @@ export function toImportConfigDraft(
   return {
     sourceAccount: values.sourceAccount,
     defaultCurrency: values.defaultCurrency,
+    ...(currencySetBy && { currencySetBy }),
     rows,
   };
 }

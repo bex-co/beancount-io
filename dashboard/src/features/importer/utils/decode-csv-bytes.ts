@@ -14,6 +14,26 @@ export class CsvEmptyError extends Error {
   }
 }
 
+/**
+ * A CSV with more rows than one import takes (w5/1532). Preview, Configure
+ * and the batched import stay responsive up to `limit`; past it the reader
+ * splits the statement, and AI parsing would only spend tokens on a file the
+ * import cannot take either.
+ */
+export class CsvTooManyRowsError extends Error {
+  readonly rows: number;
+  readonly limit: number;
+
+  constructor(rows: number, limit: number) {
+    super(
+      `CSV holds ${rows} rows; at most ${limit} are imported from one file`,
+    );
+    this.name = "CsvTooManyRowsError";
+    this.rows = rows;
+    this.limit = limit;
+  }
+}
+
 /** The CSV's bytes are not text under the supported encodings. */
 export class CsvEncodingError extends Error {
   constructor() {

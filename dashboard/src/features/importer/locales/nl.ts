@@ -63,6 +63,16 @@ const nlImporter: Record<string, TranslationEntry> = {
     message: "Ondersteunt CSV, PDF, OFX en afbeeldingen tot 10 MB",
     description: "Supported file formats hint",
   },
+  "importer.upload.csvRowLimit_one": {
+    message: "CSV-bestanden mogen maximaal {count} rij bevatten",
+    description:
+      "Upload hint: the most rows one CSV import takes, plural form one",
+  },
+  "importer.upload.csvRowLimit_other": {
+    message: "CSV-bestanden mogen maximaal {count} rijen bevatten",
+    description:
+      "Upload hint: the most rows one CSV import takes, plural form other",
+  },
   "importer.upload.chooseFile": {
     message: "Bestanden bladeren",
     description: "Button to open file picker",
@@ -73,7 +83,7 @@ const nlImporter: Record<string, TranslationEntry> = {
   },
   "importer.upload.csvFormatHint": {
     message:
-      "Gebruik kolommen voor Datum, Omschrijving en Bedrag, en Begunstigde als je bestand die heeft; andere kolommen, zoals Saldo, worden genegeerd. De datumkolom mag ook Transaction Date, Posting Date, Post Date of Booking Date heten. Datums kunnen als 2026-08-25, 08/25/2026, 25/08/2026, 25.08.2026 of 25 Aug 2026 geschreven zijn; of de dag of de maand eerst komt, wordt uit het bestand afgeleid. Negatieve waarden staan voor uitgaven. Bedragen moeten exact worden geïmporteerd — waarden die cijfers zouden verliezen, worden gemarkeerd zodat je ze kunt inkorten voordat je verdergaat.",
+      "Gebruik kolommen voor Datum, Omschrijving en Bedrag, en Begunstigde als je bestand die heeft; andere kolommen, zoals Saldo, worden genegeerd. Regels boven de kopregel, zoals een rekeningnaam of afschriftperiode, worden overgeslagen. De datumkolom mag ook Transaction Date, Posting Date, Post Date of Booking Date heten. Datums kunnen als 2026-08-25, 08/25/2026, 25/08/2026, 25.08.2026 of 25 Aug 2026 geschreven zijn; of de dag of de maand eerst komt, wordt uit het bestand afgeleid. Negatieve waarden staan voor uitgaven. Bedragen moeten exact worden geïmporteerd — waarden die cijfers zouden verliezen, worden gemarkeerd zodat je ze kunt inkorten voordat je verdergaat.",
     description: "Instructions for CSV file format",
   },
   "importer.upload.aiProcessingHint": {
@@ -135,6 +145,18 @@ const nlImporter: Record<string, TranslationEntry> = {
       "De kopregel noemt niet elk van de kolommen Datum, Omschrijving en Bedrag precies één keer, of noemt meer dan één kolom Begunstigde.",
     description:
       "Why the free reading refused a CSV: its header lacks a date, description or amount column, names one twice, or names more than one payee column",
+  },
+  "importer.aiOffer.reason.columnsOnLine": {
+    message:
+      "De kopregel op regel {line} noemt niet elk van de kolommen Datum, Omschrijving en Bedrag precies één keer, of noemt meer dan één kolom Begunstigde.",
+    description:
+      "Why the free reading refused a CSV: its header row, found below lines it skipped, lacks a date, description or amount column, names one twice, or names more than one payee column; {line} is the header's line number in the file",
+  },
+  "importer.aiOffer.reason.unknownHeader": {
+    message:
+      "Regel {line} lijkt een kopregel, maar Slim importeren kent deze kolomnamen niet: {columns}.",
+    description:
+      "Why the free reading refused a CSV: the line above its transactions names columns, but in words Smart Import does not read; {line} is that line's number in the file and {columns} its cells as a list",
   },
   "importer.aiOffer.reason.currencyColumn": {
     message:
@@ -235,6 +257,22 @@ const nlImporter: Record<string, TranslationEntry> = {
       "Deze CSV bevat niets om te importeren. Exporteer het afschrift opnieuw bij je bank en upload het nieuwe bestand.",
     description: "What to do when an uploaded CSV has nothing in it",
   },
+  "importer.error.tooManyRows": {
+    message: "Dit bestand heeft te veel rijen",
+    description: "Title when a CSV has more rows than one import takes",
+  },
+  "importer.error.tooManyRowsDescription_one": {
+    message:
+      "Slim importeren leest maximaal {count} rij uit één CSV. Splits het afschrift in kleinere bestanden, bijvoorbeeld één per kwartaal, en upload ze een voor een.",
+    description:
+      "How to import a CSV past the row limit {count}, plural form one",
+  },
+  "importer.error.tooManyRowsDescription_other": {
+    message:
+      "Slim importeren leest maximaal {count} rijen uit één CSV. Splits het afschrift in kleinere bestanden, bijvoorbeeld één per kwartaal, en upload ze een voor een.",
+    description:
+      "How to import a CSV past the row limit {count}, plural form other",
+  },
   "importer.error.unreadableFile": {
     message: "Dit bestand kan niet worden gelezen",
     description:
@@ -288,6 +326,10 @@ const nlImporter: Record<string, TranslationEntry> = {
     message: "{count} fouten",
     description:
       "Badge label for error transaction count, plural form for count category other",
+  },
+  "importer.preview.errorsListedFirst": {
+    message: "Rijen met fouten staan bovenaan.",
+    description: "Note above a Preview of several pages",
   },
   "importer.preview.row": {
     message: "Rij",
@@ -349,6 +391,21 @@ const nlImporter: Record<string, TranslationEntry> = {
   "importer.preview.validationErrorsTitle": {
     message: "Validatiefouten gevonden",
     description: "Alert title for validation errors",
+  },
+  "importer.preview.skippedLines": {
+    message: "{count} regels boven de kopregel zijn overgeslagen.",
+    description:
+      "Preview notice: the file's header row was below its first line, and this many lines of text above it (an account name, a statement period, Excel's sep= line) were left out of the rows ({count} lines)",
+  },
+  "importer.preview.skippedLines_one": {
+    message: "{count} regel boven de kopregel is overgeslagen.",
+    description:
+      "Preview notice that lines of text above the header row were skipped, plural form for count category one",
+  },
+  "importer.preview.skippedLines_other": {
+    message: "{count} regels boven de kopregel zijn overgeslagen.",
+    description:
+      "Preview notice that lines of text above the header row were skipped, plural form for count category other",
   },
   "importer.preview.recordWidthError": {
     message:
@@ -508,6 +565,18 @@ const nlImporter: Record<string, TranslationEntry> = {
   "importer.configure.importButton_other": {
     message: "Importeer {count} transacties",
     description: "Button text to import multiple transactions with count",
+  },
+  "importer.configure.partiallyImported_one": {
+    message:
+      "De eerste {count} transactie is geïmporteerd en niet meer geselecteerd. De rest is niet geïmporteerd: {message}",
+    description:
+      "A later import batch was refused after {count} rows landed, plural form one",
+  },
+  "importer.configure.partiallyImported_other": {
+    message:
+      "De eerste {count} transacties zijn geïmporteerd en niet meer geselecteerd. De rest is niet geïmporteerd: {message}",
+    description:
+      "A later import batch was refused after {count} rows landed, plural form other",
   },
   "importer.configure.sourceAccountRequired": {
     message: "Bronrekening is verplicht",

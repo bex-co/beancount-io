@@ -9,13 +9,26 @@ import { useState, useCallback, useRef } from "react";
 import { useCSVParser } from "./use-csv-parser";
 import { useLLMParser } from "./use-llm-parser";
 import { detectFileFormat } from "../utils/file-format-detector";
-import { CsvEmptyError, CsvEncodingError } from "../utils/decode-csv-bytes";
+import {
+  CsvEmptyError,
+  CsvEncodingError,
+  CsvTooManyRowsError,
+} from "../utils/decode-csv-bytes";
 import type {
   CSVParseResult,
   CsvFileFailure,
   ParseStage,
   FileFormat,
 } from "../types";
+
+/**
+ * The most rows one CSV import takes (w5/1532). Preview and Configure page
+ * their rows and Import sends them in batches of the server's 1000-entry
+ * cap, so a year of a busy account (20,000 rows: 20 sequential calls, a
+ * third of a minute's write budget) previews and imports; a larger file is
+ * refused at once, naming this number, instead of crashing the tab.
+ */
+export const MAX_IMPORT_ROWS = 20_000;
 
 export function useMultiStageParser() {
   const [stage, setStage] = useState<ParseStage>("idle");
@@ -66,6 +79,9 @@ export function useMultiStageParser() {
       let reason: CsvFileFailure | null = null;
       try {
         const result = await csvParser.parseFile(file);
+        if (result.rows.length > MAX_IMPORT_ROWS) {
+          throw new CsvTooManyRowsError(result.rows.length, MAX_IMPORT_ROWS);
+        }
 
         // Keep CSV rows for repair even if validCount is 0 when the parser
         // read their columns (w4/961) or an amount failed the
@@ -78,8 +94,13 @@ export function useMultiStageParser() {
       } catch (err) {
         // Bytes in another encoding are not the AI's to guess either: the
         // user re-saves the file as UTF-8 (w4/278). An empty file has
-        // nothing for it to read; the user exports it again (w2/128).
-        if (err instanceof CsvEncodingError || err instanceof CsvEmptyError) {
+        // nothing for it to read; the user exports it again (w2/128). A
+        // file past the row limit is split, not read again (w5/1532).
+        if (
+          err instanceof CsvEncodingError ||
+          err instanceof CsvEmptyError ||
+          err instanceof CsvTooManyRowsError
+        ) {
           setError(err);
           setStage("error");
           throw err;

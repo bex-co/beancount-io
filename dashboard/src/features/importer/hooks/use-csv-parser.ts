@@ -20,6 +20,8 @@ import {
   createParsedRowId,
   dateOrderOfPattern,
   findPostingColumn,
+  findUnknownHeader,
+  HEADER_SEARCH_RECORDS,
   HEADERLESS_WIDTH,
   readDateColumn,
   recordWidthOf,
@@ -36,64 +38,152 @@ type ParseRecordsResult =
 
 const DELIMITERS = [",", ";", "\t"] as const;
 
+/** Excel's first line, naming the field separator: `sep=;`. */
+const SEP_LINE = /^[ \t]*"?sep=([^\r\n"])"?[ \t]*$/i;
+
+type HeadRecord = { start: number; text: string };
+
 /**
- * The first nonblank record's text, up to its newline outside quotes. The
- * reader skips empty and whitespace-only records, so a file opening with
- * them must not leave nothing to detect its delimiter from (w4/311).
+ * The first `limit` nonblank records, each with its text up to its newline
+ * outside quotes and where it starts. The reader skips empty, whitespace-only
+ * and `""` records, so a file opening with them still has records to find
+ * its header and delimiter in (w4/311), and the count matches its record
+ * numbers.
  */
-function firstRecordText(text: string): string {
+function headRecords(text: string, limit: number): HeadRecord[] {
+  const head: HeadRecord[] = [];
   let inQuotes = false;
   let start = 0;
-  for (let i = 0; i < text.length; i++) {
+  const add = (end: number) => {
+    const record = text.slice(start, end);
+    if (record.replaceAll('"', "").trim() !== "") {
+      head.push({ start, text: record });
+    }
+  };
+  for (let i = 0; i < text.length && head.length < limit; i++) {
     if (text[i] === '"') inQuotes = !inQuotes;
     else if (!inQuotes && (text[i] === "\n" || text[i] === "\r")) {
-      const record = text.slice(start, i);
-      if (record.trim() !== "") return record;
+      add(i);
       start = i + 1;
     }
   }
-  return text.slice(start);
+  if (head.length < limit) add(text.length);
+  return head;
 }
 
+const firstRecordOf = (text: string, delimiter: string): string[] => {
+  const parsed = parseRecords(text, delimiter);
+  return parsed.ok ? (parsed.records[0] ?? []) : [];
+};
+
+/** A line holding words or numbers, not only quotes and separators. */
+const hasText = (record: string) => /[\p{L}\p{N}]/u.test(record);
+
 /**
- * The field separator a bank export uses. Most European banks write `;`
- * (their decimal mark is the comma), some exports use tabs. A supported
- * header decides it, then any recognized header, so a refusal can name the
- * file's own columns; otherwise the delimiter that splits the first record
- * into the four import columns; otherwise a comma.
+ * Without a header, the delimiter that splits the first record it decides
+ * into the four import columns; otherwise the one that splits some record
+ * into the most fields, so a refusal can name an unknown header's cells;
+ * otherwise a comma.
  */
-function detectDelimiter(text: string): string {
-  const first = firstRecordText(text);
-  const split = (delimiter: string) => {
-    const parsed = parseRecords(first, delimiter);
-    return parsed.ok ? (parsed.records[0] ?? []) : [];
+function headerlessDelimiter(head: readonly HeadRecord[]): string {
+  for (const { text } of head) {
+    const fourColumns = DELIMITERS.filter((delimiter) =>
+      isValidRowFormat(firstRecordOf(text, delimiter)),
+    );
+    if (fourColumns.length === 1) return fourColumns[0];
+  }
+  let widest = { delimiter: ",", width: 1 };
+  for (const { text } of head) {
+    for (const delimiter of DELIMITERS) {
+      const width = firstRecordOf(text, delimiter).length;
+      if (width > widest.width) widest = { delimiter, width };
+    }
+  }
+  return widest.delimiter;
+}
+
+/** Where a file's table starts, and how its fields are separated. */
+type CsvTable = {
+  delimiter: string;
+  /** Offset of the header's record, or of what follows a `sep=` line. */
+  start: number;
+  /** Nonblank records before `start`, so record numbers count from the file's top. */
+  recordsAbove: number;
+  /** Lines of text above a recognized header, the `sep=` line among them. */
+  skippedLines: number;
+};
+
+/**
+ * Find the header among the first records, as `bea import` does, instead
+ * of only in the first one (w5/1530). Lines above it (an account name, a
+ * statement period, a blank line) are left out, and its record decides the
+ * delimiter, so a quoted `;` preamble is not read as broken `,` CSV. Excel's
+ * `sep=<c>` first line names the delimiter itself. A supported header
+ * wins over one that is only recognized, so a refusal can name the file's
+ * own columns. Without a header the whole file is the table, read by
+ * position.
+ */
+function locateTable(text: string): CsvTable {
+  let delimiters: readonly string[] = DELIMITERS;
+  let start = 0;
+  let recordsAbove = 0;
+  const [first] = headRecords(text, 1);
+  const sep = first ? SEP_LINE.exec(first.text) : null;
+  if (first && sep) {
+    delimiters = [sep[1]];
+    start = first.start + first.text.length;
+    recordsAbove = 1;
+  }
+  const rest = text.slice(start);
+  const head = headRecords(rest, HEADER_SEARCH_RECORDS);
+  let textAbove = 0;
+  for (const [index, record] of head.entries()) {
+    const headers = delimiters.map((delimiter) => ({
+      delimiter,
+      header: detectHeaderRow(firstRecordOf(record.text, delimiter)),
+    }));
+    const named =
+      headers.find(({ header }) => header.isHeader && header.supported) ??
+      headers.find(({ header }) => header.isHeader);
+    if (named) {
+      return {
+        delimiter: named.delimiter,
+        start: start + record.start,
+        recordsAbove: recordsAbove + index,
+        skippedLines: recordsAbove + textAbove,
+      };
+    }
+    if (hasText(record.text)) textAbove += 1;
+  }
+  return {
+    delimiter: sep ? sep[1] : headerlessDelimiter(head),
+    start,
+    recordsAbove,
+    skippedLines: 0,
   };
-  const headers = DELIMITERS.map((delimiter) => ({
-    delimiter,
-    header: detectHeaderRow(split(delimiter)),
-  }));
-  const named =
-    headers.find(({ header }) => header.isHeader && header.supported) ??
-    headers.find(({ header }) => header.isHeader);
-  if (named) return named.delimiter;
-  const fourColumns = DELIMITERS.filter((delimiter) =>
-    isValidRowFormat(split(delimiter)),
-  );
-  return fourColumns.length === 1 ? fourColumns[0] : ",";
+}
+
+/** Where the nonblank record numbered `index` (from 0) starts in `text`. */
+function recordOffset(text: string, index: number): number {
+  return headRecords(text, index + 1)[index]?.start ?? 0;
+}
+
+/** The 1-based line of the file that `offset` falls on. */
+function lineAt(text: string, offset: number): number {
+  return (text.slice(0, offset).match(/\r\n|\r|\n/g)?.length ?? 0) + 1;
 }
 
 /**
- * Parse logical CSV records from the full input, carrying quote state across
+ * Parse logical CSV records from `text`, carrying quote state across
  * physical line endings (RFC 4180). Newlines separate records only outside
- * quotes; CRLF inside a quoted field is preserved as a single `\n`. The field
- * delimiter (`,`, `;` or tab) is detected from the first record.
+ * quotes; CRLF inside a quoted field is preserved as a single `\n`.
+ * `recordsAbove` numbers a malformed record from the file's top.
  */
-export function parseCSVRecords(content: string): ParseRecordsResult {
-  const text = content.replace(/^\uFEFF/, "");
-  return parseRecords(text, detectDelimiter(text));
-}
-
-function parseRecords(text: string, delimiter: string): ParseRecordsResult {
+function parseRecords(
+  text: string,
+  delimiter: string,
+  recordsAbove = 0,
+): ParseRecordsResult {
   const records: string[][] = [];
   let columns: string[] = [];
   let currentField = "";
@@ -111,8 +201,8 @@ function parseRecords(text: string, delimiter: string): ParseRecordsResult {
     record = records.length + 1,
   ): ParseRecordsResult => ({
     ok: false,
-    error: `${what} in CSV record ${record}`,
-    record,
+    error: `${what} in CSV record ${record + recordsAbove}`,
+    record: record + recordsAbove,
   });
 
   const pushRecord = () => {
@@ -260,7 +350,10 @@ export function parseCSVContent(
   content: string,
   fallbackDateOrder: DateOrder,
 ): CSVParseResult {
-  const parsed = parseCSVRecords(content);
+  const text = content.replace(/^\uFEFF/, "");
+  const table = locateTable(text);
+  const tableText = text.slice(table.start);
+  const parsed = parseRecords(tableText, table.delimiter, table.recordsAbove);
 
   if (!parsed.ok) {
     return fileLevelFailure(parsed.error, {
@@ -284,7 +377,25 @@ export function parseCSVContent(
   // A header we recognize but cannot map must fail loudly: guessing a
   // position would emit plausible-but-wrong amounts.
   if (header.isHeader && !header.supported) {
-    return fileLevelFailure(UNSUPPORTED_LAYOUT_ERROR, { kind: "columns" });
+    const line = lineAt(text, table.start);
+    return fileLevelFailure(UNSUPPORTED_LAYOUT_ERROR, {
+      kind: "columns",
+      ...(line > 1 ? { line } : {}),
+    });
+  }
+
+  // Nor is a header in words no alias knows read by position (w5/1561).
+  const unknownHeader = header.isHeader ? null : findUnknownHeader(records);
+  if (unknownHeader !== null) {
+    const columns = records[unknownHeader].filter((cell) => cell !== "");
+    const line = lineAt(
+      text,
+      table.start + recordOffset(tableText, unknownHeader),
+    );
+    return fileLevelFailure(
+      `Unrecognized CSV header on line ${line}: ${columns.join(", ")}`,
+      { kind: "unknown-header", line, columns },
+    );
   }
 
   const hasHeader = header.isHeader;
@@ -334,7 +445,7 @@ export function parseCSVContent(
 
   const rows: ParsedRow[] = read.map(({ columns, wellFormed, fields }, idx) => {
     if (!wellFormed) {
-      const rowNum = idx + (hasHeader ? 2 : 1);
+      const rowNum = idx + (hasHeader ? 2 : 1) + table.recordsAbove;
       const error = `Row ${rowNum}: Expected ${width.max} columns, got ${columns.length}`;
       return {
         id: createParsedRowId(),
@@ -376,6 +487,7 @@ export function parseCSVContent(
       : recognizedLayout
         ? "recognized-layout"
         : undefined,
+    ...(table.skippedLines > 0 ? { skippedLines: table.skippedLines } : {}),
     ...(dateColumn.reading.kind === "assumed"
       ? {
           assumedDateOrder: {
