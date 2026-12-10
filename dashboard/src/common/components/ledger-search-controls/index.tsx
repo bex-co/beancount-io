@@ -5,6 +5,7 @@ import {
   useContext,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -75,6 +76,7 @@ interface SearchControlComboboxProps {
   allowCustom?: boolean;
   hierarchical?: boolean;
   triggerOn?: "change" | "blur";
+  deferBlur?: ComponentProps<typeof Combobox>["deferBlur"];
   /** `term` completes the word at the caret (see `Combobox`). */
   completion?: "field" | "term";
   "aria-describedby"?: string;
@@ -101,6 +103,7 @@ export const SearchControlCombobox = ({
   allowCustom = true,
   hierarchical = false,
   triggerOn = "change",
+  deferBlur,
   completion,
   icon: Icon,
   "aria-describedby": describedBy,
@@ -139,6 +142,7 @@ export const SearchControlCombobox = ({
         allowCustom={allowCustom}
         emptyText={t("component.combobox.noMatchesFound")}
         triggerOn={triggerOn}
+        deferBlur={deferBlur}
         completion={completion}
         aria-describedby={describedBy}
         className={
@@ -234,6 +238,51 @@ export const LedgerSearchControls = ({
           ) ?? null);
     },
   );
+  const pendingBlur = useRef<{
+    input: HTMLInputElement;
+    draft: string;
+    commit: () => void;
+    ledgerId: string;
+    pathname: string | undefined;
+  } | null>(null);
+  const deferBlur: NonNullable<SearchControlComboboxProps["deferBlur"]> = (
+    event,
+    commit,
+  ) => {
+    if (!retryButton.current || event.relatedTarget !== retryButton.current)
+      return false;
+    const input = event.currentTarget;
+    pendingBlur.current = {
+      input,
+      draft: input.value,
+      commit,
+      ledgerId,
+      pathname,
+    };
+    return true;
+  };
+  const finishBlur = useCallback(
+    (nextFocus: EventTarget | null) => {
+      const pending = pendingBlur.current;
+      pendingBlur.current = null;
+      if (
+        pending &&
+        nextFocus !== pending.input &&
+        pending.ledgerId === ledgerId &&
+        pending.pathname === pathname &&
+        controlsRef.current?.contains(pending.input) &&
+        pending.input.value === pending.draft
+      ) {
+        pending.commit();
+      }
+    },
+    [ledgerId, pathname],
+  );
+  // Recovery can remove the focused button without a blur event. Check where
+  // focus landed after useSuggestionsRetryFocus had a chance to restore it.
+  useLayoutEffect(() => {
+    if (!failed) finishBlur(document.activeElement);
+  }, [failed, finishBlur]);
   const describedBy = failed ? noticeId : undefined;
 
   // A same-ledger refresh (e.g. the cache eviction after a write) must not
@@ -351,6 +400,7 @@ export const LedgerSearchControls = ({
             allowCustom={true}
             hierarchical={false}
             triggerOn="blur"
+            deferBlur={deferBlur}
             aria-describedby={describedBy}
           />
         )}
@@ -372,6 +422,7 @@ export const LedgerSearchControls = ({
             allowCustom={true}
             hierarchical={true}
             triggerOn="blur"
+            deferBlur={deferBlur}
             aria-describedby={describedBy}
           />
         )}
@@ -387,6 +438,7 @@ export const LedgerSearchControls = ({
             allowCustom={true}
             hierarchical={false}
             triggerOn="blur"
+            deferBlur={deferBlur}
             aria-describedby={describedBy}
             // Filter terms compose (`#trip payee:"…"`): suggestions complete
             // the term at the caret, so a second term gets them too.
@@ -409,16 +461,6 @@ export const LedgerSearchControls = ({
           lastField.current = event.target;
         }
       }}
-      onBlurCapture={(event) => {
-        // A keyboard move directly to Try Again keeps the input's draft.
-        if (
-          retryButton.current &&
-          event.target === lastField.current &&
-          event.relatedTarget === retryButton.current
-        ) {
-          event.stopPropagation();
-        }
-      }}
     >
       {failed && (
         <Alert className="w-auto border-0 bg-transparent p-0">
@@ -434,6 +476,7 @@ export const LedgerSearchControls = ({
               className="h-auto p-0 text-xs"
               aria-disabled={busy || undefined}
               aria-busy={busy || undefined}
+              onBlur={(event) => finishBlur(event.relatedTarget)}
               onMouseDown={(event) => {
                 if (document.activeElement === lastField.current)
                   event.preventDefault();

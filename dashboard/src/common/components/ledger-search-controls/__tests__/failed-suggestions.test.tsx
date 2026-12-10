@@ -128,7 +128,10 @@ function PrimaryRead({ ledgerId }: { ledgerId: string }) {
   );
 }
 
-async function mountControls(layout: "inline" | "stack" = "inline") {
+async function mountControls(
+  layout: "inline" | "stack" = "inline",
+  startFiltered = true,
+) {
   const requests: ReadRequest[] = [];
   const client = new ApolloClient({
     cache: new InMemoryCache(),
@@ -179,11 +182,15 @@ async function mountControls(layout: "inline" | "stack" = "inline") {
               <SheetDescription>
                 {en["component.searchControls.filtersDescription"]}
               </SheetDescription>
+              <button type="button">Before filters</button>
               <LedgerSearchControls ledgerId={ledgerId} layout="stack" />
             </SheetContent>
           </Sheet>
         ) : (
-          <LedgerSearchControls ledgerId={ledgerId} pathname={pathname} />
+          <>
+            <button type="button">Before filters</button>
+            <LedgerSearchControls ledgerId={ledgerId} pathname={pathname} />
+          </>
         )}
         <PrimaryRead ledgerId={ledgerId} />
       </>
@@ -206,7 +213,9 @@ async function mountControls(layout: "inline" | "stack" = "inline") {
     ]),
     history: createMemoryHistory({
       initialEntries: [
-        "/ledger/open_ledger/example/income-statement?time=2017-09&account=Expenses&filter=%23already&view=accounts",
+        startFiltered
+          ? "/ledger/open_ledger/example/income-statement?time=2017-09&account=Expenses&filter=%23already&view=accounts"
+          : "/ledger/open_ledger/example/income-statement?view=accounts",
       ],
     }),
   });
@@ -246,6 +255,52 @@ function fields() {
 }
 
 describe("LedgerSearchControls when suggestions fail", () => {
+  it.each([
+    ["inline", "without retrying"],
+    ["inline", "after a failed retry"],
+    ["stack", "without retrying"],
+    ["stack", "after a failed retry"],
+  ] as const)(
+    "applies the %s filter after leaving Try Again %s",
+    async (layout, outcome) => {
+      const { router, attributeReads, primaryReads } = await mountControls(
+        layout,
+        false,
+      );
+      await resolve(primaryReads()[0], statement());
+      await act(async () => attributeReads()[0].reject());
+      const retry = await screen.findByRole("button", {
+        name: en["common.tryAgain"],
+      });
+      const user = userEvent.setup();
+      const { time } = fields();
+      await user.type(time, "2026-12");
+      await user.tab({ shift: true });
+      expect(retry).toHaveFocus();
+      expect(time).toHaveValue("2026-12");
+      expect(router.state.location.search.time).toBeUndefined();
+      expect(primaryReads()).toHaveLength(1);
+
+      if (outcome === "after a failed retry") {
+        await user.keyboard("{Enter}");
+        await waitFor(() => expect(attributeReads()).toHaveLength(2));
+        await act(async () => attributeReads()[1].reject());
+        expect(retry).toHaveFocus();
+        expect(router.state.location.search.time).toBeUndefined();
+      }
+
+      await user.tab({ shift: true });
+      expect(
+        screen.getByRole("button", { name: "Before filters" }),
+      ).toHaveFocus();
+      await waitFor(() =>
+        expect(router.state.location.search.time).toBe("2026-12"),
+      );
+      await waitFor(() => expect(primaryReads()).toHaveLength(2));
+      expect(primaryReads()[1].variables.time).toBe("2026-12");
+    },
+  );
+
   it.each(["inline", "stack"] as const)(
     "keeps a draft and focus through a failed and then successful %s retry",
     async (layout) => {

@@ -82,6 +82,11 @@ interface ComboboxProps extends ComboboxFieldProps {
   className?: string;
   disabled?: boolean;
   triggerOn?: "change" | "blur"; // When to trigger onValueChange for custom values
+  /** Return true to hold the normal blur commit for an adjacent control. */
+  deferBlur?: (
+    event: React.FocusEvent<HTMLInputElement>,
+    commit: () => void,
+  ) => boolean;
   /**
    * Open the suggestions as soon as the field gains focus. Off where a form
    * focuses the field for the reader: the list then waits for a click, a
@@ -116,6 +121,7 @@ export function Combobox({
   className,
   disabled = false,
   triggerOn = "change",
+  deferBlur,
   openOnFocus = true,
   completion = "field",
   notice,
@@ -325,7 +331,7 @@ export function Combobox({
     if (openOnFocus) setOpen(true);
   };
 
-  const handleInputBlur = () => {
+  const commitInputBlur = () => {
     const committed = committedRef.current;
     committedRef.current = null;
     if (committed !== null && committed === inputValue) return;
@@ -334,6 +340,10 @@ export function Combobox({
     } else if (triggerOn === "blur") {
       send(inputValue);
     }
+  };
+
+  const handleInputBlur = (event: React.FocusEvent<HTMLInputElement>) => {
+    if (!deferBlur?.(event, commitInputBlur)) commitInputBlur();
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
