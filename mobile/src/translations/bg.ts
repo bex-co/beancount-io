@@ -715,6 +715,7 @@ export const bg: Translations = {
   budgetAboveTarget: "Над целта",
   budgetBelowTarget: "Под целта",
   budgetOnTarget: "На целта",
+  budgetInProgress: "В ход",
   budgetHistoryCount: {
     one: "{{count}} запис",
     other: "{{count}} записа",

@@ -47,12 +47,35 @@ describe("a budget with activity in another currency", () => {
   });
 
   it("is unchanged for a budget spending only in its own currency", () => {
-    const stats = selectBudgetCardStats(travel(), [point(0, [])], "2026-10-23");
-    expect([stats.status, stats.unjudged, stats.favorable]).toEqual([
-      "below",
-      false,
-      true,
-    ]);
+    // October is still running on the 23rd (w23-routine/315), and over once
+    // November has begun.
+    for (const [today, status] of [
+      ["2026-10-23", "progress"],
+      ["2026-11-01", "below"],
+    ]) {
+      const stats = selectBudgetCardStats(travel(), [point(0, [])], today);
+      expect([today, stats.status, stats.unjudged, stats.favorable]).toEqual([
+        today,
+        status,
+        false,
+        true,
+      ]);
+    }
+  });
+
+  it("stays in progress only while the other currency cannot push it over", () => {
+    // Euros spent could take October past its cap; a refund in euros cannot.
+    for (const [notInTotal, status] of [
+      [[eur(250)], null],
+      [[eur(-20)], "progress"],
+    ] as const) {
+      const stats = selectBudgetCardStats(
+        travel(),
+        [point(0, [...notInTotal])],
+        "2026-10-23",
+      );
+      expect([stats.status, stats.unjudged]).toEqual([status, status === null]);
+    }
   });
 
   it("stays over its cap when the other currency only adds spending", () => {
@@ -65,6 +88,17 @@ describe("a budget with activity in another currency", () => {
   });
 
   it("judges each charted period by the same rule", () => {
+    // Read once October is over: the month in progress is judged by no colour
+    // until it is over its cap (w23-routine/315).
+    expect(
+      selectPointFavorability(
+        [point(0), point(0, []), point(400)],
+        1,
+        travel().budgetHistory,
+        "2026-11-01",
+        "USD",
+      ),
+    ).toEqual([null, true, false]);
     expect(
       selectPointFavorability(
         [point(0), point(0, []), point(400)],
@@ -73,7 +107,7 @@ describe("a budget with activity in another currency", () => {
         "2026-10-23",
         "USD",
       ),
-    ).toEqual([null, true, false]);
+    ).toEqual([null, null, false]);
   });
 });
 
@@ -85,6 +119,9 @@ describe("standingStatus", () => {
     expect(standingStatus("above", [eur(250)])).toBe("above");
     expect(standingStatus("above", [eur(250), eur(-20)])).toBe(null);
     expect(standingStatus("on", [eur(1)])).toBe(null);
+    // Not over yet stays so only while nothing more can be spent.
+    expect(standingStatus("progress", [eur(-20)])).toBe("progress");
+    expect(standingStatus("progress", [eur(250)])).toBe(null);
   });
 });
 

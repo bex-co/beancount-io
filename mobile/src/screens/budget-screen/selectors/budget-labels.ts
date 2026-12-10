@@ -24,7 +24,7 @@ import {
   budgetCadence,
   nextIntervalStartISO,
   type BudgetCadence,
-  type VarianceStatus,
+  type BudgetStatus,
 } from "./budget-selectors";
 
 /**
@@ -176,10 +176,11 @@ export function nearestWritableInterval(
 }
 
 /** Exhaustive, so a new variance status is a compile error rather than "On target". */
-export const STATUS_LABEL_KEYS: Record<VarianceStatus, string> = {
+export const STATUS_LABEL_KEYS: Record<BudgetStatus, string> = {
   above: "budgetAboveTarget",
   below: "budgetBelowTarget",
   on: "budgetOnTarget",
+  progress: "budgetInProgress",
 };
 
 /**

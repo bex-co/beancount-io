@@ -731,6 +731,7 @@ export const es: Translations = {
   budgetAboveTarget: "Por encima del objetivo",
   budgetBelowTarget: "Por debajo del objetivo",
   budgetOnTarget: "En objetivo",
+  budgetInProgress: "En curso",
   budgetHistoryCount: {
     one: "{{count}} entrada",
     many: "{{count}} entradas",

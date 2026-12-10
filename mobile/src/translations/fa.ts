@@ -708,6 +708,7 @@ export const fa: Translations = {
   budgetAboveTarget: "بالاتر از هدف",
   budgetBelowTarget: "پایین‌تر از هدف",
   budgetOnTarget: "در هدف",
+  budgetInProgress: "در جریان",
   budgetHistoryCount: {
     one: "{{count}} مورد",
     other: "{{count}} مورد",

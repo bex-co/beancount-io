@@ -50,7 +50,9 @@ describe("a budget set during its first period", () => {
       [{ date: "2026-10-31", actual: 300, budget }],
       TODAY,
     );
-    expect(stats.status).toBe("below");
+    // October is still running: no verdict below target yet
+    // (w23-routine/315).
+    expect(stats.status).toBe("progress");
     expect(stats.favorable).toBe(true);
     expect(Math.round(stats.progressPercent ?? 0)).toBe(60);
   });
@@ -79,7 +81,7 @@ describe("a budget set during its first period", () => {
       [{ date: "2026-10-25", actual: 20, budget: weekly }],
       TODAY,
     );
-    expect(stats.status).toBe("below");
+    expect(stats.status).toBe("progress");
     const quarterly = calculateBudgetForInterval(
       "2026-12-31",
       "quarterly",
@@ -93,7 +95,7 @@ describe("a budget set during its first period", () => {
         [{ date: "2026-12-31", actual: 100, budget: quarterly }],
         TODAY,
       ).status,
-    ).toBe("below");
+    ).toBe("progress");
   });
 
   it("gives Home a real target, not 1860% used", () => {
@@ -109,7 +111,7 @@ describe("a budget set during its first period", () => {
       TODAY,
     );
     expect(row!.noBudget).toBe(false);
-    expect(row!.status).toBe("below");
+    expect(row!.status).toBe("progress");
     expect(Math.round(row!.progressPercent)).toBe(60);
   });
 

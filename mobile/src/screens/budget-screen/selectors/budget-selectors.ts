@@ -897,6 +897,30 @@ export function budgetNotInTotal<T extends { currency: string }>(
 export type VarianceStatus = "above" | "below" | "on";
 
 /**
+ * What a budget card says about a period: a variance's verdict, or
+ * `"progress"` for a period still running that has not yet gone above its
+ * target, as the dashboard says it (w23-routine/315).
+ */
+export type BudgetStatus = VarianceStatus | "progress";
+
+/**
+ * Whether a charted period is still running on `today`, and so has no final
+ * verdict: the dashboard's `budgetPeriodInProgress` for a live ledger. A row is
+ * dated at its period's last day, or today when the window ends today
+ * (`budgetedThrough`), so the period in progress is the one dated on or after
+ * today, through its last day (w5/1510). A window that ended before today
+ * (Last year) ends its periods with it. A budget stops at its account's close
+ * (`endsOn`), and a period it stopped in is judged.
+ */
+export function budgetPeriodInProgress(
+  date: string,
+  today: string,
+  endsOn?: string,
+): boolean {
+  return date >= today && (endsOn === undefined || endsOn > today);
+}
+
+/**
  * Judged at the digit the card shows: within half a unit of it — half a cent
  * for money — is on target. A yen budget prorated to cents (967.74) against
  * ¥968 spent is on target at the yen the card prints (w21/596), and a 0.003
@@ -924,12 +948,15 @@ export function varianceStatus(
   return variance < -epsilon ? "below" : "on";
 }
 
-/** Under target is favorable for expenses; over target is favorable for income. */
+/**
+ * Under target is favorable for expenses; over target is favorable for income.
+ * A period in progress has missed nothing yet (the dashboard's `isFavorable`).
+ */
 export function isFavorableVariance(
-  status: VarianceStatus,
+  status: BudgetStatus,
   direction: 1 | -1,
 ): boolean {
-  if (status === "on") {
+  if (status === "on" || status === "progress") {
     return true;
   }
   return direction > 0 ? status === "below" : status === "above";

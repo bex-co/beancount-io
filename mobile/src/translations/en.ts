@@ -733,6 +733,7 @@ export const en = {
   budgetAboveTarget: "Above target",
   budgetBelowTarget: "Below target",
   budgetOnTarget: "On target",
+  budgetInProgress: "In progress",
   budgetHistoryCount: {
     one: "{{count}} entry",
     other: "{{count}} entries",

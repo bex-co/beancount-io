@@ -60,7 +60,7 @@ describe("useBudgetActuals before the current period is known", () => {
     ).toBe(true);
     expect(
       read("components", "budget-group-card.tsx").includes(
-        "selectBudgetCardStats(group,settled?series:[],today)",
+        "selectBudgetCardStats(group,settled?series:[],today,endsOn,)",
       ),
     ).toBe(true);
   });

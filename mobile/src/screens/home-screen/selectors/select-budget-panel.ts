@@ -17,7 +17,7 @@ import {
 import { decimalOf, negateDecimal } from "../../../common/decimal-number";
 import type {
   BudgetGroup,
-  VarianceStatus,
+  BudgetStatus,
 } from "../../budget-screen/selectors/budget-selectors";
 import { STATUS_LABEL_KEYS } from "../../budget-screen/selectors/budget-labels";
 import { selectBudgetCardStats } from "../../budget-screen/selectors/select-budget-card-stats";
@@ -62,8 +62,11 @@ export type BudgetPanelRow = {
   startsOn?: string;
   /** True when this budget is on the good side of its target. */
   favorable: boolean;
-  /** Where the actual stands against the target; null when not yet in effect. */
-  status: VarianceStatus | null;
+  /**
+   * Where the actual stands against the target, "progress" while the period
+   * runs and is not above it yet; null when not yet in effect.
+   */
+  status: BudgetStatus | null;
   /** An income target, to be reached, rather than a spending cap. */
   income: boolean;
   /** Activity in other currencies the actual leaves out (w21/709). */
@@ -75,7 +78,10 @@ export type BudgetPanelRow = {
 /**
  * @param asOf - Today. A period still in progress is judged against its full
  *   target, as the web dashboard does (w21/994), and one not begun has none,
- *   as the Budget screen does, so the row and the screen agree (w21/076).
+ *   as the Budget screen does, so the row and the screen agree (w21/076). It
+ *   reads "In progress" through its last day unless it is already above its
+ *   target, as both do (w23-routine/315). Without it the period is judged as
+ *   finished.
  */
 export function selectBudgetPanelRows(
   inputs: BudgetPanelInput[],
@@ -121,54 +127,25 @@ export function selectBudgetPanelRows(
     );
     const spent = stats.actual ?? 0;
     const noBudget = stats.budget <= 0;
-    // Whether the period has run its course. An income that arrives once (an
-    // unpaid salary) is behind its target for most of a month, which is no miss
-    // until the period is over (w21/377). Unknown when no day is given.
-    const over = asOf === undefined || periodEnd <= asOf;
-    if (stats.startsOn !== null) {
-      return {
-        over,
-        row: {
-          account: group.account,
-          shortAccount: dropRoot(group.account),
-          currency: group.currency,
-          scale,
-          budget: stats.budget,
-          actual: spent,
-          budgetExact: stats.budgetExact,
-          actualExact: stats.actualExact ?? "0",
-          progressPercent: 0,
-          noBudget,
-          favorable: true,
-          status: null,
-          income: direction === -1,
-          startsOn: stats.startsOn,
-          notInTotal: stats.notInTotal,
-          unjudged: false,
-        },
-      };
-    }
-
-    return {
-      over,
-      row: {
-        account: group.account,
-        shortAccount: dropRoot(group.account),
-        currency: group.currency,
-        scale,
-        budget: stats.budget,
-        actual: spent,
-        budgetExact: stats.budgetExact,
-        actualExact: stats.actualExact ?? "0",
-        progressPercent: stats.progressPercent ?? 0,
-        noBudget,
-        favorable: stats.favorable,
-        status: stats.status,
-        income: direction === -1,
-        notInTotal: stats.notInTotal,
-        unjudged: stats.unjudged,
-      },
+    const row: BudgetPanelRow = {
+      account: group.account,
+      shortAccount: dropRoot(group.account),
+      currency: group.currency,
+      scale,
+      budget: stats.budget,
+      actual: spent,
+      budgetExact: stats.budgetExact,
+      actualExact: stats.actualExact ?? "0",
+      progressPercent: stats.progressPercent ?? 0,
+      noBudget,
+      favorable: stats.favorable,
+      status: stats.status,
+      income: direction === -1,
+      notInTotal: stats.notInTotal,
+      unjudged: stats.unjudged,
     };
+    // Not yet in effect: no meter and no verdict (w21/101).
+    return stats.startsOn === null ? row : { ...row, startsOn: stats.startsOn };
   });
 
   // Most at risk first (w21/218). Utilization alone treated an income target
@@ -177,24 +154,18 @@ export function selectBudgetPanelRows(
   //  3. anything off its target the wrong way, the bigger miss first (an
   //     expense over its cap, an income target behind once its period is over);
   //  2. spending closest to its cap;
-  //  1.5 an income target behind with its period still running: it is not a
-  //     miss yet, so it never outranks an expense near its cap (w21/377);
+  //  1.5 an income target still in progress: it is not a miss yet, so it
+  //     never outranks an expense near its cap (w21/377);
   //  1. income that met or beat its target: nothing to act on;
   //  0. a budget not yet in effect.
   // Ties break on account so the order is stable between renders rather than
   // depending on query completion order.
-  const rank = ({
-    row,
-    over,
-  }: {
-    row: BudgetPanelRow;
-    over: boolean;
-  }): [number, number] =>
+  const rank = (row: BudgetPanelRow): [number, number] =>
     row.startsOn !== undefined
       ? [0, 0]
       : !row.favorable && row.noBudget && row.actual > 0
         ? [4, 0]
-        : !row.favorable && row.income && !over
+        : row.income && row.status === "progress"
           ? [1.5, Math.abs(row.progressPercent - 100)]
           : !row.favorable
             ? [3, Math.abs(row.progressPercent - 100)]
@@ -206,12 +177,9 @@ export function selectBudgetPanelRows(
       const [tierA, scoreA] = rank(a);
       const [tierB, scoreB] = rank(b);
       return (
-        tierB - tierA ||
-        scoreB - scoreA ||
-        a.row.account.localeCompare(b.row.account)
+        tierB - tierA || scoreB - scoreA || a.account.localeCompare(b.account)
       );
     })
-    .map(({ row }) => row)
     .slice(0, limit);
 }
 

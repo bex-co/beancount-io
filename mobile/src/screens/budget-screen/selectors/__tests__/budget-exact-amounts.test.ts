@@ -116,26 +116,29 @@ describe("a daily target a dollar from its actual", () => {
   });
 
   it("says the same on Home's row and in its spoken value", () => {
+    // Home reads today's period, still in progress (w23-routine/315), so the
+    // dollar that tells them apart is the one over: as doubles it was "On
+    // target", which reads In progress.
     const [row] = selectBudgetPanelRows(
       [
         {
-          group: daily("9007199254740993"),
-          actual: "9007199254740992",
+          group: daily("9007199254740992"),
+          actual: "9007199254740993",
           periodEnd: "2025-12-31",
         },
       ],
       3,
       "2025-12-31",
     );
-    expect(row.status).toBe("below");
+    expect(row.status).toBe("above");
     const spoken = budgetPanelRowAccessibilityValue(
       row,
       (key: string, options?: Record<string, string | number>) =>
         `${key}${options ? JSON.stringify(options) : ""}`,
     );
-    expect(spoken.includes('"actual":"$9,007,199,254,740,992.00"')).toBe(true);
-    expect(spoken.includes('"budget":"$9,007,199,254,740,993.00"')).toBe(true);
-    expect(spoken.includes("budgetBelowTarget")).toBe(true);
+    expect(spoken.includes('"actual":"$9,007,199,254,740,993.00"')).toBe(true);
+    expect(spoken.includes('"budget":"$9,007,199,254,740,992.00"')).toBe(true);
+    expect(spoken.includes("budgetAboveTarget")).toBe(true);
   });
 });
 

@@ -719,6 +719,7 @@ export const nl: Translations = {
   budgetAboveTarget: "Boven doel",
   budgetBelowTarget: "Onder doel",
   budgetOnTarget: "Op doel",
+  budgetInProgress: "Loopt",
   budgetHistoryCount: {
     one: "{{count}} regel",
     other: "{{count}} regels",

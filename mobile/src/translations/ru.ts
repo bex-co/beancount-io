@@ -729,6 +729,7 @@ export const ru: Translations = {
   budgetAboveTarget: "Выше цели",
   budgetBelowTarget: "Ниже цели",
   budgetOnTarget: "В цели",
+  budgetInProgress: "В процессе",
   budgetHistoryCount: {
     one: "{{count}} запись",
     few: "{{count}} записи",

@@ -4,12 +4,13 @@
  * the easiest part of budget to get subtly wrong (income budgets invert them).
  */
 import {
+  budgetPeriodInProgress,
   groupDirection,
   statusScale,
   isFavorableVariance,
   varianceStatus,
   type BudgetGroup,
-  type VarianceStatus,
+  type BudgetStatus,
 } from "./budget-selectors";
 import type { Holding } from "../../../common/balance-display";
 import {
@@ -51,7 +52,11 @@ export type BudgetCardStats = {
   budgetExact: string;
   actualExact: string | null;
   varianceExact: string | null;
-  status: VarianceStatus | null;
+  /**
+   * The verdict, or "progress" while the period runs and is not yet above
+   * target (w23-routine/315).
+   */
+  status: BudgetStatus | null;
   /** True when the variance falls on the good side for this budget's kind. */
   favorable: boolean;
   /** Spend as a percentage of budget, or null when there is nothing to divide by. */
@@ -74,20 +79,53 @@ export type BudgetCardStats = {
  * The status that stands with activity in other currencies left out of the
  * actual. A budget spending €250 beside $0.00 read a green "Below target"
  * (w21/709). "Above" stands while every such amount only adds to the actual,
- * "below" while every one only takes from it; anything else is not judged.
+ * "below" and "progress" (not above yet) while every one only takes from it;
+ * anything else is not judged.
  */
 export function standingStatus(
-  status: VarianceStatus,
+  status: BudgetStatus,
   notInTotal: readonly Holding[] = [],
-): VarianceStatus | null {
+): BudgetStatus | null {
   if (notInTotal.length === 0) return status;
   if (status === "above" && notInTotal.every((h) => h.number >= 0)) {
     return status;
   }
-  if (status === "below" && notInTotal.every((h) => h.number <= 0)) {
+  if (
+    (status === "below" || status === "progress") &&
+    notInTotal.every((h) => h.number <= 0)
+  ) {
     return status;
   }
   return null;
+}
+
+/**
+ * The status of a period, given its exact variance. A period still running
+ * gets no verdict until one is certain: spending already past the whole
+ * target is above it, and income already past it has met it; anything else
+ * is in progress, through the period's last day, as the dashboard reads it
+ * (w23-routine/315; the dashboard's 53bb67ac2).
+ */
+function periodStatus(
+  variance: string,
+  scale: number,
+  inProgress: boolean,
+): BudgetStatus {
+  const judged = varianceStatus(variance, scale);
+  return inProgress && judged !== "above" ? "progress" : judged;
+}
+
+/**
+ * The colour a card's meter and variance take: none while a period is in
+ * progress, as the dashboard mutes it, or while other currencies could turn
+ * the status around (w21/709).
+ */
+export function statusTone(stats: {
+  status: BudgetStatus | null;
+  favorable: boolean;
+  unjudged: boolean;
+}): boolean | null {
+  return stats.unjudged || stats.status === "progress" ? null : stats.favorable;
 }
 
 /** A point's actual and budget magnitude as exact decimals. */
@@ -139,7 +177,8 @@ function beforeFirstBudget(
  * `null` for a period that ended before the first budget directive: there was
  * no target to miss, yet its zero budget made any spending read as over, so a
  * new budget always looked behind on first view (w21/033). An explicit zero
- * budget is a target and is still judged.
+ * budget is a target and is still judged. A period still in progress is not,
+ * until it is above its target (w23-routine/315).
  */
 export function selectPointFavorability(
   series: BudgetSeriesPoint[],
@@ -147,6 +186,7 @@ export function selectPointFavorability(
   budgetHistory: readonly { date: string; amount?: string }[] = [],
   today?: string,
   currency?: string,
+  endsOn?: string,
 ): (boolean | null)[] {
   const firstBudget = firstBudgetDate(budgetHistory);
   const scale = statusScale(budgetHistory, currency);
@@ -154,10 +194,17 @@ export function selectPointFavorability(
     if (beforeFirstBudget(point, firstBudget, today)) return null;
     const { actual, budget } = exactFigures(point);
     const status = standingStatus(
-      varianceStatus(exactVariance(actual, budget), scale),
+      periodStatus(
+        exactVariance(actual, budget),
+        scale,
+        today !== undefined &&
+          budgetPeriodInProgress(point.date, today, endsOn),
+      ),
       point.notInTotal,
     );
-    return status === null ? null : isFavorableVariance(status, direction);
+    return status === null || status === "progress"
+      ? null
+      : isFavorableVariance(status, direction);
   });
 }
 
@@ -176,10 +223,17 @@ export function selectBudgetedPeriods(
   return series.map((point) => !beforeFirstBudget(point, firstBudget, today));
 }
 
+/**
+ * @param today - The day the latest period is judged on: one still running
+ *   then reads "progress" until it is above target. Without it every period
+ *   is judged as finished.
+ * @param endsOn - The close of the budget's account, which ends its period.
+ */
 export function selectBudgetCardStats(
   group: BudgetGroup,
   series: BudgetSeriesPoint[],
   today?: string,
+  endsOn?: string,
 ): BudgetCardStats {
   const direction = groupDirection(group);
   const latest = series.length > 0 ? series[series.length - 1] : null;
@@ -226,11 +280,13 @@ export function selectBudgetCardStats(
     actualExact === null ? null : exactVariance(actualExact, budgetExact);
   const variance = varianceExact === null ? null : Number(varianceExact);
   const judged =
-    varianceExact === null
+    varianceExact === null || latest === null
       ? null
-      : varianceStatus(
+      : periodStatus(
           varianceExact,
           statusScale(group.budgetHistory, group.currency),
+          today !== undefined &&
+            budgetPeriodInProgress(latest.date, today, endsOn),
         );
   const status = judged === null ? null : standingStatus(judged, notInTotal);
   const favorable =

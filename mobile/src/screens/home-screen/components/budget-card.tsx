@@ -23,6 +23,7 @@ import {
 import { AmountText, DashboardCard } from "@/components";
 import { FadeInView } from "@/components/crossfade";
 import { BudgetMeter } from "@/screens/budget-screen/components/budget-meter";
+import { statusTone } from "@/screens/budget-screen/selectors/select-budget-card-stats";
 import { notInTotalNotes } from "@/common/balance-display";
 import { useAccountCloseDates } from "@/common/hooks/use-account-close-dates";
 import { closedBefore } from "@/common/account-close-dates";
@@ -185,10 +186,8 @@ export function BudgetCard({
           {`${formatSignedMoneyWithCurrency(row.actualExact ?? row.actual, row.currency, false, row.scale)} / ${formatMoneyWithCurrency(row.budgetExact ?? row.budget, row.currency, row.scale)}`}
         </AmountText>
       </View>
-      <BudgetMeter
-        percent={row.progressPercent}
-        favorable={row.unjudged ? null : row.favorable}
-      />
+      {/* Neutral while the period is in progress, as on the Budget screen. */}
+      <BudgetMeter percent={row.progressPercent} favorable={statusTone(row)} />
       {notInTotalNotes(row.notInTotal, t).map((note) => (
         <Text key={`${note}-${fontScale}`} style={styles.notInTotal}>
           {note}

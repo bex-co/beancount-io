@@ -735,6 +735,7 @@ export const sk: Translations = {
   budgetAboveTarget: "Nad cieľom",
   budgetBelowTarget: "Pod cieľom",
   budgetOnTarget: "V cieli",
+  budgetInProgress: "Prebieha",
   budgetHistoryCount: {
     one: "{{count}} záznam",
     few: "{{count}} záznamy",

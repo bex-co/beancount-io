@@ -727,6 +727,7 @@ export const uk: Translations = {
   budgetAboveTarget: "Вище цілі",
   budgetBelowTarget: "Нижче цілі",
   budgetOnTarget: "В цілі",
+  budgetInProgress: "Триває",
   budgetHistoryCount: {
     one: "{{count}} запис",
     few: "{{count}} записи",

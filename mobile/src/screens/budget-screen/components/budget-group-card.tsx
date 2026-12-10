@@ -21,6 +21,7 @@ import { useThemeStyle } from "@/common/hooks/use-theme-style";
 import { useTranslations } from "@/common/hooks/use-translations";
 import {
   formatMoneyWithCurrency,
+  formatPercentWhole,
   formatSignedMoneyWithCurrency,
 } from "@/common/number-utils";
 import { AmountText, DashboardCard, StaleDataBanner } from "@/components";
@@ -42,6 +43,7 @@ import {
   selectBudgetCardStats,
   selectBudgetedPeriods,
   selectPointFavorability,
+  statusTone,
 } from "@/screens/budget-screen/selectors/select-budget-card-stats";
 import {
   budgetChartSummary,
@@ -169,8 +171,21 @@ const getStyles = (theme: ColorTheme) =>
       color: theme.text01,
     },
     progressWrap: {
+      flexDirection: "row",
+      alignItems: "center",
       paddingHorizontal: gutter,
       marginBottom: space.md,
+    },
+    meter: {
+      flex: 1,
+    },
+    // The share of target, written beside the meter as the dashboard writes
+    // it: "In progress" reads with how far along it is (w23-routine/315).
+    percent: {
+      flexShrink: 0,
+      marginStart: space.sm,
+      fontSize: fontSizes.xs,
+      color: theme.black80,
     },
     notInTotal: {
       fontSize: fontSizes.xs,
@@ -239,13 +254,21 @@ export function BudgetGroupCard({
 
   // While the current period's read is pending or failed there is nothing to
   // judge: the budget alone, never a $0 actual and a green "Below target".
-  const stats = selectBudgetCardStats(group, settled ? series : [], today);
+  // The period still running reads "In progress" until it is above target,
+  // as on the dashboard (w23-routine/315).
+  const stats = selectBudgetCardStats(
+    group,
+    settled ? series : [],
+    today,
+    endsOn,
+  );
   const favorables = selectPointFavorability(
     series,
     direction,
     group.budgetHistory,
     today,
     group.currency,
+    endsOn,
   );
 
   // One object so the chart and its spoken summary can never describe different
@@ -281,12 +304,11 @@ export function BudgetGroupCard({
     formatMoneyWithCurrency(value, currency, scale);
 
   // Spending in another currency could turn the status around: none is
-  // given, and the variance and meter read neutral (w21/709).
-  const statusColor = stats.unjudged
-    ? theme.text01
-    : stats.favorable
-      ? theme.successText
-      : theme.errorText;
+  // given, and the variance and meter read neutral (w21/709), as they do
+  // while the period is in progress.
+  const tone = statusTone(stats);
+  const statusColor =
+    tone === null ? theme.text01 : tone ? theme.successText : theme.errorText;
   const [notInTotalNote] = notInTotalNotes(stats.notInTotal, t);
 
   return (
@@ -347,7 +369,12 @@ export function BudgetGroupCard({
             </View>
           )}
           {stats.status !== null && (
-            <View style={[styles.statusBadge, { borderColor: statusColor }]}>
+            <View
+              style={[
+                styles.statusBadge,
+                { borderColor: tone === null ? theme.black60 : statusColor },
+              ]}
+            >
               <Text key={`status-${fontScale}`} style={styles.statusText}>
                 {t(STATUS_LABEL_KEYS[stats.status])}
               </Text>
@@ -399,10 +426,14 @@ export function BudgetGroupCard({
 
       {stats.progressPercent !== null && (
         <View style={styles.progressWrap}>
-          <BudgetMeter
-            percent={stats.progressPercent}
-            favorable={stats.unjudged ? null : stats.favorable}
-          />
+          <View style={styles.meter}>
+            <BudgetMeter percent={stats.progressPercent} favorable={tone} />
+          </View>
+          {stats.budget > 0 && (
+            <Text key={`percent-${fontScale}`} style={styles.percent}>
+              {formatPercentWhole(stats.progressPercent)}
+            </Text>
+          )}
         </View>
       )}
       {notInTotalNote !== undefined && (

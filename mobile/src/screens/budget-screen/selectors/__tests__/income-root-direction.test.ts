@@ -28,7 +28,11 @@ function target(account: string, date: string, number: string): BudgetEntry {
 const groupOf = (entries: BudgetEntry[], incomeRoot?: string) =>
   groupBudgetEntries(entries, "2026-01-31", incomeRoot)[0];
 
-/** January as the Home panel reads it: 4,000.00 earned (income is negative). */
+/**
+ * January as the Home panel reads it once the month is over, so its verdict is
+ * final: 4,000.00 earned (income is negative). On the 31st it is still in
+ * progress (w23-routine/315).
+ */
 const january = (entries: BudgetEntry[], incomeRoot = "Income") =>
   selectBudgetPanelRows(
     [
@@ -39,7 +43,7 @@ const january = (entries: BudgetEntry[], incomeRoot = "Income") =>
       },
     ],
     3,
-    "2026-01-31",
+    "2026-02-01",
   )[0];
 
 describe("a budget on the income root", () => {

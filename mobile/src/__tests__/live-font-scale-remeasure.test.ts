@@ -6682,6 +6682,7 @@ describe("BudgetGroupCard live font-scale remeasurement", () => {
         selectBudgetCardStats: () => statsState,
         selectBudgetedPeriods: () => [true],
         selectPointFavorability: () => [true],
+        statusTone: (stats: { favorable: boolean }) => stats.favorable,
       },
       "@/screens/budget-screen/selectors/budget-labels": {
         budgetChartSummary: () => "chart summary",
@@ -7031,9 +7032,10 @@ const KEYED_TEXTS: [string, string[]][] = [
   ],
   // A Budget card: the account title (keyed since w21/027), the Update Budget
   // action, the interval and currency chips, the starts-on and status chips,
-  // the Budget / Actual / Variance labels (w22/018), and the multi-currency
-  // omission note and actuals load-failure message (w23-routine/273). Their
-  // amounts are AmountText, keyed itself.
+  // the Budget / Actual / Variance labels (w22/018), the meter's percent
+  // (w23-routine/315), and the multi-currency omission note and actuals
+  // load-failure message (w23-routine/273). Their amounts are AmountText,
+  // keyed itself.
   [
     "screens/budget-screen/components/budget-group-card.tsx",
     [
@@ -7046,6 +7048,7 @@ const KEYED_TEXTS: [string, string[]][] = [
       "{styles.statLabel}",
       "{styles.statLabel}",
       "{styles.statLabel}",
+      "{styles.percent}",
       "{styles.notInTotal}",
       "{styles.errorText}",
     ],

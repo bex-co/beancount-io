@@ -81,7 +81,8 @@ describe("a budget in a fractional commodity", () => {
       "2026-10-21",
     );
     expect(row!.noBudget).toBe(false);
-    expect(row!.status).toBe("below");
+    // Judged, not "Starts …": in progress below its 0.003 BTC (w23-routine/315).
+    expect(row!.status).toBe("progress");
     expect(row!.scale).toBe(3);
   });
 });

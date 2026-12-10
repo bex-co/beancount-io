@@ -371,7 +371,8 @@ describe("the Home panel against the Budget screen", () => {
 });
 
 // w21/218: the panel announced a beaten income target as "Below target" and
-// ranked it as the budget most at risk.
+// ranked it as the budget most at risk. October is read once it is over: on
+// its last day it is still in progress (w23-routine/315).
 describe("the Home panel's status wording and ranking", () => {
   const t = (key: string) => key;
   const today = "2026-10-21";
@@ -383,7 +384,7 @@ describe("the Home panel's status wording and ranking", () => {
     account: string,
     amount: string,
     actual: number,
-    asOf = "2026-10-31",
+    asOf = "2026-11-01",
   ) => {
     const [row] = selectBudgetPanelRows(
       [entry(account, amount, actual)],
@@ -407,6 +408,12 @@ describe("the Home panel's status wording and ranking", () => {
     expect(
       speak("Income:Salary", "-1000 USD", -400).endsWith("budgetBelowTarget"),
     ).toBe(true);
+    // Not yet, on the month's last day.
+    expect(
+      speak("Income:Salary", "-1000 USD", -400, "2026-10-31").endsWith(
+        "budgetInProgress",
+      ),
+    ).toBe(true);
   });
 
   it("says on target when spending matches the cap exactly", () => {
@@ -427,7 +434,7 @@ describe("the Home panel's status wording and ranking", () => {
         entry("Income:Freelance", "-1000 USD", -100),
       ],
       5,
-      "2026-10-31",
+      "2026-11-01",
     );
     expect(rows.map((row) => row.shortAccount)).toEqual([
       "Freelance", // 90 points short of its target
@@ -478,8 +485,11 @@ describe("an income target behind mid-period", () => {
     expect(names.length).toBe(3);
   });
 
-  it("is a miss once its period is over", () => {
-    expect(rows("2025-01-31")[0]).toBe("Salary");
+  it("is a miss once its period is over, not on its last day", () => {
+    // In progress through January 31, as the dashboard reads it (w5/1510,
+    // w23-routine/315).
+    expect(rows("2025-01-31").includes("Salary")).toBe(false);
+    expect(rows("2025-02-01")[0]).toBe("Salary");
     expect(rows("2025-02-02")[0]).toBe("Salary");
   });
 

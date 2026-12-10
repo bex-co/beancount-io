@@ -648,6 +648,7 @@ export const zh: Translations = {
   budgetAboveTarget: "高于目标",
   budgetBelowTarget: "低于目标",
   budgetOnTarget: "符合目标",
+  budgetInProgress: "进行中",
   budgetHistoryCount: {
     other: "{{count}} 条记录",
   },
