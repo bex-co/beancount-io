@@ -18,6 +18,7 @@ import { GetLedgerCommoditiesDocument } from "@/graphql/definitions";
 import type { CommodityPairWithPrices } from "@/graphql/definitions";
 import { CHART_PALETTE, opacity } from "@/common/lib/chart/color";
 import { formatDateISO } from "@/common/lib/format/format-date-iso";
+import { getErrorMessageKey } from "@/common/lib/errors/error-message";
 import {
   calendarTimeAxis,
   ledgerDateToUtcMs,
@@ -322,7 +323,11 @@ export default function LedgerCommoditiesPage() {
             ))}
           </div>
         }
-        errorMessage={t("page.commodities.failedToLoadCommodities")}
+        errorMessage={(failure) =>
+          getErrorMessageKey(failure) === "common.errors.internal"
+            ? t("page.commodities.failedToLoadCommodities")
+            : undefined
+        }
         isEmpty={(c) => c.length === 0}
         emptySlot={
           <EmptyState

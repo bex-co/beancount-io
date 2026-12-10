@@ -17,10 +17,10 @@ interface QueryViewProps<T> {
    */
   loadingSlot?: ReactNode;
   /**
-   * Explicit error message override. When omitted, the error object itself is
-   * mapped to a localized, user-safe message (never the raw error.message).
+   * A function can override the message for the error shown during retry.
+   * Without an override, the error maps to a localized, user-safe message.
    */
-  errorMessage?: string;
+  errorMessage?: string | ((error: Error) => string | undefined);
   /** Draw the error without its own card, inside the page's. */
   errorFramed?: boolean;
   /**
@@ -65,7 +65,11 @@ export function QueryView<T>({
   if (failure) {
     return (
       <ReportErrorState
-        message={errorMessage}
+        message={
+          typeof errorMessage === "function"
+            ? errorMessage(failure)
+            : errorMessage
+        }
         error={failure}
         onRetry={onRetry && retry}
         retrying={retrying}
