@@ -1,6 +1,6 @@
 # w0 · m15 — A multi-currency ledger's converted statements and Holdings read true
 
-**Worker:** worker1 **Goal:** a ledger that holds more than one currency or a finely divided token reads true on the statements and Holdings: Cash Flow never explains a currency exchange as rounding, a conversion that names a unit keeps that unit's recorded digits, and one price directive no longer sets the decimal places of a whole value column. **Status:** in-progress (t001–t003, t005–t007 done)
+**Worker:** worker1 **Goal:** a ledger that holds more than one currency or a finely divided token reads true on the statements and Holdings: Cash Flow never explains a currency exchange as rounding, a conversion that names a unit keeps that unit's recorded digits, and one price directive no longer sets the decimal places of a whole value column. **Status:** blocked (t001–t003, t005–t007 done; t004 and t008 wait on the production dashboard deploy)
 
 ## Tasks (in order)
 
@@ -9,11 +9,24 @@
 | [t001](./done/t001.md) | Cash Flow names a currency exchange as an exchange under a Time filter, not as rounding (w5/1521) — **DONE** | 60m | — |
 | [t002](./done/t002.md) | A conversion that names a unit keeps that unit's recorded digits on the statements (w5/1579) — **DONE** | 40m | — |
 | [t003](./done/t003.md) | Holdings value columns take their decimal places from amounts, never from price rates (w5/1580) — **DONE** | 40m | t002 |
-| [t004](./t004.md) | Production check after the dashboard deploy | 20m | t001, t002, t003 |
+| [t004](./t004.md) | Production check after the dashboard deploy — **blocked** | 20m | t001, t002, t003 |
 | [t005](./done/t005.md) | Adoption surface — **DONE** | 15m | t001, t002, t003 |
 | [t006](./done/t006.md) | Simplify — **DONE** | 20m | t005 |
 | [t007](./done/t007.md) | Test coverage — **DONE** | 30m | t005 |
-| [t008](./t008.md) | Closeout | 15m | t004, t007 |
+| [t008](./t008.md) | Closeout — **blocked** | 15m | t004, t007 |
+
+## Blocked
+
+**Blocked 2026-12-09.** Every implementation and closing task that can run here is done. What is left is the production check, t004, and the Closeout, t008, which depends on it.
+
+- **Blocker:** production does not carry the change, and production does not deploy from `main` automatically. Every bullet of the definition of done is checked on production. Production's last deploy (2026-12-09) was built at `f29e9e737` (dashboard `main-DsQ1_c9E.js`), before this milestone's commit.
+- **Landed on `main`:** `130138981` (dashboard; t001–t003 and the closing tasks t005–t007).
+  - Cash Flow follows `bea report cash-flow`'s rule (w1/357, w5/1068): at cost the page also reads the period's priced transactions, reads a priced non-cash posting at its weight, and refuses a priced exchange of cash, naming it. The clamp's conversions entry is no longer a row nor part of an interval's conservation, so the Rounding Residual holds only tolerated cost rounding. New refusal copy in 15 locales.
+  - A conversion that names a unit without ISO minor units is bounded at no fewer places than the ledger records it with, on the account lists, Period data, Trial Balance lines, Markdown and print.
+  - Holdings value columns take their places from posting units only, never from a price directive or a per-unit cost (`cost_places` dropped; see [t003](./done/t003.md)).
+  - Model and rendered tests cover each bullet and fail on the pre-change code. Checked locally without production: the ledger service run on [source-w5-1521.md](./source-w5-1521.md)'s ledger, its interval and journal payloads through the new model, agree with `bea report cash-flow` on the same file for `2025-06`, `2025-03`, `2025-Q1`, `2025` and no filter; production payloads for `open_ledger/example` keep w5/1258's figures (`?time=2016` Rounding −0.02 and 2016-12 5,043.36, `?time=2017-Q2` Investing −10,799.94). The page itself was not driven in a browser against these ledgers.
+- **Unblock:** the owner deploys the dashboard from `main` at or after `130138981`. **Who can clear it:** the owner, who runs production deploys.
+- **Next step once deployed:** run t004 as written. Check that the served dashboard carries "exchanged cash for another currency at a price", then run each definition-of-done bullet at 1440×1000 and 390×844 on a QA-owned disposable ledger with the source notes' fixtures appended and restored byte for byte, and on `open_ledger/example`. Compare Cash Flow with `bea report cash-flow` on the same file. Record the evidence in t004, then run t008.
 
 ## Definition of done
 
