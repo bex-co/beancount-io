@@ -1613,5 +1613,11 @@ describe("HierarchyListCard landmarks (w5/1240)", () => {
     expect(cards[0]).toContainElement(scroller);
     await user.tab();
     expect(scroller).toHaveFocus();
+
+    const rules = parseRules(await compileAppCss([...scroller.classList]));
+    expect(rules.get("focus-visible:ring-inset") ?? "").toContain(
+      "--tw-ring-inset: inset;",
+    );
+    expect(rules.get("focus-visible:ring-2") ?? "").toContain("box-shadow:");
   });
 });

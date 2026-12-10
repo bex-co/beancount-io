@@ -590,7 +590,7 @@ export function HierarchyList({
           tabIndex={0}
           aria-label={tableLabel}
           aria-labelledby={ariaLabelledBy}
-          className={`@container hierarchy-scroll overflow-x-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${className || ""}`}
+          className={`@container hierarchy-scroll overflow-x-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${className || ""}`}
           style={{
             scrollbarWidth: "thin",
             scrollbarColor:
