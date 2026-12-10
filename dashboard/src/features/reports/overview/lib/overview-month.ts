@@ -1,4 +1,4 @@
-import { readTimeFilter } from "./relative-time-filter";
+import { readTimeFilter } from "@/common/lib/fava-options/time-filter";
 import type { FiscalYearEnd } from "@/common/lib/fava-options/fiscal-year";
 import {
   type IntervalDataSeries,

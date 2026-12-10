@@ -15,9 +15,11 @@ import {
 // feature shares; the Overview's modules keep importing them from here.
 export { type CurrencyAmount, prioritizeCurrency };
 import { formatLedgerDate } from "@/common/lib/format/ledger-date";
-import { parseConcreteTimeFilter } from "@/features/reports/export/reporting-period";
+import {
+  parseConcreteTimeFilter,
+  readTimeFilter,
+} from "@/common/lib/fava-options/time-filter";
 import type { FiscalYearEnd } from "@/common/lib/fava-options/fiscal-year";
-import { readTimeFilter } from "./relative-time-filter";
 import {
   balanceToAmounts,
   chooseDisplayUnit,

@@ -1,9 +1,7 @@
+import { parseConcreteTimeFilter } from "@/common/lib/fava-options/time-filter";
 import { describe, expect, it } from "vitest";
 import type { ChartInterval } from "@/common/types/chart";
-import {
-  parseConcreteTimeFilter,
-  resolveReportingPeriod,
-} from "../reporting-period";
+import { resolveReportingPeriod } from "../reporting-period";
 
 describe("statement reporting period", () => {
   it("resolves concrete Fava time-filter forms to inclusive dates", () => {

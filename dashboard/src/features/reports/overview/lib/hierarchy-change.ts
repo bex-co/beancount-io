@@ -2,7 +2,7 @@ import {
   negateDecimalNumber,
   sumDecimalNumbers,
 } from "@/common/lib/beancount/decimal-number";
-import { parseConcreteTimeFilter } from "@/features/reports/export/reporting-period";
+import { parseConcreteTimeFilter } from "@/common/lib/fava-options/time-filter";
 import type { SerializableTreeNode } from "@/graphql/definitions";
 import { toExactAmount } from "./unit-amounts";
 

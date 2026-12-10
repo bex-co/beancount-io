@@ -1,7 +1,7 @@
 import type { SerializableTreeNode } from "@/graphql/definitions";
 import type { FiscalYearEnd } from "@/common/lib/fava-options/fiscal-year";
 import { isZeroStatementAmount } from "@/features/reports/export/presentation";
-import { parseConcreteTimeFilter } from "@/features/reports/export/reporting-period";
+import { parseConcreteTimeFilter } from "@/common/lib/fava-options/time-filter";
 
 /**
  * Checks if all values in an object are empty or zero

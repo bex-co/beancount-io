@@ -10,6 +10,7 @@ import type { ECharts } from "echarts/core";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useTranslations } from "@/common/hooks/use-translations";
+import type { FiscalYearEnd } from "@/common/lib/fava-options/fiscal-year";
 import { ThemeProvider } from "@/common/providers/theme-provider";
 import CommoditiesPage from "../index";
 
@@ -20,6 +21,8 @@ import CommoditiesPage from "../index";
  * layout run; jsdom cannot paint, so the chart renders SVG.
  */
 const charts = vi.hoisted(() => [] as ECharts[]);
+let timeFilter: string | undefined;
+let fiscalYearEnd: FiscalYearEnd | undefined;
 vi.mock("@/common/components/react-echarts/runtime", async () => {
   const runtime = await vi.importActual<
     typeof import("@/common/components/react-echarts/runtime")
@@ -56,6 +59,12 @@ vi.mock("@/common/hooks/use-ledger", () => ({
 }));
 vi.mock("@/common/hooks/use-ledger-permission", () => ({
   useLedgerPermission: () => ({ canWrite: false }),
+}));
+vi.mock("@/common/hooks/use-ledger-search-params", () => ({
+  useLedgerSearchParams: () => ({ searchParams: { time: timeFilter } }),
+}));
+vi.mock("@/common/hooks/use-fiscal-year-end", () => ({
+  useFiscalYearEnd: () => fiscalYearEnd,
 }));
 vi.mock("@/common/components/related-links", () => ({
   RelatedLinks: () => null,
@@ -180,6 +189,8 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   charts.length = 0;
+  timeFilter = undefined;
+  fiscalYearEnd = undefined;
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -416,6 +427,56 @@ describe("The newest commodity price (w5/1502)", () => {
       plotted[3][0],
     );
   });
+
+  it.each(["2016", "year-11"])(
+    "limits the newest price to the padded end of %s",
+    async (time) => {
+      vi.setSystemTime(new Date(2027, 5, 15, 12));
+      timeFilter = time;
+      renderPage(
+        ["200.00", "225.00", "252.86"],
+        ["2016-01-08", "2016-06-03", "2016-12-30"],
+      );
+      const instance = await chart();
+      const [, axisEnd] = model(instance)
+        .getComponent("xAxis", 0)
+        .axis.scale.getExtent();
+      expect(axisEnd).toBeGreaterThanOrEqual(Date.parse("2016-12-31"));
+      expect(axisEnd).toBeLessThanOrEqual(Date.parse("2017-01-31"));
+      const [first, , newest, end] = points(instance);
+      expect((end[0] - newest[0]) / (end[0] - first[0])).toBeGreaterThanOrEqual(
+        0.05,
+      );
+      expect(tooltips(instance)(3)).toBe("2016-12-30<br/>QAMICRO/USD: 252.86");
+      expect(
+        screen.getByText("Price history with 3 data points"),
+      ).toBeDefined();
+    },
+  );
+
+  it("holds through the fiscal year end when there is already room for its level", async () => {
+    vi.setSystemTime(new Date(2027, 5, 15, 12));
+    timeFilter = "FY2016";
+    fiscalYearEnd = { month: 6, day: 30 };
+    renderPage(["200.00", "225.00"], ["2015-08-01", "2016-02-05"]);
+    const [, axisEnd] = model(await chart())
+      .getComponent("xAxis", 0)
+      .axis.scale.getExtent();
+    expect(axisEnd).toBe(Date.parse("2016-06-30"));
+  });
+
+  it.each(["2015 - 2030", "unrecognized"])(
+    "holds through today with %s",
+    async (time) => {
+      vi.setSystemTime(new Date(2027, 5, 15, 12));
+      timeFilter = time;
+      renderPage(["200.00", "225.00"], ["2015-08-01", "2016-02-05"]);
+      const [, axisEnd] = model(await chart())
+        .getComponent("xAxis", 0)
+        .axis.scale.getExtent();
+      expect(axisEnd).toBe(Date.parse("2027-06-15"));
+    },
+  );
 });
 
 /**

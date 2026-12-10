@@ -32,6 +32,8 @@ import { QueryView } from "@/common/components/query-view";
 import { useLedger } from "@/common/hooks/use-ledger";
 import { useLedgerPermission } from "@/common/hooks/use-ledger-permission";
 import { useLedgerSearchParams } from "@/common/hooks/use-ledger-search-params";
+import { useFiscalYearEnd } from "@/common/hooks/use-fiscal-year-end";
+import { readTimeFilter } from "@/common/lib/fava-options/time-filter";
 import { Skeleton } from "@/common/components/ui/skeleton";
 import { buildCommodityChartLabels } from "./build-commodity-chart-labels";
 import { CommodityPriceHistory } from "./commodity-price-history";
@@ -41,7 +43,7 @@ import { ManagedPriceSources } from "./managed-price-sources";
 /** Room above and below a price line, as a share of its range. */
 const PRICE_AXIS_GAP = 0.1;
 
-/** Share of the padded plot occupied by a price dated today or later. */
+/** Minimum share of the padded plot occupied by the newest price's level. */
 const MINIMUM_HELD_SHARE = 0.05;
 
 /**
@@ -73,7 +75,13 @@ function priceAxisEnds(values: readonly number[]): {
  * Commodity chart component
  * Displays a line chart for a single commodity pair
  */
-function CommodityChart({ commodity }: { commodity: CommodityPairWithPrices }) {
+function CommodityChart({
+  commodity,
+  priceWindowEnd,
+}: {
+  commodity: CommodityPairWithPrices;
+  priceWindowEnd: number | null;
+}) {
   const { language } = useTranslations().i18n;
   const isDark = useIsDarkTheme();
   const { chartData, formatTooltip, formatAxisTick } =
@@ -102,10 +110,12 @@ function CommodityChart({ commodity }: { commodity: CommodityPairWithPrices }) {
       1,
       Math.ceil((spanDays * MINIMUM_HELD_SHARE) / (1 - MINIMUM_HELD_SHARE)),
     );
-    heldUntil =
-      today > lastPrice[0]
-        ? today
-        : lastPrice[0] + paddingDays * timeAxis.minInterval;
+    const paddedEnd = lastPrice[0] + paddingDays * timeAxis.minInterval;
+    if (priceWindowEnd !== null && priceWindowEnd < today) {
+      heldUntil = Math.max(priceWindowEnd, paddedEnd);
+    } else {
+      heldUntil = today > lastPrice[0] ? today : paddedEnd;
+    }
   }
   const shownPrices =
     lastPrice && heldUntil !== undefined
@@ -240,6 +250,11 @@ export default function LedgerCommoditiesPage() {
   const { canWrite } = useLedgerPermission();
   // The header's Time field: prices narrow by date only (w3-routine/m69).
   const { time } = useLedgerSearchParams().searchParams;
+  const fiscalYearEnd = useFiscalYearEnd();
+  const endDate = time
+    ? readTimeFilter(time, fiscalYearEnd)?.endDate
+    : undefined;
+  const priceWindowEnd = endDate ? ledgerDateToUtcMs(endDate) : null;
   // One set of variables for this read and the managed-price reload, so the
   // reload refreshes the cache entry the charts show.
   const chartVariables = { ledgerId, time };
@@ -342,7 +357,10 @@ export default function LedgerCommoditiesPage() {
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <CommodityChart commodity={commodity} />
+                  <CommodityChart
+                    commodity={commodity}
+                    priceWindowEnd={priceWindowEnd}
+                  />
                   <CommodityPriceHistory
                     commodity={commodity}
                     open={openPairs.has(pairKey(commodity))}

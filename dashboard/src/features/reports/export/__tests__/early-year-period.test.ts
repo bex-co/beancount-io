@@ -1,3 +1,4 @@
+import { parseConcreteTimeFilter } from "@/common/lib/fava-options/time-filter";
 import { describe, expect, it } from "vitest";
 import type { SerializableTreeNode } from "@/graphql/definitions";
 import { buildStatementFilename, statementToCSV } from "../csv";
@@ -6,10 +7,7 @@ import {
   buildBalanceSheetDocument,
   buildProfitAndLossDocument,
 } from "../model";
-import {
-  parseConcreteTimeFilter,
-  resolveReportingPeriod,
-} from "../reporting-period";
+import { resolveReportingPeriod } from "../reporting-period";
 
 /** Years below 100 are real calendar years, not 1900–1999 (w4/283). */
 describe("early-year statement periods", () => {

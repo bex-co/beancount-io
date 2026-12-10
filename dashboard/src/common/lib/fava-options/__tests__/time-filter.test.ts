@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { resolveRelativeTimeFilter } from "../relative-time-filter";
+import { resolveRelativeTimeFilter } from "../time-filter";
 
 /**
  * Each relative word, as the ledger service's date grammar reads it on a
