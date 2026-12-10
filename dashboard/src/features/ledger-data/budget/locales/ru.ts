@@ -111,6 +111,16 @@ const ruBudget: Record<string, TranslationEntry> = {
     description:
       "Cadence phrase inside the delete-budget confirmation sentence",
   },
+  "page.budget.budgetDeleteIntervalFiscalYear": {
+    message: "привязанную к финансовому году",
+    description:
+      "Cadence phrase inside the delete-budget confirmation sentence",
+  },
+  "page.budget.budgetDeleteIntervalFiscalQuarter": {
+    message: "привязанную к финансовому кварталу",
+    description:
+      "Cadence phrase inside the delete-budget confirmation sentence",
+  },
   "page.budget.budgetDeleteTitle": {
     message: "Удалить бюджет",
     description: "Dialog title for deleting a budget",

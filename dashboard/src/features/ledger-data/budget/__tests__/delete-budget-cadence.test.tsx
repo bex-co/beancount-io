@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { SupportedLanguage } from "@/i18n/config";
 import { createLocalization } from "@/i18n/init";
 import { LocalizationProvider } from "@/i18n/provider";
+import type { FiscalYearEnd } from "@/common/lib/fava-options/fiscal-year";
 import { BudgetHistoryTable } from "../budget-history-table";
 import { DeleteBudgetDialog } from "../delete-budget-dialog";
 import type { BudgetGroup } from "../types";
@@ -26,7 +27,11 @@ vi.mock("@/common/hooks/use-ledger-permission", () => ({
   useLedgerPermission: () => ({ canWrite: true }),
 }));
 
-async function renderDialog(language: SupportedLanguage, interval: string) {
+async function renderDialog(
+  language: SupportedLanguage,
+  interval: string,
+  fiscalYearEnd?: FiscalYearEnd,
+) {
   const localization = createLocalization();
   await localization.changeLanguage(language);
   const entry = {
@@ -49,11 +54,13 @@ async function renderDialog(language: SupportedLanguage, interval: string) {
         <BudgetHistoryTable
           group={group}
           ariaLabelledBy="budget-history"
+          fiscalYearEnd={fiscalYearEnd}
           onDelete={setTarget}
         />
         <DeleteBudgetDialog
           target={target}
           ledgerId="qa/books"
+          fiscalYearEnd={fiscalYearEnd}
           onOpenChange={() => setTarget(null)}
           onSuccess={vi.fn()}
         />
@@ -79,6 +86,65 @@ async function renderDialog(language: SupportedLanguage, interval: string) {
 }
 
 describe("DeleteBudgetDialog cadence language (w4/1081)", () => {
+  it.each([
+    ["en", "fiscal_year", "fiscal-year budget directive", "Per fiscal year"],
+    [
+      "en",
+      "fiscal_quarter",
+      "fiscal-quarter budget directive",
+      "Per fiscal quarter",
+    ],
+    [
+      "de",
+      "fiscal_year",
+      "geschäftsjahresbezogene Budgetrichtlinie",
+      "Pro Geschäftsjahr",
+    ],
+    [
+      "de",
+      "fiscal_quarter",
+      "geschäftsquartalsbezogene Budgetrichtlinie",
+      "Pro Geschäftsquartal",
+    ],
+    [
+      "fa",
+      "fiscal_year",
+      "دستورالعمل بودجه بر اساس سال مالی",
+      "بر اساس سال مالی",
+    ],
+    [
+      "fa",
+      "fiscal_quarter",
+      "دستورالعمل بودجه بر اساس فصل مالی",
+      "بر اساس فصل مالی",
+    ],
+  ] as const)(
+    "uses the localized %s confirmation for %s",
+    async (language, interval, phrase, label) => {
+      const { question, deleteName, amount } = await renderDialog(
+        language,
+        interval,
+        { month: 6, day: 30 },
+      );
+      expect(question).toContain(phrase);
+      expect(question).toContain(amount);
+      expect(question).not.toContain("fiscal_");
+      expect(deleteName).toContain(label);
+    },
+  );
+
+  it.each([
+    ["fiscal_year", 12, 31],
+    ["fiscal_quarter", 4, 5],
+    ["unrecognized", 6, 30],
+  ] as const)(
+    "preserves the stored %s token when unavailable",
+    async (interval, month, day) => {
+      const { question } = await renderDialog("en", interval, { month, day });
+      expect(question).toContain(`Delete the ${interval} budget directive`);
+    },
+  );
+
   it.each([
     ["Daily", "tägliche"],
     ["Weekly", "wöchentliche"],

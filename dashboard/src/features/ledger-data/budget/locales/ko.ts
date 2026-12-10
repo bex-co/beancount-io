@@ -111,6 +111,16 @@ const koBudget: Record<string, TranslationEntry> = {
     description:
       "Cadence phrase inside the delete-budget confirmation sentence",
   },
+  "page.budget.budgetDeleteIntervalFiscalYear": {
+    message: "회계연도별",
+    description:
+      "Cadence phrase inside the delete-budget confirmation sentence",
+  },
+  "page.budget.budgetDeleteIntervalFiscalQuarter": {
+    message: "회계분기별",
+    description:
+      "Cadence phrase inside the delete-budget confirmation sentence",
+  },
   "page.budget.budgetDeleteTitle": {
     message: "예산 삭제",
     description: "Dialog title for deleting a budget",

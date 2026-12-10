@@ -111,6 +111,16 @@ const faBudget: Record<string, TranslationEntry> = {
     description:
       "Cadence phrase inside the delete-budget confirmation sentence",
   },
+  "page.budget.budgetDeleteIntervalFiscalYear": {
+    message: "بر اساس سال مالی",
+    description:
+      "Cadence phrase inside the delete-budget confirmation sentence",
+  },
+  "page.budget.budgetDeleteIntervalFiscalQuarter": {
+    message: "بر اساس فصل مالی",
+    description:
+      "Cadence phrase inside the delete-budget confirmation sentence",
+  },
   "page.budget.budgetDeleteTitle": {
     message: "حذف بودجه",
     description: "Dialog title for deleting a budget",

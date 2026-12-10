@@ -111,6 +111,16 @@ const skBudget: Record<string, TranslationEntry> = {
     description:
       "Cadence phrase inside the delete-budget confirmation sentence",
   },
+  "page.budget.budgetDeleteIntervalFiscalYear": {
+    message: "fiškálnu ročnú",
+    description:
+      "Cadence phrase inside the delete-budget confirmation sentence",
+  },
+  "page.budget.budgetDeleteIntervalFiscalQuarter": {
+    message: "fiškálnu štvrťročnú",
+    description:
+      "Cadence phrase inside the delete-budget confirmation sentence",
+  },
   "page.budget.budgetDeleteTitle": {
     message: "Odstrániť rozpočet",
     description: "Dialog title for deleting a budget",

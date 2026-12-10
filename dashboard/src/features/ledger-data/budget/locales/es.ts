@@ -111,6 +111,16 @@ const esBudget: Record<string, TranslationEntry> = {
     description:
       "Cadence phrase inside the delete-budget confirmation sentence",
   },
+  "page.budget.budgetDeleteIntervalFiscalYear": {
+    message: "por año fiscal",
+    description:
+      "Cadence phrase inside the delete-budget confirmation sentence",
+  },
+  "page.budget.budgetDeleteIntervalFiscalQuarter": {
+    message: "por trimestre fiscal",
+    description:
+      "Cadence phrase inside the delete-budget confirmation sentence",
+  },
   "page.budget.budgetDeleteTitle": {
     message: "Eliminar presupuesto",
     description: "Dialog title for deleting a budget",

@@ -319,7 +319,7 @@ export function budgetChartInterval(
   return cadence;
 }
 
-/** The five calendar cadences used by the Interval filter and delete labels. */
+/** The five calendar cadences used by the Interval filter. */
 export function calendarBudgetInterval(interval: string) {
   const cadence = normalizeInterval(interval);
   return cadence && !isFiscalInterval(cadence)

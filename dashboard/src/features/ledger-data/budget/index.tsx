@@ -660,6 +660,7 @@ export default function LedgerBudgetPage() {
       <DeleteBudgetDialog
         target={deleteTarget}
         ledgerId={ledgerId}
+        fiscalYearEnd={fiscalYearEnd}
         onOpenChange={(open) => {
           if (!open) setDeleteTarget(null);
         }}

@@ -3,7 +3,6 @@ import { useMutation, useApolloClient } from "@apollo/client/react";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useFormatLedgerNumber } from "@/common/hooks/use-format-ledger-number";
 import {
-  BudgetInterval,
   GetLedgerEntryContextDocument,
   DeleteLedgerEntrySourceSliceDocument,
 } from "@/graphql/definitions";
@@ -24,15 +23,18 @@ import { Loader2 } from "lucide-react";
 import { restoreFocusOnDialogClose } from "@/common/lib/focus/restore-focus-on-dialog-close";
 import { usePendingAction } from "@/common/hooks/use-pending-action";
 import type { RefObject } from "react";
-import type { BudgetGroup } from "./types";
 import {
-  calendarBudgetInterval,
-  formatBudgetTargetAmount,
-} from "./budget-utils";
+  END_OF_YEAR,
+  type FiscalYearEnd,
+} from "@/common/lib/fava-options/fiscal-year";
+import type { ChartInterval } from "@/common/types/chart";
+import type { BudgetGroup } from "./types";
+import { budgetChartInterval, formatBudgetTargetAmount } from "./budget-utils";
 
 interface DeleteBudgetDialogProps {
   target: BudgetGroup | null;
   ledgerId: string;
+  fiscalYearEnd?: FiscalYearEnd;
   onOpenChange: (open: boolean) => void;
   onSuccess: (deleted: BudgetGroup) => void;
   returnFocusRef?: RefObject<HTMLElement | null>;
@@ -40,16 +42,19 @@ interface DeleteBudgetDialogProps {
 }
 
 const DELETE_INTERVAL_KEYS = {
-  [BudgetInterval.Daily]: "page.budget.budgetDeleteIntervalDaily",
-  [BudgetInterval.Weekly]: "page.budget.budgetDeleteIntervalWeekly",
-  [BudgetInterval.Monthly]: "page.budget.budgetDeleteIntervalMonthly",
-  [BudgetInterval.Quarterly]: "page.budget.budgetDeleteIntervalQuarterly",
-  [BudgetInterval.Yearly]: "page.budget.budgetDeleteIntervalYearly",
-} as const;
+  daily: "page.budget.budgetDeleteIntervalDaily",
+  weekly: "page.budget.budgetDeleteIntervalWeekly",
+  monthly: "page.budget.budgetDeleteIntervalMonthly",
+  quarterly: "page.budget.budgetDeleteIntervalQuarterly",
+  yearly: "page.budget.budgetDeleteIntervalYearly",
+  fiscal_year: "page.budget.budgetDeleteIntervalFiscalYear",
+  fiscal_quarter: "page.budget.budgetDeleteIntervalFiscalQuarter",
+} as const satisfies Record<ChartInterval, string>;
 
 export function DeleteBudgetDialog({
   target,
   ledgerId,
+  fiscalYearEnd = END_OF_YEAR,
   onOpenChange,
   onSuccess,
   returnFocusRef,
@@ -66,7 +71,7 @@ export function DeleteBudgetDialog({
   const { t } = useTranslations();
   const formatNumber = useFormatLedgerNumber();
   const deleteIntervalLabel = (interval: string) => {
-    const cadence = calendarBudgetInterval(interval);
+    const cadence = budgetChartInterval(interval, fiscalYearEnd);
     return cadence ? t(DELETE_INTERVAL_KEYS[cadence]) : interval;
   };
   const formatError = useErrorMessage();
