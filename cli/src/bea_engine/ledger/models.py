@@ -386,9 +386,14 @@ def _posting_fragment(amount: str) -> dict[str, Any]:
     """
     from beancount.core.number import MISSING
 
-    from bea_engine.query import readable_parser_message
+    from bea_engine.query import impossible_date_message, readable_parser_message
 
     def refuse(reason: str) -> NoReturn:
+        # The fragment's shape is fine: the 'NUMBER CURRENCY' help would send
+        # the user after the wrong part (w1/546).
+        dated = impossible_date_message(reason, amount)
+        if dated is not None:
+            raise ValueError(dated)
         readable = readable_parser_message(reason, text=amount)
         stop = "" if readable.endswith(".") else "."
         raise ValueError(f"Could not parse amount {amount!r} as a posting fragment: {readable}{stop} {_FRAGMENT_HELP}")

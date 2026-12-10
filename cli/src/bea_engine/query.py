@@ -4656,6 +4656,48 @@ def _unexpected_comma_message(text: str) -> str | None:
     return None
 
 
+#: A quoted string, skipped, or a date as Beancount's lexer reads one, where a
+#: name does not already hold it: `2025-02-30` and `2025/2/30` alike.
+_LEXED_DATE = re.compile(r'"(?:[^"\\]|\\.)*"|(?<![\w:-])([0-9]{4,})[-/]([0-9]+)[-/]([0-9]+)')
+_COST_BRACES = re.compile(r"\{+[^{}]*\}+")
+
+
+def impossible_date_message(message: str, text: str) -> str | None:
+    """Name the impossible date in one posting or amount `text` that `message` refuses.
+
+    Beancount's lexer builds every date it reads and relays Python's
+    `ValueError: day is out of range for month`, which quotes no date: a lot
+    date in `--posting` or a bulk `amount` reached the user as that bare
+    exception (w1/546), while every other date bea reads names itself (w5/330).
+    The date is the first in `text` whose own error is the one relayed.
+    """
+    import calendar
+    from datetime import date
+
+    for found in _LEXED_DATE.finditer(text):
+        if found[1] is None:
+            continue
+        year, month, day = (int(part) for part in found.groups())
+        try:
+            date(year, month, day)
+            continue
+        except (ValueError, OverflowError) as err:
+            reason = str(err)
+        if message.removeprefix("ValueError: ") != reason:
+            continue
+        braces = (spec[0] for spec in _COST_BRACES.finditer(text) if spec.start() < found.start() < spec.end())
+        cost = next(braces, None)
+        if cost is None:
+            return f"the date {found[0]!r} is not a calendar date ({reason})."
+        year, month = min(max(year, 1), 9999), min(max(month, 1), 12)
+        nearest = date(year, month, min(max(day, 1), calendar.monthrange(year, month)[1]))
+        return (
+            f"the lot date {found[0]!r} in {cost} is not a calendar date ({reason}); "
+            f"write it as YYYY-MM-DD, such as {nearest.isoformat()}."
+        )
+    return None
+
+
 def readable_parser_message(message: str, *, text: str = "") -> str:
     """A parser diagnostic with the grammar value it quotes written as Beancount text.
 
@@ -4665,6 +4707,9 @@ def readable_parser_message(message: str, *, text: str = "") -> str:
     strict-read refusals and the `add` posting refusal (w5/334). A message
     that does not parse as expected is returned unchanged.
     """
+    dated = impossible_date_message(message, text)
+    if dated is not None:
+        return dated
     # Beancount's lexer relays a decimal comma as a bare ValueError; `add price`
     # already explains it, postings and balances now do too (w5/534).
     comma = re.fullmatch(r"(?:ValueError: )?Invalid number format: '([^']*,[^']*)'", message)
