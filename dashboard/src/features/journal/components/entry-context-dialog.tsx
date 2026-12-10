@@ -1,5 +1,5 @@
 import { useCallback, useId, useRef, useState, type RefObject } from "react";
-import { VisuallyHidden } from "@radix-ui/react-visually-hidden";
+import { VisuallyHidden } from "@/common/components/ui/visually-hidden";
 import {
   Dialog,
   DialogContent,
