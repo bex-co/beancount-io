@@ -106,13 +106,13 @@
 
 - ~~**1441**~~ — An ended session throws away what was typed on Query, Ledger Settings, Ask and Upload Files — dropped 2026-12-07: promoted to [w4/m66](../w4/blocked/m66/README.md) (t005), with the full report kept as [source-w5-1441.md](../w4/blocked/m66/source-w5-1441.md); user routed it to w4 via `/pmx`.
 
-- ~~**1324**~~ — Pressing Enter while writing a query replaces what you typed — dropped 2026-12-07: promoted to [w4/m67](../w4/blocked/m67/README.md) (t001), with the full report kept as [source-w5-1324.md](../w4/blocked/m67/source-w5-1324.md); user routed it to w4 via `/pmx`.
+- ~~**1324**~~ — Pressing Enter while writing a query replaces what you typed — dropped 2026-12-07: promoted to [w4/m67](../w4/done/m67/README.md) (t001), with the full report kept as [source-w5-1324.md](../w4/done/m67/source-w5-1324.md); user routed it to w4 via `/pmx`.
 
-- ~~**1325**~~ — Tab can't leave the Query editor — dropped 2026-12-07: promoted to [w4/m67](../w4/blocked/m67/README.md) (t002), with the full report kept as [source-w5-1325.md](../w4/blocked/m67/source-w5-1325.md); user routed it to w4 via `/pmx`.
+- ~~**1325**~~ — Tab can't leave the Query editor — dropped 2026-12-07: promoted to [w4/m67](../w4/done/m67/README.md) (t002), with the full report kept as [source-w5-1325.md](../w4/done/m67/source-w5-1325.md); user routed it to w4 via `/pmx`.
 
-- ~~**1431**~~ — A long BQL query's link fails to reload with HTTP 431 — dropped 2026-12-07: promoted to [w4/m67](../w4/blocked/m67/README.md) (t003), with the full report kept as [source-w5-1431.md](../w4/blocked/m67/source-w5-1431.md); user routed it to w4 via `/pmx`.
+- ~~**1431**~~ — A long BQL query's link fails to reload with HTTP 431 — dropped 2026-12-07: promoted to [w4/m67](../w4/done/m67/README.md) (t003), with the full report kept as [source-w5-1431.md](../w4/done/m67/source-w5-1431.md); user routed it to w4 via `/pmx`.
 
-- ~~**1444**~~ — Copying Query results into a spreadsheet stacks every value in one column — dropped 2026-12-07: promoted to [w4/m67](../w4/blocked/m67/README.md) (t004), with the full report kept as [source-w5-1444.md](../w4/blocked/m67/source-w5-1444.md); user routed it to w4 via `/pmx`.
+- ~~**1444**~~ — Copying Query results into a spreadsheet stacks every value in one column — dropped 2026-12-07: promoted to [w4/m67](../w4/done/m67/README.md) (t004), with the full report kept as [source-w5-1444.md](../w4/done/m67/source-w5-1444.md); user routed it to w4 via `/pmx`.
 
 - ~~**1380**~~ — The dashboard drops the fix hint the ledger gives with an error — dropped 2026-12-08: promoted to [w0/m12](../w0/done/m12/README.md) (t002), with the full report kept as [source-w5-1380.md](../w0/done/m12/source-w5-1380.md); user routed it to w0 via `/pmx`.
 
