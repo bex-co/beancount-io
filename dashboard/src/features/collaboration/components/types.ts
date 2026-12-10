@@ -5,7 +5,8 @@ export type { CollaboratorPermissionType };
 
 export interface InviteFailure {
   username: string;
-  reason: string;
+  /** The draft's sign-in notice covers invitations paused by the session. */
+  reason: string | null;
 }
 
 export type HandleInviteFunc = (

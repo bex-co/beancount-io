@@ -30,6 +30,7 @@ import {
 } from "@/common/components/ui/alert";
 import { Plus, AlertCircle } from "lucide-react";
 import { useMutation } from "@apollo/client/react";
+import { isDraftSessionError } from "@/common/apollo/links/auth-error-link";
 import {
   CreatePublicKeyDocument,
   ListPublicKeysDocument,
@@ -133,6 +134,7 @@ export function KeyCreateDialog({
       toast.success(t("userSettings.sshKeyAdded"));
       return true;
     } catch (error) {
+      if (isDraftSessionError(error)) return;
       console.error("Failed to create key:", error);
       // A refused key says which of its fields to fix (w3-routine/678).
       const refusal = keyRefusalMessageKey(error);

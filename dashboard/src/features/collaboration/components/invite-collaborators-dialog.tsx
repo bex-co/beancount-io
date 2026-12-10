@@ -24,6 +24,7 @@ import {
   AlertTitle,
 } from "@/common/components/ui/alert";
 import { useDiscardDraftGuard } from "@/common/components/discard-draft-guard";
+import { isDraftSessionError } from "@/common/apollo/links/auth-error-link";
 import { usePendingAction } from "@/common/hooks/use-pending-action";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useErrorMessage } from "@/common/lib/errors/error-message";
@@ -99,12 +100,14 @@ export function InviteCollaboratorsDialog({
     if (!actionableUsers.length) return;
     void run(async () => {
       setFailures([]);
-      const refused = await onInvite(actionableUsers, selectedPermission).catch(
-        (error: unknown) => {
-          const reason = formatError(error);
-          return actionableUsers.map(({ username }) => ({ username, reason }));
-        },
-      );
+      let refused: InviteFailure[];
+      try {
+        refused = await onInvite(actionableUsers, selectedPermission);
+      } catch (error) {
+        if (isDraftSessionError(error)) return false;
+        const reason = formatError(error);
+        refused = actionableUsers.map(({ username }) => ({ username, reason }));
+      }
       if (refused.length === 0) {
         close();
         return true;
@@ -119,7 +122,7 @@ export function InviteCollaboratorsDialog({
           .map(({ username }) => username)
           .filter((username) => !failedUsernames.has(username)),
       ]);
-      setFailures(refused);
+      setFailures(refused.filter(({ reason }) => reason !== null));
       return false;
     });
   };

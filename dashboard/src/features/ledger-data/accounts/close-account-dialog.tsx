@@ -5,6 +5,7 @@ import { useErrorMessage } from "@/common/lib/errors/error-message";
 import { restoreFocusOnDialogClose } from "@/common/lib/focus/restore-focus-on-dialog-close";
 import { usePendingAction } from "@/common/hooks/use-pending-action";
 import { useMutation } from "@apollo/client/react";
+import { isDraftSessionError } from "@/common/apollo/links/auth-error-link";
 import { BulkEntriesDocument, LedgerEntryType } from "@/graphql/definitions";
 import {
   Dialog,
@@ -128,6 +129,7 @@ export function CloseAccountDialog({
       }
       setError(result.data?.bulkEntries.message ?? formatError(undefined));
     } catch (err) {
+      if (isDraftSessionError(err)) return;
       setError(formatError(err));
     }
     return undefined;

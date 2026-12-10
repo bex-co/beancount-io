@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type Ref } from "react";
 import { useMutation } from "@apollo/client/react";
+import { isDraftSessionError } from "@/common/apollo/links/auth-error-link";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { AlertCircle, Check, Copy, KeyRound, Loader2 } from "lucide-react";
 import { useForm } from "react-hook-form";
@@ -230,6 +231,7 @@ export function ApiKeyCreateDialog({ children }: ApiKeyCreateDialogProps) {
       setPlaintext(secret);
       return true;
     } catch (error) {
+      if (isDraftSessionError(error)) return false;
       setCreateError({
         message: formatError(error),
         premiumRequired:

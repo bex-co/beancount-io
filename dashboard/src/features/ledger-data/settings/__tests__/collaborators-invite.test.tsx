@@ -18,6 +18,8 @@ import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { toast } from "sonner";
+import { GraphQLError } from "graphql";
+import { authErrorLink } from "@/common/apollo/links/auth-error-link";
 import { createLocalization } from "@/i18n/init";
 import { LocalizationProvider } from "@/i18n/provider";
 import { CollaboratorsSection } from "../collaborators-section";
@@ -61,11 +63,13 @@ const available = ["fixture-alex", "fixture-blair"];
 function renderSettings({
   holdFirst = false,
   refuseSecond = false,
+  authFailureAt,
   initialMembers = [],
   searchFailure,
 }: {
   holdFirst?: boolean;
   refuseSecond?: boolean;
+  authFailureAt?: number;
   initialMembers?: Array<[string, string | null]>;
   searchFailure?: (keyword: string) => Error | undefined;
 } = {}) {
@@ -74,6 +78,7 @@ function renderSettings({
   const listReads = vi.fn();
   const searchReads = vi.fn();
   const pending: Array<() => void> = [];
+  let signedOut = false;
   const client = new ApolloClient({
     cache: new InMemoryCache(),
     link: new ApolloLink(
@@ -83,16 +88,46 @@ function renderSettings({
             observer.next({ data });
             observer.complete();
           };
+          const refuseSession = () => {
+            observer.next({
+              errors: [
+                new GraphQLError("Session ended", {
+                  extensions: { code: "UNAUTHENTICATED" },
+                }),
+              ],
+            });
+            observer.complete();
+          };
           switch (operation.operationName) {
             case "GetCurrentUser":
-              return send({ userProfile: null });
+              return send({
+                userProfile:
+                  !authFailureAt || signedOut
+                    ? null
+                    : {
+                        __typename: "UserProfileResponse",
+                        id: "fixture",
+                        username: "alice",
+                        email: "fixture@example.test",
+                        firstName: "June",
+                        lastName: "Reader",
+                        tier: "GROWTH",
+                        locale: "en",
+                        defaultCurrency: "USD",
+                        emailReportStatus: null,
+                        hasEverSubscribed: false,
+                        limits: null,
+                      },
+              });
             case "GetUserByExactMatch": {
               const username = String(operation.variables.keyword);
               searchReads(username);
               const error = searchFailure?.(username);
               if (error) return observer.error(error);
               return send({
-                getUserByExactMatch: available.includes(username.toLowerCase())
+                getUserByExactMatch: [...available, "fixture-casey"].includes(
+                  username.toLowerCase(),
+                )
                   ? [{ username, email: null }]
                   : [],
               });
@@ -100,6 +135,7 @@ function renderSettings({
             case "ListLedgerCollaborators": {
               const { page = 1, limit = 10 } = operation.variables;
               listReads(page);
+              if (signedOut) return refuseSession();
               const offset = (page - 1) * limit;
               return send({
                 listLedgerCollaborators: Array.from(members)
@@ -120,6 +156,8 @@ function renderSettings({
             case "AddLedgerCollaborator": {
               const username = String(operation.variables.collaborator);
               writes.push(operation.variables);
+              if (writes.length === authFailureAt) signedOut = true;
+              if (signedOut) return refuseSession();
               if (refuseSecond && writes.length === 2) {
                 return send({
                   addOrUpdateLedgerCollaborator: {
@@ -152,6 +190,8 @@ function renderSettings({
         }),
     ),
   });
+  if (authFailureAt)
+    client.setLink(ApolloLink.from([authErrorLink, client.link]));
   clients.push(client);
   render(
     <LocalizationProvider localization={createLocalization()}>
@@ -180,6 +220,10 @@ function renderSettings({
     listReads,
     searchReads,
     pending,
+    signIn: () => {
+      signedOut = false;
+      fireEvent(window, new Event("focus"));
+    },
   };
 }
 
@@ -363,6 +407,44 @@ describe("Searching for collaborators", () => {
 });
 
 describe("Inviting ledger collaborators", () => {
+  it("retains uninvited people and refreshes completed invites after sign-in (w5/1541)", async () => {
+    const { user, choose, writes, listReads, signIn } = renderSettings({
+      authFailureAt: 2,
+    });
+    await openInvite(user);
+    for (const username of [...available, "fixture-casey"])
+      await choose(username);
+    await user.click(screen.getByRole("button", { name: "Invite (3)" }));
+    const notice = /signed out.*save what you typed/i;
+    expect(await screen.findByText(notice)).toBeVisible();
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Invite (2)" })).toBeEnabled(),
+    );
+    expect(screen.queryByText("Please sign in to continue.")).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Remove fixture-alex" }),
+    ).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Remove fixture-blair" }),
+    ).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Remove fixture-casey" }),
+    ).toBeVisible();
+    expect(writes.map((write) => write.collaborator)).toEqual(available);
+    expect(listReads.mock.calls).toEqual([[1]]);
+
+    signIn();
+    await waitFor(() => expect(screen.queryByText(notice)).toBeNull());
+    await waitFor(() => expect(listReads.mock.calls).toEqual([[1], [1], [2]]));
+    await user.click(screen.getByRole("button", { name: "Invite (2)" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(writes.map((write) => write.collaborator)).toEqual([
+      ...available,
+      "fixture-blair",
+      "fixture-casey",
+    ]);
+  });
+
   it("writes both collaborators sequentially and refreshes the table once", async () => {
     const { user, choose, findUser, writes, listReads, pending } =
       renderSettings({

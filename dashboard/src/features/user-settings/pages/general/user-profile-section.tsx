@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { useMutation } from "@apollo/client/react";
+import { isDraftSessionError } from "@/common/apollo/links/auth-error-link";
 import { CombinedGraphQLErrors } from "@apollo/client/errors";
 import { User } from "lucide-react";
 import {
@@ -112,6 +113,7 @@ export function UserProfileSection({ userData }: UserProfileSectionProps) {
       setNewUsername("");
     },
     onError: (err) => {
+      if (isDraftSessionError(err)) return;
       // A rule refusal belongs on the field, in the reader's language; the
       // server's own text is never shown.
       if (isUsernameRuleRefusal(err)) setUsernameRefused(true);
@@ -134,6 +136,7 @@ export function UserProfileSection({ userData }: UserProfileSectionProps) {
       setNewLastName("");
     },
     onError: (err) => {
+      if (isDraftSessionError(err)) return;
       toast.error(formatError(err));
     },
     refetchQueries: [

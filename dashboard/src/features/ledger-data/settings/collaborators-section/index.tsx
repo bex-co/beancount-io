@@ -1,5 +1,7 @@
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useQuery, useMutation } from "@apollo/client/react";
+import { isDraftSessionError } from "@/common/apollo/links/auth-error-link";
+import { useDraftSignInRequired } from "@/common/lib/auth/draft-session";
 import {
   Card,
   CardContent,
@@ -64,6 +66,8 @@ export function CollaboratorsSection({ ledgerId }: { ledgerId: string }) {
   const formatError = useErrorMessage();
   const { limits, tier } = useUserLimits();
   const inviteTrigger = useRef<HTMLButtonElement>(null);
+  const inviteRefreshLedger = useRef<string | null>(null);
+  const signInRequired = useDraftSignInRequired();
   const [removal, setRemoval] = useState<Removal | null>(null);
   if (removal && removal.ledgerId !== ledgerId) setRemoval(null);
 
@@ -75,6 +79,11 @@ export function CollaboratorsSection({ ledgerId }: { ledgerId: string }) {
     refetch: refetchCollaborators,
     forgetRemovedCollaborator,
   } = useLedgerCollaborators(ledgerId);
+  useEffect(() => {
+    if (signInRequired || inviteRefreshLedger.current !== ledgerId) return;
+    inviteRefreshLedger.current = null;
+    void refetchCollaborators().catch(() => undefined);
+  }, [signInRequired, ledgerId, refetchCollaborators]);
   // Try Again re-reads this list in place: the error and its busy button stay
   // while it runs, and another failure hands focus back (w4/1050).
   const {
@@ -112,9 +121,10 @@ export function CollaboratorsSection({ ledgerId }: { ledgerId: string }) {
     const completed: string[] = [];
     let added = 0;
     let updated = 0;
+    let interrupted = false;
     // Each add checks the ledger owner's collaborator limit. Finish one
     // before starting the next so each request sees the previous result.
-    for (const { username } of users) {
+    for (const [index, { username }] of users.entries()) {
       const currentAccess = existingAccess.get(username.toLowerCase());
       if (currentAccess === permission) continue;
       if (currentAccess === null) {
@@ -141,6 +151,16 @@ export function CollaboratorsSection({ ledgerId }: { ledgerId: string }) {
           });
         }
       } catch (error) {
+        if (isDraftSessionError(error)) {
+          // Keep this and the unsent invitations available after sign-in.
+          failed.push(
+            ...users
+              .slice(index)
+              .map(({ username }) => ({ username, reason: null })),
+          );
+          interrupted = true;
+          break;
+        }
         // The owner's plan sets the limit (w1/181).
         const reason = isOwnerLimitError(error)
           ? isOwner
@@ -150,8 +170,13 @@ export function CollaboratorsSection({ ledgerId }: { ledgerId: string }) {
         failed.push({ username, reason });
       }
     }
-    // Refresh once. A failed list read has its own Try Again in this card.
-    await refetchCollaborators().catch(() => undefined);
+    // Refresh once. A batch interrupted after a successful write can do so
+    // when the session is back, without blocking the kept invitation draft.
+    if (interrupted) {
+      if (completed.length) inviteRefreshLedger.current = ledgerId;
+    } else {
+      await refetchCollaborators().catch(() => undefined);
+    }
     if (completed.length) {
       const messages = [];
       if (added)
