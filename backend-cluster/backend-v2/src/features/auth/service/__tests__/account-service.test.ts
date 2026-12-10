@@ -130,6 +130,12 @@ describe("AccountService", () => {
         getByUserId: jest.fn().mockResolvedValue([]),
         deleteByUserId: jest.fn().mockResolvedValue(undefined),
       },
+      storeSubscription: {
+        releaseByUserId: jest.fn().mockResolvedValue(undefined),
+      },
+      billingIdentity: {
+        deleteByUserId: jest.fn().mockResolvedValue(undefined),
+      },
     };
 
     accountService = new AccountService(
@@ -621,6 +627,26 @@ describe("AccountService", () => {
 
       const [tx] = mockModels.jwt.deleteByUserId.mock.calls[0];
       expect(mockModels.apiKey.deleteByUserId).toHaveBeenCalledWith(tx, userId);
+    });
+
+    // ADR 001 D10: the developer cannot cancel an App Store subscription.
+    it("releases the account's store purchases and forgets its store tokens in the deletion transaction", async () => {
+      const userId = "user-123";
+      mockModels.user.getById = jest
+        .fn()
+        .mockResolvedValue({ email: "test@example.com", ledger_username: "t" });
+
+      await accountService.deleteAccount(identity(userId));
+
+      const [tx] = mockModels.jwt.deleteByUserId.mock.calls[0];
+      expect(mockModels.storeSubscription.releaseByUserId).toHaveBeenCalledWith(
+        tx,
+        userId,
+      );
+      expect(mockModels.billingIdentity.deleteByUserId).toHaveBeenCalledWith(
+        tx,
+        userId,
+      );
     });
 
     it("should throw error if user not found", async () => {

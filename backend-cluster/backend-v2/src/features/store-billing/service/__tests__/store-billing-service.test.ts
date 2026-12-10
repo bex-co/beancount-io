@@ -11,7 +11,7 @@ const identity = (userId: string): Identity => ({
 });
 
 /** One identity per account, as the table's primary key holds it. */
-function inMemoryIdentities(): IBillingIdentityModel {
+function inMemoryIdentities(): Pick<IBillingIdentityModel, "findOrCreate"> {
   const rows = new Map<
     string,
     Awaited<ReturnType<IBillingIdentityModel["findOrCreate"]>>
@@ -27,7 +27,6 @@ function inMemoryIdentities(): IBillingIdentityModel {
       rows.set(userId, row);
       return row;
     },
-    findByAppleToken: async () => null,
   };
 }
 
@@ -41,6 +40,7 @@ const service = (
     {
       billingIdentity: {
         findByAppleToken: async () => null,
+        deleteByUserId: async () => {},
         ...billingIdentity,
       },
       storeSubscription: {} as never,

@@ -88,6 +88,13 @@ export class StoreSubscriptionPostgresModel implements IStoreSubscriptionModel {
     return claimed ?? null;
   }
 
+  async releaseByUserId(db: DbExecutor, userId: string): Promise<void> {
+    await db
+      .update(storeSubscriptions)
+      .set({ userId: null, updatedAt: sql`now()` })
+      .where(eq(storeSubscriptions.userId, userId));
+  }
+
   async findByUserId(
     db: DbExecutor,
     userId: string,

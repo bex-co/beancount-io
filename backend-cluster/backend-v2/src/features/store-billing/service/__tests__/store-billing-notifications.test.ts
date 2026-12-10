@@ -1064,3 +1064,61 @@ describe("unsigned and forged notifications (ADR 001 D7)", () => {
     expect(store.events).toEqual([]);
   });
 });
+
+describe("after the owner deletes the account (ADR 001 D9, D10)", () => {
+  const alice = {
+    userId: "usr_alice",
+    method: "session" as const,
+    scopes: new Set<string>(),
+  };
+  const bob = { ...alice, userId: "usr_bob" };
+
+  /** What account deletion does to the store tables. */
+  async function deleteAccount(
+    store: ReturnType<typeof inMemoryStoreBilling>,
+    userId: string,
+  ) {
+    await store.models.storeSubscription.releaseByUserId({} as never, userId);
+    await store.models.billingIdentity.deleteByUserId({} as never, userId);
+  }
+
+  it("keeps the purchase, ownerless and granting nothing, until another account presents it", async () => {
+    const { store, service, notify } = setup();
+    store.identify("usr_alice", TOKEN);
+    await service.confirmStorePurchase(alice, {
+      provider: StoreProvider.APP_STORE,
+      signedTransaction: chain.sign(aTransaction()),
+    });
+
+    await deleteAccount(store, "usr_alice");
+
+    expect(store.rows).toHaveLength(1);
+    expect(store.rows[0].userId).toBeNull();
+    expect(grantedTier(store.rows[0], NOW)).toBeNull();
+
+    // Apple keeps billing and notifying; the old token names nobody now.
+    await notify(
+      signedPayload({
+        notificationType: "DID_RENEW",
+        status: 1,
+        signedDate: EXPIRES,
+        transaction: RENEWED,
+      }),
+    );
+    expect(store.rows[0]).toMatchObject({
+      userId: null,
+      accessEndsAt: new Date(EXPIRES + DAY),
+    });
+
+    const claimed = await service.confirmStorePurchase(bob, {
+      provider: StoreProvider.APP_STORE,
+      signedTransaction: chain.sign(aTransaction()),
+    });
+    expect(claimed.grantsPlan).toBe(true);
+    expect(store.rows).toHaveLength(1);
+    expect(store.rows[0]).toMatchObject({
+      userId: "usr_bob",
+      accessEndsAt: new Date(EXPIRES + DAY),
+    });
+  });
+});

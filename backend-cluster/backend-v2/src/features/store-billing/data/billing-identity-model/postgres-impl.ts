@@ -42,6 +42,12 @@ export class BillingIdentityPostgresModel implements IBillingIdentityModel {
     return identity ?? null;
   }
 
+  async deleteByUserId(db: DbExecutor, userId: string): Promise<void> {
+    await db
+      .delete(billingIdentities)
+      .where(eq(billingIdentities.userId, userId));
+  }
+
   private async find(db: DbExecutor, userId: string) {
     const [identity] = await db
       .select()

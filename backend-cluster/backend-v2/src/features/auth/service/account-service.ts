@@ -122,6 +122,8 @@ export class AccountService implements IAccountService {
       | "plaidItem"
       | "apiKey"
       | "oidcIdentity"
+      | "storeSubscription"
+      | "billingIdentity"
     >,
     private readonly db: DbExecutor,
     private readonly stripe: IStripeService,
@@ -472,6 +474,13 @@ export class AccountService implements IAccountService {
       // surviving key still resolved to the deleted identity (w21/156).
       await this.models.apiKey.deleteByUserId(tx, userId);
       await this.models.oidcIdentity.deleteByUserId(tx, userId);
+      // Nobody but the subscriber can cancel an App Store subscription, so
+      // its purchases are released rather than cancelled: kept for audit,
+      // granting nothing, claimable by the next account that presents them.
+      // The account's store tokens go too, so a later notification that
+      // carries one leaves the purchase unclaimed (ADR 001 D9, D10).
+      await this.models.storeSubscription.releaseByUserId(tx, userId);
+      await this.models.billingIdentity.deleteByUserId(tx, userId);
       await this.models.user.deleteByUserId(tx, userId);
     });
 

@@ -39,6 +39,8 @@ async function fixture(
     "oauth",
     "apikey",
     "plaid",
+    "store",
+    "store-identity",
     "email",
     "other-user",
   ]);
@@ -64,6 +66,10 @@ async function fixture(
     apiKey: { deleteByUserId: remove("apikey") },
     oidcIdentity: { deleteByUserId: remove("oidc") },
     plaidItem: { getByUserId: async () => [], deleteByUserId: remove("plaid") },
+    // ADR 001 D10: App Store purchases are released, not cancelled, and the
+    // account's store tokens are forgotten.
+    storeSubscription: { releaseByUserId: remove("store") },
+    billingIdentity: { deleteByUserId: remove("store-identity") },
     emailToken: {
       deleteByUserId: async (userId: string) => remove("email")(null, userId),
     },
@@ -178,6 +184,8 @@ describe("account deletion through real transports and the existing cleanup serv
           "oauth",
           "apikey",
           "oidc",
+          "store",
+          "store-identity",
           "user",
           "email",
         ]);
@@ -208,6 +216,8 @@ describe("account deletion through real transports and the existing cleanup serv
           "oauth",
           "apikey",
           "plaid",
+          "store",
+          "store-identity",
           "email",
           "other-user",
         ]);
@@ -230,6 +240,8 @@ describe("account deletion through real transports and the existing cleanup serv
           "oauth",
           "apikey",
           "plaid",
+          "store",
+          "store-identity",
           "email",
           "other-user",
         ]);
@@ -251,6 +263,8 @@ describe("account deletion through real transports and the existing cleanup serv
           "oauth",
           "apikey",
           "plaid",
+          "store",
+          "store-identity",
           "email",
           "other-user",
         ]);

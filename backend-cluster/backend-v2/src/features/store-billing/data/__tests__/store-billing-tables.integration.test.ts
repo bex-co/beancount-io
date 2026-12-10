@@ -264,6 +264,29 @@ describe("store_subscriptions", () => {
     expect((await subscriptions.find(db, key))?.userId).toBe("user-b");
   });
 
+  it("releases a deleted account's purchases and leaves others' alone", async () => {
+    await subscriptions.upsert(db, purchase({ userId: "user-a" }));
+    await subscriptions.upsert(
+      db,
+      purchase({ userId: "user-a", externalId: "second-transaction" }),
+    );
+    await subscriptions.upsert(
+      db,
+      purchase({ userId: "user-b", externalId: "third-transaction" }),
+    );
+
+    await subscriptions.releaseByUserId(db, "user-a");
+
+    expect(await subscriptions.findByUserId(db, "user-a")).toEqual([]);
+    expect(await subscriptions.findByUserId(db, "user-b")).toHaveLength(1);
+    const released = await subscriptions.find(db, {
+      provider: StoreProvider.APP_STORE,
+      environment: StoreEnvironment.PRODUCTION,
+      externalId: "original-transaction",
+    });
+    expect(released).toMatchObject({ userId: null, willRenew: true });
+  });
+
   it("records a repeat read at the same provider time as a verification", async () => {
     await subscriptions.upsert(db, purchase());
     const verified = await subscriptions.upsert(
@@ -367,6 +390,20 @@ describe("billing_identities", () => {
     ).toBeNull();
     // Postgres refuses a malformed UUID; the model answers "no one".
     expect(await identities.findByAppleToken(db, "not-a-uuid")).toBeNull();
+  });
+
+  it("forgets a deleted account's identifiers, and only that account's", async () => {
+    const deleted = await identities.findOrCreate(db, "user-a");
+    const kept = await identities.findOrCreate(db, "user-b");
+
+    await identities.deleteByUserId(db, "user-a");
+
+    expect(
+      await identities.findByAppleToken(db, deleted.appleAppAccountToken),
+    ).toBeNull();
+    expect(
+      await identities.findByAppleToken(db, kept.appleAppAccountToken),
+    ).toEqual(kept);
   });
 
   it("gives each account its own identifiers within the stores' limits", async () => {

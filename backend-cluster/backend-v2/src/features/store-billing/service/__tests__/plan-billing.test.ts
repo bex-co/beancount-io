@@ -61,6 +61,34 @@ describe("planBilling source (ADR 001 D5)", () => {
   });
 });
 
+describe("planBilling before account deletion (ADR 001 D10)", () => {
+  // Deleting the account cannot stop Apple billing, so the app and the
+  // dashboard read this first and send the subscriber to Apple.
+  it.each<[string, StoreSubscription, boolean]>([
+    ["an App Store plan that renews", row(), true],
+    [
+      "one in billing retry",
+      row({
+        status: StoreSubscriptionStatus.ON_HOLD,
+        accessEndsAt: new Date(0),
+      }),
+      true,
+    ],
+    ["one already cancelled", ending, false],
+  ])("says whether %s keeps billing", (_, subscription, keepsBilling) => {
+    const billing = planBilling([subscription], NO_STRIPE, NOW);
+
+    expect(billing.store).toMatchObject({
+      provider: StoreProvider.APP_STORE,
+      willRenew: keepsBilling,
+      managementUrl: null,
+    });
+    expect(
+      billing.source === StoreProvider.APP_STORE && billing.store?.willRenew,
+    ).toBe(keepsBilling);
+  });
+});
+
 describe("planBilling duplicate flag (ADR 001 D5)", () => {
   it("is set when a store and Stripe both renew", () => {
     expect(planBilling([row()], STRIPE_RENEWS, NOW).duplicateBilling).toBe(

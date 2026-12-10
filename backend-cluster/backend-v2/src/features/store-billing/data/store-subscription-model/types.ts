@@ -61,4 +61,10 @@ export interface IStoreSubscriptionModel {
     key: StorePurchaseKey,
     userId: string,
   ): Promise<StoreSubscription | null>;
+  /**
+   * Release every purchase an account owns, for its deletion (D10). The rows
+   * stay for audit, grant nothing, and the next account that presents a
+   * purchase can claim it (D9).
+   */
+  releaseByUserId(db: DbExecutor, userId: string): Promise<void>;
 }

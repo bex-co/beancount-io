@@ -74,6 +74,9 @@ export function inMemoryStoreBilling(
       row.userId = userId;
       return { ...row };
     },
+    async releaseByUserId(_db, userId) {
+      for (const row of rows) if (row.userId === userId) row.userId = null;
+    },
   };
 
   const billingIdentity: IBillingIdentityModel = {
@@ -93,6 +96,10 @@ export function inMemoryStoreBilling(
       return (
         identities.find((each) => each.appleAppAccountToken === token) ?? null
       );
+    },
+    async deleteByUserId(_db, userId) {
+      const index = identities.findIndex((each) => each.userId === userId);
+      if (index >= 0) identities.splice(index, 1);
     },
   };
 
