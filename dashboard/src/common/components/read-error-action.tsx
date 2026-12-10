@@ -10,6 +10,7 @@ import type { LedgerFilterField } from "@/common/providers/ledger-search-params-
 
 const REFUSED_FIELDS: Record<string, LedgerFilterField | undefined> = {
   "common.errors.invalidTimeFilter": "time",
+  "common.errors.reversedTimeFilter": "time",
   "common.errors.invalidAccountFilter": "account",
   "common.errors.invalidFilterExpression": "filter",
 };

@@ -38,6 +38,11 @@ const timeRefusal = {
   message: "Failed to parse date: 2016-13",
   extensions: { code: "BAD_USER_INPUT" },
 };
+const reversedTime = "2016-12 - 2016-01";
+const reversedTimeRefusal = {
+  message: `Failed to parse date: ${reversedTime} — the range ends before it begins. Put the earlier period first, such as 2016-01 - 2016-12`,
+  extensions: { code: "BAD_USER_INPUT" },
+};
 const invalidFilter = new CombinedGraphQLErrors({ errors: [timeRefusal] });
 
 type ErrorProps = { error: Error; onRetry: () => void };
@@ -74,7 +79,7 @@ function StatisticsFailure({ error, onRetry }: ErrorProps) {
   );
 }
 
-async function renderEventsRoute(Component: ComponentType) {
+async function renderEventsRoute(Component: ComponentType, time = "2016-13") {
   const root = createRootRoute({ component: Outlet });
   const ledger = createRoute({
     getParentRoute: () => root,
@@ -98,7 +103,7 @@ async function renderEventsRoute(Component: ComponentType) {
     routeTree: root.addChildren([ledger.addChildren([events])]),
     history: createMemoryHistory({
       initialEntries: [
-        "/ledger/open_ledger/example/events?time=2016-13&account=Assets%3ACash&filter=tag%3Atest&view=timeline",
+        `/ledger/open_ledger/example/events?time=${encodeURIComponent(time)}&account=Assets%3ACash&filter=tag%3Atest&view=timeline`,
       ],
     }),
   });
@@ -145,60 +150,78 @@ describe.each(surfaces)("%s read recovery", (_name, Failure) => {
   });
 });
 
-it("reads Events again with the cleared scope after the ledger refused Time", async () => {
-  const reads: Array<Record<string, unknown>> = [];
-  const client = new ApolloClient({
-    cache: new InMemoryCache(),
-    link: new ApolloLink(
-      (operation) =>
-        new Observable((observer) => {
-          reads.push(operation.variables);
-          if (operation.variables.time === "2016-13") {
-            observer.next({ errors: [timeRefusal] });
-          } else {
-            observer.next({
-              data: {
-                getLedgerEvents: [
-                  {
-                    __typename: "Event",
-                    date: "2016-01-03",
-                    type: "location",
-                    description: "Stockholm",
-                  },
-                ],
-              },
-            });
-          }
-          observer.complete();
-        }),
-    ),
-  });
-  try {
-    const { router, user } = await renderEventsRoute(() => (
-      <ApolloProvider client={client}>
-        <LedgerEventsPage />
-      </ApolloProvider>
-    ));
-    const clear = await screen.findByRole("button", { name: "Clear all" });
-    expect(screen.queryByRole("button", { name: "Try Again" })).toBeNull();
-    await user.click(clear);
-    expect(
-      await screen.findByRole("cell", { name: "Stockholm" }),
-    ).toBeVisible();
-    expect(reads).toEqual([
-      {
-        ledgerId: "open_ledger/example",
-        time: "2016-13",
-        filter: "tag:test",
-        account: "Assets:Cash",
-      },
-      { ledgerId: "open_ledger/example", time: "", filter: "", account: "" },
-    ]);
-    expect(router.state.location.searchStr).toBe("?view=timeline");
-  } finally {
-    client.stop();
-  }
-});
+it.each([
+  {
+    time: "2016-13",
+    refusal: timeRefusal,
+    message: en["common.errors.invalidTimeFilter"],
+  },
+  {
+    time: reversedTime,
+    refusal: reversedTimeRefusal,
+    message: en["common.errors.reversedTimeFilter"],
+  },
+])(
+  "reads Events again with the cleared scope after the ledger refused $time",
+  async ({ time, refusal, message }) => {
+    const reads: Array<Record<string, unknown>> = [];
+    const client = new ApolloClient({
+      cache: new InMemoryCache(),
+      link: new ApolloLink(
+        (operation) =>
+          new Observable((observer) => {
+            reads.push(operation.variables);
+            if (operation.variables.time === time) {
+              observer.next({ errors: [refusal] });
+            } else {
+              observer.next({
+                data: {
+                  getLedgerEvents: [
+                    {
+                      __typename: "Event",
+                      date: "2016-01-03",
+                      type: "location",
+                      description: "Stockholm",
+                    },
+                  ],
+                },
+              });
+            }
+            observer.complete();
+          }),
+      ),
+    });
+    try {
+      const { router, user } = await renderEventsRoute(
+        () => (
+          <ApolloProvider client={client}>
+            <LedgerEventsPage />
+          </ApolloProvider>
+        ),
+        time,
+      );
+      expect(await screen.findByText(message)).toBeVisible();
+      const clear = await screen.findByRole("button", { name: "Clear all" });
+      expect(screen.queryByRole("button", { name: "Try Again" })).toBeNull();
+      await user.click(clear);
+      expect(
+        await screen.findByRole("cell", { name: "Stockholm" }),
+      ).toBeVisible();
+      expect(reads).toEqual([
+        {
+          ledgerId: "open_ledger/example",
+          time,
+          filter: "tag:test",
+          account: "Assets:Cash",
+        },
+        { ledgerId: "open_ledger/example", time: "", filter: "", account: "" },
+      ]);
+      expect(router.state.location.searchStr).toBe("?view=timeline");
+    } finally {
+      client.stop();
+    }
+  },
+);
 
 it.each(["Time", "Filters"])(
   "returns focus to %s after Clear all removes the refusal",
