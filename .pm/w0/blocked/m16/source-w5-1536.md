@@ -32,11 +32,11 @@ Nothing on the way checks whether the browser kept the session, so the failure l
 
 Every sign-in form that calls `useLoginForm`: `/auth/login` (with and without `?next=`) and the OAuth consent step. With a `?next=` the reader is hard-navigated to the destination, whose sign-in guard sends them back to the login page the same way (from the code; not run). Signing up, email-code and one-time-token sign-in were not tried. Client only: REST, GraphQL and MCP are not involved.
 
-**Controls:** with only `localStorage`, only `sessionStorage` or only IndexedDB made to throw (an init script, cookies allowed), `/auth/login` loads on a dark system (with `localStorage` throwing it first draws two light frames, recorded in [w5/1535](../../w5/done/1535.md)); signing in was not tried there.
+**Controls:** with only `localStorage`, only `sessionStorage` or only IndexedDB made to throw (an init script, cookies allowed), `/auth/login` loads on a dark system (with `localStorage` throwing it first draws two light frames, recorded in [w5/1535](../../../w5/done/1535.md)); signing in was not tried there.
 
 ## Dedupe
 
-Searched all of `.pm/**`, including `done/` and `blocked/`, for blocked cookies, `cookieEnabled`, third-party cookies, site data, `locationAsNext`, `buildUnauthenticatedLoginHref`, and sign-in loops. [w5/1297](../../w5/done/1297.md) made the pages load with storage blocked and lists signing in with site data blocked as unverified; this is that gap. [w5/1362](../../w5/blocked/1362.md) and [w4/144](../../w4/done/144.md) are about `next` losing parts of a destination, not about a session the browser refuses. `main` still has this path, so it is not deployment lag.
+Searched all of `.pm/**`, including `done/` and `blocked/`, for blocked cookies, `cookieEnabled`, third-party cookies, site data, `locationAsNext`, `buildUnauthenticatedLoginHref`, and sign-in loops. [w5/1297](../../../w5/done/1297.md) made the pages load with storage blocked and lists signing in with site data blocked as unverified; this is that gap. [w5/1362](../../../w5/blocked/1362.md) and [w4/144](../../../w4/done/144.md) are about `next` losing parts of a destination, not about a session the browser refuses. `main` still has this path, so it is not deployment lag.
 
 ## Unverified
 

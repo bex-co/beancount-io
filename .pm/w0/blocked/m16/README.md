@@ -1,6 +1,6 @@
 # w0 · m16 — Signing in, on the web or for `bea login`, never fails without saying why
 
-**Worker:** worker1 **Goal:** a person whose sign-in cannot go through is told what happened and what to do, instead of an empty form, a generic "permission" error, a dead click or a wrong code. That covers a browser that blocks cookies, an account that has been blocked, a mistyped email before Forgot Password?, and a `bea login` code typed through an input method. **Status:** in progress (t001–t004, t006–t008 done; t005 and t009 wait on the production dashboard deploy)
+**Worker:** worker1 **Goal:** a person whose sign-in cannot go through is told what happened and what to do, instead of an empty form, a generic "permission" error, a dead click or a wrong code. That covers a browser that blocks cookies, an account that has been blocked, a mistyped email before Forgot Password?, and a `bea login` code typed through an input method. **Status:** blocked (t001–t004, t006–t008 done; t005 and t009 wait on the production dashboard deploy)
 
 ## Tasks (in order)
 
@@ -10,11 +10,26 @@
 | [t002](./done/t002.md) | A blocked account is told it is blocked and where to get help (w5/1604) — **DONE** | 30m | — |
 | [t003](./done/t003.md) | Forgot Password? takes the first click after a mistyped email (w5/1549) — **DONE** | 40m | — |
 | [t004](./done/t004.md) | The `bea login` code field types once under an input method and never submits mid-composition (w5/1556) — **DONE** | 45m | — |
-| [t005](./t005.md) | Production check after the dashboard deploy | 20m | t001, t002, t003, t004 |
+| [t005](./t005.md) | Production check after the dashboard deploy — **blocked** | 20m | t001, t002, t003, t004 |
 | [t006](./done/t006.md) | Adoption surface — **DONE** | 15m | t001, t002, t003, t004 |
 | [t007](./done/t007.md) | Simplify — **DONE** | 20m | t006 |
 | [t008](./done/t008.md) | Test coverage — **DONE** | 30m | t006 |
-| [t009](./t009.md) | Closeout | 15m | t005, t008 |
+| [t009](./t009.md) | Closeout — **blocked** | 15m | t005, t008 |
+
+## Blocked
+
+**Blocked 2026-12-09.** Every implementation and closing task that can run here is done. What is left is the production check, t005, and the Closeout, t009, which depends on it.
+
+- **Blocker:** production does not carry the change, and production does not deploy from `main` automatically. Every bullet of the definition of done is checked on production. Production's last deploy (2026-12-09) was built at `f29e9e737`; on 2026-12-09 after this milestone landed, its sign-in page served `main-Bjor81eP.js`, which has neither new message.
+- **Landed on `main`:** `4e3bc5d15` (dashboard; t001–t004 and the closing tasks t006–t008).
+  - The sign-in form checks that the browser keeps a cookie before sending the password, and that the session `SignIn` set stuck before moving on. Either failure shows "Your browser is blocking cookies for {site} …" with the form kept. `locationAsNext` never makes a sign-in page its own `next`.
+  - A `FORBIDDEN` sign-in says the account is blocked: with a Contact support link on the managed service, naming the person who runs the server on a self-hosted one.
+  - Sign In, Sign Up, sign-in recovery and Reset Password validate on submit, then as a field is corrected, so leaving a field moves nothing under the mouse.
+  - The device code field leaves an input method's text alone while composing and commits it once.
+  - Rendered tests cover each bullet and fail on the pre-change code. The dashboard gates pass (`yarn format:check`, `yarn lint` with `yarn i18n:check`, `yarn test`, `yarn build`, `yarn perf:locales` at 369,952 of 370,000 gzip bytes).
+  - Checked without production: a local production build against a stand-in API, at 1440×1000 and 390×844 — Chrome's own cookie block, an injected `FORBIDDEN` in English and German, one click on Forgot Password? and on Sign Up's Sign In link after a mistyped email, scenarios A–C through Chromium's IME events, and a normal sign-in and code entry. See each task's Result.
+- **Unblock:** the owner deploys the dashboard from `main` at or after `4e3bc5d15`. **Who can clear it:** the owner, who runs production deploys.
+- **Next step once deployed:** run t005 as written. Check that the served dashboard carries "Your browser is blocking cookies for" and "This account has been blocked", then run each definition-of-done bullet on `https://beancount.io` at 1440×1000 and 390×844. Cookie blocking needs Google Chrome (`channel: "chrome"`); the bundled headless shell ignores the profile setting. The device page needs the QA account signed in; drive the composition with `Input.imeSetComposition` and `Input.insertText`. Record the evidence in t005, then run t009.
 
 ## Definition of done
 
