@@ -23,10 +23,28 @@ export const cacheClears = makeVar(0);
  */
 export const useApolloCacheClear = () => {
   const client = useApolloClient();
-  return useCallback(() => {
-    client.cache.evict({ id: "ROOT_QUERY" });
-    cacheClears(cacheClears() + 1);
-  }, [client]);
+  return useCallback(
+    (options?: {
+      refetchActive: true;
+      onRefetch?: (completion: Promise<unknown>) => void;
+    }) => {
+      if (options?.refetchActive) {
+        // The manual refresh marks active reads as same-variable refetches
+        // and evicts inactive results so a later scope reads the new head.
+        const refresh = client.refetchQueries({
+          include: "active",
+          updateCache: (cache) => {
+            cache.evict({ id: "ROOT_QUERY" });
+          },
+        });
+        options.onRefetch?.(Promise.allSettled(refresh.results));
+      } else {
+        client.cache.evict({ id: "ROOT_QUERY" });
+      }
+      cacheClears(cacheClears() + 1);
+    },
+    [client],
+  );
 };
 
 /**

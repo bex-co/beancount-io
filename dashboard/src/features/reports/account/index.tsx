@@ -41,7 +41,10 @@ import {
 } from "./search";
 import { useUrlView } from "@/common/hooks/use-url-view";
 import { useReportInterval } from "@/common/hooks/use-report-interval";
-import { selectSettledReportData } from "@/features/reports/lib/select-settled-report-data";
+import {
+  isPendingReportRead,
+  selectSettledReportData,
+} from "@/features/reports/lib/select-settled-report-data";
 import { ChartPeriodTable } from "../components/chart-period-table";
 import {
   PeriodDataDisclosures,
@@ -541,16 +544,11 @@ export default function AccountPage({ loadedToday }: { loadedToday?: string }) {
     filter,
     account,
   };
-  const {
-    data,
-    previousData,
-    loading: isLoading,
-    error,
-    refetch,
-  } = useQuery(GetLedgerAccountReportDocument, {
+  const report = useQuery(GetLedgerAccountReportDocument, {
     variables: reportVariables,
     fetchPolicy: "cache-first",
   });
+  const { data, previousData, loading: isLoading, error, refetch } = report;
   // Try Again re-reads this report, not the page or its journal: the error
   // and its busy button stay while it runs, another failure hands focus
   // back, and a retry still pending for another account or period keeps no
@@ -571,7 +569,7 @@ export default function AccountPage({ loadedToday }: { loadedToday?: string }) {
   // chart cards so the selectors stay usable and the journal below keeps its
   // own read, filters and page.
   const settled = selectSettledReportData(
-    isLoading,
+    isPendingReportRead(report),
     data?.getLedgerAccountReport,
   );
   const settledReport = settled.pending ? undefined : settled.data;

@@ -25,7 +25,10 @@ import { useStatementAccounts } from "@/features/reports/lib/use-statement-accou
 import { useReportConversion } from "@/features/reports/components/use-report-conversion";
 import { LongerIntervalAction } from "@/features/reports/components/longer-interval-action";
 import { RefusedConversionAction } from "@/features/reports/components/refused-conversion-action";
-import { selectSettledReportData } from "@/features/reports/lib/select-settled-report-data";
+import {
+  isPendingReportRead,
+  selectSettledReportData,
+} from "@/features/reports/lib/select-settled-report-data";
 import {
   PeriodDataDisclosures,
   usePeriodDataDisclosures,
@@ -80,12 +83,7 @@ export default function LedgerBalanceSheetPage() {
   // Each chart's Period data choice, for the same reason (w5/1233).
   const periodData = usePeriodDataDisclosures(ledgerId, conversion);
 
-  const {
-    data,
-    loading: isLoading,
-    error,
-    refetch,
-  } = useQuery(GetLedgerBalanceSheetDocument, {
+  const report = useQuery(GetLedgerBalanceSheetDocument, {
     variables: {
       ledgerId: ledgerId,
       conversion,
@@ -96,6 +94,7 @@ export default function LedgerBalanceSheetPage() {
     },
     fetchPolicy: "cache-first",
   });
+  const { data, error, refetch } = report;
   const accounts = useStatementAccounts(ledgerId);
   const { failure, retrying, retry } = useQueryRetry(
     accounts.error ?? error,
@@ -103,7 +102,7 @@ export default function LedgerBalanceSheetPage() {
   );
 
   const settled = selectSettledReportData(
-    isLoading || accounts.loading,
+    isPendingReportRead(report) || accounts.pending,
     data?.getLedgerBalanceSheet,
   );
   const fiscalYearEnd = ledgerData.favaOptions.fiscalYearEnd;

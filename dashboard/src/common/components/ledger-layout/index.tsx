@@ -117,7 +117,16 @@ export function LedgerLayout() {
       ? previousLedger
       : undefined);
   const [shownLedger, setShownLedger] = useState<string | null>(null);
+  const [refresh, setRefresh] = useState<{ ledgerId: string }>();
   const keepShown = shownLedger === ledgerKey && currentLedger !== undefined;
+
+  const handleRefresh = (completion: Promise<unknown>) => {
+    const request = { ledgerId };
+    setRefresh(request);
+    void completion.then(() => {
+      setRefresh((current) => (current === request ? undefined : current));
+    });
+  };
 
   const handleBackToDashboard = () => {
     void navigate({ to: "/ledger" });
@@ -173,10 +182,14 @@ export function LedgerLayout() {
               currentPath={location.pathname}
             />
             <main
-              aria-busy={isRoutePending || undefined}
+              aria-busy={
+                isRoutePending || refresh?.ledgerId === ledgerId || undefined
+              }
               className="flex flex-1 flex-col min-w-0 w-full"
             >
-              {!isReactNative() && <LayoutHeader ledgerId={ledgerId} />}
+              {!isReactNative() && (
+                <LayoutHeader ledgerId={ledgerId} onRefresh={handleRefresh} />
+              )}
               <BillingStatusBanner />
               <FailedRenewalBanner />
               <div

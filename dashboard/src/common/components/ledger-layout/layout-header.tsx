@@ -48,7 +48,13 @@ import { LedgerOutOfDateIndicator } from "./ledger-out-of-date-indicator";
 import { LedgerWritePermission } from "../ledger-permission/write.tsx";
 import { ledgerFilterFields } from "./ledger-filter-pages";
 
-export function LayoutHeader({ ledgerId }: { ledgerId: string }) {
+export function LayoutHeader({
+  ledgerId,
+  onRefresh,
+}: {
+  ledgerId: string;
+  onRefresh?: (completion: Promise<unknown>) => void;
+}) {
   const { isMobile, openMobile } = useSidebar();
   const location = useLocation();
   const { t, i18n } = useTranslations();
@@ -265,7 +271,10 @@ export function LayoutHeader({ ledgerId }: { ledgerId: string }) {
             <LedgerWritePermission>
               <ImportDropdown />
             </LedgerWritePermission>
-            <LedgerOutOfDateIndicator ledgerId={ledgerId} />
+            <LedgerOutOfDateIndicator
+              ledgerId={ledgerId}
+              onRefresh={onRefresh}
+            />
             <UserNav />
           </Authenticated>
         </div>

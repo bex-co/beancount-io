@@ -42,7 +42,10 @@ import { CashFlowContent } from "./cash-flow-content";
 import { useReportConversion } from "@/features/reports/components/use-report-conversion";
 import { LongerIntervalAction } from "@/features/reports/components/longer-interval-action";
 import { RefusedConversionAction } from "@/features/reports/components/refused-conversion-action";
-import { selectSettledReportData } from "@/features/reports/lib/select-settled-report-data";
+import {
+  isPendingReportRead,
+  selectSettledReportData,
+} from "@/features/reports/lib/select-settled-report-data";
 import {
   PeriodDataDisclosures,
   usePeriodDataDisclosures,
@@ -141,12 +144,7 @@ export default function LedgerCashFlowPage() {
   );
   const membershipPending = activityFilter === undefined;
 
-  const {
-    data,
-    loading: isLoading,
-    error,
-    refetch,
-  } = useQuery(GetLedgerCashFlowDocument, {
+  const report = useQuery(GetLedgerCashFlowDocument, {
     variables: {
       ledgerId: ledgerId,
       conversion,
@@ -161,6 +159,7 @@ export default function LedgerCashFlowPage() {
     skip: membershipPending,
     fetchPolicy: "cache-first",
   });
+  const { data, error, refetch } = report;
   // At cost, the period's priced transactions: a priced purchase reads at
   // its weight and a priced exchange of cash is named, as `bea` reads them
   // (w5/1521). Other conversions value every amount themselves.
@@ -188,7 +187,9 @@ export default function LedgerCashFlowPage() {
 
   // A skipped read reports no loading, so unknown membership is pending too.
   const settled = selectSettledReportData(
-    isLoading || membershipPending || priced.loading,
+    isPendingReportRead(report) ||
+      membershipPending ||
+      isPendingReportRead(priced),
     data,
   );
 

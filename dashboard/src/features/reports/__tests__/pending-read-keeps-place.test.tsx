@@ -11,6 +11,9 @@ import userEvent from "@testing-library/user-event";
 import type { FieldNode, OperationDefinitionNode } from "graphql";
 import type { ComponentType, ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { LedgerOutOfDateIndicator } from "@/common/components/ledger-layout/ledger-out-of-date-indicator";
+import { TooltipProvider } from "@/common/components/ui/tooltip";
+import { GetLatestLedgerCommitDocument } from "@/graphql/definitions";
 import en from "@/i18n/locales/en";
 import AccountPage from "@/features/reports/account";
 import BalanceSheetPage from "@/features/reports/balance-sheet";
@@ -123,7 +126,12 @@ function series(variables: Record<string, unknown>, account?: string) {
       ? ["2026-03-31"]
       : ["2026-01-31", "2026-02-28", "2026-03-31"];
   // Another conversion is another set of figures for the same periods.
-  const amount = variables.conversion === "at_value" ? "120" : "100";
+  const amount =
+    typeof variables.fixtureAmount === "string"
+      ? variables.fixtureAmount
+      : variables.conversion === "at_value"
+        ? "120"
+        : "100";
   return dates.map((date) => ({
     date,
     balance: { USD: amount },
@@ -271,7 +279,12 @@ const INVALID = {
 function ledgerClient(target: string, refused: readonly string[] = []) {
   const held: Array<() => void> = [];
   const reads: Array<Record<string, unknown>> = [];
-  const control = { hold: false, failing: false };
+  const control = {
+    hold: false,
+    failing: false,
+    sha: "initial",
+    amount: undefined as string | undefined,
+  };
   const client = new ApolloClient({
     cache: new InMemoryCache(),
     link: new ApolloLink(
@@ -289,9 +302,22 @@ function ledgerClient(target: string, refused: readonly string[] = []) {
             } else {
               const answer = ANSWERS[name];
               observer.next({
-                data: answer
-                  ? (answer(operation.variables) as Record<string, unknown>)
-                  : nullAnswer(operation),
+                data:
+                  name === "GetLatestLedgerCommit"
+                    ? {
+                        getLatestLedgerCommit: {
+                          __typename: "Commit",
+                          sha: control.sha,
+                          message: "Fixture",
+                          created: "2026-12-10T01:00:00Z",
+                        },
+                      }
+                    : answer
+                      ? (answer({
+                          ...operation.variables,
+                          fixtureAmount: control.amount,
+                        }) as Record<string, unknown>)
+                      : nullAnswer(operation),
               });
             }
             observer.complete();
@@ -361,6 +387,52 @@ beforeEach(() => {
   };
   sessionStorage.clear();
   cookies.clear();
+});
+
+it("keeps the Balance Sheet mounted during an out-of-date refresh", async () => {
+  const user = userEvent.setup();
+  const ledger = ledgerClient("GetLedgerBalanceSheet");
+  renderPage(
+    () => (
+      <TooltipProvider>
+        <LedgerOutOfDateIndicator ledgerId="demo/books" />
+        <main id="main-content" tabIndex={-1}>
+          <BalanceSheetPage />
+        </main>
+      </TooltipProvider>
+    ),
+    ledger.client,
+  );
+  const chart = await screen.findByTestId("chart");
+  await user.click(screen.getByText(PERIOD_DATA));
+  const disclosure = periodData();
+  expect(disclosure).toHaveTextContent("100.00 USD");
+
+  ledger.control.sha = "next";
+  await act(async () => {
+    await ledger.client.refetchQueries({
+      include: [GetLatestLedgerCommitDocument],
+    });
+  });
+  const refresh = await screen.findByRole("button", {
+    name: en["common.outOfDateRefresh"],
+  });
+  ledger.hold();
+  const previousReads = ledger.reads.length;
+  act(() => refresh.focus());
+  await user.keyboard("{Enter}");
+  await waitFor(() => expect(ledger.reads).toHaveLength(previousReads + 1));
+  expect(ledger.reads.at(-1)).toEqual(ledger.reads.at(-2));
+  expect(document.getElementById("main-content")).toHaveFocus();
+  expect(screen.getByTestId("chart")).toBe(chart);
+  expect(periodData()).toBe(disclosure);
+  expect(disclosure).toHaveTextContent("100.00 USD");
+
+  ledger.control.amount = "130";
+  await ledger.release();
+  expect(screen.getByTestId("chart")).toBe(chart);
+  expect(periodData()).toBe(disclosure);
+  expect(disclosure).toHaveTextContent("130.00 USD");
 });
 
 it("keeps a collapsed statement branch through an uncached interval and a cached return", async () => {

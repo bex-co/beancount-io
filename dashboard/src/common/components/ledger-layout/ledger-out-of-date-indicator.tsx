@@ -17,7 +17,15 @@ import { useTranslations } from "@/common/hooks/use-translations";
 import { focusMainContent } from "@/common/lib/main-content";
 import { GetLatestLedgerCommitDocument } from "@/graphql/definitions";
 
-function OutOfDateIndicatorInner({ ledgerId }: { ledgerId: string }) {
+interface LedgerOutOfDateIndicatorProps {
+  ledgerId: string;
+  onRefresh?: (completion: Promise<unknown>) => void;
+}
+
+function OutOfDateIndicatorInner({
+  ledgerId,
+  onRefresh,
+}: LedgerOutOfDateIndicatorProps) {
   const clearCache = useApolloCacheClear();
   const { t } = useTranslations();
   const [localSha, setLocalSha] = useState<string | null>(null);
@@ -69,7 +77,7 @@ function OutOfDateIndicatorInner({ ledgerId }: { ledgerId: string }) {
       focusMainContent({ scroll: false });
     }
     setLocalSha(remoteSha);
-    clearCache();
+    clearCache({ refetchActive: true, onRefetch: onRefresh });
     toast.info(t("common.ledgerRefreshing"));
   };
 
@@ -97,12 +105,19 @@ function OutOfDateIndicatorInner({ ledgerId }: { ledgerId: string }) {
   );
 }
 
-export function LedgerOutOfDateIndicator({ ledgerId }: { ledgerId: string }) {
+export function LedgerOutOfDateIndicator({
+  ledgerId,
+  onRefresh,
+}: LedgerOutOfDateIndicatorProps) {
   return (
     <ClientOnly>
       {/* key forces a remount on ledger switch so localSha resets instead of
           comparing the new ledger's remoteSha against the old ledger's sha */}
-      <OutOfDateIndicatorInner key={ledgerId} ledgerId={ledgerId} />
+      <OutOfDateIndicatorInner
+        key={ledgerId}
+        ledgerId={ledgerId}
+        onRefresh={onRefresh}
+      />
     </ClientOnly>
   );
 }

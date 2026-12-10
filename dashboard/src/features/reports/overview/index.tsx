@@ -12,6 +12,7 @@ import { Alert, AlertDescription } from "@/common/components/ui/alert";
 import { AlertTriangle, ArrowRight, FileUp, Filter } from "lucide-react";
 import { formatLedgerDate } from "@/common/lib/format/ledger-date";
 import { useQuery } from "@apollo/client/react";
+import { isPendingReportRead } from "../lib/select-settled-report-data";
 import {
   GetLedgerOverviewDocument,
   GetLedgerOverviewValuationDocument,
@@ -180,12 +181,7 @@ export default function LedgerOverviewPage() {
     getInvertIncomeLiabilitiesEquity(ledgerData);
 
   // Flows (money movement, income vs expenses, cash flow) at cost.
-  const {
-    data,
-    loading: overviewLoading,
-    error,
-    refetch: refetchOverview,
-  } = useQuery(GetLedgerOverviewDocument, {
+  const overviewQuery = useQuery(GetLedgerOverviewDocument, {
     variables: {
       ledgerId,
       account,
@@ -195,13 +191,9 @@ export default function LedgerOverviewPage() {
     },
     fetchPolicy: "cache-first",
   });
+  const { data, error, refetch: refetchOverview } = overviewQuery;
   // Balances (net worth, account balances, distribution) at market value.
-  const {
-    data: valuationData,
-    loading: valuationLoading,
-    error: valuationError,
-    refetch: refetchValuation,
-  } = useQuery(GetLedgerOverviewValuationDocument, {
+  const valuationQuery = useQuery(GetLedgerOverviewValuationDocument, {
     variables: {
       ledgerId,
       account,
@@ -211,6 +203,11 @@ export default function LedgerOverviewPage() {
     },
     fetchPolicy: "cache-first",
   });
+  const {
+    data: valuationData,
+    error: valuationError,
+    refetch: refetchValuation,
+  } = valuationQuery;
   const { failure, retrying, retry } = useQueryRetry(
     error,
     async () => {
@@ -276,7 +273,7 @@ export default function LedgerOverviewPage() {
     fetchPolicy: "cache-first",
   });
   const market = valuationData?.market;
-  const positionData = positionValuation.loading
+  const positionData = isPendingReportRead(positionValuation)
     ? undefined
     : positionValuation.data;
   const positionMarket = positionPeriod ? positionData?.market : market;
@@ -306,7 +303,10 @@ export default function LedgerOverviewPage() {
     reportState = (
       <ReportErrorState error={failure} onRetry={retry} retrying={retrying} />
     );
-  } else if (overviewLoading || valuationLoading) {
+  } else if (
+    isPendingReportRead(overviewQuery) ||
+    isPendingReportRead(valuationQuery)
+  ) {
     reportState = (
       <div className="space-y-6 md:space-y-8">
         <Card>

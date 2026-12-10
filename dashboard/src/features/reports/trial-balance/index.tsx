@@ -23,7 +23,10 @@ import { statementPeriodEnd } from "../balance-sheet/utils";
 import { useStatementAccounts } from "@/features/reports/lib/use-statement-accounts";
 import { useReportConversion } from "@/features/reports/components/use-report-conversion";
 import { RefusedConversionAction } from "@/features/reports/components/refused-conversion-action";
-import { selectSettledReportData } from "@/features/reports/lib/select-settled-report-data";
+import {
+  isPendingReportRead,
+  selectSettledReportData,
+} from "@/features/reports/lib/select-settled-report-data";
 import { useUrlView } from "@/common/hooks/use-url-view";
 import { useQueryRetry } from "@/common/hooks/use-query-retry";
 import { TRIAL_BALANCE_VIEWS, DEFAULT_VIEW } from "./search";
@@ -66,15 +69,11 @@ export default function TrialBalancePage() {
     filter: ledgerFilters.searchParams.filter,
     time: ledgerFilters.searchParams.time,
   };
-  const {
-    data,
-    loading: isLoading,
-    error,
-    refetch,
-  } = useQuery(GetLedgerTrialBalanceDocument, {
+  const report = useQuery(GetLedgerTrialBalanceDocument, {
     variables: { ...scope, conversion },
     fetchPolicy: "cache-first",
   });
+  const { data, error, refetch } = report;
   const atCostQuery = useQuery(GetLedgerTrialBalanceDocument, {
     variables: { ...scope, conversion: "at_cost" },
     skip: conversion === "at_cost",
@@ -87,7 +86,7 @@ export default function TrialBalancePage() {
   );
 
   const settled = selectSettledReportData(
-    isLoading || accounts.loading,
+    isPendingReportRead(report) || accounts.pending,
     data?.getLedgerTrialBalance,
   );
 
@@ -127,7 +126,7 @@ export default function TrialBalancePage() {
         trialBalanceData={trialBalanceData}
         renderStatus={renderStatus}
         atCostData={
-          atCostQuery.loading || atCostQuery.error
+          isPendingReportRead(atCostQuery) || atCostQuery.error
             ? undefined
             : atCostQuery.data?.getLedgerTrialBalance
         }
