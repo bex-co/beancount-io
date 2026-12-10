@@ -1,4 +1,5 @@
 import { isZeroStatementAmount } from "@/features/reports/export/presentation";
+import { accountClosedInStatement } from "../../balance-sheet/utils";
 import type { CashAccountSnapshot, InvalidCashFlowRoleValue } from "./model";
 
 /** Structural subset of the generated LedgerAccountItem the panel needs. */
@@ -33,9 +34,15 @@ export function isZeroBalanceRecord(balance: Record<string, unknown>): boolean {
   );
 }
 
-/** Closed (has a closedAt directive) with a zero closing balance. */
-export function isClosedZeroBalance(row: CashAccountStatusRow): boolean {
-  return row.closedAt !== null && isZeroBalanceRecord(row.balance);
+/** Closed by the end of the statement and holding a zero balance. */
+export function isClosedZeroBalance(
+  row: CashAccountStatusRow,
+  periodEnd: string | null = null,
+): boolean {
+  return (
+    accountClosedInStatement(row.closedAt, periodEnd) &&
+    isZeroBalanceRecord(row.balance)
+  );
 }
 
 /**
@@ -98,7 +105,8 @@ export function joinCashAccountStatus(
 export function filterCashAccountStatus(
   rows: CashAccountStatusRow[],
   showClosedAccounts: boolean,
+  periodEnd: string | null = null,
 ): CashAccountStatusRow[] {
   if (showClosedAccounts) return rows;
-  return rows.filter((row) => !isClosedZeroBalance(row));
+  return rows.filter((row) => !isClosedZeroBalance(row, periodEnd));
 }

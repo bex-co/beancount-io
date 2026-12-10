@@ -14,16 +14,19 @@ import { DocLink } from "@/common/components/doc-link";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { docsUrl } from "@/common/lib/docs-url";
 import type { ConversionOption } from "@/common/types/chart";
+import { accountClosedInStatement } from "../balance-sheet/utils";
 import { CASH_FLOW_ROLES_DOC_PATH } from "./constants";
 import { StatementAmounts } from "./cash-flow-content";
 import {
   filterCashAccountStatus,
+  isClosedZeroBalance,
   type CashAccountStatusRow,
 } from "./lib/cash-account-status";
 
 interface CashAccountStatusPanelProps {
   /** Joined CCE rows — exactly the accounts the statement counted as cash. */
   rows: CashAccountStatusRow[];
+  periodEnd?: string | null;
   primaryCurrency: string;
   conversion?: ConversionOption;
   /**
@@ -44,14 +47,17 @@ interface CashAccountStatusPanelProps {
  */
 export function CashAccountStatusPanel({
   rows,
+  periodEnd = null,
   primaryCurrency,
   conversion,
   showClosed,
   onShowClosedChange,
 }: CashAccountStatusPanelProps) {
   const { t, i18n } = useTranslations();
-  const visibleRows = filterCashAccountStatus(rows, showClosed);
-  const hiddenCount = rows.length - visibleRows.length;
+  const visibleRows = filterCashAccountStatus(rows, showClosed, periodEnd);
+  const canToggleClosed = showClosed
+    ? rows.some((row) => isClosedZeroBalance(row, periodEnd))
+    : visibleRows.length < rows.length;
 
   return (
     <Card>
@@ -63,7 +69,7 @@ export function CashAccountStatusPanel({
             {t("common.learnMore")}
           </DocLink>
         </CardDescription>
-        {hiddenCount > 0 || showClosed ? (
+        {canToggleClosed ? (
           <CardAction>
             <Button
               variant="outline"
@@ -99,46 +105,49 @@ export function CashAccountStatusPanel({
             </span>
           </div>
           <div className="divide-y border-t sm:col-span-3 sm:grid sm:grid-cols-subgrid">
-            {visibleRows.map((row) => (
-              <div
-                key={row.account}
-                className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 py-2 sm:col-span-3 sm:grid-cols-subgrid sm:gap-x-0"
-              >
-                <div className="col-span-2 min-w-0 sm:col-span-1">
-                  <span className="font-mono text-sm break-words">
-                    <AccountPath account={row.account} />
-                  </span>
-                  {row.invalidRoleValue !== undefined ? (
-                    <p className="mt-0.5 text-xs text-amber-600 dark:text-amber-500">
-                      {t("page.cashFlow.unknownCashFlowRole")}
-                    </p>
-                  ) : null}
-                </div>
-                <Badge
-                  variant={row.closedAt ? "outline" : "secondary"}
-                  className="justify-self-start"
+            {visibleRows.map((row) => {
+              const closed = accountClosedInStatement(row.closedAt, periodEnd);
+              return (
+                <div
+                  key={row.account}
+                  className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 py-2 sm:col-span-3 sm:grid-cols-subgrid sm:gap-x-0"
                 >
-                  {row.closedAt
-                    ? t("page.cashFlow.accountClosed")
-                    : t("page.cashFlow.accountOpen")}
-                </Badge>
-                {Object.keys(row.balance).length > 0 ? (
-                  <StatementAmounts
-                    amounts={row.balance as Record<string, string>}
-                    primaryCurrency={primaryCurrency}
-                    locale={i18n.language}
-                    conversion={conversion}
-                    className="justify-self-end"
-                  />
-                ) : (
-                  // Nothing left in it: a dash, as the Net change card shows
-                  // the same account.
-                  <span className="justify-self-end font-mono text-sm text-muted-foreground">
-                    -
-                  </span>
-                )}
-              </div>
-            ))}
+                  <div className="col-span-2 min-w-0 sm:col-span-1">
+                    <span className="font-mono text-sm break-words">
+                      <AccountPath account={row.account} />
+                    </span>
+                    {row.invalidRoleValue !== undefined ? (
+                      <p className="mt-0.5 text-xs text-amber-600 dark:text-amber-500">
+                        {t("page.cashFlow.unknownCashFlowRole")}
+                      </p>
+                    ) : null}
+                  </div>
+                  <Badge
+                    variant={closed ? "outline" : "secondary"}
+                    className="justify-self-start"
+                  >
+                    {closed
+                      ? t("page.cashFlow.accountClosed")
+                      : t("page.cashFlow.accountOpen")}
+                  </Badge>
+                  {Object.keys(row.balance).length > 0 ? (
+                    <StatementAmounts
+                      amounts={row.balance as Record<string, string>}
+                      primaryCurrency={primaryCurrency}
+                      locale={i18n.language}
+                      conversion={conversion}
+                      className="justify-self-end"
+                    />
+                  ) : (
+                    // Nothing left in it: a dash, as the Net change card shows
+                    // the same account.
+                    <span className="justify-self-end font-mono text-sm text-muted-foreground">
+                      -
+                    </span>
+                  )}
+                </div>
+              );
+            })}
           </div>
         </div>
       </CardContent>

@@ -160,6 +160,13 @@ export function statementPeriodEnd(
   );
 }
 
+export function accountClosedInStatement(
+  closedAt: string | null,
+  periodEnd: string | null,
+): boolean {
+  return closedAt !== null && (periodEnd === null || closedAt <= periodEnd);
+}
+
 export interface AccountHierarchyFilterOptions {
   showZeroBalance: boolean;
   showZeroTransactions: boolean;
@@ -221,7 +228,7 @@ function filterClosedAccounts(
       const closedAt = accountCloseDates.get(account);
       // `undefined`: the ledger opens no such account.
       if (closedAt === undefined) return true;
-      return closedAt !== null && (periodEnd === null || closedAt <= periodEnd);
+      return accountClosedInStatement(closedAt, periodEnd);
     },
     true,
   ) as SerializableTreeNode;

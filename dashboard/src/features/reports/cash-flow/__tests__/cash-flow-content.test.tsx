@@ -326,7 +326,7 @@ describe("CashFlowContent cash accounts that end the period empty (w5/1267)", ()
     entryCount: 3,
   });
 
-  function pipeline() {
+  function pipeline(oldBalance?: Record<string, string>) {
     // The balance sheet's closing tree: both emptied accounts are leaves
     // with `balance: {}` and `balanceChildren: {}`.
     const assets = accountTree(
@@ -334,8 +334,9 @@ describe("CashFlowContent cash accounts that end the period empty (w5/1267)", ()
       new Map([
         ["Assets:Bank:Checking", { USD: "1000.00" }],
         ["Assets:Bank:Savings", { USD: "2000.00" }],
+        ...(oldBalance ? [[OLD, oldBalance] as const] : []),
       ]),
-      [ESCROW, OLD],
+      oldBalance ? [ESCROW] : [ESCROW, OLD],
     );
     const closingCashAccounts = collectCashAccounts(assets);
     const statement = buildCashFlowStatement({
@@ -403,20 +404,60 @@ describe("CashFlowContent cash accounts that end the period empty (w5/1267)", ()
     expect(within(netChangeCard()).getByText(ESCROW)).toBeInTheDocument();
   });
 
-  it("hides a closed, emptied account in both until the panel reveals it", () => {
-    renderContent(pipeline());
+  it("shows the balance of an account that was open at the end of the period", () => {
+    renderContent({
+      ...pipeline({ JPY: "10000" }),
+      filters: { time: "2025-10", account: "", filter: "" },
+    });
 
-    expect(panelRow(OLD)).toBeNull();
-    expect(within(netChangeCard()).queryByText(OLD)).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByText("page.cashFlow.showClosedAccounts"));
-    expect(panelRow(OLD)).toHaveTextContent("page.cashFlow.accountClosed");
+    const old = panelRow(OLD);
+    expect(old).toHaveTextContent("page.cashFlow.accountOpen");
+    expect(old).toHaveTextContent("10,000 JPY");
     expect(within(netChangeCard()).getByText(OLD)).toBeInTheDocument();
-
-    fireEvent.click(screen.getByText("page.cashFlow.hideClosedAccounts"));
-    expect(panelRow(OLD)).toBeNull();
-    expect(within(netChangeCard()).queryByText(OLD)).not.toBeInTheDocument();
   });
+
+  it.each([false, true])(
+    "keeps a zero-balance account visible before its close with show-closed-accounts = %s",
+    (showClosedAccounts) => {
+      renderContent({
+        ...pipeline(),
+        filters: { time: "2025-11-01 - 2025-11-11", account: "", filter: "" },
+        showClosedAccounts,
+      });
+
+      const old = panelRow(OLD);
+      expect(old).toHaveTextContent("page.cashFlow.accountOpen");
+      expect(old!.lastElementChild).toHaveTextContent(/^-$/);
+      expect(within(netChangeCard()).getByText(OLD)).toBeInTheDocument();
+      expect(
+        screen.queryByText("page.cashFlow.showClosedAccounts"),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByText("page.cashFlow.hideClosedAccounts"),
+      ).not.toBeInTheDocument();
+    },
+  );
+
+  it.each(["2025-11-01 - 2025-11-12", "2025-11", "", "year-1"])(
+    "hides the closed, emptied account until revealed for time %j",
+    (time) => {
+      renderContent({
+        ...pipeline(),
+        filters: { time, account: "", filter: "" },
+      });
+
+      expect(panelRow(OLD)).toBeNull();
+      expect(within(netChangeCard()).queryByText(OLD)).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByText("page.cashFlow.showClosedAccounts"));
+      expect(panelRow(OLD)).toHaveTextContent("page.cashFlow.accountClosed");
+      expect(within(netChangeCard()).getByText(OLD)).toBeInTheDocument();
+
+      fireEvent.click(screen.getByText("page.cashFlow.hideClosedAccounts"));
+      expect(panelRow(OLD)).toBeNull();
+      expect(within(netChangeCard()).queryByText(OLD)).not.toBeInTheDocument();
+    },
+  );
 
   it("shows the closed account from the start under fava's show-closed-accounts", () => {
     renderContent({ ...pipeline(), showClosedAccounts: true });

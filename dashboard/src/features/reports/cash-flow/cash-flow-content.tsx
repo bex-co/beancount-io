@@ -33,6 +33,7 @@ import { CashAccountStatusPanel } from "./cash-account-status-panel";
 import { CASH_FLOW_ROLES_DOC_PATH } from "./constants";
 import { HierarchyListCard } from "../balance-sheet/hierarchy-list-card";
 import type { HierarchyListNode } from "../balance-sheet/hierarchy-list-types";
+import { statementPeriodEnd } from "../balance-sheet/utils";
 import { cashFlowSummaryLabelKey } from "../export/presentation";
 import {
   isClosedZeroBalance,
@@ -238,17 +239,26 @@ export function CashFlowContent({
     null,
   );
   const showClosed = showClosedOverride ?? showClosedAccounts;
+  const periodEnd = statementPeriodEnd(filters.time, fiscalYearEnd);
   const cashAccountForest = useMemo(() => {
     const hidden = new Set(
       showClosed
         ? []
-        : cashAccountRows.filter(isClosedZeroBalance).map((row) => row.account),
+        : cashAccountRows
+            .filter((row) => isClosedZeroBalance(row, periodEnd))
+            .map((row) => row.account),
     );
     return buildCashAccountForest(
       closingCashAccounts.filter((snapshot) => !hidden.has(snapshot.account)),
       primaryCurrency,
     );
-  }, [closingCashAccounts, cashAccountRows, showClosed, primaryCurrency]);
+  }, [
+    closingCashAccounts,
+    cashAccountRows,
+    showClosed,
+    primaryCurrency,
+    periodEnd,
+  ]);
   const hasRounding =
     statement !== undefined && Object.keys(statement.rounding).length > 0;
 
@@ -474,6 +484,7 @@ export function CashFlowContent({
 
           <CashAccountStatusPanel
             rows={cashAccountRows}
+            periodEnd={periodEnd}
             primaryCurrency={primaryCurrency}
             conversion={conversion}
             showClosed={showClosed}
