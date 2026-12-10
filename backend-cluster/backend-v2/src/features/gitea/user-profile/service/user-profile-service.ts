@@ -46,15 +46,29 @@ export function isMissingUserLookupError(error: unknown): boolean {
   return error instanceof Response && error.status === 404;
 }
 
+/** The caller reading a profile; undefined for an anonymous read. */
+export type ProfileViewer = Pick<Identity, "userId" | "ledgerScope">;
+
+/**
+ * The caller whose own profile reads may include what only they can see:
+ * private ledgers, activity and stars. A credential pinned to one ledger
+ * reads every profile, its owner's included, as the public view, because
+ * those are account-wide, like the account feed it may not read
+ * (w31-routine/447).
+ */
+function selfViewerId(viewer?: ProfileViewer): string | undefined {
+  return viewer?.ledgerScope === undefined ? viewer?.userId : undefined;
+}
+
 export interface IUserProfileService {
   getUserProfile(
     username: string,
-    userId?: string,
+    viewer?: ProfileViewer,
   ): Promise<PublicUserProfileResponse>;
   getUserRepositories(
     username: string,
     args?: ProfileLedgerArgs,
-    viewerUserId?: string,
+    viewer?: ProfileViewer,
   ): Promise<UserRepositoryPage>;
   followUser(username: string, identity: Identity): Promise<FollowUserResponse>;
   ensureFollowing(username: string, identity: Identity): Promise<void>;
@@ -76,7 +90,7 @@ export interface IUserProfileService {
     username: string,
     page?: number,
     limit?: number,
-    viewerUserId?: string,
+    viewer?: ProfileViewer,
   ): Promise<RepositoryListResponse>;
 }
 
@@ -101,13 +115,15 @@ export class UserProfileService implements IUserProfileService {
    */
   async getUserProfile(
     username: string,
-    userId?: string,
+    viewer?: ProfileViewer,
   ): Promise<PublicUserProfileResponse> {
     const giteaClient = this.giteaClientFactory.getAnonymousApiClient();
     const user = await this.getGiteaUser(username);
     const targetUsername = user.login || username;
+    const userId = viewer?.userId;
 
-    // Check if current user is following (if authenticated)
+    // Check if current user is following (if authenticated). Follow lists
+    // are public, so a pinned credential keeps this.
     let isFollowing: boolean | undefined;
     if (userId) {
       try {
@@ -127,7 +143,7 @@ export class UserProfileService implements IUserProfileService {
       }
     }
 
-    const isViewingOwnProfile = await this.isOwnProfile(username, userId);
+    const selfId = await this.ownProfileViewerId(username, viewer);
 
     // Fetch activities with conditional authentication
     // If user is viewing their own profile, use authenticated client to fetch activities
@@ -136,10 +152,10 @@ export class UserProfileService implements IUserProfileService {
     // TODO: Add pagination support if users need to see more activities.
     let activities: Activity[] = [];
     try {
-      if (isViewingOwnProfile && userId) {
+      if (selfId) {
         // User is viewing their own profile - use authenticated client
         const authClient =
-          await this.giteaClientFactory.getUserApiClient(userId);
+          await this.giteaClientFactory.getUserApiClient(selfId);
         const activitiesResponse = await authClient.users.userListActivityFeeds(
           targetUsername,
           {
@@ -177,12 +193,11 @@ export class UserProfileService implements IUserProfileService {
     // oldest and hid every ledger created after them (w5/1236).
     let repositories: Repository[] = [];
     try {
-      const reposResponse = await this.searchOwnerRepositories(
-        user,
-        isViewingOwnProfile,
-        userId,
-        { sort: "updated", order: "desc", limit: 50 },
-      );
+      const reposResponse = await this.searchOwnerRepositories(user, selfId, {
+        sort: "updated",
+        order: "desc",
+        limit: 50,
+      });
       repositories = reposResponse.data?.data || [];
     } catch (error) {
       logger.error("Failed to fetch repositories", { username, error });
@@ -203,27 +218,22 @@ export class UserProfileService implements IUserProfileService {
    * across all of them (w3-routine/m70), where the profile read keeps only
    * its 50 most recently updated. Visibility follows the profile read: the
    * owner's own view reads with their client, private ledgers included, and
-   * everyone else reads with the public client. Unlike the older social
-   * lists, a failed read is an error: an empty page would claim the profile
-   * has no ledgers.
+   * everyone else, a pinned credential included, reads with the public
+   * client. Unlike the older social lists, a failed read is an error: an
+   * empty page would claim the profile has no ledgers.
    */
   async getUserRepositories(
     username: string,
     args: ProfileLedgerArgs = {},
-    viewerUserId?: string,
+    viewer?: ProfileViewer,
   ): Promise<UserRepositoryPage> {
     const search = profileLedgerSearch(args);
-    const [user, ownView] = await Promise.all([
+    const [user, selfId] = await Promise.all([
       this.getGiteaUser(username),
-      this.isOwnProfile(username, viewerUserId),
+      this.ownProfileViewerId(username, viewer),
     ]);
     try {
-      const response = await this.searchOwnerRepositories(
-        user,
-        ownView,
-        viewerUserId,
-        search,
-      );
+      const response = await this.searchOwnerRepositories(user, selfId, search);
       const rows = response.data?.data;
       const total = Number(response.headers?.get("X-Total-Count") ?? NaN);
       if (!rows || !Number.isSafeInteger(total) || total < 0) {
@@ -244,13 +254,12 @@ export class UserProfileService implements IUserProfileService {
 
   /**
    * One Gitea search of the profile owner's own repositories as the viewer
-   * may see them: the owner's own view reads with their client, private
-   * repositories included; anyone else reads with the public client.
+   * may see them: the owner's own view (`selfId`) reads with their client,
+   * private repositories included; anyone else reads with the public client.
    */
   private async searchOwnerRepositories(
     user: User,
-    ownView: boolean,
-    viewerUserId: string | undefined,
+    selfId: string | undefined,
     query: {
       q?: string;
       includeDesc?: boolean;
@@ -262,10 +271,9 @@ export class UserProfileService implements IUserProfileService {
   ) {
     // Without `uid` the search covers every owner's repositories.
     if (!user.id) throw new Error("Gitea user has no id");
-    const client =
-      ownView && viewerUserId
-        ? await this.giteaClientFactory.getUserApiClient(viewerUserId)
-        : this.giteaClientFactory.getAnonymousApiClient();
+    const client = selfId
+      ? await this.giteaClientFactory.getUserApiClient(selfId)
+      : this.giteaClientFactory.getAnonymousApiClient();
     return client.repos.repoSearch(
       { uid: user.id, exclusive: true, ...query },
       { format: "json" },
@@ -298,14 +306,21 @@ export class UserProfileService implements IUserProfileService {
     return userResponse.data;
   }
 
-  /** Whether the signed-in caller is the profile's own user. */
-  private async isOwnProfile(
+  /**
+   * The caller's user ID when they read their own profile with an
+   * account-wide credential (`selfViewerId`); otherwise undefined, and the
+   * read is the public view.
+   */
+  private async ownProfileViewerId(
     username: string,
-    userId?: string,
-  ): Promise<boolean> {
-    if (!userId) return false;
+    viewer?: ProfileViewer,
+  ): Promise<string | undefined> {
+    const userId = selfViewerId(viewer);
+    if (!userId) return undefined;
     const current = await this.getCurrentGiteaUsername(userId);
-    return current?.toLowerCase() === username.toLowerCase();
+    return current?.toLowerCase() === username.toLowerCase()
+      ? userId
+      : undefined;
   }
 
   /**
@@ -574,7 +589,7 @@ export class UserProfileService implements IUserProfileService {
     username: string,
     page = 1,
     limit = 20,
-    viewerUserId?: string,
+    viewer?: ProfileViewer,
   ): Promise<RepositoryListResponse> {
     assertUsernameSegment(username, "username");
     // Outside the try: a refusal is not an upstream failure (w23-routine/038).
@@ -583,10 +598,12 @@ export class UserProfileService implements IUserProfileService {
       // Gitea lists private stars only to the user themselves, and the admin
       // client never is: a user's own starred private ledger was missing from
       // their Starred list while its star showed filled (w21/130). The
-      // caller's own list is read with their credentials; anyone else's stays
-      // the public discovery read.
-      const own = viewerUserId
-        ? await this.ownGiteaClientFor(viewerUserId, username)
+      // caller's own list is read with their credentials; anyone else's, and
+      // a pinned credential's own (w31-routine/447), stays the public
+      // discovery read.
+      const selfId = selfViewerId(viewer);
+      const own = selfId
+        ? await this.ownGiteaClientFor(selfId, username)
         : null;
       const response = own
         ? await own.user.userCurrentListStarred(

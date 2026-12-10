@@ -36,6 +36,12 @@ old exemption prose or the operation's rate-limit class. In particular:
   (w31-routine/444). API-key management is not on MCP at all (exception 9).
 - Ledger and bank calls select a target, then the protected service checks current
   relationships and the credential pin. Target selection never grants authority.
+- The public social reads `getUserProfile`, `getUserRepositories` and
+  `getUserStarredRepos` add the caller's private ledgers, activity and stars to
+  their own profile only for an account-wide credential. A credential pinned to
+  one ledger reads every profile, its owner's included, as the public view on
+  REST, GraphQL and MCP, for the reason it may not read the account feed below
+  (w31-routine/447).
 
 OAuth audiences remain resource-specific: application API tokens target
 `{issuer}/v1`; MCP tokens target `{issuer}/api-gateway/mcp`. API keys can use both
@@ -695,7 +701,8 @@ Public profile discovery now also has REST and MCP resource bindings. Adapter
 tests exercise the existing authenticated self-enrichment, public-only other-user
 and anonymous views, optional follow status, dates, source failures, and partial
 activity enrichment. The original public-profile credential exception remains
-unchanged; this does not introduce a new scope or ledger-pin policy.
+unchanged; this does not introduce a new scope. A ledger pin later came to
+withhold the self-enrichment (w31-routine/447, under Preserved authority).
 
 Ledger star/unstar now use the existing LedgerWorkflow through REST and the
 `setLedgerStar` MCP tool. Adapter tests check both states, idempotent starring, failed-write

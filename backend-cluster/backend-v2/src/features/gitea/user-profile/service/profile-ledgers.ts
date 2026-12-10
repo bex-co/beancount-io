@@ -27,7 +27,7 @@ const HOST_SORT: Record<
 
 /** One wording for the read and each argument, on GraphQL, REST and MCP. */
 export const PROFILE_LEDGER_DOCS = {
-  read: "One page of a profile's ledgers that the caller may see: the owner's own view includes their private ledgers, everyone else sees public ones. Searched, sorted and paged by the server; total counts every match. An unknown username is NOT_FOUND, and a failed read is an error rather than an empty page.",
+  read: "One page of a profile's ledgers that the caller may see: the owner's own view with an account-wide credential includes their private ledgers; everyone else, and a credential pinned to one ledger, sees public ones. Searched, sorted and paged by the server; total counts every match. An unknown username is NOT_FOUND, and a failed read is an error rather than an empty page.",
   username: "The profile's username",
   q: "Keep ledgers whose name or description contains this text, ignoring case",
   sort: '"updated" (the default) orders by last update; "name" orders by name',

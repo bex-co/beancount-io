@@ -41,7 +41,7 @@ export const profileLedgersRoute = anonymousV1Route({
     return layers.services.userProfile.getUserRepositories(
       username,
       args,
-      identity?.userId,
+      identity,
     );
   },
 });

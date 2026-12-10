@@ -23914,7 +23914,7 @@
     "/api-gateway/v1/social/profile": {
       "get": {
         "summary": "Read a public user profile",
-        "description": "Profile, activities, and repositories by username. Authenticated self-views retain existing private-repository/activity enrichment and follow status; other views use the public client. Activity/repository lists retain the existing 20/50 limits and fallback behavior; the repositories are the 50 most recently updated. To search, sort or page through all of a profile's ledgers, read GET /api-gateway/v1/social/repositories.",
+        "description": "Profile, activities, and repositories by username. Reading your own profile with an account-wide credential (a session, or an API key or OAuth grant with no ledger restriction) adds your private repositories and activity; a credential pinned to one ledger, other users' profiles and anonymous reads get the public view. Signed-in reads include follow status. Activity/repository lists retain the existing 20/50 limits and fallback behavior; the repositories are the 50 most recently updated. To search, sort or page through all of a profile's ledgers, read GET /api-gateway/v1/social/repositories.",
         "tags": [
           "Ledger v1"
         ],
@@ -24174,7 +24174,7 @@
     "/api-gateway/v1/social/repositories": {
       "get": {
         "summary": "Read a page of a profile's ledgers",
-        "description": "One page of a profile's ledgers that the caller may see: the owner's own view includes their private ledgers, everyone else sees public ones. Searched, sorted and paged by the server; total counts every match. An unknown username is NOT_FOUND, and a failed read is an error rather than an empty page.",
+        "description": "One page of a profile's ledgers that the caller may see: the owner's own view with an account-wide credential includes their private ledgers; everyone else, and a credential pinned to one ledger, sees public ones. Searched, sorted and paged by the server; total counts every match. An unknown username is NOT_FOUND, and a failed read is an error rather than an empty page.",
         "tags": [
           "Ledger v1"
         ],

@@ -137,10 +137,10 @@ def sync_detailed(
 ) -> Response[GetApiGatewayV1SocialRepositoriesResponse200 | V1Error]:
     """Read a page of a profile's ledgers
 
-     One page of a profile's ledgers that the caller may see: the owner's own view includes their private
-    ledgers, everyone else sees public ones. Searched, sorted and paged by the server; total counts
-    every match. An unknown username is NOT_FOUND, and a failed read is an error rather than an empty
-    page.
+     One page of a profile's ledgers that the caller may see: the owner's own view with an account-wide
+    credential includes their private ledgers; everyone else, and a credential pinned to one ledger,
+    sees public ones. Searched, sorted and paged by the server; total counts every match. An unknown
+    username is NOT_FOUND, and a failed read is an error rather than an empty page.
 
     Args:
         username (str): The profile's username
@@ -188,10 +188,10 @@ def sync(
 ) -> GetApiGatewayV1SocialRepositoriesResponse200 | V1Error | None:
     """Read a page of a profile's ledgers
 
-     One page of a profile's ledgers that the caller may see: the owner's own view includes their private
-    ledgers, everyone else sees public ones. Searched, sorted and paged by the server; total counts
-    every match. An unknown username is NOT_FOUND, and a failed read is an error rather than an empty
-    page.
+     One page of a profile's ledgers that the caller may see: the owner's own view with an account-wide
+    credential includes their private ledgers; everyone else, and a credential pinned to one ledger,
+    sees public ones. Searched, sorted and paged by the server; total counts every match. An unknown
+    username is NOT_FOUND, and a failed read is an error rather than an empty page.
 
     Args:
         username (str): The profile's username
@@ -234,10 +234,10 @@ async def asyncio_detailed(
 ) -> Response[GetApiGatewayV1SocialRepositoriesResponse200 | V1Error]:
     """Read a page of a profile's ledgers
 
-     One page of a profile's ledgers that the caller may see: the owner's own view includes their private
-    ledgers, everyone else sees public ones. Searched, sorted and paged by the server; total counts
-    every match. An unknown username is NOT_FOUND, and a failed read is an error rather than an empty
-    page.
+     One page of a profile's ledgers that the caller may see: the owner's own view with an account-wide
+    credential includes their private ledgers; everyone else, and a credential pinned to one ledger,
+    sees public ones. Searched, sorted and paged by the server; total counts every match. An unknown
+    username is NOT_FOUND, and a failed read is an error rather than an empty page.
 
     Args:
         username (str): The profile's username
@@ -283,10 +283,10 @@ async def asyncio(
 ) -> GetApiGatewayV1SocialRepositoriesResponse200 | V1Error | None:
     """Read a page of a profile's ledgers
 
-     One page of a profile's ledgers that the caller may see: the owner's own view includes their private
-    ledgers, everyone else sees public ones. Searched, sorted and paged by the server; total counts
-    every match. An unknown username is NOT_FOUND, and a failed read is an error rather than an empty
-    page.
+     One page of a profile's ledgers that the caller may see: the owner's own view with an account-wide
+    credential includes their private ledgers; everyone else, and a credential pinned to one ledger,
+    sees public ones. Searched, sorted and paged by the server; total counts every match. An unknown
+    username is NOT_FOUND, and a failed read is an error rather than an empty page.
 
     Args:
         username (str): The profile's username

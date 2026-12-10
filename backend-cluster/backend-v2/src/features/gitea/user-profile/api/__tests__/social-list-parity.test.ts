@@ -13,15 +13,20 @@ import { startV1TestServer } from "@/server/rest/__tests__/v1-test-server";
 import type { AppLayers } from "@/foundation/composition";
 import type { AppConfig } from "@/config/config";
 import type { McpRequestContext } from "@/features/ai-agent/api/mcp-context";
+import type { Identity } from "@/server/api/identity";
 import { createCacheHelper } from "@/shared/cache";
 import { HOST_PAGE_MAX } from "@/shared/host-page";
 
 const config = { api: { scopeEnforcement: "enforce" } } as AppConfig;
-const identity = {
+const identity: Identity = {
   userId: "usr_reader",
   method: "oauth" as const,
   scopes: new Set<string>(),
-  ledgerScope: "someone/restricted",
+};
+/** The reader through a credential pinned to one ledger (w31-routine/447). */
+const pinnedIdentity: Identity = {
+  ...identity,
+  ledgerScope: "elise.cafe-ledger_2/books",
 };
 const username = "Elise.cafe-ledger_2";
 const users = ["alice", "bob", "carol"].map((login) => ({
@@ -52,7 +57,12 @@ const ownStars = [
   },
 ];
 
-async function fixture(outage = false, upstreamUsers = users, asOwner = false) {
+async function fixture(
+  outage = false,
+  upstreamUsers = users,
+  asOwner = false,
+  caller = identity,
+) {
   const fetchPage = jest.fn(
     async (
       kind: string,
@@ -90,8 +100,7 @@ async function fixture(outage = false, upstreamUsers = users, asOwner = false) {
         user: {
           userGetCurrent: async () => ({
             data: {
-              login:
-                asOwner && userId === identity.userId ? username : "someone",
+              login: asOwner && userId === caller.userId ? username : "someone",
             },
           }),
           userCurrentListStarred: async (opts: {
@@ -121,9 +130,12 @@ async function fixture(outage = false, upstreamUsers = users, asOwner = false) {
     { services: { userProfile: service } } as unknown as AppLayers,
     config,
   );
-  if (asOwner) rest.setIdentity(identity);
+  if (asOwner) rest.setIdentity(caller);
   const mcp = assembleMcpRegistry(
-    { identity, socialService: service } as unknown as McpRequestContext,
+    {
+      identity: caller,
+      socialService: service,
+    } as unknown as McpRequestContext,
     config,
   );
   const client = new Client({ name: "social-parity", version: "1" });
@@ -152,7 +164,9 @@ async function fixture(outage = false, upstreamUsers = users, asOwner = false) {
       const g = await graphql({
         schema,
         source: `{${read.method}(${args}){${selection} total}}`,
-        contextValue: asOwner ? { userId: identity.userId } : {},
+        contextValue: asOwner
+          ? { identity: caller, userId: caller.userId }
+          : {},
       });
       expect(g.errors).toBeUndefined();
       expect(g.data?.[read.method]).toEqual(
@@ -192,6 +206,22 @@ describe("public social lists across real REST, GraphQL, and MCP adapters", () =
         ownStars.map((r) => r.name),
       );
       expect(f.fetchPage).not.toHaveBeenCalled();
+    } finally {
+      await f.close();
+    }
+  });
+
+  it("lists only the public stars to the reader's credential pinned to one ledger on every surface", async () => {
+    const f = await fixture(false, users, true, pinnedIdentity);
+    try {
+      const own = await f.compare(
+        SOCIAL_READS.find((r) => r.path === "starred-repositories")!,
+      );
+      expect(own.repositories.map((r: { name: string }) => r.name)).toEqual(
+        repos.map((r) => r.name),
+      );
+      // The public discovery read, once per surface.
+      expect(f.fetchPage).toHaveBeenCalledTimes(3);
     } finally {
       await f.close();
     }

@@ -198,15 +198,15 @@ const R = {
 /** Deliberately anonymous Gitea discovery; absence of an action is explicit. */
 export const SOCIAL_PUBLIC_EXCLUSIONS = {
   "Query.getUserProfile":
-    "Profiles and their public activities/repositories are community discovery; authenticated self-enrichment does not change target visibility.",
+    "Profiles and their public activities/repositories are community discovery; an account-wide credential's self-view adds its private ones without changing target visibility, and a credential pinned to one ledger gets the public view.",
   "Query.getUserRepositories":
-    "A profile's ledgers are community discovery, as the profile read that lists its newest ones; the owner's own view adds their private ledgers without changing what anyone else sees.",
+    "A profile's ledgers are community discovery, as the profile read that lists its newest ones; the owner's own view with an account-wide credential adds their private ledgers without changing what anyone else sees.",
   "Query.getUserFollowers":
     "Follower lists are public social-graph discovery in the current product contract.",
   "Query.getUserFollowing":
     "Following lists are public social-graph discovery in the current product contract.",
   "Query.getUserStarredRepos":
-    "Starred repository lists are public discovery and return only the established public response shape; the caller's own list, read with their credentials, also holds their private stars.",
+    "Starred repository lists are public discovery and return only the established public response shape; the caller's own list, read with an account-wide credential, also holds their private stars.",
 } as const;
 
 /**

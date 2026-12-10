@@ -22,6 +22,9 @@ import type { Repository } from "@/features/gitea/client/gitea-api";
 import { HOST_PAGE_MAX } from "@/shared/host-page";
 import { createCacheHelper } from "@/shared/cache";
 
+/** A context's caller as the service reads it: account-wide, so no pin. */
+const viewerOf = (ctx: IContext) =>
+  ctx.userId ? { userId: ctx.userId } : undefined;
 const FIRST_HOST_PAGE = { page: 1, limit: HOST_PAGE_MAX };
 const HOST_READ = { format: "json", signal: expect.any(AbortSignal) };
 type HostWindow = { page: number; limit: number };
@@ -366,7 +369,7 @@ describe("UserProfileService", () => {
 
       const result = await service.getUserProfile(
         "testuser",
-        mockContext.userId,
+        viewerOf(mockContext),
       );
 
       expect(mockGiteaClient.users.userGet).toHaveBeenCalledWith("testuser", {
@@ -404,7 +407,7 @@ describe("UserProfileService", () => {
 
       const result = await service.getUserProfile(
         "testuser",
-        mockContext.userId,
+        viewerOf(mockContext),
       );
 
       expect(
@@ -433,7 +436,7 @@ describe("UserProfileService", () => {
 
       const result = await service.getUserProfile(
         "testuser",
-        mockContext.userId,
+        viewerOf(mockContext),
       );
 
       expect(result.isFollowing).toBe(false);
@@ -445,7 +448,7 @@ describe("UserProfileService", () => {
       );
 
       await expect(
-        service.getUserProfile("nonexistent", mockContext.userId),
+        service.getUserProfile("nonexistent", viewerOf(mockContext)),
       ).rejects.toBeInstanceOf(NotFoundError);
     });
 
@@ -453,7 +456,7 @@ describe("UserProfileService", () => {
       mockGiteaClient.users.userGet.mockResolvedValue({ data: null } as any);
 
       await expect(
-        service.getUserProfile("testuser", mockContext.userId),
+        service.getUserProfile("testuser", viewerOf(mockContext)),
       ).rejects.toBeInstanceOf(NotFoundError);
     });
 
@@ -466,7 +469,7 @@ describe("UserProfileService", () => {
       );
 
       await expect(
-        service.getUserProfile("nonexistent", mockContext.userId),
+        service.getUserProfile("nonexistent", viewerOf(mockContext)),
       ).rejects.toBeInstanceOf(InternalServerError);
     });
 
@@ -476,7 +479,7 @@ describe("UserProfileService", () => {
       );
 
       await expect(
-        service.getUserProfile("nonexistent", mockContext.userId),
+        service.getUserProfile("nonexistent", viewerOf(mockContext)),
       ).rejects.toBeInstanceOf(InternalServerError);
     });
 
@@ -493,7 +496,7 @@ describe("UserProfileService", () => {
 
       const result = await service.getUserProfile(
         "testuser",
-        mockContext.userId,
+        viewerOf(mockContext),
       );
 
       expect(mockGiteaClient.users.userListActivityFeeds).toHaveBeenCalledWith(
@@ -523,7 +526,7 @@ describe("UserProfileService", () => {
 
       const result = await service.getUserProfile(
         "testuser",
-        mockContext.userId,
+        viewerOf(mockContext),
       );
 
       expect(mockGiteaClient.repos.repoSearch).toHaveBeenCalledWith(
@@ -551,7 +554,7 @@ describe("UserProfileService", () => {
 
       const result = await service.getUserProfile(
         "testuser",
-        mockContext.userId,
+        viewerOf(mockContext),
       );
 
       expect(result.activities).toEqual([]);
@@ -569,7 +572,7 @@ describe("UserProfileService", () => {
 
       const result = await service.getUserProfile(
         "testuser",
-        mockContext.userId,
+        viewerOf(mockContext),
       );
 
       expect(result.repositories).toEqual([]);
@@ -612,7 +615,9 @@ describe("UserProfileService", () => {
       });
       mockGetUserApiClient.mockResolvedValue(mockAuthClient);
 
-      const result = await service.getUserProfile("TestUser", "user-123");
+      const result = await service.getUserProfile("TestUser", {
+        userId: "user-123",
+      });
 
       expect(mockModels.user.getById).toHaveBeenCalledTimes(1);
       expect(mockAuthClient.users.userListActivityFeeds).toHaveBeenCalledWith(
@@ -665,7 +670,9 @@ describe("UserProfileService", () => {
       } as any);
       mockGetUserApiClient.mockResolvedValue(mockAuthClient);
 
-      const result = await service.getUserProfile("TESTUSER", "user-456");
+      const result = await service.getUserProfile("TESTUSER", {
+        userId: "user-456",
+      });
 
       expect(mockAuthClient.users.userListActivityFeeds).not.toHaveBeenCalled();
       expect(mockAuthClient.repos.repoSearch).not.toHaveBeenCalled();
@@ -804,7 +811,9 @@ describe("UserProfileService", () => {
           createMockUser({ ledger_username: "open" }),
         );
 
-        const own = await service.getUserProfile("open", "user-123");
+        const own = await service.getUserProfile("open", {
+          userId: "user-123",
+        });
         const anonymous = await service.getUserProfile("open");
 
         expect(own.repositories.map((r) => r.name)).toEqual(newestFirst(repos));
@@ -1422,12 +1431,9 @@ describe("UserProfileService", () => {
         const client = ownClient("TestUser");
         mockGetUserApiClient.mockResolvedValue(client);
 
-        const result = await service.getUserStarredRepos(
-          "testuser",
-          2,
-          30,
-          "viewer-1",
-        );
+        const result = await service.getUserStarredRepos("testuser", 2, 30, {
+          userId: "viewer-1",
+        });
 
         expect(mockGetUserApiClient).toHaveBeenCalledWith("viewer-1");
         expect(client.user.userCurrentListStarred).toHaveBeenCalledWith(
@@ -1447,7 +1453,9 @@ describe("UserProfileService", () => {
           data: [],
         } as any);
 
-        await service.getUserStarredRepos("testuser", 1, 20, "viewer-1");
+        await service.getUserStarredRepos("testuser", 1, 20, {
+          userId: "viewer-1",
+        });
 
         expect(client.user.userCurrentListStarred).not.toHaveBeenCalled();
         expect(mockGiteaClient.users.userListStarred).toHaveBeenCalledWith(

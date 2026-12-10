@@ -45,12 +45,9 @@ export const publicProfileRoute = anonymousV1Route({
   path: "/api-gateway/v1/social/profile",
   summary: "Read a public user profile",
   description:
-    "Profile, activities, and repositories by username. Authenticated self-views retain existing private-repository/activity enrichment and follow status; other views use the public client. Activity/repository lists retain the existing 20/50 limits and fallback behavior; the repositories are the 50 most recently updated. To search, sort or page through all of a profile's ledgers, read GET /api-gateway/v1/social/repositories.",
+    "Profile, activities, and repositories by username. Reading your own profile with an account-wide credential (a session, or an API key or OAuth grant with no ledger restriction) adds your private repositories and activity; a credential pinned to one ledger, other users' profiles and anonymous reads get the public view. Signed-in reads include follow status. Activity/repository lists retain the existing 20/50 limits and fallback behavior; the repositories are the 50 most recently updated. To search, sort or page through all of a profile's ledgers, read GET /api-gateway/v1/social/repositories.",
   query: publicProfileQuery,
   responses: { 200: json("Public profile", publicProfile) },
   handler: async ({ layers }, { query, identity }) =>
-    layers.services.userProfile.getUserProfile(
-      query.username,
-      identity?.userId,
-    ),
+    layers.services.userProfile.getUserProfile(query.username, identity),
 });

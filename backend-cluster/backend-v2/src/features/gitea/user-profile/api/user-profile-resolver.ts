@@ -35,10 +35,10 @@ export class UserProfileResolver {
     @Args() args: GetUserProfileArgs,
     @Ctx() ctx: IContext,
   ): Promise<PublicUserProfileResponse> {
-    return this.userProfileService.getUserProfile(args.username, ctx.userId);
+    return this.userProfileService.getUserProfile(args.username, ctx.identity);
   }
 
-  /** One page of a profile's ledgers (PUBLIC; the owner's view adds private ones). */
+  /** One page of a profile's ledgers (PUBLIC; the owner's account-wide view adds private ones). */
   @AllowAnonymous()
   @Query(() => UserRepositoryPage, { description: PROFILE_LEDGER_DOCS.read })
   async getUserRepositories(
@@ -48,7 +48,7 @@ export class UserProfileResolver {
     return this.userProfileService.getUserRepositories(
       username,
       args,
-      ctx.userId,
+      ctx.identity,
     );
   }
 
@@ -142,12 +142,13 @@ export class UserProfileResolver {
     @Args() args: GetUserListArgs,
     @Ctx() ctx: IContext,
   ): Promise<RepositoryListResponse> {
-    // The caller's own list includes their private stars (w21/130).
+    // The caller's own list includes their private stars (w21/130), unless
+    // their credential is pinned to one ledger (w31-routine/447).
     return this.userProfileService.getUserStarredRepos(
       args.username,
       args.page,
       args.limit,
-      ctx.userId,
+      ctx.identity,
     );
   }
 }

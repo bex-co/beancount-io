@@ -35,8 +35,9 @@ const owner: Identity = {
   userId: "usr_owner",
   method: "oauth",
   scopes: new Set(),
-  ledgerScope: "open/a-ledger-0",
 };
+/** The owner through a credential pinned to one of their public ledgers. */
+const pinnedOwner: Identity = { ...owner, ledgerScope: "open/a-ledger-0" };
 const reader: Identity = { ...owner, userId: "usr_reader" };
 const FIELDS =
   "repositories{name fullName description isPrivate createdAt updatedAt} total";
@@ -125,7 +126,9 @@ async function fixture(caller?: Identity, outage = false) {
       .join(", ");
     const gqlResponse = await apollo.executeOperation(
       { query: `query { getUserRepositories(${args}) { ${FIELDS} } }` },
-      { contextValue: caller ? { userId: caller.userId } : {} },
+      {
+        contextValue: caller ? { identity: caller, userId: caller.userId } : {},
+      },
     );
     if (gqlResponse.body.kind !== "single") throw new Error("not single");
     const gql = gqlResponse.body.singleResult;
@@ -293,6 +296,19 @@ describe("a profile's ledgers across real REST, GraphQL and MCP adapters", () =>
     } finally {
       await mine.close();
       await theirs.close();
+    }
+  });
+
+  it("gives the owner's credential pinned to one ledger the public view (w31-routine/447)", async () => {
+    const pinned = await fixture(pinnedOwner);
+    try {
+      const page = await pinned.page({ username: "open", limit: 1 });
+      expect(page).toMatchObject({ names: [byUpdate()[0]], total: 60 });
+      // The search ran on the public client only, on every surface.
+      expect(pinned.own.repoSearch).not.toHaveBeenCalled();
+      expect(pinned.anonymous.repoSearch).toHaveBeenCalledTimes(3);
+    } finally {
+      await pinned.close();
     }
   });
 

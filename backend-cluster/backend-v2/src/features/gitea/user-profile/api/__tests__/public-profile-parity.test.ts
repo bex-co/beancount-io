@@ -21,8 +21,9 @@ const identity: Identity = {
   userId: "usr_ada",
   method: "oauth",
   scopes: new Set(),
-  ledgerScope: "ada/personal",
 };
+/** Ada through a credential pinned to one ledger (w31-routine/447). */
+const pinnedIdentity: Identity = { ...identity, ledgerScope: "ada/public" };
 const otherIdentity: Identity = {
   userId: "usr_bob",
   method: "oauth",
@@ -323,6 +324,28 @@ describe("public profile enrichment across adapters", () => {
       }
     },
   );
+  it("keeps a credential pinned to one ledger on the public view of its own profile across REST, GraphQL, and MCP", async () => {
+    const f = await fixture(pinnedIdentity);
+    try {
+      const r = await f.rest("ada");
+      expect(r.status).toBe(200);
+      const profile = await r.json();
+      expect(profile.repositories).toEqual([
+        expect.objectContaining({ name: "public", isPrivate: false }),
+      ]);
+      expect(profile.activities).toEqual([]);
+      // Follow status is public social-graph data and stays.
+      expect(profile.isFollowing).toBe(true);
+
+      const g = await f.gql("ada");
+      expect(g.errors).toBeUndefined();
+      expect(g.data?.getUserProfile).toEqual(profile);
+      expect(await f.read("ada")).toEqual(profile);
+      expect(f.privateReads).not.toHaveBeenCalled();
+    } finally {
+      await f.close();
+    }
+  });
   it("keeps another authenticated caller on the public view when querying mixed-case ADA across REST, GraphQL, and MCP", async () => {
     const f = await fixture(otherIdentity);
     try {

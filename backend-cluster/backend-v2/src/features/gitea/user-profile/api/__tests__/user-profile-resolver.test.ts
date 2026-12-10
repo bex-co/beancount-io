@@ -2,6 +2,14 @@ import "reflect-metadata";
 import { UserProfileResolver } from "../user-profile-resolver";
 import type { IUserProfileService } from "../../service/user-profile-service";
 import { createMockContext } from "../../service/__tests__/test-fixtures";
+import type { Identity } from "@/server/api/identity";
+
+const VIEWER: Identity = {
+  userId: "user-123",
+  method: "apikey",
+  scopes: new Set(["ledger.read"]),
+  ledgerScope: "testuser/books",
+};
 
 describe("UserProfileResolver (delegation)", () => {
   let resolver: UserProfileResolver;
@@ -23,8 +31,8 @@ describe("UserProfileResolver (delegation)", () => {
   });
 
   describe("getUserProfile", () => {
-    it("delegates with the username and the (optional) authenticated userId", async () => {
-      const mockContext = createMockContext();
+    it("delegates with the username and the (optional) caller's identity", async () => {
+      const mockContext = createMockContext({ identity: VIEWER });
       const mockResponse = {
         profile: {
           username: "testuser",
@@ -46,15 +54,19 @@ describe("UserProfileResolver (delegation)", () => {
         mockContext,
       );
 
+      // The whole identity, so a ledger pin reaches the service (w31-routine/447).
       expect(mockService.getUserProfile).toHaveBeenCalledWith(
         "testuser",
-        "user-123",
+        VIEWER,
       );
       expect(result).toEqual(mockResponse);
     });
 
-    it("passes userId undefined for unauthenticated requests", async () => {
-      const mockContext = createMockContext({ userId: undefined });
+    it("passes no viewer for unauthenticated requests", async () => {
+      const mockContext = createMockContext({
+        userId: undefined,
+        identity: undefined,
+      });
       mockService.getUserProfile.mockResolvedValue({
         profile: {
           username: "publicuser",
@@ -194,7 +206,7 @@ describe("UserProfileResolver (delegation)", () => {
           page: 1,
           limit: 20,
         },
-        { userId: "viewer-1" } as never,
+        { userId: VIEWER.userId, identity: VIEWER } as never,
       );
 
       // The caller, so their own list includes their private stars (w21/130).
@@ -202,7 +214,7 @@ describe("UserProfileResolver (delegation)", () => {
         "testuser",
         1,
         20,
-        "viewer-1",
+        VIEWER,
       );
     });
   });

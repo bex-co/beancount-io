@@ -82,8 +82,9 @@ export const SOCIAL_V1_ROUTES = [
           query.username,
           query.page,
           query.limit,
-          // Only the starred list reads differently for its own user (w21/130).
-          identity?.userId,
+          // Only the starred list reads differently for its own user (w21/130),
+          // and only with an account-wide credential (w31-routine/447).
+          identity,
         ),
     }),
   ),

@@ -2867,24 +2867,31 @@ not the overall collection size. The shared service currently returns an empty
 page on upstream failure, so an empty result does not establish that the user
 has no followers or stars. REST/GraphQL allow anonymous requests; MCP retains
 its transport credential requirement but needs no ledger scope or target.
+Your own starred list includes your private stars only when you read it with an
+account-wide credential (a session, or an API key or OAuth grant with no ledger
+restriction); a credential pinned to one ledger gets the public list, as anyone
+else does.
 
 `beancount://social/profile{?username}` matches GraphQL `getUserProfile(username: ...)`
 and `GET /api-gateway/v1/social/profile?username=...`. It returns the public profile,
-follow status when authenticated, activities, and repositories. Under the existing
-GraphQL contract, viewing your own username uses your authenticated Gitea client
+follow status when authenticated, activities, and repositories. Viewing your own
+username with an account-wide credential uses your authenticated Gitea client
 and may include private activities/repositories; other usernames and anonymous
-views use the public client. This existing self-enrichment is independent of
-ledger scopes/pins. Activity and repository reads retain their 20/50 limits; the
-repositories are the owner's 50 most recently updated that the viewer may see,
-newest first. To search, sort or page through all of them, read
-`beancount://social/repositories` below.
+views use the public client. A credential pinned to one ledger reads every
+profile, its owner's included, as the public view: your other ledgers, activity
+and stars are account-wide, like the account feed such a credential may not
+read (w31-routine/447). Follow status is public and stays. Activity and
+repository reads retain their 20/50 limits; the repositories are the owner's 50
+most recently updated that the viewer may see, newest first. To search, sort or
+page through all of them, read `beancount://social/repositories` below.
 
 `beancount://social/repositories{?username,q,sort,order,page,limit}` matches
 GraphQL `getUserRepositories` and `GET /api-gateway/v1/social/repositories`.
 It returns one page of the profile's ledgers as `{ repositories, total }`,
-with the same visibility as the profile: your own username includes your
-private ledgers; anyone else's, or an anonymous read, includes public ones
-only. `q` keeps ledgers whose name or description contains it, ignoring case.
+with the same visibility as the profile: your own username, read with an
+account-wide credential, includes your private ledgers; anyone else's, a read
+with a credential pinned to one ledger, or an anonymous read, includes public
+ones only. `q` keeps ledgers whose name or description contains it, ignoring case.
 `sort` is `updated` (the default) or `name`; `order` is `asc` or `desc` and
 defaults to newest first for `updated` and A–Z for `name`. `page` defaults to
 1 and `limit` to 20, at most 50. Unlike the lists above, `total` counts every

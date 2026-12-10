@@ -152,12 +152,12 @@ describe("UserProfileService.getUserRepositories", () => {
     const mine = await service.getUserRepositories(
       "open",
       { limit: 1 },
-      "usr_owner",
+      { userId: "usr_owner" },
     );
     const theirs = await service.getUserRepositories(
       "open",
       { limit: 1 },
-      "usr_reader",
+      { userId: "usr_reader" },
     );
     const nobody = await service.getUserRepositories("open", { limit: 1 });
 

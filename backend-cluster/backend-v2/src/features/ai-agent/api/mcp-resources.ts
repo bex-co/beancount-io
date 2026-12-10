@@ -517,17 +517,14 @@ const RESOURCE_DESCRIPTORS: readonly McpResourceDescriptor[] = [
     name: "publicUserProfile",
     title: "Public user profile",
     description:
-      "Profile, activities, and repositories for username. Authenticated self-views retain existing private enrichment; other targets use the public view. The repositories are the 50 most recently updated; to search, sort or page through all of them, read beancount://social/repositories.",
+      "Profile, activities, and repositories for username. Your own profile read with an account-wide credential adds your private repositories and activity; a credential pinned to one ledger and other usernames get the public view. The repositories are the 50 most recently updated; to search, sort or page through all of them, read beancount://social/repositories.",
     uriTemplate: "beancount://social/profile",
     queryNames: Object.keys(publicProfileQuery.shape),
     mimeType: "application/json",
     read: async (context, variables) => {
       const { username } = publicProfileQuery.parse(variables);
       return JSON.stringify(
-        await context.socialService.getUserProfile(
-          username,
-          context.identity.userId,
-        ),
+        await context.socialService.getUserProfile(username, context.identity),
       );
     },
   },
@@ -546,7 +543,7 @@ const RESOURCE_DESCRIPTORS: readonly McpResourceDescriptor[] = [
         await context.socialService.getUserRepositories(
           username,
           args,
-          context.identity.userId,
+          context.identity,
         ),
       );
     },
@@ -569,7 +566,7 @@ const RESOURCE_DESCRIPTORS: readonly McpResourceDescriptor[] = [
             username,
             page,
             limit,
-            context.identity.userId,
+            context.identity,
           ),
         );
       },
