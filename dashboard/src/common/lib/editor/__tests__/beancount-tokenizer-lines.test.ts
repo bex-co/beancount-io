@@ -141,6 +141,38 @@ describe("beancount tokenizer across lines", () => {
     ]);
   });
 
+  it.each(["Assets:Café:Bank-2", "Assets:Épargne:2Café", "Assets:Υπόλοιπο:١2"])(
+    "colours %s as a whole account token",
+    (account) => {
+      const [line] = tokenizeLines(`2026-01-01 open ${account} EUR`);
+      expect(line).toContainEqual([account, "variable"]);
+    },
+  );
+
+  it("does not end an account token inside an invalid component", () => {
+    const lines = tokenizeLines(
+      [
+        "2026-01-01 open Assets:银行 EUR",
+        "2026-01-01 open Assets:Cash:银行 EUR",
+        "2026-01-01 open Assets:Épargne_2 EUR",
+      ].join("\n"),
+    );
+    expect(lines.flat().some(([, kind]) => kind === "variable")).toBe(false);
+  });
+
+  it("colours tags and links with slashes and periods as whole tokens", () => {
+    const [line] = tokenizeLines(
+      '2026-01-02 * "Payee" "Narration" #trip/2026 #v1.2 ^inv-2026/01 #EUR/2026-01-03 ^price/ECB.1',
+    );
+    expect(line.filter(([, kind]) => kind === "symbol")).toEqual([
+      ["#trip/2026", "symbol"],
+      ["#v1.2", "symbol"],
+      ["^inv-2026/01", "symbol"],
+      ["#EUR/2026-01-03", "symbol"],
+      ["^price/ECB.1", "symbol"],
+    ]);
+  });
+
   it("reads a line starting with a tag, as Beancount does, so a quote on it opens a string", () => {
     const [tagLine, next] = tokenizeLines(
       '#NOTE bought a 27" monitor\n2026-01-01 open Assets:Cash EUR',

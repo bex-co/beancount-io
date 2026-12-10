@@ -210,6 +210,9 @@ describe("tokenizeBeancountDiff colours", () => {
     "Assets:Current-Assets:Cash-2016",
     "Assets:Pre-open",
     "Assets:CD-2016-01-02",
+    "Assets:Café:Bank-2",
+    "Assets:Épargne:2Café",
+    "Assets:Υπόλοιπο:١2",
   ])("colours %s as one account name", (name) => {
     const [posting, open] = highlightAddedLines([
       `  ${name}  -1,200.50 USD`,
@@ -241,6 +244,41 @@ describe("tokenizeBeancountDiff colours", () => {
       { classes: [], text: " " },
       { classes: ["token", "symbol", "currency"], text: "USD" },
     ]);
+  });
+
+  it("does not end an account token inside an invalid component", () => {
+    for (const line of highlightAddedLines([
+      "2026-01-01 open Assets:银行 EUR",
+      "2026-01-01 open Assets:Cash:银行 EUR",
+      "2026-01-01 open Assets:Épargne_2 EUR",
+    ])) {
+      expect(line.some((token) => token.classes.includes("account"))).toBe(
+        false,
+      );
+    }
+  });
+
+  it("colours tags and links containing slashes and periods as whole tokens", () => {
+    const [line] = highlightAddedLines([
+      '2026-01-02 * "Payee" "Narration" #trip/2026 #v1.2 ^inv-2026/01 #EUR/2026-01-03 ^price/ECB.1',
+    ]);
+    expect(line).toContainEqual({
+      classes: ["token", "tag"],
+      text: "#trip/2026",
+    });
+    expect(line).toContainEqual({ classes: ["token", "tag"], text: "#v1.2" });
+    expect(line).toContainEqual({
+      classes: ["token", "link"],
+      text: "^inv-2026/01",
+    });
+    expect(line).toContainEqual({
+      classes: ["token", "tag"],
+      text: "#EUR/2026-01-03",
+    });
+    expect(line).toContainEqual({
+      classes: ["token", "link"],
+      text: "^price/ECB.1",
+    });
   });
 
   it("colours a bare root word as a root", () => {

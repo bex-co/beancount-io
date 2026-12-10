@@ -1,7 +1,10 @@
 import {
+  BEANCOUNT_ACCOUNT,
   BEANCOUNT_DATE,
   BEANCOUNT_DIRECTIVE,
+  BEANCOUNT_LINK,
   BEANCOUNT_SKIPPED_LINE,
+  BEANCOUNT_TAG,
 } from "./beancount-token-patterns";
 
 /**
@@ -28,10 +31,13 @@ export const beancountGrammar = {
 
   // Full account names (hierarchical with colons)
   variable: {
-    pattern:
-      /\b(?:Assets|Liabilities|Equity|Income|Expenses)(?::[A-Z0-9][A-Za-z0-9_-]*)+\b/,
+    pattern: BEANCOUNT_ACCOUNT,
     alias: "account",
   },
+
+  // Marks can contain strings that also look like dates or directives.
+  tag: BEANCOUNT_TAG,
+  link: BEANCOUNT_LINK,
 
   // Date (YYYY-MM-DD)
   constant: [
@@ -64,12 +70,6 @@ export const beancountGrammar = {
     pattern: /\b[A-Z][A-Z0-9_'.-]*\b/,
     alias: "currency",
   },
-
-  // Tags (#something)
-  tag: /#[A-Za-z0-9_-]+/,
-
-  // Links (^something)
-  link: /\^[A-Za-z0-9_-]+/,
 
   // Numbers (with optional commas and decimals)
   number: /[+-]?[0-9]+(?:,[0-9]{3})*(?:\.[0-9]*)?/,

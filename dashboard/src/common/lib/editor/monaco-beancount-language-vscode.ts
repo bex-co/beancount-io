@@ -1,8 +1,11 @@
 import type * as monaco from "monaco-editor";
 import {
+  BEANCOUNT_ACCOUNT,
   BEANCOUNT_DATE,
   BEANCOUNT_DIRECTIVE,
+  BEANCOUNT_LINK,
   BEANCOUNT_SKIPPED_LINE,
+  BEANCOUNT_TAG,
 } from "./beancount-token-patterns";
 import { registerBeancountCompletions } from "./monaco-beancount-completion";
 
@@ -58,6 +61,7 @@ export const beancountLanguageConfig: monaco.languages.LanguageConfiguration = {
 
 export const beancountTokenProvider: monaco.languages.IMonarchLanguage = {
   tokenPostfix: ".beancount",
+  unicode: true,
 
   // The main tokenizer - matching Prism.js patterns from beancount-cms
   tokenizer: {
@@ -71,10 +75,7 @@ export const beancountTokenProvider: monaco.languages.IMonarchLanguage = {
       [BEANCOUNT_DATE, "constant.beancount"],
 
       // Account (full hierarchical) - alias: variable
-      [
-        /\b(Assets|Liabilities|Equity|Income|Expenses)(?::[A-Z0-9][A-Za-z0-9_-]*)+\b/,
-        "variable.beancount",
-      ],
+      [BEANCOUNT_ACCOUNT, "variable.beancount"],
 
       // Account root - alias: constant-language
       [
@@ -96,10 +97,10 @@ export const beancountTokenProvider: monaco.languages.IMonarchLanguage = {
       [BEANCOUNT_DIRECTIVE, "keyword.beancount"],
 
       // Link (^something) - alias: symbol
-      [/\^[A-Za-z0-9_-]+/, "symbol.beancount"],
+      [BEANCOUNT_LINK, "symbol.beancount"],
 
       // Tag (#something) - alias: symbol
-      [/#[A-Za-z0-9_-]+/, "symbol.beancount"],
+      [BEANCOUNT_TAG, "symbol.beancount"],
 
       // Operators
       [/[+\-*/=]/, "operator.beancount"],
