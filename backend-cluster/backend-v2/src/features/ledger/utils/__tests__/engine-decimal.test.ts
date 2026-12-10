@@ -355,11 +355,41 @@ describe("assertAmountsFitEngineDecimal", () => {
       "  Assets:Edited 10.00 USD",
     ].join("\n");
     expect(() =>
-      assertAmountsFitEngineDecimal(file, new Set([1, 4])),
+      assertAmountsFitEngineDecimal(file, { onlyLines: new Set([1, 4]) }),
     ).not.toThrow();
-    expect(() => assertAmountsFitEngineDecimal(file, new Set([3]))).toThrow(
-      BadUserInputError,
+    expect(() =>
+      assertAmountsFitEngineDecimal(file, { onlyLines: new Set([3]) }),
+    ).toThrow(BadUserInputError);
+  });
+
+  // w31-routine/438: a file's text names the file and the 1-based line the
+  // amount sits on, past a byte-order mark and CRLF endings, with the path
+  // echo bounded like every other (w31-routine/284).
+  it.each([
+    ["LF", "\n", "ledger/b.bean", "ledger/b.bean:3:"],
+    ["CRLF after a byte-order mark", "\r\n", "b.bean", "b.bean:3:"],
+    ["a long path", "\n", "p".repeat(300), `${"p".repeat(116)}…:3:`],
+  ])("names the file and line with %s", (label, eol, path, where) => {
+    const text =
+      (label.includes("byte-order") ? "\uFEFF" : "") +
+      [
+        '2021-01-02 * "raw"',
+        "  Equity:Initial",
+        "  Assets:Cash  999999999999999999999999999.99 USD",
+      ].join(eol);
+    let thrown: unknown;
+    try {
+      assertAmountsFitEngineDecimal(text, { path, field: "content" });
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBeInstanceOf(BadUserInputError);
+    expect((thrown as BadUserInputError).message).toBe(
+      `${where} amount 999999999999999999999999999.99 has more than 28 significant digits; the engine would read it back rounded`,
     );
+    expect((thrown as BadUserInputError).metadata).toMatchObject({
+      field: "content",
+    });
   });
 });
 

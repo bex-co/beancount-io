@@ -587,11 +587,18 @@ function assertSearchArgs(args: SearchLedgersParams): void {
  * Refuse file text holding an amount past the engine's 28 digits (w23-routine/081).
  * These mutations also carry binary uploads (receipt PDFs from the file
  * uploader), which never reach the engine as amounts and skip the scan.
+ * The refusal names the file and line, as REST and MCP do (w31-routine/438).
  */
-function assertFileTextFitsEngineDecimal(base64Content: string): void {
+function assertFileTextFitsEngineDecimal(
+  base64Content: string,
+  path: string,
+): void {
   const bytes = Buffer.from(base64Content.replace(/\s/g, ""), "base64");
   if (!isUtf8(bytes)) return;
-  assertAmountsFitEngineDecimal(bytes.toString("utf-8"));
+  assertAmountsFitEngineDecimal(bytes.toString("utf-8"), {
+    path,
+    field: "content",
+  });
 }
 
 export class LedgerWorkflow implements ILedgerWorkflow {
@@ -1175,8 +1182,8 @@ export class LedgerWorkflow implements ILedgerWorkflow {
     const userId = identity.userId;
     // A new file: its name has to work on every checkout (w23-routine/054).
     assertPortableRepoPath(input.path);
-    assertExplicitFileContentSize(input.content, "base64");
-    assertFileTextFitsEngineDecimal(input.content);
+    assertExplicitFileContentSize(input.content, "base64", input.path);
+    assertFileTextFitsEngineDecimal(input.content, input.path);
     const fileOptions: LedgerCreateFileOptions = {
       path: input.path,
       content: input.content,
@@ -1237,8 +1244,8 @@ export class LedgerWorkflow implements ILedgerWorkflow {
     const userId = identity.userId;
     assertSafeRepoPath(input.path);
     assertBlobShaFormat(input.sha);
-    assertExplicitFileContentSize(input.content, "base64");
-    assertFileTextFitsEngineDecimal(input.content);
+    assertExplicitFileContentSize(input.content, "base64", input.path);
+    assertFileTextFitsEngineDecimal(input.content, input.path);
     const { ledgerOwner, ledgerName } = parseLedgerId(ledgerId);
     const fileOptions: LedgerUpdateFileOptions = {
       path: input.path,

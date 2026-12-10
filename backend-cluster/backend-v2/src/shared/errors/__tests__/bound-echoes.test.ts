@@ -5,6 +5,7 @@ import type { RouterContext } from "@koa/router";
 import {
   boundEchoes,
   echoValue,
+  echoWithSuffix,
   NotFoundError,
   BadUserInputError,
 } from "@/shared/errors";
@@ -127,6 +128,21 @@ describe("echoValue", () => {
   it("escapes controls and leaves a short value as it is", () => {
     expect(echoValue("a\u001bb")).toBe("a\\u001bb");
     expect(echoValue("main.bean")).toBe("main.bean");
+  });
+});
+
+// w31-routine/438: `path:line:` is one run, so the backstop cut a long path's
+// line away with its tail; the value leaves room for what follows it.
+describe("echoWithSuffix", () => {
+  it("keeps the suffix of a long value through the backstop", () => {
+    const echoed = echoWithSuffix(LONG, ":12:");
+    expect(echoed).toBe(`${"z".repeat(ECHO_MAX - 5)}…:12:`);
+    expect([...echoed]).toHaveLength(ECHO_MAX);
+    expect(boundEchoes(`${echoed} amount`)).toBe(`${echoed} amount`);
+  });
+
+  it("leaves a short value whole and escapes controls", () => {
+    expect(echoWithSuffix("a\u001bb.bean", ":")).toBe("a\\u001bb.bean:");
   });
 });
 

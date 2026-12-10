@@ -54,6 +54,9 @@ type Outcome = {
   ok: boolean;
   status?: number;
   code?: string;
+  /** A refusal's message and, where the surface reports one, its field. */
+  message?: string;
+  field?: string;
   data?: Record<string, unknown>;
 };
 let mutationResolver: LedgerMutationResolver;
@@ -337,9 +340,15 @@ async function fixture(initial: Record<string, string> = {}) {
     });
     const data = result.structuredContent as {
       result?: Record<string, unknown>;
-      error?: { code: string };
+      error?: { code: string; message: string };
     };
-    return { ok: !result.isError, code: data?.error?.code, data: data?.result };
+    // The MCP envelope carries no field: its message is what names the file.
+    return {
+      ok: !result.isError,
+      code: data?.error?.code,
+      message: data?.error?.message,
+      data: data?.result,
+    };
   };
   return {
     files,
@@ -392,6 +401,8 @@ async function fixture(initial: Record<string, string> = {}) {
           ok: result.status === 200,
           status: result.status,
           code: result.data.error?.code,
+          message: result.data.error?.message,
+          field: result.data.error?.metadata?.field,
           data: result.data,
         };
       }
@@ -411,6 +422,8 @@ async function fixture(initial: Record<string, string> = {}) {
         ok: result.status === 200 && !result.data.errors,
         status: result.status,
         code: result.data.errors?.[0]?.extensions?.code,
+        message: result.data.errors?.[0]?.message,
+        field: result.data.errors?.[0]?.extensions?.field,
         data: result.data.data?.[field],
       };
     },
@@ -506,6 +519,12 @@ describe.each<Surface>(["rest", "gql", "mcp"])(
         const result = await f.write(surface, "é".repeat(LIMIT / 2) + "x");
         expect(result).toMatchObject({ ok: false, code: "BAD_USER_INPUT" });
         if (surface === "rest") expect(result.status).toBe(400);
+        // It names the file, and the field is the request's own `content`
+        // (w31-routine/438): REST said `operations[0].content`.
+        expect(result.message).toContain(
+          `new.bean: file content must be at most 1 MiB (${LIMIT} bytes); received ${LIMIT + 1} bytes`,
+        );
+        expect(result.field).toBe(surface === "mcp" ? undefined : "content");
         expect(f.files.size).toBe(0);
         expect(f.commits).toHaveLength(0);
         expect(f.state.clients).toBe(0);
@@ -534,9 +553,12 @@ describe.each<Surface>(["rest", "gql", "mcp"])(
       const original = "; previous\n";
       const f = await fixture({ "existing.bean": original });
       try {
-        expect(
-          await f.write(surface, "x".repeat(LIMIT + 1), true),
-        ).toMatchObject({ ok: false, code: "BAD_USER_INPUT" });
+        const result = await f.write(surface, "x".repeat(LIMIT + 1), true);
+        expect(result).toMatchObject({ ok: false, code: "BAD_USER_INPUT" });
+        expect(result.message).toContain(
+          "existing.bean: file content must be at most 1 MiB",
+        );
+        expect(result.field).toBe(surface === "mcp" ? undefined : "content");
         expect(f.files.get("existing.bean")).toEqual({
           content: original,
           sha: createHash("sha1").update("initial-existing.bean").digest("hex"),
@@ -803,10 +825,13 @@ describe.each<Surface>(["rest", "gql", "mcp"])(
     it("refuses a create holding one, committing nothing", async () => {
       const f = await fixture();
       try {
-        expect(await f.write(surface, LONG_TXN)).toMatchObject({
-          ok: false,
-          code: "BAD_USER_INPUT",
-        });
+        const result = await f.write(surface, LONG_TXN);
+        expect(result).toMatchObject({ ok: false, code: "BAD_USER_INPUT" });
+        // The file and the line the amount sits on (w31-routine/438).
+        expect(result.message).toContain(
+          "new.bean:2: amount 999999999999999999999999999.99 has more than 28 significant digits",
+        );
+        expect(result.field).toBe(surface === "mcp" ? undefined : "content");
         expect(f.state.clients).toBe(0);
         expect(f.files.size).toBe(0);
         expect(f.commits).toHaveLength(0);
@@ -819,10 +844,11 @@ describe.each<Surface>(["rest", "gql", "mcp"])(
       const original = "; previous\n";
       const f = await fixture({ "existing.bean": original });
       try {
-        expect(await f.write(surface, LONG_TXN, true)).toMatchObject({
-          ok: false,
-          code: "BAD_USER_INPUT",
-        });
+        const result = await f.write(surface, LONG_TXN, true);
+        expect(result).toMatchObject({ ok: false, code: "BAD_USER_INPUT" });
+        expect(result.message).toContain(
+          "existing.bean:2: amount 999999999999999999999999999.99 has more than 28 significant digits",
+        );
         expect(f.files.get("existing.bean")).toEqual({
           content: original,
           sha: createHash("sha1").update("initial-existing.bean").digest("hex"),

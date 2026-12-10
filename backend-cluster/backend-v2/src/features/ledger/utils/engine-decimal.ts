@@ -1,4 +1,4 @@
-import { BadUserInputError } from "@/shared/errors";
+import { BadUserInputError, echoWithSuffix } from "@/shared/errors";
 import { ACCOUNT_CHAR } from "./account-matcher";
 import { splitByteOrderMark } from "./byte-order-mark";
 import { isSkippedLine } from "./skipped-line";
@@ -319,7 +319,15 @@ export function textAmountLiterals(
   text: string,
   onlyLines?: ReadonlySet<number>,
 ): string[] {
-  const literals: string[] = [];
+  return amountLiteralsByLine(text, onlyLines).map(({ literal }) => literal);
+}
+
+/** {@link textAmountLiterals}, each with the 0-based line it sits on. */
+function amountLiteralsByLine(
+  text: string,
+  onlyLines?: ReadonlySet<number>,
+): { literal: string; line: number }[] {
+  const literals: { literal: string; line: number }[] = [];
   let inString = false;
   let inCustomDirective = false;
   const lines = withStrayQuotesMasked(splitByteOrderMark(text).text)
@@ -337,13 +345,13 @@ export function textAmountLiterals(
     inCustomDirective = inString ? customLine : false;
     if (onlyLines && !onlyLines.has(index)) continue;
     if (!scanned.code.trim()) continue;
-    literals.push(
-      ...lineAmountLiterals(
-        tokenizeCode(scanned.code),
-        customLine,
-        !startedInString && INDENTED_LINE.test(line),
-      ),
-    );
+    for (const literal of lineAmountLiterals(
+      tokenizeCode(scanned.code),
+      customLine,
+      !startedInString && INDENTED_LINE.test(line),
+    )) {
+      literals.push({ literal, line: index });
+    }
   }
   return literals;
 }
@@ -352,18 +360,29 @@ export function textAmountLiterals(
  * Refuse new Beancount text holding an amount past the engine's 28
  * significant digits, naming the literal and the limit. Binary callers
  * (a NUL byte) skip the scan: only text reaches the engine as amounts.
+ *
+ * A whole file's text names its `path` and the line the amount sits on
+ * (`main.bean:4: amount …`), so a batch writer knows which file to fix, as
+ * every other refusal in a batch says (w31-routine/438). `field` is the
+ * request's argument holding the text, where the surface reports one.
  */
 export function assertAmountsFitEngineDecimal(
   text: string,
-  onlyLines?: ReadonlySet<number>,
+  {
+    onlyLines,
+    path,
+    field,
+  }: { onlyLines?: ReadonlySet<number>; path?: string; field?: string } = {},
 ): void {
   if (text.includes("\0")) return;
-  for (const literal of textAmountLiterals(text, onlyLines)) {
+  for (const { literal, line } of amountLiteralsByLine(text, onlyLines)) {
     if (!fitsEngineDecimal(literal)) {
       const shown = formatEngineDecimalPreview(literal);
+      const where =
+        path === undefined ? "" : `${echoWithSuffix(path, `:${line + 1}:`)} `;
       throw new BadUserInputError(
-        `amount ${shown} has more than ${MAX_DECIMAL_DIGITS} significant digits; the engine would read it back rounded`,
-        undefined,
+        `${where}amount ${shown} has more than ${MAX_DECIMAL_DIGITS} significant digits; the engine would read it back rounded`,
+        field,
         `Shorten the amount to ${MAX_DECIMAL_DIGITS} significant digits or fewer.`,
       );
     }

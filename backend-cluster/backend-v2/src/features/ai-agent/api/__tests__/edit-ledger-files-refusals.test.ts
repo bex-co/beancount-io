@@ -1268,6 +1268,149 @@ describe("amounts written without a spaced currency in exact-text edits (w31-rou
 });
 
 /**
+ * w31-routine/438. Every other refusal in a batch names its file; the 1 MiB
+ * cap and the 28-digit amount did not, so a caller that sent several files
+ * had to find the offending one itself. Each names the file, and the amount
+ * its line in the text as written, in the preview and the refused commit.
+ */
+describe("a batch refusal names the file it means (w31-routine/438)", () => {
+  const LIMIT = 1024 * 1024;
+  const LONG = "-12345678901234567890123456789.00";
+  const refuse = async (
+    name: "createLedgerFiles" | "updateLedgerFiles",
+    files: Record<string, string>[],
+    expected: (verb: string) => unknown,
+  ) => {
+    const f = await fixture();
+    try {
+      for (const dry_run of [true, false]) {
+        const result = await f.client.callTool({
+          name,
+          arguments: {
+            ledger: "alice/main",
+            description: "qa",
+            dry_run,
+            files,
+          },
+        });
+        expect(result.isError).toBe(true);
+        expect(result.structuredContent).toMatchObject({
+          error: {
+            code: "BAD_USER_INPUT",
+            message: expected(dry_run ? "preview refused" : "commit failed"),
+          },
+        });
+      }
+      expect(f.changeLedgerFiles).not.toHaveBeenCalled();
+    } finally {
+      await f.close();
+    }
+  };
+
+  it("names the created file over 1 MiB", () =>
+    refuse(
+      "createLedgerFiles",
+      [
+        { path: "qa/ok.bean", content: "; ok\n" },
+        { path: "qa/big.bean", content: `; ${"x".repeat(LIMIT)}\n` },
+      ],
+      (verb) =>
+        `${verb}: qa/big.bean: file content must be at most 1 MiB (${LIMIT} bytes); received ${LIMIT + 3} bytes`,
+    ));
+
+  it("names the file an exact-text edit grows past 1 MiB", () =>
+    refuse(
+      "updateLedgerFiles",
+      [
+        {
+          path: "main.bean",
+          old_string: '2026-01-05 * "Cafe"',
+          new_string: '2026-01-05 * "Bakery"',
+        },
+        {
+          path: "extra.bean",
+          old_string: '2026-02-05 * "Cafe"\n',
+          new_string: `2026-02-05 * "Cafe"\n; ${"x".repeat(LIMIT)}\n`,
+        },
+      ],
+      (verb) =>
+        expect.stringMatching(
+          new RegExp(
+            `^${verb}: extra\\.bean: file content must be at most 1 MiB`,
+          ),
+        ),
+    ));
+
+  it("names the file and line of a long amount an edit writes", () =>
+    refuse(
+      "updateLedgerFiles",
+      [
+        {
+          path: "main.bean",
+          old_string: '2026-01-05 * "Cafe"',
+          new_string: '2026-01-05 * "Bakery"',
+        },
+        {
+          path: "amounts.bean",
+          old_string: "3000.00 USD",
+          new_string: `${LONG} USD`,
+        },
+      ],
+      (verb) =>
+        `${verb}: amounts.bean:4: amount ${LONG} has more than 28 significant digits; the engine would read it back rounded`,
+    ));
+
+  it("counts the line in the text an earlier edit to the file produced", () =>
+    refuse(
+      "updateLedgerFiles",
+      [
+        {
+          path: "amounts.bean",
+          old_string: "placeholder\n",
+          new_string: "placeholder\nmore\nlines\n",
+        },
+        {
+          path: "amounts.bean",
+          old_string: "3000.00 USD",
+          new_string: `${LONG} USD`,
+        },
+      ],
+      (verb) =>
+        expect.stringMatching(
+          new RegExp(`^${verb}: amounts\\.bean:6: amount `),
+        ),
+    ));
+
+  it("names the file and line of a long amount a create writes", () =>
+    refuse(
+      "createLedgerFiles",
+      [
+        { path: "qa/one.bean", content: "; one\n" },
+        {
+          path: "qa/two.bean",
+          content: `2026-01-02 * "raw"\n  Assets:Cash  ${LONG} USD\n  Equity:Initial\n`,
+        },
+      ],
+      (verb) =>
+        `${verb}: qa/two.bean:2: amount ${LONG} has more than 28 significant digits; the engine would read it back rounded`,
+    ));
+
+  it("names a whole-file update by its path", () =>
+    refuse(
+      "updateLedgerFiles",
+      [
+        { path: "main.bean", content: "; fine\n" },
+        {
+          path: "extra.bean",
+          content: `; header\n2026-01-02 * "raw"\n  Assets:Cash  ${LONG} USD\n  Equity:Initial\n`,
+        },
+      ],
+      (verb) =>
+        expect.stringMatching(new RegExp(`^${verb}: extra\\.bean:3: amount `)),
+    ));
+});
+
+/**
  * w31-routine/085. A batch creating files inside case-, Unicode-, or
  * invisible-character-colliding parent folders must be refused upfront on both
  * dry-run and commit, while multiple files in the exact same new folder remain

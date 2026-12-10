@@ -1094,7 +1094,9 @@ own ledger:
 
 Each created or replaced file, including the complete result of an exact-text
 replacement, must be at most **1 MiB (1,048,576 UTF-8 bytes)**. The same size
-check applies to a preview. Reads of existing larger files remain available;
+check applies to a preview. The refusal names the file, and one for an amount
+past 28 significant digits names the file and line (`qa/b.bean:2: amount …`),
+in a preview and a commit alike. Reads of existing larger files remain available;
 generated directive appends are a separate operation and may grow a ledger file
 beyond this explicit-file limit. The complete JSON request has an independent
 **2 MiB** cap, including JSON escaping, the protocol envelope and all batch

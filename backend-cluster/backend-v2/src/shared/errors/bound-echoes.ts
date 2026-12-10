@@ -41,17 +41,25 @@ function escapeControls(text: string): string {
   );
 }
 
-/** The first {@link ECHO_MAX} characters of `text` and an ellipsis, by code point. */
-function cut(text: string): string {
+/** The first `max` characters of `text` and an ellipsis, by code point. */
+function cut(text: string, max = ECHO_MAX): string {
   const chars = [...text];
-  return chars.length > ECHO_MAX
-    ? `${chars.slice(0, ECHO_MAX).join("")}…`
-    : text;
+  return chars.length > max ? `${chars.slice(0, max).join("")}…` : text;
 }
 
 /** A caller's value as a message may quote it: controls escaped, at most {@link ECHO_MAX} characters. */
 export function echoValue(value: string): string {
   return cut(escapeControls(value));
+}
+
+/**
+ * {@link echoValue} with `suffix` written flush against it (`main.bean:4:`),
+ * the two kept within {@link ECHO_MAX} together: the backstop reads them as
+ * one run and would cut the suffix away with the value's tail (w31-routine/438).
+ */
+export function echoWithSuffix(value: string, suffix: string): string {
+  const room = ECHO_MAX - 1 - [...suffix].length;
+  return `${cut(escapeControls(value), room)}${suffix}`;
 }
 
 function cutRuns(text: string): string {

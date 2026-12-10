@@ -24,7 +24,7 @@
 // ERROR CATEGORY (canonical codes) + HTTP STATUS MAPPING
 // ============================================================================
 export { ErrorCategory, CATEGORY_HTTP_STATUS } from "./error-category";
-export { boundEchoes, echoValue } from "./bound-echoes";
+export { boundEchoes, echoValue, echoWithSuffix } from "./bound-echoes";
 
 // ============================================================================
 // DOMAIN ERROR CLASSES

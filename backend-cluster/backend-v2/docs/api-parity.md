@@ -221,6 +221,13 @@ only `new_string`. Dry runs enforce the same limit. Authorization precedes
 size validation, and an over-limit batch changes no files and reports
 `BAD_USER_INPUT` before any file commit.
 
+The refusal names the file (`qa/big.bean: file content must be at most 1 MiB
+…`), and an amount past the engine's 28 significant digits names the file and
+the line it sits on in the text as written (`qa/b.bean:2: amount … has more than
+28 significant digits`), so a batch writer knows which file to fix, as every
+other batch refusal says (w31-routine/438). REST and GraphQL report the field as
+`content`, the argument that carries the text; MCP's envelope carries no field.
+
 The gateway independently caps the complete JSON request at **2 MiB**. This
 allows one normally encoded 1 MiB base64 file plus its envelope. JSON escaping,
 metadata and batch items also consume that allowance; the per-file limit does

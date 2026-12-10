@@ -387,11 +387,13 @@ function foldOperations(
     // numeric-only fragments leaving the currency on the line cannot bypass
     // the 28-digit gate, while multiline strings stay accurate and untouched
     // pre-existing lines are not re-checked (w23-routine/081, w31-routine/095).
+    // The refusal names the file and the line in the text the edits produce
+    // (w31-routine/438).
     if (checkPostFold && content !== null) {
-      assertAmountsFitEngineDecimal(
-        content,
-        changedLines === "all" ? undefined : changedLines,
-      );
+      assertAmountsFitEngineDecimal(content, {
+        onlyLines: changedLines === "all" ? undefined : changedLines,
+        path,
+      });
     }
     projected.set(path, content);
     if (made) edits.set(path, made);
@@ -470,7 +472,7 @@ export async function executeEditLedgerFiles(
       // and before any repository read (w31-routine/066).
       for (const file of normalizedFiles) {
         if (file.operation === "create" || file.operation === "replace") {
-          assertAmountsFitEngineDecimal(file.content);
+          assertAmountsFitEngineDecimal(file.content, { path: file.path });
         }
         if (
           (file.operation === "replace" || file.operation === "delete") &&

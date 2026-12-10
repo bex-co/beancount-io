@@ -245,8 +245,12 @@ export const FILE_ROUTES = [
       200: json("The commit succeeded", commitAckSchema),
     },
     handler: async ({ layers }, { identity, params, body }) => {
-      // The whole content is new text on a create-or-replace PUT (w23-routine/081).
-      assertAmountsFitEngineDecimal(body.content);
+      // The whole content is new text on a create-or-replace PUT (w23-routine/081),
+      // refused naming the file and line, as MCP's batch does (w31-routine/438).
+      assertAmountsFitEngineDecimal(body.content, {
+        path: params.path,
+        field: "content",
+      });
       const dryRun = resolveFlagAlias(
         { primary: body.dry_run, legacy: body.dryRun },
         DRY_RUN_NAMES,

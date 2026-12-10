@@ -377,15 +377,18 @@ export class LedgerRepoService
 
   async changeFiles(params: FileChangesParams): Promise<FileChangesResult> {
     await this.authorizeFileChanges(params);
-    params.operations.forEach((operation, index) => {
+    params.operations.forEach((operation) => {
       if (operation.sha !== undefined && operation.sha !== null) {
         assertBlobShaFormat(operation.sha);
       }
+      // Named by its path and the `content` field: no surface's request has
+      // an `operations` array, and MCP folds a batch, so an index here named
+      // nothing the caller sent (w31-routine/438).
       if (operation.content !== null && operation.content !== undefined) {
         assertExplicitFileContentSize(
           operation.content,
           "utf8",
-          `operations[${index}].content`,
+          operation.path,
         );
       }
     });
