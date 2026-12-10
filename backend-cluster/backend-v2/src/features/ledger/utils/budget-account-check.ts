@@ -23,6 +23,18 @@ interface BudgetAccountRef {
   readonly date?: string;
 }
 
+/** A budget as its header reads: its account, date and currency. */
+interface HeaderBudget {
+  readonly account: string;
+  readonly date: string;
+  readonly currency?: string;
+  /**
+   * The account is written as a quoted string, which no account rename
+   * rewrites (w31-routine/450).
+   */
+  readonly quoted?: true;
+}
+
 /**
  * An `open` a budget's currency is judged against: the account, the
  * currencies it names (none: any currency), and where it is, as `main.bean:3`
@@ -63,8 +75,29 @@ const TAG_LINE = /^#[A-Za-z0-9_/.-]/;
 const OPEN_ACCOUNT = /^\d{4}[-/]\d{1,2}[-/]\d{1,2}[ \t]+open[ \t]+([^\s";]+)/;
 const CLOSE_ACCOUNT =
   /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})[ \t]+close[ \t]+([^\s";]+)/;
+/**
+ * A budget's header through its account: an account token, or a string on
+ * the header's line. Stock reads a quoted first value as a string, and Fava
+ * 1.31 keys the budget by its text all the same (`tuple[str, str, Amount]`),
+ * so `custom "budget" "Expenses:Fod" …` is a budget on `Expenses:Fod`, with
+ * or without a space before the string (w31-routine/450).
+ */
 const BUDGET_ACCOUNT =
-  /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})[ \t]+custom[ \t]+"budget"[ \t]+([^\s";]+)/;
+  /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})[ \t]+custom[ \t]+"budget"(?:[ \t]+([^\s";]+)|[ \t]*"((?:[^"\\]|\\.)*)")/;
+/**
+ * What stock's lexer reads each string escape as (`cunescape`): `\n`, `\t`,
+ * `\r`, `\f` and `\b` are their control characters, and any other escaped
+ * character is itself, so `\"` reads `"` and `\\` reads `\`.
+ */
+const STRING_ESCAPES: Readonly<Record<string, string>> = {
+  n: "\n",
+  t: "\t",
+  r: "\r",
+  f: "\f",
+  b: "\b",
+};
+const unescapeString = (text: string) =>
+  text.replace(/\\(.)/gsu, (_, next: string) => STRING_ESCAPES[next] ?? next);
 /**
  * A budget's `"interval"` after its account, then its amount as Beancount's
  * grammar reads one: a number expression (`50`, `40 + 10`, `(300)`,
@@ -102,20 +135,24 @@ const isoDate = (year: string, month: string, day: string) =>
 
 /**
  * A budget header's account and date and, when its amount has a number and a
- * currency after it, that currency.
+ * currency after it, that currency. A quoted account is the string's text,
+ * whatever it spells: one spelled as no account matches none, as an unopened
+ * one does (w31-routine/450).
  */
-function budgetFromHeader(
-  header: string,
-): { account: string; date: string; currency?: string } | undefined {
+function budgetFromHeader(header: string): HeaderBudget | undefined {
   const match = BUDGET_ACCOUNT.exec(header);
-  const account = match?.[4];
-  if (!match || !account || !ACCOUNT_START.test(account)) return undefined;
-  const date = isoDate(match[1], match[2], match[3]);
+  if (!match) return undefined;
+  const [, year, month, day, token, quoted] = match;
+  if (quoted === undefined && !ACCOUNT_START.test(token)) return undefined;
+  const account = quoted === undefined ? token : unescapeString(quoted);
+  const date = isoDate(year, month, day);
   const [, number, currency] =
     BUDGET_AMOUNT.exec(header.slice(match[0].length)) ?? [];
-  return number && /\d/.test(number) && currency
-    ? { account, date, currency }
-    : { account, date };
+  const budget: HeaderBudget =
+    number && /\d/.test(number) && currency
+      ? { account, date, currency }
+      : { account, date };
+  return quoted === undefined ? budget : { ...budget, quoted: true };
 }
 
 /** A `close` header's account and date. */
@@ -148,19 +185,17 @@ function openFromHeader(
 }
 
 /**
- * Extract the `custom "budget"` account token, its date and its currency from
+ * Extract the `custom "budget"` account, its date and its currency from
  * a single-directive text slice (e.g. `updateSourceSlice`'s `newContent`), or
  * `undefined` when its header is not a `custom "budget"` directive (w31-routine/096).
  */
-export function extractSingleBudget(
-  text: string,
-): { account: string; date: string; currency?: string } | undefined {
+export function extractSingleBudget(text: string): HeaderBudget | undefined {
   const header = headerLineOf(text);
   return header ? budgetFromHeader(header) : undefined;
 }
 
 /**
- * Collect `custom "budget"` account tokens, dates and currencies (with their
+ * Collect `custom "budget"` accounts, dates and currencies (with their
  * 0-based directive index) and the `open` and `close` directives in the same
  * parsed text (w31-routine/094, w1/444, w1/468). Non-budget `custom` directives and
  * non-account tokens are ignored.
@@ -607,16 +642,11 @@ function nearestUnder(account: string, names: readonly string[]): string[] {
  * these (w31-routine/168, w31-routine/169, w1/444, w1/468).
  */
 export function fileBudgetAccounts(text: string): {
-  budgets: { line: number; account: string; date: string; currency?: string }[];
+  budgets: ({ line: number } & HeaderBudget)[];
   opens: { line: number; account: string; currencies: string[] }[];
   closes: { line: number; account: string; date: string }[];
 } {
-  const budgets: {
-    line: number;
-    account: string;
-    date: string;
-    currency?: string;
-  }[] = [];
+  const budgets: ({ line: number } & HeaderBudget)[] = [];
   const opens: { line: number; account: string; currencies: string[] }[] = [];
   const closes: { line: number; account: string; date: string }[] = [];
   for (const { line, kind, header } of directiveHeaders(text)) {

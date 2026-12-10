@@ -2875,6 +2875,105 @@ describe.each(["rest", "gql", "mcp"] as const)(
   },
 );
 
+// w31-routine/450: Fava 1.31 reads a quoted first value as the budget's
+// account (`tuple[str, str, Amount]`), so a budget written
+// `custom "budget" "Expenses:Fod" …` is checked as its unquoted twin is.
+describe.each(["rest", "gql", "mcp"] as const)(
+  'custom "budget" with a quoted account via %s (w31-routine/450)',
+  (surface) => {
+    const quoted = (account: string, currency = "USD") =>
+      `2026-08-30 custom "budget" "${account}" "monthly" 100.00 ${currency}`;
+    const UNOPENED =
+      "directive 0: budget account Expenses:NoSuchAccount is not opened in this ledger, nor is any account under it; nearest: Expenses:Food:Coffee, Expenses:Food:Groceries";
+    const FOREIGN =
+      "directive 0: Expenses:Food:Coffee is opened at main.bean:2 for USD only, so a EUR budget on Expenses:Food:Coffee would match no spending";
+    const usdCoffee = async () => {
+      const f = await fixture();
+      f.state.openCurrencies = { "Expenses:Food:Coffee": ["USD"] };
+      return f;
+    };
+    type Validation = { valid: boolean; newErrors: { message: string }[] };
+    const validationOf = (data: Record<string, unknown>) =>
+      (data.validation ?? data) as Validation;
+
+    it.each([
+      ["an unopened account", quoted("Expenses:NoSuchAccount"), UNOPENED],
+      [
+        "a currency its open forbids",
+        quoted("Expenses:Food:Coffee", "EUR"),
+        FOREIGN,
+      ],
+    ])(
+      "previews a budget on %s as valid: false, as unquoted",
+      async (_case, text, message) => {
+        const f = await usdCoffee();
+        try {
+          const res = await f.call(surface, { text, dryRun: true });
+          expect(res.ok).toBe(true);
+          expect(
+            validationOf(res.ok ? (res.data as Record<string, unknown>) : {}),
+          ).toMatchObject({
+            valid: false,
+            newErrors: [{ message: expect.stringContaining(message) }],
+          });
+          expect(f.changeLedgerFiles).not.toHaveBeenCalled();
+        } finally {
+          await f.close();
+        }
+      },
+    );
+
+    it.each([
+      ["an unopened account", quoted("Expenses:NoSuchAccount"), UNOPENED],
+      [
+        "a currency its open forbids",
+        quoted("Expenses:Food:Coffee", "EUR"),
+        FOREIGN,
+      ],
+    ])(
+      "refuses committing a budget on %s with VALIDATION_FAILED",
+      async (_case, text, message) => {
+        const f = await usdCoffee();
+        try {
+          const res = await f.call(surface, { text });
+          expect(res.ok).toBe(false);
+          const error = (res.ok ? {} : res.error) as {
+            code?: string;
+            message?: string;
+            originalError?: { category?: string; message?: string };
+          };
+          expect(error.code ?? error.originalError?.category).toBe(
+            "VALIDATION_FAILED",
+          );
+          expect(error.message ?? error.originalError?.message).toContain(
+            message,
+          );
+          expect(f.changeLedgerFiles).not.toHaveBeenCalled();
+        } finally {
+          await f.close();
+        }
+      },
+    );
+
+    it.each([
+      ["an opened leaf account", quoted("Expenses:Food:Coffee")],
+      ["an opened parent account", quoted("Expenses:Food")],
+    ])("accepts and commits one on %s", async (_case, text) => {
+      const f = await usdCoffee();
+      try {
+        const res = await f.call(surface, { text });
+        expect(res.ok).toBe(true);
+        expect(
+          validationOf(res.ok ? (res.data as Record<string, unknown>) : {}),
+        ).toMatchObject({ valid: true, newErrors: [] });
+        expect(f.changeLedgerFiles).toHaveBeenCalledTimes(1);
+      } finally {
+        await f.close();
+      }
+    });
+  },
+);
+
 // w1/468: a `custom "budget"` dated on or after the close of its account and
 // of every account under it matches no spending, as `bea add custom` refuses
 // it (w1/467). The appended text is judged as the ledger would hold it: a

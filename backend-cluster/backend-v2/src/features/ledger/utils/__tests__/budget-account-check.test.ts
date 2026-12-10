@@ -63,11 +63,38 @@ describe("extractDirectiveBudgetAccounts", () => {
     });
   });
 
+  // w31-routine/450: Fava 1.31 keys a budget by its first value's text,
+  // quoted or not, so a quoted one is the budget's account too.
+  it("reads a quoted first value as the budget's account", () => {
+    const directives = parseDirectiveText(
+      [
+        '2026-08-30 custom "budget" "Expenses:Fod" "monthly" 100 USD',
+        '2026-08-30 custom "budget" "quoted-not-account" "monthly" 100 EUR',
+      ].join("\n"),
+    );
+    expect(extractDirectiveBudgetAccounts(directives).budgets).toEqual([
+      {
+        index: 0,
+        account: "Expenses:Fod",
+        date: "2026-08-30",
+        currency: "USD",
+        quoted: true,
+      },
+      {
+        index: 1,
+        account: "quoted-not-account",
+        date: "2026-08-30",
+        currency: "EUR",
+        quoted: true,
+      },
+    ]);
+  });
+
   it("ignores non-budget custom directives and non-account tokens", () => {
     const directives = parseDirectiveText(
       [
         '2026-08-30 custom "budget-note" Expenses:NoSuch "x"',
-        '2026-08-30 custom "budget" "quoted-not-account" "monthly" 100 USD',
+        '2026-08-30 custom "budget-note" "Expenses:NoSuch" "x"',
         '2026-08-30 custom "budget" 100.00 USD',
         '2026-08-30 custom "budget" ; comment only',
       ].join("\n"),
@@ -213,12 +240,40 @@ describe("extractSingleBudget", () => {
         '2026-02-10 custom "fava-option" "default-file" "main.bean"',
       ),
     ).toBeUndefined();
+    expect(extractSingleBudget("; comment only\n")).toBeUndefined();
+  });
+
+  // w31-routine/450: stock reads a quoted first value as a string, and Fava
+  // 1.31 keys the budget by its text (`tuple[str, str, Amount]`), each escape
+  // read as stock's lexer reads it. One no account is spelled so matches no
+  // account, as an unopened one does.
+  it.each([
+    ['"Expenses:Fod"', "Expenses:Fod"],
+    ['"Expenses:F\\"od"', 'Expenses:F"od'],
+    ['"Expenses:F\\\\od"', "Expenses:F\\od"],
+    ['"Expenses:F\\tod"', "Expenses:F\tod"],
+    ['"Expenses:F\\od"', "Expenses:Fod"],
+    ['"Food"', "Food"],
+    ['""', ""],
+  ])("reads the quoted account %s as %j", (written, account) => {
     expect(
       extractSingleBudget(
-        '2026-02-10 custom "budget" "quoted" "monthly" 100 USD',
+        `2026-02-10 custom "budget" ${written} "monthly" 100.00 EUR ; note`,
       ),
-    ).toBeUndefined();
-    expect(extractSingleBudget("; comment only\n")).toBeUndefined();
+    ).toEqual({ account, date: "2026-02-10", currency: "EUR", quoted: true });
+  });
+
+  it("reads a quoted account written right after the type", () => {
+    expect(
+      extractSingleBudget(
+        '2026/2/10 custom "budget""Expenses:Fod" "monthly" 50.00EUR',
+      ),
+    ).toEqual({
+      account: "Expenses:Fod",
+      date: "2026-02-10",
+      currency: "EUR",
+      quoted: true,
+    });
   });
 });
 
@@ -250,6 +305,13 @@ describe("fileBudgetAccounts", () => {
           account: "Expenses:Food:Grocery",
           date: "2026-09-01",
           currency: "USD",
+        },
+        {
+          line: 12,
+          account: "quoted",
+          date: "2026-09-01",
+          currency: "USD",
+          quoted: true,
         },
         {
           line: 13,

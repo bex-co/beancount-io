@@ -2184,6 +2184,97 @@ describe.each(["rest", "gql", "mcp"])(
       }
     });
 
+    // w31-routine/450: Fava 1.31 reads a quoted first value as the budget's
+    // account, so an edit into one is checked as its unquoted twin is.
+    describe("written with its account quoted (w31-routine/450)", () => {
+      const quoted = (account: string, currency = "USD") =>
+        `2026-02-10 custom "budget" "${account}" "monthly" 100 ${currency}\n`;
+      const usdCoffee = async () => {
+        const f = await fixture();
+        f.state.openCurrencies = { "Expenses:Food:Coffee": ["USD"] };
+        return f;
+      };
+      const cases = [
+        [
+          "an unopened account",
+          quoted("Expenses:DoesNotExist"),
+          "entry 0: budget account Expenses:DoesNotExist is not opened in this ledger, nor is any account under it; nearest: Expenses:Food:Coffee, Expenses:Food:Groceries",
+        ],
+        [
+          "a currency its open forbids",
+          quoted("Expenses:Food:Coffee", "EUR"),
+          "entry 0: Expenses:Food:Coffee is opened at main.bean:2 for USD only, so a EUR budget on Expenses:Food:Coffee would match no spending",
+        ],
+      ] as const;
+
+      it.each(cases)(
+        "previews one on %s as valid: false without mutating",
+        async (_case, newContent, message) => {
+          const f = await usdCoffee();
+          const before = [...f.slices];
+          try {
+            const result = await f.call(surface, "update", {
+              ...args("update"),
+              newContent,
+              ...dryFlag(),
+            });
+            expect(result.success).toBe(true);
+            expect([...f.slices]).toEqual(before);
+            const body = result.result as Record<string, any>;
+            expect(surface === "mcp" ? body.validation : body).toMatchObject({
+              valid: false,
+              newErrors: [{ message: expect.stringContaining(message) }],
+            });
+          } finally {
+            await f.close();
+          }
+        },
+      );
+
+      it.each(cases)(
+        "refuses committing one on %s with VALIDATION_FAILED without mutating",
+        async (_case, newContent, message) => {
+          const f = await usdCoffee();
+          const before = [...f.slices];
+          try {
+            const result = await f.call(surface, "update", {
+              ...args("update"),
+              newContent,
+            });
+            expect(result.success).toBe(false);
+            expect([...f.slices]).toEqual(before);
+            const refusal =
+              surface === "rest"
+                ? (result.result as { error?: unknown }).error
+                : surface === "gql"
+                  ? result.errors?.[0]?.originalError
+                  : (result.full as { error?: unknown }).error;
+            expect(refusal).toMatchObject({
+              [surface === "gql" ? "category" : "code"]: "VALIDATION_FAILED",
+              message: expect.stringContaining(message),
+            });
+          } finally {
+            await f.close();
+          }
+        },
+      );
+
+      it("allows and commits one on an opened account in its open's currency", async () => {
+        const f = await usdCoffee();
+        const text = quoted("Expenses:Food:Coffee");
+        try {
+          const result = await f.call(surface, "update", {
+            ...args("update"),
+            newContent: text,
+          });
+          expect(result.success).toBe(true);
+          expect(f.slices.get(ENTRY1)).toBe(text);
+        } finally {
+          await f.close();
+        }
+      });
+    });
+
     it("preserves CONFLICT for a stale sha256sum even when the budget account is unopened", async () => {
       const f = await fixture();
       const before = [...f.slices];

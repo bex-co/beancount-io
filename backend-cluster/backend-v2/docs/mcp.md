@@ -3208,7 +3208,12 @@ never reads a `custom "budget"` account, so otherwise the budget would match no
 report. `addLedgerEntries`, `appendLedgerText`, and `updateEntrySource` refuse
 any other account on commit with `VALIDATION_FAILED` naming it and the nearest
 opened accounts, and report it as `valid: false` on a `dry_run` preview, unless
-`allowInvalid` records it anyway (w23-routine/071, w23-routine/221, w31-routine/094, w31-routine/096). They
+`allowInvalid` records it anyway (w23-routine/071, w23-routine/221, w31-routine/094, w31-routine/096).
+An account written as a quoted string (`custom "budget" "Expenses:Food" …`)
+is the budget's account too, since Fava reads it so, and every check here
+judges its text, with Beancount's escapes read, as it judges an unquoted
+account; a string that spells no opened account or parent of one is refused
+as unopened (w31-routine/450). The writes
 treat a budget's currency the same way, by the rule `bea add custom` applies
 (w1/443): when every account opened at or under the budget's account names its
 currencies and none is the budget's (`300.00 USDD` on an account opened for USD
@@ -3256,7 +3261,10 @@ previews as `valid: false` with it in `newErrors`, unless `allowInvalid`
 records it; REST `POST …/rename-account` and GraphQL `renameLedgerAccount` do
 the same. A budget on the renamed account or under it is renamed with it, so
 renaming `Expenses:Food` itself, or a child while another stays under it,
-passes, as does a budget that matched nothing before (w31-routine/437).
+passes, as does a budget that matched nothing before (w31-routine/437). The
+rename rewrites no string, so a budget whose account is quoted stays on the old
+name, and renaming that account is refused naming the budget the same way
+(w31-routine/450).
 `renameLedgerFile` cannot drop one: it moves a file's text unchanged, and a
 rename that would take that file, or a file it includes, out of what the
 ledger loads is refused unless `updateIncludes` rewrites the include lines in

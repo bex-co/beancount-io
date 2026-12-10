@@ -1292,6 +1292,39 @@ describe.each(SURFACES)("renameAccount on %s (w1/m43)", (surface) => {
       }
     });
 
+    // w31-routine/450: Fava 1.31 reads a quoted first value as the budget's
+    // account, and the rename rewrites no string, so renaming the account
+    // strands the budget.
+    it("names a budget on the renamed account written quoted", async () => {
+      const env = await fixture({
+        budgets: BUDGETS.replace(
+          '"budget" Expenses:Home',
+          '"budget" "Expenses:Home"',
+        ),
+      });
+      try {
+        const rename = { from: "Expenses:Home", to: "Expenses:House" };
+        const preview = await env.call(surface, { ...rename, dryRun: true });
+        expect(verdictOf(preview.result)).toMatchObject({
+          valid: false,
+          newErrors: [
+            {
+              message: expect.stringContaining(STRANDED),
+              source: "budgets.bean:2",
+            },
+          ],
+        });
+        const refused = await env.call(surface, rename);
+        expect(refused).toMatchObject({
+          success: false,
+          code: "VALIDATION_FAILED",
+        });
+        expect(env.commits).toHaveLength(0);
+      } finally {
+        await env.close();
+      }
+    });
+
     it("moves a documents folder beside a budget without reading the statements", async () => {
       const env = await fixture({
         documents: [STATEMENT],

@@ -380,6 +380,50 @@ describe("AccountRenameWorkflow (w1/m43)", () => {
       expect(result.validation).toMatchObject({ newErrors: [], valid: true });
     });
 
+    // w31-routine/450: Fava 1.31 reads a quoted first value as the budget's
+    // account, but the rename rewrites account tokens only, so the string
+    // stays on the old name, and the rename names the budget it strands.
+    it("names a budget whose account is quoted, which the rename leaves on the old name", async () => {
+      const { ledgerRepo, rename } = fixture({
+        files: {
+          "main.bean": MAIN,
+          "home.bean": HOME.replace(
+            'budget" Expenses:Home',
+            'budget" "Expenses:Home"',
+          ),
+        },
+      });
+      const move = { from: "Expenses:Home", to: "Expenses:House" };
+      const preview = await rename({ ...move, dryRun: true });
+      expect(preview.validation).toEqual({
+        errorsBefore: 0,
+        errorsAfter: 1,
+        newErrors: [
+          { message: expect.stringContaining(STRANDED), source: "home.bean:2" },
+        ],
+        valid: false,
+      });
+      await expect(rename(move)).rejects.toMatchObject({
+        category: "VALIDATION_FAILED",
+      });
+      expect(ledgerRepo.changeGeneratedFiles).not.toHaveBeenCalled();
+    });
+
+    it("passes a quoted budget under the renamed account that matched nothing before", async () => {
+      const { rename } = fixture({
+        files: {
+          "main.bean": MAIN,
+          "home.bean": `${HOME}2026-01-01 custom "budget" "Expenses:Home:Snacks" "monthly" 20 USD\n`,
+        },
+      });
+      const result = await rename({
+        from: "Expenses:Home",
+        to: "Expenses:House",
+      });
+      expect(result.commit).toBe("c0ffee");
+      expect(result.validation).toMatchObject({ newErrors: [], valid: true });
+    });
+
     it("reads no accounts when no loaded file holds a budget", async () => {
       const { ledgerAccount, rename } = fixture({
         files: { "main.bean": MAIN, "2026.bean": YEAR },

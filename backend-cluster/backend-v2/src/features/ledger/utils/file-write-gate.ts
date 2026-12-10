@@ -177,7 +177,9 @@ async function unwrittenLoadedFiles(
  * held on it or under it is the same budget under its new name, kept rather
  * than added, and is judged by its old name against the ledger as it stands.
  * So the account rename reports only the budgets it strands: moving the last
- * account under a budgeted parent out from under it (w31-routine/437).
+ * account under a budgeted parent out from under it (w31-routine/437). A
+ * budget whose account is quoted stays on the old name, since the rename
+ * rewrites no string, so renaming its account strands it too (w31-routine/450).
  */
 export async function unopenedBudgets(
   services: FileWriteGateServices,
@@ -199,14 +201,15 @@ export async function unopenedBudgets(
       paths: overlays.map(({ path }) => path),
     })
   ).map(({ content }) => fileBudgetAccounts(content));
-  // Each budget the files held, under the name the write leaves it on.
+  // Each budget the files held, under the name the write leaves it on. The
+  // rename rewrites account tokens, never a string (w31-routine/450).
   const held = current.flatMap(({ budgets }) =>
     budgets.map((budget) => ({
       ...budget,
       account:
-        (renaming &&
-          renameAccountName(budget.account, renaming.from, renaming.to)) ??
-        budget.account,
+        (renaming && !budget.quoted
+          ? renameAccountName(budget.account, renaming.from, renaming.to)
+          : undefined) ?? budget.account,
       was: budget.account,
     })),
   );

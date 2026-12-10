@@ -161,6 +161,26 @@ describe("an entry write that drops the only open a budget relies on", () => {
     expect(commitMock).not.toHaveBeenCalled();
   });
 
+  // w31-routine/450: Fava 1.31 reads a quoted first value as the budget's
+  // account, so a budget written that way is orphaned the same way.
+  it("refuses and previews it for a budget whose account is quoted", async () => {
+    files["budgets.bean"] =
+      `* Budgets\n${BUDGET.replace('budget" Expenses:Food:Groceries', 'budget" "Expenses:Food:Groceries"')}\n`;
+    await expect(
+      journal().deleteSourceSlice({ ...params, ...ref("groceries") }),
+    ).rejects.toMatchObject({
+      message: expect.stringContaining(`${ORPHANED} (budgets.bean:2)`),
+    });
+    const preview = await journal().deleteSourceSlice({
+      ...params,
+      ...ref("groceries"),
+      dryRun: true,
+      allowInvalid: true,
+    });
+    expect(preview.validation.newErrors).toEqual([atBudget()]);
+    expect(commitMock).not.toHaveBeenCalled();
+  });
+
   it("previews it as a new error, counted in errorsAfter", async () => {
     // backend-v2 sends every preview with allowInvalid (w23-routine/m7/t008).
     const preview = await journal().deleteSourceSlice({

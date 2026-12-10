@@ -195,6 +195,24 @@ describe("orphanedBudgets", () => {
       orphanedBudgets(...write(before, { "accounts.bean": `${COFFEE}\n` })),
     ).toEqual([at("budgets.bean", 5)]);
   });
+
+  // w31-routine/450: stock reads a quoted first value as a string, and Fava
+  // 1.31 keys the budget by its text, so the budget matches the account it
+  // spells, each escape read as stock's lexer reads it.
+  it("names a budget whose account is quoted", () => {
+    const before = ledger({
+      "budgets.bean": [
+        BUDGET('"Expenses:Food:Groceries"'),
+        '2026-09-01 custom "budget""Expenses:Food:Groc\\eries" "monthly" 1 USD',
+        BUDGET('"Expenses:Food:Groceries\\t"'),
+        BUDGET('"Expenses:Food"'),
+        "",
+      ].join("\n"),
+    });
+    expect(
+      orphanedBudgets(...write(before, { "accounts.bean": `${COFFEE}\n` })),
+    ).toEqual([at("budgets.bean", 1), at("budgets.bean", 2)]);
+  });
 });
 
 describe("unopenedBudgetAccount", () => {

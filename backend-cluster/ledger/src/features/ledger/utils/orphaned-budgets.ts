@@ -1,8 +1,10 @@
 import type { FileMap } from "@rustledger/wasm";
 import type { BeancountErrorPublic } from "@/foundation/ledger-api-types";
+import { unescapeStringLiteral } from "@/foundation/rustledger/custom-strings";
 import { collectSourceFiles } from "@/foundation/rustledger/file-map-loader";
 import { SOURCE_DATE } from "@/foundation/rustledger/source-date";
 import { splitIntoBlocks } from "@/foundation/rustledger/source-slice";
+import { withStockLines } from "@/foundation/rustledger/stock-lines";
 
 /** Account tokens start with an uppercase, titlecase, or caseless letter. */
 const ACCOUNT_START = /^[\p{Lu}\p{Lt}\p{Lo}]/u;
@@ -10,10 +12,29 @@ const OPEN_HEADER = new RegExp(
   String.raw`^${SOURCE_DATE}[ \t]+open[ \t]+([^\s";]+)`,
   "u",
 );
-const BUDGET_HEADER = new RegExp(
-  String.raw`^${SOURCE_DATE}[ \t]+custom[ \t]+"budget"[ \t]+([^\s";]+)`,
-  "u",
+/**
+ * A budget's header through its account: an account token, or a string on
+ * the header's line. Stock reads a quoted first value as a string, and Fava
+ * 1.31 keys the budget by its text all the same (`tuple[str, str, Amount]`),
+ * so `custom "budget" "Expenses:Food"` is a budget on `Expenses:Food`, with or
+ * without a space before the string (w31-routine/450).
+ */
+const BUDGET_HEADER = withStockLines(
+  new RegExp(
+    String.raw`^${SOURCE_DATE}[ \t]+custom[ \t]+"budget"(?:[ \t]+([^\s";]+)|[ \t]*"((?:[^"\\]|\\.)*)")`,
+    "u",
+  ),
 );
+
+/**
+ * A budget header's account: its token when that is an account, or its
+ * string's text as stock reads it.
+ */
+function budgetAccount(header: string): string | undefined {
+  const [, token, quoted] = BUDGET_HEADER.exec(header) ?? [];
+  if (quoted !== undefined) return unescapeStringLiteral(quoted);
+  return token && ACCOUNT_START.test(token) ? token : undefined;
+}
 
 /** The accounts a file's `open`s name, and each budget with its 1-based line. */
 type Declarations = {
@@ -34,8 +55,8 @@ function declarations(text: string): Declarations {
     const header = block.text.split("\n", 1)[0] ?? "";
     const open = OPEN_HEADER.exec(header)?.[1];
     if (open && ACCOUNT_START.test(open)) opened.push(open);
-    const budget = BUDGET_HEADER.exec(header)?.[1];
-    if (budget && ACCOUNT_START.test(budget))
+    const budget = budgetAccount(header);
+    if (budget !== undefined)
       budgets.push({ lineno: block.startLine + 1, account: budget });
   }
   return { opened, budgets };

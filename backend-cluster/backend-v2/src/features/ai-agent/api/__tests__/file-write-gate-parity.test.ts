@@ -1468,4 +1468,115 @@ describe("a file write that drops the only open of a budget's account is a new e
         newErrors: [{ message: ORPHANED, source: "main.bean:3" }],
       });
     }));
+
+  // w31-routine/450: Fava 1.31 reads a quoted first value as the budget's
+  // account, so dropping the only open under it orphans the budget too.
+  it("names a budget whose account is quoted", () =>
+    withFixture(
+      ledger({
+        "budgets.bean": `* Budgets\n${BUDGET('"Expenses:Food:Groceries"')}\n`,
+      }),
+      async (f) => {
+        const response = await f.send("PUT", "main.bean", {
+          ...drop.put,
+          dryRun: true,
+        });
+        expect(await response.json()).toMatchObject({
+          valid: false,
+          newErrors: [AT_BUDGET],
+        });
+      },
+    ));
+});
+
+// w31-routine/450: Fava 1.31 reads a quoted first value as the budget's
+// account (`tuple[str, str, Amount]`), so a file write that adds
+// `custom "budget" "Expenses:Fod" …` is judged as its unquoted twin is.
+describe("a file write that adds a budget with its account quoted is judged by that account", () => {
+  const OPENS = [
+    "2026-01-01 open Expenses:Food:Groceries USD",
+    "2026-01-01 open Expenses:Food:Coffee USD",
+  ].join("\n");
+  const MAIN = `${OPENS}\n`;
+  const QUOTED = (account: string, currency = "USD") =>
+    `2026-09-01 custom "budget" "${account}" "monthly" 500.00 ${currency}`;
+  const ledger = () => ({
+    projected: [],
+    files: { "main.bean": MAIN },
+    accounts: ["Expenses:Food:Groceries", "Expenses:Food:Coffee"],
+  });
+  const append = (line: string) => ({
+    edit: {
+      files: [
+        {
+          path: "main.bean",
+          old_string: OPENS.split("\n").at(-1)!,
+          new_string: `${OPENS.split("\n").at(-1)}\n${line}`,
+        },
+      ],
+    },
+    put: { content: `${MAIN}${line}\n`, sha: shaOf("main.bean") },
+  });
+  const cases = [
+    [
+      "an unopened account",
+      QUOTED("Expenses:Fod"),
+      "budget account Expenses:Fod is not opened in this ledger, nor is any account under it; nearest: Expenses:Food:Coffee, Expenses:Food:Groceries",
+    ],
+    [
+      "a currency its open forbids",
+      QUOTED("Expenses:Food:Groceries", "EUR"),
+      "Expenses:Food:Groceries is opened at main.bean:1 for USD only, so a EUR budget on Expenses:Food:Groceries would match no spending: budget reports never convert currencies. Budget in USD, or widen that open.",
+    ],
+  ] as const;
+
+  it.each(cases)(
+    "previews one on %s as invalid at its line, and refuses the commits VALIDATION_FAILED",
+    (_case, line, message) =>
+      withFixture(ledger(), async (f) => {
+        const { edit, put } = append(line);
+        const preview = await f.mcp("updateLedgerFiles", {
+          ...edit,
+          dry_run: true,
+        });
+        expect(
+          (preview.structuredContent as any).result.validation,
+        ).toMatchObject({
+          valid: false,
+          newErrors: [{ message, source: "main.bean:3" }],
+        });
+        const updated = await f.mcp("updateLedgerFiles", {
+          ...edit,
+          dry_run: false,
+        });
+        expect(updated.structuredContent).toMatchObject({
+          error: {
+            code: "VALIDATION_FAILED",
+            message: expect.stringContaining(message),
+          },
+        });
+        const response = await f.send("PUT", "main.bean", put);
+        expect(response.status).toBe(400);
+        expect(((await response.json()) as any).error).toMatchObject({
+          code: "VALIDATION_FAILED",
+          message: expect.stringContaining(message),
+        });
+        expect(f.changeLedgerFiles).not.toHaveBeenCalled();
+      }),
+  );
+
+  it("commits one on an opened account in its open's currency", () =>
+    withFixture(ledger(), async (f) => {
+      const response = await f.send(
+        "PUT",
+        "main.bean",
+        append(QUOTED("Expenses:Food:Groceries")).put,
+      );
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({
+        valid: true,
+        newErrors: [],
+      });
+      expect(f.changeLedgerFiles).toHaveBeenCalledTimes(1);
+    }));
 });
