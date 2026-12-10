@@ -1,5 +1,6 @@
 import type { DirectiveJson } from "@rustledger/wasm";
 import { BadUserInputError } from "@/shared/errors";
+import { optionValue } from "./custom-strings";
 
 /**
  * Resolve a Fava report "conversion" keyword/currency (`fava/core/conversion.py`)
@@ -140,18 +141,19 @@ export function collectLedgerCommodities(
 /**
  * The codes a `custom "fava-option" "conversion-currencies" "…"` entry
  * lists: Fava's `tuple(value.strip().split(" "))`, without the empty
- * entries a doubled space leaves. Any other directive lists none.
+ * entries a doubled space leaves. A value that is not a string to Python (a
+ * number such as `80`, a date, an amount) lists none, as Fava refuses it
+ * (w31-routine/427). Any other directive lists none.
  */
 function conversionCurrenciesListed(
   directive: Extract<DirectiveJson, { type: "custom" }>,
 ): string[] {
-  const [name, value] = directive.values ?? [];
+  const [name] = directive.values ?? [];
   if (
     directive.custom_type !== "fava-option" ||
-    String(name?.value).replace(/-/g, "_") !== "conversion_currencies" ||
-    typeof value?.value !== "string"
+    String(name?.value).replace(/-/g, "_") !== "conversion_currencies"
   ) {
     return [];
   }
-  return value.value.trim().split(" ").filter(Boolean);
+  return (optionValue(directive) ?? "").trim().split(" ").filter(Boolean);
 }

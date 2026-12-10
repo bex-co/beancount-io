@@ -1,12 +1,12 @@
-import type {
-  BeancountError,
-  DirectiveJson,
-  FileMap,
-  TypedValueJson,
-} from "@rustledger/wasm";
+import type { BeancountError, DirectiveJson, FileMap } from "@rustledger/wasm";
 import type { FavaOptionsPublic } from "@/foundation/ledger-api-types";
-import { unescapeStringLiteral } from "./custom-strings";
+import { optionValue, unescapeStringLiteral } from "./custom-strings";
 import { parseFyeString, type FiscalYearEndOption } from "./fiscal-year";
+import {
+  PythonPatternError,
+  translatePythonPattern,
+  UnsupportedPatternError,
+} from "./python-pattern";
 import { SOURCE_DATE, sourceDateOf } from "./source-date";
 import { loadedFiles, splitIntoBlocks } from "./source-slice";
 import { withStockLines } from "./stock-lines";
@@ -34,8 +34,11 @@ export type { FiscalYearEndOption } from "./fiscal-year";
  *     at its default and the error is dropped.
  *   - A missing second value yields the empty string `""`
  *     (`entry.values[1].value if len(entry.values) > 1 else ""`).
- *   - A non-string second value (number/amount/date/…) raises
- *     `NotAStringOptionError` -> the field keeps its default.
+ *   - A second value that is not a Python `str` raises
+ *     `NotAStringOptionError` -> the field keeps its default. A quoted string
+ *     and an account are `str` to Beancount; a number (`80`, `12.5`), a date,
+ *     an amount and a bool are not, so `"currency-column" 80` leaves the
+ *     column at 61 (w31-routine/427). See {@link optionValue}.
  *   - Duplicate keys: last one wins (sequential `setattr`).
  *   - A `fava-option` custom with no positional values raises
  *     `MissingOptionError` -> no option is set.
@@ -51,9 +54,12 @@ export type { FiscalYearEndOption } from "./fiscal-year";
  *     `12-31` kept. That error, and the unknown-option error of a near miss
  *     of the name, are the ledger's errors: see
  *     {@link fiscalYearEndOptionErrors} and {@link ledgerFiscalYearEnd}.
- *   - `language`/`locale`: assigned as-is (fava-slim's `set_language`/`set_locale`
- *     perform no validation despite the unused validation error classes).
- *   - `collapse_pattern`: appended; the endpoint returns the raw pattern strings.
+ *   - `language`/`locale`: assigned as-is, as fava-slim's `set_language` and
+ *     `set_locale` do. Fava 1.31 also refuses a locale babel does not know;
+ *     no client reads either option, so that check is not ported.
+ *   - `collapse_pattern`: appended when Python's `re.compile` compiles it
+ *     (`NotARegularExpressionError` otherwise, w31-routine/427); the endpoint
+ *     returns the raw pattern strings.
  *
  * NOTE ON NON-PUBLIC KEYS: `FavaOptions` also defines valid keys that
  * `FavaOptionsPublic` does not expose (`default_file`, `default_file`,
@@ -156,6 +162,32 @@ function parsePythonInt(value: string): number | null {
   return Number.isSafeInteger(parsed) ? parsed : null;
 }
 
+type CustomDirective = Extract<DirectiveJson, { type: "custom" }>;
+
+/**
+ * Whether Python's `re.compile(pattern)` compiles `pattern`, as Fava's
+ * `set_collapse_pattern` needs; it raises `NotARegularExpressionError`
+ * otherwise and the pattern is dropped. Read with `python-pattern.ts`,
+ * Python 3.12's own parser ported, not with `new RegExp`: the dialects
+ * differ, so `(?P<name>…)` and `(?i)` compile in Python and not in
+ * JavaScript, and `(?<=a+)` and `\p{L}` the other way round. A construct
+ * Python compiles that the port cannot write for JavaScript (a possessive
+ * repeat) still compiles. Nesting deeper than the port's stack is refused:
+ * Python's parser runs out of recursion long before (w31-routine/427).
+ */
+function compilesInPython(pattern: string): boolean {
+  try {
+    translatePythonPattern(pattern, { ignoreCase: false });
+  } catch (error) {
+    if (error instanceof UnsupportedPatternError) return true;
+    if (error instanceof PythonPatternError || error instanceof RangeError) {
+      return false;
+    }
+    throw error;
+  }
+  return true;
+}
+
 /**
  * Parse Fava's ledger options out of a parsed rustledger snapshot. Scans every
  * `Custom` directive whose type is `"fava-option"` and produces the
@@ -171,7 +203,10 @@ function parsePythonInt(value: string): number | null {
  * key, non-string value, bad int, bad regex, bad FYE) that the
  * `getLedgerFavaOptions` endpoint discards — it only returns the options. This
  * function likewise drops those errors and leaves each affected field at its
- * default. Valid-but-non-public keys (`default_file`, `import_config`,
+ * default (a refused `collapse_pattern` adds no pattern), so every reader —
+ * the `fava-options` read on MCP, REST and GraphQL, the column and indent of
+ * every structured write, the account journal's default — sees the options
+ * Fava 1.31 applies. Valid-but-non-public keys (`default_file`, `import_config`,
  * `import_dirs`, `insert_entry`) never appear in `FavaOptionsPublic`, so they are
  * accepted as known keys (no error) but have no effect on the output.
  */
@@ -193,16 +228,16 @@ export function parseFavaOptions(
     // Python: `str(entry.values[0].value).replace("-", "_")`.
     const key = String(values[0].value).replace(/-/g, "_");
 
-    // Python: `entry.values[1].value if len(entry.values) > 1 else ""`.
-    const rawValue = values.length > 1 ? values[1].value : "";
-    // Python: `if not isinstance(value, str): raise NotAStringOptionError`.
-    if (typeof rawValue !== "string") return;
+    // Python: `entry.values[1].value if len(entry.values) > 1 else ""`, then
+    // `if not isinstance(value, str): raise NotAStringOptionError`.
+    const rawValue = optionValue(directive);
+    if (rawValue === undefined) return;
 
     if (key === "collapse_pattern") {
-      // Python compiles the regex then appends its source; the endpoint returns
-      // the raw pattern strings (`[p.pattern for p in ...]`). An invalid regex
-      // raises in Python; we only need the string, so store it as-is.
-      options.collapse_pattern.push(rawValue);
+      // Python compiles the regex then appends it, and the endpoint returns
+      // the raw pattern strings (`[p.pattern for p in ...]`). A pattern
+      // Python cannot compile raises `NotARegularExpressionError`.
+      if (compilesInPython(rawValue)) options.collapse_pattern.push(rawValue);
       return;
     }
 
@@ -284,8 +319,6 @@ const FAVA_OPTION_NAMES: ReadonlySet<string> = new Set([
   "use_external_editor",
 ]);
 
-type CustomDirective = Extract<DirectiveJson, { type: "custom" }>;
-
 /** The ledger's `fava-option` entries that name an option, in stream order. */
 function favaOptionEntries(directives: DirectiveJson[]): CustomDirective[] {
   return directives.filter(
@@ -365,18 +398,13 @@ function fiscalYearEndOptionError(entry: CustomDirective): string | undefined {
       ? undefined
       : `Unknown option \`${name}\``;
   }
-  // `entry.values[1].value if len(entry.values) > 1 else ""`. An account is
-  // a `str` to Python; a date, number, amount, bool or null is not.
-  const value: TypedValueJson = entry.values![1] ?? {
-    type: "string",
-    value: "",
-  };
-  if (value.type !== "string" && value.type !== "account") {
+  const value = optionValue(entry);
+  if (value === undefined) {
     return "Expected string value for option `fiscal_year_end`";
   }
-  return parseFyeString(value.value)
+  return parseFyeString(value)
     ? undefined
-    : `Invalid 'fiscal_year_end' option: '${value.value}'.`;
+    : `Invalid 'fiscal_year_end' option: '${value}'.`;
 }
 
 /** A `fava-option` header as written: `<date> custom "fava-option" "<name>"`. */

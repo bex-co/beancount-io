@@ -199,4 +199,20 @@ describe("collectLedgerCommodities", () => {
       ]),
     ).toEqual(new Set(["EUR", "BTC", "CHF"]));
   });
+
+  it("collects no code from an unquoted `conversion-currencies` value, which Fava refuses (w31-routine/427)", () => {
+    // `custom "fava-option" "conversion-currencies" 80`: the engine carries
+    // the number as text under its own tag; Fava 1.31 raises
+    // NotAStringOptionError and offers no such conversion.
+    const unquoted = {
+      type: "custom",
+      date: "2024-01-01",
+      custom_type: "fava-option",
+      values: [
+        { type: "string", value: "conversion-currencies" },
+        { type: "int", value: "80" },
+      ],
+    } as unknown as DirectiveJson;
+    expect(collectLedgerCommodities([unquoted])).toEqual(new Set());
+  });
 });

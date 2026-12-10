@@ -187,6 +187,93 @@ describe("parseFavaOptions", () => {
     expect(parseFavaOptions(directives)).toEqual(golden.nonstring);
   });
 
+  // w31-routine/427: the engine hands an unquoted number or date over as text
+  // under its own tag, so a `typeof` check took `"currency-column" 80` as 80
+  // while Fava 1.31 refuses it (`NotAStringOptionError`) and keeps 61. Each
+  // `values` below is the live engine's parse of the line beside it (`int` is
+  // a tag the engine emits that `TypedValueJson` does not declare), and each
+  // expected value is Fava 1.31's `parse_options` for the same text.
+  const option = (name: string, value: unknown): DirectiveJson =>
+    ({
+      type: "custom",
+      date: "2026-01-01",
+      custom_type: "fava-option",
+      values: [{ type: "string", value: name }, value],
+    }) as DirectiveJson;
+
+  it("refuses a value that is not a str to Python and keeps the default, as Fava 1.31 does (w31-routine/427)", () => {
+    const directives = [
+      // currency-column 80
+      option("currency-column", { type: "int", value: "80" }),
+      // indent 4
+      option("indent", { type: "int", value: "4" }),
+      // sidebar-show-queries 3
+      option("sidebar-show-queries", { type: "int", value: "3" }),
+      // default-page 12.5
+      option("default-page", { type: "number", value: "12.5" }),
+      // upcoming-events 2026-01-09
+      option("upcoming-events", { type: "date", value: "2026-01-09" }),
+      // fiscal-year-end 2026-06-30
+      option("fiscal-year-end", { type: "date", value: "2026-06-30" }),
+      // auto-reload TRUE
+      option("auto-reload", { type: "bool", value: true }),
+      // conversion-currencies 10 USD
+      option("conversion-currencies", {
+        type: "amount",
+        value: { number: "10", currency: "USD" },
+      }),
+      // language 1
+      option("language", { type: "int", value: "1" }),
+    ];
+    expect(parseFavaOptions(directives)).toEqual(golden.empty);
+  });
+
+  it("reads an account value as the str it is to Beancount (w31-routine/427)", () => {
+    const directives = [
+      // default-page Assets:Cash
+      option("default-page", { type: "account", value: "Assets:Cash" }),
+      // currency-column "80": the quoted control still applies.
+      option("currency-column", { type: "string", value: "80" }),
+    ];
+    expect(parseFavaOptions(directives)).toEqual({
+      ...golden.empty,
+      default_page: "Assets:Cash",
+      currency_column: 80,
+    });
+  });
+
+  it("keeps a collapse-pattern only when Python's re compiles it (w31-routine/427)", () => {
+    const pattern = (value: string) =>
+      option("collapse-pattern", { type: "string", value });
+    const directives = [
+      pattern("Assets:("),
+      pattern("a{2}{3}"),
+      // JavaScript compiles these two; Python refuses them.
+      pattern("(?<=a+)b"),
+      pattern(String.raw`\p{L}`),
+      pattern("Expenses:.*"),
+      // Python compiles these two; JavaScript refuses them.
+      pattern("(?P<root>Assets):Cash"),
+      pattern("Income:.*+"),
+      // collapse-pattern Liabilities:Card
+      option("collapse-pattern", {
+        type: "account",
+        value: "Liabilities:Card",
+      }),
+      // A pattern deeper than any parser recurses compiles in neither.
+      pattern(`${"(".repeat(100000)}${")".repeat(100000)}`),
+    ];
+    expect(parseFavaOptions(directives)).toEqual({
+      ...golden.empty,
+      collapse_pattern: [
+        "Expenses:.*",
+        "(?P<root>Assets):Cash",
+        "Income:.*+",
+        "Liabilities:Card",
+      ],
+    });
+  });
+
   it("rejects 02-29 as a fiscal year end (2001 is non-leap) -> default", () => {
     const directives: DirectiveJson[] = [
       customStrings("fava-option", "2016-01-01", "fiscal-year-end", "02-29"),

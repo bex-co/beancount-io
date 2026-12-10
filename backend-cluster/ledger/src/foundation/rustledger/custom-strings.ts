@@ -21,6 +21,27 @@ export function unescapeStringLiteral(text: string): string {
   );
 }
 
+/**
+ * An option entry's value as Python reads it, for a `fava-option` and a
+ * `beancountio-option` alike: `entry.values[1].value if len(entry.values) > 1
+ * else ""`, then `undefined` where the parser raises its "not a string"
+ * error (`NotAStringOptionError`) because the value is not a `str`. A quoted
+ * string and an account are `str` to Beancount; a number, a date, an amount
+ * and a bool are not. The engine hands numbers and dates over as text under
+ * their own tags (`{type: "int", value: "80"}`, `{type: "number", value:
+ * "12.5"}`, `{type: "date", …}`), so the tag decides, not the JavaScript type
+ * of the value (w31-routine/427).
+ */
+export function optionValue(
+  entry: Extract<DirectiveJson, { type: "custom" }>,
+): string | undefined {
+  const value = entry.values?.[1];
+  if (value === undefined) return "";
+  return value.type === "string" || value.type === "account"
+    ? value.value
+    : undefined;
+}
+
 type StringValue = Extract<TypedValueJson, { type: "string" }>;
 
 const isEscapedString = (value: TypedValueJson): value is StringValue =>

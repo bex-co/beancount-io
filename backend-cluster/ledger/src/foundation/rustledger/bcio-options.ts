@@ -1,5 +1,6 @@
 import type { DirectiveJson } from "@rustledger/wasm";
 import type { BcioOptionsPublic } from "@/foundation/ledger-api-types";
+import { optionValue } from "./custom-strings";
 
 /**
  * beancount.io-specific file-routing options, parsed from `Custom` directives —
@@ -103,12 +104,14 @@ export function parseBcioOptions(
     const rawKey = values[0].value;
     const key = String(rawKey).replace(/-/g, "_");
 
-    // Python: `entry.values[1].value if len(entry.values) > 1 else ""`.
-    const rawValue = values.length > 1 ? values[1].value : "";
-    // Python: `if not isinstance(value, str): raise NotAStringBcioOptionError`.
+    // Python: `entry.values[1].value if len(entry.values) > 1 else ""`, then
+    // `if not isinstance(value, str): raise NotAStringBcioOptionError`.
     // A missing second value is the string "" and passes; any non-string
-    // (number/amount/bool/date/null) is skipped, leaving the field at default.
-    if (typeof rawValue !== "string") return;
+    // (number/amount/bool/date) is skipped, leaving the field at default. The
+    // engine carries an unquoted number or date as text, so the value's tag
+    // decides (w31-routine/427).
+    const rawValue = optionValue(directive);
+    if (rawValue === undefined) return;
 
     if (key === "default_file") {
       options.default_file = rawValue;

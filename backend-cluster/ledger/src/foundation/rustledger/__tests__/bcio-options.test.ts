@@ -229,4 +229,27 @@ describe("parseBcioOptions", () => {
     ];
     expect(parseBcioOptions(directives)).toEqual(golden.nonstring_value);
   });
+
+  it("skips an unquoted number or date, which the engine carries as text (w31-routine/427)", () => {
+    // `custom "beancountio-option" "default_file" 2026` and
+    // `… "transaction_file" 2026-01-01`, as the live engine parses them: the
+    // value is text under an `int` or `date` tag. Neither is a Python `str`,
+    // so NotAStringBcioOptionError keeps the defaults. An account is a `str`.
+    const option = (name: string, value: unknown) =>
+      ({
+        type: "custom",
+        date: "2000-01-01",
+        custom_type: "beancountio-option",
+        values: [{ type: "string", value: name }, value],
+      }) as DirectiveJson;
+    const directives = [
+      option("default_file", { type: "int", value: "2026" }),
+      option("transaction_file", { type: "date", value: "2026-01-01" }),
+      option("account_file", { type: "account", value: "Assets:Cash" }),
+    ];
+    expect(parseBcioOptions(directives)).toEqual({
+      ...golden.empty,
+      account_file: "Assets:Cash",
+    });
+  });
 });
