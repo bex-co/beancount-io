@@ -888,6 +888,8 @@ const HEADER_ALIASES = new Map<string, HeaderAlias>([
     "merchant name",
     "name",
     "counterparty",
+    // N26's payee (`Payee` before 2023).
+    "partner name",
     "empfänger",
     "zahlungsempfänger",
     "auftraggeber/empfänger",
@@ -914,6 +916,8 @@ const HEADER_ALIASES = new Map<string, HeaderAlias>([
   ...aliases("description", 0, [
     "description",
     "narration",
+    // N26's free text: its export has no Description column (w1/562).
+    "payment reference",
     "beschreibung",
     "verwendungszweck",
     "descripción",

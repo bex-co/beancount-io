@@ -7,6 +7,9 @@ import type { CSVParseResult } from "../../types";
 // columns, so the two readers cannot drift on them.
 import chaseChecking from "./fixtures/chase-checking.csv?raw";
 import chaseCard from "./fixtures/chase-card.csv?raw";
+// Synthetic rows in N26's layout, read by the CLI's mapper tests too
+// (`cli/tests/fixtures/n26.csv`).
+import n26 from "./fixtures/n26.csv?raw";
 
 /**
  * A bank export imports as downloaded: its own column names, no Payee column
@@ -401,5 +404,73 @@ describe("an amount header naming its currency (w1/561)", () => {
     ]);
     expect(parsed.validCount).toBe(1);
     expect(parsed.amountCurrency).toBeUndefined();
+  });
+});
+
+/**
+ * N26 has no Description column: its free text is under `Payment Reference`
+ * and its payee under `Partner Name` (`Payee` before 2023). The free reading
+ * refused the file for having no description, as `bea import --csv auto`
+ * refused it for having no narration (w1/562).
+ */
+describe("N26 exports as downloaded (w1/562)", () => {
+  it("previews the export: Partner Name as the payee, Payment Reference as the description", () => {
+    const parsed = parse(n26);
+    expect(parsed.fileFailure).toBeUndefined();
+    expect(parsed.errorCount).toBe(0);
+    expect(read(parsed)).toEqual([
+      {
+        date: "2026-01-05",
+        payee: "Example Grocer",
+        description: "Card purchase 0001",
+        amountInput: "-12.34",
+      },
+      {
+        date: "2026-01-07",
+        payee: "Example Employer GmbH",
+        description: "Salary January",
+        amountInput: "1500.00",
+      },
+    ]);
+    expect(parsed.amountCurrency).toEqual({
+      column: "Amount (EUR)",
+      currency: "EUR",
+    });
+  });
+
+  it("books a card purchase abroad from Amount (EUR), not its Original Amount", () => {
+    const parsed = parse(
+      `${n26.trimEnd()}\n"2026-01-09","2026-01-10","Example Shop US","","Presentment","Card purchase 0002","Main Account","-9.27","-10.00","USD","1.0787"\n`,
+    );
+    expect(parsed.fileFailure).toBeUndefined();
+    expect(parsed.rows.at(-1)?.amountInput).toBe("-9.27");
+  });
+
+  it("previews the export from before 2023 with its Payment reference", () => {
+    const parsed = parseLines([
+      "Date,Payee,Account number,Transaction type,Payment reference,Amount (EUR),Amount (Foreign Currency),Type Foreign Currency,Exchange Rate",
+      "2026-01-05,Example Grocer,DE00000000000000000000,MasterCard Payment,Card purchase 0001,-12.34,-12.34,EUR,1.0",
+    ]);
+    expect(parsed.fileFailure).toBeUndefined();
+    expect(read(parsed)).toEqual([
+      {
+        date: "2026-01-05",
+        payee: "Example Grocer",
+        description: "Card purchase 0001",
+        amountInput: "-12.34",
+      },
+    ]);
+  });
+
+  it.each([
+    ["Date,Payment Reference,Description,Amount", "2026-01-05,Ref,Lunch,-4.50"],
+    [
+      "Date,Partner Name,Payee,Description,Amount",
+      "2026-01-05,A,B,Lunch,-4.50",
+    ],
+  ])("refuses %s rather than pick one, as bea import does", (header, cells) => {
+    expect(parseLines([header, cells]).fileFailure).toEqual({
+      kind: "columns",
+    });
   });
 });
