@@ -462,3 +462,36 @@ describe("ApiClient", () => {
     });
   });
 });
+
+describe("ApiClient query serialization", () => {
+  // GraphQL passes an explicit `null` argument through as `null`; the generated
+  // client only skips `undefined`, so `null` used to reach the ledger service as
+  // the string "null" (`?after=null` read as a cursor named "null").
+  it("leaves explicit nulls out of the ledger query and keeps set values", async () => {
+    const urls: string[] = [];
+    const customFetch = jest.fn(async (input: RequestInfo | URL) => {
+      urls.push(String(input));
+      return new Response(JSON.stringify({ edges: [] }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }) as unknown as typeof fetch;
+    const client = new ApiClient({ baseUrl: "http://ledger", customFetch });
+
+    await client.legacy.getLegacyJournal("alice", "books", {
+      first: null,
+      after: null,
+      last: 5,
+      before: "cursor-2",
+      amount_min: null,
+      amount_max: 0,
+    });
+
+    expect(urls).toHaveLength(1);
+    const params = new URL(urls[0]).searchParams;
+    expect([...params.keys()].sort()).toEqual(["amount_max", "before", "last"]);
+    expect(params.get("last")).toBe("5");
+    expect(params.get("before")).toBe("cursor-2");
+    expect(params.get("amount_max")).toBe("0");
+  });
+});

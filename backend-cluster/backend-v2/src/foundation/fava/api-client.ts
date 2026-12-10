@@ -1,4 +1,10 @@
-import { Api, FullRequestParams, HttpResponse, ErrorResponse } from "./Api";
+import {
+  Api,
+  FullRequestParams,
+  HttpResponse,
+  ErrorResponse,
+  QueryParamsType,
+} from "./Api";
 import { logger } from "@/shared/logger";
 import { forwardedContextHeaders } from "./forwarded-context";
 
@@ -120,5 +126,21 @@ export class ApiClient extends Api<unknown> {
         );
       }
     };
+  }
+
+  /**
+   * Leave a `null` query value out, as the generated client already leaves out
+   * an `undefined` one. GraphQL hands an explicit `null` argument through as
+   * `null`, and the generated `toQueryString` would send it as the string
+   * `"null"`: the ledger service read `?after=null` as a cursor named "null",
+   * and any stricter integer parser there would refuse a value no caller sent.
+   */
+  protected override toQueryString(rawQuery?: QueryParamsType): string {
+    if (!rawQuery) return super.toQueryString(rawQuery);
+    return super.toQueryString(
+      Object.fromEntries(
+        Object.entries(rawQuery).filter(([, value]) => value !== null),
+      ),
+    );
   }
 }
