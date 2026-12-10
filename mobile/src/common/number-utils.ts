@@ -204,6 +204,17 @@ export const amountScale = (number: string): number => {
   return number.length - dot - 1;
 };
 
+/**
+ * More fractional digits than anyone writes: a quotient the ledger's decimal
+ * context computed, such as a total divided per unit (`@@`, `{{…}}`) or an
+ * amount written as `10/3 USD`. Twelve: at eight, a precise FX rate
+ * (`@ 1.123456789 USD`) or a tiny crypto price read as derived and showed "≈"
+ * and rounded, an exact written value marked approximate (w21/322). A
+ * division the decimal context carries out runs to twenty-odd digits, so it
+ * is still caught.
+ */
+export const DERIVED_SCALE = 12;
+
 /** Significant decimal digits a double can be trusted for. */
 const TRUSTED_DIGITS = 15;
 

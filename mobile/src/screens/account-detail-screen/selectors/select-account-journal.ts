@@ -6,9 +6,12 @@ import {
   notInTotalOf,
   type Holding,
 } from "../../../common/balance-display";
-import { amountScale } from "../../../common/number-utils";
+import { amountScale, DERIVED_SCALE } from "../../../common/number-utils";
 import { addExact } from "../../multi-postings-transaction/postings-utils";
-import { currencyMinorUnits } from "../../../common/currency-util";
+import {
+  currencyMinorUnits,
+  isFiatCurrency,
+} from "../../../common/currency-util";
 import {
   formatAccountJournalChange,
   formatUnitsChange,
@@ -128,18 +131,23 @@ type RawPosting = {
  * and the cost or price it was bought or sold at. A converted figure is a
  * product of such numbers — 0.12345678 units at 60123.45 USD is 7422.647539491
  * — and its scale is the sum of theirs, which says nothing about how precisely
- * money was ever recorded (w21/207).
+ * money was ever recorded (w21/207). Nor does a national currency's amount
+ * past `DERIVED_SCALE` places: `10/3 USD` is stored as 27 places of the
+ * engine's quotient, and set the account's dollars at 27 from there on
+ * ("Balance: $34.4166666666667" under a "$34.42" header, w23-routine/330).
  */
 function recordedScale(
   items: readonly AccountJournalItem[],
   currency: string,
 ): number {
+  const limit = isFiatCurrency(currency) ? DERIVED_SCALE : Infinity;
   let widest = 0;
   for (const item of items) {
     for (const posting of postingsOf(item.entry)) {
       for (const amount of [posting?.units, posting?.cost, posting?.price]) {
         if (amount?.currency === currency && amount.number != null) {
-          widest = Math.max(widest, amountScale(String(amount.number)));
+          const scale = amountScale(String(amount.number));
+          if (scale <= limit) widest = Math.max(widest, scale);
         }
       }
     }

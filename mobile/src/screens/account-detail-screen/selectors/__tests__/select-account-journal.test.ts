@@ -11,6 +11,10 @@ import {
   directiveTypeLabelKey,
   formatOtherChanges,
 } from "../select-account-journal";
+import {
+  formatAccountJournalBalance,
+  formatAccountJournalChange,
+} from "../../utils/format-account-journal-balance";
 import { en } from "../../../../translations/en";
 
 /** Build a display row directly (used by groupAccountJournalRowsToSections tests). */
@@ -1008,6 +1012,192 @@ describe("money precision in an account that holds a commodity", () => {
     );
     const [only] = selectAccountJournalRows("USD", [tax]);
     expect(only.moneyScale).toBe(3);
+  });
+});
+
+// w23-routine/330: after a `10/3 USD` split, which the engine stores as
+// 3.333333333333333333333333333, Assets:Cash read "-$3.33333333333333" and
+// every later row "Balance: $34.4166666666667" under a "$34.42" header.
+describe("money precision after an amount the ledger computed", () => {
+  const third = "3.333333333333333333333333333";
+  const postings = (amounts: [string, string][]) =>
+    amounts.map(([account, number]) => ({
+      account,
+      units: { number, currency: "USD" },
+      cost: null,
+      price: null,
+    }));
+  // `getLedgerAccountJournal` for Assets:Cash, newest first, as the QA run
+  // read it.
+  const cash = [
+    item(
+      {
+        date: "2026-09-07",
+        directive_type: "Transaction",
+        narration: "A later cash payment",
+        postings: postings([
+          ["Expenses:QA20261210:Split", "1.00"],
+          ["Assets:Cash", "-1.00"],
+        ]),
+      },
+      { USD: "-1.00" },
+      { USD: "34.41666666666666666666666667" },
+    ),
+    item(
+      {
+        date: "2026-09-06",
+        directive_type: "Transaction",
+        narration: "One third of a ten",
+        postings: postings([
+          ["Expenses:QA20261210:Third", third],
+          ["Assets:Cash", `-${third}`],
+        ]),
+      },
+      { USD: `-${third}` },
+      { USD: "35.41666666666666666666666667" },
+    ),
+    item(
+      {
+        date: "2026-09-05",
+        directive_type: "Transaction",
+        narration: "Context probe",
+        postings: postings([
+          ["Expenses:QA20261210:Split", "1.00"],
+          ["Assets:Cash", "-1.00"],
+        ]),
+      },
+      { USD: "-1.00" },
+      { USD: "38.75" },
+    ),
+    item(
+      {
+        date: "2026-09-04",
+        directive_type: "Transaction",
+        narration: "Three-way split by expression",
+        postings: postings([
+          ["Expenses:QA20261210:Split", third],
+          ["Expenses:QA20261210:Split", "6.666666666666666666666666667"],
+          ["Assets:Cash", "-10"],
+        ]),
+      },
+      { USD: "-10" },
+      { USD: "39.75" },
+    ),
+  ];
+  const texts = (rows: AccountJournalRow[]) =>
+    rows.map((r) => [
+      formatAccountJournalChange(r.change, "USD", r.moneyScale),
+      formatAccountJournalBalance(r.balance, "USD", r.moneyScale),
+    ]);
+
+  it("reads the account's dollars at the cents its people wrote", () => {
+    const rows = selectAccountJournalRows("USD", cash);
+    expect(rows.map((r) => r.moneyScale)).toEqual([2, 2, 2, 2]);
+    expect(texts(rows)).toEqual([
+      ["-$1.00", "$34.42"],
+      ["-$3.33", "$35.42"],
+      ["-$1.00", "$38.75"],
+      ["-$10.00", "$39.75"],
+    ]);
+    expect(
+      groupAccountJournalRowsToSections(rows, "USD").map((s) => s.totalChange),
+    ).toEqual(["-$1.00", "-$3.33", "-$1.00", "-$10.00"]);
+  });
+
+  it("reads the expense account it went to the same way", () => {
+    const rows = selectAccountJournalRows("USD", [
+      item(
+        {
+          date: "2026-09-06",
+          directive_type: "Transaction",
+          narration: "One third of a ten",
+          postings: postings([
+            ["Expenses:QA20261210:Third", third],
+            ["Assets:Cash", `-${third}`],
+          ]),
+        },
+        { USD: third },
+        { USD: third },
+      ),
+      item(
+        {
+          date: "2026-09-06",
+          directive_type: "Open",
+          account: "Expenses:QA20261210:Third",
+        },
+        {},
+        {},
+      ),
+    ]);
+    expect(rows[0].moneyScale).toBe(2);
+    expect(texts(rows)[0]).toEqual(["+$3.33", "$3.33"]);
+    expect(groupAccountJournalRowsToSections(rows, "USD")[0].totalChange).toBe(
+      "+$3.33",
+    );
+  });
+
+  it("does not count a per-unit price divided out of an @@ total either", () => {
+    const [row] = selectAccountJournalRows("USD", [
+      item(
+        {
+          date: "2026-09-08",
+          directive_type: "Transaction",
+          postings: [
+            {
+              account: "Assets:Broker",
+              units: { number: "3", currency: "QAFUND" },
+              price: { number: third, currency: "USD" },
+            },
+            {
+              account: "Assets:Cash",
+              units: { number: "-10", currency: "USD" },
+            },
+          ],
+        },
+        { USD: "-10" },
+        { USD: "24.41666666666666666666666667" },
+      ),
+    ]);
+    expect(row.moneyScale).toBe(2);
+    expect(texts([row])).toEqual([["-$10.00", "$24.42"]]);
+  });
+
+  it("keeps a sub-cent amount written beside it", () => {
+    const fee = item(
+      {
+        date: "2026-09-08",
+        directive_type: "Transaction",
+        postings: postings([["Assets:Cash", "0.0040"]]),
+      },
+      { USD: "0.0040" },
+      { USD: "34.42066666666666666666666667" },
+    );
+    const rows = selectAccountJournalRows("USD", [fee, ...cash]);
+    expect(rows.map((r) => r.moneyScale)).toEqual([4, 4, 4, 2, 2]);
+    expect(texts(rows).slice(0, 2)).toEqual([
+      ["+$0.004", "$34.4207"],
+      ["-$1.00", "$34.4167"],
+    ]);
+  });
+
+  it("keeps every place of a commodity the ledger reads in", () => {
+    const [row] = selectAccountJournalRows("ETH", [
+      item(
+        {
+          date: "2026-09-08",
+          directive_type: "Transaction",
+          postings: [
+            {
+              account: "Assets:Wallet",
+              units: { number: "1.234567890123456789", currency: "ETH" },
+            },
+          ],
+        },
+        { ETH: "1.234567890123456789" },
+        { ETH: "1.234567890123456789" },
+      ),
+    ]);
+    expect(row.moneyScale).toBe(18);
   });
 });
 
