@@ -72,12 +72,15 @@ export function merchantRowText(
     const cadenceKey = cadenceLabelKey(resolved.cadence);
     cadenceLabel = cadenceKey ? t(cadenceKey) : "";
     const typical = detection ? primaryTypical(detection) : null;
-    // Signed as the detail's header is: a paycheck is -$5,000.00, not a bill
-    // of $5,000.00 (w21/461).
+    // Signed as the detail's header and its rows are: a paycheck is
+    // +$5,000.00 and a bill -$15.99 (w21/461, w23-routine/318). A card
+    // payment's rows are unsigned, and so is its amount.
     trailingAmount = typical
       ? `${detection?.isApproximate ? "~" : ""}${formatMerchantAmount(
           { total: typical.amount, currency: typical.currency },
           primaryCurrency,
+          [],
+          !detection?.isTransfer,
         )}`
       : null;
     subtitle = cadenceLabel;

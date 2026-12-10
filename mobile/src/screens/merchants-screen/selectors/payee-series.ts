@@ -189,10 +189,12 @@ export function mapPayeeSeries(
   // money legs. Deciding on the mere presence of a money leg lost a whole
   // transfer series to one ATM fee (an Expenses leg) anywhere in the window
   // (w21/334).
+  const transferOnly = new Set<string>();
   for (const [payee, byKey] of transfers) {
     const money = sums.get(payee);
     if (!money || distinctDates(byKey) > distinctDates(money)) {
       sums.set(payee, byKey);
+      transferOnly.add(payee);
     }
   }
 
@@ -203,7 +205,12 @@ export function mapPayeeSeries(
       const date = key.slice(0, sep);
       const currency = key.slice(sep + 1);
       // Summed legs carry float noise (10.99 + 0.88 is 11.870000000000001).
-      points.push({ date, currency, amount: Number(amount.toFixed(10)) });
+      points.push({
+        date,
+        currency,
+        amount: Number(amount.toFixed(10)),
+        ...(transferOnly.has(payee) ? { transfer: true as const } : {}),
+      });
     }
     points.sort((a, b) => {
       const byDate = a.date.localeCompare(b.date);

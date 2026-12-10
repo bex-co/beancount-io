@@ -23,6 +23,11 @@ export interface SeriesPoint {
   date: string;
   currency: string;
   amount: number;
+  /**
+   * A debited leg of a payee that is only ever a transfer (w21/173), not an
+   * Expenses/Income leg: the amount has no direction.
+   */
+  transfer?: true;
 }
 
 export interface RecurrenceVerdict {
@@ -37,6 +42,11 @@ export interface RecurrenceVerdict {
   primaryCurrency: string;
   /** True when any currency's amount spread exceeds ~10% of its median. */
   isApproximate: boolean;
+  /**
+   * Read from a transfer-only payee's debited legs, so the amounts are
+   * magnitudes, not signed Expenses/Income sums (w23-routine/318).
+   */
+  isTransfer?: true;
   /**
    * The next event as `YYYY-MM-DD`: for a bill kept on one day of the month,
    * that day in the next period's month; otherwise last event + median gap.
@@ -853,6 +863,9 @@ export function detectRecurrence(
   return {
     cadence,
     ...amounts,
+    ...(allPoints.every((point) => point.transfer)
+      ? { isTransfer: true as const }
+      : {}),
     nextExpected: formatLedgerDay(due.nextExpectedDay),
     isOverdue: due.isOverdue,
     isLapsed: due.isLapsed,

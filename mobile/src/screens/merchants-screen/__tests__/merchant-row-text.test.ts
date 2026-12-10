@@ -8,6 +8,7 @@ import {
   type SeriesPoint,
 } from "../selectors/detect-recurrence";
 import type { MerchantListItem } from "../selectors/merchant-sections";
+import { mapPayeeSeries } from "../selectors/payee-series";
 
 /**
  * w21/139: VoiceOver read a Merchants row as the payee alone, dropping its
@@ -112,8 +113,9 @@ describe("the Merchants row", () => {
   });
 });
 
-// w21/461: a paycheck's typical amount read as an unsigned $5,000.00, like a bill,
-// under a detail header that says -$15,000.00.
+// w21/461: a paycheck's typical amount read as an unsigned $5,000.00, like a bill.
+// w23-routine/318: it then read -$5,000.00, opposite to the +$5,000.00 rows its
+// detail lists; the series sums Income legs, so pay is negative there.
 describe("the typical amount on a recurring row", () => {
   const typical = (amount: number, isApproximate = false) => {
     const item = netflix(true, false) as unknown as {
@@ -132,14 +134,14 @@ describe("the typical amount on a recurring row", () => {
     ).trailingAmount;
   };
 
-  it("carries a paycheck's sign, as the detail header does", () => {
-    expect(typical(-5000)).toBe("-$5,000.00");
-    expect(typical(-5000, true)).toBe("~-$5,000.00");
+  it("reads a paycheck as money in, as its rows and header do", () => {
+    expect(typical(-5000)).toBe("+$5,000.00");
+    expect(typical(-5000, true)).toBe("~+$5,000.00");
   });
 
-  it("leaves a bill unsigned", () => {
-    expect(typical(15.99)).toBe("$15.99");
-    expect(typical(15.99, true)).toBe("~$15.99");
+  it("reads a bill as money out", () => {
+    expect(typical(15.99)).toBe("-$15.99");
+    expect(typical(15.99, true)).toBe("~-$15.99");
   });
 });
 
@@ -169,10 +171,10 @@ describe("a recurring amount in a ledger whose own dollar is another", () => {
     const row = netflix(true, false);
     expect(
       merchantRowText(row, t, "en", "2026-10-21", "CAD").trailingAmount,
-    ).toBe("~15.99 USD");
+    ).toBe("~-15.99 USD");
     expect(
       merchantRowText(row, t, "en", "2026-10-21", "USD").trailingAmount,
-    ).toBe("~$15.99");
+    ).toBe("~-$15.99");
   });
 
   it("is given the ledger's own currency by the Merchants list", () => {
@@ -216,8 +218,8 @@ describe("a recurring paycheck that also accrues vacation hours", () => {
       inRecurringSection: true,
     } as unknown as MerchantListItem;
     const text = merchantRowText(item, t, "en", "2025-10-20", "USD");
-    expect(text.trailingAmount).toBe("-$2,550.60");
-    expect(text.accessibilityLabel.includes("-$2,550.60")).toBe(true);
+    expect(text.trailingAmount).toBe("+$2,550.60");
+    expect(text.accessibilityLabel.includes("+$2,550.60")).toBe(true);
     expect(text.accessibilityLabel.includes("VACHR")).toBe(false);
   });
 
@@ -240,6 +242,69 @@ describe("a recurring paycheck that also accrues vacation hours", () => {
         read("merchants-screen/use-payee-recurrence.ts"),
       ),
     ).toBe(true);
+  });
+});
+
+// w23-routine/318: bills now read "-" as their rows do, but a card payment's
+// rows are unsigned transfers, so its amount must not guess a direction.
+describe("a recurring payee that is only ever a transfer", () => {
+  const months = ["05", "06", "07", "08", "09"];
+  const recurring = (payee: string, rows: unknown[][]) => {
+    const series = mapPayeeSeries(
+      {
+        types: [
+          { name: "txn_date", dtype: "date" },
+          { name: "payee", dtype: "str" },
+          { name: "amount", dtype: "Decimal" },
+          { name: "currency", dtype: "str" },
+          { name: "account", dtype: "str" },
+        ],
+        rows,
+      },
+      {},
+    ).get(payee)!;
+    const detection = detectRecurrence(series, "2025-09-20", "USD");
+    return merchantRowText(
+      {
+        merchant: { payee, transactionCount: 5, lastDate: "2025-09-10" },
+        resolved: { isRecurring: true, cadence: "monthly", detection },
+        inRecurringSection: true,
+      } as unknown as MerchantListItem,
+      t,
+      "en",
+      "2025-09-20",
+      "USD",
+    );
+  };
+
+  it("reads a card payment unsigned, as its rows do", () => {
+    const text = recurring(
+      "Chase:Slate",
+      months.map((month) => [
+        `2025-${month}-10`,
+        "Chase:Slate",
+        "677.90",
+        "USD",
+        "Liabilities:Chase:Slate",
+      ]),
+    );
+    expect(text.trailingAmount).toBe("$677.90");
+    expect(text.accessibilityLabel.includes("$677.90")).toBe(true);
+    expect(text.accessibilityLabel.includes("-$677.90")).toBe(false);
+  });
+
+  it("still signs a bill read from its Expenses legs", () => {
+    const text = recurring(
+      "RiverBank Properties",
+      months.map((month) => [
+        `2025-${month}-06`,
+        "RiverBank Properties",
+        "2400.00",
+        "USD",
+        "Expenses:Home:Rent",
+      ]),
+    );
+    expect(text.trailingAmount).toBe("-$2,400.00");
   });
 });
 

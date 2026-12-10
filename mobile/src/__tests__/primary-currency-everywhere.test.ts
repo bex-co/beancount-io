@@ -13,9 +13,10 @@ describe("the ledger's primary currency", () => {
     const primary = ledgerPrimaryCurrency([], ["CAD", "USD"]);
     expect(primary).toBe("CAD");
     expect(labelRowAmount("60.00", "USD", primary)).toBe("60.00 USD");
-    expect(
-      formatMerchantAmount({ total: -120, currency: "USD" }, primary),
-    ).toBe("-120.00 USD");
+    // Spending sums positive in the totals query and reads "-" as its rows do.
+    expect(formatMerchantAmount({ total: 120, currency: "USD" }, primary)).toBe(
+      "-120.00 USD",
+    );
   });
 
   it("is what the rows' hook reads", () => {
@@ -37,20 +38,20 @@ describe("the ledger's primary currency", () => {
 describe("another dollar currency in a ledger that is not in dollars", () => {
   it("reads the merchant header by code, as its rows read", () => {
     expect(labelRowAmount("150.00", "CAD", "EUR")).toBe("150.00 CAD");
-    expect(formatMerchantAmount({ total: -150, currency: "CAD" }, "EUR")).toBe(
+    expect(formatMerchantAmount({ total: 150, currency: "CAD" }, "EUR")).toBe(
       "-150.00 CAD",
     );
-    expect(formatMerchantAmount({ total: 80, currency: "AUD" }, "GBP")).toBe(
-      "80.00 AUD",
+    expect(formatMerchantAmount({ total: -80, currency: "AUD" }, "GBP")).toBe(
+      "+80.00 AUD",
     );
   });
 
   it("keeps the dollar sign for USD and for the primary currency", () => {
     expect(formatMerchantAmount({ total: 150, currency: "USD" }, "EUR")).toBe(
-      "$150.00",
+      "-$150.00",
     );
     expect(formatMerchantAmount({ total: 150, currency: "CAD" }, "CAD")).toBe(
-      "$150.00",
+      "-$150.00",
     );
   });
 });

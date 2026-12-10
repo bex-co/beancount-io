@@ -9,8 +9,9 @@ import { formatMerchantTotals } from "../screens/merchant-detail-screen/selector
 
 /**
  * w21/725: a merchant paid in euros by a dollar card read "€150.00" over rows
- * of −$110.00 and −$55.00. The header keeps the Expenses net (w2/041) and says
- * what the rows add up to, at the rates the entries recorded.
+ * of −$110.00 and −$55.00. The header keeps the Expenses net (w2/041), signed
+ * as the rows are (w23-routine/318), and says what the rows add up to, at the
+ * rates the entries recorded.
  */
 const table = (rows: [string, string][]) => ({
   types: [
@@ -37,7 +38,7 @@ describe("a merchant whose legs were priced into another currency", () => {
     const units = mapMerchantCurrencyTotals(table([["EUR", "150.00"]]));
     const weights = mapMerchantCurrencyTotals(table([["USD", "165.0000"]]));
     expect(formatMerchantTotals(pricedTotals(units, weights), "USD")).toEqual([
-      "$165.00",
+      "-$165.00",
     ]);
   });
 

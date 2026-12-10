@@ -151,6 +151,10 @@ describe("a payee that is only ever a transfer", () => {
     expect(verdict?.cadence).toBe("weekly");
     expect(verdict?.typicalAmountByCurrency.USD).toBe(100);
     expect(verdict?.nextExpected).toBe("2026-10-24");
+    // Its amount has no direction, so Merchants shows it unsigned
+    // (w23-routine/318).
+    expect(series.every((point) => point.transfer)).toBe(true);
+    expect(verdict?.isTransfer).toBe(true);
   });
 
   it("keeps a payee's Expenses legs when it has them", () => {
@@ -165,6 +169,7 @@ describe("a payee that is only ever a transfer", () => {
       ),
     );
     expect(mapped.get("Grocer")!.map((p) => p.amount)).toEqual([40]);
+    expect(mapped.get("Grocer")!.some((p) => p.transfer)).toBe(false);
   });
 
   // w21/334: one ATM fee (an Expenses leg) anywhere in the window made the
@@ -263,7 +268,7 @@ describe("a payee that buys a holding at cost each month", () => {
       ),
     );
     expect(series.get("ATM")).toEqual([
-      { date: "2026-10-01", currency: "USD", amount: 100 },
+      { date: "2026-10-01", currency: "USD", amount: 100, transfer: true },
     ]);
     expect(series.get("Shop")).toEqual([
       { date: "2026-10-02", currency: "VTI", amount: 5 },
