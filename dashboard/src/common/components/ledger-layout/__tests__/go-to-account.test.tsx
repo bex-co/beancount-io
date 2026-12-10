@@ -118,24 +118,36 @@ describe("AccountCombobox", () => {
     expect(onRecoverableError).not.toHaveBeenCalled();
   });
 
-  it("offers a break after each colon without changing the sidebar option's name", async () => {
-    await render(
-      <SidebarProvider>
-        <AccountCombobox>
-          <button>Go to Account</button>
-        </AccountCombobox>
-      </SidebarProvider>,
-    );
+  it("wraps an RTL sidebar option at the row's reading edge", async () => {
+    const root = document.documentElement;
+    const direction = root.getAttribute("dir");
+    root.dir = "rtl";
+    try {
+      await render(
+        <SidebarProvider>
+          <AccountCombobox>
+            <button>Go to Account</button>
+          </AccountCombobox>
+        </SidebarProvider>,
+      );
 
-    await user.click(screen.getByRole("button", { name: "Go to Account" }));
-    const account = "Assets:Bank:Checking";
-    const option = await screen.findByRole("option", {
-      name: account,
-      exact: true,
-    });
+      await user.click(screen.getByRole("button", { name: "Go to Account" }));
+      const account = "Assets:Bank:Checking";
+      const option = await screen.findByRole("option", {
+        name: account,
+        exact: true,
+      });
 
-    expect(option.textContent).toBe(account);
-    expect(option.querySelectorAll("wbr")).toHaveLength(2);
+      const label = option.querySelector('span[dir="ltr"]');
+      expect(label).toBeInTheDocument();
+      expect(label?.parentElement).not.toBe(option);
+      expect(label?.parentElement).not.toHaveAttribute("dir");
+      expect(option.textContent).toBe(account);
+      expect(option.querySelectorAll("wbr")).toHaveLength(2);
+    } finally {
+      if (direction === null) root.removeAttribute("dir");
+      else root.dir = direction;
+    }
   });
 
   it("ranks the original spelling ahead of a folded match in sidebar search", async () => {

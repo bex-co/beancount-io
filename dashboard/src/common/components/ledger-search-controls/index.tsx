@@ -359,7 +359,11 @@ export const LedgerSearchControls = ({
           <SearchControlCombobox
             items={sortedAccounts}
             filterOptions={filterAccountSuggestions}
-            renderLabel={(account) => <AccountPath account={account} />}
+            renderLabel={(account) => (
+              <span className="min-w-0 text-start wrap-anywhere">
+                <AccountPath account={account} />
+              </span>
+            )}
             selected={searchParams.account}
             onChange={(value) => handleFilterChange("account", value)}
             placeholder={t("component.searchControls.account")}

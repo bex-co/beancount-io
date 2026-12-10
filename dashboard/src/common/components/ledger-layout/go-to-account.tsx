@@ -173,7 +173,9 @@ export function AccountCombobox({ children }: AccountComboboxProps) {
                             if (isMobile) setOpenMobile(false);
                           }}
                         >
-                          <AccountPath account={acc} />
+                          <span className="min-w-0 text-start wrap-anywhere">
+                            <AccountPath account={acc} />
+                          </span>
                         </Link>
                       </CommandItem>
                     ))}

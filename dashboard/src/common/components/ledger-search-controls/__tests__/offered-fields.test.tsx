@@ -63,24 +63,39 @@ describe("LedgerSearchControls offered fields", () => {
     expect(screen.getByPlaceholderText(FILTER_PLACEHOLDER)).toBeInTheDocument();
   });
 
-  it("wraps an account option between segments and picks the plain account", async () => {
-    const user = userEvent.setup();
-    const { setSearchParams } = renderControls({
-      time: "",
-      account: "",
-      filter: "",
-    });
-    await user.type(await screen.findByPlaceholderText("Account"), "Checking");
+  it("wraps an RTL option at the row's reading edge and picks the plain account", async () => {
+    const root = document.documentElement;
+    const direction = root.getAttribute("dir");
+    root.dir = "rtl";
+    try {
+      const user = userEvent.setup();
+      const { setSearchParams } = renderControls({
+        time: "",
+        account: "",
+        filter: "",
+      });
+      await user.type(
+        await screen.findByPlaceholderText("Account"),
+        "Checking",
+      );
 
-    const account = "Assets:Bank:Checking";
-    const option = await screen.findByRole("option", {
-      name: account,
-      exact: true,
-    });
-    expect(option.textContent).toBe(account);
-    expect(option.querySelectorAll("wbr")).toHaveLength(2);
-    await user.click(option);
-    expect(setSearchParams).toHaveBeenCalledWith({ account });
+      const account = "Assets:Bank:Checking";
+      const option = await screen.findByRole("option", {
+        name: account,
+        exact: true,
+      });
+      const label = option.querySelector('span[dir="ltr"]');
+      expect(label).toBeInTheDocument();
+      expect(label?.parentElement).not.toBe(option);
+      expect(label?.parentElement).not.toHaveAttribute("dir");
+      expect(option.textContent).toBe(account);
+      expect(option.querySelectorAll("wbr")).toHaveLength(2);
+      await user.click(option);
+      expect(setSearchParams).toHaveBeenCalledWith({ account });
+    } finally {
+      if (direction === null) root.removeAttribute("dir");
+      else root.dir = direction;
+    }
   });
 
   it("renders only the offered filter", async () => {
