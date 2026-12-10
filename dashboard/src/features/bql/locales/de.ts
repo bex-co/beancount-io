@@ -105,6 +105,12 @@ const deBql: Record<string, TranslationEntry> = {
     description:
       "{column} is a BQL column and {replacement} is its supported replacement",
   },
+  "bql.errors.syntaxErrorOnLine": {
+    message:
+      "Syntaxfehler bei „{token}“ in Zeile {line}, Zeichen {position}. Prüfen Sie die Abfrage ab dieser Stelle.",
+    description:
+      "BQL parse failure in a multiline query. {token} is the unexpected token, {line} is its 1-based line, and {position} is its 1-based character on that line",
+  },
   "bql.errors.dateLiteral": {
     message:
       "Geben Sie ein gültiges Datum im Format JJJJ-MM-TT ein, zum Beispiel {example}.",
@@ -169,6 +175,18 @@ const deBql: Record<string, TranslationEntry> = {
       "Ersetzen Sie das typografische Anführungszeichen {quote} an Position {position} durch ein gerades {apostrophe} oder {doubleQuote}.",
     description:
       "{quote} is the unsupported delimiter, {position} is its character position, and {apostrophe} and {doubleQuote} are straight quotes",
+  },
+  "bql.errors.unclosedQuoteOnLine": {
+    message:
+      "Fügen Sie das schließende Zeichen {quote} für das Anführungszeichen in Zeile {line}, Zeichen {position} hinzu.",
+    description:
+      "{quote} is the missing closing delimiter. {line} and {position} locate the opening delimiter in a multiline query",
+  },
+  "bql.errors.typographicQuoteOnLine": {
+    message:
+      "Ersetzen Sie das typografische Anführungszeichen {quote} in Zeile {line}, Zeichen {position} durch ein gerades {apostrophe} oder {doubleQuote}.",
+    description:
+      "{quote} is the typographic delimiter. {line} and {position} locate it in a multiline query. {apostrophe} and {doubleQuote} are the straight alternatives",
   },
   "bql.errors.invalidRegex": {
     message:

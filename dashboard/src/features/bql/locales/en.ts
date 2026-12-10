@@ -102,6 +102,12 @@ const enBql: Record<string, TranslationEntry> = {
     description:
       "{column} is a BQL column and {replacement} is its supported replacement",
   },
+  "bql.errors.syntaxErrorOnLine": {
+    message:
+      "Syntax error near “{token}” on line {line}, character {position}. Check the query from that point.",
+    description:
+      "BQL parse failure in a multiline query. {token} is the unexpected token, {line} is its 1-based line, and {position} is its 1-based character on that line",
+  },
   "bql.errors.dateLiteral": {
     message: "Enter a valid date in YYYY-MM-DD format, such as {example}.",
     description: "{example} is a valid ISO date literal",
@@ -163,6 +169,18 @@ const enBql: Record<string, TranslationEntry> = {
       "Replace the curly quote {quote} at character {position} with a straight {apostrophe} or {doubleQuote}.",
     description:
       "{quote} is the unsupported delimiter, {position} is its character position, and {apostrophe} and {doubleQuote} are straight quotes",
+  },
+  "bql.errors.unclosedQuoteOnLine": {
+    message:
+      "Add the closing {quote} for the quote on line {line}, character {position}.",
+    description:
+      "{quote} is the missing closing delimiter. {line} and {position} locate the opening delimiter in a multiline query",
+  },
+  "bql.errors.typographicQuoteOnLine": {
+    message:
+      "Replace the curly quote {quote} on line {line}, character {position}, with a straight {apostrophe} or {doubleQuote}.",
+    description:
+      "{quote} is the typographic delimiter. {line} and {position} locate it in a multiline query. {apostrophe} and {doubleQuote} are the straight alternatives",
   },
   "bql.errors.invalidRegex": {
     message:

@@ -98,6 +98,12 @@ const koBql: Record<string, TranslationEntry> = {
     description:
       "{column} is a BQL column and {replacement} is its supported replacement",
   },
+  "bql.errors.syntaxErrorOnLine": {
+    message:
+      "{line}행 {position}번째 문자의 “{token}” 근처에 구문 오류가 있습니다. 그 위치부터 쿼리를 확인하세요.",
+    description:
+      "BQL parse failure in a multiline query. {token} is the unexpected token, {line} is its 1-based line, and {position} is its 1-based character on that line",
+  },
   "bql.errors.dateLiteral": {
     message: "{example}처럼 YYYY-MM-DD 형식으로 유효한 날짜를 입력하세요.",
     description: "{example} is a valid ISO date literal",
@@ -156,6 +162,18 @@ const koBql: Record<string, TranslationEntry> = {
       "{position}번째 문자의 굽은 따옴표 {quote}를 곧은 따옴표 {apostrophe} 또는 {doubleQuote}로 바꾸세요.",
     description:
       "{quote} is the unsupported delimiter, {position} is its character position, and {apostrophe} and {doubleQuote} are straight quotes",
+  },
+  "bql.errors.unclosedQuoteOnLine": {
+    message:
+      "{line}행 {position}번째 문자의 따옴표를 닫는 {quote}를 추가하세요.",
+    description:
+      "{quote} is the missing closing delimiter. {line} and {position} locate the opening delimiter in a multiline query",
+  },
+  "bql.errors.typographicQuoteOnLine": {
+    message:
+      "{line}행 {position}번째 문자의 굽은 따옴표 {quote}를 곧은 따옴표 {apostrophe} 또는 {doubleQuote}로 바꾸세요.",
+    description:
+      "{quote} is the typographic delimiter. {line} and {position} locate it in a multiline query. {apostrophe} and {doubleQuote} are the straight alternatives",
   },
   "bql.errors.invalidRegex": {
     message:

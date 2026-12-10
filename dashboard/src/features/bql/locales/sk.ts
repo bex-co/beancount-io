@@ -103,6 +103,12 @@ const skBql: Record<string, TranslationEntry> = {
     description:
       "{column} is a BQL column and {replacement} is its supported replacement",
   },
+  "bql.errors.syntaxErrorOnLine": {
+    message:
+      "Syntaktická chyba pri „{token}“ na riadku {line}, znak {position}. Skontrolujte dopyt od tohto miesta.",
+    description:
+      "BQL parse failure in a multiline query. {token} is the unexpected token, {line} is its 1-based line, and {position} is its 1-based character on that line",
+  },
   "bql.errors.dateLiteral": {
     message: "Zadajte platný dátum vo formáte RRRR-MM-DD, napríklad {example}.",
     description: "{example} is a valid ISO date literal",
@@ -163,6 +169,18 @@ const skBql: Record<string, TranslationEntry> = {
       "Typografickú úvodzovku {quote} na pozícii {position} nahraďte rovnou úvodzovkou {apostrophe} alebo {doubleQuote}.",
     description:
       "{quote} is the unsupported delimiter, {position} is its character position, and {apostrophe} and {doubleQuote} are straight quotes",
+  },
+  "bql.errors.unclosedQuoteOnLine": {
+    message:
+      "Pridajte zatváraciu úvodzovku {quote}, ktorá patrí k úvodzovke na riadku {line}, znak {position}.",
+    description:
+      "{quote} is the missing closing delimiter. {line} and {position} locate the opening delimiter in a multiline query",
+  },
+  "bql.errors.typographicQuoteOnLine": {
+    message:
+      "Typografickú úvodzovku {quote} na riadku {line}, znak {position} nahraďte rovnou úvodzovkou {apostrophe} alebo {doubleQuote}.",
+    description:
+      "{quote} is the typographic delimiter. {line} and {position} locate it in a multiline query. {apostrophe} and {doubleQuote} are the straight alternatives",
   },
   "bql.errors.invalidRegex": {
     message:

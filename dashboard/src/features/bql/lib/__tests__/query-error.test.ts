@@ -95,6 +95,47 @@ describe("getQueryErrorFeedback", () => {
     });
   });
 
+  it("counts graphemes before the unclosed quote on the same line", () => {
+    const error = graphQLError(
+      "BQL string has no closing quote (U+0027) at byte 17.",
+      "BAD_USER_INPUT",
+    );
+    expect(getQueryErrorFeedback(error, "SELECT 'Cafe\u0301', 'open")).toEqual({
+      key: "bql.errors.unclosedQuote",
+      params: { quote: "'", position: "16" },
+    });
+  });
+
+  it("names the line and character of an unclosed quote after a combining mark", () => {
+    const error = graphQLError(
+      "BQL string has no closing quote (U+0027) at byte 17.",
+      "BAD_USER_INPUT",
+    );
+    expect(getQueryErrorFeedback(error, "SELECT\n'Cafe\u0301', 'open")).toEqual(
+      {
+        key: "bql.errors.unclosedQuoteOnLine",
+        params: { quote: "'", line: "2", position: "9" },
+      },
+    );
+  });
+
+  it("names the line and character of a typographic quote after a joined emoji", () => {
+    const error = graphQLError(
+      "BQL uses a typographic quote (U+201C) at byte 29. Use straight quotes.",
+      "BAD_USER_INPUT",
+    );
+    expect(getQueryErrorFeedback(error, "SELECT\n'👨‍👩‍👧', “Lunch”")).toEqual({
+      key: "bql.errors.typographicQuoteOnLine",
+      params: {
+        quote: "“",
+        line: "2",
+        position: "6",
+        apostrophe: "'",
+        doubleQuote: '"',
+      },
+    });
+  });
+
   it.each([
     [
       "Query 'cash today' not found.",
@@ -164,26 +205,58 @@ describe("getQueryErrorFeedback", () => {
     it.each([
       ["SELECT account WHERE payee = 'xxxx' AND )", "AND", 36, "37"],
       ["SELECT account WHERE payee = 'Café' AND )", "AND", 37, "37"],
+      ["SELECT account WHERE payee = 'Cafe\u0301' AND )", "AND", 38, "37"],
       ["SELECT account WHERE payee = '日本' AND )", "AND", 38, "35"],
       ["SELECT account WHERE payee = '😀' AND )", "AND", 36, "34"],
+      ["SELECT account WHERE payee = 'שָׁלוֹם' AND )", "AND", 46, "37"],
+      ["SELECT account WHERE payee = '👍🏽' AND )", "AND", 40, "34"],
+      ["SELECT account WHERE payee = '👨‍👩‍👧' AND )", "AND", 50, "34"],
       ["SELECT '日本' AS x, account WHERE", "WHERE", 30, "27"],
       ["SELECT 'ab' AS x, account WHERE", "WHERE", 26, "27"],
-      ["SELEC account", "selec", 0, "1"],
       ["SELECT account, FROM postings", "postings", 21, "22"],
-      [
-        "SELECT account\nWHERE account ~ 'Assets'\n  AND AND number > 0",
-        "number",
-        50,
-        "51",
-      ],
       ["SELECT account WHERE payee = 'ایران' AND )", "AND", 42, "38"],
-      ["SELECT account\r\nWHERE payee = '日本' AND )", "AND", 39, "36"],
+      ["SELECT account WHERE payee = 'سلام دنیا' AND )", "AND", 49, "42"],
     ])(
       "names the token at its character in %j",
       (query, token, byte, position) => {
         expect(getQueryErrorFeedback(unexpected(byte, token), query)).toEqual({
           key: "bql.errors.syntaxError",
           params: { token, position },
+        });
+      },
+    );
+
+    it("quotes the leading token as it appears in the query", () => {
+      expect(
+        getQueryErrorFeedback(unexpected(0, "selec"), "SELEC account"),
+      ).toEqual({
+        key: "bql.errors.syntaxError",
+        params: { token: "SELEC", position: "1" },
+      });
+    });
+
+    it.each([
+      [
+        "SELECT account\nWHERE account ~ 'Assets'\n  AND AND number > 0",
+        "number",
+        50,
+        "3",
+        "11",
+      ],
+      [
+        "SELECT account\nWHERE payee = '日本'\n  AND AND number > 0",
+        "number",
+        48,
+        "3",
+        "11",
+      ],
+      ["SELECT account\r\nWHERE payee = '日本' AND )", "AND", 39, "2", "20"],
+    ])(
+      "names the token at its line and character in %j",
+      (query, token, byte, line, position) => {
+        expect(getQueryErrorFeedback(unexpected(byte, token), query)).toEqual({
+          key: "bql.errors.syntaxErrorOnLine",
+          params: { token, line, position },
         });
       },
     );
@@ -580,6 +653,22 @@ describe("getQueryErrorFeedback", () => {
       expect(generic.key).not.toBe("bql.errors.syntaxError");
       expect(getQueryErrorFeedback(found(30), "SELECT 1")).toEqual(generic);
       expect(getQueryErrorFeedback(found(26)).key).toBe(generic.key);
+    });
+
+    it("names the line and character of the unexpected number", () => {
+      const error = graphQLError(
+        "Invalid BQL query: syntax error at position 53: found '5' expected one of: 'AND', 'OR'",
+        "BAD_USER_INPUT",
+      );
+      expect(
+        getQueryErrorFeedback(
+          error,
+          "SELECT account\nWHERE payee = '😀'\n  AND number > 5 5",
+        ),
+      ).toEqual({
+        key: "bql.errors.syntaxErrorOnLine",
+        params: { token: "5", line: "3", position: "18" },
+      });
     });
 
     // Recorded from production; these lost their token and position (w5/1239).

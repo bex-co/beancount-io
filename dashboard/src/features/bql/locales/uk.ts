@@ -103,6 +103,12 @@ const ukBql: Record<string, TranslationEntry> = {
     description:
       "{column} is a BQL column and {replacement} is its supported replacement",
   },
+  "bql.errors.syntaxErrorOnLine": {
+    message:
+      "Синтаксична помилка біля «{token}» у рядку {line}, символ {position}. Перевірте запит із цього місця.",
+    description:
+      "BQL parse failure in a multiline query. {token} is the unexpected token, {line} is its 1-based line, and {position} is its 1-based character on that line",
+  },
   "bql.errors.dateLiteral": {
     message: "Введіть дійсну дату у форматі РРРР-ММ-ДД, наприклад {example}.",
     description: "{example} is a valid ISO date literal",
@@ -163,6 +169,18 @@ const ukBql: Record<string, TranslationEntry> = {
       "Замініть типографські лапки {quote} у позиції {position} на прямі лапки {apostrophe} або {doubleQuote}.",
     description:
       "{quote} is the unsupported delimiter, {position} is its character position, and {apostrophe} and {doubleQuote} are straight quotes",
+  },
+  "bql.errors.unclosedQuoteOnLine": {
+    message:
+      "Додайте закривальні лапки {quote} для лапок у рядку {line}, символ {position}.",
+    description:
+      "{quote} is the missing closing delimiter. {line} and {position} locate the opening delimiter in a multiline query",
+  },
+  "bql.errors.typographicQuoteOnLine": {
+    message:
+      "Замініть типографські лапки {quote} у рядку {line}, символ {position} на прямі лапки {apostrophe} або {doubleQuote}.",
+    description:
+      "{quote} is the typographic delimiter. {line} and {position} locate it in a multiline query. {apostrophe} and {doubleQuote} are the straight alternatives",
   },
   "bql.errors.invalidRegex": {
     message:

@@ -103,6 +103,12 @@ const faBql: Record<string, TranslationEntry> = {
     description:
       "{column} is a BQL column and {replacement} is its supported replacement",
   },
+  "bql.errors.syntaxErrorOnLine": {
+    message:
+      "خطای نحوی نزدیک «{token}» در سطر {line}، نویسهٔ {position}. پرس\u200cوجو را از همان نقطه بررسی کنید.",
+    description:
+      "BQL parse failure in a multiline query. {token} is the unexpected token, {line} is its 1-based line, and {position} is its 1-based character on that line",
+  },
   "bql.errors.dateLiteral": {
     message: "تاریخ معتبری با قالب YYYY-MM-DD وارد کنید، برای نمونه {example}.",
     description: "{example} is a valid ISO date literal",
@@ -166,6 +172,18 @@ const faBql: Record<string, TranslationEntry> = {
       "علامت نقل‌قول خمیدهٔ {quote} در نویسهٔ {position} را با علامت راست {apostrophe} یا {doubleQuote} جایگزین کنید.",
     description:
       "{quote} is the unsupported delimiter, {position} is its character position, and {apostrophe} and {doubleQuote} are straight quotes",
+  },
+  "bql.errors.unclosedQuoteOnLine": {
+    message:
+      "برای علامت نقل‌قول در سطر {line}، نویسهٔ {position}، علامت پایانی {quote} را اضافه کنید.",
+    description:
+      "{quote} is the missing closing delimiter. {line} and {position} locate the opening delimiter in a multiline query",
+  },
+  "bql.errors.typographicQuoteOnLine": {
+    message:
+      "علامت نقل‌قول خمیدهٔ {quote} در سطر {line}، نویسهٔ {position} را با علامت راست {apostrophe} یا {doubleQuote} جایگزین کنید.",
+    description:
+      "{quote} is the typographic delimiter. {line} and {position} locate it in a multiline query. {apostrophe} and {doubleQuote} are the straight alternatives",
   },
   "bql.errors.invalidRegex": {
     message:

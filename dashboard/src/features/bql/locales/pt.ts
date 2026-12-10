@@ -104,6 +104,12 @@ const ptBql: Record<string, TranslationEntry> = {
     description:
       "{column} is a BQL column and {replacement} is its supported replacement",
   },
+  "bql.errors.syntaxErrorOnLine": {
+    message:
+      "Erro de sintaxe perto de “{token}” na linha {line}, caractere {position}. Verifique a consulta a partir desse ponto.",
+    description:
+      "BQL parse failure in a multiline query. {token} is the unexpected token, {line} is its 1-based line, and {position} is its 1-based character on that line",
+  },
   "bql.errors.dateLiteral": {
     message: "Insira uma data válida no formato AAAA-MM-DD, como {example}.",
     description: "{example} is a valid ISO date literal",
@@ -167,6 +173,18 @@ const ptBql: Record<string, TranslationEntry> = {
       "Substitua as aspas curvas {quote} no caractere {position} por aspas retas {apostrophe} ou {doubleQuote}.",
     description:
       "{quote} is the unsupported delimiter, {position} is its character position, and {apostrophe} and {doubleQuote} are straight quotes",
+  },
+  "bql.errors.unclosedQuoteOnLine": {
+    message:
+      "Acrescente as aspas de fechamento {quote} para as aspas na linha {line}, caractere {position}.",
+    description:
+      "{quote} is the missing closing delimiter. {line} and {position} locate the opening delimiter in a multiline query",
+  },
+  "bql.errors.typographicQuoteOnLine": {
+    message:
+      "Substitua as aspas curvas {quote} na linha {line}, caractere {position} por aspas retas {apostrophe} ou {doubleQuote}.",
+    description:
+      "{quote} is the typographic delimiter. {line} and {position} locate it in a multiline query. {apostrophe} and {doubleQuote} are the straight alternatives",
   },
   "bql.errors.invalidRegex": {
     message:

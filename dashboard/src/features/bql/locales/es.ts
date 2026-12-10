@@ -104,6 +104,12 @@ const esBql: Record<string, TranslationEntry> = {
     description:
       "{column} is a BQL column and {replacement} is its supported replacement",
   },
+  "bql.errors.syntaxErrorOnLine": {
+    message:
+      "Error de sintaxis cerca de «{token}» en la línea {line}, carácter {position}. Revisa la consulta desde ese punto.",
+    description:
+      "BQL parse failure in a multiline query. {token} is the unexpected token, {line} is its 1-based line, and {position} is its 1-based character on that line",
+  },
   "bql.errors.dateLiteral": {
     message:
       "Introduce una fecha válida en formato AAAA-MM-DD, por ejemplo, {example}.",
@@ -168,6 +174,18 @@ const esBql: Record<string, TranslationEntry> = {
       "Sustituye la comilla tipográfica {quote} del carácter {position} por una comilla recta {apostrophe} o {doubleQuote}.",
     description:
       "{quote} is the unsupported delimiter, {position} is its character position, and {apostrophe} and {doubleQuote} are straight quotes",
+  },
+  "bql.errors.unclosedQuoteOnLine": {
+    message:
+      "Añade la comilla de cierre {quote} que corresponde a la de la línea {line}, carácter {position}.",
+    description:
+      "{quote} is the missing closing delimiter. {line} and {position} locate the opening delimiter in a multiline query",
+  },
+  "bql.errors.typographicQuoteOnLine": {
+    message:
+      "Sustituye la comilla tipográfica {quote} de la línea {line}, carácter {position} por una comilla recta {apostrophe} o {doubleQuote}.",
+    description:
+      "{quote} is the typographic delimiter. {line} and {position} locate it in a multiline query. {apostrophe} and {doubleQuote} are the straight alternatives",
   },
   "bql.errors.invalidRegex": {
     message:

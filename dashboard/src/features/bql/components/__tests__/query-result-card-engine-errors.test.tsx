@@ -80,6 +80,17 @@ describe("QueryResultCard engine diagnostics", () => {
     ).toBeNull();
   });
 
+  it("shows the line and character of a multiline syntax error", () => {
+    renderCard(
+      refused("syntax error at position 48: unexpected token 'number'"),
+      "SELECT account\nWHERE payee = '日本'\n  AND AND number > 0",
+    );
+    expect(
+      screen.getByText(/Syntax error near “number” on line 3, character 11\./),
+    ).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Try Again" })).toBeNull();
+  });
+
   it.each([
     [
       'Bare column "position" is not grouped and not aggregated: this query engine would silently report each group\'s first-row value.',

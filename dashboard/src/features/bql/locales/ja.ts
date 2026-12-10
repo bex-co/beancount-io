@@ -99,6 +99,12 @@ const jaBql: Record<string, TranslationEntry> = {
     description:
       "{column} is a BQL column and {replacement} is its supported replacement",
   },
+  "bql.errors.syntaxErrorOnLine": {
+    message:
+      "第 {line} 行の {position} 文字目の「{token}」付近に構文エラーがあります。その位置からクエリを確認してください。",
+    description:
+      "BQL parse failure in a multiline query. {token} is the unexpected token, {line} is its 1-based line, and {position} is its 1-based character on that line",
+  },
   "bql.errors.dateLiteral": {
     message:
       "{example} のように、YYYY-MM-DD 形式で有効な日付を入力してください。",
@@ -161,6 +167,18 @@ const jaBql: Record<string, TranslationEntry> = {
       "{position} 文字目の曲がった引用符 {quote} を、まっすぐな {apostrophe} または {doubleQuote} に置き換えてください。",
     description:
       "{quote} is the unsupported delimiter, {position} is its character position, and {apostrophe} and {doubleQuote} are straight quotes",
+  },
+  "bql.errors.unclosedQuoteOnLine": {
+    message:
+      "第 {line} 行の {position} 文字目の引用符に対応する閉じ引用符 {quote} を追加してください。",
+    description:
+      "{quote} is the missing closing delimiter. {line} and {position} locate the opening delimiter in a multiline query",
+  },
+  "bql.errors.typographicQuoteOnLine": {
+    message:
+      "第 {line} 行の {position} 文字目の曲がった引用符 {quote} を、まっすぐな {apostrophe} または {doubleQuote} に置き換えてください。",
+    description:
+      "{quote} is the typographic delimiter. {line} and {position} locate it in a multiline query. {apostrophe} and {doubleQuote} are the straight alternatives",
   },
   "bql.errors.invalidRegex": {
     message:

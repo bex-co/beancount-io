@@ -104,6 +104,12 @@ const bgBql: Record<string, TranslationEntry> = {
     description:
       "{column} is a BQL column and {replacement} is its supported replacement",
   },
+  "bql.errors.syntaxErrorOnLine": {
+    message:
+      "Синтактична грешка близо до „{token}“ на ред {line}, символ {position}. Проверете заявката от това място.",
+    description:
+      "BQL parse failure in a multiline query. {token} is the unexpected token, {line} is its 1-based line, and {position} is its 1-based character on that line",
+  },
   "bql.errors.dateLiteral": {
     message: "Въведете валидна дата във формат ГГГГ-ММ-ДД, например {example}.",
     description: "{example} is a valid ISO date literal",
@@ -166,6 +172,18 @@ const bgBql: Record<string, TranslationEntry> = {
       "Заменете типографската кавичка {quote} на позиция {position} с права {apostrophe} или {doubleQuote}.",
     description:
       "{quote} is the unsupported delimiter, {position} is its character position, and {apostrophe} and {doubleQuote} are straight quotes",
+  },
+  "bql.errors.unclosedQuoteOnLine": {
+    message:
+      "Добавете затварящия знак {quote} за кавичката на ред {line}, символ {position}.",
+    description:
+      "{quote} is the missing closing delimiter. {line} and {position} locate the opening delimiter in a multiline query",
+  },
+  "bql.errors.typographicQuoteOnLine": {
+    message:
+      "Заменете типографската кавичка {quote} на ред {line}, символ {position} с права {apostrophe} или {doubleQuote}.",
+    description:
+      "{quote} is the typographic delimiter. {line} and {position} locate it in a multiline query. {apostrophe} and {doubleQuote} are the straight alternatives",
   },
   "bql.errors.invalidRegex": {
     message:

@@ -98,6 +98,12 @@ const zhBql: Record<string, TranslationEntry> = {
     description:
       "{column} is a BQL column and {replacement} is its supported replacement",
   },
+  "bql.errors.syntaxErrorOnLine": {
+    message:
+      "第 {line} 行第 {position} 个字符的“{token}”附近存在语法错误。请从该位置开始检查查询。",
+    description:
+      "BQL parse failure in a multiline query. {token} is the unexpected token, {line} is its 1-based line, and {position} is its 1-based character on that line",
+  },
   "bql.errors.dateLiteral": {
     message: "请输入有效的日期，格式为 YYYY-MM-DD，例如 {example}。",
     description: "{example} is a valid ISO date literal",
@@ -153,6 +159,18 @@ const zhBql: Record<string, TranslationEntry> = {
       "请把第 {position} 个字符处的弯引号 {quote} 改为直引号 {apostrophe} 或 {doubleQuote}。",
     description:
       "{quote} is the unsupported delimiter, {position} is its character position, and {apostrophe} and {doubleQuote} are straight quotes",
+  },
+  "bql.errors.unclosedQuoteOnLine": {
+    message:
+      "请为第 {line} 行第 {position} 个字符处的引号补上闭合引号 {quote}。",
+    description:
+      "{quote} is the missing closing delimiter. {line} and {position} locate the opening delimiter in a multiline query",
+  },
+  "bql.errors.typographicQuoteOnLine": {
+    message:
+      "请把第 {line} 行第 {position} 个字符处的弯引号 {quote} 改为直引号 {apostrophe} 或 {doubleQuote}。",
+    description:
+      "{quote} is the typographic delimiter. {line} and {position} locate it in a multiline query. {apostrophe} and {doubleQuote} are the straight alternatives",
   },
   "bql.errors.invalidRegex": {
     message: "~ 后面的模式不是有效的正则表达式。请检查括号和转义符。",

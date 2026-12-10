@@ -104,6 +104,12 @@ const nlBql: Record<string, TranslationEntry> = {
     description:
       "{column} is a BQL column and {replacement} is its supported replacement",
   },
+  "bql.errors.syntaxErrorOnLine": {
+    message:
+      "Syntaxfout bij “{token}” op regel {line}, teken {position}. Controleer de query vanaf dat punt.",
+    description:
+      "BQL parse failure in a multiline query. {token} is the unexpected token, {line} is its 1-based line, and {position} is its 1-based character on that line",
+  },
   "bql.errors.dateLiteral": {
     message:
       "Voer een geldige datum in als JJJJ-MM-DD, bijvoorbeeld {example}.",
@@ -168,6 +174,18 @@ const nlBql: Record<string, TranslationEntry> = {
       "Vervang het gekrulde aanhalingsteken {quote} op positie {position} door een rechte {apostrophe} of {doubleQuote}.",
     description:
       "{quote} is the unsupported delimiter, {position} is its character position, and {apostrophe} and {doubleQuote} are straight quotes",
+  },
+  "bql.errors.unclosedQuoteOnLine": {
+    message:
+      "Voeg het sluitende teken {quote} toe voor het aanhalingsteken op regel {line}, teken {position}.",
+    description:
+      "{quote} is the missing closing delimiter. {line} and {position} locate the opening delimiter in a multiline query",
+  },
+  "bql.errors.typographicQuoteOnLine": {
+    message:
+      "Vervang het gekrulde aanhalingsteken {quote} op regel {line}, teken {position} door een rechte {apostrophe} of {doubleQuote}.",
+    description:
+      "{quote} is the typographic delimiter. {line} and {position} locate it in a multiline query. {apostrophe} and {doubleQuote} are the straight alternatives",
   },
   "bql.errors.invalidRegex": {
     message:

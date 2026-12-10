@@ -103,6 +103,12 @@ const ruBql: Record<string, TranslationEntry> = {
     description:
       "{column} is a BQL column and {replacement} is its supported replacement",
   },
+  "bql.errors.syntaxErrorOnLine": {
+    message:
+      "Синтаксическая ошибка рядом с «{token}» в строке {line}, символ {position}. Проверьте запрос с этого места.",
+    description:
+      "BQL parse failure in a multiline query. {token} is the unexpected token, {line} is its 1-based line, and {position} is its 1-based character on that line",
+  },
   "bql.errors.dateLiteral": {
     message:
       "Введите допустимую дату в формате ГГГГ-ММ-ДД, например {example}.",
@@ -167,6 +173,18 @@ const ruBql: Record<string, TranslationEntry> = {
       "Замените типографскую кавычку {quote} в позиции {position} прямой кавычкой {apostrophe} или {doubleQuote}.",
     description:
       "{quote} is the unsupported delimiter, {position} is its character position, and {apostrophe} and {doubleQuote} are straight quotes",
+  },
+  "bql.errors.unclosedQuoteOnLine": {
+    message:
+      "Добавьте закрывающую кавычку {quote} для кавычки в строке {line}, символ {position}.",
+    description:
+      "{quote} is the missing closing delimiter. {line} and {position} locate the opening delimiter in a multiline query",
+  },
+  "bql.errors.typographicQuoteOnLine": {
+    message:
+      "Замените типографскую кавычку {quote} в строке {line}, символ {position} прямой кавычкой {apostrophe} или {doubleQuote}.",
+    description:
+      "{quote} is the typographic delimiter. {line} and {position} locate it in a multiline query. {apostrophe} and {doubleQuote} are the straight alternatives",
   },
   "bql.errors.invalidRegex": {
     message:

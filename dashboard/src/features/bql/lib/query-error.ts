@@ -259,35 +259,55 @@ const FIXED_REFUSALS: [RegExp, QueryErrorFeedback][] = [
 ];
 
 const utf8 = new TextEncoder();
+const graphemes =
+  typeof Intl.Segmenter === "function"
+    ? new Intl.Segmenter(undefined, { granularity: "grapheme" })
+    : undefined;
 
 /**
- * The 1-based character at which `token` starts in `query`, given its 0-based
- * UTF-8 byte offset; null when the offset does not land on that token, so a
- * mismatched query never yields a wrong position (w4/971).
+ * Resolve the engine's UTF-8 byte offset against the submitted query, then
+ * count the visible characters on its line. A mismatched offset or token
+ * leaves the generic feedback in place (w4/971).
  */
-function characterAtByteOffset(
+function tokenAtByteOffset(
   query: string,
   byteOffset: number,
   token: string,
   ignoreCase: boolean,
-): number | null {
+): { token: string; position: string; line?: string } | null {
   let bytes = 0;
   let units = 0;
-  let characters = 0;
   for (const character of query) {
-    if (bytes === byteOffset) {
-      const actual = query.slice(units, units + token.length);
-      const matches = ignoreCase
-        ? actual.toLowerCase() === token.toLowerCase()
-        : actual === token;
-      return matches ? characters + 1 : null;
-    }
-    if (bytes > byteOffset) return null;
+    if (bytes >= byteOffset) break;
     bytes += utf8.encode(character).length;
     units += character.length;
-    characters += 1;
   }
-  return null;
+
+  const actual = query.slice(units, units + token.length);
+  const matches = ignoreCase
+    ? actual.toLowerCase() === token.toLowerCase()
+    : actual === token;
+  if (bytes !== byteOffset || !matches) return null;
+
+  const lines = query.slice(0, units).split(/\r\n|[\r\n]/u);
+  const prefix = lines.at(-1) ?? "";
+  let position = 1;
+  if (graphemes) {
+    const [currentLine = ""] = query
+      .slice(units - prefix.length)
+      .split(/[\r\n]/u, 1);
+    for (const { index, segment } of graphemes.segment(currentLine)) {
+      if (index + segment.length > prefix.length) break;
+      position += 1;
+    }
+  } else {
+    position = [...prefix].length + 1;
+  }
+
+  const coordinates = { token: actual, position: String(position) };
+  return /[\r\n]/u.test(query)
+    ? { ...coordinates, line: String(lines.length) }
+    : coordinates;
 }
 
 /**
@@ -330,18 +350,21 @@ export function getQueryErrorFeedback(
         }
         const [, reason, hex, bytes] = quoteError;
         const quote = String.fromCodePoint(Number.parseInt(hex, 16));
-        const position = characterAtByteOffset(
-          query,
-          Number(bytes),
-          quote,
-          false,
-        );
-        if (position !== null) {
-          const params = { quote, position: String(position) };
+        const location = tokenAtByteOffset(query, Number(bytes), quote, false);
+        if (location) {
+          const { token, ...coordinates } = location;
+          const params = { quote: token, ...coordinates };
           return reason === "string has no closing quote"
-            ? { key: "bql.errors.unclosedQuote", params }
+            ? {
+                key: location.line
+                  ? "bql.errors.unclosedQuoteOnLine"
+                  : "bql.errors.unclosedQuote",
+                params,
+              }
             : {
-                key: "bql.errors.typographicQuote",
+                key: location.line
+                  ? "bql.errors.typographicQuoteOnLine"
+                  : "bql.errors.typographicQuote",
                 params: { ...params, apostrophe: "'", doubleQuote: '"' },
               };
         }
@@ -363,16 +386,18 @@ export function getQueryErrorFeedback(
         }
         const [, bytes, token] = syntax;
         // The unexpected-token form can lowercase an unknown leading word.
-        const position = characterAtByteOffset(
+        const location = tokenAtByteOffset(
           query,
           Number(bytes),
           token,
           unexpected !== null,
         );
-        if (position !== null) {
+        if (location) {
           return {
-            key: "bql.errors.syntaxError",
-            params: { token, position: String(position) },
+            key: location.line
+              ? "bql.errors.syntaxErrorOnLine"
+              : "bql.errors.syntaxError",
+            params: location,
           };
         }
       }

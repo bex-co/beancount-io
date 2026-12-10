@@ -104,6 +104,12 @@ const frBql: Record<string, TranslationEntry> = {
     description:
       "{column} is a BQL column and {replacement} is its supported replacement",
   },
+  "bql.errors.syntaxErrorOnLine": {
+    message:
+      "Erreur de syntaxe près de « {token} » à la ligne {line}, au caractère {position}. Vérifiez la requête à partir de cet endroit.",
+    description:
+      "BQL parse failure in a multiline query. {token} is the unexpected token, {line} is its 1-based line, and {position} is its 1-based character on that line",
+  },
   "bql.errors.dateLiteral": {
     message:
       "Saisissez une date valide au format AAAA-MM-JJ, par exemple {example}.",
@@ -168,6 +174,18 @@ const frBql: Record<string, TranslationEntry> = {
       "Remplacez le guillemet typographique {quote} au caractère {position} par un guillemet droit {apostrophe} ou {doubleQuote}.",
     description:
       "{quote} is the unsupported delimiter, {position} is its character position, and {apostrophe} and {doubleQuote} are straight quotes",
+  },
+  "bql.errors.unclosedQuoteOnLine": {
+    message:
+      "Ajoutez le guillemet fermant {quote} qui correspond à celui à la ligne {line}, au caractère {position}.",
+    description:
+      "{quote} is the missing closing delimiter. {line} and {position} locate the opening delimiter in a multiline query",
+  },
+  "bql.errors.typographicQuoteOnLine": {
+    message:
+      "Remplacez le guillemet typographique {quote} à la ligne {line}, au caractère {position} par un guillemet droit {apostrophe} ou {doubleQuote}.",
+    description:
+      "{quote} is the typographic delimiter. {line} and {position} locate it in a multiline query. {apostrophe} and {doubleQuote} are the straight alternatives",
   },
   "bql.errors.invalidRegex": {
     message:

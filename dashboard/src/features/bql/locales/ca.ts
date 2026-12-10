@@ -104,6 +104,12 @@ const caBql: Record<string, TranslationEntry> = {
     description:
       "{column} is a BQL column and {replacement} is its supported replacement",
   },
+  "bql.errors.syntaxErrorOnLine": {
+    message:
+      "Error de sintaxi a prop de «{token}» a la línia {line}, al caràcter {position}. Reviseu la consulta a partir d’aquest punt.",
+    description:
+      "BQL parse failure in a multiline query. {token} is the unexpected token, {line} is its 1-based line, and {position} is its 1-based character on that line",
+  },
   "bql.errors.dateLiteral": {
     message:
       "Introduïu una data vàlida en format AAAA-MM-DD, com ara {example}.",
@@ -168,6 +174,18 @@ const caBql: Record<string, TranslationEntry> = {
       "Substituïu la cometa tipogràfica {quote} del caràcter {position} per una cometa recta {apostrophe} o {doubleQuote}.",
     description:
       "{quote} is the unsupported delimiter, {position} is its character position, and {apostrophe} and {doubleQuote} are straight quotes",
+  },
+  "bql.errors.unclosedQuoteOnLine": {
+    message:
+      "Afegiu la cometa de tancament {quote} que correspon a la de la línia {line}, caràcter {position}.",
+    description:
+      "{quote} is the missing closing delimiter. {line} and {position} locate the opening delimiter in a multiline query",
+  },
+  "bql.errors.typographicQuoteOnLine": {
+    message:
+      "Substituïu la cometa tipogràfica {quote} de la línia {line}, caràcter {position} per una cometa recta {apostrophe} o {doubleQuote}.",
+    description:
+      "{quote} is the typographic delimiter. {line} and {position} locate it in a multiline query. {apostrophe} and {doubleQuote} are the straight alternatives",
   },
   "bql.errors.invalidRegex": {
     message:
