@@ -5,6 +5,7 @@
 ## Milestones
 
 - [x] **m1** — [Give GraphQL's nested Fava options, bcio options and bank last-sync reads their REST and MCP twins](./done/m1/README.md) (7 tasks; A1) ← from `/qa-find-bugs-mcp w31-routine LAND=1` (routine `mcp-qa`), 2026-12-06
+- [ ] **m2** — [Gate GraphQL file writes on new bean-check errors, as REST and MCP do](./m2/README.md) (7 tasks; A1) ← from `/qa-find-bugs-mcp w31-routine LAND=1` (routine `mcp-qa`), 2026-12-10
 
 ## Dropped
 
