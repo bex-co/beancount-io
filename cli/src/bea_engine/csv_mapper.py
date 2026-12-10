@@ -16,7 +16,7 @@ import json
 import re
 import unicodedata
 from collections import Counter
-from collections.abc import Collection, Iterator
+from collections.abc import Collection, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, time, timedelta, timezone
@@ -196,20 +196,33 @@ def _iso_currencies() -> frozenset[str]:
     return frozenset(json.loads(_CURRENCIES_PATH.read_text(encoding="utf-8"))["supportedCurrencies"])
 
 
-def _header_currency(header: str, known: Collection[str]) -> str | None:
-    """The commodity an amount column's header names, or None.
+def _header_currency(header: str, known: Collection[str]) -> tuple[str, tuple[str, ...]] | None:
+    """The code or symbol an amount column's header names, with its commodities, or None.
 
     Several exports state the currency once, in the header, not in each cell:
     N26 heads it `Amount (EUR)`, Apple Card `Amount (USD)`, German banks
     `Betrag (EUR)`. Unread, every euro row was booked in the ledger's
     operating currency (w1/559). The whole header (`EUR`), a part in
     parentheses, or a final word (`Amount EUR`) counts when it is an ISO 4217
-    code or a commodity the ledger knows, so `Amount (net)` names none.
+    code or a commodity the ledger knows, so `Amount (net)` names none. A
+    symbol counts as it does in a cell: DKB heads its amounts `Betrag (€)`,
+    `£` names any of its five commodities, and `$` and `¥` name none (w1/566).
     """
     text = header.strip()
     words = text.split()
-    candidates = [text, *_PARENTHESIZED.findall(text), *(words[-1:] if len(words) > 1 else [])]
-    return next((code for code in candidates if code in _iso_currencies() or code in known), None)
+    for candidate in [text, *_PARENTHESIZED.findall(text), *(words[-1:] if len(words) > 1 else [])]:
+        if candidate in _iso_currencies() or candidate in known:
+            return candidate, (candidate,)
+        if (currencies := _SYMBOL_CURRENCIES.get(candidate)) is not None:
+            return candidate, currencies
+    return None
+
+
+def _or_listing(currencies: Sequence[str]) -> str:
+    """`GBP or GIP`, `GBP, GIP, FKP, SHP, or EGP`: the commodities a symbol may mean."""
+    if len(currencies) <= 2:
+        return " or ".join(currencies)
+    return f"{', '.join(currencies[:-1])}, or {currencies[-1]}"
 
 
 def _negated(number: Decimal) -> Decimal:
@@ -1803,45 +1816,53 @@ class CsvImporter:
         magnitude = number.copy_abs()
         return magnitude if side == "credit" else _negated(magnitude)
 
-    def _contradiction(self, where: str, stated: str, named: str, currency: str) -> UsageError:
-        """The refusal for a row whose file states `named` while the row would post `currency`."""
-        unknown = self._known_currencies is not None and named not in self._known_currencies
-        declare = f" (after {self._bea} add commodity --date YYYY-MM-DD --currency {named})" if unknown else ""
+    def _contradiction(self, where: str, stated: str, named: Sequence[str], currency: str) -> UsageError:
+        """The refusal for a row whose file states one of `named` while the row would post `currency`."""
+        first = named[0]
+        unknown = self._known_currencies is not None and first not in self._known_currencies
+        declare = f" (after {self._bea} add commodity --date YYYY-MM-DD --currency {first})" if unknown else ""
+        account = first if len(named) == 1 else f"one of {_or_listing(named)}"
         return UsageError(
             f"{where}: {stated}, but the row would post {currency}. Name the commodity with "
-            f"--csv currency={named}{declare}, or open the source account for {named}. Nothing was written."
+            f"--csv currency={first}{declare}, or open the source account for {account}. Nothing was written."
         )
 
     def _check_stated_currencies(
-        self, row: dict[str, str], where: str, currency: str, amount_columns: list[str], headed: dict[str, str]
+        self,
+        row: dict[str, str],
+        where: str,
+        currency: str,
+        amount_columns: list[str],
+        headed: dict[str, tuple[str, tuple[str, ...]]],
     ) -> None:
         """Refuse a row whose own currency symbol, or its column's header, is not the currency it would post.
 
         The symbols are stripped to parse the number; reading them back is what
         keeps a `4,50 €` cell from being written as `-4.50 USD` under a USD
         ledger, with exit 0 and a green `bea check` over the wrong commodity.
-        `headed` maps each amount column whose header names a commodity
-        (`Amount (EUR)`) to it, which says the same of every cell (w1/559).
+        `headed` maps each amount column whose header names a currency
+        (`Amount (EUR)`, `Betrag (€)`) to the code or symbol and the
+        commodities it names, which says the same of every cell (w1/559, w1/566).
         """
         cells = [(name, found) for name in amount_columns for found in _cell_symbol_currencies(row.get(name, ""))]
         for column, (symbol, currencies) in cells:
             if currency in currencies:
                 continue
             if len(currencies) == 1:
-                (named,) = currencies
-                raise self._contradiction(where, f"column {column!r} carries {symbol!r} ({named})", named, currency)
-            if len(currencies) == 2:
-                listing = f"{currencies[0]} or {currencies[1]}"
-            else:
-                listing = f"{', '.join(currencies[:-1])}, or {currencies[-1]}"
+                raise self._contradiction(
+                    where, f"column {column!r} carries {symbol!r} ({currencies[0]})", currencies, currency
+                )
+            listing = _or_listing(currencies)
             raise UsageError(
                 f"{where}: column {column!r} carries {symbol!r} ({listing}), but the row would post "
                 f"{currency}. Open the source account for one of {listing}, or map the file's currency "
                 "column with --csv currency=Column. Nothing was written."
             )
-        for column, named in headed.items():
-            if named != currency:
-                raise self._contradiction(where, f"column {column!r} names {named} in its header", named, currency)
+        for column, (written, currencies) in headed.items():
+            if currency in currencies:
+                continue
+            names = written if currencies == (written,) else f"{written!r} ({_or_listing(currencies)})"
+            raise self._contradiction(where, f"column {column!r} names {names} in its header", currencies, currency)
 
     def _check_pair_signs(self, numbered: list[tuple[int, int, dict[str, str]]]) -> None:
         """Refuse a debit or credit column whose rows disagree about the sign.

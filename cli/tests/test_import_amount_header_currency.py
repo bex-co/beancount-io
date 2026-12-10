@@ -67,9 +67,10 @@ def _text_run(tmp_path: Path, *args: str) -> subprocess.CompletedProcess[str]:
     )
 
 
-def _posts(tmp_path: Path, amount: str) -> bool:
+def _posts(tmp_path: Path, amount: str, account: str = "Assets:N26") -> bool:
     """Whether the ledger posts `amount` to the source account, however the columns align."""
-    return re.search(rf"^  Assets:N26 +{re.escape(amount)}$", (tmp_path / "main.bean").read_text(), re.M) is not None
+    ledger = (tmp_path / "main.bean").read_text()
+    return re.search(rf"^  {re.escape(account)} +{re.escape(amount)}$", ledger, re.M) is not None
 
 
 def _refusal(result: subprocess.CompletedProcess[str]) -> str:
@@ -245,3 +246,172 @@ def test_a_plain_and_a_coded_amount_column_are_ambiguous() -> None:
 
     assert inferred is not None and inferred.spec is None
     assert inferred.ambiguities == ["amount (Amount, Amount (EUR))"]
+
+
+# Symbols (w1/566): DKB heads its amounts `Betrag (€)`. The header's symbol says
+# of every cell what the same symbol in a cell says, and nothing more.
+
+DKB = Path(__file__).parent / "fixtures" / "dkb.csv"
+DKB_IMPORT = ["import", "bank.csv", "--account", "Assets:DKB", "--date-format", "%d.%m.%y"]
+DKB_MAPPING = "skip=4,date=Buchungsdatum,amount=Betrag (€),payee=Zahlungsempfänger*in,narration=Verwendungszweck"
+EURO_REFUSAL = (
+    "Row 1 (line 6): column 'Betrag (€)' names '€' (EUR) in its header, but the row would post USD. Name the "
+    "commodity with --csv currency=EUR (after bea add commodity --date YYYY-MM-DD --currency EUR), or open the "
+    "source account for EUR. Nothing was written."
+)
+POUND_LISTING = "GBP, GIP, FKP, SHP, or EGP"
+
+
+def _dkb(tmp_path: Path, *, account: str = "2025-01-01 open Assets:DKB\n") -> bytes:
+    return _books(tmp_path, DKB.read_text(encoding="utf-8"), account=account)
+
+
+def test_the_dkb_export_is_refused_naming_the_column_the_symbol_and_the_remedies(tmp_path: Path) -> None:
+    before = _dkb(tmp_path)
+
+    for flags in ([], ["--apply"]):
+        result = _text_run(tmp_path, *DKB_IMPORT, "--csv", DKB_MAPPING, *flags)
+
+        assert result.returncode == 2, result.stdout
+        assert EURO_REFUSAL in " ".join(result.stderr.split())
+        assert (tmp_path / "main.bean").read_bytes() == before
+    assert _refusal(_bea(tmp_path, *DKB_IMPORT, "--csv", DKB_MAPPING)) == EURO_REFUSAL
+    assert (tmp_path / "main.bean").read_bytes() == before
+    assert _bea(tmp_path, "check").returncode == 0
+
+
+@pytest.mark.parametrize("header", ["Betrag (€)", "Betrag(€)", "Betrag €", "€", "Betrag ( € )"])
+def test_every_header_form_that_holds_the_symbol_is_read(tmp_path: Path, header: str) -> None:
+    before = _books(tmp_path, f"Date;Payee;{header}\n2025-03-01;Shop;-23,40\n")
+
+    result = _bea(tmp_path, *IMPORT, "--csv", f'date=Date,payee=Payee,amount="{header}"', "--apply")
+
+    assert f"column '{header}' names '€' (EUR) in its header, but the row would post USD" in _refusal(result)
+    assert (tmp_path / "main.bean").read_bytes() == before
+
+
+def test_a_debit_credit_pair_headed_with_a_symbol_is_read(tmp_path: Path) -> None:
+    before = _books(tmp_path, "Datum;Text;Soll (€);Haben (€)\n2025-03-01;Einkauf;12,34;\n")
+
+    result = _bea(tmp_path, *IMPORT, "--csv", "date=Datum,narration=Text,debit=Soll (€),credit=Haben (€)")
+
+    assert "column 'Soll (€)' names '€' (EUR) in its header, but the row would post USD" in _refusal(result)
+    assert (tmp_path / "main.bean").read_bytes() == before
+
+
+def test_a_pound_header_is_refused_listing_every_commodity_it_names(tmp_path: Path) -> None:
+    before = _books(tmp_path, "Date,Amount (£),Description\n2025-03-01,-12.34,Tesco\n")
+
+    result = _bea(tmp_path, *IMPORT, "--csv", "date=Date,amount=Amount (£),narration=Description")
+
+    assert _refusal(result) == (
+        f"Row 1 (line 2): column 'Amount (£)' names '£' ({POUND_LISTING}) in its header, but the row would post "
+        "USD. Name the commodity with --csv currency=GBP (after bea add commodity --date YYYY-MM-DD --currency "
+        f"GBP), or open the source account for one of {POUND_LISTING}. Nothing was written."
+    )
+    assert (tmp_path / "main.bean").read_bytes() == before
+
+
+@pytest.mark.parametrize("commodity", ["GBP", "GIP"])
+def test_a_pound_header_imports_in_any_commodity_it_names(tmp_path: Path, commodity: str) -> None:
+    _books(
+        tmp_path,
+        "Date,Amount (£),Description\n2025-03-01,-12.34,Tesco\n",
+        account=f"2025-01-01 open Assets:N26 {commodity}\n",
+    )
+
+    applied = _bea(tmp_path, *IMPORT, "--csv", "date=Date,amount=Amount (£),narration=Description", "--apply")
+
+    assert _written(applied) == 1
+    assert _posts(tmp_path, f"-12.34 {commodity}")
+    assert _bea(tmp_path, "check").returncode == 0
+
+
+# Controls: the euro file in euros, and the symbols that name no single commodity.
+
+
+def test_the_dkb_export_books_euros_into_an_account_opened_for_eur(tmp_path: Path) -> None:
+    _dkb(tmp_path, account="2025-01-01 open Assets:DKB EUR\n")
+
+    applied = _bea(tmp_path, *DKB_IMPORT, "--csv", DKB_MAPPING, "--apply")
+
+    assert _written(applied) == 2
+    assert _posts(tmp_path, "-12.34 EUR", "Assets:DKB") and _posts(tmp_path, "1500.00 EUR", "Assets:DKB")
+    assert _bea(tmp_path, "check").returncode == 0
+
+
+def test_the_dkb_export_follows_the_currency_remedy(tmp_path: Path) -> None:
+    _dkb(tmp_path)
+    declared = _bea(tmp_path, "add", "commodity", "--date", "2025-01-01", "--currency", "EUR")
+    assert declared.returncode == 0, declared.stderr
+
+    applied = _bea(tmp_path, *DKB_IMPORT, "--csv", f"{DKB_MAPPING},currency=EUR", "--apply")
+
+    assert _written(applied) == 2
+    assert _posts(tmp_path, "-12.34 EUR", "Assets:DKB")
+
+
+def test_a_euro_ledger_books_the_dkb_export_as_written(tmp_path: Path) -> None:
+    _dkb(tmp_path)
+    (tmp_path / "main.bean").write_text((tmp_path / "main.bean").read_text().replace('"USD"', '"EUR"'))
+
+    applied = _bea(tmp_path, *DKB_IMPORT, "--csv", DKB_MAPPING, "--apply")
+
+    assert _written(applied) == 2
+    assert _posts(tmp_path, "1500.00 EUR", "Assets:DKB")
+
+
+@pytest.mark.parametrize("header", ["Amount ($)", "Amount (¥)", "Amount (€uro)"])
+def test_a_symbol_that_names_no_single_commodity_changes_nothing(tmp_path: Path, header: str) -> None:
+    _books(tmp_path, f"Date,Payee,{header}\n2025-03-01,Shop,-23.40\n")
+
+    applied = _bea(tmp_path, *IMPORT, "--csv", f"date=Date,payee=Payee,amount={header}", "--apply")
+
+    assert _written(applied) == 1
+    assert _posts(tmp_path, "-23.40 USD")
+
+
+# Inference: a symbol claims the role as a code does, and reaches the same refusal.
+
+
+def test_the_inferred_symbols_are_the_engine_symbols() -> None:
+    from bea_engine.csv_mapper import _SYMBOL_CURRENCIES
+    from cli.csv_mapper import _NAMING_SYMBOLS
+
+    assert sorted(_NAMING_SYMBOLS) == sorted(_SYMBOL_CURRENCIES)
+
+
+def test_a_symbol_headed_amount_maps_with_no_csv_and_is_refused(tmp_path: Path) -> None:
+    before = _books(tmp_path, "Date,Description,Amount (€)\n2025-03-01,Coffee,-4.50\n")
+
+    result = _bea(tmp_path, *IMPORT, "--apply")
+
+    assert "column 'Amount (€)' names '€' (EUR) in its header, but the row would post USD" in _refusal(result)
+    assert (tmp_path / "main.bean").read_bytes() == before
+
+
+@pytest.mark.parametrize(
+    ("header", "spec"),
+    [
+        (["Date", "Description", "Amount(€)"], "date=Date,amount=Amount(€)"),
+        (["Date", "Description", "Debit (£)", "Credit (£)"], "date=Date,debit=Debit (£),credit=Credit (£)"),
+    ],
+)
+def test_a_symbol_headed_money_column_claims_its_role(header: list[str], spec: str) -> None:
+    inferred = infer_mapping(header)
+
+    assert inferred is not None and inferred.spec == f"{spec},narration=Description"
+
+
+@pytest.mark.parametrize("header", ["Amount ($)", "Amount (¥)", "Payee (€)"])
+def test_a_symbol_that_names_nothing_or_a_text_role_claims_no_amount(header: str) -> None:
+    inferred = infer_mapping(["Date", "Description", header])
+
+    assert inferred is not None and "amount=" not in inferred.example
+
+
+def test_a_plain_and_a_symbol_headed_amount_column_are_ambiguous() -> None:
+    inferred = infer_mapping(["Date", "Description", "Amount", "Amount (€)"])
+
+    assert inferred is not None and inferred.spec is None
+    assert inferred.ambiguities == ["amount (Amount, Amount (€))"]

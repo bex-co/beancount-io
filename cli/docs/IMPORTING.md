@@ -143,13 +143,16 @@ accepted as before, and `£` (GBP, GIP, FKP, SHP, EGP), `₩` (KRW, KPW) and
 `₵` (GHS, GHC) are accepted when the row posts in one of the commodities they
 name; the fullwidth `￡` and `￦` read as `£` and `₩`. A header that names a
 currency says the same of every cell in its column: when the header of the
-`amount=` column (or of `debit=` or `credit=`) is a currency code (`EUR`), holds
-one in parentheses (N26's `Amount (EUR)`, `Betrag (EUR)`), or ends in one
-(`Amount EUR`), and the code is an ISO 4217 code or a commodity the ledger
-knows, a row that would post another commodity is refused naming the column
-and the code, with the same remedies as a `€` cell: `--csv …,currency=EUR`, or
-a source account opened for EUR. A header naming no code (`Amount (Foreign
-Currency)`, `Amount (net)`) changes nothing.
+`amount=` column (or of `debit=` or `credit=`) is a currency code (`EUR`) or
+symbol (`€`), holds one in parentheses (N26's `Amount (EUR)`, DKB's
+`Betrag (€)`, `Betrag(€)`), or ends in one (`Amount EUR`, `Betrag €`), a row
+that would post a commodity it does not name is refused naming the column and
+the code or symbol, with the same remedies as a `€` cell: `--csv
+…,currency=EUR`, or a source account opened for EUR. A code counts when it is
+an ISO 4217 code or a commodity the ledger knows; a symbol counts as it does in
+a cell, so `Amount (£)` accepts any of GBP, GIP, FKP, SHP and EGP, and
+`Amount ($)` and `Amount (¥)` change nothing. A header naming no code or symbol
+(`Amount (Foreign Currency)`, `Amount (net)`) changes nothing.
 `--account` names the source account and
 is required. The file may start with a BOM and with blank lines before the
 header (error line numbers still count them); when title lines push the header
@@ -289,9 +292,10 @@ card export's `Trans. Date`, `Trans Date`, `Txn Date`) before `Post Date`.
 `Description`-style headers map to `narration`; `Payee` and
 `Merchant` map to `payee`. N26, which has no `Description` column, maps its
 `Payment Reference` to `narration` and its `Partner Name` to `payee`. An amount, debit or credit header may carry its
-currency code in parentheses, so Apple Card's `Amount (USD)` and N26's
-`Amount (EUR)` map as the amount, and the code is then checked against each
-row's commodity (see the currency rules under `--csv` above). A column whose values are only DEBIT/CREDIT words
+currency code or a symbol that names one in parentheses, so Apple Card's
+`Amount (USD)`, N26's `Amount (EUR)` and `Amount (€)` map as the amount, and
+the currency is then checked against each row's commodity (see the currency
+rules under `--csv` above). A column whose values are only DEBIT/CREDIT words
 (Chase heads one `Details`) never claims `narration` or `payee`, so Chase's
 checking export reads with `Description` as the narration.
 

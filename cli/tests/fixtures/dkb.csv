@@ -1,0 +1,7 @@
+"Girokonto";"DE00 0000 0000 0000 0000 00"
+""
+"Kontostand vom 31.01.2026:";"1.487,66 €"
+""
+"Buchungsdatum";"Wertstellung";"Status";"Zahlungspflichtige*r";"Zahlungsempfänger*in";"Verwendungszweck";"Umsatztyp";"IBAN";"Betrag (€)";"Gläubiger-ID";"Mandatsreferenz";"Kundenreferenz"
+"15.01.26";"15.01.26";"Gebucht";"Erika Example";"Example Grocer";"Card purchase 0001";"Ausgang";"DE00000000000000000001";"-12,34";"";"";""
+"28.01.26";"28.01.26";"Gebucht";"Example Employer GmbH";"Erika Example";"Salary January";"Eingang";"DE00000000000000000002";"1.500,00";"";"";""

@@ -551,10 +551,15 @@ class InferredMapping:
     example: str
 
 
-#: A money column's header with its currency code: N26's `Amount (EUR)`,
-#: Apple Card's `Amount (USD)`. The engine refuses a row that would post
-#: another commodity, so claiming the role never books one silently (w1/559).
-_CODED_HEADER = re.compile(r"(?P<name>.+?)\s*\((?P<code>[A-Z]{3})\)")
+#: The symbols that name a commodity, the keys of the engine's
+#: `_SYMBOL_CURRENCIES` (`bea_engine/csv_mapper.py`); a test keeps the two
+#: equal. `$` and `¥` name none, so `Amount ($)` claims nothing.
+_NAMING_SYMBOLS = "€£￡￦₹₽₩₪₺₫₴฿₱₦₾₸₮₼₲₿₭៛֏؋₵"
+#: A money column's header with its currency code or symbol: N26's
+#: `Amount (EUR)`, Apple Card's `Amount (USD)`, DKB's `Betrag (€)`. The
+#: engine refuses a row that would post another commodity, so claiming the
+#: role never books one silently (w1/559, w1/566).
+_CODED_HEADER = re.compile(rf"(?P<name>.+?)\s*\((?P<code>[A-Z]{{3}}|[{_NAMING_SYMBOLS}])\)")
 _MONEY_ROLES = frozenset({"amount", "debit", "credit"})
 
 
