@@ -6,14 +6,13 @@ import {
   notInTotalOf,
   type Holding,
 } from "../../../common/balance-display";
-import {
-  amountScale,
-  formatExactUnits,
-  formatUnits,
-} from "../../../common/number-utils";
+import { amountScale } from "../../../common/number-utils";
 import { addExact } from "../../multi-postings-transaction/postings-utils";
 import { currencyMinorUnits } from "../../../common/currency-util";
-import { formatAccountJournalChange } from "../utils/format-account-journal-balance";
+import {
+  formatAccountJournalChange,
+  formatUnitsChange,
+} from "../utils/format-account-journal-balance";
 import { entryRowSecondaryText } from "../../transactions-screen/entry-row/entry-row-secondary";
 import { formatLedgerDate } from "../../../common/date-format";
 
@@ -459,9 +458,7 @@ export function groupAccountJournalRowsToSections(
         )
       : undefined;
     const shown = units
-      ? ((exactNet !== undefined
-          ? formatExactUnits(exactNet, units.currency, net > 0)
-          : null) ?? formatUnits(net, units.currency, scale, net > 0))
+      ? formatUnitsChange(net, units.currency, scale, exactNet)
       : formatAccountJournalChange(net, currency, scale);
     const totalChange =
       others.length === 0

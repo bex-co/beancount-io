@@ -21,6 +21,7 @@ import {
 import {
   formatAccountJournalBalance,
   formatAccountJournalChange,
+  formatUnitsChange,
 } from "@/screens/account-detail-screen/utils/format-account-journal-balance";
 import {
   AccountJournalRow,
@@ -165,15 +166,19 @@ export function AccountEntryRow({
   const otherChanges = row.otherChanges ?? [];
   const onlyOthers = otherChanges.length > 0 && row.change === 0;
   // As the ledger wrote them when a double cannot hold them (w21/782).
-  const exactUnits = (exact: string | undefined, includePlus = false) =>
+  const exactUnits = (exact: string | undefined) =>
     units && exact !== undefined
-      ? formatExactUnits(exact, units.currency, includePlus)
+      ? formatExactUnits(exact, units.currency)
       : null;
   const changeText = onlyOthers
     ? formatOtherChanges(otherChanges)
     : units
-      ? (exactUnits(row.changeExact, true) ??
-        formatUnits(row.change, units.currency, units.scale, true))
+      ? formatUnitsChange(
+          row.change,
+          units.currency,
+          units.scale,
+          row.changeExact,
+        )
       : formatAccountJournalChange(row.change, currency, row.moneyScale ?? 2);
   const notInTotalText =
     otherChanges.length === 0

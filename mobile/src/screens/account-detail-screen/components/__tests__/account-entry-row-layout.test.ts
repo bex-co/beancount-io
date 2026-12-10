@@ -21,7 +21,11 @@ const react = {
   }),
 };
 
-function load(): (props: Record<string, unknown>) => Node {
+// `real` swaps stubbed modules for the real ones, for figures as the app
+// formats them.
+function load(
+  real: Record<string, unknown> = {},
+): (props: Record<string, unknown>) => Node {
   const exports: Record<string, any> = {};
   const source = ts.transpileModule(
     fs.readFileSync(
@@ -68,6 +72,15 @@ function load(): (props: Record<string, unknown>) => Node {
     "@/screens/account-detail-screen/utils/format-account-journal-balance": {
       formatAccountJournalBalance: (value: number) => `$${value}`,
       formatAccountJournalChange: (value: number) => `$${value}`,
+      formatUnitsChange: (
+        value: number,
+        currency: string,
+        _scale: number,
+        exact?: string,
+      ) =>
+        exact !== undefined
+          ? `${exact} ${currency} (exact)`
+          : `${value} ${currency}`,
     },
     "@/screens/account-detail-screen/selectors/select-account-journal": {
       directiveTypeLabelKey: (type: string) =>
@@ -80,6 +93,7 @@ function load(): (props: Record<string, unknown>) => Node {
     "@/screens/account-detail-screen/selectors/select-change-tone": require("../../selectors/select-change-tone"),
     "@/screens/transactions-screen/entry-row/entry-row-flag": require("../../../transactions-screen/entry-row/entry-row-flag"),
     "@/screens/transactions-screen/entry-row/entry-row-date": require("../../../transactions-screen/entry-row/entry-row-date"),
+    ...real,
   };
   vm.runInNewContext(source, {
     exports,
@@ -379,5 +393,63 @@ describe("AccountEntryRow for an 18-decimal holding", () => {
     expect(
       findAll(tree, (node) => node.type === "AmountText").map(textOf),
     ).toEqual([`${eth} QAETH (exact)`, `balance: ${eth} QAETH (exact)`]);
+  });
+});
+
+// w23-routine/329: a commodity account's Open row read "+0 QACUTOFF" under
+// its own "0 QACUTOFF" day, as did every Balance row asserting an unchanged
+// count.
+describe("AccountEntryRow units change with the real formatters", () => {
+  const RealRow = load({
+    "@/common/number-utils": require("../../../../common/number-utils"),
+    "@/screens/account-detail-screen/utils/format-account-journal-balance": require("../../utils/format-account-journal-balance"),
+  });
+  const render = (change: number, scale: number, changeExact?: string) =>
+    RealRow({
+      row: {
+        ...balanceDirective,
+        title: "Assets:QaCutoff",
+        directiveType: "Open",
+        change,
+        balance: 0,
+        ...(changeExact === undefined ? {} : { changeExact }),
+        units: { currency: "QACUTOFF", scale, cost: null },
+      },
+      currency: "USD",
+    });
+  const changeText = (change: number, scale: number, changeExact?: string) =>
+    textOf(
+      findAll(
+        render(change, scale, changeExact),
+        (node) => node.type === "AmountText",
+      )[0],
+    );
+
+  it("leaves the sign off a change that shows as zero", () => {
+    expect(changeText(0, 0)).toBe("0 QACUTOFF");
+    expect(changeText(0, 18)).toBe("0.000000000000000000 QACUTOFF");
+    expect(changeText(0.0004, 3)).toBe("0.000 QACUTOFF");
+    expect(changeText(-0.0004, 3)).toBe("0.000 QACUTOFF");
+  });
+
+  it("keeps the sign of a change that shows", () => {
+    expect(changeText(1, 0)).toBe("+1 QACUTOFF");
+    expect(changeText(-100, 0)).toBe("-100 QACUTOFF");
+    expect(changeText(0.0006, 3)).toBe("+0.001 QACUTOFF");
+  });
+
+  it("signs the ledger's own digits past a double's precision", () => {
+    const eth = "1.234567890123456789";
+    expect(changeText(Number(eth), 18, eth)).toBe(`+${eth} QACUTOFF`);
+    expect(changeText(-Number(eth), 18, `-${eth}`)).toBe(`-${eth} QACUTOFF`);
+  });
+
+  it("says the unsigned zero to VoiceOver", () => {
+    expect(String(render(0, 0).props.accessibilityLabel).split(", ")).toEqual([
+      "Assets:QaCutoff",
+      "directiveBalance",
+      "0 QACUTOFF",
+      "balance: 0 QACUTOFF",
+    ]);
   });
 });

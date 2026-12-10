@@ -1,6 +1,7 @@
 import {
   formatAccountJournalBalance,
   formatAccountJournalChange,
+  formatUnitsChange,
 } from "../screens/account-detail-screen/utils/format-account-journal-balance";
 
 describe("formatAccountJournalBalance", () => {
@@ -46,5 +47,29 @@ describe("a change or balance that rounds to nothing", () => {
   it("keeps the sign of a change the scale shows", () => {
     expect(formatAccountJournalChange(-0.005, "USD", 2)).toBe("-$0.01");
     expect(formatAccountJournalChange(-0.003, "USD", 3)).toBe("-$0.003");
+  });
+});
+
+// w23-routine/329: an Open or Balance row of a commodity account read
+// "+0 QACUTOFF" beside a "0 QACUTOFF" day.
+describe("formatUnitsChange", () => {
+  it("leaves the sign off units that show as zero", () => {
+    expect(formatUnitsChange(0, "QACUTOFF", 0)).toBe("0 QACUTOFF");
+    expect(formatUnitsChange(0.0004, "VTI", 3)).toBe("0.000 VTI");
+    expect(formatUnitsChange(-0.0004, "VTI", 3)).toBe("0.000 VTI");
+  });
+
+  it("signs units the scale shows", () => {
+    expect(formatUnitsChange(1, "QACUTOFF", 0)).toBe("+1 QACUTOFF");
+    expect(formatUnitsChange(-100, "NWRB", 0)).toBe("-100 NWRB");
+    expect(formatUnitsChange(597.748, "RGAGX", 3)).toBe("+597.748 RGAGX");
+  });
+
+  it("signs the ledger's digits where a double cannot hold them", () => {
+    const eth = "1.234567890123456789";
+    expect(formatUnitsChange(Number(eth), "ETH", 18, eth)).toBe(`+${eth} ETH`);
+    expect(formatUnitsChange(-Number(eth), "ETH", 18, `-${eth}`)).toBe(
+      `-${eth} ETH`,
+    );
   });
 });
