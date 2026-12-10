@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { ComponentProps } from "react";
+import { compileAppCss, parseRules } from "@/test/tailwind";
 import { describe, expect, it, vi } from "vitest";
 import { CashFlowContent } from "../cash-flow-content";
 import {
@@ -212,7 +213,7 @@ describe("CashFlowContent declared/inferred indicators", () => {
 });
 
 describe("CashFlowContent chart toolbar", () => {
-  it("lets the toolbar stack so the conversion group is not clipped when narrow", () => {
+  it("lets the toolbar and its controls wrap within the card", async () => {
     renderContent();
 
     const conversionGroup =
@@ -222,8 +223,11 @@ describe("CashFlowContent chart toolbar", () => {
     // The toolbar lives inside the collapse wrapper's `overflow-hidden`, so a
     // non-wrapping row pushes this group out of view behind a long View label.
     expect(toolbarRow?.className).toMatch(/\bflex-wrap\b/);
-    // The control group itself must stay unshrunk — wrapping is what gives room.
-    expect(conversionGroup?.className).toMatch(/\bshrink-0\b/);
+    const css = parseRules(
+      await compileAppCss([...conversionGroup!.classList]),
+    );
+    expect(css.get("flex-wrap")).toContain("flex-wrap: wrap");
+    expect(css.get("max-w-full")).toContain("max-width: 100%");
   });
 });
 

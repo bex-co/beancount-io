@@ -388,16 +388,23 @@ export function AccountBalancesCard({
       )}
 
       <div className="flex justify-end border-t px-3 py-2">
-        <Button variant="ghost" size="sm" asChild>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="h-auto min-h-8 max-w-full py-1 text-end whitespace-normal"
+          asChild
+        >
           <Link
             to={accountsLink}
             params={{ ledgerOwner, ledgerName }}
             search={(prev) => ({ ...prev, ...periodSearch })}
           >
-            {filtered
-              ? t("page.overview.viewPeriodBalanceSheet")
-              : t("page.overview.viewAllAccounts")}
-            <ChevronRight className="size-4 rtl:rotate-180" />
+            <span>
+              {filtered
+                ? t("page.overview.viewPeriodBalanceSheet")
+                : t("page.overview.viewAllAccounts")}
+            </span>
+            <ChevronRight className="size-4 shrink-0 rtl:rotate-180" />
           </Link>
         </Button>
       </div>

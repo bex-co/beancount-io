@@ -279,12 +279,12 @@ export function TrialBalanceContent({
               <ClientOnly
                 fallback={
                   <div
-                    className="flex h-8 w-44 shrink-0 items-center gap-2"
+                    className="flex h-8 w-44 max-w-full items-center gap-2"
                     aria-hidden="true"
                   />
                 }
               >
-                <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
                   <ConversionSelect
                     value={conversion}
                     onValueChange={onConversionChange}

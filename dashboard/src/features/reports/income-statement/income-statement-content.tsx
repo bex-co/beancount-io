@@ -305,12 +305,12 @@ export function IncomeStatementContent({
               <ClientOnly
                 fallback={
                   <div
-                    className="flex h-8 w-64 shrink-0 items-center gap-2"
+                    className="flex h-8 w-64 max-w-full items-center gap-2"
                     aria-hidden="true"
                   />
                 }
               >
-                <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
                   {(selectedTab === "income" || selectedTab === "expenses") && (
                     <ChartModeSelect
                       value={chartMode}

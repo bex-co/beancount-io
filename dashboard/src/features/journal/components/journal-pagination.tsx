@@ -184,7 +184,7 @@ export function JournalPagination({
   return (
     <div
       ref={containerRef}
-      className="mt-4"
+      className="mt-4 min-w-0 max-w-full"
       onBlurCapture={(event) => {
         if (event.relatedTarget && requestRef.current)
           requestRef.current.ownsFocus = false;
@@ -205,7 +205,7 @@ export function JournalPagination({
           : ""}
       </span>
       <Pagination aria-busy={loading}>
-        <PaginationContent>
+        <PaginationContent className="flex-wrap justify-center">
           <PaginationItem>
             <PaginationPrevious
               onClick={(event) =>

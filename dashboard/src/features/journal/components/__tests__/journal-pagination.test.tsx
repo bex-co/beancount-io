@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
-import { chevronDirections } from "@/test/tailwind";
+import { chevronDirections, compileAppCss, parseRules } from "@/test/tailwind";
 import { JournalPagination } from "../journal-pagination";
 
 const paginationLanguage = vi.hoisted(() => ({ current: "en" }));
@@ -132,6 +132,36 @@ describe("JournalPagination", () => {
   });
 
   describe("pagination navigation", () => {
+    it("wraps the middle of a long register without hiding either end", async () => {
+      render(
+        <JournalPagination
+          total={1140}
+          limit={60}
+          offset={540}
+          setOffset={setOffsetMock}
+        />,
+      );
+      const navigation = screen.getByRole("navigation");
+      const list = screen.getByRole("list");
+      const css = parseRules(await compileAppCss([...list.classList]));
+      expect(css.get("flex-wrap")).toContain("flex-wrap: wrap");
+      expect(navigation).toContainElement(
+        screen.getByRole("button", { name: "1" }),
+      );
+      expect(navigation).toContainElement(
+        screen.getByRole("button", { name: "19" }),
+      );
+      expect(screen.getByRole("button", { current: "page" })).toHaveTextContent(
+        "10",
+      );
+      expect(
+        screen.getByRole("button", { name: "Go to previous page" }),
+      ).toBeEnabled();
+      expect(
+        screen.getByRole("button", { name: "Go to next page" }),
+      ).toBeEnabled();
+    });
+
     it("points Previous and Next in the page direction", async () => {
       render(
         <JournalPagination
