@@ -8,10 +8,6 @@ const faAuth: Record<string, TranslationEntry> = {
     message: "قبلاً حساب کاربری دارید؟",
     description: "Prompt asking if user has existing account",
   },
-  "auth.and": {
-    message: "و",
-    description: "Conjunction between terms and privacy links",
-  },
   "auth.authenticating": {
     message: "در حال احراز هویت...",
     description: "Message shown during authentication process",
@@ -481,11 +477,6 @@ const faAuth: Record<string, TranslationEntry> = {
     message: "ثبت نام",
     description: "Button label for sign up action",
   },
-  "auth.termsAgreementPrefix": {
-    message:
-      'با کلیک بر روی "ایجاد حساب کاربری"، با شرایط beancount.io موافقت می‌کنم',
-    description: "Prefix text before terms and privacy links on sign up form",
-  },
   "auth.termsOfUse": {
     message: "شرایط استفاده",
     description: "Link text for terms of use",
@@ -536,6 +527,12 @@ const faAuth: Record<string, TranslationEntry> = {
   "auth.verifyEmail": {
     message: "تأیید ایمیل",
     description: "Button text to verify email with OTP",
+  },
+  "auth.termsAgreement": {
+    message:
+      "با کلیک روی «{button}»، با {terms} و {privacy} beancount.io موافقت می‌کنم.",
+    description:
+      "Sign-up consent with the actual button label and the two linked policy names",
   },
   "auth.verifyYourEmail": {
     message: "ایمیل خود را تأیید کنید",

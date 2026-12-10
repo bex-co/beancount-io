@@ -8,10 +8,6 @@ const frAuth: Record<string, TranslationEntry> = {
     message: "Vous avez déjà un compte ?",
     description: "Prompt asking if user has existing account",
   },
-  "auth.and": {
-    message: "et",
-    description: "Conjunction between terms and privacy links",
-  },
   "auth.authenticating": {
     message: "Authentification en cours...",
     description: "Message shown during authentication process",
@@ -486,11 +482,6 @@ const frAuth: Record<string, TranslationEntry> = {
     message: "S'inscrire",
     description: "Button label for sign up action",
   },
-  "auth.termsAgreementPrefix": {
-    message:
-      'En cliquant sur "Créer un compte", j\'accepte les conditions de beancount.io',
-    description: "Prefix text before terms and privacy links on sign up form",
-  },
   "auth.termsOfUse": {
     message: "Conditions d'utilisation",
     description: "Link text for terms of use",
@@ -543,6 +534,12 @@ const frAuth: Record<string, TranslationEntry> = {
   "auth.verifyEmail": {
     message: "Vérifier l'e-mail",
     description: "Button text to verify email with OTP",
+  },
+  "auth.termsAgreement": {
+    message:
+      "En cliquant sur « {button} », j’accepte les {terms} et la {privacy} de beancount.io.",
+    description:
+      "Sign-up consent with the actual button label and the two linked policy names",
   },
   "auth.verifyYourEmail": {
     message: "Vérifiez votre e-mail",

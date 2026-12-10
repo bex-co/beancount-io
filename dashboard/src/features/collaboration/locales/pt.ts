@@ -158,13 +158,11 @@ const ptCollaboration: Record<string, TranslationEntry> = {
     message: "Remover colaborador",
     description: "Dialog title and button text for removing collaborator",
   },
-  "collaboration.removeCollaboratorConfirmationPrefix": {
-    message: "Tem certeza de que deseja remover",
-    description: "Prefix for remove collaborator confirmation",
-  },
-  "collaboration.removeCollaboratorConfirmationSuffix": {
-    message: "deste livro-razão? Esta ação não pode ser desfeita.",
-    description: "Suffix for remove collaborator confirmation",
+  "collaboration.removeCollaboratorConfirmation": {
+    message:
+      "Você tem certeza de que deseja remover “{name}” deste livro contábil? Esta ação não pode ser desfeita.",
+    description:
+      "Confirmation question with the collaborator's name and a warning that removal is permanent",
   },
   "collaboration.removeCollaboratorNamed": {
     message: "Remover {name} do livro-razão",

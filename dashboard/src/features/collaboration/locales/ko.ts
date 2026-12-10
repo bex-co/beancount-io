@@ -138,13 +138,11 @@ const koCollaboration: Record<string, TranslationEntry> = {
     message: "협력자 삭제",
     description: "Dialog title and button text for removing collaborator",
   },
-  "collaboration.removeCollaboratorConfirmationPrefix": {
-    message: "정말 삭제하시겠습니까",
-    description: "Prefix for remove collaborator confirmation",
-  },
-  "collaboration.removeCollaboratorConfirmationSuffix": {
-    message: "을(를) 이 장부에서? 이 작업은 되돌릴 수 없습니다.",
-    description: "Suffix for remove collaborator confirmation",
+  "collaboration.removeCollaboratorConfirmation": {
+    message:
+      "이 장부에서 ‘{name}’ 님을 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다.",
+    description:
+      "Confirmation question with the collaborator's name and a warning that removal is permanent",
   },
   "collaboration.removeCollaboratorNamed": {
     message: "원장에서 {name} 제거",

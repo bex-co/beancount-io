@@ -158,13 +158,11 @@ const esCollaboration: Record<string, TranslationEntry> = {
     message: "Eliminar colaborador",
     description: "Dialog title and button text for removing collaborator",
   },
-  "collaboration.removeCollaboratorConfirmationPrefix": {
-    message: "¿Estás seguro de que quieres eliminar a",
-    description: "Prefix for remove collaborator confirmation",
-  },
-  "collaboration.removeCollaboratorConfirmationSuffix": {
-    message: "de este libro mayor? Esta acción no se puede deshacer.",
-    description: "Suffix for remove collaborator confirmation",
+  "collaboration.removeCollaboratorConfirmation": {
+    message:
+      "¿Seguro que quieres quitar a «{name}» de este libro mayor? Esta acción no se puede deshacer.",
+    description:
+      "Confirmation question with the collaborator's name and a warning that removal is permanent",
   },
   "collaboration.removeCollaboratorNamed": {
     message: "Quitar a {name} del libro mayor",

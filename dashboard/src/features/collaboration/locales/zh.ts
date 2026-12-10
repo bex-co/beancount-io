@@ -140,13 +140,10 @@ const zhCollaboration: Record<string, TranslationEntry> = {
     message: "移除协作者",
     description: "Dialog title and button text for removing collaborator",
   },
-  "collaboration.removeCollaboratorConfirmationPrefix": {
-    message: "你确定要移除",
-    description: "Prefix for remove collaborator confirmation",
-  },
-  "collaboration.removeCollaboratorConfirmationSuffix": {
-    message: "从此账本吗？此操作无法撤销。",
-    description: "Suffix for remove collaborator confirmation",
+  "collaboration.removeCollaboratorConfirmation": {
+    message: "你确定要从此账本中移除“{name}”吗？此操作无法撤销。",
+    description:
+      "Confirmation question with the collaborator's name and a warning that removal is permanent",
   },
   "collaboration.removeCollaboratorNamed": {
     message: "从账本中移除{name}",

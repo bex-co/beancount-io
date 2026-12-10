@@ -530,9 +530,11 @@ const jaAuth: Record<string, TranslationEntry> = {
     message: "メールを確認",
     description: "Button text to verify email with OTP",
   },
-  "auth.termsAgreementPrefix": {
-    message: "「アカウントを作成」をクリックすることで、beancount.ioの",
-    description: "Prefix text before terms and privacy links on sign up form",
+  "auth.termsAgreement": {
+    message:
+      "「{button}」をクリックすると、beancount.io の{terms}および{privacy}に同意したことになります。",
+    description:
+      "Sign-up consent with the actual button label and the two linked policy names",
   },
   "auth.termsOfUse": {
     message: "利用規約",
@@ -541,10 +543,6 @@ const jaAuth: Record<string, TranslationEntry> = {
   "auth.privacyPolicy": {
     message: "プライバシーポリシー",
     description: "Link text for privacy policy",
-  },
-  "auth.and": {
-    message: "および",
-    description: "Conjunction between terms and privacy links",
   },
   "auth.oauthSignInToContinue": {
     message: "続行するにはサインインしてください",

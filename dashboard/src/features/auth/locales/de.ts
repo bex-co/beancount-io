@@ -8,10 +8,6 @@ const deAuth: Record<string, TranslationEntry> = {
     message: "Haben Sie bereits ein Konto?",
     description: "Prompt asking if user has existing account",
   },
-  "auth.and": {
-    message: "und",
-    description: "Conjunction between terms and privacy links",
-  },
   "auth.authenticating": {
     message: "Authentifizierung läuft...",
     description: "Message shown during authentication process",
@@ -484,11 +480,6 @@ const deAuth: Record<string, TranslationEntry> = {
     message: "Registrieren",
     description: "Button label for sign up action",
   },
-  "auth.termsAgreementPrefix": {
-    message:
-      'Durch Klicken auf "Konto erstellen" stimme ich beancount.io\'s zu',
-    description: "Prefix text before terms and privacy links on sign up form",
-  },
   "auth.termsOfUse": {
     message: "Nutzungsbedingungen",
     description: "Link text for terms of use",
@@ -540,6 +531,12 @@ const deAuth: Record<string, TranslationEntry> = {
   "auth.verifyEmail": {
     message: "E-Mail bestätigen",
     description: "Button text to verify email with OTP",
+  },
+  "auth.termsAgreement": {
+    message:
+      "Durch Klicken auf „{button}“ stimme ich den {terms} und der {privacy} von beancount.io zu.",
+    description:
+      "Sign-up consent with the actual button label and the two linked policy names",
   },
   "auth.verifyYourEmail": {
     message: "Bestätigen Sie Ihre E-Mail",

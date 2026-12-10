@@ -8,10 +8,6 @@ const nlAuth: Record<string, TranslationEntry> = {
     message: "Heb je al een account?",
     description: "Prompt asking if user has existing account",
   },
-  "auth.and": {
-    message: "en",
-    description: "Conjunction between terms and privacy links",
-  },
   "auth.authenticating": {
     message: "Authenticeren...",
     description: "Message shown during authentication process",
@@ -482,11 +478,6 @@ const nlAuth: Record<string, TranslationEntry> = {
     message: "Registreren",
     description: "Button label for sign up action",
   },
-  "auth.termsAgreementPrefix": {
-    message:
-      'Door op "Account aanmaken" te klikken, ga ik akkoord met beancount.io\'s',
-    description: "Prefix text before terms and privacy links on sign up form",
-  },
   "auth.termsOfUse": {
     message: "Gebruiksvoorwaarden",
     description: "Link text for terms of use",
@@ -537,6 +528,12 @@ const nlAuth: Record<string, TranslationEntry> = {
   "auth.verifyEmail": {
     message: "E-mail verifiëren",
     description: "Button text to verify email with OTP",
+  },
+  "auth.termsAgreement": {
+    message:
+      "Door op ‘{button}’ te klikken, ga ik akkoord met de {terms} en het {privacy} van beancount.io.",
+    description:
+      "Sign-up consent with the actual button label and the two linked policy names",
   },
   "auth.verifyYourEmail": {
     message: "Verifieer je e-mail",

@@ -8,10 +8,6 @@ const ptAuth: Record<string, TranslationEntry> = {
     message: "Já tem uma conta?",
     description: "Prompt asking if user has existing account",
   },
-  "auth.and": {
-    message: "e",
-    description: "Conjunction between terms and privacy links",
-  },
   "auth.authenticating": {
     message: "Autenticando...",
     description: "Message shown during authentication process",
@@ -483,11 +479,6 @@ const ptAuth: Record<string, TranslationEntry> = {
     message: "Registrar",
     description: "Button label for sign up action",
   },
-  "auth.termsAgreementPrefix": {
-    message:
-      'Ao clicar em "Criar conta", concordo com os termos da beancount.io',
-    description: "Prefix text before terms and privacy links on sign up form",
-  },
   "auth.termsOfUse": {
     message: "Termos de uso",
     description: "Link text for terms of use",
@@ -539,6 +530,12 @@ const ptAuth: Record<string, TranslationEntry> = {
   "auth.verifyEmail": {
     message: "Verificar e-mail",
     description: "Button text to verify email with OTP",
+  },
+  "auth.termsAgreement": {
+    message:
+      "Ao clicar em “{button}”, concordo com os {terms} e com a {privacy} do beancount.io.",
+    description:
+      "Sign-up consent with the actual button label and the two linked policy names",
   },
   "auth.verifyYourEmail": {
     message: "Verifique seu e-mail",

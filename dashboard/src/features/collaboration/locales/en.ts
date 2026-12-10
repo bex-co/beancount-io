@@ -149,13 +149,11 @@ const enCollaboration: Record<string, TranslationEntry> = {
     message: "Remove Collaborator",
     description: "Dialog title and button text for removing collaborator",
   },
-  "collaboration.removeCollaboratorConfirmationPrefix": {
-    message: "Are you sure you want to remove",
-    description: "Prefix for remove collaborator confirmation",
-  },
-  "collaboration.removeCollaboratorConfirmationSuffix": {
-    message: "from this ledger? This action cannot be undone.",
-    description: "Suffix for remove collaborator confirmation",
+  "collaboration.removeCollaboratorConfirmation": {
+    message:
+      "Are you sure you want to remove {name} from this ledger? This action cannot be undone.",
+    description:
+      "Confirmation question with the collaborator's name and a warning that removal is permanent",
   },
   "collaboration.removeCollaboratorNamed": {
     message: "Remove {name} from the ledger",

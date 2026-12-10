@@ -166,13 +166,11 @@ const ruCollaboration: Record<string, TranslationEntry> = {
     message: "Удалить соавтора",
     description: "Dialog title and button text for removing collaborator",
   },
-  "collaboration.removeCollaboratorConfirmationPrefix": {
-    message: "Вы уверены, что хотите удалить",
-    description: "Prefix for remove collaborator confirmation",
-  },
-  "collaboration.removeCollaboratorConfirmationSuffix": {
-    message: "из этой книги? Это действие не может быть отменено.",
-    description: "Suffix for remove collaborator confirmation",
+  "collaboration.removeCollaboratorConfirmation": {
+    message:
+      "Вы уверены, что хотите удалить пользователя «{name}» из этой книги? Это действие нельзя отменить.",
+    description:
+      "Confirmation question with the collaborator's name and a warning that removal is permanent",
   },
   "collaboration.removeCollaboratorNamed": {
     message: "Удалить {name} из главной книги",

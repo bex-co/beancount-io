@@ -4,9 +4,9 @@ export interface TranslationEntry {
 }
 
 const faDangerZoneSection: Record<string, TranslationEntry> = {
-  "page.settings.deleteLedgerConfirmationSuffix": {
-    message: "و تمام داده‌های آن را.",
-    description: "Suffix for delete confirmation message",
+  "page.settings.deleteLedgerConfirmation": {
+    message: "با این کار، «{name}» و تمام داده‌های آن برای همیشه حذف می‌شوند.",
+    description: "Warning in the deletion dialog with the ledger name",
   },
   "page.settings.deleteLedgerDialogDescription": {
     message:
@@ -17,27 +17,20 @@ const faDangerZoneSection: Record<string, TranslationEntry> = {
     message: "هشدار",
     description: "Warning alert title",
   },
-  "page.settings.toConfirm": {
-    message: "برای تأیید",
-    description: "Label suffix for type to confirm",
-  },
   "page.settings.dangerZoneDescription": {
     message:
       "عملیات‌های غیرقابل بازگشت که می‌توانند موجب از دست رفتن داده شوند",
     description: "Description for danger zone section",
   },
-  "page.settings.typeToConfirm": {
-    message: "تایپ کنید",
-    description: "Label prefix for type to confirm",
+  "page.settings.deleteLedgerConfirmLabel": {
+    message: "برای تأیید، «{name}» را وارد کنید",
+    description:
+      "Label instructing the reader to type the ledger name to confirm deletion",
   },
   "page.settings.deleteLedgerWarning": {
     message:
       "حذف دفتر دائمی است و قابل بازگشت نیست. تمام داده‌ها، از جمله تراکنش‌ها، اسناد و تاریخچه از دست خواهند رفت.",
     description: "Warning message about ledger deletion consequences",
-  },
-  "page.settings.deleteLedgerConfirmationPrefix": {
-    message: "این عملیات به‌طور دائمی حذف خواهد کرد",
-    description: "Prefix for delete confirmation message",
   },
 };
 

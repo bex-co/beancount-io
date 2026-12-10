@@ -139,13 +139,10 @@ const jaCollaboration: Record<string, TranslationEntry> = {
     message: "コラボレーターを削除",
     description: "Dialog title and button text for removing collaborator",
   },
-  "collaboration.removeCollaboratorConfirmationPrefix": {
-    message: "本当に削除してよろしいですか",
-    description: "Prefix for remove collaborator confirmation",
-  },
-  "collaboration.removeCollaboratorConfirmationSuffix": {
-    message: "をこのレジャーから？この操作は元に戻せません。",
-    description: "Suffix for remove collaborator confirmation",
+  "collaboration.removeCollaboratorConfirmation": {
+    message: "この台帳から「{name}」を削除しますか？この操作は元に戻せません。",
+    description:
+      "Confirmation question with the collaborator's name and a warning that removal is permanent",
   },
   "collaboration.removeCollaboratorNamed": {
     message: "{name} をレジャーから削除",

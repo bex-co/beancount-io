@@ -4,9 +4,9 @@ export interface TranslationEntry {
 }
 
 const ukDangerZoneSection: Record<string, TranslationEntry> = {
-  "page.settings.deleteLedgerConfirmationSuffix": {
-    message: "та всі його дані.",
-    description: "Suffix for delete confirmation message",
+  "page.settings.deleteLedgerConfirmation": {
+    message: "Книгу «{name}» та всі її дані буде видалено назавжди.",
+    description: "Warning in the deletion dialog with the ledger name",
   },
   "page.settings.deleteLedgerDialogDescription": {
     message:
@@ -17,26 +17,19 @@ const ukDangerZoneSection: Record<string, TranslationEntry> = {
     message: "Попередження",
     description: "Warning alert title",
   },
-  "page.settings.toConfirm": {
-    message: "для підтвердження",
-    description: "Label suffix for type to confirm",
-  },
   "page.settings.dangerZoneDescription": {
     message: "Незворотні дії, які можуть призвести до втрати даних",
     description: "Description for danger zone section",
   },
-  "page.settings.typeToConfirm": {
-    message: "Тип",
-    description: "Label prefix for type to confirm",
+  "page.settings.deleteLedgerConfirmLabel": {
+    message: "Введіть «{name}» для підтвердження",
+    description:
+      "Label instructing the reader to type the ledger name to confirm deletion",
   },
   "page.settings.deleteLedgerWarning": {
     message:
       "Видалення книги є остаточним і не може бути скасоване. Усі дані, зокрема транзакції, документи та історія, будуть втрачені.",
     description: "Warning message about ledger deletion consequences",
-  },
-  "page.settings.deleteLedgerConfirmationPrefix": {
-    message: "Це назавжди видалить",
-    description: "Prefix for delete confirmation message",
   },
 };
 

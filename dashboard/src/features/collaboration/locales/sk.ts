@@ -166,13 +166,11 @@ const skCollaboration: Record<string, TranslationEntry> = {
     message: "Odstrániť spolupracovníka",
     description: "Dialog title and button text for removing collaborator",
   },
-  "collaboration.removeCollaboratorConfirmationPrefix": {
-    message: "Ste si istí, že chcete odstrániť",
-    description: "Prefix for remove collaborator confirmation",
-  },
-  "collaboration.removeCollaboratorConfirmationSuffix": {
-    message: "z tejto knihy? Túto akciu nie je možné vrátiť späť.",
-    description: "Suffix for remove collaborator confirmation",
+  "collaboration.removeCollaboratorConfirmation": {
+    message:
+      "Naozaj chcete odstrániť používateľa „{name}“ z tejto účtovnej knihy? Túto akciu nemožno vrátiť späť.",
+    description:
+      "Confirmation question with the collaborator's name and a warning that removal is permanent",
   },
   "collaboration.removeCollaboratorNamed": {
     message: "Odstrániť používateľa {name} z hlavnej knihy",

@@ -8,10 +8,6 @@ const ruAuth: Record<string, TranslationEntry> = {
     message: "Уже есть учётная запись?",
     description: "Prompt asking if user has existing account",
   },
-  "auth.and": {
-    message: "и",
-    description: "Conjunction between terms and privacy links",
-  },
   "auth.authenticating": {
     message: "Аутентификация...",
     description: "Message shown during authentication process",
@@ -484,10 +480,6 @@ const ruAuth: Record<string, TranslationEntry> = {
     message: "Регистрация",
     description: "Button label for sign up action",
   },
-  "auth.termsAgreementPrefix": {
-    message: 'Нажимая "Создать аккаунт", я соглашаюсь с условиями beancount.io',
-    description: "Prefix text before terms and privacy links on sign up form",
-  },
   "auth.termsOfUse": {
     message: "Условия использования",
     description: "Link text for terms of use",
@@ -540,6 +532,12 @@ const ruAuth: Record<string, TranslationEntry> = {
   "auth.verifyEmail": {
     message: "Подтвердить Email",
     description: "Button text to verify email with OTP",
+  },
+  "auth.termsAgreement": {
+    message:
+      "Нажимая «{button}», я соглашаюсь с документами beancount.io «{terms}» и «{privacy}».",
+    description:
+      "Sign-up consent with the actual button label and the two linked policy names",
   },
   "auth.verifyYourEmail": {
     message: "Подтвердите ваш email",

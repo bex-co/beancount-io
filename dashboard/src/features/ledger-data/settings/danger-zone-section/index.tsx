@@ -38,6 +38,7 @@ import {
 import { toast } from "sonner";
 import { decodeLedgerId } from "@/common/lib/utils/encode";
 import { useTranslations } from "@/common/hooks/use-translations";
+import { MessageWithSlots } from "@/common/components/message-with-slots";
 import { useErrorMessage } from "@/common/lib/errors/error-message";
 
 export function DangerZoneSection({
@@ -98,6 +99,13 @@ export function DangerZoneSection({
   };
 
   const deleteConfirmMatch = deleteConfirmText === ledger.name;
+  const nameSlot = {
+    "{name}": (
+      <strong>
+        <bdi>{ledger.name}</bdi>
+      </strong>
+    ),
+  };
 
   return (
     <Card className="border-destructive">
@@ -143,18 +151,26 @@ export function DangerZoneSection({
                   <AlertTriangle className="h-4 w-4" />
                   <AlertDescription>
                     <span>
-                      {t("page.settings.deleteLedgerConfirmationPrefix")}{" "}
-                      <strong>{ledger.name}</strong>{" "}
-                      {t("page.settings.deleteLedgerConfirmationSuffix")}
+                      <MessageWithSlots
+                        message={t("page.settings.deleteLedgerConfirmation", {
+                          name: "{name}",
+                        })}
+                        slots={nameSlot}
+                      />
                     </span>
                   </AlertDescription>
                 </Alert>
 
                 <div className="space-y-2">
                   <Label htmlFor="delete-confirm">
-                    {t("page.settings.typeToConfirm")}{" "}
-                    <strong>{ledger.name}</strong>{" "}
-                    {t("page.settings.toConfirm")}
+                    <span>
+                      <MessageWithSlots
+                        message={t("page.settings.deleteLedgerConfirmLabel", {
+                          name: "{name}",
+                        })}
+                        slots={nameSlot}
+                      />
+                    </span>
                   </Label>
                   <Input
                     id="delete-confirm"

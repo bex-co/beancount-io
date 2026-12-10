@@ -158,13 +158,11 @@ const caCollaboration: Record<string, TranslationEntry> = {
     message: "Eliminar col·laborador",
     description: "Dialog title and button text for removing collaborator",
   },
-  "collaboration.removeCollaboratorConfirmationPrefix": {
-    message: "Esteu segur que voleu eliminar",
-    description: "Prefix for remove collaborator confirmation",
-  },
-  "collaboration.removeCollaboratorConfirmationSuffix": {
-    message: "d'aquest llibre? Aquesta acció no es pot desfer.",
-    description: "Suffix for remove collaborator confirmation",
+  "collaboration.removeCollaboratorConfirmation": {
+    message:
+      "Segur que voleu eliminar «{name}» d’aquest llibre major? Aquesta acció no es pot desfer.",
+    description:
+      "Confirmation question with the collaborator's name and a warning that removal is permanent",
   },
   "collaboration.removeCollaboratorNamed": {
     message: "Elimina {name} del llibre major",

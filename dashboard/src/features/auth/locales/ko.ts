@@ -527,9 +527,11 @@ const koAuth: Record<string, TranslationEntry> = {
     message: "이메일 확인",
     description: "Button text to verify email with OTP",
   },
-  "auth.termsAgreementPrefix": {
-    message: '"계정 만들기"를 클릭하면 beancount.io의',
-    description: "Prefix text before terms and privacy links on sign up form",
+  "auth.termsAgreement": {
+    message:
+      "‘{button}’ 버튼을 클릭하면 beancount.io의 {terms} 및 {privacy}에 동의하게 됩니다.",
+    description:
+      "Sign-up consent with the actual button label and the two linked policy names",
   },
   "auth.termsOfUse": {
     message: "이용약관",
@@ -538,10 +540,6 @@ const koAuth: Record<string, TranslationEntry> = {
   "auth.privacyPolicy": {
     message: "개인정보처리방침",
     description: "Link text for privacy policy",
-  },
-  "auth.and": {
-    message: "및",
-    description: "Conjunction between terms and privacy links",
   },
   "auth.oauthSignInToContinue": {
     message: "계속하려면 로그인하세요",

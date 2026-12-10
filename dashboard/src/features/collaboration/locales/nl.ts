@@ -150,13 +150,11 @@ const nlCollaboration: Record<string, TranslationEntry> = {
     message: "Medewerker verwijderen",
     description: "Dialog title and button text for removing collaborator",
   },
-  "collaboration.removeCollaboratorConfirmationPrefix": {
-    message: "Weet je zeker dat je wilt verwijderen",
-    description: "Prefix for remove collaborator confirmation",
-  },
-  "collaboration.removeCollaboratorConfirmationSuffix": {
-    message: "van dit grootboek? Deze actie kan niet ongedaan gemaakt worden.",
-    description: "Suffix for remove collaborator confirmation",
+  "collaboration.removeCollaboratorConfirmation": {
+    message:
+      "Weet je zeker dat je ‘{name}’ uit dit grootboek wilt verwijderen? Je kunt dit niet ongedaan maken.",
+    description:
+      "Confirmation question with the collaborator's name and a warning that removal is permanent",
   },
   "collaboration.removeCollaboratorNamed": {
     message: "{name} uit het grootboek verwijderen",

@@ -150,13 +150,11 @@ const bgCollaboration: Record<string, TranslationEntry> = {
     message: "Премахване на сътрудник",
     description: "Dialog title and button text for removing collaborator",
   },
-  "collaboration.removeCollaboratorConfirmationPrefix": {
-    message: "Сигурни ли сте, че искате да премахнете",
-    description: "Prefix for remove collaborator confirmation",
-  },
-  "collaboration.removeCollaboratorConfirmationSuffix": {
-    message: "от тази книга? Това действие не може да бъде отменено.",
-    description: "Suffix for remove collaborator confirmation",
+  "collaboration.removeCollaboratorConfirmation": {
+    message:
+      "Сигурни ли сте, че искате да премахнете „{name}“ от тази счетоводна книга? Действието е необратимо.",
+    description:
+      "Confirmation question with the collaborator's name and a warning that removal is permanent",
   },
   "collaboration.removeCollaboratorNamed": {
     message: "Премахване на {name} от главната книга",

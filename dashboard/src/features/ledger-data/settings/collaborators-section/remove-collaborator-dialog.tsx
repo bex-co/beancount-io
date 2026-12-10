@@ -11,6 +11,7 @@ import {
 } from "@/common/components/ui/dialog";
 import { usePendingAction } from "@/common/hooks/use-pending-action";
 import { useTranslations } from "@/common/hooks/use-translations";
+import { MessageWithSlots } from "@/common/components/message-with-slots";
 
 export function RemoveCollaboratorDialog({
   name,
@@ -57,11 +58,18 @@ export function RemoveCollaboratorDialog({
         <DialogHeader>
           <DialogTitle>{t("collaboration.removeCollaborator")}</DialogTitle>
           <DialogDescription>
-            {t("collaboration.removeCollaboratorConfirmationPrefix")}{" "}
-            <strong>
-              <bdi>{name}</bdi>
-            </strong>{" "}
-            {t("collaboration.removeCollaboratorConfirmationSuffix")}
+            <MessageWithSlots
+              message={t("collaboration.removeCollaboratorConfirmation", {
+                name: "{name}",
+              })}
+              slots={{
+                "{name}": (
+                  <strong>
+                    <bdi>{name}</bdi>
+                  </strong>
+                ),
+              }}
+            />
           </DialogDescription>
         </DialogHeader>
         {failure && (

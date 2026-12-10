@@ -531,9 +531,11 @@ const enAuth: Record<string, TranslationEntry> = {
     message: "Verify Email",
     description: "Button text to verify email with OTP",
   },
-  "auth.termsAgreementPrefix": {
-    message: 'By clicking "Create account", I agree to beancount.io\'s',
-    description: "Prefix text before terms and privacy links on sign up form",
+  "auth.termsAgreement": {
+    message:
+      "By clicking “{button}”, I agree to beancount.io's {terms} and {privacy}.",
+    description:
+      "Sign-up consent with the actual button label and the two linked policy names",
   },
   "auth.termsOfUse": {
     message: "Terms of Use",
@@ -542,10 +544,6 @@ const enAuth: Record<string, TranslationEntry> = {
   "auth.privacyPolicy": {
     message: "Privacy Policy",
     description: "Link text for privacy policy",
-  },
-  "auth.and": {
-    message: "and",
-    description: "Conjunction between terms and privacy links",
   },
   "auth.oauthSignInToContinue": {
     message: "Sign in to continue",

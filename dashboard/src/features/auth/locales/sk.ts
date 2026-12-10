@@ -8,10 +8,6 @@ const skAuth: Record<string, TranslationEntry> = {
     message: "Už máte účet?",
     description: "Prompt asking if user has existing account",
   },
-  "auth.and": {
-    message: "a",
-    description: "Conjunction between terms and privacy links",
-  },
   "auth.authenticating": {
     message: "Overujem...",
     description: "Message shown during authentication process",
@@ -481,10 +477,6 @@ const skAuth: Record<string, TranslationEntry> = {
     message: "Registrovať",
     description: "Button label for sign up action",
   },
-  "auth.termsAgreementPrefix": {
-    message: 'Kliknutím na "Vytvoriť účet" súhlasím s podmienkami beancount.io',
-    description: "Prefix text before terms and privacy links on sign up form",
-  },
   "auth.termsOfUse": {
     message: "Podmienky používania",
     description: "Link text for terms of use",
@@ -536,6 +528,12 @@ const skAuth: Record<string, TranslationEntry> = {
   "auth.verifyEmail": {
     message: "Overiť e-mail",
     description: "Button text to verify email with OTP",
+  },
+  "auth.termsAgreement": {
+    message:
+      "Kliknutím na „{button}“ súhlasím s dokumentmi beancount.io „{terms}“ a „{privacy}“.",
+    description:
+      "Sign-up consent with the actual button label and the two linked policy names",
   },
   "auth.verifyYourEmail": {
     message: "Overte svoj e-mail",

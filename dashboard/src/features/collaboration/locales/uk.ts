@@ -166,13 +166,11 @@ const ukCollaboration: Record<string, TranslationEntry> = {
     message: "Видалити співробітника",
     description: "Dialog title and button text for removing collaborator",
   },
-  "collaboration.removeCollaboratorConfirmationPrefix": {
-    message: "Ви впевнені, що хочете видалити",
-    description: "Prefix for remove collaborator confirmation",
-  },
-  "collaboration.removeCollaboratorConfirmationSuffix": {
-    message: "з цієї книги? Цю дію неможливо скасувати.",
-    description: "Suffix for remove collaborator confirmation",
+  "collaboration.removeCollaboratorConfirmation": {
+    message:
+      "Ви впевнені, що хочете видалити користувача «{name}» з цієї книги? Цю дію не можна скасувати.",
+    description:
+      "Confirmation question with the collaborator's name and a warning that removal is permanent",
   },
   "collaboration.removeCollaboratorNamed": {
     message: "Видалити {name} з головної книги",

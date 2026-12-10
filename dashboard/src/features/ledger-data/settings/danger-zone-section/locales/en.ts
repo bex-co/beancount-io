@@ -4,9 +4,9 @@ export interface TranslationEntry {
 }
 
 const enDangerZoneSection: Record<string, TranslationEntry> = {
-  "page.settings.deleteLedgerConfirmationSuffix": {
-    message: "and all of its data.",
-    description: "Suffix for delete confirmation message",
+  "page.settings.deleteLedgerConfirmation": {
+    message: "This will permanently delete {name} and all of its data.",
+    description: "Warning in the deletion dialog with the ledger name",
   },
   "page.settings.deleteLedgerDialogDescription": {
     message:
@@ -17,26 +17,19 @@ const enDangerZoneSection: Record<string, TranslationEntry> = {
     message: "Warning",
     description: "Warning alert title",
   },
-  "page.settings.toConfirm": {
-    message: "to confirm",
-    description: "Label suffix for type to confirm",
-  },
   "page.settings.dangerZoneDescription": {
     message: "Irreversible actions that can cause data loss",
     description: "Description for danger zone section",
   },
-  "page.settings.typeToConfirm": {
-    message: "Type",
-    description: "Label prefix for type to confirm",
+  "page.settings.deleteLedgerConfirmLabel": {
+    message: "Type {name} to confirm",
+    description:
+      "Label instructing the reader to type the ledger name to confirm deletion",
   },
   "page.settings.deleteLedgerWarning": {
     message:
       "Deleting a ledger is permanent and cannot be undone. All data, including transactions, documents, and history will be lost.",
     description: "Warning message about ledger deletion consequences",
-  },
-  "page.settings.deleteLedgerConfirmationPrefix": {
-    message: "This will permanently delete",
-    description: "Prefix for delete confirmation message",
   },
 };
 

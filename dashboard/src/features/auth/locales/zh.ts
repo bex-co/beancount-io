@@ -8,10 +8,6 @@ const zhAuth: Record<string, TranslationEntry> = {
     message: "已有账户？",
     description: "Prompt asking if user has existing account",
   },
-  "auth.and": {
-    message: "和",
-    description: "Conjunction between terms and privacy links",
-  },
   "auth.authenticating": {
     message: "验证中...",
     description: "Message shown during authentication process",
@@ -471,10 +467,6 @@ const zhAuth: Record<string, TranslationEntry> = {
     message: "注册",
     description: "Button label for sign up action",
   },
-  "auth.termsAgreementPrefix": {
-    message: '点击"创建账户"即表示我同意 beancount.io 的',
-    description: "Prefix text before terms and privacy links on sign up form",
-  },
   "auth.termsOfUse": {
     message: "使用条款",
     description: "Link text for terms of use",
@@ -524,6 +516,11 @@ const zhAuth: Record<string, TranslationEntry> = {
   "auth.verifyEmail": {
     message: "验证邮箱",
     description: "Button text to verify email with OTP",
+  },
+  "auth.termsAgreement": {
+    message: "点击“{button}”即表示你同意 beancount.io 的{terms}和{privacy}。",
+    description:
+      "Sign-up consent with the actual button label and the two linked policy names",
   },
   "auth.verifyYourEmail": {
     message: "验证你的邮箱",

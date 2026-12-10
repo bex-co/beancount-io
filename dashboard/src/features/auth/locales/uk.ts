@@ -8,10 +8,6 @@ const ukAuth: Record<string, TranslationEntry> = {
     message: "Вже маєте обліковий запис?",
     description: "Prompt asking if user has existing account",
   },
-  "auth.and": {
-    message: "та",
-    description: "Conjunction between terms and privacy links",
-  },
   "auth.authenticating": {
     message: "Автентифікація...",
     description: "Message shown during authentication process",
@@ -482,11 +478,6 @@ const ukAuth: Record<string, TranslationEntry> = {
     message: "Реєстрація",
     description: "Button label for sign up action",
   },
-  "auth.termsAgreementPrefix": {
-    message:
-      'Натискаючи "Створити обліковий запис", я погоджуюсь з умовами beancount.io',
-    description: "Prefix text before terms and privacy links on sign up form",
-  },
   "auth.termsOfUse": {
     message: "Умови використання",
     description: "Link text for terms of use",
@@ -538,6 +529,12 @@ const ukAuth: Record<string, TranslationEntry> = {
   "auth.verifyEmail": {
     message: "Підтвердити електронну пошту",
     description: "Button text to verify email with OTP",
+  },
+  "auth.termsAgreement": {
+    message:
+      "Натискаючи «{button}», я погоджуюся з документами beancount.io «{terms}» і «{privacy}».",
+    description:
+      "Sign-up consent with the actual button label and the two linked policy names",
   },
   "auth.verifyYourEmail": {
     message: "Підтвердіть вашу електронну пошту",

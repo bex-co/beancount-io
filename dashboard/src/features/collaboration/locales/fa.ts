@@ -149,13 +149,11 @@ const faCollaboration: Record<string, TranslationEntry> = {
     message: "حذف همکار",
     description: "Dialog title and button text for removing collaborator",
   },
-  "collaboration.removeCollaboratorConfirmationPrefix": {
-    message: "آیا مطمئن هستید که می‌خواهید",
-    description: "Prefix for remove collaborator confirmation",
-  },
-  "collaboration.removeCollaboratorConfirmationSuffix": {
-    message: "را از این دفتر حذف کنید؟ این عمل قابل بازگشت نیست.",
-    description: "Suffix for remove collaborator confirmation",
+  "collaboration.removeCollaboratorConfirmation": {
+    message:
+      "آیا مطمئنید که می‌خواهید «{name}» را از این دفتر حذف کنید؟ این کار قابل بازگشت نیست.",
+    description:
+      "Confirmation question with the collaborator's name and a warning that removal is permanent",
   },
   "collaboration.removeCollaboratorNamed": {
     message: "حذف دسترسی {name} به دفتر کل",

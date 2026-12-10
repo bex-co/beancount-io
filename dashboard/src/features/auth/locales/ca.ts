@@ -8,10 +8,6 @@ const caAuth: Record<string, TranslationEntry> = {
     message: "Ja teniu un compte?",
     description: "Prompt asking if user has existing account",
   },
-  "auth.and": {
-    message: "i",
-    description: "Conjunction between terms and privacy links",
-  },
   "auth.authenticating": {
     message: "Autenticant...",
     description: "Message shown during authentication process",
@@ -487,10 +483,6 @@ const caAuth: Record<string, TranslationEntry> = {
     message: "Registrar-se",
     description: "Button label for sign up action",
   },
-  "auth.termsAgreementPrefix": {
-    message: 'En fer clic a "Crear compte", accepto de beancount.io',
-    description: "Prefix text before terms and privacy links on sign up form",
-  },
   "auth.termsOfUse": {
     message: "Termes d'ús",
     description: "Link text for terms of use",
@@ -542,6 +534,12 @@ const caAuth: Record<string, TranslationEntry> = {
   "auth.verifyEmail": {
     message: "Verificar correu electrònic",
     description: "Button text to verify email with OTP",
+  },
+  "auth.termsAgreement": {
+    message:
+      "En prémer «{button}», accepto «{terms}» i «{privacy}» de beancount.io.",
+    description:
+      "Sign-up consent with the actual button label and the two linked policy names",
   },
   "auth.verifyYourEmail": {
     message: "Verifica el vostre correu electrònic",

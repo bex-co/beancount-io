@@ -150,14 +150,11 @@ const deCollaboration: Record<string, TranslationEntry> = {
     message: "Mitarbeiter entfernen",
     description: "Dialog title and button text for removing collaborator",
   },
-  "collaboration.removeCollaboratorConfirmationPrefix": {
-    message: "Sind Sie sicher, dass Sie",
-    description: "Prefix for remove collaborator confirmation",
-  },
-  "collaboration.removeCollaboratorConfirmationSuffix": {
+  "collaboration.removeCollaboratorConfirmation": {
     message:
-      "aus diesem Hauptbuch entfernen möchten? Diese Aktion kann nicht rückgängig gemacht werden.",
-    description: "Suffix for remove collaborator confirmation",
+      "Möchten Sie „{name}“ wirklich aus diesem Hauptbuch entfernen? Dieser Vorgang kann nicht rückgängig gemacht werden.",
+    description:
+      "Confirmation question with the collaborator's name and a warning that removal is permanent",
   },
   "collaboration.removeCollaboratorNamed": {
     message: "{name} aus dem Hauptbuch entfernen",

@@ -9,6 +9,8 @@ import { Label } from "@/common/components/ui/label";
 import { PasswordInput } from "@/features/auth/components/password-input";
 import { Alert, AlertDescription } from "@/common/components/ui/alert";
 import { useTranslations } from "@/common/hooks/use-translations";
+import { MessageWithSlots } from "@/common/components/message-with-slots";
+import { legalPageUrl } from "@/common/lib/docs-url";
 import { ScriptRequiredNotice } from "@/common/components/script-required-notice";
 import { useHydrated } from "@/common/hooks/use-hydrated";
 import type { RegisterFormData } from "@/features/auth/hooks/use-register-form";
@@ -45,7 +47,8 @@ export function RegisterForm({
   onSignInClick,
   showLegalLinks = true,
 }: RegisterFormProps) {
-  const { t } = useTranslations();
+  const { t, i18n } = useTranslations();
+  const createAccountLabel = t("auth.createAccount");
 
   const registerSchema = useMemo(
     () =>
@@ -324,30 +327,40 @@ export function RegisterForm({
       >
         {isSubmitting || isLoading
           ? t("auth.creatingAccount")
-          : t("auth.createAccount")}
+          : createAccountLabel}
       </Button>
 
       {showLegalLinks && (
         <p className="text-xs text-muted-foreground text-left">
-          {t("auth.termsAgreementPrefix")}{" "}
-          <a
-            href="https://beancount.io/terms-of-service"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-primary hover:text-primary/80 transition-colors underline"
-          >
-            {t("auth.termsOfUse")}
-          </a>{" "}
-          {t("auth.and")}{" "}
-          <a
-            href="https://beancount.io/privacy-policy"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-primary hover:text-primary/80 transition-colors underline"
-          >
-            {t("auth.privacyPolicy")}
-          </a>
-          .
+          <MessageWithSlots
+            message={t("auth.termsAgreement", {
+              button: createAccountLabel,
+              terms: "{terms}",
+              privacy: "{privacy}",
+            })}
+            slots={{
+              "{terms}": (
+                <a
+                  href={legalPageUrl(i18n.language, "terms-of-service")}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-primary hover:text-primary/80 transition-colors underline"
+                >
+                  {t("auth.termsOfUse")}
+                </a>
+              ),
+              "{privacy}": (
+                <a
+                  href={legalPageUrl(i18n.language, "privacy-policy")}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-primary hover:text-primary/80 transition-colors underline"
+                >
+                  {t("auth.privacyPolicy")}
+                </a>
+              ),
+            }}
+          />
         </p>
       )}
 

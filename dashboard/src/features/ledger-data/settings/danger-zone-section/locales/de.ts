@@ -4,9 +4,10 @@ export interface TranslationEntry {
 }
 
 const deDangerZoneSection: Record<string, TranslationEntry> = {
-  "page.settings.deleteLedgerConfirmationSuffix": {
-    message: "und alle zugehörigen Daten.",
-    description: "Suffix for delete confirmation message",
+  "page.settings.deleteLedgerConfirmation": {
+    message:
+      "Dadurch werden {name} und alle zugehörigen Daten dauerhaft gelöscht.",
+    description: "Warning in the deletion dialog with the ledger name",
   },
   "page.settings.deleteLedgerDialogDescription": {
     message:
@@ -17,26 +18,19 @@ const deDangerZoneSection: Record<string, TranslationEntry> = {
     message: "Warnung",
     description: "Warning alert title",
   },
-  "page.settings.toConfirm": {
-    message: "zur Bestätigung",
-    description: "Label suffix for type to confirm",
-  },
   "page.settings.dangerZoneDescription": {
     message: "Unwiderrufliche Aktionen, die zu Datenverlust führen können",
     description: "Description for danger zone section",
   },
-  "page.settings.typeToConfirm": {
-    message: "Eingeben",
-    description: "Label prefix for type to confirm",
+  "page.settings.deleteLedgerConfirmLabel": {
+    message: "Geben Sie zur Bestätigung „{name}“ ein",
+    description:
+      "Label instructing the reader to type the ledger name to confirm deletion",
   },
   "page.settings.deleteLedgerWarning": {
     message:
       "Das Löschen eines Hauptbuchs ist dauerhaft und kann nicht rückgängig gemacht werden. Alle Daten, einschließlich Transaktionen, Dokumente und Verlauf, gehen verloren.",
     description: "Warning message about ledger deletion consequences",
-  },
-  "page.settings.deleteLedgerConfirmationPrefix": {
-    message: "Dies wird dauerhaft löschen",
-    description: "Prefix for delete confirmation message",
   },
 };
 

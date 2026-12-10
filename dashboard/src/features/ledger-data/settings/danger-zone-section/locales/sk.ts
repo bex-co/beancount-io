@@ -4,9 +4,9 @@ export interface TranslationEntry {
 }
 
 const skDangerZoneSection: Record<string, TranslationEntry> = {
-  "page.settings.deleteLedgerConfirmationSuffix": {
-    message: "a všetky jej údaje.",
-    description: "Suffix for delete confirmation message",
+  "page.settings.deleteLedgerConfirmation": {
+    message: "Účtovná kniha „{name}“ a všetky jej údaje sa natrvalo odstránia.",
+    description: "Warning in the deletion dialog with the ledger name",
   },
   "page.settings.deleteLedgerDialogDescription": {
     message:
@@ -17,26 +17,19 @@ const skDangerZoneSection: Record<string, TranslationEntry> = {
     message: "Upozornenie",
     description: "Warning alert title",
   },
-  "page.settings.toConfirm": {
-    message: "na potvrdenie",
-    description: "Label suffix for type to confirm",
-  },
   "page.settings.dangerZoneDescription": {
     message: "Nezvratné akcie, ktoré môžu spôsobiť stratu dát",
     description: "Description for danger zone section",
   },
-  "page.settings.typeToConfirm": {
-    message: "Napíšte",
-    description: "Label prefix for type to confirm",
+  "page.settings.deleteLedgerConfirmLabel": {
+    message: "Potvrďte zadaním názvu „{name}“",
+    description:
+      "Label instructing the reader to type the ledger name to confirm deletion",
   },
   "page.settings.deleteLedgerWarning": {
     message:
       "Vymazanie knihy je trvalé a nie je možné ho vrátiť späť. Všetky údaje vrátane transakcií, dokumentov a histórie budú stratené.",
     description: "Warning message about ledger deletion consequences",
-  },
-  "page.settings.deleteLedgerConfirmationPrefix": {
-    message: "Týmto trvalo vymažete",
-    description: "Prefix for delete confirmation message",
   },
 };
 

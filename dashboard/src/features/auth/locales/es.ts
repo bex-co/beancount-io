@@ -8,10 +8,6 @@ const esAuth: Record<string, TranslationEntry> = {
     message: "¿Ya tienes una cuenta?",
     description: "Prompt asking if user has existing account",
   },
-  "auth.and": {
-    message: "y",
-    description: "Conjunction between terms and privacy links",
-  },
   "auth.authenticating": {
     message: "Autenticando...",
     description: "Message shown during authentication process",
@@ -486,11 +482,6 @@ const esAuth: Record<string, TranslationEntry> = {
     message: "Registrarse",
     description: "Button label for sign up action",
   },
-  "auth.termsAgreementPrefix": {
-    message:
-      'Al hacer clic en "Crear cuenta", acepto los términos de beancount.io',
-    description: "Prefix text before terms and privacy links on sign up form",
-  },
   "auth.termsOfUse": {
     message: "Términos de uso",
     description: "Link text for terms of use",
@@ -543,6 +534,12 @@ const esAuth: Record<string, TranslationEntry> = {
   "auth.verifyEmail": {
     message: "Verificar correo electrónico",
     description: "Button text to verify email with OTP",
+  },
+  "auth.termsAgreement": {
+    message:
+      "Al hacer clic en «{button}», acepto los {terms} y la {privacy} de beancount.io.",
+    description:
+      "Sign-up consent with the actual button label and the two linked policy names",
   },
   "auth.verifyYourEmail": {
     message: "Verifica tu correo electrónico",

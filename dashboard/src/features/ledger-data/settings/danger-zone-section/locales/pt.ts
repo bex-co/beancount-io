@@ -4,9 +4,10 @@ export interface TranslationEntry {
 }
 
 const ptDangerZoneSection: Record<string, TranslationEntry> = {
-  "page.settings.deleteLedgerConfirmationSuffix": {
-    message: "e todos os seus dados.",
-    description: "Suffix for delete confirmation message",
+  "page.settings.deleteLedgerConfirmation": {
+    message:
+      "Esta ação excluirá permanentemente “{name}” e todos os dados associados.",
+    description: "Warning in the deletion dialog with the ledger name",
   },
   "page.settings.deleteLedgerDialogDescription": {
     message:
@@ -17,26 +18,19 @@ const ptDangerZoneSection: Record<string, TranslationEntry> = {
     message: "Aviso",
     description: "Warning alert title",
   },
-  "page.settings.toConfirm": {
-    message: "para confirmar",
-    description: "Label suffix for type to confirm",
-  },
   "page.settings.dangerZoneDescription": {
     message: "Ações irreversíveis que podem causar perda de dados",
     description: "Description for danger zone section",
   },
-  "page.settings.typeToConfirm": {
-    message: "Digite",
-    description: "Label prefix for type to confirm",
+  "page.settings.deleteLedgerConfirmLabel": {
+    message: "Digite “{name}” para confirmar",
+    description:
+      "Label instructing the reader to type the ledger name to confirm deletion",
   },
   "page.settings.deleteLedgerWarning": {
     message:
       "Excluir um livro-razão é permanente e não pode ser desfeito. Todos os dados, incluindo transações, documentos e histórico serão perdidos.",
     description: "Warning message about ledger deletion consequences",
-  },
-  "page.settings.deleteLedgerConfirmationPrefix": {
-    message: "Isso excluirá permanentemente",
-    description: "Prefix for delete confirmation message",
   },
 };
 

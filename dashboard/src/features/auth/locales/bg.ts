@@ -8,10 +8,6 @@ const bgAuth: Record<string, TranslationEntry> = {
     message: "Вече имате профил?",
     description: "Prompt asking if user has existing account",
   },
-  "auth.and": {
-    message: "и",
-    description: "Conjunction between terms and privacy links",
-  },
   "auth.authenticating": {
     message: "Удостоверяване...",
     description: "Message shown during authentication process",
@@ -482,11 +478,6 @@ const bgAuth: Record<string, TranslationEntry> = {
     message: "Регистрация",
     description: "Button label for sign up action",
   },
-  "auth.termsAgreementPrefix": {
-    message:
-      'С натискане на "Създаване на профил" се съгласявам с beancount.io',
-    description: "Prefix text before terms and privacy links on sign up form",
-  },
   "auth.termsOfUse": {
     message: "Условия за ползване",
     description: "Link text for terms of use",
@@ -537,6 +528,12 @@ const bgAuth: Record<string, TranslationEntry> = {
   "auth.verifyEmail": {
     message: "Потвърдете Имейл",
     description: "Button text to verify email with OTP",
+  },
+  "auth.termsAgreement": {
+    message:
+      "С натискане на „{button}“ се съгласявам с документите на beancount.io „{terms}“ и „{privacy}“.",
+    description:
+      "Sign-up consent with the actual button label and the two linked policy names",
   },
   "auth.verifyYourEmail": {
     message: "Потвърдете вашия имейл",

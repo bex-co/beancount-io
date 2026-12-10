@@ -158,13 +158,11 @@ const frCollaboration: Record<string, TranslationEntry> = {
     message: "Retirer le collaborateur",
     description: "Dialog title and button text for removing collaborator",
   },
-  "collaboration.removeCollaboratorConfirmationPrefix": {
-    message: "Êtes-vous sûr de vouloir retirer",
-    description: "Prefix for remove collaborator confirmation",
-  },
-  "collaboration.removeCollaboratorConfirmationSuffix": {
-    message: "de ce grand livre ? Cette action ne peut pas être annulée.",
-    description: "Suffix for remove collaborator confirmation",
+  "collaboration.removeCollaboratorConfirmation": {
+    message:
+      "Voulez-vous vraiment retirer « {name} » de ce registre ? Cette action est irréversible.",
+    description:
+      "Confirmation question with the collaborator's name and a warning that removal is permanent",
   },
   "collaboration.removeCollaboratorNamed": {
     message: "Retirer {name} du registre",
