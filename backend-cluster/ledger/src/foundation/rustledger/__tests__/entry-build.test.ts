@@ -957,3 +957,105 @@ describe("entryInputToText — the ledger's currency-column", () => {
     expect(posting.indexOf("USD")).toBe(199);
   });
 });
+
+/**
+ * w31-routine/424: Fava's `insert_entry` indents a new entry's metadata and
+ * postings the ledger's `indent` deep; every write was 2 deep. The expected
+ * text is Fava 1.31's `to_string(entry, 50, 4)` of the same entries, with the
+ * `"\n"` `format_entries` adds. Posting metadata stays 4 deep, as stock's
+ * printer writes it.
+ */
+describe("entryInputToText — the ledger's indent", () => {
+  const transaction: LedgerEntryInput = {
+    type: "transaction",
+    entry: {
+      date: "2026-09-03",
+      flag: "*",
+      payee: "qa-20261209 indent",
+      narration: "probe",
+      tags: ["qa-indent"],
+      meta: { ref: "qa-20261209" },
+      postings: [
+        {
+          account: "Assets:Cash",
+          units: { number: "-1.25", currency: "USD" },
+          meta: { memo: "posting meta" },
+        },
+        {
+          account: "Expenses:Food:Groceries",
+          units: { number: "1.25", currency: "USD" },
+        },
+      ],
+    },
+  };
+  const balance: LedgerEntryInput = {
+    type: "balance",
+    entry: {
+      date: "2026-09-04",
+      account: "Assets:Checking",
+      amount: { number: "1000.00", currency: "USD" },
+      meta: { source: "bank" },
+    },
+  };
+  const note: LedgerEntryInput = {
+    type: "note",
+    entry: {
+      date: "2026-09-05",
+      account: "Assets:Checking",
+      content: "called the bank",
+      meta: { who: "me" },
+    },
+  };
+
+  it("indents entry metadata and postings, not posting metadata", () => {
+    expect(entryInputToText(transaction, 50, 4)).toBe(
+      '2026-09-03 * "qa-20261209 indent" "probe" #qa-indent\n' +
+        '    ref: "qa-20261209"\n' +
+        "    Assets:Cash                            -1.25 USD\n" +
+        '    memo: "posting meta"\n' +
+        "    Expenses:Food:Groceries                 1.25 USD\n\n",
+    );
+    expect(entryInputToText(balance, 50, 4)).toBe(
+      "2026-09-04 balance Assets:Checking       1000.00 USD\n" +
+        '    source: "bank"\n\n',
+    );
+    expect(entryInputToText(note, 50, 4)).toBe(
+      '2026-09-05 note Assets:Checking "called the bank"\n' +
+        '    who: "me"\n\n',
+    );
+    for (const entry of [transaction, balance, note]) {
+      const files = { "main.bean": entryInputToText(entry, 50, 4) };
+      expect(stockSyntaxErrors(files, "main.bean")).toEqual([]);
+    }
+  });
+
+  it("writes Fava's 2 when the ledger sets none, 0 or a negative indent", () => {
+    // Stock's printer reads an empty prefix as its own two spaces.
+    const two = entryInputToText(transaction, 50);
+    expect(two).toBe(
+      '2026-09-03 * "qa-20261209 indent" "probe" #qa-indent\n' +
+        '  ref: "qa-20261209"\n' +
+        "  Assets:Cash                              -1.25 USD\n" +
+        '    memo: "posting meta"\n' +
+        "  Expenses:Food:Groceries                   1.25 USD\n\n",
+    );
+    for (const indent of [2, 0, -1]) {
+      expect(entryInputToText(transaction, 50, indent)).toBe(two);
+    }
+    for (const { name, input: entry } of cases) {
+      expect(entryInputToText(entry, undefined, 2)).toBe(goldenText[name]);
+    }
+  });
+
+  it("writes one space for an indent of 1, as Fava does", () => {
+    expect(entryInputToText(note, 50, 1)).toBe(
+      '2026-09-05 note Assets:Checking "called the bank"\n' + ' who: "me"\n\n',
+    );
+  });
+
+  it("indents at most 200 deep", () => {
+    const deep = entryInputToText(note, 50, 1_000_000_000);
+    expect(deep).toBe(entryInputToText(note, 50, 200));
+    expect(deep.split("\n")[1]).toBe(`${" ".repeat(200)}who: "me"`);
+  });
+});

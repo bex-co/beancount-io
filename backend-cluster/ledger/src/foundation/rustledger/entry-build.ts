@@ -18,13 +18,14 @@ import { BadUserInputError } from "@/shared/errors";
  * per directive. `to_string` in turn runs beancount's `EntryPrinter`
  * (`beancount.parser.printer.format_entry`, prefix `"  "`) and then
  * `fava.core.misc.align` to currency column 61, with a trailing per-line
- * rstrip. A ledger that sets Fava's `currency-column` is aligned to that
- * column instead, as Fava's own `insert_entry` does (see `entryInputToText`).
+ * rstrip. A ledger that sets Fava's `currency-column` or `indent` is aligned
+ * to that column and indented that deep instead, as Fava's own `insert_entry`
+ * does (see `entryInputToText`).
  *
  * Rather than re-port that printer + align pipeline, this module maps the input
  * onto the equivalent rustledger `DirectiveJson` shape and delegates the render
  * to the sibling, golden-validated `directiveToText` (which is a faithful port
- * of `to_string(entry, _indent=2)`), then appends the single `"\n"` that
+ * of `to_string(entry, currency_column, indent)`), then appends the single `"\n"` that
  * `format_entries` adds after each entry. The result is byte-identical to
  * `format_entries([directive])` for one directive — verified in the test against
  * golden output captured from the real Python `fava.file.format_entries`.
@@ -364,14 +365,20 @@ function toDirective(input: LedgerEntryInput): DirectiveJson {
  * `insert_entry` aligns a new entry to. The Python service always wrote 61;
  * with it decommissioned, a ledger that sets the option gets its own column
  * here as in the dashboard's editor (w3-routine/691). Absent, it is 61.
+ *
+ * `indent` is the ledger's Fava `indent`, the depth `insert_entry` writes an
+ * entry's metadata and postings at; posting metadata stays 4 deep, as stock's
+ * printer writes it (w31-routine/424). Absent, it is 2.
  */
 export function entryInputToText(
   input: LedgerEntryInput,
   currencyColumn?: number,
+  indent?: number,
 ): string {
   // The caller's meta values are strings by contract: written as given.
   return `${directiveToText(toDirective(input), {
     literalStringMeta: true,
     currencyColumn,
+    indent,
   })}\n`;
 }

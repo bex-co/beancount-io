@@ -440,18 +440,20 @@ export function setEntriesHandler(router: Router): void {
       const { data } = servicesForRequest(ctx);
       const ledgerId = ledgerIdOf(ctx);
       // Fava's insert_entry aligns a new entry to the ledger's
-      // `currency-column`, as the editor does (w3-routine/691).
-      const { currency_column: currencyColumn } = await data.getFavaOptions({
-        ledgerId,
-        userId: undefined,
-      });
+      // `currency-column`, as the editor does (w3-routine/691), and indents
+      // it the ledger's `indent` deep (w31-routine/424).
+      const { currency_column: currencyColumn, indent } =
+        await data.getFavaOptions({
+          ledgerId,
+          userId: undefined,
+        });
 
       // Build each entry's text (Python: build_directive → 400 "entry {idx}: {e}")
       const byFile = new Map<string, { index: number; text: string }[]>();
       rows.forEach((row, idx) => {
         let text: string;
         try {
-          text = entryInputToText(toEngineInput(row), currencyColumn);
+          text = entryInputToText(toEngineInput(row), currencyColumn, indent);
         } catch (err) {
           throw new BadUserInputError(
             `entry ${idx}: ${(err as Error).message}`,

@@ -18,8 +18,10 @@ const fromB64 = (text: string) => Buffer.from(text, "base64").toString("utf8");
 let repo = new Map<string, string>();
 // The first line each returned range starts on, per write.
 let located: string[][] = [];
-// The committed ledger's `currency-column`, and the ledgers it was read for.
+// The committed ledger's `currency-column` and `indent`, and the ledgers they
+// were read for.
 let currencyColumn = 61;
+let indent = 2;
 let optionReads: string[] = [];
 
 jest.mock("@/server/auth", () => ({
@@ -57,7 +59,7 @@ jest.mock("../service-context", () => ({
     data: {
       getFavaOptions: async ({ ledgerId }: { ledgerId: string }) => {
         optionReads.push(ledgerId);
-        return { currency_column: currencyColumn };
+        return { currency_column: currencyColumn, indent };
       },
       getErrors: async () => [],
       checkProjectedErrors: async () => [],
@@ -121,6 +123,7 @@ describe("bulk entries append the way Fava does", () => {
     repo = new Map([["main.bean", MAIN]]);
     located = [];
     currencyColumn = 61;
+    indent = 2;
     optionReads = [];
   });
 
@@ -261,5 +264,95 @@ describe("bulk entries append the way Fava does", () => {
       "  Expenses:Food                            12.50 USD\n",
     );
     expect(repo.get("main.bean")).toBe(MAIN);
+  });
+
+  // w31-routine/424: every structured write indented 2 deep, so a ledger
+  // that sets `indent 4` mixed two indents. Fava's insert_entry indents to
+  // the ledger's option; the text below is Fava 1.31's `to_string(entry, 50,
+  // 4)`, posting metadata 4 deep as stock's printer writes it.
+  const indented = [
+    {
+      type: "transaction",
+      item: {
+        date: "2026-09-03",
+        flag: "*",
+        payee: "qa-20261209 indent",
+        narration: "probe",
+        tags: ["qa-indent"],
+        meta: { ref: "qa-20261209" },
+        postings: [
+          {
+            account: "Assets:Cash",
+            units: { number: "-1.25", currency: "USD" },
+            meta: { memo: "posting meta" },
+          },
+          {
+            account: "Expenses:Food:Groceries",
+            units: { number: "1.25", currency: "USD" },
+          },
+        ],
+      },
+    },
+    {
+      type: "balance",
+      item: {
+        date: "2026-09-04",
+        account: "Assets:Checking",
+        amount: { number: "1000.00", currency: "USD" },
+        meta: { source: "bank" },
+      },
+    },
+    {
+      type: "note",
+      item: {
+        date: "2026-09-05",
+        account: "Assets:Checking",
+        comment: "called the bank",
+        meta: { who: "me" },
+      },
+    },
+  ];
+  const favaIndented =
+    '2026-09-03 * "qa-20261209 indent" "probe" #qa-indent\n' +
+    '    ref: "qa-20261209"\n' +
+    "    Assets:Cash                            -1.25 USD\n" +
+    '    memo: "posting meta"\n' +
+    "    Expenses:Food:Groceries                 1.25 USD\n" +
+    "\n" +
+    "2026-09-04 balance Assets:Checking       1000.00 USD\n" +
+    '    source: "bank"\n' +
+    "\n" +
+    '2026-09-05 note Assets:Checking "called the bank"\n' +
+    '    who: "me"\n';
+
+  it("indents a written entry to the ledger's indent", async () => {
+    currencyColumn = 50;
+    indent = 4;
+    await add(indented);
+    expect(repo.get("main.bean")).toBe(`${MAIN}\n${favaIndented}`);
+  });
+
+  it("previews a dry run at the ledger's indent too", async () => {
+    currencyColumn = 50;
+    indent = 4;
+    const body = await add(indented, { dryRun: true });
+    expect(body.data.preview).toEqual([
+      { path: "main.bean", text: favaIndented },
+    ]);
+    expect(repo.get("main.bean")).toBe(MAIN);
+  });
+
+  it("keeps 2 spaces on a ledger whose indent is 0 or negative", async () => {
+    for (const value of [0, -1]) {
+      repo = new Map([["main.bean", MAIN]]);
+      indent = value;
+      await add([groceries]);
+      expect(repo.get("main.bean")).toBe(
+        `${MAIN}\n` +
+          '2026-11-27 * "Grocer" "Weekly shop"\n' +
+          "  Expenses:Food                                       12.50 USD\n" +
+          "  Assets:Cash                                        -12.50 USD\n",
+      );
+    }
   });
 });

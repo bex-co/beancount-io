@@ -661,7 +661,12 @@ const DEFAULT_CURRENCY_COLUMN = 61;
  * per posting in the shared service.
  */
 const MAX_CURRENCY_COLUMN = 200;
-const INDENT = "  ";
+/** Fava's default `indent`, for a ledger that sets none. */
+const DEFAULT_INDENT = 2;
+/** The deepest `indent` honored, for the reason the column is capped. */
+const MAX_INDENT = 200;
+/** Stock's printer writes posting metadata 4 deep, whatever the indent. */
+const POSTING_META_INDENT = "    ";
 const META_IGNORE = new Set(["filename", "lineno"]);
 // Matches `fava.core.misc.ALIGN_RE`.
 const ALIGN_RE = withStockLines(
@@ -727,6 +732,25 @@ export interface DirectiveTextOptions {
    * one (w3-routine/691). 61, Fava's default, when absent; at most 200.
    */
   readonly currencyColumn?: number;
+  /**
+   * How many spaces deep an entry's metadata and postings go: the ledger's
+   * Fava `indent` for a written entry, as Fava's `insert_entry` indents one
+   * (w31-routine/424). 2, Fava's default, when absent; at most 200.
+   */
+  readonly indent?: number;
+}
+
+/**
+ * The prefix of an entry's metadata and posting lines: Fava's
+ * `prefix=" " * indent`, which stock's `EntryPrinter` replaces with two spaces
+ * when it is empty (`prefix or "  "`), so an `indent` below 1 writes 2.
+ */
+function indentPrefix(indent: number | undefined): string {
+  const depth =
+    indent === undefined || indent < 1
+      ? DEFAULT_INDENT
+      : Math.min(indent, MAX_INDENT);
+  return " ".repeat(depth);
 }
 
 /** Port of beancount `EntryPrinter.write_metadata` (excluding filename/lineno/dunder). */
@@ -860,6 +884,7 @@ function tagsLinksSuffix(tags: string[], links: string[]): string {
 function renderTransaction(
   directive: Extract<DirectiveJson, { type: "transaction" }>,
   options: DirectiveTextOptions,
+  prefix: string,
 ): string {
   const header: string[] = [];
   const payee =
@@ -876,7 +901,7 @@ function renderTransaction(
   if (suffix) header.push(suffix);
 
   let out = `${directive.date} ${directive.flag} ${header.join(" ")}\n`;
-  out += renderMetadata(directive.meta, INDENT, options);
+  out += renderMetadata(directive.meta, prefix, options);
 
   const accounts = directive.postings.map((posting) => {
     const flag = posting.flag ? `${posting.flag} ` : "";
@@ -896,37 +921,40 @@ function renderTransaction(
     // No tags/links suffix: beancount postings have no tag slot, and the
     // render-side extension that faked one committed stock-invalid bytes
     // (w23-routine/171) — typed inputs refuse them in toDirective instead.
-    const line = `${INDENT}${padEnd(accounts[index], widthAccount)}  ${padEnd(
+    const line = `${prefix}${padEnd(accounts[index], widthAccount)}  ${padEnd(
       aligned[index],
       widthPosition,
     )}`;
     out += `${line.replace(/\s+$/, "")}\n`;
-    out += renderMetadata(posting.meta, "    ", options);
+    out += renderMetadata(posting.meta, POSTING_META_INDENT, options);
   });
   return out;
 }
 
 /**
- * Per-directive plaintext — parity for `fava.beans.str.to_string(entry, _indent=2)`
- * (a beancount `EntryPrinter` render + `fava.core.misc.align` to
- * `options.currencyColumn`, 61 by default, with trailing whitespace stripped
- * per line). See PARITY NOTES on number formatting.
+ * Per-directive plaintext — parity for
+ * `fava.beans.str.to_string(entry, currency_column, indent)` (a beancount
+ * `EntryPrinter` render indented `options.indent` deep, 2 by default, +
+ * `fava.core.misc.align` to `options.currencyColumn`, 61 by default, with
+ * trailing whitespace stripped per line). See PARITY NOTES on number
+ * formatting.
  */
 export function directiveToText(
   directive: DirectiveJson,
   options: DirectiveTextOptions = {},
 ): string {
+  const prefix = indentPrefix(options.indent);
   let raw: string;
   switch (directive.type) {
     case "transaction":
-      raw = renderTransaction(directive, options);
+      raw = renderTransaction(directive, options, prefix);
       break;
     case "balance": {
       const account = padEnd(directive.account, 47);
       const tolerance = directive.tolerance ? `~ ${directive.tolerance} ` : "";
       raw =
         `${directive.date} balance ${account} ${directive.amount.number} ${tolerance}${directive.amount.currency}\n` +
-        renderMetadata(directive.meta, INDENT, options);
+        renderMetadata(directive.meta, prefix, options);
       break;
     }
     case "open": {
@@ -939,23 +967,23 @@ export function directiveToText(
           "",
         ) +
         "\n" +
-        renderMetadata(directive.meta, INDENT, options);
+        renderMetadata(directive.meta, prefix, options);
       break;
     }
     case "close":
       raw =
         `${directive.date} close ${directive.account}\n` +
-        renderMetadata(directive.meta, INDENT, options);
+        renderMetadata(directive.meta, prefix, options);
       break;
     case "commodity":
       raw =
         `${directive.date} commodity ${directive.currency}\n` +
-        renderMetadata(directive.meta, INDENT, options);
+        renderMetadata(directive.meta, prefix, options);
       break;
     case "pad":
       raw =
         `${directive.date} pad ${directive.account} ${directive.source_account}\n` +
-        renderMetadata(directive.meta, INDENT, options);
+        renderMetadata(directive.meta, prefix, options);
       break;
     case "note": {
       const { tags = [], links = [] } = directive as SourceSyntax;
@@ -964,7 +992,7 @@ export function directiveToText(
         `${directive.date} note ${directive.account} "${escapeString(
           directive.comment,
         )}"${suffix ? ` ${suffix}` : ""}\n` +
-        renderMetadata(directive.meta, INDENT, options);
+        renderMetadata(directive.meta, prefix, options);
       break;
     }
     case "document": {
@@ -975,7 +1003,7 @@ export function directiveToText(
         `${directive.date} document ${directive.account} "${escapeString(
           directive.path,
         )}"${suffix ? ` ${suffix}` : ""}\n` +
-        renderMetadata(directive.meta, INDENT, options);
+        renderMetadata(directive.meta, prefix, options);
       break;
     }
     case "price": {
@@ -984,7 +1012,7 @@ export function directiveToText(
       const paddedAmount = amount.length >= 22 ? amount : amount.padStart(22);
       raw =
         `${directive.date} price ${currency} ${paddedAmount}\n` +
-        renderMetadata(directive.meta, INDENT, options);
+        renderMetadata(directive.meta, prefix, options);
       break;
     }
     case "event":
@@ -992,14 +1020,14 @@ export function directiveToText(
         `${directive.date} event "${escapeString(
           directive.event_type,
         )}" "${escapeString(directive.value)}"\n` +
-        renderMetadata(directive.meta, INDENT, options);
+        renderMetadata(directive.meta, prefix, options);
       break;
     case "query":
       raw =
         `${directive.date} query "${escapeString(
           directive.name,
         )}" "${escapeString(directive.query_string)}"\n` +
-        renderMetadata(directive.meta, INDENT, options);
+        renderMetadata(directive.meta, prefix, options);
       break;
     case "custom": {
       const values = (directive.values ?? []).map(renderCustomValueText);
@@ -1007,7 +1035,7 @@ export function directiveToText(
         `${directive.date} custom "${escapeString(directive.custom_type)}" ${values.join(" ")}\n`.replace(
           / \n$/,
           "\n",
-        ) + renderMetadata(directive.meta, INDENT, options);
+        ) + renderMetadata(directive.meta, prefix, options);
       break;
     }
     default:
