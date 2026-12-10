@@ -556,6 +556,10 @@ describe("matched entity routes through the actual SSR boundary", () => {
           /rel="canonical"|rel="alternate"|alice - User Profile/,
         );
         expect(result.html).toContain('property="og:title" content="Error"');
+        const goBack = result.html
+          .match(/<button\b[^>]*>[\s\S]*?<\/button>/g)
+          ?.find((button) => button.includes("Go Back"));
+        expect(goBack).toMatch(/\bdisabled=""/);
       }
     },
   );

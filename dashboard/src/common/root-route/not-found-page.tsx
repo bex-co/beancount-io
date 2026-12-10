@@ -1,4 +1,4 @@
-import { Link } from "@tanstack/react-router";
+import { Link, useHydrated } from "@tanstack/react-router";
 import { Home, ArrowLeft } from "lucide-react";
 import { Button } from "@/common/components/ui/button.tsx";
 import { useTranslations } from "@/common/hooks/use-translations.ts";
@@ -25,6 +25,7 @@ function NotFoundView({
   descriptionKey: string;
 }) {
   const { t } = useTranslations();
+  const hydrated = useHydrated();
 
   const handleGoBack = () => {
     window.history.back();
@@ -69,6 +70,7 @@ function NotFoundView({
               variant="outline"
               size="lg"
               onClick={handleGoBack}
+              disabled={!hydrated}
               className="min-w-[140px]"
             >
               <ArrowLeft className="me-2 h-4 w-4 rtl:rotate-180" />

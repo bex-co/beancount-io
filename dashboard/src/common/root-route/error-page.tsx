@@ -1,5 +1,10 @@
 import { useEffect } from "react";
-import { Link, useNavigate, useRouter } from "@tanstack/react-router";
+import {
+  Link,
+  useHydrated,
+  useNavigate,
+  useRouter,
+} from "@tanstack/react-router";
 import { Home, ArrowLeft, AlertTriangle } from "lucide-react";
 import { Button } from "@/common/components/ui/button.tsx";
 import { useTranslations } from "@/common/hooks/use-translations.ts";
@@ -23,6 +28,7 @@ import { getErrorMessageKey } from "@/common/lib/errors/error-message";
  */
 export default function ErrorPage({ error, reset }: ErrorComponentProps) {
   const { t } = useTranslations();
+  const hydrated = useHydrated();
   const navigate = useNavigate();
   const router = useRouter();
   // The whole destination, not just its path, so a query and an anchor
@@ -117,6 +123,7 @@ export default function ErrorPage({ error, reset }: ErrorComponentProps) {
                 variant="outline"
                 size="lg"
                 onClick={handleGoBack}
+                disabled={!hydrated}
                 className="min-w-[140px]"
               >
                 <ArrowLeft className="me-2 h-4 w-4 rtl:rotate-180" />
