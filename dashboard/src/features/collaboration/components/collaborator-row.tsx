@@ -37,6 +37,20 @@ export function CollaboratorRow({
         return permission;
     }
   };
+  const permissionBadge = (
+    <Badge
+      variant={
+        collaborator.permission === "admin"
+          ? "default"
+          : collaborator.permission === "write"
+            ? "secondary"
+            : "outline"
+      }
+      className="text-xs"
+    >
+      {getPermissionLabel(collaborator.permission)}
+    </Badge>
+  );
 
   return (
     <TableRow>
@@ -45,7 +59,7 @@ export function CollaboratorRow({
           <div className="hidden size-8 shrink-0 items-center justify-center rounded-full bg-muted @sm/collaborators:flex">
             <User className="size-4 text-muted-foreground" aria-hidden="true" />
           </div>
-          <div className="min-w-0 space-y-1">
+          <div className="flex min-w-0 flex-col gap-1">
             <div className="flex flex-wrap items-center gap-2">
               <bdi className="min-w-0 wrap-anywhere font-medium text-muted-foreground">
                 {name}
@@ -62,6 +76,9 @@ export function CollaboratorRow({
                 {collaborator.email}
               </bdi>
             )}
+            <div className="@min-[300px]/collaborators:hidden">
+              {permissionBadge}
+            </div>
           </div>
         </div>
       </TableCell>
@@ -73,19 +90,8 @@ export function CollaboratorRow({
       <TableCell className="hidden whitespace-nowrap text-muted-foreground @2xl/collaborators:table-cell">
         <bdi dir={joined ? "ltr" : "auto"}>{joined || t("common.unknown")}</bdi>
       </TableCell>
-      <TableCell>
-        <Badge
-          variant={
-            collaborator.permission === "admin"
-              ? "default"
-              : collaborator.permission === "write"
-                ? "secondary"
-                : "outline"
-          }
-          className="text-xs"
-        >
-          {getPermissionLabel(collaborator.permission)}
-        </Badge>
+      <TableCell className="@max-[300px]/collaborators:hidden">
+        {permissionBadge}
       </TableCell>
       <TableCell className="text-end">
         {login && (

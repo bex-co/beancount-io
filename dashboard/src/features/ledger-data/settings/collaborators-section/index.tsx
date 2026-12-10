@@ -286,9 +286,10 @@ export function CollaboratorsSection({ ledgerId }: { ledgerId: string }) {
                       <TableCell className="@2xl/collaborators:min-w-44">
                         <div className="flex items-center gap-3">
                           <Skeleton className="hidden size-8 shrink-0 rounded-full @sm/collaborators:block" />
-                          <div className="min-w-0 flex-1 space-y-2">
+                          <div className="flex min-w-0 flex-1 flex-col gap-2">
                             <Skeleton className="h-4 w-full max-w-37.5" />
                             <Skeleton className="h-3 w-full max-w-32 @2xl/collaborators:hidden" />
+                            <Skeleton className="h-5 w-15 @min-[300px]/collaborators:hidden" />
                           </div>
                         </div>
                       </TableCell>
@@ -298,7 +299,7 @@ export function CollaboratorsSection({ ledgerId }: { ledgerId: string }) {
                       <TableCell className="hidden w-px @2xl/collaborators:table-cell">
                         <Skeleton className="h-4 w-25" />
                       </TableCell>
-                      <TableCell className="w-px">
+                      <TableCell className="w-px @max-[300px]/collaborators:hidden">
                         <Skeleton className="h-5 w-15" />
                       </TableCell>
                       <TableCell className="w-px text-end">
@@ -390,11 +391,13 @@ export function CollaboratorsSection({ ledgerId }: { ledgerId: string }) {
                     <TableHead className="hidden w-px whitespace-nowrap @2xl/collaborators:table-cell">
                       {t("collaboration.joined")}
                     </TableHead>
-                    <TableHead className="w-px whitespace-nowrap">
+                    <TableHead className="w-px whitespace-nowrap @max-[300px]/collaborators:hidden">
                       {t("collaboration.permission")}
                     </TableHead>
                     <TableHead className="w-px whitespace-nowrap text-end">
-                      {t("common.actions")}
+                      <span className="@max-[300px]/collaborators:sr-only">
+                        {t("common.actions")}
+                      </span>
                     </TableHead>
                   </TableRow>
                 </TableHeader>

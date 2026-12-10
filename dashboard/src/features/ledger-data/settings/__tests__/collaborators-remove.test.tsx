@@ -196,6 +196,14 @@ describe("Removing a ledger collaborator", () => {
     ).toBeInTheDocument();
   });
 
+  it("keeps the permission badge in the compact member cell", async () => {
+    setup();
+    const memberName = await screen.findByText("Sample Alex");
+    const memberCell = memberName.closest("td")!;
+
+    expect(within(memberCell).getByText("Read")).toBeInTheDocument();
+  });
+
   it("names each action for the display name or fallback username", async () => {
     const { rowButton } = setup();
     await screen.findByText("Sample Alex");
