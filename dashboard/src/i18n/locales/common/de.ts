@@ -4,6 +4,16 @@ export interface TranslationEntry {
 }
 
 const deCommon: Record<string, TranslationEntry> = {
+  "common.filteredTransactions_one": {
+    message: "{shown} von {count} Transaktion",
+    description:
+      "Polite filter feedback in Smart Import and Bank Sync. The noun agrees with the total {count}. The number of matches is {shown}.",
+  },
+  "common.filteredTransactions_other": {
+    message: "{shown} von {count} Transaktionen",
+    description:
+      "Polite filter feedback in Smart Import and Bank Sync. The noun agrees with the total {count}. The number of matches is {shown}.",
+  },
   "common.moreItemsLoaded_one": {
     message: "{count} weiterer Eintrag geladen",
     description: "Polite feedback with the number of newly loaded list items",

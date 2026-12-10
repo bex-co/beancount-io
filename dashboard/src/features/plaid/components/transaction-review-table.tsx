@@ -16,6 +16,7 @@ import {
   TableRow,
 } from "@/common/components/ui/table";
 import { Input } from "@/common/components/ui/input";
+import { TransactionFilterStatus } from "@/common/components/transaction-filter-status";
 import {
   Alert,
   AlertDescription,
@@ -758,6 +759,8 @@ export function TransactionReviewTable({
           <div className="relative min-w-56 flex-1">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <Input
+              type="search"
+              aria-label={t("plaid.transactionReview.searchPlaceholder")}
               placeholder={t("plaid.transactionReview.searchPlaceholder")}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
@@ -785,13 +788,28 @@ export function TransactionReviewTable({
           )}
         </div>
 
+        <TransactionFilterStatus
+          shown={filteredTransactions.length}
+          total={transactions.length}
+          emptyMessage={t("plaid.transactionReview.noMatchingTransactions")}
+        />
+
         {/* Filters only hide rows; hidden selections are still submitted and
             deleted, so say so rather than letting it surprise anyone. */}
-        {hiddenSelectedCount > 0 && (
-          <p className="flex items-center gap-2 mb-4 text-sm text-muted-foreground">
-            {t("plaid.transactionReview.hiddenSelectedNotice", {
-              count: hiddenSelectedCount,
-            })}
+        <p
+          className={
+            hiddenSelectedCount > 0
+              ? "flex items-center gap-2 mb-4 text-sm text-muted-foreground"
+              : undefined
+          }
+        >
+          <span aria-live="polite" aria-atomic="true">
+            {hiddenSelectedCount > 0 &&
+              t("plaid.transactionReview.hiddenSelectedNotice", {
+                count: hiddenSelectedCount,
+              })}
+          </span>
+          {hiddenSelectedCount > 0 && (
             <Button
               variant="link"
               size="sm"
@@ -800,8 +818,8 @@ export function TransactionReviewTable({
             >
               {t("plaid.transactionReview.clearFilters")}
             </Button>
-          </p>
-        )}
+          )}
+        </p>
 
         {/* The ledger's answer to the last Submit, until the next attempt. */}
         {submitFailure && (

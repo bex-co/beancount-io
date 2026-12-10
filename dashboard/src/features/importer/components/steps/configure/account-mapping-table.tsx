@@ -22,6 +22,7 @@ import {
   FormMessage,
 } from "@/common/components/ui/form";
 import { Input } from "@/common/components/ui/input";
+import { TransactionFilterStatus } from "@/common/components/transaction-filter-status";
 import { Checkbox } from "@/common/components/ui/checkbox";
 import { Button } from "@/common/components/ui/button";
 import {
@@ -259,6 +260,8 @@ export function AccountMappingTable({
         <div className="relative min-w-48 flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
+            type="search"
+            aria-label={t("importer.accountMapping.searchPlaceholder")}
             placeholder={t("importer.accountMapping.searchPlaceholder")}
             value={searchQuery}
             onChange={(e) => {
@@ -299,6 +302,16 @@ export function AccountMappingTable({
           </SelectContent>
         </Select>
       </div>
+
+      <TransactionFilterStatus
+        shown={filteredCount}
+        total={fields.length}
+        emptyMessage={
+          searchQuery || amountFilter !== "all"
+            ? t("importer.accountMapping.noMatch")
+            : undefined
+        }
+      />
 
       {/* Table */}
       <div ref={tableRef} className="rounded-md border scroll-mt-4">

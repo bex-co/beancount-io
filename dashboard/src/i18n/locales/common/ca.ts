@@ -4,6 +4,21 @@ export interface TranslationEntry {
 }
 
 const caCommon: Record<string, TranslationEntry> = {
+  "common.filteredTransactions_one": {
+    message: "{shown} de {count} transacció",
+    description:
+      "Polite filter feedback in Smart Import and Bank Sync. The noun agrees with the total {count}. The number of matches is {shown}.",
+  },
+  "common.filteredTransactions_many": {
+    message: "{shown} de {count} transaccions",
+    description:
+      "Polite filter feedback in Smart Import and Bank Sync. The noun agrees with the total {count}. The number of matches is {shown}.",
+  },
+  "common.filteredTransactions_other": {
+    message: "{shown} de {count} transaccions",
+    description:
+      "Polite filter feedback in Smart Import and Bank Sync. The noun agrees with the total {count}. The number of matches is {shown}.",
+  },
   "common.moreItemsLoaded_one": {
     message: "S'ha carregat {count} element més",
     description: "Polite feedback with the number of newly loaded list items",

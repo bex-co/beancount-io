@@ -4,6 +4,11 @@ export interface TranslationEntry {
 }
 
 const jaCommon: Record<string, TranslationEntry> = {
+  "common.filteredTransactions_other": {
+    message: "{count}件の取引のうち{shown}件",
+    description:
+      "Polite filter feedback in Smart Import and Bank Sync. The noun agrees with the total {count}. The number of matches is {shown}.",
+  },
   "common.moreItemsLoaded_other": {
     message: "さらに {count} 件を読み込みました",
     description: "Polite feedback with the number of newly loaded list items",

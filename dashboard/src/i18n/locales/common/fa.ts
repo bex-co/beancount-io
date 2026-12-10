@@ -4,6 +4,16 @@ export interface TranslationEntry {
 }
 
 const faCommon: Record<string, TranslationEntry> = {
+  "common.filteredTransactions_one": {
+    message: "{shown} از {count} تراکنش",
+    description:
+      "Polite filter feedback in Smart Import and Bank Sync. The noun agrees with the total {count}. The number of matches is {shown}.",
+  },
+  "common.filteredTransactions_other": {
+    message: "{shown} از {count} تراکنش",
+    description:
+      "Polite filter feedback in Smart Import and Bank Sync. The noun agrees with the total {count}. The number of matches is {shown}.",
+  },
   "common.moreItemsLoaded_one": {
     message: "{count} مورد دیگر بارگیری شد",
     description: "Polite feedback with the number of newly loaded list items",

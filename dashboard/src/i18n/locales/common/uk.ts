@@ -4,6 +4,26 @@ export interface TranslationEntry {
 }
 
 const ukCommon: Record<string, TranslationEntry> = {
+  "common.filteredTransactions_one": {
+    message: "{shown} із {count} транзакції",
+    description:
+      "Polite filter feedback in Smart Import and Bank Sync. The noun agrees with the total {count}. The number of matches is {shown}.",
+  },
+  "common.filteredTransactions_few": {
+    message: "{shown} із {count} транзакцій",
+    description:
+      "Polite filter feedback in Smart Import and Bank Sync. The noun agrees with the total {count}. The number of matches is {shown}.",
+  },
+  "common.filteredTransactions_many": {
+    message: "{shown} із {count} транзакцій",
+    description:
+      "Polite filter feedback in Smart Import and Bank Sync. The noun agrees with the total {count}. The number of matches is {shown}.",
+  },
+  "common.filteredTransactions_other": {
+    message: "{shown} із {count} транзакції",
+    description:
+      "Polite filter feedback in Smart Import and Bank Sync. The noun agrees with the total {count}. The number of matches is {shown}.",
+  },
   "common.moreItemsLoaded_one": {
     message: "Завантажено ще {count} елемент",
     description: "Polite feedback with the number of newly loaded list items",

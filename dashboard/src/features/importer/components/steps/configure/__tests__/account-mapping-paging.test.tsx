@@ -82,6 +82,26 @@ const rowCheckboxes = () =>
   screen.queryAllByRole("checkbox", { name: /^Select transaction \d+$/ });
 
 describe("AccountMappingTable paging (w5/1532)", () => {
+  it("announces the matched transactions before the pager is needed", async () => {
+    const user = userEvent.setup();
+    const transactions = transactionsOf(3);
+    transactions[0].description = "COFFEE";
+    const { container } = render(<Harness transactions={transactions} />);
+    const search = screen.getByPlaceholderText("Search by description...");
+
+    await user.type(search, "COFFEE");
+    const status = container.querySelector('[aria-live="polite"]');
+    expect(status).toHaveTextContent("1 of 3 transactions");
+    expect(search).toHaveAttribute("aria-label", "Search by description...");
+    expect(search).toHaveAttribute("type", "search");
+
+    await user.clear(search);
+    await user.type(search, "zzzz");
+    expect(status).toHaveTextContent("0 of 3 transactions");
+    expect(status).toHaveTextContent("No transactions match your filters");
+    expect(search).toHaveFocus();
+  });
+
   it("mounts one page of 5,000 transactions", () => {
     render(<Harness transactions={transactionsOf(5000)} />);
 

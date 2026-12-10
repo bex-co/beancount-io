@@ -4,6 +4,16 @@ export interface TranslationEntry {
 }
 
 const bgCommon: Record<string, TranslationEntry> = {
+  "common.filteredTransactions_one": {
+    message: "{shown} от {count} транзакция",
+    description:
+      "Polite filter feedback in Smart Import and Bank Sync. The noun agrees with the total {count}. The number of matches is {shown}.",
+  },
+  "common.filteredTransactions_other": {
+    message: "{shown} от {count} транзакции",
+    description:
+      "Polite filter feedback in Smart Import and Bank Sync. The noun agrees with the total {count}. The number of matches is {shown}.",
+  },
   "common.moreItemsLoaded_one": {
     message: "Зареден е още {count} елемент",
     description: "Polite feedback with the number of newly loaded list items",

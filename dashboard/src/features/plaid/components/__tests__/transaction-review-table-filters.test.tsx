@@ -319,6 +319,33 @@ describe("TransactionReviewTable bank and account filters", () => {
       screen.queryByText(merchant),
     );
 
+  it("announces matching rows, empty results and selections hidden by search", () => {
+    mockTransactions(ALL_ROWS.slice(0, 3));
+    const { container } = render(
+      <TransactionReviewTable ledgerId={LEDGER_ID} />,
+    );
+    const label = "Search by merchant or description...";
+    const search = screen.getByPlaceholderText(label);
+
+    selectRow("BOOKSTORE");
+    fireEvent.change(search, { target: { value: "COFFEE" } });
+    const status = container.querySelector('[aria-live="polite"]');
+    expect(status).toHaveTextContent("1 of 3 transactions");
+    expect(search).toHaveAttribute("aria-label", label);
+    expect(search).toHaveAttribute("type", "search");
+    expect(
+      screen
+        .getByText(/hidden by the current filters/i)
+        .closest('[aria-live="polite"]'),
+    ).toBeInTheDocument();
+
+    fireEvent.change(search, { target: { value: "zzzz" } });
+    expect(status).toHaveTextContent("0 of 3 transactions");
+    expect(status).toHaveTextContent(
+      "No transactions match the current filters.",
+    );
+  });
+
   it("narrows the rows to the selected bank", () => {
     render(<TransactionReviewTable ledgerId={LEDGER_ID} />);
 
@@ -409,7 +436,9 @@ describe("TransactionReviewTable bank and account filters", () => {
     });
 
     expect(
-      screen.getByText(/no transactions match the current filters/i),
+      screen.getByRole("cell", {
+        name: /no transactions match the current filters/i,
+      }),
     ).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /clear filters/i }));
@@ -440,7 +469,9 @@ describe("TransactionReviewTable bank and account filters", () => {
     expect(screen.getByLabelText(BANK_FILTER)).toHaveValue(CHASE_ITEM);
     expect(visibleMerchants()).toEqual([]);
     expect(
-      screen.getByText(/no transactions match the current filters/i),
+      screen.getByRole("cell", {
+        name: /no transactions match the current filters/i,
+      }),
     ).toBeInTheDocument();
   });
 
@@ -479,7 +510,9 @@ describe("TransactionReviewTable bank and account filters", () => {
 
     expect(visibleMerchants()).toEqual([]);
     expect(
-      screen.getByText(/no transactions match the current filters/i),
+      screen.getByRole("cell", {
+        name: /no transactions match the current filters/i,
+      }),
     ).toBeInTheDocument();
   });
 

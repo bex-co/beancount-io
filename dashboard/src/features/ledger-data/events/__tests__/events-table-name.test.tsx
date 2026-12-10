@@ -154,6 +154,33 @@ async function resolve(request: ReadRequest, data = events) {
 }
 
 describe("Events table identity", () => {
+  it("announces the search and type counts and the filtered empty state", async () => {
+    const { requests, user } = await setup("en");
+    await resolve(requests[0]);
+    const label = en["page.events.searchEvents"].message;
+    const search = screen.getByPlaceholderText(label);
+
+    await user.type(search, "Los");
+    const count = screen.getByText("Events: 1 / 5");
+    expect(count.closest('[aria-live="polite"]')).toBeInTheDocument();
+    expect(search).toHaveAttribute("aria-label", label);
+    expect(search).toHaveAttribute("type", "search");
+
+    await user.clear(search);
+    await user.type(search, "zzzz");
+    expect(count).toHaveTextContent("Events: 0 / 5");
+    expect(
+      screen
+        .getByText(en["page.events.noEventsMatchFilters"].message)
+        .closest('[aria-live="polite"]'),
+    ).toBeInTheDocument();
+
+    await user.clear(search);
+    await user.click(screen.getByRole("button", { name: "All Types" }));
+    await user.click(screen.getByRole("menuitem", { name: "location" }));
+    expect(count).toHaveTextContent("Events: 4 / 5");
+  });
+
   it("sets the direction of authored text without changing cell or filter alignment", async () => {
     const { requests, user } = await setup("en");
     const authored = [

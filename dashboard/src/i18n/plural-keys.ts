@@ -19,6 +19,7 @@ export const PLURAL_BASE_KEYS = [
   "commits.fileCount",
   "commits.loadedOlder",
   "common.collaboratorsUsage",
+  "common.filteredTransactions",
   "common.ledgersUsage",
   "common.moreItemsLoaded",
   "common.whatsNewUnread",

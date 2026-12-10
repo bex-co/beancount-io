@@ -4,6 +4,11 @@ export interface TranslationEntry {
 }
 
 const koCommon: Record<string, TranslationEntry> = {
+  "common.filteredTransactions_other": {
+    message: "거래 {count}건 중 {shown}건",
+    description:
+      "Polite filter feedback in Smart Import and Bank Sync. The noun agrees with the total {count}. The number of matches is {shown}.",
+  },
   "common.moreItemsLoaded_other": {
     message: "항목 {count}개를 더 불러왔습니다",
     description: "Polite feedback with the number of newly loaded list items",

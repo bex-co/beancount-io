@@ -183,6 +183,8 @@ export default function LedgerEventsPage() {
                   {/* Search Input */}
                   <div className="relative flex-1 max-w-sm">
                     <Input
+                      type="search"
+                      aria-label={t("page.events.searchEvents")}
                       placeholder={t("page.events.searchEvents")}
                       value={searchTerm}
                       onChange={(e) => setSearchTerm(e.target.value)}
@@ -226,7 +228,11 @@ export default function LedgerEventsPage() {
                 </div>
 
                 {/* Results Count */}
-                <div className="text-sm text-muted-foreground">
+                <div
+                  aria-live="polite"
+                  aria-atomic="true"
+                  className="text-sm text-muted-foreground"
+                >
                   {t("page.events.eventsCount", {
                     filtered: formatCount(filteredEvents.length),
                     total: formatCount(events.length),
@@ -235,19 +241,20 @@ export default function LedgerEventsPage() {
               </div>
 
               <div>
-                {filteredEvents.length === 0 ? (
-                  <div className="text-center py-8">
-                    <Calendar className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
-                    <h2 className="text-lg font-medium mb-2">
-                      {t("page.events.noEventsFound")}
-                    </h2>
-                    <p className="text-muted-foreground">
-                      {searchTerm || selectedEventType !== "all"
-                        ? t("page.events.noEventsMatchFilters")
-                        : t("page.events.noEventsFoundForLedger")}
-                    </p>
-                  </div>
-                ) : (
+                <div aria-live="polite" aria-atomic="true">
+                  {filteredEvents.length === 0 && (
+                    <div className="text-center py-8">
+                      <Calendar className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
+                      <h2 className="text-lg font-medium mb-2">
+                        {t("page.events.noEventsFound")}
+                      </h2>
+                      <p className="text-muted-foreground">
+                        {t("page.events.noEventsMatchFilters")}
+                      </p>
+                    </div>
+                  )}
+                </div>
+                {filteredEvents.length > 0 && (
                   <div>
                     <Table aria-label={t("page.events.events")}>
                       <TableHeader className="bg-muted/50">

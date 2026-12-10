@@ -4,6 +4,11 @@ export interface TranslationEntry {
 }
 
 const zhCommon: Record<string, TranslationEntry> = {
+  "common.filteredTransactions_other": {
+    message: "{count} 笔交易中显示 {shown} 笔",
+    description:
+      "Polite filter feedback in Smart Import and Bank Sync. The noun agrees with the total {count}. The number of matches is {shown}.",
+  },
   "common.moreItemsLoaded_other": {
     message: "已加载另外 {count} 项",
     description: "Polite feedback with the number of newly loaded list items",
