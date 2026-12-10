@@ -97,7 +97,7 @@ describe("GET /api-gateway/mcp/archive/{owner}/{name}/{archive}", () => {
       const response = await fetch(`${base}${PATH}`);
       expect(response.status).toBe(401);
       expect(response.headers.get("www-authenticate")).toBe(
-        'Bearer resource_metadata="https://issuer.test/.well-known/oauth-protected-resource"',
+        'Bearer resource_metadata="https://issuer.test/.well-known/oauth-protected-resource", scope="openid offline_access ledger.read ledger.write ledger.admin"',
       );
     }
     expect(resolveIdentity).toHaveBeenCalledWith(
@@ -203,7 +203,7 @@ describe("GET /api-gateway/mcp/archive/{owner}/{name}/{archive}", () => {
       const response = await fetch(`${base}${PATH}?bogus=1`);
       expect(response.status).toBe(401);
       expect(response.headers.get("www-authenticate")).toBe(
-        'Bearer resource_metadata="https://issuer.test/.well-known/oauth-protected-resource"',
+        'Bearer resource_metadata="https://issuer.test/.well-known/oauth-protected-resource", scope="openid offline_access ledger.read ledger.write ledger.admin"',
       );
     }
     as(scopelessToken);

@@ -8,7 +8,10 @@ import { isAllowedOrigin } from "@/server/api/allowed-origin";
 import { resolveIdentity } from "@/server/api/identity";
 import { setMcpRoute } from "../mcp-route";
 
-jest.mock("@/server/api/identity", () => ({ resolveIdentity: jest.fn() }));
+jest.mock("@/server/api/identity", () => ({
+  ...jest.requireActual("@/server/api/identity"),
+  resolveIdentity: jest.fn(),
+}));
 jest.mock("@/server/api/rate-limit", () => ({
   setRouteRateLimitPolicy: jest.fn(),
 }));

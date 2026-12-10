@@ -58,6 +58,16 @@ Still enforcing pins:
 
 Two board milestones were designed while pins were expected to persist and need redesign before they resume: `.pm/w2/blocked/m34` (its definition of done includes "a pinned credential still sees only its ledger") and `.pm/w5/blocked/m5` (its evaluation uses keys pinned to the eval ledger). No board item tracks the removal itself.
 
+## Amendment (2026-12-10): the 401 names the scopes to request
+
+D4's challenge now carries an RFC 6750 `scope` attribute as well as the pointer, on both its plain and its `invalid_token` form:
+
+```
+WWW-Authenticate: Bearer resource_metadata="{issuer}/.well-known/oauth-protected-resource", scope="openid offline_access ledger.read ledger.write ledger.admin"
+```
+
+The MCP authorization spec says a server SHOULD name the scopes there, and a client that follows it (SEP-835, as MCP TypeScript SDK 1.32.2 does) requests the challenge's scopes before the protected-resource metadata's `scopes_supported`. A client that skipped both sent no scope, reached the consent page, and after approval got `access_denied` (w31-routine/446). The challenge names the same set as `scopes_supported`, so a host gets the grant it got before, refresh token included; nothing on this endpoint asks for more scope later, so a narrower challenge would leave a host without write access. The authorization endpoint now refuses a third-party request without a ledger scope as `invalid_scope` before consent (RFC 6749 §3.3); the native app and the identity client are unchanged. D4's pointer and its discovery chain are otherwise unchanged.
+
 ## Context
 
 ADR 0006 settled that GraphQL, REST, and MCP are three dialects of one decision: one identity gate (`resolveIdentity`), one op-class table (`op-class.ts`), one rate limiter, one audit hook, and per-feature fragments assembled by `composition-root.ts`. MCP's fragment is `MCP_TOOLS` — at the time of the probe below, seven tools (`runBqlQuery`, `listLedgerFiles`, `readLedgerFiles`, `editLedgerFiles`, `listApiKeys`, `createApiKey`, `revokeApiKey`) — turned into an `McpServer` named `beancount-mcp` by `assembleMcpRegistry`, and served over `StreamableHTTPServerTransport` by `mcp-route.ts`.

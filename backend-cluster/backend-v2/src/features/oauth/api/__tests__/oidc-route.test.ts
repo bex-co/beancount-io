@@ -2534,6 +2534,84 @@ describe("oidc-route: unified MCP + identity provider", () => {
     },
   );
 
+  // w31-routine/446: RFC 6749 §3.3 lets a server default an omitted scope or
+  // refuse the request as invalid_scope. This one did neither: a third-party
+  // request left with no ledger scope reached the consent page, and approving
+  // it returned `access_denied` with no description, as if the person had
+  // pressed Cancel, or minted a token every MCP call refuses. It is refused
+  // before anyone is asked to sign in.
+  /** Where `/auth` sent the browser, as the client's callback reads it. */
+  async function authorizationOutcome(authUrl: URL) {
+    const res = await fetch(authUrl, { redirect: "manual" });
+    expect(res.status).toBe(303);
+    const location = new URL(res.headers.get("location")!);
+    return {
+      to: location.origin + location.pathname,
+      params: Object.fromEntries(location.searchParams),
+    };
+  }
+
+  function expectLedgerScopeRefusal(
+    outcome: { to: string; params: Record<string, string> },
+    redirectUri: string,
+    state = "host-state",
+  ) {
+    expect(outcome.to).toBe(redirectUri);
+    expect(outcome.params).toEqual({
+      error: "invalid_scope",
+      error_description: expect.any(String),
+      state,
+      iss: ISSUER,
+    });
+    // The description is what tells the client what to ask for instead.
+    for (const scope of ["ledger.read", "ledger.write", "ledger.admin"]) {
+      expect(outcome.params.error_description).toContain(scope);
+    }
+  }
+
+  it.each<[string, string | undefined]>([
+    ["no scope", undefined],
+    ["an empty scope", ""],
+    ["only scopes this server does not know", "mcp:tools"],
+    ["only offline_access", "offline_access"],
+    ["only openid", "openid"],
+    ["only identity scopes", "openid offline_access profile email"],
+  ])(
+    "refuses a third-party request with %s as invalid_scope, before consent",
+    async (_case, scope) => {
+      const { clientId, redirectUri } = await registerMcpClient();
+      const authUrl = authUrlFor(clientId, redirectUri);
+      if (scope === undefined) authUrl.searchParams.delete("scope");
+      else authUrl.searchParams.set("scope", scope);
+      authUrl.searchParams.set("resource", `${ISSUER}/api-gateway/mcp`);
+      expectLedgerScopeRefusal(
+        await authorizationOutcome(authUrl),
+        redirectUri,
+      );
+    },
+  );
+
+  it("refuses a pushed authorization request without a ledger scope the same way", async () => {
+    const { clientId, redirectUri } = await registerMcpClient();
+    const { codeChallenge } = pkce();
+    const res = await fetch(`${ISSUER}/api-gateway/oauth/request`, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        client_id: clientId,
+        response_type: "code",
+        scope: "openid offline_access",
+        redirect_uri: redirectUri,
+        code_challenge: codeChallenge,
+        code_challenge_method: "S256",
+      }),
+    });
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as Record<string, string>;
+    expect(body.error).toBe("invalid_scope");
+    expect(body.error_description).toContain("ledger.read");
+  });
+
   it("mints an unpinned grant only with explicit account-wide consent", async () => {
     const { clientId, redirectUri } = await registerMcpClient();
 
@@ -2728,8 +2806,16 @@ describe("oidc-route: unified MCP + identity provider", () => {
 
     const metadata = (await (
       await fetch(`${ISSUER}/.well-known/oauth-protected-resource`)
-    ).json()) as { resource?: string };
+    ).json()) as { resource?: string; scopes_supported?: string[] };
     expect(metadata.resource).toBe(resource);
+    // The MCP 401 challenge names this same set (mcp-route-methods.test.ts).
+    expect(metadata.scopes_supported).toEqual([
+      "openid",
+      "offline_access",
+      "ledger.read",
+      "ledger.write",
+      "ledger.admin",
+    ]);
   });
 
   // w31-routine/443: oidc-provider turns DPoP on by default, but no resource
@@ -3166,6 +3252,19 @@ describe("oidc-route: unified MCP + identity provider", () => {
         ).toBeUndefined();
       },
     );
+
+    // w31-routine/446: the ledger-scope rule covers a client identified by
+    // its metadata document as much as a registered one.
+    it("refuses a CIMD host that asks for no ledger scope before consent", async () => {
+      const clientId = "https://claude.ai/oauth/claude-code-client-metadata";
+      const redirectUri = "http://localhost:51999/callback";
+      expectLedgerScopeRefusal(
+        await authorizationOutcome(
+          authUrlFor(clientId, redirectUri, "openid offline_access"),
+        ),
+        redirectUri,
+      );
+    });
   });
 
   // ── Discovery (consumed by Discourse's openid_connect_discovery_document) ──

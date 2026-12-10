@@ -344,7 +344,7 @@ it("unauthenticated invalid objects still receive 401 and the discovery hint", a
   const res = await post("{}");
   expect(res.status).toBe(401);
   expect(res.authenticate).toBe(
-    'Bearer resource_metadata="https://beancount.io/.well-known/oauth-protected-resource"',
+    'Bearer resource_metadata="https://beancount.io/.well-known/oauth-protected-resource", scope="openid offline_access ledger.read ledger.write ledger.admin"',
   );
   expect(JSON.parse(res.text)).toEqual({ error: "unauthorized" });
   expect(factory).not.toHaveBeenCalled();

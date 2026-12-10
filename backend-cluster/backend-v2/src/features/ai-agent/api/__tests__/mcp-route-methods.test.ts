@@ -3,6 +3,7 @@ import http from "node:http";
 import Koa from "koa";
 import bodyParser from "koa-bodyparser";
 import Router from "@koa/router";
+import { extractWWWAuthenticateParams } from "@modelcontextprotocol/sdk/client/auth.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { setMcpRoute } from "../mcp-route";
 import { restErrorMiddleware } from "@/server/rest/error-middleware";
@@ -20,6 +21,10 @@ const config = {
   api: { scopeEnforcement: "shadow" },
   oauth: { issuer: "https://beancount.io" },
 } as AppConfig;
+
+/** The `scopes_supported` of the protected-resource metadata, as a challenge attribute. */
+const CHALLENGE_SCOPE =
+  'scope="openid offline_access ledger.read ledger.write ledger.admin"';
 
 const ledgerScoped: Identity = {
   userId: "usr_1",
@@ -142,23 +147,26 @@ describe("MCP route: methods other than POST", () => {
 
     expect(res.status).toBe(401);
     expect(res.headers.get("www-authenticate")).toBe(
-      'Bearer resource_metadata="https://beancount.io/.well-known/oauth-protected-resource"',
+      `Bearer resource_metadata="https://beancount.io/.well-known/oauth-protected-resource", ${CHALLENGE_SCOPE}`,
     );
     expect(JSON.parse(body)).toEqual({ error: "unauthorized" });
   });
 
   // w1/206: a presented bearer the gate rejects was challenged exactly like
   // no credential at all; RFC 6750 §3.1 names it invalid_token.
+  // w31-routine/446: both forms name the scopes to request, the set the
+  // protected-resource metadata advertises; a client that reads the challenge
+  // first (SEP-835) otherwise had nothing to ask for.
   it.each([
     [
       "no credential",
       {},
-      'Bearer resource_metadata="https://beancount.io/.well-known/oauth-protected-resource"',
+      `Bearer resource_metadata="https://beancount.io/.well-known/oauth-protected-resource", ${CHALLENGE_SCOPE}`,
     ],
     [
       "a rejected bearer",
       { Authorization: "Bearer bcio_not_a_real_key" },
-      'Bearer error="invalid_token", resource_metadata="https://beancount.io/.well-known/oauth-protected-resource"',
+      `Bearer error="invalid_token", resource_metadata="https://beancount.io/.well-known/oauth-protected-resource", ${CHALLENGE_SCOPE}`,
     ],
   ])(
     "challenges %s with the matching WWW-Authenticate",
@@ -169,6 +177,11 @@ describe("MCP route: methods other than POST", () => {
       expect(res.status).toBe(401);
       expect(res.headers.get("www-authenticate")).toBe(challenge);
       expect(JSON.parse(body)).toEqual({ error: "unauthorized" });
+      // What the MCP SDK's client reads from it, and requests ahead of
+      // `scopes_supported`.
+      expect(extractWWWAuthenticateParams(res).scope).toBe(
+        "openid offline_access ledger.read ledger.write ledger.admin",
+      );
     },
   );
 

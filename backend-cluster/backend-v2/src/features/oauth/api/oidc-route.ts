@@ -54,6 +54,40 @@ function supportedScope(scope: unknown): string {
   return kept.length > 0 ? kept.join(" ") : "openid";
 }
 
+/**
+ * Refuse a DCR or CIMD authorization request that asks for no ledger scope
+ * (w31-routine/446). RFC 6749 §3.3 lets a server either apply a default to
+ * such a request or fail it as `invalid_scope`. This server publishes no
+ * default, and a grant without a ledger scope can do nothing at MCP, so the
+ * request fails before anyone is asked to sign in. Before, it reached the
+ * consent page and, once approved, came back `access_denied` with no
+ * description, the same answer as Cancel, or with a token every call refused.
+ *
+ * Runs as an `extraParams` validator: oidc-provider calls each one whether or
+ * not the parameter is present, after it has checked the client, the
+ * redirect_uri, PKCE and the resource, so a thrown error reaches the client's
+ * registered redirect with its `state` and `iss`, or a pushed authorization
+ * request's JSON response. The value is the requested scope after
+ * oidc-provider's own normalization. The native app and the identity client
+ * keep their own scope rules.
+ */
+function requireLedgerScope(
+  _ctx: unknown,
+  scope: string | undefined,
+  client: { clientId: string },
+): void {
+  if (!isThirdPartyOAuthClient(client.clientId)) return;
+  const requested = scope?.split(" ") ?? [];
+  if (API_SCOPES.some((ledgerScope) => requested.includes(ledgerScope))) {
+    return;
+  }
+  // `InvalidScope` would echo a `scope` value back to the client as the one
+  // at fault, and here none is: what is wrong is what is missing.
+  const refusal = new errors.OIDCProviderError(400, "invalid_scope");
+  refusal.error_description = `scope must include at least one of ${API_SCOPES.join(", ")}`;
+  throw refusal;
+}
+
 const oidcLogger = logger.child({ module: "oidc-provider" });
 
 /** The `screen_hint` values this server forwards to the interaction page. */
@@ -214,7 +248,13 @@ export function setOidcRoutes(
     // display hint, and an app one release ahead of a self-hosted server must
     // still get a login form, not an error. `interactions.url` forwards only
     // the values it understands.
-    extraParams: ["screen_hint"],
+    //
+    // `scope` is a standard parameter: listing it adds no parameter, only
+    // the check that a third-party request names a ledger scope.
+    extraParams: {
+      screen_hint: null,
+      scope: requireLedgerScope,
+    },
 
     features: {
       devInteractions: { enabled: false },
@@ -837,12 +877,15 @@ export function setOidcRoutes(
 
   // RFC 9728: Protected Resource Metadata. Advertises the closed API scope
   // vocabulary so a discovery-driven client requests exactly those
-  // (ADR 0006 D3).
+  // (ADR 0006 D3). The MCP 401 challenge names the same set.
   router.get("/.well-known/oauth-protected-resource", async (ctx) => {
     ctx.body = {
       resource: resources[OAUTH_CONFIG.dynamicRegistration.resource],
       authorization_servers: [config.oauth.issuer],
-      scopes_supported: ["openid", "offline_access", ...API_SCOPES],
+      scopes_supported: [
+        ...OAUTH_CONFIG.dynamicRegistration.scopePrefix,
+        ...API_SCOPES,
+      ],
       bearer_methods_supported: ["header"],
     };
   });

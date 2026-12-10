@@ -14,7 +14,7 @@ import { OAUTH_CONFIG } from "@/features/oauth/data/config";
 import { isAllowedOrigin } from "@/server/api/allowed-origin";
 import { requestPlatform } from "@/server/api/request-platform";
 import type { McpRequestContext } from "./mcp-context";
-import { resolveIdentity } from "@/server/api/identity";
+import { API_SCOPES, resolveIdentity } from "@/server/api/identity";
 import { setRouteRateLimitPolicy } from "@/server/api/rate-limit";
 import { requestOpId } from "@/server/api/rest-op-id";
 import { mcpRateLimitPolicy } from "./mcp-rate-policy";
@@ -31,10 +31,25 @@ const mcpLogger = logger.child({ module: "mcp-handler" });
 export type McpServerFactory = (toolCtx: McpRequestContext) => McpServer;
 
 /**
+ * The scopes a client needs here, named in every 401 (w31-routine/446). The
+ * MCP authorization spec says a server SHOULD send `scope` (RFC 6750 §3), and
+ * a client that follows it requests what the challenge names before it reads
+ * `scopes_supported`. A client that skipped both sent no scope at all. This is
+ * the set the protected-resource metadata advertises, so either way a host
+ * gets the same grant, refresh token included: a narrower set would leave it
+ * without write access, and nothing here asks for more scope later.
+ */
+const CHALLENGE_SCOPE = [
+  ...OAUTH_CONFIG.dynamicRegistration.scopePrefix,
+  ...API_SCOPES,
+].join(" ");
+
+/**
  * Refuse the request the way the MCP authorization spec expects: 401 carrying
  * the RFC 9728 pointer to our protected-resource metadata, which is how an
- * unauthenticated client discovers the authorization server. Every refusal that
- * means "get a proper token" goes through here so the hint is never dropped.
+ * unauthenticated client discovers the authorization server, and the scopes to
+ * request there. Every refusal that means "get a proper token" goes through
+ * here so the hint is never dropped.
  */
 export function refuseUnauthenticated(
   ctx: Router.RouterContext,
@@ -47,7 +62,7 @@ export function refuseUnauthenticated(
   const rejectedBearer = /^Bearer\s+\S/i.test(ctx.get("Authorization"));
   ctx.set(
     "WWW-Authenticate",
-    `Bearer ${rejectedBearer ? 'error="invalid_token", ' : ""}resource_metadata="${config.oauth.issuer}/.well-known/oauth-protected-resource"`,
+    `Bearer ${rejectedBearer ? 'error="invalid_token", ' : ""}resource_metadata="${config.oauth.issuer}/.well-known/oauth-protected-resource", scope="${CHALLENGE_SCOPE}"`,
   );
   ctx.status = 401;
   ctx.body = { error: "unauthorized" };

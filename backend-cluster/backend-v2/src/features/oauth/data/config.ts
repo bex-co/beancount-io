@@ -65,6 +65,10 @@ export const OAUTH_CONFIG = {
   dynamicRegistration: {
     enabled: true,
     resource: OAUTH_RESOURCE_BINDINGS.mcp,
+    // Ahead of the API scopes in the set the MCP resource advertises
+    // (`scopes_supported`) and names in its 401 challenge, so a host that
+    // asks for exactly that set also gets a refresh token.
+    scopePrefix: ["openid", "offline_access"],
   },
   // Every client that is not one of the static clients above: DCR and CIMD
   // hosts (Claude, ChatGPT, Cursor, VS Code, …). ADR 019 D5: a connector's
