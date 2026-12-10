@@ -20,6 +20,7 @@ import type {
   AppStoreSubscriptionRead,
   IAppStoreSubscriptionReader,
 } from "../client/app-store-api";
+import type { ResponseBodyV2DecodedPayload } from "@apple/app-store-server-library";
 import {
   type AppStoreTransaction,
   AppStoreVerificationError,
@@ -85,7 +86,32 @@ export interface IStoreBillingService {
     identity: Identity,
     input: ConfirmStorePurchaseInput,
   ): Promise<StorePurchaseView>;
+  /**
+   * Take an App Store Server Notification V2 (ADR 001 D3, D7): verify it,
+   * record it once, and bring the subscription it names up to date from
+   * Apple. Delivered again, it changes nothing.
+   */
+  handleAppStoreNotification(signedPayload: string | undefined): Promise<void>;
 }
+
+/** What `store_billing_events` keeps of a notification: nothing personal. */
+function redactedNotification(
+  notification: ResponseBodyV2DecodedPayload,
+  transaction: AppStoreTransaction | null,
+) {
+  return {
+    notificationType: notification.notificationType ?? null,
+    subtype: notification.subtype ?? null,
+    signedDate: notification.signedDate ?? null,
+    status: notification.data?.status ?? null,
+    productId: transaction?.productId ?? null,
+    originalTransactionId: transaction?.originalTransactionId ?? null,
+  };
+}
+
+/** A failure as `store_billing_events.last_error` may hold it: its kind only. */
+const redactedError = (error: unknown) =>
+  error instanceof Error ? error.name : typeof error;
 
 /** Enough of an address for its owner to recognize it: `a***@e***.com`. */
 export function maskEmail(email: string): string {
@@ -101,7 +127,7 @@ export class StoreBillingService implements IStoreBillingService {
   constructor(
     private readonly models: Pick<
       IModels,
-      "billingIdentity" | "storeSubscription" | "user"
+      "billingIdentity" | "storeBillingEvent" | "storeSubscription" | "user"
     >,
     private readonly db: DbExecutor,
     private readonly authorization: Pick<
@@ -162,7 +188,12 @@ export class StoreBillingService implements IStoreBillingService {
     }
 
     const state = appStoreState(
-      await this.current(environment, transaction),
+      await this.current({
+        environment,
+        transaction,
+        renewal: null,
+        status: null,
+      }),
       this.now(),
     );
     if (state.tier === null || state.externalId === "") {
@@ -209,16 +240,136 @@ export class StoreBillingService implements IStoreBillingService {
     return this.view(row);
   }
 
+  public async handleAppStoreNotification(
+    signedPayload: string | undefined,
+  ): Promise<void> {
+    const signed = signedPayload?.trim();
+    if (!signed) {
+      throw new BadUserInputError(
+        "An App Store notification needs its signedPayload.",
+        "signedPayload",
+      );
+    }
+    const { environment, payload: notification } = await this.verified(
+      () => this.appStore.verifier.notification(signed),
+      "signedPayload",
+    );
+    if (!notification.notificationUUID) {
+      throw new BadUserInputError(
+        "This App Store notification has no notificationUUID.",
+        "signedPayload",
+      );
+    }
+    const inHand = await this.notificationReading(environment, notification);
+    const { event, isNew } = await this.models.storeBillingEvent.record(
+      this.db,
+      {
+        provider: StoreProvider.APP_STORE,
+        environment,
+        externalEventId: notification.notificationUUID,
+        payload: redactedNotification(
+          notification,
+          inHand?.transaction ?? null,
+        ),
+      },
+    );
+    if (!isNew && event.processedAt) return;
+
+    const outcome = {
+      notificationType: notification.notificationType,
+      subtype: notification.subtype,
+      environment,
+    };
+    try {
+      // A notification only says that something changed: what changed is
+      // read again from Apple (D3).
+      const row = inHand ? await this.refresh(inHand) : null;
+      await this.models.storeBillingEvent.markProcessed(this.db, event.id);
+      storeBillingLogger.info("App Store notification processed", {
+        ...outcome,
+        status: row?.status ?? null,
+      });
+    } catch (error) {
+      await this.models.storeBillingEvent.markFailed(
+        this.db,
+        event.id,
+        redactedError(error),
+      );
+      storeBillingLogger.warn("App Store notification failed", {
+        ...outcome,
+        errorType: redactedError(error),
+      });
+      throw error;
+    }
+  }
+
   /**
-   * Apple's current state of the subscription a verified transaction belongs
-   * to. A fresh read from the App Store Server API when the key is set (D7);
-   * otherwise, or when Apple cannot be reached, the transaction in hand.
+   * The subscription a notification names, every part of it verified. Null
+   * for a notification about no subscription: Apple's TEST, a renewal
+   * extension's summary, an external purchase token.
    */
-  private async current(
+  private async notificationReading(
     environment: StoreEnvironment,
-    transaction: AppStoreTransaction,
-  ): Promise<AppStoreReading> {
-    const inHand = { environment, transaction, renewal: null, status: null };
+    notification: ResponseBodyV2DecodedPayload,
+  ): Promise<AppStoreReading | null> {
+    const data = notification.data;
+    const signedTransaction = data?.signedTransactionInfo;
+    if (!signedTransaction) return null;
+    const transaction = await this.verified(
+      () => this.appStore.verifier.transaction(signedTransaction),
+      "signedPayload",
+    );
+    if (transaction.environment !== environment) {
+      throw new BadUserInputError(
+        "This App Store notification mixes sandbox and production data.",
+        "signedPayload",
+      );
+    }
+    const signedRenewal = data.signedRenewalInfo;
+    const renewal = signedRenewal
+      ? await this.verified(
+          () => this.appStore.verifier.renewalInfo(signedRenewal, environment),
+          "signedPayload",
+        )
+      : null;
+    return {
+      environment,
+      transaction: transaction.payload,
+      renewal,
+      status: typeof data.status === "number" ? data.status : null,
+    };
+  }
+
+  /**
+   * Store Apple's current state of a subscription a notification named. The
+   * account its token names owns it; a token nobody has leaves it unclaimed
+   * for the first account that presents it (D9). An owner is never replaced,
+   * and older state never overwrites newer.
+   */
+  private async refresh(
+    inHand: AppStoreReading,
+  ): Promise<StoreSubscription | null> {
+    const reading = await this.current(inHand);
+    const state = appStoreState(reading, this.now());
+    // Nothing outside the catalog grants a plan, so nothing is stored.
+    if (state.tier === null || state.externalId === "") return null;
+    const token = reading.transaction.appAccountToken;
+    const owner = token
+      ? await this.models.billingIdentity.findByAppleToken(this.db, token)
+      : null;
+    return this.models.storeSubscription.upsert(this.db, {
+      ...state,
+      userId: owner?.userId ?? null,
+    });
+  }
+
+  /**
+   * Apple's current state of the subscription a verified reading belongs to.
+   * A fresh read from the App Store Server API when the key is set (D7);
+   * otherwise, or when Apple cannot be reached, the reading in hand.
+   */
+  private async current(inHand: AppStoreReading): Promise<AppStoreReading> {
+    const { environment, transaction } = inHand;
     const originalTransactionId = transaction.originalTransactionId;
     if (!this.appStore.reader || !originalTransactionId) return inHand;
 
@@ -266,7 +417,10 @@ export class StoreBillingService implements IStoreBillingService {
   }
 
   /** Apple's verification, refused as the caller's input when it fails. */
-  private async verified<T>(verify: () => Promise<T>): Promise<T> {
+  private async verified<T>(
+    verify: () => Promise<T>,
+    field: "signedTransaction" | "signedPayload" = "signedTransaction",
+  ): Promise<T> {
     try {
       return await verify();
     } catch (error) {
@@ -275,8 +429,10 @@ export class StoreBillingService implements IStoreBillingService {
         throw new ServiceUnavailableError("App Store verification", 60);
       }
       throw new BadUserInputError(
-        "This purchase is not signed by the App Store for the Beancount app.",
-        "signedTransaction",
+        field === "signedPayload"
+          ? "This notification is not signed by the App Store for the Beancount app."
+          : "This purchase is not signed by the App Store for the Beancount app.",
+        field,
       );
     }
   }

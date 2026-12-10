@@ -169,6 +169,10 @@ export const ALWAYS_PUBLIC: readonly AlwaysPublicEntry[] = [
     reason: `Plaid webhook. ${SIGNATURE_IS_THE_CREDENTIAL}`,
   },
   {
+    opId: "REST POST /api-gateway/store-billing/app-store/notifications",
+    reason: `App Store Server Notifications V2, for production and sandbox alike. ${SIGNATURE_IS_THE_CREDENTIAL}`,
+  },
+  {
     opId: "REST GET /api/plaid/test_webhook",
     reason:
       "Plaid's own connectivity check, which it calls with no credential to confirm the URL is reachable before delivering real events.",

@@ -207,6 +207,9 @@ describe("budgets", () => {
     );
     expect(anonymousFamily("/api-gateway/stripe/webhook")).toBe("webhook");
     expect(
+      anonymousFamily("/api-gateway/store-billing/app-store/notifications"),
+    ).toBe("webhook");
+    expect(
       anonymousFamily("/api-gateway/v1/ledgers/alice/main/archive/main.zip"),
     ).toBe("archive");
     expect(

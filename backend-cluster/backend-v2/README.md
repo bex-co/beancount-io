@@ -58,7 +58,11 @@ G3, the bundle, the product and the account token, and keeps sandbox and
 production purchases apart (ADR 001 D7, D8). With `APP_STORE_PRIVATE_KEY`,
 `APP_STORE_KEY_ID` and `APP_STORE_ISSUER_ID` (an App Store Connect In-App
 Purchase key) it also reads the subscription's current state from the App Store
-Server API; without them it records what the signed transaction says. The
+Server API; without them it records what the signed transaction says. App Store
+Connect sends both environments' Server Notifications V2 to
+`POST /api-gateway/store-billing/app-store/notifications`. Each is verified,
+recorded once in `store_billing_events` with nothing personal kept, and only
+triggers that same read (D3); an unsigned or forged one gets 400. The
 verification tests use a test chain generated at run time. To check a real
 sandbox transaction too, point `APP_STORE_SANDBOX_TRANSACTION` at its JWS file
 (kept outside the repository) and run

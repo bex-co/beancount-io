@@ -44,6 +44,7 @@ const service = (
         ...billingIdentity,
       },
       storeSubscription: {} as never,
+      storeBillingEvent: {} as never,
       user: {} as never,
     },
     {} as never,

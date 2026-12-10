@@ -2,6 +2,10 @@ import type { IModels } from "@/foundation/models/types";
 import type { User } from "@/features/auth/data/user-model/types";
 import type { IBillingIdentityModel } from "../../data/billing-identity-model";
 import type {
+  IStoreBillingEventModel,
+  StoreBillingEvent,
+} from "../../data/store-billing-event-model";
+import type {
   IStoreSubscriptionModel,
   StorePurchaseKey,
   StoreSubscription,
@@ -14,14 +18,15 @@ type BillingIdentity = Awaited<
 /**
  * The store billing tables in memory, with the semantics the Postgres models
  * have (and `store-billing-tables.integration.test.ts` proves): one row per
- * purchase, an owner never replaced, and older state never written over
- * newer state.
+ * purchase, an owner never replaced, older state never written over newer
+ * state, and one inbox entry per notification.
  */
 export function inMemoryStoreBilling(
   emails: Readonly<Record<string, string>> = {},
 ) {
   const rows: StoreSubscription[] = [];
   const identities: BillingIdentity[] = [];
+  const events: StoreBillingEvent[] = [];
   let created = 0;
 
   const same = (row: StoreSubscription, key: StorePurchaseKey) =>
@@ -91,6 +96,45 @@ export function inMemoryStoreBilling(
     },
   };
 
+  const storeBillingEvent: IStoreBillingEventModel = {
+    async record(_db, input) {
+      const existing = events.find(
+        (each) =>
+          each.provider === input.provider &&
+          each.environment === input.environment &&
+          each.externalEventId === input.externalEventId,
+      );
+      if (existing) return { event: { ...existing }, isNew: false };
+      const event: StoreBillingEvent = {
+        id: `sbev_${events.length + 1}`,
+        provider: input.provider,
+        environment: input.environment,
+        externalEventId: input.externalEventId,
+        payload: input.payload ?? null,
+        receivedAt: new Date(0),
+        processedAt: null,
+        attempts: 0,
+        lastError: null,
+      };
+      events.push(event);
+      return { event: { ...event }, isNew: true };
+    },
+    async markProcessed(_db, id) {
+      const event = events.find((each) => each.id === id);
+      if (!event) return;
+      Object.assign(event, {
+        processedAt: new Date(0),
+        attempts: event.attempts + 1,
+        lastError: null,
+      });
+    },
+    async markFailed(_db, id, error) {
+      const event = events.find((each) => each.id === id);
+      if (!event) return;
+      Object.assign(event, { attempts: event.attempts + 1, lastError: error });
+    },
+  };
+
   const user = {
     async getById(_db: unknown, id: string) {
       return emails[id] ? ({ id, email: emails[id] } as User) : null;
@@ -98,9 +142,10 @@ export function inMemoryStoreBilling(
   } as unknown as IModels["user"];
 
   return {
-    models: { storeSubscription, billingIdentity, user },
+    models: { storeSubscription, billingIdentity, storeBillingEvent, user },
     rows,
     identities,
+    events,
     /** Give `userId` the StoreKit token a purchase will carry. */
     identify(userId: string, appleAppAccountToken: string) {
       identities.push({
