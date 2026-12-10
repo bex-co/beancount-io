@@ -1,6 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { compileAppCss, parseRules } from "@/test/tailwind";
 import { MoneyMovementSection } from "../money-movement-section";
 import { MonthSummary } from "../month-summary";
 import { useOverviewMonth } from "../../hooks/use-overview-month";
@@ -111,6 +112,20 @@ const props: {
 beforeEach(() =>
   Object.assign(searchParams, { account: "", filter: "", time: "" }),
 );
+
+it("lets movement cards grow and overflow across printed page breaks", async () => {
+  render(<Section {...props} />);
+  const panel = screen
+    .getByRole("heading", { name: "Money out" })
+    .closest('[data-slot="card"]')!;
+  const rules = parseRules(await compileAppCss([...panel.classList]));
+  expect(rules.get("print:h-auto") ?? "").toMatch(
+    /@media print\s*\{\s*height: auto;/,
+  );
+  expect(rules.get("print:overflow-visible") ?? "").toMatch(
+    /@media print\s*\{\s*overflow: visible;/,
+  );
+});
 
 describe("public money-movement default", () => {
   it("shows the latest activity and preserves an explicitly selected empty month", async () => {

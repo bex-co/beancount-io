@@ -1,5 +1,6 @@
 import { cleanup, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { compileAppCss, parseRules } from "@/test/tailwind";
 import { AccountBalancesCard } from "../account-balances-card";
 import { node, renderInLedger } from "./overview-chart-test-utils";
 
@@ -45,6 +46,23 @@ const card = (props: {
 );
 
 describe("Accounts card sides", () => {
+  it("lets the print card grow and overflow across page breaks", async () => {
+    await renderInLedger(
+      card({
+        assets: node("Assets", { USD: "100.00" }),
+        liabilities: undefined,
+      }),
+    );
+    const panel = side("Assets").closest('[data-slot="card"]')!;
+    const rules = parseRules(await compileAppCss([...panel.classList]));
+    expect(rules.get("print:h-auto") ?? "").toMatch(
+      /@media print\s*\{\s*height: auto;/,
+    );
+    expect(rules.get("print:overflow-visible") ?? "").toMatch(
+      /@media print\s*\{\s*overflow: visible;/,
+    );
+  });
+
   it("keeps an overdraft in the asset total and row without giving it a share", async () => {
     await renderInLedger(
       card({

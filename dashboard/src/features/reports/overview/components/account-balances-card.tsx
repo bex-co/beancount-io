@@ -331,7 +331,7 @@ export function AccountBalancesCard({
   const abreast = summary !== undefined;
 
   return (
-    <Card className="h-full gap-0 overflow-hidden py-0">
+    <Card className="h-full gap-0 overflow-hidden py-0 print:h-auto print:overflow-visible">
       {abreast ? (
         <div className="px-5 pt-5 pb-5">{summary}</div>
       ) : (

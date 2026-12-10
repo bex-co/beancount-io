@@ -129,7 +129,7 @@ function MovementCard({
   const otherUnits = snapshot.total.slice(1);
 
   return (
-    <Card className="h-full gap-0 overflow-hidden py-0">
+    <Card className="h-full gap-0 overflow-hidden py-0 print:h-auto print:overflow-visible">
       {/* The footer sits at the card's foot, so the pair's footers line up
           when one card lists fewer rows. */}
       <CardContent className="flex flex-1 flex-col px-0">
