@@ -96,15 +96,15 @@
 
 - ~~**1313**~~ — After a too-large refusal, choosing the fixed file again does nothing — dropped 2026-12-07: promoted to [w4/m65](../w4/done/m65/README.md) (t003), with the full report kept as [source-w5-1313.md](../w4/done/m65/source-w5-1313.md); user routed it to w4 via `/pmx`.
 
-- ~~**1292**~~ — Exporting the Journal again can save the old file — dropped 2026-12-07: promoted to [w4/m66](../w4/blocked/m66/README.md) (t001), with the full report kept as [source-w5-1292.md](../w4/blocked/m66/source-w5-1292.md); user routed it to w4 via `/pmx`.
+- ~~**1292**~~ — Exporting the Journal again can save the old file — dropped 2026-12-07: promoted to [w4/m66](../w4/done/m66/README.md) (t001), with the full report kept as [source-w5-1292.md](../w4/done/m66/source-w5-1292.md); user routed it to w4 via `/pmx`.
 
-- ~~**1301**~~ — Saving one New Entry tab throws away another tab's draft — dropped 2026-12-07: promoted to [w4/m66](../w4/blocked/m66/README.md) (t002), with the full report kept as [source-w5-1301.md](../w4/blocked/m66/source-w5-1301.md); user routed it to w4 via `/pmx`.
+- ~~**1301**~~ — Saving one New Entry tab throws away another tab's draft — dropped 2026-12-07: promoted to [w4/m66](../w4/done/m66/README.md) (t002), with the full report kept as [source-w5-1301.md](../w4/done/m66/source-w5-1301.md); user routed it to w4 via `/pmx`.
 
-- ~~**1396**~~ — Editing a file deleted in another tab loses the edit or leads nowhere — dropped 2026-12-07: promoted to [w4/m66](../w4/blocked/m66/README.md) (t003), with the full report kept as [source-w5-1396.md](../w4/blocked/m66/source-w5-1396.md); user routed it to w4 via `/pmx`.
+- ~~**1396**~~ — Editing a file deleted in another tab loses the edit or leads nowhere — dropped 2026-12-07: promoted to [w4/m66](../w4/done/m66/README.md) (t003), with the full report kept as [source-w5-1396.md](../w4/done/m66/source-w5-1396.md); user routed it to w4 via `/pmx`.
 
-- ~~**1397**~~ — Deleting an entry that changed elsewhere says only "could not be found" — dropped 2026-12-07: promoted to [w4/m66](../w4/blocked/m66/README.md) (t004), with the full report kept as [source-w5-1397.md](../w4/blocked/m66/source-w5-1397.md); user routed it to w4 via `/pmx`.
+- ~~**1397**~~ — Deleting an entry that changed elsewhere says only "could not be found" — dropped 2026-12-07: promoted to [w4/m66](../w4/done/m66/README.md) (t004), with the full report kept as [source-w5-1397.md](../w4/done/m66/source-w5-1397.md); user routed it to w4 via `/pmx`.
 
-- ~~**1441**~~ — An ended session throws away what was typed on Query, Ledger Settings, Ask and Upload Files — dropped 2026-12-07: promoted to [w4/m66](../w4/blocked/m66/README.md) (t005), with the full report kept as [source-w5-1441.md](../w4/blocked/m66/source-w5-1441.md); user routed it to w4 via `/pmx`.
+- ~~**1441**~~ — An ended session throws away what was typed on Query, Ledger Settings, Ask and Upload Files — dropped 2026-12-07: promoted to [w4/m66](../w4/done/m66/README.md) (t005), with the full report kept as [source-w5-1441.md](../w4/done/m66/source-w5-1441.md); user routed it to w4 via `/pmx`.
 
 - ~~**1324**~~ — Pressing Enter while writing a query replaces what you typed — dropped 2026-12-07: promoted to [w4/m67](../w4/done/m67/README.md) (t001), with the full report kept as [source-w5-1324.md](../w4/done/m67/source-w5-1324.md); user routed it to w4 via `/pmx`.
 

@@ -1,6 +1,6 @@
 # Exporting the Journal again can save the old file: after another client adds an entry, the Journal lists 13 entries and Export says "Journal exported successfully", but the file still has the first export's 12 (gap in w4/234)
 
-**Severity:** major. The saved file is silently wrong: it leaves out new entries or keeps deleted ones, under a new timestamped name and a success message. The trigger is narrow (see **When it happens**). [w4/234](../../done/234.md), the same cause on the Query page, was also major. **Owner:** `dashboard` (client only). **Estimate:** 20–30 minutes including tests. **A1/A2:** a user exports the journal, has an agent, `bea` or the mobile app fix something, sees the fix in the Journal and exports again. They get the file from before the fix. **Found by:** `/qa-find-bugs-dashboard` (`dashboard-qa` routine) on 2026-12-01 (09:56–09:59 UTC) against `https://beancount.io`, production entry chunk `main-BBmi61Hs.js`. Local HEAD was `5c079e47a`. Isolated headless Chromium 158, English, light theme, 1440×1000 and 390×844, signed in as the QA account, which owns the disposable ledger used, `<qa-owner>/qa-20261102-units-by-cost`. Its `main.bean` was restored byte for byte (probe commit `8c45c81b`, restore commit `3e3909de`, blob `64a178bd` again, no ledger errors).
+**Severity:** major. The saved file is silently wrong: it leaves out new entries or keeps deleted ones, under a new timestamped name and a success message. The trigger is narrow (see **When it happens**). [w4/234](../234.md), the same cause on the Query page, was also major. **Owner:** `dashboard` (client only). **Estimate:** 20–30 minutes including tests. **A1/A2:** a user exports the journal, has an agent, `bea` or the mobile app fix something, sees the fix in the Journal and exports again. They get the file from before the fix. **Found by:** `/qa-find-bugs-dashboard` (`dashboard-qa` routine) on 2026-12-01 (09:56–09:59 UTC) against `https://beancount.io`, production entry chunk `main-BBmi61Hs.js`. Local HEAD was `5c079e47a`. Isolated headless Chromium 158, English, light theme, 1440×1000 and 390×844, signed in as the QA account, which owns the disposable ledger used, `<qa-owner>/qa-20261102-units-by-cost`. Its `main.bean` was restored byte for byte (probe commit `8c45c81b`, restore commit `3e3909de`, blob `64a178bd` again, no ledger errors).
 
 ## Repro
 
@@ -97,8 +97,8 @@ Searched all of `.pm/**`, including `done/` and `blocked/`:
 
 Nearest:
 
-- **[w4/234](../../done/234.md) (done)** fixed the same cause on the Query page only. This is not a regression of it.
-- **[w4/1082](../../done/1082.md) (done)** restores focus after a failed export. Keep that behavior.
+- **[w4/234](../234.md) (done)** fixed the same cause on the Query page only. This is not a regression of it.
+- **[w4/1082](../1082.md) (done)** restores focus after a failed export. Keep that behavior.
 - **[w23-routine/044](../../../w23-routine/done/044.md), [w0/026](../../../w0/done/026.md) and [w31-routine/175](../../../w31-routine/done/175.md) (done)** changed what the server returns for this read, not when the dashboard asks for it.
 
 In `dashboard/src`, `git log -S` finds `GetLedgerPlaintextJournalDocument` only in the initial import (`af5339de0`). It finds no commit that added or removed `fetchPolicy` in the export button. `main` has no fix, so this is not deployment lag.
