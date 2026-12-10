@@ -7756,6 +7756,48 @@ async function main(): Promise<void> {
     zeroBalanceText.includes("5 USD") && !zeroBalanceText.includes("0 USD"),
     "a zero-net running balance is blank in the text table",
   );
+  // w31-routine/434: a commodity held in two lots reads as its units summed in
+  // the text table, as the structured cell and stock's units() read it, not as
+  // a bare number per lot. Stock lists each lot with its cost; the engine
+  // merges the cash held without one (7.5 USD and 2.50 USD), as stock does.
+  const lotsFiles = {
+    "main.beancount": [
+      "2026-01-01 open Assets:Broker",
+      "2026-01-01 open Equity:O",
+      '2026-01-02 * "buy"',
+      "  Assets:Broker 3.141592 QAF {10.00 USD}",
+      "  Equity:O",
+      '2026-01-03 * "buy"',
+      "  Assets:Broker 2 QAF {12.00 USD}",
+      "  Equity:O",
+      '2026-01-04 * "cash"',
+      "  Assets:Broker 7.5 USD",
+      "  Equity:O",
+      '2026-01-05 * "cash"',
+      "  Assets:Broker 2.50 USD",
+      "  Equity:O",
+      "",
+    ].join("\n"),
+  };
+  const lots = await queryLedgerFilesResult(
+    lotsFiles,
+    "main.beancount",
+    "SELECT account, sum(position) AS p WHERE account = 'Assets:Broker' GROUP BY account",
+  );
+  const lotsRow = queryResultToText(lots).split("\n")[2]?.trimEnd();
+  assert(
+    lotsRow === "Assets:Broker  5.141592 QAF, 10.00 USD",
+    `two lots of one commodity read as their sum in the text table (got ${JSON.stringify(lotsRow)})`,
+  );
+  // The cue to print each lot with its cost, as stock does
+  // (`3.141592 QAF {10.00 USD}  2 QAF {12.00 USD}`): the raw engine's
+  // inventory cell still lists the lots with their units alone.
+  const lotsCell = lots.rows[0]?.[1] as { positions?: object[] } | undefined;
+  assert(
+    lotsCell?.positions?.length === 3 &&
+      lotsCell.positions.every((position) => !("cost" in position)),
+    `the raw engine's inventory cell still carries no lot cost, so the text sums the lots; once it does, print each lot with its cost (got ${JSON.stringify(lotsCell)})`,
+  );
   // w23-routine/m14/t007: through the real engine and mapper, a payee-less posting is
   // a null cell (not ""), a null GROUP BY key stays null beside real keys, and
   // an aggregate over no matches is null with its numeric dtype.

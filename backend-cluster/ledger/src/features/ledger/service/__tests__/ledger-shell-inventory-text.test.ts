@@ -87,12 +87,12 @@ describe("an emptied lot beside a held one", () => {
     ];
     expect(lines(rows, columns)).toEqual([
       "2026-01-02  5 VTI",
-      "2026-01-03  5 VTI, 3 VTI",
+      "2026-01-03  8 VTI",
       "2026-01-04  3 VTI",
     ]);
   });
 
-  it("keeps every lot still held and drops each emptied one", () => {
+  it("sums every lot still held and drops each emptied one", () => {
     const [row] = lines(
       [
         [
@@ -109,7 +109,7 @@ describe("an emptied lot beside a held one", () => {
       ],
       ["account", "sum(position)"],
     );
-    expect(row).toBe("Assets:Broker  5 GLD, 2 GLD, 10.00 USD");
+    expect(row).toBe("Assets:Broker  7 GLD, 10.00 USD");
   });
 
   it("does not take the scale of an emptied lot into the structured sum", () => {
@@ -139,8 +139,8 @@ describe("an emptied lot beside a held one", () => {
  * postings came in, so a yearly income column read `USD, VACHR, IRAUSD` for one
  * year and `IRAUSD, USD, VACHR` for the next. Stock `bean-query` (beanquery
  * 0.2.0, `InventoryRenderer.positionsortkey`) lists every row by currency, A to
- * Z, and a currency's lots with the larger units first. The first two rows
- * are the engine's own cells for the note's query on the example ledger.
+ * Z. The first two rows are the engine's own cells for the note's query on
+ * the example ledger.
  */
 describe("the order of an inventory's positions", () => {
   const lines = (rows: unknown[][], columns: string[]) =>
@@ -208,25 +208,116 @@ describe("the order of an inventory's positions", () => {
     );
   });
 
-  it("lists a currency's lots with the larger units first, signs included", () => {
-    const [held, sold] = lines(
-      [
-        ["Assets:Broker", inventory(["2", "GLD"], ["5", "GLD"], ["3", "GLD"])],
-        [
-          "Assets:Short",
-          inventory(["-5", "GLD"], ["-2", "GLD"], ["-3.5", "GLD"]),
-        ],
-      ],
-      ["account", "sum(position)"],
-    );
-    expect(held).toBe("Assets:Broker  5 GLD, 3 GLD, 2 GLD");
-    expect(sold).toBe("Assets:Short   -2 GLD, -3.5 GLD, -5 GLD");
-  });
-
   it("leaves the structured cell's sums as they were", () => {
     const rows = [[2015, inventory(["-135", "VACHR"], ["-18000", "IRAUSD"])]];
     expect(
       queryResultToShellResult(result(rows, ["y", "p"])).table?.rows,
     ).toEqual([[2015, { IRAUSD: "-18000", VACHR: "-135" }]]);
+  });
+});
+
+/**
+ * w31-routine/434: the engine's inventory cell carries each lot's units and
+ * not its cost, so the text listed an account's lots as bare numbers
+ * (`8 GLD, 5 GLD, 2 GLD, 2 GLD`) that read as duplicates. Stock prints each
+ * lot with its cost; with no cost to print, the text sums a currency's lots,
+ * as the structured cell, Fava and stock's `units(…)` read them. The cells are
+ * the engine's own for the note's queries on the example ledger and on its
+ * synthetic two-lot ledger.
+ */
+describe("an inventory that holds a currency in several lots", () => {
+  const lines = (rows: unknown[][], columns: string[]) =>
+    queryResultToText(result(rows, columns))
+      .trimEnd()
+      .split("\n")
+      .slice(2)
+      .map((line) => line.trimEnd());
+
+  it("reads each currency's lots as one sum, beside a second currency", () => {
+    const columns = ["account", "balance"];
+    const rows = [
+      [
+        "Assets:US:ETrade",
+        inventory(
+          ["8", "GLD"],
+          ["5", "GLD"],
+          ["2", "GLD"],
+          ["2", "GLD"],
+          ["50", "ITOT"],
+          ["19", "ITOT"],
+          ["18", "ITOT"],
+          ["9", "ITOT"],
+          ["8", "ITOT"],
+          ["10.00", "USD"],
+        ),
+      ],
+    ];
+    expect(lines(rows, columns)).toEqual([
+      "Assets:US:ETrade  17 GLD, 104 ITOT, 10.00 USD",
+    ]);
+    expect(queryResultToShellResult(result(rows, columns)).table?.rows).toEqual(
+      [["Assets:US:ETrade", { GLD: "17", ITOT: "104", USD: "10.00" }]],
+    );
+  });
+
+  it("sums a running balance at the widest scale written, as stock's units() does", () => {
+    const columns = ["date", "position", "balance"];
+    const rows = [
+      [
+        "2020-01-06",
+        {
+          units: { number: "3.141592", currency: "QAF" },
+          cost: { number: "10.00", currency: "USD", date: "2020-01-06" },
+        },
+        inventory(["3.141592", "QAF"]),
+      ],
+      [
+        "2020-01-07",
+        {
+          units: { number: "2", currency: "QAF" },
+          cost: { number: "10.00", currency: "USD", date: "2020-01-07" },
+        },
+        inventory(["3.141592", "QAF"], ["2", "QAF"]),
+      ],
+    ];
+    expect(lines(rows, columns)).toEqual([
+      "2020-01-06  3.141592 QAF {10.00 USD, 2020-01-06}  3.141592 QAF",
+      "2020-01-07  2 QAF {10.00 USD, 2020-01-07}         5.141592 QAF",
+    ]);
+  });
+
+  it("sums short lots and a currency's lots of either sign", () => {
+    const [short, mixed] = lines(
+      [
+        [
+          "Assets:Short",
+          inventory(["-5", "GLD"], ["-2", "GLD"], ["-3.5", "GLD"]),
+        ],
+        ["Assets:Both", inventory(["5", "GLD"], ["-2", "GLD"])],
+      ],
+      ["account", "sum(position)"],
+    );
+    expect(short).toBe("Assets:Short  -10.5 GLD");
+    expect(mixed).toBe("Assets:Both   3 GLD");
+  });
+
+  it("reads every inventory cell as the structured cell does", () => {
+    const columns = ["p"];
+    const rows = [
+      [inventory(["2", "GLD"], ["5", "GLD"], ["3.25", "GLD"])],
+      [inventory(["7", "VHT"], ["-7", "VHT"])],
+      [inventory(["0", "VTI"], ["3.00", "VTI"], ["1.5", "VTI"])],
+      [inventory(["1.10", "USD"], ["-1.1", "USD"], ["4", "EUR"])],
+    ];
+    const structured = queryResultToShellResult(result(rows, columns)).table
+      ?.rows as [Record<string, string>][];
+    const fromStructured = structured.map(([units]) =>
+      Object.keys(units)
+        .sort()
+        .map((currency) => `${units[currency]} ${currency}`)
+        .join(", "),
+    );
+    expect(lines(rows, columns)).toEqual(fromStructured);
+    expect(fromStructured).toEqual(["10.25 GLD", "", "4.50 VTI", "4 EUR"]);
   });
 });

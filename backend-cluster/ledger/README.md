@@ -143,6 +143,37 @@ expression types independent of aliases, including empty or entirely null
 columns, require a supported engine schema. The service does not reconstruct
 that schema by parsing user queries or coercing values.
 
+## BQL inventory text
+
+As text (`queryShellText`: MCP `runBqlQuery`, REST `query` with
+`Accept: text/plain`, GraphQL `queryShellText`), an inventory cell reads as the
+structured cell does: the units held, summed per currency, currencies A to Z
+(`formatInventoryText` in `ledger-shell-mappers.ts`). That covers
+`sum(position)`, the running `balance`, `BALANCES` and `JOURNAL`'s balance. An
+account that holds GLD in four lots reads `17 GLD` (w31-routine/434). A lot a
+sale emptied and a currency that nets to zero are left out, and an inventory
+that holds nothing is blank (w31-routine/160, w23-routine/200).
+
+Stock beanquery 0.2.0 merges the positions of a currency held without a cost
+(`7.5 USD` and `2.50 USD` read `10.00 USD`), as the engine does. It lists each
+lot held at a cost with that cost:
+`8 GLD {304.17 USD}  5 GLD {231.38 USD}  2 GLD {278.99 USD}  2 GLD {205.78 USD}`.
+The pinned engine's inventory cell (`PositionValue`, `@rustledger/wasm`
+0.24.0) carries each lot's units and not its cost. So the text listed the
+lots as bare units, `8 GLD, 5 GLD, 2 GLD, 2 GLD`, which read as four
+duplicates. The sum is what stock prints for `units(sum(position))`, and what
+Fava's query page and the structured result read. Two differences from
+stock's text stay. The text shows no lot cost, and it joins currencies with
+`, `, where stock lines each one up in its own padded sub-column. For each
+lot's cost, select `position` per posting, which prints the lot with its
+cost and date (`8 GLD {304.17 USD, 2020-01-08}`).
+
+The 0.25.0 release notes say inventory cells list netted positions with their
+cost (w31-routine/404). Once the pinned engine's cell carries a lot's cost,
+print each lot with it, as stock does and as the single `position` cell
+already does (w23-routine/015). `yarn verify:rustledger` then fails its "the
+raw engine's inventory cell still carries no lot cost" check.
+
 ## BQL integer arithmetic is `Decimal`
 
 Stock beanquery types integer `sum(...)` and integer `+`, `-`, `*` as `int`

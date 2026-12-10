@@ -369,11 +369,7 @@ function toShellCell(cell: CellValue): ShellCell {
     return cell;
   }
   if (Array.isArray(cell)) return formatArrayCell(cell);
-  if (isInventoryCell(cell)) {
-    return unitsToCurrencyMap(
-      heldPositions(cell.positions).map((position) => position.units),
-    );
-  }
+  if (isInventoryCell(cell)) return heldUnits(cell);
   // Order matters: a Position also has `units`, so check it before Amount and
   // after Inventory. A bare Amount is treated as a one-position inventory.
   if (isPositionCell(cell)) return formatCellValue(cell);
@@ -566,56 +562,45 @@ function formatTextCell(cell: CellValue): string {
 }
 
 /**
- * The lots a Beancount `Inventory` holds. A sale that empties a lot leaves it
- * in the engine's inventory as a zero-unit position (rustledger 0.24.0), where
- * stock removes it: `0 VTI, 3 VTI` is one lot, `3 VTI`. Neither renderer shows
- * one, and its scale does not widen the structured sum (w31-routine/160).
+ * What an inventory holds, summed per currency: the structured cell, and the
+ * text table's too.
+ *
+ * A sale that empties a lot leaves it in the engine's inventory as a
+ * zero-unit position (rustledger 0.24.0), where stock removes it: `0 VTI,
+ * 3 VTI` is one lot, `3 VTI`. It is left out before the sum, so its scale does
+ * not widen it (w31-routine/160). A currency whose positions net to zero is
+ * left out too, so an all-zero running balance is `{}` and blank, as stock
+ * shows it, not an invented `0 USD` (w23-routine/200).
  */
-function heldPositions<P extends { units: AmountValue }>(positions: P[]): P[] {
-  return positions.filter(
-    (position) => bookedNumber(position.units.number)?.isZero() !== true,
+function heldUnits(cell: { positions: { units: AmountValue }[] }): CurrencyMap {
+  return unitsToCurrencyMap(
+    cell.positions
+      .map((position) => position.units)
+      .filter((units) => bookedNumber(units.number)?.isZero() !== true),
   );
 }
 
 /**
- * Stock's order for an inventory's positions (beanquery 0.2.0,
- * `InventoryRenderer.positionsortkey`): by currency, A to Z by code point,
- * then the larger units first. Stock breaks a tie on the lot's cost, which
- * the engine's cell does not carry, so tied lots keep the engine's order.
- */
-function compareInventoryPositions(
-  a: { units: AmountValue },
-  b: { units: AmountValue },
-): number {
-  const left = a.units.currency;
-  const right = b.units.currency;
-  if (left !== right) return left < right ? -1 : 1;
-  const leftNumber = bookedNumber(a.units.number);
-  const rightNumber = bookedNumber(b.units.number);
-  if (leftNumber === undefined || rightNumber === undefined) return 0;
-  return rightNumber.comparedTo(leftNumber) ?? 0;
-}
-
-/**
- * An inventory in the text table, with the structured cell's zero rules: an
- * emptied lot is not held, and neither is a currency whose positions net to
- * zero, so an all-zero running balance is blank like the `{}` the structured
- * result and stock show, not an invented `0 USD` (w23-routine/200). The positions that
- * remain print in stock's order, not the engine's, which follows the order the
- * rows' postings came in: a yearly income column read `USD, VACHR, IRAUSD`
- * for one year and `IRAUSD, USD, VACHR` for the next (w3-routine/672).
+ * An inventory in the text table, as the structured cell reads it: each
+ * currency's held units summed (w31-routine/434). Stock merges the positions
+ * of a currency held without a cost, and lists each lot held at a cost with
+ * that cost (`8 GLD {304.17 USD}  5 GLD {231.38 USD}`). The engine's
+ * inventory cell carries each lot's units and not its cost, so listing the
+ * lots printed `8 GLD, 5 GLD, 2 GLD, 2 GLD`: four bare numbers that read as
+ * duplicates. The sum (`17 GLD`) is what stock prints for `units(…)` of the
+ * inventory, and what Fava reads. Currencies are listed in stock's order, A
+ * to Z by code point, not the engine's, which follows the order the rows'
+ * postings came in: a yearly income column read `USD, VACHR, IRAUSD` for one
+ * year and `IRAUSD, USD, VACHR` for the next (w3-routine/672).
  */
 function formatInventoryText(cell: {
   positions: { units: AmountValue }[];
 }): string {
-  const lots = heldPositions(cell.positions);
-  const held = new Set(
-    Object.keys(unitsToCurrencyMap(lots.map((p) => p.units))),
-  );
-  const positions = lots
-    .filter((position) => held.has(position.units.currency))
-    .sort(compareInventoryPositions);
-  return positions.length === 0 ? "" : formatCellValue({ positions });
+  const units = heldUnits(cell);
+  return Object.keys(units)
+    .sort()
+    .map((currency) => `${units[currency]} ${currency}`)
+    .join(", ");
 }
 
 function alignDecimalColumn(values: string[]): string[] {
