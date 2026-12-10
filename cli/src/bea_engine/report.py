@@ -515,7 +515,10 @@ def _budget(filtered: Any, interval: str, ledger_errors: list[str]) -> dict[str,
         "variance_signs": "actual_minus_budget",
         "has_budgets": bool(budgeted),
         "budget_example": None if budgeted else _budget_example(ledger, periods),
-        "budget_errors": [_budget_error(error) for error in module.errors],
+        "budget_errors": [
+            _budget_error(error, ledger.fava_options.fiscal_year_end, ledger.all_entries_by_type.Custom)
+            for error in module.errors
+        ],
         "periods": periods,
         "missing_prices": [],
         "missing_price_dates": [],
@@ -633,7 +636,7 @@ def budget_currency_bounds(account: str, opens: Iterable[Any]) -> list[Any]:
     return under if under and all(entry.currencies for entry in under) else []
 
 
-def _budget_error(error: Any) -> str:
+def _budget_error(error: Any, year_end: Any, customs: Iterable[Any]) -> str:
     """One ignored budget line as `file:line: Budget for ACCOUNT ignored: why` (w1/297).
 
     Fava's messages name neither the line nor what it refused, so two bad
@@ -641,16 +644,17 @@ def _budget_error(error: Any) -> str:
     interval stays invisible. The location prints as a ledger error's does;
     the account and the refused value come from the directive itself.
     """
-    subject, why = budget_refusal(error)
+    subject, why = budget_refusal(error, year_end, customs)
     return format_error(error._replace(message=f"{subject} ignored: {why}"))
 
 
-def budget_refusal(error: Any) -> tuple[str, str]:
+def budget_refusal(error: Any, year_end: Any, customs: Iterable[Any]) -> tuple[str, str]:
     """What one budget line Fava ignores is about, and why: `("Budget for ACCOUNT", reason)`.
 
     The report prints the pair for a line already in the ledger; `bea add
     custom` refuses a budget with the same words before writing it, so the
-    two cannot drift apart (w1/410).
+    two cannot drift apart (w1/410). An interval is judged under `year_end`,
+    the ledger's fiscal year end, which its `customs` declare.
     """
     values = getattr(error.entry, "values", None) or []
     subject = f"Budget for {values[0].value}" if values else "Budget"
@@ -660,7 +664,7 @@ def budget_refusal(error: Any) -> tuple[str, str]:
         shape = 'custom "budget" ACCOUNT INTERVAL NUMBER CURRENCY'
         why = f"first value {_as_written(values[0])} is not an account ({shape})"
     elif error.message == "Invalid interval for budget entry":
-        why = f"unknown interval {_as_written(values[1])} (use daily, weekly, monthly, quarterly or yearly)"
+        why = _budget_interval_refusal(values[1], year_end, customs)
     elif error.message.startswith("Invalid amount for budget entry"):
         why = f"amount {_as_written(values[2])} is not NUMBER CURRENCY"
     elif error.message == "Failed to parse budget entry":
@@ -668,6 +672,32 @@ def budget_refusal(error: Any) -> tuple[str, str]:
     else:
         why = error.message
     return subject, why
+
+
+def _budget_interval_refusal(value: Any, year_end: Any, customs: Iterable[Any]) -> str:
+    """Why a budget line's interval is refused, listing the intervals this ledger reads (w1/539).
+
+    The refusal named the five calendar intervals only, written before Fava's
+    fiscal ones were read (w3-routine/687): under `"04-05"` it called
+    `fiscal_quarter` unknown, and under `"06-30"` it left `fiscal_year` out
+    of the list a typo was pointed to. A fiscal name the ledger has no
+    periods for is refused for that reason, in `--interval`'s words.
+    """
+    from fava.util.date import END_OF_YEAR
+
+    names = ["daily", "weekly", "monthly", "quarterly", "yearly"]
+    if year_end != END_OF_YEAR:
+        names.append("fiscal_year")
+        if year_end.has_quarters():
+            names.append("fiscal_quarter")
+    use = f"use {', '.join(names[:-1])} or {names[-1]}"
+    interval = str(value.value).lower()
+    missing = _fiscal_periods_missing(interval, customs, year_end) if interval in FISCAL_INTERVALS else None
+    if missing is None:
+        return f"unknown interval {_as_written(value)} ({use})"
+    if year_end == END_OF_YEAR:
+        use += f", or declare the year end, such as {_FISCAL_YEAR_END_EXAMPLE}"
+    return f"interval {_as_written(value)} budgets per fiscal {interval.removeprefix('fiscal_')}, but {missing} ({use})"
 
 
 def _as_written(value: Any) -> str:
@@ -2436,33 +2466,48 @@ def _require_fiscal_interval(ledger: Any, file: Path, interval: str, ledger_erro
         instead=f"pass --interval {calendar}",
     )
     end = ledger.fava_options.fiscal_year_end
-    entries = ledger.all_entries_by_type.Custom
+    missing = _fiscal_periods_missing(interval, ledger.all_entries_by_type.Custom, end)
+    if missing is None:
+        return
+    remedy = (
+        f"Declare the year end, such as {_FISCAL_YEAR_END_EXAMPLE}, or pass --interval {calendar}."
+        if end == END_OF_YEAR
+        else "Group by the whole fiscal year (--interval fiscal_year), or by calendar months (--interval monthly)."
+    )
+    raise protocol.UsageError(
+        f"--interval {interval} groups by fiscal {interval.removeprefix('fiscal_')}, but {missing}.",
+        details=[remedy],
+        ledger_errors=ledger_errors,
+    )
+
+
+_FISCAL_YEAR_END_EXAMPLE = '2026-01-01 custom "fava-option" "fiscal-year-end" "06-30"'
+
+
+def _fiscal_periods_missing(interval: str, customs: Iterable[Any], end: Any) -> str | None:
+    """Why the ledger has no periods for `fiscal_year` or `fiscal_quarter` under `end`; None when it has them.
+
+    Fava 1.31's `get_interval` offers them only for a fiscal year that does
+    not end on 12-31, and fiscal quarters only for one that starts on the
+    first of a month. `--interval` and a budget line's interval give the
+    same reason, citing the declaration in force (w1/539).
+    """
+    from fava.util.date import END_OF_YEAR
+
+    customs = list(customs)
     if end == END_OF_YEAR:
-        declared = _fiscal_year_end_declarations(entries)
         why = (
-            f"its fiscal year ends on {_fiscal_year_end_cited(entries, end)}"
-            if declared
+            f"its fiscal year ends on {_fiscal_year_end_cited(customs, end)}"
+            if _fiscal_year_end_declarations(customs)
             else 'it declares no custom "fava-option" "fiscal-year-end"'
         )
-        raise protocol.UsageError(
-            f"--interval {interval} groups by fiscal {interval.removeprefix('fiscal_')}, but this ledger's fiscal "
-            f"year is the calendar year: {why}.",
-            details=[
-                'Declare the year end, such as 2026-01-01 custom "fava-option" "fiscal-year-end" "06-30", '
-                f"or pass --interval {calendar}."
-            ],
-            ledger_errors=ledger_errors,
-        )
+        return f"this ledger's fiscal year is the calendar year: {why}"
     if interval == "fiscal_quarter" and not end.has_quarters():
-        raise protocol.UsageError(
-            f"--interval fiscal_quarter groups by fiscal quarter, but this ledger's fiscal year ends on "
-            f"{_fiscal_year_end_cited(entries, end)}, so it does not start on the first of a month and has no "
-            "fiscal quarters.",
-            details=[
-                "Group by the whole fiscal year (--interval fiscal_year), or by calendar months (--interval monthly)."
-            ],
-            ledger_errors=ledger_errors,
+        return (
+            f"this ledger's fiscal year ends on {_fiscal_year_end_cited(customs, end)}, so it does not start on "
+            "the first of a month and has no fiscal quarters"
         )
+    return None
 
 
 def _near_fiscal_year_end(name: str) -> bool:

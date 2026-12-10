@@ -498,10 +498,12 @@ def _budget(file: Path, directive: Any, *, into: Path | None, allow_errors: bool
     from fava.modules.budgets import parse_budgets
 
     entry = writer.custom_entry(directive)
+    customs = _budget_customs(file, entry)
+    year_end = _fiscal_year_end_of(customs)
     # Fava registers Beancount's Custom as its own abstract Custom at runtime only.
-    budgets, errors = parse_budgets([cast(Any, entry)], _budget_year_end(file, entry))
+    budgets, errors = parse_budgets([cast(Any, entry)], year_end)
     if errors:
-        subject, why = budget_refusal(errors[0])
+        subject, why = budget_refusal(errors[0], year_end, customs)
         raise protocol.UsageError(
             f"{subject} would be ignored by bea report budget: {why}. Write a budget as {_BUDGET_FORM}. "
             "Nothing was written."
@@ -551,23 +553,25 @@ def _budget(file: Path, directive: Any, *, into: Path | None, allow_errors: bool
     return answered | _FRESH
 
 
-def _budget_year_end(file: Path, entry: Any) -> Any:
-    """The fiscal year end a budget line's interval is read under, as the report reads it (w3-routine/687).
+def _budget_customs(file: Path, entry: Any) -> list[Any]:
+    """The ledger's custom lines a budget line's interval is read under, as the report reads it (w3-routine/687).
 
     `fiscal_year` and `fiscal_quarter` are budget intervals only under the
-    ledger's own `fiscal-year-end`, so only a line naming one reads the
-    ledger's files for it; every other interval means the same under any.
+    ledger's own `fiscal-year-end`, so a line naming one reads the ledger's
+    files for it. So does any other name the calendar intervals do not
+    know: its refusal lists the fiscal names the ledger reads, judged under
+    its real year end rather than 12-31 (w1/539). A calendar interval means
+    the same under any year end, and reads nothing.
     """
     from beancount.core.data import Custom
 
     from bea_engine.ledger.reader import authored_entries
-    from bea_engine.report import FISCAL_INTERVALS
-    from fava.util.date import END_OF_YEAR
+    from fava.util.date import INTERVALS
 
     values = entry.values
-    if len(values) < 2 or str(values[1].value).lower() not in FISCAL_INTERVALS:
-        return END_OF_YEAR
-    return _fiscal_year_end_of(authored_entries(write.LedgerSnapshot.capture(file), Custom))
+    if len(values) < 2 or str(values[1].value).lower() in INTERVALS:
+        return []
+    return authored_entries(write.LedgerSnapshot.capture(file), Custom)
 
 
 def _fiscal_year_end_of(entries: list[Any]) -> Any:

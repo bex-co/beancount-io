@@ -3127,6 +3127,15 @@ written.
   and the refused value, quoted when it is a string so a typo or a trailing
   space shows:
   `budgets.bean:2: Budget for Expenses:Rent ignored: unknown interval "montly" (use daily, weekly, monthly, quarterly or yearly)`.
+  The list names the intervals the ledger reads: under a `fiscal-year-end`
+  other than 12-31 it adds `fiscal_year`, and `fiscal_quarter` when that year
+  starts on the first of a month. A fiscal name the ledger has no periods for
+  is not called unknown but refused for that reason, as `--interval` refuses
+  it: under `"04-05"`, `"fiscal_quarter"` reads `budgets per fiscal quarter,
+  but this ledger's fiscal year ends on 04-05 (…), so it does not start on the
+  first of a month and has no fiscal quarters`, and on a ledger without the
+  option `"fiscal_year"` names the missing `fiscal-year-end`. `bea add custom`
+  refuses such a line in the same words.
   A first value that is not an account name (a number, a date, an amount, or a
   quoted word such as `"Food"`) is refused the same way, and the report still
   prints every valid budget:
