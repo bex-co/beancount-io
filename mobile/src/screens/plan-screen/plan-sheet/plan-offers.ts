@@ -115,6 +115,7 @@ export function storePrice(
   if (platform === "ios") {
     return products.find((p) => p.id === plan.appStoreId)?.displayPrice ?? null;
   }
+  // Not sold on Play; without this, null would match an offer with no base plan.
   if (plan.playBasePlan === null) return null;
   const offer = products
     .find((p) => p.id === plan.playId)

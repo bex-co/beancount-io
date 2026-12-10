@@ -202,6 +202,40 @@ describe("store prices", () => {
       groups[2].offers.map(({ plan, price }) => [plan.interval, price]),
     ).toEqual([["month", "price of io.beancount.organization.monthly"]]);
   });
+
+  it("never offer Organization yearly on Android, which Google Play does not sell (D1)", () => {
+    // Priced as if Play returned every cycle, so only the catalog leaves it out.
+    const products = ["premium", "growth", "organization"].map((id) =>
+      playProduct(
+        id,
+        ["monthly", [`${id} monthly`]],
+        ["yearly", [`${id} yearly`]],
+      ),
+    );
+    const prices = (billing: OfferBilling, tier = "FREE") =>
+      pricedOffers(
+        offeredPlans({ platform: "android", tier, billing, switchOn: true }),
+        products,
+        "android",
+      ).flatMap((group) => group.offers.map(({ price }) => price));
+
+    expect(prices(NONE)).toEqual([
+      "premium monthly",
+      "premium yearly",
+      "growth monthly",
+      "growth yearly",
+      "organization monthly",
+    ]);
+    // An Organization monthly subscriber has no other cycle to move to.
+    const organizationMonthly = store(
+      "GOOGLE_PLAY",
+      "ORGANIZATION",
+      "month",
+      true,
+      "organization",
+    );
+    expect(prices(organizationMonthly, "ORGANIZATION")).toEqual([]);
+  });
 });
 
 describe("the pricing page's rows", () => {
