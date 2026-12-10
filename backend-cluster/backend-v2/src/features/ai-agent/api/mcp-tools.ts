@@ -702,11 +702,14 @@ export const MCP_TOOLS: readonly McpToolDescriptor[] = [
     LEDGER_FILE_OPERATIONS.create,
     APPEND,
   ),
+  // Not idempotent: an exact-text edit whose new_string still contains its
+  // old_string (adding a tag to a line) matches again and applies twice. Only
+  // a whole-file `content` write converges (w31-routine/436).
   operationTool(
     "updateLedgerFiles",
     "Update Ledger Files",
     LEDGER_FILE_OPERATIONS.update,
-    IDEMPOTENT_DESTRUCTIVE,
+    DESTRUCTIVE,
   ),
   operationTool(
     "deleteLedgerFiles",

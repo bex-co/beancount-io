@@ -246,6 +246,25 @@ const CLAIMS: Claim[] = [
     violations: (s) =>
       [...s.tools.keys()].filter((name) => /api.?key/i.test(name)),
   },
+  {
+    // w31-routine/436: a repeated exact-text edit can apply twice; a repeated
+    // delete or rename finds its path gone (repeat-call-idempotency.test.ts).
+    id: "updateLedgerFiles is not advertised idempotent; the file delete and rename are",
+    doc: "`updateLedgerFiles` publishes `idempotentHint: false` in `tools/list`",
+    violations: (s) =>
+      (
+        [
+          ["updateLedgerFiles", false],
+          ["deleteLedgerFiles", true],
+          ["renameLedgerFile", true],
+        ] as const
+      )
+        .filter(
+          ([name, hint]) =>
+            s.tools.get(name)?.annotations?.idempotentHint !== hint,
+        )
+        .map(([name]) => name),
+  },
 ];
 
 /** Phrases that were wrong against the served contract, and must stay out. */

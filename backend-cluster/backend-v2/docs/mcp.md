@@ -1019,6 +1019,17 @@ to what landed and checked again against it: one that would add bean-check
 errors there is refused with `VALIDATION_FAILED` unless `allow_invalid` is set,
 nothing is committed, and the other write stays (w31-routine/132).
 
+Sending an `updateLedgerFiles` call again is not always harmless, so
+`updateLedgerFiles` publishes `idempotentHint: false` in `tools/list`. An
+`old_string` edit whose `new_string` still contains its `old_string`, such as
+adding a tag or a link to a transaction's first line, still matches once after
+it lands. The identical call then applies it again in a second commit, leaving
+`#trip #trip`. After a timeout or a lost reply, read the file with
+`readLedgerFiles` before you send an edit again. A whole-file `content` write
+converges: sent again, it commits nothing. A repeated `deleteLedgerFiles` or
+`renameLedgerFile` finds its path gone and answers `NOT_FOUND`, so both keep
+`idempotentHint: true` (w31-routine/436).
+
 A `.bean` or `.beancount` file that the write creates or rewrites but no loaded
 file includes is named in `notLoaded`, and the summary says its entries don't
 count and were not checked. The write is neither refused nor the file included:

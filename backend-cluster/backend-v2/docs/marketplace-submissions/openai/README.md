@@ -1,5 +1,11 @@
 # Existing ChatGPT application review
 
+## Hint change pending the next rescan — 2026-12-10 UTC
+
+`updateLedgerFiles` now publishes `idempotentHint: false` (w31-routine/436), so
+the portal's stored snapshot is stale for that one hint. Nothing was submitted.
+[What the next resubmission carries](resubmission-notes.md#pending-for-the-next-resubmission--2026-12-10-utc).
+
 ## Current review status — 2026-11-04 UTC
 
 The publisher confirmed the final submission and its six declarations. The worker

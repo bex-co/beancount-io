@@ -269,6 +269,21 @@
       }
     }
   ],
+  "amendments": [
+    {
+      "dateUTC": "2026-12-10",
+      "owner": "w31-routine/436",
+      "name": "updateLedgerFiles",
+      "hints": {
+        "idempotentHint": {
+          "before": true,
+          "after": false
+        }
+      },
+      "reason": "Two identical exact-text edits that add a tag to a line left the tag twice and made two commits. The other write tools that advertise idempotentHint true either converge or refuse their repeat.",
+      "submittedToPortal": false
+    }
+  ],
   "tools": [
     {
       "name": "runBqlQuery",
@@ -581,17 +596,19 @@
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
-        "idempotentHint": true,
+        "idempotentHint": false,
         "openWorldHint": true
       },
       "justifications": {
         "readOnlyHint": "Commits replacements to existing ledger files.",
         "destructiveHint": "Replaces existing file contents, even when a commit can later be reverted.",
-        "idempotentHint": "Repeating the same replacements converges to the requested file contents.",
+        "idempotentHint": "An exact-text edit whose replacement still contains the original text (adding a tag to a line) matches again on a repeat and applies a second time, in a second commit; only a whole-file content write converges.",
         "openWorldHint": "Can target a publicly visible ledger/repository; the static hint covers that allowed path as well as private targets."
       },
       "behaviorEvidence": [
         "src/features/ai-agent/api/mcp-tools.ts",
+        "src/features/ai-agent/tools/edit-ledger-files-tool.ts",
+        "src/features/ai-agent/api/__tests__/repeat-call-idempotency.test.ts",
         "src/server/api/authorization/source-backed-relationship-evaluator.ts"
       ]
     },

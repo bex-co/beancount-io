@@ -69,3 +69,23 @@ t001 owns review feedback, eventual public listing and native synthetic acceptan
 No further publisher action is needed now. The stale Nov1 portal estimate is not
 a new completion commitment; next manual check is on/after 2026-11-09 UTC or upon
 actual feedback/decision earlier.
+
+## Pending for the next resubmission — 2026-12-10 UTC
+
+One reviewed hint changed after the 2026-11-04 submission (w31-routine/436).
+`updateLedgerFiles` now publishes `idempotentHint: false` instead of `true`:
+an exact-text edit whose replacement still contains the original text, such
+as adding a tag to a line, applies again when the same call is repeated. Its
+other three hints are unchanged. The [matrix](tool-annotations.json) carries
+the new value, its explanation, and an `amendments` record. The portal's
+stored snapshot still holds `true` until the next rescan.
+
+The stored 44-tool snapshot also predates three tools that the matrix now
+covers: `revertCommit`, `renameAccount` and `moveEntrySources`.
+
+Nothing was rescanned or resubmitted from this repository. At the next
+resubmission, rescan, enter the new `updateLedgerFiles` idempotency explanation
+from the matrix, and add one line to the reviewer note:
+
+- `updateLedgerFiles` is no longer marked idempotent: an exact-text edit whose
+  replacement still contains the original text applies again when repeated.
