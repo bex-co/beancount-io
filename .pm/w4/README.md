@@ -100,6 +100,8 @@
 
 ## Milestones
 
+- [ ] **m68** — [Keep accounting context in exported reports](./m68/README.md) (7 tasks) ← promoted w5/1605 and w5/1573; user request via /pmx, 2026-12-09; user routed to w4
+- [ ] **m69** — [Keep ledger controls usable on phones](./m69/README.md) (6 tasks) ← promoted w5/1610 and w5/1611; user request via /pmx, 2026-12-09; user routed to w4
 - [ ] **m67** — [Write BQL on the Query page without it being rewritten](./blocked/m67/README.md) (9 tasks) ← promoted w5/1324, w5/1325, w5/1431 and w5/1444 (dashboard-qa, 2026-12-01/12-05; 1324 and 1325 major); `/pm-brainstorm more for w4` candidate 3, 2026-12-07; user request via /pmx, 2026-12-07; user routed to w4 — **blocked:** shipped on `main` in `e7762f0f8`; the production check (t005) waits on the owner deploying the dashboard
 - [ ] **m66** — [What you write is never silently lost](./blocked/m66/README.md) (10 tasks) ← promoted w5/1292, w5/1301, w5/1396, w5/1397 and w5/1441 (dashboard-qa, 2026-12-01/12-05; the class of the user report of 2026-11-01, w3-routine/650); `/pm-brainstorm more for w4` candidate 2, 2026-12-07; user request via /pmx, 2026-12-07; user routed to w4 — **blocked:** shipped on `main` in `16875c094`; the production check (t006) waits on the owner deploying the dashboard
 - [ ] **m65** — [Smart Import takes the bank CSV you actually have](./blocked/m65/README.md) (8 tasks) ← promoted w5/1481, w5/1446, w5/1480 and w5/1313 (dashboard-qa, 2026-12-01/12-06); `/pm-brainstorm more for w4` candidate 1, 2026-12-07; user request via /pmx, 2026-12-07; user routed to w4 — **blocked:** shipped on `main` in `d5d8e7811`; the production check (t004) waits on the owner deploying the dashboard
