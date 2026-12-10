@@ -17,6 +17,8 @@ Read `.agents/skills/rt-shared/contract.md` first — preconditions,
 scope resolution, verify gates, land protocol, budget, universal STOPs. Floor
 even without it: never land red; one finding per landing; anything in a
 `DO_NOT_DO.md` is a hard STOP.
+This routine's diffs are tests by design, so run the pre-PR gate as
+`bash scripts/rt-pre-pr-check.sh --allow-test-only origin/main`.
 
 ## Workflow
 

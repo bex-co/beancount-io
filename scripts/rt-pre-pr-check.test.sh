@@ -21,11 +21,12 @@ init_repo() {
 
 assert_rc() {
   local name="$1" want="$2" dir="$3" needle="${4:-}" yarn_bin="${5:-}"
+  shift 5 || shift $#
   local out rc=0
   if [ -n "$yarn_bin" ]; then
-    out="$(cd "$dir" && BEANCOUNT_YARN="$yarn_bin" bash scripts/rt-pre-pr-check.sh main 2>&1)" || rc=$?
+    out="$(cd "$dir" && BEANCOUNT_YARN="$yarn_bin" bash scripts/rt-pre-pr-check.sh "$@" main 2>&1)" || rc=$?
   else
-    out="$(cd "$dir" && bash scripts/rt-pre-pr-check.sh main 2>&1)" || rc=$?
+    out="$(cd "$dir" && bash scripts/rt-pre-pr-check.sh "$@" main 2>&1)" || rc=$?
   fi
   if [ "$rc" -ne "$want" ]; then
     echo "FAIL [$name]: got rc=$rc want rc=$want; output: $out" >&2
@@ -135,4 +136,63 @@ exit 0
 YARN
 chmod +x "$d8/bin/ok-yarn"
 printf 'export const want = "Bearer [REDACTED]";\n' >"$d8/backend-cluster/ledger/src/__tests__/a.test.ts"
-assert_rc "Bearer [REDACTED] in test source allowed" 0 "$d8" "rt-pre-pr-check: OK" "$d8/bin/ok-yarn"
+assert_rc "Bearer [REDACTED] in test source allowed" 0 "$d8" "rt-pre-pr-check: OK" "$d8/bin/ok-yarn" --allow-test-only
+
+# 9. A diff that changes only tests is padding: rejected unless the routine's job
+#    is the tests themselves and it passes --allow-test-only.
+printf '#!/usr/bin/env bash\nexit 0\n' >"$tmp/ok-yarn"
+chmod +x "$tmp/ok-yarn"
+d9="$tmp/test-only"
+init_repo "$d9"
+mkdir -p "$(dirname "$d9/backend-cluster/ledger/src/__tests__/a.test.ts")"
+printf 'export const pinned = 1;\n' >"$d9/backend-cluster/ledger/src/__tests__/a.test.ts"
+git -C "$d9" add .
+git -C "$d9" commit -q -m "test: pin an invariant"
+assert_rc "test-only diff rejected" 1 "$d9" "changes only tests" "$tmp/ok-yarn"
+assert_rc "test-only diff allowed with --allow-test-only" 0 "$d9" "rt-pre-pr-check: OK" "$tmp/ok-yarn" --allow-test-only
+
+# 10. A closed, unmerged bex-agent PR from the past 14 days that touched the same
+#     files fails the gate and prints its closing reason. Merged PRs and closed
+#     PRs from non-agent branches never count.
+make_fake_gh() {
+  local dir="$1" fake
+  fake="$tmp/fake-gh-$(basename "$1")"
+  mkdir -p "$fake"
+  cat >"$fake/gh" <<'GH'
+#!/usr/bin/env bash
+case "$1 $2" in
+  "pr list") cat "$FAKE_GH_DIR/closed.json" ;;
+  "pr view") echo "Closing: guards an input no caller can send (fake reason for $3)." ;;
+  *) exit 1 ;;
+esac
+GH
+  chmod +x "$fake/gh"
+  cat >"$fake/closed.json" <<'JSON'
+[
+  {"number": 41, "title": "fix: refuse X", "mergedAt": null, "headRefName": "bex-agent/ags-old", "files": [{"path": "backend-cluster/ledger/src/a.ts"}]},
+  {"number": 42, "title": "fix: merged", "mergedAt": "2026-12-01T00:00:00Z", "headRefName": "bex-agent/ags-merged", "files": [{"path": "backend-cluster/ledger/src/a.ts"}]},
+  {"number": 43, "title": "human PR", "mergedAt": null, "headRefName": "feature/human", "files": [{"path": "backend-cluster/ledger/src/a.ts"}]}
+]
+JSON
+  git -C "$dir" remote add origin https://github.com/example/repo.git
+}
+
+d10="$tmp/rejected"
+init_repo "$d10"
+make_fake_gh "$d10"
+printf 'export const x = 3;\n' >"$d10/backend-cluster/ledger/src/a.ts"
+git -C "$d10" commit -q -am "fix: refuse X again"
+export FAKE_GH_DIR="$tmp/fake-gh-rejected" RT_GH="$tmp/fake-gh-rejected/gh"
+assert_rc "rejected PR overlap fails with its closing reason" 1 "$d10" "fake reason for 41"
+
+# 11. A commit trailer answering the rejected PR passes (and #42/#43 never fire).
+d11="$tmp/rejected-answered"
+init_repo "$d11"
+make_fake_gh "$d11"
+printf 'export const x = 3;\n' >"$d11/backend-cluster/ledger/src/a.ts"
+git -C "$d11" commit -q -am "fix: refuse X where #41 could not reach
+
+Addresses-closed: #41"
+export FAKE_GH_DIR="$tmp/fake-gh-rejected-answered" RT_GH="$tmp/fake-gh-rejected-answered/gh"
+assert_rc "answered rejected PR passes" 0 "$d11" "rt-pre-pr-check: OK" "$tmp/ok-yarn"
+unset FAKE_GH_DIR RT_GH

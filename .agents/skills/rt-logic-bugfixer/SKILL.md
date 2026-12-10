@@ -29,8 +29,9 @@ Resolve scope per the contract.
 
 Check recent git history first per `.agents/skills/rt-shared/contract.md`
 (`git log origin/main --since=14.days --author='bex agent' --stat --oneline`,
-plus `gh pr list --state all --author "app/bex-co" --limit 20` only when `gh`
-is available) so you skip units already fixed recently and rotate across
+then the past 14 days' rejected PRs and their closing reasons, per the
+contract's **Read what was rejected** step) so you skip units already fixed
+recently, never redo a rejected approach, and rotate across
 candidates by UTC time slot (`$(date -u +%H) % N`) when `$ARGUMENTS` is empty.
 
 Pick **one** tricky unit — the kinds this repo actually has:

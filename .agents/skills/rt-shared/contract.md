@@ -77,6 +77,13 @@ beats a cosmetic one.
   single sentinel value like `I64_MAX`) or spurious production side effects
   solely to avoid updating an old test; either fix the test (when the old
   expectation is demonstrably wrong) or STOP and report the conflict.
+- **Changing what a test pins is a contract change, not a fixture repair.** If
+  your fix needs an existing assertion to change, or a fixture rewritten so the
+  assertion means something else (e.g. distinct ids replacing repeated ones so
+  a refusal no longer covers repeats), find who decided the old behavior:
+  `git log -S'<assertion text>' -- <test file>`, then the `.pm` task or ADR that
+  commit names. Unless that decision was plainly a mistake, report the finding
+  as skipped and ship nothing for it.
 
 ## History & Deduplication (Git-First, No `ledger.md`)
 
@@ -90,12 +97,18 @@ works in any sandbox (even when `gh` is disabled):
   (and `git log origin/main --since=7.days --oneline -- <path>` on candidate
   files). Skip areas or invariants already fixed recently unless production code
   under that path changed *after* that commit.
-- **Optional GitHub PR check (only when `gh` is available):** bex automations
-  may run with `gh` disabled. If `command -v gh >/dev/null 2>&1` and
-  `gh pr list --state all --author "app/bex-co" --limit 20 --json number,state,title`
-  succeeds, also skim recent open and closed PRs so you do not duplicate an
-  in-flight PR or repeat a rejected approach; if `gh` is absent or unavailable,
-  skip this step silently and rely on `git log origin/main`.
+- **Read what was rejected before discovering.** A closed, unmerged
+  `bex-agent/*` PR was rejected for a reason, and that reason lives only in its
+  closing comment, not in git. Bex automations have `gh`. List the past 14
+  days' rejections:
+  `gh pr list --state closed --author app/bex-co --search "closed:>=$(date -u -d '14 days ago' +%F)" --limit 100 --json number,title,mergedAt,files --jq '.[] | select(.mergedAt == null)'`.
+  For any whose files or invariant overlap your candidate, read why:
+  `gh pr view <n> --json comments --jq '.comments[-1].body'`. A rejected
+  approach stays rejected, narrower or wider redos included. Drop the candidate
+  unless your change removes the reason it was closed. Only skip this when
+  `gh` is absent. `scripts/rt-pre-pr-check.sh` enforces it: it fails on any
+  overlap until a commit trailer `Addresses-closed: #<n>` answers it, and the PR
+  body must say how.
 - **Rotate across packages/units when `$ARGUMENTS` is empty:** because empty
   runs leave no commit in git history, never deterministically inspect the exact
   same package or unit on every run. Filter out units already fixed by
@@ -137,8 +150,13 @@ not yours and is not a reason to stop: fix it in its own commit when that is
 quick, otherwise carry on and name it in the summary. Never delete, skip, or weaken a check to get past it.
 
 - **Pre-push / pre-PR fast gate (mandatory before pushing or opening/updating a PR):**
-  run `bash scripts/rt-pre-pr-check.sh origin/main` from the repo root. It
-  rejects empty diffs and any retired routine `ledger.md` additions/edits,
+  run `bash scripts/rt-pre-pr-check.sh origin/main` from the repo root.
+  Routines whose job is the tests themselves (`rt-useless-test-pruner`,
+  `rt-flaky-test-fixer`) pass `--allow-test-only`. It rejects empty diffs and
+  any retired routine `ledger.md` additions/edits. Without the flag it rejects
+  a diff that changes only tests. It rejects a diff that overlaps a closed,
+  unmerged `bex-agent/*` PR from the past 14 days, printing that PR's closing
+  reason, until a commit trailer `Addresses-closed: #<n>` answers it. It
   enforces **`yarn lint`** in every touched
   JS/TS package (including `backend-cluster/ledger` and
   `backend-cluster/backend-v2`, whose CI workflows omit `yarn lint`), fails if
