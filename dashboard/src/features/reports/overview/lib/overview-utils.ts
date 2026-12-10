@@ -7,6 +7,7 @@ import {
 import { fractionDigitsOf } from "@/common/lib/format/format-number";
 import {
   type CurrencyAmount,
+  compareCurrencyCodes,
   prioritizeCurrency,
 } from "@/common/lib/beancount/currency-amount";
 
@@ -173,7 +174,7 @@ export function getBalanceAmounts(
       };
     })
     .filter((amount): amount is CurrencyAmount => amount !== null)
-    .sort((a, b) => a.currency.localeCompare(b.currency));
+    .sort((a, b) => compareCurrencyCodes(a.currency, b.currency));
 }
 
 /** The ledger omits zero quantities from a recorded balance. */

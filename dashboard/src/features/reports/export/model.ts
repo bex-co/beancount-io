@@ -1,4 +1,5 @@
 import type { ChartInterval, ConversionOption } from "@/common/types/chart";
+import { compareCurrencyCodes } from "@/common/lib/beancount/currency-amount";
 import type { LedgerSearchParams } from "@/common/providers/ledger-search-params-provider/context";
 import type { SerializableTreeNode } from "@/graphql/definitions";
 import type { CashFlowStatement } from "../cash-flow/lib/model";
@@ -138,7 +139,7 @@ function compareCurrency(
 ): number {
   if (a === primaryCurrency && b !== primaryCurrency) return -1;
   if (b === primaryCurrency && a !== primaryCurrency) return 1;
-  return a < b ? -1 : a > b ? 1 : 0;
+  return compareCurrencyCodes(a, b);
 }
 
 function decimalString(value: unknown): string | null {

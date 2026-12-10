@@ -5,6 +5,8 @@
  * Decimal strings stay lossless — do not round through `Number`.
  */
 
+import { compareCurrencyCodes } from "@/common/lib/beancount/currency-amount";
+
 export type InventoryAmountEntry = {
   currency: string;
   amount: string;
@@ -48,7 +50,7 @@ export function formatDecimalCell(value: unknown): string {
 /** List of `<amount> <currency>` entries in currency-code order. */
 export function formatInventoryEntries(obj: object): InventoryAmountEntry[] {
   return Object.entries(obj)
-    .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
+    .sort(([left], [right]) => compareCurrencyCodes(left, right))
     .map(([currency, value]) => ({
       currency,
       amount: formatDecimalCell(value),

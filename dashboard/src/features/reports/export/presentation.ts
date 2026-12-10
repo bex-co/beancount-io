@@ -1,4 +1,5 @@
 import { absDecimalNumber } from "@/common/lib/beancount/decimal-number";
+import { compareCurrencyCodes } from "@/common/lib/beancount/currency-amount";
 import { DERIVED_FRACTION_DIGITS } from "@/common/lib/format/format-derived-decimal";
 import {
   getCustomStatementUnits,
@@ -95,7 +96,7 @@ function orderedUnits(document: StatementExportDocument) {
     if (left === right) return 0;
     if (left === document.context.primaryCurrency) return -1;
     if (right === document.context.primaryCurrency) return 1;
-    return left.localeCompare(right);
+    return compareCurrencyCodes(left, right);
   });
 }
 

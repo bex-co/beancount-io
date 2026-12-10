@@ -917,9 +917,9 @@ describe("HierarchyList", () => {
         expect(disclosure).toHaveAttribute("aria-expanded", "false");
         expect(disclosure).toHaveTextContent("+4 more");
         expect(disclosure).toHaveFocus();
-        for (const unit of ["GLD", "ITOT", "VEA"])
+        for (const unit of ["GLD", "ITOT", "RGAGX"])
           expect(within(otherCell).getByText(unit)).toBeVisible();
-        for (const unit of ["VHT", "VACHR", "RGAGX", "VBMPX"])
+        for (const unit of ["VHT", "VACHR", "VEA", "VBMPX"])
           expect(within(otherCell).queryByText(unit)).not.toBeInTheDocument();
       },
     );
@@ -1356,7 +1356,7 @@ describe("HierarchyList", () => {
       ).toBeInTheDocument();
       expect(screen.getByRole("button", { name: /All amounts/ })).toBeVisible();
       expect(copiedRows()).toEqual([
-        "Income:Salary\t-5,000\t1 EUR 2 GBP 3 JPY",
+        "Income:Salary\t-5,000\t4 CHF 1 EUR 2 GBP",
       ]);
     });
   });

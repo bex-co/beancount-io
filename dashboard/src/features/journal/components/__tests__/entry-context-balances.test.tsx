@@ -147,8 +147,8 @@ describe("Entry Context balance cells", () => {
       balanceLines("Balances before entry", "Assets:US:Vanguard:RGAGX"),
     ).toEqual(RGAGX_LOTS.slice(1));
     expect(balanceLines("Balances before entry", "Assets:Wallet")).toEqual([
-      "100.00 USD",
       "50.00 EUR",
+      "100.00 USD",
     ]);
     const lot = screen.getAllByText("8.753 RGAGX", { exact: false })[0];
     expect(lot.closest("bdi[dir=ltr]")).not.toBeNull();

@@ -206,6 +206,21 @@ describe("Balance Sheet reconciliation precision", () => {
 });
 
 describe("statement presentation", () => {
+  it("keeps the reporting unit first and orders other units by currency code", () => {
+    const document = fixture();
+    document.sections[0].rows[0].amounts.push(
+      ...["B_C", "B.C", "B-C", "B'C"].map((unit) => ({
+        unit,
+        rawAmount: "-1",
+        displayAmount: "1",
+      })),
+    );
+
+    expect(
+      getProfitAndLossSummaryItems(document)[0].amounts.map(({ unit }) => unit),
+    ).toEqual(["USD", "B'C", "B-C", "B.C", "B_C"]);
+  });
+
   it("builds a single-step summary and removes root totals from the appendix", () => {
     const document = fixture();
 

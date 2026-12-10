@@ -10,7 +10,10 @@ vi.mock("@/common/hooks/use-ledger-permission", () => ({
   useLedgerPermission: () => ({ canWrite: true }),
 }));
 
-async function renderRow(overrides: Partial<AccountDirective>) {
+async function renderRow(
+  overrides: Partial<AccountDirective>,
+  subtotal?: Record<string, string>,
+) {
   await renderLedgerNavigation(
     <table>
       <tbody>
@@ -28,6 +31,7 @@ async function renderRow(overrides: Partial<AccountDirective>) {
             closeEntryHash: null,
             ...overrides,
           }}
+          subtotal={subtotal}
           onAccountClick={vi.fn()}
           onDelete={vi.fn()}
           onClose={vi.fn()}
@@ -256,36 +260,32 @@ describe("AccountRow balance states", () => {
       "Only an account with a zero balance can be closed.",
     );
   });
+
+  it("lists its own currency amounts in code order", async () => {
+    const { balanceCell } = await renderRow({
+      account: "Assets:Wallet",
+      balance: { USD: "100.00", EUR: "50.0000" },
+    });
+    expect(
+      [...balanceCell.querySelectorAll("bdi")].map((line) => line.textContent),
+    ).toEqual(["50.0000 EUR", "100.00 USD"]);
+  });
 });
 
 describe("AccountRow for a parent account", () => {
-  it("shows what its sub-accounts hold when it holds nothing itself, and says so", async () => {
-    await renderLedgerNavigation(
-      <table>
-        <tbody>
-          <AccountRow
-            ledgerOwner="alice"
-            ledgerName="books"
-            account={{
-              account: "Assets:US:BofA",
-              openedAt: "2023-01-01",
-              closedAt: null,
-              balance: {},
-              entryCount: 0,
-              referenceCount: 0,
-              entryHash: "bofa",
-              closeEntryHash: null,
-            }}
-            subtotal={{ USD: "2757.51" }}
-            onAccountClick={vi.fn()}
-            onDelete={vi.fn()}
-            onClose={vi.fn()}
-          />
-        </tbody>
-      </table>,
+  it("lists a parent's sub-account totals in currency-code order", async () => {
+    const { balanceCell } = await renderRow(
+      {
+        account: "Assets:US:Vanguard",
+        balance: {},
+        entryCount: 0,
+        referenceCount: 0,
+      },
+      { USD: "-0.02", RGAGX: "597.748", VBMPX: "193.442" },
     );
-    const balanceCell = screen.getAllByRole("cell")[3]!;
-    expect(balanceCell).toHaveTextContent("2,757.51 USD");
+    expect(
+      [...balanceCell.querySelectorAll("bdi")].map((line) => line.textContent),
+    ).toEqual(["597.748 RGAGX", "-0.02 USD", "193.442 VBMPX"]);
     expect(balanceCell).toHaveTextContent("with sub-accounts");
     expect(balanceCell).not.toHaveTextContent(/^0$/);
   });

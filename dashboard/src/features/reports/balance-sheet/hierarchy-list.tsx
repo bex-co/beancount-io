@@ -14,6 +14,7 @@ import { useTranslations } from "@/common/hooks/use-translations";
 import { useFormatNumber } from "@/common/hooks/use-format-number";
 import { useHasMoreInline } from "@/common/hooks/use-has-more-inline";
 import { useAccountReportEligibility } from "@/common/hooks/use-account-report-eligibility";
+import { compareCurrencyCodes } from "@/common/lib/beancount/currency-amount";
 import { fractionDigitsOf } from "@/common/lib/format/format-number";
 import type { ConversionOption } from "@/common/types/chart";
 import { cn } from "@/common/lib/utils/utils";
@@ -179,6 +180,7 @@ function OtherBalancesCell({
             key !== currencyLower &&
             !isZeroAmount(value),
         )
+        .sort(([left], [right]) => compareCurrencyCodes(left, right))
         .map(([commodity, value]) => ({
           commodity,
           value: String(value),

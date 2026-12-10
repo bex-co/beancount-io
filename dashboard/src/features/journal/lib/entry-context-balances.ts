@@ -1,3 +1,5 @@
+import { compareCurrencyCodes } from "@/common/lib/beancount/currency-amount";
+
 /** A lot's cost: `82.26 USD`, then the rest as written (`, 2015-04-27`). */
 export interface EntryBalanceCost {
   number: string;
@@ -59,7 +61,13 @@ export function readEntryBalances(balances: unknown): EntryBalanceRow[] {
       account,
       amounts: values
         .map(readAmount)
-        .filter((amount): amount is EntryBalanceAmount => amount !== null),
+        .filter((amount): amount is EntryBalanceAmount => amount !== null)
+        // Keep lots of the same currency in the order the ledger sent them.
+        .sort((left, right) => {
+          if ("text" in left) return "text" in right ? 0 : 1;
+          if ("text" in right) return -1;
+          return compareCurrencyCodes(left.currency, right.currency);
+        }),
     };
   });
 }

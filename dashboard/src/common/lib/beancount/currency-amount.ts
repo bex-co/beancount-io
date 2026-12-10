@@ -10,14 +10,20 @@ export type CurrencyAmount = {
   exact?: string;
 };
 
-/** The preferred currency first, then the rest alphabetically. */
+/** Match the ledger's currency-code ordering regardless of the display locale. */
+export function compareCurrencyCodes(left: string, right: string): number {
+  return left < right ? -1 : left > right ? 1 : 0;
+}
+
+/** The preferred currency first, then the rest in code order. */
 export function prioritizeCurrency(
   amounts: CurrencyAmount[],
   preferredCurrency: string,
 ): CurrencyAmount[] {
   return [...amounts].sort((a, b) => {
+    if (a.currency === b.currency) return 0;
     if (a.currency === preferredCurrency) return -1;
     if (b.currency === preferredCurrency) return 1;
-    return a.currency.localeCompare(b.currency);
+    return compareCurrencyCodes(a.currency, b.currency);
   });
 }

@@ -8,6 +8,7 @@ import {
 } from "react";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { foldAccountSearch } from "@/common/lib/beancount/account-search";
+import { compareCurrencyCodes } from "@/common/lib/beancount/currency-amount";
 import {
   Link,
   useHydrated,
@@ -236,11 +237,13 @@ function BalanceCell({
     // than an account's own balance and saying so.
     return (
       <div className="flex flex-col items-end gap-0.5 text-muted-foreground">
-        {Object.entries(subtotal).map(([currency, amount]) => (
-          <span key={currency} className="tabular-nums sm:whitespace-nowrap">
-            <LedgerAmount number={amount} currency={currency} />
-          </span>
-        ))}
+        {Object.entries(subtotal)
+          .sort(([left], [right]) => compareCurrencyCodes(left, right))
+          .map(([currency, amount]) => (
+            <span key={currency} className="tabular-nums sm:whitespace-nowrap">
+              <LedgerAmount number={amount} currency={currency} />
+            </span>
+          ))}
         <span className="text-xs">{t("page.accounts.withSubAccounts")}</span>
       </div>
     );
@@ -254,17 +257,19 @@ function BalanceCell({
   }
   return (
     <div className="flex flex-col items-end gap-0.5">
-      {Object.entries(balance).map(([currency, amount]) => (
-        <span
-          key={currency}
-          className="font-medium tabular-nums sm:whitespace-nowrap"
-        >
-          <LedgerAmount
-            number={amount as string | number}
-            currency={currency}
-          />
-        </span>
-      ))}
+      {Object.entries(balance)
+        .sort(([left], [right]) => compareCurrencyCodes(left, right))
+        .map(([currency, amount]) => (
+          <span
+            key={currency}
+            className="font-medium tabular-nums sm:whitespace-nowrap"
+          >
+            <LedgerAmount
+              number={amount as string | number}
+              currency={currency}
+            />
+          </span>
+        ))}
     </div>
   );
 }

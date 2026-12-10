@@ -20,7 +20,7 @@ import { useLedgerSearchParams } from "@/common/hooks/use-ledger-search-params";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useErrorMessage } from "@/common/lib/errors/error-message";
 import { useQueryRetry } from "@/common/hooks/use-query-retry";
-import { formatDecimalCell } from "@/common/lib/format/inventory-cell";
+import { formatInventoryEntries } from "@/common/lib/format/inventory-cell";
 import {
   ACCOUNT_CELL_CLASS,
   StatisticsErrorState,
@@ -49,12 +49,12 @@ function Balance({ balance }: { balance: Record<string, unknown> | null }) {
   const formatNumber = useFormatLedgerNumber();
   if (!balance) return "—";
 
-  const entries = Object.entries(balance);
+  const entries = formatInventoryEntries(balance);
   if (entries.length === 0) return formatNumber(0);
 
-  return entries.map(([currency, amount]) => (
+  return entries.map(({ currency, amount }) => (
     <span key={currency} className="block">
-      <LedgerAmount number={formatDecimalCell(amount)} currency={currency} />
+      <LedgerAmount number={amount} currency={currency} />
     </span>
   ));
 }

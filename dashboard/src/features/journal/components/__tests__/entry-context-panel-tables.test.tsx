@@ -92,7 +92,7 @@ const rows = {
       ["Assets:Empty", "0"],
       ["Expenses:Precise", "9,007,199,254,740,993.123456788 EUR"],
       ["Equity:Adjustments", "33,953,638,000.00 EUR"],
-      ["Assets:Brokerage", "175 ACME\n-10,230.00 USD\n0.000000001 GLD"],
+      ["Assets:Brokerage", "175 ACME\n0.000000001 GLD\n-10,230.00 USD"],
     ],
   },
   de: {
@@ -106,7 +106,7 @@ const rows = {
       ["Assets:Empty", "0"],
       ["Expenses:Precise", "9.007.199.254.740.993,123456788 EUR"],
       ["Equity:Adjustments", "33.953.638.000,00 EUR"],
-      ["Assets:Brokerage", "175 ACME\n-10.230,00 USD\n0,000000001 GLD"],
+      ["Assets:Brokerage", "175 ACME\n0,000000001 GLD\n-10.230,00 USD"],
     ],
   },
 };
