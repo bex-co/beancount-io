@@ -168,6 +168,25 @@ describe("store prices", () => {
     expect(storePrice(premiumMonthly, [], "android")).toBe(null);
   });
 
+  it("are missing for Organization yearly on Google Play, which Android does not sell (D1)", () => {
+    const [organizationMonthly, organizationYearly] = STORE_PLANS.filter(
+      (plan) => plan.tier === "ORGANIZATION",
+    );
+    const products = [
+      playProduct(
+        "organization",
+        ["monthly", ["$499.99"]],
+        ["yearly", ["$999.99"]],
+      ),
+    ];
+    expect(storePrice(organizationMonthly, products, "android")).toBe(
+      "$499.99",
+    );
+    expect(storePrice(organizationYearly, products, "android")).toBe(null);
+    const ios = [iosProduct("io.beancount.organization.yearly", "$4,799.99")];
+    expect(storePrice(organizationYearly, ios, "ios")).toBe("$4,799.99");
+  });
+
   it("never offer a plan the store did not price, grouped by tier", () => {
     // StoreKit returns no Organization yearly until Apple grants its price (w7/008).
     const products = STORE_PLANS.filter(

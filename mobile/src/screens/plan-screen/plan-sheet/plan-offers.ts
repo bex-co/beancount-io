@@ -103,9 +103,9 @@ export interface StoreProductLike {
 
 /**
  * The price the store shows for a plan, as the store formatted it, or null
- * when the store did not return the plan (an unpriced product, say). On
- * Android a base plan's last pricing phase is its recurring price, whatever
- * offer phases come before it.
+ * when the store did not return the plan (an unpriced product, say) or does
+ * not sell it. On Android a base plan's last pricing phase is its recurring
+ * price, whatever offer phases come before it.
  */
 export function storePrice(
   plan: StorePlan,
@@ -115,6 +115,7 @@ export function storePrice(
   if (platform === "ios") {
     return products.find((p) => p.id === plan.appStoreId)?.displayPrice ?? null;
   }
+  if (plan.playBasePlan === null) return null;
   const offer = products
     .find((p) => p.id === plan.playId)
     ?.subscriptionOffers?.find(
