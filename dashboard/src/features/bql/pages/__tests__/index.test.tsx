@@ -14,6 +14,7 @@ import {
   type MockLazyQueryTuple,
 } from "@/test/apollo-test-utils";
 import type { QueryShellQuery } from "@/graphql/definitions";
+import { compileAppCss, parseRules } from "@/test/tailwind";
 import { BQL_QUERY_SNIPPETS } from "../../lib/bql-completion-snippets";
 
 const mockNavigate = vi.fn();
@@ -321,6 +322,36 @@ describe("LedgerQueryPage", () => {
     mockExecuteQuery.mockResolvedValue({
       data: { queryShell: tableResult([["Assets:Cash"]]) },
     });
+  });
+
+  it("prints the current query as wrapping text in place of the editor", async () => {
+    const { container } = renderPage();
+    const editor = screen.getByTestId("bql-editor");
+    const query = 'SELECT date, description\n  WHERE account ~ "Expenses:Food"';
+    fireEvent.change(editor, { target: { value: query } });
+
+    const printed = container.querySelector("pre")!;
+    expect(printed).toBeInTheDocument();
+    expect(printed.textContent).toBe(query);
+    expect(printed).toHaveAttribute("dir", "ltr");
+    const editorBox = editor.parentElement!;
+    const rules = parseRules(
+      await compileAppCss([...printed.classList, ...editorBox.classList]),
+    );
+    expect(rules.get("hidden") ?? "").toMatch(/display: none;/);
+    expect(rules.get("print:block") ?? "").toMatch(
+      /@media print\s*\{\s*display: block;/,
+    );
+    expect(rules.get("whitespace-pre-wrap") ?? "").toMatch(
+      /white-space: pre-wrap;/,
+    );
+    expect(rules.get("wrap-anywhere") ?? "").toMatch(
+      /overflow-wrap: anywhere;/,
+    );
+    expect(editorBox).toHaveClass("print:hidden");
+    expect(rules.get("print:hidden") ?? "").toMatch(
+      /@media print\s*\{\s*display: none;/,
+    );
   });
 
   it("links to Smart Import with the navigation label", () => {

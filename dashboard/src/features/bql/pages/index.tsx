@@ -356,9 +356,9 @@ export default function LedgerQueryPage() {
           <p key={run}>{message}</p>
         ))}
       </div>
-      <div className="overflow-clip rounded-xl border bg-card shadow-sm">
+      <div className="overflow-clip rounded-xl border bg-card shadow-sm print:overflow-visible">
         <div
-          className="overflow-hidden"
+          className="overflow-hidden print:hidden"
           onKeyDownCapture={closeUnchosenSuggestions}
         >
           <Editor
@@ -478,6 +478,12 @@ export default function LedgerQueryPage() {
             theme={isDarkTheme ? "vs-dark" : "light"}
           />
         </div>
+        <pre
+          dir="ltr"
+          className="hidden px-4 py-4 font-mono text-sm wrap-anywhere whitespace-pre-wrap print:block"
+        >
+          {queryText}
+        </pre>
         {/* A typed query keeps the page when the session ends: it says so
             here instead of going to sign-in and losing it (w5/1441). */}
         {typedQuery && (

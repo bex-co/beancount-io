@@ -157,7 +157,7 @@ function renderPage(reply?: (text: string, run: number) => Reply) {
 
 /** The history card whose summary shows this query. */
 const card = (text: string) =>
-  screen.getByText(text, { selector: "pre" }).closest("details")!
+  screen.getByText(text, { selector: "summary pre" }).closest("details")!
     .parentElement!;
 const summary = (text: string) =>
   within(card(text)).getByText(text, { selector: "pre" }).closest("summary")!;
