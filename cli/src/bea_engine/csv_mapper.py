@@ -9,8 +9,10 @@ from __future__ import annotations
 
 import calendar
 import csv
+import functools
 import hashlib
 import io
+import json
 import re
 import unicodedata
 from collections import Counter
@@ -182,6 +184,32 @@ def _cell_symbol_currencies(value: str) -> list[tuple[str, tuple[str, ...]]]:
         if currencies is not None:
             found.setdefault(character, currencies)
     return list(found.items())
+
+
+_CURRENCIES_PATH = Path(__file__).with_name("setup_currencies.json")
+_PARENTHESIZED = re.compile(r"\(\s*([^()\s]+)\s*\)")
+
+
+@functools.cache
+def _iso_currencies() -> frozenset[str]:
+    """The active ISO 4217 codes, as `bea init --currency` reads them."""
+    return frozenset(json.loads(_CURRENCIES_PATH.read_text(encoding="utf-8"))["supportedCurrencies"])
+
+
+def _header_currency(header: str, known: Collection[str]) -> str | None:
+    """The commodity an amount column's header names, or None.
+
+    Several exports state the currency once, in the header, not in each cell:
+    N26 heads it `Amount (EUR)`, Apple Card `Amount (USD)`, German banks
+    `Betrag (EUR)`. Unread, every euro row was booked in the ledger's
+    operating currency (w1/559). The whole header (`EUR`), a part in
+    parentheses, or a final word (`Amount EUR`) counts when it is an ISO 4217
+    code or a commodity the ledger knows, so `Amount (net)` names none.
+    """
+    text = header.strip()
+    words = text.split()
+    candidates = [text, *_PARENTHESIZED.findall(text), *(words[-1:] if len(words) > 1 else [])]
+    return next((code for code in candidates if code in _iso_currencies() or code in known), None)
 
 
 def _negated(number: Decimal) -> Decimal:
@@ -1775,12 +1803,25 @@ class CsvImporter:
         magnitude = number.copy_abs()
         return magnitude if side == "credit" else _negated(magnitude)
 
-    def _check_cell_symbols(self, row: dict[str, str], where: str, currency: str, amount_columns: list[str]) -> None:
-        """Refuse a row whose own currency symbol is not the currency it would post.
+    def _contradiction(self, where: str, stated: str, named: str, currency: str) -> UsageError:
+        """The refusal for a row whose file states `named` while the row would post `currency`."""
+        unknown = self._known_currencies is not None and named not in self._known_currencies
+        declare = f" (after {self._bea} add commodity --date YYYY-MM-DD --currency {named})" if unknown else ""
+        return UsageError(
+            f"{where}: {stated}, but the row would post {currency}. Name the commodity with "
+            f"--csv currency={named}{declare}, or open the source account for {named}. Nothing was written."
+        )
+
+    def _check_stated_currencies(
+        self, row: dict[str, str], where: str, currency: str, amount_columns: list[str], headed: dict[str, str]
+    ) -> None:
+        """Refuse a row whose own currency symbol, or its column's header, is not the currency it would post.
 
         The symbols are stripped to parse the number; reading them back is what
         keeps a `4,50 €` cell from being written as `-4.50 USD` under a USD
         ledger, with exit 0 and a green `bea check` over the wrong commodity.
+        `headed` maps each amount column whose header names a commodity
+        (`Amount (EUR)`) to it, which says the same of every cell (w1/559).
         """
         cells = [(name, found) for name in amount_columns for found in _cell_symbol_currencies(row.get(name, ""))]
         for column, (symbol, currencies) in cells:
@@ -1788,13 +1829,7 @@ class CsvImporter:
                 continue
             if len(currencies) == 1:
                 (named,) = currencies
-                unknown = self._known_currencies is not None and named not in self._known_currencies
-                declare = f" (after {self._bea} add commodity --date YYYY-MM-DD --currency {named})" if unknown else ""
-                raise UsageError(
-                    f"{where}: column {column!r} carries {symbol!r} ({named}), but the row would post "
-                    f"{currency}. Name the commodity with --csv currency={named}{declare}, or open the "
-                    f"source account for {named}. Nothing was written."
-                )
+                raise self._contradiction(where, f"column {column!r} carries {symbol!r} ({named})", named, currency)
             if len(currencies) == 2:
                 listing = f"{currencies[0]} or {currencies[1]}"
             else:
@@ -1804,6 +1839,9 @@ class CsvImporter:
                 f"{currency}. Open the source account for one of {listing}, or map the file's currency "
                 "column with --csv currency=Column. Nothing was written."
             )
+        for column, named in headed.items():
+            if named != currency:
+                raise self._contradiction(where, f"column {column!r} names {named} in its header", named, currency)
 
     def _check_pair_signs(self, numbered: list[tuple[int, int, dict[str, str]]]) -> None:
         """Refuse a debit or credit column whose rows disagree about the sign.
@@ -1857,6 +1895,10 @@ class CsvImporter:
             self._check_columns(source, headers, category_header)
             materialized = list(records)
             amount_columns = [columns[field] for field in ("amount", "debit", "credit") if field in columns]
+            known = self._known_currencies or frozenset()
+            headed = {
+                column: named for column in amount_columns if (named := _header_currency(column, known)) is not None
+            }
             blank_headers = {
                 column
                 for role, column in columns.items()
@@ -1988,7 +2030,7 @@ class CsvImporter:
                         else "the ledger's operating_currency"
                     )
                     raise UsageError(f"{where}, {origin}: {exc} Nothing was written.") from None
-                self._check_cell_symbols(row, where, currency, amount_columns)
+                self._check_stated_currencies(row, where, currency, amount_columns, headed)
                 # An unmapped or blank payee is absent, not empty: a bare `""`
                 # payee would be printed into every entry the mapping writes.
                 payee = self._cell(row, where, "payee") or None

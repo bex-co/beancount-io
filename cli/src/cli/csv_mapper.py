@@ -548,6 +548,24 @@ class InferredMapping:
     example: str
 
 
+#: A money column's header with its currency code: N26's `Amount (EUR)`,
+#: Apple Card's `Amount (USD)`. The engine refuses a row that would post
+#: another commodity, so claiming the role never books one silently (w1/559).
+_CODED_HEADER = re.compile(r"(?P<name>.+?)\s*\((?P<code>[A-Z]{3})\)")
+_MONEY_ROLES = frozenset({"amount", "debit", "credit"})
+
+
+def _claimed_synonym(role: str, header: str) -> str | None:
+    """The synonym by which `header` claims `role`, or None."""
+    name = header.strip().casefold()
+    if name in _HEADER_SYNONYMS[role]:
+        return name
+    coded = _CODED_HEADER.fullmatch(header.strip()) if role in _MONEY_ROLES else None
+    if coded is not None and coded["name"].casefold() in _HEADER_SYNONYMS[role]:
+        return coded["name"].casefold()
+    return None
+
+
 def _spec_column(column: str) -> str:
     """A header as a `--csv` value: double-quoted when it holds a comma (w5/428) or a quote (doubled, w5/967)."""
     return '"' + column.replace('"', '""') + '"' if "," in column or '"' in column else column
@@ -569,16 +587,18 @@ def infer_mapping(headers: list[str] | None, direction_columns: Collection[str] 
     ambiguities: list[str] = []
     first_claimant: dict[str, str] = {}
     for role, synonyms in _HEADER_SYNONYMS.items():
-        matches = [
-            header
+        claims = [
+            (header, synonym)
             for header in headers
-            if header.strip().casefold() in synonyms and not (role in _TEXT_ROLES and header in direction_columns)
+            if (synonym := _claimed_synonym(role, header)) is not None
+            and not (role in _TEXT_ROLES and header in direction_columns)
         ]
+        matches = [header for header, _synonym in claims]
         if len(matches) == 1:
             columns[role] = matches[0]
         elif matches:
             ambiguities.append(f"{role} ({', '.join(sorted(matches))})")
-            first_claimant[role] = min(matches, key=lambda header: synonyms.index(header.strip().casefold()))
+            first_claimant[role] = min(claims, key=lambda claim: synonyms.index(claim[1]))[0]
     if not columns and not ambiguities:
         return None
     example_columns = {**columns, **first_claimant}

@@ -141,7 +141,15 @@ contradicts the resolved currency is refused naming the row and the symbol,
 rather than relabelled; `$` and `¥` name several commodities each and are
 accepted as before, and `£` (GBP, GIP, FKP, SHP, EGP), `₩` (KRW, KPW) and
 `₵` (GHS, GHC) are accepted when the row posts in one of the commodities they
-name; the fullwidth `￡` and `￦` read as `£` and `₩`.
+name; the fullwidth `￡` and `￦` read as `£` and `₩`. A header that names a
+currency says the same of every cell in its column: when the header of the
+`amount=` column (or of `debit=` or `credit=`) is a currency code (`EUR`), holds
+one in parentheses (N26's `Amount (EUR)`, `Betrag (EUR)`), or ends in one
+(`Amount EUR`), and the code is an ISO 4217 code or a commodity the ledger
+knows, a row that would post another commodity is refused naming the column
+and the code, with the same remedies as a `€` cell: `--csv …,currency=EUR`, or
+a source account opened for EUR. A header naming no code (`Amount (Foreign
+Currency)`, `Amount (net)`) changes nothing.
 `--account` names the source account and
 is required. The file may start with a BOM and with blank lines before the
 header (error line numbers still count them); when title lines push the header
@@ -279,7 +287,10 @@ role unmapped rather than guessing. The line names the column a bank usually
 means: `Description` before `Memo` or `Details`, `Transaction Date` (or a
 card export's `Trans. Date`, `Trans Date`, `Txn Date`) before `Post Date`.
 `Description`-style headers map to `narration`; `Payee` and
-`Merchant` map to `payee`. A column whose values are only DEBIT/CREDIT words
+`Merchant` map to `payee`. An amount, debit or credit header may carry its
+currency code in parentheses, so Apple Card's `Amount (USD)` and N26's
+`Amount (EUR)` map as the amount, and the code is then checked against each
+row's commodity (see the currency rules under `--csv` above). A column whose values are only DEBIT/CREDIT words
 (Chase heads one `Details`) never claims `narration` or `payee`, so Chase's
 checking export reads with `Description` as the narration.
 
