@@ -50,7 +50,7 @@ const bgAiAgent: Record<string, TranslationEntry> = {
     description: "Toast shown after the user stops an in-progress AI response",
   },
   "aiAgent.upgradeTitle": {
-    message: "Остават малко токени за AI",
+    message: "Остават малко токени за ИИ",
     description: "Title for upgrade panel when near AI usage cap",
   },
   "aiAgent.upgradeDescription": {

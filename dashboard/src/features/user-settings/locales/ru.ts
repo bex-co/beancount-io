@@ -725,11 +725,11 @@ const ruUserSettings: Record<string, TranslationEntry> = {
     description: "Price interval suffix",
   },
   "userSettings.aiTokensPerMonth": {
-    message: "{count} токенов AI/месяц",
+    message: "{count} токенов ИИ/месяц",
     description: "AI token allowance for a subscription tier",
   },
   "userSettings.unlimitedAiTokens": {
-    message: "Неограниченное количество токенов AI",
+    message: "Неограниченное количество токенов ИИ",
     description: "Unlimited AI token allowance",
   },
   "userSettings.unlimitedLedgers": {
@@ -800,7 +800,7 @@ const ruUserSettings: Record<string, TranslationEntry> = {
   },
   "userSettings.aiUsageUpgradeNudge": {
     message:
-      "Вы используете {percentage}% своих ежемесячных токенов AI. Обновите, чтобы избежать перебоев.",
+      "Вы используете {percentage}% своих ежемесячных токенов ИИ. Обновите, чтобы избежать перебоев.",
     description: "Upgrade suggestion when AI token usage is high",
   },
   "userSettings.fingerprint": {

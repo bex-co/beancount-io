@@ -727,7 +727,7 @@ const esUserSettings: Record<string, TranslationEntry> = {
     description: "Price interval suffix",
   },
   "userSettings.aiTokensPerMonth": {
-    message: "{count} tokens AI / mes",
+    message: "{count} tokens de IA / mes",
     description: "AI token allowance for a subscription tier",
   },
   "userSettings.unlimitedAiTokens": {
@@ -792,7 +792,7 @@ const esUserSettings: Record<string, TranslationEntry> = {
   },
   "userSettings.aiUsageUpgradeNudge": {
     message:
-      "Estás usando el {percentage}% de tus tokens AI mensuales. Actualiza para evitar interrupciones.",
+      "Estás usando el {percentage}% de tus tokens de IA mensuales. Actualiza para evitar interrupciones.",
     description: "Upgrade suggestion when AI token usage is high",
   },
   "userSettings.fingerprint": {

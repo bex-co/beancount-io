@@ -671,7 +671,7 @@ const bgUserSettings: Record<string, TranslationEntry> = {
     description: "Description for user profile section",
   },
   "userSettings.aiCfoUsage": {
-    message: "AI токени",
+    message: "ИИ токени",
     description: "Label for AI CFO usage section",
   },
   "userSettings.aiCfoUsageCount": {
@@ -723,11 +723,11 @@ const bgUserSettings: Record<string, TranslationEntry> = {
     description: "Price interval suffix",
   },
   "userSettings.aiTokensPerMonth": {
-    message: "{count} AI токени / месец",
+    message: "{count} токена за ИИ / месец",
     description: "AI token allowance for a subscription tier",
   },
   "userSettings.unlimitedAiTokens": {
-    message: "Неограничени AI токени",
+    message: "Неограничени ИИ токени",
     description: "Unlimited AI token allowance",
   },
   "userSettings.unlimitedLedgers": {
@@ -778,7 +778,7 @@ const bgUserSettings: Record<string, TranslationEntry> = {
   },
   "userSettings.aiUsageUpgradeNudge": {
     message:
-      "Използвате {percentage}% от месечните си AI токени. Надстройте, за да избегнете прекъсвания.",
+      "Използвате {percentage}% от месечните си ИИ токени. Надстройте, за да избегнете прекъсвания.",
     description: "Upgrade suggestion when AI token usage is high",
   },
   "userSettings.fingerprint": {
@@ -988,7 +988,7 @@ const bgUserSettings: Record<string, TranslationEntry> = {
     description: "Row label: collaborators allowed per ledger",
   },
   "userSettings.planChangeLimitAiTokens": {
-    message: "AI токени на месец",
+    message: "ИИ токени на месец",
     description: "Row label: AI tokens allowed per month",
   },
   "userSettings.planChangeYouHave": {

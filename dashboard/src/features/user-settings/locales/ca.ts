@@ -727,11 +727,11 @@ const caUserSettings: Record<string, TranslationEntry> = {
     description: "Price interval suffix",
   },
   "userSettings.aiTokensPerMonth": {
-    message: "{count} fitxes d'IA/mes",
+    message: "{count} tokens d'IA/mes",
     description: "AI token allowance for a subscription tier",
   },
   "userSettings.unlimitedAiTokens": {
-    message: "Fitxes d'IA il·limitades",
+    message: "Tokens d'IA il·limitats",
     description: "Unlimited AI token allowance",
   },
   "userSettings.unlimitedLedgers": {
@@ -792,7 +792,7 @@ const caUserSettings: Record<string, TranslationEntry> = {
   },
   "userSettings.aiUsageUpgradeNudge": {
     message:
-      "Esteu utilitzant el {percentage}% de les vostres fitxes d'IA mensuals. Actualitzeu per evitar interrupcions.",
+      "Esteu utilitzant el {percentage}% dels vostres tokens d'IA mensuals. Actualitzeu per evitar interrupcions.",
     description: "Upgrade suggestion when AI token usage is high",
   },
   "userSettings.fingerprint": {

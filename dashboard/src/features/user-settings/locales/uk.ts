@@ -725,11 +725,11 @@ const ukUserSettings: Record<string, TranslationEntry> = {
     description: "Price interval suffix",
   },
   "userSettings.aiTokensPerMonth": {
-    message: "{count} токенів AI / місяць",
+    message: "{count} токенів ШІ / місяць",
     description: "AI token allowance for a subscription tier",
   },
   "userSettings.unlimitedAiTokens": {
-    message: "Необмежена кількість токенів AI",
+    message: "Необмежена кількість токенів ШІ",
     description: "Unlimited AI token allowance",
   },
   "userSettings.unlimitedLedgers": {
