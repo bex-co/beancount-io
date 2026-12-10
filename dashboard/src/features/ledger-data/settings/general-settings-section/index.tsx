@@ -258,7 +258,6 @@ export function GeneralSettingsSection({
             onChange={(e) => setLedgerDescription(e.target.value)}
             readOnly={!isAdmin || updatingLedger}
             disabled={isAdmin && !hydrated}
-            maxLength={LEDGER_DESCRIPTION_MAX}
             rows={3}
             className="resize-none"
             aria-invalid={descriptionError ? true : undefined}

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { LedgerForm } from "../ledger-form";
 import { SUPPORTED_LANGUAGES } from "@/i18n/config";
@@ -368,29 +368,43 @@ describe("LedgerForm", () => {
     },
   );
 
-  it("caps the description at the service's 2048 characters", async () => {
+  it("keeps pasted emoji and prevents creating with an over-limit description", async () => {
     const user = userEvent.setup();
     render(<LedgerForm onSubmit={mockOnSubmit} onCancel={mockOnCancel} />);
 
     const description = screen.getByLabelText("Description (Optional)");
-    expect(description).toHaveAttribute("maxLength", "2048");
+    const create = screen.getByRole("button", { name: "Create Ledger" });
+    const message = "The description can be at most 2048 characters.";
+    const emoji = "😀".repeat(1100);
+    const atLimit = "a".repeat(1900) + "😀".repeat(148);
+    const overLimit = atLimit + "😀".repeat(52);
 
-    // What maxLength does not stop, such as a value set by script.
-    fireEvent.change(description, { target: { value: "d".repeat(2049) } });
-    expect(screen.getByText("2,049 / 2,048")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Create Ledger" }));
-    expect(
-      await screen.findByText(
-        "The description can be at most 2048 characters.",
-      ),
-    ).toBeInTheDocument();
+    await user.click(description);
+    await user.paste(emoji);
+    expect(description).toHaveValue(emoji);
+    expect(screen.queryByText(/ \/ 2,048$/)).toBeNull();
+    expect(create).toBeEnabled();
+
+    await user.clear(description);
+    await user.paste(overLimit);
+    expect(description).toHaveValue(overLimit);
+    expect(screen.getByText("2,100 / 2,048")).toHaveClass("text-destructive");
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(description).toHaveAccessibleDescription(message);
+    expect(create).toBeDisabled();
+    await user.click(create);
     expect(mockOnSubmit).not.toHaveBeenCalled();
 
-    fireEvent.change(description, { target: { value: "d".repeat(2048) } });
-    await user.click(screen.getByRole("button", { name: "Create Ledger" }));
+    await user.clear(description);
+    await user.paste(atLimit);
+    expect(description).toHaveValue(atLimit);
+    expect(screen.getByText("2,048 / 2,048")).toBeInTheDocument();
+    expect(screen.queryByText(message)).toBeNull();
+    expect(create).toBeEnabled();
+    await user.click(create);
     await waitFor(() =>
       expect(mockOnSubmit).toHaveBeenCalledWith(
-        expect.objectContaining({ description: "d".repeat(2048) }),
+        expect.objectContaining({ description: atLimit }),
       ),
     );
   });

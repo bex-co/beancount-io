@@ -5,9 +5,8 @@ import { cn } from "@/common/lib/utils/utils";
 const NEAR = 0.9;
 
 /**
- * `2,040 / 2,048` under a capped field once its text nears the limit, so a
- * reader learns of the cap before `maxLength` silently stops their typing or
- * cuts a paste short (w2/130).
+ * Shows the count and limit when the text is close to the cap. The form
+ * retains over-limit text so the reader can shorten it before saving.
  */
 export function LengthCounter({
   length,

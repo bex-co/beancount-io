@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { CombinedGraphQLErrors } from "@apollo/client/errors";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -191,23 +191,36 @@ describe("Ledger Settings rename feedback (w3-routine/566)", () => {
     expect(updateLedger.mock.calls[0]![0].variables.name).toBe("a".repeat(100));
   });
 
-  it("caps the description at the service's 2048 characters, with a count near it", () => {
+  it("keeps pasted emoji and counts the description against the service's limit", async () => {
+    const user = userEvent.setup();
     renderSettings();
     const description = screen.getByLabelText("page.settings.description");
-    expect(description).toHaveAttribute("maxLength", "2048");
+    const emoji = "😀".repeat(1100);
+    const atLimit = "a".repeat(1900) + "😀".repeat(148);
+    const overLimit = atLimit + "😀".repeat(52);
 
-    fireEvent.change(description, { target: { value: "d".repeat(1800) } });
+    await user.click(description);
+    await user.paste(emoji);
+    expect(description).toHaveValue(emoji);
     expect(screen.queryByText(/ \/ 2,048$/)).toBeNull();
-
-    fireEvent.change(description, { target: { value: "d".repeat(2040) } });
-    expect(screen.getByText("2,040 / 2,048")).toBeInTheDocument();
     expect(save()).toBeEnabled();
 
-    // A paste maxLength does not stop, such as a prefilled value.
-    fireEvent.change(description, { target: { value: "d".repeat(2049) } });
+    await user.clear(description);
+    await user.paste(overLimit);
+    expect(description).toHaveValue(overLimit);
+    expect(screen.getByText("2,100 / 2,048")).toHaveClass("text-destructive");
     expect(
       screen.getByText("page.dashboard.descriptionMaxLength"),
     ).toBeInTheDocument();
     expect(save()).toBeDisabled();
+
+    await user.clear(description);
+    await user.paste(atLimit);
+    expect(description).toHaveValue(atLimit);
+    expect(screen.getByText("2,048 / 2,048")).toBeInTheDocument();
+    expect(
+      screen.queryByText("page.dashboard.descriptionMaxLength"),
+    ).toBeNull();
+    expect(save()).toBeEnabled();
   });
 });

@@ -215,6 +215,9 @@ export function LedgerForm({
   const isPrivate = form.watch("private");
   const template = form.watch("template");
   const ledgerName = form.watch("name");
+  const descriptionLength = ledgerDescriptionLength(
+    form.watch("description") ?? "",
+  );
 
   // Calculate slugified name for preview
   const slugifiedName = useMemo(() => {
@@ -431,13 +434,18 @@ export function LedgerForm({
                   <Input
                     placeholder={t("page.dashboard.enterDescription")}
                     {...field}
-                    maxLength={LEDGER_DESCRIPTION_MAX}
+                    onChange={(event) =>
+                      form.setValue("description", event.target.value, {
+                        shouldDirty: true,
+                        shouldValidate: true,
+                      })
+                    }
                     disabled={locked}
                     className="transition-colors duration-200"
                   />
                 </FormControl>
                 <LengthCounter
-                  length={ledgerDescriptionLength(field.value ?? "")}
+                  length={descriptionLength}
                   max={LEDGER_DESCRIPTION_MAX}
                 />
                 <FormMessage className="text-destructive" />
@@ -508,7 +516,11 @@ export function LedgerForm({
             )}
             <Button
               type="submit"
-              disabled={locked || (isCreate && isAtLedgerLimit)}
+              disabled={
+                locked ||
+                descriptionLength > LEDGER_DESCRIPTION_MAX ||
+                (isCreate && isAtLedgerLimit)
+              }
               className="transition-colors duration-200"
               title={
                 isAtLedgerLimit
