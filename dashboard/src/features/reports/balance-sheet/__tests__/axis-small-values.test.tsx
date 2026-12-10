@@ -67,6 +67,15 @@ function axisScale(chart: echarts.ECharts) {
   ).getComponent("yAxis", 0).axis.scale;
 }
 
+function createBalanceChart() {
+  return echarts.init(null, null, {
+    renderer: "svg",
+    ssr: true,
+    width: 600,
+    height: 250,
+  });
+}
+
 describe("balance line chart y-axis range", () => {
   it.each([
     ["Checking", "USD", ["207.46", "8029.87"]],
@@ -75,6 +84,7 @@ describe("balance line chart y-axis range", () => {
     ["one zero point", "USD", ["0"]],
     ["a flat balance", "USD", ["4", "4"]],
     ["a balance crossing zero", "USD", ["-17.16", "53.24"]],
+    ["a small negative balance", "USD", ["-0.07", "1800.03"]],
     ["fractional BTC", "BTC", ["0.004", "0.040"]],
     [
       "very small BTC",
@@ -93,12 +103,7 @@ describe("balance line chart y-axis range", () => {
       />,
     );
 
-    const chart = echarts.init(null, null, {
-      renderer: "svg",
-      ssr: true,
-      width: 600,
-      height: 250,
-    });
+    const chart = createBalanceChart();
     try {
       const option = captured.at(-1)!;
       chart.setOption(option);
@@ -124,6 +129,64 @@ describe("balance line chart y-axis range", () => {
       if (Math.min(...values) < 0 && Math.max(...values) > 0) {
         expect(ticks).toContain(0);
       }
+    } finally {
+      chart.dispose();
+    }
+  });
+
+  it.each([
+    { balances: ["0", "16100"], zeroEnd: 0, side: "minimum" },
+    { balances: ["-479.46", "0"], zeroEnd: 1, side: "maximum" },
+  ])(
+    "pins the $side when the visible balances touch zero",
+    ({ balances, zeroEnd }) => {
+      render(
+        <LineChart
+          data={balances.map((balance, index) => ({
+            date: `2025-0${index + 1}-28`,
+            balance: { USD: balance },
+          }))}
+          interval="monthly"
+        />,
+      );
+
+      const chart = createBalanceChart();
+      try {
+        chart.setOption(captured.at(-1)!);
+        const scale = axisScale(chart);
+        const extent = scale.getExtent();
+        const step = scale.getInterval();
+        expect(extent[zeroEnd]).toBe(0);
+        expect(extent[0]).toBeLessThanOrEqual(Number(balances[0]));
+        expect(extent[1]).toBeGreaterThanOrEqual(Number(balances[1]));
+        for (const end of extent) {
+          expect(end / step).toBeCloseTo(Math.round(end / step), 9);
+        }
+      } finally {
+        chart.dispose();
+      }
+    },
+  );
+
+  it("pads and clamps the series the legend shows as the selection changes", () => {
+    render(
+      <LineChart
+        data={[
+          { date: "2025-01-31", balance: { USD: "6778.04", VACHR: "-120" } },
+          { date: "2025-02-28", balance: { USD: "107622.14", VACHR: "155" } },
+        ]}
+        interval="monthly"
+      />,
+    );
+
+    const chart = createBalanceChart();
+    try {
+      chart.setOption(captured.at(-1)!);
+      expect(axisScale(chart).getExtent()[0]).toBe(0);
+      chart.dispatchAction({ type: "legendSelect", name: "VACHR" });
+      expect(axisScale(chart).getExtent()[0]).toBeLessThan(-120);
+      chart.dispatchAction({ type: "legendUnSelect", name: "VACHR" });
+      expect(axisScale(chart).getExtent()[0]).toBe(0);
     } finally {
       chart.dispose();
     }
@@ -240,12 +303,7 @@ describe("balance line chart axis labels", () => {
     expect(axis.axisPointer.label.formatter({ value: point[1] })).toBe(
       "1.0e-24",
     );
-    const chart = echarts.init(null, null, {
-      renderer: "svg",
-      ssr: true,
-      width: 600,
-      height: 250,
-    });
+    const chart = createBalanceChart();
     try {
       chart.setOption(option);
       chart.dispatchAction({ type: "legendSelect", name: "BTC" });

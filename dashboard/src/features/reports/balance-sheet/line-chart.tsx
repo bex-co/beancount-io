@@ -36,6 +36,8 @@ interface LineChartProps extends LegendSelectionProps {
 }
 
 const AXIS_GAP = 0.1;
+// ECharts accepts null for an automatic bound. Its callback type omits null.
+const AUTO_AXIS_BOUND = null as unknown as number;
 
 /**
  * Net Worth Line Chart Component
@@ -77,8 +79,6 @@ export function LineChart({
 
     const commodities = sortUsdFirst(Array.from(allCommodities), primarySeries);
 
-    let low = Infinity;
-    let high = -Infinity;
     let smallestSeriesMagnitude = Infinity;
     const series = commodities.map((commodity) => {
       let magnitude = 0;
@@ -86,8 +86,6 @@ export function LineChart({
         const amount = parseFloat((item.balance[commodity] as string) || "0");
         const value = inverted ? -amount : amount;
         if (Number.isFinite(value)) {
-          low = Math.min(low, value);
-          high = Math.max(high, value);
           magnitude = Math.max(magnitude, Math.abs(value));
         }
         return [item.date, value] as [string, number];
@@ -112,9 +110,6 @@ export function LineChart({
       axisScale === 1
         ? tickFormatter
         : (value: number | string) => tickFormatter(Number(value) / axisScale);
-    const gap = (high - low) * AXIS_GAP;
-    const allZero = low === 0 && high === 0;
-
     // Prepare x-axis data (dates)
     const dates = data.map((item) => item.date);
 
@@ -198,6 +193,9 @@ export function LineChart({
         yAxis: {
           type: "value",
           splitLine: defaultSplitLine,
+          // Small values are scaled to a mantissa. Keep adjacent ticks
+          // distinct at the formatter's one decimal place.
+          minInterval: axisScale === 1 ? undefined : 0.1,
           axisLabel: { formatter: formatTick },
           axisPointer: {
             snap: true,
@@ -208,13 +206,23 @@ export function LineChart({
                   : ({ value }) => formatTick(String(value)),
             },
           },
-          // ECharts rounds the padded ends to its tick interval. Zero is a
-          // whole tick when padding would cross it. A flat zero needs room
-          // on both sides so its marker does not sit on the frame.
+          // ECharts supplies the visible extent after legend selection. Pin
+          // zero where padding would cross it. A flat zero needs room on
+          // both sides for its marker.
           scale: true,
           boundaryGap: [`${AXIS_GAP * 100}%`, `${AXIS_GAP * 100}%`],
-          min: allZero ? -1 : low > 0 && low < gap ? 0 : undefined,
-          max: allZero ? 1 : high < 0 && -high < gap ? 0 : undefined,
+          min: ({ min, max }) => {
+            if (min === 0 && max === 0) return -1;
+            return min >= 0 && min < (max - min) * AXIS_GAP
+              ? 0
+              : AUTO_AXIS_BOUND;
+          },
+          max: ({ min, max }) => {
+            if (min === 0 && max === 0) return 1;
+            return max <= 0 && -max < (max - min) * AXIS_GAP
+              ? 0
+              : AUTO_AXIS_BOUND;
+          },
         },
         series:
           axisScale === 1
