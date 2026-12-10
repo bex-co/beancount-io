@@ -498,21 +498,21 @@ Prioritize the major correctness findings (PRINT/FROM/JOURNAL, authored location
 
 
 
-- [016](blocked/016.md) — Adopt corrected PRINT filtering and cost-preserving rendering (major; ledger; 45–60m after release) — **blocked:** awaiting a published WASM artifact containing upstream 3ad34e07.
+- [016](blocked/016.md) — Adopt corrected PRINT filtering and cost-preserving rendering (major; ledger; 45–60m after release) — **blocked:** the published WASM fix passed a synthetic smoke check. Await the compatible ledger upgrade tracked in [w31-routine/404](../w31-routine/blocked/404.md).
 
-- [017](blocked/017.md) — Adopt upstream BQL date subtraction support (minor; ledger; 35–50m after release) — **blocked:** awaiting a published WASM artifact containing upstream 6972f5ed.
+- [017](blocked/017.md) — Adopt upstream BQL date subtraction support (minor; ledger; 35–50m after release) — **blocked:** the published WASM fix passed a synthetic smoke check. Await the compatible ledger upgrade tracked in [w31-routine/404](../w31-routine/blocked/404.md).
 
-- [018](blocked/018.md) — Adopt upstream MIN/MAX support for posting amounts (minor; ledger; 35–50m after release) — **blocked:** awaiting a published WASM artifact containing upstream 25fc6be5.
+- [018](blocked/018.md) — Adopt upstream MIN/MAX support for posting amounts (minor; ledger; 35–50m after release) — **blocked:** the published WASM fix passed a synthetic smoke check. Await the compatible ledger upgrade tracked in [w31-routine/404](../w31-routine/blocked/404.md).
 
 
 
-- [022](blocked/022.md) — Adopt BQL JOURNAL date windows and opening summaries (major; ledger; 45–60m after release) — **blocked:** awaiting a published WASM artifact containing upstream 1324bc25.
+- [022](blocked/022.md) — Adopt BQL JOURNAL date windows and opening summaries (major; ledger; 45–60m after release) — **blocked:** the published WASM fix passed a synthetic smoke check. Await the compatible ledger upgrade tracked in [w31-routine/404](../w31-routine/blocked/404.md).
 
-- [023](blocked/023.md) — Adopt correct FROM predicate evaluation in BQL (major; ledger; 45–60m after release) — **blocked:** awaiting a published WASM artifact containing upstream a2d984d6.
+- [023](blocked/023.md) — Adopt correct FROM predicate evaluation in BQL (major; ledger; 45–60m after release) — **blocked:** the published WASM fix passed a synthetic smoke check. Await the compatible ledger upgrade tracked in [w31-routine/404](../w31-routine/blocked/404.md).
 
-- [024](blocked/024.md) — Adopt hidden ORDER BY keys in subqueries and table groups (minor; ledger; 45–60m after release) — **blocked:** awaiting a published WASM artifact containing upstream 05b8588b.
+- [024](blocked/024.md) — Adopt hidden ORDER BY keys in subqueries and table groups (minor; ledger; 45–60m after release) — **blocked:** the published WASM fix passed a synthetic smoke check. Await the compatible ledger upgrade tracked in [w31-routine/404](../w31-routine/blocked/404.md).
 
-- [025](blocked/025.md) — Adopt quoted BQL column resolution (major; ledger; 45–60m after release) — **blocked:** awaiting a published WASM artifact containing upstream 9d3bde86.
+- [025](blocked/025.md) — Adopt quoted BQL column resolution (major; ledger; 45–60m after release) — **blocked:** the published WASM fix passed a synthetic smoke check. Await the compatible ledger upgrade tracked in [w31-routine/404](../w31-routine/blocked/404.md).
 
 - [026](blocked/026.md) — Restore authored BQL source locations (minor; ledger; 45–60m after upstream support) — **blocked:** needs a published source-aware WASM query binding, not a known local patch.
 
@@ -531,7 +531,7 @@ Prioritize the major correctness findings (PRINT/FROM/JOURNAL, authored location
 
 - [034](blocked/034.md) — Preserve FINDFIRST prefix and case matching (minor; ledger; 35–50m after upstream support) — **blocked:** needs a published native regex-policy correction.
 
-- [035](blocked/035.md) — Adopt FILTER_CURRENCY Position overload (minor; ledger; 35–50m after upstream support) — **blocked:** needs a compatible published native overload.
+- [035](blocked/035.md) — Adopt FILTER_CURRENCY Position overload (minor; ledger; 35–50m after upstream support) — **blocked:** the published WASM fix passed a synthetic smoke check. Await the compatible ledger upgrade tracked in [w31-routine/404](../w31-routine/blocked/404.md).
 
 - [036](blocked/036.md) — Preserve BOOL string and tag-set truthiness in BQL (minor; ledger; 35–50m after upstream support) — **blocked:** needs a published native string/set truthiness correction.
 

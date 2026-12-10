@@ -27,6 +27,8 @@
 
 **Rechecked 2026-10-18:** npm `latest` and GitHub latest release remain 0.24.0. At upstream main [`13ddd438`](https://github.com/rustledger/rustledger/blob/13ddd438fcc4d185aef72951fa3a97b5e4ccf28a/crates/rustledger-wasm/src/types.rs), `QueryResult` still contains only `columns`, `rows`, and `errors`, and `CellValue` remains untagged. Searches for column-type and WASM query metadata work identified no matching fix. Keep blocked; an upstream engine release containing unrelated BQL fixes cannot supply this missing contract. The concrete request is per-column expression schema independent of aliases, available for empty results and null-first rows, preserving string/decimal/date distinctions and decimal precision. No upstream issue or message was posted.
 
+**Rechecked 2026-12-09:** The published `@rustledger/wasm` 0.25.0 artifact still exposes only columns, rows and errors. A synthetic Node probe returned identical JSON strings for Decimal and String projections and for Date and String projections. The same probe with a false predicate returned column names and no rows or type metadata. **Unblock:** Rustledger publishes the result-type contract described above, then the worker verifies alias and empty-result cases. [Rustledger release](https://github.com/rustledger/rustledger/releases/tag/v0.25.0)
+
 ## Live finding
 
 **Independent adoption work, 2026-10-21:** t004 now documents the current
