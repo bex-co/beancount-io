@@ -110,6 +110,7 @@ import {
 } from "./edit-error-lines";
 import { verifyProjectedDocuments } from "./projected-documents";
 import { verifyDiscoveredDocumentContext } from "./discovered-document-context";
+import { verifyPluginEntryContext } from "./plugin-entry-context";
 import { verifyProjectedIncludes } from "./projected-includes";
 import { verifyByteOrderMark } from "./byte-order-mark";
 import { verifySlashDatedEntries } from "./slash-dated-entries";
@@ -11907,6 +11908,7 @@ async function main(): Promise<void> {
   await verifyDocumentSourcePaths();
   await verifyDocumentDiscovery();
   await verifyDiscoveredDocumentContext();
+  await verifyPluginEntryContext();
   await verifyWrittenReservedFlags();
   await verifyQueryDirectiveJournal();
   await verifyNoteTagsAndLinks();

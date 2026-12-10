@@ -41,7 +41,6 @@ import {
   buildEntryIdMap,
   buildScaledPriceMap,
   clampDirectives,
-  collectLedgerPlugins,
   collectSourceFiles,
   deleteSliceFromFile,
   discoveredDocumentFile,
@@ -87,6 +86,7 @@ import {
   UNDECODABLE_SOURCE,
   validityOptionLines,
 } from "@/foundation/rustledger";
+import { pluginEntrySources } from "@/foundation/rustledger/plugin-entry-sources";
 import {
   loadCachedFileMapForRepo,
   type GiteaCommitClient,
@@ -148,19 +148,31 @@ function sourceEntryIds(
 }
 
 /**
- * The source block ID each write addresses ({@link sourceEntryIds}). A
- * document an `option "documents"` folder supplied has no block: a write to
- * it is refused, naming the file to rename, move or delete instead, where
- * looking for its text answered `NOT_FOUND`, a stale hash (w5/m15).
+ * What a source-slice write addresses: the source block ID
+ * ({@link sourceEntryIds}), and the error for a block that is not there.
+ */
+interface WriteTarget {
+  id: string;
+  missing: () => Error;
+}
+
+/**
+ * The block each write addresses ({@link WriteTarget}). A document an
+ * `option "documents"` folder supplied has no block: a write to it is
+ * refused, naming the file to rename, move or delete instead, where looking
+ * for its text answered `NOT_FOUND`, a stale hash (w5/m15).
  */
 function writableSourceIds(
   directives: DirectiveJson[],
   entryHashes: readonly string[],
-): string[] {
+): WriteTarget[] {
   const publicIds = buildEntryIdMap(directives);
   const wanted = new Set(entryHashes);
+  const listed = new Map<string, DirectiveJson>();
   for (const [directive, id] of publicIds) {
-    const file = wanted.has(id) ? discoveredDocumentFile(directive) : null;
+    if (!wanted.has(id)) continue;
+    listed.set(id, directive);
+    const file = discoveredDocumentFile(directive);
     if (file !== null) {
       throw new OperationNotAllowedError(
         "edit discovered document",
@@ -169,36 +181,67 @@ function writableSourceIds(
     }
   }
   const sourceIds = sourceEntryIds(directives, publicIds);
-  return entryHashes.map((hash) => sourceIds.get(hash) ?? hash);
+  return entryHashes.map((hash) => ({
+    id: sourceIds.get(hash) ?? hash,
+    missing: () => entryNotResolvableError(hash, listed.get(hash), directives),
+  }));
 }
 
 /**
- * Error for an entry ID that resolves to no source block. Transformed entries
- * normally carry provenance and are resolved to their originating directive
- * before this fallback is reached. If provenance is unavailable (for example,
- * an entry produced by a future plugin that does not propagate it), surface a
- * clear read-only error rather than a misleading "not found". A plain
- * typo/stale hash on a non-plugin ledger stays a `NotFoundError`.
+ * Why a write finds no source block for `entryHash`. A hash the journal does
+ * not list is stale: `NotFoundError`, whose hint sends the caller back to the
+ * journal for a fresh one. A hash it lists is an entry with no block of its
+ * own, which the journal lists again, so that hint looped (w31-routine/440):
+ * an entry one of Beancount's own plugins adds (an `implicit_prices` price,
+ * an `auto_accounts` open), or one read past an error on its line. Its edit
+ * or delete is refused, as Fava refuses a generated entry, and never acts on
+ * the entry a plugin's comes from, which its Entry Context names
+ * (`generated_from`).
  */
 function entryNotResolvableError(
   entryHash: string,
-  files: FileMap,
-  entryPoint: string,
+  entry: DirectiveJson | undefined,
+  directives: readonly DirectiveJson[],
 ): Error {
-  const transforms = collectLedgerPlugins(files[entryPoint]).some(
-    (name) =>
-      name === "fava.plugins.amortize_over" ||
-      name === "fava.plugins.link_documents",
-  );
-  if (transforms) {
+  if (entry === undefined) return new NotFoundError("Entry", entryHash);
+  if (pluginEntrySources(directives, entry).length > 0) {
     return new OperationNotAllowedError(
-      "edit",
-      "this entry is generated or modified by a fava plugin " +
-        "(amortize_over / link_documents), so it has no editable source; edit " +
-        "the originating directive instead",
+      "edit generated entry",
+      "a plugin adds this entry to the ledger, so it has no text of its own in any ledger file; edit or delete the entry it comes from, which its entry context names as generated_from",
     );
   }
-  return new NotFoundError("Entry", entryHash);
+  return new OperationNotAllowedError(
+    "edit",
+    "this entry has no text of its own in the ledger's files to edit or delete: a plugin adds it, or it is read past an error on its line",
+  );
+}
+
+/**
+ * The text an entry one of Beancount's own plugins added opens on: the first
+ * of the entries it was drawn from ({@link pluginEntrySources}) with a block,
+ * and that entry's hash. Null when none has one.
+ */
+async function pluginEntryOrigin(
+  files: FileMap,
+  entryPoint: string,
+  directives: readonly DirectiveJson[],
+  entryIds: ReadonlyMap<DirectiveJson, string>,
+  entry: DirectiveJson,
+): Promise<{ hash: string; slice: EntrySlice } | null> {
+  const sources = pluginEntrySources(directives, entry).flatMap((source) => {
+    const hash = entryIds.get(source);
+    return hash === undefined
+      ? []
+      : [{ hash, id: getDirectiveSourceId(source) ?? hash }];
+  });
+  if (sources.length === 0) return null;
+  const slices = await findEntrySlicesAsync(
+    files,
+    entryPoint,
+    sources.map((source) => source.id),
+  );
+  const at = slices.findIndex((slice) => slice !== null);
+  return at < 0 ? null : { hash: sources[at].hash, slice: slices[at]! };
 }
 
 /**
@@ -941,7 +984,7 @@ export class LedgerJournalService implements ILedgerJournalService {
     files: FileMap,
     entryPoint: string,
     managedPricePaths: readonly string[],
-    entryHash: string,
+    target: WriteTarget,
     sha256sum: string,
     fence: LocationFence,
   ): Promise<EntrySlice> {
@@ -949,7 +992,7 @@ export class LedgerJournalService implements ILedgerJournalService {
       files,
       entryPoint,
       managedPricePaths,
-      [{ entryHash, sha256sum }],
+      [{ target, sha256sum }],
       fence,
     );
     return found;
@@ -969,19 +1012,19 @@ export class LedgerJournalService implements ILedgerJournalService {
     files: FileMap,
     entryPoint: string,
     managedPricePaths: readonly string[],
-    requests: readonly { entryHash: string; sha256sum: string }[],
+    requests: readonly { target: WriteTarget; sha256sum: string }[],
     fence: LocationFence,
   ): Promise<EntrySlice[]> {
     const found = await findEntrySlicesAsync(
       files,
       entryPoint,
-      requests.map((request) => request.entryHash),
+      requests.map((request) => request.target.id),
     );
-    return requests.map(({ entryHash, sha256sum }, index) => {
+    return requests.map(({ target, sha256sum }, index) => {
       const slice = found[index];
       if (!slice) {
         if (fence.rerun) throw new ConflictError("Entry", STALE_TARGET);
-        throw entryNotResolvableError(entryHash, files, entryPoint);
+        throw target.missing();
       }
       assertNotManagedPricePath(slice.file, managedPricePaths);
       if (slice.sha256 !== sha256sum) {
@@ -1000,10 +1043,10 @@ export class LedgerJournalService implements ILedgerJournalService {
     entryPoint: string,
     repoPaths: string[],
     entryHash: string,
-  ): Promise<string> {
+  ): Promise<WriteTarget> {
     const snapshot = await parseLedgerFiles(files, entryPoint, { repoPaths });
-    const [sourceId] = writableSourceIds(snapshot.directives, [entryHash]);
-    return sourceId;
+    const [target] = writableSourceIds(snapshot.directives, [entryHash]);
+    return target;
   }
 
   /**
@@ -1362,10 +1405,41 @@ export class LedgerJournalService implements ILedgerJournalService {
       };
     }
 
-    const found = await findEntrySliceAsync(files, entryPoint, sourceEntryHash);
-    if (!found) throw entryNotResolvableError(entryHash, files, entryPoint);
-
     const balances = entryBalances(directives, entryHash);
+    let found = await findEntrySliceAsync(files, entryPoint, sourceEntryHash);
+    let generatedFrom =
+      directive !== undefined && isGeneratedDirective(directive)
+        ? sourceEntryHash
+        : null;
+    if (!found) {
+      if (directive === undefined) throw new NotFoundError("Entry", entryHash);
+      // The journal lists it with no text of its own: an entry one of
+      // Beancount's plugins adds opens on the text of the entry it comes
+      // from, as a copy does (w31-routine/440).
+      const origin = await pluginEntryOrigin(
+        files,
+        entryPoint,
+        directives,
+        entryIds,
+        directive,
+      );
+      if (origin === null) {
+        // None to show: it opens with no text, as Fava opens a generated
+        // entry, and an edit or delete of it is refused.
+        return {
+          entry: serialize(directive),
+          balances_before: balances?.before ?? null,
+          balances_after: balances?.after ?? null,
+          sha256sum: "",
+          slice: "",
+          managed_source: null,
+          generated_from: null,
+          document_file: null,
+        };
+      }
+      found = origin.slice;
+      generatedFrom = origin.hash;
+    }
     return {
       entry: attachResolvedSourceMeta(
         directive ? serialize(directive) : {},
@@ -1376,10 +1450,7 @@ export class LedgerJournalService implements ILedgerJournalService {
       sha256sum: found.sha256,
       slice: found.slice,
       managed_source: managedPriceSourceFor(found.file, managedPrices),
-      generated_from:
-        directive !== undefined && isGeneratedDirective(directive)
-          ? sourceEntryHash
-          : null,
+      generated_from: generatedFrom,
       document_file: null,
     };
   }
@@ -1627,7 +1698,7 @@ export class LedgerJournalService implements ILedgerJournalService {
       params;
     const loaded = await this.loadFileMap(ledgerId, userId);
     const { files, entryPoint, repoPaths, managedPricePaths } = loaded;
-    const sourceEntryHash = await this.resolveSourceEntryId(
+    const source = await this.resolveSourceEntryId(
       files,
       entryPoint,
       repoPaths,
@@ -1641,14 +1712,14 @@ export class LedgerJournalService implements ILedgerJournalService {
       files,
       entryPoint,
       managedPricePaths,
-      sourceEntryHash,
+      source,
       sha256sum,
       fence,
     );
     const target = sliceTarget(
       files,
       found,
-      parseEntryId(sourceEntryHash).base,
+      parseEntryId(source.id).base,
       sha256sum,
     );
     fence.hold([{ file: found.file, matchCount: target.matchCount }]);
@@ -1775,7 +1846,7 @@ export class LedgerJournalService implements ILedgerJournalService {
   }> {
     const { files, entryPoint, repoPaths, managedPricePaths } = loaded;
     const snapshot = await parseLedgerFiles(files, entryPoint, { repoPaths });
-    const sourceHashes = writableSourceIds(
+    const sources = writableSourceIds(
       snapshot.directives,
       entries.map((entry) => entry.entryHash),
     );
@@ -1784,7 +1855,7 @@ export class LedgerJournalService implements ILedgerJournalService {
       entryPoint,
       managedPricePaths,
       entries.map((entry, index) => ({
-        entryHash: sourceHashes[index],
+        target: sources[index],
         sha256sum: entry.sha256sum,
       })),
       fence,
@@ -1794,7 +1865,7 @@ export class LedgerJournalService implements ILedgerJournalService {
       sliceTarget(
         files,
         slice,
-        parseEntryId(sourceHashes[index]).base,
+        parseEntryId(sources[index].id).base,
         entries[index].sha256sum,
         indexes,
       ),
@@ -2088,7 +2159,7 @@ export class LedgerJournalService implements ILedgerJournalService {
     } = params;
     const loaded = await this.loadFileMap(ledgerId, userId);
     const { files, entryPoint, repoPaths, managedPricePaths } = loaded;
-    const sourceEntryHash = await this.resolveSourceEntryId(
+    const source = await this.resolveSourceEntryId(
       files,
       entryPoint,
       repoPaths,
@@ -2099,7 +2170,7 @@ export class LedgerJournalService implements ILedgerJournalService {
       files,
       entryPoint,
       managedPricePaths,
-      sourceEntryHash,
+      source,
       sha256sum,
       fence,
     );
@@ -2120,7 +2191,7 @@ export class LedgerJournalService implements ILedgerJournalService {
     const target = sliceTarget(
       files,
       found,
-      parseEntryId(sourceEntryHash).base,
+      parseEntryId(source.id).base,
       sha256sum,
     );
     fence.hold([{ file: found.file, matchCount: target.matchCount }]);

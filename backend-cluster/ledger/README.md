@@ -1610,6 +1610,29 @@ still differ each have a balance on a child account that fills its parent's
 pad, padding the engine does not make (w31-routine/014). The BQL oracle's `pad-meta`
 queries and `scripts/padding-meta.ts` pin stock's answers.
 
+## Entry Context of an entry a plugin adds
+
+Beancount's own plugins run inside the engine, so the entries they add carry
+no provenance: an `implicit_prices` price, an `auto_accounts` or
+`currency_accounts` open, a `close_tree` close, a `check_closing` or
+`check_drained` balance. The journal listed each with a hash, and Entry
+Context and every source write answered `NOT_FOUND` with a hint to read a
+fresh hash from that same journal (w31-routine/440).
+
+Fava 1.31 opens all of them. It shows a drawn price on its transaction's text
+and a drained balance on its close's, because stock gives each that entry's
+file and line; the others are placed at `<auto_accounts>`-style locations
+and show no text. `pluginEntrySources` (`plugin-entry-sources.ts`) names the
+entry each one comes from: the transaction that draws the price, the first
+entry that names an opened account, the topmost close above a closed one,
+the close the day before a balance, or else the transaction the day before
+that posts to its account. Entry Context opens the entry on the first of
+these with text, with `generated_from` set to its hash, as for padding. One
+with none opens with an empty slice. Its edit, delete or move is refused
+(`OPERATION_NOT_ALLOWED`) and never acts on the entry it comes from. A hash
+the journal does not list is still `NOT_FOUND`. `scripts/plugin-entry-context.ts`
+checks each plugin on the live engine.
+
 ## Metadata a `pushmeta` pushes
 
 Stock's grammar adds the `pushmeta` stack's metadata when it builds a

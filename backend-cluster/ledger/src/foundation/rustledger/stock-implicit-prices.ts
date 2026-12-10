@@ -212,6 +212,23 @@ function stockDrawnPrices(
 }
 
 /**
+ * The transaction stock's `implicit_prices` draws `price` from: the first one
+ * that draws its key. Stock gives the price that transaction's file and line,
+ * so Fava opens the transaction's text for it (w31-routine/440).
+ */
+export function drawingTransaction(
+  directives: readonly DirectiveJson[],
+  price: Price,
+): DirectiveJson | undefined {
+  const key = keyOf(price);
+  const { drawnBy } = stockDrawnPrices(directives, new Set());
+  for (const [transaction, keys] of drawnBy) {
+    if (keys.includes(key)) return transaction;
+  }
+  return undefined;
+}
+
+/**
  * The `price` directives the loaded files write, counted by key, and the
  * days and currencies of those whose number this does not read (an
  * expression): the engine's prices there are left as it drew them.
