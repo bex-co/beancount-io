@@ -40,6 +40,75 @@ function Overview({ initialReadme }: { initialReadme?: InitialLedgerReadme }) {
 }
 
 describe("README hydration", () => {
+  it.each([
+    "#monthly-close-1",
+    "#user-content-monthly-close-1",
+    "#گزارش-ماهانه",
+    "#user-content-گزارش-ماهانه",
+  ])("reveals %s after the README arrives", async (hash) => {
+    const initialUrl = window.location.href;
+    const initialState = window.history.state;
+    window.history.replaceState(initialState, "", hash);
+    const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+    scroll.mockClear();
+    const content = "## Monthly close\n\n## Monthly close\n\n## گزارش ماهانه";
+    let deliver: (() => void) | undefined;
+    const client = new ApolloClient({
+      cache: new InMemoryCache(),
+      link: new ApolloLink(
+        () =>
+          new Observable((observer) => {
+            deliver = () => {
+              observer.next({
+                data: {
+                  getLedgerFile: {
+                    __typename: "LedgerFileContent",
+                    name: "README.md",
+                    path: "README.md",
+                    sha: "synthetic-readme",
+                    size: content.length,
+                    type: "file",
+                    encoding: "base64",
+                    content: base64Encode(content),
+                    lastCommitSha: null,
+                    lastAuthorDate: null,
+                    lastCommitterDate: null,
+                  },
+                },
+              });
+              observer.complete();
+            };
+          }),
+      ),
+    });
+    const rendered = render(
+      <ApolloProvider client={client}>
+        <ReadmeCard
+          ledgerId={ledgerId}
+          collapse={{ more: "Read more", less: "Show less" }}
+        />
+      </ApolloProvider>,
+    );
+    try {
+      await waitFor(() => expect(deliver).toBeDefined());
+      expect(scroll).not.toHaveBeenCalled();
+      await act(async () => deliver!());
+      const section = hash.includes("monthly-close")
+        ? screen.getAllByRole("heading", { name: "Monthly close" })[1]
+        : screen.getByRole("heading", { name: "گزارش ماهانه" });
+      await waitFor(() => expect(scroll.mock.contexts).toEqual([section]));
+      expect(screen.getByRole("button", { name: "Show less" })).toHaveAttribute(
+        "aria-expanded",
+        "true",
+      );
+    } finally {
+      rendered.unmount();
+      client.stop();
+      scroll.mockRestore();
+      window.history.replaceState(initialState, "", initialUrl);
+    }
+  });
+
   it("expands the preview when a reader follows a fragment inside it", async () => {
     const content = [
       "[Jump to section](#destination)",

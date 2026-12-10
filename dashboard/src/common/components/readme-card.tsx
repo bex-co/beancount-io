@@ -1,4 +1,13 @@
-import { useEffect, useId, useRef, useState, type MouseEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type MouseEvent,
+} from "react";
 import { flushSync } from "react-dom";
 import { Link } from "@tanstack/react-router";
 import { useLedgerReadme } from "@/common/hooks/use-ledger-readme";
@@ -26,6 +35,24 @@ interface ReadmeCardProps {
   collapse?: { more: string; less: string };
 }
 
+function findReadmeFragment(readme: HTMLElement, hash: string) {
+  if (!hash.startsWith("#") || hash.length === 1) return undefined;
+  let fragment: string;
+  try {
+    fragment = decodeURIComponent(hash.slice(1));
+  } catch {
+    return undefined;
+  }
+  const elements = Array.from(readme.querySelectorAll("[id], a[name]"));
+  const find = (name: string) =>
+    elements.find((element) => element.id === name) ??
+    elements.find(
+      (element) =>
+        element instanceof HTMLAnchorElement && element.name === name,
+    );
+  return find(fragment) ?? find(`user-content-${fragment}`);
+}
+
 export function ReadmeCard({
   ledgerId,
   path = "README.md",
@@ -39,9 +66,72 @@ export function ReadmeCard({
   // Only notes taller than the preview get the button.
   const [overflows, setOverflows] = useState(false);
   const body = useRef<HTMLDivElement>(null);
+  const handledFragment = useRef<{
+    ledgerId: string;
+    path: string;
+    hash: string;
+  } | null>(null);
+  const positionBeforeJump = useRef<{
+    href: string;
+    pane: HTMLElement;
+    top: number;
+    left: number;
+  } | null>(null);
   const bodyId = useId();
   const collapsible = Boolean(collapse);
   const collapsed = collapsible && !expanded;
+
+  const subscribeToHash = useCallback((notify: () => void) => {
+    let restoreFrame = 0;
+    const onHashChange = () => {
+      cancelAnimationFrame(restoreFrame);
+      notify();
+      const { href } = window.location;
+      const previous = positionBeforeJump.current;
+      if (previous?.href !== href) return;
+      // Native history restores the window. The Files and Overview panes
+      // scroll independently, so restore the pane on the original entry.
+      restoreFrame = requestAnimationFrame(() => {
+        if (!body.current || !previous.pane.contains(body.current)) return;
+        previous.pane.scrollTop = previous.top;
+        previous.pane.scrollLeft = previous.left;
+      });
+    };
+    window.addEventListener("hashchange", onHashChange);
+    return () => {
+      window.removeEventListener("hashchange", onHashChange);
+      cancelAnimationFrame(restoreFrame);
+    };
+  }, []);
+  const hash = useSyncExternalStore(
+    subscribeToHash,
+    () => window.location.hash,
+    () => "",
+  );
+
+  useLayoutEffect(() => {
+    const previous = handledFragment.current;
+    if (
+      previous?.ledgerId === ledgerId &&
+      previous.path === path &&
+      previous.hash === hash &&
+      body.current
+    ) {
+      return;
+    }
+    const target = body.current && findReadmeFragment(body.current, hash);
+    if (!target) {
+      handledFragment.current = null;
+      return;
+    }
+    if (collapsed) {
+      const frame = requestAnimationFrame(() => setExpanded(true));
+      return () => cancelAnimationFrame(frame);
+    }
+    handledFragment.current = { ledgerId, path, hash };
+    target.scrollIntoView({ behavior: "instant", block: "start" });
+  }, [collapsed, content, hash, ledgerId, loading, path]);
+
   useEffect(() => {
     const element = body.current;
     if (!collapsible || !element) return;
@@ -87,7 +177,7 @@ export function ReadmeCard({
     </div>
   );
 
-  const expandForFragment = (event: MouseEvent<HTMLDivElement>) => {
+  const followFragment = (event: MouseEvent<HTMLDivElement>) => {
     if (event.defaultPrevented || event.button !== 0) return;
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
       return;
@@ -96,20 +186,21 @@ export function ReadmeCard({
     if (!link || link.hasAttribute("download")) return;
     if (link.target && link.target !== "_self") return;
     const href = link.getAttribute("href");
-    if (!href?.startsWith("#") || href.length === 1) return;
-
-    let fragment: string;
-    try {
-      fragment = decodeURIComponent(href.slice(1));
-    } catch {
-      return;
-    }
-    const target =
-      document.getElementById(fragment) ??
-      Array.from(document.getElementsByName(fragment)).find(
-        (element) => element instanceof HTMLAnchorElement,
+    if (!href || !findReadmeFragment(event.currentTarget, href)) return;
+    if (!window.location.hash) {
+      const pane = event.currentTarget.closest<HTMLElement>(
+        '[data-main-scroll], [data-scroll-restoration-id="ledger-content"]',
       );
-    if (target && event.currentTarget.contains(target)) {
+      if (pane) {
+        positionBeforeJump.current = {
+          href: window.location.href,
+          pane,
+          top: pane.scrollTop,
+          left: pane.scrollLeft,
+        };
+      }
+    }
+    if (collapsed) {
       // Make the section visible before the browser scrolls to the fragment.
       flushSync(() => setExpanded(true));
     }
@@ -141,7 +232,7 @@ export function ReadmeCard({
           ref={body}
           id={bodyId}
           className={cn("relative", collapsed && "max-h-52 overflow-hidden")}
-          onClick={collapsed ? expandForFragment : undefined}
+          onClick={followFragment}
         >
           <MarkdownRenderer
             content={content}
