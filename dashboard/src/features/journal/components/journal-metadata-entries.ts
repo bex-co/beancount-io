@@ -10,14 +10,12 @@ export function displayableMetadataEntries(
 ): Array<[string, unknown]> {
   if (!meta) return [];
   return Object.entries(meta).filter(
-    ([key]) =>
-      !key.startsWith("__") &&
-      !key.startsWith("filename") &&
-      !key.startsWith("lineno"),
+    ([key]) => key !== "filename" && key !== "lineno" && !key.startsWith("__"),
   );
 }
 
-/** A metadata value as the journal writes it: a string as it is. */
+/** The journal shows an empty value for Beancount's None. */
 export function metadataValueText(value: unknown): string {
+  if (value === null) return "";
   return typeof value === "string" ? value : JSON.stringify(value);
 }
