@@ -499,6 +499,9 @@ _DATE_FORMATS = (
     "%m-%d-%Y",
     "%d-%m-%Y",
     "%d.%m.%Y",
+    # DKB's `15.01.26` (w1/567). Dashboard Smart Import reads it too, with
+    # the same `%y` pivot (`csv-validator.ts` `readDateCell`).
+    "%d.%m.%y",
     "%d %b %Y",
     "%b %d, %Y",
     "%Y%m%d",

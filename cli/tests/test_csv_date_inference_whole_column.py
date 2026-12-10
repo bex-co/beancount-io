@@ -117,7 +117,9 @@ def test_a_remembered_format_is_refused_by_a_late_decisive_date(tmp_path: Path) 
     [
         ("01/02/2026,a,-1.00\n15/02/2026,b,-1.00\n31/02/2026,c,-1.00\n", 3, 4, "31/02/2026"),
         ("15 Jan 2026,a,-1.00\n20 Feb 2026,b,-1.00\n15 Mär 2026,c,-1.00\n", 3, 4, "15 Mär 2026"),
-        ("15.03.26,a,-1.00\n16.03.26,b,-1.00\n", 1, 2, "15.03.26"),
+        # `15.03.26` reads as `%d.%m.%y` since w1/567; no known format writes
+        # a two-digit year after dashes.
+        ("15-03-26,a,-1.00\n16-03-26,b,-1.00\n", 1, 2, "15-03-26"),
         # Blank rows are not counted and a multiline cell spans two lines,
         # exactly as the preview's ROW column and the engine's errors count.
         (
@@ -150,7 +152,9 @@ def test_no_fitting_date_format_names_the_row_that_ruled_it_out(
 
 def test_the_suggested_date_format_imports_the_file(tmp_path: Path) -> None:
     source = tmp_path / "bad.csv"
-    source.write_text("Date,Description,Amount\n15.03.26,a,-1.00\n16.03.26,b,-1.00\n", encoding="utf-8")
-    result = _preview(tmp_path, source, "--date-format", "%d.%m.%y")
+    source.write_text("Date,Description,Amount\n15-03-26,a,-1.00\n16-03-26,b,-1.00\n", encoding="utf-8")
+    refused = _preview(tmp_path, source)
+    assert "for example --date-format %d-%m-%y" in json.loads(refused.stderr)["error"]["message"]
+    result = _preview(tmp_path, source, "--date-format", "%d-%m-%y")
     assert result.returncode == 0, result.stderr
     assert "2026-03-16" in json.dumps(json.loads(result.stdout)["data"])

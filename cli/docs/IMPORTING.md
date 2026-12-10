@@ -302,7 +302,10 @@ checking export reads with `Description` as the narration.
 `--date-format` is likewise read from the file when unset: bea keeps the one
 `strptime` format that parses every date in the column. A column whose days
 never pass the twelfth cannot distinguish `%m/%d/%Y` from `%d/%m/%Y`, and bea
-says so instead of choosing quietly. A date cell that also gives the time of
+says so instead of choosing quietly. Dotted dates are read day first, with a
+four- or a two-digit year (`15.01.2026`, DKB's `15.01.26`); a two-digit year
+reads as `%y` reads it, so `69` to `99` are the 1900s, as in Smart Import.
+A date cell that also gives the time of
 day (`2026-03-01 09:15:00`, `2026-03-01T09:15:00Z`, `03/01/2026 09:15`) has
 its date read the same way and its time read row by row: `T` or a space after
 the date, `HH:MM` with optional seconds and a fraction of up to six digits, an
