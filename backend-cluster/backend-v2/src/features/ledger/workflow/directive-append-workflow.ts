@@ -3,7 +3,10 @@ import { logger } from "@/shared/logger";
 import { parseLedgerId } from "@/shared/str";
 import type { DirectiveLimitPreview } from "@/features/ledger/operations/directive-limit-preview";
 import { BadUserInputError, echoValue } from "@/shared/errors";
-import { resolveEntryFile } from "@/features/ledger/utils/entry-file-resolver";
+import {
+  routeEntry,
+  type EntryRoute,
+} from "@/features/ledger/utils/entry-file-resolver";
 import { parseDirectiveDate } from "@/features/ledger/utils/directive-date";
 import { assertAmountsFitEngineDecimal } from "@/features/ledger/utils/engine-decimal";
 import {
@@ -194,16 +197,18 @@ export class DirectiveAppendWorkflow implements IDirectiveAppendWorkflow {
     // Group by target file so one commit covers however many files the
     // ledger's own routing rules spread the text across.
     const byPath = new Map<string, typeof directives>();
+    const newFileRefusals = new Map<string, BadUserInputError>();
     for (const [index, directive] of directives.entries()) {
-      const target =
-        path ??
-        (bcioData
-          ? resolveEntryFile(
-              directive.kind,
-              dates[index] ?? new Date(),
-              bcioData,
-            )
-          : "main.bean");
+      const route: EntryRoute =
+        path !== undefined
+          ? { path }
+          : bcioData
+            ? routeEntry(directive.kind, dates[index] ?? new Date(), bcioData)
+            : { path: "main.bean" };
+      const target = route.path;
+      if (route.newFileRefusal) {
+        newFileRefusals.set(target, route.newFileRefusal);
+      }
       const group = byPath.get(target);
       if (group) group.push(directive);
       else byPath.set(target, [directive]);
@@ -221,6 +226,13 @@ export class DirectiveAppendWorkflow implements IDirectiveAppendWorkflow {
         })
       ).map((file) => [file.path, file]),
     );
+    // A routed file with an unportable path is refused, naming its
+    // option, before the preview or the commit would create it. Left to the
+    // repository's create, the preview passed and the commit's refusal named
+    // `operations[0].path`, which no caller sent (w31-routine/451).
+    for (const [target, refusal] of newFileRefusals) {
+      if (!existing.has(target)) throw refusal;
+    }
 
     // Routing can reach a file nothing includes — a new year's file under
     // per-year includes — whose directives would commit unseen by any report

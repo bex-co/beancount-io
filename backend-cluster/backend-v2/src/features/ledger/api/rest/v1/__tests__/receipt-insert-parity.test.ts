@@ -1842,8 +1842,12 @@ describe("upfront documentAccount and postings validation (w31-routine/053)", ()
 describe("pre-write guard through FavaLedgerEntryWriter (w23-routine/058, w31-routine/092)", () => {
   async function wiredFixture(opts: {
     storage: "s3" | "git";
-    failure: "unbalanced" | "wouldBreak";
+    failure?: "unbalanced" | "wouldBreak";
     promoteError?: Error;
+    /** Routing options the ledger holds beside its storage (w31-routine/451). */
+    bcio?: Record<string, string>;
+    /** Files the ledger does not have yet. */
+    missing?: string[];
   }) {
     const envelope = (data: unknown) => ({ data: { success: true, data } });
     const addBulkEntries = jest.fn(
@@ -1922,10 +1926,18 @@ describe("pre-write guard through FavaLedgerEntryWriter (w23-routine/058, w31-ro
             envelope({
               default_file: "main.bean",
               ...(opts.storage === "git" ? { receipt_storage: "git" } : {}),
+              ...opts.bcio,
             }),
         },
         ledgers: {
-          getLedgerFile: async () => envelope({ path: "main.bean" }),
+          getLedgerFile: async (
+            _owner: string,
+            _name: string,
+            query: { path: string },
+          ) =>
+            opts.missing?.includes(query.path)
+              ? { data: { success: false } }
+              : envelope({ path: query.path }),
           createLedgerFile: createFile,
           deleteLedgerFile: deleteFile,
         },
@@ -2076,4 +2088,51 @@ describe("pre-write guard through FavaLedgerEntryWriter (w23-routine/058, w31-ro
       }
     },
   );
+
+  // w31-routine/451: the document directive is routed like any other entry,
+  // so a `document_file` naming a new file with an unportable path is refused
+  // naming the option, and neither that file nor the receipt is stored.
+  it("refuses a git receipt whose document_file names a new file with an unportable path, on REST, GraphQL, and MCP", async () => {
+    const f = await wiredFixture({
+      storage: "git",
+      bcio: { document_file: "docs-<year>.bean" },
+      missing: ["docs-<year>.bean"],
+    });
+    const message =
+      'The ledger\'s `document_file` option routes this entry to "docs-<year>.bean", a new file whose path contains one of <>:"|?*, which Windows cannot store';
+    try {
+      const r = await f.rest();
+      expect(r.status).toBe(400);
+      const { error } = (await r.json()) as {
+        error: { code: string; message: string; metadata?: object };
+      };
+      expect(error).toMatchObject({ code: "BAD_USER_INPUT", message });
+      expect(error.metadata).not.toHaveProperty("field");
+
+      const g = await f.gql();
+      expect(g.errors).toHaveLength(1);
+      const formatted = formatError(g.errors![0].toJSON(), g.errors![0]);
+      expect(formatted).toMatchObject({
+        message,
+        extensions: { code: "BAD_USER_INPUT" },
+      });
+      expect(formatted.extensions).not.toHaveProperty("field");
+
+      const m = await f.mcp();
+      expect(m.isError).toBe(true);
+      expect(m.structuredContent).toMatchObject({
+        ok: false,
+        error: { code: "BAD_USER_INPUT", message },
+      });
+
+      // Only the transaction's checks ran: nothing was committed or created.
+      for (const call of f.addBulkEntries.mock.calls) {
+        expect(call[2]).toMatchObject({ dryRun: true });
+      }
+      expect(f.createFile).not.toHaveBeenCalled();
+      expect(f.deleteTemp).not.toHaveBeenCalled();
+    } finally {
+      await f.close();
+    }
+  });
 });

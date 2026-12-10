@@ -133,6 +133,8 @@ async function fixture(caller = identity) {
     routeTransactionsTo: null as string | null,
     /** The ledger's `budget_file` option (w31-routine/151). */
     routeBudgetsTo: null as string | null,
+    /** The ledger's `note_file` option (w31-routine/451). */
+    routeNotesTo: null as string | null,
     /** The ledger's include closure; every fixture file unless narrowed. */
     sourceFiles: undefined as string[] | undefined,
     /** Opened accounts in the ledger, for custom "budget" checks (w31-routine/094). */
@@ -277,6 +279,7 @@ async function fixture(caller = identity) {
             default_file: "main.bean",
             transaction_file: state.routeTransactionsTo,
             budget_file: state.routeBudgetsTo,
+            note_file: state.routeNotesTo,
           }),
         checkProjectedErrors,
         getProjectedEntryIds,
@@ -1507,6 +1510,81 @@ describe("appending Beancount text through the real adapters", () => {
       } finally {
         await f.close();
       }
+    });
+  });
+
+  // w31-routine/451: a routed file the write creates must take a name every
+  // checkout can store. Only the commit's create checked that, so a preview of
+  // `<year>` written for `{year}` was valid, its commit was refused, and the
+  // refusal named `operations[0].path`, which no caller sent.
+  describe("a routing option naming a new file with an unportable path", () => {
+    const NOTE = '2026-08-30 note Assets:Cash "routed note"\n';
+    const cases = [
+      [
+        "notes-<year>.bean",
+        "notes-<year>.bean",
+        'The ledger\'s `note_file` option routes this entry to "notes-<year>.bean", a new file whose path contains one of <>:"|?*, which Windows cannot store',
+      ],
+      [
+        "notes/{year}.bean ",
+        "notes/2026.bean ",
+        'The ledger\'s `note_file` option ("notes/{year}.bean ") routes this entry to "notes/2026.bean ", a new file whose path has a part ending in a dot or a space',
+      ],
+    ] as const;
+
+    describe.each(cases)("%j", (option, routed, message) => {
+      it.each(["rest", "gql", "mcp"] as const)(
+        "is refused on preview and commit, naming the option and no argument, via %s",
+        async (surface) => {
+          const f = await fixture();
+          f.state.routeNotesTo = option;
+          try {
+            for (const dryRun of [true, false]) {
+              const refused = refusal(
+                surface,
+                await f.call(surface, { text: NOTE, dryRun }),
+              );
+              expect(refused.code).toBe("BAD_USER_INPUT");
+              expect(refused.message).toBe(message);
+              expect(refused.field).toBeUndefined();
+              expect(refused.hint).toContain(
+                'custom "beancountio-option" "note_file"',
+              );
+              expect(refused.hint).toContain("{year}");
+              expect(refused.hint).not.toContain("named argument");
+              expect(refused.hint).toContain(TEXT_APPEND[surface]);
+            }
+            expect(f.checkProjectedErrors).not.toHaveBeenCalled();
+            expect(f.changeLedgerFiles).not.toHaveBeenCalled();
+            expect([...f.state.files.keys()]).toEqual(["main.bean"]);
+          } finally {
+            await f.close();
+          }
+        },
+      );
+
+      // An existing file keeps any name (w23-routine/054).
+      it.each(["rest", "gql", "mcp"] as const)(
+        "still writes to an existing file of that name via %s",
+        async (surface) => {
+          const f = await fixture();
+          f.state.routeNotesTo = option;
+          f.state.files.set(routed, "");
+          try {
+            const dry = await f.call(surface, { text: NOTE, dryRun: true });
+            expect(dry.ok).toBe(true);
+            const result = await f.call(surface, { text: NOTE });
+            expect(result.ok).toBe(true);
+            expect(f.commits).toHaveLength(1);
+            expect(f.commits[0].files).toEqual([
+              expect.objectContaining({ operation: "update", path: routed }),
+            ]);
+            expect(f.state.files.get(routed)).toBe(NOTE);
+          } finally {
+            await f.close();
+          }
+        },
+      );
     });
   });
 

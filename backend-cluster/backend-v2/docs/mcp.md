@@ -904,7 +904,11 @@ path from the ledger root, read the way Beancount reads an `include` in
 `main.bean`, so `./txns/{year}.bean` routes to `txns/2026.bean`. One that
 leads outside the ledger (`../x.bean`, `/x.bean`) is refused as
 `BAD_USER_INPUT` naming the option, whose `custom "beancountio-option"` line
-is what to fix (w31-routine/152). The same applies to `addLedgerEntries`. A file whose own directives are out of date order gets
+is what to fix (w31-routine/152). So is one that names a file the write would
+create under a path not every system can store (`<>:"|?*`, a part ending in a dot or
+a space, a Windows device name), such as `notes-<year>.bean` with `<year>`
+written for `{year}`: the preview is refused as its commit is, and a file that
+already has such a name is still written (w31-routine/451). The same applies to `addLedgerEntries`. A file whose own directives are out of date order gets
 them appended, and says so in `appendedUnsorted`.
 
 A `"` that no later quote in the file closes, as a half-typed `note` leaves,

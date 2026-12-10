@@ -1,5 +1,9 @@
 import type { BcioOptionsPublic } from "@/foundation/fava/Api";
-import { resolveEntryFile, resolveReceiptFolder } from "../entry-file-resolver";
+import {
+  resolveEntryFile,
+  resolveReceiptFolder,
+  routeEntry,
+} from "../entry-file-resolver";
 
 function opts(overrides: Partial<BcioOptionsPublic> = {}): BcioOptionsPublic {
   return {
@@ -154,6 +158,48 @@ describe("resolveEntryFile path normalization", () => {
     expect(error.metadata?.hint).toContain(
       'custom "beancountio-option" "default_file"',
     );
+  });
+});
+
+// w31-routine/451: a file with an unportable path is routed to, as an existing
+// file keeps any name, but carries the refusal a write that creates it meets.
+describe("routeEntry to a file with an unportable path", () => {
+  it.each([
+    ["notes-<year>.bean", "notes-<year>.bean", "contains one of <>:"],
+    ["txns/*.bean", "txns/*.bean", "contains one of <>:"],
+    ["notes/{year}.bean ", "notes/2026.bean ", "has a part ending in a dot"],
+    ["notes/{year}.", "notes/2026.", "has a part ending in a dot"],
+    ["aux.bean", "aux.bean", 'uses the Windows device name "aux.bean"'],
+    ["notes\t{year}.bean", "notes\t2026.bean", "contains a control character"],
+  ])("routes %j to %j, refusing its creation", (route, path, rule) => {
+    const routed = routeEntry("Note", DATE, opts({ note_file: route }));
+    expect(routed.path).toBe(path);
+    const refusal = routed.newFileRefusal as unknown as {
+      category: string;
+      message: string;
+      metadata?: { field?: string; hint?: string };
+    };
+    expect(refusal.category).toBe("BAD_USER_INPUT");
+    expect(refusal.message).toContain(
+      `The ledger's \`note_file\` option${route === path ? "" : ` (${JSON.stringify(route)})`} routes this entry to ${JSON.stringify(path)}, a new file whose path ${rule}`,
+    );
+    expect(refusal.metadata?.field).toBeUndefined();
+    expect(refusal.metadata?.hint).toContain(
+      'custom "beancountio-option" "note_file"',
+    );
+    expect(refusal.metadata?.hint).toContain("{year}");
+    expect(refusal.metadata?.hint).toContain(
+      "MCP and GraphQL `appendLedgerText`",
+    );
+  });
+
+  it.each([
+    [{ note_file: "notes/{year}.bean" }, "notes/2026.bean"],
+    [{ note_file: "./notes/{year}-{month}.bean" }, "notes/2026-03.bean"],
+    [{}, "main.bean"],
+    [{ default_file: "" }, "main.bean"],
+  ])("routes %j to %j with nothing to refuse", (overrides, path) => {
+    expect(routeEntry("Note", DATE, opts(overrides))).toEqual({ path });
   });
 });
 

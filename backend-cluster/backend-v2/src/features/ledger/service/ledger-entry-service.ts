@@ -27,7 +27,7 @@ import {
   withBudgetIssues,
 } from "@/features/ledger/utils/budget-account-check";
 import { assertBulkEntriesSize } from "@/features/ledger/utils/bulk-entries-cap";
-import { resolveEntryFile } from "@/features/ledger/utils/entry-file-resolver";
+import { routeEntry } from "@/features/ledger/utils/entry-file-resolver";
 import { parseDirectiveDate } from "@/features/ledger/utils/directive-date";
 import { LEDGER_ENTRY_POINT } from "@/features/ledger/utils/ledger-entry-point";
 import { directiveLimitExemptParams } from "@/features/ledger/operations/directive-limit-bypass";
@@ -408,10 +408,10 @@ type LedgerEntryFavaClient = Pick<
   "entries" | "ledgers" | "reports"
 >;
 
-/** Entry type → file-routing type passed to `resolveEntryFile`. */
+/** Entry type → file-routing type passed to `routeEntry`. */
 const ENTRY_FILE_TYPE: Record<
   LedgerEntryInput["type"],
-  Parameters<typeof resolveEntryFile>[0]
+  Parameters<typeof routeEntry>[0]
 > = {
   transaction: "Transaction",
   commodity: "Commodity",
@@ -849,12 +849,14 @@ class FavaLedgerEntryWriter implements ILedgerEntryWriter {
       ledgerName,
     );
 
-    const entries: BulkEntries = inputs.map((input, index) => {
-      const filename = bcioData
-        ? resolveEntryFile(ENTRY_FILE_TYPE[input.type], dates[index], bcioData)
-        : undefined;
-      return this.buildEntry(input, filename);
-    });
+    const routes = inputs.map((input, index) =>
+      bcioData
+        ? routeEntry(ENTRY_FILE_TYPE[input.type], dates[index], bcioData)
+        : undefined,
+    );
+    const entries: BulkEntries = inputs.map((input, index) =>
+      this.buildEntry(input, routes[index]?.path),
+    );
 
     // Each distinct target file must exist before committing; a dry run
     // creates nothing, and the ledger checks a missing one as empty.
@@ -865,8 +867,20 @@ class FavaLedgerEntryWriter implements ILedgerEntryWriter {
           .filter((filename): filename is string => Boolean(filename)),
       ),
     ];
+    // A routed file with an unportable path is refused, naming its
+    // option, when the write would create it. A preview asks after that file
+    // alone, so it is refused as its commit is (w31-routine/451).
+    const newFileRefusals = new Map(
+      routes.flatMap((route) =>
+        route?.newFileRefusal
+          ? [[route.path, route.newFileRefusal] as const]
+          : [],
+      ),
+    );
     const missing: string[] = [];
-    for (const filename of dryRun ? [] : distinctFiles) {
+    for (const filename of dryRun
+      ? [...newFileRefusals.keys()]
+      : distinctFiles) {
       if (
         !(await this.fileExists(
           favaApiClient,
@@ -875,6 +889,8 @@ class FavaLedgerEntryWriter implements ILedgerEntryWriter {
           filename,
         ))
       ) {
+        const refusal = newFileRefusals.get(filename);
+        if (refusal) throw refusal;
         missing.push(filename);
       }
     }

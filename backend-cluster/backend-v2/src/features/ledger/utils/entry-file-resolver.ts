@@ -82,6 +82,19 @@ function writtenAs(value: string, path: string): string {
   return value === path ? "" : ` (${JSON.stringify(value)})`;
 }
 
+/** Where an entry goes, from {@link routeEntry}. */
+export interface EntryRoute {
+  /** The repository file the entry is written to. */
+  path: string;
+  /**
+   * Set when `path` breaks a rule only new files are held to
+   * (`unportableRepoPathRule`): the refusal for a write, previewed or not,
+   * that would create it. A file already named that way is still written,
+   * as an existing file keeps any name (w23-routine/054, w31-routine/451).
+   */
+  newFileRefusal?: BadUserInputError;
+}
+
 /**
  * The repository file an option's interpolated value names. The value is a
  * path from the ledger root ({@link fromLedgerRoot}). Used as written, the
@@ -90,23 +103,41 @@ function writtenAs(value: string, path: string): string {
  * existing-file lookup, the include check and the include line all see the
  * file the ledger loads. A value that still leads outside the ledger, or
  * breaks another path rule, is the option's fault, so the refusal names the
- * option and not an argument.
+ * option and not an argument. So does the refusal to create a file whose
+ * path not every system can store, such as `<year>` written for `{year}`:
+ * left to the create, the preview passed, the commit was refused, and the
+ * refusal named an argument (w31-routine/451).
  */
 function routedPath(
   option: RoutingOption,
   value: string,
   interpolated: string,
-): string {
+): EntryRoute {
   const path = fromLedgerRoot(interpolated);
-  const rule = isOutsideLedger(path)
+  const refusal = (outcome: string, fix: string) =>
+    new BadUserInputError(
+      `The ledger's \`${option}\` option${writtenAs(value, path)} routes this entry to ${JSON.stringify(path)}, ${outcome}`,
+      undefined,
+      `Fix the ledger's \`custom "beancountio-option" "${option}"\` line so it names ${fix}, or append the entry as text with \`path\` naming a file the ledger already loads: MCP and GraphQL \`appendLedgerText\`, or REST \`POST /api-gateway/v1/ledgers/{owner}/{name}/directives/text\`.`,
+    );
+  const unsafe = isOutsideLedger(path)
     ? "is outside the ledger"
     : unsafeRepoPathRule(path);
-  if (!rule) return path;
-  throw new BadUserInputError(
-    `The ledger's \`${option}\` option${writtenAs(value, path)} routes this entry to ${JSON.stringify(path)}, which ${rule}`,
-    undefined,
-    `Fix the ledger's \`custom "beancountio-option" "${option}"\` line so it names a file inside the ledger, as a path from the ledger root, or append the entry as text with \`path\` naming a file the ledger already loads: MCP and GraphQL \`appendLedgerText\`, or REST \`POST /api-gateway/v1/ledgers/{owner}/{name}/directives/text\`.`,
-  );
+  if (unsafe) {
+    throw refusal(
+      `which ${unsafe}`,
+      "a file inside the ledger, as a path from the ledger root",
+    );
+  }
+  const unportable = unportableRepoPathRule(path);
+  if (!unportable) return { path };
+  return {
+    path,
+    newFileRefusal: refusal(
+      `a new file whose path ${unportable}`,
+      "a file any system can store, with a date written {year}, {month}, {quarter} or {date}",
+    ),
+  };
 }
 
 /** Where `receipt_storage "git"` stores receipts when no folder is set. */
@@ -139,18 +170,19 @@ export function resolveReceiptFolder(opts: BcioOptionsPublic): string {
 }
 
 /**
- * Resolves the target file path for a given entry type and date, based on
- * the beancountio-option routing configuration.
+ * Routes an entry of a given type and date to its file, based on the
+ * beancountio-option routing configuration.
  *
  * Resolution order: entry-type-specific file → default_file → "main.bean"
  * The resolved path is then interpolated with date-based template variables
- * and normalized to the repository path the ledger loads.
+ * and normalized to the repository path the ledger loads. A writer that
+ * would create the file throws the route's `newFileRefusal`, when it has one.
  */
-export function resolveEntryFile(
+export function routeEntry(
   entryType: EntryType,
   entryDate: Date,
   opts: BcioOptionsPublic,
-): string {
+): EntryRoute {
   // An option set to the empty string (a valueless `custom
   // "beancountio-option" "transaction_file"` stores `""`, mirroring Python)
   // is unset, not a file named "": fall through at each level so the order
@@ -162,7 +194,16 @@ export function resolveEntryFile(
       : opts.default_file
         ? "default_file"
         : null;
-  if (!option) return LEDGER_ENTRY_POINT;
+  if (!option) return { path: LEDGER_ENTRY_POINT };
   const value = opts[option]!;
   return routedPath(option, value, interpolateFilePath(value, entryDate));
+}
+
+/** The file {@link routeEntry} routes an entry to. */
+export function resolveEntryFile(
+  entryType: EntryType,
+  entryDate: Date,
+  opts: BcioOptionsPublic,
+): string {
+  return routeEntry(entryType, entryDate, opts).path;
 }

@@ -138,6 +138,8 @@ async function fixture(
     accountFile: null as string | null,
     /** bcio `transaction_file` routing template, when the ledger routes transactions. */
     transactionFile: null as string | null,
+    /** bcio `note_file` routing template (w31-routine/451). */
+    noteFile: null as string | null,
     /** Paths treated as missing by getLedgerFile until created (w21/683, w31-routine/092). */
     missingFiles: new Set<string>(),
     /** The sha of the commit the ledger reports for a write (w23-routine/m42). */
@@ -276,6 +278,7 @@ async function fixture(
       default_file: "main.bean",
       account_file: state.accountFile,
       transaction_file: state.transactionFile,
+      note_file: state.noteFile,
     }),
   );
   const fava = {
@@ -3061,6 +3064,104 @@ describe.each(["rest", "gql", "mcp"])(
       } finally {
         await f.close();
       }
+    });
+  },
+);
+
+// w31-routine/451: a routed file the write creates must take a name every
+// checkout can store. Only the ledger's create checked that, so a preview of
+// `<year>` written for `{year}` was valid and its commit was refused, blaming
+// a path the caller never sent.
+describe.each(["rest", "gql", "mcp"])(
+  "a routing option naming a new file with an unportable path via %s",
+  (surface) => {
+    const previewOpts = () =>
+      surface === "mcp" ? { dry_run: true } : { dryRun: true };
+    const note = [
+      {
+        type: "note",
+        entry: {
+          date: "2026-08-30",
+          account: "Assets:Cash",
+          content: "routed note",
+        },
+      },
+    ] as LedgerEntryInput[];
+
+    describe.each([
+      [
+        "notes-<year>.bean",
+        "notes-<year>.bean",
+        'The ledger\'s `note_file` option routes this entry to "notes-<year>.bean", a new file whose path contains one of <>:"|?*, which Windows cannot store',
+      ],
+      [
+        "notes/{year}.bean ",
+        "notes/2026.bean ",
+        'The ledger\'s `note_file` option ("notes/{year}.bean ") routes this entry to "notes/2026.bean ", a new file whose path has a part ending in a dot or a space',
+      ],
+    ])("%j", (option, routed, message) => {
+      it("is refused on preview and commit, naming the option and no argument", async () => {
+        const f = await fixture();
+        f.state.noteFile = option;
+        f.state.missingFiles.add(routed);
+        try {
+          for (const opts of [previewOpts(), {}]) {
+            const result = await f.call(surface, note, opts);
+            expect(result.success).toBe(false);
+            if (surface === "gql") {
+              const gqlError = result.errors![0];
+              const formatted = formatError(gqlError.toJSON(), gqlError);
+              expect(formatted).toMatchObject({
+                message,
+                extensions: { code: "BAD_USER_INPUT" },
+              });
+              expect(formatted.extensions).not.toHaveProperty("field");
+              expect(formatted.extensions?.hint).toContain(
+                'custom "beancountio-option" "note_file"',
+              );
+            } else {
+              const { error } = (
+                surface === "rest" ? result.result : result.full
+              ) as {
+                error: {
+                  code: string;
+                  message: string;
+                  hint?: string;
+                  metadata?: { field?: string; hint?: string };
+                };
+              };
+              expect(error).toMatchObject({ code: "BAD_USER_INPUT", message });
+              expect(error.metadata?.field).toBeUndefined();
+              const hint = error.hint ?? error.metadata?.hint;
+              expect(hint).toContain('custom "beancountio-option" "note_file"');
+              expect(hint).not.toContain("named argument");
+            }
+          }
+          expect(f.write).not.toHaveBeenCalled();
+          expect(f.createFile).not.toHaveBeenCalled();
+          expect(f.committed).toEqual([]);
+        } finally {
+          await f.close();
+        }
+      });
+
+      // An existing file keeps any name (w23-routine/054).
+      it("still previews and writes to an existing file of that name", async () => {
+        const f = await fixture();
+        f.state.noteFile = option;
+        try {
+          expect((await f.call(surface, note, previewOpts())).success).toBe(
+            true,
+          );
+          expect((await f.call(surface, note)).success).toBe(true);
+          expect(f.committed).toEqual([
+            expect.objectContaining({ type: "note", filename: routed }),
+          ]);
+          expect(f.createFile).not.toHaveBeenCalled();
+        } finally {
+          await f.close();
+        }
+      });
     });
   },
 );
