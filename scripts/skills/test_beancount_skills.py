@@ -2279,18 +2279,32 @@ class TestBeaRecipes(unittest.TestCase):
         self.assertEqual(self.trade_lots("Assets:Brokerage:Roth", "VTI"), expected)
         self.recipe("check")
 
-    def test_trade_split_example_keeps_total_cost_and_acquisition_date(self):
+    def test_trade_split_examples_keep_total_cost_and_acquisition_date(self):
         self.recipe("open", account="Assets:Brokerage")
-        self.trade_entry("2026-02-15", "Assets:Brokerage 10 VTI {260.00 USD}", "Equity:OpeningBalances")
-        old, new = self.trade_example_amounts("- **Split.")
+        self.trade_entry("2026-01-15", "Assets:Brokerage 10 ACME {200.00 USD}", "Equity:OpeningBalances")
+        self.trade_entry("2026-02-03", "Assets:Brokerage 10 VTI {100.00 USD}", "Equity:OpeningBalances")
+        parts = self.trade_example_amounts("- **Split.")
+        (old, new), (sold, *lots) = ([part for part in parts if f" {name} " in part] for name in ("ACME", "VTI"))
+        # A total that divides evenly keeps the total-cost form.
         self.trade_entry("2026-03-01", f"Assets:Brokerage {old}", f"Assets:Brokerage {new}")
-        lots = self.trade_lots("Assets:Brokerage", "VTI")
-        self.assertEqual(len(lots), 1)
-        cost, acquired, units = lots[0]
-        self.assertEqual((acquired, units), ("2026-02-15", Decimal("30")))
-        # A third of a dollar repeats; the total-cost form keeps the monetary
-        # basis, rather than rounding each share to cents before multiplying.
-        self.assertLess(abs(cost * units - Decimal("2600")), Decimal("0.000001"))
+        self.assertEqual(self.trade_lots("Assets:Brokerage", "ACME"), [(Decimal("50"), "2026-01-15", Decimal("40"))])
+        # 1000.00 / 30 repeats: in total-cost form the 28-digit cost per unit
+        # misses the total, and with no cash leg nothing tolerates it (w1/556).
+        refused = self.trade_entry(
+            "2026-03-01", f"Assets:Brokerage {sold}", "Assets:Brokerage 30 VTI {{1000.00 USD, 2026-02-03}}",
+            succeeds=False,
+        )
+        self.assertIn("does not balance", refused.stderr)
+        # The two lots the skill gives sum to the total exactly, on the lot's date.
+        first, second = lots
+        self.trade_entry(
+            "2026-03-01", f"Assets:Brokerage {sold}", f"Assets:Brokerage {first}",
+            extra=("--posting", f"Assets:Brokerage {second}"),
+        )
+        held = self.trade_lots("Assets:Brokerage", "VTI")
+        self.assertEqual({acquired for _, acquired, _ in held}, {"2026-02-03"})
+        self.assertEqual(sum(units for _, _, units in held), Decimal("30"))
+        self.assertEqual(sum(cost * units for cost, _, units in held), Decimal("1000.00"))
         self.recipe("check")
 
     def test_trade_reinvested_dividend_example_records_units_and_income(self):

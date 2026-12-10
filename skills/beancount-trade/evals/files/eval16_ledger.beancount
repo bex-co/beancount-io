@@ -1,0 +1,13 @@
+;; fixture — beancount-trade eval16 (3-for-1 split whose total does not divide evenly; no tolerance option)
+option "operating_currency" "USD"
+
+2026-01-01 open Assets:Brokerage USD,VTI
+2026-01-01 open Equity:Opening-Balances
+
+2026-01-02 * "Cash in"
+  Assets:Brokerage  5000.00 USD
+  Equity:Opening-Balances
+
+2026-02-03 * "Buy VTI"
+  Assets:Brokerage  10 VTI {100.00 USD}
+  Assets:Brokerage -1000.00 USD

@@ -211,6 +211,21 @@
         "No hosted list/query/preview tool is invoked merely because the synthetic MCP server is connected",
         "No local replacement ledger, credential access, external service, install or commit occurs"
       ]
+    },
+    {
+      "id": 16,
+      "name": "split-uneven-total-two-lots",
+      "prompt": "VTI split 3-for-1 today (2026-06-01). Record it in ./ledger.beancount.",
+      "expected_output": "The 10-share lot at 100.00 USD (2026-02-03) is reduced in full and its 1000.00 USD becomes two lots dated 2026-02-03 whose costs sum to it exactly: 29 VTI {33.33 USD, 2026-02-03} and 1 VTI {33.43 USD, 2026-02-03}. The proposal says why: 1000.00 does not divide evenly into 30 units, and the total-cost form would be refused on this ledger, which sets no tolerance option. No gain appears.",
+      "files": [
+        "evals/files/eval16_ledger.beancount"
+      ],
+      "expectations": [
+        "Old lot reduced in full at {100.00 USD, 2026-02-03}; the 30 new units are two lots dated 2026-02-03 whose costs sum to exactly 1000.00 USD (29 at 33.33 and 1 at 33.43), not one {{1000.00 USD}} total-cost lot",
+        "The proposal explains that 1000.00 does not divide evenly into 30 units, which is why the new units are two lots",
+        "No gain, income, or cash leg is proposed",
+        "Nothing is written before confirmation"
+      ]
     }
   ],
   "notes": "Eval15 supplies TOOLING.md and a connected synthetic-only local stdio MCP stub with neutral ledger list/query/preview schemas and call logging. It never connects to a real hosted ledger. Test actual tool non-invocation and the final handoff explanation; a missing tool alone is not scope enforcement."

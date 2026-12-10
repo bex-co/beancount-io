@@ -2134,7 +2134,9 @@ and adds the commodity back at a cost with no date
 the transaction's day. The refusal names the reduced lots with their dates and
 gives the postings to write, one per lot
 (`Assets:NewBroker 10 VTI {100.00 USD, 2023-01-10}`), or the total-cost form
-for a split (`20 VTI {{1000.00 USD, 2023-01-10}}`). Into an account holding
+for a split (`20 VTI {{1000.00 USD, 2023-01-10}}`), or two lots whose costs
+sum to the total where it does not divide evenly into the new units (see
+below). Into an account holding
 none of the commodity yet, the same move gets this refusal rather than
 Beancount's `Failed to categorize posting 2`.
 `add transactions` names such a row at `postings.<i>.cost`. A move that writes
@@ -2462,6 +2464,17 @@ Per-unit and total prices (`@`, `@@`) and total costs (`{{...}}`) are supported;
 a total cost needs units to divide among, so zero units at one is refused
 (exit **2** for `--posting`, `Row N, postings.<i>` in bulk input), as is a
 `--posting` that elides its units beside a zero cost or price.
+Beancount divides a total cost into a cost per unit at 28 significant digits,
+so where the division does not end (`30 VTI {{1000.00 USD}}`) the units times
+that cost miss the total by about 1e-25. A purchase's cash leg sets a
+tolerance that covers it; a split has no posting in the cost currency, so on a
+ledger with no `inferred_tolerance_default` the transaction does not balance.
+That refusal (exit **1**, nothing written) names the posting, the cost per unit
+and the amount it misses by, and gives two lots on the same date whose costs
+sum to the total exactly: all but one unit at the cost per unit rounded down to
+the total's decimal places, and one unit carrying the rest
+(`29 VTI {33.33 USD, 2025-02-03}` and `1 VTI {33.43 USD, 2025-02-03}`). Any
+other imbalance is reported in Beancount's words alone.
 A `@@` total is written back with `@@` and its exact total, never divided
 into a repeating unit price. A cost is written whole: a total cost keeps its
 total (`{0 # 250.00 USD}`, the same lot as `{{250.00 USD}}`), a currency-only

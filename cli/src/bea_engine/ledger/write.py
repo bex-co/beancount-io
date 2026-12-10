@@ -24,7 +24,7 @@ from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import ExitStack, contextmanager, nullcontext, suppress
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
-from decimal import Decimal, Inexact, InvalidOperation, localcontext
+from decimal import ROUND_DOWN, Decimal, Inexact, InvalidOperation, localcontext
 from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -2736,6 +2736,107 @@ def _lot_spec(cost: Any, total: Decimal | None = None) -> str:
     return f"{{{inner}}}" if total is None else f"{{{{{inner}}}}}"
 
 
+def _total_cost_legs(account: str, units: Decimal, commodity: str, cost: Any, total: Decimal) -> list[str]:
+    """Postings adding `units` of `commodity` for `total`, with `cost`'s currency, date and label (w1/556).
+
+    The total-cost form when the total divided by the units ends. When it
+    does not, booking carries the cost per unit to 28 digits, and the units
+    times that miss the total by a fraction no posting's tolerance covers on
+    a split, which has no posting in the cost currency. So the units become
+    two lots whose costs sum to the total exactly: all but one unit at the
+    cost per unit rounded down to the total's decimal places, and one unit
+    carrying the rest (the last digit's worth, for a holding of one unit or
+    less).
+    """
+    count = abs(units)
+    sign = "-" if units < 0 else ""
+    if _exact_quotient(total, count) is not None:
+        return [f"{account} {sign}{format(count, 'f')} {commodity} {_lot_spec(cost, total)}"]
+    rest = Decimal(1) if count > 1 else Decimal(1).scaleb(_exponent(count))
+    per = (total / count).quantize(Decimal(1).scaleb(_exponent(total)), rounding=ROUND_DOWN)
+    with localcontext() as wide:
+        wide.prec = 100
+        last = (total - (count - rest) * per) / rest
+    return [
+        f"{account} {sign}{format(number, 'f')} {commodity} {_lot_spec(cost._replace(number=price))}"
+        for number, price in ((count - rest, per), (rest, last))
+    ]
+
+
+# Below any amount a ledger writes: what a total cost's 28-digit rounding leaves (w1/556).
+_DUST = Decimal("1e-20")
+
+
+def _total_cost_dust(entry: Any, residual: Any, written: Callable[[Any], str | None]) -> list[str]:
+    """Why a transaction off only by a total cost's rounding does not balance, and the lots that do (w1/556).
+
+    Beancount turns `30 VTI {{1000.00 USD}}` into a cost per unit at 28
+    significant digits and weighs the posting by the units times that, which
+    misses a total that does not divide evenly by 1e-25. Only a posting whose
+    units are in the cost currency sets a tolerance, and a split has none,
+    so stock bean-check refuses the entry for that dust. The explanation is
+    given only for an imbalance in one currency below 1e-20 that the
+    postings' written totals cancel exactly; any other keeps upstream's words
+    alone. `written` reads a posting's line as written, where its total stands.
+    """
+    from beancount.core import convert
+    from beancount.core.position import Cost
+
+    from bea_engine.amounts import parse_exact
+
+    if len(residual.currencies()) != 1:
+        return []
+    currency = next(iter(residual.currencies()))
+    off = residual.get_currency_units(currency).number
+    if not off or abs(off) >= _DUST:
+        return []
+    dusty: dict[int, tuple[Any, Any, Decimal]] = {}
+    for posting in entry.postings:
+        units = getattr(posting.units, "number", None)
+        if not (isinstance(posting.cost, Cost) and posting.cost.currency == currency and isinstance(units, Decimal)):
+            continue
+        line = written(posting)
+        # bea writes a typed `{{1000.00 USD}}` as `{0 # 1000.00 USD}`.
+        if not units or line is None or not ("{{" in line or "#" in line):
+            continue
+        parsed, errors, _ = parse_exact(f'2000-01-01 * "probe"\n  {line.strip()}\n')
+        spec = parsed[0].postings[0].cost if len(parsed) == 1 and not errors and parsed[0].postings else None
+        total, per = getattr(spec, "number_total", None), getattr(spec, "number_per", None)
+        # Either form parses with a per-unit 0 beside its total.
+        if isinstance(total, Decimal) and not (isinstance(per, Decimal) and per):
+            if _exact_quotient(total, abs(units)) is None:
+                dusty[id(posting)] = (posting, spec, total if units > 0 else -total)
+    if not dusty:
+        return []
+    weights = {id(posting): convert.get_weight(posting) for posting in entry.postings}  # type: ignore[no-untyped-call]
+    with localcontext() as wide:
+        wide.prec = 100
+        exact = sum(
+            (
+                dusty[key][2] if key in dusty else weight.number
+                for key, weight in weights.items()
+                if weight.currency == currency and isinstance(weight.number, Decimal)
+            ),
+            Decimal(0),
+        )
+        missed = {key: abs(weights[key].number - signed) for key, (_, _, signed) in dusty.items()}
+    if exact:
+        return []
+    hints = []
+    for key, (posting, spec, signed) in dusty.items():
+        units, commodity, total = posting.units.number, posting.units.currency, abs(signed)
+        cost = Cost(posting.cost.number, currency, spec.date, spec.label)
+        typed = f"{posting.account} {format(units, 'f')} {commodity} {_lot_spec(cost, total)}"
+        legs = ", ".join(shlex.quote(leg) for leg in _total_cost_legs(posting.account, units, commodity, cost, total))
+        hints.append(
+            f"The posting {shlex.quote(typed)} costs {format(total, 'f')} {currency} for {format(abs(units), 'f')} "
+            f"{commodity}, and {format(total, 'f')} / {format(abs(units), 'f')} does not end, so Beancount's cost "
+            f"per unit, kept to 28 digits ({format(posting.cost.number, 'f')} {currency}), misses the total by "
+            f"{format(missed[key], 'f')} {currency}. Write it as two lots whose costs sum to the total: {legs}."
+        )
+    return hints
+
+
 @dataclass(frozen=True)
 class UndatedMove:
     """A new posting that adds a commodity at a cost with no date beside a priceless reduction of it (w1/555)."""
@@ -2748,6 +2849,7 @@ class UndatedMove:
     legs: tuple[str, ...]  # the postings that keep the moved lots' dates
     source: Path
     lineno: int
+    uneven: tuple[str, ...] = ()  # totals the legs split in two, as `1000.00 USD over 30 VTI` (w1/556)
 
     @property
     def tail(self) -> str:
@@ -2766,11 +2868,18 @@ class UndatedMove:
     def hint(self) -> str:
         """The postings that keep the lots' dates, and how to start a new holding period on purpose."""
         legs = ", ".join(shlex.quote(leg) for leg in self.legs)
-        keep = (
-            f"Write the posting with the lot's date to keep it: {legs}."
-            if len(self.legs) == 1
-            else f"Write it as {len(self.legs)} postings, one per lot, to keep their dates: {legs}."
-        )
+        if self.uneven:
+            whose = "the lot's date" if len(self.lots) == 1 else "the lots' dates"
+            keep = (
+                f"Write it as {len(self.legs)} postings to keep {whose}: {legs}. "
+                f"{' and '.join(self.uneven)} does not divide evenly, so those are lots whose costs sum to the "
+                "total exactly; in the total-cost form, Beancount's 28-digit cost per unit would miss it and the "
+                "transaction would not balance."
+            )
+        elif len(self.legs) == 1:
+            keep = f"Write the posting with the lot's date to keep it: {legs}."
+        else:
+            keep = f"Write it as {len(self.legs)} postings, one per lot, to keep their dates: {legs}."
         return f"{keep} To date the lot {self.date} on purpose, write that date in its cost."
 
 
@@ -2908,7 +3017,7 @@ def undated_moves(
             ]
             if _recosted(added, lots):
                 continue  # Bought back at another cost: a gain realized, as a sale with a price would.
-            for posting, keeping in zip(added, _dated_legs(added, lots), strict=True):
+            for posting, (keeping, uneven) in zip(added, _dated_legs(added, lots), strict=True):
                 if posting.cost.date is None:
                     moves.append(
                         UndatedMove(
@@ -2920,6 +3029,7 @@ def undated_moves(
                             tuple(keeping),
                             source,
                             lines + int(posting.meta["lineno"]),
+                            tuple(uneven),
                         )
                     )
 
@@ -2984,26 +3094,28 @@ def _exponent(number: Decimal) -> int:
     return exponent if isinstance(exponent, int) else 0
 
 
-def _dated_legs(added: list[Any], lots: list[MovedLot]) -> list[list[str]]:
+def _dated_legs(added: list[Any], lots: list[MovedLot]) -> list[tuple[list[str], list[str]]]:
     """For each posting that adds the moved commodity, the postings that keep the moved lots' costs and dates.
 
     The lots are shared out oldest-first in proportion to what each posting
     adds. A transfer adds what it moved, so each leg names its lot's cost
     per unit; a split adds another number of units for the same total, so
-    each leg names that total in the total-cost form. A posting that takes
-    one lot and states its own cost keeps that cost, with the lot's date.
+    each leg names that total in the total-cost form, or two lots whose
+    costs sum to it where it does not divide evenly into the units (w1/556);
+    those totals come back beside the legs. A posting that takes one lot and
+    states its own cost keeps that cost, with the lot's date.
     """
     moved = sum((lot.units for lot in lots), Decimal(0))
     adding = sum((abs(posting.units.number) for posting in added), Decimal(0))
     if not moved or not adding:
-        return [[] for _ in added]
+        return [([], []) for _ in added]
     ordered = sorted(lots, key=lambda lot: lot.cost.date or datetime.date.min)
     left = [lot.units for lot in ordered]
     first = 0  # the oldest lot with units left to share out
-    legs: list[list[str]] = []
+    legs: list[tuple[list[str], list[str]]] = []
     for posting in added:
         units = abs(posting.units.number)
-        sign = "-" if posting.units.number < 0 else ""
+        commodity = posting.units.currency
         need = units if moved == adding else units * moved / adding
         pieces: list[tuple[Decimal, MovedLot]] = []
         while need > 0 and first < len(ordered):
@@ -3014,20 +3126,27 @@ def _dated_legs(added: list[Any], lots: list[MovedLot]) -> list[list[str]]:
             if not left[first]:
                 first += 1
         written: list[str] = []
+        uneven: list[str] = []
         given = Decimal(0)
         for at, (taken, lot) in enumerate(pieces):
             share = units - given if at == len(pieces) - 1 else taken * adding / moved
             given += share
-            spec = _typed_spec(posting.cost, lot.cost) if len(pieces) == 1 else None
-            if spec is None:
-                spec = _lot_spec(lot.cost) if moved == adding else _lot_spec(lot.cost, taken * lot.cost.number)
-            written.append(f"{posting.account} {sign}{format(share, 'f')} {posting.units.currency} {spec}")
-        legs.append(written)
+            typed = _typed_cost(posting.cost, lot.cost) if len(pieces) == 1 else None
+            cost, total = typed or (lot.cost, None if moved == adding else taken * lot.cost.number)
+            signed = -share if posting.units.number < 0 else share
+            if total is None:
+                written.append(f"{posting.account} {format(signed, 'f')} {commodity} {_lot_spec(cost)}")
+                continue
+            split = _total_cost_legs(posting.account, signed, commodity, cost, total)
+            if len(split) > 1:
+                uneven.append(f"{format(total, 'f')} {cost.currency} over {format(share, 'f')} {commodity}")
+            written.extend(split)
+        legs.append((written, uneven))
     return legs
 
 
-def _typed_spec(typed: Any, lot: Any) -> str | None:
-    """A cost spec as typed, per unit or in total, with the moved `lot`'s date; None when it states no number."""
+def _typed_cost(typed: Any, lot: Any) -> tuple[Any, Decimal | None] | None:
+    """A cost spec as typed, with the moved `lot`'s date, and its total if typed so; None when it states no number."""
     per = typed.number_per if isinstance(typed.number_per, Decimal) else None
     total = typed.number_total if isinstance(typed.number_total, Decimal) else None
     if total is not None and not per:
@@ -3039,7 +3158,7 @@ def _typed_spec(typed: Any, lot: Any) -> str | None:
         currency=typed.currency if isinstance(typed.currency, str) and typed.currency else lot.currency,
         label=typed.label or lot.label,
     )
-    return _lot_spec(cost, total)
+    return cost, total
 
 
 @dataclass(frozen=True)
@@ -4626,12 +4745,9 @@ def validate_candidate(
 
     candidate_lines: list[bytes] | None = None
 
-    def _written_price(posting: Any) -> tuple[str, Decimal, str]:
-        # A leg's price as written, `@` or `@@`: a total stays a total, which
-        # its divided unit price, repeating or rounded, would not balance.
+    def _written_line(posting: Any) -> str | None:
+        # A posting's line as written, the write's own read from the candidate.
         nonlocal candidate_lines
-        from bea_engine.amounts import split_total_price
-
         path = Path(str((posting.meta or {}).get("filename", "")))
         path = filenames.get(path, path).resolve()
         lineno = (posting.meta or {}).get("lineno")
@@ -4641,9 +4757,17 @@ def validate_candidate(
                 candidate_lines = lexer_lines(candidate.read_bytes())
             lines = candidate_lines
         if isinstance(lineno, int) and 0 < lineno <= len(lines):
-            total = split_total_price(lines[lineno - 1].decode("utf-8", errors="replace"))
-            if total is not None:
-                return "@@", total[0], total[1]
+            return lines[lineno - 1].decode("utf-8", errors="replace")
+        return None
+
+    def _written_price(posting: Any) -> tuple[str, Decimal, str]:
+        # A leg's price as written, `@` or `@@`: a total stays a total, which
+        # its divided unit price, repeating or rounded, would not balance.
+        from bea_engine.amounts import split_total_price
+
+        line = _written_line(posting)
+        if line is not None and (total := split_total_price(line)) is not None:
+            return "@@", total[0], total[1]
         return "@", posting.price.number, posting.price.currency
 
     def _uncosted_sale(entry: Any, posting: Any) -> tuple[str, str]:
@@ -5668,6 +5792,9 @@ def validate_candidate(
                             hints.append(exchange)
                     else:
                         hints.append(exchange)
+            else:
+                # A split's `{{1000.00 USD}}` over 30 units: dust no tolerance covers (w1/556).
+                hints.extend(_total_cost_dust(error.entry, residual, _written_line))
         if isinstance(error.entry, Document) and "File does not exist" in error.message:
             hints.append(
                 f"Relative document paths resolve from {source.parent}, the directory containing {source.name}."
