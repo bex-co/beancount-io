@@ -3268,6 +3268,19 @@ errors, so it commits and names that budget at its `file:line` among
 `newErrors`, with `valid: false`, in the preview and the commit alike; REST
 `POST …/revert-commit` and GraphQL `revertLedgerCommit` report the same
 (w31-routine/171).
+A budget that Fava 1.31 cannot read is one of the ledger's errors too. Its
+values must be exactly an account or string, an interval and an amount. The
+interval is `year`, `quarter`, `month`, `week` or `day` (each also with `-ly`,
+in any case). `fiscal_year` is allowed only on a ledger whose `fiscal-year-end`
+is not 12-31, and `fiscal_quarter` only when that year also starts on a month's
+first day. Fava ignores any other budget. `checkLedger`, the errors resource
+and REST and GraphQL `…/errors` list it with Fava's `Failed to parse budget
+entry: …` (`Invalid interval for budget entry` for `"montly"` or `"biweekly"`,
+``Expected `array` of length 3, got 4`` for a fourth value) at its `file:line`.
+Every write that adds one, the text and file writes included, previews it as
+`valid: false` among `newErrors` and is refused with `VALIDATION_FAILED` unless
+`allowInvalid`. One the ledger already has never blocks a write
+(w31-routine/449).
 
 The tool uses the real entry writer, including file routing and the normal web
 quota policy. A routed file nothing includes is included from `main.bean` in

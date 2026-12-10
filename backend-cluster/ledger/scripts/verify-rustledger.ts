@@ -206,6 +206,7 @@ import { verifyAutoAccountsRefused } from "./auto-accounts-refused";
 import { verifyInactiveAccountErrors } from "./inactive-account-errors";
 import { verifyDroppedBlankPostings } from "./dropped-blank-postings";
 import { verifyFiscalYearEndUnreadable } from "./fiscal-year-end-unreadable";
+import { verifyFavaBudgetErrors } from "./fava-budget-errors";
 import { verifyAccountJournalIncludeChildren } from "./account-journal-include-children";
 import { verifyFavaOptionValueTypes } from "./fava-option-value-types";
 import { verifyCloseTreeDroppedCloses } from "./close-tree-dropped-closes";
@@ -13294,6 +13295,7 @@ poptag #qa-pushed
   await verifyBarePriceAtCost();
   await verifyPricedUnfilledGroups();
   await verifyFiscalYearEndUnreadable();
+  await verifyFavaBudgetErrors();
   await verifyAccountJournalIncludeChildren();
   await verifyFavaOptionValueTypes();
   await verifyTwinPadPadding();

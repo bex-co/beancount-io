@@ -2779,6 +2779,36 @@ were refused; after, none differ. No tracked ledger fixture changes.
 engine reads `40 + 10 USD` as one amount, which is the cue to delete the
 rewrite.
 
+## Validation: a budget Fava cannot read
+
+Stock `bean-check` reads no `custom` value, so a `custom "budget"` that Fava
+1.31 refuses passed every check, and a write that added one previewed clean
+(w31-routine/449). Fava lists the error and ignores the budget. The engine's
+`E11001` check is a warning, which no surface shows, and its rule differs from
+Fava's: it refuses `"fiscal_year"` on a ledger whose year ends 06-30, which
+Fava reads, and it passes a fourth value, which Fava refuses. So
+`fava-budgets.ts` ports `parse_budgets` and `_parse_budget`. Its errors join the
+ledger's errors after the `fiscal-year-end` option's (w31-routine/326), so
+`checkLedger`, the errors reads and every write's preview list them. A write
+that adds one is refused unless `allowInvalid`. A budget the ledger already has
+never blocks a write. The engine's warning stays hidden.
+
+| Code | Construct | Fava's message | Source |
+| --- | --- | --- | --- |
+| `FAVA_BUDGET` | a `custom "budget"` whose values are not exactly an account or string, a string and an amount, or one whose interval Fava's `get_interval` refuses. The interval is a calendar name in any case (`year`/`yearly`, `quarter`/`quarterly`, `month`/`monthly`, `week`/`weekly`, `day`/`daily`). `fiscal_year` is accepted only when the `fiscal-year-end` Fava reads is not 12-31, and `fiscal_quarter` only when that year also starts on a month's first day. Reported at the budget's line; a budget with no value is the empty tuple (Fava 1.31 fails to load that ledger) | `Failed to parse budget entry: Invalid interval for budget entry`, ``… Expected `array` of length 3, got 4``, ``… Expected `str`, got `array` - at `$[1]` ``, ``… Expected `array`, got `decimal` - at `$[2]` `` | `fava-budgets.ts` |
+
+The engine's entries carry no line, so each budget is paired with its header by
+its date and the kinds of its values. On a day where stock refuses a line, the
+stream keeps the engine's file order rather than Beancount's line order, and
+the scan reads the source with each refused directive blank. This was checked
+against Fava 1.31 on 1,000 random ledgers of budgets: one or two files, every
+shape above, refused lines, and fiscal years 06-30, 04-05, 15-31 and an
+unreadable one. All 4,863 errors match Fava's in file, line and words.
+`yarn verify:rustledger` (`scripts/fava-budget-errors.ts`) checks the issue's
+repro, the 06-30 controls, a projected write and a refused entry edit. It fails
+once the raw engine raises its own budget check as an error, because the error
+would then be reported twice.
+
 ## Validation: a lone elided posting is not an error
 
 Stock interpolation fills an elided posting from the transaction's residual.

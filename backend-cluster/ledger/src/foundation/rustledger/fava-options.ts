@@ -162,7 +162,7 @@ function parsePythonInt(value: string): number | null {
   return Number.isSafeInteger(parsed) ? parsed : null;
 }
 
-type CustomDirective = Extract<DirectiveJson, { type: "custom" }>;
+export type CustomDirective = Extract<DirectiveJson, { type: "custom" }>;
 
 /**
  * Whether Python's `re.compile(pattern)` compiles `pattern`, as Fava's
@@ -415,35 +415,89 @@ const WRITTEN_OPTION = withStockLines(
   ),
 );
 
+/** Where a `custom` entry is written: its file and its header's line. */
+type WrittenAt = { file: string; line: number };
+
+/**
+ * One way to pair entries with the headers written for them: the key a
+ * dated block's text gives (`undefined` for a block that is none of them),
+ * and the key an entry gives.
+ */
+export type CustomEntryKey = {
+  written: (header: string) => string | undefined;
+  entry: (entry: CustomDirective) => string;
+};
+
+/**
+ * Where each `custom` entry is written, parallel to `entries` (in stream
+ * order): the next dated block of the loaded files with the entry's key,
+ * taken in the order Beancount sorts a day's entries, by line and then by
+ * load order. The engine's entries carry no source position, so a key holds
+ * the date and whatever else tells a day's entries apart. Each of `keys` is
+ * tried in turn for the entries and blocks still unpaired, so a precise key
+ * can go first and a looser one place what it could not. `undefined` where
+ * no block is left.
+ */
+export function locateCustomEntries(
+  entries: readonly CustomDirective[],
+  files: FileMap,
+  entryPoint: string,
+  keys: readonly CustomEntryKey[],
+): Array<WrittenAt | undefined> {
+  const blocks = loadedFiles(files, entryPoint).flatMap((file) =>
+    splitIntoBlocks(files[file] ?? "")
+      .filter((block) => block.isDated)
+      .map((block) => ({
+        text: block.text,
+        at: { file, line: block.startLine + 1 },
+      })),
+  );
+  const located: Array<WrittenAt | undefined> = entries.map(() => undefined);
+  const taken = new Set<WrittenAt>();
+  for (const key of keys) {
+    const written = new Map<string, WrittenAt[]>();
+    for (const { text, at } of blocks) {
+      const found = taken.has(at) ? undefined : key.written(text);
+      if (found === undefined) continue;
+      const places = written.get(found) ?? [];
+      places.push(at);
+      written.set(found, places);
+    }
+    written.forEach((places) =>
+      places.sort((left, right) => left.line - right.line),
+    );
+    entries.forEach((entry, index) => {
+      if (located[index] !== undefined) return;
+      const at = written.get(key.entry(entry))?.shift();
+      if (at === undefined) return;
+      located[index] = at;
+      taken.add(at);
+    });
+  }
+  return located;
+}
+
 /**
  * Where each entry is written, parallel to `entries` (the ledger's
  * `fava-option` entries, in stream order): the header of the same date and
- * option name, taken in the order Beancount sorts a day's entries, by line
- * and then by load order. `undefined` where none is written so.
+ * option name.
  */
 function locateEntries(
   entries: CustomDirective[],
   files: FileMap,
   entryPoint: string,
-): Array<{ file: string; line: number } | undefined> {
-  const written = new Map<string, Array<{ file: string; line: number }>>();
-  for (const file of loadedFiles(files, entryPoint)) {
-    for (const block of splitIntoBlocks(files[file] ?? "")) {
-      const header = block.isDated ? WRITTEN_OPTION.exec(block.text) : null;
-      if (header === null) continue;
-      const name = unescapeStringLiteral(header[2]!).replace(/-/g, "_");
-      const key = `${sourceDateOf(header[1]!)}\u0000${name}`;
-      const places = written.get(key) ?? [];
-      places.push({ file, line: block.startLine + 1 });
-      written.set(key, places);
-    }
-  }
-  written.forEach((places) =>
-    places.sort((left, right) => left.line - right.line),
-  );
-  return entries.map((entry) =>
-    written.get(`${entry.date}\u0000${optionName(entry)}`)?.shift(),
-  );
+): Array<WrittenAt | undefined> {
+  return locateCustomEntries(entries, files, entryPoint, [
+    {
+      written: (text) => {
+        const header = WRITTEN_OPTION.exec(text);
+        if (header === null) return undefined;
+        const name = unescapeStringLiteral(header[2]!).replace(/-/g, "_");
+        return `${sourceDateOf(header[1]!)}\u0000${name}`;
+      },
+      entry: (entry) => `${entry.date}\u0000${optionName(entry)}`,
+    },
+  ]);
 }
 
 const OPTION_ERROR_PREFIX = "Failed to parse fava-option entry: ";

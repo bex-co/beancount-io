@@ -152,6 +152,7 @@ import { locateRepeatedOpenCloseErrors } from "./repeated-opens-closes";
 import { midCurrencyToleranceErrors } from "./balance-tolerance-syntax";
 import { duplicateBalanceErrors } from "./duplicate-balances";
 import { fiscalYearEndOptionErrors } from "./fava-options";
+import { favaBudgetErrors } from "./fava-budgets";
 import {
   directivesStockDrops,
   ENGINE_PIPE_ERROR,
@@ -535,6 +536,16 @@ function knownParseErrors(
   return known?.entryPoint === entryPoint && known.errors.length > 0
     ? known.errors
     : undefined;
+}
+
+/**
+ * `files` as a load of them handed them to the engine, each dated directive
+ * stock's parser drops blank and every line kept, so a scan of its headers
+ * meets only the entries the stream holds; `files` when none was dropped.
+ */
+function filesAsLoaded(files: FileMap, entryPoint: string): FileMap {
+  const known = parseRefusals.get(filesAsStockLexes(files));
+  return (known?.entryPoint === entryPoint && known.parseable) || files;
 }
 
 /** Materialize the plain snapshot out of a live WASM ledger. */
@@ -2150,11 +2161,17 @@ async function parseLedgerFilesUncached(
   // A sale refused in one currency group, its other groups booked: its error
   // comes after the marks, as the transaction is booked (w31-routine/201).
   errors = [...errors, ...booked.refused];
-  // Fava lists a `fiscal-year-end` it cannot read among the ledger's errors;
-  // stock reads no custom value, and hosted said nothing (w31-routine/326).
+  // Fava lists a `fiscal-year-end` it cannot read among the ledger's errors,
+  // and a budget it cannot read; stock reads no custom value, and hosted said
+  // nothing (w31-routine/326, w31-routine/449).
   errors = [
     ...errors,
     ...fiscalYearEndOptionErrors(directives, files, entryPoint),
+    ...favaBudgetErrors(
+      directives,
+      filesAsLoaded(engineFiles, entryPoint),
+      entryPoint,
+    ),
   ];
   errors = withValidationErrorHints(errors, directives, files);
 

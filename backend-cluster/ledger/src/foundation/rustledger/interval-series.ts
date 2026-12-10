@@ -216,6 +216,25 @@ const INTERVAL_ALIASES: Record<CalendarIntervalKey, Interval> = {
 };
 
 /**
+ * Whether Fava 1.31's `get_interval(value, fye)` finds an interval for
+ * `value` at all: a calendar name in any case, or `fiscal_year` for a year
+ * that does not end on 12-31 and `fiscal_quarter` for one that also starts on
+ * a month's first day. A budget's interval is read so (w31-routine/449); a
+ * report's, by {@link resolveInterval}, which refuses the rest in words.
+ */
+export function isFavaInterval(value: string, fye: FiscalYearEnd): boolean {
+  const name = value.toLowerCase();
+  if (Object.hasOwn(INTERVAL_ALIASES, name)) return true;
+  if (fye.month === END_OF_YEAR.month && fye.day === END_OF_YEAR.day) {
+    return false;
+  }
+  return (
+    name === "fiscal_year" ||
+    (name === "fiscal_quarter" && hasFiscalQuarters(fye))
+  );
+}
+
+/**
  * Port of Fava 1.31's `get_interval(value, fye)`. `fiscalYearEnd` is the
  * ledger's `fiscal-year-end` option as `MM-DD`, or why it cannot be read.
  */
