@@ -53,7 +53,7 @@ describe("Add Budget's currencies", () => {
     ).toBe(true);
     expect(
       src.includes(
-        "budgetCurrencyOptions(currencies,currency,ledgerMeta?.currencies??[],typedCurrencies,)",
+        "budgetCurrencyOptions(currencies,currency,ledgerMeta?.currencies??[],typedCurrencies,accountAllows,)",
       ),
     ).toBe(true);
     expect(

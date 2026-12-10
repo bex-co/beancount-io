@@ -1,4 +1,10 @@
-import { InMemoryCache } from "@apollo/client";
+import {
+  InMemoryCache,
+  type Reference,
+  type StoreObject,
+} from "@apollo/client";
+
+type Row = StoreObject | Reference;
 
 export const cache = new InMemoryCache({
   typePolicies: {
@@ -15,6 +21,33 @@ export const cache = new InMemoryCache({
         // overwrites. `common/apollo/__tests__/root-field-selections.test.ts`
         // fails when another root field gets two selections without a policy.
         getLedgerEntryContext: { merge: true },
+        // `LedgerAccountItem` has no id either, and Add Budget mounts two reads
+        // of this list for one ledger: the close dates, and the currencies each
+        // `open` allows, a document of its own because an older server refuses
+        // the field (w23-routine/319). Each write replaced the other's rows, so
+        // the two would send each other back to the network. A row merges with
+        // the cached row of the same account; the incoming list still decides
+        // which accounts there are, in its order.
+        getLedgerAccountDirectives: {
+          merge(
+            existing: readonly Row[] | undefined,
+            incoming: readonly Row[],
+            { readField, mergeObjects },
+          ) {
+            if (!existing) return incoming;
+            const before = new Map<string, Row>();
+            for (const row of existing) {
+              const account = readField<string>("account", row);
+              if (typeof account === "string") before.set(account, row);
+            }
+            return incoming.map((row) => {
+              const account = readField<string>("account", row);
+              const cached =
+                typeof account === "string" ? before.get(account) : undefined;
+              return cached ? mergeObjects(cached, row) : row;
+            });
+          },
+        },
       },
     },
   },

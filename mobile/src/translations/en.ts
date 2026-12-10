@@ -781,6 +781,8 @@ export const en = {
   budgetInterval: "Interval",
   budgetIntervalNotWritable:
     "The app can’t save a budget per fiscal year or fiscal quarter. Choose another interval to update this budget.",
+  budgetCurrencyNotAllowed:
+    "{{name}} is open for {{currencies}} only, so the ledger will refuse {{currency}}.",
   budgetSelectInterval: "Select interval",
   budgetAmount: "Amount",
   budgetAmountInvalid: "Enter a number, like 500 or 49.99.",

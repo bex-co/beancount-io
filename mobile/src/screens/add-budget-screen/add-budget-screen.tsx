@@ -2,6 +2,8 @@ import { formatLedgerDate } from "@/common/date-format";
 import { isolateAccountPath } from "@/common/bidi";
 import { useAccountCloseDates } from "@/common/hooks/use-account-close-dates";
 import { closedBeforeDate } from "@/common/account-close-dates";
+import { useAccountOpenCurrencies } from "@/common/hooks/use-account-open-currencies";
+import { refusesCurrency } from "@/common/account-currencies";
 import {
   accountOnlyCurrency,
   heldCurrenciesOf,
@@ -9,6 +11,7 @@ import {
 import { useTrialBalance } from "@/screens/accounts-screen/hooks/use-trial-balance";
 import {
   budgetCurrencyOptions,
+  budgetStartCurrency,
   defaultBudgetCurrency,
 } from "./currency-options";
 import { TextInputModal } from "@/components/text-input-modal";
@@ -279,18 +282,27 @@ function AddBudgetScreenImpl(): JSX.Element {
 
   // Empty means "not chosen yet" — the picker only ever sets a non-empty value,
   // so the ledger's default fills in until then without an effect to sync it.
-  // And an account that holds one currency starts the budget in it, until one is
-  // chosen by hand (w21/946).
+  // An account opened for other currencies starts the budget in its own
+  // (w23-routine/319), and one that holds one currency starts it in that
+  // (w21/946), until one is chosen by hand.
   const closeDates = useAccountCloseDates(ledgerId);
+  const openCurrencies = useAccountOpenCurrencies(ledgerId);
+  const accountAllows = openCurrencies.get(account.trim()) ?? NO_CURRENCIES;
   // From the trial balance in units, which holds every root's accounts.
   const { data: heldData } = useTrialBalance(ledgerId, undefined, "units");
   const held = useMemo(() => heldCurrenciesOf(heldData), [heldData]);
   const currency =
     pickedCurrency ||
-    accountOnlyCurrency(account, held) ||
-    (metaLoading
-      ? ""
-      : defaultBudgetCurrency(currencies, ledgerMeta?.currencies ?? []));
+    budgetStartCurrency(
+      accountAllows,
+      accountOnlyCurrency(account, held),
+      metaLoading
+        ? ""
+        : defaultBudgetCurrency(currencies, ledgerMeta?.currencies ?? []),
+    );
+  // Said before Done, which still sends it: the server's refusal was the first
+  // word, and the currency the account needs was not on the wheel.
+  const currencyRefused = refusesCurrency(accountAllows, currency);
 
   // Adding for an account and currency that already have a budget is an
   // Update by another road: it keeps the Update's earliest date, shows the
@@ -410,6 +422,7 @@ function AddBudgetScreenImpl(): JSX.Element {
       currency,
       ledgerMeta?.currencies ?? [],
       typedCurrencies,
+      accountAllows,
     ).map((value) => ({ value, label: value })),
     // A commodity the ledger has not posted yet is typed, not picked (w21/234).
     { value: OTHER_CURRENCY, label: t("openAccountOtherCurrency") },
@@ -524,6 +537,17 @@ function AddBudgetScreenImpl(): JSX.Element {
             message={t("budgetAmountInvalid")}
           />
         ) : null}
+        {currencyRefused ? (
+          <InlineError
+            testID="add-budget-currency-refused"
+            style={styles.error}
+            message={t("budgetCurrencyNotAllowed", {
+              name: account.trim(),
+              currencies: accountAllows.join(", "),
+              currency,
+            })}
+          />
+        ) : null}
         <Text key={`help-${fontScale}`} style={styles.help}>
           {t("budgetAccountHelp")}
         </Text>
@@ -628,6 +652,9 @@ function AddBudgetScreenImpl(): JSX.Element {
 
 /** The income root a ledger has unless its settings say otherwise. */
 const DEFAULT_INCOME_ROOT = "Income";
+
+/** An account whose `open` names no currency, or that has none to read yet. */
+const NO_CURRENCIES: readonly string[] = [];
 
 export function AddBudgetScreen(): JSX.Element {
   return (

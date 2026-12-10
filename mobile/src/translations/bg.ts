@@ -761,6 +761,8 @@ export const bg: Translations = {
   budgetInterval: "Интервал",
   budgetIntervalNotWritable:
     "Приложението не може да запази бюджет по финансови години или тримесечия. Изберете друг интервал, за да обновите този бюджет.",
+  budgetCurrencyNotAllowed:
+    "{{name}} е открита само за {{currencies}}, затова книгата ще откаже {{currency}}.",
   budgetSelectInterval: "Изберете интервал",
   budgetAmount: "Сума",
   budgetAmountInvalid: "Въведете число, например 500 или 49.99.",

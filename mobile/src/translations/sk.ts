@@ -784,6 +784,8 @@ export const sk: Translations = {
   budgetInterval: "Interval",
   budgetIntervalNotWritable:
     "Aplikácia nedokáže uložiť rozpočet podľa fiškálneho roka ani fiškálneho štvrťroka. Ak chcete tento rozpočet aktualizovať, vyberte iný interval.",
+  budgetCurrencyNotAllowed:
+    "Účet {{name}} je otvorený len pre {{currencies}}, preto kniha odmietne {{currency}}.",
   budgetSelectInterval: "Vyberte interval",
   budgetAmount: "Suma",
   budgetAmountInvalid: "Zadajte číslo, napríklad 500 alebo 49.99.",

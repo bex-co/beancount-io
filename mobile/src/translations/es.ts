@@ -779,6 +779,8 @@ export const es: Translations = {
   budgetInterval: "Intervalo",
   budgetIntervalNotWritable:
     "La aplicación no puede guardar un presupuesto por año fiscal ni por trimestre fiscal. Elige otro intervalo para actualizar este presupuesto.",
+  budgetCurrencyNotAllowed:
+    "{{name}} está abierta solo para {{currencies}}, así que el libro rechazará {{currency}}.",
   budgetSelectInterval: "Seleccionar intervalo",
   budgetAmount: "Monto",
   budgetAmountInvalid: "Introduce un número, como 500 o 49.99.",

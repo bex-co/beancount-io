@@ -1,0 +1,6 @@
+query LedgerAccountCurrencies($ledgerId: String!) {
+  getLedgerAccountDirectives(ledgerId: $ledgerId) {
+    account
+    currencies
+  }
+}

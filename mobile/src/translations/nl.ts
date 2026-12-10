@@ -766,6 +766,8 @@ export const nl: Translations = {
   budgetInterval: "Interval",
   budgetIntervalNotWritable:
     "De app kan geen budget per boekjaar of boekjaarkwartaal opslaan. Kies een ander interval om dit budget bij te werken.",
+  budgetCurrencyNotAllowed:
+    "{{name}} is alleen geopend voor {{currencies}}, dus het grootboek weigert {{currency}}.",
   budgetSelectInterval: "Interval selecteren",
   budgetAmount: "Bedrag",
   budgetAmountInvalid: "Voer een getal in, zoals 500 of 49.99.",

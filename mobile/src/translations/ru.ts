@@ -777,6 +777,8 @@ export const ru: Translations = {
   budgetInterval: "Интервал",
   budgetIntervalNotWritable:
     "Приложение не может сохранить бюджет по финансовым годам или кварталам. Выберите другой интервал, чтобы обновить этот бюджет.",
+  budgetCurrencyNotAllowed:
+    "Счёт {{name}} открыт только для {{currencies}}, поэтому книга отклонит {{currency}}.",
   budgetSelectInterval: "Выберите интервал",
   budgetAmount: "Сумма",
   budgetAmountInvalid: "Введите число, например 500 или 49.99.",

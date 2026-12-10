@@ -775,6 +775,8 @@ export const uk: Translations = {
   budgetInterval: "Інтервал",
   budgetIntervalNotWritable:
     "Застосунок не може зберегти бюджет за фінансовими роками чи кварталами. Виберіть інший інтервал, щоб оновити цей бюджет.",
+  budgetCurrencyNotAllowed:
+    "Рахунок {{name}} відкрито лише для {{currencies}}, тому книга відхилить {{currency}}.",
   budgetSelectInterval: "Оберіть інтервал",
   budgetAmount: "Сума",
   budgetAmountInvalid: "Введіть число, наприклад 500 або 49.99.",

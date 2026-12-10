@@ -754,6 +754,8 @@ export const fa: Translations = {
   budgetInterval: "بازه زمانی",
   budgetIntervalNotWritable:
     "برنامه نمی‌تواند بودجه بر اساس سال مالی یا فصل مالی را ذخیره کند. برای به‌روزرسانی این بودجه، بازه زمانی دیگری انتخاب کنید.",
+  budgetCurrencyNotAllowed:
+    "\u200F{{name}} فقط برای {{currencies}} باز است، پس دفتر {{currency}} را نمی‌پذیرد.",
   budgetSelectInterval: "انتخاب بازه زمانی",
   budgetAmount: "مبلغ",
   budgetAmountInvalid: "یک عدد وارد کنید، مثلاً 500 یا 49.99.",

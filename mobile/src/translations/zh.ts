@@ -691,6 +691,8 @@ export const zh: Translations = {
   budgetInterval: "时间间隔",
   budgetIntervalNotWritable:
     "应用无法保存按财年或按财季设定的预算。请选择其他时间间隔来更新此预算。",
+  budgetCurrencyNotAllowed:
+    "{{name}} 仅为 {{currencies}} 开立，账本将拒绝 {{currency}}。",
   budgetSelectInterval: "选择间隔",
   budgetAmount: "金额",
   budgetAmountInvalid: "请输入数字，例如 500 或 49.99。",

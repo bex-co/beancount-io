@@ -278,6 +278,13 @@ export type LedgerAccountCloseDatesQueryVariables = Exact<{
 
 export type LedgerAccountCloseDatesQuery = { getLedgerAccountDirectives: Array<{ account: string, closedAt: string | null, openedAt: string }> };
 
+export type LedgerAccountCurrenciesQueryVariables = Exact<{
+  ledgerId: string;
+}>;
+
+
+export type LedgerAccountCurrenciesQuery = { getLedgerAccountDirectives: Array<{ account: string, currencies: Array<string> }> };
+
 export type LedgerDirectoryQueryVariables = Exact<{
   page: number;
   limit: number;
@@ -2047,6 +2054,50 @@ export type LedgerAccountCloseDatesQueryHookResult = ReturnType<typeof useLedger
 export type LedgerAccountCloseDatesLazyQueryHookResult = ReturnType<typeof useLedgerAccountCloseDatesLazyQuery>;
 export type LedgerAccountCloseDatesSuspenseQueryHookResult = ReturnType<typeof useLedgerAccountCloseDatesSuspenseQuery>;
 export type LedgerAccountCloseDatesQueryResult = Apollo.QueryResult<LedgerAccountCloseDatesQuery, LedgerAccountCloseDatesQueryVariables>;
+export const LedgerAccountCurrenciesDocument = gql`
+    query LedgerAccountCurrencies($ledgerId: String!) {
+  getLedgerAccountDirectives(ledgerId: $ledgerId) {
+    account
+    currencies
+  }
+}
+    `;
+
+/**
+ * __useLedgerAccountCurrenciesQuery__
+ *
+ * To run a query within a React component, call `useLedgerAccountCurrenciesQuery` and pass it any options that fit your needs.
+ * When your component renders, `useLedgerAccountCurrenciesQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useLedgerAccountCurrenciesQuery({
+ *   variables: {
+ *      ledgerId: // value for 'ledgerId'
+ *   },
+ * });
+ */
+export function useLedgerAccountCurrenciesQuery(baseOptions: Apollo.QueryHookOptions<LedgerAccountCurrenciesQuery, LedgerAccountCurrenciesQueryVariables> & ({ variables: LedgerAccountCurrenciesQueryVariables; skip?: boolean; } | { skip: boolean; }) ) {
+        const options = {...defaultOptions, ...baseOptions}
+        return Apollo.useQuery<LedgerAccountCurrenciesQuery, LedgerAccountCurrenciesQueryVariables>(LedgerAccountCurrenciesDocument, options);
+      }
+export function useLedgerAccountCurrenciesLazyQuery(baseOptions?: Apollo.LazyQueryHookOptions<LedgerAccountCurrenciesQuery, LedgerAccountCurrenciesQueryVariables>) {
+          const options = {...defaultOptions, ...baseOptions}
+          return Apollo.useLazyQuery<LedgerAccountCurrenciesQuery, LedgerAccountCurrenciesQueryVariables>(LedgerAccountCurrenciesDocument, options);
+        }
+// @ts-ignore
+export function useLedgerAccountCurrenciesSuspenseQuery(baseOptions?: Apollo.SuspenseQueryHookOptions<LedgerAccountCurrenciesQuery, LedgerAccountCurrenciesQueryVariables>): Apollo.UseSuspenseQueryResult<LedgerAccountCurrenciesQuery, LedgerAccountCurrenciesQueryVariables>;
+export function useLedgerAccountCurrenciesSuspenseQuery(baseOptions?: Apollo.SkipToken | Apollo.SuspenseQueryHookOptions<LedgerAccountCurrenciesQuery, LedgerAccountCurrenciesQueryVariables>): Apollo.UseSuspenseQueryResult<LedgerAccountCurrenciesQuery | undefined, LedgerAccountCurrenciesQueryVariables>;
+export function useLedgerAccountCurrenciesSuspenseQuery(baseOptions?: Apollo.SkipToken | Apollo.SuspenseQueryHookOptions<LedgerAccountCurrenciesQuery, LedgerAccountCurrenciesQueryVariables>) {
+          const options = baseOptions === Apollo.skipToken ? baseOptions : {...defaultOptions, ...baseOptions}
+          return Apollo.useSuspenseQuery<LedgerAccountCurrenciesQuery, LedgerAccountCurrenciesQueryVariables>(LedgerAccountCurrenciesDocument, options);
+        }
+export type LedgerAccountCurrenciesQueryHookResult = ReturnType<typeof useLedgerAccountCurrenciesQuery>;
+export type LedgerAccountCurrenciesLazyQueryHookResult = ReturnType<typeof useLedgerAccountCurrenciesLazyQuery>;
+export type LedgerAccountCurrenciesSuspenseQueryHookResult = ReturnType<typeof useLedgerAccountCurrenciesSuspenseQuery>;
+export type LedgerAccountCurrenciesQueryResult = Apollo.QueryResult<LedgerAccountCurrenciesQuery, LedgerAccountCurrenciesQueryVariables>;
 export const LedgerDirectoryDocument = gql`
     query LedgerDirectory($page: Float!, $limit: Float!) {
   listLedgers(page: $page, limit: $limit) {

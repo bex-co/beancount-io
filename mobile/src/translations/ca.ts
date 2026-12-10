@@ -782,6 +782,8 @@ export const ca: Translations = {
   budgetInterval: "Interval",
   budgetIntervalNotWritable:
     "L’aplicació no pot desar un pressupost per exercici fiscal ni per trimestre fiscal. Trieu un altre interval per actualitzar aquest pressupost.",
+  budgetCurrencyNotAllowed:
+    "{{name}} està obert només per a {{currencies}}, així que el llibre rebutjarà {{currency}}.",
   budgetSelectInterval: "Selecciona un interval",
   budgetAmount: "Import",
   budgetAmountInvalid: "Introduïu un número, com ara 500 o 49.99.",

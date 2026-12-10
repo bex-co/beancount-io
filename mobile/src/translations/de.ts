@@ -782,6 +782,8 @@ export const de: Translations = {
   budgetInterval: "Intervall",
   budgetIntervalNotWritable:
     "Budgets pro Geschäftsjahr oder Geschäftsquartal können in der App nicht gespeichert werden. Wählen Sie ein anderes Intervall, um dieses Budget zu aktualisieren.",
+  budgetCurrencyNotAllowed:
+    "{{name}} ist nur für {{currencies}} eröffnet, daher lehnt das Hauptbuch {{currency}} ab.",
   budgetSelectInterval: "Intervall auswählen",
   budgetAmount: "Betrag",
   budgetAmountInvalid: "Geben Sie eine Zahl ein, z. B. 500 oder 49.99.",

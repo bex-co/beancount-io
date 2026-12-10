@@ -70,7 +70,9 @@ describe("accountOnlyCurrency from the trial balance in units", () => {
       )
       .replace(/\s+/g, "");
     expect(
-      source.includes("pickedCurrency||accountOnlyCurrency(account,held)||"),
+      source.includes(
+        "pickedCurrency||budgetStartCurrency(accountAllows,accountOnlyCurrency(account,held),",
+      ),
     ).toBe(true);
     expect(source.includes('useTrialBalance(ledgerId,undefined,"units")')).toBe(
       true,
