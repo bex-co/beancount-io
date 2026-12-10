@@ -38,10 +38,11 @@ export type AccountJournalQueryInput = {
   conversion?: InputMaybe<Scalars['String']['input']>;
   /** Custom-directive subtype filter: narrows custom directives only — other families pass through. Combine with directiveTypes to restrict the families returned. */
   customSubtypes?: InputMaybe<Array<Scalars['String']['input']>>;
+  /** Directive kinds to include, e.g. ["Transaction"]: any of Transaction, Balance, Commodity, Close, Custom, Document, Event, Note, Open, Pad, Price, Query, in any case. Omitted, every kind is returned. */
   directiveTypes?: InputMaybe<Array<Scalars['String']['input']>>;
   /** Document subtype filter: narrows documents only — other directive families pass through. Combine with directiveTypes to restrict the families returned. */
   documentSubtypes?: InputMaybe<Array<Scalars['String']['input']>>;
-  /** Fava advanced-filter expression. `#tag` and `^link` match exactly; bare or "quoted" words match narration/payee (transactions) or comment (notes); `field:value` looks up `account` (posting accounts included), `tag`, `link`, `payee`, `narration`, `date`, or entry metadata; `field>100` compares amounts and bare `>100` matches posting units; both compare the absolute value, so thresholds are non-negative (`<0` matches nothing); `any(...)`/`all(...)` scope a test to postings; `-` negates, `,` is OR, juxtaposition is AND, parentheses group. Quote values holding a colon, a space, or a leading digit — `account:"Assets:Bank:Checking"`, `date:"2026"` — there are no escape sequences. */
+  /** Fava filter. `#tag`/`^link` match exactly. Words match transaction narration/payee or note comments. `field:value` searches `account` (including postings), `tag`, `link`, `payee`, `narration`, `date`, `filename`, `lineno`, or entry metadata. Source filenames are ledger-relative. Line numbers start at 1 and match as text. Words and values are case-insensitive regular expressions that match a substring, and a backslash makes `. * + ? ( ) [ ] { } | ^ $ \` literal (`payee:"SQ \*COFFEE"`). Use `^…$` to match the whole text. `field>100` compares amounts and `>100` posting units by magnitude. `<0` matches nothing. `any(...)`/`all(...)` test postings (`any(lineno:"^12")`). Put tags, links and words outside (`#trip any(account:Food)`). `-` negates, `,` is OR, spaces are AND, parentheses group. Quote values starting with a digit or containing anything beyond letters, digits, `_` and `-` (`account:"Assets:Bank"`, `"AT&T"`, `date:"2026"`). Use a quote mark the value does not contain. */
   filter?: InputMaybe<Scalars['String']['input']>;
   /** Optional shared report-stream AccountFilter (URL ?account=). Distinct from the required target `account`. */
   filterAccount?: InputMaybe<Scalars['String']['input']>;
@@ -49,7 +50,7 @@ export type AccountJournalQueryInput = {
   filter_account?: InputMaybe<Scalars['String']['input']>;
   limit?: InputMaybe<Scalars['Float']['input']>;
   offset?: InputMaybe<Scalars['Float']['input']>;
-  /** Fava time expression, e.g. 2026-08. Pre-window `open` directives are preserved as context and counted in total. */
+  /** Fava time expression, e.g. 2026-08. Pre-window `open` directives are preserved as context and counted in total. Relative words (day, week, month, quarter, year, fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it. For the user's own period, pass explicit dates: 2026-12, 2026-12-04, 2026-11-01 - 2026-11-30. */
   time?: InputMaybe<Scalars['String']['input']>;
   /** Transaction flag filter: narrows transactions only — other directive families pass through. Combine with directiveTypes to restrict the families returned. */
   transactionSubtypes?: InputMaybe<Array<Scalars['String']['input']>>;
@@ -71,6 +72,8 @@ export type AccountLastEntry = {
   account: Scalars['String']['output'];
   balance?: Maybe<Scalars['JSONObject']['output']>;
   date?: Maybe<Scalars['String']['output']>;
+  /** The hash of the account's last entry; getLedgerEntryContext returns that entry. */
+  entryHash?: Maybe<Scalars['String']['output']>;
 };
 
 export type AccountRenameBankMapping = {
@@ -81,6 +84,14 @@ export type AccountRenameBankMapping = {
   to: Scalars['String']['output'];
   /** False on a preview, and when the update after the commit failed. */
   updated: Scalars['Boolean']['output'];
+};
+
+export type AccountRenameDocument = {
+  __typename?: 'AccountRenameDocument';
+  /** The file's path before the rename. */
+  from: Scalars['String']['output'];
+  /** Its path under the new name's folder. */
+  to: Scalars['String']['output'];
 };
 
 export type AccountRenameFile = {
@@ -212,6 +223,8 @@ export type BalanceSheetData = {
   liabilitiesData: Array<DateAndBalance>;
   liabilitiesHierarchyData: SerializableTreeNode;
   netWorthData: Array<DateAndBalance>;
+  /** Posted accounts omitted because they sit outside the entry file's roots. */
+  unrootedAccounts?: Maybe<Array<Scalars['String']['output']>>;
 };
 
 export type BcioOptions = {
@@ -253,9 +266,11 @@ export enum BillingSource {
 /** Booking method for the account */
 export enum BookingMethod {
   Fifo = 'FIFO',
+  Hifo = 'HIFO',
   Lifo = 'LIFO',
   None = 'NONE',
-  Strict = 'STRICT'
+  Strict = 'STRICT',
+  StrictWithSize = 'STRICT_WITH_SIZE'
 }
 
 /** Budget recurrence interval */
@@ -280,9 +295,12 @@ export type CategorySuggestion = {
   __typename?: 'CategorySuggestion';
   confidence: Scalars['Float']['output'];
   reasoning?: Maybe<Scalars['String']['output']>;
+  /** The row's position: in the transactions sent, or for a Bank Sync suggestion in the staged rows the server read, newest first. */
   rowIndex: Scalars['Int']['output'];
   source: Scalars['String']['output'];
   targetAccount: Scalars['String']['output'];
+  /** For a Bank Sync suggestion, the staged row's Plaid `transactionId`, the id the import takes; pair suggestions with rows by it, since the staging queue can change between reads. Null for a Smart Import suggestion, whose rows the caller sent. */
+  transactionId?: Maybe<Scalars['String']['output']>;
 };
 
 export type ChartItemV2 = {
@@ -580,6 +598,8 @@ export type DenyCliAuthSessionResponse = {
 
 export type DeploymentInfoResponse = {
   __typename?: 'DeploymentInfoResponse';
+  /** The OIDC provider's name for the sign-in button, or null when OIDC sign-in is off. */
+  oidcProviderName?: Maybe<Scalars['String']['output']>;
   /** True on a deployment its operator runs for their own users (SELF_HOST). The sign-in and sign-up pages read it to drop what only makes sense on the hosted service. */
   selfHost: Scalars['Boolean']['output'];
   /** Whether signUp would be accepted. False only on a self-hosted deployment that already has an account; the sign-up page is not offered then. */
@@ -620,6 +640,8 @@ export type EntryContext = {
   __typename?: 'EntryContext';
   balances_after?: Maybe<Scalars['JSONObject']['output']>;
   balances_before?: Maybe<Scalars['JSONObject']['output']>;
+  /** The repository path of the file when this entry is a document the `option "documents"` folder supplied. It has no line in the ledger, so `slice` and `sha256sum` are empty and it can't be edited or deleted as text: updateLedgerEntrySourceSlice and deleteLedgerEntrySourceSlice refuse it. Rename, move or delete the file instead. */
+  document_file?: Maybe<Scalars['String']['output']>;
   entry: Scalars['JSONObject']['output'];
   /** The entry hash of the source entry when this entry is a copy a plugin or a pad generated from it (amortize_over, forecast, padding). A copy shares its source's text and checksum, so editing or deleting it changes the source and every other copy. */
   generated_from?: Maybe<Scalars['String']['output']>;
@@ -734,6 +756,8 @@ export type GainsData = {
   __typename?: 'GainsData';
   rows: Array<GainsRow>;
   totals: Scalars['JSONObject']['output'];
+  /** Lot reductions without a price that the same transaction does not offset with the same commodity (a split or an own-account transfer does): sales the rows and totals leave out because no proceeds were stated. Adding @ PRICE to the posting reports one as a sale. */
+  unpricedReductions: Array<GainsUnpricedReduction>;
 };
 
 export type GainsRow = {
@@ -744,10 +768,27 @@ export type GainsRow = {
   commodity: Scalars['String']['output'];
   gain: HoldingsMoney;
   heldDays?: Maybe<Scalars['Float']['output']>;
+  /** The lot's label ({100 USD, "grant-1"}), null without one; it tells apart lots with the same cost and date, such as two grants vested on one day. */
+  label?: Maybe<Scalars['String']['output']>;
   longHeld?: Maybe<Scalars['Boolean']['output']>;
   proceeds: HoldingsMoney;
   quantity: HoldingsMoney;
   sold: Scalars['String']['output'];
+};
+
+export type GainsUnpricedReduction = {
+  __typename?: 'GainsUnpricedReduction';
+  account: Scalars['String']['output'];
+  acquired?: Maybe<Scalars['String']['output']>;
+  commodity: Scalars['String']['output'];
+  /** The lot's booked cost per unit. */
+  cost: HoldingsMoney;
+  date: Scalars['String']['output'];
+  /** The reducing transaction's entry hash; getEntryContext returns its file, line and text. */
+  entryHash: Scalars['String']['output'];
+  /** The lot's label ({100 USD, "grant-1"}), null without one; it tells apart lots with the same cost and date, such as two grants vested on one day. */
+  label?: Maybe<Scalars['String']['output']>;
+  quantity: HoldingsMoney;
 };
 
 export type GetCliAuthRequestResponse = {
@@ -807,6 +848,8 @@ export type IncomeStatementData = {
   incomeData: Array<DateAndBalanceWithAccountBalance>;
   incomeHierarchyData: SerializableTreeNode;
   netProfitData: Array<DateAndBalance>;
+  /** Posted accounts omitted because they sit outside the entry file's roots. */
+  unrootedAccounts?: Maybe<Array<Scalars['String']['output']>>;
 };
 
 export type InsertReceiptResult = {
@@ -906,10 +949,11 @@ export type JournalQueryInput = {
   account?: InputMaybe<Scalars['String']['input']>;
   /** Custom-directive subtype filter: narrows custom directives only — other families pass through. Combine with directiveTypes to restrict the families returned. */
   customSubtypes?: InputMaybe<Array<Scalars['String']['input']>>;
+  /** Directive kinds to include, e.g. ["Transaction"]: any of Transaction, Balance, Commodity, Close, Custom, Document, Event, Note, Open, Pad, Price, Query, in any case. Omitted, every kind is returned. */
   directiveTypes?: InputMaybe<Array<Scalars['String']['input']>>;
   /** Document subtype filter: narrows documents only — other directive families pass through. Combine with directiveTypes to restrict the families returned. */
   documentSubtypes?: InputMaybe<Array<Scalars['String']['input']>>;
-  /** Fava advanced-filter expression. `#tag` and `^link` match exactly; bare or "quoted" words match narration/payee (transactions) or comment (notes); `field:value` looks up `account` (posting accounts included), `tag`, `link`, `payee`, `narration`, `date`, or entry metadata; `field>100` compares amounts and bare `>100` matches posting units; both compare the absolute value, so thresholds are non-negative (`<0` matches nothing); `any(...)`/`all(...)` scope a test to postings; `-` negates, `,` is OR, juxtaposition is AND, parentheses group. Quote values holding a colon, a space, or a leading digit — `account:"Assets:Bank:Checking"`, `date:"2026"` — there are no escape sequences. */
+  /** Fava filter. `#tag`/`^link` match exactly. Words match transaction narration/payee or note comments. `field:value` searches `account` (including postings), `tag`, `link`, `payee`, `narration`, `date`, `filename`, `lineno`, or entry metadata. Source filenames are ledger-relative. Line numbers start at 1 and match as text. Words and values are case-insensitive regular expressions that match a substring, and a backslash makes `. * + ? ( ) [ ] { } | ^ $ \` literal (`payee:"SQ \*COFFEE"`). Use `^…$` to match the whole text. `field>100` compares amounts and `>100` posting units by magnitude. `<0` matches nothing. `any(...)`/`all(...)` test postings (`any(lineno:"^12")`). Put tags, links and words outside (`#trip any(account:Food)`). `-` negates, `,` is OR, spaces are AND, parentheses group. Quote values starting with a digit or containing anything beyond letters, digits, `_` and `-` (`account:"Assets:Bank"`, `"AT&T"`, `date:"2026"`). Use a quote mark the value does not contain. */
   filter?: InputMaybe<Scalars['String']['input']>;
   /** Attach each entry's source as {path, lineno, text, sha256sum}: the text and checksum entry context returns, ready for the entry-source update and deletes. null where an entry has no editable source (a plugin's or a pad's copy, a managed price line). At most 200 entries per page with it. */
   includeSource?: InputMaybe<Scalars['Boolean']['input']>;
@@ -917,7 +961,7 @@ export type JournalQueryInput = {
   include_source?: InputMaybe<Scalars['Boolean']['input']>;
   limit?: InputMaybe<Scalars['Float']['input']>;
   offset?: InputMaybe<Scalars['Float']['input']>;
-  /** Fava time expression, e.g. 2026-08. Pre-window `open` directives are preserved as context and counted in total. */
+  /** Fava time expression, e.g. 2026-08. Pre-window `open` directives are preserved as context and counted in total. Relative words (day, week, month, quarter, year, fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it. For the user's own period, pass explicit dates: 2026-12, 2026-12-04, 2026-11-01 - 2026-11-30. */
   time?: InputMaybe<Scalars['String']['input']>;
   /** Transaction flag filter: narrows transactions only — other directive families pass through. Combine with directiveTypes to restrict the families returned. */
   transactionSubtypes?: InputMaybe<Array<Scalars['String']['input']>>;
@@ -980,12 +1024,16 @@ export type LedgerAccountItem = {
   balance?: Maybe<Scalars['JSONObject']['output']>;
   closeEntryHash?: Maybe<Scalars['String']['output']>;
   closedAt?: Maybe<Scalars['String']['output']>;
+  /** The currencies the account's open directive allows, in its order; empty when the directive names none, and the account takes any currency. */
+  currencies: Array<Scalars['String']['output']>;
   /** Postings on this account — not a directive count */
   entryCount: Scalars['Float']['output'];
   entryHash: Scalars['String']['output'];
   /** Metadata declared on the account's open directive */
   meta?: Maybe<Scalars['JSONObject']['output']>;
   openedAt: Scalars['String']['output'];
+  /** Loaded directives naming this account, excluding its open and close. Null when the ledger service cannot supply the count. */
+  referenceCount?: Maybe<Scalars['Float']['output']>;
 };
 
 export type LedgerAmountInput = {
@@ -1155,7 +1203,7 @@ export type LedgerNoteInput = {
 
 export type LedgerOpenInput = {
   account: Scalars['String']['input'];
-  /** Booking method for the account */
+  /** Booking method for the account: STRICT, STRICT_WITH_SIZE, NONE, FIFO, LIFO or HIFO. AVERAGE is refused: beancount cannot reduce a position booked that way */
   booking?: InputMaybe<BookingMethod>;
   /** Valid currencies for the account; omit for a bare open line */
   currencies?: InputMaybe<Array<Scalars['String']['input']>>;
@@ -1241,7 +1289,7 @@ export type LedgerPriceInput = {
 };
 
 export type LedgerSetupAccountInput = {
-  /** Decimal amount; required when openingState is KNOWN. */
+  /** Required with openingState known, refused otherwise: the account's own opening posting; unsigned on a liability means owed. Its balance assertion on historyStart counts the accounts under it, so a parent asserts its amount plus theirs. */
   amount?: InputMaybe<Scalars['String']['input']>;
   currency?: InputMaybe<Scalars['String']['input']>;
   name: Scalars['String']['input'];
@@ -1252,6 +1300,7 @@ export type LedgerSetupInput = {
   accounts?: InputMaybe<Array<LedgerSetupAccountInput>>;
   /** Per optional question: enabled, declined, or deferred, keyed by question id. */
   capabilities?: InputMaybe<Scalars['JSONObject']['input']>;
+  /** First day of the books, YYYY-MM-DD: every account opens on it. Omitted, it is the server's UTC date, which can be the user's tomorrow, so an entry dated their today fails as using an inactive account. Pass the user's local date. */
   historyStart?: InputMaybe<Scalars['String']['input']>;
   /** Account groups added to a PERSONAL ledger, each at most once. Refused with any other preset. */
   modules?: InputMaybe<Array<LedgerSetupModuleInput>>;
@@ -1464,6 +1513,8 @@ export type Mutation = {
   createLedger: Ledger;
   /** Create a new file in a specific ledger */
   createLedgerFile: LedgerFileContent;
+  /** A short-lived URL that links the configured OIDC provider to the signed-in account. Open it in the browser. */
+  createOidcLinkUrl: Scalars['String']['output'];
   createOneTimeToken: CreateOneTimeTokenResponse;
   /** Create a Plaid Link token for connecting bank accounts */
   createPlaidLinkToken: PlaidLinkToken;
@@ -1503,7 +1554,7 @@ export type Mutation = {
   leaveLedger: DeleteCollaboratorResponse;
   /** Logout user, revoke JWT token and clear httpOnly cookie */
   logout: LogoutResponse;
-  /** Move entries into another ledger file in one commit: each entry's source text leaves its file and is appended to toPath in ledger order. An entry inside its file's pushtag or pushmeta scope keeps that scope's tags and metadata, written onto the entry, so its hash stays but its text and sha256sum change; any other entry's text moves unchanged. listLedgerEntries with include_source returns each entry's hash and sha256sum. Refused, writing nothing: a toPath the ledger does not load unless includeFrom is given, a stale sha256sum (CONFLICT), an entry already in toPath, and a move that adds a bean-check error (VALIDATION_FAILED, unless allowInvalid). dryRun previews without committing: each moved entry's text and file. revertLedgerCommit undoes the commit. */
+  /** Move entries into another ledger file in one commit: each entry's source text leaves its file and is appended to toPath in ledger order. An entry inside its file's pushtag or pushmeta scope keeps that scope's tags and metadata, written onto the entry, so its hash stays but its text and sha256sum change. A document's relative filename is rewritten for toPath's folder, so movedHashes gives its new hash. listLedgerEntries with include_source returns each hash and sha256sum. Refused, writing nothing: a toPath the ledger does not load unless includeFrom is given, a stale sha256sum (CONFLICT), an entry already in toPath, and a move that adds a bean-check error (VALIDATION_FAILED, unless allowInvalid). dryRun previews without committing: each moved entry's text and file. revertLedgerCommit undoes the commit. */
   moveLedgerEntrySources: MoveEntrySourcesResponse;
   /** Parse an uploaded file (multimodal support for PDF/images/any format) into structured transactions. File must be uploaded to S3 first. */
   parseFile: FileParseResult;
@@ -1518,7 +1569,7 @@ export type Mutation = {
   /** Refresh authentication token - issues a new token and revokes the current one */
   refreshToken: TokenAuthResponse;
   rejectPullRequest: PullRequestResult;
-  /** Rename an account and every account under it across the ledger's loaded files in one commit: account tokens outside strings and comments, whole names only. Bank mappings move with it. Refused for an invalid name, another root, or a name the ledger already uses; new bean-check errors refuse the commit unless allowInvalid. dryRun previews without committing: the changed lines and bank mappings. revertLedgerCommit undoes the commit. */
+  /** Rename an account and every account under it across the ledger's loaded files in one commit: account tokens outside strings and comments, whole names only, and the value of each account_current_* or account_previous_* option whose equity leaf names one of them. Its folders under each option "documents" root move in the same commit, each document line naming a moved file is rewritten to its new path, and bank mappings move with it. Refused for an invalid name, another root, a name the ledger already uses, a name such an option cannot hold, or a documents folder of the new name that already holds files; new bean-check errors refuse the commit unless allowInvalid. dryRun previews without committing: the changed lines, moved documents and bank mappings. revertLedgerCommit undoes the commit. */
   renameLedgerAccount: RenameLedgerAccountResponse;
   /** Rename a file in a specific ledger */
   renameLedgerFile: RenameLedgerFileResponse;
@@ -1528,7 +1579,7 @@ export type Mutation = {
   resetPassword: ResetPasswordResponse;
   /** Resumes your subscription. Requires a full signed-in session. */
   resumeSubscription: SubscriptionActionResult;
-  /** Undo one commit of a specific ledger as a new commit; refused when a later commit changed any file it touched */
+  /** Undo one commit of a specific ledger as a new commit; refused when a later commit changed any file it touched. Reverting a renameLedgerAccount commit also moves back the bank mappings it moved. */
   revertLedgerCommit: RevertLedgerCommitResponse;
   /** Revoke an API key, effective on its next use */
   revokeApiKey: ApiKeyType;
@@ -1548,6 +1599,8 @@ export type Mutation = {
   syncPlaidTransactions: PlaidSyncResult;
   /** Unfollow a user */
   unfollowUser: FollowUserResponse;
+  /** Stop signing in to this account through the configured OIDC provider. Needs a password on the account. */
+  unlinkOidc: Scalars['Boolean']['output'];
   /** Unlink a Plaid Item (remove from Plaid and delete from database) */
   unlinkPlaidItem: Scalars['Boolean']['output'];
   /** Unstar a specific ledger */
@@ -1674,6 +1727,11 @@ export type MutationCreateLedgerFileArgs = {
   ledgerId: Scalars['String']['input'];
   message?: InputMaybe<Scalars['String']['input']>;
   path: Scalars['String']['input'];
+};
+
+
+export type MutationCreateOidcLinkUrlArgs = {
+  next?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -1892,6 +1950,7 @@ export type MutationResumeSubscriptionArgs = {
 
 
 export type MutationRevertLedgerCommitArgs = {
+  description?: InputMaybe<Scalars['String']['input']>;
   dryRun?: InputMaybe<Scalars['Boolean']['input']>;
   dry_run?: InputMaybe<Scalars['Boolean']['input']>;
   ledgerId: Scalars['String']['input'];
@@ -2262,11 +2321,12 @@ export type PlaidTransactionType = {
 
 export type PlaintextJournalQueryInput = {
   account?: InputMaybe<Scalars['String']['input']>;
-  /** Fava advanced-filter expression. `#tag` and `^link` match exactly; bare or "quoted" words match narration/payee (transactions) or comment (notes); `field:value` looks up `account` (posting accounts included), `tag`, `link`, `payee`, `narration`, `date`, or entry metadata; `field>100` compares amounts and bare `>100` matches posting units; both compare the absolute value, so thresholds are non-negative (`<0` matches nothing); `any(...)`/`all(...)` scope a test to postings; `-` negates, `,` is OR, juxtaposition is AND, parentheses group. Quote values holding a colon, a space, or a leading digit — `account:"Assets:Bank:Checking"`, `date:"2026"` — there are no escape sequences. */
+  /** Fava filter. `#tag`/`^link` match exactly. Words match transaction narration/payee or note comments. `field:value` searches `account` (including postings), `tag`, `link`, `payee`, `narration`, `date`, `filename`, `lineno`, or entry metadata. Source filenames are ledger-relative. Line numbers start at 1 and match as text. Words and values are case-insensitive regular expressions that match a substring, and a backslash makes `. * + ? ( ) [ ] { } | ^ $ \` literal (`payee:"SQ \*COFFEE"`). Use `^…$` to match the whole text. `field>100` compares amounts and `>100` posting units by magnitude. `<0` matches nothing. `any(...)`/`all(...)` test postings (`any(lineno:"^12")`). Put tags, links and words outside (`#trip any(account:Food)`). `-` negates, `,` is OR, spaces are AND, parentheses group. Quote values starting with a digit or containing anything beyond letters, digits, `_` and `-` (`account:"Assets:Bank"`, `"AT&T"`, `date:"2026"`). Use a quote mark the value does not contain. */
   filter?: InputMaybe<Scalars['String']['input']>;
   /** Entries per page, 1 to 1000; omitted, every entry. */
   limit?: InputMaybe<Scalars['Int']['input']>;
   offset?: InputMaybe<Scalars['Int']['input']>;
+  /** Fava time expression. Relative words (day, week, month, quarter, year, fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it. For the user's own period, pass explicit dates: 2026-12, 2026-12-04, 2026-11-01 - 2026-11-30. */
   time?: InputMaybe<Scalars['String']['input']>;
 };
 
@@ -2505,10 +2565,12 @@ export type Query = {
   getLedgerAttributes: LedgerAttributes;
   /** Get the balance sheet of a specific ledger, including report-only current earnings in equity and its interval series under the configured account names */
   getLedgerBalanceSheet: BalanceSheetData;
+  /** Get the beancount.io options of a ledger: the default file and the file each directive type is routed to, plus receipt storage */
+  getLedgerBcioOptions: BcioOptions;
   /** Get the realized capital gains of a specific ledger */
   getLedgerCapitalGains: GainsData;
   getLedgerCollaboratorPermission: LedgerCollaborator;
-  /** Get the commodities of a specific ledger */
+  /** Get the commodity pairs of a specific ledger and their prices, optionally only the prices inside a time window */
   getLedgerCommodities: Array<CommodityPairWithPrices>;
   /** Get the currencies of a specific ledger */
   getLedgerCurrencies: Array<Scalars['String']['output']>;
@@ -2524,6 +2586,8 @@ export type Query = {
   getLedgerErrors: Array<BeancountError>;
   /** Export events from a specific ledger with optional filtering */
   getLedgerEvents: Array<Event>;
+  /** Get the effective Fava options of a ledger: fiscal year end, conversion currencies, upcoming-events horizon, display settings, and the other `fava-option` values, defaults included */
+  getLedgerFavaOptions: FavaOptions;
   /** Get the content of a specific ledger file */
   getLedgerFile?: Maybe<LedgerFileContent>;
   /** Get the holdings of a specific ledger */
@@ -2551,7 +2615,7 @@ export type Query = {
   getLedgerPayeeTransactions?: Maybe<Transaction>;
   /** Get the payees of a specific ledger */
   getLedgerPayees: Array<Scalars['String']['output']>;
-  /** Get plaintext journal in beancount format. The text holds the ledger's transactions, balance assertions and pads only, with no open, close, commodity, price, event, note, document or custom directives, so it is not a copy of the ledger: read the ledger's source files or its archive for that. */
+  /** Get plaintext journal in beancount format. The text holds the ledger's transactions, balance assertions and pads only, under a header of the options that decide how they balance and book and the open directive of each account that names a booking method; it has no other open, close, commodity, price, event, note, document or custom directives, so it is not a copy of the ledger: read the ledger's source files or its archive for that. */
   getLedgerPlaintextJournal: PlaintextJournalResponse;
   /** Count postings per account over the filtered Statistics report stream */
   getLedgerPostingsPerAccount: Array<PostingsPerAccount>;
@@ -2576,7 +2640,7 @@ export type Query = {
   /** Get a specific public key by ID */
   getPublicKey?: Maybe<PublicKey>;
   getPullRequestDetails: PullRequestDetails;
-  /** Get unsynced transactions for a Plaid account, or for the whole ledger when accountId is omitted. Pass limit (at most 100) and page to read them in pages; omit limit for every row. */
+  /** Get unsynced transactions for a Plaid account, or for the whole ledger when accountId is omitted. Pass limit (at most 100) and page to read them in pages (page alone reads pages of 30); omit both for every row. */
   getUnsyncedPlaidTransactions: Array<PlaidTransactionType>;
   getUserByExactMatch: Array<SearchUser>;
   /** Get user's followers */
@@ -2604,13 +2668,15 @@ export type Query = {
   listPublicKeys: Array<PublicKey>;
   /** List all user owned ledgers for the current user */
   listUserOwnedLedgers: Array<Ledger>;
+  /** Whether the signed-in account can sign in through the configured OIDC provider. */
+  oidcLinked: Scalars['Boolean']['output'];
   /** Preview a ledger setup (ADR026) without creating anything: the files, account list, and validation result the specification would produce. */
   previewLedgerSetup: LedgerSetupPreview;
   /** Previews switching your plan to a price: the kind of change, when it takes effect, and what is charged today. Requires a full signed-in session. */
   previewPlanChange: PlanChangePreview;
-  /** Execute a shell query on a ledger. The query travels in a POST body end to end, so long queries have no URL-length ceiling, up to 262144 bytes. */
+  /** Execute a shell query on a ledger. The query travels in a POST body end to end, so long queries have no URL-length ceiling, up to 262144 bytes. today() is the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it; for the user's date, write it as a literal such as 2026-12-04. */
   queryShell?: Maybe<QueryResult>;
-  /** Execute a shell query on a ledger and return plain text output. The query travels in a POST body end to end, so long queries have no URL-length ceiling, up to 262144 bytes. */
+  /** Execute a shell query on a ledger and return plain text output. The query travels in a POST body end to end, so long queries have no URL-length ceiling, up to 262144 bytes. today() is the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it; for the user's date, write it as a literal such as 2026-12-04. */
   queryShellText?: Maybe<QueryShellTextResult>;
   /** Search for ledgers/repositories */
   searchLedgers: Array<Ledger>;
@@ -2618,11 +2684,11 @@ export type Query = {
   storeBillingIdentity: StoreBillingIdentity;
   /** Returns your subscription status. Requires a full signed-in session or the Beancount app. */
   subscriptionStatus: CustomerSubscriptionStatus;
-  /** Suggest Beancount account mappings for a Plaid Item's unmapped accounts using AI. Requires ledger-content read, bank-connection read, and AI-use authority. */
+  /** Suggest Beancount account mappings for a Plaid Item's unmapped accounts using AI. Counts against the plan's AI allowance; a spent allowance is refused with RESOURCE_LIMIT_REACHED. Requires ledger-content read, bank-connection read, and AI-use authority. */
   suggestPlaidAccountMapping: Array<PlaidAccountMappingSuggestion>;
-  /** Suggest target accounts for unsynced Plaid transactions using AI, for one account or the whole ledger when accountId is omitted. Requires ledger-content read, bank-connection read, and AI-use authority. */
+  /** Suggest target accounts for unsynced Plaid transactions using AI, for one account or the whole ledger when accountId is omitted. Each suggestion names its row's `transactionId`. Counts against the plan's AI allowance; a spent allowance is refused with RESOURCE_LIMIT_REACHED. Requires ledger-content read, bank-connection read, and AI-use authority. */
   suggestPlaidTransactionCategories: Array<CategorySuggestion>;
-  /** Suggest transaction categories based on payee, description, and transaction history */
+  /** Suggest transaction categories based on payee, description, and transaction history. At least 1 and at most 500 transactions per call; split a larger import into several calls. */
   suggestTransactionCategories: Array<CategorySuggestion>;
   /** get the user */
   userProfile?: Maybe<UserProfileResponse>;
@@ -2746,6 +2812,11 @@ export type QueryGetLedgerBalanceSheetArgs = {
 };
 
 
+export type QueryGetLedgerBcioOptionsArgs = {
+  ledgerId: Scalars['String']['input'];
+};
+
+
 export type QueryGetLedgerCapitalGainsArgs = {
   account?: InputMaybe<Scalars['String']['input']>;
   fromDate?: InputMaybe<Scalars['String']['input']>;
@@ -2763,6 +2834,7 @@ export type QueryGetLedgerCollaboratorPermissionArgs = {
 
 export type QueryGetLedgerCommoditiesArgs = {
   ledgerId: Scalars['String']['input'];
+  time?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -2810,6 +2882,11 @@ export type QueryGetLedgerEventsArgs = {
   filter?: InputMaybe<Scalars['String']['input']>;
   ledgerId: Scalars['String']['input'];
   time?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type QueryGetLedgerFavaOptionsArgs = {
+  ledgerId: Scalars['String']['input'];
 };
 
 
@@ -3217,10 +3294,19 @@ export type ReceiptPostingInput = {
   amountNumber: Scalars['String']['input'];
 };
 
+export type RegisterAssertion = {
+  __typename?: 'RegisterAssertion';
+  account: Scalars['String']['output'];
+  currency: Scalars['String']['output'];
+  number: Scalars['String']['output'];
+};
+
 export type RegisterCost = {
   __typename?: 'RegisterCost';
   currency: Scalars['String']['output'];
   date: Scalars['String']['output'];
+  /** The lot's label ({100 USD, "grant-1"}), null without one; it tells apart lots with the same cost and date, such as two grants vested on one day. */
+  label?: Maybe<Scalars['String']['output']>;
   number: Scalars['String']['output'];
 };
 
@@ -3239,9 +3325,13 @@ export type RegisterPosting = {
 
 export type RegisterRow = {
   __typename?: 'RegisterRow';
+  /** A balance row's asserted account and amount; the row moves nothing, so it has no postings. Null on transaction rows. */
+  asserted?: Maybe<RegisterAssertion>;
   balance: Scalars['JSONObject']['output'];
   change: Scalars['JSONObject']['output'];
   date: Scalars['String']['output'];
+  /** A failed balance assertion's accumulated minus asserted amount; null when the check passed and on transaction rows. */
+  difference?: Maybe<HoldingsMoney>;
   entry: Scalars['String']['output'];
   narration?: Maybe<Scalars['String']['output']>;
   payee?: Maybe<Scalars['String']['output']>;
@@ -3257,6 +3347,8 @@ export type RenameLedgerAccountResponse = {
   checked?: Maybe<Scalars['Boolean']['output']>;
   /** The sha of the commit this write made; absent on a preview or a read. */
   commit?: Maybe<Scalars['String']['output']>;
+  /** Each file moved from a renamed account's folder under an option "documents" root to the same place under the new name's folder, so its statements stay documents of the account. A document line that names it is rewritten to its new path and listed in files. */
+  documents: Array<AccountRenameDocument>;
   dryRun: Scalars['Boolean']['output'];
   errorsAfter: Scalars['Float']['output'];
   errorsBefore: Scalars['Float']['output'];
@@ -3337,6 +3429,8 @@ export type ResetPasswordResponse = {
 
 export type RevertLedgerCommitResponse = {
   __typename?: 'RevertLedgerCommitResponse';
+  /** Bank mappings moved back, when the commit renamed an account (renameAccount); empty otherwise. */
+  bankMappings: Array<AccountRenameBankMapping>;
   checkError?: Maybe<Scalars['String']['output']>;
   /** Present, as false, when bean-check could not run, so the other fields say nothing; checkError says why. */
   checked?: Maybe<Scalars['Boolean']['output']>;
@@ -3574,9 +3668,11 @@ export type TokenAuthResponse = {
 export type Transaction = {
   __typename?: 'Transaction';
   date: Scalars['String']['output'];
+  links?: Maybe<Array<Scalars['String']['output']>>;
   narration?: Maybe<Scalars['String']['output']>;
   payee?: Maybe<Scalars['String']['output']>;
   postings: Array<Posting>;
+  tags?: Maybe<Array<Scalars['String']['output']>>;
 };
 
 export type TransactionToCategorizeInput = {
@@ -3594,6 +3690,12 @@ export type TrialBalanceData = {
   expensesHierarchyData: SerializableTreeNode;
   incomeHierarchyData: SerializableTreeNode;
   liabilitiesHierarchyData: SerializableTreeNode;
+  /** Trees for posted accounts outside the entry file's five roots, sorted by root. */
+  otherHierarchyData?: Maybe<Array<SerializableTreeNode>>;
+  /** The rest of what the roots leave unbalanced, negated per currency. It is the rounding Beancount's tolerance accepted in transactions no price weighs (two 3.333 USD legs against -6.67 USD leave 0.004 USD), valued like the roots. With a time filter it starts at the period's first day, since the opening balances net earlier transactions. {} when there is none. Null whenever valuationAdjustment is. */
+  roundingResidual?: Maybe<Scalars['JSONObject']['output']>;
+  /** What valuing leaves the roots unbalanced by, negated per currency (a holding's unrealized gain, a currency's translation, at cost a priced exchange's conversion). All roots plus this and roundingResidual sum to zero. {} when there is none. The equity tree leaves the time filter's conversion booking to it. Null under units and units_by_cost, with ledger errors, and while a root holds a commodity the conversion could not value. */
+  valuationAdjustment?: Maybe<Scalars['JSONObject']['output']>;
 };
 
 export type UpdateSourceSliceInput = {

@@ -28,13 +28,16 @@ input AccountJournalQueryInput {
   Custom-directive subtype filter: narrows custom directives only — other families pass through. Combine with directiveTypes to restrict the families returned.
   """
   customSubtypes: [String!]
+  """
+  Directive kinds to include, e.g. ["Transaction"]: any of Transaction, Balance, Commodity, Close, Custom, Document, Event, Note, Open, Pad, Price, Query, in any case. Omitted, every kind is returned.
+  """
   directiveTypes: [String!]
   """
   Document subtype filter: narrows documents only — other directive families pass through. Combine with directiveTypes to restrict the families returned.
   """
   documentSubtypes: [String!]
   """
-  Fava advanced-filter expression. `#tag` and `^link` match exactly; bare or "quoted" words match narration/payee (transactions) or comment (notes); `field:value` looks up `account` (posting accounts included), `tag`, `link`, `payee`, `narration`, `date`, or entry metadata; `field>100` compares amounts and bare `>100` matches posting units; both compare the absolute value, so thresholds are non-negative (`<0` matches nothing); `any(...)`/`all(...)` scope a test to postings; `-` negates, `,` is OR, juxtaposition is AND, parentheses group. Quote values holding a colon, a space, or a leading digit — `account:"Assets:Bank:Checking"`, `date:"2026"` — there are no escape sequences.
+  Fava filter. `#tag`/`^link` match exactly. Words match transaction narration/payee or note comments. `field:value` searches `account` (including postings), `tag`, `link`, `payee`, `narration`, `date`, `filename`, `lineno`, or entry metadata. Source filenames are ledger-relative. Line numbers start at 1 and match as text. Words and values are case-insensitive regular expressions that match a substring, and a backslash makes `. * + ? ( ) [ ] { } | ^ $ \` literal (`payee:"SQ \*COFFEE"`). Use `^…$` to match the whole text. `field>100` compares amounts and `>100` posting units by magnitude. `<0` matches nothing. `any(...)`/`all(...)` test postings (`any(lineno:"^12")`). Put tags, links and words outside (`#trip any(account:Food)`). `-` negates, `,` is OR, spaces are AND, parentheses group. Quote values starting with a digit or containing anything beyond letters, digits, `_` and `-` (`account:"Assets:Bank"`, `"AT&T"`, `date:"2026"`). Use a quote mark the value does not contain.
   """
   filter: String
   """
@@ -46,7 +49,7 @@ input AccountJournalQueryInput {
   limit: Float = 20
   offset: Float = 0
   """
-  Fava time expression, e.g. 2026-08. Pre-window `open` directives are preserved as context and counted in total.
+  Fava time expression, e.g. 2026-08. Pre-window `open` directives are preserved as context and counted in total. Relative words (day, week, month, quarter, year, fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it. For the user's own period, pass explicit dates: 2026-12, 2026-12-04, 2026-11-01 - 2026-11-30.
   """
   time: String
   """
@@ -69,6 +72,10 @@ type AccountLastEntry {
   account: String!
   balance: JSONObject
   date: String
+  """
+  The hash of the account's last entry; getLedgerEntryContext returns that entry.
+  """
+  entryHash: String
 }
 
 type AccountRenameBankMapping {
@@ -78,6 +85,13 @@ type AccountRenameBankMapping {
   to: String!
   """False on a preview, and when the update after the commit failed."""
   updated: Boolean!
+}
+
+type AccountRenameDocument {
+  """The file's path before the rename."""
+  from: String!
+  """Its path under the new name's folder."""
+  to: String!
 }
 
 type AccountRenameFile {
@@ -210,6 +224,10 @@ type BalanceSheetData {
   liabilitiesData: [DateAndBalance!]!
   liabilitiesHierarchyData: SerializableTreeNode!
   netWorthData: [DateAndBalance!]!
+  """
+  Posted accounts omitted because they sit outside the entry file's roots.
+  """
+  unrootedAccounts: [String!]
 }
 
 type BcioOptions {
@@ -255,9 +273,11 @@ enum BillingSource {
 """Booking method for the account"""
 enum BookingMethod {
   FIFO
+  HIFO
   LIFO
   NONE
   STRICT
+  STRICT_WITH_SIZE
 }
 
 """Budget recurrence interval"""
@@ -281,9 +301,16 @@ enum CancellationReason {
 type CategorySuggestion {
   confidence: Float!
   reasoning: String
+  """
+  The row's position: in the transactions sent, or for a Bank Sync suggestion in the staged rows the server read, newest first.
+  """
   rowIndex: Int!
   source: String!
   targetAccount: String!
+  """
+  For a Bank Sync suggestion, the staged row's Plaid `transactionId`, the id the import takes; pair suggestions with rows by it, since the staging queue can change between reads. Null for a Smart Import suggestion, whose rows the caller sent.
+  """
+  transactionId: String
 }
 
 type ChartItemV2 {
@@ -586,6 +613,10 @@ type DenyCliAuthSessionResponse {
 
 type DeploymentInfoResponse {
   """
+  The OIDC provider's name for the sign-in button, or null when OIDC sign-in is off.
+  """
+  oidcProviderName: String
+  """
   True on a deployment its operator runs for their own users (SELF_HOST). The sign-in and sign-up pages read it to drop what only makes sense on the hosted service.
   """
   selfHost: Boolean!
@@ -624,6 +655,10 @@ type EntriesByType {
 type EntryContext {
   balances_after: JSONObject
   balances_before: JSONObject
+  """
+  The repository path of the file when this entry is a document the `option "documents"` folder supplied. It has no line in the ledger, so `slice` and `sha256sum` are empty and it can't be edited or deleted as text: updateLedgerEntrySourceSlice and deleteLedgerEntrySourceSlice refuse it. Rename, move or delete the file instead.
+  """
+  document_file: String
   entry: JSONObject!
   """
   The entry hash of the source entry when this entry is a copy a plugin or a pad generated from it (amortize_over, forecast, padding). A copy shares its source's text and checksum, so editing or deleting it changes the source and every other copy.
@@ -732,6 +767,10 @@ type FollowUserResponse {
 type GainsData {
   rows: [GainsRow!]!
   totals: JSONObject!
+  """
+  Lot reductions without a price that the same transaction does not offset with the same commodity (a split or an own-account transfer does): sales the rows and totals leave out because no proceeds were stated. Adding @ PRICE to the posting reports one as a sale.
+  """
+  unpricedReductions: [GainsUnpricedReduction!]!
 }
 
 type GainsRow {
@@ -741,10 +780,32 @@ type GainsRow {
   commodity: String!
   gain: HoldingsMoney!
   heldDays: Float
+  """
+  The lot's label ({100 USD, "grant-1"}), null without one; it tells apart lots with the same cost and date, such as two grants vested on one day.
+  """
+  label: String
   longHeld: Boolean
   proceeds: HoldingsMoney!
   quantity: HoldingsMoney!
   sold: String!
+}
+
+type GainsUnpricedReduction {
+  account: String!
+  acquired: String
+  commodity: String!
+  """The lot's booked cost per unit."""
+  cost: HoldingsMoney!
+  date: String!
+  """
+  The reducing transaction's entry hash; getEntryContext returns its file, line and text.
+  """
+  entryHash: String!
+  """
+  The lot's label ({100 USD, "grant-1"}), null without one; it tells apart lots with the same cost and date, such as two grants vested on one day.
+  """
+  label: String
+  quantity: HoldingsMoney!
 }
 
 type GetCliAuthRequestResponse {
@@ -799,6 +860,10 @@ type IncomeStatementData {
   incomeData: [DateAndBalanceWithAccountBalance!]!
   incomeHierarchyData: SerializableTreeNode!
   netProfitData: [DateAndBalance!]!
+  """
+  Posted accounts omitted because they sit outside the entry file's roots.
+  """
+  unrootedAccounts: [String!]
 }
 
 type InsertReceiptResult {
@@ -910,13 +975,16 @@ input JournalQueryInput {
   Custom-directive subtype filter: narrows custom directives only — other families pass through. Combine with directiveTypes to restrict the families returned.
   """
   customSubtypes: [String!]
+  """
+  Directive kinds to include, e.g. ["Transaction"]: any of Transaction, Balance, Commodity, Close, Custom, Document, Event, Note, Open, Pad, Price, Query, in any case. Omitted, every kind is returned.
+  """
   directiveTypes: [String!]
   """
   Document subtype filter: narrows documents only — other directive families pass through. Combine with directiveTypes to restrict the families returned.
   """
   documentSubtypes: [String!]
   """
-  Fava advanced-filter expression. `#tag` and `^link` match exactly; bare or "quoted" words match narration/payee (transactions) or comment (notes); `field:value` looks up `account` (posting accounts included), `tag`, `link`, `payee`, `narration`, `date`, or entry metadata; `field>100` compares amounts and bare `>100` matches posting units; both compare the absolute value, so thresholds are non-negative (`<0` matches nothing); `any(...)`/`all(...)` scope a test to postings; `-` negates, `,` is OR, juxtaposition is AND, parentheses group. Quote values holding a colon, a space, or a leading digit — `account:"Assets:Bank:Checking"`, `date:"2026"` — there are no escape sequences.
+  Fava filter. `#tag`/`^link` match exactly. Words match transaction narration/payee or note comments. `field:value` searches `account` (including postings), `tag`, `link`, `payee`, `narration`, `date`, `filename`, `lineno`, or entry metadata. Source filenames are ledger-relative. Line numbers start at 1 and match as text. Words and values are case-insensitive regular expressions that match a substring, and a backslash makes `. * + ? ( ) [ ] { } | ^ $ \` literal (`payee:"SQ \*COFFEE"`). Use `^…$` to match the whole text. `field>100` compares amounts and `>100` posting units by magnitude. `<0` matches nothing. `any(...)`/`all(...)` test postings (`any(lineno:"^12")`). Put tags, links and words outside (`#trip any(account:Food)`). `-` negates, `,` is OR, spaces are AND, parentheses group. Quote values starting with a digit or containing anything beyond letters, digits, `_` and `-` (`account:"Assets:Bank"`, `"AT&T"`, `date:"2026"`). Use a quote mark the value does not contain.
   """
   filter: String
   """
@@ -928,7 +996,7 @@ input JournalQueryInput {
   limit: Float = 20
   offset: Float = 0
   """
-  Fava time expression, e.g. 2026-08. Pre-window `open` directives are preserved as context and counted in total.
+  Fava time expression, e.g. 2026-08. Pre-window `open` directives are preserved as context and counted in total. Relative words (day, week, month, quarter, year, fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it. For the user's own period, pass explicit dates: 2026-12, 2026-12-04, 2026-11-01 - 2026-11-30.
   """
   time: String
   """
@@ -991,12 +1059,20 @@ type LedgerAccountItem {
   balance: JSONObject
   closeEntryHash: String
   closedAt: String
+  """
+  The currencies the account's open directive allows, in its order; empty when the directive names none, and the account takes any currency.
+  """
+  currencies: [String!]!
   """Postings on this account — not a directive count"""
   entryCount: Float!
   entryHash: String!
   """Metadata declared on the account's open directive"""
   meta: JSONObject
   openedAt: String!
+  """
+  Loaded directives naming this account, excluding its open and close. Null when the ledger service cannot supply the count.
+  """
+  referenceCount: Float
 }
 
 input LedgerAmountInput {
@@ -1173,7 +1249,9 @@ input LedgerNoteInput {
 
 input LedgerOpenInput {
   account: String!
-  """Booking method for the account"""
+  """
+  Booking method for the account: STRICT, STRICT_WITH_SIZE, NONE, FIFO, LIFO or HIFO. AVERAGE is refused: beancount cannot reduce a position booked that way
+  """
   booking: BookingMethod
   """Valid currencies for the account; omit for a bare open line"""
   currencies: [String!]
@@ -1271,7 +1349,9 @@ input LedgerPriceInput {
 }
 
 input LedgerSetupAccountInput {
-  """Decimal amount; required when openingState is KNOWN."""
+  """
+  Required with openingState known, refused otherwise: the account's own opening posting; unsigned on a liability means owed. Its balance assertion on historyStart counts the accounts under it, so a parent asserts its amount plus theirs.
+  """
   amount: String
   currency: String
   name: String!
@@ -1284,6 +1364,9 @@ input LedgerSetupInput {
   Per optional question: enabled, declined, or deferred, keyed by question id.
   """
   capabilities: JSONObject
+  """
+  First day of the books, YYYY-MM-DD: every account opens on it. Omitted, it is the server's UTC date, which can be the user's tomorrow, so an entry dated their today fails as using an inactive account. Pass the user's local date.
+  """
   historyStart: String
   """
   Account groups added to a PERSONAL ledger, each at most once. Refused with any other preset.
@@ -1610,6 +1693,13 @@ type Mutation {
     message: String
     path: String!
   ): LedgerFileContent!
+  """
+  A short-lived URL that links the configured OIDC provider to the signed-in account. Open it in the browser.
+  """
+  createOidcLinkUrl(
+    """Local dashboard path to return to after linking."""
+    next: String
+  ): String!
   createOneTimeToken: CreateOneTimeTokenResponse!
   """Create a Plaid Link token for connecting bank accounts"""
   createPlaidLinkToken(ledgerId: String!): PlaidLinkToken!
@@ -1719,14 +1809,16 @@ type Mutation {
   """Logout user, revoke JWT token and clear httpOnly cookie"""
   logout: LogoutResponse!
   """
-  Move entries into another ledger file in one commit: each entry's source text leaves its file and is appended to toPath in ledger order. An entry inside its file's pushtag or pushmeta scope keeps that scope's tags and metadata, written onto the entry, so its hash stays but its text and sha256sum change; any other entry's text moves unchanged. listLedgerEntries with include_source returns each entry's hash and sha256sum. Refused, writing nothing: a toPath the ledger does not load unless includeFrom is given, a stale sha256sum (CONFLICT), an entry already in toPath, and a move that adds a bean-check error (VALIDATION_FAILED, unless allowInvalid). dryRun previews without committing: each moved entry's text and file. revertLedgerCommit undoes the commit.
+  Move entries into another ledger file in one commit: each entry's source text leaves its file and is appended to toPath in ledger order. An entry inside its file's pushtag or pushmeta scope keeps that scope's tags and metadata, written onto the entry, so its hash stays but its text and sha256sum change. A document's relative filename is rewritten for toPath's folder, so movedHashes gives its new hash. listLedgerEntries with include_source returns each hash and sha256sum. Refused, writing nothing: a toPath the ledger does not load unless includeFrom is given, a stale sha256sum (CONFLICT), an entry already in toPath, and a move that adds a bean-check error (VALIDATION_FAILED, unless allowInvalid). dryRun previews without committing: each moved entry's text and file. revertLedgerCommit undoes the commit.
   """
   moveLedgerEntrySources(input: MoveEntrySourcesInput!, ledgerId: String!): MoveEntrySourcesResponse!
   """
   Parse an uploaded file (multimodal support for PDF/images/any format) into structured transactions. File must be uploaded to S3 first.
   """
   parseFile(
-    """File format type (e.g., csv, pdf, xlsx, json, etc.)"""
+    """
+    File format type (e.g., csv, ofx, qif, pdf, jpg); export a spreadsheet as CSV first
+    """
     fileFormat: String!
     """Alias of s3ObjectKey, as the upload URL spells it."""
     objectKey: String
@@ -1773,7 +1865,7 @@ type Mutation {
   refreshToken: TokenAuthResponse!
   rejectPullRequest(ledgerName: String!, ledgerOwner: String!, prNumber: Int!): PullRequestResult!
   """
-  Rename an account and every account under it across the ledger's loaded files in one commit: account tokens outside strings and comments, whole names only. Bank mappings move with it. Refused for an invalid name, another root, or a name the ledger already uses; new bean-check errors refuse the commit unless allowInvalid. dryRun previews without committing: the changed lines and bank mappings. revertLedgerCommit undoes the commit.
+  Rename an account and every account under it across the ledger's loaded files in one commit: account tokens outside strings and comments, whole names only, and the value of each account_current_* or account_previous_* option whose equity leaf names one of them. Its folders under each option "documents" root move in the same commit, each document line naming a moved file is rewritten to its new path, and bank mappings move with it. Refused for an invalid name, another root, a name the ledger already uses, a name such an option cannot hold, or a documents folder of the new name that already holds files; new bean-check errors refuse the commit unless allowInvalid. dryRun previews without committing: the changed lines, moved documents and bank mappings. revertLedgerCommit undoes the commit.
   """
   renameLedgerAccount(
     """
@@ -1813,9 +1905,11 @@ type Mutation {
   """Resumes your subscription. Requires a full signed-in session."""
   resumeSubscription(clientId: String!, subscriptionId: String!): SubscriptionActionResult!
   """
-  Undo one commit of a specific ledger as a new commit; refused when a later commit changed any file it touched
+  Undo one commit of a specific ledger as a new commit; refused when a later commit changed any file it touched. Reverting a renameLedgerAccount commit also moves back the bank mappings it moved.
   """
   revertLedgerCommit(
+    """Alias of message, as the MCP file tools spell it."""
+    description: String
     """Run every check and return the preview without committing"""
     dryRun: Boolean
     """Alias of dryRun, as MCP spells it."""
@@ -1871,6 +1965,10 @@ type Mutation {
     """Username to follow"""
     username: String!
   ): FollowUserResponse!
+  """
+  Stop signing in to this account through the configured OIDC provider. Needs a password on the account.
+  """
+  unlinkOidc: Boolean!
   """Unlink a Plaid Item (remove from Plaid and delete from database)"""
   unlinkPlaidItem(
     """Run every check and return the preview without committing"""
@@ -2141,12 +2239,15 @@ type PlaidTransactionType {
 input PlaintextJournalQueryInput {
   account: String
   """
-  Fava advanced-filter expression. `#tag` and `^link` match exactly; bare or "quoted" words match narration/payee (transactions) or comment (notes); `field:value` looks up `account` (posting accounts included), `tag`, `link`, `payee`, `narration`, `date`, or entry metadata; `field>100` compares amounts and bare `>100` matches posting units; both compare the absolute value, so thresholds are non-negative (`<0` matches nothing); `any(...)`/`all(...)` scope a test to postings; `-` negates, `,` is OR, juxtaposition is AND, parentheses group. Quote values holding a colon, a space, or a leading digit — `account:"Assets:Bank:Checking"`, `date:"2026"` — there are no escape sequences.
+  Fava filter. `#tag`/`^link` match exactly. Words match transaction narration/payee or note comments. `field:value` searches `account` (including postings), `tag`, `link`, `payee`, `narration`, `date`, `filename`, `lineno`, or entry metadata. Source filenames are ledger-relative. Line numbers start at 1 and match as text. Words and values are case-insensitive regular expressions that match a substring, and a backslash makes `. * + ? ( ) [ ] { } | ^ $ \` literal (`payee:"SQ \*COFFEE"`). Use `^…$` to match the whole text. `field>100` compares amounts and `>100` posting units by magnitude. `<0` matches nothing. `any(...)`/`all(...)` test postings (`any(lineno:"^12")`). Put tags, links and words outside (`#trip any(account:Food)`). `-` negates, `,` is OR, spaces are AND, parentheses group. Quote values starting with a digit or containing anything beyond letters, digits, `_` and `-` (`account:"Assets:Bank"`, `"AT&T"`, `date:"2026"`). Use a quote mark the value does not contain.
   """
   filter: String
   """Entries per page, 1 to 1000; omitted, every entry."""
   limit: Int
   offset: Int
+  """
+  Fava time expression. Relative words (day, week, month, quarter, year, fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it. For the user's own period, pass explicit dates: 2026-12, 2026-12-04, 2026-11-01 - 2026-11-30.
+  """
   time: String
 }
 
@@ -2405,7 +2506,15 @@ type Query {
   """Get account journal with change and balance information"""
   getLedgerAccountJournal(ledgerId: String!, query: AccountJournalQueryInput!): AccountJournalResponse!
   """Get the last entries of assets and liabilities accounts"""
-  getLedgerAccountLastEntries(account: String, filter: String, ledgerId: String!, time: String): [AccountLastEntry!]!
+  getLedgerAccountLastEntries(
+    account: String
+    filter: String
+    ledgerId: String!
+    """
+    Fava time expression. Relative words (day, week, month, quarter, year, fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it. For the user's own period, pass explicit dates: 2026-12, 2026-12-04, 2026-11-01 - 2026-11-30.
+    """
+    time: String
+  ): [AccountLastEntry!]!
   """Get the report of a specific account"""
   getLedgerAccountReport(
     account: String
@@ -2415,8 +2524,14 @@ type Query {
     """
     conversion: String
     filter: String
+    """
+    Group the period by `day`, `week`, `month`, `quarter`, or `year` (or `daily` … `yearly`). On a ledger whose `fiscal-year-end` Fava option is not 12-31, also `fiscal_year`, and `fiscal_quarter` when that year starts on the first of a month; elsewhere they are refused. Default: `monthly`. A report holds at most 3,660 intervals (ten years of days); a span that splits into more is refused, so pass a coarser `interval` or a shorter `time`.
+    """
     interval: String! = "monthly"
     ledgerId: String!
+    """
+    Fava time expression. Relative words (day, week, month, quarter, year, fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it. For the user's own period, pass explicit dates: 2026-12, 2026-12-04, 2026-11-01 - 2026-11-30.
+    """
     time: String
   ): AccountReport!
   """
@@ -2443,25 +2558,68 @@ type Query {
     """
     conversion: String
     filter: String
+    """
+    Group the period by `day`, `week`, `month`, `quarter`, or `year` (or `daily` … `yearly`). On a ledger whose `fiscal-year-end` Fava option is not 12-31, also `fiscal_year`, and `fiscal_quarter` when that year starts on the first of a month; elsewhere they are refused. Default: `monthly`. A report holds at most 3,660 intervals (ten years of days); a span that splits into more is refused, so pass a coarser `interval` or a shorter `time`.
+    """
     interval: String! = "monthly"
     ledgerId: String!
+    """
+    Fava time expression. Relative words (day, week, month, quarter, year, fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it. For the user's own period, pass explicit dates: 2026-12, 2026-12-04, 2026-11-01 - 2026-11-30.
+    """
     time: String
   ): BalanceSheetData!
+  """
+  Get the beancount.io options of a ledger: the default file and the file each directive type is routed to, plus receipt storage
+  """
+  getLedgerBcioOptions(ledgerId: String!): BcioOptions!
   """Get the realized capital gains of a specific ledger"""
-  getLedgerCapitalGains(account: String, fromDate: String, ledgerId: String!, time: String, toDate: String): GainsData!
+  getLedgerCapitalGains(
+    account: String
+    fromDate: String
+    ledgerId: String!
+    """
+    Fava time expression. Relative words (day, week, month, quarter, year, fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it. For the user's own period, pass explicit dates: 2026-12, 2026-12-04, 2026-11-01 - 2026-11-30.
+    """
+    time: String
+    toDate: String
+  ): GainsData!
   getLedgerCollaboratorPermission(collaborator: String!, ledgerId: String!): LedgerCollaborator!
-  """Get the commodities of a specific ledger"""
-  getLedgerCommodities(ledgerId: String!): [CommodityPairWithPrices!]!
+  """
+  Get the commodity pairs of a specific ledger and their prices, optionally only the prices inside a time window
+  """
+  getLedgerCommodities(
+    ledgerId: String!
+    """
+    Fava time expression. Relative words (day, week, month, quarter, year, fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it. For the user's own period, pass explicit dates: 2026-12, 2026-12-04, 2026-11-01 - 2026-11-30.
+    """
+    time: String
+  ): [CommodityPairWithPrices!]!
   """Get the currencies of a specific ledger"""
   getLedgerCurrencies(ledgerId: String!): [String!]!
   """Get the content of a specific ledger directory"""
   getLedgerDirContent(dirPath: String, ledgerId: String!): [LedgerFileContent!]!
   """Get documents from a specific ledger with optional filtering"""
-  getLedgerDocuments(account: String, filter: String, ledgerId: String!, time: String): [Document!]!
+  getLedgerDocuments(
+    account: String
+    filter: String
+    ledgerId: String!
+    """
+    Fava time expression. Relative words (day, week, month, quarter, year, fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it. For the user's own period, pass explicit dates: 2026-12, 2026-12-04, 2026-11-01 - 2026-11-30.
+    """
+    time: String
+  ): [Document!]!
   """
   Get the count of entries per type. Managed price feed directives are not counted, because the plan limit reads this count; the journal and BQL do include them, so Price here can be lower than their count.
   """
-  getLedgerEntriesCountPerType(account: String, filter: String, ledgerId: String!, time: String): [EntriesByType!]!
+  getLedgerEntriesCountPerType(
+    account: String
+    filter: String
+    ledgerId: String!
+    """
+    Fava time expression. Relative words (day, week, month, quarter, year, fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it. For the user's own period, pass explicit dates: 2026-12, 2026-12-04, 2026-11-01 - 2026-11-30.
+    """
+    time: String
+  ): [EntriesByType!]!
   """Get context for a specific journal entry"""
   getLedgerEntryContext(
     entryHash: String
@@ -2474,7 +2632,19 @@ type Query {
   """
   getLedgerErrors(ledgerId: String!): [BeancountError!]!
   """Export events from a specific ledger with optional filtering"""
-  getLedgerEvents(account: String, filter: String, ledgerId: String!, time: String): [Event!]!
+  getLedgerEvents(
+    account: String
+    filter: String
+    ledgerId: String!
+    """
+    Fava time expression. Relative words (day, week, month, quarter, year, fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it. For the user's own period, pass explicit dates: 2026-12, 2026-12-04, 2026-11-01 - 2026-11-30.
+    """
+    time: String
+  ): [Event!]!
+  """
+  Get the effective Fava options of a ledger: fiscal year end, conversion currencies, upcoming-events horizon, display settings, and the other `fava-option` values, defaults included
+  """
+  getLedgerFavaOptions(ledgerId: String!): FavaOptions!
   """Get the content of a specific ledger file"""
   getLedgerFile(
     ledgerId: String!
@@ -2501,8 +2671,14 @@ type Query {
     """
     conversion: String
     filter: String
+    """
+    Group the period by `day`, `week`, `month`, `quarter`, or `year` (or `daily` … `yearly`). On a ledger whose `fiscal-year-end` Fava option is not 12-31, also `fiscal_year`, and `fiscal_quarter` when that year starts on the first of a month; elsewhere they are refused. Default: `monthly`. A report holds at most 3,660 intervals (ten years of days); a span that splits into more is refused, so pass a coarser `interval` or a shorter `time`.
+    """
     interval: String! = "monthly"
     ledgerId: String!
+    """
+    Fava time expression. Relative words (day, week, month, quarter, year, fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it. For the user's own period, pass explicit dates: 2026-12, 2026-12-04, 2026-11-01 - 2026-11-30.
+    """
     time: String
   ): IncomeStatementData!
   """Get interval totals for a specific account"""
@@ -2514,8 +2690,14 @@ type Query {
     """
     conversion: String
     filter: String
+    """
+    Group the period by `day`, `week`, `month`, `quarter`, or `year` (or `daily` … `yearly`). On a ledger whose `fiscal-year-end` Fava option is not 12-31, also `fiscal_year`, and `fiscal_quarter` when that year starts on the first of a month; elsewhere they are refused. Default: `monthly`. A report holds at most 3,660 intervals (ten years of days); a span that splits into more is refused, so pass a coarser `interval` or a shorter `time`.
+    """
     interval: String! = "monthly"
     ledgerId: String!
+    """
+    Fava time expression. Relative words (day, week, month, quarter, year, fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it. For the user's own period, pass explicit dates: 2026-12, 2026-12-04, 2026-11-01 - 2026-11-30.
+    """
     time: String
   ): [IntervalTotalItem!]!
   """Get journal entries for a specific ledger"""
@@ -2543,8 +2725,14 @@ type Query {
     """
     conversion: String
     filter: String
+    """
+    Group the period by `day`, `week`, `month`, `quarter`, or `year` (or `daily` … `yearly`). On a ledger whose `fiscal-year-end` Fava option is not 12-31, also `fiscal_year`, and `fiscal_quarter` when that year starts on the first of a month; elsewhere they are refused. Default: `monthly`. A report holds at most 3,660 intervals (ten years of days); a span that splits into more is refused, so pass a coarser `interval` or a shorter `time`.
+    """
     interval: String! = "monthly"
     ledgerId: String!
+    """
+    Fava time expression. Relative words (day, week, month, quarter, year, fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it. For the user's own period, pass explicit dates: 2026-12, 2026-12-04, 2026-11-01 - 2026-11-30.
+    """
     time: String
   ): LedgerOverview!
   """Get the accounts for a payee"""
@@ -2554,13 +2742,29 @@ type Query {
   """Get the payees of a specific ledger"""
   getLedgerPayees(ledgerId: String!): [String!]!
   """
-  Get plaintext journal in beancount format. The text holds the ledger's transactions, balance assertions and pads only, with no open, close, commodity, price, event, note, document or custom directives, so it is not a copy of the ledger: read the ledger's source files or its archive for that.
+  Get plaintext journal in beancount format. The text holds the ledger's transactions, balance assertions and pads only, under a header of the options that decide how they balance and book and the open directive of each account that names a booking method; it has no other open, close, commodity, price, event, note, document or custom directives, so it is not a copy of the ledger: read the ledger's source files or its archive for that.
   """
   getLedgerPlaintextJournal(ledgerId: String!, query: PlaintextJournalQueryInput): PlaintextJournalResponse!
   """Count postings per account over the filtered Statistics report stream"""
-  getLedgerPostingsPerAccount(account: String, filter: String, ledgerId: String!, time: String): [PostingsPerAccount!]!
+  getLedgerPostingsPerAccount(
+    account: String
+    filter: String
+    ledgerId: String!
+    """
+    Fava time expression. Relative words (day, week, month, quarter, year, fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it. For the user's own period, pass explicit dates: 2026-12, 2026-12-04, 2026-11-01 - 2026-11-30.
+    """
+    time: String
+  ): [PostingsPerAccount!]!
   """Get the register of a specific ledger account"""
-  getLedgerRegister(account: String!, conversion: String, ledgerId: String!, time: String): RegisterData!
+  getLedgerRegister(
+    account: String!
+    conversion: String
+    ledgerId: String!
+    """
+    Fava time expression. Relative words (day, week, month, quarter, year, fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it. For the user's own period, pass explicit dates: 2026-12, 2026-12-04, 2026-11-01 - 2026-11-30.
+    """
+    time: String
+  ): RegisterData!
   """
   Get the Beancount source files of a ledger (main.bean plus every file it includes)
   """
@@ -2576,6 +2780,9 @@ type Query {
     conversion: String
     filter: String
     ledgerId: String!
+    """
+    Fava time expression. Relative words (day, week, month, quarter, year, fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it. For the user's own period, pass explicit dates: 2026-12, 2026-12-04, 2026-11-01 - 2026-11-30.
+    """
     time: String
   ): TrialBalanceData!
   """Get the years of a specific ledger"""
@@ -2594,12 +2801,12 @@ type Query {
   getPublicKey(keyId: Float!): PublicKey
   getPullRequestDetails(ledgerName: String!, ledgerOwner: String!, prNumber: Int!): PullRequestDetails!
   """
-  Get unsynced transactions for a Plaid account, or for the whole ledger when accountId is omitted. Pass limit (at most 100) and page to read them in pages; omit limit for every row.
+  Get unsynced transactions for a Plaid account, or for the whole ledger when accountId is omitted. Pass limit (at most 100) and page to read them in pages (page alone reads pages of 30); omit both for every row.
   """
   getUnsyncedPlaidTransactions(
     accountId: String
     ledgerId: String!
-    """Page size, at most 100; omit for every row"""
+    """Page size, at most 100; defaults to 30 when page is set"""
     limit: Float
     """1-based page number"""
     page: Float
@@ -2684,6 +2891,10 @@ type Query {
   """List all user owned ledgers for the current user"""
   listUserOwnedLedgers(limit: Float, page: Float): [Ledger!]!
   """
+  Whether the signed-in account can sign in through the configured OIDC provider.
+  """
+  oidcLinked: Boolean!
+  """
   Preview a ledger setup (ADR026) without creating anything: the files, account list, and validation result the specification would produce.
   """
   previewLedgerSetup(setup: LedgerSetupInput!): LedgerSetupPreview!
@@ -2692,11 +2903,11 @@ type Query {
   """
   previewPlanChange(clientId: String!, priceId: String!): PlanChangePreview!
   """
-  Execute a shell query on a ledger. The query travels in a POST body end to end, so long queries have no URL-length ceiling, up to 262144 bytes.
+  Execute a shell query on a ledger. The query travels in a POST body end to end, so long queries have no URL-length ceiling, up to 262144 bytes. today() is the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it; for the user's date, write it as a literal such as 2026-12-04.
   """
   queryShell(ledgerId: String!, query: String!): QueryResult
   """
-  Execute a shell query on a ledger and return plain text output. The query travels in a POST body end to end, so long queries have no URL-length ceiling, up to 262144 bytes.
+  Execute a shell query on a ledger and return plain text output. The query travels in a POST body end to end, so long queries have no URL-length ceiling, up to 262144 bytes. today() is the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it; for the user's date, write it as a literal such as 2026-12-04.
   """
   queryShellText(ledgerId: String!, query: String!): QueryShellTextResult
   """Search for ledgers/repositories"""
@@ -2710,15 +2921,15 @@ type Query {
   """
   subscriptionStatus: CustomerSubscriptionStatus!
   """
-  Suggest Beancount account mappings for a Plaid Item's unmapped accounts using AI. Requires ledger-content read, bank-connection read, and AI-use authority.
+  Suggest Beancount account mappings for a Plaid Item's unmapped accounts using AI. Counts against the plan's AI allowance; a spent allowance is refused with RESOURCE_LIMIT_REACHED. Requires ledger-content read, bank-connection read, and AI-use authority.
   """
   suggestPlaidAccountMapping(itemId: String!, ledgerId: String!): [PlaidAccountMappingSuggestion!]!
   """
-  Suggest target accounts for unsynced Plaid transactions using AI, for one account or the whole ledger when accountId is omitted. Requires ledger-content read, bank-connection read, and AI-use authority.
+  Suggest target accounts for unsynced Plaid transactions using AI, for one account or the whole ledger when accountId is omitted. Each suggestion names its row's `transactionId`. Counts against the plan's AI allowance; a spent allowance is refused with RESOURCE_LIMIT_REACHED. Requires ledger-content read, bank-connection read, and AI-use authority.
   """
   suggestPlaidTransactionCategories(accountId: String, ledgerId: String!): [CategorySuggestion!]!
   """
-  Suggest transaction categories based on payee, description, and transaction history
+  Suggest transaction categories based on payee, description, and transaction history. At least 1 and at most 500 transactions per call; split a larger import into several calls.
   """
   suggestTransactionCategories(ledgerId: String!, transactions: [TransactionToCategorizeInput!]!): [CategorySuggestion!]!
   """get the user"""
@@ -2771,9 +2982,19 @@ input ReceiptPostingInput {
   amountNumber: String!
 }
 
+type RegisterAssertion {
+  account: String!
+  currency: String!
+  number: String!
+}
+
 type RegisterCost {
   currency: String!
   date: String!
+  """
+  The lot's label ({100 USD, "grant-1"}), null without one; it tells apart lots with the same cost and date, such as two grants vested on one day.
+  """
+  label: String
   number: String!
 }
 
@@ -2789,9 +3010,17 @@ type RegisterPosting {
 }
 
 type RegisterRow {
+  """
+  A balance row's asserted account and amount; the row moves nothing, so it has no postings. Null on transaction rows.
+  """
+  asserted: RegisterAssertion
   balance: JSONObject!
   change: JSONObject!
   date: String!
+  """
+  A failed balance assertion's accumulated minus asserted amount; null when the check passed and on transaction rows.
+  """
+  difference: HoldingsMoney
   entry: String!
   narration: String
   payee: String
@@ -2808,6 +3037,10 @@ type RenameLedgerAccountResponse {
   checked: Boolean
   """The sha of the commit this write made; absent on a preview or a read."""
   commit: String
+  """
+  Each file moved from a renamed account's folder under an option "documents" root to the same place under the new name's folder, so its statements stay documents of the account. A document line that names it is rewritten to its new path and listed in files.
+  """
+  documents: [AccountRenameDocument!]!
   dryRun: Boolean!
   errorsAfter: Float!
   errorsBefore: Float!
@@ -2886,6 +3119,10 @@ type ResetPasswordResponse {
 }
 
 type RevertLedgerCommitResponse {
+  """
+  Bank mappings moved back, when the commit renamed an account (renameAccount); empty otherwise.
+  """
+  bankMappings: [AccountRenameBankMapping!]!
   checkError: String
   """
   Present, as false, when bean-check could not run, so the other fields say nothing; checkError says why.
@@ -3124,9 +3361,11 @@ type TokenAuthResponse {
 
 type Transaction {
   date: String!
+  links: [String!]
   narration: String
   payee: String
   postings: [Posting!]!
+  tags: [String!]
 }
 
 input TransactionToCategorizeInput {
@@ -3143,6 +3382,18 @@ type TrialBalanceData {
   expensesHierarchyData: SerializableTreeNode!
   incomeHierarchyData: SerializableTreeNode!
   liabilitiesHierarchyData: SerializableTreeNode!
+  """
+  Trees for posted accounts outside the entry file's five roots, sorted by root.
+  """
+  otherHierarchyData: [SerializableTreeNode!]
+  """
+  The rest of what the roots leave unbalanced, negated per currency. It is the rounding Beancount's tolerance accepted in transactions no price weighs (two 3.333 USD legs against -6.67 USD leave 0.004 USD), valued like the roots. With a time filter it starts at the period's first day, since the opening balances net earlier transactions. {} when there is none. Null whenever valuationAdjustment is.
+  """
+  roundingResidual: JSONObject
+  """
+  What valuing leaves the roots unbalanced by, negated per currency (a holding's unrealized gain, a currency's translation, at cost a priced exchange's conversion). All roots plus this and roundingResidual sum to zero. {} when there is none. The equity tree leaves the time filter's conversion booking to it. Null under units and units_by_cost, with ledger errors, and while a root holds a commodity the conversion could not value.
+  """
+  valuationAdjustment: JSONObject
 }
 
 input UpdateSourceSliceInput {
