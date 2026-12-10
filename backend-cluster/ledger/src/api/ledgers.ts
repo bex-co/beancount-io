@@ -153,8 +153,8 @@ export function setLedgersHandler(router: Router): void {
   router.get("/ledgers", authMiddleware, async (ctx) => {
     const client = giteaClientForRequest(ctx);
     const res = await client.user.userCurrentListRepos({
-      page: intQuery(ctx.query.page),
-      limit: intQuery(ctx.query.limit),
+      page: intQuery(ctx.query.page, "page"),
+      limit: intQuery(ctx.query.limit, "limit"),
     });
     const repos = (res.data ?? []) as Repository[];
     ctx.body = successResponse(repos.map(toLedgerPublic));
@@ -219,8 +219,8 @@ export function setLedgersHandler(router: Router): void {
   router.get("/ledgers/users/:username", authMiddleware, async (ctx) => {
     const client = giteaClientForRequest(ctx);
     const res = await client.users.userListRepos(ctx.params.username, {
-      page: intQuery(ctx.query.page),
-      limit: intQuery(ctx.query.limit),
+      page: intQuery(ctx.query.page, "page"),
+      limit: intQuery(ctx.query.limit, "limit"),
     });
     const repos = (res.data ?? []) as Repository[];
     ctx.body = successResponse(repos.map(toLedgerPublic));
@@ -233,10 +233,10 @@ export function setLedgersHandler(router: Router): void {
     const filters = {
       topic: boolQuery(q.topic),
       includeDesc: boolQuery(q.include_desc),
-      uid: intQuery(q.uid),
-      priority_owner_id: intQuery(q.priority_owner_id),
-      team_id: intQuery(q.team_id),
-      starredBy: intQuery(q.starred_by),
+      uid: intQuery(q.uid, "uid"),
+      priority_owner_id: intQuery(q.priority_owner_id, "priority_owner_id"),
+      team_id: intQuery(q.team_id, "team_id"),
+      starredBy: intQuery(q.starred_by, "starred_by"),
       private: boolQuery(q.private),
       is_private: boolQuery(q.is_private),
       template: boolQuery(q.template),
@@ -246,8 +246,8 @@ export function setLedgersHandler(router: Router): void {
       sort: strQuery(q.sort),
       order: strQuery(q.order),
     };
-    const page = intQuery(q.page);
-    const limit = intQuery(q.limit);
+    const page = intQuery(q.page, "page");
+    const limit = intQuery(q.limit, "limit");
     // Before either path: an out-of-contract page or size is refused here, so
     // the word path that slices locally and the single-word path Gitea pages
     // answer it alike.

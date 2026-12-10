@@ -50,8 +50,8 @@ export function setKeysHandler(router: Router): void {
   // operationId: listPublicKeys — GET /keys
   router.get("/keys", authMiddleware, async (ctx) => {
     const client = giteaClientForRequest(ctx);
-    const page = intQuery(ctx.query.page);
-    const limit = intQuery(ctx.query.limit);
+    const page = intQuery(ctx.query.page, "page");
+    const limit = intQuery(ctx.query.limit, "limit");
     const res = await client.user.userCurrentListKeys({ page, limit });
     ctx.body = successResponse(
       ((res.data ?? []) as PublicKey[]).map(toKeyPublic),

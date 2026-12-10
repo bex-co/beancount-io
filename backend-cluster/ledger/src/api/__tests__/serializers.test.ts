@@ -59,11 +59,13 @@ describe("projections drop extra Gitea fields and include nulls", () => {
 });
 
 describe("query-params coercion", () => {
-  it("intQuery parses ints, rejects garbage, unwraps arrays", () => {
-    expect(intQuery("5")).toBe(5);
-    expect(intQuery(["7", "8"])).toBe(7);
-    expect(intQuery("x")).toBeUndefined();
-    expect(intQuery(undefined)).toBeUndefined();
+  it("intQuery parses ints, refuses garbage, unwraps arrays", () => {
+    expect(intQuery("5", "page")).toBe(5);
+    expect(intQuery(["7", "8"], "page")).toBe(7);
+    expect(intQuery(undefined, "page")).toBeUndefined();
+    // Garbage is refused, never blanked to omitted: the contract types these
+    // params integer and FastAPI refused them (#322 fixed the path-param twin).
+    expect(() => intQuery("x", "page")).toThrow("page must be an integer");
   });
   it("boolQuery accepts true/1 only", () => {
     expect(boolQuery("true")).toBe(true);

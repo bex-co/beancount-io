@@ -49,9 +49,9 @@ export function setLegacyHandler(router: Router): void {
       const result = runLegacyJournal(
         snapshot.directives,
         {
-          first: intQuery(ctx.query.first),
+          first: intQuery(ctx.query.first, "first"),
           after: strQuery(ctx.query.after),
-          last: intQuery(ctx.query.last),
+          last: intQuery(ctx.query.last, "last"),
           before: strQuery(ctx.query.before),
           searchQuery: strQuery(ctx.query.search_query),
           accountFilter: strQuery(ctx.query.account_filter),

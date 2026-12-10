@@ -9,11 +9,26 @@ export function strQuery(value: QueryValue): string | undefined {
   return Array.isArray(value) ? value[0] : value;
 }
 
-export function intQuery(value: QueryValue): number | undefined {
+/**
+ * A query param the OpenAPI contract types as an integer (`page`, `limit`,
+ * `offset`, `uid` and friends), refused — never coerced — when it is not
+ * one. The Python service this one replaced let FastAPI validate these, so
+ * `3.5`, `42abc` and `abc` never reached a handler; `parseInt` truncates the
+ * first to `3`, reads the second's prefix as `42`, and reads the third as
+ * `NaN`, which used to read as omitted. A sign passes through so the range
+ * guards judge it (`-1` keeps their "positive/non-negative integer"
+ * refusal); surrounding whitespace is FastAPI-compatible. Anything else —
+ * fractions, affixes, hex, an empty string — is refused with 400, mirroring
+ * the path-param twin {@link intPathParam} (#322).
+ */
+export function intQuery(value: QueryValue, name: string): number | undefined {
   const first = strQuery(value);
   if (first === undefined) return undefined;
-  const parsed = parseInt(first, 10);
-  return Number.isNaN(parsed) ? undefined : parsed;
+  const text = first.trim();
+  if (!/^[+-]?\d+$/.test(text)) {
+    throw new BadUserInputError(`${name} must be an integer`, name);
+  }
+  return Number(text);
 }
 
 export function boolQuery(value: QueryValue): boolean | undefined {
