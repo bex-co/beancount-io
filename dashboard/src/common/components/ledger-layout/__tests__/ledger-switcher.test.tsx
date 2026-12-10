@@ -21,6 +21,7 @@ import * as apolloClient from "@apollo/client/react";
 import type { ListLedgersQuery } from "@/graphql/definitions";
 import { LedgerSwitcher } from "../ledger-switcher";
 import { SidebarProvider, useSidebar } from "@/common/components/ui/sidebar";
+import { compileAppCss, parseRules } from "@/test/tailwind";
 
 const { mockNavigate } = vi.hoisted(() => ({
   mockNavigate: vi.fn(),
@@ -113,6 +114,29 @@ describe("LedgerSwitcher", () => {
       vi.fn(),
       { loading: false },
     ] as unknown as ReturnType<typeof apolloClient.useMutation>);
+  });
+
+  it("centers the fixed-size logo within the collapsed rail (w5/1544)", async () => {
+    await render(
+      <SidebarProvider defaultOpen={false}>
+        <LedgerSwitcher
+          currentLedgerId="open_ledger/ledger-1"
+          currentLedgerName="ledger-1"
+        />
+      </SidebarProvider>,
+    );
+    const logo = document.querySelector('img[src="/lgasset/logo.png"]')!;
+    const box = logo.parentElement!;
+    const row = box.closest("a")!.parentElement!;
+    const rules = parseRules(
+      await compileAppCss([...box.classList, ...row.classList]),
+    );
+    expect(rules.get("rail:size-[32px]")).toMatch(/width:\s*32px/);
+    expect(rules.get("rail:justify-center")).toMatch(
+      /justify-content:\s*center/,
+    );
+    expect(box).toHaveClass("pointer-coarse:rail:size-8");
+    expect(logo).toHaveClass("size-full");
   });
 
   it("opens the switcher on the first activation after hydration", async () => {

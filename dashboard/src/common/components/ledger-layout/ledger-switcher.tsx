@@ -67,6 +67,8 @@ interface LedgerSwitcherButtonContentProps {
   showSelectIcon?: boolean;
 }
 
+const ledgerLogoSize = "size-8 rail:size-[32px] pointer-coarse:rail:size-8";
+
 /**
  * Button content component for ledger switcher trigger
  * Displays ledger logo, name, and chevron icon
@@ -78,10 +80,15 @@ function LedgerSwitcherButtonContent({
   const { owner, repo } = parseLedgerFullName(currentLedgerFullName);
 
   return (
-    <div className="w-full flex items-center justify-between gap-2 min-w-0">
+    <div className="w-full flex items-center justify-between gap-2 min-w-0 rail:justify-center">
       <div className="flex items-center gap-2 min-w-0">
-        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground shrink-0">
-          <img src="/lgasset/logo.png" alt="" className="h-8 w-8 rounded" />
+        <div
+          className={cn(
+            "flex items-center justify-center rounded-lg bg-primary text-primary-foreground shrink-0",
+            ledgerLogoSize,
+          )}
+        >
+          <img src="/lgasset/logo.png" alt="" className="size-full rounded" />
         </div>
         <div className="flex flex-col items-start min-w-0 rail:hidden">
           <Link
@@ -225,7 +232,7 @@ function LedgerAuthenticatedSwitcher({
 
   return (
     <>
-      <div className="w-full flex items-center gap-2 min-w-0">
+      <div className="w-full flex items-center gap-2 min-w-0 rail:justify-center">
         {/* Part 1: Logo - Link to /ledger */}
         <Link
           to="/ledger"
@@ -233,8 +240,13 @@ function LedgerAuthenticatedSwitcher({
           className="shrink-0 cursor-pointer"
           {...EXACT_PAGE_LINK}
         >
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground hover:opacity-80 transition-opacity">
-            <img src="/lgasset/logo.png" alt="" className="h-8 w-8 rounded" />
+          <div
+            className={cn(
+              "flex items-center justify-center rounded-lg bg-primary text-primary-foreground hover:opacity-80 transition-opacity",
+              ledgerLogoSize,
+            )}
+          >
+            <img src="/lgasset/logo.png" alt="" className="size-full rounded" />
           </div>
         </Link>
 
