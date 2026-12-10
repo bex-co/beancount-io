@@ -9,7 +9,7 @@ import {
 import { successResponse } from "@/server/envelope";
 import { countDirectivesForRepo } from "@/core/directive-limit";
 import { slugify, validateLedgerName } from "@/shared/ledger-name";
-import { boolQuery, intQuery, strQuery } from "./query-params";
+import { boolQuery, intQuery, intQueryParam, strQuery } from "./query-params";
 import {
   mightBeOwnerName,
   readMatches,
@@ -246,8 +246,10 @@ export function setLedgersHandler(router: Router): void {
       sort: strQuery(q.sort),
       order: strQuery(q.order),
     };
-    const page = intQuery(q.page);
-    const limit = intQuery(q.limit);
+    // Strict: the window's `searchPage` guard refuses non-integers, and
+    // `intQuery` would truncate them away before it ever sees them.
+    const page = intQueryParam(q.page, "page");
+    const limit = intQueryParam(q.limit, "limit");
     // Before either path: an out-of-contract page or size is refused here, so
     // the word path that slices locally and the single-word path Gitea pages
     // answer it alike.

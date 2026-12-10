@@ -1,7 +1,7 @@
 import { toLedgerPublic } from "@/api/ledgers";
 import { toFileContentPublic } from "@/api/files";
 import { toUserPublic } from "@/api/serializers";
-import { boolQuery, intQuery, strQuery } from "@/api/query-params";
+import { boolQuery, intQuery, intQueryParam, strQuery } from "@/api/query-params";
 import type {
   ContentsResponse,
   Repository,
@@ -64,6 +64,22 @@ describe("query-params coercion", () => {
     expect(intQuery(["7", "8"])).toBe(7);
     expect(intQuery("x")).toBeUndefined();
     expect(intQuery(undefined)).toBeUndefined();
+  });
+  it("intQueryParam keeps ints, passes negatives through, refuses the rest", () => {
+    expect(intQueryParam("5", "page")).toBe(5);
+    expect(intQueryParam(["7", "8"], "page")).toBe(7);
+    expect(intQueryParam(" 3 ", "page")).toBe(3);
+    expect(intQueryParam("-3", "page")).toBe(-3);
+    expect(intQueryParam(undefined, "page")).toBeUndefined();
+    expect(intQueryParam("", "page")).toBeUndefined();
+    for (const raw of ["2.5", "42abc", "abc", "0x10", "1e3", "+3"]) {
+      expect(() => intQueryParam(raw, "page")).toThrow(
+        "page must be an integer",
+      );
+    }
+    expect(() => intQueryParam("9".repeat(30), "page")).toThrow(
+      "page must be an integer",
+    );
   });
   it("boolQuery accepts true/1 only", () => {
     expect(boolQuery("true")).toBe(true);

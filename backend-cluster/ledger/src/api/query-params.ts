@@ -16,6 +16,31 @@ export function intQuery(value: QueryValue): number | undefined {
   return Number.isNaN(parsed) ? undefined : parsed;
 }
 
+/**
+ * A query param the OpenAPI contract types as an integer (`page`, `limit`,
+ * `offset`), refused — never coerced — when present but not one. `intQuery`'s
+ * `parseInt` truncates fractions (`"2.5"` to `2`) and reads numeric prefixes
+ * (`"42abc"` to `42`), the same defect class `intPathParam` refuses for path
+ * params — so a guarded endpoint's range check never saw the value its docs
+ * promise to refuse (`searchPage`, `journalPage`). Absent or empty stays
+ * undefined so defaults apply; a leading `-` is kept so negatives reach the
+ * range guard and its message (`page=-3` is still `searchPage`'s refusal).
+ */
+export function intQueryParam(value: QueryValue, name: string): number | undefined {
+  const first = strQuery(value);
+  if (first === undefined) return undefined;
+  const text = first.trim();
+  if (text === "") return undefined;
+  if (!/^-?\d+$/.test(text)) {
+    throw new BadUserInputError(`${name} must be an integer`, name);
+  }
+  const parsed = Number(text);
+  if (!Number.isSafeInteger(parsed)) {
+    throw new BadUserInputError(`${name} must be an integer`, name);
+  }
+  return parsed;
+}
+
 export function boolQuery(value: QueryValue): boolean | undefined {
   const first = strQuery(value);
   if (first === undefined) return undefined;
