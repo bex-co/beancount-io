@@ -10,7 +10,7 @@ import {
   TabsList,
   TabsTrigger,
 } from "@/common/components/ui/tabs";
-import { VisuallyHidden } from "@radix-ui/react-visually-hidden";
+import { VisuallyHidden } from "@/common/components/ui/visually-hidden";
 import { TransactionForm } from "@/features/journal/components/new-directive-dialog/transaction-form";
 import { BalanceForm } from "@/features/journal/components/new-directive-dialog/balance-form";
 import { NoteForm } from "@/features/journal/components/new-directive-dialog/note-form";
