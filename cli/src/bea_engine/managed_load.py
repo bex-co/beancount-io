@@ -94,9 +94,13 @@ STRICT_ENV = "MANAGED_PRICE_STRICT"
 # comparing.
 # The amount is any number expression (`90000 * 1`, `(90000 + 0)`), so it
 # runs up to the quote commodity rather than to the first space (w5/378).
+# A price may be indented: stock and the engines keep it as a Price directive
+# (with a syntax error beside it), so it still names the ledger's own price
+# and shadows the feed. Only spaces and tabs indent — any other leading
+# character fails the lexers, and the line is no price at all.
 _LEDGER_COMMODITY = r"[A-Z](?:[A-Z0-9'._-]*[A-Z0-9])?"
 _LEDGER_PRICE_RE = re.compile(
-    rf"^([0-9]{{4}})[-/]([0-9]{{1,2}})[-/]([0-9]{{1,2}})[ \t]+price[ \t]+({_LEDGER_COMMODITY})[ \t]+"
+    rf"^[ \t]*([0-9]{{4}})[-/]([0-9]{{1,2}})[-/]([0-9]{{1,2}})[ \t]+price[ \t]+({_LEDGER_COMMODITY})[ \t]+"
     rf"[-+*/(),.0-9 \t]+?({_LEDGER_COMMODITY})(?![A-Za-z0-9'._-])",
     re.MULTILINE,
 )
