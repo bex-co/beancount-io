@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { retainReportConversion } from "@/features/reports/lib/report-conversion";
 import LedgerAccountPage from "@/features/reports/account";
 import { createLedgerHead } from "@/common/lib/seo/ledger-head";
 import { accountJournalSearchSchema } from "@/features/reports/account/search";
@@ -16,6 +17,7 @@ export const Route = createFileRoute(
   }),
   notFoundComponent: AccountNotFound,
   validateSearch: (search) => accountJournalSearchSchema.parse(search),
+  search: { middlewares: [retainReportConversion] },
   // A not-found boundary can retain the route's head snapshot. Only a
   // successful existence lookup may emit public account metadata.
   head: (args) =>

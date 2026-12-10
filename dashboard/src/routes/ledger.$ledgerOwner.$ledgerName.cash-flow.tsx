@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { retainReportConversion } from "@/features/reports/lib/report-conversion";
 import LedgerCashFlowPage from "@/features/reports/cash-flow";
 import { StatementBranchChoices } from "@/features/reports/components/statement-branch-choices";
 import { reportIntervalLoaderDeps } from "@/common/lib/navigation/report-interval";
@@ -15,6 +16,7 @@ export const Route = createFileRoute(
     </StatementBranchChoices>
   ),
   validateSearch: (search) => viewSearchSchema.parse(search),
+  search: { middlewares: [retainReportConversion] },
   loaderDeps: ({ search }) => reportIntervalLoaderDeps(search),
   head: (args) => createLedgerHead(args, "ledgerCashFlow"),
   loader: cashFlowLoader,

@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { retainReportConversion } from "@/features/reports/lib/report-conversion";
 import LedgerTrialBalancePage from "@/features/reports/trial-balance";
 import { StatementBranchChoices } from "@/features/reports/components/statement-branch-choices";
 import { ledgerFilterLoaderDeps } from "@/common/lib/ledger-search-params";
@@ -15,6 +16,7 @@ export const Route = createFileRoute(
     </StatementBranchChoices>
   ),
   validateSearch: (search) => viewSearchSchema.parse(search),
+  search: { middlewares: [retainReportConversion] },
   loaderDeps: ({ search }) => ({
     ...ledgerFilterLoaderDeps(search),
     conversion: search.conversion,

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { retainSearchParams } from "@tanstack/react-router";
 import { getCookie } from "@/common/hooks/use-cookie-storage-state/cookie";
 import { offeredConversionCurrencies } from "@/common/providers/ledger-provider/conversion-currencies";
 import type { ConversionOption } from "@/common/types/chart";
@@ -26,6 +27,13 @@ export const reportConversionSearchSchema = z
     const parsed = parseConversion(conversion);
     return parsed === undefined ? {} : { conversion: parsed };
   });
+
+// Only report routes use this middleware, so links to other pages drop it.
+export function retainReportConversion<
+  Search extends { conversion?: string },
+>(context: { search: Search; next: (search: Search) => Search }) {
+  return retainSearchParams<Search>(["conversion"])(context);
+}
 
 export function reportConversionCookieKey(ledgerId: string): string {
   return `beancount.reportConversion.${encodeURIComponent(ledgerId)}`;
