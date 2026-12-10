@@ -1,6 +1,6 @@
 # w0 · m14 — Smart Import never books a running balance as an amount, and previews a year of rows
 
-**Worker:** worker1 **Goal:** a bank CSV uploaded as the bank gave it reaches Smart Import's Preview with the bank's own amounts, or is refused with a reason the reader can act on. Lines above the header, an Excel `sep=` line and column names in the reader's language no longer make the free path read a running balance as each row's amount, a year of a busy account previews without crashing the tab, and a one-currency Source Account sets the import's currency. **Status:** in progress (t001–t004, t006–t008 done; t005 and t009 wait on the production deploys)
+**Worker:** worker1 **Goal:** a bank CSV uploaded as the bank gave it reaches Smart Import's Preview with the bank's own amounts, or is refused with a reason the reader can act on. Lines above the header, an Excel `sep=` line and column names in the reader's language no longer make the free path read a running balance as each row's amount, a year of a busy account previews without crashing the tab, and a one-currency Source Account sets the import's currency. **Status:** blocked (t001–t004, t006–t008 done; t005 and t009 wait on the production dashboard deploy)
 
 ## Tasks (in order)
 
@@ -10,11 +10,25 @@
 | [t002](./done/t002.md) | Read each catalog's translated column names and common bank names, and refuse a header-shaped first row by naming its cells instead of reading it by position (w5/1561) — **DONE** | 60m | t001 |
 | [t003](./done/t003.md) | Preview renders a bounded window: 20,000 rows reach Preview without a crash, and a file past the row limit is refused with the limit named (w5/1532) — **DONE** | 60m | — |
 | [t004](./done/t004.md) | A one-currency Source Account sets Currency, and a currency it refuses gets a notice before Import (w5/1563) — **DONE** | 45m | — |
-| [t005](./t005.md) | Production check after the backend-v2 and dashboard deploys | 20m | t001, t002, t003, t004 |
+| [t005](./t005.md) | Production check after the backend-v2 and dashboard deploys — **blocked** | 20m | t001, t002, t003, t004 |
 | [t006](./done/t006.md) | Adoption surface — **DONE** | 15m | t001, t002, t003, t004 |
 | [t007](./done/t007.md) | Simplify — **DONE** | 20m | t006 |
 | [t008](./done/t008.md) | Test coverage — **DONE** | 30m | t006 |
-| [t009](./t009.md) | Closeout | 15m | t005, t008 |
+| [t009](./t009.md) | Closeout — **blocked** | 15m | t005, t008 |
+
+## Blocked
+
+**Blocked 2026-12-09.** Every implementation and closing task that can run here is done. What is left is the production check, t005, and the Closeout, t009, which depends on it.
+
+- **Blocker:** production does not carry the change, and production does not deploy from `main` automatically. Every bullet of the definition of done is checked on production. Production's last deploy (2026-12-09) was built at `f29e9e737`, before this milestone's commit.
+- **Landed on `main`:** `792a11eca` (dashboard; t001–t004 and the closing tasks t006–t008).
+  - The header is looked for among the first 10 records, its record sets the delimiter (or Excel's `sep=` line does), the lines above it are left out and counted in Preview, and an unusable header is refused with its line named.
+  - Each catalog's column names in all 15 languages and common bank names are read; a header in words Smart Import does not know is refused, naming its cells, never read by position.
+  - Preview and Configure page 100 rows; Import goes in batches of at most 1000 entries and reports a partial import; a CSV over 20,000 rows is refused with the limit named.
+  - A one-currency Source Account sets Currency unless the reader chose one, and a currency the Source Account or a row's target refuses gets a notice before Import. Production backend-v2 already serves the account `currencies` this reads (2026-12-09 deploy).
+  - Parser and rendered tests cover each file of the definition of done and fail on the pre-change code. A local production build against the managed API, at 1440×1000 and 390×844, previewed each file as the definition of done says, showed "20,000 Valid" in under 0.4 s and refused the 60,000-row file (see [t003](./done/t003.md)); the Source Account write was not run there.
+- **Unblock:** the owner deploys the dashboard from `main` at or after `792a11eca`. **Who can clear it:** the owner, who runs production deploys.
+- **Next step once deployed:** run t005 as written. Check that the served dashboard carries "lines above the header row" and "Smart Import reads up to 20,000 rows", then run each definition-of-done bullet at 1440×1000 and 390×844 with mutations and AI calls aborted, except t004's single write on the disposable ledger, restored byte for byte. Record the evidence in t005, then run t009.
 
 ## Definition of done
 
