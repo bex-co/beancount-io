@@ -2154,7 +2154,18 @@ units at that cost come to what the moved units cost; one that misses it, as
 `30 VTI {33.3333 USD}` misses 1000.00 USD by 0.0010, is replaced by the lot's
 own cost in those forms, and the refusal says by how much it missed. Into an account holding
 none of the commodity yet, the same move gets this refusal rather than
-Beancount's `Failed to categorize posting 2`.
+Beancount's `Failed to categorize posting 2`. Out of an account booked `"NONE"`
+(or under `option "booking_method" "NONE"`), which matches no lot, a posting
+with no price that reduces the account's net holding moves the one held lot at
+its cost number (and label or date, when it names one), the lot
+`report capital-gains` reads for such a reduction; a `{}` there takes the cost
+the other legs fill. Such a posting cancels the lot only with the lot's date,
+or it opens a short beside the lot dated the transaction's day, so the refusal
+gives that posting dated too
+(`Assets:OldBroker -10 VTI {100.00 USD, 2023-01-10}`), and for `{}` it says
+NONE booking never fills `{}` from a held lot. When several held lots or none
+match, the refusal lists the account's lots and asks for the cost and date of
+the one moved. A reduction larger than the holding is written as before.
 `add transactions` names such a row at `postings.<i>.cost`. A move that writes
 a date, even the transaction's own, still writes, as do a sale with a price that
 buys the commodity back, a buy-back at another cost whose difference goes to a

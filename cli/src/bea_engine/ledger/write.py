@@ -2851,23 +2851,32 @@ class UndatedMove:
     lineno: int
     uneven: tuple[str, ...] = ()  # totals the legs split in two, as `1000.00 USD over 30 VTI` (w1/556)
     restated: tuple[str, ...] = ()  # stated costs per unit the legs replace, and what they missed by (w1/558)
+    # Under NONE booking, the moving postings to write with their lot's date too,
+    # or the lots none of them names alone, each a sentence (w1/565).
+    sources: tuple[str, ...] = ()
+    unmatched: tuple[str, ...] = ()
 
     @property
     def tail(self) -> str:
         """What the posting does wrong, worded to follow the posting's name."""
-        dates = sorted({lot.cost.date.isoformat() for lot in self.lots if lot.cost.date})
-        when = dates[0] if len(dates) == 1 else f"{', '.join(dates[:-1])} and {dates[-1]}"
-        moved = ", ".join(f"{format(lot.units, 'f')} {lot.currency} {lot.spec} from {lot.account}" for lot in self.lots)
-        return (
+        said = (
             f"adds {self.currency} at a cost with no date while the same transaction moves {self.currency} out of "
             f"its lots without a price, so booking would date the new lot {self.date}, the transaction's own day, "
-            f"and a sale would count its holding period from that day. The moved units were acquired on {when}: "
-            f"{moved}."
+            "and a sale would count its holding period from that day."
         )
+        dates = sorted({lot.cost.date.isoformat() for lot in self.lots if lot.cost.date})
+        if not dates:
+            return said
+        when = dates[0] if len(dates) == 1 else f"{', '.join(dates[:-1])} and {dates[-1]}"
+        moved = ", ".join(f"{format(lot.units, 'f')} {lot.currency} {lot.spec} from {lot.account}" for lot in self.lots)
+        return f"{said} The moved units were acquired on {when}: {moved}."
 
     @property
     def hint(self) -> str:
         """The postings that keep the lots' dates, and how to start a new holding period on purpose."""
+        again = f"To date the lot {self.date} on purpose, write that date in its cost."
+        if self.unmatched:
+            return " ".join([*self.unmatched, again])
         legs = ", ".join(shlex.quote(leg) for leg in self.legs)
         if self.uneven:
             whose = "the lot's date" if len(self.lots) == 1 else "the lots' dates"
@@ -2887,7 +2896,7 @@ class UndatedMove:
                 "total exactly; in the total-cost form, Beancount's 28-digit cost per unit would miss it and the "
                 "transaction would not balance."
             )
-        return " ".join([keep, *why, f"To date the lot {self.date} on purpose, write that date in its cost."])
+        return " ".join([keep, *why, *self.sources, again])
 
 
 class UndatedMoveRejected(CandidateRejected):
@@ -2898,8 +2907,10 @@ class UndatedMoveRejected(CandidateRejected):
     date on its transaction's day, so `-10 VTI {}` beside `10 VTI {}` wrote
     at exit 0 and every later sale counted its holding period from the move.
     Into an account holding none of the commodity, the same move failed
-    with upstream's bare "Failed to categorize posting 2" instead. The
-    locations place each posting for a batch writer.
+    with upstream's bare "Failed to categorize posting 2" instead. Out of an
+    account under NONE booking, which matches no lot, the moving posting
+    needs the lot's date too, or it opens a short beside the lot (w1/565).
+    The locations place each posting for a batch writer.
     """
 
     def __init__(self, moves: list[UndatedMove]) -> None:
@@ -2944,6 +2955,14 @@ def undated_moves(
     holds where it sorts among the loaded entries. That also judges one
     booking dropped: with nothing in the destination, `{}` there names no
     cost currency and upstream said only "Failed to categorize posting 2".
+
+    Booking matches no lot in an account under NONE, so there a posting
+    with no price reduces the account's net holding of the commodity
+    (`_NoneMove`), the lot it moves being the one held at its cost number,
+    and label or date when written, as `report capital-gains` reads such a
+    reduction (w1/565). A `{}` takes the cost the other legs fill, when its
+    entry booked. Such a posting cancels the lot only with the lot's date,
+    so the refusal gives it dated too, or says that no one lot matches.
     """
     from beancount.core import data
     from beancount.core.data import Booking, Open, Transaction
@@ -2983,6 +3002,116 @@ def undated_moves(
     default = booking_method or Booking.STRICT
     balances: dict[str, Any] = {}
     moves: list[UndatedMove] = []
+    typed = tail.split("\n")
+    filled: dict[int, Any] | None = None
+
+    def filled_cost(at: int) -> Any:
+        # The cost booking gave the appended posting on line `at`, which for a
+        # `{}` the other legs fill; None when its entry did not book.
+        nonlocal filled
+        if filled is None:
+            costs: dict[int, Any] = {}
+            ours: dict[str, bool] = {}
+            for entry in entries:
+                name = str(entry.meta.get("filename", ""))
+                if not isinstance(entry, Transaction) or entry.meta.get("lineno", 0) <= lines:
+                    continue
+                if name not in ours:
+                    ours[name] = filenames.get(Path(name), Path(name)).resolve() == target
+                if ours[name]:
+                    for posting in entry.postings:
+                        where = (posting.meta or {}).get("lineno")
+                        if isinstance(posting.cost, Cost) and isinstance(where, int):
+                            costs[where] = posting.cost
+            filled = costs
+        return filled.get(at)
+
+    def none_moves(entry: Any, group: list[Any]) -> dict[str, _NoneMove]:
+        # The postings with no price in accounts under NONE booking that reduce
+        # the account's net holding of their commodity, which booking leaves
+        # unmatched, each with the one held lot it names (w1/565). One larger
+        # than the holding still opens a short, and is written as before.
+        found: dict[str, _NoneMove] = {}
+        held: dict[str, Any] = {}
+        for posting in group:
+            if posting.price is not None or methods.get(posting.account, default) is not Booking.NONE:
+                continue
+            spec, units, account = posting.cost, posting.units, posting.account
+            inventory = held.setdefault(account, Inventory(balances[account] if account in balances else None))
+            named = spec.currency if isinstance(spec.currency, str) and spec.currency else None
+            positions = [
+                position
+                for position in inventory
+                if position.units.currency == units.currency
+                and position.cost is not None
+                and named in (None, position.cost.currency)
+            ]
+            net = sum((position.units.number for position in positions), Decimal(0))
+            if not net or (net > 0) == (units.number > 0) or abs(units.number) > abs(net):
+                continue
+            lots = sorted(
+                (position for position in positions if (position.units.number > 0) == (net > 0)),
+                key=lambda position: (position.cost.date or datetime.date.min, position.cost.number),
+            )
+            if all(position.cost.date == entry.date for position in lots):
+                continue  # Acquired that day, the date booking gives the new lot.
+            line = posting.meta["lineno"]
+            number = booking_full.compute_cost_number(spec, units)  # type: ignore[no-untyped-call]
+            empty = number is None
+            if empty and (cost := filled_cost(lines + line)) is not None:
+                number = cost.number
+            matches = [
+                position
+                for position in lots
+                if (number is None or position.cost.number == number)
+                and (not spec.date or position.cost.date == spec.date)
+                and (not spec.label or position.cost.label == spec.label)
+            ]
+            move = found.setdefault(units.currency, _NoneMove(units.number > 0))
+            move.lines.add(line)
+            commodity = units.currency
+            quoted = shlex.quote(" ".join(typed[line - 1].split()))
+            count = f"{len(lots)} {commodity} lot{'' if len(lots) == 1 else 's'}"
+            lead = (
+                f"NONE booking never fills {{}} from a held lot, so a move names the lot it reduces, and {account} "
+                f"holds {count}"
+                if empty
+                else f"{account} is booked NONE, which matches no lot, so a move names the lot it reduces by its "
+                "cost and date"
+            )
+            if len(matches) == 1 and abs(matches[0].units.number) >= abs(units.number):
+                lot = matches[0].cost
+                inventory.add_amount(units, lot)
+                move.lots.append(MovedLot(account, abs(units.number), commodity, lot))
+                if not spec.date:
+                    dated = shlex.quote(f"{account} {format(units.number, 'f')} {commodity} {_lot_spec(lot)}")
+                    if empty:
+                        move.sources.append(f"{lead}: {dated}.")
+                    else:
+                        short = "short" if units.number < 0 else "position"
+                        move.sources.append(
+                            f"{lead}, and {quoted} opens a {commodity} {short} dated {entry.date} beside the lot "
+                            f"instead: {dated}."
+                        )
+                continue
+            if number is None:
+                move.unknown = True
+            else:
+                # Only its number and currency count there, and every lot held is in that currency.
+                move.costs.append(MovedLot(account, abs(units.number), commodity, lots[0].cost._replace(number=number)))
+            listing = ", ".join(
+                f"{format(position.units.number, 'f')} {commodity} {_lot_spec(position.cost)}" for position in lots
+            )
+            write = "Write the cost and date of the lot it moves in {}, one posting per lot."
+            if empty:
+                move.unmatched.append(f"{lead}: {listing}. {write.format(f'{quoted} and in this posting')}")
+                continue
+            how = "none of" if not matches else f"{len(matches)} of" if len(matches) > 1 else "only a smaller one of"
+            move.unmatched.append(
+                f"{lead}, and {quoted} matches {how} the {commodity} lots {account} holds: {listing}. "
+                f"{write.format('that posting and in this one')}"
+            )
+        return found
 
     def judge(entry: Any) -> None:
         # Booking skips a posting with no number, so only the costed ones with one go in.
@@ -3010,21 +3139,34 @@ def undated_moves(
         for posting in booked:
             if isinstance(posting.cost, Cost) and posting.price is None:
                 reduced.setdefault(posting.units.currency, []).append(posting)
-        for currency, reductions in reduced.items():
-            lots = _merged_lots(reductions)
-            if all(lot.cost.date == entry.date for lot in lots):
+        unbooked = none_moves(entry, group)
+        for currency in dict.fromkeys([*reduced, *unbooked]):
+            reductions = reduced.get(currency, [])
+            none = unbooked.get(currency, _NoneMove(False))
+            lots = [*(_merged_lots(reductions) if reductions else []), *none.lots]
+            if not none.unmatched and all(lot.cost.date == entry.date for lot in lots):
                 continue  # The units were acquired that day, the date booking gives the new lot.
+            out = reductions[0].units.number > 0 if reductions else none.out
+            moving = reducing | none.lines
             # What the move adds back: the other postings of the commodity, the other way.
             added = [
                 posting
                 for posting in group
                 if posting.units.currency == currency
-                and posting.meta["lineno"] not in reducing
-                and (posting.units.number > 0) != (reductions[0].units.number > 0)
+                and posting.meta["lineno"] not in moving
+                and (posting.units.number > 0) != out
             ]
-            if _recosted(added, lots):
+            costed = [*lots, *none.costs]
+            if none.unknown and any(
+                booking_full.compute_cost_number(posting.cost, posting.units) is not None  # type: ignore[no-untyped-call]
+                for posting in added
+            ):
+                continue  # A `{}` that names no lot alone, beside a stated cost: no telling what it moved.
+            if costed and _recosted(added, costed):
                 continue  # Bought back at another cost: a gain realized, as a sale with a price would.
-            for posting, (keeping, uneven, restated) in zip(added, _dated_legs(added, lots), strict=True):
+            # With a lot no posting names alone, the refusal lists the lots held instead of legs.
+            dated = [([], [], [])] * len(added) if none.unmatched else _dated_legs(added, lots)
+            for posting, (keeping, uneven, restated) in zip(added, dated, strict=True):
                 if posting.cost.date is None:
                     moves.append(
                         UndatedMove(
@@ -3038,6 +3180,8 @@ def undated_moves(
                             lines + int(posting.meta["lineno"]),
                             tuple(uneven),
                             tuple(restated),
+                            tuple(none.sources),
+                            tuple(none.unmatched),
                         )
                     )
 
@@ -3053,6 +3197,22 @@ def undated_moves(
     for entry in pending:
         judge(entry)
     return moves
+
+
+@dataclass
+class _NoneMove:
+    """What a transaction's postings with no price take out of accounts under NONE booking, in one commodity (w1/565).
+
+    Booking matches no lot there, so these are judged by the lot each names.
+    """
+
+    out: bool  # the postings add units, reducing a short
+    lines: set[int] = field(default_factory=set)  # each one's line, in the transaction as written
+    lots: list[MovedLot] = field(default_factory=list)  # the one held lot each names
+    sources: list[str] = field(default_factory=list)  # each written with no date: the posting with the lot's
+    unmatched: list[str] = field(default_factory=list)  # each naming no one lot that holds its units: the lots held
+    costs: list[MovedLot] = field(default_factory=list)  # those, at their own cost number, for `_recosted`
+    unknown: bool = False  # one of those is a `{}` booking never filled
 
 
 def _merged_lots(reductions: list[Any]) -> list[MovedLot]:
