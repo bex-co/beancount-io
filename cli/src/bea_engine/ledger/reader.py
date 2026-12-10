@@ -860,7 +860,7 @@ def _to_transaction(
     entry: Any, shared: frozenset[tuple[str, int]] = frozenset(), open_dates: Sequence[bool] = ()
 ) -> TransactionHeader:
     """A loaded transaction as its listing row; `open_dates` marks the lot dates left to booking (w1/406)."""
-    from bea_engine.report import settled_quotient
+    from bea_engine.report import settled_number
 
     # A loaded transaction may legitimately have no postings (Beancount accepts
     # one), so reads use the header model; only input requires a posting.
@@ -885,9 +885,10 @@ def _to_transaction(
         units = None
         if p.units is not None:
             units = Units(number=Decimal(str(p.units.number)), currency=p.units.currency, inferred=inferred)
-            # The table and `--details` read a booked quotient at the
-            # transaction's own precision; JSON keeps the booked figure (w1/453).
-            units._settled = settled_quotient(entry, p)
+            # The table and `--details` read an interpolated leg at the
+            # transaction's own precision; JSON keeps the booked figure (w1/453,
+            # w1/564).
+            units._settled = settled_number(entry, p)
         postings.append(
             Posting(
                 account=p.account,

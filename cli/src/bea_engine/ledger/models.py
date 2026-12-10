@@ -169,10 +169,11 @@ class Units(BaseModel):
     from what booking then interpolates. Excluded from dumps; only a listing
     opts back in, for the postings it marks.
 
-    A listing also says what such a quotient reads as (`settled`): the
-    transaction's own precision for the currency, `-100.00 USD`, which the
-    table and `--details` show. `number` keeps the booked figure, which bulk
-    input compares an `inferred` row against (w1/453). The mark is private:
+    A listing also says what such a quotient, or a leg booking padded with a
+    tolerance's zeros, reads as (`settled`): the transaction's own precision
+    for the currency, `-100.00 USD` or `-30 USD`, which the table and
+    `--details` show. `number` keeps the booked figure, which bulk input
+    compares an `inferred` row against (w1/453, w1/564). The mark is private:
     input never sets it.
     """
 
@@ -189,7 +190,7 @@ class Units(BaseModel):
 
     @property
     def settled(self) -> Decimal | None:
-        """The booked quotient without its division noise, when a listing found one; else None."""
+        """The interpolated number without division noise or padded zeros, when a listing found any; else None."""
         return self._settled
 
 

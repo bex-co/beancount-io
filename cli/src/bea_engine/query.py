@@ -2292,9 +2292,10 @@ def _render_beancount(rows: Any, out: TextIO, file: Path, options: Mapping[str, 
     # same way, number-less: stated, the reload dated each acquisition and a
     # later partial sale became ambiguous (w5/1066).
     rows = [(_with_inferred_units(entry) if isinstance(entry, Transaction) else entry,) for (entry,) in rows]
-    # A leg booking left a division quotient prints at the transaction's own
-    # precision: as a literal, every report of the reload printed its
-    # currency to 26 decimals (w1/453).
+    # A leg booking left a division quotient, or padded with a tolerance's
+    # zeros, prints at the transaction's own precision: as a literal, every
+    # report of the reload printed its currency to 26 (w1/453) or three
+    # (w1/564) decimals.
     sources: dict[str, tuple[tuple[str, ...], list[int]]] = {}
     rows = [(_with_settled_units(entry, sources) if isinstance(entry, Transaction) else entry,) for (entry,) in rows]
     _refuse_undated_lots(rows)
@@ -2352,12 +2353,12 @@ def _refuse_undated_lots(rows: Sequence[tuple[Any, ...]]) -> None:
 
 
 def _with_settled_units(entry: Any, sources: dict[str, tuple[tuple[str, ...], list[int]]]) -> Any:
-    """The transaction with each leg booking left a division quotient at its settled number (w1/453)."""
+    """The transaction with each leg booking interpolated at its settled number (w1/453, w1/564)."""
     from beancount.core.amount import Amount
 
-    from bea_engine.report import settled_quotient
+    from bea_engine.report import settled_number
 
-    settled = [settled_quotient(entry, posting, sources) for posting in entry.postings]
+    settled = [settled_number(entry, posting, sources) for posting in entry.postings]
     if all(number is None for number in settled):
         return entry
     # Not compared with `!=`: `-100.0150000000000000000000000` equals `-100.015`.

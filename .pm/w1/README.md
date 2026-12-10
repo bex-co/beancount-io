@@ -84,7 +84,6 @@ m46–m48 were materialized on 2026-11-14 from `/pm-brainstorm for w1` items 1, 
 
 ## Inbox
 
-- [564](./564.md) — On a `personal@1` ledger (`inferred_tolerance_default "*:0.001"`), an omitted leg beside a whole-number amount lists as `-30.000 USD` in `list transaction`, `--details` and `query PRINT`; pasting the `--details` text back makes every USD figure in every report print three decimals (A1; routine cli-qa, 2026-12-10; gap in w1/453)
 - [565](./565.md) — Shares moved out of an account booked `"NONE"` with the lot's date left out are re-dated to the move, exit 0, so `report capital-gains` calls a two-year holding "28 days (short)"; with `{}` on both legs the refusal is still a bare `Failed to categorize posting 2` (A1; routine cli-qa, 2026-12-10; gap in w1/555)
 - [241](./blocked/241.md) — Port the CLI off typer's private click so typer 0.29+ can install (A2; follow-up to the 239 stopgap) — **blocked:** its 2026-11-14 promotion (w3-routine/m67) was dropped the same day; owner re-funds the port or drops the note
 

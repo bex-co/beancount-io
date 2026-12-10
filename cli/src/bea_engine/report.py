@@ -3435,10 +3435,10 @@ def _written_transaction_precision(
     return written
 
 
-def settled_quotient(
+def settled_number(
     entry: Any, posting: Any, sources: dict[str, tuple[tuple[str, ...], list[int]]] | None = None
 ) -> Decimal | None:
-    """The number Beancount text prints for a leg booking left a division quotient; None to print it as booked.
+    """The number Beancount text prints for a leg booking interpolated; None to print it as booked.
 
     Booking divides an `@@` total price or a `{{total}}` cost by the units,
     so the leg a ledger line leaves to booking weighs a quotient that runs to
@@ -3451,6 +3451,14 @@ def settled_quotient(
     the quotient's residue (`query._before_residue`) where those are more. The
     residue is all it drops, so the reloaded entry balances within its
     tolerance and books the same position.
+
+    Booking also quantizes an interpolated number to its currency's tolerance,
+    and a currency the entry writes only in whole numbers takes
+    `inferred_tolerance_default`: under `personal@1`'s `*:0.001`, `30 USD`
+    beside an omitted cash leg books `-30.000 USD`. Pasted back, that literal
+    made every report print USD to three decimals (w1/564). It prints without
+    the trailing zeros the transaction states no digits for, `-30 USD`, which
+    is the same value. Where the source cannot be read, it prints as booked.
 
     Only an interpolated leg whose weight is its units: an inferred lot
     quantity or a converted amount is a real quotient that its cost or price
@@ -3467,10 +3475,13 @@ def settled_quotient(
     ):
         return None
     _, digits, exponent = number.as_tuple()
-    if not isinstance(exponent, int) or exponent >= 0 or len(digits) < getcontext().prec:
+    if not isinstance(exponent, int) or exponent >= 0:
         return None
     places = -exponent
-    kept = _before_residue(number, places)
+    quotient = len(digits) >= getcontext().prec
+    # A quotient keeps the digits before its residue; any other number, the
+    # digits before the zeros a tolerance quantum padded it with.
+    kept = _before_residue(number, places) if quotient else max(0, -int(number.normalize().as_tuple().exponent))
     if kept >= places:
         return None
     meta = entry.meta or {}
@@ -3478,7 +3489,9 @@ def settled_quotient(
     stated = None
     if isinstance(filename, str) and isinstance(lineno, int) and not isinstance(lineno, bool) and lineno > 0:
         stated = _written_transaction_precision(filename, lineno, {} if sources is None else sources)
-    target = max(kept, (stated or {}).get(units.currency, 0))
+    # A padded number drops zeros only down to the digits its transaction
+    # states; unread, or silent on the currency, it prints as booked.
+    target = max(kept, (stated or {}).get(units.currency, 0 if quotient else places))
     return _quantized(number, target) if target < places else None
 
 

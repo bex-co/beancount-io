@@ -139,7 +139,8 @@ def _posting_amount(posting: dict[str, Any]) -> str:
     agree. Booking normalises a `@@ total` into a per-unit `@`, so what shows
     is what the ledger holds rather than what was typed. A leg booking left a
     division quotient reads as the engine settled it, `-100.00 USD` rather
-    than `-99.99999999999999999999999999 USD` (w1/453).
+    than `-99.99999999999999999999999999 USD` (w1/453), and so does one a
+    tolerance padded, `-30 USD` rather than `-30.000 USD` (w1/564).
     """
     units = posting["units"]
     text = _amount({**units, "number": units.get("settled") or units["number"]})

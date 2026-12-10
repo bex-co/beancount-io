@@ -1229,7 +1229,10 @@ An amount booking inferred for an omitted leg as a division quotient prints at
 the precision its transaction states that currency in, as `list --details`
 shows it: `-100.00 USD` for the cash leg of `90.00 EUR @@ 100.00 USD`, not
 `-99.99999999999999999999999999 USD`, which would make every report of the
-reloaded export print USD to 26 decimals.
+reloaded export print USD to 26 decimals. So does one booking padded with
+zeros to a tolerance: under `inferred_tolerance_default` `*:0.001`, which
+`bea init --preset` writes, the cash leg of `Expenses:Food 30 USD` prints
+`-30 USD`, not `-30.000 USD`.
 Existing multiline text stays intact. A padding transaction Beancount derived
 from a `pad` is left out when that `pad` and the balance assertion that called
 for it are both in the same result, so the export of a valid ledger passes
@@ -1644,9 +1647,11 @@ inferred amount that booking left as a division quotient (the omitted cash
 leg of `90.00 EUR @@ 100.00 USD`, or of a `{{100.00 USD}}` purchase of 3
 units, books `-99.99999999999999999999999999 USD`) shows in the table and in
 `--details` at the precision its transaction states that currency in,
-`-100.00 USD`; JSON keeps the booked number. The pasted text balances within
-its tolerance, and its reports keep the ledger's precision instead of printing
-the currency to 26 decimals. Amounts on opposite sides are not combined into
+`-100.00 USD`; JSON keeps the booked number. So does one booking padded with
+the zeros of a tolerance: a preset ledger's `*:0.001` books the omitted leg
+beside `Expenses:Food 30 USD` at `-30.000 USD`, which shows as `-30 USD`. The
+pasted text balances within its tolerance, and its reports keep the ledger's
+precision instead of printing the currency to 26 or 3 decimals. Amounts on opposite sides are not combined into
 a zero total.
 
 
