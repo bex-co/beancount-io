@@ -136,7 +136,7 @@ export function GeneralSettingsSection({
     const variables: {
       ledgerId: string;
       name?: string;
-      description?: string | null;
+      description?: string;
     } = { ledgerId };
 
     if (hasNameChanges) {
@@ -144,7 +144,7 @@ export function GeneralSettingsSection({
     }
 
     if (hasDescriptionChanges) {
-      variables.description = descriptionToSave || null;
+      variables.description = descriptionToSave;
     }
 
     try {

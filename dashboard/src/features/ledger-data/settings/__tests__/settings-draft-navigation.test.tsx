@@ -126,7 +126,11 @@ const session = { signedIn: true, updates: 0 };
 const server = new ApolloLink(
   (operation) =>
     new Observable((observer) => {
-      const variables = operation.variables as Record<string, string>;
+      const variables = operation.variables as {
+        ledgerId: string;
+        name?: string;
+        description?: string | null;
+      };
       if (
         !session.signedIn &&
         ["GetLatestLedgerCommit", "UpdateLedger"].includes(
@@ -157,10 +161,7 @@ const server = new ApolloLink(
         const id = `alice/${name}`;
         ledgers.set(id, {
           name,
-          description:
-            variables.description === undefined
-              ? before.description
-              : variables.description,
+          description: variables.description ?? before.description,
         });
         observer.next({ data: { updateLedger: ledger(id) } });
       }
@@ -295,6 +296,20 @@ describe("Ledger Settings edits on Back and reload", () => {
       await screen.findByRole("heading", { name: "Journal" }),
     ).toBeVisible();
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("clears the saved description and leaves no unsaved changes", async () => {
+    const user = userEvent.setup();
+    const { description } = await renderSettings();
+    await user.clear(description);
+    await user.type(description, "  ");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalled());
+
+    expect(ledgers.get("alice/books")?.description).toBe("");
+    expect(description).toHaveValue("");
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    expect(reloadIsWarned()).toBe(false);
   });
 
   it("uses the saved description even when the query snapshot still holds the old value", async () => {

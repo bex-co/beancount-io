@@ -235,7 +235,9 @@ export function LedgerForm({
 
     const base = {
       name: slugified,
-      description: data.description || undefined,
+      description: isCreate
+        ? data.description || undefined
+        : (data.description?.trim() ?? ""),
       private: data.private,
     };
     const currency = isCreate ? currencyToSend(data) : undefined;

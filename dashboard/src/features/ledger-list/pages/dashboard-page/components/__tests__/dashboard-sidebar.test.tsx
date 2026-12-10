@@ -624,6 +624,43 @@ describe("DashboardSidebar", () => {
     });
   });
 
+  it.each([
+    ["", ""],
+    ["  Revised description  ", "Revised description"],
+  ])("saves the edit dialog description %j as %j", async (draft, saved) => {
+    const user = userEvent.setup();
+    setLedgerQueryResult({
+      data: { listLedgers: [adminLedger] },
+      loading: false,
+    });
+    mockUpdateMutation.mockResolvedValue({
+      data: { updateLedger: { ...adminLedger, description: saved } },
+    });
+    renderSidebar();
+    await user.click(screen.getByTestId("ledger-settings-btn"));
+    await user.click(
+      await screen.findByRole("menuitem", { name: "Edit Ledger" }),
+    );
+    const description = await screen.findByLabelText("Description (Optional)");
+    await user.clear(description);
+    if (draft) await user.type(description, draft);
+    await user.click(screen.getByTestId("ledger-form-submit"));
+
+    expect(mockUpdateMutation).toHaveBeenCalledWith({
+      variables: {
+        ledgerId: adminLedger.id,
+        name: "personal",
+        description: saved,
+        private: true,
+      },
+    });
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", { name: "Edit Ledger Settings" }),
+      ).toBeNull(),
+    );
+  });
+
   /**
    * Create Ledger closed on one Escape with a typed name and description, and
    * Escape during the create dismissed it before the ledger existed (w2/134).
