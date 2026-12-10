@@ -1,6 +1,6 @@
 # w31-routine · m1 — Give GraphQL's nested Fava options, bcio options and bank last-sync reads their REST and MCP twins
 
-**Worker:** worker1 **Goal:** An agent or API client reads a ledger's Fava options (fiscal year end, conversion currencies, upcoming-events horizon, …), its beancount.io file-routing options and a bank connection's last sync over REST and MCP, as the dashboard already does over GraphQL, and the parity gate notices the next nested field that has no twin. **Status:** blocked (t001–t006 done; t007 waits on a backend-v2 deploy)
+**Worker:** worker1 **Goal:** An agent or API client reads a ledger's Fava options (fiscal year end, conversion currencies, upcoming-events horizon, …), its beancount.io file-routing options and a bank connection's last sync over REST and MCP, as the dashboard already does over GraphQL, and the parity gate notices the next nested field that has no twin. **Status:** done
 
 **Severity:** minor. **Owner:** `backend-cluster/backend-v2` (adapters, op table, docs), with the OpenAPI snapshot consumers in `cli/` and `backend-cluster/idl/`. **Estimate:** about 3.5–4 hours across seven tasks, following the w6/m3 precedent for `Ledger.options`.
 
@@ -14,9 +14,13 @@
 | t004 | Adoption surface — **DONE** | 20m | t003 |
 | t005 | Simplify — **DONE** | 15m | t004 |
 | t006 | Test coverage — **DONE** | 35m | t004, t005 |
-| t007 | Closeout | 10m | t006 |
+| t007 | Closeout — **DONE** | 10m | t006 |
 
-## Blocked
+## Unblocked
+
+**Unblocked 2026-12-09** — a backend-v2 deploy at or after `5be67368e` cleared it. On 2026-12-09 production's `https://beancount.io/.well-known/mcp.json` and MCP `resources/templates/list` (69 templates, 67 at the live finding) list `beancount://{owner}/{name}/fava-options` and `…/bcio-options`, and the served `/api-gateway/v1/openapi.json` carries both REST paths and the `BankConnection` schema with `lastSync`, all added in `5be67368e`. Production also answers w31-routine/420 (landed later on 2026-12-06) with the member path, so the deploy is newer than this milestone's commit. t007 then reran the live check, recorded in [t007](./done/t007.md), and closed the milestone.
+
+History of the block:
 
 **Milestone blocked 2026-12-06.** Everything except the live check is shipped and green on `main`:
 - `5be67368e` (backend-v2): the root twins, the REST routes and resources, `lastSync` on every bank row, the nested-resolver guard, the docs, and the parity tests.
