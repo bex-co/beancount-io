@@ -6,7 +6,7 @@ import Koa from "koa";
 import Router from "@koa/router";
 import bodyParser from "koa-bodyparser";
 import type { AppConfig } from "@/config/config";
-import { decodeJwt } from "jose";
+import { SignJWT, decodeJwt, exportJWK, generateKeyPair } from "jose";
 import { getJwks } from "@/config/jwks";
 import { resolveOidcIdentity } from "@/features/oauth/utils/oidc-verify";
 import type { Identity } from "@/server/api/identity";
@@ -262,7 +262,7 @@ describe("OAuth refresh-token rotation", () => {
   });
 
   it("rotates the native credential even when it is sender-constrained", () => {
-    // oidc-provider enables DPoP by default; a DPoP-bound phone token must
+    // DPoP is off today; should binding return, a bound phone token must
     // not stop rotating the way a bound third-party token does.
     expect(
       shouldRotateRefreshToken(
@@ -599,9 +599,12 @@ describe("oidc-route: unified MCP + identity provider", () => {
     clientSecret?: string;
     redirectUri: string;
     resource?: string;
+    /** A `DPoP` proof header, as a client asking for a bound token sends. */
+    dpop?: string;
   }): Promise<Record<string, unknown>> {
     const headers: Record<string, string> = {
       "content-type": "application/x-www-form-urlencoded",
+      ...(opts.dpop ? { dpop: opts.dpop } : {}),
     };
     if (opts.clientSecret) {
       headers.authorization = `Basic ${Buffer.from(
@@ -2639,6 +2642,147 @@ describe("oidc-route: unified MCP + identity provider", () => {
       await fetch(`${ISSUER}/.well-known/oauth-protected-resource`)
     ).json()) as { resource?: string };
     expect(metadata.resource).toBe(resource);
+  });
+
+  // w31-routine/443: oidc-provider turns DPoP on by default, but no resource
+  // here verifies a binding (RFC 9449 §7). A bound token then passed as a
+  // plain bearer, and a client that followed the RFC was refused. The
+  // provider must issue bearers only, whatever the client sends.
+  describe("DPoP is off: every token is a plain bearer", () => {
+    const tokenUrl = () => `${ISSUER}/api-gateway/oauth/token`;
+
+    /** One client key, signing a fresh RFC 9449 proof for each token request. */
+    async function dpopProver(): Promise<() => Promise<string>> {
+      const { privateKey, publicKey } = await generateKeyPair("ES256");
+      const jwk = await exportJWK(publicKey);
+      return () =>
+        new SignJWT({ htm: "POST", htu: tokenUrl(), jti: crypto.randomUUID() })
+          .setProtectedHeader({ alg: "ES256", typ: "dpop+jwt", jwk })
+          .setIssuedAt()
+          .sign(privateKey);
+    }
+
+    function expectPlainBearer(body: Record<string, unknown>, aud: string) {
+      expect(body.token_type).toBe("Bearer");
+      const claims = decodeJwt(body.access_token as string);
+      expect(claims.aud).toBe(aud);
+      expect(claims.cnf).toBeUndefined();
+    }
+
+    async function refreshWithProof(opts: {
+      clientId: string;
+      refreshToken: string;
+      resource: string;
+      proof: string;
+    }): Promise<Record<string, unknown>> {
+      const res = await fetch(tokenUrl(), {
+        method: "POST",
+        headers: {
+          "content-type": "application/x-www-form-urlencoded",
+          dpop: opts.proof,
+        },
+        body: new URLSearchParams({
+          grant_type: "refresh_token",
+          refresh_token: opts.refreshToken,
+          client_id: opts.clientId,
+          resource: opts.resource,
+        }),
+      });
+      const body = (await res.json()) as Record<string, unknown>;
+      expect({ status: res.status, error: body.error }).toEqual({
+        status: 200,
+        error: undefined,
+      });
+      return body;
+    }
+
+    it("discovery advertises no DPoP signing algorithms", async () => {
+      const authorizationServer = (await (
+        await fetch(`${ISSUER}/.well-known/oauth-authorization-server`)
+      ).json()) as Record<string, unknown>;
+      expect(authorizationServer).not.toHaveProperty(
+        "dpop_signing_alg_values_supported",
+      );
+      const protectedResource = (await (
+        await fetch(`${ISSUER}/.well-known/oauth-protected-resource`)
+      ).json()) as Record<string, unknown>;
+      expect(protectedResource.bearer_methods_supported).toEqual(["header"]);
+    });
+
+    it("a DCR host on the MCP resource gets a bearer at sign-in and on refresh, despite a proof", async () => {
+      const resource = `${ISSUER}/api-gateway/mcp`;
+      const redirectUri = "https://dpop-host.example.test/callback";
+      // A host may also ask for bound tokens at registration; that request
+      // is ignored, not refused, so the host still connects.
+      const reg = await registerHost([redirectUri], {
+        client_name: "dpop-host",
+        dpop_bound_access_tokens: true,
+      });
+      expect(reg.status).toBe(201);
+      const clientId = reg.clientId!;
+      const prove = await dpopProver();
+      const scope = "openid offline_access ledger.read";
+
+      const { code, verifier } = await driveAuthorizationCode({
+        clientId,
+        clientAuth: "",
+        scope,
+        redirectUri,
+        loginBody: { accountWide: "true", scope },
+        prompt: "consent",
+        resource,
+      });
+      const tokens = await exchangeToken({
+        code,
+        verifier,
+        clientId,
+        redirectUri,
+        resource,
+        dpop: await prove(),
+      });
+      expectPlainBearer(tokens, resource);
+      expect(tokens.refresh_token).toEqual(expect.any(String));
+
+      const refreshed = await refreshWithProof({
+        clientId,
+        refreshToken: tokens.refresh_token as string,
+        resource,
+        proof: await prove(),
+      });
+      expectPlainBearer(refreshed, resource);
+    });
+
+    it("the native app on the API resource gets a bearer at sign-in and on refresh, despite a proof", async () => {
+      const resource = `${ISSUER}/v1`;
+      const redirectUri = MOBILE_REDIRECT_URIS[0];
+      const prove = await dpopProver();
+
+      const { code, verifier } = await driveAuthorizationCode({
+        clientId: MOBILE_CLIENT_ID,
+        clientAuth: "",
+        scope: "openid offline_access ledger.read",
+        redirectUri,
+        prompt: "consent",
+        resource,
+      });
+      const tokens = await exchangeToken({
+        code,
+        verifier,
+        clientId: MOBILE_CLIENT_ID,
+        redirectUri,
+        resource,
+        dpop: await prove(),
+      });
+      expectPlainBearer(tokens, resource);
+
+      const refreshed = await refreshWithProof({
+        clientId: MOBILE_CLIENT_ID,
+        refreshToken: tokens.refresh_token as string,
+        resource,
+        proof: await prove(),
+      });
+      expectPlainBearer(refreshed, resource);
+    });
   });
 
   // ADR 019 D5. Hermes Agent (MCP Python SDK) asks for offline_access without

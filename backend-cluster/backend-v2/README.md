@@ -567,7 +567,9 @@ apart. And it is **re-approved yearly**: the grant slides on each refresh but
 never past one year after the person consented, because these hosts keep
 refresh tokens with ledger write authority on their own servers. Public
 clients' refresh tokens rotate on every refresh at any age, as the MCP
-specification requires (a sender-constrained token is the one exception).
+specification requires. Its one exception, a sender-constrained token, does not
+arise: the provider runs with DPoP off and issues only bearer tokens, because no
+resource verifies a DPoP binding.
 Discourse keeps oidc-provider's defaults.
 
 The native app's rotated refresh token is accepted again for **30 seconds**

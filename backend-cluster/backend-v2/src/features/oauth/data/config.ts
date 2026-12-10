@@ -217,10 +217,12 @@ export function oauthLifetimes(): {
  * Whether a refresh exchange should mint a replacement refresh token.
  *
  * Public clients (no client authentication — the native app, and the DCR and
- * CIMD hosts that register as public) always rotate unless the token is
- * sender-constrained: the MCP spec requires it, and oidc-provider's default
- * stops rotating once a chain is a year old (ADR 019 D5). Only confidential
- * clients fall back to the provider's age and percentage rules.
+ * CIMD hosts that register as public) always rotate: the MCP spec requires it,
+ * and oidc-provider's default stops rotating once a chain is a year old (ADR
+ * 019 D5). The spec's one exception, a sender-constrained token, cannot arise
+ * while DPoP is off (`setOidcRoutes`); the check stays in case it returns.
+ * Only confidential clients fall back to the provider's age and percentage
+ * rules.
  */
 export function shouldRotateRefreshToken(
   client: { clientId?: string; clientAuthMethod?: string },
@@ -230,9 +232,9 @@ export function shouldRotateRefreshToken(
     ttlPercentagePassed(): number;
   },
 ): boolean {
-  // Not covered by the public-client rule below: oidc-provider enables DPoP by
-  // default, and a sender-constrained phone token must still rotate, because
-  // rotation is what keeps the native app's idle window sliding.
+  // Ahead of the public-client rule below: should sender-constraining (DPoP,
+  // off in `setOidcRoutes`) ever return, a bound phone token must still
+  // rotate, because rotation is what keeps the native app's idle window sliding.
   if (isMobileOAuthClient(client.clientId)) return true;
   if (
     client.clientAuthMethod === "none" &&

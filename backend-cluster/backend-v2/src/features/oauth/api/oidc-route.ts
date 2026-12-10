@@ -271,6 +271,15 @@ export function setOidcRoutes(
         },
       },
       revocation: { enabled: true },
+      // oidc-provider turns DPoP on by default, which would advertise
+      // `dpop_signing_alg_values_supported` and bind a token to the key of any
+      // client that sends a `DPoP` proof (`token_type: DPoP`, `cnf.jkt`). No
+      // resource here verifies that binding (RFC 9449 §7): MCP, REST and
+      // GraphQL take only `Bearer`, so a bound token would pass as a bearer
+      // and a client following the RFC would be refused. Off, the provider
+      // ignores the header and issues the plain bearer the protected-resource
+      // metadata promises. No first-party client or ADR 019 host sends DPoP.
+      dPoP: { enabled: false },
     },
 
     pkce: {

@@ -94,7 +94,9 @@ client's authorization flow:
    approve or cancel.
 4. The client exchanges the code and sends the access token as a bearer on
    subsequent MCP requests. Clients requesting `offline_access` can use refresh
-   tokens to obtain new access tokens.
+   tokens to obtain new access tokens. Every token is a plain bearer: the server
+   does not issue DPoP-bound tokens (RFC 9449), so it ignores a `DPoP` proof sent
+   to the token endpoint and answers `token_type: "Bearer"`.
 
 A client that requests `offline_access` gets a refresh token whether or not it
 also sends `prompt=consent`, because a third-party app always sees the consent
