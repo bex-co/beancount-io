@@ -36,15 +36,50 @@ const result = {
   chart: null,
 } as unknown as Result;
 
+const olderCard = (
+  <QueryResultCard
+    key="older"
+    query="SELECT account, sum(position) AS total, count(*) AS n"
+    result={result}
+    onExecute={vi.fn()}
+    onDelete={vi.fn()}
+    isInitiallyOpen
+  />
+);
+
 function renderResult() {
-  render(
-    <QueryResultCard
-      query="SELECT account, sum(position) AS total, count(*) AS n"
-      result={result}
-      onExecute={vi.fn()}
-      onDelete={vi.fn()}
-      isInitiallyOpen
-    />,
+  render(olderCard);
+}
+
+function renderTwoResults() {
+  const { rerender } = render(<>{olderCard}</>);
+  // A new run is prepended while the earlier result stays mounted.
+  const newer = {
+    ...result,
+    table: {
+      __typename: "QueryResultTable",
+      types: [
+        { name: "date", dtype: "date" },
+        { name: "payee", dtype: "str" },
+      ],
+      rows: [
+        ["2026-01-01", ""],
+        ["2026-01-02", "Nina"],
+      ],
+    },
+  } as unknown as Result;
+  rerender(
+    <>
+      <QueryResultCard
+        key="newer"
+        query="SELECT date, payee"
+        result={newer}
+        onExecute={vi.fn()}
+        onDelete={vi.fn()}
+        isInitiallyOpen
+      />
+      {olderCard}
+    </>,
   );
 }
 
@@ -84,12 +119,15 @@ function copy() {
   return { prevented: event.defaultPrevented, written };
 }
 
-function htmlRows(html: string) {
-  const table = new DOMParser()
-    .parseFromString(html, "text/html")
-    .querySelector("table")!;
-  return Array.from(table.rows, (row) =>
-    Array.from(row.cells, (cell) => cell.textContent),
+function htmlTables(html: string) {
+  return Array.from(
+    new DOMParser()
+      .parseFromString(html, "text/html")
+      .querySelectorAll("table"),
+    (table) =>
+      Array.from(table.rows, (row) =>
+        Array.from(row.cells, (cell) => cell.textContent),
+      ),
   );
 }
 
@@ -114,12 +152,14 @@ describe("copying Query results (w5/1444)", () => {
       "Liabilities:AccountsPayable\t\t6",
       "Liabilities:US:Chase:Slate\t-2703.29 USD\t526",
     ]);
-    expect(htmlRows(written.get("text/html")!)).toEqual([
-      ["account", "total", "n"],
-      ["Income:US:ETrade:Dividends", "-479.46 USD", "8"],
-      ["Income:US:ETrade:GLD", "2.00 EUR, -1.00 USD", "4"],
-      ["Liabilities:AccountsPayable", "", "6"],
-      ["Liabilities:US:Chase:Slate", "-2703.29 USD", "526"],
+    expect(htmlTables(written.get("text/html")!)).toEqual([
+      [
+        ["account", "total", "n"],
+        ["Income:US:ETrade:Dividends", "-479.46 USD", "8"],
+        ["Income:US:ETrade:GLD", "2.00 EUR, -1.00 USD", "4"],
+        ["Liabilities:AccountsPayable", "", "6"],
+        ["Liabilities:US:Chase:Slate", "-2703.29 USD", "526"],
+      ],
     ]);
   });
 
@@ -134,9 +174,79 @@ describe("copying Query results (w5/1444)", () => {
     expect(written.get("text/plain")).toBe(
       "Income:US:ETrade:GLD\t2.00 EUR, -1.00 USD\t4\nLiabilities:AccountsPayable\t\t6",
     );
-    expect(htmlRows(written.get("text/html")!)).toEqual([
-      ["Income:US:ETrade:GLD", "2.00 EUR, -1.00 USD", "4"],
-      ["Liabilities:AccountsPayable", "", "6"],
+    expect(htmlTables(written.get("text/html")!)).toEqual([
+      [
+        ["Income:US:ETrade:GLD", "2.00 EUR, -1.00 USD", "4"],
+        ["Liabilities:AccountsPayable", "", "6"],
+      ],
+    ]);
+  });
+
+  it("copies both covered tables in page order after prepending a result (w5/1542)", () => {
+    renderTwoResults();
+    select(cell("2026-01-01"), 5, cell("4"), "end");
+
+    const { prevented, written } = copy();
+
+    expect(prevented).toBe(true);
+    expect(written.get("text/plain")!.split("\n")).toEqual([
+      "2026-01-01\t",
+      "2026-01-02\tNina",
+      "",
+      "account\ttotal\tn",
+      "Income:US:ETrade:Dividends\t-479.46 USD\t8",
+      "Income:US:ETrade:GLD\t2.00 EUR, -1.00 USD\t4",
+    ]);
+    expect(htmlTables(written.get("text/html")!)).toEqual([
+      [
+        ["2026-01-01", ""],
+        ["2026-01-02", "Nina"],
+      ],
+      [
+        ["account", "total", "n"],
+        ["Income:US:ETrade:Dividends", "-479.46 USD", "8"],
+        ["Income:US:ETrade:GLD", "2.00 EUR, -1.00 USD", "4"],
+      ],
+    ]);
+  });
+
+  it("includes each result when the selection touches one cell in each", () => {
+    renderTwoResults();
+    select(
+      cell("Nina"),
+      1,
+      screen.getByRole("columnheader", { name: "account" }),
+      2,
+    );
+
+    const { prevented, written } = copy();
+
+    expect(prevented).toBe(true);
+    expect(written.get("text/plain")).toBe(
+      "2026-01-02\tNina\n\naccount\ttotal\tn",
+    );
+    expect(htmlTables(written.get("text/html")!)).toEqual([
+      [["2026-01-02", "Nina"]],
+      [["account", "total", "n"]],
+    ]);
+  });
+
+  it("does not copy collapsed results when the whole page is selected", () => {
+    renderTwoResults();
+    screen.getByText(/^SELECT account/).closest("details")!.open = false;
+    const range = document.createRange();
+    range.selectNodeContents(document.body);
+    document.getSelection()!.addRange(range);
+
+    const { prevented, written } = copy();
+
+    expect(prevented).toBe(true);
+    expect(htmlTables(written.get("text/html")!)).toEqual([
+      [
+        ["date", "payee"],
+        ["2026-01-01", ""],
+        ["2026-01-02", "Nina"],
+      ],
     ]);
   });
 

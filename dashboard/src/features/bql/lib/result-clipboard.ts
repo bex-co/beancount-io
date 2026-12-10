@@ -32,16 +32,10 @@ function selectsTextIn(selection: Selection, node: Node): boolean {
 /**
  * The rows of `table` (`role="row"` elements, header included) a copy covers:
  * every row from the first to the last whose text the selection holds, so an
- * empty row between them stays in place. `null` when the selection holds the
- * text of fewer than two cells: part of one value copies as the browser
- * copies it, and a selection outside the rows is not this table's.
+ * empty row between them stays in place. Also count the cells whose text is
+ * selected so the document handler can leave a single value to the browser.
  */
-export function selectedResultRows(
-  table: HTMLElement,
-  selection: Selection | null,
-): HTMLElement[] | null {
-  if (!selection || selection.isCollapsed) return null;
-  // Every mounted result table hears every copy; most are not in it.
+function selectedResultRows(table: HTMLElement, selection: Selection) {
   if (!rangesOf(selection).some((range) => range.intersectsNode(table)))
     return null;
   const rows = Array.from(table.querySelectorAll<HTMLElement>('[role="row"]'));
@@ -50,11 +44,68 @@ export function selectedResultRows(
       Array.from(row.children).filter((cell) => selectsTextIn(selection, cell))
         .length,
   );
-  if (selectedCells.reduce((sum, count) => sum + count, 0) < 2) return null;
+  const cellCount = selectedCells.reduce((sum, count) => sum + count, 0);
+  if (cellCount === 0) return null;
   const first = selectedCells.findIndex((count) => count > 0);
   let last = selectedCells.length - 1;
   while (selectedCells[last] === 0) last--;
-  return rows.slice(first, last + 1);
+  return { rows: rows.slice(first, last + 1), cellCount };
+}
+
+type SerializeRows = (
+  rows: HTMLElement[],
+) => ReturnType<typeof resultRowsForClipboard>;
+
+const resultTables = new Map<HTMLElement, SerializeRows>();
+
+function copyResultTables(event: ClipboardEvent) {
+  if (!event.clipboardData || event.defaultPrevented) return;
+  const selection = document.getSelection();
+  if (!selection || selection.isCollapsed) return;
+
+  let cellCount = 0;
+  const selected = [];
+  for (const [table, serialize] of resultTables) {
+    if (table.closest("details:not([open])")) continue;
+    const result = selectedResultRows(table, selection);
+    if (!result) continue;
+    cellCount += result.cellCount;
+    selected.push({ table, serialize, rows: result.rows });
+  }
+  if (cellCount < 2) return;
+
+  // Re-running a query can move a card above one that mounted before it.
+  selected.sort((first, second) =>
+    first.table.compareDocumentPosition(second.table) &
+    Node.DOCUMENT_POSITION_FOLLOWING
+      ? -1
+      : 1,
+  );
+  const tables = selected.map(({ serialize, rows }) => serialize(rows));
+  event.preventDefault();
+  event.clipboardData.setData(
+    "text/plain",
+    tables.map(({ text }) => text).join("\n\n"),
+  );
+  event.clipboardData.setData(
+    "text/html",
+    tables.map(({ html }) => html).join(""),
+  );
+}
+
+/** One document listener covers selections that start above or between grids. */
+export function registerResultClipboard(
+  table: HTMLElement,
+  serialize: SerializeRows,
+) {
+  if (resultTables.size === 0)
+    document.addEventListener("copy", copyResultTables);
+  resultTables.set(table, serialize);
+  return () => {
+    resultTables.delete(table);
+    if (resultTables.size === 0)
+      document.removeEventListener("copy", copyResultTables);
+  };
 }
 
 /**

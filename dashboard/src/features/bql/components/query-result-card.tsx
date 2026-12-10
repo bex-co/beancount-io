@@ -34,8 +34,8 @@ import {
   queryColumnPrecisions,
 } from "../lib/query-result-precision";
 import {
+  registerResultClipboard,
   resultRowsForClipboard,
-  selectedResultRows,
 } from "../lib/result-clipboard";
 
 /** Height of an ordinary one-line row, and the starting guess for measurement. */
@@ -260,23 +260,15 @@ function QueryResultTable({ table }: { table: ResultTable }) {
     };
   }, []);
 
-  // A copy starts wherever the selection does, often above the table, so
-  // listen on the document; a copy that covers this table's cells writes
-  // its rows and columns (w5/1444).
   useEffect(() => {
-    const copyRows = (event: ClipboardEvent) => {
-      if (!tableRef.current || !event.clipboardData || event.defaultPrevented)
-        return;
-      const selected = selectedResultRows(
-        tableRef.current,
-        document.getSelection(),
-      );
-      if (!selected) return;
+    const element = tableRef.current;
+    if (!element) return;
+    return registerResultClipboard(element, (selected) => {
       // Rows carry aria-rowindex: 1 for the header, then index + 2.
       const indexes = selected.map(
         (row) => Number(row.getAttribute("aria-rowindex")) - 2,
       );
-      const { text, html } = resultRowsForClipboard(
+      return resultRowsForClipboard(
         indexes[0] < 0 ? headers : null,
         indexes
           .filter((index) => index >= 0)
@@ -286,12 +278,7 @@ function QueryResultTable({ table }: { table: ResultTable }) {
             ),
           ),
       );
-      event.preventDefault();
-      event.clipboardData.setData("text/plain", text);
-      event.clipboardData.setData("text/html", html);
-    };
-    document.addEventListener("copy", copyRows);
-    return () => document.removeEventListener("copy", copyRows);
+    });
   }, [headers, rows, dtypes]);
 
   if (rows.length === 0) {
