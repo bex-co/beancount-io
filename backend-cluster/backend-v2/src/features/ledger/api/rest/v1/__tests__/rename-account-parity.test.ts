@@ -915,6 +915,51 @@ describe.each(SURFACES)("renameAccount on %s (w1/m43)", (surface) => {
     }
   });
 
+  it("moves a documents folder stored decomposed, as discovery reads it (w31-routine/429)", async () => {
+    // macOS often stores `Café` as `Cafe` and U+0301; stock discovery reads
+    // the folder NFKC-normalized, so its statements are `Expenses:Café`'s.
+    const cafe = "Expenses:Café".normalize("NFC");
+    const receipt = `docs/Expenses/${"Café".normalize("NFD")}/2026-08-15.receipt.pdf`;
+    const moved = "docs/Expenses/Bistro/2026-08-15.receipt.pdf";
+    const env = await fixture({
+      documents: [receipt],
+      options: `2026-01-01 open ${cafe} USD\n`,
+    });
+    try {
+      const preview = await env.call(surface, {
+        from: cafe,
+        to: "Expenses:Bistro",
+        dryRun: true,
+      });
+      expect(preview.success).toBe(true);
+      expect(preview.result).toMatchObject({
+        documents: [{ from: receipt, to: moved }],
+      });
+      expect(env.commits).toHaveLength(0);
+      const renamed = await env.call(surface, {
+        from: cafe,
+        to: "Expenses:Bistro",
+      });
+      expect(renamed.success).toBe(true);
+      expect(renamed.result).toMatchObject({
+        accounts: [{ from: cafe, to: "Expenses:Bistro" }],
+        documents: [{ from: receipt, to: moved }],
+        commit: "c1",
+      });
+      expect(env.commits).toHaveLength(1);
+      expect(env.commits[0].filter((op) => op.operation === "move")).toEqual([
+        {
+          operation: "move",
+          path: moved,
+          from_path: receipt,
+          sha: `sha-${receipt}`,
+        },
+      ]);
+    } finally {
+      await env.close();
+    }
+  });
+
   it("rewrites each document line naming a moved file, previewing and committing a ledger that checks clean (w31-routine/181)", async () => {
     const env = await fixture({
       documents: [STATEMENT, JOINT],

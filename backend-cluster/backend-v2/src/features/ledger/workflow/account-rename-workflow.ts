@@ -18,6 +18,8 @@ import { LEDGER_ENTRY_POINT } from "@/features/ledger/utils/ledger-entry-point";
 import {
   accountFolder,
   documentRoots,
+  holdsAccount,
+  leadsToAccount,
 } from "@/features/ledger/utils/document-folders";
 import {
   ACCOUNT_NAME_RULE,
@@ -352,12 +354,15 @@ export class AccountRenameWorkflow implements IAccountRenameWorkflow {
 
   /**
    * The moves that keep `from`'s documents with it (w31-routine/149): every file
-   * under its folder in each `option "documents"` root the entry point
+   * under its folders in each `option "documents"` root the entry point
    * declares, its descendants' folders included, to the same place under
    * `to`'s folder. Without them the folder names an account no entry uses,
    * and discovery drops every statement in it without a word, as stock
-   * Beancount does. A file the ledger loads stays, since an include names it
-   * where it is. Refused when `to`'s folder already holds a file, so two
+   * Beancount does. Its folders are each one discovery reads as its, a name
+   * stored decomposed or full-width included (w31-routine/429), so each moves
+   * to the one folder `to` is spelled as. A file the ledger loads stays, since
+   * an include names it where it is. Refused when one of `to`'s folders
+   * already holds a file, or two of `from`'s hold the same name, so two
    * folders never merge.
    */
   private async documentMoves({
@@ -379,32 +384,81 @@ export class AccountRenameWorkflow implements IAccountRenameWorkflow {
     if (entryPoint === undefined) return moves;
     const moving = new Set<string>();
     for (const root of documentRoots(entryPoint, LEDGER_ENTRY_POINT)) {
-      const source = accountFolder(root, from);
+      const sources = await this.accountFolders(ledgerId, identity, root, from);
       const target = accountFolder(root, to);
-      const leaving = (
-        await this.filesUnder(ledgerId, identity, source)
-      ).filter((file) => !loaded.has(file.path) && !moving.has(file.path));
-      if (leaving.length === 0) continue;
-      const arriving = leaving.map((file) => ({
-        from: file.path,
-        to: `${target}${file.path.slice(source.length)}`,
-        sha: file.sha,
-      }));
-      const left = new Set(leaving.map((file) => file.path));
-      const landing = new Set(arriving.map((move) => move.to));
-      const held = (await this.filesUnder(ledgerId, identity, target)).find(
-        (file) => !left.has(file.path) || landing.has(file.path),
-      );
-      if (held) {
-        throw new BadUserInputError(
-          `${held.path} is already in ${target}, the documents folder of ${to}; moving ${source} there would merge two folders. Move or remove the files in ${target} first, or rename to another account.`,
-          "to",
+      const arriving: DocumentMove[] = [];
+      for (const source of sources) {
+        for (const file of await this.filesUnder(ledgerId, identity, source)) {
+          if (loaded.has(file.path) || moving.has(file.path)) continue;
+          arriving.push({
+            from: file.path,
+            to: `${target}${file.path.slice(source.length)}`,
+            sha: file.sha,
+          });
+        }
+      }
+      if (arriving.length === 0) continue;
+      const left = new Set(arriving.map((move) => move.from));
+      const landing = new Map<string, string>();
+      for (const move of arriving) {
+        const other = landing.get(move.to);
+        if (other !== undefined) {
+          throw new BadUserInputError(
+            `${other} and ${move.from} are both documents of ${from} and would both move to ${move.to}. Rename or remove one of them first.`,
+            "from",
+          );
+        }
+        landing.set(move.to, move.from);
+      }
+      const targets = new Set([
+        target,
+        ...(await this.accountFolders(ledgerId, identity, root, to)),
+      ]);
+      for (const folder of targets) {
+        const held = (await this.filesUnder(ledgerId, identity, folder)).find(
+          (file) => !left.has(file.path) || landing.has(file.path),
         );
+        if (held) {
+          throw new BadUserInputError(
+            `${held.path} is already in ${folder}, the documents folder of ${to}; moving ${sources.join(" and ")} there would merge two folders. Move or remove the files in ${folder} first, or rename to another account.`,
+            "to",
+          );
+        }
       }
       for (const move of arriving) moving.add(move.from);
       moves.push(...arriving);
     }
     return moves;
+  }
+
+  /**
+   * Each folder under `root` that holds `account`'s documents as discovery
+   * reads a folder's name (w31-routine/429), listed one level at a time into
+   * the folders that may lead to one.
+   */
+  private async accountFolders(
+    ledgerId: string,
+    identity: Identity,
+    root: string,
+    account: string,
+  ): Promise<string[]> {
+    const found: string[] = [];
+    const pending = [root];
+    while (pending.length > 0) {
+      for (const entry of await this.listed(
+        ledgerId,
+        identity,
+        pending.pop()!,
+      )) {
+        if (entry.type !== "dir") continue;
+        const folders = (
+          root === "" ? entry.path : entry.path.slice(root.length + 1)
+        ).split("/");
+        if (holdsAccount(folders, account)) found.push(entry.path);
+        else if (leadsToAccount(folders, account)) pending.push(entry.path);
+      }
+    }
+    return found;
   }
 
   /** Every file under `folder`, at any depth; none when there is no such folder. */
@@ -416,19 +470,31 @@ export class AccountRenameWorkflow implements IAccountRenameWorkflow {
     const files: LedgerFileEntry[] = [];
     const pending = [folder];
     while (pending.length > 0) {
-      // Git keeps no empty folder, so a missing one lists as NOT_FOUND (w23-routine/014).
-      const entries = await this.ledgerRepo
-        .listDirContent({ ledgerId, identity, dirPath: pending.pop() })
-        .catch((error: unknown) => {
-          if (error instanceof NotFoundError) return [];
-          throw error;
-        });
-      for (const entry of entries) {
+      for (const entry of await this.listed(
+        ledgerId,
+        identity,
+        pending.pop()!,
+      )) {
         if (entry.type === "dir") pending.push(entry.path);
         else files.push(entry);
       }
     }
     return files;
+  }
+
+  /** The entries in `folder`, `""` for the repository's root; none when there is no such folder. */
+  private listed(
+    ledgerId: string,
+    identity: Identity,
+    folder: string,
+  ): Promise<LedgerFileEntry[]> {
+    // Git keeps no empty folder, so a missing one lists as NOT_FOUND (w23-routine/014).
+    return this.ledgerRepo
+      .listDirContent({ ledgerId, identity, dirPath: folder || undefined })
+      .catch((error: unknown) => {
+        if (error instanceof NotFoundError) return [];
+        throw error;
+      });
   }
 }
 

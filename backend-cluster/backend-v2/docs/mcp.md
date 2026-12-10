@@ -695,8 +695,12 @@ account, so a folder left under the old name drops every statement in it
 without an error. For each documents root `main.bean` declares, the rename
 moves every file under the folder of `from`, its descendants' folders included,
 to the same place under the folder of `to`, bytes unchanged, in the same
-commit. A file the ledger loads stays where its `include` names it, and a root
-with no folder for the account changes nothing. Each `document` line in a
+commit. A folder of `from` is each one Beancount's discovery reads as its: the
+folder names joined with `:` and NFKC-normalized, so a folder stored
+decomposed (`Cafe` and U+0301, as macOS often writes `Café`) or full-width
+moves too, into the folder `to` is spelled as (w31-routine/429). A file the
+ledger loads stays where its `include` names it, and a root with no folder for
+the account changes nothing. Each `document` line in a
 loaded file that names a moved file, whatever account it is for, is rewritten
 in the same commit to name the file where it went (w31-routine/181). Its filename
 resolves from its own file's folder, as Beancount reads it, and keeps its form:
@@ -735,9 +739,11 @@ It refuses, writing nothing:
   part after the root starts with an uppercase letter or a digit, and keeps the
   default for any other, so `Equity:NetIncome` cannot become
   `Equity:Earnings:日本` while `account_current_earnings` names it;
-- a `to` whose documents folder already holds a file, when the rename has
-  files to move there (`BAD_USER_INPUT`, naming the file), because the move
-  would merge two folders;
+- a `to` whose documents folder, in any form discovery reads, already holds a
+  file, when the rename has files to move there (`BAD_USER_INPUT`, naming the
+  file), because the move would merge two folders; and two folders of `from`
+  that hold the same name, which would both move to one file
+  (`BAD_USER_INPUT`, naming both);
 - a `from` no loaded file names (`NOT_FOUND`, with a hint to read the ledger's
   accounts first);
 - a credential that cannot write the ledger's files (`FORBIDDEN`);

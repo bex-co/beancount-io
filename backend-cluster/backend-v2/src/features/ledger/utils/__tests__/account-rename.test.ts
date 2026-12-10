@@ -585,6 +585,39 @@ describe("accountsRenamedByCommit (w31-routine/150)", () => {
     ])("finds no rename in a commit that changed %s", (_case, files) => {
       expect(accountsRenamedByCommit(SUBJECT, files).size).toBe(0);
     });
+
+    // w31-routine/429: the folder a rename moves may be stored decomposed, as
+    // discovery reads it, so the line it refiled names that spelling.
+    it("maps the accounts of a commit that refiled a line out of a folder stored decomposed, and of its revert", () => {
+      const cafe = "Expenses:Café".normalize("NFC");
+      const subject = `Rename ${cafe} to Expenses:Bistro`;
+      const line = (account: string, name: string) =>
+        `2026-01-01 open ${account} USD\n2026-08-15 document ${account} "${name}"\n`;
+      const commit = [
+        {
+          path: PATH,
+          before: line(
+            cafe,
+            `docs/Expenses/${"Café".normalize("NFD")}/2026-08-15.receipt.pdf`,
+          ),
+          after: line(
+            "Expenses:Bistro",
+            "docs/Expenses/Bistro/2026-08-15.receipt.pdf",
+          ),
+        },
+      ];
+      expect(accountsRenamedByCommit(subject, commit)).toEqual(
+        new Map([["Expenses:Bistro", cafe]]),
+      );
+      const reverted = commit.map(({ path, before, after }) => ({
+        path,
+        before: after,
+        after: before,
+      }));
+      expect(accountsRenamedByCommit(`Revert "${subject}"`, reverted)).toEqual(
+        new Map([[cafe, "Expenses:Bistro"]]),
+      );
+    });
   });
 });
 

@@ -1,6 +1,6 @@
 import { ACCOUNT_CHAR, isValidLeaf, isValidRoot } from "./account-matcher";
 import { splitByteOrderMark } from "./byte-order-mark";
-import { accountFolder } from "./document-folders";
+import { holdsAccount } from "./document-folders";
 import {
   formatOptionLine,
   resolveIncludeTarget,
@@ -359,8 +359,10 @@ export function accountsRenamedByCommit(
 /**
  * Whether `after` is `text` with only `document` filenames changed, each to
  * name the same file once `from`'s documents folder is `to`'s: the filename
- * resolves, from `path`'s folder, to `<root>/<from as folders>/<rest>` before
- * and to `<root>/<to as folders>/<rest>` after, for some root.
+ * resolves, from `path`'s folder, to `<root>/<a folder of from>/<rest>`
+ * before and to `<root>/<a folder of to>/<rest>` after, for some root, where
+ * a folder of an account is one discovery reads as its, a name stored
+ * decomposed included (w31-routine/429).
  */
 function documentsRefiled(
   path: string,
@@ -372,8 +374,6 @@ function documentsRefiled(
   const lines = scanIncludeLines(text);
   const rewritten = scanIncludeLines(after);
   if (lines.length !== rewritten.length) return false;
-  const source = `${accountFolder("", from)}/`;
-  const target = `${accountFolder("", to)}/`;
   return lines.every(({ line, document }, index) => {
     const now = rewritten[index]!;
     if (line === now.line) return true;
@@ -385,18 +385,38 @@ function documentsRefiled(
     ) {
       return false;
     }
-    const was = resolveIncludeTarget(path, document.target);
-    const is = resolveIncludeTarget(path, now.document.target);
-    for (
-      let at = was.indexOf(source);
-      at !== -1;
-      at = was.indexOf(source, at + 1)
-    ) {
-      if (at > 0 && was[at - 1] !== "/") continue;
-      if (is === was.slice(0, at) + target + was.slice(at + source.length)) {
+    return refiled(
+      resolveIncludeTarget(path, document.target).split("/"),
+      resolveIncludeTarget(path, now.document.target).split("/"),
+      from,
+      to,
+    );
+  });
+}
+
+/**
+ * Whether the path `is` is `was` with one run of folders that holds `from`'s
+ * documents replaced by one that holds `to`'s, each path given as its names.
+ */
+function refiled(
+  was: readonly string[],
+  is: readonly string[],
+  from: string,
+  to: string,
+): boolean {
+  for (let start = 0; start < was.length && start < is.length; start += 1) {
+    if (start > 0 && was[start - 1] !== is[start - 1]) return false;
+    for (let end = start + 1; end < was.length; end += 1) {
+      const rest = was.length - end;
+      if (
+        is.length - rest > start &&
+        holdsAccount(was.slice(start, end), from) &&
+        holdsAccount(is.slice(start, is.length - rest), to) &&
+        was.slice(end).every((name, at) => name === is[is.length - rest + at])
+      ) {
         return true;
       }
     }
-    return false;
-  });
+  }
+  return false;
 }

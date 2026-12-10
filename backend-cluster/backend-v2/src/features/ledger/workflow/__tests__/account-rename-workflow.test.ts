@@ -1,6 +1,11 @@
 import { AccountRenameWorkflow } from "../account-rename-workflow";
 import type { Identity } from "@/server/api/identity";
-import { ConflictError, ForbiddenError, NotFoundError } from "@/shared/errors";
+import {
+  BadUserInputError,
+  ConflictError,
+  ForbiddenError,
+  NotFoundError,
+} from "@/shared/errors";
 
 /** w1/m43/t002 — the rename reads the loaded files, gates the projection, and commits once. */
 
@@ -895,6 +900,108 @@ describe("AccountRenameWorkflow (w1/m43)", () => {
       });
       expect(result.documents).toEqual([]);
       expect(ledgerRepo.listDirContent).not.toHaveBeenCalled();
+    });
+
+    // w31-routine/429: stock discovery reads a folder's name NFKC-normalized,
+    // so a folder stored decomposed (as macOS often writes `Café`) or
+    // full-width holds the account's documents too, and moves with it.
+    describe("stored in another Unicode form", () => {
+      const CAFE = "Expenses:Café".normalize("NFC");
+      const DECOMPOSED = "Café".normalize("NFD");
+      const COMPOSED = "Café".normalize("NFC");
+      const CAFE_MAIN = [
+        'option "documents" "."',
+        `2026-01-01 open ${CAFE} USD`,
+        "2026-01-01 open Expenses:Cafe USD",
+        "",
+      ].join("\n");
+      const files = { "main.bean": CAFE_MAIN };
+
+      it.each([
+        ["decomposed", DECOMPOSED],
+        ["full-width", "Ｃafé".normalize("NFC")],
+      ])(
+        "moves a folder stored %s with the account, leaving a lookalike",
+        async (_form, folder) => {
+          const receipt = `Expenses/${folder}/2026-08-15.receipt.pdf`;
+          const joint = `Expenses/${folder}/Beans/2026-08-16.beans.pdf`;
+          const { ledgerRepo, rename } = fixture({
+            files,
+            repoFiles: [receipt, joint, "Expenses/Cafe/2026-08-17.plain.pdf"],
+          });
+          expect(folder).not.toBe(COMPOSED);
+          const result = await rename({ from: CAFE, to: "Expenses:Bistro" });
+          expect(result.documents).toEqual([
+            { from: receipt, to: "Expenses/Bistro/2026-08-15.receipt.pdf" },
+            { from: joint, to: "Expenses/Bistro/Beans/2026-08-16.beans.pdf" },
+          ]);
+          const { operations } =
+            ledgerRepo.changeGeneratedFiles.mock.calls[0][0];
+          expect(
+            operations.filter((op) => op.path !== "main.bean"),
+          ).toMatchObject([
+            {
+              path: "Expenses/Bistro/2026-08-15.receipt.pdf",
+              sha: `sha-${receipt}`,
+            },
+            {
+              path: "Expenses/Bistro/Beans/2026-08-16.beans.pdf",
+              sha: `sha-${joint}`,
+            },
+          ]);
+        },
+      );
+
+      it("moves the account's folders stored composed and decomposed into one", async () => {
+        const { rename } = fixture({
+          files,
+          repoFiles: [
+            `Expenses/${COMPOSED}/2026-08-15.receipt.pdf`,
+            `Expenses/${DECOMPOSED}/2026-08-16.receipt.pdf`,
+          ],
+        });
+        const result = await rename({ from: CAFE, to: "Expenses:Bistro" });
+        expect(result.documents.map((move) => move.to).sort()).toEqual([
+          "Expenses/Bistro/2026-08-15.receipt.pdf",
+          "Expenses/Bistro/2026-08-16.receipt.pdf",
+        ]);
+      });
+
+      it("refuses two of the account's folders that hold the same name, committing nothing", async () => {
+        const { ledgerRepo, rename } = fixture({
+          files,
+          repoFiles: [
+            `Expenses/${COMPOSED}/2026-08-15.receipt.pdf`,
+            `Expenses/${DECOMPOSED}/2026-08-15.receipt.pdf`,
+          ],
+        });
+        const refused = rename({ from: CAFE, to: "Expenses:Bistro" });
+        await expect(refused).rejects.toBeInstanceOf(BadUserInputError);
+        await expect(refused).rejects.toMatchObject({
+          metadata: { field: "from" },
+          message: expect.stringContaining(
+            "would both move to Expenses/Bistro/2026-08-15.receipt.pdf",
+          ),
+        });
+        expect(ledgerRepo.changeGeneratedFiles).not.toHaveBeenCalled();
+      });
+
+      it("refuses a rename onto an account whose folder, stored decomposed, already holds a file", async () => {
+        const held = `Expenses/${DECOMPOSED}/2025-12-31.old.pdf`;
+        const { ledgerRepo, rename } = fixture({
+          files: {
+            "main.bean": CAFE_MAIN.replace(CAFE, "Expenses:Bistro"),
+          },
+          repoFiles: ["Expenses/Bistro/2026-08-15.receipt.pdf", held],
+        });
+        const refused = rename({ from: "Expenses:Bistro", to: CAFE });
+        await expect(refused).rejects.toBeInstanceOf(BadUserInputError);
+        await expect(refused).rejects.toMatchObject({
+          metadata: { field: "to" },
+          message: expect.stringContaining(`${held} is already in`),
+        });
+        expect(ledgerRepo.changeGeneratedFiles).not.toHaveBeenCalled();
+      });
     });
   });
 

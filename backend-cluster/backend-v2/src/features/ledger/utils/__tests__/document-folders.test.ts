@@ -1,4 +1,9 @@
-import { accountFolder, documentRoots } from "../document-folders";
+import {
+  accountFolder,
+  documentRoots,
+  holdsAccount,
+  leadsToAccount,
+} from "../document-folders";
 
 /** w31-routine/149 — the folders an account rename moves, found as discovery finds them. */
 describe("documentRoots", () => {
@@ -63,5 +68,42 @@ describe("documentRoots", () => {
       "docs/Assets/Bank/Checking",
     );
     expect(accountFolder("", "Expenses:Food:日本")).toBe("Expenses/Food/日本");
+  });
+});
+
+// w31-routine/429: stock discovery (`account.walk`) reads a folder's name
+// NFKC-normalized.
+describe("holdsAccount and leadsToAccount", () => {
+  const CAFE = "Expenses:Café".normalize("NFC");
+  const DECOMPOSED = "Café".normalize("NFD");
+  const FULL_WIDTH = "Ｔransport";
+
+  it("reads a folder stored decomposed or full-width as discovery does, and the account's own spelling", () => {
+    expect(holdsAccount(["Expenses", DECOMPOSED], CAFE)).toBe(true);
+    expect(holdsAccount(["Expenses", "Café".normalize("NFC")], CAFE)).toBe(
+      true,
+    );
+    expect(holdsAccount(["Expenses", FULL_WIDTH], "Expenses:Transport")).toBe(
+      true,
+    );
+    expect(
+      holdsAccount(["Expenses", FULL_WIDTH], `Expenses:${FULL_WIDTH}`),
+    ).toBe(true);
+  });
+
+  it("holds no lookalike, parent or child folder", () => {
+    expect(holdsAccount(["Expenses", "Cafe"], CAFE)).toBe(false);
+    expect(holdsAccount(["Expenses"], CAFE)).toBe(false);
+    expect(holdsAccount(["Expenses", DECOMPOSED, "Beans"], CAFE)).toBe(false);
+  });
+
+  it("leads only into a folder above the account, in any form", () => {
+    expect(leadsToAccount(["Expenses", DECOMPOSED], `${CAFE}:Beans`)).toBe(
+      true,
+    );
+    expect(leadsToAccount(["Expenses"], CAFE)).toBe(true);
+    expect(leadsToAccount(["Expenses", DECOMPOSED], CAFE)).toBe(false);
+    expect(leadsToAccount(["Expenses", "Caf"], CAFE)).toBe(false);
+    expect(leadsToAccount(["Income"], CAFE)).toBe(false);
   });
 });
