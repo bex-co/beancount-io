@@ -11,6 +11,9 @@ import tailwindcss from "@tailwindcss/vite";
 import { nitro } from "nitro/vite";
 
 const routesDir = normalizePath(resolve(__dirname, "src/routes"));
+const commonEnglishCatalog = normalizePath(
+  resolve(__dirname, "src/i18n/locales/common/en.ts"),
+);
 const generatedLazyComponentImport =
   /^import\s*\{\s*lazyRouteComponent\s*\}\s*from\s*["']@tanstack\/react-router["'];?/m;
 
@@ -21,6 +24,26 @@ export default defineConfig({
     tsconfigPaths({ projects: ["./tsconfig.json"] }),
     tailwindcss(),
     tanstackStart(),
+    {
+      name: "dashboard:strip-common-english-descriptions",
+      apply: "build",
+      enforce: "pre",
+      transform(code, id) {
+        if (this.environment.name !== "client" || id !== commonEnglishCatalog) {
+          return;
+        }
+        // The browser reads each message. Descriptions guide translators.
+        // Pad the removed strings to preserve source-map offsets.
+        return {
+          code: code.replace(
+            /^([ \t]*description:\s*)"(?:[^"\\\r\n]|\\.)*"/gm,
+            (property, prefix: string) =>
+              prefix + '""' + " ".repeat(property.length - prefix.length - 2),
+          ),
+          map: null,
+        };
+      },
+    },
     {
       // The router compiler hard-codes this import for client route chunks.
       // Keep its generated importers and let the dashboard own reload recovery.

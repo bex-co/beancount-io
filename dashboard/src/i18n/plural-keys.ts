@@ -18,6 +18,8 @@ export const PLURAL_BASE_KEYS = [
   "collaboration.collaboratorUpdatedSuccess",
   "commits.fileCount",
   "commits.loadedOlder",
+  "common.collaboratorsUsage",
+  "common.ledgersUsage",
   "common.moreItemsLoaded",
   "common.whatsNewUnread",
   "importer.accountMapping.aiSuccessDescription",

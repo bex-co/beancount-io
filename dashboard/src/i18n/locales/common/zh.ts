@@ -57,6 +57,10 @@ const zhCommon: Record<string, TranslationEntry> = {
     message: "协作者限制已达上限",
     description: "Title when collaborator limit is reached",
   },
+  "common.collaboratorsUsage_other": {
+    message: "协作者 {used} / {max} 人",
+    description: "Collaborator quota usage, pluralized by the limit",
+  },
   "common.copied": {
     message: "已复制",
     description: "Status message indicating content was copied",
@@ -196,6 +200,10 @@ const zhCommon: Record<string, TranslationEntry> = {
   "common.ledgersLimitReached": {
     message: "账本限制已达上限",
     description: "Title when ledger limit is reached",
+  },
+  "common.ledgersUsage_other": {
+    message: "账本 {used} / {max} 本",
+    description: "Ledger quota usage, pluralized by the limit",
   },
   "common.loading": {
     message: "加载中...",

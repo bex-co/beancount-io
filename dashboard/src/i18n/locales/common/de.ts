@@ -61,6 +61,14 @@ const deCommon: Record<string, TranslationEntry> = {
     message: "Mitarbeiter-Limit erreicht",
     description: "Title when collaborator limit is reached",
   },
+  "common.collaboratorsUsage_one": {
+    message: "{used} von {max} Mitarbeiter",
+    description: "Collaborator quota usage, pluralized by the limit",
+  },
+  "common.collaboratorsUsage_other": {
+    message: "{used} von {max} Mitarbeitern",
+    description: "Collaborator quota usage, pluralized by the limit",
+  },
   "common.copied": {
     message: "Kopiert",
     description: "Status message indicating content was copied",
@@ -203,6 +211,14 @@ const deCommon: Record<string, TranslationEntry> = {
   "common.ledgersLimitReached": {
     message: "Hauptbuch-Limit erreicht",
     description: "Title when ledger limit is reached",
+  },
+  "common.ledgersUsage_one": {
+    message: "{used} von {max} Hauptbuch",
+    description: "Ledger quota usage, pluralized by the limit",
+  },
+  "common.ledgersUsage_other": {
+    message: "{used} von {max} Hauptbüchern",
+    description: "Ledger quota usage, pluralized by the limit",
   },
   "common.loading": {
     message: "laden...",

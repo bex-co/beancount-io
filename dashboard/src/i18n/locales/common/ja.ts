@@ -57,6 +57,10 @@ const jaCommon: Record<string, TranslationEntry> = {
     message: "コラボレーター制限に達しました",
     description: "Title when collaborator limit is reached",
   },
+  "common.collaboratorsUsage_other": {
+    message: "コラボレーター {max} 人中 {used} 人",
+    description: "Collaborator quota usage, pluralized by the limit",
+  },
   "common.copied": {
     message: "コピーしました",
     description: "Status message indicating content was copied",
@@ -199,6 +203,10 @@ const jaCommon: Record<string, TranslationEntry> = {
   "common.ledgersLimitReached": {
     message: "台帳制限に達しました",
     description: "Title when ledger limit is reached",
+  },
+  "common.ledgersUsage_other": {
+    message: "台帳 {max} 件中 {used} 件",
+    description: "Ledger quota usage, pluralized by the limit",
   },
   "common.loading": {
     message: "読み込み中...",

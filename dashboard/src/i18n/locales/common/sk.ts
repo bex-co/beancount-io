@@ -69,6 +69,22 @@ const skCommon: Record<string, TranslationEntry> = {
     message: "Limit spolupracovníkov dosiahnutý",
     description: "Title when collaborator limit is reached",
   },
+  "common.collaboratorsUsage_few": {
+    message: "{used} z {max} spolupracovníkov",
+    description: "Collaborator quota usage, pluralized by the limit",
+  },
+  "common.collaboratorsUsage_many": {
+    message: "{used} z {max} spolupracovníkov",
+    description: "Collaborator quota usage, pluralized by the limit",
+  },
+  "common.collaboratorsUsage_one": {
+    message: "{used} z {max} spolupracovníka",
+    description: "Collaborator quota usage, pluralized by the limit",
+  },
+  "common.collaboratorsUsage_other": {
+    message: "{used} z {max} spolupracovníkov",
+    description: "Collaborator quota usage, pluralized by the limit",
+  },
   "common.copied": {
     message: "Skopírované",
     description: "Status message indicating content was copied",
@@ -211,6 +227,22 @@ const skCommon: Record<string, TranslationEntry> = {
   "common.ledgersLimitReached": {
     message: "Limit kníh dosiahnutý",
     description: "Title when ledger limit is reached",
+  },
+  "common.ledgersUsage_few": {
+    message: "{used} z {max} kníh",
+    description: "Ledger quota usage, pluralized by the limit",
+  },
+  "common.ledgersUsage_many": {
+    message: "{used} z {max} kníh",
+    description: "Ledger quota usage, pluralized by the limit",
+  },
+  "common.ledgersUsage_one": {
+    message: "{used} z {max} knihy",
+    description: "Ledger quota usage, pluralized by the limit",
+  },
+  "common.ledgersUsage_other": {
+    message: "{used} z {max} kníh",
+    description: "Ledger quota usage, pluralized by the limit",
   },
   "common.loading": {
     message: "načítavanie...",

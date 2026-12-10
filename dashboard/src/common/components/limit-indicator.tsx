@@ -7,6 +7,7 @@ import type { UserTier } from "@/common/hooks/use-user-limits";
 import { UpgradePromptLink } from "@/common/components/upgrade-prompt-link";
 import { getNextTier } from "@/common/lib/subscription/tier-config";
 import { useHidesBilling } from "@/common/hooks/use-hides-billing";
+import { formatNumber } from "@/common/lib/format/format-number";
 
 interface LimitIndicatorProps {
   used: number;
@@ -19,15 +20,16 @@ interface LimitIndicatorProps {
   variant?: "alert" | "badge";
 }
 
-// Lookup object for translation keys based on limit type
-const LIMIT_TITLE_KEYS = {
+const LIMIT_KEYS = {
   ledgers: {
     normal: "common.ledgersLimit",
     reached: "common.ledgersLimitReached",
+    usage: "common.ledgersUsage",
   },
   collaborators: {
     normal: "common.collaboratorsLimit",
     reached: "common.collaboratorsLimitReached",
+    usage: "common.collaboratorsUsage",
   },
 } as const;
 
@@ -39,22 +41,24 @@ export function LimitIndicator({
   ownedByOther = false,
   variant = "alert",
 }: LimitIndicatorProps) {
-  const { t } = useTranslations();
+  const {
+    t,
+    i18n: { language },
+  } = useTranslations();
   const hidesBilling = useHidesBilling();
 
   // An unlimited allowance (-1) has no limit to show or reach (w4/313).
   if (max === -1) return null;
 
+  const keys = LIMIT_KEYS[limitType];
+  const usage = t(keys.usage, {
+    count: max,
+    used: formatNumber(used, true, language),
+    max: formatNumber(max, true, language),
+  });
+
   // Calculate usage percentage
   const percentage = (used / max) * 100;
-
-  // Determine badge variant based on usage
-  const getBadgeVariant = () => {
-    if (percentage >= 100) return "destructive";
-    if (percentage >= 90) return "destructive";
-    if (percentage >= 70) return "secondary";
-    return "secondary";
-  };
 
   // Determine if we should show upgrade prompt
   const isNearLimit = percentage >= 70;
@@ -62,16 +66,17 @@ export function LimitIndicator({
 
   if (variant === "badge") {
     return (
-      <Badge variant={getBadgeVariant()} className="font-normal">
-        {used} / {max} {limitType}
+      <Badge
+        variant={percentage >= 90 ? "destructive" : "secondary"}
+        className="font-normal"
+      >
+        {usage}
       </Badge>
     );
   }
 
   // Alert variant
-  const titleKey = isAtLimit
-    ? LIMIT_TITLE_KEYS[limitType].reached
-    : LIMIT_TITLE_KEYS[limitType].normal;
+  const titleKey = isAtLimit ? keys.reached : keys.normal;
 
   const Icon = isAtLimit ? Crown : AlertCircle;
 
@@ -93,7 +98,7 @@ export function LimitIndicator({
               isAtLimit ? "text-destructive" : "text-muted-foreground",
             )}
           >
-            {used} / {max} {limitType}
+            {usage}
             {isNearLimit && !isAtLimit && ` - ${t("common.nearLimit")}`}
           </div>
         </div>

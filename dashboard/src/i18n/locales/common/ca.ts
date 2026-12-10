@@ -65,6 +65,18 @@ const caCommon: Record<string, TranslationEntry> = {
     message: "Límit de col·laboradors assolit",
     description: "Title when collaborator limit is reached",
   },
+  "common.collaboratorsUsage_many": {
+    message: "{used} de {max} col·laboradors",
+    description: "Collaborator quota usage, pluralized by the limit",
+  },
+  "common.collaboratorsUsage_one": {
+    message: "{used} de {max} col·laborador",
+    description: "Collaborator quota usage, pluralized by the limit",
+  },
+  "common.collaboratorsUsage_other": {
+    message: "{used} de {max} col·laboradors",
+    description: "Collaborator quota usage, pluralized by the limit",
+  },
   "common.copied": {
     message: "Copiat",
     description: "Status message indicating content was copied",
@@ -207,6 +219,18 @@ const caCommon: Record<string, TranslationEntry> = {
   "common.ledgersLimitReached": {
     message: "Límit de registres assolit",
     description: "Title when ledger limit is reached",
+  },
+  "common.ledgersUsage_many": {
+    message: "{used} de {max} registres",
+    description: "Ledger quota usage, pluralized by the limit",
+  },
+  "common.ledgersUsage_one": {
+    message: "{used} de {max} registre",
+    description: "Ledger quota usage, pluralized by the limit",
+  },
+  "common.ledgersUsage_other": {
+    message: "{used} de {max} registres",
+    description: "Ledger quota usage, pluralized by the limit",
   },
   "common.loading": {
     message: "carregant...",

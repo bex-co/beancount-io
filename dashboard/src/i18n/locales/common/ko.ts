@@ -57,6 +57,10 @@ const koCommon: Record<string, TranslationEntry> = {
     message: "협력자 제한에 도달했습니다",
     description: "Title when collaborator limit is reached",
   },
+  "common.collaboratorsUsage_other": {
+    message: "협력자 {max}명 중 {used}명",
+    description: "Collaborator quota usage, pluralized by the limit",
+  },
   "common.copied": {
     message: "복사됨",
     description: "Status message indicating content was copied",
@@ -199,6 +203,10 @@ const koCommon: Record<string, TranslationEntry> = {
   "common.ledgersLimitReached": {
     message: "장부 제한에 도달했습니다",
     description: "Title when ledger limit is reached",
+  },
+  "common.ledgersUsage_other": {
+    message: "장부 {max}개 중 {used}개",
+    description: "Ledger quota usage, pluralized by the limit",
   },
   "common.loading": {
     message: "불러오는 중...",

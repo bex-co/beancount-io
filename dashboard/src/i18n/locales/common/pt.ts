@@ -65,6 +65,18 @@ const ptCommon: Record<string, TranslationEntry> = {
     message: "Limite de colaboradores atingido",
     description: "Title when collaborator limit is reached",
   },
+  "common.collaboratorsUsage_many": {
+    message: "{used} de {max} colaboradores",
+    description: "Collaborator quota usage, pluralized by the limit",
+  },
+  "common.collaboratorsUsage_one": {
+    message: "{used} de {max} colaborador",
+    description: "Collaborator quota usage, pluralized by the limit",
+  },
+  "common.collaboratorsUsage_other": {
+    message: "{used} de {max} colaboradores",
+    description: "Collaborator quota usage, pluralized by the limit",
+  },
   "common.copied": {
     message: "Copiado",
     description: "Status message indicating content was copied",
@@ -207,6 +219,18 @@ const ptCommon: Record<string, TranslationEntry> = {
   "common.ledgersLimitReached": {
     message: "Limite de livros atingido",
     description: "Title when ledger limit is reached",
+  },
+  "common.ledgersUsage_many": {
+    message: "{used} de {max} livros",
+    description: "Ledger quota usage, pluralized by the limit",
+  },
+  "common.ledgersUsage_one": {
+    message: "{used} de {max} livro",
+    description: "Ledger quota usage, pluralized by the limit",
+  },
+  "common.ledgersUsage_other": {
+    message: "{used} de {max} livros",
+    description: "Ledger quota usage, pluralized by the limit",
   },
   "common.loading": {
     message: "carregando...",

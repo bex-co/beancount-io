@@ -61,6 +61,14 @@ const nlCommon: Record<string, TranslationEntry> = {
     message: "Medewerkers limiet bereikt",
     description: "Title when collaborator limit is reached",
   },
+  "common.collaboratorsUsage_one": {
+    message: "{used} van {max} medewerker",
+    description: "Collaborator quota usage, pluralized by the limit",
+  },
+  "common.collaboratorsUsage_other": {
+    message: "{used} van {max} medewerkers",
+    description: "Collaborator quota usage, pluralized by the limit",
+  },
   "common.copied": {
     message: "Gekopieerd",
     description: "Status message indicating content was copied",
@@ -203,6 +211,14 @@ const nlCommon: Record<string, TranslationEntry> = {
   "common.ledgersLimitReached": {
     message: "Grootboek limiet bereikt",
     description: "Title when ledger limit is reached",
+  },
+  "common.ledgersUsage_one": {
+    message: "{used} van {max} grootboek",
+    description: "Ledger quota usage, pluralized by the limit",
+  },
+  "common.ledgersUsage_other": {
+    message: "{used} van {max} grootboeken",
+    description: "Ledger quota usage, pluralized by the limit",
   },
   "common.loading": {
     message: "laden...",

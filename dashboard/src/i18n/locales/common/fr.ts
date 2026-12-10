@@ -65,6 +65,18 @@ const frCommon: Record<string, TranslationEntry> = {
     message: "Limite de collaborateurs atteinte",
     description: "Title when collaborator limit is reached",
   },
+  "common.collaboratorsUsage_many": {
+    message: "{used} sur {max} collaborateurs",
+    description: "Collaborator quota usage, pluralized by the limit",
+  },
+  "common.collaboratorsUsage_one": {
+    message: "{used} sur {max} collaborateur",
+    description: "Collaborator quota usage, pluralized by the limit",
+  },
+  "common.collaboratorsUsage_other": {
+    message: "{used} sur {max} collaborateurs",
+    description: "Collaborator quota usage, pluralized by the limit",
+  },
   "common.copied": {
     message: "Copié",
     description: "Status message indicating content was copied",
@@ -207,6 +219,18 @@ const frCommon: Record<string, TranslationEntry> = {
   "common.ledgersLimitReached": {
     message: "Limite de registres atteinte",
     description: "Title when ledger limit is reached",
+  },
+  "common.ledgersUsage_many": {
+    message: "{used} sur {max} registres",
+    description: "Ledger quota usage, pluralized by the limit",
+  },
+  "common.ledgersUsage_one": {
+    message: "{used} sur {max} registre",
+    description: "Ledger quota usage, pluralized by the limit",
+  },
+  "common.ledgersUsage_other": {
+    message: "{used} sur {max} registres",
+    description: "Ledger quota usage, pluralized by the limit",
   },
   "common.loading": {
     message: "chargement...",

@@ -61,6 +61,14 @@ const enCommon: Record<string, TranslationEntry> = {
     message: "Collaborator Limit Reached",
     description: "Title when collaborator limit is reached",
   },
+  "common.collaboratorsUsage_one": {
+    message: "{used} / {max} collaborator",
+    description: "Collaborator quota usage, pluralized by the limit",
+  },
+  "common.collaboratorsUsage_other": {
+    message: "{used} / {max} collaborators",
+    description: "Collaborator quota usage, pluralized by the limit",
+  },
   "common.copied": {
     message: "Copied",
     description: "Status message indicating content was copied",
@@ -202,6 +210,14 @@ const enCommon: Record<string, TranslationEntry> = {
   "common.ledgersLimitReached": {
     message: "Ledger Limit Reached",
     description: "Title when ledger limit is reached",
+  },
+  "common.ledgersUsage_one": {
+    message: "{used} / {max} ledger",
+    description: "Ledger quota usage, pluralized by the limit",
+  },
+  "common.ledgersUsage_other": {
+    message: "{used} / {max} ledgers",
+    description: "Ledger quota usage, pluralized by the limit",
   },
   "common.loading": {
     message: "loading...",

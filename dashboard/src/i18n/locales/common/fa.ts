@@ -61,6 +61,14 @@ const faCommon: Record<string, TranslationEntry> = {
     message: "محدودیت همکاران به پایان رسید",
     description: "Title when collaborator limit is reached",
   },
+  "common.collaboratorsUsage_one": {
+    message: "{used} از {max} همکار",
+    description: "Collaborator quota usage, pluralized by the limit",
+  },
+  "common.collaboratorsUsage_other": {
+    message: "{used} از {max} همکار",
+    description: "Collaborator quota usage, pluralized by the limit",
+  },
   "common.copied": {
     message: "کپی شد",
     description: "Status message indicating content was copied",
@@ -203,6 +211,14 @@ const faCommon: Record<string, TranslationEntry> = {
   "common.ledgersLimitReached": {
     message: "محدودیت دفتر به پایان رسید",
     description: "Title when ledger limit is reached",
+  },
+  "common.ledgersUsage_one": {
+    message: "{used} از {max} دفتر",
+    description: "Ledger quota usage, pluralized by the limit",
+  },
+  "common.ledgersUsage_other": {
+    message: "{used} از {max} دفتر",
+    description: "Ledger quota usage, pluralized by the limit",
   },
   "common.loading": {
     message: "در حال بارگذاری...",

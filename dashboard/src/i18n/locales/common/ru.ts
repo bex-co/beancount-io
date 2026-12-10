@@ -69,6 +69,22 @@ const ruCommon: Record<string, TranslationEntry> = {
     message: "Лимит сотрудников достигнут",
     description: "Title when collaborator limit is reached",
   },
+  "common.collaboratorsUsage_few": {
+    message: "{used} из {max} сотрудников",
+    description: "Collaborator quota usage, pluralized by the limit",
+  },
+  "common.collaboratorsUsage_many": {
+    message: "{used} из {max} сотрудников",
+    description: "Collaborator quota usage, pluralized by the limit",
+  },
+  "common.collaboratorsUsage_one": {
+    message: "{used} из {max} сотрудника",
+    description: "Collaborator quota usage, pluralized by the limit",
+  },
+  "common.collaboratorsUsage_other": {
+    message: "{used} из {max} сотрудников",
+    description: "Collaborator quota usage, pluralized by the limit",
+  },
   "common.copied": {
     message: "Скопировано",
     description: "Status message indicating content was copied",
@@ -211,6 +227,22 @@ const ruCommon: Record<string, TranslationEntry> = {
   "common.ledgersLimitReached": {
     message: "Лимит книг достигнут",
     description: "Title when ledger limit is reached",
+  },
+  "common.ledgersUsage_few": {
+    message: "{used} из {max} книг",
+    description: "Ledger quota usage, pluralized by the limit",
+  },
+  "common.ledgersUsage_many": {
+    message: "{used} из {max} книг",
+    description: "Ledger quota usage, pluralized by the limit",
+  },
+  "common.ledgersUsage_one": {
+    message: "{used} из {max} книги",
+    description: "Ledger quota usage, pluralized by the limit",
+  },
+  "common.ledgersUsage_other": {
+    message: "{used} из {max} книг",
+    description: "Ledger quota usage, pluralized by the limit",
   },
   "common.loading": {
     message: "загрузка...",

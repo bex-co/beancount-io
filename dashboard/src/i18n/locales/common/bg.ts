@@ -61,6 +61,14 @@ const bgCommon: Record<string, TranslationEntry> = {
     message: "Лимитът на сътрудници е достигнат",
     description: "Title when collaborator limit is reached",
   },
+  "common.collaboratorsUsage_one": {
+    message: "{used} от {max} сътрудник",
+    description: "Collaborator quota usage, pluralized by the limit",
+  },
+  "common.collaboratorsUsage_other": {
+    message: "{used} от {max} сътрудници",
+    description: "Collaborator quota usage, pluralized by the limit",
+  },
   "common.copied": {
     message: "Копирано",
     description: "Status message indicating content was copied",
@@ -203,6 +211,14 @@ const bgCommon: Record<string, TranslationEntry> = {
   "common.ledgersLimitReached": {
     message: "Лимитът на регистри е достигнат",
     description: "Title when ledger limit is reached",
+  },
+  "common.ledgersUsage_one": {
+    message: "{used} от {max} регистър",
+    description: "Ledger quota usage, pluralized by the limit",
+  },
+  "common.ledgersUsage_other": {
+    message: "{used} от {max} регистъра",
+    description: "Ledger quota usage, pluralized by the limit",
   },
   "common.loading": {
     message: "зареждане...",

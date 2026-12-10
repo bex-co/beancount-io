@@ -1,8 +1,15 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render as renderComponent, screen } from "@testing-library/react";
+import type { ReactNode } from "react";
 import { LimitIndicator } from "../limit-indicator";
 import { TEST_LOCATION_HREF } from "@/test/mocks/router";
 import { textContrast } from "@/test/contrast";
+import { createLocalization } from "@/i18n/init";
+import { LocalizationProvider } from "@/i18n/provider";
+
+vi.unmock("@/common/hooks/use-translations");
+vi.unmock("react-i18next");
+vi.unmock("@/i18n");
 
 vi.mock("@/common/hooks/use-store-upgrade-key", () => ({
   useUpgradeChannel: () => ({ storeUpgradeKey: null, sellsHere: true }),
@@ -21,22 +28,13 @@ vi.mock(
   }),
 );
 
-// Mock translations
-vi.mock("@/common/hooks/use-translations", () => ({
-  useTranslations: () => ({
-    t: (key: string) => {
-      const translations: Record<string, string> = {
-        "common.ledgersLimit": "Ledger Limit",
-        "common.ledgersLimitReached": "Ledger Limit Reached",
-        "common.collaboratorsLimit": "Collaborator Limit",
-        "common.collaboratorsLimitReached": "Collaborator Limit Reached",
-        "common.nearLimit": "near limit",
-        "common.upgradeToUnlock": "Upgrade to unlock",
-      };
-      return translations[key] || key;
-    },
-  }),
-}));
+function render(node: ReactNode, localization = createLocalization()) {
+  return renderComponent(
+    <LocalizationProvider localization={localization}>
+      {node}
+    </LocalizationProvider>,
+  );
+}
 
 describe("LimitIndicator", () => {
   beforeEach(() => {
@@ -44,6 +42,55 @@ describe("LimitIndicator", () => {
     // Default: running in web browser (not React Native)
     mockUseReactNativeContext.mockReturnValue({ isReactNative: false });
   });
+
+  it.each([
+    {
+      language: "de",
+      limitType: "collaborators",
+      used: 5,
+      max: 10,
+      expected: "5 von 10 Mitarbeitern",
+    },
+    {
+      language: "ru",
+      limitType: "ledgers",
+      used: 1,
+      max: 2,
+      expected: "1 из 2 книг",
+    },
+    {
+      language: "fa",
+      limitType: "collaborators",
+      used: 5,
+      max: 10,
+      expected: "۵ از ۱۰ همکار",
+    },
+    {
+      language: "en",
+      limitType: "ledgers",
+      used: 0,
+      max: 1,
+      expected: "0 / 1 ledger",
+    },
+  ] as const)(
+    "localizes the $limitType usage in $language",
+    async ({ language, limitType, used, max, expected }) => {
+      const localization = createLocalization();
+      expect(await localization.changeLanguage(language)).toBe(true);
+      render(
+        <LimitIndicator
+          tier="FREE"
+          used={used}
+          max={max}
+          limitType={limitType}
+        />,
+        localization,
+      );
+
+      expect(screen.getByText(expected)).toBeInTheDocument();
+    },
+  );
+
   describe("Badge variant", () => {
     it("should render as badge variant when specified", () => {
       render(
