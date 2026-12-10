@@ -38,7 +38,7 @@ export function restRateLimitMiddleware(): Router.Middleware {
           opId: rateLimitOpIdFor(opId, ctx.request.body),
           identity,
           ip: clientIp(ctx),
-          preview: isPreviewRequest(ctx.request.body),
+          preview: isRestPreviewRequest(opId, ctx),
         });
       } else {
         const decision = await consumeAnonymous({
@@ -65,6 +65,37 @@ export function restRateLimitMiddleware(): Router.Middleware {
       throw err;
     }
   };
+}
+
+/**
+ * The routes whose validation reads or refuses a preview flag in both their
+ * query and their body: the v1 routes (w1/218, `undeclared-request-parts.test.ts`;
+ * its one lenient body, token introspection, is admin-class and never earns a
+ * preview). Only these can earn the preview bucket. A route that reads neither part, such
+ * as the AI agent or a transport, would otherwise run its whole write on three
+ * times the budget for one stray `dry_run` (w31-routine/442).
+ */
+const PREVIEW_FLAG_ROUTES = new Set<string>();
+
+/** Mark a route whose validation reads or refuses `dry_run`/`dryRun` wherever it arrives. */
+export function markPreviewFlagRoute(opId: string): void {
+  PREVIEW_FLAG_ROUTES.add(opId);
+}
+
+/**
+ * Whether a REST request asks for a preview, read in both places a v1 route
+ * takes the flag (w31-routine/442): the body, as {@link isPreviewRequest}
+ * reads it, or the query string, where the bank writes take it. Only the
+ * literal `true`, the one value `booleanQuery` turns into true, counts; a
+ * repeated key arrives as an array the route refuses. A route that takes the
+ * flag in the other part refuses it, so a misplaced flag never commits.
+ */
+function isRestPreviewRequest(opId: string, ctx: RouterContext): boolean {
+  if (!PREVIEW_FLAG_ROUTES.has(opId)) return false;
+  const { dry_run: snake, dryRun: camel } = ctx.query;
+  return (
+    snake === "true" || camel === "true" || isPreviewRequest(ctx.request.body)
+  );
 }
 
 /**

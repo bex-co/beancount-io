@@ -9,7 +9,10 @@ import { z } from "@/shared/zod-openapi-setup";
 import type { AppConfig } from "@/config/config";
 import type { AppLayers } from "@/foundation/composition";
 import { credentialRejection, type Identity } from "@/server/api/identity";
+import { restOpId } from "@/server/api/op-class";
+import { normalizeRestPath } from "@/server/api/rest-op-id";
 import { identityFromState } from "./identity-middleware";
+import { markPreviewFlagRoute } from "./rate-limit-middleware";
 import { registerRoute, V1_TAG } from "./openapi-registry";
 import {
   validateRequest,
@@ -256,6 +259,14 @@ function registerV1Route<P, Q, B>(
     validateRequest(v1RequestSchemas(route)),
   ];
 
+  // Validation reads or refuses a preview flag in the query and the body, so
+  // the limiter may charge one to the preview bucket (w31-routine/442).
+  markPreviewFlagRoute(
+    restOpId(
+      route.method.toUpperCase(),
+      normalizeRestPath(toKoaPath(route.path)),
+    ),
+  );
   router[route.method](toKoaPath(route.path), ...middlewares, async (ctx) => {
     const validated = validatedFromState(ctx);
     const input = {

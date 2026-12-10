@@ -168,6 +168,20 @@ it.each(
   },
 );
 
+// w31-routine/442: the limiter reads a body's flag at its top level only, so
+// one nested deeper would preview on the commit's budget.
+it("keeps every body's preview flag at its top level", () => {
+  const nested = ROUTES.flatMap((route) =>
+    collectObjectSchemas(route.body)
+      .filter(({ location }) => !/^body(\|\d+)*$/.test(location))
+      .filter(
+        ({ schema }) => "dry_run" in schema.shape || "dryRun" in schema.shape,
+      )
+      .map(({ location }) => `${route.name} ${location}`),
+  );
+  expect(nested).toEqual([]);
+});
+
 it("still accepts no body, or an empty one, where none is declared", () => {
   const none = ROUTES.find((route) => route.name === "DELETE /account")!;
   expect(none.body?.safeParse(undefined).success).toBe(true);

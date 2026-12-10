@@ -2080,12 +2080,15 @@ times as wide as the write it previews: 180 previews per minute per credential
 and tool against 60 commits, so a preview never spends the commit's budget and
 an agent can preview freely before it commits. The bucket is keyed like the
 commit's and is the same on REST, GraphQL and MCP. Only a boolean `true` on
-`dry_run` or `dryRun` earns it, and only a write operation: a read keeps its
-read budget and an admin operation (such as deleting a ledger) keeps its admin
-budget, preview or not. An operation with a deliberately small write budget
-keeps the ratio, three times its own. A preview still runs the full
-authorization and bean-check projection, so it is limited, just not against the
-commit.
+`dry_run` or `dryRun` earns it, read where the operation takes the flag: a
+REST body, or the query string where the bank writes take `?dry_run=true`; a
+GraphQL root argument, or `input` for the entry-source edits; an MCP tool
+argument. A REST route with no preview, such as the AI agent, never earns it.
+Only a write operation earns it: a read keeps its read budget and an admin
+operation (such as deleting a ledger) keeps its admin budget, preview or not.
+An operation with a deliberately small write budget keeps the ratio, three
+times its own. A preview still runs the full authorization and bean-check
+projection, so it is limited, just not against the commit.
 
 The MCP endpoint itself also carries a read-class transport budget, and the
 handshake — `initialize`, its acknowledgement, `tools/list`,

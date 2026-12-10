@@ -15,6 +15,7 @@ import { restErrorMiddleware } from "../error-middleware";
 import { restScopeMiddleware } from "../scope-middleware";
 import { restRateLimitMiddleware } from "../rate-limit-middleware";
 import { asyncContextMiddleware } from "@/server/middleware/async-context-middleware";
+import { bodyParserMiddleware } from "@/server/middleware/body-parser-middleware";
 
 import { setLedgerV1Routes } from "@/features/ledger/api/rest/v1";
 import { setApiKeyRoutes } from "@/features/apikeys/api/api-key-rest";
@@ -92,6 +93,9 @@ export async function startV1TestServer(
 
   const app = new Koa();
   app.silent = true;
+  // Mounted app-wide in production (`start-server.ts`), ahead of the router:
+  // the limiter reads a body's preview flag before any route's own parser runs.
+  if (rateLimited) app.use(bodyParserMiddleware());
   // Mounted app-wide in production (`start-server.ts`): request-scoped state
   // such as a refused credential's wording lives in it.
   app.use(asyncContextMiddleware);

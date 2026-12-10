@@ -25,7 +25,10 @@ export function graphqlRateLimitMiddleware(): MiddlewareFn<IContext> {
       opId,
       identity: context.identity,
       ip: context.clientIp,
-      preview: isPreviewRequest(args),
+      // The four entry-source edits take the flag inside `input`, every other
+      // field as a root argument (w31-routine/442). The schema admits it
+      // nowhere else, as `preview-rate-bucket.test.ts` checks.
+      preview: isPreviewRequest(args) || isPreviewRequest(args.input),
     });
     return next();
   };
