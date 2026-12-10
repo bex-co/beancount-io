@@ -19,6 +19,7 @@ import NotFoundPage from "@/common/root-route/not-found-page";
 import { Route as RootRoute } from "@/routes/__root";
 import { Route as CatchAllRoute } from "@/routes/$";
 import { Route as LedgerRoute } from "@/routes/ledger.$ledgerOwner.$ledgerName";
+import { Route as UnknownLedgerRoute } from "@/routes/ledger.$ledgerOwner.$ledgerName.$";
 import { Route as QueryRoute } from "@/routes/ledger.$ledgerOwner.$ledgerName.query";
 import { Route as FilesTreeRoute } from "@/routes/ledger.$ledgerOwner.$ledgerName.files.tree.$branch.$";
 import { createLedgerHead } from "../ledger-head";
@@ -115,6 +116,11 @@ function testRouter(
     head: FilesTreeRoute.options.head,
     component: () => <main>Directory fixture</main>,
   });
+  const unknownLedgerPage = createRoute({
+    ...UnknownLedgerRoute.options,
+    getParentRoute: () => ledger,
+    path: "$",
+  });
   const catchAll = createRoute({
     getParentRoute: () => root,
     path: "$",
@@ -124,7 +130,7 @@ function testRouter(
   });
   const router = createRouter({
     routeTree: root.addChildren([
-      ledger.addChildren([overview, holdings, files, query]),
+      ledger.addChildren([overview, holdings, files, query, unknownLedgerPage]),
       catchAll,
     ]),
     context,
@@ -135,6 +141,7 @@ function testRouter(
   });
   // Start sets this on both server and hydrated client, keeping the outer
   // document outside the client-only root Suspense boundary.
+  context.getRouteMatch = router.getMatch;
   router.ssr = { manifest: undefined };
   return router;
 }
@@ -328,6 +335,40 @@ describe("ledger document head ownership", () => {
         await router.load();
       });
       assertNotFound(document, "/ledger/open_ledger/zz-missing-qa");
+    } finally {
+      await act(async () => root?.unmount());
+      document.documentElement.innerHTML = original;
+      document.documentElement.lang = originalLang;
+    }
+  });
+
+  it("restores the same ledger's metadata after going back from an unknown subpage", async () => {
+    const router = testRouter();
+    await router.load();
+    const original = document.documentElement.innerHTML;
+    const originalLang = document.documentElement.lang;
+    let root: ReturnType<typeof hydrateRoot> | undefined;
+    try {
+      document.documentElement.innerHTML = new DOMParser().parseFromString(
+        renderToString(<RouterProvider router={router} />),
+        "text/html",
+      ).documentElement.innerHTML;
+      document.documentElement.lang = "en";
+      await act(async () => {
+        root = hydrateRoot(document, <RouterProvider router={router} />);
+      });
+      assertHead(document, "Stock & ETF Example");
+      const missing = "/ledger/open_ledger/stock-example/zz-nope";
+      await act(async () => {
+        await router.navigate({ href: missing });
+      });
+      assertNotFound(document, missing);
+      await act(async () => {
+        router.history.back();
+        await router.load();
+      });
+      assertHead(document, "Stock & ETF Example");
+      expect(document.querySelector('meta[name="robots"]')).toBeNull();
     } finally {
       await act(async () => root?.unmount());
       document.documentElement.innerHTML = original;

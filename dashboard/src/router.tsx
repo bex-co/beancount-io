@@ -6,6 +6,7 @@ import { LocalizationProvider } from "./i18n/provider";
 import { ApolloProvider } from "@apollo/client/react";
 import { respectPreHydrationScroll } from "./common/lib/respect-pre-hydration-scroll";
 import { getScrollRestorationKey } from "./common/lib/navigation/list-scroll-restoration";
+import type { RouterContext } from "./common/types/router-context";
 import {
   parseRouterSearch,
   rewriteSearchInput,
@@ -19,6 +20,7 @@ const SCROLL_CONTAINERS = ['[data-scroll-restoration-id="ledger-content"]'];
 export function getRouter() {
   const client = getClient();
   const localization = createLocalization();
+  const context: RouterContext = { client, localization };
   const router = createTanStackRouter({
     routeTree,
     parseSearch: parseRouterSearch,
@@ -31,10 +33,7 @@ export function getRouter() {
     scrollToTopSelectors: SCROLL_CONTAINERS,
     defaultPreload: "intent",
     defaultPreloadStaleTime: 0,
-    context: {
-      client,
-      localization,
-    },
+    context,
     dehydrate: () => {
       return {
         language: localization.i18n.language,
@@ -67,6 +66,7 @@ export function getRouter() {
     },
   });
 
+  context.getRouteMatch = router.getMatch;
   return router;
 }
 declare module "@tanstack/react-router" {

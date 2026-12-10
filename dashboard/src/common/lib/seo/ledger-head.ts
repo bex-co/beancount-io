@@ -39,20 +39,28 @@ export function createLedgerHead(
     match: HeadMatch;
     params: { ledgerOwner: string; ledgerName: string; [key: string]: string };
     loaderData?: unknown;
-    matches?: ReadonlyArray<{ status: string; globalNotFound?: boolean }>;
+    matches?: ReadonlyArray<{
+      id?: string;
+      status: string;
+      globalNotFound?: boolean;
+    }>;
   },
   seoKey: string,
   options: { noIndex?: boolean } = {},
 ) {
-  // Error components own their metadata. Never retain a public title or
-  // canonical from an inaccessible ledger when a parent loader rejects it.
+  // Error components own their metadata. The head callback's match list can
+  // still hold the previous status of a reused parent after its loader ran.
   if (
-    matches?.some(
-      (item) =>
-        item.status === "error" ||
-        item.status === "notFound" ||
-        item.globalNotFound,
-    )
+    matches?.some((snapshot) => {
+      const current = snapshot.id
+        ? (match.context.getRouteMatch?.(snapshot.id) ?? snapshot)
+        : snapshot;
+      return (
+        current.status === "error" ||
+        current.status === "notFound" ||
+        current.globalNotFound
+      );
+    })
   ) {
     return { meta: [], links: [] };
   }
