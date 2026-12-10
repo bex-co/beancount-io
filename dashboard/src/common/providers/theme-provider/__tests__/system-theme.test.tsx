@@ -202,12 +202,15 @@ describe("ThemeProvider on page load", () => {
     systemDark,
     saved,
     query,
+    serverTheme,
   }: {
     systemDark: boolean;
     saved?: string;
     query?: string;
+    serverTheme?: "light" | "dark";
   }) {
     installMatchMedia(systemDark);
+    if (serverTheme) window.__THEME__ = serverTheme;
     if (saved) localStorage.setItem(THEME_STORAGE_KEY, saved);
     if (query) window.history.replaceState(window.history.state, "", query);
     new Function(themeScript)();
@@ -261,6 +264,37 @@ describe("ThemeProvider on page load", () => {
   });
 
   it.each([
+    { saved: "dark", systemDark: false, expected: "light" },
+    { saved: "light", systemDark: true, expected: "dark" },
+  ])("paints System first with $saved saved", async (scenario) => {
+    const { firstPaint, changes } = await loadPage({
+      ...scenario,
+      query: "/?theme=system",
+    });
+
+    expect(firstPaint).toBe(scenario.expected);
+    expect(changes).toEqual([]);
+    expect(screen.getByTestId("pref")).toHaveTextContent("system");
+    expect(screen.getByTestId("resolved")).toHaveTextContent(scenario.expected);
+  });
+
+  it.each([
+    { name: "saved preference", saved: "dark", expected: "dark" },
+    { name: "System query", query: "/?theme=system", expected: "dark" },
+    { name: "server fallback", expected: "light" },
+  ])("resolves an injected light theme with $name", async (scenario) => {
+    const { firstPaint, changes } = await loadPage({
+      ...scenario,
+      systemDark: true,
+      serverTheme: "light",
+    });
+
+    expect(firstPaint).toBe(scenario.expected);
+    expect(changes).toEqual([]);
+    expect(screen.getByTestId("resolved")).toHaveTextContent(scenario.expected);
+  });
+
+  it.each([
     { name: "nothing saved", saved: undefined },
     { name: "System saved", saved: "system" },
   ])("keeps following the system theme: $name", async ({ saved }) => {
@@ -301,10 +335,16 @@ describe("ThemeProvider with storage blocked", () => {
     });
   }
 
-  it("renders with the system theme", async () => {
+  it("paints the system theme before the provider mounts", async () => {
     installMatchMedia(true);
+    new Function(themeScript)();
+    const firstPaint = document.documentElement.className;
+    const stopRecording = recordRootClasses();
     await renderProvider();
+    const changes = stopRecording();
 
+    expect(firstPaint).toBe("dark");
+    expect(changes).toEqual([]);
     expect(screen.getByTestId("pref")).toHaveTextContent("system");
     expect(document.documentElement.classList.contains("dark")).toBe(true);
   });

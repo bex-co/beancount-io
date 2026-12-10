@@ -1,30 +1,31 @@
 (function () {
+  function isThemePreference(value) {
+    return value === "light" || value === "dark" || value === "system";
+  }
+
   try {
-    var theme = window.__THEME__;
+    var params = new URLSearchParams(window.location.search);
+    var preference = params.get("theme");
 
-    // 1. URL query parameter: ?theme=dark or ?theme=light
-    if (!theme) {
-      var params = new URLSearchParams(window.location.search);
-      var queryTheme = params.get("theme");
-      if (queryTheme === "light" || queryTheme === "dark") {
-        theme = queryTheme;
+    // A URL preference, including System, takes precedence over storage.
+    if (!isThemePreference(preference)) {
+      try {
+        preference = localStorage.getItem("vite-ui-theme");
+      } catch (e) {
+        // Browsers can deny storage access inside an embed.
       }
     }
 
-    // 2. localStorage preference
-    if (!theme) {
-      var stored = localStorage.getItem("vite-ui-theme");
-      if (stored === "light" || stored === "dark") {
-        theme = stored;
-      }
+    if (!isThemePreference(preference)) {
+      preference = window.__THEME__;
     }
 
-    // 3. System preference
-    if (!theme) {
-      theme = window.matchMedia("(prefers-color-scheme: dark)").matches
-        ? "dark"
-        : "light";
-    }
+    var theme =
+      preference === "light" || preference === "dark"
+        ? preference
+        : window.matchMedia("(prefers-color-scheme: dark)").matches
+          ? "dark"
+          : "light";
 
     // Apply theme class to <html>
     var root = document.documentElement;
