@@ -469,6 +469,16 @@ function splitAmountSign(value: string): SplitAmount {
   return { sign, core: text.trim(), negations };
 }
 
+/**
+ * Whether an amount cell moves money into the account: above zero as the
+ * bank signs it, whether a minus, accounting parentheses or a trailing minus
+ * marks the other direction.
+ */
+export function isIncomingAmount(value: string): boolean {
+  const { sign, core, negations } = splitAmountSign(value);
+  return (sign === "-") === (negations % 2 === 1) && /[1-9]/.test(core);
+}
+
 type SeparatorVote = "us" | "eu" | "eu-weak" | null;
 
 /**
@@ -813,14 +823,26 @@ export type ImportColumnField = "date" | "payee" | "description" | "amount";
 type HeaderAlias = { field: ImportColumnField; rank: number };
 
 /**
+ * A gender star after a letter, with its feminine ending (`*in`, `*innen`),
+ * or before an ending that completes the plain name (`*r`).
+ */
+const GENDER_STAR = /(\p{L})\*(?:(?:innen|in)(?!\p{L})|(?=\p{L}))/gu;
+
+/**
  * A header cell as the alias tables compare it: folded as the account search
  * folds names (case, Latin accents, full-width letters, Persian's
  * zero-width non-joiner and Arabic letter forms), trimmed, with runs of
  * whitespace as one space, so `Descripcion`, `ＤＡＴＥ` and `تاريخ` read as
- * the names banks mean.
+ * the names banks mean. A German gender star reads as the plain name banks
+ * headed the column with before it: DKB's `Zahlungsempfänger*in` as
+ * `Zahlungsempfänger`, its `Zahlungspflichtige*r` as `Zahlungspflichtiger`
+ * (w1/568).
  */
 const headerName = (column: string) =>
-  foldAccountSearch(column).trim().replace(/\s+/g, " ");
+  foldAccountSearch(column)
+    .trim()
+    .replace(/\s+/g, " ")
+    .replace(GENDER_STAR, "$1");
 
 const aliases = (field: ImportColumnField, rank: number, names: string[]) =>
   names.map((name): [string, HeaderAlias] => [
@@ -1033,6 +1055,15 @@ const BALANCE_HEADERS = new Set(
   ].map(headerName),
 );
 
+/**
+ * Who paid, in an export that heads who paid and who was paid apart: DKB's
+ * `Zahlungspflichtige*r` beside its `Zahlungsempfänger*in`. The account
+ * holder fills one of the two on every row, so a row that moves money in
+ * reads its payee from who paid, as `bea import` reads a `payer=` column
+ * (`cli/src/bea_engine/csv_mapper.py`, w1/568).
+ */
+const PAYER_HEADERS = new Set(["zahlungspflichtiger"].map(headerName));
+
 const IMPORT_FIELDS: ImportColumnField[] = [
   "date",
   "payee",
@@ -1066,6 +1097,12 @@ export type HeaderDetection = {
    * it is written in (`Amount (EUR)`); null when it names none.
    */
   amountCurrency: AmountColumnCurrency | null;
+  /**
+   * The column naming who paid (`PAYER_HEADERS`), when the payee column
+   * names who was paid; null otherwise. A row that moves money in reads its
+   * payee from it.
+   */
+  payer: number | null;
 };
 
 // The CLI's header synonyms for columns that change what a row posts
@@ -1266,6 +1303,7 @@ export function detectHeaderRow(
     fields: [],
     supported: false,
     amountCurrency: null,
+    payer: null,
   };
 
   if (columns.length === 0) return notHeader;
@@ -1343,7 +1381,15 @@ export function detectHeaderRow(
     ? { column: amountColumn.trim(), currencies }
     : null;
 
-  return { isHeader: true, fields, supported, amountCurrency };
+  const payers = columns.flatMap((column, index) =>
+    fields[index] === null && PAYER_HEADERS.has(headerName(column))
+      ? [index]
+      : [],
+  );
+  const payer =
+    countOf("payee") === 1 && payers.length === 1 ? payers[0] : null;
+
+  return { isHeader: true, fields, supported, amountCurrency, payer };
 }
 
 /**

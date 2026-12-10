@@ -23,6 +23,7 @@ import {
   findUnknownHeader,
   HEADER_SEARCH_RECORDS,
   HEADERLESS_WIDTH,
+  isIncomingAmount,
   readDateColumn,
   recordWidthOf,
   resolveDecimalConvention,
@@ -318,12 +319,15 @@ function fileLevelFailure(
  *
  * With a header, values are taken by the column name the file declared, so a
  * `Date,Payee,Amount,Description` export keeps its amount in `amount` instead
- * of silently swapping in the description. Headerless files keep the documented
+ * of silently swapping in the description. A row that moves money in takes
+ * its payee from the `payer` column when the header names one (DKB's
+ * `Zahlungspflichtige*r`, w1/568). Headerless files keep the documented
  * canonical order.
  */
 function readRecordFields(
   columns: string[],
   fields: (ImportColumnField | null)[] | null,
+  payer: number | null,
 ): { date: string; payee: string; description: string; amountInput: string } {
   if (!fields) {
     const [date = "", payee = "", description = "", amountInput = ""] = columns;
@@ -332,12 +336,16 @@ function readRecordFields(
 
   const valueOf = (field: ImportColumnField) =>
     columns[fields.indexOf(field)] ?? "";
+  const amountInput = valueOf("amount");
 
   return {
     date: valueOf("date"),
-    payee: valueOf("payee"),
+    payee:
+      payer !== null && isIncomingAmount(amountInput)
+        ? (columns[payer] ?? "")
+        : valueOf("payee"),
     description: valueOf("description"),
-    amountInput: valueOf("amount"),
+    amountInput,
   };
 }
 
@@ -405,7 +413,7 @@ export function parseCSVContent(
   const read = dataRecords.map((columns) => ({
     columns,
     wellFormed: isValidRowFormat(columns, width),
-    fields: readRecordFields(columns, columnFields),
+    fields: readRecordFields(columns, columnFields, header.payer),
   }));
   const wellFormed = read.filter((record) => record.wellFormed);
 

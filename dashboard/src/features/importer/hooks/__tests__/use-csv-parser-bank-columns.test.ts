@@ -594,3 +594,62 @@ describe("N26 exports as downloaded (w1/562)", () => {
     });
   });
 });
+
+/**
+ * DKB heads who paid `Zahlungspflichtige*r` and who was paid
+ * `Zahlungsempfänger*in`, and the account holder fills one of the two on
+ * every row. Smart Import knew neither gender-star spelling, so every row of
+ * the export came in with no payee (w1/568). The star now reads as the plain
+ * name, and a row that moves money in takes its payee from who paid, as
+ * `bea import` reads a `payer=` column.
+ */
+describe("DKB's counterparty columns (w1/568)", () => {
+  it("previews each row's counterparty, never the account holder, as its payee", () => {
+    const parsed = parse(dkb);
+    expect(parsed.fileFailure).toBeUndefined();
+    expect(parsed.errorCount).toBe(0);
+    expect(
+      parsed.rows.map(({ payee, amountInput }) => ({ payee, amountInput })),
+    ).toEqual([
+      { payee: "Example Grocer", amountInput: "-12,34" },
+      { payee: "Example Employer GmbH", amountInput: "1.500,00" },
+    ]);
+  });
+
+  it.each(["Zahlungsempfänger*in", "Empfänger*innen", "Zahlungsempfänger"])(
+    "reads %s as the payee",
+    (header) => {
+      const parsed = parseLines([
+        `Buchungstag;${header};Verwendungszweck;Betrag`,
+        "15.01.26;Example Grocer;Card purchase 0001;-12,34",
+      ]);
+      expect(parsed.errorCount).toBe(0);
+      expect(parsed.rows[0].payee).toBe("Example Grocer");
+    },
+  );
+
+  it.each([
+    ["-12,34", "Example Grocer"],
+    ["12,34-", "Example Grocer"],
+    ["(12,34)", "Example Grocer"],
+    ["0,00", "Example Grocer"],
+    ["12,34", "Example Employer GmbH"],
+    ["+12,34", "Example Employer GmbH"],
+  ])("reads the payee of a %s row as %s", (amount, payee) => {
+    const parsed = parseLines([
+      "Buchungstag;Zahlungspflichtige*r;Zahlungsempfänger*in;Verwendungszweck;Betrag",
+      `15.01.26;Example Employer GmbH;Example Grocer;Text;${amount}`,
+    ]);
+    expect(parsed.errorCount).toBe(0);
+    expect(parsed.rows[0].payee).toBe(payee);
+  });
+
+  it("leaves a payer column with no payee column beside it unread", () => {
+    const parsed = parseLines([
+      "Buchungstag;Zahlungspflichtige*r;Verwendungszweck;Betrag",
+      "28.01.26;Example Employer GmbH;Salary January;1.500,00",
+    ]);
+    expect(parsed.errorCount).toBe(0);
+    expect(parsed.rows[0]).toMatchObject({ payee: "", payeeOptional: true });
+  });
+});
