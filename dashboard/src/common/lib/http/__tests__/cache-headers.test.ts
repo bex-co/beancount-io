@@ -2,10 +2,13 @@ import { describe, it, expect } from "vitest";
 import { applyCacheHeaders } from "../cache-headers";
 
 const html = { "Content-Type": "text/html; charset=utf-8" };
+const session = "i18nextLng=en; authSess:beancount.io=synthetic-session";
 
-function apply(path: string, response: Response) {
+function apply(path: string, response: Response, cookie?: string) {
   return applyCacheHeaders(
-    new Request(`https://beancount.io${path}`),
+    new Request(`https://beancount.io${path}`, {
+      headers: cookie ? { Cookie: cookie } : undefined,
+    }),
     response,
   );
 }
@@ -15,6 +18,7 @@ describe("applyCacheHeaders", () => {
     const result = apply(
       "/lgassets/main-OLDHASH.js",
       new Response("<html>", { status: 404, headers: html }),
+      session,
     );
     expect(result.headers.get("Cache-Control")).toBe("no-store");
   });
@@ -40,6 +44,39 @@ describe("applyCacheHeaders", () => {
     expect(result.headers.get("Cache-Control")).toBe("no-cache");
   });
 
+  it.each([200, 404])(
+    "keeps signed-in HTML with status %s out of caches",
+    (status) => {
+      const result = apply(
+        "/ledger/open_ledger/example",
+        new Response("<html>", { status, headers: html }),
+        session,
+      );
+      expect(result.headers.get("Cache-Control")).toBe("private, no-store");
+    },
+  );
+
+  it("revalidates the same HTML without the session cookie", () => {
+    const result = apply(
+      "/ledger/open_ledger/example",
+      new Response("<html>", { headers: html }),
+      "i18nextLng=en; obsolete-authSess:beancount.io=old",
+    );
+    expect(result.headers.get("Cache-Control")).toBe("no-cache");
+  });
+
+  it("keeps a signed-in redirect out of caches", () => {
+    const destination = "https://beancount.io/ledger/alice/books";
+    const result = apply(
+      "/ledger/alice/Books",
+      Response.redirect(destination, 301),
+      session,
+    );
+    expect(result.status).toBe(301);
+    expect(result.headers.get("Location")).toBe(destination);
+    expect(result.headers.get("Cache-Control")).toBe("private, no-store");
+  });
+
   it("revalidates page-level not-found responses too", () => {
     const result = apply(
       "/nope",
@@ -48,20 +85,25 @@ describe("applyCacheHeaders", () => {
     expect(result.headers.get("Cache-Control")).toBe("no-cache");
   });
 
-  it("keeps a policy the route already chose", () => {
-    const result = apply(
-      "/feed",
-      new Response("<html>", {
-        headers: { ...html, "Cache-Control": "public, max-age=60" },
-      }),
-    );
-    expect(result.headers.get("Cache-Control")).toBe("public, max-age=60");
-  });
+  it.each(["public, max-age=60", "no-store"])(
+    "keeps a route's own %s policy with a session cookie",
+    (policy) => {
+      const result = apply(
+        "/feed",
+        new Response("<html>", {
+          headers: { ...html, "Cache-Control": policy },
+        }),
+        session,
+      );
+      expect(result.headers.get("Cache-Control")).toBe(policy);
+    },
+  );
 
   it("does not touch non-HTML responses", () => {
     const result = apply(
       "/api/thing",
       new Response("{}", { headers: { "Content-Type": "application/json" } }),
+      session,
     );
     expect(result.headers.has("Cache-Control")).toBe(false);
   });

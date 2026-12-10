@@ -1,3 +1,5 @@
+import { hasAuthSessionCookie } from "@/common/lib/auth/session-cookie";
+
 /** Where Vite emits hashed build assets (`build.assetsDir`). */
 const BUILD_ASSETS_PREFIX = "/lgassets/";
 
@@ -24,8 +26,9 @@ function withCacheControl(response: Response, value: string): Response {
  * deploy asks for files that are gone. Left without a policy, that 404 is
  * stored by the CDN and the browser for hours, and a normal reload — which
  * reuses fresh subresources — keeps replaying it. A missing build asset is
- * therefore never stored, and pages are always revalidated so a reload picks
- * up the current asset names.
+ * therefore never stored. Anonymous pages revalidate so a reload picks up the
+ * current asset names. Pages rendered with a session can contain private data
+ * in their HTML and must stay out of the browser cache.
  */
 export function applyCacheHeaders(
   request: Request,
@@ -39,9 +42,21 @@ export function applyCacheHeaders(
       : response;
   }
 
-  const isHtml = response.headers.get("Content-Type")?.includes("text/html");
-  if (isHtml && !response.headers.has("Cache-Control")) {
-    return withCacheControl(response, "no-cache");
+  if (response.headers.has("Cache-Control")) return response;
+
+  const isHtml = response.headers
+    .get("Content-Type")
+    ?.toLowerCase()
+    .includes("text/html");
+  const isRedirect =
+    response.status >= 300 &&
+    response.status < 400 &&
+    response.headers.has("Location");
+  if (
+    (isHtml || isRedirect) &&
+    hasAuthSessionCookie(request.headers.get("Cookie"))
+  ) {
+    return withCacheControl(response, "private, no-store");
   }
-  return response;
+  return isHtml ? withCacheControl(response, "no-cache") : response;
 }

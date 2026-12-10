@@ -6,6 +6,7 @@ import {
   Observable,
 } from "@apollo/client";
 import { newerFieldsLink } from "@/common/apollo/links/newer-fields-link";
+import { AUTH_SESSION_COOKIE } from "@/common/lib/auth/session-cookie";
 import { serverConfig } from "@/config/config.server";
 
 import { getCookie } from "@tanstack/react-start/server";
@@ -37,7 +38,7 @@ const loggingLink = new ApolloLink((operation, forward) => {
 /** Create an Apollo client for server-side rendering. Forwards the incoming
  *  request cookie to the backend so authenticated queries work on the server. */
 export function createApolloSsrClient() {
-  const token = getCookie("authSess:beancount.io");
+  const token = getCookie(AUTH_SESSION_COOKIE);
   const httpLink = new HttpLink({
     uri: serverConfig.apiUrl,
     fetch,
