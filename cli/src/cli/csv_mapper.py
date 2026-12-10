@@ -1483,10 +1483,6 @@ def find_header_record(source: Path, *, delimiter: str | None, encoding: str) ->
     return None
 
 
-#: Every header synonym: a cell naming one is a column name, not a transaction's
-#: value. A direction word (`DEBIT`) is a transaction's value too, so not one.
-_ALL_SYNONYMS = frozenset(synonym for synonyms in _HEADER_SYNONYMS.values() for synonym in synonyms) - DIRECTION_WORDS
-
 #: An amount cell once its currency symbols, sign, accounting parentheses and
 #: padding are off: digits, grouped or not, with an optional decimal part. Loose
 #: on purpose: it only tells a transaction's value from a column's name.
@@ -1523,9 +1519,13 @@ class FirstTransaction:
 
 
 def _transaction_example(cells: list[str]) -> tuple[str, int | None] | None:
-    """The positional spec for a record with a date cell and another amount cell, naming no header synonym."""
-    if any(cell.casefold() in _ALL_SYNONYMS for cell in cells):
-        return None
+    """The positional spec for a record with a date cell and another amount cell.
+
+    The date and the amount are values, and a header row holds no date, so
+    they decide it. Its words do not: a description such as `DEPOSIT` or
+    `Memo` is spelled like a column name, and judging by the words read that
+    first transaction as the header again (w1/553).
+    """
     date = next((index for index, cell in enumerate(cells) if _reads_as_date(cell)), None)
     if date is None:
         return None
@@ -1551,8 +1551,10 @@ def first_transaction(source: Path, *, delimiter: str | None, encoding: str, ski
     Taken as the header, the first transaction's cells were listed as the
     file's columns, and a mapping naming them read every row but that one
     (w1/540). A record reads as a transaction when a known date format reads
-    one cell, another reads as an amount, and no cell is a header synonym.
-    Anything unreadable is None: the refusal stands on its own terms.
+    one cell and another reads as an amount, whatever its other cells say
+    (w1/553). A title line that also holds a date and an amount above a real
+    header is the `skip=` hint's (`find_header_record`), which the refusals
+    ask first. Anything unreadable is None: the refusal stands on its own terms.
     """
     try:
         with open_records(source, delimiter=delimiter, encoding=encoding, skip=skip, headerless=True) as (

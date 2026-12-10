@@ -159,8 +159,9 @@ def test_header_none_refuses_what_is_not_a_position(spec: str, refusal: str) -> 
     "first",
     [
         "Date,Amount,Flag,Check,Description",
+        "Date,Amount,Description",
+        "Posted Date,Reference Number,Payee,Address,Amount",
         "Account statement,January 2025",
-        "Opening balance,Date,01/01/2025,1000.00",
         "01/15/2025,*,STARBUCKS",
     ],
 )
@@ -179,3 +180,113 @@ def test_a_transaction_line_names_its_positions(tmp_path: Path) -> None:
 
     assert found is not None
     assert (found.line, found.example) == (2, POSITIONAL)
+
+
+# w1/553: a first transaction whose description is spelled like a column name
+# (a branch deposit Wells Fargo lists as plain `DEPOSIT`) was read as the
+# header again, on every path w1/540 fixed. Its date and amount decide it.
+WORD_DESCRIPTIONS = ["DEPOSIT", "WITHDRAWAL", "Memo"]
+
+
+def _starting_with(description: str) -> str:
+    return (
+        f'"02/01/2025","1500.00","*","","{description}"\n'
+        '"02/03/2025","-4.00","*","","STARBUCKS"\n'
+        '"02/04/2025","-9.00","*","","SHELL"\n'
+    )
+
+
+@pytest.mark.parametrize("description", WORD_DESCRIPTIONS)
+def test_a_description_spelled_like_a_column_name_still_reads_as_a_transaction(
+    tmp_path: Path, description: str
+) -> None:
+    source = tmp_path / "feb.csv"
+    source.write_text(_starting_with(description))
+
+    found = first_transaction(source, delimiter=None, encoding="utf-8")
+
+    assert found is not None
+    assert (found.line, found.example) == (1, POSITIONAL)
+
+
+@pytest.mark.parametrize("csv", [(), ("--csv", "auto")], ids=["no-csv", "csv-auto"])
+@pytest.mark.parametrize("description", WORD_DESCRIPTIONS)
+def test_a_word_description_first_row_gets_the_no_header_refusal(
+    ledger: Path, description: str, csv: tuple[str, ...]
+) -> None:
+    (ledger.parent / "feb.csv").write_text(_starting_with(description))
+
+    code, _payload, message = _import(ledger, "feb.csv", "--account", "Assets:Checking", *csv)
+
+    assert code == 2, message
+    assert "Its columns are" not in message
+    assert f"looks like it has no header row, since line 1 (02/01/2025, 1500.00, *, , {description})" in message
+    assert f"--csv {POSITIONAL} --account Assets:Checking." in message
+
+
+@pytest.mark.parametrize("description", WORD_DESCRIPTIONS)
+def test_a_word_description_first_row_recalls_the_remembered_positions(ledger: Path, description: str) -> None:
+    code, _payload, message = _import(ledger, "wf.csv", "--account", "Assets:Checking", "--csv", POSITIONAL, "--apply")
+    assert code == 0, message
+    (ledger.parent / "feb.csv").write_text(_starting_with(description))
+
+    code, payload, message = _import(ledger, "feb.csv", "--apply")
+
+    assert code == 0, message
+    notes = " ".join(payload["data"]["notes"])
+    assert f"Using settings remembered from wf.csv for feb.csv: --csv {POSITIONAL}" in notes
+    assert payload["data"]["written"] == 3
+    assert f'2025-02-01 ! "{description}"' in ledger.read_text()
+
+
+@pytest.mark.parametrize("description", WORD_DESCRIPTIONS)
+def test_a_mapping_named_by_a_word_description_row_is_refused(ledger: Path, description: str) -> None:
+    (ledger.parent / "feb.csv").write_text(_starting_with(description))
+    before = ledger.read_bytes()
+
+    code, _payload, message = _import(
+        ledger,
+        "feb.csv",
+        "--account",
+        "Assets:Checking",
+        "--csv",
+        f"date=02/01/2025,amount=1500.00,narration={description}",
+        "--apply",
+    )
+
+    assert code == 2, message
+    assert "--csv names its columns by the cells of line 1 of feb.csv" in message
+    assert f"--csv {POSITIONAL} --account Assets:Checking. Nothing was written." in message
+    assert ledger.read_bytes() == before
+
+
+@pytest.mark.parametrize(
+    "header", ["Date,Amount,Flag,Check,Description", "Posted Date,Reference Number,Payee,Address,Amount"]
+)
+def test_a_real_header_of_the_same_width_is_not_claimed_by_the_positions(ledger: Path, header: str) -> None:
+    code, _payload, message = _import(ledger, "wf.csv", "--account", "Assets:Checking", "--csv", POSITIONAL, "--apply")
+    assert code == 0, message
+    rows = {
+        "Date,Amount,Flag,Check,Description": "2025-03-01,-1.00,*,,DEPOSIT\n",
+        "Posted Date,Reference Number,Payee,Address,Amount": "03/01/2025,24492155,DEPOSIT,,-1.00\n",
+    }
+    (ledger.parent / "headed.csv").write_text(f"{header}\n{rows[header]}")
+
+    code, payload, message = _import(ledger, "headed.csv", "--account", "Assets:Checking", "--apply")
+
+    assert code == 0, message
+    assert "Read the column mapping from the header row" in " ".join(payload["data"]["notes"])
+    assert payload["data"]["written"] == 1
+
+
+def test_a_title_line_with_a_date_and_an_amount_above_the_header_keeps_the_skip_hint(ledger: Path) -> None:
+    (ledger.parent / "titled.csv").write_text(
+        "Opening balance,Date,01/01/2025,1000.00\nDate,Amount,Description\n2025-01-02,-5.00,COFFEE\n"
+    )
+
+    for csv in ((), ("--csv", "auto")):
+        code, _payload, message = _import(ledger, "titled.csv", "--account", "Assets:Checking", *csv)
+
+        assert code == 2, message
+        assert "line 2 looks like the header row. Pass --csv skip=1 to start there." in message.replace("Line", "line")
+        assert "no header row" not in message

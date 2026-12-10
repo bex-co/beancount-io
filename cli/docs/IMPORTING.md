@@ -156,8 +156,9 @@ the first included, and `skip=` still drops leading records before it. Every
 mapped column is a position under `header=none`, except that `currency=` may
 still name a commodity; a position past the file's width is refused naming
 the width. A first line that reads as a transaction — a cell a known date
-format reads, another that reads as an amount, and no cell that names a
-column such as `Date` or `Amount` — is never listed as the file's columns:
+format reads and another that reads as an amount, even when its description
+is spelled like a column name (`DEPOSIT`, `Memo`), since a header row holds no
+date — is never listed as the file's columns:
 with no `--csv`, and with `--csv auto`, the refusal says the file looks like
 it has no header row and gives the `header=none` line with the positions it
 could read off that line. A `--csv` that names its columns by that line's

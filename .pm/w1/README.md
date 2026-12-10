@@ -84,7 +84,6 @@ m46–m48 were materialized on 2026-11-14 from `/pm-brainstorm for w1` items 1, 
 
 ## Inbox
 
-- [553](./553.md) — A headerless bank CSV whose first description is a header word (`DEPOSIT`, `WITHDRAWAL`, `Memo`) is read as headed again: a remembered `header=none` mapping is not recalled, and following the refusal's advice drops that row with exit 0 (A2; routine cli-qa, 2026-12-10; gap in w1/540)
 - [554](./554.md) — `--csv header=none,…` on a file that has a header row is told to fix its date format (`cannot parse date 'Date' … pass --date-format`), never that line 1 is a header (A2; routine cli-qa, 2026-12-10; gap in w1/540)
 - [241](./blocked/241.md) — Port the CLI off typer's private click so typer 0.29+ can install (A2; follow-up to the 239 stopgap) — **blocked:** its 2026-11-14 promotion (w3-routine/m67) was dropped the same day; owner re-funds the port or drops the note
 
