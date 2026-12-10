@@ -298,7 +298,7 @@ const skAccounts: Record<string, TranslationEntry> = {
   },
   "page.accounts.closeInLedgerFile": {
     message:
-      "Tu možno uzavrieť iba účty aktív a pasív. Ak chceš uzavrieť tento účet, pridaj do súboru účtovnej knihy direktívu {directive}.",
+      "Tu možno uzavrieť iba účty aktív a pasív. Ak chcete uzavrieť tento účet, pridajte do súboru účtovnej knihy direktívu {directive}.",
     description:
       "Why the Close action is unavailable for an account with no computed balance. {directive} is the literal Beancount close keyword.",
   },

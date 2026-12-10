@@ -194,12 +194,12 @@ const bgDashboardPage: Record<string, TranslationEntry> = {
       "Heading of the user's ledger activity feed on the dashboard home",
   },
   "page.dashboard.activityEmpty": {
-    message: "Промените в твоите счетоводни книги се показват тук.",
+    message: "Промените във вашите счетоводни книги се показват тук.",
     description:
       "Empty state of the activity feed when the user has no ledger commits yet",
   },
   "page.dashboard.activityDescription": {
-    message: "Промени във всички счетоводни книги, до които имаш достъп",
+    message: "Промени във всички счетоводни книги, до които имате достъп",
     description: "Description under the Activity heading on the dashboard home",
   },
   "page.dashboard.activityRefreshFailed": {

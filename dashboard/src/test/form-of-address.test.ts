@@ -1,9 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { SupportedLanguage } from "@/i18n/config";
+import bg from "@/i18n/locales/bg";
 import ca from "@/i18n/locales/ca";
 import de from "@/i18n/locales/de";
 import es from "@/i18n/locales/es";
 import nl from "@/i18n/locales/nl";
+import pt from "@/i18n/locales/pt";
+import ru from "@/i18n/locales/ru";
+import sk from "@/i18n/locales/sk";
+import uk from "@/i18n/locales/uk";
 import zh from "@/i18n/locales/zh";
 
 /**
@@ -17,6 +22,7 @@ import zh from "@/i18n/locales/zh";
  *   (about 296 messages against 146 in *tu*) and the convention TERMCAT and
  *   the IEC describe for software addressing its user.
  * - Chinese 你, never 您.
+ * - Slovak vy, Ukrainian ви, Bulgarian вие, Russian вы, Portuguese você.
  *
  * Each pattern names the other register's pronouns and the verb forms these
  * catalogs used in it, so a new string in the wrong register fails here.
@@ -69,6 +75,23 @@ const CATALAN_TU_IMPERATIVE = [
     "u",
   ),
 ];
+
+const BULGARIAN_INFORMAL = words(
+  anyCase("ти", "теб", "тебе", "тво[йяетои]\\p{L}*"),
+  anyCase("имаш", "можеш", "искаш", "закриеш", "продължиш"),
+);
+// Command labels such as "Запази" use the singular imperative. In prose
+// match just the start of a clause, since "Beancount добави" is third person.
+const BULGARIAN_INFORMAL_COMMAND = new RegExp(
+  `(?:^|(?<=[.!?:;,—]\\s))(?:${anyCase(
+    "добави",
+    "избери",
+    "запази",
+    "опитай",
+    "въведи",
+  )})(?![\\p{L}\\p{N}_])`,
+  "u",
+);
 
 const WRONG_REGISTER = {
   de: {
@@ -124,6 +147,59 @@ const WRONG_REGISTER = {
     },
   },
   zh: { catalog: zh, wrong: /您/u },
+  sk: {
+    catalog: sk,
+    wrong: words(
+      anyCase("ty", "teba", "tebe", "tebou", "tvoj\\p{L}*"),
+      anyCase("chceš", "môžeš", "máš", "pridaj"),
+    ),
+  },
+  uk: {
+    catalog: uk,
+    wrong: words(
+      anyCase(
+        "ти",
+        "тобі",
+        "тебе",
+        "тобою",
+        "твій",
+        "тво[єїюя]\\p{L}*",
+        "твого",
+      ),
+      anyCase("можеш", "хочеш", "маєш", "додай", "обери"),
+    ),
+  },
+  bg: {
+    catalog: bg,
+    wrong: {
+      test: (message: string) =>
+        BULGARIAN_INFORMAL.test(message) ||
+        (SENTENCE.test(message) && BULGARIAN_INFORMAL_COMMAND.test(message)),
+    },
+  },
+  ru: {
+    catalog: ru,
+    wrong: words(
+      anyCase("ты", "тебя", "тебе", "тобой", "тво[йеёяюи]\\p{L}*"),
+      anyCase("можешь", "хочешь", "добавь", "выбери"),
+    ),
+  },
+  pt: {
+    catalog: pt,
+    wrong: words(
+      anyCase(
+        "tu",
+        "teu",
+        "tua",
+        "teus",
+        "tuas",
+        "podes",
+        "queres",
+        "tens",
+        "estás",
+      ),
+    ),
+  },
 } satisfies Partial<
   Record<
     SupportedLanguage,
@@ -135,6 +211,13 @@ const WRONG_REGISTER = {
 >;
 
 describe("one form of address per locale", () => {
+  it("allows Bulgarian command labels and past-tense prose with the same verb", () => {
+    const { wrong } = WRONG_REGISTER.bg;
+    expect(wrong.test("Опитай отново")).toBe(false);
+    expect(wrong.test("Beancount добави директива.")).toBe(false);
+    expect(wrong.test("Опитай отново след проверката.")).toBe(true);
+  });
+
   it.each(Object.entries(WRONG_REGISTER))(
     "%s addresses the reader in one register",
     (_locale, { catalog, wrong }) => {

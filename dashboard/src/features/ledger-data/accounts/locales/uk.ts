@@ -300,7 +300,7 @@ const ukAccounts: Record<string, TranslationEntry> = {
   },
   "page.accounts.closeInLedgerFile": {
     message:
-      "Тут можна закрити лише рахунки активів і зобов’язань. Щоб закрити цей рахунок, додай директиву {directive} до файлу облікової книги.",
+      "Тут можна закрити лише рахунки активів і зобов’язань. Щоб закрити цей рахунок, додайте директиву {directive} до файлу облікової книги.",
     description:
       "Why the Close action is unavailable for an account with no computed balance. {directive} is the literal Beancount close keyword.",
   },

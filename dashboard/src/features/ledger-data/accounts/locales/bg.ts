@@ -279,7 +279,7 @@ const bgAccounts: Record<string, TranslationEntry> = {
   },
   "page.accounts.closeInLedgerFile": {
     message:
-      "Тук могат да се закриват само сметки за активи и пасиви. За да закриеш тази сметка, добави директива {directive} във файла на счетоводната книга.",
+      "Тук могат да се закриват само сметки за активи и пасиви. За да закриете тази сметка, добавете директива {directive} във файла на счетоводната книга.",
     description:
       "Why the Close action is unavailable for an account with no computed balance. {directive} is the literal Beancount close keyword.",
   },
