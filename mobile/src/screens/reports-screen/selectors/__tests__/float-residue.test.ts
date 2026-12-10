@@ -40,6 +40,7 @@ describe("amounts that net to zero over the window", () => {
       ],
       "6M",
       "expenses",
+      "2026-09",
     );
     expect(tree.map((node) => node.account)).toEqual(["Expenses:Housing:Rent"]);
     expect(total).toBe(4000);
@@ -55,6 +56,7 @@ describe("amounts that net to zero over the window", () => {
       ],
       "6M",
       "income",
+      "2026-09",
     );
     const expenses = selectRangedAccountTree(
       "USD",
@@ -68,6 +70,7 @@ describe("amounts that net to zero over the window", () => {
       ],
       "6M",
       "expenses",
+      "2026-09",
     );
     expect(expenses.tree.map((node) => node.account)).toEqual([
       "Expenses:Food",

@@ -18,16 +18,32 @@ const point = (date: string, accounts: AcctBal): Point => ({
 // the "income" category sign flips it back to a positive figure for display.
 describe("selectRangedAccountTree", () => {
   it("returns an empty tree when points are missing or empty", () => {
-    expect(selectRangedAccountTree("USD", undefined, "6M", "income")).toEqual({
+    expect(
+      selectRangedAccountTree("USD", undefined, "6M", "income", "2024-03"),
+    ).toEqual({
       tree: [],
       total: 0,
       notInTotal: [],
     });
-    expect(selectRangedAccountTree("USD", [], "6M", "income")).toEqual({
+    expect(
+      selectRangedAccountTree("USD", [], "6M", "income", "2024-03"),
+    ).toEqual({
       tree: [],
       total: 0,
       notInTotal: [],
     });
+  });
+
+  it("returns an empty tree until the report has an anchor", () => {
+    expect(
+      selectRangedAccountTree(
+        "USD",
+        [point("2024-03-01", { "Income:Salary": { USD: -3000 } })],
+        "ALL",
+        "income",
+        null,
+      ),
+    ).toEqual({ tree: [], total: 0, notInTotal: [] });
   });
 
   it("returns an empty tree when currency is empty", () => {
@@ -36,6 +52,7 @@ describe("selectRangedAccountTree", () => {
       [point("2024-01", {})],
       "ALL",
       "income",
+      "2024-01",
     );
     expect(result).toEqual({ tree: [], total: 0, notInTotal: [] });
   });
@@ -52,6 +69,7 @@ describe("selectRangedAccountTree", () => {
       ],
       "ALL",
       "income",
+      "2024-03",
     );
     expect(result.tree.map((n) => n.name)).toEqual([
       "Salary",
@@ -62,7 +80,7 @@ describe("selectRangedAccountTree", () => {
     expect(result.total).toBe(6920);
   });
 
-  it("windows to the latest month for 1M, anchored to the latest point", () => {
+  it("windows to the anchor month for 1M", () => {
     const result = selectRangedAccountTree(
       "USD",
       [
@@ -72,6 +90,7 @@ describe("selectRangedAccountTree", () => {
       ],
       "1M",
       "income",
+      "2024-03",
     );
     // Only the latest (March) point is inside a 1-month window.
     expect(result.tree.map((n) => n.value)).toEqual([3000]);
@@ -84,12 +103,12 @@ describe("selectRangedAccountTree", () => {
       point("2024-02-01", { "Income:Salary": { USD: -2000 } }),
       point("2024-03-01", { "Income:Salary": { USD: -3000 } }),
     ];
-    expect(selectRangedAccountTree("USD", points, "3M", "income").total).toBe(
-      6000,
-    );
-    expect(selectRangedAccountTree("USD", points, "ALL", "income").total).toBe(
-      6000,
-    );
+    expect(
+      selectRangedAccountTree("USD", points, "3M", "income", "2024-03").total,
+    ).toBe(6000);
+    expect(
+      selectRangedAccountTree("USD", points, "ALL", "income", "2024-03").total,
+    ).toBe(6000);
   });
 
   it("nests sub-accounts under their parent using leaf names", () => {
@@ -104,6 +123,7 @@ describe("selectRangedAccountTree", () => {
       ],
       "ALL",
       "income",
+      "2024-03",
     );
     expect(result.tree.map((n) => n.name)).toEqual(["Salary", "Consulting"]);
     const salary = result.tree[0];
@@ -125,6 +145,7 @@ describe("selectRangedAccountTree", () => {
       ],
       "ALL",
       "income",
+      "2024-03",
     );
     expect(result.tree.map((n) => n.name)).toEqual(["Salary", "Consulting"]);
     expect(result.tree[0].value).toBe(5000);
@@ -145,6 +166,7 @@ describe("selectRangedAccountTree", () => {
       ],
       "ALL",
       "expenses",
+      "2024-03",
     );
     // Food is the only top-level expense and its children fully explain it, so
     // its segment moves onto the rows rather than taking one of its own.
@@ -170,6 +192,7 @@ describe("selectRangedAccountTree", () => {
       ],
       "ALL",
       "income",
+      "2024-03",
     );
     expect(result.tree[0].name).toBe("Salary");
     expect(result.tree[0].value).toBe(6500);
@@ -192,6 +215,7 @@ describe("selectRangedAccountTree", () => {
       ],
       "ALL",
       "expenses",
+      "2024-03",
     );
     // 28000 (Federal own) + 0 (401k, non-USD) + 9000 (State) = 37000. The leaf-only
     // bug produced 9000 (Federal's own $28k dropped because it had a sub-account).
@@ -209,6 +233,7 @@ describe("selectRangedAccountTree", () => {
       ],
       "ALL",
       "income",
+      "2024-03",
     );
     expect(result.tree.map((n) => n.name)).toEqual(["Salary"]);
     expect(result.total).toBe(6500);
@@ -226,6 +251,7 @@ describe("selectRangedAccountTree", () => {
       [point("2024-03-01", { "Income:Salary": { USD: "-1234.50" } })],
       "ALL",
       "income",
+      "2024-03",
     );
     expect(result.tree[0].value).toBe(1234.5);
     expect(result.total).toBe(1234.5);
@@ -253,6 +279,7 @@ describe("selectRangedAccountTree: other currencies", () => {
       ],
       "6M",
       "expenses",
+      "2026-09",
     );
     expect(result.total).toBe(4076);
     expect(result.notInTotal).toEqual([
@@ -269,6 +296,7 @@ describe("selectRangedAccountTree: other currencies", () => {
       [point("2026-09", { "Income:Salary": { USD: "-100", EUR: "-25.5" } })],
       "6M",
       "income",
+      "2026-09",
     );
     expect(result.notInTotal).toEqual([
       {
@@ -284,6 +312,7 @@ describe("selectRangedAccountTree: other currencies", () => {
       [point("2026-09", { "Expenses:Food": { USD: "10" } })],
       "6M",
       "expenses",
+      "2026-09",
     );
     expect(result.notInTotal).toEqual([]);
     expect(notInTotalNote(result.notInTotal, t)).toBe(null);

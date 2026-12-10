@@ -14,12 +14,7 @@ import {
   type Holding,
   type Translate,
 } from "../../../common/balance-display";
-import {
-  currentYearMonth,
-  flowAnchorMonth,
-  rangeStartMonth,
-  type TimeRange,
-} from "../../../common/series-util";
+import { rangeStartMonth, type TimeRange } from "../../../common/series-util";
 
 /** A monthly income/expense point carrying per-account balances. */
 type MonthlyAccountPoint = {
@@ -125,9 +120,10 @@ function toTreeNode(
  *
  * The hierarchy snapshots (`*HierarchyData`) are full-period, so to honor the
  * report's time-range pills we instead sum each account's monthly balance
- * across the selected window. The window is anchored to the latest data point's
- * month — the same convention the report charts use (`rangeStartMonth`) — so a
- * stale ledger still shows history instead of an empty list. The summed
+ * across the selected window. The window ends on the report's `anchorMonth`
+ * (`selectStatementAnchorMonth`), the month the chart ends on, so a stale
+ * ledger still shows history instead of an empty list, and Cash flow and the
+ * breakdowns cannot end on another month than the chart. The summed
  * per-account totals are rebuilt into the same expandable tree the Accounts tab
  * renders, via `selectAccountTreeFromRoot`. `category` picks the display sign
  * (income is stored as a credit, so it's negated to read positive); `total` is
@@ -140,29 +136,20 @@ export function selectRangedAccountTree(
     readonly (MonthlyAccountPoint | null | undefined)[] | null | undefined,
   range: TimeRange,
   category: CategoryKey,
-  currentMonth: string = currentYearMonth(),
+  anchorMonth: string | null,
 ): RangedAccountTree {
-  if (!currency || !points || points.length === 0) {
+  if (!currency || !points || points.length === 0 || anchorMonth === null) {
     return EMPTY;
   }
 
-  // Window: anchored to the latest point's month (matches filterSeriesByRange).
   const dated = points.filter((p): p is MonthlyAccountPoint => !!p?.date);
-  if (dated.length === 0) {
-    return EMPTY;
-  }
-  dated.sort((a, b) => a.date.localeCompare(b.date));
-  // Never past the current month, so a pre-entered rent cheque does not move
-  // the window onto next month (w21/166). "ALL" keeps everything.
-  const anchor = flowAnchorMonth(
-    dated[dated.length - 1].date.slice(0, 7),
-    currentMonth,
-  );
-  const cutoff = rangeStartMonth(range, anchor);
+  // A month after the anchor (a pre-entered entry's) is in no range but "ALL"
+  // (w21/166, w23-routine/320).
+  const cutoff = rangeStartMonth(range, anchorMonth);
   const ranged = cutoff
     ? dated.filter((p) => {
         const month = p.date.slice(0, 7);
-        return month >= cutoff && month <= anchor;
+        return month >= cutoff && month <= anchorMonth;
       })
     : dated;
 

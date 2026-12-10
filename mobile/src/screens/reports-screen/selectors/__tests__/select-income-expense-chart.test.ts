@@ -8,6 +8,7 @@ describe("selectIncomeExpenseChartSeries", () => {
       [{ date: "2025-09-30", balance: { USD: 2284.81 } }],
       [{ date: "2025-09-30", balance: { USD: -2354.89 } }],
       "1M",
+      "2025-09",
     );
 
     expect(chart.months).toEqual(["2025-09"]);
@@ -23,6 +24,7 @@ describe("selectIncomeExpenseChartSeries", () => {
       [{ date: "2025-08-31", balance: { USD: 1500 } }],
       [{ date: "2025-08-31", balance: { USD: 500 } }],
       "1M",
+      "2025-08",
     );
 
     expect(chart.income).toEqual([1000]);
@@ -37,6 +39,7 @@ describe("selectIncomeExpenseChartSeries", () => {
       [{ date: "2025-07-31", balance: { USD: 200 } }],
       [{ date: "2025-07-31", balance: { USD: 0 } }],
       "1M",
+      "2025-07",
     );
 
     expect(chart.net).toEqual([0]);
@@ -58,6 +61,7 @@ describe("selectIncomeExpenseChartSeries", () => {
         { date: "2025-09-30", balance: { USD: -2354.89 } },
       ],
       "1M",
+      "2025-09",
     );
 
     expect(chart.months).toEqual(["2025-09"]);

@@ -1,6 +1,5 @@
 import {
   alignMonthlySeries,
-  currentYearMonth,
   filterFlowSeriesByRange,
   flowAnchorMonth,
   pointsToMonthlySeries,
@@ -12,17 +11,25 @@ type BalanceSeries =
   ReadonlyArray<DateBalancePoint | null | undefined> | null | undefined;
 
 /**
- * The report's anchor month ("YYYY-MM"): the latest month any statement series
- * carries data for, i.e. the chart's right edge.
+ * The report's anchor month ("YYYY-MM"): the month every range ends on, for
+ * the chart, Cash flow, both breakdowns and Recent transactions alike.
  *
- * `filterSeriesByRange` anchors each charted series to its own newest point, so
- * the chart as a whole ends at this month. The recent-transactions list windows
- * on the same value, which keeps it on the month the chart shows even when that
- * month's only activity is a transfer (no Income/Expenses posting of its own).
- * Returns null while the statement is unresolved.
+ * It is the month of the latest entry dated on or before today
+ * (`latestEntryMonth`, from `useLatestEntryMonth`), never after the
+ * statement's latest month. A transfer counts as an entry, so the list stays
+ * on the month the chart shows even when that month's only activity is a
+ * transfer (no Income/Expenses posting of its own). An entry pre-entered for
+ * later does not count: the statement runs on to it through empty months, and
+ * a ledger last caught up in August opened 1M on an empty December with no
+ * "Showing through" note (w23-routine/320).
+ *
+ * Until that read lands, when it fails or finds nothing, the statement's
+ * latest month stands in, capped at the current month (w21/166). Returns null
+ * while the statement is unresolved.
  */
 export function selectStatementAnchorMonth(
   currentMonth: string,
+  latestEntryMonth: string | null,
   ...series: BalanceSeries[]
 ): string | null {
   let latest: string | null = null;
@@ -37,8 +44,13 @@ export function selectStatementAnchorMonth(
       }
     }
   }
-  // Never after the current month (w21/166).
-  return latest === null ? null : flowAnchorMonth(latest, currentMonth);
+  if (latest === null) {
+    return null;
+  }
+  const capped = flowAnchorMonth(latest, currentMonth);
+  return latestEntryMonth === null
+    ? capped
+    : flowAnchorMonth(latestEntryMonth, capped);
 }
 
 /**
@@ -70,7 +82,8 @@ export function staleAnchorMonth(
  *
  * Accounting balances keep income and net profit as credits (negative). The
  * chart plots both as positive magnitudes for profitable months, so negate
- * those two series at this presentation boundary. Expenses stay as-is.
+ * those two series at this presentation boundary. Expenses stay as-is. Each
+ * range ends on the report's `anchorMonth` (`selectStatementAnchorMonth`).
  */
 export function selectIncomeExpenseChartSeries(
   currency: string,
@@ -78,7 +91,7 @@ export function selectIncomeExpenseChartSeries(
   expensesData: BalanceSeries,
   netProfitData: BalanceSeries,
   timeRange: TimeRange,
-  currentMonth: string = currentYearMonth(),
+  anchorMonth: string | null,
 ) {
   const income = pointsToMonthlySeries(currency, incomeData).map((point) => ({
     ...point,
@@ -89,9 +102,14 @@ export function selectIncomeExpenseChartSeries(
     ...point,
     value: -point.value + 0,
   }));
+  // A null anchor means the statement has no dated point to chart.
+  const ranged = (series: typeof expense) =>
+    anchorMonth === null
+      ? []
+      : filterFlowSeriesByRange(series, timeRange, anchorMonth);
   return alignMonthlySeries({
-    income: filterFlowSeriesByRange(income, timeRange, currentMonth),
-    expense: filterFlowSeriesByRange(expense, timeRange, currentMonth),
-    net: filterFlowSeriesByRange(net, timeRange, currentMonth),
+    income: ranged(income),
+    expense: ranged(expense),
+    net: ranged(net),
   });
 }

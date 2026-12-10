@@ -236,17 +236,11 @@ export function filterSeriesByRange(
 }
 
 /**
- * The month a report's flow ranges end on: the latest month with data, but
- * never after the current one. A single pre-entered rent cheque for next
- * month otherwise moved every range onto a month that had not happened, so
- * "1M" in October showed only November (w21/166). A stale ledger, whose data
- * ends earlier, keeps its latest month.
+ * A month with data, never after the current one. A single pre-entered rent
+ * cheque for next month otherwise moved every range onto a month that had not
+ * happened, so "1M" in October showed only November (w21/166). A stale
+ * ledger, whose data ends earlier, keeps its latest month.
  */
-/** The device's current "YYYY-MM". */
-export function currentYearMonth(now: Date = new Date()): string {
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
-}
-
 export function flowAnchorMonth(
   latestDataMonth: string,
   currentMonth: string,
@@ -256,27 +250,25 @@ export function flowAnchorMonth(
 
 /**
  * Range filter for **flow series** in Reports (income, expenses, net profit):
- * the range ends on `flowAnchorMonth`, so a future month falls outside every
- * range except "ALL". Balance series keep `filterBalanceSeriesByRange`, which
- * stays consistent with headlines that include future entries.
+ * the range ends on the report's `anchorMonth` (`selectStatementAnchorMonth`),
+ * so a month after it falls outside every range except "ALL". Every chart and
+ * list on the report takes the same anchor, so none of them can end on another
+ * month. Balance series keep `filterBalanceSeriesByRange`, which stays
+ * consistent with headlines that include future entries.
  */
 export function filterFlowSeriesByRange(
   series: SeriesPoint[],
   range: TimeRange,
-  currentMonth: string,
+  anchorMonth: string,
   currentYear?: number,
 ): SeriesPoint[] {
-  if (range === "ALL" || series.length === 0) {
+  if (range === "ALL") {
     return series;
   }
-  const anchor = flowAnchorMonth(
-    series[series.length - 1].date.slice(0, 7),
-    currentMonth,
-  );
-  const cutoffKey = rangeStartMonth(range, anchor, currentYear);
+  const cutoffKey = rangeStartMonth(range, anchorMonth, currentYear);
   return series.filter((point) => {
     const month = point.date.slice(0, 7);
-    return month >= cutoffKey && month <= anchor;
+    return month >= cutoffKey && month <= anchorMonth;
   });
 }
 

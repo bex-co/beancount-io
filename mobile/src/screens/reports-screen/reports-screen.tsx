@@ -42,6 +42,7 @@ import {
 import { useLedgerReadContext } from "@/common/hooks/use-ledger-read-context";
 import { isShowingStaleDataFromQueries } from "@/common/apollo/stale-data";
 import { useIncomeStatement } from "./hooks/use-income-statement";
+import { useLatestEntryMonth } from "./hooks/use-latest-entry-month";
 import { useScheduledThisMonth } from "@/screens/home-screen/hooks/use-scheduled-this-month";
 import { monthToDateWindow } from "@/screens/home-screen/selectors/scheduled-this-month";
 import {
@@ -149,6 +150,11 @@ const ReportsScreenImpl = (): JSX.Element => {
     toToday ? toTodayData?.getLedgerIncomeStatement : undefined,
     today,
   );
+  // The ranges end on the latest month with entries dated by today: one
+  // pre-entered entry otherwise carried them onto an empty current month
+  // (w23-routine/320).
+  const { month: latestEntryMonth, refetch: latestEntryRefetch } =
+    useLatestEntryMonth(ledgerId, today, Boolean(guest));
 
   const client = useApolloClient();
   const onRefresh = useCallback(async () => {
@@ -163,6 +169,7 @@ const ReportsScreenImpl = (): JSX.Element => {
         incomeRefetch(),
         ledgerMetaRefetch(),
         scheduledRefetch(),
+        latestEntryRefetch(),
         scheduled ? toTodayRefetch() : undefined,
         refetchNamedQueries(client, LEDGER_ERROR_QUERIES),
       ]);
@@ -175,6 +182,7 @@ const ReportsScreenImpl = (): JSX.Element => {
     incomeRefetch,
     ledgerMetaRefetch,
     scheduledRefetch,
+    latestEntryRefetch,
     scheduled,
     toTodayRefetch,
     client,
@@ -189,6 +197,21 @@ const ReportsScreenImpl = (): JSX.Element => {
   // over at midnight.
   const currentMonth = today.slice(0, 7);
 
+  // One anchor month for the whole report: the chart, Cash flow, both
+  // breakdowns and Recent transactions all end on it, so none of them can
+  // window on a different month than the others.
+  const anchorMonth = useMemo(
+    () =>
+      selectStatementAnchorMonth(
+        currentMonth,
+        latestEntryMonth,
+        stmt?.incomeData,
+        stmt?.expensesData,
+        stmt?.netProfitData,
+      ),
+    [stmt, currentMonth, latestEntryMonth],
+  );
+
   // Combined chart: income and net profit are credit-normal in the API, so
   // negate both at the presentation boundary; expenses stay as debits.
   const chart = useMemo(
@@ -199,23 +222,9 @@ const ReportsScreenImpl = (): JSX.Element => {
         stmt?.expensesData,
         stmt?.netProfitData,
         timeRange,
-        currentMonth,
+        anchorMonth,
       ),
-    [currency, stmt, timeRange, currentMonth],
-  );
-
-  // One anchor month for the whole report, derived from the same statement the
-  // chart is built from — so the recent-transactions list below cannot window on
-  // a different month than the chart above.
-  const anchorMonth = useMemo(
-    () =>
-      selectStatementAnchorMonth(
-        currentMonth,
-        stmt?.incomeData,
-        stmt?.expensesData,
-        stmt?.netProfitData,
-      ),
-    [stmt, currentMonth],
+    [currency, stmt, timeRange, anchorMonth],
   );
 
   // Said when the ranges end on an earlier month than this one (w21/727).
@@ -228,9 +237,9 @@ const ReportsScreenImpl = (): JSX.Element => {
         stmt?.expensesData ?? [],
         timeRange,
         "expenses",
-        currentMonth,
+        anchorMonth,
       ),
-    [currency, stmt, timeRange, currentMonth],
+    [currency, stmt, timeRange, anchorMonth],
   );
   const income = useMemo(
     () =>
@@ -239,9 +248,9 @@ const ReportsScreenImpl = (): JSX.Element => {
         stmt?.incomeData ?? [],
         timeRange,
         "income",
-        currentMonth,
+        anchorMonth,
       ),
-    [currency, stmt, timeRange, currentMonth],
+    [currency, stmt, timeRange, anchorMonth],
   );
 
   const emptyLabel = emptyFlowLabel(
