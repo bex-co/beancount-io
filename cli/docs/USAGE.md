@@ -1990,6 +1990,14 @@ following day. When the asserted amount is what the account holds at the end of
 `--date` but not at its start, the pad would only count that day's own
 transactions twice: `--pad-from` refuses (exit **2**), names those postings and
 the `--date` to retry with, which needs no pad, unless you pass `--force`.
+Beancount cannot pad a commodity that the account, or an account under it,
+holds in lots at cost when the assertion runs, because the padded units would
+have no cost. `--pad-from` refuses that case before writing (exit **1**, with or
+without `--force`). It lists the lots at the ledger's precision and gives the
+`add transaction` that records the missing units with their cost and acquisition
+date (or reduces a lot when the books hold more), then the `add balance` to run
+without `--pad-from`. A currency held without cost, such as cash in a brokerage
+account, pads as usual.
 Under `--json` every `add balance` answer has one layout: `directive` is the
 assertion and `pad` the inserted pad (or `null` when none was written), each in
 the shape `list balance` and `list pad` return, beside `written`, `duplicate`

@@ -1332,6 +1332,12 @@ def _balance(
     # Read first, as the plain path does: the answer names what the pad
     # inserts, and a sign a statement prints is caught before it is padded (w5/611).
     held = write.book_units(before, account, currency, date)
+    # Before the refusals --force passes: no flag makes Beancount pad beside a lot (w1/557).
+    at_cost = _pad_at_cost_refusal(
+        before, account, date, number, currency, tolerance, held, parse_account(str(pad_from)), padded, before_options
+    )
+    if at_cost is not None:
+        raise at_cost
     sign = write.negated_credit_hint(account, number, held, currency, before_options)
     if sign is not None and not request.get("force"):
         raise protocol.UsageError(
@@ -1479,6 +1485,104 @@ def _balance(
         "source": None,
         "target": str(write.destination(file, into)),
     }
+
+
+def _pad_at_cost_refusal(
+    entries: list[Any],
+    account: str,
+    date: datetime.date,
+    number: Decimal,
+    currency: str,
+    tolerance: Decimal | None,
+    held: Decimal,
+    source: str,
+    padded: datetime.date,
+    options: dict[str, Any],
+) -> protocol.LedgerError | None:
+    """Why a pad cannot fill an assertion in a commodity held in lots at cost, or None (w1/557).
+
+    Beancount's pad plugin refuses to pad a currency that the account, or an
+    account under it, holds at cost when the assertion runs: the padding
+    would be units with no cost beside lots that have one. bea relayed only
+    "Attempt to pad an entry with cost for balance: (…)", listing every lot
+    with its cost to 28 digits, and `--force` met the same line. This names
+    the lots at the ledger's precision, says why, and gives the transaction
+    that records the gap at cost, then the assertion without the pad. A
+    book that already matches pads nothing, so its assertion is written alone.
+    """
+    from beancount.core.amount import Amount as BcAmount
+    from beancount.core.data import Balance, Transaction
+    from beancount.core.inventory import Inventory
+    from beancount.core.position import Cost
+
+    from bea_engine.scoped import _at_ledger_precision, _is_division_artifact
+
+    if options.get("plugin_processing_mode") == "raw":
+        return None
+    allowed = _balance_tolerance(Balance({}, date, account, BcAmount(number, currency), tolerance, None), options)
+    if abs(number - held) <= allowed:
+        return None
+    prefix = f"{account}:"
+    holdings: dict[str, Inventory] = {}
+    for entry in entries:
+        if not isinstance(entry, Transaction) or entry.date >= date:
+            continue
+        for posting in entry.postings:
+            if (
+                (posting.account == account or posting.account.startswith(prefix))
+                and posting.units is not None
+                and posting.units.currency == currency
+            ):
+                cost = posting.cost if isinstance(posting.cost, Cost) else None
+                holdings.setdefault(posting.account, Inventory()).add_amount(posting.units, cost)
+    lots = {
+        holder: costed_lots
+        for holder, holding in sorted(holdings.items())
+        if (costed_lots := [lot for lot in holding if lot.cost is not None])
+    }
+    if not lots:
+        return None
+
+    def shown(value: Decimal, of: str) -> Decimal:
+        # A cost booking divided out of a total runs to 28 digits; anything typed stays as typed.
+        if _is_division_artifact(value):
+            rounded = _at_ledger_precision(value, of, options.get("dcontext"))
+            if rounded is not None:
+                return cast(Decimal, rounded)
+        return value
+
+    def lot_text(lot: Any) -> str:
+        cost = lot.cost._replace(number=shown(lot.cost.number, lot.cost.currency))
+        return f"{_plain(shown(lot.units.number, currency))} {currency} {write._lot_spec(cost)}"
+
+    listed = "; ".join(
+        ("" if holder == account else f"in {holder}: ") + ", ".join(map(lot_text, held_lots))
+        for holder, held_lots in lots.items()
+    )
+    target = next(iter(lots)) if len(lots) == 1 else account
+    costed = min(lot.cost.currency for held_lots in lots.values() for lot in held_lots)
+    gap = number - held
+    if gap > 0:
+        effect = f"add the {_plain(gap)} {currency} missing from the books with no cost beside those lots"
+        what = f"Record the missing {currency} as a transaction with their cost and acquisition date"
+        leg = f"{target} {_plain(gap)} {currency} {{COST {costed}, YYYY-MM-DD}}"
+        title = f"{currency} missing from the books"
+    else:
+        effect = f"take {_plain(-gap)} {currency} out with no cost beside those lots"
+        what = f"Record the {_plain(-gap)} {currency} that left as a transaction that reduces a lot"
+        leg = f"{target} {_plain(gap)} {currency} {{}}"
+        title = f"{currency} missing from the statement"
+    record = ["bea", "add", "transaction", "--date", padded.isoformat(), title, "-p", leg, "-p", source]
+    amount = _balance_amount(number, currency, tolerance)
+    assertion = ["bea", "add", "balance", "--date", date.isoformat(), "-a", account, "--amount", amount]
+    return protocol.LedgerError(
+        f"{account} holds {currency} in lots at cost ({listed}). "
+        f"A pad would {effect}, which Beancount refuses. Nothing was written.",
+        details=[
+            f"{what}: {shlex.join(record)}",
+            f"Then assert the balance without --pad-from: {shlex.join(assertion)}",
+        ],
+    )
 
 
 def _same_day_pad_refusal(
