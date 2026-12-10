@@ -4089,6 +4089,10 @@ values the cell's match. A cell neither places, and every other object
 (the `entry` column's fields), lists its keys by name. The postings text is
 reordered only when it splits exactly into `key: value` pieces (a quoted
 value's `, ` does not split); anything else is left as the engine wrote it.
+One-argument `commodity_meta(currency)` (and its `currency_meta` spelling)
+reads the same text, in a column named for its call or its alias, and is
+reordered the same way, as stock lists the commodity's meta dict
+(w31-routine/435); the two-argument form reads one value and is left alone.
 The parse is read only for a result with such a cell. Upstream keeps
 metadata in insertion order since rustledger#2835, but its system tables
 still sort it (rustledger#3232); `yarn verify:rustledger` fails its raw-engine

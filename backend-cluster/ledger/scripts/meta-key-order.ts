@@ -2,8 +2,9 @@
  * BQL metadata keys in source order on the live engine (w5/1246). The engine's
  * meta is a hash map, so `SELECT date, meta FROM entries WHERE type =
  * 'commodity'` listed GLD's `export, name, price` in another order on every
- * run, and the postings `meta` text likewise. Stock beanquery and the Journal
- * (w21/778) list them as the file writes them, every time. The shell orders
+ * run, and the postings `meta` text likewise, which `commodity_meta(currency)`
+ * also reads (w31-routine/435). Stock beanquery and the Journal (w21/778) list
+ * them as the file writes them, every time. The shell orders
  * every cell (`bql-meta-order.ts`) before GraphQL, REST and MCP render it.
  * Run by `verify-rustledger.ts` (live engine; not a jest test).
  */
@@ -20,6 +21,11 @@ const SOURCE = [
   '  export: "NYSEARCA:GLD"',
   '  name: "SPDR Gold Trust (ETF)"',
   '  price: "USD:google/NYSEARCA:GLD"',
+  "2010-01-01 commodity ACME",
+  '  name: "Acme Industrial Corp. (fictional)"',
+  '  asset-class: "equity"',
+  '  quote: "USD"',
+  '  dividend-policy: "quarterly, paid in cash"',
   "2000-01-01 open Assets:Cash",
   "2000-01-01 open Expenses:Office",
   '2026-10-01 * "Supplier" "Paper"',
@@ -92,13 +98,25 @@ export async function verifyMetaKeyOrder(): Promise<void> {
     const postings = await shell.queryShellText(
       params("SELECT meta AS m FROM postings WHERE number > 0 ORDER BY date LIMIT 1"),
     );
+    const commodityMeta = await shell.queryShell(
+      params(
+        "SELECT name, commodity_meta(name) AS m FROM #commodities WHERE name = 'ACME'",
+      ),
+    );
+    const currencyMeta = await shell.queryShellText(
+      params("SELECT currency_meta(name) FROM #commodities WHERE name = 'ACME'"),
+    );
     runs.push({
       structured: structured.table?.rows,
       text: rows(text.text),
       entries: entries.table?.rows,
       postings: rows(postings.text),
+      commodityMeta: commodityMeta.table?.rows,
+      currencyMeta: rows(currencyMeta.text),
     });
   }
+  const acme =
+    'name: "Acme Industrial Corp. (fictional)", asset-class: "equity", quote: "USD", dividend-policy: "quarterly, paid in cash"';
   deepStrictEqual(
     runs,
     Array.from({ length: RUNS }, () => ({
@@ -108,10 +126,15 @@ export async function verifyMetaKeyOrder(): Promise<void> {
           "2004-11-01",
           "export=NYSEARCA:GLD, name=SPDR Gold Trust (ETF), price=USD:google/NYSEARCA:GLD",
         ],
+        [
+          "2010-01-01",
+          "name=Acme Industrial Corp. (fictional), asset-class=equity, quote=USD, dividend-policy=quarterly, paid in cash",
+        ],
       ],
       text: [
         "2000-01-01  export=CASH, name=US Dollar",
         "2004-11-01  export=NYSEARCA:GLD, name=SPDR Gold Trust (ETF), price=USD:google/NYSEARCA:GLD",
+        "2010-01-01  name=Acme Industrial Corp. (fictional), asset-class=equity, quote=USD, dividend-policy=quarterly, paid in cash",
         "",
       ],
       entries: [
@@ -119,10 +142,12 @@ export async function verifyMetaKeyOrder(): Promise<void> {
         ["Ink", "invoice=INV-2, due=2026-11-02, po=PO-8"],
       ],
       postings: ['step3: "c", step1: "a", step2: "b"', ""],
+      commodityMeta: [["ACME", acme]],
+      currencyMeta: [acme, ""],
     })),
-    "every BQL meta cell lists its keys as the source writes them, on every run (w5/1246)",
+    "every BQL meta cell lists its keys as the source writes them, on every run (w5/1246, w31-routine/435)",
   );
   console.log(
-    "✓ BQL meta cells list their keys as the source writes them, on every run (w5/1246)",
+    "✓ BQL meta cells, commodity_meta(currency) included, list their keys as the source writes them, on every run (w5/1246, w31-routine/435)",
   );
 }

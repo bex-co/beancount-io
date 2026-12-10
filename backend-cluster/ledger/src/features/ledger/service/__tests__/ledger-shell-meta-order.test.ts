@@ -219,6 +219,44 @@ describe("BQL meta keys as the source writes them", () => {
     );
   });
 
+  // w31-routine/435: the whole-metadata form reads the postings text too, in a
+  // column named for its call or its alias, so no `meta` column check saw it.
+  it("lists commodity_meta(currency)'s keys as the commodity writes them, bare or aliased", async () => {
+    const hashed =
+      'price: "USD:google/NYSEARCA:GLD", name: "SPDR Gold Trust (ETF)", export: "NYSEARCA:GLD"';
+    const written =
+      'export: "NYSEARCA:GLD", name: "SPDR Gold Trust (ETF)", price: "USD:google/NYSEARCA:GLD"';
+    const where = "WHERE currency = 'GLD'";
+    for (const [item, column] of [
+      ["commodity_meta(currency)", "commodity_meta(currency)"],
+      ["commodity_meta(currency) AS m", "m"],
+      ["commodity_meta(currency) AS meta", "meta"],
+      ["CURRENCY_META( currency )", "currency_meta(currency)"],
+    ]) {
+      const query = `SELECT DISTINCT currency, ${item} ${where}`;
+      answer(["currency", column], [["GLD", hashed]]);
+      expect(await structured(query)).toEqual([["GLD", written]]);
+      expect(await text(query)).toContain(`GLD       ${written}`);
+    }
+  });
+
+  it("leaves a commodity_meta read of one key as it is", async () => {
+    // The text splits like USD's two keys, which the source writes as
+    // `export, name`, so only the call's arity keeps it as it is.
+    const value = 'name: "US Dollar", export: "CASH"';
+    for (const [item, column] of [
+      ["commodity_meta(currency, 'note')", "commodity_meta(currency, 'note')"],
+      [
+        "getitem(commodity_meta(currency), 'note')",
+        "getitem(commodity_meta(currency), 'note')",
+      ],
+      ["commodity_meta(currency, 'note') AS m", "m"],
+    ]) {
+      answer([column], [[value]]);
+      expect(await structured(`SELECT ${item}`)).toEqual([[value]]);
+    }
+  });
+
   it("leaves a string that is not the meta column as it is", async () => {
     answer(["meta"], [['step1: "a", step2: "b"']]);
     expect(await structured("SELECT narration AS meta FROM postings")).toEqual([

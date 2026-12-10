@@ -236,7 +236,7 @@ export class LedgerShellService implements ILedgerShellService {
     const aliases = extractSelectAliasInfo(folded);
     const ordered = await withMetaAsWritten(
       withSourceHeaders(answer, folded),
-      aliases.roots,
+      aliases,
       async () => (await snapshot()).directives,
     );
     return { result: ordered, aliases, normalized };

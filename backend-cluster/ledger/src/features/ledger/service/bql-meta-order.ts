@@ -1,5 +1,7 @@
 import type { CellValue, DirectiveJson, QueryResult } from "@rustledger/wasm";
+import { callSpans } from "@/foundation/rustledger/bql-call-args";
 import { ordered, userKeys } from "@/foundation/rustledger/meta-order";
+import type { SelectAliasInfo } from "./bql-select-aliases";
 import { isMetaColumn } from "./ledger-shell-mappers";
 
 /**
@@ -188,6 +190,40 @@ function orderedCell(
   return ordered(values, order ?? []);
 }
 
+/**
+ * Whether a SELECT item reads a commodity's whole metadata:
+ * `commodity_meta(currency)` or its `currency_meta` spelling, one argument
+ * (w31-routine/435). Stock returns the directive's meta dict, its keys as
+ * written; the engine writes it as the postings `meta` text, `key: value, …`,
+ * in hash order. The two-argument form reads one value.
+ */
+function readsCommodityMeta(item: string): boolean {
+  const text = item.trim().replace(/^(?:distinct|all)\s+/iu, "");
+  return ["commodity_meta", "currency_meta"].some((name) =>
+    // The call is the whole item, and it takes one argument.
+    callSpans(text, name).some(
+      ({ start, args }) =>
+        start === 0 &&
+        args.at(-1)?.end === text.length - 1 &&
+        args.length === 1,
+    ),
+  );
+}
+
+/**
+ * Whether a column holds metadata as `key: value, …` text: the postings
+ * `meta` column, bare or aliased, or a one-argument `commodity_meta(…)`,
+ * named for its call or aliased.
+ */
+function isMetaTextColumn(
+  name: string,
+  { roots, heads }: SelectAliasInfo,
+): boolean {
+  if (isMetaColumn(name, roots)) return true;
+  const head = heads.get(name.toLowerCase());
+  return readsCommodityMeta(head ?? name);
+}
+
 /** Whether a cell lists keys whose order the engine chose. */
 function unordered(cell: CellValue, metaColumn: boolean): boolean {
   if (typeof cell === "string") return metaColumn && cell.includes(", ");
@@ -204,17 +240,20 @@ function unordered(cell: CellValue, metaColumn: boolean): boolean {
  * carries no entry identity, so it takes the order every entry with its keys
  * writes, or the order of the entry its values match; one neither places,
  * and every other object (the `entry` column), lists its keys by name. The
- * postings `meta` text is reordered piece by piece. rustledger keeps source
+ * postings `meta` text, and the same text `commodity_meta(currency)` reads
+ * (w31-routine/435), is reordered piece by piece. rustledger keeps source
  * order since rustledger/rustledger#2835 but its system tables still sort
  * (rustledger/rustledger#3232); drop this once the pinned engine lists them
  * as written. The parse is read only when a cell needs it.
  */
 export async function withMetaAsWritten(
   result: QueryResult,
-  aliases: ReadonlyMap<string, string>,
+  aliases: SelectAliasInfo,
   directives: () => Promise<readonly DirectiveJson[]>,
 ): Promise<QueryResult> {
-  const metaColumns = result.columns.map((name) => isMetaColumn(name, aliases));
+  const metaColumns = result.columns.map((name) =>
+    isMetaTextColumn(name, aliases),
+  );
   const needed = result.rows.some((row) =>
     row.some((cell, index) => unordered(cell, metaColumns[index] === true)),
   );
