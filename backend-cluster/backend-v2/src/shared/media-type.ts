@@ -40,6 +40,33 @@ export function mediaTypeEssence(
     : undefined;
 }
 
+/** The extension a file of each common receipt type is named with. */
+const RECEIPT_EXTENSIONS: Record<string, string> = {
+  "application/pdf": ".pdf",
+  "image/jpeg": ".jpg",
+  "image/png": ".png",
+  "image/gif": ".gif",
+  "image/webp": ".webp",
+  "image/heic": ".heic",
+  "image/heif": ".heif",
+  "image/bmp": ".bmp",
+  "image/tiff": ".tif",
+  "text/plain": ".txt",
+  "text/html": ".html",
+  "message/rfc822": ".eml",
+};
+
+/**
+ * The extension a receipt of this media type is named with, read by its
+ * essence, so `Image/HEIC` and `application/pdf; name="r.pdf"` both name one.
+ * `""` for a type with no common receipt extension, a generic one such as
+ * `binary/octet-stream`, or none (w31-routine/431).
+ */
+export function receiptExtensionOf(value: string | undefined): string {
+  const essence = mediaTypeEssence(value);
+  return (essence && RECEIPT_EXTENSIONS[essence]) ?? "";
+}
+
 /**
  * The `charset` a whole media type declares, unquoted, so
  * `text/csv; Charset="windows-1252"` reads `windows-1252`. Parameter names

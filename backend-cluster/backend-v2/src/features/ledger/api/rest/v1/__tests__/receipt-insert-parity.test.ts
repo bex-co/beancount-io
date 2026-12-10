@@ -538,6 +538,120 @@ describe("receipt_base_folder written with ./ or a trailing /", () => {
   );
 });
 
+// w31-routine/431: git storage kept a receipt's extension only for six image
+// and PDF types, so an iPhone's `.heic` or a saved `.eml` was committed with
+// no type, where S3 storage keeps the upload's filename. The upload is read
+// through its presigned GET, which answers the type it was stored with.
+describe("the extension a stored receipt keeps", () => {
+  const store = "https://temp-store.test/";
+  const realFetch = globalThis.fetch;
+  /** Serve each upload's bytes with the type it was stored as. */
+  function serveUploadsAs(contentType: string) {
+    jest.spyOn(globalThis, "fetch").mockImplementation(async (url, init) =>
+      String(url).startsWith(store)
+        ? new Response(receiptBytes, {
+            headers: { "content-type": contentType },
+          })
+        : realFetch(url, init),
+    );
+  }
+  afterEach(() => jest.restoreAllMocks());
+
+  it.each<[string, string, string]>([
+    // The key's own extension, as the upload URL allowed it.
+    ["tmp/usr_alice/2026-12-10-r3.heic", "image/heic", ".heic"],
+    ["tmp/usr_alice/2026-12-10-r3.txt", "text/plain", ".txt"],
+    ["tmp/usr_alice/2026-12-10-r3.eml", "message/rfc822", ".eml"],
+    ["tmp/usr_alice/2026-12-10-r3.tif", "binary/octet-stream", ".tif"],
+    ["tmp/usr_alice/2026-12-10-r3.PDF", "application/pdf", ".pdf"],
+    ["tmp/usr_alice/2026-12-10-r3.HEIC", "image/heic", ".heic"],
+    // No extension: the one its stored type names, read by its essence.
+    ["tmp/usr_alice/2026-12-10-r3", "application/pdf", ".pdf"],
+    ["tmp/usr_alice/2026-12-10-r3", "Image/HEIC; name=r3", ".heic"],
+    ["tmp/usr_alice/2026-12-10-r3", "message/rfc822", ".eml"],
+    // Neither names one.
+    ["tmp/usr_alice/2026-12-10-r3", "binary/octet-stream", ""],
+  ])(
+    "stores %s uploaded as %s under git with the extension %j on every surface",
+    async (key, contentType, extension) => {
+      serveUploadsAs(contentType);
+      const f = await fixture();
+      f.state.bcio = { receipt_storage: "git" };
+      f.download.mockImplementation(async () => ({
+        downloadUrl: `${store}${key}`,
+      }));
+      try {
+        const args = { receiptObjectKey: key, input };
+        expect((await f.rest(args)).status).toBe(200);
+        expect((await f.gql(args)).errors).toBeUndefined();
+        expect((await f.mcp(args)).isError).not.toBe(true);
+        const commits = commitsOf(f.write);
+        expect(commits).toHaveLength(3);
+        const name = new RegExp(
+          `^documents/2026-09-01-caf-fixture-[^./]+${extension.replace(".", "\\.")}$`,
+        );
+        for (const {
+          entries: [document],
+          attachments: [stored],
+        } of commits) {
+          expect(stored.path).toMatch(name);
+          expect(stored.content).toBe(receiptBytes.toString("base64"));
+          // The directive names the file by the name it was stored under.
+          expect(document.entry.filename).toBe(stored.path);
+        }
+      } finally {
+        await f.close();
+      }
+    },
+  );
+
+  it.each(["heic", "txt", "eml", "html"])(
+    "promotes a .%s upload under S3 storage with its extension on every surface",
+    async (extension) => {
+      const send = jest
+        .spyOn(S3Client.prototype, "send")
+        .mockResolvedValue({} as never);
+      const storage = new AssetStorageService(
+        {
+          region: "us-east-1",
+          bucket: "fixture",
+          accessKeyId: "fixture",
+          secretAccessKey: "fixture",
+          endpoint: "",
+          uploadUrlExpiration: 300,
+          downloadUrlExpiration: 600,
+        },
+        {} as never,
+      );
+      const f = await fixture(identity, (params) =>
+        storage.copyTempToPermanent(params),
+      );
+      try {
+        const key = `tmp/usr_alice/2026-12-10-r3.${extension}`;
+        const args = { receiptObjectKey: key, input };
+        expect((await f.rest(args)).status).toBe(200);
+        expect((await f.gql(args)).errors).toBeUndefined();
+        expect((await f.mcp(args)).isError).not.toBe(true);
+        const receipts = (f.write.mock.calls as unknown[][])
+          .filter((call) => call[6] !== true)
+          .map(
+            (call) =>
+              (call[3] as { entry: { meta: { receipt: string } } }[])[0].entry
+                .meta.receipt,
+          );
+        expect(receipts).toEqual(
+          Array(3).fill(
+            `https://dash.example/ledger_assets/42/static/2026-12-10-r3.${extension}`,
+          ),
+        );
+      } finally {
+        await f.close();
+        send.mockRestore();
+      }
+    },
+  );
+});
+
 // w23-routine/083: the result named neither the file nor the hash, so an agent had
 // to list-and-guess its own entry. The bulk write already resolves both;
 // the surfaces below must carry them.

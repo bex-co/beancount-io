@@ -15,8 +15,11 @@ import {
   ConfigurationError,
   NotFoundError,
 } from "@/shared/errors";
-import { S3_PREFIX_TMP } from "@/features/s3/temp-asset-key";
-import { assertTempAssetKey } from "@/features/s3/temp-asset-key";
+import {
+  assertTempAssetKey,
+  S3_PREFIX_TMP,
+  SAFE_EXTENSION_RE,
+} from "@/features/s3/temp-asset-key";
 import { isMediaType } from "@/shared/media-type";
 import type { Identity } from "@/server/api/identity";
 import {
@@ -57,10 +60,6 @@ export const S3_PREFIX_ASSETS = "assets";
 const OWNER_ID_RE = /^[A-Za-z0-9_-]+$/;
 
 const MAX_MIME_TYPE_LENGTH = 255;
-
-// Safe object-key extension appended to tmp/{ownerId}/{date}-{id}{ext}, keeping
-// keys URL/S3-safe and well under S3's 1,024-byte ceiling (w31-routine/043).
-const SAFE_EXTENSION_RE = /^\.[A-Za-z0-9]{1,16}$/;
 
 function hasControlChars(value: string): boolean {
   for (let i = 0; i < value.length; i += 1) {

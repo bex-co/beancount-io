@@ -1,4 +1,9 @@
-import { isMediaType, mediaTypeCharset, mediaTypeEssence } from "../media-type";
+import {
+  isMediaType,
+  mediaTypeCharset,
+  mediaTypeEssence,
+  receiptExtensionOf,
+} from "../media-type";
 
 // One rule for both ends of an upload (w31-routine/396): what the URL signer accepts
 // as a media type is what a parse reads the format of.
@@ -65,5 +70,35 @@ describe("media type charset", () => {
     "text/csv; charset=",
   ])("reads no charset from %p", (value) => {
     expect(mediaTypeCharset(value)).toBeUndefined();
+  });
+});
+
+// The extension a git-stored receipt takes when its upload key has none
+// (w31-routine/431): the one its stored type names, read by its essence.
+describe("receiptExtensionOf", () => {
+  it.each([
+    ["application/pdf", ".pdf"],
+    ["Application/PDF", ".pdf"],
+    ['application/pdf; name="r.pdf"', ".pdf"],
+    ["image/jpeg", ".jpg"],
+    ["image/heic", ".heic"],
+    ["image/heif", ".heif"],
+    ["image/tiff", ".tif"],
+    ["text/plain; charset=utf-8", ".txt"],
+    ["text/html", ".html"],
+    ["message/rfc822", ".eml"],
+  ])("names %p %p", (value, extension) => {
+    expect(receiptExtensionOf(value)).toBe(extension);
+  });
+
+  it.each([
+    undefined,
+    "",
+    "binary/octet-stream",
+    "application/octet-stream",
+    "application/x-unknown",
+    "not-a-mime",
+  ])("names none for %p", (value) => {
+    expect(receiptExtensionOf(value)).toBe("");
   });
 });

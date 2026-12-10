@@ -9,7 +9,7 @@ jest.mock("@/foundation/fava", () => ({
 }));
 
 jest.mock("@/shared/fetch-asset-base64", () => ({
-  fetchAssetAsBase64: jest.fn().mockResolvedValue("base64data"),
+  fetchAssetAsBase64: jest.fn().mockResolvedValue({ base64: "base64data" }),
 }));
 
 /** Minimal bcio options stub: the receipt storage and the ledger's default file. */

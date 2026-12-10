@@ -2977,6 +2977,11 @@ the same commit as a link-tagged document plus transaction pair
 out the entries and, under git storage, the receipt file together, and a
 refused write stores no receipt. The receipt is stored at
 `<receipt_base_folder>/<date>-<payee>-<id><ext>` (`documents/` by default).
+`<ext>` is the upload's own extension, lowercased (`r.HEIC` stores `.heic`);
+an upload made without a `filename` takes the one its `mimeType` names for a
+common receipt type (PDF, JPEG, PNG, GIF, WebP, HEIC, HEIF, BMP, TIFF, plain
+text, HTML, `message/rfc822`), and otherwise stores no extension
+(w31-routine/431). S3 storage keeps the upload's filename as it is.
 The folder is a path from the ledger root, read like a routing option's file,
 so `./receipts` and `receipts/` both store in `receipts/`. One that leads
 outside the ledger (`../x`, `/x`) or that a new file can't be stored under is

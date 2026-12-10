@@ -8,28 +8,56 @@ describe("fetchAssetAsBase64", () => {
     jest.restoreAllMocks();
   });
 
-  it("strips the prefix from a data: URI and returns its base64 payload", async () => {
+  it("strips the prefix from a data: URI and returns its base64 payload and type", async () => {
     const base64 = Buffer.from("hello").toString("base64");
 
     const result = await fetchAssetAsBase64(`data:text/plain;base64,${base64}`);
 
-    expect(result).toBe(base64);
+    expect(result).toEqual({ base64, contentType: "text/plain" });
   });
 
-  it("fetches a remote URL and returns base64 of the body", async () => {
+  it("keeps a data: URI type's parameters and answers no type when it has none", async () => {
+    await expect(
+      fetchAssetAsBase64("data:image/heic;name=r.heic;base64,AAAA"),
+    ).resolves.toEqual({
+      base64: "AAAA",
+      contentType: "image/heic;name=r.heic",
+    });
+    await expect(fetchAssetAsBase64("data:;base64,AAAA")).resolves.toEqual({
+      base64: "AAAA",
+    });
+  });
+
+  it("fetches a remote URL and returns base64 of the body with the type it was served as", async () => {
     const bytes = Buffer.from("receipt-bytes");
     global.fetch = jest.fn().mockResolvedValue({
       ok: true,
+      headers: new Headers({ "content-type": "image/png" }),
       arrayBuffer: async () =>
         bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length),
     }) as unknown as typeof fetch;
 
     const result = await fetchAssetAsBase64("https://example.com/receipt.png");
 
-    expect(result).toBe(bytes.toString("base64"));
+    expect(result).toEqual({
+      base64: bytes.toString("base64"),
+      contentType: "image/png",
+    });
     expect(global.fetch).toHaveBeenCalledWith(
       "https://example.com/receipt.png",
     );
+  });
+
+  it("answers no type for a remote body served without one", async () => {
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      headers: new Headers(),
+      arrayBuffer: async () => new ArrayBuffer(0),
+    }) as unknown as typeof fetch;
+
+    await expect(
+      fetchAssetAsBase64("https://example.com/receipt"),
+    ).resolves.toEqual({ base64: "" });
   });
 
   it("throws when the remote response is not ok", async () => {

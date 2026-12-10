@@ -1,6 +1,24 @@
+import { posix } from "node:path";
 import { BadUserInputError } from "@/shared/errors";
 
 export const S3_PREFIX_TMP = "tmp";
+
+/**
+ * The extension an upload key may carry: the filename's, when it is 1 to 16
+ * ASCII letters or digits after the dot. The upload URL refuses any other,
+ * keeping keys URL- and S3-safe and well under S3's 1,024-byte ceiling
+ * (w31-routine/043).
+ */
+export const SAFE_EXTENSION_RE = /^\.[A-Za-z0-9]{1,16}$/;
+
+/**
+ * The extension the upload URL gave `objectKey`, lowercased, or `""` when it
+ * has none the rule above allows.
+ */
+export function tempAssetKeyExtension(objectKey: string): string {
+  const extension = posix.extname(objectKey);
+  return SAFE_EXTENSION_RE.test(extension) ? extension.toLowerCase() : "";
+}
 
 /**
  * Temporary objects are bound to their uploader by their trusted key shape.

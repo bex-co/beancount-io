@@ -6,7 +6,11 @@ import {
 } from "@/features/ledger/utils/entry-file-resolver";
 import { parseDirectiveDate } from "@/features/ledger/utils/directive-date";
 import { assertValidReceiptInsertInput } from "@/features/ledger/utils/receipt-insert-validation";
-import { assertTempAssetKey } from "@/features/s3/temp-asset-key";
+import {
+  assertTempAssetKey,
+  tempAssetKeyExtension,
+} from "@/features/s3/temp-asset-key";
+import { receiptExtensionOf } from "@/shared/media-type";
 import { parseLedgerId } from "@/shared/str";
 import { nanoidBase58 } from "@/shared/nanoid-base58";
 import { fetchAssetAsBase64 } from "@/shared/fetch-asset-base64";
@@ -137,12 +141,18 @@ function receiptTransaction(
   };
 }
 
-function extractExt(objectKey: string): string {
-  const lastDot = objectKey.lastIndexOf(".");
-  if (lastDot === -1) return "";
-  const ext = objectKey.slice(lastDot).toLowerCase();
-  const allowed = [".pdf", ".jpg", ".jpeg", ".png", ".gif", ".webp"];
-  return allowed.includes(ext) ? ext : "";
+/**
+ * The extension a receipt is stored under in git: its upload key's,
+ * lowercased, as the upload URL allowed it; else the one the type it was
+ * stored with names; else none. Six image and PDF extensions were all it
+ * kept, so an iPhone's `.heic` or a saved `.eml` was stored with no type, while
+ * S3 storage keeps the key's filename, extension included (w31-routine/431).
+ */
+function receiptExtension(
+  objectKey: string,
+  contentType: string | undefined,
+): string {
+  return tempAssetKeyExtension(objectKey) || receiptExtensionOf(contentType);
 }
 
 export class LedgerReceiptWorkflow implements ILedgerReceiptWorkflow {
@@ -256,14 +266,6 @@ export class LedgerReceiptWorkflow implements ILedgerReceiptWorkflow {
       { refuseOnError: true },
     );
 
-    const ext = extractExt(receiptObjectKey);
-    const receiptPath = buildReceiptPath(
-      input.date,
-      input.payee,
-      ext,
-      linkId,
-      receiptFolder,
-    );
     // The directive lands where the bulk write routes a document; its path
     // must resolve from there. The date passed the check above.
     const documentFile = resolveEntryFile(
@@ -275,7 +277,7 @@ export class LedgerReceiptWorkflow implements ILedgerReceiptWorkflow {
     const { downloadUrl } =
       await this.assetStorage.generateDownloadUrl(receiptObjectKey);
     // Issued but never uploaded: the same miss the S3 store reports (w1/190).
-    const fileBase64 = await fetchAssetAsBase64(
+    const receipt = await fetchAssetAsBase64(
       downloadUrl,
       () =>
         new NotFoundError(
@@ -283,6 +285,13 @@ export class LedgerReceiptWorkflow implements ILedgerReceiptWorkflow {
           undefined,
           TEMP_ASSET_NOT_FOUND_HINT,
         ),
+    );
+    const receiptPath = buildReceiptPath(
+      input.date,
+      input.payee,
+      receiptExtension(receiptObjectKey, receipt.contentType),
+      linkId,
+      receiptFolder,
     );
 
     // The receipt rides in the entries' commit. Stored in a commit of its
@@ -310,7 +319,7 @@ export class LedgerReceiptWorkflow implements ILedgerReceiptWorkflow {
       "web",
       false,
       false,
-      { attachments: [{ path: receiptPath, content: fileBase64 }] },
+      { attachments: [{ path: receiptPath, content: receipt.base64 }] },
     );
 
     // Consumed like S3 storage's: left in place, the same key stored a second
