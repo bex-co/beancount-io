@@ -210,11 +210,13 @@ describe("CreateFilePage while creating", () => {
   });
 
   it.each([
-    { field: "editor", modifiers: { metaKey: true } },
-    { field: "name", modifiers: { ctrlKey: true } },
+    { field: "editor", key: "s", modifiers: { metaKey: true } },
+    { field: "name", key: "s", modifiers: { ctrlKey: true } },
+    { field: "editor", key: "ы", modifiers: { ctrlKey: true } },
+    { field: "name", key: "س", modifiers: { ctrlKey: true } },
   ])(
-    "suppresses browser Save and creates exactly once from the $field",
-    async ({ field, modifiers }) => {
+    "suppresses browser Save and creates exactly once for $key from the $field",
+    async ({ field, key, modifiers }) => {
       let finish!: () => void;
       create.mutate.mockImplementation(
         () => new Promise<void>((resolve) => (finish = resolve)),
@@ -226,7 +228,8 @@ describe("CreateFilePage while creating", () => {
       target.focus();
       for (const repeat of [false, true, false]) {
         const event = createEvent.keyDown(target, {
-          key: "s",
+          key,
+          code: "KeyS",
           ...modifiers,
           repeat,
         });

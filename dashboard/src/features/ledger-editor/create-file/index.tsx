@@ -36,7 +36,7 @@ import { useTranslations } from "@/common/hooks/use-translations";
 import { DraftSessionNotice } from "@/common/components/draft-session-notice";
 import { isDraftSessionError } from "@/common/apollo/links/auth-error-link";
 import { useErrorMessage } from "@/common/lib/errors/error-message";
-import { isCompositionKey } from "@/common/lib/keyboard/is-composition-key";
+import { matchesShortcutLetter } from "@/common/lib/keyboard/matches-shortcut-letter";
 import { restoreFocusOnDialogClose } from "@/common/lib/focus/restore-focus-on-dialog-close";
 import { toast } from "sonner";
 import { getFileLanguage } from "@/features/ledger-editor/shared/lib/utils";
@@ -372,11 +372,10 @@ const CreateFilePage = () => {
   const handleSaveShortcut = useEffectEvent((event: KeyboardEvent) => {
     if (
       event.defaultPrevented ||
-      isCompositionKey(event) ||
       !(event.metaKey || event.ctrlKey) ||
       event.altKey ||
       event.shiftKey ||
-      event.key.toLowerCase() !== "s"
+      !matchesShortcutLetter(event, "s")
     )
       return;
 

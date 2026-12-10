@@ -8,11 +8,11 @@ export function matchesShortcutLetter(
   if (event.key.toLowerCase() === letter) return true;
 
   // Latin layouts use the letter they produce. Fall back to the physical
-  // key for letters from other scripts, leaving dead keys and AltGr alone.
+  // key for letters or marks from other scripts, including ligatures.
   return (
     !event.altKey &&
     event.code === `Key${letter.toUpperCase()}` &&
-    /^\p{L}\p{M}*$/u.test(event.key) &&
-    !/^\p{Script=Latin}/u.test(event.key)
+    /^[\p{L}\p{M}]+$/u.test(event.key) &&
+    !/\p{Script=Latin}/u.test(event.key)
   );
 }

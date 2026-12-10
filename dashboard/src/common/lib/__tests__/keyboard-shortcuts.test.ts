@@ -13,6 +13,7 @@ describe("shortcut letters", () => {
     [{ key: "ы", code: "KeyB" }, false],
     [{ key: "o", code: "KeyS" }, false],
     [{ key: "é", code: "KeyS" }, false],
+    [{ key: "सa", code: "KeyS" }, false],
     [{ key: ".", code: "KeyS" }, false],
     [{ key: "Dead", code: "KeyS" }, false],
     [{ key: "Unidentified", code: "KeyS" }, false],
@@ -27,6 +28,19 @@ describe("shortcut letters", () => {
       ).toBe(expected);
     },
   );
+
+  it.each([
+    ["ิ", "KeyB", "b"],
+    ["لا", "KeyB", "b"],
+    ["े", "KeyS", "s"],
+  ])("uses the physical key for %s on %s", (key, code, letter) => {
+    expect(
+      matchesShortcutLetter(
+        new KeyboardEvent("keydown", { key, code }),
+        letter,
+      ),
+    ).toBe(true);
+  });
 });
 
 describe("platform shortcuts", () => {
