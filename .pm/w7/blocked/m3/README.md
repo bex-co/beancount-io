@@ -20,6 +20,8 @@
 
 **Unblock:** a mobile tester with a development-signed or TestFlight build uses a sandbox account to buy a priced product and makes the Apple-signed test evidence available to the backend worker through a private test channel. A development-only StoreKit harness can generate the evidence before the production purchase screen exists. Keep raw purchase evidence out of the public board and use redacted fixtures for the contract tests. Organization yearly pricing is tracked in [w7/008](../008.md).
 
+**Condition met 2026-12-10:** a Sandbox Apple Account bought Premium monthly in the m8/t001 harness on a physical iPhone. The Apple-signed transaction (`environment: Sandbox`, product `io.beancount.premium.monthly`, with an `appAccountToken`) is in the gitignored `.internal/w7-m3/` directory of the loop host. The sandbox subscription renews daily on Apple's sandbox schedule. The next worker starts with `/pm unblock`.
+
 History: blocked 2026-11-01 while t002 waited for the App Store sandbox products. The owner approved Apple's App Store Server Library (`@apple/app-store-server-library`) that day, and t001 shipped in `9bbc79a1b`.
 
 **Carried forward:** `Mutation.confirmStorePurchase` takes `APP_BILLING_CREDENTIAL`, as `user.billing.store_identity.read` does (ADR 001 D13), or the app cannot call it.

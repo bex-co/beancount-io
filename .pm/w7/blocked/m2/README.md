@@ -1,6 +1,6 @@
 # w7 · m2 — Store products, notifications, and release-gate decisions are in place
 
-**Worker:** worker1 **Goal:** both store consoles hold the six products and send notifications, Stripe has the restricted portal configuration, and the owner's release-gate decisions are recorded in ADR 001 **Status:** blocked (t001, t002, t004 done)
+**Worker:** worker1 **Goal:** both store consoles hold the six products and send notifications, Stripe has the restricted portal configuration, and the owner's release-gate decisions are recorded in ADR 001 **Status:** blocked (t001 to t004 done; t005 can start)
 
 ## Tasks (in order)
 
@@ -8,7 +8,7 @@
 | --- | --- | --- | --- |
 | t001 | Record the release-gate decisions in ADR 001 — **DONE** | 30m | — |
 | t002 | App Store Connect: subscription group and six products — **DONE** | 1h | — |
-| t003 | Play Console: three subscriptions with monthly and yearly base plans | 1h | — |
+| t003 | Play Console: three subscriptions with monthly and yearly base plans — **DONE** | 1h | — |
 | t004 | Stripe: the restricted Customer Portal configuration — **DONE** | 30m | — |
 | t005 | Store catalog matches the consoles | 30m | t002, t003, w7/m1/t001 |
 | t006 | Simplify | 30m | t001, t004, t005 |
@@ -64,15 +64,19 @@
   On 2026-12-09 the owner confirmed `GOOGLE_PLAY_SERVICE_ACCOUNT_KEY` is present and non-empty in the running production backend container. m4/t001 adds the name to `.env.example`.
 
   **Still open:**
-  - **The billing-permission build is uploaded; the subscriptions are not created yet.** Play Console offered "Upload a new APK" instead of subscription creation, because no uploaded build declared the billing permission. On 2026-12-10 m8/t001's build reached the internal testing track: version code 47 (EAS build `7a49b27a`), whose manifest declares `com.android.vending.BILLING`. The owner, signed in to Play Console, now creates the three subscriptions, both base plans each, and the 30-day grace period. No signed-in console browser was available on the worker host.
-  - Play's price ceiling must be checked when the subscriptions are created. Its default is lower than Apple's, and a raised ceiling must be requested in the Play Console (see [008](../008.md)).
-  - The owner added the payout bank account on 2026-11-08. It awaits Google's verification by test deposit, which the owner confirms on the payments profile page.
+  *Done on 2026-12-10, with the owner signed in* (after m8/t001's billing-permission build, version code 47, reached the internal testing track):
+  - Subscriptions `premium`, `growth` and `organization`. Each base plan is auto-renewing, has a 30-day grace period (account hold calculated automatically) and is offered in 175 countries and regions, priced from the US price with Play's conversion.
+  - Active base plans, US prices: `premium` monthly $14.99 and yearly $144.99, `growth` monthly $99.99 and yearly $949.99, `organization` monthly $499.99. Play sets a USD price on its .99 price points, so the yearly plans could not be exactly $143.88 and $959.88.
+  - Play's ceiling is $999.99 or its local equivalent (€940, £810). Growth yearly's converted price was above it in 72 countries and regions, which are set to their highest allowed price. Organization monthly was above it only in South Korea (₩600,000).
+  - **Organization yearly does not exist on Google Play.** $4,799.88 is far above the ceiling, and Play does not save a base plan with a price out of range. Tracked in [008](../008.md).
 
-  **Unblock:** the owner creates the three subscriptions `premium`, `growth`, and `organization` in Play Console, each with `monthly` and `yearly` base plans at the price points nearest the Web USD prices (ADR 001 D1) and a 30-day grace period, and activates the base plans. If Play refuses an Organization price above its ceiling, that base plan stays a draft and the allowed maximum goes into [008](../008.md). The billing-permission upload this condition used to name was done on 2026-12-10.
+  **Still open, not blocking t005:** the payout bank account added on 2026-11-08 awaits Google's verification by test deposit; Play Console still flagged a payments-account issue on 2026-12-10. The owner confirms it on the payments profile page.
 
-Who can clear it: the owner, in Play Console (the internal test build is uploaded). m4/t001 still depends on t003.
+  **Unblock:** t003 is done. **This held on 2026-12-10**: the subscriptions exist, and Organization yearly, which Play refused over its ceiling, is in [008](../008.md). t005 can start once the milestone is moved back with `/pm unblock`.
 
-History: blocked 2026-11-01 with t001, t002 and t003 waiting on the owner; t004 closed by triage. *Updated 2026-12-10:* the internal-track build with billing permission is uploaded (m8/t001, version code 47); t003 waits only on the owner's Play Console work.
+Who can clear it: the next w7 worker, with `/pm unblock`. m4/t001 no longer waits on t003, only on m3/t002.
+
+History: blocked 2026-11-01 with t001, t002 and t003 waiting on the owner; t004 closed by triage. *Updated 2026-12-10:* the internal-track build with billing permission is uploaded (m8/t001, version code 47); t003 waits only on the owner's Play Console work. *Updated 2026-12-10:* t003 done; five of six base plans active, Organization yearly in 008.
 
 ## Definition of done
 
