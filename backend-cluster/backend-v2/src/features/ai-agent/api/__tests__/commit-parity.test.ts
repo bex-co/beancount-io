@@ -302,6 +302,49 @@ describe("commit reads through actual REST, GraphQL, and MCP adapters", () => {
       await f.close();
     }
   });
+  it("lists a mixed commit's files in git's order on every read and surface (w31-routine/425)", async () => {
+    const f = await fixture();
+    // Gitea ranges over a Go map of status groups, so each read may list
+    // them in another order: here every read swaps them.
+    const modified = { filename: "main.bean", status: "modified" };
+    const removed = { filename: "qa-upper.BEAN", status: "removed" };
+    let reads = 0;
+    f.history.mockImplementation(async () => ({
+      data: [
+        {
+          ...commit,
+          files: reads++ % 2 ? [removed, modified] : [modified, removed],
+        },
+      ],
+    }));
+    f.download.mockResolvedValue({
+      data: "diff --git a/main.bean b/main.bean\n--- a/main.bean\n+++ b/main.bean\n@@ -1 +1,2 @@\n keep\n+new\ndiff --git a/qa-upper.BEAN b/qa-upper.BEAN\ndeleted file mode 100644\n--- a/qa-upper.BEAN\n+++ /dev/null\n@@ -1 +0,0 @@\n-gone\n",
+    });
+    const order = [
+      ["main.bean", "modified"],
+      ["qa-upper.BEAN", "removed"],
+    ];
+    const named = (files: { filename: string; status: string }[]) =>
+      files.map(({ filename, status }) => [filename, status]);
+    try {
+      const path = `commit-details?sha=${commit.sha}`;
+      for (let read = 0; read < 2; read++) {
+        const response = await f.rest(path);
+        expect(named((await response.json()).files)).toEqual(order);
+        expect(named((await f.mcp(path)).files)).toEqual(order);
+        const result = await f.gql(
+          `getCommitDetails(ledgerId: "alice/main", sha: "${commit.sha}") { files { filename status } }`,
+        );
+        expect(result.errors).toBeUndefined();
+        expect(
+          named((result.data?.getCommitDetails as { files: never[] }).files),
+        ).toEqual(order);
+      }
+      expect(reads).toBe(6);
+    } finally {
+      await f.close();
+    }
+  });
   it("preserves an empty repository as JSON null and an empty history", async () => {
     const f = await fixture();
     f.latest.mockResolvedValue({ data: { success: true, data: [] } });

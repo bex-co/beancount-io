@@ -1091,9 +1091,10 @@ describe.each(["rest", "gql", "mcp"])("revertCommit via %s", (surface) => {
         expect(common(preview)).toMatchObject({
           ok: true,
           subject: SUBJECT,
+          // In git's order, whatever order the host lists them in (w31-routine/425).
           files: [
-            { path: "main.bean", change: "updated" },
             { path: "bank.bean", change: "updated" },
+            { path: "main.bean", change: "updated" },
           ],
           bankMappings: movedBack(false),
           commit: undefined,

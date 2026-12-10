@@ -1176,6 +1176,158 @@ index 9eb589a..20612df 100644
   });
 });
 
+// w31-routine/425: Gitea builds a commit's file list by ranging over a Go map
+// of status groups, so the groups came back in a random order and identical
+// reads of a commit that mixed statuses listed its files differently. Each
+// diff below is `git show` output, which lists the files by path, byte by
+// byte, a rename at its new path.
+describe("a commit's files in git's order", () => {
+  type GiteaGroups = Record<string, string[]>;
+
+  function permutations<T>(items: T[]): T[][] {
+    if (items.length <= 1) return [items];
+    return items.flatMap((item, index) =>
+      permutations([...items.slice(0, index), ...items.slice(index + 1)]).map(
+        (rest) => [item, ...rest],
+      ),
+    );
+  }
+
+  /** Gitea's rows for every order its map can range over the groups in. */
+  function giteaOrders(groups: GiteaGroups) {
+    return permutations(Object.entries(groups)).map((order) =>
+      order.flatMap(([status, filenames]) =>
+        filenames.map((filename) => ({ filename, status })),
+      ),
+    );
+  }
+
+  function readsOf(groups: GiteaGroups, diff: string) {
+    const orders = giteaOrders(groups);
+    expect(orders).toHaveLength(permutations(Object.keys(groups)).length);
+    return orders.map((files) =>
+      commitFileChanges(files, parseFileStatsFromDiff(diff)),
+    );
+  }
+
+  it("lists an edit and a deletion in one order", () => {
+    const diff = `diff --git a/main.bean b/main.bean
+index 6332ee5..ff258f8 100644
+--- a/main.bean
++++ b/main.bean
+@@ -1 +1,2 @@
+ ; main
++; more
+diff --git a/qa-20261207-upper.BEAN b/qa-20261207-upper.BEAN
+deleted file mode 100644
+index 39064bf..0000000
+--- a/qa-20261207-upper.BEAN
++++ /dev/null
+@@ -1 +0,0 @@
+-; upper
+`;
+    for (const files of readsOf(
+      {
+        modified: ["main.bean"],
+        removed: ["qa-20261207-upper.BEAN"],
+      },
+      diff,
+    )) {
+      expect(files).toEqual([
+        {
+          filename: "main.bean",
+          additions: 1,
+          deletions: 0,
+          status: "modified",
+          previousFilename: null,
+        },
+        {
+          filename: "qa-20261207-upper.BEAN",
+          additions: 0,
+          deletions: 1,
+          status: "removed",
+          previousFilename: null,
+        },
+      ]);
+    }
+  });
+
+  it("lists a rename beside an edit in one order", () => {
+    const diff = String.raw`diff --git a/qa-20261021-c.bean "b/qa-20261021-c\"x.bean"
+similarity index 100%
+rename from qa-20261021-c.bean
+rename to "qa-20261021-c\"x.bean"
+diff --git a/qa-20261021-p.bean b/qa-20261021-p.bean
+index 002d8b0..9938c25 100644
+--- a/qa-20261021-p.bean
++++ b/qa-20261021-p.bean
+@@ -1 +1 @@
+-include "qa-20261021-c.bean"
++include "qa-20261021-c\"x.bean"
+`;
+    for (const files of readsOf(
+      {
+        added: ['qa-20261021-c"x.bean'],
+        removed: ["qa-20261021-c.bean"],
+        modified: ["qa-20261021-p.bean"],
+      },
+      diff,
+    )) {
+      expect(files.map(({ filename, status }) => [filename, status])).toEqual([
+        ['qa-20261021-c"x.bean', "renamed"],
+        ["qa-20261021-p.bean", "modified"],
+      ]);
+    }
+  });
+
+  it("places a rename at its new path, as git does", () => {
+    const diff = `diff --git a/m.bean b/m.bean
+index a2315e7..893fe78 100644
+--- a/m.bean
++++ b/m.bean
+@@ -1 +1 @@
+-; m
++; m2
+diff --git a/a.bean b/z.bean
+similarity index 100%
+rename from a.bean
+rename to z.bean
+`;
+    for (const files of readsOf(
+      { added: ["z.bean"], removed: ["a.bean"], modified: ["m.bean"] },
+      diff,
+    )) {
+      expect(files.map(({ filename, status }) => [filename, status])).toEqual([
+        ["m.bean", "modified"],
+        ["z.bean", "renamed"],
+      ]);
+    }
+  });
+
+  it("orders by path byte by byte when the diff is unavailable", () => {
+    // `Ａ` (U+FF21) is EF BC A1 in UTF-8 and `🎉` starts F0, so git lists
+    // `Ａ.bean` first, although JavaScript's UTF-16 order puts `🎉` first.
+    for (const files of giteaOrders({
+      added: ["accounts/x.bean", "🎉.bean"],
+      removed: ["accounts.bean", "Ａ.bean"],
+      modified: ["main.bean"],
+    })) {
+      expect(
+        commitFileChanges(files, new Map()).map(({ filename, status }) => [
+          filename,
+          status,
+        ]),
+      ).toEqual([
+        ["accounts.bean", "removed"],
+        ["accounts/x.bean", "added"],
+        ["main.bean", "modified"],
+        ["Ａ.bean", "removed"],
+        ["🎉.bean", "added"],
+      ]);
+    }
+  });
+});
+
 // w21/314: Gitea silently caps a commit page at 50, so a larger `limit` returned
 // 50 and a client treating a short page as the end stopped early; the list call
 // also asked Gitea for stats, verification and file lists it threw away.

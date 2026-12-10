@@ -188,7 +188,10 @@ import {
   type GitBlob,
   type RevertOperation,
 } from "@/features/ledger/utils/commit-revert";
-import { findCommit } from "@/features/gitea/commits/service/commits-service";
+import {
+  byGitPath,
+  findCommit,
+} from "@/features/gitea/commits/service/commits-service";
 import { assertCommitRef } from "@/shared/commit-ref";
 import { COMMIT_NOT_FOUND_HINT } from "@/shared/errors/lookup-hints";
 
@@ -1864,11 +1867,15 @@ export class LedgerWorkflow implements ILedgerWorkflow {
       );
     }
     const parentSha = parents[0].sha;
-    const files = (commit.files ?? []).flatMap((file) =>
-      file.filename
-        ? [{ path: file.filename, status: revertedStatus(file.status) }]
-        : [],
-    );
+    // In git's order, so the preview, the operations and the conflicts it
+    // names do not reorder between identical calls (w31-routine/425).
+    const files = (commit.files ?? [])
+      .flatMap((file) =>
+        file.filename
+          ? [{ path: file.filename, status: revertedStatus(file.status) }]
+          : [],
+      )
+      .sort((a, b) => byGitPath(a.path, b.path));
 
     const favaApiClient = await this.favaClientFactory.getPublicApiClient(
       ledgerId,

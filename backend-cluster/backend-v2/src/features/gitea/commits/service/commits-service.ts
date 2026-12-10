@@ -51,7 +51,8 @@ export function isMissingCommitLookupError(error: unknown): boolean {
  * The commit `sha` names (a sha, an abbreviated sha or a branch) with its
  * changed files, or `NotFound`. The one place the "which failures mean the
  * commit does not exist" rule is applied to a single-commit lookup, shared by
- * the commit read and the revert (w23-routine/m42).
+ * the commit read and the revert (w23-routine/m42). Its `files` come in
+ * Gitea's order, which changes between reads: order them with `byGitPath`.
  */
 export async function findCommit(
   client: GiteaApi<unknown>,
@@ -252,9 +253,21 @@ export function parseFileStatsFromDiff(
 }
 
 /**
- * A commit's files as one row per file. Gitea lists a rename as the removed
- * old path plus the added new one, each with no line counts; the diff names
- * the rename, so the two collapse into a single "renamed" row (w21/132).
+ * Git's order for a commit's paths: byte by byte, as `git show --name-status`
+ * and the `diff --git` headers list them, a rename at its new path. Gitea's
+ * commit API builds its file list by ranging over a Go map of status groups,
+ * so a commit that mixes statuses listed its files in a different order from
+ * one identical read to the next (w31-routine/425).
+ */
+export function byGitPath(a: string, b: string): number {
+  return Buffer.compare(Buffer.from(a, "utf8"), Buffer.from(b, "utf8"));
+}
+
+/**
+ * A commit's files as one row per file, in git's order (`byGitPath`). Gitea
+ * lists a rename as the removed old path plus the added new one, each with no
+ * line counts; the diff names the rename, so the two collapse into a single
+ * "renamed" row (w21/132).
  */
 export function commitFileChanges(
   files: readonly { filename?: string; status?: string }[],
@@ -265,20 +278,22 @@ export function commitFileChanges(
       stats.previousFilename ? [stats.previousFilename] : [],
     ),
   );
-  return files.flatMap((f) => {
-    const filename = f.filename || "";
-    const stats = diffStats.get(filename);
-    if (!stats && renamedFrom.has(filename)) return [];
-    return [
-      {
-        filename,
-        additions: stats?.additions ?? 0,
-        deletions: stats?.deletions ?? 0,
-        status: stats?.status ?? giteaFileStatus(f.status),
-        previousFilename: stats?.previousFilename ?? null,
-      },
-    ];
-  });
+  return files
+    .flatMap((f) => {
+      const filename = f.filename || "";
+      const stats = diffStats.get(filename);
+      if (!stats && renamedFrom.has(filename)) return [];
+      return [
+        {
+          filename,
+          additions: stats?.additions ?? 0,
+          deletions: stats?.deletions ?? 0,
+          status: stats?.status ?? giteaFileStatus(f.status),
+          previousFilename: stats?.previousFilename ?? null,
+        },
+      ];
+    })
+    .sort((a, b) => byGitPath(a.filename, b.filename));
 }
 
 function giteaFileStatus(status: string | undefined): CommitFileStatus {

@@ -3506,7 +3506,8 @@ describe("LedgerWorkflow", () => {
       [
         "two twin files",
         ["notes.bean", "Notes.bean"],
-        /Notes\.bean already exists as notes\.bean/,
+        // Git lists `Notes.bean` first (w31-routine/425).
+        /notes\.bean already exists as Notes\.bean/,
       ],
       [
         "a file and a path beneath it",
@@ -3663,6 +3664,57 @@ describe("LedgerWorkflow", () => {
           /Reports\/sub\.bean already exists as reports/,
         ),
       });
+    });
+
+    // w31-routine/425: Gitea lists a commit's files by status group, in an
+    // order that changes from one call to the next, so the same revert
+    // previewed its files in a different order on identical calls.
+    it("previews a mixed commit's files in git's order whatever order Gitea lists them in", async () => {
+      const rows = [
+        { filename: "z.bean", status: "added" },
+        { filename: "a.bean", status: "removed" },
+        { filename: "main.bean", status: "modified" },
+      ];
+      const orders = [
+        [0, 1, 2],
+        [0, 2, 1],
+        [1, 0, 2],
+        [1, 2, 0],
+        [2, 0, 1],
+        [2, 1, 0],
+      ].map((order) => order.map((index) => rows[index]!));
+      for (const commitFiles of orders) {
+        setupRevert({
+          commitFiles,
+          currentFiles: [
+            { path: "main.bean", sha: "blob-new" },
+            { path: "z.bean", sha: "blob-z" },
+          ],
+          blobs: {
+            [`${parentSha}:a.bean`]: { sha: "blob-a", content: "; a\n" },
+            [`${parentSha}:main.bean`]: { sha: "blob-old", content: "; old\n" },
+            [`${commitSha}:main.bean`]: { sha: "blob-new", content: "; new\n" },
+            [`${commitSha}:z.bean`]: { sha: "blob-z", content: "; z\n" },
+          },
+          dirs: {
+            "": [
+              { path: "main.bean", type: "file" },
+              { path: "z.bean", type: "file" },
+            ],
+          },
+        });
+
+        const preview = await workflow.revertLedgerCommit({
+          identity: IDENTITY,
+          ledgerId,
+          input: { sha: commitSha, dryRun: true },
+        });
+        expect(preview.files).toEqual([
+          { path: "a.bean", change: "created" },
+          { path: "main.bean", change: "updated" },
+          { path: "z.bean", change: "deleted" },
+        ]);
+      }
     });
 
     it("skips directory lookups when a revert creates no files", async () => {
