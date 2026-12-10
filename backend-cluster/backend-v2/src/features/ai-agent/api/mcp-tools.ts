@@ -468,7 +468,7 @@ export const MCP_TOOLS: readonly McpToolDescriptor[] = [
     title: "Add Structured Ledger Entries",
     annotations: APPEND,
     description:
-      "Append entries [{type,entry}]. Supports transaction, commodity, price, note, balance, open, close, pad, budget, document, event; custom and query are added with appendLedgerText, and option and plugin by editing the main file with updateLedgerFiles. Budget interval uses lowercase daily/weekly/monthly/quarterly/yearly. One posting per transaction may omit its amount and is written elided. An unbalanced transaction is refused with UNBALANCED, and entries that would add bean-check errors (a second open for an open account, a balance against an unopened account), or a budget for an account the ledger lacks, with VALIDATION_FAILED naming each error, unless allowInvalid records them deliberately. ledger is required unless pinned. The commit message is composed from the entries; there is no message argument. dry_run previews without committing.",
+      "Append {type,entry} objects. For other directives, custom and query are added with appendLedgerText, and option and plugin by editing the main file with updateLedgerFiles. One posting per transaction may omit its amount. Unless allowInvalid, imbalance returns UNBALANCED and new ledger errors or unopened budget accounts return VALIDATION_FAILED. Specify a ledger unless pinned. The server composes the commit message. dry_run previews without committing.",
     inputSchema: addLedgerEntriesInput,
     outputSchema: mcpOutputSchema(
       toolOutputSchema(

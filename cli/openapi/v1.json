@@ -1096,8 +1096,11 @@
                             "weekly",
                             "monthly",
                             "quarterly",
-                            "yearly"
-                          ]
+                            "yearly",
+                            "fiscal_year",
+                            "fiscal_quarter"
+                          ],
+                          "description": "Budget recurrence uses daily, weekly, monthly, quarterly or yearly. A fiscal-year-end other than 12-31 also permits fiscal_year, and fiscal_quarter when the fiscal year starts on the first of a month."
                         },
                         "amount": {
                           "type": "object",

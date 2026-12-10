@@ -21,6 +21,7 @@ import {
 import { logger } from "@/shared/logger";
 import { operationNotAllowedFromCause } from "@/features/ledger/utils/operation-not-allowed-from-cause";
 import { BadUserInputError } from "@/shared/errors";
+import { BudgetInterval } from "@/features/ledger/utils/budget-interval";
 import {
   checkBudgetAccountsExist,
   withBudgetIssues,
@@ -758,6 +759,39 @@ class FavaLedgerEntryWriter implements ILedgerEntryWriter {
       ledgerId,
       userId,
     );
+    const fiscalBudgets = inputs.flatMap((input, index) => {
+      if (input.type !== "budget") return [];
+      const { interval } = input.entry;
+      return interval === BudgetInterval.FISCAL_YEAR ||
+        interval === BudgetInterval.FISCAL_QUARTER
+        ? [{ index, interval }]
+        : [];
+    });
+    if (fiscalBudgets.length > 0) {
+      const { fiscal_year_end: end } = await unwrapFavaResponse(
+        favaApiClient.reports.getLedgerFavaOptions(ledgerOwner, ledgerName),
+        "get ledger fava options",
+      );
+      // Fava finds the start in a non-leap year, so 02-28 starts March 1.
+      const firstDay = new Date(
+        Date.UTC(2001, (end.month - 1) % 12, end.day + 1),
+      ).getUTCDate();
+      for (const { index, interval } of fiscalBudgets) {
+        const field = `entries.${index}.entry.interval`;
+        if (end.month === 12 && end.day === 31) {
+          throw new BadUserInputError(
+            `entry ${index}: budget interval ${interval} requires a fiscal-year-end other than 12-31`,
+            field,
+          );
+        }
+        if (interval === BudgetInterval.FISCAL_QUARTER && firstDay !== 1) {
+          throw new BadUserInputError(
+            `entry ${index}: budget interval ${interval} requires a fiscal-year-end whose fiscal year starts on the first of a month`,
+            field,
+          );
+        }
+      }
+    }
     // A commit is refused for the first budget on an unopened account, on
     // one every account under it is closed by its date (w1/468), or in a
     // currency its opens forbid (w1/444); a preview reports each as a new

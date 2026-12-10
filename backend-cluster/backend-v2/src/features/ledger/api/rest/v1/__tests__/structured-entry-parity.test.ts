@@ -146,6 +146,7 @@ async function fixture(
     includedFiles: [] as string[],
     /** The accounts the ledger opens, which a budget's must be among. */
     accounts: ["Assets:Cash", "Assets:Old", "Expenses:Food"],
+    fiscalYearEnd: { month: 12, day: 31 },
     /**
      * The currencies each account's `open` names, at `main.bean:` its place
      * in `accounts`; an account not listed takes any (w1/444).
@@ -293,6 +294,8 @@ async function fixture(
       entries: { addBulkEntries: write },
       reports: {
         getLedgerBcioOptions: getBcioOptions,
+        getLedgerFavaOptions: async () =>
+          envelope({ fiscal_year_end: state.fiscalYearEnd }),
         getLedgerAccounts: async () =>
           envelope(
             Object.fromEntries(state.accounts.map((account) => [account, {}])),
@@ -429,9 +432,12 @@ async function fixture(
         };
       }
       if (surface === "gql") {
-        const input = batch.map(({ type, entry }) => ({
-          type: type.toUpperCase(),
-          [type]: type === "budget" ? { ...entry, interval: "MONTHLY" } : entry,
+        const input = batch.map((input) => ({
+          type: input.type.toUpperCase(),
+          [input.type]:
+            input.type === "budget"
+              ? { ...input.entry, interval: input.entry.interval.toUpperCase() }
+              : input.entry,
         }));
         // Preview selections ride a wider mutation so the shared selections
         // every existing test pins stay untouched (w23-routine/m7/t002). The wide
@@ -1117,6 +1123,79 @@ describe.each(["rest", "gql", "mcp"])(
 );
 
 type Fixture = Awaited<ReturnType<typeof fixture>>;
+
+describe.each(["rest", "gql", "mcp"])(
+  "fiscal budget writes via %s",
+  (surface) => {
+    const budget = (interval: string): LedgerEntryInput => ({
+      type: "budget",
+      entry: { date, account: "Expenses:Food", interval, amount },
+    });
+
+    it("commits both fiscal cadences on a ledger that supports them", async () => {
+      const f = await fixture();
+      try {
+        f.state.fiscalYearEnd = { month: 6, day: 30 };
+        const result = await f.call(surface, [
+          budget("fiscal_year"),
+          budget("fiscal_quarter"),
+        ]);
+        expect(result.success).toBe(true);
+        expect(f.committed).toMatchObject(
+          ["fiscal_year", "fiscal_quarter"].map((value) => ({
+            type: "custom",
+            item: {
+              type: "budget",
+              values: [
+                { kind: "account", value: "Expenses:Food" },
+                { kind: "text", value },
+                { kind: "amount", ...amount },
+              ],
+            },
+          })),
+        );
+      } finally {
+        await f.close();
+      }
+    });
+
+    it.each([
+      ["fiscal_year", 12, 31],
+      ["fiscal_quarter", 12, 31],
+      ["fiscal_quarter", 4, 5],
+    ])(
+      "refuses %s with fiscal year end %i-%i before writing any entry",
+      async (interval, month, day) => {
+        const f = await fixture();
+        try {
+          f.state.fiscalYearEnd = { month, day };
+          const result = await f.call(surface, [
+            budget("monthly"),
+            budget(interval),
+          ]);
+          expect(result.success).toBe(false);
+          const refusal = {
+            code: "BAD_USER_INPUT",
+            message: expect.stringContaining("fiscal-year-end"),
+          };
+          if (surface === "rest")
+            expect(result.result).toMatchObject({ error: refusal });
+          if (surface === "mcp")
+            expect(result.full).toMatchObject({ error: refusal });
+          if (surface === "gql") {
+            expect(result.errors?.[0].originalError).toMatchObject({
+              category: refusal.code,
+              message: refusal.message,
+            });
+          }
+          expect(f.write).not.toHaveBeenCalled();
+        } finally {
+          await f.close();
+        }
+      },
+    );
+  },
+);
 
 // w1/444: `bea add custom` refuses a budget in a currency its account's open
 // forbids (w1/443); the hosted writes refuse it the same way, on every surface.

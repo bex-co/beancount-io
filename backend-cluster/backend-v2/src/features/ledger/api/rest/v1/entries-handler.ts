@@ -27,6 +27,10 @@ import {
   resolveFlagAlias,
 } from "@/features/ledger/utils/flag-alias";
 import { COMMIT_SHA_DESCRIPTION } from "@/features/ledger/utils/commit-revert";
+import {
+  BUDGET_INTERVAL_DESCRIPTION,
+  BudgetInterval,
+} from "@/features/ledger/utils/budget-interval";
 
 const amountSchema = z.strictObject({
   number: z
@@ -205,7 +209,7 @@ const entrySchema = z.discriminatedUnion(
       entry: z.strictObject({
         date: dateSchema,
         account: z.string(),
-        interval: z.enum(["daily", "weekly", "monthly", "quarterly", "yearly"]),
+        interval: z.enum(BudgetInterval).describe(BUDGET_INTERVAL_DESCRIPTION),
         amount: amountSchema,
       }),
     }),

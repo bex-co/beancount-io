@@ -3,6 +3,8 @@ from enum import StrEnum
 
 class EntriesRequestEntriesItemType8EntryInterval(StrEnum):
     DAILY = "daily"
+    FISCAL_QUARTER = "fiscal_quarter"
+    FISCAL_YEAR = "fiscal_year"
     MONTHLY = "monthly"
     QUARTERLY = "quarterly"
     WEEKLY = "weekly"

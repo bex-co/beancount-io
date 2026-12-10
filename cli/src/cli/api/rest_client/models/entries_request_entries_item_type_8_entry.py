@@ -20,7 +20,9 @@ class EntriesRequestEntriesItemType8Entry:
     Attributes:
         date (str):  Example: 2026-08-23.
         account (str):
-        interval (EntriesRequestEntriesItemType8EntryInterval):
+        interval (EntriesRequestEntriesItemType8EntryInterval): Budget recurrence uses daily, weekly, monthly, quarterly
+            or yearly. A fiscal-year-end other than 12-31 also permits fiscal_year, and fiscal_quarter when the fiscal year
+            starts on the first of a month.
         amount (EntriesRequestEntriesItemType8EntryAmount):
     """
 

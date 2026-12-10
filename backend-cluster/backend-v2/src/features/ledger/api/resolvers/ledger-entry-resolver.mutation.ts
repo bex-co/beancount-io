@@ -37,18 +37,14 @@ import {
   resolveFlagAlias,
 } from "@/features/ledger/utils/flag-alias";
 import { COMMIT_SHA_DESCRIPTION } from "@/features/ledger/utils/commit-revert";
-
-enum BudgetInterval {
-  DAILY = "daily",
-  WEEKLY = "weekly",
-  MONTHLY = "monthly",
-  QUARTERLY = "quarterly",
-  YEARLY = "yearly",
-}
+import {
+  BudgetInterval,
+  BUDGET_INTERVAL_DESCRIPTION,
+} from "@/features/ledger/utils/budget-interval";
 
 registerEnumType(BudgetInterval, {
   name: "BudgetInterval",
-  description: "Budget recurrence interval",
+  description: BUDGET_INTERVAL_DESCRIPTION,
 });
 
 export enum LedgerEntryType {
