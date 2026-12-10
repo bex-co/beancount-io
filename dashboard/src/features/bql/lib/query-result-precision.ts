@@ -12,21 +12,39 @@ function unpadFraction(fraction: string): string {
     : fraction.replace(PADDED_FRACTION, "");
 }
 
-/** The result carries no provenance for decimal strings. Round a quotient
- * only when it has the engine's full precision and a long repeating tail. */
+/** Full-precision results without a source tag can still be written decimals.
+ * Look for a fraction with a small denominator within one last-place unit. */
 function isDivisionResidue(whole: string, fraction: string): boolean {
   if (
-    fraction.length < 19 ||
+    fraction.length < 28 &&
     (whole + fraction).replace(/^0+/, "").length < 28
   ) {
     return false;
   }
-  // Rounding the last digit can break the pattern of an otherwise repeating
-  // quotient, so compare the preceding digits.
-  const tail = fraction.slice(-19, -1);
-  if (/^0+$/.test(tail)) return false;
-  for (let period = 1; period <= 8; period += 1) {
-    if (tail.slice(period) === tail.slice(0, -period)) return true;
+
+  // Ignore the integer part and leading fractional zeros. The same evidence
+  // for division by 7 remains in 0.000000000142857… as in 0.142857….
+  const digits = fraction.replace(/^0+/, "");
+  if (digits.length < 6) return false;
+  const scale = 10n ** BigInt(digits.length);
+  // Bound the search well below the precision of the sample. Almost any
+  // written decimal has a nearby fraction if the denominator can be large.
+  const limit = 10n ** BigInt(Math.floor(digits.length / 3));
+  let dividend = BigInt(digits);
+  let divisor = scale;
+  let previousDenominator = 1n;
+  let denominator = 0n;
+
+  // In the continued fraction, each Euclidean remainder measures the error
+  // of the current convergent in last-place units times its denominator.
+  while (divisor !== 0n) {
+    const nextDenominator =
+      (dividend / divisor) * denominator + previousDenominator;
+    if (nextDenominator > limit) return false;
+    const remainder = dividend % divisor;
+    if (remainder <= nextDenominator) return remainder !== 0n;
+    [previousDenominator, denominator] = [denominator, nextDenominator];
+    [dividend, divisor] = [divisor, remainder];
   }
   return false;
 }
