@@ -23,6 +23,7 @@ const store = (overrides: Partial<Store> = {}): Store =>
 
 const stripe = (overrides: Record<string, unknown> = {}) =>
   ({
+    status: "active",
     cancelAt: null,
     cancelAtPeriodEnd: false,
     currentPeriodEnd: END,
@@ -88,6 +89,62 @@ describe("planCard (ADR 001 D14)", () => {
     expect(
       planCard("GROWTH", status(Stripe, null, [changing]), "ios").status,
     ).toEqual({ key: "planChangesOn", date: END });
+  });
+
+  for (const gone of ["canceled", "incomplete_expired"]) {
+    it(`describes the active Stripe plan when a newer ${gone} one is listed first`, () => {
+      const newer = stripe({
+        status: gone,
+        currentPeriodEnd: "2027-10-19T07:54:43Z",
+        items: [{ price: { interval: "month" } }],
+      });
+      const active = stripe({
+        currentPeriodEnd: "2027-10-21T19:06:52Z",
+        items: [{ price: { interval: "year" } }],
+      });
+      const card = planCard(
+        "GROWTH",
+        status(Stripe, null, [newer, active]),
+        "ios",
+      );
+
+      expect(card.cycleKey).toBe("planYearly");
+      expect(card.status).toEqual({
+        key: "planRenewsOn",
+        date: "2027-10-21T19:06:52Z",
+      });
+    });
+  }
+
+  it("describes a past-due Stripe plan over a newer canceled one", () => {
+    const newer = stripe({
+      status: "canceled",
+      currentPeriodEnd: "2027-01-01",
+    });
+    const pastDue = stripe({ status: "past_due" });
+
+    expect(
+      planCard("GROWTH", status(Stripe, null, [newer, pastDue]), "ios").status,
+    ).toEqual({ key: "planRenewsOn", date: END });
+  });
+
+  it("claims no date or cycle from Stripe subscriptions that all ended", () => {
+    const card = planCard(
+      "GROWTH",
+      status(Stripe, null, [
+        stripe({ status: "canceled" }),
+        stripe({ status: "incomplete_expired" }),
+      ]),
+      "ios",
+    );
+
+    expect(card).toEqual({
+      planKey: "planGrowth",
+      cycleKey: null,
+      status: null,
+      sourceKey: "planBilledByStripe",
+      managedOnKey: null,
+    });
   });
 
   it("describes a store plan on its own platform", () => {

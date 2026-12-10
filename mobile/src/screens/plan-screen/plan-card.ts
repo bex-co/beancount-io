@@ -67,6 +67,19 @@ function stripeStatus(plan: StripePlan): PlanCardStatus | null {
   return { key: "planRenewsOn", date: plan.currentPeriodEnd };
 }
 
+/**
+ * The Stripe subscription that holds the plan. The list is the account's whole
+ * history, newest first, so a canceled one can come before it.
+ */
+function holdingPlan(subscriptions: StripePlan[]): StripePlan | undefined {
+  return (
+    subscriptions.find((plan) => plan.status === "active") ??
+    subscriptions.find(
+      (plan) => plan.status === "past_due" || plan.status === "trialing",
+    )
+  );
+}
+
 function storeCard(
   tier: string,
   store: StorePlan,
@@ -108,7 +121,7 @@ export function planCard(
   // Enterprise is arranged by hand, so it has nothing here to describe.
   if (source !== BillingSource.Stripe || tier === "ENTERPRISE") return plain;
 
-  const stripe = data.subscriptions[0];
+  const stripe = holdingPlan(data.subscriptions);
   return {
     ...plain,
     cycleKey: cycleKey(stripe?.items[0]?.price.interval),
