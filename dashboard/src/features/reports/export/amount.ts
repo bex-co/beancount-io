@@ -10,9 +10,12 @@ export function formatStatementAmount(
   locale: string,
   unit?: string,
   conversion?: string,
+  recordedPlaces?: ReadonlyMap<string, number>,
 ): string {
   const decimal = (
-    unit ? boundConvertedCommodityAmount(value, unit, conversion) : value
+    unit
+      ? boundConvertedCommodityAmount(value, unit, conversion, recordedPlaces)
+      : value
   ).trim();
   const match = /^([+-]?)(\d+)(?:\.(\d+))?$/.exec(decimal);
   if (!match) return decimal;

@@ -1,13 +1,16 @@
 import { useMemo, useState } from "react";
+import { RecordedPlacesProvider } from "@/features/reports/components/recorded-places";
 import { ArrowLeftRight } from "lucide-react";
 import { useParams } from "@tanstack/react-router";
 import { useQuery } from "@apollo/client/react";
 import {
   GetLedgerCashFlowAccountsDocument,
   GetLedgerCashFlowDocument,
+  GetLedgerJournalDocument,
   type SerializableTreeNode,
 } from "@/graphql/definitions";
 import { useLedger } from "@/common/hooks/use-ledger";
+import type { JournalDirectiveType } from "@/common/types/journal";
 import { useLedgerSearchParams } from "@/common/hooks/use-ledger-search-params";
 import { createLedgerId } from "@/common/lib/utils/encode";
 import { useTranslations } from "@/common/hooks/use-translations";
@@ -28,6 +31,10 @@ import {
   toAccountMetaMap,
 } from "./lib/model";
 import { cashActivityFilter } from "./lib/cash-eligibility";
+import {
+  pricedTransactionsOf,
+  pricedTransactionsQuery,
+} from "./lib/priced-transactions";
 import { mergeIntervalAccountChanges } from "./lib/merge-intervals";
 import { joinCashAccountStatus } from "./lib/cash-account-status";
 import { CashFlowContent } from "./cash-flow-content";
@@ -56,6 +63,9 @@ import { Button } from "@/common/components/ui/button";
 import { docsUrl } from "@/common/lib/docs-url";
 import type { LegendSelection } from "../lib/legend-selection";
 
+/** As many priced exchanges as `bea report cash-flow` names in its refusal. */
+const PRICED_EXCHANGES_NAMED = 5;
+
 /**
  * Cash Flow page component
  * Fetches interval totals across the five roots plus the closing assets
@@ -63,7 +73,7 @@ import type { LegendSelection } from "../lib/legend-selection";
  * which shows the loading/error/empty state in place of the figures.
  */
 export default function LedgerCashFlowPage() {
-  const { t } = useTranslations();
+  const { t, i18n } = useTranslations();
   const { ledgerOwner, ledgerName } = useParams({
     from: "/ledger/$ledgerOwner/$ledgerName/cash-flow",
   });
@@ -150,15 +160,47 @@ export default function LedgerCashFlowPage() {
     skip: membershipPending,
     fetchPolicy: "cache-first",
   });
-  const { failure, retrying, retry } = useQueryRetry(
-    accounts.error ?? error,
-    accounts.error ? accounts.refetch : refetch,
+  // At cost, the period's priced transactions: a priced purchase reads at
+  // its weight and a priced exchange of cash is named, as `bea` reads them
+  // (w5/1521). Other conversions value every amount themselves.
+  const atCost = conversion === "at_cost";
+  const priced = useQuery(GetLedgerJournalDocument, {
+    variables: {
+      ledgerId,
+      query: pricedTransactionsQuery({
+        time,
+        account,
+        activityFilter: activityFilter ?? "",
+      }),
+    },
+    skip: membershipPending || !atCost,
+    fetchPolicy: "cache-first",
+  });
+  const readError = accounts.error ?? error ?? priced.error;
+  const { failure, retrying, retry } = useQueryRetry(readError, () =>
+    Promise.all([
+      accounts.error && accounts.refetch(),
+      error && refetch(),
+      priced.error && priced.refetch(),
+    ]),
   );
 
   // A skipped read reports no loading, so unknown membership is pending too.
-  const settled = selectSettledReportData(isLoading || membershipPending, data);
+  const settled = selectSettledReportData(
+    isLoading || membershipPending || priced.loading,
+    data,
+  );
 
   const cashFlowData = settled.pending ? undefined : settled.data;
+  const pricedJournal = atCost ? priced.data?.getLedgerJournal : undefined;
+  const pricedTransactions = useMemo(
+    () =>
+      pricedJournal &&
+      pricedTransactionsOf(
+        pricedJournal.data as unknown as JournalDirectiveType[],
+      ),
+    [pricedJournal],
+  );
 
   const closingCashAccounts = useMemo(
     () =>
@@ -203,6 +245,7 @@ export default function LedgerCashFlowPage() {
           accountMeta,
           roots,
           conversionsAccount,
+          pricedTransactions,
         }),
         reconciliationError: null,
       };
@@ -217,6 +260,7 @@ export default function LedgerCashFlowPage() {
     accountMeta,
     roots,
     conversionsAccount,
+    pricedTransactions,
   ]);
 
   const cashAccountRows = useMemo(
@@ -240,6 +284,29 @@ export default function LedgerCashFlowPage() {
     failure || settled.pending || reconciliationError || empty
       ? undefined
       : (statement ?? undefined);
+  const reconciliationMessage = (
+    exchanges: CashFlowReconciliationError["exchanges"],
+  ) => {
+    // A priced exchange of cash is named, as `bea report cash-flow` names it
+    // (w5/1521).
+    if (exchanges.length > 0) {
+      const named = exchanges
+        .slice(0, PRICED_EXCHANGES_NAMED)
+        .map(({ date, description }) =>
+          description ? `${date} (${description})` : date,
+        );
+      return t("page.cashFlow.pricedExchangeDescription", {
+        exchanges: new Intl.ListFormat(i18n.language).format(named),
+      });
+    }
+    // Suggesting At Cost when it is already selected sent readers in a
+    // circle (w0/022).
+    return conversion === "at_cost"
+      ? t("page.cashFlow.reconciliationDescriptionAtCost")
+      : t("page.cashFlow.reconciliationDescription", {
+          atCost: t("component.conversionSelect.atCost"),
+        });
+  };
   const renderStatus = (toolbarShown: boolean) => {
     if (failure) {
       return (
@@ -268,15 +335,7 @@ export default function LedgerCashFlowPage() {
       return (
         <ReportErrorState
           title={t("page.cashFlow.reconciliationTitle")}
-          message={
-            // Suggesting At Cost when it is already selected sent readers in
-            // a circle (w0/022).
-            conversion === "at_cost"
-              ? t("page.cashFlow.reconciliationDescriptionAtCost")
-              : t("page.cashFlow.reconciliationDescription", {
-                  atCost: t("component.conversionSelect.atCost"),
-                })
-          }
+          message={reconciliationMessage(reconciliationError.exchanges)}
         />
       );
     }
@@ -315,40 +374,42 @@ export default function LedgerCashFlowPage() {
   };
 
   return (
-    <PeriodDataDisclosures value={periodData}>
-      <CashFlowContent
-        statement={settledStatement}
-        renderStatus={renderStatus}
-        closingCashAccounts={closingCashAccounts}
-        cashAccountRows={cashAccountRows}
-        primaryCurrency={primaryCurrency}
-        conversionCurrencies={conversionCurrencies}
-        reportingEntityName={
-          reportingEntityTitle || ledgerDisplayName || ledgerName
-        }
-        reportingEntitySource={
-          reportingEntityTitle ? "ledger_title" : "ledger_name"
-        }
-        ledgerDisplayName={ledgerDisplayName ?? ledgerName}
-        ledgerOwner={ledgerOwner}
-        ledgerNameParam={ledgerName}
-        showClosedAccounts={getShowClosedAccounts(ledgerData)}
-        conversion={conversion}
-        onConversionChange={setConversion}
-        timeInterval={timeInterval}
-        onTimeIntervalChange={setTimeInterval}
-        selectedTab={selectedTab}
-        onSelectedTabChange={setSelectedTab}
-        unitSelections={unitSelections}
-        onUnitSelectionChange={(view, selected) =>
-          setUnitSelections((previous) => ({ ...previous, [view]: selected }))
-        }
-        filters={searchParams}
-        fiscalYearEnd={ledgerData.favaOptions.fiscalYearEnd}
-        collapsePatterns={getCollapsePatterns(ledgerData)}
-        exportReady
-      />
-    </PeriodDataDisclosures>
+    <RecordedPlacesProvider ledgerId={ledgerId} conversion={conversion}>
+      <PeriodDataDisclosures value={periodData}>
+        <CashFlowContent
+          statement={settledStatement}
+          renderStatus={renderStatus}
+          closingCashAccounts={closingCashAccounts}
+          cashAccountRows={cashAccountRows}
+          primaryCurrency={primaryCurrency}
+          conversionCurrencies={conversionCurrencies}
+          reportingEntityName={
+            reportingEntityTitle || ledgerDisplayName || ledgerName
+          }
+          reportingEntitySource={
+            reportingEntityTitle ? "ledger_title" : "ledger_name"
+          }
+          ledgerDisplayName={ledgerDisplayName ?? ledgerName}
+          ledgerOwner={ledgerOwner}
+          ledgerNameParam={ledgerName}
+          showClosedAccounts={getShowClosedAccounts(ledgerData)}
+          conversion={conversion}
+          onConversionChange={setConversion}
+          timeInterval={timeInterval}
+          onTimeIntervalChange={setTimeInterval}
+          selectedTab={selectedTab}
+          onSelectedTabChange={setSelectedTab}
+          unitSelections={unitSelections}
+          onUnitSelectionChange={(view, selected) =>
+            setUnitSelections((previous) => ({ ...previous, [view]: selected }))
+          }
+          filters={searchParams}
+          fiscalYearEnd={ledgerData.favaOptions.fiscalYearEnd}
+          collapsePatterns={getCollapsePatterns(ledgerData)}
+          exportReady
+        />
+      </PeriodDataDisclosures>
+    </RecordedPlacesProvider>
   );
 }
 

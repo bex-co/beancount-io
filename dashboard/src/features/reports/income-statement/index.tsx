@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { RecordedPlacesProvider } from "@/features/reports/components/recorded-places";
 import { TrendingUp } from "lucide-react";
 import { useParams } from "@tanstack/react-router";
 import { useQuery } from "@apollo/client/react";
@@ -166,44 +167,46 @@ export default function LedgerIncomeStatementPage() {
     );
 
   return (
-    <PeriodDataDisclosures value={periodData}>
-      <IncomeStatementContent
-        incomeStatementData={incomeStatementData}
-        renderStatus={renderStatus}
-        primaryCurrency={primaryCurrency}
-        conversionCurrencies={conversionCurrencies}
-        reportingEntityName={
-          reportingEntityTitle || ledgerDisplayName || ledgerName
-        }
-        reportingEntitySource={
-          reportingEntityTitle ? "ledger_title" : "ledger_name"
-        }
-        ledgerDisplayName={ledgerDisplayName ?? ledgerName}
-        ledgerOwner={ledgerOwner}
-        ledgerNameParam={ledgerName}
-        conversion={conversion}
-        onConversionChange={setConversion}
-        selectedTab={selectedTab}
-        onSelectedTabChange={setSelectedTab}
-        chartMode={chartMode}
-        onChartModeChange={setChartMode}
-        unitSelections={unitSelections}
-        onUnitSelectionChange={(view, selected) =>
-          setUnitSelections((previous) => ({ ...previous, [view]: selected }))
-        }
-        timeInterval={timeInterval}
-        onTimeIntervalChange={setTimeInterval}
-        invertIncomeLiabilitiesEquity={invertIncomeLiabilitiesEquity}
-        showZeroBalance={showZeroBalance}
-        showZeroTransactions={showZeroTransactions}
-        showClosedAccounts={getShowClosedAccounts(ledgerData)}
-        accountCloseDates={accounts.accountCloseDates}
-        periodEnd={periodEnd}
-        collapsePatterns={collapsePatterns}
-        filters={ledgerFilters.searchParams}
-        fiscalYearEnd={fiscalYearEnd}
-        exportReady
-      />
-    </PeriodDataDisclosures>
+    <RecordedPlacesProvider ledgerId={ledgerId} conversion={conversion}>
+      <PeriodDataDisclosures value={periodData}>
+        <IncomeStatementContent
+          incomeStatementData={incomeStatementData}
+          renderStatus={renderStatus}
+          primaryCurrency={primaryCurrency}
+          conversionCurrencies={conversionCurrencies}
+          reportingEntityName={
+            reportingEntityTitle || ledgerDisplayName || ledgerName
+          }
+          reportingEntitySource={
+            reportingEntityTitle ? "ledger_title" : "ledger_name"
+          }
+          ledgerDisplayName={ledgerDisplayName ?? ledgerName}
+          ledgerOwner={ledgerOwner}
+          ledgerNameParam={ledgerName}
+          conversion={conversion}
+          onConversionChange={setConversion}
+          selectedTab={selectedTab}
+          onSelectedTabChange={setSelectedTab}
+          chartMode={chartMode}
+          onChartModeChange={setChartMode}
+          unitSelections={unitSelections}
+          onUnitSelectionChange={(view, selected) =>
+            setUnitSelections((previous) => ({ ...previous, [view]: selected }))
+          }
+          timeInterval={timeInterval}
+          onTimeIntervalChange={setTimeInterval}
+          invertIncomeLiabilitiesEquity={invertIncomeLiabilitiesEquity}
+          showZeroBalance={showZeroBalance}
+          showZeroTransactions={showZeroTransactions}
+          showClosedAccounts={getShowClosedAccounts(ledgerData)}
+          accountCloseDates={accounts.accountCloseDates}
+          periodEnd={periodEnd}
+          collapsePatterns={collapsePatterns}
+          filters={ledgerFilters.searchParams}
+          fiscalYearEnd={fiscalYearEnd}
+          exportReady
+        />
+      </PeriodDataDisclosures>
+    </RecordedPlacesProvider>
   );
 }

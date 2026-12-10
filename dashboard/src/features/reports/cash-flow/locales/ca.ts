@@ -121,6 +121,12 @@ const caCashFlow: Record<string, TranslationEntry> = {
     message: "Activitats operatives",
     description: "Section title for operating cash flows",
   },
+  "page.cashFlow.pricedExchangeDescription": {
+    message:
+      "El flux de caixa llegeix cada import al cost, però a {exchanges} es va canviar efectiu per una altra moneda a un preu, de manera que les activitats no poden explicar el canvi en l'efectiu. Trieu un altre període o consulteu el balanç. L'exportació no està disponible fins que l'estat quadri.",
+    description:
+      "Refusal when the period holds an exchange of cash between currencies at a price; {exchanges} lists each such transaction as its ISO date and its narration in parentheses",
+  },
   "page.cashFlow.reconciliationDescription": {
     message:
       "La conversió o els filtres seleccionats no quadren amb els moviments de caixa registrats. Proveu {atCost} o ajusteu els filtres de l'informe. L'exportació no està disponible fins que l'informe quadri.",

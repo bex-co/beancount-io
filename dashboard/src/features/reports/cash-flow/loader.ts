@@ -7,9 +7,11 @@ import {
   GetLedgerCashFlowAccountsDocument,
   GetLedgerCashFlowDocument,
   GetLedgerDocument,
+  GetLedgerJournalDocument,
 } from "@/graphql/definitions";
 import { cashFlowRootVariables, ledgerAccountRoots } from "./lib/account-roots";
 import { cashActivityFilter } from "./lib/cash-eligibility";
+import { pricedTransactionsQuery } from "./lib/priced-transactions";
 import { cashAccountMembership, toAccountMetaMap } from "./lib/model";
 import { loaderReportConversion } from "../lib/report-conversion";
 import { whileOnPage } from "@/features/reports/lib/loader-abort";
@@ -56,6 +58,13 @@ export const cashFlowLoader: RouteLoader<
       ledgerData ?? null,
     ),
   );
+  const activityFilter = cashActivityFilter(
+    deps.filter,
+    cashAccountMembership(
+      toAccountMetaMap(directives),
+      ledgerAccountRoots(options),
+    ),
+  );
   // A reader who left while membership loaded gets no activity read (w3-routine/680).
   await whileOnPage(signal, () =>
     Promise.allSettled([
@@ -65,19 +74,29 @@ export const cashFlowLoader: RouteLoader<
           ledgerId,
           account: deps.account,
           filter: deps.filter,
-          activityFilter: cashActivityFilter(
-            deps.filter,
-            cashAccountMembership(
-              toAccountMetaMap(directives),
-              ledgerAccountRoots(options),
-            ),
-          ),
+          activityFilter,
           time: deps.time,
           interval,
           conversion,
           ...cashFlowRootVariables(options),
         },
       }),
+      // At cost the page also reads the period's priced transactions.
+      ...(conversion === "at_cost"
+        ? [
+            context.client.query({
+              query: GetLedgerJournalDocument,
+              variables: {
+                ledgerId,
+                query: pricedTransactionsQuery({
+                  time: deps.time,
+                  account: deps.account,
+                  activityFilter,
+                }),
+              },
+            }),
+          ]
+        : []),
     ]),
   );
 };

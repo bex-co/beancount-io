@@ -10,19 +10,18 @@
  * before today, as the hosted holdings read and `bea report holdings` do.
  */
 
-import { DERIVED_FRACTION_DIGITS } from "@/common/lib/format/format-derived-decimal";
+import { postingNumberPlaces } from "@/common/lib/beancount/recorded-places";
 
 /** The ledger's `price` directives up to today, oldest first. */
 export const holdingsPricesStatement =
   "SELECT date, currency, number(amount) AS rate, currency(amount) AS quote FROM prices WHERE date <= today() ORDER BY date";
 
-// BQL reports the decimal as recorded. Long booked per-unit quotients do
-// not set a currency's recorded precision for the computed value columns.
-const costPlaces =
-  "coalesce(length(splitcomp(coalesce(str(cost_number), '0'), '.', 1)), 0)";
+// The places each held unit's postings were written with, which the value
+// columns are shown at. A per-unit rate, a `{cost}` as much as a `price`,
+// sets none: `{20.0000 USD}` is not an amount written to four places
+// (w5/1580).
 const recordedPlaces = `
-  max(length(splitcomp(coalesce(str(number), '0'), '.', 1))) as unit_places,
-  max(${costPlaces} * int(${costPlaces} <= ${DERIVED_FRACTION_DIGITS})) as cost_places`;
+  max(${postingNumberPlaces}) as unit_places`;
 
 export const holdingsStatement = `SELECT
   account,

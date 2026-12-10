@@ -20,6 +20,7 @@ import {
   GetLedgerCashFlowDocument,
   GetLedgerDocument,
   GetLedgerIncomeStatementDocument,
+  GetLedgerJournalDocument,
   GetLedgerStatementAccountsDocument,
   GetLedgerTrialBalanceDocument,
 } from "@/graphql/definitions";
@@ -212,13 +213,15 @@ async function prefetchReports(
     await cashFlowLoader(input);
     await trialBalanceLoader(input);
   });
-  // Cash Flow also reads the ledger for its root names (w4/1022) and its
-  // cash membership (w4/m56); the statements read the accounts' close dates
-  // (w5/1261). None of those takes a conversion.
+  // Cash Flow also reads the ledger for its root names (w4/1022), its cash
+  // membership (w4/m56) and, at cost, its priced transactions (w5/1521); the
+  // statements read the accounts' close dates (w5/1261). None of those takes
+  // a conversion.
   const reports = query.mock.calls.filter(
     ([options]) =>
       options.query !== GetLedgerDocument &&
       options.query !== GetLedgerCashFlowAccountsDocument &&
+      options.query !== GetLedgerJournalDocument &&
       options.query !== GetLedgerStatementAccountsDocument,
   );
   expect(reports.map(([options]) => options.query)).toEqual([

@@ -27,11 +27,20 @@ import { createLocalization } from "@/i18n/init";
 import en from "@/i18n/locales/en";
 import de from "@/i18n/locales/de";
 import { LocalizationProvider } from "@/i18n/provider";
+import {
+  GetLedgerCashFlowDocument,
+  GetLedgerJournalDocument,
+} from "@/graphql/definitions";
 import { reportConversionCookieKey } from "../../lib/report-conversion";
 import {
   cashTransferPayload,
   convertedSalePayload,
 } from "../lib/__tests__/fixtures/converted-sale";
+import {
+  BUY_EUROS,
+  DINNER,
+  pricedPeriodPayload,
+} from "../lib/__tests__/fixtures/priced-exchange";
 import { viewSearchSchema } from "../search";
 import LedgerCashFlowPage from "../index";
 
@@ -88,6 +97,26 @@ beforeEach(() => {
         },
         () => queryRevision,
       );
+      if (_document === GetLedgerJournalDocument) {
+        // The period's priced transactions, read at cost only (w5/1521).
+        const { time } = (options?.variables as { query: { time: string } })
+          .query;
+        const items =
+          time === "2025-06" ? [DINNER] : time === "2025-03" ? [BUY_EUROS] : [];
+        return {
+          data: options?.skip
+            ? undefined
+            : {
+                getLedgerJournal: {
+                  data: items,
+                  total: items.length,
+                  is_empty: items.length === 0,
+                },
+              },
+          loading: pending && !options?.skip,
+          error: queryError,
+        } as never;
+      }
       const variables = options?.variables as {
         conversion: ConversionOption;
         time: string;
@@ -95,7 +124,9 @@ beforeEach(() => {
       const payload =
         variables.time === "2024-01-08"
           ? cashTransferPayload()
-          : convertedSalePayload(variables.conversion);
+          : variables.time === "2025-06" || variables.time === "2025-03"
+            ? pricedPeriodPayload(variables.time)
+            : convertedSalePayload(variables.conversion);
       return {
         data: queryError
           ? undefined
@@ -184,6 +215,14 @@ async function mount(
   return { ...view, localization, router };
 }
 
+/** The variables of the page's latest Cash Flow read. */
+const lastCashFlowRead = () =>
+  vi
+    .mocked(useQuery)
+    .mock.calls.findLast(
+      ([document]) => document === GetLedgerCashFlowDocument,
+    )?.[1]?.variables;
+
 function expectWithheld(locale: Record<string, string> = en) {
   expect(screen.queryByRole("table")).not.toBeInTheDocument();
   expect(screen.queryByRole("img", { name: /chart/i })).not.toBeInTheDocument();
@@ -260,9 +299,10 @@ describe("Cash Flow rejects unsupported reconciliation before rendering or expor
     await expectValidSale();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(router.state.location.search.time).toBe("2026-05-12");
-    expect(vi.mocked(useQuery).mock.calls.at(-1)?.[1]?.variables).toMatchObject(
-      { conversion: "at_cost", time: "2026-05-12" },
-    );
+    expect(lastCashFlowRead()).toMatchObject({
+      conversion: "at_cost",
+      time: "2026-05-12",
+    });
   });
 
   it("keeps settled amounts and export withheld while the replacement conversion read is pending", async () => {
@@ -320,9 +360,10 @@ describe("Cash Flow rejects unsupported reconciliation before rendering or expor
       screen.getByRole("button", { name: en["reports.export.action"] }),
     ).toBeEnabled();
     expect(router.state.location.search.time).toBe("2024-01-08");
-    expect(vi.mocked(useQuery).mock.calls.at(-1)?.[1]?.variables).toMatchObject(
-      { conversion: "units", time: "2024-01-08" },
-    );
+    expect(lastCashFlowRead()).toMatchObject({
+      conversion: "units",
+      time: "2024-01-08",
+    });
   });
 
   it("localizes the unsupported state and the suggested conversion name during a live language change", async () => {
@@ -372,4 +413,51 @@ describe("Cash Flow rejects unsupported reconciliation before rendering or expor
       ).not.toBeInTheDocument();
     },
   );
+
+  it("reads a purchase priced in another currency at the cash it moved, as bea does (w5/1521)", async () => {
+    await mount("at_cost", "2025-06");
+    // The printed statement's detail, as the export writes it.
+    const printed = await screen.findByTestId("printable-statement");
+    expect(
+      within(printed).getByRole("row", { name: /Expenses:Travel/ }),
+    ).toHaveTextContent(/^Expenses:TravelUSD\(56\.00\)$/);
+    expect(printed).not.toHaveTextContent("Rounding Residual");
+    expect(
+      screen.queryByText(en["page.cashFlow.netChangeWithRoundingDescription"]),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: en["reports.export.action"] }),
+    ).toBeEnabled();
+  });
+
+  it("names a priced exchange of cash instead of calling it rounding (w5/1521)", async () => {
+    await mount("at_cost", "2025-03");
+    expect(
+      await screen.findByRole("heading", {
+        name: en["page.cashFlow.reconciliationTitle"],
+      }),
+    ).toBeVisible();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      en["page.cashFlow.pricedExchangeDescription"].replace(
+        "{exchanges}",
+        "2025-03-10 (buy euros)",
+      ),
+    );
+    expectWithheld();
+  });
+
+  it("makes no priced read under a conversion that values every amount itself", async () => {
+    await mount("at_value", "2025-03");
+    await screen.findByRole("alert");
+    const journalReads = vi
+      .mocked(useQuery)
+      .mock.calls.filter(([document]) => document === GetLedgerJournalDocument);
+    expect(journalReads.at(-1)?.[1]?.skip).toBe(true);
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      en["page.cashFlow.reconciliationDescription"].replace(
+        "{atCost}",
+        en["component.conversionSelect.atCost"],
+      ),
+    );
+  });
 });

@@ -121,6 +121,12 @@ const nlCashFlow: Record<string, TranslationEntry> = {
     message: "Operationele activiteiten",
     description: "Section title for operating cash flows",
   },
+  "page.cashFlow.pricedExchangeDescription": {
+    message:
+      "Het kasstroomoverzicht leest elk bedrag tegen kostprijs, maar in {exchanges} is geld tegen een prijs gewisseld naar een andere valuta, dus de activiteiten kunnen de verandering in geldmiddelen niet verklaren. Kies een andere periode of bekijk de balans. Exporteren is pas mogelijk als het overzicht aansluit.",
+    description:
+      "Refusal when the period holds an exchange of cash between currencies at a price; {exchanges} lists each such transaction as its ISO date and its narration in parentheses",
+  },
   "page.cashFlow.reconciliationDescription": {
     message:
       "De geselecteerde omrekening of filters sluiten niet aan op de geregistreerde kasmutaties. Probeer {atCost} of pas de rapportfilters aan. Exporteren is pas beschikbaar wanneer het rapport aansluit.",

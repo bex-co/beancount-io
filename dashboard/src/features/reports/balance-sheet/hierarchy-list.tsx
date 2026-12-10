@@ -21,6 +21,7 @@ import { createLedgerId } from "@/common/lib/utils/encode";
 import { isZeroStatementAmount } from "@/features/reports/export/presentation";
 import { invertDecimal } from "@/features/reports/export/model";
 import { boundConvertedCommodityAmount } from "../lib/display-amount";
+import { useRecordedPlaces } from "../components/recorded-places-context";
 import {
   StatementBranchContext,
   type BranchChoices,
@@ -491,12 +492,14 @@ export function HierarchyList({
   const hasReport = useAccountReportEligibility(
     createLedgerId(ledgerOwner, ledgerName),
   );
+  const recordedPlaces = useRecordedPlaces();
   const data = dataProp ?? NO_NODES;
   const formatAmount: FormatAmount = (value, unit, inverted) => {
     const amount = boundConvertedCommodityAmount(
       inverted ? invertDecimal(value) : value,
       unit,
       conversion,
+      recordedPlaces,
     );
     return formatNum(amount, unit, fractionDigitsOf(amount));
   };

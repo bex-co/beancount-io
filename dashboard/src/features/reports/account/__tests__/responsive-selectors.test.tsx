@@ -5,6 +5,7 @@ import {
   GetLedgerAccountDirectivesDocument,
   GetLedgerAccountJournalDocument,
   GetLedgerAccountReportDocument,
+  QueryShellDocument,
 } from "@/graphql/definitions";
 import AccountPage from "../index";
 
@@ -83,6 +84,10 @@ describe("AccountPage narrow report selectors", () => {
           error: undefined,
         } as never;
       }
+
+      // The recorded places a named conversion reads (w5/1579).
+
+      if (document === QueryShellDocument) return { data: undefined } as never;
 
       expect(document).toBe(GetLedgerAccountReportDocument);
       return {

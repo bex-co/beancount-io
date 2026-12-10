@@ -49,6 +49,7 @@ export function PrintableStatement({
       i18n.language,
       amount.unit,
       document.context.conversion,
+      document.context.recordedPlaces,
     );
   const { reportingPeriod } = document.context;
   const periodSummary = (() => {

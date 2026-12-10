@@ -1,4 +1,5 @@
 import { useParams } from "@tanstack/react-router";
+import { RecordedPlacesProvider } from "@/features/reports/components/recorded-places";
 import { useQuery } from "@apollo/client/react";
 import { GetLedgerTrialBalanceDocument } from "@/graphql/definitions";
 import { useLedgerSearchParams } from "@/common/hooks/use-ledger-search-params";
@@ -121,33 +122,35 @@ export default function TrialBalancePage() {
     );
 
   return (
-    <TrialBalanceContent
-      trialBalanceData={trialBalanceData}
-      renderStatus={renderStatus}
-      atCostData={
-        atCostQuery.loading || atCostQuery.error
-          ? undefined
-          : atCostQuery.data?.getLedgerTrialBalance
-      }
-      primaryCurrency={primaryCurrency}
-      conversionCurrencies={conversionCurrencies}
-      ledgerDisplayName={ledgerDisplayName ?? ledgerName}
-      ledgerOwner={ledgerOwner}
-      ledgerNameParam={ledgerName}
-      conversion={conversion}
-      onConversionChange={setConversion}
-      selectedTab={selectedTab}
-      onSelectedTabChange={setSelectedTab}
-      invertIncomeLiabilitiesEquity={invertIncomeLiabilitiesEquity}
-      showZeroBalance={showZeroBalance}
-      showZeroTransactions={showZeroTransactions}
-      showClosedAccounts={getShowClosedAccounts(ledgerData)}
-      accountCloseDates={accounts.accountCloseDates}
-      periodEnd={statementPeriodEnd(
-        ledgerFilters.searchParams.time,
-        ledgerData.favaOptions.fiscalYearEnd,
-      )}
-      collapsePatterns={collapsePatterns}
-    />
+    <RecordedPlacesProvider ledgerId={ledgerId} conversion={conversion}>
+      <TrialBalanceContent
+        trialBalanceData={trialBalanceData}
+        renderStatus={renderStatus}
+        atCostData={
+          atCostQuery.loading || atCostQuery.error
+            ? undefined
+            : atCostQuery.data?.getLedgerTrialBalance
+        }
+        primaryCurrency={primaryCurrency}
+        conversionCurrencies={conversionCurrencies}
+        ledgerDisplayName={ledgerDisplayName ?? ledgerName}
+        ledgerOwner={ledgerOwner}
+        ledgerNameParam={ledgerName}
+        conversion={conversion}
+        onConversionChange={setConversion}
+        selectedTab={selectedTab}
+        onSelectedTabChange={setSelectedTab}
+        invertIncomeLiabilitiesEquity={invertIncomeLiabilitiesEquity}
+        showZeroBalance={showZeroBalance}
+        showZeroTransactions={showZeroTransactions}
+        showClosedAccounts={getShowClosedAccounts(ledgerData)}
+        accountCloseDates={accounts.accountCloseDates}
+        periodEnd={statementPeriodEnd(
+          ledgerFilters.searchParams.time,
+          ledgerData.favaOptions.fiscalYearEnd,
+        )}
+        collapsePatterns={collapsePatterns}
+      />
+    </RecordedPlacesProvider>
   );
 }

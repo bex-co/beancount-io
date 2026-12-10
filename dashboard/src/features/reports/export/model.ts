@@ -52,6 +52,11 @@ export interface StatementExportContext {
   ledgerName: string;
   primaryCurrency: string;
   conversion: ConversionOption;
+  /**
+   * The places the ledger records each unit with, read by the page, so a
+   * conversion that names a unit prints its recorded digits (w5/1579).
+   */
+  recordedPlaces?: ReadonlyMap<string, number>;
   interval: ChartInterval;
   filters: LedgerSearchParams;
   reportingPeriod: StatementReportingPeriod;
@@ -274,6 +279,7 @@ function buildContext(
     ledgerName: input.ledgerName,
     primaryCurrency: input.primaryCurrency,
     conversion: input.conversion,
+    recordedPlaces: input.recordedPlaces,
     interval: input.interval,
     filters: { ...input.filters },
     reportingPeriod: resolveReportingPeriod({

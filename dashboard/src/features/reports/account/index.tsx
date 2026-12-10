@@ -1,4 +1,5 @@
 import { LedgerPage, LedgerPageHeading } from "@/common/components/ledger-page";
+import { RecordedPlacesProvider } from "@/features/reports/components/recorded-places";
 import { AccountPath } from "@/common/components/account-name";
 import { ClosedAccountMark } from "@/common/components/closed-account-mark";
 import { RelatedLinks } from "@/common/components/related-links";
@@ -696,114 +697,116 @@ export default function AccountPage({ loadedToday }: { loadedToday?: string }) {
     <LedgerPage className="space-y-5 sm:space-y-6">
       {heading}
       {/* Chart Tabs with Improved Layout */}
-      <PeriodDataDisclosures value={periodData}>
-        <Tabs
-          defaultValue={selectedTab}
-          value={selectedTab}
-          onValueChange={setSelectedTab}
-          className="w-full flex-col justify-start gap-6"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <ResponsiveTabTriggerList
-              selectedTab={selectedTab}
-              setSelectedTab={setSelectedTab}
-              tabOptions={tabOptions}
-            />
-            <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">
-              <IntervalSelect
-                value={timeInterval}
-                onValueChange={setTimeInterval}
+      <RecordedPlacesProvider ledgerId={ledgerId} conversion={conversion}>
+        <PeriodDataDisclosures value={periodData}>
+          <Tabs
+            defaultValue={selectedTab}
+            value={selectedTab}
+            onValueChange={setSelectedTab}
+            className="w-full flex-col justify-start gap-6"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <ResponsiveTabTriggerList
+                selectedTab={selectedTab}
+                setSelectedTab={setSelectedTab}
+                tabOptions={tabOptions}
               />
-              <ConversionSelect
-                value={conversion}
-                onValueChange={setConversion}
-                currencies={conversionCurrencies}
-              />
+              <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">
+                <IntervalSelect
+                  value={timeInterval}
+                  onValueChange={setTimeInterval}
+                />
+                <ConversionSelect
+                  value={conversion}
+                  onValueChange={setConversion}
+                  currencies={conversionCurrencies}
+                />
+              </div>
             </div>
-          </div>
 
-          <TabsContent value="accountBalance" className="mt-0">
-            <Card>
-              <CardHeader className="pb-3">
-                <CardTitle
-                  id={accountBalanceTitleId}
-                  className="flex items-center gap-2"
-                >
-                  <DollarSign className="h-5 w-5" />
-                  {t("page.accountReport.accountBalance")}
-                </CardTitle>
-                <CardDescription>
-                  {t("page.accountReport.accountBalanceDescription")}
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                {settled.pending || !settledReport ? (
-                  <ReportLoadingIndicator />
-                ) : emptyChart ? (
-                  emptyChart
-                ) : (
-                  <>
-                    <LineChart
-                      data={settledReport.accountBalanceData}
-                      interval={timeInterval}
-                      primarySeries={primaryCurrency}
-                      showMissingAsDash
-                      legendSelection={balanceUnits}
-                      onLegendSelectionChange={setBalanceUnits}
-                    />
-                    <ChartPeriodTable
-                      data={settledReport.accountBalanceData}
-                      interval={timeInterval}
-                      fiscalYearEnd={fiscalYearEnd}
-                      labelledBy={accountBalanceTitleId}
-                    />
-                  </>
-                )}
-              </CardContent>
-            </Card>
-          </TabsContent>
-          <TabsContent value="changesOverTime" className="mt-0">
-            <Card>
-              <CardHeader className="pb-3">
-                <CardTitle
-                  id={changesOverTimeTitleId}
-                  className="flex items-center gap-2"
-                >
-                  <Activity className="h-5 w-5" />
-                  {t("page.accountReport.changesOverTime")}
-                </CardTitle>
-                <CardDescription>
-                  {t("page.accountReport.changesOverTimeDescription")}
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                {settled.pending || !settledReport ? (
-                  <ReportLoadingIndicator />
-                ) : emptyChart ? (
-                  emptyChart
-                ) : (
-                  <>
-                    <DateBalanceChart
-                      data={settledReport.intervalTotalsData}
-                      interval={timeInterval}
-                      primarySeries={primaryCurrency}
-                      showMissingAsDash
-                      legendSelection={changeUnits}
-                      onLegendSelectionChange={setChangeUnits}
-                    />
-                    <ChartPeriodTable
-                      data={settledReport.intervalTotalsData}
-                      interval={timeInterval}
-                      fiscalYearEnd={fiscalYearEnd}
-                      labelledBy={changesOverTimeTitleId}
-                    />
-                  </>
-                )}
-              </CardContent>
-            </Card>
-          </TabsContent>
-        </Tabs>
-      </PeriodDataDisclosures>
+            <TabsContent value="accountBalance" className="mt-0">
+              <Card>
+                <CardHeader className="pb-3">
+                  <CardTitle
+                    id={accountBalanceTitleId}
+                    className="flex items-center gap-2"
+                  >
+                    <DollarSign className="h-5 w-5" />
+                    {t("page.accountReport.accountBalance")}
+                  </CardTitle>
+                  <CardDescription>
+                    {t("page.accountReport.accountBalanceDescription")}
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  {settled.pending || !settledReport ? (
+                    <ReportLoadingIndicator />
+                  ) : emptyChart ? (
+                    emptyChart
+                  ) : (
+                    <>
+                      <LineChart
+                        data={settledReport.accountBalanceData}
+                        interval={timeInterval}
+                        primarySeries={primaryCurrency}
+                        showMissingAsDash
+                        legendSelection={balanceUnits}
+                        onLegendSelectionChange={setBalanceUnits}
+                      />
+                      <ChartPeriodTable
+                        data={settledReport.accountBalanceData}
+                        interval={timeInterval}
+                        fiscalYearEnd={fiscalYearEnd}
+                        labelledBy={accountBalanceTitleId}
+                      />
+                    </>
+                  )}
+                </CardContent>
+              </Card>
+            </TabsContent>
+            <TabsContent value="changesOverTime" className="mt-0">
+              <Card>
+                <CardHeader className="pb-3">
+                  <CardTitle
+                    id={changesOverTimeTitleId}
+                    className="flex items-center gap-2"
+                  >
+                    <Activity className="h-5 w-5" />
+                    {t("page.accountReport.changesOverTime")}
+                  </CardTitle>
+                  <CardDescription>
+                    {t("page.accountReport.changesOverTimeDescription")}
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  {settled.pending || !settledReport ? (
+                    <ReportLoadingIndicator />
+                  ) : emptyChart ? (
+                    emptyChart
+                  ) : (
+                    <>
+                      <DateBalanceChart
+                        data={settledReport.intervalTotalsData}
+                        interval={timeInterval}
+                        primarySeries={primaryCurrency}
+                        showMissingAsDash
+                        legendSelection={changeUnits}
+                        onLegendSelectionChange={setChangeUnits}
+                      />
+                      <ChartPeriodTable
+                        data={settledReport.intervalTotalsData}
+                        interval={timeInterval}
+                        fiscalYearEnd={fiscalYearEnd}
+                        labelledBy={changesOverTimeTitleId}
+                      />
+                    </>
+                  )}
+                </CardContent>
+              </Card>
+            </TabsContent>
+          </Tabs>
+        </PeriodDataDisclosures>
+      </RecordedPlacesProvider>
 
       {/* Account Journal: clipped to its corners without becoming a
           scroller, so the list's column and day headings stay pinned as the

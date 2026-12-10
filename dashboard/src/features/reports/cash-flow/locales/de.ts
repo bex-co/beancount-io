@@ -119,6 +119,12 @@ const deCashFlow: Record<string, TranslationEntry> = {
     message: "Betriebliche Tätigkeit",
     description: "Section title for operating cash flows",
   },
+  "page.cashFlow.pricedExchangeDescription": {
+    message:
+      "Die Kapitalflussrechnung liest jeden Betrag zu Anschaffungskosten, aber in {exchanges} wurde Geld zu einem Kurs in eine andere Währung getauscht, sodass die Aktivitäten die Veränderung der Zahlungsmittel nicht erklären können. Wählen Sie einen anderen Zeitraum oder lesen Sie die Bilanz. Der Export ist erst verfügbar, wenn der Bericht abgestimmt ist.",
+    description:
+      "Refusal when the period holds an exchange of cash between currencies at a price; {exchanges} lists each such transaction as its ISO date and its narration in parentheses",
+  },
   "page.cashFlow.reconciliationDescription": {
     message:
       "Die ausgewählte Umrechnung oder die Filter stimmen nicht mit den erfassten Zahlungsbewegungen überein. Wählen Sie „{atCost}“ oder passen Sie die Berichtsfilter an. Der Export ist erst verfügbar, wenn der Bericht abgestimmt ist.",

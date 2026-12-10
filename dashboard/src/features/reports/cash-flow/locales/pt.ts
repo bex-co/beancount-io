@@ -121,6 +121,12 @@ const ptCashFlow: Record<string, TranslationEntry> = {
     message: "Atividades operacionais",
     description: "Section title for operating cash flows",
   },
+  "page.cashFlow.pricedExchangeDescription": {
+    message:
+      "O fluxo de caixa lê cada valor ao custo, mas em {exchanges} o caixa foi trocado por outra moeda a um preço, então as atividades não explicam a variação do caixa. Escolha outro período ou consulte o balanço patrimonial. A exportação fica indisponível até a demonstração conferir.",
+    description:
+      "Refusal when the period holds an exchange of cash between currencies at a price; {exchanges} lists each such transaction as its ISO date and its narration in parentheses",
+  },
   "page.cashFlow.reconciliationDescription": {
     message:
       "A conversão ou os filtros selecionados não correspondem aos movimentos de caixa registrados. Tente {atCost} ou ajuste os filtros do relatório. A exportação fica indisponível até que o relatório seja reconciliado.",

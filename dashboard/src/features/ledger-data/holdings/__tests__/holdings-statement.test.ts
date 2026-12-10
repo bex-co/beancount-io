@@ -57,7 +57,6 @@ describe("Holdings statements", () => {
       "cost(sum(position)) as book_value",
       "cost_date as acquisition_date",
       expect.stringMatching(/ as unit_places$/),
-      expect.stringMatching(/ as cost_places$/),
       "currency",
       "cost_currency",
     ]);

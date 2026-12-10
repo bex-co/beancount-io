@@ -19,6 +19,7 @@ import {
 } from "../components/collapsible-charts-section";
 import { useChartsVisibility } from "../components/use-charts-visibility";
 import { useTranslations } from "@/common/hooks/use-translations";
+import { useRecordedPlaces } from "@/features/reports/components/recorded-places-context";
 import { cn } from "@/common/lib/utils/utils";
 import {
   filterAccountHierarchy,
@@ -104,6 +105,8 @@ export function TrialBalanceContent({
   }));
   const { chartsVisible, toggleChartsVisible, chartsSectionId } =
     useChartsVisibility("trialBalance");
+  // The page reads them; the export never refetches.
+  const recordedPlaces = useRecordedPlaces();
 
   const hierarchies = useMemo(() => {
     if (!trialBalanceData) return undefined;
@@ -171,6 +174,7 @@ export function TrialBalanceContent({
       line(trialBalanceData.valuationAdjustment),
       line(trialBalanceData.roundingResidual),
       conversion,
+      recordedPlaces,
     );
     const lines = [
       {
@@ -220,6 +224,7 @@ export function TrialBalanceContent({
   }, [
     atCostData,
     conversion,
+    recordedPlaces,
     hierarchyData,
     trialBalanceData,
     invertIncomeLiabilitiesEquity,

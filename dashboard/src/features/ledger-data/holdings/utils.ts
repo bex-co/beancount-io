@@ -42,7 +42,7 @@ export function formatHoldingsInventory(
       currency,
       amount:
         minorDigits === undefined
-          ? formatDerivedDecimal(amount, currency)
+          ? formatDerivedDecimal(amount, currency, recordedPlaces)
           : roundDecimalToScale(
               amount,
               Math.max(minorDigits, recordedPlaces?.get(currency) ?? 0),

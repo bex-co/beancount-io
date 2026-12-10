@@ -1,18 +1,18 @@
 # w0 · m15 — A multi-currency ledger's converted statements and Holdings read true
 
-**Worker:** worker1 **Goal:** a ledger that holds more than one currency or a finely divided token reads true on the statements and Holdings: Cash Flow never explains a currency exchange as rounding, a conversion that names a unit keeps that unit's recorded digits, and one price directive no longer sets the decimal places of a whole value column. **Status:** todo
+**Worker:** worker1 **Goal:** a ledger that holds more than one currency or a finely divided token reads true on the statements and Holdings: Cash Flow never explains a currency exchange as rounding, a conversion that names a unit keeps that unit's recorded digits, and one price directive no longer sets the decimal places of a whole value column. **Status:** in-progress (t001–t003, t005–t007 done)
 
 ## Tasks (in order)
 
 | id | title | est | depends_on |
 | --- | --- | --- | --- |
-| [t001](./t001.md) | Cash Flow names a currency exchange as an exchange under a Time filter, not as rounding (w5/1521) | 60m | — |
-| [t002](./t002.md) | A conversion that names a unit keeps that unit's recorded digits on the statements (w5/1579) | 40m | — |
-| [t003](./t003.md) | Holdings value columns take their decimal places from amounts, never from price rates (w5/1580) | 40m | t002 |
+| [t001](./done/t001.md) | Cash Flow names a currency exchange as an exchange under a Time filter, not as rounding (w5/1521) — **DONE** | 60m | — |
+| [t002](./done/t002.md) | A conversion that names a unit keeps that unit's recorded digits on the statements (w5/1579) — **DONE** | 40m | — |
+| [t003](./done/t003.md) | Holdings value columns take their decimal places from amounts, never from price rates (w5/1580) — **DONE** | 40m | t002 |
 | [t004](./t004.md) | Production check after the dashboard deploy | 20m | t001, t002, t003 |
-| [t005](./t005.md) | Adoption surface | 15m | t001, t002, t003 |
-| [t006](./t006.md) | Simplify | 20m | t005 |
-| [t007](./t007.md) | Test coverage | 30m | t005 |
+| [t005](./done/t005.md) | Adoption surface — **DONE** | 15m | t001, t002, t003 |
+| [t006](./done/t006.md) | Simplify — **DONE** | 20m | t005 |
+| [t007](./done/t007.md) | Test coverage — **DONE** | 30m | t005 |
 | [t008](./t008.md) | Closeout | 15m | t004, t007 |
 
 ## Definition of done

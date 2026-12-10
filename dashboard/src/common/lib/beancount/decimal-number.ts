@@ -125,6 +125,18 @@ export function sumDecimalNumbers(values: readonly string[]): string {
   return formatUnits(units, scale);
 }
 
+/**
+ * The exact product of two plain decimals from `parseDecimalNumber`, at the
+ * sum of their fractional precisions (`50.00` × `1.12` is `56.0000`).
+ */
+export function multiplyDecimalNumbers(left: string, right: string): string {
+  const [leftScale, rightScale] = [fractionLength(left), fractionLength(right)];
+  return formatUnits(
+    decimalUnits(left, leftScale) * decimalUnits(right, rightScale),
+    leftScale + rightScale,
+  );
+}
+
 /** `value × numerator / denominator`, one term of `sumDecimalFractions`. */
 export type DecimalFraction = {
   value: string;

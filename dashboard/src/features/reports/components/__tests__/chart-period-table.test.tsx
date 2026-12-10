@@ -2,6 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { ChartPeriodTable } from "../chart-period-table";
 import { PeriodDataDisclosures } from "../period-data-disclosures";
+import { RecordedPlacesProvider } from "../recorded-places";
 import type { ChartInterval } from "@/common/types/chart";
 import type { FiscalYearEnd } from "@/common/lib/fava-options/fiscal-year";
 
@@ -11,6 +12,14 @@ import type { FiscalYearEnd } from "@/common/lib/fava-options/fiscal-year";
  * only text a keyboard reader has. It must repeat what the chart plots without
  * summing commodities or inventing values.
  */
+
+// The page's recorded places read, as the ledger answers it (w5/1579).
+const recorded = vi.hoisted(() => ({ rows: [] as unknown[][] }));
+vi.mock("@apollo/client/react", () => ({
+  useQuery: () => ({
+    data: { queryShell: { table: { rows: recorded.rows } } },
+  }),
+}));
 
 vi.mock("@/common/hooks/use-translations", () => ({
   useTranslations: () => ({
@@ -294,4 +303,33 @@ describe("ChartPeriodTable", () => {
     );
     expect(rows()).toEqual([["2016", "6,377.23 USD"]]);
   });
+
+  it.each([
+    [18, "1.234567890123456788 QAETHX"],
+    [8, "1.23456789 QAETHX"],
+  ] as const)(
+    "keeps a named unit's recorded digits when the ledger records it at %s places (w5/1579)",
+    (places, expected) => {
+      recorded.rows = [["QAETHX", places]];
+      render(
+        <RecordedPlacesProvider ledgerId="qa/crypto" conversion="QAETHX">
+          <h2 id="card-title">Net Worth</h2>
+          <PeriodDataDisclosures
+            value={{
+              conversion: "QAETHX",
+              isOpen: () => false,
+              setOpen: vi.fn(),
+            }}
+          >
+            <ChartPeriodTable
+              data={[{ date: "2026-11-30" }]}
+              series={[{ unit: "QAETHX", values: ["1.234567890123456788"] }]}
+              labelledBy="card-title"
+            />
+          </PeriodDataDisclosures>
+        </RecordedPlacesProvider>,
+      );
+      expect(rows().map((row) => row.at(-1))).toEqual([expected]);
+    },
+  );
 });

@@ -7,6 +7,10 @@ import { currencyMinorDigits } from "@/common/lib/format/format-number";
 import { CASH_FLOW_ACTIVITY_BY_ROOT, type CashFlowRoot } from "../config";
 import { resolveCashFlowRole, type RoleResolution } from "./role-resolver";
 import { accountAsRootType, type AccountRoots } from "./account-roots";
+import {
+  weighPricedPostings,
+  type PricedTransaction,
+} from "./priced-transactions";
 import type { SerializableTreeNode } from "@/graphql/definitions";
 
 export type CashFlowActivity = "operating" | "investing" | "financing";
@@ -54,6 +58,12 @@ export class CashFlowReconciliationError extends Error {
   constructor(
     readonly date: string,
     readonly differences: Record<string, string>,
+    /**
+     * The interval's priced exchanges of cash (w5/1068), when it holds any:
+     * the cash they moved by a price is what no activity explains, and the
+     * refusal names them as `bea report cash-flow` does (w5/1521).
+     */
+    readonly exchanges: readonly PricedTransaction[] = [],
   ) {
     super(`Cash flow movements do not reconcile for ${date}`);
     this.name = "CashFlowReconciliationError";
@@ -217,7 +227,9 @@ function cashImpact(
  * the end of a clamped period (w0/022). An interval's residual is tolerated up
  * to that half-cent per contributing account change; a valuation difference —
  * the 60 USD w4/198 guards against — stays far outside it. The statement
- * shows the tolerated residual on its rounding line (w5/1258).
+ * shows the tolerated residual on its rounding line (w5/1258), and nothing
+ * else: an interval's own movements must conserve, without the clamp's
+ * conversions entry (w5/1521).
  */
 const BALANCING_TOLERANCE_PER_CHANGE = 0.005;
 
@@ -446,6 +458,13 @@ interface ActivityBucket {
  * account: cost rounding Beancount tolerates (w0/022) is in the latter but
  * moved no cash, so it read as fractions of a cent in every net figure and
  * in opening cash (w5/1258). It is the statement's rounding line instead.
+ *
+ * A priced non-cash posting is read at its weight and a priced exchange of
+ * cash is refused, by `bea report cash-flow`'s rule (w1/357, w5/1068):
+ * `pricedTransactions` lists them. The conversions entry a time filter's
+ * clamp books on the period's last day offsets every such price as well as
+ * the cost rounding, so it neither is a row nor makes an interval conserve:
+ * counted, a 1,100.00 USD exchange read as rounding (w5/1521).
  */
 export function buildCashFlowStatement(input: {
   intervals: IntervalAccountChanges[];
@@ -455,30 +474,64 @@ export function buildCashFlowStatement(input: {
   /** The ledger's root names; English when omitted (w4/1022). */
   roots?: AccountRoots;
   /**
-   * Where a time filter's clamp books the period's cost rounding
-   * (`ledgerConversionsAccount`). Its movement is the rounding line, not a
-   * financing row.
+   * Where a time filter's clamp books the period's conversion residue
+   * (`ledgerConversionsAccount`): neither a row nor part of an interval's
+   * conservation.
    */
   conversionsAccount?: string;
+  /**
+   * The period's transactions with a priced posting, in the activity read's
+   * scope (`pricedTransactionsOf`); absent, every amount reads as the
+   * intervals give it.
+   */
+  pricedTransactions?: readonly PricedTransaction[];
 }): CashFlowStatement {
+  const isCash = cashMembership(input.accountMeta, input.roots);
+  const weighed = weighPricedPostings(
+    input.intervals,
+    input.pricedTransactions ?? [],
+    isCash,
+  );
+  const { exchanges } = weighed;
+  // The clamp's conversions entry, on the period's last day, offsets the
+  // whole period's residue, every price as well as the cost rounding. It
+  // moved no cash: as a financing row it put that residue into the last
+  // interval (w5/1258), and counted towards conservation it read a priced
+  // exchange as rounding (w5/1521). The rounding line already holds the
+  // tolerated part.
+  const intervals = weighed.intervals.map((interval) => {
+    const conversions = input.conversionsAccount;
+    if (!conversions || !(conversions in interval.accountChanges)) {
+      return interval;
+    }
+    const accountChanges = Object.fromEntries(
+      Object.entries(interval.accountChanges).filter(
+        ([account]) => account !== conversions,
+      ),
+    );
+    return { ...interval, accountChanges };
+  });
   // Valuation can change security movements without changing actual cash.
   // Check every interval and unit independently before deriving cash from
   // non-cash activity; discrepancies in different chart points cannot cancel.
-  input.intervals.forEach((interval) => {
+  intervals.forEach((interval) => {
     const changes = Object.values(interval.accountChanges);
     const differences = sumBalanceRecords(changes);
-    const beyondTolerance = Object.fromEntries(
-      Object.entries(differences).filter(
-        ([unit, residual]) =>
-          !withinBalancingTolerance(residual, postingsInUnit(changes, unit)),
+    // Cash exchanged at a price is explained by no activity, however small
+    // the amount, as `bea report cash-flow` refuses it (w5/1068).
+    const priced = exchanges.get(interval.date) ?? [];
+    const unexplained = Object.fromEntries(
+      Object.entries(differences).filter(([unit, residual]) =>
+        priced.length > 0
+          ? !isZeroDecimal(residual)
+          : !withinBalancingTolerance(residual, postingsInUnit(changes, unit)),
       ),
     );
-    if (!isZeroAmounts(beyondTolerance)) {
-      throw new CashFlowReconciliationError(interval.date, beyondTolerance);
+    if (!isZeroAmounts(unexplained)) {
+      throw new CashFlowReconciliationError(interval.date, unexplained, priced);
     }
   });
 
-  const isCash = cashMembership(input.accountMeta, input.roots);
   const buckets: Record<CashFlowActivity, ActivityBucket> = {
     operating: { accountDeltas: new Map() },
     investing: { accountDeltas: new Map() },
@@ -486,7 +539,7 @@ export function buildCashFlowStatement(input: {
   };
   const intervalPoints: CashFlowIntervalPoint[] = [];
 
-  input.intervals.forEach((interval) => {
+  intervals.forEach((interval) => {
     const perActivity: Record<CashFlowActivity, Record<string, string>[]> = {
       operating: [],
       investing: [],
@@ -512,11 +565,6 @@ export function buildCashFlowStatement(input: {
         cashChanges.push(change);
         return;
       }
-      // The clamp's conversions entry, on the period's last day, only offsets
-      // the whole period's tolerated cost rounding: as a financing row it put
-      // that residue into the last interval (w5/1258). It moved no cash, and
-      // the rounding line already accounts for it.
-      if (account === input.conversionsAccount) return;
       const { role, source } = resolveCashFlowRole(typed, meta);
       if (role === "cash") return;
       const activity = role;

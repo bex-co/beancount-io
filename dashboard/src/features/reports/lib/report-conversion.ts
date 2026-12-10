@@ -6,7 +6,12 @@ import type { RouterContext } from "@/common/types/router-context";
 import { GetLedgerDocument, type GetLedgerQuery } from "@/graphql/definitions";
 
 const DEFAULT_REPORT_CONVERSION = "at_cost";
-const PRESENTATION_CONVERSIONS = new Set(["at_cost", "at_value", "units"]);
+/** The conversions that value amounts rather than name a unit. */
+export const PRESENTATION_CONVERSIONS = new Set([
+  "at_cost",
+  "at_value",
+  "units",
+]);
 
 function parseConversion(value: unknown): string | undefined {
   return typeof value === "string" && /^[A-Za-z0-9_'.-]{1,24}$/.test(value)

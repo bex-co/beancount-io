@@ -20,6 +20,7 @@ import { ResponsiveTabTriggerList } from "@/common/components/responsive-tab-tri
 import { IntervalSelect } from "@/common/components/interval-select";
 import { ConversionSelect } from "@/common/components/conversion-select";
 import { useTranslations } from "@/common/hooks/use-translations";
+import { useRecordedPlaces } from "@/features/reports/components/recorded-places-context";
 import { cn } from "@/common/lib/utils/utils";
 import { sortUsdFirst } from "@/common/lib/utils/sort";
 import { HierarchyVisualizationCard } from "../balance-sheet/hierarchy-visualization-card";
@@ -214,6 +215,8 @@ export function IncomeStatementContent({
       },
     [hierarchyFilterOptions, incomeStatementData],
   );
+  // The page reads them; the export never refetches.
+  const recordedPlaces = useRecordedPlaces();
   const exportDocument =
     incomeStatementData &&
     hierarchies &&
@@ -224,6 +227,7 @@ export function IncomeStatementContent({
       ledgerName: ledgerDisplayName,
       primaryCurrency,
       conversion,
+      recordedPlaces,
       interval: timeInterval,
       filters,
       reportDates: incomeStatementData.netProfitData.map((item) => item.date),

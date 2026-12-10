@@ -5,6 +5,7 @@ import {
   GetLedgerCashFlowAccountsDocument,
   GetLedgerCashFlowDocument,
   GetLedgerDocument,
+  GetLedgerJournalDocument,
 } from "@/graphql/definitions";
 import { cashFlowLoader } from "../loader";
 import { flush, outcomeNow } from "@/test/loader-outcome";
@@ -70,11 +71,13 @@ describe("cashFlowLoader", () => {
 
     await cashFlowLoader(loaderInput(query));
 
-    // The ledger read (root names) and cash membership first, then the report.
+    // The ledger read (root names) and cash membership first, then the
+    // report and, at cost, its priced transactions.
     expect(query.mock.calls.map(([options]) => options.query)).toEqual([
       GetLedgerDocument,
       GetLedgerCashFlowAccountsDocument,
       GetLedgerCashFlowDocument,
+      GetLedgerJournalDocument,
     ]);
     expect(query.mock.calls[0]![0].variables).toEqual({
       ledgerId: "open_ledger/example",
@@ -97,6 +100,17 @@ describe("cashFlowLoader", () => {
         assetsRoot: "Assets",
         liabilitiesRoot: "Liabilities",
         equityRoot: "Equity",
+      },
+    });
+    // The page's read of the same scope's priced transactions (w5/1521).
+    expect(query.mock.calls[3]![0].variables).toEqual({
+      ledgerId: "open_ledger/example",
+      query: {
+        directiveTypes: ["Transaction"],
+        time: "2025",
+        account: undefined,
+        filter: 'any(account:"^Assets:Bank:Checking$") any(price:".")',
+        limit: 1000,
       },
     });
   });
@@ -209,6 +223,10 @@ describe("cashFlowLoader", () => {
     expect(cashFlowCall(query)).toMatchObject({
       variables: { conversion: "units" },
     });
+    // Another conversion values every amount itself: no priced read.
+    expect(query.mock.calls.map(([options]) => options.query)).not.toContain(
+      GetLedgerJournalDocument,
+    );
   });
 
   it("leaves a query failure to the page's own error state", async () => {

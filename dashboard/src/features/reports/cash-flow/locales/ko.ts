@@ -116,6 +116,12 @@ const koCashFlow: Record<string, TranslationEntry> = {
     message: "영업 활동",
     description: "Section title for operating cash flows",
   },
+  "page.cashFlow.pricedExchangeDescription": {
+    message:
+      "현금흐름표는 모든 금액을 원가로 읽지만, {exchanges}에서 현금이 가격으로 다른 통화와 교환되어 활동으로 현금 변동을 설명할 수 없습니다. 다른 기간을 선택하거나 재무상태표를 확인하세요. 대사가 맞을 때까지 내보내기를 사용할 수 없습니다.",
+    description:
+      "Refusal when the period holds an exchange of cash between currencies at a price; {exchanges} lists each such transaction as its ISO date and its narration in parentheses",
+  },
   "page.cashFlow.reconciliationDescription": {
     message:
       "선택한 환산 방식 또는 필터가 기록된 현금 변동과 일치하지 않습니다. {atCost}을(를) 선택하거나 보고서 필터를 조정하세요. 보고서가 일치할 때까지 내보내기를 사용할 수 없습니다.",

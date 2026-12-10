@@ -2,7 +2,7 @@ import {
   formatUnits,
   parseDecimalNumber,
 } from "@/common/lib/beancount/decimal-number";
-import { currencyMinorDigits } from "./format-number";
+import { currencyMinorDigits, fractionDigitsOf } from "./format-number";
 
 // In the cost and price fields, a quotient filled by the ledger's decimal
 // context can have 26–28 places. Keep ordinary written FX and crypto quotes.
@@ -12,6 +12,29 @@ export const DERIVED_FRACTION_DIGITS = 12;
 export function quotientFractionDigits(value: string): number {
   const leadingZeros = /^[+-]?0*\.(0*)[1-9]/.exec(value.trim())?.[1].length;
   return leadingZeros === undefined ? 8 : Math.max(8, leadingZeros + 4);
+}
+
+/**
+ * Bound a quotient in `unit` at {@link quotientFractionDigits}, or at the
+ * places the ledger records `unit` with when that is more, so an amount in a
+ * finely divided unit (an 18-decimal token) keeps every recorded digit while
+ * a division residue in it stays bounded (w5/1579). `recordedPlaces` maps a
+ * unit to the most fraction digits its postings were written with.
+ */
+export function boundAtRecordedPlaces(
+  value: string,
+  unit: string,
+  recordedPlaces?: ReadonlyMap<string, number>,
+): string {
+  const decimal = parseDecimalNumber(value);
+  if (decimal === null) return value;
+  const digits = Math.max(
+    quotientFractionDigits(decimal),
+    recordedPlaces?.get(unit) ?? 0,
+  );
+  return fractionDigitsOf(decimal) > digits
+    ? roundDecimalString(decimal, digits)
+    : value;
 }
 
 /** Round a decimal string half-up to exactly `digits` fractional places. */
@@ -42,9 +65,14 @@ export function roundDecimalString(value: string, digits: number): string {
 /**
  * Bound likely division residues in calculated fields. The API does not tag
  * total-derived prices, so only long plain decimals qualify. Exponent quotes
- * and ordinary recorded amounts retain their source digits.
+ * and ordinary recorded amounts retain their source digits, and a unit the
+ * ledger records past the quotient bound keeps its `recordedPlaces`.
  */
-export function formatDerivedDecimal(value: string, currency: string): string {
+export function formatDerivedDecimal(
+  value: string,
+  currency: string,
+  recordedPlaces?: ReadonlyMap<string, number>,
+): string {
   const fraction = /^[+-]?\d+\.(\d+)$/.exec(value.trim())?.[1];
   if (fraction === undefined || fraction.length <= DERIVED_FRACTION_DIGITS) {
     return value;
@@ -55,5 +83,5 @@ export function formatDerivedDecimal(value: string, currency: string): string {
     if (Number(rounded) !== 0 || Number(value) === 0) return rounded;
   }
   // Preserve a nonzero quote below the smallest denomination (w4/1067).
-  return roundDecimalString(value, quotientFractionDigits(value));
+  return boundAtRecordedPlaces(value, currency, recordedPlaces);
 }

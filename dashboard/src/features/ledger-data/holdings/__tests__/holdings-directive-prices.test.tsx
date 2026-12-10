@@ -30,6 +30,7 @@ import {
   LOTS,
   PRICES,
 } from "./fixtures/w5-1231";
+import { LOTS_1580, PRICES_1580 } from "./fixtures/w5-1580";
 
 vi.unmock("@/common/hooks/use-translations");
 vi.unmock("react-i18next");
@@ -393,5 +394,42 @@ describe("Holdings displays a known zero basis (w5/1432)", () => {
         ],
       ]),
     );
+  });
+});
+
+/**
+ * A value column is shown at the places its amounts are recorded with, never
+ * a price's rate: one `price JPY 0.0066667 USD` read every USD value at seven
+ * decimals, and a no-cost 18-decimal holding's values were cut to eight
+ * places beside its Units (w5/1580).
+ */
+describe("Holdings value columns take their places from amounts (w5/1580)", () => {
+  it("shows USD values at two places, the rate's own digits, and a token's recorded digits", async () => {
+    serveHoldings(
+      new Map([
+        [holdingsPricesStatement, PRICES_1580],
+        [holdingsStatement, LOTS_1580],
+      ]),
+    );
+    await mountView("holdings");
+    const rows = rowsOf(await screen.findByRole("table", { name: "Holdings" }));
+    // account, units, cost, price, book value, market value, gain, acquired
+    expect(rows).toContainEqual([
+      "Assets:Shares",
+      "10.5000 QASHR",
+      "20.0000",
+      "24.1234",
+      "210.00 USD",
+      "253.30 USD",
+      "20.62",
+      "2026-10-01",
+    ]);
+    const token = rows.find(([account]) => account === "Assets:Eth")!;
+    expect(token.slice(0, 2)).toEqual([
+      "Assets:Eth",
+      "1.234567890123456788 QAETHX",
+    ]);
+    expect(token[4]).toBe("1.234567890123456788 QAETHX");
+    expect(token[5]).toBe("1.234567890123456788 QAETHX");
   });
 });

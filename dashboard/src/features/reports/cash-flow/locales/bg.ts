@@ -121,6 +121,12 @@ const bgCashFlow: Record<string, TranslationEntry> = {
     message: "Оперативна дейност",
     description: "Section title for operating cash flows",
   },
+  "page.cashFlow.pricedExchangeDescription": {
+    message:
+      "Паричният поток отчита всяка сума по себестойност, но в {exchanges} пари са разменени в друга валута по цена, затова дейностите не могат да обяснят промяната в паричните средства. Изберете друг период или прегледайте баланса. Експортът е недостъпен, докато отчетът не се равни.",
+    description:
+      "Refusal when the period holds an exchange of cash between currencies at a price; {exchanges} lists each such transaction as its ISO date and its narration in parentheses",
+  },
   "page.cashFlow.reconciliationDescription": {
     message:
       "Избраното преобразуване или филтри не съответстват на записаните парични движения. Опитайте {atCost} или коригирайте филтрите на отчета. Експортът не е достъпен, докато отчетът не бъде съгласуван.",

@@ -116,6 +116,12 @@ const zhCashFlow: Record<string, TranslationEntry> = {
     message: "经营活动",
     description: "Section title for operating cash flows",
   },
+  "page.cashFlow.pricedExchangeDescription": {
+    message:
+      "现金流量表按成本读取每笔金额，但在 {exchanges} 中，现金按价格兑换成了另一种货币，因此各项活动无法解释现金的变动。请选择其他期间，或查看资产负债表。报表核对一致前无法导出。",
+    description:
+      "Refusal when the period holds an exchange of cash between currencies at a price; {exchanges} lists each such transaction as its ISO date and its narration in parentheses",
+  },
   "page.cashFlow.reconciliationDescription": {
     message:
       "所选换算方式或筛选条件与已记录的现金变动不一致。请尝试{atCost}或调整报表筛选条件。报表核对一致之前无法导出。",

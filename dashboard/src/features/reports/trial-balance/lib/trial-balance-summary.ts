@@ -44,6 +44,7 @@ export function computeTrialBalanceReconciliation(
 function printedBalance(
   balance: Record<string, unknown>,
   conversion: string | undefined,
+  recordedPlaces: ReadonlyMap<string, number> | undefined,
 ): Record<string, string> {
   return Object.fromEntries(
     Object.entries(balance)
@@ -53,6 +54,7 @@ function printedBalance(
           String(value),
           currency,
           conversion,
+          recordedPlaces,
         );
         // Use the hierarchy's precision with ungrouped ASCII digits for sums.
         return [
@@ -75,14 +77,17 @@ export function computeTrialBalanceDisplayLines(
   valuation: Record<string, string> | null,
   rounding: Record<string, string> | null,
   conversion?: string,
+  recordedPlaces?: ReadonlyMap<string, number>,
 ): { valuation: Record<string, string>; rounding: Record<string, string> } {
   // The server withholds the lines for units, incomplete conversion or ledger errors.
   if (valuation === null) return { valuation: {}, rounding: rounding ?? {} };
 
-  const shownValuation = printedBalance(valuation, conversion);
-  const shownRounding = printedBalance(rounding ?? {}, conversion);
+  const printed = (balance: Record<string, unknown>) =>
+    printedBalance(balance, conversion, recordedPlaces);
+  const shownValuation = printed(valuation);
+  const shownRounding = printed(rounding ?? {});
   const rootTotals = sumBalanceRecords(
-    roots.map((root) => printedBalance(rootBalance(root), conversion)),
+    roots.map((root) => printed(rootBalance(root))),
   );
   const totalsWithRounding = sumBalanceRecords([rootTotals, shownRounding]);
   const difference = computeTrialBalanceReconciliation(

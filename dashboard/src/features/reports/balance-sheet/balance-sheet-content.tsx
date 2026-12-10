@@ -23,6 +23,7 @@ import { IntervalSelect } from "@/common/components/interval-select";
 import { ConversionSelect } from "@/common/components/conversion-select";
 import { ResponsiveTabTriggerList } from "@/common/components/responsive-tab-trigger-list";
 import { useTranslations } from "@/common/hooks/use-translations";
+import { useRecordedPlaces } from "@/features/reports/components/recorded-places-context";
 import { cn } from "@/common/lib/utils/utils";
 import { filterAccountHierarchy, type AccountCloseDates } from "./utils";
 import type { LedgerSearchParams } from "@/common/providers/ledger-search-params-provider/context";
@@ -180,6 +181,8 @@ export function BalanceSheetContent({
       },
     [balanceSheetData, hierarchyFilterOptions],
   );
+  // The page reads them; the export never refetches.
+  const recordedPlaces = useRecordedPlaces();
   const exportDocument =
     balanceSheetData &&
     hierarchies &&
@@ -190,6 +193,7 @@ export function BalanceSheetContent({
       ledgerName: ledgerDisplayName,
       primaryCurrency,
       conversion,
+      recordedPlaces,
       interval: timeInterval,
       filters,
       reportDates: [

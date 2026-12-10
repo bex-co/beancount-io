@@ -123,6 +123,12 @@ const esCashFlow: Record<string, TranslationEntry> = {
     message: "Actividades operativas",
     description: "Section title for operating cash flows",
   },
+  "page.cashFlow.pricedExchangeDescription": {
+    message:
+      "El flujo de caja lee cada importe al coste, pero en {exchanges} se cambió efectivo por otra moneda a un precio, así que las actividades no pueden explicar la variación del efectivo. Elige otro periodo o consulta el balance general. La exportación no estará disponible hasta que el estado cuadre.",
+    description:
+      "Refusal when the period holds an exchange of cash between currencies at a price; {exchanges} lists each such transaction as its ISO date and its narration in parentheses",
+  },
   "page.cashFlow.reconciliationDescription": {
     message:
       "La conversión o los filtros seleccionados no concuerdan con los movimientos de caja registrados. Prueba {atCost} o ajusta los filtros del informe. La exportación no está disponible hasta que el informe se concilie.",

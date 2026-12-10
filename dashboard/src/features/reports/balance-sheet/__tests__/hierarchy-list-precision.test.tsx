@@ -7,11 +7,19 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HierarchyList, type HierarchyListNode } from "../hierarchy-list";
+import { RecordedPlacesProvider } from "../../components/recorded-places";
 
 const ledger = vi.hoisted(() => ({ renderCommas: true }));
 
+// The page's recorded places read answers `recorded.rows` (w5/1579).
+const recorded = vi.hoisted(() => ({ rows: [] as unknown[][] }));
 vi.mock("@apollo/client/react", () => ({
-  useQuery: () => ({ data: { getLedgerAccounts: [] } }),
+  useQuery: () => ({
+    data: {
+      getLedgerAccounts: [],
+      queryShell: { table: { rows: recorded.rows } },
+    },
+  }),
 }));
 
 vi.mock("@/common/hooks/use-ledger", () => ({
@@ -201,4 +209,38 @@ describe("HierarchyList quantity precision", () => {
     expect(within(total).getByText("68,033.00")).toBeInTheDocument();
     expect(within(total).getByText("4.00995")).toBeInTheDocument();
   });
+
+  it.each([
+    [
+      "an 18-decimal token",
+      18,
+      ["1.234567890123456788", "-"],
+      ["0.028639369586725218", "-"],
+    ],
+    // Recorded at 8 places, as w5/1507's BTC: the quotient bound holds.
+    ["BTC", new Map([["QAETHX", 8]]), ["1.23456789", "-"], ["0.02863937", "-"]],
+  ] as const)(
+    "shows a conversion to %s at no fewer places than the ledger records it with (w5/1579)",
+    (_, places, held, converted) => {
+      recorded.rows = [["QAETHX", places]];
+      render(
+        <RecordedPlacesProvider ledgerId="qa/crypto" conversion="QAETHX">
+          <HierarchyList
+            primaryCurrency="QAETHX"
+            conversion="QAETHX"
+            data={[
+              // Recorded in QAETHX: nothing to convert.
+              node("Assets:Eth", { QAETHX: "1.234567890123456788" }),
+              // 99.00 USD at 3456.78 USD per QAETHX.
+              node("Assets:Usd", {
+                QAETHX: "0.02863936958672521827597475112",
+              }),
+            ]}
+          />
+        </RecordedPlacesProvider>,
+      );
+      expect(amounts("Assets:Eth")).toEqual(held);
+      expect(amounts("Assets:Usd")).toEqual(converted);
+    },
+  );
 });

@@ -23,11 +23,8 @@ import {
   parseDecimalNumber,
   sumDecimalNumbers,
 } from "@/common/lib/beancount/decimal-number";
-import {
-  DERIVED_FRACTION_DIGITS,
-  formatDerivedDecimal,
-} from "@/common/lib/format/format-derived-decimal";
-import { fractionDigitsOf } from "@/common/lib/format/format-number";
+import { formatDerivedDecimal } from "@/common/lib/format/format-derived-decimal";
+import { recordedPlacesOf } from "@/common/lib/beancount/recorded-places";
 
 /** A decimal as signed units of `10^-scale`. */
 type Decimal = { units: bigint; scale: number };
@@ -306,7 +303,11 @@ export interface HoldingsTable {
 export interface ValuedHoldings extends HoldingsTable {
   /** `<commodity>→<cost currency>` for each held lot with no quote, sorted. */
   missingPrices: string[];
-  /** Widest recorded scale per currency in the inputs to the statement. */
+  /**
+   * The most places each held unit's postings were written with, which the
+   * value columns are shown at; never a price's or a cost's per-unit rate
+   * (w5/1580).
+   */
   recordedPlaces?: ReadonlyMap<string, number>;
 }
 
@@ -316,12 +317,7 @@ export type HoldingsValuation = (
 ) => ValuedHoldings;
 
 /** The statements' helper columns, read here and not shown. */
-const HELPER_COLUMNS = new Set([
-  "currency",
-  "cost_currency",
-  "unit_places",
-  "cost_places",
-]);
+const HELPER_COLUMNS = new Set(["currency", "cost_currency", "unit_places"]);
 
 const textCell = (cell: unknown) => (typeof cell === "string" ? cell : "");
 
@@ -353,46 +349,24 @@ function holdingsValuation(options: {
 
   return ({ headers, rows }, prices) => {
     const at = (name: string) => headers.indexOf(name);
-    const [
-      unitsAt,
-      bookAt,
-      currencyAt,
-      heldAt,
-      unitPlacesAt,
-      costPlacesAt,
-      costAt,
-    ] = [
+    const [unitsAt, bookAt, currencyAt, heldAt, unitPlacesAt, costAt] = [
       at("units"),
       at("book_value"),
       at("currency"),
       at("cost_currency"),
       at("unit_places"),
-      at("cost_places"),
       at("cost"),
     ];
     const quoteOf = directivePrices(prices);
     const missing = new Set<string>();
-    const recordedPlaces = new Map<string, number>();
-    const recordPlaces = (currency: string, places: number) => {
-      if (currency !== "" && Number.isInteger(places) && places > 0) {
-        recordedPlaces.set(
-          currency,
-          Math.max(recordedPlaces.get(currency) ?? 0, places),
-        );
-      }
-    };
-    for (const [, , rate, quote] of prices) {
-      const places = fractionDigitsOf(textCell(rate));
-      if (places <= DERIVED_FRACTION_DIGITS)
-        recordPlaces(textCell(quote), places);
-    }
+    const recordedPlaces = recordedPlacesOf(
+      rows.map((row) => [row[currencyAt], row[unitPlacesAt]]),
+    );
     const lots = rows.map((row) => {
       const units = moneyOf(row[unitsAt]);
       const book = moneyOf(row[bookAt]);
       const commodity = textCell(row[currencyAt]);
       const heldIn = textCell(row[heldAt]);
-      recordPlaces(commodity, Number(row[unitPlacesAt]));
-      recordPlaces(heldIn, Number(row[costPlacesAt]));
       const cells = row.flatMap((cell, index) => {
         if (HELPER_COLUMNS.has(headers[index]!)) return [];
         if (index === bookAt) return [displayedBookValue(cell, units, heldIn)];

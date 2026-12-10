@@ -6,6 +6,7 @@ import {
   getCustomStatementUnits,
   getStatementUnits,
   isLikelyPlaceholderStatementIdentity,
+  type StatementExportContext,
   type StatementExportDocument,
   type StatementRow,
 } from "./model";
@@ -46,6 +47,23 @@ function escapeMarkdown(value: string): string {
     .replace(/\r?\n/g, "<br>");
 }
 
+/** An amount at the statement's precision: a named conversion keeps the unit's recorded digits. */
+function amountText(
+  amount: { displayAmount: string; unit: string },
+  locale: string,
+  { conversion, recordedPlaces }: StatementExportContext,
+): string {
+  return escapeMarkdown(
+    formatStatementAmount(
+      amount.displayAmount,
+      locale,
+      amount.unit,
+      conversion,
+      recordedPlaces,
+    ),
+  );
+}
+
 export { formatStatementAmount as formatMarkdownAmount } from "./amount";
 
 function conversionLabel(
@@ -82,7 +100,7 @@ function periodSummary(
 function rowLines(
   row: StatementRow,
   locale: string,
-  conversion: string,
+  context: StatementExportContext,
   displayLabel: string = row.accountPath,
 ): string[] {
   const account = escapeMarkdown(displayLabel);
@@ -92,16 +110,7 @@ function rowLines(
   const amounts = row.amounts.length > 0 ? row.amounts : [null];
   return amounts.map((amount) => {
     const unit = amount ? escapeMarkdown(amount.unit) : "—";
-    const value = amount
-      ? escapeMarkdown(
-          formatStatementAmount(
-            amount.displayAmount,
-            locale,
-            amount.unit,
-            conversion,
-          ),
-        )
-      : "—";
+    const value = amount ? amountText(amount, locale, context) : "—";
     return emphasize
       ? `| **${account}** | **${unit}** | **${value}** |`
       : `| ${account} | ${unit} | ${value} |`;
@@ -145,14 +154,7 @@ function balanceSheetSummaryLines(
     item.amounts.map((amount) => {
       const label = escapeMarkdown(balanceSheetSummaryLabel(item.key, t));
       const unit = escapeMarkdown(amount.unit);
-      const value = escapeMarkdown(
-        formatStatementAmount(
-          amount.displayAmount,
-          locale,
-          amount.unit,
-          document.context.conversion,
-        ),
-      );
+      const value = amountText(amount, locale, document.context);
       return `| **${label}** | **${unit}** | **${value}** |`;
     }),
   );
@@ -180,14 +182,7 @@ function summaryLines(
         summaryLabel(item.key, amount.displayAmount, t),
       );
       const unit = escapeMarkdown(amount.unit);
-      const value = escapeMarkdown(
-        formatStatementAmount(
-          amount.displayAmount,
-          locale,
-          amount.unit,
-          document.context.conversion,
-        ),
-      );
+      const value = amountText(amount, locale, document.context);
       return `| **${label}** | **${unit}** | **${value}** |`;
     }),
   );
@@ -205,16 +200,7 @@ function cashFlowSummaryLines(
     getCashFlowSummaryAmounts(document, item.row).map((amount) => {
       const label = escapeMarkdown(cashFlowSummaryLabel(item.key, t));
       const unit = amount ? escapeMarkdown(amount.unit) : "—";
-      const value = amount
-        ? escapeMarkdown(
-            formatStatementAmount(
-              amount.displayAmount,
-              locale,
-              amount.unit,
-              document.context.conversion,
-            ),
-          )
-        : "—";
+      const value = amount ? amountText(amount, locale, document.context) : "—";
       return `| **${label}** | **${unit}** | **${value}** |`;
     }),
   );
@@ -225,7 +211,8 @@ export function statementToMarkdown(
   options: MarkdownOptions,
 ): string {
   const { locale, t } = options;
-  const { conversion, reportingPeriod: period } = document.context;
+  const { context } = document;
+  const period = context.reportingPeriod;
   const units = getStatementUnits(document);
   const customUnits = getCustomStatementUnits(document);
   const presentationCurrency = getStatementPresentationCurrency(document);
@@ -366,7 +353,7 @@ export function statementToMarkdown(
       );
       supportingSections.forEach((section) => {
         const rows = section.rows.flatMap((row) =>
-          rowLines(row, locale, conversion),
+          rowLines(row, locale, context),
         );
         lines.push(
           "",
@@ -399,7 +386,7 @@ export function statementToMarkdown(
       );
       supportingSections.forEach((section) => {
         const rows = section.rows.flatMap((row) =>
-          rowLines(row, locale, conversion),
+          rowLines(row, locale, context),
         );
         lines.push(
           "",
@@ -435,7 +422,7 @@ export function statementToMarkdown(
           rowLines(
             row,
             locale,
-            conversion,
+            context,
             balanceSheetDetailLabel(section.key, row, t),
           ),
         );

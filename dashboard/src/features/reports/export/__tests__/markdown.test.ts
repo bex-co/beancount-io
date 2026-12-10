@@ -390,6 +390,29 @@ describe("statement Markdown row set", () => {
 });
 
 describe("statement Markdown", () => {
+  it("prints a named unit at the places the ledger records it with (w5/1579)", () => {
+    const held = "1.234567890123456788";
+    const document = balanceSheetFixture({
+      assets: held,
+      liabilities: "0",
+      equity: "0.02863936958672521827597475112",
+    });
+    document.context.conversion = "QAETHX" as never;
+    document.context.recordedPlaces = new Map([["QAETHX", 18]]);
+    for (const section of document.sections) {
+      for (const row of section.rows) {
+        for (const amount of row.amounts) amount.unit = "QAETHX";
+      }
+    }
+    const markdown = statementToMarkdown(document, { locale: "en-US", t });
+    expect(markdown).toContain(
+      "| **Total Assets** | **QAETHX** | **1.234567890123456788** |",
+    );
+    expect(markdown).toContain(
+      "| **Total Equity** | **QAETHX** | **0.028639369586725218** |",
+    );
+  });
+
   it("bounds named BTC conversions in summaries and details without rounding the CSV", () => {
     const assets = "3.022333333333333333333333333";
     const equity = "2.521666666666666666666666667";

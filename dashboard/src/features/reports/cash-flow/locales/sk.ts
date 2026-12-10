@@ -120,6 +120,12 @@ const skCashFlow: Record<string, TranslationEntry> = {
     message: "Prevádzková činnosť",
     description: "Section title for operating cash flows",
   },
+  "page.cashFlow.pricedExchangeDescription": {
+    message:
+      "Výkaz peňažných tokov číta každú sumu v obstarávacej cene, ale v {exchanges} sa peniaze zamenili za inú menu za cenu, takže činnosti nevysvetľujú zmenu peňažných prostriedkov. Vyberte iné obdobie alebo si pozrite súvahu. Export nie je dostupný, kým sa výkaz nezhoduje.",
+    description:
+      "Refusal when the period holds an exchange of cash between currencies at a price; {exchanges} lists each such transaction as its ISO date and its narration in parentheses",
+  },
   "page.cashFlow.reconciliationDescription": {
     message:
       "Zvolený prepočet alebo filtre nezodpovedajú zaznamenaným pohybom peňažných prostriedkov. Skúste {atCost} alebo upravte filtre výkazu. Export nie je dostupný, kým sa výkaz nezosúladí.",

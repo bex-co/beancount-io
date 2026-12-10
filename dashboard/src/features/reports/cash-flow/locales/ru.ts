@@ -123,6 +123,12 @@ const ruCashFlow: Record<string, TranslationEntry> = {
     message: "Операционная деятельность",
     description: "Section title for operating cash flows",
   },
+  "page.cashFlow.pricedExchangeDescription": {
+    message:
+      "Движение денежных средств учитывает каждую сумму по себестоимости, но в {exchanges} деньги обменяны на другую валюту по цене, поэтому виды деятельности не объясняют изменение денежных средств. Выберите другой период или посмотрите бухгалтерский баланс. Экспорт недоступен, пока отчёт не сойдётся.",
+    description:
+      "Refusal when the period holds an exchange of cash between currencies at a price; {exchanges} lists each such transaction as its ISO date and its narration in parentheses",
+  },
   "page.cashFlow.reconciliationDescription": {
     message:
       "Выбранный способ пересчёта или фильтры не соответствуют записанным движениям денежных средств. Попробуйте {atCost} или измените фильтры отчёта. Экспорт недоступен, пока отчёт не будет согласован.",

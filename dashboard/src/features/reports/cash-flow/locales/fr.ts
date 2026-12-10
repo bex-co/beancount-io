@@ -122,6 +122,12 @@ const frCashFlow: Record<string, TranslationEntry> = {
     message: "Activités opérationnelles",
     description: "Section title for operating cash flows",
   },
+  "page.cashFlow.pricedExchangeDescription": {
+    message:
+      "Le flux de trésorerie lit chaque montant au coût, mais dans {exchanges}, de la trésorerie a été changée contre une autre devise à un cours, donc les activités ne peuvent pas expliquer la variation de trésorerie. Choisissez une autre période ou consultez le bilan. L'export reste indisponible tant que l'état ne concorde pas.",
+    description:
+      "Refusal when the period holds an exchange of cash between currencies at a price; {exchanges} lists each such transaction as its ISO date and its narration in parentheses",
+  },
   "page.cashFlow.reconciliationDescription": {
     message:
       "La conversion ou les filtres sélectionnés ne correspondent pas aux mouvements de trésorerie enregistrés. Essayez {atCost} ou ajustez les filtres du rapport. L'exportation reste indisponible tant que le rapport ne concorde pas.",

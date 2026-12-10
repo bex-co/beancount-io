@@ -1,4 +1,5 @@
 import { useId, useMemo, useState, type ReactNode } from "react";
+import { useRecordedPlaces } from "@/features/reports/components/recorded-places-context";
 import { ClientOnly } from "@tanstack/react-router";
 import { DollarSign, Layers } from "lucide-react";
 import { DocLink } from "@/common/components/doc-link";
@@ -195,6 +196,8 @@ export function CashFlowContent({
   const { chartsVisible, toggleChartsVisible, chartsSectionId } =
     useChartsVisibility("cashFlow");
 
+  // The page reads them; the export never refetches.
+  const recordedPlaces = useRecordedPlaces();
   const exportDocument =
     statement &&
     buildCashFlowDocument({
@@ -204,6 +207,7 @@ export function CashFlowContent({
       ledgerName: ledgerDisplayName,
       primaryCurrency,
       conversion,
+      recordedPlaces,
       interval: timeInterval,
       filters,
       reportDates: statement.intervals.map((point) => point.date),

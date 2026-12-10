@@ -122,6 +122,12 @@ const ukCashFlow: Record<string, TranslationEntry> = {
     message: "Операційна діяльність",
     description: "Section title for operating cash flows",
   },
+  "page.cashFlow.pricedExchangeDescription": {
+    message:
+      "Рух грошових коштів враховує кожну суму за собівартістю, але в {exchanges} гроші обміняно на іншу валюту за ціною, тому види діяльності не пояснюють зміну грошових коштів. Виберіть інший період або перегляньте балансовий звіт. Експорт недоступний, доки звіт не збігатиметься.",
+    description:
+      "Refusal when the period holds an exchange of cash between currencies at a price; {exchanges} lists each such transaction as its ISO date and its narration in parentheses",
+  },
   "page.cashFlow.reconciliationDescription": {
     message:
       "Вибраний спосіб перерахунку або фільтри не відповідають записаним рухам грошових коштів. Спробуйте {atCost} або змініть фільтри звіту. Експорт недоступний, доки звіт не буде узгоджено.",

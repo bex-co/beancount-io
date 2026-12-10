@@ -119,6 +119,12 @@ const jaCashFlow: Record<string, TranslationEntry> = {
     message: "営業活動",
     description: "Section title for operating cash flows",
   },
+  "page.cashFlow.pricedExchangeDescription": {
+    message:
+      "キャッシュフロー計算書はすべての金額を取得原価で読み取りますが、{exchanges} では現金が価格で別の通貨に交換されているため、活動では現金の増減を説明できません。別の期間を選択するか、貸借対照表を確認してください。一致するまでエクスポートは利用できません。",
+    description:
+      "Refusal when the period holds an exchange of cash between currencies at a price; {exchanges} lists each such transaction as its ISO date and its narration in parentheses",
+  },
   "page.cashFlow.reconciliationDescription": {
     message:
       "選択した換算方法またはフィルターでは、記録された現金の増減と一致しません。{atCost}を試すか、レポートのフィルターを調整してください。レポートの整合性が確認できるまで、エクスポートは利用できません。",

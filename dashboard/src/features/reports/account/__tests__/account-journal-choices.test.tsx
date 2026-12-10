@@ -29,6 +29,8 @@ vi.mock("@apollo/client/react", () => ({
     if (document?.__directivesQuery) {
       return { data: { getLedgerAccountDirectives: [] } };
     }
+    // The recorded places a named conversion reads (w5/1579).
+    if (document?.__recordedPlacesQuery) return { data: undefined };
     journalReads.push(options?.variables?.query ?? {});
     return {
       data: {
@@ -50,6 +52,7 @@ vi.mock("@/graphql/definitions", async (importOriginal) => {
     ...actual,
     GetLedgerAccountReportDocument: { __reportQuery: true },
     GetLedgerAccountDirectivesDocument: { __directivesQuery: true },
+    QueryShellDocument: { __recordedPlacesQuery: true },
   };
 });
 

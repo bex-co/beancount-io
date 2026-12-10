@@ -119,6 +119,12 @@ const enCashFlow: Record<string, TranslationEntry> = {
     message: "Operating Activities",
     description: "Section title for operating cash flows",
   },
+  "page.cashFlow.pricedExchangeDescription": {
+    message:
+      "Cash Flow reads every amount at cost, but {exchanges} exchanged cash for another currency at a price, so the activities cannot explain the change in cash. Choose another period, or read the Balance Sheet. Export is unavailable until the statement reconciles.",
+    description:
+      "Refusal when the period holds an exchange of cash between currencies at a price; {exchanges} lists each such transaction as its ISO date and its narration in parentheses",
+  },
   "page.cashFlow.reconciliationDescription": {
     message:
       "The selected conversion or filters do not reconcile with recorded cash movements. Try {atCost} or adjust the report filters. Export is unavailable until the statement reconciles.",

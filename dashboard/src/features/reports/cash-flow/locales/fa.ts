@@ -120,6 +120,12 @@ const faCashFlow: Record<string, TranslationEntry> = {
     message: "فعالیت‌های عملیاتی",
     description: "Section title for operating cash flows",
   },
+  "page.cashFlow.pricedExchangeDescription": {
+    message:
+      "جریان نقدینگی هر مبلغ را به بهای تمام‌شده می‌خواند، اما در {exchanges} وجه نقد با یک نرخ به ارز دیگری تبدیل شده است، پس فعالیت‌ها نمی‌توانند تغییر وجه نقد را توضیح دهند. دوره دیگری را انتخاب کنید یا ترازنامه را ببینید. تا تطبیق صورت، خروجی گرفتن ممکن نیست.",
+    description:
+      "Refusal when the period holds an exchange of cash between currencies at a price; {exchanges} lists each such transaction as its ISO date and its narration in parentheses",
+  },
   "page.cashFlow.reconciliationDescription": {
     message:
       "تبدیل یا فیلترهای انتخاب‌شده با گردش نقدی ثبت‌شده مطابقت ندارند. {atCost} را امتحان کنید یا فیلترهای گزارش را تغییر دهید. تا زمانی که گزارش تطبیق داده نشود، خروجی گرفتن امکان‌پذیر نیست.",
