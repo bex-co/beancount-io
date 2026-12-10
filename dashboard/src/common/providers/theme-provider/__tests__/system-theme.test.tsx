@@ -348,6 +348,87 @@ describe("ThemeProvider on page load", () => {
       expect(media.forcedListenerCount()).toBe(0);
     },
   );
+
+  it("keeps the current theme in step with other tabs' local storage", async () => {
+    await loadPage({ systemDark: false, saved: "light" });
+
+    await act(async () => {
+      localStorage.setItem(THEME_STORAGE_KEY, "dark");
+      window.dispatchEvent(
+        new StorageEvent("storage", {
+          key: THEME_STORAGE_KEY,
+          newValue: "dark",
+        }),
+      );
+    });
+    expect(screen.getByTestId("pref")).toHaveTextContent("dark");
+    expect(screen.getByTestId("resolved")).toHaveTextContent("dark");
+    expect(document.documentElement).toHaveClass("dark");
+
+    await act(async () => {
+      localStorage.setItem(THEME_STORAGE_KEY, "light");
+      window.dispatchEvent(new StorageEvent("storage", { key: "another-key" }));
+      window.dispatchEvent(
+        new StorageEvent("storage", {
+          key: THEME_STORAGE_KEY,
+          newValue: "light",
+          storageArea: sessionStorage,
+        }),
+      );
+    });
+    expect(screen.getByTestId("pref")).toHaveTextContent("dark");
+
+    await act(async () => {
+      window.dispatchEvent(
+        new StorageEvent("storage", {
+          key: THEME_STORAGE_KEY,
+          newValue: "dark",
+        }),
+      );
+    });
+    expect(screen.getByTestId("pref")).toHaveTextContent("light");
+  });
+
+  it.each(["removed", "invalid", "cleared"] as const)(
+    "restores the default theme when storage is %s",
+    async (change) => {
+      await loadPage({ systemDark: false, saved: "dark" });
+
+      await act(async () => {
+        const value = change === "invalid" ? "invalid" : null;
+        if (value) localStorage.setItem(THEME_STORAGE_KEY, value);
+        else localStorage.removeItem(THEME_STORAGE_KEY);
+        window.dispatchEvent(
+          new StorageEvent("storage", {
+            key: change === "cleared" ? null : THEME_STORAGE_KEY,
+            newValue: value,
+          }),
+        );
+      });
+      expect(screen.getByTestId("pref")).toHaveTextContent("system");
+      expect(document.documentElement).toHaveClass("light");
+      expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe(
+        change === "invalid" ? "invalid" : null,
+      );
+    },
+  );
+
+  it("keeps a theme from the URL when another tab writes a preference", async () => {
+    await loadPage({ systemDark: true, query: "/?theme=light" });
+
+    await act(async () => {
+      localStorage.setItem(THEME_STORAGE_KEY, "dark");
+      window.dispatchEvent(
+        new StorageEvent("storage", {
+          key: THEME_STORAGE_KEY,
+          newValue: "dark",
+        }),
+      );
+    });
+    expect(screen.getByTestId("pref")).toHaveTextContent("light");
+    expect(document.documentElement).toHaveClass("light");
+    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe("dark");
+  });
 });
 
 // Chrome blocking site data, or third-party cookies inside an embed's iframe,

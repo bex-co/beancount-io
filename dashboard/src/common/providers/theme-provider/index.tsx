@@ -85,6 +85,22 @@ export function ThemeProvider({
     setIsHydrated(true);
   }, [storageKey]);
 
+  useEffect(() => {
+    const syncTheme = (event: StorageEvent) => {
+      if (event.key !== storageKey && event.key !== null) return;
+      if (getThemeFromQuery()) return;
+      try {
+        if (event.storageArea && event.storageArea !== localStorage) return;
+      } catch {
+        return;
+      }
+      // Read the latest value in case another tab made a more recent choice.
+      setTheme(getThemeFromStorage(storageKey) ?? defaultTheme);
+    };
+    window.addEventListener("storage", syncTheme);
+    return () => window.removeEventListener("storage", syncTheme);
+  }, [defaultTheme, storageKey]);
+
   // Track the system palette for the System preference and forced colors.
   useEffect(() => {
     if (!isHydrated) return;
