@@ -14,6 +14,7 @@ const GATES: Record<string, RegExp> = {
   "aria-selected:forced-selected": /\[aria-selected="true"\]/,
   "data-[selected=true]:forced-selected": /\[data-selected="true"\]/,
   "data-[state=active]:forced-selected": /\[data-state="active"\]/,
+  "data-[active=true]:forced-selected": /\[data-active="true"\]/,
   "data-[selected-single=true]:forced-selected":
     /\[data-selected-single="true"\]/,
   "has-[:checked]:forced-selected": /:has\(\*:is\(:checked\)\)/,

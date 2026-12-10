@@ -144,6 +144,33 @@ describe("SidebarMenuAction target size (w0/015)", () => {
   });
 });
 
+it("marks the current top-level and nested sidebar destinations in forced colors", () => {
+  render(
+    <SidebarProvider>
+      <SidebarMenuButton asChild isActive>
+        <a href="/journal" aria-current="page">
+          Journal
+        </a>
+      </SidebarMenuButton>
+      <SidebarMenuSubButton isActive href="/balance-sheet" aria-current="page">
+        Balance Sheet
+      </SidebarMenuSubButton>
+      <SidebarMenuSubButton href="/income-statement">
+        Income Statement
+      </SidebarMenuSubButton>
+    </SidebarProvider>,
+  );
+
+  for (const name of ["Journal", "Balance Sheet"]) {
+    const current = screen.getByRole("link", { name, current: "page" });
+    expect(current).toHaveAttribute("data-active", "true");
+    expect(current).toHaveClass("data-[active=true]:forced-selected");
+  }
+  expect(
+    screen.getByRole("link", { name: "Income Statement" }),
+  ).toHaveAttribute("data-active", "false");
+});
+
 it("places sidebar controls, reserved padding and submenu guides on logical sides (w5/1545)", async () => {
   const { container } = render(
     <SidebarProvider>
