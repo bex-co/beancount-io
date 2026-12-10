@@ -282,9 +282,11 @@ export enum BookingMethod {
   StrictWithSize = 'STRICT_WITH_SIZE'
 }
 
-/** Budget recurrence interval */
+/** Budget recurrence uses daily, weekly, monthly, quarterly or yearly. A fiscal-year-end other than 12-31 also permits fiscal_year, and fiscal_quarter when the fiscal year starts on the first of a month. */
 export enum BudgetInterval {
   Daily = 'DAILY',
+  FiscalQuarter = 'FISCAL_QUARTER',
+  FiscalYear = 'FISCAL_YEAR',
   Monthly = 'MONTHLY',
   Quarterly = 'QUARTERLY',
   Weekly = 'WEEKLY',

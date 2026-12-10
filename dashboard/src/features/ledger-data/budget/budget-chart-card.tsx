@@ -46,10 +46,10 @@ import { AddBudgetDialog } from "./add-budget-dialog";
 import { BudgetHistoryTable } from "./budget-history-table";
 import {
   BUDGET_INTERVAL_LABEL_KEYS,
+  BUDGET_INTERVAL_VALUES,
   type BudgetAccountSpan,
   budgetPeriodInProgress,
   budgetPeriodName,
-  calendarBudgetInterval,
   parseBudgetAmount,
 } from "./budget-utils";
 import { useBudgetSnapshot, varianceTone } from "./budget-snapshot";
@@ -114,7 +114,6 @@ export function BudgetChartCard({
   const { t, i18n } = useTranslations();
   const { language } = i18n;
   const isDark = useIsDarkTheme();
-  const currentInterval = calendarBudgetInterval(group.interval);
 
   const {
     loading,
@@ -402,7 +401,9 @@ export function BudgetChartCard({
                 ledgerId={ledgerId}
                 lockedAccount={group.account}
                 lockedCurrency={group.currency}
-                defaultInterval={currentInterval}
+                defaultInterval={
+                  chartInterval ? BUDGET_INTERVAL_VALUES[chartInterval] : ""
+                }
                 defaultAmount={absDecimalNumber(
                   parseBudgetAmount(group.amount).exact,
                 )}

@@ -59,7 +59,15 @@ import { DatePicker } from "@/common/components/ui/date-picker";
 import { todayIsoDate } from "@/common/components/ui/date-picker-utils";
 import { isCurrencyToken } from "@/common/lib/beancount/currency-token";
 import { useLedger } from "@/common/hooks/use-ledger";
-import { budgetAmountForAccount, isUnderAccountRoot } from "./budget-utils";
+import { useFiscalYearEnd } from "@/common/hooks/use-fiscal-year-end";
+import { availableChartIntervals } from "@/common/lib/fava-options/fiscal-year";
+import type { ChartInterval } from "@/common/types/chart";
+import {
+  BUDGET_INTERVAL_LABEL_KEYS,
+  BUDGET_INTERVAL_VALUES,
+  budgetAmountForAccount,
+  isUnderAccountRoot,
+} from "./budget-utils";
 import {
   exceedsLedgerDigits,
   parseDecimalNumber,
@@ -71,7 +79,7 @@ const createBudgetSchema = (t: (key: string) => string) =>
   z.object({
     date: z.iso.date(),
     account: z.string().min(1, t("page.budget.budgetAccountRequired")),
-    interval: z.nativeEnum(BudgetInterval),
+    interval: z.union([z.nativeEnum(BudgetInterval), z.literal("")]),
     number: amountText()
       .min(1, t("page.budget.budgetAmountRequired"))
       // Refused here, not by the ledger after sending: "1,2,3" used to go
@@ -114,7 +122,7 @@ interface AddBudgetDialogProps {
   lockedAccount?: string;
   lockedInterval?: BudgetInterval;
   lockedCurrency?: string;
-  defaultInterval?: BudgetInterval;
+  defaultInterval?: BudgetInterval | "";
   defaultCurrency?: string;
   accountCurrencies?: ReadonlyMap<string, string>;
   accountCurrencyLoading?: boolean;
@@ -149,17 +157,19 @@ export function AddBudgetDialog({
   const formatError = useErrorMessage();
   // The ledger's own income root: a renamed one ("Revenue") counts too.
   const incomeRoot = useLedger().ledgerData.options.nameIncome;
+  const fiscalYearEnd = useFiscalYearEnd();
   const schema = useMemo(() => createBudgetSchema(t), [t]);
-  const intervalLabels: Record<BudgetInterval, string> = useMemo(
-    () => ({
-      [BudgetInterval.Daily]: t("page.budget.budgetIntervalDaily"),
-      [BudgetInterval.Weekly]: t("page.budget.budgetIntervalWeekly"),
-      [BudgetInterval.Monthly]: t("page.budget.budgetIntervalMonthly"),
-      [BudgetInterval.Quarterly]: t("page.budget.budgetIntervalQuarterly"),
-      [BudgetInterval.Yearly]: t("page.budget.budgetIntervalYearly"),
-    }),
-    [t],
-  );
+  const availableIntervals = availableChartIntervals(fiscalYearEnd);
+  const intervalOptions = (
+    Object.keys(BUDGET_INTERVAL_VALUES) as ChartInterval[]
+  )
+    .filter((interval) => availableIntervals.includes(interval))
+    .map((interval) => ({
+      value: BUDGET_INTERVAL_VALUES[interval],
+      label: t(BUDGET_INTERVAL_LABEL_KEYS[interval]),
+    }));
+  const canUseInterval = (value: BudgetInterval | "") =>
+    intervalOptions.some((option) => option.value === value);
   const refreshAfterWrite = useLedgerWriteRefresh();
   const [addEntryBudget] = useMutation(BulkEntriesDocument);
   const entryWrite = useEntryWrite();
@@ -179,6 +189,7 @@ export function AddBudgetDialog({
     mode: "onChange",
   });
   const account = form.watch("account").trim();
+  const interval = form.watch("interval");
   const useAccountDefault = lockedCurrency === undefined && !currencyWasEdited;
   const waitingForCurrency =
     useAccountDefault && !!account && accountCurrencyLoading;
@@ -209,7 +220,13 @@ export function AddBudgetDialog({
   }, [open]);
 
   const onSubmit = async (data: FormData) => {
-    if (waitingForCurrency) return;
+    const { interval: selectedInterval } = data;
+    if (
+      waitingForCurrency ||
+      selectedInterval === "" ||
+      !canUseInterval(selectedInterval)
+    )
+      return;
     setError(null);
     const submittedFrom = opening.current;
     try {
@@ -223,7 +240,7 @@ export function AddBudgetDialog({
                 budget: {
                   date: data.date,
                   account: data.account,
-                  interval: data.interval,
+                  interval: selectedInterval,
                   amount: {
                     number: budgetAmountForAccount(
                       data.number,
@@ -412,15 +429,11 @@ export function AddBudgetDialog({
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
-                        {/* Shortest to longest, as in the page's interval
-                          filter; the generated enum is alphabetical. */}
-                        {(Object.keys(intervalLabels) as BudgetInterval[]).map(
-                          (interval) => (
-                            <SelectItem key={interval} value={interval}>
-                              {intervalLabels[interval]}
-                            </SelectItem>
-                          ),
-                        )}
+                        {intervalOptions.map(({ value, label }) => (
+                          <SelectItem key={value} value={value}>
+                            {label}
+                          </SelectItem>
+                        ))}
                       </SelectContent>
                     </Select>
                     <FormMessage />
@@ -486,7 +499,11 @@ export function AddBudgetDialog({
                 </Button>
                 <Button
                   type="submit"
-                  disabled={!form.formState.isValid || waitingForCurrency}
+                  disabled={
+                    !form.formState.isValid ||
+                    waitingForCurrency ||
+                    !canUseInterval(interval)
+                  }
                   loading={pending || waitingForCurrency}
                   className="disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100 disabled:shadow-none pointer-coarse:h-11"
                 >

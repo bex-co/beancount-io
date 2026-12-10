@@ -7,6 +7,7 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { FiscalYearEnd } from "@/common/lib/fava-options/fiscal-year";
 import { LedgerProvider } from "@/common/providers/ledger-provider";
 import {
   BudgetInterval,
@@ -72,7 +73,11 @@ const ledgerData = {
   favaOptions: { conversionCurrencies: [] },
 } as GetLedgerQuery["getLedger"];
 
-function group(target: (typeof targets)[number]): BudgetGroup {
+function group(target: {
+  account: string;
+  currency: string;
+  interval: string;
+}): BudgetGroup {
   const entry = {
     date: "2025-01-01",
     amount: `100 ${target.currency}`,
@@ -82,7 +87,11 @@ function group(target: (typeof targets)[number]): BudgetGroup {
   return { ...target, ...entry, budgetHistory: [entry] };
 }
 
-async function mountCards(language: "en" | "de") {
+async function mountCards(
+  language: "en" | "de",
+  cards: { account: string; currency: string; interval: string }[] = targets,
+  fiscalYearEnd?: FiscalYearEnd,
+) {
   const localization = createLocalization();
   await localization.changeLanguage(language);
   render(
@@ -90,9 +99,15 @@ async function mountCards(language: "en" | "de") {
       <LedgerProvider
         ledgerOwner="alice"
         ledgerName="books"
-        ledgerData={ledgerData}
+        ledgerData={{
+          ...ledgerData,
+          favaOptions: {
+            ...ledgerData.favaOptions,
+            fiscalYearEnd: fiscalYearEnd ?? { month: 12, day: 31 },
+          },
+        }}
       >
-        {targets.map((target) => (
+        {cards.map((target) => (
           <BudgetChartCard
             key={`${target.account}-${target.currency}`}
             group={group(target)}
@@ -100,6 +115,7 @@ async function mountCards(language: "en" | "de") {
             conversion="AT_COST"
             primaryCurrency="USD"
             incomeRoot="Income"
+            fiscalYearEnd={fiscalYearEnd}
             onDelete={vi.fn()}
           />
         ))}
@@ -247,4 +263,109 @@ describe("Budget update triggers identify their card", () => {
       await waitFor(() => expect(opener).toHaveFocus());
     },
   );
+});
+
+describe("Budget updates preserve the fiscal cadence", () => {
+  it.each([
+    ["FISCAL_YEAR", "component.intervalSelect.fiscalYear"],
+    ["FISCAL_QUARTER", "component.intervalSelect.fiscalQuarter"],
+  ])(
+    "starts at %s and keeps it when changing the amount",
+    async (interval, label) => {
+      const account = "Expenses:Rent";
+      const currency = "USD";
+      const i18n = await mountCards("en", [{ account, currency, interval }], {
+        month: 6,
+        day: 30,
+      });
+      const user = userEvent.setup();
+      await user.click(
+        screen.getByRole("button", {
+          name: updateName("en", account, currency),
+        }),
+      );
+      const dialog = within(await screen.findByRole("dialog"));
+      expect(
+        dialog.getByRole("combobox", {
+          name: i18n.t("page.budget.budgetInterval"),
+        }),
+      ).toHaveTextContent(i18n.t(label));
+      const amount = dialog.getByRole("spinbutton", {
+        name: i18n.t("page.budget.budgetAmount"),
+      });
+      await user.clear(amount);
+      await user.type(amount, "125.5");
+      const submit = dialog.getByRole("button", {
+        name: i18n.t("page.budget.budgetAddEntry"),
+      });
+      await waitFor(() => expect(submit).toBeEnabled());
+      await user.click(submit);
+      await waitFor(() => expect(mutate).toHaveBeenCalledOnce());
+      expect(mutate.mock.calls[0][0].variables.entries).toMatchObject([
+        {
+          type: LedgerEntryType.Budget,
+          budget: { account, interval, amount: { number: "125.5", currency } },
+        },
+      ]);
+    },
+  );
+
+  it.each([
+    { month: 12, day: 31, quarter: false, year: false },
+    { month: 4, day: 5, quarter: false, year: true },
+    { month: 6, day: 30, quarter: true, year: true },
+  ])(
+    "offers the cadences available with a $month-$day year end",
+    async (yearEnd) => {
+      const user = userEvent.setup();
+      const target = targets[0];
+      await mountCards("en", [target], yearEnd);
+      await user.click(
+        screen.getByRole("button", {
+          name: updateName("en", target.account, target.currency),
+        }),
+      );
+      screen.getByRole("combobox", { name: "Interval" }).focus();
+      await user.keyboard("{Enter}");
+      const options = await screen.findAllByRole("option");
+      expect(options.map((option) => option.textContent)).toEqual([
+        "Daily",
+        "Weekly",
+        "Monthly",
+        "Quarterly",
+        ...(yearEnd.quarter ? ["Per fiscal quarter"] : []),
+        "Yearly",
+        ...(yearEnd.year ? ["Per fiscal year"] : []),
+      ]);
+    },
+  );
+
+  it("requires a deliberate interval choice for a stored unsupported fiscal cadence", async () => {
+    const account = "Expenses:Rent";
+    const user = userEvent.setup();
+    const i18n = await mountCards(
+      "en",
+      [{ account, currency: "USD", interval: "FISCAL_QUARTER" }],
+      { month: 4, day: 5 },
+    );
+    await user.click(
+      screen.getByRole("button", { name: updateName("en", account, "USD") }),
+    );
+    const dialog = within(await screen.findByRole("dialog"));
+    const interval = dialog.getByRole("combobox", { name: "Interval" });
+    expect(interval).toHaveTextContent(
+      i18n.t("page.budget.budgetSelectInterval"),
+    );
+    const submit = dialog.getByRole("button", {
+      name: i18n.t("page.budget.budgetAddEntry"),
+    });
+    expect(submit).toBeDisabled();
+    interval.focus();
+    await user.keyboard("{Enter}");
+    await user.click(
+      await screen.findByRole("option", { name: "Per fiscal year" }),
+    );
+    await waitFor(() => expect(submit).toBeEnabled());
+    expect(mutate).not.toHaveBeenCalled();
+  });
 });

@@ -287,6 +287,16 @@ export const BUDGET_INTERVAL_LABEL_KEYS = {
   fiscal_quarter: "component.intervalSelect.fiscalQuarter",
 } as const satisfies Record<ChartInterval, string>;
 
+export const BUDGET_INTERVAL_VALUES = {
+  daily: BudgetInterval.Daily,
+  weekly: BudgetInterval.Weekly,
+  monthly: BudgetInterval.Monthly,
+  quarterly: BudgetInterval.Quarterly,
+  fiscal_quarter: BudgetInterval.FiscalQuarter,
+  yearly: BudgetInterval.Yearly,
+  fiscal_year: BudgetInterval.FiscalYear,
+} as const satisfies Record<ChartInterval, BudgetInterval>;
+
 function normalizeInterval(interval: string): ChartInterval | undefined {
   const name = interval.toLowerCase();
   return (
@@ -309,12 +319,12 @@ export function budgetChartInterval(
   return cadence;
 }
 
-/** The five calendar cadences used by the Interval filter and budget writes. */
-export function calendarBudgetInterval(
-  interval: string,
-): BudgetInterval | undefined {
-  const value = normalizeInterval(interval)?.toUpperCase();
-  return Object.values(BudgetInterval).find((candidate) => candidate === value);
+/** The five calendar cadences used by the Interval filter and delete labels. */
+export function calendarBudgetInterval(interval: string) {
+  const cadence = normalizeInterval(interval);
+  return cadence && !isFiscalInterval(cadence)
+    ? BUDGET_INTERVAL_VALUES[cadence]
+    : undefined;
 }
 
 function getIntervalStart(
