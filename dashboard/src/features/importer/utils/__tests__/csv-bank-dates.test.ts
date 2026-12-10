@@ -41,13 +41,35 @@ describe("readBankDate", () => {
     expect(readBankDate("02.08.2026", "dmy")).toBe("2026-08-02");
   });
 
+  // DKB's `15.01.26` (w1/567): `bea import` reads it `%d.%m.%y`, whose year
+  // pivot puts 69–99 in the 1900s.
+  it.each([
+    ["15.01.26", "2026-01-15"],
+    ["02.08.26", "2026-08-02"],
+    ["2.8.26", "2026-08-02"],
+    ["31.12.68", "2068-12-31"],
+    ["01.01.69", "1969-01-01"],
+    ["25.08.99", "1999-08-25"],
+  ])("reads the two-digit-year dotted date %s day first as %s", (cell, iso) => {
+    expect(readBankDate(cell, "mdy")).toBe(iso);
+    expect(readBankDate(cell, "dmy")).toBe(iso);
+  });
+
   it("reads one cell both ways by order", () => {
     expect(readBankDate("03/04/2026", "mdy")).toBe("2026-03-04");
     expect(readBankDate("03/04/2026", "dmy")).toBe("2026-04-03");
   });
 
   it("keeps a spelling no accepted form reads as written", () => {
-    for (const cell of ["2026.08.25", "25-Aug-2026", "25.08.26", "soon", ""]) {
+    for (const cell of [
+      "2026.08.25",
+      "25-Aug-2026",
+      "25-08-26",
+      "25.08/26",
+      "25.08.026",
+      "soon",
+      "",
+    ]) {
       expect(readBankDate(cell, "mdy")).toBe(cell);
     }
   });
@@ -85,6 +107,10 @@ describe("readDateColumn's order", () => {
 
   it("decides day first for dotted dates, which no bank writes month first", () => {
     expect(resolveDateOrder(["02.08.2026", "03.04.2026"], "mdy")).toEqual({
+      kind: "decided",
+      order: "dmy",
+    });
+    expect(resolveDateOrder(["02.08.26", "03.04.26"], "mdy")).toEqual({
       kind: "decided",
       order: "dmy",
     });

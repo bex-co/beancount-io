@@ -35,8 +35,8 @@ const MONTH_ABBREVIATIONS = [
 ];
 
 const EITHER_ORDER: readonly DateOrder[] = ["mdy", "dmy"];
-// The CLI reads dotted dates day first only (`%d.%m.%Y`); no bank writes
-// `08.25.2026`.
+// The CLI reads dotted dates day first only (`%d.%m.%Y`, `%d.%m.%y`); no bank
+// writes `08.25.2026`.
 const DAY_FIRST_ONLY: readonly DateOrder[] = ["dmy"];
 
 type DateCell =
@@ -66,7 +66,7 @@ const YEAR_FIRST =
   /^(?<year>\d{4})(?<sep>[-/])(?<month>\d{1,2})\k<sep>(?<day>\d{1,2})$/;
 const YEAR_FIRST_COMPACT = /^(?<year>\d{4})(?<month>\d{2})(?<day>\d{2})$/;
 const DAY_MONTH_YEAR = /^(\d{1,2})([/.-])(\d{1,2})\2(\d{4})$/;
-const DAY_MONTH_SHORT_YEAR = /^(\d{1,2})\/(\d{1,2})\/(\d{2})$/;
+const DAY_MONTH_SHORT_YEAR = /^(\d{1,2})([/.])(\d{1,2})\2(\d{2})$/;
 const DAY_NAMED_MONTH =
   /^(?<day>\d{1,2})\s+(?<month>[a-z]{3})\s+(?<year>\d{4})$/i;
 const NAMED_MONTH_DAY =
@@ -96,14 +96,15 @@ function readDateCell(value: string): DateCell | null {
       orders: match[2] === "." ? DAY_FIRST_ONLY : EITHER_ORDER,
     };
   }
+  // `08/25/26`, and DKB's `15.01.26`.
   match = DAY_MONTH_SHORT_YEAR.exec(cell);
   if (match) {
     return {
       kind: "numeric",
       first: +match[1],
-      second: +match[2],
-      year: fullYear(+match[3]),
-      orders: EITHER_ORDER,
+      second: +match[3],
+      year: fullYear(+match[4]),
+      orders: match[2] === "." ? DAY_FIRST_ONLY : EITHER_ORDER,
     };
   }
   // `25 Aug 2026` and `Aug 25, 2026`.

@@ -481,6 +481,53 @@ describe("an amount header naming its currency by symbol (w1/566)", () => {
 });
 
 /**
+ * DKB dates its rows `15.01.26`: day first, a two-digit year. Smart Import
+ * read no dotted date with a two-digit year, so every row of the export was
+ * refused as "Invalid date format" (w1/567). It reads them as `bea import`
+ * does (`%d.%m.%y`), whatever the app language's order.
+ */
+describe("DKB's two-digit-year dates (w1/567)", () => {
+  it.each(["mdy", "dmy"] as const)(
+    "previews DKB's export with every row dated (%s)",
+    (order) => {
+      const parsed = parseCSVContent(dkb, order);
+      expect(parsed.fileFailure).toBeUndefined();
+      expect(parsed.errorCount).toBe(0);
+      expect(parsed.validCount).toBe(2);
+      expect(
+        parsed.rows.map(({ date, description, amountInput }) => ({
+          date,
+          description,
+          amountInput,
+        })),
+      ).toEqual([
+        {
+          date: "2026-01-15",
+          description: "Card purchase 0001",
+          amountInput: "-12,34",
+        },
+        {
+          date: "2026-01-28",
+          description: "Salary January",
+          amountInput: "1.500,00",
+        },
+      ]);
+      expect(parsed.assumedDateOrder).toBeUndefined();
+    },
+  );
+
+  it("reads a day and month that read either way day first, asking nothing", () => {
+    const parsed = parseLines([
+      "Buchungstag;Verwendungszweck;Betrag (€)",
+      "03.04.26;Kaffee;-4,50",
+    ]);
+    expect(parsed.errorCount).toBe(0);
+    expect(parsed.rows[0].date).toBe("2026-04-03");
+    expect(parsed.rows[0].dateInput).toBeUndefined();
+  });
+});
+
+/**
  * N26 has no Description column: its free text is under `Payment Reference`
  * and its payee under `Partner Name` (`Payee` before 2023). The free reading
  * refused the file for having no description, as `bea import --csv auto`
