@@ -218,7 +218,7 @@ const FIXED_REFUSALS: [RegExp, QueryErrorFeedback][] = [
     { key: "bql.errors.decimalPrecision" },
   ],
   [
-    /\bInteger (?:integer arithmetic [-\d\s+*]+ overflows|(?:integer|decimal) literal [\d.]+ exceeds) the maximum \d+:/,
+    /\bInteger (?:integer arithmetic [\s\S]+? overflows the maximum \d+: this query engine would misreport it or silently answer NULL\.|(?:integer|decimal) literal [\d.]+ exceeds the maximum \d+:)/,
     { key: "bql.errors.integerOverflow" },
   ],
   [

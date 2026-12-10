@@ -26,7 +26,10 @@ function isLineTerminator(ch: string | undefined): boolean {
  * in it, so a scan from one stops at the same place and fails too: it is
  * skipped instead of read again.
  */
-export function blankStringLiterals(query: string): string {
+export function blankStringLiterals(
+  query: string,
+  keepOffsets = false,
+): string {
   let out = "";
   let copied = 0;
   let singleFailsBefore = -1;
@@ -57,7 +60,7 @@ export function blankStringLiterals(query: string): string {
       else doubleFailsBefore = end;
       continue;
     }
-    out += `${query.slice(copied, at)}''`;
+    out += `${query.slice(copied, at)}'${keepOffsets ? " ".repeat(end - at - 1) : ""}'`;
     copied = end + 1;
     at = end;
   }
@@ -69,7 +72,7 @@ export function blankStringLiterals(query: string): string {
  * `query.replace(/\/\*[\s\S]*?\*\//g, " ")` writes it. When one `/*` has no
  * `*\/` after it, no later one has either.
  */
-export function blankBlockComments(query: string): string {
+export function blankBlockComments(query: string, keepOffsets = false): string {
   let out = "";
   let copied = 0;
   for (;;) {
@@ -77,7 +80,9 @@ export function blankBlockComments(query: string): string {
     if (open === -1) break;
     const close = query.indexOf("*/", open + 2);
     if (close === -1) break;
-    out += `${query.slice(copied, open)} `;
+    out +=
+      query.slice(copied, open) +
+      " ".repeat(keepOffsets ? close + 2 - open : 1);
     copied = close + 2;
   }
   return copied === 0 ? query : out + query.slice(copied);

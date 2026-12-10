@@ -6,7 +6,6 @@ import {
   numberOperandMayStart,
 } from "../bql-guard-scans";
 import { itemSpans, keyLists } from "../bql-key-lists";
-import { DECIMAL_PARTS } from "../integer-overflow-guard";
 import {
   COMPARED,
   comparisonMayStart,
@@ -236,19 +235,6 @@ describe("mixedComparisonError's scans", () => {
         ],
         (text) => reads(text.matchAll(IN_LIST)),
         (text) => reads(text.matchAll(BEFORE)),
-      ),
-    ).toBeUndefined();
-  });
-});
-
-describe("integerOverflowError's decimal blanking", () => {
-  it("blanks what the expression before w31-routine/379 blanked", () => {
-    const BEFORE = /\d+\.\d+|\.\d+|\d+\./g;
-    expect(
-      firstDisagreement(
-        strings(["1", ".", "a", " "], 8),
-        (text) => text.replace(DECIMAL_PARTS, " "),
-        (text) => text.replace(BEFORE, " "),
       ),
     ).toBeUndefined();
   });

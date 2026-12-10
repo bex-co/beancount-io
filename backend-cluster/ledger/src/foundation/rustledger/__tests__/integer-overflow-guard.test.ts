@@ -1,5 +1,7 @@
 import { integerOverflowError } from "../integer-overflow-guard";
 
+const MAX = "79228162514264337593543950335";
+
 /** w23-routine/133: past-MAX literals misreport and constant overflow goes NULL. */
 describe("integerOverflowError", () => {
   it.each([
@@ -17,6 +19,36 @@ describe("integerOverflowError", () => {
       severity: "error",
       message: expect.stringContaining("32-bit page"),
     });
+  });
+
+  it.each([
+    `(${MAX} - 1) * 2`,
+    `${MAX} - (1 - 2)`,
+    "(40000000000000000000000000000 + 40000000000000000000000000000) * 1",
+    `${MAX} + 5 - 5`,
+    `${MAX}\n+ 1`,
+    `(${MAX} /* keep the original span */ - 1) * 2`,
+    `(((${MAX} - 1) * (2 + (1 - 1))))`,
+  ])("quotes the grouped arithmetic %s on overflow", (expression) => {
+    const query = `SELECT 'a (quoted) expression', ${expression} AS total`;
+    expect(integerOverflowError(query)?.errors[0]?.message).toContain(
+      `integer arithmetic ${expression} overflows the maximum`,
+    );
+  });
+
+  it.each([
+    `2 * (${MAX} - ${MAX})`,
+    `(${MAX} - ${MAX}) * 2`,
+    `${MAX} - (5 - 5)`,
+    `2 * (${MAX} / ${MAX})`,
+    `2 * (${MAX} % ${MAX})`,
+    `2 * (${MAX} - 7922816251426433759354395033.5)`,
+    `2 * (${MAX} - number)`,
+    `2 * (${MAX} - abs(${MAX}))`,
+    `2 * abs (${MAX})`,
+    `2 * (${MAX} - )`,
+  ])("leaves grouped arithmetic %s to the engine", (expression) => {
+    expect(integerOverflowError(`SELECT ${expression}`)).toBeUndefined();
   });
 
   it.each([

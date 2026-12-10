@@ -32,6 +32,10 @@ describe("getQueryErrorFeedback", () => {
       "integerOverflow",
     ],
     [
+      "Invalid BQL query: Integer integer arithmetic (79228162514264337593543950335 /* group */ - 1) * 2 overflows the maximum 79228162514264337593543950335: this query engine would misreport it or silently answer NULL. Reduce the magnitude or split the computation.",
+      "integerOverflow",
+    ],
+    [
       "joinstr takes one argument on this query engine, but 2 were given.",
       "joinstrArity",
     ],
