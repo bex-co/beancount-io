@@ -33,7 +33,7 @@
 
 .prose ul,
 .prose ol {
-  @apply my-3 ml-6 first:mt-0 last:mb-0;
+  @apply my-3 first:mt-0 last:mb-0;
 }
 
 .prose ul {
@@ -52,7 +52,7 @@
 }
 
 .prose blockquote {
-  @apply border-l-4 border-muted-foreground/20 pl-4 my-4 italic text-muted-foreground;
+  @apply border-s-4 border-muted-foreground/20 ps-4 my-4 italic text-muted-foreground;
 }
 
 .prose code {
@@ -96,9 +96,12 @@
   @apply my-2.5;
 }
 
-.agent-message-markdown ul,
-.agent-message-markdown ol {
+.agent-message-markdown :is(ul, ol):has(> li:dir(ltr)) {
   @apply ml-5;
+}
+
+.agent-message-markdown :is(ul, ol):has(> li:dir(rtl)) {
+  @apply mr-5;
 }
 
 .agent-message-markdown li {
@@ -106,7 +109,7 @@
 }
 
 .agent-message-markdown blockquote {
-  @apply my-3 border-l-2 pl-3;
+  @apply my-3 border-s-2 ps-3;
 }
 
 .agent-message-markdown div:has(> table) {

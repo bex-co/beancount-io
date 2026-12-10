@@ -58,3 +58,25 @@ describe("AgentMessageList streaming caret", () => {
     expect(container.querySelectorAll(".animate-pulse")).toHaveLength(0);
   });
 });
+
+it("sets the direction of each block in a mixed-language assistant reply", () => {
+  const { container } = renderList(
+    streamingMessage([
+      {
+        type: "text",
+        text: 'این نتیجه است.\n\nRead Assets:Cash.\n\n```text\ninclude "main.bean"\n```',
+      },
+    ]),
+    false,
+  );
+
+  expect(
+    [...container.querySelectorAll(".agent-message-markdown :is(p, pre)")].map(
+      (block) => [block.textContent, block.getAttribute("dir")],
+    ),
+  ).toEqual([
+    ["این نتیجه است.", "auto"],
+    ["Read Assets:Cash.", "auto"],
+    ['include "main.bean"', "auto"],
+  ]);
+});

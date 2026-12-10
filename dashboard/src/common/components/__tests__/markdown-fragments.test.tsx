@@ -165,7 +165,7 @@ describe("code anchors and authored direction", () => {
     expect(document.getElementById("qa-inline-target")).toBeNull();
   });
 
-  it("keeps an allowed authored direction and adds none otherwise", () => {
+  it("keeps an allowed authored direction and lets other code blocks choose theirs", () => {
     const { container } = render(<MarkdownRenderer content={CODE_README} />);
     const pres = [...container.querySelectorAll("pre")];
     const byText = (text: string) =>
@@ -174,8 +174,8 @@ describe("code anchors and authored direction", () => {
     expect(
       document.getElementById("user-content-qa-inline-target"),
     ).toHaveAttribute("dir", "ltr");
-    expect(byText("qa odd direction")).not.toHaveAttribute("dir");
-    expect(byText("qa plain fence")).not.toHaveAttribute("dir");
+    expect(byText("qa odd direction")).toHaveAttribute("dir", "auto");
+    expect(byText("qa plain fence")).toHaveAttribute("dir", "auto");
     expect(byText("qa plain fence")).not.toHaveAttribute("id");
   });
 

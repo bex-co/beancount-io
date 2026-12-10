@@ -96,6 +96,55 @@ describe("MarkdownRenderer", () => {
     expect(screen.getByText("This is a quote")).toBeInTheDocument();
   });
 
+  it("lets each English README block choose its direction in an RTL page", () => {
+    const content =
+      "P1 This sentence ends with a period.\n\n- One list item\n\n> A quoted line.";
+    const { container } = render(
+      <div dir="rtl">
+        <MarkdownRenderer
+          content={content}
+          source={{ ledgerId: "qa/books", path: "README.md" }}
+        />
+      </div>,
+    );
+
+    for (const tag of ["p", "ul", "li", "blockquote p"]) {
+      expect(container.querySelector(tag)).toHaveAttribute("dir", "auto");
+    }
+    expect(container.firstElementChild).toHaveAttribute("dir", "rtl");
+  });
+
+  it("lets Arabic and Hebrew blocks choose their direction in an LTR chat reply", () => {
+    const content = [
+      "## دفتر حسابات الشركة",
+      "هذه فقرة عربية، وتنتهي بنقطة.",
+      "- בנד שני: 100 USD.",
+      "| الحساب | الرقم |\n| --- | --- |\n| נכסים | 100 |",
+      "<details><summary>مزيد من التفاصيل</summary>تفاصيل</details>",
+    ].join("\n\n");
+    const { container } = render(
+      <div dir="ltr">
+        <MarkdownRenderer content={content} />
+      </div>,
+    );
+
+    for (const tag of ["h2", "p", "li", "th", "td", "summary"]) {
+      expect(container.querySelector(tag)).toHaveAttribute("dir", "auto");
+    }
+    expect(container.firstElementChild).toHaveAttribute("dir", "ltr");
+  });
+
+  it("keeps authored directions on a paragraph and its enclosing section", () => {
+    const content =
+      '<p dir="rtl">Authored RTL.</p>\n\n<div dir="ltr"><p>فقرة عربية.</p></div>';
+    render(<MarkdownRenderer content={content} />);
+
+    expect(screen.getByText("Authored RTL.")).toHaveAttribute("dir", "rtl");
+    const nested = screen.getByText("فقرة عربية.");
+    expect(nested).not.toHaveAttribute("dir");
+    expect(nested.parentElement).toHaveAttribute("dir", "ltr");
+  });
+
   it("renders inline code via CodeBlock", () => {
     render(<MarkdownRenderer content="Use `npm install` to install" />);
     expect(screen.getByTestId("code-block")).toHaveTextContent("npm install");

@@ -35,6 +35,27 @@ const chatRemarkPlugins = [remarkGfm, remarkBreaks];
 const documentRemarkPlugins = [remarkGfm];
 
 const headingTags = ["h1", "h2", "h3", "h4", "h5", "h6"] as const;
+const directionalBlocks = new Set([
+  ...headingTags,
+  "p",
+  "blockquote",
+  "ul",
+  "ol",
+  "li",
+  "table",
+  "th",
+  "td",
+  "summary",
+  "pre",
+]);
+
+// An automatic direction ignores descendants with their own dir. Let a list
+// or quote follow its first RTL block, and leave room for markers on both
+// sides when a list mixes writing directions.
+const directionFromFirstChild =
+  "[&[dir=auto]:has(>:first-child:dir(rtl))]:[direction:rtl]";
+const listSpacing =
+  "my-3 space-y-1 [&:has(>li:dir(ltr))]:ml-6 [&:has(>li:dir(rtl))]:mr-6";
 
 interface HastNode {
   type: string;
@@ -122,6 +143,30 @@ function rehypeLinkSanitizedFragments() {
   };
 }
 
+function elementDirection(node?: HastNode): CodeAttributes["dir"] {
+  const dir = node?.properties?.dir;
+  return dir === "ltr" || dir === "rtl" || dir === "auto" ? dir : undefined;
+}
+
+function rehypeBlockDirections() {
+  function addDirections(node: HastNode, inheritedDirection = false) {
+    const hasAuthoredDirection =
+      inheritedDirection || elementDirection(node) !== undefined;
+    if (
+      !hasAuthoredDirection &&
+      node.tagName &&
+      directionalBlocks.has(node.tagName)
+    ) {
+      (node.properties ??= {}).dir = "auto";
+    }
+    for (const child of node.children ?? []) {
+      addDirections(child, hasAuthoredDirection);
+    }
+  }
+
+  return (tree: HastNode) => addDirections(tree);
+}
+
 /**
  * The sanitized id and an authored direction of a code element. The code
  * overrides rebuild their elements, which dropped both: a README link to a
@@ -129,10 +174,10 @@ function rehypeLinkSanitizedFragments() {
  * page (w4/303). The id already carries the sanitizer's prefix.
  */
 function codeAttributes(node: HastNode | undefined): CodeAttributes {
-  const { id, dir } = node?.properties ?? {};
+  const id = node?.properties?.id;
   return {
     id: typeof id === "string" ? id : undefined,
-    dir: dir === "ltr" || dir === "rtl" || dir === "auto" ? dir : undefined,
+    dir: elementDirection(node),
   };
 }
 
@@ -233,7 +278,7 @@ const components: Components = {
   blockquote({ children, ...props }) {
     return (
       <blockquote
-        className="border-l-4 border-current/20 pl-4 my-4 italic opacity-80"
+        className={`${directionFromFirstChild} border-s-4 border-current/20 ps-4 my-4 italic opacity-80`}
         {...props}
       >
         {children}
@@ -243,7 +288,10 @@ const components: Components = {
 
   ul({ children, ...props }) {
     return (
-      <ul className="list-disc ml-6 my-3 space-y-1" {...props}>
+      <ul
+        className={`${directionFromFirstChild} ${listSpacing} list-disc`}
+        {...props}
+      >
         {children}
       </ul>
     );
@@ -251,7 +299,10 @@ const components: Components = {
 
   ol({ children, ...props }) {
     return (
-      <ol className="list-decimal ml-6 my-3 space-y-1" {...props}>
+      <ol
+        className={`${directionFromFirstChild} ${listSpacing} list-decimal`}
+        {...props}
+      >
         {children}
       </ol>
     );
@@ -388,6 +439,7 @@ export function MarkdownRenderer({
           ...(source ? [rehypeAddHeadingIds] : []),
           rehypeSanitize,
           rehypeLinkSanitizedFragments,
+          rehypeBlockDirections,
         ]}
         components={renderedComponents}
       >
