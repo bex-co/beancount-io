@@ -75,6 +75,7 @@ const intervalTotals = [
   { date: "2025-01-31", balance: { USD: "100" }, accountBalances: {} },
 ];
 let i18n = createInstance();
+let pageEntries = entries;
 
 beforeEach(async () => {
   query.mockReset();
@@ -82,7 +83,9 @@ beforeEach(async () => {
     if ((options as { skip?: boolean })?.skip) return { loading: false };
     if (document === GetLedgerJournalDocument) {
       return {
-        data: { getLedgerJournal: { total: entries.length, data: entries } },
+        data: {
+          getLedgerJournal: { total: pageEntries.length, data: pageEntries },
+        },
         loading: false,
       };
     }
@@ -110,7 +113,8 @@ afterEach(() => {
   cleanup();
 });
 
-async function mountPage() {
+async function mountPage(budgets = entries) {
+  pageEntries = budgets;
   const rootRoute = createRootRoute({ component: () => <Outlet /> });
   const ledgerRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -202,6 +206,26 @@ function expectRetainedFilters() {
 }
 
 describe("Budget search Clear focus on the owning page", () => {
+  it.each([
+    ["cafe", "Expenses:Café"],
+    ["Cafe\u0301", "Expenses:Café"],
+    ["café", "Expenses:Café"],
+    ["كافي", "Expenses:کافی"],
+    ["کافی", "Expenses:کافی"],
+  ])("matches %s to %s without changing the input", async (search, account) => {
+    const budgets = ["Expenses:Café", "Expenses:کافی"].map(
+      (name, index): BudgetEntry => {
+        const entry = entries[index];
+        return { ...entry, values: [name, ...entry.values.slice(1)] };
+      },
+    );
+    await mountPage(budgets);
+    const input = searchBox();
+    await userEvent.type(input, search);
+    expect(input).toHaveValue(search);
+    expectHistories([account]);
+  });
+
   it.each(["Dining", "no-matching-budget"])(
     "supports Tab/Enter clearing and immediate next search (first=%s)",
     async (firstSearch) => {

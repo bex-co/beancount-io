@@ -9,6 +9,7 @@ import {
   GetLedgerTrialBalanceDocument,
 } from "@/graphql/definitions";
 import { createLedgerId } from "@/common/lib/utils/encode";
+import { foldAccountSearch } from "@/common/lib/beancount/account-search";
 import { LedgerPage, LedgerPageHeading } from "@/common/components/ledger-page";
 import { DirectiveType } from "@/common/types/journal";
 import { getErrorMessageKey } from "@/common/lib/errors/error-message";
@@ -345,9 +346,10 @@ export default function LedgerBudgetPage() {
   );
 
   const filteredGroups = useMemo(() => {
-    const query = search.trim().toLowerCase();
+    const query = foldAccountSearch(search.trim());
     return (budgetGroups ?? []).filter((g) => {
-      const matchesSearch = !query || g.account.toLowerCase().includes(query);
+      const matchesSearch =
+        !query || foldAccountSearch(g.account).includes(query);
       const matchesInterval =
         selectedInterval === "ALL" ||
         calendarBudgetInterval(g.interval) === selectedInterval;
