@@ -1,0 +1,3 @@
+"Booking Date","Value Date","Partner Name","Partner Iban",Type,"Payment Reference","Account Name","Amount (EUR)","Original Amount","Original Currency","Exchange Rate"
+"2026-01-05","2026-01-05","Example Grocer","DE00000000000000000000","Presentment","Card purchase 0001","Main Account","-12.34","","",""
+"2026-01-07","2026-01-07","Example Employer GmbH","DE11111111111111111111","Credit Transfer","Salary January","Main Account","1500.00","","",""

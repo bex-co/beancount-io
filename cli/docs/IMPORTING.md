@@ -287,7 +287,8 @@ role unmapped rather than guessing. The line names the column a bank usually
 means: `Description` before `Memo` or `Details`, `Transaction Date` (or a
 card export's `Trans. Date`, `Trans Date`, `Txn Date`) before `Post Date`.
 `Description`-style headers map to `narration`; `Payee` and
-`Merchant` map to `payee`. An amount, debit or credit header may carry its
+`Merchant` map to `payee`. N26, which has no `Description` column, maps its
+`Payment Reference` to `narration` and its `Partner Name` to `payee`. An amount, debit or credit header may carry its
 currency code in parentheses, so Apple Card's `Amount (USD)` and N26's
 `Amount (EUR)` map as the amount, and the code is then checked against each
 row's commodity (see the currency rules under `--csv` above). A column whose values are only DEBIT/CREDIT words

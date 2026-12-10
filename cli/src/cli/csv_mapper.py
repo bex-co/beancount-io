@@ -467,7 +467,9 @@ _HEADER_SYNONYMS: dict[str, tuple[str, ...]] = {
     "amount": ("amount", "transaction amount"),
     "debit": ("debit", "withdrawal", "withdrawals", "money out", "paid out"),
     "credit": ("credit", "deposit", "deposits", "money in", "paid in"),
-    "payee": ("payee", "merchant", "merchant name", "name", "counterparty"),
+    # N26 heads its payee `Partner Name` (`Payee` before 2023) and its free
+    # text `Payment Reference`, with no `Description` column (w1/562).
+    "payee": ("payee", "merchant", "merchant name", "name", "counterparty", "partner name"),
     "narration": (
         "description",
         "memo",
@@ -477,6 +479,7 @@ _HEADER_SYNONYMS: dict[str, tuple[str, ...]] = {
         "transaction description",
         "original description",
         "orig description",
+        "payment reference",
     ),
     "currency": ("currency", "currency code", "ccy"),
     "id": ("id", "transaction id", "transaction_id", "reference number", "fitid", "txn id", "txnid", "bank id"),
