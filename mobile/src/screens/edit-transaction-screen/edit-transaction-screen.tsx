@@ -545,11 +545,11 @@ export const EditTransactionScreen = (): JSX.Element => {
           } else if (here && exit.kind === "unchanged") {
             // The entry kept its identity (a metadata edit, a comment, a
             // reordered posting): the detail screen behind is still the right
-            // one. Its focus refetch can run before the write's invalidation
-            // has bumped the revision it checks, and its context was never
-            // evicted, so the entry is read again here first: the detail
-            // screen watches this cache entry and paints what was saved
-            // (w21/251, w21/472).
+            // one. Its recheck waits for the write's invalidation to bump the
+            // revision it follows, and its context was never evicted, so the
+            // entry is read again here first: the detail screen watches this
+            // cache entry and paints what was saved on return (w21/251,
+            // w21/472).
             await client
               .query({
                 query: GetLedgerEntryContextDocument,

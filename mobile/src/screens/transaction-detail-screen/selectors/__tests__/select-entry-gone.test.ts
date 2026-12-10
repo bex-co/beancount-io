@@ -1,6 +1,10 @@
 import fs from "fs";
 import path from "path";
-import { createRevisionCheck, isEntryGone } from "../select-entry-gone";
+import {
+  createRevisionCheck,
+  isEntryGone,
+  showRemovedState,
+} from "../select-entry-gone";
 
 // A transaction removed elsewhere still opened from the list's cached copy,
 // with Share and Copy link live and "Error: Ledger resource not found" buried
@@ -49,7 +53,7 @@ describe("Transaction detail for a removed entry", () => {
     );
     // Decided before the cached entry renders.
     expect(
-      source.indexOf("if (entryGone) {") < source.indexOf("if (!entry) {"),
+      source.indexOf("if (showRemoved) {") < source.indexOf("if (!entry) {"),
     ).toBe(true);
   });
 });
@@ -113,6 +117,95 @@ describe("rechecking when the revision moves after focus", () => {
     expect(
       screen.includes(
         "[entryHash,ledgerChangedSinceCheck,refetchContext,ledgerRevision]",
+      ),
+    ).toBe(true);
+  });
+});
+
+// w23-routine/340: Transactions → entry → its account → the same entry →
+// Delete (or Edit) → Back → Back closed the app. The detail beneath rechecked
+// on focus, and the removed state's swap dropped Edit and ⋯ from its header
+// while the pop laid that header out.
+describe("a detail screen revealed after its entry was removed above it", () => {
+  const read = (file: string) =>
+    fs
+      .readFileSync(path.join(__dirname, "..", "..", file), "utf8")
+      .replace(/\s+/g, "");
+  const screen = read("transaction-detail-screen.tsx");
+
+  it("rechecks while still covered, not when Back focuses it", () => {
+    expect(screen.includes("useFocusEffect")).toBe(false);
+    const recheck = screen.indexOf(
+      "useEffect(()=>{if(!entryHash)return;if(ledgerChangedSinceCheck()){voidrefetchContext().catch(()=>undefined);}",
+    );
+    expect(recheck > -1).toBe(true);
+    const deps =
+      "},[entryHash,ledgerChangedSinceCheck,refetchContext,ledgerRevision]);";
+    expect(screen.indexOf(deps, recheck) > recheck).toBe(true);
+  });
+
+  it("swaps in the removed state at once when nothing is appearing", () => {
+    const covered = { shown: false, appearing: false, hasBody: true };
+    expect(showRemovedState(true, covered)).toBe(true);
+    expect(showRemovedState(false, covered)).toBe(false);
+  });
+
+  it("holds the first swap while a pop or push is still bringing the screen on", () => {
+    // The recheck answered during the reveal: the entry and its header stay.
+    expect(
+      showRemovedState(true, { shown: false, appearing: true, hasBody: true }),
+    ).toBe(false);
+    // The reveal has ended.
+    expect(
+      showRemovedState(true, { shown: false, appearing: false, hasBody: true }),
+    ).toBe(true);
+  });
+
+  it("keeps a removed state already shown through the next reveal", () => {
+    // Settled while covered: Back must not bring Edit and ⋯ back for the pop.
+    expect(
+      showRemovedState(true, { shown: true, appearing: true, hasBody: true }),
+    ).toBe(true);
+    // An entry that answers again (an Edit's new ID) clears it.
+    expect(
+      showRemovedState(false, { shown: true, appearing: false, hasBody: true }),
+    ).toBe(false);
+  });
+
+  it("does not wait when no entry body, and so no header action, was shown", () => {
+    expect(
+      showRemovedState(true, { shown: false, appearing: true, hasBody: false }),
+    ).toBe(true);
+  });
+
+  it("is what decides the screen's removed branch", () => {
+    expect(
+      screen.includes(
+        "constshowRemoved=useRemovedState(entryGone||entryReplaced,entry!==null,);",
+      ),
+    ).toBe(true);
+    // One removed branch, and neither flag returns early on its own.
+    expect(screen.includes("if(showRemoved){")).toBe(true);
+    expect(screen.includes("if(entryGone){")).toBe(false);
+    expect(screen.includes("if(entryReplaced){")).toBe(false);
+    const hook = read("use-removed-state.ts");
+    expect(
+      hook.includes(
+        "constshow=showRemovedState(removed,{shown,appearing,hasBody});useEffect(()=>{setShown(show);},[show]);returnshow;",
+      ),
+    ).toBe(true);
+  });
+
+  it("counts a screen as appearing from its appearing transition's start to any end", () => {
+    const hook = read("use-removed-state.ts");
+    expect(
+      hook.includes(
+        'navigation.addListener("transitionStart",(e)=>setAppearing(!e.data.closing),)',
+      ),
+    ).toBe(true);
+    expect(
+      hook.includes(
+        'navigation.addListener("transitionEnd",()=>setAppearing(false),)',
       ),
     ).toBe(true);
   });

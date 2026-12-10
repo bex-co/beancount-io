@@ -12,7 +12,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Stack, useFocusEffect, useRouter } from "expo-router";
+import { Stack, useRouter } from "expo-router";
 import { CardLoadFailure } from "@/components/card-load-failure";
 import { useApolloClient, useReactiveVar } from "@apollo/client";
 import { Ionicons } from "@expo/vector-icons";
@@ -85,6 +85,7 @@ import {
   createRevisionCheck,
   isEntryGone,
 } from "./selectors/select-entry-gone";
+import { useRemovedState } from "./use-removed-state";
 import { selectEntryErrors } from "./selectors/select-entry-errors";
 import { useLedgerErrors } from "@/common/hooks/use-ledger-errors";
 import { useLedgerRootNames } from "@/common/hooks/use-ledger-root-names";
@@ -426,18 +427,19 @@ const TransactionDetailImpl = ({
   const [sourced, setSourced] = useState(false);
   if (!sourced && data?.getLedgerEntryContext) setSourced(true);
   const ownEntry = selectOwnEntry(stashedEntry, nextHeld, entryHash, sourced);
-  // A write made from a screen above this one (a delete, an editor fix) leaves
-  // this entry's context cached as it was. Recheck on return, and only when
-  // the ledger was written meanwhile; a NOT_FOUND then shows the gone state
-  // below (w21/094).
+  // A write made from a screen above this one (a delete, an edit, an editor
+  // fix) leaves this entry's context cached as it was. Recheck only when the
+  // ledger was written meanwhile; a NOT_FOUND then shows the gone state below
+  // (w21/094).
   const ledgerChangedSinceCheck = useMemo(
     () => createRevisionCheck(() => ledgerRevisionVar()),
     [],
   );
-  // The revision moves only when an invalidation has settled, which can be
-  // after the screen above has navigated back here: a focus-only check saw no
-  // change and the later bump went unread (w21/527). Following the revision
-  // re-runs the check while focused.
+  // Following the revision, focused or not. The revision moves only once a
+  // write's invalidation has settled, which can be after Back has landed here
+  // (w21/527). And a screen still covered settles its removed state before Back
+  // reveals it: rechecked on focus instead, it swapped its header actions out
+  // during the pop, which closed the app (w23-routine/340).
   const ledgerRevision = useReactiveVar(ledgerRevisionVar);
   // The checksum of the slice first shown, which every write carries: a twin
   // entry's ID can come to answer with the other twin's slice (w21/672).
@@ -461,16 +463,14 @@ const TransactionDetailImpl = ({
     }
   }, [shownSha, pinnedSha, readSha]);
   const entryReplaced = isShownEntryReplaced(shownSha, readSha, loading);
-  useFocusEffect(
-    useCallback(() => {
-      if (!entryHash) return;
-      if (ledgerChangedSinceCheck()) {
-        void refetchContext().catch(() => undefined);
-      }
-      // `ledgerRevision` only re-runs this; the check reads the var itself.
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [entryHash, ledgerChangedSinceCheck, refetchContext, ledgerRevision]),
-  );
+  useEffect(() => {
+    if (!entryHash) return;
+    if (ledgerChangedSinceCheck()) {
+      void refetchContext().catch(() => undefined);
+    }
+    // `ledgerRevision` only re-runs this; the check reads the var itself.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [entryHash, ledgerChangedSinceCheck, refetchContext, ledgerRevision]);
 
   const [deleteMutation] = useDeleteLedgerEntrySourceSliceMutation();
   // One delete at a time: with no feedback a user repeated ⋯ → Delete, and
@@ -606,6 +606,11 @@ const TransactionDetailImpl = ({
   useEffect(() => {
     if (entryReplaced) void invalidateLedgerData(client, "entries");
   }, [entryReplaced, client]);
+  // Held while a pop or push still brings this screen on (w23-routine/340).
+  const showRemoved = useRemovedState(
+    entryGone || entryReplaced,
+    entry !== null,
+  );
 
   const handlePressAccount = useCallback(
     (account: string) => {
@@ -651,20 +656,11 @@ const TransactionDetailImpl = ({
     });
   }, [entryLinkUrl, toast, t]);
 
-  if (entryGone) {
-    // Not the cached copy, and no Share or Copy link to an entry that no
-    // longer exists (w21/013).
-    return (
-      <RouteLedgerUnavailable
-        title={t("transaction")}
-        message={t("transactionDetailRemoved")}
-      />
-    );
-  }
-
-  if (entryReplaced) {
-    // Another entry's slice now answers this ID (a twin moved onto it): not
-    // this entry, and a Delete on it would remove the other (w21/672).
+  if (showRemoved) {
+    // Gone: not the cached copy, and no Share or Copy link to an entry that no
+    // longer exists (w21/013). Replaced: another entry's slice now answers this
+    // ID (a twin moved onto it), and a Delete on it would remove the other
+    // (w21/672).
     return (
       <RouteLedgerUnavailable
         title={t("transaction")}

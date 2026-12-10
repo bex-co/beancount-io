@@ -29,7 +29,7 @@ describe("a transaction detail opened without a stashed entry", () => {
 
   it("still shows the removed state for a NOT_FOUND, before this branch", () => {
     expect(
-      source.indexOf("if(entryGone){") < source.indexOf("if(!entry){"),
+      source.indexOf("if(showRemoved){") < source.indexOf("if(!entry){"),
     ).toBe(true);
     expect(
       source.includes(
