@@ -68,6 +68,7 @@ export interface StatementExportDocument {
   title: string;
   context: StatementExportContext;
   sections: StatementSection[];
+  unrootedAccounts?: readonly string[] | null;
   /**
    * Cash-flow documents only: which classification axes still rely on the
    * name heuristics (true) versus declared `cash-flow-role` metadata.
@@ -91,6 +92,7 @@ interface StatementContextInput extends Omit<
 
 interface BalanceSheetDocumentInput extends StatementContextInput {
   title: string;
+  unrootedAccounts?: readonly string[] | null;
   assets: SerializableTreeNode;
   liabilities: SerializableTreeNode;
   equity: SerializableTreeNode;
@@ -102,6 +104,7 @@ interface BalanceSheetDocumentInput extends StatementContextInput {
 
 interface ProfitAndLossDocumentInput extends StatementContextInput {
   title: string;
+  unrootedAccounts?: readonly string[] | null;
   income: SerializableTreeNode;
   expenses: SerializableTreeNode;
   netProfitBalances: ReadonlyArray<Record<string, unknown>>;
@@ -304,6 +307,7 @@ export function buildBalanceSheetDocument(
     kind: "balance_sheet",
     title: input.title,
     context: buildContext("balance_sheet", input),
+    unrootedAccounts: input.unrootedAccounts,
     sections: [
       {
         key: "assets",
@@ -335,6 +339,7 @@ export function buildProfitAndLossDocument(
     kind: "profit_and_loss",
     title: input.title,
     context: buildContext("profit_and_loss", input),
+    unrootedAccounts: input.unrootedAccounts,
     sections: [
       {
         key: "income",

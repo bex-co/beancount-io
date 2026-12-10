@@ -2,11 +2,16 @@ import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { PrintableStatement } from "../printable-statement";
 import type { StatementExportDocument } from "../model";
+import { statementToMarkdown } from "../markdown";
 
 vi.mock("@/common/hooks/use-translations", () => ({
   useTranslations: () => ({
     t: (key: string, params?: Record<string, string>) =>
-      params?.generatedAt ? `${key}: ${params.generatedAt}` : key,
+      params?.generatedAt
+        ? `${key}: ${params.generatedAt}`
+        : params?.accounts
+          ? `Excluded accounts (${params.accounts})`
+          : key,
     i18n: { language: "en", dir: () => "ltr" },
   }),
 }));
@@ -221,6 +226,36 @@ function balanceSheetFixture({
 }
 
 describe("PrintableStatement", () => {
+  it.each([
+    ["Balance Sheet", balanceSheetFixture()],
+    ["Income Statement", document],
+  ] as const)(
+    "names the accounts excluded from the %s in print and Markdown",
+    (_, fixture) => {
+      const accounts = ["Vermögen:Bank:Girokonto", "Produits:Ventes"];
+      const exported = { ...fixture, unrootedAccounts: accounts };
+      const { rerender } = render(<PrintableStatement document={exported} />);
+      const notices = screen.getByRole("complementary");
+      expect(notices).toHaveTextContent("Vermögen:Bank:Girokonto");
+      expect(notices).toHaveTextContent("Produits:Ventes");
+      rerender(<PrintableStatement document={fixture} />);
+      expect(screen.queryByText(/Excluded accounts/)).not.toBeInTheDocument();
+
+      const options = {
+        locale: "de",
+        t: (key: string, params?: Record<string, string>) =>
+          params?.accounts
+            ? `Ausgeschlossene Konten (${params.accounts})`
+            : key,
+      };
+      expect(statementToMarkdown(exported, options)).toMatch(
+        /Ausgeschlossene Konten \(.*Vermögen:Bank:Girokonto.* und .*Produits:Ventes.*\)/,
+      );
+      expect(statementToMarkdown(fixture, options)).not.toContain(
+        "Ausgeschlossene Konten",
+      );
+    },
+  );
   it.each([
     {
       name: "expense-only USD",

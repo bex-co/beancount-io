@@ -50,6 +50,22 @@
     break-inside: avoid;
   }
 
+  /* Printed registers cannot reveal ellipsized text on hover. Let row text
+     wrap, and lay out the two parts of an account name as one inline run. */
+  [data-ledger-layout] .journal tr :is(.truncate, .sm\:truncate) {
+    overflow: visible;
+    overflow-wrap: anywhere;
+    text-overflow: clip;
+    white-space: normal;
+  }
+
+  [data-ledger-layout]
+    .journal
+    [data-slot="account-name"]
+    > [aria-hidden="true"] {
+    display: inline;
+  }
+
   /* A chart keeps its screen width on paper: print layout fires neither
      resize nor ResizeObserver, and ECharts fixes its wrapper and canvases in
      inline pixels. A chart wider than the page then cut off at its card or

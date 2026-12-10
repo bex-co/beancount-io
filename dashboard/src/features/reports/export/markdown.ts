@@ -1,4 +1,5 @@
 import { downloadText } from "@/common/lib/export/text";
+import { unrootedAccountsNotice } from "../lib/unrooted-accounts";
 import { formatStatementAmount } from "./amount";
 import { buildStatementFilename } from "./csv";
 import { formatStatementDate } from "./date";
@@ -228,6 +229,7 @@ export function statementToMarkdown(
       section.rows.some((row) => row.rowKind === "account"),
   );
   const notices = [
+    unrootedAccountsNotice(document.unrootedAccounts, locale, t),
     document.context.reportingEntitySource === "ledger_name"
       ? t("reports.export.reportingEntityFallbackNotice")
       : null,

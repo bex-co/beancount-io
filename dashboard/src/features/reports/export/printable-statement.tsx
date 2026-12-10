@@ -1,5 +1,6 @@
 import { useTranslations } from "@/common/hooks/use-translations";
 import { createPortal } from "react-dom";
+import { unrootedAccountsNotice } from "../lib/unrooted-accounts";
 import { formatStatementAmount } from "./amount";
 import { formatStatementDate } from "./date";
 import {
@@ -87,6 +88,7 @@ export function PrintableStatement({
       section.rows.some((row) => row.rowKind === "account"),
   );
   const notices = [
+    unrootedAccountsNotice(document.unrootedAccounts, i18n.language, t),
     document.context.reportingEntitySource === "ledger_name"
       ? t("reports.export.reportingEntityFallbackNotice")
       : null,

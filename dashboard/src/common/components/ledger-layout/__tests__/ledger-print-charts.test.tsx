@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ReactEChartsClient } from "@/common/components/react-echarts/client";
+import { AccountName } from "@/common/components/account-name";
 
 vi.mock("@/common/providers/theme-provider", () => ({
   useIsDarkTheme: () => false,
@@ -92,6 +93,31 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+});
+
+it("prints complete entry text and joins the parts of register account names", () => {
+  const { getByText } = render(
+    <main data-ledger-layout>
+      <table className="journal">
+        <tbody>
+          <tr>
+            <td className="sm:truncate">Recorded brokerage contribution</td>
+            <td>
+              <AccountName account="Liabilities:US:Chase:Slate" />
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </main>,
+  );
+  const narration = getByText("Recorded brokerage contribution");
+  const path = getByText("Liabilities:US:Chase");
+  const leaf = getByText("Slate");
+  for (const element of [narration, path, leaf.parentElement!]) {
+    expect(printed(element, "white-space")).toBe("normal");
+    expect(printed(element, "text-overflow")).toBe("clip");
+  }
+  expect(printed(path.parentElement!, "display")).toBe("inline");
 });
 
 it("uses light colors for a dark ledger's print canvas", () => {

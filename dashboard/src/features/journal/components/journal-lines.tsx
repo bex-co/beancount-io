@@ -474,7 +474,7 @@ function LineRows({
               // accounts by the names that tell them apart, whole on hover.
               <span
                 title={flowTitle}
-                className="hidden min-w-0 items-center gap-1.5 @4xl/journal:flex @5xl/journal:hidden"
+                className="hidden min-w-0 items-center gap-1.5 @4xl/journal:flex @5xl/journal:hidden print:hidden"
               >
                 {/* Last parts only: in the foreground, as every account's
                   last part is. */}
@@ -495,11 +495,11 @@ function LineRows({
               </span>
             )}
             {flow && firstAccount && (
-              <span className="hidden min-w-0 items-center gap-1.5 @5xl/journal:flex">
+              <span className="hidden min-w-0 items-center gap-1.5 @5xl/journal:flex print:flex-wrap print:@4xl/journal:flex">
                 <AccountName
                   account={firstAccount}
                   title={firstAccount}
-                  className="text-[13px]"
+                  className="text-[13px] print:max-w-full print:shrink-0"
                 />
                 {secondAccount && (
                   <>
@@ -507,7 +507,7 @@ function LineRows({
                     <AccountName
                       account={secondAccount}
                       title={secondAccount}
-                      className="text-[13px]"
+                      className="text-[13px] print:max-w-full print:shrink-0"
                     />
                   </>
                 )}

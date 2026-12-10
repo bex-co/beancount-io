@@ -222,6 +222,7 @@ export function IncomeStatementContent({
     hierarchies &&
     buildProfitAndLossDocument({
       title: t("common.incomeStatement"),
+      unrootedAccounts: incomeStatementData.unrootedAccounts,
       reportingEntity: reportingEntityName,
       reportingEntitySource,
       ledgerName: ledgerDisplayName,

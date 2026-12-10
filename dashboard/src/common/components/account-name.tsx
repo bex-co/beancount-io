@@ -61,6 +61,7 @@ export function AccountName({
   return (
     <span
       title={title}
+      data-slot="account-name"
       className={cn("block min-w-0 text-start text-sm", className)}
     >
       {/* Read as one name: the split is only typographic. */}

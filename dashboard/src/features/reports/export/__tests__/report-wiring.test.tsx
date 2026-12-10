@@ -27,7 +27,10 @@ vi.mock("@tanstack/react-router", () => ({
   ClientOnly: ({ children }: { children: React.ReactNode }) => children,
 }));
 vi.mock("@/common/hooks/use-translations", () => ({
-  useTranslations: () => ({ t: (key: string) => key }),
+  useTranslations: () => ({
+    t: (key: string) => key,
+    i18n: { language: "en" },
+  }),
 }));
 vi.mock("@/common/hooks/use-cookie-storage-state", () => ({
   useCookieStorageState: () => [false, vi.fn()],
@@ -131,6 +134,7 @@ describe("financial statement export wiring", () => {
       assetsData: [],
       liabilitiesData: [],
       equityData: [],
+      unrootedAccounts: ["Vermögen:Bank:Girokonto"],
     } as unknown as GetLedgerBalanceSheetQuery["getLedgerBalanceSheet"];
 
     render(<BalanceSheetContent {...sharedProps} balanceSheetData={data} />);
@@ -139,6 +143,7 @@ describe("financial statement export wiring", () => {
     const exported = captureDocument.mock
       .lastCall?.[0] as StatementExportDocument;
     expect(exported.kind).toBe("balance_sheet");
+    expect(exported.unrootedAccounts).toEqual(["Vermögen:Bank:Girokonto"]);
     expect(exported.context).toMatchObject({
       ledgerName: "Current ledger",
       reportingEntity: "Acme, Inc.",
@@ -162,6 +167,7 @@ describe("financial statement export wiring", () => {
       expensesHierarchyData: node("Expenses", "4"),
       incomeData: [],
       expensesData: [],
+      unrootedAccounts: ["Produits:Ventes"],
       netProfitData: [
         {
           __typename: "DateAndBalance",
@@ -184,6 +190,7 @@ describe("financial statement export wiring", () => {
     const exported = captureDocument.mock
       .lastCall?.[0] as StatementExportDocument;
     expect(exported.kind).toBe("profit_and_loss");
+    expect(exported.unrootedAccounts).toEqual(["Produits:Ventes"]);
     expect(exported.context.filters).toEqual(sharedProps.filters);
     expect(exported.context.conversion).toBe("at_cost");
     expect(exported.sections[2].rows[0].amounts).toEqual([

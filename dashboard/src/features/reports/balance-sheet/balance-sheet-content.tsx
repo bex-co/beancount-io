@@ -188,6 +188,7 @@ export function BalanceSheetContent({
     hierarchies &&
     buildBalanceSheetDocument({
       title: t("common.balanceSheet"),
+      unrootedAccounts: balanceSheetData.unrootedAccounts,
       reportingEntity: reportingEntityName,
       reportingEntitySource,
       ledgerName: ledgerDisplayName,
