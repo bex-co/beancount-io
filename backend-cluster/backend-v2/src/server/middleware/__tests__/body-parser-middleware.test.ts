@@ -150,7 +150,13 @@ describe("bodyParserMiddleware", () => {
     expect(response.status).toBe(200);
     const received = (await response.json()).received;
     expect(received).toEqual(request);
-    expect(Buffer.from(received.variables.content, "base64")).toEqual(bytes);
+    // Buffer#equals, not toEqual: Jest's deep equality walks the 1 MiB byte by
+    // byte and holds the event loop for seconds on a slow runner. undici's
+    // keep-alive timers stand still meanwhile, so the next test reused fetch's
+    // pooled socket just as the server timed it out: `read ECONNRESET`.
+    const decoded = Buffer.from(received.variables.content, "base64");
+    expect(decoded.length).toBe(bytes.length);
+    expect(decoded.equals(bytes)).toBe(true);
     expect(reached).toHaveBeenCalledTimes(1);
   });
 
