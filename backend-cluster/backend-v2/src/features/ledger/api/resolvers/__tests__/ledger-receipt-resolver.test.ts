@@ -42,12 +42,14 @@ function makeWorkflow({
   addBulkEntries = jest.fn().mockResolvedValue({ success: true }),
   copyTempToPermanent = jest.fn().mockResolvedValue({ filename: "r.pdf" }),
   deleteTempAsset = jest.fn().mockResolvedValue(undefined),
+  getObjectMetadata = jest.fn().mockResolvedValue({}),
   createLedgerFile = jest.fn().mockResolvedValue({ id: 42 }),
 }: {
   bcioData: BcioOptionsPublic | undefined;
   addBulkEntries?: jest.Mock;
   copyTempToPermanent?: jest.Mock;
   deleteTempAsset?: jest.Mock;
+  getObjectMetadata?: jest.Mock;
   createLedgerFile?: jest.Mock;
 }) {
   const mockFavaClientFactory = {
@@ -69,6 +71,7 @@ function makeWorkflow({
   const mockAssetStorage = {
     copyTempToPermanent,
     deleteTempAsset,
+    getObjectMetadata,
     generateDownloadUrl: jest
       .fn()
       .mockResolvedValue({ downloadUrl: "https://s3.example/file" }),
@@ -184,12 +187,13 @@ describe("strategy routing", () => {
   });
 });
 
-describe("s3 receipt storage strategy — temp cleanup ordering", () => {
+describe("s3 receipt storage strategy — promotion and temp cleanup ordering", () => {
   const order: string[] = [];
 
   const addBulkEntries = jest.fn();
   const copyTempToPermanent = jest.fn();
   const deleteTempAsset = jest.fn();
+  const getObjectMetadata = jest.fn();
 
   beforeEach(() => {
     order.length = 0;
@@ -209,14 +213,22 @@ describe("s3 receipt storage strategy — temp cleanup ordering", () => {
     deleteTempAsset.mockImplementation(async () => {
       order.push("delete");
     });
+    getObjectMetadata.mockReset();
+    getObjectMetadata.mockImplementation(async () => {
+      order.push("head");
+      return {};
+    });
   });
 
-  it("deletes the temp asset only AFTER the ledger write commits", async () => {
+  // w31-routine/433: promoted before the commit, a refused or overtaken
+  // commit left a permanent copy that no entry named.
+  it("promotes the receipt and deletes the temp asset only AFTER the ledger write commits", async () => {
     const workflow = makeWorkflow({
       bcioData: undefined,
       addBulkEntries,
       copyTempToPermanent,
       deleteTempAsset,
+      getObjectMetadata,
     });
 
     await workflow.insertReceiptTransaction({
@@ -226,10 +238,46 @@ describe("s3 receipt storage strategy — temp cleanup ordering", () => {
       identity: sessionIdentity,
     });
 
-    expect(order).toEqual(["check", "copy", "write", "delete"]);
+    expect(order).toEqual(["check", "head", "write", "copy", "delete"]);
+    // The entry names the copy the upload key gives, before it exists.
+    expect(addBulkEntries.mock.calls[1]?.[3]).toMatchObject([
+      {
+        entry: {
+          meta: {
+            receipt:
+              "https://dash.example/ledger_assets/42/static/2026-06-18-r.pdf",
+          },
+        },
+      },
+    ]);
   });
 
-  it("does NOT delete the temp asset when the ledger write fails (retry stays safe)", async () => {
+  it("refuses an upload that holds nothing before writing the entry", async () => {
+    getObjectMetadata.mockImplementation(async () => {
+      order.push("head");
+      throw new Error("Temporary asset not found");
+    });
+    const workflow = makeWorkflow({
+      bcioData: undefined,
+      addBulkEntries,
+      copyTempToPermanent,
+      deleteTempAsset,
+      getObjectMetadata,
+    });
+
+    await expect(
+      workflow.insertReceiptTransaction({
+        ledgerId: "owner/ledger",
+        receiptObjectKey: "tmp/user_1/2026-06-18-r.pdf",
+        input: baseInput,
+        identity: sessionIdentity,
+      }),
+    ).rejects.toThrow("Temporary asset not found");
+
+    expect(order).toEqual(["check", "head"]);
+  });
+
+  it("promotes nothing and keeps the temp asset when the ledger write fails (retry stays safe)", async () => {
     addBulkEntries.mockImplementation(async (...args: unknown[]) => {
       if (args[6] === true) return { success: true };
       throw new Error("ledger write failed");
@@ -250,7 +298,7 @@ describe("s3 receipt storage strategy — temp cleanup ordering", () => {
       }),
     ).rejects.toThrow("ledger write failed");
 
-    expect(copyTempToPermanent).toHaveBeenCalledTimes(1);
+    expect(copyTempToPermanent).not.toHaveBeenCalled();
     expect(deleteTempAsset).not.toHaveBeenCalled();
   });
 

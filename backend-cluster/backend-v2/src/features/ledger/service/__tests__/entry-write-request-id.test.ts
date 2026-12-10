@@ -612,6 +612,7 @@ describe("insertReceiptTransaction with a requestId", () => {
       },
     });
     const assetStorage = {
+      getObjectMetadata: jest.fn().mockResolvedValue({}),
       copyTempToPermanent: jest.fn().mockResolvedValue({ filename: "r.pdf" }),
       generateDownloadUrl: jest
         .fn()

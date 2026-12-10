@@ -17,6 +17,7 @@ import {
 } from "@/shared/errors";
 import {
   assertTempAssetKey,
+  promotedAssetFilename,
   S3_PREFIX_TMP,
   SAFE_EXTENSION_RE,
 } from "@/features/s3/temp-asset-key";
@@ -311,12 +312,9 @@ export class AssetStorageService implements IAssetStorageService {
       );
     }
 
-    const relativePath = objectKey.slice(`${S3_PREFIX_TMP}/`.length);
     // Temp keys embed the uploader as their first segment
-    // (tmp/{ownerId}/{filename}). The owner is addressing, not content, so it
-    // never becomes part of the permanent key or the served filename; keys
-    // without the segment (minted before owner binding) pass through whole.
-    const filename = relativePath.slice(relativePath.indexOf("/") + 1);
+    // (tmp/{ownerId}/{filename}), which the permanent name drops.
+    const filename = promotedAssetFilename(objectKey);
     const newObjectKey = scope
       ? `${S3_PREFIX_ASSETS}/${scope}/${filename}`
       : `${S3_PREFIX_ASSETS}/${filename}`;

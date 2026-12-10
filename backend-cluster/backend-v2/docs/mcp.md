@@ -1164,6 +1164,14 @@ refusal's hint says to find it in the ledger's journal with
 journal read (w31-routine/409). Unlike the entry-write tools, the import takes no
 `requestId`: the staged transaction is its own idempotency key.
 
+Two imports, or an import and another write, at once both land. When another
+write commits between the import's read of the ledger and its commit, the
+import runs again on what landed, up to 3 attempts, its staged-row and
+already-imported checks included: a transaction the other write imported is
+refused as above, never booked twice. Only when every attempt loses is it
+refused with `CONFLICT`: nothing was imported, and the hint says to send the
+same call again. REST and GraphQL behave the same (w31-routine/433).
+
 Every bank id argument above also accepts the snake_case spelling the tools
 historically took (`item_id`, `account_id`, `transaction_ids`, and the
 submit-item `transaction_id`/`target_account`/`source_account` triple plus
@@ -2555,7 +2563,7 @@ A `NOT_FOUND` on a bank connection, pull request, commit, branch, archive or use
 | `PREMIUM_REQUIRED`       | `-32003` | The operation needs a paid plan on the credential's account.                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `RESOURCE_LIMIT_REACHED` | `-32003` | A limit is reached. Remove something; `limitOwner`, when present, says whose plan set it.                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `OPERATION_NOT_ALLOWED`  | `-32003` | The ledger's current state forbids it.                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| `CONFLICT`               | `-32000` | Something changed since you read it. Re-read with `getEntryContext` and resend the fresh `sha256sum`. A whole-file `updateLedgerFiles` or a `deleteLedgerFiles` takes a file `sha` instead: re-read with `readLedgerFiles` and resend its current `sha`. `addLedgerEntries` and `appendLedgerText` take no `sha` and retry a lost race themselves: from them it means every attempt lost, so send the same call again (with its `requestId`). `renameAccount` and `renameLedgerFile` take no `sha` either: from them it means another write changed a file the rename touches, nothing was renamed, and the same call sent again re-reads the files. `revertCommit` takes a commit, not a file `sha`: a `CONFLICT` naming a file a later commit changed means the undo would discard newer work, and one saying another write changed a file after the revert read it means nothing was reverted and the same call sent again re-reads the files. The entry-source edits, deletes and move also run again on a lost race: a `CONFLICT` from them whose hint says to send the same call again means every attempt lost and nothing was written. |
+| `CONFLICT`               | `-32000` | Something changed since you read it. Re-read with `getEntryContext` and resend the fresh `sha256sum`. A whole-file `updateLedgerFiles` or a `deleteLedgerFiles` takes a file `sha` instead: re-read with `readLedgerFiles` and resend its current `sha`. `addLedgerEntries`, `appendLedgerText`, `insertReceiptTransaction` and `importStagedBankTransactions` take no `sha` and retry a lost race themselves: from them it means every attempt lost, so send the same call again (with its `requestId`, where it takes one). `renameAccount` and `renameLedgerFile` take no `sha` either: from them it means another write changed a file the rename touches, nothing was renamed, and the same call sent again re-reads the files. `revertCommit` takes a commit, not a file `sha`: a `CONFLICT` naming a file a later commit changed means the undo would discard newer work, and one saying another write changed a file after the revert read it means nothing was reverted and the same call sent again re-reads the files. The entry-source edits, deletes and move also run again on a lost race: a `CONFLICT` from them whose hint says to send the same call again means every attempt lost and nothing was written. |
 | `RATE_LIMITED`           | `-32000` | Over budget. Wait `retryAfter` seconds; batch writes rather than looping.                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `SERVICE_UNAVAILABLE`    | `-32000` | A dependency is down, or the ledger did not answer before its deadline (30 seconds for a read, 90 for a write). Retry with backoff; the request is not the problem. After a timeout a write may already have committed: re-read the ledger before repeating it, or resend an entry write with the same `requestId` ([retry-safe entry writes](#retry-safe-entry-writes-requestid)).                                                                                                               |
 | `CONFIGURATION_ERROR`    | `-32000` | The deployment is missing configuration it needs (object storage for uploads, an LLM key for AI features). Do not retry: the hint names the variables the operator must set. REST answers `503`.                                                                                                                                                                                                                                                                                                  |
@@ -2999,7 +3007,14 @@ storage, the receipt's path. REST and GraphQL answer `success`, `commit` and
 for retry. Once the entries commit, either
 storage deletes the upload, so a repeat with its key answers `NOT_FOUND`
 "Temporary asset not found"; a `requestId` retry returns the first result
-instead (w31-routine/432).
+instead (w31-routine/432). S3 storage promotes the upload only after the
+transaction naming it commits, so a refused write leaves no permanent copy
+behind. Two inserts at once both land: when another write commits between the
+insert's check and its commit, the insert runs again on what landed, up to 3
+attempts, as `addLedgerEntries` does. Only when every attempt loses is it
+refused with `CONFLICT`: nothing was written or stored, the upload is kept,
+and the hint says to send the same call again with the same `requestId`
+(w31-routine/433).
 
 `renameLedgerFile` accepts `oldPath`, `newPath`, optional `message` (or
 `description`), optional `updateIncludes`, optional `dry_run`, and optional
@@ -3248,6 +3263,8 @@ landed, and commit on top of it, up to 3 attempts. An `UNBALANCED` or
 every attempt loses is the call refused with `CONFLICT`: none of its directives
 were committed, and the hint says to send the same call again, with the same
 `requestId` if it carries one. REST and GraphQL behave the same (w31-routine/007).
+`insertReceiptTransaction` and `importStagedBankTransactions` retry the same
+way (w31-routine/433).
 
 ### Retry-safe entry writes (`requestId`)
 

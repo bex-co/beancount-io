@@ -95,13 +95,17 @@ async function fixture(
     objectKey: string;
     scope?: string;
   }) => Promise<{ filename: string }> = async () => ({
-    filename: "promoted-receipt.pdf",
+    filename: "receipt.pdf",
   }),
+  // Whether the upload holds an object: asked before the S3 commit, which
+  // the promotion follows (w31-routine/433).
+  exists: (objectKey: string) => Promise<unknown> = async () => ({}),
 ) {
   const state = { permission: "write", bcio: {} as Record<string, string> };
   const envelope = (data: unknown) => ({ data: { success: true, data } });
   const write = jest.fn(async () => ({ success: true }));
   const copy = jest.fn(promote);
+  const head = jest.fn(exists);
   const deleteTemp = jest.fn(async () => undefined);
   const download = jest.fn(async () => ({
     downloadUrl: `data:application/pdf;base64,${receiptBytes.toString("base64")}`,
@@ -142,6 +146,7 @@ async function fixture(
     fava as never,
     {
       generateDownloadUrl: download,
+      getObjectMetadata: head,
       copyTempToPermanent: copy,
       deleteTempAsset: deleteTemp,
     } as never,
@@ -178,6 +183,7 @@ async function fixture(
     state,
     write,
     copy,
+    head,
     download,
     deleteTemp,
     createFile,
@@ -271,13 +277,23 @@ it.each([identity, { ...identity, ledgerScope: undefined }])(
         objectKey: receiptObjectKey,
         scope: "repo_42",
       });
-      // Each surface checks the entry (a dry run) before promoting, then
-      // writes it (w23-routine/058).
+      // Each surface checks the entry (a dry run), finds the upload, writes
+      // the entry, and only then promotes the receipt it names
+      // (w23-routine/058, w31-routine/433).
       expect(f.write).toHaveBeenCalledTimes(6);
       const checks = f.write.mock.calls.filter(
         (call) => (call as unknown[])[6] === true,
       );
       expect(checks).toHaveLength(3);
+      expect(f.head).toHaveBeenCalledTimes(3);
+      expect(f.head).toHaveBeenCalledWith(receiptObjectKey);
+      const commits = f.write.mock.invocationCallOrder.filter(
+        (_order, i) => (f.write.mock.calls[i] as unknown[])[6] !== true,
+      );
+      f.copy.mock.invocationCallOrder.forEach((copied, i) => {
+        expect(f.head.mock.invocationCallOrder[i]).toBeLessThan(commits[i]!);
+        expect(commits[i]).toBeLessThan(copied);
+      });
       expect(f.write).toHaveBeenCalledWith(
         "usr_alice",
         "alice",
@@ -291,9 +307,10 @@ it.each([identity, { ...identity, ledgerScope: undefined }])(
               payee: input.payee,
               narration: input.description,
               postings: writtenPostings,
+              // The name the upload key gives its permanent copy.
               meta: {
                 receipt:
-                  "https://dash.example/ledger_assets/42/static/promoted-receipt.pdf",
+                  "https://dash.example/ledger_assets/42/static/receipt.pdf",
               },
             },
           },
@@ -623,8 +640,10 @@ describe("the extension a stored receipt keeps", () => {
         },
         {} as never,
       );
-      const f = await fixture(identity, (params) =>
-        storage.copyTempToPermanent(params),
+      const f = await fixture(
+        identity,
+        (params) => storage.copyTempToPermanent(params),
+        (key) => storage.getObjectMetadata(key),
       );
       try {
         const key = `tmp/usr_alice/2026-12-10-r3.${extension}`;
@@ -918,6 +937,45 @@ it("stores no receipt when the final write is refused", async () => {
   }
 });
 
+// w31-routine/433: the upload was promoted before the commit, so a refused
+// commit left a permanent copy that no entry named.
+it("promotes no S3 receipt when the final write is refused, on every surface", async () => {
+  const f = await fixture();
+  f.write.mockImplementation(async (...args: unknown[]) => {
+    if (args[6] === true) return { success: true };
+    throw new Error("fixture ledger write failed");
+  });
+  try {
+    expect((await f.rest()).status).toBe(500);
+    expect((await f.gql()).errors).toHaveLength(1);
+    expect((await f.mcp()).isError).toBe(true);
+    expect(commitsOf(f.write)).toHaveLength(3);
+    expect(f.copy).not.toHaveBeenCalled();
+    // Kept for a retry.
+    expect(f.deleteTemp).not.toHaveBeenCalled();
+  } finally {
+    await f.close();
+  }
+});
+
+it("answers a committed S3 insert whose promotion fails, keeping the upload", async () => {
+  const f = await fixture(identity, async () => {
+    throw new Error("fixture storage outage");
+  });
+  try {
+    // The entry committed, so the insert says so rather than inviting a
+    // resend that would post it twice.
+    expect((await f.rest()).status).toBe(200);
+    expect((await f.gql()).errors).toBeUndefined();
+    expect((await f.mcp()).isError).not.toBe(true);
+    expect(commitsOf(f.write)).toHaveLength(3);
+    // The upload is all that holds the receipt now.
+    expect(f.deleteTemp).not.toHaveBeenCalled();
+  } finally {
+    await f.close();
+  }
+});
+
 it("rejects malformed input before any effect", async () => {
   const f = await fixture();
   try {
@@ -1111,7 +1169,7 @@ describe("requestId on receipt insertion", () => {
       // The first insert is still promoting the receipt when the repeat lands.
       const f = await fixture(identity, async () => {
         await held;
-        return { filename: "promoted-receipt.pdf" };
+        return { filename: "receipt.pdf" };
       });
       const args = { receiptObjectKey, input, requestId: "rcpt-twin" };
       /** The code and CONFLICT fields, where each surface's client reads them. */
@@ -1257,8 +1315,10 @@ it("answers a consumed receipt key as NOT_FOUND on REST, GraphQL and MCP without
     },
     {} as never,
   );
-  const f = await fixture(identity, (params) =>
-    storage.copyTempToPermanent(params),
+  const f = await fixture(
+    identity,
+    (params) => storage.copyTempToPermanent(params),
+    (key) => storage.getObjectMetadata(key),
   );
   try {
     // w31-routine/410: the same hint on every surface, naming each surface's
@@ -1828,7 +1888,12 @@ describe("pre-write guard through FavaLedgerEntryWriter (w23-routine/058, w31-ro
     );
     const copy = jest.fn(async () => {
       if (opts.promoteError) throw opts.promoteError;
-      return { filename: "promoted-receipt.pdf" };
+      return { filename: "receipt.pdf" };
+    });
+    // The upload's existence check before the S3 commit (w31-routine/433).
+    const head = jest.fn(async () => {
+      if (opts.promoteError) throw opts.promoteError;
+      return {};
     });
     const deleteTemp = jest.fn(async () => undefined);
     const download = jest.fn(async () => ({
@@ -1879,6 +1944,7 @@ describe("pre-write guard through FavaLedgerEntryWriter (w23-routine/058, w31-ro
       fava as never,
       {
         generateDownloadUrl: download,
+        getObjectMetadata: head,
         copyTempToPermanent: copy,
         deleteTempAsset: deleteTemp,
       } as never,
@@ -1916,6 +1982,7 @@ describe("pre-write guard through FavaLedgerEntryWriter (w23-routine/058, w31-ro
     return {
       addBulkEntries,
       copy,
+      head,
       deleteTemp,
       download,
       createFile,
@@ -1958,8 +2025,9 @@ describe("pre-write guard through FavaLedgerEntryWriter (w23-routine/058, w31-ro
   ])(
     "refuses %s receipt %s up front with %s on REST, GraphQL, and MCP before touching storage",
     async (storage, failure, expectedCode) => {
-      // Under S3, even a missing temp asset (NotFoundError from copyTempToPermanent)
-      // must be refused with UNBALANCED / VALIDATION_FAILED before touching S3.
+      // Under S3, even a missing temp asset (NotFoundError from its existence
+      // check or copyTempToPermanent) must be refused with UNBALANCED /
+      // VALIDATION_FAILED before touching S3.
       const f = await wiredFixture({
         storage,
         failure,
@@ -1998,6 +2066,7 @@ describe("pre-write guard through FavaLedgerEntryWriter (w23-routine/058, w31-ro
           });
         }
         expect(f.copy).not.toHaveBeenCalled();
+        expect(f.head).not.toHaveBeenCalled();
         expect(f.deleteTemp).not.toHaveBeenCalled();
         expect(f.download).not.toHaveBeenCalled();
         expect(f.createFile).not.toHaveBeenCalled();

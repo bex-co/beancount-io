@@ -21,6 +21,19 @@ export function tempAssetKeyExtension(objectKey: string): string {
 }
 
 /**
+ * The filename the temporary `objectKey` is promoted under: the key past
+ * `tmp/` and its owner segment. The owner is addressing, not content, so it
+ * never becomes part of the permanent key or the served filename; keys
+ * without the segment (minted before owner binding) pass through whole. Known
+ * before the copy, so an entry can name its receipt before the receipt is
+ * promoted (w31-routine/433).
+ */
+export function promotedAssetFilename(objectKey: string): string {
+  const relativePath = objectKey.slice(`${S3_PREFIX_TMP}/`.length);
+  return relativePath.slice(relativePath.indexOf("/") + 1);
+}
+
+/**
  * Temporary objects are bound to their uploader by their trusted key shape.
  * The owner segment is never accepted from a request independently of the key.
  */

@@ -25,6 +25,7 @@ import {
   type PlaidBackgroundPrincipal,
 } from "@/server/api/authorization";
 import { operationNotAllowedFromCause } from "@/features/ledger/utils/operation-not-allowed-from-cause";
+import { retryLostEntryWriteRace } from "@/features/ledger/utils/entry-write-race";
 import { createLedgerId, parseLedgerId } from "@/shared/str";
 import type { DirectiveLimitPreview } from "@/features/ledger/operations/directive-limit-preview";
 import type { IPlaidClient } from "./plaid-client";
@@ -723,6 +724,34 @@ export class PlaidSyncService implements IPlaidSyncService {
     }>,
     filename?: string,
     dryRun = false,
+  ): Promise<PlaidSubmitResult> {
+    const submit = () =>
+      this.submitTransactionsOnce(
+        identity,
+        ledgerOwner,
+        ledgerName,
+        transactionInputs,
+        filename,
+        dryRun,
+      );
+    // A commit another write overtook wrote nothing, so the whole import runs
+    // again on what landed, its staged-row and already-imported checks
+    // included, as the entry writes do (w31-routine/007, w31-routine/433). A
+    // preview commits nothing, so it cannot lose a race.
+    return dryRun ? submit() : retryLostEntryWriteRace(submit);
+  }
+
+  private async submitTransactionsOnce(
+    identity: Identity,
+    ledgerOwner: string,
+    ledgerName: string,
+    transactionInputs: Array<{
+      transactionId: string;
+      targetAccount: string;
+      sourceAccount?: string;
+    }>,
+    filename: string | undefined,
+    dryRun: boolean,
   ): Promise<PlaidSubmitResult> {
     const { userId } = identity;
     assertValidBankTransactionSubmission(transactionInputs, filename);

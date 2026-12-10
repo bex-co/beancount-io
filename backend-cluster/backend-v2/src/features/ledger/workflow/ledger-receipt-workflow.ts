@@ -1,5 +1,6 @@
 import { posix } from "node:path";
 import { runIdempotentEntryWrite } from "@/features/ledger/utils/entry-write-idempotency";
+import { retryLostEntryWriteRace } from "@/features/ledger/utils/entry-write-race";
 import {
   resolveEntryFile,
   resolveReceiptFolder,
@@ -8,6 +9,7 @@ import { parseDirectiveDate } from "@/features/ledger/utils/directive-date";
 import { assertValidReceiptInsertInput } from "@/features/ledger/utils/receipt-insert-validation";
 import {
   assertTempAssetKey,
+  promotedAssetFilename,
   tempAssetKeyExtension,
 } from "@/features/s3/temp-asset-key";
 import { receiptExtensionOf } from "@/shared/media-type";
@@ -193,8 +195,19 @@ export class LedgerReceiptWorkflow implements ILedgerReceiptWorkflow {
       committed: (result) => result.success,
       requestId: params.requestId,
       request: { receiptObjectKey, input },
+      // A commit another write overtook stored nothing, so the whole insert
+      // runs again on what landed, check included, as the entry writes do
+      // (w31-routine/007): two inserts at once both commit (w31-routine/433).
+      // Inside the id's claim: a retry is the same write, not a second one.
       write: () =>
-        this.insertAuthorized({ ledgerId, receiptObjectKey, input, identity }),
+        retryLostEntryWriteRace(() =>
+          this.insertAuthorized({
+            ledgerId,
+            receiptObjectKey,
+            input,
+            identity,
+          }),
+        ),
     }).catch((error: unknown) => {
       // The insert takes no allowInvalid, so its refusals must not offer one.
       throw withoutAllowInvalidOffer(error);
@@ -351,6 +364,37 @@ export class LedgerReceiptWorkflow implements ILedgerReceiptWorkflow {
     });
   }
 
+  /**
+   * Promote the S3 upload once the entry naming it has committed, then
+   * consume it. Promoted first, a commit refused or overtaken by a concurrent
+   * write left a permanent copy that no entry named (w31-routine/433). A
+   * failed copy only logs: the entry has committed, so the insert answers it,
+   * since failing would free its requestId for a resend that posts it twice.
+   * The upload is kept, so the receipt can still be promoted.
+   */
+  private async promoteCommittedReceipt(
+    receiptObjectKey: string,
+    scope: string,
+  ): Promise<void> {
+    try {
+      await this.assetStorage.copyTempToPermanent({
+        objectKey: receiptObjectKey,
+        scope,
+      });
+    } catch (error) {
+      moduleLogger.error(
+        "Receipt entry committed but its upload was not promoted",
+        {
+          receiptObjectKey,
+          scope,
+          error,
+        },
+      );
+      return;
+    }
+    await this.deleteConsumedUpload(receiptObjectKey);
+  }
+
   private async s3Strategy(params: {
     ledgerId: string;
     receiptObjectKey: string;
@@ -360,9 +404,9 @@ export class LedgerReceiptWorkflow implements ILedgerReceiptWorkflow {
     const { ledgerId, receiptObjectKey, input, identity } = params;
     const { ledgerOwner, ledgerName } = parseLedgerId(ledgerId);
 
-    // Checked before the upload is promoted, so a refused entry leaves no
-    // permanent copy behind (w23-routine/058, w31-routine/092); the receipt URL is not yet
-    // known and does not change what is checked.
+    // Checked before anything else, so a refused entry is refused ahead of a
+    // missing upload and leaves no permanent copy behind (w23-routine/058,
+    // w31-routine/092); the receipt URL does not change what is checked.
     await this.ledgerEntryWriter.writeBulkEntries(
       identity.userId,
       ledgerOwner,
@@ -381,12 +425,12 @@ export class LedgerReceiptWorkflow implements ILedgerReceiptWorkflow {
     );
     const repoId = ledger.id;
 
-    const { filename } = await this.assetStorage.copyTempToPermanent({
-      objectKey: receiptObjectKey,
-      scope: `repo_${repoId}`,
-    });
-
-    const receiptUrl = `${this.config.dashboard.url}/ledger_assets/${repoId}/static/${filename}`;
+    // Issued but never uploaded, or already consumed: refused before the
+    // entry is written, as the copy below would refuse it (w1/190).
+    await this.assetStorage.getObjectMetadata(receiptObjectKey);
+    // The permanent name comes from the upload key, so the entry can name
+    // the receipt before it is promoted.
+    const receiptUrl = `${this.config.dashboard.url}/ledger_assets/${repoId}/static/${promotedAssetFilename(receiptObjectKey)}`;
 
     // Receipts don't get mobile directive-limit bypass treatment yet — no
     // caller of this workflow threads a platform through today.
@@ -398,7 +442,7 @@ export class LedgerReceiptWorkflow implements ILedgerReceiptWorkflow {
       "web",
     );
 
-    await this.deleteConsumedUpload(receiptObjectKey);
+    await this.promoteCommittedReceipt(receiptObjectKey, `repo_${repoId}`);
 
     return {
       success: true,
