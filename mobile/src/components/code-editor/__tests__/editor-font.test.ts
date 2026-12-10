@@ -1,10 +1,12 @@
 import fs from "fs";
 import path from "path";
+import { themes } from "../../../common/theme/palette";
 import {
   EDITOR_BASE_FONT_PX,
   editorFontSize,
   MAX_EDITOR_FONT_SCALE,
 } from "../editor-font";
+import { editorThemeSpec } from "../editor-theme";
 
 // w21/341: the editor's 14 px text ignored the system text size on iOS, at AX2
 // too, where native body text is about 33 pt.
@@ -41,11 +43,13 @@ describe("the editor takes the scale as a prop", () => {
       .replace(/\s+/gu, "");
 
   it("sizes the code and gutter from it and reconfigures when it changes", () => {
+    const spec = editorThemeSpec(themes.light.colorTheme.editor, 18);
+    expect(spec[".cm-content"].fontSize).toBe("18px");
+    expect(spec[".cm-gutters"].fontSize).toBe("18px");
     const editor = read("components", "code-editor", "code-editor.tsx");
-    expect(editor.includes("fontSize:`${fontSize}px`,lineHeight:")).toBe(true);
-    expect(editor.includes('".cm-gutters":{fontSize:`${fontSize}px`,')).toBe(
-      true,
-    );
+    expect(
+      editor.includes("EditorView.theme(editorThemeSpec(c,fontSize),"),
+    ).toBe(true);
     expect(editor.includes("constfontSize=editorFontSize(fontScale);")).toBe(
       true,
     );

@@ -36,7 +36,7 @@ import {
 } from "@codemirror/language";
 import { tags } from "@lezer/highlight";
 import type { EditorTheme } from "@/types/theme-props";
-import { isSameEditorTheme } from "./editor-theme";
+import { editorThemeSpec, isSameEditorTheme } from "./editor-theme";
 import { detectIndentUnit, INSERT_INDENT, wrapSelection } from "./indent-unit";
 import { jumpScrollTop } from "./jump-scroll";
 import { editorFontSize } from "./editor-font";
@@ -131,35 +131,9 @@ const beancountLanguage: Extension = [
 // ─── Theme extensions ─────────────────────────────────────────────────────────
 
 function buildThemeExtensions(c: EditorTheme, fontSize: number): Extension[] {
-  const editorThemeExt = EditorView.theme(
-    {
-      "&": {
-        color: c.foreground,
-        backgroundColor: c.background,
-        height: "100%",
-      },
-      ".cm-content": {
-        caretColor: c.cursor,
-        fontFamily: "Menlo, Monaco, 'Courier New', monospace",
-        fontSize: `${fontSize}px`,
-        lineHeight: "1.6",
-        padding: "4px 8px",
-      },
-      ".cm-cursor, .cm-dropCursor": { borderLeftColor: c.cursor },
-      ".cm-selectionBackground, ::selection": { backgroundColor: c.selection },
-      ".cm-activeLine": { backgroundColor: c.lineHighlight },
-      ".cm-gutters": {
-        fontSize: `${fontSize}px`,
-        backgroundColor: c.gutterBackground,
-        color: c.gutterForeground,
-        borderRight: `1px solid ${c.gutterBorder}`,
-      },
-      ".cm-activeLineGutter": { color: c.foreground },
-      ".cm-scroller": { overflow: "auto" },
-      ".cm-editor": { height: "100%" },
-    },
-    { dark: c.dark },
-  );
+  const editorThemeExt = EditorView.theme(editorThemeSpec(c, fontSize), {
+    dark: c.dark,
+  });
 
   const highlightStyle = HighlightStyle.define([
     { tag: tags.comment, color: c.comment, fontStyle: "italic" },
