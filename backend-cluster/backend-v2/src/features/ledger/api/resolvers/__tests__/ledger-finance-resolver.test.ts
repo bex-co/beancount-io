@@ -471,6 +471,16 @@ describe("LedgerFinanceQueryResolver", () => {
             cost: { number: "100", currency: "USD" },
           },
         ],
+        lots_dated_after_sale: [
+          {
+            date: "2024-03-15",
+            entry_hash: "c3d4",
+            account: "Assets:Broker",
+            commodity: "HOOL",
+            acquired: "2025-03-15",
+            label: null,
+          },
+        ],
       });
 
       const result = await resolver.getLedgerCapitalGains(
@@ -504,6 +514,16 @@ describe("LedgerFinanceQueryResolver", () => {
           label: "grant-2",
           quantity: { number: "2", currency: "HOOL" },
           cost: { number: "100", currency: "USD" },
+        },
+      ]);
+      expect(result.lotsDatedAfterSale).toEqual([
+        {
+          date: "2024-03-15",
+          entryHash: "c3d4",
+          account: "Assets:Broker",
+          commodity: "HOOL",
+          acquired: "2025-03-15",
+          label: null,
         },
       ]);
     });

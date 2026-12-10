@@ -1236,4 +1236,159 @@ describe("composeGains", () => {
       ]);
     });
   });
+
+  describe("a lot dated after the sale that reduces it (w1/551)", () => {
+    // w1/549's repro as the hosted journal answers it: a 2025-06-01 purchase
+    // whose lot is dated 2026-06-01, a mistyped year only a hand edit writes,
+    // then a 2025-07-01 sale. Counted from the lot's date the sale was held
+    // -335 days, and its gain went under one year or less.
+    const late = { number: "100.00", currency: "USD", date: "2026-06-01" };
+    const onTime = { number: "90.00", currency: "USD", date: "2025-06-01" };
+    const price = { number: "120.00", currency: "USD" };
+    const purchase = (lot: {
+      number: string;
+      currency: string;
+      date: string;
+    }) =>
+      txn("2025-06-01", [
+        { account: "Assets:Broker", number: "2", cost: lot },
+        { account: "Assets:Cash", number: "-200.00", currency: "USD" },
+      ]);
+    const sell = (
+      date: string,
+      lots: { number: string; currency: string; date: string }[],
+      withPrice = true,
+    ) =>
+      txn(date, [
+        ...lots.map((lot) => ({
+          account: "Assets:Broker",
+          number: "-1",
+          cost: lot,
+          price: withPrice ? price : null,
+        })),
+        { account: "Assets:Cash", number: "120.00", currency: "USD" },
+        { account: "Income:Gains", number: "-20.00", currency: "USD" },
+      ]);
+    const LATE_SALE = {
+      date: "2025-07-01",
+      entry_hash: "h-2025-07-01",
+      account: "Assets:Broker",
+      commodity: "HOOL",
+      acquired: "2026-06-01",
+      label: null,
+    };
+
+    it("gives the sale no holding period, totals it as unknown and names it", () => {
+      const result = composeGains({
+        ...base,
+        transactions: [sell("2025-07-01", [late]), purchase(late)],
+      });
+      expect(result.rows).toEqual([
+        {
+          account: "Assets:Broker",
+          commodity: "HOOL",
+          acquired: "2026-06-01",
+          label: null,
+          sold: "2025-07-01",
+          held_days: null,
+          long_held: null,
+          quantity: { number: "1", currency: "HOOL" },
+          proceeds: { number: "120", currency: "USD" },
+          basis: { number: "100", currency: "USD" },
+          gain: { number: "20", currency: "USD" },
+        },
+      ]);
+      expect(result.totals).toEqual({
+        one_year_or_less: {},
+        more_than_one_year: {},
+        holding_unknown: { USD: "20" },
+      });
+      expect(result.lots_dated_after_sale).toEqual([LATE_SALE]);
+    });
+
+    it("leaves the other lot of the same sale its holding period", () => {
+      const result = composeGains({
+        ...base,
+        transactions: [
+          sell("2025-07-01", [onTime, late]),
+          purchase(late),
+          purchase(onTime),
+        ],
+      });
+      expect(
+        result.rows.map((row) => [row.acquired, row.held_days, row.long_held]),
+      ).toEqual([
+        ["2025-06-01", 30, false],
+        ["2026-06-01", null, null],
+      ]);
+      expect(result.totals).toEqual({
+        one_year_or_less: { USD: "30" },
+        more_than_one_year: {},
+        holding_unknown: { USD: "20" },
+      });
+      expect(result.lots_dated_after_sale).toEqual([LATE_SALE]);
+    });
+
+    it("names the lot's label", () => {
+      const labelled = { ...late, label: "grant-1" };
+      const result = composeGains({
+        ...base,
+        transactions: [sell("2025-07-01", [labelled]), purchase(labelled)],
+      });
+      expect(result.lots_dated_after_sale).toEqual([
+        { ...LATE_SALE, label: "grant-1" },
+      ]);
+    });
+
+    it("counts a lot dated on its sale's day, or before its own entry, as held", () => {
+      // A transfer-in keeps the original purchase date, before its entry.
+      const sameDay = { ...late, date: "2025-07-01" };
+      const transferIn = { ...late, date: "2020-01-15" };
+      const result = composeGains({
+        ...base,
+        transactions: [
+          sell("2025-07-01", [sameDay, transferIn]),
+          purchase(sameDay),
+          purchase(transferIn),
+        ],
+      });
+      expect(
+        result.rows.map((row) => [row.acquired, row.held_days, row.long_held]),
+      ).toEqual([
+        ["2025-07-01", 0, false],
+        ["2020-01-15", 1994, true],
+      ]);
+      expect(result.lots_dated_after_sale).toEqual([]);
+    });
+
+    it("narrows the list with the rows, by sale date and account", () => {
+      const transactions = [sell("2025-07-01", [late]), purchase(late)];
+      for (const narrowed of [
+        { start: "2025-07-02" },
+        { end: "2025-06-30" },
+        { window: new Set<string>(["h-2025-06-01"]) },
+        { account: "Assets:Cash" },
+      ]) {
+        const result = composeGains({ ...base, transactions, ...narrowed });
+        expect(result.rows).toEqual([]);
+        expect(result.lots_dated_after_sale).toEqual([]);
+      }
+    });
+
+    it("lists a sale without a price only as unpriced, which has no holding period", () => {
+      const result = composeGains({
+        ...base,
+        transactions: [sell("2025-07-01", [late], false), purchase(late)],
+      });
+      expect(result.rows).toEqual([]);
+      expect(result.unpriced_reductions).toEqual([
+        {
+          ...LATE_SALE,
+          quantity: { number: "1", currency: "HOOL" },
+          cost: { number: "100", currency: "USD" },
+        },
+      ]);
+      expect(result.lots_dated_after_sale).toEqual([]);
+    });
+  });
 });

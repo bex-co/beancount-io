@@ -505,6 +505,35 @@ class GainsUnpricedReduction {
 }
 
 @ObjectType()
+class GainsLotDatedAfterSale {
+  @Field(() => String)
+  date: string;
+
+  @Field(() => String, {
+    description:
+      "The sale's entry hash; getEntryContext returns its file, line and text.",
+  })
+  entryHash: string;
+
+  @Field(() => String)
+  account: string;
+
+  @Field(() => String)
+  commodity: string;
+
+  @Field(() => String, {
+    description: "The lot's date, which is after the sale.",
+  })
+  acquired: string;
+
+  @Field(() => String, {
+    nullable: true,
+    description: LOT_LABEL_DESCRIPTION,
+  })
+  label?: string | null;
+}
+
+@ObjectType()
 class GainsData {
   @Field(() => [GainsRow])
   rows: GainsRow[];
@@ -514,6 +543,12 @@ class GainsData {
       "Lot reductions without a price that the same transaction does not offset with the same commodity (a split or an own-account transfer does): sales the rows and totals leave out because no proceeds were stated. Adding @ PRICE to the posting reports one as a sale.",
   })
   unpricedReductions: GainsUnpricedReduction[];
+
+  @Field(() => [GainsLotDatedAfterSale], {
+    description:
+      "Sales of a lot dated after them, which only a hand edit writes: each one's row has no holding period (heldDays and longHeld null) and its gain totals under holding_unknown, never a negative hold. Correct the lot's date where the lot was acquired.",
+  })
+  lotsDatedAfterSale: GainsLotDatedAfterSale[];
 
   @Field(() => GraphQLJSONObject)
   totals: {
@@ -833,6 +868,14 @@ export class LedgerFinanceQueryResolver {
         label: item.label,
         quantity: item.quantity,
         cost: item.cost,
+      })),
+      lotsDatedAfterSale: data.lots_dated_after_sale.map((item) => ({
+        date: item.date,
+        entryHash: item.entry_hash,
+        account: item.account,
+        commodity: item.commodity,
+        acquired: item.acquired,
+        label: item.label,
       })),
     };
   }

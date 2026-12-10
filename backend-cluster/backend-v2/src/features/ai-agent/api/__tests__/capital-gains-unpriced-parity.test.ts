@@ -101,6 +101,7 @@ describe("capital gains with a sale written without a price", () => {
         rows: [PRICED_ROW],
         totals: { ...NO_TOTALS, one_year_or_less: { USD: "60" } },
         unpriced_reductions: [UNPRICED],
+        lots_dated_after_sale: [],
       };
       const surfaces = await f.gains(query);
       expect(surfaces.rest).toEqual(expected);
@@ -114,6 +115,7 @@ describe("capital gains with a sale written without a price", () => {
       rows: [],
       totals: NO_TOTALS,
       unpriced_reductions: [UNPRICED],
+      lots_dated_after_sale: [],
     };
     const surfaces = await f.gains({
       fromDate: "2024-03-11",
@@ -125,7 +127,12 @@ describe("capital gains with a sale written without a price", () => {
   });
 
   it("list nothing for the account the transfer moved shares into", async () => {
-    const expected = { rows: [], totals: NO_TOTALS, unpriced_reductions: [] };
+    const expected = {
+      rows: [],
+      totals: NO_TOTALS,
+      unpriced_reductions: [],
+      lots_dated_after_sale: [],
+    };
     const surfaces = await f.gains({ account: "Assets:Broker2" });
     expect(surfaces.rest).toEqual(expected);
     expect(surfaces.mcp).toEqual(expected);

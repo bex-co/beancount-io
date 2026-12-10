@@ -85,6 +85,7 @@ describe("capital gains on a short position", () => {
           holding_unknown: {},
         },
         unpriced_reductions: [],
+        lots_dated_after_sale: [],
       };
       const surfaces = await f.gains(query);
       expect(surfaces.rest).toEqual(expected);
@@ -102,6 +103,7 @@ describe("capital gains on a short position", () => {
         holding_unknown: {},
       },
       unpriced_reductions: [],
+      lots_dated_after_sale: [],
     };
     const surfaces = await f.gains({ toDate: "2026-01-04" });
     expect(surfaces.rest).toEqual(empty);

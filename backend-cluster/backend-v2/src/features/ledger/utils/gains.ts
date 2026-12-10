@@ -38,7 +38,11 @@ import type {
  * tells apart lots with the same cost and date, such as two grants vested
  * on one day (w1/408, the CLI's w1/407). Proceeds and basis stay in their
  * own currencies, and totals never sum across currencies. The one-year
- * boundary is the acquisition date's anniversary, with no tax logic. No
+ * boundary is the acquisition date's anniversary, with no tax logic. A lot
+ * dated after the sale that reduces it, which only a hand edit writes, has
+ * no holding period: a negative count filed its gain under one year or less.
+ * Its row is held for an unknown time, as an undated lot's is, and
+ * `lots_dated_after_sale` names the sale (w1/551, the CLI's w1/549). No
  * quotes are read, so every figure is booked arithmetic, rounded as the
  * CLI's `Decimal` arithmetic rounds it, and a `@@` sale's proceeds are its
  * written total ({@link totalPriceShares}). Number strings are normalized
@@ -75,6 +79,20 @@ type UnpricedReduction = {
   cost: { number: string; currency: string };
 };
 
+/**
+ * A sale whose row has no holding period because its lot is dated after it.
+ * As for an unpriced reduction, the entry hash stands in for the CLI's
+ * `file` and `line`.
+ */
+type LotDatedAfterSale = {
+  date: string;
+  entry_hash: string;
+  account: string;
+  commodity: string;
+  acquired: string;
+  label: string | null;
+};
+
 export type GainsResult = {
   rows: GainsRow[];
   totals: {
@@ -83,6 +101,7 @@ export type GainsResult = {
     holding_unknown: Record<string, string>;
   };
   unpriced_reductions: UnpricedReduction[];
+  lots_dated_after_sale: LotDatedAfterSale[];
 };
 
 /** Strict `YYYY-MM-DD`, valid calendar date — `date.fromisoformat`. */
@@ -227,6 +246,7 @@ export function composeGains(params: {
   const inScope = accountPredicate(account, roots);
   const rows: GainsRow[] = [];
   const unpriced: UnpricedReduction[] = [];
+  const datedAfter: LotDatedAfterSale[] = [];
   const held = new Map<string, Map<string, HeldLot>>();
   // Each account's net units of a commodity per cost currency. `"NONE"`
   // booking matches no lot: a sale written `{100 USD}` names no lot date
@@ -309,13 +329,25 @@ export function composeGains(params: {
         units,
         shares.get(posting),
       );
-      if (row !== null) rows.push(row);
+      if (row === null) continue;
+      rows.push(row);
+      if (acquired !== null && acquired > entry.date) {
+        datedAfter.push({
+          date: entry.date,
+          entry_hash: entry.entry_hash,
+          account: posting.account,
+          commodity: posting.units.currency,
+          acquired,
+          label,
+        });
+      }
     }
   }
   return {
     rows,
     totals: bucketTotals(rows),
     unpriced_reductions: unpriced,
+    lots_dated_after_sale: datedAfter,
   };
 }
 
@@ -513,14 +545,16 @@ function closedLot(
   const [proceeds, basis] = before.gt(0)
     ? [atPrice, atCost]
     : [atCost, atPrice];
+  // A lot dated after its sale was held for no known time, not a negative one.
+  const known = acquired !== null && acquired <= sold ? acquired : null;
   return {
     account: posting.account,
     commodity: posting.units.currency,
     acquired,
     label,
     sold,
-    held_days: acquired === null ? null : heldDays(acquired, sold),
-    long_held: acquired === null ? null : heldLong(acquired, sold),
+    held_days: known === null ? null : heldDays(known, sold),
+    long_held: known === null ? null : heldLong(known, sold),
     quantity: { number: plain(quantity), currency: posting.units.currency },
     proceeds: { number: plain(proceeds), currency: cost.currency },
     basis: { number: plain(basis), currency: cost.currency },

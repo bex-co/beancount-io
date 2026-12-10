@@ -130,10 +130,14 @@ def sync_detailed(
     row: a split or an own-account transfer (the same transaction takes the same commodity back in) is
     left out, and any other one, such as a sale written without `@`, is listed in `unpriced_reductions`
     with its date, `entry_hash` (getEntryContext returns its file and line), account, commodity,
-    acquired date, label, quantity and per-unit cost, so the totals never leave a sale out silently.
-    Lots are followed from the ledger's first transaction; `time` and `fromDate`/`toDate` bound the sale
-    date and `account` filters the posting account, narrowing only the rows and `unpriced_reductions`.
-    All figures stay in their booked currencies.
+    acquired date, label, quantity and per-unit cost, so the totals never leave a sale out silently. A
+    sale of a lot dated after it, which only a hand edit writes, has no holding period rather than a
+    negative one: `held_days` and `long_held` are null on its row, its gain totals under
+    `holding_unknown`, and `lots_dated_after_sale` lists it with its date, `entry_hash`, account,
+    commodity, acquired date and label. Lots are followed from the ledger's first transaction; `time`
+    and `fromDate`/`toDate` bound the sale date and `account` filters the posting account, narrowing
+    only the rows, `unpriced_reductions` and `lots_dated_after_sale`. All figures stay in their booked
+    currencies.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -193,10 +197,14 @@ def sync(
     row: a split or an own-account transfer (the same transaction takes the same commodity back in) is
     left out, and any other one, such as a sale written without `@`, is listed in `unpriced_reductions`
     with its date, `entry_hash` (getEntryContext returns its file and line), account, commodity,
-    acquired date, label, quantity and per-unit cost, so the totals never leave a sale out silently.
-    Lots are followed from the ledger's first transaction; `time` and `fromDate`/`toDate` bound the sale
-    date and `account` filters the posting account, narrowing only the rows and `unpriced_reductions`.
-    All figures stay in their booked currencies.
+    acquired date, label, quantity and per-unit cost, so the totals never leave a sale out silently. A
+    sale of a lot dated after it, which only a hand edit writes, has no holding period rather than a
+    negative one: `held_days` and `long_held` are null on its row, its gain totals under
+    `holding_unknown`, and `lots_dated_after_sale` lists it with its date, `entry_hash`, account,
+    commodity, acquired date and label. Lots are followed from the ledger's first transaction; `time`
+    and `fromDate`/`toDate` bound the sale date and `account` filters the posting account, narrowing
+    only the rows, `unpriced_reductions` and `lots_dated_after_sale`. All figures stay in their booked
+    currencies.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -251,10 +259,14 @@ async def asyncio_detailed(
     row: a split or an own-account transfer (the same transaction takes the same commodity back in) is
     left out, and any other one, such as a sale written without `@`, is listed in `unpriced_reductions`
     with its date, `entry_hash` (getEntryContext returns its file and line), account, commodity,
-    acquired date, label, quantity and per-unit cost, so the totals never leave a sale out silently.
-    Lots are followed from the ledger's first transaction; `time` and `fromDate`/`toDate` bound the sale
-    date and `account` filters the posting account, narrowing only the rows and `unpriced_reductions`.
-    All figures stay in their booked currencies.
+    acquired date, label, quantity and per-unit cost, so the totals never leave a sale out silently. A
+    sale of a lot dated after it, which only a hand edit writes, has no holding period rather than a
+    negative one: `held_days` and `long_held` are null on its row, its gain totals under
+    `holding_unknown`, and `lots_dated_after_sale` lists it with its date, `entry_hash`, account,
+    commodity, acquired date and label. Lots are followed from the ledger's first transaction; `time`
+    and `fromDate`/`toDate` bound the sale date and `account` filters the posting account, narrowing
+    only the rows, `unpriced_reductions` and `lots_dated_after_sale`. All figures stay in their booked
+    currencies.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -312,10 +324,14 @@ async def asyncio(
     row: a split or an own-account transfer (the same transaction takes the same commodity back in) is
     left out, and any other one, such as a sale written without `@`, is listed in `unpriced_reductions`
     with its date, `entry_hash` (getEntryContext returns its file and line), account, commodity,
-    acquired date, label, quantity and per-unit cost, so the totals never leave a sale out silently.
-    Lots are followed from the ledger's first transaction; `time` and `fromDate`/`toDate` bound the sale
-    date and `account` filters the posting account, narrowing only the rows and `unpriced_reductions`.
-    All figures stay in their booked currencies.
+    acquired date, label, quantity and per-unit cost, so the totals never leave a sale out silently. A
+    sale of a lot dated after it, which only a hand edit writes, has no holding period rather than a
+    negative one: `held_days` and `long_held` are null on its row, its gain totals under
+    `holding_unknown`, and `lots_dated_after_sale` lists it with its date, `entry_hash`, account,
+    commodity, acquired date and label. Lots are followed from the ledger's first transaction; `time`
+    and `fromDate`/`toDate` bound the sale date and `account` filters the posting account, narrowing
+    only the rows, `unpriced_reductions` and `lots_dated_after_sale`. All figures stay in their booked
+    currencies.
 
     Args:
         owner (str): Ledger owner's username Example: alice.

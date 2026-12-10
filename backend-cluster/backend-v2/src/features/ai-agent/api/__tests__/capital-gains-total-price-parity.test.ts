@@ -199,6 +199,7 @@ describe("capital gains on a sale priced with a `@@` total", () => {
           holding_unknown: {},
         },
         unpriced_reductions: [],
+        lots_dated_after_sale: [],
       };
       const surfaces = await f.gains({ account });
       expect(surfaces.rest).toEqual(expected);

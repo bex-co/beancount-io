@@ -127,6 +127,7 @@ describe("capital gains name each lot's label", () => {
           holding_unknown: {},
         },
         unpriced_reductions: [UNPRICED],
+        lots_dated_after_sale: [],
       };
       const surfaces = await f.gains(query);
       expect(surfaces.rest).toEqual(expected);
@@ -144,6 +145,7 @@ describe("capital gains name each lot's label", () => {
         holding_unknown: {},
       },
       unpriced_reductions: [],
+      lots_dated_after_sale: [],
     };
     const surfaces = await f.gains({ account: "Assets:NoneBroker" });
     expect(surfaces.rest).toEqual(expected);
