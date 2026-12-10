@@ -59,7 +59,7 @@ def register_ledger_commands(ledger_app: typer.Typer) -> None:
                     str(row["name"]),
                     str(row["full_name"]),
                     "yes" if row["private"] else "no",
-                    str(row["created_at"])[:10],
+                    output.local_day(row["created_at"]),
                 ]
                 for row in rows
             ],

@@ -3969,6 +3969,10 @@ the directory yourself.
 permissions beneath their field name. Use `--json` for the complete structured
 result with native booleans and objects.
 
+`bea cloud ledger list`'s `CREATED` column is the day the ledger was created
+in your time zone (set `TZ` to read another one). `show` and `--json` keep the
+server's UTC timestamp, such as `2026-11-03T06:50:05Z`.
+
 For `bea --json cloud ledger list`, `truncated` means another row was found after
 the returned page. A full page triggers one additional request for that next
 row; a short or empty page needs no extra request. The envelope keeps the

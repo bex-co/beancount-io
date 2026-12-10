@@ -36,7 +36,7 @@ DEFAULT_OUT = CLI_DIR / "src" / "cli" / "commands" / "cloud" / "generated"
 class Column:
     header: str
     attr: str
-    kind: str = "text"  # "text" | "bool" (yes/no) | "date" (YYYY-MM-DD)
+    kind: str = "text"  # "text" | "bool" (yes/no) | "date" (the reader's YYYY-MM-DD)
 
 
 @dataclass
@@ -393,7 +393,8 @@ def emit_command(cmd: Command, spec: dict[str, Any]) -> str:
 def _cell_expr(column: Column) -> str:
     raw = f'row["{snake(column.attr)}"]'
     if column.kind == "date":
-        return f"str({raw})[:10]"
+        # The reader's day, not the UTC one the stamp's first ten characters name (w1/547).
+        return f"output.local_day({raw})"
     if column.kind == "bool":
         return f'"yes" if {raw} else "no"'
     return f"str({raw})"

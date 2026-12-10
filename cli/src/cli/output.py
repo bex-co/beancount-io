@@ -399,6 +399,27 @@ def table(headers: list[str], rows: list[list[str]]) -> None:
         typer.echo(sep.join(pad(cell, widths[i]) for i, cell in enumerate(row)))
 
 
+def local_day(stamp: object) -> str:
+    """The reader's calendar day, as YYYY-MM-DD, on which a server timestamp falls.
+
+    Server stamps are UTC (`2026-11-03T06:50:05Z`). Their first ten characters
+    are the UTC day, already tomorrow on an American evening (w1/547). A stamp
+    with no offset names no instant and keeps its own day. Text that is not a
+    timestamp is shown as given, so one odd value cannot fail a listing.
+    """
+    text = str(stamp)
+    try:
+        moment = datetime.datetime.fromisoformat(text)
+    except ValueError:
+        return text
+    if moment.tzinfo is not None:
+        try:
+            moment = moment.astimezone()
+        except (OverflowError, OSError):
+            pass  # Out of the platform clock's range: the stamp's own day.
+    return moment.date().isoformat()
+
+
 def fields(values: Mapping[str, object], *, indent: int = 0) -> None:
     """Render object fields with yes/no booleans and indented nested objects."""
     if _json_mode():
