@@ -13,12 +13,18 @@ interface KeyCardProps {
   keyData: PublicKey;
   showFingerprint?: boolean;
   newButton?: RefObject<HTMLButtonElement | null>;
+  onListChanged?: () => void;
 }
 
 /**
  * Component to display individual SSH key information in a card format
  */
-export function KeyCard({ keyData, showFingerprint, newButton }: KeyCardProps) {
+export function KeyCard({
+  keyData,
+  showFingerprint,
+  newButton,
+  onListChanged,
+}: KeyCardProps) {
   const { t } = useTranslations();
 
   const getLastUsedStatus = () => {
@@ -131,6 +137,7 @@ export function KeyCard({ keyData, showFingerprint, newButton }: KeyCardProps) {
               keyData={keyData}
               showFingerprint={showFingerprint}
               newButton={newButton}
+              onListChanged={onListChanged}
             >
               <Button variant="destructive" size="sm" className="h-8">
                 {t("common.delete")}

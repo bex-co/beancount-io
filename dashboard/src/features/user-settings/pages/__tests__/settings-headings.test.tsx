@@ -247,10 +247,7 @@ describe("Settings page heading outline", () => {
   it.each(["en", "de"] as const)(
     "%s keeps one SSH page heading through loading, empty, populated and failed reads",
     async (language) => {
-      const { requests, localization, refetch } = await setup(
-        "ssh-keys",
-        language,
-      );
+      const { requests, localization } = await setup("ssh-keys", language);
       const title = language === "en" ? "SSH Keys" : "SSH-Schlüssel";
       expectPageHeading(title);
       await act(async () =>
@@ -264,30 +261,42 @@ describe("Settings page heading outline", () => {
           exact: true,
         }),
       ).toBeVisible();
-      let settled: ReturnType<typeof refetch>;
-      await act(async () => {
-        settled = refetch();
-      });
+      const user = userEvent.setup();
+      await user.click(
+        screen.getByRole("button", {
+          name: localization.i18n.t("userSettings.newSshKey"),
+        }),
+      );
+      await user.type(
+        screen.getByLabelText(localization.i18n.t("userSettings.keyTitle")),
+        "Work laptop",
+      );
+      await user.type(
+        screen.getByLabelText(localization.i18n.t("userSettings.publicKey")),
+        "synthetic-public-key",
+      );
+      await user.click(
+        screen.getByRole("button", {
+          name: localization.i18n.t("userSettings.createKey"),
+        }),
+      );
       await waitFor(() => expect(requests).toHaveLength(2));
-      expectPageHeading(title);
       await act(async () => {
         requests[1].resolve({
           data: {
-            listPublicKeys: [
-              {
-                __typename: "PublicKey",
-                id: 1,
-                title: "Work laptop",
-                key: "ssh-ed25519 synthetic-public-key",
-                fingerprint: "SHA256:synthetic",
-                createdAt: "2026-01-01T00:00:00Z",
-                lastUsedAt: null,
-              },
-            ],
+            createPublicKey: {
+              __typename: "PublicKey",
+              id: 1,
+              title: "Work laptop",
+              key: "synthetic-public-key",
+              fingerprint: "SHA256:synthetic",
+              createdAt: "2026-01-01T00:00:00Z",
+              lastUsedAt: null,
+            },
           },
         });
-        await settled;
       });
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
       expectPageHeading(title);
       expect(
         screen.getByRole("heading", {
@@ -296,14 +305,10 @@ describe("Settings page heading outline", () => {
           exact: true,
         }),
       ).toBeVisible();
-      await act(async () => {
-        settled = refetch();
-      });
       await waitFor(() => expect(requests).toHaveLength(3));
       expectPageHeading(title);
       await act(async () => {
         requests[2].reject(new TypeError("Failed to fetch"));
-        await settled;
       });
       expectPageHeading(title);
       expect(
@@ -318,7 +323,7 @@ describe("Settings page heading outline", () => {
       ).toBeVisible();
       expect(requests.map(({ name }) => name)).toEqual([
         "ListPublicKeys",
-        "ListPublicKeys",
+        "CreatePublicKey",
         "ListPublicKeys",
       ]);
     },

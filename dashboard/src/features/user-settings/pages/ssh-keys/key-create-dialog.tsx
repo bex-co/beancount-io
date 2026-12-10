@@ -53,6 +53,7 @@ type KeyCreateFormData = {
 interface KeyCreateDialogProps {
   children?: React.ReactNode;
   fallbackFocusRef?: RefObject<HTMLButtonElement | null>;
+  onListChanged?: () => void;
 }
 
 /**
@@ -61,6 +62,7 @@ interface KeyCreateDialogProps {
 export function KeyCreateDialog({
   children,
   fallbackFocusRef,
+  onListChanged,
 }: KeyCreateDialogProps) {
   const { t } = useTranslations();
   const formatError = useErrorMessage();
@@ -69,7 +71,6 @@ export function KeyCreateDialog({
   const trigger = useRef<HTMLButtonElement>(null);
   const saved = useRef(false);
   const [createKeyMutation] = useMutation(CreatePublicKeyDocument, {
-    refetchQueries: [ListPublicKeysDocument],
     update(cache, { data }) {
       const created = data?.createPublicKey;
       if (!created) return;
@@ -79,6 +80,7 @@ export function KeyCreateDialog({
         }
         return { listPublicKeys: [...list.listPublicKeys, created] };
       });
+      onListChanged?.();
     },
   });
 

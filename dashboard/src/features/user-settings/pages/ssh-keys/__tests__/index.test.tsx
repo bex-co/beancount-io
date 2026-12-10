@@ -2,11 +2,11 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen } from "@testing-library/react";
 
 // Mock functions
-const mockUseQuery = vi.fn();
+const mockUsePublicKeys = vi.fn();
 
 // Mock dependencies
-vi.mock("@apollo/client/react", () => ({
-  useQuery: () => mockUseQuery(),
+vi.mock("../use-public-keys", () => ({
+  usePublicKeys: () => mockUsePublicKeys(),
 }));
 
 // Mock child components
@@ -114,7 +114,7 @@ describe("KeysSettingsPage", () => {
 
   describe("Loading State", () => {
     it("should display loading state when data is loading", async () => {
-      mockUseQuery.mockReturnValue({
+      mockUsePublicKeys.mockReturnValue({
         data: null,
         loading: true,
         error: null,
@@ -129,7 +129,7 @@ describe("KeysSettingsPage", () => {
     });
 
     it("should show disabled button when loading", async () => {
-      mockUseQuery.mockReturnValue({
+      mockUsePublicKeys.mockReturnValue({
         data: null,
         loading: true,
         error: null,
@@ -143,7 +143,7 @@ describe("KeysSettingsPage", () => {
     });
 
     it("should display loading spinner", async () => {
-      mockUseQuery.mockReturnValue({
+      mockUsePublicKeys.mockReturnValue({
         data: null,
         loading: true,
         error: null,
@@ -158,7 +158,7 @@ describe("KeysSettingsPage", () => {
     });
 
     it("should show 'SSH Keys' title in loading state", async () => {
-      mockUseQuery.mockReturnValue({
+      mockUsePublicKeys.mockReturnValue({
         data: null,
         loading: true,
         error: null,
@@ -173,7 +173,7 @@ describe("KeysSettingsPage", () => {
 
   describe("Error State", () => {
     it("should display error message when query fails", async () => {
-      mockUseQuery.mockReturnValue({
+      mockUsePublicKeys.mockReturnValue({
         data: null,
         loading: false,
         error: new Error("Network error"),
@@ -187,7 +187,7 @@ describe("KeysSettingsPage", () => {
     });
 
     it("should still show create button in error state", async () => {
-      mockUseQuery.mockReturnValue({
+      mockUsePublicKeys.mockReturnValue({
         data: null,
         loading: false,
         error: new Error("Network error"),
@@ -201,7 +201,7 @@ describe("KeysSettingsPage", () => {
     });
 
     it("should display error with destructive styling", async () => {
-      mockUseQuery.mockReturnValue({
+      mockUsePublicKeys.mockReturnValue({
         data: null,
         loading: false,
         error: new Error("Network error"),
@@ -216,7 +216,7 @@ describe("KeysSettingsPage", () => {
     });
 
     it("should show AlertCircle icon in error state", async () => {
-      mockUseQuery.mockReturnValue({
+      mockUsePublicKeys.mockReturnValue({
         data: null,
         loading: false,
         error: new Error("Network error"),
@@ -233,7 +233,7 @@ describe("KeysSettingsPage", () => {
 
   describe("Empty State", () => {
     it("should display empty state when no keys exist", async () => {
-      mockUseQuery.mockReturnValue({
+      mockUsePublicKeys.mockReturnValue({
         data: { listPublicKeys: [] },
         loading: false,
         error: null,
@@ -249,7 +249,7 @@ describe("KeysSettingsPage", () => {
     });
 
     it("should show create button in empty state", async () => {
-      mockUseQuery.mockReturnValue({
+      mockUsePublicKeys.mockReturnValue({
         data: { listPublicKeys: [] },
         loading: false,
         error: null,
@@ -271,7 +271,7 @@ describe("KeysSettingsPage", () => {
     });
 
     it("should display empty state with dashed border", async () => {
-      mockUseQuery.mockReturnValue({
+      mockUsePublicKeys.mockReturnValue({
         data: { listPublicKeys: [] },
         loading: false,
         error: null,
@@ -285,7 +285,7 @@ describe("KeysSettingsPage", () => {
     });
 
     it("should show Key icon in empty state", async () => {
-      mockUseQuery.mockReturnValue({
+      mockUsePublicKeys.mockReturnValue({
         data: { listPublicKeys: [] },
         loading: false,
         error: null,
@@ -302,7 +302,7 @@ describe("KeysSettingsPage", () => {
 
   describe("Data Display", () => {
     it("should render list of SSH keys when data is available", async () => {
-      mockUseQuery.mockReturnValue({
+      mockUsePublicKeys.mockReturnValue({
         data: { listPublicKeys: mockKeyData },
         loading: false,
         error: null,
@@ -316,7 +316,7 @@ describe("KeysSettingsPage", () => {
     });
 
     it("should render KeyCard component for each key", async () => {
-      mockUseQuery.mockReturnValue({
+      mockUsePublicKeys.mockReturnValue({
         data: { listPublicKeys: mockKeyData },
         loading: false,
         error: null,
@@ -330,7 +330,7 @@ describe("KeysSettingsPage", () => {
     });
 
     it("should show create button when keys exist", async () => {
-      mockUseQuery.mockReturnValue({
+      mockUsePublicKeys.mockReturnValue({
         data: { listPublicKeys: mockKeyData },
         loading: false,
         error: null,
@@ -344,7 +344,7 @@ describe("KeysSettingsPage", () => {
     });
 
     it("should not show empty state when keys exist", async () => {
-      mockUseQuery.mockReturnValue({
+      mockUsePublicKeys.mockReturnValue({
         data: { listPublicKeys: mockKeyData },
         loading: false,
         error: null,
@@ -359,7 +359,7 @@ describe("KeysSettingsPage", () => {
 
   describe("KeyCreateDialog Integration", () => {
     it("should render KeyCreateDialog component", async () => {
-      mockUseQuery.mockReturnValue({
+      mockUsePublicKeys.mockReturnValue({
         data: { listPublicKeys: [] },
         loading: false,
         error: null,
@@ -373,7 +373,7 @@ describe("KeysSettingsPage", () => {
     });
 
     it("should wrap create button in KeyCreateDialog", async () => {
-      mockUseQuery.mockReturnValue({
+      mockUsePublicKeys.mockReturnValue({
         data: { listPublicKeys: [] },
         loading: false,
         error: null,
@@ -389,9 +389,9 @@ describe("KeysSettingsPage", () => {
     });
   });
 
-  describe("GraphQL Integration", () => {
-    it("should call useQuery with ListPublicKeysDocument", async () => {
-      mockUseQuery.mockReturnValue({
+  describe("List results", () => {
+    it("reads keys using the list hook", async () => {
+      mockUsePublicKeys.mockReturnValue({
         data: { listPublicKeys: [] },
         loading: false,
         error: null,
@@ -400,11 +400,11 @@ describe("KeysSettingsPage", () => {
       const { default: KeysSettingsPage } = await import("../index");
       render(<KeysSettingsPage />);
 
-      expect(mockUseQuery).toHaveBeenCalled();
+      expect(mockUsePublicKeys).toHaveBeenCalled();
     });
 
     it("should handle undefined data gracefully", async () => {
-      mockUseQuery.mockReturnValue({
+      mockUsePublicKeys.mockReturnValue({
         data: undefined,
         loading: false,
         error: null,
@@ -418,7 +418,7 @@ describe("KeysSettingsPage", () => {
     });
 
     it("should handle null data gracefully", async () => {
-      mockUseQuery.mockReturnValue({
+      mockUsePublicKeys.mockReturnValue({
         data: null,
         loading: false,
         error: null,
@@ -432,7 +432,7 @@ describe("KeysSettingsPage", () => {
     });
 
     it("should handle null listPublicKeys gracefully", async () => {
-      mockUseQuery.mockReturnValue({
+      mockUsePublicKeys.mockReturnValue({
         data: { listPublicKeys: null },
         loading: false,
         error: null,
@@ -448,7 +448,7 @@ describe("KeysSettingsPage", () => {
 
   describe("Layout", () => {
     it("should have proper spacing between elements", async () => {
-      mockUseQuery.mockReturnValue({
+      mockUsePublicKeys.mockReturnValue({
         data: { listPublicKeys: mockKeyData },
         loading: false,
         error: null,
@@ -463,7 +463,7 @@ describe("KeysSettingsPage", () => {
     });
 
     it("should render keys in vertical list", async () => {
-      mockUseQuery.mockReturnValue({
+      mockUsePublicKeys.mockReturnValue({
         data: { listPublicKeys: mockKeyData },
         loading: false,
         error: null,
@@ -481,7 +481,7 @@ describe("KeysSettingsPage", () => {
   describe("Accessibility", () => {
     it("should have accessible button in all states", async () => {
       // Loading state
-      mockUseQuery.mockReturnValue({
+      mockUsePublicKeys.mockReturnValue({
         data: null,
         loading: true,
         error: null,
@@ -496,7 +496,7 @@ describe("KeysSettingsPage", () => {
       unmount();
 
       // Success state
-      mockUseQuery.mockReturnValue({
+      mockUsePublicKeys.mockReturnValue({
         data: { listPublicKeys: mockKeyData },
         loading: false,
         error: null,
@@ -508,7 +508,7 @@ describe("KeysSettingsPage", () => {
     });
 
     it("should have descriptive text for empty state", async () => {
-      mockUseQuery.mockReturnValue({
+      mockUsePublicKeys.mockReturnValue({
         data: { listPublicKeys: [] },
         loading: false,
         error: null,
@@ -526,7 +526,7 @@ describe("KeysSettingsPage", () => {
 
   describe("Edge Cases", () => {
     it("should handle single SSH key", async () => {
-      mockUseQuery.mockReturnValue({
+      mockUsePublicKeys.mockReturnValue({
         data: { listPublicKeys: [mockKeyData[0]] },
         loading: false,
         error: null,
@@ -549,7 +549,7 @@ describe("KeysSettingsPage", () => {
         createdAt: "2024-01-01T00:00:00Z",
       }));
 
-      mockUseQuery.mockReturnValue({
+      mockUsePublicKeys.mockReturnValue({
         data: { listPublicKeys: manyKeys },
         loading: false,
         error: null,
@@ -571,7 +571,7 @@ describe("KeysSettingsPage", () => {
         createdAt: "2024-01-01T00:00:00Z",
       };
 
-      mockUseQuery.mockReturnValue({
+      mockUsePublicKeys.mockReturnValue({
         data: { listPublicKeys: [specialKey] },
         loading: false,
         error: null,

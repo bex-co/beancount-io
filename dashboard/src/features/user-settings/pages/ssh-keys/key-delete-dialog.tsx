@@ -13,10 +13,7 @@ import { Button } from "@/common/components/ui/button";
 import { Trash2 } from "lucide-react";
 import type { Reference } from "@apollo/client";
 import { useMutation } from "@apollo/client/react";
-import {
-  DeletePublicKeyDocument,
-  ListPublicKeysDocument,
-} from "@/graphql/definitions";
+import { DeletePublicKeyDocument } from "@/graphql/definitions";
 import type { PublicKey } from "@/graphql/definitions";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useErrorMessage } from "@/common/lib/errors/error-message";
@@ -29,6 +26,7 @@ interface KeyDeleteDialogProps {
   children?: React.ReactNode;
   showFingerprint?: boolean;
   newButton?: RefObject<HTMLButtonElement | null>;
+  onListChanged?: () => void;
 }
 
 /**
@@ -39,6 +37,7 @@ export function KeyDeleteDialog({
   children,
   showFingerprint,
   newButton,
+  onListChanged,
 }: KeyDeleteDialogProps) {
   const { t } = useTranslations();
   const formatError = useErrorMessage();
@@ -48,7 +47,6 @@ export function KeyDeleteDialog({
   const trigger = useRef<HTMLButtonElement>(null);
   const focus = useCredentialRemovalFocus(trigger, newButton);
   const [deleteKeyMutation] = useMutation(DeletePublicKeyDocument, {
-    refetchQueries: [ListPublicKeysDocument],
     update(cache, { data }) {
       const deletedId = data?.deletePublicKey?.id;
       if (deletedId !== keyData.id) return;
@@ -61,6 +59,7 @@ export function KeyDeleteDialog({
           },
         },
       });
+      onListChanged?.();
     },
   });
 

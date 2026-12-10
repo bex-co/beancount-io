@@ -7,10 +7,9 @@ import {
 } from "@/common/components/ui/card";
 import { Button } from "@/common/components/ui/button";
 import { Key, Plus, AlertCircle, Loader2 } from "lucide-react";
-import { useQuery } from "@apollo/client/react";
-import { ListPublicKeysDocument } from "@/graphql/definitions";
 import { KeyCreateDialog } from "./key-create-dialog";
 import { KeyCard } from "./key-card";
+import { usePublicKeys } from "./use-public-keys";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useQueryRetry } from "@/common/hooks/use-query-retry";
 import { useRefreshFailedToast } from "@/common/hooks/use-refresh-failed-toast";
@@ -94,16 +93,13 @@ function SshKeysError({
 export default function KeysSettingsPage() {
   const { t } = useTranslations();
   const newKeyButton = useRef<HTMLButtonElement>(null);
-  const { data, previousData, loading, error, refetch } = useQuery(
-    ListPublicKeysDocument,
-    { fetchPolicy: "cache-and-network", ssr: false },
-  );
+  const { data, loading, error, refetch } = usePublicKeys();
   const { failure, retrying, retry } = useQueryRetry(error, refetch);
-  const visibleData = data ?? previousData;
-  const keys = visibleData?.listPublicKeys ?? [];
-  const hasList = Boolean(visibleData);
+  const keys = data?.listPublicKeys ?? [];
+  const hasList = Boolean(data);
   const initialLoading = !hasList && !failure && loading;
   useRefreshFailedToast(hasList ? error : undefined, retry);
+  const refresh = () => void refetch().catch(() => undefined);
   const titleCounts = new Map<string, number>();
   for (const { title } of keys) {
     titleCounts.set(title, (titleCounts.get(title) ?? 0) + 1);
@@ -119,7 +115,7 @@ export default function KeysSettingsPage() {
       <div className="space-y-6">
         <h1 className="text-2xl font-semibold">{t("userSettings.sshKeys")}</h1>
         <div className="flex items-center justify-start">
-          <KeyCreateDialog>
+          <KeyCreateDialog onListChanged={refresh}>
             <Button ref={newKeyButton} disabled={initialLoading}>
               <Plus className="h-4 w-4 mr-2" />
               {t("userSettings.newSshKey")}
@@ -140,6 +136,7 @@ export default function KeysSettingsPage() {
                   keyData={keyData}
                   showFingerprint={(titleCounts.get(keyData.title) ?? 0) > 1}
                   newButton={newKeyButton}
+                  onListChanged={refresh}
                 />
               ))}
             </div>
@@ -155,7 +152,10 @@ export default function KeysSettingsPage() {
                 <p className="text-muted-foreground text-center mb-6 max-w-md">
                   {t("userSettings.noSshKeysDescription")}
                 </p>
-                <KeyCreateDialog fallbackFocusRef={newKeyButton}>
+                <KeyCreateDialog
+                  fallbackFocusRef={newKeyButton}
+                  onListChanged={refresh}
+                >
                   <Button variant="outline" size="lg">
                     <Plus className="h-4 w-4 mr-2" />
                     {t("userSettings.createNewKey")}
