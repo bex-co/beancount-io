@@ -3,6 +3,8 @@ import path from "path";
 import vm from "vm";
 import ts from "typescript";
 import * as dynamicType from "../../../../common/theme/dynamic-type";
+import { fontSizes } from "../../../../common/theme/typography";
+import { HERO_AMOUNT_FIT } from "../../../../components/amount-text/hero-amount-fit";
 
 // Executes the real AccountEntryRow and inspects its resolved layout. At
 // accessibility text sizes a one-line title beside the trailing values cut
@@ -11,7 +13,17 @@ import * as dynamicType from "../../../../common/theme/dynamic-type";
 type Node = { type: unknown; props: Record<string, any>; children: unknown[] };
 
 let fontScale = 1;
+// One mounted row: state persists across renders, as a re-render after
+// `onLayout` does on the device.
+let slots: unknown[] = [];
+let cursor = 0;
 const react = {
+  useState: (initial: unknown) => {
+    const index = cursor++;
+    if (!(index in slots)) slots[index] = initial;
+    return [slots[index], (next: unknown) => (slots[index] = next)];
+  },
+  useCallback: (fn: unknown) => fn,
   createElement: (type: unknown, props: any, ...children: unknown[]): Node => ({
     type,
     props: props ?? {},
@@ -40,6 +52,7 @@ function load(
     },
   ).outputText;
   const modules: Record<string, unknown> = {
+    react,
     "react-native": {
       StyleSheet: { create: (styles: unknown) => styles },
       Text: "Text",
@@ -48,13 +61,15 @@ function load(
       useWindowDimensions: () => ({ fontScale }),
     },
     "@/common/theme": {
-      fontSizes: {},
+      fontSizes,
       fontWeights: {},
+      gutter: 16,
       useTheme: () => ({
         colorTheme: { success: "success", error: "error", black80: "neutral" },
       }),
     },
     "@/components/amount-text": { AmountText: "AmountText" },
+    "@/components/amount-text/hero-amount-fit": { HERO_AMOUNT_FIT },
     "@/components/account-type-icon": { AccountTypeIcon: "AccountTypeIcon" },
     "@/common/hooks/use-theme-style": { useThemeStyle: (fn: any) => fn({}) },
     "@/common/hooks/use-translations": {
@@ -152,6 +167,7 @@ const balanceDirective = {
 describe("AccountEntryRow at enlarged text", () => {
   afterEach(() => {
     fontScale = 1;
+    slots = [];
   });
 
   it("keeps the one-line row at ordinary sizes", () => {
@@ -451,5 +467,210 @@ describe("AccountEntryRow units change with the real formatters", () => {
       "0 QACUTOFF",
       "balance: 0 QACUTOFF",
     ]);
+  });
+});
+
+// w23-routine/336: at the default text size an 18-decimal ETH change kept its
+// full width beside a one-line title, so the payee read "qa-2026…" on the
+// account's own page and "qa-202612…" on the Income page. A row whose change
+// or a caption under it takes more than half of it now stacks, as
+// Transactions rows do (w23-routine/328).
+describe("AccountEntryRow with a trailing line wider than half the row", () => {
+  const RealRow = load({
+    "@/common/number-utils": require("../../../../common/number-utils"),
+    "@/screens/account-detail-screen/utils/format-account-journal-balance": require("../../utils/format-account-journal-balance"),
+    "@/screens/account-detail-screen/selectors/select-account-journal": require("../../selectors/select-account-journal"),
+  });
+  // Account detail lists its rows at the full width of the 390 pt iPhone.
+  const ROW_WIDTH = 390;
+
+  /** The row as laid out at `scale` after its first layout pass. */
+  function layOut(
+    row: Record<string, unknown>,
+    scale: number,
+    onPress?: () => void,
+  ) {
+    fontScale = scale;
+    slots = [];
+    cursor = 0;
+    const props = { row, currency: "USD", onPress, netWorthSign: -1 };
+    RealRow(props).props.onLayout?.({
+      nativeEvent: { layout: { width: ROW_WIDTH } },
+    });
+    cursor = 0;
+    const tree = RealRow(props);
+    const trailing = (tree.children[0] as Node).children[1] as Node;
+    return {
+      tree,
+      stacked: flat(tree.props.style).flexDirection === "column",
+      title: findAll(tree, (node) => node.type === "Text")[0],
+      detail: findAll(
+        tree,
+        (node) => node.props.testID === "account-entry-detail",
+      )[0],
+      trailing,
+      change: findAll(trailing, (node) => node.type === "AmountText")[0],
+      lines: findAll(
+        trailing,
+        (node) => node.type === "AmountText" || node.type === "Text",
+      ).map(textOf),
+    };
+  }
+
+  afterEach(() => {
+    fontScale = 1;
+    slots = [];
+  });
+
+  const eth = "0.002345678901234567";
+  const reward = {
+    key: "reward",
+    title: "qa-20261210-eth",
+    date: "2026-09-11",
+    flag: "*",
+    directiveType: "Transaction",
+    detail: { kind: "narration", text: "Staking reward" },
+    postings: [],
+    payee: "qa-20261210-eth",
+  };
+  // The fixture's staking reward on its own account's page, read in ETH.
+  const onEthAccount = {
+    ...reward,
+    change: Number(eth),
+    balance: Number(eth),
+    changeExact: eth,
+    balanceExact: eth,
+    units: { currency: "ETH", scale: 18, cost: null },
+  };
+  // The same entry on the Income page, read in dollars: the ETH it moved is
+  // outside the total.
+  const onIncome = {
+    ...reward,
+    change: 0,
+    balance: -8000,
+    moneyScale: 2,
+    units: null,
+    otherChanges: [
+      { currency: "ETH", number: -Number(eth), scale: 18, exact: `-${eth}` },
+    ],
+  };
+  const acme = {
+    ...reward,
+    key: "acme",
+    title: "ACME CORP",
+    payee: "ACME CORP",
+    detail: { kind: "narration", text: "Salary" },
+    change: -4000,
+    balance: -8000,
+    moneyScale: 2,
+    units: null,
+  };
+  const open = {
+    ...acme,
+    key: "open",
+    title: "Income:QA20261210:Staking",
+    directiveType: "Open",
+    detail: undefined,
+    change: 0,
+    balance: 0,
+  };
+
+  it("stacks a 25-character units change at the default size", () => {
+    const row = layOut(onEthAccount, 1);
+    expect(row.lines).toEqual([`+${eth} ETH`, `balance: ${eth} ETH`]);
+    expect(row.stacked).toBe(true);
+    // The figures take their own line at the leading edge.
+    expect(flat(row.trailing.props.style).alignItems).toBe("flex-start");
+  });
+
+  it("stacks the Income page's ETH change outside the total", () => {
+    const row = layOut(onIncome, 1);
+    expect(row.lines).toEqual([
+      `-${eth} ETH`,
+      "valuationNotInTotalTag",
+      "balance: -$8,000.00",
+    ]);
+    expect(row.stacked).toBe(true);
+  });
+
+  it("stacks a short change when a caption under it is wider than half the row", () => {
+    const row = layOut(
+      {
+        ...acme,
+        otherChanges: [
+          { currency: "ETH", number: Number(eth), scale: 18, exact: eth },
+        ],
+      },
+      1,
+    );
+    expect(row.lines).toEqual([
+      "-$4,000.00",
+      `+${eth} ETH · valuationNotInTotalTag`,
+      "balance: -$8,000.00",
+    ]);
+    expect(row.stacked).toBe(true);
+  });
+
+  it("keeps the payee and its detail on their usual lines when it stacks", () => {
+    const row = layOut(onEthAccount, 1);
+    expect(textOf(row.title)).toBe("qa-20261210-eth");
+    expect(row.title.props.numberOfLines).toBe(1);
+    expect(textOf(row.detail)).toBe("Staking reward");
+    expect(row.detail.props.numberOfLines).toBe(2);
+  });
+
+  it("keeps -$4,000.00 and an Open row's $0.00 beside the name at ordinary sizes", () => {
+    for (const scale of [0.823, 1, 1.118, 1.235]) {
+      const salary = layOut(acme, scale);
+      expect(salary.lines).toEqual(["-$4,000.00", "balance: -$8,000.00"]);
+      expect(salary.stacked).toBe(false);
+      expect(salary.title.props.numberOfLines).toBe(1);
+
+      const opened = layOut(open, scale);
+      expect(opened.lines).toEqual(["$0.00", "balance: $0.00"]);
+      expect(opened.stacked).toBe(false);
+    }
+  });
+
+  it("sets the change on one line that shrinks rather than wraps or ellipsizes", () => {
+    for (const row of [onEthAccount, onIncome, acme]) {
+      const { change } = layOut(row, 1);
+      expect(change.props.numberOfLines).toBe(1);
+      expect(change.props.adjustsFontSizeToFit).toBe(true);
+      expect(change.props.ellipsizeMode).toBe(undefined);
+    }
+  });
+
+  it("keeps the tap target, the pending badge and the VoiceOver label when it stacks", () => {
+    let presses = 0;
+    const pending = { ...onEthAccount, flag: "!" };
+    const row = layOut(pending, 1, () => (presses += 1));
+    expect(row.stacked).toBe(true);
+    expect(row.tree.type).toBe("TouchableOpacity");
+    expect(row.tree.props.accessibilityLabel).toBe(
+      `qa-20261210-eth, Staking reward, +${eth} ETH, balance: ${eth} ETH, pending`,
+    );
+    expect(
+      findAll(row.tree, (node) => node.type === "Text")
+        .map(textOf)
+        .includes("!"),
+    ).toBe(true);
+    row.tree.props.onPress();
+    expect(presses).toBe(1);
+  });
+
+  it("still stacks every row at the accessibility sizes, with a wrapping name", () => {
+    for (const scale of [1.786, 2.143]) {
+      const row = layOut(acme, scale);
+      expect(row.stacked).toBe(true);
+      expect(row.title.props.numberOfLines).toBe(undefined);
+    }
+  });
+
+  it("keeps the side-by-side row until the row is measured", () => {
+    slots = [];
+    cursor = 0;
+    const row = RealRow({ row: onEthAccount, currency: "USD" });
+    expect(flat(row.props.style).flexDirection).toBe("row");
   });
 });

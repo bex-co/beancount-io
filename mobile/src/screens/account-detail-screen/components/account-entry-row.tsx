@@ -1,6 +1,8 @@
+import { useCallback, useState } from "react";
 import { isolateLtr } from "@/common/bidi";
 import { journalChangeTone } from "@/screens/account-detail-screen/selectors/select-change-tone";
 import {
+  LayoutChangeEvent,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -8,8 +10,9 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { ColorTheme } from "@/types/theme-props";
-import { fontSizes, fontWeights, useTheme } from "@/common/theme";
+import { fontSizes, fontWeights, gutter, useTheme } from "@/common/theme";
 import { AmountText } from "@/components/amount-text";
+import { HERO_AMOUNT_FIT } from "@/components/amount-text/hero-amount-fit";
 import { AccountTypeIcon } from "@/components/account-type-icon";
 import { useThemeStyle } from "@/common/hooks/use-theme-style";
 import { useTranslations } from "@/common/hooks/use-translations";
@@ -35,20 +38,27 @@ import {
   entryFlagBadgeText,
 } from "@/screens/transactions-screen/entry-row/entry-row-flag";
 import { entryRowUpcomingLine } from "@/screens/transactions-screen/entry-row/entry-row-date";
-import { prefersStackedLayout } from "@/common/theme/dynamic-type";
+import {
+  amountOverflows,
+  prefersStackedLayout,
+  ROW_AMOUNT_SHARE,
+} from "@/common/theme/dynamic-type";
 
 const getStyles = (theme: ColorTheme) =>
   StyleSheet.create({
     row: {
       flexDirection: "row",
       alignItems: "center",
-      paddingHorizontal: 16,
+      paddingHorizontal: gutter,
       paddingVertical: 12,
       backgroundColor: theme.white,
     },
-    // Accessibility text sizes (see `prefersStackedLayout`), as in the
-    // Transactions EntryRow: change, cost and balance move under the icon and
-    // name, so the name can wrap whole instead of shrinking to "Hoo…".
+    // Accessibility text sizes (see `prefersStackedLayout`), or a change or
+    // caption wider than its share of the row (`amountOverflows`) at any
+    // size, as in the Transactions EntryRow: change, cost and balance move
+    // under the icon and name, so the name keeps the full width instead of
+    // shrinking to "Hoo…" at AX1 or to "qa-2026…" beside an 18-decimal ETH
+    // change at the default size.
     rowStacked: {
       flexDirection: "column",
       alignItems: "stretch",
@@ -141,7 +151,13 @@ export function AccountEntryRow({
 }: AccountEntryRowProps): JSX.Element {
   const styles = useThemeStyle(getStyles);
   const { fontScale } = useWindowDimensions();
-  const stacked = prefersStackedLayout(fontScale);
+  // Accessibility text sizes stack every row and let its name wrap.
+  const largeText = prefersStackedLayout(fontScale);
+  const [rowWidth, setRowWidth] = useState(0);
+  const onRowLayout = useCallback(
+    (event: LayoutChangeEvent) => setRowWidth(event.nativeEvent.layout.width),
+    [],
+  );
   const theme = useTheme().colorTheme;
   const { t } = useTranslations();
 
@@ -222,6 +238,19 @@ export function AccountEntryRow({
   // Amounts are isolated so a Persian label cannot reorder their signs and
   // symbols (w21/095).
   const balanceLine = `${t("balance")}: ${isolateLtr(balanceText)}`;
+  // A row whose widest trailing line, the change or a caption under it, is
+  // wider than its share stacks at any size, as Transactions rows do
+  // (w23-routine/328): an 18-decimal ETH change cut the payee to "qa-2026…"
+  // (w23-routine/336). Until the row is measured it keeps the side-by-side
+  // geometry.
+  const room = (rowWidth - 2 * gutter) * ROW_AMOUNT_SHARE;
+  const stacked =
+    largeText ||
+    amountOverflows(changeText, fontSizes.md, fontScale, room) ||
+    [notInTotalText, costText, balanceLine].some(
+      (line) =>
+        line !== null && amountOverflows(line, fontSizes.xs, fontScale, room),
+    );
   const detail = row.detail;
   const directiveDetail =
     detail === undefined
@@ -255,7 +284,7 @@ export function AccountEntryRow({
           <Text
             key={`title-${fontScale}`}
             style={styles.title}
-            numberOfLines={stacked ? undefined : 1}
+            numberOfLines={largeText ? undefined : 1}
           >
             {title}
           </Text>
@@ -286,7 +315,7 @@ export function AccountEntryRow({
             key={`detail-${fontScale}`}
             testID="account-entry-detail"
             style={styles.detail}
-            numberOfLines={stacked ? undefined : 2}
+            numberOfLines={largeText ? undefined : 2}
           >
             {detailText}
           </Text>
@@ -307,8 +336,11 @@ export function AccountEntryRow({
     <>
       {stacked ? <View style={styles.stackedMain}>{leading}</View> : leading}
       <View style={[styles.trailing, stacked && styles.trailingStacked]}>
+        {/* One line: its sign and digits never split. Only a change wider
+            than the whole row on its own line shrinks; it never ellipsizes. */}
         <AmountText
           mono="medium"
+          {...HERO_AMOUNT_FIT}
           style={[styles.change, { color: changeColor }]}
         >
           {changeText}
@@ -348,6 +380,7 @@ export function AccountEntryRow({
     return (
       <TouchableOpacity
         style={[styles.row, stacked && styles.rowStacked]}
+        onLayout={onRowLayout}
         onPress={onPress}
         activeOpacity={0.7}
         accessibilityRole="button"
@@ -361,6 +394,7 @@ export function AccountEntryRow({
   return (
     <View
       style={[styles.row, stacked && styles.rowStacked]}
+      onLayout={onRowLayout}
       accessible
       accessibilityLabel={accessibilityLabel}
     >

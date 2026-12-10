@@ -44,6 +44,15 @@ export function prefersStackedLayout(fontScale: number | undefined): boolean {
 }
 
 /**
+ * Share of a list row, inside its padding, that its trailing figures may take
+ * beside the icon and name (`amountOverflows`'s `room`). Wider figures move to
+ * their own line, so they cannot squeeze the payee and date to "q." over "S."
+ * on Transactions (w23-routine/328) or an account journal's payee to
+ * "qa-2026…" (w23-routine/336).
+ */
+export const ROW_AMOUNT_SHARE = 0.5;
+
+/**
  * JetBrains Mono, the face row amounts are set in, advances every glyph
  * 600/1000 em.
  */

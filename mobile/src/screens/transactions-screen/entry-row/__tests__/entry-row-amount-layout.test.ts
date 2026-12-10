@@ -86,6 +86,7 @@ function load(): (props: Record<string, unknown>) => Node {
       fontWeights: { medium: "500" },
       gutter: 16,
       prefersStackedLayout: dynamicType.prefersStackedLayout,
+      ROW_AMOUNT_SHARE: dynamicType.ROW_AMOUNT_SHARE,
       rowMinHeight: 56,
       rowPaddingVertical: 12,
       space: { sm: 8 },

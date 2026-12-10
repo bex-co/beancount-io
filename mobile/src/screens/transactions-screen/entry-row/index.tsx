@@ -18,6 +18,7 @@ import {
   fontWeights,
   gutter,
   prefersStackedLayout,
+  ROW_AMOUNT_SHARE,
   rowMinHeight,
   rowPaddingVertical,
   space,
@@ -40,13 +41,6 @@ import { entryRowSecondaryText, entryRowTitle } from "./entry-row-secondary";
 import { entryRowDateLine, entryRowUpcomingLine } from "./entry-row-date";
 import { entryFlagBadge } from "./entry-row-flag";
 import { entryRowAccessibilityLabel } from "./entry-row-accessibility-label";
-
-/**
- * Share of the row, inside its gutters, the amount may take beside the icon
- * and name. A wider amount moves to its own line, so it cannot squeeze the
- * payee and date to "q." over "S." (w23-routine/328).
- */
-const AMOUNT_SHARE = 0.5;
 
 const getStyles = (theme: ColorTheme) =>
   StyleSheet.create({
@@ -242,7 +236,7 @@ export const EntryRow: React.FC<EntryRowProps> = ({
       amountStr,
       fontSizes.md,
       fontScale,
-      (rowWidth - 2 * gutter) * AMOUNT_SHARE,
+      (rowWidth - 2 * gutter) * ROW_AMOUNT_SHARE,
     );
   const narration = isJournalTransaction(entry)
     ? entryRowSecondaryText(entry)

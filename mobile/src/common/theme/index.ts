@@ -28,6 +28,7 @@ export {
   amountOverflows,
   prefersStackedLayout,
   relaxLineHeights,
+  ROW_AMOUNT_SHARE,
 } from "./dynamic-type";
 
 export { withAlpha } from "./color-utils";
