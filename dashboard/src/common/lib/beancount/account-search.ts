@@ -1,3 +1,5 @@
+import { lowercaseSearchText } from "../lowercase-search-text";
+
 /**
  * The Turkish dotted capital İ (U+0130) and dotless ı (U+0131), and the "i" +
  * combining dot a lowercase pass leaves, as a plain "i". Python's
@@ -66,8 +68,7 @@ const LATIN_ACCENTS = /(\p{Script=Latin})\p{Mark}+/gu;
 
 /** Match account suggestions by keyboard spelling while retaining each name's identity. */
 export function foldAccountSearch(text: string): string {
-  return foldLedgerAccountFilter(text.normalize("NFC"))
-    .toLowerCase()
+  return lowercaseSearchText(foldLedgerAccountFilter(text.normalize("NFC")))
     .normalize("NFD")
     .replace(LATIN_ACCENTS, "$1")
     .normalize("NFC");
@@ -77,11 +78,11 @@ export function foldAccountSearch(text: string): string {
 export function scoreAccountCompletion(
   search: string,
 ): (account: string) => number {
-  const literalSearch = search.toLowerCase().normalize("NFC");
+  const literalSearch = lowercaseSearchText(search).normalize("NFC");
   const foldedSearch = foldAccountSearch(search);
 
   return (account) => {
-    const literalName = account.toLowerCase().normalize("NFC");
+    const literalName = lowercaseSearchText(account).normalize("NFC");
     if (literalName === literalSearch) return 5;
     if (literalName.includes(literalSearch)) return 4;
     if (!foldedSearch) return 0;

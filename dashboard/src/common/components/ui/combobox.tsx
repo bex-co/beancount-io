@@ -11,6 +11,7 @@ import { useTranslations } from "@/common/hooks/use-translations.ts";
 import { useDebounce } from "@/common/hooks/use-debounce";
 import { isCompositionKey } from "@/common/lib/keyboard/is-composition-key";
 import { smoothScrollBehavior } from "@/common/lib/motion";
+import { lowercaseSearchText } from "@/common/lib/lowercase-search-text";
 
 export interface ComboboxOption {
   value: string;
@@ -198,10 +199,10 @@ export function Combobox({
     if (!search) return options;
     if (filterOptions) return filterOptions(options, search);
 
-    const literalKey = (text: string) => {
-      const lower = text.toLowerCase();
-      return foldSearch ? lower.normalize("NFC") : lower;
-    };
+    const literalKey = (text: string) =>
+      foldSearch
+        ? lowercaseSearchText(text).normalize("NFC")
+        : text.toLowerCase();
     const literalSearch = literalKey(search);
     const literalMatches = options.filter((option) =>
       optionMatches(option, literalSearch, literalKey),

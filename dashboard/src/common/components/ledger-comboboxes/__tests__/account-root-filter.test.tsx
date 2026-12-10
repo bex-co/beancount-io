@@ -153,6 +153,16 @@ describe("AccountCombobox filterRoots", () => {
     expect(input).toHaveValue(accented);
   });
 
+  it("offers a Greek child account and commits its original spelling", async () => {
+    const user = userEvent.setup();
+    const account = "Assets:Bank:ΠΕΙΡΑΙΩΣ:Checking";
+    await openOptions(["Assets"], [account], account);
+    const input = screen.getByRole("combobox", { name: "Account" });
+    await user.type(input, "ΠΕΙΡΑΙΩΣ");
+    await user.click(screen.getByRole("option", { name: account }));
+    expect(input).toHaveValue(account);
+  });
+
   it("lists Assets and Liabilities accounts for a payment field", async () => {
     await openOptions(
       ["Assets", "Liabilities"],

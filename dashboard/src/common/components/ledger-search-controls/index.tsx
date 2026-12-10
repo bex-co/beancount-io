@@ -40,6 +40,7 @@ import { generateAllAccountPaths } from "@/common/lib/utils/account-utils.ts";
 import { useTranslations } from "@/common/hooks/use-translations.ts";
 import { clearLedgerFilters } from "@/common/lib/ledger-search-params/clear";
 import { foldAccountSearch } from "@/common/lib/beancount/account-search";
+import { lowercaseSearchText } from "@/common/lib/lowercase-search-text";
 import { AccountPath } from "@/common/components/account-name";
 import { usePendingAction } from "@/common/hooks/use-pending-action";
 import { useSuggestionsRetryFocus } from "@/common/components/ledger-comboboxes/use-suggestions-fallback";
@@ -47,11 +48,11 @@ import { useLedgerAccountRootOrder } from "@/common/hooks/use-ledger-account-roo
 
 /** Keep each account beside its subtree even when matches use different spellings. */
 function filterAccountSuggestions(options: ComboboxOption[], search: string) {
-  const literal = search.normalize("NFC");
+  const literal = lowercaseSearchText(search).normalize("NFC");
   const folded = foldAccountSearch(search);
   return options.filter(
     ({ value }) =>
-      value.toLowerCase().normalize("NFC").includes(literal) ||
+      lowercaseSearchText(value).normalize("NFC").includes(literal) ||
       (folded !== "" && foldAccountSearch(value).includes(folded)),
   );
 }

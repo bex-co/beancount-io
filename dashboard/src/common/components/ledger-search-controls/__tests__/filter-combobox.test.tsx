@@ -179,6 +179,25 @@ describe("SearchControlCombobox", () => {
     expect(mockOnChange).toHaveBeenLastCalledWith("Assets:Café");
   });
 
+  it("ranks a literal child match before a width-folded account", async () => {
+    const literal = "Assets:ΠΕΙΡΑΙΩΣ:Checking";
+    const fullWidth = "Ａssets:ΠΕΙΡΑΙΩΣ:Checking";
+    render(
+      <SearchControlCombobox
+        {...defaultProps}
+        items={[fullWidth, literal]}
+        foldSearch={foldAccountSearch}
+      />,
+    );
+    const input = screen.getByRole("combobox");
+    fireEvent.change(input, { target: { value: "Assets:ΠΕΙΡΑΙΩΣ" } });
+    const options = await screen.findAllByRole("option");
+    expect(options.map((option) => option.textContent)).toEqual([
+      literal,
+      fullWidth,
+    ]);
+  });
+
   it("should call onChange when value changes", async () => {
     render(<SearchControlCombobox {...defaultProps} />);
 

@@ -25,6 +25,25 @@ describe("account search matching", () => {
     expect(foldLedgerAccountFilter("Assets:Café")).toBe("Assets:Café");
     expect(foldLedgerAccountFilter("Expenses:كافي")).toBe("Expenses:کافی");
   });
+
+  it.each(["ΠΕΙΡΑΙΩΣ", "πειραιως", "ΠΕΙΡΑΙΩΣ:"])(
+    "finds a child account with %s",
+    (query) => {
+      const account = "Assets:ΠΕΙΡΑΙΩΣ:Checking";
+      const names = [account, "Expenses:ΦΟΡΟΣ:Income", "Expenses:Café"];
+      expect(
+        names.filter((name) =>
+          foldAccountSearch(name).includes(foldAccountSearch(query)),
+        ),
+      ).toEqual([account]);
+      expect(scoreAccountCompletion(query)(account)).toBe(4);
+    },
+  );
+
+  it("matches an uppercase sigma at the end of a partial query", () => {
+    expect(scoreAccountCompletion("ΑΣ")("Expenses:Ασφάλεια")).toBe(4);
+    expect(scoreAccountCompletion("ΦΟΡΟΣ")("Expenses:Φόρος")).toBe(0);
+  });
 });
 
 describe("account form completion", () => {

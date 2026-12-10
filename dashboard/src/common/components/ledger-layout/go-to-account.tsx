@@ -18,6 +18,7 @@ import {
 import { Button } from "@/common/components/ui/button.tsx";
 import { defaultFilter } from "cmdk";
 import { foldAccountSearch } from "@/common/lib/beancount/account-search";
+import { lowercaseSearchText } from "@/common/lib/lowercase-search-text";
 import { useQuery } from "@apollo/client/react";
 import { GetLedgerAccountsDocument } from "@/graphql/definitions.ts";
 import { Link, useHydrated, useParams } from "@tanstack/react-router";
@@ -69,14 +70,13 @@ export function AccountCombobox({ children }: AccountComboboxProps) {
     const query = search.trim();
     const foldedQuery = foldAccountSearch(query);
     if (!foldedQuery) return accounts;
-    const literalQuery = query.normalize("NFC").toLowerCase();
+    const literalQuery = lowercaseSearchText(query.normalize("NFC"));
     return accounts
       .map((account) => {
         const score = defaultFilter(foldAccountSearch(account), foldedQuery);
-        const literalMatch = account
-          .normalize("NFC")
-          .toLowerCase()
-          .includes(literalQuery);
+        const literalMatch = lowercaseSearchText(
+          account.normalize("NFC"),
+        ).includes(literalQuery);
         return { account, score: score && literalMatch ? score + 1 : score };
       })
       .filter(({ score }) => score > 0)
