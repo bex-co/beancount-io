@@ -1,6 +1,6 @@
 # w7 · m2 — Store products, notifications, and release-gate decisions are in place
 
-**Worker:** worker1 **Goal:** both store consoles hold the six products and send notifications, Stripe has the restricted portal configuration, and the owner's release-gate decisions are recorded in ADR 001 **Status:** blocked (t001 to t004 done; t005 can start)
+**Worker:** worker1 **Goal:** both store consoles hold the six products and send notifications, Stripe has the restricted portal configuration, and the owner's release-gate decisions are recorded in ADR 001 **Status:** blocked (t001 to t004 done; t005 waits on the owner's Android decision for Organization yearly)
 
 ## Tasks (in order)
 
@@ -17,7 +17,15 @@
 
 ## Blocked
 
-**Blocked 2026-12-09** — t001 recorded the owner's release decisions in ADR 001. The Play Console setup in t003 still needs an Android internal test build with billing permission. t005 to t008 depend on that setup.
+**Blocked 2026-12-10, t005** (store catalog matches the consoles). The catalog check found one pair whose fix depends on an owner decision that has not been made. t006 to t008 depend on t005.
+
+- *App Store, read through the App Store Connect API on 2026-12-10:* the group "Beancount Plans" holds exactly the six App Store product IDs in `store-catalog.ts`. Each product's period matches its catalog cycle, and the group levels follow D6, from Organization yearly at 1 to Premium monthly at 6. Organization yearly still has no price ([008](../008.md)), which does not change the catalog. No drift.
+- *Google Play, as t003 recorded it on 2026-12-10* (Play Console cannot be read from here): subscriptions `premium`, `growth` and `organization`, each with `monthly` and `yearly` base plans, except `organization` / `yearly`. Five of the catalog's six Play pairs exist. The catalog still maps `organization` / `yearly` to Organization yearly, so that pair is in the catalog but not in the console.
+- *Which side changes is the owner's Android choice in [008](../008.md):* leave Organization yearly out of the Android app, sell it at Play's $999.99 ceiling, or ask Google Play support for a higher limit. If it is left out, the pair comes out of the catalog. If it is sold either way, the catalog stays as it is and the base plan is added to the console. Until then the extra pair does nothing: Play cannot sell a base plan that does not exist, so no purchase can reach it.
+
+**Unblock:** the owner records the Android choice in 008 and in ADR 001 D1. If Organization yearly is left out of the Android app, the t005 worker removes `organization` / `yearly` from the Google Play side of `store-catalog.ts`. If it is sold, the owner first creates the `yearly` base plan under `organization` in Play Console and records it here. The worker then confirms that the catalog matches. Who can clear it: the owner, then the next w7 worker with `/pm unblock w7/m2`.
+
+**Earlier block, cleared 2026-12-10.** The milestone was blocked on 2026-12-09. t001 had recorded the owner's release decisions in ADR 001, but the Play Console setup in t003 still needed an Android internal test build with billing permission. t003 was done on 2026-12-10 (`84945eb96`), which cleared that block. The milestone was unblocked for t005 and blocked again the same day on t005's blocker above.
 
 **t001's decisions, confirmed by the owner:**
 
@@ -49,7 +57,7 @@
   - Organization yearly has no price: the Web's $4,799.88 is above Apple's default $1,000 ceiling, and the owner chose to request Apple's higher price points. That request is tracked in [008](../008.md).
   - Review screenshots wait on the purchase sheet (m8).
 
-**Still blocked:**
+**Play Console setup (t003):**
 
 - **t003, Play Console.** *Done on 2026-11-08, with the owner signed in:*
   - The payments profile exists.
@@ -63,7 +71,6 @@
 
   On 2026-12-09 the owner confirmed `GOOGLE_PLAY_SERVICE_ACCOUNT_KEY` is present and non-empty in the running production backend container. m4/t001 adds the name to `.env.example`.
 
-  **Still open:**
   *Done on 2026-12-10, with the owner signed in* (after m8/t001's billing-permission build, version code 47, reached the internal testing track):
   - Subscriptions `premium`, `growth` and `organization`. Each base plan is auto-renewing, has a 30-day grace period (account hold calculated automatically) and is offered in 175 countries and regions, priced from the US price with Play's conversion.
   - Active base plans, US prices: `premium` monthly $14.99 and yearly $144.99, `growth` monthly $99.99 and yearly $949.99, `organization` monthly $499.99. Play sets a USD price on its .99 price points, so the yearly plans could not be exactly $143.88 and $959.88.
@@ -72,11 +79,9 @@
 
   **Still open, not blocking t005:** the payout bank account added on 2026-11-08 awaits Google's verification by test deposit; Play Console still flagged a payments-account issue on 2026-12-10. The owner confirms it on the payments profile page.
 
-  **Unblock:** t003 is done. **This held on 2026-12-10**: the subscriptions exist, and Organization yearly, which Play refused over its ceiling, is in [008](../008.md). t005 can start once the milestone is moved back with `/pm unblock`.
+m4/t001 no longer waits on t003, only on m3/t002.
 
-Who can clear it: the next w7 worker, with `/pm unblock`. m4/t001 no longer waits on t003, only on m3/t002.
-
-History: blocked 2026-11-01 with t001, t002 and t003 waiting on the owner; t004 closed by triage. *Updated 2026-12-10:* the internal-track build with billing permission is uploaded (m8/t001, version code 47); t003 waits only on the owner's Play Console work. *Updated 2026-12-10:* t003 done; five of six base plans active, Organization yearly in 008.
+History: blocked 2026-11-01 with t001, t002 and t003 waiting on the owner; t004 closed by triage. *Updated 2026-12-10:* the internal-track build with billing permission is uploaded (m8/t001, version code 47); t003 waits only on the owner's Play Console work. *Updated 2026-12-10:* t003 done; five of six base plans active, Organization yearly in 008. *Updated 2026-12-10:* unblocked for t005, then blocked again on t005's Android decision.
 
 ## Definition of done
 
