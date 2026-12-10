@@ -10,6 +10,7 @@ import { BulkEntriesDocument, LedgerEntryType } from "@/graphql/definitions";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogFooter,
@@ -160,7 +161,7 @@ export function CloseAccountDialog({
         </DialogHeader>
 
         <div className="space-y-4 py-2">
-          <p className="text-sm text-muted-foreground">
+          <DialogDescription className="text-sm">
             {closeDate === undefined
               ? t("page.accounts.closeAccountDescriptionUndated", {
                   account: account?.account ?? "",
@@ -169,7 +170,7 @@ export function CloseAccountDialog({
                   account: account?.account ?? "",
                   date: closeDate,
                 })}
-          </p>
+          </DialogDescription>
 
           <div className="grid gap-2">
             <Label

@@ -81,6 +81,18 @@ describe("CloseAccountDialog", () => {
     expect(screen.getByText(/Assets:Checking/)).toBeInTheDocument();
   });
 
+  it("announces which account and date are being confirmed (w5/1543)", () => {
+    render(<CloseAccountDialog {...defaultProps} />);
+    fireEvent.change(screen.getByLabelText("Close Date"), {
+      target: { value: "2023-07-15" },
+    });
+    expect(
+      screen.getByRole("dialog", { name: "Close Account" }),
+    ).toHaveAccessibleDescription(
+      "This will add a close directive for Assets:Checking on 2023-07-15.",
+    );
+  });
+
   it("does not render dialog content when open=false", () => {
     render(<CloseAccountDialog {...defaultProps} open={false} />);
     expect(screen.queryByText(/Assets:Checking/)).not.toBeInTheDocument();

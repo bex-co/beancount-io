@@ -15,6 +15,25 @@ vi.mock("@/common/hooks/use-theme", () => ({
   useIsDarkTheme: () => false,
 }));
 
+vi.mock("@/common/components/monaco-editor", () => ({
+  MonacoEditor: ({
+    ariaLabel,
+    height,
+    value,
+  }: {
+    ariaLabel: string;
+    height: string | number;
+    value: string;
+  }) => (
+    <textarea
+      aria-label={ariaLabel}
+      data-height={height}
+      value={value}
+      readOnly
+    />
+  ),
+}));
+
 vi.mock("sonner", () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }));
@@ -138,6 +157,73 @@ describe("DeleteAccountDialog", () => {
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     // Title contains translated key for deleteAccount
     expect(screen.getByText(/delete account/i)).toBeInTheDocument();
+  });
+
+  it.each([
+    [null, "the open directive"],
+    ["2024-01-02", "the open and close directives"],
+  ])(
+    "describes what will be removed for %s (w5/1543)",
+    (closedAt, directives) => {
+      render(
+        <DeleteAccountDialog
+          {...defaultProps}
+          account={{ ...account, closedAt }}
+        />,
+      );
+      expect(
+        screen.getByRole("dialog", { name: "Delete Account" }),
+      ).toHaveAccessibleDescription(
+        `This will permanently delete ${directives} for Assets:Checking.`,
+      );
+    },
+  );
+
+  it("fits each preview to its own source and caps long directives (w5/1543)", () => {
+    const openSource = [
+      "2023-01-01 open Assets:Checking USD",
+      ...Array.from({ length: 5 }, (_, index) => `  field-${index}: "value"`),
+    ].join("\n");
+    const closeSource = [
+      "2024-01-02 close Assets:Checking",
+      ...Array.from({ length: 19 }, (_, index) => `  field-${index}: "value"`),
+    ].join("\n");
+    mockUseQuery.mockImplementation(
+      (_document, options) =>
+        ({
+          data: {
+            getLedgerEntryContext: {
+              sha256sum: "sum",
+              slice:
+                options?.variables?.entryHash === account.entryHash
+                  ? openSource
+                  : closeSource,
+              entry: { meta: { filename: "main.bean", lineno: 1 } },
+            },
+          },
+          loading: false,
+        }) as ReturnType<typeof useQuery>,
+    );
+    render(
+      <DeleteAccountDialog
+        {...defaultProps}
+        account={{
+          ...account,
+          closedAt: "2024-01-02",
+          closeEntryHash: "close",
+        }}
+      />,
+    );
+    const open = screen.getByRole("textbox", {
+      name: "Source of the open directive",
+    });
+    const close = screen.getByRole("textbox", {
+      name: "Source of the close directive",
+    });
+    expect(open).toHaveValue(openSource);
+    expect(open).toHaveAttribute("data-height", "120");
+    expect(close).toHaveValue(closeSource);
+    expect(close).toHaveAttribute("data-height", "240");
   });
 
   it("Delete button is disabled when context is still loading", () => {

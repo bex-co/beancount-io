@@ -137,6 +137,7 @@ export function OpenAccountDialog({
       <DialogContent
         busy={pending}
         className="sm:max-w-[480px]"
+        aria-describedby={undefined}
         onCloseAutoFocus={(event) => {
           restoreFocusOnDialogClose(event, returnFocusRef?.current);
         }}

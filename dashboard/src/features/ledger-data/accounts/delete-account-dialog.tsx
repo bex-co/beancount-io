@@ -14,6 +14,7 @@ import { useBeancountEditorTheme } from "@/common/lib/editor/beancount-editor-th
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogFooter,
@@ -24,6 +25,56 @@ import { Card, CardContent } from "@/common/components/ui/card";
 import { Loader2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import type { AccountDirective } from "./types";
+
+const PREVIEW_LINE_HEIGHT = 20;
+const previewHeight = (height: number) =>
+  Math.min(Math.max(height, 2 * PREVIEW_LINE_HEIGHT), 12 * PREVIEW_LINE_HEIGHT);
+
+const previewOptions = {
+  minimap: { enabled: false },
+  scrollBeyondLastLine: false,
+  wordWrap: "on",
+  lineNumbers: "on",
+  lineHeight: PREVIEW_LINE_HEIGHT,
+  readOnly: true,
+} as const;
+
+function DirectivePreview({
+  ariaLabel,
+  source,
+  theme,
+}: {
+  ariaLabel: string;
+  source: string;
+  theme: string;
+}) {
+  const [height, setHeight] = useState(() =>
+    previewHeight(source.split(/\r\n|[\r\n]/u).length * PREVIEW_LINE_HEIGHT),
+  );
+
+  return (
+    <Card>
+      <CardContent className="p-0">
+        <Editor
+          ariaLabel={ariaLabel}
+          height={height}
+          language="beancount"
+          value={source}
+          theme={theme}
+          beforeMount={registerBeancountLanguage}
+          onMount={(editor) => {
+            // Wrapping can change the height even when the source is unchanged.
+            const fit = () =>
+              setHeight(previewHeight(editor.getContentHeight()));
+            editor.onDidContentSizeChange(fit);
+            fit();
+          }}
+          options={previewOptions}
+        />
+      </CardContent>
+    </Card>
+  );
+}
 
 interface DeleteAccountDialogProps {
   open: boolean;
@@ -160,7 +211,7 @@ export function DeleteAccountDialog({
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent
         busy={isDeleting}
-        className="sm:max-w-[560px]"
+        className="grid-cols-1 sm:max-w-[560px]"
         onCloseAutoFocus={(event) => {
           restoreFocusOnDialogClose(
             event,
@@ -177,7 +228,7 @@ export function DeleteAccountDialog({
         </DialogHeader>
 
         <div className="space-y-3 py-2">
-          <p className="text-sm text-muted-foreground">
+          <DialogDescription className="text-sm">
             {isClosed
               ? t("page.accounts.deleteAccountDescriptionWithClose", {
                   account: account?.account ?? "",
@@ -185,7 +236,7 @@ export function DeleteAccountDialog({
               : t("page.accounts.deleteAccountDescriptionOpenOnly", {
                   account: account?.account ?? "",
                 })}
-          </p>
+          </DialogDescription>
 
           {contextLoading && (
             <div className="flex items-center gap-2 text-sm text-muted-foreground py-2">
@@ -225,29 +276,11 @@ export function DeleteAccountDialog({
                   </code>
                 </div>
               )}
-              <Card>
-                <CardContent className="p-0">
-                  <div className="h-[80px]">
-                    <Editor
-                      ariaLabel={t("page.accounts.openDirectiveSource")}
-                      height="80px"
-                      language="beancount"
-                      value={openCtx.slice ?? ""}
-                      theme={editorTheme}
-                      beforeMount={(monaco) => {
-                        registerBeancountLanguage(monaco);
-                      }}
-                      options={{
-                        minimap: { enabled: false },
-                        scrollBeyondLastLine: false,
-                        wordWrap: "on",
-                        lineNumbers: "on",
-                        readOnly: true,
-                      }}
-                    />
-                  </div>
-                </CardContent>
-              </Card>
+              <DirectivePreview
+                ariaLabel={t("page.accounts.openDirectiveSource")}
+                source={openCtx.slice ?? ""}
+                theme={editorTheme}
+              />
             </>
           )}
 
@@ -263,29 +296,11 @@ export function DeleteAccountDialog({
                   </code>
                 </div>
               )}
-              <Card>
-                <CardContent className="p-0">
-                  <div className="h-[80px]">
-                    <Editor
-                      ariaLabel={t("page.accounts.closeDirectiveSource")}
-                      height="80px"
-                      language="beancount"
-                      value={closeCtx.slice ?? ""}
-                      theme={editorTheme}
-                      beforeMount={(monaco) => {
-                        registerBeancountLanguage(monaco);
-                      }}
-                      options={{
-                        minimap: { enabled: false },
-                        scrollBeyondLastLine: false,
-                        wordWrap: "on",
-                        lineNumbers: "on",
-                        readOnly: true,
-                      }}
-                    />
-                  </div>
-                </CardContent>
-              </Card>
+              <DirectivePreview
+                ariaLabel={t("page.accounts.closeDirectiveSource")}
+                source={closeCtx.slice ?? ""}
+                theme={editorTheme}
+              />
             </>
           )}
 
