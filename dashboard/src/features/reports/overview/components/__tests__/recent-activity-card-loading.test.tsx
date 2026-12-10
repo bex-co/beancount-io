@@ -1,6 +1,7 @@
 import { InMemoryCache } from "@apollo/client";
 import { MockedProvider } from "@apollo/client/testing/react";
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import {
   GetLedgerJournalDocument,
@@ -32,6 +33,18 @@ const request = {
   variables: recentTransactionsVariables(scope),
 };
 const emptyMessage = "No recent transactions match the current filters.";
+const card = (
+  <RecentActivityCard
+    {...scope}
+    loadedToday={scope.today}
+    ledgerOwner="alice"
+    ledgerName="books"
+    primaryCurrency="USD"
+    incomeRoot="Income"
+    expensesRoot="Expenses"
+    canWrite={false}
+  />
+);
 
 function renderWhileRefreshing(
   rows?: GetLedgerJournalQuery["getLedgerJournal"]["data"],
@@ -53,16 +66,7 @@ function renderWhileRefreshing(
 
   return render(
     <MockedProvider cache={cache} mocks={[{ request, delay: Infinity }]}>
-      <RecentActivityCard
-        {...scope}
-        loadedToday={scope.today}
-        ledgerOwner="alice"
-        ledgerName="books"
-        primaryCurrency="USD"
-        incomeRoot="Income"
-        expensesRoot="Expenses"
-        canWrite={false}
-      />
+      {card}
     </MockedProvider>,
   );
 }
@@ -103,5 +107,35 @@ describe("RecentActivityCard while the journal read is pending", () => {
       screen.getByRole("button", { name: /Open entry .*Cafe/ }),
     ).toBeVisible();
     expect(container.querySelector(".animate-pulse")).toBeNull();
+  });
+
+  it("retries failed recent activity in its own card", async () => {
+    const result = vi.fn(() => ({
+      data: {
+        getLedgerJournal: {
+          __typename: "JournalResponse",
+          total: 0,
+          is_empty: true,
+          data: [],
+        },
+      },
+    }));
+    render(
+      <MockedProvider
+        mocks={[
+          { request, error: new TypeError("Failed to fetch") },
+          { request, delay: 100, result },
+        ]}
+      >
+        {card}
+      </MockedProvider>,
+    );
+
+    const retry = await screen.findByRole("button", { name: "Try Again" });
+    expect(screen.getByText(/Connection problem/)).toBeVisible();
+    await userEvent.click(retry);
+    expect(retry).toBeDisabled();
+    expect(await screen.findByText(emptyMessage)).toBeVisible();
+    expect(result).toHaveBeenCalledTimes(1);
   });
 });

@@ -4,6 +4,10 @@ export interface TranslationEntry {
 }
 
 const faBudget: Record<string, TranslationEntry> = {
+  "page.budget.actualsUnavailable": {
+    message: "مبالغ واقعی در دسترس نیستند",
+    description: "Budget summary cell when actual activity could not be read",
+  },
   "page.budget.budgetUpdateForAccount": {
     message: "به‌روزرسانی بودجه برای {account} ({currency})",
     description:

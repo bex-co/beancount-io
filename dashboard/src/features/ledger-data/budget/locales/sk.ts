@@ -4,6 +4,10 @@ export interface TranslationEntry {
 }
 
 const skBudget: Record<string, TranslationEntry> = {
+  "page.budget.actualsUnavailable": {
+    message: "Skutočné sumy nie sú dostupné",
+    description: "Budget summary cell when actual activity could not be read",
+  },
   "page.budget.budgetUpdateForAccount": {
     message: "Aktualizovať rozpočet pre {account} ({currency})",
     description:

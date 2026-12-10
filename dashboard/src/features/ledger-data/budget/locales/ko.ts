@@ -4,6 +4,10 @@ export interface TranslationEntry {
 }
 
 const koBudget: Record<string, TranslationEntry> = {
+  "page.budget.actualsUnavailable": {
+    message: "실제 금액을 불러올 수 없음",
+    description: "Budget summary cell when actual activity could not be read",
+  },
   "page.budget.budgetUpdateForAccount": {
     message: "{account}({currency}) 예산 업데이트",
     description:

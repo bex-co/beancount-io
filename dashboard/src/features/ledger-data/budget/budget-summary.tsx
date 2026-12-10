@@ -262,6 +262,7 @@ function BudgetSummaryRow({
 }) {
   const { t, i18n } = useTranslations();
   const {
+    error,
     chartInterval,
     headline,
     headlineStart,
@@ -309,6 +310,8 @@ function BudgetSummaryRow({
   };
 
   const actual = latestActual;
+  const actualsUnavailable =
+    error && actual === null ? t("page.budget.actualsUnavailable") : null;
   const off = actual === null ? null : variance;
   const target =
     comparisonBudgetValue === null ? "—" : showAmount(comparisonBudgetValue);
@@ -350,6 +353,7 @@ function BudgetSummaryRow({
         </span>
         {/* Narrow, the actual and its target share a line under the name. */}
         <span className="mt-0.5 block text-base text-muted-foreground tabular-nums @2xl:hidden">
+          {actualsUnavailable}
           {actual !== null && (
             <>
               <span className="font-medium text-foreground">
@@ -378,7 +382,7 @@ function BudgetSummaryRow({
         )}
       >
         <span className="hidden font-medium @2xl:inline">
-          {actual === null ? "—" : showAmount(actual)}
+          {actual === null ? (actualsUnavailable ?? "—") : showAmount(actual)}
         </span>
       </td>
       <td className="py-2 pe-4 ps-2 align-top">

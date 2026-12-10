@@ -4,6 +4,10 @@ export interface TranslationEntry {
 }
 
 const ukBudget: Record<string, TranslationEntry> = {
+  "page.budget.actualsUnavailable": {
+    message: "Фактичні суми недоступні",
+    description: "Budget summary cell when actual activity could not be read",
+  },
   "page.budget.budgetUpdateForAccount": {
     message: "Оновити бюджет для {account} ({currency})",
     description:

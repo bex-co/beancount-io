@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import * as apolloClient from "@apollo/client/react";
 import { BudgetChartCard } from "../budget-chart-card";
 import { BudgetSummary } from "../budget-summary";
@@ -29,6 +30,93 @@ vi.mock("@/common/components/ledger-permission/write", () => ({
 }));
 
 const TODAY = "2026-10-15";
+
+it("reports unavailable actuals and retries only the failed budget chart", async () => {
+  const failed = "Expenses:Rent";
+  const peer = "Expenses:Transit";
+  const groups = groupBudgetEntries(
+    [failed, peer].map((account) => ({
+      date: "2026-01-01",
+      entry_hash: account,
+      directive_type: "custom" as const,
+      type: "budget" as const,
+      values: [account, "monthly", { number: "100.00", currency: "USD" }],
+    })),
+    TODAY,
+  );
+  const data = {
+    getLedgerIntervalTotals: [
+      { date: "2026-10-31", balance: { USD: "25.00" }, accountBalances: {} },
+    ],
+  };
+  let completeRetry!: () => void;
+  const refetch = vi.fn(
+    () => new Promise<void>((resolve) => (completeRetry = resolve)),
+  );
+  const refetchPeer = vi.fn(async () => {});
+  let failedRead: Record<string, unknown> = {
+    error: new TypeError("Failed to fetch"),
+    refetch,
+  };
+  vi.mocked(apolloClient.useQuery).mockImplementation(((
+    _: unknown,
+    options: { variables: { accountName: string } },
+  ) =>
+    options.variables.accountName === failed
+      ? failedRead
+      : { data, refetch: refetchPeer }) as never);
+  const context = {
+    ledgerId: "fixture/books",
+    primaryCurrency: "USD",
+    incomeRoot: "Income",
+    conversion: "AT_COST" as const,
+    time: "2026",
+    asOf: TODAY,
+  };
+  const view = () => (
+    <>
+      <BudgetSummary
+        {...context}
+        ready
+        groups={groups}
+        anchorOf={(group) => group.account}
+      />
+      {groups.map((group) => (
+        <BudgetChartCard
+          {...context}
+          key={group.account}
+          group={group}
+          onDelete={vi.fn()}
+        />
+      ))}
+    </>
+  );
+
+  const { rerender } = render(view());
+  const row = await screen.findByRole("row", { name: new RegExp(failed) });
+  expect(row).toHaveTextContent("Actuals unavailable");
+  expect(screen.getAllByTestId("chart")).toHaveLength(1);
+  const retry = screen.getByRole("button", { name: "Try Again" });
+  const user = userEvent.setup();
+  await user.click(retry);
+  failedRead = { loading: true, refetch };
+  rerender(view());
+  expect(retry).toBeDisabled();
+  expect(screen.getByText(/Connection problem/)).toBeVisible();
+  await user.click(retry);
+  expect(refetch).toHaveBeenCalledTimes(1);
+  expect(refetchPeer).not.toHaveBeenCalled();
+  await act(async () => {
+    failedRead = { data, refetch };
+    completeRetry();
+    rerender(view());
+  });
+  expect(screen.getAllByTestId("chart")).toHaveLength(2);
+  expect(row).not.toHaveTextContent("Actuals unavailable");
+  expect(
+    screen.queryByRole("button", { name: "Try Again" }),
+  ).not.toBeInTheDocument();
+});
 
 /** Month-end dates from `first` through `last` (YYYY-MM). */
 function monthEnds(first: string, last: string): string[] {

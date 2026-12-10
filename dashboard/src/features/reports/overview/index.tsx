@@ -57,6 +57,7 @@ import {
   ReportErrorState,
 } from "@/common/components/state-components";
 import { useQueryRetry } from "@/common/hooks/use-query-retry";
+import { ReadErrorAction } from "@/common/components/read-error-action";
 import { hasOverviewActivity, toLocalISODate } from "./lib/overview-utils";
 import {
   describeLatestNetWorth,
@@ -208,6 +209,7 @@ export default function LedgerOverviewPage() {
     error: valuationError,
     refetch: refetchValuation,
   } = valuationQuery;
+  const overviewScope = JSON.stringify([ledgerId, account, filter, time]);
   const { failure, retrying, retry } = useQueryRetry(
     error,
     async () => {
@@ -220,7 +222,12 @@ export default function LedgerOverviewPage() {
       const rejected = results.find((result) => result.status === "rejected");
       if (rejected) throw rejected.reason;
     },
-    JSON.stringify([ledgerId, account, filter, time]),
+    overviewScope,
+  );
+  const valuationRetry = useQueryRetry(
+    valuationError,
+    refetchValuation,
+    overviewScope,
   );
 
   const { accountMeta, pending: accountMetaPending } = useAccountMeta(ledgerId);
@@ -272,6 +279,11 @@ export default function LedgerOverviewPage() {
     skip: !positionPeriod,
     fetchPolicy: "cache-first",
   });
+  const positionRetry = useQueryRetry(
+    positionValuation.error,
+    positionValuation.refetch,
+    JSON.stringify([ledgerId, account, filter, positionPeriod?.time]),
+  );
   const market = valuationData?.market;
   const positionData = isPendingReportRead(positionValuation)
     ? undefined
@@ -305,7 +317,7 @@ export default function LedgerOverviewPage() {
     );
   } else if (
     isPendingReportRead(overviewQuery) ||
-    isPendingReportRead(valuationQuery)
+    (!valuationRetry.failure && isPendingReportRead(valuationQuery))
   ) {
     reportState = (
       <div className="space-y-6 md:space-y-8">
@@ -352,10 +364,15 @@ export default function LedgerOverviewPage() {
   );
   // The flows still load without the market read; the balance modules say
   // they could not, rather than fall back to a figure at cost.
-  const balancesError = valuationError ? (
+  const balancesError = valuationRetry.failure ? (
     <Alert variant="destructive">
       <AlertDescription>
-        {t(getErrorMessageKey(valuationError))}
+        <p>{t(getErrorMessageKey(valuationRetry.failure))}</p>
+        <ReadErrorAction
+          error={valuationRetry.failure}
+          onRetry={valuationRetry.retry}
+          retrying={valuationRetry.retrying}
+        />
       </AlertDescription>
     </Alert>
   ) : null;
@@ -431,16 +448,19 @@ export default function LedgerOverviewPage() {
       trend={trend}
     />
   );
-  const monthBalancesFailed = Boolean(
-    positionPeriod && positionValuation.error,
-  );
-  const monthBalancesAlert = positionValuation.error ? (
-    <Alert variant="destructive">
-      <AlertDescription>
-        {t(getErrorMessageKey(positionValuation.error))}
-      </AlertDescription>
-    </Alert>
-  ) : null;
+  const monthBalancesAlert =
+    positionPeriod && positionRetry.failure ? (
+      <Alert variant="destructive">
+        <AlertDescription>
+          <p>{t(getErrorMessageKey(positionRetry.failure))}</p>
+          <ReadErrorAction
+            error={positionRetry.failure}
+            onRetry={positionRetry.retry}
+            retrying={positionRetry.retrying}
+          />
+        </AlertDescription>
+      </Alert>
+    ) : null;
   const accountBalances = (summary: ReactNode | undefined) => (
     <AccountBalancesCard
       summary={summary}
@@ -484,7 +504,7 @@ export default function LedgerOverviewPage() {
             // the section has, which a sidebar narrows. The figure heads the
             // card that lists what it adds up.
             <div className="@container grid gap-4">
-              {monthBalancesFailed ? (
+              {monthBalancesAlert ? (
                 <>
                   <Card className="gap-0 px-5 py-5">{netWorth(false)}</Card>
                   {monthBalancesAlert}
@@ -496,9 +516,7 @@ export default function LedgerOverviewPage() {
           ) : (
             <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.4fr)_minmax(19rem,0.8fr)]">
               {netWorth(true)}
-              {monthBalancesFailed
-                ? monthBalancesAlert
-                : accountBalances(undefined)}
+              {monthBalancesAlert ?? accountBalances(undefined)}
             </div>
           ))}
       </section>

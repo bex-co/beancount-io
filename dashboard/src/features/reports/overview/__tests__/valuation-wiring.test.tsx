@@ -1,4 +1,5 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useQuery } from "@apollo/client/react";
 import {
@@ -6,6 +7,7 @@ import {
   GetLedgerOverviewValuationDocument,
 } from "@/graphql/definitions";
 import LedgerOverviewPage from "../index";
+import { MonthCashFlow } from "../components/month-cash-flow";
 
 /**
  * w4/m26: the balance modules read balances at market value, the flow modules
@@ -161,15 +163,29 @@ const valuation = {
   ],
 };
 
-type Read = { data?: unknown; loading?: boolean; error?: Error };
+type Read = {
+  data?: unknown;
+  loading?: boolean;
+  error?: Error;
+  refetch?: () => Promise<unknown>;
+};
 
-function serve(reads: { overview: Read; valuation: Read }) {
-  vi.mocked(useQuery).mockImplementation(((document: unknown) => {
+function serve(reads: {
+  overview: Read;
+  valuation: Read;
+  position?: Read;
+  cash?: Record<string, Read>;
+}) {
+  vi.mocked(useQuery).mockImplementation(((
+    document: unknown,
+    options?: { variables?: { time?: string } },
+  ) => {
+    const time = options?.variables?.time ?? "";
     const read =
       document === GetLedgerOverviewDocument
-        ? reads.overview
+        ? (reads.cash?.[time] ?? reads.overview)
         : document === GetLedgerOverviewValuationDocument
-          ? reads.valuation
+          ? (time && reads.position) || reads.valuation
           : { data: undefined };
     return { loading: false, error: undefined, ...read };
   }) as never);
@@ -327,5 +343,94 @@ describe("overview valuation wiring", () => {
     expect(
       (lastProps("money-movement") as { flow?: unknown }).flow,
     ).toBeTruthy();
+  });
+
+  it.each(["valuation", "position"] as const)(
+    "retries only the failed %s read without hiding the overview",
+    async (target) => {
+      const user = userEvent.setup();
+      let completeRetry!: () => void;
+      const refetch = vi.fn(
+        () => new Promise<void>((resolve) => (completeRetry = resolve)),
+      );
+      const refetchOverview = vi.fn(async () => {});
+      const reads = {
+        overview: {
+          data: { getLedgerOverview: overview },
+          refetch: refetchOverview,
+        },
+        valuation: { data: valuation } as Read,
+        position: { data: valuation } as Read,
+      };
+      reads[target] = { error: new TypeError("Failed to fetch"), refetch };
+      serve(reads);
+
+      const { rerender } = render(<LedgerOverviewPage />);
+      const position = screen.getByRole("region", {
+        name: /^Financial position/,
+      });
+      const alert = within(position).getByRole("alert");
+      expect(alert).toHaveTextContent("Connection problem");
+      const retry = within(alert).getByRole("button", { name: "Try Again" });
+      await user.click(retry);
+      reads[target] = { loading: true, refetch };
+      rerender(<LedgerOverviewPage />);
+      expect(retry).toBeDisabled();
+      expect(alert).toHaveTextContent("Connection problem");
+      expect(screen.getByTestId("money-movement")).toBeVisible();
+      await user.click(retry);
+      expect(refetch).toHaveBeenCalledTimes(1);
+      expect(refetchOverview).not.toHaveBeenCalled();
+      await act(async () => {
+        reads[target] = { data: valuation, refetch };
+        completeRetry();
+        rerender(<LedgerOverviewPage />);
+      });
+      expect(within(position).queryByRole("alert")).not.toBeInTheDocument();
+      expect(screen.getByTestId("account-balances")).toBeVisible();
+    },
+  );
+
+  it("retries the failed opening read for Cash Flow", async () => {
+    const refetchClosing = vi.fn(async () => {});
+    let completeRetry!: () => void;
+    const refetchOpening = vi.fn(
+      () => new Promise<void>((resolve) => (completeRetry = resolve)),
+    );
+    const cash: Record<string, Read> = {
+      "2017-09": {
+        data: { getLedgerOverview: overview },
+        refetch: refetchClosing,
+      },
+      "2017-08-31": {
+        error: new TypeError("Failed to fetch"),
+        refetch: refetchOpening,
+      },
+    };
+    serve({ overview: {}, valuation: {}, cash });
+    const view = () => (
+      <MonthCashFlow
+        ledgerId="open_ledger/example"
+        account="Assets"
+        filter="#travel"
+        time="2017-09"
+        primaryCurrency="USD"
+      />
+    );
+    const { rerender } = render(view());
+    const retry = screen.getByRole("button", { name: "Try Again" });
+    await userEvent.click(retry);
+    expect(refetchOpening).toHaveBeenCalledTimes(1);
+    expect(refetchClosing).not.toHaveBeenCalled();
+    expect(retry).toBeDisabled();
+    await act(async () => {
+      cash["2017-08-31"] = {
+        data: { getLedgerOverview: overview },
+        refetch: refetchOpening,
+      };
+      completeRetry();
+      rerender(view());
+    });
+    expect(screen.getByTestId("cash-flow")).toBeVisible();
   });
 });

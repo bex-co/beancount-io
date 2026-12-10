@@ -2,7 +2,9 @@ import { useMemo } from "react";
 import { useQuery } from "@apollo/client/react";
 import { GetLedgerOverviewDocument } from "@/graphql/definitions";
 import { Alert, AlertDescription } from "@/common/components/ui/alert";
+import { ReadErrorAction } from "@/common/components/read-error-action";
 import { useTranslations } from "@/common/hooks/use-translations";
+import { useQueryRetry } from "@/common/hooks/use-query-retry";
 import { getErrorMessageKey } from "@/common/lib/errors/error-message";
 import type { AccountMetaMap } from "@/features/reports/cash-flow/lib/model";
 import { overviewQueryDefaults } from "../constants";
@@ -66,11 +68,32 @@ export function MonthCashFlow({
     [closing, before],
   );
 
-  const error = month.error ?? opening.error;
-  if (error && (!closing || (openingDay && !before))) {
+  const closingError = closing ? undefined : month.error;
+  const openingError =
+    openingDay !== null && !before ? opening.error : undefined;
+  const { failure, retrying, retry } = useQueryRetry(
+    closingError ?? openingError,
+    async () => {
+      const results = await Promise.allSettled([
+        ...(closingError ? [month.refetch()] : []),
+        ...(openingError ? [opening.refetch()] : []),
+      ]);
+      const rejected = results.find((result) => result.status === "rejected");
+      if (rejected) throw rejected.reason;
+    },
+    JSON.stringify([ledgerId, account, filter, time]),
+  );
+  if (failure) {
     return (
       <Alert variant="destructive">
-        <AlertDescription>{t(getErrorMessageKey(error))}</AlertDescription>
+        <AlertDescription>
+          <p>{t(getErrorMessageKey(failure))}</p>
+          <ReadErrorAction
+            error={failure}
+            onRetry={retry}
+            retrying={retrying}
+          />
+        </AlertDescription>
       </Alert>
     );
   }

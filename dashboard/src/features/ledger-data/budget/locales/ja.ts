@@ -4,6 +4,10 @@ export interface TranslationEntry {
 }
 
 const jaBudget: Record<string, TranslationEntry> = {
+  "page.budget.actualsUnavailable": {
+    message: "実績額を取得できません",
+    description: "Budget summary cell when actual activity could not be read",
+  },
   "page.budget.budgetUpdateForAccount": {
     message: "{account}（{currency}）の予算を更新",
     description:

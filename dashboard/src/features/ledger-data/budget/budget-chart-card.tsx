@@ -11,6 +11,7 @@ import type {
 import { Badge } from "@/common/components/ui/badge";
 import { Button } from "@/common/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/common/components/ui/card";
+import { ReadErrorAction } from "@/common/components/read-error-action";
 import { Skeleton } from "@/common/components/ui/skeleton";
 import {
   Table,
@@ -24,6 +25,7 @@ import { ReactECharts } from "@/common/components/react-echarts";
 import { AccountName } from "@/common/components/account-name";
 import { LedgerWritePermission } from "@/common/components/ledger-permission/write";
 import { useIsDarkTheme } from "@/common/hooks/use-theme";
+import { useQueryRetry } from "@/common/hooks/use-query-retry";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { getChartColors, opacity } from "@/common/lib/chart/color";
 import { formatDateAxis } from "@/common/lib/chart/chart";
@@ -118,6 +120,7 @@ export function BudgetChartCard({
   const {
     loading,
     error,
+    refetch,
     chartInterval,
     chartData,
     periodRows,
@@ -148,6 +151,11 @@ export function BudgetChartCard({
     accounts,
     fiscalYearEnd,
   });
+  const { failure, retrying, retry } = useQueryRetry(
+    error,
+    refetch,
+    JSON.stringify([ledgerId, group.account, chartInterval, time, conversion]),
+  );
   const intervalLabel = chartInterval
     ? t(BUDGET_INTERVAL_LABEL_KEYS[chartInterval])
     : group.interval;
@@ -512,18 +520,30 @@ export function BudgetChartCard({
       </CardHeader>
 
       <CardContent className="pt-5">
-        {loading && <Skeleton className="h-[260px] w-full" />}
-        {error && (
-          <div className="flex h-[260px] items-center justify-center">
+        {loading && !failure && <Skeleton className="h-[260px] w-full" />}
+        {failure && (
+          <div
+            className="flex h-[260px] items-center justify-center"
+            role="alert"
+          >
             <div className="text-center">
-              <AlertCircle className="mx-auto mb-2 size-6 text-destructive" />
+              <AlertCircle
+                aria-hidden="true"
+                className="mx-auto mb-2 size-6 text-destructive"
+              />
               <p className="text-sm text-muted-foreground">
-                {t(getErrorMessageKey(error))}
+                {t(getErrorMessageKey(failure))}
               </p>
+              <ReadErrorAction
+                error={failure}
+                onRetry={retry}
+                retrying={retrying}
+                className="mt-2"
+              />
             </div>
           </div>
         )}
-        {!loading && !error && (
+        {!loading && !failure && (
           <ReactECharts
             option={chartOption}
             style={chartStyle}
@@ -558,7 +578,7 @@ export function BudgetChartCard({
             also offered as text. Only for a settled, non-empty read: a failed
             one must not look like a table of zeros. A disclosure keeps long
             histories out of the way while staying reachable by keyboard. */}
-        {!loading && !error && periodRows.length > 0 && (
+        {!loading && !failure && periodRows.length > 0 && (
           <details
             className="group/periods mt-5 rounded-lg border"
             open={showPeriods}

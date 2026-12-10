@@ -4,6 +4,10 @@ export interface TranslationEntry {
 }
 
 const bgBudget: Record<string, TranslationEntry> = {
+  "page.budget.actualsUnavailable": {
+    message: "Действителните суми са недостъпни",
+    description: "Budget summary cell when actual activity could not be read",
+  },
   "page.budget.budgetUpdateForAccount": {
     message: "Актуализиране на бюджета за {account} ({currency})",
     description:

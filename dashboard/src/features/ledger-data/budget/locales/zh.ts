@@ -4,6 +4,10 @@ export interface TranslationEntry {
 }
 
 const zhBudget: Record<string, TranslationEntry> = {
+  "page.budget.actualsUnavailable": {
+    message: "实际金额不可用",
+    description: "Budget summary cell when actual activity could not be read",
+  },
   "page.budget.budgetUpdateForAccount": {
     message: "更新 {account}（{currency}）的预算",
     description:

@@ -4,6 +4,10 @@ export interface TranslationEntry {
 }
 
 const enBudget: Record<string, TranslationEntry> = {
+  "page.budget.actualsUnavailable": {
+    message: "Actuals unavailable",
+    description: "Budget summary cell when actual activity could not be read",
+  },
   "page.budget.budgetUpdateForAccount": {
     message: "Update budget for {account} ({currency})",
     description:

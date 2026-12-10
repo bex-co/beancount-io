@@ -3,7 +3,10 @@ import { ChevronRight, Plus } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { Button } from "@/common/components/ui/button";
 import { Card, CardContent } from "@/common/components/ui/card";
+import { ReadErrorAction } from "@/common/components/read-error-action";
 import { useTranslations } from "@/common/hooks/use-translations";
+import { useQueryRetry } from "@/common/hooks/use-query-retry";
+import { getErrorMessageKey } from "@/common/lib/errors/error-message";
 import {
   isJournalTransaction,
   type JournalDirectiveType,
@@ -65,6 +68,11 @@ export function RecentActivityCard({
     loadedToday,
     fetchPolicy: "cache-and-network",
   });
+  const { failure, retrying, retry } = useQueryRetry(
+    error,
+    refetch,
+    JSON.stringify([ledgerId, account, filter, time, today]),
+  );
 
   // The Journal's own rows, so an entry reads here as it does there.
   const transactions = useMemo<JournalTableItem[]>(
@@ -131,9 +139,25 @@ export function RecentActivityCard({
             list's day headings stay pinned as the page scrolls. */}
         <Card className="gap-0 overflow-clip py-0">
           <CardContent className="px-0">
-            {error ? (
-              <div className="px-6 py-10 text-center text-sm text-destructive">
-                {t("page.overview.recentActivityError")}
+            {failure ? (
+              <div
+                className="px-6 py-10 text-center text-sm text-destructive"
+                role="alert"
+              >
+                <p>
+                  {t(
+                    getErrorMessageKey(
+                      failure,
+                      "page.overview.recentActivityError",
+                    ),
+                  )}
+                </p>
+                <ReadErrorAction
+                  error={failure}
+                  onRetry={retry}
+                  retrying={retrying}
+                  className="mt-2"
+                />
               </div>
             ) : loading && !data ? (
               <div className="space-y-1 px-5 py-4">

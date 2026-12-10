@@ -132,17 +132,20 @@ export function useBudgetSnapshot({
     [endsOn, chartInterval, windowStart, fiscalYearEnd],
   );
 
-  const { data, loading, error } = useQuery(GetLedgerIntervalTotalsDocument, {
-    variables: {
-      ledgerId,
-      accountName: group.account,
-      interval: chartInterval ?? group.interval,
-      conversion,
-      time,
+  const { data, loading, error, refetch } = useQuery(
+    GetLedgerIntervalTotalsDocument,
+    {
+      variables: {
+        ledgerId,
+        accountName: group.account,
+        interval: chartInterval ?? group.interval,
+        conversion,
+        time,
+      },
+      skip: !ledgerId || !group.account || !chartInterval,
+      fetchPolicy: "cache-first",
     },
-    skip: !ledgerId || !group.account || !chartInterval,
-    fetchPolicy: "cache-first",
-  });
+  );
 
   const chartData = useMemo(
     () =>
@@ -392,6 +395,7 @@ export function useBudgetSnapshot({
   return {
     loading,
     error,
+    refetch,
     chartInterval,
     chartData,
     periodRows,
