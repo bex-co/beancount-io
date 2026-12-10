@@ -26,6 +26,7 @@ import {
 } from "@/common/components/ui/popover.tsx";
 import { EXACT_PAGE_LINK } from "@/common/lib/navigation/active-options";
 import { restoreFocusOnDialogClose } from "@/common/lib/focus/restore-focus-on-dialog-close";
+import { useFormatCount } from "@/common/hooks/use-format-count";
 
 interface FlyoutItem {
   id: string;
@@ -81,6 +82,7 @@ export function LedgerSidebarGroup({
   children,
 }: LedgerSidebarGroupProps) {
   const hydrated = useHydrated();
+  const formatCount = useFormatCount();
   const [open, setOpen] = useState(false);
   const titleId = useId();
   const submenuId = useId();
@@ -290,7 +292,7 @@ export function LedgerSidebarGroup({
                           : "ml-auto text-xs font-medium tabular-nums"
                       }
                     >
-                      {badge}
+                      {formatCount(badge)}
                     </span>
                   ) : (
                     <span className="ml-auto" />

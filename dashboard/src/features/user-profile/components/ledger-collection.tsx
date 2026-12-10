@@ -9,6 +9,7 @@ import { BookOpen, ChevronDown, Search, SearchX, X } from "lucide-react";
 import { Button } from "@/common/components/ui/button";
 import { Input } from "@/common/components/ui/input";
 import { useTranslations } from "@/common/hooks/use-translations";
+import { useFormatCount } from "@/common/hooks/use-format-count";
 import type { UserRepository } from "@/graphql/definitions";
 import { RepositoryListItem } from "./repository-list-item";
 import {
@@ -40,6 +41,7 @@ export function LedgerCollection({
   repositories: UserRepository[];
 }) {
   const { t } = useTranslations();
+  const formatCount = useFormatCount();
   const searchInput = useRef<HTMLInputElement>(null);
   // Search and sort are server-rendered; a choice made before hydration
   // attaches their handlers is overwritten by the controlled value, so they
@@ -213,7 +215,7 @@ export function LedgerCollection({
         >
           {t("userProfile.repositories")}{" "}
           <span className="rounded-md bg-muted px-2 py-0.5 text-xs font-medium tabular-nums text-muted-foreground">
-            {repositories.length}
+            {formatCount(repositories.length)}
           </span>
         </h2>
         <p className="mt-1.5 text-sm text-muted-foreground">

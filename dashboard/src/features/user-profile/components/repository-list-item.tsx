@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { ArrowUpRight, Globe2, LockKeyhole, Star } from "lucide-react";
 import { useHydratedTime } from "@/common/hooks/use-date-locale";
 import { useTranslations } from "@/common/hooks/use-translations";
+import { useFormatCount } from "@/common/hooks/use-format-count";
 
 interface RepositoryListItemProps {
   name: string;
@@ -23,6 +24,7 @@ export function RepositoryListItem({
   ownerUsername,
 }: RepositoryListItemProps) {
   const { t } = useTranslations();
+  const formatCount = useFormatCount();
   const { exactTime, relativeTime } = useHydratedTime();
   const ledgerOwner = fullName.split("/")[0] || ownerUsername;
   const date = new Date(updatedAt);
@@ -81,9 +83,9 @@ export function RepositoryListItem({
           </span>
         )}
         {starsCount != null && starsCount > 0 && (
-          <span className="flex items-center gap-1">
+          <span className="flex items-center gap-1 tabular-nums">
             <Star aria-hidden="true" className="size-3" />
-            {starsCount}
+            {formatCount(starsCount)}
           </span>
         )}
         <ArrowUpRight

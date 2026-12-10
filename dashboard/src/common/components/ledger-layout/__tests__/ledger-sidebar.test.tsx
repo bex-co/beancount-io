@@ -10,6 +10,7 @@ import userEvent from "@testing-library/user-event";
 import { renderToString } from "react-dom/server";
 import { format } from "date-fns";
 import { SidebarProvider } from "@/common/components/ui/sidebar";
+import i18n from "@/i18n";
 import { LedgerSidebar } from "../ledger-sidebar";
 
 const mocks = vi.hoisted(() => ({
@@ -271,6 +272,40 @@ describe("LedgerSidebar", () => {
     expect(screen.getByRole("link", { name: "Errors" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Events" })).toBeInTheDocument();
   });
+
+  it.each([
+    ["en", "1,044", "1", "1,045"],
+    ["fa", "۱٬۰۴۴", "۱", "۱٬۰۴۵"],
+  ])(
+    "formats Errors, Events and the total in %s",
+    async (language, errors, events, total) => {
+      mocks.errors = Array.from({ length: 1044 }, (_, index) => ({
+        message: `Error ${index}`,
+      }));
+      mocks.events = [{ date: format(new Date(), "yyyy-MM-dd") }];
+      await i18n.changeLanguage(language);
+      try {
+        render(
+          <LedgerSidebar
+            ledgerId="alice/book"
+            currentPath="/ledger/alice/book/errors"
+          />,
+        );
+
+        expect(
+          screen.getByRole("button", { name: /Status/ }),
+        ).toHaveTextContent(total);
+        expect(
+          screen.getByRole("link", { name: "Errors" }).closest("li"),
+        ).toHaveTextContent(errors);
+        expect(
+          screen.getByRole("link", { name: "Events" }).closest("li"),
+        ).toHaveTextContent(new RegExp(`Events${events}$`));
+      } finally {
+        await i18n.changeLanguage("en");
+      }
+    },
+  );
 
   /**
    * Fava's help says to set `upcoming-events` to 0 to turn the reminder off,

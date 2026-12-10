@@ -36,6 +36,7 @@ import {
 import { Badge } from "@/common/components/ui/badge.tsx";
 import { LedgerSearchControls } from "@/common/components/ledger-search-controls";
 import { useTranslations } from "@/common/hooks/use-translations.ts";
+import { useFormatCount } from "@/common/hooks/use-format-count";
 import { docsUrl } from "@/common/lib/docs-url";
 import { cn } from "@/common/lib/utils/utils";
 import { LedgerSearchParamsContext } from "@/common/providers/ledger-search-params-provider";
@@ -50,6 +51,7 @@ export function LayoutHeader({ ledgerId }: { ledgerId: string }) {
   const { isMobile, openMobile } = useSidebar();
   const location = useLocation();
   const { t, i18n } = useTranslations();
+  const formatCount = useFormatCount();
   const returnPath = useSafeReturnPath();
   const { searchParams } = useContext(LedgerSearchParamsContext);
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -133,9 +135,9 @@ export function LayoutHeader({ ledgerId }: { ledgerId: string }) {
                     {activeFilterCount > 0 && (
                       <Badge
                         variant="secondary"
-                        className="ml-1.5 h-5 min-w-5 px-1"
+                        className="ml-1.5 h-5 min-w-5 px-1 tabular-nums"
                       >
-                        {activeFilterCount}
+                        {formatCount(activeFilterCount)}
                       </Badge>
                     )}
                   </Button>

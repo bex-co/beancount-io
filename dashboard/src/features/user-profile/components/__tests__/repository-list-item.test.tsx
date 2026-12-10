@@ -18,6 +18,7 @@ vi.mock("@tanstack/react-router", () => ({
 // Mock useTranslations hook
 vi.mock("@/common/hooks/use-translations", () => ({
   useTranslations: () => ({
+    i18n: { language: "en" },
     t: (key: string) => {
       const translations: Record<string, string> = {
         "userProfile.private": "Private",
@@ -179,7 +180,7 @@ describe("RepositoryListItem", () => {
         />,
       );
 
-      expect(screen.getByText("10000")).toBeInTheDocument();
+      expect(screen.getByText("10,000")).toBeInTheDocument();
     });
   });
 

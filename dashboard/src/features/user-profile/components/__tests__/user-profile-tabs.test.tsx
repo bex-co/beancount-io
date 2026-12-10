@@ -105,8 +105,10 @@ vi.mock("../../hooks/use-user-starred-repos", () => ({
 }));
 
 // Mock useTranslations hook
+let mockLanguage = "en";
 vi.mock("@/common/hooks/use-translations", () => ({
   useTranslations: () => ({
+    i18n: { language: mockLanguage },
     t: (key: string) => {
       const translations: Record<string, string> = {
         "userProfile.tabs.overview": "Ledgers",
@@ -155,6 +157,7 @@ describe("UserProfileTabs", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    mockLanguage = "en";
     mockFollowersResult.followers = [];
     mockFollowersResult.total = 0;
     mockFollowersResult.loading = false;
@@ -217,22 +220,35 @@ describe("UserProfileTabs", () => {
       ).toBeInTheDocument();
     });
 
-    it("should display counts in tab labels", () => {
-      render(
-        <UserProfileTabs
-          username="testuser"
-          activities={[]}
-          repositories={[]}
-          followersCount={42}
-          followingCount={128}
-          starredReposCount={15}
-        />,
-      );
+    it.each([
+      ["en", "1,044", "128", "0"],
+      ["fa", "۱٬۰۴۴", "۱۲۸", "۰"],
+    ])(
+      "formats the tab counts in %s",
+      (language, followers, following, starred) => {
+        mockLanguage = language;
+        render(
+          <UserProfileTabs
+            username="testuser"
+            activities={[]}
+            repositories={[]}
+            followersCount={1044}
+            followingCount={128}
+            starredReposCount={0}
+          />,
+        );
 
-      expect(screen.getByText(/Followers \(42\)/)).toBeInTheDocument();
-      expect(screen.getByText(/Following \(128\)/)).toBeInTheDocument();
-      expect(screen.getByText(/Starred \(15\)/)).toBeInTheDocument();
-    });
+        expect(
+          screen.getByRole("tab", { name: `Followers (${followers})` }),
+        ).toBeInTheDocument();
+        expect(
+          screen.getByRole("tab", { name: `Following (${following})` }),
+        ).toBeInTheDocument();
+        expect(
+          screen.getByRole("tab", { name: `Starred (${starred})` }),
+        ).toBeInTheDocument();
+      },
+    );
   });
 
   describe("Tab Switching", () => {

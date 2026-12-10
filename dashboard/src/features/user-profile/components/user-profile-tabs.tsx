@@ -8,6 +8,7 @@ import {
 import { Button } from "@/common/components/ui/button";
 import { ContinuationControl } from "@/common/components/continuation-control";
 import { useTranslations } from "@/common/hooks/use-translations";
+import { useFormatCount } from "@/common/hooks/use-format-count";
 import { useUserFollowers } from "../hooks/use-user-followers";
 import { useUserFollowing } from "../hooks/use-user-following";
 import { useUserStarredRepos } from "../hooks/use-user-starred-repos";
@@ -109,6 +110,7 @@ export function UserProfileTabs({
   initialTab = "overview",
 }: UserProfileTabsProps) {
   const { t } = useTranslations();
+  const formatCount = useFormatCount();
   const navigate = useNavigate({ from: "/ledger/$username" });
   const [activeTab, setActiveTab] = useState(initialTab);
   const strip = useRef<HTMLDivElement>(null);
@@ -223,14 +225,14 @@ export function UserProfileTabs({
             className="gap-2 whitespace-nowrap px-3 py-4 text-sm sm:px-4"
           >
             <Star aria-hidden="true" className="size-4" />
-            {t("userProfile.tabs.starred")} ({starredReposCount})
+            {t("userProfile.tabs.starred")} ({formatCount(starredReposCount)})
           </TabsTrigger>
           <TabsTrigger
             value="following"
             disabled={!hydrated}
             className="gap-2 whitespace-nowrap px-3 py-4 text-sm sm:px-4"
           >
-            {t("userProfile.tabs.following")} ({followingCount})
+            {t("userProfile.tabs.following")} ({formatCount(followingCount)})
           </TabsTrigger>
 
           <TabsTrigger
@@ -239,7 +241,7 @@ export function UserProfileTabs({
             className="gap-2 whitespace-nowrap px-3 py-4 text-sm sm:px-4"
           >
             <Users aria-hidden="true" className="size-4" />
-            {t("userProfile.tabs.followers")} ({followersCount})
+            {t("userProfile.tabs.followers")} ({formatCount(followersCount)})
           </TabsTrigger>
         </TabsList>
       </div>

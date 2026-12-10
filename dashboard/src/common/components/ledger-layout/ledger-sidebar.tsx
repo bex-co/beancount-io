@@ -41,6 +41,7 @@ import { getUpcomingEventsDays } from "@/common/lib/fava-options";
 import { countUpcomingEvents } from "@/common/lib/events/upcoming-events";
 import { useLedger } from "@/common/hooks/use-ledger.ts";
 import { useTranslations } from "@/common/hooks/use-translations.ts";
+import { useFormatCount } from "@/common/hooks/use-format-count";
 import { LedgerSwitcher } from "./ledger-switcher";
 import { Authenticated } from "../authenticated";
 import { AccountCombobox } from "./go-to-account.tsx";
@@ -148,6 +149,7 @@ export function LedgerSidebar({ ledgerId, currentPath }: LedgerSidebarProps) {
   const { ledgerOwner, ledgerName } = decodeLedgerId(ledgerId);
   const { ledgerData } = useLedger();
   const { t } = useTranslations();
+  const formatCount = useFormatCount();
   const [openGroups, setOpenGroups] = useState<Set<string>>(() => new Set());
   // The page's own group opens on arrival, but the reader may still close it:
   // that choice holds on this page, and arriving on another page reveals its
@@ -310,7 +312,7 @@ export function LedgerSidebar({ ledgerId, currentPath }: LedgerSidebarProps) {
       rightContent:
         errorCount > 0 ? (
           <SidebarMenuBadge className="bg-destructive text-white peer-hover/menu-button:text-white peer-data-[active=true]/menu-button:text-white dark:text-neutral-950 dark:peer-hover/menu-button:text-neutral-950 dark:peer-data-[active=true]/menu-button:text-neutral-950">
-            {errorCount}
+            {formatCount(errorCount)}
           </SidebarMenuBadge>
         ) : null,
     },
@@ -323,7 +325,7 @@ export function LedgerSidebar({ ledgerId, currentPath }: LedgerSidebarProps) {
         upcomingEventCount === 0 && currentPath !== `${ledgerPath}/events`,
       rightContent:
         upcomingEventCount > 0 ? (
-          <SidebarMenuBadge>{upcomingEventCount}</SidebarMenuBadge>
+          <SidebarMenuBadge>{formatCount(upcomingEventCount)}</SidebarMenuBadge>
         ) : null,
     },
   ];

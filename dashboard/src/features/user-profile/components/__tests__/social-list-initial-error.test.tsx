@@ -80,6 +80,7 @@ vi.mock("../../hooks/use-user-starred-repos", () => ({
 
 vi.mock("@/common/hooks/use-translations", () => ({
   useTranslations: () => ({
+    i18n: { language: "en" },
     t: (key: string) =>
       ({
         "userProfile.tabs.overview": "Ledgers",

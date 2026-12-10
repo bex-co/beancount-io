@@ -18,6 +18,7 @@ vi.mock("@/common/hooks/use-translations", async () => {
   const { default: en } = await import("../../locales/en");
   return {
     useTranslations: () => ({
+      i18n: { language: "en" },
       t: (key: string, params: Record<string, string | number> = {}) =>
         (en[key]?.message || key).replace(/\{(\w+)\}/g, (_, name: string) =>
           String(params[name]),

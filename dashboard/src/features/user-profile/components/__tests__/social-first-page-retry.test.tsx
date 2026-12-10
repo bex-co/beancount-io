@@ -35,6 +35,7 @@ vi.mock("@tanstack/react-router", () => ({
 }));
 vi.mock("@/common/hooks/use-translations", () => ({
   useTranslations: () => ({
+    i18n: { language: "en" },
     t: (key: string) =>
       ({
         "userProfile.noFollowers": "No followers yet",

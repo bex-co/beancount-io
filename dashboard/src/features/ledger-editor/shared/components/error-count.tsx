@@ -1,4 +1,5 @@
 import { useTranslations } from "@/common/hooks/use-translations";
+import { useFormatCount } from "@/common/hooks/use-format-count";
 import { cn } from "@/common/lib/utils/utils";
 
 /**
@@ -18,6 +19,7 @@ export function ErrorCount({
   className?: string;
 }) {
   const { t } = useTranslations();
+  const formatCount = useFormatCount();
   if (count === 0) return null;
   const text = t("ledgerEditor.fileErrorCount", { count });
   const pill =
@@ -32,7 +34,7 @@ export function ErrorCount({
       ) : (
         <>
           <span aria-hidden="true" title={text} className={pill}>
-            {count}
+            {formatCount(count)}
           </span>
           <span className="sr-only">
             {", "}
