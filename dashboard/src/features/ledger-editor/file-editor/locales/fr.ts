@@ -184,6 +184,12 @@ const frFileEditor: Record<string, { message: string; description: string }> = {
     description:
       "Shown beside Save when a file could not be saved, until the next try; {filename} is the file and {reason} a sentence saying why",
   },
+  "ledgerEditor.fileSaveUnconfirmed": {
+    message:
+      "Le fichier {filename} n’a peut-être pas été enregistré. Vérifiez-le avant de l’enregistrer de nouveau.",
+    description:
+      "Shown when the latest file could not be read to verify a save. {filename} is the file name.",
+  },
   "ledgerEditor.lastCommitLink": {
     message: "Ouvrir le commit {sha} dans l'Historique des versions",
     description:

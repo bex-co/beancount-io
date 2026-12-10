@@ -14,6 +14,7 @@ import {
 import { TextFileView } from "./text-file-view";
 import { isStrictUtf8 } from "@/common/lib/utils/encode";
 import type { BeancountSuggestions } from "@/common/lib/editor/monaco-beancount-completion";
+import type { FileWriteCheck } from "../../../shared/lib/file-write";
 
 type FileRevision = NonNullable<GetLedgerFileQuery["getLedgerFile"]>;
 
@@ -25,8 +26,8 @@ export interface FileContentViewProps {
     content: string,
     base: FileRevision,
   ) => Promise<FileRevision | undefined>;
-  /** Reads the file as it is now, after a save another write overtook. */
-  onLoadLatest?: () => Promise<FileRevision | undefined>;
+  /** Reads the current revision for Load latest or for save verification. */
+  onLoadLatest?: (check?: FileWriteCheck) => Promise<FileRevision | undefined>;
   /** Creates the file again with `content` once it was deleted elsewhere. */
   onSaveAsNew?: (
     content: string,

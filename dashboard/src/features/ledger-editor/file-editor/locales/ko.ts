@@ -179,6 +179,12 @@ const koFileEditor: Record<string, { message: string; description: string }> = {
     description:
       "Shown beside Save when a file could not be saved, until the next try; {filename} is the file and {reason} a sentence saying why",
   },
+  "ledgerEditor.fileSaveUnconfirmed": {
+    message:
+      "{filename} 파일이 저장되지 않았을 수 있습니다. 다시 저장하기 전에 파일을 확인하세요.",
+    description:
+      "Shown when the latest file could not be read to verify a save. {filename} is the file name.",
+  },
   "ledgerEditor.lastCommitLink": {
     message: "버전 기록에서 커밋 {sha} 열기",
     description:

@@ -183,6 +183,12 @@ const bgFileEditor: Record<string, { message: string; description: string }> = {
     description:
       "Shown beside Save when a file could not be saved, until the next try; {filename} is the file and {reason} a sentence saying why",
   },
+  "ledgerEditor.fileSaveUnconfirmed": {
+    message:
+      "Възможно е {filename} да не е запазен. Проверете файла, преди да го запазите отново.",
+    description:
+      "Shown when the latest file could not be read to verify a save. {filename} is the file name.",
+  },
   "ledgerEditor.lastCommitLink": {
     message: "Отваряне на къмит {sha} в История на версиите",
     description:

@@ -35,6 +35,19 @@ function withIncludeLine(content: string, path: string): string | null {
   return `${before}${separator}include "${target}"${eol}${content.slice(at)}`;
 }
 
+export async function isFileIncluded(
+  client: ApolloClient,
+  ledgerId: string,
+  path: string,
+): Promise<boolean | undefined> {
+  const { data } = await client.query({
+    query: GetLedgerSourceFilesDocument,
+    variables: { ledgerId },
+    fetchPolicy: "no-cache",
+  });
+  return data?.getLedgerSourceFiles.includes(path);
+}
+
 /** Add a direct include only when the new file isn't already loaded. */
 export async function includeNewFile({
   client,
@@ -52,12 +65,7 @@ export async function includeNewFile({
   if (!notLoaded.includes(path)) {
     // An absent write warning can mean the file matched an existing glob or
     // the server couldn't check which files are loaded. Read the closure.
-    const { data } = await client.query({
-      query: GetLedgerSourceFilesDocument,
-      variables: { ledgerId },
-      fetchPolicy: "no-cache",
-    });
-    if (data?.getLedgerSourceFiles.includes(path)) return false;
+    if (await isFileIncluded(client, ledgerId, path)) return false;
   }
 
   const { data } = await client.query({

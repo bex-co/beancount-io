@@ -179,6 +179,12 @@ const jaFileEditor: Record<string, { message: string; description: string }> = {
     description:
       "Shown beside Save when a file could not be saved, until the next try; {filename} is the file and {reason} a sentence saying why",
   },
+  "ledgerEditor.fileSaveUnconfirmed": {
+    message:
+      "{filename} が保存されていない可能性があります。もう一度保存する前に、ファイルを確認してください。",
+    description:
+      "Shown when the latest file could not be read to verify a save. {filename} is the file name.",
+  },
   "ledgerEditor.lastCommitLink": {
     message: "コミット {sha} をバージョン履歴で開く",
     description:

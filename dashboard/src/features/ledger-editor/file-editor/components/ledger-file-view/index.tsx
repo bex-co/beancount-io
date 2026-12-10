@@ -18,7 +18,6 @@ import type {
   UpdateLedgerFileMutation,
   UpdateLedgerFileMutationVariables,
 } from "@/graphql/definitions";
-import { base64Encode, hasUtf8Bom } from "@/common/lib/utils/encode";
 import { track } from "@/common/analytics";
 import { useLedgerWriteRefresh } from "@/common/hooks/use-apollo-cache";
 import { useRefreshFailedToast } from "@/common/hooks/use-refresh-failed-toast";
@@ -53,6 +52,13 @@ import {
 import { FileContentView } from "./file-content-view";
 import { deleteRefusalIncluders } from "./delete-refusal";
 import { isSaveConflict } from "./save-conflict";
+import {
+  encodeFileEdit,
+  isFileWriteWithoutReply,
+  matchesFileWrite,
+  readFileForVerification,
+  type FileWriteCheck,
+} from "../../../shared/lib/file-write";
 
 type FileRevision = NonNullable<GetLedgerFileQuery["getLedgerFile"]>;
 
@@ -184,18 +190,6 @@ export default function LedgerFileView({
     });
   }, [navigate, params, lineNumber]);
 
-  // `base` is the revision the draft was edited against, which a refresh may
-  // have moved past: saving against it lets the server refuse a stale write
-  // instead of overwriting the newer file (w4/m46).
-  // Keep the file's UTF-8 byte-order mark: the editor buffer never sees it,
-  // and an ordinary edit is not an encoding change (w4/268).
-  const encodeForSave = (content: string, base: FileRevision) =>
-    base64Encode(
-      hasUtf8Bom(base.content) && !content.startsWith("\uFEFF")
-        ? `\uFEFF${content}`
-        : content,
-    );
-
   // The editor holds what was written, so the file view takes the new
   // revision from here instead of downloading the file again. Without its
   // commit the view would show the old one: refetch instead.
@@ -211,17 +205,29 @@ export default function LedgerFileView({
         : undefined,
     );
 
+  const isStillOpen = () =>
+    viewAliveRef.current &&
+    viewScopeRef.current.ledgerId === ledgerId &&
+    viewScopeRef.current.filePath === filePath;
+
+  const applySavedRevision = (revision: FileRevision, notLoaded?: string[]) => {
+    if (isStillOpen()) {
+      if (notLoaded !== undefined) {
+        setLoadWarning({ ledgerId, filePath, paths: notLoaded });
+      }
+    } else {
+      toast.success(t("ledgerEditor.fileSavedSuccess"));
+    }
+    refreshWithRevision(revision);
+  };
+
   // Answers the revision it made, which the next save goes against.
   const handleSaveFile = async (
     content: string,
     base: FileRevision,
   ): Promise<FileRevision | undefined> => {
     const before = writeOutcome.snapshot();
-    const isStillOpen = () =>
-      viewAliveRef.current &&
-      viewScopeRef.current.ledgerId === ledgerId &&
-      viewScopeRef.current.filePath === filePath;
-    const saved = encodeForSave(content, base);
+    const saved = encodeFileEdit(content, base.content);
     const { data: written } = await updateFileMutation({
       variables: {
         ledgerId: ledgerId,
@@ -234,7 +240,12 @@ export default function LedgerFileView({
       // (a conflict offers more, w2/110). Once another file or page is open,
       // only a toast can; the draft still waits in its file.
       onError: (error) => {
-        if (!isStillOpen() && !isDraftSessionError(error)) {
+        if (
+          !isStillOpen() &&
+          !isDraftSessionError(error) &&
+          !isSaveConflict(error) &&
+          !isFileWriteWithoutReply(error)
+        ) {
           toast.error(
             t("ledgerEditor.fileNotSaved", {
               filename: getFilename(filePath),
@@ -247,21 +258,15 @@ export default function LedgerFileView({
       // another round trip, so the new-error check runs behind the success
       // and warns after it (w1/m41).
       onCompleted: ({ updateLedgerFile: revision }) => {
-        const stillOpen = isStillOpen();
-        if (stillOpen) {
-          setLoadWarning({
-            ledgerId,
-            filePath,
-            paths: revision.notLoaded ?? [],
-          });
-        }
         track("file_edited", {});
         // The open file's own Save says so; a toast on every ⌘S would
         // cover what is being written. Once another file or page is open,
         // only a toast can.
-        if (!stillOpen) toast.success(t("ledgerEditor.fileSavedSuccess"));
         void writeOutcome.report(before);
-        refreshWithRevision({ ...revision, content: saved });
+        applySavedRevision(
+          { ...revision, content: saved },
+          revision.notLoaded ?? [],
+        );
       },
     });
     const revision = written?.updateLedgerFile;
@@ -276,7 +281,7 @@ export default function LedgerFileView({
     base: FileRevision,
   ): Promise<FileRevision | undefined> => {
     const before = writeOutcome.snapshot();
-    const saved = encodeForSave(content, base);
+    const saved = encodeFileEdit(content, base.content);
     const { data: created } = await createFileMutation({
       variables: {
         ledgerId,
@@ -284,23 +289,50 @@ export default function LedgerFileView({
         content: saved,
         message: t("ledgerEditor.createFileCommit", { path: filePath }),
       },
-      onError: (error) => {
-        if (isSaveConflict(error)) void refetch();
-      },
       onCompleted: ({ createLedgerFile: revision }) => {
-        setLoadWarning({ ledgerId, filePath, paths: revision.notLoaded ?? [] });
         void writeOutcome.report(before);
-        refreshWithRevision({ ...revision, content: saved });
+        applySavedRevision(
+          { ...revision, content: saved },
+          revision.notLoaded ?? [],
+        );
       },
     });
     const revision = created?.createLedgerFile;
     return revision ? { ...revision, content: saved } : undefined;
   };
 
-  // The file as it is now, for an editor whose save was overtaken.
-  const handleLoadLatest = async () => {
-    const result = await refetch();
-    return result.data?.getLedgerFile ?? undefined;
+  const handleLoadLatest = async (check?: FileWriteCheck) => {
+    if (!check) return (await refetch()).data?.getLedgerFile ?? undefined;
+
+    const filename = getFilename(filePath);
+    let latest: FileRevision | null;
+    try {
+      if (goneDraftBase && isStillOpen()) {
+        // A recreated path must leave the deleted-file view even when the
+        // file there has different content.
+        const result = await refetch();
+        if (!result.data) throw new Error("No file revision in the refresh");
+        latest = result.data.getLedgerFile;
+      } else {
+        latest = await readFileForVerification(client, ledgerId, filePath);
+      }
+    } catch (error) {
+      if (!isStillOpen()) {
+        toast.error(t("ledgerEditor.fileSaveUnconfirmed", { filename }));
+      }
+      throw error;
+    }
+    if (matchesFileWrite(latest, check.content)) {
+      applySavedRevision(latest);
+    } else if (!isStillOpen()) {
+      toast.error(
+        t("ledgerEditor.fileNotSaved", {
+          filename,
+          reason: formatError(check.error),
+        }),
+      );
+    }
+    return latest ?? undefined;
   };
 
   // One in-flight delete per file view: a second confirmation cannot

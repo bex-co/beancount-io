@@ -180,6 +180,12 @@ const faFileEditor: Record<string, { message: string; description: string }> = {
     description:
       "Shown beside Save when a file could not be saved, until the next try; {filename} is the file and {reason} a sentence saying why",
   },
+  "ledgerEditor.fileSaveUnconfirmed": {
+    message:
+      "ممکن است فایل {filename} ذخیره نشده باشد. پیش از ذخیرهٔ دوباره، فایل را بررسی کنید.",
+    description:
+      "Shown when the latest file could not be read to verify a save. {filename} is the file name.",
+  },
   "ledgerEditor.lastCommitLink": {
     message: "باز کردن کامیت {sha} در تاریخچه نسخه‌ها",
     description:

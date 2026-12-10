@@ -183,6 +183,12 @@ const ptFileEditor: Record<string, { message: string; description: string }> = {
     description:
       "Shown beside Save when a file could not be saved, until the next try; {filename} is the file and {reason} a sentence saying why",
   },
+  "ledgerEditor.fileSaveUnconfirmed": {
+    message:
+      "Talvez o arquivo {filename} não tenha sido salvo. Confira o arquivo antes de salvá-lo novamente.",
+    description:
+      "Shown when the latest file could not be read to verify a save. {filename} is the file name.",
+  },
   "ledgerEditor.lastCommitLink": {
     message: "Abrir o commit {sha} no Histórico de versões",
     description:

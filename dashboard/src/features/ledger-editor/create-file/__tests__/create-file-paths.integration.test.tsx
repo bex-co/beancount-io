@@ -96,6 +96,7 @@ async function setup({
   language = "en" as "en" | "de",
   canWrite = true,
   failFirstSave = false,
+  loseCreateResponse = false,
   twinOnSave = null as string | null,
   folderOnSave = null as string | null,
   unloaded = false,
@@ -122,6 +123,7 @@ async function setup({
     lastAuthorDate: null,
     lastCommitterDate: null,
   });
+  let createdFile: ReturnType<typeof file> | undefined;
   const client = new ApolloClient({
     cache: new InMemoryCache(),
     link: new ApolloLink(
@@ -161,6 +163,14 @@ async function setup({
             });
           } else if (operation.operationName === "CreateLedgerFile") {
             mutations.push(operation.variables);
+            if (loseCreateResponse && mutations.length === 1) {
+              createdFile = file(
+                String(operation.variables.path),
+                String(operation.variables.content),
+              );
+              observer.error(new TypeError("Failed to fetch"));
+              return;
+            }
             if (failFirstSave && mutations.length === 1) {
               observer.error(new Error("Synthetic connection failure"));
               return;
@@ -209,7 +219,10 @@ async function setup({
           } else if (operation.operationName === "GetLedgerFile") {
             observer.next({
               data: {
-                getLedgerFile: file("main.bean", base64Encode(mainText)),
+                getLedgerFile:
+                  operation.variables.path === createdFile?.path
+                    ? createdFile
+                    : file("main.bean", base64Encode(mainText)),
               },
             });
           } else if (operation.operationName === "UpdateLedgerFile") {
@@ -332,6 +345,25 @@ async function setup({
     );
   }
 }
+
+it("opens a file whose create succeeded but the response was lost", async () => {
+  const { filename, save, confirmWhenReady, requests, mutations } = await setup(
+    { loseCreateResponse: true },
+  );
+  fireEvent.change(filename(), { target: { value: "recovered.txt" } });
+  await confirmWhenReady();
+  fireEvent.change(screen.getByRole("textbox", { name: "File contents" }), {
+    target: { value: "The saved text\n" },
+  });
+  await userEvent.click(save());
+
+  await screen.findByRole("heading", { name: "File destination" });
+  expect(mutations).toHaveLength(1);
+  expect(requests).toContainEqual({
+    name: "GetLedgerFile",
+    variables: { ledgerId: "alice/books", path: "recovered.txt" },
+  });
+});
 
 describe("including a new ledger file", () => {
   const label = "Add to main.bean so its entries count";

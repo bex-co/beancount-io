@@ -184,6 +184,12 @@ const deFileEditor: Record<string, { message: string; description: string }> = {
     description:
       "Shown beside Save when a file could not be saved, until the next try; {filename} is the file and {reason} a sentence saying why",
   },
+  "ledgerEditor.fileSaveUnconfirmed": {
+    message:
+      "{filename} wurde möglicherweise nicht gespeichert. Prüfen Sie die Datei, bevor Sie sie erneut speichern.",
+    description:
+      "Shown when the latest file could not be read to verify a save. {filename} is the file name.",
+  },
   "ledgerEditor.lastCommitLink": {
     message: "Commit {sha} im Versionsverlauf öffnen",
     description:

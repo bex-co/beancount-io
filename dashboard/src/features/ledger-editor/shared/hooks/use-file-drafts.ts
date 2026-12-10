@@ -19,8 +19,8 @@ export interface FileDraft {
   conflict?: boolean;
   /** A save was refused because the file was deleted elsewhere. */
   deleted?: boolean;
-  /** Why the last save failed, when it was not a conflict. */
-  failure?: string;
+  /** Why the last save failed. Null means its outcome could not be verified. */
+  failure?: string | null;
   /**
    * SHAs this tab's saves replaced. The file's own read may still return one
    * of them for a moment; it is older than `base`, not a newer revision.

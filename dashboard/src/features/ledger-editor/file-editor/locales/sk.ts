@@ -182,6 +182,12 @@ const skFileEditor: Record<string, { message: string; description: string }> = {
     description:
       "Shown beside Save when a file could not be saved, until the next try; {filename} is the file and {reason} a sentence saying why",
   },
+  "ledgerEditor.fileSaveUnconfirmed": {
+    message:
+      "Súbor {filename} sa možno neuložil. Pred ďalším uložením ho skontrolujte.",
+    description:
+      "Shown when the latest file could not be read to verify a save. {filename} is the file name.",
+  },
   "ledgerEditor.lastCommitLink": {
     message: "Otvoriť commit {sha} v Histórii verzií",
     description:

@@ -43,6 +43,13 @@ import { TextEditor } from "./text-editor";
 import { ViewModeActions } from "./file-view-mode";
 import { EditActionBar, EditModeToolbar } from "./file-edit-mode";
 import { isFileGone, isSaveConflict } from "./save-conflict";
+import {
+  encodeFileEdit,
+  FileWriteUnconfirmedError,
+  isFileWriteWithoutReply,
+  verifyFileWrite,
+  type FileWriteCheck,
+} from "../../../shared/lib/file-write";
 
 type FileRevision = NonNullable<GetLedgerFileQuery["getLedgerFile"]>;
 
@@ -57,8 +64,8 @@ export interface TextFileViewProps {
     content: string,
     base: FileRevision,
   ) => Promise<FileRevision | undefined>;
-  /** Reads the file as it is now, after a save another write overtook. */
-  onLoadLatest?: () => Promise<FileRevision | undefined>;
+  /** Reads the current revision for Load latest or for save verification. */
+  onLoadLatest?: (check?: FileWriteCheck) => Promise<FileRevision | undefined>;
   /**
    * Creates the file again at its path with `content`, edited from `base`,
    * once it was deleted elsewhere, and answers the revision that made.
@@ -287,9 +294,19 @@ export const TextFileView = ({
         failure: undefined,
       }));
       try {
-        const saved = await write(content, base);
-        // Only the revision a save made proves it landed; without one the
-        // draft stays, ready for another try.
+        const saved = await write(content, base).catch((error: unknown) => {
+          if (
+            !onLoadLatest ||
+            !(isSaveConflict(error) || isFileWriteWithoutReply(error))
+          ) {
+            throw error;
+          }
+          return verifyFileWrite(
+            { content: encodeFileEdit(content, base.content), error },
+            onLoadLatest,
+          );
+        });
+        // A save with no revision leaves the draft ready for another try.
         if (!saved) {
           setDraft((current) =>
             current
@@ -319,15 +336,17 @@ export const TextFileView = ({
         // file deleted elsewhere.
         const conflicted = isSaveConflict(error);
         const gone = isFileGone(error);
+        const unconfirmed = error instanceof FileWriteUnconfirmedError;
         setDraft((current) =>
           current
             ? {
                 ...current,
                 saving: false,
-                conflict: current.conflict || conflicted,
+                conflict: !unconfirmed && (current.conflict || conflicted),
                 deleted: gone,
-                failure:
-                  conflicted || gone || isDraftSessionError(error)
+                failure: unconfirmed
+                  ? null
+                  : conflicted || gone || isDraftSessionError(error)
                     ? undefined
                     : formatError(error),
               }
@@ -337,7 +356,15 @@ export const TextFileView = ({
         saveInFlightRef.current = false;
       }
     },
-    [canEdit, savePending, base, fileContent.sha, setDraft, formatError],
+    [
+      canEdit,
+      savePending,
+      base,
+      fileContent.sha,
+      setDraft,
+      formatError,
+      onLoadLatest,
+    ],
   );
 
   const handleSaveClick = useCallback(
@@ -423,7 +450,9 @@ export const TextFileView = ({
         actionBar ? "border-t" : "border-b",
       )}
     >
-      {t("ledgerEditor.fileNotSaved", { filename, reason: draft.failure })}
+      {draft.failure === null
+        ? t("ledgerEditor.fileSaveUnconfirmed", { filename })
+        : t("ledgerEditor.fileNotSaved", { filename, reason: draft.failure })}
     </p>
   );
 

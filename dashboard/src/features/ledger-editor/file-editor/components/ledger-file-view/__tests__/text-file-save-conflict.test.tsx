@@ -32,6 +32,8 @@ vi.mock("@/common/hooks/use-translations", () => ({
 }));
 vi.mock("@/common/lib/utils/encode", () => ({
   base64Decode: (value: string) => value,
+  base64Encode: (value: string) => value,
+  hasUtf8Bom: () => false,
 }));
 vi.mock("../../../../shared/components/ledger-file-breadcrumb", () => ({
   default: ({ path }: { path: string }) => <span>{path}</span>,
@@ -127,8 +129,8 @@ function setup({ publishWithRead = true } = {}) {
       const navigate = file.useNavigate();
       const [revision, setRevision] = useState(OPENED);
       control.publish = () => setRevision(LATEST);
-      onLoadLatest.mockImplementation(async () => {
-        if (publishWithRead) setRevision(LATEST);
+      onLoadLatest.mockImplementation(async (check?: unknown) => {
+        if (!check && publishWithRead) setRevision(LATEST);
         return LATEST;
       });
       return (
@@ -170,6 +172,53 @@ beforeEach(() => {
 });
 
 describe("TextFileView save conflict", () => {
+  it.each([
+    ["a lost response", () => new TypeError("Failed to fetch")],
+    ["a stale revision", conflict],
+  ])("adopts the matching latest revision after %s", async (_label, error) => {
+    const { onSave, onLoadLatest } = setup();
+    const recovered = {
+      content: DRAFT,
+      sha: "sha-recovered",
+      size: DRAFT.length,
+    };
+    await screen.findByLabelText("file-source");
+    onSave.mockRejectedValueOnce(error());
+    onLoadLatest.mockResolvedValueOnce(recovered);
+    fireEvent.change(editor(), { target: { value: DRAFT } });
+    fireEvent.click(screen.getByRole("button", { name: "common.save" }));
+
+    await screen.findByRole("button", { name: "ledgerEditor.saved" });
+    expect(onLoadLatest).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(editor()).toHaveValue(DRAFT);
+
+    const next = DRAFT + "another edit\n";
+    onSave.mockResolvedValueOnce({
+      content: next,
+      sha: "sha-next",
+      size: next.length,
+    });
+    fireEvent.change(editor(), { target: { value: next } });
+    fireEvent.click(screen.getByRole("button", { name: "common.save" }));
+    await screen.findByRole("button", { name: "ledgerEditor.saved" });
+    expect(onSave).toHaveBeenLastCalledWith(next, recovered);
+  });
+
+  it("keeps the draft and explains an unverifiable save", async () => {
+    const { onSave, onLoadLatest } = setup();
+    await screen.findByLabelText("file-source");
+    onSave.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    onLoadLatest.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    fireEvent.change(editor(), { target: { value: DRAFT } });
+    fireEvent.click(screen.getByRole("button", { name: "common.save" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("ledgerEditor.fileSaveUnconfirmed");
+    expect(alert).not.toHaveTextContent("ledgerEditor.fileNotSaved");
+    expect(editor()).toHaveValue(DRAFT);
+  });
+
   it("keeps the draft in edit mode with a notice that stays", async () => {
     const { router, onSave } = setup();
     const notice = await conflictingSave();
@@ -238,7 +287,10 @@ describe("TextFileView save conflict", () => {
         );
       }
       await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-      expect(onLoadLatest).not.toHaveBeenCalled();
+      expect(onLoadLatest).toHaveBeenCalledTimes(1);
+      expect(onLoadLatest).toHaveBeenCalledWith(
+        expect.objectContaining({ content: DRAFT }),
+      );
       expect(editor()).toHaveValue(DRAFT);
       await waitFor(() => expect(opener).toHaveFocus());
     },
@@ -263,7 +315,8 @@ describe("TextFileView save conflict", () => {
           }),
         ),
       );
-      expect(onLoadLatest).toHaveBeenCalledTimes(1);
+      expect(onLoadLatest).toHaveBeenCalledTimes(2);
+      expect(onLoadLatest).toHaveBeenNthCalledWith(2);
 
       // The answer itself is shown, never the old file, even before its
       // revision has reached the view.
@@ -290,9 +343,12 @@ describe("TextFileView save conflict", () => {
     },
   );
 
-  it("shows no conflict for a failure that is not one", async () => {
-    const { onSave } = setup();
-    onSave.mockRejectedValueOnce(new Error("offline"));
+  it.each([
+    ["a different failure", () => new Error("offline"), 0],
+    ["different saved content", () => new TypeError("Failed to fetch"), 1],
+  ])("shows the ordinary failure after %s", async (_label, error, reads) => {
+    const { onSave, onLoadLatest } = setup();
+    onSave.mockRejectedValueOnce(error());
     fireEvent.change(await screen.findByLabelText("file-source"), {
       target: { value: DRAFT },
     });
@@ -305,6 +361,7 @@ describe("TextFileView save conflict", () => {
     expect(
       screen.queryByRole("button", { name: "ledgerEditor.loadLatest" }),
     ).toBeNull();
+    expect(onLoadLatest).toHaveBeenCalledTimes(reads);
     expect(editor()).toHaveValue(DRAFT);
   });
 });
