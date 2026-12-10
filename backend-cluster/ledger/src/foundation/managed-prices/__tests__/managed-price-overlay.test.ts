@@ -125,6 +125,28 @@ describe("overlayManagedPrices", () => {
     },
   );
 
+  // Stock and the engine both keep a price whose line is indented as a Price
+  // directive (with a syntax error beside it), so it is the ledger's own
+  // price and shadows the feed's point like a column-0 one — and the
+  // matcher must not mistake it for a managed directive afterwards.
+  it.each(["  2026-09-14 price BTC 5 USD", "\t2026-09-14 price BTC 5 USD"])(
+    "lets an indented ledger price shadow the managed point",
+    async (line) => {
+      const text = feedText([
+        ["2026-09-14", "76000"],
+        ["2026-09-15", "77000"],
+      ]);
+      const { deps } = feedDeps([feedResponse(text)]);
+      const files = { "main.bean": `include "${URL_BTC}"\n${line}\n` };
+      const out = await overlay(files, deps);
+      expect(out.managedPrices[0].shadowedCount).toBe(1);
+      expect(out.managedPrices[0].effectiveDates).toEqual(["2026-09-15"]);
+      const isManaged = managedPriceDirectiveMatcher(out.managedPrices);
+      expect(isManaged?.(price("2026-09-14", "BTC", "USD"))).toBe(false);
+      expect(isManaged?.(price("2026-09-15", "BTC", "USD"))).toBe(true);
+    },
+  );
+
   it("does not shadow a managed price on a date the ledger does not price", async () => {
     const text = feedText([
       ["2026-09-14", "76000"],

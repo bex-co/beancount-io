@@ -77,8 +77,12 @@ const SHADOWED_LINE = "; shadowed by a ledger-authored price for the same date";
 // or two digit month and day); feed dates are always ISO, so normalise first.
 // The amount is any number expression (`90000 * 1`, `(90000 + 0)`), so it
 // runs up to the quote commodity rather than to the first space (w5/378).
+// A price may be indented: stock and the engine both keep it as a Price
+// directive (with a syntax error beside it), so it still names the ledger's
+// own price and shadows the feed. Only spaces and tabs indent — any other
+// leading character fails the lexers, and the line is no price at all.
 const LEDGER_PRICE_RE = withStockLines(
-  /^([0-9]{4})[-/]([0-9]{1,2})[-/]([0-9]{1,2})[ \t]+price[ \t]+([A-Z](?:[A-Z0-9'._-]*[A-Z0-9])?)[ \t]+[-+*/(),.0-9 \t]+?([A-Z](?:[A-Z0-9'._-]*[A-Z0-9])?)(?![A-Za-z0-9'._-])/gmu,
+  /^[ \t]*([0-9]{4})[-/]([0-9]{1,2})[-/]([0-9]{1,2})[ \t]+price[ \t]+([A-Z](?:[A-Z0-9'._-]*[A-Z0-9])?)[ \t]+[-+*/(),.0-9 \t]+?([A-Z](?:[A-Z0-9'._-]*[A-Z0-9])?)(?![A-Za-z0-9'._-])/gmu,
 );
 // What the engine reads as one token before a line could start
 // (`SKIPPED_LINE_OR_TOKEN_RE`): a string, which may span lines, a comment,

@@ -28,8 +28,19 @@ LATER = '2026-09-12 * "Later"\n'
         '* Prices for the 12" binder\n2026-09-10 price BTC 70000 USD\n' + LATER,
         '# a 27" monitor\n2026-09-10 price BTC 70000 USD\n' + LATER,
         '! flagged "note\n2026-09-10 price BTC 70000 USD\n' + LATER,
+        # Stock and the engine keep an indented price as a Price directive
+        # (with a syntax error beside it), so it shadows the feed too.
+        "  2026-09-10 price BTC 70000 USD\n",
+        "\t2026-09-10 price BTC 70000 USD\n",
     ],
-    ids=["byte-order-mark", "org-heading", "hash-line", "flag-line"],
+    ids=[
+        "byte-order-mark",
+        "org-heading",
+        "hash-line",
+        "flag-line",
+        "indented",
+        "tab-indented",
+    ],
 )
 def test_the_scan_finds_the_authored_price(text: str) -> None:
     assert PAIR in collect_ledger_price_pairs(text)
