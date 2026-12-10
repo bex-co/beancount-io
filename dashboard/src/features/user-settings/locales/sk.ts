@@ -86,7 +86,7 @@ const skUserSettings: Record<string, TranslationEntry> = {
     description: "Success message when account is deleted",
   },
   "userSettings.addNewKey": {
-    message: "Pridať nový klúč",
+    message: "Pridať nový kľúč",
     description: "Button text to add new key",
   },
   "userSettings.added": {
@@ -134,7 +134,7 @@ const skUserSettings: Record<string, TranslationEntry> = {
     description: "Dialog title for changing username",
   },
   "userSettings.createKey": {
-    message: "Vytvoriť klúč",
+    message: "Vytvoriť kľúč",
     description: "Button text to create key",
   },
   "userSettings.createNewApiKey": {
@@ -147,7 +147,7 @@ const skUserSettings: Record<string, TranslationEntry> = {
       "Dialog description for creating an SSH public key for Git access",
   },
   "userSettings.createNewKey": {
-    message: "Vytvoriť nový klúč",
+    message: "Vytvoriť nový kľúč",
     description: "Button text to create new key",
   },
   "userSettings.creating": {
@@ -199,23 +199,23 @@ const skUserSettings: Record<string, TranslationEntry> = {
     description: "Warning text for account deletion",
   },
   "userSettings.deleteKey": {
-    message: "Vymazať klúč",
+    message: "Vymazať kľúč",
     description: "Button text to delete key",
   },
   "userSettings.deleteSshKey": {
-    message: "Vymazať SSH klúč",
+    message: "Vymazať SSH kľúč",
     description: "Dialog title for deleting SSH key",
   },
   "userSettings.deleteSshKeyConfirmation": {
-    message: "Chcete odstrániť kľúč SSH „{title}“?",
+    message: "Chcete vymazať kľúč SSH „{title}“?",
     description: "Complete confirmation question with the SSH key title",
   },
   "userSettings.deleteSshKeyNamed": {
-    message: "Odstrániť kľúč SSH {name}",
+    message: "Vymazať kľúč SSH {name}",
     description: "Accessible name of the SSH key card's Delete button",
   },
   "userSettings.deleteSshKeyNamedWithFingerprint": {
-    message: "Odstrániť kľúč SSH {name} ({fingerprint})",
+    message: "Vymazať kľúč SSH {name} ({fingerprint})",
     description:
       "Accessible name for a Delete button when SSH key titles are the same",
   },
@@ -286,12 +286,12 @@ const skUserSettings: Record<string, TranslationEntry> = {
     description: "Error message when creating checkout session fails",
   },
   "userSettings.failedToLoadKeys": {
-    message: "Načítanie klúčov zlyhalo",
+    message: "Načítanie kľúčov zlyhalo",
     description: "Error title when keys fail to load",
   },
   "userSettings.failedToLoadKeysDescription": {
     message:
-      "Pri načítavaní vašich SSH klúčov došlo k chybe. Prosím skúste to znova.",
+      "Pri načítavaní vašich SSH kľúčov došlo k chybe. Prosím skúste to znova.",
     description: "Error description when keys fail to load",
   },
   "userSettings.failedToLoadSettings": {
@@ -323,7 +323,7 @@ const skUserSettings: Record<string, TranslationEntry> = {
     description: "Description for danger zone",
   },
   "userSettings.keyTitle": {
-    message: "Názov klúča",
+    message: "Názov kľúča",
     description: "Label for key title field",
   },
   "userSettings.keyListRefreshFailed": {
@@ -333,11 +333,11 @@ const skUserSettings: Record<string, TranslationEntry> = {
   },
   "userSettings.keyTitleDescription": {
     message:
-      "Popisný názov pre tento klúč, ktorý vám pomôže ho neskôr identifikovať.",
+      "Popisný názov pre tento kľúč, ktorý vám pomôže ho neskôr identifikovať.",
     description: "Description for key title field",
   },
   "userSettings.keyTitlePlaceholder": {
-    message: "napr. Môj vývojový klúč",
+    message: "napr. Môj vývojový kľúč",
     description: "Placeholder for key title input",
   },
   "userSettings.lastName": {
@@ -373,7 +373,7 @@ const skUserSettings: Record<string, TranslationEntry> = {
     description: "Loading message for session data",
   },
   "userSettings.loadingSshKeys": {
-    message: "Načítavam vaše SSH klúče...",
+    message: "Načítavam vaše SSH kľúče...",
     description: "Loading state message for SSH keys",
   },
   "userSettings.loadingSubscriptionDetails": {
@@ -409,16 +409,16 @@ const skUserSettings: Record<string, TranslationEntry> = {
     description: "Status when key has never been used",
   },
   "userSettings.newSshKey": {
-    message: "Nový SSH klúč",
+    message: "Nový SSH kľúč",
     description: "Button text to create new SSH key",
   },
   "userSettings.noSshKeys": {
-    message: "Žiadne SSH klúče",
+    message: "Žiadne SSH kľúče",
     description: "Empty state title when no SSH keys exist",
   },
   "userSettings.noSshKeysDescription": {
     message:
-      "Zatiaľ ste nevytvorili žiadne SSH klúče. Vytvorte svoj prvý klúč pre začiatok zabezpečeného prístupu k repozitáru.",
+      "Zatiaľ ste nevytvorili žiadne SSH kľúče. Vytvorte svoj prvý kľúč pre začiatok zabezpečeného prístupu k repozitáru.",
     description: "Empty state description for SSH keys",
   },
   "userSettings.notSet": {
@@ -430,7 +430,7 @@ const skUserSettings: Record<string, TranslationEntry> = {
     description: "Button text while opening billing portal",
   },
   "userSettings.publicKey": {
-    message: "Verejný klúč",
+    message: "Verejný kľúč",
     description: "Label for public key field",
   },
   "userSettings.publicKeyDescription": {
@@ -443,7 +443,7 @@ const skUserSettings: Record<string, TranslationEntry> = {
     description: "Placeholder for public key textarea",
   },
   "userSettings.publicKeyRequired": {
-    message: "Verejný klúč je povinný",
+    message: "Verejný kľúč je povinný",
     description: "Validation error for missing public key",
   },
   "userSettings.privateKeyPasted": {
