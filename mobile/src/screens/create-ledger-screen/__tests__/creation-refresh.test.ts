@@ -30,8 +30,16 @@ function screen(
     fullName: "owner/new",
     private: true,
   };
+  // What the screen rendered, and the schema it validates with
+  // (w23-routine/333).
+  const elements: { type: unknown; props: Record<string, any> }[] = [];
+  let schema: { safeParse: (values: unknown) => any } | undefined;
   const react = {
-    createElement: () => null,
+    createElement: (type: unknown, props: Record<string, any> | null) => {
+      const element = { type, props: props ?? {} };
+      elements.push(element);
+      return element;
+    },
     useMemo: (fn: () => unknown) => fn(),
     useEffect: () => {},
     useRef: (current: unknown) => ({ current }),
@@ -59,6 +67,7 @@ function screen(
           return {
             Platform: { OS: "ios" },
             StyleSheet: { create: (x: unknown) => x },
+            TextInput: "TextInput",
             useWindowDimensions: () => ({ fontScale: 1 }),
           };
         if (id === "react-native-safe-area-context") return {};
@@ -74,9 +83,15 @@ function screen(
           };
         if (id === "zod") return require("zod");
         if (id === "@hookform/resolvers/zod")
-          return { zodResolver: () => null };
+          return {
+            zodResolver: (given: typeof schema) => {
+              schema = given;
+              return null;
+            },
+          };
         if (id === "react-hook-form")
           return {
+            Controller: "Controller",
             useForm: () => ({
               handleSubmit: (fn: (values: unknown) => Promise<void>) => {
                 submit = () =>
@@ -204,6 +219,17 @@ function screen(
     sent,
     savedAtNavigate: () => savedAtNavigate,
     leavingSaved: () => leavingSaved?.current,
+    schema: () => schema!,
+    // The props of the input a field's Controller renders.
+    input: (name: string) => {
+      const controller = elements.find(
+        (element) =>
+          element.type === "Controller" && element.props.name === name,
+      )!;
+      return controller.props.render({
+        field: { value: "", onChange: () => {}, onBlur: () => {} },
+      }).props;
+    },
   };
 }
 
@@ -314,5 +340,46 @@ describe("ledger creation currency", () => {
     });
     await submit();
     expect(events).toEqual(["form-error:currency"]);
+  });
+});
+
+// w23-routine/333: maxLength counted UTF-16 units, so a paste of 1,100 emoji
+// kept 1,024 of them; the form and the server count characters up to 2,048.
+describe("a ledger description", () => {
+  const values = (description: string) => ({
+    name: "new",
+    description,
+    private: true,
+    template: "STARTER",
+    currency: "USD",
+  });
+  const problems = (description: string) => {
+    const result = screen(false).schema().safeParse(values(description));
+    return result.success
+      ? []
+      : result.error.issues.map(
+          (issue: { path: string[]; message: string }) =>
+            `${issue.path.join(".")}: ${issue.message}`,
+        );
+  };
+
+  it("is not cut by a UTF-16 maxLength on the input", () => {
+    const props = screen(false).input("description");
+    expect(props.accessibilityLabel).toBe("createLedgerDescription");
+    expect(props.maxLength).toBe(undefined);
+  });
+
+  it("passes at 2,048 characters, emoji and other astral ones counting once", () => {
+    expect(problems("😀".repeat(1100))).toEqual([]);
+    expect(problems("😀".repeat(2048))).toEqual([]);
+    expect(problems("a".repeat(1900) + "𠀀".repeat(148))).toEqual([]);
+    expect(problems("a".repeat(2048))).toEqual([]);
+  });
+
+  it("shows the field's error past 2,048 characters, which blocks Create", () => {
+    const error = ["description: createLedgerDescriptionMaxLength"];
+    expect(problems("😀".repeat(2049))).toEqual(error);
+    expect(problems("a".repeat(2047) + "😀😀")).toEqual(error);
+    expect(problems("a".repeat(2049))).toEqual(error);
   });
 });

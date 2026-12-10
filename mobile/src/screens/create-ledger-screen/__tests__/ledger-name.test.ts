@@ -230,7 +230,6 @@ describe("a ledger description over the server's limit", () => {
     expect(source.includes("[...value].length<=LEDGER_DESCRIPTION_MAX")).toBe(
       true,
     );
-    expect(source.includes("maxLength={LEDGER_DESCRIPTION_MAX}")).toBe(true);
     expect(
       source.includes(
         'if(kind==="description"){setError("description",{message:t("createLedgerDescriptionMaxLength"),});return;}',

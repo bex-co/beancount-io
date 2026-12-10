@@ -476,6 +476,9 @@ export function CreateLedgerScreen(): JSX.Element {
             <Controller
               control={control}
               name="description"
+              // No maxLength: iOS and Android count it in UTF-16 units and cut
+              // a paste of emoji at half the limit. The schema counts
+              // characters, as the server does (w23-routine/333).
               render={({ field: { onChange, onBlur, value } }) => (
                 <TextInput
                   value={value}
@@ -485,7 +488,6 @@ export function CreateLedgerScreen(): JSX.Element {
                   placeholderTextColor={theme.controlPlaceholder}
                   style={styles.input}
                   accessibilityLabel={t("createLedgerDescription")}
-                  maxLength={LEDGER_DESCRIPTION_MAX}
                 />
               )}
             />
