@@ -29,6 +29,7 @@ import {
 } from "@/graphql/definitions";
 import { DateBalanceChart } from "@/features/reports/income-statement/date-balance-chart";
 import { useLedgerSearchParams } from "@/common/hooks/use-ledger-search-params";
+import { clearLedgerFilters } from "@/common/lib/ledger-search-params/clear";
 import { useState, useEffect, useId, useMemo, useRef } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import { normalizeListSearchOffset } from "@/common/lib/list-search-params";
@@ -483,8 +484,8 @@ export default function AccountPage({ loadedToday }: { loadedToday?: string }) {
   const { searchParams, setSearchParams } = useLedgerSearchParams();
   const { time, account, filter } = searchParams;
   const hasLedgerFilters = Boolean(time || account || filter);
-  const clearLedgerFilters = hasLedgerFilters
-    ? () => setSearchParams({ time: "", account: "", filter: "" })
+  const clearReportFilters = hasLedgerFilters
+    ? () => clearLedgerFilters(setSearchParams)
     : undefined;
   const emptyReportMessage = t(
     hasLedgerFilters
@@ -641,12 +642,12 @@ export default function AccountPage({ loadedToday }: { loadedToday?: string }) {
       <LedgerPage className="space-y-5 sm:space-y-6">
         {heading}
         <ReportEmptyState Icon={Activity} message={emptyReportMessage}>
-          {clearLedgerFilters && (
+          {clearReportFilters && (
             <Button
               variant="outline"
               size="sm"
               className="pointer-coarse:h-11"
-              onClick={clearLedgerFilters}
+              onClick={clearReportFilters}
             >
               {t("component.searchControls.clearAll")}
             </Button>
@@ -831,7 +832,7 @@ export default function AccountPage({ loadedToday }: { loadedToday?: string }) {
           accountName={accountName}
           ledgerFilters={searchParams}
           conversion={conversion}
-          onClearFilters={clearLedgerFilters}
+          onClearFilters={clearReportFilters}
         />
       </Card>
 

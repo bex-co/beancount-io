@@ -1,4 +1,4 @@
-import { useContext, useRef, useState } from "react";
+import { useContext, useState } from "react";
 import { useHydrated, useLocation, Link } from "@tanstack/react-router";
 import {
   BookOpen,
@@ -38,6 +38,7 @@ import { LedgerSearchControls } from "@/common/components/ledger-search-controls
 import { useTranslations } from "@/common/hooks/use-translations.ts";
 import { useFormatCount } from "@/common/hooks/use-format-count";
 import { docsUrl } from "@/common/lib/docs-url";
+import { focusLedgerFilter } from "@/common/lib/ledger-search-params/clear";
 import { cn } from "@/common/lib/utils/utils";
 import { LedgerSearchParamsContext } from "@/common/providers/ledger-search-params-provider";
 import { Authenticated } from "../authenticated";
@@ -58,23 +59,11 @@ export function LayoutHeader({ ledgerId }: { ledgerId: string }) {
   // The sheet opens from client state, so a click before hydration does
   // nothing and is not replayed; the trigger waits until it can (w4/1101).
   const hydrated = useHydrated();
-  const filtersOpenerRef = useRef<HTMLButtonElement>(null);
-  const inlineFiltersRef = useRef<HTMLDivElement>(null);
   // The header can change layout while the filter sheet is open (a wider
   // window, the sidebar collapsing): its Filters button hides and the inline
   // fields show. Closing returns to whichever of the two is shown (w4/991).
   const returnFromFilters = (event: Event) => {
-    const shown = (element: Element | null | undefined) =>
-      !!element && element.getClientRects().length > 0;
-    if (shown(filtersOpenerRef.current)) return;
-    // Its first field (Time), not the Clear all that leads the row.
-    const inlineFilters = inlineFiltersRef.current;
-    const inline =
-      inlineFilters?.querySelector<HTMLElement>("input") ??
-      inlineFilters?.querySelector<HTMLElement>("button");
-    if (!shown(inline)) return;
-    event.preventDefault();
-    inline!.focus();
+    if (focusLedgerFilter()) event.preventDefault();
   };
 
   // On desktop the sidebar now collapses to an icon rail (not fully off), so
@@ -108,7 +97,7 @@ export function LayoutHeader({ ledgerId }: { ledgerId: string }) {
           {shouldShowFilters && (
             <div className="flex items-center gap-2">
               <div
-                ref={inlineFiltersRef}
+                data-ledger-filters-inline
                 className="hidden @min-[52rem]/ledger-header:block"
               >
                 <LedgerSearchControls
@@ -121,7 +110,7 @@ export function LayoutHeader({ ledgerId }: { ledgerId: string }) {
               <Sheet open={filtersOpen} onOpenChange={setFiltersOpen}>
                 <SheetTrigger asChild>
                   <Button
-                    ref={filtersOpenerRef}
+                    data-ledger-filters-trigger
                     variant="outline"
                     size="sm"
                     className="@min-[52rem]/ledger-header:hidden pointer-coarse:h-11"

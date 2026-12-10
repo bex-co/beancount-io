@@ -334,6 +334,49 @@ afterEach(() => {
   cleanup();
 });
 
+it.each(["Time", "Filters"])(
+  "returns to %s after clearing the filters that left the Journal empty",
+  async (targetLabel) => {
+    queryState.total = 0;
+    render(
+      targetLabel === "Time" ? (
+        <div data-ledger-filters-inline>
+          <input role="combobox" aria-label="Time" />
+        </div>
+      ) : (
+        <button data-ledger-filters-trigger>Filters</button>
+      ),
+    );
+    const target = screen.getByRole(
+      targetLabel === "Time" ? "combobox" : "button",
+      { name: targetLabel },
+    );
+    vi.spyOn(target, "getClientRects").mockReturnValue([
+      new DOMRect(0, 0, 10, 10),
+    ] as unknown as DOMRectList);
+    const router = buildRouter(
+      "/ledger/alice/books/journal?filter=%23no-match",
+    );
+    await router.load();
+    render(<RouterProvider router={router} />);
+    const emptyMessage = await screen.findByText(
+      "No journal entries found for the current filters.",
+    );
+    const clearArea =
+      targetLabel === "Time"
+        ? emptyMessage.parentElement!
+        : screen.getByText("#no-match").parentElement!.parentElement!;
+    within(clearArea).getByRole("button", { name: "Clear all" }).focus();
+
+    await userEvent.setup().keyboard("{Enter}");
+
+    await waitFor(() =>
+      expect(router.state.location.search.filter).toBeUndefined(),
+    );
+    expect(target).toHaveFocus();
+  },
+);
+
 describe("Journal requests from a document mark", () => {
   const key = "journal.alice/books.directiveTypes";
 

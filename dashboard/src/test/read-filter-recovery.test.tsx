@@ -199,3 +199,38 @@ it("reads Events again with the cleared scope after the ledger refused Time", as
     client.stop();
   }
 });
+
+it.each(["Time", "Filters"])(
+  "returns focus to %s after Clear all removes the refusal",
+  async (targetLabel) => {
+    const { router, user } = await renderEventsRoute(() => (
+      <>
+        {targetLabel === "Time" ? (
+          <div data-ledger-filters-inline>
+            <input role="combobox" aria-label="Time" />
+          </div>
+        ) : (
+          <button data-ledger-filters-trigger>Filters</button>
+        )}
+        <ReportErrorState error={invalidFilter} onRetry={vi.fn()} />
+      </>
+    ));
+    const target = screen.getByRole(
+      targetLabel === "Time" ? "combobox" : "button",
+      {
+        name: targetLabel,
+      },
+    );
+    vi.spyOn(target, "getClientRects").mockReturnValue([
+      new DOMRect(0, 0, 10, 10),
+    ] as unknown as DOMRectList);
+    screen.getByRole("button", { name: "Clear all" }).focus();
+
+    await user.keyboard("{Enter}");
+
+    await waitFor(() =>
+      expect(router.state.location.searchStr).toBe("?view=timeline"),
+    );
+    expect(target).toHaveFocus();
+  },
+);

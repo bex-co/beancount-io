@@ -38,6 +38,7 @@ import {
 import { getIndentLevel, serializePayeeFilter } from "./utils.ts";
 import { generateAllAccountPaths } from "@/common/lib/utils/account-utils.ts";
 import { useTranslations } from "@/common/hooks/use-translations.ts";
+import { clearLedgerFilters } from "@/common/lib/ledger-search-params/clear";
 import { foldAccountSearch } from "@/common/lib/beancount/account-search";
 import { AccountPath } from "@/common/components/account-name";
 import { usePendingAction } from "@/common/hooks/use-pending-action";
@@ -266,7 +267,7 @@ export const LedgerSearchControls = ({
   // Clear all clears what the page offers. A filter it does not offer stays
   // in the address for the pages that take it.
   const handleClearAll = () => {
-    setSearchParams(Object.fromEntries(fields.map((field) => [field, ""])));
+    clearLedgerFilters(setSearchParams, fields, controlsRef.current);
   };
 
   const hasActiveFilters = fields.some((field) => searchParams[field] !== "");

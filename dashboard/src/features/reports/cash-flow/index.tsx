@@ -12,6 +12,7 @@ import {
 import { useLedger } from "@/common/hooks/use-ledger";
 import type { JournalDirectiveType } from "@/common/types/journal";
 import { useLedgerSearchParams } from "@/common/hooks/use-ledger-search-params";
+import { clearLedgerFilters } from "@/common/lib/ledger-search-params/clear";
 import { createLedgerId } from "@/common/lib/utils/encode";
 import { useTranslations } from "@/common/hooks/use-translations";
 import {
@@ -362,9 +363,7 @@ export default function LedgerCashFlowPage() {
             variant="outline"
             size="sm"
             className="pointer-coarse:h-11"
-            onClick={() =>
-              setSearchParams({ time: "", account: "", filter: "" })
-            }
+            onClick={() => clearLedgerFilters(setSearchParams)}
           >
             {t("component.searchControls.clearAll")}
           </Button>

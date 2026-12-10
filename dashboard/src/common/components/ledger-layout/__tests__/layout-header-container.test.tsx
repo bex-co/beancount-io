@@ -124,6 +124,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   Cookies.remove(SIDEBAR_STATE_COOKIE, { path: "/" });
   Cookies.remove(SIDEBAR_WIDTH_COOKIE, { path: "/" });
   Object.defineProperty(window, "innerWidth", {
@@ -417,6 +418,7 @@ describe("LayoutHeader available-width filters", () => {
       const reopened = await screen.findByRole("dialog", {
         name: t("component.searchControls.filtersTitle"),
       });
+      layoutHides(() => [trigger.parentElement!.firstElementChild!]);
       await user.click(
         within(reopened).getByRole("button", {
           name: t("component.searchControls.clearAll"),
@@ -426,6 +428,14 @@ describe("LayoutHeader available-width filters", () => {
       within(reopened)
         .getAllByRole("combobox")
         .forEach((field) => expect(field).toHaveValue(""));
+      const clearedTime = within(reopened).getByPlaceholderText(
+        t("component.searchControls.time"),
+      );
+      expect(clearedTime).toHaveFocus();
+      // The focused field opens its suggestions. Escape closes those first.
+      await user.keyboard("{Escape}");
+      expect(reopened).toBeInTheDocument();
+      expect(clearedTime).toHaveFocus();
       await user.keyboard("{Escape}");
       await waitFor(() =>
         expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
@@ -435,6 +445,26 @@ describe("LayoutHeader available-width filters", () => {
       expect(readAttributes).toHaveBeenCalledTimes(1);
     },
   );
+
+  it("focuses Time when the inline Clear all button disappears", async () => {
+    const { localization, router, user } = await setup("en");
+    const t = localization.i18n.t.bind(localization.i18n);
+    const trigger = screen.getByRole("button", {
+      name: t("component.searchControls.filters"),
+    });
+    layoutHides(() => [trigger]);
+    const time = screen.getByPlaceholderText(
+      t("component.searchControls.time"),
+    );
+    screen
+      .getByRole("button", { name: t("component.searchControls.clearAll") })
+      .focus();
+
+    await user.keyboard("{Enter}");
+
+    await waitFor(() => expect(router.state.location.search).toEqual({}));
+    expect(time).toHaveFocus();
+  });
 
   it("retains anonymous narrow icon actions and their translated accessible names", async () => {
     Object.defineProperty(window, "innerWidth", {
@@ -523,10 +553,6 @@ function layoutHides(hidden: () => Element[]) {
 }
 
 describe("LayoutHeader filter sheet close focus (w4/991)", () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
   async function openSheet() {
     const app = await setup("en");
     const t = (key: string) => app.localization.i18n.t(key);

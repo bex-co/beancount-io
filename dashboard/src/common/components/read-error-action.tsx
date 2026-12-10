@@ -1,6 +1,7 @@
 import { Button } from "@/common/components/ui/button";
 import { useLedgerSearchParams } from "@/common/hooks/use-ledger-search-params";
 import { useTranslations } from "@/common/hooks/use-translations";
+import { clearLedgerFilters } from "@/common/lib/ledger-search-params/clear";
 import {
   getErrorMessageKey,
   isRetryableQueryError,
@@ -29,7 +30,7 @@ function ClearRefusedFilter({
       type="button"
       variant="outline"
       size="sm"
-      onClick={() => setSearchParams({ time: "", account: "", filter: "" })}
+      onClick={() => clearLedgerFilters(setSearchParams)}
       className={className}
     >
       {t("component.searchControls.clearAll")}

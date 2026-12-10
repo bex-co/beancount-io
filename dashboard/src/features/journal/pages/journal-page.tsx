@@ -47,6 +47,7 @@ import {
 } from "@/features/journal/hooks/use-journal-filter-state";
 import { useJournalMoney } from "@/features/journal/hooks/use-journal-money";
 import { useLedgerSearchParams } from "@/common/hooks/use-ledger-search-params";
+import { clearLedgerFilters } from "@/common/lib/ledger-search-params/clear";
 import { NewDirectiveDialog } from "@/features/journal/components/new-directive-dialog";
 import { EntryContextDialog } from "@/features/journal/components/entry-context-dialog";
 import { ExportJournalButton } from "@/features/journal/components/export-journal-button";
@@ -431,12 +432,7 @@ const JournalContent = () => {
               ledgerSearchParams.searchParams.time ||
               ledgerSearchParams.searchParams.account ||
               ledgerSearchParams.searchParams.filter
-                ? () =>
-                    ledgerSearchParams.setSearchParams({
-                      time: "",
-                      account: "",
-                      filter: "",
-                    })
+                ? () => clearLedgerFilters(ledgerSearchParams.setSearchParams)
                 : undefined
             }
           />
@@ -671,13 +667,7 @@ function JournalScope({
           <Button
             variant="ghost"
             size="sm"
-            onClick={() =>
-              setSearchParams({
-                time: "",
-                account: "",
-                filter: "",
-              })
-            }
+            onClick={() => clearLedgerFilters(setSearchParams)}
             className="ms-auto h-8 gap-1 px-2 text-muted-foreground hover:text-foreground pointer-coarse:h-11"
           >
             <XIcon aria-hidden="true" className="size-3.5" />
