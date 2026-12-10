@@ -614,7 +614,7 @@ const ruImporter: Record<string, TranslationEntry> = {
     message:
       "Заголовок столбца «{column}» указывает, что суммы в нём в {headerCurrency}, но этот импорт провёл бы их как {currency}.",
     description:
-      "Import refusal: the bank file's amount column names its currency in its header, as N26's Amount (EUR) does, and the chosen import currency is another. {column} is the column's name as the file writes it, {headerCurrency} the code in it, {currency} the selected currency code",
+      "Import refusal: the bank file's amount column names its currency in its header, as N26's Amount (EUR) does, and the chosen import currency is another. {column} is the column's name as the file writes it, {headerCurrency} the currency its code names, or the currencies its symbol (€, £…) can mean as a localized or-list, {currency} the selected currency code",
   },
   "importer.configure.currencyConflictRemedy": {
     message:

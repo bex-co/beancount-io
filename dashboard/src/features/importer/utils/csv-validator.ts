@@ -975,21 +975,26 @@ const HEADER_ALIASES = new Map<string, HeaderAlias>([
 
 /**
  * A header that names its column's currency in parentheses: N26's
- * `Amount (EUR)`, Apple Card's `Amount (USD)`, `Betrag (EUR)`. The name in
- * front reads as it would alone, and the code says what every cell is
- * written in, as `bea import` reads it (`cli/src/cli/csv_mapper.py`
- * `_CODED_HEADER`, w1/559). `Amount (net)` names no code.
+ * `Amount (EUR)`, Apple Card's `Amount (USD)`, `Betrag (EUR)`, and DKB's
+ * `Betrag (€)` with a symbol that names a currency, as a cell's does. The
+ * name in front reads as it would alone, and the code or symbol says what
+ * every cell is written in, as `bea import` reads it
+ * (`cli/src/cli/csv_mapper.py` `_CODED_HEADER`, w1/559, w1/566).
+ * `Amount (net)` and `Amount ($)` name none.
  */
-const CODED_HEADER = /^(.+?)\s*\(([A-Z]{3})\)$/;
+const CODED_HEADER = new RegExp(
+  String.raw`^(.+?)\s*\(([A-Z]{3}|[${Object.keys(SYMBOL_CURRENCIES).join("")}])\)$`,
+  "u",
+);
 
 function splitHeaderCurrency(column: string): {
   name: string;
-  currency: string | null;
+  currencies: readonly string[] | null;
 } {
   const coded = CODED_HEADER.exec(column.trim());
-  return coded
-    ? { name: coded[1], currency: coded[2] }
-    : { name: column, currency: null };
+  if (!coded) return { name: column, currencies: null };
+  const [, name, named] = coded;
+  return { name, currencies: SYMBOL_CURRENCIES[named] ?? [named] };
 }
 
 /**
@@ -1000,8 +1005,8 @@ function splitHeaderCurrency(column: string): {
 function headerAlias(column: string): HeaderAlias | null {
   const alias = HEADER_ALIASES.get(headerName(column));
   if (alias) return alias;
-  const { name, currency } = splitHeaderCurrency(column);
-  const coded = currency ? HEADER_ALIASES.get(headerName(name)) : undefined;
+  const { name, currencies } = splitHeaderCurrency(column);
+  const coded = currencies ? HEADER_ALIASES.get(headerName(name)) : undefined;
   return coded?.field === "amount" ? coded : null;
 }
 
@@ -1332,9 +1337,9 @@ export function detectHeaderRow(
     countOf("payee") <= 1;
 
   const amountColumn = supported ? columns[fields.indexOf("amount")] : "";
-  const { currency } = splitHeaderCurrency(amountColumn);
-  const amountCurrency = currency
-    ? { column: amountColumn.trim(), currency }
+  const { currencies } = splitHeaderCurrency(amountColumn);
+  const amountCurrency = currencies
+    ? { column: amountColumn.trim(), currencies }
     : null;
 
   return { isHeader: true, fields, supported, amountCurrency };

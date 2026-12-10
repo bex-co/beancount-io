@@ -167,7 +167,7 @@ describe("findImportCurrencyConflicts", () => {
 });
 
 describe("findHeaderCurrencyConflict (w1/561)", () => {
-  const N26 = { column: "Amount (EUR)", currency: "EUR" };
+  const N26 = { column: "Amount (EUR)", currencies: ["EUR"] };
   const selected = [{ selected: false }, { selected: true }];
 
   it("refuses another currency than the amount header names", () => {
@@ -181,5 +181,15 @@ describe("findHeaderCurrencyConflict (w1/561)", () => {
       findHeaderCurrencyConflict([{ selected: false }], "USD", N26),
     ).toBeNull();
     expect(findHeaderCurrencyConflict(selected, "USD", undefined)).toBeNull();
+  });
+
+  it("accepts any currency a symbol header can mean, and refuses the rest (w1/566)", () => {
+    const pound = {
+      column: "Amount (£)",
+      currencies: ["GBP", "GIP", "FKP", "SHP", "EGP"],
+    };
+    expect(findHeaderCurrencyConflict(selected, "GBP", pound)).toBeNull();
+    expect(findHeaderCurrencyConflict(selected, "GIP", pound)).toBeNull();
+    expect(findHeaderCurrencyConflict(selected, "USD", pound)).toEqual(pound);
   });
 });

@@ -321,7 +321,7 @@ describe("Configure refuses a currency the bank file contradicts", () => {
  */
 describe("Configure refuses a currency the amount header contradicts", () => {
   beforeEach(() => onSubmit.mockClear());
-  const N26 = { column: "Amount (EUR)", currency: "EUR" };
+  const N26 = { column: "Amount (EUR)", currencies: ["EUR"] };
   const N26_ROWS = [row("a", "-23.40"), row("b", "2500.00")];
 
   const headerConflict = () =>
@@ -382,6 +382,55 @@ describe("Configure refuses a currency the amount header contradicts", () => {
     ]);
     await user.click(importButton());
     expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("reaches Configure from DKB's Betrag (€) header (w1/566)", async () => {
+    const user = userEvent.setup();
+    const parsed = parseCSVContent(
+      "Buchungstag;Verwendungszweck;Betrag (€)\n01.09.2026;Kaffee;-4,50\n",
+      "dmy",
+    );
+    render(
+      <ConfigureStep
+        parseResult={parsed}
+        ledgerId="owner/ledger"
+        configDraft={null}
+        onConfigDraftChange={() => {}}
+        onSubmit={onSubmit}
+        onBack={() => {}}
+      />,
+    );
+    await mapAccounts(user);
+
+    expect(headerConflict()).toEqual([
+      { column: "Betrag (€)", headerCurrency: "EUR", currency: "USD" },
+    ]);
+    await user.click(importButton());
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("names every currency a pound header can mean, and imports in one (w1/566)", async () => {
+    const user = userEvent.setup();
+    renderForm([row("a", "-12.34")], {
+      column: "Amount (£)",
+      currencies: ["GBP", "GIP", "FKP", "SHP", "EGP"],
+    });
+    await mapAccounts(user);
+
+    expect(headerConflict()).toEqual([
+      {
+        column: "Amount (£)",
+        headerCurrency: "GBP, GIP, FKP, SHP, or EGP",
+        currency: "USD",
+      },
+    ]);
+    await chooseCurrency(user, "GBP");
+    expect(conflictAlert()).toBeUndefined();
+    await user.click(importButton());
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(
+      onSubmit.mock.calls[0]![0].map((txn) => [txn.amount, txn.currency]),
+    ).toEqual([["-12.34", "GBP"]]);
   });
 
   it("still refuses a cell symbol the header's currency rules out", async () => {

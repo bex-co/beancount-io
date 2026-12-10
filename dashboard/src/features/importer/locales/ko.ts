@@ -496,7 +496,7 @@ const koImporter: Record<string, TranslationEntry> = {
     message:
       "{column} 열의 머리글에는 금액이 {headerCurrency}(으)로 표시되어 있지만, 이 가져오기는 {currency}(으)로 기록합니다.",
     description:
-      "Import refusal: the bank file's amount column names its currency in its header, as N26's Amount (EUR) does, and the chosen import currency is another. {column} is the column's name as the file writes it, {headerCurrency} the code in it, {currency} the selected currency code",
+      "Import refusal: the bank file's amount column names its currency in its header, as N26's Amount (EUR) does, and the chosen import currency is another. {column} is the column's name as the file writes it, {headerCurrency} the currency its code names, or the currencies its symbol (€, £…) can mean as a localized or-list, {currency} the selected currency code",
   },
   "importer.configure.currencyConflictRemedy": {
     message:

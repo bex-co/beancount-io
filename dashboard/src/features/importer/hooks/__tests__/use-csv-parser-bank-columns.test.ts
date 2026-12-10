@@ -10,6 +10,9 @@ import chaseCard from "./fixtures/chase-card.csv?raw";
 // Synthetic rows in N26's layout, read by the CLI's mapper tests too
 // (`cli/tests/fixtures/n26.csv`).
 import n26 from "./fixtures/n26.csv?raw";
+// Synthetic rows in DKB's layout, read by `bea import`'s tests too
+// (`cli/tests/fixtures/dkb.csv`).
+import dkb from "./fixtures/dkb.csv?raw";
 
 /**
  * A bank export imports as downloaded: its own column names, no Payee column
@@ -321,7 +324,7 @@ describe("an amount header naming its currency (w1/561)", () => {
     ]);
     expect(parsed.amountCurrency).toEqual({
       column: "Amount (EUR)",
-      currency: "EUR",
+      currencies: ["EUR"],
     });
   });
 
@@ -341,7 +344,7 @@ describe("an amount header naming its currency (w1/561)", () => {
     ]);
     expect(parsed.amountCurrency).toEqual({
       column: "Amount (USD)",
-      currency: "USD",
+      currencies: ["USD"],
     });
   });
 
@@ -354,7 +357,7 @@ describe("an amount header naming its currency (w1/561)", () => {
     expect(parsed.rows[0].amount).toBe(-4.5);
     expect(parsed.amountCurrency).toEqual({
       column: "Betrag (EUR)",
-      currency: "EUR",
+      currencies: ["EUR"],
     });
   });
 
@@ -408,6 +411,76 @@ describe("an amount header naming its currency (w1/561)", () => {
 });
 
 /**
+ * DKB heads its amount column `Betrag (€)`: the symbol, not the code. The free
+ * reading refused the file for having no Amount column while it read
+ * `Betrag (EUR)`. A symbol that names a currency now reads as the code does,
+ * as `bea import` reads it (w1/566).
+ */
+describe("an amount header naming its currency by symbol (w1/566)", () => {
+  it("reads DKB's export and carries its currency", () => {
+    const parsed = parse(dkb);
+    expect(parsed.fileFailure).toBeUndefined();
+    expect(
+      parsed.rows.map(({ description, amountInput }) => ({
+        description,
+        amountInput,
+      })),
+    ).toEqual([
+      { description: "Card purchase 0001", amountInput: "-12,34" },
+      { description: "Salary January", amountInput: "1.500,00" },
+    ]);
+    expect(parsed.amountCurrency).toEqual({
+      column: "Betrag (€)",
+      currencies: ["EUR"],
+    });
+  });
+
+  it.each(["Betrag (€)", "Betrag(€)"])("previews %s", (header) => {
+    const parsed = parseLines([
+      `Buchungstag;Verwendungszweck;${header}`,
+      "01.09.2026;Kaffee;-4,50",
+    ]);
+    expect(parsed.fileFailure).toBeUndefined();
+    expect(parsed.rows[0].amount).toBe(-4.5);
+    expect(parsed.amountCurrency).toEqual({
+      column: header,
+      currencies: ["EUR"],
+    });
+  });
+
+  it("carries every currency a pound header can mean", () => {
+    const parsed = parseLines([
+      "Date,Description,Amount (£)",
+      "2026-09-01,Tesco,-12.34",
+    ]);
+    expect(parsed.validCount).toBe(1);
+    expect(parsed.amountCurrency).toEqual({
+      column: "Amount (£)",
+      currencies: ["GBP", "GIP", "FKP", "SHP", "EGP"],
+    });
+  });
+
+  it.each(["Amount ($)", "Amount (¥)", "Description (€)"])(
+    "claims no amount for %s, as bea import does not",
+    (header) => {
+      expect(
+        parseLines([`Date,Memo,${header}`, "2026-09-01,Coffee,-4.50"])
+          .fileFailure,
+      ).toEqual({ kind: "columns" });
+    },
+  );
+
+  it("refuses Amount beside Amount (€) rather than pick one", () => {
+    expect(
+      parseLines([
+        "Date,Description,Amount,Amount (€)",
+        "2026-09-01,Coffee,-4.50,-4.50",
+      ]).fileFailure,
+    ).toEqual({ kind: "columns" });
+  });
+});
+
+/**
  * N26 has no Description column: its free text is under `Payment Reference`
  * and its payee under `Partner Name` (`Payee` before 2023). The free reading
  * refused the file for having no description, as `bea import --csv auto`
@@ -434,7 +507,7 @@ describe("N26 exports as downloaded (w1/562)", () => {
     ]);
     expect(parsed.amountCurrency).toEqual({
       column: "Amount (EUR)",
-      currency: "EUR",
+      currencies: ["EUR"],
     });
   });
 

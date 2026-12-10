@@ -32,12 +32,19 @@ export type PostingColumn = {
   role: "currency" | "direction" | "amount";
 };
 
-/** An amount column whose header names its currency: N26's `Amount (EUR)`. */
+/**
+ * An amount column whose header names its currency: N26's `Amount (EUR)`,
+ * DKB's `Betrag (€)`.
+ */
 export type AmountColumnCurrency = {
   /** The column's name as the header writes it. */
   column: string;
-  /** The code the header names, which every amount in the column is in. */
-  currency: string;
+  /**
+   * The currencies the header's code or symbol can mean, one of which every
+   * amount in the column is in: `["EUR"]` for `(EUR)` and `(€)`, all five
+   * of `£`'s for `(£)`.
+   */
+  currencies: readonly string[];
 };
 
 export type ParsedRow = {

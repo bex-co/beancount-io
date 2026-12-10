@@ -607,7 +607,9 @@ export function TransactionConfigForm({
                     <p>
                       {t("importer.configure.headerCurrencyConflict", {
                         column: headerConflict.column,
-                        headerCurrency: headerConflict.currency,
+                        headerCurrency: listCurrencies(
+                          headerConflict.currencies,
+                        ),
                         currency: watchedCurrency,
                       })}
                     </p>
