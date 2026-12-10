@@ -84,6 +84,7 @@ m46–m48 were materialized on 2026-11-14 from `/pm-brainstorm for w1` items 1, 
 
 ## Inbox
 
+- [569](./569.md) — An omitted leg beside a priced or costed leg lists with the product's padding zeros (`100.00 EUR @ 1.10 USD` → `-110.0000 USD` in `list transaction`, `--details` and `PRINT`), and pasting the `--details` text back makes every USD figure in every report print four decimals (A1; routine cli-qa, 2026-12-10; gap in w1/453 and w1/564)
 - [241](./blocked/241.md) — Port the CLI off typer's private click so typer 0.29+ can install (A2; follow-up to the 239 stopgap) — **blocked:** its 2026-11-14 promotion (w3-routine/m67) was dropped the same day; owner re-funds the port or drops the note
 
 
