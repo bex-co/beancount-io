@@ -100,9 +100,6 @@ export function buildServiceLayer(input: {
   const googlePlayAccount = parseServiceAccountKey(
     input.config.googlePlayApi.serviceAccountKey,
   );
-  const googlePlay = googlePlayAccount
-    ? googlePlayDeveloperApi(googlePlayAccount, GOOGLE_PLAY_PACKAGE)
-    : null;
   const storeBilling = new StoreBillingService(
     input.database.models,
     input.database.db,
@@ -121,22 +118,24 @@ export function buildServiceLayer(input: {
           APP_STORE_BUNDLE_ID,
         ),
       },
-      googlePlay:
-        googlePlayAccount && googlePlay
-          ? {
-              publisher: googlePlay,
-              pushes: new GooglePushVerifier({
-                // The push subscription's audience: this endpoint's public URL.
-                audience: new URL(
-                  GOOGLE_PLAY_NOTIFICATIONS_PATH,
-                  input.config.oauth.issuer,
-                ).href,
-                serviceAccount:
-                  input.config.googlePlayApi.notificationServiceAccount ||
-                  googlePlayAccount.clientEmail,
-              }),
-            }
-          : null,
+      googlePlay: googlePlayAccount
+        ? {
+            publisher: googlePlayDeveloperApi(
+              googlePlayAccount,
+              GOOGLE_PLAY_PACKAGE,
+            ),
+            pushes: new GooglePushVerifier({
+              // The push subscription's audience: this endpoint's public URL.
+              audience: new URL(
+                GOOGLE_PLAY_NOTIFICATIONS_PATH,
+                input.config.oauth.issuer,
+              ).href,
+              serviceAccount:
+                input.config.googlePlayApi.notificationServiceAccount ||
+                googlePlayAccount.clientEmail,
+            }),
+          }
+        : null,
     },
   );
   // Credential pins identify a ledger by repository ID (w23-routine/065).
@@ -295,7 +294,7 @@ export function buildServiceLayer(input: {
       input.clients.favaClientFactory,
       input.clients.plaidClient,
       authorization,
-      googlePlay,
+      storeBilling,
     ),
     auth,
     oidcLogin: new OidcLoginService(

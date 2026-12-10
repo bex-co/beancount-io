@@ -213,7 +213,7 @@ describe("AccountResolver", () => {
       fava as never,
       {} as never,
       { authorizeOrThrow: jest.fn().mockResolvedValue(undefined) } as never,
-      null,
+      {} as never,
     );
     const schema = await realSchema(new AccountResolver(service));
 
@@ -250,7 +250,7 @@ describe("AccountResolver", () => {
       { getAdminClient: jest.fn() } as never,
       {} as never,
       { authorizeOrThrow: jest.fn().mockResolvedValue(undefined) } as never,
-      null,
+      {} as never,
     );
     const schema = await realSchema(new AccountResolver(service));
 

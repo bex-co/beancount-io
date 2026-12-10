@@ -1,8 +1,3 @@
-import http from "node:http";
-import Router from "@koa/router";
-import Koa from "koa";
-import bodyParser from "koa-bodyparser";
-import { restErrorMiddleware } from "@/server/rest/error-middleware";
 import {
   aNotification,
   aTransaction,
@@ -17,33 +12,26 @@ import {
   APP_STORE_NOTIFICATIONS_PATH,
   setAppStoreNotificationsRoute,
 } from "../app-store-notifications-route";
+import { serveRoute } from "./route-server";
 
 const chain = testChain();
 const store = inMemoryStoreBilling();
-let server: http.Server;
 let url: string;
+let close: () => void;
 
 beforeAll(async () => {
   const storeBilling = storeBillingService(store.models, {
     appStore: { verifier: testVerifier(chain), reader: null },
     now: new Date(aTransaction().purchaseDate + 60_000),
   });
-  const router = new Router();
-  router.use(restErrorMiddleware());
-  setAppStoreNotificationsRoute(router, { services: { storeBilling } });
-  const app = new Koa();
-  app.silent = true;
-  app.use(bodyParser()).use(router.routes());
-  server = http.createServer(app.callback());
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const address = server.address();
-  if (typeof address !== "object" || !address) throw new Error("no port");
-  url = `http://127.0.0.1:${address.port}${APP_STORE_NOTIFICATIONS_PATH}`;
+  ({ url, close } = await serveRoute(
+    (router) =>
+      setAppStoreNotificationsRoute(router, { services: { storeBilling } }),
+    APP_STORE_NOTIFICATIONS_PATH,
+  ));
 });
 
-afterAll(() => {
-  server.close();
-});
+afterAll(() => close());
 
 beforeEach(() => {
   store.rows.length = 0;

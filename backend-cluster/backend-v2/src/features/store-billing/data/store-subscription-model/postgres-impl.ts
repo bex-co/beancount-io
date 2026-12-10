@@ -111,11 +111,13 @@ export class StoreSubscriptionPostgresModel implements IStoreSubscriptionModel {
     key: StorePurchaseKey,
     at: Date,
   ): Promise<StoreSubscription | null> {
-    await db
+    const [acknowledged] = await db
       .update(storeSubscriptions)
       .set({ acknowledgedAt: at, updatedAt: sql`now()` })
-      .where(and(purchase(key), isNull(storeSubscriptions.acknowledgedAt)));
-    return this.find(db, key);
+      .where(and(purchase(key), isNull(storeSubscriptions.acknowledgedAt)))
+      .returning();
+    // Already acknowledged: the first time stands.
+    return acknowledged ?? this.find(db, key);
   }
 
   async releaseByUserId(db: DbExecutor, userId: string): Promise<void> {

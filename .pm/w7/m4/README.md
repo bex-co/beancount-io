@@ -1,6 +1,6 @@
 # w7 · m4 — Google Play purchases verify, acknowledge, and stay current on the backend
 
-**Worker:** worker1 **Goal:** the backend accepts a Play Billing purchase from the Android app, acknowledges it, keeps it current from real-time developer notifications, and grants or removes the plan accordingly **Status:** in progress (t001, t002, t003 done)
+**Worker:** worker1 **Goal:** the backend accepts a Play Billing purchase from the Android app, acknowledges it, keeps it current from real-time developer notifications, and grants or removes the plan accordingly **Status:** in progress (t001 to t004 done)
 
 ## Tasks (in order)
 
@@ -9,7 +9,7 @@
 | t001 | confirmStorePurchase for Google Play — **DONE** | 2h | w7/m3/t002, w7/m2/t003 |
 | t002 | Real-time developer notifications endpoint — **DONE** | 1h30m | t001 |
 | t003 | Account deletion cancels Google Play renewal — **DONE** | 45m | t001 |
-| t004 | Simplify | 30m | t002, t003 |
+| t004 | Simplify — **DONE** | 30m | t002, t003 |
 | t005 | Test coverage | 1h | t002, t003 |
 | t006 | Closeout | 15m | t004, t005 |
 

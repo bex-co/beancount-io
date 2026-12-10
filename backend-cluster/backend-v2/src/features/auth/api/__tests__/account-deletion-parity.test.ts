@@ -15,6 +15,7 @@ import type { AppLayers } from "@/foundation/composition";
 import type { AppConfig } from "@/config/config";
 import { GooglePlayError } from "@/features/store-billing/client/google-play-api";
 import { StoreProvider } from "@/features/store-billing/data/store-subscription-model";
+import { StoreBillingService } from "@/features/store-billing/service/store-billing-service";
 import { aStoreSubscription } from "@/features/store-billing/service/__tests__/test-fixtures";
 
 const config = { api: { scopeEnforcement: "enforce" } } as AppConfig;
@@ -90,7 +91,7 @@ async function fixture(
     effects.push("cancel");
     return { success: failure !== "billing" };
   });
-  const googlePlay = {
+  const publisher = {
     subscription: async () => ({
       subscriptionState: "SUBSCRIPTION_STATE_ACTIVE",
       lineItems: [{ autoRenewingPlan: { autoRenewEnabled: true } }],
@@ -145,7 +146,10 @@ async function fixture(
         {} as never,
       ),
     ),
-    googlePlay,
+    new StoreBillingService(models as never, db as never, {} as never, {
+      appStore: {} as never,
+      googlePlay: { publisher: publisher as never, pushes: {} as never },
+    }),
   );
   resolver = new AccountResolver(service);
   schemaPromise ??= buildSchema({

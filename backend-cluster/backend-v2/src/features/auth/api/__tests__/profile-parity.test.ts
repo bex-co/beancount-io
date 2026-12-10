@@ -90,7 +90,7 @@ async function fixture(
         {} as never,
       ),
     ),
-    null,
+    {} as never,
   );
   resolver = new AccountResolver(service);
   schemaPromise ??= buildSchema({

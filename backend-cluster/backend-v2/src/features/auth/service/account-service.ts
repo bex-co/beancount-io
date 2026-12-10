@@ -16,8 +16,7 @@ import { lock, LOCK_KEYS } from "@/shared/lock";
 import { ReportStatus } from "@/features/auth/utils/report-status";
 import { assertValidUsername } from "@/features/auth/utils/username-rule";
 import type { IStripeService } from "@/features/stripe/service/stripe-service";
-import type { IGooglePlayPublisher } from "@/features/store-billing/client/google-play-api";
-import { cancelGooglePlayRenewals } from "@/features/store-billing/operations/cancel-google-play-renewals";
+import type { IStoreBillingService } from "@/features/store-billing/service/store-billing-service";
 import type { IFavaClientFactory } from "@/foundation/clients/fava-client-factory";
 import type { IPlaidClient } from "@/features/plaid/service/plaid-client";
 import { decryptToken } from "@/features/plaid/utils/encryption";
@@ -132,11 +131,10 @@ export class AccountService implements IAccountService {
     private readonly favaClientFactory: IFavaClientFactory,
     private readonly plaidClient: IPlaidClient,
     private readonly authorization: IAuthorizationService,
-    /** Null on a server without Google Play's service account key. */
-    private readonly googlePlay: Pick<
-      IGooglePlayPublisher,
-      "subscription" | "cancelRenewal"
-    > | null,
+    private readonly storeBilling: Pick<
+      IStoreBillingService,
+      "cancelGooglePlayRenewals"
+    >,
   ) {}
 
   public getUserProfile = async (
@@ -400,10 +398,7 @@ export class AccountService implements IAccountService {
 
     // Google Play renewals stop before anything else that cannot be undone,
     // and a failure stops the deletion: a retry finds the purge done (D10).
-    await cancelGooglePlayRenewals(
-      { models: this.models, db: this.db, googlePlay: this.googlePlay },
-      userId,
-    );
+    await this.storeBilling.cancelGooglePlayRenewals(userId);
 
     const paidCustomers = await this.models.paidCustomer.findByUserId(
       this.db,

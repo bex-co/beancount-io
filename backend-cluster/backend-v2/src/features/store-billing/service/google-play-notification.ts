@@ -150,14 +150,14 @@ export function playNotificationKind(
  * purchase, nor anything personal.
  */
 export function redactedPlayNotification(
-  subject: PlayNotificationSubject,
+  kind: string,
   notification: DeveloperNotification,
   subscription: GooglePlaySubscription,
 ) {
   const item = subscription.lineItems?.[0];
   const voided = notification.voidedPurchaseNotification;
   return {
-    kind: subject.kind,
+    kind,
     eventTimeMillis:
       notification.eventTimeMillis === undefined
         ? null

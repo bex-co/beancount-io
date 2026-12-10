@@ -1,8 +1,3 @@
-import http from "node:http";
-import Router from "@koa/router";
-import Koa from "koa";
-import bodyParser from "koa-bodyparser";
-import { restErrorMiddleware } from "@/server/rest/error-middleware";
 import { GooglePushVerifier } from "../../client/google-play-push-verifier";
 import {
   aPlaySubscription,
@@ -28,12 +23,13 @@ import {
   GOOGLE_PLAY_NOTIFICATIONS_PATH,
   setGooglePlayNotificationsRoute,
 } from "../google-play-notifications-route";
+import { serveRoute } from "./route-server";
 
 const store = inMemoryStoreBilling();
 const google = fakeGooglePlay({ [PLAY_TOKEN]: aPlaySubscription() });
 let signer: PushSigner;
-let server: http.Server;
 let url: string;
+let close: () => void;
 
 beforeAll(async () => {
   signer = await pushSigner();
@@ -47,22 +43,14 @@ beforeAll(async () => {
     googlePlay: google.access,
     now: minutesAfterPurchase(2),
   });
-  const router = new Router();
-  router.use(restErrorMiddleware());
-  setGooglePlayNotificationsRoute(router, { services: { storeBilling } });
-  const app = new Koa();
-  app.silent = true;
-  app.use(bodyParser()).use(router.routes());
-  server = http.createServer(app.callback());
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const address = server.address();
-  if (typeof address !== "object" || !address) throw new Error("no port");
-  url = `http://127.0.0.1:${address.port}${GOOGLE_PLAY_NOTIFICATIONS_PATH}`;
+  ({ url, close } = await serveRoute(
+    (router) =>
+      setGooglePlayNotificationsRoute(router, { services: { storeBilling } }),
+    GOOGLE_PLAY_NOTIFICATIONS_PATH,
+  ));
 });
 
-afterAll(() => {
-  server.close();
-});
+afterAll(() => close());
 
 beforeEach(() => {
   store.rows.length = 0;

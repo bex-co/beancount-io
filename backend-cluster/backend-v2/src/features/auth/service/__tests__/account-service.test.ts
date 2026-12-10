@@ -131,7 +131,6 @@ describe("AccountService", () => {
         deleteByUserId: jest.fn().mockResolvedValue(undefined),
       },
       storeSubscription: {
-        findByUserId: jest.fn().mockResolvedValue([]),
         releaseByUserId: jest.fn().mockResolvedValue(undefined),
       },
       billingIdentity: {
@@ -146,7 +145,7 @@ describe("AccountService", () => {
       mockFavaClientFactory,
       mockPlaidClient,
       mockAuthorization,
-      null,
+      { cancelGooglePlayRenewals: jest.fn().mockResolvedValue(undefined) },
     );
   });
 

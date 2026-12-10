@@ -45,9 +45,10 @@ import {
   type StorePurchaseKey,
   StoreProvider,
   type StoreSubscription,
-  type StoreSubscriptionStatus,
+  StoreSubscriptionStatus,
   type UpsertStoreSubscriptionInput,
 } from "../data/store-subscription-model";
+import type { RecordStoreBillingEventInput } from "../data/store-billing-event-model";
 import { type AppStoreReading, appStoreState } from "./app-store-state";
 import {
   ACKNOWLEDGEMENT_PENDING,
@@ -55,6 +56,7 @@ import {
   googlePlayState,
   playEnvironment,
   replacedToken,
+  stillRenews,
 } from "./google-play-state";
 import {
   type PlayNotificationSubject,
@@ -149,6 +151,15 @@ export interface IStoreBillingService {
    * changes nothing.
    */
   handleGooglePlayNotification(push: GooglePlayPush): Promise<void>;
+  /**
+   * Stop each of the account's Google Play subscriptions renewing before the
+   * account is deleted (ADR 001 D10); access lasts to the end of the period
+   * paid for. The caller has authorized the deletion. App Store
+   * subscriptions cannot be cancelled by the server: the app warns first.
+   * Throws a retryable `ServiceUnavailableError` when one cannot be
+   * cancelled, so the deletion stops instead of leaving it billing.
+   */
+  cancelGooglePlayRenewals(userId: string): Promise<void>;
 }
 
 /** What `store_billing_events` keeps of a notification: nothing personal. */
@@ -177,6 +188,12 @@ const purchaseKey = (row: StorePurchaseKey): StorePurchaseKey => ({
 const redactedError = (error: unknown) =>
   error instanceof Error ? error.name : typeof error;
 
+/** A subscription in these states will never bill again. */
+const FINISHED: ReadonlySet<StoreSubscriptionStatus> = new Set([
+  StoreSubscriptionStatus.EXPIRED,
+  StoreSubscriptionStatus.REVOKED,
+]);
+
 /** Enough of an address for its owner to recognize it: `a***@e***.com`. */
 export function maskEmail(email: string): string {
   const at = email.lastIndexOf("@");
@@ -201,10 +218,6 @@ export class StoreBillingService implements IStoreBillingService {
     private readonly stores: StoreAccess,
     private readonly now: () => Date = () => new Date(),
   ) {}
-
-  private get appStore(): AppStoreAccess {
-    return this.stores.appStore;
-  }
 
   public async storeBillingIdentity(
     identity: Identity,
@@ -273,7 +286,7 @@ export class StoreBillingService implements IStoreBillingService {
     signed: string,
   ): Promise<StorePurchaseView> {
     const { environment, payload: transaction } =
-      await this.appStore.verifier.transaction(signed);
+      await this.stores.appStore.verifier.transaction(signed);
     // The token StoreKit carried names the account that bought (D4).
     const buyer = await this.tokenOwner(transaction.appAccountToken);
     if (buyer && buyer !== identity.userId) {
@@ -395,7 +408,7 @@ export class StoreBillingService implements IStoreBillingService {
 
   private async processAppStoreNotification(signed: string): Promise<void> {
     const { environment, payload: notification } =
-      await this.appStore.verifier.notification(signed);
+      await this.stores.appStore.verifier.notification(signed);
     if (!notification.notificationUUID) {
       throw new BadUserInputError(
         "This App Store notification has no notificationUUID.",
@@ -403,26 +416,50 @@ export class StoreBillingService implements IStoreBillingService {
       );
     }
     const inHand = await this.notificationReading(environment, notification);
-    const { event } = await this.models.storeBillingEvent.record(this.db, {
-      provider: StoreProvider.APP_STORE,
-      environment,
-      externalEventId: notification.notificationUUID,
-      payload: redactedNotification(notification, inHand?.transaction ?? null),
-    });
+    await this.processOnce(
+      "App Store notification",
+      {
+        provider: StoreProvider.APP_STORE,
+        environment,
+        externalEventId: notification.notificationUUID,
+        payload: redactedNotification(
+          notification,
+          inHand?.transaction ?? null,
+        ),
+      },
+      {
+        notificationType: notification.notificationType,
+        subtype: notification.subtype,
+        environment,
+      },
+      // A notification only says that something changed: what changed is
+      // read again from Apple (D3).
+      async () => (inHand ? this.refresh(inHand) : null),
+    );
+  }
+
+  /**
+   * Record a notification once and run `work` for it, marking the event
+   * processed, or failed with the error's kind and rethrowing so the store
+   * delivers it again. A redelivery of a processed event does nothing.
+   */
+  private async processOnce(
+    label: string,
+    record: RecordStoreBillingEventInput,
+    outcome: Record<string, unknown>,
+    work: () => Promise<StoreSubscription | null>,
+  ): Promise<void> {
+    const { event } = await this.models.storeBillingEvent.record(
+      this.db,
+      record,
+    );
     // A new event is never processed yet; this is a redelivery.
     if (event.processedAt) return;
 
-    const outcome = {
-      notificationType: notification.notificationType,
-      subtype: notification.subtype,
-      environment,
-    };
     try {
-      // A notification only says that something changed: what changed is
-      // read again from Apple (D3).
-      const row = inHand ? await this.refresh(inHand) : null;
+      const row = await work();
       await this.models.storeBillingEvent.markProcessed(this.db, event.id);
-      storeBillingLogger.info("App Store notification processed", {
+      storeBillingLogger.info(`${label} processed`, {
         ...outcome,
         status: row?.status ?? null,
       });
@@ -433,10 +470,7 @@ export class StoreBillingService implements IStoreBillingService {
         event.id,
         errorType,
       );
-      storeBillingLogger.warn("App Store notification failed", {
-        ...outcome,
-        errorType,
-      });
+      storeBillingLogger.warn(`${label} failed`, { ...outcome, errorType });
       throw error;
     }
   }
@@ -474,36 +508,21 @@ export class StoreBillingService implements IStoreBillingService {
       return;
     }
     const environment = playEnvironment(subscription);
-    const { event } = await this.models.storeBillingEvent.record(this.db, {
-      provider: StoreProvider.GOOGLE_PLAY,
-      environment,
-      externalEventId: messageId,
-      payload: redactedPlayNotification(subject, notification, subscription),
-    });
-    // A new event is never processed yet; this is a redelivery.
-    if (event.processedAt) return;
-
-    const outcome = { kind: subject.kind, environment };
-    try {
-      const row = await this.refreshPlay(play, subject, subscription);
-      await this.models.storeBillingEvent.markProcessed(this.db, event.id);
-      storeBillingLogger.info("Google Play notification processed", {
-        ...outcome,
-        status: row?.status ?? null,
-      });
-    } catch (error) {
-      const errorType = redactedError(error);
-      await this.models.storeBillingEvent.markFailed(
-        this.db,
-        event.id,
-        errorType,
-      );
-      storeBillingLogger.warn("Google Play notification failed", {
-        ...outcome,
-        errorType,
-      });
-      throw error;
-    }
+    await this.processOnce(
+      "Google Play notification",
+      {
+        provider: StoreProvider.GOOGLE_PLAY,
+        environment,
+        externalEventId: messageId,
+        payload: redactedPlayNotification(
+          subject.kind,
+          notification,
+          subscription,
+        ),
+      },
+      { kind: subject.kind, environment },
+      () => this.refreshPlay(play, subject, subscription, environment),
+    );
   }
 
   /**
@@ -516,10 +535,10 @@ export class StoreBillingService implements IStoreBillingService {
     play: GooglePlayAccess,
     subject: PlayNotificationSubject,
     subscription: GooglePlaySubscription,
+    environment: StoreEnvironment,
   ): Promise<StoreSubscription | null> {
     const now = this.now();
     const { purchaseToken, revocationReportedAt } = subject;
-    const environment = playEnvironment(subscription);
     const stored = await this.models.storeSubscription.find(this.db, {
       provider: StoreProvider.GOOGLE_PLAY,
       environment,
@@ -588,6 +607,36 @@ export class StoreBillingService implements IStoreBillingService {
     );
   }
 
+  public async cancelGooglePlayRenewals(userId: string): Promise<void> {
+    const live = (
+      await this.models.storeSubscription.findByUserId(this.db, userId)
+    ).filter(
+      (row) =>
+        row.provider === StoreProvider.GOOGLE_PLAY &&
+        row.replacedById === null &&
+        !FINISHED.has(row.status),
+    );
+    if (live.length === 0) return;
+    const play = this.googlePlay();
+    // A stored row can be stale, so each is read again and cancelled only
+    // if Google says it still renews.
+    for (const row of live) {
+      try {
+        const subscription = await play.publisher.subscription(row.externalId);
+        if (stillRenews(subscription)) {
+          await play.publisher.cancelRenewal(row.externalId);
+        }
+      } catch (error) {
+        // Google no longer knows the token, so nothing bills under it.
+        if (error instanceof GooglePlayError && error.refused) continue;
+        throw this.playUnavailable(
+          error,
+          "Your Google Play subscription could not be cancelled, so the account was not deleted. Try again in a minute.",
+        );
+      }
+    }
+  }
+
   /** Google Play, or a retryable refusal when this server has no key. */
   private googlePlay(): GooglePlayAccess {
     if (!this.stores.googlePlay) {
@@ -613,14 +662,17 @@ export class StoreBillingService implements IStoreBillingService {
     }
   }
 
-  private playUnavailable(error: unknown): ServiceUnavailableError {
+  private playUnavailable(
+    error: unknown,
+    hint?: string,
+  ): ServiceUnavailableError {
     storeBillingLogger.warn("Google Play Developer API call failed", {
       errorType: redactedError(error),
       ...(error instanceof GooglePlayError && {
         httpStatus: error.httpStatus,
       }),
     });
-    return new ServiceUnavailableError("Google Play", 60);
+    return new ServiceUnavailableError("Google Play", 60, hint);
   }
 
   private async verifyPush(
@@ -697,7 +749,7 @@ export class StoreBillingService implements IStoreBillingService {
     const signedTransaction = data?.signedTransactionInfo;
     if (!signedTransaction) return null;
     const transaction =
-      await this.appStore.verifier.transaction(signedTransaction);
+      await this.stores.appStore.verifier.transaction(signedTransaction);
     if (transaction.environment !== environment) {
       throw new BadUserInputError(
         "This App Store notification mixes sandbox and production data.",
@@ -739,11 +791,11 @@ export class StoreBillingService implements IStoreBillingService {
   private async current(inHand: AppStoreReading): Promise<AppStoreReading> {
     const { environment, transaction } = inHand;
     const originalTransactionId = transaction.originalTransactionId;
-    if (!this.appStore.reader || !originalTransactionId) return inHand;
+    if (!this.stores.appStore.reader || !originalTransactionId) return inHand;
 
     let read: AppStoreSubscriptionRead | null;
     try {
-      read = await this.appStore.reader.read(
+      read = await this.stores.appStore.reader.read(
         environment,
         originalTransactionId,
       );
@@ -762,7 +814,7 @@ export class StoreBillingService implements IStoreBillingService {
     }
     if (!read) return inHand;
 
-    const latest = await this.appStore.verifier.transaction(
+    const latest = await this.stores.appStore.verifier.transaction(
       read.signedTransactionInfo,
     );
     if (
@@ -784,7 +836,7 @@ export class StoreBillingService implements IStoreBillingService {
     environment: StoreEnvironment,
   ): Promise<AppStoreRenewalInfo | null> {
     return signed
-      ? this.appStore.verifier.renewalInfo(signed, environment)
+      ? this.stores.appStore.verifier.renewalInfo(signed, environment)
       : null;
   }
 

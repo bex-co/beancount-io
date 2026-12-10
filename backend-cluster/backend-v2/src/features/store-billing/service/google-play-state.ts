@@ -9,7 +9,7 @@ import { storePlan } from "./store-catalog";
 import { RENEWING_STATUSES } from "./store-subscription-grant";
 
 /** Google's `subscriptionState`, as `purchases.subscriptionsv2` reports it. */
-export const PlayState = {
+const PlayState = {
   PENDING: "SUBSCRIPTION_STATE_PENDING",
   ACTIVE: "SUBSCRIPTION_STATE_ACTIVE",
   PAUSED: "SUBSCRIPTION_STATE_PAUSED",
@@ -107,6 +107,21 @@ export function replacedToken(
   return linkedPurchaseToken || null;
 }
 
+/** Google's states in which an auto-renewing plan can still bill. */
+const BILLABLE_STATES: ReadonlySet<string> = new Set([
+  PlayState.ACTIVE,
+  PlayState.IN_GRACE_PERIOD,
+  PlayState.ON_HOLD,
+  PlayState.PAUSED,
+]);
+
+/** Whether Google will bill the subscription again unless it is cancelled. */
+export const stillRenews = (subscription: GooglePlaySubscription) =>
+  BILLABLE_STATES.has(subscription.subscriptionState ?? "") &&
+  (subscription.lineItems ?? []).some(
+    (item) => item.autoRenewingPlan?.autoRenewEnabled === true,
+  );
+
 /**
  * When a revocation or voided purchase that Google reported at `reportedAt`
  * took the subscription back (D11), or null when the re-read shows Google
@@ -149,8 +164,7 @@ export function googlePlayState(
   ) {
     status = StoreSubscriptionStatus.EXPIRED;
   }
-  const revoked = revokedAt !== null;
-  if (revoked) status = StoreSubscriptionStatus.REVOKED;
+  if (revokedAt) status = StoreSubscriptionStatus.REVOKED;
 
   const willRenew =
     RENEWING_STATUSES.has(status) &&
@@ -168,11 +182,9 @@ export function googlePlayState(
     cycle: plan.interval,
     providerStatus,
     status,
-    accessEndsAt: revoked
-      ? revokedAt
-      : status === StoreSubscriptionStatus.PENDING
-        ? null
-        : expiresAt,
+    accessEndsAt:
+      revokedAt ??
+      (status === StoreSubscriptionStatus.PENDING ? null : expiresAt),
     willRenew,
     pendingProductId:
       willRenew && nextProduct && nextProduct !== item.productId
@@ -181,7 +193,7 @@ export function googlePlayState(
     // When Google already counts it acknowledged; the model keeps the first.
     acknowledgedAt:
       subscription.acknowledgementState === ACKNOWLEDGED ? now : null,
-    revokedAt: revoked ? revokedAt : null,
+    revokedAt,
     // Each read is Google's current word, so a later read is newer state.
     providerUpdatedAt: now,
     lastVerifiedAt: now,

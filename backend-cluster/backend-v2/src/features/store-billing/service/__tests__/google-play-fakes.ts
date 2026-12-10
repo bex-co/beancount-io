@@ -15,7 +15,8 @@ export const GENUINE_PUSH = "Bearer genuine-google-oidc-token";
 /**
  * Google Play as the service sees it: a token Google does not know is
  * refused, as the real API refuses it with 404, and an acknowledgement
- * changes what the next read reports. `failures` makes a call fail.
+ * changes what the next read reports. `failures` makes a call fail, after
+ * it is recorded in `calls`.
  */
 export function fakeGooglePlay(
   purchases: Record<string, GooglePlaySubscription> = {},
@@ -24,6 +25,7 @@ export function fakeGooglePlay(
   const failures: {
     read?: GooglePlayError;
     acknowledge?: GooglePlayError;
+    cancel?: GooglePlayError;
   } = {};
   let onAcknowledge: (token: string) => void = () => {};
 
@@ -42,8 +44,9 @@ export function fakeGooglePlay(
       purchases[token].acknowledgementState =
         "ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED";
     },
-    async cancelRenewal() {
-      calls.push("cancel");
+    async cancelRenewal(token) {
+      calls.push(`cancel ${token}`);
+      if (failures.cancel) throw failures.cancel;
     },
   };
   const pushes: IGooglePushVerifier = {
