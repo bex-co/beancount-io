@@ -109,11 +109,13 @@ describe("AccountRow balance states", () => {
         placement === "subtotal" ? inventory : undefined,
       );
 
-      expect(within(balanceCell).getByText("3.33 USD")).toBeVisible();
-      expect(within(balanceCell).getByText("0.0040 EUR")).toBeVisible();
-      expect(
-        within(balanceCell).getByText("0.002345678901234567 ETH"),
-      ).toBeVisible();
+      const amounts = [...balanceCell.querySelectorAll("bdi")];
+      expect(amounts.map((amount) => amount.textContent)).toEqual([
+        "0.002345678901234567 ETH",
+        "0.0040 EUR",
+        "3.33 USD",
+      ]);
+      for (const amount of amounts) expect(amount).toBeVisible();
     },
   );
 
@@ -292,7 +294,7 @@ describe("AccountRow balance states", () => {
       referenceCount: 528,
     });
 
-    expect(within(balanceCell).getByText("-8,123.35 USD")).toBeInTheDocument();
+    expect(balanceCell.querySelector("bdi")?.textContent).toBe("-8,123.35 USD");
     const { close } = await openMenu("Liabilities:US:Chase:Slate");
     expect(close).toHaveAttribute("aria-disabled", "true");
     expect(close).toHaveTextContent(

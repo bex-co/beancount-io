@@ -185,7 +185,9 @@ describe("account balance reading direction", () => {
       for (const text of amountsIn(language)) {
         // Narrow, the balance sits under the name; wide, in its column.
         // Each width shows one of the two copies.
-        const copies = within(row).getAllByText(text);
+        const copies = [...row.querySelectorAll("bdi")].filter(
+          (amount) => amount.textContent === text,
+        );
         expect(copies).toHaveLength(2);
         expect(copies[0].closest(".\\@lg\\:hidden")).not.toBeNull();
         expect(copies[1].closest(".\\@lg\\:block")).not.toBeNull();
@@ -274,12 +276,11 @@ describe("Accounts balances at every width", () => {
         ...name.querySelectorAll<HTMLElement>(".\\@lg\\:hidden"),
       ].find((element) => element.classList.contains("text-end"));
       expect(narrow?.textContent).toBe(amountsIn(language).join(""));
-      for (const text of amountsIn(language)) {
-        expect(
-          within(balance).getByText(text).closest('bdi[dir="ltr"]')
-            ?.textContent,
-        ).toBe(text);
-      }
+      expect(
+        [...balance.querySelectorAll('bdi[dir="ltr"]')].map(
+          (amount) => amount.textContent,
+        ),
+      ).toEqual(amountsIn(language));
       for (const [name, text] of [
         ["Assets:Empty", language === "fa" ? "۰" : "0"],
         ["Assets:Zero", `${formatSourceDecimal("0.00", true, language)} USD`],

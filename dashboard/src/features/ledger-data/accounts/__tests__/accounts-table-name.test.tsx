@@ -179,8 +179,10 @@ describe("Accounts table identity", () => {
       expect(within(table).getAllByRole("cell")).toHaveLength(10);
       // The balance in the reader's digits, as Overview writes it (w2/119).
       expect(
-        within(table).getAllByText(
-          `${formatSourceDecimal("250.00", true, language)} USD`,
+        [...table.querySelectorAll('bdi[dir="ltr"]')].filter(
+          (amount) =>
+            amount.textContent ===
+            `${formatSourceDecimal("250.00", true, language)} USD`,
         ),
       ).toHaveLength(2);
       expect(

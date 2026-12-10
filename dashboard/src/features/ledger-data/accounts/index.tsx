@@ -213,6 +213,9 @@ function EmptyState({
   );
 }
 
+const BALANCE_AMOUNT_CLASS =
+  "block min-w-0 max-w-full tabular-nums whitespace-normal [overflow-wrap:anywhere]";
+
 /**
  * What the account holds now, the row's strongest figure. An account the
  * API does not compute a balance for (outside the asset and liability roots)
@@ -238,16 +241,17 @@ function BalanceCell({
     // A parent with nothing of its own: what its sub-accounts hold, quieter
     // than an account's own balance and saying so.
     return (
-      <div className="flex flex-col items-end gap-0.5 text-muted-foreground">
+      <div className="flex min-w-0 flex-col items-end gap-0.5 text-muted-foreground">
         {Object.entries(subtotal)
           .sort(([left], [right]) => compareCurrencyCodes(left, right))
           .map(([currency, amount]) => (
-            <span key={currency} className="tabular-nums sm:whitespace-nowrap">
-              <LedgerAmount
-                number={formatDerivedIsoDecimal(amount, currency)}
-                currency={currency}
-              />
-            </span>
+            <LedgerAmount
+              key={currency}
+              className={BALANCE_AMOUNT_CLASS}
+              number={formatDerivedIsoDecimal(amount, currency)}
+              currency={currency}
+              wrapNumber
+            />
           ))}
         <span className="text-xs">{t("page.accounts.withSubAccounts")}</span>
       </div>
@@ -261,23 +265,21 @@ function BalanceCell({
     );
   }
   return (
-    <div className="flex flex-col items-end gap-0.5">
+    <div className="flex min-w-0 flex-col items-end gap-0.5">
       {Object.entries(balance)
         .sort(([left], [right]) => compareCurrencyCodes(left, right))
         .map(([currency, amount]) => (
-          <span
+          <LedgerAmount
             key={currency}
-            className="font-medium tabular-nums sm:whitespace-nowrap"
-          >
-            <LedgerAmount
-              number={
-                typeof amount === "string"
-                  ? formatDerivedIsoDecimal(amount, currency)
-                  : (amount as number)
-              }
-              currency={currency}
-            />
-          </span>
+            className={cn(BALANCE_AMOUNT_CLASS, "font-medium")}
+            number={
+              typeof amount === "string"
+                ? formatDerivedIsoDecimal(amount, currency)
+                : (amount as number)
+            }
+            currency={currency}
+            wrapNumber
+          />
         ))}
     </div>
   );
@@ -456,7 +458,7 @@ export function AccountRow({
       <TableCell className="py-1.5 ps-4 align-top whitespace-normal @max-lg:py-2.5">
         {/* Narrow, the name's last part and what the account holds share
             the first line, the parent path quiet under them. */}
-        <div className="@max-lg:grid @max-lg:grid-cols-[minmax(0,1fr)_auto] @max-lg:gap-x-3">
+        <div className="@max-lg:grid @max-lg:grid-cols-[minmax(0,1fr)_fit-content(55%)] @max-lg:gap-x-3">
           <div className="min-w-0">
             <AccountPrefixNavigation
               accountName={account.account}
@@ -466,7 +468,7 @@ export function AccountRow({
             />
           </div>
           {account.balance != null && (
-            <div className="text-end text-base leading-snug @lg:hidden">
+            <div className="min-w-0 text-end text-base leading-snug @lg:hidden">
               <BalanceCell balance={account.balance} subtotal={subtotal} />
             </div>
           )}

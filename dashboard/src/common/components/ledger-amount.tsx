@@ -20,6 +20,7 @@ export function LedgerAmount({
   className,
   showPositiveSign = false,
   currencyClassName,
+  wrapNumber = false,
   tolerance,
 }: {
   number: string | number;
@@ -27,19 +28,40 @@ export function LedgerAmount({
   className?: string;
   showPositiveSign?: boolean;
   currencyClassName?: string;
+  /** Keep the last digit and unit together when the number can wrap. */
+  wrapNumber?: boolean;
   /** The explicit tolerance on a balance assertion, in the same unit. */
   tolerance?: string | null;
 }) {
   const formatNumber = useFormatLedgerNumber();
+  const formatted = formatNumber(number);
+  const amount = tolerance
+    ? `${formatted} ~ ${formatNumber(tolerance)}`
+    : formatted;
+  const unit = (
+    <AmountCurrency currency={currency} className={currencyClassName} />
+  );
+  const suffix = wrapNumber ? /.\p{Cf}*$/su.exec(amount) : null;
   return (
     <Amount className={className}>
       {showPositiveSign &&
       isPositiveDecimalNumber(String(number).replace(/,/g, ""))
         ? "+"
         : ""}
-      {formatNumber(number)}
-      {tolerance && ` ~ ${formatNumber(tolerance)}`}
-      <AmountCurrency currency={currency} className={currencyClassName} />
+      {suffix ? (
+        <>
+          {amount.slice(0, suffix.index)}
+          <span className="inline-block whitespace-nowrap">
+            {suffix[0]}
+            {unit}
+          </span>
+        </>
+      ) : (
+        <>
+          {amount}
+          {unit}
+        </>
+      )}
     </Amount>
   );
 }
