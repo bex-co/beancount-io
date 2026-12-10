@@ -83,6 +83,7 @@ def test_a_column_with_other_values_stays_a_candidate(tmp_path: Path) -> None:
     ("header", "role", "meant"),
     [
         (["Post Date", "Transaction Date", "Description", "Amount"], "date", "Transaction Date"),
+        (["Post Date", "Trans. Date", "Description", "Amount"], "date", "Trans. Date"),
         (["Booking Date", "Date", "Description", "Amount"], "date", "Date"),
         (["Date", "Details", "Memo", "Description", "Amount"], "narration", "Description"),
         (["Date", "Name", "Payee", "Description", "Amount"], "payee", "Payee"),
@@ -100,6 +101,47 @@ def test_the_card_header_example_names_what_the_bank_means() -> None:
 
     assert inferred is not None and inferred.spec is None
     assert inferred.example == "date=Transaction Date,amount=Amount,narration=Description,category=Category"
+
+
+DISCOVER_CSV = (
+    "Trans. Date,Post Date,Description,Amount,Category\n"
+    "01/31/2025,02/03/2025,SHELL OIL 57444,40.00,Gasoline\n"
+    "02/05/2025,02/05/2025,INTERNET PAYMENT - THANK YOU,-200.00,Payments and Credits\n"
+)
+
+
+def test_a_discover_export_is_ambiguous_between_trans_date_and_post_date(tmp_path: Path) -> None:
+    # Discover abbreviates the purchase date: an unrecognized `Trans. Date`
+    # left `Post Date` the only claimant, and a 01/31 purchase booked on 02/03.
+    (tmp_path / "main.bean").write_text('option "operating_currency" "USD"\n2020-01-01 open Liabilities:Card USD\n')
+    (tmp_path / "discover.csv").write_text(DISCOVER_CSV)
+
+    result = _bea(tmp_path, "import", "discover.csv", "--csv", "auto", "--account", "Liabilities:Card")
+
+    assert result.returncode == 2, result.stdout
+    details = " ".join(json.loads(result.stderr)["error"]["details"])
+    assert "Several columns could be date (Post Date, Trans. Date)" in details
+    assert "--csv 'date=Trans. Date,amount=Amount,narration=Description,category=Category'" in details
+
+
+@pytest.mark.parametrize("header", ["Trans. Date", "Trans Date", "Txn Date", "TRANS. DATE"])
+def test_a_short_transaction_date_header_alone_is_the_date(header: str) -> None:
+    inferred = infer_mapping([header, "Description", "Amount"])
+
+    assert inferred is not None
+    assert inferred.spec == f"date={header},amount=Amount,narration=Description"
+    assert inferred.ambiguities == []
+
+
+def test_a_trans_date_only_export_books_each_row_on_its_purchase_date(tmp_path: Path) -> None:
+    (tmp_path / "main.bean").write_text('option "operating_currency" "USD"\n2020-01-01 open Liabilities:Card USD\n')
+    rows = [line.split(",") for line in DISCOVER_CSV.splitlines()]
+    (tmp_path / "discover.csv").write_text("".join(",".join([row[0], *row[2:]]) + "\n" for row in rows))
+
+    result = _bea(tmp_path, "import", "discover.csv", "--csv", "auto", "--account", "Liabilities:Card")
+
+    assert result.returncode == 0, result.stderr
+    assert [row["date"] for row in json.loads(result.stdout)["data"]["rows"]] == ["2025-01-31", "2025-02-05"]
 
 
 def test_a_header_repeated_at_a_page_break_does_not_hide_the_direction_column(tmp_path: Path) -> None:

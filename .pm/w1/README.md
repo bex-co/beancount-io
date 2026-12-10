@@ -84,7 +84,6 @@ m46–m48 were materialized on 2026-11-14 from `/pm-brainstorm for w1` items 1, 
 
 ## Inbox
 
-- [541](./541.md) — `bea import --csv auto` maps a `Trans. Date,Post Date,…` card export by its post date with no ambiguity note, because `Trans. Date` is no known date header; a 01/31 purchase books on 02-03 (A2; routine cli-qa, 2026-12-09)
 - [241](./blocked/241.md) — Port the CLI off typer's private click so typer 0.29+ can install (A2; follow-up to the 239 stopgap) — **blocked:** its 2026-11-14 promotion (w3-routine/m67) was dropped the same day; owner re-funds the port or drops the note
 
 

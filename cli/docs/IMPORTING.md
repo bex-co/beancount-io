@@ -269,8 +269,9 @@ only filled when exactly one column claims it, so an export carrying both
 `Description` and `Memo` reports the ambiguity — naming the role, the tied
 columns, and a `--csv` line that resolves it — and leaves that
 role unmapped rather than guessing. The line names the column a bank usually
-means: `Description` before `Memo` or `Details`, `Transaction Date` before
-`Post Date`. `Description`-style headers map to `narration`; `Payee` and
+means: `Description` before `Memo` or `Details`, `Transaction Date` (or a
+card export's `Trans. Date`, `Trans Date`, `Txn Date`) before `Post Date`.
+`Description`-style headers map to `narration`; `Payee` and
 `Merchant` map to `payee`. A column whose values are only DEBIT/CREDIT words
 (Chase heads one `Details`) never claims `narration` or `payee`, so Chase's
 checking export reads with `Description` as the narration.

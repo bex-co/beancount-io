@@ -451,7 +451,19 @@ def _refuse_unknown_rule_keys(path: Path, raw: dict[str, Any]) -> None:
 # Each role lists the name a bank means first: an ambiguity's example names
 # the claimant listed earliest (`Transaction Date` before `Post Date`).
 _HEADER_SYNONYMS: dict[str, tuple[str, ...]] = {
-    "date": ("date", "transaction date", "posting date", "post date", "posted date", "date posted", "booking date"),
+    # Card exports abbreviate the purchase date (Discover's `Trans. Date`, w1/541).
+    "date": (
+        "date",
+        "transaction date",
+        "trans. date",
+        "trans date",
+        "txn date",
+        "posting date",
+        "post date",
+        "posted date",
+        "date posted",
+        "booking date",
+    ),
     "amount": ("amount", "transaction amount"),
     "debit": ("debit", "withdrawal", "withdrawals", "money out", "paid out"),
     "credit": ("credit", "deposit", "deposits", "money in", "paid in"),
