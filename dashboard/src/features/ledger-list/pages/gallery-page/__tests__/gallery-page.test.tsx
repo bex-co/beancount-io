@@ -116,7 +116,7 @@ describe("GalleryPage", () => {
     mockNavigate.mockResolvedValue(undefined);
   });
 
-  it("should display ledger descriptions when available", async () => {
+  it("uses each search description's direction on a right-to-left page", async () => {
     const mockData: SearchLedgersQuery = {
       searchLedgers: [
         {
@@ -148,7 +148,11 @@ describe("GalleryPage", () => {
     mockQuery(mockQueryTuple);
 
     const user = userEvent.setup();
-    render(<GalleryPage />);
+    render(
+      <div dir="rtl">
+        <GalleryPage />
+      </div>,
+    );
 
     // Type in search box to trigger search
     const searchInput = screen.getByRole("combobox");
@@ -161,10 +165,14 @@ describe("GalleryPage", () => {
 
     // Wait for descriptions to appear
     await waitFor(() => {
-      expect(
-        screen.getByText("Test ledger for demo purposes"),
-      ).toBeInTheDocument();
-      expect(screen.getByText("Another test ledger")).toBeInTheDocument();
+      expect(screen.getByText("Test ledger for demo purposes")).toHaveAttribute(
+        "dir",
+        "auto",
+      );
+      expect(screen.getByText("Another test ledger")).toHaveAttribute(
+        "dir",
+        "auto",
+      );
     });
   });
 

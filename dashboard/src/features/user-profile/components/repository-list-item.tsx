@@ -64,7 +64,10 @@ export function RepositoryListItem({
       <h3 className="break-words text-lg font-semibold tracking-tight transition-colors group-hover:text-primary">
         {name}
       </h3>
-      <p className="mt-2 mb-5 line-clamp-2 min-h-10 text-sm leading-5 text-muted-foreground">
+      <p
+        dir={description ? "auto" : undefined}
+        className="mt-2 mb-5 line-clamp-2 min-h-10 text-sm leading-5 text-muted-foreground"
+      >
         {description || t("userProfile.ledgerDescription")}
       </p>
       <div className="mt-auto flex items-center gap-2 border-t pt-4 text-xs text-muted-foreground">

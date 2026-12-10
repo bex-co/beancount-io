@@ -624,7 +624,10 @@ export default function GalleryPage() {
                                         </span>
                                       )}
                                     {ledger.description && (
-                                      <span className="text-xs text-muted-foreground line-clamp-1 mt-0.5">
+                                      <span
+                                        dir="auto"
+                                        className="text-xs text-muted-foreground line-clamp-1 mt-0.5"
+                                      >
                                         {ledger.description}
                                       </span>
                                     )}

@@ -48,38 +48,45 @@ describe("RepositoryListItem", () => {
       expect(screen.getByText("my-ledger")).toBeInTheDocument();
     });
 
-    it("should render description when provided", () => {
+    it("uses the ledger description's direction on a right-to-left page", () => {
       render(
-        <RepositoryListItem
-          name="my-ledger"
-          fullName="johndoe/my-ledger"
-          description="Personal finance tracking"
-          isPrivate={false}
-          updatedAt="2024-01-15T10:00:00Z"
-          ownerUsername="johndoe"
-        />,
+        <div dir="rtl">
+          <RepositoryListItem
+            name="my-ledger"
+            fullName="johndoe/my-ledger"
+            description="Personal finance tracking"
+            isPrivate={false}
+            updatedAt="2024-01-15T10:00:00Z"
+            ownerUsername="johndoe"
+          />
+        </div>,
       );
 
-      expect(screen.getByText("Personal finance tracking")).toBeInTheDocument();
+      expect(screen.getByText("Personal finance tracking")).toHaveAttribute(
+        "dir",
+        "auto",
+      );
     });
 
     it("should provide context when description is null", () => {
       render(
-        <RepositoryListItem
-          name="my-ledger"
-          fullName="johndoe/my-ledger"
-          description={null}
-          isPrivate={false}
-          updatedAt="2024-01-15T10:00:00Z"
-          ownerUsername="johndoe"
-        />,
+        <div dir="rtl">
+          <RepositoryListItem
+            name="my-ledger"
+            fullName="johndoe/my-ledger"
+            description={null}
+            isPrivate={false}
+            updatedAt="2024-01-15T10:00:00Z"
+            ownerUsername="johndoe"
+          />
+        </div>,
       );
 
       expect(
         screen.getByText(
           "Explore accounts, transactions, and financial reports.",
         ),
-      ).toBeInTheDocument();
+      ).not.toHaveAttribute("dir");
       expect(screen.getByText("Public")).toBeInTheDocument();
     });
   });
