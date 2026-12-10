@@ -181,6 +181,23 @@ export const es: Translations = {
   planBilledByGooglePlay: "Facturado a través de Google Play",
   planManagedOnIos: "Se gestiona en iPhone o iPad",
   planManagedOnAndroid: "Se gestiona en un dispositivo Android",
+  planSheetHeading: "Elige un plan",
+  planRowLedgers: "Libros",
+  planRowCollaborators: "Colaboradores por libro",
+  planRowEntries: "Asientos por libro",
+  planRowAiTokens: "Tokens del Asistente de IA al mes",
+  planUnlimited: "Ilimitado",
+  planPricePerMonth: "{{price}} al mes",
+  planPricePerYear: "{{price}} al año",
+  planRenewalAppStore:
+    "Los planes se renuevan automáticamente al precio indicado, cada mes o cada año, hasta que los canceles. El cargo se hace en tu cuenta de Apple al confirmar la compra y de nuevo dentro de las 24 horas previas al final de cada periodo. Para detener la próxima renovación, cancela al menos 24 horas antes del final del periodo en los ajustes de suscripciones de tu cuenta de Apple.",
+  planRenewalGooglePlay:
+    "Los planes se renuevan automáticamente al precio indicado, cada mes o cada año, hasta que los canceles. El cargo se hace en tu cuenta de Google Play al confirmar la compra y de nuevo al inicio de cada periodo. Puedes cancelar en cualquier momento en las suscripciones de Google Play. El plan se mantiene hasta el final del periodo pagado.",
+  planTermsOfUse: "Términos de uso",
+  planPrivacyPolicy: "Política de privacidad",
+  planManageSubscription: "Gestionar suscripción",
+  planRequestRefund: "Solicitar un reembolso",
+  planStoreActionFailed: "No se pudo abrir la tienda. Inténtalo de nuevo.",
   supportSettings: "Soporte",
   signIn: "Iniciar sesión",
   sessionEndedNotice:

@@ -182,6 +182,24 @@ export const de: Translations = {
   planBilledByGooglePlay: "Abrechnung über Google Play",
   planManagedOnIos: "Verwaltung auf iPhone oder iPad",
   planManagedOnAndroid: "Verwaltung auf einem Android-Gerät",
+  planSheetHeading: "Plan auswählen",
+  planRowLedgers: "Hauptbücher",
+  planRowCollaborators: "Mitwirkende pro Hauptbuch",
+  planRowEntries: "Einträge pro Hauptbuch",
+  planRowAiTokens: "KI-Assistent-Tokens pro Monat",
+  planUnlimited: "Unbegrenzt",
+  planPricePerMonth: "{{price}} pro Monat",
+  planPricePerYear: "{{price}} pro Jahr",
+  planRenewalAppStore:
+    "Pläne verlängern sich automatisch zum angezeigten Preis, monatlich oder jährlich, bis Sie kündigen. Ihr Apple Account wird belastet, wenn Sie den Kauf bestätigen, und erneut innerhalb von 24 Stunden vor dem Ende jedes Zeitraums. Um die nächste Verlängerung zu verhindern, kündigen Sie mindestens 24 Stunden vor dem Ende des Zeitraums in den Abo-Einstellungen Ihres Apple Accounts.",
+  planRenewalGooglePlay:
+    "Pläne verlängern sich automatisch zum angezeigten Preis, monatlich oder jährlich, bis Sie kündigen. Ihr Google Play-Konto wird belastet, wenn Sie den Kauf bestätigen, und erneut zu Beginn jedes Zeitraums. Sie können jederzeit in den Abos von Google Play kündigen. Der Plan bleibt bis zum Ende des bezahlten Zeitraums bestehen.",
+  planTermsOfUse: "Nutzungsbedingungen",
+  planPrivacyPolicy: "Datenschutzerklärung",
+  planManageSubscription: "Abo verwalten",
+  planRequestRefund: "Rückerstattung anfordern",
+  planStoreActionFailed:
+    "Der Store konnte nicht geöffnet werden. Bitte erneut versuchen.",
   supportSettings: "Support",
   signIn: "Anmelden",
   sessionEndedNotice:

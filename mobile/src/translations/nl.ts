@@ -180,6 +180,23 @@ export const nl: Translations = {
   planBilledByGooglePlay: "Gefactureerd via Google Play",
   planManagedOnIos: "Beheerd op iPhone of iPad",
   planManagedOnAndroid: "Beheerd op een Android-apparaat",
+  planSheetHeading: "Kies een abonnement",
+  planRowLedgers: "Grootboeken",
+  planRowCollaborators: "Medewerkers per grootboek",
+  planRowEntries: "Boekingen per grootboek",
+  planRowAiTokens: "AI-assistenttokens per maand",
+  planUnlimited: "Onbeperkt",
+  planPricePerMonth: "{{price}} per maand",
+  planPricePerYear: "{{price}} per jaar",
+  planRenewalAppStore:
+    "Abonnementen worden automatisch verlengd tegen de getoonde prijs, elke maand of elk jaar, totdat je opzegt. Je Apple Account wordt belast wanneer je de aankoop bevestigt en opnieuw binnen 24 uur voor het einde van elke periode. Zeg minstens 24 uur voor het einde van de periode op in de abonnementsinstellingen van je Apple Account om de volgende verlenging te stoppen.",
+  planRenewalGooglePlay:
+    "Abonnementen worden automatisch verlengd tegen de getoonde prijs, elke maand of elk jaar, totdat je opzegt. Je Google Play-account wordt belast wanneer je de aankoop bevestigt en opnieuw aan het begin van elke periode. Je kunt altijd opzeggen bij de abonnementen in Google Play. Het abonnement blijft tot het einde van de betaalde periode.",
+  planTermsOfUse: "Gebruiksvoorwaarden",
+  planPrivacyPolicy: "Privacybeleid",
+  planManageSubscription: "Abonnement beheren",
+  planRequestRefund: "Terugbetaling aanvragen",
+  planStoreActionFailed: "Kon de store niet openen. Probeer het opnieuw.",
   supportSettings: "Ondersteuning",
   signIn: "Inloggen",
   sessionEndedNotice:

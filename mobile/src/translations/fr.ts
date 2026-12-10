@@ -182,6 +182,23 @@ export const fr: Translations = {
   planBilledByGooglePlay: "Facturé via Google Play",
   planManagedOnIos: "Géré sur iPhone ou iPad",
   planManagedOnAndroid: "Géré sur un appareil Android",
+  planSheetHeading: "Choisir un forfait",
+  planRowLedgers: "Grands livres",
+  planRowCollaborators: "Collaborateurs par grand livre",
+  planRowEntries: "Écritures par grand livre",
+  planRowAiTokens: "Jetons de l’Assistant IA par mois",
+  planUnlimited: "Illimité",
+  planPricePerMonth: "{{price}} par mois",
+  planPricePerYear: "{{price}} par an",
+  planRenewalAppStore:
+    "Les forfaits se renouvellent automatiquement au prix indiqué, chaque mois ou chaque année, jusqu’à leur résiliation. Votre compte Apple est débité lorsque vous confirmez l’achat, puis dans les 24 heures précédant la fin de chaque période. Pour arrêter le prochain renouvellement, résiliez au moins 24 heures avant la fin de la période dans les réglages d’abonnement de votre compte Apple.",
+  planRenewalGooglePlay:
+    "Les forfaits se renouvellent automatiquement au prix indiqué, chaque mois ou chaque année, jusqu’à leur résiliation. Votre compte Google Play est débité lorsque vous confirmez l’achat, puis au début de chaque période. Vous pouvez résilier à tout moment dans les abonnements Google Play. Le forfait reste actif jusqu’à la fin de la période payée.",
+  planTermsOfUse: "Conditions d’utilisation",
+  planPrivacyPolicy: "Politique de confidentialité",
+  planManageSubscription: "Gérer l’abonnement",
+  planRequestRefund: "Demander un remboursement",
+  planStoreActionFailed: "Impossible d’ouvrir la boutique. Réessayez.",
   supportSettings: "Support",
   signIn: "Se connecter",
   sessionEndedNotice:

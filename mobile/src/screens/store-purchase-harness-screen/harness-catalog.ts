@@ -1,12 +1,4 @@
-/** The six App Store products of ADR 001 D1, in the pricing page's order. */
-export const APP_STORE_PRODUCT_IDS = [
-  "io.beancount.premium.monthly",
-  "io.beancount.premium.yearly",
-  "io.beancount.growth.monthly",
-  "io.beancount.growth.yearly",
-  "io.beancount.organization.monthly",
-  "io.beancount.organization.yearly",
-];
+import { APP_STORE_PRODUCT_IDS } from "../plan-screen/plan-sheet/store-catalog";
 
 type StoreProduct = {
   id: string;

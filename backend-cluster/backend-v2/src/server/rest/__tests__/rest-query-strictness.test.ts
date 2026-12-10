@@ -257,6 +257,8 @@ describe("documented lenient values", () => {
       spendingReportSubscription: false,
       emailDelivery: false,
       selfHost: false,
+      appStorePurchase: false,
+      googlePlayPurchase: false,
     });
   });
 });

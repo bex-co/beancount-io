@@ -105,6 +105,8 @@ describe("public configuration across real adapters", () => {
         spendingReportSubscription: false,
         emailDelivery: false,
         selfHost: false,
+        appStorePurchase: false,
+        googlePlayPurchase: false,
       });
       const g = await graphql({
         schema,
@@ -118,6 +120,8 @@ describe("public configuration across real adapters", () => {
           spendingReportSubscription: false,
           emailDelivery: false,
           selfHost: false,
+          appStorePurchase: false,
+          googlePlayPurchase: false,
         },
       });
       for (const [uri, expected] of [
@@ -128,6 +132,8 @@ describe("public configuration across real adapters", () => {
             spendingReportSubscription: false,
             emailDelivery: false,
             selfHost: false,
+            appStorePurchase: false,
+            googlePlayPurchase: false,
           },
         ],
       ] as const) {
@@ -148,6 +154,8 @@ describe("public configuration across real adapters", () => {
       spendingReportSubscription: false,
       emailDelivery: false,
       selfHost: false,
+      appStorePurchase: false,
+      googlePlayPurchase: false,
     });
     const r = await client.readResource({
       uri: "beancount://configuration/feature-flags",
@@ -157,6 +165,8 @@ describe("public configuration across real adapters", () => {
       spendingReportSubscription: false,
       emailDelivery: false,
       selfHost: false,
+      appStorePurchase: false,
+      googlePlayPurchase: false,
     });
     const g = await graphql({
       schema,
@@ -169,6 +179,8 @@ describe("public configuration across real adapters", () => {
         spendingReportSubscription: false,
         emailDelivery: false,
         selfHost: false,
+        appStorePurchase: false,
+        googlePlayPurchase: false,
       },
     });
   });
@@ -195,6 +207,8 @@ describe("public configuration across real adapters", () => {
         spendingReportSubscription: false,
         emailDelivery: true,
         selfHost: false,
+        appStorePurchase: false,
+        googlePlayPurchase: false,
       };
       expect(await flags.json()).toEqual(expected);
       expect("text" in content && JSON.parse(content.text)).toEqual(expected);
@@ -226,12 +240,46 @@ describe("public configuration across real adapters", () => {
         spendingReportSubscription: false,
         emailDelivery: false,
         selfHost: true,
+        appStorePurchase: false,
+        googlePlayPurchase: false,
       };
       expect(await flags.json()).toEqual(expected);
       expect("text" in content && JSON.parse(content.text)).toEqual(expected);
       expect(g.data).toEqual({ featureFlags: expected });
     } finally {
       appConfig.selfHost = saved;
+    }
+  });
+
+  it("reports each store's purchase switch on every surface", async () => {
+    // The apps hide new purchases when their store's switch is off (ADR 001
+    // D14); every surface must give the same answer.
+    const saved = { ...appConfig.storePurchase };
+    appConfig.storePurchase = { appStore: true, googlePlay: false };
+    try {
+      rest.setIdentity(undefined);
+      const flags = await fetch(`${rest.url}/api-gateway/v1/feature-flags`);
+      const r = await client.readResource({
+        uri: "beancount://configuration/feature-flags",
+      });
+      const content = r.contents[0];
+      const g = await graphql({
+        schema,
+        source: "{featureFlags}",
+        contextValue: { identity: undefined },
+      });
+      const expected = {
+        spendingReportSubscription: false,
+        emailDelivery: false,
+        selfHost: false,
+        appStorePurchase: true,
+        googlePlayPurchase: false,
+      };
+      expect(await flags.json()).toEqual(expected);
+      expect("text" in content && JSON.parse(content.text)).toEqual(expected);
+      expect(g.data).toEqual({ featureFlags: expected });
+    } finally {
+      appConfig.storePurchase = saved;
     }
   });
 

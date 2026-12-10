@@ -15,6 +15,10 @@ function localizedSiteUrl(path: string, locale: string): string {
 export const helpCenterUrl = (locale: string): string =>
   localizedSiteUrl("/docs/help-center", locale);
 
+/** The legal pages the plan sheet links to, which the site serves in English. */
+export const TERMS_OF_SERVICE_URL = `${SITE}/terms-of-service`;
+export const PRIVACY_POLICY_URL = `${SITE}/privacy-policy`;
+
 const OWN_PAGE = /^https?:\/\/(?:[^/?#@]+\.)?beancount\.io(?:[:/?#]|$)/i;
 const APP_MARKER = "beancount_app=1";
 

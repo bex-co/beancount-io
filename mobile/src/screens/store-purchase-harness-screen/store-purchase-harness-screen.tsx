@@ -32,8 +32,8 @@ import { Button } from "@/components";
 import { LoadingTile } from "@/components/loading-tile";
 import { useStoreBillingIdentityLazyQuery } from "@/generated-graphql/graphql";
 import type { ColorTheme } from "@/types/theme-props";
+import { APP_STORE_PRODUCT_IDS } from "@/screens/plan-screen/plan-sheet/store-catalog";
 import {
-  APP_STORE_PRODUCT_IDS,
   catalogRows,
   failureCode,
   purchaseFacts,

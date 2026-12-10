@@ -11,6 +11,7 @@ import { useReactiveVar } from "@apollo/client";
 import { selectCardLoadState } from "@/common/apollo/card-load-state";
 import { contentColumn } from "@/common/content-column";
 import { formatFeedDate } from "@/common/date-format";
+import { isUnsupportedDocumentError } from "@/common/graphql-unsupported";
 import { useThemeStyle } from "@/common/hooks";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { LEADING_TEXT_ALIGN } from "@/common/rtl";
@@ -18,14 +19,23 @@ import { contentPadding } from "@/common/screen-util";
 import { localeVar } from "@/common/vars";
 import { CardLoadFailure } from "@/components/card-load-failure";
 import { LoadingTile } from "@/components/loading-tile";
-import { useSubscriptionStatusQuery } from "@/generated-graphql/graphql";
+import {
+  usePlanSheetQuery,
+  useSubscriptionStatusQuery,
+} from "@/generated-graphql/graphql";
 import type { ColorTheme } from "@/types/theme-props";
 import { planCard, type PlanCardStatus, type PlanPlatform } from "./plan-card";
+import { PlanSheet } from "./plan-sheet/plan-sheet";
 
 const getStyles = (theme: ColorTheme) =>
   StyleSheet.create({
     container: { backgroundColor: theme.white, flex: 1 },
     body: { ...contentColumn, padding: contentPadding, gap: 8 },
+    sheet: {
+      ...contentColumn,
+      paddingHorizontal: contentPadding,
+      paddingBottom: contentPadding,
+    },
     plan: {
       color: theme.text01,
       fontSize: 22,
@@ -62,12 +72,20 @@ const statusText = (
     ...(status.planKey ? { plan: t(status.planKey) } : {}),
   });
 
-/** The plan card in Settings. It reads the plan; it sells nothing yet (m8). */
+/**
+ * The plan card in Settings, and below it the plan sheet: the plans this app
+ * may sell and the store's management (ADR 001 D14). A server that rejects the
+ * sheet's document still shows the card, from the older `SubscriptionStatus`.
+ */
 export function PlanScreen() {
   const styles = useThemeStyle(getStyles);
   const { t } = useTranslations();
   const locale = useReactiveVar(localeVar);
-  const { data, loading, error, refetch } = useSubscriptionStatusQuery();
+  const platform = Platform.OS as PlanPlatform;
+  const sheet = usePlanSheetQuery();
+  const olderServer = isUnsupportedDocumentError(sheet.error);
+  const fallback = useSubscriptionStatusQuery({ skip: !olderServer });
+  const { data, loading, error, refetch } = olderServer ? fallback : sheet;
   const state = selectCardLoadState({
     loading,
     hasData: Boolean(data),
@@ -84,10 +102,23 @@ export function PlanScreen() {
             card={planCard(
               data.userProfile?.tier ?? "FREE",
               data.subscriptionStatus,
-              Platform.OS as PlanPlatform,
+              platform,
             )}
             statusLine={(status) => statusText(status, t, locale)}
           />
+        )}
+        {sheet.data && (
+          <View style={styles.sheet}>
+            <PlanSheet
+              data={{
+                tier: sheet.data.userProfile?.tier ?? "FREE",
+                billing: sheet.data.subscriptionStatus.billing,
+                quotas: sheet.data.allTierQuotas,
+                flags: sheet.data.featureFlags,
+              }}
+              platform={platform}
+            />
+          </View>
         )}
       </ScrollView>
     </SafeAreaView>

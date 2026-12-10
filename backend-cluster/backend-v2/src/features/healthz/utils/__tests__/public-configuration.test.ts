@@ -6,6 +6,7 @@ describe("readFeatureFlags emailDelivery", () => {
       env: "production",
       sendGrid: { apiKey: "" },
       selfHost: false,
+      storePurchase: { appStore: false, googlePlay: false },
     });
     expect(flags.emailDelivery).toBe(false);
   });
@@ -15,6 +16,7 @@ describe("readFeatureFlags emailDelivery", () => {
       env: "production",
       sendGrid: { apiKey: "SG.test-key" },
       selfHost: false,
+      storePurchase: { appStore: false, googlePlay: false },
     });
     expect(flags.emailDelivery).toBe(true);
   });
@@ -24,6 +26,7 @@ describe("readFeatureFlags emailDelivery", () => {
       env: "development",
       sendGrid: { apiKey: "SG.test-key" },
       selfHost: false,
+      storePurchase: { appStore: false, googlePlay: false },
     });
     expect(flags.emailDelivery).toBe(false);
   });
@@ -35,7 +38,36 @@ describe("readFeatureFlags selfHost", () => {
       env: "production",
       sendGrid: { apiKey: "" },
       selfHost: on,
+      storePurchase: { appStore: false, googlePlay: false },
     });
     expect(flags.selfHost).toBe(on);
+  });
+});
+
+describe("readFeatureFlags store purchase switches", () => {
+  const flags = (selfHost: boolean, appStore: boolean, googlePlay: boolean) =>
+    readFeatureFlags({
+      env: "production",
+      sendGrid: { apiKey: "" },
+      selfHost,
+      storePurchase: { appStore, googlePlay },
+    });
+
+  it("reports each store's switch on its own", async () => {
+    expect(await flags(false, true, false)).toMatchObject({
+      appStorePurchase: true,
+      googlePlayPurchase: false,
+    });
+    expect(await flags(false, false, true)).toMatchObject({
+      appStorePurchase: false,
+      googlePlayPurchase: true,
+    });
+  });
+
+  it("is off on a self-hosted stack whatever the switches say", async () => {
+    expect(await flags(true, true, true)).toMatchObject({
+      appStorePurchase: false,
+      googlePlayPurchase: false,
+    });
   });
 });

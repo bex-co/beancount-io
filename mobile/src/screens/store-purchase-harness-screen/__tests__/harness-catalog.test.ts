@@ -1,5 +1,5 @@
+import { APP_STORE_PRODUCT_IDS } from "../../plan-screen/plan-sheet/store-catalog";
 import {
-  APP_STORE_PRODUCT_IDS,
   catalogRows,
   failureCode,
   purchaseFacts,

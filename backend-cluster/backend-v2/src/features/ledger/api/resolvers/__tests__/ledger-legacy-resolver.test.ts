@@ -167,6 +167,8 @@ describe("LedgerLegacyResolver", () => {
         spendingReportSubscription: false,
         emailDelivery: false,
         selfHost: false,
+        appStorePurchase: false,
+        googlePlayPurchase: false,
       });
     });
 
@@ -177,6 +179,8 @@ describe("LedgerLegacyResolver", () => {
         spendingReportSubscription: false,
         emailDelivery: false,
         selfHost: false,
+        appStorePurchase: false,
+        googlePlayPurchase: false,
       });
     });
   });

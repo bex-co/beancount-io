@@ -184,6 +184,23 @@ export const ca: Translations = {
   planBilledByGooglePlay: "Facturat a través de Google Play",
   planManagedOnIos: "Es gestiona a l’iPhone o l’iPad",
   planManagedOnAndroid: "Es gestiona en un dispositiu Android",
+  planSheetHeading: "Tria un pla",
+  planRowLedgers: "Llibres",
+  planRowCollaborators: "Col·laboradors per llibre",
+  planRowEntries: "Assentaments per llibre",
+  planRowAiTokens: "Tokens de l’Assistent d’IA al mes",
+  planUnlimited: "Il·limitat",
+  planPricePerMonth: "{{price}} al mes",
+  planPricePerYear: "{{price}} l’any",
+  planRenewalAppStore:
+    "Els plans es renoven automàticament al preu indicat, cada mes o cada any, fins que els cancel·leu. El càrrec es fa al vostre compte d’Apple quan confirmeu la compra i de nou dins de les 24 hores prèvies al final de cada període. Per aturar la renovació següent, cancel·leu-la almenys 24 hores abans del final del període a la configuració de subscripcions del vostre compte d’Apple.",
+  planRenewalGooglePlay:
+    "Els plans es renoven automàticament al preu indicat, cada mes o cada any, fins que els cancel·leu. El càrrec es fa al vostre compte de Google Play quan confirmeu la compra i de nou a l’inici de cada període. Podeu cancel·lar-los en qualsevol moment a les subscripcions de Google Play. El pla es manté fins al final del període pagat.",
+  planTermsOfUse: "Condicions d’ús",
+  planPrivacyPolicy: "Política de privadesa",
+  planManageSubscription: "Gestiona la subscripció",
+  planRequestRefund: "Sol·licita un reemborsament",
+  planStoreActionFailed: "No s'ha pogut obrir la botiga. Torneu-ho a provar.",
   supportSettings: "Suport",
   signIn: "Iniciar sessió",
   sessionEndedNotice:

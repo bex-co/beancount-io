@@ -48,6 +48,14 @@ export const CONFIGURATION_V1_ROUTES = [
             description:
               "Whether the operator runs this whole stack for their own users (`SELF_HOST`). False on the managed service.",
           }),
+          appStorePurchase: z.boolean().optional().openapi({
+            description:
+              "Whether the iOS app may offer new App Store purchases. Off stops new purchases only: verified plans keep their access, and purchases are still confirmed and restored. Absent from servers older than this switch, which means off.",
+          }),
+          googlePlayPurchase: z.boolean().optional().openapi({
+            description:
+              "Whether the Android app may offer new Google Play purchases. Off stops new purchases only: verified plans keep their access, and purchases are still confirmed and restored. Absent from servers older than this switch, which means off.",
+          }),
         }),
       ),
     },

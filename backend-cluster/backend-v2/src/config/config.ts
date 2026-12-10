@@ -254,6 +254,11 @@ interface GitHttpConfig {
   passwordAuth: GitPasswordAuthPolicy;
 }
 
+export interface StorePurchaseConfig {
+  appStore: boolean;
+  googlePlay: boolean;
+}
+
 export interface AppConfig {
   api: ApiConfig;
   gitHttp: GitHttpConfig;
@@ -274,6 +279,14 @@ export interface AppConfig {
    * the first account exists. See `self-host.ts`.
    */
   selfHost: boolean;
+  /**
+   * Which stores the apps may sell plans through (ADR 001 D14). Off unless
+   * `APP_STORE_PURCHASE` or `GOOGLE_PLAY_PURCHASE` is `true`; `readFeatureFlags`
+   * keeps both off on a self-hosted stack, which has no plans to sell. Turning one off stops
+   * new purchases only: verified store plans keep their access, and the apps
+   * still confirm and restore purchases (ADR 001 Rollback).
+   */
+  storePurchase: StorePurchaseConfig;
   mcpRegistry: McpRegistryConfig;
   gitea: GiteaConfig;
   openai: OpenAIConfig;
@@ -522,6 +535,10 @@ export const config: AppConfig = {
     url: dashboardUrl,
   },
   selfHost: isSelfHost(),
+  storePurchase: {
+    appStore: process.env.APP_STORE_PURCHASE === "true",
+    googlePlay: process.env.GOOGLE_PLAY_PURCHASE === "true",
+  },
   mcpRegistry: {
     authProof: getMcpRegistryAuthProof(process.env.MCP_REGISTRY_AUTH_PROOF),
   },

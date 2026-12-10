@@ -1,0 +1,49 @@
+query PlanSheet {
+  userProfile {
+    id
+    tier
+  }
+  subscriptionStatus {
+    hasActiveSubscription
+    subscriptions {
+      id
+      status
+      cancelAt
+      cancelAtPeriodEnd
+      currentPeriodEnd
+      items {
+        id
+        price {
+          id
+          interval
+        }
+      }
+      scheduledChange {
+        effectiveAt
+      }
+    }
+    billing {
+      source
+      stripeRenews
+      store {
+        provider
+        productId
+        tier
+        interval
+        accessEndsAt
+        willRenew
+        scheduledChange {
+          tier
+        }
+      }
+    }
+  }
+  allTierQuotas {
+    tier
+    maxLedgers
+    maxCollaboratorsPerLedger
+    maxDirectives
+    aiCfoTokensMax
+  }
+  featureFlags
+}
