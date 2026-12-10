@@ -64,15 +64,15 @@
   On 2026-12-09 the owner confirmed `GOOGLE_PLAY_SERVICE_ACCOUNT_KEY` is present and non-empty in the running production backend container. m4/t001 adds the name to `.env.example`.
 
   **Still open:**
-  - **No subscription can be created yet.** Play Console offers "Upload a new APK" instead, because no uploaded build declares the billing permission. m8/t001's `expo-iap` adds it, so a build from m8/t001 must reach the internal testing track first. The three subscriptions, both base plans each, and the 30-day grace period follow, and so does m8/t001's product fetch.
+  - **The billing-permission build is uploaded; the subscriptions are not created yet.** Play Console offered "Upload a new APK" instead of subscription creation, because no uploaded build declared the billing permission. On 2026-12-10 m8/t001's build reached the internal testing track: version code 47 (EAS build `7a49b27a`), whose manifest declares `com.android.vending.BILLING`. The owner, signed in to Play Console, now creates the three subscriptions, both base plans each, and the 30-day grace period. No signed-in console browser was available on the worker host.
   - Play's price ceiling must be checked when the subscriptions are created. Its default is lower than Apple's, and a raised ceiling must be requested in the Play Console (see [008](../008.md)).
   - The owner added the payout bank account on 2026-11-08. It awaits Google's verification by test deposit, which the owner confirms on the payments profile page.
 
-  **Unblock:** upload a build with billing permission to Play's internal testing track. The owner can then create the three subscriptions, their base plans, and the 30-day grace period.
+  **Unblock:** the owner creates the three subscriptions `premium`, `growth`, and `organization` in Play Console, each with `monthly` and `yearly` base plans at the price points nearest the Web USD prices (ADR 001 D1) and a 30-day grace period, and activates the base plans. If Play refuses an Organization price above its ceiling, that base plan stays a draft and the allowed maximum goes into [008](../008.md). The billing-permission upload this condition used to name was done on 2026-12-10.
 
-Who can clear it: the mobile worker uploads the internal test build, then the owner completes the Play Console setup. m4/t001 still depends on t003.
+Who can clear it: the owner, in Play Console (the internal test build is uploaded). m4/t001 still depends on t003.
 
-History: blocked 2026-11-01 with t001, t002 and t003 waiting on the owner; t004 closed by triage.
+History: blocked 2026-11-01 with t001, t002 and t003 waiting on the owner; t004 closed by triage. *Updated 2026-12-10:* the internal-track build with billing permission is uploaded (m8/t001, version code 47); t003 waits only on the owner's Play Console work.
 
 ## Definition of done
 
