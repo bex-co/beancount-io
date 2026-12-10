@@ -33,6 +33,7 @@ function fail(message: string): never {
 async function preview(
   files: Record<string, string>,
   overlays: Overlay[],
+  addedFiles?: string[],
 ): Promise<string[]> {
   const { factory } = committingRepo({ ...files });
   const service = new LedgerDataService(factory as never, {} as never);
@@ -40,6 +41,7 @@ async function preview(
     ledgerId: "synthetic/documents",
     userId: undefined,
     overlays,
+    addedFiles,
   });
   return errors.map(
     (error) =>
@@ -92,5 +94,33 @@ export async function verifyProjectedDocuments(): Promise<void> {
   }
   console.log(
     "✓ a write that adds the document files with the option and the document previews clean (w31-routine/027)",
+  );
+
+  // w31-routine/430: a receipt created in the entries' own commit is named by
+  // path alone, as the bulk route's attachments are; its bytes are no text.
+  const receipt = `${OPENS}2026-10-05 document Assets:Cash "qa-receipt.pdf"\n`;
+  const attached = await preview(
+    { "main.bean": OPENS },
+    [write("main.bean", receipt)],
+    ["qa-receipt.pdf"],
+  );
+  if (attached.length > 0) {
+    fail(
+      `a document naming an attachment previews ${JSON.stringify(attached)}`,
+    );
+  }
+  const unattached = await preview({ "main.bean": OPENS }, [
+    write("main.bean", receipt),
+  ]);
+  if (
+    JSON.stringify(unattached) !==
+    JSON.stringify(["main.bean:2 Document file not found: qa-receipt.pdf"])
+  ) {
+    fail(
+      `a document without its attachment previews ${JSON.stringify(unattached)}`,
+    );
+  }
+  console.log(
+    "✓ a document naming a file the same commit attaches previews clean (w31-routine/430)",
   );
 }

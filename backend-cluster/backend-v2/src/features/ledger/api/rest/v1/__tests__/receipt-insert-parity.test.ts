@@ -221,6 +221,25 @@ async function fixture(
   };
 }
 
+/**
+ * Each committing write's entries and the files its commit creates beside
+ * them: under git storage, the receipt (w31-routine/430). Dry runs, the
+ * checks before a commit, are left out.
+ */
+function commitsOf(write: jest.Mock) {
+  return (write.mock.calls as unknown[][])
+    .filter((call) => call[6] !== true)
+    .map((call) => ({
+      entries: call[3] as {
+        type: string;
+        entry: { links?: string[]; filename?: string; account?: string };
+      }[],
+      attachments:
+        (call[7] as { attachments?: { path: string; content: string }[] })
+          ?.attachments ?? [],
+    }));
+}
+
 it.each([identity, { ...identity, ledgerScope: undefined }])(
   "promotes the receipt to S3 storage and writes the transaction with %j",
   async (caller) => {
@@ -297,42 +316,33 @@ it("stores the receipt in git with a linked document when configured", async () 
     expect((await f.rest()).status).toBe(200);
     expect((await f.gql()).errors).toBeUndefined();
     expect((await f.mcp()).isError).not.toBe(true);
-    expect(f.createFile).toHaveBeenCalledTimes(3);
+    // The receipt rides in the entries' commit, never a commit of its own
+    // (w31-routine/430).
+    expect(f.createFile).not.toHaveBeenCalled();
     // A dry run of the transaction precedes each stored receipt (w23-routine/058).
     expect(f.write).toHaveBeenCalledTimes(6);
     const writes = f.write.mock.calls.filter(
       (call) => (call as unknown[])[6] !== true,
     );
+    const commits = commitsOf(f.write);
     for (let call = 0; call < 3; call += 1) {
-      const [owner, name, file] = f.createFile.mock.calls[call] as unknown as [
-        string,
-        string,
-        { path: string; content: string; message: string },
-      ];
-      expect(owner).toBe("alice");
-      expect(name).toBe("main");
+      const { entries, attachments } = commits[call];
+      expect(attachments).toHaveLength(1);
+      const [file] = attachments;
       expect(file.path).toMatch(
         /^receipts\/2026-09-01-caf-fixture-[^./]+\.pdf$/,
       );
       expect(file.content).toBe(receiptBytes.toString("base64"));
-      expect(file.message).toBe(`docs: add receipt ${file.path}`);
-      const [userId, wOwner, wName, entries, platform] = writes[
+      const [userId, wOwner, wName, , platform, allowInvalid, dryRun] = writes[
         call
-      ] as unknown as [
-        string,
-        string,
-        string,
-        {
-          type: string;
-          entry: { links?: string[]; filename?: string; account?: string };
-        }[],
-        string,
-      ];
-      expect([userId, wOwner, wName, platform]).toEqual([
+      ] as unknown[];
+      expect([userId, wOwner, wName, platform, allowInvalid, dryRun]).toEqual([
         "usr_alice",
         "alice",
         "main",
         "web",
+        false,
+        false,
       ]);
       expect(entries).toHaveLength(2);
       const [document, transaction] = entries;
@@ -382,25 +392,16 @@ it.each<[Record<string, string>, string]>([
       expect((await f.rest()).status).toBe(200);
       expect((await f.gql()).errors).toBeUndefined();
       expect((await f.mcp()).isError).not.toBe(true);
-      const writes = f.write.mock.calls.filter(
-        (call) => (call as unknown[])[6] !== true,
-      );
-      expect(writes).toHaveLength(3);
-      for (let call = 0; call < 3; call += 1) {
-        const [, , stored] = f.createFile.mock.calls[call] as unknown as [
-          string,
-          string,
-          { path: string; message: string },
-        ];
+      const commits = commitsOf(f.write);
+      expect(commits).toHaveLength(3);
+      for (const {
+        entries: [document],
+        attachments: [stored],
+      } of commits) {
         const folder = routing.receipt_base_folder ?? "documents";
         expect(stored.path).toMatch(
           new RegExp(`^${folder}/2026-09-01-caf-fixture-[^./]+\\.pdf$`),
         );
-        expect(stored.message).toBe(`docs: add receipt ${stored.path}`);
-        const [document] = (writes[call] as unknown[])[3] as {
-          type: string;
-          entry: { filename: string };
-        }[];
         expect(document.type).toBe("document");
         expect(document.entry.filename).toBe(
           prefix + stored.path.slice(folder.length + 1),
@@ -440,25 +441,15 @@ describe("receipt_base_folder written with ./ or a trailing /", () => {
         expect((await f.rest()).status).toBe(200);
         expect((await f.gql()).errors).toBeUndefined();
         expect((await f.mcp()).isError).not.toBe(true);
-        const writes = f.write.mock.calls.filter(
-          (call) => (call as unknown[])[6] !== true,
-        );
-        expect(f.createFile).toHaveBeenCalledTimes(3);
-        expect(writes).toHaveLength(3);
-        for (let call = 0; call < 3; call += 1) {
-          const [, , stored] = f.createFile.mock.calls[call] as unknown as [
-            string,
-            string,
-            { path: string; message: string },
-          ];
+        const commits = commitsOf(f.write);
+        expect(commits).toHaveLength(3);
+        for (const {
+          entries: [document],
+          attachments: [stored],
+        } of commits) {
           expect(stored.path).toMatch(
             new RegExp(`^${folder}2026-09-01-caf-fixture-[^./]+\\.pdf$`),
           );
-          expect(stored.message).toBe(`docs: add receipt ${stored.path}`);
-          const [document] = (writes[call] as unknown[])[3] as {
-            type: string;
-            entry: { filename: string };
-          }[];
           expect(document.type).toBe("document");
           expect(document.entry.filename).toBe(
             documentPrefix + stored.path.slice(folder.length),
@@ -792,7 +783,7 @@ it("stores nothing in git when the entry is refused", async () => {
   }
 });
 
-it("takes a stored receipt back out when the final write is refused", async () => {
+it("stores no receipt when the final write is refused", async () => {
   const f = await fixture();
   f.state.bcio = { receipt_storage: "git" };
   f.write.mockImplementation(async (...args: unknown[]) => {
@@ -801,16 +792,11 @@ it("takes a stored receipt back out when the final write is refused", async () =
   });
   try {
     expect((await f.rest()).status).toBe(500);
-    const [, , stored] = f.createFile.mock.calls[0] as unknown as [
-      string,
-      string,
-      { path: string },
-    ];
-    expect(f.deleteFile).toHaveBeenCalledWith("alice", "main", {
-      path: stored.path,
-      sha: "sha-receipt",
-      message: `docs: remove receipt ${stored.path}; its entry was refused`,
-    });
+    // The receipt was only ever part of the refused commit, so there is no
+    // stored copy to take back out (w31-routine/430).
+    expect(commitsOf(f.write)[0].attachments).toHaveLength(1);
+    expect(f.createFile).not.toHaveBeenCalled();
+    expect(f.deleteFile).not.toHaveBeenCalled();
     // Kept for a retry (w31-routine/432).
     expect(f.deleteTemp).not.toHaveBeenCalled();
   } finally {
@@ -1316,8 +1302,8 @@ describe("git storage consumes the temporary upload", () => {
             },
           });
         }
-        // One receipt file and one entries commit, from the first insert.
-        expect(f.createFile).toHaveBeenCalledTimes(1);
+        // One commit of the receipt and its entries, from the first insert.
+        expect(f.createFile).not.toHaveBeenCalled();
         expect(f.committedWrites()).toHaveLength(1);
         expect(f.deleteTemp).toHaveBeenCalledTimes(1);
       } finally {
@@ -1360,12 +1346,13 @@ describe("git storage consumes the temporary upload", () => {
           ok: false,
           error: { code: "VALIDATION_FAILED" },
         });
-        expect(f.deleteFile).toHaveBeenCalledTimes(1);
+        // The refused commit held the receipt, so nothing needs removing.
+        expect(f.deleteFile).not.toHaveBeenCalled();
         expect(f.deleteTemp).not.toHaveBeenCalled();
         expect(f.uploads.has(receiptObjectKey)).toBe(true);
 
         expect(await insertVia(f, surface)).toMatchObject({ ok: true });
-        expect(f.createFile).toHaveBeenCalledTimes(2);
+        expect(f.createFile).not.toHaveBeenCalled();
         expect(f.committedWrites()).toHaveLength(2);
         expect(f.deleteTemp).toHaveBeenCalledTimes(1);
         expect(f.uploads.has(receiptObjectKey)).toBe(false);
@@ -1395,7 +1382,7 @@ describe("git storage consumes the temporary upload", () => {
         expect(f.uploads.has(receiptObjectKey)).toBe(false);
 
         expect(await insertVia(f, surface, "rcpt-git")).toEqual(inserted);
-        expect(f.createFile).toHaveBeenCalledTimes(1);
+        expect(f.createFile).not.toHaveBeenCalled();
         expect(f.committedWrites()).toHaveLength(1);
         expect(f.deleteTemp).toHaveBeenCalledTimes(1);
       } finally {

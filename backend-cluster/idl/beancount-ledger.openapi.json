@@ -10239,6 +10239,21 @@
             ],
             "title": "Dryrun",
             "description": "Run every check — balance, tokens, bean-check, the directive limit — and commit nothing."
+          },
+          "attachments": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/BulkEntriesAttachment"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attachments",
+            "description": "New files created in the entries' own commit, such as the receipt a document entry names: the check counts each as present, and a refused write stores none."
           }
         },
         "type": "object",
@@ -16345,6 +16360,27 @@
         ],
         "title": "BulkEntriesPreviewFile",
         "description": "Per-file preview of a bulk-entries dry run."
+      },
+      "BulkEntriesAttachment": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path",
+            "description": "Repository path of the new file; it must not exist yet or be a file the entries are written to"
+          },
+          "content": {
+            "type": "string",
+            "title": "Content",
+            "description": "The file's bytes, base64-encoded"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path",
+          "content"
+        ],
+        "title": "BulkEntriesAttachment",
+        "description": "A file a bulk-entries write creates in the same commit as its entries."
       },
       "SourceSlicePreviewFile": {
         "properties": {

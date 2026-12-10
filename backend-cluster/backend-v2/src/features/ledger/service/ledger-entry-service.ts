@@ -4,6 +4,7 @@ import {
 } from "@/features/ledger/utils/entry-write-idempotency";
 import { retryLostEntryWriteRace } from "@/features/ledger/utils/entry-write-race";
 import {
+  type BulkEntriesAttachment,
   EntryAddBulkEntriesRequest,
   Transaction,
   Commodity,
@@ -483,8 +484,17 @@ export interface ILedgerEntryWriter {
      * errors with `valid: false` instead of refusing (w23-routine/219), while internal
      * pre-write guards pass `{ refuseOnError: true }` so invalid entries throw
      * before any file creation, S3 promotion, or Git receipt commit.
+     *
+     * `attachments` are new files the entries' own commit creates, such as
+     * the receipt a `document` entry names: the check counts each as present,
+     * one revert of the commit removes it with the entries, and a refused
+     * write stores none (w31-routine/430). A commit reports their paths after
+     * the entry files.
      */
-    options?: { refuseOnError?: boolean },
+    options?: {
+      refuseOnError?: boolean;
+      attachments?: BulkEntriesAttachment[];
+    },
   ): Promise<AddBulkEntriesResult>;
 }
 
@@ -636,9 +646,13 @@ class FavaLedgerEntryWriter implements ILedgerEntryWriter {
     platform: "web" | "mobile",
     allowInvalid = false,
     dryRun = false,
-    options?: { refuseOnError?: boolean },
+    options?: {
+      refuseOnError?: boolean;
+      attachments?: BulkEntriesAttachment[];
+    },
   ): Promise<AddBulkEntriesResult> {
     const refuseOnError = options?.refuseOnError === true;
+    const attachments = options?.attachments ?? [];
     // Nested twins fold here, before any validation or build reads them.
     const inputs = normalizeEntryKeyTwins(rawInputs);
     const ledgerId = `${ledgerOwner}/${ledgerName}`;
@@ -842,7 +856,7 @@ class FavaLedgerEntryWriter implements ILedgerEntryWriter {
         platform,
         allowInvalid,
         true,
-        { refuseOnError: true },
+        { refuseOnError: true, attachments },
       );
       for (const filename of missing) {
         await this.createFile(favaApiClient, ledgerOwner, ledgerName, filename);
@@ -857,7 +871,7 @@ class FavaLedgerEntryWriter implements ILedgerEntryWriter {
       platform,
       allowInvalid,
       dryRun,
-      { refuseOnError },
+      { refuseOnError, attachments },
     );
     const { entryHashes, includedFiles, preview, commit } = written;
     const validation = withBudgetIssues(written.validation, budgetIssues);
@@ -876,7 +890,9 @@ class FavaLedgerEntryWriter implements ILedgerEntryWriter {
         ? `Would add ${inputs.length} ${noun} successfully${included}`
         : `Added ${inputs.length} ${noun} successfully${included}`,
       // Nothing landed on a dry run; the preview carries where it would.
-      files: dryRun ? [] : distinctFiles,
+      files: dryRun
+        ? []
+        : [...distinctFiles, ...attachments.map(({ path }) => path)],
       entryHashes,
       ...(includedFiles.length > 0 && { includedFiles }),
       ...(commit && { commit }),
@@ -1119,7 +1135,10 @@ class FavaLedgerEntryWriter implements ILedgerEntryWriter {
     platform: "web" | "mobile" = "web",
     allowInvalid = false,
     dryRun = false,
-    options?: { refuseOnError?: boolean },
+    options?: {
+      refuseOnError?: boolean;
+      attachments?: BulkEntriesAttachment[];
+    },
   ): Promise<{
     entryHashes: string[];
     includedFiles: string[];
@@ -1141,6 +1160,10 @@ class FavaLedgerEntryWriter implements ILedgerEntryWriter {
           // refused before any file or receipt is written.
           allowInvalid: allowInvalid || previewing,
           ...(dryRun && { dryRun }),
+          ...(options?.attachments &&
+            options.attachments.length > 0 && {
+              attachments: options.attachments,
+            }),
         },
         directiveLimitExemptParams(platform),
       ),

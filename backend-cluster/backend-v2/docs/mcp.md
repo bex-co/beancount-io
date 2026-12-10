@@ -2971,8 +2971,11 @@ Optional `requestId` makes a retry promote the receipt and post the entry
 once (see [Retry-safe entry writes](#retry-safe-entry-writes-requestid)).
 The ledger's `receipt_storage` beancountio-option decides the strategy: S3
 storage promotes the object and writes one transaction with a receipt URL in
-its metadata; git storage commits the receipt bytes into the repository and
-writes a link-tagged document plus transaction pair. The receipt is stored at
+its metadata; git storage commits the receipt bytes into the repository in
+the same commit as a link-tagged document plus transaction pair
+(w31-routine/430). So `revertCommit` on the `commit` the insert answers takes
+out the entries and, under git storage, the receipt file together, and a
+refused write stores no receipt. The receipt is stored at
 `<receipt_base_folder>/<date>-<payee>-<id><ext>` (`documents/` by default).
 The folder is a path from the ledger root, read like a routing option's file,
 so `./receipts` and `receipts/` both store in `receipts/`. One that leads
@@ -2983,8 +2986,12 @@ refused as `BAD_USER_INPUT` naming the option, before anything is stored
 way Beancount resolves it, so a document routed to `books/docs.bean` reads
 `../documents/…`. Requires write capability
 with current content and asset write access; unowned temporary keys are
-concealed as not found. The result is `{success}`. No preview; a failed entry
-write keeps the temporary upload for retry. Once the entries commit, either
+concealed as not found. The result carries a `summary`, `success`, `commit`,
+`entryHashes` (under git storage the document's, then the transaction's),
+the bean-check `validation`, and `wrote`: the entry file and, under git
+storage, the receipt's path. REST and GraphQL answer `success`, `commit` and
+`entryHashes`. No preview; a failed entry write keeps the temporary upload
+for retry. Once the entries commit, either
 storage deletes the upload, so a repeat with its key answers `NOT_FOUND`
 "Temporary asset not found"; a `requestId` retry returns the first result
 instead (w31-routine/432).

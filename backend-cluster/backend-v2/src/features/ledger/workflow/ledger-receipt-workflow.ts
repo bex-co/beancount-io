@@ -10,16 +10,8 @@ import { assertTempAssetKey } from "@/features/s3/temp-asset-key";
 import { parseLedgerId } from "@/shared/str";
 import { nanoidBase58 } from "@/shared/nanoid-base58";
 import { fetchAssetAsBase64 } from "@/shared/fetch-asset-base64";
-import {
-  type BcioOptionsPublic,
-  type FavaApiClient,
-  unwrapFavaResponse,
-} from "@/foundation/fava";
-import {
-  InternalServerError,
-  NotFoundError,
-  withoutAllowInvalidOffer,
-} from "@/shared/errors";
+import { type BcioOptionsPublic, unwrapFavaResponse } from "@/foundation/fava";
+import { NotFoundError, withoutAllowInvalidOffer } from "@/shared/errors";
 import { logger } from "@/shared/logger";
 import type { IFavaClientFactory } from "@/foundation/clients/fava-client-factory";
 import type { IAssetStorageService } from "@/features/s3/service/asset-storage-service";
@@ -56,8 +48,9 @@ export type InsertReceiptInput = {
 export type InsertReceiptResult = {
   success: boolean;
   /**
-   * Files the committed entries landed in, for MCP's `wrote` (the bulk
-   * route reports files, not lines). Absent when unresolvable (w23-routine/083).
+   * Files the commit wrote, for MCP's `wrote` (the bulk route reports files,
+   * not lines): the entry files, then under git storage the receipt
+   * (w31-routine/430). Absent when unresolvable (w23-routine/083).
    */
   files?: string[];
   /**
@@ -66,7 +59,11 @@ export type InsertReceiptResult = {
    * Absent when unresolvable (w23-routine/083).
    */
   entryHashes?: string[];
-  /** The sha of the commit that wrote the entries (w23-routine/m42). */
+  /**
+   * The sha of the commit that wrote the entries (w23-routine/m42) and, under
+   * git storage, the receipt, so reverting it undoes the whole insert
+   * (w31-routine/430).
+   */
   commit?: string;
 };
 
@@ -223,7 +220,6 @@ export class LedgerReceiptWorkflow implements ILedgerReceiptWorkflow {
         input,
         identity,
         bcioData,
-        favaApiClient,
       });
     }
     return this.s3Strategy({ ledgerId, receiptObjectKey, input, identity });
@@ -235,16 +231,8 @@ export class LedgerReceiptWorkflow implements ILedgerReceiptWorkflow {
     input: InsertReceiptInput;
     identity: Identity;
     bcioData: BcioOptionsPublic;
-    favaApiClient: FavaApiClient;
   }): Promise<InsertReceiptResult> {
-    const {
-      ledgerId,
-      receiptObjectKey,
-      input,
-      identity,
-      bcioData,
-      favaApiClient,
-    } = params;
+    const { ledgerId, receiptObjectKey, input, identity, bcioData } = params;
     const { ledgerOwner, ledgerName } = parseLedgerId(ledgerId);
     // A folder the ledger can't store the receipt in is refused before
     // anything is checked or stored (w31-routine/153).
@@ -253,10 +241,10 @@ export class LedgerReceiptWorkflow implements ILedgerReceiptWorkflow {
     const linkId = nanoidBase58(8);
     const linkTag = `rcpt_${linkId}`;
     const transaction = receiptTransaction(input, { links: [linkTag] });
-    // Checked before the receipt is stored: a refused entry — unbalanced, an
-    // unknown account — used to leave the stored receipt behind, one more
-    // with every retry (w23-routine/058, w31-routine/092). Its document directive can only be
-    // checked once the file exists.
+    // Checked before the receipt is downloaded, so a refused entry —
+    // unbalanced, an unknown account — is refused as under S3 storage, ahead
+    // of a missing upload (w23-routine/058, w31-routine/092). The document
+    // directive is checked with the commit that stores its file.
     await this.ledgerEntryWriter.writeBulkEntries(
       identity.userId,
       ledgerOwner,
@@ -297,74 +285,33 @@ export class LedgerReceiptWorkflow implements ILedgerReceiptWorkflow {
         ),
     );
 
-    const stored = await unwrapFavaResponse(
-      favaApiClient.ledgers.createLedgerFile(ledgerOwner, ledgerName, {
-        path: receiptPath,
-        content: fileBase64,
-        message: `docs: add receipt ${receiptPath}`,
-      }),
-      "store receipt in ledger repository",
-      () => {
-        moduleLogger.error("Failed to store receipt in ledger repository", {
-          ledgerOwner,
-          ledgerName,
-          receiptPath,
-        });
-        return new InternalServerError(
-          "Failed to store receipt in ledger repository",
-        );
-      },
-    );
-
+    // The receipt rides in the entries' commit. Stored in a commit of its
+    // own, it outlived an undo of the commit this answers, with nothing
+    // naming it (w31-routine/430); now that one commit is the whole insert,
+    // and a refusal — the document directive, a lost race — stores nothing.
     // Receipts don't get mobile directive-limit bypass treatment yet — no
     // caller of this workflow threads a platform through today.
-    let committed: {
-      files?: string[];
-      entryHashes?: string[];
-      commit?: string;
-    };
-    try {
-      committed = await this.ledgerEntryWriter.writeBulkEntries(
-        identity.userId,
-        ledgerOwner,
-        ledgerName,
-        [
-          {
-            type: "document",
-            entry: {
-              date: input.date,
-              account: input.documentAccount,
-              filename: documentPathFrom(documentFile, receiptPath),
-              links: [linkTag],
-            },
+    const committed = await this.ledgerEntryWriter.writeBulkEntries(
+      identity.userId,
+      ledgerOwner,
+      ledgerName,
+      [
+        {
+          type: "document",
+          entry: {
+            date: input.date,
+            account: input.documentAccount,
+            filename: documentPathFrom(documentFile, receiptPath),
+            links: [linkTag],
           },
-          transaction,
-        ],
-        "web",
-      );
-    } catch (error) {
-      // Refused after all (the document directive, a lost race): take the
-      // stored receipt back out rather than leave it unreferenced.
-      await unwrapFavaResponse(
-        favaApiClient.ledgers.deleteLedgerFile(ledgerOwner, ledgerName, {
-          path: receiptPath,
-          sha: stored.sha,
-          message: `docs: remove receipt ${receiptPath}; its entry was refused`,
-        }),
-        "remove an unreferenced receipt",
-      ).catch((cleanupError: unknown) => {
-        moduleLogger.warn(
-          "Failed to remove a receipt whose entry was refused",
-          {
-            ledgerOwner,
-            ledgerName,
-            receiptPath,
-            error: cleanupError,
-          },
-        );
-      });
-      throw error;
-    }
+        },
+        transaction,
+      ],
+      "web",
+      false,
+      false,
+      { attachments: [{ path: receiptPath, content: fileBase64 }] },
+    );
 
     // Consumed like S3 storage's: left in place, the same key stored a second
     // copy and booked the transaction again (w31-routine/432).

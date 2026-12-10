@@ -365,6 +365,25 @@ describe("checkProjectedErrors", () => {
         "main.bean:4 E8001 Document file not found: ref.txt",
       ]);
     });
+
+    // w31-routine/430: a receipt the entries' own commit creates is no ledger
+    // text, so it is named by path alone, and its bytes are never parsed.
+    it("finds a file the write adds without text, parsing none of it", async () => {
+      committed({ "main.bean": MAIN }, { [STATEMENT]: "statement\n" });
+      const errors = await service().checkProjectedErrors({
+        ledgerId: "alice/main",
+        userId: "user-1",
+        overlays: [write("main.bean", DOCUMENTS)],
+        addedFiles: ["ref.txt", "ref.txt"],
+      });
+      expect(errors).toEqual([]);
+      expect(parseMock.mock.calls[0]?.[2].repoPaths).toEqual([
+        "main.bean",
+        STATEMENT,
+        "ref.txt",
+      ]);
+      expect(Object.keys(parseMock.mock.calls[0]?.[0])).toEqual(["main.bean"]);
+    });
   });
 
   // w1/221: the load overlaid feeds for committed includes only, so a write

@@ -153,6 +153,12 @@ interface ILedgerDataService {
        * append must not be refused by a preview limit.
        */
       enforceInputLimits?: boolean;
+      /**
+       * Files the write creates that are not ledger text, such as a receipt
+       * the same commit stores: they exist in the tree the commit leaves, so
+       * a `document` naming one is not reported missing (w31-routine/430).
+       */
+      addedFiles?: readonly string[];
     },
   ): Promise<BeancountErrorPublic[]>;
 
@@ -552,6 +558,7 @@ export class LedgerDataService implements ILedgerDataService {
     params: BaseParams & {
       overlays: ProjectedFileOverlay[];
       enforceInputLimits?: boolean;
+      addedFiles?: readonly string[];
     },
   ): Promise<BeancountErrorPublic[]> {
     const { projected, entryPoint, repoPaths } =
@@ -610,12 +617,14 @@ export class LedgerDataService implements ILedgerDataService {
 
   /**
    * The repository's file map with `overlays` applied (`null` deletes), and
-   * the paths of the tree the commit would leave (`repoPaths`).
+   * the paths of the tree the commit would leave (`repoPaths`), `addedFiles`
+   * included.
    */
   private async projectFileMap(
     params: BaseParams & {
       overlays: ProjectedFileOverlay[];
       enforceInputLimits?: boolean;
+      addedFiles?: readonly string[];
     },
   ): Promise<{
     projected: Record<string, string>;
@@ -687,7 +696,11 @@ export class LedgerDataService implements ILedgerDataService {
     const committed = new Set(repoPaths);
     const projectedPaths = [
       ...repoPaths.filter((path) => !deleted.has(path)),
-      ...[...written].filter((path) => !committed.has(path)),
+      ...new Set(
+        [...written, ...(params.addedFiles ?? [])].filter(
+          (path) => !committed.has(path),
+        ),
+      ),
     ];
     if (!Object.hasOwn(projected, entryPoint)) {
       return { projected, entryPoint, repoPaths: projectedPaths };

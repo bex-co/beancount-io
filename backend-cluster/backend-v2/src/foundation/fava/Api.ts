@@ -1240,6 +1240,11 @@ export interface EntryAddBulkEntriesRequest {
    * Run every check — balance, tokens, bean-check, the directive limit — and commit nothing.
    */
   dryRun?: boolean | null;
+  /**
+   * Attachments
+   * New files created in the entries' own commit, such as the receipt a document entry names: the check counts each as present, and a refused write stores none.
+   */
+  attachments?: BulkEntriesAttachment[] | null;
 }
 
 /**
@@ -4080,6 +4085,23 @@ export interface BulkEntriesPreviewFile {
    * Entry text that would append to the file
    */
   text: string;
+}
+
+/**
+ * BulkEntriesAttachment
+ * A file a bulk-entries write creates in the same commit as its entries.
+ */
+export interface BulkEntriesAttachment {
+  /**
+   * Path
+   * Repository path of the new file; it must not exist yet or be a file the entries are written to
+   */
+  path: string;
+  /**
+   * Content
+   * The file's bytes, base64-encoded
+   */
+  content: string;
 }
 
 /**

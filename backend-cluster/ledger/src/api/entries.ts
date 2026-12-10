@@ -34,7 +34,11 @@ import {
 import { NotFoundDetailError } from "@/server/py-errors";
 import { changeExistingFiles } from "./files";
 import type { ContentsResponse } from "@/features/gitea/client/gitea-api";
-import { assertSafeRepoPath, toSafeRepoUrlPath } from "@/shared/safe-repo-path";
+import {
+  assertPortableRepoPath,
+  assertSafeRepoPath,
+  toSafeRepoUrlPath,
+} from "@/shared/safe-repo-path";
 import { addEntriesCommitMessage } from "@/features/ledger/utils/commit-message";
 import {
   assertEntryTokens,
@@ -198,6 +202,57 @@ interface BulkEntryWire {
   filename?: string | null;
 }
 
+/** A file the bulk write creates beside its entries: a path and base64 bytes. */
+interface BulkAttachment {
+  path: string;
+  content: string;
+}
+
+/**
+ * The files to create in the entries' own commit, such as the receipt their
+ * `document` names. Stored in a commit of its own, the receipt outlived an
+ * undo of the entries' commit, unreferenced (w31-routine/430). Each path is a
+ * new file's, so it must work on every checkout, as a created file's does
+ * (w23-routine/054), and may not be a file the entries are written to.
+ */
+function readAttachments(
+  raw: unknown,
+  entryFiles: ReadonlySet<string>,
+): BulkAttachment[] {
+  if (raw === undefined || raw === null) return [];
+  if (!Array.isArray(raw)) {
+    throw new BadUserInputError(
+      "attachments must be a list of paths and base64 contents",
+      "attachments",
+    );
+  }
+  const seen = new Set<string>();
+  return raw.map((attachment: unknown, index) => {
+    const field = `attachments[${index}]`;
+    const { path, content } = (attachment ?? {}) as Record<string, unknown>;
+    assertPortableRepoPath(path, `${field}.path`);
+    if (typeof content !== "string") {
+      throw new BadUserInputError(
+        `${field}.content must be base64 text`,
+        `${field}.content`,
+      );
+    }
+    const taken = seen.has(path as string)
+      ? "another attachment's path"
+      : entryFiles.has(path as string)
+        ? "a file the entries are written to"
+        : undefined;
+    if (taken) {
+      throw new BadUserInputError(
+        `${field}.path ${JSON.stringify(path)} is ${taken}`,
+        `${field}.path`,
+      );
+    }
+    seen.add(path as string);
+    return { path: path as string, content };
+  });
+}
+
 function toEngineInput(row: BulkEntryWire): LedgerEntryInput {
   if (row.type === "note") {
     const { comment, ...rest } = row.item as { comment?: string };
@@ -331,6 +386,8 @@ export function setEntriesHandler(router: Router): void {
         allowInvalid?: boolean | null;
         /** Run every check, commit nothing (w23-routine/058). */
         dryRun?: boolean | null;
+        /** Files created in the entries' commit (w31-routine/430). */
+        attachments?: unknown;
       };
       const defaultFilename = body.filename || "main.bean";
       const allowInvalid = body.allowInvalid === true;
@@ -347,6 +404,10 @@ export function setEntriesHandler(router: Router): void {
       assertCostPriceCurrencies(rows);
       assertEntryTokens(rows);
       assertNoControlCharacters(rows);
+      const attachments = readAttachments(
+        body.attachments,
+        new Set(rows.map((row) => row.filename || defaultFilename)),
+      );
 
       const client = giteaClientForRequest(ctx);
 
@@ -580,6 +641,8 @@ export function setEntriesHandler(router: Router): void {
         userId: undefined,
         overlays: updates,
         enforceInputLimits: false,
+        // A `document` naming an attachment finds it, as the commit's tree will.
+        addedFiles: attachments.map(({ path }) => path),
       });
       const projection = await projectNewLedgerErrors(after, () =>
         data.getErrors({ ledgerId, userId: undefined }),
@@ -596,11 +659,15 @@ export function setEntriesHandler(router: Router): void {
           await assertEntriesAreRead(data, ledgerId, updates, ranges);
         }
       }
+      // An attachment counts as a created file does: only a `.bean` one adds
+      // directives.
       await checkDirectiveLimitForFileChanges(
         client,
         owner,
         repoName,
-        Object.fromEntries(updates.map((u) => [u.path, u.content])),
+        Object.fromEntries(
+          [...updates, ...attachments].map((u) => [u.path, u.content]),
+        ),
         { exempt: directiveLimitExempt(ctx) },
       );
       // A caller that has to do something irreversible first — store a
@@ -621,25 +688,39 @@ export function setEntriesHandler(router: Router): void {
       // the classifier may not know: settle it from the files' content, so
       // the loser reads as 409 CONFLICT (re-read and retry), never as an
       // outage, and a commit that landed is never reported as failed (w23-routine/072).
+      const message = addEntriesCommitMessage(
+        rows.length,
+        [...byFile.values()].flatMap((written) =>
+          written.map(({ text }) => text),
+        ),
+      );
+      // The attachments are created in the entries' commit, so one revert
+      // undoes both, and a refused or failed write stores neither
+      // (w31-routine/430).
       const { commit } = await changeExistingFiles(
         client,
         owner,
         repoName,
         {
           files: [],
-          message: addEntriesCommitMessage(
-            rows.length,
-            [...byFile.values()].flatMap((written) =>
-              written.map(({ text }) => text),
-            ),
-          ),
+          message:
+            attachments.length > 0
+              ? `${message} with ${attachments.map(({ path }) => path).join(", ")}`
+              : message,
         },
-        updates.map((u) => ({
-          operation: "update" as const,
-          path: u.path,
-          content: u.content,
-          sha: u.sha,
-        })),
+        [
+          ...updates.map((u) => ({
+            operation: "update" as const,
+            path: u.path,
+            content: u.content,
+            sha: u.sha,
+          })),
+          ...attachments.map(({ path, content }) => ({
+            operation: "create" as const,
+            path,
+            content,
+          })),
+        ],
       );
       ctx.body = successResponse({
         entry_hashes: await writtenEntryHashes(
