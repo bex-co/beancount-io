@@ -1364,6 +1364,43 @@ describe("LedgerLegacyResolver", () => {
         }),
       );
     });
+
+    it("should drop explicit null query parameters instead of forwarding them", async () => {
+      mockFavaApiClient.ledgers.listLedgers.mockResolvedValue(mockLedgersList);
+      mockFavaApiClient.legacy.getLegacyJournal.mockResolvedValue({
+        data: { success: true, data: [] },
+      });
+
+      // GraphQL nullable args arrive as null when a client names them
+      // explicitly. The generated ledger client drops only undefined from
+      // the query string, so a forwarded null reaches the ledger as the
+      // literal string "null" — read back as a search filter, an account
+      // filter, or an unknown sort — instead of as an omitted argument.
+      await queryResolver.journalEntries(
+        {
+          first: null,
+          after: null,
+          last: null,
+          before: null,
+          detailed: null,
+          searchQuery: null,
+          accountFilter: null,
+          amountMin: null,
+          amountMax: null,
+          entryTypes: null,
+          sortBy: null,
+          sortOrder: null,
+          groupBy: null,
+        } as any,
+        mockContext as IContext,
+      );
+
+      expect(mockFavaApiClient.legacy.getLegacyJournal).toHaveBeenCalledWith(
+        "testuser",
+        "test-ledger",
+        {},
+      );
+    });
   });
   /**
    * The legacy family is the one place the pin cannot be enforced from the

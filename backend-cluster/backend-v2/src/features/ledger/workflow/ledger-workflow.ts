@@ -705,7 +705,12 @@ export class LedgerWorkflow implements ILedgerWorkflow {
       ledgerId,
       userId,
     );
-    const query = {
+    // GraphQL nullable args arrive as null when a client names them
+    // explicitly. The generated ledger client drops only undefined from the
+    // query string, so a null would reach the ledger as the literal string
+    // "null". Drop nullish values here, as searchLedgers does, so an explicit
+    // null reads as an omitted argument.
+    const query = filterNullish({
       first: args.first,
       after: args.after,
       last: args.last,
@@ -719,7 +724,7 @@ export class LedgerWorkflow implements ILedgerWorkflow {
       sort_by: args.sortBy,
       sort_order: args.sortOrder,
       group_by: args.groupBy,
-    };
+    });
 
     const resp = await favaApiClient.legacy.getLegacyJournal(
       ledgerOwner,
