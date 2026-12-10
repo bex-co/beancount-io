@@ -135,6 +135,7 @@ const CURRENT_OPERATIONS = [
   "LeaveLedger",
   "LedgerAccountCloseDates",
   "LedgerDirectory",
+  "LedgerFiscalYearEnd",
   "LedgerManagedPrices",
   "ledgerMeta",
   "LedgerPrices",
