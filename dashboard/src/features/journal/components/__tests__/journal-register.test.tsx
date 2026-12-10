@@ -712,6 +712,46 @@ describe.each(LAYOUTS)("an account's journal (%s)", (layout) => {
 });
 
 describe("an account's compact lines", () => {
+  it.each([true, false])(
+    "gives large figures room to wrap inside the amount column (register: %s)",
+    async (register) => {
+      const amount = "1500000000.00";
+      await renderRegister(
+        "lines",
+        [
+          {
+            directive: {
+              ...paycheck,
+              postings: [
+                { account, units: { number: amount, currency: "IDR" } },
+                {
+                  account: "Income:Contract",
+                  units: { number: "-" + amount, currency: "IDR" },
+                },
+              ],
+            },
+            change: { IDR: amount },
+            balance: { IDR: amount },
+          },
+        ],
+        { registerAccount: register ? account : null },
+      );
+
+      const row = rowOf("Synthetic Employer");
+      const figures = within(row)
+        .getAllByRole("cell")
+        .at(-1)!.firstElementChild!;
+      // jsdom has no layout. The browser check measures where these figures
+      // wrap when their column no longer fits them side by side (w5/1623).
+      expect(figures).toHaveClass("sm:flex-wrap");
+      expect(figures.firstElementChild).toHaveClass("max-w-full");
+      if (register) {
+        expect(figures.children[1]).toHaveClass("sm:min-w-36", "max-w-full");
+      }
+      expect(figures).toHaveTextContent("+1,500,000,000.00 IDR");
+    },
+  );
+
   it("names the balance beside the amount in the heading", async () => {
     await renderRegister("lines", [
       {

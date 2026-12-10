@@ -573,10 +573,10 @@ function LineRows({
         )}
         {(hasStatementColumns || register) && (
           <td className="py-2 pe-2 align-top text-[15px] leading-5 sm:text-sm pointer-coarse:py-2.5 pointer-coarse:text-base pointer-coarse:leading-6">
-            {/* The amount, and the entry's postings beside it: under it on a
-              phone, so the entry's own words get the width. */}
-            <div className="flex flex-col items-end gap-0.5 sm:flex-row sm:items-start sm:justify-end sm:gap-2">
-              <div className="text-end sm:whitespace-nowrap">
+            {/* Keep ordinary figures beside their balance and postings.
+                Wrap wider figures inside the cell (w5/1623). */}
+            <div className="flex flex-col items-end gap-0.5 sm:flex-row sm:flex-wrap sm:items-start sm:justify-end sm:gap-2 sm:[&_bdi]:whitespace-normal sm:[&_bdi]:[overflow-wrap:anywhere]">
+              <div className="min-w-0 max-w-full text-end sm:w-max">
                 {register && !balance ? (
                   // On an account's journal: what the entry did there.
                   <RegisterChange
@@ -608,7 +608,7 @@ function LineRows({
               {register && (
                 // Where the account then stood: its own place beside the
                 // amount, and under it on a phone, named there.
-                <div className="text-end max-sm:text-xs max-sm:text-muted-foreground max-sm:empty:hidden sm:w-36 sm:whitespace-nowrap">
+                <div className="max-w-full text-end max-sm:text-xs max-sm:text-muted-foreground max-sm:empty:hidden sm:w-max sm:min-w-36">
                   <RegisterBalance
                     item={item}
                     register={register}
@@ -618,7 +618,7 @@ function LineRows({
                 </div>
               )}
               {transaction ? (
-                <div className="flex justify-end sm:w-14">
+                <div className="flex justify-end sm:w-14 sm:shrink-0">
                   <JournalPostingToggle
                     directive={transaction}
                     entry={entryLabel}
@@ -634,7 +634,10 @@ function LineRows({
                   />
                 </div>
               ) : (
-                <span aria-hidden="true" className="hidden sm:block sm:w-14" />
+                <span
+                  aria-hidden="true"
+                  className="hidden sm:block sm:w-14 sm:shrink-0"
+                />
               )}
             </div>
           </td>
