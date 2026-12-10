@@ -189,6 +189,12 @@ describe("DateSectionHeader live font-scale remeasurement", () => {
     {
       "react-native": reactNative,
       "@/common/hooks": themeHooks,
+      // Width tokens for its "does the total fit beside the date" check.
+      "@/common/theme": partial({
+        fontSizes: { sm: 13 },
+        gutter: 16,
+        space: { md: 12 },
+      }),
       "@/common/theme/dynamic-type": dynamicType,
       "@/components/amount-text": { AmountText: "AmountText" },
     },
