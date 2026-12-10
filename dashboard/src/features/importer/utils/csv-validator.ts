@@ -834,15 +834,19 @@ const aliases = (field: ImportColumnField, rank: number, names: string[]) =>
  * use, in all 15 languages, and the names common banks in those languages
  * export (w5/1561); the CLI reads English names only. When two columns could
  * fill one field the lower rank wins, so a card export's `Transaction Date`
- * beats its `Post Date`, `Description` beats `Memo` and `Verwendungszweck`
- * beats `Buchungstext`; two of the same rank stay ambiguous. Balance columns
- * (`Saldo`, `残高`) are named nowhere here, so they are ignored like
- * `Balance`.
+ * or `Trans. Date` beats its `Post Date`, `Description` beats `Memo` and
+ * `Verwendungszweck` beats `Buchungstext`; two of the same rank stay
+ * ambiguous. Balance columns (`Saldo`, `残高`) are named nowhere here, so
+ * they are ignored like `Balance`.
  */
 const HEADER_ALIASES = new Map<string, HeaderAlias>([
   ...aliases("date", 0, [
     "date",
     "transaction date",
+    // Card exports abbreviate the purchase date (Discover's `Trans. Date`).
+    "trans. date",
+    "trans date",
+    "txn date",
     // The upload hint's and Preview's names.
     "datum",
     "fecha",

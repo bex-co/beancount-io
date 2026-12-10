@@ -538,6 +538,26 @@ describe("csv-validator", () => {
       ).toBe(false);
     });
 
+    it("takes a card export's Trans. Date over its Post Date (w1/542)", () => {
+      // Discover's layout: without the short spelling, Post Date is the only
+      // date column and a 01/31 purchase books on the day it posted.
+      for (const date of ["Trans. Date", "Trans Date", "Txn Date"]) {
+        const detection = detectHeaderRow([
+          date,
+          "Post Date",
+          "Description",
+          "Amount",
+        ]);
+        expect(detection.supported, date).toBe(true);
+        expect(detection.fields, date).toEqual([
+          "date",
+          null,
+          "description",
+          "amount",
+        ]);
+      }
+    });
+
     it("should not mark a duplicated column as supported", () => {
       const detection = detectHeaderRow([
         "Date",

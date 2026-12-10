@@ -147,6 +147,7 @@ describe("bank column names (w0/m11)", () => {
     ["Date,Posting Date", "2026-08-02,2026-08-03"],
     ["Booking Date,Transaction Date", "2026-08-03,2026-08-02"],
     ["Transaction Date,Post Date", "2026-08-02,2026-08-03"],
+    ["Trans. Date,Post Date", "2026-08-02,2026-08-03"],
   ])(
     "takes Date or Transaction Date over a posting date (%s)",
     (dates, cells) => {
