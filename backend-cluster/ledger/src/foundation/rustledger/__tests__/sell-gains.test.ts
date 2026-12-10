@@ -119,14 +119,100 @@ describe("sellGainsErrors", () => {
     expect(sellGainsErrors([noPrice], files, "main.bean")).toEqual([]);
   });
 
-  it("is left alone for a ledger that renames its account roots", () => {
+  // w31-routine/439: any `name_*` option, whatever its value, skipped the
+  // check. Stock reads the proceed roots from the options map. Each answer
+  // is bean-check 3.2.3's on the same text.
+  it("checks a ledger that writes a root's default name as an option", () => {
+    for (const option of [
+      'option "name_assets" "Assets"',
+      'option "name_income" "Income"',
+    ]) {
+      expect(
+        sellGainsErrors(
+          [sale("50.00", "12.00")],
+          { "main.bean": `${option}\n${SOURCE}` },
+          "main.bean",
+        ),
+      ).toEqual([
+        expect.objectContaining({
+          message:
+            "Invalid price vs. proceeds/gains: (50.00 USD) vs. (12.00 USD); difference: (38.00 USD)",
+          line: 4,
+        }),
+      ]);
+    }
+  });
+
+  it("counts the proceeds under the roots a ledger renames, and none under its income root", () => {
+    const renamed = {
+      "main.bean": [
+        'option "name_assets" "Activos"',
+        'option "name_income" "Ingresos"',
+        'option "name_expenses" "Gastos"',
+        SOURCE.replaceAll("Assets:", "Activos:"),
+      ].join("\n"),
+    };
+    const inSpanish = (directive: DirectiveJson): DirectiveJson =>
+      JSON.parse(
+        JSON.stringify(directive)
+          .replaceAll('"Assets:', '"Activos:')
+          .replaceAll('"Income:', '"Ingresos:')
+          .replaceAll('"Expenses:', '"Gastos:'),
+      ) as DirectiveJson;
     expect(
       sellGainsErrors(
-        [sale("50.00", "12.00")],
-        { "main.bean": `option "name_assets" "Actif"\n${SOURCE}` },
+        [inSpanish(sale("50.00", "12.00"))],
+        renamed,
+        "main.bean",
+      ),
+    ).toEqual([
+      expect.objectContaining({
+        message:
+          "Invalid price vs. proceeds/gains: (50.00 USD) vs. (12.00 USD); difference: (38.00 USD)",
+        line: 6,
+      }),
+    ]);
+    // A fee under the renamed expenses root counts among the proceeds.
+    const fee = [
+      { account: "Expenses:Fees", units: { number: "1.00", currency: "USD" } },
+    ];
+    expect(
+      sellGainsErrors(
+        [inSpanish(sale("12.00", "11.00", fee))],
+        renamed,
         "main.bean",
       ),
     ).toEqual([]);
+    // Cash short of the price stays short when income makes up the rest.
+    const income = [
+      {
+        account: "Income:Proceeds",
+        units: { number: "1.00", currency: "USD" },
+      },
+    ];
+    expect(
+      sellGainsErrors(
+        [inSpanish(sale("12.00", "11.00", income))],
+        renamed,
+        "main.bean",
+      ),
+    ).toHaveLength(1);
+  });
+
+  it("counts nothing under a root the ledger's options no longer name", () => {
+    expect(
+      sellGainsErrors(
+        [sale("12.00", "12.00")],
+        { "main.bean": `option "name_assets" "Actif"\n${SOURCE}` },
+        "main.bean",
+      ),
+    ).toEqual([
+      expect.objectContaining({
+        message:
+          "Invalid price vs. proceeds/gains: (12.00 USD) vs. (); difference: (12.00 USD)",
+        line: 4,
+      }),
+    ]);
   });
 
   // Stock's sellgains reads infer_tolerances with the options: at 2.0 the

@@ -211,6 +211,7 @@ import { verifyCloseTreeDroppedCloses } from "./close-tree-dropped-closes";
 import { verifyCloseTreeDrainsAndNotes } from "./close-tree-drains-and-notes";
 import { verifySplitTotalPrices } from "./split-total-prices";
 import { verifySellGainsTolerance } from "./sell-gains-tolerance";
+import { verifySellGainsRoots } from "./sell-gains-roots";
 import { verifyStockPerUnit } from "./stock-per-unit";
 import { verifyStockLotCosts } from "./stock-lot-costs";
 import { verifyStockPrint } from "./stock-print";
@@ -13228,6 +13229,7 @@ poptag #qa-pushed
   await verifyInterpolationRounding();
   await verifySplitTotalPrices();
   await verifySellGainsTolerance();
+  await verifySellGainsRoots();
   await verifyStockPerUnit();
   await verifyStockLotCosts();
   await verifyWildcardTolerance();

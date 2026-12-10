@@ -167,16 +167,17 @@ const SCANNERS: Array<
     0,
   ],
   [
+    // A live rename leaves `Assets:Cash` under no root that counts as proceeds.
     "a renamed account root (sell-gains)",
     (separator) =>
       sellGainsErrors(
         [SALE],
         {
-          "main.bean": `; note${separator}option "name_assets" "Assets"\n${SELL_GAINS}`,
+          "main.bean": `; note${separator}option "name_assets" "Activos"\n${SELL_GAINS}`,
         },
         "main.bean",
-      ).length,
-    0,
+      ).map(({ message }) => message),
+    ["Invalid price vs. proceeds/gains: (12 USD) vs. (); difference: (12 USD)"],
   ],
   [
     "a ledger price that shadows a managed one (managed-price-overlay)",

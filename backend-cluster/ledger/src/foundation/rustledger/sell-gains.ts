@@ -1,5 +1,6 @@
 import BigNumber from "bignumber.js";
 import type { BeancountError, DirectiveJson, FileMap } from "@rustledger/wasm";
+import { deriveReportAccounts } from "./beancount-options";
 import { entryLocator, indexBlocks, transactionPostings } from "./block-index";
 import type { BookedUnits } from "./booked-units";
 import { beancountPluginRuns } from "./plugins/collect-plugins";
@@ -214,9 +215,6 @@ function toleranceRow(
 const DEFAULT_TOLERANCE = withStockLines(
   /^option\s+"inferred_tolerance_default"\s+"([^":]+):([^"]+)"[ \t]*(?:;.*)?$/gmu,
 );
-const ROOT_NAME_OPTION = withStockLines(
-  /^option\s+"name_(?:assets|liabilities|equity|income|expenses)"/mu,
-);
 
 /** `option "inferred_tolerance_default" "CUR:value"` lines of the entry point. */
 function defaultTolerances(source: string | undefined): Map<string, BigNumber> {
@@ -227,8 +225,22 @@ function defaultTolerances(source: string | undefined): Map<string, BigNumber> {
   return found;
 }
 
-const rootOf = (account: string) => account.split(":")[0];
-const PROCEED_ROOTS = new Set(["Assets", "Liabilities", "Equity", "Expenses"]);
+const rootOf = (account: string) => account.split(":")[0]!;
+
+/**
+ * The roots whose postings count as proceeds: the ledger's asset, liability,
+ * equity and expense roots, as its entry point names them. Stock reads them
+ * from the options map (`get_account_types`), so a ledger that renames them
+ * is checked against its own names; one that wrote any `name_*` option, the
+ * default included, was skipped entirely (w31-routine/439).
+ */
+function proceedRoots(source: string | undefined): Set<string> {
+  const { assets, liabilities, equity, expenses } = deriveReportAccounts({
+    source,
+    operatingCurrencies: [],
+  }).roots;
+  return new Set([assets, liabilities, equity, expenses]);
+}
 
 /**
  * Beancount's `sellgains` (or `pedantic`): for a transaction whose every posting
@@ -236,8 +248,7 @@ const PROCEED_ROOTS = new Set(["Assets", "Liabilities", "Equity", "Expenses"]);
  * postings to asset, liability, equity and expense accounts, within twice the
  * inferred tolerance. The engine does not run it, so a sale whose price
  * disagreed with its proceeds read as healthy where bean-check refuses it
- * (w21/846). A ledger that renames its account roots is left alone: the roots
- * decide which postings count.
+ * (w21/846).
  *
  * The figures are stock's, read from the transaction's lines where the stream
  * loses them (w31-routine/207): a `@@` total's per-unit price as stock's parser
@@ -257,9 +268,8 @@ export function sellGainsErrors(
 ): BeancountError[] {
   const source = files[entryPoint];
   const runs = beancountPluginRuns(source, "sellgains");
-  if (runs.length === 0 || ROOT_NAME_OPTION.test(source ?? "")) {
-    return [];
-  }
+  if (runs.length === 0) return [];
+  const counted = proceedRoots(source);
   const defaults = defaultTolerances(source);
   // The blocks the locator finds, read again for their postings.
   const index = indexBlocks(files);
@@ -310,7 +320,7 @@ export function sellGainsErrors(
           return;
         }
         addTo(price, posting.price.currency, mul(perUnit, negated(dec(units))));
-      } else if (PROCEED_ROOTS.has(rootOf(posting.account)!)) {
+      } else if (counted.has(rootOf(posting.account))) {
         if (units === undefined || !currency) {
           complete = false;
           return;
