@@ -519,7 +519,7 @@ export function DiffViewer({
           )}
           <List<Record<string, never>>
             data-testid="virtualized-diff"
-            className="diff-source"
+            className="diff-source diff-virtualized"
             listRef={listRef}
             rowCount={flattenedRows.length}
             rowHeight={(index) => {
@@ -533,6 +533,13 @@ export function DiffViewer({
             onRowsRendered={({ startIndex }) => setFirstVisibleRow(startIndex)}
             rowComponent={({ ariaAttributes, index, style }) => {
               const row = flattenedRows[index];
+              // Keep the virtual offset and height. In-flow rows contribute
+              // their intrinsic width to the shared grid column.
+              const rowStyle = {
+                ...style,
+                position: "relative",
+                width: "auto",
+              } as const;
 
               if (row.type === "file-header") {
                 const filename =
@@ -541,8 +548,8 @@ export function DiffViewer({
                   <div
                     {...ariaAttributes}
                     id={getDiffFileId(filename)}
-                    style={style}
-                    className="flex items-center border-b border-border bg-muted/60 px-3 font-mono text-xs font-semibold"
+                    style={rowStyle}
+                    className="diff-virtual-header flex items-center border-b border-border bg-muted/60 px-3 font-mono text-xs font-semibold"
                   >
                     {getDiffFileHeading(row.data) || filename}
                   </div>
@@ -553,8 +560,8 @@ export function DiffViewer({
                 return (
                   <div
                     {...ariaAttributes}
-                    style={style}
-                    className="px-3 text-xs leading-[22px] text-muted-foreground"
+                    style={rowStyle}
+                    className="diff-virtual-header px-3 text-xs leading-[22px] text-muted-foreground"
                   >
                     {emptyFileNote(row.data)}
                   </div>
@@ -563,7 +570,11 @@ export function DiffViewer({
 
               if (row.type === "missing-newline") {
                 return (
-                  <div {...ariaAttributes} style={style}>
+                  <div
+                    {...ariaAttributes}
+                    style={rowStyle}
+                    className="diff-virtual-header"
+                  >
                     {missingNewlineLabel}
                   </div>
                 );
@@ -573,8 +584,8 @@ export function DiffViewer({
                 return (
                   <div
                     {...ariaAttributes}
-                    style={style}
-                    className={`diff-hunk-header flex items-center font-mono ${HUNK_HEADER_CLASS}`}
+                    style={rowStyle}
+                    className={`diff-hunk-header diff-virtual-header flex items-center font-mono ${HUNK_HEADER_CLASS}`}
                   >
                     {renderHunkHeader(row.data)}
                   </div>
@@ -583,31 +594,27 @@ export function DiffViewer({
 
               // Render simple line without complex Hunk component
               const change = row.data;
-              const colorClass =
-                change.type === "insert"
-                  ? "bg-green-50 dark:bg-green-950/30"
-                  : change.type === "delete"
-                    ? "bg-red-50 dark:bg-red-950/30"
-                    : "";
-
               const oldLine = computeOldLineNumber(change);
               const newLine = computeNewLineNumber(change);
 
               return (
                 <div
                   {...ariaAttributes}
-                  style={style}
-                  className={`flex px-2 font-mono text-xs leading-[22px] ${colorClass}`}
+                  style={rowStyle}
+                  data-change={change.type}
+                  className="diff-virtual-line flex pr-2 font-mono text-xs leading-[22px]"
                 >
-                  <span className={LINE_NUMBER_CLASS}>
-                    {oldLine > 0 ? oldLine : ""}
-                  </span>
-                  <span className={LINE_NUMBER_CLASS}>
-                    {newLine > 0 ? newLine : ""}
-                  </span>
-                  <span className="w-4 shrink-0">
-                    {renderLineMarker(change.type)}
-                  </span>
+                  <div className="diff-virtual-gutter flex shrink-0 pl-2">
+                    <span className={LINE_NUMBER_CLASS}>
+                      {oldLine > 0 ? oldLine : ""}
+                    </span>
+                    <span className={LINE_NUMBER_CLASS}>
+                      {newLine > 0 ? newLine : ""}
+                    </span>
+                    <span className="w-4 shrink-0">
+                      {renderLineMarker(change.type)}
+                    </span>
+                  </div>
                   <span className="flex-1 whitespace-pre">
                     {isolateRtlSource(change.content)}
                   </span>

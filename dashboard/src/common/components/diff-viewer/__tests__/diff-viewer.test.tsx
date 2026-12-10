@@ -677,9 +677,10 @@ describe("DiffViewer", () => {
       expect(screen.queryByRole("table")).not.toBeInTheDocument();
       const sourceRows = Array.from(list.children).slice(2, 7);
       expect(
-        sourceRows.map((row) =>
-          Array.from(row.children).map((span) => span.textContent),
-        ),
+        sourceRows.map((row) => {
+          const [gutter, code] = row.children;
+          return [...gutter.children, code].map((cell) => cell.textContent);
+        }),
       ).toEqual([
         ["12", "12", "", source.comment],
         ["13", "13", "", source.open],
@@ -856,6 +857,9 @@ ${added}`}
 
     const list = screen.getByTestId("virtualized-diff");
     expect(screen.getAllByText("gaps.bean", { exact: true })).toHaveLength(1);
+    expect(getComputedStyle(list).gridTemplateColumns).toBe(
+      "minmax(max-content, 1fr)",
+    );
     for (const title of ["@@ -8,2 +12,3 @@", "@@ -75,2 +80,521 @@"]) {
       const header = within(list).getByTitle(title);
       expect(getComputedStyle(header.parentElement!).userSelect).toBe("none");
@@ -877,11 +881,12 @@ ${added}`}
       ["next block after gap", ["75", "80"]],
     ] as const) {
       const row = within(list).getByText(line, { exact: true }).parentElement;
-      expect(
-        [...row!.querySelectorAll(".diff-line-number")].map(
-          (cell) => cell.textContent,
-        ),
-      ).toEqual(numbers);
+      const cells = [...row!.querySelectorAll(".diff-line-number")];
+      expect(cells.map((cell) => cell.textContent)).toEqual(numbers);
+      const gutter = cells[0].parentElement!;
+      expect(gutter).toContainElement(cells[1]);
+      expect(getComputedStyle(gutter).position).toBe("sticky");
+      expect(getComputedStyle(gutter).left).toBe("0px");
     }
   });
 

@@ -14,6 +14,57 @@
   unicode-bidi: isolate;
 }
 
+/* The positioned rows and react-window's height spacer share one grid cell.
+   The widest rendered source line sets the scroll width for the whole cell. */
+.diff-virtualized {
+  display: grid;
+  grid-template-columns: minmax(max-content, 1fr);
+}
+
+.diff-virtualized > * {
+  grid-area: 1 / 1;
+  align-self: start;
+}
+
+.diff-virtual-header {
+  contain: inline-size;
+}
+
+.diff-virtual-line[data-change="insert"] {
+  --diff-virtual-change-color: var(--color-green-50);
+}
+
+.diff-virtual-line[data-change="delete"] {
+  --diff-virtual-change-color: var(--color-red-50);
+}
+
+.dark .diff-virtual-line[data-change="insert"] {
+  --diff-virtual-change-color: color-mix(
+    in srgb,
+    var(--color-green-950) 30%,
+    var(--background)
+  );
+}
+
+.dark .diff-virtual-line[data-change="delete"] {
+  --diff-virtual-change-color: color-mix(
+    in srgb,
+    var(--color-red-950) 30%,
+    var(--background)
+  );
+}
+
+.diff-virtual-line {
+  background-color: var(--diff-virtual-change-color, transparent);
+}
+
+.diff-virtual-gutter {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background-color: var(--diff-virtual-change-color, var(--background));
+}
+
 /* Diff container */
 .diff-viewer-container {
   border-radius: var(--radius-lg);
