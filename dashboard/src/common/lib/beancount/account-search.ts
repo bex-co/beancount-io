@@ -80,6 +80,7 @@ export function scoreAccountCompletion(
 ): (account: string) => number {
   const literalSearch = lowercaseSearchText(search).normalize("NFC");
   const foldedSearch = foldAccountSearch(search);
+  const characters = Array.from(foldedSearch);
 
   return (account) => {
     const literalName = lowercaseSearchText(account).normalize("NFC");
@@ -93,12 +94,20 @@ export function scoreAccountCompletion(
 
     // Abbreviations can skip letters. The query's punctuation and spacing
     // still belong to the match, so a colon stays an account separator.
+    let start = 0;
     let next = 0;
-    for (const character of foldedSearch) {
+    let bonus = 0;
+    for (const character of characters) {
       const match = foldedName.indexOf(character, next);
       if (match === -1) return 0;
+      if (next === 0) start = match;
+      else if (match === next) bonus += 1;
+      const previous = foldedName[match - 1];
+      if (match === 0 || previous === ":" || previous === "-") bonus += 2;
       next = match + character.length;
     }
-    return 1;
+    // Prefer closer initials at equal quality. The fractional score keeps
+    // even the strongest abbreviation below a folded contiguous match.
+    return 1 + (bonus + 1 / (next - start)) / (3 * characters.length + 1);
   };
 }

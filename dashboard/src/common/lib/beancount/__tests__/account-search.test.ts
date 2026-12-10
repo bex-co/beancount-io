@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { sortAccountPaths } from "@/common/lib/utils/account-utils";
 import {
   foldAccountSearch,
   foldLedgerAccountFilter,
@@ -81,6 +82,42 @@ describe("account form completion", () => {
     const cafeScore = scoreAccountCompletion("cafe\u0301");
     expect(cafeScore("Expenses:Café")).toBeGreaterThan(
       cafeScore("Expenses:Cafe"),
+    );
+  });
+
+  const cash = "Assets:Cash";
+  const bankChecking = "Assets:Bank:Checking";
+  const visa = "Liabilities:CreditCard:Visa";
+  const opening = "Equity:Opening-Balances";
+  const chart = [opening, visa, cash, bankChecking];
+
+  it.each([
+    ["a:c", cash],
+    ["ac", cash],
+    ["lc", visa],
+  ])("ranks %s first as %s", (query, expected) => {
+    const score = scoreAccountCompletion(query);
+    const ranked = [...chart].sort((a, b) => score(b) - score(a));
+    expect(ranked[0]).toBe(expected);
+  });
+
+  it("prefers the closer initials even when a deeper account sorts earlier in the tree", () => {
+    const tree = sortAccountPaths(chart);
+    expect(tree[0]).toBe(bankChecking);
+    for (const query of ["a:c", "ac"]) {
+      const score = scoreAccountCompletion(query);
+      expect([...tree].sort((a, b) => score(b) - score(a))[0]).toBe(cash);
+    }
+  });
+
+  it("rewards characters after a hyphen and adjacent characters in scattered matches", () => {
+    const initials = scoreAccountCompletion("ac");
+    expect(initials("Assets:Bank-Checking")).toBeGreaterThan(
+      initials("Assets:BankChecking"),
+    );
+    const pair = scoreAccountCompletion("abz");
+    expect(pair("Assets:Bz:Something")).toBeGreaterThan(
+      pair("Assets:Abacus-Zone"),
     );
   });
 
