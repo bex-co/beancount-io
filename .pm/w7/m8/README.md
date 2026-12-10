@@ -1,6 +1,6 @@
 # w7 · m8 — The apps sell and restore the plans through the App Store and Google Play
 
-**Worker:** worker1 **Goal:** a signed-in user can buy, change, restore, and manage any self-serve plan in either app, and the plan applies everywhere at once **Status:** blocked
+**Worker:** worker1 **Goal:** a signed-in user can buy, change, restore, and manage any self-serve plan in either app, and the plan applies everywhere at once **Status:** in progress (t001 todo; t002 onward wait)
 
 ## Tasks (in order)
 
@@ -24,15 +24,16 @@
 
 ## Blocked
 
-**Blocked 2026-11-02** — the owner approved `expo-iap` on 2026-11-01, but no task here can be accepted yet.
+**Partly unblocked 2026-12-09** — t001 is `todo`. Its old condition, products in both consoles, was circular: Play Console cannot hold subscriptions until an uploaded build declares the billing permission, and t001 makes that build. The App Store products have existed since 2026-11-08 (m2/t002), so t001 now builds the module, a development-only purchase harness, and an Android build for Play's internal testing track. That build lets the owner create the Play subscriptions (m2/t003), and the harness's sandbox purchase gives m3/t002 its Apple-signed evidence. The Play product fetch moved to t005.
 
-- **t001's acceptance is a product fetch.** A development build must load the six App Store products and the three Play subscriptions, and neither console has any yet (m2/t002, m2/t003). Installing the module alone also fails the lint gate, since nothing would use it. **Unblock:** the products exist in both consoles.
-  - *Checked 2026-11-08:* the App Store products now exist (m2/t002), five of them priced.
-  - Play cannot hold subscriptions until an uploaded build declares the billing permission, which `expo-iap` adds. So t001 has two stages. First, an Android build with `expo-iap` goes to the internal testing track, so that m2/t003 can create the subscriptions. Then the product fetch runs on both platforms.
-- **t002 has nothing to gate** until t003's purchase buttons exist, and t003 needs t001. The switch belongs in `readFeatureFlags`, with its response schema, and must not refuse `confirmStorePurchase`, so restores keep working.
-- t004 to t006, t008, and t009 need m3 or m4, and t010 to t013 follow them.
+**Still waiting:**
 
-Who can clear it: the owner, through m2.
+- **t002 has nothing to gate** until t003's purchase buttons exist, and t003 needs t001. The switch belongs in `readFeatureFlags`, with its response schema, and must not refuse `confirmStorePurchase`, so restores keep working. **Unblock:** t001 is done; t002 then lands with t003.
+- t004 needs m3/t003, t005 needs m4/t002, and t006, t008 and t009 follow them. t010 to t013 follow those.
+
+Who can clear it: the m3 and m4 workers, and the owner for the Play Console setup (m2/t003).
+
+History: blocked 2026-11-02 on t001's product fetch, with t002 waiting on t003. *Checked 2026-11-08:* the App Store products existed, five of them priced.
 
 ## Definition of done
 
