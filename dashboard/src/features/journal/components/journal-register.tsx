@@ -122,7 +122,7 @@ function registerAmount(
   const digits = currencyMinorDigits(currency);
   const recorded = register.recordedScales;
   if (digits === undefined || !recorded?.size) {
-    return formatDerivedDecimal(value, currency);
+    return formatDerivedDecimal(value, currency, recorded);
   }
   const scale = Math.max(digits, recorded.get(currency) ?? 0);
   return fractionDigitsOf(value) > scale

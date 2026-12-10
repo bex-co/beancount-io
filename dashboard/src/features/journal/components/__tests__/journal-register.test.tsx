@@ -79,12 +79,14 @@ async function renderRegister(
     renderCommas = true,
     registerAccount = account,
     conversion,
+    recordedScales,
     onEntryClick = vi.fn(),
   }: {
     language?: Language;
     renderCommas?: boolean;
     registerAccount?: string | null;
     conversion?: ConversionOption;
+    recordedScales?: ReadonlyMap<string, number>;
     onEntryClick?: Parameters<typeof JournalTable>[0]["onEntryClick"];
   } = {},
 ) {
@@ -108,7 +110,12 @@ async function renderRegister(
             register={
               registerAccount === null
                 ? undefined
-                : { account: registerAccount, withChildren: true, conversion }
+                : {
+                    account: registerAccount,
+                    withChildren: true,
+                    conversion,
+                    recordedScales,
+                  }
             }
             data={data}
             showMetadata={false}
@@ -156,6 +163,79 @@ function balanceIn(row: HTMLElement, label: string) {
 }
 
 describe.each(LAYOUTS)("an account's journal (%s)", (layout) => {
+  it.each(["at_cost", "at_value"] as const)(
+    "keeps recorded ETH precision at %s",
+    async (conversion) => {
+      const change = "0.002345678901234567";
+      const balance = "0.003580246791358023";
+      const { t } = await renderRegister(
+        layout,
+        [
+          {
+            directive: {
+              ...paycheck,
+              postings: [
+                { account, units: { number: change, currency: "ETH" } },
+              ],
+            },
+            change: { ETH: change },
+            balance: { ETH: balance },
+          },
+        ],
+        { conversion },
+      );
+      const row = rowOf("Synthetic Employer");
+      expect(amountsIn(row)).toContain(`+${change} ETH`);
+      expect(balanceIn(row, t("journal.balanceHeader"))).toEqual([
+        `${balance} ETH`,
+      ]);
+    },
+  );
+
+  it("keeps a carried ETH balance at the ledger's precision", async () => {
+    const { t } = await renderRegister(
+      layout,
+      [
+        {
+          directive: paycheck,
+          change: { USD: "2550.60" },
+          balance: { USD: "53999.99683", ETH: "0.003580246791358023" },
+        },
+      ],
+      {
+        conversion: "at_cost",
+        recordedScales: new Map([
+          ["ETH", 18],
+          ["USD", 9],
+        ]),
+      },
+    );
+    expect(
+      balanceIn(rowOf("Synthetic Employer"), t("journal.balanceHeader")),
+    ).toEqual(["54,000.00 USD", "0.003580246791358023 ETH"]);
+  });
+
+  it("bounds a BTC quotient at the eight recorded decimal places", async () => {
+    const { t } = await renderRegister(
+      layout,
+      [
+        {
+          directive: {
+            ...paycheck,
+            postings: [
+              { account, units: { number: "0.00000001", currency: "BTC" } },
+            ],
+          },
+          balance: { BTC: "0.003580249123456789012345678" },
+        },
+      ],
+      { conversion: "at_value" },
+    );
+    expect(
+      balanceIn(rowOf("Synthetic Employer"), t("journal.balanceHeader")),
+    ).toEqual(["0.00358025 BTC"]);
+  });
+
   it("rounds converted ISO figures using the precision recorded on the page", async () => {
     const { t } = await renderRegister(
       layout,

@@ -1,9 +1,11 @@
 import { LedgerPage, LedgerPageHeading } from "@/common/components/ledger-page";
 import { RecordedPlacesProvider } from "@/features/reports/components/recorded-places";
+import { useRecordedUnitPlaces } from "@/features/reports/components/recorded-places-context";
 import { AccountPath } from "@/common/components/account-name";
 import { ClosedAccountMark } from "@/common/components/closed-account-mark";
 import { RelatedLinks } from "@/common/components/related-links";
 import { todayIsoDate } from "@/common/components/ui/date-picker-utils";
+import { currencyMinorDigits } from "@/common/lib/format/format-number";
 import { useHydrated } from "@/common/hooks/use-hydrated";
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { useQuery } from "@apollo/client/react";
@@ -56,6 +58,7 @@ import type { LegendSelection } from "@/features/reports/lib/legend-selection";
 import {
   JournalTable,
   type JournalTableItem,
+  type JournalTableProps,
 } from "@/features/journal/components/journal-table";
 import type { JournalDirectiveType } from "@/common/types/journal";
 import { JournalFilters } from "@/features/journal/components/journal-filters";
@@ -88,6 +91,22 @@ import { getAccountChartState } from "./lib/account-report-empty";
 import { useReportConversion } from "@/features/reports/components/use-report-conversion";
 import { LongerIntervalAction } from "@/features/reports/components/longer-interval-action";
 import { RefusedConversionAction } from "@/features/reports/components/refused-conversion-action";
+
+function JournalWithLedgerScales({
+  ledgerId,
+  register,
+  ...props
+}: JournalTableProps &
+  Required<Pick<JournalTableProps, "ledgerId" | "register">>) {
+  const recordedScales = useRecordedUnitPlaces(ledgerId, true);
+  return (
+    <JournalTable
+      {...props}
+      ledgerId={ledgerId}
+      register={{ ...register, recordedScales }}
+    />
+  );
+}
 
 /**
  * Account Journal Table component
@@ -134,10 +153,6 @@ export function AccountJournalTable({
   } = useJournalFilterState(`accountJournal.${ledgerId}.${accountName}`);
   // The Journal's own rows, each reporting this account's share.
   const money = useJournalMoney(accountName);
-  const register = useMemo(
-    () => ({ account: accountName, withChildren, conversion }),
-    [accountName, withChildren, conversion],
-  );
 
   // Pagination lives in the route's validated search params so opening a
   // transaction's source — which unmounts this table — plus browser Back
@@ -322,6 +337,22 @@ export function AccountJournalTable({
     };
   });
 
+  // A register balance can carry a unit whose postings are on an older page.
+  const needsRecordedScales =
+    conversion !== "units" &&
+    journalTableData.some(({ change, balance }) =>
+      Object.keys({ ...change, ...balance }).some(
+        (currency) => currencyMinorDigits(currency) === undefined,
+      ),
+    );
+  const register = useMemo(
+    () => ({ account: accountName, withChildren, conversion }),
+    [accountName, withChildren, conversion],
+  );
+  const AccountRegister = needsRecordedScales
+    ? JournalWithLedgerScales
+    : JournalTable;
+
   const empty =
     !journalFailure && !journalLoading && journalTableData.length === 0;
   const hasLedgerFilters = Boolean(
@@ -403,7 +434,7 @@ export function AccountJournalTable({
             </div>
           </div>
         ) : (
-          <JournalTable
+          <AccountRegister
             layout={density === "compact" ? "lines" : "days"}
             money={money}
             register={register}

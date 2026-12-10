@@ -4,7 +4,10 @@ import {
   isJournalTransaction,
   type JournalDirectiveType,
 } from "@/common/types/journal";
-import { fractionDigitsOf } from "@/common/lib/format/format-number";
+import {
+  currencyMinorDigits,
+  fractionDigitsOf,
+} from "@/common/lib/format/format-number";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useBalanceAccountOpenDates } from "../hooks/use-balance-account-open-dates";
 import { JournalDays, type JournalMoney } from "./journal-days";
@@ -13,9 +16,17 @@ import type { JournalRegister, JournalTableItem } from "./journal-register";
 
 export type { JournalTableItem } from "./journal-register";
 
-/** Use the precision written in the page's postings, including cost and price. */
-function journalPostingScales(data: JournalTableItem[]) {
+/** Combine the ledger's non-ISO places with the page's units, costs and prices. */
+function journalPostingScales(
+  data: JournalTableItem[],
+  recordedScales?: ReadonlyMap<string, number>,
+) {
   const scales = new Map<string, number>();
+  for (const [currency, places] of recordedScales ?? []) {
+    if (currencyMinorDigits(currency) === undefined) {
+      scales.set(currency, places);
+    }
+  }
   for (const { directive } of data) {
     if (!isJournalTransaction(directive)) continue;
     for (const posting of directive.postings ?? []) {
@@ -32,7 +43,7 @@ function journalPostingScales(data: JournalTableItem[]) {
   return scales;
 }
 
-interface JournalTableProps {
+export interface JournalTableProps {
   data: JournalTableItem[];
   ledgerId?: string;
   /** Actual Open directives, keyed by account. An unknown directory leaves checks neutral. */
@@ -107,7 +118,10 @@ function JournalTableLayout({
     if (!register?.conversion || register.conversion === "units") {
       return register;
     }
-    return { ...register, recordedScales: journalPostingScales(data) };
+    return {
+      ...register,
+      recordedScales: journalPostingScales(data, register.recordedScales),
+    };
   }, [data, register]);
   return (
     <Layout

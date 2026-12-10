@@ -1,37 +1,10 @@
-import { useMemo, type ReactNode } from "react";
-import { useQuery } from "@apollo/client/react";
-import { QueryShellDocument } from "@/graphql/definitions";
-import {
-  recordedPlacesOf,
-  recordedUnitPlacesStatement,
-} from "@/common/lib/beancount/recorded-places";
+import type { ReactNode } from "react";
 import { currencyMinorDigits } from "@/common/lib/format/format-number";
 import { PRESENTATION_CONVERSIONS } from "../lib/report-conversion";
-import { RecordedPlacesContext } from "./recorded-places-context";
-
-/**
- * The places the ledger records each unit with, read once per ledger while
- * a statement is converted to a unit that is not an ISO currency: only that
- * conversion is bounded, and never below the unit's own recorded digits
- * (w5/1579). Empty while the read is pending or after it fails, so the
- * statement keeps the quotient bound and never waits on this read.
- */
-function useRecordedUnitPlaces(
-  ledgerId: string,
-  conversion: string | undefined,
-): ReadonlyMap<string, number> {
-  const named =
-    !!conversion &&
-    !PRESENTATION_CONVERSIONS.has(conversion) &&
-    currencyMinorDigits(conversion) === undefined;
-  const { data } = useQuery(QueryShellDocument, {
-    variables: { ledgerId, query: recordedUnitPlacesStatement },
-    fetchPolicy: "cache-first",
-    skip: !named || !ledgerId,
-  });
-  const rows = named ? data?.queryShell?.table?.rows : undefined;
-  return useMemo(() => recordedPlacesOf(rows), [rows]);
-}
+import {
+  RecordedPlacesContext,
+  useRecordedUnitPlaces,
+} from "./recorded-places-context";
 
 /**
  * Gives a statement page's lists, Period data and exports the places the
@@ -47,9 +20,13 @@ export function RecordedPlacesProvider({
   conversion: string | undefined;
   children: ReactNode;
 }) {
+  const named =
+    !!conversion &&
+    !PRESENTATION_CONVERSIONS.has(conversion) &&
+    currencyMinorDigits(conversion) === undefined;
   return (
     <RecordedPlacesContext.Provider
-      value={useRecordedUnitPlaces(ledgerId, conversion)}
+      value={useRecordedUnitPlaces(ledgerId, named)}
     >
       {children}
     </RecordedPlacesContext.Provider>
