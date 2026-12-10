@@ -13,6 +13,8 @@
  * `useWindowDimensions().fontScale`.
  */
 
+import { amountMaxFontSizeMultiplier } from "./typography";
+
 /**
  * Font scale at or above which a label+value row stacks.
  *
@@ -39,6 +41,46 @@ export function prefersStackedLayout(fontScale: number | undefined): boolean {
     return false;
   }
   return fontScale >= STACKED_LAYOUT_FONT_SCALE;
+}
+
+/**
+ * JetBrains Mono, the face row amounts are set in, advances every glyph
+ * 600/1000 em.
+ */
+const MONO_ADVANCE_EM = 0.6;
+
+/** Bidi isolates and combining marks take no width of their own. */
+const ZERO_ADVANCE = /[\p{Cf}\p{Mn}]/u;
+
+/**
+ * Whether `amount`, on one line in the mono face at `fontSize` and grown with
+ * the text size up to the amount cap, is wider than `room` points.
+ *
+ * The other reason a label+value row stacks, at any text size. An amount has
+ * no break inside its digits, so one wider than its column wrapped after its
+ * sign and read as "-" above "$1,234,567,890.12" at xxxLarge, or cut a
+ * 28-digit quotient between digits at the default size (w23-routine/327).
+ * The face is monospaced, so a character count gives the exact width.
+ *
+ * Room that is not known yet (0 before the row's first layout) reads as
+ * fitting, so a row keeps its side-by-side geometry until it is measured.
+ */
+export function amountOverflows(
+  amount: string,
+  fontSize: number,
+  fontScale: number | undefined,
+  room: number,
+): boolean {
+  if (!(room > 0)) return false;
+  const scale =
+    typeof fontScale === "number" && Number.isFinite(fontScale)
+      ? Math.min(fontScale, amountMaxFontSizeMultiplier)
+      : 1;
+  let cells = 0;
+  for (const char of amount) {
+    if (!ZERO_ADVANCE.test(char)) cells += 1;
+  }
+  return cells * MONO_ADVANCE_EM * fontSize * scale > room;
 }
 
 /**

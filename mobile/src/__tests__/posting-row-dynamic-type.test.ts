@@ -41,10 +41,13 @@ describe("PostingRow at enlarged text sizes", () => {
     ).toBe(true);
   });
 
-  it("never truncates the amount", () => {
+  it("never truncates or splits the amount: one line that shrinks, never an ellipsis", () => {
     const start = SOURCE.indexOf("const amount = (");
     const amount = SOURCE.slice(start, SOURCE.indexOf(");", start));
     expect(start === -1).toBe(false);
+    // `HERO_AMOUNT_FIT` is one line that shrinks to fit (w23-routine/327);
+    // a bare `numberOfLines` would cut the figure to "…".
+    expect(amount.includes("{...HERO_AMOUNT_FIT}")).toBe(true);
     expect(amount.includes("numberOfLines")).toBe(false);
     expect(amount.includes("ellipsizeMode")).toBe(false);
   });

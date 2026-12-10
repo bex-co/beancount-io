@@ -5788,6 +5788,7 @@ describe("PostingRow live font-scale remeasurement", () => {
         fonts: { mono: "monospace" },
         fontSizes: { xs: 11, sm: 13, md: 15 },
         fontWeights: { medium: "500" },
+        amountOverflows: dynamicType.amountOverflows,
         prefersStackedLayout: dynamicType.prefersStackedLayout,
         useTheme: () => ({ colorTheme: { black60: "#666666" } }),
       },

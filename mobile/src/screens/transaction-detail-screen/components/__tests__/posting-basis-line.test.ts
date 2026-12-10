@@ -18,7 +18,7 @@ describe("a posting's cost and price line", () => {
 
   it("has its own line under the account and the amount", () => {
     const line = row.indexOf(
-      "<Viewstyle={[styles.line,stacked&&styles.rowStacked]}>",
+      "<Viewstyle={[styles.line,stacked&&styles.rowStacked]}",
     );
     const basisMatch = /\{basis\?\(<Text[^>]*style=\{\[styles\.basis,/.exec(
       row,

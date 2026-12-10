@@ -1,5 +1,7 @@
+import { useCallback, useState } from "react";
 import { isolateAccountPath } from "@/common/bidi";
 import {
+  LayoutChangeEvent,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -9,6 +11,7 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { ColorTheme } from "@/types/theme-props";
 import {
+  amountOverflows,
   fonts,
   fontSizes,
   fontWeights,
@@ -16,6 +19,7 @@ import {
   useTheme,
 } from "@/common/theme";
 import { AmountText } from "@/components/amount-text";
+import { HERO_AMOUNT_FIT } from "@/components/amount-text/hero-amount-fit";
 import { useThemeStyle } from "@/common/hooks/use-theme-style";
 import {
   PostingDisplayRow,
@@ -27,6 +31,13 @@ import {
   LEADING_TEXT_ALIGN,
   letterSpacing,
 } from "@/common/rtl";
+
+/**
+ * Share of the row the amount may take beside the account, so it cannot
+ * squeeze the account name to an ellipsis (w21/160). An amount wider than
+ * this moves to its own line.
+ */
+const AMOUNT_SHARE = 0.6;
 
 const getStyles = (theme: ColorTheme) =>
   StyleSheet.create({
@@ -40,9 +51,11 @@ const getStyles = (theme: ColorTheme) =>
       alignItems: "center",
       gap: 12,
     },
-    // Accessibility text sizes (see `prefersStackedLayout`): the account keeps
+    // Accessibility text sizes (see `prefersStackedLayout`), or an amount
+    // wider than its share of the row (`amountOverflows`): the account keeps
     // the row's full width and the amount moves to its own line, instead of an
-    // unshrinkable amount leaving the account four characters ("E…ax").
+    // unshrinkable amount leaving the account four characters ("E…ax") or
+    // wrapping after its sign.
     rowStacked: {
       flexDirection: "column",
       alignItems: "stretch",
@@ -108,9 +121,12 @@ const getStyles = (theme: ColorTheme) =>
     amountColumn: {
       flexShrink: 0,
       alignItems: "flex-end",
-      // A long amount wraps here instead of squeezing the account name to
-      // an ellipsis (w21/160).
-      maxWidth: "60%",
+      maxWidth: `${AMOUNT_SHARE * 100}%` as const,
+    },
+    // On its own line the amount has the row less the chevron.
+    amountColumnStacked: {
+      flexShrink: 1,
+      maxWidth: "100%",
     },
     // Its own line under the amount, the row's width less the chevron's (16)
     // and its gap (12): in the amount column a sale's "cost … · date · price
@@ -150,13 +166,27 @@ export function PostingRow({
   const styles = useThemeStyle(getStyles);
   const theme = useTheme().colorTheme;
   const { fontScale } = useWindowDimensions();
-  const stacked = prefersStackedLayout(fontScale);
+  const [lineWidth, setLineWidth] = useState(0);
+  const onLineLayout = useCallback(
+    (event: LayoutChangeEvent) => setLineWidth(event.nativeEvent.layout.width),
+    [],
+  );
+  const stacked =
+    prefersStackedLayout(fontScale) ||
+    amountOverflows(
+      posting.amount,
+      fontSizes.md,
+      fontScale,
+      lineWidth * AMOUNT_SHARE,
+    );
   const { t } = useTranslations();
   const basis = postingBasisText(posting, t);
 
+  // One line: its sign, symbol and digits never split. An amount too wide
+  // for the row on its own line shrinks; it never ellipsizes.
   const amount = (
-    <View style={styles.amountColumn}>
-      <AmountText mono="medium" style={styles.amount}>
+    <View style={[styles.amountColumn, stacked && styles.amountColumnStacked]}>
+      <AmountText mono="medium" style={styles.amount} {...HERO_AMOUNT_FIT}>
         {posting.amount}
       </AmountText>
     </View>
@@ -177,7 +207,10 @@ export function PostingRow({
       accessibilityRole="button"
       accessibilityLabel={`${directionLabel ? `${directionLabel}: ` : ""}${posting.account}, ${posting.amount}${basis ? `, ${basis}` : ""}${posting.pending ? `, ${t("pending")}` : ""}${posting.meta ? `, ${posting.meta.join(", ")}` : ""}`}
     >
-      <View style={[styles.line, stacked && styles.rowStacked]}>
+      <View
+        style={[styles.line, stacked && styles.rowStacked]}
+        onLayout={onLineLayout}
+      >
         <View
           style={[styles.accountColumn, stacked && styles.accountColumnStacked]}
         >
