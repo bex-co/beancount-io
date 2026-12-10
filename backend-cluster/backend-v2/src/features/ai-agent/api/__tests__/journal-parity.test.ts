@@ -125,6 +125,7 @@ async function fixture() {
     tool: (args: Record<string, unknown>) =>
       client.callTool({ name: "listLedgerEntries", arguments: args }),
     listTools: () => client.listTools(),
+    listResourceTemplates: () => client.listResourceTemplates(),
     gql: (source: string) =>
       graphql({
         schema,
@@ -283,7 +284,8 @@ describe("journal adapter contracts", () => {
                 time: undefined,
                 limit: 20,
                 offset: 0,
-                with_children: true,
+                // The ledger's option decides (w31-routine/426).
+                with_children: undefined,
                 conversion: "at_cost",
                 directive_types: undefined,
                 transaction_subtypes: undefined,
@@ -527,17 +529,23 @@ describe("journal adapter contracts", () => {
     try {
       const rest = await f.rest("account-journal?account=Assets:Bank");
       expect(rest.status).toBe(200);
-      await f.mcp("account-journal?account=Assets:Bank");
+      const body = await rest.json();
+      // The ledger's applied value (its option, false in the fixture) is
+      // what every surface echoes.
+      expect(body.with_children).toBe(false);
+      expect(await f.mcp("account-journal?account=Assets:Bank")).toEqual(body);
       const gql = await f.gql(
-        'getLedgerAccountJournal(ledgerId: "alice/main", query: { account: "Assets:Bank" }) { total }',
+        'getLedgerAccountJournal(ledgerId: "alice/main", query: { account: "Assets:Bank" }) { items { entry change balance } total account with_children }',
       );
       expect(gql.errors).toBeUndefined();
+      expect(gql.data?.getLedgerAccountJournal).toEqual(body);
       expect(f.journal.getAccountJournal).toHaveBeenCalledTimes(3);
       for (const call of f.journal.getAccountJournal.mock.calls) {
-        // The adapters pass the params through missing; the service
-        // default (children included) applies at the ledger.
+        // The adapters and the service pass the params through missing, so
+        // the ledger's own account-journal-include-children option decides
+        // (w31-routine/426).
         expect(call[2].filter_account).toBeUndefined();
-        expect(call[2].with_children).toBe(true);
+        expect(call[2].with_children).toBeUndefined();
       }
     } finally {
       await f.close();
@@ -987,6 +995,56 @@ describe("the published filter description", () => {
           expect.not.stringContaining("no escape sequences"),
         ]);
       }
+    } finally {
+      await f.close();
+    }
+  });
+});
+
+/**
+ * w31-routine/426. A missing `with_children` is the ledger's
+ * `account-journal-include-children` option, not `true`; every surface says
+ * so where it describes the param (MCP templates have no per-param
+ * descriptions, so the template's own description carries it).
+ */
+describe("the published with_children default", () => {
+  it("names the ledger's option on every surface", async () => {
+    const f = await fixture();
+    try {
+      const described: Record<string, unknown> = {};
+      const { resourceTemplates } = await f.listResourceTemplates();
+      described["MCP ledgerAccountJournal"] = resourceTemplates.find(
+        (template) => template.name === "ledgerAccountJournal",
+      )?.description;
+
+      const parameters = generateV1OpenAPIDocument().paths?.[
+        "/api-gateway/v1/ledgers/{owner}/{name}/account-journal"
+      ]?.get?.parameters as
+        | Array<{ name?: string; description?: string }>
+        | undefined;
+      described["REST GET …/account-journal"] = parameters?.find(
+        (parameter) => parameter.name === "with_children",
+      )?.description;
+
+      const gql = await f.gql(
+        '__type(name: "AccountJournalQueryInput") { inputFields { name description } }',
+      );
+      expect(gql.errors).toBeUndefined();
+      described["GraphQL AccountJournalQueryInput"] = (
+        gql.data?.__type as {
+          inputFields: Array<{ name: string; description: string | null }>;
+        }
+      ).inputFields.find(
+        (field) => field.name === "with_children",
+      )?.description;
+
+      for (const [surface, description] of Object.entries(described))
+        expect([surface, description]).toEqual([
+          surface,
+          expect.stringContaining(
+            "Omitted, the ledger's `account-journal-include-children` Fava option decides",
+          ),
+        ]);
     } finally {
       await f.close();
     }

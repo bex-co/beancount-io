@@ -31,9 +31,9 @@ const WITH_CHILDREN_NAMES = {
 
 /**
  * The children-param twin (w23-routine/m10/t003). Tristate, unlike the m9
- * write flags: both missing stays missing so each layer's default
- * (true, at the service) applies — resolving to false would exclude
- * children the caller never asked to exclude.
+ * write flags: both missing stays missing so the ledger's own default
+ * (its `account-journal-include-children` option, w31-routine/426) applies —
+ * resolving to either value would override what the ledger asked for.
  */
 export function resolveWithChildren(values: {
   primary?: boolean | null;

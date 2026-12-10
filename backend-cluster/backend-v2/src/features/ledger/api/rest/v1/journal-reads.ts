@@ -4,6 +4,7 @@ import { booleanQuery, intQuery } from "@/server/rest/v1-schemas";
 import { INCLUDE_SOURCE_DESCRIPTION } from "@/features/ledger/utils/include-source-description";
 import { JOURNAL_FILTER_DESCRIPTION } from "@/features/ledger/utils/journal-filter-description";
 import { RELATIVE_TIME_DESCRIPTION } from "@/features/ledger/utils/relative-time-description";
+import { WITH_CHILDREN_DESCRIPTION } from "@/features/ledger/utils/with-children-description";
 import { JOURNAL_KINDS } from "@/features/ledger/utils/journal-kinds";
 import {
   resolveFilterAccount,
@@ -146,7 +147,9 @@ const accountJournalQuery = filters.extend({
     .describe("Alias of filter_account, as GraphQL spells it."),
   limit: intQuery({ min: 1, max: 1000 }).optional(),
   offset: intQuery({ min: 0 }).optional(),
-  with_children: booleanQuery,
+  with_children: booleanQuery.openapi({
+    description: WITH_CHILDREN_DESCRIPTION,
+  }),
   // Twin (w23-routine/m10/t003): the camel spelling, accepted on every surface.
   withChildren: booleanQuery.openapi({
     description: "Alias of with_children.",

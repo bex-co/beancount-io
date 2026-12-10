@@ -20,6 +20,7 @@ import type { ILedgerJournalService } from "@/features/ledger/service/ledger-jou
 import { JOURNAL_FILTER_DESCRIPTION } from "@/features/ledger/utils/journal-filter-description";
 import { JOURNAL_KINDS } from "@/features/ledger/utils/journal-kinds";
 import { PLAINTEXT_JOURNAL_SCOPE } from "@/features/ledger/utils/plaintext-journal-scope";
+import { WITH_CHILDREN_DESCRIPTION } from "@/features/ledger/utils/with-children-description";
 import { resolveEntryHash } from "@/features/ledger/utils/entry-hash-alias";
 import {
   resolveFilterAccount,
@@ -258,9 +259,13 @@ class AccountJournalQueryInput {
   offset?: number;
 
   // No defaultValue (w23-routine/m10/t003): a defaulted `true` would
-  // split-conflict with any explicit `withChildren: false`. The service
-  // already defaults missing to true.
-  @Field(() => Boolean, { nullable: true })
+  // split-conflict with any explicit `withChildren: false`, and would hide
+  // the ledger's own `account-journal-include-children` option, which the
+  // ledger service applies to a missing value (w31-routine/426).
+  @Field(() => Boolean, {
+    nullable: true,
+    description: WITH_CHILDREN_DESCRIPTION,
+  })
   with_children?: boolean;
 
   // Twin (w23-routine/m10/t003): the camel spelling, accepted on every surface.

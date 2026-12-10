@@ -6783,8 +6783,7 @@ export class Api<
         limit?: number;
         /**
          * With Children
-         * Whether to include subaccounts
-         * @default true
+         * Whether to include subaccounts. Omitted, the ledger's account-journal-include-children Fava option decides (true when the ledger does not set it)
          */
         with_children?: boolean;
         /**

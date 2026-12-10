@@ -63,6 +63,7 @@ import {
   parseDateRange,
   parseEntryId,
   ledgerFiscalYearEnd,
+  parseFavaOptions,
   parseLedgerFiles,
   normalizeSliceReplacement,
   replaceSliceInFile,
@@ -771,6 +772,7 @@ export type AccountJournalQueryParams = {
   customSubtypes?: CustomSubtype[];
   limit?: number;
   offset?: number;
+  /** Omitted: the ledger's `account-journal-include-children` Fava option. */
   with_children?: boolean;
   conversion?: string;
 };
@@ -1515,13 +1517,17 @@ export class LedgerJournalService implements ILedgerJournalService {
       maxLimit: 1000,
     });
     const conversion = query.conversion || "at_cost";
-    const withChildren =
-      query.with_children !== undefined ? query.with_children : true;
 
     const snapshot = await this.loadSnapshot(
       await this.loadFileMap(ledgerId, userId),
       query.filter,
     );
+    // Omitted, the ledger's own `account-journal-include-children` Fava
+    // option decides, as in Fava's account report (`true` when unset); an
+    // explicit value still wins (w31-routine/426).
+    const withChildren =
+      query.with_children ??
+      parseFavaOptions(snapshot.directives).account_journal_include_children;
     // An explicit conversion is held to the statements' rule (w23-routine/156): a
     // typo, a case variant or a currency the ledger never names was ignored
     // and answered the units view as if it had been honoured (w1/204).

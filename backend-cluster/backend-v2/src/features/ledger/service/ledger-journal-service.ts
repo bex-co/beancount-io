@@ -475,8 +475,9 @@ export class LedgerJournalService
         filter: query.filter || undefined,
         time: query.time || undefined,
         ...page,
-        with_children:
-          query.with_children !== undefined ? query.with_children : true,
+        // Missing stays missing: the ledger service defaults it to the
+        // ledger's `account-journal-include-children` option (w31-routine/426).
+        with_children: query.with_children,
         conversion: query.conversion || "at_cost",
         ...kinds,
       }),

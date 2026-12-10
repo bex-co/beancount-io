@@ -205,6 +205,7 @@ import { verifyAutoAccountsRefused } from "./auto-accounts-refused";
 import { verifyInactiveAccountErrors } from "./inactive-account-errors";
 import { verifyDroppedBlankPostings } from "./dropped-blank-postings";
 import { verifyFiscalYearEndUnreadable } from "./fiscal-year-end-unreadable";
+import { verifyAccountJournalIncludeChildren } from "./account-journal-include-children";
 import { verifyCloseTreeDroppedCloses } from "./close-tree-dropped-closes";
 import { verifyCloseTreeDrainsAndNotes } from "./close-tree-drains-and-notes";
 import { verifySplitTotalPrices } from "./split-total-prices";
@@ -13197,6 +13198,7 @@ poptag #qa-pushed
   await verifyBarePriceAtCost();
   await verifyPricedUnfilledGroups();
   await verifyFiscalYearEndUnreadable();
+  await verifyAccountJournalIncludeChildren();
   await verifyTwinPadPadding();
   await verifyCrossFilePadSource();
   await verifyCrossFileBalancePad();

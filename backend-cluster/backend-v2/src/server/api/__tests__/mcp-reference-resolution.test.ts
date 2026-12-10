@@ -18,8 +18,9 @@ import type { AppConfig } from "@/config/config";
  * rest — the descriptions, server instructions and prompt text an agent reads,
  * the docs sections an agent follows, and the hints a refusal carries.
  *
- * "Exists" means: a tool name, a prompt name, or a property or enum value in
- * some published input or output schema. The check reads identifiers written in
+ * "Exists" means: a tool name, a prompt name, a property or enum value in
+ * some published input or output schema, or a resource template's query
+ * variable. The check reads identifiers written in
  * code spans in camelCase or snake_case; one-word spellings such as `replace`
  * are too ordinary to tell from prose, so a hint that misnames a plain word is
  * still the author's to catch.
@@ -133,6 +134,12 @@ async function load(): Promise<Corpus> {
       vocabulary.add(prompt.name);
       prompt.arguments?.forEach((arg) => vocabulary.add(arg.name));
     }
+    // A template's query variables are its published parameters: the
+    // account journal's hint names `with_children` (w31-routine/426).
+    const { resourceTemplates } = await client.listResourceTemplates();
+    for (const template of resourceTemplates)
+      for (const [, names] of template.uriTemplate.matchAll(/\{\?([^}]+)\}/g))
+        names.split(",").forEach((name) => vocabulary.add(name));
     const playbooks = await Promise.all(
       prompts.map(async (prompt) => {
         const got = await client.getPrompt({ name: prompt.name });

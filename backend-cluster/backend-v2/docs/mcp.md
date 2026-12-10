@@ -1557,7 +1557,11 @@ the export the dashboard downloads.
 Account journal requires `account`, accepts `filter`, `time`, `limit`, `offset`,
 `conversion`, the AccountFilter `filter_account` (or `filterAccount`),
 and `with_children` (or `withChildren`), and defaults to 20 entries, offset 0,
-`with_children=true`, and `conversion=at_cost`. Both spellings of the two
+and `conversion=at_cost`. Without `with_children`, the ledger's
+`account-journal-include-children` Fava option decides whether sub-accounts'
+entries are listed, as in Fava's account report: `true` when the ledger does
+not set it. The response's `with_children` is the value applied, and an
+explicit value overrides the option (w31-routine/426). Both spellings of the two
 params work on every surface — the camel twins are accepted on the MCP
 resource and REST query, the snake twins on the GraphQL input — and passing
 both spellings with two different values is refused with `BAD_USER_INPUT`

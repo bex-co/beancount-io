@@ -7,6 +7,7 @@ import { resolveObjectKey } from "@/features/ledger/utils/object-key-alias";
 import { SUMMARY_PRECISION_DESCRIPTION } from "@/features/ledger/utils/report-summaries";
 import { REPORT_INTERVAL_DESCRIPTION } from "@/features/ledger/utils/report-conversion";
 import { RELATIVE_TIME_DESCRIPTION } from "@/features/ledger/utils/relative-time-description";
+import { WITH_CHILDREN_DESCRIPTION } from "@/features/ledger/utils/with-children-description";
 import {
   bankAccountQuery,
   unsyncedTransactionsQuery,
@@ -448,6 +449,13 @@ const SUBTYPE_QUERY_KEYS = [
  */
 const TIME_HINT = `\`time\`: ${RELATIVE_TIME_DESCRIPTION}`;
 
+/**
+ * Likewise the account journal says in its own what a missing `with_children`
+ * does, as REST says on the query parameter and GraphQL on the input field
+ * (w31-routine/426).
+ */
+const WITH_CHILDREN_HINT = `\`with_children\`: ${WITH_CHILDREN_DESCRIPTION}`;
+
 const withTimeHint = (
   descriptor: McpResourceDescriptor,
 ): McpResourceDescriptor =>
@@ -769,12 +777,16 @@ const RESOURCE_DESCRIPTORS: readonly McpResourceDescriptor[] = [
       (key) => key in read.query.shape,
     );
     const described = "description" in read ? read.description : read.summary;
+    const subtyped = takesSubtypeFilters
+      ? `${described}. Subtype filters are JSON-encoded string arrays. Each narrows only its own directive family and passes other families through — combine with directiveTypes to restrict the families returned.`
+      : described;
     return {
       name: read.name,
       title: read.summary,
-      description: takesSubtypeFilters
-        ? `${described}. Subtype filters are JSON-encoded string arrays. Each narrows only its own directive family and passes other families through — combine with directiveTypes to restrict the families returned.`
-        : described,
+      description:
+        "with_children" in read.query.shape
+          ? `${subtyped} ${WITH_CHILDREN_HINT}`
+          : subtyped,
       mimeType: "application/json",
       uriTemplate: `${RESOURCE_SCHEME}://{owner}/{name}/${read.segment}`,
       // The one journal read enumerated in `resources/list` (w2/m27:t004):

@@ -203,7 +203,10 @@ def sync_detailed(
         filterAccount (str | Unset): Alias of filter_account, as GraphQL spells it.
         limit (int | Unset):
         offset (int | Unset):
-        with_children (GetApiGatewayV1LedgersOwnerNameAccountJournalWithChildren | Unset):
+        with_children (GetApiGatewayV1LedgersOwnerNameAccountJournalWithChildren | Unset): Include
+            the entries of the account's sub-accounts. Omitted, the ledger's `account-journal-include-
+            children` Fava option decides, as in Fava's account report: true when the ledger does not
+            set it. The response's with_children is the value applied.
         withChildren (GetApiGatewayV1LedgersOwnerNameAccountJournalWithChildren | Unset): Alias of
             with_children.
         conversion (str | Unset):
@@ -308,7 +311,10 @@ def sync(
         filterAccount (str | Unset): Alias of filter_account, as GraphQL spells it.
         limit (int | Unset):
         offset (int | Unset):
-        with_children (GetApiGatewayV1LedgersOwnerNameAccountJournalWithChildren | Unset):
+        with_children (GetApiGatewayV1LedgersOwnerNameAccountJournalWithChildren | Unset): Include
+            the entries of the account's sub-accounts. Omitted, the ledger's `account-journal-include-
+            children` Fava option decides, as in Fava's account report: true when the ledger does not
+            set it. The response's with_children is the value applied.
         withChildren (GetApiGatewayV1LedgersOwnerNameAccountJournalWithChildren | Unset): Alias of
             with_children.
         conversion (str | Unset):
@@ -408,7 +414,10 @@ async def asyncio_detailed(
         filterAccount (str | Unset): Alias of filter_account, as GraphQL spells it.
         limit (int | Unset):
         offset (int | Unset):
-        with_children (GetApiGatewayV1LedgersOwnerNameAccountJournalWithChildren | Unset):
+        with_children (GetApiGatewayV1LedgersOwnerNameAccountJournalWithChildren | Unset): Include
+            the entries of the account's sub-accounts. Omitted, the ledger's `account-journal-include-
+            children` Fava option decides, as in Fava's account report: true when the ledger does not
+            set it. The response's with_children is the value applied.
         withChildren (GetApiGatewayV1LedgersOwnerNameAccountJournalWithChildren | Unset): Alias of
             with_children.
         conversion (str | Unset):
@@ -511,7 +520,10 @@ async def asyncio(
         filterAccount (str | Unset): Alias of filter_account, as GraphQL spells it.
         limit (int | Unset):
         offset (int | Unset):
-        with_children (GetApiGatewayV1LedgersOwnerNameAccountJournalWithChildren | Unset):
+        with_children (GetApiGatewayV1LedgersOwnerNameAccountJournalWithChildren | Unset): Include
+            the entries of the account's sub-accounts. Omitted, the ledger's `account-journal-include-
+            children` Fava option decides, as in Fava's account report: true when the ledger does not
+            set it. The response's with_children is the value applied.
         withChildren (GetApiGatewayV1LedgersOwnerNameAccountJournalWithChildren | Unset): Alias of
             with_children.
         conversion (str | Unset):

@@ -332,7 +332,10 @@ describe("LedgerJournalService", () => {
       expect(result.items[0].change).toEqual({ USD: "100" });
     });
 
-    it("defaults with_children to true and conversion to at_cost", async () => {
+    // w31-routine/426: a missing with_children reaches the ledger missing, so
+    // the ledger's account-journal-include-children option decides, and the
+    // answer echoes what the ledger applied.
+    it("leaves a missing with_children to the ledger and defaults conversion to at_cost", async () => {
       mockGetAccountJournal.mockResolvedValue({
         data: {
           success: true,
@@ -340,22 +343,25 @@ describe("LedgerJournalService", () => {
             items: [],
             total: 0,
             account: "Assets:Cash",
-            with_children: true,
+            with_children: false,
           },
         },
       });
 
-      await service.getAccountJournal({
+      const result = await service.getAccountJournal({
         ledgerId: LEDGER_ID,
         identity: IDENTITY,
         query: { account: "Assets:Cash" },
       });
 
+      expect(result.with_children).toBe(false);
+      expect(
+        mockGetAccountJournal.mock.calls[0][2].with_children,
+      ).toBeUndefined();
       expect(mockGetAccountJournal).toHaveBeenCalledWith(
         "testowner",
         "testledger",
         expect.objectContaining({
-          with_children: true,
           conversion: "at_cost",
           directive_types: undefined,
           transaction_subtypes: undefined,

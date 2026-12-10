@@ -9925,9 +9925,11 @@
               "enum": [
                 "true",
                 "false"
-              ]
+              ],
+              "description": "Include the entries of the account's sub-accounts. Omitted, the ledger's `account-journal-include-children` Fava option decides, as in Fava's account report: true when the ledger does not set it. The response's with_children is the value applied."
             },
             "required": false,
+            "description": "Include the entries of the account's sub-accounts. Omitted, the ledger's `account-journal-include-children` Fava option decides, as in Fava's account report: true when the ledger does not set it. The response's with_children is the value applied.",
             "name": "with_children",
             "in": "query"
           },
