@@ -343,7 +343,11 @@ export default function LedgerDirectoryView({
           }
           actions={paneActions}
         />
-        <div className="min-h-0 flex-1 overflow-y-auto">
+        <div
+          data-main-scroll=""
+          tabIndex={-1}
+          className="min-h-0 flex-1 overflow-y-auto outline-none"
+        >
           <div className="space-y-4 p-3">
             {body}
             {readmeFile && !failure && !isLoading && (

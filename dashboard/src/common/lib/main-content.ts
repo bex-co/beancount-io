@@ -4,7 +4,8 @@ export const MAIN_CONTENT_ID = "main-content";
 /** Move keyboard focus to the main content region. */
 export function focusMainContent({ scroll = true } = {}): void {
   const main = document.getElementById(MAIN_CONTENT_ID);
-  if (!main) return;
-  main.focus({ preventScroll: true });
-  if (scroll) main.scrollIntoView({ block: "start" });
+  const target = main?.querySelector<HTMLElement>("[data-main-scroll]") ?? main;
+  if (!target) return;
+  target.focus({ preventScroll: true });
+  if (scroll) target.scrollIntoView({ block: "start" });
 }

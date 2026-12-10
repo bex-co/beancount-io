@@ -45,6 +45,33 @@ describe("SkipToContentLink", () => {
 
     expect(document.activeElement).toBe(main);
   });
+
+  it("focuses the marked scrolling pane and tabs to its first control", async () => {
+    const user = userEvent.setup();
+    render(
+      <>
+        <SkipToContentLink />
+        <a href="/ledger">Sidebar link</a>
+        <main id={MAIN_CONTENT_ID} tabIndex={-1}>
+          <button type="button">Workspace toolbar</button>
+          <div tabIndex={-1} data-main-scroll="">
+            <button type="button">Open file</button>
+          </div>
+        </main>
+      </>,
+    );
+
+    const firstControl = screen.getByRole("button", { name: "Open file" });
+    await user.tab();
+    expect(
+      screen.getByRole("link", { name: "Skip to main content" }),
+    ).toHaveFocus();
+    await user.keyboard("{Enter}");
+
+    expect(firstControl.parentElement).toHaveFocus();
+    await user.tab();
+    expect(firstControl).toHaveFocus();
+  });
 });
 
 describe("focusMainContent", () => {

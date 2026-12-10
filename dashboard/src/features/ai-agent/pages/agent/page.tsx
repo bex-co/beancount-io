@@ -534,6 +534,7 @@ export function AgentPageImpl() {
       {!hasConversation ? (
         <div
           ref={messagesContainerRef}
+          data-main-scroll=""
           tabIndex={-1}
           onScroll={handleScroll}
           className="flex min-h-0 w-full flex-1 flex-col overflow-y-auto overscroll-contain outline-none"
@@ -636,6 +637,7 @@ export function AgentPageImpl() {
 
           <div
             ref={messagesContainerRef}
+            data-main-scroll=""
             tabIndex={-1}
             onScroll={handleScroll}
             className="min-h-0 w-full flex-1 overflow-y-auto overscroll-contain outline-none"

@@ -4,8 +4,7 @@ import { cn } from "@/common/lib/utils/utils";
 
 /**
  * First focusable control in the ledger and dashboard shells. Visually hidden
- * until focused; activating it focuses `#main-content` so Tab continues inside
- * the page body instead of the sidebar.
+ * until focused; activating it moves focus to the page's scrolling region.
  */
 export function SkipToContentLink({ className }: { className?: string }) {
   const { t } = useTranslations();

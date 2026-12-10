@@ -239,8 +239,10 @@ function CommitsWorkspace({
   return (
     <div className="grid h-full min-h-0 min-w-0 grid-cols-1 overflow-hidden border border-border bg-background xl:grid-cols-[minmax(0,320px)_minmax(0,1fr)]">
       <aside
+        data-main-scroll={selectedCommitSha ? undefined : ""}
+        tabIndex={-1}
         className={cn(
-          "min-h-0 min-w-0 overflow-y-auto xl:block xl:border-r xl:border-border",
+          "min-h-0 min-w-0 overflow-y-auto outline-none xl:block xl:border-r xl:border-border",
           selectedCommitSha ? "hidden" : "block",
         )}
       >
@@ -248,8 +250,10 @@ function CommitsWorkspace({
       </aside>
 
       <section
+        data-main-scroll={selectedCommitSha ? "" : undefined}
+        tabIndex={-1}
         className={cn(
-          "min-h-0 min-w-0 overflow-auto [--diff-sticky-offset:2.75rem] xl:block xl:[--diff-sticky-offset:0px]",
+          "min-h-0 min-w-0 overflow-auto outline-none [--diff-sticky-offset:2.75rem] xl:block xl:[--diff-sticky-offset:0px]",
           selectedCommitSha ? "block" : "hidden",
         )}
         aria-label={t("commits.detailTitle")}
@@ -297,7 +301,10 @@ function CommitsWorkspace({
                       {t("commits.selectCommitToView")}
                     </SheetDescription>
                   </SheetHeader>
-                  <div className="min-h-0 flex-1 overflow-y-auto pt-10">
+                  <div
+                    tabIndex={-1}
+                    className="min-h-0 flex-1 overflow-y-auto pt-10 outline-none"
+                  >
                     {commitsList(() => setHistoryOpen(false))}
                   </div>
                 </SheetContent>

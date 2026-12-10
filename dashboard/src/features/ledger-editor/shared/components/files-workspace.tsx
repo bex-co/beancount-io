@@ -166,7 +166,8 @@ export function FilesWorkspace({
               <FileTreeHeader />
               <nav
                 aria-label={t("ledgerEditor.files")}
-                className="min-h-0 flex-1 overflow-y-auto"
+                tabIndex={-1}
+                className="min-h-0 flex-1 overflow-y-auto outline-none"
               >
                 <FileTree
                   ledgerId={ledgerId}
@@ -417,7 +418,8 @@ function FilesTreeButton() {
         )}
         <nav
           aria-label={t("ledgerEditor.files")}
-          className="min-h-0 flex-1 overflow-y-auto"
+          tabIndex={-1}
+          className="min-h-0 flex-1 overflow-y-auto outline-none"
         >
           <FileTree
             ledgerId={scope.ledgerId}
