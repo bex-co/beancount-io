@@ -1,4 +1,9 @@
 import type * as monaco from "monaco-editor";
+import {
+  BEANCOUNT_DATE,
+  BEANCOUNT_DIRECTIVE,
+  BEANCOUNT_SKIPPED_LINE,
+} from "./beancount-token-patterns";
 import { registerBeancountCompletions } from "./monaco-beancount-completion";
 
 /**
@@ -57,17 +62,13 @@ export const beancountTokenProvider: monaco.languages.IMonarchLanguage = {
   // The main tokenizer - matching Prism.js patterns from beancount-cms
   tokenizer: {
     root: [
-      // A line Beancount skips whole (org headings and other non-directives),
-      // so a `"` on it opens no string. `#` and a tag character is a tag,
-      // which Beancount reads. The hosted ledger's `SKIPPED_LINE`
-      // (backend-cluster/ledger, tag-lines.ts).
-      [/^(?:[*:!&?%]|#(?![A-Za-z0-9_/.-])).*$/, "comment.beancount"],
+      [BEANCOUNT_SKIPPED_LINE, "comment.beancount"],
 
       // Comments
       [/;.*/, "comment.beancount"],
 
-      // Date (YYYY-MM-DD at line start) - alias: constant
-      [/^\d{4}-\d{2}-\d{2}/, "constant.beancount"],
+      // Date (YYYY-MM-DD) - alias: constant
+      [BEANCOUNT_DATE, "constant.beancount"],
 
       // Account (full hierarchical) - alias: variable
       [
@@ -92,10 +93,7 @@ export const beancountTokenProvider: monaco.languages.IMonarchLanguage = {
       [/[+-]?[0-9]+(?:,[0-9]{3})*(?:\.[0-9]*)?/, "number.beancount"],
 
       // Keywords (directives) - alias: keyword
-      [
-        /\b(include|plugin|pushtag|option|commodity|balance|open|close|pad|note|document|price|event|query|custom)\b/,
-        "keyword.beancount",
-      ],
+      [BEANCOUNT_DIRECTIVE, "keyword.beancount"],
 
       // Link (^something) - alias: symbol
       [/\^[A-Za-z0-9_-]+/, "symbol.beancount"],

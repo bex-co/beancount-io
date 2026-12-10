@@ -1,3 +1,9 @@
+import {
+  BEANCOUNT_DATE,
+  BEANCOUNT_DIRECTIVE,
+  BEANCOUNT_SKIPPED_LINE,
+} from "./beancount-token-patterns";
+
 /**
  * Beancount language definition for Refractor (Prism)
  *
@@ -15,10 +21,10 @@
  */
 
 export const beancountGrammar = {
-  comment: {
-    pattern: /;.*/,
-    greedy: true,
-  },
+  comment: [
+    { pattern: BEANCOUNT_SKIPPED_LINE, greedy: true },
+    { pattern: /;.*/, greedy: true },
+  ],
 
   // Full account names (hierarchical with colons)
   variable: {
@@ -27,17 +33,16 @@ export const beancountGrammar = {
     alias: "account",
   },
 
-  // Date (YYYY-MM-DD at line start or after whitespace)
+  // Date (YYYY-MM-DD)
   constant: [
     {
-      pattern: /\b\d{4}-\d{2}-\d{2}\b/,
+      pattern: BEANCOUNT_DATE,
       alias: "date",
     },
   ],
 
   // Keywords (directives)
-  keyword:
-    /\b(?:include|plugin|pushtag|poptag|option|commodity|balance|open|close|pad|note|document|price|event|query|custom)\b/,
+  keyword: BEANCOUNT_DIRECTIVE,
 
   // Account root types
   "constant-language": {

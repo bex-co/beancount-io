@@ -113,6 +113,34 @@ describe("beancount tokenizer across lines", () => {
     ).toEqual([[['; an odd " quote', "comment"]], OPEN_CASH]);
   });
 
+  it("colours dates in metadata and cost while preserving strings and accounts", () => {
+    const [metadata, cost, note, account] = tokenizeLines(
+      [
+        "  date-paid: 2026-01-03",
+        "  Assets:Stock  2 ABC {10.00 USD, 2026-01-01}",
+        '2026-01-03 note Assets:Cash "reported on 2026-01-04"',
+        "2026-01-01 open Assets:CD-2026-01-02 USD",
+      ].join("\n"),
+    );
+    expect(metadata).toContainEqual(["2026-01-03", "constant"]);
+    expect(cost).toContainEqual(["2026-01-01", "constant"]);
+    expect(note).toContainEqual(['"reported on 2026-01-04"', "string"]);
+    expect(account).toContainEqual(["Assets:CD-2026-01-02", "variable"]);
+  });
+
+  it("colours both tag directives as keywords", () => {
+    expect(tokenizeLines("pushtag #trip\npoptag #trip")).toEqual([
+      [
+        ["pushtag", "keyword"],
+        ["#trip", "symbol"],
+      ],
+      [
+        ["poptag", "keyword"],
+        ["#trip", "symbol"],
+      ],
+    ]);
+  });
+
   it("reads a line starting with a tag, as Beancount does, so a quote on it opens a string", () => {
     const [tagLine, next] = tokenizeLines(
       '#NOTE bought a 27" monitor\n2026-01-01 open Assets:Cash EUR',

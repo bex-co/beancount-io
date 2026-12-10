@@ -143,6 +143,65 @@ const account = (text: string): Token => ({
 });
 
 describe("tokenizeBeancountDiff colours", () => {
+  it.each(["*", ":", "#", "!", "&", "?", "%"])(
+    "keeps quotes on a skipped %s line from changing the next lines",
+    (marker) => {
+      const heading = `${marker} Org heading with an odd "quote`;
+      const [comment, open, entry, date, note, noteTail] = highlightAddedLines([
+        heading,
+        "2026-01-01 open Assets:Cash EUR",
+        '2026-01-02 * "Payee" "Narration"',
+        "  date-paid: 2026-01-03",
+        '2026-01-03 note Assets:Cash "first line',
+        '* 2026-01-04 at 12.50 EUR on Assets:Cash"',
+      ]);
+      expect(comment).toEqual([
+        { classes: ["token", "comment"], text: heading },
+      ]);
+      expect(open).toContainEqual(account("Assets:Cash"));
+      expect(entry.filter((token) => token.classes.includes("string"))).toEqual(
+        [
+          { classes: ["token", "string"], text: '"Payee"' },
+          { classes: ["token", "string"], text: '"Narration"' },
+        ],
+      );
+      expect(date).toContainEqual({
+        classes: ["token", "constant", "date"],
+        text: "2026-01-03",
+      });
+      expect(note).toContainEqual({
+        classes: ["token", "string"],
+        text: '"first line',
+      });
+      expect(noteTail).toEqual([
+        {
+          classes: ["token", "string"],
+          text: '* 2026-01-04 at 12.50 EUR on Assets:Cash"',
+        },
+      ]);
+    },
+  );
+
+  it("colours a cost date and both tag directives", () => {
+    const [cost, push, pop] = highlightAddedLines([
+      "  Assets:Stock  2 ABC {10.00 USD, 2026-01-01}",
+      "pushtag #trip",
+      "poptag #trip",
+    ]);
+    expect(cost).toContainEqual({
+      classes: ["token", "constant", "date"],
+      text: "2026-01-01",
+    });
+    expect(push).toContainEqual({
+      classes: ["token", "keyword"],
+      text: "pushtag",
+    });
+    expect(pop).toContainEqual({
+      classes: ["token", "keyword"],
+      text: "poptag",
+    });
+  });
+
   // Root words, currencies, numbers, keywords and dates inside an account
   // name used to split it, leaving only the root coloured (w5/1295).
   it.each([
