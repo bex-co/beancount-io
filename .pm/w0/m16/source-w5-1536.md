@@ -32,7 +32,7 @@ Nothing on the way checks whether the browser kept the session, so the failure l
 
 Every sign-in form that calls `useLoginForm`: `/auth/login` (with and without `?next=`) and the OAuth consent step. With a `?next=` the reader is hard-navigated to the destination, whose sign-in guard sends them back to the login page the same way (from the code; not run). Signing up, email-code and one-time-token sign-in were not tried. Client only: REST, GraphQL and MCP are not involved.
 
-**Controls:** with only `localStorage`, only `sessionStorage` or only IndexedDB made to throw (an init script, cookies allowed), `/auth/login` loads on a dark system (with `localStorage` throwing it first draws two light frames, recorded in [w5/1535](../../w5/1535.md)); signing in was not tried there.
+**Controls:** with only `localStorage`, only `sessionStorage` or only IndexedDB made to throw (an init script, cookies allowed), `/auth/login` loads on a dark system (with `localStorage` throwing it first draws two light frames, recorded in [w5/1535](../../w5/done/1535.md)); signing in was not tried there.
 
 ## Dedupe
 
