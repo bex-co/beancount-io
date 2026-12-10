@@ -134,6 +134,7 @@ const CURRENT_OPERATIONS = [
   "IsAuthenticated",
   "LeaveLedger",
   "LedgerAccountCloseDates",
+  "LedgerAccountCurrencies",
   "LedgerDirectory",
   "LedgerFiscalYearEnd",
   "LedgerManagedPrices",
