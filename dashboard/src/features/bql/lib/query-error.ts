@@ -114,6 +114,16 @@ const QUOTED_COLUMN_PATTERN =
  */
 const CALL_BYTES_PATTERN =
   /\bQuery refused: its ([a-z_][a-z0-9_]{0,31})\(\) at position \d{1,7} can build a string\b/;
+/**
+ * The `FROM … CLEAR` refusal names the ledger's own income and expenses roots
+ * in its stand-in (w31-routine/441). Only a name `option "name_income"` could
+ * take is captured; without one the stand-in reads Beancount's defaults.
+ */
+const ROOT_NAME = String.raw`(\p{Lu}[\p{L}\p{Nd}-]{0,63})`;
+const CLEAR_SCOPE_PATTERN = new RegExp(
+  String.raw`\bCLEAR is not supported by this query engine\b(?:.*? WHERE account ~ '\^\(${ROOT_NAME}\|${ROOT_NAME}\):')?`,
+  "su",
+);
 
 /** The engine's own words for these stay in the query language. */
 const BQL_TOKENS = {
@@ -176,17 +186,6 @@ const FIXED_REFUSALS: [RegExp, QueryErrorFeedback][] = [
         printFrom: "PRINT FROM",
         print: "PRINT",
         select: "SELECT … FROM entries WHERE …",
-      },
-    },
-  ],
-  [
-    /\bCLEAR is not supported by this query engine\b/,
-    {
-      key: "bql.errors.clearScope",
-      params: {
-        clear: "CLEAR",
-        earnings:
-          "SELECT sum(position) FROM … WHERE account ~ '^(Income|Expenses):'",
       },
     },
   ],
@@ -525,6 +524,18 @@ export function getQueryErrorFeedback(
       const call = CALL_BYTES_PATTERN.exec(gqlError.message);
       if (call) {
         return { key: "bql.errors.callBytes", params: { name: call[1] } };
+      }
+      const clear = CLEAR_SCOPE_PATTERN.exec(gqlError.message);
+      if (clear) {
+        const income = clear[1] ?? "Income";
+        const expenses = clear[2] ?? "Expenses";
+        return {
+          key: "bql.errors.clearScope",
+          params: {
+            clear: "CLEAR",
+            earnings: `SELECT sum(position) FROM … WHERE account ~ '^(${income}|${expenses}):'`,
+          },
+        };
       }
       const refusal = FIXED_REFUSALS.find(([pattern]) =>
         pattern.test(gqlError.message),

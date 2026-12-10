@@ -2428,7 +2428,14 @@ export async function queryLedgerFilesResultInProcess(
           ordinalRangeError(query) ??
           windowFromError(query) ??
           atValueError(query) ??
-          clearScopeError(query) ??
+          clearScopeError(
+            query,
+            () =>
+              deriveReportAccounts({
+                source: files[entryPoint],
+                operatingCurrencies: [],
+              }).clamp,
+          ) ??
           printFromError(query) ??
           starAliasError(query) ??
           idColumnError(query) ??

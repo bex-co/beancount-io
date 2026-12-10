@@ -12497,6 +12497,55 @@ async function main(): Promise<void> {
       JSON.stringify(earnings.rows).includes('"number":"-980.00"'),
     "the earnings sum the CLEAR refusal names runs",
   );
+  // w31-routine/441: stock's CLEAR reads the income and expenses roots and
+  // the current-earnings account from the options map. The refusal names the
+  // ledger's own, and its stand-in sums what stock's CLEAR books (-2960.00
+  // USD under beanquery 0.2.0); over Income|Expenses it summed nothing.
+  const renamedClearFiles: FileMap = {
+    "main.bean": [
+      'option "operating_currency" "USD"',
+      'option "name_income" "Ingresos"',
+      'option "name_expenses" "Gastos"',
+      'option "account_current_earnings" "Resultado"',
+      "2026-01-01 open Assets:Bank USD",
+      "2026-01-01 open Ingresos:Salario USD",
+      "2026-01-01 open Gastos:Comida USD",
+      '2026-01-10 * "salary"',
+      "  Assets:Bank  3000.00 USD",
+      "  Ingresos:Salario  -3000.00 USD",
+      '2026-01-20 * "food"',
+      "  Gastos:Comida  40.00 USD",
+      "  Assets:Bank  -40.00 USD",
+      "",
+    ].join("\n"),
+  };
+  const renamedClear = (
+    await queryLedgerFilesResult(
+      renamedClearFiles,
+      "main.bean",
+      "SELECT account, sum(position) FROM CLOSE ON 2026-02-01 CLEAR GROUP BY account ORDER BY account",
+    )
+  ).errors[0];
+  const renamedStandIn = renamedClear?.hint
+    ?.match(/are (SELECT .*)\.$/)?.[1]
+    ?.replace("<the same scope>", "CLOSE ON 2026-02-01");
+  assert(
+    renamedClear?.message.includes("no Equity:Resultado row appears") ===
+      true &&
+      renamedStandIn?.endsWith("WHERE account ~ '^(Ingresos|Gastos):'") ===
+        true,
+    "the CLEAR refusal names the ledger's roots and earnings account",
+  );
+  const renamedEarnings = await queryLedgerFilesResult(
+    renamedClearFiles,
+    "main.bean",
+    renamedStandIn ?? "",
+  );
+  assert(
+    renamedEarnings.errors.length === 0 &&
+      JSON.stringify(renamedEarnings.rows).includes('"number":"-2960.00"'),
+    "the earnings sum the CLEAR refusal names on a renamed ledger runs",
+  );
 
   // w1/208: the engine reports an unknown bare plugin as E8001 "Plugin not
   // found", the code it also spends on a missing document; it was dropped

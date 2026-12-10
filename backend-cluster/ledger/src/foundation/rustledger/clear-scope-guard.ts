@@ -1,4 +1,5 @@
 import type { QueryResult } from "@rustledger/wasm";
+import type { ClampAccountOptions } from "./time-clamp";
 
 /**
  * `FROM … CLEAR` (w1/192).
@@ -30,20 +31,36 @@ function clearAfterFrom(text: string): boolean {
   return last >= from.index + from[0].length;
 }
 
-/** The query error for a `CLEAR` scope, or `undefined`. */
-export function clearScopeError(query: string): QueryResult | undefined {
+/** The accounts stock's `CLEAR` reads from the options map. */
+type ClearAccounts = Pick<
+  ClampAccountOptions,
+  "nameIncome" | "nameExpenses" | "accountCurrentEarnings"
+>;
+
+/**
+ * The query error for a `CLEAR` scope, or `undefined`. It names the ledger's
+ * own income and expenses roots and current-earnings account, which stock's
+ * `clear_opt` reads from the options map: on a ledger that renames its roots,
+ * a stand-in over `Income|Expenses` sums nothing (w31-routine/441). Read only
+ * when the clause is there.
+ */
+export function clearScopeError(
+  query: string,
+  accounts: () => ClearAccounts,
+): QueryResult | undefined {
   // A string literal may name an account or narration that says "clear";
   // literals have no escapes, so the next matching quote ends one.
   const unquoted = query.replace(/'[^']*'|"[^"]*"/g, "''");
   if (!clearAfterFrom(unquoted)) return undefined;
-  const supported =
-    "SELECT sum(position) FROM <the same scope> WHERE account ~ '^(Income|Expenses):'";
+  // Valid root names are letters, digits and dashes: nothing a regex reads.
+  const { nameIncome, nameExpenses, accountCurrentEarnings } = accounts();
+  const supported = `SELECT sum(position) FROM <the same scope> WHERE account ~ '^(${nameIncome}|${nameExpenses}):'`;
   return {
     columns: [],
     rows: [],
     errors: [
       {
-        message: `FROM … CLEAR is not supported by this query engine: it ignores the clause, so Income and Expenses keep their balances and no Equity:Earnings:Current row appears. Drop CLEAR and read the period's earnings, which CLEAR would book to Equity:Earnings:Current, with ${supported}.`,
+        message: `FROM … CLEAR is not supported by this query engine: it ignores the clause, so ${nameIncome} and ${nameExpenses} keep their balances and no ${accountCurrentEarnings} row appears. Drop CLEAR and read the period's earnings, which CLEAR would book to ${accountCurrentEarnings}, with ${supported}.`,
         code: null,
         phase: "query",
         hint: `Remove CLEAR; the earnings it would transfer are ${supported}.`,

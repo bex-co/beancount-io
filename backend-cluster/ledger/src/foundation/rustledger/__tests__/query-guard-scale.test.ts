@@ -410,7 +410,16 @@ describe("each query guard at the size cap", () => {
       ordinalRangeError,
       filled("SELECT x ", "group by "),
     ],
-    ["FROM after FROM", clearScopeError, filled("SELECT x ", "from ")],
+    [
+      "FROM after FROM",
+      (query) =>
+        clearScopeError(query, () => ({
+          nameIncome: "Income",
+          nameExpenses: "Expenses",
+          accountCurrentEarnings: "Equity:Earnings:Current",
+        })),
+      filled("SELECT x ", "from "),
+    ],
     ['quoted names full of \\"', quotedColumnError, filled("SELECT ", '"a\\"')],
     ["a run of digits", mixedComparisonError, filled("SELECT ", "1")],
     ["a run of 1-1-…", mixedComparisonError, filled("SELECT ", "1-", "1 == x")],

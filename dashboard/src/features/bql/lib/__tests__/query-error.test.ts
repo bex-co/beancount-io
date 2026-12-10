@@ -585,6 +585,39 @@ describe("getQueryErrorFeedback", () => {
     ).toEqual(feedback);
   });
 
+  // w31-routine/441: the ledger names its own roots in the CLEAR stand-in;
+  // over Income|Expenses it sums nothing on a ledger that renames them.
+  it.each([
+    [
+      "Ingresos",
+      "Gastos",
+      "Invalid BQL query: FROM … CLEAR is not supported by this query engine: it ignores the clause, so Ingresos and Gastos keep their balances and no Equity:Resultado row appears. Drop CLEAR and read the period's earnings, which CLEAR would book to Equity:Resultado, with SELECT sum(position) FROM <the same scope> WHERE account ~ '^(Ingresos|Gastos):'.",
+    ],
+    [
+      "Доходы",
+      "Расходы",
+      "Invalid BQL query: FROM … CLEAR is not supported by this query engine: it ignores the clause, so Доходы and Расходы keep their balances and no Капитал:Earnings:Current row appears. Drop CLEAR and read the period's earnings, which CLEAR would book to Капитал:Earnings:Current, with SELECT sum(position) FROM <the same scope> WHERE account ~ '^(Доходы|Расходы):'.",
+    ],
+    [
+      "Income",
+      "Expenses",
+      "Invalid BQL query: FROM … CLEAR is not supported by this query engine: it ignores the clause, so <b>x</b> keep their balances. Drop CLEAR, with SELECT sum(position) FROM <the same scope> WHERE account ~ '^(<b>x</b>|Gastos):'.",
+    ],
+  ])(
+    "offers the CLEAR stand-in over the roots %s and %s",
+    (income, expenses, message) => {
+      expect(
+        getQueryErrorFeedback(graphQLError(message, "BAD_USER_INPUT")),
+      ).toEqual({
+        key: "bql.errors.clearScope",
+        params: {
+          clear: "CLEAR",
+          earnings: `SELECT sum(position) FROM … WHERE account ~ '^(${income}|${expenses}):'`,
+        },
+      });
+    },
+  );
+
   it("never interpolates a refused name that is not a plain identifier", () => {
     for (const message of [
       'Invalid BQL query: Quoted identifiers are not supported by this query engine outside FROM: "<b>x</b>" reads as the string literal',

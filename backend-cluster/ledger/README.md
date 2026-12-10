@@ -264,6 +264,11 @@ wrong numbers with no error. The shell refuses `CLEAR` before the query
 runs (`FROM … CLEAR is not supported …`, w1/192) and names the stand-in:
 drop `CLEAR` and read the earnings with
 `SELECT sum(position) FROM <the same scope> WHERE account ~ '^(Income|Expenses):'`.
+Like stock, it reads the roots and the earnings account from the entry
+point's options: a ledger with `option "name_income" "Ingresos"`,
+`option "name_expenses" "Gastos"` and
+`option "account_current_earnings" "Resultado"` is told
+`'^(Ingresos|Gastos):'` and `Equity:Resultado` (w31-routine/441).
 The refusal goes once the engine books the transfer; `yarn verify:rustledger`
 fails its "raw engine still ignores FROM … CLEAR" check when it does. Engine
 gaps are tracked upstream (w23-routine/blocked/022).
