@@ -2017,7 +2017,9 @@ def build_shell(
                     # unpadded machine cells so spreadsheets and Decimal() parse.
                     return _render_csv(description, rows, out, spreadsheet_safe=self.spreadsheet_safe)
                 if self.settings.format == "beancount":
-                    return _render_beancount(rows, out, file, self.context.tables["entries"].options)
+                    return _render_beancount(
+                        rows, out, file, self.context.tables["entries"].options, self._written_precision
+                    )
                 if self.settings.format == "text":
                     rows = [tuple(_inert_cell(_text_cell(value)) for value in row) for row in rows]
                     # Upstream renders `set` sorted and separated but has no
@@ -2253,8 +2255,14 @@ def _export_root_changes(rows: Any, options: Mapping[str, Any]) -> tuple[list[st
     return switches, changed(current, original)
 
 
-def _render_beancount(rows: Any, out: TextIO, file: Path, options: Mapping[str, Any]) -> None:
-    """Use the writer's syntax fixes with upstream's grouping and exact precision."""
+def _render_beancount(
+    rows: Any, out: TextIO, file: Path, options: Mapping[str, Any], reported: Callable[[], Mapping[str, int]]
+) -> None:
+    """Use the writer's syntax fixes with upstream's grouping and exact precision.
+
+    `reported` returns the digits per currency the ledger's reports print, which
+    bound the zeros a settled leg keeps (`report.settled_number`).
+    """
     from beancount.core.data import Balance, Commodity, Document, Pad, Transaction
     from beancount.core.display_context import DisplayContext
 
@@ -2292,12 +2300,15 @@ def _render_beancount(rows: Any, out: TextIO, file: Path, options: Mapping[str, 
     # same way, number-less: stated, the reload dated each acquisition and a
     # later partial sale became ambiguous (w5/1066).
     rows = [(_with_inferred_units(entry) if isinstance(entry, Transaction) else entry,) for (entry,) in rows]
-    # A leg booking left a division quotient, or padded with a tolerance's
-    # zeros, prints at the transaction's own precision: as a literal, every
-    # report of the reload printed its currency to 26 (w1/453) or three
-    # (w1/564) decimals.
+    # A leg booking left a division quotient, or padded with a tolerance's or
+    # a product's zeros, prints at the transaction's own precision: as a
+    # literal, every report of the reload printed its currency to 26 (w1/453),
+    # three (w1/564) or four (w1/569) decimals.
     sources: dict[str, tuple[tuple[str, ...], list[int]]] = {}
-    rows = [(_with_settled_units(entry, sources) if isinstance(entry, Transaction) else entry,) for (entry,) in rows]
+    rows = [
+        (_with_settled_units(entry, sources, reported) if isinstance(entry, Transaction) else entry,)
+        for (entry,) in rows
+    ]
     _refuse_undated_lots(rows)
     switches, restore = _export_root_changes(rows, options)
     # Only ahead of rows: an empty result is an empty file, as an empty
@@ -2352,13 +2363,15 @@ def _refuse_undated_lots(rows: Sequence[tuple[Any, ...]]) -> None:
                 )
 
 
-def _with_settled_units(entry: Any, sources: dict[str, tuple[tuple[str, ...], list[int]]]) -> Any:
-    """The transaction with each leg booking interpolated at its settled number (w1/453, w1/564)."""
+def _with_settled_units(
+    entry: Any, sources: dict[str, tuple[tuple[str, ...], list[int]]], reported: Callable[[], Mapping[str, int]]
+) -> Any:
+    """The transaction with each leg booking interpolated at its settled number (w1/453, w1/564, w1/569)."""
     from beancount.core.amount import Amount
 
     from bea_engine.report import settled_number
 
-    settled = [settled_number(entry, posting, sources) for posting in entry.postings]
+    settled = [settled_number(entry, posting, sources, reported) for posting in entry.postings]
     if all(number is None for number in settled):
         return entry
     # Not compared with `!=`: `-100.0150000000000000000000000` equals `-100.015`.

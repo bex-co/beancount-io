@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import datetime
 import os
+from functools import cache, partial
 from pathlib import Path
 from typing import Any
 
@@ -162,6 +163,11 @@ def answer(
         # Booking order, whatever the walk below keeps: whether a posting
         # reduces a lot depends on what the ledger held before it (w1/406).
         filters["ledger"] = entries
+        # The reports' precision, which bounds a settled leg's zeros (w1/569):
+        # read once, and only for a leg that has zeros to drop.
+        from bea_engine.report import written_precision
+
+        filters["reported"] = cache(partial(written_precision, loaded, options))
     held: dict[int, str] = {}
     if on_disk_only:
         # Before the limit: truncation must count answerable rows, not rows

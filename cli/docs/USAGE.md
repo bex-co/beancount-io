@@ -1232,7 +1232,12 @@ shows it: `-100.00 USD` for the cash leg of `90.00 EUR @@ 100.00 USD`, not
 reloaded export print USD to 26 decimals. So does one booking padded with
 zeros to a tolerance: under `inferred_tolerance_default` `*:0.001`, which
 `bea init --preset` writes, the cash leg of `Expenses:Food 30 USD` prints
-`-30 USD`, not `-30.000 USD`.
+`-30 USD`, not `-30.000 USD`. One that multiplies units by a per-unit price
+or cost keeps no more decimal places than the ledger's reports print that
+currency with: in a cents ledger the cash leg of `100.00 EUR @ 1.10 USD`
+prints `-110.00 USD`, not `-110.0000 USD`, and of `2.5 VTI {200.00 USD}`
+`-500.00 USD`. Only zeros are dropped, so `25 EUR @ 1.0842 USD` prints
+`-27.105 USD`.
 Existing multiline text stays intact. A padding transaction Beancount derived
 from a `pad` is left out when that `pad` and the balance assertion that called
 for it are both in the same result, so the export of a valid ledger passes
@@ -1649,9 +1654,14 @@ units, books `-99.99999999999999999999999999 USD`) shows in the table and in
 `--details` at the precision its transaction states that currency in,
 `-100.00 USD`; JSON keeps the booked number. So does one booking padded with
 the zeros of a tolerance: a preset ledger's `*:0.001` books the omitted leg
-beside `Expenses:Food 30 USD` at `-30.000 USD`, which shows as `-30 USD`. The
-pasted text balances within its tolerance, and its reports keep the ledger's
-precision instead of printing the currency to 26 or 3 decimals. Amounts on opposite sides are not combined into
+beside `Expenses:Food 30 USD` at `-30.000 USD`, which shows as `-30 USD`. So
+does one units times a per-unit price or cost books with the places of both:
+the cash leg of `100.00 EUR @ 1.10 USD` books `-110.0000 USD` and shows as
+`-110.00 USD` where the reports print cents, and of `2.5 FUND {10000 JPY}`
+in a whole-yen ledger `-25000.0 JPY`, which shows as `-25000 JPY`; a nonzero
+digit is never dropped. The pasted text balances within its tolerance, and
+its reports keep the ledger's precision instead of printing the currency to
+26, 4 or 3 decimals. Amounts on opposite sides are not combined into
 a zero total.
 
 

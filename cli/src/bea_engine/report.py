@@ -3368,9 +3368,20 @@ def _typed_precision(entry: Any, cache: dict[tuple[str, int], dict[str, int]]) -
 
 
 def _written_transaction_precision(
-    filename: str, lineno: int, sources: dict[str, tuple[tuple[str, ...], list[int]]]
+    filename: str,
+    lineno: int,
+    sources: dict[str, tuple[tuple[str, ...], list[int]]],
+    reported: Callable[[], Mapping[str, int]] | None = None,
 ) -> dict[str, int] | None:
-    """Precision supported by written totals or by units times per-unit rates."""
+    """Precision supported by written totals or by units times per-unit rates.
+
+    A product keeps the places of both factors, so it states as many digits
+    as the leg it books carries: `100.00 EUR @ 1.10 USD` states USD to four.
+    With `reported`, the digits per currency the ledger's reports print, a
+    currency a per-unit rate multiplies into is stated no further than those
+    (w1/569). One only amounts or totals state, `@@ 100.00 USD`, keeps the
+    digits they write.
+    """
     from bisect import bisect_left, bisect_right
 
     from beancount.core.data import Transaction
@@ -3407,6 +3418,7 @@ def _written_transaction_precision(
         exponent = number.as_tuple().exponent if isinstance(number, Decimal) else 0
         return max(0, -exponent) if isinstance(exponent, int) else 0
 
+    multiplied: dict[str, int] = {}
     for transaction in entries:
         if not isinstance(transaction, Transaction):
             continue
@@ -3415,9 +3427,13 @@ def _written_transaction_precision(
                 continue
             if isinstance(posting.cost, CostSpec):
                 cost = posting.cost
-                if isinstance(cost.number_per, Decimal) and (cost.number_per or cost.number_total is None):
-                    written[cost.currency] = max(
-                        written.get(cost.currency, 0), places(posting.units.number) + places(cost.number_per)
+                if (
+                    isinstance(cost.number_per, Decimal)
+                    and (cost.number_per or cost.number_total is None)
+                    and isinstance(cost.currency, str)
+                ):
+                    multiplied[cost.currency] = max(
+                        multiplied.get(cost.currency, 0), places(posting.units.number) + places(cost.number_per)
                     )
             elif posting.price is not None:
                 start = (posting.meta or {}).get("lineno", 0)
@@ -3429,14 +3445,21 @@ def _written_transaction_precision(
                 total = bisect_left(totals, start)
                 if total == len(totals) or totals[total] >= stop:
                     currency = posting.price.currency
-                    written[currency] = max(
-                        written.get(currency, 0), places(posting.units.number) + places(posting.price.number)
+                    multiplied[currency] = max(
+                        multiplied.get(currency, 0), places(posting.units.number) + places(posting.price.number)
                     )
+    for currency, digits in multiplied.items():
+        written[currency] = max(written.get(currency, 0), digits)
+        if reported is not None:
+            written[currency] = min(written[currency], reported().get(currency, written[currency]))
     return written
 
 
 def settled_number(
-    entry: Any, posting: Any, sources: dict[str, tuple[tuple[str, ...], list[int]]] | None = None
+    entry: Any,
+    posting: Any,
+    sources: dict[str, tuple[tuple[str, ...], list[int]]] | None = None,
+    reported: Callable[[], Mapping[str, int]] | None = None,
 ) -> Decimal | None:
     """The number Beancount text prints for a leg booking interpolated; None to print it as booked.
 
@@ -3460,6 +3483,17 @@ def settled_number(
     the trailing zeros the transaction states no digits for, `-30 USD`, which
     is the same value. Where the source cannot be read, it prints as booked.
 
+    Units times a per-unit price or cost keeps the places of both factors:
+    `100.00 EUR @ 1.10 USD` books its omitted cash leg at `-110.0000 USD`,
+    which the transaction states to four places by that count, and pasted
+    back the literal made every report print USD to four decimals (w1/569).
+    In a currency a per-unit rate multiplies into, the transaction states
+    no more digits than the ledger's reports print, `reported`
+    (`written_precision`): `-110.00 USD` in a cents ledger, `-25000 JPY` for
+    `2.5 FUND {10000 JPY}` in a whole-yen one. Only zeros are dropped, so `25
+    EUR @ 1.0842 USD` prints `-27.105 USD`; a quotient keeps what its total
+    states.
+
     Only an interpolated leg whose weight is its units: an inferred lot
     quantity or a converted amount is a real quotient that its cost or price
     multiplies back, and rounding it would unbalance the entry.
@@ -3480,7 +3514,7 @@ def settled_number(
     places = -exponent
     quotient = len(digits) >= getcontext().prec
     # A quotient keeps the digits before its residue; any other number, the
-    # digits before the zeros a tolerance quantum padded it with.
+    # digits before its trailing zeros (a tolerance's quantum, a product's places).
     kept = _before_residue(number, places) if quotient else max(0, -int(number.normalize().as_tuple().exponent))
     if kept >= places:
         return None
@@ -3488,7 +3522,9 @@ def settled_number(
     filename, lineno = meta.get("filename"), meta.get("lineno")
     stated = None
     if isinstance(filename, str) and isinstance(lineno, int) and not isinstance(lineno, bool) and lineno > 0:
-        stated = _written_transaction_precision(filename, lineno, {} if sources is None else sources)
+        stated = _written_transaction_precision(
+            filename, lineno, {} if sources is None else sources, None if quotient else reported
+        )
     # A padded number drops zeros only down to the digits its transaction
     # states; unread, or silent on the currency, it prints as booked.
     target = max(kept, (stated or {}).get(units.currency, 0 if quotient else places))
