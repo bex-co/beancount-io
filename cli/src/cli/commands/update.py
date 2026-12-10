@@ -11,6 +11,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -197,30 +198,64 @@ def _rows_from_json(text: str, name: str) -> list[Any]:
     return loaded
 
 
+def _csv_records(text: str, delimiter: str) -> Iterator[list[str]]:
+    """The mapping's non-blank CSV records under one separator."""
+    # A quoted reference may hold a line break; split into physical lines
+    # first, `statement\n2026` lost it and selected `statement2026` (w5/1037).
+    parsed = csv.reader(io.StringIO(text, newline=""), delimiter=delimiter)
+    return (row for row in parsed if row and any(cell.strip() for cell in row))
+
+
+def _csv_delimiter(text: str) -> str:
+    """The separator the mapping's header row splits on into known columns.
+
+    Spreadsheets in comma-decimal locales save "CSV" with `;`, and a TSV
+    download uses tabs: read comma-only, the whole header was one unknown
+    column, refused with advice to use the columns it already named (w1/563).
+    Column names hold no separator, so at most one candidate splits a header
+    of two or more into known names; a header that names an unknown column
+    under every one takes the separator `bea import` would detect, so the
+    refusal quotes the cells as written.
+    """
+    from cli.csv_mapper import CANDIDATE_DELIMITERS, detect_text_delimiter
+
+    for delimiter in CANDIDATE_DELIMITERS:
+        try:
+            header = next(_csv_records(text, delimiter), [])
+        except csv.Error:
+            continue
+        if header and all(_csv_column(cell) in _CSV_COLUMNS for cell in header):
+            return delimiter
+    return detect_text_delimiter(text)
+
+
+def _csv_column(cell: str) -> str:
+    """A header cell as a column name: `ID` and ` Account ` read as `id` and `account`, as import matches headers."""
+    return cell.strip().casefold()
+
+
 def _rows_from_csv(text: str, name: str) -> list[dict[str, str]]:
     """The mapping's CSV rows: an `id` column plus `account` and `flag`.
 
-    Empty cells mean "leave it": a row with only an id and a flag retargets
-    nothing. Unknown columns are refused rather than ignored, so a misspelled
-    header cannot silently drop a column of changes.
+    Fields may be separated by commas, semicolons, tabs or pipes, and header
+    names ignore case and surrounding spaces. Empty cells mean "leave it": a
+    row with only an id and a flag retargets nothing. Unknown columns are
+    refused rather than ignored, so a misspelled header cannot silently drop
+    a column of changes.
     """
     try:
-        # A quoted reference may hold a line break; split into physical lines
-        # first, `statement\n2026` lost it and selected `statement2026`
-        # (w5/1037).
-        parsed = list(csv.reader(io.StringIO(text, newline="")))
+        rows = list(_csv_records(text, _csv_delimiter(text)))
     except csv.Error as exc:
         raise UsageError(f"Invalid CSV in '{name}' (from --from): {exc}") from exc
-    rows = [row for row in parsed if row and any(cell.strip() for cell in row)]
     if not rows:
         raise UsageError(f"'{name}' (from --from) holds no rows.")
-    headers = [cell.strip() for cell in rows[0]]
-    unknown = [header for header in headers if header not in _CSV_COLUMNS]
+    unknown = [cell.strip() for cell in rows[0] if _csv_column(cell) not in _CSV_COLUMNS]
     if unknown:
         raise UsageError(
             f"'{name}' (from --from) has unknown column {', '.join(repr(h) for h in unknown)}; "
             f"use {', '.join(_CSV_COLUMNS)}."
         )
+    headers = [_csv_column(cell) for cell in rows[0]]
     # A repeated column kept only its last cell, so a second `id` picked
     # another transaction and a second `account` another category (w5/1027),
     # where the same repeat in JSON is refused.
@@ -376,7 +411,9 @@ def update_transactions(
       9f2c,Expenses:Groceries,*
       71ab,,*
 
-    Pass --from - to read either form from stdin.
+    A spreadsheet's export reads as saved: fields may be separated by
+    commas, semicolons, tabs or pipes, and the header names ignore case
+    (ID,Account,Flag). Pass --from - to read either form from stdin.
     """
     file, data = _update("transactions", _load_mapping(from_file), into=into, apply=apply, allow_errors=allow_errors)
     _rendered_batch(data, file=file, apply=apply)

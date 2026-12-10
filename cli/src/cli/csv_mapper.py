@@ -772,7 +772,7 @@ def _decode_usage_error(source: Path, exc: UnicodeDecodeError, encoding: str) ->
     )
 
 
-_CANDIDATE_DELIMITERS = (",", ";", "\t", "|")
+CANDIDATE_DELIMITERS = (",", ";", "\t", "|")
 
 _SAMPLE_LINES = 5
 #: How much of a file is read to choose a separator (a quoted cell may span many lines).
@@ -815,6 +815,18 @@ def _sample_records(text: str, delim: str, skip: int, *, truncated: bool) -> tup
 
 
 def detect_delimiter(source: Path, encoding: str = "utf-8", skip: int = 0) -> str:
+    """Pick comma, semicolon, tab, or pipe for a file: see `detect_text_delimiter`."""
+    _refuse_utf16(source)
+    try:
+        with open(source, encoding=_read_codec(encoding), newline="") as stream:
+            text = stream.read(_SAMPLE_CHARS)
+            truncated = len(text) >= _SAMPLE_CHARS
+    except UnicodeDecodeError as exc:
+        raise _decode_usage_error(source, exc, encoding) from None
+    return detect_text_delimiter(text, skip, truncated=truncated)
+
+
+def detect_text_delimiter(text: str, skip: int = 0, *, truncated: bool = False) -> str:
     """Pick comma, semicolon, tab, or pipe from the first non-empty records after ``skip``.
 
     Bank exports often use ``;`` (EU), tabs, or ``|`` (brokers). Prefer the
@@ -825,21 +837,16 @@ def detect_delimiter(source: Path, encoding: str = "utf-8", skip: int = 0) -> st
     on the real separator only. A separator the body agrees on but the header
     does not (a merged header cell) comes next, provided the header splits on
     it at all; when nothing is consistent the most fields on the header line
-    wins. Records, not lines: see `_sample_records`.
+    wins. Records, not lines: see `_sample_records`. ``truncated`` says the
+    text is the start of a longer input, so its last record may be partial.
+    Text rather than a path lets `bea update transactions --from -` share it.
     """
-    _refuse_utf16(source)
-    try:
-        with open(source, encoding=_read_codec(encoding), newline="") as stream:
-            text = stream.read(_SAMPLE_CHARS)
-            truncated = len(text) >= _SAMPLE_CHARS
-    except UnicodeDecodeError as exc:
-        raise _decode_usage_error(source, exc, encoding) from None
     if not text.strip():
         return ","
     agreed: tuple[int, str] | None = None
     body_only: tuple[int, str] | None = None
     header_counts: dict[str, int | None] = {}
-    for delim in _CANDIDATE_DELIMITERS:
+    for delim in CANDIDATE_DELIMITERS:
         sample, parsed = _sample_records(text, delim, skip, truncated=truncated)
         header_counts[delim] = len(sample[0]) if sample else None
         if not parsed or not sample:
@@ -862,7 +869,7 @@ def detect_delimiter(source: Path, encoding: str = "utf-8", skip: int = 0) -> st
         return body_only[1]
     best = ","
     best_count = 0
-    for delim in _CANDIDATE_DELIMITERS:
+    for delim in CANDIDATE_DELIMITERS:
         header_fields = header_counts.get(delim)
         if header_fields is not None and header_fields > best_count:
             best, best_count = delim, header_fields

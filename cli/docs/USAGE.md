@@ -2774,6 +2774,14 @@ bea update transactions --from queue.csv --apply
 bea list transaction --flag '!'
 ```
 
+A mapping saved from a spreadsheet reads as it was saved: the header row
+decides the separator, so a file separated by semicolons (what Excel, Numbers
+and LibreOffice write as "CSV" where the comma is the decimal mark), tabs (a
+TSV download) or pipes reads like the comma form, and cells may then hold
+commas. Header names ignore case and surrounding spaces, so `ID;Account;Flag`
+is `id,account,flag`; a header that names any other column is refused, and
+nothing is written.
+
 Each entry takes one row; a second row for it is rejected. The exception is
 a split entry's legs: rows whose ids are different posting lines of one
 entry each retarget their own leg and write together, so
