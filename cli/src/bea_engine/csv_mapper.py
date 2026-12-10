@@ -407,6 +407,22 @@ def _unparseable_amount(where: str, column: str, value: str) -> UsageError:
     return UsageError(f"{where}: cannot parse amount {value!r} in column {column!r}. {_ACCEPTED_AMOUNTS}")
 
 
+def _empty_amount(where: str, column: str, summary: str) -> UsageError:
+    """Refuse a row whose single amount cell is empty, with the two ways past it.
+
+    An empty cell holds no number to misspell, so the spellings list only sent
+    people hunting for a format problem: a bank's `Beginning balance as of …`
+    row carries its figure in the running-balance column (w1/543). The row is
+    still refused rather than left out, because an `amount=` pointed at the
+    wrong column would otherwise drop real transactions without a word.
+    """
+    return UsageError(
+        f"{where}: column {column!r} is empty ({summary}), so there is nothing to book. If this line is not a "
+        "transaction, such as a statement's beginning-balance line, delete it from the file and import again; "
+        "if the row's amount is in another column, map that column with amount= in --csv. Nothing was written."
+    )
+
+
 def _comma_decimal_to_point(where: str, column: str, value: str, text: str) -> str:
     whole, comma, fraction = text.partition(",")
     if "," in fraction:
@@ -1923,7 +1939,10 @@ class CsvImporter:
                 day = stamp.date()
                 if "amount" in columns:
                     amount_column = columns["amount"]
-                    number = self._parse_decimal(where, amount_column, self._cell(row, where, "amount"))
+                    amount_cell = self._cell(row, where, "amount")
+                    if not amount_cell:
+                        raise _empty_amount(where, amount_column, _row_summary(row, columns))
+                    number = self._parse_decimal(where, amount_column, amount_cell)
                     if "direction" in columns:
                         direction_column = columns["direction"]
                         number = _directed_number(number, self._cell(row, where, "direction"), where, direction_column)
