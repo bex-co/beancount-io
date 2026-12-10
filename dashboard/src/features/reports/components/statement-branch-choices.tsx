@@ -24,9 +24,10 @@ export function StatementBranchChoices({ children }: { children: ReactNode }) {
   const { pathname, state: history } = useLocation();
   const hydrated = useHydrated();
   const index = history.__TSR_index;
+  const key = history.statementBranchKey ?? history.__TSR_key;
   const storageKey =
-    hydrated && history.__TSR_key
-      ? `beancount.statementBranches.${encodeURIComponent(pathname)}.${history.__TSR_key}`
+    hydrated && key
+      ? `beancount.statementBranches.${encodeURIComponent(pathname)}.${key}`
       : undefined;
   const [entry, setEntry] = useState(() => ({
     pathname,

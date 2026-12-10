@@ -1,4 +1,11 @@
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import {
   Outlet,
   RouterProvider,
@@ -9,7 +16,7 @@ import {
   retainSearchParams,
   useLoaderData,
 } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { useContext, type ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useLedger } from "@/common/hooks/use-ledger";
 import { useLedgerSearchParams } from "@/common/hooks/use-ledger-search-params";
@@ -17,6 +24,8 @@ import {
   ledgerFilterLoaderDeps,
   ledgerFilterSearchSchema,
 } from "@/common/lib/ledger-search-params";
+import { StatementBranchChoices } from "@/features/reports/components/statement-branch-choices";
+import { StatementBranchContext } from "@/features/reports/components/statement-branch-context";
 import { LedgerLayout } from "../index";
 
 // The failed-renewal banner reads billing state the shell under test does
@@ -73,7 +82,36 @@ function Report() {
   );
 }
 
-async function mountReport(initialEntry: string) {
+function StatementControls() {
+  const { setSearchParams } = useLedgerSearchParams();
+  const branches = useContext(StatementBranchContext)!;
+  const bankOpen = branches.tables.assets?.["Assets:Bank"] ?? true;
+  const cashOpen = branches.tables.assets?.["Assets:Cash"] ?? false;
+
+  return (
+    <>
+      <button
+        type="button"
+        aria-expanded={bankOpen}
+        onClick={() => branches.setBranch("assets", "Assets:Bank", !bankOpen)}
+      >
+        Toggle bank
+      </button>
+      <button
+        type="button"
+        aria-expanded={cashOpen}
+        onClick={() => branches.setBranch("assets", "Assets:Cash", !cashOpen)}
+      >
+        Toggle cash
+      </button>
+      <button type="button" onClick={() => setSearchParams({ time: "2016" })}>
+        Set time
+      </button>
+    </>
+  );
+}
+
+async function mountReport(initialEntry: string, Statement = Report) {
   let settledAmount = "100 USD";
   let heldAmount: Promise<string> | undefined;
   const readReport = vi.fn(async () => ({
@@ -95,7 +133,7 @@ async function mountReport(initialEntry: string) {
     loaderDeps: ({ search }) => ledgerFilterLoaderDeps(search),
     loader: readReport,
     shouldReload: true,
-    component: Report,
+    component: Statement,
   });
   const incomeStatement = createRoute({
     getParentRoute: () => ledgerRoute,
@@ -164,9 +202,54 @@ async function mountReport(initialEntry: string) {
   };
 }
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  sessionStorage.clear();
+});
 
 describe("LedgerLayout scope changes with real route loaders", () => {
+  it("restores both branch choices after replacing the Time filter remounts the report", async () => {
+    const { router, holdNextRead } = await mountReport(
+      "/ledger/alice/books/balance-sheet",
+      () => (
+        <StatementBranchChoices>
+          <Report />
+          <StatementControls />
+        </StatementBranchChoices>
+      ),
+    );
+    const bank = screen.getByRole("button", { name: "Toggle bank" });
+    const cash = screen.getByRole("button", { name: "Toggle cash" });
+    fireEvent.click(bank);
+    fireEvent.click(cash);
+    expect(bank).toHaveAttribute("aria-expanded", "false");
+    expect(cash).toHaveAttribute("aria-expanded", "true");
+
+    const release = holdNextRead();
+    try {
+      fireEvent.click(screen.getByRole("button", { name: "Set time" }));
+      await waitFor(() => {
+        expect(screen.getByRole("main")).toHaveAttribute("aria-busy", "true");
+        expect(bank).not.toBeInTheDocument();
+        expect(cash).not.toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: "Export" })).toBeNull();
+      });
+    } finally {
+      await act(async () => release("200 USD"));
+    }
+
+    await waitFor(() => expect(router.state.isLoading).toBe(false));
+    expect(screen.getByLabelText("Amount")).toHaveTextContent("200 USD");
+    expect(screen.getByRole("button", { name: "Toggle bank" })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+    expect(screen.getByRole("button", { name: "Toggle cash" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+  });
+
   it.each([
     { name: "time", destination: "?time=2016", filters: { time: "2016" } },
     {

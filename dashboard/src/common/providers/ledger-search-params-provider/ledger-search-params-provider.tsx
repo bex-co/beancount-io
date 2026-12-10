@@ -9,6 +9,12 @@ import {
   parseLedgerFilterSearch,
 } from "@/common/lib/ledger-search-params/parse";
 
+declare module "@tanstack/react-router" {
+  interface HistoryState {
+    statementBranchKey?: string;
+  }
+}
+
 /**
  * Shared ledger filters (account / filter / time) are owned by the router.
  * This provider mirrors validated search into the existing consumer API and
@@ -68,6 +74,11 @@ export const LedgerSearchParamsProvider = ({
           }
           return updated as typeof prev;
         },
+        // The pending layout can unmount a statement before it can copy its
+        // branch choices to the replacement entry's new router key.
+        state: ({ statementBranchKey, __TSR_key }) => ({
+          statementBranchKey: statementBranchKey ?? __TSR_key,
+        }),
         replace: true,
       });
     },
