@@ -12,6 +12,18 @@ describe("translation meaning fixes", () => {
     expect(hint.includes("正数和负数")).toBe(true);
   });
 
+  // w23-routine/322: the Add Transaction button said 添加事务 (an affair, or a
+  // database transaction) under a screen that calls every entry a 交易.
+  it("zh: a bookkeeping transaction is 交易, never 事务", () => {
+    const zh: Record<string, unknown> = catalogOf("zh");
+    expect(catalogOf("zh").addTransaction).toBe("添加交易");
+    expect(
+      Object.entries(zh)
+        .filter(([, text]) => JSON.stringify(text).includes("事务"))
+        .map(([key]) => key),
+    ).toEqual([]);
+  });
+
   it("sk: an unconfirmed write is 'not confirmed', not 'refused'", () => {
     const text: string = catalogOf("sk").ledgerWriteUnconfirmed;
     expect(text.startsWith("Server nepotvrdil uloženie.")).toBe(true);

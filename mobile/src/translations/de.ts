@@ -11,7 +11,7 @@ export const de: Translations = {
     "Beispiel nur zum Lesen. Melden Sie sich an, um Ihr eigenes Hauptbuch zu bearbeiten.",
   guestExit: "Beispiele verlassen",
   guestIntroduction:
-    "Erkunde echte Berichte ohne Konto. Diese Bücher sind schreibgeschützt.",
+    "Entdecken Sie echte Berichte ohne Konto. Diese Bücher sind schreibgeschützt.",
   guestExample0: "Alltagsfinanzen",
   guestExample1: "Unternehmensfinanzen",
   guestExample2: "Kryptoportfolio",

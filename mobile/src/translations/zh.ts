@@ -187,7 +187,7 @@ export const zh: Translations = {
   signUp: "注册",
   serverSettings: "服务器",
   serverSettingsDescription:
-    "连接到兼容的 Beancount.io 服务器。请只使用您信任的服务器；它将接收您的登录信息。",
+    "连接到兼容的 Beancount.io 服务器。请只使用你信任的服务器；它将接收你的登录信息。",
   serverUrl: "服务器 URL",
   serverUrlHelper:
     "输入基础 URL，例如 https://ledger.example.com/。本地开发以外必须使用 HTTPS。",
@@ -208,12 +208,12 @@ export const zh: Translations = {
     "此地址与服务器报告的地址不一致。请打开服务器设置并测试连接。",
   serverConnectionCanonical: "此服务器的地址是 {{url}}。",
   serverUseCanonical: "使用该地址",
-  serverConnectionAdvisory: "您仍可保存此 URL，并在服务器可用时登录。",
+  serverConnectionAdvisory: "你仍可保存此 URL，并在服务器可用时登录。",
   restoreDefaultServer: "恢复 Beancount.io 默认服务器",
   backToSignIn: "返回登录",
   signInFailed: "登录未能完成，请重试。",
   signUpFailed: "无法完成注册，请重试。",
-  addTransaction: "添加事务",
+  addTransaction: "添加交易",
   assets: "资产",
   expenses: "开支",
   income: "收入",
@@ -242,7 +242,7 @@ export const zh: Translations = {
   confirm: "确定",
   saving: "保存…",
   deleting: "正在删除…",
-  saveSuccess: "保存成功!",
+  saveSuccess: "保存成功！",
   saveFailed: "保存失败",
   profilePartialSave: "用户名已保存，但姓名未能保存。请重试。",
   accounts: "账户",
@@ -278,7 +278,7 @@ export const zh: Translations = {
   liabilities: "负债",
   equity: "权益",
   noDataCharts: "添加数据以显示图例",
-  notEnoughChartData: "数据不足,暂无法绘制图表",
+  notEnoughChartData: "数据不足，暂无法绘制图表",
   chartSummary:
     "从 {{start}}（{{startValue}}）到 {{end}}（{{endValue}}）。最低 {{low}}，最高 {{high}}。",
   chartPointValue: "{{period}}，{{value}}，自开始以来 {{change}}",
@@ -319,7 +319,7 @@ export const zh: Translations = {
   "12": "十二月",
   // transactions screen
   transactionsWelcomeTitle: "欢迎使用交易记录！🧾",
-  transactionsWelcomeMessage: "您还没有记录任何交易。",
+  transactionsWelcomeMessage: "你还没有记录任何交易。",
   transactionsWelcomeInstructions: "开始使用：",
   transactionsWelcomeInstruction2: "通过网页界面上传 beancount 文件",
   transactionsWelcomeInstruction3: "导入现有会计数据",
@@ -633,9 +633,9 @@ export const zh: Translations = {
     "你的文本将替换在别处保存的版本，对方的更改会丢失。",
   ledgerEditorFileGoneTitle: "文件已删除",
   ledgerEditorFileGoneMessage:
-    "此文件已在别处被删除或移动，无法保存。您的文本仍在这里：可以复制它，或将其保存为同一路径下的新文件。",
+    "此文件已在别处被删除或移动，无法保存。你的文本仍在这里：可以复制它，或将其保存为同一路径下的新文件。",
   ledgerEditorRecreate: "另存为新文件",
-  ledgerEditorSaveFailedHint: "您的文本仍在这里。请稍后再试。",
+  ledgerEditorSaveFailedHint: "你的文本仍在这里。请稍后再试。",
   ledgerEditorAccessRemoved:
     "你已无法再编辑此账本。你的文字仍在这里：请复制以保留。",
   ledgerEditorCopyFailed: "无法复制你的文本，因此未重新加载文件。",

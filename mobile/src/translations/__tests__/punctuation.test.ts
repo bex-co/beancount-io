@@ -31,6 +31,14 @@ describe("punctuation in the translations", () => {
     }
   });
 
+  // w23-routine/322: "数据不足,暂无法绘制图表" and "保存成功!" among full-width marks.
+  it("writes Chinese punctuation full-width after a Chinese character", () => {
+    const offenders = strings("zh")
+      .filter(([, text]) => /\p{Script=Han}[,!?;:]/u.test(text))
+      .map(([key]) => key);
+    expect(offenders).toEqual([]);
+  });
+
   it("ends no string in three ASCII dots", () => {
     for (const locale of translationLocales()) {
       const offenders = strings(locale)

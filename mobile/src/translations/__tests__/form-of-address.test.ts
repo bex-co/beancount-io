@@ -2,12 +2,14 @@ import { ca } from "../ca";
 import { de } from "../de";
 import { es } from "../es";
 import { nl } from "../nl";
+import { zh } from "../zh";
 
 /**
  * One form of address per locale (w21/012): German *Sie*, Dutch *je*,
- * Spanish *tú*, and Catalan *vós* as the dashboard records it (w5/m14,
- * `dashboard/AGENTS.md`). German Settings said "Teilen Sie …" two rows above
- * "Gefällt es dir? Hinterlasse …", which reads as unedited machine output.
+ * Spanish *tú*, Catalan *vós* and Chinese 你 as the dashboard records them
+ * (w5/m14, w0/m12/t004, `dashboard/AGENTS.md`). German Settings said
+ * "Teilen Sie …" two rows above "Gefällt es dir? Hinterlasse …", which reads
+ * as unedited machine output.
  * Each pattern names the other register's pronouns and the imperatives this
  * catalog has used in it; a new string in the wrong register fails here.
  */
@@ -85,9 +87,14 @@ describe("form of address", () => {
     expect(
       offenders(
         de,
-        /\b(du|Du|dein\w*|Dein\w*|dir|dich|Prüfe|Versuche|versuche|Gib|Wähle|wähle|Entdecke|Speichere|Verbinde|Verwende|Frag|Öffne|Hinterlasse|Lege)\b/u,
+        /\b(du|Du|dein\w*|Dein\w*|dir|dich|Prüfe|Versuche|versuche|Gib|Wähle|wähle|Entdecke|Erkunde|Speichere|Verbinde|Verwende|Frag|Öffne|Hinterlasse|Lege)\b/u,
       ),
     ).toEqual([]);
+  });
+
+  it("addresses Chinese users as 你", () => {
+    // w23-routine/322: the empty Transactions screen said 您 above a 你 line.
+    expect(offenders(zh, /您/u)).toEqual([]);
   });
 
   it("addresses Dutch users as je", () => {
