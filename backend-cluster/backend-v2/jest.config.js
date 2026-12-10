@@ -35,19 +35,10 @@ module.exports = {
     ],
     // Transform jose and oidc-provider (+ its ESM-only deps) since they use ESM syntax.
     // ai@7 and the whole @ai-sdk scope are pure ESM (type: module), so Jest must
-    // transform them too (m17/t004).
+    // transform them too (m17/t004). Module syntax only, not ts-jest: see
+    // jest.esm-transform.js.
     "node_modules/(jose|oidc-provider|nanoid|quick-lru|eta|ai|@ai-sdk/.+|@workflow/.+|@vercel/.+|eventsource-parser)/.+\\.js$":
-      [
-        "ts-jest",
-        {
-          tsconfig: {
-            isolatedModules: true,
-            allowJs: true,
-            esModuleInterop: true,
-            allowSyntheticDefaultImports: true,
-          },
-        },
-      ],
+      "<rootDir>/jest.esm-transform.js",
   },
   collectCoverageFrom: [
     "src/**/*.ts",
