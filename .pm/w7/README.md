@@ -6,7 +6,7 @@
 
 - [x] **m1** — [Plan limits resolve from Stripe and store subscriptions alike](./done/m1/README.md) (10 tasks) ← ADR 001 implementation via `/pm` 2026-11-01
 - [ ] **m2** — [Store products, notifications, and release-gate decisions are in place](./blocked/m2/README.md) (8 tasks) ← ADR 001 implementation via `/pm` 2026-11-01 — **blocked:** t005 waits on the owner's Android decision for Organization yearly ([008](./blocked/008.md))
-- [ ] **m3** — [App Store purchases verify and stay current on the backend](./m3/README.md) (7 tasks) ← ADR 001 implementation via `/pm` 2026-11-01
+- [x] **m3** — [App Store purchases verify and stay current on the backend](./done/m3/README.md) (7 tasks) ← ADR 001 implementation via `/pm` 2026-11-01
 - [ ] **m4** — [Google Play purchases verify, acknowledge, and stay current on the backend](./blocked/m4/README.md) (6 tasks) ← ADR 001 implementation via `/pm` 2026-11-01 — **blocked:** m3/t002 and m2/t003
 - [ ] **m5** — [Store subscriptions reconcile on a schedule and support can see them](./blocked/m5/README.md) (8 tasks) ← ADR 001 implementation via `/pm` 2026-11-01 — **blocked:** m3 and m4
 - [ ] **m6** — [The web dashboard shows each billing source and sends plan changes to their home](./blocked/m6/README.md) (10 tasks) ← ADR 001 implementation via `/pm` 2026-11-01 — **blocked:** the browser check across billing sources
