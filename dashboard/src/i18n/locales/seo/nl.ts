@@ -271,7 +271,7 @@ const nlSeo: Record<string, TranslationEntry> = {
     description: "Plaid settings page meta description",
   },
   "seo.plaidSettings.title": {
-    message: "Verbonden accounts - {ledgerName}",
+    message: "Gekoppelde rekeningen - {ledgerName}",
     description: "Plaid settings page title with ledger name",
   },
   "seo.plaidConnections.description": {

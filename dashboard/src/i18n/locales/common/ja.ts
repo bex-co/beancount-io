@@ -166,7 +166,7 @@ const jaCommon: Record<string, TranslationEntry> = {
       "Description for link account menu item, emphasizing automatic sync via Plaid vs. manual/file import",
   },
   "common.uploadReceipt": {
-    message: "領収書をアップロード",
+    message: "レシートをアップロード",
     description:
       "Label for upload receipt menu item (navigates to receipt page)",
   },

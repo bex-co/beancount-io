@@ -400,7 +400,7 @@ const koSeo: Record<string, TranslationEntry> = {
     description: "Plaid settings page meta description",
   },
   "seo.plaidSettings.title": {
-    message: "연결된 계정 - {ledgerName}",
+    message: "연결된 계좌 - {ledgerName}",
     description: "Plaid settings page title with ledger name",
   },
   "seo.plaidConnections.description": {

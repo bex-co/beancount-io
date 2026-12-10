@@ -57,11 +57,11 @@ const jaSeo: Record<string, TranslationEntry> = {
   },
   "seo.ledgerAccounts.description": {
     message:
-      "{ledgerName}のすべての勘定科目。勘定科目表を閲覧し、各科目の仕訳帳を開けます。",
+      "{ledgerName}のすべての口座を一覧で確認し、各口座の仕訳帳を開けます。",
     description: "Accounts list page meta description",
   },
   "seo.ledgerAccounts.title": {
-    message: "勘定科目 - {ledgerName}",
+    message: "口座 - {ledgerName}",
     description: "Accounts list page title with ledger name",
   },
   "seo.ledgerBudget.description": {
@@ -402,7 +402,7 @@ const jaSeo: Record<string, TranslationEntry> = {
     description: "Plaid settings page meta description",
   },
   "seo.plaidSettings.title": {
-    message: "接続済みの口座 - {ledgerName}",
+    message: "接続済み口座 - {ledgerName}",
     description: "Plaid settings page title with ledger name",
   },
   "seo.plaidConnections.description": {

@@ -56,7 +56,7 @@ export function PlaidAccessNotice({ ledgerId }: { ledgerId: string }) {
             to: `/ledger/${ledgerOwner}/${ledgerName}/journal`,
           },
           {
-            label: t("common.relatedLinks.import"),
+            label: t("common.smartImport"),
             to: `/ledger/${ledgerOwner}/${ledgerName}/import`,
           },
         ]}

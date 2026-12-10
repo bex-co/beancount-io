@@ -178,7 +178,7 @@ const skCommon: Record<string, TranslationEntry> = {
       "Description for link account menu item, emphasizing automatic sync via Plaid vs. manual/file import",
   },
   "common.uploadReceipt": {
-    message: "Nahrať pokladničný blok",
+    message: "Nahrať bloček",
     description:
       "Label for upload receipt menu item (navigates to receipt page)",
   },

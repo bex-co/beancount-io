@@ -124,7 +124,15 @@ vi.mock("@/common/components/page-header", () => ({
 }));
 
 vi.mock("@/common/components/related-links", () => ({
-  RelatedLinks: () => null,
+  RelatedLinks: ({ links }: { links: { label: string; to: string }[] }) => (
+    <nav>
+      {links.map(({ label, to }) => (
+        <a key={to} href={to}>
+          {label}
+        </a>
+      ))}
+    </nav>
+  ),
 }));
 
 vi.mock("@/features/bql/components/query-result-card", () => ({
@@ -313,6 +321,13 @@ describe("LedgerQueryPage", () => {
     mockExecuteQuery.mockResolvedValue({
       data: { queryShell: tableResult([["Assets:Cash"]]) },
     });
+  });
+
+  it("links to Smart Import with the navigation label", () => {
+    renderPage();
+    expect(
+      screen.getByRole("link", { name: "common.smartImport" }),
+    ).toHaveAttribute("href", "/ledger/open_ledger/example/import");
   });
 
   it("keys the query history by the signed-in user", () => {

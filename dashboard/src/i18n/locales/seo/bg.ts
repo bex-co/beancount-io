@@ -271,7 +271,7 @@ const bgSeo: Record<string, TranslationEntry> = {
     description: "Plaid settings page meta description",
   },
   "seo.plaidSettings.title": {
-    message: "Свързани акаунти - {ledgerName}",
+    message: "Свързани сметки - {ledgerName}",
     description: "Plaid settings page title with ledger name",
   },
   "seo.plaidConnections.description": {

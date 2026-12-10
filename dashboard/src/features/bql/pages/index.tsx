@@ -584,7 +584,7 @@ export default function LedgerQueryPage() {
             to: `/ledger/${ledgerOwner}/${ledgerName}/journal`,
           },
           {
-            label: t("common.relatedLinks.import"),
+            label: t("common.smartImport"),
             to: `/ledger/${ledgerOwner}/${ledgerName}/import`,
           },
           {

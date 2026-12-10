@@ -120,6 +120,16 @@ describe("actions column labels (w5/1164)", () => {
  * Russian gave Trial Balance two different accounting terms (w5/1139,
  * w5/1279).
  */
+function expectPageTitle(language: string, title: string, heading: string) {
+  // A sentence-case title can lowercase the first letter after another word.
+  const sentenceCase =
+    heading.charAt(0).toLocaleLowerCase(language) + heading.slice(1);
+  expect(
+    title.includes(heading) || title.includes(sentenceCase),
+    `"${title}" names "${heading}"`,
+  ).toBe(true);
+}
+
 describe.each([
   ["overview", "common.overview", "ledgerOverview"],
   ["journal", "journal.journal", "ledgerJournal"],
@@ -142,18 +152,34 @@ describe.each([
       const heading = labels[headingKey];
       expect(heading).toBeTruthy();
       expect(labels[`common.relatedLinks.${page}`]).toBe(heading);
-      // After other words, a sentence-case language lowercases the name
-      // (Dutch "BQL-query"); any other change of case is a second spelling.
-      const title = labels[`seo.${metadata}.title`];
-      const inTitle =
-        heading.charAt(0).toLocaleLowerCase(language) + heading.slice(1);
-      expect(
-        title.includes(heading) || title.includes(inTitle),
-        `"${title}" names "${heading}"`,
-      ).toBe(true);
+      expectPageTitle(language, labels[`seo.${metadata}.title`], heading);
     },
   );
 });
+
+describe.each([
+  ["accounts", "page.accounts.accounts", "seo.ledgerAccounts.title"],
+  ["receipt", "receipt.page.title", "seo.ledgerReceipt.title"],
+  ["connected accounts", "plaid.pageTitle", "seo.plaidSettings.title"],
+  ["smart import", "page.importer.title", "seo.ledgerImport.title"],
+] as const)("%s browser title", (_page, headingKey, titleKey) => {
+  it.each(Object.entries(locales))(
+    "includes the page heading in %s",
+    (language, labels) => {
+      const heading = labels[headingKey];
+      expect(heading).toBeTruthy();
+      expectPageTitle(language, labels[titleKey], heading);
+    },
+  );
+});
+
+it.each(Object.entries(locales))(
+  "uses the same page name in the import navigation and headings in %s",
+  (_language, labels) => {
+    expect(labels["common.uploadReceipt"]).toBe(labels["receipt.page.title"]);
+    expect(labels["common.smartImport"]).toBe(labels["page.importer.title"]);
+  },
+);
 
 /**
  * The ledger's sidebar landmark is named for the ledger. Russian and Ukrainian

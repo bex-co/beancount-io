@@ -238,7 +238,7 @@ function expectAccessNotice() {
     "href",
     `/ledger/${ledgerId}/journal`,
   );
-  expect(screen.getByRole("link", { name: "Import" })).toHaveAttribute(
+  expect(screen.getByRole("link", { name: "Smart Import" })).toHaveAttribute(
     "href",
     `/ledger/${ledgerId}/import`,
   );
