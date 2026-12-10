@@ -1,7 +1,8 @@
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useDiscardDraftGuard } from "@/common/components/discard-draft-guard";
 import { PageDraftGuard } from "@/common/components/page-draft-guard";
+import { useStepHeadingFocus } from "@/common/hooks/use-step-heading-focus";
 import {
   UploadStep,
   PreviewStep,
@@ -35,21 +36,11 @@ export function ImportWorkflowContainer({
   const { submitImport, importResult, isSubmitting } =
     useImportSubmit(ledgerId);
   const { currentStep, hasDraft } = workflow;
-  const stepContainer = useRef<HTMLDivElement>(null);
-  const previousStep = useRef(currentStep);
+  const stepContainer = useStepHeadingFocus(currentStep);
 
   // Back, a link, a reload and Upload Different File ask before dropping
   // rows or choices; a session that ends elsewhere keeps them (w5/1311).
   const { requestLeave, confirmation } = useDiscardDraftGuard(hasDraft);
-
-  // The previous step's controls unmount, so place focus at the new title.
-  useLayoutEffect(() => {
-    if (previousStep.current === currentStep) return;
-    previousStep.current = currentStep;
-    stepContainer.current
-      ?.querySelector<HTMLElement>('h2[tabindex="-1"]')
-      ?.focus();
-  }, [currentStep]);
 
   // Handlers
   const handleSubmit = async (

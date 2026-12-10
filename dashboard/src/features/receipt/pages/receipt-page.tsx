@@ -12,6 +12,7 @@ import { LedgerWriteAccessNotice } from "@/common/components/ledger-write-access
 import { getLedgerFilesRootPath } from "@/common/hooks/use-file-navigate";
 import { useLedgerPermission } from "@/common/hooks/use-ledger-permission";
 import { useLedger } from "@/common/hooks/use-ledger";
+import { useStepHeadingFocus } from "@/common/hooks/use-step-heading-focus";
 import { createLedgerId } from "@/common/lib/utils/encode";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useReceiptWorkflow } from "../hooks/use-receipt-workflow";
@@ -77,10 +78,11 @@ function ReceiptWorkflow() {
   const { primaryCurrency } = useLedger();
   const workflow = useReceiptWorkflow(ledgerId);
   const { state } = workflow;
+  const stepContainer = useStepHeadingFocus(state.step);
   const { t } = useTranslations();
 
   return (
-    <>
+    <div ref={stepContainer}>
       {(state.step === "idle" || state.step === "uploading") && (
         <ReceiptUploadZone
           onFileAccepted={(file) => void workflow.startUpload(file)}
@@ -91,7 +93,9 @@ function ReceiptWorkflow() {
       {state.step === "parsing" && (
         <div className="flex flex-col items-center justify-center py-24 space-y-4">
           <Loader2 className="w-10 h-10 animate-spin text-muted-foreground" />
-          <p className="text-sm font-medium">{t("receipt.page.parsing")}</p>
+          <h2 tabIndex={-1} className="text-sm font-medium">
+            {t("receipt.page.parsing")}
+          </h2>
           <p className="text-xs text-muted-foreground">
             {t("receipt.page.parsingHint")}
           </p>
@@ -121,7 +125,9 @@ function ReceiptWorkflow() {
       {state.step === "error" && (
         <Alert variant="destructive">
           <AlertCircle className="h-4 w-4" />
-          <AlertTitle>{t("receipt.page.errorTitle")}</AlertTitle>
+          <AlertTitle>
+            <h2 tabIndex={-1}>{t("receipt.page.errorTitle")}</h2>
+          </AlertTitle>
           <AlertDescription className="space-y-3 mt-2">
             <p className="break-words">{state.message}</p>
             {/* The message names what the operator must configure; another
@@ -134,6 +140,6 @@ function ReceiptWorkflow() {
           </AlertDescription>
         </Alert>
       )}
-    </>
+    </div>
   );
 }

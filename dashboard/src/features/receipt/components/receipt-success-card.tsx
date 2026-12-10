@@ -29,9 +29,9 @@ export function ReceiptSuccessCard({
         </div>
 
         <div className="space-y-2">
-          <h3 className="text-2xl font-bold text-foreground">
+          <h2 tabIndex={-1} className="text-2xl font-bold text-foreground">
             {t("receipt.success.title")}
-          </h3>
+          </h2>
           <p className="text-base text-muted-foreground">
             {t("receipt.success.description")}
           </p>

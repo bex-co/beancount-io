@@ -186,7 +186,7 @@ export function ReceiptReviewForm({
             <Card>
               <CardHeader>
                 <CardTitle className="text-base">
-                  {t("receipt.review.receiptDetails")}
+                  <h2 tabIndex={-1}>{t("receipt.review.receiptDetails")}</h2>
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">

@@ -208,6 +208,7 @@ beforeEach(() => {
 describe("Receipt Record", () => {
   it("locks the review while Record is pending and shows the submitted snapshot", async () => {
     const { user, inserts } = await reviewReceipt();
+    expect(screen.getByText("Receipt Details")).toHaveFocus();
     await correctReview(user);
     await user.click(
       screen.getByRole("button", { name: "Record Transaction" }),
@@ -232,6 +233,9 @@ describe("Receipt Record", () => {
 
     inserts[0].answer("success");
     await recorded();
+    expect(
+      screen.getByRole("heading", { name: "Transaction Recorded" }),
+    ).toHaveFocus();
   });
 
   it("keeps the corrected review after a lost connection and records it on retry", async () => {

@@ -119,15 +119,17 @@ export function ReceiptUploadZone({
           {isUploading ? (
             <div className="space-y-4">
               <Upload className="w-12 h-12 mx-auto text-muted-foreground animate-pulse" />
-              <p className="text-sm text-muted-foreground">
+              <h2 tabIndex={-1} className="text-sm text-muted-foreground">
                 {t("receipt.upload.uploading")}
-              </p>
+              </h2>
             </div>
           ) : selectedFile ? (
             <div className="space-y-4">
               <FileText className="w-12 h-12 mx-auto text-primary" />
               <div>
-                <p className="text-sm font-medium">{selectedFile.name}</p>
+                <h2 tabIndex={-1} className="text-sm font-medium">
+                  {selectedFile.name}
+                </h2>
                 <p className="text-xs text-muted-foreground">
                   {formatFileSize(selectedFile.size, i18n.language, 1)}
                 </p>
@@ -149,9 +151,9 @@ export function ReceiptUploadZone({
             <div className="space-y-4">
               <Upload className="w-12 h-12 mx-auto text-muted-foreground" />
               <div>
-                <p className="text-sm font-medium">
+                <h2 tabIndex={-1} className="text-sm font-medium">
                   {t("receipt.upload.dragAndDrop")}
-                </p>
+                </h2>
                 <p className="text-xs text-muted-foreground mt-1">
                   {t("receipt.upload.supports")}
                 </p>

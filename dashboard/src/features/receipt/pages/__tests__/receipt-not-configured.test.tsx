@@ -5,7 +5,13 @@ import {
   Observable,
 } from "@apollo/client";
 import { ApolloProvider } from "@apollo/client/react";
-import { render, screen } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import ReceiptPage from "../receipt-page";
@@ -133,5 +139,51 @@ describe("Receipt on an unconfigured deployment", () => {
 
     expect(alert).not.toHaveTextContent("isn't set up");
     expect(screen.getByRole("button", { name: "Try Again" })).toBeVisible();
+  });
+
+  it("moves focus from the file chooser to the upload and failure titles", async () => {
+    let finishUpload: ((response: Response) => void) | undefined;
+    const put = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(
+        () => new Promise<Response>((resolve) => (finishUpload = resolve)),
+      );
+    const { container } = render(
+      <ApolloProvider
+        client={client({
+          operation: "ParseReceipt",
+          message: "An upload failure should never start parsing",
+          code: "INTERNAL_SERVER_ERROR",
+        })}
+      >
+        <ReceiptPage />
+      </ApolloProvider>,
+    );
+    const user = userEvent.setup();
+    const choose = screen.getByRole("button", { name: "Choose File" });
+    expect(choose).not.toHaveFocus();
+    act(() => choose.focus());
+    fireEvent.change(
+      container.querySelector<HTMLInputElement>("#receipt-file-input")!,
+      {
+        target: {
+          files: [new File(["png"], "receipt.png", { type: "image/png" })],
+        },
+      },
+    );
+    await waitFor(() => expect(put).toHaveBeenCalledOnce());
+    const uploadTitle = await screen.findByText("Uploading...");
+    const uploadFocused = document.activeElement === uploadTitle;
+
+    await act(async () => finishUpload?.(new Response(null, { status: 500 })));
+    const errorTitle = await screen.findByText("Something went wrong");
+    expect({
+      upload: uploadFocused,
+      error: document.activeElement === errorTitle,
+    }).toEqual({ upload: true, error: true });
+    await user.tab();
+    expect(screen.getByRole("button", { name: "Try Again" })).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(screen.getByText("Drag and drop your receipt here")).toHaveFocus();
   });
 });
