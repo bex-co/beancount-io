@@ -1,4 +1,4 @@
-import { Fragment, useId, useMemo, useState } from "react";
+import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useHydrated } from "@tanstack/react-router";
 import { AccountName, AccountPath } from "@/common/components/account-name";
 import { ArrowRight } from "lucide-react";
@@ -110,6 +110,7 @@ function LineRows({
     balanceStatus === "off" || balanceStatus === "unchecked";
   const postingsRegionId = useId();
   const [expanded, setExpanded] = useState(false);
+  const narrationRef = useRef<HTMLSpanElement>(null);
   const summary = useMemo(
     () =>
       transaction
@@ -157,16 +158,65 @@ function LineRows({
     transaction?.payee?.trim() && transaction.narration?.trim()
       ? transaction.narration.trim()
       : "";
-  // Where the narration shares the line, shorten it before the payee.
-  // The cap still leaves room for the narration beside a long payee.
   const payeeWidth =
-    narration && "@4xl/journal:max-w-[min(50%,20rem)] @4xl/journal:shrink-0";
+    narration &&
+    "@4xl/journal:max-w-[max(min(50%,20rem),calc(100%_-_var(--journal-details-width,100%)))] @4xl/journal:shrink-0";
+  const hasEntryOpener = onEntryClick !== undefined;
   const marks = transaction
     ? [
         ...(transaction.tags ?? []).map((tag) => `#${tag}`),
         ...(transaction.links ?? []).map((link) => `^${link}`),
       ]
     : [];
+  const hasMarks = marks.length > 0;
+  const notBooked = transaction?.not_booked === true;
+  useEffect(() => {
+    const description = narrationRef.current;
+    const line = description?.parentElement;
+    const payee = line?.querySelector("[data-journal-payee]");
+    if (!description || !line || !payee) return;
+
+    const measure = () => {
+      // The narrow layout hides the narration and wraps the title.
+      if (description.getClientRects().length === 0) return;
+      const payeeStyle = getComputedStyle(payee);
+      let occupied =
+        (parseFloat(payeeStyle.marginLeft) || 0) +
+        (parseFloat(payeeStyle.marginRight) || 0);
+      const gap = parseFloat(getComputedStyle(line).columnGap) || 0;
+      for (const item of line.children) {
+        if (item === payee || item.getClientRects().length === 0) continue;
+        const width = item.getBoundingClientRect().width;
+        // A truncated narration still needs its full text width to
+        // determine how much room the payee can borrow (w5/1618).
+        occupied += gap + (item === description ? item.scrollWidth : width);
+      }
+      line.style.setProperty("--journal-details-width", `${occupied}px`);
+    };
+
+    measure();
+    let frame = 0;
+    const schedule = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(measure);
+    };
+    const observer =
+      typeof ResizeObserver === "undefined"
+        ? null
+        : new ResizeObserver(schedule);
+    observer?.observe(line);
+    for (const item of line.children) {
+      if (item !== payee) observer?.observe(item);
+    }
+    const fonts = line.ownerDocument.fonts;
+    fonts?.addEventListener("loadingdone", schedule);
+    return () => {
+      cancelAnimationFrame(frame);
+      observer?.disconnect();
+      fonts?.removeEventListener("loadingdone", schedule);
+      line.style.removeProperty("--journal-details-width");
+    };
+  }, [narration, hasMarks, notBooked, hasEntryOpener]);
   const rowProps =
     hydrated && onEntryClick
       ? getClickableRowProps<HTMLTableRowElement>(
@@ -250,7 +300,7 @@ function LineRows({
                 className="self-center sm:hidden"
               />
             )}
-            {onEntryClick ? (
+            {hasEntryOpener ? (
               <button
                 type="button"
                 disabled={!hydrated}
@@ -262,6 +312,7 @@ function LineRows({
                 // interface an English one still loses its end.
                 dir="auto"
                 title={narration ? title : undefined}
+                data-journal-payee={narration ? "" : undefined}
                 className={cn(
                   OPENER,
                   payeeWidth,
@@ -282,6 +333,7 @@ function LineRows({
               <span
                 dir="auto"
                 title={title}
+                data-journal-payee={narration ? "" : undefined}
                 className={cn(
                   "min-w-0 truncate font-medium",
                   payeeWidth,
@@ -292,7 +344,7 @@ function LineRows({
                 {title}
               </span>
             )}
-            {transaction?.not_booked === true && (
+            {notBooked && (
               // The ledger could not book it: listed, but not in any
               // balance (w21/678), as the day layout marks it.
               <span className="shrink-0 rounded-md bg-amber-500/10 px-1.5 py-0.5 text-xs font-medium whitespace-nowrap text-amber-700 dark:text-amber-400">
@@ -301,6 +353,7 @@ function LineRows({
             )}
             {narration && (
               <span
+                ref={narrationRef}
                 dir="auto"
                 // Cut to the line, and whole on hover.
                 title={narration}
@@ -309,7 +362,7 @@ function LineRows({
                 {narration}
               </span>
             )}
-            {marks.length > 0 && (
+            {hasMarks && (
               <span
                 title={marks.join(" ")}
                 className="hidden min-w-0 max-w-[50%] flex-wrap gap-x-1 text-xs text-primary @4xl/journal:inline-flex"

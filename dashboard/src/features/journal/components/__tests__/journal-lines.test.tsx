@@ -1,6 +1,6 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   DirectiveType,
   type JournalDirectiveType,
@@ -119,9 +119,22 @@ async function renderLines(
 }
 
 describe("the Journal's compact lines", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
   it.each([true, false])(
-    "gives the payee room before truncating the narration (clickable: %s)",
+    "lets the payee use the width left by its narration (clickable: %s)",
     async (clickable) => {
+      let resize: ResizeObserverCallback | undefined;
+      vi.stubGlobal(
+        "ResizeObserver",
+        class {
+          constructor(callback: ResizeObserverCallback) {
+            resize = callback;
+          }
+          observe() {}
+          disconnect() {}
+        },
+      );
       const narration = "A long description of the brokerage transaction";
       await renderLines(
         [
@@ -133,23 +146,40 @@ describe("the Journal's compact lines", () => {
         clickable,
       );
 
-      // jsdom does not lay out the row. The cap and shrink order only apply
-      // when the narration is inline, so a long payee cannot crowd it out.
       const payee = screen.getByText("Broker", { exact: true });
-      expect(payee).toHaveClass(
-        "@4xl/journal:shrink-0",
-        "@4xl/journal:max-w-[min(50%,20rem)]",
-        "truncate",
-      );
       expect(payee).toHaveAttribute("title", "Broker");
       expect(payee).toHaveAttribute("dir", "auto");
-      expect(within(payee.parentElement!).getByTitle(narration)).toHaveClass(
-        "min-w-0",
-        "truncate",
+      const line = payee.parentElement!;
+      line.style.columnGap = "8px";
+      const description = within(line).getByTitle(narration);
+      expect(description).toHaveClass("truncate");
+
+      // jsdom has no layout. Supply the intrinsic narration width, then
+      // resize it as a browser would after a font or container change.
+      vi.spyOn(description, "getClientRects").mockReturnValue({
+        length: 1,
+      } as DOMRectList);
+      const narrationWidth = vi.spyOn(description, "scrollWidth", "get");
+      narrationWidth.mockReturnValue(80);
+      expect(resize).toBeDefined();
+      resize?.([], {} as ResizeObserver);
+      await waitFor(() =>
+        expect(line.style.getPropertyValue("--journal-details-width")).toBe(
+          "88px",
+        ),
       );
-      expect(screen.getByText("Narration without a payee")).not.toHaveClass(
-        "@4xl/journal:shrink-0",
+      narrationWidth.mockReturnValue(280);
+      resize?.([], {} as ResizeObserver);
+      await waitFor(() =>
+        expect(line.style.getPropertyValue("--journal-details-width")).toBe(
+          "288px",
+        ),
       );
+      expect(
+        screen
+          .getByText("Narration without a payee")
+          .parentElement!.style.getPropertyValue("--journal-details-width"),
+      ).toBe("");
     },
   );
 
