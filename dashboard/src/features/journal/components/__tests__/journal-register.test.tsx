@@ -293,18 +293,30 @@ describe.each(LAYOUTS)("an account's journal (%s)", (layout) => {
     expect(amountsIn(rowOf("Synthetic Landlord"))).toContain("+0.0040 USD");
   });
 
-  it.each([
-    ["at_cost", "100.00"],
-    ["units", "99.99999999999999999999999999"],
-  ] as const)(
-    "displays at %s without losing raw posting units",
-    async (conversion, shown) => {
-      const exact = "99.99999999999999999999999999";
+  const split: JournalTransaction = {
+    ...paycheck,
+    postings: [
+      {
+        account,
+        units: { number: "3.333333333333333333333333333", currency: "USD" },
+      },
+      {
+        account,
+        units: { number: "6.666666666666666666666666667", currency: "USD" },
+      },
+      { account: "Assets:Cash", units: { number: "-10.00", currency: "USD" } },
+    ],
+  };
+
+  it.each(["at_cost", "at_value", "units"] as const)(
+    "bounds a long ISO amount and balance at %s",
+    async (conversion) => {
+      const exact = "10.00000000000000000000000000";
       const { t } = await renderRegister(
         layout,
         [
           {
-            directive: paycheck,
+            directive: split,
             change: { USD: exact },
             balance: { USD: exact },
           },
@@ -312,12 +324,32 @@ describe.each(LAYOUTS)("an account's journal (%s)", (layout) => {
         { conversion },
       );
       const row = rowOf("Synthetic Employer");
-      expect(amountsIn(row)).toContain(`+${shown} USD`);
-      expect(balanceIn(row, t("journal.balanceHeader"))).toEqual([
-        `${shown} USD`,
-      ]);
+      expect(amountsIn(row)).toContain("+10.00 USD");
+      expect(balanceIn(row, t("journal.balanceHeader"))).toEqual(["10.00 USD"]);
     },
   );
+
+  it("excludes long ISO units from the page's recorded precision", async () => {
+    const { t } = await renderRegister(
+      layout,
+      [
+        {
+          directive: split,
+          change: { USD: "10.00" },
+          balance: { USD: "10.00" },
+        },
+        {
+          directive: rent,
+          change: { USD: "-1200.00" },
+          balance: { USD: "12.345678" },
+        },
+      ],
+      { conversion: "at_cost" },
+    );
+    expect(
+      balanceIn(rowOf("Synthetic Landlord"), t("journal.balanceHeader")),
+    ).toEqual(["12.35 USD"]);
+  });
 
   it.each([
     ["en", "+2,550.60 USD", "2,754.06 USD"],

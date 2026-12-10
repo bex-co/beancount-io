@@ -8,6 +8,7 @@ import {
   currencyMinorDigits,
   fractionDigitsOf,
 } from "@/common/lib/format/format-number";
+import { hasExcessIsoFractionDigits } from "@/common/lib/format/format-derived-decimal";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useBalanceAccountOpenDates } from "../hooks/use-balance-account-open-dates";
 import { JournalDays, type JournalMoney } from "./journal-days";
@@ -33,6 +34,12 @@ function journalPostingScales(
       for (const amount of [posting?.units, posting?.cost, posting?.price]) {
         if (!amount?.currency || amount.number == null) continue;
         const { currency, number } = amount;
+        if (
+          amount === posting?.units &&
+          hasExcessIsoFractionDigits(number, currency)
+        ) {
+          continue;
+        }
         scales.set(
           currency,
           Math.max(scales.get(currency) ?? 0, fractionDigitsOf(number)),

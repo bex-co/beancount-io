@@ -13,6 +13,7 @@ import {
 import { cn } from "@/common/lib/utils/utils";
 import {
   formatDerivedDecimal,
+  hasExcessIsoFractionDigits,
   roundDecimalToScale,
 } from "@/common/lib/format/format-derived-decimal";
 import {
@@ -118,6 +119,9 @@ function registerAmount(
   currency: string,
   register: JournalRegister | undefined,
 ): string {
+  if (hasExcessIsoFractionDigits(value, currency)) {
+    return formatDerivedDecimal(value, currency);
+  }
   if (!register || register.conversion === "units") return value;
   const digits = currencyMinorDigits(currency);
   const recorded = register.recordedScales;

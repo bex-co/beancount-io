@@ -4,9 +4,25 @@ import {
 } from "@/common/lib/beancount/decimal-number";
 import { currencyMinorDigits, fractionDigitsOf } from "./format-number";
 
-// In the cost and price fields, a quotient filled by the ledger's decimal
-// context can have 26–28 places. Keep ordinary written FX and crypto quotes.
+// A quotient filled by the ledger's decimal context can have 26–28 places.
 export const DERIVED_FRACTION_DIGITS = 12;
+
+function hasDerivedFractionDigits(value: string): boolean {
+  const fraction = /^[+-]?\d+\.(\d+)$/.exec(value.trim())?.[1];
+  return fraction !== undefined && fraction.length > DERIVED_FRACTION_DIGITS;
+}
+
+/** Long decimals in ISO units are likely arithmetic results. */
+export function hasExcessIsoFractionDigits(
+  value: string | number,
+  currency: string,
+): boolean {
+  return (
+    typeof value === "string" &&
+    hasDerivedFractionDigits(value) &&
+    currencyMinorDigits(currency) !== undefined
+  );
+}
 
 /** The bound Holdings uses for a quotient, with room for tiny unit prices. */
 export function quotientFractionDigits(value: string): number {
@@ -73,10 +89,7 @@ export function formatDerivedDecimal(
   currency: string,
   recordedPlaces?: ReadonlyMap<string, number>,
 ): string {
-  const fraction = /^[+-]?\d+\.(\d+)$/.exec(value.trim())?.[1];
-  if (fraction === undefined || fraction.length <= DERIVED_FRACTION_DIGITS) {
-    return value;
-  }
+  if (!hasDerivedFractionDigits(value)) return value;
   const minorDigits = currencyMinorDigits(currency);
   if (minorDigits !== undefined) {
     const rounded = roundDecimalToScale(value, minorDigits);

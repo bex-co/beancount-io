@@ -136,6 +136,56 @@ function expectDesktopDetail(text: string) {
   expect(detail).toHaveClass("hidden", "sm:block");
 }
 
+describe("JournalPostings units", () => {
+  it.each([true, false])(
+    "bounds long ISO results and keeps written precision (compact=%s)",
+    async (compact) => {
+      await setup(
+        [
+          {
+            account: "Expenses:Split",
+            units: { number: "3.333333333333333333333333333", currency: "USD" },
+          },
+          {
+            account: "Expenses:Split",
+            units: { number: "6.666666666666666666666666667", currency: "USD" },
+          },
+          {
+            account: "Expenses:Subcent",
+            units: { number: "0.0040", currency: "USD" },
+          },
+          {
+            account: "Expenses:Subcent",
+            units: { number: "0.000000123456", currency: "USD" },
+          },
+          {
+            account: "Assets:Wallet",
+            units: { number: "0.002345678901234567", currency: "ETH" },
+          },
+        ],
+        "en",
+        { compact },
+      );
+
+      const copies = compact ? 1 : 2;
+      for (const amount of [
+        "3.33 USD",
+        "6.67 USD",
+        "0.0040 USD",
+        "0.000000123456 USD",
+        "0.002345678901234567 ETH",
+      ]) {
+        expect(
+          screen.getAllByText(
+            (_, element) =>
+              element?.tagName === "BDI" && element.textContent === amount,
+          ),
+        ).toHaveLength(copies);
+      }
+    },
+  );
+});
+
 describe("JournalPostings cost and price details", () => {
   it.each([true, false])(
     "identifies the booked lot and labels the posting's financial details (compact=%s)",

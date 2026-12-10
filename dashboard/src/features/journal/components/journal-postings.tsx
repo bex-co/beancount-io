@@ -9,7 +9,10 @@ import { AccountPath } from "@/common/components/account-name";
 import { LedgerAmount } from "@/common/components/ledger-amount";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { formatLedgerDate } from "@/common/lib/format/ledger-date";
-import { formatDerivedDecimal } from "@/common/lib/format/format-derived-decimal";
+import {
+  formatDerivedDecimal,
+  hasExcessIsoFractionDigits,
+} from "@/common/lib/format/format-derived-decimal";
 import { cn } from "@/common/lib/utils/utils";
 import {
   displayableMetadataEntries,
@@ -35,6 +38,20 @@ interface JournalPostingsProps {
    * compact lines, whose entry column starts after the date and status.
    */
   inset?: "days" | "lines";
+}
+
+function PostingUnits({ units }: { units: JournalAmount }) {
+  const { number, currency } = units;
+  return (
+    <LedgerAmount
+      number={
+        hasExcessIsoFractionDigits(number, currency)
+          ? formatDerivedDecimal(number, currency)
+          : number
+      }
+      currency={currency}
+    />
+  );
 }
 
 function PostingCost({ cost }: { cost: JournalCost }) {
@@ -174,12 +191,7 @@ export function JournalPostings({
                 inset === "lines" && !card ? "sm:text-[13px]" : "sm:text-sm",
               )}
             >
-              {posting.units && (
-                <LedgerAmount
-                  number={posting.units.number}
-                  currency={posting.units.currency}
-                />
-              )}
+              {posting.units && <PostingUnits units={posting.units} />}
             </span>
           </li>
         ))}
@@ -213,10 +225,7 @@ export function JournalPostings({
               )}
               {posting.units && (
                 <span className="mt-0.5 block text-muted-foreground sm:hidden">
-                  <LedgerAmount
-                    number={posting.units.number}
-                    currency={posting.units.currency}
-                  />
+                  <PostingUnits units={posting.units} />
                 </span>
               )}
               {posting.cost && (
@@ -232,12 +241,7 @@ export function JournalPostings({
               {showMetadata && <PostingMetadata meta={posting.meta} />}
             </span>
             <span className="w-20 sm:w-32 text-end font-mono text-xs sm:text-sm hidden sm:block">
-              {posting.units && (
-                <LedgerAmount
-                  number={posting.units.number}
-                  currency={posting.units.currency}
-                />
-              )}
+              {posting.units && <PostingUnits units={posting.units} />}
             </span>
             <span className="hidden w-32 text-end font-mono text-sm [overflow-wrap:anywhere] sm:block">
               {posting.cost && <PostingCost cost={posting.cost} />}
