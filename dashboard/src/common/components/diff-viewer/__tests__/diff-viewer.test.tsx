@@ -343,6 +343,7 @@ describe.each([
 
       notes.forEach((note, index) => {
         expect(note).toBeVisible();
+        expect(note).toHaveClass("font-sans");
         expect(note.closest('[aria-hidden="true"]')).toBeNull();
         const noteRow = virtual ? note.parentElement : note.closest("tr");
         const sourceRow = noteRow?.previousElementSibling;

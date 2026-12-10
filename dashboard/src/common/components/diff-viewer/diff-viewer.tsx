@@ -226,7 +226,7 @@ export function DiffViewer({
   const missingNewlineLabel = (
     <span
       dir="auto"
-      className="block px-3 text-xs leading-[22px] text-muted-foreground"
+      className="block px-3 font-sans text-xs leading-[22px] text-muted-foreground"
     >
       {t("commits.noNewlineAtEnd")}
     </span>
