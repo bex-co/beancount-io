@@ -1,6 +1,6 @@
 # w7 · m4 — Google Play purchases verify, acknowledge, and stay current on the backend
 
-**Worker:** worker1 **Goal:** the backend accepts a Play Billing purchase from the Android app, acknowledges it, keeps it current from real-time developer notifications, and grants or removes the plan accordingly **Status:** blocked
+**Worker:** worker1 **Goal:** the backend accepts a Play Billing purchase from the Android app, acknowledges it, keeps it current from real-time developer notifications, and grants or removes the plan accordingly **Status:** todo
 
 ## Tasks (in order)
 
@@ -13,11 +13,9 @@
 | t005 | Test coverage | 1h | t002, t003 |
 | t006 | Closeout | 15m | t004, t005 |
 
-## Blocked
+## History
 
-**Blocked 2026-11-01** — t001 needs m3/t002's `confirmStorePurchase` and the m2/t003 subscriptions. t002 to t006 follow it. The owner approved Google's client (`@googleapis/androidpublisher`) on 2026-11-01.
-
-**Unblock:** m3/t002 and m2/t003 clear. Who can clear it: the owner.
+- **Blocked 2026-11-01, cleared 2026-12-10** — t001 waited for m3/t002's `confirmStorePurchase` and the m2/t003 Play Console setup. Both cleared: w7/m3 closed in `25b0852d3` and w7/m2 in `10b6dbc2c`. The owner approved Google's client (`@googleapis/androidpublisher`) on 2026-11-01. Facts m2 recorded for this work: subscriptions `premium`, `growth`, `organization` with base plans `monthly` and `yearly`, except `organization`, which has only `monthly` on Google Play (ADR 001 D1, owner decision 2026-12-10); notifications arrive as OIDC-signed Pub/Sub pushes from the `play-rtdn-push` subscription whose audience is the endpoint URL; the service account's key is in production as `GOOGLE_PLAY_SERVICE_ACCOUNT_KEY`. `deploy/dev-sandbox/` was removed in `dc507b8af`, so t001 names only the remaining `deploy/` targets.
 
 ## Definition of done
 
