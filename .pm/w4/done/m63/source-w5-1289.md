@@ -135,10 +135,10 @@ Ledgers with no declared roles should not change, because without a declaration 
 
 Searched all of `.pm/**`, including `done/` and `blocked/`, for `cash-flow-role`, `Sankey`, `sankey-data-transformer`, `isSkipped`, `isExcludedAccount`, `categorizeAccount`, `aggregateHierarchyBalance`, `extractNodesAtDepth`, `isCashAccountByMembership`, `cashAccountMembership`, `expandSingleSource`, `MonthCashFlow`, `Bank:CD`, "To cash", "From cash", "cash-named" and "declared investing". Also checked the Git history of `sankey-data-transformer.ts`. No existing item covers this. Nearest:
 
-- **[w4/m3](../../done/m3/README.md) (done)** added declared roles to both views. **[w4/m21](../../done/m21/README.md) (done)** made the diagram check accounts below its nodes. This is the gap they left.
-- **[w4/1020](../../done/1020.md) (done)** fixed renamed roots in this diagram. **w4/m54 (done)** fixed refunds, shortfalls and flow directions.
+- **[w4/m3](../m3/README.md) (done)** added declared roles to both views. **[w4/m21](../m21/README.md) (done)** made the diagram check accounts below its nodes. This is the gap they left.
+- **[w4/1020](../1020.md) (done)** fixed renamed roots in this diagram. **w4/m54 (done)** fixed refunds, shortfalls and flow directions.
 - **[1288](./source-w5-1288.md) (open)** is about closing cash on the Cash Flow page. It is in `collectCashAccounts`, a different function in a different file, so neither fix replaces the other. Both rely on a sub-account being able to declare its own role.
-- **[1267](../../../w5/1267.md)** and **[1258](../../../w5/1258.md) (both open)** are about the Cash Flow page's account list and fractions of a cent.
+- **[1267](../../../w5/done/1267.md)** and **[1258](../../../w5/done/1258.md) (both open)** are about the Cash Flow page's account list and fractions of a cent.
 - **w5/1057 (done)** made declared cash count under any root on the Cash Flow page.
 
 ## Unverified
