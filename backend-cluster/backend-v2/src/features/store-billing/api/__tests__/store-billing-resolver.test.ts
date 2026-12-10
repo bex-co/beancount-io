@@ -11,6 +11,12 @@ import {
   inMemoryStoreBilling,
   storeBillingService,
 } from "../../service/__tests__/in-memory-store-billing";
+import {
+  aPlaySubscription,
+  PLAY_RENEWS_AT,
+  PLAY_TOKEN,
+} from "../../client/__tests__/google-play-fixtures";
+import { fakeGooglePlay } from "../../service/__tests__/google-play-fakes";
 import { StoreBillingResolver } from "../store-billing-resolver";
 
 const chain = testChain();
@@ -26,9 +32,11 @@ const schema = buildSchema({
 
 function api() {
   const store = inMemoryStoreBilling({ usr_alice: "alice@example.com" });
+  const google = fakeGooglePlay({ [PLAY_TOKEN]: aPlaySubscription() });
   resolver = new StoreBillingResolver(
     storeBillingService(store.models, {
       appStore: { verifier: testVerifier(chain), reader: null },
+      googlePlay: google.access,
       now: NOW,
     }),
   );
@@ -130,6 +138,28 @@ describe("Mutation.confirmStorePurchase (ADR 001 D7, D13)", () => {
       grantsPlan: true,
     });
     expect(store.rows).toHaveLength(1);
+  });
+
+  it("confirms a Google Play purchase from its purchase token", async () => {
+    const { store, run } = api();
+
+    const result = await run(CONFIRM, oauthFrom("beancount-mobile"), {
+      input: { provider: "GOOGLE_PLAY", purchaseToken: PLAY_TOKEN },
+    });
+
+    expect(result.errors).toBeUndefined();
+    expect(result.data?.confirmStorePurchase).toEqual({
+      provider: "GOOGLE_PLAY",
+      environment: "SANDBOX",
+      productId: "premium",
+      tier: "PREMIUM",
+      interval: "month",
+      status: "ACTIVE",
+      accessEndsAt: PLAY_RENEWS_AT.toISOString(),
+      willRenew: true,
+      grantsPlan: true,
+    });
+    expect(store.rows[0]).toMatchObject({ externalId: PLAY_TOKEN });
   });
 
   it("refuses another OAuth client with nothing written", async () => {

@@ -42,6 +42,23 @@ export class BillingIdentityPostgresModel implements IBillingIdentityModel {
     return identity ?? null;
   }
 
+  async findByGoogleAccountId(
+    db: DbExecutor,
+    googleObfuscatedAccountId: string,
+  ): Promise<BillingIdentity | null> {
+    const [identity] = await db
+      .select()
+      .from(billingIdentities)
+      .where(
+        eq(
+          billingIdentities.googleObfuscatedAccountId,
+          googleObfuscatedAccountId,
+        ),
+      )
+      .limit(1);
+    return identity ?? null;
+  }
+
   async deleteByUserId(db: DbExecutor, userId: string): Promise<void> {
     await db
       .delete(billingIdentities)

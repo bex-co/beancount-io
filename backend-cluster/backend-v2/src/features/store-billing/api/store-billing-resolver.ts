@@ -44,6 +44,13 @@ class ConfirmStorePurchaseInput {
       "For the App Store: the transaction's jwsRepresentation from StoreKit 2.",
   })
   signedTransaction?: string | null;
+
+  @Field(() => String, {
+    nullable: true,
+    description:
+      "For Google Play: the purchase's purchaseToken from Play Billing.",
+  })
+  purchaseToken?: string | null;
 }
 
 @ObjectType("StorePurchase", {

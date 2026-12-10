@@ -41,7 +41,8 @@ export interface IStoreSubscriptionModel {
    * Store the verified state of one purchase and return the row as it now
    * stands, which is not the input when the store already holds newer state
    * or the purchase belongs to another account. Writing never moves an owned
-   * purchase to a different account.
+   * purchase to a different account, and never clears a replacement or an
+   * acknowledgement already recorded.
    */
   upsert(
     db: DbExecutor,
@@ -60,6 +61,24 @@ export interface IStoreSubscriptionModel {
     db: DbExecutor,
     key: StorePurchaseKey,
     userId: string,
+  ): Promise<StoreSubscription | null>;
+  /**
+   * Record that the purchase `replacedById` superseded this one through a
+   * Google linked purchase token (D6). The first replacement stands.
+   */
+  markReplaced(
+    db: DbExecutor,
+    key: StorePurchaseKey,
+    replacedById: string,
+  ): Promise<void>;
+  /**
+   * Record when the backend acknowledged a Google Play purchase (D7). An
+   * earlier acknowledgement stands. Returns the row as it now stands.
+   */
+  markAcknowledged(
+    db: DbExecutor,
+    key: StorePurchaseKey,
+    at: Date,
   ): Promise<StoreSubscription | null>;
   /**
    * Release every purchase an account owns, for its deletion (D10). The rows

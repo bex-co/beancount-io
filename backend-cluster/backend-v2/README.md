@@ -72,6 +72,29 @@ sandbox transaction too, point `APP_STORE_SANDBOX_TRANSACTION` at its JWS file
 (kept outside the repository) and run
 `yarn test src/features/store-billing/client`.
 
+For Google Play, `confirmStorePurchase` takes the purchase token from Play
+Billing and reads the subscription with the Play Developer API's
+`purchases.subscriptionsv2.get`, as the service account in
+`GOOGLE_PLAY_SERVICE_ACCOUNT_KEY` (its JSON key on one line). It checks the
+catalog's subscription and base plan and the Play Billing account ID, records a
+license tester's purchase as `SANDBOX`, and acknowledges the purchase only after
+its row is stored (ADR 001 D7, D8). A pending purchase grants nothing; account
+hold and a pause stop access; a plan change marks the purchase it replaced
+through `linkedPurchaseToken` (D6). The `play-rtdn-push` Pub/Sub subscription
+pushes real-time developer notifications to
+`POST /api-gateway/store-billing/google-play/notifications`. Each push must
+carry Google's OIDC token for that URL, signed as the key's account or as
+`GOOGLE_PLAY_NOTIFICATION_SERVICE_ACCOUNT`; anything else gets 401 with nothing
+read or written. Each message is recorded once and only triggers a fresh read
+from Google; a revocation or voided purchase that the read confirms ends access
+at its time (D11). Deleting an account cancels its Google Play renewals first,
+and stops, retryably, if one cannot be cancelled (D10). Without the key, Google
+Play purchases and notifications are refused as unavailable. The tests use
+purchases shaped as Google documents them; to check a real license tester's
+purchase too, point `GOOGLE_PLAY_TEST_PURCHASE` at a saved
+`subscriptionsv2.get` response (kept outside the repository) and run
+`yarn test src/features/store-billing/client`.
+
 The retired `beancount-web-dev` tenant and `STRIPE_DEV_*` variables are ignored;
 no fake-paid script replaces them. Keep isolated Stripe testing outside live
 application billing.

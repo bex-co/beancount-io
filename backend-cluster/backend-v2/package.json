@@ -90,6 +90,7 @@
     "@asteasolutions/zod-to-openapi": "8.4.0",
     "@aws-sdk/client-s3": "^3.980.0",
     "@aws-sdk/s3-request-presigner": "^3.980.0",
+    "@googleapis/androidpublisher": "42.5.0",
     "@graphql-codegen/cli": "5.0.2",
     "@graphql-codegen/introspection": "^4.0.3",
     "@keyv/redis": "^5.1.6",

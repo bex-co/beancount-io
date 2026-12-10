@@ -351,9 +351,9 @@ describe("confirmStorePurchase for the App Store (ADR 001 D7, D8, D9)", () => {
 
   it.each([
     [
-      "a Google Play purchase, which m4 adds",
+      "a Google Play purchase without its purchase token",
       { provider: StoreProvider.GOOGLE_PLAY, signedTransaction: "x" },
-      "provider",
+      "purchaseToken",
     ],
     [
       "an App Store purchase without its transaction",

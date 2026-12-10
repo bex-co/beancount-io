@@ -19,6 +19,7 @@ import type {
 } from "../../data/store-subscription-model";
 import {
   type AppStoreAccess,
+  type GooglePlayAccess,
   StoreBillingService,
 } from "../store-billing-service";
 
@@ -27,8 +28,8 @@ type StoreBillingModels = ConstructorParameters<typeof StoreBillingService>[0];
 /**
  * The store billing tables in memory, with the semantics the Postgres models
  * have (and `store-billing-tables.integration.test.ts` proves): one row per
- * purchase, an owner never replaced, older state never written over newer
- * state, and one inbox entry per notification.
+ * purchase, an owner, a replacement or an acknowledgement never undone, older
+ * state never written over newer state, and one inbox entry per notification.
  */
 export function inMemoryStoreBilling(
   emails: Readonly<Record<string, string>> = {},
@@ -61,6 +62,8 @@ export function inMemoryStoreBilling(
         Object.assign(current, {
           ...input,
           userId: current.userId ?? input.userId,
+          replacedById: current.replacedById ?? input.replacedById,
+          acknowledgedAt: current.acknowledgedAt ?? input.acknowledgedAt,
           updatedAt: input.lastVerifiedAt,
         });
       }
@@ -81,6 +84,18 @@ export function inMemoryStoreBilling(
       const row = rows.find((each) => same(each, key) && each.userId === null);
       if (!row) return null;
       row.userId = userId;
+      return { ...row };
+    },
+    async markReplaced(_db, key, replacedById) {
+      const row = rows.find((each) => same(each, key));
+      if (row && row.replacedById === null && row.id !== replacedById) {
+        row.replacedById = replacedById;
+      }
+    },
+    async markAcknowledged(_db, key, at) {
+      const row = rows.find((each) => same(each, key));
+      if (!row) return null;
+      row.acknowledgedAt ??= at;
       return { ...row };
     },
     async releaseByUserId(_db, userId) {
@@ -104,6 +119,13 @@ export function inMemoryStoreBilling(
     async findByAppleToken(_db, token) {
       return (
         identities.find((each) => each.appleAppAccountToken === token) ?? null
+      );
+    },
+    async findByGoogleAccountId(_db, accountId) {
+      return (
+        identities.find(
+          (each) => each.googleObfuscatedAccountId === accountId,
+        ) ?? null
       );
     },
     async deleteByUserId(_db, userId) {
@@ -181,11 +203,13 @@ export function inMemoryStoreBilling(
 export function storeBillingService(
   models: StoreBillingModels,
   options: {
-    appStore: AppStoreAccess;
-    now: Date;
+    appStore?: AppStoreAccess;
+    googlePlay?: GooglePlayAccess | null;
+    now: Date | (() => Date);
     authorization?: Pick<IAuthorizationService, "authorizeOrThrow">;
   },
 ): StoreBillingService {
+  const { now } = options;
   return new StoreBillingService(
     models,
     {} as never,
@@ -193,7 +217,13 @@ export function storeBillingService(
       new AuthorizationService({
         check: async ({ user, object }) => user === object,
       }),
-    options.appStore,
-    () => options.now,
+    {
+      appStore: options.appStore ?? {
+        verifier: {} as AppStoreAccess["verifier"],
+        reader: null,
+      },
+      googlePlay: options.googlePlay ?? null,
+    },
+    typeof now === "function" ? now : () => now,
   );
 }

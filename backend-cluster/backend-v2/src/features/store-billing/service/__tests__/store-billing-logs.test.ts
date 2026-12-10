@@ -1,6 +1,7 @@
 /**
  * No log line carries a StoreKit token, a signed transaction or notification,
- * or anything an error message drags along (w7/m3 definition of done).
+ * a Google Play purchase token, or anything an error message drags along
+ * (w7/m3 definition of done).
  */
 const mockLines: unknown[][] = [];
 jest.mock("@/shared/logger", () => {
@@ -26,6 +27,18 @@ import {
   testVerifier,
 } from "../../client/__tests__/app-store-test-chain";
 import { StoreProvider } from "../../data/store-subscription-model";
+import { GooglePlayError } from "../../client/google-play-api";
+import {
+  aPlaySubscription,
+  minutesAfterPurchase,
+  PLAY_TOKEN,
+} from "../../client/__tests__/google-play-fixtures";
+import {
+  aPush,
+  aSubscriptionNotification,
+  fakeGooglePlay,
+  GENUINE_PUSH,
+} from "./google-play-fakes";
 import {
   inMemoryStoreBilling,
   storeBillingService,
@@ -129,4 +142,44 @@ it("logs processed and failed notifications without the token or the payload", a
     ...carried(failing),
   ]);
   expect(JSON.stringify(store.events)).not.toContain(TOKEN);
+});
+
+it("logs Google Play confirmations, notifications and failed calls without the purchase token", async () => {
+  const store = inMemoryStoreBilling();
+  store.identify("usr_alice", TOKEN);
+  const google = fakeGooglePlay({ [PLAY_TOKEN]: aPlaySubscription() });
+  const service = storeBillingService(store.models, {
+    googlePlay: google.access,
+    now: minutesAfterPurchase(2),
+  });
+  const confirm = () =>
+    service.confirmStorePurchase(alice, {
+      provider: StoreProvider.GOOGLE_PLAY,
+      purchaseToken: PLAY_TOKEN,
+    });
+  const push = (messageId: string, authorization = GENUINE_PUSH) =>
+    service.handleGooglePlayNotification({
+      authorization,
+      body: aPush(aSubscriptionNotification(2, PLAY_TOKEN, 1), messageId),
+    });
+
+  await confirm();
+  await push("m-1");
+  // Google's own error text can carry the token; none of it is logged.
+  google.failures.read = Object.assign(new GooglePlayError(false, 503), {
+    message: `Backend error for token ${PLAY_TOKEN}`,
+  });
+  await expect(confirm()).rejects.toThrow();
+  await expect(push("m-2", `Bearer ${PLAY_TOKEN}`)).rejects.toThrow();
+
+  expect(mockLines.map(([level, message]) => [level, message])).toEqual([
+    ["info", "audit"],
+    ["info", "Store purchase confirmed"],
+    ["info", "Google Play notification processed"],
+    ["info", "audit"],
+    ["warn", "Google Play Developer API call failed"],
+    ["warn", "Google Play notification push refused"],
+  ]);
+  expectNothingSecretIn([PLAY_TOKEN]);
+  expect(JSON.stringify(store.events)).not.toContain(PLAY_TOKEN);
 });

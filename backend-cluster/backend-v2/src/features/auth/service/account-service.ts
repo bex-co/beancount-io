@@ -16,6 +16,8 @@ import { lock, LOCK_KEYS } from "@/shared/lock";
 import { ReportStatus } from "@/features/auth/utils/report-status";
 import { assertValidUsername } from "@/features/auth/utils/username-rule";
 import type { IStripeService } from "@/features/stripe/service/stripe-service";
+import type { IGooglePlayPublisher } from "@/features/store-billing/client/google-play-api";
+import { cancelGooglePlayRenewals } from "@/features/store-billing/operations/cancel-google-play-renewals";
 import type { IFavaClientFactory } from "@/foundation/clients/fava-client-factory";
 import type { IPlaidClient } from "@/features/plaid/service/plaid-client";
 import { decryptToken } from "@/features/plaid/utils/encryption";
@@ -130,6 +132,11 @@ export class AccountService implements IAccountService {
     private readonly favaClientFactory: IFavaClientFactory,
     private readonly plaidClient: IPlaidClient,
     private readonly authorization: IAuthorizationService,
+    /** Null on a server without Google Play's service account key. */
+    private readonly googlePlay: Pick<
+      IGooglePlayPublisher,
+      "subscription" | "cancelRenewal"
+    > | null,
   ) {}
 
   public getUserProfile = async (
@@ -377,7 +384,7 @@ export class AccountService implements IAccountService {
     }
 
     // The ledger purge goes first: it is the step most likely to fail, and
-    // Stripe and Plaid below cannot be undone. Run after them, a failed purge
+    // Google Play, Stripe and Plaid below cannot be undone. Run after them, a failed purge
     // rolled the deletion back with the subscription already cancelled and
     // the banks unlinked (w21/157). A user already purged (a retry after a
     // lost response) answers 404, which is done, not a failure.
@@ -390,6 +397,13 @@ export class AccountService implements IAccountService {
         if (!isAlreadyPurged(error)) throw error;
       }
     }
+
+    // Google Play renewals stop before anything else that cannot be undone,
+    // and a failure stops the deletion: a retry finds the purge done (D10).
+    await cancelGooglePlayRenewals(
+      { models: this.models, db: this.db, googlePlay: this.googlePlay },
+      userId,
+    );
 
     const paidCustomers = await this.models.paidCustomer.findByUserId(
       this.db,
@@ -474,11 +488,12 @@ export class AccountService implements IAccountService {
       // surviving key still resolved to the deleted identity (w21/156).
       await this.models.apiKey.deleteByUserId(tx, userId);
       await this.models.oidcIdentity.deleteByUserId(tx, userId);
-      // Nobody but the subscriber can cancel an App Store subscription, so
-      // its purchases are released rather than cancelled: kept for audit,
-      // granting nothing, claimable by the next account that presents them.
-      // The account's store tokens go too, so a later notification that
-      // carries one leaves the purchase unclaimed (ADR 001 D9, D10).
+      // Store purchases are released: kept for audit, granting nothing,
+      // claimable by the next account that presents them. Google Play's no
+      // longer renew (above); nobody but the subscriber can cancel an App
+      // Store subscription. The account's store tokens go too, so a later
+      // notification that carries one leaves the purchase unclaimed (ADR 001
+      // D9, D10).
       await this.models.storeSubscription.releaseByUserId(tx, userId);
       await this.models.billingIdentity.deleteByUserId(tx, userId);
       await this.models.user.deleteByUserId(tx, userId);

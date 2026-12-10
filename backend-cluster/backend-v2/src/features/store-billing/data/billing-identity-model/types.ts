@@ -12,6 +12,11 @@ export interface IBillingIdentityModel {
     db: DbExecutor,
     appleAppAccountToken: string,
   ): Promise<BillingIdentity | null>;
+  /** The account a Play Billing `obfuscatedAccountId` names, or null for none. */
+  findByGoogleAccountId(
+    db: DbExecutor,
+    googleObfuscatedAccountId: string,
+  ): Promise<BillingIdentity | null>;
   /**
    * Forget a deleted account's identifiers, so that a notification carrying
    * one finds no owner and leaves the purchase unclaimed (D9, D10).

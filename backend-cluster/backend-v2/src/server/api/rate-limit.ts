@@ -243,7 +243,10 @@ export function anonymousFamily(path: string): keyof typeof ANONYMOUS_BUDGETS {
     return "archive";
   }
   if (path.includes("/oauth") || path.includes("/.well-known/")) return "oauth";
-  if (path.includes("/webhook") || path.endsWith("/app-store/notifications")) {
+  if (
+    path.includes("/webhook") ||
+    /^\/api-gateway\/store-billing\/[^/]+\/notifications$/.test(path)
+  ) {
     return "webhook";
   }
   return "default";

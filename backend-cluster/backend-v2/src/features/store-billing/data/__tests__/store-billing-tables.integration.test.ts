@@ -296,6 +296,86 @@ describe("store_subscriptions", () => {
 
     expect(verified.lastVerifiedAt).toEqual(T2);
   });
+
+  const playKey = {
+    provider: StoreProvider.GOOGLE_PLAY,
+    environment: StoreEnvironment.SANDBOX,
+    externalId: "old-purchase-token",
+  };
+  const playPurchase = (
+    overrides: Partial<UpsertStoreSubscriptionInput> = {},
+  ) =>
+    purchase({
+      ...playKey,
+      productId: "premium",
+      basePlanId: "monthly",
+      providerStatus: "SUBSCRIPTION_STATE_ACTIVE",
+      ...overrides,
+    });
+
+  it("marks a replaced Google purchase once, and a later read never undoes it (D6)", async () => {
+    await subscriptions.upsert(db, playPurchase());
+    const newer = await subscriptions.upsert(
+      db,
+      playPurchase({ externalId: "new-purchase-token" }),
+    );
+    const other = await subscriptions.upsert(
+      db,
+      playPurchase({ externalId: "third-purchase-token" }),
+    );
+
+    await subscriptions.markReplaced(db, playKey, newer.id);
+    await subscriptions.markReplaced(db, playKey, other.id);
+    const reread = await subscriptions.upsert(
+      db,
+      playPurchase({
+        status: StoreSubscriptionStatus.EXPIRED,
+        providerUpdatedAt: T2,
+        lastVerifiedAt: T2,
+      }),
+    );
+
+    expect(reread).toMatchObject({
+      replacedById: newer.id,
+      status: StoreSubscriptionStatus.EXPIRED,
+    });
+    // A purchase never replaces itself.
+    await subscriptions.markReplaced(
+      db,
+      { ...playKey, externalId: "new-purchase-token" },
+      newer.id,
+    );
+    expect(
+      (
+        await subscriptions.find(db, {
+          ...playKey,
+          externalId: "new-purchase-token",
+        })
+      )?.replacedById,
+    ).toBeNull();
+  });
+
+  it("keeps the first acknowledgement through later reads and calls", async () => {
+    await subscriptions.upsert(db, playPurchase());
+
+    const acknowledged = await subscriptions.markAcknowledged(db, playKey, T1);
+    const again = await subscriptions.markAcknowledged(db, playKey, T2);
+    const reread = await subscriptions.upsert(
+      db,
+      playPurchase({ providerUpdatedAt: T2, lastVerifiedAt: T2 }),
+    );
+
+    expect(acknowledged?.acknowledgedAt).toEqual(T1);
+    expect(again?.acknowledgedAt).toEqual(T1);
+    expect(reread.acknowledgedAt).toEqual(T1);
+    expect(
+      await subscriptions.markAcknowledged(
+        db,
+        { ...playKey, externalId: "missing" },
+        T1,
+      ),
+    ).toBeNull();
+  });
 });
 
 describe("store_billing_events", () => {
@@ -390,6 +470,19 @@ describe("billing_identities", () => {
     ).toBeNull();
     // Postgres refuses a malformed UUID; the model answers "no one".
     expect(await identities.findByAppleToken(db, "not-a-uuid")).toBeNull();
+  });
+
+  it("finds the account a Play Billing account ID names", async () => {
+    const identity = await identities.findOrCreate(db, "user-a");
+    await identities.findOrCreate(db, "user-b");
+
+    expect(
+      await identities.findByGoogleAccountId(
+        db,
+        identity.googleObfuscatedAccountId,
+      ),
+    ).toEqual(identity);
+    expect(await identities.findByGoogleAccountId(db, "unknown")).toBeNull();
   });
 
   it("forgets a deleted account's identifiers, and only that account's", async () => {

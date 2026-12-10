@@ -13,6 +13,9 @@ import { startV1TestServer } from "@/server/rest/__tests__/v1-test-server";
 import type { Identity } from "@/server/api/identity";
 import type { AppLayers } from "@/foundation/composition";
 import type { AppConfig } from "@/config/config";
+import { GooglePlayError } from "@/features/store-billing/client/google-play-api";
+import { StoreProvider } from "@/features/store-billing/data/store-subscription-model";
+import { aStoreSubscription } from "@/features/store-billing/service/__tests__/test-fixtures";
 
 const config = { api: { scopeEnforcement: "enforce" } } as AppConfig;
 const caller: Identity = {
@@ -30,7 +33,7 @@ registerEnumType(ReportStatus, { name: "ReportStatus" });
 
 async function fixture(
   identity = caller,
-  failure?: "billing" | "ledger" | "purged",
+  failure?: "billing" | "ledger" | "purged" | "google-play",
 ) {
   const rows = new Set([
     "user",
@@ -66,9 +69,18 @@ async function fixture(
     apiKey: { deleteByUserId: remove("apikey") },
     oidcIdentity: { deleteByUserId: remove("oidc") },
     plaidItem: { getByUserId: async () => [], deleteByUserId: remove("plaid") },
-    // ADR 001 D10: App Store purchases are released, not cancelled, and the
-    // account's store tokens are forgotten.
-    storeSubscription: { releaseByUserId: remove("store") },
+    // ADR 001 D10: Google Play renewals are cancelled first; then every
+    // store purchase is released and the account's store tokens forgotten.
+    storeSubscription: {
+      findByUserId: async () => [
+        aStoreSubscription({
+          userId: "usr_ada",
+          provider: StoreProvider.GOOGLE_PLAY,
+          externalId: "play-token",
+        }),
+      ],
+      releaseByUserId: remove("store"),
+    },
     billingIdentity: { deleteByUserId: remove("store-identity") },
     emailToken: {
       deleteByUserId: async (userId: string) => remove("email")(null, userId),
@@ -78,6 +90,19 @@ async function fixture(
     effects.push("cancel");
     return { success: failure !== "billing" };
   });
+  const googlePlay = {
+    subscription: async () => ({
+      subscriptionState: "SUBSCRIPTION_STATE_ACTIVE",
+      lineItems: [{ autoRenewingPlan: { autoRenewEnabled: true } }],
+    }),
+    cancelRenewal: jest.fn(async (token: string) => {
+      expect(token).toBe("play-token");
+      if (failure === "google-play") {
+        throw new GooglePlayError(false, 503);
+      }
+      effects.push("google-play");
+    }),
+  };
   const db = {
     transaction: async (run: (tx: unknown) => Promise<void>) => {
       const before = new Set(rows);
@@ -120,6 +145,7 @@ async function fixture(
         {} as never,
       ),
     ),
+    googlePlay,
   );
   resolver = new AccountResolver(service);
   schemaPromise ??= buildSchema({
@@ -177,6 +203,7 @@ describe("account deletion through real transports and the existing cleanup serv
         // w21/157: the ledger purge first, then what cannot be undone.
         expect(f.effects).toEqual([
           "ledger",
+          "google-play",
           "cancel",
           "plaid",
           "paid",
@@ -232,7 +259,40 @@ describe("account deletion through real transports and the existing cleanup serv
       const f = await fixture(caller, "billing");
       try {
         expect((await f.delete(surface)).success).toBe(false);
-        expect(f.effects).toEqual(["ledger", "cancel"]);
+        expect(f.effects).toEqual(["ledger", "google-play", "cancel"]);
+        expect([...f.rows]).toEqual([
+          "user",
+          "paid",
+          "jwt",
+          "oauth",
+          "apikey",
+          "plaid",
+          "store",
+          "store-identity",
+          "email",
+          "other-user",
+        ]);
+      } finally {
+        await f.close();
+      }
+    },
+  );
+  // ADR 001 D10: a Google Play subscription that would keep billing a
+  // deleted account stops the deletion, retryably, before Stripe or a row.
+  it.each(surfaces)(
+    "%s stops, retryably, at a failed Google Play cancellation",
+    async (surface) => {
+      const f = await fixture(caller, "google-play");
+      try {
+        const { success, result } = await f.delete(surface);
+        expect(success).toBe(false);
+        if (surface === "rest") {
+          expect(result).toMatchObject({
+            error: { code: "SERVICE_UNAVAILABLE" },
+          });
+        }
+        expect(f.effects).toEqual(["ledger"]);
+        expect(f.cancel).not.toHaveBeenCalled();
         expect([...f.rows]).toEqual([
           "user",
           "paid",

@@ -1,4 +1,4 @@
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, isNull, ne, sql } from "drizzle-orm";
 import type { DbExecutor } from "@/drizzle/drizzle";
 import { prefixedNanoidBase58 } from "@/shared/nanoid-base58";
 import { storeSubscriptions } from "./schema";
@@ -32,7 +32,8 @@ export class StoreSubscriptionPostgresModel implements IStoreSubscriptionModel {
         target: [table.provider, table.environment, table.externalId],
         set: {
           userId: sql`coalesce(${table.userId}, ${fromInsert(table.userId)})`,
-          replacedById: fromInsert(table.replacedById),
+          // A Google replacement is final, and so is an acknowledgement.
+          replacedById: sql`coalesce(${table.replacedById}, ${fromInsert(table.replacedById)})`,
           productId: fromInsert(table.productId),
           basePlanId: fromInsert(table.basePlanId),
           tier: fromInsert(table.tier),
@@ -42,7 +43,7 @@ export class StoreSubscriptionPostgresModel implements IStoreSubscriptionModel {
           accessEndsAt: fromInsert(table.accessEndsAt),
           willRenew: fromInsert(table.willRenew),
           pendingProductId: fromInsert(table.pendingProductId),
-          acknowledgedAt: fromInsert(table.acknowledgedAt),
+          acknowledgedAt: sql`coalesce(${table.acknowledgedAt}, ${fromInsert(table.acknowledgedAt)})`,
           revokedAt: fromInsert(table.revokedAt),
           providerUpdatedAt: fromInsert(table.providerUpdatedAt),
           lastVerifiedAt: fromInsert(table.lastVerifiedAt),
@@ -86,6 +87,35 @@ export class StoreSubscriptionPostgresModel implements IStoreSubscriptionModel {
       .where(and(purchase(key), isNull(storeSubscriptions.userId)))
       .returning();
     return claimed ?? null;
+  }
+
+  async markReplaced(
+    db: DbExecutor,
+    key: StorePurchaseKey,
+    replacedById: string,
+  ): Promise<void> {
+    await db
+      .update(storeSubscriptions)
+      .set({ replacedById, updatedAt: sql`now()` })
+      .where(
+        and(
+          purchase(key),
+          isNull(storeSubscriptions.replacedById),
+          ne(storeSubscriptions.id, replacedById),
+        ),
+      );
+  }
+
+  async markAcknowledged(
+    db: DbExecutor,
+    key: StorePurchaseKey,
+    at: Date,
+  ): Promise<StoreSubscription | null> {
+    await db
+      .update(storeSubscriptions)
+      .set({ acknowledgedAt: at, updatedAt: sql`now()` })
+      .where(and(purchase(key), isNull(storeSubscriptions.acknowledgedAt)));
+    return this.find(db, key);
   }
 
   async releaseByUserId(db: DbExecutor, userId: string): Promise<void> {

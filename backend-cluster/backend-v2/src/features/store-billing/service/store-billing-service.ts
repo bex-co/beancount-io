@@ -14,6 +14,7 @@ import {
   BadUserInputError,
   ServiceUnavailableError,
   StorePurchaseOwnedElsewhereError,
+  UnauthenticatedError,
 } from "@/shared/errors";
 import { logger } from "@/shared/logger";
 import type {
@@ -31,13 +32,39 @@ import {
   type IAppStoreVerifier,
 } from "../client/app-store-verifier";
 import {
+  GooglePlayError,
+  type GooglePlaySubscription,
+  type IGooglePlayPublisher,
+} from "../client/google-play-api";
+import {
+  GooglePushRefused,
+  type IGooglePushVerifier,
+} from "../client/google-play-push-verifier";
+import {
   type StoreEnvironment,
+  type StorePurchaseKey,
   StoreProvider,
   type StoreSubscription,
   type StoreSubscriptionStatus,
+  type UpsertStoreSubscriptionInput,
 } from "../data/store-subscription-model";
 import { type AppStoreReading, appStoreState } from "./app-store-state";
-import { grantedTier } from "./store-subscription-grant";
+import {
+  ACKNOWLEDGEMENT_PENDING,
+  confirmedRevocation,
+  googlePlayState,
+  playEnvironment,
+  replacedToken,
+} from "./google-play-state";
+import {
+  type PlayNotificationSubject,
+  playNotificationKind,
+  playNotificationSubject,
+  playPushMessage,
+  redactedPlayNotification,
+} from "./google-play-notification";
+import { GOOGLE_PLAY_PACKAGE } from "./store-catalog";
+import { grantedTier, RENEWING_STATUSES } from "./store-subscription-grant";
 
 export { StoreProvider } from "../data/store-subscription-model";
 
@@ -53,6 +80,16 @@ export interface ConfirmStorePurchaseInput {
   provider: StoreProvider;
   /** StoreKit 2's signed transaction (`jwsRepresentation`), for the App Store. */
   signedTransaction?: string | null;
+  /** Play Billing's purchase token, for Google Play. */
+  purchaseToken?: string | null;
+}
+
+/** One Pub/Sub push of a Google Play notification, as the route received it. */
+export interface GooglePlayPush {
+  /** The request's Authorization header, which carries Google's OIDC token. */
+  authorization: string | undefined;
+  /** The JSON body Pub/Sub pushed. */
+  body: unknown;
 }
 
 /** A confirmed store purchase, as the app needs it to finish the transaction. */
@@ -76,6 +113,18 @@ export interface AppStoreAccess {
   reader: IAppStoreSubscriptionReader | null;
 }
 
+/** Google Play, as the service reaches it. */
+export interface GooglePlayAccess {
+  publisher: IGooglePlayPublisher;
+  pushes: IGooglePushVerifier;
+}
+
+/** Both stores. Google Play is null without its service account key. */
+export interface StoreAccess {
+  appStore: AppStoreAccess;
+  googlePlay: GooglePlayAccess | null;
+}
+
 export interface IStoreBillingService {
   /** The caller's identifiers, created on first read (ADR 001 D4). */
   storeBillingIdentity(identity: Identity): Promise<StoreBillingIdentityView>;
@@ -93,6 +142,13 @@ export interface IStoreBillingService {
    * Apple. Delivered again, it changes nothing.
    */
   handleAppStoreNotification(signedPayload: string | undefined): Promise<void>;
+  /**
+   * Take a Google Play real-time developer notification (ADR 001 D7, D11):
+   * check the push's OIDC token, record the message once, and bring the
+   * subscription it names up to date from Google. Delivered again, it
+   * changes nothing.
+   */
+  handleGooglePlayNotification(push: GooglePlayPush): Promise<void>;
 }
 
 /** What `store_billing_events` keeps of a notification: nothing personal. */
@@ -109,6 +165,13 @@ function redactedNotification(
     originalTransactionId: transaction?.originalTransactionId ?? null,
   };
 }
+
+/** The key that names a stored purchase. */
+const purchaseKey = (row: StorePurchaseKey): StorePurchaseKey => ({
+  provider: row.provider,
+  environment: row.environment,
+  externalId: row.externalId,
+});
 
 /** A failure as `store_billing_events.last_error` may hold it: its kind only. */
 const redactedError = (error: unknown) =>
@@ -135,9 +198,13 @@ export class StoreBillingService implements IStoreBillingService {
       IAuthorizationService,
       "authorizeOrThrow"
     >,
-    private readonly appStore: AppStoreAccess,
+    private readonly stores: StoreAccess,
     private readonly now: () => Date = () => new Date(),
   ) {}
+
+  private get appStore(): AppStoreAccess {
+    return this.stores.appStore;
+  }
 
   public async storeBillingIdentity(
     identity: Identity,
@@ -161,11 +228,16 @@ export class StoreBillingService implements IStoreBillingService {
       action: AUTHORIZATION_ACTIONS.USER_BILLING_STORE_PURCHASE_CONFIRM,
       resource: userResource(identity.userId),
     });
-    if (input.provider !== StoreProvider.APP_STORE) {
-      throw new BadUserInputError(
-        "Google Play purchases cannot be confirmed yet.",
-        "provider",
-      );
+    if (input.provider === StoreProvider.GOOGLE_PLAY) {
+      const token = input.purchaseToken?.trim();
+      if (!token) {
+        throw new BadUserInputError(
+          "A Google Play purchase needs its purchase token.",
+          "purchaseToken",
+          "Send the purchase's purchaseToken from Play Billing.",
+        );
+      }
+      return this.confirmGooglePlayPurchase(identity, token);
     }
     const signed = input.signedTransaction?.trim();
     if (!signed) {
@@ -205,7 +277,7 @@ export class StoreBillingService implements IStoreBillingService {
     // The token StoreKit carried names the account that bought (D4).
     const buyer = await this.tokenOwner(transaction.appAccountToken);
     if (buyer && buyer !== identity.userId) {
-      throw await this.ownedElsewhere(buyer);
+      throw await this.ownedElsewhere(StoreProvider.APP_STORE, buyer);
     }
 
     const state = appStoreState(
@@ -223,14 +295,70 @@ export class StoreBillingService implements IStoreBillingService {
         "signedTransaction",
       );
     }
-    const key = {
-      provider: state.provider,
-      environment: state.environment,
-      externalId: state.externalId,
+    const stored = await this.models.storeSubscription.find(
+      this.db,
+      purchaseKey(state),
+    );
+    return this.confirmed(await this.recordForCaller(identity, state, stored));
+  }
+
+  private async confirmGooglePlayPurchase(
+    identity: Identity,
+    purchaseToken: string,
+  ): Promise<StorePurchaseView> {
+    const play = this.googlePlay();
+    const subscription = await this.readPlay(play, purchaseToken);
+    if (!subscription) {
+      throw new BadUserInputError(
+        "This is not a Google Play purchase of the Beancount app.",
+        "purchaseToken",
+      );
+    }
+    // The account ID Play Billing carried names the account that bought (D4).
+    const buyer = await this.googleAccountOwner(subscription);
+    if (buyer && buyer !== identity.userId) {
+      throw await this.ownedElsewhere(StoreProvider.GOOGLE_PLAY, buyer);
+    }
+
+    const key: StorePurchaseKey = {
+      provider: StoreProvider.GOOGLE_PLAY,
+      environment: playEnvironment(subscription),
+      externalId: purchaseToken,
     };
     const stored = await this.models.storeSubscription.find(this.db, key);
+    const state = googlePlayState(
+      {
+        purchaseToken,
+        subscription,
+        revokedAt: stored?.revokedAt ?? null,
+      },
+      this.now(),
+    );
+    if (!state) {
+      throw new BadUserInputError(
+        "This Google Play product does not sell a Beancount plan.",
+        "purchaseToken",
+      );
+    }
+    const row = await this.recordForCaller(identity, state, stored);
+    return this.confirmed(
+      await this.settlePlayPurchase(play, row, subscription),
+    );
+  }
+
+  /**
+   * Store a verified purchase for the account confirming it (D9): a purchase
+   * nobody owns yet goes to that account, and one another account owns is
+   * refused with that account's masked email.
+   */
+  private async recordForCaller(
+    identity: Identity,
+    state: Omit<UpsertStoreSubscriptionInput, "userId">,
+    stored: StoreSubscription | null,
+  ): Promise<StoreSubscription> {
+    const key = purchaseKey(state);
     if (stored?.userId && stored.userId !== identity.userId) {
-      throw await this.ownedElsewhere(stored.userId);
+      throw await this.ownedElsewhere(state.provider, stored.userId);
     }
 
     let row = await this.models.storeSubscription.upsert(this.db, {
@@ -250,8 +378,12 @@ export class StoreBillingService implements IStoreBillingService {
         row;
     }
     if (row.userId !== identity.userId) {
-      throw await this.ownedElsewhere(row.userId);
+      throw await this.ownedElsewhere(state.provider, row.userId);
     }
+    return row;
+  }
+
+  private confirmed(row: StoreSubscription): StorePurchaseView {
     storeBillingLogger.info("Store purchase confirmed", {
       provider: row.provider,
       environment: row.environment,
@@ -307,6 +439,249 @@ export class StoreBillingService implements IStoreBillingService {
       });
       throw error;
     }
+  }
+
+  public async handleGooglePlayNotification(
+    push: GooglePlayPush,
+  ): Promise<void> {
+    const play = this.googlePlay();
+    await this.verifyPush(play, push.authorization);
+    const { messageId, notification } = playPushMessage(push.body);
+    const kind = playNotificationKind(notification);
+    if (notification.packageName !== GOOGLE_PLAY_PACKAGE) {
+      storeBillingLogger.warn("Google Play notification for another app", {
+        kind,
+      });
+      return;
+    }
+    const subject = playNotificationSubject(notification, this.now());
+    if (!subject) {
+      // Play Console's test, or a product Beancount does not sell.
+      storeBillingLogger.info("Google Play notification needs no action", {
+        kind,
+      });
+      return;
+    }
+
+    // A notification only says that something changed: what changed is read
+    // again from Google (D7), which also says whether it was a test purchase.
+    const subscription = await this.readPlay(play, subject.purchaseToken);
+    if (!subscription) {
+      storeBillingLogger.warn(
+        "Google Play notification names a purchase Google does not know",
+        { kind: subject.kind },
+      );
+      return;
+    }
+    const environment = playEnvironment(subscription);
+    const { event } = await this.models.storeBillingEvent.record(this.db, {
+      provider: StoreProvider.GOOGLE_PLAY,
+      environment,
+      externalEventId: messageId,
+      payload: redactedPlayNotification(subject, notification, subscription),
+    });
+    // A new event is never processed yet; this is a redelivery.
+    if (event.processedAt) return;
+
+    const outcome = { kind: subject.kind, environment };
+    try {
+      const row = await this.refreshPlay(play, subject, subscription);
+      await this.models.storeBillingEvent.markProcessed(this.db, event.id);
+      storeBillingLogger.info("Google Play notification processed", {
+        ...outcome,
+        status: row?.status ?? null,
+      });
+    } catch (error) {
+      const errorType = redactedError(error);
+      await this.models.storeBillingEvent.markFailed(
+        this.db,
+        event.id,
+        errorType,
+      );
+      storeBillingLogger.warn("Google Play notification failed", {
+        ...outcome,
+        errorType,
+      });
+      throw error;
+    }
+  }
+
+  /**
+   * Store Google's current state of the subscription a notification named.
+   * Its account ID names the owner; failing that, the purchase it replaced
+   * does (D6); failing both, it stays unclaimed for the first account that
+   * presents it (D9). An owner is never replaced.
+   */
+  private async refreshPlay(
+    play: GooglePlayAccess,
+    subject: PlayNotificationSubject,
+    subscription: GooglePlaySubscription,
+  ): Promise<StoreSubscription | null> {
+    const now = this.now();
+    const { purchaseToken, revocationReportedAt } = subject;
+    const environment = playEnvironment(subscription);
+    const stored = await this.models.storeSubscription.find(this.db, {
+      provider: StoreProvider.GOOGLE_PLAY,
+      environment,
+      externalId: purchaseToken,
+    });
+    const revokedAt =
+      stored?.revokedAt ??
+      (revocationReportedAt &&
+        confirmedRevocation(subscription, revocationReportedAt, now));
+    const state = googlePlayState(
+      { purchaseToken, subscription, revokedAt },
+      now,
+    );
+    // Nothing outside the catalog grants a plan, so nothing is stored.
+    if (!state) return null;
+    const owner =
+      (await this.googleAccountOwner(subscription)) ??
+      (await this.predecessorOwner(subscription, environment));
+    const row = await this.models.storeSubscription.upsert(this.db, {
+      ...state,
+      userId: owner,
+    });
+    return this.settlePlayPurchase(play, row, subscription);
+  }
+
+  /**
+   * After a Google Play purchase is stored: mark the purchase it replaced
+   * (D6), and acknowledge it if Google still waits for that (D7), since
+   * Google refunds a purchase nobody acknowledges within three days.
+   */
+  private async settlePlayPurchase(
+    play: GooglePlayAccess,
+    row: StoreSubscription,
+    subscription: GooglePlaySubscription,
+  ): Promise<StoreSubscription> {
+    const replaced = replacedToken(subscription);
+    if (replaced) {
+      await this.models.storeSubscription.markReplaced(
+        this.db,
+        { ...purchaseKey(row), externalId: replaced },
+        row.id,
+      );
+    }
+    if (
+      subscription.acknowledgementState !== ACKNOWLEDGEMENT_PENDING ||
+      !RENEWING_STATUSES.has(row.status)
+    ) {
+      return row;
+    }
+    try {
+      await play.publisher.acknowledge(row.productId, row.externalId);
+    } catch (error) {
+      // A notification or a second confirmation may have acknowledged it
+      // first; anything else is retried, and the row stays unacknowledged.
+      const again = await this.readPlay(play, row.externalId).catch(() => null);
+      if (!again || again.acknowledgementState === ACKNOWLEDGEMENT_PENDING) {
+        throw this.playUnavailable(error);
+      }
+    }
+    return (
+      (await this.models.storeSubscription.markAcknowledged(
+        this.db,
+        purchaseKey(row),
+        this.now(),
+      )) ?? row
+    );
+  }
+
+  /** Google Play, or a retryable refusal when this server has no key. */
+  private googlePlay(): GooglePlayAccess {
+    if (!this.stores.googlePlay) {
+      throw new ServiceUnavailableError(
+        "Google Play",
+        undefined,
+        "This server has no Google Play service account key.",
+      );
+    }
+    return this.stores.googlePlay;
+  }
+
+  /** Google's current state of a purchase, or null for a token it refuses. */
+  private async readPlay(
+    play: GooglePlayAccess,
+    purchaseToken: string,
+  ): Promise<GooglePlaySubscription | null> {
+    try {
+      return await play.publisher.subscription(purchaseToken);
+    } catch (error) {
+      if (error instanceof GooglePlayError && error.refused) return null;
+      throw this.playUnavailable(error);
+    }
+  }
+
+  private playUnavailable(error: unknown): ServiceUnavailableError {
+    storeBillingLogger.warn("Google Play Developer API call failed", {
+      errorType: redactedError(error),
+      ...(error instanceof GooglePlayError && {
+        httpStatus: error.httpStatus,
+      }),
+    });
+    return new ServiceUnavailableError("Google Play", 60);
+  }
+
+  private async verifyPush(
+    play: GooglePlayAccess,
+    authorization: string | undefined,
+  ): Promise<void> {
+    try {
+      await play.pushes.verify(authorization);
+    } catch (error) {
+      if (!(error instanceof GooglePushRefused)) throw error;
+      storeBillingLogger.warn("Google Play notification push refused", {
+        retryable: error.retryable,
+      });
+      if (error.retryable) {
+        throw new ServiceUnavailableError(
+          "Google Play notification verification",
+          60,
+        );
+      }
+      throw new UnauthenticatedError(
+        "This push does not carry Google's OIDC token for the Beancount notification subscription.",
+      );
+    }
+  }
+
+  /** The account a purchase's Play Billing account ID names, or null. */
+  private async googleAccountOwner(
+    subscription: GooglePlaySubscription,
+  ): Promise<string | null> {
+    const accountId =
+      subscription.externalAccountIdentifiers?.obfuscatedExternalAccountId ??
+      // A resubscription from Play's subscriptions center carries the
+      // expired purchase's identifiers instead.
+      subscription.outOfAppPurchaseContext?.expiredExternalAccountIdentifiers
+        ?.obfuscatedExternalAccountId;
+    if (!accountId) return null;
+    const owner = await this.models.billingIdentity.findByGoogleAccountId(
+      this.db,
+      accountId,
+    );
+    return owner?.userId ?? null;
+  }
+
+  /** The owner of the purchase this one replaced or renewed, or null. */
+  private async predecessorOwner(
+    subscription: GooglePlaySubscription,
+    environment: StoreEnvironment,
+  ): Promise<string | null> {
+    for (const externalId of [
+      replacedToken(subscription),
+      subscription.outOfAppPurchaseContext?.expiredPurchaseToken,
+    ]) {
+      if (!externalId) continue;
+      const predecessor = await this.models.storeSubscription.find(this.db, {
+        provider: StoreProvider.GOOGLE_PLAY,
+        environment,
+        externalId,
+      });
+      if (predecessor?.userId) return predecessor.userId;
+    }
+    return null;
   }
 
   /**
@@ -448,12 +823,15 @@ export class StoreBillingService implements IStoreBillingService {
     }
   }
 
-  private async ownedElsewhere(ownerId: string | null) {
+  private async ownedElsewhere(
+    provider: StoreProvider,
+    ownerId: string | null,
+  ) {
     const owner = ownerId
       ? await this.models.user.getById(this.db, ownerId)
       : null;
     return new StorePurchaseOwnedElsewhereError(
-      StoreProvider.APP_STORE,
+      provider,
       owner ? maskEmail(owner.email) : null,
     );
   }

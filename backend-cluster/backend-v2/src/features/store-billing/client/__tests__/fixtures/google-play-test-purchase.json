@@ -1,0 +1,30 @@
+{
+  "kind": "androidpublisher#subscriptionPurchaseV2",
+  "regionCode": "US",
+  "lineItems": [
+    {
+      "productId": "premium",
+      "expiryTime": "2026-12-10T18:05:00.000Z",
+      "autoRenewingPlan": {
+        "autoRenewEnabled": true,
+        "recurringPrice": {
+          "currencyCode": "USD",
+          "units": "14",
+          "nanos": 990000000
+        }
+      },
+      "offerDetails": {
+        "basePlanId": "monthly"
+      },
+      "latestSuccessfulOrderId": "GPA.0000-0000-0000-00001"
+    }
+  ],
+  "startTime": "2026-12-10T18:00:00.000Z",
+  "subscriptionState": "SUBSCRIPTION_STATE_ACTIVE",
+  "testPurchase": {},
+  "acknowledgementState": "ACKNOWLEDGEMENT_STATE_PENDING",
+  "externalAccountIdentifiers": {
+    "obfuscatedExternalAccountId": "google-usr_alice"
+  },
+  "etag": "fixture-etag-0001"
+}

@@ -173,6 +173,11 @@ export const ALWAYS_PUBLIC: readonly AlwaysPublicEntry[] = [
     reason: `App Store Server Notifications V2, for production and sandbox alike. ${SIGNATURE_IS_THE_CREDENTIAL}`,
   },
   {
+    opId: "REST POST /api-gateway/store-billing/google-play/notifications",
+    reason:
+      "Google Play real-time developer notifications, pushed by Pub/Sub for test and real purchases alike. Pub/Sub cannot present our bearer token, so Google's OIDC token on the push, for this URL as audience and the push subscription's service account as sender, is the credential; verification happens in the handler before anything is read.",
+  },
+  {
     opId: "REST GET /api/plaid/test_webhook",
     reason:
       "Plaid's own connectivity check, which it calls with no credential to confirm the URL is reachable before delivering real events.",

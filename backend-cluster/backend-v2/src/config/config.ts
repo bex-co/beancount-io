@@ -280,6 +280,22 @@ export function parseAppStorePrivateKey(value: string | undefined): string {
   return (value ?? "").trim().replace(/\\n/g, "\n");
 }
 
+/**
+ * The Google Play Developer API's service account (ADR 001 D7, D10), with
+ * which the backend reads, acknowledges and cancels Android subscriptions.
+ * Empty when unset: Google Play purchases and notifications are then refused
+ * as unavailable.
+ */
+export interface GooglePlayApiConfig {
+  /** The service account's JSON key, compacted onto one line. */
+  serviceAccountKey: string;
+  /**
+   * The service account Pub/Sub signs notification pushes as. Empty: the
+   * key's own account.
+   */
+  notificationServiceAccount: string;
+}
+
 export interface AppConfig {
   api: ApiConfig;
   gitHttp: GitHttpConfig;
@@ -309,6 +325,7 @@ export interface AppConfig {
    */
   storePurchase: StorePurchaseConfig;
   appStoreApi: AppStoreApiConfig;
+  googlePlayApi: GooglePlayApiConfig;
   mcpRegistry: McpRegistryConfig;
   gitea: GiteaConfig;
   openai: OpenAIConfig;
@@ -565,6 +582,14 @@ export const config: AppConfig = {
     privateKey: parseAppStorePrivateKey(process.env.APP_STORE_PRIVATE_KEY),
     keyId: process.env.APP_STORE_KEY_ID || "",
     issuerId: process.env.APP_STORE_ISSUER_ID || "",
+  },
+  googlePlayApi: {
+    serviceAccountKey: (
+      process.env.GOOGLE_PLAY_SERVICE_ACCOUNT_KEY ?? ""
+    ).trim(),
+    notificationServiceAccount: (
+      process.env.GOOGLE_PLAY_NOTIFICATION_SERVICE_ACCOUNT ?? ""
+    ).trim(),
   },
   mcpRegistry: {
     authProof: getMcpRegistryAuthProof(process.env.MCP_REGISTRY_AUTH_PROOF),

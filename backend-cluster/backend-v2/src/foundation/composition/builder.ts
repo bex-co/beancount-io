@@ -17,8 +17,15 @@ import { AppStoreVerifier } from "@/features/store-billing/client/app-store-veri
 import { appStoreSubscriptionReader } from "@/features/store-billing/client/app-store-api";
 import { APPLE_ROOT_CA_G3 } from "@/features/store-billing/client/apple-root-certificates";
 import {
+  googlePlayDeveloperApi,
+  parseServiceAccountKey,
+} from "@/features/store-billing/client/google-play-api";
+import { GooglePushVerifier } from "@/features/store-billing/client/google-play-push-verifier";
+import { GOOGLE_PLAY_NOTIFICATIONS_PATH } from "@/features/store-billing/api/google-play-notifications-route";
+import {
   APP_STORE_APP_APPLE_ID,
   APP_STORE_BUNDLE_ID,
+  GOOGLE_PLAY_PACKAGE,
 } from "@/features/store-billing/service/store-catalog";
 import { ApiKeyService } from "@/features/apikeys/service/api-key-service";
 import { TokenIntrospectionService } from "@/features/apikeys/service/token-introspection-service";
@@ -90,22 +97,46 @@ export function buildServiceLayer(input: {
       sentBillingEmail: input.database.models.sentBillingEmail,
     },
   );
+  const googlePlayAccount = parseServiceAccountKey(
+    input.config.googlePlayApi.serviceAccountKey,
+  );
+  const googlePlay = googlePlayAccount
+    ? googlePlayDeveloperApi(googlePlayAccount, GOOGLE_PLAY_PACKAGE)
+    : null;
   const storeBilling = new StoreBillingService(
     input.database.models,
     input.database.db,
     authorization,
     {
-      verifier: new AppStoreVerifier({
-        rootCertificates: [APPLE_ROOT_CA_G3],
-        bundleId: APP_STORE_BUNDLE_ID,
-        appAppleId: APP_STORE_APP_APPLE_ID,
-        // Apple's revocation check, and certificate dates against today.
-        onlineChecks: true,
-      }),
-      reader: appStoreSubscriptionReader(
-        input.config.appStoreApi,
-        APP_STORE_BUNDLE_ID,
-      ),
+      appStore: {
+        verifier: new AppStoreVerifier({
+          rootCertificates: [APPLE_ROOT_CA_G3],
+          bundleId: APP_STORE_BUNDLE_ID,
+          appAppleId: APP_STORE_APP_APPLE_ID,
+          // Apple's revocation check, and certificate dates against today.
+          onlineChecks: true,
+        }),
+        reader: appStoreSubscriptionReader(
+          input.config.appStoreApi,
+          APP_STORE_BUNDLE_ID,
+        ),
+      },
+      googlePlay:
+        googlePlayAccount && googlePlay
+          ? {
+              publisher: googlePlay,
+              pushes: new GooglePushVerifier({
+                // The push subscription's audience: this endpoint's public URL.
+                audience: new URL(
+                  GOOGLE_PLAY_NOTIFICATIONS_PATH,
+                  input.config.oauth.issuer,
+                ).href,
+                serviceAccount:
+                  input.config.googlePlayApi.notificationServiceAccount ||
+                  googlePlayAccount.clientEmail,
+              }),
+            }
+          : null,
     },
   );
   // Credential pins identify a ledger by repository ID (w23-routine/065).
@@ -264,6 +295,7 @@ export function buildServiceLayer(input: {
       input.clients.favaClientFactory,
       input.clients.plaidClient,
       authorization,
+      googlePlay,
     ),
     auth,
     oidcLogin: new OidcLoginService(

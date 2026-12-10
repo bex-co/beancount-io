@@ -79,6 +79,7 @@ import { setAdminApiRoute } from "@/features/admin/api/admin-api-handler";
 import { setStripeWebhookHandler } from "@/features/stripe/api/stripe-webhook-handler";
 import { setPlaidWebhookHandler } from "@/features/plaid/api/rest/plaid-webhook-handler";
 import { setAppStoreNotificationsRoute } from "@/features/store-billing/api/app-store-notifications-route";
+import { setGooglePlayNotificationsRoute } from "@/features/store-billing/api/google-play-notifications-route";
 import { setV1CompatRedirectRoutes } from "@/features/v1-compat/api/redirect-handler";
 import { setOidcLoginRoutes } from "@/features/auth/api/oidc-login-routes";
 import { setLedgerApiHandler } from "@/features/ledger/api/rest/ledger-api-handler";
@@ -272,6 +273,12 @@ const REST_FRAGMENTS: readonly RestFragment[] = [
     gate: "outside",
     register: (router, { layers }) =>
       setAppStoreNotificationsRoute(router, layers),
+  },
+  {
+    feature: "store-billing",
+    gate: "outside",
+    register: (router, { layers }) =>
+      setGooglePlayNotificationsRoute(router, layers),
   },
   {
     feature: "v1-compat",
