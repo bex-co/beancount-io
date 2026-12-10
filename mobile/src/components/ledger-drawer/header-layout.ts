@@ -1,6 +1,7 @@
 /** Shared tab chrome geometry, independent of actions, permissions and title. */
 import { space } from "../../common/theme/spacing";
-export const headerTitleLineHeight = 24;
+/** The title row's height at scale 1; the title itself sets no lineHeight. */
+const headerTitleLineHeight = 24;
 
 export function headerHeight(fontScale: number): number {
   const scale = Number.isFinite(fontScale) && fontScale > 0 ? fontScale : 1;

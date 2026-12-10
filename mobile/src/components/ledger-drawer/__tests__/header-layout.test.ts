@@ -191,6 +191,9 @@ describe("tab header layout contract", () => {
       expect(text!.props.adjustsFontSizeToFit).toBe(true);
       // Low enough that the longest title fits the ~190 pt between the groups.
       expect(text!.props.minimumFontScale <= 0.65).toBe(true);
+      // w23-routine/339: shrinking scales only the font, so a fixed lineHeight
+      // left a shrunk title in a full-size line box, 5.5 pt below the buttons.
+      expect(flattenStyle(text!.props.style).lineHeight).toBe(undefined);
     }
     fontScale = 1;
   });

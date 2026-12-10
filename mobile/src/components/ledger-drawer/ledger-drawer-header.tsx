@@ -15,7 +15,7 @@ import { useThemeStyle } from "@/common/hooks";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useLedgerErrors } from "@/common/hooks/use-ledger-errors";
 import { MenuButton, type MenuButtonItem } from "../menu-button";
-import { headerTitleLineHeight, headerHeight } from "./header-layout";
+import { headerHeight } from "./header-layout";
 import { useLedgerDrawer } from "./ledger-drawer-context";
 import { useGuest } from "@/common/guest/guest-context";
 
@@ -41,10 +41,13 @@ const getStyles = (theme: ColorTheme) =>
       width: iconActionSize * 2,
       justifyContent: "flex-start",
     },
+    // No fixed lineHeight: adjustsFontSizeToFit shrinks only the font, so a
+    // shrunk title sat low in a line box sized for the full font, below the
+    // buttons ("Transaktionen" 5.5 pt at AX2). The bar's height comes from
+    // headerHeight(fontScale), not from this line (w23-routine/339).
     navTitle: {
       flex: 1,
       fontSize: fontSizes.xl,
-      lineHeight: headerTitleLineHeight,
       fontWeight: fontWeights.medium,
       color: theme.black90,
       textAlign: "center",
