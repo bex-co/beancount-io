@@ -27,16 +27,30 @@ function inMemoryIdentities(): IBillingIdentityModel {
       rows.set(userId, row);
       return row;
     },
+    findByAppleToken: async () => null,
   };
 }
 
-const service = (billingIdentity = inMemoryIdentities()) =>
+const service = (
+  billingIdentity: Pick<
+    IBillingIdentityModel,
+    "findOrCreate"
+  > = inMemoryIdentities(),
+) =>
   new StoreBillingService(
-    { billingIdentity },
+    {
+      billingIdentity: {
+        findByAppleToken: async () => null,
+        ...billingIdentity,
+      },
+      storeSubscription: {} as never,
+      user: {} as never,
+    },
     {} as never,
     new AuthorizationService({
       check: async ({ user, object }) => user === object,
     }),
+    { verifier: {} as never, reader: null },
   );
 
 describe("storeBillingIdentity (ADR 001 D4, D13)", () => {

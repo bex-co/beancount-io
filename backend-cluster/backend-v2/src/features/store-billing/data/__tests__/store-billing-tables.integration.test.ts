@@ -225,6 +225,45 @@ describe("store_subscriptions", () => {
     });
   });
 
+  it("finds a purchase only under its own provider and environment", async () => {
+    const stored = await subscriptions.upsert(db, purchase());
+    const key = {
+      provider: StoreProvider.APP_STORE,
+      environment: StoreEnvironment.PRODUCTION,
+      externalId: "original-transaction",
+    };
+
+    expect(await subscriptions.find(db, key)).toEqual(stored);
+    expect(
+      await subscriptions.find(db, {
+        ...key,
+        environment: StoreEnvironment.SANDBOX,
+      }),
+    ).toBeNull();
+  });
+
+  it("claims an unclaimed purchase without touching its state", async () => {
+    await subscriptions.upsert(
+      db,
+      purchase({ userId: null, providerUpdatedAt: T2, willRenew: false }),
+    );
+    const key = {
+      provider: StoreProvider.APP_STORE,
+      environment: StoreEnvironment.PRODUCTION,
+      externalId: "original-transaction",
+    };
+
+    const claimed = await subscriptions.claim(db, key, "user-b");
+
+    expect(claimed).toMatchObject({
+      userId: "user-b",
+      willRenew: false,
+      providerUpdatedAt: T2,
+    });
+    expect(await subscriptions.claim(db, key, "user-c")).toBeNull();
+    expect((await subscriptions.find(db, key))?.userId).toBe("user-b");
+  });
+
   it("records a repeat read at the same provider time as a verification", async () => {
     await subscriptions.upsert(db, purchase());
     const verified = await subscriptions.upsert(
@@ -306,6 +345,28 @@ describe("billing_identities", () => {
     ]);
 
     expect(second.appleAppAccountToken).toBe(first.appleAppAccountToken);
+  });
+
+  it("finds the account a StoreKit token names", async () => {
+    const identity = await identities.findOrCreate(db, "user-a");
+
+    expect(
+      await identities.findByAppleToken(db, identity.appleAppAccountToken),
+    ).toEqual(identity);
+    expect(
+      await identities.findByAppleToken(
+        db,
+        identity.appleAppAccountToken.toUpperCase(),
+      ),
+    ).toEqual(identity);
+    expect(
+      await identities.findByAppleToken(
+        db,
+        "00000000-0000-4000-8000-000000000000",
+      ),
+    ).toBeNull();
+    // Postgres refuses a malformed UUID; the model answers "no one".
+    expect(await identities.findByAppleToken(db, "not-a-uuid")).toBeNull();
   });
 
   it("gives each account its own identifiers within the stores' limits", async () => {

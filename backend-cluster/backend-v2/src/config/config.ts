@@ -259,6 +259,27 @@ export interface StorePurchaseConfig {
   googlePlay: boolean;
 }
 
+/**
+ * The App Store Server API's In-App Purchase key (ADR 001 D7), with which the
+ * backend re-reads a subscription's current state from Apple. Empty when
+ * unset: purchases and notifications are then verified from the signed data
+ * they carry alone.
+ */
+export interface AppStoreApiConfig {
+  /** The `.p8` file's contents. */
+  privateKey: string;
+  keyId: string;
+  issuerId: string;
+}
+
+/**
+ * An environment variable holds the `.p8` key on one line, with each newline
+ * written as `\n`; this turns those back into newlines.
+ */
+export function parseAppStorePrivateKey(value: string | undefined): string {
+  return (value ?? "").trim().replace(/\\n/g, "\n");
+}
+
 export interface AppConfig {
   api: ApiConfig;
   gitHttp: GitHttpConfig;
@@ -287,6 +308,7 @@ export interface AppConfig {
    * still confirm and restore purchases (ADR 001 Rollback).
    */
   storePurchase: StorePurchaseConfig;
+  appStoreApi: AppStoreApiConfig;
   mcpRegistry: McpRegistryConfig;
   gitea: GiteaConfig;
   openai: OpenAIConfig;
@@ -538,6 +560,11 @@ export const config: AppConfig = {
   storePurchase: {
     appStore: process.env.APP_STORE_PURCHASE === "true",
     googlePlay: process.env.GOOGLE_PLAY_PURCHASE === "true",
+  },
+  appStoreApi: {
+    privateKey: parseAppStorePrivateKey(process.env.APP_STORE_PRIVATE_KEY),
+    keyId: process.env.APP_STORE_KEY_ID || "",
+    issuerId: process.env.APP_STORE_ISSUER_ID || "",
   },
   mcpRegistry: {
     authProof: getMcpRegistryAuthProof(process.env.MCP_REGISTRY_AUTH_PROOF),

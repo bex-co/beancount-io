@@ -1017,6 +1017,7 @@ describe("AuthorizationService", () => {
     const APP_ACTIONS: readonly AuthorizationAction[] = [
       AUTHORIZATION_ACTIONS.USER_BILLING_STATUS_READ,
       AUTHORIZATION_ACTIONS.USER_BILLING_STORE_IDENTITY_READ,
+      AUTHORIZATION_ACTIONS.USER_BILLING_STORE_PURCHASE_CONFIRM,
     ];
     const oauthFrom = (oauthClientId: string, userId = "usr_alice") => ({
       ...identity("oauth", userId),

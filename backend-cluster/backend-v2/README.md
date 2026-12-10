@@ -52,6 +52,18 @@ public `featureFlags` read reports them as `appStorePurchase` and
 nothing else: verified store plans keep their access, and the apps still
 confirm and restore purchases (ADR 001 D14).
 
+`confirmStorePurchase` records an App Store purchase from the transaction
+StoreKit signed: the backend checks Apple's signature against Apple Root CA -
+G3, the bundle, the product and the account token, and keeps sandbox and
+production purchases apart (ADR 001 D7, D8). With `APP_STORE_PRIVATE_KEY`,
+`APP_STORE_KEY_ID` and `APP_STORE_ISSUER_ID` (an App Store Connect In-App
+Purchase key) it also reads the subscription's current state from the App Store
+Server API; without them it records what the signed transaction says. The
+verification tests use a test chain generated at run time. To check a real
+sandbox transaction too, point `APP_STORE_SANDBOX_TRANSACTION` at its JWS file
+(kept outside the repository) and run
+`yarn test src/features/store-billing/client`.
+
 The retired `beancount-web-dev` tenant and `STRIPE_DEV_*` variables are ignored;
 no fake-paid script replaces them. Keep isolated Stripe testing outside live
 application billing.

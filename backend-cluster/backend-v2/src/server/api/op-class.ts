@@ -686,6 +686,16 @@ const BILLING_VERBS: readonly VerbEntry[] = [
     ),
     authorizationAction: AUTHORIZATION_ACTIONS.USER_BILLING_STORE_IDENTITY_READ,
   },
+  {
+    ...gqlOnly(
+      "Mutation.confirmStorePurchase",
+      "write",
+      R.storeEvidence,
+      M.billing,
+    ),
+    authorizationAction:
+      AUTHORIZATION_ACTIONS.USER_BILLING_STORE_PURCHASE_CONFIRM,
+  },
 ];
 
 const PROBE_VERBS: readonly VerbEntry[] = [

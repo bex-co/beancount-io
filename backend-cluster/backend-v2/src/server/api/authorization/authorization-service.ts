@@ -352,6 +352,11 @@ const ACTION_REQUIREMENTS: Readonly<
     credential: APP_BILLING_CREDENTIAL,
     auditClass: "read",
   },
+  [AUTHORIZATION_ACTIONS.USER_BILLING_STORE_PURCHASE_CONFIRM]: {
+    relationships: userRelationship(USER_RELATIONSHIPS.WRITE_BILLING),
+    credential: APP_BILLING_CREDENTIAL,
+    auditClass: "write",
+  },
   [AUTHORIZATION_ACTIONS.USER_BILLING_CHECKOUT_CREATE]: {
     relationships: userRelationship(USER_RELATIONSHIPS.WRITE_BILLING),
     credential: BILLING_CREDENTIAL,

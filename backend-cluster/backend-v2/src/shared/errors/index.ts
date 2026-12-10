@@ -43,6 +43,7 @@ export {
   ServiceUnavailableError,
   ResourceLimitReachedError,
   BilledByStoreError,
+  StorePurchaseOwnedElsewhereError,
   OperationNotAllowedError,
   PremiumRequiredError,
   UnbalancedTransactionError,

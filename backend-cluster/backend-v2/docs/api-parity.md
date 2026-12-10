@@ -271,14 +271,15 @@ actions stay on the GraphQL billing ceremony under exception 7. The refusal is
 the service's, so a future adapter inherits it.
 
 The native app holds an OAuth token rather than a browser session, so
-`user.billing.status.read` and `user.billing.store_identity.read` accept tokens
-from the first-party `beancount-mobile` client as well as sessions (2026-11-01).
-No other OAuth client and no API key reaches them, and every Stripe action stays
-session-only. A credential only the app holds delegates nothing to a third
-party, so `authorizationActionAcceptsDelegatedCredential` is false for both and
-their eligibility in the frozen baseline does not change.
-`Query.storeBillingIdentity` is GraphQL-only because store purchase evidence
-exists only inside the app.
+`user.billing.status.read`, `user.billing.store_identity.read` and
+`user.billing.store_purchase.confirm` accept tokens from the first-party
+`beancount-mobile` client as well as sessions (2026-11-01; the confirm action
+2026-12-10). No other OAuth client and no API key reaches them, and every Stripe
+action stays session-only. A credential only the app holds delegates nothing to
+a third party, so `authorizationActionAcceptsDelegatedCredential` is false for
+all three and their eligibility in the frozen baseline does not change.
+`Query.storeBillingIdentity` and `Mutation.confirmStorePurchase` are
+GraphQL-only because store purchase evidence exists only inside the app.
 
 ## Write previews (w23-routine/m21)
 

@@ -492,6 +492,34 @@ export class BilledByStoreError extends DomainError {
 }
 
 /**
+ * Thrown when a store purchase belongs to another Beancount account (ADR 001
+ * D9). A purchase never moves between accounts; `ownerEmail` is the owning
+ * account's masked email, so the person can tell which of their accounts
+ * holds the plan.
+ *
+ * Category: CONFLICT (HTTP 409), with `reason: "PURCHASE_OWNED_ELSEWHERE"`.
+ *
+ * @example
+ * throw new StorePurchaseOwnedElsewhereError("APP_STORE", "a***@e***.com");
+ */
+export class StorePurchaseOwnedElsewhereError extends DomainError {
+  constructor(provider: string, ownerEmail: string | null) {
+    super(
+      ErrorCategory.CONFLICT,
+      ownerEmail
+        ? `This purchase belongs to another Beancount account, ${ownerEmail}.`
+        : "This purchase belongs to another Beancount account.",
+      {
+        reason: "PURCHASE_OWNED_ELSEWHERE",
+        provider,
+        ownerEmail,
+        hint: "Sign in to the account that owns the purchase to use its plan, or write to support@beancount.io.",
+      },
+    );
+  }
+}
+
+/**
  * A transaction whose residual is outside the ledger's tolerance (w2/m26).
  *
  * Category: UNBALANCED (HTTP 400). The residual names the offending amounts

@@ -8,6 +8,9 @@ import type { BillingIdentity, IBillingIdentityModel } from "./types";
 /** Google allows up to 64 characters; this keeps the value well inside that. */
 const GOOGLE_ACCOUNT_ID_LENGTH = 32;
 
+/** The column is a UUID, which Postgres refuses to compare with anything else. */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export class BillingIdentityPostgresModel implements IBillingIdentityModel {
   async findOrCreate(db: DbExecutor, userId: string): Promise<BillingIdentity> {
     const existing = await this.find(db, userId);
@@ -24,6 +27,19 @@ export class BillingIdentityPostgresModel implements IBillingIdentityModel {
       .returning();
     // A concurrent first use won the insert, so its row is the identity.
     return created ?? this.find(db, userId);
+  }
+
+  async findByAppleToken(
+    db: DbExecutor,
+    appleAppAccountToken: string,
+  ): Promise<BillingIdentity | null> {
+    if (!UUID.test(appleAppAccountToken)) return null;
+    const [identity] = await db
+      .select()
+      .from(billingIdentities)
+      .where(eq(billingIdentities.appleAppAccountToken, appleAppAccountToken))
+      .limit(1);
+    return identity ?? null;
   }
 
   private async find(db: DbExecutor, userId: string) {

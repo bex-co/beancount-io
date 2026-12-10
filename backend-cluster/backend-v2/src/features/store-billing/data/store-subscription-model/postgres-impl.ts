@@ -1,15 +1,23 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import type { DbExecutor } from "@/drizzle/drizzle";
 import { prefixedNanoidBase58 } from "@/shared/nanoid-base58";
 import { storeSubscriptions } from "./schema";
 import type {
   IStoreSubscriptionModel,
+  StorePurchaseKey,
   StoreSubscription,
   UpsertStoreSubscriptionInput,
 } from "./types";
 
 const fromInsert = (column: { name: string }) =>
   sql.raw(`excluded."${column.name}"`);
+
+const purchase = (key: StorePurchaseKey) =>
+  and(
+    eq(storeSubscriptions.provider, key.provider),
+    eq(storeSubscriptions.environment, key.environment),
+    eq(storeSubscriptions.externalId, key.externalId),
+  );
 
 export class StoreSubscriptionPostgresModel implements IStoreSubscriptionModel {
   async upsert(
@@ -46,18 +54,38 @@ export class StoreSubscriptionPostgresModel implements IStoreSubscriptionModel {
       .returning();
     if (written) return written;
 
+    // The purchase exists: the write lost to newer state already stored.
     const [current] = await db
       .select()
       .from(table)
-      .where(
-        and(
-          eq(table.provider, input.provider),
-          eq(table.environment, input.environment),
-          eq(table.externalId, input.externalId),
-        ),
-      )
+      .where(purchase(input))
       .limit(1);
     return current;
+  }
+
+  async find(
+    db: DbExecutor,
+    key: StorePurchaseKey,
+  ): Promise<StoreSubscription | null> {
+    const [row] = await db
+      .select()
+      .from(storeSubscriptions)
+      .where(purchase(key))
+      .limit(1);
+    return row ?? null;
+  }
+
+  async claim(
+    db: DbExecutor,
+    key: StorePurchaseKey,
+    userId: string,
+  ): Promise<StoreSubscription | null> {
+    const [claimed] = await db
+      .update(storeSubscriptions)
+      .set({ userId, updatedAt: sql`now()` })
+      .where(and(purchase(key), isNull(storeSubscriptions.userId)))
+      .returning();
+    return claimed ?? null;
   }
 
   async findByUserId(

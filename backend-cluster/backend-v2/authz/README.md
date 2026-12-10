@@ -194,6 +194,7 @@ beside `AuthorizationService`:
 | `user.billing.plan_change.apply`       | `GQL Mutation.changePlan`                      | browser session only                                 | exact-self `user#can_write_billing`              |
 | `user.billing.plan_change.cancel`      | `GQL Mutation.cancelScheduledPlanChange`       | browser session only                                 | exact-self `user#can_write_billing`              |
 | `user.billing.store_identity.read`     | `GQL Query.storeBillingIdentity`               | session, or the Beancount app's OAuth client         | exact-self `user#can_read_billing`               |
+| `user.billing.store_purchase.confirm`  | `GQL Mutation.confirmStorePurchase`            | session, or the Beancount app's OAuth client         | exact-self `user#can_write_billing`              |
 | `user.ai_usage.read`                   | `GQL Query.aiCfoUsage`                         | session, or OAuth/API key with `ledger.read`         | exact-self `user#owner`                          |
 | `user.social.feed.read`                | `GQL Query.getFeed`                            | session, or account-wide OAuth with `ledger.read`    | exact-self `user#can_read_social`                |
 | `user.social.follow.create`            | `GQL Mutation.followUser`                      | browser session only                                 | exact-self `user#can_write_social`               |
@@ -332,7 +333,7 @@ service unavailable.
 The `read`/`write` class on protected billing aliases is operational metadata
 for rate limits and legacy audit defaults, not credential reachability. The PDP
 catalog keeps protected billing operations browser-session-only, apart from the
-two reads the Beancount app needs (ADR 001 D13). The static
+three store operations the Beancount app needs (ADR 001 D13). The static
 tier-quota catalog is explicitly `public` and bypasses the PDP, but an operation
 override keeps its pre-cutover 300-per-minute budget. The protected aliases
 retain the same budget through the read-class default for subscription status
@@ -522,9 +523,9 @@ one PDP call before consulting cached status, account rows, subscription
 configuration, or Stripe. OAuth and API-key credentials are denied with the
 actionable full-session requirement. The exception is the first-party
 `beancount-mobile` client, whose tokens may read subscription status and the
-account's store identifiers, because the app has no browser session and a store
-purchase can only start there. No other OAuth client gets this, and every Stripe
-action stays session-only.
+account's store identifiers and confirm a store purchase, because the app has
+no browser session and a store purchase can only start there. No other OAuth
+client gets this, and every Stripe action stays session-only.
 
 Stripe remains authoritative for payment-domain state. Customer binding,
 configured products and prices, active/canceling status, and subscription

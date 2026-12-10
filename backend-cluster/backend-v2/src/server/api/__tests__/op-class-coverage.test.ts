@@ -213,10 +213,11 @@ describe("op-class coverage", () => {
     // w23-routine/m42 added `revertLedgerCommit`, the undo of one commit; 70 since
     // w1/m43 added `renameLedgerAccount` on all three surfaces; 71 since
     // w1/m45 added `moveLedgerEntrySources`; 73 since `createOidcLinkUrl`
-    // and `unlinkOidc`, the Settings link and unlink for OIDC sign-in.
+    // and `unlinkOidc`, the Settings link and unlink for OIDC sign-in; 74
+    // since w7/m3:t002 added `confirmStorePurchase` (ADR 001 D13).
     expect(
       graphqlOps.filter((op) => op.startsWith("GQL Mutation.")).length,
-    ).toBe(73);
+    ).toBe(74);
   });
 
   it("gives every GraphQL root field exactly one explicit access mode", () => {

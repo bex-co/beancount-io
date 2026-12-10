@@ -30,6 +30,12 @@ export type UpsertStoreSubscriptionInput = Omit<
   "id" | "createdAt" | "updatedAt"
 >;
 
+/** What names one store purchase: unique per provider and environment (D4, D8). */
+export type StorePurchaseKey = Pick<
+  StoreSubscription,
+  "provider" | "environment" | "externalId"
+>;
+
 export interface IStoreSubscriptionModel {
   /**
    * Store the verified state of one purchase and return the row as it now
@@ -42,4 +48,17 @@ export interface IStoreSubscriptionModel {
     input: UpsertStoreSubscriptionInput,
   ): Promise<StoreSubscription>;
   findByUserId(db: DbExecutor, userId: string): Promise<StoreSubscription[]>;
+  find(
+    db: DbExecutor,
+    key: StorePurchaseKey,
+  ): Promise<StoreSubscription | null>;
+  /**
+   * Give an unclaimed purchase to `userId` (D9). Returns null, and changes
+   * nothing, when the purchase is missing or another account already has it.
+   */
+  claim(
+    db: DbExecutor,
+    key: StorePurchaseKey,
+    userId: string,
+  ): Promise<StoreSubscription | null>;
 }

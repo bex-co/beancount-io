@@ -15,6 +15,12 @@ import { StoreProvider } from "../data/store-subscription-model";
 /** The Android app, as Google Play identifies it. */
 export const GOOGLE_PLAY_PACKAGE = "io.beancount.android";
 
+/** The iOS app, as the App Store identifies it. */
+export const APP_STORE_BUNDLE_ID = "io.beancount.ios";
+
+/** The iOS app's Apple ID, which production App Store data carries. */
+export const APP_STORE_APP_APPLE_ID = 1527950512;
+
 /** Each store as a sentence names it. */
 export const STORE_NAMES: Record<StoreProvider, string> = {
   [StoreProvider.APP_STORE]: "the App Store",

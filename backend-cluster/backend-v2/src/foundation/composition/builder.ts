@@ -13,6 +13,13 @@ import { AssetStorageService } from "@/features/s3/service/asset-storage-service
 import { StripeService } from "@/features/stripe/service/stripe-service";
 import { SubscriptionService } from "@/features/stripe/service/subscription-service";
 import { StoreBillingService } from "@/features/store-billing/service/store-billing-service";
+import { AppStoreVerifier } from "@/features/store-billing/client/app-store-verifier";
+import { appStoreSubscriptionReader } from "@/features/store-billing/client/app-store-api";
+import { APPLE_ROOT_CA_G3 } from "@/features/store-billing/client/apple-root-certificates";
+import {
+  APP_STORE_APP_APPLE_ID,
+  APP_STORE_BUNDLE_ID,
+} from "@/features/store-billing/service/store-catalog";
 import { ApiKeyService } from "@/features/apikeys/service/api-key-service";
 import { TokenIntrospectionService } from "@/features/apikeys/service/token-introspection-service";
 import { getUserTier } from "@/features/stripe/operations/get-user-tier";
@@ -87,6 +94,19 @@ export function buildServiceLayer(input: {
     input.database.models,
     input.database.db,
     authorization,
+    {
+      verifier: new AppStoreVerifier({
+        rootCertificates: [APPLE_ROOT_CA_G3],
+        bundleId: APP_STORE_BUNDLE_ID,
+        appAppleId: APP_STORE_APP_APPLE_ID,
+        // Apple's revocation check, and certificate dates against today.
+        onlineChecks: true,
+      }),
+      reader: appStoreSubscriptionReader(
+        input.config.appStoreApi,
+        APP_STORE_BUNDLE_ID,
+      ),
+    },
   );
   // Credential pins identify a ledger by repository ID (w23-routine/065).
   const pins = createLedgerPinResolver(input.clients.favaClientFactory);
