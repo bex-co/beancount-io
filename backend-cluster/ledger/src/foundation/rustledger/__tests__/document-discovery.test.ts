@@ -3,6 +3,7 @@ import {
   discoverDocuments,
   mergeDiscoveredDocuments,
 } from "../document-discovery";
+import { entryDocumentFiles } from "../document-files";
 import { isGeneratedDirective } from "../plugins/provenance";
 
 /**
@@ -117,6 +118,141 @@ describe("discoverDocuments", () => {
         undefined,
       ),
     ).toEqual({ documents: [], errors: [], reported: new Set() });
+  });
+});
+
+// w31-routine/428: discovery sorted the repository's paths as strings, joined
+// folder names as stored and read only ASCII digits. Every expected value
+// below is what Beancount 3.2.3's loader (`find_documents`) gave for the same
+// tree on disk, and the link is Fava 1.31's `statement_path`.
+describe("the documents folder, read as stock's find_documents reads it", () => {
+  const opens = (...accounts: string[]) =>
+    accounts.map((account) => open(account, "2026-01-01"));
+  const ARABIC = "\u0660\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669";
+  const arabic = (text: string) =>
+    text.replace(/[0-9]/gu, (digit) => ARABIC[Number(digit)]!);
+
+  it("takes a folder's own files first, then each subfolder's, names by code point", () => {
+    const { documents, errors } = discover(
+      [
+        "documents/Assets/Bank-Old/2026-01-05.c.pdf",
+        "documents/Assets/Bank/1st/2026-01-05.b.pdf",
+        "documents/Assets/Bank/2026-01-05.z.pdf",
+        "documents/Assets/Bank/2026-01-05.\u{1F4C4}.pdf",
+        "documents/Assets/Bank/2026-01-05.\uFF58.pdf",
+        "documents/Assets/Bank/2026-01-05.a.pdf",
+      ],
+      opens("Assets:Bank", "Assets:Bank:1st", "Assets:Bank-Old"),
+    );
+    expect(errors).toEqual([]);
+    // Path order put `Bank-Old/` (`-`) before `Bank/` (`/`), `1st/` before
+    // `Bank/`'s own files, and the emoji (a surrogate pair) before U+FF58.
+    expect(
+      documents.map(
+        (document) => document.type === "document" && document.path,
+      ),
+    ).toEqual([
+      "documents/Assets/Bank/2026-01-05.a.pdf",
+      "documents/Assets/Bank/2026-01-05.z.pdf",
+      "documents/Assets/Bank/2026-01-05.\uFF58.pdf",
+      "documents/Assets/Bank/2026-01-05.\u{1F4C4}.pdf",
+      "documents/Assets/Bank/1st/2026-01-05.b.pdf",
+      "documents/Assets/Bank-Old/2026-01-05.c.pdf",
+    ]);
+  });
+
+  it("files a decomposed or full-width folder under its NFKC account, at the stored path", () => {
+    const cafe = "documents/Expenses/Food/Cafe\u0301/2026-08-12.receipt.pdf";
+    const transport = "documents/Expenses/\uFF34ransport/2026-08-22.pass.pdf";
+    const { documents, errors } = discover(
+      [cafe, transport],
+      opens("Expenses:Food:Caf\u00E9", "Expenses:Transport"),
+    );
+    expect(errors).toEqual([]);
+    expect(documents).toEqual([
+      {
+        type: "document",
+        date: "2026-08-12",
+        account: "Expenses:Food:Caf\u00E9",
+        path: cafe,
+      },
+      {
+        type: "document",
+        date: "2026-08-22",
+        account: "Expenses:Transport",
+        path: transport,
+      },
+    ]);
+  });
+
+  it("reads a date in any script's digits, and refuses one that does not exist", () => {
+    const folder = "documents/Expenses/Food/Coffee/";
+    const { documents, errors } = discover(
+      [
+        `${folder}${arabic("2026-08-12")}.pdf`,
+        `${folder}${arabic("2026-02-30")}.pdf`,
+        `${folder}${arabic("2026")}-08-1${ARABIC[3]}.mixed.pdf`,
+        `${folder}\uFF12\uFF10\uFF12\uFF16-08-14.full-width.pdf`,
+        // Python's `.` after the day takes a `\r`, and no `\n`.
+        `${folder}2026-08-15\r`,
+        `${folder}2026-08-16\n.pdf`,
+      ],
+      opens("Expenses:Food:Coffee"),
+    );
+    expect(
+      documents.map(
+        (document) =>
+          document.type === "document" && [document.date, document.path],
+      ),
+    ).toEqual([
+      ["2026-08-12", `${folder}${arabic("2026-08-12")}.pdf`],
+      ["2026-08-13", `${folder}${arabic("2026")}-08-1${ARABIC[3]}.mixed.pdf`],
+      ["2026-08-14", `${folder}\uFF12\uFF10\uFF12\uFF16-08-14.full-width.pdf`],
+      ["2026-08-15", `${folder}2026-08-15\r`],
+    ]);
+    expect(errors.map((error) => error.message)).toEqual([
+      `Invalid date on document file '${arabic("2026-02-30")}.pdf': day is out of range for month`,
+    ]);
+  });
+
+  it("links a same-day statement of two accounts to the one Fava links", () => {
+    const transfer: DirectiveJson = {
+      type: "transaction",
+      date: "2026-08-20",
+      flag: "*",
+      payee: "qa transfer",
+      narration: "probe",
+      tags: [],
+      links: [],
+      meta: { document: "2026-08-20.stmt.pdf" },
+      postings: [
+        {
+          account: "Assets:Bank:Checking",
+          units: { number: "-1.00", currency: "USD" },
+        },
+        {
+          account: "Assets:Bank:Checking-Old",
+          units: { number: "1.00", currency: "USD" },
+        },
+      ],
+    } as DirectiveJson;
+    const directives = [
+      ...opens("Assets:Bank:Checking", "Assets:Bank:Checking-Old"),
+      transfer,
+    ];
+    const { documents } = discover(
+      [
+        "documents/Assets/Bank/Checking-Old/2026-08-20.stmt.pdf",
+        "documents/Assets/Bank/Checking/2026-08-20.stmt.pdf",
+      ],
+      directives,
+    );
+    const files = entryDocumentFiles(
+      mergeDiscoveredDocuments(directives, documents),
+    );
+    expect(files.get(transfer)).toEqual({
+      entry: { document: "documents/Assets/Bank/Checking/2026-08-20.stmt.pdf" },
+    });
   });
 });
 

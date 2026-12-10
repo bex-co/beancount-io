@@ -1,6 +1,7 @@
 import { posix } from "node:path";
 import type { BeancountError, DirectiveJson } from "@rustledger/wasm";
 import { directiveAccounts } from "./auto-accounts";
+import { decimalValue } from "./decimal-value";
 import { markGeneratedDirective } from "./plugins/provenance";
 import { pluginError } from "./plugins/types";
 import { stockDateRefusal } from "./refused-dates";
@@ -10,8 +11,12 @@ import { withStockLines } from "./stock-lines";
 const DOCUMENTS_OPTION = withStockLines(
   /^[^\S\r\n]*option[^\S\r\n]+"documents"[^\S\r\n]+"([^"]*)"[^\S\r\n]*(?:;.*)?$/gmu,
 );
-/** Beancount's `(\d\d\d\d)-(\d\d)-(\d\d).(.*)`, matched from the start. */
-const DATED = withStockLines(/^(\d{4})-(\d{2})-(\d{2})./u);
+/**
+ * Beancount's `(\d\d\d\d)-(\d\d)-(\d\d).(.*)`, matched from the start of a
+ * file's name, as Python reads it: `\d` is a digit of any script (`٢٠٢٦` is
+ * 2026), and `.` any character but `\n` (w31-routine/428).
+ */
+const DATED = /^(\p{Nd}{4})-(\p{Nd}{2})-(\p{Nd}{2})[^\n]/u;
 const SORT_ORDER: Partial<Record<DirectiveJson["type"], number>> = {
   open: -2,
   balance: -1,
@@ -21,6 +26,33 @@ const SORT_ORDER: Partial<Record<DirectiveJson["type"], number>> = {
 
 const normalize = (path: string) =>
   posix.normalize(path).replace(/^\/+/u, "").replace(/\/+$/u, "");
+
+/** Python's `str` order: by code point, where `<` compares UTF-16 units. */
+function byCodePoint(left: string, right: string): number {
+  const length = Math.min(left.length, right.length);
+  for (let at = 0; at < length; at += 1) {
+    if (left[at] !== right[at]) {
+      return left.codePointAt(at)! - right.codePointAt(at)!;
+    }
+  }
+  return left.length - right.length;
+}
+
+/**
+ * The order `account.walk` (`os.walk`, each folder's names sorted) finds two
+ * files under one root, each given as its folders and then its name: a
+ * folder's own files first, then each subfolder's whole tree, names in code
+ * point order.
+ */
+function walkOrder(left: readonly string[], right: readonly string[]): number {
+  for (let at = 0; ; at += 1) {
+    const leftFile = at === left.length - 1;
+    const rightFile = at === right.length - 1;
+    if (leftFile !== rightFile) return leftFile ? -1 : 1;
+    const order = byCodePoint(left[at]!, right[at]!);
+    if (order !== 0 || leftFile) return order;
+  }
+}
 
 /**
  * Beancount's `option "documents"` discovery (`beancount.ops.documents`, run
@@ -35,6 +67,17 @@ const normalize = (path: string) =>
  * line, so it is marked generated: there is no text to edit or delete. A file
  * whose date does not exist raises Beancount's error instead. The documents
  * come back in date order, for {@link mergeDiscoveredDocuments}.
+ *
+ * Each is read as `beancount.ops.documents.find_documents` reads it
+ * (w31-routine/428). Its folders name the account once NFKC-normalized, as
+ * `account.walk` reads them, so a folder stored decomposed (`Cafe` and
+ * U+0301) or in a compatibility form (full-width `Ｔransport`) is filed under
+ * `Café` or `Transport`, its path kept as stored. Its date may be written in
+ * any script's digits. Files are taken in the order the walk finds them, so
+ * one day's documents keep that order in the ledger, and a `document:` link
+ * that several accounts' folders could answer opens the file Fava's does:
+ * `Checking/` before its sibling `Checking-Old/`, and a folder's own files
+ * before a subfolder's, where plain path order put each the other way.
  *
  * A document dated before its account opens is an inactive reference, as
  * Beancount validates it, and one of an account never opened an unknown one;
@@ -78,7 +121,7 @@ export function discoverDocuments(
       openedOn.set(directive.account, directive.date);
     }
   }
-  const paths = repoPaths.map(normalize).sort();
+  const paths = repoPaths.map(normalize);
   const found: DirectiveJson[] = [];
   const errors: BeancountError[] = [];
   for (const { root, line } of roots) {
@@ -94,19 +137,22 @@ export function discoverDocuments(
       });
       continue;
     }
-    for (const path of paths) {
-      if (!path.startsWith(prefix)) continue;
-      const folders = path.slice(prefix.length).split("/");
-      const file = folders.pop()!;
-      const account = folders.join(":");
-      const dated = DATED.exec(file);
-      if (dated === null || !accounts.has(account)) continue;
-      const [, year = "", month = "", day = ""] = dated;
-      const invalid = stockDateRefusal(
-        Number(year),
-        Number(month),
-        Number(day),
+    const dated = paths.flatMap((path) => {
+      if (!path.startsWith(prefix)) return [];
+      const parts = path.slice(prefix.length).split("/");
+      const file = parts.at(-1)!;
+      const account = parts.slice(0, -1).join(":").normalize("NFKC");
+      const date = DATED.exec(file);
+      return date !== null && accounts.has(account)
+        ? [{ path, parts, file, account, date }]
+        : [];
+    });
+    dated.sort((a, b) => walkOrder(a.parts, b.parts));
+    for (const { path, file, account, date } of dated) {
+      const [year, month, day] = [date[1]!, date[2]!, date[3]!].map(
+        decimalValue,
       );
+      const invalid = stockDateRefusal(year, month, day);
       if (invalid !== undefined) {
         errors.push(
           pluginError(`Invalid date on document file '${file}': ${invalid}`, {
@@ -117,7 +163,11 @@ export function discoverDocuments(
       }
       const document: DirectiveJson = {
         type: "document",
-        date: `${year}-${month}-${day}`,
+        date: [
+          String(year).padStart(4, "0"),
+          String(month).padStart(2, "0"),
+          String(day).padStart(2, "0"),
+        ].join("-"),
         account,
         path,
       };

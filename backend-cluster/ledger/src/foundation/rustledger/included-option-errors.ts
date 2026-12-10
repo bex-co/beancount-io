@@ -1,4 +1,5 @@
 import type { BeancountError, FileMap } from "@rustledger/wasm";
+import { decimalValue } from "./decimal-value";
 import { scanDirectives } from "./plugins/collect-plugins";
 import { loadedFiles } from "./source-slice";
 
@@ -95,18 +96,6 @@ const MAX_EMAX = BigInt("999999999999999999");
 const MIN_ETINY = BigInt("-1999999999999999997");
 
 /**
- * A decimal digit's value. Unicode encodes each script's digits as runs of
- * ten from zero, so it is the distance from where its run starts, modulo ten.
- */
-function digitValue(char: string): number {
-  let start = char.codePointAt(0)!;
-  while (start > 0 && DIGIT_RE.test(String.fromCodePoint(start - 1))) {
-    start -= 1;
-  }
-  return (char.codePointAt(0)! - start) % 10;
-}
-
-/**
  * `D(text)` from `beancount.core.number`: its `ValueError`, or `null` when it
  * converts. `D` takes `""` as zero and drops commas and spaces; Python's
  * `Decimal()` then strips whitespace at each end, ignores underscores and
@@ -122,7 +111,7 @@ function decimalError(text: string): string | null {
     .replace(/[, ]/gu, "")
     .replace(PY_STRIP_RE, "")
     .replaceAll("_", "")) {
-    if (DIGIT_RE.test(char)) ascii += String(digitValue(char));
+    if (DIGIT_RE.test(char)) ascii += String(decimalValue(char));
     else if (char.charCodeAt(0) < 0x80) ascii += char;
     else return failed("ConversionSyntax");
   }

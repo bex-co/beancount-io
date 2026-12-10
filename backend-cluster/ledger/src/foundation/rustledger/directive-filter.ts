@@ -1,5 +1,6 @@
 import BigNumber from "bignumber.js";
 import type { DirectiveJson, PostingJson } from "@rustledger/wasm";
+import { decimalValue } from "./decimal-value";
 import { MAX_PATTERN_LENGTH, patternRefusal } from "./pattern-complexity";
 import {
   PATTERN_FLAGS,
@@ -1605,24 +1606,6 @@ function tokenizeDateExpression(input: string): DateToken[] {
     tokens.push({ kind: kind as DateTokenKind, text: match[0] });
   }
   return tokens;
-}
-
-const DECIMAL_DIGIT = /^\p{Nd}$/u;
-
-/**
- * Python's `int()` of the digits a token matched, in any script: Unicode
- * encodes each script's 0-9 as one run, so a digit's value is its distance
- * from the run's start.
- */
-function decimalValue(text: string): number {
-  let value = 0;
-  for (const char of text) {
-    const code = char.codePointAt(0) ?? 0;
-    let zero = code;
-    while (DECIMAL_DIGIT.test(String.fromCodePoint(zero - 1))) zero -= 1;
-    value = value * 10 + ((code - zero) % 10);
-  }
-  return value;
 }
 
 /** A period: its first day, its length, and how `-` narrows it down. */
