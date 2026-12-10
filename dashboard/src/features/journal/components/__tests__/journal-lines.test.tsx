@@ -153,6 +153,29 @@ describe("the Journal's compact lines", () => {
     },
   );
 
+  it("lets wide compact marks share the entry cell and keeps every mark available", async () => {
+    const tags = ["trip-new-york-2026", "tax-deductible-travel"];
+    const links = ["invoice-2026-0042"];
+    await renderLines([{ ...dinner, tags, links }]);
+
+    const marks = [
+      ...tags.map((tag) => `#${tag}`),
+      ...links.map((link) => `^${link}`),
+    ];
+    const payee = screen.getByText(dinner.payee!, { selector: "button" });
+    const wideMarks = within(payee.parentElement!).getByText(marks[0]!, {
+      exact: true,
+    }).parentElement!;
+    expect(wideMarks).toHaveClass("min-w-0", "max-w-[50%]", "flex-wrap");
+    expect(wideMarks).not.toHaveClass("shrink-0");
+    expect(wideMarks).toHaveAttribute("title", marks.join(" "));
+    expect(
+      within(wideMarks)
+        .getAllByText(/^[#^]/)
+        .map((mark) => mark.textContent),
+    ).toEqual(marks);
+  });
+
   it("preserves a space for copying before the unit hidden on a phone", async () => {
     await renderLines([dinner]);
 

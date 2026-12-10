@@ -304,19 +304,22 @@ function LineRows({
                 dir="auto"
                 // Cut to the line, and whole on hover.
                 title={narration}
-                className="hidden min-w-0 truncate text-muted-foreground @4xl/journal:inline"
+                className="hidden min-w-0 max-w-max flex-1 truncate text-muted-foreground @4xl/journal:inline"
               >
                 {narration}
               </span>
             )}
             {marks.length > 0 && (
-              <span className="hidden shrink-0 text-xs text-primary @4xl/journal:inline">
-                {/* Each one narrows the list to the entries carrying it. */}
-                {marks.map((mark, index) => (
-                  <Fragment key={mark}>
-                    {index > 0 && " "}
-                    <AddMarkFilterLink mark={mark} />
-                  </Fragment>
+              <span
+                title={marks.join(" ")}
+                className="hidden min-w-0 max-w-[50%] flex-wrap gap-x-1 text-xs text-primary @4xl/journal:inline-flex"
+              >
+                {marks.map((mark) => (
+                  <AddMarkFilterLink
+                    key={mark}
+                    mark={mark}
+                    className="w-fit max-w-full truncate"
+                  />
                 ))}
               </span>
             )}
