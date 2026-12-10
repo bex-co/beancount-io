@@ -1,6 +1,6 @@
 # w0 · m14 — Smart Import never books a running balance as an amount, and previews a year of rows
 
-**Worker:** worker1 **Goal:** a bank CSV uploaded as the bank gave it reaches Smart Import's Preview with the bank's own amounts, or is refused with a reason the reader can act on. Lines above the header, an Excel `sep=` line and column names in the reader's language no longer make the free path read a running balance as each row's amount, a year of a busy account previews without crashing the tab, and a one-currency Source Account sets the import's currency. **Status:** blocked (t001–t004, t006–t008 done; t005 and t009 wait on the production dashboard deploy)
+**Worker:** worker1 **Goal:** a bank CSV uploaded as the bank gave it reaches Smart Import's Preview with the bank's own amounts, or is refused with a reason the reader can act on. Lines above the header, an Excel `sep=` line and column names in the reader's language no longer make the free path read a running balance as each row's amount, a year of a busy account previews without crashing the tab, and a one-currency Source Account sets the import's currency. **Status:** done
 
 ## Tasks (in order)
 
@@ -10,13 +10,17 @@
 | [t002](./done/t002.md) | Read each catalog's translated column names and common bank names, and refuse a header-shaped first row by naming its cells instead of reading it by position (w5/1561) — **DONE** | 60m | t001 |
 | [t003](./done/t003.md) | Preview renders a bounded window: 20,000 rows reach Preview without a crash, and a file past the row limit is refused with the limit named (w5/1532) — **DONE** | 60m | — |
 | [t004](./done/t004.md) | A one-currency Source Account sets Currency, and a currency it refuses gets a notice before Import (w5/1563) — **DONE** | 45m | — |
-| [t005](./t005.md) | Production check after the backend-v2 and dashboard deploys — **blocked** | 20m | t001, t002, t003, t004 |
+| [t005](./done/t005.md) | Production check after the backend-v2 and dashboard deploys — **DONE** | 20m | t001, t002, t003, t004 |
 | [t006](./done/t006.md) | Adoption surface — **DONE** | 15m | t001, t002, t003, t004 |
 | [t007](./done/t007.md) | Simplify — **DONE** | 20m | t006 |
 | [t008](./done/t008.md) | Test coverage — **DONE** | 30m | t006 |
-| [t009](./t009.md) | Closeout — **blocked** | 15m | t005, t008 |
+| [t009](./done/t009.md) | Closeout — **DONE** | 15m | t005, t008 |
 
-## Blocked
+## Unblocked
+
+**Unblocked 2026-12-09** — the owner's dashboard deploy of 2026-12-09 cleared it. `https://beancount.io` now serves the entry chunk `main-Bjor81eP.js`, which carries this milestone's strings ("CSV files can have up to {count} rows", "lines above the header row", "Smart Import reads up to {count} rows from one CSV"), and `https://beancount.io/api-gateway/schema.graphql` lists `currencies: [String!]!` on `LedgerAccountItem`. t005's production check then held at both widths, including the one EUR import written and restored byte for byte, recorded in [t005](./done/t005.md), and t009 closed the milestone.
+
+History of the block:
 
 **Blocked 2026-12-09.** Every implementation and closing task that can run here is done. What is left is the production check, t005, and the Closeout, t009, which depends on it.
 
