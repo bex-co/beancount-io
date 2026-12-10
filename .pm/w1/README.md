@@ -84,7 +84,6 @@ m46–m48 were materialized on 2026-11-14 from `/pm-brainstorm for w1` items 1, 
 
 ## Inbox
 
-- [555](./555.md) — Shares moved between accounts or split in place with the lot's date left out (`-10 VTI {}` / `10 VTI {}`) are re-dated to the move, exit 0, so `report capital-gains` calls a two-year holding "28 days (short)"; into an account holding none yet, the move is refused with a bare `Failed to categorize posting 2` (A1; routine cli-qa, 2026-12-10; gap beside w1/549)
 - [556](./556.md) — A 3-for-1 split in `beancount-trade`'s total-cost form (`30 VTI {{1000.00 USD, …}}`) is refused on a plain `bea init` ledger as unbalanced by 0.0000000000000000000000001 USD; the skill's recipe and bea's refusal need a form that balances (A1; routine cli-qa, 2026-12-10)
 - [557](./557.md) — `add balance --pad-from` on a commodity held at cost relays Beancount's bare `Attempt to pad an entry with cost for balance` with no reason or remedy (A1; routine cli-qa, 2026-12-10)
 - [241](./blocked/241.md) — Port the CLI off typer's private click so typer 0.29+ can install (A2; follow-up to the 239 stopgap) — **blocked:** its 2026-11-14 promotion (w3-routine/m67) was dropped the same day; owner re-funds the port or drops the note

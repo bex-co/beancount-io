@@ -2261,6 +2261,14 @@ def _transaction(
         raise protocol.UsageError(
             f"--posting {late.number} {typed!r} {late.tail} {late.hint} Nothing was written."
         ) from None
+    except write.UndatedMoveRejected as refused:
+        # `-10 VTI {}` beside `10 VTI {}`: booking dated the moved lot the
+        # transfer's day, and a later sale's holding period with it (w1/555).
+        move = refused.moves[0]
+        typed = postings[move.number - 1] if move.number <= len(postings) else move.account
+        raise protocol.UsageError(
+            f"--posting {move.number} {typed!r} {move.tail} {move.hint} Nothing was written."
+        ) from None
     except write.UncostedLegRejected as refused:
         raise _uncosted_refusal(refused) from None
     return {
@@ -3464,8 +3472,9 @@ def _misbooked_rows(
     commodity, books as a new short beside them and is told the sale form
     (w1/437); one bought that way books with no cost basis beside them and
     is told the purchase form (w1/440). A purchase whose lot is dated after
-    the row is named at its `cost.date` (w1/549). The batch is loaded once, as it
-    would stand, and only when a row has one of those shapes; each marked
+    the row is named at its `cost.date` (w1/549), and a move that adds its
+    lots back with no date at that posting's `cost` (w1/555). The batch is
+    loaded once, as it would stand, and only when a row has one of those shapes; each marked
     posting is read back from its own line. One that does not book (the
     batch is refused for that) stands aside; ledger validation reports it.
     Judged before the booking order is searched, which a refused row would
@@ -3491,7 +3500,9 @@ def _misbooked_rows(
         lines = [int((posting.meta or {}).get("lineno") or 0) for posting in parsed[0].postings]
         if len(lines) == len(directive.postings):
             marked.extend((position, n, lines[n]) for n in stated)
-    if not marked and not any(_may_cost_in_itself(d) or _priced_without_cost(d) or _lot_after_row(d) for _, d in rows):
+    if not marked and not any(
+        _may_cost_in_itself(d) or _priced_without_cost(d) or _lot_after_row(d) or _may_move_undated(d) for _, d in rows
+    ):
         return {}
     target = write.destination(file, into)
     try:
@@ -3520,10 +3531,13 @@ def _misbooked_rows(
 
     self_costs: list[write.SelfCost] = []
     uncosted: list[write.UncostedLeg] = []
+    moves: list[write.UndatedMove] = []
     try:
         write.validate_append(file, texts, allow_errors=allow_errors, into=into, inspect=collect)
     except write.SelfCostRejected as refused:
         self_costs = refused.refused
+    except write.UndatedMoveRejected as refused:
+        moves = refused.moves
     except write.UncostedLegRejected as refused:
         uncosted = refused.legs
     except protocol.LedgerError:
@@ -3542,6 +3556,13 @@ def _misbooked_rows(
             index = rows[placed][0]
             problems.setdefault(index, []).append(
                 f"Row {index + 1}, postings.{lot.number - 1}.cost.date: the posting {lot.tail} {lot.hint}"
+            )
+    for move in moves:
+        placed = next((p for p, (first, last) in enumerate(spans) if first <= move.lineno <= last), None)
+        if placed is not None:
+            index = rows[placed][0]
+            problems.setdefault(index, []).append(
+                f"Row {index + 1}, postings.{move.number - 1}.cost: the posting {move.tail} {move.hint}"
             )
     for position, n, line in marked:
         index, directive = rows[position]
@@ -3607,6 +3628,25 @@ def _lot_after_row(directive: Any) -> bool:
     """Whether a bulk row dates a lot after itself, which only a purchase is refused for (w1/549)."""
     return any(
         posting.cost is not None and posting.cost.date is not None and posting.cost.date > directive.date
+        for posting in directive.postings
+    )
+
+
+def _may_move_undated(directive: Any) -> bool:
+    """Whether a bulk row adds a commodity at a cost with no date beside a priceless leg of it at cost (w1/555)."""
+    return any(
+        posting.cost is not None
+        and posting.cost.date is None
+        and posting.units is not None
+        and any(
+            other is not posting
+            and other.cost is not None
+            and other.price is None
+            and other.price_total is None
+            and other.units is not None
+            and other.units.currency == posting.units.currency
+            for other in directive.postings
+        )
         for posting in directive.postings
     )
 

@@ -2709,6 +2709,340 @@ def late_lots(entries: list[Any], filenames: Mapping[Path, Path], target: Path, 
 
 
 @dataclass(frozen=True)
+class MovedLot:
+    """Units a move takes out of one lot: how many, from which account, and the lot's cost."""
+
+    account: str
+    units: Decimal  # given up, always positive
+    currency: str
+    cost: Any  # the lot's booked `Cost`
+
+    @property
+    def spec(self) -> str:
+        """The lot's cost as a posting writes it: number, currency, date and label."""
+        return _lot_spec(self.cost)
+
+
+def _lot_spec(cost: Any, total: Decimal | None = None) -> str:
+    """`cost` written per unit, or as `total` in the total-cost form, with its date and label."""
+    from beancount.utils.misc_utils import escape_string
+
+    parts = [f"{format(cost.number if total is None else total, 'f')} {cost.currency}"]
+    if cost.date:
+        parts.append(cost.date.isoformat())
+    if cost.label:
+        parts.append(f'"{escape_string(cost.label)}"')  # type: ignore[no-untyped-call]
+    inner = ", ".join(parts)
+    return f"{{{inner}}}" if total is None else f"{{{{{inner}}}}}"
+
+
+@dataclass(frozen=True)
+class UndatedMove:
+    """A new posting that adds a commodity at a cost with no date beside a priceless reduction of it (w1/555)."""
+
+    account: str
+    currency: str
+    number: int  # 1-based, in the transaction's posting order
+    date: datetime.date
+    lots: tuple[MovedLot, ...]
+    legs: tuple[str, ...]  # the postings that keep the moved lots' dates
+    source: Path
+    lineno: int
+
+    @property
+    def tail(self) -> str:
+        """What the posting does wrong, worded to follow the posting's name."""
+        dates = sorted({lot.cost.date.isoformat() for lot in self.lots if lot.cost.date})
+        when = dates[0] if len(dates) == 1 else f"{', '.join(dates[:-1])} and {dates[-1]}"
+        moved = ", ".join(f"{format(lot.units, 'f')} {lot.currency} {lot.spec} from {lot.account}" for lot in self.lots)
+        return (
+            f"adds {self.currency} at a cost with no date while the same transaction moves {self.currency} out of "
+            f"its lots without a price, so booking would date the new lot {self.date}, the transaction's own day, "
+            f"and a sale would count its holding period from that day. The moved units were acquired on {when}: "
+            f"{moved}."
+        )
+
+    @property
+    def hint(self) -> str:
+        """The postings that keep the lots' dates, and how to start a new holding period on purpose."""
+        legs = ", ".join(shlex.quote(leg) for leg in self.legs)
+        keep = (
+            f"Write the posting with the lot's date to keep it: {legs}."
+            if len(self.legs) == 1
+            else f"Write it as {len(self.legs)} postings, one per lot, to keep their dates: {legs}."
+        )
+        return f"{keep} To date the lot {self.date} on purpose, write that date in its cost."
+
+
+class UndatedMoveRejected(CandidateRejected):
+    """Postings that move lots and re-date them to the move, which a write refuses (w1/555).
+
+    A lot's date is the day its units were acquired, and an in-kind transfer
+    or a split keeps it. Booking dates an augmentation whose cost names no
+    date on its transaction's day, so `-10 VTI {}` beside `10 VTI {}` wrote
+    at exit 0 and every later sale counted its holding period from the move.
+    Into an account holding none of the commodity, the same move failed
+    with upstream's bare "Failed to categorize posting 2" instead. The
+    locations place each posting for a batch writer.
+    """
+
+    def __init__(self, moves: list[UndatedMove]) -> None:
+        records = [
+            _ErrorRecord(
+                "lot re-dated by a move",
+                f"Proposed append (not written): {item.account} {item.tail}",
+                item.lineno,
+                [item.hint],
+                item.source,
+            )
+            for item in moves
+        ]
+        super().__init__(
+            "A move would date its lot on the transaction's day instead of the day the units were acquired; "
+            "nothing was written.",
+            details=_collapse_repeats(records),
+            locations=[(item.source, item.lineno) for item in moves],
+            records=records,
+        )
+        self.moves = moves
+
+
+def undated_moves(
+    entries: list[Any],
+    filenames: Mapping[Path, Path],
+    candidate: Path,
+    target: Path,
+    lines: int,
+    booking_method: Any,
+) -> list[UndatedMove]:
+    """The postings appended past `target`'s first `lines` lines that re-date the lots their transaction moves.
+
+    A transaction moves a commodity when a posting with no price reduces
+    lots of it, and one that also adds it at a cost whose date it leaves
+    out would have booking date the new lot on the transaction's day. A
+    reduction with a price is a sale, so buying the commodity back beside it
+    is a purchase; a reduction of another commodity is a swap; a date in the
+    cost, even the transaction's own, is the date meant. Each appended
+    transaction is read as written, from `candidate`'s new lines, and its
+    reductions are booked as Beancount books them, against what each account
+    holds where it sorts among the loaded entries. That also judges one
+    booking dropped: with nothing in the destination, `{}` there names no
+    cost currency and upstream said only "Failed to categorize posting 2".
+    """
+    from beancount.core import data
+    from beancount.core.data import Booking, Open, Transaction
+    from beancount.core.inventory import Inventory
+    from beancount.core.position import Cost
+    from beancount.parser import booking_full, parser
+
+    def suspects(entry: Any) -> bool:
+        # A posting at a cost with no date, beside another of that commodity
+        # at a cost with no price.
+        return any(
+            posting.cost is not None
+            and posting.cost.date is None
+            and any(
+                other is not posting
+                and other.cost is not None
+                and other.price is None
+                and getattr(other.units, "currency", None) == getattr(posting.units, "currency", None)
+                for other in entry.postings
+            )
+            for posting in entry.postings
+        )
+
+    tail = b"\n".join(lexer_lines(candidate.read_bytes())[lines:]).decode("utf-8", errors="replace")
+    written: list[Any] = []
+    for entry in parser.parse_string(tail)[0]:
+        if isinstance(entry, Transaction) and suspects(entry):
+            written.append(entry._replace(meta={**entry.meta, "lineno": lines + int(entry.meta["lineno"])}))
+    if not written:
+        return []
+    source = next((real for staged, real in filenames.items() if real.resolve() == target), target)
+    watched = {posting.account for entry in written for posting in entry.postings if posting.cost is not None}
+    methods: dict[str, Any] = {}
+    for entry in entries:
+        if isinstance(entry, Open) and entry.booking:
+            methods[entry.account] = entry.booking
+    default = booking_method or Booking.STRICT
+    balances: dict[str, Any] = {}
+    moves: list[UndatedMove] = []
+
+    def judge(entry: Any) -> None:
+        # Booking skips a posting with no number, so only the costed ones with one go in.
+        group = [
+            posting
+            for posting in entry.postings
+            if posting.cost is not None and isinstance(getattr(posting.units, "number", None), Decimal)
+        ]
+        accounts = {posting.account for posting in group}
+        try:
+            booked, errors = booking_full.book_reductions(  # type: ignore[no-untyped-call]
+                entry,
+                group,
+                {account: balances[account] for account in accounts if account in balances},
+                {account: methods.get(account, default) for account in accounts},
+            )
+        except Exception:  # noqa: BLE001 - a reduction upstream cannot book is the load's to report
+            return
+        if errors:
+            return
+        # A reduction books as one posting per lot it takes, each keeping its line.
+        reducing = {posting.meta["lineno"] for posting in booked if isinstance(posting.cost, Cost)}
+        order = [posting.meta["lineno"] for posting in entry.postings]
+        reduced: dict[str, list[Any]] = {}
+        for posting in booked:
+            if isinstance(posting.cost, Cost) and posting.price is None:
+                reduced.setdefault(posting.units.currency, []).append(posting)
+        for currency, reductions in reduced.items():
+            lots = _merged_lots(reductions)
+            if all(lot.cost.date == entry.date for lot in lots):
+                continue  # The units were acquired that day, the date booking gives the new lot.
+            # What the move adds back: the other postings of the commodity, the other way.
+            added = [
+                posting
+                for posting in group
+                if posting.units.currency == currency
+                and posting.meta["lineno"] not in reducing
+                and (posting.units.number > 0) != (reductions[0].units.number > 0)
+            ]
+            if _recosted(added, lots):
+                continue  # Bought back at another cost: a gain realized, as a sale with a price would.
+            for posting, keeping in zip(added, _dated_legs(added, lots), strict=True):
+                if posting.cost.date is None:
+                    moves.append(
+                        UndatedMove(
+                            posting.account,
+                            currency,
+                            order.index(posting.meta["lineno"]) + 1,
+                            entry.date,
+                            tuple(lots),
+                            tuple(keeping),
+                            source,
+                            lines + int(posting.meta["lineno"]),
+                        )
+                    )
+
+    pending = sorted(written, key=data.entry_sortkey)
+    for entry in entries:
+        if not isinstance(entry, Transaction):
+            continue
+        while pending and data.entry_sortkey(pending[0]) <= data.entry_sortkey(entry):
+            judge(pending.pop(0))
+        for posting in entry.postings:
+            if posting.account in watched:
+                balances.setdefault(posting.account, Inventory()).add_position(posting)
+    for entry in pending:
+        judge(entry)
+    return moves
+
+
+def _merged_lots(reductions: list[Any]) -> list[MovedLot]:
+    """Each lot the reductions take units from, once per account and cost, in the order booking took them."""
+    merged: dict[tuple[str, Any], Decimal] = {}
+    for posting in reductions:
+        place = (posting.account, posting.cost)
+        merged[place] = merged.get(place, Decimal(0)) + abs(posting.units.number)
+    currency = reductions[0].units.currency
+    return [MovedLot(account, units, currency, cost) for (account, cost), units in merged.items()]
+
+
+def _recosted(added: list[Any], lots: list[MovedLot]) -> bool:
+    """Whether the postings adding the moved commodity back state another total cost than the lots carried.
+
+    A transfer or a split keeps the total; one bought back at another cost
+    realizes the difference, as a sale with a price and a repurchase does.
+    A cost left for booking to fill takes it from the other legs, so only
+    stated numbers count, each within half its last digit.
+    """
+    moved: dict[str, Decimal] = {}
+    for lot in lots:
+        moved[lot.cost.currency] = moved.get(lot.cost.currency, Decimal(0)) + lot.units * lot.cost.number
+    stated: dict[str, Decimal] = {}
+    slack: dict[str, Decimal] = {}
+    for posting in added:
+        spec, units = posting.cost, abs(posting.units.number)
+        per = spec.number_per if isinstance(spec.number_per, Decimal) else None
+        total = spec.number_total if isinstance(spec.number_total, Decimal) else None
+        currency = spec.currency if isinstance(spec.currency, str) and spec.currency else next(iter(moved))
+        if per is None and total is None:
+            return False
+        # `{{1000.00 USD}}` parses with a per-unit 0 beside its total.
+        for number, count in ((per if per or total is None else None, units), (total, Decimal(1))):
+            if number is not None:
+                stated[currency] = stated.get(currency, Decimal(0)) + number * count
+                slack[currency] = slack.get(currency, Decimal(0)) + count * Decimal(1).scaleb(_exponent(number)) / 2
+    return any(
+        abs(stated.get(currency, Decimal(0)) - moved.get(currency, Decimal(0))) > slack.get(currency, Decimal(0))
+        for currency in {*moved, *stated}
+    )
+
+
+def _exponent(number: Decimal) -> int:
+    """The power of ten of `number`'s last digit."""
+    exponent = number.as_tuple().exponent
+    return exponent if isinstance(exponent, int) else 0
+
+
+def _dated_legs(added: list[Any], lots: list[MovedLot]) -> list[list[str]]:
+    """For each posting that adds the moved commodity, the postings that keep the moved lots' costs and dates.
+
+    The lots are shared out oldest-first in proportion to what each posting
+    adds. A transfer adds what it moved, so each leg names its lot's cost
+    per unit; a split adds another number of units for the same total, so
+    each leg names that total in the total-cost form. A posting that takes
+    one lot and states its own cost keeps that cost, with the lot's date.
+    """
+    moved = sum((lot.units for lot in lots), Decimal(0))
+    adding = sum((abs(posting.units.number) for posting in added), Decimal(0))
+    if not moved or not adding:
+        return [[] for _ in added]
+    ordered = sorted(lots, key=lambda lot: lot.cost.date or datetime.date.min)
+    left = [lot.units for lot in ordered]
+    first = 0  # the oldest lot with units left to share out
+    legs: list[list[str]] = []
+    for posting in added:
+        units = abs(posting.units.number)
+        sign = "-" if posting.units.number < 0 else ""
+        need = units if moved == adding else units * moved / adding
+        pieces: list[tuple[Decimal, MovedLot]] = []
+        while need > 0 and first < len(ordered):
+            taken = min(left[first], need)
+            pieces.append((taken, ordered[first]))
+            need -= taken
+            left[first] -= taken
+            if not left[first]:
+                first += 1
+        written: list[str] = []
+        given = Decimal(0)
+        for at, (taken, lot) in enumerate(pieces):
+            share = units - given if at == len(pieces) - 1 else taken * adding / moved
+            given += share
+            spec = _typed_spec(posting.cost, lot.cost) if len(pieces) == 1 else None
+            if spec is None:
+                spec = _lot_spec(lot.cost) if moved == adding else _lot_spec(lot.cost, taken * lot.cost.number)
+            written.append(f"{posting.account} {sign}{format(share, 'f')} {posting.units.currency} {spec}")
+        legs.append(written)
+    return legs
+
+
+def _typed_spec(typed: Any, lot: Any) -> str | None:
+    """A cost spec as typed, per unit or in total, with the moved `lot`'s date; None when it states no number."""
+    per = typed.number_per if isinstance(typed.number_per, Decimal) else None
+    total = typed.number_total if isinstance(typed.number_total, Decimal) else None
+    if total is not None and not per:
+        per = None  # `{{1000.00 USD}}` parses with a per-unit 0 beside its total.
+    if (per is None) == (total is None):
+        return None
+    cost = lot._replace(
+        number=per if per is not None else lot.number,
+        currency=typed.currency if isinstance(typed.currency, str) and typed.currency else lot.currency,
+        label=typed.label or lot.label,
+    )
+    return _lot_spec(cost, total)
+
+
+@dataclass(frozen=True)
 class EarlySale:
     """A new sale that books ahead of a same-day purchase of its lot, where it finds too little to sell (w1/402)."""
 
@@ -3903,7 +4237,9 @@ def validate_candidate(
     that holds a cost, so every transaction past its original lines is the
     write's own, and one of those whose posting booked at a cost in its own
     commodity is refused (`SelfCostRejected`, w1/355), as is one opening or
-    adding to a lot dated after itself (`LateLotRejected`, w1/549), and one
+    adding to a lot dated after itself (`LateLotRejected`, w1/549), one
+    moving lots without a price that adds them back with no date, so booking
+    re-dates them to the move (`UndatedMoveRejected`, w1/555), and one
     with a `{}` sale on an account under NONE booking that booked as a new
     short beside the account's lots (`UncostedLegRejected`, w1/473). A rewrite moves
     existing entries past those lines and keeps it off; an append with no
@@ -4007,6 +4343,11 @@ def validate_candidate(
     if appended_costs:
         if refused := _booked_self_costs(entries, filenames, target, existing_lines):
             raise SelfCostRejected(refused)
+        # Ahead of the late lots, which a batch writer reads from the load
+        # itself, so a batch holding both names each row (w1/555).
+        moved = undated_moves(entries, filenames, candidate, target, existing_lines, options.get("booking_method"))
+        if moved:
+            raise UndatedMoveRejected(moved)
         if late := late_lots(entries, filenames, target, existing_lines):
             raise LateLotRejected(late)
         # Judged before the load's errors are read: a sale booked ahead of its

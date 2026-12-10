@@ -57,6 +57,10 @@ def answer(
         # A lot dated after the purchase that opens it reports a negative holding period (w1/549).
         late = refused.late[0]
         raise protocol.UsageError(f"Write rejected: {late.account} {late.tail} {late.hint}") from None
+    except ledger_write.UndatedMoveRejected as refused:
+        # A move whose lot names no date is dated the move's day by booking (w1/555).
+        move = refused.moves[0]
+        raise protocol.UsageError(f"Write rejected: {move.account} {move.tail} {move.hint}") from None
     except ledger_write.UncostedLegRejected as refused:
         # A sale priced without its lot books a new short beside the lot (w1/437),
         # and a purchase priced without its cost units with no cost basis (w1/440).

@@ -2126,7 +2126,22 @@ it the transaction's day, or date the transaction on the lot's day.
 `add transactions` names such a row at `postings.<i>.cost.date`. A lot dated
 before its entry, such as a transfer-in that keeps the original purchase date,
 still writes, as does a sale that selects a lot by its date, whatever that
-date is. Other directive types keep their explicit dates. Only `add transaction`
+date is. An in-kind transfer or a split keeps that date too, so a transaction
+that reduces a commodity's lots in a posting with no price (a move, not a sale)
+and adds the commodity back at a cost with no date
+(`Assets:OldBroker -10 VTI {}` beside `Assets:NewBroker 10 VTI {}`, or
+`{100.00 USD}` there) is refused the same way: booking would date the new lot
+the transaction's day. The refusal names the reduced lots with their dates and
+gives the postings to write, one per lot
+(`Assets:NewBroker 10 VTI {100.00 USD, 2023-01-10}`), or the total-cost form
+for a split (`20 VTI {{1000.00 USD, 2023-01-10}}`). Into an account holding
+none of the commodity yet, the same move gets this refusal rather than
+Beancount's `Failed to categorize posting 2`.
+`add transactions` names such a row at `postings.<i>.cost`. A move that writes
+a date, even the transaction's own, still writes, as do a sale with a price that
+buys the commodity back, a buy-back at another cost whose difference goes to a
+gains leg, a purchase, and a swap into another commodity. Other
+directive types keep their explicit dates. Only `add transaction`
 defaults the date to today; the other types require it. The transaction flag
 defaults to `*`; `!` marks an entry for review.
 
