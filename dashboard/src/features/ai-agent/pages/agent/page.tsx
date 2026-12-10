@@ -40,6 +40,7 @@ import { useTempAssetUpload } from "@/common/hooks/use-temp-asset-upload";
 import { useTempAssetDownloadUrl } from "./use-temp-asset-download-url";
 import {
   createStagedEntries,
+  isStagedFileReady,
   markStagedUploadFailed,
   markStagedUploadSucceeded,
   removeStagedFile,
@@ -241,22 +242,36 @@ export function AgentPageImpl() {
     setShouldAutoScroll(Math.abs(scrollHeight - scrollTop - clientHeight) < 10);
   };
 
-  const handleFilesSelected = async (files: File[]) => {
+  const uploadStagedFile = async ({ id, file }: StagedFile) => {
+    try {
+      const { objectKey } = await uploadFile(file);
+      setStagedFiles((curr) => markStagedUploadSucceeded(curr, id, objectKey));
+    } catch (error) {
+      const reason = formatError(error);
+      setStagedFiles((curr) => markStagedUploadFailed(curr, id, reason));
+    }
+  };
+
+  const handleFilesSelected = (files: File[]) => {
     if (isSignedOut) return;
     const newEntries = createStagedEntries(files);
     setStagedFiles((prev) => [...prev, ...newEntries]);
 
     for (const entry of newEntries) {
-      void uploadFile(entry.file)
-        .then(({ objectKey }) => {
-          setStagedFiles((curr) =>
-            markStagedUploadSucceeded(curr, entry.id, objectKey),
-          );
-        })
-        .catch(() => {
-          setStagedFiles((curr) => markStagedUploadFailed(curr, entry.id));
-        });
+      void uploadStagedFile(entry);
     }
+  };
+
+  const handleRetryFile = (id: string) => {
+    if (isSignedOut) return;
+    const entry = stagedFiles.find((sf) => sf.id === id && sf.error);
+    if (!entry || entry.uploading) return;
+    setStagedFiles((curr) =>
+      curr.map((sf) =>
+        sf.id === id ? { ...sf, uploading: true, error: undefined } : sf,
+      ),
+    );
+    void uploadStagedFile(entry);
   };
 
   const handleRemoveFile = (id: string) => {
@@ -265,10 +280,12 @@ export function AgentPageImpl() {
 
   const handleSubmit = async () => {
     const hasText = input.trim().length > 0;
-    const readyFiles = stagedFiles.filter((sf) => sf.objectKey && !sf.error);
-    const anyUploading = stagedFiles.some((sf) => sf.uploading);
 
-    if ((!hasText && readyFiles.length === 0) || isLoading || anyUploading) {
+    if (
+      (!hasText && stagedFiles.length === 0) ||
+      isLoading ||
+      !stagedFiles.every(isStagedFileReady)
+    ) {
       return;
     }
     if (signInNext !== undefined) {
@@ -294,21 +311,21 @@ export function AgentPageImpl() {
 
     const parts: MessagePart[] = [{ type: "text", text: messageText }];
 
-    if (readyFiles.length > 0) {
+    if (stagedFiles.length > 0) {
       const fileParts = await Promise.all(
-        readyFiles.map(async ({ file, objectKey }) => ({
+        stagedFiles.map(async ({ file, objectKey }) => ({
           type: "file" as const,
           mediaType: file.type || "application/octet-stream",
           filename: file.name,
-          url: await fetchDownloadUrl(objectKey!),
+          url: await fetchDownloadUrl(objectKey),
         })),
       );
       parts.push(...fileParts);
 
-      for (const { file, objectKey } of readyFiles) {
+      for (const { file, objectKey } of stagedFiles) {
         parts.push({
           type: "data-file-upload",
-          data: { objectKey: objectKey!, filename: file.name },
+          data: { objectKey, filename: file.name },
         });
       }
     }
@@ -319,7 +336,7 @@ export function AgentPageImpl() {
     setStagedFiles([]);
 
     track("ai_agent_message_sent", {
-      has_attachment: readyFiles.length > 0,
+      has_attachment: stagedFiles.length > 0,
       surface: "chat_input",
     });
 
@@ -473,9 +490,10 @@ export function AgentPageImpl() {
       placeholder={t("aiAgent.placeholder")}
       disabled={isLoading}
       stagedFiles={stagedFiles}
-      onFilesSelected={(files) => void handleFilesSelected(files)}
+      onFilesSelected={handleFilesSelected}
       attachSignInNext={signInNext}
       onRemoveFile={handleRemoveFile}
+      onRetryFile={isSignedOut ? undefined : handleRetryFile}
       inputRef={composerInputRef}
       scrollPaneRef={messagesContainerRef}
     />

@@ -168,9 +168,10 @@ const koAiAgent: Record<string, TranslationEntry> = {
     description:
       "Aria label for removing a staged attachment; {fileName} is the attachment file name",
   },
-  "aiAgent.attachmentFailed": {
-    message: "실패",
-    description: "Chip label when an attachment failed to upload",
+  "aiAgent.attachmentUploadFailure": {
+    message: "‘{fileName}’ 파일을 첨부하지 못했습니다. {reason}",
+    description:
+      "Visible and announced attachment failure with the file name and localized reason",
   },
   "aiAgent.scrollToBottom": {
     message: "맨 아래로 스크롤",

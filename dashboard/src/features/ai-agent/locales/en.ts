@@ -170,9 +170,10 @@ const enAiAgent: Record<string, TranslationEntry> = {
     description:
       "Aria label for removing a staged attachment; {fileName} is the attachment file name",
   },
-  "aiAgent.attachmentFailed": {
-    message: "failed",
-    description: "Chip label when an attachment failed to upload",
+  "aiAgent.attachmentUploadFailure": {
+    message: "{fileName} could not be attached. {reason}",
+    description:
+      "Visible and announced attachment failure with the file name and localized reason",
   },
   "aiAgent.scrollToBottom": {
     message: "Scroll to bottom",

@@ -40,15 +40,15 @@ describe("staged attachment identity", () => {
     expect(staged[0]?.uploading).toBe(true);
 
     // Late failure for the removed first must not mutate second.
-    staged = markStagedUploadFailed(staged, first.id);
+    staged = markStagedUploadFailed(staged, first.id, "Connection problem");
     expect(staged).toHaveLength(1);
     expect(staged[0]?.id).toBe(second.id);
     expect(staged[0]?.uploading).toBe(true);
     expect(staged[0]?.error).toBeUndefined();
 
-    staged = markStagedUploadFailed(staged, second.id);
+    staged = markStagedUploadFailed(staged, second.id, "Connection problem");
     expect(staged[0]?.uploading).toBe(false);
-    expect(staged[0]?.error).toBe("Upload failed");
+    expect(staged[0]?.error).toBe("Connection problem");
   });
 
   it("keeps each surviving file's own objectKey across out-of-order completion", () => {

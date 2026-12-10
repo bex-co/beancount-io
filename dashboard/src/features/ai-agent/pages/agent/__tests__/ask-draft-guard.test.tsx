@@ -4,9 +4,15 @@
  * (w5/1166). The linked question, a starter prompt and a sent question are
  * not drafts and leave at once.
  */
-import { act, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   pressBack,
   reloadIsWarned,
@@ -19,6 +25,8 @@ import {
 import { AgentPageImpl } from "../page";
 
 const sendMessage = vi.hoisted(() => vi.fn());
+const uploadFile = vi.hoisted(() => vi.fn());
+const fetchDownloadUrl = vi.hoisted(() => vi.fn());
 
 vi.mock("@ai-sdk/react", () => ({
   useChat: () => ({
@@ -53,11 +61,17 @@ vi.mock("@/common/components/ai-cfo-upgrade-panel", () => ({
   AiCfoUpgradePanel: () => null,
 }));
 vi.mock("@/common/hooks/use-temp-asset-upload", () => ({
-  useTempAssetUpload: () => ({ uploadFile: () => new Promise(() => {}) }),
+  useTempAssetUpload: () => ({ uploadFile }),
 }));
 vi.mock("../use-temp-asset-download-url", () => ({
-  useTempAssetDownloadUrl: () => ({ fetchDownloadUrl: vi.fn() }),
+  useTempAssetDownloadUrl: () => ({ fetchDownloadUrl }),
 }));
+
+beforeEach(() => {
+  sendMessage.mockClear();
+  uploadFile.mockReset().mockImplementation(() => new Promise(() => {}));
+  fetchDownloadUrl.mockReset();
+});
 
 const QUESTION = "How much did I spend on travel this year?";
 
@@ -174,5 +188,66 @@ describe("Ask composer when the session ends", () => {
   it("lets the session's end go to sign-in with nothing typed", async () => {
     await renderAsk();
     expect(notifySignedOutDraft()).toBe(false);
+  });
+});
+
+describe("Ask composer when an attachment fails", () => {
+  it("announces the named failure, blocks sending and retries the original file", async () => {
+    const user = userEvent.setup();
+    const composer = await renderAsk();
+    const ask = screen.getByRole("button", { name: "Ask" });
+    const file = new File(["date,amount\n"], "statement.csv", {
+      type: "text/csv",
+    });
+    const filename = file.name;
+    const objectKey = "temp/retried";
+    const url = "https://assets.example.test/statement.csv";
+    const retry = Promise.withResolvers<{ objectKey: string }>();
+    uploadFile
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockReturnValueOnce(retry.promise);
+    fetchDownloadUrl.mockResolvedValueOnce(url);
+
+    await user.upload(document.querySelector('input[type="file"]')!, file);
+    await user.type(composer, QUESTION);
+    expect(ask).toBeDisabled();
+    fireEvent.keyDown(composer, { key: "Enter" });
+    await user.click(ask);
+    expect(sendMessage).not.toHaveBeenCalled();
+
+    const failure =
+      "\u2068statement.csv\u2069 could not be attached. Connection problem. Please check your internet connection and try again.";
+    const status = screen.getByRole("status");
+    expect(status).toHaveAttribute("aria-live", "polite");
+    expect(status).toHaveTextContent(failure);
+    expect(
+      screen.getAllByText(failure).find((node) => !status.contains(node)),
+    ).toBeVisible();
+
+    const remove = screen.getByRole("button", { name: "Remove statement.csv" });
+    await user.click(screen.getByRole("button", { name: "Try Again" }));
+    expect(uploadFile).toHaveBeenCalledTimes(2);
+    expect(uploadFile.mock.calls[0][0]).toBe(file);
+    expect(uploadFile.mock.calls[1][0]).toBe(file);
+    expect(screen.getByRole("button", { name: "Remove statement.csv" })).toBe(
+      remove,
+    );
+    expect(remove).toHaveFocus();
+    expect(within(status).queryByText(failure)).toBeNull();
+    expect(ask).toBeDisabled();
+    fireEvent.keyDown(composer, { key: "Enter" });
+    expect(sendMessage).not.toHaveBeenCalled();
+
+    await act(async () => retry.resolve({ objectKey }));
+    expect(ask).toBeEnabled();
+    await user.click(ask);
+    expect(sendMessage).toHaveBeenCalledExactlyOnceWith({
+      role: "user",
+      parts: [
+        { type: "text", text: QUESTION },
+        { type: "file", mediaType: file.type, filename, url },
+        { type: "data-file-upload", data: { objectKey, filename } },
+      ],
+    });
   });
 });

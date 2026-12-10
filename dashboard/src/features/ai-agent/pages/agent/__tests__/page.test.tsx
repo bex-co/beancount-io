@@ -4,6 +4,7 @@ import type { UIMessage } from "ai";
 import { AgentPageImpl } from "../page";
 
 const sendMessage = vi.fn();
+const uploadFile = vi.fn();
 const useSearchMock = vi.fn();
 const chatMessages = vi.fn<() => UIMessage[]>();
 
@@ -69,10 +70,29 @@ vi.mock("../agent-chat-input", () => ({
   AgentChatInput: ({
     value,
     placeholder,
+    onFilesSelected,
+    onSubmit,
+    stagedFiles,
   }: {
     value: string;
     placeholder: string;
-  }) => <textarea aria-label={placeholder} readOnly value={value} />,
+    onFilesSelected: (files: File[]) => void;
+    onSubmit: () => void;
+    stagedFiles: { error?: string }[];
+  }) => (
+    <>
+      <textarea aria-label={placeholder} readOnly value={value} />
+      <input
+        type="file"
+        aria-label="Test file"
+        onChange={(event) => onFilesSelected(Array.from(event.target.files!))}
+      />
+      <button type="button" onClick={onSubmit}>
+        Test submit
+      </button>
+      {stagedFiles.map((file) => file.error)}
+    </>
+  ),
 }));
 
 vi.mock("../agent-message-list", () => ({
@@ -80,7 +100,7 @@ vi.mock("../agent-message-list", () => ({
 }));
 
 vi.mock("@/common/hooks/use-temp-asset-upload", () => ({
-  useTempAssetUpload: () => ({ uploadFile: vi.fn() }),
+  useTempAssetUpload: () => ({ uploadFile }),
 }));
 
 vi.mock("../use-temp-asset-download-url", () => ({
@@ -115,6 +135,20 @@ describe("AgentPageImpl deep links", () => {
     expect(screen.getByLabelText("aiAgent.placeholder")).toHaveValue("");
     expect(sendMessage).not.toHaveBeenCalled();
   });
+});
+
+it("checks the failed attachment again when submit is called directly", async () => {
+  useSearchMock.mockReturnValue({ q: "Import this statement" });
+  uploadFile.mockRejectedValueOnce(new Error("upload failed"));
+  render(<AgentPageImpl />);
+
+  fireEvent.change(screen.getByLabelText("Test file"), {
+    target: { files: [new File(["date\n"], "statement.csv")] },
+  });
+  await screen.findByText(/upload failed/i);
+  fireEvent.click(screen.getByRole("button", { name: "Test submit" }));
+
+  expect(sendMessage).not.toHaveBeenCalled();
 });
 
 it.each([

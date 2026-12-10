@@ -168,9 +168,10 @@ const jaAiAgent: Record<string, TranslationEntry> = {
     description:
       "Aria label for removing a staged attachment; {fileName} is the attachment file name",
   },
-  "aiAgent.attachmentFailed": {
-    message: "失敗",
-    description: "Chip label when an attachment failed to upload",
+  "aiAgent.attachmentUploadFailure": {
+    message: "「{fileName}」を添付できませんでした。{reason}",
+    description:
+      "Visible and announced attachment failure with the file name and localized reason",
   },
   "aiAgent.scrollToBottom": {
     message: "一番下へスクロール",

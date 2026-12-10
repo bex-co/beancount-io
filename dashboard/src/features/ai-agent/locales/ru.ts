@@ -171,9 +171,10 @@ const ruAiAgent: Record<string, TranslationEntry> = {
     description:
       "Aria label for removing a staged attachment; {fileName} is the attachment file name",
   },
-  "aiAgent.attachmentFailed": {
-    message: "ошибка",
-    description: "Chip label when an attachment failed to upload",
+  "aiAgent.attachmentUploadFailure": {
+    message: "Не удалось прикрепить файл «{fileName}». {reason}",
+    description:
+      "Visible and announced attachment failure with the file name and localized reason",
   },
   "aiAgent.scrollToBottom": {
     message: "Прокрутить вниз",

@@ -1,4 +1,4 @@
-import { useRef, useEffect } from "react";
+import { useRef, useEffect, useId } from "react";
 import { Link } from "@tanstack/react-router";
 import { Button } from "@/common/components/ui/button";
 import {
@@ -24,7 +24,7 @@ import {
   Square,
   X,
 } from "lucide-react";
-import type { StagedFile } from "./attachment";
+import { isStagedFileReady, type StagedFile } from "./attachment";
 
 interface AgentChatInputProps {
   value: string;
@@ -37,6 +37,7 @@ interface AgentChatInputProps {
   onFilesSelected?: (files: File[]) => void;
   attachSignInNext?: string;
   onRemoveFile?: (id: string) => void;
+  onRetryFile?: (id: string) => void;
   inputRef?: React.RefObject<HTMLTextAreaElement | null>;
   scrollPaneRef?: React.RefObject<HTMLDivElement | null>;
 }
@@ -44,19 +45,35 @@ interface AgentChatInputProps {
 function StagedFileChip({
   stagedFile,
   onRemove,
+  onRetry,
 }: {
   stagedFile: StagedFile;
   onRemove: () => void;
+  onRetry?: () => void;
 }) {
   const { t } = useTranslations();
+  const failureId = useId();
+  const removeButtonRef = useRef<HTMLButtonElement>(null);
   const isImage = stagedFile.file.type.startsWith("image/");
+  const failure = stagedFile.error
+    ? t("aiAgent.attachmentUploadFailure", {
+        fileName: `\u2068${stagedFile.file.name}\u2069`,
+        reason: stagedFile.error,
+      })
+    : null;
 
   return (
     <div className="flex max-w-64 items-center gap-2 rounded-lg border border-border/80 bg-muted/60 py-1 pl-2 pr-1 text-xs sm:max-w-80 dark:border-white/15 dark:bg-card/80">
+      <span role="status" aria-live="polite" className="sr-only">
+        {failure}
+      </span>
       {stagedFile.uploading ? (
         <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-muted-foreground motion-reduce:animate-none" />
-      ) : stagedFile.error ? (
-        <span className="h-3.5 w-3.5 shrink-0 text-xs font-bold text-destructive">
+      ) : failure ? (
+        <span
+          aria-hidden="true"
+          className="h-3.5 w-3.5 shrink-0 text-xs font-bold text-destructive"
+        >
           !
         </span>
       ) : isImage && stagedFile.previewObjectUrl ? (
@@ -70,15 +87,39 @@ function StagedFileChip({
       ) : (
         <FileText className="h-4 w-4 shrink-0 text-muted-foreground" />
       )}
-      <span className="truncate font-medium text-foreground/90">
-        {stagedFile.file.name}
-      </span>
-      {stagedFile.error && (
-        <span className="shrink-0 font-medium text-destructive">
-          {t("aiAgent.attachmentFailed")}
-        </span>
+      {failure ? (
+        <div className="min-w-0 py-1">
+          <p
+            id={failureId}
+            className="wrap-anywhere font-medium text-destructive"
+          >
+            {failure}
+          </p>
+          {onRetry && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              aria-describedby={failureId}
+              className="mt-1 h-7 whitespace-normal px-2 text-xs pointer-coarse:min-h-11"
+              onClick={(event) => {
+                if (document.activeElement === event.currentTarget) {
+                  removeButtonRef.current?.focus();
+                }
+                onRetry();
+              }}
+            >
+              {t("common.tryAgain")}
+            </Button>
+          )}
+        </div>
+      ) : (
+        <bdi className="truncate font-medium text-foreground/90">
+          {stagedFile.file.name}
+        </bdi>
       )}
       <button
+        ref={removeButtonRef}
         type="button"
         onClick={onRemove}
         className="ml-0.5 inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors motion-reduce:transition-none hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:size-8"
@@ -103,6 +144,7 @@ export function AgentChatInput({
   onFilesSelected,
   attachSignInNext,
   onRemoveFile,
+  onRetryFile,
   inputRef,
   scrollPaneRef,
 }: AgentChatInputProps) {
@@ -177,19 +219,18 @@ export function AgentChatInput({
     return () => window.removeEventListener("keydown", handleGlobalTyping);
   }, [disabled, onValueChange, scrollPaneRef, textareaRef, value]);
 
+  const anyUploading = stagedFiles.some((sf) => sf.uploading);
+  const canSend =
+    (value.trim().length > 0 || stagedFiles.length > 0) &&
+    !disabled &&
+    stagedFiles.every(isStagedFileReady);
+
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === "Enter" && !e.shiftKey) {
       // IME candidate confirmation uses Enter while composition is active.
       if (e.nativeEvent.isComposing) return;
       e.preventDefault();
-      const anyUploading = stagedFiles.some((sf) => sf.uploading);
-      if (
-        (value.trim() || stagedFiles.length > 0) &&
-        !disabled &&
-        !anyUploading
-      ) {
-        onSubmit();
-      }
+      if (canSend) onSubmit();
     }
   };
 
@@ -200,12 +241,6 @@ export function AgentChatInput({
     e.target.value = "";
   };
 
-  const anyUploading = stagedFiles.some((sf) => sf.uploading);
-  const canSend =
-    (value.trim().length > 0 ||
-      stagedFiles.some((sf) => sf.objectKey && !sf.error)) &&
-    !disabled &&
-    !anyUploading;
   const attachButton = (
     <Button
       type="button"
@@ -249,6 +284,7 @@ export function AgentChatInput({
               key={sf.id}
               stagedFile={sf}
               onRemove={() => onRemoveFile?.(sf.id)}
+              onRetry={onRetryFile ? () => onRetryFile(sf.id) : undefined}
             />
           ))}
         </div>

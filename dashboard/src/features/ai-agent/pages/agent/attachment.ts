@@ -28,6 +28,12 @@ export function createStagedEntries(files: File[]): StagedFile[] {
   }));
 }
 
+export function isStagedFileReady(
+  stagedFile: StagedFile,
+): stagedFile is StagedFile & { objectKey: string } {
+  return !stagedFile.uploading && !stagedFile.error && !!stagedFile.objectKey;
+}
+
 export function markStagedUploadSucceeded(
   staged: StagedFile[],
   id: string,
@@ -41,7 +47,7 @@ export function markStagedUploadSucceeded(
 export function markStagedUploadFailed(
   staged: StagedFile[],
   id: string,
-  error = "Upload failed",
+  error: string,
 ): StagedFile[] {
   return staged.map((sf) =>
     sf.id === id ? { ...sf, uploading: false, error } : sf,
