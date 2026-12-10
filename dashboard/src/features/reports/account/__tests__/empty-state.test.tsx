@@ -151,6 +151,36 @@ describe("AccountPage empty chart state", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("shows a scheduled close at the heading with a past Time filter", () => {
+    vi.setSystemTime(new Date("2026-12-08T12:00:00"));
+    try {
+      routeAccount = "Assets:LateClose";
+      const closeDate = "2027-06-30";
+      filters.searchParams.time = "2025-03";
+      directivesResult = {
+        data: {
+          getLedgerAccountDirectives: [
+            { account: routeAccount, closedAt: closeDate },
+          ],
+        },
+      };
+      render(<AccountPage />);
+
+      const heading = screen.getByRole("heading", {
+        level: 1,
+        name: routeAccount,
+      });
+      const section = within(heading.parentElement!);
+      expect(section.getByText("Closes", { exact: true })).toBeVisible();
+      expect(section.getByText(closeDate)).toHaveAttribute(
+        "datetime",
+        closeDate,
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it.each([
     ["pending", { loading: true }],
     ["failed", { error: new Error("Network error") }],

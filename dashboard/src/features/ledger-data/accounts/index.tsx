@@ -31,6 +31,7 @@ import {
 } from "@/common/components/ui/table";
 import { Input } from "@/common/components/ui/input";
 import { Button } from "@/common/components/ui/button";
+import { todayIsoDate } from "@/common/components/ui/date-picker-utils";
 import { ClosedAccountMark } from "@/common/components/closed-account-mark";
 import {
   DropdownMenu,
@@ -270,6 +271,7 @@ function BalanceCell({
 
 interface AccountRowProps {
   account: AccountDirective;
+  today?: string;
   ledgerOwner: string;
   ledgerName: string;
   /** What the account's sub-accounts hold, for a parent holding none itself. */
@@ -281,6 +283,7 @@ interface AccountRowProps {
 
 function AccountActions({
   account,
+  isClosed,
   ledgerOwner,
   ledgerName,
   onDelete,
@@ -288,10 +291,9 @@ function AccountActions({
 }: Pick<
   AccountRowProps,
   "account" | "ledgerOwner" | "ledgerName" | "onDelete" | "onClose"
->) {
+> & { isClosed: boolean }) {
   const { t } = useTranslations();
   const triggerRef = useRef<HTMLButtonElement | null>(null);
-  const isClosed = account.closedAt !== null;
   const canDelete = account.entryCount === 0 && account.referenceCount === 0;
   const canClose = !isClosed && isBalanceEmpty(account.balance);
   // An action this account cannot take stays in the menu, greyed, with the
@@ -388,6 +390,7 @@ function AccountActions({
 
 export function AccountRow({
   account,
+  today = todayIsoDate(),
   ledgerOwner,
   ledgerName,
   subtotal,
@@ -396,7 +399,7 @@ export function AccountRow({
   onClose,
 }: AccountRowProps) {
   const formatCount = useFormatCount();
-  const isClosed = account.closedAt !== null;
+  const isClosed = account.closedAt !== null && account.closedAt <= today;
   const parentPath = account.account.slice(
     0,
     Math.max(0, account.account.lastIndexOf(":")),
@@ -445,7 +448,10 @@ export function AccountRow({
           )}
           {account.closedAt && (
             <div className="col-span-2">
-              <ClosedAccountMark closedAt={account.closedAt} />
+              <ClosedAccountMark
+                closedAt={account.closedAt}
+                isClosed={isClosed}
+              />
             </div>
           )}
         </div>
@@ -471,6 +477,7 @@ export function AccountRow({
       >
         <AccountActions
           account={account}
+          isClosed={isClosed}
           ledgerOwner={ledgerOwner}
           ledgerName={ledgerName}
           onDelete={onDelete}
@@ -584,7 +591,11 @@ function AccountsHeading({
   );
 }
 
-export default function LedgerAccountsPage() {
+export default function LedgerAccountsPage({
+  loadedToday,
+}: {
+  loadedToday?: string;
+}) {
   const { t } = useTranslations();
   const formatCount = useFormatCount();
   const { ledgerOwner, ledgerName } = useParams({
@@ -665,6 +676,7 @@ export default function LedgerAccountsPage() {
   // (w4/1099, as Gallery does). The type pills and header Clear share the
   // gate: a click before onClick attaches is otherwise lost (w4/1108).
   const hydrated = useHydrated();
+  const today = !hydrated && loadedToday ? loadedToday : todayIsoDate();
   const rowActionReturnFocusRef = useRef<HTMLElement | null>(null);
   const clearCache = useLedgerWriteRefresh();
   const client = useApolloClient();
@@ -1086,6 +1098,7 @@ export default function LedgerAccountsPage() {
                       <AccountRow
                         key={account.account}
                         account={account}
+                        today={today}
                         ledgerOwner={ledgerOwner}
                         ledgerName={ledgerName}
                         subtotal={subtotals.get(account.account)}

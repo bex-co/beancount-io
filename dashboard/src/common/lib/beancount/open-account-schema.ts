@@ -123,10 +123,17 @@ export function buildOpenAccountSchema(
 export function accountExistsMessage(
   t: (key: string, params?: Record<string, string>) => string,
 ): (account: string, existing: ExistingAccount) => string {
-  return (account, { openedAt, closedAt }) =>
-    closedAt
-      ? t("page.accounts.accountAlreadyClosed", { account, date: closedAt })
-      : t("page.accounts.accountAlreadyOpen", { account, date: openedAt });
+  return (account, { openedAt, closedAt }) => {
+    if (!closedAt) {
+      return t("page.accounts.accountAlreadyOpen", { account, date: openedAt });
+    }
+    return t(
+      closedAt <= todayIsoDate()
+        ? "page.accounts.accountAlreadyClosed"
+        : "page.accounts.accountClosesLater",
+      { account, date: closedAt },
+    );
+  };
 }
 
 /**

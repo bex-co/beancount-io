@@ -49,6 +49,12 @@ const koAccounts: Record<string, TranslationEntry> = {
     description:
       "Validation error when the account to open was opened and later closed; {account} is the name, {date} its close date",
   },
+  "page.accounts.accountClosesLater": {
+    message:
+      "{account} 계정은 이 원장에 이미 열려 있으며 {date}에 닫힐 예정입니다.",
+    description:
+      "Validation error for a duplicate account scheduled to close. {account} is the account name and {date} is its future close date.",
+  },
   "page.accounts.accountName": {
     message: "계정명",
     description: "Form label for account name input",
@@ -153,6 +159,10 @@ const koAccounts: Record<string, TranslationEntry> = {
   "page.accounts.closed": {
     message: "폐쇄됨",
     description: "Badge text showing an account is closed",
+  },
+  "page.accounts.closes": {
+    message: "폐쇄 예정",
+    description: "Badge before an account's future close date",
   },
   "page.accounts.deleteAccount": {
     message: "계정 삭제",

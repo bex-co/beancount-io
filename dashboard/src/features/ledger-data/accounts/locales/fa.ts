@@ -49,6 +49,12 @@ const faAccounts: Record<string, TranslationEntry> = {
     description:
       "Validation error when the account to open was opened and later closed; {account} is the name, {date} its close date",
   },
+  "page.accounts.accountClosesLater": {
+    message:
+      "\u200F{account} از قبل در این دفتر باز شده است و در {date} بسته می‌شود.",
+    description:
+      "Validation error for a duplicate account scheduled to close. {account} is the account name and {date} is its future close date.",
+  },
   "page.accounts.accountName": {
     message: "نام حساب",
     description: "Form label for account name input",
@@ -154,6 +160,10 @@ const faAccounts: Record<string, TranslationEntry> = {
   "page.accounts.closed": {
     message: "بسته",
     description: "Badge text showing an account is closed",
+  },
+  "page.accounts.closes": {
+    message: "بسته‌شدن در",
+    description: "Badge before an account's future close date",
   },
   "page.accounts.deleteAccount": {
     message: "حذف حساب",

@@ -2,6 +2,7 @@ import {
   getCookie,
   setCookie,
 } from "@/common/hooks/use-cookie-storage-state/cookie";
+import { todayIsoDate } from "@/common/components/ui/date-picker-utils";
 
 const TIME_ZONE_COOKIE = "tz";
 const YEAR_IN_SECONDS = 365 * 24 * 60 * 60;
@@ -53,4 +54,13 @@ export function isoDateInTimeZone(
   } catch {
     return undefined;
   }
+}
+
+/** The calendar day a route can use on the server and serialize for hydration. */
+export function readerToday(): string {
+  const timeZone = import.meta.env.SSR ? readReaderTimeZone() : undefined;
+  return (
+    (timeZone ? isoDateInTimeZone(new Date(), timeZone) : undefined) ??
+    todayIsoDate()
+  );
 }

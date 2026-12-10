@@ -4,12 +4,16 @@ import { createLedgerHead } from "@/common/lib/seo/ledger-head";
 import { accountJournalSearchSchema } from "@/features/reports/account/search";
 import { accountLoader } from "@/features/reports/account/loader";
 import { AccountNotFound } from "@/features/reports/account/not-found";
+import { readerToday } from "@/common/lib/reader-time-zone";
 
 export const Route = createFileRoute(
   "/ledger/$ledgerOwner/$ledgerName/account/$accountName",
 )({
-  component: LedgerAccountPage,
-  loader: accountLoader,
+  component: AccountRoute,
+  loader: async (args) => ({
+    ...(await accountLoader(args)),
+    today: readerToday(),
+  }),
   notFoundComponent: AccountNotFound,
   validateSearch: (search) => accountJournalSearchSchema.parse(search),
   // A not-found boundary can retain the route's head snapshot. Only a
@@ -21,3 +25,8 @@ export const Route = createFileRoute(
       ? createLedgerHead(args, "ledgerAccount")
       : { meta: [], links: [] },
 });
+
+function AccountRoute() {
+  const { today } = Route.useLoaderData();
+  return <LedgerAccountPage loadedToday={today} />;
+}

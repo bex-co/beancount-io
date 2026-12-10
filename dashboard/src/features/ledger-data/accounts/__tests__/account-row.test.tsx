@@ -92,6 +92,45 @@ describe("AccountRow", () => {
 });
 
 describe("AccountRow balance states", () => {
+  it.each([
+    ["2026-12-31", "Closes", false],
+    ["2026-12-07", "Closed", true],
+    ["2026-09-10", "Closed", true],
+  ])(
+    "shows the close on %s with the matching row and menu",
+    async (closedAt, label, isClosed) => {
+      vi.setSystemTime(new Date("2026-12-07T12:00:00"));
+      try {
+        const account = "Assets:Bank";
+        await renderRow({ account, balance: {}, closedAt });
+
+        const row = screen.getByRole("row");
+        expect(within(row).getByText(label, { exact: true })).toBeVisible();
+        expect(within(row).getByText(closedAt)).toHaveAttribute(
+          "datetime",
+          closedAt,
+        );
+        expect(row.classList.contains("bg-muted/30")).toBe(isClosed);
+
+        await userEvent
+          .setup()
+          .click(
+            within(row).getByRole("button", { name: `Actions for ${account}` }),
+          );
+        await screen.findByRole("menuitem", { name: "Open register" });
+        const close = screen.queryByRole("menuitem", { name: "Close Account" });
+        if (isClosed) {
+          expect(close).not.toBeInTheDocument();
+        } else {
+          expect(close).toBeVisible();
+          expect(close).not.toHaveAttribute("aria-disabled");
+        }
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+
   it("labels a balance the server did not compute instead of showing a zero", async () => {
     const { balanceCell } = await renderRow({ balance: null });
 

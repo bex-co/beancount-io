@@ -49,6 +49,11 @@ const ptAccounts: Record<string, TranslationEntry> = {
     description:
       "Validation error when the account to open was opened and later closed; {account} is the name, {date} its close date",
   },
+  "page.accounts.accountClosesLater": {
+    message: "{account} já está aberta neste livro e será encerrada em {date}.",
+    description:
+      "Validation error for a duplicate account scheduled to close. {account} is the account name and {date} is its future close date.",
+  },
   "page.accounts.accountName": {
     message: "Nome da conta",
     description: "Form label for account name input",
@@ -155,6 +160,10 @@ const ptAccounts: Record<string, TranslationEntry> = {
   "page.accounts.closed": {
     message: "Fechada",
     description: "Badge text showing an account is closed",
+  },
+  "page.accounts.closes": {
+    message: "Encerra em",
+    description: "Badge before an account's future close date",
   },
   "page.accounts.deleteAccount": {
     message: "Excluir conta",

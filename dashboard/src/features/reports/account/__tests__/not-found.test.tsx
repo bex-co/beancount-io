@@ -164,7 +164,7 @@ describe("missing account route", () => {
       expect(router.state.statusCode).toBe(404);
       const match = router.state.matches.at(-1)!;
       // The router retains the previous successful data even after this lookup fails.
-      expect(match.loaderData).toEqual({ accountExists: true });
+      expect(match.loaderData).toMatchObject({ accountExists: true });
       expect(match.status).toBe("notFound");
       expect(document.head.querySelector('link[rel="canonical"]')).toBeNull();
       expect(document.head.querySelector('link[rel="alternate"]')).toBeNull();

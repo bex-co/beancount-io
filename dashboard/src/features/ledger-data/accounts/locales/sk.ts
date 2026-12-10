@@ -49,6 +49,11 @@ const skAccounts: Record<string, TranslationEntry> = {
     description:
       "Validation error when the account to open was opened and later closed; {account} is the name, {date} its close date",
   },
+  "page.accounts.accountClosesLater": {
+    message: "Účet {account} je v tejto knihe už otvorený a zatvorí sa {date}.",
+    description:
+      "Validation error for a duplicate account scheduled to close. {account} is the account name and {date} is its future close date.",
+  },
   "page.accounts.accountName": {
     message: "Názov účtu",
     description: "Form label for account name input",
@@ -155,6 +160,10 @@ const skAccounts: Record<string, TranslationEntry> = {
   "page.accounts.closed": {
     message: "Uzavretý",
     description: "Badge text showing an account is closed",
+  },
+  "page.accounts.closes": {
+    message: "Zatvorí sa",
+    description: "Badge before an account's future close date",
   },
   "page.accounts.deleteAccount": {
     message: "Odstrániť účet",

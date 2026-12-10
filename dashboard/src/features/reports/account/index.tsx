@@ -2,6 +2,8 @@ import { LedgerPage, LedgerPageHeading } from "@/common/components/ledger-page";
 import { AccountPath } from "@/common/components/account-name";
 import { ClosedAccountMark } from "@/common/components/closed-account-mark";
 import { RelatedLinks } from "@/common/components/related-links";
+import { todayIsoDate } from "@/common/components/ui/date-picker-utils";
+import { useHydrated } from "@/common/hooks/use-hydrated";
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { useQuery } from "@apollo/client/react";
 import {
@@ -454,8 +456,10 @@ export function AccountJournalTable({
  * Account Report page component
  * This page shows detailed account information including balance over time
  */
-export default function AccountPage() {
+export default function AccountPage({ loadedToday }: { loadedToday?: string }) {
   const { t } = useTranslations();
+  const hydrated = useHydrated();
+  const today = !hydrated && loadedToday ? loadedToday : todayIsoDate();
   const formatError = useErrorMessage();
   const { ledgerOwner, ledgerName, accountName } = useParams({
     from: "/ledger/$ledgerOwner/$ledgerName/account/$accountName",
@@ -579,7 +583,11 @@ export default function AccountPage() {
           className="max-sm:tracking-tighter"
         />
       }
-      status={closedAt ? <ClosedAccountMark closedAt={closedAt} /> : undefined}
+      status={
+        closedAt ? (
+          <ClosedAccountMark closedAt={closedAt} isClosed={closedAt <= today} />
+        ) : undefined
+      }
       description={t("common.pageDescription.account", {
         ledgerName: ledgerDisplayName ?? ledgerName,
       })}

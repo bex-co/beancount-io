@@ -26,6 +26,16 @@ vi.mock("@apollo/client/react", () => ({
                 openedAt: "2025-01-01",
                 closedAt: "2025-12-31",
               },
+              {
+                account: "Assets:ClosingToday",
+                openedAt: "2025-01-01",
+                closedAt: "2026-12-07",
+              },
+              {
+                account: "Assets:ClosingLater",
+                openedAt: "2025-01-01",
+                closedAt: "2026-12-31",
+              },
             ],
           },
           loading: false,
@@ -87,12 +97,25 @@ describe.each(surfaces)("Open Account in $name (w3-routine/557)", (surface) => {
       "Assets:OldBank",
       "Assets:OldBank was closed on 2025-12-31; Beancount can't open it again.",
     ],
+    [
+      "Assets:ClosingToday",
+      "Assets:ClosingToday was closed on 2026-12-07; Beancount can't open it again.",
+    ],
+    [
+      "Assets:ClosingLater",
+      "Assets:ClosingLater is already open in this ledger and closes on 2026-12-31.",
+    ],
   ])("refuses %s with its dates", async (account, message) => {
-    surface.render();
-    await type(account);
+    vi.setSystemTime(new Date("2026-12-07T12:00:00"));
+    try {
+      surface.render();
+      await type(account);
 
-    expect(await screen.findByText(message)).toBeInTheDocument();
-    expect(surface.submit()).toBeDisabled();
+      expect(await screen.findByText(message)).toBeInTheDocument();
+      expect(surface.submit()).toBeDisabled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("accepts a new child of an open account", async () => {

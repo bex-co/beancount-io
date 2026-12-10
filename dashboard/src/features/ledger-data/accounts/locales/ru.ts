@@ -49,6 +49,11 @@ const ruAccounts: Record<string, TranslationEntry> = {
     description:
       "Validation error when the account to open was opened and later closed; {account} is the name, {date} its close date",
   },
+  "page.accounts.accountClosesLater": {
+    message: "Счёт {account} уже открыт в этой книге и закроется {date}.",
+    description:
+      "Validation error for a duplicate account scheduled to close. {account} is the account name and {date} is its future close date.",
+  },
   "page.accounts.accountName": {
     message: "Название счёта",
     description: "Form label for account name input",
@@ -154,6 +159,10 @@ const ruAccounts: Record<string, TranslationEntry> = {
   "page.accounts.closed": {
     message: "Закрыт",
     description: "Badge text showing an account is closed",
+  },
+  "page.accounts.closes": {
+    message: "Закроется",
+    description: "Badge before an account's future close date",
   },
   "page.accounts.deleteAccount": {
     message: "Удалить счёт",
