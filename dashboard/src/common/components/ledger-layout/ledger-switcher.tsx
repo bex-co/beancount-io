@@ -107,7 +107,7 @@ function LedgerSwitcherButtonContent({
         </div>
       </div>
       {showSelectIcon && (
-        <ChevronsUpDown className="ml-auto h-4 w-4 shrink-0 opacity-50 rail:hidden" />
+        <ChevronsUpDown className="ms-auto h-4 w-4 shrink-0 opacity-50 rail:hidden" />
       )}
     </div>
   );
@@ -287,7 +287,7 @@ function LedgerAuthenticatedSwitcher({
                 <span dir="auto" className="text-sm font-medium truncate">
                   {repo || fullName}
                 </span>
-                <ChevronsUpDown className="ml-auto h-4 w-4 shrink-0 opacity-50" />
+                <ChevronsUpDown className="ms-auto h-4 w-4 shrink-0 opacity-50" />
               </Button>
             </PopoverTrigger>
             <PopoverContent

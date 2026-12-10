@@ -164,7 +164,7 @@ function LedgerItem({
     <SidebarMenuItem data-testid="ledger-item">
       <SidebarMenuButton
         asChild
-        className="flex flex-col items-start h-auto py-2 pr-9"
+        className="flex flex-col items-start h-auto py-2 pe-9"
       >
         <Link
           to="/ledger/$ledgerOwner/$ledgerName"
@@ -206,7 +206,7 @@ function LedgerItem({
               aria-label={settingsLabel}
               title={settingsLabel}
               data-testid="ledger-settings-btn"
-              className="top-1/2 -translate-y-1/2 peer-data-[size=default]/menu-button:top-1/2 right-2 h-6 w-6"
+              className="top-1/2 -translate-y-1/2 peer-data-[size=default]/menu-button:top-1/2 end-2 h-6 w-6"
             >
               <MoreVertical />
             </SidebarMenuAction>

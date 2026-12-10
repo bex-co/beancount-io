@@ -2,11 +2,16 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import {
   SidebarMenuAction,
+  SidebarMenuBadge,
+  SidebarMenuButton,
+  SidebarMenuSub,
   SidebarMenuSubButton,
+  SidebarGroupAction,
   SidebarProvider,
   useSidebar,
 } from "../sidebar";
 import { matchesViewport } from "@/test/viewport-media";
+import { compileAppCss, parseRules } from "@/test/tailwind";
 
 // Test component that uses the useSidebar hook
 function TestComponent() {
@@ -137,4 +142,46 @@ describe("SidebarMenuAction target size (w0/015)", () => {
     expect(action).toHaveClass("size-6");
     expect(action).not.toHaveClass("w-5");
   });
+});
+
+it("places sidebar controls, reserved padding and submenu guides on logical sides (w5/1545)", async () => {
+  const { container } = render(
+    <SidebarProvider>
+      <SidebarMenuButton>Errors</SidebarMenuButton>
+      <SidebarMenuAction aria-label="Search accounts" />
+      <SidebarMenuBadge>2</SidebarMenuBadge>
+      <SidebarMenuSub />
+      <SidebarGroupAction aria-label="Reports" />
+    </SidebarProvider>,
+  );
+  const slots = [
+    "menu-button",
+    "menu-action",
+    "menu-badge",
+    "menu-sub",
+    "group-action",
+  ];
+  const nodes = slots.map(
+    (slot) => container.querySelector(`[data-slot="sidebar-${slot}"]`)!,
+  );
+  const rules = parseRules(
+    await compileAppCss(nodes.flatMap((node) => [...node.classList])),
+  );
+  const [button, action, badge, submenu, groupAction] = nodes.map((node) =>
+    [...node.classList].map((name) => rules.get(name) ?? "").join("\n"),
+  );
+
+  expect(action).toMatch(/inset-inline-end:\s*calc\(var\(--spacing\) \* 1\)/);
+  expect(badge).toMatch(/inset-inline-end:\s*calc\(var\(--spacing\) \* 1\)/);
+  expect(groupAction).toMatch(
+    /inset-inline-end:\s*calc\(var\(--spacing\) \* 3\)/,
+  );
+  expect(button).toMatch(/text-align:\s*start/);
+  for (const control of ["menu-action", "menu-badge"]) {
+    expect(
+      rules.get(`group-has-data-[sidebar=${control}]/menu-item:pe-8`),
+    ).toMatch(/padding-inline-end:\s*calc\(var\(--spacing\) \* 8\)/);
+  }
+  expect(submenu).toMatch(/border-inline-start-width:\s*1px/);
+  expect(rules.get("rtl:-translate-x-px")).toMatch(/--tw-translate-x:\s*-1px/);
 });

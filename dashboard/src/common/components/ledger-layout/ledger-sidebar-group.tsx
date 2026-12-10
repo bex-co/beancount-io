@@ -288,14 +288,14 @@ export function LedgerSidebarGroup({
                         destructiveBadge
                           ? // White on the lighter dark-theme red is 3.6:1;
                             // near-black on it reads (AA) in both themes.
-                            "ml-auto rounded-md bg-destructive px-1.5 text-xs font-medium text-white tabular-nums dark:text-neutral-950"
-                          : "ml-auto text-xs font-medium tabular-nums"
+                            "ms-auto rounded-md bg-destructive px-1.5 text-xs font-medium text-white tabular-nums dark:text-neutral-950"
+                          : "ms-auto text-xs font-medium tabular-nums"
                       }
                     >
                       {formatCount(badge)}
                     </span>
                   ) : (
-                    <span className="ml-auto" />
+                    <span className="ms-auto" />
                   )}
                   {chevron}
                 </>
