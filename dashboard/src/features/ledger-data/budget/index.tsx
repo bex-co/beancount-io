@@ -136,14 +136,11 @@ export default function LedgerBudgetPage() {
   const [selectedTimeSpan, setSelectedTimeSpan] = useState<string>("all");
   const conversion: ConversionOption = "units";
   const { primaryCurrency, ledgerData } = useLedger();
+  const defaultBudgetCurrency = primaryCurrency || "USD";
   const fiscalYearEnd = useFiscalYearEnd();
   const { data: trialBalance, loading: trialBalanceLoading } = useQuery(
     GetLedgerTrialBalanceDocument,
     { variables: { ledgerId, conversion: "units" }, skip: !isAddOpen },
-  );
-  const accountCurrencies = useMemo(
-    () => accountBudgetCurrencies(trialBalance?.getLedgerTrialBalance),
-    [trialBalance],
   );
   // A budget under the ledger's own income root is a target to earn (w1/455).
   const incomeRoot = ledgerData.options.nameIncome;
@@ -319,6 +316,15 @@ export default function LedgerBudgetPage() {
     fetchPolicy: "cache-first",
   });
   const accounts = accountDirectives.data?.getLedgerAccountDirectives;
+  const accountCurrencies = useMemo(
+    () =>
+      accountBudgetCurrencies(
+        trialBalance?.getLedgerTrialBalance,
+        accounts,
+        defaultBudgetCurrency,
+      ),
+    [trialBalance, accounts, defaultBudgetCurrency],
+  );
   const asOfReady =
     !latestEntry.loading &&
     (accounts !== undefined || !accountDirectives.loading);
@@ -636,9 +642,12 @@ export default function LedgerBudgetPage() {
         open={isAddOpen}
         onOpenChange={setIsAddOpen}
         ledgerId={ledgerId}
-        defaultCurrency={primaryCurrency || "USD"}
+        defaultCurrency={defaultBudgetCurrency}
         accountCurrencies={accountCurrencies}
-        accountCurrencyLoading={trialBalanceLoading && !trialBalance}
+        accountCurrencyLoading={
+          (trialBalanceLoading && !trialBalance) ||
+          (accountDirectives.loading && accounts === undefined)
+        }
         onSuccess={() => {
           if (!budgetGroups?.length) {
             pendingBudgetFocusRef.current = { ledgerId };

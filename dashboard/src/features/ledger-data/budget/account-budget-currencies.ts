@@ -1,17 +1,27 @@
 import { currencyMinorDigits } from "@/common/lib/format/format-number";
-import type { GetLedgerTrialBalanceQuery } from "@/graphql/definitions";
+import type {
+  GetLedgerAccountDirectivesQuery,
+  GetLedgerTrialBalanceQuery,
+} from "@/graphql/definitions";
 
 type TrialBalance = GetLedgerTrialBalanceQuery["getLedgerTrialBalance"];
+type AccountCurrencyDeclaration = Pick<
+  GetLedgerAccountDirectivesQuery["getLedgerAccountDirectives"][number],
+  "account" | "currencies"
+>;
 type BalanceNode = {
   account?: unknown;
   balance?: unknown;
   children?: unknown;
 };
 
-/** The sole national currency in each account's own nonzero units. */
-export function accountBudgetCurrencies(trial: TrialBalance | undefined) {
+/** Account-specific defaults from declared currencies and nonzero units. */
+export function accountBudgetCurrencies(
+  trial: TrialBalance | undefined,
+  accounts: readonly AccountCurrencyDeclaration[] | undefined,
+  ledgerCurrency: string,
+) {
   const currencies = new Map<string, string>();
-  if (!trial) return currencies;
 
   const visit = ({ account, balance, children }: BalanceNode) => {
     if (typeof account === "string" && balance && typeof balance === "object") {
@@ -38,14 +48,28 @@ export function accountBudgetCurrencies(trial: TrialBalance | undefined) {
     }
   };
 
-  for (const root of [
-    trial.assetsHierarchyData,
-    trial.liabilitiesHierarchyData,
-    trial.equityHierarchyData,
-    trial.incomeHierarchyData,
-    trial.expensesHierarchyData,
-  ]) {
-    visit(root);
+  if (trial) {
+    for (const root of [
+      trial.assetsHierarchyData,
+      trial.liabilitiesHierarchyData,
+      trial.equityHierarchyData,
+      trial.incomeHierarchyData,
+      trial.expensesHierarchyData,
+    ]) {
+      visit(root);
+    }
+  }
+
+  for (const { account, currencies: allowed } of accounts ?? []) {
+    if (!allowed?.length) continue;
+    if (!allowed.includes(ledgerCurrency)) {
+      currencies.set(account, allowed[0]);
+    } else {
+      const held = currencies.get(account);
+      if (held !== undefined && !allowed.includes(held)) {
+        currencies.delete(account);
+      }
+    }
   }
   return currencies;
 }

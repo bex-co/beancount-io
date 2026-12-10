@@ -9,6 +9,7 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useMutation, useQuery } from "@apollo/client/react";
+import { CombinedGraphQLErrors } from "@apollo/client/errors";
 import {
   createBrowserHistory,
   createRootRoute,
@@ -268,6 +269,45 @@ describe("AddBudgetDialog", () => {
     await waitFor(() => {
       expect(screen.getByText("Invalid account")).toBeInTheDocument();
     });
+  });
+
+  it.each([
+    [
+      "the budget refusal",
+      "entry 0: Expenses:Travel:Japan is opened for JPY only, so a USD budget would match no spending.",
+      "Expenses:Travel:Japan is opened for JPY only, so a USD budget would match no spending.",
+    ],
+    [
+      "the generic validation message",
+      undefined,
+      "Validation failed. Please review your input and try again.",
+    ],
+  ])("shows %s in the dialog", async (_case, reason, expected) => {
+    const error = new CombinedGraphQLErrors({
+      errors: [
+        {
+          message: "Validation failed for entries",
+          extensions: { code: "VALIDATION_FAILED", field: "entries", reason },
+        },
+      ],
+    });
+    mockUseMutation.mockReturnValue([
+      vi.fn().mockRejectedValue(error),
+      { loading: false },
+    ] as unknown as ReturnType<typeof useMutation>);
+
+    render(<AddBudgetDialog {...defaultProps} />);
+    fireEvent.change(screen.getByTestId("account-combobox"), {
+      target: { value: "Expenses:Travel:Japan" },
+    });
+    fireEvent.change(screen.getByRole("spinbutton", { name: /amount/i }), {
+      target: { value: "2000" },
+    });
+    const submit = screen.getByRole("button", { name: /^add budget$/i });
+    await waitFor(() => expect(submit).toBeEnabled());
+    fireEvent.click(submit);
+    expect(await screen.findByText(expected)).toBeVisible();
+    expect(screen.getByTestId("currency-combobox")).toHaveValue("USD");
   });
 
   it("returns focus to Add Budget after a refused keyboard submission (w4/m42)", async () => {

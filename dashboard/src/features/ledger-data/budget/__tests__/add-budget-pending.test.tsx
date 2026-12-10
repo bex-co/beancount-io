@@ -201,8 +201,8 @@ describe("Add Budget currency defaults", () => {
     cost: null,
     costChildren: null,
   });
-  const accountCurrencies = accountBudgetCurrencies({
-    __typename: "TrialBalanceData",
+  const trialBalance = {
+    __typename: "TrialBalanceData" as const,
     valuationAdjustment: null,
     roundingResidual: null,
     assetsHierarchyData: tree("Assets", [
@@ -223,8 +223,24 @@ describe("Add Budget currency defaults", () => {
           balance: { JPY: "150", EUR: "0.00" },
         },
       ]),
+      { account: "Expenses:Travel:Europe", balance: { GBP: "5", EUR: "10" } },
+      { account: "Expenses:Travel:Refused", balance: { EUR: "3" } },
+      { account: "Expenses:Travel:Allowed", balance: { EUR: "3" } },
+      { account: "Expenses:Travel:Mixed", balance: { JPY: "3" } },
     ]),
-  });
+  };
+  const accountCurrencies = accountBudgetCurrencies(
+    trialBalance,
+    [
+      { account: "Expenses:Travel:Japan", currencies: ["JPY"] },
+      { account: "Expenses:Travel:Europe", currencies: ["EUR", "GBP"] },
+      { account: "Expenses:Travel:Dollars", currencies: ["JPY", "USD"] },
+      { account: "Expenses:Travel:Refused", currencies: ["JPY"] },
+      { account: "Expenses:Travel:Allowed", currencies: ["EUR", "USD"] },
+      { account: "Expenses:Travel:Mixed", currencies: ["EUR", "USD"] },
+    ],
+    "USD",
+  );
   const pick = (value: string) =>
     fireEvent.change(screen.getByLabelText("Account"), { target: { value } });
   const currency = () => screen.getByRole("combobox", { name: /currency/i });
@@ -258,6 +274,19 @@ describe("Add Budget currency defaults", () => {
       }),
     );
     await settle("success");
+  });
+
+  it.each([
+    ["Japan", "JPY"],
+    ["Europe", "EUR"],
+    ["Dollars", "USD"],
+    ["Refused", "JPY"],
+    ["Allowed", "EUR"],
+    ["Mixed", "USD"],
+  ])("starts %s in the currency allowed by its open", (account, expected) => {
+    render(<Harness accountCurrencies={accountCurrencies} />);
+    pick(`Expenses:Travel:${account}`);
+    expect(currency()).toHaveValue(expected);
   });
 
   it.each([

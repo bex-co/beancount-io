@@ -16,6 +16,7 @@ import { usePendingSubmit } from "@/common/hooks/use-pending-submit";
 import { useErrorMessage } from "@/common/lib/errors/error-message";
 import { restoreFocusOnDialogClose } from "@/common/lib/focus/restore-focus-on-dialog-close";
 import { useMutation } from "@apollo/client/react";
+import { CombinedGraphQLErrors } from "@apollo/client/errors";
 import { useLedgerWriteRefresh } from "@/common/hooks/use-apollo-cache";
 import {
   BulkEntriesDocument,
@@ -87,6 +88,23 @@ const createBudgetSchema = (t: (key: string) => string) =>
   });
 
 type FormData = z.infer<ReturnType<typeof createBudgetSchema>>;
+
+/** A budget precheck carries its reason separately from the GraphQL message. */
+function budgetValidationReason(error: unknown): string | null {
+  if (!CombinedGraphQLErrors.is(error)) return null;
+  for (const { extensions } of error.errors) {
+    if (
+      extensions?.code !== "VALIDATION_FAILED" ||
+      typeof extensions.reason !== "string" ||
+      extensions.newLedgerErrors
+    ) {
+      continue;
+    }
+    const reason = extensions.reason.trim().replace(/^entry \d+:\s*/u, "");
+    if (reason) return reason;
+  }
+  return null;
+}
 
 interface AddBudgetDialogProps {
   open: boolean;
@@ -239,7 +257,9 @@ export function AddBudgetDialog({
         );
       }
     } catch (err) {
-      if (!isDraftSessionError(err)) setError(formatError(err));
+      if (!isDraftSessionError(err)) {
+        setError(budgetValidationReason(err) ?? formatError(err));
+      }
     }
   };
 
