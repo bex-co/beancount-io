@@ -20,6 +20,10 @@ function screen(
   const events: string[] = [];
   const sent: { document: string; variables: unknown }[] = [];
   let submit: () => Promise<void> = async () => {};
+  // What the screen handed its unsaved-changes guard, and whether a create
+  // was marked saved by the time it navigated (w23-routine/332).
+  let leavingSaved: { current: boolean } | undefined;
+  let savedAtNavigate: boolean | undefined;
   const created = {
     id: "new",
     name: "new",
@@ -30,6 +34,7 @@ function screen(
     createElement: () => null,
     useMemo: (fn: () => unknown) => fn(),
     useEffect: () => {},
+    useRef: (current: unknown) => ({ current }),
   };
   const exports: { CreateLedgerScreen?: () => void } = {};
   vm.runInNewContext(
@@ -60,7 +65,12 @@ function screen(
         if (id === "expo-router")
           return {
             Stack: { Screen: "Screen" },
-            router: { dismissTo: () => events.push("navigate") },
+            router: {
+              dismissTo: () => {
+                savedAtNavigate = leavingSaved?.current;
+                events.push("navigate");
+              },
+            },
           };
         if (id === "zod") return require("zod");
         if (id === "@hookform/resolvers/zod")
@@ -82,7 +92,16 @@ function screen(
               setValue: () => {},
               getFieldState: () => ({ isDirty: false }),
               trigger: async () => true,
-              watch: () => "new",
+              watch: (field?: string) =>
+                field === undefined
+                  ? {
+                      name: "new",
+                      description: "",
+                      private: true,
+                      template: "STARTER",
+                      currency: "USD",
+                    }
+                  : "new",
               formState: { errors: {}, isSubmitting: false },
             }),
           };
@@ -149,6 +168,15 @@ function screen(
           };
         if (id === "@/common/hooks/use-is-here")
           return { useIsHere: () => () => here };
+        if (id === "@/common/hooks/use-unsaved-changes-guard")
+          return {
+            useUnsavedChangesGuard: (
+              _dirty: boolean,
+              saved: { current: boolean },
+            ) => {
+              leavingSaved = saved;
+            },
+          };
         if (id === "@/common/content-column") return { contentColumn: {} };
         if (id === "@/components/inline-error")
           return { InlineError: () => null };
@@ -170,7 +198,13 @@ function screen(
     },
   );
   exports.CreateLedgerScreen!();
-  return { submit, events, sent };
+  return {
+    submit,
+    events,
+    sent,
+    savedAtNavigate: () => savedAtNavigate,
+    leavingSaved: () => leavingSaved?.current,
+  };
 }
 
 describe("ledger creation directory refresh", () => {
@@ -199,6 +233,26 @@ describe("ledger creation directory refresh", () => {
       "refresh-settled",
       "toast",
     ]);
+  });
+
+  // w23-routine/332: Back asks before a changed New ledger is dropped; the
+  // create's own navigation is not a discard, so it is marked saved first.
+  it("tells the unsaved-changes guard a create is leaving saved before it navigates", async () => {
+    const { submit, events, savedAtNavigate, leavingSaved } = screen(false);
+    expect(leavingSaved()).toBe(false);
+    await submit();
+    expect(events[events.length - 1]).toBe("navigate");
+    expect(savedAtNavigate()).toBe(true);
+  });
+
+  it("keeps asking after a failed create", async () => {
+    const { submit, events, leavingSaved } = screen(false, true, {
+      values: { template: "STARTER", currency: "EUR" },
+      olderServer: true,
+    });
+    await submit();
+    expect(events).toEqual(["form-error:currency"]);
+    expect(leavingSaved()).toBe(false);
   });
 });
 

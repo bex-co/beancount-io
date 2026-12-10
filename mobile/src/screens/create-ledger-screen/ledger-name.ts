@@ -70,6 +70,34 @@ export function generateDefaultLedgerName(existingNames: string[]): string {
   return `${baseName}-${counter}`;
 }
 
+/** The New ledger form's values, as `isCreateLedgerDraftDirty` compares them. */
+export type CreateLedgerDraft = {
+  name: string;
+  description: string;
+  private: boolean;
+  template: string;
+  currency: string;
+};
+
+/**
+ * Whether Back drops something the user changed on New ledger: the name,
+ * description, privacy, template or currency. `start` holds what the form
+ * opened with, the seeded name and the prefilled currency included, so a form
+ * nobody touched still closes without asking once those land (w23-routine/332).
+ */
+export function isCreateLedgerDraftDirty(
+  current: CreateLedgerDraft,
+  start: CreateLedgerDraft,
+): boolean {
+  return (
+    current.name !== start.name ||
+    current.description !== start.description ||
+    current.private !== start.private ||
+    current.template !== start.template ||
+    current.currency !== start.currency
+  );
+}
+
 export type CreateLedgerErrorKind =
   "conflict" | "reserved" | "creating" | "tier" | "description" | "other";
 

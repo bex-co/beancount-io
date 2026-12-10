@@ -1799,7 +1799,8 @@ describe("CreateLedgerScreen live font-scale remeasurement", () => {
             },
             setError() {},
             trigger: () => Promise.resolve(true),
-            watch: (field: string) => state.values[field],
+            watch: (field?: string) =>
+              field === undefined ? { ...state.values } : state.values[field],
             getFieldState: (field: string) => ({
               isDirty: Boolean(state.dirty[field]),
             }),
@@ -1865,6 +1866,9 @@ describe("CreateLedgerScreen live font-scale remeasurement", () => {
       },
       "@/common/hooks/use-toast": { useToast: () => ({ showToast() {} }) },
       "@/common/hooks/use-is-here": { useIsHere: () => () => true },
+      "@/common/hooks/use-unsaved-changes-guard": {
+        useUnsavedChangesGuard() {},
+      },
       "@/common/theme": partial({
         fontSizes: { sm: 13, md: 15, lg: 16 },
         fontWeights: { medium: "500" },
@@ -1901,6 +1905,7 @@ describe("CreateLedgerScreen live font-scale remeasurement", () => {
         LEDGER_DESCRIPTION_MAX: 200,
         classifyCreateLedgerError: () => "generic",
         generateDefaultLedgerName: () => "my-ledger",
+        isCreateLedgerDraftDirty: () => false,
         isNewLedgerName: () => true,
         ledgerNameWithinLimit: () => true,
         ledgerSlugPreview: (raw: string) =>

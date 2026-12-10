@@ -1,5 +1,5 @@
 import { revalidateOnEdit } from "./revalidate-on-edit";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import * as Localization from "expo-localization";
 import {
   ActivityIndicator,
@@ -17,6 +17,7 @@ import { Stack, router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useToast } from "@/common/hooks/use-toast";
 import { useIsHere } from "@/common/hooks/use-is-here";
+import { useUnsavedChangesGuard } from "@/common/hooks/use-unsaved-changes-guard";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -51,6 +52,7 @@ import {
   LEDGER_DESCRIPTION_MAX,
   classifyCreateLedgerError,
   generateDefaultLedgerName,
+  isCreateLedgerDraftDirty,
   isNewLedgerName,
   ledgerNameWithinLimit,
   ledgerSlugPreview,
@@ -70,6 +72,14 @@ type FormValues = {
   private: boolean;
   template: "STARTER" | "SAMPLE";
   currency: string;
+};
+
+const DEFAULT_VALUES: FormValues = {
+  name: "",
+  description: "",
+  private: true,
+  template: "STARTER",
+  currency: SERVER_DEFAULT_CURRENCY,
 };
 
 const getStyles = (theme: ColorTheme) =>
@@ -260,19 +270,25 @@ export function CreateLedgerScreen(): JSX.Element {
     formState: { errors, isSubmitting },
   } = useForm<FormValues>({
     resolver: zodResolver(schema),
-    defaultValues: {
-      name: "",
-      description: "",
-      private: true,
-      template: "STARTER",
-      currency: SERVER_DEFAULT_CURRENCY,
-    },
+    defaultValues: DEFAULT_VALUES,
   });
+
+  // What the form opened with, the seeded name and the prefilled currency
+  // included: Back asks only about what the user changed (w23-routine/332).
+  const start = useRef<FormValues>({ ...DEFAULT_VALUES });
+  // Set as a create lands, before it navigates away: leaving then is not a
+  // discard.
+  const leavingSaved = useRef(false);
+  useUnsavedChangesGuard(
+    isCreateLedgerDraftDirty(watch(), start.current),
+    leavingSaved,
+  );
 
   // Prefill once the saved preference is known; a currency the user typed is
   // never replaced (w3-routine/m62).
   useEffect(() => {
     if (getFieldState("currency").isDirty) return;
+    start.current.currency = prefilledCurrency;
     setValue("currency", prefilledCurrency);
   }, [prefilledCurrency, getFieldState, setValue]);
 
@@ -288,7 +304,8 @@ export function CreateLedgerScreen(): JSX.Element {
   useEffect(() => {
     if (watch("name")) return;
     if (directoryLoading) return;
-    setValue("name", generateDefaultLedgerName(existingNames));
+    start.current.name = generateDefaultLedgerName(existingNames);
+    setValue("name", start.current.name);
     // Only seed once list data arrives and name is still empty.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [directoryLoading, existingNames.join("|")]);
@@ -340,6 +357,7 @@ export function CreateLedgerScreen(): JSX.Element {
         });
         return;
       }
+      leavingSaved.current = true;
       ledgerVar(id);
       // Pop to the tab bar already below this screen instead of stacking
       // another copy of it (w21/242).
