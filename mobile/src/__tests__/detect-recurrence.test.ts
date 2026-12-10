@@ -779,3 +779,59 @@ describe("detectRecurrence primary currency", () => {
     expect(verdict?.primaryCurrency).toBe("USD");
   });
 });
+
+// w23-routine/316: the Sample ledger's paycheck also accrues five hours of
+// vacation, and its row read "-5.00 VACHR" instead of "-$2,550.60": a payday's
+// charges are listed by currency name, and its last one won the tie.
+describe("detectRecurrence primary currency of a payday in two currencies", () => {
+  type Charge = [currency: string, amount: number];
+  const USD: Charge = ["USD", -2550.6];
+  const VACHR: Charge = ["VACHR", -5];
+  /** Biweekly paydays charged `charges(i)`, listed as `mapPayeeSeries` lists them. */
+  const paydays = (
+    start: string,
+    count: number,
+    charges: (index: number) => Charge[],
+  ): SeriesPoint[] =>
+    Array.from({ length: count }, (_, i) => {
+      const date = formatLedgerDay(parseLedgerDay(start)! + 14 * i);
+      return charges(i)
+        .map(([currency, amount]) => ({ date, currency, amount }))
+        .sort((a, b) => a.currency.localeCompare(b.currency));
+    }).flat();
+
+  it("reads the ledger's own currency, however the hours are named", () => {
+    for (const hours of ["VACHR", "AVACHR", "PTO", "HOURS"]) {
+      const series = paydays("2025-06-05", 10, () => [USD, [hours, -5]]);
+      const verdict = detectRecurrence(series, "2025-10-20", "USD");
+      expect([
+        hours,
+        verdict?.cadence,
+        verdict?.primaryCurrency,
+        verdict?.typicalAmountByCurrency.USD,
+        verdict?.isApproximate,
+      ]).toEqual([hours, "biweekly", "USD", -2550.6, false]);
+    }
+  });
+
+  it("follows the latest payday charged in only one of them otherwise", () => {
+    // A EUR ledger: neither is its own. Paydays 3 and 5 each carried one.
+    const series = paydays("2025-06-05", 8, (i) =>
+      i === 2 ? [VACHR] : i === 4 ? [USD] : [USD, VACHR],
+    );
+    expect(detectRecurrence(series, "2025-09-20", "EUR")?.primaryCurrency).toBe(
+      "USD",
+    );
+  });
+
+  it("settles on what the latest paydays are paid in, counted by day", () => {
+    // Paid in yen, then in dollars with vacation hours after a transfer: the
+    // last three charges never agreed, so yen's six won (w21/797).
+    const series = paydays("2025-03-06", 10, (i) =>
+      i < 6 ? [["JPY", -400000]] : [USD, VACHR],
+    );
+    const verdict = detectRecurrence(series, "2025-07-20", "USD");
+    expect(verdict?.primaryCurrency).toBe("USD");
+    expect(verdict?.typicalAmountByCurrency.USD).toBe(-2550.6);
+  });
+});

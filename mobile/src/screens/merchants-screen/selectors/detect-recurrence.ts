@@ -30,8 +30,8 @@ export interface RecurrenceVerdict {
   /** Median amount per currency (signed as in the series). */
   typicalAmountByCurrency: Record<string, number>;
   /**
-   * The currency the bill is usually paid in: the one with the most charges, the
-   * latest charge's on a tie. A single charge abroad (¥980 against a monthly
+   * The currency the bill is usually paid in: the one with the most charges,
+   * the ledger's own on a tie. A single charge abroad (¥980 against a monthly
    * $10.99) is in the amounts above but is not what the bill costs (w21/615).
    */
   primaryCurrency: string;
@@ -632,6 +632,52 @@ function classifyBillCadence(
 }
 
 /**
+ * The currency the bill is paid in now, of those `amountsByCurrency` holds.
+ *
+ * One on each of the latest paydays is what it is paid in now: counted over
+ * the window, rent paid in yen until a move read "¥120,000" months after it
+ * was $2,000 (w21/797). Counted by payday, not by charge, so a paycheck that
+ * also accrues vacation hours, two charges a day, can settle too. One charge
+ * abroad among them is no move, and the most charges decide (w21/615).
+ *
+ * A tie goes to the ledger's own currency, then to the one the latest payday
+ * charged in only one of them was in. The series lists a day's charges by
+ * currency name, so its last charge read the Sample ledger's paycheck as
+ * "-5.00 VACHR" of vacation hours, not "-$2,550.60" (w23-routine/316).
+ */
+function billCurrency(
+  byDay: ReadonlyMap<number, readonly SeriesPoint[]>,
+  eventDays: readonly number[],
+  amountsByCurrency: ReadonlyMap<string, readonly number[]>,
+  operatingCurrency: string | undefined,
+): string {
+  const chargedOn = eventDays.map(
+    (day) => new Set(byDay.get(day)!.map((point) => point.currency.trim())),
+  );
+  const recent = chargedOn.slice(-RECENT_CHARGES);
+  const currencies = [...amountsByCurrency.keys()];
+  const settled = currencies.filter(
+    (currency) =>
+      recent.length === RECENT_CHARGES &&
+      recent.every((charged) => charged.has(currency)),
+  );
+  const candidates = settled.length > 0 ? settled : currencies;
+  const charges = (currency: string) => amountsByCurrency.get(currency)!.length;
+  const most = Math.max(...candidates.map(charges));
+  const tied = candidates.filter((currency) => charges(currency) === most);
+  if (operatingCurrency !== undefined && tied.includes(operatingCurrency)) {
+    return operatingCurrency;
+  }
+  for (const charged of [...chargedOn].reverse()) {
+    const alone = tied.filter((currency) => charged.has(currency));
+    if (alone.length === 1) return alone[0]!;
+  }
+  // Charged together on every payday and none the ledger's own: nothing in
+  // the series tells them apart, and the first charged stays.
+  return tied[0]!;
+}
+
+/**
  * The bill's typical amount per currency, the currency it is paid in now,
  * and whether any of them varies — or null when no charge names a currency
  * or carries a usable amount.
@@ -639,6 +685,7 @@ function classifyBillCadence(
 function typicalBillAmounts(
   byDay: Map<number, SeriesPoint[]>,
   eventDays: readonly number[],
+  operatingCurrency: string | undefined,
 ): {
   typicalAmountByCurrency: Record<string, number>;
   primaryCurrency: string;
@@ -646,16 +693,12 @@ function typicalBillAmounts(
 } | null {
   // In date order, so the latest charges can be told from the old ones.
   const amountsByCurrency = new Map<string, number[]>();
-  const chargeCurrencies: string[] = [];
-  let latestCurrency = "";
   for (const day of eventDays) {
     for (const point of byDay.get(day)!) {
       const currency = point.currency.trim();
       if (!currency) {
         continue;
       }
-      latestCurrency = currency;
-      chargeCurrencies.push(currency);
       const list = amountsByCurrency.get(currency);
       if (list) {
         list.push(point.amount);
@@ -669,31 +712,17 @@ function typicalBillAmounts(
     return null;
   }
 
-  // The currency the latest charges agree on is the one the bill is paid in
-  // now: counted over the window, rent paid in yen until a move read
-  // "¥120,000" months after it was $2,000 (w21/797). One charge abroad among
-  // them is no move, and the most charges decide (w21/615).
-  const recentCurrencies = chargeCurrencies.slice(-RECENT_CHARGES);
-  const settledCurrency =
-    recentCurrencies.length === RECENT_CHARGES &&
-    recentCurrencies.every((currency) => currency === recentCurrencies[0])
-      ? recentCurrencies[0]!
-      : null;
+  const primaryCurrency = billCurrency(
+    byDay,
+    eventDays,
+    amountsByCurrency,
+    operatingCurrency,
+  );
   const typicalAmountByCurrency: Record<string, number> = {};
   // Per currency: the row shows the main one's amount, and yen charges that
   // varied put a "~" before a steady $10.99 (w21/798).
   const approximate = new Set<string>();
-  let primaryCurrency = settledCurrency ?? latestCurrency;
-  let primaryCount = 0;
   for (const [currency, amounts] of amountsByCurrency) {
-    if (
-      settledCurrency === null &&
-      (amounts.length > primaryCount ||
-        (amounts.length === primaryCount && currency === latestCurrency))
-    ) {
-      primaryCurrency = currency;
-      primaryCount = amounts.length;
-    }
     // Steady latest charges are what it costs now: over the whole window the
     // old price held until half the history was at the new one, so a rise
     // read as last year's price, without the "~" (w21/171). A bill that
@@ -776,6 +805,8 @@ function projectBillDue(
 export function detectRecurrence(
   allPoints: readonly SeriesPoint[],
   today: string,
+  /** The ledger's own currency, which a tie for the most charges goes to. */
+  operatingCurrency?: string,
 ): RecurrenceVerdict | null {
   const series = withoutCounterSign(allPoints);
   if (series.length < MIN_EVENT_DATES) {
@@ -805,7 +836,7 @@ export function detectRecurrence(
   }
   const { cadence, semiMonthly } = classified;
 
-  const amounts = typicalBillAmounts(byDay, eventDays);
+  const amounts = typicalBillAmounts(byDay, eventDays, operatingCurrency);
   if (amounts === null) {
     return null;
   }

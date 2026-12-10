@@ -295,7 +295,13 @@ function MerchantDetailBody({
   );
   const today = useToday();
   const overrides = useReactiveVar(merchantRecurringOverridesVar);
-  const { detections, enoughHistory } = usePayeeRecurrence(ledgerId);
+  // Totals in currencies that share a symbol read by code, the ledger's own
+  // keeping it (w21/535); the list's recurrence reads in it too.
+  const { primaryCurrency } = useLedgerReadContext(ledgerId!);
+  const { detections, enoughHistory } = usePayeeRecurrence(
+    ledgerId,
+    primaryCurrency,
+  );
   const [isRefreshing, setIsRefreshing] = useState(false);
   // The row count at which a page came back with nothing new: the list stops
   // there instead of asking again, until it reloads to another length. Replaces
@@ -392,9 +398,6 @@ function MerchantDetailBody({
     });
   }, [metaTable, totalsTable, today]);
 
-  // Totals in currencies that share a symbol read by code, the ledger's own
-  // keeping it (w21/535).
-  const { primaryCurrency } = useLedgerReadContext(ledgerId!);
   const paidTotals = stats?.totalsByCurrency ?? [];
   const scheduledTotals = stats?.scheduledTotalsByCurrency ?? [];
   // What the rows add up to, when legs were priced into another currency.

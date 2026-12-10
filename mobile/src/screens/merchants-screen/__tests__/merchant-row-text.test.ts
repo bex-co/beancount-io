@@ -1,6 +1,12 @@
 import fs from "fs";
 import path from "path";
 import { merchantRowText } from "../merchant-row-text";
+import {
+  detectRecurrence,
+  formatLedgerDay,
+  parseLedgerDay,
+  type SeriesPoint,
+} from "../selectors/detect-recurrence";
 import type { MerchantListItem } from "../selectors/merchant-sections";
 
 /**
@@ -182,6 +188,56 @@ describe("a recurring amount in a ledger whose own dollar is another", () => {
     expect(
       read("merchant-row.tsx").includes(
         "merchantRowText(item,t,locale,today,primaryCurrency)",
+      ),
+    ).toBe(true);
+  });
+});
+
+// w23-routine/316: the Sample ledger's Hooli paycheck, which also accrues five
+// hours of vacation, read "-5.00 VACHR" on its Recurring row.
+describe("a recurring paycheck that also accrues vacation hours", () => {
+  const series: SeriesPoint[] = Array.from({ length: 10 }, (_, i) => {
+    const date = formatLedgerDay(parseLedgerDay("2025-06-05")! + 14 * i);
+    return [
+      { date, currency: "USD", amount: -2550.6 },
+      { date, currency: "VACHR", amount: -5 },
+    ];
+  }).flat();
+
+  it("reads the paycheck in dollars, on screen and to VoiceOver", () => {
+    const detection = detectRecurrence(series, "2025-10-20", "USD");
+    const item = {
+      merchant: {
+        payee: "Hooli",
+        transactionCount: 10,
+        lastDate: "2025-10-09",
+      },
+      resolved: { isRecurring: true, cadence: "biweekly", detection },
+      inRecurringSection: true,
+    } as unknown as MerchantListItem;
+    const text = merchantRowText(item, t, "en", "2025-10-20", "USD");
+    expect(text.trailingAmount).toBe("-$2,550.60");
+    expect(text.accessibilityLabel.includes("-$2,550.60")).toBe(true);
+    expect(text.accessibilityLabel.includes("VACHR")).toBe(false);
+  });
+
+  it("is detected against the ledger's own currency on both screens", () => {
+    const read = (file: string) =>
+      fs
+        .readFileSync(path.join(__dirname, "..", "..", file), "utf8")
+        .replace(/\s+/g, "");
+    for (const screen of [
+      "merchants-screen/merchants-screen.tsx",
+      "merchant-detail-screen/merchant-detail-screen.tsx",
+    ]) {
+      expect([
+        screen,
+        /usePayeeRecurrence\(ledgerId,primaryCurrency,?\)/.test(read(screen)),
+      ]).toEqual([screen, true]);
+    }
+    expect(
+      /detectRecurrence\(series,today,operatingCurrency,?\)/.test(
+        read("merchants-screen/use-payee-recurrence.ts"),
       ),
     ).toBe(true);
   });

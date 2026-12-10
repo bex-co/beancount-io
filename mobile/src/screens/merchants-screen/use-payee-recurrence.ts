@@ -18,8 +18,13 @@ import {
  * directory and merchant detail, keyed by `merchantKey`. One `queryShell` round
  * trip. `today` is the watched day (`useToday`): it moves only at midnight, so
  * Overdue turns on without a remount and cannot flicker within a day (w21/233).
+ * `operatingCurrency` is the ledger's own, which a payday charged in two
+ * currencies reads in (w23-routine/316).
  */
-export function usePayeeRecurrence(ledgerId: string | null | undefined) {
+export function usePayeeRecurrence(
+  ledgerId: string | null | undefined,
+  operatingCurrency: string,
+) {
   const today = useToday();
   const seriesCutoff = useMemo(() => payeeSeriesCutoff(today), [today]);
   const { expenses, income } = useLedgerRootNames();
@@ -52,11 +57,17 @@ export function usePayeeRecurrence(ledgerId: string | null | undefined) {
     // "Not enough history", not "Irregular" (w0/039).
     const enough = new Set<string>();
     for (const [payee, series] of seriesByPayee) {
-      map.set(payee, detectRecurrence(series, today));
+      map.set(payee, detectRecurrence(series, today, operatingCurrency));
       if (hasEnoughHistory(series, today)) enough.add(payee);
     }
     return { detections: map, enoughHistory: enough };
-  }, [query.data?.queryShell?.table, today, expenses, income]);
+  }, [
+    query.data?.queryShell?.table,
+    today,
+    expenses,
+    income,
+    operatingCurrency,
+  ]);
 
   return { ...query, today, detections, enoughHistory, seriesBql };
 }

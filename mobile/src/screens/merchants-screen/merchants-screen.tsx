@@ -192,12 +192,15 @@ function MerchantsDirectory() {
     skip: !ledgerId,
   });
 
+  // The detail header reads its currencies against the same one (w21/719),
+  // and a payday in two currencies reads in it (w23-routine/316).
+  const { primaryCurrency } = useLedgerReadContext(ledgerId!);
   const {
     detections,
     enoughHistory,
     loading: seriesLoading,
     refetch: refetchSeries,
-  } = usePayeeRecurrence(ledgerId);
+  } = usePayeeRecurrence(ledgerId, primaryCurrency);
 
   // Counted to today, as the detail counts (w21/812).
   const { data: countsData, refetch: refetchCounts } = useQueryShellQuery({
@@ -293,8 +296,6 @@ function MerchantsDirectory() {
   // shows the order already applied, so the two deliberately differ.
   const sortLabel = t(merchantsSortButtonLabelKey(sort));
 
-  // The detail header reads its currencies against the same one (w21/719).
-  const { primaryCurrency } = useLedgerReadContext(ledgerId!);
   const renderItem = useCallback(
     ({ item }: { item: MerchantListItem }) => (
       <MerchantRow
