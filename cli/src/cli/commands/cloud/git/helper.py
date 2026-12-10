@@ -23,7 +23,7 @@ import shlex
 import shutil
 import stat
 import sys
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -50,6 +50,9 @@ REVOKE_REMEDY = "Revoke it in the dashboard under Settings → Personal access t
 #: past the two 30-second requests a mint or a logout holds it across, short
 #: of hanging Git for good behind a helper that is stuck (w1/535).
 LOCK_WAIT = 90.0
+#: How long a change waits on that lock before it says so, as bea's other
+#: bounded locks do: a holder's requests can take tens of seconds (w1/537).
+LOCK_NOTICE = 1.0
 
 
 @dataclass
@@ -129,7 +132,7 @@ def lock_path() -> Path:
 
 
 @contextlib.contextmanager
-def state_lock() -> Iterator[None]:
+def state_lock(announce: Callable[[str], None] | None = None) -> Iterator[None]:
     """Hold Git's sign-in still: the read, mint and save of the token, and every other change to its record (w1/535).
 
     Git runs a helper per Git command, so parallel fetches after the token
@@ -148,14 +151,23 @@ def state_lock() -> Iterator[None]:
     file named (`AuthError`): the record could be saved there, so going on
     let parallel helpers each mint a token again (w1/536). A wait past
     `LOCK_WAIT` ends in a `ConflictError`, with nothing changed.
+
+    A wait that lasts `LOCK_NOTICE` says so once, through `announce`:
+    `output.note` by default, which `--json` keeps silent (w1/537).
     """
+    from cli import output
     from cli.errors import AuthError, ConflictError
     from cli.utils import LockBusy, exclusive_lock
 
     lock = lock_path()
+    say = announce or output.note
+
+    def waiting() -> None:
+        say(f"Waiting up to {LOCK_WAIT:g} seconds for another bea to finish with Git's sign-in (it holds {lock}) ...")
+
     with contextlib.ExitStack() as held:
         try:
-            held.enter_context(exclusive_lock(lock, wait=LOCK_WAIT))
+            held.enter_context(exclusive_lock(lock, wait=LOCK_WAIT, notice=waiting, notice_after=LOCK_NOTICE))
         except LockBusy as exc:
             raise ConflictError(
                 f"Timed out after {LOCK_WAIT:g} seconds waiting for another bea to finish with Git's sign-in "

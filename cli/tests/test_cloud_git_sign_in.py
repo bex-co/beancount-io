@@ -1271,7 +1271,9 @@ def test_parallel_git_commands_after_the_token_lapsed_mint_one_token_and_all_get
 
     answers = _race(key_server, tmp_path)
 
-    assert [stderr for _, stderr in answers] == ["", "", ""], answers
+    # A helper kept waiting a second or more says so, as one line Git passes on (w1/537); nothing else.
+    waiting = f"bea: {_waiting()}\n"
+    assert [stderr.replace(waiting, "", 1) for _, stderr in answers] == ["", "", ""], answers
     assert [stdout for stdout, _ in answers] == ["username=bea\npassword=fake-k1\n"] * 3
     assert key_server.minted == ["k1"]
     assert key_server.revoked == ["k0"]
@@ -1371,7 +1373,7 @@ def held_elsewhere(bea_config_dir: Path) -> Iterator[None]:
 _CHANGES = ["get", "erase", "setup", "undo", "logout"]
 
 
-def _change(operation: str, httpx_mock: HTTPXMock) -> object:
+def _change(operation: str, httpx_mock: HTTPXMock, *, json_output: bool = False) -> object:
     """Make one of `_CHANGES` as Git or a person starts it; `get` and `setup` find the token lapsed."""
     if operation == "get":
         return _credential("get", _REQUEST)
@@ -1380,10 +1382,10 @@ def _change(operation: str, httpx_mock: HTTPXMock) -> object:
     if operation == "setup":
         _flags(httpx_mock, selfHost=True)
         _ledgers(httpx_mock, _ledger())
-        return _setup()
+        return _setup(json_output=json_output)
     if operation == "undo":
-        return _setup("--undo")
-    return CliRunner().invoke(app, ["cloud", "logout"])
+        return _setup("--undo", json_output=json_output)
+    return CliRunner().invoke(app, [*(["--json"] if json_output else []), "cloud", "logout"])
 
 
 @pytest.mark.parametrize("operation", _CHANGES)
@@ -1418,6 +1420,125 @@ def test_a_change_that_waits_too_long_for_another_bea_gives_up_having_changed_no
     assert helper.load_state() == stored
     assert git_config.read_text() == configured
     assert (helper.state_path().parent / "credentials.json").read_bytes() == session
+
+
+def _waiting() -> str:
+    """What a change says once it has waited `helper.LOCK_NOTICE` seconds on another bea (w1/537)."""
+    return (
+        f"Waiting up to {helper.LOCK_WAIT:g} seconds for another bea to finish with Git's sign-in "
+        f"(it holds {helper.lock_path()}) ..."
+    )
+
+
+def _timed_out() -> str:
+    return (
+        f"Timed out after {helper.LOCK_WAIT:g} seconds waiting for another bea to finish with Git's sign-in "
+        f"(it holds {helper.lock_path()}). Nothing was changed; retry once it has finished."
+    )
+
+
+@pytest.mark.parametrize("operation", _CHANGES)
+def test_a_change_waiting_on_another_bea_says_so_before_it_gives_up(
+    operation: str, held_elsewhere: None, httpx_mock: HTTPXMock, signed_in: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The repro: logout, setup and Git's helper said nothing for 90 seconds, so `git fetch` looked hung (w1/537)."""
+    monkeypatch.setattr(helper, "LOCK_WAIT", 1.5)
+    monkeypatch.setattr(helper, "LOCK_NOTICE", 0.1)
+    helper.install_helper(_GIT)
+    if operation in {"get", "setup"}:
+        _stored(expires_at=_lapsed())
+    else:
+        _stored()
+
+    result = _change(operation, httpx_mock)
+
+    if operation in {"get", "erase"}:
+        # Git passes each `bea:` line through: the wait, then how it ended, and nothing more.
+        assert (result.exit_code, result.stdout, result.stderr) == (0, "", f"bea: {_waiting()}\nbea: {_timed_out()}\n")
+    else:
+        assert result.exit_code == 4, result.output
+        said = _said(result)
+        assert said.count("Waiting up to") == 1, said
+        assert -1 < said.find(_waiting()) < said.find(_timed_out()), said
+
+
+@pytest.mark.parametrize("operation", ["setup", "undo", "logout"])
+def test_a_json_change_waiting_on_another_bea_keeps_stderr_to_its_one_error_object(
+    operation: str, held_elsewhere: None, httpx_mock: HTTPXMock, signed_in: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(helper, "LOCK_WAIT", 1.5)
+    monkeypatch.setattr(helper, "LOCK_NOTICE", 0.1)
+    helper.install_helper(_GIT)
+    if operation == "setup":
+        _stored(expires_at=_lapsed())
+    else:
+        _stored()
+
+    result = _change(operation, httpx_mock, json_output=True)
+
+    assert (result.exit_code, result.stdout) == (4, ""), result.output
+    error = json.loads(result.stderr)["error"]
+    assert (error["category"], error["message"]) == ("conflict", _timed_out())
+
+
+_HOLD_AWHILE = """
+import sys, time
+from cli.commands.cloud.git import helper
+from cli.utils import exclusive_lock
+
+with exclusive_lock(helper.lock_path()):
+    print("held", flush=True)
+    time.sleep(float(sys.argv[1]))
+"""
+
+
+def test_a_change_that_waited_on_another_bea_goes_on_once_it_has_finished(
+    bea_config_dir: Path, httpx_mock: HTTPXMock, signed_in: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The notice changes nothing else: once the other bea lets go, logout revokes and signs out as before."""
+    monkeypatch.setattr(helper, "LOCK_NOTICE", 0.1)
+    _stored()
+    _revoke(httpx_mock)
+    httpx_mock.add_response(method="POST", url=f"{_API}/api-gateway/v1/logout", json={"success": True})
+    bea_config_dir.mkdir(parents=True, exist_ok=True)
+    holder = subprocess.Popen(
+        [sys.executable, "-c", _HOLD_AWHILE, "0.6"], env=_child_env(), stdout=subprocess.PIPE, text=True
+    )
+    try:
+        assert holder.stdout is not None and holder.stdout.readline() == "held\n"
+        result = CliRunner().invoke(app, ["cloud", "logout"])
+    finally:
+        holder.communicate(timeout=60)
+
+    assert result.exit_code == 0, result.output
+    assert "Logged out" in result.stdout
+    assert _said(result).count(_waiting()) == 1, result.stderr
+    assert [r.method for r in httpx_mock.get_requests()] == ["DELETE", "POST"]
+    state = helper.load_state()
+    assert state is not None and (state.key_id, state.token) == (None, None)
+
+
+def test_a_change_that_finds_gits_sign_in_free_says_nothing_of_waiting(
+    httpx_mock: HTTPXMock, signed_in: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """With no other bea holding it, even a notice due at once is never given."""
+    monkeypatch.setattr(helper, "LOCK_NOTICE", 0)
+    _stored(expires_at=_lapsed())
+    _mint(httpx_mock, key_id="key_2", plaintext="bcio_second")
+    _revoke(httpx_mock, key_id="key_1")
+
+    result = _credential("get", _REQUEST)
+
+    assert (result.exit_code, result.stdout, result.stderr) == (0, "username=bea\npassword=bcio_second\n", "")
+    assert helper.lock_path().exists()
+
+    _revoke(httpx_mock, key_id="key_2")
+    httpx_mock.add_response(method="POST", url=f"{_API}/api-gateway/v1/logout", json={"success": True})
+
+    result = CliRunner().invoke(app, ["cloud", "logout"])
+
+    assert result.exit_code == 0, result.output
+    assert "Waiting" not in result.stderr
 
 
 @pytest.fixture

@@ -3889,11 +3889,15 @@ the password, forgets the stored token so the next `get` mints another.
 
 Minting, `erase`, `setup`, `setup --undo` and `logout` change Git's sign-in one
 at a time, under a lock on `git-credential.json.lock` beside the token, and
-each reads the token again once it holds the lock. A `bea` that waits more
-than 90 seconds for another to finish gives up, changes nothing, and says so:
-the helper on its one stderr line, so Git prompts; `setup`, `--undo` and
-`logout` with exit **4**. A Git command whose token is still valid takes no
-lock.
+each reads the token again once it holds the lock. Another `bea` can hold it
+for tens of seconds, so one that finds it held says so after about a second:
+`Waiting up to 90 seconds for another bea to finish with Git's sign-in (it
+holds PATH) ...` on stderr, which the helper prints as a `bea:` line Git
+shows (JSON mode stays silent, so stderr remains one object). A `bea` that
+waits more than 90 seconds for another to finish gives up, changes nothing,
+and says so: the helper on one more stderr line, so Git prompts; `setup`,
+`--undo` and `logout` with exit **4**. A Git command whose token is still
+valid takes no lock.
 
 On macOS and Linux the lock needs only read access to
 `git-credential.json.lock`, so one left read-only, or a directory in its

@@ -192,9 +192,15 @@ def git_credential(
             _erase(request)
     except Exception as exc:  # noqa: BLE001 - see above: never a traceback into a git command
         from cli.errors import to_bea_error
-        from cli.utils import single_line
 
-        print(f"bea: {single_line(str(to_bea_error(exc)))}", file=sys.stderr)
+        _tell_git(str(to_bea_error(exc)))
+
+
+def _tell_git(message: str) -> None:
+    """One `bea:` line on stderr, which Git shows the person running it as it is."""
+    from cli.utils import single_line
+
+    print(f"bea: {single_line(message)}", file=sys.stderr)
 
 
 def _read_request() -> dict[str, str]:
@@ -237,7 +243,7 @@ def _get(request: dict[str, str]) -> str | None:
 
     from . import helper
 
-    with helper.state_lock():
+    with helper.state_lock(_tell_git):
         # Read again: the helper of another Git command run alongside this one
         # may have minted while this one waited, and Git gets that token rather
         # than a second one bea would keep no record of (w1/535).
@@ -263,7 +269,7 @@ def _erase(request: dict[str, str]) -> None:
 
     if refused() is None:
         return
-    with helper.state_lock():
+    with helper.state_lock(_tell_git):
         # Read again: a token another helper stored meanwhile is not the one Git refused (w1/535).
         if (state := refused()) is not None:
             helper.forget_token(state, revoked=False)

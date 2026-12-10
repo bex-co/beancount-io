@@ -85,7 +85,6 @@ m46–m48 were materialized on 2026-11-14 from `/pm-brainstorm for w1` items 1, 
 ## Inbox
 
 - [539](./539.md) — On a ledger with a `fiscal-year-end`, a budget line's interval warning still lists only the calendar names: `fiscal_quarter` under `"04-05"` is called "unknown", and a `fiscal_yaer` typo under `"06-30"` is never offered `fiscal_year` (A1; routine cli-qa, 2026-12-09; gap in w3-routine/687)
-- [537](./537.md) — `cloud logout`, `cloud git setup [--undo]` and Git's helper wait up to 90 s on another bea's Git sign-in lock without a word, while bea's ledger-write and engine-install locks announce their wait after a second (A1; routine cli-qa, 2026-12-05; gap in w1/535)
 - [241](./blocked/241.md) — Port the CLI off typer's private click so typer 0.29+ can install (A2; follow-up to the 239 stopgap) — **blocked:** its 2026-11-14 promotion (w3-routine/m67) was dropped the same day; owner re-funds the port or drops the note
 
 
