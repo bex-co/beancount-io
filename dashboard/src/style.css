@@ -16,7 +16,18 @@
 @import "./common/components/ledger-layout/ledger-print.css";
 @import "./features/reports/export/statement-print.css";
 
-@custom-variant dark (&:is(.dark *));
+@custom-variant dark {
+  @media not print {
+    &:is(.dark *) {
+      @slot;
+    }
+  }
+  @media print {
+    &:is(.dark *):where(:not(html:has([data-ledger-layout]) *)) {
+      @slot;
+    }
+  }
+}
 
 /* The sidebar as its icon rail: collapsed by the reader, or on a tablet or
    small laptop (768–1279px), where it rests as the rail unless opened over
@@ -96,7 +107,10 @@
   -moz-osx-font-smoothing: grayscale;
 
   --radius: 0.65rem;
+  @apply light-theme-colors;
+}
 
+@utility light-theme-colors {
   /* Light theme — clean white base with the brand green darkened to stay
      readable (#2B7E00: 5.1:1 for white button text and for link text on white).
      Neutrals carry only a whisper of warmth (chroma ≤0.02) so the page reads

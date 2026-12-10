@@ -9,3 +9,5 @@ const initialState: ThemeProviderContextType = {
 
 export const ThemeProviderContext =
   createContext<ThemeProviderContextType>(initialState);
+
+export const LedgerPrintContext = createContext(false);

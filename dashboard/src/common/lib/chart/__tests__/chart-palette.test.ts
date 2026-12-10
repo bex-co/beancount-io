@@ -12,7 +12,7 @@ import {
 const css = readFileSync(resolve(__dirname, "../../../../style.css"), "utf-8");
 const deltaE = differenceCiede2000();
 
-/** The --chart-1..9 declarations of one rule block (`:root` or `.dark`). */
+/** The --chart-1..9 declarations of one rule block (the light palette or `.dark`). */
 function chartTokens(selector: string): string[] {
   const start = css.indexOf(`${selector} {`);
   const block = css.slice(start, css.indexOf("}", start));
@@ -29,7 +29,7 @@ describe("CHART_PALETTE", () => {
   // The ECharts themes are registered before any CSS can be read, so they
   // carry these literals. A retuned token must move the literal with it.
   it.each([
-    ["light", ":root"],
+    ["light", "@utility light-theme-colors"],
     ["dark", ".dark"],
   ] as const)(
     "matches the %s --chart tokens in style.css",

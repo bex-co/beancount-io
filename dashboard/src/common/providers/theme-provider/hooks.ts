@@ -1,5 +1,5 @@
 import { useContext } from "react";
-import { ThemeProviderContext } from "./context.ts";
+import { LedgerPrintContext, ThemeProviderContext } from "./context.ts";
 
 export const useTheme = () => {
   const context = useContext(ThemeProviderContext);
@@ -12,5 +12,6 @@ export const useTheme = () => {
 
 export const useIsDarkTheme = () => {
   const { resolvedTheme } = useTheme();
-  return resolvedTheme === "dark";
+  const printing = useContext(LedgerPrintContext);
+  return !printing && resolvedTheme === "dark";
 };

@@ -18,8 +18,8 @@
 
   /* Reset the print canvas for statements only. In dark mode the app sets
      `color-scheme: dark` and a dark `--background` on html/body, so the page
-     margins printed black around the white statement. Portal-conditioned so
-     non-statement print pages keep the app's own canvas. */
+     margins printed black around the white statement. The statement portal
+     supplies its own print canvas. */
   html:has(body > .statement-print-root),
   body:has(> .statement-print-root) {
     background: #fff !important;

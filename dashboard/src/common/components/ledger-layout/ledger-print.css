@@ -1,4 +1,9 @@
 @media print {
+  html.dark:has([data-ledger-layout]) {
+    @apply light-theme-colors;
+    color-scheme: light;
+  }
+
   /* The screen shell is one viewport tall. Printing needs ordinary document
      flow so the outlet can fragment across paper pages. */
   [data-ledger-layout],

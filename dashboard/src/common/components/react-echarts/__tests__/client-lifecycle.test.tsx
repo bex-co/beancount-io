@@ -3,6 +3,8 @@ import { act, render } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ReactEChartsClient } from "../client";
 import type { EChartsRef } from "../types";
+import { LedgerPrintAppearance } from "@/common/providers/theme-provider/ledger-print-appearance";
+import { ThemeProviderContext } from "@/common/providers/theme-provider/context";
 
 const state = vi.hoisted(() => ({
   calls: [] as string[],
@@ -112,6 +114,44 @@ it("defaults init to the app-dark theme when the app appearance is dark", () => 
   const option = { series: [{ type: "line" as const, data: [1, 2] }] };
   render(<ReactEChartsClient option={option} />);
   expect(state.initThemes).toEqual(["app-dark"]);
+});
+
+it("prints a dark ledger chart in the light theme and restores it after printing", () => {
+  state.isDark = true;
+  const option = { series: [{ type: "line" as const, data: [1, 2] }] };
+  render(
+    <ThemeProviderContext.Provider
+      value={{ theme: "dark", resolvedTheme: "dark", setTheme: vi.fn() }}
+    >
+      <LedgerPrintAppearance>
+        <ReactEChartsClient option={option} lazyUpdate />
+      </LedgerPrintAppearance>
+    </ThemeProviderContext.Provider>,
+  );
+  expect(state.initThemes).toEqual(["app-dark"]);
+
+  act(() => window.dispatchEvent(new Event("beforeprint")));
+  expect(state.initThemes).toEqual(["app-dark", "app-light"]);
+  expect(state.chart.setOption).toHaveBeenLastCalledWith(
+    { ...option, animation: false },
+    { lazyUpdate: false, notMerge: false, silent: false },
+  );
+
+  act(() => window.dispatchEvent(new Event("afterprint")));
+  expect(state.initThemes).toEqual(["app-dark", "app-light", "app-dark"]);
+});
+
+it("keeps an already light ledger chart on its existing instance during print", () => {
+  const option = { series: [{ type: "line" as const, data: [1, 2] }] };
+  render(
+    <LedgerPrintAppearance>
+      <ReactEChartsClient option={option} />
+    </LedgerPrintAppearance>,
+  );
+
+  act(() => window.dispatchEvent(new Event("beforeprint")));
+  act(() => window.dispatchEvent(new Event("afterprint")));
+  expect(state.calls).toEqual(["init", "setOption"]);
 });
 
 it("preserves an explicit caller theme over the app appearance", () => {

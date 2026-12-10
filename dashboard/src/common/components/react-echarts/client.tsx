@@ -1,4 +1,5 @@
 import {
+  useContext,
   useEffect,
   useEffectEvent,
   useRef,
@@ -9,6 +10,7 @@ import { APP_DARK_CHART_THEME, APP_LIGHT_CHART_THEME, init } from "./runtime";
 import type { ECharts } from "echarts/core";
 import type { EChartsOption, LegendComponentOption } from "echarts";
 import { useIsDarkTheme } from "@/common/providers/theme-provider";
+import { LedgerPrintContext } from "@/common/providers/theme-provider/context";
 import { useMediaQuery } from "@/common/hooks/use-media-query";
 import { REDUCED_MOTION_QUERY } from "@/common/lib/motion";
 import type { EChartsProps, EChartsRef } from "./types";
@@ -76,6 +78,7 @@ const ReactEChartsClientInner = forwardRef<EChartsRef, EChartsProps>(
     const chartRef = useRef<HTMLDivElement>(null);
     const chartInstanceRef = useRef<ECharts | null>(null);
     const appliedOptionRef = useRef<EChartsOption | null>(null);
+    const appliedPrintRef = useRef(false);
     const configuredAnimationRef = useRef<ChartAnimation | undefined>(
       undefined,
     );
@@ -91,11 +94,13 @@ const ReactEChartsClientInner = forwardRef<EChartsRef, EChartsProps>(
         onSurfaceClick?.(chart, point),
     );
     const isDark = useIsDarkTheme();
+    const printing = useContext(LedgerPrintContext);
     const reducedMotion = useMediaQuery(REDUCED_MOTION_QUERY);
+    const suppressAnimation = printing || reducedMotion;
     const readReducedMotion = useEffectEvent(() => reducedMotion);
-    // Explicit caller theme wins; otherwise follow the resolved app appearance.
-    const resolvedTheme =
-      theme ?? (isDark ? APP_DARK_CHART_THEME : APP_LIGHT_CHART_THEME);
+    const resolvedTheme = printing
+      ? APP_LIGHT_CHART_THEME
+      : (theme ?? (isDark ? APP_DARK_CHART_THEME : APP_LIGHT_CHART_THEME));
 
     useEffect(() => {
       if (!chartRef.current) return;
@@ -142,7 +147,7 @@ const ReactEChartsClientInner = forwardRef<EChartsRef, EChartsProps>(
       if (!chart) return;
       const configuredAnimation = configuredAnimationRef.current;
       let nextOption = option;
-      if (readReducedMotion()) {
+      if (printing || readReducedMotion()) {
         // ECharts merges omitted options. Remember the configured value so
         // removing our override also restores the library's automatic default.
         configuredAnimationRef.current =
@@ -160,14 +165,16 @@ const ReactEChartsClientInner = forwardRef<EChartsRef, EChartsProps>(
       }
       chart.setOption(nextOption, {
         notMerge,
-        lazyUpdate,
+        lazyUpdate: !printing && lazyUpdate,
         silent,
       });
       const saved = legendSelectionRef.current;
       legendSelectionRef.current = null;
+      const printChanged = appliedPrintRef.current !== printing;
+      appliedPrintRef.current = printing;
       // Theme recreation may restore choices only for the same applied report.
-      // New options keep their own defaults rather than an old chart's state.
-      if (saved?.option === option) {
+      // Printing also rebuilds the option's colors for that report.
+      if (saved && (saved.option === option || printChanged)) {
         const current = chart.getOption() as EChartsOption;
         const legends = Array.isArray(current.legend)
           ? current.legend
@@ -193,7 +200,7 @@ const ReactEChartsClientInner = forwardRef<EChartsRef, EChartsProps>(
         });
       }
       appliedOptionRef.current = option;
-    }, [option, notMerge, lazyUpdate, silent, resolvedTheme]);
+    }, [option, notMerge, lazyUpdate, silent, resolvedTheme, printing]);
 
     useEffect(() => {
       const chart = chartInstanceRef.current;
@@ -201,16 +208,16 @@ const ReactEChartsClientInner = forwardRef<EChartsRef, EChartsProps>(
       const configuredAnimation = configuredAnimationRef.current;
       // For a preference-only change, merge just the motion setting so
       // ECharts keeps live legend choices and the reader's other chart state.
-      if (reducedMotion && configuredAnimation === undefined) {
+      if (suppressAnimation && configuredAnimation === undefined) {
         configuredAnimationRef.current = configuredChartAnimation(chart);
         chart.setOption({ animation: false }, { silent: true });
-      } else if (!reducedMotion && configuredAnimation !== undefined) {
+      } else if (!suppressAnimation && configuredAnimation !== undefined) {
         chart.setOption(withChartAnimation({}, configuredAnimation), {
           silent: true,
         });
         configuredAnimationRef.current = undefined;
       }
-    }, [reducedMotion]);
+    }, [suppressAnimation]);
 
     useEffect(() => {
       if (!chartInstanceRef.current) return;

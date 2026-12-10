@@ -12,7 +12,7 @@ import {
 
 const css = readFileSync(resolve(__dirname, "../../../../style.css"), "utf-8");
 
-/** The --chart-1..9 values of one rule block (`:root` or `.dark`), as hex. */
+/** The --chart-1..9 values of one rule block (the light palette or `.dark`), as hex. */
 function chartTokenHexes(selector: string): string[] {
   const start = css.indexOf(`${selector} {`);
   const block = css.slice(start, css.indexOf("}", start));
@@ -105,7 +105,7 @@ describe("Color Utils", () => {
     });
 
     it.each([
-      [false, ":root"],
+      [false, "@utility light-theme-colors"],
       [true, ".dark"],
     ] as const)(
       "keeps the exact --chart-1..9 colors of style.css (isDark %s)",

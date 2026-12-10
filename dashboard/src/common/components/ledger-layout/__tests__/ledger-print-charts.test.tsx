@@ -11,13 +11,17 @@ vi.mock("@/common/providers/theme-provider", () => ({
 // The file is one `@media print` block of flat rules. Read it as text:
 // jsdom's CSSOM drops `!important` from `position` declarations.
 const printRules = (() => {
+  const style = readFileSync(resolve(process.cwd(), "src/style.css"), "utf8");
+  const lightPalette = /@utility light-theme-colors\s*\{([^{}]*)\}/.exec(style);
   const source = readFileSync(
     resolve(
       process.cwd(),
       "src/common/components/ledger-layout/ledger-print.css",
     ),
     "utf8",
-  ).replace(/\/\*[\s\S]*?\*\//g, "");
+  )
+    .replace("@apply light-theme-colors;", lightPalette?.[1] ?? "")
+    .replace(/\/\*[\s\S]*?\*\//g, "");
   const block = /^\s*@media print\s*\{([\s\S]*)\}\s*$/.exec(source);
   expect(block).not.toBeNull();
   return Array.from(block![1].matchAll(/([^{}]+)\{([^{}]*)\}/g), (rule) => ({
@@ -88,6 +92,18 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+});
+
+it("uses light colors for a dark ledger's print canvas", () => {
+  const page = document.implementation.createHTMLDocument();
+  page.documentElement.className = "dark";
+  page.body.innerHTML = '<main data-ledger-layout=""></main>';
+
+  expect(printed(page.documentElement, "color-scheme")).toBe("light");
+  expect(printed(page.documentElement, "--background")).toBe("oklch(1 0 0)");
+  expect(printed(page.documentElement, "--foreground")).toBe(
+    "oklch(0.21 0.016 130)",
+  );
 });
 
 it("prints a chart fitted to its box instead of at its screen width", () => {

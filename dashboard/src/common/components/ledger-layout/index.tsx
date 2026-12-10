@@ -25,6 +25,7 @@ import { LedgerSearchParamsProvider } from "@/common/providers/ledger-search-par
 import { createLedgerId } from "@/common/lib/utils/encode.ts";
 import { LedgerLayoutBackgroundQueries } from "./ledger-layout-background-queries";
 import { LedgerProvider } from "@/common/providers/ledger-provider";
+import { LedgerPrintAppearance } from "@/common/providers/theme-provider/ledger-print-appearance";
 import { LedgerSidebar } from "./ledger-sidebar";
 import { cn } from "@/common/lib/utils/utils.ts";
 import { LayoutHeader } from "./layout-header";
@@ -206,7 +207,9 @@ export function LedgerLayout() {
                       resetKey={location.pathname}
                       onRetry={() => router.invalidate()}
                     >
-                      <Outlet />
+                      <LedgerPrintAppearance>
+                        <Outlet />
+                      </LedgerPrintAppearance>
                     </ErrorBoundary>
                   )}
                 </div>
