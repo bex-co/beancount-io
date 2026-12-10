@@ -2144,7 +2144,10 @@ gives the postings to write, one per lot
 (`Assets:NewBroker 10 VTI {100.00 USD, 2023-01-10}`), or the total-cost form
 for a split (`20 VTI {{1000.00 USD, 2023-01-10}}`), or two lots whose costs
 sum to the total where it does not divide evenly into the new units (see
-below). Into an account holding
+below). A cost per unit the posting states is kept, with the date, when the
+units at that cost come to what the moved units cost; one that misses it, as
+`30 VTI {33.3333 USD}` misses 1000.00 USD by 0.0010, is replaced by the lot's
+own cost in those forms, and the refusal says by how much it missed. Into an account holding
 none of the commodity yet, the same move gets this refusal rather than
 Beancount's `Failed to categorize posting 2`.
 `add transactions` names such a row at `postings.<i>.cost`. A move that writes

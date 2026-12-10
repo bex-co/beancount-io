@@ -2850,6 +2850,7 @@ class UndatedMove:
     source: Path
     lineno: int
     uneven: tuple[str, ...] = ()  # totals the legs split in two, as `1000.00 USD over 30 VTI` (w1/556)
+    restated: tuple[str, ...] = ()  # stated costs per unit the legs replace, and what they missed by (w1/558)
 
     @property
     def tail(self) -> str:
@@ -2870,17 +2871,23 @@ class UndatedMove:
         legs = ", ".join(shlex.quote(leg) for leg in self.legs)
         if self.uneven:
             whose = "the lot's date" if len(self.lots) == 1 else "the lots' dates"
-            keep = (
-                f"Write it as {len(self.legs)} postings to keep {whose}: {legs}. "
-                f"{' and '.join(self.uneven)} does not divide evenly, so those are lots whose costs sum to the "
-                "total exactly; in the total-cost form, Beancount's 28-digit cost per unit would miss it and the "
-                "transaction would not balance."
-            )
+            keep = f"Write it as {len(self.legs)} postings to keep {whose}: {legs}."
         elif len(self.legs) == 1:
             keep = f"Write the posting with the lot's date to keep it: {legs}."
         else:
             keep = f"Write it as {len(self.legs)} postings, one per lot, to keep their dates: {legs}."
-        return f"{keep} To date the lot {self.date} on purpose, write that date in its cost."
+        why = []
+        if self.restated:
+            why.append(
+                f"{' and '.join(self.restated)}, so the cost per unit as stated would leave the transaction unbalanced."
+            )
+        if self.uneven:
+            why.append(
+                f"{' and '.join(self.uneven)} does not divide evenly, so those are lots whose costs sum to the "
+                "total exactly; in the total-cost form, Beancount's 28-digit cost per unit would miss it and the "
+                "transaction would not balance."
+            )
+        return " ".join([keep, *why, f"To date the lot {self.date} on purpose, write that date in its cost."])
 
 
 class UndatedMoveRejected(CandidateRejected):
@@ -3017,7 +3024,7 @@ def undated_moves(
             ]
             if _recosted(added, lots):
                 continue  # Bought back at another cost: a gain realized, as a sale with a price would.
-            for posting, (keeping, uneven) in zip(added, _dated_legs(added, lots), strict=True):
+            for posting, (keeping, uneven, restated) in zip(added, _dated_legs(added, lots), strict=True):
                 if posting.cost.date is None:
                     moves.append(
                         UndatedMove(
@@ -3030,6 +3037,7 @@ def undated_moves(
                             source,
                             lines + int(posting.meta["lineno"]),
                             tuple(uneven),
+                            tuple(restated),
                         )
                     )
 
@@ -3094,7 +3102,7 @@ def _exponent(number: Decimal) -> int:
     return exponent if isinstance(exponent, int) else 0
 
 
-def _dated_legs(added: list[Any], lots: list[MovedLot]) -> list[tuple[list[str], list[str]]]:
+def _dated_legs(added: list[Any], lots: list[MovedLot]) -> list[tuple[list[str], list[str], list[str]]]:
     """For each posting that adds the moved commodity, the postings that keep the moved lots' costs and dates.
 
     The lots are shared out oldest-first in proportion to what each posting
@@ -3103,16 +3111,19 @@ def _dated_legs(added: list[Any], lots: list[MovedLot]) -> list[tuple[list[str],
     each leg names that total in the total-cost form, or two lots whose
     costs sum to it where it does not divide evenly into the units (w1/556);
     those totals come back beside the legs. A posting that takes one lot and
-    states its own cost keeps that cost, with the lot's date.
+    states its own cost keeps that cost, with the lot's date, unless it is a
+    cost per unit that misses what the moved units cost, as `30 VTI {33.3333
+    USD}` misses 1000.00 USD by 0.0010: then the legs carry the lot's own
+    cost, and what the stated one came to comes back beside them (w1/558).
     """
     moved = sum((lot.units for lot in lots), Decimal(0))
     adding = sum((abs(posting.units.number) for posting in added), Decimal(0))
     if not moved or not adding:
-        return [([], []) for _ in added]
+        return [([], [], []) for _ in added]
     ordered = sorted(lots, key=lambda lot: lot.cost.date or datetime.date.min)
     left = [lot.units for lot in ordered]
     first = 0  # the oldest lot with units left to share out
-    legs: list[tuple[list[str], list[str]]] = []
+    legs: list[tuple[list[str], list[str], list[str]]] = []
     for posting in added:
         units = abs(posting.units.number)
         commodity = posting.units.currency
@@ -3127,12 +3138,23 @@ def _dated_legs(added: list[Any], lots: list[MovedLot]) -> list[tuple[list[str],
                 first += 1
         written: list[str] = []
         uneven: list[str] = []
+        restated: list[str] = []
         given = Decimal(0)
         for at, (taken, lot) in enumerate(pieces):
             share = units - given if at == len(pieces) - 1 else taken * adding / moved
             given += share
             typed = _typed_cost(posting.cost, lot.cost) if len(pieces) == 1 else None
-            cost, total = typed or (lot.cost, None if moved == adding else taken * lot.cost.number)
+            own = lot.cost
+            if typed is not None and typed[1] is None and typed[0].currency == lot.cost.currency:
+                stated, owed = typed[0].number * share, taken * lot.cost.number
+                if stated != owed:
+                    currency = lot.cost.currency
+                    restated.append(
+                        f"{format(share, 'f')} {commodity} at {format(typed[0].number, 'f')} {currency} come to "
+                        f"{format(stated, 'f')} {currency}, not the {format(owed, 'f')} {currency} the moved units cost"
+                    )
+                    own, typed = typed[0]._replace(number=lot.cost.number), None
+            cost, total = typed or (own, None if moved == adding else taken * lot.cost.number)
             signed = -share if posting.units.number < 0 else share
             if total is None:
                 written.append(f"{posting.account} {format(signed, 'f')} {commodity} {_lot_spec(cost)}")
@@ -3141,7 +3163,7 @@ def _dated_legs(added: list[Any], lots: list[MovedLot]) -> list[tuple[list[str],
             if len(split) > 1:
                 uneven.append(f"{format(total, 'f')} {cost.currency} over {format(share, 'f')} {commodity}")
             written.extend(split)
-        legs.append((written, uneven))
+        legs.append((written, uneven, restated))
     return legs
 
 

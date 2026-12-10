@@ -7,12 +7,14 @@ posting in USD to set a tolerance, so a ledger without an
 balance: (-0.0000000000000000000000001 USD)". The refusal stays, and now names
 the posting, why it misses, and two lots on the same date whose costs sum to
 the total. Any other imbalance keeps upstream's words alone. w1/555's remedy
-for a split that leaves its lot's date out gives the same two lots.
+for a split that leaves its lot's date out gives the same two lots, also where
+the split states a cost per unit that misses the total (w1/558).
 """
 
 from __future__ import annotations
 
 import json
+import re
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -150,6 +152,45 @@ def test_a_split_that_leaves_the_lot_date_out_is_told_two_lots_that_write(tmp_pa
     fixed = _add(ledger, "Assets:Brokerage:VTI -10 VTI {}", *TWO_LOTS)
     assert fixed.returncode == 0, fixed.stderr
     assert {cost_date for _, _, cost_date in _lots(ledger)} == {"2025-02-03"}
+
+
+def _suggested(message: str) -> list[str]:
+    """The postings an undated move's refusal says to write."""
+    keep = message.split(" Write ", 1)[1].split(": ", 1)[1].split(". ")[0]
+    return re.findall(r"'([^']*)'", keep)
+
+
+@pytest.mark.parametrize("sold", ["Assets:Brokerage:VTI -10 VTI {}", SOLD])
+def test_an_undated_split_at_a_stated_cost_per_unit_is_told_two_lots_that_write(tmp_path: Path, sold: str) -> None:
+    # w1/555 told this split its own cost per unit with the date, which missed 1000.00 USD by 0.0010.
+    ledger = write_ledger(tmp_path, LEDGER)
+    result = _add(ledger, sold, "Assets:Brokerage:VTI 30 VTI {33.3333 USD}")
+    assert result.returncode == 2, result.stderr
+    message = " ".join(result.stderr.split())
+    assert _suggested(message) == list(TWO_LOTS)
+    assert (
+        "30 VTI at 33.3333 USD come to 999.9990 USD, not the 1000.00 USD the moved units cost, so the cost per unit "
+        "as stated would leave the transaction unbalanced. 1000.00 USD over 30 VTI does not divide evenly,"
+    ) in message
+    assert "{33.3333 USD, 2025-02-03}" not in message
+    assert ledger.read_text() == LEDGER
+
+    fixed = _add(ledger, sold, *_suggested(message))
+    assert fixed.returncode == 0, fixed.stderr
+    assert sorted(_lots(ledger)) == [("1 VTI", "33.43 USD", "2025-02-03"), ("29 VTI", "966.57 USD", "2025-02-03")]
+
+
+def test_an_undated_split_at_a_cost_per_unit_that_balances_keeps_it(tmp_path: Path) -> None:
+    ledger = write_ledger(tmp_path, LEDGER)
+    result = _add(ledger, SOLD, "Assets:Brokerage:VTI 40 VTI {25.00 USD}")
+    assert result.returncode == 2, result.stderr
+    message = " ".join(result.stderr.split())
+    assert _suggested(message) == ["Assets:Brokerage:VTI 40 VTI {25.00 USD, 2025-02-03}"]
+    assert " come to " not in message
+
+    fixed = _add(ledger, SOLD, *_suggested(message))
+    assert fixed.returncode == 0, fixed.stderr
+    assert _lots(ledger) == [("40 VTI", "1000.00 USD", "2025-02-03")]
 
 
 def test_a_bulk_row_and_ask_text_carry_the_two_lots(tmp_path: Path) -> None:
