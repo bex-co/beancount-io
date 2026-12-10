@@ -50,6 +50,73 @@ export type CommitFileRow = {
   previousFilename: string | null;
 };
 
+/** A path as git writes it in C-style quotes, from its opening `"`. */
+const QUOTED_PATH = /^"(?:[^"\\]|\\.)*"/su;
+
+/** Git's single-letter escapes in a quoted path (quote.c's `cq_lookup`). */
+const C_ESCAPES: Record<string, number> = {
+  a: 0x07,
+  b: 0x08,
+  t: 0x09,
+  n: 0x0a,
+  v: 0x0b,
+  f: 0x0c,
+  r: 0x0d,
+  '"': 0x22,
+  "\\": 0x5c,
+};
+
+/**
+ * A path as it is named in the repository. Git writes a path in C-style
+ * quotes when it holds `"`, `\` or a control character, even with
+ * `core.quotePath=false`: `"qa-c\"x.bean"`, `"qa-\nx.bean"`,
+ * `"qa-caf\303\251.bean"`. The escapes and the octal bytes together spell
+ * UTF-8, read here through percent-encoding because Hermes has no `Buffer`;
+ * bytes that do not spell UTF-8 leave the path as git wrote it
+ * (w23-routine/321, after the backend's w31-routine/423).
+ */
+function unquoteGitPath(path: string): string {
+  if (QUOTED_PATH.exec(path)?.[0] !== path) return path;
+  const parts = path
+    .slice(1, -1)
+    .matchAll(/\\([0-7]{3})|\\([abtnvfr"\\])|([^\\]+|\\)/gu);
+  try {
+    return decodeURIComponent(
+      [...parts]
+        .map(([, octal, escaped, plain]) => {
+          if (plain !== undefined) return encodeURIComponent(plain);
+          const byte = octal ? parseInt(octal, 8) : C_ESCAPES[escaped];
+          return `%${byte.toString(16).padStart(2, "0")}`;
+        })
+        .join(""),
+    );
+  } catch {
+    return path;
+  }
+}
+
+/**
+ * The new path of a `diff --git a/<p> b/<p>` header. Git quotes each side on
+ * its own, and an unquoted path never holds a `"`, so the first `"` opens a
+ * quoted side (w23-routine/321).
+ */
+function headerPath(line: string): string {
+  const sides = line.slice("diff --git ".length);
+  const quote = sides.indexOf('"');
+  if (quote !== -1) {
+    const newSide =
+      quote > 0
+        ? sides.slice(quote)
+        : sides.slice((QUOTED_PATH.exec(sides)?.[0].length ?? 0) + 1);
+    return unquoteGitPath(newSide).replace(/^b\//u, "");
+  }
+  // The two halves agree unless the file was renamed, and then `rename to`
+  // names the new path.
+  const rest = sides.slice("a/".length);
+  const half = (rest.length - 3) / 2;
+  return Number.isInteger(half) ? rest.slice(0, half) : rest;
+}
+
 /**
  * What the commit did to each file, read from the diff's extended headers:
  * `new file mode`, `deleted file mode` and a rename's `rename from`/`rename
@@ -68,11 +135,7 @@ function fileHeaders(
   let inHunk = false;
   for (const line of diffLines(diff)) {
     if (line.startsWith("diff --git ")) {
-      // `a/<p> b/<p>`: the two halves agree unless the file was renamed, and
-      // then `rename to` names the new path.
-      const rest = line.slice("diff --git a/".length);
-      const half = (rest.length - 3) / 2;
-      path = Number.isInteger(half) ? rest.slice(0, half) : rest;
+      path = headerPath(line);
       current = { status: "modified", previousFilename: null };
       headers.set(path, current);
       inHunk = false;
@@ -86,10 +149,12 @@ function fileHeaders(
       current.status = "removed";
     } else if (line.startsWith("rename from ")) {
       current.status = "renamed";
-      current.previousFilename = line.slice("rename from ".length);
+      current.previousFilename = unquoteGitPath(
+        line.slice("rename from ".length),
+      );
     } else if (line.startsWith("rename to ")) {
       headers.delete(path);
-      path = line.slice("rename to ".length);
+      path = unquoteGitPath(line.slice("rename to ".length));
       headers.set(path, current);
     }
   }
