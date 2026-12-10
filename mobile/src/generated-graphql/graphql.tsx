@@ -417,6 +417,11 @@ export type QueryShellQueryVariables = Exact<{
 
 export type QueryShellQuery = { queryShell: { table: { rows: Array<Array<unknown>>, types: Array<{ name: string, dtype: string }> } | null } | null };
 
+export type StoreBillingIdentityQueryVariables = Exact<{ [key: string]: never; }>;
+
+
+export type StoreBillingIdentityQuery = { storeBillingIdentity: { appleAppAccountToken: string } };
+
 export type SubscriptionStatusQueryVariables = Exact<{ [key: string]: never; }>;
 
 
@@ -2888,6 +2893,48 @@ export type QueryShellQueryHookResult = ReturnType<typeof useQueryShellQuery>;
 export type QueryShellLazyQueryHookResult = ReturnType<typeof useQueryShellLazyQuery>;
 export type QueryShellSuspenseQueryHookResult = ReturnType<typeof useQueryShellSuspenseQuery>;
 export type QueryShellQueryResult = Apollo.QueryResult<QueryShellQuery, QueryShellQueryVariables>;
+export const StoreBillingIdentityDocument = gql`
+    query StoreBillingIdentity {
+  storeBillingIdentity {
+    appleAppAccountToken
+  }
+}
+    `;
+
+/**
+ * __useStoreBillingIdentityQuery__
+ *
+ * To run a query within a React component, call `useStoreBillingIdentityQuery` and pass it any options that fit your needs.
+ * When your component renders, `useStoreBillingIdentityQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useStoreBillingIdentityQuery({
+ *   variables: {
+ *   },
+ * });
+ */
+export function useStoreBillingIdentityQuery(baseOptions?: Apollo.QueryHookOptions<StoreBillingIdentityQuery, StoreBillingIdentityQueryVariables>) {
+        const options = {...defaultOptions, ...baseOptions}
+        return Apollo.useQuery<StoreBillingIdentityQuery, StoreBillingIdentityQueryVariables>(StoreBillingIdentityDocument, options);
+      }
+export function useStoreBillingIdentityLazyQuery(baseOptions?: Apollo.LazyQueryHookOptions<StoreBillingIdentityQuery, StoreBillingIdentityQueryVariables>) {
+          const options = {...defaultOptions, ...baseOptions}
+          return Apollo.useLazyQuery<StoreBillingIdentityQuery, StoreBillingIdentityQueryVariables>(StoreBillingIdentityDocument, options);
+        }
+// @ts-ignore
+export function useStoreBillingIdentitySuspenseQuery(baseOptions?: Apollo.SuspenseQueryHookOptions<StoreBillingIdentityQuery, StoreBillingIdentityQueryVariables>): Apollo.UseSuspenseQueryResult<StoreBillingIdentityQuery, StoreBillingIdentityQueryVariables>;
+export function useStoreBillingIdentitySuspenseQuery(baseOptions?: Apollo.SkipToken | Apollo.SuspenseQueryHookOptions<StoreBillingIdentityQuery, StoreBillingIdentityQueryVariables>): Apollo.UseSuspenseQueryResult<StoreBillingIdentityQuery | undefined, StoreBillingIdentityQueryVariables>;
+export function useStoreBillingIdentitySuspenseQuery(baseOptions?: Apollo.SkipToken | Apollo.SuspenseQueryHookOptions<StoreBillingIdentityQuery, StoreBillingIdentityQueryVariables>) {
+          const options = baseOptions === Apollo.skipToken ? baseOptions : {...defaultOptions, ...baseOptions}
+          return Apollo.useSuspenseQuery<StoreBillingIdentityQuery, StoreBillingIdentityQueryVariables>(StoreBillingIdentityDocument, options);
+        }
+export type StoreBillingIdentityQueryHookResult = ReturnType<typeof useStoreBillingIdentityQuery>;
+export type StoreBillingIdentityLazyQueryHookResult = ReturnType<typeof useStoreBillingIdentityLazyQuery>;
+export type StoreBillingIdentitySuspenseQueryHookResult = ReturnType<typeof useStoreBillingIdentitySuspenseQuery>;
+export type StoreBillingIdentityQueryResult = Apollo.QueryResult<StoreBillingIdentityQuery, StoreBillingIdentityQueryVariables>;
 export const SubscriptionStatusDocument = gql`
     query SubscriptionStatus {
   userProfile {

@@ -1,0 +1,5 @@
+query StoreBillingIdentity {
+  storeBillingIdentity {
+    appleAppAccountToken
+  }
+}
