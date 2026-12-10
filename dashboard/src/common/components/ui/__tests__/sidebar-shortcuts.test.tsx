@@ -73,6 +73,33 @@ describe("sidebar shortcuts", () => {
     },
   );
 
+  it.each([
+    { platform: "MacIntel", modifier: { metaKey: true } },
+    { platform: "Win32", modifier: { ctrlKey: true } },
+    { platform: "Linux x86_64", modifier: { ctrlKey: true } },
+  ])(
+    "leaves the browser's bookmarks shortcut alone on $platform",
+    ({ platform, modifier }) => {
+      vi.spyOn(navigator, "platform", "get").mockReturnValue(platform);
+      renderSidebar();
+      const search = screen.getByRole("textbox", { name: "Accounts search" });
+      search.focus();
+
+      for (const key of ["B", "И"]) {
+        expect(
+          fireEvent.keyDown(search, {
+            key,
+            code: "KeyB",
+            shiftKey: true,
+            ...modifier,
+          }),
+        ).toBe(true);
+        expect(screen.getByRole("status")).toHaveTextContent("expanded");
+        expect(search).toHaveFocus();
+      }
+    },
+  );
+
   it.each([1440, 700])(
     "leaves a dialog and its focus alone at %ipx",
     (width) => {

@@ -14,6 +14,7 @@ export function isPlatformShortcut(
   if (
     event.defaultPrevented ||
     event.altKey ||
+    event.shiftKey ||
     !matchesShortcutLetter(event, letter)
   ) {
     return false;

@@ -62,6 +62,7 @@ describe("platform shortcuts", () => {
       expect(shortcut(other)).toBe(false);
       expect(shortcut({ ...primary, ...other })).toBe(false);
       expect(shortcut({ ...primary, altKey: true })).toBe(false);
+      expect(shortcut({ ...primary, key: "E", shiftKey: true })).toBe(false);
       expect(shortcut({ ...primary, key: "x" })).toBe(false);
     },
   );
