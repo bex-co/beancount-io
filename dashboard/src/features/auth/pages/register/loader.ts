@@ -1,6 +1,6 @@
 import { redirect } from "@tanstack/react-router";
 import type { RouteBeforeLoader } from "@/common/types/route-loader";
-import { getSafeRedirectPath } from "@/common/lib/auth/auth";
+import { getSafeRedirectPath, getSignInSearch } from "@/common/lib/auth/auth";
 import { fetchDeploymentInfo } from "@/common/lib/deployment-info";
 
 /**
@@ -18,7 +18,7 @@ import { fetchDeploymentInfo } from "@/common/lib/deployment-info";
 export const registerBeforeLoad: RouteBeforeLoader<
   "/auth/sign-up",
   { next?: string }
-> = async ({ context, search }) => {
+> = async ({ context, location, search }) => {
   if (context.userProfile) {
     const next = getSafeRedirectPath(search.next);
     if (next) {
@@ -28,6 +28,9 @@ export const registerBeforeLoad: RouteBeforeLoader<
   }
   const deployment = await fetchDeploymentInfo(context.client);
   if (!deployment.signUpOpen) {
-    throw redirect({ to: "/auth/login", search: { next: search.next } });
+    throw redirect({
+      to: "/auth/login",
+      search: getSignInSearch(location, search.next),
+    });
   }
 };

@@ -1,5 +1,6 @@
 import { redirect } from "@tanstack/react-router";
 import type { RouteLoader } from "@/common/types/route-loader";
+import { getSignInSearch } from "@/common/lib/auth/auth";
 import {
   ListLedgersDocument,
   type ListLedgersQuery,
@@ -9,12 +10,14 @@ import { decodeLedgerId } from "@/common/lib/utils/encode";
 export const welcomeLoader = async ({
   context,
   deps,
+  location,
 }: Parameters<RouteLoader<"/auth/welcome">>[0] & {
   deps: { oauthUid?: string; oauthScope?: string };
 }) => {
   if (!context.userProfile) {
     throw redirect({
       to: "/auth/login",
+      search: getSignInSearch(location),
     });
   }
 

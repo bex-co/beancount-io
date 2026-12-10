@@ -1,17 +1,17 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
+import { getSignInSearch } from "@/common/lib/auth/auth";
 import DeviceAuthPage from "@/features/auth/pages/device-auth-page";
 
 export const Route = createFileRoute("/auth/login/device")({
   component: DeviceAuthPage,
   staticData: { pageOwnsTitle: true },
-  // Deliberately no search params: the page identifies a CLI request only by a
-  // code the person reads off their own terminal, so a link to this route
-  // carries nothing an attacker could get someone to approve.
-  beforeLoad: ({ context }) => {
+  // The reader enters the CLI request code from their own terminal.
+  // Keep the code out of the route's search params.
+  beforeLoad: ({ context, location }) => {
     if (!context.userProfile) {
       throw redirect({
         to: "/auth/login",
-        search: { next: "/auth/login/device" },
+        search: getSignInSearch(location, "/auth/login/device"),
       });
     }
   },

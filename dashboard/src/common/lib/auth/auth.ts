@@ -1,6 +1,7 @@
 import { isAppSession } from "@/common/lib/app-session";
 import { redirect } from "@tanstack/react-router";
 import type { AuthStatus } from "@/common/server-fn/user";
+import { SUPPORTED_LANGUAGES } from "@/i18n/config";
 
 /** Origin used only to resolve a candidate path; never navigated to. */
 const RESOLUTION_BASE = "https://placeholder.invalid";
@@ -127,6 +128,14 @@ export const getSafeReturnPath = (
   location: RequireAuthLocation,
 ): string | undefined => getSafeRedirectPath(location.href);
 
+/** Carry the requested language onto sign-in so its first render uses it. */
+export function getSignInSearch(location: RequireAuthLocation, next?: string) {
+  const search = /^[^?#]*\?([^#]*)/u.exec(location.href)?.[1];
+  const requestedLanguage = new URLSearchParams(search).get("lang");
+  const lang = SUPPORTED_LANGUAGES.find((code) => code === requestedLanguage);
+  return lang ? { next, lang } : { next };
+}
+
 /**
  * Creates a beforeLoad function that checks authentication using the root route context.
  * The root route's beforeLoad fetches userProfile once and passes it down via context,
@@ -177,9 +186,7 @@ export const requireAuth = (fallbackPath?: string) => {
       const requested = getSafeReturnPath(location);
       throw redirect({
         to: "/auth/login",
-        search: {
-          next: requested ?? fallbackPath,
-        },
+        search: getSignInSearch(location, requested ?? fallbackPath),
       });
     }
   };

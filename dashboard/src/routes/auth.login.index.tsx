@@ -2,11 +2,13 @@ import { createFileRoute } from "@tanstack/react-router";
 import LoginPage from "@/features/auth/pages/login-page";
 import { z } from "zod";
 import { searchEnum, searchString } from "@/common/lib/search-params/tolerant";
+import { globalPreferencesSearchSchema } from "@/common/lib/search-params/global-preferences";
 import { loginBeforeLoad } from "@/features/auth/pages/login-page/loader";
 import { oidcErrorSearch } from "@/features/auth/lib/oidc-error";
 
 const loginSearchSchema = z.object({
   next: searchString(),
+  lang: globalPreferencesSearchSchema.shape.lang,
   reason: searchEnum(["expired"]),
   oidcError: oidcErrorSearch(),
   recovery: z

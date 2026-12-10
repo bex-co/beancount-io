@@ -28,8 +28,11 @@ function clientSaying(signUpOpen: boolean) {
 
 async function run(
   client: { query: ReturnType<typeof vi.fn> },
-  options: { signedIn?: boolean; next?: string } = {},
+  options: { signedIn?: boolean; next?: string; lang?: string } = {},
 ): Promise<Redirect | null> {
+  const params = new URLSearchParams();
+  if (options.next) params.set("next", options.next);
+  if (options.lang) params.set("lang", options.lang);
   try {
     await registerBeforeLoad({
       context: {
@@ -37,6 +40,7 @@ async function run(
         userProfile: options.signedIn ? { id: "u" } : null,
       } as unknown as RouterContext,
       search: { next: options.next },
+      location: { href: "/auth/sign-up?" + params.toString() },
     } as Input);
     return null;
   } catch (thrown) {
@@ -56,6 +60,17 @@ describe("sign-up beforeLoad and the deployment", () => {
     expect(redirect).toMatchObject({
       to: "/auth/login",
       search: { next: "/dashboard" },
+    });
+  });
+
+  it("carries the requested language alongside the existing destination", async () => {
+    const redirect = await run(clientSaying(false), {
+      next: "/ledger?lang=de",
+      lang: "fa",
+    });
+    expect(redirect).toMatchObject({
+      to: "/auth/login",
+      search: { next: "/ledger?lang=de", lang: "fa" },
     });
   });
 

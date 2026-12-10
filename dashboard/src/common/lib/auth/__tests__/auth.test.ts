@@ -1,5 +1,7 @@
 import { redirect } from "@tanstack/react-router";
+import { CombinedGraphQLErrors } from "@apollo/client/errors";
 import { describe, expect, it, vi } from "vitest";
+import { rethrowEntityRouteError } from "@/common/lib/errors/entity-route-error";
 
 vi.mock("@tanstack/react-router", () => ({
   redirect: vi.fn((input: unknown) => {
@@ -111,7 +113,7 @@ describe("requireAuth", () => {
     ).toThrow("REDIRECT");
     expect(redirect).toHaveBeenCalledWith({
       to: "/auth/login",
-      search: { next: "/settings/api-keys?lang=en" },
+      search: { next: "/settings/api-keys?lang=en", lang: "en" },
     });
   });
 
@@ -159,7 +161,7 @@ describe("requireAuth", () => {
     ).toThrow("REDIRECT");
     expect(redirect).toHaveBeenCalledWith({
       to: "/auth/login",
-      search: { next: "/settings/api-keys?lang=en#ssh-keys" },
+      search: { next: "/settings/api-keys?lang=en#ssh-keys", lang: "en" },
     });
   });
 
@@ -208,6 +210,42 @@ describe("requireAuth", () => {
     expect(redirect).toHaveBeenCalledWith({
       to: "/auth/login",
       search: { next: "/ledger" },
+    });
+  });
+});
+
+describe.each([
+  [
+    "requireAuth",
+    (href: string) =>
+      requireAuth()({ context: { userProfile: null }, location: { href } }),
+  ],
+  [
+    "entity route",
+    (href: string) =>
+      rethrowEntityRouteError(
+        new CombinedGraphQLErrors({
+          errors: [
+            {
+              message: "Sign in required",
+              extensions: { code: "UNAUTHENTICATED" },
+            },
+          ],
+        }),
+        { href },
+      ),
+  ],
+] as const)("%s sign-in language", (_name, run) => {
+  it.each([
+    { href: "/ledger-gallery?lang=ja", lang: "ja" },
+    { href: "/ledger-gallery?lang=zz" },
+    { href: "/ledger-gallery" },
+    { href: "/ledger-gallery#example?lang=ja" },
+  ])("reads a supported language from the query in $href", ({ href, lang }) => {
+    expect(() => run(href)).toThrow("REDIRECT");
+    expect(vi.mocked(redirect).mock.lastCall?.[0]).toStrictEqual({
+      to: "/auth/login",
+      search: lang ? { next: href, lang } : { next: href },
     });
   });
 });

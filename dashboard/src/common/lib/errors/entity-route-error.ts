@@ -1,6 +1,6 @@
 import { CombinedGraphQLErrors } from "@apollo/client/errors";
 import { notFound, redirect } from "@tanstack/react-router";
-import { getSafeReturnPath } from "@/common/lib/auth/auth";
+import { getSafeReturnPath, getSignInSearch } from "@/common/lib/auth/auth";
 
 /** Classify entity lookup failures before SSR can serialize away error codes. */
 export function rethrowEntityRouteError(
@@ -12,7 +12,7 @@ export function rethrowEntityRouteError(
     if (codes.includes("UNAUTHENTICATED")) {
       throw redirect({
         to: "/auth/login",
-        search: { next: getSafeReturnPath(location) },
+        search: getSignInSearch(location, getSafeReturnPath(location)),
       });
     }
     if (
