@@ -63,7 +63,7 @@ describe("locateRepeatedOpenCloseErrors", () => {
     ]);
   });
 
-  it("leaves an error already on stock's copy, and every other error", () => {
+  it("points to the first open while keeping the existing error locations", () => {
     const files = {
       "main.bean": 'include "dup.bean"\n2026-01-01 open Assets:Dup\n',
       "dup.bean": "; one\n; two\n2026-01-01 open Assets:Dup\n",
@@ -72,9 +72,13 @@ describe("locateRepeatedOpenCloseErrors", () => {
       engineError(OPEN, "dup.bean", 3),
       engineError("Account Assets:Other was never opened", "main.bean", 2),
     ];
-    expect(locateRepeatedOpenCloseErrors(errors, files, "main.bean")).toEqual(
-      errors,
-    );
+    expect(locateRepeatedOpenCloseErrors(errors, files, "main.bean")).toEqual([
+      {
+        ...errors[0],
+        hint: 'Delete the duplicate open for Assets:Dup. The first is on line 2 of "main.bean".',
+      },
+      errors[1],
+    ]);
   });
 
   it("keeps the first of three copies by line, whatever its file", () => {
@@ -125,9 +129,12 @@ describe("locateRepeatedOpenCloseErrors", () => {
       "dup.bean": "2026-03-01 open Assets:Dup\n",
     };
     const errors = [engineError(OPEN, "dup.bean", 1)];
-    expect(locateRepeatedOpenCloseErrors(errors, files, "main.bean")).toEqual(
-      errors,
-    );
+    expect(locateRepeatedOpenCloseErrors(errors, files, "main.bean")).toEqual([
+      {
+        ...errors[0],
+        hint: 'Delete the duplicate open for Assets:Dup. The first is on line 4 of "main.bean".',
+      },
+    ]);
   });
 
   it("leaves errors it cannot pair with the written copies", () => {

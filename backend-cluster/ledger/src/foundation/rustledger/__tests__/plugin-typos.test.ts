@@ -12,10 +12,12 @@ describe("refusedPlugin", () => {
     });
   });
 
-  it("offers no suggestion for a name near nothing", () => {
+  it("offers removal and supported examples for a name near nothing", () => {
     expect(refusedPlugin("beancount.plugins.zzzzzzzzzzzz")).toEqual({
       message: unknown("beancount.plugins.zzzzzzzzzzzz"),
-      hint: null,
+      hint: expect.stringMatching(
+        /Remove.*zzzzzzzzzzzz.*beancount\.plugins\.auto_accounts/u,
+      ),
     });
   });
 
@@ -28,7 +30,9 @@ describe("refusedPlugin", () => {
     });
     expect(refusedPlugin("qa_nonexistent_plugin")).toEqual({
       message: unknown("qa_nonexistent_plugin"),
-      hint: null,
+      hint: expect.stringContaining(
+        'Remove the plugin line for "qa_nonexistent_plugin"',
+      ),
     });
   });
 
@@ -103,7 +107,7 @@ describe("refusedPlugin", () => {
     ]) {
       expect(refusedPlugin(name)).toEqual({
         message: unknown(name),
-        hint: null,
+        hint: expect.stringContaining(`Remove the plugin line for "${name}"`),
       });
     }
   });

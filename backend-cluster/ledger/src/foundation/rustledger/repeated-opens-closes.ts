@@ -84,6 +84,7 @@ export function locateRepeatedOpenCloseErrors(
   });
 
   const moved = new Map<BeancountError, Copy>();
+  const hints = new Map<BeancountError, string>();
   for (const [key, raised] of flagged) {
     const written = (copies.get(key) ?? []).sort(
       (a, b) =>
@@ -100,14 +101,32 @@ export function locateRepeatedOpenCloseErrors(
     if (at.includes(-1) || new Set(at).size !== at.length) continue;
     const kept = written.findIndex((_, copy) => !at.includes(copy));
     const first = at.indexOf(0);
-    if (first === -1 || written[kept]!.date !== written[0]!.date) continue;
-    moved.set(raised[first]!, written[kept]!);
+    const original = written[0]!;
+    if (first !== -1) {
+      if (written[kept]!.date !== original.date) continue;
+      moved.set(raised[first]!, written[kept]!);
+    }
+    if (key.startsWith("open\u0000")) {
+      const account = key.slice("open\u0000".length);
+      for (const error of raised) {
+        if (error.code === "E1002" && error.hint == null) {
+          hints.set(
+            error,
+            `Delete the duplicate open for ${account}. The first is on line ${original.line} of "${original.file}".`,
+          );
+        }
+      }
+    }
   }
-  if (moved.size === 0) return [...errors];
+  if (moved.size === 0 && hints.size === 0) return [...errors];
   return errors.map((error) => {
     const to = moved.get(error);
-    return to === undefined
-      ? error
-      : { ...error, file: to.file, line: to.line };
+    const hint = hints.get(error);
+    if (to === undefined && hint === undefined) return error;
+    return {
+      ...error,
+      ...(to === undefined ? {} : { file: to.file, line: to.line }),
+      hint: hint ?? error.hint,
+    };
   });
 }

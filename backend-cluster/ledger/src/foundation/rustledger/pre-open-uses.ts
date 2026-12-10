@@ -10,6 +10,12 @@ const UNOPENED = [
   /^Pad target account (\S+) was never opened$/u,
 ];
 
+export function unopenedAccountOf(message: string): string | undefined {
+  return UNOPENED.map((pattern) => pattern.exec(message)?.[1]).find(
+    (match) => match !== undefined,
+  );
+}
+
 /**
  * The engine says a posting dated before its account's `open` used an account
  * "used on D but not opened until O", but only for a posting with an amount.
@@ -39,9 +45,7 @@ export function reportPreOpenUses(
     if (error.code !== "E1001" || error.file === null || error.line === null) {
       return error;
     }
-    const account = UNOPENED.map(
-      (pattern) => pattern.exec(error.message)?.[1],
-    ).find((match) => match !== undefined);
+    const account = unopenedAccountOf(error.message);
     const opened = account === undefined ? undefined : openedOn.get(account);
     // The engine's `YYYY-MM-DD`, however the line spells it (w31-routine/107).
     const used = sourceDateOf(index.at(error.file, error.line)?.text ?? "");

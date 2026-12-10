@@ -85,6 +85,11 @@ export function reportUrlIncludes(
           message: include.url
             ? urlIncludeMessage(include.target, origins)
             : `Included file not found: ${include.target}`,
+          hint:
+            error.hint ??
+            (include.url
+              ? null
+              : `Create "${include.target}", or remove the include line.`),
           file: include.file,
           line: include.line,
         };
@@ -173,8 +178,17 @@ export function locateIncludeAndPluginErrors(
       const line = pluginLines.get(plugin[1]!);
       place = line === undefined ? null : { file: entryPoint, line };
     }
-    return place === null
-      ? error
-      : { ...error, file: place.file, line: place.line, column: 1 };
+    if (place === null) return error;
+    return {
+      ...error,
+      file: place.file,
+      line: place.line,
+      column: 1,
+      hint:
+        error.hint ??
+        (glob && error.code === "LOAD"
+          ? `Add a file matching "${glob[1]}", or remove the include line.`
+          : null),
+    };
   });
 }

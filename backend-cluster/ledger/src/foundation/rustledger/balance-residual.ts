@@ -8,9 +8,9 @@ import BigNumber from "bignumber.js";
  * plugin made carries a note on the next line.
  */
 const ENGINE_FAILED =
-  /^(Balance failed for \S+: expected (-?[\d.]+) (\S+), got (-?[\d.]+) (\S+))(?=\n|$)/;
+  /^(Balance failed for (\S+): expected (-?[\d.]+) (\S+), got (-?[\d.]+) (\S+))(?=\n|$)/;
 const ENGINE_TOLERANCE =
-  /^(Balance exceeds explicit tolerance for \S+: expected (-?[\d.]+) (\S+) ~ [\d.]+, got (-?[\d.]+) (\S+))(?: \(difference: [^)\n]*\))?(?=\n|$)/;
+  /^(Balance exceeds explicit tolerance for (\S+): expected (-?[\d.]+) (\S+) ~ [\d.]+, got (-?[\d.]+) (\S+))(?: \(difference: [^)\n]*\))?(?=\n|$)/;
 
 /** `got − expected`, exactly, at the finer of the two written scales. */
 export function subtractDecimal(got: string, expected: string): string {
@@ -34,6 +34,35 @@ export function stockResidual(got: string, expected: string): string {
   return `${diff.replace(/^-/, "")} ${new BigNumber(diff).isGreaterThan(0) ? "too much" : "too little"}`;
 }
 
+/** WASM exposes the amounts in these two codes' diagnostic text only. */
+function failedBalance(message: string, code: string | null | undefined) {
+  const pattern =
+    code === "E2001"
+      ? ENGINE_FAILED
+      : code === "E2002"
+        ? ENGINE_TOLERANCE
+        : undefined;
+  const match = pattern?.exec(message);
+  if (!match) return undefined;
+  const [whole, head, account, expected, currency, got, gotCurrency] = match;
+  if (gotCurrency !== currency) return undefined;
+  return { whole, head, account, expected, currency, got };
+}
+
+export function balanceFailureHint(
+  message: string,
+  code: string | null,
+  date: string | undefined,
+): string | undefined {
+  const balance = failedBalance(message, code);
+  if (!balance) return undefined;
+  const { account, got, expected, currency } = balance;
+  const diff = subtractDecimal(got, expected);
+  const direction = diff.startsWith("-") ? "less" : "more";
+  const day = date ?? "the assertion date";
+  return `${account} has ${diff.replace(/^-/, "")} ${currency} ${direction} than asserted at the start of ${day}. Correct the assertion or add missing transactions before ${day}. For a statement closing balance, use the day after the statement ends.`;
+}
+
 /**
  * A failed balance assertion's message with its residual, as stock's ends:
  * `Balance failed for Assets:Cash: expected 50.00 USD, got 49.75 USD (0.25
@@ -52,15 +81,8 @@ export function withStockResidual(
   message: string,
   code: string | null | undefined,
 ): string {
-  const pattern =
-    code === "E2001"
-      ? ENGINE_FAILED
-      : code === "E2002"
-        ? ENGINE_TOLERANCE
-        : undefined;
-  const match = pattern?.exec(message);
-  if (!match) return message;
-  const [whole, head, expected, currency, got, gotCurrency] = match;
-  if (gotCurrency !== currency) return message;
+  const balance = failedBalance(message, code);
+  if (!balance) return message;
+  const { whole, head, got, expected } = balance;
   return `${head} (${stockResidual(got, expected)})${message.slice(whole.length)}`;
 }

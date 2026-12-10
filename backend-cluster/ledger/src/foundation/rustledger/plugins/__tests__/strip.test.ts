@@ -175,7 +175,7 @@ describe("stripUnavailablePlugins", () => {
         line: 1,
         message:
           'Unknown plugin "beancount.plugins.rename_accounts": Beancount.io can\'t run this plugin',
-        hint: null,
+        hint: expect.stringContaining("Remove the plugin line"),
       },
       {
         code: "E8005",
@@ -191,7 +191,7 @@ describe("stripUnavailablePlugins", () => {
         line: 3,
         message:
           'Unknown plugin "beancount.plugins.tag_pending": Beancount.io can\'t run this plugin',
-        hint: null,
+        hint: expect.stringContaining("Remove the plugin line"),
       },
       {
         code: "E8005",
@@ -199,7 +199,7 @@ describe("stripUnavailablePlugins", () => {
         line: 6,
         message:
           'Unknown plugin "my_plugins.rules": Beancount.io can\'t run this plugin',
-        hint: null,
+        hint: expect.stringContaining("Remove the plugin line"),
       },
       {
         code: "E8005",
@@ -207,7 +207,7 @@ describe("stripUnavailablePlugins", () => {
         line: 7,
         message:
           'Unknown plugin "effective_date": Beancount.io can\'t run this plugin',
-        hint: null,
+        hint: expect.stringContaining("Remove the plugin line"),
       },
       // w31-routine/173: a dotted path no longer runs the engine's plugin of its last
       // segment.
@@ -217,7 +217,7 @@ describe("stripUnavailablePlugins", () => {
         line: 8,
         message:
           'Unknown plugin "foo.rename_accounts": Beancount.io can\'t run this plugin',
-        hint: null,
+        hint: expect.stringContaining("Remove the plugin line"),
       },
     ]);
   });

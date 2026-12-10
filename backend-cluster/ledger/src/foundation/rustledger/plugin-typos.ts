@@ -57,13 +57,13 @@ function distance(left: string, right: string): number {
  * dotted path, so `foo.rename_accounts` renamed accounts and a third-party
  * `beancount_reds_plugins.effective_date.effective_date` ran the engine's own
  * `effective_date` (w31-routine/173). Each such name is refused here, with the
- * shipped module nearest it as the hint (w21/902, w1/208). `unrealized`,
+ * shipped module nearest it when one is close (w21/902, w1/208). `unrealized`,
  * which Beancount 3 removed, keeps its own message (w5/1186). `fava.plugins.*`
  * is the TypeScript plugin layer's to run or refuse.
  */
 export function refusedPlugin(
   name: string,
-): { message: string; hint: string | null } | null {
+): { message: string; hint: string } | null {
   if (name.startsWith(FAVA_PREFIX)) return null;
   if (KNOWN_PLUGINS.includes(name)) return null;
   // A bare name is compared as the `beancount.plugins.` name it stands for.
@@ -82,6 +82,6 @@ export function refusedPlugin(
     hint:
       nearest !== undefined && nearest[1] <= 2
         ? `Did you mean "${nearest[0]}"?`
-        : null,
+        : `Remove the plugin line for "${name}", or use a supported plugin such as "beancount.plugins.auto_accounts", "beancount.plugins.implicit_prices", or "beancount.plugins.leafonly".`,
   };
 }

@@ -3419,7 +3419,7 @@ async function verifyDottedPluginPathsRefused(): Promise<void> {
         checked.errors[0]!.line === 1 &&
         checked.errors[0]!.message ===
           `Unknown plugin "${name}": Beancount.io can't run this plugin` &&
-        (checked.errors[0]!.hint ?? null) === null,
+        checked.errors[0]!.hint?.includes(`Remove the plugin line for "${name}"`) === true,
       `plugin "${name}" reads unknown on its line (got ${JSON.stringify(checked.errors.map((e) => [e.line, e.message]))})`,
     );
     assert(
@@ -6051,7 +6051,90 @@ async function verifyPoisonedWorkerRecovery(): Promise<void> {
   }
 }
 
+async function verifyValidationHints(): Promise<void> {
+  const files = {
+    "main.bean": [
+      'include "./prices.bean"',
+      'include "accounts.bean"',
+      'plugin "qa_nonexistent_plugin"',
+      'plugin "auto_acounts"',
+      "2026-12-01 open Assets:Dup USD",
+      "2026-12-02 close Assets:Closed",
+      '2026-12-03 * "unbalanced"',
+      "  Assets:Dup                 10.00 USD",
+      "  Equity:Opening-Balances     -9.00 USD",
+      '2026-12-03 * "unopened"',
+      "  Assets:Unknown               5.00 USD",
+      "  Equity:Opening-Balances     -5.00 USD",
+      '2026-12-04 * "closed"',
+      "  Assets:Closed                3.00 USD",
+      "  Equity:Opening-Balances     -3.00 USD",
+      '2026-11-30 * "before open"',
+      "  Assets:Late                  2.00 USD",
+      "  Equity:Opening-Balances     -2.00 USD",
+      "2026-12-05 balance Assets:Dup 99.00 USD",
+      "2026-12-06 invalid",
+      "2026-12-07 balance Assets:Dup 9.995 ~ 0.001 USD",
+      '2026-12-07 * "two residual currencies"',
+      "  Assets:Dup                   1.00 USD",
+      "  Equity:Opening-Balances     -2.00 EUR",
+      'include "missing/*.bean"',
+      "2026-12-08 close Assets:Closed",
+    ].join("\n"),
+    "accounts.bean": [
+      "2026-12-01 open Assets:Dup USD",
+      "2026-12-01 open Assets:Closed USD",
+      "2026-12-01 open Assets:Late USD",
+      "2026-11-01 open Equity:Opening-Balances",
+    ].join("\n"),
+  };
+  const { errors } = await parseLedgerFiles(files, "main.bean");
+  const cases: Array<[string, number, string[]]> = [
+    ["LOAD", 1, ["Create", "./prices.bean", "remove"]],
+    ["E8005", 3, ["Remove", "qa_nonexistent_plugin", "beancount.plugins."]],
+    ["E8005", 4, ['Did you mean "beancount.plugins.auto_accounts"?']],
+    ["E1002", 5, ["Assets:Dup", "accounts.bean", "line 1", "Delete"]],
+    ["E3001", 7, ["Add a posting of -1.00 USD"]],
+    ["E1001", 10, ["2026-12-03 open Assets:Unknown"]],
+    [
+      "E1003",
+      13,
+      ["Assets:Closed", "2026-12-02", "open account", "after 2026-12-04"],
+    ],
+    ["E1001", 16, ["Assets:Late", "2026-12-01", "open account", "2026-11-30"]],
+    ["E2001", 19, ["Assets:Dup", "89.00 USD", "2026-12-05", "start"]],
+    ["P0012", 20, ["Beancount cannot read this token, so it drops the whole entry"]],
+    ["E2002", 21, ["0.005 USD more", "2026-12-07"]],
+    ["E3001", 22, ["Add a posting of 2.00 EUR"]],
+    ["E3001", 22, ["Add a posting of -1.00 USD"]],
+    ["LOAD", 25, ['Add a file matching "missing/*.bean"']],
+  ];
+  deepStrictEqual(
+    cases.flatMap(([code, line, fragments]) => {
+      const onLine = errors.filter(
+        (error) =>
+          error.code === code && error.file === "main.bean" && error.line === line,
+      );
+      return onLine.some((error) =>
+        fragments.every((fragment) => error.hint?.includes(fragment)),
+      )
+        ? []
+        : [{ code, line, hints: onLine.map((error) => error.hint), fragments }];
+    }),
+    [],
+    "validation hints name the concrete fix and keep the plugin typo and parse advice",
+  );
+  const repeatedClose = errors.find(
+    (error) => error.code === "E1003" && error.line === 26,
+  );
+  assert(
+    repeatedClose?.hint === null,
+    "a repeated close does not receive advice for a posting to a closed account",
+  );
+}
+
 async function main(): Promise<void> {
+  await verifyValidationHints();
   const version = await getRustledgerVersion();
   assert(
     typeof version === "string" && version.length > 0,
@@ -12373,7 +12456,7 @@ async function main(): Promise<void> {
   // with the document checks, so a typo silently turned the plugin off.
   for (const [name, hint] of [
     ["noduplicate", 'Did you mean "beancount.plugins.noduplicates"?'],
-    ["qa_nonexistent_plugin", null],
+    ["qa_nonexistent_plugin", 'Remove the plugin line for "qa_nonexistent_plugin"'],
   ] as const) {
     const pluginFiles: FileMap = {
       "main.bean": `plugin "${name}"\n2026-01-01 open Assets:Cash USD\n`,
@@ -12396,8 +12479,8 @@ async function main(): Promise<void> {
     assert(
       checked.valid === false &&
         reported?.line === 1 &&
-        (reported?.hint ?? null) === hint,
-      `plugin "${name}" is reported unknown at its line${hint ? " with the nearest shipped module" : ""}`,
+        reported.hint?.startsWith(hint) === true,
+      `plugin "${name}" is reported unknown at its line with repair advice`,
     );
   }
   // Stock imports only the qualified name: bare `noduplicates` is refused

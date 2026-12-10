@@ -31,6 +31,7 @@ import {
 } from "./pad-recheck";
 import { countsRefused, withBalanceVerdictsOf } from "./unbooked-checks";
 import { withBalanceErrorDates } from "./balance-error-dates";
+import { withValidationErrorHints } from "./validation-error-hints";
 import { loadRustledger, type RustledgerModule } from "./loader";
 import { queryResultToRecords, type QueryRecordsResult } from "./mappers";
 import { buildSnapshotCacheKey, CoalescingLruCache } from "./snapshot-cache";
@@ -2155,6 +2156,7 @@ async function parseLedgerFilesUncached(
     ...errors,
     ...fiscalYearEndOptionErrors(directives, files, entryPoint),
   ];
+  errors = withValidationErrorHints(errors, directives, files);
 
   const capturedSourceIds =
     tracksSourceIds || seedsLotIds
