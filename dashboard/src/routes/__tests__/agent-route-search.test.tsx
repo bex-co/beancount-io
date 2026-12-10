@@ -162,9 +162,9 @@ describe("/ledger/$ledgerOwner/$ledgerName/agent ?q=", () => {
   );
 
   it("keeps the default decoding for q on other routes and for unrelated keys", () => {
-    const gallery = new URL("https://example.test/gallery?q=1.10&next=true");
+    const unrelated = new URL("https://example.test/about?q=1.10&next=true");
     expect(
-      parseRouterSearch(rewriteSearchInput({ url: gallery }).search),
+      parseRouterSearch(rewriteSearchInput({ url: unrelated }).search),
     ).toEqual({
       q: 1.1,
       next: true,

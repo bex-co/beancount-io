@@ -3,6 +3,10 @@ import {
   accountsActionSearchSchema,
   journalActionSearchSchema,
 } from "../ledger-action-search";
+import {
+  parseRouterSearch,
+  rewriteSearchInput,
+} from "../search-params/router-search";
 
 describe("ledger action search schemas", () => {
   it("accepts only the canonical account action", () => {
@@ -15,6 +19,17 @@ describe("ledger action search schemas", () => {
     expect(
       accountsActionSearchSchema.parse({ action: ["open-account"] }),
     ).toEqual({});
+  });
+
+  it("keeps literal Accounts search text beside a type filter", () => {
+    const url = new URL(
+      "https://example.test/ledger/alice/books/accounts?search=10.50&type=Assets",
+    );
+    const parsed = parseRouterSearch(rewriteSearchInput({ url }).search);
+    expect(accountsActionSearchSchema.parse(parsed)).toEqual({
+      search: "10.50",
+      type: "Assets",
+    });
   });
 
   it.each(["transaction", "balance", "note", "account"] as const)(

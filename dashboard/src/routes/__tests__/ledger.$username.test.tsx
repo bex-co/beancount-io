@@ -18,6 +18,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GetUserRepositoriesQueryVariables } from "@/graphql/definitions";
 import { ledgerPage } from "@/features/user-profile/__tests__/ledger-pages";
 import type { RouterContext } from "@/common/types/router-context";
+import {
+  parseRouterSearch,
+  rewriteSearchInput,
+} from "@/common/lib/search-params/router-search";
 import { createLocalization } from "@/i18n/init";
 import { LocalizationProvider } from "@/i18n/provider";
 import { Route as ProfileRoute } from "../ledger.$username";
@@ -130,6 +134,8 @@ async function mountProfile(entry: string) {
     routeTree: rootRoute.addChildren([profileRoute, ledgerRoute]),
     context: { client, localization, userProfile: null },
     history: createMemoryHistory({ initialEntries: [entry] }),
+    parseSearch: parseRouterSearch,
+    rewrite: { input: rewriteSearchInput },
     isServer: false,
   });
   await router.load();
@@ -215,3 +221,13 @@ describe("/ledger/$username ?tab=", () => {
     },
   );
 });
+
+it.each(["2016", "10.50", "1e3", "true", "2026", "qa"])(
+  "keeps the literal profile search ?q=%s",
+  async (q) => {
+    const router = await mountProfile(`/ledger/alice?q=${q}`);
+    await expectLedgersTab();
+    expect(screen.getByRole("searchbox")).toHaveValue(q);
+    expect(router.state.location.search.q).toBe(q);
+  },
+);

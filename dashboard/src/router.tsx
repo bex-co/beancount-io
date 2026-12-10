@@ -26,7 +26,7 @@ export function getRouter() {
     parseSearch: parseRouterSearch,
     // Route canonicalization must serialize through URL so encoded < > " { }
     // and backticks cannot become raw characters in a repeating redirect.
-    // The input rewrite also preserves the text of Ask questions.
+    // The input rewrite preserves literal search terms and Ask questions.
     rewrite: { input: rewriteSearchInput },
     scrollRestoration: respectPreHydrationScroll(SCROLL_CONTAINERS),
     getScrollRestorationKey,

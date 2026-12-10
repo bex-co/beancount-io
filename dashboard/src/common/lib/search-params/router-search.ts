@@ -1,7 +1,12 @@
 import { defaultParseSearch } from "@tanstack/react-router";
 
 const LEDGER_FILTER_KEYS = ["account", "filter", "time"] as const;
-const ASK_PATH = /^\/ledger\/[^/]+\/[^/]+\/(?:agent|ask)\/?$/i;
+const TEXT_SEARCH_BY_ROUTE = [
+  { path: /^\/(?:ledger-gallery|gallery)\/?$/i, key: "q" },
+  { path: /^\/ledger\/[^/]+\/?$/i, key: "q" },
+  { path: /^\/ledger\/[^/]+\/[^/]+\/(?:agent|ask)\/?$/i, key: "q" },
+  { path: /^\/ledger\/[^/]+\/[^/]+\/accounts\/?$/i, key: "search" },
+] as const;
 
 function jsonValue(text: string): unknown {
   try {
@@ -32,16 +37,19 @@ export function parseRouterSearch(search: string) {
 }
 
 export function rewriteSearchInput({ url }: { url: URL }) {
-  if (!ASK_PATH.test(url.pathname)) return url;
-  const values = url.searchParams.getAll("q");
+  const route = TEXT_SEARCH_BY_ROUTE.find(({ path }) =>
+    path.test(url.pathname),
+  );
+  if (!route) return url;
+  const { key } = route;
+  const values = url.searchParams.getAll(key);
   const raw = values[0];
   if (values.length !== 1 || raw === undefined) return url;
 
-  // Give Ask the router's own string encoding before it parses the query.
-  // Other routes also use `q` and keep the default decoding.
+  // Use the router's own string encoding before parsing can coerce the text.
   const decoded = jsonValue(raw);
   if (decoded !== undefined && searchText(raw, decoded) === raw) {
-    url.searchParams.set("q", JSON.stringify(raw));
+    url.searchParams.set(key, JSON.stringify(raw));
   }
   return url;
 }

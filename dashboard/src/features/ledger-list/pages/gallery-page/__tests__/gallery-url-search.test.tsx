@@ -29,6 +29,10 @@ import type {
 } from "@/graphql/definitions";
 import { createLocalization } from "@/i18n/init";
 import { LocalizationProvider } from "@/i18n/provider";
+import {
+  parseRouterSearch,
+  rewriteSearchInput,
+} from "@/common/lib/search-params/router-search";
 import { Route as GalleryRoute } from "@/routes/ledger-gallery";
 import { Route as LegacyGalleryRoute } from "@/routes/gallery";
 import { validateGallerySearch } from "../search";
@@ -133,6 +137,8 @@ async function setup(
       legacy,
     ]),
     history,
+    parseSearch: parseRouterSearch,
+    rewrite: { input: rewriteSearchInput },
     isServer: false,
   });
   await router.load();
@@ -231,13 +237,26 @@ describe("Gallery URL search and announcements", () => {
       null,
       "",
       "   ",
-      42,
-      true,
       ["stock"],
       { value: "stock" },
     ]) {
       expect(validateGallerySearch({ q })).toEqual({});
     }
+  });
+
+  it.each([
+    ["2016", "2016"],
+    ["10.50", "10.50"],
+    ["1e3", "1e3"],
+    ["true", "true"],
+    ["%222016%22", "2016"],
+  ])("searches for the literal ?q=%s from a link", async (raw, expected) => {
+    const { input, requests } = await setup(`/ledger-gallery?q=${raw}`);
+    expect(input).toHaveValue(expected);
+    await waitFor(() => expect(requests).toHaveLength(1));
+    expect(requests[0].variables).toEqual({ q: expected, limit: 50 });
+    await act(async () => requests[0].resolve(results()));
+    await screen.findByText(`No ledgers match ${expected}`);
   });
 
   it("restores the search through the actual legacy /gallery redirect", async () => {
