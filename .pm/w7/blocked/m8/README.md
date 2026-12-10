@@ -1,6 +1,6 @@
 # w7 · m8 — The apps sell and restore the plans through the App Store and Google Play
 
-**Worker:** worker1 **Goal:** a signed-in user can buy, change, restore, and manage any self-serve plan in either app, and the plan applies everywhere at once **Status:** todo (t002, t003 done; t001's code landed and its owner steps stay blocked)
+**Worker:** worker1 **Goal:** a signed-in user can buy, change, restore, and manage any self-serve plan in either app, and the plan applies everywhere at once **Status:** blocked (t002, t003 done; t001 waits on the owner's two steps, t004 onward on m3 and m4)
 
 ## Tasks (in order)
 
@@ -12,7 +12,7 @@
 | t004 | iOS purchase flow | 1h30m | t003, w7/m3/t003 |
 | t005 | Android purchase flow | 1h30m | t003, w7/m4/t002 |
 | t006 | Restore and another account's purchase | 45m | t004, t005 |
-| t007 | Limit refusals open the plan sheet | 45m | t003, w7/m7/t002 |
+| t007 | Limit refusals open the plan sheet | 45m | t003, t004, t005, w7/m7/t002 |
 | t008 | Store messages: billing problems and price increases | 45m | t004, t005 |
 | t009 | Translations and visual checks | 1h | t006, t007, t008 |
 | t010 | Adoption surface | 30m | t009 |
@@ -34,18 +34,26 @@ The offers have no Subscribe button yet, and the sheet has no Restore Purchases 
 
 ## Blocked
 
-**Blocked 2026-12-09 (t001 only)** — t001's code landed in `7acf831fc`: `expo-iap` 6.7.2 with its config plugin, `com.android.vending.BILLING` in `mobile/app.json`, an `internal` submit profile in `mobile/eas.json` on Play's internal testing track, and a development-only harness at `beancount:///store-purchase-harness` (`mobile/src/screens/store-purchase-harness-screen/`). A release build redirects that route to the tabs. On the iPhone 17e simulator the rebuilt client lists five products at their store prices; StoreKit does not return Organization yearly until [w7/008](../blocked/008.md). What is left of t001 needs the owner's iPhone, sandbox account, and store access.
+**Blocked 2026-12-09** — t002 and t003 landed in `b7630cf68` (see above), and no other task can proceed. t001's code landed in `7acf831fc`: `expo-iap` 6.7.2 with its config plugin, `com.android.vending.BILLING` in `mobile/app.json`, an `internal` submit profile in `mobile/eas.json` on Play's internal testing track, and a development-only harness at `beancount:///store-purchase-harness` (`mobile/src/screens/store-purchase-harness-screen/`). A release build redirects that route to the tabs. On the iPhone 17e simulator the rebuilt client lists five products at their store prices; StoreKit does not return Organization yearly until [w7/008](../008.md). What is left of t001 needs the owner's iPhone, sandbox account, and store access.
 
 - **t001 — two steps only the owner can run.**
   1. *Sandbox purchase on a physical iPhone.* On a Mac with `main` checked out: `cd mobile && yarn install --frozen-lockfile`, connect the iPhone with Developer Mode on, then `npx expo run:ios --device` and pick it. Sign in to the app with the account that should own the test purchase. On the phone, open `beancount:///store-purchase-harness` (type it in Safari, then Open). Tap a priced plan and confirm with a Sandbox Apple Account (App Store Connect → Users and Access → Sandbox). The purchase appears under the products with `environment: Sandbox` and `appAccountToken: true`. Tap Copy and give the signed transaction to the m3/t002 worker privately: never in the board, a commit, or a log. The harness does not finish the transaction.
   2. *Android build on Play's internal testing track.* With EAS access: `cd mobile && npx eas-cli@16 build --platform android --profile production --auto-submit-with-profile internal`. Do not run `yarn bump` or submit with the `production` profile: a version bump on `main` is the store release. Then check that Play Console → Monetize → Subscriptions offers subscription creation, which m2/t003 needs.
 
   **Unblock:** the owner reports both: a sandbox purchase made in the harness on a physical iPhone, its signed transaction handed to the m3/t002 worker privately, and a build declaring the billing permission live on the internal testing track, with Play Console offering subscription creation. Then t001 closes, and m3/t002 and m2/t003 can proceed.
-- t004 needs m3/t003, t005 needs m4/t002, and t006, t008 and t009 follow them. t010 to t013 follow those.
+- **t004 waits on m3/t003**, the backend's App Store purchase confirmation. m3 itself waits on t001's step 1, the Apple-signed sandbox purchase.
+- **t005 waits on m4/t002**, the backend's Google Play purchase confirmation. m4 waits on m3/t002 and m2/t003, and m2/t003 waits on t001's step 2.
+- **t006 and t008 follow t004 and t005**, and t009 follows t006 to t008. t010 to t013 follow t009.
+- **t007 now also follows t004 and t005.** Its listed dependencies, t003 and m7/t002, are done, and m7/t002 left the hook in the refusals. But t007's D15 overlap warning has to come before a purchase action, and only t004 and t005 add one. Without that action, a refusal that opened the sheet would show plans it cannot sell. The milestone's path does not get longer, because t009 already waits on t006, which needs t004 and t005.
+
+**Unblock:** the milestone, when either of these happens:
+
+- the owner reports t001's two steps, so t001 can close;
+- m3/t003 is done, so t004 can start.
 
 Who can clear it: the owner for t001 and the Play Console setup (m2/t003), then the m3 and m4 workers.
 
-History: blocked 2026-11-02 on t001's product fetch, with t002 waiting on t003. *Checked 2026-11-08:* the App Store products existed, five of them priced. *Partly unblocked 2026-12-09:* that condition was circular, because Play Console cannot hold subscriptions until an uploaded build declares the billing permission, so t001 builds the module, the harness, and an internal-track Android build, and the Play product fetch moved to t005. *Unblocked 2026-12-09:* t002 and t003 proceed on t001's landed code; t001's owner steps stay open.
+History: blocked 2026-11-02 on t001's product fetch, with t002 waiting on t003. *Checked 2026-11-08:* the App Store products existed, five of them priced. *Partly unblocked 2026-12-09:* that condition was circular, because Play Console cannot hold subscriptions until an uploaded build declares the billing permission, so t001 builds the module, the harness, and an internal-track Android build, and the Play product fetch moved to t005. *Unblocked 2026-12-09:* t002 and t003 proceed on t001's landed code; t001's owner steps stay open. *Re-blocked 2026-12-09:* t002 and t003 landed in `b7630cf68`; t001 and t004 onward wait as listed above, and t007 now follows t004 and t005.
 
 ## Definition of done
 
@@ -56,7 +64,7 @@ History: blocked 2026-11-02 on t001's product fetch, with t002 waiting on t003. 
 
 ## Source + Goal linkage
 
-- **Source:** [ADR 001](../../../docs/adrs/ADR001-mobile-billing.md) (revised 2026-10-25), sequenced by `/pm for implementing ADR001 across all places` on 2026-11-01. Covers D6, D7 (clients), D9, D14 (purchase surface), and D15.
+- **Source:** [ADR 001](../../../../docs/adrs/ADR001-mobile-billing.md) (revised 2026-10-25), sequenced by `/pm for implementing ADR001 across all places` on 2026-11-01. Covers D6, D7 (clients), D9, D14 (purchase surface), and D15.
 - **Goal linkage:** A3 (community & distribution). App Review rejected iOS 1.20261002.50 under guideline 3.1.1: Web plans unlock features in the app, which sells nothing. Until both apps sell the beancount.io plans through their stores, no iOS release can ship, which freezes the app as a distribution channel and keeps Android behind the same release train.
 - **Expected outcome:** the apps sell every self-serve plan on the pricing page, which guideline 3.1.3(b) requires before Web plans may unlock the app.
 - **Why now:** it needs m3, m4, and m7; it is the change App Review asked for.
