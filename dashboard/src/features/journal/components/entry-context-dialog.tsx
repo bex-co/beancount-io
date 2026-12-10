@@ -51,13 +51,13 @@ interface EntryContextDialogProps {
  * Flags a report gives the entries it generates rather than reads from a
  * source directive. `P` comes from a `pad`; `S` and `C` are produced when an
  * account journal is clamped to a time range — the opening balance carried in,
- * and the conversion that clears the residual cost balance. None of those
- * exists in the ledger text, so its context read finds no source.
+ * and the conversion that clears the residual cost balance.
  *
  * The flag alone decides nothing: the API accepts any capital letter, so a
  * reader may write an `S` entry of their own, and it has a source to edit
- * (w5/1254). The read decides; the flag picks the explanation when it finds
- * no source. Any other flag keeps the read's own error.
+ * (w5/1254). The read can also find the pad behind a generated transaction.
+ * The flag picks this fallback only when the read finds no source. Any
+ * other flag keeps the read's own error.
  */
 const GENERATED_FLAGS = {
   P: "journal.generatedEntryExplanation",

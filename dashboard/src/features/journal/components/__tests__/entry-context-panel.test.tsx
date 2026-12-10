@@ -504,7 +504,7 @@ describe("EntryContextPanel", () => {
   });
 
   // w21/874: Delete on a plugin copy removed the whole amortize series.
-  describe("a copy a plugin generated", () => {
+  describe("generated copies", () => {
     beforeEach(() => {
       mocks.contextData = {
         entry: { meta: { filename: "main.bean", lineno: 92 } },
@@ -517,30 +517,81 @@ describe("EntryContextPanel", () => {
       };
     });
 
-    it("offers a writer no save or delete, and links to the source", () => {
-      render(
-        <EntryContextPanel
-          entryHash="hash-1"
-          ledgerId="alice/mcp-agent-eval"
-        />,
-      );
+    it.each(["*", "S", "P", "C"])(
+      "keeps the plugin notice for a plugin copy of a transaction flagged %s",
+      (flag) => {
+        mocks.contextData = {
+          ...mocks.contextData,
+          entry: { flag, meta: { filename: "main.bean", lineno: 92 } },
+          slice: `2026-06-01 ${flag} "QA Insurer" "car insurance"\n  amortize_months: 3\n`,
+        };
+        render(
+          <EntryContextPanel
+            entryHash="hash-1"
+            ledgerId="alice/mcp-agent-eval"
+          />,
+        );
 
-      expect(screen.getByLabelText("journal.entrySource")).toHaveAttribute(
-        "readonly",
-      );
-      expect(screen.queryByText("common.delete")).not.toBeInTheDocument();
-      expect(screen.queryByText("common.save")).not.toBeInTheDocument();
-      expect(
-        screen.getByText("journal.pluginCopyExplanation"),
-      ).toBeInTheDocument();
-      expect(screen.getByTestId("source-entry-link")).toHaveAttribute(
-        "href",
-        "/ledger/alice/mcp-agent-eval/entry/c0d24cb1c47671ad54376da2128742be",
-      );
-    });
+        expect(screen.getByLabelText("journal.entrySource")).toHaveAttribute(
+          "readonly",
+        );
+        expect(screen.queryByText("common.delete")).not.toBeInTheDocument();
+        expect(screen.queryByText("common.save")).not.toBeInTheDocument();
+        expect(
+          screen.getByText("journal.pluginCopyExplanation"),
+        ).toBeInTheDocument();
+        expect(
+          screen.getByRole("link", { name: "journal.openSourceEntry" }),
+        ).toHaveAttribute(
+          "href",
+          "/ledger/alice/mcp-agent-eval/entry/c0d24cb1c47671ad54376da2128742be",
+        );
+      },
+    );
 
-    it("leaves an ordinary entry editable, with no notice", () => {
-      mocks.contextData = { ...mocks.contextData, generated_from: null };
+    it.each(["2026-10-04", "02026/10/004"])(
+      "explains padding and links to the read-only copy's pad dated %s",
+      (date) => {
+        const slice = `${date} pad Assets:Padded Equity:Opening\n`;
+        mocks.contextData = {
+          ...mocks.contextData,
+          entry: { flag: "P", meta: { filename: "main.bean", lineno: 92 } },
+          slice,
+        };
+        render(
+          <EntryContextPanel
+            entryHash="hash-1"
+            ledgerId="alice/mcp-agent-eval"
+          />,
+        );
+
+        expect(screen.getByLabelText("journal.entrySource")).toHaveValue(slice);
+        expect(screen.getByLabelText("journal.entrySource")).toHaveAttribute(
+          "readonly",
+        );
+        expect(screen.queryByText("common.delete")).not.toBeInTheDocument();
+        expect(screen.queryByText("common.save")).not.toBeInTheDocument();
+        expect(
+          screen.getByText("journal.generatedEntryExplanation"),
+        ).toBeInTheDocument();
+        expect(
+          screen.queryByText("journal.pluginCopyExplanation"),
+        ).not.toBeInTheDocument();
+        expect(
+          screen.getByRole("link", { name: "journal.openPad" }),
+        ).toHaveAttribute(
+          "href",
+          "/ledger/alice/mcp-agent-eval/entry/c0d24cb1c47671ad54376da2128742be",
+        );
+      },
+    );
+
+    it("leaves the source pad editable, with no notice", () => {
+      mocks.contextData = {
+        ...mocks.contextData,
+        slice: "2026-10-04 pad Assets:Padded Equity:Opening\n",
+        generated_from: null,
+      };
       render(
         <EntryContextPanel
           entryHash="hash-1"
@@ -550,7 +601,7 @@ describe("EntryContextPanel", () => {
 
       expect(screen.getByText("common.delete")).toBeInTheDocument();
       expect(
-        screen.queryByText("journal.pluginCopyExplanation"),
+        screen.queryByTestId("entry-generated-copy"),
       ).not.toBeInTheDocument();
     });
   });

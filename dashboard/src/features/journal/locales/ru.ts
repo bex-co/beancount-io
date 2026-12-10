@@ -798,9 +798,8 @@ const ruJournal: Record<string, TranslationEntry> = {
   },
   "journal.generatedEntryExplanation": {
     message:
-      "Beancount создал эту запись из директивы pad, поэтому у неё нет исходной строки для просмотра, изменения или удаления.",
-    description:
-      "Explains that a generated padding entry has no editable source directive",
+      "Beancount добавил эту корректировку для проверки баланса, поэтому её нельзя изменить или удалить здесь.",
+    description: "Explains why a generated padding entry is read-only",
   },
   "journal.generatedOpeningExplanation": {
     message:
@@ -841,6 +840,10 @@ const ruJournal: Record<string, TranslationEntry> = {
   "journal.openSourceEntry": {
     message: "Открыть исходную запись",
     description: "Link from a plugin copy to the entry it was made from.",
+  },
+  "journal.openPad": {
+    message: "Открыть директиву pad",
+    description: "Link from a generated padding entry to its pad directive",
   },
   "journal.discoveredDocumentExplanation": {
     message:

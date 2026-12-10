@@ -762,9 +762,8 @@ const faJournal: Record<string, TranslationEntry> = {
   },
   "journal.generatedEntryExplanation": {
     message:
-      "Beancount این ورودی را از یک دستور pad تولید کرده است، بنابراین خط منبعی برای دیدن، ویرایش یا حذف ندارد.",
-    description:
-      "Explains that a generated padding entry has no editable source directive",
+      "\u200FBeancount این تعدیل را برای بررسی تراز اضافه کرده است، بنابراین اینجا قابل ویرایش یا حذف نیست.",
+    description: "Explains why a generated padding entry is read-only",
   },
   "journal.generatedOpeningExplanation": {
     message:
@@ -805,6 +804,10 @@ const faJournal: Record<string, TranslationEntry> = {
   "journal.openSourceEntry": {
     message: "باز کردن مورد مبدأ",
     description: "Link from a plugin copy to the entry it was made from.",
+  },
+  "journal.openPad": {
+    message: "باز کردن دستور pad",
+    description: "Link from a generated padding entry to its pad directive",
   },
   "journal.discoveredDocumentExplanation": {
     message:

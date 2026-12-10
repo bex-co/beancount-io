@@ -780,9 +780,8 @@ const esJournal: Record<string, TranslationEntry> = {
   },
   "journal.generatedEntryExplanation": {
     message:
-      "Beancount generó esta entrada a partir de una directiva pad, por lo que no tiene una línea de origen que ver, editar o eliminar.",
-    description:
-      "Explains that a generated padding entry has no editable source directive",
+      "Beancount insertó este ajuste para una comprobación de saldo, así que no se puede editar ni eliminar aquí.",
+    description: "Explains why a generated padding entry is read-only",
   },
   "journal.generatedOpeningExplanation": {
     message:
@@ -823,6 +822,10 @@ const esJournal: Record<string, TranslationEntry> = {
   "journal.openSourceEntry": {
     message: "Abrir la entrada de origen",
     description: "Link from a plugin copy to the entry it was made from.",
+  },
+  "journal.openPad": {
+    message: "Abrir la directiva pad",
+    description: "Link from a generated padding entry to its pad directive",
   },
   "journal.discoveredDocumentExplanation": {
     message:

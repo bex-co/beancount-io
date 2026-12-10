@@ -109,9 +109,7 @@ export interface EntryContextPanelProps {
    */
   collapseSource?: boolean;
   /**
-   * Shown in place of the error when the first read finds no source for the
-   * entry: one a report generated (a pad's, a time range's opening or
-   * conversion) has none, so no Try Again would find it (w5/1254).
+   * The fallback summary when a report-generated row's source is unavailable.
    */
   notFound?: ReactNode;
   /** Lets the dialog place its header and preview around the panel's read. */
@@ -398,6 +396,11 @@ function EntryContextMain({
   // own: saving or deleting it acts on the source and every other copy, and a
   // Delete removed a whole amortize series (w21/874).
   const generatedFrom = data?.generated_from ?? null;
+  // A plugin can copy a transaction flagged P. The source directive tells
+  // us whether Beancount padded a balance, even with a legacy date spelling.
+  const generatedByPad =
+    generatedFrom !== null &&
+    /^\d{4,}[-/]\d+[-/]\d+[ \t]+pad[ \t]+/u.test(data.slice);
   const editable = canWrite && managedSource === null && generatedFrom === null;
 
   // Every write clears the cache, so this entry's source can arrive again
@@ -469,7 +472,13 @@ function EntryContextMain({
       {generatedFrom && (
         <Alert data-testid="entry-generated-copy">
           <AlertDescription className="space-y-2">
-            <p>{t("journal.pluginCopyExplanation")}</p>
+            <p>
+              {t(
+                generatedByPad
+                  ? "journal.generatedEntryExplanation"
+                  : "journal.pluginCopyExplanation",
+              )}
+            </p>
             <Link
               className="underline"
               to="/ledger/$ledgerOwner/$ledgerName/entry/$entryHash"
@@ -479,7 +488,9 @@ function EntryContextMain({
                 entryHash: generatedFrom,
               }}
             >
-              {t("journal.openSourceEntry")}
+              {t(
+                generatedByPad ? "journal.openPad" : "journal.openSourceEntry",
+              )}
             </Link>
           </AlertDescription>
         </Alert>

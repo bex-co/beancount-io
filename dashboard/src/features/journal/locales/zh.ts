@@ -727,10 +727,8 @@ const zhJournal: Record<string, TranslationEntry> = {
       "Explains that a generated conversion entry has no editable source directive",
   },
   "journal.generatedEntryExplanation": {
-    message:
-      "Beancount 根据 pad 指令生成了这个条目，因此没有可查看、编辑或删除的源代码行。",
-    description:
-      "Explains that a generated padding entry has no editable source directive",
+    message: "Beancount 为余额检查插入了此补差条目，因此无法在此编辑或删除。",
+    description: "Explains why a generated padding entry is read-only",
   },
   "journal.generatedOpeningExplanation": {
     message:
@@ -771,6 +769,10 @@ const zhJournal: Record<string, TranslationEntry> = {
   "journal.openSourceEntry": {
     message: "打开源条目",
     description: "Link from a plugin copy to the entry it was made from.",
+  },
+  "journal.openPad": {
+    message: "打开 pad 指令",
+    description: "Link from a generated padding entry to its pad directive",
   },
   "journal.discoveredDocumentExplanation": {
     message:

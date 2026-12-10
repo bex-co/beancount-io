@@ -761,9 +761,8 @@ const deJournal: Record<string, TranslationEntry> = {
   },
   "journal.generatedEntryExplanation": {
     message:
-      "Beancount hat diesen Eintrag aus einer pad-Direktive erzeugt, daher gibt es keine Quellzeile zum Ansehen, Bearbeiten oder Löschen.",
-    description:
-      "Explains that a generated padding entry has no editable source directive",
+      "Beancount hat diesen Ausgleich für eine Saldoprüfung eingefügt und er kann hier nicht bearbeitet oder gelöscht werden.",
+    description: "Explains why a generated padding entry is read-only",
   },
   "journal.generatedOpeningExplanation": {
     message:
@@ -804,6 +803,10 @@ const deJournal: Record<string, TranslationEntry> = {
   "journal.openSourceEntry": {
     message: "Quelleintrag öffnen",
     description: "Link from a plugin copy to the entry it was made from.",
+  },
+  "journal.openPad": {
+    message: "pad-Direktive öffnen",
+    description: "Link from a generated padding entry to its pad directive",
   },
   "journal.discoveredDocumentExplanation": {
     message:

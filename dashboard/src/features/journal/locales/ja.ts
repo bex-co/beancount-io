@@ -735,9 +735,8 @@ const jaJournal: Record<string, TranslationEntry> = {
   },
   "journal.generatedEntryExplanation": {
     message:
-      "このエントリは Beancount が pad ディレクティブから生成したため、表示・編集・削除できるソース行がありません。",
-    description:
-      "Explains that a generated padding entry has no editable source directive",
+      "残高の確認のため、Beancount がこの調整エントリを追加しました。ここでは編集・削除できません。",
+    description: "Explains why a generated padding entry is read-only",
   },
   "journal.generatedOpeningExplanation": {
     message:
@@ -778,6 +777,10 @@ const jaJournal: Record<string, TranslationEntry> = {
   "journal.openSourceEntry": {
     message: "元のエントリを開く",
     description: "Link from a plugin copy to the entry it was made from.",
+  },
+  "journal.openPad": {
+    message: "pad ディレクティブを開く",
+    description: "Link from a generated padding entry to its pad directive",
   },
   "journal.discoveredDocumentExplanation": {
     message:

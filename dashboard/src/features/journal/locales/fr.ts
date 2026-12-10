@@ -781,9 +781,8 @@ const frJournal: Record<string, TranslationEntry> = {
   },
   "journal.generatedEntryExplanation": {
     message:
-      "Beancount a généré cette écriture à partir d'une directive pad ; elle n'a donc aucune ligne source à consulter, modifier ou supprimer.",
-    description:
-      "Explains that a generated padding entry has no editable source directive",
+      "Beancount a inséré cet ajustement pour une vérification de solde. Cette écriture ne peut pas être modifiée ni supprimée ici.",
+    description: "Explains why a generated padding entry is read-only",
   },
   "journal.generatedOpeningExplanation": {
     message:
@@ -824,6 +823,10 @@ const frJournal: Record<string, TranslationEntry> = {
   "journal.openSourceEntry": {
     message: "Ouvrir l'écriture source",
     description: "Link from a plugin copy to the entry it was made from.",
+  },
+  "journal.openPad": {
+    message: "Ouvrir la directive pad",
+    description: "Link from a generated padding entry to its pad directive",
   },
   "journal.discoveredDocumentExplanation": {
     message:

@@ -759,9 +759,8 @@ const bgJournal: Record<string, TranslationEntry> = {
   },
   "journal.generatedEntryExplanation": {
     message:
-      "Beancount генерира този запис от директива pad, затова той няма изходен ред за преглед, редактиране или изтриване.",
-    description:
-      "Explains that a generated padding entry has no editable source directive",
+      "Beancount добави това изравняване за проверка на баланса, затова не може да се редактира или изтрива тук.",
+    description: "Explains why a generated padding entry is read-only",
   },
   "journal.generatedOpeningExplanation": {
     message:
@@ -802,6 +801,10 @@ const bgJournal: Record<string, TranslationEntry> = {
   "journal.openSourceEntry": {
     message: "Отваряне на изходната позиция",
     description: "Link from a plugin copy to the entry it was made from.",
+  },
+  "journal.openPad": {
+    message: "Отваряне на директивата pad",
+    description: "Link from a generated padding entry to its pad directive",
   },
   "journal.discoveredDocumentExplanation": {
     message:

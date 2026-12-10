@@ -760,9 +760,8 @@ const nlJournal: Record<string, TranslationEntry> = {
   },
   "journal.generatedEntryExplanation": {
     message:
-      "Beancount heeft deze boeking gegenereerd op basis van een pad-richtlijn, dus er is geen bronregel om te bekijken, te bewerken of te verwijderen.",
-    description:
-      "Explains that a generated padding entry has no editable source directive",
+      "Beancount heeft deze correctie ingevoegd voor een saldocontrole, dus ze kan hier niet worden bewerkt of verwijderd.",
+    description: "Explains why a generated padding entry is read-only",
   },
   "journal.generatedOpeningExplanation": {
     message:
@@ -803,6 +802,10 @@ const nlJournal: Record<string, TranslationEntry> = {
   "journal.openSourceEntry": {
     message: "Brongeboeking openen",
     description: "Link from a plugin copy to the entry it was made from.",
+  },
+  "journal.openPad": {
+    message: "pad-richtlijn openen",
+    description: "Link from a generated padding entry to its pad directive",
   },
   "journal.discoveredDocumentExplanation": {
     message:

@@ -733,9 +733,8 @@ const koJournal: Record<string, TranslationEntry> = {
   },
   "journal.generatedEntryExplanation": {
     message:
-      "이 항목은 Beancount가 pad 지시문에서 생성했으므로 보거나 편집하거나 삭제할 소스 줄이 없습니다.",
-    description:
-      "Explains that a generated padding entry has no editable source directive",
+      "Beancount가 잔액을 검증하기 위해 이 조정 항목을 삽입했습니다. 여기서는 편집하거나 삭제할 수 없습니다.",
+    description: "Explains why a generated padding entry is read-only",
   },
   "journal.generatedOpeningExplanation": {
     message:
@@ -776,6 +775,10 @@ const koJournal: Record<string, TranslationEntry> = {
   "journal.openSourceEntry": {
     message: "원본 항목 열기",
     description: "Link from a plugin copy to the entry it was made from.",
+  },
+  "journal.openPad": {
+    message: "pad 지시문 열기",
+    description: "Link from a generated padding entry to its pad directive",
   },
   "journal.discoveredDocumentExplanation": {
     message:

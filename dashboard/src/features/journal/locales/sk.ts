@@ -799,9 +799,8 @@ const skJournal: Record<string, TranslationEntry> = {
   },
   "journal.generatedEntryExplanation": {
     message:
-      "Beancount vytvoril tento záznam z direktívy pad, takže nemá žiadny zdrojový riadok na zobrazenie, úpravu ani odstránenie.",
-    description:
-      "Explains that a generated padding entry has no editable source directive",
+      "Beancount vložil toto vyrovnanie na kontrolu zostatku, preto ho tu nemožno upraviť ani odstrániť.",
+    description: "Explains why a generated padding entry is read-only",
   },
   "journal.generatedOpeningExplanation": {
     message:
@@ -842,6 +841,10 @@ const skJournal: Record<string, TranslationEntry> = {
   "journal.openSourceEntry": {
     message: "Otvoriť zdrojový záznam",
     description: "Link from a plugin copy to the entry it was made from.",
+  },
+  "journal.openPad": {
+    message: "Otvoriť direktívu pad",
+    description: "Link from a generated padding entry to its pad directive",
   },
   "journal.discoveredDocumentExplanation": {
     message:

@@ -799,9 +799,8 @@ const ukJournal: Record<string, TranslationEntry> = {
   },
   "journal.generatedEntryExplanation": {
     message:
-      "Beancount створив цей запис із директиви pad, тому він не має вихідного рядка для перегляду, редагування чи видалення.",
-    description:
-      "Explains that a generated padding entry has no editable source directive",
+      "Beancount додав це вирівнювання для перевірки балансу, тому його не можна змінити чи видалити тут.",
+    description: "Explains why a generated padding entry is read-only",
   },
   "journal.generatedOpeningExplanation": {
     message:
@@ -842,6 +841,10 @@ const ukJournal: Record<string, TranslationEntry> = {
   "journal.openSourceEntry": {
     message: "Відкрити вихідний запис",
     description: "Link from a plugin copy to the entry it was made from.",
+  },
+  "journal.openPad": {
+    message: "Відкрити директиву pad",
+    description: "Link from a generated padding entry to its pad directive",
   },
   "journal.discoveredDocumentExplanation": {
     message:
