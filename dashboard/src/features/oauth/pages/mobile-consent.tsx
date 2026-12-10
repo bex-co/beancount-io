@@ -162,7 +162,7 @@ export default function MobileOAuthConsentPage() {
   if (state.step === "choose_account" || state.step === "approve") {
     return (
       <ConsentRequest
-        key={uid}
+        key={`decision:${uid}`}
         path="/oauth/mobile-consent"
         uid={uid}
         titleKey={
@@ -209,7 +209,7 @@ export default function MobileOAuthConsentPage() {
     );
   }
 
-  return (
+  const authPage = (
     <AuthPageLayout>
       <div className="space-y-8">
         {state.step === "login" && (
@@ -256,5 +256,17 @@ export default function MobileOAuthConsentPage() {
         )}
       </div>
     </AuthPageLayout>
+  );
+
+  return (
+    <ConsentRequest
+      key={`auth:${uid}`}
+      path="/oauth/mobile-consent"
+      uid={uid}
+      titleKey="auth.oauthMobileSignInTitle"
+      auth
+    >
+      {authPage}
+    </ConsentRequest>
   );
 }

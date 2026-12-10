@@ -3,10 +3,8 @@ import { useTranslations } from "@/common/hooks/use-translations";
 /**
  * Shown when the client scripts never arrive.
  *
- * The credential forms keep their submit button disabled until React attaches,
- * so without scripts the fields accept typing but nothing happens. This says
- * why, and `<noscript>` is the right carrier because it needs no hydration —
- * which is exactly the state being described.
+ * Sign-in needs JavaScript to check a consent request and submit a form.
+ * The notice itself renders without hydration.
  */
 export function ScriptRequiredNotice() {
   const { t } = useTranslations();

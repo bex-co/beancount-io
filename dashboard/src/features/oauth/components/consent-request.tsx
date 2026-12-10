@@ -1,5 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { ScriptRequiredNotice } from "@/common/components/script-required-notice";
 import { useTranslations } from "@/common/hooks/use-translations";
+import { isOauthInteractionUid } from "@/common/lib/oauth/interaction-uid";
 import type en from "@/i18n/locales/en";
 import type { ConsentRequester } from "../funcs/consent-requester";
 import { ConsentPageTitle } from "./consent-page-title";
@@ -10,24 +12,31 @@ type RequesterState =
   | { status: "ready"; requester: ConsentRequester }
   | { status: "unavailable" };
 
+type ConsentRequestProps = {
+  path: "/oauth/consent" | "/oauth/identity-consent" | "/oauth/mobile-consent";
+  uid: string;
+  titleKey: keyof typeof en;
+  descriptionKey?: keyof typeof en;
+} & (
+  | { auth: true; children: ReactNode }
+  | { auth?: false; children: (requester: ConsentRequester) => ReactNode }
+);
+
 export function ConsentRequest({
   path,
   uid,
   titleKey,
   descriptionKey,
+  auth,
   children,
-}: {
-  path: "/oauth/consent" | "/oauth/identity-consent" | "/oauth/mobile-consent";
-  uid: string;
-  titleKey: keyof typeof en;
-  descriptionKey?: keyof typeof en;
-  children: (requester: ConsentRequester) => ReactNode;
-}) {
+}: ConsentRequestProps) {
   const { t } = useTranslations();
   const [state, setState] = useState<RequesterState>({ status: "loading" });
+  const validUid = isOauthInteractionUid(uid);
 
   // The provider scopes the interaction cookie to this consent page's path.
   useEffect(() => {
+    if (!validUid) return;
     const controller = new AbortController();
     void fetch(`${path}/requester?${new URLSearchParams({ uid })}`, {
       credentials: "same-origin",
@@ -46,9 +55,25 @@ export function ConsentRequest({
         );
       });
     return () => controller.abort();
-  }, [path, uid]);
+  }, [path, uid, validUid]);
 
-  if (state.status === "unavailable") return <ConsentRequestFailed />;
+  if (!validUid || state.status === "unavailable")
+    return <ConsentRequestFailed />;
+
+  let content: ReactNode;
+  if (state.status === "ready") {
+    if (auth) return children;
+    content = children(state.requester);
+  } else {
+    content = (
+      <>
+        <p role="status" className="text-sm text-muted-foreground">
+          {t("common.loading")}
+        </p>
+        {auth && <ScriptRequiredNotice />}
+      </>
+    );
+  }
   return (
     <main className="min-h-screen flex items-center justify-center bg-background p-4">
       <ConsentPageTitle titleKey={titleKey} />
@@ -63,13 +88,7 @@ export function ConsentRequest({
               </p>
             )}
           </div>
-          {state.status === "loading" ? (
-            <p role="status" className="text-sm text-muted-foreground">
-              {t("common.loading")}
-            </p>
-          ) : (
-            children(state.requester)
-          )}
+          {content}
         </div>
       </div>
     </main>

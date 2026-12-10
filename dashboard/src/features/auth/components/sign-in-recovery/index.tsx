@@ -16,7 +16,7 @@ import { getErrorMessageKey } from "@/common/lib/errors/error-message";
 import type { Token } from "@/common/types/token";
 import { track } from "@/common/analytics";
 import { PasswordInput } from "@/features/auth/components/password-input";
-import { ScriptRequiredNotice } from "@/features/auth/components/script-required-notice";
+import { ScriptRequiredNotice } from "@/common/components/script-required-notice";
 import { useHydrated } from "@/common/hooks/use-hydrated";
 import { readAuthRetry } from "@/features/auth/lib/auth-retry";
 

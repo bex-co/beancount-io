@@ -1,8 +1,8 @@
 import {
   getBackendBase,
   interactionForwardHeaders,
-  isOauthInteractionUid,
 } from "@/common/lib/oauth/forward-to-backend";
+import { isOauthInteractionUid } from "@/common/lib/oauth/interaction-uid";
 
 /**
  * Who is asking for consent, as the page shows it (ADR 019 D4).

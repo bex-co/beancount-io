@@ -52,7 +52,7 @@ export default function IdentityOAuthConsentPage() {
   if (state.step === "approve") {
     return (
       <ConsentRequest
-        key={uid}
+        key={`decision:${uid}`}
         path="/oauth/identity-consent"
         uid={uid}
         titleKey="auth.oauthIdentityApproveTitle"
@@ -63,7 +63,7 @@ export default function IdentityOAuthConsentPage() {
     );
   }
 
-  return (
+  const authPage = (
     <AuthPageLayout>
       <div className="space-y-8">
         {state.step === "login" && (
@@ -111,5 +111,17 @@ export default function IdentityOAuthConsentPage() {
         )}
       </div>
     </AuthPageLayout>
+  );
+
+  return (
+    <ConsentRequest
+      key={`auth:${uid}`}
+      path="/oauth/identity-consent"
+      uid={uid}
+      titleKey="auth.oauthSignInToContinue"
+      auth
+    >
+      {authPage}
+    </ConsentRequest>
   );
 }

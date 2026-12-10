@@ -1,4 +1,5 @@
 import { serverConfig } from "@/config/config.server";
+import { isOauthInteractionUid } from "./interaction-uid";
 
 export function backendBaseFromApiUrl(apiUrl: string): string {
   const url = new URL(apiUrl);
@@ -83,10 +84,6 @@ async function readBodyWithinLimit(
     offset += chunk.byteLength;
   }
   return new TextDecoder().decode(merged);
-}
-
-export function isOauthInteractionUid(uid: string): boolean {
-  return uid.length > 0 && uid.length <= 128 && !/[^A-Za-z0-9_-]/.test(uid);
 }
 
 function consentFailureResponse(headers = new Headers()): Response {

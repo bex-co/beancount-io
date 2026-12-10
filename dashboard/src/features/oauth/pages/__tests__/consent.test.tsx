@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import OAuthConsentPage from "../consent";
@@ -8,12 +8,15 @@ import MobileOAuthConsentPage from "../mobile-consent";
 const state = vi.hoisted(() => {
   const readPage = vi.fn();
   return {
+    signedOut: false,
+    uid: "interaction-1",
     scope: "openid ledger.read",
     ledgers: [{ id: "1", fullName: "ada/personal", name: "Personal" }],
     requester: null as Record<string, unknown> | null,
     chooseMobileAccount: false,
     client: { query: readPage },
     readPage,
+    resetStore: vi.fn(),
   };
 });
 
@@ -29,25 +32,41 @@ vi.mock("@apollo/client/react", () => ({
     data: { listLedgers: state.ledgers },
     loading: false,
   }),
-  useApolloClient: () => ({}),
+  useApolloClient: () => ({ resetStore: state.resetStore }),
   useMutation: () => [vi.fn()],
+}));
+vi.mock("@/features/auth/hooks/use-login-form", () => ({
+  useLoginForm: ({ onSuccess }: { onSuccess: () => Promise<void> }) => ({
+    onSubmit: onSuccess,
+    isLoading: false,
+    serverError: "",
+  }),
 }));
 vi.mock("@tanstack/react-router", () => ({
   getRouteApi: (path: string) => ({
-    useSearch: () => ({ uid: "interaction-1", scope: state.scope }),
+    useSearch: () => ({ uid: state.uid, scope: state.scope }),
     useLoaderData: () =>
       path === "/oauth/mobile-consent"
         ? {
-            initialState: state.chooseMobileAccount
-              ? {
-                  step: "choose_account",
-                  email: "ada@example.com",
-                  alternative: "login",
-                }
-              : { step: "approve", email: "ada@example.com" },
+            initialState: state.signedOut
+              ? { step: "login" }
+              : state.chooseMobileAccount
+                ? {
+                    step: "choose_account",
+                    email: "ada@example.com",
+                    alternative: "login",
+                  }
+                : { step: "approve", email: "ada@example.com" },
           }
-        : { initialStep: path === "/oauth/consent" ? "ledger" : "approve" },
+        : {
+            initialStep: state.signedOut
+              ? "login"
+              : path === "/oauth/consent"
+                ? "ledger"
+                : "approve",
+          },
   }),
+  useLocation: () => ({ href: `/oauth/consent?uid=${state.uid}` }),
   Link: ({
     children,
     to,
@@ -75,11 +94,14 @@ function approvalForm() {
 }
 
 beforeEach(() => {
+  state.signedOut = false;
+  state.uid = "interaction-1";
   state.scope = "openid ledger.read";
   state.ledgers = [{ id: "1", fullName: "ada/personal", name: "Personal" }];
   state.requester = CURSOR;
   state.chooseMobileAccount = false;
   state.readPage.mockReset();
+  state.resetStore.mockReset();
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string) => {
@@ -101,11 +123,16 @@ describe("MCP consent", () => {
       name: `Ledger ${index + 1}`,
     }));
     state.ledgers = ledgers.slice(0, 30);
-    state.readPage.mockResolvedValue({
-      data: { listLedgers: ledgers.slice(30) },
-    });
+    const page = Promise.withResolvers<{
+      data: { listLedgers: typeof ledgers };
+    }>();
+    state.readPage.mockReturnValue(page.promise);
     render(<OAuthConsentPage />);
-    fireEvent.click(await screen.findByRole("radio", { name: /Ledger 31/ }));
+    await whoIsAsking();
+    await act(async () => {
+      page.resolve({ data: { listLedgers: ledgers.slice(30) } });
+    });
+    fireEvent.click(screen.getByRole("radio", { name: /Ledger 31/ }));
     expect(new FormData(approvalForm()).get("ledgerId")).toBe("ada/ledger-31");
     expect(
       screen.getByRole("button", { name: "Approve access" }),
@@ -255,16 +282,19 @@ const consentPages = [
     path: "consent",
     Page: OAuthConsentPage,
     title: "Choose a ledger",
+    signInTitle: "Sign in to continue",
   },
   {
     path: "identity-consent",
     Page: IdentityOAuthConsentPage,
     title: "Continue to sign in",
+    signInTitle: "Sign in to continue",
   },
   {
     path: "mobile-consent",
     Page: MobileOAuthConsentPage,
     title: "Allow Beancount Mobile?",
+    signInTitle: "Sign in to Beancount",
   },
 ];
 
@@ -310,6 +340,54 @@ describe.each(consentPages)(
         new RegExp(`^/oauth/${path}\\?uid=interaction-1(?:&|$)`),
       );
       expectPageTitle(title);
+    });
+  },
+);
+
+describe.each(consentPages)(
+  "/oauth/$path signed-out entry",
+  ({ Page, signInTitle }) => {
+    beforeEach(() => {
+      state.signedOut = true;
+    });
+
+    it("offers recovery for a malformed UID without reading the requester", () => {
+      state.uid = "bad.uid";
+      render(<Page />);
+      expectPageTitle("Authorization request unavailable");
+      expect(screen.getByRole("link", { name: "Go Home" })).toBeVisible();
+      expect(fetch).not.toHaveBeenCalled();
+      expect(screen.queryByLabelText("Email Address")).toBeNull();
+    });
+
+    it("withholds authentication when a well-formed request is unavailable", async () => {
+      state.requester = null;
+      const { container } = render(<Page />);
+      expect(container.querySelector("form")).toBeNull();
+      await screen.findByRole("link", { name: "Go Home" });
+      expectPageTitle("Authorization request unavailable");
+      expect(container.querySelector("form")).toBeNull();
+      expect(screen.queryByText("Sign Up")).toBeNull();
+      expect(fetch).toHaveBeenCalledTimes(1);
+    });
+
+    it("opens sign-in and checks the request again before the decision", async () => {
+      const { container } = render(<Page />);
+      expect(container.querySelector("form")).toBeNull();
+      const email = await screen.findByRole("textbox", { name: /email/i });
+      const user = userEvent.setup();
+      expectPageTitle(signInTitle);
+      expect(screen.getByRole("button", { name: "Sign Up" })).toBeVisible();
+      expect(fetch).toHaveBeenCalledTimes(1);
+
+      state.requester = null;
+      await user.type(email, "ada@example.test");
+      await user.type(screen.getByLabelText("Password"), "example-password");
+      await user.click(screen.getByRole("button", { name: "Sign In" }));
+      await screen.findByRole("link", { name: "Go Home" });
+      expectPageTitle("Authorization request unavailable");
+      expect(container.querySelector("form")).toBeNull();
+      expect(fetch).toHaveBeenCalledTimes(2);
     });
   },
 );

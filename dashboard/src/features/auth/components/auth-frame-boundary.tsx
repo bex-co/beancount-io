@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Button } from "@/common/components/ui/button";
 import { useHydrated } from "@/common/hooks/use-hydrated";
 import { useTranslations } from "@/common/hooks/use-translations";
-import { ScriptRequiredNotice } from "./script-required-notice";
+import { ScriptRequiredNotice } from "@/common/components/script-required-notice";
 
 type AuthFrameBoundaryProps = {
   children: ReactNode;

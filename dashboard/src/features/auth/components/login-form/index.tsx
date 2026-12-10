@@ -9,7 +9,7 @@ import { Label } from "@/common/components/ui/label";
 import { PasswordInput } from "@/features/auth/components/password-input";
 import { Alert, AlertDescription } from "@/common/components/ui/alert";
 import { useTranslations } from "@/common/hooks/use-translations";
-import { ScriptRequiredNotice } from "@/features/auth/components/script-required-notice";
+import { ScriptRequiredNotice } from "@/common/components/script-required-notice";
 import { useHydrated } from "@/common/hooks/use-hydrated";
 import { useDeploymentInfo } from "@/common/hooks/use-deployment-info";
 

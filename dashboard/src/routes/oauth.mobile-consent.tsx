@@ -8,9 +8,8 @@ import { mobileConsentSearchSchema } from "@/features/oauth/funcs/mobile-consent
 import { createNoIndexHead } from "@/common/lib/seo/seo-helpers";
 
 export const Route = createFileRoute("/oauth/mobile-consent")({
-  // A malformed or truncated authorization link is a client error: answer
-  // 404 with the sign-in-link page instead of a 500 "unexpected error"
-  // (w0/018).
+  // A truncated authorization link answers 404 with the sign-in-link page
+  // (w0/018). The consent page handles malformed interaction UIDs.
   validateSearch: (search: Record<string, unknown>) => {
     const parsed = mobileConsentSearchSchema.safeParse(search);
     // An empty uid marks the link invalid; `beforeLoad` turns it into the

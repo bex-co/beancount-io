@@ -9,11 +9,8 @@ import { z } from "zod";
  * hand-typed; treat it as absent rather than failing the page.
  */
 export const mobileConsentSearchSchema = z.object({
-  uid: z
-    .string()
-    .min(1)
-    .max(128)
-    .regex(/^[A-Za-z0-9_-]+$/),
+  // ConsentRequest checks the UID format and renders the recovery page.
+  uid: z.string().min(1),
   scope: z.string().min(1).max(512),
   screen_hint: z.enum(["signup", "select_account"]).optional().catch(undefined),
 });

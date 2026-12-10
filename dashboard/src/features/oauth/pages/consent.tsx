@@ -236,7 +236,7 @@ export default function OAuthConsentPage() {
   if (state.step === "ledger") {
     return (
       <ConsentRequest
-        key={uid}
+        key={`decision:${uid}`}
         path="/oauth/consent"
         uid={uid}
         titleKey="auth.oauthChooseLedger"
@@ -249,7 +249,7 @@ export default function OAuthConsentPage() {
     );
   }
 
-  return (
+  const authPage = (
     <AuthPageLayout>
       <div className="space-y-8">
         {state.step === "login" && (
@@ -292,5 +292,17 @@ export default function OAuthConsentPage() {
         )}
       </div>
     </AuthPageLayout>
+  );
+
+  return (
+    <ConsentRequest
+      key={`auth:${uid}`}
+      path="/oauth/consent"
+      uid={uid}
+      titleKey="auth.oauthSignInToContinue"
+      auth
+    >
+      {authPage}
+    </ConsentRequest>
   );
 }
