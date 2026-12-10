@@ -481,9 +481,9 @@ type SeparatorVote = "us" | "eu" | "eu-weak" | null;
  * numeric precision: `oops.1,00` has EU-shaped separators but is not a
  * number under any convention, so it must not vote (w4/1068).
  */
-function isCompleteMonetarySpelling(core: string): boolean {
+function isCompleteMonetarySpelling(value: string): boolean {
   return [false, true].some((decimalComma) => {
-    const normalized = normalizeBankAmount(core, decimalComma);
+    const normalized = normalizeBankAmount(value, decimalComma);
     return (
       normalized !== null &&
       /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(normalized)
@@ -1144,6 +1144,17 @@ function holdsOnlyDirectionWords(
   return found;
 }
 
+function holdsOnlyAmounts(records: readonly string[][], index: number) {
+  let found = false;
+  for (const record of records) {
+    const cell = record[index]?.trim();
+    if (!cell) continue;
+    if (!isCompleteMonetarySpelling(cell)) return false;
+    found = true;
+  }
+  return found;
+}
+
 /**
  * The first extra column the free reading must not ignore: a currency, a
  * second amount (Debit, Credit, Withdrawals…), or a column of DEBIT/CREDIT
@@ -1248,7 +1259,8 @@ export function detectHeaderRow(
   // inferred — guessing those invents a wrong calendar day or a wrong
   // monetary value, which is the failure this name-based mapping exists to
   // prevent — and neither is a currency, amount, direction or running
-  // balance column read as text. Payee is optional, so an unknown column is
+  // balance column read as text. The unnamed column must also contain some
+  // text if it has any values. Payee is optional, so an unknown column is
   // never guessed to be one.
   const unclaimed = IMPORT_FIELDS.filter((field) => countOf(field) === 0);
   const unknownIndexes = named.flatMap((alias, index) =>
@@ -1261,7 +1273,8 @@ export function detectHeaderRow(
     unclaimed[0] === "description" &&
     postingRoleByName(columns[unknownIndexes[0]]) === null &&
     !BALANCE_HEADERS.has(headerName(columns[unknownIndexes[0]])) &&
-    !holdsOnlyDirectionWords(records, unknownIndexes[0]);
+    !holdsOnlyDirectionWords(records, unknownIndexes[0]) &&
+    !holdsOnlyAmounts(records, unknownIndexes[0]);
   if (inferable) {
     fields[unknownIndexes[0]] = "description";
   }

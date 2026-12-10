@@ -246,6 +246,41 @@ describe("bank column names (w0/m11)", () => {
     expect(parsed.rows[0].payee).toBe("");
   });
 
+  it.each([
+    ["995.50", "2230.06"],
+    ['"(€1.234,50)"', '"2.230,06"'],
+  ])("never infers a description from amounts %s and %s", (first, second) => {
+    const parsed = parseLines([
+      "Date,Payee,Unlabeled,Amount",
+      `2026-08-01,Example Shop,${first},-4.50`,
+      "2026-08-02,Example Shop, ,3.00",
+      `2026-08-03,Example Employer,${second},1234.56`,
+    ]);
+    expect(parsed.fileFailure).toEqual({ kind: "columns" });
+  });
+
+  it("keeps descriptions whose column has both numeric and text values", () => {
+    const parsed = parseLines([
+      "Date,Payee,Notes,Amount",
+      "2026-08-01,Example Shop,42,-4.50",
+      "2026-08-03,Example Employer,August salary,1234.56",
+    ]);
+    expect(parsed.validCount).toBe(2);
+    expect(parsed.rows.map((row) => row.description)).toEqual([
+      "42",
+      "August salary",
+    ]);
+  });
+
+  it("honors a named Memo column containing only numeric descriptions", () => {
+    const parsed = parseLines([
+      "Date,Payee,Memo,Amount",
+      "2026-08-01,Example Shop,12345,-4.50",
+    ]);
+    expect(parsed.validCount).toBe(1);
+    expect(parsed.rows[0].description).toBe("12345");
+  });
+
   it("keeps a payee-less row valid when its date order is switched", () => {
     const parsed = parseLines([
       "Posting Date,Description,Amount",
