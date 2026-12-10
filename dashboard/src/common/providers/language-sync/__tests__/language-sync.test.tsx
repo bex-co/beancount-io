@@ -160,6 +160,65 @@ describe("LanguageSync with URL lang", () => {
     expect(localStorage.setItem).not.toHaveBeenCalled();
     expect(window.history.length).toBe(historyLength);
   });
+
+  it("keeps the saved language when history loads an earlier document", async () => {
+    const previous = Object.getOwnPropertyDescriptor(
+      window.performance,
+      "getEntriesByType",
+    );
+    Object.defineProperty(window.performance, "getEntriesByType", {
+      configurable: true,
+      value: () => [{ type: "back_forward" }],
+    });
+    document.cookie = "i18nextLng=de; path=/";
+    vi.mocked(localStorage.setItem).mockClear();
+
+    try {
+      const { router } = await mountLanguageHarness(
+        "/settings/general?time=2016&lang=zh#summary",
+      );
+
+      await waitFor(() => {
+        expect(screen.getByTestId("lang")).toHaveTextContent("de");
+        expect(window.location.search).toBe("?time=2016&lang=de");
+        expect(router.state.location.searchStr).toBe("?time=2016&lang=de");
+      });
+      expect(window.location.hash).toBe("#summary");
+      expect(document.cookie).toMatch(/(?:^|; )i18nextLng=de(?:;|$)/);
+      expect(localStorage.setItem).not.toHaveBeenCalled();
+    } finally {
+      if (previous) {
+        Object.defineProperty(window.performance, "getEntriesByType", previous);
+      } else {
+        Reflect.deleteProperty(window.performance, "getEntriesByType");
+      }
+      document.cookie = "i18nextLng=; path=/; max-age=0";
+    }
+  });
+
+  it("restores the saved language when a previously rendered document returns", async () => {
+    await mountLanguageHarness("/settings/general?lang=zh");
+    expect(screen.getByTestId("lang")).toHaveTextContent("zh");
+    document.cookie = "i18nextLng=de; path=/";
+    vi.mocked(localStorage.setItem).mockClear();
+
+    try {
+      await act(async () => {
+        window.dispatchEvent(
+          new PageTransitionEvent("pageshow", { persisted: true }),
+        );
+      });
+
+      await waitFor(() => {
+        expect(screen.getByTestId("lang")).toHaveTextContent("de");
+        expect(window.location.search).toBe("?lang=de");
+      });
+      expect(document.cookie).toMatch(/(?:^|; )i18nextLng=de(?:;|$)/);
+      expect(localStorage.setItem).not.toHaveBeenCalled();
+    } finally {
+      document.cookie = "i18nextLng=; path=/; max-age=0";
+    }
+  });
 });
 
 // Chrome blocking site data, or third-party cookies inside an embed's iframe,

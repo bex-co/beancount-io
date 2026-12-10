@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { useRouter, ClientOnly } from "@tanstack/react-router";
 import { SUPPORTED_LANGUAGES, type SupportedLanguage } from "@/i18n";
 import { useLocalization } from "@/i18n/context";
+import { getSavedLanguageOnClient } from "@/i18n/detect-language/client";
 import { persistLanguage } from "@/i18n/funcs";
 import { syncLanguageInUrl } from "@/i18n/sync-language-search-param";
 import { useChangeLanguage } from "@/common/hooks/use-change-language";
@@ -15,10 +16,13 @@ function getUrlLanguage(search: string): SupportedLanguage | undefined {
 
 const LanguageSyncImpl = () => {
   const { history } = useRouter();
-  const { i18n } = useLocalization();
+  const localization = useLocalization();
+  const { i18n } = localization;
   const { changeLanguage } = useChangeLanguage();
 
   useEffect(() => {
+    let active = true;
+
     function applyUrlLanguage(lang: SupportedLanguage) {
       if (i18n.language !== lang) {
         void changeLanguage(lang);
@@ -27,10 +31,43 @@ const LanguageSyncImpl = () => {
       }
     }
 
-    const initialLanguage = getUrlLanguage(history.location.search);
-    if (initialLanguage) applyUrlLanguage(initialLanguage);
+    function restoreSavedLanguage(urlLanguage: SupportedLanguage) {
+      const saved = getSavedLanguageOnClient();
+      if (!saved) return false;
 
-    return history.subscribe(({ location, action }) => {
+      const entry = history.location;
+      const updateUrl = () => {
+        if (active && history.location === entry && saved !== urlLanguage) {
+          syncLanguageInUrl(saved);
+        }
+      };
+      if (i18n.language === saved) {
+        updateUrl();
+      } else {
+        void localization
+          .changeLanguage(saved)
+          .then((changed) => {
+            if (changed) updateUrl();
+          })
+          .catch(() => undefined);
+      }
+      return true;
+    }
+
+    const initialLanguage = getUrlLanguage(history.location.search);
+    if (initialLanguage) {
+      const navigation = window.performance.getEntriesByType?.(
+        "navigation",
+      )[0] as PerformanceNavigationTiming | undefined;
+      if (
+        navigation?.type !== "back_forward" ||
+        !restoreSavedLanguage(initialLanguage)
+      ) {
+        applyUrlLanguage(initialLanguage);
+      }
+    }
+
+    const unsubscribe = history.subscribe(({ location, action }) => {
       const lang = getUrlLanguage(location.search);
       if (!lang) return;
       if (action.type === "PUSH") {
@@ -56,7 +93,19 @@ const LanguageSyncImpl = () => {
         }
       });
     });
-  }, [history, i18n, changeLanguage]);
+
+    function restoreCachedPage(event: PageTransitionEvent) {
+      if (!event.persisted) return;
+      const lang = getUrlLanguage(history.location.search);
+      if (lang) restoreSavedLanguage(lang);
+    }
+    window.addEventListener("pageshow", restoreCachedPage);
+    return () => {
+      active = false;
+      unsubscribe();
+      window.removeEventListener("pageshow", restoreCachedPage);
+    };
+  }, [history, i18n, localization, changeLanguage]);
 
   // Sync document.documentElement.lang whenever i18n language changes
   useEffect(() => {
