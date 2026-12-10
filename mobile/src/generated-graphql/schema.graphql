@@ -3161,7 +3161,15 @@ A plan change that takes effect at the end of the paid period. Nothing is charge
 """
 type ScheduledPlanChange {
   effectiveAt: DateTimeISO!
+  """
+  The billing cycle the change moves to: `month` or `year`. Null for a price outside the catalog.
+  """
+  interval: String
   priceId: String!
+  """
+  The tier the change moves to, as `userProfile.tier` names it. Null for a price outside the catalog.
+  """
+  tier: String
 }
 
 type SearchUser {

@@ -153,6 +153,7 @@ const CURRENT_OPERATIONS = [
   "OidcLinked",
   "ParseFile",
   "ParseReceipt",
+  "PlanScreen",
   "PlanSheet",
   "PreviewLeaveLedger",
   "PreviewPlanChange",

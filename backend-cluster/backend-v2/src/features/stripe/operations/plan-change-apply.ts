@@ -217,7 +217,12 @@ export async function applyPlanChange(
         subscriptionId: current.subscription.id,
         scheduleId,
         currentPriceId: current.plan.priceId,
-        change: { priceId: target.priceId, effectiveAt },
+        change: {
+          priceId: target.priceId,
+          tier: target.tier,
+          interval: target.interval,
+          effectiveAt,
+        },
         previous,
       },
     });

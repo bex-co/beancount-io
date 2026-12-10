@@ -1,0 +1,54 @@
+# `PlanSheet` plus the plan a scheduled Stripe change moves to, which servers
+# serve since w23-routine/324. A server without those fields rejects this
+# document, and the screen falls back to `PlanSheet` (mobile/AGENTS.md).
+query PlanScreen {
+  userProfile {
+    id
+    tier
+  }
+  subscriptionStatus {
+    hasActiveSubscription
+    subscriptions {
+      id
+      status
+      cancelAt
+      cancelAtPeriodEnd
+      currentPeriodEnd
+      items {
+        id
+        price {
+          id
+          interval
+        }
+      }
+      scheduledChange {
+        effectiveAt
+        tier
+        interval
+      }
+    }
+    billing {
+      source
+      stripeRenews
+      store {
+        provider
+        productId
+        tier
+        interval
+        accessEndsAt
+        willRenew
+        scheduledChange {
+          tier
+        }
+      }
+    }
+  }
+  allTierQuotas {
+    tier
+    maxLedgers
+    maxCollaboratorsPerLedger
+    maxDirectives
+    aiCfoTokensMax
+  }
+  featureFlags
+}

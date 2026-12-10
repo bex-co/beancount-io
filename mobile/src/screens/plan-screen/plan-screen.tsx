@@ -20,11 +20,17 @@ import { localeVar } from "@/common/vars";
 import { CardLoadFailure } from "@/components/card-load-failure";
 import { LoadingTile } from "@/components/loading-tile";
 import {
+  usePlanScreenQuery,
   usePlanSheetQuery,
   useSubscriptionStatusQuery,
 } from "@/generated-graphql/graphql";
 import type { ColorTheme } from "@/types/theme-props";
-import { planCard, type PlanCardStatus, type PlanPlatform } from "./plan-card";
+import {
+  planCard,
+  statusPlan,
+  type PlanCardStatus,
+  type PlanPlatform,
+} from "./plan-card";
 import { PlanSheet } from "./plan-sheet/plan-sheet";
 
 const getStyles = (theme: ColorTheme) =>
@@ -66,26 +72,37 @@ const statusText = (
   status: PlanCardStatus,
   t: (key: string, options?: Record<string, string>) => string,
   locale: string,
-) =>
-  t(status.key, {
+) => {
+  const plan = statusPlan(status, t);
+  return t(status.key, {
     date: formatFeedDate(status.date, locale),
-    ...(status.planKey ? { plan: t(status.planKey) } : {}),
+    ...(plan ? { plan } : {}),
   });
+};
 
 /**
  * The plan card in Settings, and below it the plan sheet: the plans this app
- * may sell and the store's management (ADR 001 D14). A server that rejects the
- * sheet's document still shows the card, from the older `SubscriptionStatus`.
+ * may sell and the store's management (ADR 001 D14). Each document falls back
+ * to the one before it when a server rejects it: `PlanScreen` to `PlanSheet`,
+ * which names no plan a Stripe change moves to, and that to the card alone
+ * from `SubscriptionStatus`.
  */
 export function PlanScreen() {
   const styles = useThemeStyle(getStyles);
   const { t } = useTranslations();
   const locale = useReactiveVar(localeVar);
   const platform = Platform.OS as PlanPlatform;
-  const sheet = usePlanSheetQuery();
+  const screen = usePlanScreenQuery();
+  const noChangePlan = isUnsupportedDocumentError(screen.error);
+  const sheet = usePlanSheetQuery({ skip: !noChangePlan });
   const olderServer = isUnsupportedDocumentError(sheet.error);
   const fallback = useSubscriptionStatusQuery({ skip: !olderServer });
-  const { data, loading, error, refetch } = olderServer ? fallback : sheet;
+  const { data, loading, error, refetch } = olderServer
+    ? fallback
+    : noChangePlan
+      ? sheet
+      : screen;
+  const sheetData = noChangePlan ? sheet.data : screen.data;
   const state = selectCardLoadState({
     loading,
     hasData: Boolean(data),
@@ -107,14 +124,14 @@ export function PlanScreen() {
             statusLine={(status) => statusText(status, t, locale)}
           />
         )}
-        {sheet.data && (
+        {sheetData && (
           <View style={styles.sheet}>
             <PlanSheet
               data={{
-                tier: sheet.data.userProfile?.tier ?? "FREE",
-                billing: sheet.data.subscriptionStatus.billing,
-                quotas: sheet.data.allTierQuotas,
-                flags: sheet.data.featureFlags,
+                tier: sheetData.userProfile?.tier ?? "FREE",
+                billing: sheetData.subscriptionStatus.billing,
+                quotas: sheetData.allTierQuotas,
+                flags: sheetData.featureFlags,
               }}
               platform={platform}
             />

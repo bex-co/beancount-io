@@ -586,7 +586,7 @@ describe("SubscriptionResolver", () => {
       });
     });
 
-    it("reports a subscription's scheduled plan change", async () => {
+    it("reports a subscription's scheduled plan change and the plan it moves to", async () => {
       const end = Math.floor(Date.now() / 1000) + 86_400;
       mockStripeService.listSubscriptions.mockResolvedValue([
         {
@@ -633,23 +633,30 @@ describe("SubscriptionResolver", () => {
           },
         },
       ]);
-      const info = {
-        fieldNodes: [
+      const result = await graphql({
+        schema: await graphqlSchema,
+        source: `query { subscriptionStatus { subscriptions {
+          scheduledChange { priceId tier interval effectiveAt }
+        } } }`,
+        contextValue: {
+          ...mockContext,
+          identity: mockContext.getCurrentIdentity(),
+        },
+      });
+
+      expect(result.errors).toBeUndefined();
+      // The apps name the plan from these, as they do a store's change (w23-routine/324).
+      expect(result.data?.subscriptionStatus).toEqual({
+        subscriptions: [
           {
-            selectionSet: {
-              selections: [
-                { kind: Kind.FIELD, name: { value: "subscriptions" } },
-              ],
+            scheduledChange: {
+              priceId: "price_1RrSOGEqsEqs2tLVFnyB34qG",
+              tier: "PREMIUM",
+              interval: "month",
+              effectiveAt: new Date(end * 1000).toISOString(),
             },
           },
         ],
-      } as unknown as GraphQLResolveInfo;
-
-      const result = await resolver.subscriptionStatus(mockContext, info);
-
-      expect(result.subscriptions[0]?.scheduledChange).toEqual({
-        priceId: "price_1RrSOGEqsEqs2tLVFnyB34qG",
-        effectiveAt: new Date(end * 1000),
       });
     });
 

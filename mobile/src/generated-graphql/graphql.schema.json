@@ -27668,6 +27668,18 @@
             "deprecationReason": null
           },
           {
+            "name": "interval",
+            "description": "The billing cycle the change moves to: `month` or `year`. Null for a price outside the catalog.",
+            "args": [],
+            "type": {
+              "kind": "SCALAR",
+              "name": "String",
+              "ofType": null
+            },
+            "isDeprecated": false,
+            "deprecationReason": null
+          },
+          {
             "name": "priceId",
             "description": null,
             "args": [],
@@ -27679,6 +27691,18 @@
                 "kind": "SCALAR",
                 "ofType": null
               }
+            },
+            "isDeprecated": false,
+            "deprecationReason": null
+          },
+          {
+            "name": "tier",
+            "description": "The tier the change moves to, as `userProfile.tier` names it. Null for a price outside the catalog.",
+            "args": [],
+            "type": {
+              "kind": "SCALAR",
+              "name": "String",
+              "ofType": null
             },
             "isDeprecated": false,
             "deprecationReason": null

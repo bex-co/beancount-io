@@ -3463,7 +3463,11 @@ export type RevertedFile = {
 export type ScheduledPlanChange = {
   __typename?: 'ScheduledPlanChange';
   effectiveAt: Scalars['DateTimeISO']['output'];
+  /** The billing cycle the change moves to: `month` or `year`. Null for a price outside the catalog. */
+  interval?: Maybe<Scalars['String']['output']>;
   priceId: Scalars['String']['output'];
+  /** The tier the change moves to, as `userProfile.tier` names it. Null for a price outside the catalog. */
+  tier?: Maybe<Scalars['String']['output']>;
 };
 
 export type SearchUser = {

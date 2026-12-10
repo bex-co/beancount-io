@@ -2,7 +2,12 @@ import Stripe from "stripe";
 import { logger } from "@/shared/logger";
 import { ValidationError } from "@/shared/errors";
 import { REFUSAL_MESSAGES } from "../service/plan-change";
-import { SUBSCRIPTION_CONFIG, type PlanConfig } from "../service/stripe";
+import {
+  SUBSCRIPTION_CONFIG,
+  type BillingInterval,
+  type PlanConfig,
+  type SubscriptionTier,
+} from "../service/stripe";
 import { expandableId } from "../service/subscription-plan";
 import { loadActivePlans, type PlanChangeDeps } from "./current-plan";
 
@@ -130,6 +135,9 @@ export async function scheduleChange(
 
 export interface ScheduledChangeView {
   priceId: string;
+  /** The plan the change moves to; null for a price outside the plans. */
+  tier: SubscriptionTier | null;
+  interval: BillingInterval | null;
   effectiveAt: Date;
 }
 
@@ -175,7 +183,13 @@ export function pendingChange(
     const priceId =
       added.find((id) => plans.some((plan) => plan.priceId === id)) ?? added[0];
     if (priceId) {
-      return { priceId, effectiveAt: new Date(phase.start_date * 1000) };
+      const plan = plans.find((each) => each.priceId === priceId);
+      return {
+        priceId,
+        tier: plan?.tier ?? null,
+        interval: plan?.interval ?? null,
+        effectiveAt: new Date(phase.start_date * 1000),
+      };
     }
   }
   return null;

@@ -2,7 +2,7 @@ import fs from "fs";
 import path from "path";
 import type { SubscriptionStatusQuery } from "@/generated-graphql/graphql";
 import { BillingSource } from "../../../generated-graphql/types";
-import { planCard } from "../plan-card";
+import { planCard, statusPlan } from "../plan-card";
 
 type Data = SubscriptionStatusQuery["subscriptionStatus"];
 type Store = NonNullable<Data["billing"]["store"]>;
@@ -83,13 +83,53 @@ describe("planCard (ADR 001 D14)", () => {
     ).toEqual({ key: "planEndsOn", date });
   });
 
-  it("says when a Stripe plan changes", () => {
-    const changing = stripe({ scheduledChange: { effectiveAt: END } });
+  it("names the plan and cycle a Stripe change moves to (w23-routine/324)", () => {
+    const changing = stripe({
+      scheduledChange: { effectiveAt: END, tier: "PREMIUM", interval: "year" },
+    });
 
     expect(
       planCard("GROWTH", status(Stripe, null, [changing]), "ios").status,
-    ).toEqual({ key: "planChangesOn", date: END });
+    ).toEqual({
+      key: "planChangesToOn",
+      date: END,
+      planKey: "planPremium",
+      cycleKey: "planYearly",
+    });
   });
+
+  it("names a Stripe change's plan without a cycle it does not know", () => {
+    const changing = stripe({
+      scheduledChange: { effectiveAt: END, tier: "PREMIUM", interval: "week" },
+    });
+
+    expect(
+      planCard("GROWTH", status(Stripe, null, [changing]), "ios").status,
+    ).toEqual({
+      key: "planChangesToOn",
+      date: END,
+      planKey: "planPremium",
+      cycleKey: undefined,
+    });
+  });
+
+  const unnamed = [
+    ["from a server that does not name it", { effectiveAt: END }],
+    [
+      "for a price outside the catalog",
+      { effectiveAt: END, tier: null, interval: null },
+    ],
+    ["for a tier the app does not know", { effectiveAt: END, tier: "TEAM" }],
+  ] as const;
+  for (const [label, scheduledChange] of unnamed) {
+    it(`says only when a Stripe plan changes, ${label}`, () => {
+      const changing = stripe({ scheduledChange });
+
+      expect(
+        planCard("GROWTH", status(Stripe, null, [changing]), "ios").status,
+      ).toEqual({ key: "planChangesOn", date: END });
+    });
+  }
 
   for (const gone of ["canceled", "incomplete_expired"]) {
     it(`describes the active Stripe plan when a newer ${gone} one is listed first`, () => {
@@ -225,6 +265,37 @@ describe("planCard (ADR 001 D14)", () => {
     expect(card.planKey).toBe("planEnterprise");
     expect(card.sourceKey).toBe(null);
     expect(card.status).toBe(null);
+  });
+});
+
+describe("statusPlan", () => {
+  const t = (key: string) => `<${key}>`;
+
+  it("reads a Stripe change's plan with its cycle, as the Web does", () => {
+    expect(
+      statusPlan(
+        {
+          key: "planChangesToOn",
+          date: END,
+          planKey: "planPremium",
+          cycleKey: "planMonthly",
+        },
+        t,
+      ),
+    ).toBe("<planPremium> · <planMonthly>");
+  });
+
+  it("reads a store change's plan alone", () => {
+    expect(
+      statusPlan(
+        { key: "planChangesToOn", date: END, planKey: "planPremium" },
+        t,
+      ),
+    ).toBe("<planPremium>");
+  });
+
+  it("names no plan for a line without one", () => {
+    expect(statusPlan({ key: "planRenewsOn", date: END }, t)).toBe(undefined);
   });
 });
 

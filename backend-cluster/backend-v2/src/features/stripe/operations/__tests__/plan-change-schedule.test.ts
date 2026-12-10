@@ -5,6 +5,7 @@ import { pendingChange } from "../plan-change-schedule";
 const PLANS = SUBSCRIPTION_CONFIG[BILLING_CLIENT_ID].plans;
 const PREMIUM_MONTHLY = "price_1RrSOGEqsEqs2tLVFnyB34qG";
 const GROWTH_MONTHLY = "price_1SyPdaEqsEqs2tLViLPUDoVi";
+const GROWTH_YEARLY = "price_1SyPdbEqsEqs2tLV7PJyWZed";
 const START = 1_790_000_000;
 const END = 1_792_000_000;
 
@@ -34,7 +35,22 @@ describe("pendingChange", () => {
   it("reads the next phase's plan and when it starts", () => {
     expect(pendingChange(subscription(schedule()), PLANS)).toEqual({
       priceId: PREMIUM_MONTHLY,
+      tier: "PREMIUM",
+      interval: "month",
       effectiveAt: new Date(END * 1000),
+    });
+  });
+
+  it("names the cycle of a change that keeps the tier", () => {
+    const toYearly = schedule({
+      phases: [
+        { start_date: START, items: [{ price: GROWTH_MONTHLY }] },
+        { start_date: END, items: [{ price: GROWTH_YEARLY }] },
+      ],
+    });
+    expect(pendingChange(subscription(toYearly), PLANS)).toMatchObject({
+      tier: "GROWTH",
+      interval: "year",
     });
   });
 
@@ -79,11 +95,13 @@ describe("pendingChange", () => {
       ),
     ).toEqual({
       priceId: PREMIUM_MONTHLY,
+      tier: "PREMIUM",
+      interval: "month",
       effectiveAt: new Date(later * 1000),
     });
   });
 
-  it("names a price outside the plans when that is what a phase adds", () => {
+  it("names a price outside the plans when that is what a phase adds, with no plan", () => {
     expect(
       pendingChange(
         subscription(
@@ -95,7 +113,12 @@ describe("pendingChange", () => {
           }),
         ),
         PLANS,
-      )?.priceId,
-    ).toBe("price_custom");
+      ),
+    ).toEqual({
+      priceId: "price_custom",
+      tier: null,
+      interval: null,
+      effectiveAt: new Date(END * 1000),
+    });
   });
 });

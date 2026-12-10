@@ -25,6 +25,8 @@ export interface PlanCardStatus {
   date: unknown;
   /** The plan a scheduled change moves to, as a translation key. */
   planKey?: string;
+  /** That plan's cycle, as a translation key, when the change names it. */
+  cycleKey?: string;
 }
 
 /**
@@ -40,9 +42,32 @@ export interface PlanCard {
   managedOnKey: string | null;
 }
 
-type StatusData = SubscriptionStatusQuery["subscriptionStatus"];
-type StorePlan = NonNullable<StatusData["billing"]["store"]>;
-type StripePlan = StatusData["subscriptions"][number];
+/**
+ * What a status line's `{{plan}}` reads: "Premium", or "Premium · Monthly" when
+ * a Stripe change names its cycle, as the Web's Billing tab does.
+ */
+export function statusPlan(
+  status: PlanCardStatus,
+  t: (key: string) => string,
+): string | undefined {
+  if (!status.planKey) return undefined;
+  return [status.planKey, status.cycleKey]
+    .flatMap((key) => (key ? [t(key)] : []))
+    .join(" · ");
+}
+
+type OlderStatusData = SubscriptionStatusQuery["subscriptionStatus"];
+type StorePlan = NonNullable<OlderStatusData["billing"]["store"]>;
+/**
+ * Only `PlanScreen` selects the plan a Stripe change moves to (w23-routine/324);
+ * the older documents leave it out.
+ */
+type StripePlan = OlderStatusData["subscriptions"][number] & {
+  scheduledChange?: { tier?: string | null; interval?: string | null } | null;
+};
+type StatusData = Omit<OlderStatusData, "subscriptions"> & {
+  subscriptions: StripePlan[];
+};
 
 function storeStatus(store: StorePlan): PlanCardStatus | null {
   const date = store.accessEndsAt;
@@ -62,7 +87,16 @@ function stripeStatus(plan: StripePlan): PlanCardStatus | null {
     return { key: "planEndsOn", date: plan.currentPeriodEnd };
   }
   if (plan.scheduledChange) {
-    return { key: "planChangesOn", date: plan.scheduledChange.effectiveAt };
+    const { effectiveAt, tier, interval } = plan.scheduledChange;
+    // An older server, or a price outside the catalog, names no plan.
+    const target = tier ? PLAN_KEYS[tier] : undefined;
+    if (!target) return { key: "planChangesOn", date: effectiveAt };
+    return {
+      key: "planChangesToOn",
+      date: effectiveAt,
+      planKey: target,
+      cycleKey: cycleKey(interval) ?? undefined,
+    };
   }
   return { key: "planRenewsOn", date: plan.currentPeriodEnd };
 }

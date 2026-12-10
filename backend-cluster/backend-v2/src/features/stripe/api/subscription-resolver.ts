@@ -97,6 +97,20 @@ class ScheduledPlanChange {
   @Field()
   priceId!: string;
 
+  @Field(() => String, {
+    nullable: true,
+    description:
+      "The tier the change moves to, as `userProfile.tier` names it. Null for a price outside the catalog.",
+  })
+  tier!: string | null;
+
+  @Field(() => String, {
+    nullable: true,
+    description:
+      "The billing cycle the change moves to: `month` or `year`. Null for a price outside the catalog.",
+  })
+  interval!: string | null;
+
   @Field()
   effectiveAt!: Date;
 }

@@ -11,6 +11,17 @@ const START = 1_790_000_000;
 const END = 1_823_774_400; // 2027-10-17T12:00:00Z
 const at = new Date(END * 1000);
 
+/** The change to `priceId` at END, as `pendingChange` reads it. */
+function changeTo(priceId: string) {
+  const plan = PLANS.find((each) => each.priceId === priceId);
+  return {
+    priceId,
+    tier: plan?.tier ?? null,
+    interval: plan?.interval ?? null,
+    effectiveAt: at,
+  };
+}
+
 /** Growth yearly, scheduled to become `priceId` at END. */
 const notice = (
   priceId = PREMIUM_YEARLY,
@@ -19,7 +30,7 @@ const notice = (
   subscriptionId: "sub_1",
   scheduleId: "sub_sched_1",
   currentPriceId: GROWTH_YEARLY,
-  change: { priceId, effectiveAt: at },
+  change: changeTo(priceId),
   previous,
 });
 
@@ -88,8 +99,8 @@ describe("emailScheduledChange (PRFAQ005 question 17)", () => {
 
   it("announces each new choice when a subscriber moves A, then B, then back to A", async () => {
     const { send, sendMail } = setup();
-    const a = { priceId: PREMIUM_YEARLY, effectiveAt: at };
-    const b = { priceId: GROWTH_MONTHLY, effectiveAt: at };
+    const a = changeTo(PREMIUM_YEARLY);
+    const b = changeTo(GROWTH_MONTHLY);
 
     await send("scheduled", notice(a.priceId, null));
     await send("scheduled", notice(b.priceId, a));
@@ -154,7 +165,7 @@ describe("changeAtRenewal", () => {
       subscriptionId: "sub_1",
       scheduleId: "sub_sched_1",
       currentPriceId: GROWTH_YEARLY,
-      change: { priceId: PREMIUM_YEARLY, effectiveAt: at },
+      change: changeTo(PREMIUM_YEARLY),
     });
   });
 

@@ -333,6 +333,8 @@ describe("upcoming invoices", () => {
         scheduleId: "sub_sched_synthetic",
         change: {
           priceId: PREMIUM_YEARLY,
+          tier: "PREMIUM",
+          interval: "year",
           effectiveAt: new Date(RENEWAL * 1000),
         },
       }),

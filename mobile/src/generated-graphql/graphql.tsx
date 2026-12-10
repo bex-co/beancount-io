@@ -409,6 +409,11 @@ export type ParseReceiptMutationVariables = Exact<{
 
 export type ParseReceiptMutation = { parseReceipt: { date: string | null, payee: string, description: string, amount: number, sourceAccount: string | null, targetAccount: string | null } };
 
+export type PlanScreenQueryVariables = Exact<{ [key: string]: never; }>;
+
+
+export type PlanScreenQuery = { featureFlags: Record<string, number | string>, userProfile: { id: string, tier: string } | null, subscriptionStatus: { hasActiveSubscription: boolean, subscriptions: Array<{ id: string, status: string, cancelAt: unknown, cancelAtPeriodEnd: boolean, currentPeriodEnd: unknown, items: Array<{ id: string, price: { id: string, interval: string } }>, scheduledChange: { effectiveAt: unknown, tier: string | null, interval: string | null } | null }>, billing: { source: Types.BillingSource, stripeRenews: boolean, store: { provider: Types.BillingSource, productId: string, tier: string | null, interval: string | null, accessEndsAt: unknown, willRenew: boolean, scheduledChange: { tier: string } | null } | null } }, allTierQuotas: Array<{ tier: string, maxLedgers: number, maxCollaboratorsPerLedger: number, maxDirectives: number, aiCfoTokensMax: number }> };
+
 export type PlanSheetQueryVariables = Exact<{ [key: string]: never; }>;
 
 
@@ -2848,6 +2853,94 @@ export function useParseReceiptMutation(baseOptions?: Apollo.MutationHookOptions
 export type ParseReceiptMutationHookResult = ReturnType<typeof useParseReceiptMutation>;
 export type ParseReceiptMutationResult = Apollo.MutationResult<ParseReceiptMutation>;
 export type ParseReceiptMutationOptions = Apollo.BaseMutationOptions<ParseReceiptMutation, ParseReceiptMutationVariables>;
+export const PlanScreenDocument = gql`
+    query PlanScreen {
+  userProfile {
+    id
+    tier
+  }
+  subscriptionStatus {
+    hasActiveSubscription
+    subscriptions {
+      id
+      status
+      cancelAt
+      cancelAtPeriodEnd
+      currentPeriodEnd
+      items {
+        id
+        price {
+          id
+          interval
+        }
+      }
+      scheduledChange {
+        effectiveAt
+        tier
+        interval
+      }
+    }
+    billing {
+      source
+      stripeRenews
+      store {
+        provider
+        productId
+        tier
+        interval
+        accessEndsAt
+        willRenew
+        scheduledChange {
+          tier
+        }
+      }
+    }
+  }
+  allTierQuotas {
+    tier
+    maxLedgers
+    maxCollaboratorsPerLedger
+    maxDirectives
+    aiCfoTokensMax
+  }
+  featureFlags
+}
+    `;
+
+/**
+ * __usePlanScreenQuery__
+ *
+ * To run a query within a React component, call `usePlanScreenQuery` and pass it any options that fit your needs.
+ * When your component renders, `usePlanScreenQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = usePlanScreenQuery({
+ *   variables: {
+ *   },
+ * });
+ */
+export function usePlanScreenQuery(baseOptions?: Apollo.QueryHookOptions<PlanScreenQuery, PlanScreenQueryVariables>) {
+        const options = {...defaultOptions, ...baseOptions}
+        return Apollo.useQuery<PlanScreenQuery, PlanScreenQueryVariables>(PlanScreenDocument, options);
+      }
+export function usePlanScreenLazyQuery(baseOptions?: Apollo.LazyQueryHookOptions<PlanScreenQuery, PlanScreenQueryVariables>) {
+          const options = {...defaultOptions, ...baseOptions}
+          return Apollo.useLazyQuery<PlanScreenQuery, PlanScreenQueryVariables>(PlanScreenDocument, options);
+        }
+// @ts-ignore
+export function usePlanScreenSuspenseQuery(baseOptions?: Apollo.SuspenseQueryHookOptions<PlanScreenQuery, PlanScreenQueryVariables>): Apollo.UseSuspenseQueryResult<PlanScreenQuery, PlanScreenQueryVariables>;
+export function usePlanScreenSuspenseQuery(baseOptions?: Apollo.SkipToken | Apollo.SuspenseQueryHookOptions<PlanScreenQuery, PlanScreenQueryVariables>): Apollo.UseSuspenseQueryResult<PlanScreenQuery | undefined, PlanScreenQueryVariables>;
+export function usePlanScreenSuspenseQuery(baseOptions?: Apollo.SkipToken | Apollo.SuspenseQueryHookOptions<PlanScreenQuery, PlanScreenQueryVariables>) {
+          const options = baseOptions === Apollo.skipToken ? baseOptions : {...defaultOptions, ...baseOptions}
+          return Apollo.useSuspenseQuery<PlanScreenQuery, PlanScreenQueryVariables>(PlanScreenDocument, options);
+        }
+export type PlanScreenQueryHookResult = ReturnType<typeof usePlanScreenQuery>;
+export type PlanScreenLazyQueryHookResult = ReturnType<typeof usePlanScreenLazyQuery>;
+export type PlanScreenSuspenseQueryHookResult = ReturnType<typeof usePlanScreenSuspenseQuery>;
+export type PlanScreenQueryResult = Apollo.QueryResult<PlanScreenQuery, PlanScreenQueryVariables>;
 export const PlanSheetDocument = gql`
     query PlanSheet {
   userProfile {
