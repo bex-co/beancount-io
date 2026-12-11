@@ -1,6 +1,6 @@
 # w7 · m8 — The apps sell and restore the plans through the App Store and Google Play
 
-**Worker:** worker1 **Goal:** a signed-in user can buy, change, restore, and manage any self-serve plan in either app, and the plan applies everywhere at once **Status:** todo (t001, t002, t003, t007 done; t004, t005, t006, t008 blocked)
+**Worker:** worker1 **Goal:** a signed-in user can buy, change, restore, and manage any self-serve plan in either app, and the plan applies everywhere at once **Status:** blocked (t001, t002, t003, t007 done)
 
 ## Tasks (in order)
 
@@ -34,7 +34,7 @@ The offers have no Subscribe button yet, and the sheet has no Restore Purchases 
 
 ## Blocked
 
-**Blocked 2026-12-10: t006 and t008, on their device checks.** Their code is on `main`, and t007 is done.
+**Blocked 2026-12-10: the milestone, on the owner's device checks.** The code for t004 to t008 is on `main`, and t007 is done. t004, t005, t006, and t008 wait only on checks that need the owner's devices and a server that serves `confirmStorePurchase`. t009 checks the screens of those flows, and t010 to t013 follow t009, so they wait as well.
 
 - **t006** landed Restore purchases and the conflict copy ([t006](./t006.md#landed-2026-12-10)).
 - **t008** landed the stores' messages and the plan screen's payment problem ([t008](./t008.md#landed-2026-12-10)).
@@ -56,7 +56,7 @@ The same check found that the Plan screen showed "Failed to load" against beanco
 4. **t006** — after a reinstall, Restore purchases brings back the plan from step 2. Signed in to a second QA account, Restore names the first account by its masked email.
 5. **t008** — a sandbox billing issue on each platform (a renewal failure for the Sandbox Apple Account, a declined payment for the license tester) shows the store's message, and the plan screen shows the problem with Manage subscription.
 
-Once these pass, t009 screenshots every state, the refusal sites included, at AX2 text size. w7/m4/t006 waits on the same license-tester purchase.
+Then t009 screenshots every state, the refusal sites included, at AX2 text size, and t010 to t013 close the milestone. w7/m4/t006 waits on the same license-tester purchase.
 
 ## History
 
@@ -64,7 +64,7 @@ Once these pass, t009 screenshots every state, the refusal sites included, at AX
 
 *Record of the block cleared above:*
 
-**Blocked 2026-12-09** — t002 and t003 landed in `b7630cf68` (see above), and no other task can proceed. t001's code landed in `7acf831fc`: `expo-iap` 6.7.2 with its config plugin, `com.android.vending.BILLING` in `mobile/app.json`, an `internal` submit profile in `mobile/eas.json` on Play's internal testing track, and a development-only harness at `beancount:///store-purchase-harness` (`mobile/src/screens/store-purchase-harness-screen/`). A release build redirects that route to the tabs. On the iPhone 17e simulator the rebuilt client lists five products at their store prices; StoreKit does not return Organization yearly until [w7/008](../blocked/008.md). What is left of t001 needs the owner's iPhone, sandbox account, and store access.
+**Blocked 2026-12-09** — t002 and t003 landed in `b7630cf68` (see above), and no other task can proceed. t001's code landed in `7acf831fc`: `expo-iap` 6.7.2 with its config plugin, `com.android.vending.BILLING` in `mobile/app.json`, an `internal` submit profile in `mobile/eas.json` on Play's internal testing track, and a development-only harness at `beancount:///store-purchase-harness` (`mobile/src/screens/store-purchase-harness-screen/`). A release build redirects that route to the tabs. On the iPhone 17e simulator the rebuilt client lists five products at their store prices; StoreKit does not return Organization yearly until [w7/008](../008.md). What is left of t001 needs the owner's iPhone, sandbox account, and store access.
 
 - **t001 done 2026-12-10**, with the owner present:
   1. *Sandbox purchase on a physical iPhone 15 (iOS 27.2.1).* A Sandbox Apple Account bought Premium monthly in the development build's harness. The Apple-signed transaction is ES256 with its x5c chain, `environment: Sandbox`, bundle `io.beancount.ios`, product `io.beancount.premium.monthly`, the USA storefront, and an `appAccountToken`. It is with the m3/t002 worker privately, in the gitignored `.internal/w7-m3/` directory of the loop host, never in the board, a commit or a log. *For the next device run:* Xcode's automatic signing could not create a profile, so the device was registered and a development profile created through the App Store Connect API. `npx expo run:ios --device` then failed to install on iOS 27 with `InvalidHostID`, and `xcrun devicectl device install app` installed the build.
@@ -92,7 +92,7 @@ History: blocked 2026-11-02 on t001's product fetch, with t002 waiting on t003. 
 
 ## Source + Goal linkage
 
-- **Source:** [ADR 001](../../../docs/adrs/ADR001-mobile-billing.md) (revised 2026-10-25), sequenced by `/pm for implementing ADR001 across all places` on 2026-11-01. Covers D6, D7 (clients), D9, D14 (purchase surface), and D15.
+- **Source:** [ADR 001](../../../../docs/adrs/ADR001-mobile-billing.md) (revised 2026-10-25), sequenced by `/pm for implementing ADR001 across all places` on 2026-11-01. Covers D6, D7 (clients), D9, D14 (purchase surface), and D15.
 - **Goal linkage:** A3 (community & distribution). App Review rejected iOS 1.20261002.50 under guideline 3.1.1: Web plans unlock features in the app, which sells nothing. Until both apps sell the beancount.io plans through their stores, no iOS release can ship, which freezes the app as a distribution channel and keeps Android behind the same release train.
 - **Expected outcome:** the apps sell every self-serve plan on the pricing page, which guideline 3.1.3(b) requires before Web plans may unlock the app.
 - **Why now:** it needs m3, m4, and m7; it is the change App Review asked for.
