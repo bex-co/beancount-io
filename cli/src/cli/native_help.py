@@ -90,11 +90,32 @@ def native_options(command: str) -> frozenset[str]:
     return frozenset(name for names, _ in native_declared(command) for name in names)
 
 
+@cache
+def native_value_options(command: str) -> frozenset[str]:
+    """The option names of a forwarded upstream command that take a value, read from its pinned help.
+
+    Help lists such an option with its metavar, `-d DATE, --date DATE`; Click
+    gives it to the last spelling only, `-o, --output FILE`, so the metavar
+    marks every name on the line.
+    """
+    names: set[str] = set()
+    for line in _commands().get(command, "").splitlines():
+        match = _OPTION_LINE.fullmatch(line)
+        if match and any(" " in spelling for spelling in match.group(1).split(", ")):
+            names.update(_NAMES.findall(match.group(1)))
+    return frozenset(names)
+
+
 def native_help(command: str) -> str:
     """Append upstream usage verbatim while keeping bea's own options above it."""
     note = "Native interface (arguments/options are forwarded by bea):"
     if command == "check":
         note = "Native interface: FILENAME comes from bea --file; use global --json for bea's JSON envelope."
+    if command == "price":
+        note = (
+            "Native interface (arguments/options are forwarded by bea): with no sources and no -e, "
+            "the source is the ledger bea reads (bea --file, BEA_FILE, or ./main.bean)."
+        )
     own = _BEA_OPTIONS.get(command)
     if own is not None:
         note = own + "\n\n" + note

@@ -9,15 +9,17 @@ need Beanprice.
 from __future__ import annotations
 
 import os
+from pathlib import Path
 from typing import Any
 
 import typer
 
 from cli import context, output
+from cli.config import default_entry
 from cli.engine import launch
 from cli.errors import LedgerError, UsageError, refuse_json, refuse_misplaced_global
 from cli.native_command import ForwardingCommand
-from cli.native_help import Declared, bea_declared, native_declared, native_options
+from cli.native_help import Declared, bea_declared, native_declared, native_options, native_value_options
 from cli.paths import refuse_too_long_name
 
 #: `price`'s own verbs; anything else is forwarded to bean-price.
@@ -80,11 +82,70 @@ def price(ctx: typer.Context) -> None:
     # bean-price loads a ledger named as a source file; its load cache goes
     # where every other load's does, not beside the ledger (w5/456).
     ledger = next((arg for arg in args if not arg.startswith("-") and os.path.isfile(arg)), None)
+    if not _names_sources(args):
+        # The ledger every other command reads is the default source, as it is
+        # bean-check's FILENAME: `bea -f main.bean price -n` got bean-price's
+        # "the following arguments are required: sources" (w1/587).
+        selected = _selected_ledger()
+        if selected is not None:
+            ledger = str(selected)
+            args = [ledger, *args]
     if ledger:
         code = launch.run_optional_native("beanprice", "bean-price", args, ledger=os.path.abspath(ledger))
     else:
         code = launch.run_optional_native("beanprice", "bean-price", args)
     raise typer.Exit(code)
+
+
+def _names_sources(args: list[str]) -> bool:
+    """Whether a bean-price argv names its own sources, or reads them as `-e` expressions.
+
+    Read the way bean-price's argparse reads it: an option's value is not a
+    source (`-d 2026-01-02`, `-d2026-01-02`, `--date=…`, `-nd …`), a long
+    option may be cut to a prefix only it has, and anything after `--` is one.
+    """
+    declared = [names for names, _ in native_declared("price")]
+    valued = native_value_options("price")
+    expressions = next(names for names in declared if "-e" in names)
+    index = 0
+    while index < len(args):
+        arg = args[index]
+        index += 1
+        if arg == "--":
+            return index < len(args)
+        if arg.startswith("--"):
+            spelled, attached, _ = arg.partition("=")
+            matched = [names for names in declared if spelled in names] or [
+                names for names in declared if any(name.startswith(spelled) for name in names)
+            ]
+            option = matched[0] if len(matched) == 1 else ()
+            if option == expressions:
+                return True
+            if valued.intersection(option) and not attached:
+                index += 1
+        elif arg.startswith("-") and arg != "-":
+            for position, letter in enumerate(arg[1:], start=2):
+                if f"-{letter}" in expressions:
+                    return True
+                if f"-{letter}" in valued:
+                    if position == len(arg):  # Else the rest of the token is its value.
+                        index += 1
+                    break
+        else:
+            return True
+    return False
+
+
+def _selected_ledger() -> Path | None:
+    """The ledger `--file`, `BEA_FILE` or the working directory selects; None when nothing does.
+
+    A selected ledger that is missing is refused as everywhere else; with
+    none selected or found, bean-price's own usage error answers.
+    """
+    current = context.current()
+    if current.file is None and not os.environ.get("BEA_FILE") and default_entry() is None:
+        return None
+    return current.entry_file()
 
 
 def _answer(argv: list[str], *, table_covers_sources: bool = False, writes: bool = False) -> dict[str, Any]:

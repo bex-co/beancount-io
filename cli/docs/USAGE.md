@@ -9,7 +9,7 @@ bea init [DIRECTORY] --currency USD
 bea import EXPORT [--config importers.py] [--into FILE] [--apply]
 bea import EXPORT.csv --csv date=Date,amount=Amount,payee=Payee --account Assets:Checking [--rules rules.toml]
 bea ingest identify|extract|archive --config ingest.py [PATH…]   # needs beangulp
-bea price status|refresh | bea price [bean-price options…]     # latter needs beanprice
+bea price status|refresh | bea price [bean-price options…]     # latter needs beanprice; source defaults to the ledger
 bea check | format | query "<BQL>"
 bea list <type> | bea add <type>          # eleven directive types; add transactions --from PATH
 bea report balance-sheet | income-statement | trial-balance | overview | holdings | register ACCOUNT | capital-gains
@@ -3641,7 +3641,11 @@ is not fetched and is reported as unavailable — the load error names its
 include, file and line and the limit, and `price status` lists it. `status`
 and `refresh` take no arguments; anything else after `bea price` still
 forwards to `bean-price`, so name a quotes job file `status` by path
-(`./status`) if you ever have one.
+(`./status`) if you ever have one. With no source named and no `-e`, the
+forward's source is the ledger every other command reads (`--file`,
+`BEA_FILE`, or `./main.bean`), as bean-check's `FILENAME` is: `bea price -n`
+lists the jobs its commodities' `price:` metadata declares, and
+`bea price main.bean` or `-e USD:yahoo/VTI` still name their own sources.
 
 `price export` snapshots a self-contained copy for stock tools: each feed
 lands at `prices/<ALIAS>.beancount` as a `custom "bea-managed-source"`

@@ -186,7 +186,7 @@ bea options (bea price export; read by bea, not forwarded):
                     or a URL include was refused (written as a comment).
   --force           Overwrite files already at the paths the export writes.
 
-Native interface (arguments/options are forwarded by bea):
+Native interface (arguments/options are forwarded by bea): with no sources and no -e, the source is the ledger bea reads (bea --file, BEA_FILE, or ./main.bean).
 
 usage: bean-price [-h] [-e] [-v] [-d DATE] [--update]
                   [--update-rate {daily,weekday,weekly}]
