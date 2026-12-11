@@ -3079,8 +3079,8 @@ def _unresolved_includes(snapshot: LedgerSnapshot) -> list[tuple[str, str | None
     for path in snapshot.contents:
         for span in iter_includes(snapshot.source(path)):
             if "://" not in span.target and str(path.parent / span.target) in empty:
-                cause = unmatchable_include_cause(str(path), span.target)
-                found.append((f'{path}:{span.line} include "{span.target}"', cause))
+                cause = unmatchable_include_cause(str(path), span.target, written=span.written)
+                found.append((f'{path}:{span.line} include "{span.written}"', cause))
     return found
 
 

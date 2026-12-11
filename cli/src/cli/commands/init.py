@@ -35,7 +35,7 @@ from cli.amounts import parse_decimal_number, ungrouped
 from cli.completion import fixed_values
 from cli.errors import AuthError, BeaError, ConflictError, UsageError
 from cli.paths import expand_path
-from cli.utils import inert_text, on_read_only_file_system, parse_date, read_only_refusal, shell_path
+from cli.utils import inert_line, on_read_only_file_system, parse_date, read_only_refusal, shell_path
 
 # Must match `bea_engine.initiating.ACCOUNTS` — the engine builds the template;
 # the frontend only uses this list to validate interactive opening balances.
@@ -635,8 +635,9 @@ def _init_existing(directory: Path) -> None:
         asks = "; AGENTS.md asks agents to add none" if data["agent_files"]["AGENTS.md"] == "created" else ""
         output.note(f"The ledger loads with {count} error{'s' if count != 1 else ''} today{asks}.")
     for line in existing_report.render(items, check):
-        # Paths and plugin names come from the user's files (w5/887).
-        typer.echo(inert_text(line))
+        # Paths and plugin names come from the user's files (w5/887), and a
+        # path can hold a line break (w1/589).
+        typer.echo(inert_line(line))
 
 
 def _report_agent_files(result: dict[str, str], folder: Path, ledger: Path) -> None:

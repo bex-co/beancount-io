@@ -62,6 +62,18 @@ def inert_text(text: str) -> str:
     return _escape_controls(re.sub(r"\r\n?", "\n", text))
 
 
+def inert_line(text: str) -> str:
+    """`inert_text` for a diagnostic that is one line by design: a loader error or an error detail.
+
+    Such a line breaks only where the ledger's own text does: an include or
+    document path that holds a line break, typed as `"txns\\new.bean"` on
+    Windows. Kept raw, the break split the path, and the rest of it read as
+    a line of its own (w1/589). It shows as `\\x0a`, like every other
+    control character; multi-line messages keep `inert_text`.
+    """
+    return re.sub(r"[\r\n]", _visible_escape, _escape_controls(text))
+
+
 def inert_diff(diff: str) -> str:
     """`inert_text` for a ledger diff, keeping its tabs as tabs (w1/403).
 

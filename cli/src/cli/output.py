@@ -33,6 +33,7 @@ from cli.paths import expand_path, refuse_too_long_name
 from cli.utils import (
     atomic_write,
     inert_diff,
+    inert_line,
     inert_text,
     on_read_only_file_system,
     read_only_refusal,
@@ -58,7 +59,9 @@ _pending_engine_output: list[str] = []
 
 def flush_warnings() -> None:
     """Print deferred loader warnings and plugin output; called on the way out of a successful command."""
-    for line in _pending_warnings + _pending_engine_output:
+    for line in _pending_warnings:
+        print(inert_line(line), file=sys.stderr)
+    for line in _pending_engine_output:
         print(inert_text(line), file=sys.stderr)
     _pending_warnings.clear()
     _pending_engine_output.clear()
@@ -298,11 +301,12 @@ def _print_failure(err: BeaError, trace: str | None) -> None:
 
     Messages quote ledger-controlled text — a document name, an include path —
     so they are made inert before they reach the terminal (w1/134); JSON keeps
-    the exact values.
+    the exact values. Each detail stays one line, even when such a path holds
+    a line break (w1/589).
     """
     print(f"Error: {inert_text(_message(err))}", file=sys.stderr)
     for detail in err.details:
-        print(f"  {inert_text(detail)}", file=sys.stderr)
+        print(f"  {inert_line(detail)}", file=sys.stderr)
     if err.request_id:
         # What support asks for, and a 5xx may not recur for a `--json` rerun:
         # only the JSON envelope carried it (w5/369).
@@ -717,7 +721,7 @@ def _walk_closure(*roots: Path) -> tuple[list[Path], list[MissingInclude], list[
                 stack.extend(matches)
             else:
                 reason = not_a_file(others[0]) if others else None
-                cause = None if reason else unmatchable_include_cause(str(current), _unescape(raw))
+                cause = None if reason else unmatchable_include_cause(str(current), _unescape(raw), written=raw)
                 missing.append(MissingInclude(include=raw, source=current, reason=reason, cause=cause))
             unreadable.extend(others)
     # Later roots can name a member after its failed read. Wait until every
@@ -1620,7 +1624,7 @@ def render_ledger_errors(
         _pending_warnings.extend(formatted)
         return
     for line in formatted:
-        print(inert_text(line), file=sys.stderr)
+        print(inert_line(line), file=sys.stderr)
 
 
 def format_ledger_error(err: Any) -> str:

@@ -914,6 +914,18 @@ beside `link`, in bea and stock bean-check alike. Such an include is reported as
 link LINK, so it looks in FOLDER, not in PARENT where PATH is`, with an absolute
 include that loads the file. Moving the file to where the glob looks does not
 help: the match is read back beside the link and found missing.
+Beancount joins an include or `document` path to its file's folder with the
+system's own path rules, so a ledger written on Windows as `include
+"txns\\2026.bean"` matches no file on macOS or Linux, where `\` is no
+folder separator; a single `\` is an escape on every system (`"txns\2027.bean"`
+reads as `txns2027.bean`, `"txns\new.bean"` holds a line break). The include
+is quoted as its line writes it, and when the same path with `/` loads a file
+it is reported as `FILE:LINE: include "PATTERN" cannot match: "\" is a folder
+separator only on Windows, …`, with the line that loads it on every system
+(`include "txns/2026.bean"`); otherwise the miss says how Beancount read the
+`\`. A `document` whose file exists under its `/` spelling is told that
+spelling the same way. `bea format`, `init --existing` and `doctor` name such
+an include as they name the other causes.
 The same glob can reach another folder's files: `Books*` matches itself and
 also `Books-old` beside it (`Books?` matches `Books1`, `Books [2026]` matches
 `Books 2`), so `include "accounts.bean"` in `Books*/main.bean` also matches
@@ -1948,10 +1960,12 @@ breaks from existing entries without modifying the ledger. Diagnostics get the
 same treatment in text mode: loader errors and warnings, error details, format
 progress lines, and `list transaction --details` source lines show a document
 name or include path's control characters as `\xNN`, while `--json` keeps the
-exact value. The `import` and `update` previews' diffs do the same for the
-ledger lines they show, except that a tab stays a tab: it cannot move the
-cursor back, and a saved preview of a tab-indented ledger then still applies
-with `patch` or `git apply`. Native `bea check` output is upstream's own and passes through.
+exact value. A loader error or error detail stays on one line, so a line break
+in such a path shows as `\x0a` there. The `import` and `update` previews'
+diffs do the same for the ledger lines they show, except that a tab stays a
+tab: it cannot move the cursor back, and a saved preview of a tab-indented
+ledger then still applies with `patch` or `git apply`. Native `bea check`
+output is upstream's own and passes through.
 
 Examples below assume their accounts were opened and their dates, balances,
 and document paths are valid for your ledger. Every add command, and `import`,

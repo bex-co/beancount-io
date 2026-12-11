@@ -4535,7 +4535,9 @@ def format_error(error: Any, ledger_file: Path | str | None = None, occurrence: 
     `option "documents"` folder, a misdated file in one (both at line 0 of
     the root), and a `check_closing` assertion (at `<check_closing>:0`) are
     named at the line behind them too (w1/459). A zero divisor whose result
-    feeds more arithmetic is named as one (w1/489, `dropped_zero_divisor`).
+    feeds more arithmetic is named as one (w1/489, `dropped_zero_divisor`),
+    and a `document` missing only for the `\\` in its path is told the path's
+    `/` spelling (w1/589, `backslash_document`).
     """
     source = getattr(error, "source", None) or {}
     message = getattr(error, "message", error)
@@ -4554,11 +4556,70 @@ def format_error(error: Any, ledger_file: Path | str | None = None, occurrence: 
             or unclosed_push(error)
             or documents_error(error, occurrence)
             or closing_assertion(error, ledger_file)
+            or backslash_document(error)
         )
         if located is not None:
             return f"{located[0]}:{located[1]}: {located[2]}"
         message = _booking_message(error, message)
     return f"{source.get('filename', '<ledger>')}:{source.get('lineno', 0)}: {message}"
+
+
+def backslash_document(error: Any) -> tuple[str, int, str] | None:
+    """A `document` file missing only because of the `\\` in its path, as `(file, line, message)` (w1/589).
+
+    Beancount joins the path to its file's folder with `os.path` and says
+    `File does not exist` with the path it built, which hides the `\\` the
+    line was written with: `"statements\\\\jan.pdf"` names a file only on
+    Windows, and a single `\\` is an escape everywhere. When the `/`
+    spelling names a file, the message gives that spelling, as an include's
+    does (`backslash_reading`).
+    """
+    from beancount.core.data import Document
+
+    from bea_engine.include_glob import backslash_reading, portable_path
+    from bea_engine.ledger.text import written_document_path
+
+    entry, message = getattr(error, "entry", None), getattr(error, "message", None)
+    if not isinstance(entry, Document) or not isinstance(message, str) or not message.startswith("File does not"):
+        return None
+    filename, line = entry.meta.get("filename"), entry.meta.get("lineno")
+    if not isinstance(filename, str) or not isinstance(line, int):
+        return None
+    lines = _source_lines(filename)
+    written = written_document_path(lines[line - 1]) if 0 < line <= len(lines) else None
+    if written is None or (reading := backslash_reading(written)) is None:
+        return None
+    portable = portable_path(written)
+    named = os.path.normpath(os.path.join(os.path.dirname(filename), portable))
+    if not os.path.isfile(named):
+        return None
+    quoted = portable.replace('"', '\\"')
+    return (
+        filename,
+        line,
+        f'{message}. This line writes "{written}": {reading}. Write it as "{quoted}" to name {named} on every system.',
+    )
+
+
+def _source_lines(path: str) -> list[bytes]:
+    """`path`'s lines as the lexer numbers them, without a byte-order mark; none for a file that cannot be read."""
+    try:
+        stat_result = os.stat(path)
+    except OSError:
+        return []
+    return _source_lines_cached(path, stat_result.st_mtime_ns, stat_result.st_size)
+
+
+@lru_cache(maxsize=8)
+def _source_lines_cached(path: str, _mtime_ns: int, _size: int) -> list[bytes]:
+    """`_source_lines`, once per version of the file: a load can miss many documents."""
+    from bea_engine.compat import UTF8_BOM
+    from bea_engine.ledger.text import lexer_lines
+
+    try:
+        return lexer_lines(Path(path).read_bytes().removeprefix(UTF8_BOM))
+    except OSError:
+        return []
 
 
 #: What Beancount's parser records when a zero divisor's result feeds more
@@ -4966,8 +5027,8 @@ def include_error(
         pattern = match["pattern"]
         walk = _include_walk(Path(ledger_file))
         lines = [
-            _miss_line(path, line, pattern, searched, show)
-            for path, line, target, searched in walk.misses
+            _miss_line(path, line, pattern, written, searched, show)
+            for path, line, target, written, searched in walk.misses
             if target == pattern
         ]
     elif (match := _REPEATED_INCLUDE.match(message)) is not None:
@@ -4990,20 +5051,30 @@ def include_error(
 
 
 def _miss_line(
-    path: str, line: int, pattern: str, searched: str, show: Callable[[str], str]
+    path: str, line: int, pattern: str, written: str, searched: str, show: Callable[[str], str]
 ) -> tuple[str, int, str, str]:
     """One include that matched no file, as `(file, line, what, why)`.
 
     "(looked for PATH)" named a file that was plainly there when the
     including file's folder, or the pattern itself, holds a `[...]` the
     loader reads as a character class (w1/421); such a miss says so instead.
+    The include is quoted as its line `written` spells it: the loader's
+    `pattern` has lost each single `\\`, so `"txns\\2027.bean"` was quoted as
+    `"txns2027.bean"`, a line nobody wrote (w1/589). A `\\` whose `/`
+    spelling matches nothing either is still explained.
     """
-    from bea_engine.include_glob import unmatchable_include_cause
+    from bea_engine.include_glob import backslash_reading, portable_path, unmatchable_include_cause
 
-    cause = unmatchable_include_cause(path, pattern, show)
+    what = f'include "{written}"'
+    cause = unmatchable_include_cause(path, pattern, show, written)
     if cause is not None:
-        return path, line, f'include "{pattern}" cannot match:', cause
-    return path, line, f'include "{pattern}" matches no file', f"(looked for {show(searched)})"
+        return path, line, f"{what} cannot match:", cause
+    why = f"(looked for {show(searched)})"
+    reading = backslash_reading(written)
+    if reading is not None:
+        portable = portable_path(written).replace('"', '\\"')
+        why += f': {reading}; include "{portable}" matches no file either'
+    return path, line, f"{what} matches no file", why
 
 
 _UNCLOSED_TAG = re.compile(r"Unbalanced pushed tag: '(?P<name>.*)'\Z", re.DOTALL)
@@ -5231,7 +5302,7 @@ def _closing_postings_cached(path: str, _mtime_ns: int, _size: int) -> list[tupl
 
 
 class _IncludeWalk(NamedTuple):
-    misses: list[tuple[str, int, str, str]]  # (file, line, target, searched path)
+    misses: list[tuple[str, int, str, str, str]]  # (file, line, target, target as written, searched path)
     repeats: list[tuple[str, int, str, str]]  # (file, line, target, loaded path)
     # Each file read, with the include that first loaded it (None for the root).
     loaded: dict[str, tuple[str, int] | None]
@@ -5253,7 +5324,7 @@ def _include_walk(root: Path) -> _IncludeWalk:
 
     from bea_engine.ledger.text import is_encrypted_member, iter_includes
 
-    misses: list[tuple[str, int, str, str]] = []
+    misses: list[tuple[str, int, str, str, str]] = []
     repeats: list[tuple[str, int, str, str]] = []
     loaded: dict[str, tuple[str, int] | None] = {}
     queue: list[tuple[str, tuple[str, int, str] | None]] = [(os.path.normpath(os.path.abspath(root)), None)]
@@ -5282,7 +5353,7 @@ def _include_walk(root: Path) -> _IncludeWalk:
                 searched = os.path.join(os.path.dirname(current), searched)
             found = glob.glob(searched, recursive=True)
             if not found:
-                misses.append((current, span.line, span.target, os.path.normpath(searched)))
+                misses.append((current, span.line, span.target, span.written, os.path.normpath(searched)))
             for path in found:
                 path = os.path.normpath(os.path.join(os.path.dirname(current), path))
                 queue.append((path, (current, span.line, span.target)))

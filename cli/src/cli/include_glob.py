@@ -2,9 +2,10 @@
 
 This is only a preflight: callers still use ``glob.glob`` for their matches.
 It also names the include a glob can never match because of a folder name
-(``unmatchable_include_cause``), and the files an include reaches in another
-folder because of one (``stray_matches``). Keep the engine twin identical;
-the two execution environments cannot import one another.
+or a `\\` (``unmatchable_include_cause``), and the files an include reaches
+in another folder because of a folder name (``stray_matches``). Keep the
+engine twin identical; the two execution environments cannot import one
+another.
 """
 
 from __future__ import annotations
@@ -22,6 +23,11 @@ _ABSENT = frozenset({errno.ENOENT, errno.ENOTDIR, errno.ELOOP})
 #: A character class as fnmatch reads one: `[`, an optional `!`, a `]` that is
 #: literal because it comes first, then everything up to the closing `]`.
 _CLASS = re.compile(r"\[!?\]?[^\]]*\]")
+#: A backslash escape in a Beancount string, as the lexer reads it.
+_ESCAPE = re.compile(r"\\(.)", re.DOTALL)
+#: The escapes the lexer reads as control characters; any other escaped
+#: character stands for itself, so `\2` is `2` and `\U` is `U`.
+_CONTROL_ESCAPES = {"n": "a line break", "t": "a tab", "r": "a carriage return", "f": "a form feed", "b": "a backspace"}
 
 
 def check_glob(
@@ -280,21 +286,88 @@ def _climbed_link_cause(folder: str, target: str, show: Callable[[str], str]) ->
     )
 
 
-def unmatchable_include_cause(includer: str, target: str, show: Callable[[str], str] = str) -> str | None:
+def backslash_reading(written: str) -> str | None:
+    """Why the `\\` in a path as its line writes it names no folder here, as a clause; None when it holds none.
+
+    `written` is the quoted string with its escapes intact. Beancount joins
+    an include or `document` path to its folder with `os.path`, so on
+    Windows `"txns\\\\2026.bean"` names `txns/2026.bean`, and everywhere
+    else a file called `txns\\2026.bean`. A single `\\` is the lexer's escape
+    before any of that, on every system: `"txns\\2027.bean"` names
+    `txns2027.bean`, and `"txns\\new.bean"` holds a line break (w1/589). An
+    escaped quote is a quote, not a folder separator.
+    """
+    escaped = [match[1] for match in _ESCAPE.finditer(written) if match[1] != '"']
+    read = [
+        f'"\\{character}" as ' + _CONTROL_ESCAPES.get(character, f'"{character}"')
+        for character in dict.fromkeys(escaped)
+        if character != "\\"
+    ]
+    clauses = ['"\\" is a folder separator only on Windows'] if escaped and os.sep != "\\" else []
+    if read:
+        first, *rest = read
+        first = first.replace(" as ", " in it as ", 1)
+        listed = first if not rest else f"{', '.join([first, *rest[:-1]])} and {rest[-1]}"
+        clauses.append(f"Beancount reads {listed}")
+    return ", and ".join(clauses) or None
+
+
+def portable_path(written: str) -> str:
+    """The path a line `written` with `\\` folder separators means, spelled with `/`, which names it on every system.
+
+    Each escape but `\\"` is read as the separator the writer meant:
+    `txns\\\\2026.bean` and `txns\\2027.bean` are `txns/2026.bean` and
+    `txns/2027.bean`. The result is the string's value: only a quote in it
+    needs escaping to write it back into a line.
+    """
+    return _ESCAPE.sub(lambda match: {'"': '"', "\\": "/"}.get(match[1], "/" + match[1]), written)
+
+
+def _backslash_cause(folder: str, written: str, show: Callable[[str], str]) -> str | None:
+    """Why an include written with `\\` folder separators misses files its `/` spelling loads, with that line.
+
+    None unless the `/` spelling, globbed beside the includer as Beancount
+    globs it, matches a file (`backslash_reading`, w1/589).
+    """
+    reading = backslash_reading(written)
+    if reading is None:
+        return None
+    portable = portable_path(written)
+    found = [os.path.normpath(path) for path in sorted(glob.glob(os.path.join(folder, portable), recursive=True))]
+    found = [path for path in found if os.path.isfile(path)]
+    if not found:
+        return None
+    more = f" and {len(found) - 1} more" if len(found) > 1 else ""
+    quoted = portable.replace('"', '\\"')
+    return f'{reading}. Write the include as include "{quoted}" to load {show(found[0])}{more} on every system.'
+
+
+def unmatchable_include_cause(
+    includer: str, target: str, show: Callable[[str], str] = str, written: str | None = None
+) -> str | None:
     """Why an include that matched no file could never match the file it names, with the fix; None otherwise.
 
-    Three causes. A relative include in a file under a folder whose name a
-    glob cannot match (`unmatchable_folder`): only renaming the folder helps,
-    since Beancount never escapes it. A relative include whose `..` leaves a
-    linked folder, while what it names sits where the line reads `..`
+    Four causes. A `\\` in the include as its line writes it (`written`,
+    escapes intact; spelled from `target` when not given) while its `/`
+    spelling loads a file (`_backslash_cause`): only Windows reads `\\` as a
+    folder separator, and a single one is an escape everywhere. A relative
+    include in a file under a folder whose name a glob cannot match
+    (`unmatchable_folder`): only renaming the folder helps, since Beancount
+    never escapes it. A relative include whose `..` leaves a linked folder,
+    while what it names sits where the line reads `..`
     (`_climbed_link_cause`): an absolute include loads it. Or a target
     holding a `[...]` while a file by its literal name exists: the escaped
     target names that file. Each used to name a file that was plainly there
     as missing, or advise the very line that missed. `show` renders the
-    paths the last two causes name.
+    paths the causes name.
     """
     relative = not os.path.isabs(target)
     folder = os.path.dirname(os.path.abspath(includer))
+    if written is None:
+        written = target.replace("\\", "\\\\").replace('"', '\\"')
+    cause = _backslash_cause(folder, written, show)
+    if cause is not None:
+        return cause
     if relative:
         cause = unmatchable_folder_cause(folder)
         if cause is not None:

@@ -715,12 +715,18 @@ def unknown_root_message(name: str, roots: Collection[str]) -> str:
 
 @dataclass(frozen=True)
 class IncludeSpan:
-    """One `include` target with its byte span and 1-based line in the file."""
+    """One `include` target with its byte span and 1-based line in the file.
+
+    `written` is the target as the line spells it, escapes intact, which a
+    diagnostic quotes: the lexer reads `"txns\\2027.bean"` as `txns2027.bean`
+    (w1/589).
+    """
 
     start: int
     end: int
     line: int
     target: str
+    written: str
 
 
 def lexer_lines(content: bytes) -> list[bytes]:
@@ -765,8 +771,28 @@ def iter_includes(content: bytes) -> Iterator[IncludeSpan]:
             start = content.find(text, starts[max(0, line - 1 - text.count(b"\n"))])
             if start < 0:
                 raise protocol.UsageError("Cannot locate an include path in the ledger.")
-            yield IncludeSpan(start, start + len(text), line, value)
+            yield IncludeSpan(start, start + len(text), line, value, text[1:-1].decode("utf-8", errors="replace"))
         pending = kind == "INCLUDE"
+
+
+def written_document_path(line: bytes) -> str | None:
+    """The path of the `document` directive on this physical `line` as it spells it, escapes intact; else None.
+
+    Beancount keeps only the path it built from the unescaped string, which
+    hides the `\\` the line was written with (w1/589). A path whose string
+    runs onto later lines is not read.
+    """
+    from beancount.parser.lexer import lex_iter_string
+
+    if b"document" not in line:
+        return None
+    tokens: list[tuple[str, bytes]] = [
+        (kind, text)
+        for kind, _, text, _ in lex_iter_string(line + b"\n")  # type: ignore[no-untyped-call]
+    ]
+    if tuple(kind for kind, _ in tokens[:4]) != ("DATE", "DOCUMENT", "ACCOUNT", "STRING"):
+        return None
+    return tokens[3][1][1:-1].decode("utf-8", errors="replace")
 
 
 def physical_lines(text: str) -> list[str]:
