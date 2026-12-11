@@ -210,7 +210,8 @@ split into the same number of fields, so quoted `;` or dates like
 Files read as UTF-8 (with or without a BOM) unless `--csv encoding=` names
 cp1252 or latin-1 — a Western European Windows export may need
 `encoding=cp1252`. A bare `--csv encoding=cp1252` decodes with that codec
-and then infers the mapping like `auto`. Without the key, a non-UTF-8 file
+and then infers the mapping like `auto`; `auto` itself takes no other keys,
+so `auto,encoding=cp1252` is refused naming `--csv encoding=cp1252`. Without the key, a non-UTF-8 file
 fails before importing: the error names the byte offset and asks for the
 export re-saved as UTF-8. If the bytes decode as cp1252, the override is
 offered only on the condition that the export really uses that encoding;
@@ -218,7 +219,10 @@ successful decoding alone cannot identify its code page. A file that
 neither UTF-8 nor cp1252 decodes is named as such: only latin-1, which reads
 any byte, would accept it, so pass `encoding=latin-1` only if that is the
 export's encoding. An `encoding=`, `delimiter=`, `decimal=`, or `skip=` value outside
-the supported set is refused before the file is read, whatever its bytes.
+the supported set is refused before the file is read, whatever its bytes. A
+valid one still decides how the file is read when the rest of `--csv` is
+wrong, so a cp1252 export with `debit=` but no `credit=` is refused for the
+missing pair, never for an encoding the spec already names.
 UTF-16 text (Excel's
 "Unicode Text", recognized by its byte-order mark or NUL bytes) is refused
 under any `encoding=` with a request to re-save it as UTF-8, and a `--rules`

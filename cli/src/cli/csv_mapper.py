@@ -11,6 +11,7 @@ import csv
 import hashlib
 import io
 import re
+import shlex
 import unicodedata
 from collections.abc import Callable, Collection, Generator, Iterator, Sequence
 from contextlib import closing, contextmanager
@@ -187,8 +188,25 @@ def spec_value(column: str) -> str:
     return column
 
 
-def _missing_pair(part: str) -> str:
+#: `--csv` keys that, typed with no column, read the header row like `auto` (w5/078).
+_INFERRING_KEYS = frozenset({"sign", "delimiter", "encoding", "decimal", "skip"})
+
+
+def _missing_pair(part: str, spec: str) -> str:
     """Why a `--csv` part is not a `field=Column` pair, and the likeliest cause."""
+    if part.strip().casefold() == "auto":
+        # `auto,encoding=cp1252` reads naturally off the help's "or 'auto'",
+        # and the keys alone already mean it (w1/573).
+        keys = [other.strip() for other in split_spec(spec) if other.strip().casefold() != "auto"]
+        if keys and all(key.partition("=")[0].strip() in _INFERRING_KEYS for key in keys):
+            return (
+                "Bad --csv mapping 'auto': auto takes no other keys, and the keys alone read the header row "
+                f"like auto: --csv {shlex.quote(','.join(keys))}"
+            )
+        return (
+            "Bad --csv mapping 'auto': auto stands alone and reads every column from the header row. "
+            "Pass --csv auto, or name each column as a field=Column pair like date=Date,amount=Amount,payee=Payee."
+        )
     return (
         f"Bad --csv mapping {part!r}: use field=Column pairs like date=Date,amount=Amount,payee=Payee. "
         'A column name with a comma in it must be double-quoted, as in amount="Amount (USD, net)".'
@@ -223,7 +241,7 @@ def parse_mapping(spec: str) -> CsvMapping:
                     "Bad --csv delimiter '': a bare comma separates fields, so write delimiter=comma "
                     "(or semicolon, tab, pipe — or ';', '|', a literal tab)."
                 )
-            raise UsageError(_missing_pair(part))
+            raise UsageError(_missing_pair(part, spec))
         if name not in _MAPPING_FIELDS:
             raise UsageError(f"Unknown --csv field {name!r}; expected one of {sorted(_MAPPING_FIELDS)}.")
         if name == "sign":
@@ -311,28 +329,33 @@ def parse_mapping(spec: str) -> CsvMapping:
     )
 
 
-def validate_reading_keys(spec: str) -> None:
-    """Refuse a bad `encoding=`, `delimiter=`, `decimal=`, `skip=` or `header=` in `--csv`, whatever else it holds.
+def validate_reading_keys(spec: str) -> CsvMapping:
+    """The `encoding=`, `delimiter=`, `decimal=`, `skip=` and `header=` in `--csv`, whatever else it holds.
 
     They decide how the file is read, so a spec that is otherwise
     incomplete must still not let a typo through: on a non-UTF-8 export the
     dropped `encoding=sjis` became a generic decode refusal that told the user
-    to force an encoding — what they had just tried (w5/332).
+    to force an encoding — what they had just tried (w5/332). A valid key is
+    returned for the caller to read with, so the mapping's own mistake is what
+    gets named (w1/573). No columns come back: the spec still fails as a mapping.
     """
+    keys: dict[str, Any] = {}
     for part in split_spec(spec):
         name, separator, column = part.partition("=")
+        name = name.strip()
         if not separator or not column.strip(" "):
             continue
-        if name.strip() == "encoding":
-            _parse_encoding_value(column.strip())
-        elif name.strip() == "delimiter":
-            _parse_delimiter_value(column.strip(" "))
-        elif name.strip() == "decimal":
-            _parse_decimal_value(column.strip())
-        elif name.strip() == "skip":
-            _parse_skip_value(column.strip())
-        elif name.strip() == "header":
-            _parse_header_value(column.strip())
+        if name == "encoding":
+            keys[name] = _parse_encoding_value(column.strip())
+        elif name == "delimiter":
+            keys[name] = _parse_delimiter_value(column.strip(" "))
+        elif name == "decimal":
+            keys[name] = _parse_decimal_value(column.strip())
+        elif name == "skip":
+            keys[name] = _parse_skip_value(column.strip())
+        elif name == "header":
+            keys["headerless"] = _parse_header_value(column.strip())
+    return CsvMapping(columns={}, **keys)
 
 
 def _parse_encoding_value(column: str) -> str:

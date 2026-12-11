@@ -1548,61 +1548,60 @@ def import_entries(
     if csv_request is not None and csv_request.strip().casefold() != "auto":
         try:
             peek = parse_mapping(csv_request)
+            malformed = False
         except UsageError:
             # The mapping itself is judged later, with more context; the keys
-            # that decide how the file is read are judged now (w5/332).
-            validate_reading_keys(csv_request)
-            peek = None
-        if peek is not None:
-            if peek.encoding is not None:
-                # The decoding key applies before any read, so detection itself
-                # decodes with it; the merge below re-applies it idempotently.
-                csv_encoding = peek.encoding
-            if peek.decimal is not None:
-                # A typed convention wins over a remembered one, for this run
-                # and — saved below — for the next flag-free one.
-                csv_decimal = peek.decimal
-            if peek.skip is not None:
-                csv_skip = peek.skip
-            if peek.headerless:
-                typed_headerless = True
-            if not peek.columns:
-                # Keys without columns (`encoding=`, `delimiter=`, `sign=` alone)
-                # apply on top of the mapping remembered for this header and
-                # account: `--csv sign=ledger` is what bea itself advises for
-                # the next file, and re-inferring instead discarded the saved
-                # mapping or failed on headers inference cannot read (w5/078).
-                # With nothing remembered, decode with the keys and infer the
-                # mapping like `auto`.
-                _check_delimiter_conflict(flag_delimiter, peek.delimiter)
-                if peek.delimiter is not None:
-                    csv_delimiter = peek.delimiter
-                if (
-                    _recall_csv(file, source, csv_account, notes=[], skip=csv_skip, headerless=typed_headerless)
-                    is not None
-                ):
-                    typed_keys = peek
-                    typed_key_names = {part.partition("=")[0].strip() for part in split_spec(csv_request)}
-                    csv_request = None
-                else:
-                    with preserve_settings_notes(failed_inference=True):
-                        csv_request = _inferred_mapping(
-                            source,
-                            explicit=True,
-                            notes=inferred_notes,
-                            delimiter=csv_delimiter,
-                            encoding=csv_encoding,
-                            account=csv_account,
-                            skip=csv_skip or 0,
-                            headerless=peek.headerless,
-                        )
-                    if peek.sign != "bank" and csv_request is not None:
-                        csv_request = f"{csv_request},sign={peek.sign}"
-                    if peek.decimal is not None and csv_request is not None:
-                        csv_request = f"{csv_request},decimal={peek.decimal}"
-                    if peek.skip is not None and csv_request is not None:
-                        csv_request = f"{csv_request},skip={peek.skip}"
-                    csv_origin = "inferred --csv"
+            # that decide how the file is read are judged now (w5/332), and
+            # read with: decoded as UTF-8 instead, a cp1252 export failed
+            # first, asking for the encoding= the spec held (w1/573).
+            peek = validate_reading_keys(csv_request)
+            malformed = True
+        if peek.encoding is not None:
+            # The decoding key applies before any read, so detection itself
+            # decodes with it; the merge below re-applies it idempotently.
+            csv_encoding = peek.encoding
+        if peek.decimal is not None:
+            # A typed convention wins over a remembered one, for this run
+            # and — saved below — for the next flag-free one.
+            csv_decimal = peek.decimal
+        if peek.skip is not None:
+            csv_skip = peek.skip
+        if peek.headerless:
+            typed_headerless = True
+        if not peek.columns and not malformed:
+            # Keys without columns (`encoding=`, `delimiter=`, `sign=` alone)
+            # apply on top of the mapping remembered for this header and
+            # account: `--csv sign=ledger` is what bea itself advises for
+            # the next file, and re-inferring instead discarded the saved
+            # mapping or failed on headers inference cannot read (w5/078).
+            # With nothing remembered, decode with the keys and infer the
+            # mapping like `auto`.
+            _check_delimiter_conflict(flag_delimiter, peek.delimiter)
+            if peek.delimiter is not None:
+                csv_delimiter = peek.delimiter
+            if _recall_csv(file, source, csv_account, notes=[], skip=csv_skip, headerless=typed_headerless) is not None:
+                typed_keys = peek
+                typed_key_names = {part.partition("=")[0].strip() for part in split_spec(csv_request)}
+                csv_request = None
+            else:
+                with preserve_settings_notes(failed_inference=True):
+                    csv_request = _inferred_mapping(
+                        source,
+                        explicit=True,
+                        notes=inferred_notes,
+                        delimiter=csv_delimiter,
+                        encoding=csv_encoding,
+                        account=csv_account,
+                        skip=csv_skip or 0,
+                        headerless=peek.headerless,
+                    )
+                if peek.sign != "bank" and csv_request is not None:
+                    csv_request = f"{csv_request},sign={peek.sign}"
+                if peek.decimal is not None and csv_request is not None:
+                    csv_request = f"{csv_request},decimal={peek.decimal}"
+                if peek.skip is not None and csv_request is not None:
+                    csv_request = f"{csv_request},skip={peek.skip}"
+                csv_origin = "inferred --csv"
     if not ofx_mode and csv_mapping is None and config is None and _looks_like_ofx(source):
         # An explicitly configured ledger keeps its Python importers for OFX
         # files too: only an unconfigured one takes the no-code path
