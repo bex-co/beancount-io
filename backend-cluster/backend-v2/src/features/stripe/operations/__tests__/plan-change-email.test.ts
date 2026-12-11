@@ -81,6 +81,8 @@ describe("emailScheduledChange (PRFAQ005 question 17)", () => {
     );
     expect(mail.text).toContain("- Ledgers: 20 → 5");
     expect(mail.text).toContain("- Collaborators per ledger: 10 → 5");
+    // A size limit reads in the units the plans state it (w7/m10).
+    expect(mail.text).toContain("- Ledger size: 5 GB → 1 GB");
     // Billing settings, from the client's configuration.
     expect(mail.html).toContain('href="https://beancount.io/settings/billing"');
   });

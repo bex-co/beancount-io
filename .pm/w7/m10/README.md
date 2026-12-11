@@ -1,12 +1,12 @@
 # w7 · m10 — A plan limits a ledger's size, and a refused write says why
 
-**Worker:** worker1 **Goal:** every app-mediated write that would grow a ledger past its owner's plan size limit is refused with a message that names the ledger's size, the plan's limit, and what frees space or lifts the limit, while shrinking writes always work, and the limit appears wherever the other plan limits do **Status:** todo
+**Worker:** worker1 **Goal:** every app-mediated write that would grow a ledger past its owner's plan size limit is refused with a message that names the ledger's size, the plan's limit, and what frees space or lifts the limit, while shrinking writes always work, and the limit appears wherever the other plan limits do **Status:** in progress (t001 done)
 
 ## Tasks (in order)
 
 | id | title | est | depends_on |
 | --- | --- | --- | --- |
-| t001 | Plans set a ledger size limit, and one lookup returns both ledger limits | 1h | — |
+| t001 | Plans set a ledger size limit, and one lookup returns both ledger limits — **DONE** | 1h | — |
 | t002 | The ledger service refuses a write that grows a ledger past its owner's size limit | 2h | t001 |
 | t003 | backend-v2 carries the size refusal on every surface and holds merges to it | 1h | t002 |
 | t004 | A ledger's size is readable on GraphQL, REST and MCP | 1h | t002 |

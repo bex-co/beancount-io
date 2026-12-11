@@ -21,7 +21,7 @@ import {
 } from "@/shared/errors";
 import type { IGiteaClientFactory } from "@/foundation/clients/gitea-client-factory";
 import type { IFavaClientFactory } from "@/foundation/clients/fava-client-factory";
-import type { DirectiveLimitLookupDeps } from "@/features/ledger/operations/directive-limit-lookup";
+import type { LedgerLimitsLookupDeps } from "@/features/ledger/operations/ledger-limits-lookup";
 import {
   directiveLimitMergeRefusal,
   evaluateMergeDirectiveLimit,
@@ -232,7 +232,7 @@ export interface IPullRequestService {
 }
 
 /** What merge needs to hold a pull request to the ledger's directive limit. */
-export interface MergeDirectiveLimitDeps extends DirectiveLimitLookupDeps {
+export interface MergeDirectiveLimitDeps extends LedgerLimitsLookupDeps {
   favaClientFactory: IFavaClientFactory;
 }
 

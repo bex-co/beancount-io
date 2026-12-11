@@ -20,7 +20,10 @@ import {
   renewsFromStore,
 } from "@/features/store-billing/service/store-subscription-grant";
 import type { ILedgerWorkflow } from "@/features/ledger/workflow/ledger-workflow";
-import { lookupDirectiveLimit } from "@/features/ledger/operations/directive-limit-lookup";
+import {
+  lookupLedgerLimits,
+  type LedgerLimits,
+} from "@/features/ledger/operations/ledger-limits-lookup";
 import { TTL, type CacheHelper } from "@/shared/cache";
 import {
   NotFoundError,
@@ -222,9 +225,7 @@ export interface IAdminService {
    * this way, never grant one.
    */
   reconcileStoreBilling(email: string): Promise<StoreBillingReconciliation>;
-  getLedgerDirectiveLimit(
-    ledgerUsername: string,
-  ): Promise<{ maxDirectives: number }>;
+  getLedgerLimits(ledgerUsername: string): Promise<LedgerLimits>;
   getUserLedgers(email: string): Promise<{ ledgers: AdminUserLedger[] }>;
 }
 
@@ -525,12 +526,10 @@ export class AdminService implements IAdminService {
     };
   }
 
-  async getLedgerDirectiveLimit(
-    ledgerUsername: string,
-  ): Promise<{ maxDirectives: number }> {
+  async getLedgerLimits(ledgerUsername: string): Promise<LedgerLimits> {
     // Delegates so the git proxy can answer the same question in-process
     // without a second implementation drifting from this one (ADR 0005).
-    return lookupDirectiveLimit(
+    return lookupLedgerLimits(
       {
         models: this.models,
         db: this.db,

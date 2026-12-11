@@ -2529,6 +2529,7 @@ describe("SubscriptionResolver", () => {
         maxLedgers: 5,
         maxCollaboratorsPerLedger: 5,
         maxDirectives: -1,
+        maxRepoSizeKb: 1_048_576,
       });
     });
 
@@ -2539,6 +2540,7 @@ describe("SubscriptionResolver", () => {
       expect(ent?.aiCfoTokensMax).toBe(-1);
       expect(ent?.maxLedgers).toBe(-1);
       expect(ent?.maxCollaboratorsPerLedger).toBe(-1);
+      expect(ent?.maxRepoSizeKb).toBe(-1);
     });
 
     it("should return correct limits for FREE", async () => {
@@ -2551,6 +2553,7 @@ describe("SubscriptionResolver", () => {
         maxLedgers: 1,
         maxCollaboratorsPerLedger: 1,
         maxDirectives: 1000,
+        maxRepoSizeKb: 102_400,
       });
     });
   });

@@ -22517,6 +22517,10 @@
                       },
                       "maxDirectives": {
                         "type": "number"
+                      },
+                      "maxRepoSizeKb": {
+                        "type": "number",
+                        "description": "Each ledger's size limit in KB (1 MB = 1024 KB): the uncompressed bytes of every file in its main tree, attached documents included."
                       }
                     },
                     "required": [
@@ -22524,7 +22528,8 @@
                       "aiCfoTokensMax",
                       "maxLedgers",
                       "maxCollaboratorsPerLedger",
-                      "maxDirectives"
+                      "maxDirectives",
+                      "maxRepoSizeKb"
                     ]
                   }
                 }

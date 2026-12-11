@@ -3,7 +3,7 @@ import {
   evaluateDirectiveLimit,
   type DirectiveLimitGateDeps,
 } from "@/features/gitea/policy/directive-limit-gate";
-import type { DirectiveLimitLookupDeps } from "@/features/ledger/operations/directive-limit-lookup";
+import type { LedgerLimitsLookupDeps } from "@/features/ledger/operations/ledger-limits-lookup";
 import { ResourceLimitReachedError } from "@/shared/errors";
 
 /**
@@ -44,7 +44,7 @@ export function directiveLimitMessage(
 }
 
 export function createDirectiveLimitPreview(
-  deps: DirectiveLimitLookupDeps,
+  deps: LedgerLimitsLookupDeps,
 ): DirectiveLimitPreview {
   return {
     async assertRoom({ client, owner, repo, adding }) {

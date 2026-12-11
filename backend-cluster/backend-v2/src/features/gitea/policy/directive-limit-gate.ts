@@ -1,9 +1,9 @@
 import type { FavaApiClient } from "@/foundation/fava";
 import { logger } from "@/shared/logger";
 import {
-  lookupDirectiveLimit,
-  type DirectiveLimitLookupDeps,
-} from "@/features/ledger/operations/directive-limit-lookup";
+  lookupLedgerLimits,
+  type LedgerLimitsLookupDeps,
+} from "@/features/ledger/operations/ledger-limits-lookup";
 
 const gateLogger = logger.child({ module: "directive-limit-gate" });
 
@@ -24,7 +24,7 @@ export const GATE_TIMEOUT_MS = 5_000;
 /** Which git transport a push arrived on. Only used to label logs. */
 export type GitTransport = "ssh" | "https";
 
-export interface DirectiveLimitGateDeps extends DirectiveLimitLookupDeps {
+export interface DirectiveLimitGateDeps extends LedgerLimitsLookupDeps {
   /**
    * A ledger-v2 client authenticated as the pushing user. The proxies have just
    * translated that user's credentials in order to talk to Gitea, so forwarding
@@ -102,12 +102,12 @@ function describe(err: unknown): string {
  * answer cannot change the outcome.
  */
 async function limitOrVerdict(
-  deps: DirectiveLimitLookupDeps,
+  deps: LedgerLimitsLookupDeps,
   owner: string,
 ): Promise<number | DirectiveLimitVerdict> {
   let limit: number;
   try {
-    ({ maxDirectives: limit } = await lookupDirectiveLimit(deps, owner));
+    ({ maxDirectives: limit } = await lookupLedgerLimits(deps, owner));
   } catch (err) {
     return { decision: "unknown", reason: `limit: ${describe(err)}` };
   }

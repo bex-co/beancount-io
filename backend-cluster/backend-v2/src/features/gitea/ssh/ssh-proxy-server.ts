@@ -11,7 +11,7 @@ import {
 import type { SshAuthenticator, SshIdentity } from "./ssh-authenticator";
 import { createFavaApiWithAuthorization } from "@/foundation/fava";
 import { invalidateUserFeed } from "@/shared/cache";
-import type { DirectiveLimitLookupDeps } from "@/features/ledger/operations/directive-limit-lookup";
+import type { LedgerLimitsLookupDeps } from "@/features/ledger/operations/ledger-limits-lookup";
 import {
   evaluateDirectiveLimit,
   logPushObservation,
@@ -86,7 +86,7 @@ export class SshProxyServer {
     private readonly options: SshProxyOptions,
     private readonly authenticator: SshAuthenticator,
     /** What the directive-limit gate needs to resolve an owner's allowance. */
-    private readonly limitDeps: DirectiveLimitLookupDeps,
+    private readonly limitDeps: LedgerLimitsLookupDeps,
   ) {}
 
   async listen(): Promise<void> {

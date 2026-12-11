@@ -218,6 +218,11 @@ describe("previewPlanChange", () => {
       from: 20,
       to: 5,
     });
+    expect(result.limitChanges).toContainEqual({
+      limit: "maxRepoSizeKb",
+      from: 5_242_880,
+      to: 1_048_576,
+    });
     expect(stripe.invoices.createPreview).not.toHaveBeenCalled();
   });
 

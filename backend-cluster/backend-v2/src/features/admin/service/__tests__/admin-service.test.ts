@@ -20,7 +20,7 @@ jest.mock("drizzle-orm/node-postgres/migrator", () => ({
   migrate: jest.fn().mockResolvedValue(undefined),
 }));
 
-// Mock the cross-service tier operation `getLedgerDirectiveLimit` calls.
+// Mock the cross-service tier operation `getLedgerLimits` calls.
 jest.mock("@/features/stripe/operations/get-user-tier");
 
 import { migrate } from "drizzle-orm/node-postgres/migrator";
@@ -714,12 +714,12 @@ describe("AdminService", () => {
     });
   });
 
-  describe("getLedgerDirectiveLimit", () => {
+  describe("getLedgerLimits", () => {
     it("throws NotFoundError for an unknown ledger username, even with a stray bypass entry present", async () => {
       mockUserModel.getUserByUsername.mockResolvedValue(null);
       mockCacheHelper.get.mockResolvedValue(true);
 
-      const refusal = service.getLedgerDirectiveLimit("ghost");
+      const refusal = service.getLedgerLimits("ghost");
       await expect(refusal).rejects.toThrow(NotFoundError);
       // The only place this hint is raised; it names each surface's ledger
       // listing (w31-routine/409, not-found-hints.test.ts).
@@ -738,9 +738,11 @@ describe("AdminService", () => {
         getTierLimits(SubscriptionTier.FREE),
       );
 
-      const result = await service.getLedgerDirectiveLimit("alice");
+      const result = await service.getLedgerLimits("alice");
 
-      expect(result).toEqual({ maxDirectives: 1000 });
+      expect(result).toEqual({ maxDirectives: 1000, maxRepoSizeKb: 102_400 });
+      // Both limits come from one tier resolution (w7/m10).
+      expect(mockGetUserTierLimits).toHaveBeenCalledTimes(1);
       // Both plan sources reach the lookup, so a store plan counts too.
       expect(mockGetUserTierLimits).toHaveBeenCalledWith(
         expect.objectContaining({

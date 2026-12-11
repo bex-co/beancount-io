@@ -263,6 +263,7 @@ describe("SELF_HOST", () => {
       maxCollaboratorsPerLedger: -1,
       aiCfoTokensMax: -1,
       maxDirectives: -1,
+      maxRepoSizeKb: -1,
     });
   });
 

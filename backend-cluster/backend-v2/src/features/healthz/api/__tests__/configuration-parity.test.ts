@@ -309,11 +309,16 @@ describe("public configuration across real adapters", () => {
       maxDirectives: -1,
       aiCfoTokensMax: -1,
       maxCollaboratorsPerLedger: -1,
+      maxRepoSizeKb: -1,
     });
+    // The owner's decided size limits, 1 MB = 1024 KB (w7/m10).
+    expect(quotas.map((quota) => quota.maxRepoSizeKb)).toEqual([
+      102_400, 1_048_576, 5_242_880, 20_971_520, -1,
+    ]);
     const g = await graphql({
       schema,
       source:
-        "{allTierQuotas{tier maxLedgers maxDirectives aiCfoTokensMax maxCollaboratorsPerLedger}}",
+        "{allTierQuotas{tier maxLedgers maxDirectives aiCfoTokensMax maxCollaboratorsPerLedger maxRepoSizeKb}}",
       contextValue: {},
     });
     expect(g.errors).toBeUndefined();

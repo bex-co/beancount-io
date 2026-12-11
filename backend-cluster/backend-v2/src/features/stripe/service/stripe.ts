@@ -43,30 +43,35 @@ export const TIER_LIMITS = {
     maxCollaboratorsPerLedger: 1,
     aiCfoTokensMax: 20_000,
     maxDirectives: 1000,
+    maxRepoSizeKb: 102_400, // 100 MB
   },
   [SubscriptionTier.PREMIUM]: {
     maxLedgers: 5,
     maxCollaboratorsPerLedger: 5,
     aiCfoTokensMax: 500_000,
     maxDirectives: -1, // Unlimited
+    maxRepoSizeKb: 1_048_576, // 1 GB
   },
   [SubscriptionTier.GROWTH]: {
     maxLedgers: 20,
     maxCollaboratorsPerLedger: 10,
     aiCfoTokensMax: 2_000_000,
     maxDirectives: -1, // Unlimited
+    maxRepoSizeKb: 5_242_880, // 5 GB
   },
   [SubscriptionTier.ORGANIZATION]: {
     maxLedgers: 500,
     maxCollaboratorsPerLedger: 50,
     aiCfoTokensMax: 10_000_000,
     maxDirectives: -1, // Unlimited
+    maxRepoSizeKb: 20_971_520, // 20 GB
   },
   [SubscriptionTier.ENTERPRISE]: {
     maxLedgers: -1, // Unlimited
     maxCollaboratorsPerLedger: -1, // Unlimited
     aiCfoTokensMax: -1, // Unlimited
     maxDirectives: -1, // Unlimited
+    maxRepoSizeKb: -1, // Unlimited
   },
 } as const;
 
@@ -78,6 +83,13 @@ export type TierLimits = {
   maxCollaboratorsPerLedger: number;
   aiCfoTokensMax: number;
   maxDirectives: number;
+  /**
+   * A ledger's size in KB (1 MB = 1024 KB): the uncompressed bytes of every
+   * file in its `main` tree, ledger files and attached documents alike, or -1
+   * for unlimited. A write that would leave a ledger above it and larger than
+   * before is refused; a shrinking write never is (ADR 001 D2).
+   */
+  maxRepoSizeKb: number;
 };
 
 /**

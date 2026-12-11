@@ -18,6 +18,8 @@ class GetApiGatewayV1TierQuotasResponse200Item:
         max_ledgers (float):
         max_collaborators_per_ledger (float):
         max_directives (float):
+        max_repo_size_kb (float): Each ledger's size limit in KB (1 MB = 1024 KB): the uncompressed bytes of every file
+            in its main tree, attached documents included.
     """
 
     tier: str
@@ -25,6 +27,7 @@ class GetApiGatewayV1TierQuotasResponse200Item:
     max_ledgers: float
     max_collaborators_per_ledger: float
     max_directives: float
+    max_repo_size_kb: float
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -38,6 +41,8 @@ class GetApiGatewayV1TierQuotasResponse200Item:
 
         max_directives = self.max_directives
 
+        max_repo_size_kb = self.max_repo_size_kb
+
         field_dict: dict[str, Any] = {}
         field_dict.update(self.additional_properties)
         field_dict.update(
@@ -47,6 +52,7 @@ class GetApiGatewayV1TierQuotasResponse200Item:
                 "maxLedgers": max_ledgers,
                 "maxCollaboratorsPerLedger": max_collaborators_per_ledger,
                 "maxDirectives": max_directives,
+                "maxRepoSizeKb": max_repo_size_kb,
             }
         )
 
@@ -65,12 +71,15 @@ class GetApiGatewayV1TierQuotasResponse200Item:
 
         max_directives = d.pop("maxDirectives")
 
+        max_repo_size_kb = d.pop("maxRepoSizeKb")
+
         get_api_gateway_v1_tier_quotas_response_200_item = cls(
             tier=tier,
             ai_cfo_tokens_max=ai_cfo_tokens_max,
             max_ledgers=max_ledgers,
             max_collaborators_per_ledger=max_collaborators_per_ledger,
             max_directives=max_directives,
+            max_repo_size_kb=max_repo_size_kb,
         )
 
         get_api_gateway_v1_tier_quotas_response_200_item.additional_properties = d

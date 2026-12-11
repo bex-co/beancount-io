@@ -591,6 +591,12 @@ class TierQuotaItem {
 
   @Field(() => Number)
   maxDirectives!: number;
+
+  @Field(() => Number, {
+    description:
+      "Each ledger's size limit in KB (1 MB = 1024 KB): the uncompressed bytes of every file in its main tree, attached documents included. -1 means unlimited.",
+  })
+  maxRepoSizeKb!: number;
 }
 
 /**

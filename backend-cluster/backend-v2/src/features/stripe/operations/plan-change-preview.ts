@@ -71,6 +71,7 @@ const LIMIT_KEYS: readonly (keyof TierLimits)[] = [
   "maxCollaboratorsPerLedger",
   "aiCfoTokensMax",
   "maxDirectives",
+  "maxRepoSizeKb",
 ];
 
 export function limitChanges(

@@ -137,6 +137,7 @@ export interface TierQuotaView {
   maxLedgers: number;
   maxCollaboratorsPerLedger: number;
   maxDirectives: number;
+  maxRepoSizeKb: number;
 }
 
 /** The latest invoice, when the listing expanded it (the full view does). */

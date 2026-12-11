@@ -31,10 +31,20 @@ const LIMIT_LABELS: Record<keyof TierLimits, string> = {
   maxCollaboratorsPerLedger: "Collaborators per ledger",
   aiCfoTokensMax: "AI Assistant tokens per month",
   maxDirectives: "Ledger entries",
+  maxRepoSizeKb: "Ledger size",
 };
 
-function limitValue(value: number): string {
-  return value === -1 ? "Unlimited" : value.toLocaleString("en-US");
+/** A size limit in KB as the plans state it: "100 MB", "1 GB", "5 GB". */
+function sizeValue(kb: number): string {
+  const [unit, per] = kb >= 1024 * 1024 ? ["GB", 1024 * 1024] : ["MB", 1024];
+  return `${(kb / per).toLocaleString("en-US", { maximumFractionDigits: 1 })} ${unit}`;
+}
+
+function limitValue(limit: keyof TierLimits, value: number): string {
+  if (value === -1) return "Unlimited";
+  return limit === "maxRepoSizeKb"
+    ? sizeValue(value)
+    : value.toLocaleString("en-US");
 }
 
 /**
@@ -105,8 +115,8 @@ export async function emailScheduledChange(
       .filter((line) => line.from !== line.to)
       .map((line) => ({
         label: LIMIT_LABELS[line.limit],
-        from: limitValue(line.from),
-        to: limitValue(line.to),
+        from: limitValue(line.limit, line.from),
+        to: limitValue(line.limit, line.to),
       })),
     billingUrl: portalReturnUrl,
   };

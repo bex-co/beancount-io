@@ -22,6 +22,11 @@ const ledgerLimitsResponseSchema = z
         "Maximum beancount directives allowed for this user's subscription tier, or -1 if unlimited",
       example: 1000,
     }),
+    maxRepoSizeKb: z.number().int().openapi({
+      description:
+        "Maximum size of each of this user's ledgers in KB (1 MB = 1024 KB), measured as the uncompressed bytes of every file in the ledger's main tree, or -1 if unlimited",
+      example: 102400,
+    }),
   })
   .openapi("AdminLedgerLimitsResponse");
 
@@ -34,7 +39,7 @@ export function registerLedgerLimitsRoute(
     apiTokenRequired,
     async (ctx) => {
       const { ledgerUsername } = ctx.params;
-      const result = await adminService.getLedgerDirectiveLimit(ledgerUsername);
+      const result = await adminService.getLedgerLimits(ledgerUsername);
       ctx.body = { ok: true, ...result };
     },
   );
@@ -42,10 +47,10 @@ export function registerLedgerLimitsRoute(
   registerRoute({
     method: "get",
     path: "/api/admin/ledger-limits/{ledgerUsername}",
-    summary: "Get a user's directive limit by ledger username",
-    description: `Called by beancount-ledger's pre-receive hook check to enforce the free-tier directive cap.
+    summary: "Get a ledger owner's per-ledger limits by ledger username",
+    description: `Called by the ledger service before an app-mediated write, once per write, to hold it to the ledger owner's directive and size limits.
 
-Looks up the user by their Gitea/ledger username and returns their subscription tier's maxDirectives limit (-1 = unlimited).`,
+Looks up the user by their Gitea/ledger username and returns their plan's maxDirectives and maxRepoSizeKb (-1 = unlimited) from one tier resolution.`,
     tags: ["Admin API"],
     security: [{ adminToken: [] }],
     request: {
@@ -53,7 +58,7 @@ Looks up the user by their Gitea/ledger username and returns their subscription 
     },
     responses: {
       200: {
-        description: "Directive limit for the user's current tier",
+        description: "Per-ledger limits for the user's current tier",
         content: {
           "application/json": {
             schema: ledgerLimitsResponseSchema,

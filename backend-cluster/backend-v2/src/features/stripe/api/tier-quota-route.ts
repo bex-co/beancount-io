@@ -8,6 +8,10 @@ const tierQuota = z.object({
   maxLedgers: z.number(),
   maxCollaboratorsPerLedger: z.number(),
   maxDirectives: z.number(),
+  maxRepoSizeKb: z.number().openapi({
+    description:
+      "Each ledger's size limit in KB (1 MB = 1024 KB): the uncompressed bytes of every file in its main tree, attached documents included.",
+  }),
 });
 
 export const tierQuotaRoute = anonymousV1Route({
