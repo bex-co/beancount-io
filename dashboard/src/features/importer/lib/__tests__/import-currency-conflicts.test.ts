@@ -49,6 +49,36 @@ describe("amountCurrencySymbols", () => {
     },
   );
 
+  it.each([
+    // mBank's amount, and a code on the other side (w1/583).
+    ["-1 234,56 PLN", "PLN"],
+    ["PLN -1 234,56", "PLN"],
+    ["-1 234,56PLN", "PLN"],
+    ["(12.50) EUR", "EUR"],
+    ["12.50 CHF", "CHF"],
+  ])("reads the ISO 4217 code in %s as %s alone", (cell, code) => {
+    expect(amountCurrencySymbols(cell)).toEqual([
+      { symbol: code, currencies: [code] },
+    ]);
+  });
+
+  it("reads a symbol and a code beside one number, in order", () => {
+    expect(amountCurrencySymbols("-$1,234.56 USD")).toEqual([
+      { symbol: "USD", currencies: ["USD"] },
+    ]);
+    expect(amountCurrencySymbols("-€12.50 GBP")).toEqual([
+      { symbol: "€", currencies: ["EUR"] },
+      { symbol: "GBP", currencies: ["GBP"] },
+    ]);
+  });
+
+  it.each(["-12,50 zł", "-12,50 kr", "-12,50 Kč", "-12,50 pln", "12 PLNX"])(
+    "names no currency for %s, whose word is no ISO 4217 code",
+    (cell) => {
+      expect(amountCurrencySymbols(cell)).toEqual([]);
+    },
+  );
+
   it("reads every symbol, in order, once each (w4/1002)", () => {
     expect(amountCurrencySymbols("-€4.50£")).toEqual([
       { symbol: "€", currencies: ["EUR"] },
@@ -107,6 +137,23 @@ describe("findImportCurrencyConflicts", () => {
       { symbol: "€", currencies: ["EUR"], rows: [1, 2] },
       { symbol: "£", currencies: POUND, rows: [2, 3] },
     ]);
+  });
+
+  it("refuses a code that rules the currency out, as a contradicting € is (w1/583)", () => {
+    const rows = [row(0, "-12,50 EUR"), row(1, "-1 234,56 PLN"), row(2, "4")];
+
+    expect(findImportCurrencyConflicts(rows, "PLN")).toEqual([
+      { symbol: "EUR", currencies: ["EUR"], rows: [1] },
+    ]);
+    expect(findImportCurrencyConflicts(rows, "EUR")).toEqual([
+      { symbol: "PLN", currencies: ["PLN"], rows: [2] },
+    ]);
+    expect(findImportCurrencyConflicts([row(0, "-12,50 €")], "PLN")).toEqual([
+      { symbol: "€", currencies: ["EUR"], rows: [1] },
+    ]);
+    expect(findImportCurrencyConflicts([row(0, "-12,50 zł")], "EUR")).toEqual(
+      [],
+    );
   });
 
   it("keeps matching repeats and ambiguous dollars importable", () => {

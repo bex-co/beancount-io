@@ -495,6 +495,12 @@ const jaImporter: Record<string, TranslationEntry> = {
     description:
       "Import refusal for several selected rows whose amounts carry a currency symbol other than the chosen import currency. {rows} lists their row numbers, possibly ending in …",
   },
+  "importer.configure.currencyCodeConflict_other": {
+    message:
+      "{count} 行（{rows}）は {code} で記載されていますが、このインポートでは {currency} として記帳されます。",
+    description:
+      "Import refusal for several selected rows whose amounts carry an ISO currency code other than the chosen import currency. {rows} lists their row numbers, possibly ending in …",
+  },
   "importer.configure.headerCurrencyConflict": {
     message:
       "{column} 列の見出しでは金額が {headerCurrency} とされていますが、このインポートでは {currency} として記帳されます。",

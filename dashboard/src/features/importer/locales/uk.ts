@@ -609,6 +609,30 @@ const ukImporter: Record<string, TranslationEntry> = {
     description:
       "Import refusal for several selected rows whose amounts carry a currency symbol other than the chosen import currency. {rows} lists their row numbers, possibly ending in …",
   },
+  "importer.configure.currencyCodeConflict_one": {
+    message:
+      "{count} рядок ({rows}) вказано в {code}, але цей імпорт провів би його як {currency}.",
+    description:
+      "Import refusal: a selected row's amount carries an ISO currency code beside the number, as mBank's -1 234,56 PLN does, and it is not the chosen import currency. {count} is 1, {rows} the row number, {code} the code from the bank file (EUR, PLN…), {currency} the selected currency code",
+  },
+  "importer.configure.currencyCodeConflict_few": {
+    message:
+      "{count} рядки ({rows}) вказано в {code}, але цей імпорт провів би їх як {currency}.",
+    description:
+      "Import refusal for several selected rows whose amounts carry an ISO currency code other than the chosen import currency. {rows} lists their row numbers, possibly ending in …",
+  },
+  "importer.configure.currencyCodeConflict_many": {
+    message:
+      "{count} рядків ({rows}) вказано в {code}, але цей імпорт провів би їх як {currency}.",
+    description:
+      "Import refusal for several selected rows whose amounts carry an ISO currency code other than the chosen import currency. {rows} lists their row numbers, possibly ending in …",
+  },
+  "importer.configure.currencyCodeConflict_other": {
+    message:
+      "{count} рядка ({rows}) вказано в {code}, але цей імпорт провів би їх як {currency}.",
+    description:
+      "Import refusal for several selected rows whose amounts carry an ISO currency code other than the chosen import currency. {rows} lists their row numbers, possibly ending in …",
+  },
   "importer.configure.headerCurrencyConflict": {
     message:
       "Заголовок стовпця «{column}» вказує, що суми в ньому в {headerCurrency}, але цей імпорт провів би їх як {currency}.",

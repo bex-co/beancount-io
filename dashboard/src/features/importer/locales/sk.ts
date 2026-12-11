@@ -609,6 +609,30 @@ const skImporter: Record<string, TranslationEntry> = {
     description:
       "Import refusal for several selected rows whose amounts carry a currency symbol other than the chosen import currency. {rows} lists their row numbers, possibly ending in …",
   },
+  "importer.configure.currencyCodeConflict_one": {
+    message:
+      "{count} riadok ({rows}) je v {code}, ale tento import by ho zaúčtoval ako {currency}.",
+    description:
+      "Import refusal: a selected row's amount carries an ISO currency code beside the number, as mBank's -1 234,56 PLN does, and it is not the chosen import currency. {count} is 1, {rows} the row number, {code} the code from the bank file (EUR, PLN…), {currency} the selected currency code",
+  },
+  "importer.configure.currencyCodeConflict_few": {
+    message:
+      "{count} riadky ({rows}) sú v {code}, ale tento import by ich zaúčtoval ako {currency}.",
+    description:
+      "Import refusal for several selected rows whose amounts carry an ISO currency code other than the chosen import currency. {rows} lists their row numbers, possibly ending in …",
+  },
+  "importer.configure.currencyCodeConflict_many": {
+    message:
+      "{count} riadka ({rows}) je v {code}, ale tento import by ich zaúčtoval ako {currency}.",
+    description:
+      "Import refusal for several selected rows whose amounts carry an ISO currency code other than the chosen import currency. {rows} lists their row numbers, possibly ending in …",
+  },
+  "importer.configure.currencyCodeConflict_other": {
+    message:
+      "{count} riadkov ({rows}) je v {code}, ale tento import by ich zaúčtoval ako {currency}.",
+    description:
+      "Import refusal for several selected rows whose amounts carry an ISO currency code other than the chosen import currency. {rows} lists their row numbers, possibly ending in …",
+  },
   "importer.configure.headerCurrencyConflict": {
     message:
       "Hlavička stĺpca {column} uvádza, že jeho sumy sú v {headerCurrency}, ale tento import by ich zaúčtoval ako {currency}.",

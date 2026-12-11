@@ -610,6 +610,30 @@ const ruImporter: Record<string, TranslationEntry> = {
     description:
       "Import refusal for several selected rows whose amounts carry a currency symbol other than the chosen import currency. {rows} lists their row numbers, possibly ending in …",
   },
+  "importer.configure.currencyCodeConflict_one": {
+    message:
+      "{count} строка ({rows}) указана в {code}, но этот импорт провёл бы её как {currency}.",
+    description:
+      "Import refusal: a selected row's amount carries an ISO currency code beside the number, as mBank's -1 234,56 PLN does, and it is not the chosen import currency. {count} is 1, {rows} the row number, {code} the code from the bank file (EUR, PLN…), {currency} the selected currency code",
+  },
+  "importer.configure.currencyCodeConflict_few": {
+    message:
+      "{count} строки ({rows}) указаны в {code}, но этот импорт провёл бы их как {currency}.",
+    description:
+      "Import refusal for several selected rows whose amounts carry an ISO currency code other than the chosen import currency. {rows} lists their row numbers, possibly ending in …",
+  },
+  "importer.configure.currencyCodeConflict_many": {
+    message:
+      "{count} строк ({rows}) указаны в {code}, но этот импорт провёл бы их как {currency}.",
+    description:
+      "Import refusal for several selected rows whose amounts carry an ISO currency code other than the chosen import currency. {rows} lists their row numbers, possibly ending in …",
+  },
+  "importer.configure.currencyCodeConflict_other": {
+    message:
+      "{count} строки ({rows}) указаны в {code}, но этот импорт провёл бы их как {currency}.",
+    description:
+      "Import refusal for several selected rows whose amounts carry an ISO currency code other than the chosen import currency. {rows} lists their row numbers, possibly ending in …",
+  },
   "importer.configure.headerCurrencyConflict": {
     message:
       "Заголовок столбца «{column}» указывает, что суммы в нём в {headerCurrency}, но этот импорт провёл бы их как {currency}.",

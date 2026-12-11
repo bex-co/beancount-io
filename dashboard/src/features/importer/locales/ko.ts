@@ -492,6 +492,12 @@ const koImporter: Record<string, TranslationEntry> = {
     description:
       "Import refusal for several selected rows whose amounts carry a currency symbol other than the chosen import currency. {rows} lists their row numbers, possibly ending in …",
   },
+  "importer.configure.currencyCodeConflict_other": {
+    message:
+      "{count}개 행({rows})은 {code}(으)로 기재되어 있지만, 이 가져오기는 {currency}(으)로 기록합니다.",
+    description:
+      "Import refusal for several selected rows whose amounts carry an ISO currency code other than the chosen import currency. {rows} lists their row numbers, possibly ending in …",
+  },
   "importer.configure.headerCurrencyConflict": {
     message:
       "{column} 열의 머리글에는 금액이 {headerCurrency}(으)로 표시되어 있지만, 이 가져오기는 {currency}(으)로 기록합니다.",

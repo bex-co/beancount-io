@@ -11,6 +11,7 @@ import type {
 } from "../types";
 import { parseDecimalNumber } from "@/common/lib/beancount/decimal-number";
 import { foldAccountSearch } from "@/common/lib/beancount/account-search";
+import currencyList from "@/common/lib/beancount/ledger-currencies.json";
 
 /**
  * Validate date format (YYYY-MM-DD)
@@ -401,21 +402,40 @@ const SYMBOL_CURRENCIES: Record<string, readonly string[]> = {
   "₵": ["GHS", "GHC"],
 };
 
+// The active ISO 4217 codes, the list `bea import` reads a cell's code from
+// (`cli/src/bea_engine/setup_currencies.json`).
+const ISO_CURRENCIES: ReadonlySet<string> = new Set(
+  currencyList.supportedCurrencies,
+);
+
+// A whole run of letters at either end of an amount cell. mBank writes
+// `-1 234,56 PLN`: an ISO 4217 code there is read like a symbol, stripped to
+// parse and checked against the import's currency; any other word (`zł`,
+// `abc`) stays and the cell is refused, as `bea import` reads it (w1/582,
+// w1/583).
+const LEADING_WORD = /^\p{L}+/u;
+const TRAILING_WORD = /\p{L}+$/u;
+// What an amount cell may say its currency with: a code, or one character.
+const CELL_MARK = /\p{L}+|\S/gu;
+
 type AmountCurrencySymbol = {
   symbol: string;
   currencies: readonly string[];
 };
 
 /**
- * Every distinct symbol an amount cell carries, in order, with the currencies
- * it names. All of them are read: `-£4.50€` agrees with GBP only if the euro
- * is ignored (w4/1002, the CLI's w5/927).
+ * Every distinct symbol or ISO 4217 code an amount cell carries, in order,
+ * with the currencies it names. All of them are read: `-£4.50€` agrees with
+ * GBP only if the euro is ignored (w4/1002, the CLI's w5/927). A code
+ * (`-1 234,56 PLN`) names itself (w1/583).
  */
 export function amountCurrencySymbols(value: string): AmountCurrencySymbol[] {
   const found = new Map<string, readonly string[]>();
-  for (const character of value) {
-    const currencies = SYMBOL_CURRENCIES[character];
-    if (currencies && !found.has(character)) found.set(character, currencies);
+  for (const [mark] of value.matchAll(CELL_MARK)) {
+    const currencies = ISO_CURRENCIES.has(mark)
+      ? [mark]
+      : SYMBOL_CURRENCIES[mark];
+    if (currencies && !found.has(mark)) found.set(mark, currencies);
   }
   return [...found].map(([symbol, currencies]) => ({ symbol, currencies }));
 }
@@ -423,8 +443,9 @@ export function amountCurrencySymbols(value: string): AmountCurrencySymbol[] {
 type SplitAmount = { sign: string; core: string; negations: number };
 
 /**
- * Split the sign, currency symbols, accounting parentheses and a trailing
- * minus off an amount cell, leaving an unsigned core for the grouping checks.
+ * Split the sign, currency symbols or ISO 4217 codes, accounting parentheses
+ * and a trailing minus off an amount cell, leaving an unsigned core for the
+ * grouping checks.
  */
 function splitAmountSign(value: string): SplitAmount {
   let text = value
@@ -442,13 +463,21 @@ function splitAmountSign(value: string): SplitAmount {
     text = text.slice(1);
   }
   let trailingMinusSeen = false;
+  // At most two currency symbols or codes plus a trailing minus, then a
+  // quiet pass.
   for (let i = 0; i < 4; i += 1) {
     text = text.trim();
     if (!text) break;
+    const leading = LEADING_WORD.exec(text)?.[0];
+    const trailing = TRAILING_WORD.exec(text)?.[0];
     if (CURRENCY_SYMBOL.test(text[0])) {
       text = text.slice(1);
     } else if (CURRENCY_SYMBOL.test(text[text.length - 1])) {
       text = text.slice(0, -1);
+    } else if (leading !== undefined && ISO_CURRENCIES.has(leading)) {
+      text = text.slice(leading.length);
+    } else if (trailing !== undefined && ISO_CURRENCIES.has(trailing)) {
+      text = text.slice(0, -trailing.length);
     } else if (text.endsWith("-") && !trailingMinusSeen) {
       trailingMinusSeen = true;
       negations += 1;

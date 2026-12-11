@@ -1,5 +1,5 @@
 import { LedgerTemplate } from "@/graphql/definitions";
-import currencies from "./ledger-currencies.json";
+import currencies from "@/common/lib/beancount/ledger-currencies.json";
 
 /**
  * The codes a new ledger can take: a copy of backend-v2's setup

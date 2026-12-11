@@ -315,6 +315,134 @@ describe("Configure refuses a currency the bank file contradicts", () => {
 });
 
 /**
+ * mBank writes each amount with its ISO code: `-1 234,56 PLN`. The code names
+ * the currency as `€` does, so Configure imports those rows in PLN and
+ * refuses them under any other currency, naming the code once, as
+ * `bea import` does (w1/582, w1/583).
+ */
+describe("Configure reads an ISO code beside the amount (w1/583)", () => {
+  beforeEach(() => onSubmit.mockClear());
+
+  /** An mBank-shaped account history, shortened, with synthetic rows. */
+  const MBANK = [
+    "Date;Description;Amount;Saldo",
+    "2026-01-05;QA SYNTHETIC SKLEP;-1 234,56 PLN;8 765,44 PLN",
+    "2026-01-09;QA SYNTHETIC WYPLATA;5 000,00 PLN;13 765,44 PLN",
+  ].join("\n");
+
+  const codeConflictParams = () =>
+    within(conflictAlert()!)
+      .queryAllByText(/importer\.configure\.currencyCodeConflict \{/)
+      .map((line) => JSON.parse(line.textContent!.replace(/^[^{]*/, "")));
+
+  const submitted = () =>
+    onSubmit.mock.calls[0]![0].map((txn) => [txn.amount, txn.currency]);
+
+  function renderParsed(text: string) {
+    render(
+      <ConfigureStep
+        parseResult={parseCSVContent(text, "dmy")}
+        ledgerId="owner/ledger"
+        configDraft={null}
+        onConfigDraftChange={() => {}}
+        onSubmit={onSubmit}
+        onBack={() => {}}
+      />,
+    );
+  }
+
+  it("imports the mBank-shaped file in PLN with its exact amounts", async () => {
+    const user = userEvent.setup();
+    renderParsed(MBANK);
+    await mapAccounts(user);
+    await chooseCurrency(user, "PLN");
+
+    expect(conflictAlert()).toBeUndefined();
+    await user.click(importButton());
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(submitted()).toEqual([
+      ["-1234.56", "PLN"],
+      ["5000.00", "PLN"],
+    ]);
+  });
+
+  it("refuses the file under another currency, naming the code once", async () => {
+    const user = userEvent.setup();
+    renderParsed(MBANK);
+    await mapAccounts(user);
+
+    expect(codeConflictParams()).toEqual([
+      { count: 2, rows: "1, 2", code: "PLN", currency: "USD" },
+    ]);
+    expect(conflictParams()).toEqual([]);
+    await user.click(importButton());
+    await waitFor(() => expect(conflictAlert()).toHaveFocus());
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it.each(["-12,50 EUR", "EUR -12,50"])(
+    "refuses %s under PLN as it refuses a contradicting euro sign",
+    async (cell) => {
+      const user = userEvent.setup();
+      renderForm([
+        row("code", cell, { decimalComma: true }),
+        row("plain", "-1", { decimalComma: true }),
+      ]);
+      await mapAccounts(user);
+      await chooseCurrency(user, "PLN");
+
+      expect(codeConflictParams()).toEqual([
+        { count: 1, rows: "1", code: "EUR", currency: "PLN" },
+      ]);
+      await user.click(importButton());
+      await waitFor(() => expect(conflictAlert()).toHaveFocus());
+      expect(onSubmit).not.toHaveBeenCalled();
+
+      // Deselected, the contradicting row no longer holds the import back.
+      await user.click(
+        screen.getByRole("checkbox", {
+          name: "importer.accountMapping.selectTransaction 1",
+        }),
+      );
+      expect(conflictAlert()).toBeUndefined();
+      await user.click(importButton());
+      await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+      expect(submitted()).toEqual([["-1", "PLN"]]);
+    },
+  );
+
+  it("refuses the euro-sign control under PLN with the symbol's message", async () => {
+    const user = userEvent.setup();
+    renderForm([row("euro", "-12,50 €", { decimalComma: true })]);
+    await mapAccounts(user);
+    await chooseCurrency(user, "PLN");
+
+    expect(conflictParams()).toEqual([
+      { count: 1, rows: "1", symbol: "€", currencies: "EUR", currency: "PLN" },
+    ]);
+    expect(codeConflictParams()).toEqual([]);
+  });
+
+  it("imports code rows in the currency their code names", async () => {
+    const user = userEvent.setup();
+    renderForm([
+      row("a", "-12,50 EUR", { decimalComma: true }),
+      row("b", "EUR 5 000,00", { decimalComma: true }),
+    ]);
+    await mapAccounts(user);
+    await chooseCurrency(user, "EUR");
+
+    expect(conflictAlert()).toBeUndefined();
+    await user.click(importButton());
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(submitted()).toEqual([
+      ["-12.50", "EUR"],
+      ["5000.00", "EUR"],
+    ]);
+  });
+});
+
+/**
  * N26's `Amount (EUR)` names the currency of every amount in its column.
  * Posting those rows in the ledger's USD would book euros as dollars with no
  * conversion, which `bea import` refuses since w1/559 (w1/561).

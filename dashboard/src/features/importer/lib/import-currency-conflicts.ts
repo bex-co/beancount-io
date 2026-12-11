@@ -2,8 +2,9 @@ import type { AmountColumnCurrency } from "../types";
 import { amountCurrencySymbols } from "../utils/csv-validator";
 import type { ImportConfigTransactionValues } from "./import-config-draft";
 
-/** Selected rows whose amount symbol names currencies other than the import's. */
+/** Selected rows whose amount symbol or code names currencies other than the import's. */
 type ImportCurrencyConflict = {
+  /** A symbol (`€`), or an ISO 4217 code (`EUR`) whose `currencies` is itself. */
   symbol: string;
   currencies: readonly string[];
   /** One-based row numbers, as the mapping table shows them. */
@@ -15,7 +16,9 @@ type ImportCurrencyConflict = {
  * `€-1.25` under USD would be booked as dollars with no conversion (w4/m44).
  * Group the selected rows whose own symbols rule the Currency out, by symbol,
  * in table order; a row with two contradicting symbols is named under each.
- * Bare numbers and `$`/`¥` amounts never conflict.
+ * An ISO 4217 code beside the number (mBank's `-1 234,56 PLN`) rules it out
+ * the same way, as `bea import` refuses it (w1/582, w1/583). Bare numbers
+ * and `$`/`¥` amounts never conflict.
  */
 export function findImportCurrencyConflicts(
   transactions: Pick<

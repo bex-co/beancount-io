@@ -265,6 +265,40 @@ describe("csv-validator", () => {
       }
     });
 
+    it("reads an ISO 4217 code on either side of the number, as the CLI importer does (w1/583)", () => {
+      for (const [token, decimal, decimalComma] of [
+        ["-1 234,56 PLN", "-1234.56", true],
+        ["PLN -1 234,56", "-1234.56", true],
+        ["PLN-1 234,56", "-1234.56", true],
+        ["-1 234,56PLN", "-1234.56", true],
+        ["(1 234,56) PLN", "-1234.56", true],
+        ["PLN (1 234,56)", "-1234.56", true],
+        ["1 234,56- PLN", "-1234.56", true],
+        ["-$1,234.56 USD", "-1234.56", false],
+        ["USD 5,000.00", "5000.00", false],
+      ] as const) {
+        expect(parseAmount(token, { decimalComma }), token).toMatchObject({
+          valid: true,
+          decimal,
+        });
+      }
+      // Any other word stays: a local symbol, a lowercase or longer code.
+      for (const token of [
+        "-12,50 zł",
+        "-12,50 kr",
+        "-12,50 Kč",
+        "-12,50 pln",
+        "-12,50 PLNX",
+        "-12,50 abc",
+      ]) {
+        expect(parseAmount(token, { decimalComma: true }), token).toEqual({
+          valid: false,
+          error: "Amount must be a valid number",
+          reason: "invalid",
+        });
+      }
+    });
+
     it("refuses point decimals in a comma column, as the CLI importer does (w0/007)", () => {
       // The column's comma is the decimal mark, so a dot can only be EU
       // grouping: `1.25` has no grouping reading and the CLI refuses it

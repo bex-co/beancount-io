@@ -487,6 +487,12 @@ const zhImporter: Record<string, TranslationEntry> = {
     description:
       "Import refusal for several selected rows whose amounts carry a currency symbol other than the chosen import currency. {rows} lists their row numbers, possibly ending in …",
   },
+  "importer.configure.currencyCodeConflict_other": {
+    message:
+      "{count} 行（{rows}）以 {code} 计价，但本次导入会将其记为 {currency}。",
+    description:
+      "Import refusal for several selected rows whose amounts carry an ISO currency code other than the chosen import currency. {rows} lists their row numbers, possibly ending in …",
+  },
   "importer.configure.headerCurrencyConflict": {
     message:
       "{column} 列的表头注明其金额以 {headerCurrency} 计价，但本次导入会将其记为 {currency}。",

@@ -616,13 +616,21 @@ export function TransactionConfigForm({
                   )}
                   {currencyConflicts.map((conflict) => (
                     <p key={conflict.symbol}>
-                      {t("importer.configure.currencyConflict", {
-                        count: conflict.rows.length,
-                        rows: listRows(conflict.rows),
-                        symbol: conflict.symbol,
-                        currencies: listCurrencies(conflict.currencies),
-                        currency: watchedCurrency,
-                      })}
+                      {/* A code (`-12,50 EUR`) names itself alone (w1/583). */}
+                      {conflict.currencies[0] === conflict.symbol
+                        ? t("importer.configure.currencyCodeConflict", {
+                            count: conflict.rows.length,
+                            rows: listRows(conflict.rows),
+                            code: conflict.symbol,
+                            currency: watchedCurrency,
+                          })
+                        : t("importer.configure.currencyConflict", {
+                            count: conflict.rows.length,
+                            rows: listRows(conflict.rows),
+                            symbol: conflict.symbol,
+                            currencies: listCurrencies(conflict.currencies),
+                            currency: watchedCurrency,
+                          })}
                     </p>
                   ))}
                   <p>{t("importer.configure.currencyConflictRemedy")}</p>

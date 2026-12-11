@@ -535,6 +535,18 @@ const nlImporter: Record<string, TranslationEntry> = {
     description:
       "Import refusal for several selected rows whose amounts carry a currency symbol other than the chosen import currency. {rows} lists their row numbers, possibly ending in …",
   },
+  "importer.configure.currencyCodeConflict_one": {
+    message:
+      "{count} rij ({rows}) staat in {code}, maar deze import zou hem boeken als {currency}.",
+    description:
+      "Import refusal: a selected row's amount carries an ISO currency code beside the number, as mBank's -1 234,56 PLN does, and it is not the chosen import currency. {count} is 1, {rows} the row number, {code} the code from the bank file (EUR, PLN…), {currency} the selected currency code",
+  },
+  "importer.configure.currencyCodeConflict_other": {
+    message:
+      "{count} rijen ({rows}) staan in {code}, maar deze import zou ze boeken als {currency}.",
+    description:
+      "Import refusal for several selected rows whose amounts carry an ISO currency code other than the chosen import currency. {rows} lists their row numbers, possibly ending in …",
+  },
   "importer.configure.headerCurrencyConflict": {
     message:
       "Volgens de kop van de kolom {column} staan de bedragen in {headerCurrency}, maar deze import zou ze boeken als {currency}.",

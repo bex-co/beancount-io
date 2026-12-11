@@ -26,6 +26,7 @@ export const PLURAL_BASE_KEYS = [
   "importer.accountMapping.aiSuccessDescription",
   "importer.accountMapping.missingAccountAlert",
   "importer.accountMapping.unavailableAccountAlert",
+  "importer.configure.currencyCodeConflict",
   "importer.configure.currencyConflict",
   "importer.configure.duplicatesFound",
   "importer.configure.importButton",
