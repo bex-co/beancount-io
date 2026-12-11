@@ -5,7 +5,6 @@ import {
   InMemoryCache,
   Observable,
 } from "@apollo/client";
-import { newerFieldsLink } from "@/common/apollo/links/newer-fields-link";
 import { AUTH_SESSION_COOKIE } from "@/common/lib/auth/session-cookie";
 import { serverConfig } from "@/config/config.server";
 
@@ -47,8 +46,8 @@ export function createApolloSsrClient() {
   return new ApolloClient({
     ssrMode: true,
     link: import.meta.env.DEV
-      ? ApolloLink.from([loggingLink, newerFieldsLink, httpLink])
-      : newerFieldsLink.concat(httpLink),
+      ? ApolloLink.from([loggingLink, httpLink])
+      : httpLink,
     cache: new InMemoryCache(),
   });
 }

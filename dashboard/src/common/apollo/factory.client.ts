@@ -9,7 +9,6 @@ import {
   authErrorLink,
   handleSignedOutSession,
 } from "@/common/apollo/links/auth-error-link";
-import { newerFieldsLink } from "@/common/apollo/links/newer-fields-link";
 import { createSessionLink } from "@/common/apollo/links/session-link";
 import { GetCurrentUserDocument } from "@/graphql/definitions";
 
@@ -26,7 +25,6 @@ function createApolloCsrClientImpl() {
     link: ApolloLink.from([
       authErrorLink,
       createSessionLink(() => sessionChannel?.postMessage("signed-out")),
-      newerFieldsLink,
       new HttpLink({
         uri: config.apiUrl,
         fetch,
