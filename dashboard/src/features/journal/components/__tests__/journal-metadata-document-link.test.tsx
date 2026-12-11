@@ -27,6 +27,9 @@ const ledger = {
 } as unknown as LedgerProviderContextType;
 
 const receipt = "receipts/2024-01-05.pdf";
+const receiptUrl =
+  "https://beancount.io/ledger_assets/fixture/static/receipt.png";
+const documentUrl = "https://example.test/document.pdf";
 
 function lunch(
   hash: string,
@@ -81,6 +84,17 @@ const entries = [
   }),
   // a bare date is not a string, so it names no document.
   lunch("bare", "Lunch with a bare date", { document: "2024-01-05" }),
+  lunch(
+    "receipt-link",
+    "Lunch with a receipt URL",
+    {
+      receipt: receiptUrl,
+      document: documentUrl,
+      inbox: "mailto:office@example.test",
+      count: 42,
+    },
+    { document: receipt },
+  ),
 ];
 
 async function renderJournal(layout: "lines" | "days") {
@@ -171,6 +185,23 @@ describe.each(["lines", "days"] as const)(
       const matched = metadataOf("Lunch by path");
       expect(within(matched).getAllByRole("link")).toHaveLength(1);
       expect(matched).toHaveTextContent("reviewersam");
+    });
+
+    it("links web addresses and prefers matched ledger files", async () => {
+      await renderJournal(layout);
+
+      const metadata = within(metadataOf("Lunch with a receipt URL"));
+      const receiptLink = metadata.getByRole("link", { name: receiptUrl });
+      expect(receiptLink).toHaveAttribute("href", receiptUrl);
+      expect(receiptLink).toHaveAttribute("target", "_blank");
+      expect(receiptLink).toHaveAttribute("rel", "noopener noreferrer");
+      expect(metadata.getByRole("link", { name: documentUrl })).toHaveAttribute(
+        "href",
+        `/ledger/alice/books/files/blob/main/${receipt}?time=2024`,
+      );
+      expect(metadata.getAllByRole("link")).toHaveLength(2);
+      expect(metadata.getByText("mailto:office@example.test")).toBeVisible();
+      expect(metadata.getByText("42")).toBeVisible();
     });
   },
 );

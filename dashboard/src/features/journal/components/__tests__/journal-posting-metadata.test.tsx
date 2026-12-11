@@ -25,6 +25,7 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
 
 afterEach(cleanup);
 
+const invoiceUrl = "http://example.test/invoices/42";
 const purchase: JournalTransaction = {
   directive_type: DirectiveType.TRANSACTION,
   entry_hash: "synthetic-broker-buy",
@@ -47,7 +48,11 @@ const purchase: JournalTransaction = {
       },
       price: null,
       flag: null,
-      meta: { "lot-note": "qa-20261127-posting-meta" },
+      meta: {
+        "lot-note": "qa-20261127-posting-meta",
+        invoice: invoiceUrl,
+        archived: "data:text/plain,receipt",
+      },
     },
     {
       account: "Assets:Bank:Checking",
@@ -140,6 +145,18 @@ describe.each([
       expect(screen.queryByText("lot-note")).not.toBeInTheDocument();
       expect(screen.queryByText(/posting-meta/)).not.toBeInTheDocument();
       expect(screen.queryByText("qa-key")).not.toBeInTheDocument();
+    });
+
+    it("links a posting's invoice URL and keeps other schemes as text", async () => {
+      await renderJournal(layout, true, account);
+      const link = screen.getByRole("link", { name: invoiceUrl });
+      expect(link).toHaveAttribute("href", invoiceUrl);
+      expect(link).toHaveAttribute("target", "_blank");
+      expect(link).toHaveAttribute("rel", "noopener noreferrer");
+      expect(link.closest("ul")).toHaveClass("postings");
+      expect(
+        screen.getByText("data:text/plain,receipt").closest("a"),
+      ).toBeNull();
     });
   },
 );

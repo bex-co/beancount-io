@@ -14,10 +14,8 @@ import {
   formatDerivedIsoDecimal,
 } from "@/common/lib/format/format-derived-decimal";
 import { cn } from "@/common/lib/utils/utils";
-import {
-  displayableMetadataEntries,
-  metadataValueText,
-} from "./journal-metadata-entries";
+import { JournalMetadataValue } from "./journal-metadata";
+import { displayableMetadataEntries } from "./journal-metadata-entries";
 
 interface JournalPostingsProps {
   directive: JournalTransaction;
@@ -101,7 +99,7 @@ function PostingMetadata({ meta }: { meta: JournalPosting["meta"] }) {
     <span key={key} className="mt-0.5 flex gap-2 font-sans">
       <span className="shrink-0 text-muted-foreground">{key}</span>{" "}
       <bdi className="min-w-0 [overflow-wrap:anywhere]">
-        {metadataValueText(value)}
+        <JournalMetadataValue value={value} />
       </bdi>
     </span>
   ));

@@ -5,6 +5,26 @@ import {
   metadataValueText,
 } from "./journal-metadata-entries";
 
+const metadataLinkClass =
+  "text-primary hover:text-primary/80 underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring forced-colors:focus-visible:[outline-style:solid] forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-offset-2 forced-colors:focus-visible:outline-[CanvasText]";
+
+export function JournalMetadataValue({ value }: { value: unknown }) {
+  if (typeof value !== "string" || !/^https?:\/\//u.test(value)) {
+    return metadataValueText(value);
+  }
+
+  return (
+    <a
+      href={value}
+      target="_blank"
+      rel="noopener noreferrer"
+      className={`${metadataLinkClass} [overflow-wrap:anywhere]`}
+    >
+      {value}
+    </a>
+  );
+}
+
 interface JournalMetadataProps {
   directive: JournalDirectiveType;
   showMetadata: boolean;
@@ -27,7 +47,6 @@ export function JournalMetadata({
   return (
     <ul className="metadata bg-muted/50 text-sm">
       {filteredEntries.map(([key, value]) => {
-        const text = metadataValueText(value);
         // The ledger names the file a `document*` value links to, as Fava's
         // statement link does; a value no `document` entry matches has none.
         const file = directive.document_files?.[key];
@@ -38,7 +57,7 @@ export function JournalMetadata({
               <span className="text-center px-2 text-muted-foreground text-xs sm:text-sm">
                 {key}
               </span>
-              <span className="flex-1 px-1 sm:px-2 text-xs sm:text-sm break-words">
+              <span className="min-w-0 flex-1 px-1 sm:px-2 text-xs sm:text-sm break-words">
                 {file && ledgerOwner && ledgerName ? (
                   <Link
                     to="/ledger/$ledgerOwner/$ledgerName/files/blob/$branch/$"
@@ -49,12 +68,12 @@ export function JournalMetadata({
                       _splat: file,
                     }}
                     title={file}
-                    className="text-primary hover:text-primary/80 underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring forced-colors:focus-visible:[outline-style:solid] forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-offset-2 forced-colors:focus-visible:outline-[CanvasText]"
+                    className={metadataLinkClass}
                   >
-                    {text}
+                    {metadataValueText(value)}
                   </Link>
                 ) : (
-                  text
+                  <JournalMetadataValue value={value} />
                 )}
               </span>
             </div>
