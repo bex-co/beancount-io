@@ -164,6 +164,10 @@ export const sk: Translations = {
   deleteAccountSuccess: "Účet bol vymazaný",
   deleteAccountFailed: "Účet sa nepodarilo vymazať. Skúste to znova.",
   deleteAccountInProgress: "Vymazáva sa účet…",
+  deleteAccountAppStoreTitle: "Predplatné v App Store sa naďalej účtuje",
+  deleteAccountAppStoreMessage:
+    "Vymazanie účtu ho nezruší. Apple vám bude naďalej účtovať poplatky, kým predplatné nezrušíte v nastaveniach predplatného vášho účtu Apple.",
+  deleteAccountAppStoreContinue: "Pokračovať",
   // settings sections
   appSettings: "Nastavenia aplikácie",
   accountSettings: "Účet",

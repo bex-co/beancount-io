@@ -8,6 +8,11 @@ import { gql } from '@apollo/client';
 import * as Apollo from '@apollo/client';
 export * from "./types";
 const defaultOptions = {} as const;
+export type AccountDeletionBillingQueryVariables = Exact<{ [key: string]: never; }>;
+
+
+export type AccountDeletionBillingQuery = { subscriptionStatus: { billing: { source: Types.BillingSource, store: { provider: Types.BillingSource, willRenew: boolean } | null } } };
+
 export type AccountJournalQueryVariables = Exact<{
   ledgerId: string;
   query: Types.AccountJournalQueryInput;
@@ -488,6 +493,54 @@ export const DiscoveryLedgerFragmentDoc = gql`
   }
 }
     `;
+export const AccountDeletionBillingDocument = gql`
+    query AccountDeletionBilling {
+  subscriptionStatus {
+    billing {
+      source
+      store {
+        provider
+        willRenew
+      }
+    }
+  }
+}
+    `;
+
+/**
+ * __useAccountDeletionBillingQuery__
+ *
+ * To run a query within a React component, call `useAccountDeletionBillingQuery` and pass it any options that fit your needs.
+ * When your component renders, `useAccountDeletionBillingQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useAccountDeletionBillingQuery({
+ *   variables: {
+ *   },
+ * });
+ */
+export function useAccountDeletionBillingQuery(baseOptions?: Apollo.QueryHookOptions<AccountDeletionBillingQuery, AccountDeletionBillingQueryVariables>) {
+        const options = {...defaultOptions, ...baseOptions}
+        return Apollo.useQuery<AccountDeletionBillingQuery, AccountDeletionBillingQueryVariables>(AccountDeletionBillingDocument, options);
+      }
+export function useAccountDeletionBillingLazyQuery(baseOptions?: Apollo.LazyQueryHookOptions<AccountDeletionBillingQuery, AccountDeletionBillingQueryVariables>) {
+          const options = {...defaultOptions, ...baseOptions}
+          return Apollo.useLazyQuery<AccountDeletionBillingQuery, AccountDeletionBillingQueryVariables>(AccountDeletionBillingDocument, options);
+        }
+// @ts-ignore
+export function useAccountDeletionBillingSuspenseQuery(baseOptions?: Apollo.SuspenseQueryHookOptions<AccountDeletionBillingQuery, AccountDeletionBillingQueryVariables>): Apollo.UseSuspenseQueryResult<AccountDeletionBillingQuery, AccountDeletionBillingQueryVariables>;
+export function useAccountDeletionBillingSuspenseQuery(baseOptions?: Apollo.SkipToken | Apollo.SuspenseQueryHookOptions<AccountDeletionBillingQuery, AccountDeletionBillingQueryVariables>): Apollo.UseSuspenseQueryResult<AccountDeletionBillingQuery | undefined, AccountDeletionBillingQueryVariables>;
+export function useAccountDeletionBillingSuspenseQuery(baseOptions?: Apollo.SkipToken | Apollo.SuspenseQueryHookOptions<AccountDeletionBillingQuery, AccountDeletionBillingQueryVariables>) {
+          const options = baseOptions === Apollo.skipToken ? baseOptions : {...defaultOptions, ...baseOptions}
+          return Apollo.useSuspenseQuery<AccountDeletionBillingQuery, AccountDeletionBillingQueryVariables>(AccountDeletionBillingDocument, options);
+        }
+export type AccountDeletionBillingQueryHookResult = ReturnType<typeof useAccountDeletionBillingQuery>;
+export type AccountDeletionBillingLazyQueryHookResult = ReturnType<typeof useAccountDeletionBillingLazyQuery>;
+export type AccountDeletionBillingSuspenseQueryHookResult = ReturnType<typeof useAccountDeletionBillingSuspenseQuery>;
+export type AccountDeletionBillingQueryResult = Apollo.QueryResult<AccountDeletionBillingQuery, AccountDeletionBillingQueryVariables>;
 export const AccountJournalDocument = gql`
     query AccountJournal($ledgerId: String!, $query: AccountJournalQueryInput!) {
   getLedgerAccountJournal(ledgerId: $ledgerId, query: $query) {

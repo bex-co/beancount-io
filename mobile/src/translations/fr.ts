@@ -162,6 +162,10 @@ export const fr: Translations = {
   deleteAccountSuccess: "Compte supprimé",
   deleteAccountFailed: "Impossible de supprimer le compte. Veuillez réessayer.",
   deleteAccountInProgress: "Suppression du compte…",
+  deleteAccountAppStoreTitle: "Votre abonnement App Store reste facturé",
+  deleteAccountAppStoreMessage:
+    "Supprimer votre compte ne le résilie pas. Apple continue de vous facturer jusqu’à ce que vous le résiliiez dans les réglages d’abonnement de votre compte Apple.",
+  deleteAccountAppStoreContinue: "Continuer",
   // settings sections
   appSettings: "Paramètres de l'application",
   accountSettings: "Compte",

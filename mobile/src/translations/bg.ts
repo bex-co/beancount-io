@@ -159,6 +159,11 @@ export const bg: Translations = {
   deleteAccountSuccess: "Акаунтът е изтрит",
   deleteAccountFailed: "Акаунтът не беше изтрит. Опитайте отново.",
   deleteAccountInProgress: "Изтриване на акаунта…",
+  deleteAccountAppStoreTitle:
+    "Абонаментът ви в App Store продължава да се таксува",
+  deleteAccountAppStoreMessage:
+    "Изтриването на акаунта не го отказва. Apple ще продължи да ви таксува, докато не откажете абонамента в настройките за абонаменти на вашия Apple Account.",
+  deleteAccountAppStoreContinue: "Продължаване",
   // settings sections
   appSettings: "Настройки на приложението",
   accountSettings: "Акаунт",

@@ -162,6 +162,11 @@ export const pt: Translations = {
   deleteAccountSuccess: "Conta excluída",
   deleteAccountFailed: "Não foi possível excluir a conta. Tente novamente.",
   deleteAccountInProgress: "Excluindo a conta…",
+  deleteAccountAppStoreTitle:
+    "Sua assinatura da App Store continua sendo cobrada",
+  deleteAccountAppStoreMessage:
+    "Excluir sua conta não a cancela. A Apple continua cobrando você até que você a cancele nos ajustes de assinaturas da sua conta Apple.",
+  deleteAccountAppStoreContinue: "Continuar",
   // settings sections
   appSettings: "Configurações do aplicativo",
   accountSettings: "Conta",

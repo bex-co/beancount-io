@@ -164,6 +164,11 @@ export const ca: Translations = {
   deleteAccountSuccess: "Compte eliminat",
   deleteAccountFailed: "No s'ha pogut eliminar el compte. Torneu-ho a provar.",
   deleteAccountInProgress: "S'està eliminant el compte…",
+  deleteAccountAppStoreTitle:
+    "La vostra subscripció de l’App Store continua facturant-se",
+  deleteAccountAppStoreMessage:
+    "Eliminar el compte no la cancel·la. Apple us continuarà cobrant fins que la cancel·leu a la configuració de subscripcions del vostre compte d’Apple.",
+  deleteAccountAppStoreContinue: "Continua",
   // settings sections
   appSettings: "Configuració de l'aplicació",
   accountSettings: "Compte",

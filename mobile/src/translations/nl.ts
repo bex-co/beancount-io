@@ -160,6 +160,11 @@ export const nl: Translations = {
   deleteAccountFailed:
     "Het account kon niet worden verwijderd. Probeer het opnieuw.",
   deleteAccountInProgress: "Account wordt verwijderd…",
+  deleteAccountAppStoreTitle:
+    "Je App Store-abonnement wordt nog steeds gefactureerd",
+  deleteAccountAppStoreMessage:
+    "Je account verwijderen zegt het niet op. Apple blijft je kosten in rekening brengen totdat je het opzegt in de abonnementsinstellingen van je Apple Account.",
+  deleteAccountAppStoreContinue: "Doorgaan",
   // settings sections
   appSettings: "App-instellingen",
   accountSettings: "Account",

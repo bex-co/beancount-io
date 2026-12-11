@@ -163,6 +163,10 @@ export const uk: Translations = {
   deleteAccountSuccess: "Обліковий запис видалено",
   deleteAccountFailed: "Не вдалося видалити обліковий запис. Спробуйте ще раз.",
   deleteAccountInProgress: "Видалення облікового запису…",
+  deleteAccountAppStoreTitle: "Підписка App Store і далі оплачується",
+  deleteAccountAppStoreMessage:
+    "Видалення облікового запису її не скасовує. Apple і далі стягуватиме оплату, доки ви не скасуєте підписку в налаштуваннях підписок вашого Apple Account.",
+  deleteAccountAppStoreContinue: "Продовжити",
   // settings sections
   appSettings: "Налаштування додатку",
   accountSettings: "Обліковий запис",

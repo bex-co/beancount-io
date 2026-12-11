@@ -144,6 +144,10 @@ export const zh: Translations = {
   deleteAccountSuccess: "账号已删除",
   deleteAccountFailed: "无法删除账号，请重试。",
   deleteAccountInProgress: "正在删除账号…",
+  deleteAccountAppStoreTitle: "你的 App Store 订阅仍会扣费",
+  deleteAccountAppStoreMessage:
+    "删除账号不会取消该订阅。在你于 Apple 账户的订阅设置中取消之前，Apple 会继续向你收费。",
+  deleteAccountAppStoreContinue: "继续",
   // settings sections
   appSettings: "应用设置",
   accountSettings: "账户",

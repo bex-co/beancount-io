@@ -1,7 +1,8 @@
 import Constants from "expo-constants";
+import { initConnection, showManageSubscriptionsIOS } from "expo-iap";
 import * as WebBrowser from "expo-web-browser";
 import { useRef, useState } from "react";
-import { Alert, Linking, Platform, View } from "react-native";
+import { Alert, type AlertButton, Linking, Platform, View } from "react-native";
 import { CardLoadFailure } from "@/components/card-load-failure";
 import { LoadingTile } from "@/components/loading-tile";
 import { List as List2 } from "@/components";
@@ -11,10 +12,18 @@ import { useTranslations } from "@/common/hooks/use-translations";
 import { helpCenterUrl, withAppMarker } from "@/common/site-url";
 import { isOfficialServerUrl } from "@/common/server-url-validation";
 import { getServerUrl } from "@/common/vars/server-url";
-import { useDeleteAccountMutation } from "@/generated-graphql/graphql";
+import {
+  useAccountDeletionBillingLazyQuery,
+  useDeleteAccountMutation,
+} from "@/generated-graphql/graphql";
 import { useSession } from "@/common/hooks/use-session";
 import { actionLogout } from "./logout";
-import { runAccountDeletion } from "./delete-account";
+import {
+  type AppStoreWarningAction,
+  appStoreWarningActions,
+  checkDeletionBilling,
+  runAccountDeletion,
+} from "./delete-account";
 import { flushLocale, localeVar, themeVar } from "@/common/vars";
 import {
   applyLayoutDirection,
@@ -91,6 +100,12 @@ export const MainContent = () => {
   }));
   const [deleteAccountMutation, { loading: deleteAccountLoading }] =
     useDeleteAccountMutation();
+  // Fresh every time: a subscription cancelled a moment ago must not warn.
+  const [readDeletionBilling] = useAccountDeletionBillingLazyQuery({
+    fetchPolicy: "network-only",
+  });
+  const [checkingBilling, setCheckingBilling] = useState(false);
+  const checkingBillingRef = useRef(false);
 
   const [loggingOut, setLoggingOut] = useState(false);
   const loggingOutRef = useRef(false);
@@ -117,6 +132,74 @@ export const MainContent = () => {
     // Native chrome rather than a toast: a failed deletion must be reported,
     // and it cannot depend on the toast layer for its only message.
     Alert.alert("", t("deleteAccountFailed"));
+  };
+
+  const confirmDeletion = () =>
+    Alert.alert(
+      "",
+      t("deleteAccountAlertMsg"),
+      [
+        { text: t("deleteAccountAlertCancel"), style: "cancel" },
+        {
+          text: t("deleteAccountAlertConfirm"),
+          style: "destructive",
+          onPress: () => setDeleteAccountModalVisible(true),
+        },
+      ],
+      { cancelable: false },
+    );
+
+  // StoreKit's own sheet, where the subscriber cancels (ADR 001 D10).
+  const openAppleSubscriptions = async () => {
+    try {
+      await initConnection();
+      await showManageSubscriptionsIOS();
+    } catch {
+      toast.showToast({ message: t("planStoreActionFailed"), type: "error" });
+    }
+  };
+
+  // Deleting the account cannot stop Apple's billing, so an App Store
+  // subscriber hears that, with the way to cancel, before confirming.
+  const warnAppStoreBilling = () => {
+    const buttons: Record<AppStoreWarningAction, AlertButton> = {
+      manage: {
+        text: t("planManageSubscription"),
+        onPress: () => void openAppleSubscriptions(),
+      },
+      continue: {
+        text: t("deleteAccountAppStoreContinue"),
+        style: "destructive",
+        onPress: confirmDeletion,
+      },
+      cancel: { text: t("deleteAccountAlertCancel"), style: "cancel" },
+    };
+    Alert.alert(
+      t("deleteAccountAppStoreTitle"),
+      t("deleteAccountAppStoreMessage"),
+      appStoreWarningActions(Platform.OS).map((action) => buttons[action]),
+      { cancelable: false },
+    );
+  };
+
+  const startDeletion = async () => {
+    if (deleteAccountLoading || checkingBillingRef.current) return;
+    checkingBillingRef.current = true;
+    setCheckingBilling(true);
+    const check = await checkDeletionBilling({
+      officialServer: isOfficialServerUrl(getServerUrl()),
+      read: () => readDeletionBilling(),
+    }).finally(() => {
+      checkingBillingRef.current = false;
+      setCheckingBilling(false);
+    });
+    if (check === "failed") {
+      Alert.alert("", t("deleteAccountFailed"));
+    } else if (check === "appStoreKeepsBilling") {
+      warnAppStoreBilling();
+    } else {
+      confirmDeletion();
+    }
   };
 
   const handleDeleteAccountConfirm = (inputText: string) => {
@@ -219,30 +302,16 @@ export const MainContent = () => {
         />
         {session && (
           <ListItemHorizontal
+            testID="setting-delete-account"
             icon={<Ionicons name="trash" size={22} color={theme.black80} />}
             title={t("deleteAccount")}
-            busy={deleteAccountLoading}
+            busy={deleteAccountLoading || checkingBilling}
             description={
               deleteAccountLoading
                 ? t("deleteAccountInProgress")
                 : t("deleteAccountDescription")
             }
-            onPress={() => {
-              if (deleteAccountLoading) return;
-              Alert.alert(
-                "",
-                t("deleteAccountAlertMsg"),
-                [
-                  { text: t("deleteAccountAlertCancel"), style: "cancel" },
-                  {
-                    text: t("deleteAccountAlertConfirm"),
-                    style: "destructive",
-                    onPress: () => setDeleteAccountModalVisible(true),
-                  },
-                ],
-                { cancelable: false },
-              );
-            }}
+            onPress={() => void startDeletion()}
           />
         )}
         <ListItemHorizontal

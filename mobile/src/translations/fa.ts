@@ -159,6 +159,10 @@ export const fa: Translations = {
   deleteAccountSuccess: "حساب حذف شد",
   deleteAccountFailed: "حذف حساب انجام نشد. دوباره تلاش کنید.",
   deleteAccountInProgress: "در حال حذف حساب…",
+  deleteAccountAppStoreTitle: "هزینهٔ اشتراک App Store شما همچنان کسر می‌شود",
+  deleteAccountAppStoreMessage:
+    "حذف حساب، این اشتراک را لغو نمی‌کند. Apple تا زمانی که اشتراک را در تنظیمات اشتراک‌های Apple Account خود لغو نکنید، همچنان از شما هزینه دریافت می‌کند.",
+  deleteAccountAppStoreContinue: "ادامه",
   // settings sections
   appSettings: "تنظیمات برنامه",
   accountSettings: "حساب",

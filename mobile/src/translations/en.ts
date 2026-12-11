@@ -153,6 +153,10 @@ export const en = {
   deleteAccountSuccess: "Account deleted",
   deleteAccountFailed: "Couldn't delete your account. Please try again.",
   deleteAccountInProgress: "Deleting account…",
+  deleteAccountAppStoreTitle: "Your App Store subscription keeps billing",
+  deleteAccountAppStoreMessage:
+    "Deleting your account doesn't cancel it. Apple keeps charging you until you cancel it in your Apple Account's subscription settings.",
+  deleteAccountAppStoreContinue: "Continue",
   // settings sections
   appSettings: "App Settings",
   accountSettings: "Account",

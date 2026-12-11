@@ -13,6 +13,7 @@
 
 /** Operations the dashboard and mobile documents define today. */
 const CURRENT_OPERATIONS = [
+  "AccountDeletionBilling",
   "AccountJournal",
   "AccountReport",
   "addEntries",

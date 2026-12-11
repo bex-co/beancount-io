@@ -56,8 +56,11 @@ describe("the Settings row", () => {
   });
 
   it("announces Delete Account as busy while it runs", () => {
+    // Its App Store check first (w7/m7/t003), then the deletion itself.
     expect(
-      read("main-content.tsx").includes("busy={deleteAccountLoading}"),
+      read("main-content.tsx").includes(
+        "busy={deleteAccountLoading||checkingBilling}",
+      ),
     ).toBe(true);
   });
 });

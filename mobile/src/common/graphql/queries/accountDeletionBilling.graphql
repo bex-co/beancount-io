@@ -1,0 +1,15 @@
+# Before Delete Account: whether an App Store plan keeps billing once the
+# account is gone (ADR 001 D10). Only `billing`, so the server skips the full
+# Stripe read. A server without `billing` rejects this document, and it holds
+# no store plan to warn about.
+query AccountDeletionBilling {
+  subscriptionStatus {
+    billing {
+      source
+      store {
+        provider
+        willRenew
+      }
+    }
+  }
+}

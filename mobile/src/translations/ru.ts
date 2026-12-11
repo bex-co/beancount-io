@@ -164,6 +164,10 @@ export const ru: Translations = {
   deleteAccountSuccess: "Аккаунт удалён",
   deleteAccountFailed: "Не удалось удалить аккаунт. Попробуйте ещё раз.",
   deleteAccountInProgress: "Удаление аккаунта…",
+  deleteAccountAppStoreTitle: "Подписка App Store продолжает оплачиваться",
+  deleteAccountAppStoreMessage:
+    "Удаление аккаунта её не отменяет. Apple продолжит списывать оплату, пока вы не отмените подписку в настройках подписок вашего Apple Account.",
+  deleteAccountAppStoreContinue: "Продолжить",
   // settings sections
   appSettings: "Настройки приложения",
   accountSettings: "Аккаунт",

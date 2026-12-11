@@ -162,6 +162,10 @@ export const de: Translations = {
   deleteAccountFailed:
     "Das Konto konnte nicht gelöscht werden. Bitte versuchen Sie es erneut.",
   deleteAccountInProgress: "Konto wird gelöscht…",
+  deleteAccountAppStoreTitle: "Ihr App Store-Abo wird weiter abgerechnet",
+  deleteAccountAppStoreMessage:
+    "Das Löschen Ihres Kontos kündigt es nicht. Apple belastet Sie weiter, bis Sie das Abo in den Abo-Einstellungen Ihres Apple Accounts kündigen.",
+  deleteAccountAppStoreContinue: "Fortfahren",
   // settings sections
   appSettings: "App-Einstellungen",
   accountSettings: "Konto",
