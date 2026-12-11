@@ -14,6 +14,7 @@ import {
   StoreProvider,
   StoreSubscriptionStatus,
 } from "../../data/store-subscription-model";
+import { planBilling } from "../plan-billing";
 import { grantedTier } from "../store-subscription-grant";
 import { fakeGooglePlay } from "./google-play-fakes";
 import {
@@ -344,6 +345,42 @@ describe("confirmStorePurchase for Google Play (ADR 001 D7, D8, D9)", () => {
     // A later read of the old purchase never undoes the replacement.
     await confirm(alice);
     expect(store.rows[0].replacedById).toBe(current.id);
+  });
+
+  it("applies a cycle change within one subscription at once, to the old expiry (D6)", async () => {
+    // Play takes only `without-proration` between one subscription's base
+    // plans: the new purchase names the old one, and its new base plan runs
+    // to the old expiry, when its own price is first charged.
+    const { store, confirm } = setup({
+      [PLAY_TOKEN]: aPlaySubscription(),
+      "cycle-token": aPlaySubscription({
+        basePlanId: "yearly",
+        linkedPurchaseToken: PLAY_TOKEN,
+      }),
+    });
+    await confirm(alice);
+
+    const changed = await confirm(alice, "cycle-token");
+
+    const [old, current] = store.rows;
+    expect(old.replacedById).toBe(current.id);
+    expect(changed).toMatchObject({
+      productId: "premium",
+      tier: SubscriptionTier.PREMIUM,
+      interval: "year",
+      accessEndsAt: PLAY_RENEWS_AT,
+      willRenew: true,
+      grantsPlan: true,
+    });
+    expect(
+      planBilling(store.rows, { held: 0, renewing: 0 }, NOW).store,
+    ).toMatchObject({
+      productId: "premium",
+      interval: "year",
+      accessEndsAt: PLAY_RENEWS_AT,
+      willRenew: true,
+      scheduledChange: null,
+    });
   });
 
   it("leaves the old purchase alone while its replacement's payment is pending", async () => {
