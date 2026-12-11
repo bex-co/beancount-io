@@ -2100,7 +2100,14 @@ def _directive_key(entry: Any, base: Path | None = None) -> str:
 
 
 def _match_text(value: str | None) -> str:
-    return unicodedata.normalize("NFC", " ".join((value or "").casefold().split()))
+    """Text as duplicate matching compares it: case, spacing and Unicode form aside.
+
+    So is one leading `'`, a spreadsheet's text guard: `bea import` booked
+    NatWest's `'BRITISH GAS` with it until w1/577, and the same row read
+    without it must meet that entry rather than be booked again.
+    """
+    text = unicodedata.normalize("NFC", " ".join((value or "").casefold().split()))
+    return text[1:].lstrip() if text.startswith("'") else text
 
 
 def _declared_identities(entry: Any, account: str, keys: list[str]) -> list[tuple[str, str, str]]:

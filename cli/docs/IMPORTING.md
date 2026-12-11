@@ -324,7 +324,15 @@ column, so each row takes the payee alone. To keep the payment's reference as
 the narration, pass
 `--csv 'date=Date,amount=Amount (GBP),payee=Counter Party,narration=Reference'`.
 `Reference` is no synonym, since other exports (American Express) use it for a
-bank reference beside `Description`. An amount, debit or credit header may carry its
+bank reference beside `Description`. NatWest, RBS and Ulster Bank head their
+money `Value`, so their statements read as
+`--csv date=Date,amount=Value,narration=Description`. `Value` is the amount
+only when no other column claims it: a header with both `Amount` and `Value`
+maps `Amount`. Those exports also start every text cell with `'`, the guard
+that keeps a spreadsheet from reading it as a number or formula. bea reads a
+payee, payer or narration cell without one leading `'`, so `'BRITISH GAS` is
+`BRITISH GAS` to `--rules`, the preview and the written entry, while an
+apostrophe anywhere else (`McDonald's`) stays as written. An amount, debit or credit header may carry its
 currency code or a symbol that names one in parentheses, so Apple Card's
 `Amount (USD)`, N26's `Amount (EUR)` and `Amount (€)` map as the amount, and
 the currency is then checked against each row's commodity (see the currency
@@ -914,8 +922,10 @@ skills deduplicate against each other: the ledger itself is the dedup database.
   statement text is not booked again. A ledger entry with neither a payee nor
   a narration meets any row on its date and source amounts: it has no text to
   disagree with, so re-importing an export once booked with no text asks for
-  a `--duplicates` choice instead of booking each row again. Two different
-  named payees never meet on
+  a `--duplicates` choice instead of booking each row again. Text compares
+  without one leading `'`, so an entry an earlier bea booked as
+  `"'BRITISH GAS"` from a NatWest export meets the same row read as
+  `BRITISH GAS` now. Two different named payees never meet on
   a shared narration, and neither do two rows of one export. This does not prove
   duplication: two real purchases can have identical details. `--apply` requires
   `--duplicates skip` or `--duplicates include`; choose include to preserve

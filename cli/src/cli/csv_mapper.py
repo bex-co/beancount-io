@@ -493,7 +493,8 @@ _HEADER_SYNONYMS: dict[str, tuple[str, ...]] = {
         "date posted",
         "booking date",
     ),
-    "amount": ("amount", "transaction amount"),
+    # NatWest, RBS and Ulster Bank head their money `Value` (w1/577).
+    "amount": ("amount", "transaction amount", "value"),
     # Lloyds heads its money out and in `Debit Amount` and `Credit Amount` (w1/572).
     "debit": ("debit", "withdrawal", "withdrawals", "money out", "paid out", "debit amount"),
     "credit": ("credit", "deposit", "deposits", "money in", "paid in", "credit amount"),
@@ -521,7 +522,11 @@ _HEADER_SYNONYMS: dict[str, tuple[str, ...]] = {
 # Synonyms that claim their role only when no other column does. N26 writes
 # its free text under `Payment Reference` because it has no `Description`;
 # a Wise statement carries both, and its narration is `Description` (w1/574).
-_FALLBACK_SYNONYMS: dict[str, frozenset[str]] = {"narration": frozenset({"payment reference"})}
+# `Value` is NatWest's amount, and a header with `Amount` too means `Amount` (w1/577).
+_FALLBACK_SYNONYMS: dict[str, frozenset[str]] = {
+    "narration": frozenset({"payment reference"}),
+    "amount": frozenset({"value"}),
+}
 
 # Ordered so the unambiguous ISO form wins before the day/month forms it could
 # never be confused with.

@@ -52,6 +52,11 @@ _MAPPING_FIELDS = frozenset(
     }
 )
 
+#: Fields whose cell is a row's text. A spreadsheet's text guard, one leading
+#: `'` (NatWest writes `'BRITISH GAS`), is no part of it: kept, it went into
+#: every narration, and a rule anchored at `^BRITISH GAS` never matched (w1/577).
+_GUARDED_TEXT_FIELDS = frozenset({"payee", "payer", "narration"})
+
 _THOUSAND_SEPARATOR_FILLER = re.compile(r"[\s'\u2019]")
 # Invisible in every viewer, and no part of a number: zero-width space, word
 # joiner, and the zero-width no-break space (a stray byte-order mark).
@@ -1732,7 +1737,10 @@ class CsvImporter:
             return ""
         if column not in row:
             raise UsageError(f"{where}: the mapping names column {column!r} for {field}, which the CSV lacks.")
-        return row[column] if exact else row[column].strip()
+        if exact:
+            return row[column]
+        text = row[column].strip()
+        return text[1:].strip() if field in _GUARDED_TEXT_FIELDS and text.startswith("'") else text
 
     def _check_columns(self, source: Path, headers: list[str], category_header: str | None) -> None:
         """Every column this run reads must exist exactly once, or a row could silently take the wrong cell."""
