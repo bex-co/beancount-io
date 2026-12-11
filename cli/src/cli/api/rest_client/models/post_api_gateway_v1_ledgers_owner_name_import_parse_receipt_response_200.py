@@ -19,6 +19,7 @@ class PostApiGatewayV1LedgersOwnerNameImportParseReceiptResponse200:
         payee (str):
         description (str):
         amount (float):
+        currency (None | str | Unset):
         source_account (str | Unset):
         target_account (str | Unset):
     """
@@ -27,6 +28,7 @@ class PostApiGatewayV1LedgersOwnerNameImportParseReceiptResponse200:
     payee: str
     description: str
     amount: float
+    currency: None | str | Unset = UNSET
     source_account: str | Unset = UNSET
     target_account: str | Unset = UNSET
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
@@ -40,6 +42,12 @@ class PostApiGatewayV1LedgersOwnerNameImportParseReceiptResponse200:
         description = self.description
 
         amount = self.amount
+
+        currency: None | str | Unset
+        if isinstance(self.currency, Unset):
+            currency = UNSET
+        else:
+            currency = self.currency
 
         source_account = self.source_account
 
@@ -55,6 +63,8 @@ class PostApiGatewayV1LedgersOwnerNameImportParseReceiptResponse200:
                 "amount": amount,
             }
         )
+        if currency is not UNSET:
+            field_dict["currency"] = currency
         if source_account is not UNSET:
             field_dict["sourceAccount"] = source_account
         if target_account is not UNSET:
@@ -79,6 +89,15 @@ class PostApiGatewayV1LedgersOwnerNameImportParseReceiptResponse200:
 
         amount = d.pop("amount")
 
+        def _parse_currency(data: object) -> None | str | Unset:
+            if data is None:
+                return data
+            if isinstance(data, Unset):
+                return data
+            return cast(None | str | Unset, data)
+
+        currency = _parse_currency(d.pop("currency", UNSET))
+
         source_account = d.pop("sourceAccount", UNSET)
 
         target_account = d.pop("targetAccount", UNSET)
@@ -88,6 +107,7 @@ class PostApiGatewayV1LedgersOwnerNameImportParseReceiptResponse200:
             payee=payee,
             description=description,
             amount=amount,
+            currency=currency,
             source_account=source_account,
             target_account=target_account,
         )

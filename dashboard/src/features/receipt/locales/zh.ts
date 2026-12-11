@@ -148,6 +148,11 @@ const zhReceipt: Record<string, TranslationEntry> = {
     message: "货币",
     description: "Label for the currency field",
   },
+  "receipt.review.currencyFallback": {
+    message: "无法从收据中识别币种。默认使用账本的币种。",
+    description:
+      "Hint below the currency field when the parser could not determine the receipt currency",
+  },
   "receipt.review.accounts": {
     message: "账户",
     description: "Card title for the accounts section",

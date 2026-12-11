@@ -237,7 +237,7 @@ async function fixture(
       ),
     gql: (
       args: Record<string, unknown> = input,
-      source = "mutation($s3ObjectKey:String!,$ledgerId:String!) { parseReceipt(s3ObjectKey:$s3ObjectKey,ledgerId:$ledgerId) { date payee description amount sourceAccount targetAccount } }",
+      source = "mutation($s3ObjectKey:String!,$ledgerId:String!) { parseReceipt(s3ObjectKey:$s3ObjectKey,ledgerId:$ledgerId) { date payee description amount currency sourceAccount targetAccount } }",
     ) =>
       graphql({
         schema,
@@ -322,7 +322,11 @@ it.each([
         g.data!.parseReceipt,
         (m.structuredContent as { result: unknown }).result,
       ])
-        expect(result).toEqual({ ...receipt, ...recommendation });
+        expect(result).toEqual({
+          ...receipt,
+          currency: null,
+          ...recommendation,
+        });
       expect(f.charge).toHaveBeenCalledTimes(3);
       expect(f.charge).toHaveBeenCalledWith("usr_alice", 140);
       expect(recommendAccounts).toHaveBeenCalledWith(
@@ -515,6 +519,52 @@ it.each([undefined, "beancount-mobile"])(
   },
 );
 
+it.each([
+  ["JPY", "JPY"],
+  ["Japanese yen", null],
+  ["XYZ", null],
+  [null, null],
+  [undefined, null],
+])(
+  "returns a receipt currency of %s as %s on each surface",
+  async (currency, expected) => {
+    const f = await fixture();
+    const transaction = {
+      ...receipt,
+      amount: -3800,
+      ...(currency !== undefined ? { currency } : {}),
+    };
+    jest.mocked(extractReceiptFromFile).mockResolvedValue({
+      transaction,
+      tokenUsage: { inputTokens: 80, outputTokens: 20 },
+    });
+    try {
+      const response = await f.rest();
+      const result = await f.gql(
+        input,
+        "mutation($s3ObjectKey:String!,$ledgerId:String!) { parseReceipt(s3ObjectKey:$s3ObjectKey,ledgerId:$ledgerId) { amount currency } }",
+      );
+      const tool = await f.mcp();
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({
+        amount: -3800,
+        currency: expected,
+      });
+      expect(result.errors).toBeUndefined();
+      expect(result.data?.parseReceipt).toEqual({
+        amount: -3800,
+        currency: expected,
+      });
+      expect(tool.isError).not.toBe(true);
+      expect(tool.structuredContent).toMatchObject({
+        result: { amount: -3800, currency: expected },
+      });
+    } finally {
+      await f.close();
+    }
+  },
+);
+
 it("preserves an unknown date and absent account recommendations", async () => {
   const f = await fixture();
   jest.mocked(extractReceiptFromFile).mockResolvedValue({
@@ -549,6 +599,7 @@ it("preserves an unknown date and absent account recommendations", async () => {
       }).toEqual({
         ...receipt,
         date: null,
+        currency: null,
         sourceAccount: null,
         targetAccount: null,
       });
@@ -603,7 +654,11 @@ it.each(["beancount-mobile", "mobile-beancount"])(
         g.data!.parseReceipt,
         (m.structuredContent as { result: unknown }).result,
       ]) {
-        expect(result).toEqual({ ...receipt, ...recommendation });
+        expect(result).toEqual({
+          ...receipt,
+          currency: null,
+          ...recommendation,
+        });
       }
       expect(f.check).not.toHaveBeenCalled();
       expect(f.charge).toHaveBeenCalledTimes(3);
@@ -661,7 +716,11 @@ it("keeps concurrent and subsequent web requests subject to quota on the same ac
     release();
     const response = await mobileRequest;
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ ...receipt, ...recommendation });
+    expect(await response.json()).toEqual({
+      ...receipt,
+      currency: null,
+      ...recommendation,
+    });
     const later = await f.rest();
     expect(later.status).toBe(403);
     await later.text();
@@ -687,13 +746,21 @@ it.each(["objectKey", "receiptObjectKey"])(
     try {
       const r = await f.rest({ [twin]: input.s3ObjectKey });
       expect(r.status).toBe(200);
-      expect(await r.json()).toEqual({ ...receipt, ...recommendation });
+      expect(await r.json()).toEqual({
+        ...receipt,
+        currency: null,
+        ...recommendation,
+      });
       const g = await f.gql(
         { key: input.s3ObjectKey, ledgerId: input.ledgerId },
-        `mutation($key:String!,$ledgerId:String!) { parseReceipt(${twin}:$key,ledgerId:$ledgerId) { date payee description amount sourceAccount targetAccount } }`,
+        `mutation($key:String!,$ledgerId:String!) { parseReceipt(${twin}:$key,ledgerId:$ledgerId) { date payee description amount currency sourceAccount targetAccount } }`,
       );
       expect(g.errors).toBeUndefined();
-      expect(g.data!.parseReceipt).toEqual({ ...receipt, ...recommendation });
+      expect(g.data!.parseReceipt).toEqual({
+        ...receipt,
+        currency: null,
+        ...recommendation,
+      });
       const m = await f.client.callTool({
         name: "parseReceipt",
         arguments: { [twin]: input.s3ObjectKey },
@@ -701,6 +768,7 @@ it.each(["objectKey", "receiptObjectKey"])(
       expect(m.isError).not.toBe(true);
       expect((m.structuredContent as { result: unknown }).result).toEqual({
         ...receipt,
+        currency: null,
         ...recommendation,
       });
     } finally {
@@ -717,7 +785,11 @@ it("accepts two spellings of the same key without refusing", async () => {
       receiptObjectKey: input.s3ObjectKey,
     });
     expect(r.status).toBe(200);
-    expect(await r.json()).toEqual({ ...receipt, ...recommendation });
+    expect(await r.json()).toEqual({
+      ...receipt,
+      currency: null,
+      ...recommendation,
+    });
   } finally {
     await f.close();
   }

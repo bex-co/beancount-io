@@ -151,6 +151,12 @@ const deReceipt: Record<string, TranslationEntry> = {
     message: "Währung",
     description: "Label for the currency field",
   },
+  "receipt.review.currencyFallback": {
+    message:
+      "Die Währung konnte nicht vom Beleg abgelesen werden. Als Standard wird die Währung des Hauptbuchs verwendet.",
+    description:
+      "Hint below the currency field when the parser could not determine the receipt currency",
+  },
   "receipt.review.accounts": {
     message: "Konten",
     description: "Card title for the accounts section",

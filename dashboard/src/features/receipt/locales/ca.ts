@@ -151,6 +151,12 @@ const caReceipt: Record<string, TranslationEntry> = {
     message: "Moneda",
     description: "Label for the currency field",
   },
+  "receipt.review.currencyFallback": {
+    message:
+      "No s’ha pogut llegir la moneda del rebut. El valor per defecte és la moneda del llibre comptable.",
+    description:
+      "Hint below the currency field when the parser could not determine the receipt currency",
+  },
   "receipt.review.accounts": {
     message: "Comptes",
     description: "Card title for the accounts section",

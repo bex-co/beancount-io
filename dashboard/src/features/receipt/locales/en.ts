@@ -151,6 +151,12 @@ const enReceipt: Record<string, TranslationEntry> = {
     message: "Currency",
     description: "Label for the currency field",
   },
+  "receipt.review.currencyFallback": {
+    message:
+      "Currency could not be read from the receipt. The default comes from your ledger.",
+    description:
+      "Hint below the currency field when the parser could not determine the receipt currency",
+  },
   "receipt.review.accounts": {
     message: "Accounts",
     description: "Card title for the accounts section",

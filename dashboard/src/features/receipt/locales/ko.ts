@@ -140,6 +140,12 @@ const koReceipt: Record<string, TranslationEntry> = {
     message: "통화",
     description: "Label for the currency field",
   },
+  "receipt.review.currencyFallback": {
+    message:
+      "영수증에서 통화를 확인하지 못했습니다. 기본값은 장부의 통화입니다.",
+    description:
+      "Hint below the currency field when the parser could not determine the receipt currency",
+  },
   "receipt.review.accounts": {
     message: "계정",
     description: "Card title for the accounts section",

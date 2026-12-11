@@ -13,6 +13,8 @@ export const receiptParseResult = z.object({
   payee: z.string(),
   description: z.string(),
   amount: z.number(),
+  // Older gateways can omit the field until they serve the new contract.
+  currency: z.string().nullable().optional(),
   sourceAccount: z.string().optional(),
   targetAccount: z.string().optional(),
 });

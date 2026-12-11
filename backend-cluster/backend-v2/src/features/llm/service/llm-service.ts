@@ -93,9 +93,12 @@ export type ParseFileResult = { rows: ParsedTransaction[] };
 export type ParseReceiptResult = Omit<ParsedTransaction, "date"> & {
   // null when the receipt has no clearly visible date; consumers default to today
   date: string | null;
+  currency: string | null;
   sourceAccount?: string;
   targetAccount?: string;
 };
+
+const receiptCurrencies = new Set(Intl.supportedValuesOf("currency"));
 
 export type TransactionToCategorizeDomain = {
   rowIndex: number;
@@ -360,6 +363,10 @@ export class LLMService implements ILLMService {
       payee: txn.payee,
       description: txn.description,
       amount: txn.amount,
+      currency:
+        typeof txn.currency === "string" && receiptCurrencies.has(txn.currency)
+          ? txn.currency
+          : null,
       sourceAccount: recommendation.sourceAccount ?? undefined,
       targetAccount: recommendation.targetAccount ?? undefined,
     };

@@ -105,6 +105,7 @@ async function runOpenAIRescue(): Promise<void> {
         payee: "Rescue Mart",
         description: "Groceries",
         amount: -1,
+        currency: "USD",
       },
     ],
   });
@@ -169,7 +170,11 @@ async function runOpenAIRescue(): Promise<void> {
       format: "jpg",
       mediaType: "image/jpeg",
     });
-    if (transaction.payee === "Rescue Mart" && transaction.date === "") {
+    if (
+      transaction.payee === "Rescue Mart" &&
+      transaction.date === "" &&
+      transaction.currency === "USD"
+    ) {
       console.log("RESCUED");
     } else {
       console.log(`RESCUE_WRONG_RESULT:${JSON.stringify(transaction)}`);

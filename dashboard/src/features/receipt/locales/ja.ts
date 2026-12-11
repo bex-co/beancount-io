@@ -140,6 +140,12 @@ const jaReceipt: Record<string, TranslationEntry> = {
     message: "通貨",
     description: "Label for the currency field",
   },
+  "receipt.review.currencyFallback": {
+    message:
+      "レシートから通貨を読み取れませんでした。既定値には台帳の通貨が使われます。",
+    description:
+      "Hint below the currency field when the parser could not determine the receipt currency",
+  },
   "receipt.review.accounts": {
     message: "口座",
     description: "Card title for the accounts section",

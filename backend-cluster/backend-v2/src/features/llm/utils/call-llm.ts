@@ -31,6 +31,10 @@ const receiptTransactionSchema = transactionSchema.extend({
     .describe(
       "Transaction date in YYYY-MM-DD format — null if no date is clearly visible",
     ),
+  currency: z
+    .string()
+    .nullable()
+    .describe("ISO 4217 currency of the receipt total, or null if unclear"),
 });
 
 export const receiptTransactionsResponseSchema = z.object({
@@ -38,6 +42,10 @@ export const receiptTransactionsResponseSchema = z.object({
     .array(receiptTransactionSchema)
     .describe("Array of extracted transactions"),
 });
+
+type ModelTransactions =
+  | z.infer<typeof transactionsResponseSchema>
+  | z.infer<typeof receiptTransactionsResponseSchema>;
 
 export async function callLLM({
   llmClient,
@@ -50,17 +58,16 @@ export async function callLLM({
   messages: ModelMessage[];
   dateOptional?: boolean;
 }): Promise<ExtractTransactionsResult> {
+  const schema: z.ZodType<ModelTransactions> = dateOptional
+    ? receiptTransactionsResponseSchema
+    : transactionsResponseSchema;
   const result = await llmClient.generate({
     system,
     messages,
     // Thinking counts toward this cap on current Claude models, and a long
     // statement is thousands of tokens of JSON on its own.
     maxOutputTokens: 16384,
-    output: Output.object({
-      schema: dateOptional
-        ? receiptTransactionsResponseSchema
-        : transactionsResponseSchema,
-    }),
+    output: Output.object({ schema }),
   });
 
   return {

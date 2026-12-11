@@ -150,6 +150,12 @@ const bgReceipt: Record<string, TranslationEntry> = {
     message: "Валута",
     description: "Label for the currency field",
   },
+  "receipt.review.currencyFallback": {
+    message:
+      "Валутата не можа да бъде разчетена от касовата бележка. По подразбиране се използва валутата на книгата.",
+    description:
+      "Hint below the currency field when the parser could not determine the receipt currency",
+  },
   "receipt.review.accounts": {
     message: "Сметки",
     description: "Card title for the accounts section",

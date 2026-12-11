@@ -151,6 +151,12 @@ const ukReceipt: Record<string, TranslationEntry> = {
     message: "Валюта",
     description: "Label for the currency field",
   },
+  "receipt.review.currencyFallback": {
+    message:
+      "Не вдалося визначити валюту з чека. За замовчуванням використовується валюта книги.",
+    description:
+      "Hint below the currency field when the parser could not determine the receipt currency",
+  },
   "receipt.review.accounts": {
     message: "Рахунки",
     description: "Card title for the accounts section",

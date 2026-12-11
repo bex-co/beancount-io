@@ -4575,6 +4575,10 @@
                     "amount": {
                       "type": "number"
                     },
+                    "currency": {
+                      "type": "string",
+                      "nullable": true
+                    },
                     "sourceAccount": {
                       "type": "string"
                     },

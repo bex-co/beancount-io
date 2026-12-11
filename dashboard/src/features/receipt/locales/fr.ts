@@ -151,6 +151,12 @@ const frReceipt: Record<string, TranslationEntry> = {
     message: "Devise",
     description: "Label for the currency field",
   },
+  "receipt.review.currencyFallback": {
+    message:
+      "Impossible de lire la devise sur le justificatif. La devise du registre est utilisée par défaut.",
+    description:
+      "Hint below the currency field when the parser could not determine the receipt currency",
+  },
   "receipt.review.accounts": {
     message: "Comptes",
     description: "Card title for the accounts section",

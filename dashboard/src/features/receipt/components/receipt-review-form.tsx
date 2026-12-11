@@ -5,6 +5,7 @@ import { z } from "zod";
 import {
   Form,
   FormControl,
+  FormDescription,
   FormField,
   FormItem,
   FormLabel,
@@ -88,6 +89,11 @@ export function ReceiptReviewForm({
 }: ReceiptReviewFormProps) {
   const { t } = useTranslations();
   const { ledgerData } = useLedger();
+  const receiptCurrency =
+    parsed.currency && isCurrencyToken(parsed.currency)
+      ? parsed.currency
+      : null;
+  const initialCurrency = receiptCurrency ?? primaryCurrency;
 
   // The ledger's own root names: the payment method the reader promises is
   // "an Assets or Liabilities account", and a ledger with
@@ -139,8 +145,8 @@ export function ReceiptReviewForm({
       date: toReviewDate(parsed.date),
       payee: parsed.payee,
       description: parsed.description,
-      amount: toReviewAmount(parsed.amount, primaryCurrency),
-      currency: primaryCurrency,
+      amount: toReviewAmount(parsed.amount, initialCurrency),
+      currency: initialCurrency,
       expenseAccount: parsed.targetAccount ?? "",
       paymentAccount: parsed.sourceAccount ?? "",
       documentAccount: "",
@@ -247,7 +253,7 @@ export function ReceiptReviewForm({
                   )}
                 />
 
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-2 items-start gap-4">
                   <FormField
                     control={form.control}
                     name="amount"
@@ -283,6 +289,11 @@ export function ReceiptReviewForm({
                             onValueChange={field.onChange}
                           />
                         </FormControl>
+                        {!receiptCurrency && (
+                          <FormDescription>
+                            {t("receipt.review.currencyFallback")}
+                          </FormDescription>
+                        )}
                         <FormMessage />
                       </FormItem>
                     )}

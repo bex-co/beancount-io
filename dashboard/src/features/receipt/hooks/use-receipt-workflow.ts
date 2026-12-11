@@ -22,6 +22,7 @@ export interface ParsedReceipt {
   payee: string;
   description: string;
   amount: number;
+  currency?: string | null;
   sourceAccount?: string;
   targetAccount?: string;
 }

@@ -13,7 +13,7 @@ import { map, mergeMap, of } from "rxjs";
 /**
  * Nullable fields the dashboard reads before every API it may meet serves
  * them, by the type that declares them. A gateway that predates one refuses
- * the whole read ("Cannot query field"), so a dashboard deployed first would
+ * the operation during validation, so a dashboard deployed first would
  * lose the page. Remove an entry once production introspection lists it.
  */
 const NEWER_FIELDS: Readonly<Record<string, readonly string[]>> = {
@@ -45,11 +45,12 @@ export function refusesUnknownField(
 }
 
 /**
- * The newer fields a refusal names, or null when it refuses anything else:
- * only a read refused for nothing but listed fields is asked again.
+ * The newer fields a refusal names, or null when it refuses anything else.
+ * A request is retried only when validation rejected the listed fields.
  */
 function refusedNewerFields(
   errors: readonly GraphQLFormattedError[] | undefined,
+  operationName: string | undefined,
 ): Set<string> | null {
   if (!errors?.length) return null;
   const fields = new Set<string>();
@@ -58,8 +59,16 @@ function refusedNewerFields(
       extensions?.code === "GRAPHQL_VALIDATION_FAILED"
         ? UNKNOWN_FIELD.exec(message)
         : null;
-    if (!match || !NEWER_FIELDS[match[2]]?.includes(match[1])) return null;
-    fields.add(match[1]);
+    if (!match) return null;
+    const [, field, type] = match;
+    // Retry only the receipt mutation when an older schema rejected its
+    // currency selection before the parser could spend quota.
+    const isReceiptCurrency =
+      operationName === "ParseReceipt" &&
+      type === "ReceiptParseResult" &&
+      field === "currency";
+    if (!isReceiptCurrency && !NEWER_FIELDS[type]?.includes(field)) return null;
+    fields.add(field);
   }
   return fields;
 }
@@ -111,7 +120,7 @@ function withNulls(
 }
 
 /**
- * Asks a read the API refused for a newer field again without it, and
+ * Asks an operation the API refused for a newer field again without it, and
  * answers that field null, which its readers already take as "not reported".
  * The reader keeps the page and loses only what the newer field would add.
  */
@@ -119,7 +128,9 @@ export const newerFieldsLink = new ApolloLink((operation, forward) =>
   forward(operation).pipe(
     mergeMap((result) => {
       // A field the schema lacks fails validation, before anything runs.
-      const fields = result.data ? null : refusedNewerFields(result.errors);
+      const fields = result.data
+        ? null
+        : refusedNewerFields(result.errors, operation.operationName);
       if (!fields) return of(result);
       const query = operation.query;
       operation.query = withoutFields(query, fields);

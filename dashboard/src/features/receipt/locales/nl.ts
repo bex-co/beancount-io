@@ -151,6 +151,12 @@ const nlReceipt: Record<string, TranslationEntry> = {
     message: "Valuta",
     description: "Label for the currency field",
   },
+  "receipt.review.currencyFallback": {
+    message:
+      "De valuta op de bon kon niet worden gelezen. Standaard wordt de valuta van je grootboek gebruikt.",
+    description:
+      "Hint below the currency field when the parser could not determine the receipt currency",
+  },
   "receipt.review.accounts": {
     message: "Rekeningen",
     description: "Card title for the accounts section",

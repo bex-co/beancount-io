@@ -36,6 +36,9 @@ export class ReceiptParseResult {
   amount: number;
 
   @Field(() => String, { nullable: true })
+  currency: string | null;
+
+  @Field(() => String, { nullable: true })
   sourceAccount?: string;
 
   @Field(() => String, { nullable: true })

@@ -4,6 +4,7 @@ mutation ParseReceipt($s3ObjectKey: String!, $ledgerId: String!) {
     payee
     description
     amount
+    currency
     sourceAccount
     targetAccount
   }

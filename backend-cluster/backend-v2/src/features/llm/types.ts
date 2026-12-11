@@ -8,6 +8,8 @@ export type ParsedTransaction = {
   payee: string;
   description: string;
   amount: number;
+  /** Only the receipt extraction schema returns a currency. */
+  currency?: string | null;
 };
 
 export type ExtractTransactionsResult = {

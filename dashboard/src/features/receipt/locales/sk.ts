@@ -151,6 +151,12 @@ const skReceipt: Record<string, TranslationEntry> = {
     message: "Mena",
     description: "Label for the currency field",
   },
+  "receipt.review.currencyFallback": {
+    message:
+      "Menu sa z dokladu nepodarilo zistiť. Predvolene sa použije mena knihy.",
+    description:
+      "Hint below the currency field when the parser could not determine the receipt currency",
+  },
   "receipt.review.accounts": {
     message: "Účty",
     description: "Card title for the accounts section",

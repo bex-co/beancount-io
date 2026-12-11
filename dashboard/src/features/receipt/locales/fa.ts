@@ -150,6 +150,12 @@ const faReceipt: Record<string, TranslationEntry> = {
     message: "ارز",
     description: "Label for the currency field",
   },
+  "receipt.review.currencyFallback": {
+    message:
+      "ارز از روی رسید قابل تشخیص نبود. مقدار پیش‌فرض از ارز دفتر شما گرفته می‌شود.",
+    description:
+      "Hint below the currency field when the parser could not determine the receipt currency",
+  },
   "receipt.review.accounts": {
     message: "حساب‌ها",
     description: "Card title for the accounts section",

@@ -8,7 +8,9 @@ import { ApolloProvider } from "@apollo/client/react";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { enUS } from "react-day-picker/locale/en-US";
+import { print } from "graphql";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { newerFieldsLink } from "@/common/apollo/links/newer-fields-link";
 import {
   REFRESHED,
   UNTOUCHED,
@@ -83,77 +85,111 @@ type Insert = {
 };
 
 /** Parses one receipt, and holds every Record until the test answers it. */
-function receiptClient() {
+function receiptClient(
+  currency: string | null = "USD",
+  amount = -12.5,
+  legacyGateway = false,
+) {
   const inserts: Insert[] = [];
   let parses = 0;
+  let validationRefusals = 0;
   const client = new ApolloClient({
     cache: new InMemoryCache(),
-    link: new ApolloLink(
-      (operation) =>
-        new Observable((observer) => {
-          if (operation.operationName === "ParseReceipt") {
-            parses += 1;
-            observer.next({
-              data: {
-                parseReceipt: {
-                  __typename: "ParsedReceipt",
-                  date: "2026-08-01",
-                  payee: "Corner Cafe",
-                  description: "Coffee",
-                  amount: -12.5,
-                  sourceAccount: "Assets:Checking",
-                  targetAccount: "Expenses:Coffee",
-                },
-              },
-            });
-            observer.complete();
-            return;
-          }
-          inserts.push({
-            variables: operation.variables,
-            answer: (outcome) => {
-              if (outcome === "network") {
-                observer.error(new TypeError("Failed to fetch"));
-                return;
-              }
-              if (outcome === "fault" || outcome === "invalid") {
+    link: newerFieldsLink.concat(
+      new ApolloLink(
+        (operation) =>
+          new Observable((observer) => {
+            if (operation.operationName === "ParseReceipt") {
+              if (
+                legacyGateway &&
+                /^\s+currency$/m.test(print(operation.query))
+              ) {
+                validationRefusals += 1;
                 observer.next({
-                  data: null,
                   errors: [
                     {
-                      message: outcome,
-                      extensions: {
-                        code:
-                          outcome === "fault"
-                            ? "INTERNAL_SERVER_ERROR"
-                            : "BAD_USER_INPUT",
-                      },
+                      message:
+                        'Cannot query field "currency" on type "ReceiptParseResult".',
+                      extensions: { code: "GRAPHQL_VALIDATION_FAILED" },
                     },
                   ],
-                } as never);
+                });
                 observer.complete();
                 return;
               }
+              parses += 1;
               observer.next({
                 data: {
-                  insertReceiptTransaction: {
-                    __typename: "InsertReceiptTransactionResult",
-                    success: outcome === "success",
+                  parseReceipt: {
+                    __typename: "ReceiptParseResult",
+                    date: "2026-08-01",
+                    payee: "Corner Cafe",
+                    description: "Coffee",
+                    amount,
+                    ...(!legacyGateway ? { currency } : {}),
+                    sourceAccount: "Assets:Checking",
+                    targetAccount: "Expenses:Coffee",
                   },
                 },
               });
               observer.complete();
-            },
-          });
-        }),
+              return;
+            }
+            inserts.push({
+              variables: operation.variables,
+              answer: (outcome) => {
+                if (outcome === "network") {
+                  observer.error(new TypeError("Failed to fetch"));
+                  return;
+                }
+                if (outcome === "fault" || outcome === "invalid") {
+                  observer.next({
+                    data: null,
+                    errors: [
+                      {
+                        message: outcome,
+                        extensions: {
+                          code:
+                            outcome === "fault"
+                              ? "INTERNAL_SERVER_ERROR"
+                              : "BAD_USER_INPUT",
+                        },
+                      },
+                    ],
+                  } as never);
+                  observer.complete();
+                  return;
+                }
+                observer.next({
+                  data: {
+                    insertReceiptTransaction: {
+                      __typename: "InsertReceiptTransactionResult",
+                      success: outcome === "success",
+                    },
+                  },
+                });
+                observer.complete();
+              },
+            });
+          }),
+      ),
     ),
   });
-  return { client, inserts, parses: () => parses };
+  return {
+    client,
+    inserts,
+    parses: () => parses,
+    validationRefusals: () => validationRefusals,
+  };
 }
 
-async function reviewReceipt() {
+async function reviewReceipt(
+  currency?: string | null,
+  amount?: number,
+  legacyGateway?: boolean,
+) {
   const user = userEvent.setup();
-  const receipt = receiptClient();
+  const receipt = receiptClient(currency, amount, legacyGateway);
   const { container } = render(
     <ApolloProvider client={receipt.client}>
       <ReceiptPage />
@@ -180,7 +216,67 @@ async function correctReview(user: ReturnType<typeof userEvent.setup>) {
 }
 
 const postings = (insert: Insert) =>
-  (insert.variables.input as { postings: { amountNumber: string }[] }).postings;
+  (
+    insert.variables.input as {
+      postings: { amountNumber: string; amountCurrency: string }[];
+    }
+  ).postings;
+
+describe("Receipt currency", () => {
+  const hint =
+    "Currency could not be read from the receipt. The default comes from your ledger.";
+
+  it("reviews and records a JPY receipt on a USD ledger without conversion", async () => {
+    const { user, inserts } = await reviewReceipt("JPY", -3800);
+    expect(amount()).toHaveValue("3800");
+    expect(field("Currency")).toHaveValue("JPY");
+    expect(screen.queryByText(hint)).toBeNull();
+    const preview = document.querySelector("pre")?.textContent;
+    expect(preview?.split("\n").slice(1)).toEqual([
+      "  Expenses:Coffee  3800 JPY",
+      "  Assets:Checking  -3800 JPY",
+    ]);
+
+    await user.click(
+      screen.getByRole("button", { name: "Record Transaction" }),
+    );
+    await waitFor(() => expect(inserts).toHaveLength(1));
+    expect(postings(inserts[0])).toMatchObject([
+      { amountNumber: "3800", amountCurrency: "JPY" },
+      { amountNumber: "-3800", amountCurrency: "JPY" },
+    ]);
+    inserts[0].answer("success");
+    expect(
+      await screen.findByText("3800 JPY", { selector: "dd" }),
+    ).toBeVisible();
+  });
+
+  it("explains the USD default when no receipt currency could be read", async () => {
+    await reviewReceipt(null, -3800);
+    expect(amount()).toHaveValue("3800.00");
+    expect(field("Currency")).toHaveValue("USD");
+    expect(screen.getByText(hint)).toBeVisible();
+  });
+
+  it("prefills a USD receipt in a USD ledger without a fallback hint", async () => {
+    await reviewReceipt("USD", -12.5);
+    expect(amount()).toHaveValue("12.50");
+    expect(field("Currency")).toHaveValue("USD");
+    expect(screen.queryByText(hint)).toBeNull();
+  });
+
+  it("runs the parser once when the gateway predates the currency field", async () => {
+    const { parses, validationRefusals } = await reviewReceipt(
+      null,
+      -3800,
+      true,
+    );
+    expect(validationRefusals()).toBe(1);
+    expect(parses()).toBe(1);
+    expect(field("Currency")).toHaveValue("USD");
+    expect(screen.getByText(hint)).toBeVisible();
+  });
+});
 
 /** Answers the first Record with `outcome` and returns the alert's text. */
 async function failRecord(outcome: "fault" | "invalid") {

@@ -151,6 +151,12 @@ const ptReceipt: Record<string, TranslationEntry> = {
     message: "Moeda",
     description: "Label for the currency field",
   },
+  "receipt.review.currencyFallback": {
+    message:
+      "Não foi possível ler a moeda no recibo. Por padrão, é usada a moeda do livro-razão.",
+    description:
+      "Hint below the currency field when the parser could not determine the receipt currency",
+  },
   "receipt.review.accounts": {
     message: "Contas",
     description: "Card title for the accounts section",

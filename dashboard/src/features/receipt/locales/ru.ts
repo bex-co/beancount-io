@@ -151,6 +151,12 @@ const ruReceipt: Record<string, TranslationEntry> = {
     message: "Валюта",
     description: "Label for the currency field",
   },
+  "receipt.review.currencyFallback": {
+    message:
+      "Не удалось определить валюту по чеку. По умолчанию используется валюта книги.",
+    description:
+      "Hint below the currency field when the parser could not determine the receipt currency",
+  },
   "receipt.review.accounts": {
     message: "Счета",
     description: "Card title for the accounts section",
