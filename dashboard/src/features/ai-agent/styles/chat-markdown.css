@@ -27,6 +27,32 @@
   @apply text-lg;
 }
 
+/* Embedded documents use the authored level for size. The page's outline
+ * offsets the tags and both of the deepest headings render as h6. */
+.prose [data-markdown-heading-level="1"] {
+  @apply text-xl;
+}
+
+.prose [data-markdown-heading-level="2"] {
+  @apply text-lg;
+}
+
+.prose [data-markdown-heading-level="3"] {
+  @apply text-[1.0625rem] leading-6;
+}
+
+.prose [data-markdown-heading-level="4"] {
+  @apply text-base;
+}
+
+.prose [data-markdown-heading-level="5"] {
+  @apply text-sm;
+}
+
+.prose [data-markdown-heading-level="6"] {
+  @apply text-[0.8125rem] leading-5 text-muted-foreground;
+}
+
 .prose p {
   @apply my-3 first:mt-0 last:mb-0;
 }

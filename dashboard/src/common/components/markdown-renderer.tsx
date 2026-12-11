@@ -418,7 +418,11 @@ export function MarkdownRenderer({
             }: ComponentProps<"h1"> & { node?: unknown }) {
               delete headingProps.node;
               return (
-                <Heading className="font-semibold mt-6 mb-3" {...headingProps}>
+                <Heading
+                  className="font-semibold mt-6 mb-3"
+                  {...headingProps}
+                  data-markdown-heading-level={index + 1}
+                >
                   {children}
                 </Heading>
               );

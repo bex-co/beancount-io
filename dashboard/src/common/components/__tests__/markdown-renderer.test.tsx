@@ -67,6 +67,39 @@ describe("MarkdownRenderer", () => {
     ).toBeInTheDocument();
   });
 
+  it("keeps every authored heading level for the embedded document's styles", () => {
+    const content = Array.from(
+      { length: 6 },
+      (_, index) => `${"#".repeat(index + 1)} Section ${index + 1}\n\nBody`,
+    ).join("\n\n");
+    const { rerender } = render(
+      <MarkdownRenderer content={content} headingOffset={1} />,
+    );
+    expect(
+      screen
+        .getAllByRole("heading")
+        .map((heading) => [
+          heading.tagName,
+          heading.getAttribute("data-markdown-heading-level"),
+        ]),
+    ).toEqual([
+      ["H2", "1"],
+      ["H3", "2"],
+      ["H4", "3"],
+      ["H5", "4"],
+      ["H6", "5"],
+      ["H6", "6"],
+    ]);
+    expect(screen.getAllByText("Body")[0]).not.toHaveAttribute(
+      "data-markdown-heading-level",
+    );
+
+    rerender(<MarkdownRenderer content={content} />);
+    expect(screen.getByRole("heading", { level: 6 })).not.toHaveAttribute(
+      "data-markdown-heading-level",
+    );
+  });
+
   it("renders links with external icon for http links", () => {
     render(<MarkdownRenderer content="[Example](https://example.com)" />);
     const link = screen.getByText("Example");
