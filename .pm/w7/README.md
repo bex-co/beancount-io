@@ -13,7 +13,7 @@
 - [x] **m7** — [The apps show the plan, its billing source, and limit refusals that say whose plan it is](./done/m7/README.md) (9 tasks) ← ADR 001 implementation via `/pm` 2026-11-01
 - [x] **m8** — [The apps sell and restore the plans through the App Store and Google Play](./done/m8/README.md) (13 tasks) ← ADR 001 implementation via `/pm` 2026-11-01
 - [ ] **m9** — [Launch: end-to-end store tests, the end of the mobile waivers, and the store release](./blocked/m9/README.md) (12 tasks) ← ADR 001 implementation via `/pm` 2026-11-01 — **blocked:** the website's deploy (t003), the owner's devices (t011), and store and Stripe credentials (t012)
-- [ ] **m10** — [A plan limits a ledger's size, and a refused write says why](./blocked/m10/README.md) (12 tasks) ← promoted from w7/006 2026-12-11 — **blocked:** the website's maintainer adds the pricing page's Ledger size row (t008)
+- [ ] **m10** — [A plan limits a ledger's size, and a refused write says why](./blocked/m10/README.md) (12 tasks) ← promoted from w7/006 2026-12-11 — **blocked:** the website's deploy, so the live pricing page shows the Ledger size row (t008)
 
 ## Dropped
 

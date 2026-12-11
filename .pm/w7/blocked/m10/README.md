@@ -23,7 +23,7 @@
 
 **Blocked 2026-12-11** — everything in this repository is built; only the website's row is left.
 
-- **t008:** the pricing page is on the website, outside this repository. **Unblock:** the maintainer adds the "Ledger size" row (Free 100 MB, Premium 1 GB, Growth 5 GB, Organization 20 GB, Enterprise unlimited) and the live page is checked to show it.
+- **t008:** the pricing page is on the website, outside this repository. *Updated 2026-12-11:* the maintainer landed the row. It appears in the `/pricing` comparison table, its plan cards, its FAQ answers, and its Markdown version, in every locale, and a local production build shows it. The homepage price preview keeps its four existing limits, because the Chinese homepage is at its size budget. The website's deploy is timing out on its hosting (the same failure that holds w7/m9/t003), so production does not show the row yet. **Unblock:** the website's deploy goes live, and the live `/pricing` page is checked to show the row (Free 100 MB, Premium 1 GB, Growth 5 GB, Organization 20 GB, Enterprise unlimited). Who can clear it: the owner, on the website's hosting.
 - **t012 (Closeout)** depends on t008 and waits for it; then it closes the milestone.
 
 Baseline on `main`: the plan limits and the shared lookup (t001), the ledger service's size check on every write route and its `/size` measure (t002), the refusal on GraphQL, REST and MCP and the merge check (t003), the size read on all three surfaces (t004), the dashboard (t005), the mobile plan sheet and refusal copy (t006), ADR 001 and PRFAQ005 (t007). Nothing is deployed: backend-v2 and the ledger service go first (the dashboard asks `allTierQuotas` for `maxRepoSizeKb`), and that is the owner's step, not this milestone's.
