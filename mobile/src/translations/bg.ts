@@ -239,6 +239,18 @@ export const bg: Translations = {
     "App Store не успя да вземе плащането ви, затова планът ви е спрян. Обновете начина на плащане, за да го възстановите.",
   planBillingHoldGooglePlay:
     "Google Play не успя да вземе плащането ви, затова планът ви е задържан. Обновете начина на плащане, за да го възстановите.",
+  planPaysTwiceAppStore:
+    "Плащате двойно: чрез Stripe и App Store. Можете да отмените плана в App Store оттук.",
+  planPaysTwiceAppStoreOnAndroid:
+    "Плащате двойно: чрез Stripe и App Store. Планът в App Store се управлява от iPhone или iPad.",
+  planPaysTwiceGooglePlay:
+    "Плащате двойно: чрез Stripe и Google Play. Можете да отмените плана в Google Play оттук.",
+  planPaysTwiceGooglePlayOnIos:
+    "Плащате двойно: чрез Stripe и Google Play. Планът в Google Play се управлява от устройство с Android.",
+  planPaysTwiceStoresOnIos:
+    "Плащате двойно: чрез App Store и Google Play. Можете да отмените плана в App Store оттук. Планът в Google Play се управлява от устройство с Android.",
+  planPaysTwiceStoresOnAndroid:
+    "Плащате двойно: чрез App Store и Google Play. Можете да отмените плана в Google Play оттук. Планът в App Store се управлява от iPhone или iPad.",
   planChangeOtherGoogleAccount:
     "Този план е закупен с друг акаунт в Google. Променете го от този акаунт в Google Play.",
   supportSettings: "Поддръжка",

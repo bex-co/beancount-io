@@ -429,6 +429,11 @@ export type ParseReceiptWithCurrencyMutationVariables = Exact<{
 
 export type ParseReceiptWithCurrencyMutation = { parseReceipt: { date: string | null, payee: string, description: string, amount: number, currency: string | null, sourceAccount: string | null, targetAccount: string | null } };
 
+export type PlanDuplicateBillingQueryVariables = Exact<{ [key: string]: never; }>;
+
+
+export type PlanDuplicateBillingQuery = { subscriptionStatus: { billing: { duplicateBilling: boolean, stripeRenews: boolean, store: { provider: Types.BillingSource, productId: string } | null } } };
+
 export type PlanScreenQueryVariables = Exact<{ [key: string]: never; }>;
 
 
@@ -3002,6 +3007,55 @@ export function useParseReceiptWithCurrencyMutation(baseOptions?: Apollo.Mutatio
 export type ParseReceiptWithCurrencyMutationHookResult = ReturnType<typeof useParseReceiptWithCurrencyMutation>;
 export type ParseReceiptWithCurrencyMutationResult = Apollo.MutationResult<ParseReceiptWithCurrencyMutation>;
 export type ParseReceiptWithCurrencyMutationOptions = Apollo.BaseMutationOptions<ParseReceiptWithCurrencyMutation, ParseReceiptWithCurrencyMutationVariables>;
+export const PlanDuplicateBillingDocument = gql`
+    query PlanDuplicateBilling {
+  subscriptionStatus {
+    billing {
+      duplicateBilling
+      stripeRenews
+      store {
+        provider
+        productId
+      }
+    }
+  }
+}
+    `;
+
+/**
+ * __usePlanDuplicateBillingQuery__
+ *
+ * To run a query within a React component, call `usePlanDuplicateBillingQuery` and pass it any options that fit your needs.
+ * When your component renders, `usePlanDuplicateBillingQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = usePlanDuplicateBillingQuery({
+ *   variables: {
+ *   },
+ * });
+ */
+export function usePlanDuplicateBillingQuery(baseOptions?: Apollo.QueryHookOptions<PlanDuplicateBillingQuery, PlanDuplicateBillingQueryVariables>) {
+        const options = {...defaultOptions, ...baseOptions}
+        return Apollo.useQuery<PlanDuplicateBillingQuery, PlanDuplicateBillingQueryVariables>(PlanDuplicateBillingDocument, options);
+      }
+export function usePlanDuplicateBillingLazyQuery(baseOptions?: Apollo.LazyQueryHookOptions<PlanDuplicateBillingQuery, PlanDuplicateBillingQueryVariables>) {
+          const options = {...defaultOptions, ...baseOptions}
+          return Apollo.useLazyQuery<PlanDuplicateBillingQuery, PlanDuplicateBillingQueryVariables>(PlanDuplicateBillingDocument, options);
+        }
+// @ts-ignore
+export function usePlanDuplicateBillingSuspenseQuery(baseOptions?: Apollo.SuspenseQueryHookOptions<PlanDuplicateBillingQuery, PlanDuplicateBillingQueryVariables>): Apollo.UseSuspenseQueryResult<PlanDuplicateBillingQuery, PlanDuplicateBillingQueryVariables>;
+export function usePlanDuplicateBillingSuspenseQuery(baseOptions?: Apollo.SkipToken | Apollo.SuspenseQueryHookOptions<PlanDuplicateBillingQuery, PlanDuplicateBillingQueryVariables>): Apollo.UseSuspenseQueryResult<PlanDuplicateBillingQuery | undefined, PlanDuplicateBillingQueryVariables>;
+export function usePlanDuplicateBillingSuspenseQuery(baseOptions?: Apollo.SkipToken | Apollo.SuspenseQueryHookOptions<PlanDuplicateBillingQuery, PlanDuplicateBillingQueryVariables>) {
+          const options = baseOptions === Apollo.skipToken ? baseOptions : {...defaultOptions, ...baseOptions}
+          return Apollo.useSuspenseQuery<PlanDuplicateBillingQuery, PlanDuplicateBillingQueryVariables>(PlanDuplicateBillingDocument, options);
+        }
+export type PlanDuplicateBillingQueryHookResult = ReturnType<typeof usePlanDuplicateBillingQuery>;
+export type PlanDuplicateBillingLazyQueryHookResult = ReturnType<typeof usePlanDuplicateBillingLazyQuery>;
+export type PlanDuplicateBillingSuspenseQueryHookResult = ReturnType<typeof usePlanDuplicateBillingSuspenseQuery>;
+export type PlanDuplicateBillingQueryResult = Apollo.QueryResult<PlanDuplicateBillingQuery, PlanDuplicateBillingQueryVariables>;
 export const PlanScreenDocument = gql`
     query PlanScreen {
   userProfile {

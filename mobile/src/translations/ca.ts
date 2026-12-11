@@ -244,6 +244,18 @@ export const ca: Translations = {
     "L'App Store no ha pogut cobrar el pagament, així que el vostre pla està en pausa. Actualitzeu el mètode de pagament per recuperar-lo.",
   planBillingHoldGooglePlay:
     "Google Play no ha pogut cobrar el pagament, així que el vostre pla està retingut. Actualitzeu el mètode de pagament per recuperar-lo.",
+  planPaysTwiceAppStore:
+    "Esteu pagant dues vegades: a través de Stripe i l’App Store. Podeu cancel·lar aquí el pla de l’App Store.",
+  planPaysTwiceAppStoreOnAndroid:
+    "Esteu pagant dues vegades: a través de Stripe i l’App Store. El pla de l’App Store es gestiona a l’iPhone o l’iPad.",
+  planPaysTwiceGooglePlay:
+    "Esteu pagant dues vegades: a través de Stripe i Google Play. Podeu cancel·lar aquí el pla de Google Play.",
+  planPaysTwiceGooglePlayOnIos:
+    "Esteu pagant dues vegades: a través de Stripe i Google Play. El pla de Google Play es gestiona en un dispositiu Android.",
+  planPaysTwiceStoresOnIos:
+    "Esteu pagant dues vegades: a través de l’App Store i Google Play. Podeu cancel·lar aquí el pla de l’App Store. El pla de Google Play es gestiona en un dispositiu Android.",
+  planPaysTwiceStoresOnAndroid:
+    "Esteu pagant dues vegades: a través de l’App Store i Google Play. Podeu cancel·lar aquí el pla de Google Play. El pla de l’App Store es gestiona a l’iPhone o l’iPad.",
   planChangeOtherGoogleAccount:
     "Aquest pla es va comprar amb un altre compte de Google. Canvieu-lo des d'aquell compte a Google Play.",
   supportSettings: "Suport",

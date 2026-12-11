@@ -10,6 +10,12 @@ export type StorePlatform = "ios" | "android";
 export type PaidTier = "PREMIUM" | "GROWTH" | "ORGANIZATION";
 export type PlanCycle = "month" | "year";
 
+/** The billing source each app sells through: its home store. */
+export const HOME_STORE: Record<StorePlatform, "APP_STORE" | "GOOGLE_PLAY"> = {
+  ios: "APP_STORE",
+  android: "GOOGLE_PLAY",
+};
+
 export interface StorePlan {
   tier: PaidTier;
   interval: PlanCycle;

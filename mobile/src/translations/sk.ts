@@ -242,6 +242,18 @@ export const sk: Translations = {
     "App Store nedokázal prijať vašu platbu, preto je váš plán pozastavený. Aktualizujte spôsob platby, aby ste ho obnovili.",
   planBillingHoldGooglePlay:
     "Google Play nedokázal prijať vašu platbu, preto je váš plán pozdržaný. Aktualizujte spôsob platby, aby ste ho obnovili.",
+  planPaysTwiceAppStore:
+    "Platíte dvakrát: cez Stripe a App Store. Plán z App Store môžete zrušiť tu.",
+  planPaysTwiceAppStoreOnAndroid:
+    "Platíte dvakrát: cez Stripe a App Store. Plán z App Store sa spravuje v iPhone alebo iPade.",
+  planPaysTwiceGooglePlay:
+    "Platíte dvakrát: cez Stripe a Google Play. Plán z Google Play môžete zrušiť tu.",
+  planPaysTwiceGooglePlayOnIos:
+    "Platíte dvakrát: cez Stripe a Google Play. Plán z Google Play sa spravuje v zariadení s Androidom.",
+  planPaysTwiceStoresOnIos:
+    "Platíte dvakrát: cez App Store a Google Play. Plán z App Store môžete zrušiť tu. Plán z Google Play sa spravuje v zariadení s Androidom.",
+  planPaysTwiceStoresOnAndroid:
+    "Platíte dvakrát: cez App Store a Google Play. Plán z Google Play môžete zrušiť tu. Plán z App Store sa spravuje v iPhone alebo iPade.",
   planChangeOtherGoogleAccount:
     "Tento plán bol kúpený cez iný účet Google. Zmeňte ho z toho účtu v Google Play.",
   supportSettings: "Podpora",

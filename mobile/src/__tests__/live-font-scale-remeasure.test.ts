@@ -7215,7 +7215,8 @@ const KEYED_TEXTS: [string, string[]][] = [
     ["{styles.title}", "{[styles.content, !content && styles.placeholder]}"],
   ],
   // The Plan screen: the plan name and its cycle, renewal, source and managed-on
-  // lines (w22/025), and a store plan's payment problem (w7/m8/t008).
+  // lines (w22/025), the paying-twice banner (w7/009), and a store plan's
+  // payment problem (w7/m8/t008).
   [
     "screens/plan-screen/plan-screen.tsx",
     [
@@ -7224,6 +7225,7 @@ const KEYED_TEXTS: [string, string[]][] = [
       "{styles.line}",
       "{styles.line}",
       "{styles.line}",
+      "{styles.paysTwiceText}",
       "{styles.problem}",
     ],
   ],

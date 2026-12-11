@@ -242,6 +242,18 @@ export const ru: Translations = {
     "App Store не удалось списать оплату, поэтому ваш тарифный план приостановлен. Обновите способ оплаты, чтобы вернуть его.",
   planBillingHoldGooglePlay:
     "Google Play не удалось списать оплату, поэтому ваш тарифный план заблокирован. Обновите способ оплаты, чтобы вернуть его.",
+  planPaysTwiceAppStore:
+    "Вы платите дважды: через Stripe и App Store. Отменить план App Store можно здесь.",
+  planPaysTwiceAppStoreOnAndroid:
+    "Вы платите дважды: через Stripe и App Store. План App Store управляется на iPhone или iPad.",
+  planPaysTwiceGooglePlay:
+    "Вы платите дважды: через Stripe и Google Play. Отменить план Google Play можно здесь.",
+  planPaysTwiceGooglePlayOnIos:
+    "Вы платите дважды: через Stripe и Google Play. План Google Play управляется на устройстве Android.",
+  planPaysTwiceStoresOnIos:
+    "Вы платите дважды: через App Store и Google Play. Отменить план App Store можно здесь. План Google Play управляется на устройстве Android.",
+  planPaysTwiceStoresOnAndroid:
+    "Вы платите дважды: через App Store и Google Play. Отменить план Google Play можно здесь. План App Store управляется на iPhone или iPad.",
   planChangeOtherGoogleAccount:
     "Этот план куплен с другого аккаунта Google. Измените его в Google Play из того аккаунта.",
   supportSettings: "Поддержка",

@@ -241,6 +241,18 @@ export const uk: Translations = {
     "App Store не вдалося отримати оплату, тому ваш план призупинено. Оновіть спосіб оплати, щоб відновити його.",
   planBillingHoldGooglePlay:
     "Google Play не вдалося отримати оплату, тому ваш план утримується. Оновіть спосіб оплати, щоб відновити його.",
+  planPaysTwiceAppStore:
+    "Ви платите двічі: через Stripe і App Store. Скасувати план App Store можна тут.",
+  planPaysTwiceAppStoreOnAndroid:
+    "Ви платите двічі: через Stripe і App Store. План App Store керується на iPhone або iPad.",
+  planPaysTwiceGooglePlay:
+    "Ви платите двічі: через Stripe і Google Play. Скасувати план Google Play можна тут.",
+  planPaysTwiceGooglePlayOnIos:
+    "Ви платите двічі: через Stripe і Google Play. План Google Play керується на пристрої Android.",
+  planPaysTwiceStoresOnIos:
+    "Ви платите двічі: через App Store і Google Play. Скасувати план App Store можна тут. План Google Play керується на пристрої Android.",
+  planPaysTwiceStoresOnAndroid:
+    "Ви платите двічі: через App Store і Google Play. Скасувати план Google Play можна тут. План App Store керується на iPhone або iPad.",
   planChangeOtherGoogleAccount:
     "Цей план придбано з іншого облікового запису Google. Змініть його з того облікового запису в Google Play.",
   supportSettings: "Підтримка",

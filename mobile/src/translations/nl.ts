@@ -240,6 +240,18 @@ export const nl: Translations = {
     "De App Store kon je betaling niet innen, dus je abonnement is gepauzeerd. Werk je betaalmethode bij om het te herstellen.",
   planBillingHoldGooglePlay:
     "Google Play kon je betaling niet innen, dus je abonnement staat in de wacht. Werk je betaalmethode bij om het te herstellen.",
+  planPaysTwiceAppStore:
+    "Je betaalt dubbel: via Stripe en de App Store. Je kunt het App Store-abonnement hier opzeggen.",
+  planPaysTwiceAppStoreOnAndroid:
+    "Je betaalt dubbel: via Stripe en de App Store. Het App Store-abonnement wordt beheerd op iPhone of iPad.",
+  planPaysTwiceGooglePlay:
+    "Je betaalt dubbel: via Stripe en Google Play. Je kunt het Google Play-abonnement hier opzeggen.",
+  planPaysTwiceGooglePlayOnIos:
+    "Je betaalt dubbel: via Stripe en Google Play. Het Google Play-abonnement wordt beheerd op een Android-apparaat.",
+  planPaysTwiceStoresOnIos:
+    "Je betaalt dubbel: via de App Store en Google Play. Je kunt het App Store-abonnement hier opzeggen. Het Google Play-abonnement wordt beheerd op een Android-apparaat.",
+  planPaysTwiceStoresOnAndroid:
+    "Je betaalt dubbel: via de App Store en Google Play. Je kunt het Google Play-abonnement hier opzeggen. Het App Store-abonnement wordt beheerd op iPhone of iPad.",
   planChangeOtherGoogleAccount:
     "Dit abonnement is gekocht met een ander Google-account. Wijzig het vanuit dat account in Google Play.",
   supportSettings: "Ondersteuning",

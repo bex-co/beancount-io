@@ -231,6 +231,18 @@ export const en = {
     "The App Store couldn't take your payment, so your plan is paused. Update your payment method to restore it.",
   planBillingHoldGooglePlay:
     "Google Play couldn't take your payment, so your plan is on hold. Update your payment method to restore it.",
+  planPaysTwiceAppStore:
+    "You're paying twice: through Stripe and the App Store. You can cancel the App Store plan here.",
+  planPaysTwiceAppStoreOnAndroid:
+    "You're paying twice: through Stripe and the App Store. The App Store plan is managed on iPhone or iPad.",
+  planPaysTwiceGooglePlay:
+    "You're paying twice: through Stripe and Google Play. You can cancel the Google Play plan here.",
+  planPaysTwiceGooglePlayOnIos:
+    "You're paying twice: through Stripe and Google Play. The Google Play plan is managed on an Android device.",
+  planPaysTwiceStoresOnIos:
+    "You're paying twice: through the App Store and Google Play. You can cancel the App Store plan here. The Google Play plan is managed on an Android device.",
+  planPaysTwiceStoresOnAndroid:
+    "You're paying twice: through the App Store and Google Play. You can cancel the Google Play plan here. The App Store plan is managed on iPhone or iPad.",
   planChangeOtherGoogleAccount:
     "This plan was bought with another Google account. Change it from that account in Google Play.",
   supportSettings: "Support",

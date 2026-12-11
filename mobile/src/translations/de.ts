@@ -243,6 +243,18 @@ export const de: Translations = {
     "Der App Store konnte Ihre Zahlung nicht einziehen, daher ist Ihr Plan pausiert. Aktualisieren Sie Ihre Zahlungsmethode, um ihn wiederherzustellen.",
   planBillingHoldGooglePlay:
     "Google Play konnte Ihre Zahlung nicht einziehen, daher ist Ihr Plan zurückgestellt. Aktualisieren Sie Ihre Zahlungsmethode, um ihn wiederherzustellen.",
+  planPaysTwiceAppStore:
+    "Sie zahlen doppelt: über Stripe und den App Store. Den App-Store-Plan können Sie hier kündigen.",
+  planPaysTwiceAppStoreOnAndroid:
+    "Sie zahlen doppelt: über Stripe und den App Store. Der App-Store-Plan wird auf iPhone oder iPad verwaltet.",
+  planPaysTwiceGooglePlay:
+    "Sie zahlen doppelt: über Stripe und Google Play. Den Google-Play-Plan können Sie hier kündigen.",
+  planPaysTwiceGooglePlayOnIos:
+    "Sie zahlen doppelt: über Stripe und Google Play. Der Google-Play-Plan wird auf einem Android-Gerät verwaltet.",
+  planPaysTwiceStoresOnIos:
+    "Sie zahlen doppelt: über den App Store und Google Play. Den App-Store-Plan können Sie hier kündigen. Der Google-Play-Plan wird auf einem Android-Gerät verwaltet.",
+  planPaysTwiceStoresOnAndroid:
+    "Sie zahlen doppelt: über den App Store und Google Play. Den Google-Play-Plan können Sie hier kündigen. Der App-Store-Plan wird auf iPhone oder iPad verwaltet.",
   planChangeOtherGoogleAccount:
     "Dieser Plan wurde mit einem anderen Google-Konto gekauft. Ändern Sie ihn mit diesem Konto in Google Play.",
   supportSettings: "Support",

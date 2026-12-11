@@ -435,7 +435,8 @@ function useStoreSheet() {
 
 /**
  * The store's management for a plan it bills: StoreKit's manage-subscriptions
- * sheet on iOS, Play's subscriptions page for the product on Android.
+ * sheet on iOS, Play's subscriptions page on Android, opened on the product
+ * when it is known.
  */
 export function ManageSubscriptionButton({
   platform,
@@ -443,7 +444,7 @@ export function ManageSubscriptionButton({
   testID,
 }: {
   platform: StorePlatform;
-  productId: string;
+  productId: string | null;
   testID: string;
 }) {
   const { t } = useTranslations();

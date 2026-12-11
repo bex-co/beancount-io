@@ -5,6 +5,7 @@
  * Free of `@/` imports so the unit-test runner can require it.
  */
 import {
+  HOME_STORE,
   type PaidTier,
   type PlanCycle,
   STORE_PLANS,
@@ -12,12 +13,6 @@ import {
   type StorePlatform,
 } from "../../../common/store-purchase/store-catalog";
 import type { CurrentStorePlan } from "../../../common/store-purchase/purchase-rules";
-
-/** The billing source each app sells through: its home store. */
-const HOME_STORE: Record<StorePlatform, string> = {
-  ios: "APP_STORE",
-  android: "GOOGLE_PLAY",
-};
 
 const RANK: Record<string, number> = { PREMIUM: 1, GROWTH: 2, ORGANIZATION: 3 };
 

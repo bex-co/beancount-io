@@ -2,7 +2,7 @@ import fs from "fs";
 import path from "path";
 import type { SubscriptionStatusQuery } from "@/generated-graphql/graphql";
 import { BillingSource } from "../../../generated-graphql/types";
-import { planCard, statusPlan } from "../plan-card";
+import { planCard, statusPlan, tierOnlyCard } from "../plan-card";
 
 type Data = SubscriptionStatusQuery["subscriptionStatus"];
 type Store = NonNullable<Data["billing"]["store"]>;
@@ -360,6 +360,25 @@ describe("planCard (ADR 001 D14)", () => {
     expect(card.planKey).toBe("planEnterprise");
     expect(card.sourceKey).toBe(null);
     expect(card.status).toBe(null);
+  });
+});
+
+describe("tierOnlyCard (ADR 001 D5)", () => {
+  // w7/009: Stripe Growth yearly beside an App Store Premium monthly plan.
+  it("shows the tier both sources grant, not the store plan alone", () => {
+    const appStorePremium = store({ tier: "PREMIUM", interval: "month" });
+    const billed = status(AppStore, appStorePremium, [
+      stripe({ items: [{ price: { interval: "year" } }] }),
+    ]);
+
+    expect(planCard("GROWTH", billed, "ios").planKey).toBe("planPremium");
+    expect(tierOnlyCard("GROWTH")).toEqual({
+      planKey: "planGrowth",
+      cycleKey: null,
+      status: null,
+      sourceKey: null,
+      managedOnKey: null,
+    });
   });
 });
 

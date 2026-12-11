@@ -242,6 +242,18 @@ export const pt: Translations = {
     "A App Store não conseguiu cobrar seu pagamento, então seu plano está pausado. Atualize sua forma de pagamento para recuperá-lo.",
   planBillingHoldGooglePlay:
     "O Google Play não conseguiu cobrar seu pagamento, então seu plano está suspenso. Atualize sua forma de pagamento para recuperá-lo.",
+  planPaysTwiceAppStore:
+    "Você está pagando duas vezes: pela Stripe e pela App Store. Você pode cancelar aqui o plano da App Store.",
+  planPaysTwiceAppStoreOnAndroid:
+    "Você está pagando duas vezes: pela Stripe e pela App Store. O plano da App Store é gerenciado no iPhone ou iPad.",
+  planPaysTwiceGooglePlay:
+    "Você está pagando duas vezes: pela Stripe e pelo Google Play. Você pode cancelar aqui o plano do Google Play.",
+  planPaysTwiceGooglePlayOnIos:
+    "Você está pagando duas vezes: pela Stripe e pelo Google Play. O plano do Google Play é gerenciado em um dispositivo Android.",
+  planPaysTwiceStoresOnIos:
+    "Você está pagando duas vezes: pela App Store e pelo Google Play. Você pode cancelar aqui o plano da App Store. O plano do Google Play é gerenciado em um dispositivo Android.",
+  planPaysTwiceStoresOnAndroid:
+    "Você está pagando duas vezes: pela App Store e pelo Google Play. Você pode cancelar aqui o plano do Google Play. O plano da App Store é gerenciado no iPhone ou iPad.",
   planChangeOtherGoogleAccount:
     "Este plano foi comprado com outra conta do Google. Altere-o nessa conta no Google Play.",
   supportSettings: "Suporte",

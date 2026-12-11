@@ -1,4 +1,7 @@
-import type { StorePlatform } from "../../common/store-purchase/store-catalog";
+import {
+  HOME_STORE,
+  type StorePlatform,
+} from "../../common/store-purchase/store-catalog";
 
 /**
  * A payment problem with a store plan (ADR 001 D15.7). In a grace period the
@@ -15,11 +18,6 @@ export interface StoreBillingProblem {
   /** The store's product, which Play's subscriptions page opens on. */
   productId: string;
 }
-
-const HOME_STORE: Record<StorePlatform, string> = {
-  ios: "APP_STORE",
-  android: "GOOGLE_PLAY",
-};
 
 export function storeBillingProblem(
   platform: StorePlatform,

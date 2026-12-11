@@ -16,10 +16,12 @@ import { useThemeStyle } from "@/common/hooks";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { LEADING_TEXT_ALIGN } from "@/common/rtl";
 import { contentPadding } from "@/common/screen-util";
+import { space } from "@/common/theme";
 import { localeVar } from "@/common/vars";
 import { CardLoadFailure } from "@/components/card-load-failure";
 import { LoadingTile } from "@/components/loading-tile";
 import {
+  usePlanDuplicateBillingQuery,
   usePlanScreenQuery,
   usePlanSheetQuery,
   usePlanStoreStatusQuery,
@@ -29,9 +31,11 @@ import type { ColorTheme } from "@/types/theme-props";
 import {
   planCard,
   statusPlan,
+  tierOnlyCard,
   type PlanCardStatus,
   type PlanPlatform,
 } from "./plan-card";
+import { paysTwice, type PaysTwice } from "./pays-twice";
 import { ManageSubscriptionButton, PlanSheet } from "./plan-sheet/plan-sheet";
 import {
   storeBillingProblem,
@@ -73,6 +77,27 @@ const getStyles = (theme: ColorTheme) =>
       lineHeight: 24,
       textAlign: LEADING_TEXT_ALIGN,
     },
+    paysTwiceColumn: {
+      ...contentColumn,
+      paddingHorizontal: contentPadding,
+      paddingTop: contentPadding,
+    },
+    paysTwice: {
+      backgroundColor: theme.controlFill,
+      borderColor: theme.controlBorder,
+      borderRadius: 8,
+      borderStartColor: theme.warning,
+      borderStartWidth: 4,
+      borderWidth: 1,
+      gap: space.md,
+      padding: space.md,
+    },
+    paysTwiceText: {
+      color: theme.text01,
+      fontSize: 16,
+      lineHeight: 24,
+      textAlign: LEADING_TEXT_ALIGN,
+    },
   });
 
 function PlanSkeleton() {
@@ -103,7 +128,8 @@ const statusText = (
  * may sell and the store's management (ADR 001 D14). Each document falls back
  * to the one before it when a server rejects it: `PlanScreen` to `PlanSheet`,
  * which names no plan a Stripe change moves to, and that to the card alone
- * from `SubscriptionStatus`.
+ * from `SubscriptionStatus`. Above the card, a banner names both sources of an
+ * account that pays twice (D15.9).
  */
 export function PlanScreen() {
   const styles = useThemeStyle(getStyles);
@@ -133,29 +159,45 @@ export function PlanScreen() {
     platform,
     storeStatus.data?.subscriptionStatus.billing?.store ?? null,
   );
+  // Paying twice needs a store plan (D5). Its own document too: a server that
+  // rejects it, or any other failure, leaves the card as the plan documents
+  // describe it, with no banner.
+  const duplicate = usePlanDuplicateBillingQuery({
+    skip: !hasStorePlan,
+    fetchPolicy: "no-cache",
+  });
+  const twice = paysTwice(
+    platform,
+    duplicate.data?.subscriptionStatus.billing ?? null,
+  );
   const state = selectCardLoadState({
     loading,
     hasData: Boolean(data),
     error,
   });
+  // The card waits for it, so a store plan is never shown as the account's
+  // whole plan and then replaced by the tier both sources grant.
+  const settling = hasStorePlan && duplicate.loading;
+  const tier = data?.userProfile?.tier ?? "FREE";
 
   return (
     <SafeAreaView edges={["bottom"]} style={styles.container}>
       <ScrollView>
-        {state === "loading" && <PlanSkeleton />}
+        {(state === "loading" || settling) && <PlanSkeleton />}
         {state === "failed" && <CardLoadFailure onRetry={refetch} />}
-        {data && (
+        {twice && <PaysTwiceBanner banner={twice} />}
+        {data && !settling && (
           <PlanDetails
-            card={planCard(
-              data.userProfile?.tier ?? "FREE",
-              data.subscriptionStatus,
-              platform,
-            )}
+            card={
+              twice
+                ? tierOnlyCard(tier)
+                : planCard(tier, data.subscriptionStatus, platform)
+            }
             statusLine={(status) => statusText(status, t, locale)}
           />
         )}
-        {problem && <BillingProblem problem={problem} />}
-        {sheetData && (
+        {problem && !settling && <BillingProblem problem={problem} />}
+        {sheetData && !settling && (
           <View style={styles.sheet}>
             <PlanSheet
               data={{
@@ -210,6 +252,32 @@ function PlanDetails({
           {t(card.managedOnKey)}
         </Text>
       )}
+    </View>
+  );
+}
+
+/**
+ * Two sources bill the account (D15.9): both named in text, and the cancel
+ * this app may offer, its own store's management. Stripe gets no link.
+ */
+function PaysTwiceBanner({ banner }: { banner: PaysTwice }) {
+  const styles = useThemeStyle(getStyles);
+  const { t } = useTranslations();
+  const { fontScale } = useWindowDimensions();
+  return (
+    <View style={styles.paysTwiceColumn}>
+      <View style={styles.paysTwice} testID="plan-pays-twice">
+        <Text key={`pays-twice-${fontScale}`} style={styles.paysTwiceText}>
+          {t(banner.key)}
+        </Text>
+        {banner.manage && (
+          <ManageSubscriptionButton
+            platform={banner.manage.platform}
+            productId={banner.manage.productId}
+            testID="plan-pays-twice-manage"
+          />
+        )}
+      </View>
     </View>
   );
 }

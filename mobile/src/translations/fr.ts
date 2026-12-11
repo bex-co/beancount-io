@@ -240,6 +240,18 @@ export const fr: Translations = {
     "L’App Store n’a pas pu encaisser votre paiement : votre forfait est donc suspendu. Mettez à jour votre moyen de paiement pour le rétablir.",
   planBillingHoldGooglePlay:
     "Google Play n’a pas pu encaisser votre paiement : votre forfait est donc suspendu. Mettez à jour votre moyen de paiement pour le rétablir.",
+  planPaysTwiceAppStore:
+    "Vous payez en double : via Stripe et l’App Store. Vous pouvez résilier ici votre forfait App Store.",
+  planPaysTwiceAppStoreOnAndroid:
+    "Vous payez en double : via Stripe et l’App Store. Le forfait App Store se gère sur iPhone ou iPad.",
+  planPaysTwiceGooglePlay:
+    "Vous payez en double : via Stripe et Google Play. Vous pouvez résilier ici votre forfait Google Play.",
+  planPaysTwiceGooglePlayOnIos:
+    "Vous payez en double : via Stripe et Google Play. Le forfait Google Play se gère sur un appareil Android.",
+  planPaysTwiceStoresOnIos:
+    "Vous payez en double : via l’App Store et Google Play. Vous pouvez résilier ici votre forfait App Store. Le forfait Google Play se gère sur un appareil Android.",
+  planPaysTwiceStoresOnAndroid:
+    "Vous payez en double : via l’App Store et Google Play. Vous pouvez résilier ici votre forfait Google Play. Le forfait App Store se gère sur iPhone ou iPad.",
   planChangeOtherGoogleAccount:
     "Ce forfait a été acheté avec un autre compte Google. Modifiez-le depuis ce compte dans Google Play.",
   supportSettings: "Support",

@@ -170,6 +170,19 @@ function storeCard(
   };
 }
 
+/**
+ * The plan alone: the tier the account has, with no source to describe. While
+ * two sources bill the account (D5), that tier is the highest either grants,
+ * no one source's cycle or dates describe it, and the banner names both.
+ */
+export const tierOnlyCard = (tier: string): PlanCard => ({
+  planKey: planKey(tier),
+  cycleKey: null,
+  status: null,
+  sourceKey: null,
+  managedOnKey: null,
+});
+
 export function planCard(
   tier: string,
   data: StatusData,
@@ -180,13 +193,7 @@ export function planCard(
     source === BillingSource.AppStore || source === BillingSource.GooglePlay;
   if (billedByStore && store) return storeCard(tier, store, platform);
 
-  const plain = {
-    planKey: planKey(tier),
-    cycleKey: null,
-    status: null,
-    sourceKey: null,
-    managedOnKey: null,
-  };
+  const plain = tierOnlyCard(tier);
   // Enterprise is arranged by hand, so it has nothing here to describe.
   if (source !== BillingSource.Stripe || tier === "ENTERPRISE") return plain;
 

@@ -220,6 +220,18 @@ export const zh: Translations = {
     "App Store 未能收取你的付款，因此你的计划已暂停。请更新付款方式以恢复它。",
   planBillingHoldGooglePlay:
     "Google Play 未能收取你的付款，因此你的计划已被保留。请更新付款方式以恢复它。",
+  planPaysTwiceAppStore:
+    "你正在重复付费：通过 Stripe 和 App Store。你可以在这里取消 App Store 计划。",
+  planPaysTwiceAppStoreOnAndroid:
+    "你正在重复付费：通过 Stripe 和 App Store。App Store 计划在 iPhone 或 iPad 上管理。",
+  planPaysTwiceGooglePlay:
+    "你正在重复付费：通过 Stripe 和 Google Play。你可以在这里取消 Google Play 计划。",
+  planPaysTwiceGooglePlayOnIos:
+    "你正在重复付费：通过 Stripe 和 Google Play。Google Play 计划在 Android 设备上管理。",
+  planPaysTwiceStoresOnIos:
+    "你正在重复付费：通过 App Store 和 Google Play。你可以在这里取消 App Store 计划。Google Play 计划在 Android 设备上管理。",
+  planPaysTwiceStoresOnAndroid:
+    "你正在重复付费：通过 App Store 和 Google Play。你可以在这里取消 Google Play 计划。App Store 计划在 iPhone 或 iPad 上管理。",
   planChangeOtherGoogleAccount:
     "此计划是用另一个 Google 账户购买的。请在 Google Play 中用该账户更改。",
   supportSettings: "支持",

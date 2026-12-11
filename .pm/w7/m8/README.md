@@ -46,7 +46,7 @@ The offers have no Subscribe button yet, and the sheet has no Restore Purchases 
 What is left:
 - t009 screenshots every state, the refusal sites included, at AX2 text size in both themes.
 - t010 to t013 close the milestone.
-- [w7/009](../009.md), the app's paying-twice state, can proceed alongside.
+- [w7/009](../done/009.md), the app's paying-twice state, is done; t009 holds its screenshots.
 
 ## History
 
@@ -72,7 +72,7 @@ The same check found that the Plan screen showed "Failed to load" against beanco
 - **t006, partly.** Signed in to a second account, Restore purchases said the purchase belongs to another account. Whether it showed the masked email was not recorded. Restore after a reinstall was not run: the development build's product had been deleted, so a reinstall needs a rebuild.
 - **t008 was not run.** App Store Connect's sandbox tester settings have no billing-retry option. The way to fail a renewal is the Sandbox Apple Account's own setting on the device, and that needs a subscription that is active at the time. Sandbox subscriptions stop renewing after 12 renewals, so the purchase has to be fresh.
 - **t005 was not run.** The Android phone was not visible to the Mac over USB. Play's license-tester list and internal-test list already include the tester account on that phone.
-- The first launch also replayed an earlier harness purchase onto the signed-in account, which Stripe also bills. The app shows no paying-twice state for it: [w7/blocked/009](../009.md).
+- The first launch also replayed an earlier harness purchase onto the signed-in account, which Stripe also bills. The app shows no paying-twice state for it: [w7/009](../done/009.md).
 
 **Unblock:** each check below is run and recorded on this board. The owner does all of it: the deploy, the devices, and the store accounts.
 

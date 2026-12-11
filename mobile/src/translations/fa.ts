@@ -237,6 +237,18 @@ export const fa: Translations = {
     "پرداخت شما در App Store انجام نشد، برای همین طرح شما متوقف شده است. برای بازگرداندن آن، روش پرداخت خود را به‌روز کنید.",
   planBillingHoldGooglePlay:
     "پرداخت شما در Google Play انجام نشد، برای همین طرح شما در حالت تعلیق است. برای بازگرداندن آن، روش پرداخت خود را به‌روز کنید.",
+  planPaysTwiceAppStore:
+    "شما دو بار پرداخت می‌کنید: از طریق Stripe و App Store. طرح App Store را می‌توانید همین‌جا لغو کنید.",
+  planPaysTwiceAppStoreOnAndroid:
+    "شما دو بار پرداخت می‌کنید: از طریق Stripe و App Store. طرح App Store در iPhone یا iPad مدیریت می‌شود.",
+  planPaysTwiceGooglePlay:
+    "شما دو بار پرداخت می‌کنید: از طریق Stripe و Google Play. طرح Google Play را می‌توانید همین‌جا لغو کنید.",
+  planPaysTwiceGooglePlayOnIos:
+    "شما دو بار پرداخت می‌کنید: از طریق Stripe و Google Play. طرح Google Play در دستگاه Android مدیریت می‌شود.",
+  planPaysTwiceStoresOnIos:
+    "شما دو بار پرداخت می‌کنید: از طریق App Store و Google Play. طرح App Store را می‌توانید همین‌جا لغو کنید. طرح Google Play در دستگاه Android مدیریت می‌شود.",
+  planPaysTwiceStoresOnAndroid:
+    "شما دو بار پرداخت می‌کنید: از طریق App Store و Google Play. طرح Google Play را می‌توانید همین‌جا لغو کنید. طرح App Store در iPhone یا iPad مدیریت می‌شود.",
   planChangeOtherGoogleAccount:
     "این طرح با حساب Google دیگری خریده شده است. آن را از همان حساب در Google Play تغییر دهید.",
   supportSettings: "پشتیبانی",
