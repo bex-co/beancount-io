@@ -12,20 +12,26 @@
  * over 100,000 postings as before.
  *
  * Run by `verify-rustledger.ts` (live engine; not a jest test). Each refusal
- * comes within `BOUND_MS`, as the request path runs the query: the
- * complexity refusal, then the worker's query path, which parses the ledger
- * and reads the query through every guard first (`query-guard-scale` checks
- * those read in time that grows with the query's length alone in jest).
+ * is timed as the request path runs the query: the complexity refusal, then
+ * the worker's query path, which parses the ledger and reads the query
+ * through every guard first (`query-guard-scale` checks those read in time
+ * that grows with the query's length alone in jest). The time is checked
+ * through `grown` against the request thread's own reading of the same text,
+ * where the engine doing the work it refuses takes seconds to minutes. A
+ * smaller query of the same shape is no yardstick: these sit near the limit,
+ * and below it the engine does up to the limit's work. A wall-clock budget
+ * did not hold: CI takes about three times as long as a laptop, and a loaded
+ * machine longer still.
  */
 import { ok } from "node:assert";
 import { bqlComplexityRefusal } from "@/features/ledger/service/bql-complexity";
 import { normalizeBqlQueryForEngine } from "@/features/ledger/service/ledger-shell-service";
+import { grown } from "@/foundation/rustledger/__tests__/growth";
 import { queryLedgerFilesResultInProcess } from "@/foundation/rustledger/engine";
 import { MAX_QUERY_WORK, rowWork } from "@/foundation/rustledger/row-work";
 import { TABLE_STAR_COLUMNS } from "@/foundation/rustledger/star-columns";
 
 const CAP = 262_144;
-const BOUND_MS = 5000;
 
 /** `postings` postings, two to a transaction, one transaction a day. */
 const ledgerOf = (postings: number) => ({
@@ -44,9 +50,8 @@ const ledgerOf = (postings: number) => ({
 const list = (n: number, item: string, separator = ", ") =>
   Array.from({ length: n }, () => item).join(separator);
 
-/** The answer the request path gives `query`, and how long it took. */
+/** The answer the request path gives `query`. */
 async function served(files: Record<string, string>, query: string) {
-  const started = performance.now();
   const refusal = bqlComplexityRefusal(query);
   const result =
     refusal === undefined
@@ -56,11 +61,7 @@ async function served(files: Record<string, string>, query: string) {
           normalizeBqlQueryForEngine(query),
         )
       : undefined;
-  return {
-    message: refusal ?? result?.errors[0]?.message,
-    result,
-    ms: performance.now() - started,
-  };
+  return { message: refusal ?? result?.errors[0]?.message, result };
 }
 
 /** The most `n` for which `query(n)` does at most `MAX_QUERY_WORK` over `rows`. */
@@ -117,7 +118,14 @@ export async function verifyRowWork(): Promise<void> {
     ["SELECT '…' of 250,000 bytes", large, `SELECT '${"x".repeat(250_000)}'`],
   ] as const) {
     ok(Buffer.byteLength(query) <= CAP, `${shape} fits the size cap`);
-    const { message, ms } = await served(files, query);
+    const {
+      value: { message },
+      ms,
+      limit,
+    } = await grown(
+      () => [bqlComplexityRefusal(query), normalizeBqlQueryForEngine(query)],
+      () => served(files, query),
+    );
     const rows = files === small ? "1,000" : "5,000";
     ok(
       new RegExp(
@@ -126,8 +134,8 @@ export async function verifyRowWork(): Promise<void> {
       `${shape} over ${rows} postings is refused, not: ${message?.slice(0, 200)}`,
     );
     ok(
-      ms < BOUND_MS,
-      `${shape} over ${rows} postings is refused in ${ms.toFixed(0)} ms, under ${BOUND_MS} ms`,
+      ms < limit,
+      `${shape} over ${rows} postings is refused in ${ms.toFixed(0)} ms, under ${limit.toFixed(0)} ms (64 times the request thread's reading of it)`,
     );
   }
 

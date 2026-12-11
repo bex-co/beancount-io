@@ -15,6 +15,10 @@
  * chain as long as a ledger's files may be: once it loads that, the limit can
  * go.
  *
+ * A refused read is checked by what it does, not by a wall-clock budget: it
+ * hands the worker pool no task. No smaller run of it exists to time it
+ * against, since a chain at the limit is loaded, not refused.
+ *
  * Run by `verify-rustledger.ts` (live engine; not a jest test).
  */
 import { ok, strictEqual } from "node:assert";
@@ -27,9 +31,9 @@ import { MAX_INCLUDE_DEPTH } from "@/foundation/rustledger/include-depth";
 import { toErrorResponse } from "@/server/error-middleware";
 import { BadUserInputError } from "@/shared/errors";
 import { committingRepo } from "./entry-move";
+import { poolTasks } from "./pool-tasks";
 
 const LIMIT = MAX_INCLUDE_DEPTH;
-const BOUND_MS = 2_000;
 
 /**
  * `main.bean` and `depth` files below it, `c/f0.<ext>` …, each with one
@@ -50,18 +54,25 @@ function chain(depth: number, ext: string): Record<string, string> {
 const refusal = (ext: string) =>
   `Includes nest too deep: include "f${LIMIT}.${ext}" at c/f${LIMIT - 1}.${ext}:4 opens c/f${LIMIT}.${ext} ${LIMIT + 1} levels below main.bean, past the limit of ${LIMIT}. Include the deeper files from a file nearer main.bean.`;
 
-/** What `read` refused with, as the error middleware answers it, and how long it took. */
+/**
+ * What `read` refused with, as the error middleware answers it, and how many
+ * tasks it handed the shared worker pool on the way.
+ */
 async function refused(read: () => Promise<unknown>) {
-  const started = performance.now();
-  const error = await read().then(
-    () => undefined,
-    (caught: unknown) => caught,
+  const { value: error, tasks } = await poolTasks(() =>
+    read().then(
+      () => undefined,
+      (caught: unknown) => caught,
+    ),
   );
   ok(
     error instanceof BadUserInputError,
     `refused with a BadUserInputError, not ${String(error)}`,
   );
-  return { ...toErrorResponse(error), ms: performance.now() - started };
+  return {
+    ...toErrorResponse(error),
+    tasks: Object.values(tasks).reduce((sum, count) => sum + count, 0),
+  };
 }
 
 /** The raw engine's answer to a `.txt` chain of each depth, in one fresh thread. */
@@ -140,7 +151,7 @@ export async function verifyIncludeDepth(): Promise<void> {
     const read = await refused(() => past.getErrors(params));
     strictEqual(read.status, 400, `a .${ext} chain ${LIMIT + 1} deep: status`);
     strictEqual(read.body.error, refusal(ext), `a .${ext} chain ${LIMIT + 1} deep: words`);
-    ok(read.ms < BOUND_MS, `a .${ext} chain ${LIMIT + 1} deep: refused in ${read.ms} ms`);
+    strictEqual(read.tasks, 0, `a .${ext} chain ${LIMIT + 1} deep: refused before a worker task`);
 
     // A write that would take the chain one level deeper: refused in preview.
     const last = `c/f${LIMIT - 1}.${ext}`;

@@ -74,7 +74,8 @@ export interface RustledgerWorkerPoolOptions {
   workerFactory?: WorkerFactory;
 }
 
-function createNodeWorker(): WorkerLike {
+/** A worker thread on `rustledger-worker`, as the pool starts one outside jest. */
+export function createNodeWorker(): WorkerLike {
   const sourceExtension = extname(__filename);
   const workerPath = join(__dirname, `rustledger-worker${sourceExtension}`);
   const worker = new Worker(workerPath, {

@@ -10,12 +10,17 @@
  * column a query can name answers as it did.
  *
  * Run by `verify-rustledger.ts` (live engine; not a jest test). Each refusal
- * comes within `BOUND_MS`, as the request path runs the query: the
- * complexity refusal, then the worker's query path.
+ * is timed as the request path runs the query (the complexity refusal, then
+ * the worker's query path) through `grown`, against the same shape at a
+ * sixteenth of its size: the columns the engine builds grow with the stars
+ * times the columns each stands for, 256 times over that, where the refusal
+ * reads the text once. A wall-clock second did not hold: CI takes about three
+ * times as long as a laptop, and a loaded machine longer still.
  */
 import { deepStrictEqual, ok } from "node:assert";
 import { bqlComplexityRefusal } from "@/features/ledger/service/bql-complexity";
 import { normalizeBqlQueryForEngine } from "@/features/ledger/service/ledger-shell-service";
+import { grown, SCALE } from "@/foundation/rustledger/__tests__/growth";
 import { queryLedgerFilesResultInProcess } from "@/foundation/rustledger/engine";
 import {
   MAX_SELECT_COLUMNS,
@@ -23,14 +28,6 @@ import {
 } from "@/foundation/rustledger/star-columns";
 
 const CAP = 262_144;
-const BOUND_MS = 1000;
-/**
- * The worker reads a text through every guard and rewrite before it refuses
- * it, each in time that grows with its length alone (`query-guard-scale`
- * checks that in jest); the bound here only catches the engine building the
- * columns, which at the cap took 23 s.
- */
-const WORKER_BOUND_MS = 5000;
 const FILES = {
   "main.bean": [
     "2026-01-01 open Assets:Cash USD",
@@ -44,15 +41,14 @@ const FILES = {
 const REFUSED = /^Query refused: a SELECT asks for [\d,]+ columns/;
 
 const list = (n: number, item: string) =>
-  Array.from({ length: n }, () => item).join(", ");
+  Array.from({ length: Math.floor(n) }, () => item).join(", ");
 
-/** `head`, then `item, ` repeated until `head + … + tail` fills the cap. */
-const filled = (head: string, item: string, tail: string) =>
-  `${head}${`${item}, `.repeat(Math.floor((CAP - head.length - tail.length - item.length) / (item.length + 2)))}${item}${tail}`;
+/** `head`, then `item, ` repeated until `head + … + tail` fills `size`. */
+const filled = (head: string, item: string, tail: string, size = CAP) =>
+  `${head}${`${item}, `.repeat(Math.floor((size - head.length - tail.length - item.length) / (item.length + 2)))}${item}${tail}`;
 
-/** The answer the request path gives `query`, and how long it took. */
+/** The answer the request path gives `query`. */
 async function served(query: string) {
-  const started = performance.now();
   const refusal = bqlComplexityRefusal(query);
   const result =
     refusal === undefined
@@ -62,61 +58,71 @@ async function served(query: string) {
           normalizeBqlQueryForEngine(query),
         )
       : undefined;
-  return {
-    message: refusal ?? result?.errors[0]?.message,
-    result,
-    ms: performance.now() - started,
-  };
+  return { message: refusal ?? result?.errors[0]?.message, result };
+}
+
+/** `run` of `sized(1)` through `grown`, against `sized` at a sixteenth. */
+function atScale<T>(sized: (part: number) => string, run: (query: string) => T) {
+  const [smaller, query] = [sized(1 / SCALE), sized(1)];
+  return grown(
+    () => run(smaller),
+    () => run(query),
+  );
 }
 
 export async function verifyStarColumns(): Promise<void> {
-  // Past the limit: refused before the engine builds a column.
-  for (const [shape, query] of [
+  // Past the limit: refused before the engine builds a column. Each shape is
+  // written at `part` of its size.
+  for (const [shape, sized] of [
     [
       "SELECT *, …(1,000) FROM (SELECT x, …(8,000))",
-      `SELECT ${list(1000, "*")} FROM (SELECT ${list(8000, "x")})`,
+      (part: number) =>
+        `SELECT ${list(1000 * part, "*")} FROM (SELECT ${list(8000 * part, "x")})`,
     ],
     [
       "SELECT *, …(2,000) FROM (SELECT x, …) at the cap",
-      filled(`SELECT ${list(2000, "*")} FROM (SELECT `, "x", ")"),
+      (part: number) =>
+        filled(`SELECT ${list(2000 * part, "*")} FROM (SELECT `, "x", ")", CAP * part),
     ],
     [
       "SELECT *, …(900) FROM (SELECT *, …(900) FROM (SELECT date, …)) at the cap",
-      filled(
-        `SELECT ${list(900, "*")} FROM (SELECT ${list(900, "*")} FROM (SELECT `,
-        "date",
-        "))",
-      ),
+      (part: number) =>
+        filled(
+          `SELECT ${list(900 * part, "*")} FROM (SELECT ${list(900 * part, "*")} FROM (SELECT `,
+          "date",
+          "))",
+          CAP * part,
+        ),
     ],
     [
       "SELECT *, …(100) FROM (SELECT *, …(100) FROM #postings)",
-      `SELECT ${list(100, "*")} FROM (SELECT ${list(100, "*")} FROM #postings)`,
+      (part: number) =>
+        `SELECT ${list(100 * part, "*")} FROM (SELECT ${list(100 * part, "*")} FROM #postings)`,
     ],
   ] as const) {
-    const { message, ms } = await served(query);
+    const bytes = Buffer.byteLength(sized(1));
+    const { value, ms, limit } = await atScale(sized, served);
     ok(
-      REFUSED.test(message ?? ""),
-      `${shape}, ${Buffer.byteLength(query)} bytes, is refused, not: ${message?.slice(0, 160)}`,
+      REFUSED.test(value.message ?? ""),
+      `${shape}, ${bytes} bytes, is refused, not: ${value.message?.slice(0, 160)}`,
     );
     ok(
-      ms < BOUND_MS,
-      `${shape}, ${Buffer.byteLength(query)} bytes, is refused in ${ms.toFixed(0)} ms, under ${BOUND_MS} ms`,
+      ms < limit,
+      `${shape}, ${bytes} bytes, is refused in ${ms.toFixed(0)} ms, under ${limit.toFixed(0)} ms (64 times the same at a sixteenth of its size)`,
     );
   }
 
   // The worker refuses on its own a text the request thread never passed:
-  // more stars than its operators allow, at the cap.
-  const stars = filled("SELECT ", "*", ` FROM (SELECT ${list(100, "date")})`);
-  const started = performance.now();
-  const worker = await queryLedgerFilesResultInProcess(
-    FILES,
-    "main.bean",
-    stars,
+  // more stars than its operators allow, at the cap. It reads the text
+  // through every guard and rewrite first, each in time that grows with its
+  // length alone (`query-guard-scale` checks that in jest).
+  const { value: worker, ms, limit } = await atScale(
+    (part) => filled("SELECT ", "*", ` FROM (SELECT ${list(100, "date")})`, CAP * part),
+    (stars) => queryLedgerFilesResultInProcess(FILES, "main.bean", stars),
   );
-  const ms = performance.now() - started;
   ok(
-    REFUSED.test(worker.errors[0]?.message ?? "") && ms < WORKER_BOUND_MS,
-    `${Buffer.byteLength(stars)} bytes of stars are refused in the worker within ${WORKER_BOUND_MS} ms, not: ${worker.errors[0]?.message.slice(0, 160)} in ${ms.toFixed(0)} ms`,
+    REFUSED.test(worker.errors[0]?.message ?? "") && ms < limit,
+    `stars that fill the cap are refused in the worker within ${limit.toFixed(0)} ms (64 times a sixteenth of them), not: ${worker.errors[0]?.message.slice(0, 160)} in ${ms.toFixed(0)} ms`,
   );
 
   // Within the limit, answered as before: a * over every column a query at

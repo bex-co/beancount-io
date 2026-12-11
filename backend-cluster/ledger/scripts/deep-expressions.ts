@@ -16,6 +16,12 @@
  * The raw engine's overflow is not pinned here: a trap would leave this
  * process's engine instance unusable for the checks after it.
  *
+ * Each deep posting's read is timed through `grown` against the same read a
+ * sixteenth as deep: a scan that recursed overflows at full depth, and one
+ * that rescanned what it read grows with the square of the depth. A
+ * wall-clock budget did not hold: CI takes about three times as long as a
+ * laptop, and a loaded machine longer still.
+ *
  * Run by `verify-rustledger.ts` (live engine; not a jest test).
  */
 import { deepStrictEqual, ok } from "node:assert";
@@ -24,6 +30,7 @@ import {
   projectNewLedgerErrors,
   refuseProjectedErrors,
 } from "@/features/ledger/utils/new-ledger-errors";
+import { scaled } from "@/foundation/rustledger/__tests__/growth";
 import { MAX_EXPRESSION_DEPTH } from "@/foundation/rustledger/deep-expressions";
 import { parseLedgerFiles } from "@/foundation/rustledger/engine";
 import { committingRepo } from "./entry-move";
@@ -72,31 +79,43 @@ async function load(source: string) {
   };
 }
 
-/** Each deep posting, with the syntax error stock's grammar also finds on its line, if any. */
-const ROWS: ReadonlyArray<readonly [string, string, string?]> = [
-  ["closed (", `Assets:Cash  ${"(".repeat(DEEP)}5${")".repeat(DEEP)} USD`],
+/**
+ * Each deep posting, as deep as `deep`, with the syntax error stock's grammar
+ * also finds on its line, if any.
+ */
+const ROWS: ReadonlyArray<
+  readonly [string, (deep: number) => string, string?]
+> = [
+  ["closed (", (deep) => `Assets:Cash  ${"(".repeat(deep)}5${")".repeat(deep)} USD`],
   [
     "unclosed (",
-    `Assets:Cash  ${"(".repeat(DEEP)}5 USD`,
+    (deep) => `Assets:Cash  ${"(".repeat(deep)}5 USD`,
     "syntax error, unexpected CURRENCY",
   ],
-  ["signs", `Assets:Cash  ${"-".repeat(DEEP)}5 USD`],
+  ["signs", (deep) => `Assets:Cash  ${"-".repeat(deep)}5 USD`],
   [
     "a cost after bare units",
-    `Assets:Broker  3 {${"(".repeat(DEEP)}5 USD}`,
+    (deep) => `Assets:Broker  3 {${"(".repeat(deep)}5 USD}`,
     "syntax error, unexpected CURRENCY",
   ],
-  ["a cost's signs", `Assets:Broker  3 VTI {${"+".repeat(DEEP)}5 USD}`],
-  ["a price", `Assets:Cash  3 USD @ ${"-(".repeat(DEEP)}5${")".repeat(DEEP)} EUR`],
-  ["a metadata value", `key: ${"(".repeat(DEEP)}5${")".repeat(DEEP)}`],
+  ["a cost's signs", (deep) => `Assets:Broker  3 VTI {${"+".repeat(deep)}5 USD}`],
+  [
+    "a price",
+    (deep) => `Assets:Cash  3 USD @ ${"-(".repeat(deep)}5${")".repeat(deep)} EUR`,
+  ],
+  ["a metadata value", (deep) => `key: ${"(".repeat(deep)}5${")".repeat(deep)}`],
 ];
 
 export async function verifyDeepExpressions(): Promise<void> {
+  // Each timed read ends in a comment of its own, so no read is answered from
+  // the snapshot cache.
+  let reads = 0;
   for (const [name, posting, stock] of ROWS) {
-    const started = Date.now();
-    const read = await load(ledger(posting));
+    const { value, ms, limit } = await scaled(DEEP, (deep) =>
+      load(`${ledger(posting(deep))}; read ${(reads += 1)}\n`),
+    );
     deepStrictEqual(
-      read,
+      value,
       {
         valid: false,
         errors: [[6, TOO_DEEP], ...(stock === undefined ? [] : [[6, stock]])],
@@ -105,8 +124,8 @@ export async function verifyDeepExpressions(): Promise<void> {
       `${name}: an error at its line, its transaction dropped, and the rest loads (w31-routine/293)`,
     );
     ok(
-      Date.now() - started < 5_000,
-      `${name}: read in ${Date.now() - started} ms`,
+      ms < limit,
+      `${name}: read in ${ms.toFixed(0)} ms, under ${limit.toFixed(0)} ms (64 times a sixteenth as deep)`,
     );
   }
 

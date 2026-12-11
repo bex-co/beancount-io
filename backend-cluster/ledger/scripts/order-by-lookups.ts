@@ -10,12 +10,17 @@
  * keys grow it into. Within the limit the engine answers it in milliseconds.
  *
  * Run by `verify-rustledger.ts` (live engine; not a jest test). Each query is
- * answered or refused within `BOUND_MS`, as the request path runs it: the
- * complexity refusal, then the worker's query path.
+ * run as the request path runs it: the complexity refusal, then the worker's
+ * query path, and timed through `grown`. A refusal is timed against the same
+ * shape at a sixteenth of its size: the engine's lookups grow with the keys
+ * times the columns, 256 times over that, where the refusal reads the text
+ * once. A wall-clock second did not hold: CI takes about three times as long
+ * as a laptop, and a loaded machine longer still.
  */
 import { ok } from "node:assert";
 import { bqlComplexityRefusal } from "@/features/ledger/service/bql-complexity";
 import { normalizeBqlQueryForEngine } from "@/features/ledger/service/ledger-shell-service";
+import { grown, scaled } from "@/foundation/rustledger/__tests__/growth";
 import { queryLedgerFilesResultInProcess } from "@/foundation/rustledger/engine";
 import {
   MAX_ORDER_BY_LOOKUPS,
@@ -23,16 +28,17 @@ import {
 } from "@/foundation/rustledger/order-by-lookups";
 
 const CAP = 262_144;
-const BOUND_MS = 1000;
 const FILES = { "main.bean": "2026-01-01 open Assets:Cash USD\n" };
 const REFUSED = /^Query refused: ORDER BY looks up each of its/;
 
 const list = (n: number, at: (i: number) => string, separator = ", ") =>
   Array.from({ length: n }, (_, i) => at(i)).join(separator);
 
-/** A SELECT list of `item` and an ORDER BY list of `key`, half the cap each. */
-const halves = (item: string, key: string, head = "SELECT ", from = "") =>
-  `${head}${list(Math.floor(CAP / 2 / (Buffer.byteLength(item) + 2)), () => item)}${from} ORDER BY ${list(Math.floor(CAP / 2 / (Buffer.byteLength(key) + 2)), () => key)}`;
+/** A SELECT list of `item` and an ORDER BY list of `key`, half of `size` each. */
+const halves =
+  (item: string, key: string, head = "SELECT ", from = "") =>
+  (size: number) =>
+    `${head}${list(Math.floor(size / 2 / (Buffer.byteLength(item) + 2)), () => item)}${from} ORDER BY ${list(Math.floor(size / 2 / (Buffer.byteLength(key) + 2)), () => key)}`;
 
 /** `make(k)` for the most keys `k` whose lookups stay within the limit. */
 function atLimit(make: (keys: number) => string): string {
@@ -51,11 +57,8 @@ function atLimit(make: (keys: number) => string): string {
   return make(low);
 }
 
-/** The answer the request path gives `query`, and how long it took. */
-async function served(
-  query: string,
-): Promise<{ message: string | undefined; ms: number }> {
-  const started = performance.now();
+/** The answer the request path gives `query`. */
+async function served(query: string): Promise<string | undefined> {
   const refusal = bqlComplexityRefusal(query);
   const result =
     refusal === undefined
@@ -65,15 +68,12 @@ async function served(
           normalizeBqlQueryForEngine(query),
         )
       : undefined;
-  return {
-    message: refusal ?? result?.errors[0]?.message,
-    ms: performance.now() - started,
-  };
+  return refusal ?? result?.errors[0]?.message;
 }
 
 export async function verifyOrderByLookups(): Promise<void> {
   // At the size cap: refused before the engine reads them.
-  for (const [shape, query] of [
+  for (const [shape, sized] of [
     ["SELECT x, … ORDER BY y, …", halves("x", "y")],
     ["SELECT X, … ORDER BY Y, …", halves("X", "Y")],
     ["SELECT Ä, … ORDER BY Ö, …", halves("Ä", "Ö")],
@@ -84,29 +84,41 @@ export async function verifyOrderByLookups(): Promise<void> {
       halves("x", "X", "SELECT * FROM (SELECT ", ")"),
     ],
   ] as const) {
-    const { message, ms } = await served(query);
-    ok(
-      REFUSED.test(message ?? ""),
-      `${shape}, ${Buffer.byteLength(query)} bytes, is refused, not: ${message?.slice(0, 160)}`,
+    const bytes = Buffer.byteLength(sized(CAP));
+    const { value: message, ms, limit } = await scaled(CAP, (size) =>
+      served(sized(size)),
     );
     ok(
-      ms < BOUND_MS,
-      `${shape}, ${Buffer.byteLength(query)} bytes, is refused in ${ms.toFixed(0)} ms, under ${BOUND_MS} ms`,
+      REFUSED.test(message ?? ""),
+      `${shape}, ${bytes} bytes, is refused, not: ${message?.slice(0, 160)}`,
+    );
+    ok(
+      ms < limit,
+      `${shape}, ${bytes} bytes, is refused in ${ms.toFixed(0)} ms, under ${limit.toFixed(0)} ms (64 times the same at a sixteenth of the cap)`,
     );
   }
 
   // A position key runs as the dozen keys of stock's sort key: within the
-  // limit as written, past it as the worker would run it.
-  const positions = `SELECT number ORDER BY ${list(200, () => "position")}`;
-  const grown = await served(positions);
+  // limit as written, past it as the worker would run it. Timed against 12
+  // position keys, which the engine answers.
+  const positions = (keys: number) =>
+    `SELECT number ORDER BY ${list(keys, () => "position")}`;
+  const { value: message, ms, limit } = await grown(
+    () => served(positions(12)),
+    () => served(positions(200)),
+  );
   ok(
-    REFUSED.test(grown.message ?? "") && grown.ms < BOUND_MS,
-    `200 position keys are refused in the worker within ${BOUND_MS} ms, not: ${grown.message?.slice(0, 160)} in ${grown.ms.toFixed(0)} ms`,
+    REFUSED.test(message ?? "") && ms < limit,
+    `200 position keys are refused in the worker within ${limit.toFixed(0)} ms (64 times 12 keys), not: ${message?.slice(0, 160)} in ${ms.toFixed(0)} ms`,
   );
 
   // Just within the limit: the engine answers, in milliseconds. The slowest
   // shapes measured: single non-ASCII names that match no column exactly,
-  // calls, a subquery's columns, and aggregates.
+  // calls, a subquery's columns, and aggregates. Each is timed against the
+  // same query with one key: a sixteenth of the keys would grow a sixteenth
+  // as much whatever the limit, but one key costs what the query does
+  // without its lookups, and a limit set too high grows the lookups past 64
+  // times that.
   const items = 6000;
   for (const [shape, make] of [
     [
@@ -131,14 +143,18 @@ export async function verifyOrderByLookups(): Promise<void> {
   ] as const) {
     const query = atLimit(make);
     const { keys } = orderByLookups(query);
-    const { message, ms } = await served(query);
+    const one = make(1);
+    const { value: message, ms, limit } = await grown(
+      () => served(one),
+      () => served(query),
+    );
     ok(
       message === undefined,
       `${shape} with ${keys} keys, at the limit, answers, not: ${message?.slice(0, 160)}`,
     );
     ok(
-      ms < BOUND_MS,
-      `${shape} with ${keys} keys, at the limit, answers in ${ms.toFixed(0)} ms, under ${BOUND_MS} ms`,
+      ms < limit,
+      `${shape} with ${keys} keys, at the limit, answers in ${ms.toFixed(0)} ms, under ${limit.toFixed(0)} ms (64 times one key)`,
     );
   }
   console.log(

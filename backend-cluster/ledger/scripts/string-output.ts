@@ -11,16 +11,19 @@
  * calls people write as before.
  *
  * Run by `verify-rustledger.ts` (live engine; not a jest test). Each refusal
- * comes within `BOUND_MS`, as the request path runs the query: the
- * complexity refusal, then the worker's query path.
+ * is timed as the request path runs the query (the complexity refusal, then
+ * the worker's query path) through `grown`, against the same shape at a
+ * sixteenth of its size: a call that nests a sixteenth as deep, a literal a
+ * sixteenth as long, or a sixteenth of the ledger's postings. A wall-clock
+ * second did not hold: CI takes about three times as long as a laptop, and a
+ * loaded machine longer still.
  */
 import { ok } from "node:assert";
 import { bqlComplexityRefusal } from "@/features/ledger/service/bql-complexity";
 import { normalizeBqlQueryForEngine } from "@/features/ledger/service/ledger-shell-service";
+import { grown, SCALE } from "@/foundation/rustledger/__tests__/growth";
 import { queryLedgerFilesResultInProcess } from "@/foundation/rustledger/engine";
 import { MAX_CALL_BYTES } from "@/foundation/rustledger/string-output";
-
-const BOUND_MS = 1000;
 
 /** `postings` postings, two to a transaction, each narration `narration`. */
 const ledgerOf = (postings: number, narration = (day: number) => `Pay ${day}`) => ({
@@ -36,9 +39,8 @@ const ledgerOf = (postings: number, narration = (day: number) => `Pay ${day}`) =
   ].join("\n"),
 });
 
-/** The answer the request path gives `query`, and how long it took. */
+/** The answer the request path gives `query`. */
 async function served(files: Record<string, string>, query: string) {
-  const started = performance.now();
   const refusal = bqlComplexityRefusal(query);
   const result =
     refusal === undefined
@@ -51,7 +53,6 @@ async function served(files: Record<string, string>, query: string) {
   return {
     message: refusal ?? result?.errors[0]?.message,
     result,
-    ms: performance.now() - started,
   };
 }
 
@@ -63,57 +64,84 @@ export async function verifyStringOutput(): Promise<void> {
   const two = ledgerOf(2);
   const many = ledgerOf(1000);
   const long = ledgerOf(2, () => "x".repeat(20_000));
-  let chain = "SELECT narration AS s";
-  for (let level = 0; level < 30; level += 1) {
-    chain = `SELECT subst('.+', '$0$0', s) AS s FROM (${chain})`;
-  }
+  const chain = (levels: number) => {
+    let query = "SELECT narration AS s";
+    for (let level = 0; level < levels; level += 1) {
+      query = `SELECT subst('.+', '$0$0', s) AS s FROM (${query})`;
+    }
+    return query;
+  };
   const builds =
     /^Query refused: its (subst|upper)\(\) at position \d+ can build a string of up to [\d,]+ bytes on each row, more than the limit of 16,777,216\./;
   const rowWork =
     /^Query refused: it does [\d,]+ units of work on each row it reads, and this ledger's tables hold up to [\d,]+ rows: .*each string a subst\(\), upper\(\), lower\(\) or joinstr\(\) call can build/;
 
-  // Refused before the engine builds the string.
-  for (const [shape, files, query, refusal] of [
+  // Refused before the engine builds the string. Each shape is a function
+  // of its size, given in full.
+  for (const [shape, full, sized, refusal] of [
     [
       "subst('', '<40,000 × x>', '<40,000 × y>')",
-      two,
-      `SELECT subst('', '${"x".repeat(40_000)}', '${"y".repeat(40_000)}') LIMIT 1`,
+      40_000,
+      (n: number) =>
+        [
+          two,
+          `SELECT subst('', '${"x".repeat(n)}', '${"y".repeat(n)}') LIMIT 1`,
+        ] as const,
       builds,
     ],
     [
       "30 nested subst('.+', '$0$0', …) around narration",
-      two,
-      `SELECT ${nested("subst('.+', '$0$0', ", "narration", 30)} LIMIT 1`,
+      30,
+      (n: number) =>
+        [
+          two,
+          `SELECT ${nested("subst('.+', '$0$0', ", "narration", n)} LIMIT 1`,
+        ] as const,
       builds,
     ],
-    ["30 SELECTs, each a subst() of the one inside", two, chain, builds],
+    [
+      "30 SELECTs, each a subst() of the one inside",
+      30,
+      (n: number) => [two, chain(n)] as const,
+      builds,
+    ],
     [
       "16 nested upper() around a literal",
-      two,
-      `SELECT ${nested("upper(", `'${"x".repeat(64)}'`, 16)}`,
+      16,
+      (n: number) =>
+        [two, `SELECT ${nested("upper(", `'${"x".repeat(64)}'`, n)}`] as const,
       builds,
     ],
     [
       "subst('', '<1,000 × x>', narration) over a 20,000-byte narration",
-      long,
-      `SELECT subst('', '${"x".repeat(1000)}', narration)`,
+      1000,
+      (n: number) =>
+        [long, `SELECT subst('', '${"x".repeat(n)}', narration)`] as const,
       builds,
     ],
     [
       "subst('', '<4,095 × x>', '<4,095 × y>') over 1,000 postings",
-      many,
-      `SELECT subst('', '${"x".repeat(4095)}', '${"y".repeat(4095)}')`,
+      1000,
+      (n: number) =>
+        [
+          n === 1000 ? many : ledgerOf(n),
+          `SELECT subst('', '${"x".repeat(4095)}', '${"y".repeat(4095)}')`,
+        ] as const,
       rowWork,
     ],
   ] as const) {
-    const { message, ms } = await served(files, query);
-    ok(
-      refusal.test(message ?? ""),
-      `${shape} is refused, not: ${message?.slice(0, 200)}`,
+    const [small, large] = [sized(Math.floor(full / SCALE)), sized(full)];
+    const { value, ms, limit } = await grown(
+      () => served(...small),
+      () => served(...large),
     );
     ok(
-      ms < BOUND_MS,
-      `${shape} is refused in ${ms.toFixed(0)} ms, under ${BOUND_MS} ms`,
+      refusal.test(value.message ?? ""),
+      `${shape} is refused, not: ${value.message?.slice(0, 200)}`,
+    );
+    ok(
+      ms < limit,
+      `${shape} is refused in ${ms.toFixed(0)} ms, under ${limit.toFixed(0)} ms (64 times the same at a sixteenth of its size)`,
     );
   }
 
