@@ -93,12 +93,6 @@ const CASES: Case[] = [
     surface: { style: "container" },
   },
   {
-    name: "merchant directory error",
-    file: "screens/merchants-screen/merchants-screen.tsx",
-    text: "errorText",
-    surface: { style: "container" },
-  },
-  {
     name: "merchant row badge",
     file: "screens/merchants-screen/merchant-row.tsx",
     text: "badgeText",

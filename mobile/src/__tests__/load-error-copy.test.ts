@@ -25,7 +25,14 @@ describe("load errors on Merchants, merchant detail and Entry Context", () => {
       "merchants-screen.tsx",
     );
     expect(merchants.includes("{error.message}")).toBe(false);
-    expect(merchants.includes("<CardLoadFailure onRetry=")).toBe(true);
+    // The sentence is the tile's own message, said once (w23-routine/353).
+    expect(
+      merchants
+        .replace(/\s+/g, "")
+        .includes(
+          '<CardLoadFailuremessage={t("merchantsLoadError")}onRetry={()=>onRefresh()}',
+        ),
+    ).toBe(true);
     // A failed recurrence series no longer empties the directory.
     expect(merchants.includes("seriesError")).toBe(false);
 

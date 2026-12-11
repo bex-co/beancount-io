@@ -140,15 +140,6 @@ const getStyles = (theme: ColorTheme) =>
       textAlign: "center",
       lineHeight: 24,
     },
-    errorText: {
-      fontSize: fontSizes.lg,
-      fontWeight: fontWeights.medium,
-      color: theme.black80,
-      textAlign: "center",
-      lineHeight: 24,
-      paddingHorizontal: 16,
-      paddingVertical: 40,
-    },
   });
 
 function MerchantsDirectory() {
@@ -330,13 +321,14 @@ function MerchantsDirectory() {
   const listEmpty = isInitialLoading ? (
     <MerchantsListSkeleton />
   ) : error ? (
-    // A whole translated sentence and a Retry, never transport text.
-    <View>
-      <Text key={`error-${fontScale}`} style={styles.errorText}>
-        {t("merchantsLoadError")}
-      </Text>
-      <CardLoadFailure onRetry={() => onRefresh()} />
-    </View>
+    // A whole translated sentence and a Retry, never transport text. One
+    // message: a Text of the screen's own above the tile's "Failed to load"
+    // said it failed twice. The list has no inset, so the tile keeps its
+    // gutter, leading at the top as on Accounts (w23-routine/353).
+    <CardLoadFailure
+      message={t("merchantsLoadError")}
+      onRetry={() => onRefresh()}
+    />
   ) : showBlankEmpty ? (
     <View style={styles.emptyContainer}>
       <View style={styles.emptyIcon}>

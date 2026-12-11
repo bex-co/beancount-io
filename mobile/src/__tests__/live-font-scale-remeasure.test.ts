@@ -4699,7 +4699,7 @@ describe("MerchantsScreen live font-scale remeasurement", () => {
     ).toBe("text-outline");
   });
 
-  it("remounts error, blank-empty, and no-results labels and relaxes lineHeight at AX2", () => {
+  it("remounts blank-empty and no-results labels and relaxes lineHeight at AX2, and leaves the error's one message to CardLoadFailure", () => {
     // Load error state
     rollupState = {
       data: undefined,
@@ -4709,28 +4709,20 @@ describe("MerchantsScreen live font-scale remeasurement", () => {
     merchantsFixture = [];
     sectionsFixture = [];
 
+    // The screen prints no Text of its own above the tile, which said it
+    // failed twice; CardLoadFailure keys its message itself (KEYED_TEXTS,
+    // w23-routine/353).
+    for (const scale of [1, 2.143]) {
+      fontScale = scale;
+      const empty = listOf(render(MerchantsDirectory, {})).props
+        .ListEmptyComponent as Node;
+      expect(findAll(empty, ofType("Text"))).toEqual([]);
+      const failures = findAll(empty, ofType("CardLoadFailure"));
+      expect(failures.length).toBe(1);
+      expect(failures[0].props.message).toBe("Couldn't load merchants.");
+      expect(failures[0].props.key).toBe(undefined);
+    }
     fontScale = 1;
-    const errBefore = findAll(
-      listOf(render(MerchantsDirectory, {})).props.ListEmptyComponent,
-      ofType("Text"),
-    )[0];
-    fontScale = 2.143;
-    const errEnlargedTree = listOf(render(MerchantsDirectory, {})).props
-      .ListEmptyComponent;
-    const errEnlarged = findAll(errEnlargedTree, ofType("Text"))[0];
-    fontScale = 1;
-    const errRestored = findAll(
-      listOf(render(MerchantsDirectory, {})).props.ListEmptyComponent,
-      ofType("Text"),
-    )[0];
-
-    expect(textOf(errBefore)).toBe("Couldn't load merchants.");
-    expect(errEnlarged.props.key).not.toEqual(errBefore.props.key);
-    expect(errRestored.props.key).toEqual(errBefore.props.key);
-    expect(flatStyle(errBefore.props.style).lineHeight).toBe(24);
-    expect(flatStyle(errEnlarged.props.style).lineHeight).toBe(undefined);
-    expect(flatStyle(errRestored.props.style).lineHeight).toBe(24);
-    expect(errEnlargedTree.props.key).toBe(undefined);
 
     // Zero-merchant empty state
     unmount();
@@ -7546,13 +7538,13 @@ const KEYED_TEXTS: [string, string[]][] = [
       "{styles.neutralBadgeText}",
     ],
   ],
-  // MerchantsScreen section headers, load error, blank empty, and no-results
-  // labels (w23-routine/268).
+  // MerchantsScreen section headers, blank empty, and no-results labels
+  // (w23-routine/268). Its load failure is CardLoadFailure's message now
+  // (w23-routine/353), keyed there with its Try again.
   [
     "screens/merchants-screen/merchants-screen.tsx",
     [
       "{styles.sectionHeaderText}",
-      "{styles.errorText}",
       "{styles.emptyTitle}",
       "{styles.emptyMessage}",
       "{styles.emptyMessage}",
