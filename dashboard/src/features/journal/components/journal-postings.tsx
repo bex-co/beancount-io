@@ -163,7 +163,9 @@ export function JournalPostings({
               className={cn(
                 "min-w-0 flex-1 font-mono text-xs leading-5",
                 // Under a compact line, no larger than the line itself.
-                inset === "lines" && !card ? "sm:text-[13px]" : "sm:text-sm",
+                inset === "lines" && !card
+                  ? "sm:text-[0.8125rem]"
+                  : "sm:text-sm",
               )}
             >
               {posting.flag && (
@@ -184,7 +186,9 @@ export function JournalPostings({
             <span
               className={cn(
                 "shrink-0 text-end font-mono text-xs leading-5 tabular-nums",
-                inset === "lines" && !card ? "sm:text-[13px]" : "sm:text-sm",
+                inset === "lines" && !card
+                  ? "sm:text-[0.8125rem]"
+                  : "sm:text-sm",
               )}
             >
               {posting.units && <PostingUnits units={posting.units} />}

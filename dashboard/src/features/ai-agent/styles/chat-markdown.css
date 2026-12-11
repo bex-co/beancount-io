@@ -165,7 +165,7 @@
 
 .agent-message-markdown th,
 .agent-message-markdown td {
-  @apply border-x-0 border-t-0 border-b border-border/80 px-2 py-2 text-[13px] leading-snug sm:px-3.5 sm:py-2.5 sm:text-[15px];
+  @apply border-x-0 border-t-0 border-b border-border/80 px-2 py-2 text-[0.8125rem] leading-snug sm:px-3.5 sm:py-2.5 sm:text-[0.9375rem];
 }
 
 .agent-message-markdown tr:last-child td {
@@ -173,11 +173,11 @@
 }
 
 .agent-message-markdown th {
-  @apply bg-muted/70 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground sm:text-xs;
+  @apply bg-muted/70 text-[0.6875rem] font-semibold uppercase tracking-wide text-muted-foreground sm:text-xs;
 }
 
 .agent-message-markdown td code {
-  @apply whitespace-nowrap px-1 py-0.5 text-[11px] sm:text-[13px];
+  @apply whitespace-nowrap px-1 py-0.5 text-[0.6875rem] sm:text-[0.8125rem];
 }
 
 .agent-message-markdown th[style*="text-align: right"],

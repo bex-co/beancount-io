@@ -239,7 +239,7 @@ function LineRows({
           balanceRowTone(balanceStatus),
         )}
       >
-        <td className="py-2 ps-3 align-top text-xs leading-5 whitespace-nowrap text-muted-foreground tabular-nums sm:ps-5 sm:text-[13px] pointer-coarse:py-2.5 pointer-coarse:leading-6">
+        <td className="py-2 ps-3 align-top text-xs leading-5 whitespace-nowrap text-muted-foreground tabular-nums sm:ps-5 sm:text-[0.8125rem] pointer-coarse:py-2.5 pointer-coarse:leading-6">
           {/* The day on every line, as a statement prints it; month and day
               where a phone has no room for the year. */}
           <time dateTime={directive.date}>
@@ -272,7 +272,7 @@ function LineRows({
         </td>
         <td
           colSpan={hasStatementColumns ? undefined : register ? 2 : 3}
-          className="py-1.5 pe-2 ps-2 align-top text-[15px] leading-5 sm:ps-1 sm:text-sm pointer-coarse:py-2.5 pointer-coarse:text-base pointer-coarse:leading-6"
+          className="py-1.5 pe-2 ps-2 align-top text-[0.9375rem] leading-5 sm:ps-1 sm:text-sm pointer-coarse:py-2.5 pointer-coarse:text-base pointer-coarse:leading-6"
         >
           <div className="flex min-w-0 items-baseline gap-2">
             {/* On a phone the status column folds into the line: only what
@@ -380,7 +380,7 @@ function LineRows({
                 status={balanceStatus}
                 ledgerOwner={ledgerOwner}
                 ledgerName={ledgerName}
-                className="hidden text-[13px] @4xl/journal:inline-flex"
+                className="hidden text-[0.8125rem] @4xl/journal:inline-flex"
               />
             )}
             {!transaction && !balance && !document && (
@@ -420,7 +420,7 @@ function LineRows({
                 .filter(Boolean)
                 .join(" · ")}
               className={cn(
-                "mt-0.5 text-sm leading-5 text-muted-foreground sm:flex sm:min-w-0 sm:items-baseline sm:text-[13px] sm:whitespace-nowrap @4xl/journal:hidden",
+                "mt-0.5 text-sm leading-5 text-muted-foreground sm:flex sm:min-w-0 sm:items-baseline sm:text-[0.8125rem] sm:whitespace-nowrap @4xl/journal:hidden",
                 // A phone gives the accounts a line of their own, below.
                 !narration && marks.length === 0 && "max-sm:hidden",
               )}
@@ -498,7 +498,7 @@ function LineRows({
                 balance && "@4xl/journal:hidden",
               )}
             >
-              <p className="text-[13px] leading-5 text-muted-foreground">
+              <p className="text-[0.8125rem] leading-5 text-muted-foreground">
                 <AccountPath account={entryAccount} />
               </p>
               {balance && showBalanceDetails && (
@@ -514,12 +514,12 @@ function LineRows({
           )}
         </td>
         {hasStatementColumns && (
-          <td className="p-0 align-top text-[13px] leading-5 text-muted-foreground @4xl/journal:py-2 @4xl/journal:pe-4 pointer-coarse:@4xl/journal:py-2.5 pointer-coarse:@4xl/journal:leading-6">
+          <td className="p-0 align-top text-[0.8125rem] leading-5 text-muted-foreground @4xl/journal:py-2 @4xl/journal:pe-4 pointer-coarse:@4xl/journal:py-2.5 pointer-coarse:@4xl/journal:leading-6">
             {balance && (
               <AccountName
                 account={balance.account}
                 title={balance.account}
-                className="hidden text-[13px] @4xl/journal:block"
+                className="hidden text-[0.8125rem] @4xl/journal:block"
               />
             )}
             {flow && (
@@ -553,7 +553,7 @@ function LineRows({
                 <AccountName
                   account={firstAccount}
                   title={firstAccount}
-                  className="text-[13px] print:max-w-full print:shrink-0"
+                  className="text-[0.8125rem] print:max-w-full print:shrink-0"
                 />
                 {secondAccount && (
                   <>
@@ -561,7 +561,7 @@ function LineRows({
                     <AccountName
                       account={secondAccount}
                       title={secondAccount}
-                      className="text-[13px] print:max-w-full print:shrink-0"
+                      className="text-[0.8125rem] print:max-w-full print:shrink-0"
                     />
                   </>
                 )}
@@ -573,7 +573,7 @@ function LineRows({
           </td>
         )}
         {(hasStatementColumns || register) && (
-          <td className="py-2 pe-2 align-top text-[15px] leading-5 sm:text-sm pointer-coarse:py-2.5 pointer-coarse:text-base pointer-coarse:leading-6">
+          <td className="py-2 pe-2 align-top text-[0.9375rem] leading-5 sm:text-sm pointer-coarse:py-2.5 pointer-coarse:text-base pointer-coarse:leading-6">
             {/* Keep ordinary figures beside their balance and postings.
                 Wrap wider figures inside the cell (w5/1623). */}
             <div className="flex flex-col items-end gap-0.5 sm:flex-row sm:flex-wrap sm:items-start sm:justify-end sm:gap-2 sm:[&_bdi]:whitespace-normal sm:[&_bdi]:[overflow-wrap:anywhere]">

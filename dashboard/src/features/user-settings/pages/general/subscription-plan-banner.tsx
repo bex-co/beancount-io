@@ -78,7 +78,7 @@ export function CurrentPlanBanner({
               <h3 className="text-sm font-semibold">{tierName}</h3>
               <Badge
                 variant="secondary"
-                className="text-[10px] px-1.5 py-0 max-sm:max-w-full max-sm:whitespace-normal"
+                className="text-[0.625rem] px-1.5 py-0 max-sm:max-w-full max-sm:whitespace-normal"
               >
                 {t("userSettings.currentPlan")}
               </Badge>

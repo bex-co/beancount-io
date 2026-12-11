@@ -82,11 +82,11 @@ export function AiCfoUpgradePanel({ className }: { className?: string } = {}) {
         {/* Progress bar */}
         <div className="mt-3">
           <div className="flex items-center justify-between mb-1.5">
-            <span className="text-[11px] font-medium text-muted-foreground">
+            <span className="text-[0.6875rem] font-medium text-muted-foreground">
               {formatCount(aiCfoTokensUsed)} / {formatCount(aiCfoTokensMax)}
             </span>
             <span
-              className={`text-[11px] font-semibold ${isAtLimit ? "text-destructive" : "text-amber-600 dark:text-amber-400"}`}
+              className={`text-[0.6875rem] font-semibold ${isAtLimit ? "text-destructive" : "text-amber-600 dark:text-amber-400"}`}
             >
               {formatPercent(percentage / 100, 0)}
             </span>
@@ -155,7 +155,7 @@ function UpgradePlans({
             }`}
           >
             {popular && (
-              <Badge className="absolute -top-2.5 left-1/2 -translate-x-1/2 bg-primary text-primary-foreground text-[10px] px-2 py-0">
+              <Badge className="absolute -top-2.5 left-1/2 -translate-x-1/2 bg-primary text-primary-foreground text-[0.625rem] px-2 py-0">
                 <Sparkles className="!size-2.5" />
                 {t("aiAgent.popular")}
               </Badge>
@@ -169,7 +169,7 @@ function UpgradePlans({
               <span className="text-xl font-bold tracking-tight">
                 {formatMoney(cyclePrice(key, "monthly").amount)}
               </span>
-              <span className="text-[11px] text-muted-foreground">
+              <span className="text-[0.6875rem] text-muted-foreground">
                 {t("aiAgent.perMonth")}
               </span>
             </div>

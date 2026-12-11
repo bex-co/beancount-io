@@ -743,7 +743,7 @@ function JournalScope({
             .map(([Icon, label, value]) => (
               <span
                 key={label}
-                className="inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-full border bg-muted/50 px-2.5 py-1 text-[13px]"
+                className="inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-full border bg-muted/50 px-2.5 py-1 text-[0.8125rem]"
               >
                 <Icon
                   aria-hidden="true"

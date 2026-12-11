@@ -554,7 +554,7 @@ export function PlanChangeSheet({
               </Button>
             </DialogFooter>
             {planChange.kind !== "NEW" && (
-              <p className="text-[11px] text-muted-foreground">
+              <p className="text-[0.6875rem] text-muted-foreground">
                 {t("userSettings.planChangeCreditNote")}
               </p>
             )}

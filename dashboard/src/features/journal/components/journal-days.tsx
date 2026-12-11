@@ -365,7 +365,7 @@ function DayEntryRows({
                         entry: entryLabel,
                         position,
                       })}
-                      className="-mx-1 min-h-6 rounded-sm px-1 text-start pointer-coarse:min-w-11 text-base leading-6 font-medium outline-none [overflow-wrap:anywhere] hover:underline focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:-my-3 pointer-coarse:py-3 sm:text-[15px] sm:leading-5 sm:pointer-coarse:text-base sm:pointer-coarse:leading-6 forced-colors:focus-visible:[outline-style:solid] forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-offset-2 forced-colors:focus-visible:outline-[CanvasText]"
+                      className="-mx-1 min-h-6 rounded-sm px-1 text-start pointer-coarse:min-w-11 text-base leading-6 font-medium outline-none [overflow-wrap:anywhere] hover:underline focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:-my-3 pointer-coarse:py-3 sm:text-[0.9375rem] sm:leading-5 sm:pointer-coarse:text-base sm:pointer-coarse:leading-6 forced-colors:focus-visible:[outline-style:solid] forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-offset-2 forced-colors:focus-visible:outline-[CanvasText]"
                       onClick={(event) => {
                         event.stopPropagation();
                         onEntryClick(directive, event.currentTarget);
@@ -376,7 +376,7 @@ function DayEntryRows({
                   ) : (
                     <span
                       translate={payee ? "no" : undefined}
-                      className="text-base leading-6 font-medium sm:text-[15px] sm:leading-5 sm:pointer-coarse:text-base"
+                      className="text-base leading-6 font-medium sm:text-[0.9375rem] sm:leading-5 sm:pointer-coarse:text-base"
                     >
                       {title}
                     </span>
@@ -449,7 +449,7 @@ function DayEntryRows({
                 <div className="mt-0.5 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-base leading-6 sm:text-sm sm:leading-5">
                   <AccountName
                     account={balance.account}
-                    className="text-[13px] text-muted-foreground"
+                    className="text-[0.8125rem] text-muted-foreground"
                   />
                   <BalanceCheck
                     directive={balance}
@@ -474,7 +474,7 @@ function DayEntryRows({
         {/* Every cell stays a table cell: a hidden one gives up its column, and
             the cells after it slid into the wrong ones. Below a column's
             breakpoint its cell is empty and unpadded instead. */}
-        <TableCell className="p-0 align-top text-[13px] text-muted-foreground xl:py-3 xl:pe-4">
+        <TableCell className="p-0 align-top text-[0.8125rem] text-muted-foreground xl:py-3 xl:pe-4">
           {/* Where it moved, in one line: from the account it left to the
               one it reached, as the ledger names them. */}
           {flow && (
@@ -505,7 +505,7 @@ function DayEntryRows({
             </span>
           )}
         </TableCell>
-        <TableCell className="p-0 text-end align-top text-[15px] leading-5 sm:py-3 sm:pe-2 sm:ps-2 sm:pointer-coarse:text-base sm:pointer-coarse:leading-6">
+        <TableCell className="p-0 text-end align-top text-[0.9375rem] leading-5 sm:py-3 sm:pe-2 sm:ps-2 sm:pointer-coarse:text-base sm:pointer-coarse:leading-6">
           {register && !balance ? (
             // On an account's journal: what the entry did there, and under
             // it where the account then stood, named, as a bank's app sets
@@ -516,7 +516,7 @@ function DayEntryRows({
                 item={item}
                 register={register}
                 labelClassName=""
-                className="text-[13px] text-muted-foreground"
+                className="text-[0.8125rem] text-muted-foreground"
               />
             </div>
           ) : (
@@ -616,7 +616,7 @@ function TransactionDetails({
   ];
   if (!parts.length && !moved && !marks.length) return null;
   return (
-    <p className="mt-0.5 text-base leading-6 text-muted-foreground [overflow-wrap:anywhere] sm:text-[13px] sm:leading-5 sm:pointer-coarse:text-[15px] sm:pointer-coarse:leading-6">
+    <p className="mt-0.5 text-base leading-6 text-muted-foreground [overflow-wrap:anywhere] sm:text-[0.8125rem] sm:leading-5 sm:pointer-coarse:text-[0.9375rem] sm:pointer-coarse:leading-6">
       {parts}
       {moved && (
         <span className="xl:hidden" title={accounts.join("\n")} translate="no">

@@ -240,7 +240,7 @@ export function PlanPicker({
               {hint && (
                 <p
                   id={hintId}
-                  className="mt-2 text-[11px] text-muted-foreground"
+                  className="mt-2 text-[0.6875rem] text-muted-foreground"
                 >
                   {hint}
                 </p>
@@ -297,10 +297,10 @@ function PlanPrice({
       </div>
       {cycle === "yearly" && (
         <div className="mt-1 flex flex-wrap items-center gap-1.5">
-          <span className="text-[11px] text-muted-foreground">
+          <span className="text-[0.6875rem] text-muted-foreground">
             {t("userSettings.billedYearly", { amount: formatMoney(amount) })}
           </span>
-          <Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
+          <Badge variant="secondary" className="px-1.5 py-0 text-[0.625rem]">
             {t("userSettings.saveYearlyPercent", {
               percent: formatCount(yearlySaving(card.key).percent),
             })}

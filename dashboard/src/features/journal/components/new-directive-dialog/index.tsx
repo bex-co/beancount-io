@@ -260,7 +260,7 @@ export function NewDirectiveDialog({
                   value={value}
                   disabled={pending}
                   // Room inside the pill on a narrow phone.
-                  className="max-[389px]:px-1 max-[389px]:text-[13px]"
+                  className="max-[389px]:px-1 max-[389px]:text-[0.8125rem]"
                 >
                   {t(label)}
                 </TabsTrigger>

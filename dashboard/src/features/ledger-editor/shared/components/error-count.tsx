@@ -23,7 +23,7 @@ export function ErrorCount({
   if (count === 0) return null;
   const text = t("ledgerEditor.fileErrorCount", { count });
   const pill =
-    "inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1.5 text-[11px] font-semibold leading-none text-white tabular-nums dark:text-neutral-950";
+    "inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1.5 text-[0.6875rem] font-semibold leading-none text-white tabular-nums dark:text-neutral-950";
   return (
     <span className={cn("ms-auto shrink-0 ps-2", className)}>
       {label ? (
