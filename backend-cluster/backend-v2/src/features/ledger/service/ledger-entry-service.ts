@@ -30,6 +30,7 @@ import {
 import { assertBulkEntriesSize } from "@/features/ledger/utils/bulk-entries-cap";
 import { routeEntry } from "@/features/ledger/utils/entry-file-resolver";
 import { parseDirectiveDate } from "@/features/ledger/utils/directive-date";
+import { decimalNumberRefusal } from "@/features/ledger/utils/decimal-number";
 import { LEDGER_ENTRY_POINT } from "@/features/ledger/utils/ledger-entry-point";
 import { directiveLimitExemptParams } from "@/features/ledger/operations/directive-limit-bypass";
 import type { FavaApiClient } from "@/foundation/fava";
@@ -172,13 +173,6 @@ type BudgetInput = {
  * uniform `{ type, entry }` shape; `type` selects how `entry` is built into a
  * Fava directive and which file it is routed to.
  */
-/**
- * The numbers a structured write accepts: an optional sign, digits with an
- * optional fraction, and an optional exponent the ledger expands. A bank
- * spelling such as `(12.50)` or `-1,234.56` is the client's to normalize.
- */
-const DECIMAL_NUMBER = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
-
 /** An optional field counts as set unless it is null or undefined. */
 /** Refuse a metadata value that is not a string, naming its key. */
 function assertStringMeta(
@@ -742,12 +736,17 @@ class FavaLedgerEntryWriter implements ILedgerEntryWriter {
     });
     // A malformed amount was a 500 in the ledger, reported as "service
     // unavailable, retry", or was committed as unparseable text. Refuse it
-    // here, naming the field, on GraphQL, REST and MCP at once.
+    // here, naming the field, on GraphQL, REST and MCP at once. The refusal
+    // states the number's rule, as the token refusals state theirs, so it
+    // carries their hint (w31-routine/457).
     inputs.forEach((input, index) => {
       for (const [field, value] of entryAmounts(input)) {
-        if (typeof value !== "string" || !DECIMAL_NUMBER.test(value)) {
+        const refusal = decimalNumberRefusal(value);
+        if (refusal) {
           throw new BadUserInputError(
-            `entry ${index}: ${field} ${JSON.stringify(value)} is not a decimal number`,
+            `entry ${index}: ${field} ${JSON.stringify(value)} ${refusal}`,
+            undefined,
+            TOKEN_RULE_HINT,
           );
         }
       }

@@ -1236,6 +1236,131 @@ describe.each(["rest", "gql", "mcp"])(
   },
 );
 
+// w31-routine/457: an amount refusal stated no rule either, and MCP's hint sent
+// the caller to `tools/list`, whose schemas give a number only a string type.
+// The service, which refuses an amount before the ledger sees it, now states
+// the rule, with the rewrite first for a bank spelling, and each surface
+// relays it with the hint that points at it.
+describe.each(["rest", "gql", "mcp"])(
+  "an amount refused with its rule via %s",
+  (surface) => {
+    const RULE =
+      "a number in a structured entry is digits with an optional leading `-` or `+` and an optional `.` fraction, as in 1234.56 or -12.50, with no currency, space or `_`; unlike a Beancount file, it takes no thousands separator, parentheses or arithmetic";
+    const posting = (number: string): LedgerEntryInput => ({
+      type: "transaction",
+      entry: {
+        date,
+        flag: "*",
+        payee: "qa",
+        narration: "x",
+        postings: [
+          { account: "Expenses:Food", units: { number, currency: "USD" } },
+          { account: "Assets:Cash" },
+        ],
+      },
+    });
+    const cases: Array<[string, LedgerEntryInput, string]> = [
+      [
+        "1,000.00",
+        posting("1,000.00"),
+        `entry 0: postings[0].units.number "1,000.00" is not a decimal number: write it as 1000.00; ${RULE}`,
+      ],
+      [
+        "(12.50)",
+        posting("(12.50)"),
+        `entry 0: postings[0].units.number "(12.50)" is not a decimal number: write it as -12.50 if the parentheses mark a negative amount, as on a bank statement, or as 12.50 if they only group it, as Beancount's syntax reads them; ${RULE}`,
+      ],
+      [
+        "\u22125.00",
+        posting("\u22125.00"),
+        `entry 0: postings[0].units.number "\u22125.00" is not a decimal number: write it as -5.00; ${RULE}`,
+      ],
+      [
+        "(1+2)*3",
+        posting("(1+2)*3"),
+        `entry 0: postings[0].units.number "(1+2)*3" is not a decimal number: ${RULE}`,
+      ],
+      [
+        "a price's $4.50",
+        {
+          type: "price",
+          entry: {
+            date,
+            currency: "XYZ",
+            amount: { number: "$4.50", currency: "USD" },
+          },
+        },
+        `entry 0: amount.number "$4.50" is not a decimal number: write it as 4.50; ${RULE}`,
+      ],
+      [
+        "a balance tolerance 0,01",
+        {
+          type: "balance",
+          entry: {
+            date,
+            account: "Assets:Cash",
+            amount: { number: "100", currency: "USD" },
+            tolerance: "0,01",
+          },
+        },
+        `entry 0: tolerance "0,01" is not a decimal number: ${RULE}`,
+      ],
+      [
+        "a budget's 1.000,00",
+        {
+          type: "budget",
+          entry: {
+            date,
+            account: "Expenses:Food",
+            interval: "monthly",
+            amount: { number: "1.000,00", currency: "EUR" },
+          },
+        } as unknown as LedgerEntryInput,
+        `entry 0: amount.number "1.000,00" is not a decimal number: ${RULE}`,
+      ],
+    ];
+
+    it.each(cases)(
+      "states the rule %s breaks, with the hint to it",
+      async (_name, entry, message) => {
+        const f = await fixture();
+        try {
+          const outcome = await f.call(surface, [entry], {
+            dryRun: true,
+            dry_run: true,
+          });
+          expect(outcome.success).toBe(false);
+          expect(f.write).not.toHaveBeenCalled();
+          expect(f.committed).toEqual([]);
+          if (surface === "gql") {
+            const gqlError = outcome.errors![0];
+            expect(formatError(gqlError.toJSON(), gqlError)).toMatchObject({
+              message,
+              extensions: { code: "BAD_USER_INPUT", hint: TOKEN_RULE_HINT },
+            });
+            return;
+          }
+          const { error } = (
+            surface === "rest" ? outcome.result : outcome.full
+          ) as {
+            error: {
+              code: string;
+              message: string;
+              hint?: string;
+              metadata?: { hint?: string };
+            };
+          };
+          expect(error).toMatchObject({ code: "BAD_USER_INPUT", message });
+          // REST carries the hint in the error's metadata.
+          expect(error.hint ?? error.metadata?.hint).toBe(TOKEN_RULE_HINT);
+        } finally {
+          await f.close();
+        }
+      },
+    );
+  },
+);
+
 // w23-routine/071: a budget for an account the ledger lacks was added with "no new
 // bean-check errors" and never applied.
 describe.each(["rest", "gql", "mcp"])(

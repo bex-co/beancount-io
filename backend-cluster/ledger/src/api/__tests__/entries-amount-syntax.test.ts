@@ -203,19 +203,41 @@ describe("bulk entries refuse amounts that are not decimals (w3-routine/641)", (
     },
   });
 
+  // w31-routine/457: each refusal states the rule after a colon, with the
+  // rewrite first when the value spells a plain decimal another way.
+  const RULE =
+    "a number in a structured entry is digits with an optional leading `-` or `+` and an optional `.` fraction, as in 1234.56 or -12.50, with no currency, space or `_`; unlike a Beancount file, it takes no thousands separator, parentheses or arithmetic";
+
   it.each([
-    ["(12.50)", "-(12.50)", 'postings[0].units.number "(12.50)"'],
-    ["-1,234.56", "1,234.56", 'postings[0].units.number "-1,234.56"'],
-    ["12.50", "$-12.50", 'postings[1].units.number "$-12.50"'],
+    [
+      "(12.50)",
+      "-(12.50)",
+      'postings[0].units.number "(12.50)"',
+      "write it as -12.50 if the parentheses mark a negative amount, as on a bank statement, or as 12.50 if they only group it, as Beancount's syntax reads them; ",
+    ],
+    [
+      "-1,234.56",
+      "1,234.56",
+      'postings[0].units.number "-1,234.56"',
+      "write it as -1234.56; ",
+    ],
+    [
+      "12.50",
+      "$-12.50",
+      'postings[1].units.number "$-12.50"',
+      "write it as -12.50; ",
+    ],
   ])(
     "refuses posting %s / %s as bad input naming the field",
-    async (first, second, field) => {
+    async (first, second, field, rewrite) => {
       const response = await post([transaction(first, second)]);
       const body = (await response.json()) as Record<string, any>;
 
       // A plain refusal: 400, not the 500 a throwing parse became.
       expect(response.status).toBe(400);
-      expect(body.error).toBe(`entry 0: ${field} is not a decimal number`);
+      expect(body.error).toBe(
+        `entry 0: ${field} is not a decimal number: ${rewrite}${RULE}`,
+      );
       expect(reads).toEqual([]);
       expect(committed).toEqual([]);
     },
@@ -246,7 +268,7 @@ describe("bulk entries refuse amounts that are not decimals (w3-routine/641)", (
     const body = (await response.json()) as Record<string, any>;
     expect(response.status).toBe(400);
     expect(body.error).toBe(
-      'entry 0: postings[0].cost.number "abc" is not a decimal number',
+      `entry 0: postings[0].cost.number "abc" is not a decimal number: ${RULE}`,
     );
     expect(committed).toEqual([]);
   });
@@ -273,8 +295,8 @@ describe("bulk entries refuse amounts that are not decimals (w3-routine/641)", (
     const body = (await response.json()) as Record<string, any>;
 
     expect(response.status).toBe(400);
-    expect(body.error).toMatch(
-      /^entry 0: amount\.number ".+" is not a decimal number$/,
+    expect(body.error).toBe(
+      `entry 0: amount.number ${JSON.stringify(item.amount.number)} is not a decimal number: ${RULE}`,
     );
     expect(committed).toEqual([]);
   });
@@ -294,7 +316,9 @@ describe("bulk entries refuse amounts that are not decimals (w3-routine/641)", (
     ]);
     const body = (await response.json()) as Record<string, any>;
     expect(response.status).toBe(400);
-    expect(body.error).toBe('entry 0: tolerance "abc" is not a decimal number');
+    expect(body.error).toBe(
+      `entry 0: tolerance "abc" is not a decimal number: ${RULE}`,
+    );
     expect(committed).toEqual([]);
   });
 
@@ -323,7 +347,7 @@ describe("bulk entries refuse amounts that are not decimals (w3-routine/641)", (
     const body = (await response.json()) as Record<string, any>;
     expect(response.status).toBe(400);
     expect(body.error).toBe(
-      'entry 0: postings[0].totalPrice.number "abc" is not a decimal number',
+      `entry 0: postings[0].totalPrice.number "abc" is not a decimal number: ${RULE}`,
     );
     expect(committed).toEqual([]);
   });

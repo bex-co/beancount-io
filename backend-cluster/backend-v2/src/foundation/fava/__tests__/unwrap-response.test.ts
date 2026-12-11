@@ -440,6 +440,8 @@ describe("unwrapFavaResponse", () => {
     'entry 0: postings[0].units.currency "usd" is not a valid currency: write it in capitals, "USD"; a currency starts with a capital letter A–Z, ends with a capital letter or a digit 0–9, and holds only those, `\'`, `.`, `_` and `-`, as in USD or BRK.B; a futures contract puts `/` before one, as in /ESZ24',
     'entry 1: currencies[0] "US$" is not a valid currency: a currency starts with a capital letter A–Z, ends with a capital letter or a digit 0–9, and holds only those, `\'`, `.`, `_` and `-`, as in USD or BRK.B; a futures contract puts `/` before one, as in /ESZ24',
     'entry 0: date "2026/02/03" is not a valid date: a date is YYYY-MM-DD, a four-digit year, a two-digit month and a two-digit day joined by `-`, as in 2026-02-03',
+    // w31-routine/457: and a number states its rule.
+    'entry 0: values[2].number "1,000.00" is not a decimal number: write it as 1000.00; a number in a structured entry is digits with an optional leading `-` or `+` and an optional `.` fraction, as in 1234.56 or -12.50, with no currency, space or `_`; unlike a Beancount file, it takes no thousands separator, parentheses or arithmetic',
   ])(
     "points a token refusal that states its rule at that rule: %s (w31-routine/452)",
     async (error) => {
@@ -461,6 +463,8 @@ describe("unwrapFavaResponse", () => {
   it.each([
     'entry 0: meta.Note "Note" is not a valid metadata key',
     'entry 0: account "assets:Cash" is not a valid account',
+    'entry 0: tolerance "abc" is not a decimal number',
+    'entry 0: postings[0].units.number "999" has more than 28 significant digits',
   ])(
     "leaves a token refusal with no rule on the fallback: %s",
     async (error) => {
@@ -489,6 +493,26 @@ describe("unwrapFavaResponse", () => {
     // The currency and date reasons the cases above quote (w31-routine/453).
     expect(tokens).toContain("`: a currency ${CURRENCY_RULE}`");
     expect(tokens).toContain("`: a date is ${DATE_RULE}`");
+  });
+
+  it("pins the ledger service's number-refusal wording it maps (w31-routine/457)", () => {
+    const build = readFileSync(
+      path.resolve(
+        __dirname,
+        "../../../../../ledger/src/foundation/rustledger/entry-build.ts",
+      ),
+      "utf8",
+    );
+    expect(build).toContain(
+      "`is not a decimal number: ${decimalRewrite(value)}${NUMBER_RULE}`",
+    );
+    const entries = readFileSync(
+      path.resolve(__dirname, "../../../../../ledger/src/api/entries.ts"),
+      "utf8",
+    );
+    expect(entries).toContain(
+      "`entry ${idx}: ${field} ${JSON.stringify(value)} ${refusal}`",
+    );
   });
 
   it("pins the ledger service's 'already exists' wording it maps (w31-routine/008)", () => {
