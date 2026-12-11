@@ -42,6 +42,24 @@ describe("planDepth", () => {
     );
   });
 
+  it("asks again after a fresh reload replaces the rows", () => {
+    let s = initialDepthState("L");
+    s = planDepth(s, input(60, 100, ready)).state;
+    // The first refresh drops to the first page; the restore is asked once.
+    s = planDepth(s, input(60, 100, refetch)).state;
+    const first = planDepth(s, input(20, 100, ready));
+    expect(first.reloaded).toBe(true);
+    expect(first.restoreLimit).toBe(40);
+    // The restore lands: back at depth, nothing further to ask.
+    s = planDepth(first.state, input(60, 100, ready)).state;
+    // A second refresh drops to the first page again: ask again, since the
+    // earlier attempt was for rows this reload replaced.
+    s = planDepth(s, input(60, 100, refetch)).state;
+    const second = planDepth(s, input(20, 100, ready));
+    expect(second.reloaded).toBe(true);
+    expect(second.restoreLimit).toBe(40);
+  });
+
   it("clamps to the new total after a delete", () => {
     let s = initialDepthState("L");
     s = planDepth(s, input(60, 60, ready)).state;

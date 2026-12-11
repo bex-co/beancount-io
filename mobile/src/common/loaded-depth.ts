@@ -71,12 +71,19 @@ export function planDepth(prev: DepthState, input: DepthInput): DepthPlan {
   }
 
   next.depth = Math.min(Math.max(state.depth, count), Math.max(total, count));
+  // A reload replaced the rows the last restore was asked for, so that
+  // attempt no longer describes this data: clear it and ask again. Without a
+  // reload the attempt stands, so a restore that returned nothing is still
+  // not repeated in a loop.
+  if (reloaded) {
+    next.attempted = null;
+  }
   const ready = networkStatus === NetworkStatus.ready;
   if (!ready || count <= 0 || count >= next.depth) {
     return { state: next, reloaded, restoreLimit: null };
   }
   const key = `${count}->${next.depth}`;
-  if (state.attempted === key) {
+  if (next.attempted === key) {
     return { state: next, reloaded, restoreLimit: null };
   }
   next.attempted = key;
