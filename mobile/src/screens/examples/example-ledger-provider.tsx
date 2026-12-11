@@ -27,6 +27,7 @@ import {
   NO_SCOPED_FILTERS,
   type ScopedTransactionFilters,
 } from "@/screens/transactions-screen/filters/types";
+import type { ScopedSearch } from "@/screens/transactions-screen/filters/scoped-search";
 import type { StashedTransaction } from "@/screens/transaction-detail-screen/open-transaction-detail";
 import { createForegroundRefresher } from "@/common/apollo/foreground-refresh";
 import { exampleRoutes } from "./example-routes";
@@ -101,6 +102,12 @@ function GuestLedgerSession({
     transactionFilters({ ledgerId, filters: linkFilters });
     updateGuestVisit({ filters: undefined });
   }, [linkFilters, ledgerId, transactionFilters]);
+  // A tag or link chip's search, kept with this example like its filters
+  // (w23-routine/347).
+  const transactionSearch = useMemo(
+    () => makeVar<ScopedSearch | null>(null),
+    [],
+  );
   useEffect(
     () => () => {
       client.stop();
@@ -118,6 +125,7 @@ function GuestLedgerSession({
       navigate,
       requestSignIn,
       transactionFilters,
+      transactionSearch,
       selectedTransaction,
     }),
     [
@@ -125,6 +133,7 @@ function GuestLedgerSession({
       navigate,
       requestSignIn,
       transactionFilters,
+      transactionSearch,
       selectedTransaction,
     ],
   );

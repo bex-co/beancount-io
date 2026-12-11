@@ -492,6 +492,7 @@ export const zh: Translations = {
   details: "详情",
   tags: "标签",
   links: "关联",
+  showMarkedTransactions: "显示带有 {{mark}} 的交易",
   // reports tab
   reports: "报表",
   netProfit: "净利润",

@@ -69,6 +69,7 @@ import {
 import {
   transactionFiltersVar,
   transactionSearchResetVar,
+  transactionSearchVar,
 } from "./filters/var";
 
 const PAGE_SIZE = 20;
@@ -142,13 +143,19 @@ const TransactionList = () => {
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
   // Kept with its ledger, so a switch starts with an empty box (w21/114), and
   // with the latest journal link's filters, which empty it too (w21/786).
+  // Until something is typed after it, a tag or link chip's search shows
+  // (w23-routine/347).
   const searchReset = useReactiveVar(transactionSearchResetVar);
-  const [scopedSearch, setScopedSearch] = useState<ScopedSearch>({
+  const openedSearch = useReactiveVar(
+    guest?.transactionSearch ?? transactionSearchVar,
+  );
+  const [scopedSearch, setScopedSearch] = useState<ScopedSearch | null>(null);
+  const searchQuery = searchForLedger(
+    scopedSearch,
     ledgerId,
-    text: "",
-    reset: searchReset,
-  });
-  const searchQuery = searchForLedger(scopedSearch, ledgerId, searchReset);
+    searchReset,
+    openedSearch,
+  );
   const setSearchQuery = (text: string) =>
     setScopedSearch({ ledgerId, text, reset: searchReset });
 
@@ -161,6 +168,7 @@ const TransactionList = () => {
     useDebouncedValue(scopedSearch, 300),
     ledgerId,
     searchReset,
+    openedSearch,
   ).trim();
   const filter = useMemo(() => toWordsSearchFilter(search), [search]);
 

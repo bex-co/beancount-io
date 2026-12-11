@@ -4141,7 +4141,8 @@ describe("TransactionsScreen footer and load-error live font-scale remeasurement
         toWordsSearchFilter: (q: string) => q || undefined,
       },
       "./filters/scoped-search": {
-        searchForLedger: (scoped: { text: string }) => scoped.text,
+        searchForLedger: (scoped: { text: string } | null) =>
+          scoped?.text ?? "",
       },
       "./utils/merge-journal-page": {
         journalListKey: () => "list-key",
@@ -4160,6 +4161,7 @@ describe("TransactionsScreen footer and load-error live font-scale remeasurement
       "./filters/var": {
         transactionFiltersVar: () => ({}),
         transactionSearchResetVar: () => 0,
+        transactionSearchVar: () => null,
       },
     },
     "exports.TransactionList = TransactionList;",
@@ -7151,12 +7153,14 @@ const KEYED_TEXTS: [string, string[]][] = [
     "screens/referral-screen/components/invite-section.tsx",
     ["{styles.title}", "{styles.summary}"],
   ],
-  // Transaction detail: the hero's payee, note, date and badges, the error and
+  // Transaction detail: the tag and link chip (one component since
+  // w23-routine/347), the hero's payee, note, date and badges, the error and
   // plugin-copy notices, both section titles, the Details rows and the source
   // and empty states (w22/022). Its amount is AmountText.
   [
     "screens/transaction-detail-screen/transaction-detail-screen.tsx",
     [
+      "{styles.chipText}",
       "{styles.sourceSlice}",
       "{styles.stateText}",
       "{styles.stateText}",
@@ -7174,8 +7178,6 @@ const KEYED_TEXTS: [string, string[]][] = [
       "{styles.metadataLabel}",
       "{styles.metadataLabel}",
       "{styles.metadataLabel}",
-      "{styles.chipText}",
-      "{styles.chipText}",
       "{styles.metadataLine}",
     ],
   ],

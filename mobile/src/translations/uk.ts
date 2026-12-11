@@ -551,6 +551,7 @@ export const uk: Translations = {
   details: "Подробиці",
   tags: "Теги",
   links: "Посилання",
+  showMarkedTransactions: "Показати транзакції з {{mark}}",
   // reports tab
   reports: "Звіти",
   netProfit: "Чистий прибуток",

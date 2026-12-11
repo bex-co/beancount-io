@@ -539,6 +539,7 @@ export const en = {
   details: "Details",
   tags: "Tags",
   links: "Links",
+  showMarkedTransactions: "Show transactions with {{mark}}",
   // reports tab
   reports: "Reports",
   netProfit: "Net Profit",

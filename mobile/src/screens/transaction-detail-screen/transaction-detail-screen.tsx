@@ -105,6 +105,8 @@ import { HERO_AMOUNT_FIT } from "@/components/amount-text/hero-amount-fit";
 import { LEADING_TEXT_ALIGN, letterSpacing, LTR_SOURCE } from "@/common/rtl";
 import { createSingleFlight } from "@/common/single-flight";
 import { useRouteParams } from "@/common/hooks/use-route-params";
+import { setTransactionSearchForLedger } from "@/screens/transactions-screen/filters/var";
+import { exampleRoutes } from "@/screens/examples/example-routes";
 
 const getStyles = (theme: ColorTheme) =>
   StyleSheet.create({
@@ -327,6 +329,9 @@ const getStyles = (theme: ColorTheme) =>
       borderWidth: StyleSheet.hairlineWidth,
       borderColor: theme.controlBorder,
     },
+    chipPressed: {
+      opacity: 0.7,
+    },
     chipText: {
       fontSize: fontSizes.sm,
       color: theme.primary,
@@ -374,6 +379,34 @@ const getStyles = (theme: ColorTheme) =>
       justifyContent: "center",
     },
   });
+
+/**
+ * A `#tag` or `^link`, drawn in the accent colour of the screen's controls,
+ * and one of them: it lists the entries that carry it (w23-routine/347).
+ */
+const MarkChip = ({
+  mark,
+  onPress,
+}: {
+  mark: string;
+  onPress: (mark: string) => void;
+}) => {
+  const styles = useThemeStyle(getStyles);
+  const { t } = useTranslations();
+  const { fontScale } = useWindowDimensions();
+  return (
+    <Pressable
+      style={({ pressed }) => [styles.chip, pressed && styles.chipPressed]}
+      onPress={() => onPress(mark)}
+      accessibilityRole="button"
+      accessibilityLabel={t("showMarkedTransactions", { mark })}
+    >
+      <Text key={`mark-${fontScale}`} style={styles.chipText}>
+        {mark}
+      </Text>
+    </Pressable>
+  );
+};
 
 const TransactionDetailImpl = ({
   entryHash,
@@ -631,6 +664,20 @@ const TransactionDetailImpl = ({
       });
     },
     [router, originAccount, ledgerId, guest],
+  );
+
+  // A `#tag` or `^link` opens Transactions on that mark alone, the filters
+  // cleared, so the list is the entries that carry it, as a mark narrows a
+  // Fava journal (w23-routine/347). `dismissTo` pops back to the tabs rather
+  // than stacking a second set of them.
+  const handlePressMark = useCallback(
+    (mark: string) => {
+      setTransactionSearchForLedger(ledgerId, mark, guest ?? undefined);
+      router.dismissTo(
+        guest ? exampleRoutes.transactions : "/(app)/(tabs)/transactions",
+      );
+    },
+    [router, ledgerId, guest],
   );
 
   // A generated entry (flag `P`, `S`, … and no source found) is synthesized by
@@ -1031,14 +1078,11 @@ const TransactionDetailImpl = ({
                     </Text>
                     <View style={styles.chipRow}>
                       {entry.tags.map((tag) => (
-                        <View style={styles.chip} key={tag}>
-                          <Text
-                            key={`tag-${fontScale}`}
-                            style={styles.chipText}
-                          >
-                            #{tag}
-                          </Text>
-                        </View>
+                        <MarkChip
+                          key={tag}
+                          mark={`#${tag}`}
+                          onPress={handlePressMark}
+                        />
                       ))}
                     </View>
                   </View>
@@ -1068,14 +1112,11 @@ const TransactionDetailImpl = ({
                     </Text>
                     <View style={styles.chipRow}>
                       {entry.links.map((link) => (
-                        <View style={styles.chip} key={link}>
-                          <Text
-                            key={`link-${fontScale}`}
-                            style={styles.chipText}
-                          >
-                            ^{link}
-                          </Text>
-                        </View>
+                        <MarkChip
+                          key={link}
+                          mark={`^${link}`}
+                          onPress={handlePressMark}
+                        />
                       ))}
                     </View>
                   </View>

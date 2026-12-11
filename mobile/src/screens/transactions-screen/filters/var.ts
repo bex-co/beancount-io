@@ -1,14 +1,16 @@
-import { makeVar } from "@apollo/client";
+import { makeVar, type ReactiveVar } from "@apollo/client";
 import {
   renamedLedgerScope,
   rescopeLedger,
   type LedgerIdMap,
 } from "@/common/ledger-owner-rename";
 import {
+  NO_FILTERS,
   NO_SCOPED_FILTERS,
   ScopedTransactionFilters,
   TransactionFilters,
 } from "./types";
+import type { ScopedSearch } from "./scoped-search";
 
 /**
  * The transactions tab's active filters, together with the ledger they were
@@ -31,12 +33,21 @@ export const transactionFiltersVar =
   makeVar<ScopedTransactionFilters>(NO_SCOPED_FILTERS);
 
 /**
- * Back to no filters, for sign-out: the var lives in memory, keyed by ledger
- * but not by account, so the next sign-in opened Transactions narrowed by the
- * last session's filters (w21/115).
+ * A search set from outside the tab, with its ledger and the reset it came
+ * with, such as a tag or link chip's (w23-routine/347). The search box is the
+ * tab's own state, so nothing else could fill it; the tab shows this search
+ * until something is typed after it (`searchForLedger`).
+ */
+export const transactionSearchVar = makeVar<ScopedSearch | null>(null);
+
+/**
+ * Back to no filters and no search, for sign-out: the vars live in memory,
+ * keyed by ledger but not by account, so the next sign-in opened Transactions
+ * narrowed by the last session's filters (w21/115).
  */
 export function resetTransactionFilters(): void {
   transactionFiltersVar(NO_SCOPED_FILTERS);
+  transactionSearchVar(null);
 }
 
 /**
@@ -58,6 +69,30 @@ export function setTransactionFiltersForLedger(
 ): void {
   transactionFiltersVar({ ledgerId, filters });
   transactionSearchResetVar(transactionSearchResetVar() + 1);
+}
+
+/**
+ * Open the search on `text` for `ledgerId`, with the filters cleared, so the
+ * list is exactly what the search finds: a tag or link chip's `#tag` or
+ * `^link` (w23-routine/347). Whatever was typed before is dropped, as a
+ * journal link drops it (w21/786). An example passes its own vars, so a
+ * guest's search never reaches a signed-in tab.
+ */
+export function setTransactionSearchForLedger(
+  ledgerId: string,
+  text: string,
+  vars: {
+    transactionFilters: ReactiveVar<ScopedTransactionFilters>;
+    transactionSearch: ReactiveVar<ScopedSearch | null>;
+  } = {
+    transactionFilters: transactionFiltersVar,
+    transactionSearch: transactionSearchVar,
+  },
+): void {
+  vars.transactionFilters({ ledgerId, filters: NO_FILTERS });
+  const reset = transactionSearchResetVar() + 1;
+  vars.transactionSearch({ ledgerId, text, reset });
+  transactionSearchResetVar(reset);
 }
 
 /**

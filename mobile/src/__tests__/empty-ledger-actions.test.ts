@@ -218,7 +218,11 @@ function load(relative: string): any {
         };
       if (id === "@/common/vars") return { ledgerVar };
       if (id === "./filters/var") {
-        return { transactionFiltersVar, transactionSearchResetVar: () => 0 };
+        return {
+          transactionFiltersVar,
+          transactionSearchResetVar: () => 0,
+          transactionSearchVar: () => null,
+        };
       }
       if (id === "@/common/guest/guest-context")
         return { useGuest: () => guest };

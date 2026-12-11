@@ -552,6 +552,7 @@ export const ru: Translations = {
   details: "Подробности",
   tags: "Теги",
   links: "Ссылки",
+  showMarkedTransactions: "Показать транзакции с {{mark}}",
   // reports tab
   reports: "Отчёты",
   netProfit: "Чистая прибыль",

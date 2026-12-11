@@ -547,6 +547,7 @@ export const bg: Translations = {
   details: "Подробности",
   tags: "Етикети",
   links: "Връзки",
+  showMarkedTransactions: "Показване на транзакциите с {{mark}}",
   // reports tab
   reports: "Справки",
   netProfit: "Нетна печалба",

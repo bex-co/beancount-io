@@ -555,6 +555,7 @@ export const sk: Translations = {
   details: "Podrobnosti",
   tags: "Značky",
   links: "Odkazy",
+  showMarkedTransactions: "Zobraziť transakcie s {{mark}}",
   // reports tab
   reports: "Prehľady",
   netProfit: "Čistý zisk",

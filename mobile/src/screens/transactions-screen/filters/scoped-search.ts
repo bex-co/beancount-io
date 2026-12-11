@@ -14,13 +14,22 @@ export type ScopedSearch = {
 /**
  * The search for `ledgerId`: its own text, or none after a switch, or after
  * a journal link replaced the filters (`reset`, w21/786).
+ *
+ * `typed` is what was typed in the box, `null` until something is. `opened`
+ * is a search set from outside the tab, such as a tag or link chip's
+ * (w23-routine/347): it shows on its own ledger from the reset it came with
+ * until something is typed after it.
  */
 export function searchForLedger(
-  search: ScopedSearch,
+  typed: ScopedSearch | null,
   ledgerId: string,
   reset = 0,
+  opened: ScopedSearch | null = null,
 ): string {
-  return search.ledgerId === ledgerId && (search.reset ?? 0) === reset
-    ? search.text
-    : "";
+  const current = (search: ScopedSearch | null): search is ScopedSearch =>
+    search !== null &&
+    search.ledgerId === ledgerId &&
+    (search.reset ?? 0) === reset;
+  if (current(typed)) return typed.text;
+  return current(opened) ? opened.text : "";
 }

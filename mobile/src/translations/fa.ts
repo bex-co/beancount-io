@@ -539,6 +539,7 @@ export const fa: Translations = {
   details: "جزئیات",
   tags: "برچسب‌ها",
   links: "پیوندها",
+  showMarkedTransactions: "نمایش تراکنش‌های دارای {{mark}}",
   // reports tab
   reports: "گزارش‌ها",
   netProfit: "سود خالص",

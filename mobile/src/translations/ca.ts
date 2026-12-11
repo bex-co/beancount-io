@@ -561,6 +561,7 @@ export const ca: Translations = {
   details: "Detalls",
   tags: "Etiquetes",
   links: "Enllaços",
+  showMarkedTransactions: "Mostra les transaccions amb {{mark}}",
   // reports tab
   reports: "Informes",
   netProfit: "Benefici net",

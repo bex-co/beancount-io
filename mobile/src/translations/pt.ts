@@ -557,6 +557,7 @@ export const pt: Translations = {
   details: "Detalhes",
   tags: "Tags",
   links: "Links",
+  showMarkedTransactions: "Mostrar transações com {{mark}}",
   // reports tab
   reports: "Relatórios",
   netProfit: "Lucro líquido",

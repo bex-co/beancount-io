@@ -563,6 +563,7 @@ export const de: Translations = {
   details: "Details",
   tags: "Tags",
   links: "Links",
+  showMarkedTransactions: "Transaktionen mit {{mark}} anzeigen",
   // reports tab
   reports: "Berichte",
   netProfit: "Gewinn",
