@@ -30,22 +30,49 @@ export function toCalendarDate(
 }
 
 /**
+ * The form a refused date breaks, stated after the refusal's colon: no input
+ * schema carries a date pattern, so the refusal is where a caller learns it
+ * (w31-routine/453).
+ */
+const DATE_RULE =
+  "a date is YYYY-MM-DD, a calendar day with a four-digit year and a two-digit month and day, as in 2026-02-03";
+
+/** A date as Beancount's lexer also reads one, with `/` or a one-digit month or day. */
+const OTHER_SPELLING = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/;
+
+/** `value` as `YYYY-MM-DD` when it spells a calendar day another way. */
+function dashedSpelling(value: string): string | undefined {
+  const match = OTHER_SPELLING.exec(value);
+  if (!match) return undefined;
+  const [year, month, day] = match.slice(1).map(Number);
+  if (!toCalendarDate(year, month, day)) return undefined;
+  return `${match[1]}-${match[2].padStart(2, "0")}-${match[3].padStart(2, "0")}`;
+}
+
+/**
  * A directive's date as a `Date`, or a refusal the caller can act on.
  *
  * A directive date arrives as a bare string. `new Date("2026-13-45")` is an
  * Invalid Date, and the file router's `toISOString()` on it throws a
  * `RangeError` — which every surface reported as a server fault for what is a
- * typo in the request (w5/033).
+ * typo in the request (w5/033). The refusal states the form after its colon,
+ * and the rewrite when `value` spells a calendar day another way.
  */
-export function parseDirectiveDate(value: string, label = "date"): Date {
+export function parseDirectiveDate(
+  value: string,
+  label = "date",
+  hint?: string,
+): Date {
   const match = ISO_DATE.exec(value);
   if (match) {
     const [year, month, day] = match.slice(1).map(Number);
     const date = toCalendarDate(year, month, day);
     if (date) return date;
   }
+  const dashed = dashedSpelling(value);
   throw new BadUserInputError(
-    `${label} "${echoValue(value)}" is not a calendar date; use YYYY-MM-DD`,
+    `${label} "${echoValue(value)}" is not a calendar date: ${dashed ? `write it as ${dashed}; ` : ""}${DATE_RULE}`,
     "date",
+    hint,
   );
 }

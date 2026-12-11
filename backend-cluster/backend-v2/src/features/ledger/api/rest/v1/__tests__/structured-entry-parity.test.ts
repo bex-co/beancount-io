@@ -1134,6 +1134,108 @@ describe.each(["rest", "gql", "mcp"])(
   },
 );
 
+// w31-routine/453: a currency and a date refusal stated no rule, and MCP's
+// hint sent the caller to `tools/list`, whose schemas hold none. The ledger
+// now states the currency rule; the service, which refuses a date before the
+// ledger sees one, states the date's form. Each surface relays the rule with
+// the hint that points at it.
+describe.each(["rest", "gql", "mcp"])(
+  "a currency or a date refused with its rule via %s",
+  (surface) => {
+    const currencyRefusal =
+      'entry 0: postings[0].units.currency "usd" is not a valid currency: write it in capitals, "USD"; a currency starts with a capital letter A–Z, ends with a capital letter or a digit 0–9, and holds only those, `\'`, `.`, `_` and `-`, as in USD or BRK.B; a futures contract puts `/` before one, as in /ESZ24';
+    const DATE_RULE =
+      "a date is YYYY-MM-DD, a calendar day with a four-digit year and a two-digit month and day, as in 2026-02-03";
+    const lunch = (entry: {
+      date?: string;
+      currency?: string;
+      costDate?: string;
+    }): LedgerEntryInput[] => [
+      {
+        type: "transaction",
+        entry: {
+          date: entry.date ?? date,
+          flag: "*",
+          narration: "Lunch",
+          postings: [
+            {
+              account: "Assets:Cash",
+              units: { number: "1", currency: entry.currency ?? "USD" },
+              ...(entry.costDate && {
+                cost: { number: "1", currency: "USD", date: entry.costDate },
+              }),
+            },
+            { account: "Expenses:Food" },
+          ],
+        },
+      },
+    ];
+
+    const refusedWith = async (
+      batch: LedgerEntryInput[],
+      message: string,
+      ledgerRefusal: string | null,
+    ) => {
+      const f = await fixture();
+      f.state.tokenRefusal = ledgerRefusal;
+      try {
+        const outcome = await f.call(surface, batch);
+        expect(outcome.success).toBe(false);
+        expect(f.committed).toEqual([]);
+        // The service refuses a date before the ledger is asked.
+        if (ledgerRefusal === null) expect(f.write).not.toHaveBeenCalled();
+        if (surface === "gql") {
+          const gqlError = outcome.errors![0];
+          expect(formatError(gqlError.toJSON(), gqlError)).toMatchObject({
+            message,
+            extensions: { code: "BAD_USER_INPUT", hint: TOKEN_RULE_HINT },
+          });
+          return;
+        }
+        const { error } = (
+          surface === "rest" ? outcome.result : outcome.full
+        ) as {
+          error: {
+            code: string;
+            message: string;
+            hint?: string;
+            metadata?: { hint?: string };
+          };
+        };
+        expect(error).toMatchObject({ code: "BAD_USER_INPUT", message });
+        // REST carries the hint in the error's metadata.
+        expect(error.hint ?? error.metadata?.hint).toBe(TOKEN_RULE_HINT);
+      } finally {
+        await f.close();
+      }
+    };
+
+    it("relays the ledger's currency rule with a hint to it", async () => {
+      await refusedWith(
+        lunch({ currency: "usd" }),
+        currencyRefusal,
+        currencyRefusal,
+      );
+    });
+
+    it.each([
+      ["2026/02/03", "write it as 2026-02-03; "],
+      ["2026-2-30", ""],
+    ])("states the form a date %j breaks, with that hint", async (bad, fix) => {
+      await refusedWith(
+        lunch({ date: bad }),
+        `entry 0: date "${bad}" is not a calendar date: ${fix}${DATE_RULE}`,
+        null,
+      );
+      await refusedWith(
+        lunch({ costDate: bad }),
+        `entry 0: postings[0].cost.date "${bad}" is not a calendar date: ${fix}${DATE_RULE}`,
+        null,
+      );
+    });
+  },
+);
+
 // w23-routine/071: a budget for an account the ledger lacks was added with "no new
 // bean-check errors" and never applied.
 describe.each(["rest", "gql", "mcp"])(

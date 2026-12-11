@@ -93,10 +93,29 @@ const TAG_RULE = "one or more of A–Z, a–z, 0–9, `-`, `_`, `/` and `.`";
 const FLAG_RULE =
   "one character: `*` (cleared), `!` (pending), `&`, `#`, `?`, `%` or a capital letter A–Z";
 const SIGIL = { tag: "#", link: "^" } as const;
+/**
+ * The currency and date rules, in words, for the same reason (w31-routine/453).
+ * A currency is stock 3.2.3's lexer's, except that a futures contract's `/`
+ * must be followed by a letter here (w31-routine/250). A date is the one
+ * spelling a structured entry writes, though stock's lexer also reads
+ * `2026/02/03` and `2026-2-3`.
+ */
+const CURRENCY_RULE =
+  "starts with a capital letter A–Z, ends with a capital letter or a digit 0–9, and holds only those, `'`, `.`, `_` and `-`, as in USD or BRK.B; a futures contract puts `/` before one, as in /ESZ24";
+const DATE_RULE =
+  "YYYY-MM-DD, a four-digit year, a two-digit month and a two-digit day joined by `-`, as in 2026-02-03";
+const PRINTABLE_ASCII = /^[\x20-\x7e]+$/;
 
 /** What a refusal of `value` as a `kind` adds to say why, if anything. */
 function refusalReason(kind: TokenKind, value: unknown): string {
   if (typeof value !== "string") return "";
+  if (kind === "currency") {
+    const capitals = value.toUpperCase();
+    return PRINTABLE_ASCII.test(value) && isToken(kind, capitals)
+      ? `: write it in capitals, ${JSON.stringify(capitals)}; a currency ${CURRENCY_RULE}`
+      : `: a currency ${CURRENCY_RULE}`;
+  }
+  if (kind === "date") return `: a date is ${DATE_RULE}`;
   if (kind === "tag" || kind === "link") {
     const sigil = SIGIL[kind];
     return value.startsWith(sigil)

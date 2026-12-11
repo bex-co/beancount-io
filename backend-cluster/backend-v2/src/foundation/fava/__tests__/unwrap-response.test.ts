@@ -436,6 +436,10 @@ describe("unwrapFavaResponse", () => {
     'entry 0: flag "pending" is not a valid transaction flag: a transaction flag is `txn` (read as `*`) or one character: `*` (cleared), `!` (pending), `&`, `#`, `?`, `%` or a capital letter A–Z',
     'entry 1: postings[0].flag "!!" is not a valid flag: a posting flag is one character: `*` (cleared), `!` (pending), `&`, `#`, `?`, `%` or a capital letter A–Z',
     'entry 0: meta.filename "filename" is not a valid metadata key: it is reserved by the parser, which sets it to where the entry is written; use another key',
+    // w31-routine/453: a currency and a date state theirs too.
+    'entry 0: postings[0].units.currency "usd" is not a valid currency: write it in capitals, "USD"; a currency starts with a capital letter A–Z, ends with a capital letter or a digit 0–9, and holds only those, `\'`, `.`, `_` and `-`, as in USD or BRK.B; a futures contract puts `/` before one, as in /ESZ24',
+    'entry 1: currencies[0] "US$" is not a valid currency: a currency starts with a capital letter A–Z, ends with a capital letter or a digit 0–9, and holds only those, `\'`, `.`, `_` and `-`, as in USD or BRK.B; a futures contract puts `/` before one, as in /ESZ24',
+    'entry 0: date "2026/02/03" is not a valid date: a date is YYYY-MM-DD, a four-digit year, a two-digit month and a two-digit day joined by `-`, as in 2026-02-03',
   ])(
     "points a token refusal that states its rule at that rule: %s (w31-routine/452)",
     async (error) => {
@@ -455,7 +459,7 @@ describe("unwrapFavaResponse", () => {
   );
 
   it.each([
-    'entry 0: postings[0].units.currency "usd" is not a valid currency',
+    'entry 0: meta.Note "Note" is not a valid metadata key',
     'entry 0: account "assets:Cash" is not a valid account',
   ])(
     "leaves a token refusal with no rule on the fallback: %s",
@@ -482,6 +486,9 @@ describe("unwrapFavaResponse", () => {
     expect(tokens).toContain(
       "`entry ${idx}: ${field} ${JSON.stringify(value)} is not a valid ${kind}${refusalReason(kind, value)}`",
     );
+    // The currency and date reasons the cases above quote (w31-routine/453).
+    expect(tokens).toContain("`: a currency ${CURRENCY_RULE}`");
+    expect(tokens).toContain("`: a date is ${DATE_RULE}`");
   });
 
   it("pins the ledger service's 'already exists' wording it maps (w31-routine/008)", () => {

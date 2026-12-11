@@ -16,6 +16,7 @@ import {
   Close,
   Pad,
   type BcioOptionsPublic,
+  TOKEN_RULE_HINT,
   unwrapFavaResponse,
 } from "@/foundation/fava";
 import { logger } from "@/shared/logger";
@@ -706,6 +707,7 @@ class FavaLedgerEntryWriter implements ILedgerEntryWriter {
           parseDirectiveDate(
             posting.cost.date,
             `entry ${index}: postings[${postingIndex}].cost.date`,
+            TOKEN_RULE_HINT,
           );
         }
         // A total price is still a price: it needs units, and it excludes
@@ -751,9 +753,15 @@ class FavaLedgerEntryWriter implements ILedgerEntryWriter {
       }
     });
     // Refused before any file is read, and whether or not the ledger routes
-    // by date — the router throws on a date that is not on the calendar.
+    // by date — the router throws on a date that is not on the calendar. The
+    // refusal states the form, as the ledger's token refusals state theirs,
+    // so it carries their hint (w31-routine/453).
     const dates = inputs.map((input, index) =>
-      parseDirectiveDate(input.entry.date, `entry ${index}: date`),
+      parseDirectiveDate(
+        input.entry.date,
+        `entry ${index}: date`,
+        TOKEN_RULE_HINT,
+      ),
     );
     const favaApiClient = await this.favaClientFactory.getPublicApiClient(
       ledgerId,

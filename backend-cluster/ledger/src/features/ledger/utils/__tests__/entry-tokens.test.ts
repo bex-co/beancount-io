@@ -396,6 +396,90 @@ describe("assertEntryTokens", () => {
     },
   );
 
+  // w31-routine/453: a currency or a date refusal stated no rule either, and
+  // no schema carries one, so each states its rule after a colon too, and a
+  // currency that only lacks capitals is named with them.
+  const CURRENCY_RULE =
+    "starts with a capital letter A–Z, ends with a capital letter or a digit 0–9, and holds only those, `'`, `.`, `_` and `-`, as in USD or BRK.B; a futures contract puts `/` before one, as in /ESZ24";
+  const DATE_RULE =
+    "YYYY-MM-DD, a four-digit year, a two-digit month and a two-digit day joined by `-`, as in 2026-02-03";
+  it.each([
+    ["usd", "USD"],
+    ["Eur", "EUR"],
+    ["brk.b", "BRK.B"],
+    ["/esz24", "/ESZ24"],
+  ])("names the capitals a refused currency %p lacks", (currency, capitals) => {
+    expect(() =>
+      assertEntryTokens([
+        txn({
+          postings: [
+            { account: "Assets:Cash", units: { number: "1", currency } },
+          ],
+        }),
+      ]),
+    ).toThrow(
+      new BadUserInputError(
+        `entry 0: postings[0].units.currency ${JSON.stringify(currency)} is not a valid currency: write it in capitals, "${capitals}"; a currency ${CURRENCY_RULE}`,
+        "postings[0].units.currency",
+      ),
+    );
+  });
+
+  it.each(["US$", "$", "€", "1USD", "USD-", "US D", "/6E", "/", "us d", "ß"])(
+    "states the rule a refused currency %p breaks",
+    (currency) => {
+      expect(() =>
+        assertEntryTokens([
+          {
+            type: "open",
+            item: {
+              date: "2026-01-01",
+              account: "Assets:Cash",
+              currencies: [currency],
+            },
+          },
+        ]),
+      ).toThrow(
+        new BadUserInputError(
+          `entry 0: currencies[0] ${JSON.stringify(currency)} is not a valid currency: a currency ${CURRENCY_RULE}`,
+          "currencies[0]",
+        ),
+      );
+    },
+  );
+
+  it.each([
+    "2026-2-30",
+    "2026/02/03",
+    "26-02-03",
+    "20260203",
+    "2026-02-03T00:00:00Z",
+    "",
+  ])("states the form a refused date %p breaks", (date) => {
+    expect(() =>
+      assertEntryTokens([
+        { type: "close", item: { date, account: "Assets:Cash" } },
+      ]),
+    ).toThrow(
+      new BadUserInputError(
+        `entry 0: date ${JSON.stringify(date)} is not a valid date: a date is ${DATE_RULE}`,
+        "date",
+      ),
+    );
+  });
+
+  // Every currency the rule describes is one the writer takes.
+  it.each(["V", "USD", "BRK.B", "A'B", "A_1", "A-2", "X9", "/ESZ24", "/E"])(
+    "accepts currency %p, as the rule names it",
+    (currency) => {
+      expect(() =>
+        assertEntryTokens([
+          { type: "commodity", item: { date: "2026-02-03", currency } },
+        ]),
+      ).not.toThrow();
+    },
+  );
+
   // w21/650 refused `%`, which rustledger read as a comment; the parse now
   // hands the engine a stand-in and reads `%` back (w31-routine/192).
   it("accepts a % posting or transaction flag, as Beancount does", () => {

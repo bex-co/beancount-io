@@ -88,10 +88,11 @@ function undashedEntryDateRefusal(match: RegExpExecArray): BadUserInputError {
 
 /**
  * The ledger service's refusal of a structured entry's tag, link, flag,
- * account or metadata key that states the rule the value breaks after a
- * colon (its `assertEntryTokens`), pinned by this package's tests, such as
- * `entry 0: tags[0] "#trip" is not a valid tag: drop the leading #, …`. A
- * refusal that states no rule (a currency, a date) keeps the fallback.
+ * currency, date, account or metadata key that states the rule the value
+ * breaks after a colon (its `assertEntryTokens`), pinned by this package's
+ * tests, such as `entry 0: tags[0] "#trip" is not a valid tag: drop the
+ * leading #, …`. A refusal that states no rule (an account the lexer cannot
+ * read, a metadata key) keeps the fallback.
  */
 const LEDGER_TOKEN_RULE =
   /^entry \d+: \S+ (?:"(?:[^"\\]|\\.)*"|\S+) is not a valid [a-z]+(?: [a-z]+)?: \S/;
@@ -101,6 +102,8 @@ const LEDGER_TOKEN_RULE =
  * for these fields, to spare the MCP listing's bytes (w23-routine/033), so
  * MCP's fallback, which sends the caller to `tools/list`, pointed at nothing
  * that held the rule; REST and GraphQL said nothing at all (w31-routine/452).
+ * The entry service's own refusal of a date, which it raises before the
+ * ledger sees one, states the form and carries it too (w31-routine/453).
  */
 export const TOKEN_RULE_HINT =
   "The message states, after its colon, the rule the named value breaks. Rewrite that value to follow it and send the entries again; the input schema does not spell these rules out.";
