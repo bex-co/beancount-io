@@ -158,6 +158,7 @@ const CURRENT_OPERATIONS = [
   "ParseFile",
   "ParseReceipt",
   "ParseReceiptWithCurrency",
+  "PlanDuplicateBilling",
   "PlanScreen",
   "PlanSheet",
   "PlanStoreStatus",
