@@ -992,6 +992,23 @@ def directory_root_hint(directory: Path) -> tuple[Path, str]:
     return roots[0], among
 
 
+def nearby_ledgers(folder: Path) -> list[Path]:
+    """The root ledgers a new file in `folder` could join, found as bea's hints find them (w1/585).
+
+    The folder's own roots (`folder_roots`) and those of the nearest folder
+    above that holds a ledger (`ledger_above`: three up, stopping at `.git`).
+    `main.bean` discovery finds no ledger in a year folder or beside a root
+    with its own name, so `init`, `example -o` and stdin `format -o` wrote
+    into an include glob there with exit 0. Absolute paths; never raises.
+    """
+    folder = Path(os.path.abspath(folder))
+    try:
+        found = [result for result in (folder_roots(folder), ledger_above(folder)) if result is not None]
+    except OSError:
+        return []
+    return [root for result in found for root in result.roots]
+
+
 def _nearby_ledger_directories(folder: Path) -> list[Path]:
     """The write-side search area: the folder, three above it, and each one's immediate children."""
     directories: list[Path] = []
@@ -1129,6 +1146,24 @@ def refuse_include_claim(destination: Path, ledger: Path) -> None:
     transaction on the next load, with `check` still passing (w5/072).
     """
     _refuse_include_claim(destination, _output_ledger_members(ledger))
+
+
+def refuse_nearby_include_claim(destination: Path, selected: Sequence[Path] = ()) -> None:
+    """Refuse a destination the books around it would include, besides the `selected` ledgers (w1/585).
+
+    Only the include rule applies to those books: the command does not read
+    them, so its own rules decide whether a file may be replaced, but a file
+    their include claims would load into them on the next read.
+    """
+    known = {_file_key(path) for path in selected}
+    for ledger in nearby_ledgers(Path(os.path.abspath(destination)).parent):
+        if _file_key(ledger) not in known:
+            refuse_include_claim(destination, ledger)
+
+
+def include_claim(destination: Path, ledger: Path) -> tuple[str, Path] | None:
+    """The include, as written, and the file holding it, that would load a new `destination` into the ledger."""
+    return _include_claim(destination, _output_ledger_members(ledger))
 
 
 def _refuse_include_claim(destination: Path, members: Sequence[Path]) -> None:

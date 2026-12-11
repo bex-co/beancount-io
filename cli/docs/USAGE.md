@@ -229,8 +229,24 @@ destination is refused with exit **2**, before anything is written, when it
 
 When the input is an included file, the guard also checks nearby ledgers
 that include it: `format txns/2026.bean -o txns/backup.bean` cannot add a
-copy to a root's `include "txns/*.bean"`. Formatting stdin checks the working
-ledger selected by `--file`, `BEA_FILE`, or the usual `main.bean` discovery.
+copy to a root's `include "txns/*.bean"`. Formatting stdin, `example -o`,
+`treeify -o` and `ingest extract -o` check the working ledger selected by
+`--file`, `BEA_FILE`, or the usual `main.bean` discovery, and also the books
+around the destination, found as the hints find them: the destination
+folder's root (its `main.bean`, its ledger files no other file there
+includes, or the ledger nearby that includes them) and the root of the
+nearest folder above that holds a ledger, searching three folders up and
+stopping at one that holds `.git`. So the include guard holds when no ledger
+is selected: from a year folder (`2026/`) or beside a root with its own name
+(`household.beancount` with `include "2026/*.bean"`), `example -o
+2026/sample.bean` is refused like the same command with `--file`.
+
+`bea init` follows the include rule for the ledger it creates, with exit
+**4** (a conflict) instead of 2: a new ledger file that the working ledger or
+the books around it (found the same way) would include is refused before
+anything is created, naming the path, the include and the file that holds
+it, with `bea init --existing ROOT` as the way to set up those books instead.
+This holds for a directory or file target and for `--file`.
 
 bea reads the include lines of an encrypted ledger member (`.gpg`, or an
 armored `.asc`) from its plaintext, decrypted in memory as described below, so
@@ -615,7 +631,15 @@ open on the server's UTC date, which in the evening across the Americas is
 already tomorrow.
 
 These are alternative ways to create a new ledger. `init` never overwrites an
-existing file. Pass a directory (creates `main.bean`) or a `.bean`/`.beancount`
+existing file, and never adds a ledger to existing books: a new file one of
+their `include` patterns would load exits **4** (see [Output
+destinations](#output-destinations)), and so does a `main.bean` or
+`main.beancount` that cwd discovery would read in place of a root already in
+that folder (`main.beancount`, a root with its own name such as
+`household.beancount`, or the ledger nearby that includes the folder's
+files). Both refusals name the root and `bea init --existing ROOT`. A folder
+that holds no ledger file, such as the books' `documents/`, is not refused.
+Pass a directory (creates `main.bean`) or a `.bean`/`.beancount`
 path. An existing directory is a directory target even when its name ends in
 `.bean` or `.beancount`. The global `--file` can also name the new file, but use
 either that argument or `--file`, not both. To backfill before the chosen date, edit the

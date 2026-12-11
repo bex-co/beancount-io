@@ -613,9 +613,13 @@ def treeify(ctx: typer.Context) -> None:
         destination = expand_path(Path(parsed.output), "--output")
         if destination == Path("-"):
             destination = destination.absolute()  # A literal './-', not the stdout sentinel.
+        ledgers = _ledgers()
         output.guard_output_destination(
-            destination, _ledgers(), refuse_existing_ledger_file=True, force=_FORCE in args[:stop]
+            destination, ledgers, refuse_existing_ledger_file=True, force=_FORCE in args[:stop]
         )
+        # Treeify runs happily without a ledger, so the books around the
+        # destination are checked too: a year folder found none (w1/585).
+        output.refuse_nearby_include_claim(destination, ledgers)
         if parsed.input is not None:
             output.refuse_input_alias(destination, expand_path(Path(parsed.input), "treeify input"))
         output.check_output_destination(destination)

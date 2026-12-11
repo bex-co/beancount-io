@@ -95,8 +95,11 @@ def _forward(operation: str, ctx: typer.Context, config: Path | None) -> None:
         # `identify` writes nothing at all.
         destination = output.forwarded_option(list(ctx.args), "-o", "--output", flags=_EXTRACT_FLAGS)
         if destination is not None and destination != "-":
-            output.guard_forwarded_output(list(ctx.args), _extract_ledgers(ctx), flags=_EXTRACT_FLAGS)
+            ledgers = _extract_ledgers(ctx)
+            output.guard_forwarded_output(list(ctx.args), ledgers, flags=_EXTRACT_FLAGS)
             path = expand_path(Path(destination), "--output").absolute()
+            # The books around the destination, which no ledger option names (w1/585).
+            output.refuse_nearby_include_claim(path, ledgers)
             output.check_output_destination(path)
             output.require_writable_destination(path)
     script = _ingest_script(config)

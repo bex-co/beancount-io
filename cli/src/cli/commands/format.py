@@ -107,11 +107,15 @@ def format_beans(
         )
         if output_file is not None:
             try:
-                ledger = ctx.entry_file()
+                selected = [ctx.entry_file()]
             except UsageError:
-                ledger = None
-            if ledger is not None:
+                selected = []
+            for ledger in selected:
                 output.refuse_ledger_alias(output_file, ledger)
+            if str(output_file) not in output.STDOUT_PATHS:
+                # The books around a file, which `main.bean` discovery does
+                # not find from a year folder (w1/585).
+                output.refuse_nearby_include_claim(output_file, selected)
         _render(None, alignment, output_file)
         if ctx.json_output and output_file is not None:
             output.emit(_wrote(0, output_file), target={"stdin": STDIN})

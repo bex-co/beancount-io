@@ -33,7 +33,7 @@ from cli.agent_guidance import (
 )
 from cli.amounts import parse_decimal_number, ungrouped
 from cli.completion import fixed_values
-from cli.errors import AuthError, ConflictError, UsageError
+from cli.errors import AuthError, BeaError, ConflictError, UsageError
 from cli.paths import expand_path
 from cli.utils import inert_text, on_read_only_file_system, parse_date, read_only_refusal, shell_path
 
@@ -442,6 +442,59 @@ def _in_working_directory(file: Path) -> bool:
         return False
 
 
+def _refuse_joining_ledger(file: Path) -> None:
+    """Refuse a new ledger file an existing ledger's `include` would load (w1/585).
+
+    `bea init 2026` beside a `main.bean` that includes `2026/*.bean` wrote
+    `2026/main.bean` into the books, exit 0, and the next check failed on a
+    duplicate `open`. The ledgers are the working one, when it is not the
+    target, and those `output.nearby_ledgers` finds around the target.
+    """
+    ctx = context.current()
+    ledgers = output.nearby_ledgers(file.parent)
+    if ctx.file is None:
+        try:
+            ledgers.insert(0, ctx.entry_file())
+        except BeaError:
+            pass
+    for ledger in ledgers:
+        claim = output.include_claim(file, ledger)
+        if claim is not None:
+            include, member = claim
+            raise ConflictError(
+                f'Init would create {file}, which would become part of an existing ledger: include "{include}" '
+                f"in {member} matches that path. Choose a path outside its includes, or set up that ledger for "
+                f"bea and coding agents without changing it: bea init --existing {shell_path(str(ledger))}. "
+                "Nothing was created."
+            )
+
+
+def _refuse_shadowed_root(file: Path) -> None:
+    """Refuse a new `main.bean` or `main.beancount` beside a root ledger with another name (w1/585).
+
+    Cwd discovery reads the default name first, so `bea init .` beside
+    `household.beancount` left every bare command in that folder reading the
+    new empty ledger. The folder's roots are those `output.folder_roots`
+    names: its ledger files that no other includes, or the ledger nearby that
+    includes them. A folder that holds no ledger file is not refused.
+    """
+    found = output.folder_roots(file.parent)
+    if found is None:
+        return
+    root = found.roots[0]
+    if found.where == "including":
+        holds = f"The ledger files in {file.parent} are part of the ledger whose root is {root}"
+    elif found.roots[1:]:
+        holds = f"Already exists: {output.listed_roots(found.roots, whole=True)}, the root ledgers in {file.parent}"
+    else:
+        holds = f"Already exists: {root}, the root ledger in {file.parent}"
+    raise ConflictError(
+        f"{holds}. Init would create {file} and cwd discovery there would read it instead — choose a new "
+        "path; init never shadows an existing root ledger. To set up that ledger for bea and coding agents "
+        f"without changing it: bea init --existing {shell_path(str(root))}"
+    )
+
+
 def _folds_case(directory: Path) -> bool:
     """Whether names in this existing directory differ only by case and still name one file.
 
@@ -742,7 +795,8 @@ def init(
             )
         # Refuse shadowing a sibling default root ledger (cwd discovery prefers main.bean).
         default_names = {name.name for name in DEFAULT_ENTRY_FILE_FALLBACKS}
-        if file.name in default_names or (file.name.casefold() in default_names and _folds_case(file.parent)):
+        discovered = file.name in default_names or (file.name.casefold() in default_names and _folds_case(file.parent))
+        if discovered:
             for sibling_name in DEFAULT_ENTRY_FILE_FALLBACKS:
                 sibling = file.with_name(sibling_name.name)
                 if sibling == file:
@@ -753,6 +807,9 @@ def init(
                         f"would prefer main.bean over main.beancount — choose a new path; init never "
                         f"shadows an existing root ledger."
                     )
+        _refuse_joining_ledger(file)
+        if discovered:
+            _refuse_shadowed_root(file)
     except OSError:
         # Unstatable (an ancestor without search permission, a symlink
         # loop, an overlong or illegal name): nothing here can be checked,

@@ -20,6 +20,7 @@ from cli.output import (
     forwarded_option,
     note,
     refuse_include_claim,
+    refuse_nearby_include_claim,
     replay,
     require_writable_destination,
     utf8_stdout,
@@ -156,14 +157,18 @@ def example(ctx: typer.Context) -> None:
         )
     if output is not None:
         # No ledger is read here, so `--force` may replace any file — but a
-        # path the working ledger's includes would claim merges a generated
-        # history into the books, forced or not.
+        # path the working ledger's includes, or for a file those of the
+        # books around it, would claim merges a generated history into them,
+        # forced or not (w1/585).
         try:
-            ledger = context.current().entry_file()
+            selected = [context.current().entry_file()]
         except UsageError:
-            ledger = None
-        if ledger is not None:
-            refuse_include_claim(expand_path(output, "--output"), ledger)
+            selected = []
+        claimed = expand_path(output, "--output")
+        for ledger in selected:
+            refuse_include_claim(claimed, ledger)
+        if str(output) not in STDOUT_PATHS:
+            refuse_nearby_include_claim(claimed, selected)
     _check_date_order(forwarded)
     destination: Path | None = None
     if output is not None and str(output) not in STDOUT_PATHS:
