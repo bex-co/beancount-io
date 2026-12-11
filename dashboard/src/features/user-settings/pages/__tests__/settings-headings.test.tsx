@@ -240,7 +240,12 @@ describe("Settings page heading outline", () => {
       await waitFor(() => expect(trigger).toHaveFocus());
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
       expectPageHeading(title);
-      expect(requests.map(({ name }) => name)).toEqual(["GetCurrentUser"]);
+      // Opening the dialog reads who bills the plan (ADR 001 D10); nothing
+      // else was sent, so nothing was deleted.
+      expect(requests.map(({ name }) => name)).toEqual([
+        "GetCurrentUser",
+        "GetBillingStatus",
+      ]);
     },
   );
 

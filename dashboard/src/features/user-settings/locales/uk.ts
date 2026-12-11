@@ -175,6 +175,17 @@ const ukUserSettings: Record<string, TranslationEntry> = {
     message: "Видалити обліковий запис",
     description: "Button or menu item to delete user account",
   },
+  "userSettings.deleteAccountAppStoreTitle": {
+    message: "Підписка App Store і далі оплачується",
+    description:
+      "Heading of the delete account dialog's warning for a subscriber whose plan the App Store bills; Apple keeps charging after the account is deleted",
+  },
+  "userSettings.deleteAccountAppStoreMessage": {
+    message:
+      "Видалення облікового запису її не скасовує. Apple і далі стягуватиме оплату, доки ви не скасуєте підписку.",
+    description:
+      "Body of the delete account dialog's App Store warning, followed by where the subscription is managed",
+  },
   "userSettings.deleteAccountConfirmMessage": {
     message:
       'Для підтвердження введіть ваше ім\'я користувача "{username}" нижче:',

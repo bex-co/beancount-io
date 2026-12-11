@@ -177,6 +177,17 @@ const esUserSettings: Record<string, TranslationEntry> = {
     message: "Eliminar cuenta",
     description: "Button or menu item to delete user account",
   },
+  "userSettings.deleteAccountAppStoreTitle": {
+    message: "Tu suscripción de App Store se sigue cobrando",
+    description:
+      "Heading of the delete account dialog's warning for a subscriber whose plan the App Store bills; Apple keeps charging after the account is deleted",
+  },
+  "userSettings.deleteAccountAppStoreMessage": {
+    message:
+      "Eliminar tu cuenta no la cancela. Apple te seguirá cobrando hasta que la canceles.",
+    description:
+      "Body of the delete account dialog's App Store warning, followed by where the subscription is managed",
+  },
   "userSettings.deleteAccountConfirmMessage": {
     message:
       'Para confirmar, escribe tu nombre de usuario "{username}" a continuación:',

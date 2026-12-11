@@ -175,6 +175,17 @@ const ruUserSettings: Record<string, TranslationEntry> = {
     message: "Удалить аккаунт",
     description: "Button or menu item to delete user account",
   },
+  "userSettings.deleteAccountAppStoreTitle": {
+    message: "Подписка App Store продолжает оплачиваться",
+    description:
+      "Heading of the delete account dialog's warning for a subscriber whose plan the App Store bills; Apple keeps charging after the account is deleted",
+  },
+  "userSettings.deleteAccountAppStoreMessage": {
+    message:
+      "Удаление аккаунта её не отменяет. Apple продолжит списывать оплату, пока вы не отмените подписку.",
+    description:
+      "Body of the delete account dialog's App Store warning, followed by where the subscription is managed",
+  },
   "userSettings.deleteAccountConfirmMessage": {
     message:
       'Для подтверждения введите ваше имя пользователя "{username}" ниже:',

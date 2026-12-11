@@ -175,6 +175,17 @@ const ptUserSettings: Record<string, TranslationEntry> = {
     message: "Excluir conta",
     description: "Button or menu item to delete user account",
   },
+  "userSettings.deleteAccountAppStoreTitle": {
+    message: "Sua assinatura da App Store continua sendo cobrada",
+    description:
+      "Heading of the delete account dialog's warning for a subscriber whose plan the App Store bills; Apple keeps charging after the account is deleted",
+  },
+  "userSettings.deleteAccountAppStoreMessage": {
+    message:
+      "Excluir sua conta não a cancela. A Apple continua cobrando você até que você a cancele.",
+    description:
+      "Body of the delete account dialog's App Store warning, followed by where the subscription is managed",
+  },
   "userSettings.deleteAccountConfirmMessage": {
     message: 'Para confirmar, digite seu nome de usuário "{username}" abaixo:',
     description:

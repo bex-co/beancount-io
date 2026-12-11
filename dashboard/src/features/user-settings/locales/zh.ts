@@ -166,6 +166,16 @@ const zhUserSettings: Record<string, TranslationEntry> = {
     message: "删除账号",
     description: "Button or menu item to delete user account",
   },
+  "userSettings.deleteAccountAppStoreTitle": {
+    message: "你的 App Store 订阅仍会扣费",
+    description:
+      "Heading of the delete account dialog's warning for a subscriber whose plan the App Store bills; Apple keeps charging after the account is deleted",
+  },
+  "userSettings.deleteAccountAppStoreMessage": {
+    message: "删除账号不会取消该订阅。在你取消之前，Apple 会继续向你收费。",
+    description:
+      "Body of the delete account dialog's App Store warning, followed by where the subscription is managed",
+  },
   "userSettings.deleteAccountConfirmMessage": {
     message: '请在下方输入你的用户名 "{username}" 以确认：',
     description:

@@ -20,9 +20,12 @@ import {
   DialogTrigger,
 } from "@/common/components/ui/dialog";
 import {
+  BillingSource,
   DeleteAccountDocument,
+  GetBillingStatusDocument,
   GetCurrentUserDocument,
   type DeleteAccountMutation,
+  type GetBillingStatusQuery,
   type GetCurrentUserQuery,
 } from "@/graphql/definitions";
 import { Input } from "@/common/components/ui/input";
@@ -30,6 +33,24 @@ import { toast } from "sonner";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useErrorMessage } from "@/common/lib/errors/error-message";
 import { useApolloCacheClear } from "@/common/hooks/use-apollo-cache";
+import { useQueryRetry } from "@/common/hooks/use-query-retry";
+import { ReportErrorState } from "@/common/components/state-components";
+
+type PlanBilling = GetBillingStatusQuery["subscriptionStatus"]["billing"];
+
+/**
+ * Whether an App Store subscription keeps billing after the account is gone
+ * (ADR 001 D10). Deletion cancels Stripe and Google Play renewals itself, but
+ * only the subscriber can cancel Apple's. A renewal in billing retry still
+ * counts: the server reports it as `willRenew`.
+ */
+function appStoreKeepsBilling(billing: PlanBilling | undefined) {
+  return (
+    billing?.source === BillingSource.AppStore &&
+    billing.store?.provider === BillingSource.AppStore &&
+    billing.store.willRenew
+  );
+}
 
 /**
  * Danger zone section component
@@ -49,6 +70,16 @@ export function DangerZoneSection() {
     { fetchPolicy: "cache-first" },
   );
   const username = userData?.userProfile?.username ?? "";
+
+  // Read fresh each time the dialog opens, and confirm only once it has
+  // answered: a failed read must not skip the App Store warning.
+  const billingRead = useQuery(GetBillingStatusDocument, {
+    skip: !isDeleteDialogOpen,
+    fetchPolicy: "network-only",
+  });
+  const billingRetry = useQueryRetry(billingRead.error, billingRead.refetch);
+  const billing = billingRead.data?.subscriptionStatus.billing;
+  const billingChecked = !!billing && !billingRetry.failure;
 
   const [deleteAccount, { loading: isDeleting }] =
     useMutation<DeleteAccountMutation>(DeleteAccountDocument, {
@@ -143,6 +174,32 @@ export function DangerZoneSection() {
                     </li>
                   </ul>
                 </div>
+                {billingRetry.failure ? (
+                  <ReportErrorState
+                    framed={false}
+                    headingLevel={3}
+                    error={billingRetry.failure}
+                    onRetry={billingRetry.retry}
+                    retrying={billingRetry.retrying}
+                  />
+                ) : (
+                  appStoreKeepsBilling(billing) && (
+                    <div
+                      role="alert"
+                      className="mt-4 p-4 rounded-lg border border-destructive/20 bg-destructive/5 space-y-1.5"
+                    >
+                      <h4 className="font-semibold text-sm">
+                        {t("userSettings.deleteAccountAppStoreTitle")}
+                      </h4>
+                      <p className="text-sm text-muted-foreground">
+                        {t("userSettings.deleteAccountAppStoreMessage")}
+                      </p>
+                      <p className="text-sm text-muted-foreground">
+                        {t("userSettings.appStoreManagePath")}
+                      </p>
+                    </div>
+                  )
+                )}
                 <div className="mt-4 space-y-2">
                   <p className="text-sm text-muted-foreground">
                     {t("userSettings.deleteAccountConfirmMessage", {
@@ -170,7 +227,11 @@ export function DangerZoneSection() {
                 <Button
                   variant="destructive"
                   onClick={handleDeleteAccount}
-                  disabled={isDeleting || confirmUsername !== username}
+                  disabled={
+                    isDeleting ||
+                    !billingChecked ||
+                    confirmUsername !== username
+                  }
                 >
                   {isDeleting ? (
                     <>

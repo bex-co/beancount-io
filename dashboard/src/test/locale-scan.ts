@@ -118,8 +118,10 @@ export const PRODUCT_NAMES = [
   "Fava",
   "fava",
   "Plaid",
-  // The stores and devices a store plan is billed and managed on.
+  // The stores and devices a store plan is billed and managed on, and the
+  // company that bills an App Store plan.
   "App Store",
+  "Apple",
   "Google Play",
   "Stripe",
   "iPhone",

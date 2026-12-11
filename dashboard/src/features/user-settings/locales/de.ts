@@ -181,6 +181,17 @@ const deUserSettings: Record<string, TranslationEntry> = {
     message: "Konto löschen",
     description: "Button or menu item to delete user account",
   },
+  "userSettings.deleteAccountAppStoreTitle": {
+    message: "Ihr App Store-Abo wird weiter abgerechnet",
+    description:
+      "Heading of the delete account dialog's warning for a subscriber whose plan the App Store bills; Apple keeps charging after the account is deleted",
+  },
+  "userSettings.deleteAccountAppStoreMessage": {
+    message:
+      "Das Löschen Ihres Kontos kündigt es nicht. Apple belastet Sie weiter, bis Sie das Abo kündigen.",
+    description:
+      "Body of the delete account dialog's App Store warning, followed by where the subscription is managed",
+  },
   "userSettings.deleteAccountConfirmMessage": {
     message:
       'Zur Bestätigung geben Sie bitte Ihren Benutzernamen "{username}" unten ein:',

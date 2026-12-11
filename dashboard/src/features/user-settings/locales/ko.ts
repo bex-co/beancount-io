@@ -156,6 +156,17 @@ const koUserSettings: Record<string, TranslationEntry> = {
     message: "계정 삭제",
     description: "Button or menu item to delete user account",
   },
+  "userSettings.deleteAccountAppStoreTitle": {
+    message: "App Store 구독 요금이 계속 청구됩니다",
+    description:
+      "Heading of the delete account dialog's warning for a subscriber whose plan the App Store bills; Apple keeps charging after the account is deleted",
+  },
+  "userSettings.deleteAccountAppStoreMessage": {
+    message:
+      "계정을 삭제해도 구독은 해지되지 않습니다. 구독을 해지할 때까지 Apple이 계속 요금을 청구합니다.",
+    description:
+      "Body of the delete account dialog's App Store warning, followed by where the subscription is managed",
+  },
   "userSettings.deleteAccountConfirmMessage": {
     message: '확인을 위해 아래에 사용자 이름 "{username}"을 입력하세요:',
     description:

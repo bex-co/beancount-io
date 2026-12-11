@@ -172,6 +172,17 @@ const faUserSettings: Record<string, TranslationEntry> = {
     message: "حذف حساب",
     description: "Button or menu item to delete user account",
   },
+  "userSettings.deleteAccountAppStoreTitle": {
+    message: "هزینهٔ اشتراک App Store شما همچنان کسر می‌شود",
+    description:
+      "Heading of the delete account dialog's warning for a subscriber whose plan the App Store bills; Apple keeps charging after the account is deleted",
+  },
+  "userSettings.deleteAccountAppStoreMessage": {
+    message:
+      "حذف حساب، این اشتراک را لغو نمی‌کند. Apple تا زمانی که اشتراک را لغو نکنید، همچنان از شما هزینه دریافت می‌کند.",
+    description:
+      "Body of the delete account dialog's App Store warning, followed by where the subscription is managed",
+  },
   "userSettings.deleteAccountConfirmMessage": {
     message: 'برای تأیید، نام کاربری خود "{username}" را در زیر تایپ کنید:',
     description:

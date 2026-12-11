@@ -159,6 +159,17 @@ const jaUserSettings: Record<string, TranslationEntry> = {
     message: "アカウントを削除",
     description: "Button or menu item to delete user account",
   },
+  "userSettings.deleteAccountAppStoreTitle": {
+    message: "App Store のサブスクリプションは引き続き請求されます",
+    description:
+      "Heading of the delete account dialog's warning for a subscriber whose plan the App Store bills; Apple keeps charging after the account is deleted",
+  },
+  "userSettings.deleteAccountAppStoreMessage": {
+    message:
+      "アカウントを削除してもサブスクリプションは解約されません。解約するまで Apple からの請求が続きます。",
+    description:
+      "Body of the delete account dialog's App Store warning, followed by where the subscription is managed",
+  },
   "userSettings.deleteAccountConfirmMessage": {
     message: "確認のため、下にユーザー名「{username}」を入力してください：",
     description:

@@ -174,6 +174,17 @@ const skUserSettings: Record<string, TranslationEntry> = {
     message: "Vymazať účet",
     description: "Button or menu item to delete user account",
   },
+  "userSettings.deleteAccountAppStoreTitle": {
+    message: "Predplatné v App Store sa naďalej účtuje",
+    description:
+      "Heading of the delete account dialog's warning for a subscriber whose plan the App Store bills; Apple keeps charging after the account is deleted",
+  },
+  "userSettings.deleteAccountAppStoreMessage": {
+    message:
+      "Vymazanie účtu ho nezruší. Apple vám bude naďalej účtovať poplatky, kým predplatné nezrušíte.",
+    description:
+      "Body of the delete account dialog's App Store warning, followed by where the subscription is managed",
+  },
   "userSettings.deleteAccountConfirmMessage": {
     message:
       'Pre potvrdenie zadajte svoje používateľské meno "{username}" nižšie:',

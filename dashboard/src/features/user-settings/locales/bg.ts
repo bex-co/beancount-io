@@ -173,6 +173,17 @@ const bgUserSettings: Record<string, TranslationEntry> = {
     message: "Изтриване на акаунт",
     description: "Button or menu item to delete user account",
   },
+  "userSettings.deleteAccountAppStoreTitle": {
+    message: "Абонаментът ви в App Store продължава да се таксува",
+    description:
+      "Heading of the delete account dialog's warning for a subscriber whose plan the App Store bills; Apple keeps charging after the account is deleted",
+  },
+  "userSettings.deleteAccountAppStoreMessage": {
+    message:
+      "Изтриването на акаунта не го отказва. Apple ще продължи да ви таксува, докато не го откажете.",
+    description:
+      "Body of the delete account dialog's App Store warning, followed by where the subscription is managed",
+  },
   "userSettings.deleteAccountConfirmMessage": {
     message:
       'За потвърждение, въведете вашето потребителско име "{username}" по-долу:',
