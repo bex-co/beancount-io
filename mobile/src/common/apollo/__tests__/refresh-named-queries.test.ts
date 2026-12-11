@@ -1,8 +1,15 @@
 import fs from "fs";
 import path from "path";
 import {
+  type FragmentDefinitionNode,
+  Kind,
+  parse,
+  type SelectionSetNode,
+} from "graphql";
+import {
   ACCOUNT_CLOSE_DATE_QUERIES,
   LEDGER_ERROR_QUERIES,
+  PLAN_QUERIES,
   refetchNamedQueries,
 } from "../refresh-named-queries";
 
@@ -79,5 +86,71 @@ describe("the tabs' pull handlers", () => {
     ]) {
       expect(generated.includes(`query ${name}(`)).toBe(true);
     }
+  });
+});
+
+/**
+ * w7/011: a granted purchase refetches `PLAN_QUERIES` alone, so they must be
+ * every query that selects what a purchase moves: the tier, the subscription
+ * status or the tiers' quotas. The ones read fresh each time need no refetch.
+ */
+describe("the plan documents a purchase refetches", () => {
+  const READ_FRESH: Record<string, string> = {
+    PlanOffer: "each limit refusal reads it with no-cache (use-plan-offer.ts)",
+    AccountDeletionBilling:
+      "Delete Account reads it network-only each time (main-content.tsx)",
+  };
+  const PLAN_FIELDS = new Set(["tier", "subscriptionStatus", "allTierQuotas"]);
+
+  const queriesDir = path.join(__dirname, "..", "..", "graphql", "queries");
+  const documents = fs
+    .readdirSync(queriesDir)
+    .filter((file) => file.endsWith(".graphql"))
+    .map((file) => parse(fs.readFileSync(path.join(queriesDir, file), "utf8")));
+  const fragments = new Map<string, FragmentDefinitionNode>();
+  for (const document of documents) {
+    for (const definition of document.definitions) {
+      if (definition.kind === Kind.FRAGMENT_DEFINITION) {
+        fragments.set(definition.name.value, definition);
+      }
+    }
+  }
+  const selectsPlan = (set: SelectionSetNode | undefined): boolean =>
+    (set?.selections ?? []).some((selection) => {
+      if (selection.kind === Kind.FRAGMENT_SPREAD) {
+        return selectsPlan(fragments.get(selection.name.value)?.selectionSet);
+      }
+      if (selection.kind === Kind.INLINE_FRAGMENT) {
+        return selectsPlan(selection.selectionSet);
+      }
+      return (
+        PLAN_FIELDS.has(selection.name.value) ||
+        selectsPlan(selection.selectionSet)
+      );
+    });
+  const planQueries = documents
+    .flatMap((document) => document.definitions)
+    .filter(
+      (definition) =>
+        definition.kind === Kind.OPERATION_DEFINITION &&
+        definition.operation === "query" &&
+        selectsPlan(definition.selectionSet),
+    )
+    .map((definition) =>
+      definition.kind === Kind.OPERATION_DEFINITION
+        ? (definition.name?.value ?? "")
+        : "",
+    );
+
+  it("finds the plan documents it guards", () => {
+    // If the scan stops seeing the known documents, it is no longer looking.
+    expect(planQueries.includes("PlanScreen")).toBe(true);
+    expect(planQueries.includes("PlanOffer")).toBe(true);
+  });
+
+  it("are every watched query that shows the plan", () => {
+    expect(planQueries.filter((name) => !(name in READ_FRESH)).sort()).toEqual(
+      [...PLAN_QUERIES].sort(),
+    );
   });
 });

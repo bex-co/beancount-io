@@ -429,10 +429,10 @@ export type ParseReceiptWithCurrencyMutationVariables = Exact<{
 
 export type ParseReceiptWithCurrencyMutation = { parseReceipt: { date: string | null, payee: string, description: string, amount: number, currency: string | null, sourceAccount: string | null, targetAccount: string | null } };
 
-export type PlanDuplicateBillingQueryVariables = Exact<{ [key: string]: never; }>;
+export type PlanOfferQueryVariables = Exact<{ [key: string]: never; }>;
 
 
-export type PlanDuplicateBillingQuery = { subscriptionStatus: { billing: { duplicateBilling: boolean, stripeRenews: boolean, store: { provider: Types.BillingSource, productId: string } | null } } };
+export type PlanOfferQuery = { featureFlags: Record<string, number | string>, userProfile: { id: string, tier: string } | null, subscriptionStatus: { billing: { stripeRenews: boolean, store: { provider: Types.BillingSource, tier: string | null, interval: string | null, willRenew: boolean } | null } } };
 
 export type PlanScreenQueryVariables = Exact<{ [key: string]: never; }>;
 
@@ -443,6 +443,11 @@ export type PlanSheetQueryVariables = Exact<{ [key: string]: never; }>;
 
 
 export type PlanSheetQuery = { featureFlags: Record<string, number | string>, userProfile: { id: string, tier: string } | null, subscriptionStatus: { hasActiveSubscription: boolean, subscriptions: Array<{ id: string, status: string, cancelAt: unknown, cancelAtPeriodEnd: boolean, currentPeriodEnd: unknown, items: Array<{ id: string, price: { id: string, interval: string } }>, scheduledChange: { effectiveAt: unknown } | null }>, billing: { source: Types.BillingSource, stripeRenews: boolean, store: { provider: Types.BillingSource, productId: string, tier: string | null, interval: string | null, accessEndsAt: unknown, willRenew: boolean, scheduledChange: { tier: string } | null } | null } }, allTierQuotas: Array<{ tier: string, maxLedgers: number, maxCollaboratorsPerLedger: number, maxDirectives: number, aiCfoTokensMax: number }> };
+
+export type PlanStoreBillingQueryVariables = Exact<{ [key: string]: never; }>;
+
+
+export type PlanStoreBillingQuery = { subscriptionStatus: { billing: { duplicateBilling: boolean, stripeRenews: boolean, store: { provider: Types.BillingSource, productId: string, status: string } | null } } };
 
 export type PlanStoreStatusQueryVariables = Exact<{ [key: string]: never; }>;
 
@@ -3007,55 +3012,61 @@ export function useParseReceiptWithCurrencyMutation(baseOptions?: Apollo.Mutatio
 export type ParseReceiptWithCurrencyMutationHookResult = ReturnType<typeof useParseReceiptWithCurrencyMutation>;
 export type ParseReceiptWithCurrencyMutationResult = Apollo.MutationResult<ParseReceiptWithCurrencyMutation>;
 export type ParseReceiptWithCurrencyMutationOptions = Apollo.BaseMutationOptions<ParseReceiptWithCurrencyMutation, ParseReceiptWithCurrencyMutationVariables>;
-export const PlanDuplicateBillingDocument = gql`
-    query PlanDuplicateBilling {
+export const PlanOfferDocument = gql`
+    query PlanOffer {
+  userProfile {
+    id
+    tier
+  }
   subscriptionStatus {
     billing {
-      duplicateBilling
       stripeRenews
       store {
         provider
-        productId
+        tier
+        interval
+        willRenew
       }
     }
   }
+  featureFlags
 }
     `;
 
 /**
- * __usePlanDuplicateBillingQuery__
+ * __usePlanOfferQuery__
  *
- * To run a query within a React component, call `usePlanDuplicateBillingQuery` and pass it any options that fit your needs.
- * When your component renders, `usePlanDuplicateBillingQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * To run a query within a React component, call `usePlanOfferQuery` and pass it any options that fit your needs.
+ * When your component renders, `usePlanOfferQuery` returns an object from Apollo Client that contains loading, error, and data properties
  * you can use to render your UI.
  *
  * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
  *
  * @example
- * const { data, loading, error } = usePlanDuplicateBillingQuery({
+ * const { data, loading, error } = usePlanOfferQuery({
  *   variables: {
  *   },
  * });
  */
-export function usePlanDuplicateBillingQuery(baseOptions?: Apollo.QueryHookOptions<PlanDuplicateBillingQuery, PlanDuplicateBillingQueryVariables>) {
+export function usePlanOfferQuery(baseOptions?: Apollo.QueryHookOptions<PlanOfferQuery, PlanOfferQueryVariables>) {
         const options = {...defaultOptions, ...baseOptions}
-        return Apollo.useQuery<PlanDuplicateBillingQuery, PlanDuplicateBillingQueryVariables>(PlanDuplicateBillingDocument, options);
+        return Apollo.useQuery<PlanOfferQuery, PlanOfferQueryVariables>(PlanOfferDocument, options);
       }
-export function usePlanDuplicateBillingLazyQuery(baseOptions?: Apollo.LazyQueryHookOptions<PlanDuplicateBillingQuery, PlanDuplicateBillingQueryVariables>) {
+export function usePlanOfferLazyQuery(baseOptions?: Apollo.LazyQueryHookOptions<PlanOfferQuery, PlanOfferQueryVariables>) {
           const options = {...defaultOptions, ...baseOptions}
-          return Apollo.useLazyQuery<PlanDuplicateBillingQuery, PlanDuplicateBillingQueryVariables>(PlanDuplicateBillingDocument, options);
+          return Apollo.useLazyQuery<PlanOfferQuery, PlanOfferQueryVariables>(PlanOfferDocument, options);
         }
 // @ts-ignore
-export function usePlanDuplicateBillingSuspenseQuery(baseOptions?: Apollo.SuspenseQueryHookOptions<PlanDuplicateBillingQuery, PlanDuplicateBillingQueryVariables>): Apollo.UseSuspenseQueryResult<PlanDuplicateBillingQuery, PlanDuplicateBillingQueryVariables>;
-export function usePlanDuplicateBillingSuspenseQuery(baseOptions?: Apollo.SkipToken | Apollo.SuspenseQueryHookOptions<PlanDuplicateBillingQuery, PlanDuplicateBillingQueryVariables>): Apollo.UseSuspenseQueryResult<PlanDuplicateBillingQuery | undefined, PlanDuplicateBillingQueryVariables>;
-export function usePlanDuplicateBillingSuspenseQuery(baseOptions?: Apollo.SkipToken | Apollo.SuspenseQueryHookOptions<PlanDuplicateBillingQuery, PlanDuplicateBillingQueryVariables>) {
+export function usePlanOfferSuspenseQuery(baseOptions?: Apollo.SuspenseQueryHookOptions<PlanOfferQuery, PlanOfferQueryVariables>): Apollo.UseSuspenseQueryResult<PlanOfferQuery, PlanOfferQueryVariables>;
+export function usePlanOfferSuspenseQuery(baseOptions?: Apollo.SkipToken | Apollo.SuspenseQueryHookOptions<PlanOfferQuery, PlanOfferQueryVariables>): Apollo.UseSuspenseQueryResult<PlanOfferQuery | undefined, PlanOfferQueryVariables>;
+export function usePlanOfferSuspenseQuery(baseOptions?: Apollo.SkipToken | Apollo.SuspenseQueryHookOptions<PlanOfferQuery, PlanOfferQueryVariables>) {
           const options = baseOptions === Apollo.skipToken ? baseOptions : {...defaultOptions, ...baseOptions}
-          return Apollo.useSuspenseQuery<PlanDuplicateBillingQuery, PlanDuplicateBillingQueryVariables>(PlanDuplicateBillingDocument, options);
+          return Apollo.useSuspenseQuery<PlanOfferQuery, PlanOfferQueryVariables>(PlanOfferDocument, options);
         }
-export type PlanDuplicateBillingQueryHookResult = ReturnType<typeof usePlanDuplicateBillingQuery>;
-export type PlanDuplicateBillingLazyQueryHookResult = ReturnType<typeof usePlanDuplicateBillingLazyQuery>;
-export type PlanDuplicateBillingSuspenseQueryHookResult = ReturnType<typeof usePlanDuplicateBillingSuspenseQuery>;
-export type PlanDuplicateBillingQueryResult = Apollo.QueryResult<PlanDuplicateBillingQuery, PlanDuplicateBillingQueryVariables>;
+export type PlanOfferQueryHookResult = ReturnType<typeof usePlanOfferQuery>;
+export type PlanOfferLazyQueryHookResult = ReturnType<typeof usePlanOfferLazyQuery>;
+export type PlanOfferSuspenseQueryHookResult = ReturnType<typeof usePlanOfferSuspenseQuery>;
+export type PlanOfferQueryResult = Apollo.QueryResult<PlanOfferQuery, PlanOfferQueryVariables>;
 export const PlanScreenDocument = gql`
     query PlanScreen {
   userProfile {
@@ -3230,6 +3241,56 @@ export type PlanSheetQueryHookResult = ReturnType<typeof usePlanSheetQuery>;
 export type PlanSheetLazyQueryHookResult = ReturnType<typeof usePlanSheetLazyQuery>;
 export type PlanSheetSuspenseQueryHookResult = ReturnType<typeof usePlanSheetSuspenseQuery>;
 export type PlanSheetQueryResult = Apollo.QueryResult<PlanSheetQuery, PlanSheetQueryVariables>;
+export const PlanStoreBillingDocument = gql`
+    query PlanStoreBilling {
+  subscriptionStatus {
+    billing {
+      duplicateBilling
+      stripeRenews
+      store {
+        provider
+        productId
+        status
+      }
+    }
+  }
+}
+    `;
+
+/**
+ * __usePlanStoreBillingQuery__
+ *
+ * To run a query within a React component, call `usePlanStoreBillingQuery` and pass it any options that fit your needs.
+ * When your component renders, `usePlanStoreBillingQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = usePlanStoreBillingQuery({
+ *   variables: {
+ *   },
+ * });
+ */
+export function usePlanStoreBillingQuery(baseOptions?: Apollo.QueryHookOptions<PlanStoreBillingQuery, PlanStoreBillingQueryVariables>) {
+        const options = {...defaultOptions, ...baseOptions}
+        return Apollo.useQuery<PlanStoreBillingQuery, PlanStoreBillingQueryVariables>(PlanStoreBillingDocument, options);
+      }
+export function usePlanStoreBillingLazyQuery(baseOptions?: Apollo.LazyQueryHookOptions<PlanStoreBillingQuery, PlanStoreBillingQueryVariables>) {
+          const options = {...defaultOptions, ...baseOptions}
+          return Apollo.useLazyQuery<PlanStoreBillingQuery, PlanStoreBillingQueryVariables>(PlanStoreBillingDocument, options);
+        }
+// @ts-ignore
+export function usePlanStoreBillingSuspenseQuery(baseOptions?: Apollo.SuspenseQueryHookOptions<PlanStoreBillingQuery, PlanStoreBillingQueryVariables>): Apollo.UseSuspenseQueryResult<PlanStoreBillingQuery, PlanStoreBillingQueryVariables>;
+export function usePlanStoreBillingSuspenseQuery(baseOptions?: Apollo.SkipToken | Apollo.SuspenseQueryHookOptions<PlanStoreBillingQuery, PlanStoreBillingQueryVariables>): Apollo.UseSuspenseQueryResult<PlanStoreBillingQuery | undefined, PlanStoreBillingQueryVariables>;
+export function usePlanStoreBillingSuspenseQuery(baseOptions?: Apollo.SkipToken | Apollo.SuspenseQueryHookOptions<PlanStoreBillingQuery, PlanStoreBillingQueryVariables>) {
+          const options = baseOptions === Apollo.skipToken ? baseOptions : {...defaultOptions, ...baseOptions}
+          return Apollo.useSuspenseQuery<PlanStoreBillingQuery, PlanStoreBillingQueryVariables>(PlanStoreBillingDocument, options);
+        }
+export type PlanStoreBillingQueryHookResult = ReturnType<typeof usePlanStoreBillingQuery>;
+export type PlanStoreBillingLazyQueryHookResult = ReturnType<typeof usePlanStoreBillingLazyQuery>;
+export type PlanStoreBillingSuspenseQueryHookResult = ReturnType<typeof usePlanStoreBillingSuspenseQuery>;
+export type PlanStoreBillingQueryResult = Apollo.QueryResult<PlanStoreBillingQuery, PlanStoreBillingQueryVariables>;
 export const PlanStoreStatusDocument = gql`
     query PlanStoreStatus {
   subscriptionStatus {

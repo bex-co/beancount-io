@@ -15,6 +15,10 @@ import {
   syncIOS,
 } from "expo-iap";
 import {
+  PLAN_QUERIES,
+  refetchNamedQueries,
+} from "@/common/apollo/refresh-named-queries";
+import {
   ConfirmStorePurchaseDocument,
   StorePurchaseIdentityDocument,
 } from "@/generated-graphql/graphql";
@@ -78,9 +82,10 @@ function startStorePurchases(client: ApolloClient<object>): () => void {
     // A build without the store module sells nothing and has nothing to confirm.
     return () => undefined;
   }
-  // The plan and every limit change at once (D15).
+  // The plan and every limit change at once (D15); only the plan's documents
+  // show them.
   const refresh = () => {
-    client.refetchQueries({ include: "active" }).catch(() => undefined);
+    void refetchNamedQueries(client, PLAN_QUERIES);
   };
   const unsubscribe = flow.subscribe(({ status }) => {
     if (status.status === "store_pending") {

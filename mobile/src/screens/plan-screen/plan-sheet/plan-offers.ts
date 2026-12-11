@@ -29,6 +29,15 @@ export interface OfferBilling {
   } | null;
 }
 
+/** The parts of `billing` that decide which plans this app may sell. */
+interface OfferedBilling {
+  stripeRenews: boolean;
+  store: Pick<
+    NonNullable<OfferBilling["store"]>,
+    "provider" | "tier" | "interval" | "willRenew"
+  > | null;
+}
+
 /** A Stripe subscription from `subscriptionStatus.subscriptions`. */
 export interface OfferSubscription {
   status: string;
@@ -71,7 +80,7 @@ export function offeredPlans({
 }: {
   platform: StorePlatform;
   tier: string;
-  billing: OfferBilling;
+  billing: OfferedBilling;
   switchOn: boolean;
 }): StorePlan[] {
   if (!switchOn || tier === "ENTERPRISE" || billing.stripeRenews) return [];
@@ -97,7 +106,7 @@ export function offeredPlans({
 export type LimitOwner = "REQUESTER" | "LEDGER_OWNER";
 
 /** Whether `username` owns the ledger `owner/name`. */
-function ownsLedger(
+export function ownsLedger(
   ledgerId: string | null | undefined,
   username: string | null | undefined,
 ): boolean {
@@ -130,7 +139,7 @@ export function limitOfferShown({
   username?: string | null;
   platform: StorePlatform;
   tier: string;
-  billing: OfferBilling;
+  billing: OfferedBilling;
   switchOn: boolean;
 }): boolean {
   if (limitOwner === "LEDGER_OWNER" && !ownsLedger(ledgerId, username)) {

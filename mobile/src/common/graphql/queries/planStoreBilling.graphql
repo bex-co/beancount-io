@@ -1,0 +1,18 @@
+# The plan screen's store payment problem (ADR 001 D15.7) and whether the
+# account pays twice (D5, D15.9), in one read so the server builds the billing
+# view once. Only `billing`, so it skips the full Stripe read. A server without
+# `duplicateBilling` or `stripeRenews` rejects it, and the screen reads
+# `PlanStoreStatus` alone and shows no banner (mobile/AGENTS.md).
+query PlanStoreBilling {
+  subscriptionStatus {
+    billing {
+      duplicateBilling
+      stripeRenews
+      store {
+        provider
+        productId
+        status
+      }
+    }
+  }
+}

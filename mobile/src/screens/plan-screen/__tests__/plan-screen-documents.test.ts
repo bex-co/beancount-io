@@ -1,6 +1,13 @@
 import fs from "fs";
 import path from "path";
-import { buildSchema, Kind, parse, validate } from "graphql";
+import {
+  buildSchema,
+  type DocumentNode,
+  Kind,
+  parse,
+  type SelectionSetNode,
+  validate,
+} from "graphql";
 import { isUnsupportedDocumentError } from "../../../common/graphql-unsupported";
 import { paysTwice } from "../pays-twice";
 
@@ -76,53 +83,133 @@ describe("the plan screen's documents", () => {
   });
 });
 
+/** The fields `subscriptionStatus` selects in a document. */
+function statusFields(document: DocumentNode): string[] {
+  const [operation] = document.definitions;
+  if (operation.kind !== Kind.OPERATION_DEFINITION) throw new Error("query");
+  const status = operation.selectionSet.selections.find(
+    (field) =>
+      field.kind === Kind.FIELD && field.name.value === "subscriptionStatus",
+  );
+  if (status?.kind !== Kind.FIELD || !status.selectionSet) {
+    throw new Error("subscriptionStatus");
+  }
+  return status.selectionSet.selections.map((field) =>
+    field.kind === Kind.FIELD ? field.name.value : field.kind,
+  );
+}
+
+/** Every field a document selects, as its path from the root. */
+function fieldPaths(document: DocumentNode): string[] {
+  const paths: string[] = [];
+  const walk = (set: SelectionSetNode | undefined, prefix: string) => {
+    for (const field of set?.selections ?? []) {
+      if (field.kind !== Kind.FIELD) throw new Error("fields only");
+      const at = `${prefix}${field.name.value}`;
+      paths.push(at);
+      walk(field.selectionSet, `${at}.`);
+    }
+  };
+  for (const definition of document.definitions) {
+    if (definition.kind === Kind.OPERATION_DEFINITION) {
+      walk(definition.selectionSet, "");
+    }
+  }
+  return paths;
+}
+
+const older = () =>
+  buildSchema(
+    read("common", "__tests__", "fixtures", "older-server.schema.graphql"),
+  );
+
+/** How Apollo reports a server that rejects a document as invalid. */
+const rejection = (failures: readonly { message: string }[]) => ({
+  message: "Response not successful: Received status code 400",
+  graphQLErrors: [],
+  networkError: {
+    statusCode: 400,
+    result: {
+      errors: failures.map((failure) => ({
+        message: failure.message,
+        extensions: { code: "GRAPHQL_VALIDATION_FAILED" },
+      })),
+    },
+  },
+});
+
 /**
- * w7/009: whether the account pays twice is its own document, so a server
- * without `duplicateBilling` rejects only it, and the screen shows no banner.
+ * w7/011: a limit refusal reads `PlanOffer`, not `PlanSheet`, so the server
+ * builds the billing view instead of the full Stripe one.
  */
-describe("the PlanDuplicateBilling document", () => {
-  const duplicate = parse(document("planDuplicateBilling"));
+describe("the PlanOffer document", () => {
+  const offer = parse(document("planOffer"));
 
   it("is valid against today's server", () => {
-    expect(validate(buildSchema(snapshot), duplicate)).toEqual([]);
+    expect(validate(buildSchema(snapshot), offer)).toEqual([]);
   });
 
   it("selects only billing, so the server skips the Stripe history", () => {
-    const [operation] = duplicate.definitions;
-    if (operation.kind !== Kind.OPERATION_DEFINITION) throw new Error("query");
-    const [status] = operation.selectionSet.selections;
-    if (status.kind !== Kind.FIELD || !status.selectionSet) {
-      throw new Error("subscriptionStatus");
-    }
-    expect(
-      status.selectionSet.selections.map((field) =>
-        field.kind === Kind.FIELD ? field.name.value : field.kind,
-      ),
-    ).toEqual(["billing"]);
+    expect(statusFields(offer)).toEqual(["billing"]);
   });
 
-  it("is rejected by an older server, and then shows no banner", () => {
-    const older = buildSchema(
-      read("common", "__tests__", "fixtures", "older-server.schema.graphql"),
-    );
-    const rejected = validate(older, duplicate);
+  it("selects nothing PlanSheet does not, so it needs no newer server", () => {
+    const sheet = new Set(fieldPaths(parse(document("planSheet"))));
+    expect(fieldPaths(offer).filter((field) => !sheet.has(field))).toEqual([]);
+  });
+
+  it("is rejected by an older server, which offers nothing", () => {
+    const rejected = validate(older(), offer);
     expect(rejected.length > 0).toBe(true);
+    expect(isUnsupportedDocumentError(rejection(rejected))).toBe(true);
+  });
+});
+
+/**
+ * w7/011: the store's payment problem (w7/m8/t008) and whether the account
+ * pays twice (w7/009) are one billing read. A server without
+ * `duplicateBilling` rejects it, and the screen reads `PlanStoreStatus` alone,
+ * with no banner.
+ */
+describe("the PlanStoreBilling document", () => {
+  const combined = parse(document("planStoreBilling"));
+  const storeStatus = parse(document("planStoreStatus"));
+  /** Today's server without the duplicate-billing flag. */
+  const withoutDuplicate = snapshot.replace(
+    /\n\s*"""[^"]*"""\n\s*duplicateBilling: Boolean!/,
+    "",
+  );
+
+  it("is valid against today's server", () => {
+    expect(validate(buildSchema(snapshot), combined)).toEqual([]);
+  });
+
+  it("selects only billing, so the server skips the Stripe history", () => {
+    expect(statusFields(combined)).toEqual(["billing"]);
+  });
+
+  it("reads everything PlanStoreStatus reads, so the fallback loses only the banner", () => {
+    const paths = new Set(fieldPaths(combined));
     expect(
-      isUnsupportedDocumentError({
-        message: "Response not successful: Received status code 400",
-        graphQLErrors: [],
-        networkError: {
-          statusCode: 400,
-          result: {
-            errors: rejected.map((failure) => ({
-              message: failure.message,
-              extensions: { code: "GRAPHQL_VALIDATION_FAILED" },
-            })),
-          },
-        },
-      }),
-    ).toBe(true);
+      fieldPaths(storeStatus).filter((field) => !paths.has(field)),
+    ).toEqual([]);
+  });
+
+  it("falls back to PlanStoreStatus on a server without duplicateBilling, with no banner", () => {
+    expect(withoutDuplicate).not.toBe(snapshot);
+    const schema = buildSchema(withoutDuplicate);
+    const rejected = validate(schema, combined);
+
+    expect(rejected.map((failure) => failure.message)).toEqual([
+      'Cannot query field "duplicateBilling" on type "PlanBilling".',
+    ]);
+    expect(isUnsupportedDocumentError(rejection(rejected))).toBe(true);
+    expect(validate(schema, storeStatus)).toEqual([]);
     // A rejected query has no data, and the screen reads none as no banner.
     expect(paysTwice("ios", null)).toBe(null);
+  });
+
+  it("is rejected by an older server too", () => {
+    expect(validate(older(), combined).length > 0).toBe(true);
   });
 });

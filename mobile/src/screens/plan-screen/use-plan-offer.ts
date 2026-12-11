@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Alert, Platform } from "react-native";
-import { useApolloClient } from "@apollo/client";
+import { type ApolloClient, useApolloClient } from "@apollo/client";
 import { useRouter } from "expo-router";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { ledgerOwnerLimit } from "@/common/ledger-refusal";
@@ -9,11 +9,12 @@ import { isOfficialServerUrl } from "@/common/server-url-validation";
 import { getServerUrl, sessionVar } from "@/common/vars";
 import {
   CurrentUserDocument,
-  PlanSheetDocument,
+  PlanOfferDocument,
 } from "@/generated-graphql/graphql";
 import {
   limitOfferShown,
   type LimitOwner,
+  ownsLedger,
   purchaseSwitchOn,
 } from "./plan-sheet/plan-offers";
 
@@ -21,12 +22,24 @@ import {
 const PLAN_READ_TIMEOUT_MS = 5000;
 
 /**
+ * The signed-in username as the cache holds it: undefined when `CurrentUser`
+ * has not been read, null when it was read without one.
+ */
+function cachedUsername(
+  client: ApolloClient<object>,
+): string | null | undefined {
+  const profile = client.readQuery({ query: CurrentUserDocument })?.userProfile;
+  return profile === undefined ? undefined : (profile?.username ?? null);
+}
+
+/**
  * The way from a refused limit to the plan sheet (ADR 001 D14). A refusal
  * gets it only when a purchase in this app would lift the limit
- * (`limitOfferShown`), read from the same `PlanSheet` document the sheet
- * reads. Whatever is not known offers nothing, so the refusal reads as before
- * the plan sheet existed: a self-hosted server, which sells no plans (D7), a
- * server older than the document, or a plan that does not arrive in time.
+ * (`limitOfferShown`), read from `PlanOffer`: the sheet's billing fields
+ * alone, which spare the server the full Stripe read. Whatever is not known
+ * offers nothing, so the refusal reads as before the plan sheet existed: a
+ * self-hosted server, which sells no plans (D7), a server older than the
+ * document, or a plan that does not arrive in time.
  */
 export function usePlanOffer() {
   const client = useApolloClient();
@@ -42,28 +55,34 @@ export function usePlanOffer() {
       if (!sessionVar() || !isOfficialServerUrl(getServerUrl())) return false;
       const platform = Platform.OS;
       if (platform !== "ios" && platform !== "android") return false;
+      // Only the owner's plan lifts a ledger's limit, so with the account
+      // cached a collaborator's refusal is answered without reading the plan.
+      const cached =
+        limitOwner === "LEDGER_OWNER" ? cachedUsername(client) : undefined;
+      if (cached !== undefined && !ownsLedger(ledgerId, cached)) return false;
       const read = async () => {
-        const [{ data: sheet }, user] = await Promise.all([
+        const [{ data: plan }, username] = await Promise.all([
           // Not from the cache: a purchase since the last read moved the plan.
-          client.query({
-            query: PlanSheetDocument,
-            fetchPolicy: "network-only",
-          }),
-          limitOwner === "LEDGER_OWNER"
-            ? client.query({ query: CurrentUserDocument })
-            : null,
+          client.query({ query: PlanOfferDocument, fetchPolicy: "no-cache" }),
+          limitOwner === "LEDGER_OWNER" && cached === undefined
+            ? client
+                .query({ query: CurrentUserDocument })
+                .then(({ data }) => data.userProfile?.username)
+            : cached,
         ]);
         return limitOfferShown({
           limitOwner,
           ledgerId,
-          username: user?.data.userProfile?.username,
+          username,
           platform,
-          tier: sheet.userProfile?.tier ?? "FREE",
-          billing: sheet.subscriptionStatus.billing,
-          switchOn: purchaseSwitchOn(sheet.featureFlags, platform),
+          tier: plan.userProfile?.tier ?? "FREE",
+          billing: plan.subscriptionStatus.billing,
+          switchOn: purchaseSwitchOn(plan.featureFlags, platform),
         });
       };
-      // A plan that fails to arrive, or arrives late, offers nothing.
+      // A plan that fails to arrive, or arrives late, offers nothing. So does
+      // a server that rejects `PlanOffer`: every field it selects is in
+      // `PlanSheet` too, so no older document could answer instead.
       const outcome = await settleWithin(read(), PLAN_READ_TIMEOUT_MS).catch(
         () => null,
       );

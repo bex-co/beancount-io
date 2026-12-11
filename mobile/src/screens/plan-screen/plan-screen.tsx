@@ -21,9 +21,9 @@ import { localeVar } from "@/common/vars";
 import { CardLoadFailure } from "@/components/card-load-failure";
 import { LoadingTile } from "@/components/loading-tile";
 import {
-  usePlanDuplicateBillingQuery,
   usePlanScreenQuery,
   usePlanSheetQuery,
+  usePlanStoreBillingQuery,
   usePlanStoreStatusQuery,
   useSubscriptionStatusQuery,
 } from "@/generated-graphql/graphql";
@@ -147,28 +147,30 @@ export function PlanScreen() {
       ? sheet
       : screen;
   const sheetData = noChangePlan ? sheet.data : screen.data;
-  // A store plan's payment problem (D15.7). Its own document, so a server
-  // without the store status answers only it with a refusal; read past the
-  // cache, where the plan's other documents keep their own selection.
+  // A store plan's payment problem (D15.7) and whether the account pays twice,
+  // which needs a store plan (D5), in one billing read. Their own document, so
+  // a server without those fields answers only it with a refusal, and the
+  // screen then reads the store status alone; read past the cache, where the
+  // plan's other documents keep their own selection.
   const hasStorePlan = Boolean(data?.subscriptionStatus.billing?.store);
-  const storeStatus = usePlanStoreStatusQuery({
+  const storeBilling = usePlanStoreBillingQuery({
     skip: !hasStorePlan,
+    fetchPolicy: "no-cache",
+  });
+  const storeStatus = usePlanStoreStatusQuery({
+    skip: !hasStorePlan || !isUnsupportedDocumentError(storeBilling.error),
     fetchPolicy: "no-cache",
   });
   const problem = storeBillingProblem(
     platform,
-    storeStatus.data?.subscriptionStatus.billing?.store ?? null,
+    (storeBilling.data ?? storeStatus.data)?.subscriptionStatus.billing
+      ?.store ?? null,
   );
-  // Paying twice needs a store plan (D5). Its own document too: a server that
-  // rejects it, or any other failure, leaves the card as the plan documents
+  // A refusal, or any other failure, leaves the card as the plan documents
   // describe it, with no banner.
-  const duplicate = usePlanDuplicateBillingQuery({
-    skip: !hasStorePlan,
-    fetchPolicy: "no-cache",
-  });
   const twice = paysTwice(
     platform,
-    duplicate.data?.subscriptionStatus.billing ?? null,
+    storeBilling.data?.subscriptionStatus.billing ?? null,
   );
   const state = selectCardLoadState({
     loading,
@@ -177,7 +179,7 @@ export function PlanScreen() {
   });
   // The card waits for it, so a store plan is never shown as the account's
   // whole plan and then replaced by the tier both sources grant.
-  const settling = hasStorePlan && duplicate.loading;
+  const settling = hasStorePlan && storeBilling.loading;
   const tier = data?.userProfile?.tier ?? "FREE";
 
   return (

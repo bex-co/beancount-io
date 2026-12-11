@@ -7,6 +7,7 @@ import type {
   PurchaseFlowOptions,
   PurchaseFlowPurchase,
 } from "expo-iap";
+import * as refreshNamedQueries from "../../apollo/refresh-named-queries";
 import * as purchaseRules from "../purchase-rules";
 
 /**
@@ -71,7 +72,8 @@ const playPurchase = (id: string, isAcknowledgedAndroid = false) => ({
 
 /** What one launch's store and server did, in order. */
 let events: string[] = [];
-let refetches = 0;
+/** The operation names each refetch asked for. */
+let refetches: string[][] = [];
 /** StoreKit's unfinished transactions and the store's current purchases. */
 let pendingIOS: TestPurchase[] = [];
 let available: TestPurchase[] = [];
@@ -104,8 +106,8 @@ const client = {
       },
     };
   },
-  refetchQueries: async () => {
-    refetches += 1;
+  refetchQueries: async ({ include }: { include: string[] }) => {
+    refetches.push(include);
   },
 };
 
@@ -154,6 +156,7 @@ function loadSession(platform: "ios" | "android") {
       ConfirmStorePurchaseDocument: "confirmStorePurchase",
       StorePurchaseIdentityDocument: "storePurchaseIdentity",
     },
+    "@/common/apollo/refresh-named-queries": refreshNamedQueries,
     "./purchase-rules": purchaseRules,
   };
   vm.runInNewContext(
@@ -178,7 +181,7 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 beforeEach(() => {
   events = [];
-  refetches = 0;
+  refetches = [];
   pendingIOS = [];
   available = [];
   grantsPlan = true;
@@ -203,7 +206,7 @@ describe("the signed-in store session", () => {
       "confirmStorePurchase jws-t1 no-cache",
       "finish t1",
     ]);
-    expect(refetches).toBe(1);
+    expect(refetches.length).toBe(1);
   });
 
   it("confirms a Play purchase nobody acknowledged at launch, and not an acknowledged one", async () => {
@@ -226,7 +229,7 @@ describe("the signed-in store session", () => {
       "verified",
     );
     expect(events).toEqual(["connect", "confirmStorePurchase jws-t2 no-cache"]);
-    expect(refetches).toBe(0);
+    expect(refetches).toEqual([]);
 
     const pending = { ...applePurchase("t3"), purchaseState: "pending" };
     expect((await flow!.processPurchase(pending)).status).toBe("store_pending");
@@ -242,7 +245,16 @@ describe("the signed-in store session", () => {
       "entitled",
     );
     expect(session.waitingPurchaseVar()).toBe(false);
-    expect(refetches).toBe(1);
+    // w7/011: the plan's documents alone, not every mounted tab's ledger queries.
+    expect(refetches).toEqual([
+      [
+        "PlanScreen",
+        "PlanSheet",
+        "SubscriptionStatus",
+        "PlanStoreBilling",
+        "PlanStoreStatus",
+      ],
+    ]);
   });
 
   it("closes the store connection at sign-out, so the next account confirms its own purchases", async () => {

@@ -1,0 +1,23 @@
+# What a limit refusal reads to decide whether a purchase in this app lifts
+# the limit (use-plan-offer.ts): the tier, who bills it, and the store
+# switches. Only `billing` under `subscriptionStatus`, so the server skips the
+# full Stripe read `PlanSheet` costs. Every field is also in `PlanSheet`, so a
+# server that rejects this rejects that too, and the refusal offers nothing.
+query PlanOffer {
+  userProfile {
+    id
+    tier
+  }
+  subscriptionStatus {
+    billing {
+      stripeRenews
+      store {
+        provider
+        tier
+        interval
+        willRenew
+      }
+    }
+  }
+  featureFlags
+}
