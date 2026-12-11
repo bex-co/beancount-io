@@ -33,6 +33,7 @@ import { config } from "@/config";
 import { ColorTheme } from "@/types/theme-props";
 import { useRouter } from "expo-router";
 import { AddTransactionCallback } from "@/common/globalFnFactory";
+import { homeRefresh } from "@/screens/home-screen/home-refresh";
 import { useGuest } from "@/common/guest/guest-context";
 import { useThemeStyle } from "@/common/hooks";
 import { useTheme } from "@/common/theme";
@@ -211,8 +212,7 @@ const HomeScreenImpl = (): JSX.Element => {
     { data: pricesData, error: pricesError },
     { data: ledgerMeta, error: ledgerMetaError },
   ]);
-  const onRefresh = async () => {
-    setRefreshing(true);
+  const refetchAll = async () => {
     setRefreshSignal((signal) => signal + 1);
     try {
       await Promise.all([
@@ -226,13 +226,13 @@ const HomeScreenImpl = (): JSX.Element => {
       ]);
     } catch {
       // Query errors render in the cards or the guest access boundary.
-    } finally {
-      setRefreshing(false);
     }
   };
+  // A save from + refetches without the pull spinner (see homeRefresh).
+  const { onPull, afterAdd } = homeRefresh({ setRefreshing, refetchAll });
 
   const onAddTransaction = () => {
-    AddTransactionCallback.setFn(onRefresh);
+    AddTransactionCallback.setFn(afterAdd);
     router.navigate({ pathname: "/add-transaction" });
   };
 
@@ -267,7 +267,7 @@ const HomeScreenImpl = (): JSX.Element => {
                   />
                 ),
                 onPress: () => {
-                  AddTransactionCallback.setFn(onRefresh);
+                  AddTransactionCallback.setFn(afterAdd);
                   router.navigate({ pathname: "/receipt-capture" });
                 },
               },
@@ -276,7 +276,7 @@ const HomeScreenImpl = (): JSX.Element => {
         }
       />
       {showStale ? <StaleDataBanner /> : null}
-      <DashboardScrollView refreshing={refreshing} onRefresh={onRefresh}>
+      <DashboardScrollView refreshing={refreshing} onRefresh={onPull}>
         {!guest && config.features.agentChat && <AskAiCard />}
         <AccountChartsCard
           currency={currency}
