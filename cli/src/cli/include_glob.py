@@ -2,9 +2,10 @@
 
 This is only a preflight: callers still use ``glob.glob`` for their matches.
 It also names the include a glob can never match because of a folder name
-or a `\\` (``unmatchable_include_cause``), and the files an include reaches
-in another folder because of a folder name (``stray_matches``). Keep the
-engine twin identical; the two execution environments cannot import one
+or a `\\` (``unmatchable_include_cause``), the `/` spelling of any other
+path written with one (``backslash_reading``), and the files an include
+reaches in another folder because of a folder name (``stray_matches``). Keep
+the engine twin identical; the two execution environments cannot import one
 another.
 """
 
@@ -15,6 +16,7 @@ import fnmatch
 import glob
 import os
 import re
+import shlex
 import stat
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -28,6 +30,8 @@ _ESCAPE = re.compile(r"\\(.)", re.DOTALL)
 #: The escapes the lexer reads as control characters; any other escaped
 #: character stands for itself, so `\2` is `2` and `\U` is `U`.
 _CONTROL_ESCAPES = {"n": "a line break", "t": "a tab", "r": "a carriage return", "f": "a form feed", "b": "a backspace"}
+#: A Windows drive opening a path spelled with `/`, which names no folder elsewhere.
+_DRIVE = re.compile(r"[A-Za-z]:(?=/|\Z)")
 
 
 def check_glob(
@@ -321,6 +325,45 @@ def portable_path(written: str) -> str:
     needs escaping to write it back into a line.
     """
     return _ESCAPE.sub(lambda match: {'"': '"', "\\": "/"}.get(match[1], "/" + match[1]), written)
+
+
+def typed_backslash(value: str) -> tuple[str, str] | None:
+    """For a path typed as an argument, not a line: why its `\\` names no folder here, and its `/` spelling.
+
+    None when `backslash_reading` finds nothing to say: on Windows, or with
+    no `\\` in it. A typed `\\` is the character itself, so this is the line
+    `bea` would write for it, read the same way (w1/591).
+    """
+    written = value.replace("\\", "\\\\").replace('"', '\\"')
+    reading = backslash_reading(written)
+    return None if reading is None else (reading, portable_path(written))
+
+
+def backslash_documents_cause(folder: str, written: str, show: Callable[[str], str] = str) -> str | None:
+    """Why an `option "documents"` value written with `\\` names no folder here, with the option to write.
+
+    `written` is the value as its line spells it, escapes intact, and
+    `folder` the root ledger's, which a relative value is read from. None
+    unless `backslash_reading` has a cause. The `/` spelling is the fix: the
+    option that searches it when it names a folder, else that option and the
+    folder to create. The folder as Beancount read it is never advised:
+    created, it holds no documents, `check` passes, and every document in the
+    folder meant goes missing without a word (w1/591). A drive exists only on
+    Windows, so nothing is created for one.
+    """
+    reading = backslash_reading(written)
+    if reading is None:
+        return None
+    portable = portable_path(written)
+    named = os.path.normpath(os.path.join(folder, portable))
+    line = 'option "documents" "' + portable.replace('"', '\\"') + '"'
+    if os.path.isdir(named):
+        return f"{reading}. Write it as {line} to search {show(named)} on every system."
+    if (drive := _DRIVE.match(portable)) is not None:
+        return f'{reading}. Its drive "{drive[0]}" exists only on Windows: correct or remove the option.'
+    return (
+        f"{reading}. Write it as {line} and create that folder (mkdir -p {shlex.quote(named)}), or remove the option."
+    )
 
 
 def _backslash_cause(folder: str, written: str, show: Callable[[str], str]) -> str | None:

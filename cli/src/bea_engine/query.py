@@ -5163,10 +5163,13 @@ _DOCUMENT_FILE = re.compile(
 )
 
 
-def documents_options(file: Path | str) -> list[tuple[int, str]]:
-    """Each `option "documents"` line of the root ledger `file`, as `(line, value)` in file order.
+def documents_options(file: Path | str) -> list[tuple[int, str, str]]:
+    """Each `option "documents"` line of the root ledger `file`, as `(line, value, written)` in file order.
 
-    Beancount reads options from the root alone. A file that cannot be read has none.
+    `value` is read as the lexer reads it, `written` as the line spells it,
+    escapes intact: `"docs\\2026"` is the folder `docs2026` (w1/591).
+    Beancount reads options from the root alone. A file that cannot be read
+    has none.
     """
     try:
         lines = Path(file).read_bytes().decode("utf-8-sig").split("\n")
@@ -5176,7 +5179,7 @@ def documents_options(file: Path | str) -> list[tuple[int, str]]:
     for lineno, line in enumerate(lines, start=1):
         match = _DOCUMENTS_OPTION.match(line)
         if match:
-            found.append((lineno, match.group(1).replace('\\"', '"').replace("\\\\", "\\")))
+            found.append((lineno, _unescape(match.group(1)), match.group(1)))
     return found
 
 
@@ -5206,19 +5209,29 @@ def documents_error(error: Any, occurrence: tuple[int, int] | None = None) -> tu
     """
     if not _is_unlocated_document(error):
         return None
+    from bea_engine.include_glob import backslash_documents_cause
+
     message, root = error.message, str(error.source.get("filename"))
     folder = os.path.dirname(root)
-    options = [(line, _documents_folder(folder, value)) for line, value in documents_options(root)]
+    options = [(line, _documents_folder(folder, value), written) for line, value, written in documents_options(root)]
     if (missing := _DOCUMENT_ROOT.match(message)) is not None:
-        lines = _occurrence([line for line, searched in options if searched == missing["folder"]], occurrence)
-        if not lines:
+        named = [(line, written) for line, searched, written in options if searched == missing["folder"]]
+        named = _occurrence(named, occurrence)
+        if not named:
             return None
+        line, written = named[0]
+        # Written on Windows: the folder as read is the one never to create (w1/591).
+        cause = backslash_documents_cause(folder, written)
+        if cause is not None:
+            return root, line, f'{message}. This option writes "{written}": {cause}'
         remedy = f"Create the folder (mkdir -p {shlex.quote(missing['folder'])}), or correct or remove this option."
-        return root, lines[0], f"{message}. {remedy}"
+        return root, line, f"{message}. {remedy}"
     if (match := _DOCUMENT_FILE.match(message)) is None:
         return None
     name = match["misdated"] if match["misdated"] is not None else match["placed"]
-    paths = [(line, path) for line, searched in options for path in _document_files(searched, name, match["account"])]
+    paths = [
+        (line, path) for line, searched, _ in options for path in _document_files(searched, name, match["account"])
+    ]
     paths = _occurrence(paths, occurrence)
     if not paths:
         return None
@@ -5472,9 +5485,17 @@ def plugin_directive(
     return first
 
 
+#: The escapes Beancount's lexer reads as control characters.
+_STRING_CONTROLS = {"n": "\n", "t": "\t", "r": "\r", "f": "\f", "b": "\b"}
+
+
 def _unescape(text: str) -> str:
-    """A Beancount string body as the parser reads it: backslash escapes the next character."""
-    return re.sub(r"\\(.)", r"\1", text)
+    """A Beancount string body as the lexer reads it.
+
+    `\\n`, `\\t`, `\\r`, `\\f` and `\\b` are control characters, and a
+    backslash before anything else yields that character.
+    """
+    return re.sub(r"\\(.)", lambda match: _STRING_CONTROLS.get(match[1], match[1]), text, flags=re.DOTALL)
 
 
 def _duplicate_message(error: Any, message: str) -> str | None:

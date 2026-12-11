@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import contextlib
 import errno
-import json
 import os
 import re
 import shlex
@@ -32,6 +31,7 @@ from cli.errors import (
     refuse_json,
     refuse_misplaced_global,
 )
+from cli.include_glob import backslash_documents_cause
 from cli.native_command import ForwardingCommand
 from cli.native_help import native_help, native_options
 from cli.paths import expand_path, held_descriptor, is_descriptor_path
@@ -778,18 +778,25 @@ def _documents_folders(ledger: str) -> list[str]:
         )
     base = os.path.dirname(os.path.abspath(root))
     folders: dict[str, str] = {}
-    for value in values:
+    for value, written in values:
         normal = os.path.normpath(value)
-        folders.setdefault(normal if os.path.isabs(normal) else os.path.abspath(os.path.join(base, normal)), value)
-    absent = [
-        f'option "documents" {json.dumps(value, ensure_ascii=False)} in {ledger} names {folder}, which '
-        + ("is not a folder" if os.path.exists(folder) else "does not exist")
-        for folder, value in folders.items()
+        folders.setdefault(normal if os.path.isabs(normal) else os.path.abspath(os.path.join(base, normal)), written)
+    absent: list[tuple[str, str | None]] = [
+        (
+            # Quoted as the line writes it: the lexer reads "docs\2026" as docs2026.
+            f'option "documents" "{written}" in {ledger} names {folder}, which '
+            + ("is not a folder" if os.path.exists(folder) else "does not exist"),
+            # Written on Windows: the folder as read is the one never to create (w1/591).
+            backslash_documents_cause(base, written),
+        )
+        for folder, written in folders.items()
         if not os.path.isdir(folder)
     ]
     if absent:
+        (first, cause), rest = absent[0], absent[1:]
         remedy = "Create the folder, or correct or remove the option."
-        raise LedgerError(f"{absent[0]}. {remedy}", details=absent[1:])
+        details = [f"{finding}: {why}" if why else finding for finding, why in rest]
+        raise LedgerError(f"{first}: {cause}" if cause else f"{first}. {remedy}", details=details)
     noun = "folder" if len(folders) == 1 else "folders"
     output.note(f'No DIRS given, so checking the option "documents" {noun} of {ledger}: {", ".join(folders)}')
     return list(folders)

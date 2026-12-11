@@ -924,8 +924,16 @@ it is reported as `FILE:LINE: include "PATTERN" cannot match: "\" is a folder
 separator only on Windows, …`, with the line that loads it on every system
 (`include "txns/2026.bean"`); otherwise the miss says how Beancount read the
 `\`. A `document` whose file exists under its `/` spelling is told that
-spelling the same way. `bea format`, `init --existing` and `doctor` name such
-an include as they name the other causes.
+spelling the same way, plain `bea check` included. An `option "documents"`
+value written with `\` is told the option to write instead (`option
+"documents" "docs/2026"`), with the folder to create only when that `/`
+spelling names none: the folder Beancount read, with a `\` in its name, is
+never advised, since creating it hides every document in the one meant.
+`doctor directories` says the same. An `add document --filename` typed with
+`\` whose `/` spelling names the file, and an `--into` typed with `\` that the
+root does not include, are refused with exit 2 and given that `/` spelling,
+never an include that holds a `\`. `bea format`, `init --existing` and
+`doctor` name such an include as they name the other causes.
 The same glob can reach another folder's files: `Books*` matches itself and
 also `Books-old` beside it (`Books?` matches `Books1`, `Books [2026]` matches
 `Books 2`), so `include "accounts.bean"` in `Books*/main.bean` also matches

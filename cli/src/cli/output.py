@@ -483,17 +483,19 @@ def _unescape(raw: str) -> str:
 _DOCUMENTS_OPTION = re.compile(r'^\s*option\s*"documents"\s*"((?:[^"\\]|\\.)*)"', re.MULTILINE | re.DOTALL)
 
 
-def documents_options(root: Path) -> list[str]:
-    """Each `option "documents"` value of a plaintext root ledger, in file order, as the lexer reads it.
+def documents_options(root: Path) -> list[tuple[str, str]]:
+    """Each `option "documents"` value of a plaintext root ledger, in file order, as `(value, written)`.
 
-    Beancount reads options from the root alone, so an included file's
-    `option` lines never name a documents folder. A file that cannot be read has none.
+    `value` is read as the lexer reads it, `written` as the line spells it,
+    escapes intact (w1/591). Beancount reads options from the root alone, so
+    an included file's `option` lines never name a documents folder. A file
+    that cannot be read has none.
     """
     try:
         text = root.read_text(encoding="utf-8", errors="replace").removeprefix("\ufeff")
     except OSError:
         return []
-    return [_unescape(match.group(1)) for match in _DOCUMENTS_OPTION.finditer(text)]
+    return [(_unescape(match.group(1)), match.group(1)) for match in _DOCUMENTS_OPTION.finditer(text)]
 
 
 @dataclasses.dataclass(frozen=True)

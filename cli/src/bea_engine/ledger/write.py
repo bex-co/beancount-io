@@ -30,7 +30,13 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from bea_engine import stopping
-from bea_engine.include_glob import check_glob, stray_include_message, stray_matches, unmatchable_folder_cause
+from bea_engine.include_glob import (
+    check_glob,
+    stray_include_message,
+    stray_matches,
+    typed_backslash,
+    unmatchable_folder_cause,
+)
 from bea_engine.ledger.text import (
     bea_command,
     escape_format_characters,
@@ -387,6 +393,7 @@ class LedgerSnapshot:
         # An encrypted member gpg cannot decrypt may be what includes it: the
         # advice to add an include would load the file twice (w1/512).
         self.refuse_undecryptable()
+        self._refuse_backslash_destination(target, into)
         base = f"A relative --into path is based on {self.root.parent}, the root ledger's directory."
         correction = self._cwd_into_hint(into)
         if correction is not None:
@@ -422,6 +429,33 @@ class LedgerSnapshot:
         raise UsageError(
             f"Write destination {target} is not included by {self.root}. {base} {create} {include}. "
             "Nothing was written."
+        )
+
+    def _refuse_backslash_destination(self, target: Path, into: Path | None) -> None:
+        """Refuse an `--into` the root does not include that is spelled with `\\` folder separators (w1/591).
+
+        Only Windows reads `\\` as one, so `--into 'txns\\2026.bean'` named a
+        file called `txns\\2026.bean`, and the advice was to create it and add
+        `include "txns\\\\2026.bean"`, a line that loads `txns/2026.bean` on
+        Windows alone (w1/589). The refusal gives the `/` spelling instead,
+        with the include it needs when the root does not take that file in.
+        """
+        typed = None if into is None else typed_backslash(str(into))
+        if typed is None:
+            return
+        reading, portable = typed
+        spelled = destination(self.root, Path(portable))
+        included = any(same_file(spelled, member) for member in self.contents) or any(
+            _included_new_file(spelled.resolve(), pattern) for pattern in self.patterns
+        )
+        fix = f"Pass --into {shlex.quote(portable)}"
+        if included:
+            fix += ", which the root includes"
+        else:
+            create = "add" if spelled.exists() else "create it and add"
+            fix += f", and {create} {self._include_advice(spelled)}"
+        raise UsageError(
+            f"Write destination {target} is not included by {self.root}: {reading}. {fix}. Nothing was written."
         )
 
     def _glob_folder_includes(self) -> Iterator[tuple[Path, Any, str, str]]:

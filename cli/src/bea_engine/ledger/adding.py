@@ -43,6 +43,7 @@ from bea_engine.amounts import (
     refuse_repeating_posting,
     space_name,
 )
+from bea_engine.include_glob import typed_backslash
 from bea_engine.ledger import write, writer
 from bea_engine.ledger.text import (
     checked_operating_currencies,
@@ -153,6 +154,15 @@ def _require_document_in_tree(file: Path, into: Path | None, filename: str) -> N
             f"Document path {filename!r} resolves outside the ledger directory {root.resolve()}, which "
             "`bea check` refuses because copies of the ledger would lose it. Move the file under the "
             "ledger directory and pass a relative --path."
+        )
+    # Written on Windows: only there is `\` a folder separator, so the line
+    # would name no file anywhere else, and `check` would fail it (w1/591).
+    typed = None if os.path.lexists(holder / filename) else typed_backslash(filename)
+    if typed is not None and os.path.isfile(holder / typed[1]):
+        raise protocol.UsageError(
+            f"Document path {shlex.quote(filename)} names no file here: {typed[0]}. "
+            f"Pass --filename {shlex.quote(typed[1])}, "
+            f"which names {os.path.normpath(holder / typed[1])} on every system. Nothing was written."
         )
     if folder := folder_document_refusal(holder, filename):
         raise protocol.UsageError(f"{folder} Nothing was written.")
@@ -405,7 +415,7 @@ def _listed_by_documents_option(root: Path, wanted: Any, directive: Any) -> dict
 
     if not isinstance(wanted, Document):
         return None
-    for line, value in documents_options(root):
+    for line, value, _ in documents_options(root):
         found, _ = find_documents(os.path.normpath(value), str(root), {wanted.account})  # type: ignore[no-untyped-call]
         if not any(
             entry.date == wanted.date and same_file(Path(entry.filename), Path(wanted.filename)) for entry in found
