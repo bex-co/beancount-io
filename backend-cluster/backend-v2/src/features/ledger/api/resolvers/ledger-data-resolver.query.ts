@@ -24,6 +24,9 @@ import {
   ConversionArgs,
   BaseQueryArgs,
   LedgerAttributes,
+  MISSING_PRICE_DATES_DESCRIPTION,
+  MissingPriceDate,
+  missingPriceDates,
 } from "./ledger-report-resolver.types";
 import type { ILedgerDataService } from "@/features/ledger/service/ledger-data-service";
 
@@ -281,6 +284,12 @@ class IntervalTotalItem {
 
   @Field(() => GraphQLJSONObject)
   accountBalances: Record<string, Record<string, string>>;
+
+  @Field(() => [MissingPriceDate], {
+    nullable: true,
+    description: MISSING_PRICE_DATES_DESCRIPTION,
+  })
+  missingPriceDates?: MissingPriceDate[];
 }
 
 @ArgsType()
@@ -776,6 +785,7 @@ export class LedgerDataQueryResolver {
       date: item.date,
       balance: item.balance,
       accountBalances: item.account_balances,
+      ...missingPriceDates(item.missing_price_dates),
     }));
   }
 }

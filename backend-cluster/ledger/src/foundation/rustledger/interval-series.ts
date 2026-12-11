@@ -6,6 +6,9 @@ import {
   isFlowAccount,
   LotInventory,
   parseConversion,
+  unconverted,
+  type Conversion,
+  type UnvaluedDay,
 } from "./lot-inventory";
 import { utcDate } from "./utc-date";
 import { localTodayStr } from "./plugins";
@@ -25,8 +28,27 @@ export interface DateBalance {
   balance: Record<string, string>;
 }
 
+/**
+ * A day an amount in a row stayed in `from` because `to`'s first price,
+ * `first_price_date`, is later: an income or expenses posting's own date,
+ * or the row's end for a balance. `bea`'s `missing_price_dates` shape, with
+ * the day the pair's prices start (w31-routine/480).
+ */
+interface MissingPriceDate {
+  from: string;
+  to: string;
+  date: string;
+  first_price_date: string;
+}
+
 export interface DateBalanceWithAccounts extends DateBalance {
   account_balances: Record<string, Record<string, string>>;
+  /**
+   * Present only when a currency conversion left an amount unconverted on a
+   * day before its pair's first price. A pair with no price at any date is
+   * not listed: no day of it is too early.
+   */
+  missing_price_dates?: MissingPriceDate[];
 }
 
 /** Fava's `_INTERVALS`: the calendar groupings, each also spelled `-ly`. */
@@ -546,6 +568,9 @@ export function windowEndInclusive(window: IntervalWindow): string {
  * of every account (prefix `""`) values its expenses by day and its assets
  * at the interval end, and its `balance` is their sum.
  *
+ * A row whose amount stayed unconverted on a day before its pair's first
+ * price names that day in `missing_price_dates` (w31-routine/480).
+ *
  * `fiscalYearEnd` (the ledger's option, `MM-DD`) defines the `fiscal_year`
  * and `fiscal_quarter` intervals; without one, those names are refused.
  */
@@ -604,32 +629,74 @@ export function intervalTotals(
     });
   }
 
+  const conversion = parseConversion(target);
   return ranges.map((range, index) => {
     // Settled accounts, merged by the target that reads them: flows settled
     // by day read as `units`, every other account's lots as `target`.
     const groups = new Map<string, LotInventory>();
     const account_balances: Record<string, Record<string, string>> = {};
+    const unvalued: UnvaluedDay[] = [];
     accumulators[index].forEach((lots, account) => {
-      const { inventory, readAs } = lots.settle();
+      const { inventory, readAs, unvalued: days } = lots.settle();
       let group = groups.get(readAs);
       if (!group) {
         group = new LotInventory();
         groups.set(readAs, group);
       }
       group.merge(inventory);
-      account_balances[account] = valueRecord(
+      const valued = valueRecord(
         inventory,
         readAs,
         priceMap,
         range.endInclusive,
       );
+      account_balances[account] = valued;
+      // A flow settled by day knows its days; lots kept for `target` are
+      // valued here, at the row's end.
+      if (readAs !== target) unvalued.push(...days);
+      else
+        Object.keys(valued).forEach((currency) => {
+          if (unconverted(conversion, currency))
+            unvalued.push({ currency, date: range.endInclusive });
+        });
     });
+    const missing = missingPriceDates(unvalued, conversion, priceMap);
     return {
       date: range.endInclusive,
       balance: valueGroups(groups, priceMap, range.endInclusive),
       account_balances,
+      ...(missing.length > 0 && { missing_price_dates: missing }),
     };
   });
+}
+
+/**
+ * The unvalued days that came before their pair's first price, each pair
+ * and day once, by date and then currency. The pair is the currency and the
+ * conversion's first target, the one each amount is valued in first.
+ */
+function missingPriceDates(
+  unvalued: readonly UnvaluedDay[],
+  conversion: Conversion,
+  priceMap: PriceMap,
+): MissingPriceDate[] {
+  if (conversion.kind !== "currency") return [];
+  const to = conversion.targets[0];
+  const found = new Map<string, MissingPriceDate>();
+  for (const { currency, date } of unvalued) {
+    const first = priceMap.firstDate(currency, to);
+    if (first === null || first <= date) continue;
+    found.set(`${date}\0${currency}`, {
+      from: currency,
+      to,
+      date,
+      first_price_date: first,
+    });
+  }
+  // The key is the date, then the currency, so its code points order both.
+  return [...found]
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([, entry]) => entry);
 }
 
 /**

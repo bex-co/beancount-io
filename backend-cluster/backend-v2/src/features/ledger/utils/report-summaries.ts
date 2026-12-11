@@ -3,6 +3,7 @@ import type {
   BalanceSheetDataPublic,
   DateAndBalanceWithAccountBalancePublic,
   IncomeStatementDataPublic,
+  MissingPriceDatePublic,
   OverviewPublic,
   SerializableTreeNodePublic,
 } from "@/foundation/fava";
@@ -59,12 +60,21 @@ type OtherCurrencies = Readonly<Record<string, number>>;
 
 /**
  * A currency the requested conversion could not reach: its amounts stayed
- * in `from` because the ledger has no price path to `to` (w23-routine/m16). The
- * shape holdings uses for `missing_prices`.
+ * in `from` because no `to` price was on or before the day they were valued
+ * on (w23-routine/m16) — holdings' `missing_prices` shape. Income and
+ * expenses are valued on each posting's own date and balances at the
+ * interval's end, so where the ledger has a `to` price, only a later one,
+ * the income statement and interval totals name the days that need one in
+ * `dates` and the pair's first price in `firstPriceDate`, as `bea`'s
+ * `missing_price_dates` does (w31-routine/480). Without `dates`, those two
+ * mean no price at any date; the balance sheet and overview value every
+ * balance at `asOf`, and name no dates.
  */
 interface MissingPrice {
   readonly from: string;
   readonly to: string;
+  readonly dates?: readonly string[];
+  readonly firstPriceDate?: string;
 }
 
 /** One account and what it holds, in the summary's currency. */
@@ -259,12 +269,17 @@ function otherCurrencies(
  * `otherCurrencies`. `byAccount` reads the stated currency only, so it leaves
  * those accounts out, as it does when the EUR does not net to zero, and this
  * is what says why (w31-routine/363).
+ *
+ * `dated` are the rows' `missing_price_dates`: each day an amount stayed in
+ * its currency before its pair's first price. They date that currency's leg,
+ * and name it even where its amounts net to nothing (w31-routine/480).
  */
 function missingPrices(
   requested: string | undefined,
   currency: string,
   others: readonly string[],
   accounts: readonly (Balance | null | undefined)[],
+  dated: readonly MissingPriceDatePublic[] = [],
 ): { missingPrices?: MissingPrice[] } {
   if (!requested) return {};
   const from = new Set(others);
@@ -274,16 +289,48 @@ function missingPrices(
       if (Number.isFinite(value) && value !== 0) from.add(code);
     }
   }
+  const days = new Map<string, { dates: Set<string>; first: string }>();
+  for (const entry of dated) {
+    if (entry.to !== requested) continue;
+    from.add(entry.from);
+    const leg = days.get(entry.from);
+    if (!leg)
+      days.set(entry.from, {
+        dates: new Set([entry.date]),
+        first: entry.first_price_date,
+      });
+    else {
+      leg.dates.add(entry.date);
+      if (entry.first_price_date < leg.first)
+        leg.first = entry.first_price_date;
+    }
+  }
   if (currency !== requested) from.add(currency);
   from.delete(requested);
   return from.size > 0
     ? {
         missingPrices: [...from]
           .sort((a, b) => a.localeCompare(b))
-          .map((code) => ({ from: code, to: requested })),
+          .map((code) => {
+            const leg = days.get(code);
+            return {
+              from: code,
+              to: requested,
+              ...(leg && {
+                dates: [...leg.dates].sort(),
+                firstPriceDate: leg.first,
+              }),
+            };
+          }),
       }
     : {};
 }
+
+/** Every row's `missing_price_dates`, for {@link missingPrices}. */
+const datedRows = (
+  rows: readonly DateAndBalanceWithAccountBalancePublic[],
+): MissingPriceDatePublic[] =>
+  rows.flatMap((row) => row.missing_price_dates ?? []);
 
 /** The currencies an `otherCurrencies` result names. */
 const namesOf = (result: { otherCurrencies?: OtherCurrencies }): string[] =>
@@ -521,11 +568,13 @@ export function summarizeIncomeStatement(
     // their sum — not their difference, which would double the loss.
     net: -sum(income, expenses),
     ...others,
+    // The rows value the same postings as the trees, and know their days.
     ...missingPrices(
       requestedCurrency(conversion),
       currency,
       namesOf(others),
       accounts,
+      datedRows([...(data.income_data ?? []), ...(data.expenses_data ?? [])]),
     ),
     ...(data.unrooted_accounts?.length && {
       unrootedAccounts: data.unrooted_accounts,
@@ -595,6 +644,7 @@ export function summarizeIntervalTotals(
       currency,
       rows.flatMap(({ others }) => namesOf(others)),
       accounts,
+      datedRows(data),
     ),
     intervals: rows.map(({ point, others }) => ({
       period: point.date,

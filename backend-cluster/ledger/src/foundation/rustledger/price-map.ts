@@ -183,10 +183,15 @@ const key = (base: string, quote: string): string => `${base}${SEP}${quote}`;
  * is `Decimal("2000.00")`) and a `BigNumber` rate has already dropped its
  * trailing zeros, so a valued amount's places cannot be recovered from the
  * product (w22/016).
+ *
+ * `firstDate` is the first day `base` has a rate in `quote`, or `null` when
+ * it never has one: a day before it is too early for the pair, not a day the
+ * ledger has no path for (w31-routine/480).
  */
 export interface PriceMap {
   getRate(base: string, quote: string, date?: string): BigNumber | null;
   getScaledRate(base: string, quote: string, date?: string): ScaledRate | null;
+  firstDate(base: string, quote: string): string | null;
 }
 
 export function buildPriceMap(directives: DirectiveJson[]): PriceMap {
@@ -263,6 +268,8 @@ export function buildPriceMap(directives: DirectiveJson[]): PriceMap {
   return {
     getRate: (base, quote, date) => lookup(base, quote, date)?.value ?? null,
     getScaledRate: lookup,
+    firstDate: (base, quote) =>
+      base === quote ? null : (map.get(key(base, quote))?.[0]?.date ?? null),
   };
 }
 

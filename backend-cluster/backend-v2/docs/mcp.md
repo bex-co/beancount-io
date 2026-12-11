@@ -1777,21 +1777,39 @@ valued at its quote like any other lot (w31-routine/354).
 
 When an explicit currency `conversion` did not reach everything, the summary
 also carries `missingPrices`: one `{from, to}` leg per currency that stayed
-unconverted because the ledger has no price path to `to` — the same shape holdings
-returns. `?conversion=EUR` on a ledger that names EUR but has no price path to it
-answers in `USD` with `missingPrices: [{"from": "USD", "to": "EUR"}]` rather than
-passing for a EUR report; a currency the ledger never names is refused with
-`BAD_USER_INPUT` "Unsupported conversion". A currency the accounts still hold
-counts even when it nets to zero: on a USD ledger with no EUR price, a 40 EUR
-reclassification between two expense accounts adds no EUR to any total or to
-`otherCurrencies`, and `?conversion=USD` names `{"from": "EUR", "to": "USD"}`
-all the same. `byAccount` reads each account in the stated currency only, so an
-account that holds nothing but an unconverted currency is left out of it, as it
-is when that currency does not net to zero (w31-routine/363). `missingPrices` is present
+unconverted because the ledger had no `to` price on or before the day it was
+valued on — the same shape holdings returns. `?conversion=EUR` on a ledger
+that names EUR but has no price path to it answers in `USD` with
+`missingPrices: [{"from": "USD", "to": "EUR"}]` rather than passing for a EUR
+report; a currency the ledger never names is refused with `BAD_USER_INPUT`
+"Unsupported conversion". A currency the accounts still hold counts even when
+it nets to zero: on a USD ledger with no EUR price, a 40 EUR reclassification
+between two expense accounts adds no EUR to any total or to `otherCurrencies`,
+and `?conversion=USD` names `{"from": "EUR", "to": "USD"}` all the same.
+`byAccount` reads each account in the stated currency only, so an account that
+holds nothing but an unconverted currency is left out of it, as it is when that
+currency does not net to zero (w31-routine/363). `missingPrices` is present
 only when something stayed unconverted; it is absent for `units`, `at_cost`,
-`at_value`, `units_by_cost`, an omitted conversion, and a fully converted report. The raw
-`shape=fava` payloads and GraphQL return the chart data unchanged: their
-currency-keyed balances already show which currencies were not converted.
+`at_value`, `units_by_cost`, an omitted conversion, and a fully converted
+report.
+
+On the income statement and `interval-totals`, a leg whose pair the ledger
+does price, only later, also names the days that need a price, as `bea`'s
+`missing_price_dates` does: `dates` lists each income or expenses posting's own
+date (for a balance in `interval-totals`, its interval's end) and
+`firstPriceDate` the pair's first price (w31-routine/480). On a USD ledger
+whose first `QA` price is dated 2026-11-20, a 100 QA expense on 2026-11-10
+stays 100 QA under `?conversion=USD`, and its leg reads `{"from": "QA", "to":
+"USD", "dates": ["2026-11-10"], "firstPriceDate": "2026-11-20"}`: a quote dated
+on or before 2026-11-10 values it, one dated today does not. A leg there
+without `dates` has no `to` price at any date. The balance sheet and the
+overview value every balance at `asOf` and name no dates. The raw `shape=fava`
+payloads and GraphQL return the chart data unchanged: their currency-keyed
+balances already show which currencies were not converted, and each flow row
+(`income_data` and `expenses_data`, the overview's interval data, every
+`interval-totals` row) lists the same days in `missing_price_dates`, GraphQL
+`missingPriceDates`: one `{from, to, date, first_price_date}` per day, absent
+when there are none.
 
 Every summary picks its one `currency` from the currencies its balances name.
 It reads its aggregates first: the net-worth series and the Assets total on the

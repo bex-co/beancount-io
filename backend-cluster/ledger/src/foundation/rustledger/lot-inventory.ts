@@ -583,24 +583,51 @@ export class FlowLots {
    * day is valued at its own price, as `convert(position, 'USD', date)` does,
    * and the inventory holds what the conversion returned, read as `units`;
    * what a day cannot be valued in stays in its own commodity, so no later
-   * quote revalues it. Otherwise the lots are kept for `target` itself.
+   * quote revalues it, and `unvalued` names that commodity and day
+   * (w31-routine/480). Otherwise the lots are kept for `target` itself, and
+   * whoever values them knows the day.
    */
-  settle(): { inventory: LotInventory; readAs: string } {
+  settle(): {
+    inventory: LotInventory;
+    readAs: string;
+    unvalued: UnvaluedDay[];
+  } {
     if (!this.byDay) {
       return {
         inventory: this.days.get("") ?? new LotInventory(),
         readAs: this.target,
+        unvalued: [],
       };
     }
     const conversion = parseConversion(this.target);
     const inventory = new LotInventory();
+    const unvalued: UnvaluedDay[] = [];
     this.days.forEach((day, date) =>
       day
         .reduceScaled(conversion, this.priceMap, date)
-        .forEach(({ value, scale }, currency) =>
-          inventory.addAmount(currency, value, scale),
-        ),
+        .forEach(({ value, scale }, currency) => {
+          inventory.addAmount(currency, value, scale);
+          if (unconverted(conversion, currency))
+            unvalued.push({ currency, date });
+        }),
     );
-    return { inventory, readAs: "units" };
+    return { inventory, readAs: "units", unvalued };
   }
+}
+
+/** A day an amount stayed in `currency` because no price valued it. */
+export interface UnvaluedDay {
+  currency: string;
+  date: string;
+}
+
+/**
+ * Whether `currency` is what a currency conversion leaves unconverted: none
+ * of its targets. A strategy (`units`, `at_cost`, `at_value`) asks for no
+ * price, so it leaves nothing unconverted.
+ */
+export function unconverted(conversion: Conversion, currency: string): boolean {
+  return (
+    conversion.kind === "currency" && !conversion.targets.includes(currency)
+  );
 }

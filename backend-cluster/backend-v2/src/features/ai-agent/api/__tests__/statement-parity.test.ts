@@ -978,3 +978,205 @@ describe("a relayed refusal of too many intervals", () => {
     },
   );
 });
+
+/**
+ * w31-routine/480. On a USD ledger whose first QA price is dated 2026-11-20,
+ * a 100 QA expense on 2026-11-10 stays 100 QA: it is valued on its own date
+ * (w1/m49). The summaries named the leg `{from, to}` alone, which the docs
+ * read as "no price path", and nothing named the day that needs a price.
+ * The ledger now dates the row, and every surface carries the day and the
+ * pair's first price; a pair with no price at all stays undated.
+ */
+describe("a flow dated before its currency's first price", () => {
+  const QA = "QA20261211R6";
+  const end = "2026-11-30";
+  const travel = "Expenses:Qa-20261211-R6:Travel";
+  const dated = [
+    { from: QA, to: "USD", date: "2026-11-10", first_price_date: "2026-11-20" },
+  ];
+  const row = (missing?: typeof dated) => ({
+    date: end,
+    balance: { [QA]: "100" },
+    account_balances: { [travel]: { [QA]: "100" } },
+    ...(missing && { missing_price_dates: missing }),
+  });
+  const node = (
+    account: string,
+    balance: Record<string, string>,
+    children: unknown[] = [],
+  ) => ({
+    account,
+    balance,
+    balance_children: { [QA]: "100" },
+    children,
+    has_txns: children.length === 0,
+  });
+  const statement = (missing?: typeof dated) => ({
+    net_profit_data: [{ date: end, balance: { [QA]: "100" } }],
+    income_data: [{ date: end, balance: {}, account_balances: {} }],
+    expenses_data: [row(missing)],
+    income_hierarchy_data: {
+      account: "Income",
+      balance: {},
+      balance_children: {},
+      children: [],
+      has_txns: false,
+    },
+    expenses_hierarchy_data: node("Expenses", {}, [
+      node("Expenses:Qa-20261211-R6", {}, [node(travel, { [QA]: "100" })]),
+    ]),
+  });
+  const query = resourceQuery({ time: "2026-11", conversion: "USD" });
+  const paths = {
+    statement: `statements/income-statement?${query}`,
+    intervals: `interval-totals?accountName=Expenses&interval=month&${query}`,
+  };
+  const graph = {
+    statement: `getLedgerIncomeStatement(ledgerId: "alice/main", time: "2026-11", conversion: "USD") {
+      expensesData { date missingPriceDates { from to date firstPriceDate } }
+    }`,
+    intervals: `getLedgerIntervalTotals(ledgerId: "alice/main", accountName: "Expenses", interval: "month", time: "2026-11", conversion: "USD") {
+      date missingPriceDates { from to date firstPriceDate }
+    }`,
+  };
+  async function serve(missing?: typeof dated) {
+    const f = await fixture();
+    f.reports.getLedgerIncomeStatement.mockResolvedValue(
+      envelope(statement(missing)),
+    );
+    Object.assign(f.reports, {
+      getLedgerIntervalTotals: jest
+        .fn()
+        .mockResolvedValue(envelope([row(missing)])),
+    });
+    return f;
+  }
+  /** REST and MCP, asserted equal; then the one answer. */
+  async function both(f: Awaited<ReturnType<typeof fixture>>, path: string) {
+    const response = await f.rest(path);
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(await f.mcp(path)).toEqual(body);
+    return body;
+  }
+
+  it.each([
+    [
+      "dates the leg with the posting's day and the first price",
+      dated,
+      {
+        from: QA,
+        to: "USD",
+        dates: ["2026-11-10"],
+        firstPriceDate: "2026-11-20",
+      },
+    ],
+    [
+      "keeps a pair with no price at any date undated",
+      undefined,
+      { from: QA, to: "USD" },
+    ],
+  ])("%s on REST and MCP", async (_name, missing, leg) => {
+    const f = await serve(missing);
+    try {
+      expect(await both(f, paths.statement)).toEqual({
+        period: { from: null, to: end, time: "2026-11" },
+        currency: "USD",
+        income: 0,
+        expenses: 0,
+        net: 0,
+        otherCurrencies: { [QA]: -100 },
+        missingPrices: [leg],
+        byAccount: [],
+      });
+      expect(await both(f, paths.intervals)).toEqual({
+        currency: "USD",
+        missingPrices: [leg],
+        intervals: [
+          {
+            period: end,
+            total: 0,
+            otherCurrencies: { [QA]: 100 },
+            byAccount: [],
+          },
+        ],
+      });
+      // The full payloads pass the ledger's rows through unchanged.
+      expect(await both(f, `${paths.statement}&shape=fava`)).toEqual(
+        statement(missing),
+      );
+      expect(await both(f, `${paths.intervals}&shape=fava`)).toEqual([
+        row(missing),
+      ]);
+    } finally {
+      await f.close();
+    }
+  });
+
+  it.each([
+    [
+      "the same day",
+      dated,
+      [
+        {
+          from: QA,
+          to: "USD",
+          date: "2026-11-10",
+          firstPriceDate: "2026-11-20",
+        },
+      ],
+    ],
+    ["no day", undefined, null],
+  ])("gives GraphQL %s", async (_name, missing, expected) => {
+    const f = await serve(missing);
+    try {
+      const statementRead = await f.gql(graph.statement);
+      expect(statementRead.errors).toBeUndefined();
+      expect(statementRead.data?.getLedgerIncomeStatement).toEqual({
+        expensesData: [{ date: end, missingPriceDates: expected }],
+      });
+      const intervalsRead = await f.gql(graph.intervals);
+      expect(intervalsRead.errors).toBeUndefined();
+      expect(intervalsRead.data?.getLedgerIntervalTotals).toEqual([
+        { date: end, missingPriceDates: expected },
+      ]);
+    } finally {
+      await f.close();
+    }
+  });
+
+  // A day's QA can net to nothing in the account and still have gone
+  // unvalued: the ledger's day names the leg on its own.
+  it("names a leg from its dates alone", async () => {
+    const f = await serve();
+    const quiet = {
+      date: end,
+      balance: {},
+      account_balances: {},
+      missing_price_dates: [
+        ...dated,
+        { ...dated[0], date: "2026-11-12" },
+        { ...dated[0], date: "2026-11-12" },
+      ],
+    };
+    Object.assign(f.reports, {
+      getLedgerIntervalTotals: jest.fn().mockResolvedValue(envelope([quiet])),
+    });
+    try {
+      expect(await both(f, paths.intervals)).toEqual({
+        currency: "USD",
+        missingPrices: [
+          {
+            from: QA,
+            to: "USD",
+            dates: ["2026-11-10", "2026-11-12"],
+            firstPriceDate: "2026-11-20",
+          },
+        ],
+        intervals: [{ period: end, total: 0, byAccount: [] }],
+      });
+    } finally {
+      await f.close();
+    }
+  });
+});

@@ -5,6 +5,7 @@ import {
   REPORT_INTERVAL_DESCRIPTION,
 } from "@/features/ledger/utils/report-conversion";
 import { FAVA_TIME_DESCRIPTION } from "@/features/ledger/utils/relative-time-description";
+import type { MissingPriceDatePublic } from "@/foundation/fava";
 
 // Shared args/types used by both LedgerFinanceQueryResolver and LedgerDataQueryResolver.
 // Defined here once to avoid TypeGraphQL duplicate-type errors.
@@ -66,6 +67,54 @@ export class DateAndBalance {
   @Field(() => GraphQLJSONObject)
   balance: Record<string, string>;
 }
+
+/**
+ * A day an amount in a flow series row stayed in `from` because `to`'s first
+ * price is later: the ledger service's `missing_price_dates` entry, which the
+ * REST and MCP summaries gather into each `missingPrices` leg's `dates` and
+ * `firstPriceDate` (w31-routine/480).
+ */
+@ObjectType({ simpleResolvers: true })
+export class MissingPriceDate {
+  @Field(() => String, { description: "The currency the amount stayed in" })
+  from: string;
+
+  @Field(() => String, {
+    description: "The conversion currency it was not valued in",
+  })
+  to: string;
+
+  @Field(() => String, {
+    description:
+      "The day the amount was valued on: an income or expenses posting's own date, or the row's end for a balance",
+  })
+  date: string;
+
+  @Field(() => String, {
+    description: "The first day the ledger has a `from` price in `to`",
+  })
+  firstPriceDate: string;
+}
+
+/** A row's `missing_price_dates` in GraphQL's field names. */
+export function missingPriceDates(
+  dated: readonly MissingPriceDatePublic[] | undefined,
+): { missingPriceDates?: MissingPriceDate[] } {
+  return dated?.length
+    ? {
+        missingPriceDates: dated.map((entry) => ({
+          from: entry.from,
+          to: entry.to,
+          date: entry.date,
+          firstPriceDate: entry.first_price_date,
+        })),
+      }
+    : {};
+}
+
+/** The description every flow row's `missingPriceDates` field carries. */
+export const MISSING_PRICE_DATES_DESCRIPTION =
+  "Days a currency conversion left an amount in this row unconverted before its pair's first price. Absent when there are none; a pair with no price at any date is not listed.";
 
 @ObjectType()
 export class LedgerAttributes {

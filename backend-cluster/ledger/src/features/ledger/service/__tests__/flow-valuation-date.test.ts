@@ -362,4 +362,58 @@ describe("income and expenses are valued on their own date (w1/m49)", () => {
       { USD: "200.0000" },
     ]);
   });
+
+  // w31-routine/480: that row named nothing about the day. Each read now
+  // dates the January trip and names EUR's first price; a balance the
+  // interval end values is dated at that end.
+  it("names the day a flow went unvalued and the pair's first price", async () => {
+    configure(TRAVEL.filter((directive) => directive.date !== "2026-01-01"));
+    const day = (date: string) => ({
+      from: "EUR",
+      to: "USD",
+      date,
+      first_price_date: "2026-02-01",
+    });
+    const statement = await finance().getIncomeStatement(params);
+    const overview = await finance().getOverview(params);
+    const expenses = await data().getIntervalTotals({
+      ...params,
+      accountName: "Expenses",
+    });
+    const everything = await data().getIntervalTotals({
+      ...params,
+      accountName: "",
+    });
+
+    for (const rows of [
+      statement.expenses_data,
+      overview.expenses_interval_data,
+      expenses,
+    ]) {
+      expect(rows.map((row) => row.missing_price_dates)).toEqual([
+        [day("2026-01-15")],
+        undefined,
+      ]);
+    }
+    expect(statement.income_data.map((row) => row.missing_price_dates)).toEqual(
+      [undefined, undefined],
+    );
+    // The euro account and the opening are January's balances, at its end.
+    expect(everything.map((row) => row.missing_price_dates)).toEqual([
+      [day("2026-01-15"), day("2026-01-31")],
+      undefined,
+    ]);
+  });
+
+  it("names no day for a pair the ledger never prices", async () => {
+    configure(TRAVEL.filter((directive) => directive.type !== "price"));
+    const statement = await finance().getIncomeStatement(params);
+
+    expect(statement.expenses_data.map((row) => row.balance)).toEqual([
+      { EUR: "100.00" },
+      { EUR: "100.00" },
+    ]);
+    for (const row of statement.expenses_data)
+      expect(row).not.toHaveProperty("missing_price_dates");
+  });
 });

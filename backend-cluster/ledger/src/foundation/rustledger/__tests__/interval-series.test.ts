@@ -1409,3 +1409,115 @@ describe("a whole-ledger read values each account as its own read does", () => {
     expect(row.balance).not.toEqual(unflagged.balance);
   });
 });
+
+// w31-routine/480: an expense dated before its currency's first price stays
+// in that currency, and nothing said which day lacked a price. Each row now
+// names the days its amounts went unvalued before their pair's first price.
+describe("the days a row's amounts went unvalued before their first price", () => {
+  type Posting = Extract<DirectiveJson, { type: "transaction" }>["postings"][0];
+  const price = (
+    date: string,
+    currency: string,
+    number: string,
+    quote = "USD",
+  ): DirectiveJson => ({
+    type: "price",
+    date,
+    currency,
+    amount: { number, currency: quote },
+  });
+  const txn = (date: string, postings: Posting[]): DirectiveJson => ({
+    type: "transaction",
+    date,
+    flag: "*",
+    narration: "synthetic",
+    tags: [],
+    links: [],
+    postings,
+  });
+  const spend = (date: string, number: string, currency = "QA") =>
+    txn(date, [
+      { account: "Expenses:Travel", units: { number, currency } },
+      { account: "Assets:Wallet", units: { number: `-${number}`, currency } },
+    ]);
+  const missing = (from: string, date: string, first = "2026-11-20") => ({
+    from,
+    to: "USD",
+    date,
+    first_price_date: first,
+  });
+  const totals = (
+    directives: DirectiveJson[],
+    prefixes: string[],
+    window = { begin: "2026-11-01", end: "2026-12-01" },
+    target = "USD",
+  ) =>
+    intervalTotals(
+      directives,
+      "month",
+      prefixes,
+      target,
+      buildPriceMap(directives),
+      window,
+      { flowRoots: ["Income", "Expenses"] },
+    );
+  // The note's repro: 100 QA spent on 2026-11-10, QA first quoted 2026-11-20.
+  const EARLY = [price("2026-11-20", "QA", "2.00"), spend("2026-11-10", "100")];
+
+  it("names the expense's own day and the pair's first price", () => {
+    const [row] = totals(EARLY, ["Expenses"]);
+    expect(row).toEqual({
+      date: "2026-11-30",
+      balance: { QA: "100" },
+      account_balances: { "Expenses:Travel": { QA: "100" } },
+      missing_price_dates: [missing("QA", "2026-11-10")],
+    });
+  });
+
+  it("dates the expense, not the wallet the month end values, on a whole-ledger read", () => {
+    const [row] = totals(EARLY, [""]);
+    expect(row.account_balances["Assets:Wallet"]).toEqual({ USD: "-200.00" });
+    expect(row.missing_price_dates).toEqual([missing("QA", "2026-11-10")]);
+  });
+
+  it("dates a balance at its row's end", () => {
+    const [row] = totals(EARLY, ["Assets"], {
+      begin: "2026-11-01",
+      end: "2026-11-15",
+    });
+    expect(row.balance).toEqual({ QA: "-100" });
+    expect(row.missing_price_dates).toEqual([missing("QA", "2026-11-14")]);
+  });
+
+  it("orders each day once, by date and then currency", () => {
+    const ledger = [
+      price("2026-11-20", "QA", "2.00"),
+      // Quoted the other way round: QA still has a USD rate from that day.
+      price("2026-11-25", "USD", "4", "QB"),
+      spend("2026-11-12", "1", "QB"),
+      spend("2026-11-12", "5"),
+      spend("2026-11-03", "2"),
+      spend("2026-11-03", "3"),
+    ];
+    const [row] = totals(ledger, ["Expenses"]);
+    expect(row.missing_price_dates).toEqual([
+      missing("QA", "2026-11-03"),
+      missing("QA", "2026-11-12"),
+      missing("QB", "2026-11-12", "2026-11-25"),
+    ]);
+  });
+
+  it.each([
+    ["a pair with no price at any date", [spend("2026-11-10", "100")], "USD"],
+    [
+      "a posting on or after the first price",
+      [price("2026-11-10", "QA", "2.00"), spend("2026-11-10", "100")],
+      "USD",
+    ],
+    ["units", EARLY, "units"],
+    ["at_value", EARLY, "at_value"],
+  ])("names no day for %s", (_name, ledger, target) => {
+    const [row] = totals(ledger, [""], undefined, target);
+    expect(row).not.toHaveProperty("missing_price_dates");
+  });
+});

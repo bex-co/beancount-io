@@ -1281,6 +1281,71 @@ describe("what the stated currency leaves out", () => {
 });
 
 /**
+ * w31-routine/480. A leg whose pair the ledger prices only later names the
+ * days that need a price, gathered from every row the summary reads; a pair
+ * with no price at all, which the ledger lists on no day, stays undated.
+ */
+describe("the days a missing price is missing on", () => {
+  const day = (date: string, from = "QA") => ({
+    from,
+    to: "USD",
+    date,
+    first_price_date: "2026-11-20",
+  });
+  const rows = [
+    {
+      date: "2026-10-31",
+      balance: { QA: "5", VACHR: "8" },
+      account_balances: { "Expenses:Travel": { QA: "5" } },
+      missing_price_dates: [day("2026-10-02")],
+    },
+    {
+      date: "2026-11-30",
+      balance: { QA: "100" },
+      account_balances: { "Expenses:Travel": { QA: "100" } },
+      missing_price_dates: [day("2026-11-10"), day("2026-10-02")],
+    },
+  ] as DateAndBalanceWithAccountBalancePublic[];
+  const legs = [
+    {
+      from: "QA",
+      to: "USD",
+      dates: ["2026-10-02", "2026-11-10"],
+      firstPriceDate: "2026-11-20",
+    },
+    { from: "VACHR", to: "USD" },
+  ];
+
+  it("dates the interval totals' legs across their rows", () => {
+    expect(summarizeIntervalTotals(rows, "USD", ["USD"]).missingPrices).toEqual(
+      legs,
+    );
+  });
+
+  it("dates the income statement's legs from its income and expenses rows", () => {
+    const statement = {
+      net_profit_data: [{ date: "2026-11-30", balance: {} }],
+      income_data: [rows[0]],
+      expenses_data: [rows[1]],
+      income_hierarchy_data: node("Income", {}, [], { VACHR: "8" }),
+      expenses_hierarchy_data: node("Expenses", {}, [], { QA: "105" }),
+    } as IncomeStatementDataPublic;
+    expect(
+      summarizeIncomeStatement(statement, "USD", "2026", ["USD"]).missingPrices,
+    ).toEqual(legs);
+  });
+
+  it.each(["units", "at_value", undefined])(
+    "names no legs under conversion=%s, dated or not",
+    (conversion) => {
+      expect(
+        summarizeIntervalTotals(rows, conversion, ["USD"]),
+      ).not.toHaveProperty("missingPrices");
+    },
+  );
+});
+
+/**
  * w31-routine/413. An omitted conversion is a conversion: the ledger service values
  * in the first operating currency, else USD. A summary stated in another
  * currency read `latest-price` all the same, so an agent took a EUR account's

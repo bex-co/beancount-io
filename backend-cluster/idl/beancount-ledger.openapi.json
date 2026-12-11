@@ -9489,6 +9489,14 @@
             },
             "type": "object",
             "title": "Account Balances"
+          },
+          "missing_price_dates": {
+            "items": {
+              "$ref": "#/components/schemas/MissingPriceDatePublic"
+            },
+            "type": "array",
+            "title": "Missing Price Dates",
+            "description": "Present only when a currency conversion left an amount in the row unconverted on a day before its pair's first price: an income or expenses posting's own date, or the row's end for a balance. A pair with no price at any date is not listed."
           }
         },
         "type": "object",
@@ -9499,6 +9507,41 @@
         ],
         "title": "DateAndBalanceWithAccountBalancePublic",
         "description": "Public schema for balance at a date with per-account breakdown."
+      },
+      "MissingPriceDatePublic": {
+        "properties": {
+          "from": {
+            "type": "string",
+            "title": "From",
+            "description": "The currency the amount stayed in."
+          },
+          "to": {
+            "type": "string",
+            "title": "To",
+            "description": "The conversion currency it was not valued in."
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date",
+            "description": "The day the amount was valued on."
+          },
+          "first_price_date": {
+            "type": "string",
+            "format": "date",
+            "title": "First Price Date",
+            "description": "The first day the ledger has a `from` price in `to`, after `date`."
+          }
+        },
+        "type": "object",
+        "required": [
+          "from",
+          "to",
+          "date",
+          "first_price_date"
+        ],
+        "title": "MissingPriceDatePublic",
+        "description": "A day an amount stayed in `from` because `to`'s first price is later."
       },
       "DeleteMultiSourceSliceItem": {
         "properties": {

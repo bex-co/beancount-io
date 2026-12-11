@@ -18,6 +18,9 @@ import { GraphQLJSONObject } from "graphql-scalars";
 import {
   DateAndBalance,
   ConversionArgs,
+  MISSING_PRICE_DATES_DESCRIPTION,
+  MissingPriceDate,
+  missingPriceDates,
   TrialBalanceArgs,
 } from "./ledger-report-resolver.types";
 import type { ILedgerFinanceService } from "@/features/ledger/service/ledger-finance-service";
@@ -43,6 +46,12 @@ class DateAndBalanceWithAccountBalance {
 
   @Field(() => GraphQLJSONObject)
   accountBalances: Record<string, Record<string, string>>;
+
+  @Field(() => [MissingPriceDate], {
+    nullable: true,
+    description: MISSING_PRICE_DATES_DESCRIPTION,
+  })
+  missingPriceDates?: MissingPriceDate[];
 }
 
 @ObjectType()
@@ -607,6 +616,7 @@ export class LedgerFinanceQueryResolver {
         date: item.date,
         balance: item.balance,
         accountBalances: item.account_balances,
+        ...missingPriceDates(item.missing_price_dates),
       })),
       expensesData: data.expenses_data.map((item) => ({
         date: item.date,
@@ -616,6 +626,7 @@ export class LedgerFinanceQueryResolver {
         date: item.date,
         balance: item.balance,
         accountBalances: item.account_balances,
+        ...missingPriceDates(item.missing_price_dates),
       })),
       expensesHierarchyData: this.mapTreeNode(data.expenses_hierarchy_data),
       incomeHierarchyData: this.mapTreeNode(data.income_hierarchy_data),
@@ -651,11 +662,13 @@ export class LedgerFinanceQueryResolver {
         date: item.date,
         balance: item.balance,
         accountBalances: item.account_balances,
+        ...missingPriceDates(item.missing_price_dates),
       })),
       expensesData: data.expenses_data.map((item) => ({
         date: item.date,
         balance: item.balance,
         accountBalances: item.account_balances,
+        ...missingPriceDates(item.missing_price_dates),
       })),
       incomeHierarchyData: this.mapTreeNode(data.income_hierarchy_data),
       expensesHierarchyData: this.mapTreeNode(data.expenses_hierarchy_data),

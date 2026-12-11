@@ -901,6 +901,40 @@ export interface DateAndBalanceWithAccountBalancePublic {
   balance: Record<string, string>;
   /** Account Balances */
   account_balances: Record<string, Record<string, string>>;
+  /**
+   * Missing Price Dates
+   * Present only when a currency conversion left an amount in the row unconverted on a day before its pair's first price: an income or expenses posting's own date, or the row's end for a balance. A pair with no price at any date is not listed.
+   */
+  missing_price_dates?: MissingPriceDatePublic[];
+}
+
+/**
+ * MissingPriceDatePublic
+ * A day an amount stayed in `from` because `to`'s first price is later.
+ */
+export interface MissingPriceDatePublic {
+  /**
+   * From
+   * The currency the amount stayed in.
+   */
+  from: string;
+  /**
+   * To
+   * The conversion currency it was not valued in.
+   */
+  to: string;
+  /**
+   * Date
+   * The day the amount was valued on.
+   * @format date
+   */
+  date: string;
+  /**
+   * First Price Date
+   * The first day the ledger has a `from` price in `to`, after `date`.
+   * @format date
+   */
+  first_price_date: string;
 }
 
 /**
