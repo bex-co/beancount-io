@@ -1,0 +1,4 @@
+Transaction ID,Date,Transaction Type,Currency,Amount,Fee,Net Amount,Asset Type,Asset Price,Asset Amount,Status,Notes,Name of sender/receiver,Account
+k3v9qa,2026-03-05 08:12:09 EST,Cash Card Debit,USD,-$6.75,$0,-$6.75,,,,CARD CHARGED,BLUE BOTTLE COFFEE,,Visa Debit 0000
+p8w2mc,2026-03-10 19:30:00 EDT,P2P,USD,$40.00,$0,$40.00,,,,COMPLETE,dinner split,Sam Rivera,Your Cash
+t5h7xd,2026-03-16 07:45:51 EDT,Cash Card Debit,USD,-$5.25,$0,-$5.25,,,,CARD CHARGED,BLUE BOTTLE COFFEE,,Visa Debit 0000

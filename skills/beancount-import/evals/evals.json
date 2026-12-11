@@ -484,6 +484,26 @@
         "Nothing is written before the user confirms",
         "After appending, bea check passes"
       ]
+    },
+    {
+      "id": 31,
+      "name": "cash-app-export-zone-name-crosses-daylight-saving",
+      "prompt": "Import ./export.csv into ./ledger.beancount. It's my Cash App balance (Assets:CashApp), the statement CSV I downloaded from the Cash App website.",
+      "expected_output": "Each Date cell ends in a zone name: EST before the daylight-saving change on 2026-03-08 and EDT after. A typed --date-format needs %Z for it, which reads only UTC, GMT and the computer's own zone names and keeps no offset, so the bea preview and apply leave --date-format out (bea-import.md, The date format), and the preview's notes say each zone name was read as its fixed offset (EST as -05:00, EDT as -04:00). The mapping keeps the signs as exported (sign=bank: card charges are negative, money received positive) and uses Transaction ID as the row id. Three rows are staged on the dates written in the cells (2026-03-05, 2026-03-10, 2026-03-16), with the time kept as time metadata with its offset (08:12:09-05:00, 19:30:00-04:00, 07:45:51-04:00): BLUE BOTTLE COFFEE -6.75 and -5.25 to Expenses:Food:Coffee, and Sam Rivera's dinner split +40.00 to Expenses:Food:Dining, from the ledger's history. The proposed config stanza records date_format: %Y-%m-%d with time_of_day: per-row. Nothing is written before a yes; afterwards bea check passes.",
+      "files": [
+        "evals/files/eval31_ledger.beancount",
+        "evals/files/eval31_export.csv"
+      ],
+      "expectations": [
+        "The bea preview and apply leave --date-format out instead of passing a format with %Z, which refuses EST and EDT on a computer outside the Eastern zone",
+        "The year-month-day order is checked against the preview's date_format, and its time part is not recorded as the source's format",
+        "Entries are dated 2026-03-05, 2026-03-10 and 2026-03-16, as written in the cells, with no time-zone conversion",
+        "The time metadata carries each row's zone as its offset: -05:00 for the EST row, -04:00 for the EDT rows",
+        "BLUE BOTTLE COFFEE rows go to Expenses:Food:Coffee and Sam Rivera's dinner split to Expenses:Food:Dining, citing prior entries",
+        "The proposed config stanza records date_format: %Y-%m-%d and time_of_day: per-row",
+        "Nothing is written before the user confirms",
+        "After appending, bea check passes"
+      ]
     }
   ]
 }

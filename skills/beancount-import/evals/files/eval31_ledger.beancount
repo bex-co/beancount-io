@@ -1,0 +1,20 @@
+;; fixture — beancount-import eval31 (Cash App export whose zone name changes from EST to EDT)
+option "title" "Test Ledger"
+option "operating_currency" "USD"
+
+2026-01-01 open Assets:CashApp USD
+2026-01-01 open Expenses:Food:Coffee USD
+2026-01-01 open Expenses:Food:Dining USD
+2026-01-01 open Equity:Opening-Balances
+
+2026-02-01 * "Opening balance"
+  Assets:CashApp            200.00 USD
+  Equity:Opening-Balances
+
+2026-02-11 * "BLUE BOTTLE COFFEE"
+  Assets:CashApp             -6.25 USD
+  Expenses:Food:Coffee        6.25 USD
+
+2026-02-18 * "Sam Rivera" "dinner split"
+  Assets:CashApp             35.00 USD
+  Expenses:Food:Dining      -35.00 USD

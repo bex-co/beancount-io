@@ -43,13 +43,22 @@ Without it, `bea` picks one reading for a column whose days never pass the
 twelfth and only notes the ambiguity.
 
 Leave `--date-format "$date_format"` out of both recipes below only when no
-one format reads every row's time of day: a fraction written only when it is
-not zero (`09:15:00`, then `18:40:12.25`), or an hours-only offset (`-05`,
-then `-04` after a daylight-saving change), which no `%z` reads. A typed
-format is one exact `strptime` format and refuses the first row it cannot
-read. Unset, `bea` reads each row's time on its own, books the date written
-in the cell, keeps the time as `time` metadata, and its preview notes say to
-leave `--date-format` unset. Check that the preview's `date_format` reads the
+one format reads every row's time of day, or the time ends in a zone name.
+No one format reads a fraction written only when it is not zero
+(`09:15:00`, then `18:40:12.25`), or an hours-only offset (`-05`, then `-04`
+after a daylight-saving change), which no `%z` reads. A zone name after the
+time (`10:23:45 EST`, then `EDT` from March, as Cash App writes, or `UTC` on
+every row) needs `%Z`, which reads only `UTC`, `GMT` and the computer's own
+zone names and keeps no offset, so a typed format reads such a file on one
+computer and refuses it on another. A typed format is one exact `strptime`
+format and refuses the first row it cannot read. Unset, `bea` reads each
+row's time on its own, books the date written in the cell, keeps the time as
+`time` metadata (a zone name as its offset: `EST` is `-05:00`), and its
+preview notes say to leave `--date-format` unset. It reads `UTC`, `GMT` and
+the North American names `EST`, `EDT`, `CST`, `CDT`, `MST`, `MDT`, `PST`,
+`PDT`, `AKST`, `AKDT` and `HST`, and refuses any other name (`CET`) at its
+row, naming it: the mapper cannot represent that source, so use the
+normalized batch path. Check that the preview's `date_format` reads the
 date in the confirmed order (its time part spells only the first row's). When
 it reads the other order, the mapper cannot represent the source: use the
 normalized batch path. Record such a source's `date_format:` for its dates

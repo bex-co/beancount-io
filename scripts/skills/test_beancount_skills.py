@@ -1706,6 +1706,60 @@ class TestBeaRecipes(unittest.TestCase):
         self.assertEqual(self.target.read_text(), written)
         self.recipe("check")
 
+    def zoned_csv(self, first: str, second: str) -> None:
+        """An export whose time of day ends in a zone name, read on a computer
+        outside the Eastern zone: strptime's `%Z` reads only UTC, GMT and the
+        computer's own zone names (bea-import.md, The date format; w1/580)."""
+        self.env["TZ"] = "America/Los_Angeles"
+        self.csv(
+            f"Date,Description,Amount\n{first},Coffee,12.50\n{second},Coffee,4.00\n",
+            "date=Date,amount=Amount,narration=Description,sign=ledger",
+        )
+
+    def test_csv_time_ending_in_a_zone_name_imports_with_the_date_format_left_out(self):
+        # Cash App writes EST, then EDT once daylight saving time starts.
+        self.zoned_csv("2026-03-06 09:15:00 EST", "2026-03-09 18:40:12 EDT")
+        before = (self.ledger.read_bytes(), self.target.read_bytes())
+        leave_out = ("--date-format", "$date_format")
+        if self.published:
+            # 0.5.0 and earlier read no time of day without the flag, so these
+            # rows go through the batch recipe there (bea-cli.md, Version notes).
+            refused = self.recipe("csv-preview", succeeds=False, drop=leave_out)
+            self.assertIn("cannot parse date", refused.stdout + refused.stderr)
+            self.assertEqual((self.ledger.read_bytes(), self.target.read_bytes()), before)
+            return
+        preview = self.recipe("csv-preview", drop=leave_out)
+        self.assertEqual([row["date"] for row in preview["rows"]], ["2026-03-06", "2026-03-09"])
+        zoned = [note for note in preview["notes"] if "EST as -05:00, EDT as -04:00" in note]
+        self.assertTrue(zoned and "leave --date-format unset" in zoned[0], preview["notes"])
+        self.assertEqual(preview["date_format"].split(" ")[0], "%Y-%m-%d")
+        # Typed, its `%Z` refuses EST on this computer, which is why the reference leaves it out.
+        refused = self.recipe("csv-preview", succeeds=False, date_format=preview["date_format"])
+        self.assertIn("cannot parse date", refused.stdout + refused.stderr)
+        self.assertEqual((self.ledger.read_bytes(), self.target.read_bytes()), before)
+        applied = self.recipe("csv-apply", drop=leave_out)
+        self.assertEqual(applied["written"], 2)
+        self.assertEqual(self.ledger.read_bytes(), before[0])
+        written = self.target.read_text()
+        self.assertIn('time: "09:15:00-05:00"', written)
+        self.assertIn('time: "18:40:12-04:00"', written)
+        repeat = self.recipe("csv-preview", drop=leave_out)
+        self.assertEqual((repeat["ready"], repeat["duplicates"]), (0, 2))
+        self.assertEqual(self.target.read_text(), written)
+        self.recipe("check")
+
+    def test_csv_zone_name_bea_does_not_know_is_refused_at_its_row(self):
+        # The reference sends such a source to the normalized batch path.
+        self.zoned_csv("2026-03-06 09:15:00 UTC", "2026-03-09 18:40:12 CET")
+        before = (self.ledger.read_bytes(), self.target.read_bytes())
+        refused = self.recipe("csv-preview", succeeds=False, drop=("--date-format", "$date_format"))
+        said = refused.stdout + refused.stderr
+        self.assertIn("cannot parse date", said)
+        if not self.published:
+            self.assertIn("Row 2 (line 3)", said)
+            self.assertIn("no zone named 'CET'", said)
+        self.assertEqual((self.ledger.read_bytes(), self.target.read_bytes()), before)
+
     def test_duplicate_window_reads_manual_entry_cli_does_not_flag(self):
         self.target.write_text(
             '2026-05-05 * "Coffee" "Manual card purchase"\n'
