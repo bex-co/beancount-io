@@ -1866,8 +1866,12 @@ def _total_price_share(entry: Any, posting: Any, quantity: Decimal) -> Decimal |
 
 
 def _runs_against(held: Decimal, units: Decimal) -> bool:
-    """Whether a posting of `units` shrinks a holding of `held`: a sale from a long one, a cover into a short one."""
-    return held != 0 and (held > 0) != (units > 0)
+    """Whether a posting of `units` shrinks a holding of `held`: a sale from a long one, a cover into a short one.
+
+    A zero posting moves nothing either way, so it is neither, as
+    `_offset_in_entry` already holds for the same-transaction side.
+    """
+    return held != 0 and units != 0 and (held > 0) != (units > 0)
 
 
 def _named_lot(lots: Any, units: Any, cost: Any) -> Any:
