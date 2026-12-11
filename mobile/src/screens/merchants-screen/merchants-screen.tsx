@@ -246,6 +246,9 @@ function MerchantsDirectory() {
     setIsRefreshing(true);
     try {
       await Promise.all([refetchRollup(), refetchCounts(), refetchSeries()]);
+    } catch {
+      // A failed read keeps its rows under the stale banner, or shows the
+      // list's tile on a first load (w23-routine/358).
     } finally {
       setIsRefreshing(false);
     }

@@ -8,12 +8,25 @@ import ts from "typescript";
 // Persian RTL, Yoga laid out the Text at the full row width (overflowing 26pt
 // past the trailing inset) and natural alignment pinned wrapped lines to the
 // clipped physical left edge.
+// w23-routine/358: a failed pull left its rejection unhandled, a LogBox error
+// in a dev build.
 type Node = { type: unknown; props: Record<string, any>; children: unknown[] };
+
+let stateWrites: unknown[] = [];
+let refetched: string[] = [];
+let rejects: string[] = [];
+const read = (name: string) => async () => {
+  refetched.push(name);
+  if (rejects.includes(name)) throw new Error("Network request failed");
+};
 
 const react = {
   Fragment: "Fragment",
   useEffect: () => undefined,
-  useState: (value: unknown) => [value, () => undefined],
+  useState: (value: unknown) => [
+    value,
+    (next: unknown) => stateWrites.push(next),
+  ],
   createElement: (type: unknown, props: any, ...children: unknown[]): Node => ({
     type,
     props: props ?? {},
@@ -78,7 +91,7 @@ function loadNotificationsScreen(): () => Node {
         loading: false,
         error: undefined,
         count: 0,
-        refetch: () => Promise.resolve(),
+        refetch: read("errors"),
       }),
     },
     "@/common/apollo/stale-data": {
@@ -97,7 +110,7 @@ function loadNotificationsScreen(): () => Node {
         data: { listCommits: [] },
         loading: false,
         error: undefined,
-        refetch: () => Promise.resolve(),
+        refetch: read("commits"),
         fetchMore: () => Promise.resolve({ data: { listCommits: [] } }),
       }),
     },
@@ -187,4 +200,37 @@ describe("NotificationsScreen emptyText layout", () => {
       expect(textStyle.textAlign).toBe("left");
     });
   }
+});
+
+function findAll(node: unknown, type: string): Node[] {
+  if (!node || typeof node !== "object") return [];
+  const el = node as Node;
+  return (el.type === type ? [el] : []).concat(
+    ...(el.children ?? []).map((child) => findAll(child, type)),
+  );
+}
+
+describe("a failed pull on Notifications", () => {
+  it("settles without rejecting and turns the spinner on, then off", async () => {
+    // RefreshControl drops what onRefresh returns, so a rejection here goes
+    // unhandled; the banner or each section's tile already says what failed.
+    const tree = NotificationsScreenImpl();
+    stateWrites = [];
+    refetched = [];
+    rejects = ["commits", "errors"];
+    let rejection: unknown = null;
+    try {
+      await findAll(tree, "ScrollView")[0]
+        .props.refreshControl.props.onRefresh()
+        .catch((error: unknown) => {
+          rejection = error;
+        });
+    } finally {
+      rejects = [];
+    }
+    expect(rejection).toBe(null);
+    expect([...refetched].sort()).toEqual(["commits", "errors"]);
+    // Spinner on, the history's end forgotten, spinner off.
+    expect(stateWrites).toEqual([true, null, false]);
+  });
 });

@@ -6,11 +6,17 @@ import ts from "typescript";
 // w23-routine/353: Merchants' first-load failure printed "Failed to load
 // merchants" centered above CardLoadFailure's own leading "Failed to load", so
 // the screen said it failed twice (the w23-routine/352 Budget bug).
+// w23-routine/358: a failed pull left its rejection unhandled, a LogBox error
+// in a dev build.
 type Node = { type: unknown; props: Record<string, any>; children: unknown[] };
 
+let stateWrites: unknown[] = [];
 const react = {
   Fragment: "Fragment",
-  useState: (value: unknown) => [value, () => undefined],
+  useState: (value: unknown) => [
+    value,
+    (next: unknown) => stateWrites.push(next),
+  ],
   useMemo: (fn: () => unknown) => fn(),
   useCallback: (fn: unknown) => fn,
   createElement: (type: unknown, props: any, ...children: unknown[]): Node => ({
@@ -31,11 +37,20 @@ const labels: Record<string, string> = {
   ledgerLoadError: "Failed to load",
 };
 
-function renderFailedMerchantsScreen(): {
+function renderFailedMerchantsScreen({
+  rejects = [],
+}: {
+  /** Reads whose refetch rejects, as Apollo's does when its request fails. */
+  rejects?: string[];
+} = {}): {
   tree: Node;
   refetched: string[];
 } {
   const refetched: string[] = [];
+  const read = (name: string) => async () => {
+    refetched.push(name);
+    if (rejects.includes(name)) throw new Error("Network request failed");
+  };
   const modules: Record<string, unknown> = {
     react,
     "react-native": {
@@ -81,16 +96,9 @@ function renderFailedMerchantsScreen(): {
               data: undefined,
               loading: false,
               error: new Error("Network request failed"),
-              refetch: async () => {
-                refetched.push("rollup");
-              },
+              refetch: read("rollup"),
             }
-          : {
-              data: undefined,
-              refetch: async () => {
-                refetched.push("counts");
-              },
-            },
+          : { data: undefined, refetch: read("counts") },
     },
     "@/components/ledger-guard": {
       LedgerGuard: "LedgerGuard",
@@ -138,9 +146,7 @@ function renderFailedMerchantsScreen(): {
         detections: new Map(),
         enoughHistory: true,
         loading: false,
-        refetch: async () => {
-          refetched.push("series");
-        },
+        refetch: read("series"),
       }),
     },
     "./sort-button-label": {
@@ -170,6 +176,7 @@ function renderFailedMerchantsScreen(): {
       require: (id: string) => (id in modules ? modules[id] : stub),
     },
   );
+  stateWrites = [];
   return { tree: exports.MerchantsDirectory(), refetched };
 }
 
@@ -217,5 +224,24 @@ describe("the Merchants screen's first-load failure", () => {
     const { tree, refetched } = renderFailedMerchantsScreen();
     await (listOf(tree).props.ListEmptyComponent as Node).props.onRetry();
     expect([...refetched].sort()).toEqual(["counts", "rollup", "series"]);
+  });
+});
+
+describe("a failed pull on the Merchants screen", () => {
+  it("settles without rejecting and turns the spinner on, then off", async () => {
+    // RefreshControl drops what onRefresh returns, so a rejection here goes
+    // unhandled; the banner or the tile already says what failed.
+    const { tree, refetched } = renderFailedMerchantsScreen({
+      rejects: ["rollup", "counts", "series"],
+    });
+    let rejection: unknown = null;
+    await listOf(tree)
+      .props.refreshControl.props.onRefresh()
+      .catch((error: unknown) => {
+        rejection = error;
+      });
+    expect(rejection).toBe(null);
+    expect([...refetched].sort()).toEqual(["counts", "rollup", "series"]);
+    expect(stateWrites).toEqual([true, false]);
   });
 });

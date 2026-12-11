@@ -43,13 +43,17 @@ type Read = { data?: unknown; error?: Error };
 function renderAccountDetail({
   journal,
   context,
+  rejects = [],
 }: {
   journal: Read;
   context: Read;
+  /** Reads whose refetch rejects, as Apollo's does when its request fails. */
+  rejects?: string[];
 }): { tree: Node; refetched: string[] } {
   const refetched: string[] = [];
   const read = (name: string) => async () => {
     refetched.push(name);
+    if (rejects.includes(name)) throw new Error("Network request failed");
   };
   const modules: Record<string, unknown> = {
     react,
@@ -143,6 +147,22 @@ function renderAccountDetail({
     "@/common/valuation": {
       balanceNotes: () => [],
       valuationDetails: () => undefined,
+    },
+    "@/common/hooks/use-ledger-prices": {
+      useLedgerPrices: () =>
+        new Proxy(
+          {},
+          {
+            get: (_target, key) => (key === "refetch" ? read("prices") : stub),
+          },
+        ),
+    },
+    // Never rejects, as the real one: a pull offline keeps what is shown.
+    "@/common/apollo/refresh-named-queries": {
+      ACCOUNT_CLOSE_DATE_QUERIES: [],
+      refetchNamedQueries: async () => {
+        refetched.push("close dates");
+      },
     },
     "@/common/hooks/use-today": { useToday: () => "2026-12-10" },
     "@/common/closed-account-mark": { closedAccountMark: () => null },
@@ -245,5 +265,57 @@ describe("account detail's journal after a failed first load", () => {
     );
     expect(empty.props.message).toBe("No entries");
     expect(empty.props.onRetry).toBe(undefined);
+  });
+});
+
+// w23-routine/358: RefreshControl drops what onRefresh returns, so a failed
+// pull's rejection went unhandled, a LogBox error in a dev build.
+describe("a failed pull on account detail", () => {
+  const loadedJournal: Read = {
+    data: { getLedgerAccountJournal: { items: [], total: 0 } },
+  };
+  const pull = async (rejects: string[]) => {
+    const { tree, refetched } = renderAccountDetail({
+      journal: loadedJournal,
+      context: loadedContext,
+      rejects,
+    });
+    let rejection: unknown = null;
+    await findAll(tree, "SectionList")[0]
+      .props.refreshControl.props.onRefresh()
+      .catch((error: unknown) => {
+        rejection = error;
+      });
+    return { rejection, refetched };
+  };
+
+  it("settles without rejecting and turns the spinner on, then off", async () => {
+    const { rejection, refetched } = await pull([
+      "context",
+      "report",
+      "journal",
+      "prices",
+      "accounts",
+    ]);
+    expect(rejection).toBe(null);
+    expect([...refetched].sort()).toEqual([
+      "accounts",
+      "close dates",
+      "context",
+      "journal",
+      "prices",
+      "report",
+      "report",
+      "report",
+    ]);
+    // Spinner on, the journal's last page forgotten, spinner off. The paging
+    // failure is not cleared: the list did not go back to its first page.
+    expect(stateWrites).toEqual([true, null, false]);
+  });
+
+  it("clears a paging failure when the pull succeeds", async () => {
+    const { rejection } = await pull([]);
+    expect(rejection).toBe(null);
+    expect(stateWrites).toEqual([true, null, null, false]);
   });
 });

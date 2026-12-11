@@ -301,8 +301,10 @@ const TransactionList = () => {
       // The list is back at its first page: the next page failed on the old one
       // and is asked for again by scrolling (w21/465).
       setLoadMoreFailedFor(null);
-    } catch (err) {
-      console.error("Error refreshing transactions:", err);
+    } catch {
+      // The rows stay under the stale banner, or the list shows its tile on a
+      // first load. Nothing is logged: a dev build raised the log as a LogBox
+      // error over a failure the screen already reports (w23-routine/358).
     } finally {
       setIsRefreshing(false);
     }

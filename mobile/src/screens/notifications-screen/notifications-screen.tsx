@@ -409,6 +409,9 @@ function NotificationsScreenImpl(): JSX.Element {
       // Both halves: an error fixed outside the app clears on a pull too.
       setHistoryEnd(null);
       await Promise.all([refetchCommits(), refetchErrors()]);
+    } catch {
+      // A failed half keeps its rows under the stale banner, or shows its
+      // section's tile on a first load (w23-routine/358).
     } finally {
       setRefreshing(false);
     }

@@ -511,6 +511,10 @@ const AccountDetailScreenImpl = ({
       ]);
       // Back at the first page: scrolling asks for the next one again (w21/465).
       setLoadMoreFailedFor(null);
+    } catch {
+      // A failed read keeps the chart and rows under the stale banner, or
+      // shows its tile on a first load. The list did not go back to its first
+      // page, so a paging failure stays (w23-routine/358).
     } finally {
       setRefreshing(false);
     }

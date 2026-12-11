@@ -43,7 +43,7 @@ describe("a paged list whose next page failed", () => {
     const cleared = refresh.indexOf("setLoadMoreFailedFor(null);");
     expect(refetched > -1 && cleared > refetched).toBe(true);
     // Not on the failure path.
-    expect(cleared < refresh.indexOf("}catch(err){")).toBe(true);
+    expect(cleared < refresh.indexOf("}catch{")).toBe(true);
 
     const account = read(
       "screens/account-detail-screen/account-detail-screen.tsx",
@@ -56,7 +56,7 @@ describe("a paged list whose next page failed", () => {
       "setLoadMoreFailedFor(null);",
     );
     expect(awaited > -1 && accountCleared > awaited).toBe(true);
-    expect(accountCleared < accountRefresh.indexOf("}finally{")).toBe(true);
+    expect(accountCleared < accountRefresh.indexOf("}catch{")).toBe(true);
   });
 
   it("has its message in every language", () => {
