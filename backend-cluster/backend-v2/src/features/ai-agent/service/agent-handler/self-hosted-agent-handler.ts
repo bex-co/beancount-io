@@ -1,4 +1,8 @@
-import { convertToModelMessages, type UIMessage } from "ai";
+import {
+  convertToModelMessages,
+  pipeUIMessageStreamToResponse,
+  type UIMessage,
+} from "ai";
 import type { LanguageModel } from "ai";
 import type { ServerResponse } from "node:http";
 import { logger } from "@/shared/logger";
@@ -14,6 +18,10 @@ import type { IAuthorizationService } from "@/server/api/authorization";
 import { resolveAgentAccessMode } from "../../agent-access";
 import { BeancountAgent } from "./beancount-agent";
 import type { IAgentHandler, AgentHandlerContext } from "./agent-handler";
+import {
+  settleApprovedToolCalls,
+  streamSettledToolCalls,
+} from "./settle-tool-calls";
 
 const handlerLogger = logger.child({ module: "self-hosted-agent-handler" });
 
@@ -85,16 +93,6 @@ export class SelfHostedAgentHandler implements IAgentHandler {
     }
     await this.aiCfoUsage.assertQuotaAvailable(userId);
 
-    let modelMessages;
-    try {
-      modelMessages = await convertToModelMessages(
-        enrichMessagesWithFileContext(messages),
-      );
-    } catch (err) {
-      handlerLogger.error("Failed to convert messages", { err });
-      throw new BadUserInputError("invalid message format");
-    }
-
     const agent = new BeancountAgent(
       this.model,
       {
@@ -108,6 +106,26 @@ export class SelfHostedAgentHandler implements IAgentHandler {
       accessMode,
       ctx.clock,
     );
+
+    // A Stop leaves tool calls with no result in the history the client
+    // re-sends, and the next turn must still reach the model (w31-routine/485).
+    let modelMessages;
+    let settled;
+    try {
+      const history = settleApprovedToolCalls(
+        messages,
+        agent.tools,
+        accessMode,
+      );
+      settled = history.inTrailingMessage;
+      modelMessages = await convertToModelMessages(
+        enrichMessagesWithFileContext(history.messages),
+        { ignoreIncompleteToolCalls: true },
+      );
+    } catch (err) {
+      handlerLogger.error("Failed to convert messages", { err });
+      throw new BadUserInputError("invalid message format");
+    }
 
     const result = await agent.stream(modelMessages, {
       onFinish: async ({ totalUsage }) => {
@@ -132,6 +150,9 @@ export class SelfHostedAgentHandler implements IAgentHandler {
     });
 
     ctx.onStreamReady?.();
-    result.pipeUIMessageStreamToResponse(res);
+    pipeUIMessageStreamToResponse({
+      response: res,
+      stream: streamSettledToolCalls(result.toUIMessageStream(), settled),
+    });
   }
 }

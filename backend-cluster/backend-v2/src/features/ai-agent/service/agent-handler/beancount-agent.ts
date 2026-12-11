@@ -99,6 +99,11 @@ export class BeancountAgent {
     });
   }
 
+  /** The tools this turn can run, by name: fewer for a read-only conversation. */
+  get tools(): AgentTools {
+    return this.agent.tools;
+  }
+
   stream(
     messages: ModelMessage[],
     options?: Omit<
