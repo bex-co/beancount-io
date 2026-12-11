@@ -84,7 +84,6 @@ m46–m48 were materialized on 2026-11-14 from `/pm-brainstorm for w1` items 1, 
 
 ## Inbox
 
-- [576](./576.md) — A `pad` that follows an omitted or priced leg makes every report and `bea query` table print that currency with the leg's extra zeros (`965.500 USD` after `add balance --pad-from` on a `personal@1` ledger, where it read `970.00 USD`): `written_precision` counts the padding transaction's computed postings as written (A1; routine cli-qa, 2026-12-10; gap in w5/946, w1/564 and w1/569)
 - [241](./blocked/241.md) — Port the CLI off typer's private click so typer 0.29+ can install (A2; follow-up to the 239 stopgap) — **blocked:** its 2026-11-14 promotion (w3-routine/m67) was dropped the same day; owner re-funds the port or drops the note
 
 

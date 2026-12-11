@@ -3226,7 +3226,8 @@ def written_precision(entries: Sequence[Any], options: Mapping[str, Any]) -> dic
     # every USD figure print seven decimals (w5/093). Where the ledger writes
     # that currency only in whole numbers, or not at all, the inferred amount
     # is the one evidence of its subunits: rounding a 31.5 cash leg to 32
-    # would misstate the balance, so it still counts.
+    # would misstate the balance, so it still counts. A padding transaction's
+    # legs are computed the same way (`_computed_units`, w1/576).
     #
     # Such a leg widens a currency and never narrows it (w1/445). For one no
     # posting amount or balance assertion writes, the floor is the digits of
@@ -3262,7 +3263,7 @@ def written_precision(entries: Sequence[Any], options: Mapping[str, Any]) -> dic
                 rate(posting.cost)
                 rate(posting.price)
                 if posting.units is not None:
-                    if (posting.meta or {}).get("__automatic__"):
+                    if _computed_units(entry, posting):
                         pending.append((entry, posting))
                     else:
                         # A plugin that divides or rewrites a posting leaves it
@@ -3312,6 +3313,36 @@ def written_precision(entries: Sequence[Any], options: Mapping[str, Any]) -> dic
         exponent = example.as_tuple().exponent
         precision[str(currency)] = max(0, -exponent) if isinstance(exponent, int) else 0
     return precision
+
+
+def _computed_units(entry: Any, posting: Any) -> bool:
+    """Whether Beancount computed this posting's units rather than a ledger line writing them.
+
+    A leg booking interpolated carries `__automatic__`. A padding transaction
+    is computed whole: Beancount books its legs at an asserted amount less the
+    balance as booked, at its `pad` line, which writes no amount. After a
+    `personal@1` ledger booked `Expenses:Food 30` beside an omitted cash leg at
+    the tolerance's `-30.000 USD`, a pad to `965.50 USD` inserted `-4.500 USD`,
+    and counted as written, it made every report print USD to three decimals
+    (w1/576). Both kinds count only where the ledger writes no subunits in
+    their currency (`written_precision`), and print without their padded
+    zeros (`settled_number`).
+    """
+    from beancount.core.flags import FLAG_PADDING
+
+    return bool((posting.meta or {}).get("__automatic__")) or entry.flag == FLAG_PADDING
+
+
+def reported_number(number: Decimal, digits: int | None) -> Decimal:
+    """`number` without the zeros it carries past `digits`, the places the reports print its currency at.
+
+    The same value, as `settled_number` spells a padded leg: `-4.500` at two
+    places is `-4.50`, `-4.505` stays, and None for `digits` keeps the number.
+    """
+    exponent = number.as_tuple().exponent
+    if digits is None or not number.is_finite() or not isinstance(exponent, int) or -exponent <= digits:
+        return number
+    return _quantized(number, max(digits, -int(_without_trailing_zeros(number).as_tuple().exponent)))
 
 
 def _without_trailing_zeros(number: Any) -> Any:
@@ -3381,10 +3412,14 @@ def _written_transaction_precision(
     currency a per-unit rate multiplies into is stated no further than those
     (w1/569). One only amounts or totals state, `@@ 100.00 USD`, keeps the
     digits they write.
+
+    A `pad` line writes no amount. What it inserts is an asserted amount less
+    a balance, figures the reports print, so it states each currency at the
+    reports' digits, and nothing without `reported` (w1/576).
     """
     from bisect import bisect_left, bisect_right
 
-    from beancount.core.data import Transaction
+    from beancount.core.data import Pad, Transaction
     from beancount.core.display_context import Precision
     from beancount.core.position import CostSpec
     from beancount.parser import lexer, parser
@@ -3397,7 +3432,10 @@ def _written_transaction_precision(
             return None
         sources[filename] = (lines, sorted(_spelled_entries(filename)))
     lines, starts = sources[filename]
-    if not 1 <= lineno <= len(lines) or not isinstance(_spelled_entries(filename).get(lineno), Transaction):
+    spelled = _spelled_entries(filename).get(lineno)
+    if isinstance(spelled, Pad):
+        return None if reported is None else dict(reported())
+    if not 1 <= lineno <= len(lines) or not isinstance(spelled, Transaction):
         return None
     index = bisect_right(starts, lineno)
     end = starts[index] - 1 if index < len(starts) else len(lines)
@@ -3494,6 +3532,10 @@ def settled_number(
     EUR @ 1.0842 USD` prints `-27.105 USD`; a quotient keeps what its total
     states.
 
+    A padding transaction's legs are computed too (`_computed_units`): an
+    asserted `965.50 USD` less a booked `970.000 USD` inserts `-4.500 USD`,
+    which prints `-4.50 USD` in a cents ledger (w1/576).
+
     Only an interpolated leg whose weight is its units: an inferred lot
     quantity or a converted amount is a real quotient that its cost or price
     multiplies back, and rounding it would unbalance the entry.
@@ -3501,7 +3543,7 @@ def settled_number(
     units = posting.units
     number = getattr(units, "number", None)
     if (
-        not (posting.meta or {}).get("__automatic__")
+        not _computed_units(entry, posting)
         or posting.cost is not None
         or posting.price is not None
         or not isinstance(number, Decimal)

@@ -1445,9 +1445,10 @@ def _balance(
                 f"assertion, so a pad from {source_account} would go unused; nothing was written.",
                 details=[advice],
             ) from exc
+        inserting = _padding(difference, currency, [*loaded, entries[1]], options)
         return _wrote_assertion_alone(
             f"The existing pad at {pad_at} ({cover.date} from {cover.source_account}) fills this assertion, "
-            f"inserting {_plain(difference)} {currency}; omitted the pad from --pad-from and wrote the assertion alone."
+            f"inserting {inserting} {currency}; omitted the pad from --pad-from and wrote the assertion alone."
         )
     # The model shape every other branch and `list pad`/`list balance` use:
     # this answer was a raw-namedtuple `directives` array carrying Beancount's
@@ -1456,7 +1457,10 @@ def _balance(
     pad = PadDirective(date=padded, account=account, source_account=parse_account(str(pad_from)))
     # What the pad inserts was never said: a sign error padded twice the
     # balance with exit 0, found only by listing the padding entry (w5/611).
-    inserted = {"number": _plain(number - held), "currency": currency}
+    inserted = {
+        "number": _padding(number - held, currency, [*before, entries[1]], before_options),
+        "currency": currency,
+    }
     if before_options.get("plugin_processing_mode") == "raw":
         # Raw mode skips pad processing with the balance checks, so the pad
         # is recorded but inserts nothing and the balance never moves (w5/766).
@@ -1710,6 +1714,19 @@ def _balance_amount(number: Decimal, currency: str, tolerance: Decimal | None) -
     if tolerance is None:
         return f"{_plain(number)} {currency}"
     return f"{_plain(number)} ~ {_plain(tolerance)} {currency}"
+
+
+def _padding(difference: Decimal, currency: str, entries: list[Any], options: dict[str, Any]) -> str:
+    """What a pad inserts, at the places the ledger's reports print `currency` with this assertion written.
+
+    The book it is taken from is booked: a preset ledger's omitted cash leg
+    holds `-30.000 USD`, so a pad to `965.50 USD` inserts `-4.500 USD`, which
+    reads `-4.50 USD`, as `list` and the reports show it (w1/576). Only
+    zeros are dropped.
+    """
+    from bea_engine.report import reported_number, written_precision
+
+    return _plain(reported_number(difference, written_precision(entries, options).get(currency)))
 
 
 def _plain(number: Any) -> str:

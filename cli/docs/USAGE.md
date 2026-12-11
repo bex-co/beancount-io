@@ -1659,7 +1659,9 @@ does one units times a per-unit price or cost books with the places of both:
 the cash leg of `100.00 EUR @ 1.10 USD` books `-110.0000 USD` and shows as
 `-110.00 USD` where the reports print cents, and of `2.5 FUND {10000 JPY}`
 in a whole-yen ledger `-25000.0 JPY`, which shows as `-25000 JPY`; a nonzero
-digit is never dropped. The pasted text balances within its tolerance, and
+digit is never dropped. A padding transaction's amounts show the same way:
+the `-4.500 USD` a pad inserts after that `-30.000 USD` leg shows as
+`-4.50 USD` where the reports print cents. The pasted text balances within its tolerance, and
 its reports keep the ledger's precision instead of printing the currency to
 26, 4 or 3 decimals. Amounts on opposite sides are not combined into
 a zero total.
@@ -1994,7 +1996,7 @@ tolerance is named with that amount. When an existing pad on the account already
 fills the assertion from the same source, it writes the assertion alone with a
 warning naming that pad and the amount it inserts; an existing pad from a
 different source refuses. A written pad says what it inserts (`the pad inserts
-154.08 USD into …`). Liabilities, equity and income balances are negative in
+154.08 USD into …`), at the decimal places the reports print that currency in. Liabilities, equity and income balances are negative in
 Beancount, so an assertion that is exactly such an account's balance negated is
 almost always a statement's positive figure. `add balance` names the sign in
 that case. With `--pad-from`, it refuses (exit **2**) and says what the pad would
@@ -2850,7 +2852,11 @@ An amount Beancount inferred for an omitted leg — units times a cost or a pric
 an omitted cash leg on a `{191.559998 USD}` purchase leaves a cents ledger in
 cents, while an inferred `31.5 USD` in a whole-dollar ledger is not rounded away.
 Only its value's digits count: `2.5 FUND {10000 JPY}` infers `-25000.0 JPY`, a
-whole number, so a whole-yen ledger still prints whole yen. Its precision is bounded by the transaction's written numbers: division noise
+whole number, so a whole-yen ledger still prints whole yen. A padding
+transaction is computed the same way, as the balance assertion less the booked
+balance, so after a preset ledger books the cash leg of `Expenses:Food 30` at
+`-30.000 USD`, a pad to `965.50 USD` that inserts `-4.500 USD` leaves the
+reports in cents. Its precision is bounded by the transaction's written numbers: division noise
 from a total price such as `3 HOOL @@ 1000 JPY` does not add decimal places.
 An inferred amount can widen a currency but never narrow it. In a currency
 no posting amount or balance assertion writes, the floor is the digits of the
