@@ -84,7 +84,6 @@ m46–m48 were materialized on 2026-11-14 from `/pm-brainstorm for w1` items 1, 
 
 ## Inbox
 
-- [578](./578.md) — `bea import` cannot read a timestamp ending in a zone name: Cash App's `… 10:23:45 EST`/`EDT` is refused, `--date-format … %Z` reads it only on an Eastern-zone host, and no format reads a file that crosses DST (A2; routine cli-qa, 2026-12-10; gap left by w1/417)
 - [241](./blocked/241.md) — Port the CLI off typer's private click so typer 0.29+ can install (A2; follow-up to the 239 stopgap) — **blocked:** its 2026-11-14 promotion (w3-routine/m67) was dropped the same day; owner re-funds the port or drops the note
 
 

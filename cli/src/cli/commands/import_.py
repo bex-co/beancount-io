@@ -13,7 +13,7 @@ import os
 import re
 import shlex
 import unicodedata
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from enum import StrEnum
 from itertools import groupby
@@ -907,11 +907,35 @@ def _date_proof(entry: dict[str, Any] | None) -> tuple[str, str] | None:
     return None
 
 
-def _proven_date_note(name: str, date_format: str, proof: tuple[str, str] | None) -> str:
-    """What a run's unambiguous dates proved, beside what an earlier export of its source proved."""
-    from cli.csv_mapper import date_order
+def _zone_offsets(names: Sequence[str]) -> str:
+    """Zone names with the offsets bea reads them as: `EST as -05:00, EDT as -04:00` (w1/578)."""
+    from cli.csv_mapper import ZONE_NAMES
+
+    return ", ".join(
+        f"{name} as {'-' if ZONE_NAMES[name] < 0 else '+'}{abs(ZONE_NAMES[name]):02d}:00" for name in names
+    )
+
+
+def _zone_names_read() -> str:
+    """Every zone name a timed date column may end in, for a refusal: `UTC, GMT, EST, … and HST` (w1/578)."""
+    from cli.csv_mapper import ZONE_NAMES
+
+    *rest, last = ZONE_NAMES
+    return f"{', '.join(rest)} and {last}"
+
+
+def _proven_date_note(name: str, date_format: str, proof: tuple[str, str] | None, *, per_row: bool = False) -> str:
+    """What a run's unambiguous dates proved, beside what an earlier export of its source proved.
+
+    ``per_row`` says each row's time was read on its own: no format reads
+    them all, so the note names the dates' format and offers no flag beside
+    the one that says to leave --date-format unset (w1/417, w1/578).
+    """
+    from cli.csv_mapper import date_order, date_part
 
     shown = shlex.join(["--date-format", date_format])
+    if per_row:
+        shown = f"{shlex.quote(date_part(date_format) or date_format)}, each row's time of day read on its own"
     if proof is None or proof[0] == date_format:
         return f"Read the date format from {name}: {shown}."
     now, was = date_order(date_format), date_order(proof[0])
@@ -1415,6 +1439,7 @@ def import_entries(
     # An inferred timed column's time is read row by row, and when no one
     # strptime format reads every row's time, none is offered to paste (w1/417).
     times_per_row = times_vary = False
+    zones: tuple[str, ...] = ()
     date_proof: str | None = None
     earlier_proof: tuple[str, str] | None = None
     chosen_default_account = default_account
@@ -1928,7 +1953,7 @@ def import_entries(
             earlier_proof = _date_proof(prior)
         if date_format is None:
             with preserve_settings_notes():
-                date_format, ambiguous, rejection, times_per_row, times_vary = inspect_date_column(
+                date_format, ambiguous, rejection, times_per_row, times_vary, zones = inspect_date_column(
                     source,
                     mapping.columns["date"],
                     delimiter=csv_delimiter,
@@ -1940,6 +1965,16 @@ def import_entries(
                     # earlier one proved decides a column that reads either way,
                     # which otherwise went month-first for a day-first bank.
                     prefer=earlier_proof[0] if earlier_proof is not None else None,
+                )
+            if rejection is not None and rejection.zone is not None:
+                # `%Z` reads other zone names only on a computer in that zone,
+                # so no --date-format is the way past it (w1/578).
+                raise UsageError(
+                    f"Row {rejection.row} (line {rejection.line}): cannot parse date {rejection.value!r} in column "
+                    f"{mapping.columns['date']!r}: bea reads no zone named {rejection.zone!r}. It reads "
+                    f"{_zone_names_read()} as their fixed offsets. Correct the cell to write the zone as an offset "
+                    f"from UTC in place of {rejection.zone} (EST is -05:00, for example).",
+                    details=settings_notes(None, refusal=True),
                 )
             if rejection is not None:
                 # No known format reads the whole column: name the cell that
@@ -1983,7 +2018,15 @@ def import_entries(
                     details=settings_notes(None, refusal=True),
                 )
             date_format_inferred = True
-            if times_vary:
+            if zones:
+                # Spelled with `%Z`, the format would read these rows only on
+                # a computer in their zone, and keep no offset (w1/578).
+                inferred_notes.append(
+                    f"Read each row's time of day in column {mapping.columns['date']!r} on its own, with its zone "
+                    f"name as a fixed offset ({_zone_offsets(zones)}). A --date-format's %Z reads only UTC, GMT "
+                    "and this computer's own zone, and keeps no offset, so leave --date-format unset for this file."
+                )
+            elif times_vary:
                 # The format spells the first row's time; pasted, it would
                 # refuse the first row written another way (w1/417).
                 inferred_notes.append(
@@ -1997,7 +2040,9 @@ def import_entries(
                 date_proof = date_format
                 changed = earlier_proof is not None and earlier_proof[0] != date_format
                 if remembered_run or changed:
-                    inferred_notes.append(_proven_date_note(source.name, date_format, earlier_proof))
+                    inferred_notes.append(
+                        _proven_date_note(source.name, date_format, earlier_proof, per_row=times_vary)
+                    )
                 if remembered_run and isinstance(remembered, dict) and (earlier_proof is None or changed):
                     csv_to_remember = {
                         **(csv_to_remember or remembered),

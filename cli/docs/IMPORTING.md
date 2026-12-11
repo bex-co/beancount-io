@@ -353,11 +353,21 @@ the date, `HH:MM` with optional seconds and a fraction of up to six digits, an
 optional AM/PM, and an optional `Z`, `±HH`, `±HHMM` or `±HH:MM` offset. A
 column that leaves a zero fraction out (`09:15:00`, then `18:40:12.25`, as
 PostgreSQL and Python's `isoformat()` write) or whose hours-only offset changes
-with daylight saving time (`-05`, then `-04`) therefore reads too. The format
+with daylight saving time (`-05`, then `-04`) therefore reads too. After a
+space, the zone may be named instead, and each name reads as its fixed offset:
+`UTC` and `GMT` as `+00:00`, and the North American names US exporters write,
+`EST` `-05:00`, `EDT` `-04:00`, `CST` `-06:00`, `CDT` `-05:00`, `MST` `-07:00`,
+`MDT` `-06:00`, `PST` `-08:00`, `PDT` `-07:00`, `AKST` `-09:00`, `AKDT`
+`-08:00` and `HST` `-10:00`. A Cash App statement that writes `EST` in winter
+and `EDT` from March (`2026-01-15 10:23:45 EST`) reads in one run, the same on
+every computer. Any other name is refused at its row, naming the zone: write
+it as an offset there. The format
 read is printed as a flag (`--date-format '%Y-%m-%d %H:%M:%S'`) when one reads
 every row; when none does, a note says each row's time was read on its own
 and to leave `--date-format` unset, since a typed `--date-format` is always one
-exact `strptime` format. The row books on the date written in the cell, with
+exact `strptime` format. A column that names its zone always gets that note:
+`strptime`'s `%Z` reads only `UTC`, `GMT` and the computer's own zone names,
+and keeps no offset. The row books on the date written in the cell, with
 no time-zone conversion, and the entry keeps the time as `time` metadata
 (`time: "09:15:00"`, `time: "09:15:00-05:00"`; see
 [Duplicate decisions](#duplicate-decisions)). When an earlier export of
@@ -873,7 +883,9 @@ skills deduplicate against each other: the ledger itself is the dedup database.
   `--date-format`, typed or read from the file, with `%H`, `%I` or `%X`) is
   written on the entry as `time` metadata: 24-hour `HH:MM:SS`, plus the
   fraction and UTC offset when the cell gives them (`3/1/2026 9:15 PM` is
-  `time: "21:15:00"`, `2026-03-01T09:15:00Z` is `time: "09:15:00+00:00"`). The
+  `time: "21:15:00"`, `2026-03-01T09:15:00Z` is `time: "09:15:00+00:00"`, and
+  a zone name is written as its offset: `… 10:23:45 EST` is
+  `time: "10:23:45-05:00"`). The
   id still hashes the date alone, so two purchases at one merchant for one
   amount on one day share it across exports: a statement cut at noon puts the
   15:30 coffee in the next export under the id of the 09:15 one. Such a row is

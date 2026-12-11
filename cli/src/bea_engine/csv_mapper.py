@@ -14,6 +14,7 @@ import hashlib
 import io
 import json
 import re
+import time as host_time
 import unicodedata
 from collections import Counter
 from collections.abc import Collection, Iterator, Sequence
@@ -1471,21 +1472,41 @@ def _has_year_directive(date_format: str) -> bool:
 
 #: A time of day after a cell's date, the pattern `cli.csv_mapper` infers a
 #: timed column with: `T` or a space, `HH:MM`, optional seconds and fraction,
-#: an optional AM/PM and a `Z`, `±HH`, `±HHMM` or `±HH:MM` offset. A test pins
-#: that the two agree (w1/417).
+#: an optional AM/PM and a `Z`, `±HH`, `±HHMM` or `±HH:MM` offset, or a zone
+#: name after a space. A test pins that the two agree (w1/417, w1/578).
 _TIME_OF_DAY = re.compile(
     r"(?P<sep>T|\s+)(?P<hour>\d{1,2}):(?P<minute>\d{2})(?P<seconds>:(?P<second>\d{2})(?P<fraction>\.\d{1,6})?)?"
-    r"(?P<meridiem>\s*[AaPp][Mm])?(?P<zone>\s*(?:Z|[+-]\d{2}(?::?\d{2})?))?\Z"
+    r"(?P<meridiem>\s*[AaPp][Mm])?(?P<zone>\s*(?:Z|[+-]\d{2}(?::?\d{2})?)|\s+[A-Z]{2,5})?\Z"
 )
+
+#: The zone names a time of day may end in, each as its fixed UTC offset in
+#: hours: `cli.csv_mapper.ZONE_NAMES`, which a test pins this to (w1/578).
+#: strptime's `%Z` reads only UTC, GMT and the computer's own zone names.
+_ZONE_NAMES = {
+    "UTC": 0,
+    "GMT": 0,
+    "EST": -5,
+    "EDT": -4,
+    "CST": -6,
+    "CDT": -5,
+    "MST": -7,
+    "MDT": -6,
+    "PST": -8,
+    "PDT": -7,
+    "AKST": -9,
+    "AKDT": -8,
+    "HST": -10,
+}
 
 
 def _clock(match: re.Match[str]) -> time | None:
     """The time of day a `_TIME_OF_DAY` match states, or None when there is no such time (`25:00`, `13:00 PM`).
 
-    Exporters leave out a zero fraction (`09:15:00`, then `18:40:12.25`) and
-    write the offset in hours alone (`-05`), which no one strptime format
-    reads, so each row's time is read on its own (w1/417). It is the same
-    reading as `cli.csv_mapper`'s, which a test pins.
+    Exporters leave out a zero fraction (`09:15:00`, then `18:40:12.25`),
+    write the offset in hours alone (`-05`) or name the zone (`EST`, then
+    `EDT`), which no one strptime format reads, so each row's time is read on
+    its own (w1/417, w1/578). It is the same reading as `cli.csv_mapper`'s,
+    which a test pins.
     """
     hour, minute, second = int(match["hour"]), int(match["minute"]), int(match["second"] or 0)
     digits = (match["fraction"] or ".")[1:]
@@ -1498,6 +1519,10 @@ def _clock(match: re.Match[str]) -> time | None:
     offset: timezone | None = None
     if zone == "Z":
         offset = UTC
+    elif zone[:1].isalpha():
+        if zone not in _ZONE_NAMES:
+            return None
+        offset = timezone(timedelta(hours=_ZONE_NAMES[zone]))
     elif zone:
         minutes = int(zone[-2:]) if len(zone) > 3 else 0
         if minutes > 59:
@@ -1511,6 +1536,38 @@ def _clock(match: re.Match[str]) -> time | None:
         return time(hour, minute, second, int(digits.ljust(6, "0")) if digits else 0, offset)
     except ValueError:
         return None
+
+
+def _zone_name_hint(value: str, date_format: str) -> str:
+    """Why a typed `%Z` refuses a cell that names its zone, and the way past it; empty when that is not why (w1/578).
+
+    strptime's `%Z` reads only UTC, GMT and the computer's own zone names, so
+    Cash App's `EST` read on a New York computer and was refused on a
+    Pacific one. Inference reads the names in `_ZONE_NAMES` as their fixed
+    offsets on every computer.
+    """
+    if "%Z" not in date_format.replace("%%", ""):
+        return ""
+    match = _TIME_OF_DAY.search(value.strip())
+    zone = (match["zone"] or "").strip() if match is not None else ""
+    if not zone[:1].isalpha() or zone == "Z":
+        return ""
+    own = [name for name in dict.fromkeys(host_time.tzname) if name]
+    if zone.casefold() in {"utc", "gmt", *(name.casefold() for name in own)}:
+        # `%Z` reads this name here, so it is not what refused the cell.
+        return ""
+    reads = "UTC, GMT and this computer's own zone" + (f" ({', '.join(own)})" if own else "")
+    if zone in _ZONE_NAMES:
+        hours = _ZONE_NAMES[zone]
+        return (
+            f" %Z reads only {reads}, so the file would read on one computer and not another. Leave "
+            f"--date-format unset: bea then reads each row's zone name as its fixed offset ({zone} as "
+            f"{'-' if hours < 0 else '+'}{abs(hours):02d}:00) on every computer."
+        )
+    return (
+        f" %Z reads only {reads}, and bea reads no zone named {zone!r}. Write the zone as an offset from UTC "
+        f"in place of {zone} (EST is -05:00, for example): %z reads that, and so does bea with --date-format unset."
+    )
 
 
 def _timed_stamp(value: str, date_format: str, separator: str) -> datetime:
@@ -2046,7 +2103,7 @@ class CsvImporter:
                         f" Column {marked!r} marks this row {row.get(marked, '').strip()!r}: add status={marked} "
                         "to the --csv mapping to leave rows that are not posted out."
                         if marked is not None and is_pending(row.get(marked))
-                        else ""
+                        else _zone_name_hint(self._cell(row, where, "date"), self._date_format)
                     )
                     raise UsageError(
                         f"{where}: cannot parse date {self._cell(row, where, 'date')!r} "

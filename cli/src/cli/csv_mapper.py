@@ -1110,7 +1110,8 @@ class DateRejection:
     every date above it, or None. ``mixed`` says one spelled from the cell
     reads it but not a date above it: the column writes its dates more than one
     way, and an example would send the user to a format an earlier row fails
-    (w1/417).
+    (w1/417). ``zone`` is the zone name a timed cell ends in when it is not
+    one bea reads (`CET`), the reason the cell is refused (w1/578).
     """
 
     row: int
@@ -1119,6 +1120,7 @@ class DateRejection:
     first: bool
     example: str | None = None
     mixed: bool = False
+    zone: str | None = None
 
 
 def infer_date_format(
@@ -1202,6 +1204,9 @@ class DateReading(NamedTuple):
     ``timed`` says every row states a time of day after its date, read apart
     from the date; ``times_vary`` that no one strptime format reads every
     row's time, so ``date_format`` spells only the first row's (w1/417).
+    ``zones`` lists the zone names the rows' times end in (`EST`, `EDT`), in
+    the order they first appear; any makes the times vary, since no
+    `--date-format` reads a zone name as its offset (w1/578).
     """
 
     date_format: str | None
@@ -1209,6 +1214,7 @@ class DateReading(NamedTuple):
     rejection: DateRejection | None
     timed: bool = False
     times_vary: bool = False
+    zones: tuple[str, ...] = ()
 
 
 def _date_cells(
@@ -1288,8 +1294,10 @@ def inspect_date_column(
     and its time apart, row by row (w1/415). Exporters drop a zero fraction
     (`09:15:00`, then `18:40:12.25`) and write an hours-only UTC offset that
     changes with daylight saving time (`-05`, then `-04`), and no one strptime
-    format reads either (w1/417). Every cell must still state a time after the
-    first one's separator. The format returned spells the first row's time.
+    format reads either (w1/417). A zone name reads as its fixed offset
+    (`EST` -05:00, then `EDT` -04:00; w1/578), and one bea does not know
+    refuses its row. Every cell must still state a time after the first one's
+    separator. The format returned spells the first row's time.
 
     The rejection names its row the way the import preview does, so the error
     points at the record to fix. ``mapped_columns`` is the `--csv` mapping that
@@ -1302,6 +1310,8 @@ def inspect_date_column(
     vary = False
     seen = False
     refused: tuple[int, int, str, bool] | None = None
+    zones: dict[str, None] = {}
+    unknown_zone: str | None = None
 
     def cells() -> Generator[tuple[int, int, str]]:
         return _date_cells(
@@ -1322,32 +1332,40 @@ def inspect_date_column(
                 if first:
                     suffix = _time_format(value)
                     if suffix is not None:
-                        parts = (_date_part(candidate) for candidate in custom)
+                        parts = (date_part(candidate) for candidate in custom)
                         working = list(dict.fromkeys([*_DATE_FORMATS, *(part for part in parts if part is not None)]))
                 date = value
                 if suffix is not None:
                     timed = _split_time(value)
                     if timed is None or timed[1] != suffix[0]:
                         # The time is gone, follows another separator, or
-                        # cannot be (`25:00`): a row the others do not read.
+                        # cannot be (`25:00`, a zone bea does not know): a
+                        # row the others do not read.
+                        clock = _TIME_OF_DAY.search(value)
+                        name = _zone_name(clock) if clock is not None else None
+                        unknown_zone = name if name not in ZONE_NAMES else None
                         refused = (row_number, line, value, first)
                         break
-                    date = timed[0]
-                    vary = vary or not _parses(value[len(date) :], suffix)
+                    date, name = timed[0], timed[3]
+                    if name is not None:
+                        zones[name] = None
+                    vary = vary or name is not None or not _parses(value[len(date) :], suffix)
                 working = [candidate for candidate in working if _parses(date, candidate)]
                 if not working:
                     refused = (row_number, line, value, first)
                     break
         if refused is not None:
+            if unknown_zone is not None:
+                return DateReading(None, False, DateRejection(*refused, zone=unknown_zone))
             return DateReading(None, False, _rejection(cells, *refused))
     except (OSError, UnicodeDecodeError, UsageError):
         return DateReading(None, False, None)
     if not seen:
         return DateReading(None, False, None)
     tail = suffix or ""
-    preferred = _date_part(prefer) if suffix is not None and prefer is not None else prefer
+    preferred = date_part(prefer) if suffix is not None and prefer is not None else prefer
     if preferred in working:
-        return DateReading(f"{preferred}{tail}", len(working) > 1, None, bool(tail), vary)
+        return DateReading(f"{preferred}{tail}", len(working) > 1, None, bool(tail), vary, tuple(zones))
     # The proved format may not read this file — a dash-separated export after
     # slash-separated proofs — while its convention still does. A day-first
     # proof's day-first twin reads what the proof cannot, so it wins the tie
@@ -1360,7 +1378,7 @@ def inspect_date_column(
             same = [candidate for candidate in working if date_order(candidate) == proved]
             if same:
                 chosen = same[0]
-    return DateReading(chosen + tail, len(working) > 1, None, bool(tail), vary)
+    return DateReading(chosen + tail, len(working) > 1, None, bool(tail), vary, tuple(zones))
 
 
 def _rejection(
@@ -1442,20 +1460,51 @@ def matches_known_date(value: str) -> bool:
 
 #: A time of day after a cell's date: `T` or a space, `HH:MM`, optional seconds
 #: and fraction, then an optional AM/PM and a `Z`, `±HH`, `±HHMM` or `±HH:MM`
-#: offset (w1/415; the hours-only offset PostgreSQL writes, w1/417). The engine
-#: reads cells with the same pattern (`bea_engine.csv_mapper`); a test pins it.
+#: offset (w1/415; the hours-only offset PostgreSQL writes, w1/417) or, after a
+#: space, a zone name (`EST`, w1/578). The engine reads cells with the same
+#: pattern (`bea_engine.csv_mapper`); a test pins it.
 _TIME_OF_DAY = re.compile(
     r"(?P<sep>T|\s+)(?P<hour>\d{1,2}):(?P<minute>\d{2})(?P<seconds>:(?P<second>\d{2})(?P<fraction>\.\d{1,6})?)?"
-    r"(?P<meridiem>\s*[AaPp][Mm])?(?P<zone>\s*(?:Z|[+-]\d{2}(?::?\d{2})?))?\Z"
+    r"(?P<meridiem>\s*[AaPp][Mm])?(?P<zone>\s*(?:Z|[+-]\d{2}(?::?\d{2})?)|\s+[A-Z]{2,5})?\Z"
 )
+
+#: The zone names bea reads after a time of day, each as its fixed UTC offset
+#: in hours: UTC and GMT, and the North American names US exporters write.
+#: Cash App writes `EST` in winter and `EDT` from March in one column, and
+#: strptime's `%Z` reads only UTC, GMT and the computer's own zone names, so
+#: no `--date-format` reads such a file the same on every machine (w1/578).
+#: The engine holds the same table; a test pins it.
+ZONE_NAMES = {
+    "UTC": 0,
+    "GMT": 0,
+    "EST": -5,
+    "EDT": -4,
+    "CST": -6,
+    "CDT": -5,
+    "MST": -7,
+    "MDT": -6,
+    "PST": -8,
+    "PDT": -7,
+    "AKST": -9,
+    "AKDT": -8,
+    "HST": -10,
+}
+
+
+def _zone_name(match: re.Match[str]) -> str | None:
+    """The zone name a `_TIME_OF_DAY` match ends in (`EST`), or None when it states an offset or no zone."""
+    zone = (match["zone"] or "").strip()
+    return zone if zone[:1].isalpha() and zone != "Z" else None
 
 
 def _clock(match: re.Match[str]) -> time | None:
     """The time of day a `_TIME_OF_DAY` match states, or None when there is no such time (`25:00`, `13:00 PM`).
 
     Read on its own rather than through one strptime suffix, so a row may
-    leave out a zero fraction or write its offset in hours alone (w1/417). The
-    engine reads each row the same way, into the entry's `time` metadata.
+    leave out a zero fraction or write its offset in hours alone (w1/417), or
+    name its zone (`EST`, then `EDT`; w1/578). A zone name outside
+    `ZONE_NAMES` states no time bea can read. The engine reads each row the
+    same way, into the entry's `time` metadata.
     """
     hour, minute, second = int(match["hour"]), int(match["minute"]), int(match["second"] or 0)
     digits = (match["fraction"] or ".")[1:]
@@ -1468,6 +1517,11 @@ def _clock(match: re.Match[str]) -> time | None:
     offset: timezone | None = None
     if zone == "Z":
         offset = UTC
+    elif zone[:1].isalpha():
+        # A zone name is its fixed offset, whatever the computer's zone (w1/578).
+        if zone not in ZONE_NAMES:
+            return None
+        offset = timezone(timedelta(hours=ZONE_NAMES[zone]))
     elif zone:
         minutes = int(zone[-2:]) if len(zone) > 3 else 0
         if minutes > 59:
@@ -1483,8 +1537,8 @@ def _clock(match: re.Match[str]) -> time | None:
         return None
 
 
-def _split_time(cell: str) -> tuple[str, str, time] | None:
-    """A cell's date, the separator before its time of day (`T` or a space), and that time.
+def _split_time(cell: str) -> tuple[str, str, time, str | None] | None:
+    """A cell's date, the separator before its time of day (`T` or a space), that time, and the zone name it ends in.
 
     None when the cell states no time of day, or one that cannot be.
     """
@@ -1492,10 +1546,10 @@ def _split_time(cell: str) -> tuple[str, str, time] | None:
     clock = _clock(match) if match is not None else None
     if match is None or clock is None:
         return None
-    return cell[: match.start()], "T" if match["sep"] == "T" else " ", clock
+    return cell[: match.start()], "T" if match["sep"] == "T" else " ", clock, _zone_name(match)
 
 
-def _date_part(date_format: str) -> str | None:
+def date_part(date_format: str) -> str | None:
     """A format's date, without the time of day it reads after it (`%d/%m/%Y` of `%d/%m/%Y %H:%M`).
 
     A date-only format is its own date; None when the time cannot be told apart.
@@ -1522,7 +1576,11 @@ def _time_format(value: str) -> str | None:
         suffix += ":%S"
     if match["fraction"]:
         suffix += ".%f"
-    for group, directive in (("meridiem", "%p"), ("zone", "%z")):
+    # strptime spells a zone name `%Z`, which reads only UTC, GMT and the
+    # computer's own names: a column that names its zone is read row by row
+    # and never offered as a flag (w1/578).
+    zone = "%Z" if _zone_name(match) is not None else "%z"
+    for group, directive in (("meridiem", "%p"), ("zone", zone)):
         if match[group]:
             suffix += (" " if match[group][0].isspace() else "") + directive
     return suffix
@@ -1538,6 +1596,10 @@ def example_date_format(value: str) -> str | None:
     """
     cell = value.strip()
     clock = _TIME_OF_DAY.search(cell)
+    if clock is not None and _zone_name(clock) not in {None, "UTC", "GMT"}:
+        # `%Z` reads other zone names only on a computer in that zone: an
+        # example would read the cell on some machines and not others (w1/578).
+        return None
     tokens = re.findall(r"\d+|[^\W\d_]+|\s+|.", cell if clock is None else cell[: clock.start()])
     fields = [index for index, token in enumerate(tokens) if token[0].isalnum()]
     if len(fields) != 3:
