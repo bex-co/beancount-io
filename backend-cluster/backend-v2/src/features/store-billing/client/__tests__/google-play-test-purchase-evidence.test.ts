@@ -10,11 +10,10 @@ import { aPlaySubscription } from "./google-play-fixtures";
  * GOOGLE_PLAY_TEST_PURCHASE to the path of a file holding one to run this.
  * Skipped otherwise, as in CI.
  *
- * The committed fixture is built from Google's documentation until a real
- * purchase exists. Its fields must then match the real response's, so a
- * mismatch here means replacing the fixture with a redacted copy of it.
- * Only non-identifying fields are compared, so a failure prints nothing
- * private.
+ * The committed fixture is a redacted copy of such a response, so a newer
+ * recording that fails here means Google's response changed: redact it into
+ * the fixture. Only non-identifying fields are compared, so a failure prints
+ * nothing private.
  */
 const evidence = process.env.GOOGLE_PLAY_TEST_PURCHASE ?? "";
 const withEvidence = evidence ? describe : describe.skip;

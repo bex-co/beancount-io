@@ -8,6 +8,8 @@ import {
   PLAY_RENEWS_AT,
   PLAY_TOKEN,
   type PlayFixtureOptions,
+  REPLACED_PLAY_TOKEN,
+  theReplacedPlaySubscription,
 } from "../../client/__tests__/google-play-fixtures";
 import {
   StoreEnvironment,
@@ -71,8 +73,8 @@ describe("confirmStorePurchase for Google Play (ADR 001 D7, D8, D9)", () => {
     expect(view).toEqual({
       provider: StoreProvider.GOOGLE_PLAY,
       environment: StoreEnvironment.SANDBOX,
-      productId: "premium",
-      tier: SubscriptionTier.PREMIUM,
+      productId: "growth",
+      tier: SubscriptionTier.GROWTH,
       interval: "month",
       status: StoreSubscriptionStatus.ACTIVE,
       accessEndsAt: PLAY_RENEWS_AT,
@@ -88,7 +90,7 @@ describe("confirmStorePurchase for Google Play (ADR 001 D7, D8, D9)", () => {
       replacedById: null,
       revokedAt: null,
     });
-    expect(grantedTier(store.rows[0], NOW)).toBe(SubscriptionTier.PREMIUM);
+    expect(grantedTier(store.rows[0], NOW)).toBe(SubscriptionTier.GROWTH);
   });
 
   it("records a real purchase as production, apart from test purchases", async () => {
@@ -167,11 +169,11 @@ describe("confirmStorePurchase for Google Play (ADR 001 D7, D8, D9)", () => {
   });
 
   it("records a deferred plan change as the pending product", async () => {
-    const { store, confirm } = confirmed({ deferredProductId: "growth" });
+    const { store, confirm } = confirmed({ deferredProductId: "premium" });
 
     await confirm(alice);
 
-    expect(store.rows[0].pendingProductId).toBe("growth");
+    expect(store.rows[0].pendingProductId).toBe("premium");
   });
 
   it.each([
@@ -204,7 +206,7 @@ describe("confirmStorePurchase for Google Play (ADR 001 D7, D8, D9)", () => {
   });
 
   it("refuses a purchase whose account ID names another account, with nothing written", async () => {
-    const { store, google, confirm } = confirmed({});
+    const { store, google, confirm } = confirmed({ acknowledged: false });
 
     await expect(confirm(bob)).rejects.toMatchObject({
       category: ErrorCategory.CONFLICT,
@@ -215,7 +217,7 @@ describe("confirmStorePurchase for Google Play (ADR 001 D7, D8, D9)", () => {
       },
     });
     expect(store.rows).toEqual([]);
-    expect(google.calls).not.toContain("acknowledge premium");
+    expect(google.calls).toEqual(["read"]);
   });
 
   it("gives a purchase with no known account ID to the account that presents it", async () => {
@@ -238,7 +240,7 @@ describe("confirmStorePurchase for Google Play (ADR 001 D7, D8, D9)", () => {
   });
 
   it("acknowledges the purchase only after its row is stored", async () => {
-    const { store, google, confirm } = confirmed({});
+    const { store, google, confirm } = confirmed({ acknowledged: false });
     const storedWhenAcknowledged: unknown[] = [];
     google.whenAcknowledging((token) =>
       storedWhenAcknowledged.push(
@@ -248,20 +250,20 @@ describe("confirmStorePurchase for Google Play (ADR 001 D7, D8, D9)", () => {
 
     await confirm(alice);
 
-    expect(google.calls).toEqual(["read", "acknowledge premium"]);
+    expect(google.calls).toEqual(["read", "acknowledge growth"]);
     expect(storedWhenAcknowledged).toEqual(["usr_alice"]);
     expect(store.rows[0].acknowledgedAt).toEqual(NOW);
   });
 
   it("is idempotent: a second confirmation acknowledges nothing again", async () => {
-    const { store, google, confirm } = confirmed({});
+    const { store, google, confirm } = confirmed({ acknowledged: false });
 
     const first = await confirm(alice);
     const second = await confirm(alice);
 
     expect(second).toEqual(first);
     expect(store.rows).toHaveLength(1);
-    expect(google.calls).toEqual(["read", "acknowledge premium", "read"]);
+    expect(google.calls).toEqual(["read", "acknowledge growth", "read"]);
     expect(store.rows[0].acknowledgedAt).toEqual(NOW);
   });
 
@@ -286,7 +288,7 @@ describe("confirmStorePurchase for Google Play (ADR 001 D7, D8, D9)", () => {
   });
 
   it("keeps the row and asks for a retry when the acknowledgement fails", async () => {
-    const { google, store, confirm } = confirmed({});
+    const { google, store, confirm } = confirmed({ acknowledged: false });
     google.failures.acknowledge = new GooglePlayError(false, 503);
 
     await expect(confirm(alice)).rejects.toMatchObject({
@@ -305,7 +307,7 @@ describe("confirmStorePurchase for Google Play (ADR 001 D7, D8, D9)", () => {
   });
 
   it("accepts an acknowledgement another request made first", async () => {
-    const { google, store, confirm } = confirmed({});
+    const { google, store, confirm } = confirmed({ acknowledged: false });
     google.whenAcknowledging((token) => {
       google.purchases[token].acknowledgementState =
         "ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED";
@@ -319,20 +321,16 @@ describe("confirmStorePurchase for Google Play (ADR 001 D7, D8, D9)", () => {
 
   it("marks the purchase a plan change replaced, which then grants nothing (D6)", async () => {
     const { store, google, confirm } = setup({
-      [PLAY_TOKEN]: aPlaySubscription(),
-      "upgrade-token": aPlaySubscription({
-        productId: "growth",
-        basePlanId: "monthly",
-        linkedPurchaseToken: PLAY_TOKEN,
-      }),
+      [REPLACED_PLAY_TOKEN]: theReplacedPlaySubscription(),
+      [PLAY_TOKEN]: aPlaySubscription({ acknowledged: false }),
     });
-    await confirm(alice);
-    google.purchases[PLAY_TOKEN] = aPlaySubscription({
+    await confirm(alice, REPLACED_PLAY_TOKEN);
+    google.purchases[REPLACED_PLAY_TOKEN] = theReplacedPlaySubscription({
       state: "SUBSCRIPTION_STATE_EXPIRED",
       acknowledged: true,
     });
 
-    const upgraded = await confirm(alice, "upgrade-token");
+    const upgraded = await confirm(alice);
 
     const [old, current] = store.rows;
     expect(old.replacedById).toBe(current.id);
@@ -343,7 +341,7 @@ describe("confirmStorePurchase for Google Play (ADR 001 D7, D8, D9)", () => {
     });
 
     // A later read of the old purchase never undoes the replacement.
-    await confirm(alice);
+    await confirm(alice, REPLACED_PLAY_TOKEN);
     expect(store.rows[0].replacedById).toBe(current.id);
   });
 
@@ -365,8 +363,8 @@ describe("confirmStorePurchase for Google Play (ADR 001 D7, D8, D9)", () => {
     const [old, current] = store.rows;
     expect(old.replacedById).toBe(current.id);
     expect(changed).toMatchObject({
-      productId: "premium",
-      tier: SubscriptionTier.PREMIUM,
+      productId: "growth",
+      tier: SubscriptionTier.GROWTH,
       interval: "year",
       accessEndsAt: PLAY_RENEWS_AT,
       willRenew: true,
@@ -375,7 +373,7 @@ describe("confirmStorePurchase for Google Play (ADR 001 D7, D8, D9)", () => {
     expect(
       planBilling(store.rows, { held: 0, renewing: 0 }, NOW).store,
     ).toMatchObject({
-      productId: "premium",
+      productId: "growth",
       interval: "year",
       accessEndsAt: PLAY_RENEWS_AT,
       willRenew: true,
@@ -385,17 +383,12 @@ describe("confirmStorePurchase for Google Play (ADR 001 D7, D8, D9)", () => {
 
   it("leaves the old purchase alone while its replacement's payment is pending", async () => {
     const { store, confirm } = setup({
-      [PLAY_TOKEN]: aPlaySubscription(),
-      "upgrade-token": aPlaySubscription({
-        state: "SUBSCRIPTION_STATE_PENDING",
-        productId: "growth",
-        basePlanId: "monthly",
-        linkedPurchaseToken: PLAY_TOKEN,
-      }),
+      [REPLACED_PLAY_TOKEN]: theReplacedPlaySubscription(),
+      [PLAY_TOKEN]: aPlaySubscription({ state: "SUBSCRIPTION_STATE_PENDING" }),
     });
-    await confirm(alice);
+    await confirm(alice, REPLACED_PLAY_TOKEN);
 
-    await confirm(alice, "upgrade-token");
+    await confirm(alice);
 
     expect(store.rows[0].replacedById).toBeNull();
     expect(grantedTier(store.rows[0], NOW)).toBe(SubscriptionTier.PREMIUM);

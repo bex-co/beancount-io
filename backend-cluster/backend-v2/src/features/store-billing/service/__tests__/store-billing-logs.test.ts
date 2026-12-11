@@ -32,6 +32,7 @@ import {
   aPlaySubscription,
   minutesAfterPurchase,
   PLAY_TOKEN,
+  REPLACED_PLAY_TOKEN,
 } from "../../client/__tests__/google-play-fixtures";
 import {
   aPush,
@@ -180,6 +181,8 @@ it("logs Google Play confirmations, notifications and failed calls without the p
     ["warn", "Google Play Developer API call failed"],
     ["warn", "Google Play notification push refused"],
   ]);
-  expectNothingSecretIn([PLAY_TOKEN]);
+  // Nor is the token of the purchase it replaced, which Google's reply names.
+  expectNothingSecretIn([PLAY_TOKEN, REPLACED_PLAY_TOKEN]);
   expect(JSON.stringify(store.events)).not.toContain(PLAY_TOKEN);
+  expect(JSON.stringify(store.events)).not.toContain(REPLACED_PLAY_TOKEN);
 });

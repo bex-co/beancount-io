@@ -9,6 +9,8 @@ import {
   aPlaySubscription,
   minutesAfterPurchase,
   PLAY_TOKEN,
+  REPLACED_PLAY_TOKEN,
+  theReplacedPlaySubscription,
 } from "../../client/__tests__/google-play-fixtures";
 import {
   StoreEnvironment,
@@ -171,7 +173,7 @@ describe("Google Play real-time developer notifications (ADR 001 D7, D11)", () =
 
   it("stores a new purchase for the account its ID names, acknowledged after it is stored", async () => {
     const { store, google, notify } = setup({
-      [PLAY_TOKEN]: aPlaySubscription(),
+      [PLAY_TOKEN]: aPlaySubscription({ acknowledged: false }),
     });
     const ownerWhenAcknowledged: unknown[] = [];
     google.whenAcknowledging((token) =>
@@ -182,7 +184,7 @@ describe("Google Play real-time developer notifications (ADR 001 D7, D11)", () =
 
     await notify(PURCHASED);
 
-    expect(google.calls).toEqual(["read", "acknowledge premium"]);
+    expect(google.calls).toEqual(["read", "acknowledge growth"]);
     expect(ownerWhenAcknowledged).toEqual(["usr_alice"]);
     expect(store.rows).toHaveLength(1);
     expect(store.rows[0]).toMatchObject({
@@ -212,16 +214,17 @@ describe("Google Play real-time developer notifications (ADR 001 D7, D11)", () =
       kind: "SUBSCRIPTION_PURCHASED",
       eventTimeMillis: String(clock.getTime()),
       subscriptionState: "SUBSCRIPTION_STATE_ACTIVE",
-      productId: "premium",
+      productId: "growth",
       basePlanId: "monthly",
-      latestOrderId: "GPA.0000-0000-0000-00001",
+      latestOrderId: "GPA.0000-0000-0000-00001..0",
     });
     expect(JSON.stringify(store.events)).not.toContain(PLAY_TOKEN);
+    expect(JSON.stringify(store.events)).not.toContain(REPLACED_PLAY_TOKEN);
   });
 
   it("is idempotent: a redelivered message reads Google but writes nothing", async () => {
     const { store, google, notify } = setup({
-      [PLAY_TOKEN]: aPlaySubscription(),
+      [PLAY_TOKEN]: aPlaySubscription({ acknowledged: false }),
     });
     await notify(PURCHASED, PLAY_TOKEN, "m-dup");
     const rows = structuredClone(store.rows);
@@ -232,7 +235,7 @@ describe("Google Play real-time developer notifications (ADR 001 D7, D11)", () =
 
     expect(store.rows).toEqual(rows);
     expect(store.events).toEqual(events);
-    expect(google.calls).toEqual(["read", "acknowledge premium", "read"]);
+    expect(google.calls).toEqual(["read", "acknowledge growth", "read"]);
   });
 
   it("acts on what Google says now, never on the notification type", async () => {
@@ -250,13 +253,10 @@ describe("Google Play real-time developer notifications (ADR 001 D7, D11)", () =
 
   it("records a cancellation Google confirms: no renewal, access to the period's end", async () => {
     const { store, google, notify } = setup({
-      [PLAY_TOKEN]: aPlaySubscription({ acknowledged: true }),
+      [PLAY_TOKEN]: aPlaySubscription(),
     });
     await notify(PURCHASED, PLAY_TOKEN, "m-1");
-    google.purchases[PLAY_TOKEN] = aPlaySubscription({
-      cancelled: true,
-      acknowledged: true,
-    });
+    google.purchases[PLAY_TOKEN] = aPlaySubscription({ cancelled: true });
     clock = minutesAfterPurchase(3);
 
     await notify(CANCELED, PLAY_TOKEN, "m-2");
@@ -265,7 +265,7 @@ describe("Google Play real-time developer notifications (ADR 001 D7, D11)", () =
       status: StoreSubscriptionStatus.ACTIVE,
       willRenew: false,
     });
-    expect(grantedTier(store.rows[0], clock)).toBe(SubscriptionTier.PREMIUM);
+    expect(grantedTier(store.rows[0], clock)).toBe(SubscriptionTier.GROWTH);
   });
 
   it.each([
@@ -281,7 +281,7 @@ describe("Google Play real-time developer notifications (ADR 001 D7, D11)", () =
     "ends access at %s's time once Google confirms the subscription ended",
     async (_case, notification) => {
       const { store, google, deliver } = setup({
-        [PLAY_TOKEN]: aPlaySubscription({ acknowledged: true }),
+        [PLAY_TOKEN]: aPlaySubscription(),
       });
       await deliver(
         aSubscriptionNotification(PURCHASED, PLAY_TOKEN, clock.getTime()),
@@ -290,7 +290,6 @@ describe("Google Play real-time developer notifications (ADR 001 D7, D11)", () =
       const revokedAt = minutesAfterPurchase(3);
       google.purchases[PLAY_TOKEN] = aPlaySubscription({
         state: "SUBSCRIPTION_STATE_EXPIRED",
-        acknowledged: true,
       });
       clock = minutesAfterPurchase(4);
 
@@ -318,9 +317,7 @@ describe("Google Play real-time developer notifications (ADR 001 D7, D11)", () =
   );
 
   it("keeps the plan when a refund left the subscription running", async () => {
-    const { store, deliver } = setup({
-      [PLAY_TOKEN]: aPlaySubscription({ acknowledged: true }),
-    });
+    const { store, deliver } = setup({ [PLAY_TOKEN]: aPlaySubscription() });
 
     await deliver(aVoidedNotification(PLAY_TOKEN, clock.getTime()), "m-1");
 
@@ -332,10 +329,7 @@ describe("Google Play real-time developer notifications (ADR 001 D7, D11)", () =
 
   it("never dates a revocation later than when it was processed", async () => {
     const { store, deliver } = setup({
-      [PLAY_TOKEN]: aPlaySubscription({
-        state: "SUBSCRIPTION_STATE_EXPIRED",
-        acknowledged: true,
-      }),
+      [PLAY_TOKEN]: aPlaySubscription({ state: "SUBSCRIPTION_STATE_EXPIRED" }),
     });
 
     await deliver(
@@ -364,23 +358,20 @@ describe("Google Play real-time developer notifications (ADR 001 D7, D11)", () =
 
   it("gives a plan change to the owner of the purchase it replaced, and marks that one replaced (D6)", async () => {
     const { store, google, notify } = setup({
-      [PLAY_TOKEN]: aPlaySubscription({ acknowledged: true }),
-      "upgrade-token": aPlaySubscription({
-        productId: "growth",
-        basePlanId: "yearly",
-        accountId: null,
-        linkedPurchaseToken: PLAY_TOKEN,
+      [REPLACED_PLAY_TOKEN]: theReplacedPlaySubscription({
+        acknowledged: true,
       }),
+      [PLAY_TOKEN]: aPlaySubscription({ accountId: null, acknowledged: false }),
     });
-    await notify(PURCHASED, PLAY_TOKEN, "m-1");
+    await notify(PURCHASED, REPLACED_PLAY_TOKEN, "m-1");
 
-    await notify(PURCHASED, "upgrade-token", "m-2");
+    await notify(PURCHASED, PLAY_TOKEN, "m-2");
 
     const [old, upgrade] = store.rows;
     expect(upgrade).toMatchObject({
       userId: "usr_alice",
       tier: SubscriptionTier.GROWTH,
-      cycle: "year",
+      cycle: "month",
     });
     expect(old.replacedById).toBe(upgrade.id);
     expect(grantedTier(old, clock)).toBeNull();
@@ -392,6 +383,7 @@ describe("Google Play real-time developer notifications (ADR 001 D7, D11)", () =
     const { store, notify } = setup({
       "resubscribed-token": aPlaySubscription({
         accountId: null,
+        linkedPurchaseToken: null,
         outOfAppPurchaseContext: {
           expiredPurchaseToken: PLAY_TOKEN,
           expiredExternalAccountIdentifiers: {
@@ -431,7 +423,7 @@ describe("Google Play real-time developer notifications (ADR 001 D7, D11)", () =
 
   it("records a failed acknowledgement and finishes the work when the message comes again", async () => {
     const { store, google, notify } = setup({
-      [PLAY_TOKEN]: aPlaySubscription(),
+      [PLAY_TOKEN]: aPlaySubscription({ acknowledged: false }),
     });
     google.failures.acknowledge = new GooglePlayError(false, 500);
 

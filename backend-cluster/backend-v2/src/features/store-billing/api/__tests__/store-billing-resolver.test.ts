@@ -151,8 +151,8 @@ describe("Mutation.confirmStorePurchase (ADR 001 D7, D13)", () => {
     expect(result.data?.confirmStorePurchase).toEqual({
       provider: "GOOGLE_PLAY",
       environment: "SANDBOX",
-      productId: "premium",
-      tier: "PREMIUM",
+      productId: "growth",
+      tier: "GROWTH",
       interval: "month",
       status: "ACTIVE",
       accessEndsAt: PLAY_RENEWS_AT.toISOString(),

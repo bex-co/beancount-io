@@ -1,30 +1,40 @@
 {
   "kind": "androidpublisher#subscriptionPurchaseV2",
+  "startTime": "2026-12-10T18:00:00.000Z",
   "regionCode": "US",
+  "subscriptionState": "SUBSCRIPTION_STATE_ACTIVE",
+  "latestOrderId": "GPA.0000-0000-0000-00001..0",
+  "linkedPurchaseToken": "fixture-play-token.premium-monthly.0001",
+  "testPurchase": {},
+  "acknowledgementState": "ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED",
+  "externalAccountIdentifiers": {
+    "obfuscatedExternalAccountId": "google-usr_alice"
+  },
   "lineItems": [
     {
-      "productId": "premium",
+      "productId": "growth",
       "expiryTime": "2026-12-10T18:05:00.000Z",
       "autoRenewingPlan": {
         "autoRenewEnabled": true,
         "recurringPrice": {
           "currencyCode": "USD",
-          "units": "14",
+          "units": "99",
           "nanos": 990000000
         }
       },
       "offerDetails": {
         "basePlanId": "monthly"
       },
-      "latestSuccessfulOrderId": "GPA.0000-0000-0000-00001"
+      "latestSuccessfulOrderId": "GPA.0000-0000-0000-00001..0",
+      "itemReplacement": {
+        "productId": "premium",
+        "replacementMode": "CHARGE_PRORATED_PRICE",
+        "basePlanId": "monthly"
+      },
+      "offerPhase": {
+        "basePrice": {}
+      }
     }
   ],
-  "startTime": "2026-12-10T18:00:00.000Z",
-  "subscriptionState": "SUBSCRIPTION_STATE_ACTIVE",
-  "testPurchase": {},
-  "acknowledgementState": "ACKNOWLEDGEMENT_STATE_PENDING",
-  "externalAccountIdentifiers": {
-    "obfuscatedExternalAccountId": "google-usr_alice"
-  },
   "etag": "fixture-etag-0001"
 }
