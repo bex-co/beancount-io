@@ -23,7 +23,7 @@
 
 **Blocked 2026-11-02** — every task but t010 is done (t005 `21afe06a5`, t007 `152da1cf3`, t008 `9b9a4e63a`, t009 `04d9176fc`). The owner's switch decision of 2026-11-01 is recorded in ADR 001 D15.
 
-- **t010's browser check.** The definition of done asks for each billing source in a browser: Stripe, App Store, Google Play, Enterprise, and Free. Unit tests cover every state, but no environment has them all. Production can show Free, Enterprise, and Stripe once this dashboard is deployed, but it has no store rows until m3 and m4 record real sandbox purchases. The local docker-mac stack is shared and two days old, and it has no Stripe test keys. **Unblock:** either the dashboard is deployed and the owner or QA checks Free, Stripe, and Enterprise, with the store states checked once m3 or m4 writes a sandbox row; or a local stack with Stripe test keys is free to rebuild with seeded store rows.
+- **t010's browser check.** The definition of done asks for each billing source in a browser: Stripe, App Store, Google Play, Enterprise, and Free. Unit tests cover every state, but no environment has them all. Production can show Free, Enterprise, and Stripe once this dashboard is deployed, but it had no store rows until m3 and m4 recorded real sandbox purchases (now done, see below). The local docker-mac stack is shared and two days old, and it has no Stripe test keys. **Unblock:** either the dashboard is deployed and the owner or QA checks Free, Stripe, and Enterprise, with the store states checked once m3 or m4 writes a sandbox row; or a local stack with Stripe test keys is free to rebuild with seeded store rows.
 
 **Checked 2026-11-02:** production now serves this dashboard (its main bundle carries `GetBillingStatus`, `stripeStartsAt`, and `storeOverlap`), so the Free, Stripe, and Enterprise checks can run now. The App Store and Google Play states still wait on a sandbox row from m3 or m4.
 
@@ -31,7 +31,11 @@
 
 **Checked 2026-11-08, Free:** with the owner's approval, a temporary Free account was registered on production and deleted after the check; signing in with it afterwards fails. Billing shows "Free Plan" with its limits and usage, and no billing source. Each paid tier has an Upgrade button, and Enterprise has "Contact us". Premium's Upgrade opens the price preview: "Due today $143.88", then yearly, with "Continue to checkout". It was not continued. That is D14's Free row on the Web.
 
-**Still unchecked:** Enterprise, for lack of a test account on that plan (the owner deferred it), and the App Store and Google Play states, which need m3 or m4 sandbox rows.
+**Checked 2026-12-10, App Store:** production served w7/m3, and a new account bought Premium monthly through a Sandbox Apple Account on the owner's iPhone (w7/m8/t004). After one refresh, Billing showed the plan card with Premium, Monthly, "App Store billing", and the line saying the plan is managed on the iPhone.
+
+**Checked 2026-12-11, Google Play:** production served w7/m4, and a license tester's account bought plans through Play's internal track (w7/m8/t005). This was a read-only check in the phone's browser. After a reload, Billing showed the plan card with the plan's limits, "Monthly · Renews on Dec 11, 2026" (then "Yearly" after the cycle change), "Google Play billing", and "Manage on Google Play". The usage section followed the store plan's limits. No plan grid, upgrade, or checkout was offered. A first load, made just as a 5-minute test renewal came due, showed "Free Plan" beside "Google Play billing". The tier read Free until Play's renewal notification arrived, which ADR 001 designs; the reload showed the plan.
+
+**Still unchecked:** Enterprise, for lack of a test account on that plan (the owner deferred it).
 
 Who can clear it: the owner.
 
