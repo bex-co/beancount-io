@@ -156,8 +156,13 @@ const getStyles = (theme: ColorTheme) =>
     // it carries weight as well as colour — hierarchy shouldn't be colour-only.
     // It keeps its width too: on a narrow row the parent path gives way,
     // ellipsized at its head so the segment next to the leaf survives.
+    // A cut path is drawn narrower than its box (iOS truncates at a glyph), so
+    // it trails: the slack goes before the ellipsis, not between the colon and
+    // the leaf, where it read as a space in the name (w23-routine/349).
+    // `accountName`'s `direction: "ltr"` keeps "right" physical in RTL too.
     parentPath: {
       flexShrink: 1,
+      textAlign: "right",
       fontSize: fontSizes.xl,
       lineHeight: 24,
       color: theme.black80,

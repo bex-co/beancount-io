@@ -95,6 +95,19 @@ describe("account and file name truncation", () => {
     expect(rtl.listItem.gap > 0).toBe(true);
   });
 
+  it("keeps a head-cut parent path flush against its leaf in both LTR and RTL", () => {
+    // iOS draws a head-cut path narrower than its shrunk box. Aligned to the
+    // leading edge, the slack sat between the colon and the leaf and read as
+    // "…Travel: Japan" (w23-routine/349); trailing puts it before the
+    // ellipsis. Inside `accountName`'s pinned LTR, "right" is the physical
+    // right, next to the leaf, in an RTL layout too.
+    for (const isRtl of [false, true]) {
+      const styles = loadPickerStyles(isRtl);
+      expect(styles.parentPath.textAlign).toBe("right");
+      expect(styles.accountName.direction).toBe("ltr");
+    }
+  });
+
   it("keeps both ends of a commit's file path", () => {
     const source = read("commit-detail-screen/commit-detail-screen.tsx");
     const start = source.indexOf("style={styles.fileName}");
