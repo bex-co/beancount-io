@@ -343,6 +343,40 @@ describe("checkTransactionBalance", () => {
     ).toEqual({ ok: true, value: { residuals: [] } });
   });
 
+  // w31-routine/456: stock 3.2.3 books `1.00 USD`, `-1.00 USD` and a blank
+  // leg as two postings, leaving the blank one out. The precheck refused it
+  // "already balances" while the preview, which skips it, said valid.
+  it("accepts one elided posting with nothing left to fill", () => {
+    for (const postings of [
+      [
+        posting("Expenses:Food", "1.00"),
+        posting("Assets:Cash", "-1.00"),
+        posting("Equity:Open"),
+      ],
+      [
+        posting("Expenses:Food", "1.00"),
+        posting("Assets:Cash", "-1.00"),
+        { account: "Expenses:Food", units: { number: "2", currency: "EUR" } },
+        { account: "Assets:Cash", units: { number: "-2", currency: "EUR" } },
+        posting("Equity:Open"),
+      ],
+      [posting("Expenses:Food", "0.00"), posting("Equity:Open")],
+      [posting("Equity:Open")],
+    ]) {
+      expect(checkTransactionBalance(postings)).toEqual({
+        ok: true,
+        value: { residuals: [] },
+      });
+    }
+    // Beside a blank leg too, a number that is no number is still refused.
+    expect(
+      checkTransactionBalance([
+        posting("Expenses:Food", "abc"),
+        posting("Equity:Open"),
+      ]),
+    ).toMatchObject({ ok: false, value: { kind: "unbalanced" } });
+  });
+
   it("accepts one elided posting across multiple currencies", () => {
     const check = checkTransactionBalance([
       posting("Expenses:Food", "10.00"),

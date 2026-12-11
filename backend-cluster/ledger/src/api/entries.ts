@@ -451,8 +451,8 @@ export function setEntriesHandler(router: Router): void {
       // Like Beancount, refuse a transaction whose residual is outside the
       // ledger's tolerance — unless the caller records the imbalance
       // deliberately with `allowInvalid`. One posting per transaction may omit
-      // its amount: the residual interpolates it, and the posting renders
-      // elided, as written.
+      // its amount: the residual interpolates it, or with none left the parse
+      // drops it as stock does, and the posting renders elided, as written.
       if (!allowInvalid) {
         // Both engines honor an `option` only in the entry point, so the
         // tolerance comes from main.bean alone — read even when no entry goes

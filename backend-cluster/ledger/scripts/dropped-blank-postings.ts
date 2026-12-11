@@ -7,13 +7,17 @@
  * written: the account read never opened, closed or not yet opened, a write
  * preview listed that as new and refused the commit, and `auto_accounts`
  * opened the account. The expected errors, lines and accounts are
- * `bean-check` 3.2.3's on the same text.
+ * `bean-check` 3.2.3's on the same text. The structured write's precheck
+ * refused such a leg too, though its preview said valid (w31-routine/456).
  *
  * Run by `verify-rustledger.ts` (live engine; not a jest test).
  */
 import { deepStrictEqual } from "node:assert";
 import { LedgerAccountService } from "@/features/ledger/service/ledger-account-service";
 import { LedgerDataService } from "@/features/ledger/service/ledger-data-service";
+import { LedgerShellService } from "@/features/ledger/service/ledger-shell-service";
+import { checkTransactionBalance } from "@/features/ledger/utils/transaction-balance";
+import { entryInputToText } from "@/foundation/rustledger/entry-build";
 import { loadRustledger } from "@/foundation/rustledger/loader";
 import { preview } from "./plugin-order";
 import { singleFileRepoFactory } from "./single-file-repo";
@@ -160,7 +164,66 @@ export async function verifyDroppedBlankPostings(): Promise<void> {
   if (fresh.length > 0) {
     fail(`appending the repro previews new errors ${JSON.stringify(fresh)}`);
   }
+
+  // The same coffee written as a structured entry (`addLedgerEntries`): the
+  // precheck refused it "already balances" while the preview, which skips
+  // the precheck, said valid (w31-routine/456). The text keeps the blank leg,
+  // and BQL books the two amounts, as stock does.
+  const postings = [
+    {
+      account: "Expenses:Food:Coffee",
+      units: { number: "4.50", currency: "USD" },
+    },
+    { account: "Assets:Cash", units: { number: "-4.50", currency: "USD" } },
+    { account: TIPS },
+  ];
+  const precheck = checkTransactionBalance(postings);
+  if (!precheck.ok) {
+    fail(`the structured precheck refuses the repro ${JSON.stringify(precheck)}`);
+  }
+  const written = `${[...OPENS, ""].join("\n")}\n${entryInputToText({
+    type: "transaction",
+    entry: {
+      date: "2026-01-02",
+      flag: "*",
+      payee: "Cafe",
+      narration: "coffee, tip leg left blank",
+      postings,
+    },
+  })}`;
+  if (!written.split("\n").includes(`  ${TIPS}`)) {
+    fail(`the structured repro is written without its blank leg: ${written}`);
+  }
+  const structured = await preview(
+    [...OPENS, ""].join("\n"),
+    written,
+    "dropped-blank-structured",
+  );
+  const booked = await new LedgerShellService(
+    singleFileRepoFactory(written) as never,
+    {} as never,
+  ).queryShell({
+    ledgerId: "synthetic/dropped-blank-structured",
+    userId: undefined,
+    query: "SELECT account, position",
+  });
+  try {
+    deepStrictEqual(
+      { structured, booked: booked.table?.rows },
+      {
+        structured: [],
+        booked: [
+          ["Expenses:Food:Coffee", "4.50 USD"],
+          ["Assets:Cash", "-4.50 USD"],
+        ],
+      },
+    );
+  } catch {
+    fail(
+      `the structured repro previews ${JSON.stringify(structured)} and books ${JSON.stringify(booked.table?.rows)}`,
+    );
+  }
   console.log(
-    "✓ a blank posting stock drops because its transaction already balances raises no account error, opens nothing under auto_accounts, and previews clean (w31-routine/356)",
+    "✓ a blank posting stock drops because its transaction already balances raises no account error, opens nothing under auto_accounts, and previews and commits clean as text or a structured entry (w31-routine/356, w31-routine/456)",
   );
 }

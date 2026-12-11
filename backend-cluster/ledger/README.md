@@ -2280,6 +2280,14 @@ sale that still names its accounts, a balance stock reports twice, or
 (`scripts/dropped-blank-postings.ts`) pins the repro's preview, the four
 account states and the controls through the services.
 
+`addLedgerEntries`' structured precheck (`transaction-balance.ts`) leaves such
+a leg to the parse as well (w31-routine/456). It refused one blank posting with
+no residual left to fill `BAD_USER_INPUT` "transaction already balances", so
+on MCP, REST and GraphQL the preview, which skips the precheck, said `valid:
+true` and the commit was refused. The entry is now written as sent, the blank
+leg included, and booked as stock books it: two blank postings are still
+refused, and an imbalance with none is still `UNBALANCED`.
+
 The snapshot leaves out each close `close_tree` drops (w31-routine/310,
 `withoutDroppedCloses` in `generated-closes.ts`). Stock keeps a written close
 only of an account it sees opened when it runs, which its docstring shows with

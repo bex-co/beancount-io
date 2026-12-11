@@ -245,6 +245,82 @@ describe("bulk entries refuse a write that adds ledger errors", () => {
     );
   });
 
+  // w31-routine/456: stock books `1.00 USD`, `-1.00 USD` and a blank leg as two
+  // postings, leaving the blank one out. The precheck refused the commit
+  // "already balances" while the preview, which skips it, said valid.
+  describe("one blank posting with nothing left to fill", () => {
+    const coffee = (...legs: Record<string, unknown>[]) => ({
+      type: "transaction",
+      item: {
+        date: "2026-12-10",
+        flag: "*",
+        payee: "qa",
+        narration: "already balances",
+        postings: [
+          {
+            account: "Expenses:Food:Coffee",
+            units: { number: "1.00", currency: "USD" },
+          },
+          ...legs,
+        ],
+      },
+    });
+    const cash = (number: string) => ({
+      account: "Assets:Cash",
+      units: { number, currency: "USD" },
+    });
+    const blank = (account = "Equity:Opening") => ({ account });
+
+    beforeEach(() => {
+      mainContent = `${DEFAULT_MAIN}2026-01-01 open Expenses:Food:Coffee\n`;
+    });
+
+    it("previews and commits the same entry, the blank leg as written", async () => {
+      const entries = [coffee(cash("-1.00"), blank())];
+      const preview = await post({ entries, dryRun: true, allowInvalid: true });
+      const previewBody = (await preview.json()) as Record<string, any>;
+      expect(preview.status).toBe(200);
+      expect(previewBody.data.new_errors).toEqual([]);
+      expect(committed).toEqual([]);
+      const previewText = previewBody.data.preview[0].text;
+      expect(previewText.split("\n")).toContain("  Equity:Opening");
+
+      const commit = await post({ entries });
+      const commitBody = (await commit.json()) as Record<string, any>;
+      expect(commit.status).toBe(200);
+      expect(commitBody.data.new_errors).toEqual(previewBody.data.new_errors);
+      expect(committed).toHaveLength(1);
+      expect(fromB64(committed[0].files[0].content).endsWith(previewText)).toBe(
+        true,
+      );
+    });
+
+    it("still refuses two blank legs, and an imbalance with none", async () => {
+      const twice = await post({
+        entries: [coffee(cash("-1.00"), blank(), blank("Assets:Cash"))],
+      });
+      expect(twice.status).toBe(400);
+      expect(((await twice.json()) as Record<string, any>).error).toBe(
+        "entry 0: at most one posting may omit its amount, found 2",
+      );
+
+      const short = await post({ entries: [coffee(cash("-0.50"))] });
+      const shortBody = (await short.json()) as Record<string, any>;
+      expect(short.status).toBe(400);
+      expect(shortBody.code).toBe("UNBALANCED");
+      expect(shortBody.details).toEqual({ residual: "0.50 USD", entry: 0 });
+      expect(committed).toEqual([]);
+    });
+
+    it("still commits a blank leg that fills a residual", async () => {
+      const response = await post({
+        entries: [coffee(cash("-0.50"), blank())],
+      });
+      expect(response.status).toBe(200);
+      expect(committed).toHaveLength(1);
+    });
+  });
+
   // w31-routine/400: the check reads the file without its byte-order mark, as the
   // load does; the bytes committed keep it.
   it("keeps a marked file's byte-order mark in the bytes it commits", async () => {

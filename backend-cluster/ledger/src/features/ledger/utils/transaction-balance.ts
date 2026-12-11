@@ -54,10 +54,6 @@ export type BalanceFailure =
       message: string;
     }
   | {
-      kind: "uninterpolatable";
-      message: string;
-    }
-  | {
       kind: "unbalanced";
       message: string;
       /** One `"<amount> <CURRENCY>"` per offending currency. */
@@ -273,6 +269,14 @@ export function checkTransactionBalance(
       prices,
     });
   }
+
+  // Stock fills the omitted posting with the negation of each currency's
+  // residual, and leaves it out where none is left: `1.00 USD`, `-1.00 USD`
+  // and a blank leg book two postings (beancount 3.2.3, w31-routine/456). The
+  // text keeps the posting as written; the parse fills or drops it as stock
+  // does (w31-routine/356), and the projection checks the booking.
+  if (elided.length === 1) return { ok: true, value: { residuals: [] } };
+
   // Stock's `infer_tolerances` without the declared defaults, which the
   // check below resolves per currency as stock seeds them.
   const inferred = inferPostingTolerances(rows, multiplier, fromCost);
@@ -286,22 +290,6 @@ export function checkTransactionBalance(
         decimals: decimals.get(currency) ?? 0,
       });
     }
-  }
-
-  if (elided.length === 1) {
-    if (residuals.length === 0) {
-      return {
-        ok: false,
-        value: {
-          kind: "uninterpolatable",
-          message:
-            "transaction already balances; an omitted amount needs a non-zero residual to interpolate",
-        },
-      };
-    }
-    // The engine fills the omitted posting with the negation of each currency's
-    // residual. Leave its units out of the text and let projection check booking.
-    return { ok: true, value: { residuals: [] } };
   }
 
   const booked =
