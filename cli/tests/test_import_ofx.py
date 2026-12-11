@@ -211,7 +211,9 @@ def test_ofx_duplicate_fitid_with_different_data_conflicts(
         ofx_engine("import", "--file", str(ledger), "--source", str(source), "--ofx", "--account", "Assets:Checking")
     )
     assert [row["status"] for row in preview["rows"]] == ["new", "conflict"]
-    assert preview["rows"][1]["reason"] == "Stable ID repeats row 1 of this import with different transaction data."
+    assert preview["rows"][1]["reason"] == (
+        "Stable ID ofx:TXN-001 repeats row 1 of this import with different transaction data."
+    )
 
 
 def test_ofx_identical_rows_sharing_a_fitid_preview_as_one(

@@ -181,7 +181,7 @@ def test_an_id_repeated_inside_the_export_points_at_the_file(tmp_path: Path) -> 
 
     rows = error["result"]["rows"]
     assert [row["status"] for row in rows] == ["new", "conflict"]
-    assert rows[1]["reason"] == "Stable ID repeats row 1 of this import with different transaction data."
+    assert rows[1]["reason"] == "Stable ID bank:Q9 repeats row 1 of this import with different transaction data."
     assert "ledger" not in error["message"]
     assert "source file" in error["message"]
     assert error["details"] == [f"Row 2 (conflict): {rows[1]['reason']}"]

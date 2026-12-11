@@ -528,7 +528,9 @@ def answer(
     # Which side a conflicting id came from: the ledger, or an earlier row of
     # this same export (banks do reuse ids within one file).
     ledger_conflicts = False
-    batch_conflicts = False
+    # Each ID an earlier row of this export already carried, and whether the
+    # importer wrote it as its own `import-id` rather than reading a key.
+    batch_repeats: dict[str, bool] = {}
     plugins_ran = bool(options.get("plugin"))
     written_index: tuple[dict[tuple[str, str, str], list[Any]], dict[tuple[str, str, str], list[Any]]] | None = None
 
@@ -650,21 +652,9 @@ def answer(
                 if canonical is not None:
                     hits = [canonical]
                 (_, kind, matched_value), match, _ = hits[0]
-                if not all(same for _, _, same in hits):
-                    status, conflicts = "conflict", True
-                    if id(match) in batch_rows:
-                        batch_conflicts = True
-                        reason = (
-                            f"Stable ID repeats row {batch_rows[id(match)]} of this import with different "
-                            "transaction data."
-                        )
-                    else:
-                        ledger_conflicts = True
-                        reason = "Stable ID matches an entry with different transaction data."
-                elif kind == "file":
-                    status, reason = "duplicate", "Previously imported source row matches."
-                elif kind == "digest":
-                    stored = next(
+                # The ID as the entries spell it: a digest key holds only its hash.
+                spelled = (
+                    next(
                         (
                             str(value)
                             for value in (match.meta.get(key) for key in IMPORT_ID_KEYS)
@@ -672,9 +662,25 @@ def answer(
                         ),
                         f"sha256:{matched_value}",
                     )
-                    status, reason = "duplicate", f"import-id {stored} is already in the ledger."
+                    if kind == "digest"
+                    else matched_value
+                )
+                if not all(same for _, _, same in hits):
+                    status, conflicts = "conflict", True
+                    if id(match) in batch_rows:
+                        # Named, so a long export need not be searched by hand (w1/588).
+                        batch_repeats.setdefault(spelled, id_source == "importer" and kind == "import-id")
+                        reason = (
+                            f"Stable ID {spelled} repeats row {batch_rows[id(match)]} of this import with "
+                            "different transaction data."
+                        )
+                    else:
+                        ledger_conflicts = True
+                        reason = "Stable ID matches an entry with different transaction data."
+                elif kind == "file":
+                    status, reason = "duplicate", "Previously imported source row matches."
                 else:
-                    status, reason = "duplicate", f"import-id {matched_value} is already in the ledger."
+                    status, reason = "duplicate", f"import-id {spelled} is already in the ledger."
                 if status == "duplicate" and _is_generated_identity(hits[0][0]) and _clock(entry) is not None:
                     # The digest hashes the date alone: a 15:30 purchase in a
                     # later export matched the 09:15 one imported before and
@@ -1112,11 +1118,8 @@ def answer(
                     "a stable ID already matches a ledger entry with different data — edit or remove that "
                     "entry, change the bank ID, or drop the row"
                 )
-            if batch_conflicts:
-                fixes.append(
-                    "a stable ID repeats within this export with different data — correct or drop one of "
-                    "those rows in the source file, or map a different id column"
-                )
+            if batch_repeats:
+                fixes.append(_batch_repeat_fix(batch_repeats, source, csv=csv_mode, ofx=ofx_mode))
             if price_conflicts:
                 from bea_engine.ledger.adding import one_price_per_day_plugin
 
@@ -2953,6 +2956,42 @@ def _blocked_summary(blocked: int, padded: int) -> str:
         )
     rows = "1 row is" if blocked == 1 else f"{blocked} rows are"
     return f" {rows} blocked by {' and '.join(causes)}; resolve {'it' if blocked == 1 else 'them'} first."
+
+
+def _batch_repeat_fix(repeats: dict[str, bool], source: Path, *, csv: bool, ofx: bool) -> str:
+    """The apply refusal's fix for IDs one export repeats with different data, in the importer's terms (w1/588).
+
+    Only a CSV mapping has an id column to change. An OFX row's ID is always
+    its FITID, so the fix is in the file; a `--config` importer's ID is read
+    from the keys `--id-key` names, unless the importer writes its own
+    `import-id`. `repeats` maps each repeated ID to whether the importer wrote it.
+    """
+    fix = (
+        "a stable ID repeats within this export with different data — correct or drop one of those rows in the "
+        "source file"
+    )
+    if ofx:
+        fitids = [
+            value.removeprefix("ofx:")
+            for value in repeats
+            if value.startswith("ofx:") and not _GENERATED_ID.fullmatch(value)
+        ]
+        if not fitids:
+            return fix
+        named = ", ".join(fitids[:5]) + (", …" if len(fitids) > 5 else "")
+        sent, rows = (
+            (f"FITID {named}", "one of those <STMTTRN> rows")
+            if len(fitids) == 1
+            else (f"each of FITIDs {named}", "one of the <STMTTRN> rows sharing each")
+        )
+        return (
+            f"the bank sent {sent} for different transactions in {source.name} — correct or remove {rows} in the file"
+        )
+    if csv:
+        return f"{fix}, or map a different id column"
+    if all(repeats.values()):
+        return f"{fix}, or have the importer write an import-id unique to each transaction"
+    return f"{fix}, or read the ID from a metadata key unique to each transaction with --id-key"
 
 
 def _padded_balance_reason(balance: Any, entries: list[Any], options: Any, *, ledger: Path) -> str | None:

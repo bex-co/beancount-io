@@ -824,8 +824,9 @@ skills deduplicate against each other: the ledger itself is the dedup database.
   written `-4 HOOL` lot reduction matches a statement's `-1` and `-3` fills
   of it, provided each unit moves for the same account, in the same direction,
   at the same price and from a lot both sides agree on. An ID repeated within one export with different data is a
-  conflict too; it names the earlier row of the import, and the fix is in the
-  source file rather than the ledger. An ID repeated within one export with the
+  conflict too; it names the ID and the earlier row of the import, and the fix
+  is in the source file rather than the ledger: in an OFX file, one of the
+  `<STMTTRN>` rows sharing the `FITID` the refusal names. An ID repeated within one export with the
   same amount on another date — a monthly autopay reusing one
   reference — is a possible duplicate naming the earlier row, never a silent
   skip: choose

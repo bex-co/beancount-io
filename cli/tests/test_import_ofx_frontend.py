@@ -383,7 +383,7 @@ def test_docs_fitid_collision_fixture_flags_the_reused_id(
     assert preview.exit_code == 0, preview.output
     assert "OfxImporter → Assets:Checking: 2 ready" in preview.stdout
     assert "1 conflict" in preview.stdout
-    assert "Row 2: Stable ID repeats row 1 of this import" in preview.stdout
+    assert "Row 2: Stable ID ofx:DUPE-01 repeats row 1 of this import" in preview.stdout
 
 
 def test_qif_still_points_at_a_python_importer(books: Path, tmp_path: Path) -> None:
