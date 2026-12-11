@@ -11,8 +11,10 @@ import { AccountReportQuery } from "@/generated-graphql/graphql";
 import {
   balanceSeriesBaseline,
   filterBalanceSeriesByRange,
+  type SeriesPoint,
   type TimeRange,
 } from "../../../../common/series-util";
+import { baselineInDomain } from "../../../../common/d3/line-chart-domain";
 
 function createReport(
   linechartData: Array<{
@@ -586,8 +588,10 @@ describe("selectAccountBalanceSeries with the ledger's span of month-end rows", 
 
   it("starts at the account's first posting, not at the ledger's", () => {
     const series = selectAccountBalanceSeries("USD", savings, current, today);
-    expect(series[0]!.date.slice(0, 7)).toBe("2026-03");
-    expect(series.length).toBe(8);
+    // From $0 the month before it (w23-routine/346), not 74 months of $0.
+    expect(series[0]).toEqual({ date: "2026-02-28", value: 0 });
+    expect(series[1]!.date.slice(0, 7)).toBe("2026-03");
+    expect(series.length).toBe(9);
   });
 
   it("keeps the 1M window on months that have begun, with an entry pre-entered elsewhere", () => {
@@ -602,7 +606,7 @@ describe("selectAccountBalanceSeries with the ledger's span of month-end rows", 
   it("does the same without today's balance, from the day alone", () => {
     const series = selectAccountBalanceSeries("USD", savings, undefined, today);
     expect(series[series.length - 1]!.date <= today).toBe(true);
-    expect(series[0]!.date.slice(0, 7)).toBe("2026-03");
+    expect(series[0]).toEqual({ date: "2026-02-28", value: 0 });
   });
 });
 
@@ -739,6 +743,169 @@ describe("an account first funded this month", () => {
     expect(selectAccountUnitsSeries("USD", fresh, today)).toEqual([
       { date: "2026-09-30", value: 0 },
       { date: "2026-10-05", value: 1000 },
+    ]);
+  });
+});
+
+// w23-routine/346: w21/893 started only a one-point series at 0, so an account
+// first funded in an earlier month drew flat at its balance under a change of
+// that whole balance, on every range from 3M to ALL.
+describe("an account first funded in an earlier month", () => {
+  const today = "2026-12-10";
+  const MONTH_ENDS = [
+    "01-31",
+    "02-28",
+    "03-31",
+    "04-30",
+    "05-31",
+    "06-30",
+    "07-31",
+    "08-31",
+    "09-30",
+    "10-31",
+    "11-30",
+    "12-31",
+  ];
+  // The server's rows: a month-end for every month of the ledger, from its
+  // first entry, whichever account is asked about.
+  const report = (
+    changes: Array<{ date: string; balance: Record<string, string> }>,
+    ledgerFrom = "2026-01",
+    upTo = "2026-12",
+  ): AccountReportQuery =>
+    ({
+      getLedgerAccountReport: {
+        linechartData: changes,
+        accountBalanceData: MONTH_ENDS.map((day) => `2026-${day}`)
+          .filter((date) => date >= ledgerFrom && date.slice(0, 7) <= upTo)
+          .map((date) => ({
+            date,
+            balance:
+              [...changes].reverse().find((change) => change.date <= date)
+                ?.balance ?? {},
+          })),
+      },
+    }) as unknown as AccountReportQuery;
+  // The QA run's account: one 300.00 USD hotel bill on 2026-11-05.
+  const hotel = [{ date: "2026-11-05", balance: { USD: "300.00" } }];
+  const current = { balance: { USD: "300.00" }, today };
+  const drawn = (series: SeriesPoint[], range: TimeRange) =>
+    filterBalanceSeriesByRange(series, range, 2026).map((point) => point.value);
+  const change = (series: SeriesPoint[], range: TimeRange) => {
+    const values = drawn(series, range);
+    return (
+      values[values.length - 1]! - balanceSeriesBaseline(series, range, 2026)
+    );
+  };
+  const risesFromZero = [
+    { date: "2026-10-31", value: 0 },
+    { date: "2026-11-30", value: 300 },
+    { date: today, value: 300 },
+  ];
+
+  it("rises from $0 where the change says it did", () => {
+    const series = selectAccountBalanceSeries(
+      "USD",
+      report(hotel),
+      current,
+      today,
+    );
+    expect(series).toEqual(risesFromZero);
+    for (const range of ["3M", "6M", "YTD", "1Y", "ALL"] as const) {
+      expect(drawn(series, range)).toEqual([0, 300, 300]);
+      expect(change(series, range)).toBe(300);
+      // w21/542's dashed start line has a place on the plot again.
+      expect(baselineInDomain(drawn(series, range), 0)).toBe(true);
+    }
+    // 1M opened after the posting: flat, and unchanged.
+    expect(drawn(series, "1M")).toEqual([300, 300]);
+    expect(change(series, "1M")).toBe(0);
+  });
+
+  it("does the same without today's value, or when the ledger's rows end last month", () => {
+    expect(
+      selectAccountBalanceSeries("USD", report(hotel), undefined, today),
+    ).toEqual(risesFromZero);
+    expect(
+      selectAccountBalanceSeries(
+        "USD",
+        report(hotel, "2026-01", "2026-11"),
+        current,
+        today,
+      ),
+    ).toEqual(risesFromZero);
+  });
+
+  it("draws from $0 at the end of August when funded in September and again in November", () => {
+    const twice = report([
+      { date: "2026-09-15", balance: { USD: "100.00" } },
+      { date: "2026-11-05", balance: { USD: "400.00" } },
+    ]);
+    expect(
+      selectAccountBalanceSeries(
+        "USD",
+        twice,
+        { balance: { USD: "400.00" }, today },
+        today,
+      ),
+    ).toEqual([
+      { date: "2026-08-31", value: 0 },
+      { date: "2026-09-30", value: 100 },
+      { date: "2026-10-31", value: 100 },
+      { date: "2026-11-30", value: 400 },
+      { date: today, value: 400 },
+    ]);
+  });
+
+  it("does the same in units, for two points and for many", () => {
+    const two = report([
+      { date: "2026-11-05", balance: { VTI: "10" } },
+      { date: "2026-12-03", balance: { VTI: "12" } },
+    ]);
+    expect(selectAccountUnitsSeries("VTI", two, today)).toEqual([
+      { date: "2026-10-31", value: 0 },
+      { date: "2026-11-05", value: 10 },
+      { date: "2026-12-03", value: 12 },
+    ]);
+    const many = report([
+      { date: "2026-09-15", balance: { VTI: "10" } },
+      { date: "2026-11-05", balance: { VTI: "15" } },
+    ]);
+    expect(selectAccountUnitsSeries("VTI", many, today)).toEqual([
+      { date: "2026-08-31", value: 0 },
+      { date: "2026-09-15", value: 10 },
+      { date: "2026-10-31", value: 10 },
+      { date: "2026-11-05", value: 15 },
+      { date: today, value: 15 },
+    ]);
+  });
+
+  // The ledger has no month-end before its first entry, and w21/542 keeps an
+  // ALL window's zero opening off the plot: the curve stays on its points and
+  // the dashed start line stays hidden.
+  it("still opens on its first month-end when funded in the ledger's first month", () => {
+    const series = selectAccountBalanceSeries(
+      "USD",
+      report(hotel, "2026-11"),
+      current,
+      today,
+    );
+    expect(series).toEqual([
+      { date: "2026-11-30", value: 300 },
+      { date: today, value: 300 },
+    ]);
+    expect(change(series, "ALL")).toBe(300);
+    expect(baselineInDomain(drawn(series, "ALL"), 0)).toBe(false);
+    const units = report(
+      [
+        { date: "2026-11-05", balance: { VTI: "10" } },
+        { date: "2026-12-03", balance: { VTI: "12" } },
+      ],
+      "2026-11",
+    );
+    expect(selectAccountUnitsSeries("VTI", units, today)).toEqual([
+      { date: "2026-11-05", value: 10 },
+      { date: "2026-12-03", value: 12 },
     ]);
   });
 });

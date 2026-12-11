@@ -99,18 +99,22 @@ export function selectAccountUnitsSeries(
   data?: AccountReportQuery,
   today?: string,
 ): SeriesPoint[] {
-  const points = data?.getLedgerAccountReport?.linechartData;
+  const report = data?.getLedgerAccountReport;
+  const points = report?.linechartData;
   const series = startingFromZero(
-    forwardFillMonths(
-      pointsToMonthlySeries(
-        commodity,
-        // Postings dated after today have not happened: a buy pre-entered for
-        // next month stood in for this month's balance (w21/517).
-        today === undefined
-          ? points
-          : points?.filter((point) => point.date <= today),
-        (balance, currency) => amountIn(balance, currency).number,
+    fromEmptyMonthEnd(
+      forwardFillMonths(
+        pointsToMonthlySeries(
+          commodity,
+          // Postings dated after today have not happened: a buy pre-entered
+          // for next month stood in for this month's balance (w21/517).
+          today === undefined
+            ? points
+            : points?.filter((point) => point.date <= today),
+          (balance, currency) => amountIn(balance, currency).number,
+        ),
       ),
+      report?.accountBalanceData,
     ),
   );
   // Held units are the same until the next posting, so a quiet commodity
@@ -177,23 +181,50 @@ export function selectAccountUnitsScale(
 }
 
 /**
+ * The last day of the month before `date`'s. Built without `Date.UTC`'s remap
+ * of years 0–99 to 1900–1999, which dated it in the 1900s for a ledger with
+ * older entries (the dashboard hit the same trap at w4/283 and w4/1032).
+ */
+function monthEndBefore(date: string): string {
+  const [year, month] = date.split("-").map(Number);
+  return utcDate(year!, month! - 1, 0)
+    .toISOString()
+    .slice(0, 10);
+}
+
+/**
  * A series of one point starts its line at 0: the point before the first posting
  * is the end of the month earlier, so an account first funded this month still
- * has two points to draw (w21/893). Built without `Date.UTC`'s remap of years
- * 0–99 to 1900–1999, which dated that point in the 1900s for a ledger with
- * older entries (the dashboard hit the same trap at w4/283 and w4/1032).
+ * has two points to draw (w21/893).
  */
 function startingFromZero(series: SeriesPoint[]): SeriesPoint[] {
   const first = series[0];
   if (series.length !== 1 || !first || first.value === 0) return series;
-  const [year, month] = first.date.split("-").map(Number);
-  const before = utcDate(year!, month! - 1, 0)
-    .toISOString()
-    .slice(0, 10);
-  return [{ date: before, value: 0 }, ...series];
+  return [{ date: monthEndBefore(first.date), value: 0 }, ...series];
 }
 
 type DatedBalance = { date: string; balance: unknown };
+
+/**
+ * A series starts at 0 on the account's empty month-end before its first
+ * posting when the ledger has that month-end, however many points follow. An
+ * account first funded in November of a ledger kept since January drew flat at
+ * its balance under a change of that whole balance (w23-routine/346). Before
+ * the ledger's first entry there is no month-end, so an account funded then
+ * still opens on its first one, as w21/542 leaves an ALL window's zero opening
+ * off the plot.
+ */
+function fromEmptyMonthEnd(
+  series: SeriesPoint[],
+  monthEnds: readonly DatedBalance[] | null | undefined,
+): SeriesPoint[] {
+  const first = series[0];
+  if (!first || first.value === 0) return series;
+  const before = monthEndBefore(first.date);
+  return monthEnds?.some((row) => row.date.slice(0, 7) === before.slice(0, 7))
+    ? [{ date: before, value: 0 }, ...series]
+    : series;
+}
 
 /**
  * The dense month-end rows, cut to the account and to today. They are dated at
@@ -201,8 +232,9 @@ type DatedBalance = { date: string; balance: unknown };
  * account is asked about, so they would start months before the account's first
  * posting, end on a day that has not happened, and run into next month for
  * every account as soon as one entry anywhere is pre-entered (w21/491). Rows
- * before the month of the account's first posting go, rows after the current
- * month go, and the current month's row is dated today.
+ * before the month of the account's first posting go (`fromEmptyMonthEnd`
+ * puts the zero just before it back), rows after the current month go, and the
+ * current month's row is dated today.
  */
 function boundedMonthEnds<T extends DatedBalance>(
   monthEnds: readonly T[],
@@ -255,13 +287,16 @@ export function selectAccountBalanceSeries(
     day === undefined
       ? report?.linechartData
       : report?.linechartData?.filter((point) => point.date <= day);
-  const series = forwardFillMonths(
-    pointsToMonthlySeries(
-      currency,
-      monthEnds?.length
-        ? boundedMonthEnds(monthEnds, report?.linechartData, day)
-        : fallback,
+  const series = fromEmptyMonthEnd(
+    forwardFillMonths(
+      pointsToMonthlySeries(
+        currency,
+        monthEnds?.length
+          ? boundedMonthEnds(monthEnds, report?.linechartData, day)
+          : fallback,
+      ),
     ),
+    monthEnds,
   );
   // Without today's value (an account the trial balance does not list), the
   // last balance still holds until today (w21/240).
