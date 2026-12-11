@@ -2584,6 +2584,26 @@ def _rjust_columns(text: str, width: int) -> str:
     return " " * max(0, width - display_width(text)) + text
 
 
+def _fit_header(header: str, width: int) -> str:
+    """`header` cut to at most `width` columns and centered in it, as rows are padded.
+
+    The header line kept upstream's character counting while the body moved to
+    display width (w5/751): a CJK alias or pivot key drew a header row wider
+    than its table, and a zero-width mark in one left the body sticking out.
+    Single-column text centers exactly as `str.center` does, so ASCII tables
+    read byte-for-byte as upstream's.
+    """
+    kept = ""
+    for char in header:
+        if _display_width(kept) + _columns(char) > width:
+            break
+        kept += char
+    gap = width - _display_width(kept)
+    # `str.center`'s odd-column bias, counted in columns.
+    left = gap // 2 + (gap & width & 1)
+    return " " * left + kept + " " * (gap - left)
+
+
 def _render_text_display_width(
     columns: Any,
     rows: Any,
@@ -2663,10 +2683,15 @@ def _render_text_display_width(
         top = bottom = ""
         hline = "{}\n".format(colsep.join("".rjust(width, "\u2500" if unicode else "-") for width in widths))
 
-    # Header.
+    # Header. Headers are neutralized and measured like the rows are padded: a
+    # quoted alias or a pivot key can hold the same wide or control characters
+    # a cell can, and upstream's character-counted centering is only exact for
+    # single-column text (w5/751, w5/108).
     file.write(top)
     file.write(
-        frmt.format(colsep.join(header[:width].center(width) for header, width in zip(headers, widths, strict=True)))
+        frmt.format(
+            colsep.join(_fit_header(_inert_cell(header), width) for header, width in zip(headers, widths, strict=True))
+        )
     )
     file.write(hline)
 

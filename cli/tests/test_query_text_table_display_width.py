@@ -19,7 +19,7 @@ import pytest
 from beanquery import query_render
 from beanquery.cursor import Column
 
-from bea_engine.query import _fixed_point_text, _render_text_display_width, result_context
+from bea_engine.query import _fit_header, _fixed_point_text, _render_text_display_width, result_context
 from cli.output import display_width
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -115,3 +115,99 @@ def test_text_rendering_matches_upstream_on_ascii(options: dict[str, bool]) -> N
             shown[label] = out.getvalue()
 
     assert shown["bea"] == shown["upstream"]
+
+
+def _columns_wide(lines: list[str]) -> set[int]:
+    """The display widths of every non-empty output line."""
+    return {display_width(line) for line in lines if line.strip()}
+
+
+@pytest.mark.parametrize("text", ["", "a", "ab", "abc", "count(*)", "payee/account", "-30.00 USD", "a\tb"])
+@pytest.mark.parametrize("width", [0, 1, 2, 3, 4, 5, 7, 8, 13])
+def test_fit_header_matches_str_center_on_single_column_text(text: str, width: int) -> None:
+    """Column centering is character centering where every character draws one column."""
+    assert _fit_header(text, width) == text[:width].center(width)
+
+
+@pytest.mark.parametrize(
+    ("header", "width", "expected"),
+    [
+        ("日本語ヘッダ", 12, "日本語ヘッダ"),
+        ("日本語ヘッダ", 14, " 日本語ヘッダ "),
+        ("日本語", 5, " 日本"),
+        ("a\u0301b", 4, " a\u0301b "),
+    ],
+    ids=["exact", "centered", "truncated", "combining"],
+)
+def test_fit_header_measures_wide_and_zero_width_marks_in_columns(header: str, width: int, expected: str) -> None:
+    assert _fit_header(header, width) == expected
+    assert display_width(_fit_header(header, width)) == width
+
+
+def test_a_cjk_alias_keeps_its_header_aligned(tmp_path: Path) -> None:
+    """A quoted alias is header text, and headers are table cells too (w5/751).
+
+    The header line was centered by character count while the body is padded
+    by display width, so a CJK alias drew a header row wider than its table.
+    """
+    ledger = tmp_path / "main.bean"
+    ledger.write_text(LEDGER, encoding="utf-8")
+
+    result = _bea(tmp_path, "--file", str(ledger), "query", 'SELECT payee AS "日本語ヘッダ"')
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "日本語ヘッダ" in result.stdout, result.stdout
+    assert len(_columns_wide(result.stdout.splitlines())) == 1, result.stdout
+
+
+def test_a_cjk_pivot_key_keeps_its_header_aligned(tmp_path: Path) -> None:
+    """Pivot keys name columns from ledger data, so they can hold CJK too."""
+    ledger = tmp_path / "main.bean"
+    ledger.write_text(LEDGER, encoding="utf-8")
+
+    result = _bea(
+        tmp_path,
+        "--file",
+        str(ledger),
+        "query",
+        "SELECT account, payee, sum(position) GROUP BY account, payee PIVOT BY account, payee",
+    )
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "東京ラーメン屋さん" in result.stdout, result.stdout
+    assert len(_columns_wide(result.stdout.splitlines())) == 1, result.stdout
+
+
+ESCAPED_LEDGER = """\
+2026-01-01 open Assets:Cash
+2026-01-01 open Expenses:Food
+2026-01-04 txn "a\x1b[2Jb" "Dinner"
+  Expenses:Food  10.00 USD
+  Assets:Cash
+2026-01-05 txn "Lunch" "Dinner"
+  Expenses:Food  20.00 USD
+  Assets:Cash
+"""
+
+
+def test_a_control_character_pivot_key_prints_visible_in_its_header(tmp_path: Path) -> None:
+    """Pivot keys are untrusted ledger text, neutralized like body cells (w5/108).
+
+    Rows escape control characters to visible `\\xNN`; the header line printed
+    them raw, so a crafted payee drove the reader's terminal from a pivot header.
+    """
+    ledger = tmp_path / "main.bean"
+    ledger.write_text(ESCAPED_LEDGER, encoding="utf-8")
+
+    result = _bea(
+        tmp_path,
+        "--file",
+        str(ledger),
+        "query",
+        "SELECT account, payee, sum(position) GROUP BY account, payee PIVOT BY account, payee",
+    )
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "\x1b[2J" not in result.stdout, result.stdout
+    header = result.stdout.splitlines()[0]
+    assert "a\\x1b[2Jb" in header, result.stdout
