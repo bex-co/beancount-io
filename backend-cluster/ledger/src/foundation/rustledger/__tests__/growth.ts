@@ -10,7 +10,7 @@
  * milliseconds pass whatever a timer tick or a collection does to its ratio;
  * a quadratic one that takes longer fails.
  */
-const SCALE = 16;
+export const SCALE = 16;
 const MAX_GROWTH = 64;
 const SLACK_MS = 50;
 

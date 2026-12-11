@@ -1,5 +1,6 @@
 import type { BeancountError, DirectiveJson } from "@rustledger/wasm";
 import { errorsHiddenByUnusedPads, withoutPads } from "../pad-recheck";
+import { grown, SCALE } from "./growth";
 
 /** The errors a re-check adds. */
 const added = async (...args: Parameters<typeof errorsHiddenByUnusedPads>) =>
@@ -576,33 +577,38 @@ describe("errorsHiddenByUnusedPads", () => {
   });
 
   // w21/706: every pad re-split every file, so 4000 unused pads took seconds
-  // in this step alone.
+  // in this step alone, and time that grows with the square of their count.
   it("finds and blanks 4000 unused pads in one pass over the files", async () => {
     const day = (n: number) =>
       new Date(Date.UTC(2000, 0, 1) + n * 86_400_000)
         .toISOString()
         .slice(0, 10);
-    const pads: DirectiveJson[] = [];
-    let source = "2000-01-01 open Assets:Cash\n";
-    for (let i = 1; i <= 4000; i += 1) {
-      pads.push({ ...pad, date: day(2 * i) });
-      source += `${day(2 * i)} pad Assets:Cash Equity:Open\n${day(2 * i + 1)} balance Assets:Cash  100.00 USD\n`;
-    }
-    let blanked = "";
-    const started = Date.now();
-    const errors = await added(
-      pads,
-      [],
-      { "main.bean": source },
-      [],
-      async (files) => {
-        blanked = files["main.bean"];
-        return [];
-      },
-    );
-    expect(Date.now() - started < 1000).toBe(true);
+    /** `count` unused pads, each followed by a balance it was not needed for. */
+    const unused = (count: number) => {
+      const pads: DirectiveJson[] = [];
+      let source = "2000-01-01 open Assets:Cash\n";
+      for (let i = 1; i <= count; i += 1) {
+        pads.push({ ...pad, date: day(2 * i) });
+        source += `${day(2 * i)} pad Assets:Cash Equity:Open\n${day(2 * i + 1)} balance Assets:Cash  100.00 USD\n`;
+      }
+      const run = { source, blanked: "" };
+      const recheck = () =>
+        added(pads, [], { "main.bean": source }, [], async (files) => {
+          run.blanked = files["main.bean"];
+          return [];
+        });
+      return { run, recheck };
+    };
+    const [small, full] = [unused(4000 / SCALE), unused(4000)];
+    const {
+      value: errors,
+      ms,
+      limit,
+    } = await grown(small.recheck, full.recheck);
+    expect(ms).toBeLessThan(limit);
     expect(errors).toHaveLength(4000);
     expect(errors[3999].line).toBe(8000);
+    const { source, blanked } = full.run;
     expect(blanked.includes(" pad ")).toBe(false);
     expect(blanked.split("\n")).toHaveLength(source.split("\n").length);
   });

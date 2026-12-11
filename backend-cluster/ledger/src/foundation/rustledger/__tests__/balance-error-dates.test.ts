@@ -1,4 +1,5 @@
 import { withBalanceErrorDates } from "../balance-error-dates";
+import { grown, SCALE } from "./growth";
 
 // w21/677: the validator's balance failure has a file and line but no date.
 const FILES = {
@@ -56,21 +57,28 @@ describe("withBalanceErrorDates", () => {
   );
 
   // w21/706: the source was split again for every failing balance, so 4000 of
-  // them took seconds.
-  it("dates 4000 failing balances in one pass over the file", () => {
+  // them took seconds, and time that grows with the square of their count.
+  it("dates 4000 failing balances in one pass over the file", async () => {
     const day = (n: number) =>
       new Date(Date.UTC(2000, 0, 1) + n * 86_400_000)
         .toISOString()
         .slice(0, 10);
-    const lines = ["2000-01-01 open Assets:Cash"];
-    for (let i = 1; i <= 4000; i += 1) {
-      lines.push(`${day(i)} balance Assets:Cash  ${i}.00 USD`);
-    }
-    const files = { "main.bean": lines.join("\n") };
-    const errors = lines.slice(1).map((_, i) => error(i + 2));
-    const started = Date.now();
-    const dated = withBalanceErrorDates(errors, files);
-    expect(Date.now() - started < 1000).toBe(true);
-    expect(dated[3999]).toMatchObject({ date: day(4000) });
+    /** A file of `count` failing balances, and their errors. */
+    const failing = (count: number) => {
+      const lines = ["2000-01-01 open Assets:Cash"];
+      for (let i = 1; i <= count; i += 1) {
+        lines.push(`${day(i)} balance Assets:Cash  ${i}.00 USD`);
+      }
+      const files = { "main.bean": lines.join("\n") };
+      const errors = lines.slice(1).map((_, i) => error(i + 2));
+      return () => withBalanceErrorDates(errors, files);
+    };
+    const { value, ms, limit } = await grown(
+      failing(4000 / SCALE),
+      failing(4000),
+    );
+    expect(ms).toBeLessThan(limit);
+    expect(value).toHaveLength(4000);
+    expect(value[3999]).toMatchObject({ date: day(4000) });
   });
 });

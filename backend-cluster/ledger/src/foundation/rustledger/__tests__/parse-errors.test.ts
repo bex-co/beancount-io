@@ -5,6 +5,7 @@ import {
   locateParseErrors,
 } from "../parse-errors";
 import type { DirectiveJson } from "@rustledger/wasm";
+import { grown, SCALE } from "./growth";
 
 /**
  * w21/187: a syntax error in any file came back as one `LOAD` error per file,
@@ -415,64 +416,72 @@ describe("dropUnparsedTransactions", () => {
 // w31-routine/336: each located error split its whole file into lines again, and
 // each one on a header scanned every directive, so a load took errors × file
 // size: 20,000 refused lines took 30 s to preview on production. The engine
-// can refuse every line of a pasted export or a bad import.
+// can refuse every line of a pasted export or a bad import. Each case is timed
+// against the same file at a sixteenth of the lines, through `grown`.
 describe("parse errors on every line of a large file", () => {
   const N = 10_000;
   const day = (i: number) =>
     new Date(Date.UTC(2026, 0, 1) + Math.floor(i / 8) * 86_400_000)
       .toISOString()
       .slice(0, 10);
-  const files = {
-    "main.bean": Array.from(
-      { length: N },
-      (_, i) => `${day(i)} * "Import ${i}" "row ${i}" usd`,
-    ).join("\n"),
-  };
-  const refused = Array.from({ length: N }, (_, i) =>
-    error({
-      message: "main.bean: parse error: unexpected input",
-      code: "P0012",
-      phase: "parse",
-      file: "main.bean",
-      line: i + 1,
-      column: 1,
-      end_line: i + 2,
-      end_column: 1,
-    }),
-  );
-  // The engine's half of every tenth header; the rest booked with postings.
-  const directives = Array.from(
-    { length: N },
-    (_, i) =>
-      ({
-        type: "transaction",
-        date: day(i),
-        payee: `Import ${i}`,
-        narration: `row ${i}`,
-        postings: i % 10 === 0 ? [] : [{ account: "Expenses:Food" }],
-      }) as unknown as DirectiveJson,
-  );
+  /** A file of `n` refused headers, the errors, and the engine's directives. */
+  const refusedLines = (n: number) => ({
+    files: {
+      "main.bean": Array.from(
+        { length: n },
+        (_, i) => `${day(i)} * "Import ${i}" "row ${i}" usd`,
+      ).join("\n"),
+    },
+    refused: Array.from({ length: n }, (_, i) =>
+      error({
+        message: "main.bean: parse error: unexpected input",
+        code: "P0012",
+        phase: "parse",
+        file: "main.bean",
+        line: i + 1,
+        column: 1,
+        end_line: i + 2,
+        end_column: 1,
+      }),
+    ),
+    // The engine's half of every tenth header; the rest booked with postings.
+    directives: Array.from(
+      { length: n },
+      (_, i) =>
+        ({
+          type: "transaction",
+          date: day(i),
+          payee: `Import ${i}`,
+          narration: `row ${i}`,
+          postings: i % 10 === 0 ? [] : [{ account: "Expenses:Food" }],
+        }) as unknown as DirectiveJson,
+    ),
+  });
+  const [small, full] = [refusedLines(N / SCALE), refusedLines(N)];
 
-  it("locates them in one pass over each file", () => {
-    const started = Date.now();
-    const result = locateParseErrors(
-      [summary("main.bean")],
-      files,
-      "main.bean",
-      {
+  it("locates them in one pass over each file", async () => {
+    const locate = ({ files, refused }: typeof full) =>
+      locateParseErrors([summary("main.bean")], files, "main.bean", {
         parseMultiFile: () => refused,
-      },
+      });
+    const { value, ms, limit } = await grown(
+      () => locate(small),
+      () => locate(full),
     );
-    expect(Date.now() - started).toBeLessThan(1000);
-    expect(result).toHaveLength(N);
-    expect(result[N - 1]).toMatchObject({ line: N, column: 1 });
+    expect(ms).toBeLessThan(limit);
+    expect(value).toHaveLength(N);
+    expect(value[N - 1]).toMatchObject({ line: N, column: 1 });
   });
 
-  it("drops each half-parsed header without a scan of every directive", () => {
-    const started = Date.now();
-    const kept = dropUnparsedTransactions(directives, refused, files);
-    expect(Date.now() - started).toBeLessThan(1000);
-    expect(kept).toEqual(directives.filter((_, i) => i % 10 !== 0));
+  it("drops each half-parsed header without a scan of every directive", async () => {
+    const drop = ({ directives, refused, files }: typeof full) =>
+      dropUnparsedTransactions(directives, refused, files);
+    const { value, ms, limit } = await grown(
+      () => drop(small),
+      () => drop(full),
+    );
+    expect(ms).toBeLessThan(limit);
+    expect(value).toEqual(full.directives.filter((_, i) => i % 10 !== 0));
   });
 });
 

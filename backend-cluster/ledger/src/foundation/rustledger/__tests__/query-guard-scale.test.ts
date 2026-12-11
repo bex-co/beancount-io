@@ -77,6 +77,7 @@ import { parseDateLiteralError } from "../stock-parse-date";
 import { postingAccountsError } from "../stock-posting-accounts";
 import { stringConcatError } from "../string-concat-guard";
 import { stringOutputError } from "../string-output";
+import { grown, SCALE } from "./growth";
 
 /**
  * w31-routine/379: the query guards read a query in time that grows with its length
@@ -85,22 +86,6 @@ import { stringOutputError } from "../string-output";
  * the 262,144 bytes backend-v2 lets a query hold (`MAX_BQL_QUERY_BYTES`).
  */
 const CAP = 262_144;
-
-/**
- * Each case is timed at a sixteenth of the cap and at the cap, and the cap may
- * take at most `MAX_GROWTH` times as long, plus `SLACK_MS`. Time that grows
- * with the length alone grows about 16 times (9 to 23 measured); time that
- * grows with its square, 256 times (116 to 570 measured on the readings
- * w31-routine/379 and w31-routine/381 replaced). A ratio to the same shape's own smaller run
- * reads the same on any machine, where a wall-clock budget did not: the cases
- * took 40 to 350 ms at the cap on a laptop and three times that on a shared
- * CI runner, where the slowest missed the 1 s budget it met on the laptop.
- * `SLACK_MS` lets a reading of a few milliseconds pass whatever a timer tick
- * or a collection does to its ratio; a quadratic one that takes longer fails.
- */
-const SCALE = 16;
-const MAX_GROWTH = 64;
-const SLACK_MS = 50;
 
 /** A case's query, `size` characters long at most. */
 type Sized = (size: number) => string;
@@ -123,29 +108,23 @@ const nested =
     return head + open.repeat(depth) + core + close.repeat(depth);
   };
 
-async function timed<T>(
-  run: () => T,
-): Promise<{ value: Awaited<T>; ms: number }> {
-  const started = performance.now();
-  const value = await run();
-  return { value, ms: performance.now() - started };
-}
-
 /**
- * `run` of the case at the cap, timed, with the most it may take: `MAX_GROWTH`
- * times what the case took at a sixteenth of the cap just before, plus
- * `SLACK_MS`. A first run at a sixteenth warms the code up. A cap run over its
- * limit is measured once more, both sizes again, so a busy moment on a shared
- * machine fails no linear reading, and a quadratic one fails twice.
+ * `run` of the case at the cap, timed against the case at a sixteenth of it
+ * through `grown`. Time that grows with the length alone grows 9 to 23 times
+ * here; the readings w31-routine/379 and w31-routine/381 replaced grew 116 to
+ * 570 times. The cases took 40 to 350 ms at the cap on a laptop and three
+ * times that on a shared CI runner, where the slowest missed the 1 s budget
+ * it met on the laptop.
  */
 async function atTheCap<T>(sized: Sized, run: (query: string) => T) {
   const [smaller, query] = [sized(CAP / SCALE), sized(CAP)];
-  await timed(() => run(smaller));
-  for (let attempt = 1; ; attempt += 1) {
-    const limit = MAX_GROWTH * (await timed(() => run(smaller))).ms + SLACK_MS;
-    const { value, ms } = await timed(() => run(query));
-    if (ms < limit || attempt === 2) return { query, value, ms, limit };
-  }
+  return {
+    query,
+    ...(await grown(
+      () => run(smaller),
+      () => run(query),
+    )),
+  };
 }
 
 /** `unit` repeated to half of `size`: one list of a query that holds two. */
@@ -632,12 +611,10 @@ describe("each query guard at the size cap", () => {
     expect(ms).toBeLessThan(limit);
   });
 
-  it("closes no SELECT past the outermost on a stray `)`, instead of filling memory", async () => {
-    const { value, ms } = await timed(() =>
-      inventoryGroupByError("SELECT date GROUP BY x))"),
-    );
-    expect(value).toBeUndefined();
-    // It read 24 characters: no machine takes a second for that.
-    expect(ms).toBeLessThan(1000);
+  // Before w31-routine/379, a second stray `)` pushed `undefined` until the
+  // array outgrew memory, then threw. That fails here with no clock: the
+  // query is 24 characters, so there is no smaller one to time it against.
+  it("closes no SELECT past the outermost on a stray `)`, instead of filling memory", () => {
+    expect(inventoryGroupByError("SELECT date GROUP BY x))")).toBeUndefined();
   });
 });

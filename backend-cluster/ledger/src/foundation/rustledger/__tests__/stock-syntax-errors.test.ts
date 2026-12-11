@@ -5,6 +5,7 @@ import {
   restatesEngineParseError,
   stockSyntaxErrors,
 } from "../stock-syntax-errors";
+import { scaled } from "./growth";
 
 /**
  * w23-routine/240: three things stock beancount 3.2.3 refuses and rustledger 0.24.0
@@ -986,23 +987,28 @@ describe("a pipe between the header's strings", () => {
     },
   );
 
-  it("reads a header of many pipes in linear time", () => {
+  it("reads a header of many pipes in linear time", async () => {
     // A run of pipes that fails to match took exponential time to refuse, and
-    // each pipe's line was counted from the header's start.
-    const started = Date.now();
-    const backtracking = checkRefused(
-      block(
-        `2026-08-30 * "x" #t |${" |".repeat(16)} X`,
-        "  Assets:Cash  1 USD",
+    // each pipe's line was counted from the header's start. Each header is
+    // timed against the same one with a sixteenth of its pipes.
+    const backtracking = await scaled(16, (pipes) =>
+      checkRefused(
+        block(
+          `2026-08-30 * "x" #t |${" |".repeat(pipes)} X`,
+          "  Assets:Cash  1 USD",
+        ),
+        1,
       ),
-      1,
     );
-    const many = check(
-      block(`2026-08-30 * "x"${" |".repeat(20000)}`, "  Assets:Cash  1 USD"),
+    expect(backtracking.ms).toBeLessThan(backtracking.limit);
+    expect(backtracking.value).toEqual([]);
+    const many = await scaled(20000, (pipes) =>
+      check(
+        block(`2026-08-30 * "x"${" |".repeat(pipes)}`, "  Assets:Cash  1 USD"),
+      ),
     );
-    expect(Date.now() - started).toBeLessThan(1000);
-    expect(backtracking).toEqual([]);
-    expect(many).toHaveLength(20000);
+    expect(many.ms).toBeLessThan(many.limit);
+    expect(many.value).toHaveLength(20000);
   });
 
   // The engine loads a pipe after the tags clean, and refuses the rest in its

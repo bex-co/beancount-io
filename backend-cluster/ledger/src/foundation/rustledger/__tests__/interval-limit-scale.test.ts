@@ -7,6 +7,7 @@ import {
   type IntervalWindow,
 } from "../interval-series";
 import { buildPriceMap } from "../price-map";
+import { grown, SCALE } from "./growth";
 
 /**
  * w31-routine/392: a report's work grows with the intervals it reads, and
@@ -14,16 +15,8 @@ import { buildPriceMap } from "../price-map";
  * held the API for 12 s in production, and over 1000-9000 the ledger service
  * built 100,000 rows in 0.9 s before the last one silently took the rest.
  *
- * Each case is timed in the growth-ratio style of `query-guard-scale`: a run
- * may take at most `MAX_GROWTH` times as long as a smaller one just before,
- * plus `SLACK_MS`. A ratio to the same shape's own smaller run reads the same
- * on any machine, where a wall-clock budget does not: CI runners take about
- * three times as long as a laptop.
+ * Each case is timed through `grown`, against a smaller run of the same shape.
  */
-const SCALE = 16;
-const MAX_GROWTH = 64;
-const SLACK_MS = 50;
-
 const usd = buildPriceMap([]);
 
 const DAY = 86_400_000;
@@ -75,27 +68,6 @@ function overview(directives: DirectiveJson[], window: IntervalWindow) {
     periodic(["Income"]),
     periodic(["Expenses"]),
   ];
-}
-
-async function timed<T>(run: () => T): Promise<{ value: T; ms: number }> {
-  const started = performance.now();
-  const value = run();
-  return { value, ms: performance.now() - started };
-}
-
-/**
- * `large`, timed, with the most it may take: `MAX_GROWTH` times what `small`
- * took just before, plus `SLACK_MS`. A first run of `small` warms the code
- * up. A run over its limit is measured once more, both sizes again, so a busy
- * moment on a shared machine fails no linear reading.
- */
-async function grown<T>(small: () => unknown, large: () => T) {
-  await timed(small);
-  for (let attempt = 1; ; attempt += 1) {
-    const limit = MAX_GROWTH * (await timed(small)).ms + SLACK_MS;
-    const { value, ms } = await timed(large);
-    if (ms < limit || attempt === 2) return { value, ms, limit };
-  }
 }
 
 /** What `run` throws, or the value it returned. */
