@@ -4339,7 +4339,13 @@ disable the feature. The design is recorded in
 
 ## Testing
 
-`yarn test` runs the unit suite. A separate parity harness under `parity/`
-proved endpoint-by-endpoint equivalence with the Python service during
-migration; it's retired now that the Python service is gone, but
-`parity/COVERAGE.md` is kept as the historical record.
+`yarn test` runs the unit suite. It starts no worker thread: under jest the
+rustledger worker pool answers each task on the calling thread, through the
+handler a worker thread runs (`rustledger-worker-task.ts`), and clones tasks
+and replies as `postMessage` does. `yarn verify:rustledger` runs the thread
+itself.
+
+A separate parity harness under `parity/` proved endpoint-by-endpoint
+equivalence with the Python service during migration; it's retired now that
+the Python service is gone, but `parity/COVERAGE.md` is kept as the
+historical record.

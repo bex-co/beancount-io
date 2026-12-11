@@ -1,3 +1,4 @@
+import { EventEmitter } from "node:events";
 import { availableParallelism } from "node:os";
 import { extname, join } from "node:path";
 import { Worker } from "node:worker_threads";
@@ -96,6 +97,43 @@ function createNodeWorker(): WorkerLike {
 }
 
 /**
+ * The pool's worker under jest: each task is answered on the calling thread by
+ * the handler a worker thread runs (`rustledger-worker-task.ts`). A thread
+ * would load that handler's import graph through ts-node, outside jest's
+ * transform cache and its `jest.mock`s, which took one suite's first filter
+ * 1.4 s on a quiet machine and past jest's 10 s limit on a loaded one
+ * (w31-routine/467). Tasks and replies are still structured-cloned, as
+ * `postMessage` clones them, so a test sees what crosses the thread boundary;
+ * `verify:rustledger` runs the thread itself.
+ */
+class InProcessWorker extends EventEmitter implements WorkerLike {
+  private terminated = false;
+
+  public postMessage(value: unknown): void {
+    const task = structuredClone(value) as RustledgerWorkerTask;
+    void import("./rustledger-worker-task")
+      .then(({ runRustledgerWorkerTask }) => runRustledgerWorkerTask(task))
+      .then((response) => structuredClone(response))
+      .then(
+        (response) => {
+          if (!this.terminated) this.emit("message", response);
+        },
+        (error: unknown) => {
+          if (!this.terminated) this.emit("error", error);
+        },
+      );
+  }
+
+  public terminate(): Promise<number> {
+    this.terminated = true;
+    return Promise.resolve(1);
+  }
+
+  /** Nothing to unref: no thread holds the event loop open. */
+  public unref(): void {}
+}
+
+/**
  * Bounded worker-thread pool for all request-path RustLedger parsing and BQL.
  * Synchronous WASM never runs on the API event loop; a finite queue provides
  * backpressure, and timed-out work is interrupted by terminating its worker.
@@ -127,7 +165,11 @@ export class RustledgerWorkerPool {
       options.filterTimeoutMs ??
         Math.min(DEFAULT_FILTER_TIMEOUT_MS, this.taskTimeoutMs),
     );
-    this.workerFactory = options.workerFactory ?? createNodeWorker;
+    this.workerFactory =
+      options.workerFactory ??
+      (process.env.JEST_WORKER_ID !== undefined
+        ? () => new InProcessWorker()
+        : createNodeWorker);
   }
 
   public parse(
