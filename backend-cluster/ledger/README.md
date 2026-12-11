@@ -1732,6 +1732,17 @@ These read stock's places now:
   nets to zero, as Fava's `CounterInventory` does. They read `-21.75 USD`.
 - The account journal and Entry Context's balances, which already removed
   a zero total (`journal-running-balance.ts`).
+- A failed balance assertion's figure. Stock's check keeps an `Inventory`
+  per account and adds the account's and then its children's, by name
+  (`realization.compute_balance`); the engine also leaves a zero amount's
+  places out of its sum, where stock reads `250.1` plus `0.00` as `250.10`.
+  `withStockBalanceFigures` (`stock-balance-figures.ts`) sums them as stock
+  does and writes stock's figure into the engine's message where the values
+  agree, so `got 0.000 USD (108.400 too much)` reads `got 0 USD (108.4 too
+  much)`, as bean-check's `accumulated 0 USD`. The residual, the hint, the
+  journal's `diff_amount` and BQL's `discrepancy` read it (w31-routine/455).
+  `check_drained`'s and `check_closing`'s balances, which name no dated
+  line, keep the engine's figure.
 
 One gap remains: a BQL inventory cell (`balance`, `sum(position)`,
 `BALANCES`) is the engine's arithmetic, so it still reads `-21.750 USD` and

@@ -99,6 +99,7 @@ import {
 } from "@/features/ledger/utils/new-ledger-errors";
 import { verifyDrainedAndCommodityAttrErrors } from "./drained-and-attr-errors";
 import { verifyBalanceResiduals } from "./balance-residual";
+import { verifyBalanceFigures } from "./balance-figures";
 import { verifyKnownCommodityErrors } from "./known-commodity-errors";
 import { verifyKnownLotErrors } from "./known-lot-errors";
 import { verifyKnownPlacedErrors } from "./known-placed-errors";
@@ -13196,6 +13197,7 @@ poptag #qa-pushed
   await verifyKnownCommodityErrors();
   await verifyDrainedAndCommodityAttrErrors();
   await verifyBalanceResiduals();
+  await verifyBalanceFigures();
   await verifyKnownPlacedErrors();
   await verifyEditErrorLines();
   await verifyProjectedEditLines();

@@ -23,6 +23,7 @@ import { dropPaddingWithinTolerance, padLocator } from "./pad-tolerance";
 import { paddingCurrencyErrors } from "./pad-currencies";
 import { padAtCostErrors } from "./pad-at-cost";
 import { withStockPaddingNumbers } from "./stock-padding-numbers";
+import { withStockBalanceFigures } from "./stock-balance-figures";
 import {
   errorKey,
   errorsHiddenByUnusedPads,
@@ -2178,6 +2179,18 @@ async function parseLedgerFilesUncached(
       entryPoint,
     ),
   ];
+  // A failed balance's figure at stock's places, which its residual, hint,
+  // `diff_amount` and `discrepancy` read (w31-routine/455). Last, once every
+  // check above has matched the engine's words and booking has settled which
+  // transactions stock counts. A balance checked before padding counts none.
+  const uncountedPadding = new Set(
+    unpadded === undefined ? [] : padding.paddingTransactions,
+  );
+  errors = withStockBalanceFigures(
+    errors,
+    directives,
+    (transaction) => counted(transaction) && !uncountedPadding.has(transaction),
+  );
   errors = withValidationErrorHints(errors, directives, files);
 
   const capturedSourceIds =

@@ -35,7 +35,10 @@ export function stockResidual(got: string, expected: string): string {
 }
 
 /** WASM exposes the amounts in these two codes' diagnostic text only. */
-function failedBalance(message: string, code: string | null | undefined) {
+export function failedBalance(
+  message: string,
+  code: string | null | undefined,
+) {
   const pattern =
     code === "E2001"
       ? ENGINE_FAILED
