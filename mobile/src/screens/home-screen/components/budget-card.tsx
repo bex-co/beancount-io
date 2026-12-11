@@ -200,11 +200,13 @@ export function BudgetCard({
     if (showSkeleton) {
       return <BudgetSkeleton />;
     }
+    // Flush: the card's content padding already lines it up with the title
+    // (w23-routine/352).
     if (groupsFailed) {
-      return <CardLoadFailure onRetry={() => refetchGroups()} />;
+      return <CardLoadFailure flush onRetry={() => refetchGroups()} />;
     }
     if (rowsFailed) {
-      return <CardLoadFailure onRetry={retryRows} />;
+      return <CardLoadFailure flush onRetry={retryRows} />;
     }
     if (rows.length === 0) {
       // A brand-new feature people won't look for: the panel keeps a row that

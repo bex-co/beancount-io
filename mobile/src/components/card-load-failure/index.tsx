@@ -6,6 +6,7 @@ import {
   StyleSheet,
   Text,
   View,
+  useWindowDimensions,
 } from "react-native";
 import { useTheme } from "@/common/theme";
 import { useThemeStyle } from "@/common/hooks/use-theme-style";
@@ -20,6 +21,12 @@ const getStyles = (theme: ColorTheme) =>
       paddingHorizontal: gutter,
       paddingVertical: 12,
       gap: 6,
+    },
+    // Inside a padded container (a non-bleed DashboardCard, a padded list) the
+    // container's own inset already lines the text up with its title: a second
+    // gutter left it 16 pt in from everything around it (w23-routine/352).
+    flush: {
+      paddingHorizontal: 0,
     },
     message: {
       fontSize: fontSizes.md,
@@ -52,13 +59,25 @@ const MIN_BUSY_MS = 600;
  */
 export function CardLoadFailure({
   onRetry,
+  message,
+  flush = false,
 }: {
   /** May return the retry's promise: the busy state then lasts until it settles. */
   onRetry?: () => unknown;
+  /**
+   * What failed, when the screen can say it better than "Failed to load". It
+   * replaces that line: a screen that printed its own message above the tile
+   * said it failed twice (w23-routine/352).
+   */
+  message?: string;
+  /** No horizontal inset: the container already supplies it. */
+  flush?: boolean;
 }): JSX.Element {
   const styles = useThemeStyle(getStyles);
   const theme = useTheme().colorTheme;
   const { t } = useTranslations();
+  const { fontScale } = useWindowDimensions();
+  const text = message ?? t("ledgerLoadError");
   const [busy, setBusy] = useState(false);
   const mounted = useRef(true);
   useEffect(() => {
@@ -82,13 +101,20 @@ export function CardLoadFailure({
         setBusy(false);
         // Still here: the retry failed again, and an identical error renders
         // nothing new for a screen reader to notice.
-        AccessibilityInfo.announceForAccessibility(t("ledgerLoadError"));
+        AccessibilityInfo.announceForAccessibility(text);
       }
     }
   };
   return (
-    <View style={styles.row} testID="card-load-failure">
-      <Text style={styles.message}>{t("ledgerLoadError")}</Text>
+    <View
+      style={[styles.row, flush && styles.flush]}
+      testID="card-load-failure"
+    >
+      {/* Keyed on the live scale so a text-size change while open remeasures
+          them (mobile/AGENTS.md; w23-routine/261). */}
+      <Text key={`message-${fontScale}`} style={styles.message}>
+        {text}
+      </Text>
       {onRetry ? (
         <Pressable
           onPress={() => void retry()}
@@ -98,7 +124,9 @@ export function CardLoadFailure({
           hitSlop={8}
         >
           <View style={styles.retryRow}>
-            <Text style={styles.retry}>{t("discoveryRetry")}</Text>
+            <Text key={`retry-${fontScale}`} style={styles.retry}>
+              {t("discoveryRetry")}
+            </Text>
             {busy ? (
               <ActivityIndicator size="small" color={theme.primary} />
             ) : null}

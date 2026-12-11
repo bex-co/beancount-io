@@ -279,7 +279,6 @@ const SECONDARY_TEXT: Array<[file: string, texts: string[]]> = [
     "screens/account-detail-screen/components/account-journal-empty.tsx",
     ["stateText"],
   ],
-  ["screens/budget-screen/budget-screen.tsx", ["stateText"]],
   [
     "screens/edit-transaction-screen/edit-transaction-screen.tsx",
     ["hint", "cancelButton"],

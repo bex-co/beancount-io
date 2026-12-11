@@ -71,11 +71,6 @@ const getStyles = (theme: ColorTheme) =>
       paddingHorizontal: space.xl,
       paddingVertical: 40,
     },
-    stateText: {
-      fontSize: fontSizes.md,
-      color: theme.black80,
-      textAlign: "center",
-    },
     emptyIcon: {
       marginBottom: space.lg,
     },
@@ -258,12 +253,14 @@ function BudgetScreenImpl(): JSX.Element {
             renderItem={renderItem}
             ListEmptyComponent={
               error ? (
-                <View style={styles.stateContainer}>
-                  <Text key={`state-${fontScale}`} style={styles.stateText}>
-                    {t("budgetLoadFailed")}
-                  </Text>
-                  <CardLoadFailure onRetry={() => onRefresh()} />
-                </View>
+                // One message with its retry under it, leading at the top of
+                // the list as on Accounts; the list's gutter is its inset
+                // (w23-routine/352).
+                <CardLoadFailure
+                  flush
+                  message={t("budgetLoadFailed")}
+                  onRetry={() => onRefresh()}
+                />
               ) : (
                 <View style={styles.stateContainer}>
                   <Ionicons

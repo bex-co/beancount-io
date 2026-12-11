@@ -29,9 +29,8 @@ describe("CardLoadFailure's retry", () => {
   it("announces the failure again when it is still there afterwards", () => {
     expect(source.includes("if(mounted.current){setBusy(false);")).toBe(true);
     expect(
-      source.includes(
-        'AccessibilityInfo.announceForAccessibility(t("ledgerLoadError"));',
-      ),
+      source.includes("AccessibilityInfo.announceForAccessibility(text);") &&
+        source.includes('consttext=message??t("ledgerLoadError");'),
     ).toBe(true);
   });
 });

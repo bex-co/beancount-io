@@ -303,7 +303,10 @@ const ReportsScreenImpl = (): JSX.Element => {
         contentContainerStyle={reportScrollStyles.content}
       >
         {failed ? (
-          <DashboardCard>
+          // Bleed, as the cards it stands in for: the tile brings its own
+          // inset, and a second one put it 16 pt in from their titles
+          // (w23-routine/352).
+          <DashboardCard bleed>
             <CardLoadFailure
               onRetry={() =>
                 void Promise.all([incomeRefetch(), ledgerMetaRefetch()]).catch(

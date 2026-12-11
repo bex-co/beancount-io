@@ -2851,7 +2851,7 @@ describe("BudgetScreen live font-scale remeasurement", () => {
     expect(pushed.length).toBe(1);
   });
 
-  it("remounts reader emptyBody and error stateText with distinct fontScale keys", () => {
+  it("remounts reader emptyBody with distinct fontScale keys, and leaves the error's one message to CardLoadFailure", () => {
     canWrite = false;
     const readerBefore = render(BudgetScreenImpl, {});
     fontScale = 2.143;
@@ -2892,35 +2892,19 @@ describe("BudgetScreen live font-scale remeasurement", () => {
     fontScale = 2.143;
     const errorEnlarged = render(BudgetScreenImpl, {});
     fontScale = 1;
-    const errorRestored = render(BudgetScreenImpl, {});
 
-    const errorTextBefore = findAll(
-      findAll(errorBefore, ofType("FlatList"))[0].props
-        .ListEmptyComponent as Node,
-      ofType("Text"),
-    )[0];
-    const errorTextEnlarged = findAll(
-      findAll(errorEnlarged, ofType("FlatList"))[0].props
-        .ListEmptyComponent as Node,
-      ofType("Text"),
-    )[0];
-    const errorTextRestored = findAll(
-      findAll(errorRestored, ofType("FlatList"))[0].props
-        .ListEmptyComponent as Node,
-      ofType("Text"),
-    )[0];
-
-    expect(textOf(errorTextBefore)).toBe("Couldn't load budgets.");
-    expect(typeof errorTextBefore.props.key).toBe("string");
-    expect(errorTextEnlarged.props.key).not.toEqual(errorTextBefore.props.key);
-    expect(errorTextRestored.props.key).toEqual(errorTextBefore.props.key);
-    // Error text key is distinct from emptyTitle and emptyBody keys.
-    expect(errorTextBefore.props.key).not.toEqual(
-      readerTextsBefore[0].props.key,
-    );
-    expect(errorTextBefore.props.key).not.toEqual(
-      readerTextsBefore[1].props.key,
-    );
+    // The screen prints no Text of its own above the tile, which said it
+    // failed twice; CardLoadFailure keys its message itself (KEYED_TEXTS,
+    // w23-routine/352).
+    for (const rendered of [errorBefore, errorEnlarged]) {
+      const empty = findAll(rendered, ofType("FlatList"))[0].props
+        .ListEmptyComponent as Node;
+      expect(findAll(empty, ofType("Text"))).toEqual([]);
+      const failures = findAll(empty, ofType("CardLoadFailure"));
+      expect(failures.length).toBe(1);
+      expect(failures[0].props.message).toBe("Couldn't load budgets.");
+      expect(failures[0].props.key).toBe(undefined);
+    }
   });
 });
 
@@ -7462,11 +7446,16 @@ const KEYED_TEXTS: [string, string[]][] = [
       "{styles.finalMessage}",
     ],
   ],
-  // BudgetScreen error and empty states, and Home RecentTransactionsCard empty
-  // state (w23-routine/261).
+  // BudgetScreen empty state, and Home RecentTransactionsCard empty state
+  // (w23-routine/261). The Budget screen's load failure is CardLoadFailure's
+  // message now (w23-routine/352), keyed there with its Try again.
   [
     "screens/budget-screen/budget-screen.tsx",
-    ["{styles.stateText}", "{styles.emptyTitle}", "{styles.emptyBody}"],
+    ["{styles.emptyTitle}", "{styles.emptyBody}"],
+  ],
+  [
+    "components/card-load-failure/index.tsx",
+    ["{styles.message}", "{styles.retry}"],
   ],
   [
     "screens/home-screen/components/recent-transactions-card.tsx",
