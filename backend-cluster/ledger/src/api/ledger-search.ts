@@ -70,6 +70,14 @@ export function repoMatchesTerm(
   ).includes(wanted);
 }
 
+/** A literal match must contain this fragment without Gitea's query syntax. */
+export function literalSearchFragment(term: string): string | undefined {
+  const longest = term.split(/[%_,\\/]/u).reduce((best, part) => {
+    return part.length > best.length ? part : best;
+  }, "");
+  return longest || undefined;
+}
+
 /**
  * Whether `term` can be a Gitea user or organization name. Only these are
  * looked up as an owner, so a word like "my book" or a path never costs a

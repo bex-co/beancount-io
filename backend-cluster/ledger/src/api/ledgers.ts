@@ -11,6 +11,7 @@ import { countDirectivesForRepo } from "@/core/directive-limit";
 import { slugify, validateLedgerName } from "@/shared/ledger-name";
 import { boolQuery, intQuery, strQuery } from "./query-params";
 import {
+  literalSearchFragment,
   mightBeOwnerName,
   readMatches,
   repoMatchesTerm,
@@ -253,6 +254,8 @@ export function setLedgersHandler(router: Router): void {
     // answer it alike.
     const window = searchPage(page, limit);
     const terms = searchTerms(strQuery(q.q));
+    const needsLiteralMatch = (term: string) =>
+      !filters.topic && /[%_,]/u.test(term);
 
     // Owners among the words: a word naming a user or organization lists that
     // owner's ledgers, which a substring search of names never did. Not when
@@ -274,8 +277,12 @@ export function setLedgersHandler(router: Router): void {
       );
     }
 
-    // One word that names no owner: Gitea's own search, as before.
-    if (terms.length <= 1 && owners.size === 0) {
+    // An ordinary word that names no owner keeps Gitea's own paging.
+    if (
+      terms.length <= 1 &&
+      owners.size === 0 &&
+      !terms.some(needsLiteralMatch)
+    ) {
       const res = await client.repos.repoSearch({
         // Blank text is no search at all.
         q: terms.length === 0 ? undefined : strQuery(q.q),
@@ -291,16 +298,18 @@ export function setLedgersHandler(router: Router): void {
       return;
     }
 
-    // Several words, or an owner: every word must be found in `owner/name` or
-    // the description. Gitea is asked about the longest word (any ledger that
-    // matches all of them matches that one), then for the owner's ledgers when
-    // that word names an owner; the rest is filtered here and then paged.
+    // Gitea reads candidates for the longest word and, when it names an
+    // owner, that owner's ledgers. Filter those candidates before paging.
+    // A literal word keeps its punctuation and uses a safe fragment upstream.
     const primary = terms.reduce((best, term) =>
       term.length > best.length ? term : best,
     );
     const ownerId = owners.get(primary);
+    const keyword = needsLiteralMatch(primary)
+      ? literalSearchFragment(primary)
+      : primary;
     const searches = [
-      { ...filters, q: primary },
+      { ...filters, q: keyword },
       ...(ownerId === undefined ? [] : [{ ...filters, uid: ownerId }]),
     ];
     const size = window.limit;
@@ -318,14 +327,19 @@ export function setLedgersHandler(router: Router): void {
       },
       {
         keep: (repo) =>
-          terms.every(
-            (term) =>
-              term === primary ||
-              repoMatchesTerm(
-                { full_name: repo.full_name, description: repo.description },
-                term,
-              ),
-          ),
+          terms.every((term) => {
+            if (!needsLiteralMatch(term))
+              return term === primary || repoMatchesTerm(repo, term);
+
+            const literal = term.toLowerCase();
+            return (
+              (owners.has(term) &&
+                repo.full_name?.toLowerCase().startsWith(`${literal}/`)) ||
+              repo.name?.toLowerCase().includes(literal) ||
+              (filters.includeDesc &&
+                repo.description?.toLowerCase().includes(literal))
+            );
+          }),
         // `searchPage` refused a page or limit below 1 above, so the window
         // always counts forward from the result's start.
         wanted: start + size,

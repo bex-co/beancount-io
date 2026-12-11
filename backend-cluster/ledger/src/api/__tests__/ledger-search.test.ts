@@ -41,9 +41,8 @@ const repo = (
   description,
 });
 
-// Gitea, reduced to the rule that matters here: `q` is ONE substring of the
-// repository name (or, with includeDesc, its description), and `uid` limits the
-// search to one owner.
+// Gitea checks a substring of the name and optionally the description, with
+// SQL LIKE wildcards and comma-separated alternatives. `uid` limits the owner.
 const REPOS = [
   repo(1, "open_ledger", 7, "crypto-example", "Crypto sample"),
   repo(2, "open_ledger", 7, "kroger", "Groceries"),
@@ -55,6 +54,10 @@ const REPOS = [
   ...Array.from({ length: 130 }, (_, i) =>
     repo(100 + i, "gallery", 11, `book-${String(i + 1).padStart(3, "0")}`),
   ),
+  repo(300, "literal", 12, "file_notes", "Household archive"),
+  repo(301, "literal", 12, "file-notes", "Household archive"),
+  repo(302, "literal", 12, "percent", "Save 5%"),
+  repo(303, "literal", 12, "comma", "A note: A,B"),
 ];
 const OWNERS: Record<string, number> = {
   open_ledger: 7,
@@ -126,7 +129,14 @@ describe("GET /ledgers/search reads the query as words (w21/245)", () => {
       url: URL,
       send: (status: number, data: unknown) => void,
     ) => {
-      const q = (url.searchParams.get("q") ?? "").toLowerCase();
+      const keywords = url.searchParams.get("q")?.toLowerCase().split(",");
+      const patterns = keywords?.map((keyword) => {
+        const pattern = keyword.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        return new RegExp(
+          pattern.replaceAll("%", ".*").replaceAll("_", "."),
+          "su",
+        );
+      });
       const uid = url.searchParams.get("uid");
       const desc = url.searchParams.get("includeDesc") === "true";
       const page = Number(url.searchParams.get("page") ?? "1");
@@ -134,9 +144,12 @@ describe("GET /ledgers/search reads the query as words (w21/245)", () => {
       const found = REPOS.filter(
         (r) =>
           (uid === null || r.owner === Number(uid)) &&
-          (!q ||
-            r.name.toLowerCase().includes(q) ||
-            (desc && r.description.toLowerCase().includes(q))),
+          (!patterns ||
+            patterns.some(
+              (pattern) =>
+                pattern.test(r.name.toLowerCase()) ||
+                (desc && pattern.test(r.description.toLowerCase())),
+            )),
       );
       send(200, {
         ok: true,
@@ -199,6 +212,35 @@ describe("GET /ledgers/search reads the query as words (w21/245)", () => {
   it("finds crypto-example for the words 'crypto example'", async () => {
     expect(await search("q=crypto%20example&include_desc=true")).toEqual([
       "open_ledger/crypto-example",
+    ]);
+  });
+
+  it.each([
+    ["_", ["elsewhere/demo", "literal/file_notes"]],
+    ["%", ["literal/percent"]],
+    ["a,b", ["literal/comma"]],
+    ["FILE_notes household", ["literal/file_notes"]],
+  ])(
+    "keeps literal matches for %s before slicing the page",
+    async (query, expected) => {
+      const params = new URLSearchParams({
+        q: query,
+        include_desc: "true",
+        limit: "1",
+      });
+      for (const [index, name] of expected.entries()) {
+        params.set("page", String(index + 1));
+        expect(await search(params.toString())).toEqual([name]);
+      }
+      params.set("page", String(expected.length + 1));
+      expect(await search(params.toString())).toEqual([]);
+    },
+  );
+
+  it("checks a literal word in descriptions only when requested", async () => {
+    expect(await search("q=%25&include_desc=false")).toEqual([]);
+    expect(await search("q=_&include_desc=false")).toEqual([
+      "literal/file_notes",
     ]);
   });
 
