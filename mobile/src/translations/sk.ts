@@ -648,6 +648,8 @@ export const sk: Translations = {
     "Fotoaparát nie je pripravený. Skúste to znova alebo vyberte z fotiek.",
   receiptTooLarge:
     "Tento obrázok je príliš veľký na prečítanie (viac ako 5 MB alebo viac ako 8000 pixelov na stranu). Vyberte menší.",
+  receiptCurrencyFromLedger:
+    "Menu sa z účtenky nepodarilo prečítať. Sumy sú v {{currency}}, mene vašej knihy.",
   // notifications
   notificationsBell: "Upozornenia",
   notificationsTitle: "Upozornenia",

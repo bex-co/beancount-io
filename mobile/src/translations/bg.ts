@@ -639,6 +639,8 @@ export const bg: Translations = {
     "Камерата не е готова. Опитайте отново или изберете от снимките.",
   receiptTooLarge:
     "Това изображение е твърде голямо за разчитане (над 5 MB или над 8000 пиксела по страна). Изберете по-малко.",
+  receiptCurrencyFromLedger:
+    "Валутата не можа да бъде разчетена от бележката. Сумите са в {{currency}}, валутата на вашата книга.",
   // notifications
   notificationsBell: "Известия",
   notificationsTitle: "Известия",

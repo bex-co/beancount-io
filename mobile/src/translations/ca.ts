@@ -654,6 +654,8 @@ export const ca: Translations = {
     "La càmera no està a punt. Torneu-ho a provar o trieu de les fotos.",
   receiptTooLarge:
     "Aquesta imatge és massa gran per llegir-la (més de 5 MB o més de 8000 píxels per costat). Trieu-ne una de més petita.",
+  receiptCurrencyFromLedger:
+    "No s'ha pogut llegir la moneda del rebut. Els imports són en {{currency}}, la moneda del vostre llibre.",
   // notifications
   notificationsBell: "Notificacions",
   notificationsTitle: "Notificacions",

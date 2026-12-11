@@ -35,6 +35,13 @@ const CASES: Case[] = [
     text: "postingAutoTag",
     surface: { theme: "white" },
   },
+  // w3-routine/697: the only place the form names a receipt's fallback currency.
+  {
+    name: "New Transaction's receipt currency note",
+    file: "screens/multi-postings-transaction/multi-postings-transaction-screen.tsx",
+    text: "currencyNote",
+    surface: { style: "container" },
+  },
   // w21/925: Add Budget's empty Account row, black60 on white, 1.78:1 in light.
   {
     name: "Add Budget's empty Account value",

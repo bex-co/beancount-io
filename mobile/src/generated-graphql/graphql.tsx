@@ -421,6 +421,14 @@ export type ParseReceiptMutationVariables = Exact<{
 
 export type ParseReceiptMutation = { parseReceipt: { date: string | null, payee: string, description: string, amount: number, sourceAccount: string | null, targetAccount: string | null } };
 
+export type ParseReceiptWithCurrencyMutationVariables = Exact<{
+  s3ObjectKey: string;
+  ledgerId: string;
+}>;
+
+
+export type ParseReceiptWithCurrencyMutation = { parseReceipt: { date: string | null, payee: string, description: string, amount: number, currency: string | null, sourceAccount: string | null, targetAccount: string | null } };
+
 export type PlanScreenQueryVariables = Exact<{ [key: string]: never; }>;
 
 
@@ -2949,6 +2957,46 @@ export function useParseReceiptMutation(baseOptions?: Apollo.MutationHookOptions
 export type ParseReceiptMutationHookResult = ReturnType<typeof useParseReceiptMutation>;
 export type ParseReceiptMutationResult = Apollo.MutationResult<ParseReceiptMutation>;
 export type ParseReceiptMutationOptions = Apollo.BaseMutationOptions<ParseReceiptMutation, ParseReceiptMutationVariables>;
+export const ParseReceiptWithCurrencyDocument = gql`
+    mutation ParseReceiptWithCurrency($s3ObjectKey: String!, $ledgerId: String!) {
+  parseReceipt(s3ObjectKey: $s3ObjectKey, ledgerId: $ledgerId) {
+    date
+    payee
+    description
+    amount
+    currency
+    sourceAccount
+    targetAccount
+  }
+}
+    `;
+export type ParseReceiptWithCurrencyMutationFn = Apollo.MutationFunction<ParseReceiptWithCurrencyMutation, ParseReceiptWithCurrencyMutationVariables>;
+
+/**
+ * __useParseReceiptWithCurrencyMutation__
+ *
+ * To run a mutation, you first call `useParseReceiptWithCurrencyMutation` within a React component and pass it any options that fit your needs.
+ * When your component renders, `useParseReceiptWithCurrencyMutation` returns a tuple that includes:
+ * - A mutate function that you can call at any time to execute the mutation
+ * - An object with fields that represent the current status of the mutation's execution
+ *
+ * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
+ *
+ * @example
+ * const [parseReceiptWithCurrencyMutation, { data, loading, error }] = useParseReceiptWithCurrencyMutation({
+ *   variables: {
+ *      s3ObjectKey: // value for 's3ObjectKey'
+ *      ledgerId: // value for 'ledgerId'
+ *   },
+ * });
+ */
+export function useParseReceiptWithCurrencyMutation(baseOptions?: Apollo.MutationHookOptions<ParseReceiptWithCurrencyMutation, ParseReceiptWithCurrencyMutationVariables>) {
+        const options = {...defaultOptions, ...baseOptions}
+        return Apollo.useMutation<ParseReceiptWithCurrencyMutation, ParseReceiptWithCurrencyMutationVariables>(ParseReceiptWithCurrencyDocument, options);
+      }
+export type ParseReceiptWithCurrencyMutationHookResult = ReturnType<typeof useParseReceiptWithCurrencyMutation>;
+export type ParseReceiptWithCurrencyMutationResult = Apollo.MutationResult<ParseReceiptWithCurrencyMutation>;
+export type ParseReceiptWithCurrencyMutationOptions = Apollo.BaseMutationOptions<ParseReceiptWithCurrencyMutation, ParseReceiptWithCurrencyMutationVariables>;
 export const PlanScreenDocument = gql`
     query PlanScreen {
   userProfile {

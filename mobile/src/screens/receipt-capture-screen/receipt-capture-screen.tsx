@@ -206,6 +206,9 @@ const ReceiptCaptureScreenImpl = () => {
             prefillSourceAccount: phase.sourceAccount,
             prefillTargetAccount: phase.targetAccount,
             prefillAmount: receiptAmountText(phase.amount),
+            // Absent when the receipt's currency was not read: the form keeps
+            // the ledger's and says so (w3-routine/697).
+            ...(phase.currency ? { prefillCurrency: phase.currency } : {}),
           },
         });
       },
@@ -262,7 +265,11 @@ const ReceiptCaptureScreenImpl = () => {
         }
         reveal={
           phase.kind === "parsed"
-            ? receiptRevealFields(phase, primaryCurrency, locale)
+            ? receiptRevealFields(
+                phase,
+                phase.currency ?? primaryCurrency,
+                locale,
+              )
             : undefined
         }
         onRetake={handleRetake}

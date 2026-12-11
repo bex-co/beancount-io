@@ -573,6 +573,8 @@ export const zh: Translations = {
   receiptCameraNotReady: "相机尚未就绪。请重试，或从照片中选择。",
   receiptTooLarge:
     "此图片太大，无法读取（超过 5 MB，或单边超过 8000 像素）。请选择更小的图片。",
+  receiptCurrencyFromLedger:
+    "无法从小票读取币种。金额使用账本的币种 {{currency}}。",
   // notifications
   notificationsBell: "通知",
   notificationsTitle: "通知",

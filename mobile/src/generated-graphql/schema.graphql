@@ -2987,6 +2987,7 @@ type QueryShellTextResult {
 
 type ReceiptParseResult {
   amount: Float!
+  currency: String
   date: String
   description: String!
   payee: String!

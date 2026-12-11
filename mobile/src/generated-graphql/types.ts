@@ -3298,6 +3298,7 @@ export type QueryShellTextResult = {
 export type ReceiptParseResult = {
   __typename?: 'ReceiptParseResult';
   amount: Scalars['Float']['output'];
+  currency?: Maybe<Scalars['String']['output']>;
   date?: Maybe<Scalars['String']['output']>;
   description: Scalars['String']['output'];
   payee: Scalars['String']['output'];

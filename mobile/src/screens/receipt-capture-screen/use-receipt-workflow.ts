@@ -4,8 +4,11 @@ import * as FileSystem from "expo-file-system/legacy";
 import {
   useGenerateTempAssetUploadUrlMutation,
   useParseReceiptMutation,
+  useParseReceiptWithCurrencyMutation,
 } from "@/generated-graphql/graphql";
+import { isUnsupportedDocumentError } from "@/common/graphql-unsupported";
 import {
+  receiptCurrency,
   receiptDate,
   parseErrorCode,
   isPermanentReceiptRefusal,
@@ -26,6 +29,8 @@ type ParsedReceipt = {
   payee: string;
   description: string;
   amount: number;
+  /** As printed on the receipt, or null when it was not read (w3-routine/697). */
+  currency: string | null;
   sourceAccount: string;
   targetAccount: string;
 };
@@ -69,6 +74,7 @@ export const useReceiptWorkflow = (): ReceiptWorkflow => {
   );
 
   const [generateUploadUrl] = useGenerateTempAssetUploadUrlMutation();
+  const [parseReceiptWithCurrency] = useParseReceiptWithCurrencyMutation();
   const [parseReceipt] = useParseReceiptMutation();
 
   const startCapture = useCallback(
@@ -169,12 +175,27 @@ export const useReceiptWorkflow = (): ReceiptWorkflow => {
         // classify the leg from the thrown ApolloError so quota exhaustion and
         // parse failures show their own messages instead of "Upload failed".
         setPhase({ kind: "parsing" });
-        let parseResult: Awaited<ReturnType<typeof parseReceipt>>;
+        const parseOptions = {
+          variables: { s3ObjectKey: objectKey, ledgerId },
+          context: { fetchOptions: { signal: run.abort.signal } },
+        };
+        // A server older than the receipt's currency refuses the document
+        // before it parses anything, so asking again without the field still
+        // parses once; the form then keeps the ledger's currency and says so
+        // (w3-routine/697, mobile/AGENTS.md).
+        const parse = async () => {
+          try {
+            return (await parseReceiptWithCurrency(parseOptions)).data
+              ?.parseReceipt;
+          } catch (err) {
+            if (!live() || !isUnsupportedDocumentError(err)) throw err;
+            const older = (await parseReceipt(parseOptions)).data?.parseReceipt;
+            return older && { ...older, currency: null };
+          }
+        };
+        let parsed: Awaited<ReturnType<typeof parse>>;
         try {
-          parseResult = await parseReceipt({
-            variables: { s3ObjectKey: objectKey, ledgerId },
-            context: { fetchOptions: { signal: run.abort.signal } },
-          });
+          parsed = await parse();
         } catch (parseErr) {
           if (!live()) return;
           // A key that failed to parse again may be gone from storage: the next
@@ -184,7 +205,6 @@ export const useReceiptWorkflow = (): ReceiptWorkflow => {
         }
 
         if (!live()) return;
-        const parsed = parseResult.data?.parseReceipt;
         if (!parsed) throw new Error("parse_failed");
 
         // The uploaded asset is only an LLM input — it expires out of the temp
@@ -196,6 +216,7 @@ export const useReceiptWorkflow = (): ReceiptWorkflow => {
           payee: parsed.payee,
           description: parsed.description,
           amount: parsed.amount,
+          currency: receiptCurrency(parsed.currency),
           sourceAccount: parsed.sourceAccount ?? "",
           targetAccount: parsed.targetAccount ?? "",
         });
@@ -211,7 +232,7 @@ export const useReceiptWorkflow = (): ReceiptWorkflow => {
         setPhase({ kind: "error", message: msg });
       }
     },
-    [generateUploadUrl, parseReceipt],
+    [generateUploadUrl, parseReceipt, parseReceiptWithCurrency],
   );
 
   const cancel = useCallback(() => {

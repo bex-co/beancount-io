@@ -4,6 +4,8 @@ import {
   receiptErrorKey,
   parseErrorCode,
   mimeToExt,
+  prefilledCurrency,
+  receiptCurrency,
   shotFromLibraryResult,
 } from "../screens/receipt-capture-screen/receipt-utils";
 import { getFormatDate } from "../common/format-util";
@@ -303,5 +305,75 @@ describe("a scanned receipt's amount in the payload", () => {
     expect(payload(1500, "USD")).toEqual(["-1500.00 USD", "1500.00 USD"]);
     expect(payload(42.5, "USD")).toEqual(["-42.50 USD", "42.50 USD"]);
     expect(payload(12.345, "KWD")).toEqual(["-12.345 KWD", "12.345 KWD"]);
+  });
+});
+
+// w3-routine/697: a ¥3,800 receipt on a USD ledger opened the form as 3800 USD.
+describe("the currency a scanned receipt is written in", () => {
+  /** The form's opening currency, hint and saved amounts for one scan. */
+  const review = (
+    parsed: { amount: number; currency: string | null },
+    ledgerCurrency: string,
+  ) => {
+    const prefill = {
+      amount: receiptAmountText(parsed.amount),
+      currency: receiptCurrency(parsed.currency) ?? undefined,
+    };
+    const { currency, unread } = prefilledCurrency(prefill, ledgerCurrency);
+    const postings = createPrefilledPostings(
+      "Assets:Cash",
+      "Expenses:Food",
+      prefill.amount,
+      currencyMinorUnits(currency),
+    );
+    const saved = buildEntryInput(postings, {
+      date: "2026-12-01",
+      payee: "Lawson Shibuya",
+      narration: "Groceries",
+      currency,
+    }).postings.map((posting) => posting.amount);
+    return { unread, shown: postings[1]!.amountInput, saved };
+  };
+
+  it("is the receipt's own when the parser read it", () => {
+    expect(review({ amount: -3800, currency: "JPY" }, "USD")).toEqual({
+      unread: false,
+      shown: "3800",
+      saved: ["-3800 JPY", "3800 JPY"],
+    });
+  });
+
+  it("is the ledger's, with the hint, when the receipt's was not read", () => {
+    expect(review({ amount: -3800, currency: null }, "USD")).toEqual({
+      unread: true,
+      shown: "3800.00",
+      saved: ["-3800.00 USD", "3800.00 USD"],
+    });
+    // A value that is not a commodity code is not a currency read.
+    expect(review({ amount: -3800, currency: "yen" }, "USD").unread).toBe(true);
+  });
+
+  it("leaves a receipt in the ledger's own currency as before", () => {
+    expect(review({ amount: -12.5, currency: "USD" }, "USD")).toEqual({
+      unread: false,
+      shown: "12.50",
+      saved: ["-12.50 USD", "12.50 USD"],
+    });
+  });
+
+  it("is the ledger's, without the hint, for a transaction not from a receipt", () => {
+    expect(prefilledCurrency({}, "EUR")).toEqual({
+      currency: "EUR",
+      unread: false,
+    });
+    expect(prefilledCurrency({ currency: "JPY" }, "EUR").currency).toBe("JPY");
+  });
+
+  it("is read only from a commodity code", () => {
+    expect(receiptCurrency("JPY")).toBe("JPY");
+    expect(receiptCurrency("/ESZ26")).toBe("/ESZ26");
+    for (const value of [null, undefined, "", "jpy", "¥", "JPY "]) {
+      expect(receiptCurrency(value)).toBe(null);
+    }
   });
 });

@@ -7264,7 +7264,8 @@ const KEYED_TEXTS: [string, string[]][] = [
     ],
   ],
   // New Transaction: the header's Done, a posting's account (keyed since
-  // w21/029), sign and Auto tag, Add posting and the Remainder label (w22/024).
+  // w21/029), sign and Auto tag, Add posting and the Remainder label (w22/024),
+  // and the note that a receipt's currency was not read (w3-routine/697).
   [
     "screens/multi-postings-transaction/multi-postings-transaction-screen.tsx",
     [
@@ -7274,6 +7275,7 @@ const KEYED_TEXTS: [string, string[]][] = [
       "{[styles.postingAutoTag, autoToggle.selected && styles.postingAutoTagActive]}",
       "{styles.addPostingText}",
       "{styles.balanceLabel}",
+      "{styles.currencyNote}",
     ],
   ],
   // The Date / Payee / Narration rows of New Transaction, shared with the

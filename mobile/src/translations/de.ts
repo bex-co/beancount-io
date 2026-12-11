@@ -657,6 +657,8 @@ export const de: Translations = {
     "Die Kamera ist nicht bereit. Versuchen Sie es erneut oder wählen Sie aus Ihren Fotos.",
   receiptTooLarge:
     "Dieses Bild ist zu groß zum Auslesen (über 5 MB oder über 8000 Pixel pro Seite). Wählen Sie ein kleineres.",
+  receiptCurrencyFromLedger:
+    "Die Währung konnte nicht vom Beleg gelesen werden. Beträge sind in {{currency}}, der Währung Ihres Hauptbuchs.",
   // notifications
   notificationsBell: "Mitteilungen",
   notificationsTitle: "Mitteilungen",

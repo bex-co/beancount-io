@@ -2,6 +2,7 @@ import { formatLedgerDate } from "../../common/date-format";
 import { getFormatDate } from "../../common/format-util";
 import { formatMoneyWithCurrency } from "../../common/number-utils";
 import { graphQLErrorCodes } from "../../common/graphql-error-codes";
+import { isCommodityCode } from "../open-account-screen/account-name";
 
 /**
  * Resolve the receipt's transaction date. The server may return an empty or
@@ -32,8 +33,8 @@ const isIsoDay = (date: string | null | undefined): date is string => {
  * The parsed receipt total as the form's amount text: positive (receipts are
  * expenses, however the model signed them) and at the precision the parser
  * returned. A fractional total keeps at least two places ("42.5" is "42.50"),
- * and a whole one keeps none: the form pads it to the ledger currency's own
- * minor unit, so a 1500 total saves "1500 JPY" where an always-padded "1500.00"
+ * and a whole one keeps none: the form pads it to its currency's own minor
+ * unit, so a 1500 total saves "1500 JPY" where an always-padded "1500.00"
  * saved "1500.00 JPY" (w21/389). `toFixed(2)` cut a KWD 12.345 to "12.35" and
  * binary-rounded 1.005 to "1.00" (w21/069).
  */
@@ -43,6 +44,33 @@ export const receiptAmountText = (amount: number): string => {
   if (/e/i.test(text)) return Math.abs(amount).toFixed(2);
   const [whole, fraction] = text.split(".");
   return fraction === undefined ? whole : `${whole}.${fraction.padEnd(2, "0")}`;
+};
+
+/**
+ * The currency printed on the receipt, as the parser read it, or null: the
+ * receipt did not show it unambiguously (a bare `¥` or `$`), the server
+ * predates the field, or the value is not a commodity code. A ¥3,800 receipt
+ * on a USD ledger opened the form as 3800 USD (w3-routine/697).
+ */
+export const receiptCurrency = (
+  currency: string | null | undefined,
+): string | null => (currency && isCommodityCode(currency) ? currency : null);
+
+/**
+ * The currency New Transaction writes, from its route params: a scanned
+ * receipt's own currency when it was read, else the ledger's. `unread` marks a
+ * receipt whose currency was not read, so the form can say the ledger's stands
+ * in for it. Only the receipt scanner prefills an amount.
+ */
+export const prefilledCurrency = (
+  prefill: { amount?: string; currency?: string },
+  ledgerCurrency: string,
+): { currency: string; unread: boolean } => {
+  const read = receiptCurrency(prefill.currency);
+  return {
+    currency: read ?? ledgerCurrency,
+    unread: read === null && Boolean(prefill.amount),
+  };
 };
 
 /**
@@ -222,7 +250,8 @@ const stem = (fileName: string | null | undefined): string => {
 
 /**
  * What the "Receipt read" reveal shows and speaks: the date as the reader's
- * language writes it and the total as money in the ledger's currency. The raw
+ * language writes it and the total as money in the currency the form will
+ * write (the receipt's when it was read, else the ledger's). The raw
  * "2026-03-01" was read by VoiceOver as digits and "1234.50" had no grouping or
  * currency (w21/538). The form still gets the plain values (`receiptAmountText`).
  */

@@ -632,6 +632,8 @@ export const fa: Translations = {
     "دوربین آماده نیست. دوباره تلاش کنید یا از عکس‌ها انتخاب کنید.",
   receiptTooLarge:
     "این تصویر برای خوانده شدن بیش از حد بزرگ است (بیش از ۵ مگابایت یا بیش از ۸۰۰۰ پیکسل در هر ضلع). تصویر کوچک‌تری انتخاب کنید.",
+  receiptCurrencyFromLedger:
+    "واحد پول از رسید خوانده نشد. مبالغ به {{currency}}، واحد پول دفتر شما، هستند.",
   // notifications
   notificationsBell: "اعلان‌ها",
   notificationsTitle: "اعلان‌ها",

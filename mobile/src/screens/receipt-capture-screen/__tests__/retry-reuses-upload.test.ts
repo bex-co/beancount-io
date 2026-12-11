@@ -15,6 +15,24 @@ let phase: { kind: string; message?: string } = { kind: "idle" };
 const refs: Array<{ current: unknown }> = [];
 let refIndex = 0;
 
+const parse = async (options: { variables: { s3ObjectKey: string } }) => {
+  calls.push(`parse ${options.variables.s3ObjectKey}`);
+  if (parseOutcomes.shift() === "fail") {
+    throw new Error("Network request failed");
+  }
+  return {
+    data: {
+      parseReceipt: {
+        date: "2026-10-20",
+        payee: "Cafe",
+        description: "latte",
+        amount: 4.5,
+        currency: "USD",
+      },
+    },
+  };
+};
+
 const hookExports: Record<string, any> = {};
 vm.runInNewContext(
   ts.transpileModule(
@@ -79,27 +97,14 @@ vm.runInNewContext(
               };
             },
           ],
-          useParseReceiptMutation: () => [
-            async (options: { variables: { s3ObjectKey: string } }) => {
-              calls.push(`parse ${options.variables.s3ObjectKey}`);
-              if (parseOutcomes.shift() === "fail") {
-                throw new Error("Network request failed");
-              }
-              return {
-                data: {
-                  parseReceipt: {
-                    date: "2026-10-20",
-                    payee: "Cafe",
-                    description: "latte",
-                    amount: 4.5,
-                  },
-                },
-              };
-            },
-          ],
+          useParseReceiptWithCurrencyMutation: () => [parse],
+          useParseReceiptMutation: () => [parse],
         },
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        "@/common/graphql-unsupported": require("../../../common/graphql-unsupported"),
         "./receipt-utils": {
           receiptDate: (value: string) => value,
+          receiptCurrency: (value: string | null | undefined) => value ?? null,
           parseErrorCode: () => "parse_failed",
           isPermanentReceiptRefusal: () => false,
         },

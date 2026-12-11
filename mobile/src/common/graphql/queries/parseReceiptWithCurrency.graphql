@@ -1,0 +1,14 @@
+# ParseReceipt plus the currency printed on the receipt (w3-routine/697). A
+# server older than `ReceiptParseResult.currency` refuses this document before
+# parsing, and the app asks again with ParseReceipt (mobile/AGENTS.md).
+mutation ParseReceiptWithCurrency($s3ObjectKey: String!, $ledgerId: String!) {
+  parseReceipt(s3ObjectKey: $s3ObjectKey, ledgerId: $ledgerId) {
+    date
+    payee
+    description
+    amount
+    currency
+    sourceAccount
+    targetAccount
+  }
+}

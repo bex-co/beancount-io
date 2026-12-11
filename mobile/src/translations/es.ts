@@ -651,6 +651,8 @@ export const es: Translations = {
     "La cámara no está lista. Inténtalo de nuevo o elige de tus fotos.",
   receiptTooLarge:
     "Esta imagen es demasiado grande para leerla (más de 5 MB o más de 8000 píxeles por lado). Elige una más pequeña.",
+  receiptCurrencyFromLedger:
+    "No se pudo leer la moneda del recibo. Los importes están en {{currency}}, la moneda de tu libro.",
   // notifications
   notificationsBell: "Notificaciones",
   notificationsTitle: "Notificaciones",

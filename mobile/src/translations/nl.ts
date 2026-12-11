@@ -641,6 +641,8 @@ export const nl: Translations = {
     "De camera is niet gereed. Probeer het opnieuw of kies uit je foto's.",
   receiptTooLarge:
     "Deze afbeelding is te groot om te lezen (meer dan 5 MB, of meer dan 8000 pixels per zijde). Kies een kleinere.",
+  receiptCurrencyFromLedger:
+    "De valuta kon niet van de bon worden gelezen. Bedragen zijn in {{currency}}, de valuta van je grootboek.",
   // notifications
   notificationsBell: "Meldingen",
   notificationsTitle: "Meldingen",

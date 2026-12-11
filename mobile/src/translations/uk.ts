@@ -644,6 +644,8 @@ export const uk: Translations = {
     "Камера не готова. Спробуйте ще раз або виберіть з фотографій.",
   receiptTooLarge:
     "Це зображення завелике для розпізнавання (понад 5 МБ або понад 8000 пікселів зі сторони). Виберіть менше.",
+  receiptCurrencyFromLedger:
+    "Не вдалося прочитати валюту з чека. Суми вказано в {{currency}}, валюті вашої книги.",
   // notifications
   notificationsBell: "Сповіщення",
   notificationsTitle: "Сповіщення",

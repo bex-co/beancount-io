@@ -656,6 +656,10 @@ export const en = {
   receiptCameraNotReady: "Camera isn't ready. Try again or choose from photos.",
   receiptTooLarge:
     "This image is too large to read (over 5 MB, or over 8000 pixels on a side). Choose a smaller one.",
+  // The receipt scanner could not read the currency printed on it
+  // (w3-routine/697).
+  receiptCurrencyFromLedger:
+    "Currency could not be read from the receipt. Amounts are in {{currency}}, your ledger's currency.",
   // notifications
   notificationsBell: "Notifications",
   notificationsTitle: "Notifications",

@@ -50,6 +50,7 @@ import { useTranslations } from "@/common/hooks/use-translations";
 import { useUnsavedChangesGuard } from "@/common/hooks/use-unsaved-changes-guard";
 import { getFormatDate, parseFormatDate } from "@/common/format-util";
 import { formatMoneyWithCurrency } from "@/common/number-utils";
+import { prefilledCurrency } from "@/screens/receipt-capture-screen/receipt-utils";
 import { ColorTheme } from "@/types/theme-props";
 import { LedgerGuard, useLedgerGuard } from "@/components/ledger-guard";
 import { LoadingTile } from "@/components/loading-tile";
@@ -262,6 +263,14 @@ const getStyles = (theme: ColorTheme) =>
     balanceLabel: {
       fontSize: fontSizes.sm,
       color: theme.black80,
+    },
+    currencyNote: {
+      fontSize: fontSizes.sm,
+      color: theme.black80,
+      lineHeight: 18,
+      marginHorizontal: 20,
+      marginBottom: 12,
+      textAlign: LEADING_TEXT_ALIGN,
     },
     balanceAmount: {
       fontSize: fontSizes.sm,
@@ -547,6 +556,7 @@ const MultiPostingsTransactionScreenComponent = () => {
     prefillSourceAccount,
     prefillTargetAccount,
     prefillAmount,
+    prefillCurrency,
   } = useRouteParams<{
     prefillDate?: string;
     prefillPayee?: string;
@@ -554,13 +564,20 @@ const MultiPostingsTransactionScreenComponent = () => {
     prefillSourceAccount?: string;
     prefillTargetAccount?: string;
     prefillAmount?: string;
+    prefillCurrency?: string;
   }>();
 
   // A ledger without an operating currency is in the currency it holds, not
   // in USD (w21/415, w21/520).
-  const currency = ledgerPrimaryCurrency(
+  const ledgerCurrency = ledgerPrimaryCurrency(
     currencies,
     ledgerMeta?.currencies ?? [],
+  );
+  // A scanned receipt is written in the currency printed on it: a ¥3,800
+  // receipt opened a USD ledger's form as 3800 USD (w3-routine/697).
+  const { currency, unread: receiptCurrencyUnread } = prefilledCurrency(
+    { amount: prefillAmount, currency: prefillCurrency },
+    ledgerCurrency,
   );
   // Amounts are written at the currency's own minor unit (w21/231).
   const minorUnits = currencyMinorUnits(currency);
@@ -973,6 +990,15 @@ const MultiPostingsTransactionScreenComponent = () => {
                 : formatRemainderAmount(rem, currency)}
           </AmountText>
         </View>
+        {receiptCurrencyUnread ? (
+          <Text
+            key={`receipt-currency-${fontScale}`}
+            style={styles.currencyNote}
+            testID="new-transaction-receipt-currency"
+          >
+            {t("receiptCurrencyFromLedger", { currency })}
+          </Text>
+        ) : null}
         {amountUnreadable ? (
           <InlineError
             style={styles.saveError}
