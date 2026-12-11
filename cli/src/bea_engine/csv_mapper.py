@@ -2064,11 +2064,16 @@ class CsvImporter:
                 # account holder in one of the two on every row (DKB's
                 # `Zahlungspflichtige*r` and `Zahlungsempfänger*in`), so a row
                 # that moves money in is paid by its `payer=` column (w1/568).
-                payee = self._cell(row, where, "payer" if "payer" in columns and number > 0 else "payee") or None
+                paid_in = "payer" in columns and number > 0
+                payee = self._cell(row, where, "payer" if paid_in else "payee") or None
                 narration = self._cell(row, where, "narration")
                 counter, flag, rule, attribution = self._categorize(row, where, payee, narration, category_header)
                 meta = new_metadata(filepath, line)
                 meta["_csv_rule"] = rule
+                if paid_in:
+                    # An import of this export before `payer=` read the row's
+                    # payee from `payee=`, so its id is looked up too (w1/571).
+                    meta["_csv_payee_column"] = self._cell(row, where, "payee")
                 if cell_currency:
                     # The export itself names this row's commodity, so a
                     # mismatch with the account is not fixed by relabelling it

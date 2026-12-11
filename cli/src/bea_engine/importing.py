@@ -541,6 +541,7 @@ def answer(
 
     hashed = _hash_rows(entries, account, keys, Transaction, prefix="ofx" if ofx_mode else "csv")
     claimed, owners = _claim_payeeless_ids(hashed, identities, account)
+    column_claims = _claim_payee_column_ids(hashed, identities, account, claimed, owners)
     batch_rows: dict[int, int] = {}
     reused_here = _reused_references(entries, account, keys)
     # The spelled reference without its namespace: raw rows key a bank
@@ -600,6 +601,13 @@ def answer(
             ids.extend(legacy_keys)
             lookup_only = set(legacy_keys)
             ids.append((account, "file", hashlib.sha256(f"{account}:{source_hash}:{index}".encode()).hexdigest()))
+            # Found under its `payee=` cell, the row is compared with the payee
+            # the import that wrote that id gave it (w1/571).
+            claim_print = (
+                (fingerprint[0], hashed[index].column_payee, *fingerprint[2:])
+                if index in column_claims
+                else fingerprint
+            )
             # An older generated id is lookup-only *and* content-checked: that
             # format was lossy enough to hand two genuinely different rows one
             # digest, so a hit on it means "already imported" only when the
@@ -616,7 +624,7 @@ def answer(
                         dated,
                         entry,
                         account,
-                        fingerprint,
+                        claim_print,
                         key in lookup_only,
                         # The view proves a key only as far as plugins and the
                         # loader left it alone; without either, a new key is new.
@@ -629,7 +637,7 @@ def answer(
                 # entry, whichever other row's own id happens to spell it.
                 and not (id_source == "hash" and _is_generated_identity(key) and owners.get(id(found), index) != index)
                 and (
-                    (same := _same_row(key, found, account, fingerprint, lookup_only=key in lookup_only))
+                    (same := _same_row(key, found, account, claim_print, lookup_only=key in lookup_only))
                     or key not in lookup_only
                 )
             ]
@@ -799,6 +807,8 @@ def answer(
                 batch_rows[id(entry)] = index + 1
         rule = entry.meta.pop("_csv_rule", None) if isinstance(entry, Transaction) else None
         currency_column = entry.meta.pop("_csv_currency_column", None) if isinstance(entry, Transaction) else None
+        if isinstance(entry, Transaction):
+            entry.meta.pop("_csv_payee_column", None)
         text = format_entry(entry) if isinstance(entry, Transaction) else _directive_text(entry)
         if isinstance(entry, Price):
             # One quote per commodity and day, by value, as `add price` keeps
@@ -1456,10 +1466,11 @@ def _writable(entry: Any, row: int, importer: Any, logs: io.StringIO) -> Any:
     if _invalid_name(entry) is not None:
         # Blocked with `add`'s own words for the name, and never written (w5/637).
         return entry
-    notes = {"_csv_rule", "_csv_currency_column"}
+    notes = {"_csv_rule", "_csv_currency_column", "_csv_payee_column"}
     if isinstance(entry, Transaction) and not notes.isdisjoint(entry.meta):
-        # The column mapper's notes of the rule it applied and the column that
-        # named the commodity, taken off before the row is written.
+        # The column mapper's notes of the rule it applied, the column that
+        # named the commodity and a `payer=` row's `payee=` cell, taken off
+        # before the row is written.
         meta = {k: v for k, v in entry.meta.items() if k not in notes}
         text = format_entry(entry._replace(meta=meta))
     problem = ledger_write.one_entry_problem(text)
@@ -3357,6 +3368,10 @@ class _HashedRow:
     payee: str
     date: Any
     legs: tuple[_Leg, ...]
+    # A row `--csv payer=` named the payee of: the ids it had with its payee
+    # read from its `payee=` cell instead, and that payee (w1/571).
+    payee_column: tuple[str, ...] = ()
+    column_payee: str = ""
 
 
 def _hash_rows(
@@ -3368,11 +3383,29 @@ def _hash_rows(
     account with neither an importer-supplied `import-id` nor a native bank id.
     Hashing ahead of the loop lets a group of rows claim stored ids together.
     """
-    seen: dict[str, int] = {}
     # Rows with a `|` or `\\` in a payee or narration number their ids twice: with
     # the fields framed (the canonical id) and as older releases wrote them,
     # which stays a lookup-only spelling (w5/900).
-    unframed_seen: dict[str, int] = {}
+    seen: tuple[dict[str, int], dict[str, int]] = ({}, {})
+    # Rows `payer=` named the payee of are numbered again as an import of the
+    # export with `payee=` alone numbered them (w1/571).
+    column_seen: tuple[dict[str, int], dict[str, int]] = ({}, {})
+
+    def hashed_row(raw: Any, counts: tuple[dict[str, int], dict[str, int]]) -> _HashedRow:
+        entry = normalize_entry_strings(raw)
+        framed = _needs_framing(raw.narration, raw.payee, entry.narration, entry.payee)
+        row = _hash_import_ids(
+            entry, account, counts[0], raw_narration=raw.narration, raw_payee=raw.payee, framed=framed, prefix=prefix
+        )
+        if not framed:
+            return row
+        older = _hash_import_ids(
+            entry, account, counts[1], raw_narration=raw.narration, raw_payee=raw.payee, prefix=prefix
+        )
+        return replace(
+            row, narration_only=tuple(dict.fromkeys([*row.narration_only, older.canonical, *older.narration_only]))
+        )
+
     hashed: dict[int, _HashedRow] = {}
     for index, raw in enumerate(entries):
         entry = normalize_entry_strings(raw)
@@ -3380,21 +3413,18 @@ def _hash_rows(
             continue
         if _supplied(entry.meta.get("import-id")) or _native_import_id(entry.meta, keys) is not None:
             continue
-        if not _needs_framing(raw.narration, raw.payee, entry.narration, entry.payee):
-            hashed[index] = _hash_import_ids(
-                entry, account, seen, raw_narration=raw.narration, raw_payee=raw.payee, prefix=prefix
+        row = hashed_row(raw, seen)
+        if (cell := (raw.meta or {}).get("_csv_payee_column")) is not None:
+            column = hashed_row(raw._replace(payee=cell or None), column_seen)
+            known = {row.canonical, *row.narration_only}
+            row = replace(
+                row,
+                payee_column=tuple(
+                    value for value in dict.fromkeys([column.canonical, *column.narration_only]) if value not in known
+                ),
+                column_payee=column.payee,
             )
-            continue
-        framed = _hash_import_ids(
-            entry, account, seen, raw_narration=raw.narration, raw_payee=raw.payee, framed=True, prefix=prefix
-        )
-        older = _hash_import_ids(
-            entry, account, unframed_seen, raw_narration=raw.narration, raw_payee=raw.payee, prefix=prefix
-        )
-        hashed[index] = replace(
-            framed,
-            narration_only=tuple(dict.fromkeys([*framed.narration_only, older.canonical, *older.narration_only])),
-        )
+        hashed[index] = row
     return hashed
 
 
@@ -3435,8 +3465,7 @@ def _claim_payeeless_ids(
                 for value in row.narration_only:
                     if (value == row.canonical) is not own:
                         continue
-                    digest = value.rsplit(":", 1)[1]
-                    found = identities.get((account, "import-id", value)) or identities.get((account, "digest", digest))
+                    found = _stored(identities, account, value)
                     if found is None or any(found is entry for entry, _, _ in stored):
                         continue
                     found_print = _fingerprint(found, account)
@@ -3458,6 +3487,51 @@ def _claim_payeeless_ids(
                 if value != hashed[owner].canonical:
                     claimed[owner] = [value]
     return claimed, owners
+
+
+def _claim_payee_column_ids(
+    hashed: dict[int, _HashedRow],
+    identities: dict[tuple[str, str, str], Any],
+    account: str,
+    claimed: dict[int, list[str]],
+    owners: dict[int, int],
+) -> set[int]:
+    """Give a row `--csv payer=` named the payee of the entry it was imported as under its `payee=` cell.
+
+    An import of the export before `payer=` existed booked every incoming row
+    to its `payee=` cell, the account holder on DKB's export, so the row came
+    back as new under who paid and was booked twice (w1/571). That id is
+    lookup-only and, like the narration-only ones, names the row only when the
+    date and source amounts agree. It never takes an entry another row's own
+    id names or another claim owns: with every import made with `payer=`, the
+    account holder's own transfer in keeps the entry its id names.
+
+    Adds each claim to `claimed` and `owners`, and returns the claiming rows.
+    """
+    own = {index: _stored(identities, account, row.canonical) for index, row in hashed.items()}
+    named = {id(found) for found in own.values() if found is not None}
+    taken = set(owners.values())
+    claims: set[int] = set()
+    for index, row in hashed.items():
+        # A row already found under its own id, or given an entry above, needs no other.
+        if not row.payee_column or index in taken or own[index] is not None:
+            continue
+        for value in row.payee_column:
+            found = _stored(identities, account, value)
+            if found is None or id(found) in named or id(found) in owners or not _completed(found, account):
+                continue
+            found_print = _fingerprint(found, account)
+            if found_print[0] == row.date and _legs_agree(row.legs, found_print[3]):
+                owners[id(found)] = index
+                claimed[index] = [value]
+                claims.add(index)
+                break
+    return claims
+
+
+def _stored(identities: dict[tuple[str, str, str], Any], account: str, value: str) -> Any:
+    """The ledger entry holding a generated id, under its full spelling or its digest."""
+    return identities.get((account, "import-id", value)) or identities.get((account, "digest", value.rsplit(":", 1)[1]))
 
 
 def _frame(text: str, framed: bool) -> str:

@@ -30,7 +30,8 @@ LEDGER = """option "operating_currency" "EUR"
 
 def _import(home: Path, body: str, mapping: str, *extra: str) -> subprocess.CompletedProcess[str]:
     home.mkdir(exist_ok=True)
-    (home / "main.bean").write_text(LEDGER, encoding="utf-8")
+    if not (home / "main.bean").exists():
+        (home / "main.bean").write_text(LEDGER, encoding="utf-8")
     (home / "bank.csv").write_text(body, encoding="utf-8")
     env = {k: v for k, v in os.environ.items() if not k.startswith("BEA_")}
     env.update(
@@ -135,3 +136,97 @@ def test_payer_without_payee_is_refused_and_nothing_is_written(tmp_path: Path) -
     message = json.loads(result.stderr)["error"]["message"]
     assert message.startswith("--csv payer=Column needs payee=Column")
     assert (tmp_path / "main.bean").read_text(encoding="utf-8") == LEDGER
+
+
+def _statuses(result: subprocess.CompletedProcess[str]) -> list[tuple[str, str | None]]:
+    assert result.returncode == 0, result.stderr
+    return [(row["status"], row["payee"]) for row in json.loads(result.stdout)["data"]["rows"]]
+
+
+def _reimported(home: Path, first: str, then: str, body: str | None = None) -> tuple[str, list[tuple[str, str | None]]]:
+    """Import the DKB export under `first`, then preview and apply `then`; the ledger between, and the preview."""
+    body = body if body is not None else DKB.read_text(encoding="utf-8")
+    assert _import(home, body, first, "--apply").returncode == 0
+    before = (home / "main.bean").read_text(encoding="utf-8")
+    preview = _statuses(_import(home, body, then))
+    applied = _import(home, body, then, "--apply")
+    assert applied.returncode == 0, applied.stderr
+    return before, preview
+
+
+def test_switching_an_import_to_payer_keeps_its_earlier_rows_ids(tmp_path: Path) -> None:
+    """The salary imported under `payee=` alone is not booked again under who paid (w1/571)."""
+    before, preview = _reimported(tmp_path, DKB_MAPPING, f"{DKB_MAPPING},{PAYER}")
+
+    assert preview == [("duplicate", "Example Grocer"), ("duplicate", "Example Employer GmbH")]
+    assert (tmp_path / "main.bean").read_text(encoding="utf-8") == before
+
+
+def test_a_row_only_in_the_newer_export_is_new_under_who_paid(tmp_path: Path) -> None:
+    body = DKB.read_text(encoding="utf-8")
+    refund = '"30.01.26";"30.01.26";"Gebucht";"Example Shop";"Erika Example";"Refund 0002";"Eingang";"DE00";"9,99"'
+    newer = f'{body}{refund};"";"";""\n'
+    assert _import(tmp_path, body, DKB_MAPPING, "--apply").returncode == 0
+
+    preview = _statuses(_import(tmp_path, newer, f"{DKB_MAPPING},{PAYER}"))
+    applied = _import(tmp_path, newer, f"{DKB_MAPPING},{PAYER}", "--apply")
+
+    assert preview == [
+        ("duplicate", "Example Grocer"),
+        ("duplicate", "Example Employer GmbH"),
+        ("new", "Example Shop"),
+    ]
+    assert applied.returncode == 0, applied.stderr
+    ledger = (tmp_path / "main.bean").read_text(encoding="utf-8")
+    assert ledger.count("Salary January") == 1
+    assert '2026-01-30 ! "Example Shop" "Refund 0002"' in ledger
+
+
+def test_an_import_made_with_payer_skips_every_row_on_its_own_reimport(tmp_path: Path) -> None:
+    payer = f"{DKB_MAPPING},{PAYER}"
+    before, preview = _reimported(tmp_path, payer, payer)
+
+    assert preview == [("duplicate", "Example Grocer"), ("duplicate", "Example Employer GmbH")]
+    assert (tmp_path / "main.bean").read_text(encoding="utf-8") == before
+
+
+def test_the_account_holders_own_transfer_in_keeps_the_entry_its_id_names(tmp_path: Path) -> None:
+    """Read under `payee=`, a new row ahead of it in the export has its id; the row stays new."""
+    mapping = "date=Datum,amount=Betrag,payee=An,payer=Von,narration=Text"
+    own = "01.02.26;Erika Example;Erika Example;Transfer;50,00\n"
+    newer = f"Datum;Von;An;Text;Betrag\n01.02.26;Example Employer GmbH;Erika Example;Transfer;50,00\n{own}"
+    assert _import(tmp_path, f"Datum;Von;An;Text;Betrag\n{own}", mapping, "--apply").returncode == 0
+
+    preview = _statuses(_import(tmp_path, newer, mapping))
+    applied = _import(tmp_path, newer, mapping, "--apply")
+
+    assert preview == [("new", "Example Employer GmbH"), ("duplicate", "Erika Example")]
+    assert applied.returncode == 0, applied.stderr
+    ledger = (tmp_path / "main.bean").read_text(encoding="utf-8")
+    assert ledger.count('"Erika Example" "Transfer"') == 1
+    assert ledger.count('"Example Employer GmbH" "Transfer"') == 1
+
+
+def test_a_blank_payee_cell_finds_the_one_description_id(tmp_path: Path) -> None:
+    body = "Datum;Von;An;Text;Betrag\n01.02.26;Example Bank;;Interest;0,12\n"
+
+    before, preview = _reimported(
+        tmp_path,
+        "date=Datum,amount=Betrag,payee=An,narration=Text",
+        "date=Datum,amount=Betrag,payee=An,payer=Von,narration=Text",
+        body,
+    )
+
+    assert preview == [("duplicate", "Example Bank")]
+    assert (tmp_path / "main.bean").read_text(encoding="utf-8") == before
+
+
+def test_a_description_with_a_bar_is_compared_with_the_payee_it_was_written_with(tmp_path: Path) -> None:
+    """A `|` makes an id compare payee and narration too (w5/900): the earlier entry's payee is the `payee=` cell."""
+    body = "Datum;Von;An;Text;Betrag\n01.02.26;Example Employer GmbH;Erika Example;Salary | February;1500,00\n"
+    mapping = "date=Datum,amount=Betrag,payee=An,narration=Text"
+
+    before, preview = _reimported(tmp_path, mapping, f"{mapping},payer=Von", body)
+
+    assert preview == [("duplicate", "Example Employer GmbH")]
+    assert (tmp_path / "main.bean").read_text(encoding="utf-8") == before

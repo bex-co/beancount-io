@@ -88,8 +88,13 @@ paid apart, such as DKB's `Zahlungspflichtige*r` and `Zahlungsempfänger*in`,
 puts the account holder in one of the two on every row: map who was paid as
 `payee=` and who paid as `payer=`, and a row that moves money into the account
 takes its payee from `payer=` (a blank cell leaves it without one) while every
-other row keeps `payee=`. `payer=` needs `payee=`; Smart Import reads DKB's
-export the same way. `id` and `currency` are optional. Amounts
+other row keeps `payee=`. Switching an existing import to `payer=` keeps its
+earlier rows' ids: such a row is also looked up under the id it had with its
+payee read from `payee=`, which counts only for an entry of the same date and
+source amounts that no other row's own id names, so the overlap of the next
+export is skipped rather than booked again under who paid. `payer=` needs
+`payee=`; Smart Import reads DKB's export the same way. `id` and `currency`
+are optional. Amounts
 take either `amount=Column` or the `debit=A,credit=B` pair (exactly one of the
 two). With the pair, the *column* decides the direction and the cell supplies
 only the magnitude: a debit posts negative and a credit positive however the
