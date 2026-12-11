@@ -742,6 +742,15 @@ const koUserSettings: Record<string, TranslationEntry> = {
     message: "{count} 지시어",
     description: "Directive allowance for a subscription tier",
   },
+  "userSettings.ledgerSizePerLedger": {
+    message: "원장당 최대 {size}",
+    description:
+      "Size limit of each ledger on a subscription tier, files and attached documents included. {size} is written with its unit, such as '100 MB' or '1 GB'",
+  },
+  "userSettings.unlimitedLedgerSize": {
+    message: "원장 크기 무제한",
+    description: "A subscription tier with no size limit on its ledgers",
+  },
   "userSettings.unlimitedCollaborators": {
     message: "무제한 공동작업자",
     description: "Unlimited collaborator allowance",
@@ -1038,6 +1047,11 @@ const koUserSettings: Record<string, TranslationEntry> = {
   "userSettings.planChangeLimitDirectives": {
     message: "지시어",
     description: "Row label: entries (Beancount directives) allowed in total",
+  },
+  "userSettings.planChangeLimitLedgerSize": {
+    message: "원장 크기",
+    description:
+      "Row label: the size each ledger may reach, files and attached documents included",
   },
   "userSettings.scheduledHeading": {
     message: "예정됨",

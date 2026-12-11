@@ -1,10 +1,13 @@
 import { type TierQuota } from "@/common/hooks/use-all-tier-quotas";
+import { KB } from "@/common/lib/format/format-ledger-size";
 
 type Translate = (
   key: string,
   params?: Record<string, string | number>,
 ) => string;
 type FormatCount = (value: number) => string;
+/** A size in bytes, as `useFormatLedgerSize` writes it. */
+type FormatSize = (bytes: number) => string;
 
 /** One quota as a translated line; `-1` is unlimited. */
 export function ledgersLine(
@@ -43,6 +46,17 @@ export function aiTokensLine(
     : t("userSettings.aiTokensPerMonth", { count: formatCount(max) });
 }
 
+/** Each ledger's size limit (`maxRepoSizeKb`, in KB): "Up to 100 MB per ledger". */
+export function ledgerSizeLine(
+  maxKb: number,
+  t: Translate,
+  formatSize: FormatSize,
+) {
+  return maxKb === -1
+    ? t("userSettings.unlimitedLedgerSize")
+    : t("userSettings.ledgerSizePerLedger", { size: formatSize(maxKb * KB) });
+}
+
 /**
  * A tier's quotas in one translated line ("500K AI tokens / month · 5 ledgers
  * · …"), shared by the plan banner and the post-Checkout confirmation so both
@@ -52,6 +66,7 @@ export function describeTierQuota(
   tierQuota: TierQuota,
   t: Translate,
   formatCount: FormatCount,
+  formatSize: FormatSize,
 ): string {
   return [
     aiTokensLine(tierQuota.aiCfoTokensMax, t, formatCount),
@@ -61,6 +76,7 @@ export function describeTierQuota(
       : t("userSettings.includedDirectives", {
           count: formatCount(tierQuota.maxDirectives),
         }),
+    ledgerSizeLine(tierQuota.maxRepoSizeKb, t, formatSize),
     collaboratorsLine(tierQuota.maxCollaboratorsPerLedger, t, formatCount),
   ].join(" · ");
 }

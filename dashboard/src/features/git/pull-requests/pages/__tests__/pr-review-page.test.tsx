@@ -463,6 +463,66 @@ describe("PRReviewPage", () => {
     });
   });
 
+  it("names the sizes a merge refused by the size limit would leave", async () => {
+    const user = userEvent.setup();
+
+    const mockPR = {
+      __typename: "PullRequest" as const,
+      number: 42,
+      title: "Test PR",
+      state: "open" as const,
+      author: {
+        __typename: "PRAuthor" as const,
+        name: "John Doe",
+        email: "john@example.com",
+      },
+      headBranch: "feature",
+      baseBranch: "main",
+      description: null,
+      files: [],
+      diff: "",
+    };
+
+    const mockQueryResult: GetPullRequestDetailsQueryResult =
+      createMockQueryResult({
+        data: { getPullRequestDetails: mockPR },
+        loading: false,
+        error: undefined,
+        refetch: mockRefetch,
+      });
+    vi.mocked(apolloClient.useQuery).mockReturnValue(mockQueryResult);
+
+    // The merge would take a free ledger past its size limit (w7/m10).
+    mockApproveMutation.mockRejectedValue(
+      new CombinedGraphQLErrors({
+        errors: [
+          {
+            message:
+              "Merging this pull request would bring the ledger to 100.2 MB (it is 99 MB now), over its 100 MB size limit.",
+            extensions: {
+              code: "RESOURCE_LIMIT_REACHED",
+              resource: "ledgerSizeKb",
+              limit: 102_400,
+              current: 102_604,
+              limitOwner: "LEDGER_OWNER",
+            },
+          },
+        ],
+      }),
+    );
+
+    render(<PRReviewPage />);
+
+    const approveButton = screen.getByRole("button", { name: "Approve" });
+    await user.click(approveButton);
+
+    await waitFor(() => {
+      expect(toast.error).toHaveBeenCalledWith(
+        "This change would bring the ledger to 100.2 MB, over its 100 MB size limit. Deleting files or entries frees space; only the ledger owner can raise the limit.",
+      );
+    });
+  });
+
   it("should handle successful PR rejection", async () => {
     const user = userEvent.setup();
 

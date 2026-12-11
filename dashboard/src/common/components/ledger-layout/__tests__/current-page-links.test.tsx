@@ -132,8 +132,8 @@ vi.mock("../add-directive-button.tsx", () => ({
 vi.mock("../directive-usage-indicator.tsx", () => ({
   DirectiveUsageIndicator: () => null,
 }));
-vi.mock("@/common/components/ledger-permission/owner", () => ({
-  LedgerOwnerPermission: ({ children }: { children: ReactNode }) => children,
+vi.mock("@/common/components/ledger-permission/write", () => ({
+  LedgerWritePermission: ({ children }: { children: ReactNode }) => children,
 }));
 
 async function mountAt(initialEntry: string, ui: () => ReactNode) {

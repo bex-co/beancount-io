@@ -10,6 +10,7 @@ export const MOCK_TIER_QUOTAS = [
     maxLedgers: 1,
     maxCollaboratorsPerLedger: 1,
     maxDirectives: 1000,
+    maxRepoSizeKb: 102_400,
   },
   {
     tier: "PREMIUM",
@@ -17,6 +18,7 @@ export const MOCK_TIER_QUOTAS = [
     maxLedgers: 5,
     maxCollaboratorsPerLedger: 5,
     maxDirectives: -1,
+    maxRepoSizeKb: 1_048_576,
   },
   {
     tier: "GROWTH",
@@ -24,6 +26,7 @@ export const MOCK_TIER_QUOTAS = [
     maxLedgers: 20,
     maxCollaboratorsPerLedger: 10,
     maxDirectives: -1,
+    maxRepoSizeKb: 5_242_880,
   },
   {
     tier: "ORGANIZATION",
@@ -31,6 +34,7 @@ export const MOCK_TIER_QUOTAS = [
     maxLedgers: 100,
     maxCollaboratorsPerLedger: 50,
     maxDirectives: -1,
+    maxRepoSizeKb: 20_971_520,
   },
   {
     tier: "ENTERPRISE",
@@ -38,6 +42,7 @@ export const MOCK_TIER_QUOTAS = [
     maxLedgers: -1,
     maxCollaboratorsPerLedger: -1,
     maxDirectives: -1,
+    maxRepoSizeKb: -1,
   },
 ];
 

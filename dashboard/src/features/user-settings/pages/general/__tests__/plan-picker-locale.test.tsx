@@ -38,6 +38,20 @@ describe("PlanPicker in a language with its own digits", () => {
     ).toBeInTheDocument();
   });
 
+  it("states each plan's ledger size limit in the app language", () => {
+    renderPicker();
+
+    expect(
+      card("FREE").getByText("userSettings.ledgerSizePerLedger(۱۰۰ MB)"),
+    ).toBeInTheDocument();
+    expect(
+      card("GROWTH").getByText("userSettings.ledgerSizePerLedger(۵ GB)"),
+    ).toBeInTheDocument();
+    expect(
+      card("ENTERPRISE").getByText("userSettings.unlimitedLedgerSize"),
+    ).toBeInTheDocument();
+  });
+
   it("names Enterprise's AI allowance rather than a bare Unlimited", () => {
     renderPicker();
 

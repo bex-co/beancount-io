@@ -774,6 +774,15 @@ const ptUserSettings: Record<string, TranslationEntry> = {
     message: "{count} diretivas",
     description: "Directive allowance for a subscription tier",
   },
+  "userSettings.ledgerSizePerLedger": {
+    message: "Até {size} por livro",
+    description:
+      "Size limit of each ledger on a subscription tier, files and attached documents included. {size} is written with its unit, such as '100 MB' or '1 GB'",
+  },
+  "userSettings.unlimitedLedgerSize": {
+    message: "Tamanho de livro ilimitado",
+    description: "A subscription tier with no size limit on its ledgers",
+  },
   "userSettings.unlimitedCollaborators": {
     message: "Colaboradores ilimitados",
     description: "Unlimited collaborator allowance",
@@ -1083,6 +1092,11 @@ const ptUserSettings: Record<string, TranslationEntry> = {
   "userSettings.planChangeLimitDirectives": {
     message: "Diretivas",
     description: "Row label: entries (Beancount directives) allowed in total",
+  },
+  "userSettings.planChangeLimitLedgerSize": {
+    message: "Tamanho do livro",
+    description:
+      "Row label: the size each ledger may reach, files and attached documents included",
   },
   "userSettings.scheduledHeading": {
     message: "Agendado",

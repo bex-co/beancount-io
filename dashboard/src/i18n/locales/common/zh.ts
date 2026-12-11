@@ -416,13 +416,40 @@ const zhCommon: Record<string, TranslationEntry> = {
     message: "在 Android 应用中升级",
     description: "Where a Google Play subscriber upgrades",
   },
-  "common.ownerDirectiveLimit": {
-    message: "此账本已达到所有者的 {max} 条记录上限。只有所有者可以提高上限。",
-    description: "A collaborator at the ledger owner's entry limit",
-  },
   "common.ownerCanRaiseLimit": {
     message: "只有此账本的所有者可以提高此上限。",
     description: "A collaborator at a limit only the ledger owner can raise",
+  },
+  "common.ledgerSize": {
+    message: "账本大小",
+    description:
+      "Label in the sidebar usage card: the space the open ledger's files take, attached documents included",
+  },
+  "common.ledgerSizeUsage": {
+    message: "已用 {used}，共 {limit}",
+    description:
+      "The open ledger's size against the limit its owner's plan sets, in the sidebar usage card, e.g. '12.3 MB of 100 MB'. {used} and {limit} are sizes already written with their units",
+  },
+  "common.ledgerSizeLimitApproaching": {
+    message: "即将达到此账本的大小上限",
+    description:
+      "The ledger owner, in the sidebar usage card, when the ledger's size is between 90% and 100% of the plan's size limit",
+  },
+  "common.ledgerSizeLimitReached": {
+    message: "此账本已达到大小上限。删除文件或分录可以释放空间。",
+    description:
+      "The ledger owner, in the sidebar usage card, when the ledger's size has reached the plan's size limit",
+  },
+  "common.upgradeForSpace": {
+    message: "升级以获得更多空间",
+    description:
+      "Short button in the sidebar usage card that opens Billing on the next plan, whose ledgers may be larger",
+  },
+  "common.ownerLedgerSizeLimit": {
+    message:
+      "此账本即将达到所有者的大小上限（{limit}）。删除文件或分录可以释放空间；只有所有者可以提高上限。",
+    description:
+      "A collaborator, in the sidebar usage card, when the ledger is at 90% or more of the size limit its owner's plan sets. {limit} is a size such as '100 MB'",
   },
   "common.upgradeToUnlock": {
     message: "升级以解锁",
@@ -1028,6 +1055,30 @@ const zhCommon: Record<string, TranslationEntry> = {
   "common.errors.limitReached": {
     message: "你已达到一项无法通过升级解除的上限。",
     description: "A limit no plan sets (RESOURCE_LIMIT_REACHED with no owner)",
+  },
+  "common.errors.ledgerSizeLimitReached": {
+    message:
+      "此更改会使账本超出大小上限。删除文件或分录可以释放空间，只有账本所有者的计划可以提高上限。",
+    description:
+      "A write refused because the ledger would grow past the size limit its owner's plan sets (RESOURCE_LIMIT_REACHED, resource ledgerSizeKb), where the sizes are not known",
+  },
+  "common.errors.ledgerSizeOwnerUpgrade": {
+    message:
+      "此更改会使账本达到 {size}，超出其 {limit} 的大小上限。请删除文件或分录以释放空间，或升级套餐以提高上限。",
+    description:
+      "The ledger's owner, where billing is shown: a write refused because the ledger would grow past its plan's size limit. {size} is the size the change would leave and {limit} the limit, both written with units, such as '100.4 MB' and '100 MB'",
+  },
+  "common.errors.ledgerSizeOwner": {
+    message:
+      "此更改会使账本达到 {size}，超出其 {limit} 的大小上限。请删除文件或分录以释放空间。",
+    description:
+      "The ledger's owner, where billing is hidden (inside the mobile app): a write refused because the ledger would grow past its plan's size limit. {size} is the size the change would leave and {limit} the limit, both written with units",
+  },
+  "common.errors.ledgerSizeOwnerPlan": {
+    message:
+      "此更改会使账本达到 {size}，超出其 {limit} 的大小上限。删除文件或分录可以释放空间；只有账本所有者可以提高上限。",
+    description:
+      "A collaborator (or a reader not known to be the owner): a write refused because the ledger would grow past the size limit its owner's plan sets; no purchase is offered. {size} is the size the change would leave and {limit} the limit, both written with units",
   },
   "common.errors.entryMaybeSaved": {
     message:

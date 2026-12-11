@@ -4,6 +4,7 @@ import { type UserTier } from "@/common/hooks/use-user-limits";
 import { planLabelKey } from "@/common/lib/subscription/tier-config";
 import { type TierQuota } from "@/common/hooks/use-all-tier-quotas";
 import { useFormatCount } from "@/common/hooks/use-format-count";
+import { useFormatLedgerSize } from "@/common/hooks/use-format-ledger-size";
 import { describeTierQuota } from "./tier-quota-summary";
 import { useMoneyFormat } from "./use-money-format";
 import type { PlanInterval } from "@/common/lib/subscription/plan-change";
@@ -42,13 +43,14 @@ export function CurrentPlanBanner({
   selfHost?: boolean;
 }) {
   const formatCount = useFormatCount();
+  const formatSize = useFormatLedgerSize();
   const formatMoney = useMoneyFormat();
   const isFree = tier === "FREE";
   const isEnterprise = tier === "ENTERPRISE";
   const tierName = t(planLabelKey(tier));
 
   const featureSummary = tierQuota
-    ? describeTierQuota(tierQuota, t, formatCount)
+    ? describeTierQuota(tierQuota, t, formatCount, formatSize)
     : isEnterprise
       ? t("userSettings.unlimited")
       : null;

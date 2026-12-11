@@ -21,6 +21,7 @@ import { describeTierQuota } from "./tier-quota-summary";
 import type { Translate } from "./plan-change-format";
 import { useBillingDateFormat, useMoneyFormat } from "./use-money-format";
 import { useFormatCount } from "@/common/hooks/use-format-count";
+import { useFormatLedgerSize } from "@/common/hooks/use-format-ledger-size";
 
 const REASONS: { value: CancellationReason; labelKey: string }[] = [
   {
@@ -84,6 +85,7 @@ export function CancelSheet({
   const formatDate = useBillingDateFormat();
   const formatMoney = useMoneyFormat();
   const formatCount = useFormatCount();
+  const formatSize = useFormatLedgerSize();
   const reasonName = useId();
   const [reason, setReason] = useState<CancellationReason | null>(null);
 
@@ -127,7 +129,7 @@ export function CancelSheet({
               plan: planName,
               date: endsAt ? formatDate(endsAt) : "",
               limits: freeQuota
-                ? describeTierQuota(freeQuota, t, formatCount)
+                ? describeTierQuota(freeQuota, t, formatCount, formatSize)
                 : "",
             })}
           </DialogDescription>

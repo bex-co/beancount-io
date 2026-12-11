@@ -11,6 +11,8 @@ export type TierQuota = {
   maxCollaboratorsPerLedger: number;
   // -1 = unlimited (paid tiers); a finite value caps directives (FREE = 1000)
   maxDirectives: number;
+  // Each ledger's size limit in KB (1 MB = 1024 KB); -1 = unlimited (Enterprise)
+  maxRepoSizeKb: number;
 };
 
 export function useAllTierQuotas() {

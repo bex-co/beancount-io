@@ -760,6 +760,15 @@ const faUserSettings: Record<string, TranslationEntry> = {
     message: "{count} دستورالعمل",
     description: "Directive allowance for a subscription tier",
   },
+  "userSettings.ledgerSizePerLedger": {
+    message: "حداکثر {size} برای هر دفتر",
+    description:
+      "Size limit of each ledger on a subscription tier, files and attached documents included. {size} is written with its unit, such as '100 MB' or '1 GB'",
+  },
+  "userSettings.unlimitedLedgerSize": {
+    message: "حجم دفتر نامحدود",
+    description: "A subscription tier with no size limit on its ledgers",
+  },
   "userSettings.unlimitedCollaborators": {
     message: "همکاران نامحدود",
     description: "Unlimited collaborator allowance",
@@ -1062,6 +1071,11 @@ const faUserSettings: Record<string, TranslationEntry> = {
   "userSettings.planChangeLimitDirectives": {
     message: "دستورالعمل‌ها",
     description: "Row label: entries (Beancount directives) allowed in total",
+  },
+  "userSettings.planChangeLimitLedgerSize": {
+    message: "حجم دفتر",
+    description:
+      "Row label: the size each ledger may reach, files and attached documents included",
   },
   "userSettings.scheduledHeading": {
     message: "زمان‌بندی‌شده",

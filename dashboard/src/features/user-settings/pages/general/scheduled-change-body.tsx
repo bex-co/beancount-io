@@ -15,12 +15,15 @@ import {
 } from "./plan-change-format";
 import { useBillingDateFormat, useMoneyFormat } from "./use-money-format";
 import { useFormatCount } from "@/common/hooks/use-format-count";
+import { KB } from "@/common/lib/format/format-ledger-size";
+import { useFormatLedgerSize } from "@/common/hooks/use-format-ledger-size";
 
 const LIMIT_LABEL_KEYS: Record<string, string> = {
   maxLedgers: "userSettings.ledgers",
   maxCollaboratorsPerLedger: "userSettings.planChangeLimitCollaborators",
   aiCfoTokensMax: "userSettings.planChangeLimitAiTokens",
   maxDirectives: "userSettings.planChangeLimitDirectives",
+  maxRepoSizeKb: "userSettings.planChangeLimitLedgerSize",
 };
 
 const WARNING_TEXT = "text-amber-700 dark:text-amber-400";
@@ -111,6 +114,7 @@ export function ScheduledChangeBody({
   const formatMoney = useMoneyFormat();
   const formatDate = useBillingDateFormat();
   const formatCount = useFormatCount();
+  const formatSize = useFormatLedgerSize();
   const radioName = useId();
 
   const date = planChange.effectiveAt ? formatDate(planChange.effectiveAt) : "";
@@ -119,8 +123,13 @@ export function ScheduledChangeBody({
   const rows = planChange.limitChanges.filter(
     (change) => change.from !== change.to && LIMIT_LABEL_KEYS[change.limit],
   );
-  const limitValue = (value: number) =>
-    value === -1 ? t("userSettings.unlimited") : formatCount(value);
+  // The size limit is in KB (`maxRepoSizeKb`) and reads as "1 GB".
+  const limitValue = (limit: string, value: number) =>
+    value === -1
+      ? t("userSettings.unlimited")
+      : limit === "maxRepoSizeKb"
+        ? formatSize(value * KB)
+        : formatCount(value);
   const ledgers = rows.find((row) => row.limit === "maxLedgers");
   const overLedgers =
     !!ledgers &&
@@ -165,7 +174,8 @@ export function ScheduledChangeBody({
                 >
                   <div>{t(LIMIT_LABEL_KEYS[row.limit])}</div>
                   <div className="flex items-center gap-2 tabular-nums">
-                    {limitValue(row.from)} → {limitValue(row.to)}
+                    {limitValue(row.limit, row.from)} →{" "}
+                    {limitValue(row.limit, row.to)}
                     {row === ledgers && ledgersUsed !== null && (
                       <div
                         className={

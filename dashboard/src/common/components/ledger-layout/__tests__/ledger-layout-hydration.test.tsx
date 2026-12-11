@@ -28,6 +28,10 @@ vi.mock("@/common/components/billing/failed-renewal-banner", () => ({
 vi.mock("@/common/components/billing/billing-status-banner", () => ({
   BillingStatusBanner: () => null,
 }));
+vi.mock("../limit-refusal-reader-provider", () => ({
+  LimitRefusalReaderProvider: ({ children }: { children: React.ReactNode }) =>
+    children,
+}));
 vi.mock("@apollo/client/react", () => ({
   useQuery: (
     _query: unknown,

@@ -1,0 +1,8 @@
+# The open ledger's size against its owner's size limit (w7/m10), for the
+# sidebar's usage card. Each field is null when the server cannot tell now.
+query GetLedgerSize($ledgerId: String!) {
+  getLedgerSize(ledgerId: $ledgerId) {
+    bytes
+    maxRepoSizeKb
+  }
+}

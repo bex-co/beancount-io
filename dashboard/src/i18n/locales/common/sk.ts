@@ -475,14 +475,41 @@ const skCommon: Record<string, TranslationEntry> = {
     message: "Upgradujte v aplikácii pre Android",
     description: "Where a Google Play subscriber upgrades",
   },
-  "common.ownerDirectiveLimit": {
-    message:
-      "Táto kniha dosiahla limit vlastníka pre počet záznamov ({max}). Zvýšiť ho môže iba vlastník.",
-    description: "A collaborator at the ledger owner's entry limit",
-  },
   "common.ownerCanRaiseLimit": {
     message: "Tento limit môže zvýšiť iba vlastník tejto knihy.",
     description: "A collaborator at a limit only the ledger owner can raise",
+  },
+  "common.ledgerSize": {
+    message: "Veľkosť knihy",
+    description:
+      "Label in the sidebar usage card: the space the open ledger's files take, attached documents included",
+  },
+  "common.ledgerSizeUsage": {
+    message: "{used} z {limit}",
+    description:
+      "The open ledger's size against the limit its owner's plan sets, in the sidebar usage card, e.g. '12.3 MB of 100 MB'. {used} and {limit} are sizes already written with their units",
+  },
+  "common.ledgerSizeLimitApproaching": {
+    message: "Blížite sa k limitu veľkosti tejto knihy",
+    description:
+      "The ledger owner, in the sidebar usage card, when the ledger's size is between 90% and 100% of the plan's size limit",
+  },
+  "common.ledgerSizeLimitReached": {
+    message:
+      "Táto kniha dosiahla limit veľkosti. Odstránením súborov alebo záznamov uvoľníte miesto.",
+    description:
+      "The ledger owner, in the sidebar usage card, when the ledger's size has reached the plan's size limit",
+  },
+  "common.upgradeForSpace": {
+    message: "Získať viac miesta",
+    description:
+      "Short button in the sidebar usage card that opens Billing on the next plan, whose ledgers may be larger",
+  },
+  "common.ownerLedgerSizeLimit": {
+    message:
+      "Táto kniha sa blíži k limitu veľkosti vlastníka ({limit}). Odstránením súborov alebo záznamov uvoľníte miesto; zvýšiť limit môže iba vlastník.",
+    description:
+      "A collaborator, in the sidebar usage card, when the ledger is at 90% or more of the size limit its owner's plan sets. {limit} is a size such as '100 MB'",
   },
   "common.upgradeToUnlock": {
     message: "Upgradovať pre odomknutie",
@@ -1102,6 +1129,30 @@ const skCommon: Record<string, TranslationEntry> = {
   "common.errors.limitReached": {
     message: "Dosiahli ste limit, ktorý sa upgradom nezmení.",
     description: "A limit no plan sets (RESOURCE_LIMIT_REACHED with no owner)",
+  },
+  "common.errors.ledgerSizeLimitReached": {
+    message:
+      "Táto zmena by prekročila limit veľkosti knihy. Odstránením súborov alebo záznamov uvoľníte miesto a zvýšiť limit môže iba plán vlastníka knihy.",
+    description:
+      "A write refused because the ledger would grow past the size limit its owner's plan sets (RESOURCE_LIMIT_REACHED, resource ledgerSizeKb), where the sizes are not known",
+  },
+  "common.errors.ledgerSizeOwnerUpgrade": {
+    message:
+      "Táto zmena by zväčšila knihu na {size}, nad jej limit veľkosti {limit}. Odstráňte súbory alebo záznamy a uvoľnite miesto, alebo prejdite na vyšší plán a zvýšte limit.",
+    description:
+      "The ledger's owner, where billing is shown: a write refused because the ledger would grow past its plan's size limit. {size} is the size the change would leave and {limit} the limit, both written with units, such as '100.4 MB' and '100 MB'",
+  },
+  "common.errors.ledgerSizeOwner": {
+    message:
+      "Táto zmena by zväčšila knihu na {size}, nad jej limit veľkosti {limit}. Odstráňte súbory alebo záznamy a uvoľnite miesto.",
+    description:
+      "The ledger's owner, where billing is hidden (inside the mobile app): a write refused because the ledger would grow past its plan's size limit. {size} is the size the change would leave and {limit} the limit, both written with units",
+  },
+  "common.errors.ledgerSizeOwnerPlan": {
+    message:
+      "Táto zmena by zväčšila knihu na {size}, nad jej limit veľkosti {limit}. Odstránením súborov alebo záznamov uvoľníte miesto; zvýšiť limit môže iba vlastník knihy.",
+    description:
+      "A collaborator (or a reader not known to be the owner): a write refused because the ledger would grow past the size limit its owner's plan sets; no purchase is offered. {size} is the size the change would leave and {limit} the limit, both written with units",
   },
   "common.errors.entryMaybeSaved": {
     message:

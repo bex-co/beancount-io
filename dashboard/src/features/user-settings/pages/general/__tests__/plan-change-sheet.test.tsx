@@ -754,6 +754,7 @@ describe("PlanChangeSheet", () => {
           { limit: "maxCollaboratorsPerLedger", from: 10, to: 5 },
           { limit: "aiCfoTokensMax", from: 2_000_000, to: 500_000 },
           { limit: "maxDirectives", from: -1, to: -1 },
+          { limit: "maxRepoSizeKb", from: 5_242_880, to: 1_048_576 },
         ],
         ...overrides,
       });
@@ -787,6 +788,11 @@ describe("PlanChangeSheet", () => {
       expect(body.getByText("20 → 5")).toBeInTheDocument();
       expect(body.getByText("10 → 5")).toBeInTheDocument();
       expect(body.getByText("2,000,000 → 500,000")).toBeInTheDocument();
+      // The size limit reads in the units the plans state it in.
+      expect(
+        body.getByText("userSettings.planChangeLimitLedgerSize"),
+      ).toBeInTheDocument();
+      expect(body.getByText("5 GB → 1 GB")).toBeInTheDocument();
       expect(
         body.getByText("userSettings.featureAutomationIntegrations"),
       ).toBeInTheDocument();

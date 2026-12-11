@@ -735,6 +735,15 @@ const zhUserSettings: Record<string, TranslationEntry> = {
     message: "{count} 指令",
     description: "Directive allowance for a subscription tier",
   },
+  "userSettings.ledgerSizePerLedger": {
+    message: "每个账本最多 {size}",
+    description:
+      "Size limit of each ledger on a subscription tier, files and attached documents included. {size} is written with its unit, such as '100 MB' or '1 GB'",
+  },
+  "userSettings.unlimitedLedgerSize": {
+    message: "账本大小不限",
+    description: "A subscription tier with no size limit on its ledgers",
+  },
   "userSettings.unlimitedCollaborators": {
     message: "协作者人数不限",
     description: "Unlimited collaborator allowance",
@@ -1023,6 +1032,11 @@ const zhUserSettings: Record<string, TranslationEntry> = {
   "userSettings.planChangeLimitDirectives": {
     message: "指令",
     description: "Row label: entries (Beancount directives) allowed in total",
+  },
+  "userSettings.planChangeLimitLedgerSize": {
+    message: "账本大小",
+    description:
+      "Row label: the size each ledger may reach, files and attached documents included",
   },
   "userSettings.scheduledHeading": {
     message: "已安排",

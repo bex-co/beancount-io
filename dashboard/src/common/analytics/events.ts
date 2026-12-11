@@ -61,6 +61,7 @@ export const UPGRADE_SURFACES = [
   "ledgers_limit",
   "collaborators_limit",
   "directive_usage",
+  "ledger_size",
   "personal_access_tokens",
 ] as const;
 export type UpgradeSurface = (typeof UPGRADE_SURFACES)[number];

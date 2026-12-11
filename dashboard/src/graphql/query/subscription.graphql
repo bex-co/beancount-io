@@ -96,6 +96,7 @@ query GetAllTierQuotas {
     maxLedgers
     maxCollaboratorsPerLedger
     maxDirectives
+    maxRepoSizeKb
   }
 }
 

@@ -458,14 +458,41 @@ const esCommon: Record<string, TranslationEntry> = {
     message: "Actualiza en la app de Android",
     description: "Where a Google Play subscriber upgrades",
   },
-  "common.ownerDirectiveLimit": {
-    message:
-      "Este libro ha alcanzado el límite de asientos de su propietario ({max}). Solo el propietario puede aumentarlo.",
-    description: "A collaborator at the ledger owner's entry limit",
-  },
   "common.ownerCanRaiseLimit": {
     message: "Solo el propietario de este libro puede aumentar este límite.",
     description: "A collaborator at a limit only the ledger owner can raise",
+  },
+  "common.ledgerSize": {
+    message: "Tamaño del libro",
+    description:
+      "Label in the sidebar usage card: the space the open ledger's files take, attached documents included",
+  },
+  "common.ledgerSizeUsage": {
+    message: "{used} de {limit}",
+    description:
+      "The open ledger's size against the limit its owner's plan sets, in the sidebar usage card, e.g. '12.3 MB of 100 MB'. {used} and {limit} are sizes already written with their units",
+  },
+  "common.ledgerSizeLimitApproaching": {
+    message: "Te estás acercando al límite de tamaño de este libro",
+    description:
+      "The ledger owner, in the sidebar usage card, when the ledger's size is between 90% and 100% of the plan's size limit",
+  },
+  "common.ledgerSizeLimitReached": {
+    message:
+      "Este libro ha alcanzado su límite de tamaño. Eliminar archivos o asientos libera espacio.",
+    description:
+      "The ledger owner, in the sidebar usage card, when the ledger's size has reached the plan's size limit",
+  },
+  "common.upgradeForSpace": {
+    message: "Conseguir más espacio",
+    description:
+      "Short button in the sidebar usage card that opens Billing on the next plan, whose ledgers may be larger",
+  },
+  "common.ownerLedgerSizeLimit": {
+    message:
+      "Este libro está cerca del límite de tamaño de su propietario ({limit}). Eliminar archivos o asientos libera espacio; solo el propietario puede aumentar el límite.",
+    description:
+      "A collaborator, in the sidebar usage card, when the ledger is at 90% or more of the size limit its owner's plan sets. {limit} is a size such as '100 MB'",
   },
   "common.upgradeToUnlock": {
     message: "Actualizar para desbloquear",
@@ -1088,6 +1115,30 @@ const esCommon: Record<string, TranslationEntry> = {
   "common.errors.limitReached": {
     message: "Has alcanzado un límite que no cambia al actualizar el plan.",
     description: "A limit no plan sets (RESOURCE_LIMIT_REACHED with no owner)",
+  },
+  "common.errors.ledgerSizeLimitReached": {
+    message:
+      "Este cambio haría que el libro superara su límite de tamaño. Eliminar archivos o asientos libera espacio, y solo el plan del propietario del libro puede aumentar el límite.",
+    description:
+      "A write refused because the ledger would grow past the size limit its owner's plan sets (RESOURCE_LIMIT_REACHED, resource ledgerSizeKb), where the sizes are not known",
+  },
+  "common.errors.ledgerSizeOwnerUpgrade": {
+    message:
+      "Este cambio llevaría el libro a {size}, por encima de su límite de tamaño de {limit}. Elimina archivos o asientos para liberar espacio, o mejora tu plan para aumentar el límite.",
+    description:
+      "The ledger's owner, where billing is shown: a write refused because the ledger would grow past its plan's size limit. {size} is the size the change would leave and {limit} the limit, both written with units, such as '100.4 MB' and '100 MB'",
+  },
+  "common.errors.ledgerSizeOwner": {
+    message:
+      "Este cambio llevaría el libro a {size}, por encima de su límite de tamaño de {limit}. Elimina archivos o asientos para liberar espacio.",
+    description:
+      "The ledger's owner, where billing is hidden (inside the mobile app): a write refused because the ledger would grow past its plan's size limit. {size} is the size the change would leave and {limit} the limit, both written with units",
+  },
+  "common.errors.ledgerSizeOwnerPlan": {
+    message:
+      "Este cambio llevaría el libro a {size}, por encima de su límite de tamaño de {limit}. Eliminar archivos o asientos libera espacio; solo el propietario del libro puede aumentar el límite.",
+    description:
+      "A collaborator (or a reader not known to be the owner): a write refused because the ledger would grow past the size limit its owner's plan sets; no purchase is offered. {size} is the size the change would leave and {limit} the limit, both written with units",
   },
   "common.errors.entryMaybeSaved": {
     message:

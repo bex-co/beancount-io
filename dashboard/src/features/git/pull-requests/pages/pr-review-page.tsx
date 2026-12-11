@@ -2,7 +2,10 @@ import { useParams } from "@tanstack/react-router";
 import { useQuery, useMutation } from "@apollo/client/react";
 import { useLedgerWriteRefresh } from "@/common/hooks/use-apollo-cache";
 import { useTranslations } from "@/common/hooks/use-translations";
-import { getErrorMessageKey } from "@/common/lib/errors/error-message";
+import {
+  getErrorMessageKey,
+  useErrorMessage,
+} from "@/common/lib/errors/error-message";
 import { Alert, AlertDescription } from "@/common/components/ui/alert";
 import { Skeleton } from "@/common/components/ui/skeleton";
 import { PRMetadata } from "../components/pr-metadata";
@@ -22,6 +25,7 @@ export default function PRReviewPage() {
     from: "/ledger/$ledgerOwner/$ledgerName/pull/$prNumber",
   });
   const { t } = useTranslations();
+  const formatError = useErrorMessage();
 
   const prNumberInt = parseInt(prNumber, 10);
 
@@ -61,8 +65,9 @@ export default function PRReviewPage() {
       }
     } catch (error) {
       // A refusal the app has words for (a plan limit, missing permission, an
-      // outage) is named; anything else keeps the action's own failure text.
-      toast.error(t(getErrorMessageKey(error, "pullRequests.approveError")));
+      // outage) is named, a size refusal with the sizes the merge would
+      // leave; anything else keeps the action's own failure text.
+      toast.error(formatError(error, "pullRequests.approveError"));
     }
   };
 

@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { renderHook } from "@testing-library/react";
+import { createElement, type ReactNode } from "react";
 import { CombinedGraphQLErrors, ServerError } from "@apollo/client/errors";
 import {
   getErrorMessageKey,
@@ -12,6 +13,10 @@ import {
   useErrorMessage,
   getInvalidTokenRefusal,
 } from "../error-message";
+import {
+  LimitRefusalReaderContext,
+  type LimitRefusalReader,
+} from "../limit-refusal-reader";
 
 function graphQLError(code?: string): CombinedGraphQLErrors {
   return new CombinedGraphQLErrors({
@@ -528,6 +533,111 @@ describe("getInvalidTokenRefusal", () => {
       ),
     ).toBe(
       `“${nines}” isn't an amount the ledger can read. Write it as a number of at most 28 digits.`,
+    );
+  });
+});
+
+/**
+ * The ledger service refuses a write that would grow the ledger past its
+ * owner's size limit (w7/m10). The refusal names the size the change would
+ * leave and the limit in KB; the words say both, that deleting frees space,
+ * and offer a higher plan only to the owner where billing shows.
+ */
+describe("a ledger size refusal", () => {
+  const sizeRefusal = (extensions: Record<string, unknown> = {}) =>
+    new CombinedGraphQLErrors({
+      errors: [
+        {
+          message:
+            "This change would bring the ledger to 100 MB (it is 99.9 MB now), over its 100 MB size limit.",
+          extensions: {
+            code: "RESOURCE_LIMIT_REACHED",
+            resource: "ledgerSizeKb",
+            // 100.04 MB over a 100 MB limit.
+            limit: 102_400,
+            current: 102_441,
+            limitOwner: "LEDGER_OWNER",
+            ...extensions,
+          },
+        },
+      ],
+    });
+
+  const formatAs = (reader?: LimitRefusalReader) =>
+    renderHook(() => useErrorMessage(), {
+      wrapper: reader
+        ? ({ children }: { children: ReactNode }) =>
+            createElement(
+              LimitRefusalReaderContext,
+              { value: reader },
+              children,
+            )
+        : undefined,
+    }).result.current;
+
+  it("is not read as the entry limit, even without its sizes", () => {
+    expect(getErrorMessageKey(sizeRefusal())).toBe(
+      "common.errors.ledgerSizeLimitReached",
+    );
+    expect(
+      formatAs("owner")(sizeRefusal({ limit: undefined, current: undefined })),
+    ).toBe(
+      "This change would take the ledger over its size limit. Deleting files or entries frees space, and only the ledger owner's plan can raise the limit.",
+    );
+  });
+
+  it("offers the owner a higher plan where billing shows", () => {
+    expect(formatAs("owner")(sizeRefusal())).toBe(
+      "This change would bring the ledger to 100.1 MB, over its 100 MB size limit. Delete files or entries to free space, or upgrade your plan to raise the limit.",
+    );
+  });
+
+  it("offers the owner no plan where billing is hidden", () => {
+    const message = formatAs("ownerWithoutBilling")(sizeRefusal());
+    expect(message).toBe(
+      "This change would bring the ledger to 100.1 MB, over its 100 MB size limit. Delete files or entries to free space.",
+    );
+    expect(message).not.toMatch(/upgrade|plan/i);
+  });
+
+  it("tells a collaborator only the owner can raise it, with nothing to buy", () => {
+    const message = formatAs("other")(sizeRefusal());
+    expect(message).toBe(
+      "This change would bring the ledger to 100.1 MB, over its 100 MB size limit. Deleting files or entries frees space; only the ledger owner can raise the limit.",
+    );
+    expect(message).not.toMatch(/upgrade/i);
+  });
+
+  it("reads outside a ledger as true for anyone", () => {
+    expect(formatAs()(sizeRefusal())).toBe(formatAs("other")(sizeRefusal()));
+  });
+
+  it("names a paid plan's limit in GB", () => {
+    expect(
+      formatAs("owner")(sizeRefusal({ limit: 1_048_576, current: 1_153_433 })),
+    ).toMatch(
+      /^This change would bring the ledger to 1\.1 GB, over its 1 GB size limit\./,
+    );
+  });
+
+  it("leaves the entry limit's words to the entry limit", () => {
+    const entries = new CombinedGraphQLErrors({
+      errors: [
+        {
+          message: "Directive limit reached.",
+          extensions: {
+            code: "RESOURCE_LIMIT_REACHED",
+            resource: "directives",
+            limit: 1000,
+            current: 1001,
+            limitOwner: "LEDGER_OWNER",
+          },
+        },
+      ],
+    });
+    expect(getErrorMessageKey(entries)).toBe("common.errors.ownerLimitReached");
+    expect(formatAs("owner")(entries)).toBe(
+      "This ledger has reached the limit of its owner's plan. The owner can raise it.",
     );
   });
 });

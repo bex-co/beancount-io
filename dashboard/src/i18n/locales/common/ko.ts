@@ -423,14 +423,41 @@ const koCommon: Record<string, TranslationEntry> = {
     message: "Android 앱에서 업그레이드",
     description: "Where a Google Play subscriber upgrades",
   },
-  "common.ownerDirectiveLimit": {
-    message:
-      "이 원장이 소유자의 한도인 {max}개 항목에 도달했습니다. 소유자만 한도를 늘릴 수 있습니다.",
-    description: "A collaborator at the ledger owner's entry limit",
-  },
   "common.ownerCanRaiseLimit": {
     message: "이 원장의 소유자만 이 한도를 늘릴 수 있습니다.",
     description: "A collaborator at a limit only the ledger owner can raise",
+  },
+  "common.ledgerSize": {
+    message: "원장 크기",
+    description:
+      "Label in the sidebar usage card: the space the open ledger's files take, attached documents included",
+  },
+  "common.ledgerSizeUsage": {
+    message: "{limit} 중 {used}",
+    description:
+      "The open ledger's size against the limit its owner's plan sets, in the sidebar usage card, e.g. '12.3 MB of 100 MB'. {used} and {limit} are sizes already written with their units",
+  },
+  "common.ledgerSizeLimitApproaching": {
+    message: "이 원장의 크기 한도에 가까워지고 있습니다",
+    description:
+      "The ledger owner, in the sidebar usage card, when the ledger's size is between 90% and 100% of the plan's size limit",
+  },
+  "common.ledgerSizeLimitReached": {
+    message:
+      "이 원장이 크기 한도에 도달했습니다. 파일이나 항목을 삭제하면 공간이 확보됩니다.",
+    description:
+      "The ledger owner, in the sidebar usage card, when the ledger's size has reached the plan's size limit",
+  },
+  "common.upgradeForSpace": {
+    message: "업그레이드하여 공간 늘리기",
+    description:
+      "Short button in the sidebar usage card that opens Billing on the next plan, whose ledgers may be larger",
+  },
+  "common.ownerLedgerSizeLimit": {
+    message:
+      "이 원장이 소유자의 크기 한도({limit})에 가까워졌습니다. 파일이나 항목을 삭제하면 공간이 확보됩니다. 소유자만 한도를 늘릴 수 있습니다.",
+    description:
+      "A collaborator, in the sidebar usage card, when the ledger is at 90% or more of the size limit its owner's plan sets. {limit} is a size such as '100 MB'",
   },
   "common.upgradeToUnlock": {
     message: "업그레이드하여 잠금 해제",
@@ -1049,6 +1076,30 @@ const koCommon: Record<string, TranslationEntry> = {
   "common.errors.limitReached": {
     message: "업그레이드해도 바뀌지 않는 한도에 도달했습니다.",
     description: "A limit no plan sets (RESOURCE_LIMIT_REACHED with no owner)",
+  },
+  "common.errors.ledgerSizeLimitReached": {
+    message:
+      "이 변경으로 원장이 크기 한도를 넘게 됩니다. 파일이나 항목을 삭제하면 공간이 확보되며, 원장 소유자의 플랜만 한도를 늘릴 수 있습니다.",
+    description:
+      "A write refused because the ledger would grow past the size limit its owner's plan sets (RESOURCE_LIMIT_REACHED, resource ledgerSizeKb), where the sizes are not known",
+  },
+  "common.errors.ledgerSizeOwnerUpgrade": {
+    message:
+      "이 변경으로 원장 크기가 {size}에 이르러 크기 한도({limit})를 넘게 됩니다. 파일이나 항목을 삭제해 공간을 확보하거나, 플랜을 업그레이드해 한도를 늘리세요.",
+    description:
+      "The ledger's owner, where billing is shown: a write refused because the ledger would grow past its plan's size limit. {size} is the size the change would leave and {limit} the limit, both written with units, such as '100.4 MB' and '100 MB'",
+  },
+  "common.errors.ledgerSizeOwner": {
+    message:
+      "이 변경으로 원장 크기가 {size}에 이르러 크기 한도({limit})를 넘게 됩니다. 파일이나 항목을 삭제해 공간을 확보하세요.",
+    description:
+      "The ledger's owner, where billing is hidden (inside the mobile app): a write refused because the ledger would grow past its plan's size limit. {size} is the size the change would leave and {limit} the limit, both written with units",
+  },
+  "common.errors.ledgerSizeOwnerPlan": {
+    message:
+      "이 변경으로 원장 크기가 {size}에 이르러 크기 한도({limit})를 넘게 됩니다. 파일이나 항목을 삭제하면 공간이 확보되며, 원장 소유자만 한도를 늘릴 수 있습니다.",
+    description:
+      "A collaborator (or a reader not known to be the owner): a write refused because the ledger would grow past the size limit its owner's plan sets; no purchase is offered. {size} is the size the change would leave and {limit} the limit, both written with units",
   },
   "common.errors.entryMaybeSaved": {
     message:

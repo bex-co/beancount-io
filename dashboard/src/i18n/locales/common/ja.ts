@@ -423,14 +423,41 @@ const jaCommon: Record<string, TranslationEntry> = {
     message: "Android アプリでアップグレード",
     description: "Where a Google Play subscriber upgrades",
   },
-  "common.ownerDirectiveLimit": {
-    message:
-      "この台帳は所有者の上限である {max} 件に達しました。上限を引き上げられるのは所有者のみです。",
-    description: "A collaborator at the ledger owner's entry limit",
-  },
   "common.ownerCanRaiseLimit": {
     message: "この上限を引き上げられるのは、この台帳の所有者のみです。",
     description: "A collaborator at a limit only the ledger owner can raise",
+  },
+  "common.ledgerSize": {
+    message: "台帳のサイズ",
+    description:
+      "Label in the sidebar usage card: the space the open ledger's files take, attached documents included",
+  },
+  "common.ledgerSizeUsage": {
+    message: "{limit} 中 {used}",
+    description:
+      "The open ledger's size against the limit its owner's plan sets, in the sidebar usage card, e.g. '12.3 MB of 100 MB'. {used} and {limit} are sizes already written with their units",
+  },
+  "common.ledgerSizeLimitApproaching": {
+    message: "この台帳のサイズ上限に近づいています",
+    description:
+      "The ledger owner, in the sidebar usage card, when the ledger's size is between 90% and 100% of the plan's size limit",
+  },
+  "common.ledgerSizeLimitReached": {
+    message:
+      "この台帳はサイズの上限に達しました。ファイルや記帳を削除すると空き容量が増えます。",
+    description:
+      "The ledger owner, in the sidebar usage card, when the ledger's size has reached the plan's size limit",
+  },
+  "common.upgradeForSpace": {
+    message: "アップグレードして容量を増やす",
+    description:
+      "Short button in the sidebar usage card that opens Billing on the next plan, whose ledgers may be larger",
+  },
+  "common.ownerLedgerSizeLimit": {
+    message:
+      "この台帳は所有者のサイズ上限（{limit}）に近づいています。ファイルや記帳を削除すると空き容量が増えます。上限を引き上げられるのは所有者のみです。",
+    description:
+      "A collaborator, in the sidebar usage card, when the ledger is at 90% or more of the size limit its owner's plan sets. {limit} is a size such as '100 MB'",
   },
   "common.upgradeToUnlock": {
     message: "アップグレードしてロック解除",
@@ -1051,6 +1078,30 @@ const jaCommon: Record<string, TranslationEntry> = {
   "common.errors.limitReached": {
     message: "アップグレードしても変わらない上限に達しました。",
     description: "A limit no plan sets (RESOURCE_LIMIT_REACHED with no owner)",
+  },
+  "common.errors.ledgerSizeLimitReached": {
+    message:
+      "この変更を行うと台帳がサイズの上限を超えます。ファイルや記帳を削除すると空き容量が増えます。上限を引き上げられるのは台帳所有者のプランのみです。",
+    description:
+      "A write refused because the ledger would grow past the size limit its owner's plan sets (RESOURCE_LIMIT_REACHED, resource ledgerSizeKb), where the sizes are not known",
+  },
+  "common.errors.ledgerSizeOwnerUpgrade": {
+    message:
+      "この変更を行うと台帳のサイズが {size} になり、上限の {limit} を超えます。ファイルや記帳を削除して空き容量を増やすか、プランをアップグレードして上限を引き上げてください。",
+    description:
+      "The ledger's owner, where billing is shown: a write refused because the ledger would grow past its plan's size limit. {size} is the size the change would leave and {limit} the limit, both written with units, such as '100.4 MB' and '100 MB'",
+  },
+  "common.errors.ledgerSizeOwner": {
+    message:
+      "この変更を行うと台帳のサイズが {size} になり、上限の {limit} を超えます。ファイルや記帳を削除して空き容量を増やしてください。",
+    description:
+      "The ledger's owner, where billing is hidden (inside the mobile app): a write refused because the ledger would grow past its plan's size limit. {size} is the size the change would leave and {limit} the limit, both written with units",
+  },
+  "common.errors.ledgerSizeOwnerPlan": {
+    message:
+      "この変更を行うと台帳のサイズが {size} になり、上限の {limit} を超えます。ファイルや記帳を削除すると空き容量が増えます。上限を引き上げられるのは台帳の所有者のみです。",
+    description:
+      "A collaborator (or a reader not known to be the owner): a write refused because the ledger would grow past the size limit its owner's plan sets; no purchase is offered. {size} is the size the change would leave and {limit} the limit, both written with units",
   },
   "common.errors.entryMaybeSaved": {
     message:

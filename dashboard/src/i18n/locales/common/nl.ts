@@ -442,14 +442,41 @@ const nlCommon: Record<string, TranslationEntry> = {
     message: "Upgrade in de Android-app",
     description: "Where a Google Play subscriber upgrades",
   },
-  "common.ownerDirectiveLimit": {
-    message:
-      "Dit grootboek heeft de boekingslimiet van de eigenaar bereikt ({max}). Alleen de eigenaar kan die verhogen.",
-    description: "A collaborator at the ledger owner's entry limit",
-  },
   "common.ownerCanRaiseLimit": {
     message: "Alleen de eigenaar van dit grootboek kan deze limiet verhogen.",
     description: "A collaborator at a limit only the ledger owner can raise",
+  },
+  "common.ledgerSize": {
+    message: "Grootboekgrootte",
+    description:
+      "Label in the sidebar usage card: the space the open ledger's files take, attached documents included",
+  },
+  "common.ledgerSizeUsage": {
+    message: "{used} van {limit}",
+    description:
+      "The open ledger's size against the limit its owner's plan sets, in the sidebar usage card, e.g. '12.3 MB of 100 MB'. {used} and {limit} are sizes already written with their units",
+  },
+  "common.ledgerSizeLimitApproaching": {
+    message: "Je nadert de groottelimiet van dit grootboek",
+    description:
+      "The ledger owner, in the sidebar usage card, when the ledger's size is between 90% and 100% of the plan's size limit",
+  },
+  "common.ledgerSizeLimitReached": {
+    message:
+      "Dit grootboek heeft zijn groottelimiet bereikt. Bestanden of boekingen verwijderen maakt ruimte vrij.",
+    description:
+      "The ledger owner, in the sidebar usage card, when the ledger's size has reached the plan's size limit",
+  },
+  "common.upgradeForSpace": {
+    message: "Upgraden voor meer ruimte",
+    description:
+      "Short button in the sidebar usage card that opens Billing on the next plan, whose ledgers may be larger",
+  },
+  "common.ownerLedgerSizeLimit": {
+    message:
+      "Dit grootboek zit dicht bij de groottelimiet van de eigenaar ({limit}). Bestanden of boekingen verwijderen maakt ruimte vrij; alleen de eigenaar kan de limiet verhogen.",
+    description:
+      "A collaborator, in the sidebar usage card, when the ledger is at 90% or more of the size limit its owner's plan sets. {limit} is a size such as '100 MB'",
   },
   "common.upgradeToUnlock": {
     message: "Upgrade om te ontgrendelen",
@@ -1071,6 +1098,30 @@ const nlCommon: Record<string, TranslationEntry> = {
   "common.errors.limitReached": {
     message: "Je hebt een limiet bereikt die niet verandert met een upgrade.",
     description: "A limit no plan sets (RESOURCE_LIMIT_REACHED with no owner)",
+  },
+  "common.errors.ledgerSizeLimitReached": {
+    message:
+      "Door deze wijziging zou het grootboek over zijn groottelimiet gaan. Bestanden of boekingen verwijderen maakt ruimte vrij, en alleen het abonnement van de eigenaar kan de limiet verhogen.",
+    description:
+      "A write refused because the ledger would grow past the size limit its owner's plan sets (RESOURCE_LIMIT_REACHED, resource ledgerSizeKb), where the sizes are not known",
+  },
+  "common.errors.ledgerSizeOwnerUpgrade": {
+    message:
+      "Door deze wijziging zou het grootboek {size} groot worden, boven de groottelimiet van {limit}. Verwijder bestanden of boekingen om ruimte vrij te maken, of upgrade je abonnement om de limiet te verhogen.",
+    description:
+      "The ledger's owner, where billing is shown: a write refused because the ledger would grow past its plan's size limit. {size} is the size the change would leave and {limit} the limit, both written with units, such as '100.4 MB' and '100 MB'",
+  },
+  "common.errors.ledgerSizeOwner": {
+    message:
+      "Door deze wijziging zou het grootboek {size} groot worden, boven de groottelimiet van {limit}. Verwijder bestanden of boekingen om ruimte vrij te maken.",
+    description:
+      "The ledger's owner, where billing is hidden (inside the mobile app): a write refused because the ledger would grow past its plan's size limit. {size} is the size the change would leave and {limit} the limit, both written with units",
+  },
+  "common.errors.ledgerSizeOwnerPlan": {
+    message:
+      "Door deze wijziging zou het grootboek {size} groot worden, boven de groottelimiet van {limit}. Bestanden of boekingen verwijderen maakt ruimte vrij; alleen de eigenaar van het grootboek kan de limiet verhogen.",
+    description:
+      "A collaborator (or a reader not known to be the owner): a write refused because the ledger would grow past the size limit its owner's plan sets; no purchase is offered. {size} is the size the change would leave and {limit} the limit, both written with units",
   },
   "common.errors.entryMaybeSaved": {
     message:

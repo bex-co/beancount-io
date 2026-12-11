@@ -56,6 +56,7 @@ import {
 } from "./stripe-config";
 import { useBillingDateFormat, useMoneyFormat } from "./use-money-format";
 import { useFormatCount } from "@/common/hooks/use-format-count";
+import { useFormatLedgerSize } from "@/common/hooks/use-format-ledger-size";
 import { approveBankPayment } from "./bank-approval";
 import {
   nextChargeLine,
@@ -71,6 +72,7 @@ import {
 import {
   aiTokensLine,
   collaboratorsLine,
+  ledgerSizeLine,
   ledgersLine,
 } from "./tier-quota-summary";
 
@@ -158,6 +160,7 @@ export function PlanChangeSheet({
   const formatMoney = useMoneyFormat();
   const formatDate = useBillingDateFormat();
   const formatCount = useFormatCount();
+  const formatSize = useFormatLedgerSize();
 
   const targetPriceId = target
     ? cyclePrice(target.tier, target.cycle).priceId
@@ -365,6 +368,7 @@ export function PlanChangeSheet({
         quotaByUserTier[targetInfo.userTier],
         t,
         formatCount,
+        formatSize,
       ).concat(
         featuresGained(currentTier, targetInfo.userTier).map((key) => t(key)),
       )
@@ -571,6 +575,7 @@ function gainedLines(
   to: TierQuota | undefined,
   t: Translate,
   formatCount: (value: number) => string,
+  formatSize: (bytes: number) => string,
 ): string[] {
   if (!to) return [];
   const grows = (before: number | undefined, after: number) =>
@@ -581,6 +586,9 @@ function gainedLines(
   }
   if (grows(from?.maxCollaboratorsPerLedger, to.maxCollaboratorsPerLedger)) {
     lines.push(collaboratorsLine(to.maxCollaboratorsPerLedger, t, formatCount));
+  }
+  if (grows(from?.maxRepoSizeKb, to.maxRepoSizeKb)) {
+    lines.push(ledgerSizeLine(to.maxRepoSizeKb, t, formatSize));
   }
   if (grows(from?.aiCfoTokensMax, to.aiCfoTokensMax)) {
     lines.push(aiTokensLine(to.aiCfoTokensMax, t, formatCount));

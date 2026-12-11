@@ -458,14 +458,41 @@ const caCommon: Record<string, TranslationEntry> = {
     message: "Actualitza a l’app d’Android",
     description: "Where a Google Play subscriber upgrades",
   },
-  "common.ownerDirectiveLimit": {
-    message:
-      "Aquest llibre ha assolit el límit d’assentaments del propietari ({max}). Només el propietari el pot augmentar.",
-    description: "A collaborator at the ledger owner's entry limit",
-  },
   "common.ownerCanRaiseLimit": {
     message: "Només el propietari d’aquest llibre pot augmentar aquest límit.",
     description: "A collaborator at a limit only the ledger owner can raise",
+  },
+  "common.ledgerSize": {
+    message: "Mida del llibre",
+    description:
+      "Label in the sidebar usage card: the space the open ledger's files take, attached documents included",
+  },
+  "common.ledgerSizeUsage": {
+    message: "{used} de {limit}",
+    description:
+      "The open ledger's size against the limit its owner's plan sets, in the sidebar usage card, e.g. '12.3 MB of 100 MB'. {used} and {limit} are sizes already written with their units",
+  },
+  "common.ledgerSizeLimitApproaching": {
+    message: "Us esteu acostant al límit de mida d’aquest llibre",
+    description:
+      "The ledger owner, in the sidebar usage card, when the ledger's size is between 90% and 100% of the plan's size limit",
+  },
+  "common.ledgerSizeLimitReached": {
+    message:
+      "Aquest llibre ha assolit el límit de mida. Eliminar fitxers o assentaments allibera espai.",
+    description:
+      "The ledger owner, in the sidebar usage card, when the ledger's size has reached the plan's size limit",
+  },
+  "common.upgradeForSpace": {
+    message: "Obtén més espai",
+    description:
+      "Short button in the sidebar usage card that opens Billing on the next plan, whose ledgers may be larger",
+  },
+  "common.ownerLedgerSizeLimit": {
+    message:
+      "Aquest llibre és a prop del límit de mida del propietari ({limit}). Eliminar fitxers o assentaments allibera espai; només el propietari pot augmentar el límit.",
+    description:
+      "A collaborator, in the sidebar usage card, when the ledger is at 90% or more of the size limit its owner's plan sets. {limit} is a size such as '100 MB'",
   },
   "common.upgradeToUnlock": {
     message: "Actualitza per desbloquejar",
@@ -1089,6 +1116,30 @@ const caCommon: Record<string, TranslationEntry> = {
   "common.errors.limitReached": {
     message: "Heu assolit un límit que no canvia en actualitzar el pla.",
     description: "A limit no plan sets (RESOURCE_LIMIT_REACHED with no owner)",
+  },
+  "common.errors.ledgerSizeLimitReached": {
+    message:
+      "Aquest canvi faria que el llibre superés el límit de mida. Eliminar fitxers o assentaments allibera espai, i només el pla del propietari del llibre pot augmentar el límit.",
+    description:
+      "A write refused because the ledger would grow past the size limit its owner's plan sets (RESOURCE_LIMIT_REACHED, resource ledgerSizeKb), where the sizes are not known",
+  },
+  "common.errors.ledgerSizeOwnerUpgrade": {
+    message:
+      "Aquest canvi portaria el llibre a {size}, per sobre del límit de mida de {limit}. Elimineu fitxers o assentaments per alliberar espai, o milloreu el pla per augmentar el límit.",
+    description:
+      "The ledger's owner, where billing is shown: a write refused because the ledger would grow past its plan's size limit. {size} is the size the change would leave and {limit} the limit, both written with units, such as '100.4 MB' and '100 MB'",
+  },
+  "common.errors.ledgerSizeOwner": {
+    message:
+      "Aquest canvi portaria el llibre a {size}, per sobre del límit de mida de {limit}. Elimineu fitxers o assentaments per alliberar espai.",
+    description:
+      "The ledger's owner, where billing is hidden (inside the mobile app): a write refused because the ledger would grow past its plan's size limit. {size} is the size the change would leave and {limit} the limit, both written with units",
+  },
+  "common.errors.ledgerSizeOwnerPlan": {
+    message:
+      "Aquest canvi portaria el llibre a {size}, per sobre del límit de mida de {limit}. Eliminar fitxers o assentaments allibera espai; només el propietari del llibre pot augmentar el límit.",
+    description:
+      "A collaborator (or a reader not known to be the owner): a write refused because the ledger would grow past the size limit its owner's plan sets; no purchase is offered. {size} is the size the change would leave and {limit} the limit, both written with units",
   },
   "common.errors.entryMaybeSaved": {
     message:

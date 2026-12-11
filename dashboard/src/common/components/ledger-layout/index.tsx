@@ -27,6 +27,7 @@ import { LedgerLayoutBackgroundQueries } from "./ledger-layout-background-querie
 import { LedgerProvider } from "@/common/providers/ledger-provider";
 import { LedgerPrintAppearance } from "@/common/providers/theme-provider/ledger-print-appearance";
 import { LedgerSidebar } from "./ledger-sidebar";
+import { LimitRefusalReaderProvider } from "./limit-refusal-reader-provider";
 import { cn } from "@/common/lib/utils/utils.ts";
 import { LayoutHeader } from "./layout-header";
 import { isReactNative } from "@/common/providers/react-native-bridge-provider/react-native-bridge";
@@ -168,71 +169,73 @@ export function LedgerLayout() {
       ledgerOwner={ledgerOwner}
     >
       <LedgerSearchParamsProvider>
-        <LedgerLayoutBackgroundQueries ledgerId={ledgerId} />
-        <SidebarProvider data-ledger-layout="" railOnly={isFilesWorkspace}>
-          <div
-            className={cn(
-              "flex h-(--visual-viewport-height,100vh) w-full",
-              SIDEBAR_ROW_DIRECTION,
-            )}
-          >
-            <SkipToContentLink />
-            <LedgerSidebar
-              ledgerId={ledgerId}
-              currentPath={location.pathname}
-            />
-            <main
-              aria-busy={
-                isRoutePending || refresh?.ledgerId === ledgerId || undefined
-              }
-              className="flex flex-1 flex-col min-w-0 w-full"
-            >
-              {!isReactNative() && (
-                <LayoutHeader ledgerId={ledgerId} onRefresh={handleRefresh} />
+        <LimitRefusalReaderProvider>
+          <LedgerLayoutBackgroundQueries ledgerId={ledgerId} />
+          <SidebarProvider data-ledger-layout="" railOnly={isFilesWorkspace}>
+            <div
+              className={cn(
+                "flex h-(--visual-viewport-height,100vh) w-full",
+                SIDEBAR_ROW_DIRECTION,
               )}
-              <BillingStatusBanner />
-              <FailedRenewalBanner />
-              <div
-                id={MAIN_CONTENT_ID}
-                tabIndex={-1}
-                data-scroll-restoration-id="ledger-content"
-                className={cn(
-                  "relative flex min-h-0 flex-1 flex-col outline-none has-[[data-disable-scroll-anchoring]]:[overflow-anchor:none]",
-                  // Keep Journal focus below the pinned heading while retaining
-                  // the ordinary scroll position for skip links and pagers.
-                  "has-[[data-pinned-journal-heading]]:has-[.journal:focus-within]:scroll-pt-12",
-                  isCommitWorkspace || isFilesWorkspace
-                    ? "overflow-hidden"
-                    : "overflow-auto",
-                  // The viewport decides, from the first paint. One gutter
-                  // for every ledger page: 16px on a phone, 24px wider.
-                  // Pinned table headings offset by the same amounts.
-                  "p-4 md:p-6",
-                )}
+            >
+              <SkipToContentLink />
+              <LedgerSidebar
+                ledgerId={ledgerId}
+                currentPath={location.pathname}
+              />
+              <main
+                aria-busy={
+                  isRoutePending || refresh?.ledgerId === ledgerId || undefined
+                }
+                className="flex flex-1 flex-col min-w-0 w-full"
               >
-                <div className="max-w-full flex-1 flex flex-col min-h-0">
-                  {isRoutePending ? (
-                    <ReportLoadingState />
-                  ) : (
-                    // Key by ledger so a switch never keeps the previous
-                    // ledger's mounted page body under the new URL.
-                    // Try Again reruns the failed child loader (a commit or
-                    // file read), not only this boundary (w4/264).
-                    <ErrorBoundary
-                      key={ledgerId}
-                      resetKey={location.pathname}
-                      onRetry={() => router.invalidate()}
-                    >
-                      <LedgerPrintAppearance>
-                        <Outlet />
-                      </LedgerPrintAppearance>
-                    </ErrorBoundary>
+                {!isReactNative() && (
+                  <LayoutHeader ledgerId={ledgerId} onRefresh={handleRefresh} />
+                )}
+                <BillingStatusBanner />
+                <FailedRenewalBanner />
+                <div
+                  id={MAIN_CONTENT_ID}
+                  tabIndex={-1}
+                  data-scroll-restoration-id="ledger-content"
+                  className={cn(
+                    "relative flex min-h-0 flex-1 flex-col outline-none has-[[data-disable-scroll-anchoring]]:[overflow-anchor:none]",
+                    // Keep Journal focus below the pinned heading while retaining
+                    // the ordinary scroll position for skip links and pagers.
+                    "has-[[data-pinned-journal-heading]]:has-[.journal:focus-within]:scroll-pt-12",
+                    isCommitWorkspace || isFilesWorkspace
+                      ? "overflow-hidden"
+                      : "overflow-auto",
+                    // The viewport decides, from the first paint. One gutter
+                    // for every ledger page: 16px on a phone, 24px wider.
+                    // Pinned table headings offset by the same amounts.
+                    "p-4 md:p-6",
                   )}
+                >
+                  <div className="max-w-full flex-1 flex flex-col min-h-0">
+                    {isRoutePending ? (
+                      <ReportLoadingState />
+                    ) : (
+                      // Key by ledger so a switch never keeps the previous
+                      // ledger's mounted page body under the new URL.
+                      // Try Again reruns the failed child loader (a commit or
+                      // file read), not only this boundary (w4/264).
+                      <ErrorBoundary
+                        key={ledgerId}
+                        resetKey={location.pathname}
+                        onRetry={() => router.invalidate()}
+                      >
+                        <LedgerPrintAppearance>
+                          <Outlet />
+                        </LedgerPrintAppearance>
+                      </ErrorBoundary>
+                    )}
+                  </div>
                 </div>
-              </div>
-            </main>
-          </div>
-        </SidebarProvider>
+              </main>
+            </div>
+          </SidebarProvider>
+        </LimitRefusalReaderProvider>
       </LedgerSearchParamsProvider>
     </LedgerProvider>
   );

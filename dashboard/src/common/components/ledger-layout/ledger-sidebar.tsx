@@ -49,7 +49,7 @@ import { AddDirectiveButton } from "./add-directive-button.tsx";
 import { DirectiveUsageIndicator } from "./directive-usage-indicator.tsx";
 import { LedgerSidebarGroup } from "./ledger-sidebar-group";
 import { LedgerSidebarContent } from "./ledger-sidebar-content";
-import { LedgerOwnerPermission } from "@/common/components/ledger-permission/owner";
+import { LedgerWritePermission } from "@/common/components/ledger-permission/write";
 import { useQuery } from "@apollo/client/react";
 import {
   GetLedgerErrorsDocument,
@@ -515,11 +515,12 @@ export function LedgerSidebar({ ledgerId, currentPath }: LedgerSidebarProps) {
               />
             )}
           </SidebarMenu>
-          {/* Usage card can't shrink to the icon rail; hide it when collapsed. */}
+          {/* Usage card can't shrink to the icon rail; hide it when collapsed.
+              Anyone who writes here is held to the owner's size limit. */}
           <div className="rail:hidden">
-            <LedgerOwnerPermission>
+            <LedgerWritePermission>
               <DirectiveUsageIndicator ledgerId={ledgerId} />
-            </LedgerOwnerPermission>
+            </LedgerWritePermission>
           </div>
         </SidebarFooter>
       </SidebarNavigation>

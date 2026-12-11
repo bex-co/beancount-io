@@ -24,9 +24,11 @@ import {
 } from "./stripe-config";
 import { useMoneyFormat } from "./use-money-format";
 import { useFormatCount } from "@/common/hooks/use-format-count";
+import { useFormatLedgerSize } from "@/common/hooks/use-format-ledger-size";
 import {
   aiTokensLine,
   collaboratorsLine,
+  ledgerSizeLine,
   ledgersLine,
 } from "./tier-quota-summary";
 
@@ -107,6 +109,7 @@ export function PlanPicker({
   const planHintId = useId();
   const formatMoney = useMoneyFormat();
   const formatCount = useFormatCount();
+  const formatSize = useFormatLedgerSize();
 
   return (
     <div className="space-y-3">
@@ -202,6 +205,7 @@ export function PlanPicker({
               {quota && (
                 <ul className="mb-4 mt-3 flex-1 space-y-1 text-xs text-muted-foreground">
                   <li>{ledgersLine(quota.maxLedgers, t, formatCount)}</li>
+                  <li>{ledgerSizeLine(quota.maxRepoSizeKb, t, formatSize)}</li>
                   <li>
                     {collaboratorsLine(
                       quota.maxCollaboratorsPerLedger,

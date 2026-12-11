@@ -101,8 +101,8 @@ vi.mock("../directive-usage-indicator.tsx", () => ({
   DirectiveUsageIndicator: () => null,
 }));
 
-vi.mock("@/common/components/ledger-permission/owner", () => ({
-  LedgerOwnerPermission: ({ children }: { children: React.ReactNode }) =>
+vi.mock("@/common/components/ledger-permission/write", () => ({
+  LedgerWritePermission: ({ children }: { children: React.ReactNode }) =>
     children,
 }));
 

@@ -17,6 +17,7 @@ const MOCK_QUOTAS = [
     maxLedgers: 1,
     maxCollaboratorsPerLedger: 1,
     maxDirectives: 1000,
+    maxRepoSizeKb: 102_400,
   },
   {
     __typename: "TierQuotaItem" as const,
@@ -25,6 +26,7 @@ const MOCK_QUOTAS = [
     maxLedgers: 5,
     maxCollaboratorsPerLedger: 5,
     maxDirectives: -1,
+    maxRepoSizeKb: 1_048_576,
   },
   {
     __typename: "TierQuotaItem" as const,
@@ -33,6 +35,7 @@ const MOCK_QUOTAS = [
     maxLedgers: 20,
     maxCollaboratorsPerLedger: 10,
     maxDirectives: -1,
+    maxRepoSizeKb: 5_242_880,
   },
   {
     __typename: "TierQuotaItem" as const,
@@ -41,6 +44,7 @@ const MOCK_QUOTAS = [
     maxLedgers: 100,
     maxCollaboratorsPerLedger: 50,
     maxDirectives: -1,
+    maxRepoSizeKb: 20_971_520,
   },
   {
     __typename: "TierQuotaItem" as const,
@@ -49,6 +53,7 @@ const MOCK_QUOTAS = [
     maxLedgers: -1,
     maxCollaboratorsPerLedger: -1,
     maxDirectives: -1,
+    maxRepoSizeKb: -1,
   },
 ];
 

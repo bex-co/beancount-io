@@ -71,6 +71,13 @@ vi.mock("@/common/components/billing/failed-renewal-banner", () => ({
 vi.mock("@/common/components/billing/billing-status-banner", () => ({
   BillingStatusBanner: () => null,
 }));
+vi.mock(
+  "@/common/components/ledger-layout/limit-refusal-reader-provider",
+  () => ({
+    LimitRefusalReaderProvider: ({ children }: { children: React.ReactNode }) =>
+      children,
+  }),
+);
 vi.mock("@apollo/client/react", () => ({
   useApolloClient: () => ({ refetchQueries: async () => [] }),
   useQuery: (query: unknown) => ({

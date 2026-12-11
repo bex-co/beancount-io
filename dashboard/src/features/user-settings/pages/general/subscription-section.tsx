@@ -46,6 +46,7 @@ import { CheckoutConfirmation } from "./checkout-confirmation";
 import { useCheckoutConfirmation } from "./use-checkout-confirmation";
 import { useBillingDateFormat, useMoneyFormat } from "./use-money-format";
 import { useFormatCount } from "@/common/hooks/use-format-count";
+import { useFormatLedgerSize } from "@/common/hooks/use-format-ledger-size";
 import {
   rememberReturnPath,
   takeReturnPath,
@@ -322,6 +323,7 @@ export function SubscriptionSection({
 
   const formatMoney = useMoneyFormat();
   const formatCount = useFormatCount();
+  const formatSize = useFormatLedgerSize();
   const [checkoutReturnPath] = useState(() =>
     checkoutReturned ? takeReturnPath() : null,
   );
@@ -422,7 +424,12 @@ export function SubscriptionSection({
             }
             unlocked={
               quotaByUserTier[tier]
-                ? describeTierQuota(quotaByUserTier[tier], t, formatCount)
+                ? describeTierQuota(
+                    quotaByUserTier[tier],
+                    t,
+                    formatCount,
+                    formatSize,
+                  )
                 : null
             }
             returnTo={checkoutReturnPath}

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { SubscriptionSection } from "../subscription-section";
 import { CurrentPlanBanner } from "../subscription-plan-banner";
 import { en } from "@/i18n/locales";
@@ -551,6 +551,7 @@ describe("CurrentPlanBanner quota summary localization", () => {
       maxLedgers: number;
       maxCollaboratorsPerLedger: number;
       maxDirectives: number;
+      maxRepoSizeKb: number;
     } | null,
   ) =>
     render(
@@ -568,6 +569,7 @@ describe("CurrentPlanBanner quota summary localization", () => {
     maxLedgers: 5,
     maxCollaboratorsPerLedger: 5,
     maxDirectives: 20_000,
+    maxRepoSizeKb: 1_048_576,
   };
 
   it("lets the current-plan badge wrap below the plan name on a phone", () => {
@@ -581,7 +583,7 @@ describe("CurrentPlanBanner quota summary localization", () => {
     renderBanner(quota);
 
     expect(screen.getByTestId("feature-summary")).toHaveTextContent(
-      "500,000 AI tokens / month · 5 ledgers · 20,000 directives · Up to 5 collaborators per ledger",
+      "500,000 AI tokens / month · 5 ledgers · 20,000 directives · Up to 1 GB per ledger · Up to 5 collaborators per ledger",
     );
   });
 
@@ -607,11 +609,13 @@ describe("CurrentPlanBanner quota summary localization", () => {
       maxDirectives: -1,
       maxLedgers: -1,
       maxCollaboratorsPerLedger: -1,
+      maxRepoSizeKb: -1,
     });
 
     const summary = screen.getByTestId("feature-summary");
     expect(summary).toHaveTextContent("Unlimited directives");
     expect(summary).toHaveTextContent("Unlimited ledgers");
+    expect(summary).toHaveTextContent("Unlimited ledger size");
     expect(summary).toHaveTextContent("Unlimited collaborators");
   });
 
@@ -622,6 +626,12 @@ describe("CurrentPlanBanner quota summary localization", () => {
     const summary = screen.getByTestId("feature-summary");
     expect(summary).toHaveTextContent("500.000 AI tokens / month");
     expect(summary).toHaveTextContent("20.000 directives");
+    // A size's decimal mark follows the app language too: 5.5 GB.
+    cleanup();
+    renderBanner({ ...quota, maxRepoSizeKb: 5.5 * 1024 * 1024 });
+    expect(screen.getByTestId("feature-summary")).toHaveTextContent(
+      "Up to 5,5 GB per ledger",
+    );
   });
 
   it("formats plural ledger and collaborator counts in the app language", () => {

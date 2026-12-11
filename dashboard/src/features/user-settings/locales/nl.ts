@@ -766,6 +766,15 @@ const nlUserSettings: Record<string, TranslationEntry> = {
     message: "{count} richtlijnen",
     description: "Directive allowance for a subscription tier",
   },
+  "userSettings.ledgerSizePerLedger": {
+    message: "Maximaal {size} per grootboek",
+    description:
+      "Size limit of each ledger on a subscription tier, files and attached documents included. {size} is written with its unit, such as '100 MB' or '1 GB'",
+  },
+  "userSettings.unlimitedLedgerSize": {
+    message: "Onbeperkte grootboekgrootte",
+    description: "A subscription tier with no size limit on its ledgers",
+  },
   "userSettings.unlimitedCollaborators": {
     message: "Onbeperkt aantal bijdragers",
     description: "Unlimited collaborator allowance",
@@ -1070,6 +1079,11 @@ const nlUserSettings: Record<string, TranslationEntry> = {
   "userSettings.planChangeLimitDirectives": {
     message: "Richtlijnen",
     description: "Row label: entries (Beancount directives) allowed in total",
+  },
+  "userSettings.planChangeLimitLedgerSize": {
+    message: "Grootboekgrootte",
+    description:
+      "Row label: the size each ledger may reach, files and attached documents included",
   },
   "userSettings.scheduledHeading": {
     message: "Gepland",

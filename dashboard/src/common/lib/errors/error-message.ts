@@ -1,6 +1,11 @@
 import { EntryWriteMaybeSavedError } from "@/common/lib/entry-write/entry-write";
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useContext, useEffect, useRef } from "react";
 import { storeCopy } from "@/common/lib/subscription/store-copy";
+import { formatLedgerSize, KB } from "@/common/lib/format/format-ledger-size";
+import {
+  LimitRefusalReaderContext,
+  type LimitRefusalReader,
+} from "./limit-refusal-reader";
 import {
   CombinedGraphQLErrors,
   ServerError,
@@ -54,6 +59,45 @@ const LIMIT_KEYS: Readonly<Record<string, string>> = {
 const limitKey = (owner: unknown) =>
   (typeof owner === "string" && LIMIT_KEYS[owner]) ||
   "common.errors.limitReached";
+
+/**
+ * The resource a size refusal names (w7/m10): a write that would leave the
+ * ledger above its owner's `maxRepoSizeKb` and larger than before. Its
+ * `limit` and `current` are KB, `current` the size the write would leave.
+ */
+const LEDGER_SIZE_RESOURCE = "ledgerSizeKb";
+
+/**
+ * A size refusal's words by who reads it ({@link LimitRefusalReader}): each
+ * names the size the change would leave and the limit, and says deleting
+ * frees space. Only the owner, where billing shows, is offered a higher plan.
+ */
+const LEDGER_SIZE_KEYS: Readonly<Record<LimitRefusalReader, string>> = {
+  owner: "common.errors.ledgerSizeOwnerUpgrade",
+  ownerWithoutBilling: "common.errors.ledgerSizeOwner",
+  other: "common.errors.ledgerSizeOwnerPlan",
+};
+
+/** The sizes a size refusal names, in KB, or null for any other error. */
+function getLedgerSizeRefusal(
+  error: unknown,
+): { currentKb: number; limitKb: number } | null {
+  if (!CombinedGraphQLErrors.is(error)) return null;
+  for (const gqlError of error.errors) {
+    const { code, resource, current, limit } = gqlError.extensions ?? {};
+    if (
+      code === "RESOURCE_LIMIT_REACHED" &&
+      resource === LEDGER_SIZE_RESOURCE &&
+      typeof current === "number" &&
+      typeof limit === "number" &&
+      Number.isFinite(current) &&
+      limit > 0
+    ) {
+      return { currentKb: current, limitKb: limit };
+    }
+  }
+  return null;
+}
 
 /**
  * Resolve any thrown value (ApolloError, fetch failure, plain Error, …) to
@@ -179,7 +223,11 @@ export function getErrorMessageKey(
     for (const gqlError of error.errors) {
       const code = gqlError.extensions?.code;
       if (code === "RESOURCE_LIMIT_REACHED") {
-        return limitKey(gqlError.extensions?.limitOwner);
+        // Without its sizes (`useErrorMessage` names them), a size refusal
+        // still says it is about space, not the entry limit.
+        return gqlError.extensions?.resource === LEDGER_SIZE_RESOURCE
+          ? "common.errors.ledgerSizeLimitReached"
+          : limitKey(gqlError.extensions?.limitOwner);
       }
       if (code === "BILLED_BY_STORE") {
         return storeCopy(gqlError.extensions?.provider).refusal;
@@ -409,30 +457,45 @@ function isFetchFailureMessage(message: string): boolean {
  * app has no words for, so an action keeps its own try-again copy while a
  * refusal it recognizes (a spent limit, an unconfigured feature) says why.
  *
+ * A size refusal names the size the change would leave and the limit, in
+ * words chosen by who reads it (`LimitRefusalReaderContext`, which the ledger
+ * layout provides): a higher plan is offered only to the ledger's owner, and
+ * only where billing is shown.
+ *
  * The returned function keeps a stable identity across renders (it reads the
- * latest `t` through a ref), so it is safe in effect/callback dependency
- * arrays without re-triggering them.
+ * latest `t`, language and reader through a ref), so it is safe in
+ * effect/callback dependency arrays without re-triggering them.
  */
 export function useErrorMessage(
   context?: ErrorContext,
 ): (error: unknown, fallbackKey?: string) => string {
-  const { t } = useTranslations();
-  const tRef = useRef(t);
+  const { t, i18n } = useTranslations();
+  const reader = useContext(LimitRefusalReaderContext);
+  // The language is read when a size refusal is formatted, not before.
+  const latest = useRef({ t, i18n, reader });
   useEffect(() => {
-    tRef.current = t;
+    latest.current = { t, i18n, reader };
   });
   return useCallback(
     (error: unknown, fallbackKey?: string) => {
+      const { t, i18n, reader } = latest.current;
       const configuration = getConfigurationError(error);
       if (configuration) {
-        return `${tRef.current("common.errors.notConfigured")} ${configurationErrorDetail(configuration)}`.trim();
+        return `${t("common.errors.notConfigured")} ${configurationErrorDetail(configuration)}`.trim();
       }
       const detail = getNewLedgerErrorDetail(error);
-      if (detail)
-        return tRef.current("common.errors.wouldBreakLedger", { detail });
+      if (detail) return t("common.errors.wouldBreakLedger", { detail });
       const token = getInvalidTokenRefusal(error);
-      if (token) return tRef.current(token.key, { value: token.value });
-      return tRef.current(getErrorMessageKey(error, fallbackKey, context));
+      if (token) return t(token.key, { value: token.value });
+      const size = getLedgerSizeRefusal(error);
+      if (size) {
+        return t(LEDGER_SIZE_KEYS[reader], {
+          // The size is over the limit: rounding up keeps it reading so.
+          size: formatLedgerSize(size.currentKb * KB, i18n.language, "up"),
+          limit: formatLedgerSize(size.limitKb * KB, i18n.language),
+        });
+      }
+      return t(getErrorMessageKey(error, fallbackKey, context));
     },
     [context],
   );
