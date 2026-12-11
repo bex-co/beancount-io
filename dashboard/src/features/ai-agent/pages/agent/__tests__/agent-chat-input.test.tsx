@@ -47,6 +47,25 @@ describe("AgentChatInput type-to-focus", () => {
     expect(screen.getByPlaceholderText("Ask anything")).toHaveFocus();
   });
 
+  it("keeps focus on the approval card when the composer returns", () => {
+    const page = (showComposer: boolean) => (
+      <>
+        <div role="group" aria-label="Record receipt transaction" tabIndex={-1}>
+          Approved
+        </div>
+        {showComposer && <AgentChatInputHarness />}
+      </>
+    );
+    const { rerender } = render(page(false));
+    const card = screen.getByRole("group", {
+      name: "Record receipt transaction",
+    });
+    card.focus();
+    rerender(page(true));
+
+    expect(card).toHaveFocus();
+  });
+
   it("does NOT autofocus on coarse-pointer (touch) devices", () => {
     const original = window.matchMedia;
     window.matchMedia = vi.fn().mockReturnValue({

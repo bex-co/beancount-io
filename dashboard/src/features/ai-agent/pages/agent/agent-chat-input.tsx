@@ -153,12 +153,13 @@ export function AgentChatInput({
   const textareaRef = inputRef ?? internalTextareaRef;
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Autofocus on mount — but not on touch devices, where focusing pops the
-  // virtual keyboard and shoves the layout.
+  // The composer also mounts again after an approval. Preserve focus on the
+  // card in that case, and leave the virtual keyboard closed on touch devices.
   useEffect(() => {
+    if (document.activeElement !== document.body) return;
     if (window.matchMedia?.("(pointer: coarse)").matches) return;
     textareaRef.current?.focus();
-  }, []);
+  }, [textareaRef]);
 
   useEffect(() => {
     if (textareaRef.current) {
