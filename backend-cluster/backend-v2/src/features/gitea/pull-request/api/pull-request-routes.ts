@@ -119,7 +119,7 @@ export const PULL_REQUEST_ROUTES = [
       description:
         "Applies immediately using current repository write authority. Repository failures retain the GraphQL success/message result; a pull request number that does not exist is NOT_FOUND." +
         (operation === "approve"
-          ? " A merge that would take a free ledger past its directive limit is refused with RESOURCE_LIMIT_REACHED, naming the limit and the projected count."
+          ? " A merge that would take a free ledger past its directive limit, or grow a ledger past its owner's size limit, is refused with RESOURCE_LIMIT_REACHED, naming the limit and the projected count or size (KB)."
           : ""),
       params: path,
       body: z.object({}).strict(),

@@ -28,7 +28,7 @@ import {
  * these say what it *did* — a trial balance, an account's report, totals per
  * interval, the transactions behind a payee, the context around one entry.
  *
- * Sixteen reads are listed here for REST/MCP. Remaining family members keep
+ * Seventeen reads are listed here for REST/MCP. Remaining family members keep
  * reasons that survived re-reading (w3-routine/m7/t001): two journals and a plaintext
  * journal are already covered by the paged `/journal` endpoint, two ledger-list
  * reads are client-side filtering over `GET /v1/ledgers`, `journalEntries` is a
@@ -334,6 +334,16 @@ export const ANALYSIS_READS: readonly AnalysisRead[] = [
         identity,
         ...query,
       }),
+  },
+  {
+    segment: "size",
+    summary: "Read the ledger's size against its owner's size limit",
+    description:
+      "`bytes`: the uncompressed bytes of every file in the ledger's main tree, ledger files and attached documents alike, which is what the size limit measures; `sha`: the commit measured; `maxRepoSizeKb`: the ledger owner's limit in KB (1 MB = 1024 KB), -1 for unlimited. A write that would leave the ledger above the limit and larger than before is refused with RESOURCE_LIMIT_REACHED; deleting files or entries always works. Each field is null when it cannot be known right now.",
+    query: z.object({}).strict(),
+    uriPath: "",
+    fetch: (s, { ledgerId, identity }) =>
+      s.ledgerData.getLedgerSize({ ledgerId, identity }),
   },
   {
     segment: "postings-per-account",

@@ -1,6 +1,10 @@
 import { parseLedgerId } from "@/shared/str";
 import { BadUserInputError } from "@/shared/errors";
-import { unwrapFavaResponse } from "@/foundation/fava";
+import { fetchLedgerSize, unwrapFavaResponse } from "@/foundation/fava";
+import type { IFavaClientFactory } from "@/foundation/clients/fava-client-factory";
+import type { IAuthorizationService } from "@/server/api/authorization";
+import type { LedgerLimits } from "@/features/ledger/operations/ledger-limits-lookup";
+import { logger } from "@/shared/logger";
 import { filterNullish } from "@/shared/tools";
 import type { Identity } from "@/server/api/identity";
 import {
@@ -36,6 +40,25 @@ type ErrorPageParams = { limit?: number | null; offset?: number | null };
 
 /** A page of the ledger's errors and how many it has in all. */
 type ErrorPage = { errors: BeancountErrorPublic[]; total: number };
+
+const sizeLogger = logger.child({ module: "ledger-size-read" });
+
+/**
+ * A ledger's size against its owner's size limit (w7/m10). Each part is null
+ * when it cannot be known right now, so a reader shows what it has rather
+ * than an error.
+ */
+export interface LedgerSizePublic {
+  /** Uncompressed bytes of every file in `main`, as the limit measures it. */
+  bytes: number | null;
+  /** The commit measured. */
+  sha: string | null;
+  /** The owner's plan limit in KB (1 MB = 1024 KB); -1 is unlimited. */
+  maxRepoSizeKb: number | null;
+}
+
+/** The owner's per-ledger limits, from the one tier resolution writes use. */
+export type OwnerLimitsLookup = (ledgerOwner: string) => Promise<LedgerLimits>;
 
 export interface ILedgerDataService {
   getAttributes(params: BaseParams): Promise<AttributesPublic>;
@@ -116,6 +139,9 @@ export interface ILedgerDataService {
     params: BaseParams & FilterParams,
   ): Promise<EntriesCountPerTypePublic[]>;
 
+  /** The ledger's size against its owner's size limit. */
+  getLedgerSize(params: BaseParams): Promise<LedgerSizePublic>;
+
   getPostingsPerAccount(
     params: BaseParams & FilterParams,
   ): Promise<PostingsPerAccountPublic[]>;
@@ -139,6 +165,15 @@ export class LedgerDataService
   extends AuthorizedLedgerService
   implements ILedgerDataService
 {
+  constructor(
+    favaClientFactory: IFavaClientFactory,
+    authorization: IAuthorizationService,
+    /** Absent where no tier lookup is wired: the limit then reads as unknown. */
+    private readonly ownerLimits?: OwnerLimitsLookup,
+  ) {
+    super(favaClientFactory, authorization);
+  }
+
   private async getClient(
     ledgerId: string,
     identity: Identity | undefined,
@@ -469,6 +504,38 @@ export class LedgerDataService
       ),
       "get ledger entries by type",
     );
+  }
+
+  async getLedgerSize(params: BaseParams): Promise<LedgerSizePublic> {
+    const { favaApiClient, ledgerOwner, ledgerName } = await this.getClient(
+      params.ledgerId,
+      params.identity,
+    );
+    const [size, limits] = await Promise.all([
+      fetchLedgerSize(favaApiClient, ledgerOwner, ledgerName).catch(
+        (err: unknown) => {
+          sizeLogger.warn("ledger size unavailable", {
+            ledgerId: params.ledgerId,
+            err,
+          });
+          return null;
+        },
+      ),
+      (this.ownerLimits?.(ledgerOwner) ?? Promise.resolve(null)).catch(
+        (err: unknown) => {
+          sizeLogger.warn("ledger owner's limits unavailable", {
+            ledgerId: params.ledgerId,
+            err,
+          });
+          return null;
+        },
+      ),
+    ]);
+    return {
+      bytes: size?.bytes ?? null,
+      sha: size?.sha ?? null,
+      maxRepoSizeKb: limits?.maxRepoSizeKb ?? null,
+    };
   }
 
   async getPostingsPerAccount(

@@ -1,3 +1,7 @@
+import {
+  lookupLedgerLimits,
+  type LedgerLimitsLookupDeps,
+} from "@/features/ledger/operations/ledger-limits-lookup";
 import { AccountRenameWorkflow } from "@/features/ledger/workflow/account-rename-workflow";
 import { PlaidLedgerBankMappings } from "@/features/plaid/service/plaid-ledger-bank-mappings";
 import { createLedgerPinResolver } from "@/features/ledger/utils/ledger-pin-resolver";
@@ -194,12 +198,13 @@ export function buildServiceLayer(input: {
     authorization,
   );
   // The one question the ledger service asks at commit, asked of a preview too (w5/904).
-  const directiveLimitPreview = createDirectiveLimitPreview({
+  const ledgerLimitsDeps: LedgerLimitsLookupDeps = {
     models: input.database.models,
     db: input.database.db,
     ...tiers,
     cacheHelper: input.clients.cacheHelper,
-  });
+  };
+  const directiveLimitPreview = createDirectiveLimitPreview(ledgerLimitsDeps);
   const directiveAppend = new DirectiveAppendWorkflow(
     ledgerRepo,
     input.clients.favaClientFactory,
@@ -269,6 +274,7 @@ export function buildServiceLayer(input: {
     ledgerData: new LedgerDataService(
       input.clients.favaClientFactory,
       authorization,
+      (owner) => lookupLedgerLimits(ledgerLimitsDeps, owner),
     ),
     ledgerJournal: new LedgerJournalService(
       input.clients.favaClientFactory,
@@ -327,10 +333,7 @@ export function buildServiceLayer(input: {
       input.clients.giteaClientFactory,
       authorization,
       {
-        models: input.database.models,
-        db: input.database.db,
-        ...tiers,
-        cacheHelper: input.clients.cacheHelper,
+        ...ledgerLimitsDeps,
         favaClientFactory: input.clients.favaClientFactory,
       },
     ),

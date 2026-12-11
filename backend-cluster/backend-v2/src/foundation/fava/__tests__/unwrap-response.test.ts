@@ -218,6 +218,33 @@ describe("unwrapFavaResponse", () => {
     });
   });
 
+  it("reports the ledger owner's plan and the sizes in KB for the ledger service's size limit", async () => {
+    const message =
+      "This change would bring the ledger to 100.4 MB (it is 99.9 MB now), over its 100 MB size limit.";
+    const response = Promise.reject(
+      new FavaApiError("over limit", 403, {
+        success: false,
+        code: "repo_size_limit_exceeded",
+        error: message,
+        details: { limit: 102400, current: 102810, before: 102298 },
+      }),
+    );
+
+    await expect(
+      unwrapFavaResponse(response, "write ledger"),
+    ).rejects.toMatchObject({
+      category: "RESOURCE_LIMIT_REACHED",
+      // The service's own words: they name the sizes and how to free space.
+      message,
+      metadata: {
+        resource: "ledgerSizeKb",
+        limit: 102400,
+        current: 102810,
+        limitOwner: "LEDGER_OWNER",
+      },
+    });
+  });
+
   it("names no plan owner for a limit no plan sets", async () => {
     const response = Promise.reject(
       new FavaApiError(

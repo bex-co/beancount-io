@@ -887,6 +887,7 @@ const LEDGER_READ_ACTION_BY_VERB = {
   "Query.getLedgerPayees": AUTHORIZATION_ACTIONS.LEDGER_REPORTS_READ,
   "Query.getLedgerEntriesCountPerType":
     AUTHORIZATION_ACTIONS.LEDGER_REPORTS_READ,
+  "Query.getLedgerSize": AUTHORIZATION_ACTIONS.LEDGER_REPORTS_READ,
   "Query.getLedgerPostingsPerAccount":
     AUTHORIZATION_ACTIONS.LEDGER_REPORTS_READ,
   "Query.getLedgerAccountLastEntries":
@@ -1192,6 +1193,15 @@ const LEDGER_READ_VERBS: readonly VerbEntry[] = (
       rest: "GET /api-gateway/v1/ledgers/{owner}/{name}/entries-count",
       mcp: "checkLedger",
       mcpResource: "ledgerEntriesCount",
+    },
+    {
+      verb: "Query.getLedgerSize",
+      class: "read",
+      gql: "Query.getLedgerSize",
+      rest: "GET /api-gateway/v1/ledgers/{owner}/{name}/size",
+      mcpResource: "ledgerSize",
+      mcpExempt:
+        "Reachable as the `ledgerSize` resource rather than a tool: an analysis read is context a client fetches, not an action a model decides to take (ADR 0008 D2).",
     },
     {
       verb: "Query.getLedgerPostingsPerAccount",

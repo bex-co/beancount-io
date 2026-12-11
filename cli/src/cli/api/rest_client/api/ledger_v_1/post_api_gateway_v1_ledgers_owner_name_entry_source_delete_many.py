@@ -127,9 +127,10 @@ def sync_detailed(
     assertion depends on, re-dating it past one — is refused with VALIDATION_FAILED, naming each new
     error in newLedgerErrors; errors the ledger already had never block, and `allowInvalid: true`
     commits anyway. When the only new error is imbalance, the refusal is UNBALANCED with the residual
-    instead. An update that would take a free ledger past its directive limit is refused with
-    RESOURCE_LIMIT_REACHED, naming the limit and the projected count; deletes always pass. `dryRun`
-    previews without committing: same checks, per-file affected text, no hashes.
+    instead. An update that would take a free ledger past its directive limit, or grow a ledger past its
+    owner's size limit, is refused with RESOURCE_LIMIT_REACHED, naming the limit and the projected count
+    or size (KB); deletes always pass. `dryRun` previews without committing: same checks, per-file
+    affected text, no hashes.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -173,9 +174,10 @@ def sync(
     assertion depends on, re-dating it past one — is refused with VALIDATION_FAILED, naming each new
     error in newLedgerErrors; errors the ledger already had never block, and `allowInvalid: true`
     commits anyway. When the only new error is imbalance, the refusal is UNBALANCED with the residual
-    instead. An update that would take a free ledger past its directive limit is refused with
-    RESOURCE_LIMIT_REACHED, naming the limit and the projected count; deletes always pass. `dryRun`
-    previews without committing: same checks, per-file affected text, no hashes.
+    instead. An update that would take a free ledger past its directive limit, or grow a ledger past its
+    owner's size limit, is refused with RESOURCE_LIMIT_REACHED, naming the limit and the projected count
+    or size (KB); deletes always pass. `dryRun` previews without committing: same checks, per-file
+    affected text, no hashes.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -214,9 +216,10 @@ async def asyncio_detailed(
     assertion depends on, re-dating it past one — is refused with VALIDATION_FAILED, naming each new
     error in newLedgerErrors; errors the ledger already had never block, and `allowInvalid: true`
     commits anyway. When the only new error is imbalance, the refusal is UNBALANCED with the residual
-    instead. An update that would take a free ledger past its directive limit is refused with
-    RESOURCE_LIMIT_REACHED, naming the limit and the projected count; deletes always pass. `dryRun`
-    previews without committing: same checks, per-file affected text, no hashes.
+    instead. An update that would take a free ledger past its directive limit, or grow a ledger past its
+    owner's size limit, is refused with RESOURCE_LIMIT_REACHED, naming the limit and the projected count
+    or size (KB); deletes always pass. `dryRun` previews without committing: same checks, per-file
+    affected text, no hashes.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -258,9 +261,10 @@ async def asyncio(
     assertion depends on, re-dating it past one — is refused with VALIDATION_FAILED, naming each new
     error in newLedgerErrors; errors the ledger already had never block, and `allowInvalid: true`
     commits anyway. When the only new error is imbalance, the refusal is UNBALANCED with the residual
-    instead. An update that would take a free ledger past its directive limit is refused with
-    RESOURCE_LIMIT_REACHED, naming the limit and the projected count; deletes always pass. `dryRun`
-    previews without committing: same checks, per-file affected text, no hashes.
+    instead. An update that would take a free ledger past its directive limit, or grow a ledger past its
+    owner's size limit, is refused with RESOURCE_LIMIT_REACHED, naming the limit and the projected count
+    or size (KB); deletes always pass. `dryRun` previews without committing: same checks, per-file
+    affected text, no hashes.
 
     Args:
         owner (str): Ledger owner's username Example: alice.

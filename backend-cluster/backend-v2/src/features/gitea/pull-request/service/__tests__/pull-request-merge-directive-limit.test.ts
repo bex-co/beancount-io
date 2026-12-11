@@ -102,6 +102,8 @@ describe("mergePR and the directive limit", () => {
       "alice",
       "books",
       { head: "head000", mergeBase: "base000" },
+      // The merge's one limits lookup, shared with the size check (w7/m10).
+      expect.any(Promise),
     );
   });
 

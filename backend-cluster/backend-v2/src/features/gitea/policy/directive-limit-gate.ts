@@ -2,6 +2,7 @@ import type { FavaApiClient } from "@/foundation/fava";
 import { logger } from "@/shared/logger";
 import {
   lookupLedgerLimits,
+  type LedgerLimits,
   type LedgerLimitsLookupDeps,
 } from "@/features/ledger/operations/ledger-limits-lookup";
 
@@ -99,15 +100,18 @@ function describe(err: unknown): string {
  * The owner's limit, or the verdict that ends the check before any count:
  * `unknown` (fail open) when the lookup fails, `unlimited` for premium — the
  * count costs a Gitea read and a ledger parse to answer a question whose
- * answer cannot change the outcome.
+ * answer cannot change the outcome. `limits` is a lookup the caller already
+ * started, so a merge checked against several limits asks once.
  */
 async function limitOrVerdict(
   deps: LedgerLimitsLookupDeps,
   owner: string,
+  limits?: Promise<LedgerLimits>,
 ): Promise<number | DirectiveLimitVerdict> {
   let limit: number;
   try {
-    ({ maxDirectives: limit } = await lookupLedgerLimits(deps, owner));
+    ({ maxDirectives: limit } = await (limits ??
+      lookupLedgerLimits(deps, owner)));
   } catch (err) {
     return { decision: "unknown", reason: `limit: ${describe(err)}` };
   }
@@ -166,15 +170,17 @@ export interface MergeCommits {
  * is HEAD's count plus `head − mergeBase` (a base that moved on keeps its own
  * changes). A shrinking merge is never refused, and every failure is `unknown`,
  * which means allow, for the same reasons as {@link evaluateDirectiveLimit}.
- * `count` in an `over` or `under` verdict is the projected count.
+ * `count` in an `over` or `under` verdict is the projected count. `limits`
+ * is the merge's one ledger-limits lookup, shared with the size check.
  */
 export async function evaluateMergeDirectiveLimit(
   deps: DirectiveLimitGateDeps,
   owner: string,
   repo: string,
   commits: MergeCommits,
+  limits?: Promise<LedgerLimits>,
 ): Promise<DirectiveLimitVerdict> {
-  const limit = await limitOrVerdict(deps, owner);
+  const limit = await limitOrVerdict(deps, owner, limits);
   if (typeof limit !== "number") return limit;
 
   let current: number;

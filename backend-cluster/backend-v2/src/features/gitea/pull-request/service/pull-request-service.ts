@@ -21,12 +21,21 @@ import {
 } from "@/shared/errors";
 import type { IGiteaClientFactory } from "@/foundation/clients/gitea-client-factory";
 import type { IFavaClientFactory } from "@/foundation/clients/fava-client-factory";
-import type { LedgerLimitsLookupDeps } from "@/features/ledger/operations/ledger-limits-lookup";
+import {
+  lookupLedgerLimits,
+  type LedgerLimitsLookupDeps,
+} from "@/features/ledger/operations/ledger-limits-lookup";
 import {
   directiveLimitMergeRefusal,
   evaluateMergeDirectiveLimit,
   type DirectiveLimitVerdict,
 } from "@/features/gitea/policy/directive-limit-gate";
+import {
+  evaluateMergeLedgerSize,
+  ledgerSizeMergeRefusal,
+  type LedgerSizeVerdict,
+} from "@/features/gitea/policy/ledger-size-gate";
+import { LEDGER_SIZE_RESOURCE } from "@/foundation/fava";
 import type {
   Api as GiteaApi,
   ContentsResponse,
@@ -231,8 +240,8 @@ export interface IPullRequestService {
   ): Promise<{ success: boolean; message: string }>;
 }
 
-/** What merge needs to hold a pull request to the ledger's directive limit. */
-export interface MergeDirectiveLimitDeps extends LedgerLimitsLookupDeps {
+/** What merge needs to hold a pull request to the ledger owner's limits. */
+export interface MergeLedgerLimitDeps extends LedgerLimitsLookupDeps {
   favaClientFactory: IFavaClientFactory;
 }
 
@@ -240,7 +249,7 @@ export class PullRequestService implements IPullRequestService {
   constructor(
     private readonly giteaClientFactory: IGiteaClientFactory,
     private readonly authorization: IAuthorizationService,
-    private readonly directiveLimit: MergeDirectiveLimitDeps,
+    private readonly ledgerLimits: MergeLedgerLimitDeps,
   ) {}
 
   async createPRFromPatch(
@@ -643,7 +652,7 @@ export class PullRequestService implements IPullRequestService {
     assertPullRequestNumber(prNumber);
     const userId = identity.userId;
     const client = await this.giteaClientFactory.getUserApiClient(userId);
-    await this.assertMergeWithinDirectiveLimit(
+    await this.assertMergeWithinLedgerLimits(
       client,
       userId,
       owner,
@@ -663,19 +672,22 @@ export class PullRequestService implements IPullRequestService {
   }
 
   /**
-   * Refuse a merge that would take a free ledger past its directive limit, the
-   * same rule every other app write path enforces (w0/m6). Anything that stops
-   * the check (an unreadable pull request, the limit or a count failing) lets
-   * the merge proceed, and the merge reports its own failure as before.
+   * Refuse a merge that would take the ledger past its owner's directive or
+   * size limit, the rules every other app write path enforces (w0/m6,
+   * w7/m10). Both checks share one pull request read, one ledger client and
+   * one ledger-limits lookup. Anything that stops a check (an unreadable pull
+   * request, the limit, a count or a size failing) lets the merge proceed, and
+   * the merge reports its own failure as before.
    */
-  private async assertMergeWithinDirectiveLimit(
+  private async assertMergeWithinLedgerLimits(
     client: GiteaApi<unknown>,
     userId: string,
     owner: string,
     repo: string,
     prNumber: number,
   ): Promise<void> {
-    let verdict: DirectiveLimitVerdict;
+    let directive: DirectiveLimitVerdict;
+    let size: LedgerSizeVerdict;
     try {
       const { data: pr } = await client.repos.repoGetPullRequest(
         owner,
@@ -683,42 +695,66 @@ export class PullRequestService implements IPullRequestService {
         prNumber,
         { format: "json" },
       );
-      verdict =
-        pr?.head?.sha && pr.merge_base
-          ? await evaluateMergeDirectiveLimit(
-              {
-                ...this.directiveLimit,
-                ledgerClient:
-                  await this.directiveLimit.favaClientFactory.getPublicApiClient(
-                    createLedgerId(owner, repo),
-                    userId,
-                  ),
-              },
-              owner,
-              repo,
-              { head: pr.head.sha, mergeBase: pr.merge_base },
-            )
-          : {
-              decision: "unknown",
-              reason: "pull request has no head or merge base",
-            };
+      if (!pr?.head?.sha || !pr.merge_base) {
+        const unknown = {
+          decision: "unknown",
+          reason: "pull request has no head or merge base",
+        } as const;
+        [directive, size] = [unknown, unknown];
+      } else {
+        const commits = { head: pr.head.sha, mergeBase: pr.merge_base };
+        const ledgerClient =
+          await this.ledgerLimits.favaClientFactory.getPublicApiClient(
+            createLedgerId(owner, repo),
+            userId,
+          );
+        const limits = lookupLedgerLimits(this.ledgerLimits, owner);
+        [directive, size] = await Promise.all([
+          evaluateMergeDirectiveLimit(
+            { ...this.ledgerLimits, ledgerClient },
+            owner,
+            repo,
+            commits,
+            limits,
+          ),
+          evaluateMergeLedgerSize(ledgerClient, limits, owner, repo, commits),
+        ]);
+      }
     } catch (error) {
-      verdict = { decision: "unknown", reason: describeClientFailure(error) };
+      const unknown = {
+        decision: "unknown",
+        reason: describeClientFailure(error),
+      } as const;
+      [directive, size] = [unknown, unknown];
     }
-    if (verdict.decision === "unknown") {
-      logger.warn("merge directive-limit check failed open", {
-        owner,
-        repo,
-        prNumber,
-        reason: verdict.reason,
-      });
+    for (const [check, verdict] of [
+      ["directive-limit", directive],
+      ["size-limit", size],
+    ] as const) {
+      if (verdict.decision === "unknown") {
+        logger.warn(`merge ${check} check failed open`, {
+          owner,
+          repo,
+          prNumber,
+          reason: verdict.reason,
+        });
+      }
     }
-    if (verdict.decision === "over") {
+    if (directive.decision === "over") {
       throw new ResourceLimitReachedError(
         "directives",
-        verdict.limit,
-        verdict.count,
-        directiveLimitMergeRefusal(verdict.count, verdict.limit),
+        directive.limit,
+        directive.count,
+        directiveLimitMergeRefusal(directive.count, directive.limit),
+        { limitOwner: "LEDGER_OWNER" },
+      );
+    }
+    if (size.decision === "over") {
+      throw new ResourceLimitReachedError(
+        LEDGER_SIZE_RESOURCE,
+        size.limitKb,
+        Math.ceil(size.bytes / 1024),
+        ledgerSizeMergeRefusal(size.bytes, size.currentBytes, size.limitKb),
         { limitOwner: "LEDGER_OWNER" },
       );
     }

@@ -21,6 +21,19 @@ import { FavaApiError } from "./api-client";
 const LEDGER_NAME_ALREADY_EXISTS = "LEDGER_NAME_ALREADY_EXISTS";
 const LEDGER_NAME_RESERVED = "LEDGER_NAME_RESERVED";
 const DIRECTIVE_LIMIT_EXCEEDED = "DIRECTIVE_LIMIT_EXCEEDED";
+/**
+ * The ledger service's size refusal (w7/m10): a write that would leave the
+ * ledger above its owner's `maxRepoSizeKb` and larger than before.
+ */
+const REPO_SIZE_LIMIT_EXCEEDED = "REPO_SIZE_LIMIT_EXCEEDED";
+/** The resource a size refusal names; `limit` and `current` are KB. */
+export const LEDGER_SIZE_RESOURCE = "ledgerSizeKb";
+
+/** Each ledger-owner limit the ledger service refuses with, by its code. */
+const LEDGER_OWNER_LIMITS: Readonly<Record<string, string>> = {
+  [DIRECTIVE_LIMIT_EXCEEDED]: "directives",
+  [REPO_SIZE_LIMIT_EXCEEDED]: LEDGER_SIZE_RESOURCE,
+};
 const UNBALANCED = "UNBALANCED";
 /**
  * The ledger service refused structured entries that would add bean-check
@@ -187,16 +200,17 @@ function resourceLimitFromError(
   error: FavaApiError,
 ): ResourceLimitReachedError | undefined {
   const details = error.body?.details;
+  const resource = LEDGER_OWNER_LIMITS[error.body?.code?.toUpperCase() ?? ""];
   if (
-    error.body?.code?.toUpperCase() === DIRECTIVE_LIMIT_EXCEEDED &&
+    resource &&
     typeof details?.limit === "number" &&
     typeof details?.current === "number"
   ) {
     return new ResourceLimitReachedError(
-      "directives",
+      resource,
       details.limit,
       details.current,
-      error.body.error || undefined,
+      error.body?.error || undefined,
       { limitOwner: "LEDGER_OWNER" },
     );
   }

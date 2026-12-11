@@ -125,8 +125,8 @@ def sync_detailed(
 
      Applies immediately using current repository write authority. Repository failures retain the GraphQL
     success/message result; a pull request number that does not exist is NOT_FOUND. A merge that would
-    take a free ledger past its directive limit is refused with RESOURCE_LIMIT_REACHED, naming the limit
-    and the projected count.
+    take a free ledger past its directive limit, or grow a ledger past its owner's size limit, is
+    refused with RESOURCE_LIMIT_REACHED, naming the limit and the projected count or size (KB).
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -168,8 +168,8 @@ def sync(
 
      Applies immediately using current repository write authority. Repository failures retain the GraphQL
     success/message result; a pull request number that does not exist is NOT_FOUND. A merge that would
-    take a free ledger past its directive limit is refused with RESOURCE_LIMIT_REACHED, naming the limit
-    and the projected count.
+    take a free ledger past its directive limit, or grow a ledger past its owner's size limit, is
+    refused with RESOURCE_LIMIT_REACHED, naming the limit and the projected count or size (KB).
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -206,8 +206,8 @@ async def asyncio_detailed(
 
      Applies immediately using current repository write authority. Repository failures retain the GraphQL
     success/message result; a pull request number that does not exist is NOT_FOUND. A merge that would
-    take a free ledger past its directive limit is refused with RESOURCE_LIMIT_REACHED, naming the limit
-    and the projected count.
+    take a free ledger past its directive limit, or grow a ledger past its owner's size limit, is
+    refused with RESOURCE_LIMIT_REACHED, naming the limit and the projected count or size (KB).
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -247,8 +247,8 @@ async def asyncio(
 
      Applies immediately using current repository write authority. Repository failures retain the GraphQL
     success/message result; a pull request number that does not exist is NOT_FOUND. A merge that would
-    take a free ledger past its directive limit is refused with RESOURCE_LIMIT_REACHED, naming the limit
-    and the projected count.
+    take a free ledger past its directive limit, or grow a ledger past its owner's size limit, is
+    refused with RESOURCE_LIMIT_REACHED, naming the limit and the projected count or size (KB).
 
     Args:
         owner (str): Ledger owner's username Example: alice.

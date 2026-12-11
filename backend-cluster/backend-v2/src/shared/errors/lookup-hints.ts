@@ -42,7 +42,7 @@ export const ARCHIVE_NOT_FOUND_HINT =
 export const CALLER_ACCOUNT_NOT_FOUND_HINT =
   "The credential's own account no longer exists: sign in again, or use a key from an account that does.";
 
-// Only the admin route the ledger service asks for an owner's directive limit
+// Only the admin route the ledger service asks for an owner's ledger limits
 // raises it, and that caller lets the write through when the lookup fails, so
 // it does not say the write is refused. It named `listLedgers`, which REST
 // has no operation called (w31-routine/409).

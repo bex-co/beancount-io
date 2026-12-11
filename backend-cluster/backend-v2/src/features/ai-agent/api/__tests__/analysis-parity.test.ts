@@ -39,6 +39,7 @@ const fakeServices = () => ({
     getAccountReport: jest.fn().mockResolvedValue(["accountReport"]),
     getAccountLastEntries: jest.fn().mockResolvedValue(["accountLastEntries"]),
     getEntriesCountPerType: jest.fn().mockResolvedValue(["entriesCount"]),
+    getLedgerSize: jest.fn().mockResolvedValue({ bytes: 1, sha: "s" }),
     getPostingsPerAccount: jest.fn().mockResolvedValue(["postingsPerAccount"]),
     getPayeeTransactions: jest.fn().mockResolvedValue(["payeeTransactions"]),
     getNarrationTransactions: jest
@@ -150,8 +151,8 @@ const uriFor = (read: (typeof ANALYSIS_READS)[number]) => {
  * plausible-looking data.
  */
 describe("ledger analysis reads", () => {
-  it("ports sixteen analysis reads", () => {
-    expect(ANALYSIS_READS).toHaveLength(16);
+  it("ports seventeen analysis reads", () => {
+    expect(ANALYSIS_READS).toHaveLength(17);
   });
 
   // w23-routine/148: entryCount counts postings, so the shared REST/MCP

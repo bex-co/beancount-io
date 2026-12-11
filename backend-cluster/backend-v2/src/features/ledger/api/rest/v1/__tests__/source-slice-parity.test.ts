@@ -108,6 +108,9 @@ const operations = {
   },
 } as const;
 type Operation = keyof typeof operations;
+/** The ledger service's size refusal, word for word (w7/m10). */
+const SIZE_REFUSAL =
+  "This change would bring the ledger to 100.1 MB (it is 99.9 MB now), over its 100 MB size limit. Deleting files or entries frees space and always works. A higher plan on the ledger owner's account raises the limit.";
 async function fixture(caller = identity) {
   const slices = new Map([
     [ENTRY1, original],
@@ -119,6 +122,8 @@ async function fixture(caller = identity) {
   const state = {
     writable: true,
     limited: false,
+    /** The ledger service refuses for the owner's size limit (w7/m10). */
+    sizeLimited: false,
     breaks: false,
     /** Opened ledger accounts consulted by custom-budget validation (w31-routine/096). */
     accounts: [
@@ -297,6 +302,13 @@ async function fixture(caller = identity) {
           error,
           code: "directive_limit_exceeded",
           details: { limit: 2, current: 5 },
+        });
+      }
+      if (state.sizeLimited) {
+        throw new FavaApiError(SIZE_REFUSAL, 403, {
+          error: SIZE_REFUSAL,
+          code: "repo_size_limit_exceeded",
+          details: { limit: 102400, current: 102500, before: 102300 },
         });
       }
       if (body.dryRun === true) {
@@ -1141,6 +1153,64 @@ describe.each(["rest", "gql", "mcp"])(
           expect(result.full).toMatchObject({
             ok: false,
             error: { code: "RESOURCE_LIMIT_REACHED", message },
+          });
+        }
+      } finally {
+        await f.close();
+      }
+    });
+  },
+);
+
+// The ledger service refuses a source edit that would grow the ledger past its
+// owner's size limit (w7/m10); every surface reports the owner's limit, the
+// sizes in KB and how to free space, and changes nothing.
+describe.each(["rest", "gql", "mcp"])(
+  "a source edit past the size limit via %s",
+  (surface) => {
+    it("is refused with the owner's limit and the projected size", async () => {
+      const f = await fixture();
+      f.state.sizeLimited = true;
+      const before = [...f.slices];
+      try {
+        const result = await f.call(surface, "update", args("update"));
+        expect(result.success).toBe(false);
+        expect([...f.slices]).toEqual(before);
+        const limit = {
+          resource: "ledgerSizeKb",
+          limit: 102400,
+          current: 102500,
+          limitOwner: "LEDGER_OWNER",
+        };
+        if (surface === "rest") {
+          expect(result.result).toMatchObject({
+            ok: false,
+            error: {
+              code: "RESOURCE_LIMIT_REACHED",
+              message: SIZE_REFUSAL,
+              metadata: limit,
+            },
+          });
+        } else if (surface === "gql") {
+          const refusal = result.errors?.[0]?.originalError as
+            | { category?: string; metadata?: unknown; message?: string }
+            | undefined;
+          expect(refusal).toMatchObject({
+            category: "RESOURCE_LIMIT_REACHED",
+            message: SIZE_REFUSAL,
+            metadata: limit,
+          });
+        } else {
+          // MCP keeps the sizes and the way to free space, and drops the
+          // sentence about a plan (ADR 019).
+          expect(result.full).toMatchObject({
+            ok: false,
+            error: {
+              code: "RESOURCE_LIMIT_REACHED",
+              limitOwner: "LEDGER_OWNER",
+              message:
+                "This change would bring the ledger to 100.1 MB (it is 99.9 MB now), over its 100 MB size limit. Deleting files or entries frees space and always works.",
+            },
           });
         }
       } finally {

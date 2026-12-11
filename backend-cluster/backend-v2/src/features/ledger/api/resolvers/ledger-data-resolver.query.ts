@@ -252,6 +252,32 @@ class EntriesByType {
   number: number;
 }
 
+@ObjectType({
+  description:
+    "A ledger's size against its owner's size limit. Each field is null when it cannot be known right now.",
+})
+class LedgerSize {
+  @Field(() => Number, {
+    nullable: true,
+    description:
+      "Uncompressed bytes of every file in the ledger's main tree, ledger files and attached documents alike: what the size limit measures.",
+  })
+  bytes: number | null;
+
+  @Field(() => String, {
+    nullable: true,
+    description: "The commit measured.",
+  })
+  sha: string | null;
+
+  @Field(() => Number, {
+    nullable: true,
+    description:
+      "The ledger owner's plan limit in KB (1 MB = 1024 KB); -1 means unlimited.",
+  })
+  maxRepoSizeKb: number | null;
+}
+
 @ObjectType()
 class PostingsPerAccount {
   @Field(() => String)
@@ -691,6 +717,21 @@ export class LedgerDataQueryResolver {
       type: entry.type,
       number: entry.number,
     }));
+  }
+
+  @AllowAnonymous()
+  @Query(() => LedgerSize, {
+    description:
+      "The ledger's size, measured as its owner's size limit measures it, and that limit. A write that would leave the ledger above the limit and larger than before is refused; deleting files or entries always works.",
+  })
+  async getLedgerSize(
+    @Arg("ledgerId", () => String) ledgerId: string,
+    @Ctx() ctx: IContext,
+  ): Promise<LedgerSize> {
+    return this.dataService.getLedgerSize({
+      ledgerId,
+      identity: ctx.identity,
+    });
   }
 
   @AllowAnonymous()

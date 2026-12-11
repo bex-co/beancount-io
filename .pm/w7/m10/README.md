@@ -1,6 +1,6 @@
 # w7 · m10 — A plan limits a ledger's size, and a refused write says why
 
-**Worker:** worker1 **Goal:** every app-mediated write that would grow a ledger past its owner's plan size limit is refused with a message that names the ledger's size, the plan's limit, and what frees space or lifts the limit, while shrinking writes always work, and the limit appears wherever the other plan limits do **Status:** in progress (t001–t002 done)
+**Worker:** worker1 **Goal:** every app-mediated write that would grow a ledger past its owner's plan size limit is refused with a message that names the ledger's size, the plan's limit, and what frees space or lifts the limit, while shrinking writes always work, and the limit appears wherever the other plan limits do **Status:** in progress (t001–t004 done)
 
 ## Tasks (in order)
 
@@ -8,8 +8,8 @@
 | --- | --- | --- | --- |
 | t001 | Plans set a ledger size limit, and one lookup returns both ledger limits — **DONE** | 1h | — |
 | t002 | The ledger service refuses a write that grows a ledger past its owner's size limit — **DONE** | 2h | t001 |
-| t003 | backend-v2 carries the size refusal on every surface and holds merges to it | 1h | t002 |
-| t004 | A ledger's size is readable on GraphQL, REST and MCP | 1h | t002 |
+| t003 | backend-v2 carries the size refusal on every surface and holds merges to it — **DONE** | 1h | t002 |
+| t004 | A ledger's size is readable on GraphQL, REST and MCP — **DONE** | 1h | t002 |
 | t005 | The dashboard shows the ledger's size, the plan's size row, and the size refusal | 1h30m | t003, t004 |
 | t006 | The apps' plan sheet carries the size row, and the size refusal reads right | 1h30m | t001, t003 |
 | t007 | ADR 001 and PRFAQ005 record the size limit | 30m | t002 |
