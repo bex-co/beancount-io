@@ -37,6 +37,18 @@ const defaultProps = {
   serverError: "",
 };
 
+it("uses the email field for the saved sign-in credential", () => {
+  render(<LoginForm {...defaultProps} />);
+
+  const email = screen.getByLabelText("Email address");
+  expect(email).toHaveAttribute("type", "email");
+  expect(email).toHaveAttribute("autocomplete", "username");
+  expect(screen.getByLabelText("Password")).toHaveAttribute(
+    "autocomplete",
+    "current-password",
+  );
+});
+
 describe("LoginForm password recovery", () => {
   it("links to standalone password recovery by default", () => {
     render(<LoginForm {...defaultProps} />);

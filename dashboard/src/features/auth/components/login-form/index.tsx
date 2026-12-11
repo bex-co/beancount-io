@@ -111,7 +111,7 @@ export function LoginForm({
         <Input
           id="email"
           type="email"
-          autoComplete="email"
+          autoComplete="username"
           placeholder={t("auth.enterYourEmail")}
           className="w-full bg-muted"
           {...register("email")}

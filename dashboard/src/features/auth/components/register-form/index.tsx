@@ -213,7 +213,7 @@ export function RegisterForm({
         <Input
           id="email"
           type="email"
-          autoComplete="email"
+          autoComplete="username"
           placeholder={t("auth.enterYourEmail")}
           className="w-full bg-muted"
           {...emailField}
@@ -237,7 +237,7 @@ export function RegisterForm({
           <Input
             id="username"
             type="text"
-            autoComplete="username"
+            autoComplete="nickname"
             placeholder={t("auth.enterUsername")}
             className="w-full bg-muted"
             {...usernameField}

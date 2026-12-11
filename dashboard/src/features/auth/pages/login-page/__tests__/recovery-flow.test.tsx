@@ -157,6 +157,15 @@ async function credentials(code = CODE) {
   return user;
 }
 
+it("marks the recovery email field as the sign-in credential", () => {
+  const api = network();
+  render(api.recovery());
+
+  const email = screen.getByLabelText("Email address");
+  expect(email).toHaveAttribute("type", "email");
+  expect(email).toHaveAttribute("autocomplete", "username");
+});
+
 const PROFILE = {
   __typename: "UserProfileResponse",
   id: "synthetic-id",

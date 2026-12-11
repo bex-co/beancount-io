@@ -36,7 +36,7 @@ describe("RegisterForm with the username hidden", () => {
     });
   });
 
-  it("keeps the username field on the standalone sign-up form", () => {
+  it("marks the email as the sign-in credential and the username as a public handle", () => {
     render(
       <RegisterForm
         onSubmit={vi.fn()}
@@ -46,7 +46,12 @@ describe("RegisterForm with the username hidden", () => {
         showSignInLink={false}
       />,
     );
-    expect(screen.getByLabelText("Username")).toHaveValue("un_generated1");
+    const email = screen.getByLabelText("Email address");
+    expect(email).toHaveAttribute("type", "email");
+    expect(email).toHaveAttribute("autocomplete", "username");
+    const username = screen.getByLabelText("Username");
+    expect(username).toHaveValue("un_generated1");
+    expect(username).toHaveAttribute("autocomplete", "nickname");
   });
 });
 

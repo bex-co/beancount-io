@@ -203,7 +203,7 @@ export function SignInRecovery({
         <Input
           id="recovery-email"
           type="email"
-          autoComplete="email"
+          autoComplete="username"
           placeholder={t("auth.enterYourEmail")}
           {...register("email")}
           aria-invalid={errors.email ? true : undefined}
