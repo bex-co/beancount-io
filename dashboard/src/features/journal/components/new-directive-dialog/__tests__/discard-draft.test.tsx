@@ -40,14 +40,23 @@ const { formFor } = vi.hoisted(() => ({
       onSuccess,
     }: {
       onDirtyChange?: (dirty: boolean) => void;
-      onSuccess?: () => void;
+      onSuccess?: (entry: string | { date: string }) => void;
     }) => (
       <div>
         <input
           aria-label={label}
           onChange={(event) => onDirtyChange?.(event.target.value !== "")}
         />
-        <button type="button" onClick={() => onSuccess?.()}>
+        <button
+          type="button"
+          onClick={() =>
+            onSuccess?.(
+              label === "Narration text"
+                ? { date: "2026-12-10" }
+                : "2026-12-10",
+            )
+          }
+        >
           {`Save ${label}`}
         </button>
       </div>

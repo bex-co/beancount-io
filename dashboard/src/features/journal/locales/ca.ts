@@ -357,6 +357,16 @@ const caJournal: Record<string, TranslationEntry> = {
     message: "Entrada creada correctament",
     description: "Success message after creating entry",
   },
+  "journal.entryHiddenByFilters": {
+    message: "Aquests filtres amaguen la nova entrada. {filters}",
+    description:
+      "Success toast description naming the time or account filters hiding the new entry",
+  },
+  "journal.clearEntryFilters": {
+    message: "Esborra aquests filtres",
+    description:
+      "Success toast action to clear the filters hiding the new entry",
+  },
   "journal.entryLocation": {
     message: "Ubicació:",
     description: "Label for entry location in file",

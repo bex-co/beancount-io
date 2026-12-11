@@ -377,6 +377,16 @@ const skJournal: Record<string, TranslationEntry> = {
     message: "Záznam bol úspešne vytvorený",
     description: "Success message after creating entry",
   },
+  "journal.entryHiddenByFilters": {
+    message: "Tieto filtre skrývajú nový zápis. {filters}",
+    description:
+      "Success toast description naming the time or account filters hiding the new entry",
+  },
+  "journal.clearEntryFilters": {
+    message: "Vymazať tieto filtre",
+    description:
+      "Success toast action to clear the filters hiding the new entry",
+  },
   "journal.entryLocation": {
     message: "Umiestnenie:",
     description: "Label for entry location in file",

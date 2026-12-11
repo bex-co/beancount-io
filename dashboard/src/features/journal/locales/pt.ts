@@ -357,6 +357,16 @@ const ptJournal: Record<string, TranslationEntry> = {
     message: "Lançamento criado com sucesso",
     description: "Success message after creating entry",
   },
+  "journal.entryHiddenByFilters": {
+    message: "Estes filtros ocultam a nova entrada. {filters}",
+    description:
+      "Success toast description naming the time or account filters hiding the new entry",
+  },
+  "journal.clearEntryFilters": {
+    message: "Limpar estes filtros",
+    description:
+      "Success toast action to clear the filters hiding the new entry",
+  },
   "journal.entryLocation": {
     message: "Localização:",
     description: "Label for entry location in file",

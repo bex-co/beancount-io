@@ -1,6 +1,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { toast } from "sonner";
 import { DirectiveType } from "@/common/types/journal";
 import LedgerJournalPage from "../journal-page";
 
@@ -13,8 +14,13 @@ import LedgerJournalPage from "../journal-page";
  */
 const state = vi.hoisted(() => ({
   directive: "note" as "transaction" | "balance" | "note" | "account",
-  journalQueries: [] as { directiveTypes?: string[] }[],
+  journalQueries: [] as {
+    directiveTypes?: string[];
+    transactionSubtypes?: string[];
+  }[],
   refetch: vi.fn(),
+  searchParams: {} as { time?: string; account?: string; filter?: string },
+  setSearchParams: vi.fn(),
 }));
 
 vi.mock("@tanstack/react-router", () => ({
@@ -31,7 +37,7 @@ vi.mock("@tanstack/react-router", () => ({
 vi.mock("@apollo/client/react", () => ({
   useQuery: (
     _document: unknown,
-    options?: { variables?: { query?: { directiveTypes?: string[] } } },
+    options?: { variables?: { query?: (typeof state.journalQueries)[number] } },
   ) => {
     const query = options?.variables?.query;
     // The journal itself; otherwise New Entry's check of the ledger's errors.
@@ -62,7 +68,10 @@ vi.mock("@/common/hooks/use-ledger", () => ({
   useLedger: () => ({ ledgerName: "My books" }),
 }));
 vi.mock("@/common/hooks/use-ledger-search-params", () => ({
-  useLedgerSearchParams: () => ({ searchParams: {} }),
+  useLedgerSearchParams: () => ({
+    searchParams: state.searchParams,
+    setSearchParams: state.setSearchParams,
+  }),
 }));
 vi.mock("@/common/components/authenticated", () => ({
   Authenticated: ({ children }: { children: React.ReactNode }) => children,
@@ -92,8 +101,24 @@ vi.mock("@/features/journal/components/journal-states", () => ({
 const { form } = vi.hoisted(() => ({
   form:
     (name: string) =>
-    ({ onSuccess }: { onSuccess: () => void }) => (
-      <button type="button" onClick={onSuccess}>
+    ({ onSuccess }: { onSuccess: (entry: unknown) => void }) => (
+      <button
+        type="button"
+        onClick={() =>
+          onSuccess(
+            name === "Create Transaction"
+              ? {
+                  date: "2026-12-10",
+                  flag: "*",
+                  postings: [
+                    { account: "Expenses:Food:Groceries" },
+                    { account: "Assets:Cash" },
+                  ],
+                }
+              : "2026-12-10",
+          )
+        }
+      >
         {name}
       </button>
     ),
@@ -151,6 +176,9 @@ describe("New Entry lists the kind of entry it saved", () => {
     state.directive = "note";
     state.journalQueries = [];
     state.refetch.mockClear();
+    state.searchParams = {};
+    state.setSearchParams.mockClear();
+    vi.mocked(toast.success).mockClear();
   });
 
   afterEach(() => {
@@ -211,4 +239,87 @@ describe("New Entry lists the kind of entry it saved", () => {
       expect(JSON.parse(localStorage.getItem(STORED_TYPES)!)).toEqual(stored);
     },
   );
+
+  it.each([
+    [{ time: "2024" }, "2024", { time: "" }],
+    [{ account: "Assets:Checking" }, "Assets:Checking", { account: "" }],
+    [
+      { time: "2024", account: "Assets:Checking", filter: "#travel" },
+      "2024",
+      { time: "", account: "" },
+    ],
+  ])(
+    "offers to clear only the filters that hide the saved entry under %j",
+    async (filters, label, cleared) => {
+      state.directive = "transaction";
+      state.searchParams = filters;
+      render(<LedgerJournalPage />);
+      await userEvent.click(
+        screen.getByRole("button", { name: "Create Transaction" }),
+      );
+
+      await waitFor(() =>
+        expect(toast.success).toHaveBeenCalledWith(
+          "Entry created successfully",
+          expect.objectContaining({
+            description: expect.stringContaining(label),
+            action: expect.objectContaining({ label: "Clear these filters" }),
+          }),
+        ),
+      );
+      const options = vi.mocked(toast.success).mock.calls[0][1];
+      const action = options?.action as { onClick: () => void };
+      action.onClick();
+      expect(state.setSearchParams).toHaveBeenCalledExactlyOnceWith(cleared);
+    },
+  );
+
+  it.each([
+    {},
+    { time: "2026-12-10", account: "food" },
+    { account: "^Expenses:Food" },
+    { filter: "#travel" },
+  ])(
+    "shows the ordinary success when filters include the entry or cannot be judged under %j",
+    async (filters) => {
+      state.directive = "transaction";
+      state.searchParams = filters;
+      render(<LedgerJournalPage />);
+      await userEvent.click(
+        screen.getByRole("button", { name: "Create Transaction" }),
+      );
+
+      await waitFor(() =>
+        expect(toast.success).toHaveBeenCalledExactlyOnceWith(
+          "Entry created successfully",
+        ),
+      );
+      expect(state.refetch).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("adds the saved transaction status to a non-empty selection", async () => {
+    state.directive = "transaction";
+    const key = "journal.alice/books.transactionSubtypes";
+    localStorage.setItem(key, JSON.stringify(["pending"]));
+    render(<LedgerJournalPage />);
+    await userEvent.click(
+      screen.getByRole("button", { name: "Create Transaction" }),
+    );
+
+    await waitFor(() =>
+      expect(state.journalQueries.at(-1)?.transactionSubtypes).toEqual([
+        "pending",
+        "cleared",
+      ]),
+    );
+    expect(JSON.parse(localStorage.getItem(key)!)).toEqual([
+      "pending",
+      "cleared",
+    ]);
+    expect(state.refetch).not.toHaveBeenCalled();
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith(
+      "Entry created successfully",
+    );
+  });
 });

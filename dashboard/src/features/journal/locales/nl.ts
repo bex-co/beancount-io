@@ -338,6 +338,16 @@ const nlJournal: Record<string, TranslationEntry> = {
     message: "Boeking succesvol aangemaakt",
     description: "Success message after creating entry",
   },
+  "journal.entryHiddenByFilters": {
+    message: "Deze filters verbergen de nieuwe boeking. {filters}",
+    description:
+      "Success toast description naming the time or account filters hiding the new entry",
+  },
+  "journal.clearEntryFilters": {
+    message: "Deze filters wissen",
+    description:
+      "Success toast action to clear the filters hiding the new entry",
+  },
   "journal.entryLocation": {
     message: "Locatie:",
     description: "Label for entry location in file",

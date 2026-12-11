@@ -92,7 +92,7 @@ import { useIsMobile } from "@/common/hooks/use-mobile";
 
 interface TransactionFormProps {
   ledgerId: string;
-  onSuccess?: () => void;
+  onSuccess?: (entry: LedgerTransactionInput) => void;
   /** Reports a write in flight, so the dialog can hold its tabs and close. */
   onPendingChange?: (pending: boolean) => void;
   /** Whether the form holds unsaved input (w2/123). */
@@ -460,7 +460,7 @@ export function TransactionForm({
         accounts.reset();
         accountCurrency.reset();
         track("directive_added", { directive_type: "transaction" });
-        onSuccess?.();
+        onSuccess?.(transactionInput);
         return true;
       } else {
         // Payload message is intentional server feedback — safe to show.

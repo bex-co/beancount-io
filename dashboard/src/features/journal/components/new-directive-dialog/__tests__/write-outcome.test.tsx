@@ -12,8 +12,12 @@ const state = vi.hoisted(() => ({
 
 // The forms are not under test: each just reports a successful write.
 vi.mock("../transaction-form", () => ({
-  TransactionForm: ({ onSuccess }: { onSuccess: () => void }) => (
-    <button type="button" onClick={onSuccess}>
+  TransactionForm: ({
+    onSuccess,
+  }: {
+    onSuccess: (entry: { date: string }) => void;
+  }) => (
+    <button type="button" onClick={() => onSuccess({ date: "2026-12-10" })}>
       write
     </button>
   ),

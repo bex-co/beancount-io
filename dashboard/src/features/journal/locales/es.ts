@@ -357,6 +357,16 @@ const esJournal: Record<string, TranslationEntry> = {
     message: "Entrada creada exitosamente",
     description: "Success message after creating entry",
   },
+  "journal.entryHiddenByFilters": {
+    message: "Estos filtros ocultan la nueva entrada. {filters}",
+    description:
+      "Success toast description naming the time or account filters hiding the new entry",
+  },
+  "journal.clearEntryFilters": {
+    message: "Borrar estos filtros",
+    description:
+      "Success toast action to clear the filters hiding the new entry",
+  },
   "journal.entryLocation": {
     message: "Ubicación:",
     description: "Label for entry location in file",

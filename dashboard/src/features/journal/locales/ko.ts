@@ -314,6 +314,16 @@ const koJournal: Record<string, TranslationEntry> = {
     message: "항목이 성공적으로 생성되었습니다",
     description: "Success message after creating entry",
   },
+  "journal.entryHiddenByFilters": {
+    message: "이 필터로 인해 새 항목이 표시되지 않습니다. {filters}",
+    description:
+      "Success toast description naming the time or account filters hiding the new entry",
+  },
+  "journal.clearEntryFilters": {
+    message: "이 필터 지우기",
+    description:
+      "Success toast action to clear the filters hiding the new entry",
+  },
   "journal.entryLocation": {
     message: "위치:",
     description: "Label for entry location in file",

@@ -23,6 +23,7 @@ import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { restoreFocusOnDialogClose } from "@/common/lib/focus/restore-focus-on-dialog-close";
 import { useDiscardDraftGuard } from "@/common/components/discard-draft-guard";
 import { DirectiveType } from "@/common/types/journal";
+import type { LedgerTransactionInput } from "@/graphql/definitions";
 
 const TABS = [
   {
@@ -36,6 +37,7 @@ const TABS = [
 ] as const;
 
 type TabValue = (typeof TABS)[number]["value"];
+type SavedTransaction = Pick<LedgerTransactionInput, "flag" | "postings">;
 
 /** A field to type in, or anything else that takes focus, in tab order. */
 const FOCUSABLE =
@@ -64,6 +66,8 @@ interface NewDirectiveDialogProps {
   onSuccess?: (outcome: {
     leftErrors: Promise<boolean>;
     type: DirectiveType;
+    date: string;
+    transaction?: SavedTransaction;
   }) => void;
   /**
    * Where focus lands when the dialog closes. The dialog is opened by a route
@@ -158,7 +162,11 @@ export function NewDirectiveDialog({
     target?.focus();
   }, [pending, activeTab]);
 
-  const handleSuccess = (saved: TabValue) => {
+  const handleSuccess = (
+    saved: TabValue,
+    date: string,
+    transaction?: SavedTransaction,
+  ) => {
     const type = TABS.find(({ value }) => value === saved)!.type;
     // Read before the cache clear below drops it: the pre-write errors.
     const before = writeOutcome.snapshot();
@@ -187,7 +195,7 @@ export function NewDirectiveDialog({
     if (liveSession.current !== null && liveSession.current !== session) {
       return;
     }
-    onSuccess?.({ leftErrors, type });
+    onSuccess?.({ leftErrors, type, date, transaction });
   };
 
   return (
@@ -268,7 +276,9 @@ export function NewDirectiveDialog({
           >
             <TransactionForm
               ledgerId={ledgerId}
-              onSuccess={() => handleSuccess("transaction")}
+              onSuccess={(entry) =>
+                handleSuccess("transaction", entry.date, entry)
+              }
               onPendingChange={setPending}
               onDirtyChange={reportDirty.transaction}
             />
@@ -282,7 +292,7 @@ export function NewDirectiveDialog({
           >
             <BalanceForm
               ledgerId={ledgerId}
-              onSuccess={() => handleSuccess("balance")}
+              onSuccess={(date) => handleSuccess("balance", date)}
               onPendingChange={setPending}
               onDirtyChange={reportDirty.balance}
             />
@@ -296,7 +306,7 @@ export function NewDirectiveDialog({
           >
             <NoteForm
               ledgerId={ledgerId}
-              onSuccess={() => handleSuccess("note")}
+              onSuccess={(date) => handleSuccess("note", date)}
               onPendingChange={setPending}
               onDirtyChange={reportDirty.note}
             />
@@ -310,7 +320,7 @@ export function NewDirectiveDialog({
           >
             <OpenAccountForm
               ledgerId={ledgerId}
-              onSuccess={() => handleSuccess("account")}
+              onSuccess={(date) => handleSuccess("account", date)}
               onPendingChange={setPending}
               onDirtyChange={reportDirty.account}
             />

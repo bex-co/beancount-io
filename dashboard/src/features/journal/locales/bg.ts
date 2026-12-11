@@ -337,6 +337,16 @@ const bgJournal: Record<string, TranslationEntry> = {
     message: "Записът е създаден успешно",
     description: "Success message after creating entry",
   },
+  "journal.entryHiddenByFilters": {
+    message: "Тези филтри скриват новия запис. {filters}",
+    description:
+      "Success toast description naming the time or account filters hiding the new entry",
+  },
+  "journal.clearEntryFilters": {
+    message: "Изчистете тези филтри",
+    description:
+      "Success toast action to clear the filters hiding the new entry",
+  },
   "journal.entryLocation": {
     message: "Местоположение:",
     description: "Label for entry location in file",

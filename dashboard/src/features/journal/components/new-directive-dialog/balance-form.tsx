@@ -58,7 +58,7 @@ import { useReportDirty } from "@/common/hooks/use-report-dirty";
 
 interface BalanceFormProps {
   ledgerId: string;
-  onSuccess?: () => void;
+  onSuccess?: (date: string) => void;
   /** Reports a write in flight, so the dialog can hold its tabs and close. */
   onPendingChange?: (pending: boolean) => void;
   /** Whether the form holds unsaved input (w2/123). */
@@ -181,7 +181,7 @@ export function BalanceForm({
         accounts.reset();
         accountCurrency.reset();
         track("directive_added", { directive_type: "balance" });
-        onSuccess?.();
+        onSuccess?.(balanceInput.date);
         return true;
       } else {
         // Payload message is intentional server feedback (e.g. beancount

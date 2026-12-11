@@ -338,6 +338,16 @@ const deJournal: Record<string, TranslationEntry> = {
     message: "Eintrag erfolgreich erstellt",
     description: "Success message after creating entry",
   },
+  "journal.entryHiddenByFilters": {
+    message: "Diese Filter blenden den neuen Eintrag aus. {filters}",
+    description:
+      "Success toast description naming the time or account filters hiding the new entry",
+  },
+  "journal.clearEntryFilters": {
+    message: "Diese Filter löschen",
+    description:
+      "Success toast action to clear the filters hiding the new entry",
+  },
   "journal.entryLocation": {
     message: "Speicherort:",
     description: "Label for entry location in file",

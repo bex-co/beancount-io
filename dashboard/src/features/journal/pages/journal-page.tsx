@@ -48,6 +48,9 @@ import {
 import { useJournalMoney } from "@/features/journal/hooks/use-journal-money";
 import { useLedgerSearchParams } from "@/common/hooks/use-ledger-search-params";
 import { clearLedgerFilters } from "@/common/lib/ledger-search-params/clear";
+import { makeAccountMatcher } from "@/common/lib/beancount/transaction-summary";
+import { readTimeFilter } from "@/common/lib/fava-options/time-filter";
+import { useFiscalYearEnd } from "@/common/hooks/use-fiscal-year-end";
 import { NewDirectiveDialog } from "@/features/journal/components/new-directive-dialog";
 import { EntryContextDialog } from "@/features/journal/components/entry-context-dialog";
 import { ExportJournalButton } from "@/features/journal/components/export-journal-button";
@@ -79,8 +82,9 @@ import { useFormatCount } from "@/common/hooks/use-format-count";
 const MARKED_ENTRY_TYPES = [DirectiveType.DOCUMENT, DirectiveType.NOTE];
 
 const JournalContent = () => {
-  const { t } = useTranslations();
+  const { t, i18n } = useTranslations();
   const formatCount = useFormatCount();
+  const fiscalYearEnd = useFiscalYearEnd();
   const { ledgerOwner, ledgerName } = useParams({
     from: "/ledger/$ledgerOwner/$ledgerName/journal",
   });
@@ -294,6 +298,22 @@ const JournalContent = () => {
     fetchPolicy: "cache-and-network",
   });
   const { failure, retrying, retry } = useQueryRetry(error, refetch);
+  const accountFilterConfirmed = !loading && !error && !!data?.getLedgerJournal;
+  const currentFilters = useRef({
+    search: ledgerSearchParams.searchParams,
+    accountFilterConfirmed,
+  });
+  useEffect(() => {
+    const search = ledgerSearchParams.searchParams;
+    const previous = currentFilters.current;
+    currentFilters.current = {
+      search,
+      accountFilterConfirmed:
+        accountFilterConfirmed ||
+        (search.account === previous.search.account &&
+          previous.accountFilterConfirmed),
+    };
+  }, [ledgerSearchParams.searchParams, accountFilterConfirmed]);
 
   // Type assertion for now - the data will be properly typed once GraphQL schema is updated
   const allJournalData = useMemo(
@@ -530,13 +550,68 @@ const JournalContent = () => {
           });
         }}
         ledgerId={ledgerId}
-        onSuccess={({ leftErrors, type }) => {
+        onSuccess={({ leftErrors, type, date, transaction }) => {
           if (!pageAliveRef.current) return;
           // A write that broke the ledger already warned with its error.
           void leftErrors.then((left) => {
-            if (!left && pageAliveRef.current) {
-              toast.success(t("journal.entryCreatedSuccess"));
+            if (left || !pageAliveRef.current) return;
+
+            const { search, accountFilterConfirmed } = currentFilters.current;
+            const { time, account } = search;
+            const hiddenBy: ("time" | "account")[] = [];
+            const range = time ? readTimeFilter(time, fiscalYearEnd) : null;
+            if (range && (date < range.startDate || date > range.endDate)) {
+              hiddenBy.push("time");
             }
+            // Only run a pattern after the ledger has accepted this query.
+            // The browser matcher relies on that validation for regex safety.
+            if (
+              transaction &&
+              account &&
+              (accountFilterConfirmed ||
+                /^[\p{L}\p{M}\p{N}:-]+$/u.test(account))
+            ) {
+              const matches = makeAccountMatcher(account);
+              if (
+                !transaction.postings.some((posting) =>
+                  matches(posting.account),
+                )
+              ) {
+                hiddenBy.push("account");
+              }
+            }
+            if (hiddenBy.length === 0) {
+              toast.success(t("journal.entryCreatedSuccess"));
+              return;
+            }
+            const labels = {
+              time: t("component.searchControls.time"),
+              account: t("component.searchControls.account"),
+            };
+            const filters = new Intl.ListFormat(i18n.language).format(
+              hiddenBy.map(
+                (field) => `${labels[field]} (\u2068${search[field]}\u2069)`,
+              ),
+            );
+            toast.success(t("journal.entryCreatedSuccess"), {
+              description: t("journal.entryHiddenByFilters", { filters }),
+              action: {
+                label: t("journal.clearEntryFilters"),
+                onClick: () => {
+                  if (!pageAliveRef.current) return;
+                  const fields = hiddenBy.filter(
+                    (field) =>
+                      currentFilters.current.search[field] === search[field],
+                  );
+                  if (fields.length > 0) {
+                    clearLedgerFilters(
+                      ledgerSearchParams.setSearchParams,
+                      fields,
+                    );
+                  }
+                },
+              },
+            });
           });
           // A kind of entry the Entry types leave out (a note, an Open) joins
           // them, as the picker would add it: the reader returns to the entry
@@ -545,10 +620,26 @@ const JournalContent = () => {
           const types = includeDirectiveTypes(selectedDirectiveTypes, [type]);
           if (types !== selectedDirectiveTypes) {
             setSelectedDirectiveTypes(types);
+          }
+          const subtype =
+            transaction?.flag === "*"
+              ? "cleared"
+              : transaction?.flag === "!"
+                ? "pending"
+                : undefined;
+          if (
+            subtype &&
+            selectedTransactionSubtypes.length > 0 &&
+            !selectedTransactionSubtypes.includes(subtype)
+          ) {
+            setSelectedTransactionSubtypes([
+              ...selectedTransactionSubtypes,
+              subtype,
+            ]);
             return;
           }
           // Evict journal query cache and refetch to ensure fresh data
-          void refetch();
+          if (types === selectedDirectiveTypes) void refetch();
         }}
       />
 

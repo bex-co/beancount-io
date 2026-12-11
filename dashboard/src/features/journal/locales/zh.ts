@@ -313,6 +313,16 @@ const zhJournal: Record<string, TranslationEntry> = {
     message: "条目创建成功",
     description: "Success message after creating entry",
   },
+  "journal.entryHiddenByFilters": {
+    message: "以下筛选条件隐藏了新记录。{filters}",
+    description:
+      "Success toast description naming the time or account filters hiding the new entry",
+  },
+  "journal.clearEntryFilters": {
+    message: "清除这些筛选条件",
+    description:
+      "Success toast action to clear the filters hiding the new entry",
+  },
   "journal.entryLocation": {
     message: "位置：",
     description: "Label for entry location in file",

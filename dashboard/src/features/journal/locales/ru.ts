@@ -377,6 +377,16 @@ const ruJournal: Record<string, TranslationEntry> = {
     message: "Запись успешно создана",
     description: "Success message after creating entry",
   },
+  "journal.entryHiddenByFilters": {
+    message: "Эти фильтры скрывают новую запись. {filters}",
+    description:
+      "Success toast description naming the time or account filters hiding the new entry",
+  },
+  "journal.clearEntryFilters": {
+    message: "Сбросить эти фильтры",
+    description:
+      "Success toast action to clear the filters hiding the new entry",
+  },
   "journal.entryLocation": {
     message: "Расположение:",
     description: "Label for entry location in file",

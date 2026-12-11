@@ -314,6 +314,17 @@ const jaJournal: Record<string, TranslationEntry> = {
     message: "エントリが正常に作成されました",
     description: "Success message after creating entry",
   },
+  "journal.entryHiddenByFilters": {
+    message:
+      "これらのフィルターにより、新しい仕訳が表示されていません。{filters}",
+    description:
+      "Success toast description naming the time or account filters hiding the new entry",
+  },
+  "journal.clearEntryFilters": {
+    message: "これらのフィルターをクリア",
+    description:
+      "Success toast action to clear the filters hiding the new entry",
+  },
   "journal.entryLocation": {
     message: "場所：",
     description: "Label for entry location in file",

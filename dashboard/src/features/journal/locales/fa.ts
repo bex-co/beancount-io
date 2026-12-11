@@ -340,6 +340,16 @@ const faJournal: Record<string, TranslationEntry> = {
     message: "ثبت با موفقیت ایجاد شد",
     description: "Success message after creating entry",
   },
+  "journal.entryHiddenByFilters": {
+    message: "این فیلترها ورودی جدید را پنهان می‌کنند. {filters}",
+    description:
+      "Success toast description naming the time or account filters hiding the new entry",
+  },
+  "journal.clearEntryFilters": {
+    message: "پاک کردن این فیلترها",
+    description:
+      "Success toast action to clear the filters hiding the new entry",
+  },
   "journal.entryLocation": {
     message: "موقعیت:",
     description: "Label for entry location in file",
