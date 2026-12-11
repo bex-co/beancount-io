@@ -47,6 +47,82 @@ const onApprove = vi.fn();
 const onDeny = vi.fn();
 const callbacks = { onApprove, onDeny };
 
+describe("tool approval previews", () => {
+  it("keeps the diff marker and all source whitespace in a left-to-right block", () => {
+    const transaction = '2026-08-12 * "BLUE BOTTLE" "Coffee"';
+    const oldPosting = "  Assets:Cash                 -6.75 USD";
+    const newPosting = "  Assets:Cash                 -7.25 USD";
+    const { container } = render(
+      <div dir="rtl">
+        <FileEditApproval
+          {...callbacks}
+          part={{
+            ...fileEdit,
+            state: "approval-requested",
+            approval: { id: "edit-approval" },
+            input: {
+              ...fileEdit.input,
+              files: [
+                {
+                  ...fileEdit.input.files[0],
+                  old_string: `${transaction}\n${oldPosting}`,
+                  new_string: `${transaction}\n${newPosting}`,
+                },
+              ],
+            },
+          }}
+        />
+      </div>,
+    );
+
+    const diff = container.querySelector(".overflow-auto");
+    expect(diff).toHaveAttribute("dir", "ltr");
+    expect(
+      [...diff!.querySelectorAll(".whitespace-pre")].map(
+        (line) => line.textContent,
+      ),
+    ).toEqual([
+      `− ${transaction}`,
+      `− ${oldPosting}`,
+      `+ ${transaction}`,
+      `+ ${newPosting}`,
+    ]);
+  });
+
+  it("isolates the exact receipt amount, account paths, and payee in an RTL preview", () => {
+    const payee = "کافه Blue Bottle";
+    const expense = "Expenses:Food:قهوه";
+    const { container } = render(
+      <div dir="rtl">
+        <ReceiptInsertApproval
+          {...callbacks}
+          part={{
+            ...receipt,
+            state: "approval-requested",
+            approval: { id: "receipt-approval" },
+            input: {
+              ...receipt.input,
+              amount: "-0.0040",
+              payee,
+              expenseAccount: expense,
+            },
+          }}
+        />
+      </div>,
+    );
+
+    expect(container.querySelector("bdi[dir=ltr]")).toHaveTextContent(
+      "-0.0040 USD",
+    );
+    expect(screen.getByText(payee)).toHaveAttribute("dir", "auto");
+    expect(
+      [...container.querySelectorAll("dd span[dir=ltr]")].map(
+        (node) => node.textContent,
+      ),
+    ).toEqual([expense, receipt.input.paymentAccount]);
+  });
+});
+
 describe("tool approval outcomes", () => {
   it("shows a receipt refusal and the ledger's reason", () => {
     render(

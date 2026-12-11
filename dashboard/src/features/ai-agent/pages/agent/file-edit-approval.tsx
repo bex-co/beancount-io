@@ -16,28 +16,29 @@ type FileOp = AgentToolInputs["editLedgerFiles"]["files"][number];
 
 function EditDiffBlock({ op }: { op: FileOp }) {
   const { t } = useTranslations();
+  const path = <bdi dir="ltr">{op.path}</bdi>;
 
   let headerLabel: React.ReactNode;
   if (op.operation === "create") {
     headerLabel = (
       <span className="text-green-700 dark:text-green-400">
-        {t("aiAgent.editApproval.newFile")}: {op.path}
+        {t("aiAgent.editApproval.newFile")}: {path}
       </span>
     );
   } else if (op.operation === "replace") {
     headerLabel = (
       <span className="text-amber-700 dark:text-amber-400">
-        {t("aiAgent.editApproval.replaceFile")}: {op.path}
+        {t("aiAgent.editApproval.replaceFile")}: {path}
       </span>
     );
   } else if (op.operation === "delete") {
     headerLabel = (
       <span className="text-red-700 dark:text-red-400">
-        {t("aiAgent.editApproval.deleteFile")}: {op.path}
+        {t("aiAgent.editApproval.deleteFile")}: {path}
       </span>
     );
   } else {
-    headerLabel = op.path;
+    headerLabel = path;
   }
 
   let rows: React.ReactNode = null;
@@ -76,7 +77,10 @@ function EditDiffBlock({ op }: { op: FileOp }) {
   }
 
   return (
-    <div className="max-h-56 overflow-auto rounded-lg border border-border font-mono text-xs">
+    <div
+      dir="ltr"
+      className="max-h-56 overflow-auto rounded-lg border border-border font-mono text-xs"
+    >
       <div className="truncate border-b bg-muted/60 px-3 py-1.5 text-muted-foreground">
         {headerLabel}
       </div>
@@ -121,7 +125,7 @@ export function FileEditApproval({
     >
       {input?.files && (
         <>
-          <p className="text-sm leading-5 text-muted-foreground">
+          <p dir="auto" className="text-sm leading-5 text-muted-foreground">
             {input.description}
           </p>
           <div className="space-y-2">

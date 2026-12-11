@@ -1,4 +1,6 @@
 import { todayIsoDate } from "@/common/components/ui/date-picker-utils";
+import { AccountPath } from "@/common/components/account-name";
+import { LedgerAmount } from "@/common/components/ledger-amount";
 import { Receipt } from "lucide-react";
 import type { ToolUIPart } from "ai";
 import type { AgentUITools } from "../../types/agent-tool-types";
@@ -43,7 +45,7 @@ export function ReceiptInsertApproval({
       onDeny={onDeny}
     >
       {input && (
-        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm leading-5">
+        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm leading-5">
           <dt className="text-muted-foreground">
             {t("aiAgent.receiptApproval.date")}
           </dt>
@@ -51,21 +53,31 @@ export function ReceiptInsertApproval({
           <dt className="text-muted-foreground">
             {t("aiAgent.receiptApproval.payee")}
           </dt>
-          <dd>{input.payee}</dd>
+          <dd className="wrap-anywhere">
+            <bdi dir="auto">{input.payee}</bdi>
+          </dd>
           <dt className="text-muted-foreground">
             {t("aiAgent.receiptApproval.amount")}
           </dt>
-          <dd>
-            {input.amount} {input.currency}
+          <dd className="wrap-anywhere">
+            <LedgerAmount
+              number={input.amount}
+              currency={input.currency}
+              wrapNumber
+            />
           </dd>
           <dt className="text-muted-foreground">
             {t("aiAgent.receiptApproval.expense")}
           </dt>
-          <dd className="font-mono">{input.expenseAccount}</dd>
+          <dd className="wrap-anywhere font-mono">
+            <AccountPath account={input.expenseAccount} />
+          </dd>
           <dt className="text-muted-foreground">
             {t("aiAgent.receiptApproval.payment")}
           </dt>
-          <dd className="font-mono">{input.paymentAccount}</dd>
+          <dd className="wrap-anywhere font-mono">
+            <AccountPath account={input.paymentAccount} />
+          </dd>
         </dl>
       )}
     </ToolApprovalCard>
