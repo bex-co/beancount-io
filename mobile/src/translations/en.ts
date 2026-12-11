@@ -534,6 +534,7 @@ export const en = {
   budget: "Budget",
   metadata: "Metadata",
   accountOwnPostings: "{{name}} (own)",
+  accountClosedOn: "Closed · {{date}}",
   postings: "Postings",
   details: "Details",
   tags: "Tags",

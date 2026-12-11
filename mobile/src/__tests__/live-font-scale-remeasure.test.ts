@@ -7196,12 +7196,14 @@ const KEYED_TEXTS: [string, string[]][] = [
     "screens/transactions-screen/entry-context/balance-section.tsx",
     ["{styles.balanceSectionHeaderText}", "{styles.balanceAccount}"],
   ],
-  // Account detail: the path, the Transactions title and the footer notes
-  // (w22/023). The totals and amounts are AmountText.
+  // Account detail: the path, its closed mark (w23-routine/345), the
+  // Transactions title and the footer notes (w22/023). The totals and amounts
+  // are AmountText.
   [
     "screens/account-detail-screen/account-detail-screen.tsx",
     [
       "{styles.accountPath}",
+      "{styles.closedMark}",
       "{styles.sectionTitle}",
       "{styles.footerText}",
       "{styles.footerText}",
@@ -7337,11 +7339,12 @@ const KEYED_TEXTS: [string, string[]][] = [
       "{styles.loadErrorText}",
     ],
   ],
-  // The Accounts tab's AccountTableRow labels/notes, column headers, and
-  // empty state (w22/017, w23-routine/271).
+  // The Accounts tab's AccountTableRow labels/notes, closed mark, column
+  // headers, and empty state (w22/017, w23-routine/271, w23-routine/345).
   [
     "components/account-table/account-table.tsx",
     [
+      "{styles.closedMark}",
       "{[styles.amountNote, stacked && styles.amountNoteStacked]}",
       "{[styles.stackedName, isCategory ? styles.stackedNameCategory : row.depth === 1 ? styles.stackedNameTop : styles.stackedNameChild]}",
       "{nameStyle}",

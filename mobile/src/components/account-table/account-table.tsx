@@ -178,9 +178,19 @@ const getStyles = (theme: ColorTheme) =>
     leaf: {
       width: INDENT_STEP,
     },
+    // The name, and under it "Closed · <date>" when the account is closed.
     name: {
       flex: 1,
       marginEnd: 12,
+    },
+    nameText: {
+      textAlign: LEADING_TEXT_ALIGN,
+    },
+    // Read as a note on the name, like the amount notes on the figure.
+    closedMark: {
+      marginTop: 2,
+      fontSize: fontSizes.xs,
+      color: theme.black80,
       textAlign: LEADING_TEXT_ALIGN,
     },
     nameCategory: {
@@ -256,6 +266,8 @@ type AccountTableRowProps = {
   currency: string;
   /** How the row's balance reads; a plain money figure when absent. */
   display?: BalanceDisplay;
+  /** "Closed · <date>" for a closed account (`closedAccountMark`). */
+  closedMark?: string | null;
   stacked: boolean;
   fontScale: number;
   onToggle: (row: TableRow) => void;
@@ -267,6 +279,7 @@ const AccountTableRow = memo(function AccountTableRow({
   label,
   currency,
   display,
+  closedMark,
   stacked,
   fontScale,
   onToggle,
@@ -279,7 +292,7 @@ const AccountTableRow = memo(function AccountTableRow({
   const disclosure = rowDisclosure(row, label, t);
 
   const nameStyle = [
-    styles.name,
+    styles.nameText,
     isCategory
       ? styles.nameCategory
       : row.depth === 1
@@ -375,6 +388,14 @@ const AccountTableRow = memo(function AccountTableRow({
     </View>
   ));
 
+  // A closed account that still holds money is listed, and read as a live one
+  // (w23-routine/345).
+  const closedNote = closedMark ? (
+    <Text key={`closed-${fontScale}`} style={styles.closedMark}>
+      {closedMark}
+    </Text>
+  ) : null;
+
   const content = stacked ? (
     <>
       <View style={styles.rowMain}>
@@ -394,6 +415,7 @@ const AccountTableRow = memo(function AccountTableRow({
           >
             {breakableAccount(label)}
           </Text>
+          {closedNote}
           {amountBlock}
         </View>
       </View>
@@ -412,16 +434,19 @@ const AccountTableRow = memo(function AccountTableRow({
     <>
       {guides}
       {chevron}
-      {/* Cut in the middle: a folded chain read "Brokerage:Fidelity:…" with the
-          account the row opens, RothIRA, cut off (w21/879). */}
-      <Text
-        key={`name-${fontScale}`}
-        style={nameStyle}
-        numberOfLines={1}
-        ellipsizeMode="middle"
-      >
-        {label}
-      </Text>
+      <View style={styles.name}>
+        {/* Cut in the middle: a folded chain read "Brokerage:Fidelity:…" with
+            the account the row opens, RothIRA, cut off (w21/879). */}
+        <Text
+          key={`name-${fontScale}`}
+          style={nameStyle}
+          numberOfLines={1}
+          ellipsizeMode="middle"
+        >
+          {label}
+        </Text>
+        {closedNote}
+      </View>
       {amountBlock}
       {row.share > 0 && (
         <View
@@ -454,6 +479,7 @@ const AccountTableRow = memo(function AccountTableRow({
         // chevron's "Expand"/"Collapse" command.
         accessibilityLabel={[
           isCategory ? label : row.account,
+          ...(closedMark ? [closedMark] : []),
           amountText,
           ...notes,
         ].join(", ")}
@@ -495,6 +521,8 @@ type AccountTableProps = {
   currency: string;
   /** Per-row balance reading, keyed like the rows (`selectTrialBalanceDisplays`). */
   displays?: ReadonlyMap<string, BalanceDisplay>;
+  /** "Closed · <date>" for an account closed by today, else null. */
+  closedMarkOf?: (account: string) => string | null;
   refreshing: boolean;
   onRefresh: () => void;
   /** Tapping an account row drills into it; the chevron still toggles. */
@@ -513,6 +541,7 @@ export function AccountTable({
   categories,
   currency,
   displays,
+  closedMarkOf,
   refreshing,
   onRefresh,
   onPressAccount,
@@ -590,13 +619,25 @@ export function AccountTable({
         }
         currency={currency}
         display={displays?.get(item.key)}
+        // Not on an "(own)" row: it carries its parent's account, whose own
+        // row already says so.
+        closedMark={item.own ? null : closedMarkOf?.(item.account)}
         stacked={stacked}
         fontScale={fontScale}
         onToggle={onToggle}
         onPressAccount={onPressAccount}
       />
     ),
-    [t, currency, displays, stacked, fontScale, onToggle, onPressAccount],
+    [
+      t,
+      currency,
+      displays,
+      closedMarkOf,
+      stacked,
+      fontScale,
+      onToggle,
+      onPressAccount,
+    ],
   );
 
   return (

@@ -547,6 +547,7 @@ export const ru: Translations = {
   budget: "Бюджет",
   metadata: "Метаданные",
   accountOwnPostings: "{{name}} (собственные)",
+  accountClosedOn: "Закрыт · {{date}}",
   postings: "Проводки",
   details: "Подробности",
   tags: "Теги",

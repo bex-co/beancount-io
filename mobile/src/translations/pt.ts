@@ -552,6 +552,7 @@ export const pt: Translations = {
   budget: "Orçamento",
   metadata: "Metadados",
   accountOwnPostings: "{{name}} (próprias)",
+  accountClosedOn: "Encerrada · {{date}}",
   postings: "Lançamentos",
   details: "Detalhes",
   tags: "Tags",

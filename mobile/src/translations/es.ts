@@ -553,6 +553,7 @@ export const es: Translations = {
   budget: "Presupuesto",
   metadata: "Metadatos",
   accountOwnPostings: "{{name}} (propias)",
+  accountClosedOn: "Cerrada · {{date}}",
   postings: "Apuntes",
   details: "Detalles",
   tags: "Etiquetas",

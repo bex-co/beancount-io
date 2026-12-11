@@ -169,9 +169,24 @@ export function listedAccountsAsOf(
   return accounts.filter((account) => {
     const openedAt = closeDates.openedOn?.get(account);
     if (openedAt !== undefined && openedAt > today) return false;
-    const closedAt = closeDates.get(account);
-    return closedAt === undefined || closedAt > today;
+    return closedOnBy(account, today, closeDates) === undefined;
   });
+}
+
+/**
+ * The day `account` closed, when that is on or before `today`, as the
+ * dashboard's Accounts page counts it closed. Undefined for an open account,
+ * one whose close is dated later (it is not closed yet), and a parent with no
+ * `close` of its own. A closed account that still holds money stays listed
+ * (`listedAccountsAsOf`), and this is what marks it so (w23-routine/345).
+ */
+export function closedOnBy(
+  account: string,
+  today: string,
+  closeDates: CloseDates,
+): string | undefined {
+  const closedAt = closeDates.get(account);
+  return closedAt !== undefined && closedAt <= today ? closedAt : undefined;
 }
 
 /**

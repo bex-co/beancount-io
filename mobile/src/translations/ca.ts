@@ -556,6 +556,7 @@ export const ca: Translations = {
   budget: "Pressupost",
   metadata: "Metadades",
   accountOwnPostings: "{{name}} (pròpies)",
+  accountClosedOn: "Tancat · {{date}}",
   postings: "Apunts",
   details: "Detalls",
   tags: "Etiquetes",

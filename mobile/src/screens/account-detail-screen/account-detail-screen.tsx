@@ -13,7 +13,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Stack, useRouter } from "expo-router";
-import { NetworkStatus } from "@apollo/client";
+import { NetworkStatus, useApolloClient } from "@apollo/client";
 import { ColorTheme } from "@/types/theme-props";
 import { fontSizes, fontWeights, useTheme } from "@/common/theme";
 import { contentColumn } from "@/common/content-column";
@@ -46,6 +46,12 @@ import { ValuationSheet } from "@/components/valuation-sheet";
 import { useLedgerAccess } from "@/common/hooks/use-ledger-access";
 import { useLedgerPrices } from "@/common/hooks/use-ledger-prices";
 import { useToday } from "@/common/hooks/use-today";
+import { useAccountCloseDates } from "@/common/hooks/use-account-close-dates";
+import { closedAccountMark } from "@/common/closed-account-mark";
+import {
+  ACCOUNT_CLOSE_DATE_QUERIES,
+  refetchNamedQueries,
+} from "@/common/apollo/refresh-named-queries";
 import { formatExactUnits, formatUnits } from "@/common/number-utils";
 import {
   selectAccountBalanceDisplay,
@@ -96,6 +102,14 @@ const getStyles = (theme: ColorTheme) =>
       color: theme.text01,
       paddingHorizontal: 16,
       paddingTop: 8,
+      textAlign: LEADING_TEXT_ALIGN,
+    },
+    // "Closed · <date>" under the path, as the Accounts row reads it.
+    closedMark: {
+      fontSize: fontSizes.sm,
+      color: theme.black80,
+      paddingHorizontal: 16,
+      paddingTop: 2,
       textAlign: LEADING_TEXT_ALIGN,
     },
     sectionTitle: {
@@ -211,6 +225,10 @@ const AccountDetailScreenImpl = ({
     loading: accountsLoading,
     refetch: accountsRefetch,
   } = useTrialBalance(ledgerId, throughToday(today));
+  // A closed account that still holds money read as a live one here; marked
+  // from the cached close dates, never waited for (w23-routine/345).
+  const closeDates = useAccountCloseDates(ledgerId);
+  const closedMark = closedAccountMark(account, today, closeDates, t, locale);
   const valuationPending =
     (pricesLoading && !pricesData) ||
     (accountsLoading && !accountsData) ||
@@ -473,6 +491,7 @@ const AccountDetailScreenImpl = ({
     () => setLoadMoreFailedFor(null),
   );
 
+  const client = useApolloClient();
   const [refreshing, setRefreshing] = useState(false);
   const onRefresh = async () => {
     setRefreshing(true);
@@ -485,6 +504,8 @@ const AccountDetailScreenImpl = ({
         unitsReportRefetch(),
         byCostReportRefetch(),
         journalRefetch(),
+        // The close date the header's "Closed" mark reads.
+        refetchNamedQueries(client, ACCOUNT_CLOSE_DATE_QUERIES),
         pricesRefetch(),
         accountsRefetch(),
       ]);
@@ -569,6 +590,11 @@ const AccountDetailScreenImpl = ({
         >
           {isolateAccountPath(breakableAccount(account))}
         </Text>
+        {closedMark ? (
+          <Text key={`closed-${fontScale}`} style={styles.closedMark}>
+            {closedMark}
+          </Text>
+        ) : null}
         <View style={styles.chartContainer}>
           <BalanceChartCard
             label={chartLabel}
@@ -621,6 +647,8 @@ const AccountDetailScreenImpl = ({
       openValuation,
       styles.sectionTitle,
       styles.accountPath,
+      styles.closedMark,
+      closedMark,
       account,
       netWorthSign,
       fontScale,

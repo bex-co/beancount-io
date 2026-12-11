@@ -550,6 +550,7 @@ export const sk: Translations = {
   budget: "Rozpočet",
   metadata: "Metaúdaje",
   accountOwnPostings: "{{name}} (vlastné)",
+  accountClosedOn: "Zatvorený · {{date}}",
   postings: "Zápisy",
   details: "Podrobnosti",
   tags: "Značky",

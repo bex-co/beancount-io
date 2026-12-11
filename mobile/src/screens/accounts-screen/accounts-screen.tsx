@@ -33,6 +33,7 @@ import { throughToday } from "@/common/balance-util";
 import { useToday } from "@/common/hooks/use-today";
 import { useAccountCloseDatesState } from "@/common/hooks/use-account-close-dates";
 import { listedAccountsAsOf } from "@/common/account-close-dates";
+import { closedAccountMark } from "@/common/closed-account-mark";
 import { isShowingStaleDataFromQueries } from "@/common/apollo/stale-data";
 
 // Skeleton rows sized to the loaded table's rhythm: each tile plus its vertical
@@ -71,7 +72,7 @@ const AccountsScreenImpl = (): JSX.Element => {
   const guest = useGuest();
   const ledgerId = useLedgerGuard();
   const { canWrite } = useLedgerAccess();
-  const { t } = useTranslations();
+  const { t, locale } = useTranslations();
   const router = useRouter();
   const styles = useThemeStyle(getStyles);
   const theme = useTheme().colorTheme;
@@ -129,6 +130,12 @@ const AccountsScreenImpl = (): JSX.Element => {
   const listed = useMemo(
     () => listedAccountsAsOf(accounts ?? [], today, closeDates),
     [accounts, today, closeDates],
+  );
+  // One that still holds money stays listed, marked closed (w23-routine/345).
+  const closedMarkOf = useCallback(
+    (account: string) =>
+      closedAccountMark(account, today, closeDates, t, locale),
+    [today, closeDates, t, locale],
   );
   const categories = useMemo(
     () => selectTrialBalanceCategories(currency, accountData, listed),
@@ -254,6 +261,7 @@ const AccountsScreenImpl = (): JSX.Element => {
             categories={categories}
             currency={currency}
             displays={displays}
+            closedMarkOf={closedMarkOf}
             refreshing={refreshing}
             onRefresh={onRefresh}
             onPressAccount={handlePressAccount}

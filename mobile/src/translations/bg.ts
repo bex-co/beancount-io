@@ -542,6 +542,7 @@ export const bg: Translations = {
   budget: "Бюджет",
   metadata: "Метаданни",
   accountOwnPostings: "{{name}} (собствени)",
+  accountClosedOn: "Закрита · {{date}}",
   postings: "Редове",
   details: "Подробности",
   tags: "Етикети",

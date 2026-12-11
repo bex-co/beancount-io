@@ -534,6 +534,7 @@ export const fa: Translations = {
   budget: "بودجه",
   metadata: "فراداده",
   accountOwnPostings: "\u200F{{name}} (خود حساب)",
+  accountClosedOn: "بسته · {{date}}",
   postings: "ثبت‌ها",
   details: "جزئیات",
   tags: "برچسب‌ها",

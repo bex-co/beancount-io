@@ -546,6 +546,7 @@ export const uk: Translations = {
   budget: "Бюджет",
   metadata: "Метадані",
   accountOwnPostings: "{{name}} (власні)",
+  accountClosedOn: "Закрито · {{date}}",
   postings: "Проведення",
   details: "Подробиці",
   tags: "Теги",

@@ -544,6 +544,7 @@ export const nl: Translations = {
   budget: "Budget",
   metadata: "Metadata",
   accountOwnPostings: "{{name}} (eigen)",
+  accountClosedOn: "Gesloten · {{date}}",
   postings: "Boekingen",
   details: "Details",
   tags: "Tags",

@@ -487,6 +487,7 @@ export const zh: Translations = {
   budget: "预算",
   metadata: "元数据",
   accountOwnPostings: "{{name}}（自身）",
+  accountClosedOn: "已关闭 · {{date}}",
   postings: "分录",
   details: "详情",
   tags: "标签",
