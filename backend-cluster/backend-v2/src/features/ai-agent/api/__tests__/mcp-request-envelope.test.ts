@@ -2,8 +2,12 @@ import "reflect-metadata";
 import http from "node:http";
 import Koa from "koa";
 import Router from "@koa/router";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import {
+  EmptyResultSchema,
+  McpError,
   PingRequestSchema,
   InitializedNotificationSchema,
 } from "@modelcontextprotocol/sdk/types.js";
@@ -143,6 +147,16 @@ function messages(text: string): unknown[] {
     .split(/\r?\n/)
     .filter((line) => line.startsWith("data:") && line.slice(5).trim())
     .map((line) => JSON.parse(line.slice(5)));
+}
+/** Rejects with `what` unless `promise` settles inside `ms`. */
+function within<T>(promise: Promise<T>, ms: number, what: string) {
+  let timer: NodeJS.Timeout | undefined;
+  return Promise.race([
+    promise,
+    new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error(what)), ms);
+    }),
+  ]).finally(() => clearTimeout(timer));
 }
 
 it.each([
@@ -301,17 +315,6 @@ describe("a batch that cancels one of its own requests", () => {
   });
   const pong = (id: number) => ({ jsonrpc: "2.0", id, result: {} });
 
-  /** Rejects with `what` unless `promise` settles inside `ms`. */
-  function within<T>(promise: Promise<T>, ms: number, what: string) {
-    let timer: NodeJS.Timeout | undefined;
-    return Promise.race([
-      promise,
-      new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error(what)), ms);
-      }),
-    ]).finally(() => clearTimeout(timer));
-  }
-
   it.each([
     [
       "its own write, which commits and reports the commit",
@@ -360,6 +363,208 @@ describe("a batch that cancels one of its own requests", () => {
     expect(res.status).toBe(202);
     expect(res.text).toBe("");
     await within(closed[0], 2000, "the request's McpServer was not closed");
+  });
+});
+
+// w31-routine/474: the SDK's `JSONRPCMessageSchema` also types `params._meta`
+// (an object, its `progressToken` a string or an integer), so a well-formed
+// request whose `_meta` had the wrong shape was refused as a body that is not
+// JSON-RPC at all: 400, `-32600`, `id: null`, and the SDK client read it as a
+// transport failure. Its id is readable, so it is answered like every other bad
+// parameter: `-32602` on its own id, `BAD_USER_INPUT`, the field named.
+describe("a request with a malformed params._meta", () => {
+  const PARAMS: Record<string, Record<string, unknown>> = {
+    ping: {},
+    "tools/call": { name: "recordEntry", arguments: {} },
+    "resources/read": { uri: "beancount://owner/name/metadata" },
+  };
+  const withMeta = (method: string, id: number, meta: unknown) => ({
+    jsonrpc: "2.0",
+    id,
+    method,
+    params: { ...PARAMS[method], _meta: meta },
+  });
+  const named = (field: string) => field.replace(/[.[\]]/g, "\\$&");
+  const refusal = (field: string) => ({
+    code: -32602,
+    message: expect.stringMatching(
+      new RegExp(`^BAD_USER_INPUT: ${named(field)}: [^\\n]+\\nHint: `),
+    ),
+    data: {
+      code: "BAD_USER_INPUT",
+      message: expect.stringMatching(new RegExp(`^${named(field)}: `)),
+      hint: expect.stringContaining("progressToken"),
+    },
+  });
+
+  it.each([
+    ["ping", { progressToken: null }, "params._meta.progressToken"],
+    ["tools/call", { progressToken: null }, "params._meta.progressToken"],
+    ["resources/read", { progressToken: null }, "params._meta.progressToken"],
+    ["ping", { progressToken: true }, "params._meta.progressToken"],
+    ["ping", { progressToken: {} }, "params._meta.progressToken"],
+    ["ping", { progressToken: 1.5 }, "params._meta.progressToken"],
+    ["tools/call", null, "params._meta"],
+    ["ping", "x", "params._meta"],
+    ["ping", [], "params._meta"],
+  ])(
+    "%s with _meta %j answers its own id with -32602 naming %s",
+    async (method, meta, field) => {
+      const res = await post(JSON.stringify(withMeta(method, 41, meta)));
+
+      expect(res.status).toBe(200);
+      expect(res.contentType).toContain("text/event-stream");
+      expect(messages(res.text)).toEqual([
+        { jsonrpc: "2.0", id: 41, error: refusal(field) },
+      ]);
+      expect(ping).not.toHaveBeenCalled();
+      expect(committed).toEqual([]);
+      await within(closed[0], 2000, "the request's McpServer was not closed");
+    },
+  );
+
+  it("reaches an SDK client as an error for its call, not a failed POST", async () => {
+    const client = new Client({ name: "meta-test", version: "1" });
+    await client.connect(new StreamableHTTPClientTransport(new URL(url)));
+    try {
+      const error = await client
+        .request(
+          {
+            method: "ping",
+            params: { _meta: { progressToken: null } },
+          } as unknown as Parameters<typeof client.request>[0],
+          EmptyResultSchema,
+        )
+        .catch((caught: unknown) => caught);
+
+      expect(error).toBeInstanceOf(McpError);
+      expect(error).toMatchObject({
+        code: -32602,
+        data: {
+          code: "BAD_USER_INPUT",
+          message: expect.stringMatching(/^params\._meta\.progressToken: /),
+        },
+      });
+      expect(ping).not.toHaveBeenCalled();
+    } finally {
+      await client.close();
+    }
+  });
+
+  it.each([
+    { progressToken: "qa-p1" },
+    { progressToken: 7 },
+    { "com.example/trace": "abc" },
+  ])(
+    "a well-formed _meta %j still reaches the handler (control)",
+    async (meta) => {
+      const res = await post(JSON.stringify(withMeta("ping", 42, meta)));
+
+      expect(res.status).toBe(200);
+      expect(messages(res.text)).toEqual([
+        { jsonrpc: "2.0", id: 42, result: {} },
+      ]);
+      expect(ping).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("in a batch, refuses only the member with the bad _meta", async () => {
+    const res = await post(
+      JSON.stringify([
+        withMeta("ping", 1, { progressToken: null }),
+        { jsonrpc: "2.0", id: 2, method: "ping" },
+      ]),
+    );
+
+    expect(res.status).toBe(200);
+    expect(
+      (messages(res.text) as { id: number }[]).sort((a, b) => a.id - b.id),
+    ).toEqual([
+      {
+        jsonrpc: "2.0",
+        id: 1,
+        error: refusal("params._meta.progressToken"),
+      },
+      { jsonrpc: "2.0", id: 2, result: {} },
+    ]);
+    expect(ping).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    [
+      "a notification",
+      {
+        jsonrpc: "2.0",
+        method: "notifications/initialized",
+        params: { _meta: { progressToken: null } },
+      },
+      "params._meta.progressToken",
+    ],
+    [
+      "a batch carrying one",
+      [
+        { jsonrpc: "2.0", id: 1, method: "ping" },
+        {
+          jsonrpc: "2.0",
+          method: "notifications/initialized",
+          params: { _meta: null },
+        },
+      ],
+      "[1].params._meta",
+    ],
+  ])(
+    "%s, which has no id to answer, is refused with 400 naming the field",
+    async (_case, body, field) => {
+      const res = await post(JSON.stringify(body));
+
+      expect(res.status).toBe(400);
+      expect(res.contentType).toContain("application/json");
+      expect(JSON.parse(res.text)).toEqual({
+        jsonrpc: "2.0",
+        id: null,
+        error: refusal(field),
+      });
+      expect(factory).not.toHaveBeenCalled();
+      expect(initialized).not.toHaveBeenCalled();
+      expect(ping).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    { jsonrpc: "2.0", id: null, method: "ping", params: { _meta: null } },
+    { jsonrpc: "2.0", id: 1, params: { _meta: null } },
+    { jsonrpc: "2.0", id: 1, method: "ping", params: { _meta: null }, x: 1 },
+  ])(
+    "a bad _meta on a body that is not a request %j stays -32600 with id null",
+    async (body) => {
+      const res = await post(JSON.stringify(body));
+
+      expect(res.status).toBe(400);
+      expect(JSON.parse(res.text)).toEqual({
+        jsonrpc: "2.0",
+        error: {
+          code: -32600,
+          message: expect.stringMatching(/^Invalid Request:/),
+        },
+        id: null,
+      });
+      expect(factory).not.toHaveBeenCalled();
+    },
+  );
+
+  it("the transport's protocol-version refusal still comes first", async () => {
+    const res = await post(
+      JSON.stringify(withMeta("ping", 43, { progressToken: null })),
+      { "mcp-protocol-version": "1900-01-01" },
+    );
+
+    expect(res.status).toBe(400);
+    expect(JSON.parse(res.text)).toMatchObject({
+      jsonrpc: "2.0",
+      error: { code: -32000 },
+      id: null,
+    });
+    expect(ping).not.toHaveBeenCalled();
   });
 });
 

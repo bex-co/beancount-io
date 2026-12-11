@@ -42,8 +42,13 @@ const ALLOWED_PUBLISHED: Record<string, string> = {
     "a key of getEntryContext's result, whose outputSchema is z.unknown() so the vocabulary cannot see it (entry-context-parity.test.ts, w5/m15)",
 };
 
-/** Hint sources that name another surface's operation on purpose. */
+/**
+ * Hint sources that name another surface's operation, or a field of the MCP
+ * protocol itself, on purpose.
+ */
 const ALLOWED_HINT_SOURCES: Record<string, string> = {
+  progressToken:
+    "the MCP protocol's own request field under `params._meta`, which no tool schema publishes, named in the malformed-`_meta` hint (w31-routine/474, mcp-request-envelope.test.ts)",
   updateLedgerFile:
     "the GraphQL mutation, named beside the MCP and REST spellings in the create-conflict hint and the revert-conflict hint (w31-routine/407), and in the entry-point, appended-text and entry-date hints (w31-routine/410, entry-point-delete-parity, directive-text-parity, source-slice-parity)",
   createLedgerFile:

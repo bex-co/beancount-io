@@ -2619,6 +2619,13 @@ parameter, a `#` fragment, or invalid percent encoding — also answers
 `BAD_USER_INPUT` (`-32602`), with a hint naming what the template accepts (for
 a `#` after the `?`, that a tag is written `%23`), and so does a string that
 does not parse as a URI at all, with a hint giving the `beancount://` shape.
+A malformed `params._meta` on any request (not an object, or a
+`progressToken` that is neither a string nor an integer) answers that
+request's own `id` with `BAD_USER_INPUT` (`-32602`) naming the field, such as
+`params._meta.progressToken`; the rest of a batch still runs. A notification
+has no `id` to answer, so a body holding one with a malformed `_meta` gets
+HTTP `400` with the same error and `id: null`, the field led by the
+notification's batch index (`[1].params._meta`) (w31-routine/474).
 
 A refusal quotes at most 120 characters of any value it echoes: a longer
 value, words and all, ends in `…` (w31-routine/284), and so does one that holds the

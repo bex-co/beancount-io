@@ -6,8 +6,14 @@ import { isJsonContentType } from "@modelcontextprotocol/sdk/shared/mediaType.js
 import {
   CancelledNotificationSchema,
   ErrorCode,
+  isJSONRPCRequest,
+  type JSONRPCErrorResponse,
   JSONRPCMessageSchema,
+  JSONRPCNotificationSchema,
+  JSONRPCRequestSchema,
+  type RequestId,
 } from "@modelcontextprotocol/sdk/types.js";
+import { ZodError } from "zod";
 import { logger } from "@/shared/logger";
 import { type AppLayers } from "@/foundation/composition";
 import type { AppConfig } from "@/config/config";
@@ -18,9 +24,146 @@ import type { McpRequestContext } from "./mcp-context";
 import { API_SCOPES, resolveIdentity } from "@/server/api/identity";
 import { setRouteRateLimitPolicy } from "@/server/api/rate-limit";
 import { requestOpId } from "@/server/api/rest-op-id";
+import { envelopeFromThrown, McpRequestFailure } from "./mcp-errors";
 import { mcpRateLimitPolicy } from "./mcp-rate-policy";
 
 const mcpLogger = logger.child({ module: "mcp-handler" });
+
+type JsonRpcError = JSONRPCErrorResponse["error"];
+
+/** w6/002's answer for a body that is not JSON-RPC messages. */
+const INVALID_REQUEST: JsonRpcError = {
+  code: ErrorCode.InvalidRequest,
+  message: "Invalid Request: the body must contain valid JSON-RPC messages",
+};
+
+/** What to do about a malformed `params._meta`; the message names the field. */
+const META_HINT =
+  "`params._meta` must be a JSON object, and a `progressToken` in it a string or an integer. Omit `_meta`, or the key, when there is nothing to send.";
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/**
+ * A message whose one fault is its `params._meta` (w31-routine/474).
+ *
+ * `JSONRPCMessageSchema` checks more than the JSON-RPC envelope: it also types
+ * `params._meta` (an object, its `progressToken` a string or an integer). So a
+ * well-formed request whose `_meta` had another shape was refused as a body
+ * that is not JSON-RPC at all, `-32600` with `id: null`, although its id is
+ * readable and the spec says an error answers it. The message without `_meta`
+ * decides: when that is a valid request or notification, `_meta` is the only
+ * fault. `stripped` is then what the transport accepts, and `refusal` is the
+ * `-32602` `BAD_USER_INPUT` answer naming the field. A notification's refusal
+ * answers its whole body, so in a batch its field leads with its index there.
+ */
+function metaFault(
+  message: unknown,
+  batchIndex: number | undefined,
+):
+  | { stripped: object; id: RequestId | undefined; refusal: JsonRpcError }
+  | undefined {
+  if (!isObject(message) || !isObject(message.params)) return undefined;
+  if (!("_meta" in message.params)) return undefined;
+  const { _meta: _, ...params } = message.params;
+  const stripped = { ...message, params };
+  const request = JSONRPCRequestSchema.safeParse(stripped);
+  if (
+    !request.success &&
+    !JSONRPCNotificationSchema.safeParse(stripped).success
+  )
+    return undefined;
+  const schema = request.success
+    ? JSONRPCRequestSchema
+    : JSONRPCNotificationSchema;
+  const issues = schema.safeParse(message).error?.issues;
+  if (!issues) return undefined;
+  const member =
+    request.success || batchIndex === undefined ? [] : [`[${batchIndex}]`];
+  const failure = new McpRequestFailure({
+    ...envelopeFromThrown(
+      new ZodError(
+        issues.map((issue) => ({ ...issue, path: [...member, ...issue.path] })),
+      ),
+    ),
+    hint: META_HINT,
+  });
+  return {
+    stripped,
+    id: request.data?.id,
+    refusal: {
+      code: failure.code,
+      message: failure.message,
+      data: failure.data,
+    },
+  };
+}
+
+/**
+ * Check a POST body before the transport sees it.
+ *
+ * The transport would answer a body that fails `JSONRPCMessageSchema` with
+ * `-32700`, the code for text that is not JSON, so the route answers it here.
+ * A body that is not JSON-RPC messages gets `-32600` with `id: null` (w6/002).
+ * A request whose only fault is its `params._meta` is passed on without it,
+ * with its `-32602` refusal in `refusals` for `answerMetaFaults` to send on its
+ * own id. A notification with one has no id to answer, so its body is refused
+ * here with that `-32602` and `id: null` (w31-routine/474).
+ */
+function checkBody(
+  body: unknown,
+):
+  | { refuse: JsonRpcError }
+  | { body: unknown; refusals: Map<RequestId, JsonRpcError> } {
+  const batch = Array.isArray(body);
+  const members: unknown[] = batch ? body : [body];
+  // JSON-RPC 2.0 §6: an empty batch is an Invalid Request (the transport
+  // would answer it with 202, as if it carried only notifications).
+  if (members.length === 0) return { refuse: INVALID_REQUEST };
+  const refusals = new Map<RequestId, JsonRpcError>();
+  let unanswerable: JsonRpcError | undefined;
+  const accepted = members.map((message, index) => {
+    if (JSONRPCMessageSchema.safeParse(message).success) return message;
+    const fault = metaFault(message, batch ? index : undefined);
+    if (!fault) return undefined;
+    if (fault.id === undefined) unanswerable ??= fault.refusal;
+    else refusals.set(fault.id, fault.refusal);
+    return fault.stripped;
+  });
+  if (accepted.includes(undefined)) return { refuse: INVALID_REQUEST };
+  if (unanswerable) return { refuse: unanswerable };
+  return { body: batch ? accepted : accepted[0], refusals };
+}
+
+/**
+ * Answer each request `checkBody` refused for its `_meta` on its own id,
+ * instead of dispatching it. The transport has already accepted the body,
+ * checked the protocol version and opened the request's stream, so the answer
+ * leaves the way every other error does, and the rest of a batch still runs.
+ */
+function answerMetaFaults(
+  transport: StreamableHTTPServerTransport,
+  refusals: Map<RequestId, JsonRpcError>,
+): void {
+  if (refusals.size === 0) return;
+  const dispatch = transport.onmessage;
+  transport.onmessage = (message, extra) => {
+    if (isJSONRPCRequest(message)) {
+      const refusal = refusals.get(message.id);
+      if (refusal) {
+        transport
+          .send({ jsonrpc: "2.0", id: message.id, error: refusal })
+          .catch((err: unknown) =>
+            mcpLogger.error("MCP _meta refusal was not sent", {
+              error: err instanceof Error ? err.message : String(err),
+            }),
+          );
+        return;
+      }
+    }
+    dispatch?.(message, extra);
+  };
+}
 
 /**
  * Builds the one MCP registry for a request's caller. Injected rather than
@@ -145,31 +288,22 @@ async function handleMcpRequest(
     (header, index) =>
       index % 2 === 0 && header.toLowerCase() === "content-type",
   ).length;
-  const body = ctx.request.body;
+  let body: unknown = ctx.request.body;
+  let metaRefusals = new Map<RequestId, JsonRpcError>();
   if (
     ctx.request.rawBody?.length > 0 &&
     contentTypeCount === 1 &&
     accept.includes("application/json") &&
     accept.includes("text/event-stream") &&
-    isJsonContentType(ctx.get("Content-Type")) &&
-    !(Array.isArray(body)
-      ? // JSON-RPC 2.0 §6: an empty batch is an Invalid Request (`every` is
-        // vacuously true on `[]`, which the transport would answer with 202).
-        body.length > 0 &&
-        body.every((message) => JSONRPCMessageSchema.safeParse(message).success)
-      : JSONRPCMessageSchema.safeParse(body).success)
+    isJsonContentType(ctx.get("Content-Type"))
   ) {
-    ctx.status = 400;
-    ctx.body = {
-      jsonrpc: "2.0",
-      error: {
-        code: ErrorCode.InvalidRequest,
-        message:
-          "Invalid Request: the body must contain valid JSON-RPC messages",
-      },
-      id: null,
-    };
-    return;
+    const checked = checkBody(body);
+    if ("refuse" in checked) {
+      ctx.status = 400;
+      ctx.body = { jsonrpc: "2.0", error: checked.refuse, id: null };
+      return;
+    }
+    ({ body, refusals: metaRefusals } = checked);
   }
 
   const toolCtx: McpRequestContext = {
@@ -221,13 +355,11 @@ async function handleMcpRequest(
 
   try {
     await server.connect(transport);
+    answerMetaFaults(transport, metaRefusals);
     ctx.respond = false;
-    // ctx.request.body requires koa-bodyparser (or equivalent) middleware upstream
-    await transport.handleRequest(
-      ctx.req,
-      ctx.res as ServerResponse,
-      ctx.request.body,
-    );
+    // ctx.request.body requires koa-bodyparser (or equivalent) middleware
+    // upstream; `body` is it, less any `_meta` `checkBody` refused.
+    await transport.handleRequest(ctx.req, ctx.res as ServerResponse, body);
   } catch (err) {
     mcpLogger.error("MCP request failed", {
       error: err instanceof Error ? err.message : String(err),
