@@ -1,6 +1,6 @@
 # w7 · m9 — Launch: end-to-end store tests, the end of the mobile waivers, and the store release
 
-**Worker:** worker1 **Goal:** both stores approve and publish an app version that sells the plans, with one set of limits on every client **Status:** todo (t001, t002 and t004 done; t003, t011 and t012 blocked)
+**Worker:** worker1 **Goal:** both stores approve and publish an app version that sells the plans, with one set of limits on every client **Status:** blocked (t001, t002 and t004 done; t003, t011 and t012 blocked, and t005 to t010 wait on them)
 
 ## Tasks (in order)
 
@@ -21,7 +21,15 @@
 
 **Unblocked 2026-12-11** — t001's prerequisites are closed: w7/m2, m5, m6 (closed today), and m8. The owner asked for the launch work to proceed without them, so the store purchases that need their devices moved from t001 to the new t011, and t001, t002, and t004 can run now. The definition of done now follows ADR 001 D1, as w7/m8's did: each store sells its own catalog.
 
-## Blocked tasks
+## Blocked
+
+**Blocked 2026-12-11.** t001, t002, and t004 landed (`43f96d949`, `0c480e3d9`, `b5abe483a`). Every task left waits on t003, t011, or t012, and each of those needs something outside this repository, listed below. **Unblock:** all three conditions below hold; then t005 releases. Who can clear them: the owner.
+
+**Deploy order, from t002.** Production keeps the app's plan exemptions until `MOBILE_PLAN_LIMITS=true` is set on the backend. Set it only once t005's release is live in both stores, never before (t005 step 4; `backend-cluster/backend-v2/README.md`; ADR 001 D2). There is no grace period.
+
+**Done meanwhile.** The end-to-end runs that need no device or credentials passed on a local stack, after a fix to the dashboard's Delete Account warning (t001; ADR 001's Testing section). The end of the exemptions is built behind that switch (t002). The listings, App Review notes, and release notes are written (t004; `mobile/docs/app-store-localization.md`).
+
+### Blocked tasks
 
 - **t003, the website and Help Center pages.** On 2026-12-11, the website's maintainer landed the change: with `beancount_app=1`, or the marker remembered in the tab, the site hides pricing, purchase, checkout, and Stripe links. In a marked tab, `/pricing` says the page is not available in the app. A local production build passed on every page the app opens. The website's deploy then timed out three times on its hosting, which had already failed the same way on 2026-12-05 and 2026-12-07, so production still shows the Pricing link. **Unblock:** the website's deploy goes live, and each page the app opens is checked in production. Who can clear it: the owner, on the website's hosting.
 - **t011, store purchases on real devices.** **Unblock:** the owner makes their iPhone, with a Sandbox Apple Account, and their Android phone, unlocked, with the license-tester account, available for one session. Who can clear it: the owner.
@@ -38,7 +46,7 @@ History: *Blocked 2026-11-01:* nothing here can start yet. - **t003 needs the we
 
 ## Source + Goal linkage
 
-- **Source:** [ADR 001](../../../docs/adrs/ADR001-mobile-billing.md) (revised 2026-10-25), sequenced by `/pm for implementing ADR001 across all places` on 2026-11-01. Covers D2, Rollout steps 4 and 5, Testing Strategy, and the release gates.
+- **Source:** [ADR 001](../../../../docs/adrs/ADR001-mobile-billing.md) (revised 2026-10-25), sequenced by `/pm for implementing ADR001 across all places` on 2026-11-01. Covers D2, Rollout steps 4 and 5, Testing Strategy, and the release gates.
 - **Goal linkage:** A3 (community & distribution). App Review rejected iOS 1.20261002.50 under guideline 3.1.1: Web plans unlock features in the app, which sells nothing. Until both apps sell the beancount.io plans through their stores, no iOS release can ship, which freezes the app as a distribution channel and keeps Android behind the same release train.
 - **Expected outcome:** iOS releases ship again, and both stores sell the same plans as the Web.
 - **Why now:** it is the last step, and the release gates require these end-to-end runs before production.

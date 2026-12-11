@@ -34,7 +34,7 @@ The offers have no Subscribe button yet, and the sheet has no Restore Purchases 
 
 ## Unblocked
 
-**Closed 2026-12-11** by t013. Each line of the definition of done below holds on `main` at `698cb86c4` and in the device runs recorded in t004 to t008. [t013](./done/t013.md#outcome) cites the evidence line by line. The plan combinations the device runs did not cover are step 1 of [w7/m9/t001](../../m9/t001.md).
+**Closed 2026-12-11** by t013. Each line of the definition of done below holds on `main` at `698cb86c4` and in the device runs recorded in t004 to t008. [t013](./done/t013.md#outcome) cites the evidence line by line. The plan combinations the device runs did not cover are step 1 of [w7/m9/t001](../../blocked/m9/done/t001.md).
 
 **Unblocked again 2026-12-11, by a decision on the first line of the definition of done.** The decision was taken under the owner's standing instruction to unblock w7 and finish the store payment work without waiting. The owner may revisit it.
 
@@ -88,7 +88,7 @@ Not run on a device:
 - on iOS, Premium yearly, Growth yearly, and Organization monthly, and a cycle change;
 - on Android, Premium yearly and Restore.
 
-The unit tests run each of these through the same code. For example, `purchase-flow.test.ts` restores on both stores, and `replacementMode` covers every change. The line, though, asks for sandbox and license-tester runs. [w7/m9/t001](../../m9/t001.md) runs every D6 change and restore on both platforms before launch, against a non-production backend.
+The unit tests run each of these through the same code. For example, `purchase-flow.test.ts` restores on both stores, and `replacementMode` covers every change. The line, though, asks for sandbox and license-tester runs. [w7/m9/t001](../../blocked/m9/done/t001.md) runs every D6 change and restore on both platforms before launch, against a non-production backend.
 
 **What holds on `main`:**
 - *Purchase is offered only where D14 allows, and the per-provider switch stops it.*
@@ -165,7 +165,7 @@ History: blocked 2026-11-02 on t001's product fetch, with t002 waiting on t003. 
 
 ## Definition of done
 
-- In sandbox and with license testers, each plan its store sells can be bought, changed, restored, and managed in its app, and the plan applies on the Web at once. Google Play sells five plans (D1). The App Store sells its five priced products, and Organization yearly follows [w7/008](../../blocked/008.md). The device runs in t004 to t008 show each action against production, and the remaining combinations of plans and changes run in [w7/m9/t001](../../m9/t001.md) before launch.
+- In sandbox and with license testers, each plan its store sells can be bought, changed, restored, and managed in its app, and the plan applies on the Web at once. Google Play sells five plans (D1). The App Store sells its five priced products, and Organization yearly follows [w7/008](../../blocked/008.md). The device runs in t004 to t008 show each action against production, and the remaining combinations of plans and changes run in [w7/m9/t001](../../blocked/m9/done/t001.md) before launch.
 - Purchase is offered only where D14 allows, and the per-provider switch stops it.
 - No transaction is finished before the backend accepts it.
 - `yarn format:check` and `yarn test` (lint, typecheck, unit tests) from `mobile/` pass, with simulator screenshots in both themes.
