@@ -286,10 +286,14 @@ export function AccountEntryRow({
 
       <View style={styles.middleColumn}>
         <View style={styles.middle}>
+          {/* An account name is cut in the middle, as on the Accounts tab: cut
+              at its end, a parent's Open rows all read "Expenses:Qa202612…"
+              (w23-routine/348). A payee or narration keeps its tail cut. */}
           <Text
             key={`title-${fontScale}`}
             style={styles.title}
             numberOfLines={largeText ? undefined : 1}
+            ellipsizeMode={row.titleIsAccount ? "middle" : "tail"}
           >
             {title}
           </Text>

@@ -1276,6 +1276,48 @@ describe("the title of a bare transaction", () => {
   });
 });
 
+// w23-routine/348: a directive is titled with its own account, which the row
+// cut at its end, so a parent's Open rows for Hotels, Trains and Temples all
+// read "Expenses:Qa202612…". The row now cuts such a title in the middle, and
+// only such a title.
+describe("a title that is an account name", () => {
+  const rowOf = (entry: Record<string, unknown>) =>
+    selectAccountJournalRows("USD", [item(entry)])[0];
+  const hotels = "Expenses:Qa20261210M1755:Travel:Japan:Tokyo:Hotels";
+
+  it("is marked on every directive titled with its account", () => {
+    for (const directive_type of [
+      "Open",
+      "Close",
+      "Balance",
+      "Pad",
+      "Note",
+      "Document",
+    ]) {
+      const row = rowOf({ directive_type, account: hotels });
+      expect([directive_type, row.title, row.titleIsAccount]).toEqual([
+        directive_type,
+        hotels,
+        true,
+      ]);
+    }
+    expect(rowOf({ account: "Assets:Bank:Checking" }).titleIsAccount).toBe(
+      true,
+    );
+  });
+
+  it("is not marked on a payee, a narration, a bare transaction or a type", () => {
+    for (const entry of [
+      { directive_type: "Transaction", payee: "Cafe", account: hotels },
+      { directive_type: "Transaction", narration: "Lunch", account: hotels },
+      { directive_type: "Transaction", account: hotels },
+      { directive_type: "Balance" },
+    ]) {
+      expect("titleIsAccount" in rowOf(entry)).toBe(false);
+    }
+  });
+});
+
 // w21/613: a transfer between two children of a parent nets to no change, so
 // identical twins share the whole key; the second was dropped as a repeat and the
 // list reloaded from page 1 on every scroll.

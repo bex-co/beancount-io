@@ -814,3 +814,99 @@ describe("AccountEntryRow for a note longer than two lines", () => {
     }
   });
 });
+
+// w23-routine/348: an Open, Balance or Note row is titled with its account, and
+// the title was cut at its end, so on Japan's page the Open rows for Hotels,
+// Trains and Temples all read "Expenses:Qa202612…". An account name is now cut
+// in the middle, as on the Accounts tab, so its leaf stays; a payee or
+// narration keeps its tail cut.
+describe("AccountEntryRow title cut", () => {
+  const journal = require("../../selectors/select-account-journal");
+  const RealRow = load({
+    "@/screens/account-detail-screen/selectors/select-account-journal": journal,
+  });
+  const japan = "Expenses:Qa20261210M1755:Travel:Japan";
+  // As `selectAccountJournalRows` hands them over on Japan's page.
+  const rows: Record<string, unknown>[] = journal.selectAccountJournalRows(
+    "USD",
+    [
+      ...["Tokyo:Hotels", "Tokyo:Trains", "Kyoto:Temples"].map((leaf) => ({
+        entry: {
+          entry_hash: leaf,
+          date: "2026-09-01",
+          directive_type: "Open",
+          account: `${japan}:${leaf}`,
+        },
+        change: {},
+        balance: { USD: 0 },
+      })),
+      {
+        entry: {
+          entry_hash: "note",
+          date: "2026-09-02",
+          directive_type: "Note",
+          account: `${japan}:Tokyo:Hotels`,
+          comment: "qa-20261210 booked",
+        },
+        change: {},
+        balance: { USD: 0 },
+      },
+      {
+        entry: {
+          entry_hash: "ryokan",
+          date: "2026-09-03",
+          directive_type: "Transaction",
+          flag: "*",
+          payee: "Ryokan Sawanoya, Yanaka, Taito-ku, Tokyo",
+          narration: "Two nights",
+        },
+        change: { USD: -240 },
+        balance: { USD: -240 },
+      },
+    ],
+  );
+  const titleOf = (row: Record<string, unknown>) => {
+    const tree = RealRow({ row, currency: "USD" });
+    return { tree, title: findAll(tree, (node) => node.type === "Text")[0] };
+  };
+
+  afterEach(() => {
+    fontScale = 1;
+    slots = [];
+  });
+
+  it("cuts a directive's account name in the middle, keeping its leaf", () => {
+    for (const row of rows.slice(0, 4)) {
+      const { title } = titleOf(row);
+      expect(title.props.numberOfLines).toBe(1);
+      expect(title.props.ellipsizeMode).toBe("middle");
+    }
+    expect(rows.slice(0, 4).map((row) => textOf(titleOf(row).title))).toEqual([
+      `${japan}:Tokyo:Hotels`,
+      `${japan}:Tokyo:Trains`,
+      `${japan}:Kyoto:Temples`,
+      `${japan}:Tokyo:Hotels`,
+    ]);
+  });
+
+  it("keeps a payee's tail cut", () => {
+    const { title } = titleOf(rows[4]);
+    expect(textOf(title)).toBe("Ryokan Sawanoya, Yanaka, Taito-ku, Tokyo");
+    expect(title.props.numberOfLines).toBe(1);
+    expect(title.props.ellipsizeMode).toBe("tail");
+  });
+
+  it("still gives VoiceOver the whole account name", () => {
+    expect(titleOf(rows[1]).tree.props.accessibilityLabel).toBe(
+      `${japan}:Tokyo:Trains, open, $0, balance: $0`,
+    );
+  });
+
+  it("still wraps a whole title at the accessibility sizes", () => {
+    fontScale = 1.786;
+    for (const row of rows) {
+      const { title } = titleOf(row);
+      expect(title.props.numberOfLines).toBe(undefined);
+    }
+  });
+});

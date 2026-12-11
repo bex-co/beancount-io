@@ -28,6 +28,13 @@ export type AccountJournalItem =
 export type AccountJournalRow = {
   key: string;
   title: string;
+  /**
+   * Set when `title` is the directive's own account name, not a payee or
+   * narration: an Open, Close, Balance, Pad, Note or Document row. The row
+   * cuts it in the middle, so the leaf that tells a parent's sub-accounts
+   * apart stays (w23-routine/348).
+   */
+  titleIsAccount?: true;
   date: string;
   /** Transaction flag (e.g. "!" for pending), when present. */
   flag?: string;
@@ -356,13 +363,19 @@ function payeeOrNarration(entry: AccountJournalItem["entry"]): string {
   return asString(entry.payee).trim() || asString(entry.narration).trim();
 }
 
-function entryTitle(entry: AccountJournalItem["entry"]): string {
+function entryTitle(
+  entry: AccountJournalItem["entry"],
+): Pick<AccountJournalRow, "title" | "titleIsAccount"> {
   const named = payeeOrNarration(entry);
+  if (named) return { title: named };
   // A bare transaction has no name of its own. Its directive type is the
   // English word "Transaction", which the row's translated fallback never got
   // to replace (w21/241): leave the title empty for it.
-  if (!named && asString(entry.directive_type) === "Transaction") return "";
-  return named || asString(entry.account) || asString(entry.directive_type);
+  if (asString(entry.directive_type) === "Transaction") return { title: "" };
+  const account = asString(entry.account);
+  return account
+    ? { title: account, titleIsAccount: true }
+    : { title: asString(entry.directive_type) };
 }
 
 /**
@@ -541,7 +554,7 @@ export function selectAccountJournalRows(
     if (asString(item.entry.directive_type) === "Custom") return [];
     const row = {
       key: keys[index],
-      title: entryTitle(item.entry),
+      ...entryTitle(item.entry),
       date: asString(item.entry.date),
       flag: asString(item.entry.flag) || undefined,
       ...((item.entry as Record<string, unknown>).not_booked === true
