@@ -163,9 +163,20 @@ const caUserProfile: Record<string, TranslationEntry> = {
       "Cap llibre coincideix amb la cerca. Proveu un altre nom o paraula clau.",
     description: "Public profile: noMatches",
   },
-  "userProfile.results": {
-    message: "Es mostren {shown} de {total} llibres",
-    description: "Public profile: results",
+  "userProfile.results_one": {
+    message: "Es mostra {shown} de {count} llibre",
+    description:
+      "Polite feedback for the profile ledger list. The noun agrees with the total {count}. {shown} is the number displayed.",
+  },
+  "userProfile.results_many": {
+    message: "Es mostren {shown} de {count} llibres",
+    description:
+      "Polite feedback for the profile ledger list. The noun agrees with the total {count}. {shown} is the number displayed.",
+  },
+  "userProfile.results_other": {
+    message: "Es mostren {shown} de {count} llibres",
+    description:
+      "Polite feedback for the profile ledger list. The noun agrees with the total {count}. {shown} is the number displayed.",
   },
   "userProfile.showMore": {
     message: "Mostra'n més",

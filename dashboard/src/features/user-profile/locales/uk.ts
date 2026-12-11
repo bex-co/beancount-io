@@ -167,9 +167,25 @@ const ukUserProfile: Record<string, TranslationEntry> = {
       "Немає книг, що відповідають запиту. Спробуйте іншу назву або ключове слово.",
     description: "Public profile: noMatches",
   },
-  "userProfile.results": {
-    message: "Показано {shown} із {total} книг",
-    description: "Public profile: results",
+  "userProfile.results_one": {
+    message: "Показано {shown} із {count} книги",
+    description:
+      "Polite feedback for the profile ledger list. The noun agrees with the total {count}. {shown} is the number displayed.",
+  },
+  "userProfile.results_few": {
+    message: "Показано {shown} із {count} книг",
+    description:
+      "Polite feedback for the profile ledger list. The noun agrees with the total {count}. {shown} is the number displayed.",
+  },
+  "userProfile.results_many": {
+    message: "Показано {shown} із {count} книг",
+    description:
+      "Polite feedback for the profile ledger list. The noun agrees with the total {count}. {shown} is the number displayed.",
+  },
+  "userProfile.results_other": {
+    message: "Показано {shown} із {count} книги",
+    description:
+      "Polite feedback for the profile ledger list. The noun agrees with the total {count}. {shown} is the number displayed.",
   },
   "userProfile.showMore": {
     message: "Показати ще",

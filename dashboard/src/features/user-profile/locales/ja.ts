@@ -151,9 +151,10 @@ const jaUserProfile: Record<string, TranslationEntry> = {
     message: "一致する帳簿がありません。別の名前やキーワードをお試しください。",
     description: "Public profile: noMatches",
   },
-  "userProfile.results": {
-    message: "{total} 件中 {shown} 件の帳簿を表示",
-    description: "Public profile: results",
+  "userProfile.results_other": {
+    message: "{count} 件中 {shown} 件の帳簿を表示",
+    description:
+      "Polite feedback for the profile ledger list. The noun agrees with the total {count}. {shown} is the number displayed.",
   },
   "userProfile.showMore": {
     message: "もっと見る",

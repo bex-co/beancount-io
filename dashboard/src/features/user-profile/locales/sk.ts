@@ -167,9 +167,25 @@ const skUserProfile: Record<string, TranslationEntry> = {
       "Žiadne knihy nezodpovedajú vyhľadávaniu. Skúste iný názov alebo kľúčové slovo.",
     description: "Public profile: noMatches",
   },
-  "userProfile.results": {
-    message: "Zobrazených {shown} z {total} kníh",
-    description: "Public profile: results",
+  "userProfile.results_one": {
+    message: "Zobrazená {shown} z {count} knihy",
+    description:
+      "Polite feedback for the profile ledger list. The noun agrees with the total {count}. {shown} is the number displayed.",
+  },
+  "userProfile.results_few": {
+    message: "Zobrazených {shown} z {count} kníh",
+    description:
+      "Polite feedback for the profile ledger list. The noun agrees with the total {count}. {shown} is the number displayed.",
+  },
+  "userProfile.results_many": {
+    message: "Zobrazených {shown} z {count} knihy",
+    description:
+      "Polite feedback for the profile ledger list. The noun agrees with the total {count}. {shown} is the number displayed.",
+  },
+  "userProfile.results_other": {
+    message: "Zobrazených {shown} z {count} kníh",
+    description:
+      "Polite feedback for the profile ledger list. The noun agrees with the total {count}. {shown} is the number displayed.",
   },
   "userProfile.showMore": {
     message: "Zobraziť viac",

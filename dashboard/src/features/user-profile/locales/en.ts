@@ -158,9 +158,15 @@ const enUserProfile: Record<string, TranslationEntry> = {
     message: "No ledgers match your search. Try another name or keyword.",
     description: "Public profile: noMatches",
   },
-  "userProfile.results": {
-    message: "Showing {shown} of {total} ledgers",
-    description: "Public profile: results",
+  "userProfile.results_one": {
+    message: "Showing {shown} of {count} ledger",
+    description:
+      "Polite feedback for the profile ledger list. The noun agrees with the total {count}. {shown} is the number displayed.",
+  },
+  "userProfile.results_other": {
+    message: "Showing {shown} of {count} ledgers",
+    description:
+      "Polite feedback for the profile ledger list. The noun agrees with the total {count}. {shown} is the number displayed.",
   },
   "userProfile.showMore": {
     message: "Show more",

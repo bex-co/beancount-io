@@ -16,6 +16,11 @@ const NON_PLURAL_COUNTS = new Set([
   "aiAgent.tokensPerMonth",
   "userSettings.aiTokensPerMonth",
   "userSettings.includedDirectives",
+  // Quota messages tracked in w5/1651.
+  "aiAgent.upgradeDescription",
+  "common.ownerDirectiveLimit",
+  "userSettings.aiCfoUsageCount",
+  "userSettings.ledgerUsageCount",
 ]);
 
 describe("pluralCategories", () => {
@@ -76,11 +81,11 @@ describe("shipped locales", () => {
     expect(bases).toEqual([...PLURAL_BASE_KEYS].sort());
   });
 
-  it("use plural families for English word phrases that follow a count", () => {
+  it("use plural families for English word phrases that follow a numeric placeholder", () => {
     const offenders = Object.entries(locales.en)
       .filter(
         ([key, message]) =>
-          /\{count\}\s+[a-z]/i.test(message) &&
+          /\{(?:count|total|shown|max|n)\}\s+[a-z]/i.test(message) &&
           !NON_PLURAL_COUNTS.has(key) &&
           !Object.hasOwn(locales.en, `${key}_other`) &&
           !pluralFamily(key, (variant) => Object.hasOwn(locales.en, variant)),

@@ -153,9 +153,10 @@ const zhUserProfile: Record<string, TranslationEntry> = {
     message: "没有找到匹配的账簿，请尝试其他名称或关键词。",
     description: "Public profile: noMatches",
   },
-  "userProfile.results": {
-    message: "显示 {total} 本账簿中的 {shown} 本",
-    description: "Public profile: results",
+  "userProfile.results_other": {
+    message: "显示 {count} 本账簿中的 {shown} 本",
+    description:
+      "Polite feedback for the profile ledger list. The noun agrees with the total {count}. {shown} is the number displayed.",
   },
   "userProfile.showMore": {
     message: "显示更多",

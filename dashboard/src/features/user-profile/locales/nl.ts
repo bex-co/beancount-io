@@ -159,9 +159,15 @@ const nlUserProfile: Record<string, TranslationEntry> = {
       "Geen boekhoudingen gevonden. Probeer een andere naam of zoekterm.",
     description: "Public profile: noMatches",
   },
-  "userProfile.results": {
-    message: "{shown} van {total} boekhoudingen weergegeven",
-    description: "Public profile: results",
+  "userProfile.results_one": {
+    message: "{shown} van {count} boekhouding weergegeven",
+    description:
+      "Polite feedback for the profile ledger list. The noun agrees with the total {count}. {shown} is the number displayed.",
+  },
+  "userProfile.results_other": {
+    message: "{shown} van {count} boekhoudingen weergegeven",
+    description:
+      "Polite feedback for the profile ledger list. The noun agrees with the total {count}. {shown} is the number displayed.",
   },
   "userProfile.showMore": {
     message: "Meer tonen",

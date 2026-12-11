@@ -76,6 +76,7 @@ export const PLURAL_BASE_KEYS = [
   "userSettings.collaboratorsPerLedger",
   "userSettings.includedLedgers",
   "userProfile.followersCount",
+  "userProfile.results",
 ] as const;
 
 export type PluralBaseKey = (typeof PLURAL_BASE_KEYS)[number];

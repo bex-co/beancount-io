@@ -159,9 +159,15 @@ const deUserProfile: Record<string, TranslationEntry> = {
       "Keine Bücher passen zu Ihrer Suche. Versuchen Sie einen anderen Namen oder Suchbegriff.",
     description: "Public profile: noMatches",
   },
-  "userProfile.results": {
-    message: "{shown} von {total} Büchern angezeigt",
-    description: "Public profile: results",
+  "userProfile.results_one": {
+    message: "{shown} von {count} Buch angezeigt",
+    description:
+      "Polite feedback for the profile ledger list. The noun agrees with the total {count}. {shown} is the number displayed.",
+  },
+  "userProfile.results_other": {
+    message: "{shown} von {count} Büchern angezeigt",
+    description:
+      "Polite feedback for the profile ledger list. The noun agrees with the total {count}. {shown} is the number displayed.",
   },
   "userProfile.showMore": {
     message: "Mehr anzeigen",

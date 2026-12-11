@@ -167,9 +167,25 @@ const ruUserProfile: Record<string, TranslationEntry> = {
       "Нет книг, соответствующих запросу. Попробуйте другое название или ключевое слово.",
     description: "Public profile: noMatches",
   },
-  "userProfile.results": {
-    message: "Показано {shown} из {total} книг",
-    description: "Public profile: results",
+  "userProfile.results_one": {
+    message: "Показано {shown} из {count} книги",
+    description:
+      "Polite feedback for the profile ledger list. The noun agrees with the total {count}. {shown} is the number displayed.",
+  },
+  "userProfile.results_few": {
+    message: "Показано {shown} из {count} книг",
+    description:
+      "Polite feedback for the profile ledger list. The noun agrees with the total {count}. {shown} is the number displayed.",
+  },
+  "userProfile.results_many": {
+    message: "Показано {shown} из {count} книг",
+    description:
+      "Polite feedback for the profile ledger list. The noun agrees with the total {count}. {shown} is the number displayed.",
+  },
+  "userProfile.results_other": {
+    message: "Показано {shown} из {count} книги",
+    description:
+      "Polite feedback for the profile ledger list. The noun agrees with the total {count}. {shown} is the number displayed.",
   },
   "userProfile.showMore": {
     message: "Показать ещё",

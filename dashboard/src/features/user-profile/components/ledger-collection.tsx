@@ -344,7 +344,7 @@ export function LedgerCollection({ username }: { username: string }) {
       {!error && !loading && hasLedgers && (
         <div className="mt-6 flex flex-col items-center gap-4">
           <p role="status" className="text-xs text-muted-foreground">
-            {t("userProfile.results", { shown: visible.length, total })}
+            {t("userProfile.results", { count: total, shown: visible.length })}
           </p>
           {loadMoreError ? (
             <>

@@ -151,9 +151,10 @@ const koUserProfile: Record<string, TranslationEntry> = {
       "검색과 일치하는 장부가 없습니다. 다른 이름이나 키워드를 입력해 보세요.",
     description: "Public profile: noMatches",
   },
-  "userProfile.results": {
-    message: "장부 {total}개 중 {shown}개 표시",
-    description: "Public profile: results",
+  "userProfile.results_other": {
+    message: "장부 {count}개 중 {shown}개 표시",
+    description:
+      "Polite feedback for the profile ledger list. The noun agrees with the total {count}. {shown} is the number displayed.",
   },
   "userProfile.showMore": {
     message: "더 보기",

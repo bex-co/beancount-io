@@ -28,13 +28,20 @@ import { LedgerCollection } from "../ledger-collection";
 
 vi.mock("@/common/hooks/use-translations", async () => {
   const { default: en } = await import("../../locales/en");
+  const pluralRules = new Intl.PluralRules("en");
   return {
     useTranslations: () => ({
       i18n: { language: "en" },
-      t: (key: string, params: Record<string, string | number> = {}) =>
-        (en[key]?.message || key).replace(/\{(\w+)\}/g, (_, name: string) =>
-          String(params[name]),
-        ),
+      t: (key: string, params: Record<string, string | number> = {}) => {
+        const variant =
+          typeof params.count === "number"
+            ? en[`${key}_${pluralRules.select(params.count)}`]
+            : undefined;
+        return (variant?.message ?? en[key]?.message ?? key).replace(
+          /\{(\w+)\}/g,
+          (_, name: string) => String(params[name]),
+        );
+      },
     }),
   };
 });
@@ -236,6 +243,14 @@ describe("LedgerCollection scroll restoration", () => {
 });
 
 describe("LedgerCollection discovery", () => {
+  it("announces the ledger total in the plural when five results are shown", async () => {
+    await mountAt("/ledger/owner", makeRepositories(5));
+
+    expect(screen.getByRole("status")).toHaveTextContent(
+      /^Showing 5 of 5 ledgers$/,
+    );
+  });
+
   it("asks the server to search the whole collection, without outer whitespace", async () => {
     const user = userEvent.setup();
     await mountAt();
@@ -252,7 +267,7 @@ describe("LedgerCollection discovery", () => {
     ).toBeInTheDocument();
     expect(server.requests.at(-1)).toMatchObject({ q: "HOUSEHOLD", page: 1 });
     expect(screen.getByRole("status")).toHaveTextContent(
-      "Showing 1 of 1 ledgers",
+      /^Showing 1 of 1 ledger$/,
     );
     // The heading still counts every ledger, not the matches.
     expect(
@@ -596,7 +611,7 @@ describe("LedgerCollection state in the profile URL", () => {
     await mountAt("/ledger/owner?q=ledger-14&show=600");
     expect(screen.getAllByRole("link")).toHaveLength(1);
     expect(screen.getByRole("status")).toHaveTextContent(
-      "Showing 1 of 1 ledgers",
+      /^Showing 1 of 1 ledger$/,
     );
   });
 });

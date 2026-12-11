@@ -159,9 +159,15 @@ const bgUserProfile: Record<string, TranslationEntry> = {
       "Няма книги, съответстващи на търсенето. Опитайте друго име или ключова дума.",
     description: "Public profile: noMatches",
   },
-  "userProfile.results": {
-    message: "Показани са {shown} от {total} книги",
-    description: "Public profile: results",
+  "userProfile.results_one": {
+    message: "Показана е {shown} от {count} книга",
+    description:
+      "Polite feedback for the profile ledger list. The noun agrees with the total {count}. {shown} is the number displayed.",
+  },
+  "userProfile.results_other": {
+    message: "Показани са {shown} от {count} книги",
+    description:
+      "Polite feedback for the profile ledger list. The noun agrees with the total {count}. {shown} is the number displayed.",
   },
   "userProfile.showMore": {
     message: "Покажи още",

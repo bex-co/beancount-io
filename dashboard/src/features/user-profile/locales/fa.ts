@@ -159,9 +159,15 @@ const faUserProfile: Record<string, TranslationEntry> = {
       "دفتری مطابق جستجوی شما یافت نشد. نام یا کلیدواژه دیگری را امتحان کنید.",
     description: "Public profile: noMatches",
   },
-  "userProfile.results": {
-    message: "نمایش {shown} از {total} دفتر",
-    description: "Public profile: results",
+  "userProfile.results_one": {
+    message: "نمایش {shown} از {count} دفتر",
+    description:
+      "Polite feedback for the profile ledger list. The noun agrees with the total {count}. {shown} is the number displayed.",
+  },
+  "userProfile.results_other": {
+    message: "نمایش {shown} از {count} دفتر",
+    description:
+      "Polite feedback for the profile ledger list. The noun agrees with the total {count}. {shown} is the number displayed.",
   },
   "userProfile.showMore": {
     message: "نمایش بیشتر",

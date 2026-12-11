@@ -164,9 +164,20 @@ const frUserProfile: Record<string, TranslationEntry> = {
       "Aucun livre ne correspond à votre recherche. Essayez un autre nom ou mot-clé.",
     description: "Public profile: noMatches",
   },
-  "userProfile.results": {
-    message: "{shown} livres affichés sur {total}",
-    description: "Public profile: results",
+  "userProfile.results_one": {
+    message: "Affichage de {shown} sur {count} livre",
+    description:
+      "Polite feedback for the profile ledger list. The noun agrees with the total {count}. {shown} is the number displayed.",
+  },
+  "userProfile.results_many": {
+    message: "Affichage de {shown} sur {count} livres",
+    description:
+      "Polite feedback for the profile ledger list. The noun agrees with the total {count}. {shown} is the number displayed.",
+  },
+  "userProfile.results_other": {
+    message: "Affichage de {shown} sur {count} livres",
+    description:
+      "Polite feedback for the profile ledger list. The noun agrees with the total {count}. {shown} is the number displayed.",
   },
   "userProfile.showMore": {
     message: "Afficher plus",
