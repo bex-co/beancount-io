@@ -1,5 +1,5 @@
 import { formatLedgerDate } from "@/common/lib/format/ledger-date";
-import { useId, useMemo } from "react";
+import { Fragment, useId, useMemo } from "react";
 import type { EChartsOption } from "echarts";
 import {
   AlertTriangle,
@@ -276,7 +276,7 @@ function HeadlineAmount({ amount }: { amount: CurrencyAmount }) {
         className="flex flex-wrap items-baseline gap-x-2 whitespace-nowrap"
       >
         <span className="text-4xl font-semibold tracking-[-0.03em] sm:text-5xl">
-          {split < 0 ? text : text.slice(0, split)}
+          <span>{split < 0 ? text : text.slice(0, split)}</span>
           {split >= 0 && (
             <span className="text-2xl font-medium text-muted-foreground sm:text-3xl">
               {text.slice(split)}
@@ -573,18 +573,11 @@ export function NetWorthCard({
       >
         {falling && <TrendingDown aria-hidden="true" className="size-3.5" />}
         {rising && <TrendingUp aria-hidden="true" className="size-3.5" />}
-        {rising ? "+" : ""}
-        {formatNumber(
-          change,
-          latestComparable.currency,
-          fractionDigitsOf(change),
-        )}{" "}
-        {latestComparable.currency}
+        <span>
+          {`${rising ? "+" : ""}${formatNumber(change, latestComparable.currency, fractionDigitsOf(change))} ${latestComparable.currency}`}
+        </span>
         {changeShare && (
-          <span className="font-normal">
-            {" · "}
-            {changeShare}
-          </span>
+          <span className="font-normal">{` · ${changeShare}`}</span>
         )}
       </span>
       <span className="text-muted-foreground">
@@ -626,7 +619,7 @@ export function NetWorthCard({
     // The head of the card that lists what it is made of: the figure and its
     // change on one line. That card's section names the day.
     return (
-      <div className="min-w-0">
+      <div key={selectedDate} className="min-w-0">
         <p className="text-sm font-medium text-muted-foreground">
           {t("common.netWorth")}
         </p>
@@ -646,7 +639,7 @@ export function NetWorthCard({
       <CardHeader className="items-center pt-5 pb-0">
         {/* The day the figure is for: the month the page shows, or the
             ledger's last day, which may be years ago. */}
-        <CardTitle className="flex flex-wrap items-baseline gap-x-2">
+        <CardTitle key={asOf} className="flex flex-wrap items-baseline gap-x-2">
           {t("common.netWorth")}
           {latest && (
             <span className="text-sm font-normal text-muted-foreground tabular-nums">
@@ -685,10 +678,13 @@ export function NetWorthCard({
       </CardHeader>
 
       <CardContent className="flex flex-1 flex-col px-4 pt-1 pb-5 sm:px-6">
-        {figure}
-        {unpriced}
-        {changeTag}
-        {valuationNote}
+        {/* Replace the month details together after browser translation. */}
+        <Fragment key={selectedDate}>
+          {figure}
+          {unpriced}
+          {changeTag}
+          {valuationNote}
+        </Fragment>
 
         {visibleData.length === 0 ? (
           <div className="flex h-56 items-center justify-center text-sm text-muted-foreground">

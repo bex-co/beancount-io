@@ -485,6 +485,7 @@ export default function LedgerOverviewPage() {
       >
         <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
           <SectionHeading
+            key={positionDate}
             id="overview-financial-position-heading"
             title={t("page.overview.financialPosition")}
             // One card answers for one day, so the section names it once.

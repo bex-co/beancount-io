@@ -31,15 +31,23 @@ export function FormattedAmounts({
         // The ledger's own decimal: exact, and a commodity keeps the digits
         // it was recorded with, so 4.00995 ETH is not 4.01 (w4/1015).
         const value = amount.exact ?? amount.value;
+        const sign = showPositiveSign && amount.value > 0 ? "+" : "";
+        const number = formatNumber(
+          value,
+          amount.currency,
+          fractionDigitsOf(value),
+        );
+        const formatted = `${sign}${number}`;
         return (
           <span key={amount.currency} className="block whitespace-nowrap">
-            {showPositiveSign && amount.value > 0 ? "+" : ""}
-            {formatNumber(value, amount.currency, fractionDigitsOf(value))}
-            {/* No trailing space for a quiet unit: the figures stay flush. */}
+            {/* An element with one string can replace browser-translated text. */}
             {amount.currency === quietUnit ? (
-              <span className="sr-only"> {amount.currency}</span>
+              <>
+                <span>{formatted}</span>
+                <span className="sr-only">{` ${amount.currency}`}</span>
+              </>
             ) : (
-              ` ${amount.currency}`
+              `${formatted} ${amount.currency}`
             )}
           </span>
         );

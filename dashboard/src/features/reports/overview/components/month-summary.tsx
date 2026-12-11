@@ -107,14 +107,17 @@ export function MonthSummary({
               <ChevronLeft className="size-4 rtl:rotate-180" />
             </Button>
             <span
+              key={selectedDate}
               className="min-w-[9.5rem] text-center text-sm font-semibold text-foreground"
               aria-hidden={!selectedDate || undefined}
             >
-              {selectedDate
-                ? formatPeriodMonth(selectedDate, language)
-                : t("page.overview.shownMonth")}
+              <span>
+                {selectedDate
+                  ? formatPeriodMonth(selectedDate, language)
+                  : t("page.overview.shownMonth")}
+              </span>
               {throughLabel && !lastEntry && (
-                <span className="text-muted-foreground"> · {throughLabel}</span>
+                <span className="text-muted-foreground">{` · ${throughLabel}`}</span>
               )}
             </span>
             <Button
@@ -135,7 +138,7 @@ export function MonthSummary({
           {lastEntry && (
             <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
               <History aria-hidden="true" className="size-3.5" />
-              {lastEntry}
+              <span>{lastEntry}</span>
             </span>
           )}
         </div>

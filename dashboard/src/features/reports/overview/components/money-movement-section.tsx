@@ -209,7 +209,7 @@ function MovementCard({
           <span className="min-w-0 text-xs text-muted-foreground">
             {otherUnits.length > 0 && (
               <>
-                {"+ "}
+                <span>{"+ "}</span>
                 <FormattedAmounts
                   amounts={otherUnits}
                   className="inline-flex flex-wrap gap-x-2"
@@ -336,6 +336,7 @@ export function MoneyMovementSection({
       className="space-y-3"
     >
       <h2
+        key={`heading-${selectedDate}`}
         id="overview-money-movement-heading"
         className="flex flex-wrap items-baseline gap-x-2 text-xl font-semibold tracking-tight"
       >
@@ -345,7 +346,7 @@ export function MoneyMovementSection({
         </span>
       </h2>
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <div key={selectedDate} className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <MovementCard
           kind="in"
           snapshot={incomeSnapshot}
