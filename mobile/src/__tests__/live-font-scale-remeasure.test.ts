@@ -4098,6 +4098,7 @@ describe("TransactionsScreen footer and load-error live font-scale remeasurement
         StaleDataBanner: "StaleDataBanner",
       },
       "@/components/load-more-failed": { LoadMoreFailed: "LoadMoreFailed" },
+      "@/components/card-load-failure": { CardLoadFailure: "CardLoadFailure" },
       "@/common/apollo/stale-data": {
         isShowingStaleDataFromQueries: () => false,
       },
@@ -4152,12 +4153,6 @@ describe("TransactionsScreen footer and load-error live font-scale remeasurement
     "exports.TransactionList = TransactionList;",
   );
 
-  const flatStyle = (style: unknown): Record<string, unknown> =>
-    Array.isArray(style)
-      ? Object.assign({}, ...style.map(flatStyle))
-      : style && typeof style === "object"
-        ? (style as Record<string, unknown>)
-        : {};
   const listOf = (tree: Node) => findAll(tree, ofType("SectionList"))[0];
   const sampleTx = { entry_hash: "tx-1", date: "2026-12-07" };
 
@@ -4242,7 +4237,7 @@ describe("TransactionsScreen footer and load-error live font-scale remeasurement
     ).toBe(undefined);
   });
 
-  it("remounts transactionsLoadError and relaxes its fixed lineHeight at AX2", () => {
+  it("leaves the load error's message to CardLoadFailure, which keys it, at every scale", () => {
     queryState = {
       data: undefined,
       loading: false,
@@ -4250,34 +4245,18 @@ describe("TransactionsScreen footer and load-error live font-scale remeasurement
       networkStatus: 8,
     };
 
-    const before = render(TransactionList, {});
-    fontScale = 2.143;
-    const enlarged = render(TransactionList, {});
-    fontScale = 1;
-    const restored = render(TransactionList, {});
-
-    const errorBefore = findAll(
-      listOf(before).props.ListEmptyComponent,
-      ofType("Text"),
-    )[0];
-    const errorEnlarged = findAll(
-      listOf(enlarged).props.ListEmptyComponent,
-      ofType("Text"),
-    )[0];
-    const errorRestored = findAll(
-      listOf(restored).props.ListEmptyComponent,
-      ofType("Text"),
-    )[0];
-
-    expect(textOf(errorBefore)).toBe("Failed to load transactions");
-    expect(typeof errorBefore.props.key).toBe("string");
-    expect(errorEnlarged.props.key).not.toEqual(errorBefore.props.key);
-    expect(errorRestored.props.key).toEqual(errorBefore.props.key);
-
-    expect(flatStyle(errorBefore.props.style).lineHeight).toBe(24);
-    expect(flatStyle(errorEnlarged.props.style).lineHeight).toBe(undefined);
-    expect(flatStyle(errorRestored.props.style).lineHeight).toBe(24);
-    expect(listOf(enlarged).props.ListEmptyComponent.props.key).toBe(undefined);
+    // The message is the tile's own, keyed there with its Try again
+    // (KEYED_TEXTS, w23-routine/354); the screen prints no Text of its own.
+    for (const scale of [1, 2.143, 1]) {
+      fontScale = scale;
+      const empty = listOf(render(TransactionList, {})).props
+        .ListEmptyComponent as Node;
+      expect(empty.type).toBe("CardLoadFailure");
+      expect(findAll(empty, ofType("Text"))).toEqual([]);
+      expect(empty.props.message).toBe("Failed to load transactions");
+      expect(typeof empty.props.onRetry).toBe("function");
+      expect(empty.props.key).toBe(undefined);
+    }
   });
 });
 
@@ -7513,15 +7492,13 @@ const KEYED_TEXTS: [string, string[]][] = [
       "{styles.hint}",
     ],
   ],
-  // TransactionsScreen load error and loading / no-more footers, plus shared
-  // LoadMoreFailed pagination retry footer (w23-routine/266).
+  // TransactionsScreen loading / no-more footers, plus shared LoadMoreFailed
+  // pagination retry footer (w23-routine/266). Its load failure is
+  // CardLoadFailure's message now (w23-routine/354), keyed there with its Try
+  // again.
   [
     "screens/transactions-screen/transactions-screen.tsx",
-    [
-      "{styles.errorText}",
-      "{styles.loadingFooterText}",
-      "{styles.loadingFooterText}",
-    ],
+    ["{styles.loadingFooterText}", "{styles.loadingFooterText}"],
   ],
   [
     "components/load-more-failed/index.tsx",

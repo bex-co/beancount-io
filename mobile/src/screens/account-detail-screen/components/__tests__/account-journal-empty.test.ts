@@ -49,6 +49,7 @@ function load(): Record<string, (props: Record<string, unknown>) => Node> {
       prefersStackedLayout: dynamicType.prefersStackedLayout,
     },
     "@/common/hooks/use-theme-style": { useThemeStyle: (fn: any) => fn({}) },
+    "@/components/card-load-failure": { CardLoadFailure: "CardLoadFailure" },
     "@/components/crossfade": { FadeOutView: "FadeOutView" },
     "@/components/loading-tile": { LoadingTile: "LoadingTile" },
   };
@@ -105,6 +106,34 @@ describe("AccountJournalListEmpty", () => {
     expect(
       findAll(empty, (node) => node.type === "Text").map((n) => n.children),
     ).toEqual([["No entries"]]);
+  });
+
+  // w23-routine/354: "Failed to load journal" stood alone, with nothing to tap.
+  it("puts a failed load's message over Try again, said once", () => {
+    const retry = () => undefined;
+    const failed = AccountJournalListEmpty({
+      loading: false,
+      message: "Failed to load journal",
+      onRetry: retry,
+    });
+    expect(failed.type).toBe("CardLoadFailure");
+    expect(failed.props.message).toBe("Failed to load journal");
+    expect(failed.props.onRetry).toBe(retry);
+    // The list has no inset: the tile keeps its gutter, in line with the
+    // "Transactions" title above it.
+    expect(failed.props.flush).toBe(undefined);
+    expect(findAll(failed, (node) => node.type === "Text")).toEqual([]);
+  });
+
+  it("keeps the skeleton over a retry while the first load runs", () => {
+    const empty = AccountJournalListEmpty({
+      loading: true,
+      message: "Failed to load journal",
+      onRetry: () => undefined,
+    });
+    expect((empty.type as { name: string }).name).toBe(
+      "AccountJournalSkeleton",
+    );
   });
 
   it("restacks its rows at accessibility text sizes like AccountEntryRow", () => {

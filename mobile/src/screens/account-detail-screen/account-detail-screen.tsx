@@ -567,9 +567,8 @@ const AccountDetailScreenImpl = ({
   const retryChart = useCallback(() => {
     void ledgerMetaRefetch().catch(() => undefined);
     void (unitsCurrency ? unitsReportRefetch() : reportRefetch());
-    // The journal beneath failed with the chart when the account never loaded,
-    // and its "Failed to load journal" has no retry of its own: one Try again
-    // recovers the whole screen (w21/577).
+    // The journal beneath failed with the chart when the account never loaded:
+    // one Try again recovers the whole screen (w21/577).
     void journalRefetch().catch(() => undefined);
   }, [
     unitsCurrency,
@@ -578,6 +577,16 @@ const AccountDetailScreenImpl = ({
     ledgerMetaRefetch,
     journalRefetch,
   ]);
+  // The journal's own Try again, for when it failed and the chart did not, so
+  // the chart has no tile to tap (w23-routine/354). A failed context empties
+  // the list too, so it is read again with it. No pull spinner: it tracks only
+  // the user's pull (mobile/AGENTS.md).
+  const journalFailed = Boolean(journalError) || contextFailed;
+  const retryJournal = () =>
+    Promise.all([
+      journalRefetch(),
+      contextFailed ? ledgerMetaRefetch() : undefined,
+    ]);
 
   const listHeader = useMemo(
     () => (
@@ -694,11 +703,8 @@ const AccountDetailScreenImpl = ({
         ListEmptyComponent={
           <AccountJournalListEmpty
             loading={isInitialLoading}
-            message={
-              journalError || contextFailed
-                ? t("journalLoadError")
-                : t("noEntries")
-            }
+            message={journalFailed ? t("journalLoadError") : t("noEntries")}
+            onRetry={journalFailed ? retryJournal : undefined}
           />
         }
         ListFooterComponent={

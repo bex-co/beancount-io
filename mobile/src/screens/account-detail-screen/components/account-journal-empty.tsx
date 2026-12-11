@@ -6,6 +6,7 @@ import {
   sectionHeaderPaddingVertical,
 } from "@/common/theme";
 import { useThemeStyle } from "@/common/hooks/use-theme-style";
+import { CardLoadFailure } from "@/components/card-load-failure";
 import { FadeOutView } from "@/components/crossfade";
 import { LoadingTile } from "@/components/loading-tile";
 import { ColorTheme } from "@/types/theme-props";
@@ -135,14 +136,24 @@ function AccountJournalSkeleton(): JSX.Element {
 export function AccountJournalListEmpty({
   loading,
   message,
+  onRetry,
 }: {
   loading: boolean;
   message: string;
+  /**
+   * Given for a failed load: the message then sits over Try again, as every
+   * other screen's first-load failure does (w23-routine/354). The empty
+   * message stays text only.
+   */
+  onRetry?: () => unknown;
 }): JSX.Element {
   const styles = useThemeStyle(getStyles);
   // Keys the message to re-measure after a live text-size change (w22/023).
   const { fontScale } = useWindowDimensions();
   if (loading) return <AccountJournalSkeleton />;
+  // The list has no inset, so the tile keeps its gutter, in line with the
+  // "Transactions" title above it.
+  if (onRetry) return <CardLoadFailure message={message} onRetry={onRetry} />;
   return (
     <View style={styles.state}>
       <Text key={fontScale} style={styles.stateText}>

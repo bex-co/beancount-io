@@ -92,11 +92,15 @@ let guest: any;
 let filters: ScopedTransactionFilters;
 let routes: any[];
 let journalRefetches: number;
+// What a journal refetch waits on before it settles, so a test can look at the
+// screen while one is in flight.
+let journalRefetchSettles: Promise<void>;
 let homeRefetches: string[];
 let journalVariables: any;
 let fetchMoreOptions: any;
 const refetchJournal = async () => {
   journalRefetches += 1;
+  await journalRefetchSettles;
 };
 const homeRead = (name: string) => ({
   data: undefined,
@@ -164,6 +168,7 @@ function load(relative: string): any {
           Text: "Text",
           Pressable: "Pressable",
           ActivityIndicator: "ActivityIndicator",
+          AccessibilityInfo: { announceForAccessibility() {} },
           SectionList,
           Platform: { OS: "ios" },
           StyleSheet: {
@@ -340,6 +345,7 @@ beforeEach(() => {
   filters = NO_SCOPED_FILTERS;
   routes = [];
   journalRefetches = 0;
+  journalRefetchSettles = Promise.resolve();
   homeRefetches = [];
   journal = {
     data: { getLedgerJournal: { data: [], total: 0 } },
@@ -527,6 +533,44 @@ describe("Transactions after a failed refresh", () => {
     expect(find(tree, "EntryRow").length).toBe(0);
     expect(text(tree).includes("transactionsLoadError")).toBe(true);
     expect(text(tree).includes("Network request failed")).toBe(false);
+  });
+});
+
+// w23-routine/354: a failed first load said "Failed to load transactions" and
+// offered nothing to tap; the only way out was an unannounced pull.
+describe("Transactions after a failed first load", () => {
+  const tryAgain = (tree: Node) =>
+    find(tree, "Pressable").filter((node) =>
+      text(node).includes("discoveryRetry"),
+    );
+  const pulling = (tree: Node): boolean =>
+    find(tree, "SectionList")[0].props.refreshControl.props.refreshing;
+
+  it("says it once, with Try again under the message", () => {
+    journal = { loading: false, error: new Error("Network request failed") };
+    const tree = render(TransactionsScreen);
+    const tiles = nodes(tree).filter(
+      (node) => node.props.testID === "card-load-failure",
+    );
+    expect(tiles.length).toBe(1);
+    expect(text(tiles[0]).split("transactionsLoadError").length).toBe(2);
+    expect(text(tree).split("transactionsLoadError").length).toBe(2);
+    expect(tryAgain(tiles[0]).length).toBe(1);
+  });
+
+  it("reads the list again on Try again, without the pull spinner", async () => {
+    journal = { loading: false, error: new Error("Network request failed") };
+    let settle = () => {};
+    journalRefetchSettles = new Promise((resolve) => (settle = resolve));
+    const before = render(TransactionsScreen);
+    expect(pulling(before)).toBe(false);
+
+    tryAgain(before)[0].props.onPress();
+    for (let tick = 0; tick < 5; tick += 1) await Promise.resolve();
+    expect(journalRefetches).toBe(1);
+    // In flight: the spinner tracks only the user's pull (mobile/AGENTS.md).
+    expect(pulling(render(TransactionsScreen))).toBe(false);
+    settle();
   });
 });
 

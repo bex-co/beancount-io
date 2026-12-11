@@ -295,7 +295,7 @@ const SECONDARY_TEXT: Array<[file: string, texts: string[]]> = [
   ],
   [
     "screens/transactions-screen/transactions-screen.tsx",
-    ["errorText", "loadingFooterText"],
+    ["loadingFooterText"],
   ],
   // w21/717: an older server's result reads as a warning, not an error.
   ["screens/welcome/server-settings-screen.tsx", ["helper", "warning"]],

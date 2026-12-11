@@ -10,6 +10,7 @@ import { useToday } from "@/common/hooks/use-today";
 import { useLedgerAccess } from "@/common/hooks/use-ledger-access";
 import { useLedgerRootNames } from "@/common/hooks/use-ledger-root-names";
 import { useMemo, useCallback, useRef, useState } from "react";
+import { CardLoadFailure } from "@/components/card-load-failure";
 import { LoadMoreFailed } from "@/components/load-more-failed";
 import { useRouter, useScrollToTop } from "expo-router";
 import {
@@ -21,12 +22,7 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import {
-  fontSizes,
-  fontWeights,
-  relaxLineHeights,
-  useTheme,
-} from "@/common/theme";
+import { fontSizes, useTheme } from "@/common/theme";
 import { contentColumn } from "@/common/content-column";
 import { useThemeStyle, useDebouncedValue } from "@/common/hooks";
 import { useTranslations } from "@/common/hooks/use-translations";
@@ -93,20 +89,6 @@ const getStyles = (theme: ColorTheme) =>
       ...contentColumn,
       flexGrow: 1,
     },
-    errorContainer: {
-      flex: 1,
-      alignItems: "center",
-      justifyContent: "center",
-      paddingHorizontal: 16,
-      paddingVertical: 40,
-    },
-    errorText: {
-      fontSize: fontSizes.lg,
-      fontWeight: fontWeights.medium,
-      color: theme.black80,
-      textAlign: "center",
-      lineHeight: 24,
-    },
     loadingFooter: {
       flexDirection: "row",
       alignItems: "center",
@@ -132,12 +114,8 @@ const TransactionList = () => {
   const { canWrite } = useLedgerAccess();
   const router = useRouter();
   const guest = useGuest();
-  const baseStyles = useThemeStyle(getStyles);
+  const styles = useThemeStyle(getStyles);
   const { fontScale } = useWindowDimensions();
-  const styles = useMemo(
-    () => relaxLineHeights(baseStyles, fontScale),
-    [baseStyles, fontScale],
-  );
   const theme = useTheme().colorTheme;
   const { t, locale } = useTranslations();
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
@@ -329,6 +307,13 @@ const TransactionList = () => {
       setIsRefreshing(false);
     }
   };
+  // Try again on a failed first load reads page one again, as the pull does,
+  // but leaves the pull spinner alone: the tile shows its own progress
+  // (mobile/AGENTS.md; w23-routine/354).
+  const retryFirstLoad = async () => {
+    await refetch();
+    setLoadMoreFailedFor(null);
+  };
 
   const handleEntryPress = useCallback(
     (entry: JournalDirectiveType) => {
@@ -432,11 +417,13 @@ const TransactionList = () => {
           isInitialLoading ? (
             TransactionsListSkeleton
           ) : loadFailed ? (
-            <View style={styles.errorContainer}>
-              <Text key={`error-${fontScale}`} style={styles.errorText}>
-                {t("transactionsLoadError")}
-              </Text>
-            </View>
+            // The message with Try again under it, leading at the top of the
+            // list as on Accounts and Merchants. The list has no inset, so the
+            // tile keeps its gutter (w23-routine/354).
+            <CardLoadFailure
+              message={t("transactionsLoadError")}
+              onRetry={retryFirstLoad}
+            />
           ) : showEmptyState ? (
             <TransactionsEmptyState
               onAddTransaction={canWrite ? handleQuickAdd : undefined}
