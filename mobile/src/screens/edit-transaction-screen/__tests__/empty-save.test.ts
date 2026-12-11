@@ -15,9 +15,9 @@ describe("saving an emptied Edit Transaction", () => {
     expect(guard > 0).toBe(true);
     // Checked before any write is attempted.
     expect(guard < source.indexOf("newContent: content")).toBe(true);
-    expect(source.includes('setSaveError(t("editTransactionEmpty"));')).toBe(
-      true,
-    );
+    expect(source.includes("setSaveError(t(wording.empty));")).toBe(true);
     expect(en.editTransactionEmpty.includes("Delete")).toBe(true);
+    // A pad's screen has no Delete to point to (w23-routine/343).
+    expect(en.editEntryEmpty.includes("Delete")).toBe(false);
   });
 });

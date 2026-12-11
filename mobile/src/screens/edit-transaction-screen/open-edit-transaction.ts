@@ -16,13 +16,18 @@ export type EditTransactionParams = {
    * entry whose slice has since become another one's (w21/672).
    */
   sha256sum?: string;
+  /**
+   * What the detail screen showed the source as (`sourceKind`: `pad`, …), so
+   * the editor's title is right before its own read decides (w23-routine/343).
+   */
+  kind?: string;
 };
 
 export function openEditTransaction(
   router: Router,
   params: EditTransactionParams,
 ): void {
-  const { entryHash, ledgerId, originAccount, sha256sum } = params;
+  const { entryHash, ledgerId, originAccount, sha256sum, kind } = params;
   router.push({
     pathname: "/edit-transaction",
     params: {
@@ -30,6 +35,7 @@ export function openEditTransaction(
       ledgerId,
       ...(originAccount ? { originAccount } : {}),
       ...(sha256sum ? { sha256sum } : {}),
+      ...(kind ? { kind } : {}),
     },
   });
 }

@@ -459,6 +459,8 @@ export const fa: Translations = {
   transactionDetailUnavailable: "این تراکنش در دفتر کل انتخاب‌شده موجود نیست.",
   transactionDetailRemoved:
     "این تراکنش تغییر کرده یا حذف شده است. برای دیدن فهرست فعلی برگردید.",
+  entryDetailRemoved:
+    "این مورد تغییر کرده یا حذف شده است. برای دیدن فهرست فعلی برگردید.",
   transactionErrorOpenFile: "باز کردن در ویرایشگر فایل",
   pluginCopyNotice:
     "یک افزونه این ورودی را از ورودی دیگری ساخته است، پس اینجا نمی‌توان آن را ویرایش یا حذف کرد.",
@@ -571,6 +573,13 @@ export const fa: Translations = {
     "متن اصلی beancount را در زیر ویرایش کنید. جمع کنترلی منسوخ یا beancount نامعتبر با خطا رد می‌شود.",
   editConflict:
     "این تراکنش جای دیگری تغییر کرده است. دوباره بارگذاری کنید و تلاش کنید.",
+  editEntrySuccess: "مورد ذخیره شد",
+  editEntryFailed: "ذخیرهٔ مورد ناموفق بود",
+  editEntryEmpty:
+    "ورودی خالی ذخیره نمی‌شود. برای حذف این مورد، آن را در ویرایشگر فایل دفتر پاک کنید.",
+  editEntryLoadFailed: "بارگیری مورد ناموفق بود",
+  editEntryConflict:
+    "این مورد جای دیگری تغییر کرده است. دوباره بارگذاری کنید و تلاش کنید.",
   // receipt capture
   scanReceipt: "اسکن رسید",
   receiptTakePhoto: "گرفتن عکس",

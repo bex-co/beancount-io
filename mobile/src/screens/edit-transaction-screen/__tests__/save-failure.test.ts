@@ -123,7 +123,7 @@ describe("Edit Transaction save-failure wiring", () => {
   // under the ID, so the alert offers Copy & Reload, which keeps the text.
   it("reports a conflict with editConflict and offers Copy & Reload only", () => {
     expect(source.includes("selectOutcomeFailure(outcome, i18n, {")).toBe(true);
-    expect(source.includes('setSaveError(t("editConflict"))')).toBe(true);
+    expect(source.includes("setSaveError(t(wording.conflict))")).toBe(true);
     expect(source.includes("onPress: () => void handleReload()")).toBe(false);
   });
 
@@ -131,11 +131,11 @@ describe("Edit Transaction save-failure wiring", () => {
   it("offers to copy the draft before reloading, as the Files editor does", () => {
     const flat = source.replace(/\s+/g, "");
     const alert = flat.slice(
-      flat.indexOf('Alert.alert("",t("editConflict"),['),
+      flat.indexOf('Alert.alert("",t(wording.conflict),['),
     );
     expect(
       alert.startsWith(
-        'Alert.alert("",t("editConflict"),[{text:t("ledgerEditorKeepEditing"),style:"cancel"},{text:t("ledgerEditorCopyReload"),onPress:()=>voidcopyThenReload(content),},',
+        'Alert.alert("",t(wording.conflict),[{text:t("ledgerEditorKeepEditing"),style:"cancel"},{text:t("ledgerEditorCopyReload"),onPress:()=>voidcopyThenReload(content),},',
       ),
     ).toBe(true);
     const copy = flat.slice(flat.indexOf("constcopyThenReload=useCallback("));
@@ -162,9 +162,7 @@ describe("Edit Transaction reload of an entry that is gone", () => {
   it("shows the changed-or-removed state and refreshes the lists", () => {
     expect(source.includes("if (!isEntryGone(error)) return;")).toBe(true);
     expect(source.includes("setEntryGone(true);")).toBe(true);
-    expect(source.includes('message={t("transactionDetailRemoved")}')).toBe(
-      true,
-    );
+    expect(source.includes("message={t(wording.removed)}")).toBe(true);
     expect(
       source.includes('void invalidateLedgerData(client, "entries");'),
     ).toBe(true);
@@ -214,7 +212,7 @@ describe("saveToastMessage", () => {
       .replace(/\s+/g, "");
     expect(
       source.includes(
-        'failureMessageFor:(error)=>saveToastMessage(error,i18n,t("editFailed")),',
+        "failureMessageFor:(error)=>saveToastMessage(error,i18n,t(wording.saveFailed)),",
       ),
     ).toBe(true);
   });

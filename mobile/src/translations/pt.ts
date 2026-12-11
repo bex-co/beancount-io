@@ -473,6 +473,8 @@ export const pt: Translations = {
     "Esta transação não está disponível no livro-razão selecionado.",
   transactionDetailRemoved:
     "Esta transação foi alterada ou removida. Volte para ver a lista atual.",
+  entryDetailRemoved:
+    "Este lançamento foi alterado ou removido. Volte para ver a lista atual.",
   transactionErrorOpenFile: "Abrir no editor de arquivos",
   pluginCopyNotice:
     "Um plugin gerou este lançamento a partir de outro, por isso não pode ser editado nem excluído aqui.",
@@ -588,6 +590,13 @@ export const pt: Translations = {
     "Edite o código beancount abaixo. Uma soma de verificação desatualizada ou beancount inválido será recusado com erro.",
   editConflict:
     "A transação foi alterada em outro lugar. Recarregue e tente novamente.",
+  editEntrySuccess: "Lançamento salvo",
+  editEntryFailed: "Falha ao salvar o lançamento",
+  editEntryEmpty:
+    "Não é possível salvar um lançamento vazio. Para remover o lançamento, exclua-o no editor de arquivos do livro.",
+  editEntryLoadFailed: "Falha ao carregar o lançamento",
+  editEntryConflict:
+    "O lançamento foi alterado em outro lugar. Recarregue e tente novamente.",
   // receipt capture
   scanReceipt: "Escanear recibo",
   receiptTakePhoto: "Tirar foto",

@@ -474,6 +474,8 @@ export const es: Translations = {
     "Esta transacción no está disponible en el libro seleccionado.",
   transactionDetailRemoved:
     "Esta transacción se cambió o se eliminó. Vuelve atrás para ver la lista actual.",
+  entryDetailRemoved:
+    "Esta entrada se cambió o se eliminó. Vuelve atrás para ver la lista actual.",
   transactionErrorOpenFile: "Abrir en el editor de archivos",
   pluginCopyNotice:
     "Un plugin generó esta entrada a partir de otra, por eso no se puede editar ni eliminar aquí.",
@@ -589,6 +591,13 @@ export const es: Translations = {
     "Edita el código beancount original abajo. Una suma de comprobación caducada o un beancount no válido se rechazará con un error.",
   editConflict:
     "La transacción se modificó en otro sitio. Vuelve a cargarla e inténtalo de nuevo.",
+  editEntrySuccess: "Entrada guardada",
+  editEntryFailed: "Error al guardar la entrada",
+  editEntryEmpty:
+    "No se puede guardar una entrada vacía. Para quitar la entrada, bórrala en el editor de archivos del libro.",
+  editEntryLoadFailed: "No se pudo cargar la entrada",
+  editEntryConflict:
+    "La entrada se modificó en otro sitio. Vuelve a cargarla e inténtalo de nuevo.",
   // receipt capture
   scanReceipt: "Escanear recibo",
   receiptTakePhoto: "Hacer una foto",

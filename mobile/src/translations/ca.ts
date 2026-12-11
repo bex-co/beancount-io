@@ -477,6 +477,8 @@ export const ca: Translations = {
     "Aquesta transacció no està disponible al llibre seleccionat.",
   transactionDetailRemoved:
     "Aquesta transacció s'ha canviat o eliminat. Torneu enrere per veure la llista actual.",
+  entryDetailRemoved:
+    "Aquesta entrada s'ha canviat o eliminat. Torneu enrere per veure la llista actual.",
   transactionErrorOpenFile: "Obre a l'editor de fitxers",
   pluginCopyNotice:
     "Un connector ha generat aquesta entrada a partir d'una altra, per això no es pot editar ni suprimir aquí.",
@@ -592,6 +594,13 @@ export const ca: Translations = {
     "Editeu a sota el codi beancount original. Una suma de verificació obsoleta o un beancount no vàlid es rebutjarà amb un error.",
   editConflict:
     "La transacció s'ha modificat en un altre lloc. Torneu a carregar-la i proveu-ho de nou.",
+  editEntrySuccess: "Entrada desada",
+  editEntryFailed: "No s'ha pogut desar l'entrada",
+  editEntryEmpty:
+    "No es pot desar una entrada buida. Per treure l'entrada, esborreu-la a l'editor de fitxers del llibre.",
+  editEntryLoadFailed: "No s'ha pogut carregar l'entrada",
+  editEntryConflict:
+    "L'entrada s'ha modificat en un altre lloc. Torneu a carregar-la i proveu-ho de nou.",
   // receipt capture
   scanReceipt: "Escaneja un rebut",
   receiptTakePhoto: "Fes una foto",

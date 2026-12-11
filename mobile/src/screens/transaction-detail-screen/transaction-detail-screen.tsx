@@ -480,15 +480,20 @@ const TransactionDetailImpl = ({
 
   const sha256sum = shownSha ?? readSha;
 
-  const handleEdit = useCallback(() => {
-    if (!canWrite || !sha256sum) return;
-    openEditTransaction(router, {
-      entryHash,
-      ledgerId,
-      originAccount,
-      sha256sum,
-    });
-  }, [canWrite, sha256sum, entryHash, ledgerId, originAccount, router]);
+  // `kind` is a source's (a pad's), which the editor is titled after.
+  const handleEdit = useCallback(
+    (kind?: string) => {
+      if (!canWrite || !sha256sum) return;
+      openEditTransaction(router, {
+        entryHash,
+        ledgerId,
+        originAccount,
+        sha256sum,
+        kind,
+      });
+    },
+    [canWrite, sha256sum, entryHash, ledgerId, originAccount, router],
+  );
 
   const handleDelete = useCallback(() => {
     if (!canWrite || !sha256sum || deleteFlight.busy()) return;
@@ -716,7 +721,7 @@ const TransactionDetailImpl = ({
               </View>
               {canWrite && sha256sum ? (
                 <Pressable
-                  onPress={handleEdit}
+                  onPress={() => handleEdit(kind ?? undefined)}
                   accessibilityRole="button"
                   accessibilityLabel={editLabel}
                 >
@@ -807,7 +812,7 @@ const TransactionDetailImpl = ({
                     {showWriteActions ? (
                       <Pressable
                         style={styles.headerIconButton}
-                        onPress={handleEdit}
+                        onPress={() => handleEdit()}
                         disabled={deleting}
                         accessibilityRole="button"
                         accessibilityLabel={t("editTransaction")}

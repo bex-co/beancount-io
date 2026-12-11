@@ -474,6 +474,8 @@ export const fr: Translations = {
     "Cette transaction n'est pas disponible dans le grand livre sélectionné.",
   transactionDetailRemoved:
     "Cette transaction a été modifiée ou supprimée. Revenez en arrière pour voir la liste à jour.",
+  entryDetailRemoved:
+    "Cette écriture a été modifiée ou supprimée. Revenez en arrière pour voir la liste à jour.",
   transactionErrorOpenFile: "Ouvrir dans l'éditeur de fichiers",
   pluginCopyNotice:
     "Un plugin a généré cette écriture à partir d'une autre ; elle ne peut donc pas être modifiée ni supprimée ici.",
@@ -589,6 +591,13 @@ export const fr: Translations = {
     "Modifiez le source beancount ci-dessous. Une somme de contrôle obsolète ou un beancount invalide sera refusé avec une erreur.",
   editConflict:
     "La transaction a été modifiée ailleurs. Rechargez puis réessayez.",
+  editEntrySuccess: "Écriture enregistrée",
+  editEntryFailed: "Échec de l'enregistrement de l'écriture",
+  editEntryEmpty:
+    "Une écriture vide ne peut pas être enregistrée. Pour supprimer l'écriture, effacez-la dans l'éditeur de fichier du grand livre.",
+  editEntryLoadFailed: "Échec du chargement de l'écriture",
+  editEntryConflict:
+    "L'écriture a été modifiée ailleurs. Rechargez puis réessayez.",
   // receipt capture
   scanReceipt: "Scanner un reçu",
   receiptTakePhoto: "Prendre une photo",

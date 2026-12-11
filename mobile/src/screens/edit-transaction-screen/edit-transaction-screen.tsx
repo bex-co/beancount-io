@@ -60,6 +60,7 @@ import {
 import { applySavedIdentity, resolveSaveExit } from "./save-exit";
 import { reloadOutcome } from "./reload-outcome";
 import { saveToastMessage, selectOutcomeFailure } from "./save-failure";
+import { editorWording } from "./editor-wording";
 import { isEntryGone } from "@/screens/transaction-detail-screen/selectors/select-entry-gone";
 import {
   isOtherSlice,
@@ -152,11 +153,13 @@ export const EditTransactionScreen = (): JSX.Element => {
     ledgerId,
     originAccount,
     sha256sum: shownSha,
+    kind: openedAs,
   } = useRouteParams<{
     entryHash: string;
     ledgerId: string;
     originAccount?: string;
     sha256sum?: string;
+    kind?: string;
   }>();
   const { currencies: operatingCurrencies } = useLedgerMeta(userId, ledgerId);
 
@@ -175,6 +178,8 @@ export const EditTransactionScreen = (): JSX.Element => {
     // server (or worse, target an entry identity that no longer exists).
     fetchPolicy: "network-only",
   });
+  // A pad is an entry, not a transaction, in every title and message here.
+  const wording = editorWording(data?.getLedgerEntryContext?.slice, openedAs);
 
   const [initialized, setInitialized] = useState(false);
   const [documentSpec, setDocumentSpec] = useState<EditorDocumentSpec>({
@@ -406,13 +411,13 @@ export const EditTransactionScreen = (): JSX.Element => {
       // An empty edit would replace the entry with a blank line: a delete
       // without Delete's confirmation, reported as saved (w21/120).
       if (!content.trim()) {
-        setSaveError(t("editTransactionEmpty"));
+        setSaveError(t(wording.empty));
         return false;
       }
 
       const sha = shaRef.current;
       if (!sha) {
-        setSaveError(t("editFailed"));
+        setSaveError(t(wording.saveFailed));
         return false;
       }
 
@@ -435,7 +440,7 @@ export const EditTransactionScreen = (): JSX.Element => {
             });
             const payload = result.data?.updateLedgerEntrySourceSlice;
             if (!payload?.newSha256sum) {
-              throw new Error(t("editFailed"));
+              throw new Error(t(wording.saveFailed));
             }
             saved.entryHash = payload.entryHash;
             // Any follow-up save from this screen must target the entry as it
@@ -451,12 +456,12 @@ export const EditTransactionScreen = (): JSX.Element => {
             return result;
           },
           loadingMessage: t("saving"),
-          successMessage: t("editSuccess"),
-          failureMessage: t("editFailed"),
+          successMessage: t(wording.saved),
+          failureMessage: t(wording.saveFailed),
           // The banner below explains a refusal in editor terms; the toast
           // would repeat it with the file's line numbers (w21/507).
           failureMessageFor: (error) =>
-            saveToastMessage(error, i18n, t("editFailed")),
+            saveToastMessage(error, i18n, t(wording.saveFailed)),
           // We navigate back ourselves (only when the save covered the latest
           // edit) because runLedgerWrite's own goBack would fire while the
           // draft still reads dirty and trip the unsaved-changes guard.
@@ -473,6 +478,7 @@ export const EditTransactionScreen = (): JSX.Element => {
           )?.meta;
           const failure = selectOutcomeFailure(outcome, i18n, {
             draft: content,
+            emptyKey: wording.empty,
             where:
               meta?.filename && typeof meta.lineno === "number"
                 ? {
@@ -484,8 +490,8 @@ export const EditTransactionScreen = (): JSX.Element => {
           });
           if (failure.kind === "conflict") {
             // A draft is never discarded without asking: reload is a choice.
-            setSaveError(t("editConflict"));
-            Alert.alert("", t("editConflict"), [
+            setSaveError(t(wording.conflict));
+            Alert.alert("", t(wording.conflict), [
               { text: t("ledgerEditorKeepEditing"), style: "cancel" },
               {
                 text: t("ledgerEditorCopyReload"),
@@ -586,6 +592,7 @@ export const EditTransactionScreen = (): JSX.Element => {
       router,
       t,
       updateMutation,
+      wording,
     ],
   );
 
@@ -651,8 +658,8 @@ export const EditTransactionScreen = (): JSX.Element => {
   if (contextReplaced) {
     return (
       <RouteLedgerUnavailable
-        title={t("editTransaction")}
-        message={t("transactionDetailRemoved")}
+        title={t(wording.title)}
+        message={t(wording.removed)}
       />
     );
   }
@@ -660,8 +667,8 @@ export const EditTransactionScreen = (): JSX.Element => {
   if (entryGone || contextGone) {
     return (
       <RouteLedgerUnavailable
-        title={t("editTransaction")}
-        message={t("transactionDetailRemoved")}
+        title={t(wording.title)}
+        message={t(wording.removed)}
       />
     );
   }
@@ -670,7 +677,7 @@ export const EditTransactionScreen = (): JSX.Element => {
     <SafeAreaView edges={["bottom"]} style={styles.container}>
       <Stack.Screen
         options={{
-          title: t("editTransaction"),
+          title: t(wording.title),
           headerLeft: () => (
             <Pressable
               onPress={handleCancel}
@@ -733,7 +740,7 @@ export const EditTransactionScreen = (): JSX.Element => {
         ) : contextUnavailable ? (
           <FadeInView>
             <Text key={`load-error-${fontScale}`} style={styles.loadErrorText}>
-              {t("editTransactionLoadFailed")}
+              {t(wording.loadFailed)}
             </Text>
           </FadeInView>
         ) : initialized ? (

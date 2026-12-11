@@ -457,6 +457,8 @@ export const en = {
     "This transaction isn't available in the selected ledger.",
   transactionDetailRemoved:
     "This transaction was changed or removed. Go back to see the current list.",
+  entryDetailRemoved:
+    "This entry was changed or removed. Go back to see the current list.",
   transactionErrorOpenFile: "Open in the file editor",
   pluginCopyNotice:
     "A plugin generated this entry from another one, so it can't be edited or deleted here.",
@@ -596,6 +598,13 @@ export const en = {
   editTransactionSource:
     "Edit raw beancount source below. A stale checksum or invalid beancount will be rejected with an error.",
   editConflict: "Transaction was modified elsewhere. Reload and try again.",
+  // the same editor over an entry that is not a transaction (a pad)
+  editEntrySuccess: "Entry saved",
+  editEntryFailed: "Failed to save entry",
+  editEntryEmpty:
+    "An empty entry can't be saved. To remove the entry, delete it in the ledger file editor.",
+  editEntryLoadFailed: "Failed to load entry",
+  editEntryConflict: "Entry was modified elsewhere. Reload and try again.",
   // receipt capture
   scanReceipt: "Scan Receipt",
   receiptTakePhoto: "Take a Photo",

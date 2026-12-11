@@ -41,6 +41,11 @@ export type RefusalContext = {
   where?: EntryLocation;
   /** The text that was submitted. */
   draft?: string;
+  /**
+   * The editor's key for an edit that holds no entry, when it is not a
+   * transaction's: a pad has no Delete to point to (w23-routine/343).
+   */
+  emptyKey?: string;
 };
 
 /** How many lines past an entry a citation still reads as "near this entry". */
@@ -253,12 +258,15 @@ const SINGLE_ENTRY_REFUSALS: [RegExp, string][] = [
 function singleEntryRefusal(
   error: unknown,
   i18n: Translate,
+  emptyKey?: string,
 ): string | undefined {
   for (const message of refusalMessages(error)) {
     if (typeof message !== "string") continue;
     for (const [pattern, key] of SINGLE_ENTRY_REFUSALS) {
       const match = pattern.exec(message);
-      if (match) return i18n.t(key, match.groups);
+      if (!match) continue;
+      const shown = key === "editTransactionEmpty" && emptyKey ? emptyKey : key;
+      return i18n.t(shown, match.groups);
     }
   }
   return undefined;
@@ -410,7 +418,7 @@ export function ledgerWriteFailureMessage(
   if (codes.includes("BAD_USER_INPUT")) {
     const token = tokenRefusal(error, i18n);
     if (token !== undefined) return token;
-    const single = singleEntryRefusal(error, i18n);
+    const single = singleEntryRefusal(error, i18n, context?.emptyKey);
     if (single !== undefined) return single;
     // Otherwise the ledger's own text below: BAD_USER_INPUT is one of its
     // codes, so an input the app has no words for is still the server's

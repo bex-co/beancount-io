@@ -569,6 +569,26 @@ describe("ledgerWriteFailureMessage with a single-entry refusal", () => {
     }
   });
 
+  // w23-routine/343: a pad's editor has no Delete to point an empty edit to.
+  it("says an emptied entry in the editor's own words", () => {
+    const empty = badInput(
+      "newContent holds no entry; remove the entry with deleteEntrySource instead",
+    );
+    expect(
+      ledgerWriteFailureMessage(empty, keyed, { emptyKey: "editEntryEmpty" }),
+    ).toBe("editEntryEmpty");
+    // Only that refusal: the others keep their own copy.
+    expect(
+      ledgerWriteFailureMessage(
+        badInput(
+          "newContent holds 2 entries; edit them one at a time or use updateLedgerFiles",
+        ),
+        keyed,
+        { emptyKey: "editEntryEmpty" },
+      ),
+    ).toBe("ledgerEntryOneAtATime");
+  });
+
   // w31-routine/110: an entry dated 2026/08/25 keeps its spelling in an edit. It read
   // as the indent refusal, though the postings were indented.
   it("names the dashed date for an edit that keeps another spelling", () => {

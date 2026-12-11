@@ -478,6 +478,8 @@ export const de: Translations = {
     "Diese Buchung ist im ausgewählten Hauptbuch nicht verfügbar.",
   transactionDetailRemoved:
     "Diese Buchung wurde geändert oder entfernt. Gehen Sie zurück, um die aktuelle Liste zu sehen.",
+  entryDetailRemoved:
+    "Dieser Eintrag wurde geändert oder entfernt. Gehen Sie zurück, um die aktuelle Liste zu sehen.",
   transactionErrorOpenFile: "Im Dateieditor öffnen",
   pluginCopyNotice:
     "Ein Plugin hat diesen Eintrag aus einem anderen erzeugt, daher kann er hier nicht bearbeitet oder gelöscht werden.",
@@ -593,6 +595,13 @@ export const de: Translations = {
     "Bearbeiten Sie unten den beancount-Quelltext. Eine veraltete Prüfsumme oder ungültiges beancount wird mit einem Fehler abgelehnt.",
   editConflict:
     "Die Transaktion wurde anderswo geändert. Bitte neu laden und erneut versuchen.",
+  editEntrySuccess: "Eintrag gespeichert",
+  editEntryFailed: "Eintrag konnte nicht gespeichert werden",
+  editEntryEmpty:
+    "Ein leerer Eintrag kann nicht gespeichert werden. Um den Eintrag zu entfernen, löschen Sie ihn im Dateieditor des Buchs.",
+  editEntryLoadFailed: "Eintrag konnte nicht geladen werden",
+  editEntryConflict:
+    "Der Eintrag wurde anderswo geändert. Bitte neu laden und erneut versuchen.",
   // receipt capture
   scanReceipt: "Beleg scannen",
   receiptTakePhoto: "Foto aufnehmen",

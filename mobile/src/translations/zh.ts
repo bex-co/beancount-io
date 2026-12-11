@@ -416,6 +416,7 @@ export const zh: Translations = {
   accountDetailUnavailable: "所选账本中没有这个账户。",
   transactionDetailUnavailable: "所选账本中没有这笔交易。",
   transactionDetailRemoved: "此交易已被更改或删除。返回即可查看最新列表。",
+  entryDetailRemoved: "此条目已被更改或删除。返回即可查看最新列表。",
   transactionErrorOpenFile: "在文件编辑器中打开",
   pluginCopyNotice: "此条目由插件根据另一条目生成，因此无法在此编辑或删除。",
   pluginCopyOpenSource: "打开源条目",
@@ -523,6 +524,11 @@ export const zh: Translations = {
   editTransactionSource:
     "在下方编辑 beancount 原文。校验值过期或语法有误的内容将被拒绝并提示错误。",
   editConflict: "这笔交易已在别处被修改，请重新加载后再试。",
+  editEntrySuccess: "条目已保存",
+  editEntryFailed: "保存条目失败",
+  editEntryEmpty: "无法保存空条目。如需删除该条目，请在账本文件编辑器中删除。",
+  editEntryLoadFailed: "加载条目失败",
+  editEntryConflict: "这个条目已在别处被修改，请重新加载后再试。",
   // receipt capture
   scanReceipt: "扫描小票",
   receiptTakePhoto: "拍照",

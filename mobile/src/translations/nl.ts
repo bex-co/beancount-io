@@ -465,6 +465,8 @@ export const nl: Translations = {
     "Deze transactie is niet beschikbaar in het geselecteerde grootboek.",
   transactionDetailRemoved:
     "Deze transactie is gewijzigd of verwijderd. Ga terug om de actuele lijst te zien.",
+  entryDetailRemoved:
+    "Deze boeking is gewijzigd of verwijderd. Ga terug om de actuele lijst te zien.",
   transactionErrorOpenFile: "Openen in de bestandseditor",
   pluginCopyNotice:
     "Een plug-in heeft deze boeking uit een andere gemaakt, dus je kunt hem hier niet bewerken of verwijderen.",
@@ -580,6 +582,13 @@ export const nl: Translations = {
     "Bewerk hieronder de beancount-brontekst. Een verouderde controlesom of ongeldige beancount wordt met een foutmelding geweigerd.",
   editConflict:
     "De transactie is elders gewijzigd. Herlaad en probeer het opnieuw.",
+  editEntrySuccess: "Boeking opgeslagen",
+  editEntryFailed: "Opslaan van boeking mislukt",
+  editEntryEmpty:
+    "Een lege boeking kan niet worden opgeslagen. Verwijder de boeking in de bestandseditor van het grootboek.",
+  editEntryLoadFailed: "Boeking laden mislukt",
+  editEntryConflict:
+    "De boeking is elders gewijzigd. Herlaad en probeer het opnieuw.",
   // receipt capture
   scanReceipt: "Bon scannen",
   receiptTakePhoto: "Foto maken",

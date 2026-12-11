@@ -474,6 +474,8 @@ export const sk: Translations = {
     "Táto transakcia nie je vo zvolenej knihe dostupná.",
   transactionDetailRemoved:
     "Táto transakcia bola zmenená alebo odstránená. Vráťte sa späť a pozrite si aktuálny zoznam.",
+  entryDetailRemoved:
+    "Tento záznam bol zmenený alebo odstránený. Vráťte sa späť a pozrite si aktuálny zoznam.",
   transactionErrorOpenFile: "Otvoriť v editore súborov",
   pluginCopyNotice:
     "Tento záznam vytvoril doplnok z iného záznamu, preto ho tu nemožno upraviť ani odstrániť.",
@@ -587,6 +589,13 @@ export const sk: Translations = {
     "Nižšie upravte zdrojový text beancount. Neplatný beancount alebo zastaraný kontrolný súčet bude odmietnutý s chybou.",
   editConflict:
     "Transakcia bola zmenená inde. Znova ju načítajte a skúste to opäť.",
+  editEntrySuccess: "Záznam uložený",
+  editEntryFailed: "Záznam sa nepodarilo uložiť",
+  editEntryEmpty:
+    "Prázdny záznam nemožno uložiť. Ak chcete záznam odstrániť, vymažte ho v editore súboru knihy.",
+  editEntryLoadFailed: "Záznam sa nepodarilo načítať",
+  editEntryConflict:
+    "Záznam bol zmenený inde. Znova ho načítajte a skúste to opäť.",
   // receipt capture
   scanReceipt: "Naskenovať účtenku",
   receiptTakePhoto: "Odfotiť",

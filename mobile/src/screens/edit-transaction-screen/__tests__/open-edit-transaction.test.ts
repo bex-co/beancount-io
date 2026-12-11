@@ -37,6 +37,19 @@ describe("openEditTransaction", () => {
     expect(call.params.originAccount).toBe("Assets:Cash");
   });
 
+  // w23-routine/343: the editor is titled after a pad before its read returns.
+  it("carries the kind of source the detail screen showed, when it has one", () => {
+    const pushArgs: unknown[] = [];
+    const router = { push: (arg: unknown) => pushArgs.push(arg) };
+
+    openEditTransaction(router as never, { ...PARAMS, kind: "pad" });
+    openEditTransaction(router as never, PARAMS);
+
+    const [pad, plain] = pushArgs as { params: EditTransactionParams }[];
+    expect(pad!.params.kind).toBe("pad");
+    expect("kind" in plain!.params).toBe(false);
+  });
+
   it("passes entryHash and ledgerId exactly as provided", () => {
     const params: EditTransactionParams = {
       entryHash: "different-hash",
