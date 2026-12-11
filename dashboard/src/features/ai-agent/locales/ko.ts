@@ -150,6 +150,15 @@ const koAiAgent: Record<string, TranslationEntry> = {
     message: "결제",
     description: "Label for the receipt payment account",
   },
+  "aiAgent.receiptApproval.description": {
+    message: "설명",
+    description:
+      "Label for the receipt transaction's description (its narration in the ledger)",
+  },
+  "aiAgent.receiptApproval.document": {
+    message: "문서 계정",
+    description: "Label for the account the receipt document is attached to",
+  },
   "aiAgent.signInToAsk": {
     message: "이 장부에 대해 질문하려면 로그인하세요.",
     description: "Notice beside the Ask composer for signed-out visitors",

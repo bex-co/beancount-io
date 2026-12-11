@@ -119,7 +119,37 @@ describe("tool approval previews", () => {
       [...container.querySelectorAll("dd span[dir=ltr]")].map(
         (node) => node.textContent,
       ),
-    ).toEqual([expense, receipt.input.paymentAccount]);
+    ).toEqual([
+      expense,
+      receipt.input.paymentAccount,
+      receipt.input.documentAccount,
+    ]);
+  });
+
+  it.each([
+    ["message", { message: "Fix the coffee posting" }],
+    [
+      "message after a blank description",
+      { description: " ", message: "Fix the coffee posting" },
+    ],
+  ])("shows the commit message an edit spells as %s", (_, spelling) => {
+    // The backend commits `description` unless blank, else `message`
+    // (resolveCommitMessage): the card shows that one (w31-routine/486).
+    render(
+      <FileEditApproval
+        {...callbacks}
+        part={{
+          ...fileEdit,
+          state: "approval-requested",
+          approval: { id: "edit-approval" },
+          input: { files: fileEdit.input.files, ...spelling },
+        }}
+      />,
+    );
+
+    expect(
+      screen.getByText("Fix the coffee posting", { exact: true }),
+    ).toBeVisible();
   });
 });
 

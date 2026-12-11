@@ -154,6 +154,15 @@ const caAiAgent: Record<string, TranslationEntry> = {
     message: "Pagament",
     description: "Label for the receipt payment account",
   },
+  "aiAgent.receiptApproval.description": {
+    message: "Descripció",
+    description:
+      "Label for the receipt transaction's description (its narration in the ledger)",
+  },
+  "aiAgent.receiptApproval.document": {
+    message: "Compte de documents",
+    description: "Label for the account the receipt document is attached to",
+  },
   "aiAgent.signInToAsk": {
     message:
       "Inicieu la sessió per fer preguntes sobre aquest llibre comptable.",

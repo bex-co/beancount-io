@@ -153,6 +153,15 @@ const ruAiAgent: Record<string, TranslationEntry> = {
     message: "Оплата",
     description: "Label for the receipt payment account",
   },
+  "aiAgent.receiptApproval.description": {
+    message: "Описание",
+    description:
+      "Label for the receipt transaction's description (its narration in the ledger)",
+  },
+  "aiAgent.receiptApproval.document": {
+    message: "Счёт документов",
+    description: "Label for the account the receipt document is attached to",
+  },
   "aiAgent.signInToAsk": {
     message: "Войдите, чтобы задавать вопросы об этой книге.",
     description: "Notice beside the Ask composer for signed-out visitors",

@@ -154,6 +154,15 @@ const skAiAgent: Record<string, TranslationEntry> = {
     message: "Platba",
     description: "Label for the receipt payment account",
   },
+  "aiAgent.receiptApproval.description": {
+    message: "Popis",
+    description:
+      "Label for the receipt transaction's description (its narration in the ledger)",
+  },
+  "aiAgent.receiptApproval.document": {
+    message: "Účet dokumentov",
+    description: "Label for the account the receipt document is attached to",
+  },
   "aiAgent.signInToAsk": {
     message: "Prihláste sa, ak chcete klásť otázky o tejto účtovnej knihe.",
     description: "Notice beside the Ask composer for signed-out visitors",

@@ -153,6 +153,15 @@ const deAiAgent: Record<string, TranslationEntry> = {
     message: "Zahlung",
     description: "Label for the receipt payment account",
   },
+  "aiAgent.receiptApproval.description": {
+    message: "Beschreibung",
+    description:
+      "Label for the receipt transaction's description (its narration in the ledger)",
+  },
+  "aiAgent.receiptApproval.document": {
+    message: "Dokumentenkonto",
+    description: "Label for the account the receipt document is attached to",
+  },
   "aiAgent.signInToAsk": {
     message: "Melden Sie sich an, um Fragen zu diesem Hauptbuch zu stellen.",
     description: "Notice beside the Ask composer for signed-out visitors",

@@ -152,6 +152,15 @@ const zhAiAgent: Record<string, TranslationEntry> = {
     message: "付款",
     description: "Label for the receipt payment account",
   },
+  "aiAgent.receiptApproval.description": {
+    message: "描述",
+    description:
+      "Label for the receipt transaction's description (its narration in the ledger)",
+  },
+  "aiAgent.receiptApproval.document": {
+    message: "凭证账户",
+    description: "Label for the account the receipt document is attached to",
+  },
   "aiAgent.signInToAsk": {
     message: "请登录后再询问有关此账本的问题。",
     description: "Notice beside the Ask composer for signed-out visitors",

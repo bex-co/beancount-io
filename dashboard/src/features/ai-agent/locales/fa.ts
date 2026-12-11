@@ -153,6 +153,15 @@ const faAiAgent: Record<string, TranslationEntry> = {
     message: "پرداخت",
     description: "Label for the receipt payment account",
   },
+  "aiAgent.receiptApproval.description": {
+    message: "توضیحات",
+    description:
+      "Label for the receipt transaction's description (its narration in the ledger)",
+  },
+  "aiAgent.receiptApproval.document": {
+    message: "حساب اسناد",
+    description: "Label for the account the receipt document is attached to",
+  },
   "aiAgent.signInToAsk": {
     message: "برای پرسیدن درباره این دفتر وارد شوید.",
     description: "Notice beside the Ask composer for signed-out visitors",

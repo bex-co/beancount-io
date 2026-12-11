@@ -14,6 +14,18 @@ type EditFilesToolPart = Extract<
 
 type FileOp = AgentToolInputs["editLedgerFiles"]["files"][number];
 
+const present = (text: string | undefined) => (text?.trim() ? text : undefined);
+
+/**
+ * The commit message the tool writes: `description` unless it is blank, else
+ * its `message` alias, as the backend's `resolveCommitMessage` picks. Showing
+ * only `description` hid the message of a call that spelled it `message`
+ * (w31-routine/486).
+ */
+function commitMessageOf(input: AgentToolInputs["editLedgerFiles"]) {
+  return present(input.description) ?? present(input.message);
+}
+
 function EditDiffBlock({ op }: { op: FileOp }) {
   const { t } = useTranslations();
   const path = (
@@ -132,8 +144,11 @@ export function FileEditApproval({
     >
       {input?.files && (
         <>
-          <p dir="auto" className="text-sm leading-5 text-muted-foreground">
-            {input.description}
+          <p
+            dir="auto"
+            className="text-sm leading-5 whitespace-pre-wrap text-muted-foreground"
+          >
+            {commitMessageOf(input)}
           </p>
           <div className="space-y-2">
             {input.files.map((op, i) => (

@@ -154,6 +154,15 @@ const bgAiAgent: Record<string, TranslationEntry> = {
     message: "Плащане",
     description: "Label for the receipt payment account",
   },
+  "aiAgent.receiptApproval.description": {
+    message: "Описание",
+    description:
+      "Label for the receipt transaction's description (its narration in the ledger)",
+  },
+  "aiAgent.receiptApproval.document": {
+    message: "Сметка за документи",
+    description: "Label for the account the receipt document is attached to",
+  },
   "aiAgent.signInToAsk": {
     message: "Влезте, за да задавате въпроси за този регистър.",
     description: "Notice beside the Ask composer for signed-out visitors",

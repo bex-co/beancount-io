@@ -150,6 +150,15 @@ const jaAiAgent: Record<string, TranslationEntry> = {
     message: "支払い",
     description: "Label for the receipt payment account",
   },
+  "aiAgent.receiptApproval.description": {
+    message: "説明",
+    description:
+      "Label for the receipt transaction's description (its narration in the ledger)",
+  },
+  "aiAgent.receiptApproval.document": {
+    message: "ドキュメント口座",
+    description: "Label for the account the receipt document is attached to",
+  },
   "aiAgent.signInToAsk": {
     message: "この帳簿について質問するには、ログインしてください。",
     description: "Notice beside the Ask composer for signed-out visitors",

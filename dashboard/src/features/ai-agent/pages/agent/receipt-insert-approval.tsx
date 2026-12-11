@@ -58,6 +58,17 @@ export function ReceiptInsertApproval({
               {input.payee}
             </bdi>
           </dd>
+          {/* The narration, as the model read it from an untrusted receipt:
+              shown verbatim, line breaks included, so the user approves the
+              text the ledger gets (w31-routine/486). */}
+          <dt className="text-muted-foreground">
+            {t("aiAgent.receiptApproval.description")}
+          </dt>
+          <dd className="wrap-anywhere whitespace-pre-wrap">
+            <bdi dir="auto" translate="no">
+              {input.description}
+            </bdi>
+          </dd>
           <dt className="text-muted-foreground">
             {t("aiAgent.receiptApproval.amount")}
           </dt>
@@ -79,6 +90,14 @@ export function ReceiptInsertApproval({
           </dt>
           <dd className="wrap-anywhere font-mono">
             <AccountPath account={input.paymentAccount} />
+          </dd>
+          {/* The account the receipt's document directive names: the model
+              chooses it, so it can differ from the expense account. */}
+          <dt className="text-muted-foreground">
+            {t("aiAgent.receiptApproval.document")}
+          </dt>
+          <dd className="wrap-anywhere font-mono">
+            <AccountPath account={input.documentAccount} />
           </dd>
         </dl>
       )}

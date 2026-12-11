@@ -152,6 +152,15 @@ const enAiAgent: Record<string, TranslationEntry> = {
     message: "Payment",
     description: "Label for the receipt payment account",
   },
+  "aiAgent.receiptApproval.description": {
+    message: "Description",
+    description:
+      "Label for the receipt transaction's description (its narration in the ledger)",
+  },
+  "aiAgent.receiptApproval.document": {
+    message: "Document account",
+    description: "Label for the account the receipt document is attached to",
+  },
   "aiAgent.signInToAsk": {
     message: "Sign in to ask questions about this ledger.",
     description: "Notice beside the Ask composer for signed-out visitors",
