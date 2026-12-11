@@ -19,10 +19,7 @@ import {
   TableRow,
 } from "@/common/components/ui/table";
 import { isJournalTransaction } from "@/common/types/journal";
-import type {
-  JournalDirectiveType,
-  JournalTransaction,
-} from "@/common/types/journal";
+import type { JournalDirectiveType } from "@/common/types/journal";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { restoreFocusOnDialogClose } from "@/common/lib/focus/restore-focus-on-dialog-close";
 import { Link, useBlocker, useRouter } from "@tanstack/react-router";
@@ -34,6 +31,11 @@ import { JournalPostings } from "./journal-postings";
 import { formatLedgerDate } from "@/common/lib/format/ledger-date";
 import { directiveTypeLabel } from "@/common/lib/beancount/directive-type-label";
 import { decodeLedgerId } from "@/common/lib/utils/encode";
+import {
+  GENERATED_FLAGS,
+  mayBeGenerated,
+  type GeneratedJournalTransaction,
+} from "../lib/report-entry";
 
 interface EntryContextDialogProps {
   open: boolean;
@@ -48,38 +50,6 @@ interface EntryContextDialogProps {
 }
 
 /**
- * Flags a report gives the entries it generates rather than reads from a
- * source directive. `P` comes from a `pad`; `S` and `C` are produced when an
- * account journal is clamped to a time range — the opening balance carried in,
- * and the conversion that clears the residual cost balance.
- *
- * The flag alone decides nothing: the API accepts any capital letter, so a
- * reader may write an `S` entry of their own, and it has a source to edit
- * (w5/1254). The read can also find the pad behind a generated transaction.
- * The flag picks this fallback only when the read finds no source. Any
- * other flag keeps the read's own error.
- */
-const GENERATED_FLAGS = {
-  P: "journal.generatedEntryExplanation",
-  S: "journal.generatedOpeningExplanation",
-  C: "journal.generatedConversionExplanation",
-} as const;
-
-type GeneratedFlag = keyof typeof GENERATED_FLAGS;
-
-/** Narrowed to transactions — only `JournalTransaction` carries `flag`. */
-function mayBeGenerated(
-  entry: JournalDirectiveType | null,
-): entry is JournalTransaction & { flag: GeneratedFlag } {
-  return (
-    entry !== null &&
-    "flag" in entry &&
-    typeof entry.flag === "string" &&
-    entry.flag in GENERATED_FLAGS
-  );
-}
-
-/**
  * Read-only panel for a generated entry, built from the journal row the caller
  * already has. No source, edit, or delete actions exist for generated entries.
  * `postings` is off where the phone preview above already lists them.
@@ -88,7 +58,7 @@ function GeneratedEntryPanel({
   entry,
   postings: showPostings,
 }: {
-  entry: JournalTransaction & { flag: GeneratedFlag };
+  entry: GeneratedJournalTransaction;
   postings: boolean;
 }) {
   const { t } = useTranslations();

@@ -258,6 +258,82 @@ describe.each(LAYOUTS)("an account's journal (%s)", (layout) => {
     expect(amountsIn(row)).not.toContain("-0.00170 USD");
   });
 
+  const opening: JournalTransaction = {
+    ...rent,
+    flag: "S",
+    meta: null,
+    postings: [
+      {
+        account,
+        units: { number: "14.163", currency: "RGAGX" },
+        cost: { number: "76.25", currency: "USD", date: "2016-05-31" },
+      },
+      {
+        account: "Equity:Opening-Balances",
+        units: { number: "-1079.92875", currency: "USD" },
+      },
+    ],
+  };
+
+  it.each([
+    ["S", "at_cost"],
+    ["C", "at_value"],
+    ["P", "at_cost"],
+  ] as const)(
+    "rounds %s report rows and their page at %s using written USD precision",
+    async (flag, conversion) => {
+      const { t } = await renderRegister(
+        layout,
+        [
+          {
+            directive: paycheck,
+            change: { USD: "0.00210" },
+            balance: { USD: "49799.99931" },
+          },
+          {
+            directive: { ...opening, flag },
+            change: { USD: "1079.92875" },
+            balance: { USD: "1079.92875" },
+          },
+        ],
+        { conversion },
+      );
+      const payroll = rowOf("Synthetic Employer");
+      expect(amountsIn(payroll)).toContain("0.00 USD");
+      expect(balanceIn(payroll, t("journal.balanceHeader"))).toEqual([
+        "49,800.00 USD",
+      ]);
+      expect(amountsIn(rowOf("Synthetic Landlord"))).toContain("+1,079.93 USD");
+    },
+  );
+
+  it("keeps a source transaction's five-place USD precision with flag S", async () => {
+    const { t } = await renderRegister(
+      layout,
+      [
+        {
+          directive: paycheck,
+          change: { USD: "0.00210" },
+          balance: { USD: "49799.99931" },
+        },
+        {
+          directive: {
+            ...opening,
+            meta: { filename: "main.bean", lineno: 32 },
+          },
+          change: { USD: "1079.92875" },
+          balance: { USD: "1079.92875" },
+        },
+      ],
+      { conversion: "at_cost" },
+    );
+    const payroll = rowOf("Synthetic Employer");
+    expect(amountsIn(payroll)).toContain("+0.00210 USD");
+    expect(balanceIn(payroll, t("journal.balanceHeader"))).toEqual([
+      "49,799.99931 USD",
+    ]);
+  });
+
   it("uses written sub-cent precision across the whole journal page", async () => {
     const fractional: JournalTransaction = {
       ...rent,

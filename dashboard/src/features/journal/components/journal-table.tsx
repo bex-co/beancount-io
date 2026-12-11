@@ -11,6 +11,7 @@ import {
 import { hasExcessIsoFractionDigits } from "@/common/lib/format/format-derived-decimal";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useBalanceAccountOpenDates } from "../hooks/use-balance-account-open-dates";
+import { mayBeGenerated } from "../lib/report-entry";
 import { JournalDays, type JournalMoney } from "./journal-days";
 import { JournalLines } from "./journal-lines";
 import type { JournalRegister, JournalTableItem } from "./journal-register";
@@ -30,6 +31,8 @@ function journalPostingScales(
   }
   for (const { directive } of data) {
     if (!isJournalTransaction(directive)) continue;
+    // Generated counter-postings can have more places than the saved lot cost.
+    if (directive.meta === null && mayBeGenerated(directive)) continue;
     for (const posting of directive.postings ?? []) {
       for (const amount of [posting?.units, posting?.cost, posting?.price]) {
         if (!amount?.currency || amount.number == null) continue;
