@@ -275,6 +275,10 @@ describe("Settings' Delete Account row", () => {
   });
 
   it("opens StoreKit's sheet from the warning", () => {
-    expect(source.includes("awaitshowManageSubscriptionsIOS();")).toBe(true);
+    expect(
+      source.includes(
+        "onPress:()=>voidrunStoreSheet(showManageSubscriptionsIOS)",
+      ),
+    ).toBe(true);
   });
 });

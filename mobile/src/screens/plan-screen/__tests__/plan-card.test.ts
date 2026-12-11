@@ -3,6 +3,8 @@ import path from "path";
 import type { SubscriptionStatusQuery } from "@/generated-graphql/graphql";
 import { BillingSource } from "../../../generated-graphql/types";
 import { planCard, statusPlan, tierOnlyCard } from "../plan-card";
+import { en } from "../../../translations/en";
+import { localeModules } from "../../../translations/__tests__/locale-parity";
 
 type Data = SubscriptionStatusQuery["subscriptionStatus"];
 type Store = NonNullable<Data["billing"]["store"]>;
@@ -414,6 +416,34 @@ describe("statusPlan", () => {
 });
 
 describe("the plan screen", () => {
+  // ADR 001 D14: the card states the plan and who bills it, and names no web
+  // address to buy or manage it at, in any language.
+  it("points to no web address in any language", () => {
+    const keys = [
+      ...new Set(
+        fs
+          .readFileSync(path.join(__dirname, "..", "plan-card.ts"), "utf8")
+          .match(/"plan[A-Z]\w*"/g)!
+          .map((literal) => literal.slice(1, -1)),
+      ),
+    ];
+    expect(keys.includes("planBilledByStripe")).toBe(true);
+    const catalogs = { en, ...localeModules } as Record<
+      string,
+      Record<string, unknown>
+    >;
+    const offenders = Object.entries(catalogs).flatMap(([locale, catalog]) =>
+      keys
+        .filter((key) =>
+          /https?:|www\.|\.(io|com|org)\b|beancount/i.test(
+            String(catalog[key]),
+          ),
+        )
+        .map((key) => `${locale}.${key}`),
+    );
+    expect(offenders).toEqual([]);
+  });
+
   it("offers nothing to tap: the apps link nowhere outside the store", () => {
     const source = fs.readFileSync(
       path.join(__dirname, "..", "plan-screen.tsx"),

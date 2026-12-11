@@ -1,5 +1,5 @@
 import Constants from "expo-constants";
-import { initConnection, showManageSubscriptionsIOS } from "expo-iap";
+import { showManageSubscriptionsIOS } from "expo-iap";
 import * as WebBrowser from "expo-web-browser";
 import { useRef, useState } from "react";
 import { Alert, type AlertButton, Linking, Platform, View } from "react-native";
@@ -34,6 +34,7 @@ import { reloadApp } from "@/common/reload-app";
 import { useReactiveVar } from "@apollo/client";
 import { router } from "expo-router";
 import { useToast } from "@/common/hooks";
+import { useStoreSheet } from "@/common/store-purchase/use-store-sheet";
 import { Picker } from "@/components/picker";
 import { TextInputModal } from "@/components/text-input-modal";
 import {
@@ -104,6 +105,7 @@ export const MainContent = () => {
   const [readDeletionBilling] = useAccountDeletionBillingLazyQuery({
     fetchPolicy: "network-only",
   });
+  const runStoreSheet = useStoreSheet();
   const [checkingBilling, setCheckingBilling] = useState(false);
   const checkingBillingRef = useRef(false);
 
@@ -149,23 +151,14 @@ export const MainContent = () => {
       { cancelable: false },
     );
 
-  // StoreKit's own sheet, where the subscriber cancels (ADR 001 D10).
-  const openAppleSubscriptions = async () => {
-    try {
-      await initConnection();
-      await showManageSubscriptionsIOS();
-    } catch {
-      toast.showToast({ message: t("planStoreActionFailed"), type: "error" });
-    }
-  };
-
   // Deleting the account cannot stop Apple's billing, so an App Store
   // subscriber hears that, with the way to cancel, before confirming.
   const warnAppStoreBilling = () => {
     const buttons: Record<AppStoreWarningAction, AlertButton> = {
       manage: {
         text: t("planManageSubscription"),
-        onPress: () => void openAppleSubscriptions(),
+        // StoreKit's own sheet, where the subscriber cancels (ADR 001 D10).
+        onPress: () => void runStoreSheet(showManageSubscriptionsIOS),
       },
       continue: {
         text: t("deleteAccountAppStoreContinue"),

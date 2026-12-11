@@ -4,7 +4,6 @@ import * as WebBrowser from "expo-web-browser";
 import {
   beginRefundRequestIOS,
   deepLinkToSubscriptions,
-  initConnection,
   showManageSubscriptionsIOS,
 } from "expo-iap";
 import {
@@ -39,6 +38,7 @@ import {
   restoreStorePurchases,
   waitingPurchaseVar,
 } from "@/common/store-purchase/store-purchases";
+import { useStoreSheet } from "@/common/store-purchase/use-store-sheet";
 import { localeVar } from "@/common/vars";
 import { Button } from "@/components/button";
 import { CardLoadFailure } from "@/components/card-load-failure";
@@ -425,23 +425,6 @@ function useShowNotice() {
       message: t(notice.key, notice.params),
       type: notice.type,
     });
-  };
-}
-
-/**
- * Opens one of the store's own sheets; a failure to open one says so instead
- * of leaving the tap without an answer.
- */
-function useStoreSheet() {
-  const { t } = useTranslations();
-  const toast = useToast();
-  return async (open: () => Promise<unknown>) => {
-    try {
-      await initConnection();
-      await open();
-    } catch {
-      toast.showToast({ message: t("planStoreActionFailed"), type: "error" });
-    }
   };
 }
 

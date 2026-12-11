@@ -82,7 +82,7 @@ describe("browserFallbackUrl", () => {
       .replace(/\s+/g, "");
     expect(
       intent.includes(
-        "constbrowserUrl=browserFallbackUrl(path);if(browserUrl){voidLinking.openURL(browserUrl).catch(()=>undefined);returnnull;}",
+        "constbrowserUrl=browserFallbackUrl(path);if(browserUrl){voidLinking.openURL(withAppMarker(browserUrl)).catch(()=>undefined);returnnull;}",
       ),
     ).toBe(true);
     const config = JSON.parse(

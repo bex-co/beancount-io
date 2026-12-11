@@ -1,6 +1,6 @@
 # w7 · m7 — The apps show the plan, its billing source, and limit refusals that say whose plan it is
 
-**Worker:** worker1 **Goal:** both apps show the same plan card as the Web, refuse limits with the right owner's plan, warn App Store subscribers before deletion, and open beancount.io pages only with the app marker **Status:** todo (t001 to t004 done; t005 next)
+**Worker:** worker1 **Goal:** both apps show the same plan card as the Web, refuse limits with the right owner's plan, warn App Store subscribers before deletion, and open beancount.io pages only with the app marker **Status:** done
 
 ## Tasks (in order)
 
@@ -10,11 +10,13 @@
 | t002 | Limit refusals say whose plan it is — **DONE** | 1h | t001 |
 | t003 | Account deletion warns App Store subscribers — **DONE** | 45m | t001, w7/m3/t004 |
 | t004 | Beancount pages opened from the app carry the app marker — **DONE** | 45m | w7/m6/t006 |
-| t005 | Translations and visual checks | 1h | t002, t003, t004 |
-| t006 | Adoption surface | 30m | t005 |
-| t007 | Simplify | 30m | t006 |
-| t008 | Test coverage | 1h | t006 |
-| t009 | Closeout | 15m | t007, t008 |
+| t005 | Translations and visual checks — **DONE** | 1h | t002, t003, t004 |
+| t006 | Adoption surface — **DONE** | 30m | t005 |
+| t007 | Simplify — **DONE** | 30m | t006 |
+| t008 | Test coverage — **DONE** | 1h | t006 |
+| t009 | Closeout — **DONE** | 15m | t007, t008 |
+
+**Closed 2026-12-11** by t009. t005 checked the copy in the 13 locales and screenshotted the plan card and the deletion warning in both themes and at AX2. It also fixed a doubled period after Bulgarian, Russian and Ukrainian dates. t006 found no drift on any surface. t007 shared one store-sheet opener between Settings and the plan sheet. t008 tested each behavior and marked the one browser hand-off that went out without the app marker. [t009](./done/t009.md#outcome) cites the evidence for each line of the definition of done.
 
 **Unblocked 2026-12-11** — t004's check ran in a headless mobile browser as the QA account, read-only, under the owner's instruction to finish without them (the shared simulator stays on the owner's account). The Commodities page opened with the app marker showed no billing, and the marker held in the same tab; details in [t004](./done/t004.md). t005 is next.
 
@@ -35,7 +37,7 @@ History: blocked 2026-11-01 with t001 and t002 shipped (`6f2df16b6`, `a55549be2`
 
 ## Source + Goal linkage
 
-- **Source:** [ADR 001](../../../docs/adrs/ADR001-mobile-billing.md) (revised 2026-10-25), sequenced by `/pm for implementing ADR001 across all places` on 2026-11-01. Covers D10 (app warning), D13 (mobile documents), and D14 (apps).
+- **Source:** [ADR 001](../../../../docs/adrs/ADR001-mobile-billing.md) (revised 2026-10-25), sequenced by `/pm for implementing ADR001 across all places` on 2026-11-01. Covers D10 (app warning), D13 (mobile documents), and D14 (apps).
 - **Goal linkage:** A3 (community & distribution). App Review rejected iOS 1.20261002.50 under guideline 3.1.1: Web plans unlock features in the app, which sells nothing. Until both apps sell the beancount.io plans through their stores, no iOS release can ship, which freezes the app as a distribution channel and keeps Android behind the same release train.
 - **Expected outcome:** app users see where their plan is managed and why a limit applies, and App Review no longer finds billing behind the app's own links.
 - **Why now:** it needs only m1 and m6's marker, and m8's purchase flow builds on the plan screen. It lands on `main` without a store release; the next release is m9's.

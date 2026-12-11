@@ -1,4 +1,5 @@
 import type { SubscriptionStatusQuery } from "@/generated-graphql/graphql";
+import type { StorePlatform } from "@/common/store-purchase/store-catalog";
 import { BillingSource } from "../../generated-graphql/types";
 
 const PLAN_KEYS: Readonly<Record<string, string>> = {
@@ -17,7 +18,12 @@ const cycleKey = (interval: string | null | undefined) => {
   return interval === "month" ? "planMonthly" : null;
 };
 
-export type PlanPlatform = "ios" | "android";
+export type PlanPlatform = StorePlatform;
+
+const MANAGED_ON: Readonly<Record<PlanPlatform, string>> = {
+  ios: "planManagedOnIos",
+  android: "planManagedOnAndroid",
+};
 
 export interface PlanCardStatus {
   key: string;
@@ -161,12 +167,7 @@ function storeCard(
     cycleKey: cycleKey(store.interval),
     status: storeStatus(store),
     sourceKey: onAppStore ? "planBilledByAppStore" : "planBilledByGooglePlay",
-    managedOnKey:
-      platform === home
-        ? null
-        : onAppStore
-          ? "planManagedOnIos"
-          : "planManagedOnAndroid",
+    managedOnKey: platform === home ? null : MANAGED_ON[home],
   };
 }
 

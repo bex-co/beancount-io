@@ -184,9 +184,9 @@ export const uk: Translations = {
   planPaymentFailed: "Не вдалося оплатити поновлення",
   planStartsOn: "Почнеться {{date}}",
   planDeferredStartAppStore:
-    "Ваш план App Store закінчується {{date}}. Цей план почнеться тоді ж.",
+    "Ваш план App Store закінчується {{date}}, і тоді ж почнеться цей план.",
   planDeferredStartGooglePlay:
-    "Ваш план Google Play закінчується {{date}}. Цей план почнеться тоді ж.",
+    "Ваш план Google Play закінчується {{date}}, і тоді ж почнеться цей план.",
   planBilledByStripe: "Оплата через Stripe",
   planBilledByAppStore: "Оплата через App Store",
   planBilledByGooglePlay: "Оплата через Google Play",

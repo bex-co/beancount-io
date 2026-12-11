@@ -181,9 +181,9 @@ export const bg: Translations = {
   planPaymentFailed: "Плащането за подновяване не бе успешно",
   planStartsOn: "Започва на {{date}}",
   planDeferredStartAppStore:
-    "Вашият план в App Store приключва на {{date}}. Този план започва тогава.",
+    "Вашият план в App Store приключва на {{date}} и тогава започва този план.",
   planDeferredStartGooglePlay:
-    "Вашият план в Google Play приключва на {{date}}. Този план започва тогава.",
+    "Вашият план в Google Play приключва на {{date}} и тогава започва този план.",
   planBilledByStripe: "Таксува се чрез Stripe",
   planBilledByAppStore: "Таксува се чрез App Store",
   planBilledByGooglePlay: "Таксува се чрез Google Play",

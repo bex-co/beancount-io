@@ -3,6 +3,8 @@ import path from "path";
 import { withAppMarker } from "../common/site-url";
 
 const SRC = path.join(__dirname, "..");
+// The routes open pages too (`app/+native-intent.tsx`).
+const ROOTS = [SRC, path.join(SRC, "..", "app")];
 const OPENS_A_URL = /(?:openBrowserAsync|Linking\.openURL)\(([\s\S]{0,120})/g;
 
 /** What may open without the marker, and why it needs none. */
@@ -24,8 +26,10 @@ function sourceFiles(dir: string): string[] {
   });
 }
 
+const allSourceFiles = () => ROOTS.flatMap(sourceFiles);
+
 const unmarked = () =>
-  sourceFiles(SRC).flatMap((file) => {
+  allSourceFiles().flatMap((file) => {
     const relative = path.relative(SRC, file);
     const text = fs.readFileSync(file, "utf8");
     return [...text.matchAll(OPENS_A_URL)]
@@ -34,7 +38,10 @@ const unmarked = () =>
         (argument) =>
           !argument.startsWith("withAppMarker(") &&
           // A value marked just above the call.
-          !/^browserUrl\)/.test(argument) &&
+          !(
+            /^browserUrl\)/.test(argument) &&
+            text.includes("browserUrl = withAppMarker(")
+          ) &&
           !NOT_OUR_PAGES.some(
             ([allowed, pattern]) =>
               allowed === relative && pattern.test(argument),
@@ -49,7 +56,7 @@ describe("every page the app opens (ADR 001 D14)", () => {
   });
 
   it("finds the calls it is guarding", () => {
-    const calls = sourceFiles(SRC).flatMap((file) => [
+    const calls = allSourceFiles().flatMap((file) => [
       ...fs.readFileSync(file, "utf8").matchAll(OPENS_A_URL),
     ]);
 

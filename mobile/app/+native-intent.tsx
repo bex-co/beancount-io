@@ -4,6 +4,7 @@ import {
   rewriteSystemPath,
 } from "@/common/app-links/rewrite-system-path";
 import { HOSTED_APP_ORIGIN } from "@/common/app-links/resolve-app-link";
+import { withAppMarker } from "@/common/site-url";
 
 /**
  * Rewrite incoming Universal / App Link paths before Expo Router matches them.
@@ -24,10 +25,11 @@ export function redirectSystemPath({
   try {
     // A ledger link with no screen here goes to the browser, and the app stays
     // where it is (a null path is ignored; a cold start shows the default
-    // route) (w21/346).
+    // route) (w21/346). It carries the marker that keeps billing off it, as
+    // every beancount.io page the app opens does (ADR 001 D14).
     const browserUrl = browserFallbackUrl(path);
     if (browserUrl) {
-      void Linking.openURL(browserUrl).catch(() => undefined);
+      void Linking.openURL(withAppMarker(browserUrl)).catch(() => undefined);
       return null;
     }
     // Prefer the URL's own origin when the system hands us an absolute link so

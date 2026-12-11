@@ -24,6 +24,8 @@ function screen(
   const events: string[] = [];
   const offersAsked: string[] = [];
   const stateSets: unknown[] = [];
+  // The message each form error shows.
+  const formErrors: Record<string, string | undefined> = {};
   const sent: { document: string; variables: unknown }[] = [];
   let submit: () => Promise<void> = async () => {};
   // What the screen handed its unsaved-changes guard, and whether a create
@@ -113,7 +115,10 @@ function screen(
                   });
                 return submit;
               },
-              setError: (field: string) => events.push(`form-error:${field}`),
+              setError: (field: string, error?: { message?: string }) => {
+                formErrors[field] = error?.message;
+                events.push(`form-error:${field}`);
+              },
               setValue: () => {},
               getFieldState: () => ({ isDirty: false }),
               trigger: async () => true,
@@ -220,7 +225,12 @@ function screen(
         if (id === "@/common/hooks/use-theme-style")
           return { useThemeStyle: () => ({}) };
         if (id === "@/common/hooks/use-translations")
-          return { useTranslations: () => ({ t: (key: string) => key }) };
+          return {
+            useTranslations: () => ({
+              t: (key: string, params?: object) =>
+                params ? `${key} ${JSON.stringify(params)}` : key,
+            }),
+          };
         if (id === "@/common/theme")
           return { useTheme: () => ({ colorTheme: {} }) };
         if (id === "@/common/vars")
@@ -241,6 +251,7 @@ function screen(
     sent,
     offersAsked,
     stateSets,
+    formErrors,
     savedAtNavigate: () => savedAtNavigate,
     leavingSaved: () => leavingSaved?.current,
     schema: () => schema!,
@@ -446,6 +457,23 @@ describe("a ledger refused past the plan's limit", () => {
     await submit();
     expect(events).toEqual(["form-error:root"]);
     expect(stateSets).toEqual([false, false]);
+  });
+
+  it("names the plan and its limit (w7/m7/t002)", async () => {
+    const { submit, formErrors } = screen(false, true, { refusal: limit });
+    await submit();
+    expect(formErrors.root).toBe(
+      `createLedgerPlanLimit ${JSON.stringify({ plan: "FREE", limit: "1" })}`,
+    );
+  });
+
+  it("states the limit alone when the refusal names no plan", async () => {
+    const bare = Object.assign(new Error("Resource limit reached"), {
+      graphQLErrors: [{ extensions: { code: "RESOURCE_LIMIT_REACHED" } }],
+    });
+    const { submit, formErrors } = screen(false, true, { refusal: bare });
+    await submit();
+    expect(formErrors.root).toBe("createLedgerTierLimit");
   });
 
   it("asks nothing for a refusal no purchase lifts", async () => {

@@ -81,7 +81,8 @@ export async function checkDeletionBilling({
   try {
     result = await read();
   } catch (error) {
-    return isUnsupportedDocumentError(error) ? "clear" : "failed";
+    // A thrown error reads like a returned one.
+    result = { error };
   }
   const billing = result.data?.subscriptionStatus.billing;
   if (!billing) {
