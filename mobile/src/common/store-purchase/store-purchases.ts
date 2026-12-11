@@ -1,0 +1,194 @@
+import { useEffect } from "react";
+import { type ApolloClient, makeVar, useApolloClient } from "@apollo/client";
+import {
+  createPurchaseFlow,
+  endConnection,
+  getAvailablePurchases,
+  initConnection,
+  type Purchase,
+  purchaseErrorListener,
+  type PurchaseFlow,
+  requestPurchase,
+} from "expo-iap";
+import {
+  ConfirmStorePurchaseDocument,
+  StorePurchaseIdentityDocument,
+} from "@/generated-graphql/graphql";
+import {
+  backendConfirmation,
+  type CurrentStorePlan,
+  failureCode,
+  heldPlayPurchase,
+  type PurchaseNotice,
+  purchaseNotice,
+  purchaseRequest,
+  replacementMode,
+  requestedPurchase,
+  requestFailureNotice,
+} from "./purchase-rules";
+import type { StorePlan, StorePlatform } from "./store-catalog";
+
+interface StoreSession {
+  flow: PurchaseFlow<Purchase>;
+  client: ApolloClient<object>;
+  /** Each refused purchase's owning account, by purchase id (D9). */
+  owners: Map<string, string | null>;
+}
+
+let active: StoreSession | null = null;
+
+/**
+ * Whether a purchase waits on the store: Ask to Buy, or a payment Google Play
+ * has not taken. It grants nothing until the store completes it (D15), and
+ * the plan sheet says so.
+ */
+export const waitingPurchaseVar = makeVar(false);
+
+/**
+ * Opens the store connection for a signed-in account and confirms every
+ * purchase the store delivers through `confirmStorePurchase`, finishing it
+ * only after the backend's verdict allows (ADR 001 D7). It first confirms the
+ * transactions an earlier launch left unfinished: one bought while the app
+ * was killed, or one the backend could not take then. Returns the stop.
+ */
+function startStorePurchases(client: ApolloClient<object>): () => void {
+  const owners = new Map<string, string | null>();
+  let flow: PurchaseFlow<Purchase>;
+  try {
+    flow = createPurchaseFlow({
+      // Every plan is a subscription.
+      isConsumable: () => false,
+      confirmWithBackend: backendConfirmation(async (input) => {
+        const { data } = await client.mutate({
+          mutation: ConfirmStorePurchaseDocument,
+          variables: { input },
+          fetchPolicy: "no-cache",
+        });
+        if (!data) throw new Error("confirmStorePurchase returned nothing");
+        return data.confirmStorePurchase;
+      }, owners),
+    });
+  } catch {
+    // A build without the store module sells nothing and has nothing to confirm.
+    return () => undefined;
+  }
+  const unsubscribe = flow.subscribe(({ status }) => {
+    if (status.status === "store_pending") {
+      waitingPurchaseVar(true);
+      return;
+    }
+    if (status.status === "entitled") {
+      waitingPurchaseVar(false);
+      // The plan and every limit change at once (D15).
+      client.refetchQueries({ include: "active" }).catch(() => undefined);
+    }
+  });
+  const session: StoreSession = { flow, client, owners };
+  active = session;
+  (async () => {
+    try {
+      await initConnection();
+      await flow.recoverPurchases();
+    } catch {
+      // Offline, or no store on this device: the next launch tries again.
+    }
+  })();
+  return () => {
+    unsubscribe();
+    flow.dispose();
+    if (active === session) active = null;
+    waitingPurchaseVar(false);
+    endConnection().catch(() => undefined);
+  };
+}
+
+/**
+ * Runs the store purchase flow while an account of the official server is
+ * signed in (`key` names it), and restarts it for the next account, whose
+ * session must confirm its own purchases.
+ */
+export function useStorePurchases(key: string | null): void {
+  const client = useApolloClient();
+  useEffect(() => {
+    if (!key) return undefined;
+    return startStorePurchases(client);
+  }, [client, key]);
+}
+
+/** How long a Play request that returned no purchase waits for its error. */
+const PLAY_ERROR_GRACE_MS = 500;
+
+/**
+ * Buys a plan, or changes to it from the plan this app's store bills
+ * (`current`), and returns what to tell the user; null when there is nothing
+ * to say, as after a cancel. The purchase is confirmed with the backend and
+ * finished only after it accepts it (D7).
+ */
+export async function buyStorePlan({
+  platform,
+  plan,
+  offerToken,
+  current,
+}: {
+  platform: StorePlatform;
+  plan: StorePlan;
+  offerToken: string | null;
+  current: CurrentStorePlan | null;
+}): Promise<PurchaseNotice | null> {
+  const session = active;
+  if (!session) return requestFailureNotice("not-prepared");
+  let playError: string | null = null;
+  // Play reports some request failures only through its error listener.
+  const errors =
+    platform === "android"
+      ? purchaseErrorListener((error) => {
+          playError = error.code ?? null;
+        })
+      : null;
+  try {
+    await initConnection();
+    const { data } = await session.client.query({
+      query: StorePurchaseIdentityDocument,
+      fetchPolicy: "network-only",
+    });
+    let replacing = null;
+    if (platform === "android" && current) {
+      const held = heldPlayPurchase(
+        await getAvailablePurchases(),
+        current.productId,
+      );
+      if (!held?.purchaseToken) {
+        return { key: "planChangeOtherGoogleAccount", type: "error" };
+      }
+      replacing = {
+        purchaseToken: held.purchaseToken,
+        productId: current.productId,
+        mode: replacementMode(current, plan),
+      };
+    }
+    const result = await requestPurchase(
+      purchaseRequest({
+        platform,
+        plan,
+        identity: data.storeBillingIdentity,
+        offerToken,
+        replacing,
+      }),
+    );
+    const purchase = requestedPurchase(
+      result,
+      platform === "ios" ? plan.appStoreId : plan.playId,
+    );
+    if (!purchase) {
+      if (platform === "ios") return null;
+      await new Promise((resolve) => setTimeout(resolve, PLAY_ERROR_GRACE_MS));
+      return playError ? requestFailureNotice(playError) : null;
+    }
+    const status = await session.flow.processPurchase(purchase);
+    return purchaseNotice(status, session.owners.get(purchase.id) ?? null);
+  } catch (error) {
+    return requestFailureNotice(failureCode(error));
+  } finally {
+    errors?.remove();
+  }
+}

@@ -191,6 +191,20 @@ export const zh: Translations = {
   planManageSubscription: "管理订阅",
   planRequestRefund: "申请退款",
   planStoreActionFailed: "无法打开商店，请重试。",
+  planSubscribe: "订阅",
+  planChangeToThis: "切换到此计划",
+  planPurchaseDone: "你的计划已生效。",
+  planChangeScheduled: "计划变更已保存，将在商店应用后生效。",
+  planPurchaseWaiting:
+    "此购买正在等待批准或付款。商店完成后，你的计划才会开始。",
+  planPurchaseOwnedElsewhere: "此购买属于另一个 Beancount 账户：{{email}}。",
+  planPurchaseOwnedElsewhereUnnamed: "此购买属于另一个 Beancount 账户。",
+  planPurchaseInvalid:
+    "无法确认这笔商店购买。如果你已被扣款，请发邮件至 support@beancount.io。",
+  planPurchaseNotConfirmed: "暂时无法确认你的购买。下次打开应用时会再次尝试。",
+  planPurchaseFailed: "购买未完成，请重试。",
+  planChangeOtherGoogleAccount:
+    "此计划是用另一个 Google 账户购买的。请在 Google Play 中用该账户更改。",
   supportSettings: "支持",
   signIn: "登录",
   sessionEndedNotice: "你的会话已结束，请重新登录以继续。",

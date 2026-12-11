@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useReactiveVar } from "@apollo/client";
 import * as WebBrowser from "expo-web-browser";
 import {
@@ -17,6 +18,19 @@ import {
   withAppMarker,
 } from "@/common/site-url";
 import { space } from "@/common/theme";
+import type {
+  CurrentStorePlan,
+  PurchaseNotice,
+} from "@/common/store-purchase/purchase-rules";
+import {
+  PLAY_PACKAGE,
+  type StorePlan,
+  type StorePlatform,
+} from "@/common/store-purchase/store-catalog";
+import {
+  buyStorePlan,
+  waitingPurchaseVar,
+} from "@/common/store-purchase/store-purchases";
 import { localeVar } from "@/common/vars";
 import { Button } from "@/components/button";
 import { CardLoadFailure } from "@/components/card-load-failure";
@@ -24,18 +38,18 @@ import { LoadingTile } from "@/components/loading-tile";
 import { planKey } from "../plan-card";
 import type { ColorTheme } from "@/types/theme-props";
 import {
+  currentHomePlan,
   type OfferBilling,
   offeredPlans,
+  type PlanOffer,
   pricedOffers,
   priceKey,
   purchaseSwitchOn,
   quotaRows,
   storeActions,
-  type StorePlatform,
   type TierOffers,
   type TierQuota,
 } from "./plan-offers";
-import { PLAY_PACKAGE, type StorePlan } from "./store-catalog";
 import { useStoreProducts } from "./use-store-products";
 
 const getStyles = (theme: ColorTheme) =>
@@ -69,6 +83,7 @@ const getStyles = (theme: ColorTheme) =>
       lineHeight: 22,
       textAlign: LEADING_TEXT_ALIGN,
     },
+    offer: { gap: space.xs, paddingBottom: space.xs },
     row: {
       columnGap: space.md,
       flexDirection: "row",
@@ -101,9 +116,10 @@ export interface PlanSheetData {
 /**
  * The plan sheet (ADR 001 D14): the plans this app may sell the account, at
  * the store's prices, with the pricing page's rows and the guideline 3.1.2
- * disclosures; and, for a subscriber of this app's store, the store's own
- * management and (on iOS) refund request sheets. It sells nothing while the
- * server's switch for this store is off, or while another source renews.
+ * disclosures, each with its purchase; and, for a subscriber of this app's
+ * store, the store's own management and (on iOS) refund request sheets. It
+ * sells nothing while the server's switch for this store is off, or while
+ * another source renews.
  */
 export function PlanSheet({
   data,
@@ -127,7 +143,12 @@ export function PlanSheet({
   return (
     <View style={styles.body}>
       {plans.length > 0 && (
-        <Offers plans={plans} platform={platform} quotas={data.quotas} />
+        <Offers
+          plans={plans}
+          platform={platform}
+          quotas={data.quotas}
+          current={currentHomePlan(platform, data.billing)}
+        />
       )}
       <StoreActions
         platform={platform}
@@ -159,15 +180,37 @@ function Offers({
   plans,
   platform,
   quotas,
+  current,
 }: {
   plans: readonly StorePlan[];
   platform: StorePlatform;
   quotas: readonly TierQuota[];
+  current: CurrentStorePlan | null;
 }) {
   const styles = useThemeStyle(getStyles);
   const { t } = useTranslations();
+  const toast = useToast();
   const { fontScale } = useWindowDimensions();
   const { products, retry } = useStoreProducts(platform, true);
+  const waiting = useReactiveVar(waitingPurchaseVar);
+  // The offer being bought; every purchase button waits while one runs.
+  const [buying, setBuying] = useState<StorePlan | null>(null);
+
+  const buy = async ({ plan, offerToken }: PlanOffer) => {
+    setBuying(plan);
+    let notice: PurchaseNotice | null;
+    try {
+      notice = await buyStorePlan({ platform, plan, offerToken, current });
+    } finally {
+      setBuying(null);
+    }
+    if (!notice) return;
+    if (notice.waiting) waitingPurchaseVar(true);
+    toast.showToast({
+      message: t(notice.key, notice.params),
+      type: notice.type,
+    });
+  };
 
   if (products.state === "failed") return <CardLoadFailure onRetry={retry} />;
   if (products.state !== "ready") {
@@ -186,11 +229,23 @@ function Offers({
       >
         {t("planSheetHeading")}
       </Text>
+      {waiting && (
+        <Text
+          key={`waiting-${fontScale}`}
+          style={styles.line}
+          testID="plan-sheet-waiting"
+        >
+          {t("planPurchaseWaiting")}
+        </Text>
+      )}
       {groups.map((group) => (
         <TierCard
           key={group.tier}
           group={group}
           quota={quotas.find((quota) => quota.tier === group.tier)}
+          actionKey={current ? "planChangeToThis" : "planSubscribe"}
+          buying={buying}
+          onBuy={buy}
         />
       ))}
       <Text key={`renewal-${fontScale}`} style={styles.line}>
@@ -231,9 +286,15 @@ function Offers({
 function TierCard({
   group,
   quota,
+  actionKey,
+  buying,
+  onBuy,
 }: {
   group: TierOffers;
   quota: TierQuota | undefined;
+  actionKey: string;
+  buying: StorePlan | null;
+  onBuy: (offer: PlanOffer) => void;
 }) {
   const styles = useThemeStyle(getStyles);
   const { t } = useTranslations();
@@ -244,15 +305,30 @@ function TierCard({
       <Text key={`tier-${fontScale}`} style={styles.tier}>
         {t(planKey(group.tier))}
       </Text>
-      {group.offers.map(({ plan, price }) => (
-        <Text
-          key={`${plan.interval}-${fontScale}`}
-          style={styles.price}
-          testID={`plan-sheet-price-${plan.tier}-${plan.interval}`}
-        >
-          {t(priceKey(plan.interval), { price })}
-        </Text>
-      ))}
+      {group.offers.map((offer) => {
+        const { plan, price } = offer;
+        const priceText = t(priceKey(plan.interval), { price });
+        return (
+          <View key={plan.interval} style={styles.offer}>
+            <Text
+              key={`price-${fontScale}`}
+              style={styles.price}
+              testID={`plan-sheet-price-${plan.tier}-${plan.interval}`}
+            >
+              {priceText}
+            </Text>
+            <Button
+              loading={buying === plan}
+              disabled={buying !== null}
+              onPress={() => onBuy(offer)}
+              accessibilityLabel={`${t(actionKey)}: ${t(planKey(plan.tier))}, ${priceText}`}
+              testID={`plan-sheet-buy-${plan.tier}-${plan.interval}`}
+            >
+              {t(actionKey)}
+            </Button>
+          </View>
+        );
+      })}
       {quotaRows(quota).map(({ labelKey, limit }) => (
         <View key={labelKey} style={styles.row}>
           <Text key={`label-${fontScale}`} style={styles.line}>

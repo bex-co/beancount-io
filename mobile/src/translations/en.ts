@@ -200,6 +200,24 @@ export const en = {
   planManageSubscription: "Manage subscription",
   planRequestRefund: "Request a refund",
   planStoreActionFailed: "Couldn't open the store. Please try again.",
+  planSubscribe: "Subscribe",
+  planChangeToThis: "Switch to this plan",
+  planPurchaseDone: "Your plan is active.",
+  planChangeScheduled:
+    "Your plan change is saved. It takes effect when the store applies it.",
+  planPurchaseWaiting:
+    "This purchase is waiting for approval or payment. Your plan starts once the store completes it.",
+  planPurchaseOwnedElsewhere:
+    "This purchase belongs to another Beancount account, {{email}}.",
+  planPurchaseOwnedElsewhereUnnamed:
+    "This purchase belongs to another Beancount account.",
+  planPurchaseInvalid:
+    "The store purchase couldn't be confirmed. If you were charged, write to support@beancount.io.",
+  planPurchaseNotConfirmed:
+    "Couldn't confirm your purchase yet. The app tries again the next time it opens.",
+  planPurchaseFailed: "The purchase didn't go through. Please try again.",
+  planChangeOtherGoogleAccount:
+    "This plan was bought with another Google account. Change it from that account in Google Play.",
   supportSettings: "Support",
   signIn: "Sign In",
   sessionEndedNotice: "Your session ended. Sign in again to continue.",

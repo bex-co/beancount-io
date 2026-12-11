@@ -208,6 +208,24 @@ export const nl: Translations = {
   planManageSubscription: "Abonnement beheren",
   planRequestRefund: "Terugbetaling aanvragen",
   planStoreActionFailed: "Kon de store niet openen. Probeer het opnieuw.",
+  planSubscribe: "Abonneren",
+  planChangeToThis: "Overstappen naar dit abonnement",
+  planPurchaseDone: "Je abonnement is actief.",
+  planChangeScheduled:
+    "Je abonnementswijziging is opgeslagen. Die gaat in zodra de store hem toepast.",
+  planPurchaseWaiting:
+    "Deze aankoop wacht op goedkeuring of betaling. Je abonnement start zodra de store de aankoop afrondt.",
+  planPurchaseOwnedElsewhere:
+    "Deze aankoop hoort bij een ander Beancount-account, {{email}}.",
+  planPurchaseOwnedElsewhereUnnamed:
+    "Deze aankoop hoort bij een ander Beancount-account.",
+  planPurchaseInvalid:
+    "De aankoop in de store kon niet worden bevestigd. Schrijf naar support@beancount.io als je kosten hebt betaald.",
+  planPurchaseNotConfirmed:
+    "Je aankoop kon nog niet worden bevestigd. De app probeert het opnieuw wanneer je hem weer opent.",
+  planPurchaseFailed: "De aankoop is niet gelukt. Probeer het opnieuw.",
+  planChangeOtherGoogleAccount:
+    "Dit abonnement is gekocht met een ander Google-account. Wijzig het vanuit dat account in Google Play.",
   supportSettings: "Ondersteuning",
   signIn: "Inloggen",
   sessionEndedNotice:

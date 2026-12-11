@@ -6,6 +6,7 @@
  *
  * Free of `@/` imports so the unit-test runner can require it.
  */
+export type StorePlatform = "ios" | "android";
 export type PaidTier = "PREMIUM" | "GROWTH" | "ORGANIZATION";
 export type PlanCycle = "month" | "year";
 

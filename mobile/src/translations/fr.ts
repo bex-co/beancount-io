@@ -209,6 +209,24 @@ export const fr: Translations = {
   planManageSubscription: "Gérer l’abonnement",
   planRequestRefund: "Demander un remboursement",
   planStoreActionFailed: "Impossible d’ouvrir la boutique. Réessayez.",
+  planSubscribe: "S’abonner",
+  planChangeToThis: "Passer à ce forfait",
+  planPurchaseDone: "Votre forfait est actif.",
+  planChangeScheduled:
+    "Votre changement de forfait est enregistré. Il prendra effet quand la boutique l’appliquera.",
+  planPurchaseWaiting:
+    "Cet achat attend une approbation ou un paiement. Votre forfait commencera dès que la boutique l’aura finalisé.",
+  planPurchaseOwnedElsewhere:
+    "Cet achat appartient à un autre compte Beancount, {{email}}.",
+  planPurchaseOwnedElsewhereUnnamed:
+    "Cet achat appartient à un autre compte Beancount.",
+  planPurchaseInvalid:
+    "L’achat n’a pas pu être confirmé auprès de la boutique. Si vous avez été débité, écrivez à support@beancount.io.",
+  planPurchaseNotConfirmed:
+    "Votre achat n’a pas encore pu être confirmé. L’app réessaiera à sa prochaine ouverture.",
+  planPurchaseFailed: "L’achat n’a pas abouti. Réessayez.",
+  planChangeOtherGoogleAccount:
+    "Ce forfait a été acheté avec un autre compte Google. Modifiez-le depuis ce compte dans Google Play.",
   supportSettings: "Support",
   signIn: "Se connecter",
   sessionEndedNotice:

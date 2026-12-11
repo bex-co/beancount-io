@@ -206,6 +206,24 @@ export const fa: Translations = {
   planManageSubscription: "مدیریت اشتراک",
   planRequestRefund: "درخواست بازپرداخت",
   planStoreActionFailed: "باز کردن فروشگاه ممکن نشد. دوباره تلاش کنید.",
+  planSubscribe: "اشتراک",
+  planChangeToThis: "تغییر به این طرح",
+  planPurchaseDone: "طرح شما فعال است.",
+  planChangeScheduled:
+    "تغییر طرح ذخیره شد. وقتی فروشگاه آن را اعمال کند، اجرا می‌شود.",
+  planPurchaseWaiting:
+    "این خرید در انتظار تأیید یا پرداخت است. طرح شما پس از تکمیل آن توسط فروشگاه شروع می‌شود.",
+  planPurchaseOwnedElsewhere:
+    "این خرید متعلق به حساب دیگری در Beancount است: {{email}}.",
+  planPurchaseOwnedElsewhereUnnamed:
+    "این خرید متعلق به حساب دیگری در Beancount است.",
+  planPurchaseInvalid:
+    "خرید در فروشگاه تأیید نشد. اگر هزینه‌ای از شما کسر شده است، به support@beancount.io بنویسید.",
+  planPurchaseNotConfirmed:
+    "خرید شما هنوز تأیید نشده است. برنامه دفعهٔ بعد که باز شود دوباره تلاش می‌کند.",
+  planPurchaseFailed: "خرید انجام نشد. دوباره تلاش کنید.",
+  planChangeOtherGoogleAccount:
+    "این طرح با حساب Google دیگری خریده شده است. آن را از همان حساب در Google Play تغییر دهید.",
   supportSettings: "پشتیبانی",
   signIn: "ورود",
   sessionEndedNotice: "نشست شما پایان یافت. برای ادامه دوباره وارد شوید.",

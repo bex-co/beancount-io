@@ -212,6 +212,24 @@ export const ca: Translations = {
   planManageSubscription: "Gestiona la subscripció",
   planRequestRefund: "Sol·licita un reemborsament",
   planStoreActionFailed: "No s'ha pogut obrir la botiga. Torneu-ho a provar.",
+  planSubscribe: "Contracta",
+  planChangeToThis: "Canvia a aquest pla",
+  planPurchaseDone: "El vostre pla és actiu.",
+  planChangeScheduled:
+    "S'ha desat el canvi de pla. Entrarà en vigor quan la botiga l'apliqui.",
+  planPurchaseWaiting:
+    "Aquesta compra espera aprovació o pagament. El vostre pla començarà quan la botiga la completi.",
+  planPurchaseOwnedElsewhere:
+    "Aquesta compra pertany a un altre compte de Beancount, {{email}}.",
+  planPurchaseOwnedElsewhereUnnamed:
+    "Aquesta compra pertany a un altre compte de Beancount.",
+  planPurchaseInvalid:
+    "No s'ha pogut confirmar la compra a la botiga. Si se us ha cobrat, escriviu a support@beancount.io.",
+  planPurchaseNotConfirmed:
+    "Encara no s'ha pogut confirmar la compra. L'aplicació ho tornarà a provar la propera vegada que s'obri.",
+  planPurchaseFailed: "La compra no s'ha completat. Torneu-ho a provar.",
+  planChangeOtherGoogleAccount:
+    "Aquest pla es va comprar amb un altre compte de Google. Canvieu-lo des d'aquell compte a Google Play.",
   supportSettings: "Suport",
   signIn: "Iniciar sessió",
   sessionEndedNotice:

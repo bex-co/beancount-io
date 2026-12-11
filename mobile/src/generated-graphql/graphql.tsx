@@ -69,6 +69,13 @@ export type BulkEntriesMutationVariables = Exact<{
 
 export type BulkEntriesMutation = { bulkEntries: { success: boolean, message: string | null } };
 
+export type ConfirmStorePurchaseMutationVariables = Exact<{
+  input: Types.ConfirmStorePurchaseInput;
+}>;
+
+
+export type ConfirmStorePurchaseMutation = { confirmStorePurchase: { provider: Types.StoreProvider, productId: string, status: string, grantsPlan: boolean } };
+
 export type CreateLedgerMutationVariables = Exact<{
   name: string;
   private?: boolean | null | undefined;
@@ -432,10 +439,10 @@ export type QueryShellQueryVariables = Exact<{
 
 export type QueryShellQuery = { queryShell: { table: { rows: Array<Array<unknown>>, types: Array<{ name: string, dtype: string }> } | null } | null };
 
-export type StoreBillingIdentityQueryVariables = Exact<{ [key: string]: never; }>;
+export type StorePurchaseIdentityQueryVariables = Exact<{ [key: string]: never; }>;
 
 
-export type StoreBillingIdentityQuery = { storeBillingIdentity: { appleAppAccountToken: string } };
+export type StorePurchaseIdentityQuery = { storeBillingIdentity: { appleAppAccountToken: string, googleObfuscatedAccountId: string } };
 
 export type SubscriptionStatusQueryVariables = Exact<{ [key: string]: never; }>;
 
@@ -886,6 +893,42 @@ export function useBulkEntriesMutation(baseOptions?: Apollo.MutationHookOptions<
 export type BulkEntriesMutationHookResult = ReturnType<typeof useBulkEntriesMutation>;
 export type BulkEntriesMutationResult = Apollo.MutationResult<BulkEntriesMutation>;
 export type BulkEntriesMutationOptions = Apollo.BaseMutationOptions<BulkEntriesMutation, BulkEntriesMutationVariables>;
+export const ConfirmStorePurchaseDocument = gql`
+    mutation ConfirmStorePurchase($input: ConfirmStorePurchaseInput!) {
+  confirmStorePurchase(input: $input) {
+    provider
+    productId
+    status
+    grantsPlan
+  }
+}
+    `;
+export type ConfirmStorePurchaseMutationFn = Apollo.MutationFunction<ConfirmStorePurchaseMutation, ConfirmStorePurchaseMutationVariables>;
+
+/**
+ * __useConfirmStorePurchaseMutation__
+ *
+ * To run a mutation, you first call `useConfirmStorePurchaseMutation` within a React component and pass it any options that fit your needs.
+ * When your component renders, `useConfirmStorePurchaseMutation` returns a tuple that includes:
+ * - A mutate function that you can call at any time to execute the mutation
+ * - An object with fields that represent the current status of the mutation's execution
+ *
+ * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
+ *
+ * @example
+ * const [confirmStorePurchaseMutation, { data, loading, error }] = useConfirmStorePurchaseMutation({
+ *   variables: {
+ *      input: // value for 'input'
+ *   },
+ * });
+ */
+export function useConfirmStorePurchaseMutation(baseOptions?: Apollo.MutationHookOptions<ConfirmStorePurchaseMutation, ConfirmStorePurchaseMutationVariables>) {
+        const options = {...defaultOptions, ...baseOptions}
+        return Apollo.useMutation<ConfirmStorePurchaseMutation, ConfirmStorePurchaseMutationVariables>(ConfirmStorePurchaseDocument, options);
+      }
+export type ConfirmStorePurchaseMutationHookResult = ReturnType<typeof useConfirmStorePurchaseMutation>;
+export type ConfirmStorePurchaseMutationResult = Apollo.MutationResult<ConfirmStorePurchaseMutation>;
+export type ConfirmStorePurchaseMutationOptions = Apollo.BaseMutationOptions<ConfirmStorePurchaseMutation, ConfirmStorePurchaseMutationVariables>;
 export const CreateLedgerDocument = gql`
     mutation CreateLedger($name: String!, $private: Boolean, $description: String, $template: LedgerTemplate) {
   createLedger(
@@ -3130,48 +3173,49 @@ export type QueryShellQueryHookResult = ReturnType<typeof useQueryShellQuery>;
 export type QueryShellLazyQueryHookResult = ReturnType<typeof useQueryShellLazyQuery>;
 export type QueryShellSuspenseQueryHookResult = ReturnType<typeof useQueryShellSuspenseQuery>;
 export type QueryShellQueryResult = Apollo.QueryResult<QueryShellQuery, QueryShellQueryVariables>;
-export const StoreBillingIdentityDocument = gql`
-    query StoreBillingIdentity {
+export const StorePurchaseIdentityDocument = gql`
+    query StorePurchaseIdentity {
   storeBillingIdentity {
     appleAppAccountToken
+    googleObfuscatedAccountId
   }
 }
     `;
 
 /**
- * __useStoreBillingIdentityQuery__
+ * __useStorePurchaseIdentityQuery__
  *
- * To run a query within a React component, call `useStoreBillingIdentityQuery` and pass it any options that fit your needs.
- * When your component renders, `useStoreBillingIdentityQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * To run a query within a React component, call `useStorePurchaseIdentityQuery` and pass it any options that fit your needs.
+ * When your component renders, `useStorePurchaseIdentityQuery` returns an object from Apollo Client that contains loading, error, and data properties
  * you can use to render your UI.
  *
  * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
  *
  * @example
- * const { data, loading, error } = useStoreBillingIdentityQuery({
+ * const { data, loading, error } = useStorePurchaseIdentityQuery({
  *   variables: {
  *   },
  * });
  */
-export function useStoreBillingIdentityQuery(baseOptions?: Apollo.QueryHookOptions<StoreBillingIdentityQuery, StoreBillingIdentityQueryVariables>) {
+export function useStorePurchaseIdentityQuery(baseOptions?: Apollo.QueryHookOptions<StorePurchaseIdentityQuery, StorePurchaseIdentityQueryVariables>) {
         const options = {...defaultOptions, ...baseOptions}
-        return Apollo.useQuery<StoreBillingIdentityQuery, StoreBillingIdentityQueryVariables>(StoreBillingIdentityDocument, options);
+        return Apollo.useQuery<StorePurchaseIdentityQuery, StorePurchaseIdentityQueryVariables>(StorePurchaseIdentityDocument, options);
       }
-export function useStoreBillingIdentityLazyQuery(baseOptions?: Apollo.LazyQueryHookOptions<StoreBillingIdentityQuery, StoreBillingIdentityQueryVariables>) {
+export function useStorePurchaseIdentityLazyQuery(baseOptions?: Apollo.LazyQueryHookOptions<StorePurchaseIdentityQuery, StorePurchaseIdentityQueryVariables>) {
           const options = {...defaultOptions, ...baseOptions}
-          return Apollo.useLazyQuery<StoreBillingIdentityQuery, StoreBillingIdentityQueryVariables>(StoreBillingIdentityDocument, options);
+          return Apollo.useLazyQuery<StorePurchaseIdentityQuery, StorePurchaseIdentityQueryVariables>(StorePurchaseIdentityDocument, options);
         }
 // @ts-ignore
-export function useStoreBillingIdentitySuspenseQuery(baseOptions?: Apollo.SuspenseQueryHookOptions<StoreBillingIdentityQuery, StoreBillingIdentityQueryVariables>): Apollo.UseSuspenseQueryResult<StoreBillingIdentityQuery, StoreBillingIdentityQueryVariables>;
-export function useStoreBillingIdentitySuspenseQuery(baseOptions?: Apollo.SkipToken | Apollo.SuspenseQueryHookOptions<StoreBillingIdentityQuery, StoreBillingIdentityQueryVariables>): Apollo.UseSuspenseQueryResult<StoreBillingIdentityQuery | undefined, StoreBillingIdentityQueryVariables>;
-export function useStoreBillingIdentitySuspenseQuery(baseOptions?: Apollo.SkipToken | Apollo.SuspenseQueryHookOptions<StoreBillingIdentityQuery, StoreBillingIdentityQueryVariables>) {
+export function useStorePurchaseIdentitySuspenseQuery(baseOptions?: Apollo.SuspenseQueryHookOptions<StorePurchaseIdentityQuery, StorePurchaseIdentityQueryVariables>): Apollo.UseSuspenseQueryResult<StorePurchaseIdentityQuery, StorePurchaseIdentityQueryVariables>;
+export function useStorePurchaseIdentitySuspenseQuery(baseOptions?: Apollo.SkipToken | Apollo.SuspenseQueryHookOptions<StorePurchaseIdentityQuery, StorePurchaseIdentityQueryVariables>): Apollo.UseSuspenseQueryResult<StorePurchaseIdentityQuery | undefined, StorePurchaseIdentityQueryVariables>;
+export function useStorePurchaseIdentitySuspenseQuery(baseOptions?: Apollo.SkipToken | Apollo.SuspenseQueryHookOptions<StorePurchaseIdentityQuery, StorePurchaseIdentityQueryVariables>) {
           const options = baseOptions === Apollo.skipToken ? baseOptions : {...defaultOptions, ...baseOptions}
-          return Apollo.useSuspenseQuery<StoreBillingIdentityQuery, StoreBillingIdentityQueryVariables>(StoreBillingIdentityDocument, options);
+          return Apollo.useSuspenseQuery<StorePurchaseIdentityQuery, StorePurchaseIdentityQueryVariables>(StorePurchaseIdentityDocument, options);
         }
-export type StoreBillingIdentityQueryHookResult = ReturnType<typeof useStoreBillingIdentityQuery>;
-export type StoreBillingIdentityLazyQueryHookResult = ReturnType<typeof useStoreBillingIdentityLazyQuery>;
-export type StoreBillingIdentitySuspenseQueryHookResult = ReturnType<typeof useStoreBillingIdentitySuspenseQuery>;
-export type StoreBillingIdentityQueryResult = Apollo.QueryResult<StoreBillingIdentityQuery, StoreBillingIdentityQueryVariables>;
+export type StorePurchaseIdentityQueryHookResult = ReturnType<typeof useStorePurchaseIdentityQuery>;
+export type StorePurchaseIdentityLazyQueryHookResult = ReturnType<typeof useStorePurchaseIdentityLazyQuery>;
+export type StorePurchaseIdentitySuspenseQueryHookResult = ReturnType<typeof useStorePurchaseIdentitySuspenseQuery>;
+export type StorePurchaseIdentityQueryResult = Apollo.QueryResult<StorePurchaseIdentityQuery, StorePurchaseIdentityQueryVariables>;
 export const SubscriptionStatusDocument = gql`
     query SubscriptionStatus {
   userProfile {

@@ -210,6 +210,24 @@ export const uk: Translations = {
   planManageSubscription: "Керувати підпискою",
   planRequestRefund: "Запросити повернення коштів",
   planStoreActionFailed: "Не вдалося відкрити магазин. Спробуйте ще раз.",
+  planSubscribe: "Оформити підписку",
+  planChangeToThis: "Перейти на цей план",
+  planPurchaseDone: "Ваш план активний.",
+  planChangeScheduled:
+    "Зміну плану збережено. Вона набуде чинності, коли магазин її застосує.",
+  planPurchaseWaiting:
+    "Ця покупка очікує схвалення або оплати. План почне діяти, щойно магазин її завершить.",
+  planPurchaseOwnedElsewhere:
+    "Ця покупка належить іншому обліковому запису Beancount, {{email}}.",
+  planPurchaseOwnedElsewhereUnnamed:
+    "Ця покупка належить іншому обліковому запису Beancount.",
+  planPurchaseInvalid:
+    "Не вдалося підтвердити покупку в магазині. Якщо з вас стягнули кошти, напишіть на support@beancount.io.",
+  planPurchaseNotConfirmed:
+    "Покупку ще не вдалося підтвердити. Застосунок спробує знову під час наступного відкриття.",
+  planPurchaseFailed: "Покупка не відбулася. Спробуйте ще раз.",
+  planChangeOtherGoogleAccount:
+    "Цей план придбано з іншого облікового запису Google. Змініть його з того облікового запису в Google Play.",
   supportSettings: "Підтримка",
   signIn: "Увійти",
   sessionEndedNotice: "Сеанс завершено. Увійдіть знову, щоб продовжити.",

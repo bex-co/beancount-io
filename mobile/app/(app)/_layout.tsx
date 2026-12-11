@@ -7,6 +7,9 @@ import { useTranslations } from "@/common/hooks/use-translations";
 import { LedgerDirectoryProvider } from "@/common/ledger-directory/ledger-directory-provider";
 import { StackBackButton } from "@/components/stack-back-button";
 import { useForegroundRefresh } from "@/common/hooks/use-foreground-refresh";
+import { isOfficialServerUrl } from "@/common/server-url-validation";
+import { useStorePurchases } from "@/common/store-purchase/store-purchases";
+import { getServerUrl } from "@/common/vars/server-url";
 
 /** Cold deep links need a tabs anchor so Back has somewhere to land. */
 export const unstable_settings = {
@@ -19,6 +22,13 @@ export default function AppLayout() {
   const { t } = useTranslations();
   // Mounted tabs catch up with outside changes on return to the app (w21/024).
   useForegroundRefresh(Boolean(session));
+  // Store purchases confirm with the account that bought them; a self-hosted
+  // server sells no plans (ADR 001 D7).
+  useStorePurchases(
+    session && isOfficialServerUrl(getServerUrl())
+      ? JSON.stringify([session.serverUrl, session.userId])
+      : null,
+  );
   if (!session) {
     return <Redirect href="/auth/welcome" />;
   }

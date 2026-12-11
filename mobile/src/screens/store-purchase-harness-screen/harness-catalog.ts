@@ -1,4 +1,4 @@
-import { APP_STORE_PRODUCT_IDS } from "../plan-screen/plan-sheet/store-catalog";
+import { APP_STORE_PRODUCT_IDS } from "../../common/store-purchase/store-catalog";
 
 type StoreProduct = {
   id: string;

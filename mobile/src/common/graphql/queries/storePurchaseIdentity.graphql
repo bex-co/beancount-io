@@ -1,0 +1,6 @@
+query StorePurchaseIdentity {
+  storeBillingIdentity {
+    appleAppAccountToken
+    googleObfuscatedAccountId
+  }
+}

@@ -15,7 +15,7 @@
 
 ## Blocked
 
-**Blocked 2026-12-10** — only t006 (Closeout) is open, and it cannot close: the first definition-of-done line asks for contract tests on a *recorded, redacted* license tester's purchase, and none exists. A license tester can buy only through the Android app's purchase flow, [w7/m8/t005](../m8/t005.md), which waited on this milestone's t002.
+**Blocked 2026-12-10** — only t006 (Closeout) is open, and it cannot close: the first definition-of-done line asks for contract tests on a *recorded, redacted* license tester's purchase, and none exists. A license tester can buy only through the Android app's purchase flow, [w7/m8/t005](../../m8/t005.md), which waited on this milestone's t002.
 
 Landed: t001 to t003 in `6a4c8e109` (Google Play confirmation and acknowledgement, the notification endpoint with its OIDC check, deletion cancelling Google Play renewals), t004 in `b72e48e78`, t005 in `efa5d61fd`. Nothing is deployed. The tests run on `google-play-test-purchase.json`, built from Google's documented `subscriptionsv2.get` response, and cover every Play state and the replacement chain on it; the other three definition-of-done lines hold on `main`. `google-play-test-purchase-evidence.test.ts` compares a recorded response with that fixture when `GOOGLE_PLAY_TEST_PURCHASE` points at it.
 

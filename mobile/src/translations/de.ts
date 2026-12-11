@@ -210,6 +210,25 @@ export const de: Translations = {
   planRequestRefund: "Rückerstattung anfordern",
   planStoreActionFailed:
     "Der Store konnte nicht geöffnet werden. Bitte erneut versuchen.",
+  planSubscribe: "Abonnieren",
+  planChangeToThis: "Zu diesem Plan wechseln",
+  planPurchaseDone: "Ihr Plan ist aktiv.",
+  planChangeScheduled:
+    "Ihre Planänderung ist gespeichert. Sie tritt in Kraft, sobald der Store sie übernimmt.",
+  planPurchaseWaiting:
+    "Dieser Kauf wartet auf Genehmigung oder Zahlung. Ihr Plan beginnt, sobald der Store ihn abschließt.",
+  planPurchaseOwnedElsewhere:
+    "Dieser Kauf gehört zu einem anderen Beancount-Konto, {{email}}.",
+  planPurchaseOwnedElsewhereUnnamed:
+    "Dieser Kauf gehört zu einem anderen Beancount-Konto.",
+  planPurchaseInvalid:
+    "Der Kauf im Store konnte nicht bestätigt werden. Falls Ihnen etwas berechnet wurde, schreiben Sie an support@beancount.io.",
+  planPurchaseNotConfirmed:
+    "Ihr Kauf konnte noch nicht bestätigt werden. Die App versucht es beim nächsten Öffnen erneut.",
+  planPurchaseFailed:
+    "Der Kauf wurde nicht abgeschlossen. Bitte erneut versuchen.",
+  planChangeOtherGoogleAccount:
+    "Dieser Plan wurde mit einem anderen Google-Konto gekauft. Ändern Sie ihn mit diesem Konto in Google Play.",
   supportSettings: "Support",
   signIn: "Anmelden",
   sessionEndedNotice:

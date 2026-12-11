@@ -1,6 +1,6 @@
 # w7 · m8 — The apps sell and restore the plans through the App Store and Google Play
 
-**Worker:** worker1 **Goal:** a signed-in user can buy, change, restore, and manage any self-serve plan in either app, and the plan applies everywhere at once **Status:** blocked (t001, t002, t003 done; t004 onward wait on m3 and m4)
+**Worker:** worker1 **Goal:** a signed-in user can buy, change, restore, and manage any self-serve plan in either app, and the plan applies everywhere at once **Status:** todo (t001, t002, t003 done; t004, t005 blocked)
 
 ## Tasks (in order)
 
@@ -34,7 +34,27 @@ The offers have no Subscribe button yet, and the sheet has no Restore Purchases 
 
 ## Blocked
 
-**Blocked 2026-12-09** — t002 and t003 landed in `b7630cf68` (see above), and no other task can proceed. t001's code landed in `7acf831fc`: `expo-iap` 6.7.2 with its config plugin, `com.android.vending.BILLING` in `mobile/app.json`, an `internal` submit profile in `mobile/eas.json` on Play's internal testing track, and a development-only harness at `beancount:///store-purchase-harness` (`mobile/src/screens/store-purchase-harness-screen/`). A release build redirects that route to the tabs. On the iPhone 17e simulator the rebuilt client lists five products at their store prices; StoreKit does not return Organization yearly until [w7/008](../008.md). What is left of t001 needs the owner's iPhone, sandbox account, and store access.
+**Blocked 2026-12-10: t004 and t005, on their device checks.** Their code landed with this change (see [t004](./t004.md#landed-2026-12-10) and [t005](./t005.md#landed-2026-12-10)). Every offer in the plan sheet buys through the store, or changes the plan with D6's replacement mode on Google Play. One purchase flow per signed-in session confirms each purchase with `confirmStorePurchase` before it finishes the transaction, and sends unfinished purchases again at the next launch. The production switches stay off until m9.
+
+Simulator StoreKit purchases are not Apple-signed, and Google Play bills only an app installed for a license tester. So t004 and t005's acceptance needs the owner's devices and a server that serves `confirmStorePurchase`. On the iPhone 17e simulator, with the switch and a free account forced locally (not committed), the sheet showed a Subscribe button under each price in light and dark. Tapping one opened StoreKit's sign-in, and cancelling it returned to the sheet with no message.
+
+The same check found that the Plan screen showed "Failed to load" against beancount.io. The server answers a document it does not know with HTTP 400, and `isUnsupportedDocumentError` read only `graphQLErrors`, so no fallback to an older document ever ran. It now also reads the errors in the response body (`mobile/src/common/__tests__/graphql-unsupported.test.ts`).
+
+**Unblock:** each check below is run and recorded on this board. The owner does all of it: the deploy, the devices, and the store accounts.
+
+1. A backend with w7/m3 and w7/m4 is deployed, so the app's server serves `confirmStorePurchase`. Production does not yet.
+2. **t004** — on the iPhone 15 (development profile "Beancount iOS Dev (w7 sandbox)", installed with `xcrun devicectl device install app`), signed in to a QA account on that server, the Sandbox Apple Account buys a plan from the plan sheet or the store purchase harness. The Web shows the plan after one refresh. A second purchase, with the app killed before it completes, arrives after the next launch without a second charge.
+3. **t005** — on an Android device signed in as a license tester, a build from Play's internal testing track (or one signed with the same key) lists the five base plans: `monthly` and `yearly` for `premium` and `growth`, and only `monthly` for `organization`. A purchase, then a same-period upgrade, a cycle change, and a downgrade each give the plan and timing D6 describes, as the Web shows them.
+
+w7/m4/t006 waits on the same license-tester purchase. t006 to t008 build on the landed code. The acceptance of t006 and t008 also needs these devices; t007's does not.
+
+## History
+
+**Unblocked 2026-12-10** — the unblock condition held: w7/m3 closed in `25b0852d3`, so `confirmStorePurchase` verifies App Store purchases (t004), and w7/m4's t001 to t003 landed in `6a4c8e109`, so it verifies and acknowledges Google Play purchases (t005). Production does not serve `confirmStorePurchase` yet: nothing from m3 or m4 is deployed. Owner decision of 2026-12-10 (ADR 001 D1): the Android app does not sell Organization yearly, so `organization` has only its `monthly` base plan on Google Play; t005's acceptance says five plans, not six.
+
+*Record of the block cleared above:*
+
+**Blocked 2026-12-09** — t002 and t003 landed in `b7630cf68` (see above), and no other task can proceed. t001's code landed in `7acf831fc`: `expo-iap` 6.7.2 with its config plugin, `com.android.vending.BILLING` in `mobile/app.json`, an `internal` submit profile in `mobile/eas.json` on Play's internal testing track, and a development-only harness at `beancount:///store-purchase-harness` (`mobile/src/screens/store-purchase-harness-screen/`). A release build redirects that route to the tabs. On the iPhone 17e simulator the rebuilt client lists five products at their store prices; StoreKit does not return Organization yearly until [w7/008](../blocked/008.md). What is left of t001 needs the owner's iPhone, sandbox account, and store access.
 
 - **t001 done 2026-12-10**, with the owner present:
   1. *Sandbox purchase on a physical iPhone 15 (iOS 27.2.1).* A Sandbox Apple Account bought Premium monthly in the development build's harness. The Apple-signed transaction is ES256 with its x5c chain, `environment: Sandbox`, bundle `io.beancount.ios`, product `io.beancount.premium.monthly`, the USA storefront, and an `appAccountToken`. It is with the m3/t002 worker privately, in the gitignored `.internal/w7-m3/` directory of the loop host, never in the board, a commit or a log. *For the next device run:* Xcode's automatic signing could not create a profile, so the device was registered and a development profile created through the App Store Connect API. `npx expo run:ios --device` then failed to install on iOS 27 with `InvalidHostID`, and `xcrun devicectl device install app` installed the build.
@@ -44,7 +64,7 @@ The offers have no Subscribe button yet, and the sheet has no Restore Purchases 
 - **t006 and t008 follow t004 and t005**, and t009 follows t006 to t008. t010 to t013 follow t009.
 - **t007 now also follows t004 and t005.** Its listed dependencies, t003 and m7/t002, are done, and m7/t002 left the hook in the refusals. But t007's D15 overlap warning has to come before a purchase action, and only t004 and t005 add one. Without that action, a refusal that opened the sheet would show plans it cannot sell. The milestone's path does not get longer, because t009 already waits on t006, which needs t004 and t005.
 
-**Unblock:** the milestone, when either of these happens:
+*Its unblock condition was:*
 
 - m3/t003 is done, so t004 can start;
 - m4/t002 is done, so t005 can start.
@@ -62,7 +82,7 @@ History: blocked 2026-11-02 on t001's product fetch, with t002 waiting on t003. 
 
 ## Source + Goal linkage
 
-- **Source:** [ADR 001](../../../../docs/adrs/ADR001-mobile-billing.md) (revised 2026-10-25), sequenced by `/pm for implementing ADR001 across all places` on 2026-11-01. Covers D6, D7 (clients), D9, D14 (purchase surface), and D15.
+- **Source:** [ADR 001](../../../docs/adrs/ADR001-mobile-billing.md) (revised 2026-10-25), sequenced by `/pm for implementing ADR001 across all places` on 2026-11-01. Covers D6, D7 (clients), D9, D14 (purchase surface), and D15.
 - **Goal linkage:** A3 (community & distribution). App Review rejected iOS 1.20261002.50 under guideline 3.1.1: Web plans unlock features in the app, which sells nothing. Until both apps sell the beancount.io plans through their stores, no iOS release can ship, which freezes the app as a distribution channel and keeps Android behind the same release train.
 - **Expected outcome:** the apps sell every self-serve plan on the pricing page, which guideline 3.1.3(b) requires before Web plans may unlock the app.
 - **Why now:** it needs m3, m4, and m7; it is the change App Review asked for.

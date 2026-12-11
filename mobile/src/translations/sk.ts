@@ -211,6 +211,23 @@ export const sk: Translations = {
   planManageSubscription: "Spravovať predplatné",
   planRequestRefund: "Požiadať o vrátenie peňazí",
   planStoreActionFailed: "Obchod sa nepodarilo otvoriť. Skúste to znova.",
+  planSubscribe: "Predplatiť",
+  planChangeToThis: "Prejsť na tento plán",
+  planPurchaseDone: "Váš plán je aktívny.",
+  planChangeScheduled:
+    "Zmena plánu je uložená. Začne platiť, keď ju obchod uplatní.",
+  planPurchaseWaiting:
+    "Tento nákup čaká na schválenie alebo platbu. Váš plán sa začne, keď ho obchod dokončí.",
+  planPurchaseOwnedElsewhere:
+    "Tento nákup patrí inému účtu Beancount, {{email}}.",
+  planPurchaseOwnedElsewhereUnnamed: "Tento nákup patrí inému účtu Beancount.",
+  planPurchaseInvalid:
+    "Nákup v obchode sa nepodarilo potvrdiť. Ak vám bola účtovaná platba, napíšte na support@beancount.io.",
+  planPurchaseNotConfirmed:
+    "Váš nákup sa zatiaľ nepodarilo potvrdiť. Aplikácia to skúsi znova pri ďalšom otvorení.",
+  planPurchaseFailed: "Nákup sa neuskutočnil. Skúste to znova.",
+  planChangeOtherGoogleAccount:
+    "Tento plán bol kúpený cez iný účet Google. Zmeňte ho z toho účtu v Google Play.",
   supportSettings: "Podpora",
   signIn: "Prihlásiť",
   sessionEndedNotice: "Vaša relácia skončila. Prihláste sa znova a pokračujte.",

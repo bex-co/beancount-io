@@ -426,6 +426,14 @@ export type ConfirmCliAuthSessionResponse = {
   success: Scalars['Boolean']['output'];
 };
 
+export type ConfirmStorePurchaseInput = {
+  provider: StoreProvider;
+  /** For Google Play: the purchase's purchaseToken from Play Billing. */
+  purchaseToken?: InputMaybe<Scalars['String']['input']>;
+  /** For the App Store: the transaction's jwsRepresentation from StoreKit 2. */
+  signedTransaction?: InputMaybe<Scalars['String']['input']>;
+};
+
 export type ConsumeCliAuthSessionResponse = {
   __typename?: 'ConsumeCliAuthSessionResponse';
   expireAt: Scalars['String']['output'];
@@ -1505,6 +1513,8 @@ export type Mutation = {
   changePlan: PlanChangeResult;
   /** Authorize the pending CLI session a user code names. Issues a JWT for the CLI and stores it for the matching device code to collect. */
   confirmCliAuthSession: ConfirmCliAuthSessionResponse;
+  /** Verifies a store purchase with the store and records it for your account, which then has its plan. Also restores purchases and claims one made before sign-in. A purchase that belongs to another account is refused with a CONFLICT naming that account's masked email. Requires a full signed-in session or the Beancount app. */
+  confirmStorePurchase: StorePurchase;
   /** Retrieve and consume the token from an authorized CLI auth session. Single-use, and only redeemable by the device code the session was created with. */
   consumeCliAuthSession: ConsumeCliAuthSessionResponse;
   /** Mint an API key. Requires a paid plan; an API key cannot mint another. */
@@ -1694,6 +1704,11 @@ export type MutationChangePlanArgs = {
 
 export type MutationConfirmCliAuthSessionArgs = {
   userCode: Scalars['String']['input'];
+};
+
+
+export type MutationConfirmStorePurchaseArgs = {
+  input: ConfirmStorePurchaseInput;
 };
 
 
@@ -3548,6 +3563,30 @@ export type StorePlanOverlap = {
   /** When the store plan ends. */
   endsAt: Scalars['DateTimeISO']['output'];
   provider: BillingSource;
+};
+
+/** The store a purchase was made in. */
+export enum StoreProvider {
+  AppStore = 'APP_STORE',
+  GooglePlay = 'GOOGLE_PLAY'
+}
+
+/** A store purchase the server verified with the store and recorded for this account. */
+export type StorePurchase = {
+  __typename?: 'StorePurchase';
+  /** When the paid or grace period ends. */
+  accessEndsAt?: Maybe<Scalars['DateTimeISO']['output']>;
+  /** PRODUCTION, or SANDBOX for App Review, TestFlight and test purchases. */
+  environment: Scalars['String']['output'];
+  /** Whether the purchase gives this account its plan now. */
+  grantsPlan: Scalars['Boolean']['output'];
+  interval?: Maybe<Scalars['String']['output']>;
+  productId: Scalars['String']['output'];
+  provider: StoreProvider;
+  /** ACTIVE, GRACE, PENDING, ON_HOLD, EXPIRED, REVOKED or UNKNOWN. */
+  status: Scalars['String']['output'];
+  tier?: Maybe<Scalars['String']['output']>;
+  willRenew: Scalars['Boolean']['output'];
 };
 
 export type StoreSubscriptionSummary = {

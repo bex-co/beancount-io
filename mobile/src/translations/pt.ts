@@ -210,6 +210,24 @@ export const pt: Translations = {
   planManageSubscription: "Gerenciar assinatura",
   planRequestRefund: "Solicitar reembolso",
   planStoreActionFailed: "Não foi possível abrir a loja. Tente novamente.",
+  planSubscribe: "Assinar",
+  planChangeToThis: "Mudar para este plano",
+  planPurchaseDone: "Seu plano está ativo.",
+  planChangeScheduled:
+    "A mudança de plano foi salva. Ela entra em vigor quando a loja aplicá-la.",
+  planPurchaseWaiting:
+    "Esta compra aguarda aprovação ou pagamento. Seu plano começa assim que a loja concluí-la.",
+  planPurchaseOwnedElsewhere:
+    "Esta compra pertence a outra conta do Beancount, {{email}}.",
+  planPurchaseOwnedElsewhereUnnamed:
+    "Esta compra pertence a outra conta do Beancount.",
+  planPurchaseInvalid:
+    "Não foi possível confirmar a compra na loja. Se você foi cobrado, escreva para support@beancount.io.",
+  planPurchaseNotConfirmed:
+    "Ainda não foi possível confirmar sua compra. O app tentará de novo na próxima vez que for aberto.",
+  planPurchaseFailed: "A compra não foi concluída. Tente novamente.",
+  planChangeOtherGoogleAccount:
+    "Este plano foi comprado com outra conta do Google. Altere-o nessa conta no Google Play.",
   supportSettings: "Suporte",
   signIn: "Entrar",
   sessionEndedNotice: "Sua sessão terminou. Entre novamente para continuar.",

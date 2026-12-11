@@ -1,0 +1,8 @@
+mutation ConfirmStorePurchase($input: ConfirmStorePurchaseInput!) {
+  confirmStorePurchase(input: $input) {
+    provider
+    productId
+    status
+    grantsPlan
+  }
+}

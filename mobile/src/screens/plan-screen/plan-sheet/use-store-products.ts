@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
-import { endConnection, fetchProducts, initConnection } from "expo-iap";
-import type { StoreProductLike, StorePlatform } from "./plan-offers";
-import { APP_STORE_PRODUCT_IDS, PLAY_SUBSCRIPTION_IDS } from "./store-catalog";
+import { fetchProducts, initConnection } from "expo-iap";
+import {
+  APP_STORE_PRODUCT_IDS,
+  PLAY_SUBSCRIPTION_IDS,
+  type StorePlatform,
+} from "@/common/store-purchase/store-catalog";
+import type { StoreProductLike } from "./plan-offers";
 
 export type StoreProducts =
   | { state: "idle" | "loading" | "failed" }
@@ -38,9 +42,10 @@ export function useStoreProducts(platform: StorePlatform, enabled: boolean) {
         if (live) setProducts({ state: "failed" });
       }
     })();
+    // The connection stays open: the signed-in session's purchase flow
+    // listens on it (`store-purchases.ts`).
     return () => {
       live = false;
-      endConnection().catch(() => undefined);
     };
   }, [enabled, platform, attempt]);
 

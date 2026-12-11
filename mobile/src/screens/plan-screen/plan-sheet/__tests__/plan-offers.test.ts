@@ -6,9 +6,11 @@ import {
   quotaRows,
   storeActions,
   storePrice,
-  type StorePlatform,
 } from "../plan-offers";
-import { STORE_PLANS } from "../store-catalog";
+import {
+  STORE_PLANS,
+  type StorePlatform,
+} from "../../../../common/store-purchase/store-catalog";
 
 const NONE: OfferBilling = { stripeRenews: false, store: null };
 

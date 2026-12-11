@@ -10,7 +10,6 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import * as Clipboard from "expo-clipboard";
 import {
-  endConnection,
   fetchProducts,
   getAvailablePurchases,
   initConnection,
@@ -30,9 +29,9 @@ import { contentPadding } from "@/common/screen-util";
 import { space } from "@/common/theme";
 import { Button } from "@/components";
 import { LoadingTile } from "@/components/loading-tile";
-import { useStoreBillingIdentityLazyQuery } from "@/generated-graphql/graphql";
+import { useStorePurchaseIdentityLazyQuery } from "@/generated-graphql/graphql";
 import type { ColorTheme } from "@/types/theme-props";
-import { APP_STORE_PRODUCT_IDS } from "@/screens/plan-screen/plan-sheet/store-catalog";
+import { APP_STORE_PRODUCT_IDS } from "@/common/store-purchase/store-catalog";
 import {
   catalogRows,
   failureCode,
@@ -93,8 +92,8 @@ function HarnessSkeleton() {
 /**
  * Development builds only (w7/m8/t001): lists the App Store products with
  * their store prices and buys one in the sandbox, with the account's
- * `appAccountToken`, until the plan sheet (t003) exists. It never finishes a
- * transaction, since the backend has not accepted it (ADR 001 D7), and never
+ * `appAccountToken`. It never finishes a transaction itself: the session's
+ * purchase flow does, once the backend accepts it (ADR 001 D7). It never
  * shows or logs the signed transaction: Copy puts it on the clipboard.
  */
 export function StorePurchaseHarnessScreen() {
@@ -109,7 +108,7 @@ export function StorePurchaseHarnessScreen() {
   const [purchases, setPurchases] = useState<Purchase[]>([]);
   const [failure, setFailure] = useState<string | null>(null);
   const [buying, setBuying] = useState(false);
-  const [readIdentity] = useStoreBillingIdentityLazyQuery({
+  const [readIdentity] = useStorePurchaseIdentityLazyQuery({
     fetchPolicy: "network-only",
   });
 
@@ -154,8 +153,8 @@ export function StorePurchaseHarnessScreen() {
     })();
     return () => {
       live = false;
+      // The session's purchase flow keeps the store connection open.
       listeners.forEach((listener) => listener.remove());
-      endConnection().catch(() => undefined);
     };
   }, [record]);
 

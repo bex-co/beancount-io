@@ -9,6 +9,7 @@ import ts from "typescript";
 let guest: { ledgerId: string } | null = { ledgerId: "open_ledger/example" };
 let listReads = 0;
 let permissionSkip = false;
+let storePurchaseKeys: (string | null)[] = [];
 const react = {
   createContext: () => ({ Provider: "Provider" }),
   createElement: (type: any, props: any, ...children: unknown[]): any =>
@@ -86,6 +87,16 @@ function load(file: string): any {
           return { StackBackButton: "Back" };
         if (id === "@/common/hooks/use-foreground-refresh")
           return { useForegroundRefresh: () => undefined };
+        if (id === "@/common/server-url-validation")
+          return { isOfficialServerUrl: () => true };
+        if (id === "@/common/vars/server-url")
+          return { getServerUrl: () => "https://beancount.io/" };
+        if (id === "@/common/store-purchase/store-purchases")
+          return {
+            useStorePurchases: (key: string | null) => {
+              storePurchaseKeys.push(key);
+            },
+          };
         if (id === "@/common/ledger-directory/ledger-directory-provider")
           return {
             LedgerDirectoryProvider: () => {
@@ -139,9 +150,12 @@ describe("guest guards with a previously authenticated cache", () => {
     expect(permissionSkip).toBe(false);
   });
   it("redirects the protected route layout to Welcome even with a selected guest ledger", () => {
+    storePurchaseKeys = [];
     const tree = AppLayout();
     expect(tree.type).toBe("Redirect");
     expect(tree.props.href).toBe("/auth/welcome");
+    // No account, so no store purchase is confirmed for anyone (ADR 001 D7).
+    expect(storePurchaseKeys).toEqual([null]);
   });
 });
 

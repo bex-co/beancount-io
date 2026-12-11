@@ -9,9 +9,9 @@ import {
   type PlanCycle,
   STORE_PLANS,
   type StorePlan,
-} from "./store-catalog";
-
-export type StorePlatform = "ios" | "android";
+  type StorePlatform,
+} from "../../../common/store-purchase/store-catalog";
+import type { CurrentStorePlan } from "../../../common/store-purchase/purchase-rules";
 
 /** The billing source each app sells through: its home store. */
 const HOME_STORE: Record<StorePlatform, string> = {
@@ -93,12 +93,24 @@ export interface StoreProductLike {
   subscriptionOffers?:
     | {
         basePlanIdAndroid?: string | null;
+        offerTokenAndroid?: string | null;
         displayPrice: string;
         pricingPhasesAndroid?: {
           pricingPhaseList: { formattedPrice: string }[];
         } | null;
       }[]
     | null;
+}
+
+/** A plan's base-plan offer on Google Play, or undefined where Play has none. */
+function playOffer(plan: StorePlan, products: readonly StoreProductLike[]) {
+  // Not sold on Play; without this, null would match an offer with no base plan.
+  if (plan.playBasePlan === null) return undefined;
+  return products
+    .find((p) => p.id === plan.playId)
+    ?.subscriptionOffers?.find(
+      (candidate) => candidate.basePlanIdAndroid === plan.playBasePlan,
+    );
 }
 
 /**
@@ -115,21 +127,20 @@ export function storePrice(
   if (platform === "ios") {
     return products.find((p) => p.id === plan.appStoreId)?.displayPrice ?? null;
   }
-  // Not sold on Play; without this, null would match an offer with no base plan.
-  if (plan.playBasePlan === null) return null;
-  const offer = products
-    .find((p) => p.id === plan.playId)
-    ?.subscriptionOffers?.find(
-      (candidate) => candidate.basePlanIdAndroid === plan.playBasePlan,
-    );
+  const offer = playOffer(plan, products);
   if (!offer) return null;
   const phases = offer.pricingPhasesAndroid?.pricingPhaseList ?? [];
   return phases[phases.length - 1]?.formattedPrice ?? offer.displayPrice;
 }
 
-interface PlanOffer {
+export interface PlanOffer {
   plan: StorePlan;
   price: string;
+  /**
+   * The token Play Billing buys the base plan with (ADR 001 D7); null on the
+   * App Store, which needs none.
+   */
+  offerToken: string | null;
 }
 
 export interface TierOffers {
@@ -151,9 +162,14 @@ export function pricedOffers(
   for (const plan of plans) {
     const price = storePrice(plan, products, platform);
     if (!price) continue;
+    const offerToken =
+      platform === "android"
+        ? (playOffer(plan, products)?.offerTokenAndroid ?? null)
+        : null;
+    const offer = { plan, price, offerToken };
     const group = groups.find((g) => g.tier === plan.tier);
-    if (group) group.offers.push({ plan, price });
-    else groups.push({ tier: plan.tier, offers: [{ plan, price }] });
+    if (group) group.offers.push(offer);
+    else groups.push({ tier: plan.tier, offers: [offer] });
   }
   return groups;
 }
@@ -200,5 +216,24 @@ export function storeActions(
   return {
     manageProductId: home?.productId ?? null,
     refundProductId: platform === "ios" ? (home?.productId ?? null) : null,
+  };
+}
+
+/**
+ * The plan this app's store bills the account for, which a purchase changes
+ * from (D6); null when the account buys its first plan here. A product
+ * outside the catalog has no plan to change from, and the sheet offers none.
+ */
+export function currentHomePlan(
+  platform: StorePlatform,
+  billing: OfferBilling,
+): CurrentStorePlan | null {
+  const { store } = billing;
+  if (store?.provider !== HOME_STORE[platform] || !store.tier) return null;
+  if (store.interval !== "month" && store.interval !== "year") return null;
+  return {
+    productId: store.productId,
+    tier: store.tier,
+    interval: store.interval,
   };
 }
