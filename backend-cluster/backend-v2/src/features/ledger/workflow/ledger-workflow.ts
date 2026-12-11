@@ -1966,12 +1966,12 @@ export class LedgerWorkflow implements ILedgerWorkflow {
       input.message?.trim() || defaultRevertMessage(commitSha, subject);
     const dryRun = input.dryRun === true;
     // A rename moved the ledger's bank mappings with the account, so its
-    // revert moves them back after the files (w31-routine/150).
+    // revert moves them back after the files (w31-routine/150). The commit's
+    // content says whether it renamed one, whatever its message (w31-routine/458).
     const mappingMoves =
       (await this.accountRename?.revertedBankMappings({
         identity,
         ledgerId,
-        subject,
         files: modifiedTexts(files, atRevisions),
       })) ?? [];
     await onProjectedFiles(overlaysOf(plan.operations));

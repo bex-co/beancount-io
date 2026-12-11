@@ -1159,6 +1159,73 @@ describe.each(["rest", "gql", "mcp"])("revertCommit via %s", (surface) => {
       }
     });
 
+    // w31-routine/458: the commit's content is the rename, whatever message
+    // the revert, or the revert of it, was given.
+    it("renames them again when a revert given its own message is reverted", async () => {
+      const bank = fakeBank(MAPPINGS);
+      const f = await fixture([BANK], writer, bank);
+      try {
+        await f.rename("Assets:Bank:Checking", "Assets:Bank:Main");
+        const undone = await f.call(surface, {
+          sha: "c1",
+          message: "Undo the account rename",
+        });
+        expect(common(undone)).toMatchObject({
+          message: "Undo the account rename",
+          bankMappings: movedBack(true),
+          commit: "c2",
+        });
+        expect(bank.accounts()).toEqual(BEFORE);
+
+        const redo = (updated: boolean) => [
+          {
+            plaidAccount: "Chase Checking ••1234",
+            from: "Assets:Bank:Checking",
+            to: "Assets:Bank:Main",
+            updated,
+          },
+          {
+            plaidAccount: null,
+            from: "Assets:Bank:Checking:Joint",
+            to: "Assets:Bank:Main:Joint",
+            updated,
+          },
+        ];
+        const preview = await f.call(surface, { sha: "c2", dryRun: true });
+        expect(common(preview)).toMatchObject({
+          ok: true,
+          subject: "Undo the account rename",
+          bankMappings: redo(false),
+          commit: undefined,
+        });
+        expect(bank.accounts()).toEqual(BEFORE);
+
+        const redone = await f.call(surface, {
+          sha: "c2",
+          message: "Rename the account after all",
+        });
+        expect(common(redone)).toMatchObject({
+          ok: true,
+          bankMappings: redo(true),
+          commit: "c3",
+          validation: { newErrors: [], valid: true },
+        });
+        expect(f.snapshot()).toEqual(RENAMED);
+        expect(bank.accounts()).toEqual(AFTER);
+
+        // And once more, back to the first name.
+        const again = await f.call(surface, { sha: "c3", message: "No" });
+        expect(common(again)).toMatchObject({
+          bankMappings: movedBack(true),
+          commit: "c4",
+        });
+        expect(f.snapshot()).toEqual(BANK);
+        expect(bank.accounts()).toEqual(BEFORE);
+      } finally {
+        await f.close();
+      }
+    });
+
     it("keeps the revert and names each mapping it could not move back", async () => {
       const bank = fakeBank(MAPPINGS);
       const f = await fixture([BANK], writer, bank);

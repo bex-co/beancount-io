@@ -307,15 +307,13 @@ export class AccountRenameWorkflow implements IAccountRenameWorkflow {
   async revertedBankMappings({
     identity,
     ledgerId,
-    subject,
     files,
   }: {
     identity: Identity;
     ledgerId: string;
-    subject: string;
     files: CommitTextChange[];
   }): Promise<BankMappingMove[]> {
-    const renamed = accountsRenamedByCommit(subject, files);
+    const renamed = accountsRenamedByCommit(files);
     if (renamed.size === 0) return [];
     await this.authorization.authorizeOrThrow({
       principal: identity,

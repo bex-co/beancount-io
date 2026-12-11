@@ -435,72 +435,154 @@ describe("accountsRenamedByCommit (w31-routine/150)", () => {
     "",
   ].join("\n");
   const AFTER = renameAccountInText(BEFORE, FROM, TO).text;
-  const SUBJECT = `Rename ${FROM} to ${TO}`;
   const PATH = "main.bean";
+  const RENAMED = new Map([
+    ["Assets:Bank:Main", "Assets:Bank:Checking"],
+    ["Assets:Bank:Main:Joint", "Assets:Bank:Checking:Joint"],
+  ]);
 
   it("maps each account the commit renamed back to its name before", () => {
     expect(
-      accountsRenamedByCommit(SUBJECT, [
-        { path: PATH, before: BEFORE, after: AFTER },
-      ]),
+      accountsRenamedByCommit([{ path: PATH, before: BEFORE, after: AFTER }]),
+    ).toEqual(RENAMED);
+  });
+
+  // w31-routine/458: the content says it, whatever message the revert was
+  // given; a revert of that revert holds the rename's own content again.
+  it("reads the commit that reverts it from its content", () => {
+    // A revert's commit holds the old names and its parent the new ones.
+    expect(
+      accountsRenamedByCommit([{ path: PATH, before: AFTER, after: BEFORE }]),
     ).toEqual(
       new Map([
-        ["Assets:Bank:Main", "Assets:Bank:Checking"],
-        ["Assets:Bank:Main:Joint", "Assets:Bank:Checking:Joint"],
+        ["Assets:Bank:Checking", "Assets:Bank:Main"],
+        ["Assets:Bank:Checking:Joint", "Assets:Bank:Main:Joint"],
       ]),
     );
   });
 
-  it.each([`Revert "${SUBJECT}"`, `Revert "Revert "${SUBJECT}""`])(
-    "reads %s as the rename it redoes or undoes",
-    (subject) => {
-      // A revert's commit holds the old names and its parent the new ones.
-      expect(
-        accountsRenamedByCommit(subject, [
-          { path: PATH, before: AFTER, after: BEFORE },
-        ]),
-      ).toEqual(
-        new Map([
-          ["Assets:Bank:Checking", "Assets:Bank:Main"],
-          ["Assets:Bank:Checking:Joint", "Assets:Bank:Main:Joint"],
-        ]),
-      );
-    },
-  );
+  it("finds the rename when the first name it changed is under the account", () => {
+    const before = [
+      "2026-01-01 open Assets:Bank:Checking:Joint USD",
+      "2026-01-01 open Assets:Bank:Checking USD",
+      "",
+    ].join("\n");
+    expect(
+      accountsRenamedByCommit([
+        {
+          path: PATH,
+          before,
+          after: renameAccountInText(before, FROM, TO).text,
+        },
+      ]),
+    ).toEqual(
+      new Map([
+        ["Assets:Bank:Main:Joint", "Assets:Bank:Checking:Joint"],
+        ["Assets:Bank:Main", "Assets:Bank:Checking"],
+      ]),
+    );
+  });
+
+  it("finds the rename when the old and new names end alike", () => {
+    // Assets:Old:Cash to Assets:New:Cash; Assets:Old:Bank stays.
+    const before = [
+      "2026-01-01 open Assets:Old:Cash:Petty USD",
+      "2026-01-01 open Assets:Old:Cash USD",
+      "2026-01-01 open Assets:Old:Bank USD",
+      "",
+    ].join("\n");
+    expect(
+      accountsRenamedByCommit([
+        {
+          path: PATH,
+          before,
+          after: renameAccountInText(
+            before,
+            "Assets:Old:Cash",
+            "Assets:New:Cash",
+          ).text,
+        },
+      ]),
+    ).toEqual(
+      new Map([
+        ["Assets:New:Cash:Petty", "Assets:Old:Cash:Petty"],
+        ["Assets:New:Cash", "Assets:Old:Cash"],
+      ]),
+    );
+  });
+
+  it("maps a rename onto a name that only an account under it used", () => {
+    // renameAccount allows it: no renamed account lands on a used name.
+    const before = `${BEFORE}2026-01-01 open Assets:Bank:Main:Old USD\n`;
+    expect(
+      accountsRenamedByCommit([
+        {
+          path: PATH,
+          before,
+          after: renameAccountInText(before, FROM, TO).text,
+        },
+      ]),
+    ).toEqual(RENAMED);
+  });
 
   it.each([
-    [
-      "another subject",
-      "Update bank.bean",
-      [{ path: PATH, before: BEFORE, after: AFTER }],
-    ],
-    ["no file it modified", SUBJECT, []],
+    ["no file it modified", []],
     [
       "a file changed besides the rename",
-      SUBJECT,
       [{ path: PATH, before: BEFORE, after: `${AFTER}; and a note\n` }],
     ],
     [
+      "a file that names one more account",
+      [
+        {
+          path: PATH,
+          before: BEFORE,
+          after: `${AFTER}2026-03-01 open Assets:Bank:Savings USD\n`,
+        },
+      ],
+    ],
+    [
       "a modified file that does not name the account",
-      SUBJECT,
       [
         { path: PATH, before: BEFORE, after: AFTER },
         { path: "notes.bean", before: "; notes\n", after: "; more notes\n" },
       ],
     ],
     [
-      "a rename to another name than the subject says",
-      SUBJECT,
+      "two files that rename it to different names",
       [
+        { path: PATH, before: BEFORE, after: AFTER },
         {
-          path: PATH,
+          path: "bank.bean",
           before: BEFORE,
           after: renameAccountInText(BEFORE, FROM, "Assets:Bank:Other").text,
         },
       ],
     ],
-  ])("finds no rename in %s", (_case, subject, files) => {
-    expect(accountsRenamedByCommit(subject, files).size).toBe(0);
+    [
+      "a commit that renames two accounts",
+      [
+        {
+          path: PATH,
+          before: BEFORE,
+          after: renameAccountInText(AFTER, "Expenses:Coffee", "Expenses:Tea")
+            .text,
+        },
+      ],
+    ],
+    [
+      // renameAccount refuses this as a merge: the parent used the new name.
+      "a commit that merges the account into one the parent used",
+      [
+        {
+          path: PATH,
+          before: `${BEFORE}2026-01-01 open Assets:Bank:Main USD\n`,
+          after: `${AFTER}2026-01-01 open Assets:Bank:Main USD\n`,
+        },
+      ],
+    ],
+  ])("finds no rename in %s", (_case, files) => {
+    expect(accountsRenamedByCommit(files).size).toBe(0);
   });
 
   // w31-routine/181: the rename rewrites each `document` filename that names a file
@@ -521,15 +603,9 @@ describe("accountsRenamedByCommit (w31-routine/150)", () => {
       before: document("Expenses:Coffee", `../${STATEMENT}`),
       after: document("Expenses:Coffee", `../${MOVED}`),
     };
-    const RENAMED = new Map([
-      ["Assets:Bank:Main", "Assets:Bank:Checking"],
-      ["Assets:Bank:Main:Joint", "Assets:Bank:Checking:Joint"],
-    ]);
 
     it("maps the accounts of a commit that also refiled them", () => {
-      expect(accountsRenamedByCommit(SUBJECT, [LEDGER, OTHER])).toEqual(
-        RENAMED,
-      );
+      expect(accountsRenamedByCommit([LEDGER, OTHER])).toEqual(RENAMED);
     });
 
     it("maps the accounts back for the commit that reverts it", () => {
@@ -538,7 +614,7 @@ describe("accountsRenamedByCommit (w31-routine/150)", () => {
         before: after,
         after: before,
       }));
-      expect(accountsRenamedByCommit(`Revert "${SUBJECT}"`, reverted)).toEqual(
+      expect(accountsRenamedByCommit(reverted)).toEqual(
         new Map([...RENAMED].map(([renamed, was]) => [was, renamed])),
       );
     });
@@ -583,14 +659,13 @@ describe("accountsRenamedByCommit (w31-routine/150)", () => {
         ],
       ],
     ])("finds no rename in a commit that changed %s", (_case, files) => {
-      expect(accountsRenamedByCommit(SUBJECT, files).size).toBe(0);
+      expect(accountsRenamedByCommit(files).size).toBe(0);
     });
 
     // w31-routine/429: the folder a rename moves may be stored decomposed, as
     // discovery reads it, so the line it refiled names that spelling.
     it("maps the accounts of a commit that refiled a line out of a folder stored decomposed, and of its revert", () => {
       const cafe = "Expenses:Café".normalize("NFC");
-      const subject = `Rename ${cafe} to Expenses:Bistro`;
       const line = (account: string, name: string) =>
         `2026-01-01 open ${account} USD\n2026-08-15 document ${account} "${name}"\n`;
       const commit = [
@@ -606,7 +681,7 @@ describe("accountsRenamedByCommit (w31-routine/150)", () => {
           ),
         },
       ];
-      expect(accountsRenamedByCommit(subject, commit)).toEqual(
+      expect(accountsRenamedByCommit(commit)).toEqual(
         new Map([["Expenses:Bistro", cafe]]),
       );
       const reverted = commit.map(({ path, before, after }) => ({
@@ -614,7 +689,7 @@ describe("accountsRenamedByCommit (w31-routine/150)", () => {
         before: after,
         after: before,
       }));
-      expect(accountsRenamedByCommit(`Revert "${subject}"`, reverted)).toEqual(
+      expect(accountsRenamedByCommit(reverted)).toEqual(
         new Map([[cafe, "Expenses:Bistro"]]),
       );
     });
@@ -726,7 +801,6 @@ describe("equityRoot", () => {
 });
 
 describe("accountsRenamedByCommit with an option it rewrote (w31-routine/214)", () => {
-  const SUBJECT = "Rename Equity:NetIncome to Equity:Results";
   const OPTION = (leaf: string) =>
     `option "account_current_earnings" "${leaf}"\n`;
   const OPEN = (account: string) => `2026-01-01 open ${account}\n`;
@@ -734,7 +808,7 @@ describe("accountsRenamedByCommit with an option it rewrote (w31-routine/214)", 
 
   it("maps the account of a commit that also rewrote its option", () => {
     expect(
-      accountsRenamedByCommit(SUBJECT, [
+      accountsRenamedByCommit([
         {
           path: "main.bean",
           before: OPTION("NetIncome") + OPEN("Equity:NetIncome"),
@@ -746,7 +820,7 @@ describe("accountsRenamedByCommit with an option it rewrote (w31-routine/214)", 
 
   it("maps it when the option sits in a file that names the account nowhere else", () => {
     expect(
-      accountsRenamedByCommit(SUBJECT, [
+      accountsRenamedByCommit([
         {
           path: "main.bean",
           before: OPTION("NetIncome"),
@@ -763,7 +837,7 @@ describe("accountsRenamedByCommit with an option it rewrote (w31-routine/214)", 
 
   it("maps the accounts back for the commit that reverts it", () => {
     expect(
-      accountsRenamedByCommit(`Revert "${SUBJECT}"`, [
+      accountsRenamedByCommit([
         {
           path: "main.bean",
           before: OPTION("Results") + OPEN("Equity:Results"),
@@ -775,7 +849,7 @@ describe("accountsRenamedByCommit with an option it rewrote (w31-routine/214)", 
 
   it("still maps a rename from before w31-routine/214 that left the option", () => {
     expect(
-      accountsRenamedByCommit(SUBJECT, [
+      accountsRenamedByCommit([
         {
           path: "main.bean",
           before: OPTION("NetIncome") + OPEN("Equity:NetIncome"),
@@ -787,7 +861,7 @@ describe("accountsRenamedByCommit with an option it rewrote (w31-routine/214)", 
 
   it("finds no rename in a commit that pointed the option elsewhere", () => {
     expect(
-      accountsRenamedByCommit(SUBJECT, [
+      accountsRenamedByCommit([
         {
           path: "main.bean",
           before: OPTION("NetIncome") + OPEN("Equity:NetIncome"),

@@ -348,7 +348,7 @@ the principal inputs; inspect the schema before constructing a call.
 | `moveEntrySources`              | `entries: [{entryHash, sha256sum}]`, `toPath`, optional `includeFrom`, `allowInvalid`, `dry_run`; moves entries' source text into another file in one commit, adding its include to `includeFrom` when the ledger does not load it yet. A preview returns each moved entry's text and reports the same `validation` the commit will.                                                                                      | Write              |
 | `renameAccount`                 | `from`, `to`, optional `allowInvalid`, `dry_run`; renames an account and every account under it across the loaded files in one commit, moves its documents folders with the `document` lines that name their files, and moves the bank mappings that name it. A preview lists every changed line and mapping and reports the same `validation` the commit will.                                                           | Write              |
 | `renameLedgerFile`              | `oldPath`, `newPath`, optional `description` or `message`, `updateIncludes`, `dry_run`; moves a file, rewriting includes. A preview names the move plus the rewritten include lines and reports the same `validation` the commit will.                                                                                                                                                                                    | Write              |
-| `revertCommit`                  | `sha` (a commit from the `commit` of a write result, or `main` for the latest), optional `description` or `message`, `dry_run`; undoes one commit as a new commit, setting each file it touched back to its parent's contents, and moves back the bank mappings a `renameAccount` commit moved. A preview lists the files and mappings and reports `validation`. Refused with `CONFLICT` when a later commit changed any of them. | Write              |
+| `revertCommit`                  | `sha` (a commit from the `commit` of a write result, or `main` for the latest), optional `description` or `message`, `dry_run`; undoes one commit as a new commit, setting each file it touched back to its parent's contents, and moves back the bank mappings an account rename moved, reading the rename from the commit's content, never its message, so a revert of a revert counts too. A preview lists the files and mappings and reports `validation`. Refused with `CONFLICT` when a later commit changed any of them. | Write              |
 | `syncBankTransactions`          | `itemId`, optional `dry_run`; pulls new transactions from a linked bank into staging.                                                                                                                                                                                                                                                                                                                                     | Write              |
 | `importStagedBankTransactions`  | `transactions: [{ transactionId, targetAccount, sourceAccount? }]`, optional `filename`, `dry_run`; writes staged transactions into the ledger.                                                                                                                                                                                                                                                                           | Write              |
 | `discardStagedBankTransactions` | `transactionIds`, optional `dry_run`; removes staged transactions.                                                                                                                                                                                                                                                                                                                                                        | Write              |
@@ -801,13 +801,14 @@ touch, such as one opened under the new name later, stays where it is. If
 updating them fails, the revert stands, each says `updated: false`, and the
 MCP `summary` names each one still on the new name, to fix with
 `mapBankAccount`. Reverting that revert renames the account again, and its
-mappings with it. A commit counts as a rename when its subject is the one
-`renameAccount` writes, `Rename <from> to <to>` (or git's default
-`Revert "…"` of one), and every file it modified is exactly that rename of its
-parent, `document` filenames refiled with the statements and options given
-the new leaf included, so a message alone moves nothing. A rename committed
-before options followed the account, which left them as written, counts too.
-Any other commit returns `bankMappings: []`.
+mappings with it, and so on down any chain of reverts, whatever `message`
+each was given (w31-routine/458). A commit counts as a rename by its content,
+never its message: every file it modified is exactly one account rename of
+its parent, `document` filenames refiled with the statements and options given
+the new leaf included, and no renamed account takes a name the parent already
+used, which `renameAccount` refuses as a merge. A message alone moves nothing.
+A rename committed before options followed the account, which left them as
+written, counts too. Any other commit returns `bankMappings: []`.
 
 ### Tools renamed on 2026-10-18
 

@@ -69,14 +69,14 @@ export interface IAccountRenameWorkflow {
   }): Promise<RenameAccountResult>;
   /**
    * The bank mappings that reverting a commit moves back (w31-routine/150): none
-   * unless `subject` names a rename and every file the commit modified is
-   * exactly that rename of its parent. Then each mapping, every member's,
-   * that names an account the commit renamed goes back to its name before.
+   * unless every file the commit modified is exactly one account rename of
+   * its parent, whatever the commit's message (w31-routine/458). Then each
+   * mapping, every member's, that names an account the commit renamed goes
+   * back to its name before.
    */
   revertedBankMappings(params: {
     identity: Identity;
     ledgerId: string;
-    subject: string;
     files: CommitTextChange[];
   }): Promise<BankMappingMove[]>;
   /**

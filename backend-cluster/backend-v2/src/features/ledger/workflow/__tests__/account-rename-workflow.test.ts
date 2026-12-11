@@ -790,7 +790,6 @@ describe("AccountRenameWorkflow (w1/m43)", () => {
       },
     ];
     const renameCommit = {
-      subject: "Rename Assets:Bank:Checking to Assets:Bank:Main",
       files: [
         {
           path: "main.bean",
@@ -802,7 +801,6 @@ describe("AccountRenameWorkflow (w1/m43)", () => {
     const revert = (
       workflow: ReturnType<typeof fixture>["workflow"],
       commit: {
-        subject: string;
         files: { path: string; before: string; after: string }[];
       },
     ) =>
@@ -839,8 +837,13 @@ describe("AccountRenameWorkflow (w1/m43)", () => {
       });
       expect(
         await revert(workflow, {
-          subject: "Commit 1",
-          files: renameCommit.files,
+          files: [
+            {
+              path: "main.bean",
+              before: MAIN,
+              after: `${MAIN}; a note\n`,
+            },
+          ],
         }),
       ).toEqual([]);
       expect(bankMappings.list).not.toHaveBeenCalled();

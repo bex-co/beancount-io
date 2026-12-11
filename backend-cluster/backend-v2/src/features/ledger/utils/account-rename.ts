@@ -54,9 +54,19 @@ function continuesName(text: string, j: number): boolean {
   return isNameChar(text[j]) || (text[j] === ":" && isNameChar(text[j + 1]));
 }
 
-/** Each position in `text` where an account token names `account` or one under it. */
-export function accountTokenOffsets(text: string, account: string): number[] {
-  const offsets: number[] = [];
+/** Whether a name can start at `text[i]`: it follows no name character and no `:`. */
+function startsName(text: string, i: number): boolean {
+  return !isNameChar(text[i - 1]) && text[i - 1] !== ":";
+}
+
+/**
+ * Calls `visit` with each position in `text` outside strings and comments.
+ * `visit` may return a later position to go on from, past a name it read.
+ */
+function forEachCodeOffset(
+  text: string,
+  visit: (offset: number) => number | void,
+) {
   // Offsets stay positions in `text`, mark included, so a rewrite keeps it.
   const { bom, text: body } = splitByteOrderMark(text);
   const start = bom.length;
@@ -78,19 +88,38 @@ export function accountTokenOffsets(text: string, account: string): number[] {
       const end = read.indexOf("\n", i);
       if (end === -1) break;
       i = end;
-    } else if (
-      text.startsWith(account, i) &&
-      !isNameChar(text[i - 1]) &&
-      text[i - 1] !== ":"
-    ) {
-      const j = i + account.length;
-      // The name ends here, or goes on only under `account` (`account:Child`).
-      if (text[j] === ":" ? isNameChar(text[j + 1]) : !isNameChar(text[j])) {
-        offsets.push(i);
-      }
+    } else {
+      const next = visit(i);
+      // A name holds no quote, `;` or line break, so skipping it skips none.
+      if (next !== undefined) i = next - 1;
     }
   }
+}
+
+/** Each position in `text` where an account token names `account` or one under it. */
+export function accountTokenOffsets(text: string, account: string): number[] {
+  const offsets: number[] = [];
+  forEachCodeOffset(text, (i) => {
+    if (!text.startsWith(account, i) || !startsName(text, i)) return;
+    const j = i + account.length;
+    // The name ends here, or goes on only under `account` (`account:Child`).
+    if (text[j] === ":" ? isNameChar(text[j + 1]) : !isNameChar(text[j])) {
+      offsets.push(i);
+    }
+  });
   return offsets;
+}
+
+/** The name of each token in `text` that holds a `:`, as an account does, in order. */
+function accountTokenNames(text: string): string[] {
+  const names: string[] = [];
+  forEachCodeOffset(text, (i) => {
+    if (!isNameChar(text[i]) || !startsName(text, i)) return;
+    const name = nameAt(text, i, 0);
+    if (name.includes(":")) names.push(name);
+    return i + name.length;
+  });
+  return names;
 }
 
 /** The full name of the account token starting at `offset`. */
@@ -294,18 +323,53 @@ export function renamedAccounts(
 }
 
 /**
- * The subject renameAccount gives its commit, `Rename <from> to <to>`, or
- * git's default for a revert of one (`Revert "…"`), any number of times over.
+ * The renames that could have made the first account token a commit changed,
+ * the shortest `from` first: `<from>:<rest>` at the parent became
+ * `<to>:<rest>` at the commit, for `rest` empty or any run of trailing
+ * components the two names share, each side keeping a root and a component.
+ * A rename keeps every token where it was, so a file whose token count
+ * changed is no rename, and the first file whose tokens differ names the
+ * pair if any does.
  */
-const RENAME_SUBJECT = /^(?:Revert ")*Rename (\S+) to ([^\s"]+)"*$/u;
+function renameCandidates(
+  files: readonly { before: string; after: string }[],
+): [string, string][] {
+  for (const { before, after } of files) {
+    const was = accountTokenNames(before);
+    const now = accountTokenNames(after);
+    if (was.length !== now.length) return [];
+    const at = was.findIndex((name, index) => name !== now[index]);
+    if (at === -1) continue;
+    const old = was[at]!.split(":");
+    const renamed = now[at]!.split(":");
+    const pairs: [string, string][] = [];
+    for (
+      let rest = 0;
+      rest < Math.min(old.length, renamed.length) - 1 &&
+      (rest === 0 || old.at(-rest) === renamed.at(-rest));
+      rest += 1
+    ) {
+      pairs.push([
+        old.slice(0, old.length - rest).join(":"),
+        renamed.slice(0, renamed.length - rest).join(":"),
+      ]);
+    }
+    // Usually the first that fits: the token is `from` or one under it.
+    return pairs.reverse();
+  }
+  return [];
+}
 
 /**
  * The accounts a commit renamed, each by its name at the commit to its name
  * at the parent: the names reverting the commit gives them back (w31-routine/150).
- * Empty unless `subject` names a rename and every file the commit modified
- * (`before` at the parent, `after` at the commit, at `path`) is exactly that
- * rename of its parent, in either direction, so a revert of a revert counts
- * too. The subject alone is not enough: anyone who can push can write it.
+ * Read from the commit's content alone, whatever its message says, so a
+ * revert given its own message, and a revert of that, count (w31-routine/458).
+ * Empty unless every file the commit modified (`before` at the parent,
+ * `after` at the commit, at `path`) is exactly one rename of its parent, the
+ * pair taken from the first account token the commit changed, and no new
+ * name is one the parent already used, which renameAccount refuses as a
+ * merge.
  *
  * A rename also rewrites each `document` filename that names a file it moves
  * out of the account's documents folder (w31-routine/181), and each option that names
@@ -316,16 +380,9 @@ const RENAME_SUBJECT = /^(?:Revert ")*Rename (\S+) to ([^\s"]+)"*$/u;
  * w31-routine/214 left it as it was, and counts as well.
  */
 export function accountsRenamedByCommit(
-  subject: string,
   files: readonly { path: string; before: string; after: string }[],
 ): Map<string, string> {
-  const named = RENAME_SUBJECT.exec(subject);
-  if (!named || files.length === 0) return new Map();
-  const [, first, second] = named;
-  for (const [from, to] of [
-    [first, second],
-    [second, first],
-  ]) {
+  for (const [from, to] of renameCandidates(files)) {
     const root = from.slice(0, from.indexOf(":"));
     const offsets = files.map((file) => accountTokenOffsets(file.before, from));
     const exact =
@@ -345,13 +402,22 @@ export function accountsRenamedByCommit(
         );
       });
     if (!exact) continue;
-    return new Map(
-      files
-        .flatMap((file, index) =>
-          accountNamesAt(file.before, offsets[index], from),
-        )
-        .map((name) => [renameAccountName(name, from, to)!, name]),
+    const names = new Set(
+      files.flatMap((file, index) =>
+        accountNamesAt(file.before, offsets[index], from),
+      ),
     );
+    const used = accountNamesUnder(
+      files.map((file) => file.before),
+      to,
+    );
+    const renamed = new Map(
+      [...names].map((name) => [renameAccountName(name, from, to)!, name]),
+    );
+    const merged = [...renamed.keys()].some(
+      (name) => used.has(name) && !names.has(name),
+    );
+    if (!merged) return renamed;
   }
   return new Map();
 }
