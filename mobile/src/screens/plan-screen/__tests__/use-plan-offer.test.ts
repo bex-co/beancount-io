@@ -2,6 +2,8 @@ import fs from "fs";
 import path from "path";
 import vm from "vm";
 import ts from "typescript";
+import { setNumberLocale } from "../../../common/number-locale";
+import * as numberUtils from "../../../common/number-utils";
 import { settleWithin } from "../../../common/settle-within";
 import * as planOffers from "../plan-sheet/plan-offers";
 
@@ -59,6 +61,10 @@ let cachedUser: {
   userProfile: { id: string; username: string | null } | null;
 } | null = null;
 let planAnswer: () => Promise<unknown> = async () => freePlan();
+/** The owner's limit `ledgerOwnerLimit` reads from any refusal. */
+let ownerLimit: number | null = null;
+/** Each dialog's message. */
+let alerted: string[] = [];
 
 const client = {
   readQuery: ({ query }: { query: string }) =>
@@ -79,7 +85,10 @@ const client = {
   },
 };
 
-function loadOffers(): Offers {
+function loadPlanOffer(): {
+  offers: Offers;
+  offerEntryLimit: (error: unknown, ledgerId: string) => Promise<string>;
+} {
   const exports: Record<string, any> = {};
   const modules: Record<string, unknown> = {
     react: {
@@ -88,15 +97,21 @@ function loadOffers(): Offers {
       useState: <T>(initial: T) => [initial, () => undefined],
     },
     "react-native": {
-      Alert: { alert: () => undefined },
+      Alert: {
+        alert: (_title: string, message: string) => alerted.push(message),
+      },
       Platform: { OS: "ios" },
     },
     "@apollo/client": { useApolloClient: () => client },
     "expo-router": { useRouter: () => ({ push: () => undefined }) },
     "@/common/hooks/use-translations": {
-      useTranslations: () => ({ t: (key: string) => key }),
+      useTranslations: () => ({
+        t: (key: string, params?: Record<string, string>) =>
+          params ? `${key} ${params.limit}` : key,
+      }),
     },
-    "@/common/ledger-refusal": { ledgerOwnerLimit: () => null },
+    "@/common/ledger-refusal": { ledgerOwnerLimit: () => ownerLimit },
+    "@/common/number-utils": numberUtils,
     "@/common/settle-within": { settleWithin },
     "@/common/server-url-validation": { isOfficialServerUrl: () => true },
     "@/common/vars": {
@@ -121,13 +136,17 @@ function loadOffers(): Offers {
       },
     },
   );
-  return exports.usePlanOffer().offers;
+  return exports.usePlanOffer();
 }
+
+const loadOffers = (): Offers => loadPlanOffer().offers;
 
 beforeEach(() => {
   sent = [];
   cachedUser = null;
   planAnswer = async () => freePlan();
+  ownerLimit = null;
+  alerted = [];
 });
 
 describe("a limit refusal's plan read", () => {
@@ -175,5 +194,29 @@ describe("a limit refusal's plan read", () => {
     };
     expect(await loadOffers()("REQUESTER")).toBe(false);
     expect(sent).toEqual(["PlanOffer no-cache"]);
+  });
+});
+
+// w7/013: the owner's dialog wrote the limit in the device's locale while
+// the plan sheet it opens writes it in the app's language.
+describe("the owner's limit dialog", () => {
+  afterEach(() => setNumberLocale("en"));
+
+  it("writes the limit as the app's language does", async () => {
+    cachedUser = { userProfile: { id: "u1", username: "alice" } };
+    ownerLimit = 1000;
+    const written: [string, string][] = [
+      ["en", "1,000"],
+      ["de", "1.000"],
+      ["fa", "۱٬۰۰۰"],
+    ];
+    for (const [language, limit] of written) {
+      setNumberLocale(language);
+      const message = `ledgerOwnLimitReached ${limit}`;
+      expect(
+        await loadPlanOffer().offerEntryLimit(new Error("x"), "alice/books"),
+      ).toBe(message);
+      expect(alerted.pop()).toBe(message);
+    }
   });
 });

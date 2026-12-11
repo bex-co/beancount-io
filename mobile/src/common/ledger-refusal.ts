@@ -2,6 +2,7 @@ import {
   graphQLErrorCodes,
   graphQLErrorExtensions,
 } from "./graphql-error-codes";
+import { groupThousands } from "./number-utils";
 
 /**
  * What a refused write says it would break, or null when the error is anything
@@ -417,11 +418,12 @@ export function ledgerWriteFailureMessage(
   // A refusal of an entry past the ledger owner's plan limit (ADR 001 D14).
   // The server can't say who asked, so the words hold for the owner and for a
   // collaborator, and they offer nothing to buy: the owner's offer of the
-  // plan sheet is the caller's (`usePlanOffer`).
+  // plan sheet is the caller's (`usePlanOffer`). The limit is written in the
+  // app's language, as the plan sheet writes it, not the device's (w7/013).
   const ownerLimit = ownerLimitIn(extensions);
   if (ownerLimit !== null) {
     return i18n.t("ledgerOwnerLimitReached", {
-      limit: ownerLimit.toLocaleString(),
+      limit: groupThousands(ownerLimit, 0),
     });
   }
   // Still being written after every retry (w3-routine/m61): it may have landed.

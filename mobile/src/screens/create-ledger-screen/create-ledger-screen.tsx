@@ -44,6 +44,7 @@ import { switchTrackProps } from "@/common/theme/switch-colors";
 import { contentColumn } from "@/common/content-column";
 import { useLedgerDirectory } from "@/common/ledger-directory/ledger-directory-provider";
 import { ledgerVar } from "@/common/vars";
+import { groupThousands } from "@/common/number-utils";
 import { LEADING_TEXT_ALIGN, leadingInputTextAlign } from "@/common/rtl";
 import { Button } from "@/components/button";
 import { InlineError } from "@/components/inline-error";
@@ -403,7 +404,7 @@ export function CreateLedgerScreen(): JSX.Element {
           message: detail
             ? t("createLedgerPlanLimit", {
                 plan: t(planKey(detail.tier)),
-                limit: detail.limit.toLocaleString(),
+                limit: groupThousands(detail.limit, 0),
               })
             : t("createLedgerTierLimit"),
         });

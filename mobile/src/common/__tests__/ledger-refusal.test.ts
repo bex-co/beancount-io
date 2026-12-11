@@ -4,6 +4,7 @@ import {
   ledgerWriteFailureMessage,
 } from "../ledger-refusal";
 import { runLedgerWrite, type LedgerWriteDeps } from "../ledger-write";
+import { setNumberLocale } from "../number-locale";
 
 // A write that would add bean-check errors is refused as VALIDATION_FAILED,
 // each new error named in `extensions.newLedgerErrors` (w0/m2). The app shows
@@ -82,7 +83,38 @@ describe("a refusal at the ledger owner's limit (ADR 001 D14)", () => {
   it("says only the owner can raise it, with the limit", () => {
     expect(
       ledgerWriteFailureMessage(atLimit({ limitOwner: "LEDGER_OWNER" }), words),
-    ).toBe(`ledgerOwnerLimitReached ${(1000).toLocaleString()}`);
+    ).toBe("ledgerOwnerLimitReached 1,000");
+  });
+
+  // w7/013: the limit followed the device's locale (`toLocaleString()`), so a
+  // Russian app on an English device read "1,000" here and "1 000" in every
+  // amount around it.
+  it("writes the limit as the app's language does, not the device's", () => {
+    const deviceFormat = Number.prototype.toLocaleString;
+    // An English device, whatever the machine running the test is set to.
+    Number.prototype.toLocaleString = function (this: number) {
+      return deviceFormat.call(this, "en-US");
+    };
+    try {
+      const written: [string, string][] = [
+        ["en", "1,000"],
+        ["ru", "1 000"],
+        ["de", "1.000"],
+        ["fa", "۱٬۰۰۰"],
+      ];
+      for (const [language, limit] of written) {
+        setNumberLocale(language);
+        expect(
+          ledgerWriteFailureMessage(
+            atLimit({ limitOwner: "LEDGER_OWNER" }),
+            words,
+          ),
+        ).toBe(`ledgerOwnerLimitReached ${limit}`);
+      }
+    } finally {
+      Number.prototype.toLocaleString = deviceFormat;
+      setNumberLocale("en");
+    }
   });
 
   it("leaves a limit no plan sets to the server's words", () => {

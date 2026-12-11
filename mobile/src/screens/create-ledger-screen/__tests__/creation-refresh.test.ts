@@ -5,6 +5,8 @@ import ts from "typescript";
 import * as names from "../ledger-name";
 import * as currency from "../ledger-currency";
 import * as unsupported from "../../../common/graphql-unsupported";
+import { setNumberLocale } from "../../../common/number-locale";
+import * as numberUtils from "../../../common/number-utils";
 
 type Values = { template: "STARTER" | "SAMPLE"; currency: string };
 
@@ -238,6 +240,7 @@ function screen(
         if (id === "@/common/theme/switch-colors")
           return { switchTrackProps: () => ({}) };
         if (id === "@/common/rtl") return {};
+        if (id === "@/common/number-utils") return numberUtils;
         if (id === "@expo/vector-icons") return { Ionicons: () => null };
         if (id === "./ledger-name") return names;
         throw new Error(`Unexpected dependency: ${id}`);
@@ -465,6 +468,42 @@ describe("a ledger refused past the plan's limit", () => {
     expect(formErrors.root).toBe(
       `createLedgerPlanLimit ${JSON.stringify({ plan: "FREE", limit: "1" })}`,
     );
+  });
+
+  // w7/013: the limit followed the device's locale (`toLocaleString()`)
+  // while the plan sheet it offers follows the app's language.
+  it("writes the limit as the app's language does", async () => {
+    const atThousand = Object.assign(new Error("Resource limit reached"), {
+      graphQLErrors: [
+        {
+          extensions: {
+            code: "RESOURCE_LIMIT_REACHED",
+            limitOwner: "REQUESTER",
+            limit: 1000,
+            tier: "PRO",
+          },
+        },
+      ],
+    });
+    const written: [string, string][] = [
+      ["en", "1,000"],
+      ["de", "1.000"],
+      ["fa", "۱٬۰۰۰"],
+    ];
+    try {
+      for (const [language, limit] of written) {
+        setNumberLocale(language);
+        const { submit, formErrors } = screen(false, true, {
+          refusal: atThousand,
+        });
+        await submit();
+        expect(formErrors.root).toBe(
+          `createLedgerPlanLimit ${JSON.stringify({ plan: "PRO", limit })}`,
+        );
+      }
+    } finally {
+      setNumberLocale("en");
+    }
   });
 
   it("states the limit alone when the refusal names no plan", async () => {

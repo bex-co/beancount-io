@@ -4,6 +4,7 @@ import { type ApolloClient, useApolloClient } from "@apollo/client";
 import { useRouter } from "expo-router";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { ledgerOwnerLimit } from "@/common/ledger-refusal";
+import { groupThousands } from "@/common/number-utils";
 import { settleWithin } from "@/common/settle-within";
 import { isOfficialServerUrl } from "@/common/server-url-validation";
 import { getServerUrl, sessionVar } from "@/common/vars";
@@ -111,7 +112,7 @@ export function usePlanOffer() {
       if (limit === null || !ledgerId) return null;
       if (!(await offers("LEDGER_OWNER", ledgerId))) return null;
       const message = t("ledgerOwnLimitReached", {
-        limit: limit.toLocaleString(),
+        limit: groupThousands(limit, 0),
       });
       Alert.alert(title, message, [
         { text: t("close"), style: "cancel" },
