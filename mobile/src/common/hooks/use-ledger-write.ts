@@ -19,15 +19,15 @@ import { usePlanOffer } from "@/screens/plan-screen/use-plan-offer";
  * itself stays in `common/ledger-write.ts`, which imports none of these and is
  * therefore reachable from the unit-test runner.
  *
- * `ledgerId` is the ledger the screen writes: an entry refused at its owner's
- * limit offers the plan sheet when the signed-in account owns it (ADR 001
- * D14). Without it nothing is offered.
+ * `ledgerId` is the ledger the screen writes: a write refused at its owner's
+ * entry or size limit offers the plan sheet when the signed-in account owns
+ * it (ADR 001 D14). Without it nothing is offered.
  */
 export const useLedgerWrite = (ledgerId?: string | null) => {
   const toast = useToast();
   const router = useRouter();
   const isHere = useIsHere();
-  const { offerEntryLimit } = usePlanOffer();
+  const { offerLedgerLimit } = usePlanOffer();
 
   return useCallback(
     <T>(spec: LedgerWriteSpec<T>): Promise<LedgerWriteOutcome> =>
@@ -40,10 +40,10 @@ export const useLedgerWrite = (ledgerId?: string | null) => {
             if (isHere()) router.back();
           },
           describeRefusal: (error) => ledgerWriteFailureMessage(error, i18n),
-          offerPlans: (error) => offerEntryLimit(error, ledgerId),
+          offerPlans: (error) => offerLedgerLimit(error, ledgerId),
         },
         spec,
       ),
-    [toast, router, isHere, offerEntryLimit, ledgerId],
+    [toast, router, isHere, offerLedgerLimit, ledgerId],
   );
 };

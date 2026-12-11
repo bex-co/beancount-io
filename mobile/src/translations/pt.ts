@@ -196,6 +196,7 @@ export const pt: Translations = {
   planRowLedgers: "Livros",
   planRowCollaborators: "Colaboradores por livro",
   planRowEntries: "Lançamentos por livro",
+  planRowLedgerSize: "Tamanho por livro",
   planRowAiTokens: "Tokens do Assistente de IA por mês",
   planUnlimited: "Ilimitado",
   planPricePerMonth: "{{price}} por mês",
@@ -947,6 +948,10 @@ export const pt: Translations = {
     "Este livro atingiu o limite de {{limit}} lançamentos do proprietário. Apenas o proprietário pode aumentá-lo.",
   ledgerOwnLimitReached:
     "Este livro atingiu o limite de {{limit}} lançamentos do seu plano.",
+  ledgerOwnerSizeLimitReached:
+    "Esta alteração levaria o livro a {{size}}, acima do limite de tamanho de {{limit}} do proprietário. Excluir arquivos ou lançamentos libera espaço. Apenas o proprietário pode aumentar o limite.",
+  ledgerOwnSizeLimitReached:
+    "Esta alteração levaria o livro a {{size}}, acima do limite de tamanho de {{limit}} do seu plano. Excluir arquivos ou lançamentos libera espaço.",
   createLedgerPlanLimit:
     "Você atingiu o limite de livros do seu plano {{plan}} ({{limit}}).",
   createLedgerTierLimit:

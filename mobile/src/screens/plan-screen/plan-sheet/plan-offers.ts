@@ -295,21 +295,62 @@ export interface TierQuota {
   maxCollaboratorsPerLedger: number;
   maxDirectives: number;
   aiCfoTokensMax: number;
+  /** Each ledger's size limit in KB; absent where the server does not say. */
+  maxRepoSizeKb?: number;
 }
 
-/** The pricing page's rows: a translation key and a limit, -1 for unlimited. */
-export function quotaRows(
-  quota: TierQuota | undefined,
-): { labelKey: string; limit: number }[] {
+/** A tier's ledger size limit, from the `PlanSizeLimits` document. */
+interface TierSizeLimit {
+  tier: string;
+  maxRepoSizeKb: number;
+}
+
+/**
+ * The tiers' quotas with their ledger size limits (w7/m10). The sizes come
+ * from their own document, which a server older than the limit rejects; then,
+ * or while they are unknown, the quotas stay as they are, and the sheet shows
+ * no size row.
+ */
+export function withSizeLimits(
+  quotas: readonly TierQuota[],
+  sizes: readonly TierSizeLimit[] | null | undefined,
+): TierQuota[] {
+  return quotas.map((quota) => {
+    const size = sizes?.find(({ tier }) => tier === quota.tier);
+    return size ? { ...quota, maxRepoSizeKb: size.maxRepoSizeKb } : quota;
+  });
+}
+
+interface QuotaRow {
+  labelKey: string;
+  /** -1 for unlimited. */
+  limit: number;
+  /** A count, or a size in KB the sheet writes as MB or GB. */
+  kind: "count" | "size";
+}
+
+/** The pricing page's rows: a translation key and a limit. */
+export function quotaRows(quota: TierQuota | undefined): QuotaRow[] {
   if (!quota) return [];
+  const count = (labelKey: string, limit: number): QuotaRow => ({
+    labelKey,
+    limit,
+    kind: "count",
+  });
   return [
-    { labelKey: "planRowLedgers", limit: quota.maxLedgers },
-    {
-      labelKey: "planRowCollaborators",
-      limit: quota.maxCollaboratorsPerLedger,
-    },
-    { labelKey: "planRowEntries", limit: quota.maxDirectives },
-    { labelKey: "planRowAiTokens", limit: quota.aiCfoTokensMax },
+    count("planRowLedgers", quota.maxLedgers),
+    count("planRowCollaborators", quota.maxCollaboratorsPerLedger),
+    count("planRowEntries", quota.maxDirectives),
+    ...(quota.maxRepoSizeKb === undefined
+      ? []
+      : [
+          {
+            labelKey: "planRowLedgerSize",
+            limit: quota.maxRepoSizeKb,
+            kind: "size" as const,
+          },
+        ]),
+    count("planRowAiTokens", quota.aiCfoTokensMax),
   ];
 }
 

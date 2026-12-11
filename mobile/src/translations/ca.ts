@@ -198,6 +198,7 @@ export const ca: Translations = {
   planRowLedgers: "Llibres",
   planRowCollaborators: "Col·laboradors per llibre",
   planRowEntries: "Assentaments per llibre",
+  planRowLedgerSize: "Mida per llibre",
   planRowAiTokens: "Tokens de l’Assistent d’IA al mes",
   planUnlimited: "Il·limitat",
   planPricePerMonth: "{{price}} al mes",
@@ -952,6 +953,10 @@ export const ca: Translations = {
     "Aquest llibre ha assolit el límit de {{limit}} assentaments del propietari. Només el propietari el pot augmentar.",
   ledgerOwnLimitReached:
     "Aquest llibre ha assolit el límit de {{limit}} assentaments del vostre pla.",
+  ledgerOwnerSizeLimitReached:
+    "Aquest canvi portaria el llibre a {{size}}, per sobre del límit de mida de {{limit}} del propietari. Suprimir fitxers o assentaments allibera espai. Només el propietari pot augmentar el límit.",
+  ledgerOwnSizeLimitReached:
+    "Aquest canvi portaria el llibre a {{size}}, per sobre del límit de mida de {{limit}} del vostre pla. Suprimir fitxers o assentaments allibera espai.",
   createLedgerPlanLimit:
     "Heu assolit el límit de llibres del vostre pla {{plan}} ({{limit}}).",
   createLedgerTierLimit:

@@ -192,6 +192,7 @@ export const fa: Translations = {
   planRowLedgers: "دفترکل‌ها",
   planRowCollaborators: "همکاران در هر دفترکل",
   planRowEntries: "ورودی‌ها در هر دفترکل",
+  planRowLedgerSize: "حجم هر دفترکل",
   planRowAiTokens: "توکن‌های دستیار هوش مصنوعی در ماه",
   planUnlimited: "نامحدود",
   planPricePerMonth: "ماهانه {{price}}",
@@ -915,6 +916,10 @@ export const fa: Translations = {
   ledgerOwnerLimitReached:
     "این دفترکل به سقف {{limit}} ورودی مالک خود رسیده است. فقط مالک می‌تواند آن را افزایش دهد.",
   ledgerOwnLimitReached: "این دفترکل به سقف {{limit}} ورودی طرح شما رسیده است.",
+  ledgerOwnerSizeLimitReached:
+    "این تغییر حجم دفترکل را به {{size}} می‌رساند که از سقف حجم {{limit}} مالک آن بیشتر است. حذف فایل‌ها یا ورودی‌ها فضا آزاد می‌کند. فقط مالک می‌تواند سقف را افزایش دهد.",
+  ledgerOwnSizeLimitReached:
+    "این تغییر حجم دفترکل را به {{size}} می‌رساند که از سقف حجم {{limit}} طرح شما بیشتر است. حذف فایل‌ها یا ورودی‌ها فضا آزاد می‌کند.",
   createLedgerPlanLimit:
     "به سقف دفترکل طرح {{plan}} خود رسیده‌اید ({{limit}}).",
   createLedgerTierLimit:

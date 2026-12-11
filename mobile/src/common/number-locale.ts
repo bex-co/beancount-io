@@ -86,6 +86,25 @@ export const currencyAfterNumber = (): boolean => activeStyle().currencyAfter;
  */
 export const percentSign = (): string => activeStyle().percent;
 
+export type SizeUnit = "MB" | "GB";
+
+/**
+ * The megabyte and gigabyte of each app language that writes them other than
+ * "MB" and "GB", after CLDR's short units: a plan's size limit reads "100 Mo"
+ * in French and "100 МБ" in Russian (w7/m10).
+ */
+const SIZE_UNITS: Record<string, Record<SizeUnit, string>> = {
+  bg: { MB: "МБ", GB: "ГБ" },
+  fa: { MB: "مگابایت", GB: "گیگابایت" },
+  fr: { MB: "Mo", GB: "Go" },
+  ru: { MB: "МБ", GB: "ГБ" },
+  uk: { MB: "МБ", GB: "ГБ" },
+};
+
+/** A size unit as the app language writes it. */
+export const sizeUnit = (unit: SizeUnit): string =>
+  SIZE_UNITS[base(activeLocale)]?.[unit] ?? unit;
+
 /**
  * An English-formatted unsigned amount ("1,234.50") written in the app
  * language ("1.234,50"). The one place a full amount takes its separators, so

@@ -194,6 +194,7 @@ export const nl: Translations = {
   planRowLedgers: "Grootboeken",
   planRowCollaborators: "Medewerkers per grootboek",
   planRowEntries: "Boekingen per grootboek",
+  planRowLedgerSize: "Grootte per grootboek",
   planRowAiTokens: "AI-assistenttokens per maand",
   planUnlimited: "Onbeperkt",
   planPricePerMonth: "{{price}} per maand",
@@ -934,6 +935,10 @@ export const nl: Translations = {
     "Dit grootboek heeft de limiet van {{limit}} boekingen van de eigenaar bereikt. Alleen de eigenaar kan die verhogen.",
   ledgerOwnLimitReached:
     "Dit grootboek heeft de limiet van {{limit}} boekingen van je abonnement bereikt.",
+  ledgerOwnerSizeLimitReached:
+    "Door deze wijziging zou het grootboek {{size}} worden, boven de groottelimiet van {{limit}} van de eigenaar. Bestanden of boekingen verwijderen maakt ruimte vrij. Alleen de eigenaar kan de limiet verhogen.",
+  ledgerOwnSizeLimitReached:
+    "Door deze wijziging zou het grootboek {{size}} worden, boven de groottelimiet van {{limit}} van je abonnement. Bestanden of boekingen verwijderen maakt ruimte vrij.",
   createLedgerPlanLimit:
     "Je hebt de grootboeklimiet van je abonnement {{plan}} bereikt ({{limit}}).",
   createLedgerTierLimit:

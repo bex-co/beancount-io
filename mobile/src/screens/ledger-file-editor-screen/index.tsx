@@ -562,9 +562,9 @@ function LedgerFileEditorSession({
   const [createLedgerFile] = useCreateLedgerFileMutation();
   const saveInFlightRef = useRef(false);
   const client = useApolloClient();
-  // A save past the owner's own entry limit offers the plan sheet (ADR 001
-  // D14); a collaborator's keeps the refusal below.
-  const { offerEntryLimit } = usePlanOffer();
+  // A save past the owner's own entry or size limit offers the plan sheet
+  // (ADR 001 D14); a collaborator's keeps the refusal below.
+  const { offerLedgerLimit } = usePlanOffer();
   // A `.bean` save can rewrite every balance in the ledger, but users save
   // repeatedly mid-edit — refetching the whole ledger each time is not
   // affordable. So the save fires only the cheap `errors` scope (this screen
@@ -925,7 +925,7 @@ function LedgerFileEditorSession({
           return;
         }
         const title = t("ledgerEditorSaveFailed");
-        if (await offerEntryLimit(err, ledgerId, title)) return;
+        if (await offerLedgerLimit(err, ledgerId, title)) return;
         Alert.alert(title, ledgerWriteFailureMessage(err, { t }) ?? undefined);
       } finally {
         endRestore();
@@ -936,7 +936,7 @@ function LedgerFileEditorSession({
       client,
       createLedgerFile,
       ledgerId,
-      offerEntryLimit,
+      offerLedgerLimit,
       path,
       presentConflict,
       rebaseOnSaved,
@@ -1042,7 +1042,7 @@ function LedgerFileEditorSession({
           );
         } else {
           const title = t("ledgerEditorSaveFailed");
-          if (await offerEntryLimit(err, ledgerId, title)) return false;
+          if (await offerLedgerLimit(err, ledgerId, title)) return false;
           // The ledger's own text for a refusal, translated copy otherwise;
           // never "Network request failed" (w21/117). A failure with no text
           // of its own still says the draft is safe, instead of an empty alert.
@@ -1064,7 +1064,7 @@ function LedgerFileEditorSession({
       copyThenReload,
       errorsLoaded,
       ledgerId,
-      offerEntryLimit,
+      offerLedgerLimit,
       overwriteRemote,
       path,
       presentConflict,

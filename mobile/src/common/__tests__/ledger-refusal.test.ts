@@ -2,6 +2,7 @@ import {
   describeLedgerRefusal,
   ledgerOwnerLimit,
   ledgerWriteFailureMessage,
+  ownerLimitMessage,
 } from "../ledger-refusal";
 import { runLedgerWrite, type LedgerWriteDeps } from "../ledger-write";
 import { setNumberLocale } from "../number-locale";
@@ -128,9 +129,15 @@ describe("a refusal at the ledger owner's limit (ADR 001 D14)", () => {
   });
 
   it("gives the owner's limit to the offer of the plan sheet, and nothing else", () => {
-    expect(ledgerOwnerLimit(atLimit({ limitOwner: "LEDGER_OWNER" }))).toBe(
-      1000,
-    );
+    expect(ledgerOwnerLimit(atLimit({ limitOwner: "LEDGER_OWNER" }))).toEqual({
+      resource: "entries",
+      limit: 1000,
+    });
+    expect(
+      ledgerOwnerLimit(
+        atLimit({ limitOwner: "LEDGER_OWNER", resource: "directives" }),
+      ),
+    ).toEqual({ resource: "entries", limit: 1000 });
     expect(ledgerOwnerLimit(atLimit({ limitOwner: "REQUESTER" }))).toBe(null);
     expect(ledgerOwnerLimit(atLimit({}))).toBe(null);
     expect(
@@ -139,6 +146,93 @@ describe("a refusal at the ledger owner's limit (ADR 001 D14)", () => {
       ),
     ).toBe(null);
     expect(ledgerOwnerLimit(new Error("Network request failed"))).toBe(null);
+  });
+});
+
+/**
+ * w7/m10: the ledger owner's plan limits the ledger's size too. The refusal
+ * says `resource: "ledgerSizeKb"`, the limit and the size the write would
+ * bring the ledger to in KB, and it read as the entry limit ("its owner's
+ * limit of 102,400 entries").
+ */
+describe("a refusal at the ledger owner's size limit", () => {
+  const atSize = (extensions: Record<string, unknown>) =>
+    refusal({
+      code: "RESOURCE_LIMIT_REACHED",
+      limitOwner: "LEDGER_OWNER",
+      resource: "ledgerSizeKb",
+      limit: 102400,
+      current: 154112,
+      ...extensions,
+    });
+  const words = {
+    t: (key: string, params?: Record<string, string>) =>
+      `${key}: ${params?.size} over ${params?.limit}`,
+  };
+  const nbsp = (text: string) => text.replace(/ (?=[A-Z])/g, "\u00a0");
+
+  afterEach(() => setNumberLocale("en"));
+
+  it("names the size, the limit, and that only the owner can raise it", () => {
+    expect(ledgerWriteFailureMessage(atSize({}), words)).toBe(
+      nbsp("ledgerOwnerSizeLimitReached: 150.5 MB over 100 MB"),
+    );
+  });
+
+  it("gives the offer of the plan sheet the size and the limit", () => {
+    expect(ledgerOwnerLimit(atSize({}))).toEqual({
+      resource: "size",
+      sizeKb: 154112,
+      limitKb: 102400,
+    });
+  });
+
+  it("words the owner's own limit with the plan, and a collaborator's with the owner", () => {
+    const limit = ledgerOwnerLimit(
+      atSize({ limit: 1048576, current: 1572864 }),
+    )!;
+    expect(ownerLimitMessage(limit, words, true)).toBe(
+      nbsp("ledgerOwnSizeLimitReached: 1.5 GB over 1 GB"),
+    );
+    expect(ownerLimitMessage(limit, words, false)).toBe(
+      nbsp("ledgerOwnerSizeLimitReached: 1.5 GB over 1 GB"),
+    );
+    const entries = ledgerOwnerLimit(
+      refusal({
+        code: "RESOURCE_LIMIT_REACHED",
+        limitOwner: "LEDGER_OWNER",
+        resource: "directives",
+        limit: 1000,
+      }),
+    )!;
+    expect(ownerLimitMessage(entries, words, true)).toBe(
+      "ledgerOwnLimitReached: undefined over 1,000",
+    );
+  });
+
+  it("writes the sizes as the app's language does", () => {
+    const written: [string, string][] = [
+      ["de", "150,5\u00a0MB over 100\u00a0MB"],
+      ["fr", "150,5\u00a0Mo over 100\u00a0Mo"],
+      ["ru", "150,5\u00a0МБ over 100\u00a0МБ"],
+      ["fa", "۱۵۰٫۵\u00a0مگابایت over ۱۰۰\u00a0مگابایت"],
+    ];
+    for (const [language, sizes] of written) {
+      setNumberLocale(language);
+      expect(ledgerWriteFailureMessage(atSize({}), words)).toBe(
+        `ledgerOwnerSizeLimitReached: ${sizes}`,
+      );
+    }
+  });
+
+  it("leaves a size refusal without the size, or a limit the app has no words for, to the screen", () => {
+    expect(ledgerOwnerLimit(atSize({ current: undefined }))).toBe(null);
+    expect(
+      ledgerWriteFailureMessage(atSize({ current: undefined }), words),
+    ).toBe(null);
+    const other = atSize({ resource: "collaborators" });
+    expect(ledgerOwnerLimit(other)).toBe(null);
+    expect(ledgerWriteFailureMessage(other, words)).toBe(null);
   });
 });
 

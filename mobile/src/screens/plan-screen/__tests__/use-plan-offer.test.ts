@@ -2,8 +2,8 @@ import fs from "fs";
 import path from "path";
 import vm from "vm";
 import ts from "typescript";
+import * as ledgerRefusal from "../../../common/ledger-refusal";
 import { setNumberLocale } from "../../../common/number-locale";
-import * as numberUtils from "../../../common/number-utils";
 import { settleWithin } from "../../../common/settle-within";
 import * as planOffers from "../plan-sheet/plan-offers";
 
@@ -61,8 +61,6 @@ let cachedUser: {
   userProfile: { id: string; username: string | null } | null;
 } | null = null;
 let planAnswer: () => Promise<unknown> = async () => freePlan();
-/** The owner's limit `ledgerOwnerLimit` reads from any refusal. */
-let ownerLimit: number | null = null;
 /** Each dialog's message. */
 let alerted: string[] = [];
 
@@ -87,7 +85,10 @@ const client = {
 
 function loadPlanOffer(): {
   offers: Offers;
-  offerEntryLimit: (error: unknown, ledgerId: string) => Promise<string>;
+  offerLedgerLimit: (
+    error: unknown,
+    ledgerId: string,
+  ) => Promise<string | null>;
 } {
   const exports: Record<string, any> = {};
   const modules: Record<string, unknown> = {
@@ -107,11 +108,10 @@ function loadPlanOffer(): {
     "@/common/hooks/use-translations": {
       useTranslations: () => ({
         t: (key: string, params?: Record<string, string>) =>
-          params ? `${key} ${params.limit}` : key,
+          params ? `${key} ${Object.values(params).join(" | ")}` : key,
       }),
     },
-    "@/common/ledger-refusal": { ledgerOwnerLimit: () => ownerLimit },
-    "@/common/number-utils": numberUtils,
+    "@/common/ledger-refusal": ledgerRefusal,
     "@/common/settle-within": { settleWithin },
     "@/common/server-url-validation": { isOfficialServerUrl: () => true },
     "@/common/vars": {
@@ -145,7 +145,6 @@ beforeEach(() => {
   sent = [];
   cachedUser = null;
   planAnswer = async () => freePlan();
-  ownerLimit = null;
   alerted = [];
 });
 
@@ -197,6 +196,32 @@ describe("a limit refusal's plan read", () => {
   });
 });
 
+/** A write refused at the ledger owner's limit, as the server sends it. */
+const atOwnerLimit = (extensions: Record<string, unknown>) =>
+  Object.assign(new Error("Resource limit reached"), {
+    graphQLErrors: [
+      {
+        message: "Resource limit reached",
+        extensions: {
+          code: "RESOURCE_LIMIT_REACHED",
+          limitOwner: "LEDGER_OWNER",
+          ...extensions,
+        },
+      },
+    ],
+  });
+const ENTRY_LIMIT = atOwnerLimit({
+  resource: "directives",
+  limit: 1000,
+  current: 1001,
+});
+/** 100 MB, and a write that would bring the ledger to 150.5 MB (w7/m10). */
+const SIZE_LIMIT = atOwnerLimit({
+  resource: "ledgerSizeKb",
+  limit: 102400,
+  current: 154112,
+});
+
 // w7/013: the owner's dialog wrote the limit in the device's locale while
 // the plan sheet it opens writes it in the app's language.
 describe("the owner's limit dialog", () => {
@@ -204,7 +229,6 @@ describe("the owner's limit dialog", () => {
 
   it("writes the limit as the app's language does", async () => {
     cachedUser = { userProfile: { id: "u1", username: "alice" } };
-    ownerLimit = 1000;
     const written: [string, string][] = [
       ["en", "1,000"],
       ["de", "1.000"],
@@ -214,9 +238,43 @@ describe("the owner's limit dialog", () => {
       setNumberLocale(language);
       const message = `ledgerOwnLimitReached ${limit}`;
       expect(
-        await loadPlanOffer().offerEntryLimit(new Error("x"), "alice/books"),
+        await loadPlanOffer().offerLedgerLimit(ENTRY_LIMIT, "alice/books"),
       ).toBe(message);
       expect(alerted.pop()).toBe(message);
     }
+  });
+
+  // w7/m10: a size refusal was worded as the entry limit.
+  it("names the size and the size limit for a size refusal", async () => {
+    cachedUser = { userProfile: { id: "u1", username: "alice" } };
+    const message = "ledgerOwnSizeLimitReached 150.5\u00a0MB | 100\u00a0MB";
+    expect(
+      await loadPlanOffer().offerLedgerLimit(SIZE_LIMIT, "alice/books"),
+    ).toBe(message);
+    expect(alerted).toEqual([message]);
+    expect(sent).toEqual(["PlanOffer no-cache"]);
+  });
+
+  it("offers a collaborator nothing, so the refusal keeps its own words", async () => {
+    cachedUser = { userProfile: { id: "u1", username: "alice" } };
+    for (const refusal of [ENTRY_LIMIT, SIZE_LIMIT]) {
+      expect(await loadPlanOffer().offerLedgerLimit(refusal, "bob/books")).toBe(
+        null,
+      );
+    }
+    expect(alerted).toEqual([]);
+    expect(sent).toEqual([]);
+  });
+
+  it("offers nothing for an error that is no owner's limit", async () => {
+    cachedUser = { userProfile: { id: "u1", username: "alice" } };
+    const requester = atOwnerLimit({ limitOwner: "REQUESTER", limit: 1 });
+    for (const error of [new Error("Network request failed"), requester]) {
+      expect(await loadPlanOffer().offerLedgerLimit(error, "alice/books")).toBe(
+        null,
+      );
+    }
+    expect(alerted).toEqual([]);
+    expect(sent).toEqual([]);
   });
 });

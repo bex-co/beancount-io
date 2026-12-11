@@ -226,6 +226,10 @@ const NEVER_BOTH_WRITTEN: Record<string, string> = {
   // nothing (plan-screen.tsx); so does a refusal's `PlanOffer`.
   subscriptionStatus:
     "SubscriptionStatus only runs once PlanSheet is rejected; the billing-only documents are no-cache",
+  // The plan screen reads each plan's size limit with `no-cache`, which
+  // writes nothing, beside the quotas `PlanScreen` or `PlanSheet` caches
+  // (plan-screen.tsx).
+  allTierQuotas: "PlanSizeLimits is no-cache",
 };
 
 describe("root fields selected by more than one operation", () => {

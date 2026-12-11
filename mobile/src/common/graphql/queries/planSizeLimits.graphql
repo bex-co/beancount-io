@@ -1,0 +1,11 @@
+# Each plan's ledger size limit, in KB, for the plan sheet's size row
+# (w7/m10). Its own document, so a server without `maxRepoSizeKb` rejects
+# only this, and the sheet shows its other rows without the size row
+# (mobile/AGENTS.md). Read with `no-cache`: `PlanSheet` and `PlanScreen` keep
+# their own selection of `allTierQuotas`, which has no id to merge on.
+query PlanSizeLimits {
+  allTierQuotas {
+    tier
+    maxRepoSizeKb
+  }
+}

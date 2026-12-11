@@ -99,6 +99,8 @@ describe("the plan documents a purchase refetches", () => {
     PlanOffer: "each limit refusal reads it with no-cache (use-plan-offer.ts)",
     AccountDeletionBilling:
       "Delete Account reads it network-only each time (main-content.tsx)",
+    PlanSizeLimits:
+      "the plan screen reads it with no-cache, and a purchase moves no plan's size limit (plan-screen.tsx)",
   };
   const PLAN_FIELDS = new Set(["tier", "subscriptionStatus", "allTierQuotas"]);
 

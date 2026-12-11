@@ -195,6 +195,7 @@ export const fr: Translations = {
   planRowLedgers: "Grands livres",
   planRowCollaborators: "Collaborateurs par grand livre",
   planRowEntries: "Écritures par grand livre",
+  planRowLedgerSize: "Taille par grand livre",
   planRowAiTokens: "Jetons de l’Assistant IA par mois",
   planUnlimited: "Illimité",
   planPricePerMonth: "{{price}} par mois",
@@ -949,6 +950,10 @@ export const fr: Translations = {
     "Ce grand livre a atteint la limite de {{limit}} écritures de son propriétaire. Seul le propriétaire peut l’augmenter.",
   ledgerOwnLimitReached:
     "Ce grand livre a atteint la limite de {{limit}} écritures de votre forfait.",
+  ledgerOwnerSizeLimitReached:
+    "Cette modification porterait le grand livre à {{size}}, au-delà de la limite de taille de {{limit}} de son propriétaire. Supprimer des fichiers ou des écritures libère de l’espace. Seul le propriétaire peut augmenter la limite.",
+  ledgerOwnSizeLimitReached:
+    "Cette modification porterait le grand livre à {{size}}, au-delà de la limite de taille de {{limit}} de votre forfait. Supprimer des fichiers ou des écritures libère de l’espace.",
   createLedgerPlanLimit:
     "Vous avez atteint la limite de grands livres de votre forfait {{plan}} ({{limit}}).",
   createLedgerTierLimit:

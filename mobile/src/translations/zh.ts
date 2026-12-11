@@ -177,6 +177,7 @@ export const zh: Translations = {
   planRowLedgers: "账本",
   planRowCollaborators: "每个账本的协作者",
   planRowEntries: "每个账本的记录",
+  planRowLedgerSize: "每个账本的大小",
   planRowAiTokens: "每月 AI 助手 token",
   planUnlimited: "无限制",
   planPricePerMonth: "每月 {{price}}",
@@ -844,6 +845,10 @@ export const zh: Translations = {
   ledgerOwnerLimitReached:
     "此账本已达到所有者的 {{limit}} 条记录上限。只有所有者可以提高上限。",
   ledgerOwnLimitReached: "此账本已达到你所用计划的 {{limit}} 条记录上限。",
+  ledgerOwnerSizeLimitReached:
+    "此更改将使账本达到 {{size}}，超出所有者 {{limit}} 的大小上限。删除文件或记录可以释放空间。只有所有者可以提高上限。",
+  ledgerOwnSizeLimitReached:
+    "此更改将使账本达到 {{size}}，超出你所用计划 {{limit}} 的大小上限。删除文件或记录可以释放空间。",
   createLedgerPlanLimit: "你已达到{{plan}}的账本上限（{{limit}}）。",
   createLedgerTierLimit: "已达到账本数量上限，无法创建新的账本。",
   createLedgerGenericError: "无法创建账本，请重试。",

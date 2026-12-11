@@ -10,6 +10,7 @@ import {
   quotaRows,
   storeActions,
   storePrice,
+  withSizeLimits,
 } from "../plan-offers";
 import {
   STORE_PLANS,
@@ -245,24 +246,101 @@ describe("store prices", () => {
 });
 
 describe("the pricing page's rows", () => {
+  const PREMIUM = {
+    tier: "PREMIUM",
+    maxLedgers: 5,
+    maxCollaboratorsPerLedger: 5,
+    maxDirectives: -1,
+    aiCfoTokensMax: 500000,
+  };
+
   it("are the backend's limits, unlimited as -1", () => {
-    const rows = quotaRows({
-      tier: "PREMIUM",
-      maxLedgers: 5,
-      maxCollaboratorsPerLedger: 5,
-      maxDirectives: -1,
-      aiCfoTokensMax: 500000,
-    });
-    expect(rows).toEqual([
-      { labelKey: "planRowLedgers", limit: 5 },
-      { labelKey: "planRowCollaborators", limit: 5 },
-      { labelKey: "planRowEntries", limit: -1 },
-      { labelKey: "planRowAiTokens", limit: 500000 },
+    expect(quotaRows(PREMIUM)).toEqual([
+      { labelKey: "planRowLedgers", limit: 5, kind: "count" },
+      { labelKey: "planRowCollaborators", limit: 5, kind: "count" },
+      { labelKey: "planRowEntries", limit: -1, kind: "count" },
+      { labelKey: "planRowAiTokens", limit: 500000, kind: "count" },
     ]);
   });
 
   it("are absent when the backend sent no limits for the tier", () => {
     expect(quotaRows(undefined)).toEqual([]);
+  });
+
+  // w7/m10: each plan's ledger size limit, in KB, after the entry limit.
+  it("carry the ledger size limit as a size, after the entries", () => {
+    const rows = quotaRows({ ...PREMIUM, maxRepoSizeKb: 1048576 });
+    expect(rows.map((row) => row.labelKey)).toEqual([
+      "planRowLedgers",
+      "planRowCollaborators",
+      "planRowEntries",
+      "planRowLedgerSize",
+      "planRowAiTokens",
+    ]);
+    expect(rows[3]).toEqual({
+      labelKey: "planRowLedgerSize",
+      limit: 1048576,
+      kind: "size",
+    });
+    expect(
+      quotaRows({ ...PREMIUM, tier: "ENTERPRISE", maxRepoSizeKb: -1 })[3],
+    ).toEqual({ labelKey: "planRowLedgerSize", limit: -1, kind: "size" });
+  });
+});
+
+describe("the tiers' size limits (w7/m10)", () => {
+  const quota = (tier: string) => ({
+    tier,
+    maxLedgers: 1,
+    maxCollaboratorsPerLedger: 1,
+    maxDirectives: 1,
+    aiCfoTokensMax: 1,
+  });
+  const QUOTAS = [
+    "FREE",
+    "PREMIUM",
+    "GROWTH",
+    "ORGANIZATION",
+    "ENTERPRISE",
+  ].map(quota);
+  const SIZES = [
+    { tier: "FREE", maxRepoSizeKb: 102400 },
+    { tier: "PREMIUM", maxRepoSizeKb: 1048576 },
+    { tier: "GROWTH", maxRepoSizeKb: 5242880 },
+    { tier: "ORGANIZATION", maxRepoSizeKb: 20971520 },
+    { tier: "ENTERPRISE", maxRepoSizeKb: -1 },
+  ];
+  const sizeRow = (quotas: ReturnType<typeof withSizeLimits>, tier: string) =>
+    quotaRows(quotas.find((q) => q.tier === tier)).find(
+      (row) => row.kind === "size",
+    );
+
+  it("give every tier its size row", () => {
+    const quotas = withSizeLimits(QUOTAS, SIZES);
+    for (const { tier, maxRepoSizeKb } of SIZES) {
+      expect([tier, sizeRow(quotas, tier)?.limit]).toEqual([
+        tier,
+        maxRepoSizeKb,
+      ]);
+    }
+  });
+
+  it("leave the rows as they were when the server rejects the document", () => {
+    // A rejected query has no data.
+    for (const sizes of [undefined, null]) {
+      const quotas = withSizeLimits(QUOTAS, sizes);
+      expect(quotas).toEqual(QUOTAS);
+      for (const { tier } of QUOTAS) {
+        expect(sizeRow(quotas, tier)).toBe(undefined);
+        expect(quotaRows(quotas.find((q) => q.tier === tier)).length).toBe(4);
+      }
+    }
+  });
+
+  it("give a tier the server sent no size for no size row", () => {
+    const quotas = withSizeLimits(QUOTAS, SIZES.slice(0, 2));
+    expect(sizeRow(quotas, "PREMIUM")?.limit).toBe(1048576);
+    expect(sizeRow(quotas, "GROWTH")).toBe(undefined);
   });
 });
 

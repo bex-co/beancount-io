@@ -213,3 +213,55 @@ describe("the PlanStoreBilling document", () => {
     expect(validate(older(), combined).length > 0).toBe(true);
   });
 });
+
+/**
+ * w7/m10: the plan sheet's ledger size row reads `maxRepoSizeKb` through its
+ * own document. A server from before the size limit rejects it, and the sheet
+ * shows its other rows from `PlanScreen` or `PlanSheet`, which must not gain
+ * the field (mobile/AGENTS.md).
+ */
+describe("the PlanSizeLimits document", () => {
+  const sizes = parse(document("planSizeLimits"));
+  /** The committed schema with the size limit, as backend-v2 serves it. */
+  const withSize = snapshot.replace(
+    /(type TierQuotaItem \{)/,
+    "$1\n  maxRepoSizeKb: Float!",
+  );
+
+  it("is valid against a server with the size limit", () => {
+    expect(withSize).not.toBe(snapshot);
+    expect(validate(buildSchema(withSize), sizes)).toEqual([]);
+  });
+
+  it("is rejected by servers without it, as a document they do not know", () => {
+    for (const schema of [buildSchema(snapshot), older()]) {
+      const rejected = validate(schema, sizes);
+      expect(rejected.map((failure) => failure.message)).toEqual([
+        'Cannot query field "maxRepoSizeKb" on type "TierQuotaItem".',
+      ]);
+      expect(isUnsupportedDocumentError(rejection(rejected))).toBe(true);
+    }
+  });
+
+  it("leaves the sheet's own documents loading where it is rejected", () => {
+    const schema = buildSchema(snapshot);
+    for (const name of ["planScreen", "planSheet"]) {
+      expect(validate(schema, parse(document(name)))).toEqual([]);
+    }
+  });
+
+  it("is the only document that reads the size limit", () => {
+    for (const name of ["planScreen", "planSheet"]) {
+      expect(
+        fieldPaths(parse(document(name))).filter((field) =>
+          field.endsWith("maxRepoSizeKb"),
+        ),
+      ).toEqual([]);
+    }
+    expect(fieldPaths(sizes)).toEqual([
+      "allTierQuotas",
+      "allTierQuotas.tier",
+      "allTierQuotas.maxRepoSizeKb",
+    ]);
+  });
+});

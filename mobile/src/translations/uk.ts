@@ -196,6 +196,7 @@ export const uk: Translations = {
   planRowLedgers: "Книги",
   planRowCollaborators: "Учасників на книгу",
   planRowEntries: "Записів у книзі",
+  planRowLedgerSize: "Розмір книги",
   planRowAiTokens: "Токенів ШІ-асистента на місяць",
   planUnlimited: "Без обмежень",
   planPricePerMonth: "{{price}} на місяць",
@@ -941,6 +942,10 @@ export const uk: Translations = {
     "Ця книга досягла ліміту власника в {{limit}} записів. Збільшити його може лише власник.",
   ledgerOwnLimitReached:
     "Ця книга досягла ліміту вашого плану в {{limit}} записів.",
+  ledgerOwnerSizeLimitReached:
+    "Після цієї зміни розмір книги становитиме {{size}}, що перевищує ліміт власника в {{limit}}. Видалення файлів або записів звільняє місце. Збільшити ліміт може лише власник.",
+  ledgerOwnSizeLimitReached:
+    "Після цієї зміни розмір книги становитиме {{size}}, що перевищує ліміт вашого плану в {{limit}}. Видалення файлів або записів звільняє місце.",
   createLedgerPlanLimit:
     "Ви досягли ліміту книг вашого плану {{plan}} ({{limit}}).",
   createLedgerTierLimit:

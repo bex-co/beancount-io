@@ -186,6 +186,7 @@ export const en = {
   planRowLedgers: "Ledgers",
   planRowCollaborators: "Collaborators per ledger",
   planRowEntries: "Ledger entries",
+  planRowLedgerSize: "Ledger size",
   planRowAiTokens: "AI Assistant tokens a month",
   planUnlimited: "Unlimited",
   planPricePerMonth: "{{price}} a month",
@@ -950,6 +951,10 @@ export const en = {
     "This ledger has reached its owner's limit of {{limit}} entries. Only the owner can raise it.",
   ledgerOwnLimitReached:
     "This ledger has reached your plan's limit of {{limit}} entries.",
+  ledgerOwnerSizeLimitReached:
+    "This change would bring the ledger to {{size}}, over its owner's {{limit}} size limit. Deleting files or entries frees space. Only the owner can raise the limit.",
+  ledgerOwnSizeLimitReached:
+    "This change would bring the ledger to {{size}}, over your plan's {{limit}} size limit. Deleting files or entries frees space.",
   createLedgerPlanLimit:
     "You've reached the ledger limit of your {{plan}} plan ({{limit}}).",
   createLedgerTierLimit:

@@ -2,6 +2,7 @@ import {
   graphQLErrorCodes,
   graphQLErrorExtensions,
 } from "./graphql-error-codes";
+import { formatLedgerSize, formatLedgerSizeOver } from "./ledger-size";
 import { groupThousands } from "./number-utils";
 
 /**
@@ -368,21 +369,68 @@ function isTransportFailure(error: unknown): boolean {
   return typeof message === "string" && TRANSPORT_FAILURE.test(message);
 }
 
-function ownerLimitIn(extensions: Record<string, unknown>[]): number | null {
-  for (const { code, limitOwner, limit } of extensions) {
+/**
+ * A write refused at a limit the ledger owner's plan sets (ADR 001 D13): its
+ * entries, or its size, which the refusal states in KB as the size the write
+ * would bring the ledger to and the plan's limit (w7/m10).
+ */
+export type OwnerLimit =
+  | { resource: "entries"; limit: number }
+  | { resource: "size"; sizeKb: number; limitKb: number };
+
+function ownerLimitIn(
+  extensions: Record<string, unknown>[],
+): OwnerLimit | null {
+  for (const { code, limitOwner, limit, resource, current } of extensions) {
     if (code !== "RESOURCE_LIMIT_REACHED") continue;
     if (limitOwner !== "LEDGER_OWNER" || typeof limit !== "number") continue;
-    return limit;
+    if (resource === "ledgerSizeKb") {
+      if (typeof current !== "number") continue;
+      return { resource: "size", sizeKb: current, limitKb: limit };
+    }
+    // The entry limit, which servers before the size limit sent unnamed.
+    if (resource === undefined || resource === "directives") {
+      return { resource: "entries", limit };
+    }
   }
   return null;
 }
 
 /**
- * The limit of a write refused at the ledger owner's plan limit (ADR 001
- * D13), or null for any other error, a limit no plan sets included.
+ * The limit a write was refused at, when the ledger owner's plan sets it, or
+ * null for any other error, a limit no plan sets and one the app has no
+ * words for included.
  */
-export function ledgerOwnerLimit(error: unknown): number | null {
+export function ledgerOwnerLimit(error: unknown): OwnerLimit | null {
   return ownerLimitIn(graphQLErrorExtensions(error));
+}
+
+/**
+ * A refusal at the ledger owner's limit in the app's words, numbers written
+ * as the app's language writes them (w7/013). `own` is for the signed-in
+ * owner offered the plan sheet: "your plan's limit". Otherwise the words hold
+ * for a collaborator and for the owner alike, since the server cannot say who
+ * asked: "its owner's limit", which only the owner can raise. A size refusal
+ * names the size the write would bring the ledger to, the limit, and that
+ * deleting files or entries frees space.
+ */
+export function ownerLimitMessage(
+  refusal: OwnerLimit,
+  i18n: Translate,
+  own: boolean,
+): string {
+  if (refusal.resource === "size") {
+    return i18n.t(
+      own ? "ledgerOwnSizeLimitReached" : "ledgerOwnerSizeLimitReached",
+      {
+        size: formatLedgerSizeOver(refusal.sizeKb, refusal.limitKb),
+        limit: formatLedgerSize(refusal.limitKb),
+      },
+    );
+  }
+  return i18n.t(own ? "ledgerOwnLimitReached" : "ledgerOwnerLimitReached", {
+    limit: groupThousands(refusal.limit, 0),
+  });
 }
 
 /**
@@ -415,17 +463,12 @@ export function ledgerWriteFailureMessage(
   const codes = extensions.flatMap(({ code }) =>
     typeof code === "string" ? [code] : [],
   );
-  // A refusal of an entry past the ledger owner's plan limit (ADR 001 D14).
-  // The server can't say who asked, so the words hold for the owner and for a
-  // collaborator, and they offer nothing to buy: the owner's offer of the
-  // plan sheet is the caller's (`usePlanOffer`). The limit is written in the
-  // app's language, as the plan sheet writes it, not the device's (w7/013).
+  // A refusal past the ledger owner's plan limit, its entries or its size
+  // (ADR 001 D14). The server can't say who asked, so the words hold for the
+  // owner and for a collaborator, and they offer nothing to buy: the owner's
+  // offer of the plan sheet is the caller's (`usePlanOffer`).
   const ownerLimit = ownerLimitIn(extensions);
-  if (ownerLimit !== null) {
-    return i18n.t("ledgerOwnerLimitReached", {
-      limit: groupThousands(ownerLimit, 0),
-    });
-  }
+  if (ownerLimit !== null) return ownerLimitMessage(ownerLimit, i18n, false);
   // Still being written after every retry (w3-routine/m61): it may have landed.
   // Matched by name: importing the class would pull Apollo and the cache
   // invalidation into every reader of this module.

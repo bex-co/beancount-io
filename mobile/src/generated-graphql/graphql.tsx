@@ -444,6 +444,11 @@ export type PlanSheetQueryVariables = Exact<{ [key: string]: never; }>;
 
 export type PlanSheetQuery = { featureFlags: Record<string, number | string>, userProfile: { id: string, tier: string } | null, subscriptionStatus: { hasActiveSubscription: boolean, subscriptions: Array<{ id: string, status: string, cancelAt: unknown, cancelAtPeriodEnd: boolean, currentPeriodEnd: unknown, items: Array<{ id: string, price: { id: string, interval: string } }>, scheduledChange: { effectiveAt: unknown } | null }>, billing: { source: Types.BillingSource, stripeRenews: boolean, store: { provider: Types.BillingSource, productId: string, tier: string | null, interval: string | null, accessEndsAt: unknown, willRenew: boolean, scheduledChange: { tier: string } | null } | null } }, allTierQuotas: Array<{ tier: string, maxLedgers: number, maxCollaboratorsPerLedger: number, maxDirectives: number, aiCfoTokensMax: number }> };
 
+export type PlanSizeLimitsQueryVariables = Exact<{ [key: string]: never; }>;
+
+
+export type PlanSizeLimitsQuery = { allTierQuotas: Array<{ tier: string, maxRepoSizeKb: number }> };
+
 export type PlanStoreBillingQueryVariables = Exact<{ [key: string]: never; }>;
 
 
@@ -3241,6 +3246,49 @@ export type PlanSheetQueryHookResult = ReturnType<typeof usePlanSheetQuery>;
 export type PlanSheetLazyQueryHookResult = ReturnType<typeof usePlanSheetLazyQuery>;
 export type PlanSheetSuspenseQueryHookResult = ReturnType<typeof usePlanSheetSuspenseQuery>;
 export type PlanSheetQueryResult = Apollo.QueryResult<PlanSheetQuery, PlanSheetQueryVariables>;
+export const PlanSizeLimitsDocument = gql`
+    query PlanSizeLimits {
+  allTierQuotas {
+    tier
+    maxRepoSizeKb
+  }
+}
+    `;
+
+/**
+ * __usePlanSizeLimitsQuery__
+ *
+ * To run a query within a React component, call `usePlanSizeLimitsQuery` and pass it any options that fit your needs.
+ * When your component renders, `usePlanSizeLimitsQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = usePlanSizeLimitsQuery({
+ *   variables: {
+ *   },
+ * });
+ */
+export function usePlanSizeLimitsQuery(baseOptions?: Apollo.QueryHookOptions<PlanSizeLimitsQuery, PlanSizeLimitsQueryVariables>) {
+        const options = {...defaultOptions, ...baseOptions}
+        return Apollo.useQuery<PlanSizeLimitsQuery, PlanSizeLimitsQueryVariables>(PlanSizeLimitsDocument, options);
+      }
+export function usePlanSizeLimitsLazyQuery(baseOptions?: Apollo.LazyQueryHookOptions<PlanSizeLimitsQuery, PlanSizeLimitsQueryVariables>) {
+          const options = {...defaultOptions, ...baseOptions}
+          return Apollo.useLazyQuery<PlanSizeLimitsQuery, PlanSizeLimitsQueryVariables>(PlanSizeLimitsDocument, options);
+        }
+// @ts-ignore
+export function usePlanSizeLimitsSuspenseQuery(baseOptions?: Apollo.SuspenseQueryHookOptions<PlanSizeLimitsQuery, PlanSizeLimitsQueryVariables>): Apollo.UseSuspenseQueryResult<PlanSizeLimitsQuery, PlanSizeLimitsQueryVariables>;
+export function usePlanSizeLimitsSuspenseQuery(baseOptions?: Apollo.SkipToken | Apollo.SuspenseQueryHookOptions<PlanSizeLimitsQuery, PlanSizeLimitsQueryVariables>): Apollo.UseSuspenseQueryResult<PlanSizeLimitsQuery | undefined, PlanSizeLimitsQueryVariables>;
+export function usePlanSizeLimitsSuspenseQuery(baseOptions?: Apollo.SkipToken | Apollo.SuspenseQueryHookOptions<PlanSizeLimitsQuery, PlanSizeLimitsQueryVariables>) {
+          const options = baseOptions === Apollo.skipToken ? baseOptions : {...defaultOptions, ...baseOptions}
+          return Apollo.useSuspenseQuery<PlanSizeLimitsQuery, PlanSizeLimitsQueryVariables>(PlanSizeLimitsDocument, options);
+        }
+export type PlanSizeLimitsQueryHookResult = ReturnType<typeof usePlanSizeLimitsQuery>;
+export type PlanSizeLimitsLazyQueryHookResult = ReturnType<typeof usePlanSizeLimitsLazyQuery>;
+export type PlanSizeLimitsSuspenseQueryHookResult = ReturnType<typeof usePlanSizeLimitsSuspenseQuery>;
+export type PlanSizeLimitsQueryResult = Apollo.QueryResult<PlanSizeLimitsQuery, PlanSizeLimitsQueryVariables>;
 export const PlanStoreBillingDocument = gql`
     query PlanStoreBilling {
   subscriptionStatus {

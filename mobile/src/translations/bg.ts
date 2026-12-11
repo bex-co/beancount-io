@@ -193,6 +193,7 @@ export const bg: Translations = {
   planRowLedgers: "Книги",
   planRowCollaborators: "Сътрудници на книга",
   planRowEntries: "Записи в книга",
+  planRowLedgerSize: "Размер на книга",
   planRowAiTokens: "Токени за AI асистента на месец",
   planUnlimited: "Неограничено",
   planPricePerMonth: "{{price}} на месец",
@@ -927,6 +928,10 @@ export const bg: Translations = {
     "Тази книга достигна лимита на собственика от {{limit}} записа. Само собственикът може да го увеличи.",
   ledgerOwnLimitReached:
     "Тази книга достигна лимита на вашия план от {{limit}} записа.",
+  ledgerOwnerSizeLimitReached:
+    "Тази промяна ще увеличи книгата до {{size}}, над лимита за размер на собственика от {{limit}}. Изтриването на файлове или записи освобождава място. Само собственикът може да увеличи лимита.",
+  ledgerOwnSizeLimitReached:
+    "Тази промяна ще увеличи книгата до {{size}}, над лимита за размер на вашия план от {{limit}}. Изтриването на файлове или записи освобождава място.",
   createLedgerPlanLimit:
     "Достигнахте лимита на книгите за вашия план {{plan}} ({{limit}}).",
   createLedgerTierLimit:

@@ -197,6 +197,7 @@ export const sk: Translations = {
   planRowLedgers: "Knihy",
   planRowCollaborators: "Spolupracovníci na knihu",
   planRowEntries: "Záznamy v knihe",
+  planRowLedgerSize: "Veľkosť knihy",
   planRowAiTokens: "Tokeny AI asistenta mesačne",
   planUnlimited: "Neobmedzene",
   planPricePerMonth: "{{price}} mesačne",
@@ -949,6 +950,10 @@ export const sk: Translations = {
     "Táto kniha dosiahla limit vlastníka {{limit}} záznamov. Zvýšiť ho môže iba vlastník.",
   ledgerOwnLimitReached:
     "Táto kniha dosiahla limit vášho plánu {{limit}} záznamov.",
+  ledgerOwnerSizeLimitReached:
+    "Táto zmena by zväčšila knihu na {{size}}, nad limit veľkosti vlastníka {{limit}}. Odstránenie súborov alebo záznamov uvoľní miesto. Zvýšiť limit môže iba vlastník.",
+  ledgerOwnSizeLimitReached:
+    "Táto zmena by zväčšila knihu na {{size}}, nad limit veľkosti vášho plánu {{limit}}. Odstránenie súborov alebo záznamov uvoľní miesto.",
   createLedgerPlanLimit:
     "Dosiahli ste limit kníh svojho plánu {{plan}} ({{limit}}).",
   createLedgerTierLimit:

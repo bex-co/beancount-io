@@ -195,6 +195,7 @@ export const de: Translations = {
   planRowLedgers: "Hauptbücher",
   planRowCollaborators: "Mitwirkende pro Hauptbuch",
   planRowEntries: "Einträge pro Hauptbuch",
+  planRowLedgerSize: "Größe pro Hauptbuch",
   planRowAiTokens: "KI-Assistent-Tokens pro Monat",
   planUnlimited: "Unbegrenzt",
   planPricePerMonth: "{{price}} pro Monat",
@@ -951,6 +952,10 @@ export const de: Translations = {
     "Dieses Hauptbuch hat das Limit seines Eigentümers von {{limit}} Einträgen erreicht. Nur der Eigentümer kann es erhöhen.",
   ledgerOwnLimitReached:
     "Dieses Hauptbuch hat das Limit Ihres Plans von {{limit}} Einträgen erreicht.",
+  ledgerOwnerSizeLimitReached:
+    "Diese Änderung würde das Hauptbuch auf {{size}} bringen, über das Größenlimit seines Eigentümers von {{limit}}. Das Löschen von Dateien oder Einträgen gibt Speicherplatz frei. Nur der Eigentümer kann das Limit erhöhen.",
+  ledgerOwnSizeLimitReached:
+    "Diese Änderung würde das Hauptbuch auf {{size}} bringen, über das Größenlimit Ihres Plans von {{limit}}. Das Löschen von Dateien oder Einträgen gibt Speicherplatz frei.",
   createLedgerPlanLimit:
     "Sie haben das Hauptbuch-Limit Ihres Plans {{plan}} erreicht ({{limit}}).",
   createLedgerTierLimit:

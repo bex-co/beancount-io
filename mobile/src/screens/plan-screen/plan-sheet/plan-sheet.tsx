@@ -16,6 +16,7 @@ import {
 import { formatFeedDate } from "@/common/date-format";
 import { useThemeStyle, useToast } from "@/common/hooks";
 import { useTranslations } from "@/common/hooks/use-translations";
+import { formatLedgerSize } from "@/common/ledger-size";
 import { shortNumber } from "@/common/number-utils";
 import { LEADING_TEXT_ALIGN } from "@/common/rtl";
 import {
@@ -115,7 +116,10 @@ const getStyles = (theme: ColorTheme) =>
     },
   });
 
-/** What the sheet reads from the `PlanSheet` document. */
+/**
+ * What the sheet reads from the `PlanSheet` document, with the quotas' size
+ * limits from `PlanSizeLimits` where the server serves them.
+ */
 export interface PlanSheetData {
   tier: string;
   billing: OfferBilling;
@@ -397,13 +401,17 @@ function TierCard({
           </View>
         );
       })}
-      {quotaRows(quota).map(({ labelKey, limit }) => (
+      {quotaRows(quota).map(({ labelKey, limit, kind }) => (
         <View key={labelKey} style={styles.row}>
           <Text key={`label-${fontScale}`} style={styles.line}>
             {t(labelKey)}
           </Text>
           <Text key={`limit-${fontScale}`} style={styles.line}>
-            {limit === -1 ? t("planUnlimited") : shortNumber(limit, locale)}
+            {limit === -1
+              ? t("planUnlimited")
+              : kind === "size"
+                ? formatLedgerSize(limit)
+                : shortNumber(limit, locale)}
           </Text>
         </View>
       ))}

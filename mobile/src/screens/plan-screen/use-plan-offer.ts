@@ -3,8 +3,7 @@ import { Alert, Platform } from "react-native";
 import { type ApolloClient, useApolloClient } from "@apollo/client";
 import { useRouter } from "expo-router";
 import { useTranslations } from "@/common/hooks/use-translations";
-import { ledgerOwnerLimit } from "@/common/ledger-refusal";
-import { groupThousands } from "@/common/number-utils";
+import { ledgerOwnerLimit, ownerLimitMessage } from "@/common/ledger-refusal";
 import { settleWithin } from "@/common/settle-within";
 import { isOfficialServerUrl } from "@/common/server-url-validation";
 import { getServerUrl, sessionVar } from "@/common/vars";
@@ -95,14 +94,15 @@ export function usePlanOffer() {
   const openPlans = useCallback(() => router.push("/(app)/plan"), [router]);
 
   /**
-   * For an entry refused at the signed-in owner's own limit, which a
-   * purchase here lifts: says so in the owner's words, in a dialog that
-   * opens the plan sheet, and resolves to those words for the screen's own
-   * line. Null for anything else, a collaborator's refusal included, which
-   * keeps its words and its toast. `title` heads the dialog where the screen's
-   * own failures have one.
+   * For a write refused at the signed-in owner's own limit, its entries or
+   * its size, which a purchase here lifts: says so in the owner's words, in a
+   * dialog that opens the plan sheet, and resolves to those words for the
+   * screen's own line. Null for anything else, a collaborator's refusal
+   * included, which keeps its words (only the owner can raise the limit) and
+   * its toast. `title` heads the dialog where the screen's own failures have
+   * one.
    */
-  const offerEntryLimit = useCallback(
+  const offerLedgerLimit = useCallback(
     async (
       error: unknown,
       ledgerId: string | null | undefined,
@@ -111,9 +111,7 @@ export function usePlanOffer() {
       const limit = ledgerOwnerLimit(error);
       if (limit === null || !ledgerId) return null;
       if (!(await offers("LEDGER_OWNER", ledgerId))) return null;
-      const message = t("ledgerOwnLimitReached", {
-        limit: groupThousands(limit, 0),
-      });
+      const message = ownerLimitMessage(limit, { t }, true);
       Alert.alert(title, message, [
         { text: t("close"), style: "cancel" },
         { text: t("planSeePlans"), onPress: openPlans },
@@ -123,7 +121,7 @@ export function usePlanOffer() {
     [offers, openPlans, t],
   );
 
-  return { offers, openPlans, offerEntryLimit };
+  return { offers, openPlans, offerLedgerLimit };
 }
 
 /**

@@ -23,6 +23,7 @@ import { LoadingTile } from "@/components/loading-tile";
 import {
   usePlanScreenQuery,
   usePlanSheetQuery,
+  usePlanSizeLimitsQuery,
   usePlanStoreBillingQuery,
   usePlanStoreStatusQuery,
   useSubscriptionStatusQuery,
@@ -36,6 +37,7 @@ import {
   type PlanPlatform,
 } from "./plan-card";
 import { paysTwice, type PaysTwice } from "./pays-twice";
+import { withSizeLimits } from "./plan-sheet/plan-offers";
 import { ManageSubscriptionButton, PlanSheet } from "./plan-sheet/plan-sheet";
 import {
   storeBillingProblem,
@@ -128,8 +130,10 @@ const statusText = (
  * may sell and the store's management (ADR 001 D14). Each document falls back
  * to the one before it when a server rejects it: `PlanScreen` to `PlanSheet`,
  * which names no plan a Stripe change moves to, and that to the card alone
- * from `SubscriptionStatus`. Above the card, a banner names both sources of an
- * account that pays twice (D15.9).
+ * from `SubscriptionStatus`. The sheet's ledger size row reads its own
+ * document, `PlanSizeLimits`, and a server that rejects it shows the sheet
+ * without that row. Above the card, a banner names both sources of an account
+ * that pays twice (D15.9).
  */
 export function PlanScreen() {
   const styles = useThemeStyle(getStyles);
@@ -147,6 +151,11 @@ export function PlanScreen() {
       ? sheet
       : screen;
   const sheetData = noChangePlan ? sheet.data : screen.data;
+  // Each plan's ledger size limit (w7/m10), past the cache, where the plan
+  // documents keep their own selection of the quotas. A refusal, or any other
+  // failure, leaves the sheet without the size row; the sheet waits for it so
+  // the row does not appear under a sheet already shown.
+  const sizeLimits = usePlanSizeLimitsQuery({ fetchPolicy: "no-cache" });
   // A store plan's payment problem (D15.7) and whether the account pays twice,
   // which needs a store plan (D5), in one billing read. Their own document, so
   // a server without those fields answers only it with a refusal, and the
@@ -201,14 +210,17 @@ export function PlanScreen() {
         {problem && !settling && (
           <BillingProblem problem={problem} platform={platform} />
         )}
-        {sheetData && !settling && (
+        {sheetData && !settling && !sizeLimits.loading && (
           <View style={styles.sheet}>
             <PlanSheet
               data={{
                 tier: sheetData.userProfile?.tier ?? "FREE",
                 billing: sheetData.subscriptionStatus.billing,
                 subscriptions: sheetData.subscriptionStatus.subscriptions,
-                quotas: sheetData.allTierQuotas,
+                quotas: withSizeLimits(
+                  sheetData.allTierQuotas,
+                  sizeLimits.data?.allTierQuotas,
+                ),
                 flags: sheetData.featureFlags,
               }}
               platform={platform}

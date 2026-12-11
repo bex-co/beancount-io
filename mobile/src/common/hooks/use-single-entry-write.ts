@@ -38,7 +38,7 @@ export function useSingleEntryWrite<TInput>(
   const client = useApolloClient();
   const [bulkEntries] = useBulkEntriesMutation();
   const entryWrite = useEntryWrite();
-  const { offerEntryLimit } = usePlanOffer();
+  const { offerLedgerLimit } = usePlanOffer();
   // Busy for the whole write, the refresh after it included. The mutation's
   // own `loading` ends before that refresh, and for that window Done was
   // live again: a second tap wrote twice (w21/193).
@@ -77,9 +77,9 @@ export function useSingleEntryWrite<TInput>(
           };
         } catch (caught) {
           if (withHaptics) haptics.error();
-          // An entry past the owner's own limit says so with the way to
-          // the plan sheet (ADR 001 D14).
-          const offered = await offerEntryLimit(caught, ledgerId);
+          // An entry past the owner's own entry or size limit says so with
+          // the way to the plan sheet (ADR 001 D14).
+          const offered = await offerLedgerLimit(caught, ledgerId);
           return {
             ok: false,
             message: offered ?? ledgerWriteFailureMessage(caught, i18n),
@@ -94,7 +94,7 @@ export function useSingleEntryWrite<TInput>(
       ledgerId,
       buildEntry,
       withHaptics,
-      offerEntryLimit,
+      offerLedgerLimit,
     ],
   );
 

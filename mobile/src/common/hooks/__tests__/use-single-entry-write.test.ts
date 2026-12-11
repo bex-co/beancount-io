@@ -72,7 +72,7 @@ function load(file: string): Record<string, any> {
     "@/common/ledger-refusal": { ledgerWriteFailureMessage: () => "refused" },
     "@/screens/plan-screen/use-plan-offer": {
       usePlanOffer: () => ({
-        offerEntryLimit: async (error: unknown, ledgerId: unknown) => {
+        offerLedgerLimit: async (error: unknown, ledgerId: unknown) => {
           offersAsked.push({ error, ledgerId });
           return offered;
         },
