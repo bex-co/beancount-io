@@ -523,6 +523,8 @@ def answer(
     price_conflicts = False
     rows: list[dict[str, Any]] = []
     padded_rows = 0
+    # Balance rows no pad can fill, beside lots at cost (w1/592).
+    costed_rows = 0
     texts: list[str] = []
     conflicts = False
     # Which side a conflicting id came from: the ledger, or an earlier row of
@@ -946,13 +948,17 @@ def answer(
     # the assertion before the receipts it follows, and booked a stale 200 EUR
     # as true while blocking the correct 250 EUR (w5/951).
     for row_dict, balance in balance_rows:
-        padded = _padded_balance_reason(balance, [*existing, *included], options, ledger=file)
+        padded = _padded_balance_reason(balance, existing, included, errors, options, ledger=file)
         if padded is None:
             continue
+        reason, at_cost = padded
         position = next(i for i, kept in enumerate(included) if kept is balance)
         del included[position], texts[position]
-        row_dict.update(status="blocked", reason=padded, include=False)
-        padded_rows += 1
+        row_dict.update(status="blocked", reason=reason, include=False)
+        if at_cost:
+            costed_rows += 1
+        else:
+            padded_rows += 1
 
     # The ledger before the import is not the whole answer to "is this account
     # open": `auto_accounts` opens whatever a transaction posts to, and an
@@ -1148,7 +1154,7 @@ def answer(
                 )
             else:
                 guidance = "Import needs review; nothing was written."
-            guidance += _blocked_summary(blocked, padded_rows)
+            guidance += _blocked_summary(blocked, padded_rows, costed_rows)
             # Invalid rows were dropped from the refusal it raised first, so
             # fixing everything it listed met the next refusal (w5/858).
             if validation_errors:
@@ -2939,23 +2945,26 @@ def _entries_after(
     return result
 
 
-def _blocked_summary(blocked: int, padded: int) -> str:
-    """The apply refusal's sentence about blocked rows, naming each cause that applies (w5/873)."""
+def _blocked_summary(blocked: int, padded: int, costed: int = 0) -> str:
+    """The apply refusal's sentence about blocked rows, naming each cause that applies (w5/873, w1/592)."""
     if not blocked:
         return ""
     causes = []
-    if blocked > padded:
+    if (other := blocked - padded - costed) > 0:
         causes.append(
-            "an unopened account or a currency mismatch"
-            if blocked - padded == 1
-            else "unopened accounts or currency mismatches"
+            "an unopened account or a currency mismatch" if other == 1 else "unopened accounts or currency mismatches"
         )
     if padded:
         causes.append(
             "a pad that would silently fill the gap" if padded == 1 else "pads that would silently fill the gap"
         )
+    if costed:
+        causes.append(
+            "a pad that cannot fill lots held at cost" if costed == 1 else "pads that cannot fill lots held at cost"
+        )
+    named = causes[-1] if len(causes) == 1 else f"{', '.join(causes[:-1])} and {causes[-1]}"
     rows = "1 row is" if blocked == 1 else f"{blocked} rows are"
-    return f" {rows} blocked by {' and '.join(causes)}; resolve {'it' if blocked == 1 else 'them'} first."
+    return f" {rows} blocked by {named}; resolve {'it' if blocked == 1 else 'them'} first."
 
 
 def _batch_repeat_fix(repeats: dict[str, bool], source: Path, *, csv: bool, ofx: bool) -> str:
@@ -2994,29 +3003,68 @@ def _batch_repeat_fix(repeats: dict[str, bool], source: Path, *, csv: bool, ofx:
     return f"{fix}, or read the ID from a metadata key unique to each transaction with --id-key"
 
 
-def _padded_balance_reason(balance: Any, entries: list[Any], options: Any, *, ledger: Path) -> str | None:
-    """Why a used pad would silently fill this imported assertion's gap, or None.
+def _padded_balance_reason(
+    balance: Any, existing: list[Any], included: list[Any], errors: list[Any], options: Any, *, ledger: Path
+) -> tuple[str, bool] | None:
+    """Why a pad would fill this imported assertion's gap, and whether it is beside lots at cost; or None.
 
     The rule `add balance` refuses by (w5/796): a pad an earlier assertion
     already used still pads a currency it has not padded yet. A staged pad,
     no assertion on the account between it and this one, completes silently
     as the two-step intends.
+
+    Beside lots at cost no pad can fill the gap, staged or used, and the row
+    is blocked with what `add balance` says for that ledger (w1/590): the
+    transaction that records the gap at cost, then the assertion. The used
+    pad's `--pad-from` led only to that explanation one run later (w1/592).
+    A pad the ledger reports unused is to be deleted first, unless another
+    balance row of this import comes after it and may need it.
     """
+    from beancount.core.data import Balance
 
-    from bea_engine.ledger.adding import _balance_tolerance, _covering_pad, _plain, pad_already_used
+    from bea_engine.ledger.adding import (
+        _balance_tolerance,
+        _covering_pad,
+        _pad_at_cost_advice,
+        _plain,
+        _reported_unused,
+        pad_already_used,
+    )
 
+    entries = [*existing, *included]
     account, date = balance.account, balance.date
     number, currency = balance.amount.number, balance.amount.currency
     cover = _covering_pad(entries, account, date, currency)
     if cover is None:
         return None
     held = ledger_write.book_units(entries, account, currency, date)
+    staged = _reported_unused(cover, errors) and not any(
+        isinstance(other, Balance) and other is not balance and other.account == account and other.date > cover.date
+        for other in included
+    )
+    at_cost = _pad_at_cost_advice(
+        entries,
+        account,
+        date,
+        number,
+        currency,
+        balance.tolerance,
+        held,
+        cover.source_account,
+        cover.date,
+        options,
+        existing=cover,
+        staged=staged,
+        bea=bea_command(ledger),
+    )
+    if at_cost is not None:
+        return " ".join(at_cost), True
     if abs(number - held) <= _balance_tolerance(balance, options):
         return None
     if not pad_already_used(entries, account, cover.date, date, currency):
         return None
     pad_at = f"{cover.meta.get('filename')}:{cover.meta.get('lineno')}"
-    return (
+    reason = (
         f"{account} holds {_plain(held)} {currency} on {date} but this row asserts {_plain(number)}; the pad at "
         f"{pad_at} ({cover.date} from {cover.source_account}) would silently insert the {_plain(number - held)} "
         f"{currency} difference. Fix the statement amount or record the missing transaction; "
@@ -3024,6 +3072,7 @@ def _padded_balance_reason(balance: Any, entries: list[Any], options: Any, *, le
         f"--amount {shlex.quote(f'{_plain(number)} {currency}')} --pad-from {shlex.quote(cover.source_account)} "
         "pads it explicitly."
     )
+    return reason, False
 
 
 def _entry_accounts(entry: Any, *, active_only: bool = False) -> list[tuple[str, str | None]]:

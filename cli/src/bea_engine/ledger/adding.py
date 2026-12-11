@@ -1335,7 +1335,7 @@ def _balance(
         cover = _covering_pad(before, account, date, currency)
         if cover is not None:
             held = write.book_units(before, account, currency, date)
-            at_cost = _pad_at_cost_refusal(
+            at_cost = _pad_at_cost_advice(
                 before,
                 account,
                 date,
@@ -1350,7 +1350,7 @@ def _balance(
                 staged=_reported_unused(cover, errors),
             )
             if at_cost is not None:
-                raise at_cost
+                raise protocol.LedgerError(f"{at_cost[0]} Nothing was written.", details=at_cost[1:])
         if not request.get("force"):
             _refuse_used_pad_fill(before, date, account, number, currency, tolerance, before_options, cover)
         # The snapshot the checks above read: a writer that landed since then
@@ -1365,11 +1365,11 @@ def _balance(
     # inserts, and a sign a statement prints is caught before it is padded (w5/611).
     held = write.book_units(before, account, currency, date)
     # Before the refusals --force passes: no flag makes Beancount pad beside a lot (w1/557).
-    at_cost = _pad_at_cost_refusal(
+    at_cost = _pad_at_cost_advice(
         before, account, date, number, currency, tolerance, held, parse_account(str(pad_from)), padded, before_options
     )
     if at_cost is not None:
-        raise at_cost
+        raise protocol.LedgerError(f"{at_cost[0]} Nothing was written.", details=at_cost[1:])
     sign = write.negated_credit_hint(account, number, held, currency, before_options)
     if sign is not None and not request.get("force"):
         raise protocol.UsageError(
@@ -1523,7 +1523,7 @@ def _balance(
     }
 
 
-def _pad_at_cost_refusal(
+def _pad_at_cost_advice(
     entries: list[Any],
     account: str,
     date: datetime.date,
@@ -1537,8 +1537,9 @@ def _pad_at_cost_refusal(
     *,
     existing: Any | None = None,
     staged: bool = False,
-) -> protocol.LedgerError | None:
-    """Why a pad cannot fill an assertion in a commodity held in lots at cost, or None (w1/557).
+    bea: str = "bea",
+) -> list[str] | None:
+    """Why a pad cannot fill an assertion held in lots at cost, then the commands that fix it; or None (w1/557).
 
     Beancount's pad plugin refuses to pad a currency that the account, or an
     account under it, holds at cost when the assertion runs: the padding
@@ -1553,6 +1554,9 @@ def _pad_at_cost_refusal(
     assertion, named at its line (w1/590). A `staged` one fills nothing
     else, so once the gap is recorded Beancount reports it unused, and bea
     writes nothing while it waits: it is deleted first.
+
+    `bea import` blocks a statement's balance row with the same lines, its
+    commands led by `bea`, the `--file` that reaches the ledger (w1/592).
     """
     from beancount.core.amount import Amount as BcAmount
     from beancount.core.data import Balance, Transaction
@@ -1616,13 +1620,13 @@ def _pad_at_cost_refusal(
         what = f"Record the {_plain(-gap)} {currency} that left as a transaction that reduces a lot"
         leg = f"{target} {_plain(gap)} {currency} {{}}"
         title = f"{currency} missing from the statement"
-    record = ["bea", "add", "transaction", "--date", padded.isoformat(), title, "-p", leg, "-p", source]
+    record = ["add", "transaction", "--date", padded.isoformat(), title, "-p", leg, "-p", source]
     amount = _balance_amount(number, currency, tolerance)
-    assertion = ["bea", "add", "balance", "--date", date.isoformat(), "-a", account, "--amount", amount]
+    assertion = ["add", "balance", "--date", date.isoformat(), "-a", account, "--amount", amount]
     if existing is None:
         pad = "A pad"
         first: list[str] = []
-        then = f"Then assert the balance without --pad-from: {shlex.join(assertion)}"
+        then = f"Then assert the balance without --pad-from: {bea} {shlex.join(assertion)}"
     else:
         pad_at = f"{existing.meta.get('filename')}:{existing.meta.get('lineno')}"
         pad = f"The pad at {pad_at} ({existing.date} from {existing.source_account})"
@@ -1634,12 +1638,13 @@ def _pad_at_cost_refusal(
             if staged
             else []
         )
-        then = f"Then assert the balance again: {shlex.join(assertion)}"
-    return protocol.LedgerError(
-        f"{account} holds {currency} in lots at cost ({listed}). "
-        f"{pad} would {effect}, which Beancount refuses. Nothing was written.",
-        details=[*first, f"{what}: {shlex.join(record)}", then],
-    )
+        then = f"Then assert the balance again: {bea} {shlex.join(assertion)}"
+    return [
+        f"{account} holds {currency} in lots at cost ({listed}). {pad} would {effect}, which Beancount refuses.",
+        *first,
+        f"{what}: {bea} {shlex.join(record)}",
+        then,
+    ]
 
 
 def _reported_unused(pad: Any, errors: list[Any]) -> bool:
