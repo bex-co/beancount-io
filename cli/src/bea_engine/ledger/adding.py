@@ -1318,9 +1318,31 @@ def _balance(
     refusal = _conflict_refusal(conflict, account, date, number, currency, tolerance, force=bool(request.get("force")))
     if refusal is not None:
         raise refusal
-    if pad_from is None and not request.get("force"):
-        _refuse_used_pad_fill(before, date, account, number, currency, tolerance, before_options)
     if pad_from is None:
+        # A pad already in the books fills this assertion: one `add pad`
+        # staged, or one an earlier assertion used. Beside lots at cost it
+        # meets the refusal --pad-from does, and no flag gets past it (w1/590).
+        cover = _covering_pad(before, account, date, currency)
+        if cover is not None:
+            held = write.book_units(before, account, currency, date)
+            at_cost = _pad_at_cost_refusal(
+                before,
+                account,
+                date,
+                number,
+                currency,
+                tolerance,
+                held,
+                cover.source_account,
+                cover.date,
+                before_options,
+                existing=cover,
+                staged=_reported_unused(cover, errors),
+            )
+            if at_cost is not None:
+                raise at_cost
+        if not request.get("force"):
+            _refuse_used_pad_fill(before, date, account, number, currency, tolerance, before_options, cover)
         # The snapshot the checks above read: a writer that landed since then
         # is a conflict, not a second assertion appended beside it (w5/115).
         return _appended(file, directive, allow_errors=allow_errors, into=into, snapshot=snapshot) | {"pad": None}
@@ -1502,6 +1524,9 @@ def _pad_at_cost_refusal(
     source: str,
     padded: datetime.date,
     options: dict[str, Any],
+    *,
+    existing: Any | None = None,
+    staged: bool = False,
 ) -> protocol.LedgerError | None:
     """Why a pad cannot fill an assertion in a commodity held in lots at cost, or None (w1/557).
 
@@ -1513,6 +1538,11 @@ def _pad_at_cost_refusal(
     the lots at the ledger's precision, says why, and gives the transaction
     that records the gap at cost, then the assertion without the pad. A
     book that already matches pads nothing, so its assertion is written alone.
+
+    `existing` is a pad already in the books that would fill a plain
+    assertion, named at its line (w1/590). A `staged` one fills nothing
+    else, so once the gap is recorded Beancount reports it unused, and bea
+    writes nothing while it waits: it is deleted first.
     """
     from beancount.core.amount import Amount as BcAmount
     from beancount.core.data import Balance, Transaction
@@ -1579,13 +1609,39 @@ def _pad_at_cost_refusal(
     record = ["bea", "add", "transaction", "--date", padded.isoformat(), title, "-p", leg, "-p", source]
     amount = _balance_amount(number, currency, tolerance)
     assertion = ["bea", "add", "balance", "--date", date.isoformat(), "-a", account, "--amount", amount]
+    if existing is None:
+        pad = "A pad"
+        first: list[str] = []
+        then = f"Then assert the balance without --pad-from: {shlex.join(assertion)}"
+    else:
+        pad_at = f"{existing.meta.get('filename')}:{existing.meta.get('lineno')}"
+        pad = f"The pad at {pad_at} ({existing.date} from {existing.source_account})"
+        first = (
+            [
+                f"First delete the pad at {pad_at}: once the transaction records the {_plain(abs(gap))} "
+                f"{currency}, the pad has nothing left to fill, and Beancount reports an unused pad as an error."
+            ]
+            if staged
+            else []
+        )
+        then = f"Then assert the balance again: {shlex.join(assertion)}"
     return protocol.LedgerError(
         f"{account} holds {currency} in lots at cost ({listed}). "
-        f"A pad would {effect}, which Beancount refuses. Nothing was written.",
-        details=[
-            f"{what}: {shlex.join(record)}",
-            f"Then assert the balance without --pad-from: {shlex.join(assertion)}",
-        ],
+        f"{pad} would {effect}, which Beancount refuses. Nothing was written.",
+        details=[*first, f"{what}: {shlex.join(record)}", then],
+    )
+
+
+def _reported_unused(pad: Any, errors: list[Any]) -> bool:
+    """Whether the load reports this pad unused: staged, with no assertion but the next one to fill (w1/590)."""
+    from beancount.core.data import Pad
+
+    where = (pad.meta.get("filename"), pad.meta.get("lineno"))
+    return any(
+        "Unused Pad" in getattr(error, "message", "")
+        and isinstance(getattr(error, "entry", None), Pad)
+        and (error.entry.meta.get("filename"), error.entry.meta.get("lineno")) == where
+        for error in errors
     )
 
 
@@ -1780,6 +1836,7 @@ def _refuse_used_pad_fill(
     currency: str,
     tolerance: Decimal | None,
     options: dict[str, Any],
+    cover: Any | None,
 ) -> None:
     """Refuse an assertion a non-staged pad would silently pad (w5/796).
 
@@ -1787,12 +1844,11 @@ def _refuse_used_pad_fill(
     so a pad consumed by an earlier assertion still pads a new currency's
     gap without a word. A staged pad — none of the account's balances
     between it and this assertion yet — completes silently, as the two-step
-    intends.
+    intends. `cover` is the pad `_covering_pad` finds for this assertion.
     """
     from beancount.core.amount import Amount as BcAmount
     from beancount.core.data import Balance
 
-    cover = _covering_pad(entries, account, date, currency)
     if cover is None:
         return
     held = write.book_units(entries, account, currency, date)
