@@ -2304,8 +2304,10 @@ def _twin_reason(
         return f"Date, payee and source amount match{where}; {ids}."
     if narration == _match_text(twin.narration):
         return f"Date, narration and source amount match{where}; {ids}."
-    field, its = ("payee", "narration") if payee and payee == _match_text(twin.narration) else ("narration", "payee")
     other = where.lstrip() or "the ledger entry"
+    if not _match_text(twin.payee) and not _match_text(twin.narration):
+        return f"Date and source amount match {other}, which has no payee or narration; {ids}."
+    field, its = ("payee", "narration") if payee and payee == _match_text(twin.narration) else ("narration", "payee")
     return f"Date and source amount match {other}, and this row's {field} is its {its}; {ids}."
 
 
@@ -3885,12 +3887,27 @@ def _index_twin(
 
     Rows of one export that differ in whether they name a payee are rows the
     bank listed apart (w5/140), so only the ledger's entries meet across it.
-    `day` files the entry under that date instead of its own, still as itself.
+    A ledger entry with neither text is filed under its date and amounts
+    alone too (`_blank_key`). `day` files the entry under that date instead
+    of its own, still as itself.
     """
     keyed = entry if day is None else entry._replace(date=day)
     fingerprints.setdefault(_candidate_key(keyed, account), []).append(entry)
     if ledger:
         fingerprints.setdefault(_narration_key(keyed, account), []).append(entry)
+        if not _match_text(entry.payee) and not _match_text(entry.narration):
+            fingerprints.setdefault(_blank_key(keyed, account), []).append(entry)
+
+
+def _blank_key(entry: Any, account: str) -> tuple[Any, ...]:
+    """Date and source amounts: where a ledger entry with no payee and no narration is filed.
+
+    Such an entry has no text to disagree with any row's. A mapping that
+    dropped a tied narration booked a Wise statement's transfers blank, and
+    the corrected re-import met them on no text and booked each again (w1/574).
+    """
+    fingerprint = _fingerprint(entry, account)
+    return "blank", fingerprint[0], _amounts_key(fingerprint)
 
 
 def _purchase_day(entry: Any) -> datetime.date | None:
@@ -3919,16 +3936,24 @@ def _possible_twin(
     Payee meets payee. When either side names none, narration meets
     narration: an entry keyed by its payee never met a one-description row
     of the same text, so a bank export of rows beancount-migrate had written
-    as payee + statement text was booked again (w5/602). An entry another
-    row of this import owns by its id is that row's, not this one's twin, and
-    one whose `id()` is in `skip` is no twin either.
+    as payee + statement text was booked again (w5/602). A ledger entry with
+    neither text meets any row on its date and amounts, last (w1/574). An
+    entry another row of this import owns by its id is that row's, not this
+    one's twin, and one whose `id()` is in `skip` is no twin either.
     """
     by_narration = [
         found
         for found in fingerprints.get(_narration_key(entry, account), [])
         if owners.get(id(found), index) == index and (not fingerprint[1] or not _match_text(found.payee))
     ]
-    candidates = [*reversed(fingerprints.get(_candidate_key(entry, account), [])), *reversed(by_narration)]
+    blank = [
+        found for found in fingerprints.get(_blank_key(entry, account), []) if owners.get(id(found), index) == index
+    ]
+    candidates = [
+        *reversed(fingerprints.get(_candidate_key(entry, account), [])),
+        *reversed(by_narration),
+        *reversed(blank),
+    ]
     return next(
         (
             found

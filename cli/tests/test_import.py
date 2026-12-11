@@ -872,13 +872,17 @@ def test_fatal_csv_ambiguity_names_competing_columns(
     assert book.read_bytes() == before
 
 
-def test_nonfatal_csv_ambiguity_still_reports_the_dropped_role(book: Path) -> None:
+def test_a_tied_payee_is_refused_even_when_the_narration_was_read(book: Path) -> None:
+    # Dropping one tied text role and booking the other left rows the other
+    # does not fill with no text at all (w1/574).
     source = book.parent / "bank.csv"
     source.write_text("Date,Payee,Merchant,Description,Amount\n2026-08-02,A,B,Coffee,-5.25\n")
-    result = runner.invoke(app, ["-f", str(book), "import", str(source), "--account", "Assets:Checking"])
-    assert result.exit_code == 0, result.output
+    before = book.read_bytes()
+    result = runner.invoke(app, ["-f", str(book), "import", str(source), "--account", "Assets:Checking", "--apply"])
+    assert result.exit_code == 2, result.output
     assert "payee (Merchant, Payee)" in result.stderr
-    assert "1 ready" in result.stdout
+    assert "--csv date=Date,amount=Amount,payee=Payee,narration=Description" in result.stderr
+    assert book.read_bytes() == before
 
 
 def test_changed_recognizable_csv_header_requests_mapping_instead_of_python(book: Path) -> None:

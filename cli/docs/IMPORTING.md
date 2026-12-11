@@ -305,12 +305,19 @@ refused naming the pair too. A role is
 only filled when exactly one column claims it, so an export carrying both
 `Description` and `Memo` reports the ambiguity — naming the role, the tied
 columns, and a `--csv` line that resolves it — and leaves that
-role unmapped rather than guessing. The line names the column a bank usually
+role unmapped rather than guessing. A tied payee or narration refuses the
+import (exit **2**, nothing written or remembered) even when the other text
+column was read: the rows that column leaves empty would be booked with no
+text at all. The line names the column a bank usually
 means: `Description` before `Memo` or `Details`, `Transaction Date` (or a
 card export's `Trans. Date`, `Trans Date`, `Txn Date`) before `Post Date`.
 `Description`-style headers map to `narration`; `Payee` and
 `Merchant` map to `payee`. N26, which has no `Description` column, maps its
-`Payment Reference` to `narration` and its `Partner Name` to `payee`. Lloyds's
+`Payment Reference` to `narration` and its `Partner Name` to `payee`.
+`Payment Reference` is the narration only when no other column claims it, so
+a Wise statement, which carries both, reads as
+`--csv date=Date,amount=Amount,payee=Merchant,narration=Description,currency=Currency`
+(only card rows fill `Merchant`). Lloyds's
 `Debit Amount` and `Credit Amount` map as the `debit=`/`credit=` pair.
 Starling's `Counter Party` maps to `payee`, and its export has no description
 column, so each row takes the payee alone. To keep the payment's reference as
@@ -904,7 +911,11 @@ skills deduplicate against each other: the ledger itself is the dedup database.
   two different same-day purchases of one amount are both new. When either the
   row or an entry already in the ledger has no payee, the two meet on their
   narrations. So a bank export of rows a migration wrote as payee plus
-  statement text is not booked again. Two different named payees never meet on
+  statement text is not booked again. A ledger entry with neither a payee nor
+  a narration meets any row on its date and source amounts: it has no text to
+  disagree with, so re-importing an export once booked with no text asks for
+  a `--duplicates` choice instead of booking each row again. Two different
+  named payees never meet on
   a shared narration, and neither do two rows of one export. This does not prove
   duplication: two real purchases can have identical details. `--apply` requires
   `--duplicates skip` or `--duplicates include`; choose include to preserve

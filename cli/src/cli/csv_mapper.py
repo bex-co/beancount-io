@@ -518,6 +518,11 @@ _HEADER_SYNONYMS: dict[str, tuple[str, ...]] = {
     "status": ("status", "transaction status"),
 }
 
+# Synonyms that claim their role only when no other column does. N26 writes
+# its free text under `Payment Reference` because it has no `Description`;
+# a Wise statement carries both, and its narration is `Description` (w1/574).
+_FALLBACK_SYNONYMS: dict[str, frozenset[str]] = {"narration": frozenset({"payment reference"})}
+
 # Ordered so the unambiguous ISO form wins before the day/month forms it could
 # never be confused with.
 _DATE_FORMATS = (
@@ -658,7 +663,11 @@ def split_money_columns(headers: Sequence[str] | None) -> str | None:
 def infer_mapping(headers: list[str] | None, direction_columns: Collection[str] = ()) -> InferredMapping | None:
     """Recognized columns and ambiguities, or None for an unrecognized header.
 
-    A role two columns claim is dropped rather than guessed. An incomplete
+    A role two columns claim is dropped rather than guessed, and a tied payee
+    or narration leaves no spec even when the other text role was read: the
+    rows only the dropped column fills would book with no text at all
+    (w1/574). A fallback name (`_FALLBACK_SYNONYMS`) claims nothing beside
+    another claimant. An incomplete
     mapping keeps its ambiguities but has no usable spec. `example` always
     shows a paste-ready line: tied roles filled with the claimant whose name
     `_HEADER_SYNONYMS` lists first, so the ambiguity note can show the
@@ -677,6 +686,9 @@ def infer_mapping(headers: list[str] | None, direction_columns: Collection[str] 
             if (synonym := _claimed_synonym(role, header)) is not None
             and not (role in _TEXT_ROLES and header in direction_columns)
         ]
+        fallback = _FALLBACK_SYNONYMS.get(role, frozenset())
+        if any(synonym not in fallback for _header, synonym in claims):
+            claims = [claim for claim in claims if claim[1] not in fallback]
         matches = [header for header, _synonym in claims]
         if len(matches) == 1:
             columns[role] = matches[0]
@@ -697,7 +709,7 @@ def infer_mapping(headers: list[str] | None, direction_columns: Collection[str] 
         columns.pop("credit", None)
     elif "debit" not in columns or "credit" not in columns:
         return InferredMapping(spec=None, ambiguities=ambiguities, example=example)
-    if "date" not in columns or ("payee" not in columns and "narration" not in columns):
+    if "date" not in columns or not _TEXT_ROLES & columns.keys() or _TEXT_ROLES & first_claimant.keys():
         return InferredMapping(spec=None, ambiguities=ambiguities, example=example)
     order = [role for role in _HEADER_SYNONYMS if role in columns]
     return InferredMapping(

@@ -58,21 +58,23 @@ def test_the_older_n26_export_keeps_its_payment_reference_as_the_narration() -> 
     assert inferred.ambiguities == []
 
 
-@pytest.mark.parametrize(
-    ("header", "role", "meant"),
-    [
-        (["Date", "Payment Reference", "Description", "Amount"], "narration", "Description"),
-        (["Date", "Partner Name", "Payee", "Description", "Amount"], "payee", "Payee"),
-    ],
-)
-def test_beside_a_usual_column_the_n26_name_is_a_tie_resolved_to_the_usual_one(
-    header: list[str], role: str, meant: str
-) -> None:
-    # The dashboard ranks both names with `Description` and `Payee`, so
-    # neither reader picks one of the two columns.
-    inferred = infer_mapping(header)
+def test_beside_payee_the_n26_payee_name_is_a_tie_resolved_to_payee() -> None:
+    # The dashboard ranks `Partner Name` with `Payee`, so neither reader
+    # picks one of the two columns.
+    inferred = infer_mapping(["Date", "Partner Name", "Payee", "Description", "Amount"])
 
     assert inferred is not None
-    assert f"{role}=" not in (inferred.spec or "")
-    assert [ambiguity.split(" ")[0] for ambiguity in inferred.ambiguities] == [role]
-    assert f"{role}={meant}" in inferred.example.split(",")
+    assert inferred.spec is None
+    assert inferred.ambiguities == ["payee (Partner Name, Payee)"]
+    assert "payee=Payee" in inferred.example.split(",")
+
+
+@pytest.mark.parametrize("other", ["Description", "Memo"])
+def test_beside_another_narration_column_payment_reference_claims_nothing(other: str) -> None:
+    # A Wise statement carries `Payment Reference` beside `Description`, and
+    # the tie booked its transfers with no text (w1/574).
+    inferred = infer_mapping(["Date", "Payment Reference", other, "Amount"])
+
+    assert inferred is not None
+    assert inferred.spec == f"date=Date,amount=Amount,narration={other}"
+    assert inferred.ambiguities == []

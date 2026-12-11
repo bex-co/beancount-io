@@ -1,0 +1,4 @@
+"TransferWise ID",Date,Amount,Currency,Description,"Payment Reference","Running Balance","Exchange From","Exchange To","Exchange Rate","Payer Name","Payee Name","Payee Account Number",Merchant,"Card Last Four Digits","Card Holder Full Name",Attachment,Note,"Total fees"
+CARD-0001,15-01-2026,-12.50,EUR,"Card transaction of 12.50 EUR issued by Example Cafe",,987.50,,,,,,,"Example Cafe",0000,"Example Holder",,,0.00
+TRANSFER-0002,20-01-2026,-500.00,EUR,"Sent money to Example Landlord","Rent January",487.50,,,,,"Example Landlord",DE00000000000000000000,,,,,,0.00
+TRANSFER-0003,25-01-2026,2000.00,EUR,"Received money from Example Employer GmbH with reference SALARY",SALARY,2487.50,,,,"Example Employer GmbH",,,,,,,,0.00
