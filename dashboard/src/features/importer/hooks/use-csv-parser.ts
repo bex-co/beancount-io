@@ -315,6 +315,17 @@ function fileLevelFailure(
 }
 
 /**
+ * A text cell without the spreadsheet's text guard: one leading `'`, which
+ * keeps a spreadsheet from reading the cell as a number or formula. NatWest
+ * and RBS start every text cell with it (`'EXAMPLE ENERGY`); kept, it opened
+ * every description and payee. An apostrophe anywhere else (`McDonald's`)
+ * stays, and so does the second of two (`''Twas`), as `bea import` reads a
+ * payee, payer or narration cell (w1/577, w1/579).
+ */
+const withoutTextGuard = (cell: string) =>
+  cell.startsWith("'") ? cell.slice(1).trim() : cell;
+
+/**
  * Read a data record into import fields.
  *
  * With a header, values are taken by the column name the file declared, so a
@@ -322,7 +333,7 @@ function fileLevelFailure(
  * of silently swapping in the description. A row that moves money in takes
  * its payee from the `payer` column when the header names one (DKB's
  * `Zahlungspflichtige*r`, w1/568). Headerless files keep the documented
- * canonical order.
+ * canonical order. Payee and description are read `withoutTextGuard`.
  */
 function readRecordFields(
   columns: string[],
@@ -331,7 +342,12 @@ function readRecordFields(
 ): { date: string; payee: string; description: string; amountInput: string } {
   if (!fields) {
     const [date = "", payee = "", description = "", amountInput = ""] = columns;
-    return { date, payee, description, amountInput };
+    return {
+      date,
+      payee: withoutTextGuard(payee),
+      description: withoutTextGuard(description),
+      amountInput,
+    };
   }
 
   const valueOf = (field: ImportColumnField) =>
@@ -340,11 +356,12 @@ function readRecordFields(
 
   return {
     date: valueOf("date"),
-    payee:
+    payee: withoutTextGuard(
       payer !== null && isIncomingAmount(amountInput)
         ? (columns[payer] ?? "")
         : valueOf("payee"),
-    description: valueOf("description"),
+    ),
+    description: withoutTextGuard(valueOf("description")),
     amountInput,
   };
 }

@@ -16,6 +16,9 @@ import dkb from "./fixtures/dkb.csv?raw";
 // Synthetic rows in Wise's statement layout, read by `bea import`'s tests too
 // (`cli/tests/fixtures/wise.csv`).
 import wise from "./fixtures/wise.csv?raw";
+// Synthetic rows under NatWest's statement header, read by `bea import`'s
+// tests too (`cli/tests/fixtures/natwest.csv`).
+import natwest from "./fixtures/natwest.csv?raw";
 
 /**
  * A bank export imports as downloaded: its own column names, no Payee column
@@ -709,5 +712,89 @@ describe("DKB's counterparty columns (w1/568)", () => {
     ]);
     expect(parsed.errorCount).toBe(0);
     expect(parsed.rows[0]).toMatchObject({ payee: "", payeeOptional: true });
+  });
+});
+
+/**
+ * NatWest, RBS and Ulster Bank head their money `Value` and start every text
+ * cell with `'`, the guard that keeps a spreadsheet from reading it as a
+ * number or formula. Smart Import refused the export for having no Amount
+ * column, and once the amount was mapped every description kept the guard.
+ * `Value` now fills the amount only when no other column does, and a text
+ * cell is read without one leading `'`, as `bea import` reads them (w1/577,
+ * w1/579).
+ */
+describe("NatWest statements as downloaded (w1/579)", () => {
+  it("previews the export: Value as the amount, text without the guard", () => {
+    const parsed = parse(natwest);
+    expect(parsed.fileFailure).toBeUndefined();
+    expect(parsed.errorCount).toBe(0);
+    expect(read(parsed)).toEqual([
+      {
+        date: "2026-01-15",
+        payee: "",
+        description: "4271 14JAN26 , EXAMPLE STORES 0001 , LONDON GB",
+        amountInput: "-12.50",
+      },
+      {
+        date: "2026-01-16",
+        payee: "",
+        description: "EXAMPLE EMPLOYER LTD , SALARY",
+        amountInput: "1500.00",
+      },
+      {
+        date: "2026-01-20",
+        payee: "",
+        description: "EXAMPLE ENERGY",
+        amountInput: "-45.00",
+      },
+      {
+        date: "2026-01-21",
+        payee: "",
+        description: "4271 20JAN26 , MCDONALD'S 0002 , LONDON GB",
+        amountInput: "-6.20",
+      },
+    ]);
+    // `15/01/2026` proves the day comes first.
+    expect(parsed.assumedDateOrder).toBeUndefined();
+  });
+
+  it.each([
+    ["Amount,Value", "-4.50,-9.00"],
+    ["Value,Amount", "-9.00,-4.50"],
+  ])("maps Amount, not Value, from %s", (amounts, cells) => {
+    const header = `Date,Description,${amounts}`;
+    const { supported, fields } = detectHeaderRow(header.split(","));
+    expect(supported).toBe(true);
+    expect(fields.filter((field) => field === "amount")).toHaveLength(1);
+    const parsed = parseLines([header, `2026-01-05,Lunch,${cells}`]);
+    expect(parsed.fileFailure).toBeUndefined();
+    expect(parsed.rows[0].amountInput).toBe("-4.50");
+  });
+
+  it("keeps an apostrophe that is no leading guard, in payee, payer and description", () => {
+    const parsed = parseLines([
+      "Buchungstag;Zahlungspflichtige*r;Zahlungsempfänger*in;Verwendungszweck;Betrag",
+      "15.01.26;;'Example Diner;McDonald's;-6,20",
+      "16.01.26;'Example Employer;Example Holder;'Salary;1.500,00",
+      "17.01.26;;O'Brien Hardware;''Twas Cafe;-9,00",
+    ]);
+    expect(parsed.errorCount).toBe(0);
+    expect(
+      parsed.rows.map(({ payee, description }) => ({ payee, description })),
+    ).toEqual([
+      { payee: "Example Diner", description: "McDonald's" },
+      { payee: "Example Employer", description: "Salary" },
+      { payee: "O'Brien Hardware", description: "'Twas Cafe" },
+    ]);
+  });
+
+  it("reads a headerless file's payee and description without the guard", () => {
+    const parsed = parseLines(["2026-01-20,'Example Energy,'Gas bill,-45.00"]);
+    expect(parsed.errorCount).toBe(0);
+    expect(parsed.rows[0]).toMatchObject({
+      payee: "Example Energy",
+      description: "Gas bill",
+    });
   });
 });

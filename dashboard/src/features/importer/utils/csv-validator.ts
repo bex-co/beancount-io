@@ -858,10 +858,10 @@ const aliases = (field: ImportColumnField, rank: number, names: string[]) =>
  * use, in all 15 languages, and the names common banks in those languages
  * export (w5/1561); the CLI reads English names only. When two columns could
  * fill one field the lower rank wins, so a card export's `Transaction Date`
- * or `Trans. Date` beats its `Post Date`, `Description` beats `Memo` and
- * `Verwendungszweck` beats `Buchungstext`; two of the same rank stay
- * ambiguous. Balance columns (`Saldo`, `残高`) are named nowhere here, so
- * they are ignored like `Balance`.
+ * or `Trans. Date` beats its `Post Date`, `Description` beats `Memo`,
+ * `Verwendungszweck` beats `Buchungstext` and `Amount` beats `Value`; two of
+ * the same rank stay ambiguous. Balance columns (`Saldo`, `残高`) are named
+ * nowhere here, so they are ignored like `Balance`.
  */
 const HEADER_ALIASES = new Map<string, HeaderAlias>([
   ...aliases("date", 0, [
@@ -1000,6 +1000,11 @@ const HEADER_ALIASES = new Map<string, HeaderAlias>([
     "сума операції",
     "مبلغ",
   ]),
+  // NatWest, RBS and Ulster Bank head their money `Value`. It fills the
+  // amount only when no other column does, so `Amount` beside `Value` is
+  // still the amount, as `bea import` reads it (`_FALLBACK_SYNONYMS`,
+  // w1/577, w1/579).
+  ...aliases("amount", 1, ["value"]),
 ]);
 
 /**
