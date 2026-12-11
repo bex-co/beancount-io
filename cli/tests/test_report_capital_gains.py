@@ -183,6 +183,25 @@ def test_invalid_bounds_are_refused(tmp_path: Path) -> None:
     assert payload["error"]["message"] == "Invalid --to-date '2026-02-30'. Use YYYY-MM-DD."
 
 
+def test_non_iso_bounds_are_refused(tmp_path: Path) -> None:
+    """`--from-date`/`--to-date` read only YYYY-MM-DD, as every other date flag does.
+
+    `date.fromisoformat` also reads ISO basic (`20260101`) and week dates
+    (`2026-W01-1` is 2025-12-29), so without the shape check a typo silently
+    scoped the report to another day — while `list` refused the same flag.
+    """
+    ledger = _write(tmp_path, FIFO)
+    code, payload = _engine_raw(ledger, "--from-date", "20260101")
+    assert code == 2
+    assert payload["error"]["message"] == "Invalid --from-date '20260101'. Use YYYY-MM-DD."
+    code, payload = _engine_raw(ledger, "--from-date", "2026-W01-1")
+    assert code == 2
+    assert payload["error"]["message"] == "Invalid --from-date '2026-W01-1'. Use YYYY-MM-DD."
+    code, payload = _engine_raw(ledger, "--to-date", "2026-W01-1")
+    assert code == 2
+    assert payload["error"]["message"] == "Invalid --to-date '2026-W01-1'. Use YYYY-MM-DD."
+
+
 def test_conversion_is_refused(tmp_path: Path) -> None:
     code, payload = _engine_raw(_write(tmp_path, FIFO), "--conversion", "USD")
     assert code == 2

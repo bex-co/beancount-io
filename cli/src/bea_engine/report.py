@@ -21,7 +21,12 @@ from pathlib import Path
 from typing import Any
 
 from bea_engine import protocol
-from bea_engine.ledger.text import checked_operating_currencies, fold_account, regex_reads_otherwise
+from bea_engine.ledger.text import (
+    checked_operating_currencies,
+    fold_account,
+    parse_iso_date,
+    regex_reads_otherwise,
+)
 from bea_engine.query import (
     _UNWRITTEN_DIGITS,
     _before_residue,
@@ -1574,16 +1579,22 @@ def _register_root(pattern: str, active: list[str], matched: list[str]) -> str |
 
 
 def _date_bounds(from_date: str | None, to_date: str | None) -> tuple[date | None, date | None]:
-    """Inclusive sale-date bounds for capital-gains; malformed input is refused."""
+    """Inclusive window bounds for every report; malformed input is refused.
+
+    Only YYYY-MM-DD, as every other date flag reads it: `date.fromisoformat`
+    also reads ISO basic (`20260101`) and week dates (`2026-W01-1` is
+    2025-12-29), so a typo would silently scope the report to another day.
+    The shared rule lives in `bea_engine.ledger.text.parse_iso_date`.
+    """
     start = end = None
     if from_date is not None:
         try:
-            start = date.fromisoformat(from_date)
+            start = parse_iso_date(from_date)
         except ValueError as exc:
             raise protocol.UsageError(f"Invalid --from-date {from_date!r}. Use YYYY-MM-DD.") from exc
     if to_date is not None:
         try:
-            end = date.fromisoformat(to_date)
+            end = parse_iso_date(to_date)
         except ValueError as exc:
             raise protocol.UsageError(f"Invalid --to-date {to_date!r}. Use YYYY-MM-DD.") from exc
     if start is not None and end is not None and start > end:
