@@ -366,7 +366,9 @@ const REGEX_SYNTAX = /[.*+?^${}()|[\]\\]/;
 /**
  * The account filter. A plain account name (letters, digits, `-` and `:`, as
  * Beancount allows) matches that account, its children, or a whole run of
- * components anywhere ("Food" → `Expenses:Food`), case-insensitively. Fava's
+ * components anywhere ("Food" → `Expenses:Food`), case-insensitively; a colon
+ * at either end stands for the boundary there (`Assets:Bank:` → its
+ * sub-accounts). Fava's
  * unanchored search made `Assets:Cash` also return `Assets:CashApp`, and
  * `Assets:Cas` match at all, under a picker that names one account (w21/113;
  * the CLI's w5/292). A value with regex syntax keeps Fava's search, so a
@@ -420,6 +422,12 @@ function refuseAccountPattern(value: string): UncompilableSearch {
  * and the account compared as a search is (`foldForSearch`): "Akaryakit" and
  * "izmir" select `Expenses:Akaryakıt` and `Assets:Banka:İzmir`, as the
  * filter's `account:` key does (w31-routine/279).
+ *
+ * A colon at either end of the run is the component boundary on that side, so
+ * `Assets:Bank:` selects `Assets:Bank`'s sub-accounts and `:Checking` a
+ * `Checking` that is not a root, as Fava's search and `bea report` read them.
+ * Wrapped again, the run asked for an empty component next to it, which no
+ * account has, and answered every read with nothing (w31-routine/481).
  */
 function makeComponentRunMatcher(run: string): FilterValueMatcher {
   if (run.length > MAX_PATTERN_LENGTH) {
@@ -427,10 +435,10 @@ function makeComponentRunMatcher(run: string): FilterValueMatcher {
       `Account filter exceeds ${MAX_PATTERN_LENGTH} characters`,
     );
   }
-  const regex = new RegExp(
-    `(^|:)${escapeRegExp(foldForSearch(run))}(:|$)`,
-    "i",
-  );
+  const folded = foldForSearch(run);
+  const before = folded.startsWith(":") ? "" : "(^|:)";
+  const after = folded.endsWith(":") ? "" : "(:|$)";
+  const regex = new RegExp(`${before}${escapeRegExp(folded)}${after}`, "i");
   return (value): boolean =>
     regex.test(foldForSearch(stringifyFilterValue(value)));
 }

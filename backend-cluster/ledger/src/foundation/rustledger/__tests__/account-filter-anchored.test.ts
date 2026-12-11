@@ -18,7 +18,11 @@ const txn = (date: string, account: string) =>
     meta: {},
     postings: [
       { account, units: { number: "1", currency: "USD" }, meta: {} },
-      { account: "Equity:Opening", units: { number: "-1", currency: "USD" }, meta: {} },
+      {
+        account: "Equity:Opening",
+        units: { number: "-1", currency: "USD" },
+        meta: {},
+      },
     ],
   }) as unknown as DirectiveJson;
 
@@ -87,5 +91,78 @@ describe("the journal's account filter", () => {
 
   it("reads a full-width plain name as its ordinary form", () => {
     expect(dates("Ｆｏｏｄ")).toEqual(["2026-01-04"]);
+  });
+});
+
+/**
+ * w31-routine/481: a plain name that starts or ends with `:` was wrapped as a
+ * whole run of components too, which asked for an empty component next to the
+ * colon, so `Assets:Bank:` matched nothing and every read answered empty. A
+ * colon at either end is the component boundary on that side, as Fava's
+ * search and `bea report -a` read `Assets:Bank:`; the other side stays whole.
+ */
+describe("an account filter with a colon at either end", () => {
+  const books = [
+    txn("2026-02-01", "Assets:Bank:Checking"),
+    txn("2026-02-02", "Assets:Bank:Savings"),
+    txn("2026-02-03", "Assets:Bank"),
+    txn("2026-02-04", "Assets:Bank:CheckingOld"),
+    txn("2026-02-05", "Assets:FooBank:Main"),
+    txn("2026-02-06", "Assets:Cash"),
+    txn("2026-02-07", "Assets:CashApp"),
+    txn("2026-02-08", "Assets:Cash:Wallet"),
+  ];
+  const selected = (account: string) =>
+    filterDirectives(books, { account }).map((entry) => entry.date);
+
+  it("selects a parent's sub-accounts for a trailing colon", () => {
+    expect(selected("Assets:Bank:")).toEqual([
+      "2026-02-01",
+      "2026-02-02",
+      "2026-02-04",
+    ]);
+    expect(selected("assets:bank:")).toEqual(selected("Assets:Bank:"));
+    expect(selected("Assets:Cash:")).toEqual(["2026-02-08"]);
+  });
+
+  it("keeps the start of a trailing-colon run whole", () => {
+    expect(selected("Bank:")).toEqual([
+      "2026-02-01",
+      "2026-02-02",
+      "2026-02-04",
+    ]);
+    expect(selected("Cash:")).toEqual(["2026-02-08"]);
+  });
+
+  it("selects a component that is not a root for a leading colon", () => {
+    expect(selected(":Checking")).toEqual(["2026-02-01"]);
+    expect(selected(":Bank")).toEqual([
+      "2026-02-01",
+      "2026-02-02",
+      "2026-02-03",
+      "2026-02-04",
+    ]);
+    expect(selected(":Assets")).toEqual([]);
+  });
+
+  it("selects a component with children for a colon at both ends", () => {
+    expect(selected(":Bank:")).toEqual([
+      "2026-02-01",
+      "2026-02-02",
+      "2026-02-04",
+    ]);
+    expect(selected(":Wallet:")).toEqual([]);
+  });
+
+  it("leaves whole names as they were", () => {
+    expect(selected("Assets:Bank")).toEqual([
+      "2026-02-01",
+      "2026-02-02",
+      "2026-02-03",
+      "2026-02-04",
+    ]);
+    expect(selected("Assets:Cash")).toEqual(["2026-02-06", "2026-02-08"]);
+    expect(selected("Bank:Checking")).toEqual(["2026-02-01"]);
+    expect(selected("Bank:Check")).toEqual([]);
   });
 });
