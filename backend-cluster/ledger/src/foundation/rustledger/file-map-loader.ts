@@ -105,8 +105,6 @@ const NOTHING_AFTER_RE = /^[ \t\r]*(?:;|$)/u;
 const RECOVERED_INCLUDE_RE = /^include[^\S\r\n]+"([^"]*)"/u;
 /** A line that starts a dated directive. */
 const DATED_LINE_RE = new RegExp(String.raw`^${SOURCE_DATE}\b`, "u");
-/** Safety bound on transitive include-resolution passes. */
-const MAX_INCLUDE_PASSES = 100;
 
 /** The line of `content` that starts at `start`, without its line break. */
 function lineAt(content: string, start: number): string {
@@ -704,6 +702,14 @@ class RepoFileReader {
  * `from` (default: every file in the map), then of each file it fetched, so a
  * caller whose other files were walked already names only the ones that
  * changed.
+ *
+ * Like stock, an include chain has no depth limit: each pass reads one more
+ * level, so a chain of non-`.bean` files 102 deep takes 102 passes, where a
+ * bound on passes left the 101st file unread and the engine reported it
+ * missing (w31-routine/461). The walk still ends: a pass fetches only paths
+ * the map lacks, every fetch adds its path or throws, and
+ * {@link MAX_LEDGER_FILE_MAP_FILES} refuses the map's growth past its cap, so
+ * depth changes how many reads run in sequence, never how many run in all.
  */
 async function fetchReachedIncludes(
   reader: RepoFileReader,
@@ -718,7 +724,7 @@ async function fetchReachedIncludes(
   const fetchable = (path: string): boolean =>
     !Object.hasOwn(files, path) && !excluded.has(path);
   let scan = [...(options.from ?? Object.keys(files))];
-  for (let pass = 0; pass < MAX_INCLUDE_PASSES; pass += 1) {
+  while (scan.length > 0) {
     const missing = new Set<string>();
     let declaredMissingBytes = 0;
     const addMissing = (path: string): void => {
@@ -776,7 +782,6 @@ async function fetchReachedIncludes(
         }
       }
     }
-    if (missing.size === 0) break;
     scan = [...missing];
     await reader.fetchAll(scan);
   }

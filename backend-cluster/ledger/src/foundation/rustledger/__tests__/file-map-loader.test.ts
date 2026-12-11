@@ -4,6 +4,7 @@ import {
   extractIncludeDeclarations,
   extractIncludeTargets,
   fetchBeanFileMap,
+  fetchProjectedIncludes,
   GITEA_FILE_FETCH_CONCURRENCY,
   globToRegExp,
   isUrlIncludeTarget,
@@ -386,6 +387,39 @@ describe("loadLedgerFileMap", () => {
       "b.txt",
       "main.bean",
     ]);
+  });
+
+  it("follows a chain of non-.bean includes to any depth, as stock does (w31-routine/461)", async () => {
+    // Each file is a level deeper than the last; a bound of 100 passes left
+    // f100.txt unread, so the engine reported it missing.
+    const depth = 105;
+    const contents: Record<string, string> = {
+      "main.bean": 'include "c/f0.txt"\n',
+    };
+    for (let n = 0; n < depth; n += 1) {
+      contents[`c/f${n}.txt`] =
+        n + 1 < depth ? `include "f${n + 1}.txt"\n` : "; last\n";
+    }
+    const { client } = mockClient(
+      Object.keys(contents).map((path) => ({ path, type: "blob" })),
+      contents,
+    );
+
+    const loaded = await loadLedgerFileMap(client, "alice", "book");
+    expect(Object.keys(loaded.files)).toHaveLength(depth + 1);
+    expect(loaded.sourceFiles).toHaveLength(depth + 1);
+
+    // The write preview walks the same way from the file a write changes.
+    const head = await fetchBeanFileMap(client, "alice", "book");
+    const projected = await fetchProjectedIncludes(client, "alice", "book", {
+      files: { "main.bean": contents["main.bean"] },
+      repoPaths: head.repoPaths,
+      ref: head.ref,
+      written: new Set(["main.bean"]),
+      deleted: new Set(),
+    });
+    expect(Object.keys(projected)).toHaveLength(depth + 1);
+    expect(projected[`c/f${depth - 1}.txt`]).toBe("; last\n");
   });
 
   it("expands a glob include (accounts/*.txt) to all matching repo blobs (#7)", async () => {
