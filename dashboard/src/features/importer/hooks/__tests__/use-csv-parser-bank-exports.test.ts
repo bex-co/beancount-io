@@ -171,6 +171,9 @@ describe("extra and trailing columns (w5/1446)", () => {
   it.each([
     ["Currency", "EUR", "currency"],
     ["Debit", "12.50", "amount"],
+    // Lloyds's money out and in, which `bea import` reads as a pair (w1/572).
+    ["Debit Amount", "12.50", "amount"],
+    ["Credit Amount", "12.50", "amount"],
   ] as const)("refuses an extra %s column, naming it", (column, cell, role) => {
     const parsed = parse([
       `${HEADER},${column}`,

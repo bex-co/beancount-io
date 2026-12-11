@@ -135,18 +135,23 @@ describe("bank column names (w0/m11)", () => {
     ]);
   });
 
-  it.each(["Payee", "Merchant", "Merchant Name", "Name", "Counterparty"])(
-    "reads a payee column headed %s",
-    (header) => {
-      const parsed = parseLines([
-        `Date,${header},Description,Amount`,
-        "2026-08-25,qa Shop,Lunch,-12.50",
-      ]);
-      expect(parsed.validCount).toBe(1);
-      expect(parsed.rows[0].payee).toBe("qa Shop");
-      expect(parsed.rows[0].payeeOptional).toBeUndefined();
-    },
-  );
+  it.each([
+    "Payee",
+    "Merchant",
+    "Merchant Name",
+    "Name",
+    "Counterparty",
+    // Starling's (w1/572).
+    "Counter Party",
+  ])("reads a payee column headed %s", (header) => {
+    const parsed = parseLines([
+      `Date,${header},Description,Amount`,
+      "2026-08-25,qa Shop,Lunch,-12.50",
+    ]);
+    expect(parsed.validCount).toBe(1);
+    expect(parsed.rows[0].payee).toBe("qa Shop");
+    expect(parsed.rows[0].payeeOptional).toBeUndefined();
+  });
 
   it.each([
     ["Posting Date,Date", "2026-08-03,2026-08-02"],

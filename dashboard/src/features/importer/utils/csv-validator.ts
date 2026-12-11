@@ -911,6 +911,8 @@ const HEADER_ALIASES = new Map<string, HeaderAlias>([
     "merchant name",
     "name",
     "counterparty",
+    // Starling's payee, as `bea import` reads it (w1/572).
+    "counter party",
     // N26's payee (`Payee` before 2023).
     "partner name",
     "empfänger",
@@ -1144,11 +1146,14 @@ const AMOUNT_HEADERS = new Set(
     "withdrawals",
     "money out",
     "paid out",
+    // Lloyds's money out and in (w1/572).
+    "debit amount",
     "credit",
     "deposit",
     "deposits",
     "money in",
     "paid in",
+    "credit amount",
     "soll",
     "haben",
     "cargo",
