@@ -4,6 +4,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { isJsonContentType } from "@modelcontextprotocol/sdk/shared/mediaType.js";
 import {
+  CancelledNotificationSchema,
   ErrorCode,
   JSONRPCMessageSchema,
 } from "@modelcontextprotocol/sdk/types.js";
@@ -205,6 +206,18 @@ async function handleMcpRequest(
     sessionIdGenerator: undefined,
   });
   const server = buildMcpServer(toolCtx);
+  // Cancellation is accepted and ignored (w31-routine/473). This endpoint never
+  // stops a call it has started: handlers take no signal, and aborting a write
+  // after it commits would make a retry write it twice (w23-routine/m34). The
+  // SDK's default handler aborts the named request anyway, and a request it
+  // aborted runs to completion and has its result dropped. Only a cancellation
+  // batched with its request reaches the server running it, and there the
+  // dropped result left the transport waiting on a response that never came:
+  // the stream sent keep-alives until the client hung up, so the `finally`
+  // below never closed the server, and a cancelled write committed unreported.
+  // The spec lets a receiver ignore a cancellation for a request that cannot
+  // be cancelled, and tells the sender to ignore a late response.
+  server.server.setNotificationHandler(CancelledNotificationSchema, () => {});
 
   try {
     await server.connect(transport);

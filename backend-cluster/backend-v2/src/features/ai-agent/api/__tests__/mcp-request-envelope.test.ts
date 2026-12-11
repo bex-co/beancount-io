@@ -31,12 +31,32 @@ let socket: http.Server;
 let url: string;
 const ping = jest.fn().mockResolvedValue({});
 const initialized = jest.fn();
+/** What the one write tool committed, in order: its side effect. */
+const committed: string[] = [];
+/** Settles when the server a request was given is closed, one per request. */
+const closed: Promise<void>[] = [];
+/** Lets a cancellation reach the server while a tool is still running. */
+const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
 const factory = jest.fn(() => {
   const server = new McpServer({ name: "socket-envelope-test", version: "1" });
   server.server.setRequestHandler(PingRequestSchema, ping);
   server.server.setNotificationHandler(
     InitializedNotificationSchema,
     initialized,
+  );
+  server.registerTool("recordEntry", { description: "a write" }, async () => {
+    await settle();
+    const commit = `commit-${committed.push("entry")}`;
+    return { content: [{ type: "text", text: commit }] };
+  });
+  server.registerTool("listEntries", { description: "a read" }, async () => {
+    await settle();
+    return { content: [{ type: "text", text: `${committed.length} entries` }] };
+  });
+  closed.push(
+    new Promise((resolve) => {
+      server.server.onclose = resolve;
+    }),
   );
   return server;
 });
@@ -57,6 +77,8 @@ afterAll(async () => {
 });
 beforeEach(() => {
   jest.clearAllMocks();
+  committed.length = 0;
+  closed.length = 0;
   resolveIdentityMock.mockResolvedValue({
     userId: "usr_1",
     method: "apikey",
@@ -250,6 +272,97 @@ it("batches dispatch both pings", async () => {
   ]);
   expect(ping).toHaveBeenCalledTimes(2);
 });
+
+// w31-routine/473: the SDK aborted a request that a `notifications/cancelled`
+// in the same batch named, then dropped its result although the handler ran to
+// completion, so a cancelled write committed and nobody heard. The transport
+// ends a POST's stream only once every request in it is answered, so the
+// stream sent keep-alives until the client hung up and the server was never
+// closed. This endpoint never stops a call it has started, so it ignores the
+// cancellation: every request is answered, a write with its commit, and the
+// stream ends.
+describe("a batch that cancels one of its own requests", () => {
+  const call = (id: number, name: string) => ({
+    jsonrpc: "2.0",
+    id,
+    method: "tools/call",
+    params: { name, arguments: {} },
+  });
+  const pingRequest = (id: number) => ({ jsonrpc: "2.0", id, method: "ping" });
+  const cancel = (requestId: number) => ({
+    jsonrpc: "2.0",
+    method: "notifications/cancelled",
+    params: { requestId, reason: "stopped by the user" },
+  });
+  const toolText = (id: number, text: string) => ({
+    jsonrpc: "2.0",
+    id,
+    result: { content: [{ type: "text", text }] },
+  });
+  const pong = (id: number) => ({ jsonrpc: "2.0", id, result: {} });
+
+  /** Rejects with `what` unless `promise` settles inside `ms`. */
+  function within<T>(promise: Promise<T>, ms: number, what: string) {
+    let timer: NodeJS.Timeout | undefined;
+    return Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(what)), ms);
+      }),
+    ]).finally(() => clearTimeout(timer));
+  }
+
+  it.each([
+    [
+      "its own write, which commits and reports the commit",
+      [call(1, "recordEntry"), cancel(1)],
+      [toolText(1, "commit-1")],
+      ["entry"],
+    ],
+    [
+      "its own read",
+      [call(2, "listEntries"), cancel(2)],
+      [toolText(2, "0 entries")],
+      [],
+    ],
+    [
+      "one of two pings",
+      [pingRequest(3), pingRequest(4), cancel(3)],
+      [pong(3), pong(4)],
+      [],
+    ],
+    [
+      "an id it does not carry (control)",
+      [pingRequest(5), cancel(999999)],
+      [pong(5)],
+      [],
+    ],
+  ])(
+    "answers every request and ends when it cancels %s",
+    async (_case, batch, replies, writes) => {
+      // `post` aborts after 3 s, so a stream that never ends fails here.
+      const res = await post(JSON.stringify(batch));
+
+      expect(res.status).toBe(200);
+      expect(
+        (messages(res.text) as { id: number }[]).sort((a, b) => a.id - b.id),
+      ).toEqual(replies);
+      expect(committed).toEqual(writes);
+      expect(factory).toHaveBeenCalledTimes(1);
+      await within(closed[0], 2000, "the request's McpServer was not closed");
+    },
+    15_000,
+  );
+
+  it("a lone cancellation is accepted with no body", async () => {
+    const res = await post(JSON.stringify(cancel(1)));
+
+    expect(res.status).toBe(202);
+    expect(res.text).toBe("");
+    await within(closed[0], 2000, "the request's McpServer was not closed");
+  });
+});
+
 it("empty body is still ParseError", async () => {
   const res = await post("");
   expect(res.status).toBe(400);

@@ -320,6 +320,14 @@ subscription channel. Authenticated non-POST requests (`GET`, `DELETE`,
 This is compatible with the optional GET stream in the
 [Streamable HTTP specification](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports).
 
+`notifications/cancelled` is accepted and ignored, whether it arrives alone or
+in a batch with the request it names. A call runs to completion once the server
+has it, and its POST still gets its result, so a write the client cancels still
+commits, and so does one the client disconnects from. When the reply was lost,
+resend an entry write with the same `requestId`
+([retry-safe entry writes](#retry-safe-entry-writes-requestid)) to get its first
+result, or read the latest commit from `checkLedger`.
+
 ## Tools
 
 Call `tools/list` for the deployed input and output schemas. Arguments below are
