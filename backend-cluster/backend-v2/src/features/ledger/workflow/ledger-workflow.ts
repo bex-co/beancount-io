@@ -5,6 +5,7 @@ import {
   assertNoPortableTwin,
   assertNoPrefixAmong,
   assertNoTwinsAmong,
+  assertNotBlockedByDeleted,
   listingOf,
 } from "@/features/ledger/utils/portable-twin";
 import { enhanceLegacyJournal } from "@/features/ledger/utils/legacy-journal";
@@ -1647,6 +1648,17 @@ export class LedgerWorkflow implements ILedgerWorkflow {
     // Nor be one a kept file's on macOS and Windows (w23-routine/068). The file
     // renamed is gone, so changing only its own letter case is not a twin.
     await assertNoPortableTwin(input.newPath, listingOf(keptFiles));
+    // But the commit is checked against the tree that still holds it, so it
+    // blocks a path beneath itself, and a folder only it holds blocks a file
+    // there (w31-routine/459).
+    const outside = input.newPath.startsWith(`${input.oldPath}/`)
+      ? input.oldPath
+      : input.newPath;
+    assertNotBlockedByDeleted(
+      input.newPath,
+      [input.oldPath],
+      `Git checks ${input.newPath} against the tree the rename starts from, where ${input.oldPath} still stands. Rename in two calls: first to an interim path outside ${outside}, then from there to ${input.newPath}.`,
+    );
     // An include names a file relative to the file that declares it, so it
     // is matched on what it resolves to, not on its text (w23-routine/029).
     const namesOldPath = (

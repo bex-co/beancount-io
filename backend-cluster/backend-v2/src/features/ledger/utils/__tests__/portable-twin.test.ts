@@ -3,6 +3,7 @@ import {
   assertNoPortableTwin,
   assertNoPrefixAmong,
   assertNoTwinsAmong,
+  assertNotBlockedByDeleted,
   listingOf,
   portablePathKey,
 } from "../portable-twin";
@@ -160,6 +161,26 @@ describe("file versus folder (w23-routine/204)", () => {
   it("allows a file beside the folder and a file in it", async () => {
     await expect(rejects("txns/2027.bean")).resolves.toBeUndefined();
     await expect(rejects("other.bean")).resolves.toBeUndefined();
+  });
+});
+
+describe("assertNotBlockedByDeleted (w31-routine/459)", () => {
+  const check = (path: string, deleted: string[]) => () =>
+    assertNotBlockedByDeleted(path, deleted, "hint");
+
+  it("refuses a path beneath a deleted file and a file at its folder", () => {
+    expect(check("acc/x.bean", ["acc"])).toThrow(
+      "acc/x.bean cannot be created: acc is a file, not a folder",
+    );
+    expect(check("d2", ["d2/sub/only.bean"])).toThrow(
+      "d2 cannot be created: it is an existing folder",
+    );
+  });
+
+  it("allows a name that only shares a prefix of letters, or another case", () => {
+    expect(check("acc.d/x.bean", ["acc"])).not.toThrow();
+    expect(check("ACC/x.bean", ["acc"])).not.toThrow();
+    expect(check("d2.bean", ["d2/only.bean"])).not.toThrow();
   });
 });
 

@@ -3,6 +3,7 @@ import {
   assertNoPortableTwin,
   assertNoPrefixAmong,
   assertNoTwinsAmong,
+  assertNotBlockedByDeleted,
 } from "@/features/ledger/utils/portable-twin";
 import { parseLedgerId } from "@/shared/str";
 import { assertCommitRef } from "@/shared/commit-ref";
@@ -399,7 +400,8 @@ export class LedgerRepoService
   /**
    * A path a caller creates must not be an existing one's on macOS and
    * Windows, nor two new ones each other's (w21/770). One the batch deletes is
-   * free. Generated files are named by the ledger's own options, not typed.
+   * free as a name, not as a file or folder. Generated files are named by the
+   * ledger's own options, not typed.
    */
   private async assertNewPathsPortable(
     params: FileChangesParams,
@@ -445,8 +447,16 @@ export class LedgerRepoService
       return listing;
     };
     for (const path of creates) {
-      // A file the batch deletes no longer blocks a folder of that name.
+      // A file the batch deletes is no twin, but the host checks the commit
+      // against the tree that still holds it: it blocks a path beneath it, as
+      // its folder blocks a file there (w31-routine/459). The in-product
+      // agent's `editLedgerFiles` is the one caller that mixes the two.
       await assertNoPortableTwin(path, list);
+      assertNotBlockedByDeleted(
+        path,
+        deleted,
+        "Git checks each new path against the tree the commit starts from, where a file this batch deletes still stands. Delete it in one call, then create the new path in the next.",
+      );
     }
   }
 

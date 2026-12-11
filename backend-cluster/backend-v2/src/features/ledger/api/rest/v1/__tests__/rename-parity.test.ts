@@ -145,6 +145,30 @@ async function fixture(
     return null;
   };
   const change = jest.fn(async (_owner, _name, options) => {
+    // Gitea checks every path a batch creates against the tree the commit
+    // starts from, where a file the same batch deletes still stands, and
+    // answers 422 (w31-routine/459).
+    const isFolder = (path: string) =>
+      [...files.keys()].some((candidate) => candidate.startsWith(`${path}/`));
+    for (const op of options.files) {
+      if (op.operation !== "create") continue;
+      const segments = (op.path as string).split("/");
+      for (let depth = 1; depth < segments.length; depth += 1) {
+        const parent = segments.slice(0, depth).join("/");
+        if (files.has(parent)) {
+          throw new FavaApiError(
+            `a file exists where you’re trying to create a subdirectory [path: ${parent}]`,
+            422,
+          );
+        }
+      }
+      if (isFolder(op.path)) {
+        throw new FavaApiError(
+          `a directory exists where you’re trying to create a file [path: ${op.path}]`,
+          422,
+        );
+      }
+    }
     for (const op of options.files) {
       if (op.operation === "create" && files.has(op.path)) {
         throw new Error("Fixture repository conflict");
@@ -673,6 +697,105 @@ describe.each(["rest", "gql", "mcp"])("rename via %s", (surface) => {
       await f.close();
     }
   });
+  // w31-routine/459: the moved file still stands in the tree the commit starts
+  // from, so it blocks a path beneath itself, and a folder it alone holds
+  // blocks a file of that name. The preview approved both and every commit
+  // was refused.
+  describe.each<{
+    files: Record<string, string>;
+    oldPath: string;
+    newPath: string;
+    message: string;
+    outside: string;
+    extra?: Record<string, unknown>;
+  }>([
+    {
+      files: { acc: "; acc\n" },
+      oldPath: "acc",
+      newPath: "acc/x.bean",
+      message: "acc/x.bean cannot be created: acc is a file, not a folder",
+      outside: "acc",
+    },
+    {
+      files: { "d2/only.bean": "; only\n" },
+      oldPath: "d2/only.bean",
+      newPath: "d2",
+      message: "d2 cannot be created: it is an existing folder",
+      outside: "d2",
+    },
+    {
+      files: { "d1/a.bean": 'include "b.bean"\n', "d1/b.bean": "; b\n" },
+      oldPath: "d1/b.bean",
+      newPath: "d1/b.bean/x.bean",
+      message:
+        "d1/b.bean/x.bean cannot be created: d1/b.bean is a file, not a folder",
+      outside: "d1/b.bean",
+      extra: { updateIncludes: true },
+    },
+  ])(
+    "$oldPath onto $newPath",
+    ({ files, oldPath, newPath, message, outside, extra = {} }) => {
+      it.each([true, false])(
+        "is refused as CONFLICT, preview and commit alike (dryRun=%s)",
+        async (dryRun) => {
+          const f = await fixture(identity, files);
+          const before = [...f.files].map(([path, entry]) => [
+            path,
+            entry.content,
+          ]);
+          try {
+            const outcome = await f.call(surface, oldPath, newPath, {
+              ...extra,
+              ...(dryRun &&
+                (surface === "mcp" ? { dry_run: true } : { dryRun: true })),
+            });
+            expect(outcome).toMatchObject({
+              success: false,
+              code: "CONFLICT",
+              message: `File conflict: ${message}`,
+              hint: `Git checks ${newPath} against the tree the rename starts from, where ${oldPath} still stands. Rename in two calls: first to an interim path outside ${outside}, then from there to ${newPath}.`,
+            });
+            if (surface === "rest") {
+              expect(outcome).toMatchObject({ status: 409 });
+            }
+            expect(f.change).not.toHaveBeenCalled();
+            expect(
+              [...f.files].map(([path, entry]) => [path, entry.content]),
+            ).toEqual(before);
+          } finally {
+            await f.close();
+          }
+        },
+      );
+      it("commits in two renames through an interim path", async () => {
+        const f = await fixture(identity, files);
+        try {
+          const interim = `${outside}.tmp`;
+          expect(await f.call(surface, oldPath, interim, extra)).toMatchObject({
+            success: true,
+          });
+          expect(await f.call(surface, interim, newPath, extra)).toMatchObject({
+            success: true,
+          });
+          expect(f.files.get(newPath)?.content).toBe(files[oldPath]);
+          expect(f.files.has(oldPath)).toBe(false);
+        } finally {
+          await f.close();
+        }
+      });
+    },
+  );
+  it("still moves a file into a new folder beside its own name", async () => {
+    const f = await fixture(identity, { acc: "; acc\n" });
+    try {
+      expect(await f.call(surface, "acc", "acc.d/x.bean")).toMatchObject({
+        success: true,
+      });
+      expect([...f.files.keys()]).toEqual(["acc.d/x.bean"]);
+    } finally {
+      await f.close();
+    }
+  });
   // A clone on macOS or Windows keeps one of two paths that differ only by
   // letter case, a folder's included (w23-routine/068).
   it.each([
@@ -707,6 +830,7 @@ describe.each(["rest", "gql", "mcp"])("rename via %s", (surface) => {
   it.each([
     ["old.bean", "Old.bean"],
     ["txns/only.bean", "Txns/only.bean"],
+    ["qa/a.bean", "qa/A.bean"],
   ])(
     "renames %s to %s, which only the moved file shares a name with",
     async (oldPath, newPath) => {

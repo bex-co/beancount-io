@@ -3100,7 +3100,11 @@ With `dry_run: true` the workflow runs every check the commit runs, then
 returns the move plus the `updateIncludes` rewrites — a `Would rename …`
 message with the rewritten include lines per file in `preview` — without
 committing anything. A missing source, an occupied target, and a
-still-included path refuse on a preview exactly as on a commit.
+still-included path refuse on a preview exactly as on a commit. So does a
+`newPath` beneath `oldPath` (`acc` to `acc/x.bean`) or at a folder that holds
+only `oldPath` (`2026/only.bean` to `2026`), with `CONFLICT`: the commit is
+checked against the tree that still holds the file it moves, so that move
+takes two renames, the first to an interim path (w31-routine/459).
 
 A commit that another write overtook is refused with `CONFLICT` and moves
 nothing: a write that changed the file, or a file whose `include` the rename

@@ -1072,6 +1072,37 @@ describe("LedgerRepoService", () => {
       expect(mockChangeLedgerFiles).not.toHaveBeenCalled();
     });
 
+    // w31-routine/459: the host checks a commit against the tree it starts
+    // from, where a file the same batch deletes still stands.
+    it("refuses a path beneath a file the same batch deletes, on dry-run and commit", async () => {
+      mockGetLedgerDirContent.mockResolvedValue({
+        data: {
+          success: true,
+          data: [{ path: "acc", name: "acc", type: "file" }],
+        },
+      });
+      for (const dryRun of [true, false]) {
+        await expect(
+          service.changeFiles({
+            ledgerId: LEDGER_ID,
+            identity: IDENTITY,
+            operations: [
+              { operation: "delete", path: "acc", sha: BLOB_SHA_1 },
+              { operation: "create", path: "acc/x.bean", content: "; x\n" },
+            ],
+            message: "file to folder",
+            dryRun,
+          }),
+        ).rejects.toMatchObject({
+          category: "CONFLICT",
+          message:
+            "File conflict: acc/x.bean cannot be created: acc is a file, not a folder",
+          metadata: { hint: expect.stringContaining("Delete it in one call") },
+        });
+      }
+      expect(mockChangeLedgerFiles).not.toHaveBeenCalled();
+    });
+
     it("allows creating multiple files in the same new folder spelling (w31-routine/085)", async () => {
       mockGetLedgerDirContent.mockResolvedValue({
         data: { success: true, data: [] },

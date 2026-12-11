@@ -79,6 +79,37 @@ export async function assertNoPortableTwin(
 }
 
 /**
+ * Refuses a new path beneath a file the same commit deletes, or at a folder
+ * that holds one, in the words of {@link assertNoPortableTwin}. A deleted name
+ * is free for the twin checks, but the host checks every path a commit
+ * creates against the tree the commit starts from, where that file still
+ * stands, so it refused every such commit after its preview passed
+ * (w31-routine/459).
+ */
+export function assertNotBlockedByDeleted(
+  path: string,
+  deleted: Iterable<string>,
+  hint: string,
+): void {
+  for (const gone of deleted) {
+    if (path.startsWith(`${gone}/`)) {
+      throw new ConflictError(
+        "File",
+        `${path} cannot be created: ${gone} is a file, not a folder`,
+        { hint },
+      );
+    }
+    if (gone.startsWith(`${path}/`)) {
+      throw new ConflictError(
+        "File",
+        `${path} cannot be created: it is an existing folder`,
+        { hint },
+      );
+    }
+  }
+}
+
+/**
  * The `list` for {@link assertNoPortableTwin} over a tree already walked:
  * `files` is every file it keeps, so a folder is there while a file under it
  * is.
