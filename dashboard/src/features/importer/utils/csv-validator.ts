@@ -941,8 +941,6 @@ const HEADER_ALIASES = new Map<string, HeaderAlias>([
   ...aliases("description", 0, [
     "description",
     "narration",
-    // N26's free text: its export has no Description column (w1/562).
-    "payment reference",
     "beschreibung",
     "verwendungszweck",
     "descripción",
@@ -974,6 +972,12 @@ const HEADER_ALIASES = new Map<string, HeaderAlias>([
     "mededelingen",
     "lançamento",
   ]),
+  // N26's free text, as its export has no Description column (w1/562). A
+  // Wise statement heads its free text `Description` and carries a
+  // `Payment Reference` beside it, so this name fills the description only
+  // when no other column does, as `bea import` reads it
+  // (`_FALLBACK_SYNONYMS`, w1/575).
+  ...aliases("description", 2, ["payment reference"]),
   ...aliases("amount", 0, [
     "amount",
     "betrag",

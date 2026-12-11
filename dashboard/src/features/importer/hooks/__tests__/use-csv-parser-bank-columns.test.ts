@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseCSVContent } from "../use-csv-parser";
-import { withDateOrder } from "../../utils/csv-validator";
+import { detectHeaderRow, withDateOrder } from "../../utils/csv-validator";
 import type { CSVParseResult } from "../../types";
 // Synthetic rows in Chase's own layouts. The CLI's mapper tests read the
 // same files (`cli/tests/fixtures/chase-*.csv`) and assert the same
@@ -13,6 +13,9 @@ import n26 from "./fixtures/n26.csv?raw";
 // Synthetic rows in DKB's layout, read by `bea import`'s tests too
 // (`cli/tests/fixtures/dkb.csv`).
 import dkb from "./fixtures/dkb.csv?raw";
+// Synthetic rows in Wise's statement layout, read by `bea import`'s tests too
+// (`cli/tests/fixtures/wise.csv`).
+import wise from "./fixtures/wise.csv?raw";
 
 /**
  * A bank export imports as downloaded: its own column names, no Payee column
@@ -587,16 +590,66 @@ describe("N26 exports as downloaded (w1/562)", () => {
     ]);
   });
 
+  it("refuses Partner Name beside Payee rather than pick one, as bea import does", () => {
+    expect(
+      parseLines([
+        "Date,Partner Name,Payee,Description,Amount",
+        "2026-01-05,A,B,Lunch,-4.50",
+      ]).fileFailure,
+    ).toEqual({ kind: "columns" });
+  });
+});
+
+/**
+ * A Wise statement heads its free text `Description` and carries a
+ * `Payment Reference` beside it. w1/562 ranked N26's `Payment Reference`
+ * with `Description`, so the two tied and Smart Import refused every Wise
+ * statement as unreadable columns. `Payment Reference` now fills the
+ * description only when no other column does, as `bea import` reads it
+ * (w1/574, w1/575).
+ */
+describe("Wise statements as downloaded (w1/575)", () => {
+  const wiseHeader = wise
+    .split(/\r?\n/)[0]
+    .split(",")
+    .map((cell) => cell.replace(/^"|"$/g, ""));
+  const fieldOf = (fields: (string | null)[], column: string) =>
+    fields[wiseHeader.indexOf(column)];
+
+  it("maps Description, not Payment Reference, as the description", () => {
+    const { supported, fields } = detectHeaderRow(wiseHeader);
+    expect(supported).toBe(true);
+    expect(fieldOf(fields, "Date")).toBe("date");
+    expect(fieldOf(fields, "Amount")).toBe("amount");
+    expect(fieldOf(fields, "Merchant")).toBe("payee");
+    expect(fieldOf(fields, "Description")).toBe("description");
+    expect(fieldOf(fields, "Payment Reference")).toBeNull();
+  });
+
+  it("names the Currency column as the reason it stops, not its columns", () => {
+    expect(parse(wise).fileFailure).toEqual({
+      kind: "posting-column",
+      column: "Currency",
+      role: "currency",
+    });
+  });
+
   it.each([
     ["Date,Payment Reference,Description,Amount", "2026-01-05,Ref,Lunch,-4.50"],
-    [
-      "Date,Partner Name,Payee,Description,Amount",
-      "2026-01-05,A,B,Lunch,-4.50",
-    ],
-  ])("refuses %s rather than pick one, as bea import does", (header, cells) => {
-    expect(parseLines([header, cells]).fileFailure).toEqual({
-      kind: "columns",
-    });
+    ["Date,Description,Payment Reference,Amount", "2026-01-05,Lunch,Ref,-4.50"],
+    ["Date,Payment Reference,Memo,Amount", "2026-01-05,Ref,Lunch,-4.50"],
+    ["Date,Payment Reference,Details,Amount", "2026-01-05,Ref,Lunch,-4.50"],
+  ])("reads %s with the other column as the description", (header, cells) => {
+    const parsed = parseLines([header, cells]);
+    expect(parsed.fileFailure).toBeUndefined();
+    expect(read(parsed)).toEqual([
+      {
+        date: "2026-01-05",
+        payee: "",
+        description: "Lunch",
+        amountInput: "-4.50",
+      },
+    ]);
   });
 });
 
