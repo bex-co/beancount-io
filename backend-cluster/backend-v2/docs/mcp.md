@@ -1842,7 +1842,12 @@ With `shape=fava`, statement and overview payloads retain the ledger service's
 snake-case field names on REST/MCP. GraphQL exposes camel-case equivalents, including
 `balance_children` → `balanceChildren`, `has_txns` → `hasTxns`, and
 `account_balances` → `accountBalances`. Currency and account dictionary keys,
-and decimal strings inside them, are unchanged.
+and decimal strings inside them, are unchanged. Under `conversion=at_value`,
+every tree node also carries Fava's `cost` and `cost_children` (GraphQL
+`cost` and `costChildren`): the node's and its subtree's lots at their booked
+cost, so a holding worth `1300` USD on `1000` USD of cost reads both, and the
+gain is their difference. Under any other conversion they are left out on
+REST/MCP and `null` on GraphQL (w31-routine/482).
 
 The trial balance (`beancount://{owner}/{name}/trial-balance`, REST
 `GET /api-gateway/v1/ledgers/{owner}/{name}/trial-balance`, GraphQL

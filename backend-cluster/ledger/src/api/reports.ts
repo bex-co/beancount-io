@@ -387,7 +387,7 @@ export function setReportsHandler(router: Router): void {
       collectLedgerCommodities(snapshot.directives),
     );
     // An income or expenses tree values each posting on its own date, as the
-    // statements do (w1/m49).
+    // statements do (w1/m49). Fava's hierarchy chart serialises no cost.
     const { roots } = deriveReportAccounts({
       source: files[entryPoint],
       operatingCurrencies: snapshot.options.operating_currencies ?? [],
@@ -398,7 +398,7 @@ export function setReportsHandler(router: Router): void {
       typeof target === "string" ? target : conversion,
       priceMap,
       undefined,
-      { flowRoots: [roots.income, roots.expenses] },
+      { flowRoots: [roots.income, roots.expenses], withCost: false },
     );
     ctx.body = successResponse(tree);
   });

@@ -71,6 +71,19 @@ example ledger at the limit takes 0.2 s here, and of a ten-year
 `bean-example` ledger with 3,794 transactions 0.75 s, most of it the lots it
 values each day (2,000 days still take 0.58 s). Fava has no such limit.
 
+## Report trees: `cost` under `at_value`
+
+Read `at_value`, every node of the balance sheet, income statement, trial
+balance and overview trees also carries `cost` and `cost_children`: its own
+and its subtree's lots at their booked cost, as Fava 1.31's
+`serialise_with_context` adds them (`with_cost=g.conv == AT_VALUE`). A broker
+account holding `10 VTI {100 USD}` quoted at 130 reads `balance {"USD":
+"1300"}` beside `cost {"USD": "1000"}`, so the gain is their difference. Cash
+reads its units in both; an empty map is `{}`, as Fava sends it. An income or
+expenses tree, valued by day (w1/m49), still reads its lots' booked cost.
+Under `at_cost`, `units`, `units_by_cost` or a currency no node carries either
+field, and neither does `/hierarchy`, Fava's hierarchy chart (w31-routine/482).
+
 ## BQL column types
 
 BQL refusals for an unclosed string or a typographic quote identify its Unicode

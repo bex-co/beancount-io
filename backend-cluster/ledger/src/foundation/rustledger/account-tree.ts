@@ -17,10 +17,11 @@ const compareCodePoints = (left: string, right: string): number =>
   left < right ? -1 : left > right ? 1 : 0;
 
 /**
- * A serialised account-tree node — structurally identical to fava's
- * `SerializableTreeNodePublic` (minus the optional `cost` fields, which fava
- * only emits for at-cost hierarchies). `balance` is an account's own posting
- * sum per currency; `balance_children` rolls up the subtree.
+ * A serialised account-tree node, Fava's `SerialisedTreeNode`. `balance` is an
+ * account's own posting sum per currency; `balance_children` rolls up the
+ * subtree. `cost` and `cost_children` read the same lots at their booked cost,
+ * and only a tree serialised `withCost` carries them (see
+ * {@link accountHierarchy}).
  */
 export interface AccountTreeNode {
   account: string;
@@ -28,6 +29,8 @@ export interface AccountTreeNode {
   balance_children: Record<string, string>;
   children: AccountTreeNode[];
   has_txns: boolean;
+  cost?: Record<string, string>;
+  cost_children?: Record<string, string>;
 }
 
 function parentOf(account: string): string {
@@ -187,25 +190,35 @@ function serialiseInventory(
   return out;
 }
 
-/** Serialise the subtree rooted at `account` into fava's tree-node shape. */
+/** A node the tree does not hold: no lots, no children. */
+const emptyNode = (account: string): MutableNode => ({
+  account,
+  balance: new LotInventory(),
+  balanceChildren: new LotInventory(),
+  children: new Set<string>(),
+  hasTxns: false,
+});
+
+/**
+ * Serialise the subtree rooted at `account` into fava's tree-node shape. With
+ * `booked`, each node also reads its lots there at cost, as Fava's
+ * `serialise(..., with_cost=True)` adds `AT_COST.apply(balance)`.
+ */
 function serialiseSubtree(
   nodes: Map<string, MutableNode>,
   account: string,
   target: string,
   priceMap: PriceMap,
   date: string | undefined,
+  booked: Map<string, MutableNode> | undefined,
 ): AccountTreeNode {
-  const node = nodes.get(account) ?? {
-    account,
-    balance: new LotInventory(),
-    balanceChildren: new LotInventory(),
-    children: new Set<string>(),
-    hasTxns: false,
-  };
+  const node = nodes.get(account) ?? emptyNode(account);
   const children = [...node.children]
     .sort(compareCodePoints)
-    .map((child) => serialiseSubtree(nodes, child, target, priceMap, date));
-  return {
+    .map((child) =>
+      serialiseSubtree(nodes, child, target, priceMap, date, booked),
+    );
+  const serialised: AccountTreeNode = {
     account,
     balance: serialiseInventory(node.balance, target, priceMap, date),
     balance_children: serialiseInventory(
@@ -217,6 +230,22 @@ function serialiseSubtree(
     children,
     has_txns: node.hasTxns,
   };
+  if (booked) {
+    const lots = booked.get(account) ?? emptyNode(account);
+    serialised.cost = serialiseInventory(
+      lots.balance,
+      "at_cost",
+      priceMap,
+      date,
+    );
+    serialised.cost_children = serialiseInventory(
+      lots.balanceChildren,
+      "at_cost",
+      priceMap,
+      date,
+    );
+  }
+  return serialised;
 }
 
 /**
@@ -230,6 +259,12 @@ function serialiseSubtree(
  * one values each posting on its own date instead, as the interval totals
  * beside it do (w1/m49), so a later quote does not revalue an earlier
  * month's spending.
+ *
+ * `withCost` adds each node's `cost` and `cost_children`: its lots read at
+ * their booked cost, the basis a value's gain is read against. It defaults to
+ * Fava's report trees, which carry them under `at_value` only
+ * (`serialise_with_context` passes `with_cost=g.conv == AT_VALUE`). A flow
+ * tree's cost is still its booked cost, not a cost on the posting's day.
  */
 export function accountHierarchy(
   directives: DirectiveJson[],
@@ -237,7 +272,10 @@ export function accountHierarchy(
   target: string,
   priceMap: PriceMap,
   date?: string,
-  { flowRoots = [] }: { flowRoots?: readonly string[] } = {},
+  {
+    flowRoots = [],
+    withCost = target === "at_value",
+  }: { flowRoots?: readonly string[]; withCost?: boolean } = {},
 ): AccountTreeNode {
   // Only a flow subtree is valued by day, and only its own root's postings:
   // a tree spanning the whole ledger reads every node under one target.
@@ -247,7 +285,14 @@ export function accountHierarchy(
     priceMap,
     isFlowAccount(rootAccount, flowRoots) ? [rootAccount.split(":", 1)[0]] : [],
   );
-  return serialiseSubtree(nodes, rootAccount, readAs, priceMap, date);
+  // Valued by day, a flow tree holds what each day was worth, not its lots,
+  // so the lots are read again for their cost.
+  const booked = !withCost
+    ? undefined
+    : readAs === target
+      ? nodes
+      : buildAccountTree(directives, "at_cost", priceMap, []).nodes;
+  return serialiseSubtree(nodes, rootAccount, readAs, priceMap, date, booked);
 }
 
 type ScaledSums = Map<string, { value: BigNumber; scale: number }>;

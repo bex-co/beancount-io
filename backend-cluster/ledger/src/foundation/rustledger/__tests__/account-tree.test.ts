@@ -5,6 +5,7 @@ import {
   accountOwnUnitBalances,
   hasCostPostings,
   ledgerCurrencies,
+  type AccountTreeNode,
 } from "../account-tree";
 import { buildPriceMap } from "../price-map";
 
@@ -381,5 +382,148 @@ describe("accountHierarchy balances valued at a cost or a price", () => {
     expect(
       balance([buy("Assets:BrokerEur", "180.00"), withCash], "Assets:BrokerEur", "at_value"),
     ).toEqual({ EUR: "2300.00" });
+  });
+});
+
+// w31-routine/482: valued `at_value`, Fava 1.31's report trees carry each
+// node's `cost` and `cost_children` beside its value, and its tree table shows
+// the gain against them. Hosted never set either field, so a broker account
+// worth 1,300 USD on 1,000 USD of cost read 1,300 alone. The figures below are
+// Fava's for the same ledger.
+describe("accountHierarchy cost fields", () => {
+  const entry = (
+    date: string,
+    postings: Array<{ account: string; units: [string, string]; cost?: string }>,
+  ): DirectiveJson => ({
+    type: "transaction",
+    date,
+    flag: "*",
+    narration: "t",
+    tags: [],
+    links: [],
+    postings: postings.map(({ account, units: [number, currency], cost }) => ({
+      account,
+      units: { number, currency },
+      ...(cost && {
+        cost: { number: { kind: "per_unit", value: cost }, currency: "USD" },
+      }),
+    })),
+  });
+  const vtiPrice = (date: string, number: string): DirectiveJson => ({
+    type: "price",
+    date,
+    currency: "VTI",
+    amount: { number, currency: "USD" },
+  });
+  // The note's ledger: 5000 USD funded, 10 VTI bought at 100, quoted at 130.
+  const directives: DirectiveJson[] = [
+    entry("2026-01-02", [
+      { account: "Assets:Bank", units: ["5000", "USD"] },
+      { account: "Equity:Opening-Balances", units: ["-5000", "USD"] },
+    ]),
+    entry("2026-01-03", [
+      { account: "Assets:Broker:VTI", units: ["10", "VTI"], cost: "100" },
+      { account: "Assets:Bank", units: ["-1000", "USD"] },
+    ]),
+    vtiPrice("2026-02-01", "130"),
+  ];
+  const priceMap = buildPriceMap(directives);
+  const nodes = (tree: AccountTreeNode): AccountTreeNode[] => [
+    tree,
+    ...tree.children.flatMap(nodes),
+  ];
+  const find = (tree: AccountTreeNode, account: string) =>
+    nodes(tree).find((node) => node.account === account);
+
+  it("reads each node at cost beside its value under at_value", () => {
+    const assets = accountHierarchy(directives, "Assets", "at_value", priceMap);
+    expect(find(assets, "Assets:Broker:VTI")).toMatchObject({
+      balance: { USD: "1300" },
+      balance_children: { USD: "1300" },
+      cost: { USD: "1000" },
+      cost_children: { USD: "1000" },
+    });
+    expect(find(assets, "Assets:Broker")).toMatchObject({
+      balance: {},
+      balance_children: { USD: "1300" },
+      cost: {},
+      cost_children: { USD: "1000" },
+    });
+    expect(find(assets, "Assets:Bank")).toMatchObject({
+      balance: { USD: "4000" },
+      cost: { USD: "4000" },
+      cost_children: { USD: "4000" },
+    });
+    expect(assets).toMatchObject({
+      balance_children: { USD: "5300" },
+      cost: {},
+      cost_children: { USD: "5000" },
+    });
+  });
+
+  it("serialises the fields in Fava's order, on every node", () => {
+    const assets = accountHierarchy(directives, "Assets", "at_value", priceMap);
+    expect(Object.keys(assets)).toEqual([
+      "account",
+      "balance",
+      "balance_children",
+      "children",
+      "has_txns",
+      "cost",
+      "cost_children",
+    ]);
+    expect(
+      nodes(assets).every(
+        (node) => node.cost !== undefined && node.cost_children !== undefined,
+      ),
+    ).toBe(true);
+  });
+
+  it.each(["at_cost", "units", "units_by_cost", "USD"])(
+    "leaves both fields out under %s, as Fava does",
+    (conversion) => {
+      const assets = accountHierarchy(directives, "Assets", conversion, priceMap);
+      expect(
+        nodes(assets).some((node) => "cost" in node || "cost_children" in node),
+      ).toBe(false);
+    },
+  );
+
+  it("leaves them out of a tree read without cost, as Fava's hierarchy chart", () => {
+    const assets = accountHierarchy(
+      directives,
+      "Assets",
+      "at_value",
+      priceMap,
+      undefined,
+      { withCost: false },
+    );
+    expect(find(assets, "Assets:Broker:VTI")).not.toHaveProperty("cost");
+  });
+
+  it("gives a flow valued by day its booked cost, not that day's value", () => {
+    // Shares given away on 2026-03-10, quoted 125 that day: the expense is
+    // worth 125 USD by day (w1/m49), and cost 100 USD when they were bought.
+    const flows = [
+      ...directives,
+      vtiPrice("2026-03-10", "125"),
+      entry("2026-03-10", [
+        { account: "Assets:Broker:VTI", units: ["-1", "VTI"], cost: "100" },
+        { account: "Expenses:Charity", units: ["1", "VTI"], cost: "100" },
+      ]),
+    ];
+    const expenses = accountHierarchy(
+      flows,
+      "Expenses",
+      "at_value",
+      buildPriceMap(flows),
+      undefined,
+      { flowRoots: ["Income", "Expenses"] },
+    );
+    expect(find(expenses, "Expenses:Charity")).toMatchObject({
+      balance: { USD: "125" },
+      cost: { USD: "100" },
+      cost_children: { USD: "100" },
+    });
   });
 });
