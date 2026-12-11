@@ -17,12 +17,12 @@ import {
   UndecodableTextError,
 } from "@/features/gitea/utils/gitea-file-content";
 import { giteaWriteErrorFromCause } from "@/features/ledger/utils/operation-not-allowed-from-cause";
-import type { GiteaCommitClient } from "@/foundation/clients/load-cached-ledger-file-map";
 import {
-  checkDirectiveLimitForFileChanges,
-  type DirectiveLimitOptions,
-} from "@/core/directive-limit";
-import { getMaxDirectives } from "@/core/backend-v2-limits";
+  checkLedgerLimitsForFileChanges,
+  type LedgerLimitOptions,
+} from "@/core/ledger-limits";
+import { getLedgerLimits } from "@/core/backend-v2-limits";
+import type { GiteaTreeClient } from "@/core/ledger-size";
 
 const log = logger.child({ module: "commit-ledger-files" });
 
@@ -58,10 +58,10 @@ interface CommitOperation {
 
 /**
  * The slice of the Gitea client this helper needs: file reads and the commit,
- * plus what the directive-limit check reads (the committed file map at HEAD).
+ * plus what the limit checks read (the committed file map and tree at HEAD).
  */
 export interface GiteaFileCommitClient {
-  repos: GiteaCommitClient["repos"] & {
+  repos: GiteaTreeClient["repos"] & {
     repoGetContents(
       owner: string,
       repo: string,
@@ -229,10 +229,10 @@ async function readFileOrNull(
  * never saw, and the commit stops with a {@link LostWriteRaceError} rather
  * than re-applying the transform to it (w31-routine/131).
  *
- * Every commit made here is held to the free-tier directive limit, checked on
- * each attempt against the content that attempt would commit, so no caller has
- * to remember the check. `directiveLimit` is required so none forgets the
- * request's exemption either.
+ * Every commit made here is held to the ledger owner's plan limits (directive
+ * count and size, `rawCreates` included), checked on each attempt against the
+ * content that attempt would commit, so no caller has to remember the check.
+ * `ledgerLimits` is required so none forgets the request's exemption either.
  */
 export async function commitLedgerFiles(
   client: GiteaFileCommitClient,
@@ -241,19 +241,22 @@ export async function commitLedgerFiles(
   transforms: Map<string, LedgerFileTransform>,
   message: string,
   {
-    directiveLimit,
+    ledgerLimits,
     rawCreates = [],
     checked,
   }: {
-    directiveLimit: DirectiveLimitOptions;
+    ledgerLimits: LedgerLimitOptions;
     rawCreates?: RawFileCreate[];
     checked?: ReadonlyMap<string, string | null>;
   },
 ): Promise<{ commit?: string }> {
-  // One tier lookup per commit, however many attempts it takes.
-  const limit: DirectiveLimitOptions = directiveLimit.exempt
-    ? directiveLimit
-    : { ...directiveLimit, maxDirectives: getMaxDirectives(owner) };
+  // One limits lookup per commit, however many attempts it takes.
+  const limits: LedgerLimitOptions = ledgerLimits.exempt
+    ? ledgerLimits
+    : {
+        ...ledgerLimits,
+        limits: ledgerLimits.limits ?? getLedgerLimits(owner),
+      };
   const rawOperations: CommitOperation[] = rawCreates.map(
     ({ path, contentBase64 }) => ({
       operation: "create",
@@ -291,14 +294,14 @@ export async function commitLedgerFiles(
     const operations = [...textOperations, ...rawOperations];
     if (operations.length === 0) return {};
 
-    await checkDirectiveLimitForFileChanges(
+    await checkLedgerLimitsForFileChanges(
       client,
       owner,
       repo,
       Object.fromEntries(
-        textOperations.map(({ path, content }) => [path, content]),
+        operations.map(({ path, content }) => [path, content]),
       ),
-      limit,
+      limits,
     );
 
     try {

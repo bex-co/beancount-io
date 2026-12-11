@@ -105,7 +105,7 @@ import {
   type GiteaFileCommitClient,
   type LedgerFileTransform,
 } from "@/features/ledger/operations/commit-ledger-files";
-import type { DirectiveLimitOptions } from "@/core/directive-limit";
+import type { LedgerLimitOptions } from "@/core/ledger-limits";
 import { entryCommitMessage } from "@/features/ledger/utils/commit-message";
 import { toBeancountErrorsPublic } from "@/features/ledger/service/ledger-data-mappers";
 import {
@@ -994,8 +994,8 @@ export class LedgerJournalService implements ILedgerJournalService {
   constructor(
     private readonly giteaClientFactory: IGiteaClientFactory,
     private readonly cacheHelper: CacheHelper,
-    /** The request's directive-limit exemption, applied to every commit. */
-    private readonly directiveLimit: DirectiveLimitOptions = {},
+    /** The request's plan-limit exemption, applied to every commit. */
+    private readonly ledgerLimits: LedgerLimitOptions = {},
   ) {}
 
   private async loadSnapshot(
@@ -1222,7 +1222,7 @@ export class LedgerJournalService implements ILedgerJournalService {
       transforms,
       message,
       {
-        directiveLimit: this.directiveLimit,
+        ledgerLimits: this.ledgerLimits,
         checked: new Map(
           [...transforms.keys()].map((path) => [
             path,

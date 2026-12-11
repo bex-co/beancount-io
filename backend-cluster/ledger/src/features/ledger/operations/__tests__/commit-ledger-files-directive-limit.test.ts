@@ -1,5 +1,5 @@
 import { commitLedgerFiles } from "@/features/ledger/operations/commit-ledger-files";
-import { getMaxDirectives } from "@/core/backend-v2-limits";
+import { getLedgerLimits } from "@/core/backend-v2-limits";
 import { countLedgerDirectives } from "@/foundation/rustledger";
 
 // Every commit through commitLedgerFiles is held to the free-tier directive
@@ -11,7 +11,7 @@ import { countLedgerDirectives } from "@/foundation/rustledger";
 
 const remote: Record<string, string> = {};
 
-jest.mock("@/core/backend-v2-limits", () => ({ getMaxDirectives: jest.fn() }));
+jest.mock("@/core/backend-v2-limits", () => ({ getLedgerLimits: jest.fn() }));
 
 jest.mock("@/foundation/rustledger", () => ({
   ...jest.requireActual("@/foundation/rustledger"),
@@ -35,7 +35,12 @@ jest.mock("@/foundation/clients/load-cached-ledger-file-map", () => ({
   resolveHeadShaCoalesced: jest.fn(async () => "head"),
 }));
 
-const limitMock = getMaxDirectives as jest.Mock;
+const limitMock = getLedgerLimits as jest.Mock;
+/** The owner's limits with only a directive limit known, so no size check runs. */
+const directives = (maxDirectives: number | null) => ({
+  maxDirectives,
+  maxRepoSizeKb: null,
+});
 const countMock = countLedgerDirectives as jest.Mock;
 
 const conflict = Object.assign(new Error("sha mismatch"), { status: 409 });
@@ -95,7 +100,7 @@ beforeEach(() => {
 describe("commitLedgerFiles and the directive limit", () => {
   it("refuses a commit that takes a free ledger past its limit, and commits nothing", async () => {
     remote["main.bean"] = lines(1, 2);
-    limitMock.mockResolvedValue(2);
+    limitMock.mockResolvedValue(directives(2));
     const { client, commits } = repository();
 
     await expect(
@@ -105,7 +110,7 @@ describe("commitLedgerFiles and the directive limit", () => {
         "books",
         replaceWith(lines(1, 2, 3, 4)),
         "Update entry",
-        { directiveLimit: {} },
+        { ledgerLimits: {} },
       ),
     ).rejects.toMatchObject({
       metadata: expect.objectContaining({
@@ -118,7 +123,7 @@ describe("commitLedgerFiles and the directive limit", () => {
 
   it("commits a change within the limit", async () => {
     remote["main.bean"] = lines(1);
-    limitMock.mockResolvedValue(2);
+    limitMock.mockResolvedValue(directives(2));
     const { client, commits } = repository();
 
     await commitLedgerFiles(
@@ -127,7 +132,7 @@ describe("commitLedgerFiles and the directive limit", () => {
       "books",
       replaceWith(lines(1, 2)),
       "Update entry",
-      { directiveLimit: {} },
+      { ledgerLimits: {} },
     );
 
     expect(commits).toEqual([{ "main.bean": lines(1, 2) }]);
@@ -139,7 +144,7 @@ describe("commitLedgerFiles and the directive limit", () => {
 
   it("re-checks a retried commit against the content that retry would commit", async () => {
     remote["main.bean"] = lines(1);
-    limitMock.mockResolvedValue(2);
+    limitMock.mockResolvedValue(directives(2));
     // A concurrent writer lands a directive between our read and our commit.
     const { client, commits } = repository((attempt) => {
       if (attempt === 1) {
@@ -159,7 +164,7 @@ describe("commitLedgerFiles and the directive limit", () => {
         "books",
         append,
         "Add entry",
-        { directiveLimit: {} },
+        { ledgerLimits: {} },
       ),
     ).rejects.toMatchObject({
       metadata: expect.objectContaining({ code: "directive_limit_exceeded" }),
@@ -173,7 +178,7 @@ describe("commitLedgerFiles and the directive limit", () => {
 
   it("lets a shrinking commit through on a ledger already over the limit", async () => {
     remote["main.bean"] = lines(1, 2, 3);
-    limitMock.mockResolvedValue(1);
+    limitMock.mockResolvedValue(directives(1));
     const { client, commits } = repository();
 
     await commitLedgerFiles(
@@ -182,7 +187,7 @@ describe("commitLedgerFiles and the directive limit", () => {
       "books",
       replaceWith(lines(1, 2)),
       "Delete entry",
-      { directiveLimit: {} },
+      { ledgerLimits: {} },
     );
 
     expect(commits).toEqual([{ "main.bean": lines(1, 2) }]);
@@ -190,7 +195,7 @@ describe("commitLedgerFiles and the directive limit", () => {
 
   it("does not count an exempt request", async () => {
     remote["main.bean"] = lines(1);
-    limitMock.mockResolvedValue(0);
+    limitMock.mockResolvedValue(directives(0));
     const { client, commits } = repository();
 
     await commitLedgerFiles(
@@ -199,7 +204,7 @@ describe("commitLedgerFiles and the directive limit", () => {
       "books",
       replaceWith(lines(1, 2, 3)),
       "Update entry",
-      { directiveLimit: { exempt: true } },
+      { ledgerLimits: { exempt: true } },
     );
 
     expect(commits).toHaveLength(1);
@@ -209,7 +214,7 @@ describe("commitLedgerFiles and the directive limit", () => {
 
   it("does not count a paid ledger", async () => {
     remote["main.bean"] = lines(1);
-    limitMock.mockResolvedValue(-1);
+    limitMock.mockResolvedValue(directives(-1));
     const { client, commits } = repository();
 
     await commitLedgerFiles(
@@ -218,7 +223,7 @@ describe("commitLedgerFiles and the directive limit", () => {
       "books",
       replaceWith(lines(1, 2, 3)),
       "Update entry",
-      { directiveLimit: {} },
+      { ledgerLimits: {} },
     );
 
     expect(commits).toHaveLength(1);

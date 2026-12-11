@@ -6,7 +6,7 @@ import {
   directiveLimitExempt,
 } from "@/server/auth";
 import { successResponse } from "@/server/envelope";
-import { checkDirectiveLimitForFileChanges } from "@/core/directive-limit";
+import { checkLedgerLimitsForFileChanges } from "@/core/ledger-limits";
 import {
   decimalNumberRefusal,
   entryInputToText,
@@ -659,9 +659,9 @@ export function setEntriesHandler(router: Router): void {
           await assertEntriesAreRead(data, ledgerId, updates, ranges);
         }
       }
-      // An attachment counts as a created file does: only a `.bean` one adds
-      // directives.
-      await checkDirectiveLimitForFileChanges(
+      // An attachment counts as a created file does: its bytes count toward
+      // the ledger's size, and only a `.bean` one adds directives.
+      await checkLedgerLimitsForFileChanges(
         client,
         owner,
         repoName,

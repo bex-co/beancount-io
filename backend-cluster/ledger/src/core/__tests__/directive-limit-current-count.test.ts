@@ -1,13 +1,11 @@
-import {
-  checkDirectiveLimitForFileChanges,
-  countDirectivesForRepo,
-} from "@/core/directive-limit";
+import { countDirectivesForRepo } from "@/core/directive-limit";
+import { checkLedgerLimitsForFileChanges } from "@/core/ledger-limits";
 import { countLedgerDirectives } from "@/foundation/rustledger";
 import {
   loadCachedFileMapForRepo,
   resolveHeadShaCoalesced,
 } from "@/foundation/clients/load-cached-ledger-file-map";
-import { getMaxDirectives } from "@/core/backend-v2-limits";
+import { getLedgerLimits } from "@/core/backend-v2-limits";
 import { RateLimitedError } from "@/shared/errors";
 
 // A checked write used to parse the current ledger and the projected one on
@@ -53,12 +51,17 @@ jest.mock("@/foundation/clients/load-cached-ledger-file-map", () => ({
   resolveHeadShaCoalesced: jest.fn(),
 }));
 
-jest.mock("@/core/backend-v2-limits", () => ({ getMaxDirectives: jest.fn() }));
+jest.mock("@/core/backend-v2-limits", () => ({ getLedgerLimits: jest.fn() }));
 
 const countMock = countLedgerDirectives as jest.Mock;
 const headMock = resolveHeadShaCoalesced as jest.Mock;
 const loadMock = loadCachedFileMapForRepo as jest.Mock;
-const limitMock = getMaxDirectives as jest.Mock;
+const limitMock = getLedgerLimits as jest.Mock;
+/** The owner's limits with only a directive limit known, so no size check runs. */
+const directives = (maxDirectives: number | null) => ({
+  maxDirectives,
+  maxRepoSizeKb: null,
+});
 
 const base64 = (text: string) => Buffer.from(text).toString("base64");
 const addOne = {
@@ -79,31 +82,31 @@ const countedSizes = async () =>
 beforeEach(() => {
   countMock.mockClear();
   warn.mockClear();
-  limitMock.mockResolvedValue(1000);
+  limitMock.mockResolvedValue(directives(1000));
   headMock.mockResolvedValue("sha-a");
 });
 
 describe("which ledgers a checked write counts", () => {
   it("counts only the projected ledger for a write within the limit", async () => {
-    await checkDirectiveLimitForFileChanges({} as never, "alice", "l", addOne);
+    await checkLedgerLimitsForFileChanges({} as never, "alice", "l", addOne);
 
     expect(await countedSizes()).toEqual([3]);
   });
 
   it("counts the current ledger too for a write past the limit, and refuses a growing one", async () => {
-    limitMock.mockResolvedValue(2);
+    limitMock.mockResolvedValue(directives(2));
 
     await expect(
-      checkDirectiveLimitForFileChanges({} as never, "alice", "l", addOne),
+      checkLedgerLimitsForFileChanges({} as never, "alice", "l", addOne),
     ).rejects.toThrow(/free-tier limit of 2 directives .*approximately 3/u);
     expect(await countedSizes()).toEqual([3, 2]);
   });
 
   it("lets a shrinking write through on a ledger already over the limit", async () => {
-    limitMock.mockResolvedValue(0);
+    limitMock.mockResolvedValue(directives(0));
 
     await expect(
-      checkDirectiveLimitForFileChanges({} as never, "alice", "l", removeOne),
+      checkLedgerLimitsForFileChanges({} as never, "alice", "l", removeOne),
     ).resolves.toBeUndefined();
     expect(await countedSizes()).toEqual([1, 2]);
   });
@@ -112,10 +115,10 @@ describe("which ledgers a checked write counts", () => {
   // projection, or a write that keeps the mark hid its first-line entry from
   // the count of the projected ledger.
   it("counts a marked file's first-line entry, as the load counts it", async () => {
-    limitMock.mockResolvedValue(2);
+    limitMock.mockResolvedValue(directives(2));
 
     await expect(
-      checkDirectiveLimitForFileChanges({} as never, "alice", "l", {
+      checkLedgerLimitsForFileChanges({} as never, "alice", "l", {
         "main.bean": base64(
           `\uFEFF${MAIN}2024-01-03 open Assets:Savings USD\n`,
         ),
@@ -125,9 +128,9 @@ describe("which ledgers a checked write counts", () => {
   });
 
   it("counts nothing for a paid ledger", async () => {
-    limitMock.mockResolvedValue(-1);
+    limitMock.mockResolvedValue(directives(-1));
 
-    await checkDirectiveLimitForFileChanges({} as never, "alice", "l", addOne);
+    await checkLedgerLimitsForFileChanges({} as never, "alice", "l", addOne);
 
     expect(countMock).not.toHaveBeenCalled();
   });
@@ -171,7 +174,7 @@ describe("which ledgers a checked write counts", () => {
     );
 
     await expect(
-      checkDirectiveLimitForFileChanges({} as never, "alice", "l", addOne),
+      checkLedgerLimitsForFileChanges({} as never, "alice", "l", addOne),
     ).resolves.toBeUndefined();
     expect(warn).toHaveBeenCalledWith(
       "directive-limit pre-check failed open",

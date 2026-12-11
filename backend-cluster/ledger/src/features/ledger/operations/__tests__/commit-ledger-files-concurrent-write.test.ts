@@ -90,7 +90,7 @@ describe("a commit that loses the race for the branch ref", () => {
         ],
       ]),
       "edit 1",
-      { directiveLimit: { exempt: true } },
+      { ledgerLimits: { exempt: true } },
     );
 
     expect(attempts).toBe(2);
@@ -125,7 +125,7 @@ describe("a commit that loses the race for the branch ref", () => {
         "books",
         new Map([["race.bean", (content: string | null) => `${content}; b\n`]]),
         "edit",
-        { directiveLimit: { exempt: true } },
+        { ledgerLimits: { exempt: true } },
       ),
     ).resolves.toEqual({ commit: "c0mm1t5ha" });
     expect(attempts).toBe(2);
@@ -147,7 +147,7 @@ describe("a commit that loses the race for the branch ref", () => {
         "books",
         new Map([["race.bean", () => "; x\n"]]),
         "edit",
-        { directiveLimit: { exempt: true } },
+        { ledgerLimits: { exempt: true } },
       ),
     ).resolves.toEqual({});
   });
@@ -185,7 +185,7 @@ describe("a commit that loses the race for the branch ref", () => {
           ["race.bean", (content: string | null) => `${content ?? ""}; b\n`],
         ]),
         "edit",
-        { directiveLimit: { exempt: true } },
+        { ledgerLimits: { exempt: true } },
       ),
     ).rejects.toBeInstanceOf(ServiceUnavailableError);
     expect(attempts).toBe(1);
@@ -258,7 +258,7 @@ describe("a commit that loses the race for the branch ref", () => {
         "books",
         new Map([["race.bean", append(text)]]),
         "edit",
-        { directiveLimit: { exempt: true } },
+        { ledgerLimits: { exempt: true } },
       );
 
     it("retries when another commit changed the file under it", async () => {
@@ -348,7 +348,7 @@ describe("a commit held to the content its caller checked", () => {
     checked: Map<string, string | null>,
   ) =>
     commitLedgerFiles(client as never, "alice", "books", transforms, "edit", {
-      directiveLimit: { exempt: true },
+      ledgerLimits: { exempt: true },
       checked,
     });
 

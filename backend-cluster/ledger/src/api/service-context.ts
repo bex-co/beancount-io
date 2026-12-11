@@ -25,12 +25,12 @@ export function servicesForRequest(ctx: Context) {
   const client = giteaClientForRequest(ctx);
   const factory = new RequestScopedGiteaClientFactory(client);
   const cache = getCacheHelper();
-  const directiveLimit = { exempt: directiveLimitExempt(ctx) };
+  const ledgerLimits = { exempt: directiveLimitExempt(ctx) };
   return {
     client,
     finance: new LedgerFinanceService(factory, cache),
     data: new LedgerDataService(factory, cache),
-    journal: new LedgerJournalService(factory, cache, directiveLimit),
+    journal: new LedgerJournalService(factory, cache, ledgerLimits),
     shell: new LedgerShellService(factory, cache),
     account: new LedgerAccountService(factory, cache),
   };

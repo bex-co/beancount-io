@@ -51,8 +51,8 @@ jest.mock("@/server/auth", () => ({
   }),
 }));
 
-jest.mock("@/core/directive-limit", () => ({
-  checkDirectiveLimitForFileChanges: async () => undefined,
+jest.mock("@/core/ledger-limits", () => ({
+  checkLedgerLimitsForFileChanges: async () => undefined,
 }));
 
 // A stand-in for bean-check: a second `open` of one account is the engine's

@@ -6,7 +6,7 @@ import {
   directiveLimitExempt,
 } from "@/server/auth";
 import { successResponse } from "@/server/envelope";
-import { checkDirectiveLimitForFileChanges } from "@/core/directive-limit";
+import { checkLedgerLimitsForFileChanges } from "@/core/ledger-limits";
 import { NotFoundDetailError } from "@/server/py-errors";
 import { commitShaOf } from "@/features/gitea/utils/commit-sha";
 import { readGiteaRawBuffer } from "@/features/gitea/utils/gitea-file-content";
@@ -410,7 +410,7 @@ export function setFilesHandler(router: Router): void {
       assertPortableRepoPath(body.path);
       const safeUrlPath = toSafeRepoUrlPath(body.path);
       const client = giteaClientForRequest(ctx);
-      await checkDirectiveLimitForFileChanges(
+      await checkLedgerLimitsForFileChanges(
         client,
         owner,
         repoName,
@@ -445,7 +445,7 @@ export function setFilesHandler(router: Router): void {
       const body = (ctx.request.body ?? {}) as UpdateFileBody;
       const safeUrlPath = toSafeRepoUrlPath(body.path);
       const client = giteaClientForRequest(ctx);
-      await checkDirectiveLimitForFileChanges(
+      await checkLedgerLimitsForFileChanges(
         client,
         owner,
         repoName,
@@ -517,10 +517,15 @@ export function setFilesHandler(router: Router): void {
           fileChanges[op.path] = null;
         } else if (op.content !== null && op.content !== undefined) {
           fileChanges[op.path] = op.content;
+          // A move with new content leaves nothing at its old path, so the
+          // limits see the old file go (w7/m10).
+          if (op.from_path && op.from_path !== op.path) {
+            fileChanges[op.from_path] ??= null;
+          }
         }
       }
       const client = giteaClientForRequest(ctx);
-      await checkDirectiveLimitForFileChanges(
+      await checkLedgerLimitsForFileChanges(
         client,
         owner,
         repoName,

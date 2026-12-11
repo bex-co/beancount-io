@@ -8,6 +8,7 @@ import {
 } from "@/server/auth";
 import { successResponse } from "@/server/envelope";
 import { countDirectivesForRepo } from "@/core/directive-limit";
+import { measureLedgerSize } from "@/core/ledger-size";
 import { slugify, validateLedgerName } from "@/shared/ledger-name";
 import { boolQuery, intQuery, strQuery } from "./query-params";
 import {
@@ -389,6 +390,28 @@ export function setLedgersHandler(router: Router): void {
       );
     },
   );
+
+  // operationId: getLedgerSize
+  // GET /ledgers/{owner}/{repo_name}/size
+  //
+  // The measure the plan's size limit holds writes to (every blob in the tree
+  // of `main`, attached documents included), for backend-v2's size read and
+  // its merge check (w7/m10). `?ref=<commit sha>` measures that commit.
+  router.get("/ledgers/:owner/:repo_name/size", authMiddleware, async (ctx) => {
+    const ref = strQuery(ctx.query.ref);
+    if (ref !== undefined && !COMMIT_SHA_RE.test(ref)) {
+      throw new BadUserInputError("ref must be a commit SHA");
+    }
+    const client = giteaClientForRequest(ctx);
+    ctx.body = successResponse(
+      await measureLedgerSize(
+        client,
+        ctx.params.owner,
+        ctx.params.repo_name,
+        ref,
+      ),
+    );
+  });
 
   // operationId: updateLedger — PUT /ledgers/{owner}/{repo_name}
   router.put("/ledgers/:owner/:repo_name", authMiddleware, async (ctx) => {

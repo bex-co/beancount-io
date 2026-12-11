@@ -1,9 +1,7 @@
-import {
-  checkDirectiveLimitForFileChanges,
-  countDirectivesForRepo,
-} from "@/core/directive-limit";
+import { countDirectivesForRepo } from "@/core/directive-limit";
+import { checkLedgerLimitsForFileChanges } from "@/core/ledger-limits";
 import { loadCachedFileMapForRepo } from "@/foundation/clients/load-cached-ledger-file-map";
-import { getMaxDirectives } from "@/core/backend-v2-limits";
+import { getLedgerLimits } from "@/core/backend-v2-limits";
 
 // The engine cannot boot under jest; count the top-level dated lines of the
 // map the limit check hands it, so a virtual feed left in the map shows up.
@@ -21,10 +19,15 @@ jest.mock("@/foundation/clients/load-cached-ledger-file-map", () => ({
   resolveHeadShaCoalesced: jest.fn(async () => "deadbeef"),
 }));
 
-jest.mock("@/core/backend-v2-limits", () => ({ getMaxDirectives: jest.fn() }));
+jest.mock("@/core/backend-v2-limits", () => ({ getLedgerLimits: jest.fn() }));
 
 const loadMock = loadCachedFileMapForRepo as jest.Mock;
-const limitMock = getMaxDirectives as jest.Mock;
+const limitMock = getLedgerLimits as jest.Mock;
+/** The owner's limits with only a directive limit known, so no size check runs. */
+const directives = (maxDirectives: number | null) => ({
+  maxDirectives,
+  maxRepoSizeKb: null,
+});
 
 const VIRTUAL = "https:/beancount.io/prices/BTC-USD";
 const FEED = Array.from(
@@ -73,7 +76,7 @@ describe("directive limit with managed price feeds", () => {
   });
 
   it("does not let a feed push a write over the tier limit", async () => {
-    limitMock.mockResolvedValue(3);
+    limitMock.mockResolvedValue(directives(3));
     const change = {
       "main.bean": Buffer.from(
         "2020-01-01 open Assets:BTC BTC\n2020-01-02 open Assets:Cash USD\n2020-01-03 open Assets:Bank USD\n",
@@ -81,11 +84,11 @@ describe("directive limit with managed price feeds", () => {
     };
     // 3 customer directives are within a limit of 3 even with 87 feed prices.
     await expect(
-      checkDirectiveLimitForFileChanges({} as never, "alice", "main", change),
+      checkLedgerLimitsForFileChanges({} as never, "alice", "main", change),
     ).resolves.toBeUndefined();
-    limitMock.mockResolvedValue(2);
+    limitMock.mockResolvedValue(directives(2));
     await expect(
-      checkDirectiveLimitForFileChanges({} as never, "alice", "main", change),
+      checkLedgerLimitsForFileChanges({} as never, "alice", "main", change),
     ).rejects.toThrow(/free-tier limit of 2 directives .*approximately 3/u);
   });
 });

@@ -47,7 +47,7 @@ const commit = (
     "books",
     new Map([["2024.bean", transform]]),
     "edit",
-    { directiveLimit: { exempt: true } },
+    { ledgerLimits: { exempt: true } },
   );
 
 describe("a file that starts with a byte-order mark", () => {

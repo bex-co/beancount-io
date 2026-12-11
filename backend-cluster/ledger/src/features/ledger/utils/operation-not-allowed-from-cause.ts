@@ -12,13 +12,13 @@ import {
 } from "@/features/gitea/utils/gitea-error";
 
 /**
- * The pre-receive size hook rejects an over-quota push through an untyped
- * Gitea 500 whose message embeds the hook's stderr. Detect its stable markers
- * (the decision reason codes and the headline sentence emitted by
- * `enforce-repo-size-limit.sh`) so writes that only the hook gates — the file
- * editor, renames, AI edits — still surface as RESOURCE_LIMIT_REACHED, the
- * category dashboard/mobile upsell flows key on, matching the structured
- * limit error the Python service's proactive pre-check used to return.
+ * A Gitea hook that refuses a write for its size answers with an untyped 500
+ * whose message embeds the hook's stderr. Detect the stable markers the
+ * retired `enforce-repo-size-limit.sh` emitted (its decision reason codes and
+ * headline sentence) so such a refusal still surfaces as
+ * RESOURCE_LIMIT_REACHED rather than an outage. The plan's size limit itself
+ * is checked before the write, by `checkLedgerSizeForFileChanges`, under the
+ * same `repo_size_limit_exceeded` code (w7/m10).
  */
 const QUOTA_REJECTION_RE =
   /repo_size_limit_exceeded|repo_storage_limit_exceeded|incoming_object_limit_exceeded|repository size limit exceeded/iu;

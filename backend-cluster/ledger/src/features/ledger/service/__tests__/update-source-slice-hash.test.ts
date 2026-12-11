@@ -122,12 +122,12 @@ function snapshot(
   };
 }
 
-function service(directiveLimit?: { exempt?: boolean }) {
+function service(ledgerLimits?: { exempt?: boolean }) {
   const giteaClientFactory = { getPublicApiClient: jest.fn() };
   return new LedgerJournalService(
     giteaClientFactory as never,
     {} as never,
-    directiveLimit,
+    ledgerLimits,
   );
 }
 
@@ -237,7 +237,7 @@ describe("updateSourceSlice directive-limit exemption", () => {
   it("passes the request's exemption to the commit", async () => {
     await update(service({ exempt: true }));
 
-    expect(commitMock.mock.calls[0][5].directiveLimit).toEqual({
+    expect(commitMock.mock.calls[0][5].ledgerLimits).toEqual({
       exempt: true,
     });
   });
@@ -245,7 +245,7 @@ describe("updateSourceSlice directive-limit exemption", () => {
   it("commits unexempted by default", async () => {
     await update(service());
 
-    expect(commitMock.mock.calls[0][5].directiveLimit).toEqual({});
+    expect(commitMock.mock.calls[0][5].ledgerLimits).toEqual({});
   });
 });
 

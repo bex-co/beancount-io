@@ -66,8 +66,8 @@ jest.mock("@/server/auth", () => ({
   }),
 }));
 
-jest.mock("@/core/directive-limit", () => ({
-  checkDirectiveLimitForFileChanges: async () => undefined,
+jest.mock("@/core/ledger-limits", () => ({
+  checkLedgerLimitsForFileChanges: async () => undefined,
 }));
 
 /** When set, the errors each check reports for main.bean's text, stock's own (w31-routine/282). */

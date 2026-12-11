@@ -94,7 +94,9 @@ export function giteaClientForRequest(ctx: Context): GiteaApi<unknown> {
 }
 
 /**
- * Whether the caller declared this write exempt from the directive limit.
+ * Whether the caller declared this write exempt from the owner's per-ledger
+ * plan limits: the directive count and the ledger's size, which ADR 001 D2
+ * exempts together.
  *
  * Carried as a header rather than a body field so it applies uniformly to every
  * write endpoint without changing their payload shapes.
@@ -103,7 +105,7 @@ export function giteaClientForRequest(ctx: Context): GiteaApi<unknown> {
  * to run on an internal network where only trusted callers can reach it. Do
  * not expose it directly to the public internet without adding authentication
  * for this header or for the write endpoints that honor it; otherwise the
- * per-ledger directive limit becomes opt-out for any authenticated user.
+ * per-ledger limits become opt-out for any authenticated user.
  */
 export function directiveLimitExempt(ctx: {
   get(field: string): string;

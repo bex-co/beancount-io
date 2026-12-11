@@ -6,7 +6,6 @@ import {
 } from "@/foundation/clients/load-cached-ledger-file-map";
 import { getCacheHelper } from "@/foundation/clients/build-cache";
 import { countLedgerDirectives } from "@/foundation/rustledger";
-import { getMaxDirectives } from "@/core/backend-v2-limits";
 import { decodeProjectedText } from "@/features/gitea/utils/gitea-file-content";
 import { DomainError, ErrorCategory } from "@/shared/errors";
 import { logger } from "@/shared/logger";
@@ -99,7 +98,8 @@ export async function countDirectivesForRepo(
 
 /**
  * The directive-limit check for the app-mediated write paths (Python
- * `check_directive_limit_for_file_changes_or_raise`).
+ * `check_directive_limit_for_file_changes_or_raise`), run by
+ * `checkLedgerLimitsForFileChanges` beside the size check.
  *
  * Throws when the change would leave the ledger over the limit **and** makes it
  * bigger — so it refuses a write that crosses the threshold as well as one that
@@ -113,32 +113,15 @@ export async function countDirectivesForRepo(
  *
  * `fileChanges` maps repo-relative path → proposed new BASE64 content, or
  * null for a deletion. Non-.bean paths are skipped.
- *
- * `commitLedgerFiles` runs this for every commit it makes. A route that writes
- * to Gitea directly (files, bulk entries) must call it itself.
  */
-export interface DirectiveLimitOptions {
-  /**
-   * Skip the check entirely for this write. Intended for callers that are
-   * exempt from the per-ledger limit by product policy.
-   */
-  exempt?: boolean;
-  /**
-   * The owner's limit, when the caller already started the lookup — so a
-   * commit that retries asks backend-v2 once, not once per attempt.
-   */
-  maxDirectives?: Promise<number | null>;
-}
-
 export async function checkDirectiveLimitForFileChanges(
   client: GiteaApi<unknown> | GiteaCommitClient,
   owner: string,
   repoName: string,
   fileChanges: Record<string, string | null>,
-  options: DirectiveLimitOptions = {},
+  /** The owner's `maxDirectives`, from the write's one limits lookup. */
+  maxDirectives: Promise<number | null>,
 ): Promise<void> {
-  if (options.exempt) return;
-
   const beanChanges = Object.entries(fileChanges).filter(([path]) =>
     BEAN_FILE_RE.test(path),
   );
@@ -148,7 +131,7 @@ export async function checkDirectiveLimitForFileChanges(
   let currentTotal: number;
   let projectedTotal: number;
   try {
-    limit = await (options.maxDirectives ?? getMaxDirectives(owner));
+    limit = await maxDirectives;
     if (limit === null || limit < 0) return;
 
     const { files } = await loadCommitted(client, owner, repoName);

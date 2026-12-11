@@ -55,8 +55,8 @@ jest.mock("@/server/auth", () => ({
   },
 }));
 
-jest.mock("@/core/directive-limit", () => ({
-  checkDirectiveLimitForFileChanges: async () => undefined,
+jest.mock("@/core/ledger-limits", () => ({
+  checkLedgerLimitsForFileChanges: async () => undefined,
 }));
 
 jest.mock("../service-context", () => ({
