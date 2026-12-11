@@ -97,11 +97,15 @@ function LedgerSwitcherButtonContent({
             className="flex min-h-6 items-center text-xs text-muted-foreground truncate hover:text-foreground transition-colors"
             {...EXACT_PAGE_LINK}
           >
-            <span dir="auto" className="truncate">
+            <span dir="auto" translate="no" className="truncate">
               {owner ?? ""}
             </span>
           </Link>
-          <span dir="auto" className="text-sm font-medium truncate">
+          <span
+            dir="auto"
+            translate="no"
+            className="text-sm font-medium truncate"
+          >
             {repo || currentLedgerFullName}
           </span>
         </div>
@@ -260,7 +264,7 @@ function LedgerAuthenticatedSwitcher({
               className="flex min-h-6 items-center text-xs text-muted-foreground truncate hover:text-foreground transition-colors"
               {...EXACT_PAGE_LINK}
             >
-              <span dir="auto" className="truncate">
+              <span dir="auto" translate="no" className="truncate">
                 {owner}
               </span>
             </Link>
@@ -284,7 +288,11 @@ function LedgerAuthenticatedSwitcher({
                 })}
                 className="justify-start min-w-0 min-h-6 px-0 py-0 h-auto has-[>svg]:px-0 hover:bg-transparent"
               >
-                <span dir="auto" className="text-sm font-medium truncate">
+                <span
+                  dir="auto"
+                  translate="no"
+                  className="text-sm font-medium truncate"
+                >
                   {repo || fullName}
                 </span>
                 <ChevronsUpDown className="ms-auto h-4 w-4 shrink-0 opacity-50" />
@@ -360,7 +368,7 @@ function LedgerAuthenticatedSwitcher({
                             {...EXACT_PAGE_LINK}
                           >
                             <User className="mr-2 h-4 w-4" />
-                            <span>{owner}</span>
+                            <span translate="no">{owner}</span>
                           </Link>
                         </CommandItem>
 
@@ -419,6 +427,7 @@ function LedgerAuthenticatedSwitcher({
                                 <span className="min-w-0 flex-1">
                                   <span
                                     dir="auto"
+                                    translate="no"
                                     className="block w-fit max-w-full truncate"
                                   >
                                     {name}
@@ -426,6 +435,7 @@ function LedgerAuthenticatedSwitcher({
                                   {isSearching && (
                                     <span
                                       dir="auto"
+                                      translate="no"
                                       className="block w-fit max-w-full truncate text-xs text-muted-foreground"
                                     >
                                       {owner}

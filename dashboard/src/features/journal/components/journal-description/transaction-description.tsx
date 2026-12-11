@@ -17,6 +17,7 @@ export function TransactionDescription({
         {directive.payee && (
           <strong
             dir="auto"
+            translate="no"
             className="payee max-w-full self-start truncate text-sm sm:self-auto"
           >
             {directive.payee}

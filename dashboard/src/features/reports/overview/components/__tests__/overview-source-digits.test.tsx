@@ -57,7 +57,9 @@ describe("FormattedAmounts keeps commodity source digits", () => {
         })}
       />,
     );
-    expect(screen.getByText("4.00995 ETH")).toBeInTheDocument();
+    expect(
+      screen.getByText("4.00995 ETH").closest('[translate="no"]'),
+    ).not.toBeNull();
     expect(screen.getByText("0.0001 BTC")).toBeInTheDocument();
     expect(screen.getByText("1,234.50 USD")).toBeInTheDocument();
   });

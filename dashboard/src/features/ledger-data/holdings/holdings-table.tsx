@@ -388,6 +388,11 @@ export const DatasetTable = React.memo(
                       return (
                         <TableCell
                           key={cellIndex}
+                          translate={
+                            /^(currency|commodity)$/iu.test(headerName ?? "")
+                              ? "no"
+                              : undefined
+                          }
                           aria-label={
                             notApplicable
                               ? t("page.holdings.percentageNotApplicable")

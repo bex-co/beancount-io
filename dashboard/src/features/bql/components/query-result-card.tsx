@@ -120,7 +120,8 @@ function renderQueryCell(
   }
   const text = queryCellText(cell, dtype);
   if (text === "" || (cell !== null && typeof cell === "object")) return text;
-  if (dtype === "Position") return formatQueryPosition(text, precisions);
+  if (dtype === "Position")
+    return <Amount>{formatQueryPosition(text, precisions)}</Amount>;
   if (dtype === "Decimal" && typeof cell === "string") {
     return <Amount>{formatQueryDisplayDecimal(text, "", precisions)}</Amount>;
   }
@@ -138,6 +139,7 @@ type ResultTable = NonNullable<
 type ResultRowProps = {
   rows: ResultTable["rows"];
   dtypes: string[];
+  headers: string[];
   columnPrecisions: ReturnType<typeof queryColumnPrecisions>;
 };
 
@@ -151,6 +153,7 @@ function ResultRow({
   style,
   rows,
   dtypes,
+  headers,
   columnPrecisions,
 }: ResultRowProps & { index: number; style?: CSSProperties }) {
   return (
@@ -161,7 +164,18 @@ function ResultRow({
       className="flex border-b last:border-b-0 print:break-inside-avoid"
     >
       {rows[index].map((cell, cellIndex) => (
-        <div key={cellIndex} role="cell" className={COLUMN_CLASS}>
+        <div
+          key={cellIndex}
+          role="cell"
+          translate={
+            /^(account|currency|commodity|payee)$/iu.test(
+              headers[cellIndex] ?? "",
+            )
+              ? "no"
+              : undefined
+          }
+          className={COLUMN_CLASS}
+        >
           {renderQueryCell(
             cell,
             dtypes[cellIndex],
@@ -212,9 +226,10 @@ function QueryResultTable({ table }: { table: ResultTable }) {
     () => ({
       rows,
       dtypes,
+      headers,
       columnPrecisions: queryColumnPrecisions(rows, dtypes),
     }),
-    [rows, dtypes],
+    [rows, dtypes, headers],
   );
 
   // End jumps to the bottom of the extent the browser knows at that moment,

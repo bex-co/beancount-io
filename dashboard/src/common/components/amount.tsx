@@ -10,7 +10,11 @@ export function Amount({
   className?: string;
 }) {
   return (
-    <bdi dir="ltr" className={cn("[unicode-bidi:isolate]", className)}>
+    <bdi
+      dir="ltr"
+      translate="no"
+      className={cn("[unicode-bidi:isolate]", className)}
+    >
       {children}
     </bdi>
   );

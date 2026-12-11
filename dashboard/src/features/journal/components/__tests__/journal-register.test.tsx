@@ -662,7 +662,9 @@ describe.each(LAYOUTS)("an account's journal (%s)", (layout) => {
       ].sort(),
     );
     // The payee takes its own direction (w2/138), never a left-to-right run.
-    const payee = within(row).getByText("رستوران", { selector: "button" });
+    const payee = within(row).getByText("رستوران");
+    expect(payee).toHaveAttribute("translate", "no");
+    expect(payee.closest("button")).not.toBeNull();
     expect(payee.closest("bdi")).toBeNull();
     expect(payee.closest("[dir=rtl]")).not.toBeNull();
   });

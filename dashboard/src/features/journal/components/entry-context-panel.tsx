@@ -217,7 +217,9 @@ function DiscoveredDocument({
         {account && (
           <>
             <dt className="font-medium">{t("common.accountColumn")}</dt>
-            <dd className="font-mono break-all">{account}</dd>
+            <dd translate="no" className="font-mono break-all">
+              {account}
+            </dd>
           </>
         )}
         <dt className="font-medium">{t("journal.discoveredDocumentFile")}</dt>

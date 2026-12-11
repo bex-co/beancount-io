@@ -212,7 +212,7 @@ export const MonacoEditor = ({
       ) : ready ? (
         <Editor
           {...props}
-          wrapperProps={wrapperProps}
+          wrapperProps={{ ...wrapperProps, translate: "no" }}
           loading={loading}
           options={editorOptions}
           onMount={handleMount}

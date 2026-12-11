@@ -141,7 +141,10 @@ function PrimaryCurrencyColumn({
   const raw = balanceData[primaryCurrency];
   if (isZeroAmount(raw)) return <Dash />;
   return (
-    <span className="text-sm font-mono tabular-nums whitespace-nowrap [overflow-wrap:normal]">
+    <span
+      translate="no"
+      className="text-sm font-mono tabular-nums whitespace-nowrap [overflow-wrap:normal]"
+    >
       {formatAmount(String(raw), primaryCurrency, inverted)}
     </span>
   );
@@ -211,7 +214,10 @@ function OtherBalancesCell({
       {shown.map(({ commodity, value }, index) => (
         <Fragment key={commodity}>
           {index > 0 && " "}
-          <span className="inline-block w-full align-top text-sm whitespace-nowrap [overflow-wrap:normal] not-last:mb-1">
+          <span
+            translate="no"
+            className="inline-block w-full align-top text-sm whitespace-nowrap [overflow-wrap:normal] not-last:mb-1"
+          >
             <span className="text-muted-foreground font-mono tabular-nums">
               {formatAmount(value, commodity, inverted)}
             </span>{" "}
@@ -329,6 +335,7 @@ function TreeNode({
         <th
           scope="row"
           aria-label={node.account}
+          translate="no"
           className={cn(
             CELL_PAD,
             ACCOUNT_CELL,
@@ -344,6 +351,7 @@ function TreeNode({
                 className="me-1.5 inline-flex size-6 items-center justify-center rounded align-top hover:bg-muted"
                 disabled={!hydrated}
                 aria-expanded={isExpanded}
+                translate="yes"
                 aria-label={t("common.toggleAccountChildren", {
                   account: node.account,
                 })}

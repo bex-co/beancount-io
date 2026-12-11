@@ -295,7 +295,7 @@ function FileTreeHeader({
           aria-hidden="true"
           className="size-4 shrink-0 text-muted-foreground"
         />
-        <span dir="auto" className="truncate">
+        <span dir="auto" translate="no" className="truncate">
           {ledgerName}
         </span>
       </Link>
@@ -555,7 +555,7 @@ export function FilePaneHeader({
       <div className="min-w-0 flex-1">
         {ledgerName && (
           <div className="flex min-w-0 items-center gap-1 text-xs leading-4 text-muted-foreground lg:hidden">
-            <span dir="auto" className="truncate">
+            <span dir="auto" translate="no" className="truncate">
               {ledgerName}
             </span>
             {folder && (

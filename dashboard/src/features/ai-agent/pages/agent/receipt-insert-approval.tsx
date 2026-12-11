@@ -49,12 +49,14 @@ export function ReceiptInsertApproval({
           <dt className="text-muted-foreground">
             {t("aiAgent.receiptApproval.date")}
           </dt>
-          <dd>{input.date || todayIsoDate()}</dd>
+          <dd translate="no">{input.date || todayIsoDate()}</dd>
           <dt className="text-muted-foreground">
             {t("aiAgent.receiptApproval.payee")}
           </dt>
           <dd className="wrap-anywhere">
-            <bdi dir="auto">{input.payee}</bdi>
+            <bdi dir="auto" translate="no">
+              {input.payee}
+            </bdi>
           </dd>
           <dt className="text-muted-foreground">
             {t("aiAgent.receiptApproval.amount")}

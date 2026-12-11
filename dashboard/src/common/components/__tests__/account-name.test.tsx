@@ -62,6 +62,9 @@ describe("AccountName", () => {
         ),
       ).toEqual(account.split(":"));
       expect(screen.getByText(account)).toHaveClass("sr-only");
+      expect(
+        screen.getByText(account).closest('[data-slot="account-name"]'),
+      ).toHaveAttribute("translate", "no");
     },
   );
 });
@@ -71,6 +74,7 @@ describe("AccountPath", () => {
     const { container } = render(<AccountPath account="Assets:US:ETrade" />);
 
     const path = container.firstElementChild!;
+    expect(path).toHaveAttribute("translate", "no");
     expect(path.textContent).toBe("Assets:US:ETrade");
     expect(path.querySelectorAll("wbr")).toHaveLength(2);
     expect(

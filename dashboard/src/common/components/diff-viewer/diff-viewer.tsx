@@ -252,7 +252,9 @@ export function DiffViewer({
           newLine: hunk.newStart,
         })}
       </span>
-      <span aria-hidden="true">{isolateRtlSource(hunk.content)}</span>
+      <span aria-hidden="true" translate="no">
+        {isolateRtlSource(hunk.content)}
+      </span>
     </span>
   );
   const [firstVisibleRow, setFirstVisibleRow] = useState(0);
@@ -512,7 +514,7 @@ export function DiffViewer({
         <div className="overflow-clip rounded-md border border-border">
           {currentVirtualFile && (
             <div className="flex h-9 items-center border-b border-border bg-muted px-3 font-mono text-xs font-semibold">
-              <span dir="auto" className="truncate">
+              <span dir="auto" translate="no" className="truncate">
                 {currentVirtualFile}
               </span>
             </div>
@@ -542,6 +544,7 @@ export function DiffViewer({
               } as const;
 
               if (row.type === "file-header") {
+                const fileHeading = getDiffFileHeading(row.data);
                 const filename =
                   getDiffFilePath(row.data) || t("common.unknown");
                 return (
@@ -549,9 +552,10 @@ export function DiffViewer({
                     {...ariaAttributes}
                     id={getDiffFileId(filename)}
                     style={rowStyle}
+                    translate={fileHeading ? "no" : undefined}
                     className="diff-virtual-header flex items-center border-b border-border bg-muted/60 px-3 font-mono text-xs font-semibold"
                   >
-                    {getDiffFileHeading(row.data) || filename}
+                    {fileHeading || filename}
                   </div>
                 );
               }
@@ -615,7 +619,7 @@ export function DiffViewer({
                       {renderLineMarker(change.type)}
                     </span>
                   </div>
-                  <span className="flex-1 whitespace-pre">
+                  <span translate="no" className="flex-1 whitespace-pre">
                     {isolateRtlSource(change.content)}
                   </span>
                 </div>
@@ -635,6 +639,7 @@ export function DiffViewer({
       <div className="overflow-clip rounded-md border border-border">
         <div className="diff-viewer-container">
           {renderedFiles.map(({ file, tokens, renderToken }) => {
+            const fileHeading = getDiffFileHeading(file);
             const filename = getDiffFilePath(file) || t("common.unknown");
 
             return (
@@ -643,8 +648,11 @@ export function DiffViewer({
                 id={getDiffFileId(filename)}
                 className="border-b border-border last:border-b-0"
               >
-                <div className="sticky top-[var(--diff-sticky-offset,0px)] z-20 flex h-9 items-center border-b border-border bg-muted/95 px-3 font-mono text-xs font-semibold backdrop-blur">
-                  {getDiffFileHeading(file) || filename}
+                <div
+                  translate={fileHeading ? "no" : undefined}
+                  className="sticky top-[var(--diff-sticky-offset,0px)] z-20 flex h-9 items-center border-b border-border bg-muted/95 px-3 font-mono text-xs font-semibold backdrop-blur"
+                >
+                  {fileHeading || filename}
                 </div>
 
                 {file.hunks.length === 0 ? (
@@ -654,6 +662,7 @@ export function DiffViewer({
                 ) : (
                   <Diff
                     className="diff-source"
+                    codeClassName="notranslate"
                     viewType="unified"
                     diffType={file.type}
                     hunks={file.hunks}

@@ -269,7 +269,7 @@ function HeadlineAmount({ amount }: { amount: CurrencyAmount }) {
   )?.[1];
   const split = separator ? text.lastIndexOf(separator) : -1;
   return (
-    <p className="tabular-nums">
+    <p translate="no" className="tabular-nums">
       <span className="sr-only">{`${text} ${amount.currency}`}</span>
       <span
         aria-hidden="true"
@@ -564,6 +564,7 @@ export function NetWorthCard({
       )}
     >
       <span
+        translate="no"
         className={cn(
           "inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium whitespace-nowrap tabular-nums",
           rising && "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",

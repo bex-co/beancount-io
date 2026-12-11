@@ -49,6 +49,7 @@ describe("LedgerAmount", () => {
       </LocalizationProvider>,
     );
     const amount = container.querySelector("bdi")!;
+    expect(amount).toHaveAttribute("translate", "no");
     const unit = amount.querySelector(".max-sm\\:sr-only")!;
     expect(amount.textContent).toBe("-33.71 USD");
     expect(unit.textContent).toBe("USD");

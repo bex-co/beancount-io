@@ -19,7 +19,11 @@ export function AccountPath({
 }) {
   const isolateSegments = hasRtlLetters(account);
   return (
-    <span dir="ltr" className={cn("[unicode-bidi:isolate]", className)}>
+    <span
+      dir="ltr"
+      translate="no"
+      className={cn("[unicode-bidi:isolate]", className)}
+    >
       {account.split(":").map((segment, index) => (
         <Fragment key={index}>
           {index > 0 && <>:{wrap && <wbr />}</>}
@@ -62,6 +66,7 @@ export function AccountName({
     <span
       title={title}
       data-slot="account-name"
+      translate="no"
       className={cn("block min-w-0 text-start text-sm", className)}
     >
       {/* Read as one name: the split is only typographic. */}

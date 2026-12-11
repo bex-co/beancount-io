@@ -26,7 +26,7 @@ export function FormattedAmounts({
   }
 
   return (
-    <span className={cn("space-y-0.5 tabular-nums", className)}>
+    <span translate="no" className={cn("space-y-0.5 tabular-nums", className)}>
       {amounts.map((amount) => {
         // The ledger's own decimal: exact, and a commodity keeps the digits
         // it was recorded with, so 4.00995 ETH is not 4.01 (w4/1015).

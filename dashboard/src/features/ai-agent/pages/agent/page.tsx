@@ -505,7 +505,7 @@ export function AgentPageImpl() {
         className="size-2 shrink-0 rounded-full bg-primary"
         aria-hidden="true"
       />
-      <span dir="auto" className="max-w-44 truncate sm:max-w-56">
+      <span dir="auto" translate="no" className="max-w-44 truncate sm:max-w-56">
         {displayLedger}
       </span>
     </div>
@@ -567,7 +567,10 @@ export function AgentPageImpl() {
                 {heroSubtitleParts ? (
                   <>
                     {heroSubtitleParts[0]}
-                    <span className="whitespace-nowrap font-medium text-foreground/90">
+                    <span
+                      translate="no"
+                      className="whitespace-nowrap font-medium text-foreground/90"
+                    >
                       {displayLedger}
                     </span>
                     {heroSubtitleParts.slice(1).join(displayLedger)}
@@ -635,7 +638,7 @@ export function AgentPageImpl() {
                   className="size-1.5 shrink-0 rounded-full bg-primary"
                   aria-hidden="true"
                 />
-                <span dir="auto" className="max-w-44 truncate">
+                <span dir="auto" translate="no" className="max-w-44 truncate">
                   {displayLedger}
                 </span>
               </span>

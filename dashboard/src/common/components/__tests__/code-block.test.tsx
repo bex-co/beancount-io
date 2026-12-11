@@ -22,6 +22,7 @@ describe("CodeBlock", () => {
     const { container } = render(<CodeBlock code="const x = 1" inline />);
     const code = container.querySelector("code");
     expect(code).toBeInTheDocument();
+    expect(code).toHaveAttribute("translate", "no");
     expect(code).toHaveTextContent("const x = 1");
     // No pre element in inline mode
     expect(container.querySelector("pre")).not.toBeInTheDocument();
@@ -30,7 +31,13 @@ describe("CodeBlock", () => {
   it("renders block code when inline is false", () => {
     const { container } = render(<CodeBlock code="const x = 1" />);
     expect(container.querySelector("pre")).toBeInTheDocument();
+    expect(container.querySelector("pre")).toHaveAttribute("translate", "no");
     expect(container.querySelector("code")).toHaveTextContent("const x = 1");
+    expect(
+      screen
+        .getByRole("button", { name: /copy code/i })
+        .closest('[translate="no"]'),
+    ).toBeNull();
   });
 
   it("shows language label when language prop is provided", () => {

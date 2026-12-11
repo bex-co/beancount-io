@@ -81,7 +81,9 @@ export function LedgerPageHeading({
         )}
         {context ? (
           <p className="mt-0.5 truncate text-sm text-muted-foreground tabular-nums">
-            <span dir="auto">{context}</span>
+            <span dir="auto" translate="no">
+              {context}
+            </span>
             {meta && <span> · {meta}</span>}
           </p>
         ) : description ? (

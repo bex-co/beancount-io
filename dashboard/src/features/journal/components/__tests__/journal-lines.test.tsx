@@ -156,13 +156,16 @@ describe("the Journal's compact lines", () => {
         clickable,
       );
 
-      const payee = screen.getByText("Broker", { exact: true });
+      const payeeText = screen.getByText("Broker", { exact: true });
+      expect(payeeText).toHaveAttribute("translate", "no");
+      const payee = clickable ? payeeText.closest("button")! : payeeText;
       expect(payee).toHaveAttribute("title", "Broker");
       expect(payee).toHaveAttribute("dir", "auto");
       const line = payee.parentElement!;
       line.style.columnGap = "8px";
       const description = within(line).getByTitle(narration);
       expect(description).toHaveClass("truncate");
+      expect(description.closest('[translate="no"]')).toBeNull();
 
       // jsdom has no layout. Supply the intrinsic narration width, then
       // resize it as a browser would after a font or container change.
@@ -202,7 +205,7 @@ describe("the Journal's compact lines", () => {
       ...tags.map((tag) => `#${tag}`),
       ...links.map((link) => `^${link}`),
     ];
-    const payee = screen.getByText(dinner.payee!, { selector: "button" });
+    const payee = screen.getByText(dinner.payee!).closest("button")!;
     const wideMarks = within(payee.parentElement!).getByText(marks[0]!, {
       exact: true,
     }).parentElement!;

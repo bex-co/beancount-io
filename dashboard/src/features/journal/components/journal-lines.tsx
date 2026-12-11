@@ -149,15 +149,12 @@ function LineRows({
   const hasVisibleMetadata =
     showMetadata && displayableMetadataEntries(directive.meta).length > 0;
 
+  const payee = transaction?.payee?.trim();
   const title = transaction
-    ? transaction.payee?.trim() ||
-      transaction.narration?.trim() ||
-      t("journal.transaction")
+    ? payee || transaction.narration?.trim() || t("journal.transaction")
     : directiveTypeLabel(directive.directive_type, t);
   const narration =
-    transaction?.payee?.trim() && transaction.narration?.trim()
-      ? transaction.narration.trim()
-      : "";
+    payee && transaction?.narration?.trim() ? transaction.narration.trim() : "";
   const payeeWidth =
     narration &&
     "@4xl/journal:max-w-[max(min(50%,20rem),calc(100%_-_var(--journal-details-width,100%)))] @4xl/journal:shrink-0";
@@ -327,12 +324,13 @@ function LineRows({
                   onEntryClick(directive, event.currentTarget);
                 }}
               >
-                {title}
+                {payee ? <span translate="no">{payee}</span> : title}
               </button>
             ) : (
               <span
                 dir="auto"
                 title={title}
+                translate={payee ? "no" : undefined}
                 data-journal-payee={narration ? "" : undefined}
                 className={cn(
                   "min-w-0 truncate font-medium",
@@ -437,6 +435,7 @@ function LineRows({
                 <>
                   <span
                     title={flowTitle}
+                    translate="no"
                     className="min-w-0 truncate max-sm:hidden"
                   >
                     {narration && "\u00a0·\u00a0"}
@@ -479,6 +478,7 @@ function LineRows({
             <p
               title={flowTitle}
               className="mt-0.5 text-sm leading-5 [overflow-wrap:anywhere] text-muted-foreground sm:hidden"
+              translate="no"
             >
               {shortFirst} {/* The arrow travels with where the money went. */}
               <span className="whitespace-nowrap">
@@ -527,6 +527,7 @@ function LineRows({
               // accounts by the names that tell them apart, whole on hover.
               <span
                 title={flowTitle}
+                translate="no"
                 className="hidden min-w-0 items-center gap-1.5 @4xl/journal:flex @5xl/journal:hidden print:hidden"
               >
                 {/* Last parts only: in the foreground, as every account's

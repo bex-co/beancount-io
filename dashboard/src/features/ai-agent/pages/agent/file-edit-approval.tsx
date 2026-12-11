@@ -16,7 +16,11 @@ type FileOp = AgentToolInputs["editLedgerFiles"]["files"][number];
 
 function EditDiffBlock({ op }: { op: FileOp }) {
   const { t } = useTranslations();
-  const path = <bdi dir="ltr">{op.path}</bdi>;
+  const path = (
+    <bdi dir="ltr" translate="no">
+      {op.path}
+    </bdi>
+  );
 
   let headerLabel: React.ReactNode;
   if (op.operation === "create") {
@@ -50,6 +54,7 @@ function EditDiffBlock({ op }: { op: FileOp }) {
         {oldLines.map((line, i) => (
           <div
             key={`old-${i}`}
+            translate="no"
             className="px-3 bg-red-50 dark:bg-red-950/30 text-red-800 dark:text-red-300 whitespace-pre"
           >
             {"− " + line}
@@ -58,6 +63,7 @@ function EditDiffBlock({ op }: { op: FileOp }) {
         {newLines.map((line, i) => (
           <div
             key={`new-${i}`}
+            translate="no"
             className="px-3 bg-green-50 dark:bg-green-950/30 text-green-800 dark:text-green-300 whitespace-pre"
           >
             {"+ " + line}
@@ -69,6 +75,7 @@ function EditDiffBlock({ op }: { op: FileOp }) {
     rows = op.content.split("\n").map((line, i) => (
       <div
         key={i}
+        translate="no"
         className="px-3 bg-green-50 dark:bg-green-950/30 text-green-800 dark:text-green-300 whitespace-pre"
       >
         {"+ " + line}

@@ -203,7 +203,10 @@ export function JournalPostings({
             <span className="w-32 sm:w-48 text-center text-muted-foreground text-xs sm:text-sm">
               {posting.flag || ""}
             </span>
-            <span className="min-w-0 flex-1 break-all px-1 font-mono text-xs sm:px-2 sm:text-sm">
+            <span
+              translate="no"
+              className="min-w-0 flex-1 break-all px-1 font-mono text-xs sm:px-2 sm:text-sm"
+            >
               {ledgerOwner && ledgerName ? (
                 <Link
                   to="/ledger/$ledgerOwner/$ledgerName/account/$accountName"

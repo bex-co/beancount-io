@@ -353,7 +353,7 @@ export default function LedgerCommoditiesPage() {
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2">
                     <TrendingUp className="h-4 w-4" />
-                    {commodityPairLabel(commodity)}
+                    <span translate="no">{commodityPairLabel(commodity)}</span>
                   </CardTitle>
                   <CardDescription>
                     {t("page.commodities.priceHistoryDataPoints", {

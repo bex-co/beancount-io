@@ -58,6 +58,7 @@ export function CodeBlock({
     return (
       <code
         {...codeAttributes}
+        translate="no"
         className="bg-muted px-1.5 py-0.5 rounded text-sm font-mono"
       >
         {code}
@@ -92,6 +93,7 @@ export function CodeBlock({
       </div>
       <pre
         {...preAttributes}
+        translate="no"
         className="overflow-x-auto p-4 rounded-b-lg bg-muted border border-t-0 border-border !my-0"
       >
         <code

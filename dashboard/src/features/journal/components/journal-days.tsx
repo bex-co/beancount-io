@@ -304,15 +304,12 @@ function DayEntryRows({
   const hasVisibleMetadata =
     showMetadata && displayableMetadataEntries(directive.meta).length > 0;
 
+  const payee = transaction?.payee?.trim();
   const title = transaction
-    ? transaction.payee?.trim() ||
-      transaction.narration?.trim() ||
-      t("journal.transaction")
+    ? payee || transaction.narration?.trim() || t("journal.transaction")
     : directiveTypeLabel(directive.directive_type, t);
   const narration =
-    transaction?.payee?.trim() && transaction.narration?.trim()
-      ? transaction.narration.trim()
-      : "";
+    payee && transaction?.narration?.trim() ? transaction.narration.trim() : "";
   const accounts = summary?.accounts ?? [];
   const flow = useMemo(
     () =>
@@ -374,10 +371,13 @@ function DayEntryRows({
                         onEntryClick(directive, event.currentTarget);
                       }}
                     >
-                      {title}
+                      {payee ? <span translate="no">{payee}</span> : title}
                     </button>
                   ) : (
-                    <span className="text-base leading-6 font-medium sm:text-[15px] sm:leading-5 sm:pointer-coarse:text-base">
+                    <span
+                      translate={payee ? "no" : undefined}
+                      className="text-base leading-6 font-medium sm:text-[15px] sm:leading-5 sm:pointer-coarse:text-base"
+                    >
                       {title}
                     </span>
                   )}
@@ -481,6 +481,7 @@ function DayEntryRows({
             <span
               className="hidden min-w-0 items-center gap-1.5 leading-5 xl:flex"
               title={accounts.join("\n")}
+              translate="no"
             >
               <span className="min-w-0 truncate">{firstAccount}</span>
               {secondAccount && (
@@ -618,7 +619,7 @@ function TransactionDetails({
     <p className="mt-0.5 text-base leading-6 text-muted-foreground [overflow-wrap:anywhere] sm:text-[13px] sm:leading-5 sm:pointer-coarse:text-[15px] sm:pointer-coarse:leading-6">
       {parts}
       {moved && (
-        <span className="xl:hidden" title={accounts.join("\n")}>
+        <span className="xl:hidden" title={accounts.join("\n")} translate="no">
           {parts.length > 0 && "\u00a0· "}
           <span dir="auto">
             {moved}

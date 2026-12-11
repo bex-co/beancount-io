@@ -140,6 +140,7 @@ describe("source direction inside a Persian page", () => {
     const wrapper = screen.getByTestId("editor");
     expect(wrapper).toHaveAttribute("id", "ledger-source");
     expect(wrapper).toHaveAttribute("dir", "ltr");
+    expect(wrapper).toHaveAttribute("translate", "no");
     expect(wrapper.closest("main")).toHaveAttribute("dir", "rtl");
   });
 });
