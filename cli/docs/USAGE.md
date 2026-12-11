@@ -3085,8 +3085,9 @@ or one side of a transfer between cash accounts, is refused (exit **2**, even
 with `--allow-errors`) naming the transactions and the accounts the filter
 would also need. Drop `--account`, or widen it to a balanced filter.
 Opening, closing and per-account cash balances use native Beancount arithmetic,
-including when a payment amount was inferred. Activity rows are reconciled at
-higher precision; `rounding_residual` discloses the rounding each
+including when a payment amount was inferred. Opening and closing cash list the
+same currencies: one the period spends down to nothing closes at `0.00`.
+Activity rows are reconciled at higher precision; `rounding_residual` discloses the rounding each
 transaction's tolerance accepted and any difference from native cash
 accumulation, so the rows explain the actual cash movement. JSON preserves these decimal amounts exactly.
 A price on a leg that is not cash weighs that leg, and the report reads it at

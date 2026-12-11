@@ -366,3 +366,55 @@ def test_account_filter_over_a_card_purchase_is_not_split(tmp_path: Path) -> Non
     data = _cash_flow(write_ledger(tmp_path, CARD_ONLY), "--account", "Expenses")
     assert data["sections"] == {"operating": [], "investing": [], "financing": []}
     assert data["net_change"] == {}
+
+
+SPENT_DOWN = """\
+option "operating_currency" "USD"
+2026-01-01 open Assets:Bank:Checking USD
+2026-01-01 open Assets:Bank:Euro EUR
+2026-01-01 open Expenses:Travel EUR
+2026-01-01 open Equity:Opening
+2026-01-02 * "Opening"
+  Assets:Bank:Checking 100.00 USD
+  Assets:Bank:Euro 50.00 EUR
+  Equity:Opening
+2026-02-10 * "Hotel"
+  Expenses:Travel 50.00 EUR
+  Assets:Bank:Euro -50.00 EUR
+"""
+
+PAYCHECK_ACCRUAL = """\
+option "operating_currency" "USD"
+2026-01-01 open Assets:Bank:Checking USD
+2026-01-01 open Assets:Vacation VACHR
+2026-01-01 open Income:Salary USD
+2026-01-01 open Income:Vacation VACHR
+2026-01-01 open Equity:Opening
+2026-01-02 * "Opening"
+  Assets:Bank:Checking 100.00 USD
+  Equity:Opening
+2026-02-01 * "Paycheck"
+  Assets:Bank:Checking 1000.00 USD
+  Income:Salary -1000.00 USD
+  Assets:Vacation 5 VACHR
+  Income:Vacation -5 VACHR
+"""
+
+
+def test_a_currency_spent_to_nothing_closes_at_zero(tmp_path: Path) -> None:
+    # The euros opened at 50.00 and the period spent them all: closing cash
+    # dropped EUR while opening and the net change listed it (w1/584).
+    data = _cash_flow(write_ledger(tmp_path, SPENT_DOWN), "--time", "2026-02")
+    assert data["net_change"] == {"EUR": "-50.00"}
+    assert data["opening"] == {"EUR": "50.00", "USD": "100.00"}
+    assert data["closing"] == {"EUR": "0.00", "USD": "100.00"}
+    assert data["rounding_residual"] == {}
+
+
+def test_opening_and_closing_list_the_same_currencies(tmp_path: Path) -> None:
+    # Hours accrued beside a cash paycheck (w1/584): whichever rule governs
+    # their legs, opening cash must not list a currency closing cash leaves out.
+    data = _cash_flow(write_ledger(tmp_path, PAYCHECK_ACCRUAL), "--time", "2026-02")
+    assert set(data["opening"]) == set(data["closing"])
+    assert data["closing"]["USD"] == "1100.00"
+    assert data["opening"]["USD"] == "100.00"

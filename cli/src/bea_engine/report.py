@@ -2218,6 +2218,12 @@ def _cash_flow(
         currency: opening_total.get(currency, closing_total.get(currency, Decimal(0)).copy_abs() * 0)
         for currency in set(opening_total) | set(closing_total) | set(moved) | set(net_change)
     }
+    # Closing lists every currency opening does (w1/584): one the period spent
+    # down to nothing closes at zero, at the scale it opened with, instead of
+    # vanishing from the closing line while opening and net change list it.
+    closing_line = closing_total | {
+        currency: opening[currency].copy_abs() * 0 for currency in opening if currency not in closing_total
+    }
     # The conservation proof above still uses the booked postings at wide
     # precision, so native accumulation cannot hide an unexplained FX flow.
     # Once proved, disclose the difference between that booked movement and
@@ -2257,7 +2263,7 @@ def _cash_flow(
         "net_change": net_change,
         "opening": opening,
         "rounding_residual": rounding,
-        "closing": closing_total,
+        "closing": closing_line,
         "cash_accounts": [
             {"account": account, "balance": closing.get(account, {}), "role_source": members[account]}
             for account in sorted(members)

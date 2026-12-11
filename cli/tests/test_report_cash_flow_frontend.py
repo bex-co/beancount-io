@@ -236,3 +236,34 @@ def test_cash_flow_invalid_role_is_noted(tmp_path: Path) -> None:
     proc = _bea(tmp_path, "--file", str(ledger), "report", "cash-flow")
     assert proc.returncode == 0, proc.stderr
     assert "Assets:Weird: unknown cash-flow-role value 'Cash'; using the default." in proc.stderr + proc.stdout
+
+
+def test_cash_flow_closing_names_a_currency_spent_to_nothing(tmp_path: Path) -> None:
+    # Opening and net change list EUR, so the closing line does too (w1/584).
+    ledger = write_ledger(
+        tmp_path,
+        """\
+option "operating_currency" "USD"
+2026-01-01 open Assets:Bank:Checking USD
+2026-01-01 open Assets:Bank:Euro EUR
+2026-01-01 open Expenses:Travel EUR
+2026-01-01 open Equity:Opening
+2026-01-02 * "Opening"
+  Assets:Bank:Checking 100.00 USD
+  Assets:Bank:Euro 50.00 EUR
+  Equity:Opening
+2026-02-10 * "Hotel"
+  Expenses:Travel 50.00 EUR
+  Assets:Bank:Euro -50.00 EUR
+""",
+    )
+    proc = _bea(tmp_path, "--file", str(ledger), "report", "cash-flow", "--time", "2026-02")
+    assert proc.returncode == 0, proc.stderr
+    lines = {
+        line.split(":", 1)[0].strip(): line.split(":", 1)[1].strip()
+        for line in proc.stdout.splitlines()
+        if line.startswith("  ") and ":" in line
+    }
+    assert lines["Net change in cash"] == "-50.00 EUR"
+    assert lines["Opening cash"] == "50.00 EUR  100.00 USD"
+    assert lines["Closing cash"] == "0.00 EUR  100.00 USD"
