@@ -315,9 +315,9 @@ export const uk: Translations = {
   accountPickerCreate: "Створити «%{name}»",
   accountPickerClosedOn: "{{name}} закрито {{date}}",
   accountPickerOpensOn:
-    "{{name}} відкривається {{date}}. Змініть дату, щоб його використати.",
+    "Щоб використати {{name}}, який відкривається {{date}}, змініть дату.",
   accountPickerOpenLater:
-    "Ваші рахунки відкриваються {{date}}. Змініть дату, щоб їх використати.",
+    "Щоб використати ваші рахунки, які відкриваються {{date}}, змініть дату.",
   accountPickerNoAccounts: "У цій книзі ще немає рахунків.",
   cancel: "Скасувати",
   confirm: "Підтвердити",
@@ -493,9 +493,9 @@ export const uk: Translations = {
   openAccountNamePreview: "Буде створено як {{account}}",
   openAccountAlreadyOpen: "Рахунок {{account}} уже відкрито в цій книзі.",
   openAccountClosesLater:
-    "Рахунок {{account}} уже відкрито в цій книзі, його буде закрито {{date}}.",
+    "Рахунок {{account}}, який буде закрито {{date}}, уже відкрито в цій книзі.",
   openAccountOpensLater:
-    "{{account}} уже є в цій книзі й відкривається {{date}}.",
+    "Рахунок {{account}}, який відкривається {{date}}, уже є в цій книзі.",
   openAccountClosed:
     "{{account}} закрито {{date}}, відкрити його знову не можна.",
   openAccountFirstComponentStart:

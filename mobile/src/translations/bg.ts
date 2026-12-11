@@ -315,9 +315,9 @@ export const bg: Translations = {
   accountPickerCreate: "Създай „%{name}“",
   accountPickerClosedOn: "{{name}} е закрита на {{date}}",
   accountPickerOpensOn:
-    "{{name}} се открива на {{date}}. Променете датата, за да го използвате.",
+    "За да използвате {{name}}, която се открива на {{date}}, променете датата.",
   accountPickerOpenLater:
-    "Сметките ви се откриват на {{date}}. Променете датата, за да ги използвате.",
+    "За да използвате сметките си, които се откриват на {{date}}, променете датата.",
   accountPickerNoAccounts: "Тази книга все още няма сметки.",
   cancel: "Отказ",
   confirm: "Потвърждение",
@@ -488,9 +488,9 @@ export const bg: Translations = {
   openAccountNamePreview: "Ще бъде създадена като {{account}}",
   openAccountAlreadyOpen: "{{account}} вече е отворена в тази книга.",
   openAccountClosesLater:
-    "{{account}} вече е отворена в тази книга и се закрива на {{date}}.",
+    "{{account}}, която се закрива на {{date}}, вече е отворена в тази книга.",
   openAccountOpensLater:
-    "{{account}} вече е в тази книга и се открива на {{date}}.",
+    "{{account}}, която се открива на {{date}}, вече е в тази книга.",
   openAccountClosed:
     "{{account}} е закрита на {{date}} и не може да бъде отворена отново.",
   openAccountFirstComponentStart:

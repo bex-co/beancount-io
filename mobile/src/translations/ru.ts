@@ -316,9 +316,9 @@ export const ru: Translations = {
   accountPickerCreate: "Создать «%{name}»",
   accountPickerClosedOn: "{{name}} закрыт {{date}}",
   accountPickerOpensOn:
-    "{{name}} открывается {{date}}. Измените дату, чтобы использовать его.",
+    "Чтобы использовать {{name}}, который открывается {{date}}, измените дату.",
   accountPickerOpenLater:
-    "Ваши счета открываются {{date}}. Измените дату, чтобы использовать их.",
+    "Чтобы использовать ваши счета, которые открываются {{date}}, измените дату.",
   accountPickerNoAccounts: "В этой книге пока нет счетов.",
   cancel: "Отмена",
   confirm: "Подтвердить",
@@ -495,9 +495,9 @@ export const ru: Translations = {
   openAccountNamePreview: "Будет создан как {{account}}",
   openAccountAlreadyOpen: "Счёт {{account}} уже открыт в этой книге.",
   openAccountClosesLater:
-    "Счёт {{account}} уже открыт в этой книге и закроется {{date}}.",
+    "Счёт {{account}}, который закроется {{date}}, уже открыт в этой книге.",
   openAccountOpensLater:
-    "{{account}} уже есть в этой книге и открывается {{date}}.",
+    "Счёт {{account}}, который открывается {{date}}, уже есть в этой книге.",
   openAccountClosed: "{{account}} закрыт {{date}}, открыть его снова нельзя.",
   openAccountFirstComponentStart:
     "Часть сразу после {{root}} должна начинаться с заглавной буквы или цифры от 0 до 9 — «{{component}}» так не начинается. Часть ниже может начинаться и с буквы вроде 食, например Expenses:Food:食物.",
