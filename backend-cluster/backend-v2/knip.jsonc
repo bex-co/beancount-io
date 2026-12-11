@@ -12,5 +12,9 @@
     // Generated clients intentionally expose the upstream service schemas.
     "src/features/gitea/client/gitea-api.ts": ["exports", "types"],
     "src/foundation/fava/Api.ts": ["exports", "types"],
+    // A byte-for-byte copy of the ledger service's timing helper, for the
+    // pattern-complexity test both packages share (python-pattern.test.ts
+    // compares them): it keeps the exports only the ledger's tests use.
+    "src/features/ledger/utils/__tests__/growth.ts": ["exports"],
   },
 }

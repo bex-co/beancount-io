@@ -1,9 +1,10 @@
 import { MAX_PATTERN_LENGTH, patternRefusal } from "../pattern-complexity";
+import { grown } from "./growth";
 
 /*
- * The ledger service and backend-v2 each keep `pattern-complexity.ts` and
- * this file, byte for byte; each package's `python-pattern.test.ts` fails
- * when the copies differ (w31-routine/387).
+ * The ledger service and backend-v2 each keep `pattern-complexity.ts`, this
+ * file and the `growth.ts` it times with, byte for byte; each package's
+ * `python-pattern.test.ts` fails when the copies differ (w31-routine/387).
  */
 
 /** The refusal for `source` compiled case-insensitively, as filters are. */
@@ -152,11 +153,17 @@ describe("patternRefusal", () => {
     expect(refusal("\\p{L}*é*\\p{L}*", "iu")).toMatch(REPEATS_IN_A_ROW);
   });
 
-  it("refuses a pattern it cannot judge within its budget, quickly", () => {
-    const source = "(?:(?:(?:(?:(?:$){32}){32}){32}){32}){32}";
-    const started = Date.now();
-    expect(refusal(source)).toBe("too complex to check");
-    expect(Date.now() - started).toBeLessThan(1000);
+  // Unrolled, `(?:$){32}` nested five deep is 32^5 repeats, over 33 million,
+  // seconds of work. The check stops at its step budget instead, as it does on
+  // 2 × 32^3, which it could finish 500 times sooner. So the two refusals
+  // take about as long, on any machine.
+  it("refuses a pattern it cannot judge within its budget, quickly", async () => {
+    const { value, ms, limit } = await grown(
+      () => refusal("(?:(?:(?:(?:$){32}){32}){32}){2}"),
+      () => refusal("(?:(?:(?:(?:(?:$){32}){32}){32}){32}){32}"),
+    );
+    expect(value).toBe("too complex to check");
+    expect(ms).toBeLessThan(limit);
   });
 
   it("reads web-compatibility syntax without failing", () => {

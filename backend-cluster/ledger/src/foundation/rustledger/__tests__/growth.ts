@@ -9,6 +9,10 @@
  * alike, so the ratio reads the same. `SLACK_MS` lets a reading of a few
  * milliseconds pass whatever a timer tick or a collection does to its ratio;
  * a quadratic one that takes longer fails.
+ *
+ * backend-v2 keeps this file, byte for byte, for the
+ * `pattern-complexity.test.ts` both packages share (w31-routine/468); each
+ * package's `python-pattern.test.ts` fails when the copies differ.
  */
 export const SCALE = 16;
 const MAX_GROWTH = 64;

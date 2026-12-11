@@ -96,6 +96,7 @@ describe("the ledger service's copy", () => {
     ["./python-pattern-cases.ts", "__tests__/python-pattern-cases.ts"],
     ["../pattern-complexity.ts", "pattern-complexity.ts"],
     ["./pattern-complexity.test.ts", "__tests__/pattern-complexity.test.ts"],
+    ["./growth.ts", "__tests__/growth.ts"],
   ])("of %s is the same file", (here, there) => {
     expect(readFileSync(copy(there), "utf8")).toBe(
       readFileSync(path.resolve(__dirname, here), "utf8"),
