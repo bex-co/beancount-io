@@ -96,13 +96,17 @@ async function renderCard(
       </>
     ),
   });
-  const leaves = ["accounts", "balance-sheet", "account/$accountName"].map(
-    (path) =>
-      createRoute({
-        getParentRoute: () => ledger,
-        path,
-        component: () => null,
-      }),
+  const leaves = [
+    "accounts",
+    "balance-sheet",
+    "income-statement",
+    "account/$accountName",
+  ].map((path) =>
+    createRoute({
+      getParentRoute: () => ledger,
+      path,
+      component: () => null,
+    }),
   );
   const router = createRouter({
     routeTree: root.addChildren([ledger.addChildren([overview, ...leaves])]),
@@ -119,17 +123,27 @@ async function renderCard(
 }
 
 describe("Overview Accounts card under a Time filter (w3-routine/568)", () => {
-  it("links Money movement to the selected month and keeps account and filter", async () => {
+  it("links a Money movement account at cost in the selected month and retains filters", async () => {
     const router = await renderCard("2026-01", "2026-01", true);
     const link = screen.getByRole("link", { name: /Expenses:Housing:Rent/ });
     const url =
-      "/ledger/alice/books/account/Expenses%3AHousing%3ARent?time=2026-07&account=Assets&filter=sample";
+      "/ledger/alice/books/account/Expenses%3AHousing%3ARent?time=2026-07&account=Assets&filter=sample&conversion=at_cost";
     expect(link).toHaveAttribute("href", url);
     await userEvent.click(link);
     await waitFor(() => expect(router.state.location.href).toBe(url));
   });
 
-  it("names the period end and drills into that period's Balance Sheet", async () => {
+  it("links Money movement to the period's Income Statement at cost", async () => {
+    const router = await renderCard("2026-01", "2026-01", true, "2026-07");
+    const [link] = screen.getAllByRole("link", { name: "View all" });
+    const url =
+      "/ledger/alice/books/income-statement?time=2026-07&account=Assets&filter=sample&conversion=at_cost";
+    expect(link).toHaveAttribute("href", url);
+    await userEvent.click(link);
+    await waitFor(() => expect(router.state.location.href).toBe(url));
+  });
+
+  it("names the period end and drills into that period's market values", async () => {
     await renderCard("2026-07");
 
     expect(
@@ -139,12 +153,15 @@ describe("Overview Accounts card under a Time filter (w3-routine/568)", () => {
       screen.getByRole("link", {
         name: "Open the balance sheet for this period",
       }),
-    ).toHaveAttribute("href", "/ledger/alice/books/balance-sheet?time=2026-07");
+    ).toHaveAttribute(
+      "href",
+      "/ledger/alice/books/balance-sheet?time=2026-07&conversion=at_value",
+    );
     expect(
       screen.getByRole("link", { name: /Assets:Checking/ }),
     ).toHaveAttribute(
       "href",
-      "/ledger/alice/books/account/Assets%3AChecking?time=2026-07",
+      "/ledger/alice/books/account/Assets%3AChecking?time=2026-07&conversion=at_value",
     );
   });
 
@@ -167,7 +184,10 @@ describe("Overview Accounts card under a Time filter (w3-routine/568)", () => {
       screen.getByRole("link", {
         name: "Open the balance sheet for this period",
       }),
-    ).toHaveAttribute("href", "/ledger/alice/books/balance-sheet?time=2026-05");
+    ).toHaveAttribute(
+      "href",
+      "/ledger/alice/books/balance-sheet?time=2026-05&conversion=at_value",
+    );
   });
 
   it("opens an account on the stepped month its balance is for (w5/1256)", async () => {
@@ -175,7 +195,8 @@ describe("Overview Accounts card under a Time filter (w3-routine/568)", () => {
     // page ignores; only `time` ends its register on the clicked balance.
     const router = await renderCard("2016-08", null, false, "2016-08");
     const link = screen.getByRole("link", { name: /Assets:Checking/ });
-    const url = "/ledger/alice/books/account/Assets%3AChecking?time=2016-08";
+    const url =
+      "/ledger/alice/books/account/Assets%3AChecking?time=2016-08&conversion=at_value";
     expect(link).toHaveAttribute("href", url);
     await userEvent.click(link);
     await waitFor(() => expect(router.state.location.href).toBe(url));
@@ -188,7 +209,7 @@ describe("Overview Accounts card under a Time filter (w3-routine/568)", () => {
       screen.getByRole("link", { name: /Assets:Checking/ }),
     ).toHaveAttribute(
       "href",
-      "/ledger/alice/books/account/Assets%3AChecking?time=2016-08",
+      "/ledger/alice/books/account/Assets%3AChecking?time=2016-08&conversion=at_value",
     );
   });
 
@@ -199,7 +220,10 @@ describe("Overview Accounts card under a Time filter (w3-routine/568)", () => {
 
     expect(
       screen.getByRole("link", { name: /Assets:Checking/ }),
-    ).toHaveAttribute("href", "/ledger/alice/books/account/Assets%3AChecking");
+    ).toHaveAttribute(
+      "href",
+      "/ledger/alice/books/account/Assets%3AChecking?conversion=at_value",
+    );
   });
 
   it("keeps current balances and the Accounts link without a filter", async () => {

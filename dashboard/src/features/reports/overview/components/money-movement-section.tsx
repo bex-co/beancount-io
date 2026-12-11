@@ -28,6 +28,7 @@ import {
 } from "@/common/components/ui/tabs";
 import { useUrlView } from "@/common/hooks/use-url-view";
 import { DEFAULT_MONEY_MOVEMENT_VIEW, MONEY_MOVEMENT_VIEWS } from "../search";
+import { overviewQueryDefaults } from "../constants";
 
 /**
  * The month's total in its main unit. Any other unit (vacation hours, a
@@ -174,6 +175,7 @@ function MovementCard({
                 search={(prev) => ({
                   ...prev,
                   time: toLedgerFilterSearchParam(timeFilter),
+                  conversion: overviewQueryDefaults.conversion,
                 })}
                 // The whole name, where a narrow row cuts it short.
                 title={category.account}
@@ -225,6 +227,7 @@ function MovementCard({
                 ...prev,
                 month: undefined,
                 time: toLedgerFilterSearchParam(timeFilter),
+                conversion: overviewQueryDefaults.conversion,
               })}
             >
               {t("page.overview.viewAll")}

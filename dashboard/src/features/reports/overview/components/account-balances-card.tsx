@@ -75,7 +75,7 @@ function BalanceSide({
   onActive,
   ledgerOwner,
   ledgerName,
-  periodSearch,
+  positionSearch,
   className,
 }: {
   kind: Side;
@@ -87,10 +87,11 @@ function BalanceSide({
   onActive: (account: string | null) => void;
   ledgerOwner: string;
   ledgerName: string;
-  /** The search that opens an account on the day these balances are for. */
-  periodSearch: {
+  /** Open the account at the same date and valuation as the card. */
+  positionSearch: {
     month: undefined;
     time?: ReturnType<typeof toLedgerFilterSearchParam>;
+    conversion: string;
   };
   className?: string;
 }) {
@@ -201,7 +202,7 @@ function BalanceSide({
                   onMouseLeave={() => onActive(null)}
                   onFocus={() => onActive(row.account)}
                   onBlur={() => onActive(null)}
-                  search={(prev) => ({ ...prev, ...periodSearch })}
+                  search={(prev) => ({ ...prev, ...positionSearch })}
                 >
                   {charted && (
                     // The row's key to its part of the bar.
@@ -324,6 +325,8 @@ export function AccountBalancesCard({
     month: undefined,
     ...(filtered ? { time: toLedgerFilterSearchParam(time ?? "") } : {}),
   };
+  // Match the market values read by GetLedgerOverviewValuation.
+  const positionSearch = { ...periodSearch, conversion: "at_value" };
   const accountsLink = filtered
     ? "/ledger/$ledgerOwner/$ledgerName/balance-sheet"
     : "/ledger/$ledgerOwner/$ledgerName/accounts";
@@ -375,7 +378,7 @@ export function AccountBalancesCard({
               onActive={setActive}
               ledgerOwner={ledgerOwner}
               ledgerName={ledgerName}
-              periodSearch={periodSearch}
+              positionSearch={positionSearch}
               className={cn(
                 index > 0 && "mt-2 border-t",
                 index > 0 &&
@@ -397,7 +400,10 @@ export function AccountBalancesCard({
           <Link
             to={accountsLink}
             params={{ ledgerOwner, ledgerName }}
-            search={(prev) => ({ ...prev, ...periodSearch })}
+            search={(prev) => ({
+              ...prev,
+              ...(filtered ? positionSearch : periodSearch),
+            })}
           >
             <span>
               {filtered
