@@ -21,6 +21,7 @@ import {
   isCommaDecimalLanguage,
   parseTypedAmount,
   readableAmount,
+  type AnnotatedAmount,
   type TypedAmount,
 } from "@/common/lib/beancount/typed-amount";
 import { cn } from "@/common/lib/utils/utils";
@@ -31,7 +32,11 @@ function isBelow(a: string, b: string): boolean {
 }
 
 /** What the form receives for the field's text. */
-function formValue(parsed: TypedAmount, text: string): string {
+function formValue(
+  parsed: TypedAmount | AnnotatedAmount,
+  text: string,
+): string {
+  if (parsed.kind === "annotation") return parsed.notation;
   if (parsed.kind === "decimal") return parsed.decimal;
   if (parsed.kind === "empty") return "";
   // An ambiguous amount goes in its comma notation, which no number check
@@ -45,7 +50,12 @@ function formValue(parsed: TypedAmount, text: string): string {
  * The text on screen, the value last handed to the form, and whether that
  * value is a reading the reader settled, so the text is not asked about.
  */
-type Draft = { text: string; sent: string; settled: boolean };
+type Draft = {
+  text: string;
+  sent: string;
+  settled: boolean;
+  annotation?: AnnotatedAmount;
+};
 
 /**
  * How the field shows an amount it did not read from the keyboard: a reset,
@@ -83,11 +93,17 @@ export function ExactAmountInput({
   onChange,
   value,
   inputMode = "decimal",
+  parseAnnotation,
   min,
   max,
   ref,
   ...props
-}: Omit<ComponentProps<typeof Input>, "type" | "step">) {
+}: Omit<ComponentProps<typeof Input>, "type" | "step"> & {
+  parseAnnotation?: (
+    text: string,
+    commaDecimal: boolean,
+  ) => AnnotatedAmount | null;
+}) {
   const { t, i18n } = useTranslations();
   const commaDecimal = useMemo(
     () => isCommaDecimalLanguage(i18n.language),
@@ -105,10 +121,12 @@ export function ExactAmountInput({
     draft = shownDraft(external, commaDecimal);
     setDraft(draft);
   }
-  const { text, sent, settled } = draft;
-  const parsed: TypedAmount = settled
-    ? { kind: "decimal", decimal: sent }
-    : parseTypedAmount(text, commaDecimal);
+  const { text, sent, settled, annotation } = draft;
+  const parsed =
+    annotation ??
+    (settled
+      ? { kind: "decimal" as const, decimal: sent }
+      : parseTypedAmount(text, commaDecimal));
 
   useEffect(() => {
     const node = input.current;
@@ -130,22 +148,36 @@ export function ExactAmountInput({
     } as ChangeEvent<HTMLInputElement>);
   };
 
-  const type = (next: string, event: ChangeEvent<HTMLInputElement>) =>
+  const commitText = (
+    next: string,
+    event: ChangeEvent<HTMLInputElement>,
+    annotation?: AnnotatedAmount,
+  ) => {
+    const reading = annotation ?? parseTypedAmount(next, commaDecimal);
     commit(
       {
         text: next,
-        sent: formValue(parseTypedAmount(next, commaDecimal), next),
+        sent: formValue(reading, next),
         settled: false,
+        annotation,
       },
       event,
     );
+  };
 
   /** Books `decimal`, shown so that it is not asked about again. */
-  const choose = (decimal: string, node: HTMLInputElement) =>
-    commit(shownDraft(decimal, commaDecimal), {
+  const choose = (decimal: string, node: HTMLInputElement) => {
+    const event = {
       target: node,
       currentTarget: node,
-    } as ChangeEvent<HTMLInputElement>);
+    } as ChangeEvent<HTMLInputElement>;
+    if (annotation?.kind === "ambiguous") {
+      const choice = annotation.choose(decimal);
+      if (choice) commitText(text, event, choice);
+    } else {
+      commit(shownDraft(decimal, commaDecimal), event);
+    }
+  };
 
   const step = (event: KeyboardEvent<HTMLInputElement>) => {
     onKeyDown?.(event);
@@ -173,11 +205,20 @@ export function ExactAmountInput({
 
   // A settled reading says nothing more: its ledger notation (`4.500`) is
   // the very spelling the reader was asked about.
+  const notation =
+    parsed.kind === "annotation"
+      ? parsed.notation
+      : parsed.kind === "decimal" && !settled
+        ? parsed.decimal
+        : null;
   const hint =
     parsed.kind === "ambiguous"
-      ? t("common.amountAmbiguous", { text: text.trim() })
-      : parsed.kind === "decimal" && !settled && parsed.decimal !== text.trim()
-        ? t("common.amountRecordedAs", { value: parsed.decimal })
+      ? t("common.amountAmbiguous", {
+          text:
+            annotation?.kind === "ambiguous" ? annotation.token : text.trim(),
+        })
+      : notation !== null && notation !== text.trim()
+        ? t("common.amountRecordedAs", { value: notation })
         : null;
   const describedBy =
     [props["aria-describedby"], hint ? hintId : null]
@@ -200,7 +241,14 @@ export function ExactAmountInput({
         role="spinbutton"
         autoComplete="off"
         value={text}
-        onChange={(event) => type(event.target.value, event)}
+        onChange={(event) => {
+          const next = event.target.value;
+          commitText(
+            next,
+            event,
+            parseAnnotation?.(next, commaDecimal) ?? undefined,
+          );
+        }}
         onKeyDown={step}
         aria-describedby={describedBy}
         aria-invalid={

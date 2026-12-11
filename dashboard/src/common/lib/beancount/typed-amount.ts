@@ -9,6 +9,14 @@ export type TypedAmount =
   | { kind: "ambiguous"; grouped: string; decimal: string }
   | { kind: "invalid" };
 
+/** A posting expression can ask about one number at a time. */
+export type AnnotatedAmount =
+  | { kind: "annotation"; notation: string }
+  | (Extract<TypedAmount, { kind: "ambiguous" }> & {
+      token: string;
+      choose: (reading: string) => AnnotatedAmount | null;
+    });
+
 const PERSIAN_DIGITS = "۰۱۲۳۴۵۶۷۸۹";
 const ARABIC_DIGITS = "٠١٢٣٤٥٦٧٨٩";
 

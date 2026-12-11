@@ -73,6 +73,7 @@ import {
   isCommaDecimalLanguage,
   readableAmount,
 } from "@/common/lib/beancount/typed-amount";
+import { readTypedPostingAmount } from "./typed-posting-amount";
 import { isCompositionKey } from "@/common/lib/keyboard/is-composition-key";
 import {
   isMissingTransactionMarkers,
@@ -928,6 +929,7 @@ export function TransactionForm({
                               <FormControl aria-describedby={autoDescriptionId}>
                                 <ExactAmountInput
                                   inputMode="text"
+                                  parseAnnotation={readTypedPostingAmount}
                                   placeholder={
                                     autoBalance
                                       ? readableAmount(

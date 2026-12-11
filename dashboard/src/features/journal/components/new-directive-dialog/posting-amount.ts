@@ -20,34 +20,54 @@ const POSTING =
   /^([^{}@"\r\n]+?)(?:(\{\{?)((?:[^{}"\\\r\n]|"(?:[^"\\\r\n]|\\["\\])*")*)(\}\}?))?(?:\s*(@@?)\s*([^{}@"\r\n]+))?$/;
 const COST_PART = /(?:[^",]|"(?:[^"\\\r\n]|\\["\\])*")+/g;
 const QUOTED = /^"(?:[^"\\\r\n]|\\["\\])*"$/;
+const CURRENCY_SUFFIX = /\s+(\/?[A-Z][^\s,"]*)$/;
+const COST_HEAD = /^([^"]+?)\s+(\/?[A-Z][^\s,"]*)(?=\s*(?:,|$))/;
 const date = z.iso.date();
+type ReadNumber = (text: string) => string | null;
 
-function readAmount(text: string) {
-  const parts = text.trim().split(/\s+/);
-  const [literal, currency] = parts;
-  const number = parseDecimalNumber(literal);
-  return number === null ||
-    parts.length > 2 ||
-    (currency && !isCurrencyToken(currency))
+function readAmount(text: string, readNumber: ReadNumber) {
+  const value = text.trim();
+  const suffix = CURRENCY_SUFFIX.exec(value);
+  const currency = suffix?.[1];
+  const number = readNumber(value.slice(0, suffix?.index ?? value.length));
+  return number === null || (currency && !isCurrencyToken(currency))
     ? null
     : { number, currency };
 }
 
-function readAnnotation(text: string): LedgerAmountInput | null {
-  const amount = readAmount(text);
+function readAnnotation(
+  text: string,
+  readNumber: ReadNumber,
+): LedgerAmountInput | null {
+  const amount = readAmount(text, readNumber);
   return amount?.currency
     ? { number: amount.number, currency: amount.currency }
     : null;
 }
 
-function readCost(body: string, total: boolean): Cost | null {
-  if (!body.trim()) return total ? null : { kind: "empty" };
-  const parts = body.match(COST_PART) ?? [];
-  if (parts.length > 3 || parts.join(",") !== body) return null;
-  const amount = parts[0] && readAnnotation(parts[0]);
-  if (!amount) return null;
-  const cost: Cost = { kind: total ? "total" : "unit", ...amount };
-  for (const part of parts.slice(1)) {
+function readCost(
+  body: string,
+  total: boolean,
+  readNumber: ReadNumber,
+): Cost | null {
+  const value = body.trim();
+  if (!value) return total ? null : { kind: "empty" };
+  // The currency ends the amount. Commas before it belong to the number.
+  const head = COST_HEAD.exec(value);
+  if (!head) return null;
+  const [, literal, currency] = head;
+  const number = readNumber(literal);
+  if (number === null || !isCurrencyToken(currency)) return null;
+  const annotations = value.slice(head[0].length).trim();
+  const remainder = annotations.slice(1);
+  const parts = remainder.match(COST_PART) ?? [];
+  if (
+    annotations &&
+    (!parts.length || parts.length > 2 || parts.join(",") !== remainder)
+  )
+    return null;
+  const cost: Cost = { kind: total ? "total" : "unit", number, currency };
+  for (const part of parts) {
     const value = part.trim();
     if (cost.date === undefined && date.safeParse(value).success) {
       cost.date = value;
@@ -60,16 +80,19 @@ function readCost(body: string, total: boolean): Cost | null {
   return cost;
 }
 
-/** Literal Beancount amounts use a decimal point inside cost and price syntax. */
-export function parsePostingAmount(text: string): PostingAmount | null {
+/** Saved postings use Beancount decimal notation by default. */
+export function parsePostingAmount(
+  text: string,
+  readNumber: ReadNumber = parseDecimalNumber,
+): PostingAmount | null {
   const match = POSTING.exec(text.trim());
   if (!match) return null;
   const [, units, start, body, end, priceSign, priceText] = match;
-  const amount = readAmount(units);
+  const amount = readAmount(units, readNumber);
   if (!amount || start?.length !== end?.length) return null;
-  const cost = start && readCost(body, start.length === 2);
+  const cost = start && readCost(body, start.length === 2, readNumber);
   if (start && !cost) return null;
-  const price = priceSign && readAnnotation(priceText);
+  const price = priceSign && readAnnotation(priceText, readNumber);
   if (priceSign && !price) return null;
   return {
     ...amount,
@@ -78,7 +101,7 @@ export function parsePostingAmount(text: string): PostingAmount | null {
   };
 }
 
-export function formatPostingAmount(amount: PostingAmount, currency: string) {
+export function formatPostingAmount(amount: PostingAmount, currency?: string) {
   const { number, cost, price, totalPrice } = amount;
   let costText = "";
   if (cost?.kind === "empty") costText = " {}";
@@ -96,5 +119,5 @@ export function formatPostingAmount(amount: PostingAmount, currency: string) {
     : totalPrice
       ? ` @@ ${totalPrice.number} ${totalPrice.currency}`
       : "";
-  return `${number} ${currency}${costText}${priceText}`;
+  return `${number}${currency ? ` ${currency}` : ""}${costText}${priceText}`;
 }

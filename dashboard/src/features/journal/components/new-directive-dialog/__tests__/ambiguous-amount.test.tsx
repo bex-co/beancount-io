@@ -172,6 +172,133 @@ describe("New Entry → Transaction with an ambiguous amount", () => {
       expect(postedNumbers()).toEqual([booked, `-${booked}`]);
     },
   );
+
+  it.each([
+    [
+      "1.800 EUR",
+      "1800 EUR",
+      { units: { number: "1800", currency: "EUR" } },
+      "-1800",
+    ],
+    [
+      "10 VTI {1.800 EUR}",
+      "10 VTI {1800 EUR}",
+      { cost: { number: "1800", currency: "EUR" } },
+      "-18000",
+    ],
+  ])(
+    "holds %s until the German reader picks a number",
+    async (text, recorded, posting, balancing) => {
+      await i18n.changeLanguage("de");
+      transaction(text);
+      expect(question()).toHaveTextContent(
+        "Which amount do you mean by “1.800”?",
+      );
+      expect(amounts()[1]).toHaveAttribute("placeholder", NOTHING_INFERRED);
+      const user = userEvent.setup();
+      await user.click(createTransaction());
+      await settle();
+      expect(mutate).not.toHaveBeenCalled();
+      expect(screen.queryByText("Amount must be a valid number")).toBeNull();
+      await user.click(screen.getByRole("button", { name: "1800" }));
+      expect(screen.getByText(`Recorded as ${recorded}`)).toBeInTheDocument();
+      await user.click(createTransaction());
+      await waitFor(() => expect(mutate).toHaveBeenCalledTimes(1));
+      const { postings } =
+        mutate.mock.calls[0]![0].variables.entries[0].transaction;
+      expect(postings[0]).toMatchObject(posting);
+      expect(postings[1].units).toEqual({ number: balancing, currency: "EUR" });
+    },
+  );
+
+  it("keeps the first choice while a second number still needs a reading", async () => {
+    await i18n.changeLanguage("de");
+    transaction("1.800 VTI {2.000 EUR}");
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "1,800" }));
+    expect(question()).toHaveTextContent("2.000");
+    await user.click(createTransaction());
+    await settle();
+    expect(mutate).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "2000" }));
+    expect(
+      screen.getByText("Recorded as 1.800 VTI {2000 EUR}"),
+    ).toBeInTheDocument();
+    await user.click(createTransaction());
+    await waitFor(() => expect(mutate).toHaveBeenCalledTimes(1));
+    const { postings } =
+      mutate.mock.calls[0]![0].variables.entries[0].transaction;
+    expect(postings[0]).toMatchObject({
+      units: { number: "1.800", currency: "VTI" },
+      cost: { number: "2000", currency: "EUR" },
+    });
+    expect(postings[1].units).toEqual({ number: "-3600.000", currency: "EUR" });
+  });
+
+  it.each([
+    [
+      "de",
+      "1.800,00 EUR",
+      "1800.00 EUR",
+      { units: { number: "1800.00", currency: "EUR" } },
+    ],
+    [
+      "de",
+      "10 VTI {1.800,00 EUR}",
+      "10 VTI {1800.00 EUR}",
+      { cost: { number: "1800.00", currency: "EUR" } },
+    ],
+    [
+      "de",
+      '10 VTI {180,00 EUR, 2026-07-01, "lot a"}',
+      '10 VTI {180.00 EUR, 2026-07-01, "lot a"}',
+      {
+        cost: {
+          number: "180.00",
+          currency: "EUR",
+          date: "2026-07-01",
+          label: "lot a",
+        },
+      },
+    ],
+    [
+      "de",
+      "-100 EUR @ 1,10 USD",
+      "-100 EUR @ 1.10 USD",
+      { price: { number: "1.10", currency: "USD" } },
+    ],
+    [
+      "de",
+      "-100 EUR @@ 110,00 USD",
+      "-100 EUR @@ 110.00 USD",
+      { totalPrice: { number: "110.00", currency: "USD" } },
+    ],
+    [
+      "en",
+      "10 VTI {1,800.00 EUR}",
+      "10 VTI {1800.00 EUR}",
+      { cost: { number: "1800.00", currency: "EUR" } },
+    ],
+    [
+      "fa",
+      "۱۰ VTI {۱۸۰ EUR}",
+      "10 VTI {180 EUR}",
+      {
+        units: { number: "10", currency: "VTI" },
+        cost: { number: "180", currency: "EUR" },
+      },
+    ],
+  ])("books %s posting %s as %s", async (language, text, recorded, posting) => {
+    await i18n.changeLanguage(language);
+    transaction(text);
+    expect(question()).toBeNull();
+    expect(screen.getByText(`Recorded as ${recorded}`)).toBeInTheDocument();
+    await userEvent.setup().click(createTransaction());
+    await waitFor(() => expect(mutate).toHaveBeenCalledTimes(1));
+    expect(
+      mutate.mock.calls[0]![0].variables.entries[0].transaction.postings[0],
+    ).toMatchObject(posting);
+  });
 });
 
 describe("New Entry → Balance with an ambiguous amount", () => {
