@@ -50,8 +50,8 @@ describe("load errors on Merchants, merchant detail and Entry Context", () => {
       "entry-context",
       "index.tsx",
     );
-    expect(context.includes("entryError.message")).toBe(false);
-    expect(context.includes("if (entryError && !entryContext) {")).toBe(true);
+    expect(context.includes("contextError.message")).toBe(false);
+    expect(context.includes("if (contextError && !contextData) {")).toBe(true);
     expect(context.includes('t("staleDataNotice")')).toBe(true);
   });
 });

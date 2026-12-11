@@ -504,6 +504,13 @@ const TransactionDetailImpl = ({
     // `ledgerRevision` only re-runs this; the check reads the var itself.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [entryHash, ledgerChangedSinceCheck, refetchContext, ledgerRevision]);
+  // Try again on a failed context read. Only this read carries the checksum,
+  // so its success is what brings Edit and Delete back (w23-routine/355). The
+  // promise keeps the tile busy until the read settles.
+  const retryContext = useCallback(
+    () => refetchContext().catch(() => undefined),
+    [refetchContext],
+  );
 
   const [deleteMutation] = useDeleteLedgerEntrySourceSliceMutation();
   // One delete at a time: with no feedback a user repeated ⋯ → Delete, and
@@ -749,10 +756,9 @@ const TransactionDetailImpl = ({
             </View>
           ) : error ? (
             // A cold link whose read failed (not "gone": that returned above)
-            // is not "no data": it can be retried (w21/296).
-            <CardLoadFailure
-              onRetry={() => void refetchContext().catch(() => undefined)}
-            />
+            // is not "no data": it can be retried (w21/296). `flush`: the
+            // state container already insets it (w23-routine/352).
+            <CardLoadFailure flush onRetry={retryContext} />
           ) : sourceSlice ? (
             // The plugin's source has no parsed entry, only its written text
             // (w21/660): show that, and let a writer edit it.
@@ -1164,12 +1170,10 @@ const TransactionDetailImpl = ({
         {showEntryContext ? (
           <View>
             <EntryContext
-              entry={entry}
-              ledgerId={ledgerId}
               contextData={data?.getLedgerEntryContext}
               contextLoading={loading}
               contextError={error}
-              onRetryContext={() => void refetchContext().catch(() => {})}
+              onRetryContext={retryContext}
             />
           </View>
         ) : null}

@@ -18,12 +18,30 @@ describe("a transaction detail opened without a stashed entry", () => {
     const empty = branch.indexOf('t("journalNoData")');
     expect(failure === -1 || empty === -1).toBe(false);
     expect(failure < empty).toBe(true);
+    // Flush in the inset state container; Try again re-reads the context and
+    // stays busy until that read settles (w23-routine/355).
     expect(
       branch
         .slice(failure, empty)
-        .includes(
-          "<CardLoadFailureonRetry={()=>voidrefetchContext().catch(()=>undefined)}/>",
-        ),
+        .includes("<CardLoadFailureflushonRetry={retryContext}/>"),
+    ).toBe(true);
+    expect(
+      source.includes(
+        "constretryContext=useCallback(()=>refetchContext().catch(()=>undefined),[refetchContext],);",
+      ),
+    ).toBe(true);
+  });
+
+  it("hands Entry Context the same read and retry, the one Edit and Delete hang on", () => {
+    // Entry Context reads nothing of its own (w23-routine/355): its Try again
+    // re-reads the context whose checksum brings the pencil back.
+    expect(
+      source.includes(
+        "<EntryContextcontextData={data?.getLedgerEntryContext}contextLoading={loading}contextError={error}onRetryContext={retryContext}/>",
+      ),
+    ).toBe(true);
+    expect(
+      source.includes("constreadSha=data?.getLedgerEntryContext?.sha256sum;"),
     ).toBe(true);
   });
 

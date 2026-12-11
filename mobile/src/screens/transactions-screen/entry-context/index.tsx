@@ -15,12 +15,8 @@ import { fonts, fontSizes, fontWeights } from "@/common/theme";
 import { useTheme, useThemeStyle } from "@/common/hooks";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { LEADING_TEXT_ALIGN, LTR_SOURCE } from "@/common/rtl";
-import {
-  GetLedgerEntryContextQuery,
-  useGetLedgerEntryContextQuery,
-} from "@/generated-graphql/graphql";
+import { GetLedgerEntryContextQuery } from "@/generated-graphql/graphql";
 import { ColorTheme } from "@/types/theme-props";
-import { JournalDirectiveType } from "../types";
 import { formatEntryBalances } from "./format-entry-balances";
 import { BalanceSection } from "./balance-section";
 import { LoadingTile } from "@/components/loading-tile";
@@ -65,18 +61,10 @@ const getStyles = (theme: ColorTheme) =>
       height: 18,
       borderRadius: 9,
     },
-    errorContainer: {
-      marginTop: 20,
-      padding: 16,
-      borderWidth: 1,
-      borderColor: theme.controlBorder,
-      borderRadius: 12,
-      backgroundColor: theme.controlFill,
-    },
-    errorText: {
-      fontSize: fontSizes.md,
-      color: theme.error,
-      textAlign: "center",
+    // With the tile's own 12 pt above its text, the failure starts 20 pt
+    // under the section before it, where the card's edge would be.
+    failure: {
+      marginTop: 8,
     },
     contextCard: {
       marginTop: 20,
@@ -173,23 +161,26 @@ interface EntryContextEntry {
 }
 
 interface EntryContextProps {
-  entry: JournalDirectiveType | null;
-  ledgerId: string;
+  /** The caller's read of this entry's context. */
   contextData?: GetLedgerEntryContextQuery["getLedgerEntryContext"] | null;
   contextLoading?: boolean;
+  /** That read's failure. */
   contextError?: Error;
-  /** Retries the caller's own context read, when it supplies one. */
-  onRetryContext?: () => void;
+  /** Re-reads it; a returned promise keeps Try again busy until it settles. */
+  onRetryContext: () => unknown;
 }
 
 /**
  * Read-only context for a directive: where it lives in the ledger file, the
- * balances around it, and its source. Rendered inline by transaction detail and
- * inside the journal's bottom sheet.
+ * balances around it, and its source. Rendered inline by transaction detail,
+ * from the read that screen makes for the checksum Edit and Delete carry.
+ *
+ * It never reads on its own. A fallback read of its own, made when the
+ * screen's had failed, showed numbers it had just loaded under the other
+ * read's "may be out of date" note, and could not bring Edit and Delete back:
+ * only a retry of the screen's read can (w23-routine/355).
  */
 export const EntryContext: React.FC<EntryContextProps> = ({
-  entry,
-  ledgerId,
   contextData,
   contextLoading = false,
   contextError,
@@ -202,30 +193,15 @@ export const EntryContext: React.FC<EntryContextProps> = ({
   const { fontScale } = useWindowDimensions();
   const [isContextOpen, setIsContextOpen] = useState(false);
 
-  // The detail screen already fetches this context to resolve the source
-  // checksum and deep-link fallback entry. Reuse it there; the journal sheet
-  // still fetches its own data when no context is supplied.
-  const { data, loading, error, refetch } = useGetLedgerEntryContextQuery({
-    variables: {
-      entryHash: entry?.entry_hash || "",
-      ledgerId: ledgerId,
-    },
-    skip:
-      Boolean(contextData) || contextLoading || !entry?.entry_hash || !ledgerId,
-  });
-
-  const entryContext = contextData ?? data?.getLedgerEntryContext;
-  const isLoading = contextLoading || (loading && !entryContext);
-  const entryError = contextError ?? error;
-  const entryMeta = (entryContext?.entry as unknown as EntryContextEntry)?.meta;
+  const entryMeta = (contextData?.entry as unknown as EntryContextEntry)?.meta;
   const entryFilename = entryMeta?.filename ?? "";
   const entryLineNumber = entryMeta?.lineno ?? "";
 
-  const balancesBefore = formatEntryBalances(entryContext?.balances_before);
-  const balancesAfter = formatEntryBalances(entryContext?.balances_after);
+  const balancesBefore = formatEntryBalances(contextData?.balances_before);
+  const balancesAfter = formatEntryBalances(contextData?.balances_after);
   const hasBalances = balancesBefore.length > 0 || balancesAfter.length > 0;
 
-  if (isLoading) {
+  if (contextLoading) {
     return (
       <View style={styles.loadingContainer}>
         <View style={styles.loadingHeader}>
@@ -241,19 +217,23 @@ export const EntryContext: React.FC<EntryContextProps> = ({
   }
 
   // Only a failure with nothing cached replaces the context: translated, with
-  // a Retry, never transport text. Cached context stays under a note
-  // (w21/118).
-  const retry = onRetryContext ?? (() => void refetch().catch(() => {}));
-  if (entryError && !entryContext) {
-    return <CardLoadFailure onRetry={retry} />;
+  // Try again, never transport text. Cached context stays under a note
+  // (w21/118). `flush`: the screen's column already insets it, in line with
+  // the section titles above (w23-routine/352).
+  if (contextError && !contextData) {
+    return (
+      <View style={styles.failure}>
+        <CardLoadFailure flush onRetry={onRetryContext} />
+      </View>
+    );
   }
-  const staleNote = entryError ? (
+  const staleNote = contextError ? (
     <Text key={`stale-${fontScale}`} style={styles.contextLocation}>
       {t("staleDataNotice")}
     </Text>
   ) : null;
 
-  if (!entryContext) {
+  if (!contextData) {
     return (
       <View style={styles.emptyState}>
         <Text key={`empty-${fontScale}`} style={styles.emptyStateText}>
@@ -278,7 +258,7 @@ export const EntryContext: React.FC<EntryContextProps> = ({
             entryFilename && entryLineNumber
               ? `${entryFilename}:${entryLineNumber}`
               : null,
-            entryError ? t("staleDataNotice") : null,
+            contextError ? t("staleDataNotice") : null,
           ]
             .filter(Boolean)
             .join(", "),
@@ -348,7 +328,7 @@ export const EntryContext: React.FC<EntryContextProps> = ({
                   style={styles.sourceText}
                   selectable
                 >
-                  {entrySourceText(entryContext.slice || "")}
+                  {entrySourceText(contextData.slice || "")}
                 </Text>
               </ScrollView>
             </View>

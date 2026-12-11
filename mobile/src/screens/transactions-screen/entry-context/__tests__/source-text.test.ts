@@ -47,7 +47,7 @@ describe("the Entry Context screen", () => {
     expect(
       source.includes("{entryLocationLabel(entryFilename,entryLineNumber)}"),
     ).toBe(true);
-    expect(source.includes('{entrySourceText(entryContext.slice||"")}')).toBe(
+    expect(source.includes('{entrySourceText(contextData.slice||"")}')).toBe(
       true,
     );
   });
