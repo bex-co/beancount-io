@@ -169,6 +169,22 @@ describe("AgentMessageList tool activity", () => {
 });
 
 describe("AgentMessageList streaming caret", () => {
+  it("renders a chart reference as a link while the reply is still arriving", () => {
+    const { container } = renderList(
+      streamingMessage([
+        {
+          type: "text",
+          text: "Here is the chart.\n\n![Quarterly chart](https://example.com/chart.png)",
+        },
+      ]),
+    );
+    expect(screen.getByText("Here is the chart.")).toBeVisible();
+    expect(
+      screen.getByRole("link", { name: "Quarterly chart" }),
+    ).toHaveAttribute("href", "https://example.com/chart.png");
+    expect(container.querySelector("img, picture, source")).toBeNull();
+  });
+
   it("renders one caret when text is still the trailing block", () => {
     const { container } = renderList(
       streamingMessage([

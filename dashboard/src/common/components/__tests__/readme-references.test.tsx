@@ -214,15 +214,13 @@ describe("MarkdownRenderer with a README source", () => {
     container.remove();
   });
 
-  it("leaves Markdown without a source unchanged", () => {
+  it("retains relative links and image labels in Markdown without a source", () => {
     render(<MarkdownRenderer content={markdown} />);
     expect(screen.getByRole("link", { name: "target" })).toHaveAttribute(
       "href",
       "target.txt",
     );
-    expect(screen.getByRole("img", { name: "Flow chart" })).toHaveAttribute(
-      "src",
-      "img/chart.png",
-    );
+    expect(screen.getByText("Flow chart")).toBeInTheDocument();
+    expect(screen.queryByRole("img", { name: "Flow chart" })).toBeNull();
   });
 });

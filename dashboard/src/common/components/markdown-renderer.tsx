@@ -2,7 +2,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkBreaks from "remark-breaks";
 import rehypeRaw from "rehype-raw";
-import rehypeSanitize from "rehype-sanitize";
+import rehypeSanitize, { defaultSchema } from "rehype-sanitize";
 import { CodeBlock, type CodeAttributes } from "@/common/components/code-block";
 import { ExternalLink } from "lucide-react";
 import type { Components } from "react-markdown";
@@ -22,7 +22,7 @@ interface MarkdownRendererProps {
   /**
    * The ledger file this Markdown was read from. Its relative links then open
    * the files they name and its relative images show those files' bytes,
-   * resolved from its folder (w4/m37). Other Markdown keeps authored URLs.
+   * resolved from its folder (w4/m37). Chat image references become links.
    * As a document, its soft line breaks read as spaces (w5/1275).
    */
   source?: { ledgerId: string; path: string };
@@ -33,6 +33,13 @@ interface MarkdownRendererProps {
 // space, so hard-wrapped prose reflows; authored hard breaks still break.
 const chatRemarkPlugins = [remarkGfm, remarkBreaks];
 const documentRemarkPlugins = [remarkGfm];
+const chatMediaTags = new Set(["img", "picture", "source"]);
+const chatSanitizeSchema = {
+  ...defaultSchema,
+  tagNames: (defaultSchema.tagNames ?? []).filter(
+    (tag) => !chatMediaTags.has(tag),
+  ),
+};
 
 const headingTags = ["h1", "h2", "h3", "h4", "h5", "h6"] as const;
 const directionalBlocks = new Set([
@@ -66,6 +73,9 @@ interface HastNode {
     id?: unknown;
     name?: unknown;
     href?: unknown;
+    src?: unknown;
+    alt?: unknown;
+    title?: unknown;
     dir?: unknown;
   };
   children?: HastNode[];
@@ -73,6 +83,46 @@ interface HastNode {
 
 /** rehype-sanitize's DOM-clobbering guard prefix for authored ids and names. */
 const CLOBBER_PREFIX = "user-content-";
+
+function externalImageUrl(value: unknown): URL | undefined {
+  if (typeof value !== "string") return undefined;
+  const src = value.trim();
+  try {
+    const url = new URL(src.startsWith("//") ? `https:${src}` : src);
+    if (url.protocol === "https:" || url.protocol === "http:") return url;
+  } catch {
+    // Relative or malformed image references have no external destination.
+  }
+}
+
+/** Turn image references into explicit navigations before rendering chat. */
+function rehypeChatImageLinks() {
+  function convert(node: HastNode, insideLink: boolean): HastNode {
+    if (node.tagName === "img") {
+      const { src, alt, title } = node.properties ?? {};
+      const url = externalImageUrl(src);
+      const label = typeof alt === "string" && alt.trim() ? alt : url?.hostname;
+      const text: HastNode = { type: "text", value: label ?? "" };
+      // Keep a linked image's label inside its existing link.
+      if (!url || insideLink) return text;
+      return {
+        type: "element",
+        tagName: "a",
+        properties: { href: url.href, title },
+        children: [text],
+      };
+    }
+    const linked = insideLink || node.tagName === "a";
+    if (node.children) {
+      node.children = node.children.map((child) => convert(child, linked));
+    }
+    return node;
+  }
+
+  return (tree: HastNode) => {
+    convert(tree, false);
+  };
+}
 
 function hastElements(node: HastNode, found: HastNode[] = []): HastNode[] {
   if (node.type === "element") found.push(node);
@@ -440,8 +490,8 @@ export function MarkdownRenderer({
         remarkPlugins={source ? documentRemarkPlugins : chatRemarkPlugins}
         rehypePlugins={[
           rehypeRaw,
-          ...(source ? [rehypeAddHeadingIds] : []),
-          rehypeSanitize,
+          ...(source ? [rehypeAddHeadingIds] : [rehypeChatImageLinks]),
+          [rehypeSanitize, source ? defaultSchema : chatSanitizeSchema],
           rehypeLinkSanitizedFragments,
           rehypeBlockDirections,
         ]}

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
+import { renderToString } from "react-dom/server";
 
 vi.mock("@/common/components/code-block", () => ({
   CodeBlock: ({
@@ -107,6 +108,68 @@ describe("MarkdownRenderer", () => {
     expect(link.closest("a")).toHaveAttribute("href", "https://example.com");
     expect(link.closest("a")).toHaveAttribute("target", "_blank");
     expect(screen.getByTestId("external-link-icon")).toBeInTheDocument();
+  });
+
+  it.each([
+    [
+      "![Chart](https://example.com/chart.png)",
+      "Chart",
+      "https://example.com/chart.png",
+    ],
+    [
+      '<img src="https://example.com/photo.png">',
+      "example.com",
+      "https://example.com/photo.png",
+    ],
+    [
+      '<picture><source srcset="https://example.com/large.png"><img src="https://example.com/small.png" alt="Photo"></picture>',
+      "Photo",
+      "https://example.com/small.png",
+    ],
+    [
+      "![](//example.com/photo.png)",
+      "example.com",
+      "https://example.com/photo.png",
+    ],
+  ])(
+    "renders a chat image reference as an explicit external link",
+    (content, label, href) => {
+      const { container } = render(<MarkdownRenderer content={content} />);
+      const link = screen.getByRole("link", { name: label });
+      expect(link).toHaveAttribute("href", href);
+      expect(link).toHaveAttribute("target", "_blank");
+      expect(link).toHaveAttribute("rel", "noopener noreferrer");
+      expect(container.querySelector("img, picture, source")).toBeNull();
+    },
+  );
+
+  it("uses a linked image's alt text as the label of the existing link", () => {
+    const { container } = render(
+      <MarkdownRenderer content="[![Chart](https://example.com/chart.png)](https://example.com/report)" />,
+    );
+    expect(screen.getAllByRole("link")).toHaveLength(1);
+    expect(screen.getByRole("link", { name: "Chart" })).toHaveAttribute(
+      "href",
+      "https://example.com/report",
+    );
+    expect(container.querySelector("img, a a")).toBeNull();
+  });
+
+  it("keeps image references inert as the text grows", () => {
+    const text = "See the chart below.";
+    const { container, rerender } = render(<MarkdownRenderer content={text} />);
+    for (const part of [
+      "\n\n![Chart](",
+      "\n\n![Chart](https://example.com/chart.png)",
+    ]) {
+      const content = text + part;
+      rerender(<MarkdownRenderer content={content} />);
+      expect(container.querySelector("img, picture, source")).toBeNull();
+      expect(
+        renderToString(<MarkdownRenderer content={content} />),
+      ).not.toMatch(/<img\b|as="image"/u);
+    }
+    expect(screen.getByRole("link", { name: "Chart" })).toBeInTheDocument();
   });
 
   it("renders tables", () => {
