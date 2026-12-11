@@ -62,6 +62,7 @@ Nothing is deleted. Usage limits only stop you adding more, and plan features fo
 - **Collaborators:** everyone keeps their access and permissions. You can't add someone to a ledger that is at or over the new limit.
 - **AI Assistant:** the allowance is counted per calendar month, so what you used earlier in the month counts against the new allowance. If you are already past it, the Assistant pauses until the first of the next month.
 - **Entries on Free:** a ledger over 1,000 entries stays readable, and you can still edit and delete entries on Beancount.io. Adding entries, and `git push` to that ledger, are refused until you delete enough entries to be under 1,000.
+- **Ledger size:** a ledger larger than the new plan allows (Free 100 MB, Premium 1 GB, Growth 5 GB, Organization 20 GB) stays readable, and deleting files or entries always works. A change on Beancount.io that would make it larger, such as a new entry or an attached receipt, is refused until it is back under the limit.
 - **API keys:** the keys you already have keep working. Creating a new one needs a paid plan.
 - **Plan features** such as advanced automation & integrations or OIDC SSO: these come with the plans the pricing table lists them under, so they end with the higher plan. Your books are unaffected.
 
@@ -423,6 +424,13 @@ Decided on 2026-10-17:
      - After a downgrade the ledger stays readable, and the owner gets back under 1,000 by deleting entries in the dashboard.
      - *Intended:* writes from the mobile app are exempt (`backend-cluster/backend-v2/src/features/ledger/operations/directive-limit-bypass.ts`).
      - The pre-receive hook described in `backend-cluster/idl/beancount-ledger.openapi.json` was removed on 2026-08-20; that description is stale.
+   - **Ledger size** (100 MB · 1 GB · 5 GB · 20 GB; Enterprise unlimited), added 2026-12-11 by the owner's decision (ADR 001 D2, w7/m10)
+     - *Rule:* the uncompressed bytes of every file in the ledger's `main` tree, ledger files and attached documents alike, against the **ledger owner's** plan (`limitOwner: LEDGER_OWNER`). Enforced at once, with no grandfathering: a write that would leave the ledger above the limit *and* larger than before is refused, including on a ledger already over it. Deleting files or entries, and any write that does not grow the ledger, always works. Every check allows the write if the size or the tier lookup fails.
+       - A write through Beancount.io (dashboard, mobile or API, via ledger-v2's entry and file endpoints, including source edits and receipts) is checked before it commits (`backend-cluster/ledger/src/core/ledger-size.ts`), with the same one tier lookup as the entry limit.
+       - A pull request merge is refused when it would grow `main` past the limit (`backend-cluster/backend-v2/src/features/gitea/policy/ledger-size-gate.ts`).
+       - A `git push` through the git proxy is not checked: the proxy cannot measure a pack before it lands, so a gate there would also refuse a push that only deletes files.
+     - The refusal names the ledger's size, the plan's limit, and that deleting files or entries frees space while a higher plan on the owner's account lifts it. The dashboard shows the open ledger's size against its owner's limit.
+     - *Intended:* writes from the mobile app are exempt until the mobile exemptions end, as for entries.
    - **API keys** (paid tiers only)
      - *Rule:* creating a key requires a paid tier (`backend-cluster/backend-v2/src/foundation/composition/builder.ts:82`). Existing keys keep working on Free, and the refusal message says so. The downgrade sheet mentions it.
    - **Features in the pricing table** (automatic backups, advanced automation & integrations, OIDC SSO, multi-entity consolidation)

@@ -1,6 +1,6 @@
 # w7 · m10 — A plan limits a ledger's size, and a refused write says why
 
-**Worker:** worker1 **Goal:** every app-mediated write that would grow a ledger past its owner's plan size limit is refused with a message that names the ledger's size, the plan's limit, and what frees space or lifts the limit, while shrinking writes always work, and the limit appears wherever the other plan limits do **Status:** in progress (t001–t004 done)
+**Worker:** worker1 **Goal:** every app-mediated write that would grow a ledger past its owner's plan size limit is refused with a message that names the ledger's size, the plan's limit, and what frees space or lifts the limit, while shrinking writes always work, and the limit appears wherever the other plan limits do **Status:** blocked (t001–t007, t009–t011 done; t008 waits on the website's maintainer, and t012 on t008)
 
 ## Tasks (in order)
 
@@ -10,14 +10,25 @@
 | t002 | The ledger service refuses a write that grows a ledger past its owner's size limit — **DONE** | 2h | t001 |
 | t003 | backend-v2 carries the size refusal on every surface and holds merges to it — **DONE** | 1h | t002 |
 | t004 | A ledger's size is readable on GraphQL, REST and MCP — **DONE** | 1h | t002 |
-| t005 | The dashboard shows the ledger's size, the plan's size row, and the size refusal | 1h30m | t003, t004 |
-| t006 | The apps' plan sheet carries the size row, and the size refusal reads right | 1h30m | t001, t003 |
-| t007 | ADR 001 and PRFAQ005 record the size limit | 30m | t002 |
-| t008 | The website's pricing page carries the size row | 15m | t001 |
-| t009 | Adoption surface | 30m | t005, t006, t007 |
-| t010 | Simplify | 30m | t009 |
-| t011 | Test coverage | 1h | t009 |
+| t005 | The dashboard shows the ledger's size, the plan's size row, and the size refusal — **DONE** | 1h30m | t003, t004 |
+| t006 | The apps' plan sheet carries the size row, and the size refusal reads right — **DONE** | 1h30m | t001, t003 |
+| t007 | ADR 001 and PRFAQ005 record the size limit — **DONE** | 30m | t002 |
+| t008 | The website's pricing page carries the size row — **blocked** | 15m | t001 |
+| t009 | Adoption surface — **DONE** | 30m | t005, t006, t007 |
+| t010 | Simplify — **DONE** | 30m | t009 |
+| t011 | Test coverage — **DONE** | 1h | t009 |
 | t012 | Closeout | 15m | t008, t010, t011 |
+
+## Blocked
+
+**Blocked 2026-12-11** — everything in this repository is built; only the website's row is left.
+
+- **t008:** the pricing page is on the website, outside this repository. **Unblock:** the maintainer adds the "Ledger size" row (Free 100 MB, Premium 1 GB, Growth 5 GB, Organization 20 GB, Enterprise unlimited) and the live page is checked to show it.
+- **t012 (Closeout)** depends on t008 and waits for it; then it closes the milestone.
+
+Baseline on `main`: the plan limits and the shared lookup (t001), the ledger service's size check on every write route and its `/size` measure (t002), the refusal on GraphQL, REST and MCP and the merge check (t003), the size read on all three surfaces (t004), the dashboard (t005), the mobile plan sheet and refusal copy (t006), ADR 001 and PRFAQ005 (t007). Nothing is deployed: backend-v2 and the ledger service go first (the dashboard asks `allTierQuotas` for `maxRepoSizeKb`), and that is the owner's step, not this milestone's.
+
+Who can clear it: the website's maintainer, through the owner.
 
 ## Decisions this milestone carries
 

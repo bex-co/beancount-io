@@ -675,6 +675,12 @@ There is no switch. It fails **open** on any error instead: once the hook is
 gone, deleting entries through the app is an over-limit user's only way back
 under, so a check that failed closed would lock both doors at once.
 
+The ledger size limit (ADR 001 D2) is **not** enforced here: the proxy cannot
+measure a pack before it lands, so a gate would also refuse a push that only
+deletes files, and deleting always has to work. App writes are measured by
+ledger-v2 before they commit, and pull request merges by
+`src/features/gitea/policy/ledger-size-gate.ts`.
+
 `SSH_PROXY_HOST_KEY` should hold **Gitea's existing** host private key.
 Presenting a new one on a port clients have used before produces
 `REMOTE HOST IDENTIFICATION HAS CHANGED` — indistinguishable from an attack —
