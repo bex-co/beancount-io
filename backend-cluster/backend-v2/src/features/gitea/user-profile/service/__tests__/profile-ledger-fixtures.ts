@@ -3,7 +3,9 @@
  * (w3-routine/m70), shared by the service and parity tests. It answers as
  * Gitea does: `uid` with `exclusive` keeps the owner's own repositories, `q`
  * matches the name (and the description with `includeDesc`) ignoring case,
- * treating `%` and `_` as LIKE wildcards and commas as alternatives.
+ * treating `%` and `_` as LIKE wildcards and commas as alternatives; every
+ * keyword also matches topic names, and a keyword with exactly one `/` also
+ * matches the owner before it and the name after it.
  * `sort`/`order` order them, private ones reach only their signed-in owner,
  * and the whole match count comes back in `X-Total-Count`.
  */
@@ -16,6 +18,7 @@ export type FakeRepo = {
   name: string;
   full_name: string;
   description?: string;
+  topics?: string[];
   private: boolean;
   owner: { id: number; login: string };
   created_at: string;
@@ -72,30 +75,35 @@ type SearchQuery = {
   limit?: number;
 };
 
+/** SQL `LIKE '%keyword%'` as Gitea builds it, `%` and `_` left unescaped. */
+const like = (keyword: string) => {
+  const pattern = keyword.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(pattern.replaceAll("%", ".*").replaceAll("_", "."), "su");
+};
+
 /** A Gitea client reading as `signedInAs` (anonymous when absent). */
 export function fakeGitea(repos: FakeRepo[], signedInAs?: number) {
   const repoSearch = jest.fn(async (q: SearchQuery) => {
-    const patterns = q.q
-      ?.toLowerCase()
-      .split(",")
-      .map((keyword) => {
-        const pattern = keyword.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-        return new RegExp(
-          pattern.replaceAll("%", ".*").replaceAll("_", "."),
-          "su",
-        );
-      });
+    const keyword = q.q?.toLowerCase();
+    const patterns = keyword?.split(",").map(like);
+    const pieces = keyword?.split("/");
+    const ownerName = pieces?.length === 2 ? pieces.map(like) : undefined;
+    const matches = (r: FakeRepo) =>
+      !patterns ||
+      patterns.some(
+        (pattern) =>
+          pattern.test(r.name.toLowerCase()) ||
+          (q.includeDesc && pattern.test(r.description?.toLowerCase() ?? "")) ||
+          r.topics?.some((topic) => pattern.test(topic)),
+      ) ||
+      (ownerName &&
+        ownerName[0]!.test(r.owner.login) &&
+        ownerName[1]!.test(r.name.toLowerCase()));
     const found = repos.filter(
       (r) =>
         (!r.private || r.owner.id === signedInAs) &&
         (!q.uid || r.owner.id === q.uid) &&
-        (!patterns ||
-          patterns.some(
-            (pattern) =>
-              pattern.test(r.name.toLowerCase()) ||
-              (q.includeDesc &&
-                pattern.test(r.description?.toLowerCase() ?? "")),
-          )),
+        matches(r),
     );
     const key = q.sort === "updated" ? "updated_at" : "name";
     found.sort((a, b) => a[key].localeCompare(b[key]));

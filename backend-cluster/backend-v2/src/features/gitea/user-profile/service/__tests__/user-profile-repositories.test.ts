@@ -208,29 +208,57 @@ describe("UserProfileService.getUserRepositories", () => {
     ).toEqual([1, 2, 3, 4, 5, 6, 7]);
   });
 
-  it("uses one upstream search for plain text", async () => {
-    const { service, anonymous } = setup([
-      ...ledgers(),
-      {
-        ...secret,
-        private: false,
-        name: "band",
-        description: "BANK statement",
-      },
-    ]);
+  /** Ledgers a bank search finds on Gitea, only some of them literally. */
+  function bankLedgers(): FakeRepo[] {
+    const seeds = ledgers();
+    return [
+      ["nubank", "Ledger"],
+      ["m-t-bank", "Ledger"],
+      ["bank-of-america", "Ledger"],
+      ["statements", "Exported from Foo/Bank"],
+      ["savings", "Ledger", "banking"],
+    ].map(([name, description, topic], i) => ({
+      ...seeds[i]!,
+      name: name!,
+      description,
+      full_name: `open/${name}`,
+      ...(topic && { topics: [topic] }),
+    }));
+  }
+
+  it.each([
+    ["o/bank", ["statements"]],
+    ["OPEN/bank", []],
+    ["n/bank", []],
+  ] as const)(
+    "searches for %s as text, not as Gitea's owner/name pair (w31-routine/471)",
+    async (q, expected) => {
+      const { service, anonymous } = setup(bankLedgers());
+
+      const page = await service.getUserRepositories("open", { q });
+
+      expect(names(page)).toEqual(expected);
+      expect(page.total).toBe(expected.length);
+      expect(anonymous.repoSearch.mock.calls[0]?.[0].q).not.toContain("/");
+    },
+  );
+
+  it("leaves out a ledger that only a topic matches, in one upstream search for plain text", async () => {
+    const { service, anonymous } = setup(bankLedgers());
 
     const page = await service.getUserRepositories("open", {
       q: "bank",
-      limit: 3,
+      sort: "name",
+      limit: 2,
     });
 
-    expect(names(page)).toEqual(["band"]);
-    expect(page.total).toBe(1);
+    // `statements` says Foo/Bank; `savings` has only the topic `banking`.
+    expect(names(page)).toEqual(["bank-of-america", "m-t-bank"]);
+    expect(page.total).toBe(4);
     expect(anonymous.repoSearch).toHaveBeenCalledTimes(1);
     expect(anonymous.repoSearch.mock.calls[0]?.[0]).toMatchObject({
       q: "bank",
       page: 1,
-      limit: 3,
     });
   });
 

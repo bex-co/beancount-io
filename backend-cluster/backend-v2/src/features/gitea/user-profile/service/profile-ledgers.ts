@@ -86,13 +86,19 @@ export function profileLedgerSearch(args: ProfileLedgerArgs) {
 type HostSearch = ReturnType<typeof profileLedgerSearch>;
 type HostResult = { rows: Repository[]; total: number };
 
-/** Filter Gitea's wildcard and comma searches before counting or paging. */
+/**
+ * Keep the ledgers whose name or description contains `q` literally, then
+ * count and page them. Gitea reads every keyword as search syntax: `%` and
+ * `_` are wildcards and a comma separates alternatives (w5/1648), a keyword
+ * with one `/` also matches `owner/name`, and every keyword matches topics
+ * (w31-routine/471). So its results are only candidates, whatever `q` holds.
+ */
 export async function readProfileLedgerSearch(
   search: HostSearch,
   read: (query: HostSearch, signal?: AbortSignal) => Promise<HostResult>,
 ): Promise<HostResult> {
   const { q, page, limit, ...sort } = search;
-  if (!q || !/[%_,]/u.test(q)) return read(search);
+  if (!q) return read(search);
 
   // Every literal match also contains the longest literal fragment. Keep
   // LIKE escapes and Gitea's owner/name query syntax out of that fragment.

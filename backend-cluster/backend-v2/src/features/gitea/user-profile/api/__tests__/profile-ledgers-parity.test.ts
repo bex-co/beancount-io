@@ -207,17 +207,22 @@ const byName = () =>
     .sort();
 
 describe("a profile's ledgers across real REST, GraphQL and MCP adapters", () => {
-  it("returns the same literal empty search and total when no ledger contains an underscore", async () => {
-    const f = await fixture();
-    try {
-      const result = await f.page({ username: "open", q: "_", limit: 1 });
-      expect(result.names).toEqual([]);
-      expect(result.total).toBe(0);
-      expect(result.signal).toMatchObject({ hasMore: false });
-    } finally {
-      await f.close();
-    }
-  });
+  // Gitea reads `_` as any character and `o/ledger` as owner `%o%` with name
+  // `%ledger%`, so each would list all 60 (w5/1648, w31-routine/471).
+  it.each(["_", "o/ledger"])(
+    "returns the same literal empty search and total when no ledger contains %s",
+    async (q) => {
+      const f = await fixture();
+      try {
+        const result = await f.page({ username: "open", q, limit: 1 });
+        expect(result.names).toEqual([]);
+        expect(result.total).toBe(0);
+        expect(result.signal).toMatchObject({ hasMore: false });
+      } finally {
+        await f.close();
+      }
+    },
+  );
 
   it("serves the newest 20 by default, with the whole count and a next page", async () => {
     const f = await fixture();
