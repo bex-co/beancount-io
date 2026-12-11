@@ -18,6 +18,7 @@ import type { DbExecutor } from "@/drizzle/drizzle";
 import { SubscriptionTier } from "@/features/stripe/service/stripe";
 import { BillingIdentityPostgresModel } from "../billing-identity-model";
 import { StoreBillingEventPostgresModel } from "../store-billing-event-model";
+import { storeSubscriptions } from "../store-subscription-model/schema";
 import {
   StoreEnvironment,
   StoreProvider,
@@ -142,6 +143,18 @@ describe("the store billing migration", () => {
 });
 
 describe("store_subscriptions", () => {
+  it("reads an account's rows by creation time then ID", async () => {
+    await db.insert(storeSubscriptions).values([
+      { ...purchase({ externalId: "newer" }), id: "ssub_0", createdAt: T2 },
+      { ...purchase({ externalId: "older-b" }), id: "ssub_b", createdAt: T1 },
+      { ...purchase({ externalId: "older-a" }), id: "ssub_a", createdAt: T1 },
+    ]);
+
+    expect(
+      (await subscriptions.findByUserId(db, "user-a")).map(({ id }) => id),
+    ).toEqual(["ssub_a", "ssub_b", "ssub_0"]);
+  });
+
   it("never stores one purchase for two accounts", async () => {
     const owned = await subscriptions.upsert(db, purchase());
     const again = await subscriptions.upsert(

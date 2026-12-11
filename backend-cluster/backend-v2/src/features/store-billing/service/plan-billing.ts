@@ -68,20 +68,27 @@ function summarize(subscription: StoreSubscription): StoreSubscriptionSummary {
  * Who bills the account's plan (ADR 001 D5): the source that will renew, or
  * failing that the one whose paid period is still running. A store comes
  * first when both renew, because that is the source Stripe refuses to sell
- * over.
+ * over. Prefer a renewing App Store row because account deletion leaves
+ * that renewal active (ADR 001 D10).
  */
 export function planBilling(
-  storeSubscriptions: StoreSubscription[],
+  storeSubscriptions: readonly StoreSubscription[],
   stripe: StripePlanCounts,
   now: Date,
 ): PlanBilling {
-  const renewing = storeSubscriptions.filter(renewsFromStore);
+  const ordered = [...storeSubscriptions].sort(
+    (a, b) =>
+      a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id),
+  );
+  const renewing = ordered.filter(renewsFromStore);
+  const renewingStore =
+    renewing.find((row) => row.provider === StoreProvider.APP_STORE) ??
+    renewing[0];
   const current =
-    renewing[0] ??
-    storeSubscriptions.find((row) => grantedTier(row, now) !== null);
+    renewingStore ?? ordered.find((row) => grantedTier(row, now) !== null);
 
   const source = (): BillingSource => {
-    if (renewing[0]) return renewing[0].provider;
+    if (renewingStore) return renewingStore.provider;
     if (stripe.renewing > 0) return "STRIPE";
     if (current) return current.provider;
     return stripe.held > 0 ? "STRIPE" : "NONE";

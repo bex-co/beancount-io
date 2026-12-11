@@ -168,7 +168,8 @@ export class StoreSubscriptionPostgresModel implements IStoreSubscriptionModel {
     return db
       .select()
       .from(storeSubscriptions)
-      .where(eq(storeSubscriptions.userId, userId));
+      .where(eq(storeSubscriptions.userId, userId))
+      .orderBy(asc(storeSubscriptions.createdAt), asc(storeSubscriptions.id));
   }
 
   async findForReconciliation(

@@ -87,6 +87,37 @@ describe("planBilling before account deletion (ADR 001 D10)", () => {
       billing.source === StoreProvider.APP_STORE && billing.store?.willRenew,
     ).toBe(keepsBilling);
   });
+
+  const appStore = row();
+  const googlePlay = row({
+    id: "ssub_google",
+    provider: StoreProvider.GOOGLE_PLAY,
+  });
+
+  it.each([
+    ["Google Play first", [googlePlay, appStore], NO_STRIPE],
+    ["App Store first", [appStore, googlePlay], NO_STRIPE],
+    ["Google Play first with Stripe", [googlePlay, appStore], STRIPE_RENEWS],
+    ["App Store first with Stripe", [appStore, googlePlay], STRIPE_RENEWS],
+  ] as const)(
+    "reports the renewing App Store row with %s",
+    (_, rows, stripe) => {
+      expect(planBilling(rows, stripe, NOW)).toMatchObject({
+        source: StoreProvider.APP_STORE,
+        duplicateBilling: true,
+        stripeRenews: stripe.renewing > 0,
+        store: { provider: StoreProvider.APP_STORE, willRenew: true },
+      });
+    },
+  );
+
+  it("reports the renewing Google Play row when the App Store row is ending", () => {
+    expect(planBilling([ending, googlePlay], NO_STRIPE, NOW)).toMatchObject({
+      source: StoreProvider.GOOGLE_PLAY,
+      duplicateBilling: false,
+      store: { provider: StoreProvider.GOOGLE_PLAY, willRenew: true },
+    });
+  });
 });
 
 describe("planBilling duplicate flag (ADR 001 D5)", () => {
@@ -157,6 +188,25 @@ describe("planBilling store summary (ADR 001 D13)", () => {
       "io.beancount.premium.monthly",
     );
   });
+
+  it.each([true, false])(
+    "chooses by creation time then ID when willRenew is %s",
+    (willRenew) => {
+      const oldest = row({
+        id: "ssub_b",
+        createdAt: new Date(0),
+        productId: "oldest",
+        willRenew,
+      });
+      const lowerId = row({ ...oldest, id: "ssub_a", productId: "lower-id" });
+      const newer = row({ id: "ssub_0", createdAt: NOW, willRenew });
+      const rows = [newer, oldest, lowerId];
+      expect(planBilling(rows, NO_STRIPE, NOW).store?.productId).toBe(
+        "lower-id",
+      );
+      expect(rows).toEqual([newer, oldest, lowerId]);
+    },
+  );
 
   it("resolves a scheduled App Store change to its plan", () => {
     const moving = row({ pendingProductId: "io.beancount.premium.yearly" });
