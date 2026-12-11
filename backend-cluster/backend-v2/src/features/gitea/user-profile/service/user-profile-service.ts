@@ -21,7 +21,11 @@ import {
   RepositoryListResponse,
   UserRepositoryPage,
 } from "../api/user-profile-resolver.types";
-import { profileLedgerSearch, type ProfileLedgerArgs } from "./profile-ledgers";
+import {
+  profileLedgerSearch,
+  readProfileLedgerSearch,
+  type ProfileLedgerArgs,
+} from "./profile-ledgers";
 import { logger } from "@/shared/logger";
 import {
   DomainError,
@@ -193,7 +197,11 @@ export class UserProfileService implements IUserProfileService {
     // oldest and hid every ledger created after them (w5/1236).
     let repositories: Repository[] = [];
     try {
-      const reposResponse = await this.searchOwnerRepositories(user, selfId, {
+      const searchOwnerRepositories = await this.ownerRepositorySearch(
+        user,
+        selfId,
+      );
+      const reposResponse = await searchOwnerRepositories({
         sort: "updated",
         order: "desc",
         limit: 50,
@@ -214,8 +222,8 @@ export class UserProfileService implements IUserProfileService {
   }
 
   /**
-   * One page of a profile's ledgers, searched, sorted and counted by Gitea
-   * across all of them (w3-routine/m70), where the profile read keeps only
+   * One page of a profile's ledgers, searched, sorted and counted across
+   * all of them (w3-routine/m70), where the profile read keeps only
    * its 50 most recently updated. Visibility follows the profile read: the
    * owner's own view reads with their client, private ledgers included, and
    * everyone else, a pinned credential included, reads with the public
@@ -233,12 +241,22 @@ export class UserProfileService implements IUserProfileService {
       this.ownProfileViewerId(username, viewer),
     ]);
     try {
-      const response = await this.searchOwnerRepositories(user, selfId, search);
-      const rows = response.data?.data;
-      const total = Number(response.headers?.get("X-Total-Count") ?? NaN);
-      if (!rows || !Number.isSafeInteger(total) || total < 0) {
-        throw new Error("Gitea search returned no rows or no total count");
-      }
+      const searchOwnerRepositories = await this.ownerRepositorySearch(
+        user,
+        selfId,
+      );
+      const { rows, total } = await readProfileLedgerSearch(
+        search,
+        async (query, signal) => {
+          const response = await searchOwnerRepositories(query, signal);
+          const rows = response.data?.data;
+          const total = Number(response.headers?.get("X-Total-Count") ?? NaN);
+          if (!rows || !Number.isSafeInteger(total) || total < 0) {
+            throw new Error("Gitea search returned no rows or no total count");
+          }
+          return { rows, total };
+        },
+      );
       return {
         repositories: rows.map((r) => this.transformRepository(r)),
         total,
@@ -253,31 +271,32 @@ export class UserProfileService implements IUserProfileService {
   }
 
   /**
-   * One Gitea search of the profile owner's own repositories as the viewer
+   * Search the profile owner's own repositories as the viewer
    * may see them: the owner's own view (`selfId`) reads with their client,
    * private repositories included; anyone else reads with the public client.
    */
-  private async searchOwnerRepositories(
-    user: User,
-    selfId: string | undefined,
-    query: {
-      q?: string;
-      includeDesc?: boolean;
-      sort: string;
-      order: string;
-      page?: number;
-      limit: number;
-    },
-  ) {
+  private async ownerRepositorySearch(user: User, selfId: string | undefined) {
     // Without `uid` the search covers every owner's repositories.
     if (!user.id) throw new Error("Gitea user has no id");
     const client = selfId
       ? await this.giteaClientFactory.getUserApiClient(selfId)
       : this.giteaClientFactory.getAnonymousApiClient();
-    return client.repos.repoSearch(
-      { uid: user.id, exclusive: true, ...query },
-      { format: "json" },
-    );
+    const uid = user.id;
+    return (
+      query: {
+        q?: string;
+        includeDesc?: boolean;
+        sort: string;
+        order: string;
+        page?: number;
+        limit: number;
+      },
+      signal?: AbortSignal,
+    ) =>
+      client.repos.repoSearch(
+        { uid, exclusive: true, ...query },
+        { format: "json", ...(signal && { signal }) },
+      );
   }
 
   /** The Gitea account behind a profile; NOT_FOUND when there is none. */

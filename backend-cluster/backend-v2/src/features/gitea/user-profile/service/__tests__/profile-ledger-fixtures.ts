@@ -3,6 +3,7 @@
  * (w3-routine/m70), shared by the service and parity tests. It answers as
  * Gitea does: `uid` with `exclusive` keeps the owner's own repositories, `q`
  * matches the name (and the description with `includeDesc`) ignoring case,
+ * treating `%` and `_` as LIKE wildcards and commas as alternatives.
  * `sort`/`order` order them, private ones reach only their signed-in owner,
  * and the whole match count comes back in `X-Total-Count`.
  */
@@ -74,15 +75,27 @@ type SearchQuery = {
 /** A Gitea client reading as `signedInAs` (anonymous when absent). */
 export function fakeGitea(repos: FakeRepo[], signedInAs?: number) {
   const repoSearch = jest.fn(async (q: SearchQuery) => {
-    const keyword = q.q?.toLowerCase();
+    const patterns = q.q
+      ?.toLowerCase()
+      .split(",")
+      .map((keyword) => {
+        const pattern = keyword.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        return new RegExp(
+          pattern.replaceAll("%", ".*").replaceAll("_", "."),
+          "su",
+        );
+      });
     const found = repos.filter(
       (r) =>
         (!r.private || r.owner.id === signedInAs) &&
         (!q.uid || r.owner.id === q.uid) &&
-        (!keyword ||
-          r.name.toLowerCase().includes(keyword) ||
-          (q.includeDesc &&
-            r.description?.toLowerCase().includes(keyword) === true)),
+        (!patterns ||
+          patterns.some(
+            (pattern) =>
+              pattern.test(r.name.toLowerCase()) ||
+              (q.includeDesc &&
+                pattern.test(r.description?.toLowerCase() ?? "")),
+          )),
     );
     const key = q.sort === "updated" ? "updated_at" : "name";
     found.sort((a, b) => a[key].localeCompare(b[key]));

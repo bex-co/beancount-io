@@ -1,6 +1,7 @@
 import { BadUserInputError } from "@/shared/errors";
 import { assertNoNul } from "@/shared/assert-no-nul";
 import { assertHostPage, HOST_PAGE_MAX } from "@/shared/host-page";
+import type { Repository } from "@/features/gitea/client/gitea-api";
 
 /**
  * One page of a profile's ledgers (w3-routine/m70): searched, sorted and paged
@@ -15,6 +16,8 @@ type ProfileLedgerOrder = (typeof PROFILE_LEDGER_ORDERS)[number];
 
 /** Page size when the caller sends no `limit`, as the other social lists. */
 const DEFAULT_LIMIT = 20;
+const LITERAL_SEARCH_PAGES_PER_BATCH = 6;
+const LITERAL_SEARCH_TIMEOUT_MS = 30_000;
 
 /** Gitea's name for each sort, and the direction a reader expects of it. */
 const HOST_SORT: Record<
@@ -78,4 +81,59 @@ export function profileLedgerSearch(args: ProfileLedgerArgs) {
     page,
     limit,
   };
+}
+
+type HostSearch = ReturnType<typeof profileLedgerSearch>;
+type HostResult = { rows: Repository[]; total: number };
+
+/** Filter Gitea's wildcard and comma searches before counting or paging. */
+export async function readProfileLedgerSearch(
+  search: HostSearch,
+  read: (query: HostSearch, signal?: AbortSignal) => Promise<HostResult>,
+): Promise<HostResult> {
+  const { q, page, limit, ...sort } = search;
+  if (!q || !/[%_,]/u.test(q)) return read(search);
+
+  // Every literal match also contains the longest literal fragment. Keep
+  // LIKE escapes and Gitea's owner/name query syntax out of that fragment.
+  const keyword = q.split(/[%_,\\/]/u).reduce((best, part) => {
+    const candidate = part.trim();
+    return candidate.length > best.length ? candidate : best;
+  }, "");
+  const signal = AbortSignal.timeout(LITERAL_SEARCH_TIMEOUT_MS);
+  const candidatePage = (page: number) =>
+    read(
+      { ...sort, ...(keyword && { q: keyword }), page, limit: HOST_PAGE_MAX },
+      signal,
+    );
+  const needle = q.toLowerCase();
+  const matchesLiteral = (repo: Repository) =>
+    repo.name?.toLowerCase().includes(needle) ||
+    repo.description?.toLowerCase().includes(needle);
+
+  const first = await candidatePage(1);
+  const matches = first.rows.filter(matchesLiteral);
+  let scanned = first.rows.length;
+  const lastPage = Math.ceil(first.total / HOST_PAGE_MAX);
+  // A page cap would make `total` and later pages depend on what Gitea had
+  // already returned. Bound concurrent requests and time, then count all.
+  for (let next = 2; next <= lastPage; next += LITERAL_SEARCH_PAGES_PER_BATCH) {
+    const length = Math.min(
+      LITERAL_SEARCH_PAGES_PER_BATCH,
+      lastPage - next + 1,
+    );
+    const batch = await Promise.all(
+      Array.from({ length }, (_, index) => candidatePage(next + index)),
+    );
+    for (const result of batch) {
+      if (result.total !== first.total)
+        throw new Error("Gitea search count changed during pagination");
+      scanned += result.rows.length;
+      matches.push(...result.rows.filter(matchesLiteral));
+    }
+  }
+  if (scanned !== first.total)
+    throw new Error("Gitea search returned an incomplete list");
+  const start = (page - 1) * limit;
+  return { rows: matches.slice(start, start + limit), total: matches.length };
 }

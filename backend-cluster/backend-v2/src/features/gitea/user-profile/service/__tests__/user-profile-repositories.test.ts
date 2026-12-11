@@ -146,6 +146,108 @@ describe("UserProfileService.getUserRepositories", () => {
     expect(page.total).toBe(60);
   });
 
+  it.each([
+    ["_", ["my_books", "notes"], undefined],
+    ["%", ["savings"], undefined],
+    ["a,b", ["notes"], "a"],
+    ["MY_books", ["my_books"], "books"],
+  ] as const)(
+    "searches for %s literally in a name or description",
+    async (q, expected, keyword) => {
+      const namesAndDescriptions = [
+        ["my_books", "Ledger"],
+        ["my-books", "Ledger"],
+        ["myXbooks", "Ledger"],
+        ["notes", "Budget_2026: A,B"],
+        ["savings", "Save 5%"],
+        ["bank", "Save 5 dollars"],
+      ];
+      const seeds = ledgers();
+      const repos = namesAndDescriptions.map(([name, description], i) => ({
+        ...seeds[i]!,
+        name,
+        description,
+        full_name: `open/${name}`,
+      }));
+      const { service, anonymous } = setup(repos);
+
+      const page = await service.getUserRepositories("open", {
+        q,
+        sort: "name",
+      });
+
+      expect(names(page)).toEqual(expected);
+      expect(page.total).toBe(expected.length);
+      expect(anonymous.repoSearch.mock.calls[0]?.[0].q).toBe(keyword);
+    },
+  );
+
+  it("filters before paging and counts a match beyond six host pages", async () => {
+    const fixtures = Array.from({ length: 310 }, (_, i) => ({
+      ...secret,
+      id: i + 1000,
+      name: `ledger-${String(i).padStart(3, "0")}${i === 0 || i >= 308 ? "_book" : ""}`,
+      full_name: `open/ledger-${i}`,
+      private: false,
+      description: "Examples",
+    }));
+    const { service, anonymous } = setup(fixtures);
+
+    const page = await service.getUserRepositories("open", {
+      q: "_",
+      sort: "name",
+      order: "desc",
+      page: 2,
+      limit: 1,
+    });
+
+    expect(page.total).toBe(3);
+    expect(names(page)).toEqual(["ledger-308_book"]);
+    expect(
+      anonymous.repoSearch.mock.calls.map(([request]) => request.page),
+    ).toEqual([1, 2, 3, 4, 5, 6, 7]);
+  });
+
+  it("uses one upstream search for plain text", async () => {
+    const { service, anonymous } = setup([
+      ...ledgers(),
+      {
+        ...secret,
+        private: false,
+        name: "band",
+        description: "BANK statement",
+      },
+    ]);
+
+    const page = await service.getUserRepositories("open", {
+      q: "bank",
+      limit: 3,
+    });
+
+    expect(names(page)).toEqual(["band"]);
+    expect(page.total).toBe(1);
+    expect(anonymous.repoSearch).toHaveBeenCalledTimes(1);
+    expect(anonymous.repoSearch.mock.calls[0]?.[0]).toMatchObject({
+      q: "bank",
+      page: 1,
+      limit: 3,
+    });
+  });
+
+  it("refuses an incomplete literal search when the upstream result count changes", async () => {
+    const { service, anonymous } = setup();
+    const stableSearch = anonymous.repoSearch.getMockImplementation()!;
+    anonymous.repoSearch.mockImplementation(async (query) => {
+      const response = await stableSearch(query);
+      if (query.page === 2) response.headers.set("X-Total-Count", "59");
+      return response;
+    });
+
+    await expect(
+      service.getUserRepositories("open", { q: "_" }),
+    ).rejects.toBeInstanceOf(ServiceUnavailableError);
+  });
+
   it("includes private ledgers in the owner's own view only", async () => {
     const { service, own, anonymous, getUserApiClient } = setup();
 
