@@ -169,8 +169,12 @@ export function SubscriptionSection({
   // A store renews the plan, so Stripe can sell nothing over it (ADR 001 D5).
   // An existing Stripe subscription keeps its cancel: that account pays twice.
   const billedByStore = isBilledByStore(planBilling);
-  // Nothing more to sell either way: a store renews, or a plan waits to start.
-  const noStripeSale = billedByStore || hasDeferredSubscription;
+  // A contract arranged with us: the tab is read-only, and the plan card's
+  // "Contact us" is the way to change it (D14). No change, checkout or cancel.
+  const enterprise = tier === "ENTERPRISE";
+  // Nothing more to sell: a store renews, a plan waits to start, or a
+  // contract covers the account.
+  const noStripeSale = billedByStore || hasDeferredSubscription || enterprise;
   // A Stripe plan the account holds, paid or waiting to start.
   const holdsStripePlan =
     hasActiveStripeSubscription || hasDeferredSubscription;
@@ -459,7 +463,7 @@ export function SubscriptionSection({
               }
             />
 
-            {currentSubscription && !billedByStore && (
+            {currentSubscription && !billedByStore && !enterprise && (
               <ScheduledPanel
                 subscription={currentSubscription}
                 currentName={planLabel}
@@ -557,7 +561,7 @@ export function SubscriptionSection({
               />
             )}
 
-            {holdsStripePlan && subscriptions && (
+            {holdsStripePlan && subscriptions && !enterprise && (
               <>
                 <Separator />
                 <BillingSection
@@ -576,7 +580,9 @@ export function SubscriptionSection({
 
       <PlanChangeSheet
         key={sheetTarget ? `${sheetTarget.tier}-${sheetTarget.cycle}` : "none"}
-        target={noStripeSale ? null : sheetTarget}
+        // A deep link waits for the plan: while it loads, the tier reads Free
+        // and no store or contract is known yet.
+        target={isLoading || noStripeSale ? null : sheetTarget}
         currentTier={tier}
         currentCycle={currentCycle}
         currentPlanLabel={planLabel}

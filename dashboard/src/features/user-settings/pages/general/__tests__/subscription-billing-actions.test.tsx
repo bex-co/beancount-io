@@ -7,6 +7,7 @@ import {
   MOCK_TIER_QUOTAS,
   mockActiveSubscriptionData,
   mockCanceledSubscriptionData,
+  mockNoSubscriptionData,
   mockStoreBilledData,
 } from "./subscription-test-utils";
 
@@ -783,6 +784,147 @@ describe("A store-billed account (ADR 001 D5, D14)", () => {
         screen.queryByText("userSettings.checkoutConfirming"),
       ).not.toBeInTheDocument();
     });
+  });
+});
+
+describe("An Enterprise account (ADR 001 D14)", () => {
+  const load = (data: typeof mockNoSubscriptionData) => {
+    setUserLimits("ENTERPRISE", {
+      aiCfoTokensMax: -1,
+      ledgersMax: -1,
+      collaboratorsPerLedgerMax: -1,
+    });
+    mockUseQuery.mockReturnValue({
+      data,
+      loading: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+  };
+  const changeControls = [
+    "aiAgent.upgradeCta",
+    "userSettings.downgrade",
+    "userSettings.switchToYearly",
+    "userSettings.switchToMonthly",
+    "userSettings.manageBilling",
+    "userSettings.cancelSubscription",
+  ];
+  const expectReadOnly = () => {
+    for (const name of changeControls) {
+      expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+    }
+    expect(screen.queryByText("userSettings.plans")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("pay-yearly-offer")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("scheduled-panel")).not.toBeInTheDocument();
+  };
+
+  it("shows the plan card with Contact us and the usage, and no plan grid", () => {
+    load(mockNoSubscriptionData);
+    render(<SubscriptionSection />);
+
+    const banner = within(screen.getByTestId("current-plan-banner"));
+    expect(banner.getByText("userSettings.enterprisePlan")).toBeInTheDocument();
+    expect(
+      banner.getByRole("link", { name: "userSettings.contactUs" }),
+    ).toHaveAttribute("href", "https://beancount.io/tg");
+    expect(screen.getByText("userSettings.ledgers")).toBeInTheDocument();
+    for (const tier of [
+      "FREE",
+      "PREMIUM",
+      "GROWTH",
+      "ORGANIZATION",
+      "ENTERPRISE",
+    ]) {
+      expect(screen.queryByTestId(`plan-card-${tier}`)).not.toBeInTheDocument();
+    }
+    expectReadOnly();
+  });
+
+  it("opens no plan change or checkout from a deep link", () => {
+    load(mockNoSubscriptionData);
+    render(
+      <SubscriptionSection
+        initialTarget={{
+          tier: "growth",
+          cycle: "yearly",
+          surface: "pricing_page",
+        }}
+      />,
+    );
+
+    expect(mockRunPreview).not.toHaveBeenCalled();
+    expect(mockCreateSubscriptionSession).not.toHaveBeenCalled();
+  });
+
+  describe("a deep link followed before the plan loads", () => {
+    // A new element each time: the same one would let React skip the render.
+    const link = () => (
+      <SubscriptionSection
+        initialTarget={{
+          tier: "growth",
+          cycle: "yearly",
+          surface: "pricing_page",
+        }}
+      />
+    );
+    // Until the profile answers, the tier reads Free and no billing is known.
+    const loading = () => {
+      setUserLimits("FREE");
+      mockUseUserLimits.mockReturnValue({
+        ...mockUseUserLimits(),
+        limits: null,
+        isLoading: true,
+      });
+      mockUseQuery.mockReturnValue({
+        data: undefined,
+        loading: true,
+        error: null,
+        refetch: vi.fn(),
+      });
+    };
+
+    it("opens no plan change for an Enterprise account", () => {
+      loading();
+      const { rerender } = render(link());
+      load(mockNoSubscriptionData);
+      rerender(link());
+
+      expect(mockRunPreview).not.toHaveBeenCalled();
+    });
+
+    it("still opens the plan for a Free account once it has loaded", () => {
+      loading();
+      const { rerender } = render(link());
+      expect(mockRunPreview).not.toHaveBeenCalled();
+
+      setUserLimits("FREE");
+      mockUseQuery.mockReturnValue({
+        data: mockNoSubscriptionData,
+        loading: false,
+        error: null,
+        refetch: vi.fn(),
+      });
+      rerender(link());
+
+      expect(mockRunPreview).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("offers no change or cancel on a Stripe plan it still holds", () => {
+    load(mockActiveSubscriptionData);
+    render(<SubscriptionSection />);
+
+    expect(
+      screen.getByRole("link", { name: "userSettings.contactUs" }),
+    ).toBeInTheDocument();
+    expectReadOnly();
+  });
+
+  it("offers no resume on a Stripe plan that is ending", () => {
+    load(mockCanceledSubscriptionData);
+    render(<SubscriptionSection />);
+
+    expectReadOnly();
   });
 });
 
