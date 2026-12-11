@@ -34,6 +34,7 @@ export const PAGED_GRAPHQL_FIELDS: Record<
   getLedgerJournal: { read: "ledgerJournal", query: nested },
   getLedgerPlaintextJournal: { read: "ledgerPlaintextJournal", query: nested },
   getLedgerAccountJournal: { read: "ledgerAccountJournal", query: nested },
+  getLedgerErrors: { read: "ledgerErrors", query: own },
   listLedgerCollaborators: { read: "ledgerCollaborators", query: own },
   listPublicKeys: { read: "ledgerPublicKeys", query: own },
   listCommits: { read: "ledgerCommits", query: own },

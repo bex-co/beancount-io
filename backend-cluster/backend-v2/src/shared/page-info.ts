@@ -28,6 +28,25 @@ export interface PageInfo {
   nextPage?: number;
 }
 
+const ROW_TOTAL = Symbol("rowTotal");
+
+/**
+ * A bare-array page that knows its whole count (w31-routine/470). The count
+ * is a hidden, non-enumerable property, so every surface still serializes the
+ * array alone, and only the page signal reads it: REST's `X-Total-Count`,
+ * GraphQL's `extensions.page` and a resource's `_meta.page` give the total
+ * a list body has no room for.
+ */
+export function countedRows<T>(rows: T[], total: number): T[] {
+  return Object.defineProperty(rows, ROW_TOTAL, { value: total });
+}
+
+/** The count {@link countedRows} attached, or undefined. */
+export function rowTotal(rows: unknown): number | undefined {
+  const total = Array.isArray(rows) ? Reflect.get(rows, ROW_TOTAL) : undefined;
+  return typeof total === "number" ? total : undefined;
+}
+
 /**
  * A page of an offset read. With a `total`, `hasMore` is exact. A read that
  * only says whether it was cut off passes `truncated` instead.

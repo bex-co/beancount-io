@@ -2,6 +2,10 @@ import { z } from "zod";
 import { logger } from "@/shared/logger";
 import { parseLedgerId } from "@/shared/str";
 import { resolveEntryHash } from "@/features/ledger/utils/entry-hash-alias";
+import {
+  ERROR_PAGE_MAX,
+  MCP_ERROR_PAGE,
+} from "@/features/ledger/utils/error-page";
 import type { ToolContext } from "./types";
 import type { McpRequestContext } from "../api/mcp-context";
 import { toolOutputSchema } from "./types";
@@ -60,13 +64,16 @@ export async function executeListLedgers(
 
 // --- checkLedger ----------------------------------------------------------
 
-export const checkLedgerDescription =
-  "Check one ledger's validity in one call: bean-check errors with file and line, entry counts per directive type, and the latest commit.";
+export const checkLedgerDescription = `Check one ledger's validity in one call: errorCount and bean-check errors with file and line (${MCP_ERROR_PAGE} per page; limit, offset), entry counts per directive type, and the latest commit.`;
 
-export const checkLedgerInputSchema = z.object({});
+export const checkLedgerInputSchema = z.object({
+  limit: z.number().int().min(1).max(ERROR_PAGE_MAX).optional(),
+  offset: z.number().int().min(0).optional(),
+});
 
 export const checkLedgerOutputSchema = toolOutputSchema(
   z.object({
+    errorCount: z.number(),
     errors: z.array(z.unknown()),
     entriesCount: z.array(z.unknown()),
     latestCommit: z.unknown(),
@@ -75,6 +82,7 @@ export const checkLedgerOutputSchema = toolOutputSchema(
 
 export async function executeCheckLedger(
   ctx: Pick<ToolContext, "services" | "identity" | "ledgerId">,
+  input: z.infer<typeof checkLedgerInputSchema> = {},
 ): Promise<z.infer<typeof checkLedgerOutputSchema>> {
   const { services, identity, ledgerId } = ctx;
   return runToolSafely({
@@ -84,13 +92,24 @@ export async function executeCheckLedger(
     execute: async () => {
       // One service call per resource twin, in parallel: the `errors`,
       // `entries-count`, and `latest-commit` reads an agent would otherwise
-      // make as three round trips.
-      const [errors, entriesCount, latestCommit] = await Promise.all([
-        services.ledgerData.getErrors({ ledgerId, identity }),
+      // make as three round trips. Errors come a page at a time with the
+      // whole count, as the errors resource reads them (w31-routine/470).
+      const [page, entriesCount, latestCommit] = await Promise.all([
+        services.ledgerData.getErrorPage({
+          ledgerId,
+          identity,
+          limit: input.limit ?? MCP_ERROR_PAGE,
+          offset: input.offset,
+        }),
         services.ledgerData.getEntriesCountPerType({ ledgerId, identity }),
         services.ledgerRepo.getLatestCommit({ ledgerId, identity }),
       ]);
-      return { errors, entriesCount, latestCommit };
+      return {
+        errorCount: page.total,
+        errors: page.errors,
+        entriesCount,
+        latestCommit,
+      };
     },
   });
 }

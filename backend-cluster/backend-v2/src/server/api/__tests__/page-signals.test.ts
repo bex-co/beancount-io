@@ -18,6 +18,8 @@ import type { AppConfig } from "@/config/config";
 import type { AppLayers } from "@/foundation/composition";
 import type { Identity } from "@/server/api/identity";
 import { HOST_DEFAULT_LIMIT } from "@/shared/host-page";
+import { countedRows } from "@/shared/page-info";
+import { VOCABULARY_ROUTES } from "@/features/ledger/api/rest/v1/vocabulary-handler";
 import { restErrorMiddleware } from "@/server/rest/error-middleware";
 import { PAGE_RESPONSE_HEADERS } from "@/server/rest/page-headers";
 import { registerV1Routes, v1Route } from "@/server/rest/v1-route";
@@ -47,6 +49,7 @@ describe("every paginated read carries the signal", () => {
     ...COLLABORATOR_ROUTES,
     ...PUBLIC_KEY_ROUTES,
     ...BANK_ROUTES,
+    ...VOCABULARY_ROUTES,
   ] as readonly {
     path: string;
     query?: unknown;
@@ -139,6 +142,46 @@ describe("pageSignal", () => {
     expect(
       pageSignal("ledgerCommits", { page: 2 }, commits.slice(0, 7)),
     ).toMatchObject({ hasMore: false, page: 2 });
+  });
+
+  // w31-routine/470: the tool counts its errors in `errorCount`; REST, GraphQL
+  // and the resource return the bare page with the count attached.
+  it("reads checkLedger's errorCount with MCP's default page of 100", () => {
+    const result = { errorCount: 250, errors: new Array(100).fill({}) };
+    expect(pageSignal("checkLedger", {}, result)).toEqual({
+      returned: 100,
+      limit: 100,
+      offset: 0,
+      total: 250,
+      hasMore: true,
+      nextOffset: 100,
+    });
+    expect(
+      pageSignal(
+        "checkLedger",
+        { offset: 200 },
+        { errorCount: 250, errors: new Array(50).fill({}) },
+      ),
+    ).toMatchObject({ hasMore: false, total: 250 });
+  });
+
+  it("reads the errors page's attached count, and says nothing without one", () => {
+    const page = countedRows(new Array(20).fill({}), 45);
+    expect(pageSignal("ledgerErrors", { limit: 20 }, page)).toEqual({
+      returned: 20,
+      limit: 20,
+      offset: 0,
+      total: 45,
+      hasMore: true,
+      nextOffset: 20,
+    });
+    // REST and GraphQL without a limit: the whole list, nothing left.
+    expect(
+      pageSignal("ledgerErrors", {}, countedRows(new Array(45).fill({}), 45)),
+    ).toEqual({ returned: 45, offset: 0, total: 45, hasMore: false });
+    expect(pageSignal("ledgerErrors", {}, [{}])).toBeUndefined();
+    // The count never reaches a serialized body.
+    expect(JSON.stringify(countedRows([1, 2], 9))).toBe("[1,2]");
   });
 
   it("says nothing when the read cannot know", () => {

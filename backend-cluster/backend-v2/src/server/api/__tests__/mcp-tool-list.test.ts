@@ -369,9 +369,16 @@ describe("MCP tool list", () => {
     // or zone (w21/857), so they are the only place an agent that only reads
     // tools learns that `day` can be the user's tomorrow and an empty period
     // is not proof of no spending.
+    //
+    // 139 KB since w31-routine/470 paged checkLedger's errors: measured at
+    // 141,610 bytes (+424). The list sat 126 bytes under 138 KB. Nearly all
+    // of it is the `limit` and `offset` inputs, `errorCount` and the shared
+    // page signal in the output; the description adds one clause and the
+    // inputs carry none. Without them a ledger with 1,000 errors returned
+    // 208 KB in one result, and an agent had no smaller request to make.
     const { tools } = await listToolsRaw();
     const bytes = Buffer.byteLength(JSON.stringify(tools), "utf8");
-    expect(bytes).toBeLessThan(138 * 1024);
+    expect(bytes).toBeLessThan(139 * 1024);
   });
 
   // w23-routine/173: the schema keeps both spellings of an alias pair optional (the

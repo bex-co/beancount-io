@@ -25,7 +25,7 @@ const fakeLedgerData = () => ({
   getEvents: jest
     .fn()
     .mockResolvedValue([{ type: "location", value: "Berlin" }]),
-  getErrors: jest.fn().mockResolvedValue([]),
+  getErrorPage: jest.fn().mockResolvedValue({ errors: [], total: 0 }),
   getManagedPrices: jest
     .fn()
     .mockResolvedValue([
@@ -113,6 +113,7 @@ describe("ledger vocabulary reads", () => {
       const queries: Record<string, string> = {
         events: "{?account,filter,time}",
         commodities: "{?time}",
+        errors: "{?limit,offset}",
       };
       for (const read of VOCABULARY_READS) {
         const query = queries[read.segment] ?? "";

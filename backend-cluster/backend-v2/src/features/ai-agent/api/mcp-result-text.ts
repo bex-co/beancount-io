@@ -43,7 +43,10 @@ export function renderToolText(
     );
   }
 
-  return withStructuredContent(summaryLine(toolName, payload), structured);
+  return withStructuredContent(
+    summaryLine(toolName, payload, structured),
+    structured,
+  );
 }
 
 /**
@@ -100,7 +103,11 @@ function renderBqlTable(
  * a sentence the payload does not support. It leads the payload; it never
  * stands in for it.
  */
-function summaryLine(toolName: string, payload: unknown): string {
+function summaryLine(
+  toolName: string,
+  payload: unknown,
+  structured: unknown,
+): string {
   if (payload === undefined || payload === null) return `${toolName}: ok`;
   if (typeof payload === "boolean" || typeof payload === "number") {
     return `${toolName}: ${payload}`;
@@ -111,6 +118,15 @@ function summaryLine(toolName: string, payload: unknown): string {
   const record = payload as Record<string, unknown>;
   // Every write tool leads with `summary` for exactly this reason (w2/m26).
   if (typeof record.summary === "string") return firstLine(record.summary);
+  if (typeof record.errorCount === "number" && Array.isArray(record.errors)) {
+    const offset = (structured as { page?: { offset?: unknown } } | null)?.page
+      ?.offset;
+    return errorCountLine(
+      record.errorCount,
+      record.errors,
+      typeof offset === "number" ? offset : 0,
+    );
+  }
   if (typeof record.rowCount === "number") {
     const truncated = record.truncated === true ? " (truncated)" : "";
     return `${countNoun(record.rowCount, "row")}${truncated}`;
@@ -124,6 +140,39 @@ function summaryLine(toolName: string, payload: unknown): string {
     return countNoun((list as unknown[]).length, key.replace(/s$/, ""));
   }
   return `${toolName}: ok`;
+}
+
+/**
+ * `checkLedger`'s lead (w31-routine/470): how many errors, which of them this
+ * page shows, and the first one, the way a write preview leads. It read
+ * `checkLedger: ok` for a clean ledger and for one with 1,000 errors alike.
+ */
+function errorCountLine(
+  count: number,
+  errors: unknown[],
+  offset: number,
+): string {
+  if (count === 0) return "No bean-check errors.";
+  const total = countNoun(count, "bean-check error");
+  if (errors.length === 0) return `${total} (none at offset ${offset})`;
+  const shown =
+    errors.length === count
+      ? ""
+      : ` (showing ${offset + 1}–${offset + errors.length})`;
+  return firstLine(`${total}${shown}: ${describeError(errors[0])}`);
+}
+
+/** `message (file:line)`, as a write preview names a new error. */
+function describeError(error: unknown): string {
+  const { message, source } = (error ?? {}) as {
+    message?: unknown;
+    source?: { filename?: unknown; lineno?: unknown } | null;
+  };
+  const text = typeof message === "string" ? message : "bean-check error";
+  const file = typeof source?.filename === "string" ? source.filename : "";
+  if (!file) return text;
+  const line = typeof source?.lineno === "number" ? `:${source.lineno}` : "";
+  return `${text} (${file}${line})`;
 }
 
 function countNoun(count: number, noun: string): string {

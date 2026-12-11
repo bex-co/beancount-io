@@ -47,12 +47,15 @@ describe("executeListLedgers", () => {
 describe("executeCheckLedger", () => {
   const services = () => ({
     ledgerData: {
-      getErrors: jest.fn().mockResolvedValue([
-        {
-          message: "Transaction does not balance",
-          source: { filename: "main.bean", lineno: 12 },
-        },
-      ]),
+      getErrorPage: jest.fn().mockResolvedValue({
+        errors: [
+          {
+            message: "Transaction does not balance",
+            source: { filename: "main.bean", lineno: 12 },
+          },
+        ],
+        total: 1,
+      }),
       getEntriesCountPerType: jest
         .fn()
         .mockResolvedValue([{ type: "Transaction", count: 4 }]),
@@ -72,6 +75,7 @@ describe("executeCheckLedger", () => {
     expect(result).toEqual({
       ok: true,
       result: {
+        errorCount: 1,
         errors: [
           {
             message: "Transaction does not balance",
@@ -91,9 +95,12 @@ describe("executeCheckLedger", () => {
       identity: IDENTITY,
       ledgerId: LEDGER_ID,
     });
-    expect(svc.ledgerData.getErrors).toHaveBeenCalledWith({
+    // MCP reads one page of 100 when no limit is sent (w31-routine/470).
+    expect(svc.ledgerData.getErrorPage).toHaveBeenCalledWith({
       ledgerId: LEDGER_ID,
       identity: IDENTITY,
+      limit: 100,
+      offset: undefined,
     });
     expect(svc.ledgerData.getEntriesCountPerType).toHaveBeenCalledWith({
       ledgerId: LEDGER_ID,
@@ -107,7 +114,7 @@ describe("executeCheckLedger", () => {
 
   it("wraps a service rejection as ok:false rather than throwing", async () => {
     const svc = services();
-    svc.ledgerData.getErrors.mockRejectedValue(new Error("forbidden"));
+    svc.ledgerData.getErrorPage.mockRejectedValue(new Error("forbidden"));
     const result = await executeCheckLedger({
       services: svc as any,
       identity: IDENTITY,

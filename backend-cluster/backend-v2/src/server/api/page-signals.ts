@@ -1,5 +1,11 @@
 import { HOST_DEFAULT_LIMIT } from "@/shared/host-page";
-import { numberedPage, offsetPage, type PageInfo } from "@/shared/page-info";
+import { MCP_ERROR_PAGE } from "@/features/ledger/utils/error-page";
+import {
+  numberedPage,
+  offsetPage,
+  rowTotal,
+  type PageInfo,
+} from "@/shared/page-info";
 
 /**
  * Where each paginated read says whether more remains (w23-routine/m28).
@@ -22,12 +28,12 @@ const field = (value: unknown, key: string): unknown =>
     ? (value as Record<string, unknown>)[key]
     : undefined;
 
-/** `{ total, <rows> }` read by `offset` and `limit`, where `total` is the whole filtered count. */
+/** `{ total, <rows> }` read by `offset` and `limit`, where `total` (or `totalKey`) is the whole filtered count. */
 const offsetRows =
-  (rows: string, defaultLimit: number): Signal =>
+  (rows: string, defaultLimit: number, totalKey = "total"): Signal =>
   (query, result) => {
     const entries = list(field(result, rows));
-    const total = number(field(result, "total"));
+    const total = number(field(result, totalKey));
     if (!entries || total === undefined) return undefined;
     return offsetPage({
       returned: entries.length,
@@ -96,6 +102,22 @@ const SIGNALS: Record<string, Signal> = {
       returned: truncated ? (limit ?? 0) : Math.max(0, total - offset),
       offset,
       limit,
+      total,
+    });
+  },
+  // Bean-check errors (w31-routine/470): the tool's page sits beside
+  // `errorCount`; REST, GraphQL and the resource return the bare page, its
+  // count attached by `countedRows`. REST and GraphQL send every error
+  // without a `limit`; the resource reads with MCP's default already applied.
+  checkLedger: offsetRows("errors", MCP_ERROR_PAGE, "errorCount"),
+  ledgerErrors: (query, result) => {
+    const rows = list(result);
+    const total = rowTotal(result);
+    if (!rows || total === undefined) return undefined;
+    return offsetPage({
+      returned: rows.length,
+      offset: number(query.offset),
+      limit: number(query.limit),
       total,
     });
   },

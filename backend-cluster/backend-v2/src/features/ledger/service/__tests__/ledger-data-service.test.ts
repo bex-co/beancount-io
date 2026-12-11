@@ -250,6 +250,60 @@ describe("LedgerDataService", () => {
     ).toEqual([warning, error]);
   });
 
+  // w31-routine/470: one page of the errors, counted whole, warnings left out.
+  describe("getErrorPage", () => {
+    const errors = Array.from({ length: 5 }, (_, i) => ({
+      message: `error ${i}`,
+      severity: "error",
+    }));
+    const page = (limit?: number | null, offset?: number | null) =>
+      service.getErrorPage({
+        ledgerId: LEDGER_ID,
+        identity: IDENTITY,
+        limit,
+        offset,
+      });
+
+    beforeEach(() => {
+      mockReports.getLedgerErrors.mockResolvedValue(
+        ok([...errors, { message: "one posting", severity: "warning" }]),
+      );
+    });
+
+    it("returns every error without a limit, and counts them", async () => {
+      expect(await page()).toEqual({ errors, total: 5 });
+      expect(await page(null, null)).toEqual({ errors, total: 5 });
+    });
+
+    it("slices by offset and limit in the ledger's order", async () => {
+      expect(await page(2, 1)).toEqual({
+        errors: errors.slice(1, 3),
+        total: 5,
+      });
+      expect(await page(undefined, 3)).toEqual({
+        errors: errors.slice(3),
+        total: 5,
+      });
+      expect(await page(10, 5)).toEqual({ errors: [], total: 5 });
+    });
+
+    it.each([
+      [0, undefined, "limit"],
+      [1001, undefined, "limit"],
+      [1.5, undefined, "limit"],
+      [undefined, -1, "offset"],
+      [undefined, 0.5, "offset"],
+    ])(
+      "refuses limit %p offset %p before reading the ledger",
+      async (limit, offset, field) => {
+        const refusal = await page(limit, offset).catch((error) => error);
+        expect(refusal).toBeInstanceOf(BadUserInputError);
+        expect(refusal.metadata).toMatchObject({ field });
+        expect(mockReports.getLedgerErrors).not.toHaveBeenCalled();
+      },
+    );
+  });
+
   it("getManagedPrices — authorizes a report read, then returns the ledger's status records", async () => {
     const status = [
       {

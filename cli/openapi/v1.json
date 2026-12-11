@@ -15554,7 +15554,7 @@
     "/api-gateway/v1/ledgers/{owner}/{name}/errors": {
       "get": {
         "summary": "List the ledger's parse and validation errors",
-        "description": "What `bean-check` reports for this ledger. An empty list means the ledger is currently valid. The engine's warnings (a one-posting entry, closing an account with a balance) are not listed: `bean-check` does not fail on them.",
+        "description": "What `bean-check` reports for this ledger, in file and line order. An empty list means the ledger is currently valid. The engine's warnings (a one-posting entry, closing an account with a balance) are not listed: `bean-check` does not fail on them. `limit` and `offset` read it a page at a time, and the page signal (`X-Total-Count` on REST) counts every error; without `limit`, REST returns them all and the MCP resource the first 100.",
         "tags": [
           "Ledger v1"
         ],
@@ -15590,11 +15590,58 @@
             "description": "Ledger (repository) name",
             "name": "name",
             "in": "path"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000,
+              "description": "Errors per page, 1 to 1000, in file and line order. Omitted, REST and GraphQL return every error; MCP returns 100."
+            },
+            "required": false,
+            "description": "Errors per page, 1 to 1000, in file and line order. Omitted, REST and GraphQL return every error; MCP returns 100.",
+            "name": "limit",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Errors to skip before the page starts; defaults to 0."
+            },
+            "required": false,
+            "description": "Errors to skip before the page starts; defaults to 0.",
+            "name": "offset",
+            "in": "query"
           }
         ],
         "responses": {
           "200": {
             "description": "List the ledger's parse and validation errors",
+            "headers": {
+              "X-Has-More": {
+                "description": "`true` when more entries remain after this page.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true",
+                    "false"
+                  ]
+                }
+              },
+              "X-Total-Count": {
+                "description": "The whole filtered count; sent only by reads that know it.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Link": {
+                "description": "The next page as `<path?query>; rel=\"next\"`; sent only when more remains.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {

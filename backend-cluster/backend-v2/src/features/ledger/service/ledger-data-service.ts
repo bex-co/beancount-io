@@ -23,6 +23,7 @@ import type {
   FavaApiClient,
 } from "@/foundation/fava";
 import { AUTHORIZATION_ACTIONS } from "@/server/api/authorization/authorization-contract";
+import { ERROR_PAGE_MAX } from "@/features/ledger/utils/error-page";
 
 type BaseParams = { ledgerId: string; identity: Identity | undefined };
 type FilterParams = { account?: string; filter?: string; time?: string };
@@ -31,6 +32,10 @@ type ConversionParams = FilterParams & {
   interval?: string;
 };
 type AccountReportParams = ConversionParams & { accountName: string };
+type ErrorPageParams = { limit?: number | null; offset?: number | null };
+
+/** A page of the ledger's errors and how many it has in all. */
+type ErrorPage = { errors: BeancountErrorPublic[]; total: number };
 
 export interface ILedgerDataService {
   getAttributes(params: BaseParams): Promise<AttributesPublic>;
@@ -67,6 +72,13 @@ export interface ILedgerDataService {
   getErrors(
     params: BaseParams & { includeWarnings?: boolean },
   ): Promise<BeancountErrorPublic[]>;
+
+  /**
+   * One page of {@link getErrors}, in its file and line order, with `total`
+   * counting every error (w31-routine/470). Without `limit` the page runs to
+   * the end of the list.
+   */
+  getErrorPage(params: BaseParams & ErrorPageParams): Promise<ErrorPage>;
 
   /**
    * Status of every managed price include the ledger names (ADR 015 §8):
@@ -275,6 +287,33 @@ export class LedgerDataService
     return includeWarnings
       ? errors
       : errors.filter((error) => error.severity !== "warning");
+  }
+
+  async getErrorPage(params: BaseParams & ErrorPageParams): Promise<ErrorPage> {
+    const { ledgerId, identity, limit, offset } = params;
+    // GraphQL's Int arguments arrive unchecked; REST and MCP parse the same
+    // bounds in their schemas.
+    if (
+      limit != null &&
+      (!Number.isInteger(limit) || limit < 1 || limit > ERROR_PAGE_MAX)
+    ) {
+      throw new BadUserInputError(
+        `limit must be an integer from 1 to ${ERROR_PAGE_MAX}`,
+        "limit",
+      );
+    }
+    if (offset != null && (!Number.isInteger(offset) || offset < 0)) {
+      throw new BadUserInputError(
+        "offset must be a non-negative integer",
+        "offset",
+      );
+    }
+    const errors = await this.getErrors({ ledgerId, identity });
+    const start = offset ?? 0;
+    return {
+      errors: errors.slice(start, limit == null ? undefined : start + limit),
+      total: errors.length,
+    };
   }
 
   async getManagedPrices(

@@ -21,7 +21,7 @@ describe("LedgerDataQueryResolver", () => {
     getPayeeTransactions: jest.Mock;
     getNarrationTransactions: jest.Mock;
     getPayeeAccounts: jest.Mock;
-    getErrors: jest.Mock;
+    getErrorPage: jest.Mock;
     getCurrencies: jest.Mock;
     getTags: jest.Mock;
     getYears: jest.Mock;
@@ -48,7 +48,7 @@ describe("LedgerDataQueryResolver", () => {
       getPayeeTransactions: jest.fn(),
       getNarrationTransactions: jest.fn(),
       getPayeeAccounts: jest.fn(),
-      getErrors: jest.fn(),
+      getErrorPage: jest.fn(),
       getCurrencies: jest.fn(),
       getTags: jest.fn(),
       getYears: jest.fn(),
@@ -301,19 +301,26 @@ describe("LedgerDataQueryResolver", () => {
   });
 
   describe("getLedgerErrors", () => {
+    const page = (errors: unknown[]) => ({ errors, total: errors.length });
+
     it("should delegate to dataService and map errors", async () => {
-      mockDataService.getErrors.mockResolvedValue([
-        {
-          message: "Syntax error",
-          source: { filename: "main.beancount", lineno: 42 },
-        },
-      ]);
+      mockDataService.getErrorPage.mockResolvedValue(
+        page([
+          {
+            message: "Syntax error",
+            source: { filename: "main.beancount", lineno: 42 },
+          },
+        ]),
+      );
 
       const result = await resolver.getLedgerErrors(ledgerId, mockContext);
 
-      expect(mockDataService.getErrors).toHaveBeenCalledWith({
+      // No limit: the whole list, as the dashboard and mobile read it.
+      expect(mockDataService.getErrorPage).toHaveBeenCalledWith({
         ledgerId,
         identity: IDENTITY,
+        limit: undefined,
+        offset: undefined,
       });
       expect(result[0].message).toBe("Syntax error");
       expect(result[0].filename).toBe("main.beancount");
@@ -324,16 +331,18 @@ describe("LedgerDataQueryResolver", () => {
 
     // w21/311: REST and MCP return the engine's code and hint; GraphQL dropped them.
     it("carries the engine's code and hint, as REST and MCP return them", async () => {
-      mockDataService.getErrors.mockResolvedValue([
-        {
-          message: "Transaction does not balance",
-          code: "E3001",
-          hint: "Add the missing posting.",
-          severity: "error",
-        },
-        { message: "plain", code: null, hint: null },
-        { message: "empty", code: "", hint: "" },
-      ]);
+      mockDataService.getErrorPage.mockResolvedValue(
+        page([
+          {
+            message: "Transaction does not balance",
+            code: "E3001",
+            hint: "Add the missing posting.",
+            severity: "error",
+          },
+          { message: "plain", code: null, hint: null },
+          { message: "empty", code: "", hint: "" },
+        ]),
+      );
 
       const result = await resolver.getLedgerErrors(ledgerId, mockContext);
 
@@ -350,10 +359,12 @@ describe("LedgerDataQueryResolver", () => {
 
     // w21/188: a warning must not pass for an error.
     it("carries a warning's severity through", async () => {
-      mockDataService.getErrors.mockResolvedValue([
-        { message: "Transaction has only one posting", severity: "warning" },
-        { message: "Does not balance", severity: "error" },
-      ]);
+      mockDataService.getErrorPage.mockResolvedValue(
+        page([
+          { message: "Transaction has only one posting", severity: "warning" },
+          { message: "Does not balance", severity: "error" },
+        ]),
+      );
 
       const result = await resolver.getLedgerErrors(ledgerId, mockContext);
 

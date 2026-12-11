@@ -540,6 +540,15 @@ the milestone open even if all currently implemented tests pass.
   keep returning every entry by default, the export the dashboard downloads.
   All three accept the same `limit` (1–1,000) and `offset` and return `total`
   and `truncated` (w23-routine/044).
+- Deliberate protocol difference: the `checkLedger` tool and the `errors` MCP
+  resource read 100 bean-check errors when no `limit` is given, because one
+  error per transaction of an import to an unopened account ran to 208 KB.
+  REST `…/errors` and GraphQL `getLedgerErrors` keep returning every error by
+  default, the list the dashboard and mobile read. All four accept the same
+  `limit` (1–1,000) and `offset` over the list in file and line order and
+  count every error in the page signal's `total`; `checkLedger` also returns
+  it as `errorCount` (w31-routine/470). `ledger-errors-page-parity.test.ts`
+  reads the same page through each adapter.
 
 The live registry now has 0 REST and 0 MCP deferred operations. The frozen
 baseline remains unchanged; none of these changes closes the milestone or

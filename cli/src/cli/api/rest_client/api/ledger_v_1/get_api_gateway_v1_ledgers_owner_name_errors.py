@@ -7,13 +7,24 @@ import httpx
 from ... import errors
 from ...client import AuthenticatedClient, Client
 from ...models.v1_error import V1Error
-from ...types import Response
+from ...types import UNSET, Response, Unset
 
 
 def _get_kwargs(
     owner: str,
     name: str,
+    *,
+    limit: int | Unset = UNSET,
+    offset: int | Unset = UNSET,
 ) -> dict[str, Any]:
+
+    params: dict[str, Any] = {}
+
+    params["limit"] = limit
+
+    params["offset"] = offset
+
+    params = {k: v for k, v in params.items() if v is not UNSET and v is not None}
 
     _kwargs: dict[str, Any] = {
         "method": "get",
@@ -21,6 +32,7 @@ def _get_kwargs(
             owner=quote(str(owner), safe=""),
             name=quote(str(name), safe=""),
         ),
+        "params": params,
     }
 
     return _kwargs
@@ -97,16 +109,23 @@ def sync_detailed(
     name: str,
     *,
     client: AuthenticatedClient,
+    limit: int | Unset = UNSET,
+    offset: int | Unset = UNSET,
 ) -> Response[V1Error | list[Any]]:
     """List the ledger's parse and validation errors
 
-     What `bean-check` reports for this ledger. An empty list means the ledger is currently valid. The
-    engine's warnings (a one-posting entry, closing an account with a balance) are not listed: `bean-
-    check` does not fail on them.
+     What `bean-check` reports for this ledger, in file and line order. An empty list means the ledger is
+    currently valid. The engine's warnings (a one-posting entry, closing an account with a balance) are
+    not listed: `bean-check` does not fail on them. `limit` and `offset` read it a page at a time, and
+    the page signal (`X-Total-Count` on REST) counts every error; without `limit`, REST returns them all
+    and the MCP resource the first 100.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
         name (str): Ledger (repository) name Example: main-ledger.
+        limit (int | Unset): Errors per page, 1 to 1000, in file and line order. Omitted, REST and
+            GraphQL return every error; MCP returns 100.
+        offset (int | Unset): Errors to skip before the page starts; defaults to 0.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -119,6 +138,8 @@ def sync_detailed(
     kwargs = _get_kwargs(
         owner=owner,
         name=name,
+        limit=limit,
+        offset=offset,
     )
 
     response = client.get_httpx_client().request(
@@ -133,16 +154,23 @@ def sync(
     name: str,
     *,
     client: AuthenticatedClient,
+    limit: int | Unset = UNSET,
+    offset: int | Unset = UNSET,
 ) -> V1Error | list[Any] | None:
     """List the ledger's parse and validation errors
 
-     What `bean-check` reports for this ledger. An empty list means the ledger is currently valid. The
-    engine's warnings (a one-posting entry, closing an account with a balance) are not listed: `bean-
-    check` does not fail on them.
+     What `bean-check` reports for this ledger, in file and line order. An empty list means the ledger is
+    currently valid. The engine's warnings (a one-posting entry, closing an account with a balance) are
+    not listed: `bean-check` does not fail on them. `limit` and `offset` read it a page at a time, and
+    the page signal (`X-Total-Count` on REST) counts every error; without `limit`, REST returns them all
+    and the MCP resource the first 100.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
         name (str): Ledger (repository) name Example: main-ledger.
+        limit (int | Unset): Errors per page, 1 to 1000, in file and line order. Omitted, REST and
+            GraphQL return every error; MCP returns 100.
+        offset (int | Unset): Errors to skip before the page starts; defaults to 0.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -156,6 +184,8 @@ def sync(
         owner=owner,
         name=name,
         client=client,
+        limit=limit,
+        offset=offset,
     ).parsed
 
 
@@ -164,16 +194,23 @@ async def asyncio_detailed(
     name: str,
     *,
     client: AuthenticatedClient,
+    limit: int | Unset = UNSET,
+    offset: int | Unset = UNSET,
 ) -> Response[V1Error | list[Any]]:
     """List the ledger's parse and validation errors
 
-     What `bean-check` reports for this ledger. An empty list means the ledger is currently valid. The
-    engine's warnings (a one-posting entry, closing an account with a balance) are not listed: `bean-
-    check` does not fail on them.
+     What `bean-check` reports for this ledger, in file and line order. An empty list means the ledger is
+    currently valid. The engine's warnings (a one-posting entry, closing an account with a balance) are
+    not listed: `bean-check` does not fail on them. `limit` and `offset` read it a page at a time, and
+    the page signal (`X-Total-Count` on REST) counts every error; without `limit`, REST returns them all
+    and the MCP resource the first 100.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
         name (str): Ledger (repository) name Example: main-ledger.
+        limit (int | Unset): Errors per page, 1 to 1000, in file and line order. Omitted, REST and
+            GraphQL return every error; MCP returns 100.
+        offset (int | Unset): Errors to skip before the page starts; defaults to 0.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -186,6 +223,8 @@ async def asyncio_detailed(
     kwargs = _get_kwargs(
         owner=owner,
         name=name,
+        limit=limit,
+        offset=offset,
     )
 
     response = await client.get_async_httpx_client().request(**kwargs)
@@ -198,16 +237,23 @@ async def asyncio(
     name: str,
     *,
     client: AuthenticatedClient,
+    limit: int | Unset = UNSET,
+    offset: int | Unset = UNSET,
 ) -> V1Error | list[Any] | None:
     """List the ledger's parse and validation errors
 
-     What `bean-check` reports for this ledger. An empty list means the ledger is currently valid. The
-    engine's warnings (a one-posting entry, closing an account with a balance) are not listed: `bean-
-    check` does not fail on them.
+     What `bean-check` reports for this ledger, in file and line order. An empty list means the ledger is
+    currently valid. The engine's warnings (a one-posting entry, closing an account with a balance) are
+    not listed: `bean-check` does not fail on them. `limit` and `offset` read it a page at a time, and
+    the page signal (`X-Total-Count` on REST) counts every error; without `limit`, REST returns them all
+    and the MCP resource the first 100.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
         name (str): Ledger (repository) name Example: main-ledger.
+        limit (int | Unset): Errors per page, 1 to 1000, in file and line order. Omitted, REST and
+            GraphQL return every error; MCP returns 100.
+        offset (int | Unset): Errors to skip before the page starts; defaults to 0.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -222,5 +268,7 @@ async def asyncio(
             owner=owner,
             name=name,
             client=client,
+            limit=limit,
+            offset=offset,
         )
     ).parsed

@@ -13,6 +13,11 @@ import { FAVA_TIME_DESCRIPTION } from "@/features/ledger/utils/relative-time-des
 import { AllowAnonymous } from "@/server/graphql/authenticated";
 import { IContext } from "@/server/graphql/context";
 import { filterNullish } from "@/shared/tools";
+import { countedRows } from "@/shared/page-info";
+import {
+  ERROR_LIMIT_DESCRIPTION,
+  ERROR_OFFSET_DESCRIPTION,
+} from "@/features/ledger/utils/error-page";
 import { GraphQLJSONObject } from "graphql-scalars";
 import {
   DateAndBalance,
@@ -504,24 +509,39 @@ export class LedgerDataQueryResolver {
   @AllowAnonymous()
   @Query(() => [BeancountError], {
     description:
-      "Get the ledger's errors: what bean-check fails on. The engine's warnings (a one-posting entry, closing an account with a balance) are not listed.",
+      "Get the ledger's errors, in file and line order: what bean-check fails on. The engine's warnings (a one-posting entry, closing an account with a balance) are not listed. `limit` and `offset` read a page; `extensions.page.total` counts every error.",
   })
   async getLedgerErrors(
     @Arg("ledgerId", () => String) ledgerId: string,
     @Ctx() ctx: IContext,
+    @Arg("limit", () => Int, {
+      nullable: true,
+      description: ERROR_LIMIT_DESCRIPTION,
+    })
+    limit?: number | null,
+    @Arg("offset", () => Int, {
+      nullable: true,
+      description: ERROR_OFFSET_DESCRIPTION,
+    })
+    offset?: number | null,
   ): Promise<BeancountError[]> {
-    const data = await this.dataService.getErrors({
+    const { errors, total } = await this.dataService.getErrorPage({
       ledgerId,
       identity: ctx.identity,
+      limit,
+      offset,
     });
-    return data.map((error) => ({
-      filename: error.source?.filename || undefined,
-      lineno: error.source?.lineno || undefined,
-      message: error.message,
-      severity: error.severity === "warning" ? "warning" : "error",
-      code: error.code || undefined,
-      hint: error.hint || undefined,
-    }));
+    return countedRows(
+      errors.map((error) => ({
+        filename: error.source?.filename || undefined,
+        lineno: error.source?.lineno || undefined,
+        message: error.message,
+        severity: error.severity === "warning" ? "warning" : "error",
+        code: error.code || undefined,
+        hint: error.hint || undefined,
+      })),
+      total,
+    );
   }
 
   @AllowAnonymous()

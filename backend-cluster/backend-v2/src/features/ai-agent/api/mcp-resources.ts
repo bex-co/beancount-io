@@ -226,15 +226,26 @@ const vocabularyResources: readonly McpResourceDescriptor[] =
     read: async (toolCtx, variables) => {
       const ledgerId = resolveLedgerId(toolCtx, variables);
       const { owner: _owner, name: _name, ...query } = variables;
+      const parsed: Record<string, unknown> = read.query?.parse(query) ?? {};
+      // A list that can outgrow an agent's context reads one page when no
+      // `limit` is sent (w31-routine/470), as the plaintext journal does.
+      const applied =
+        read.mcpDefaultLimit !== undefined && parsed.limit === undefined
+          ? { ...parsed, limit: read.mcpDefaultLimit }
+          : parsed;
       // The same service instance the REST route calls — `read.fetch` takes the
       // service rather than a surface's wrapper around it, so neither side has
       // to fake the other's shape.
       const result = await read.fetch(toolCtx.services.ledgerData, {
         ledgerId,
         identity: toolCtx.identity,
-        ...read.query?.parse(query),
+        ...applied,
       });
-      return JSON.stringify(result);
+      return pagedResourceContent(
+        ledgerResourceName(read.segment),
+        applied,
+        result,
+      );
     },
   }));
 

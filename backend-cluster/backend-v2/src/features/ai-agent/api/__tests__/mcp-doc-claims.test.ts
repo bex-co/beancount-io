@@ -16,6 +16,7 @@ import {
 import { ENTRY_WRITE_ATTEMPTS } from "@/features/ledger/utils/entry-write-race";
 import { MAX_BQL_QUERY_BYTES } from "@/features/ledger/utils/bql-query-size-limit";
 import { HOST_DEFAULT_LIMIT } from "@/shared/host-page";
+import { MCP_ERROR_PAGE } from "@/features/ledger/utils/error-page";
 import { MAX_SUGGEST_TRANSACTIONS } from "@/features/llm/utils/suggest-categories-cap";
 import { MAX_PREVIEW_LINES } from "@/shared/unified-diff";
 import type { AppConfig } from "@/config/config";
@@ -155,6 +156,26 @@ const CLAIMS: Claim[] = [
           !s.tools.get(name)?.description?.includes("up to 262144 bytes"),
       ),
     ],
+  },
+  {
+    // w31-routine/470: checkLedger pages its errors.
+    id: "checkLedger reads 100 errors by default, at most 1,000",
+    doc: "Optional `limit` (default 100, at most 1,000), `offset`; `errorCount`",
+    violations: (s) => {
+      const tool = s.tools.get("checkLedger");
+      const limit = (
+        tool?.inputSchema.properties as
+          | Record<string, { maximum?: number }>
+          | undefined
+      )?.limit;
+      return [
+        ...(MCP_ERROR_PAGE === 100 ? [] : ["MCP_ERROR_PAGE"]),
+        ...(limit?.maximum === 1000 ? [] : ["checkLedger.limit.maximum"]),
+        ...(tool?.description?.includes("100 per page")
+          ? []
+          : ["checkLedger.description"]),
+      ];
+    },
   },
   {
     // w31-routine/012: search sends HOST_DEFAULT_LIMIT when `limit` is omitted.

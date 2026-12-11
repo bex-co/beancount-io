@@ -420,7 +420,11 @@ async function readState(
         "readLedgerFiles",
         { files: [{ path: ledgerFile }] },
       ),
-      callTool<{ errors?: unknown[] }>(client, "checkLedger", {}),
+      callTool<{ errorCount?: number; errors?: unknown[] }>(
+        client,
+        "checkLedger",
+        {},
+      ),
     ]);
     if (!file || typeof file.content !== "string")
       throw new Error(`${ledgerFile} returned no content`);
@@ -437,7 +441,8 @@ async function readState(
       ok: true,
       files,
       content: file.content,
-      errorCount: check.errors.length,
+      // checkLedger pages its errors (w31-routine/470); the count is whole.
+      errorCount: check.errorCount ?? check.errors.length,
     };
   } catch (error) {
     return { ok: false, reason: message(error) };

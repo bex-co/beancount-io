@@ -330,7 +330,7 @@ the principal inputs; inspect the schema before constructing a call.
 | `runBqlQuery`                   | `{ "query": "BALANCES" }`; returns formatted query output as a string, cut at 1,000 rows or 100 KB with a closing `[truncated: …]` line.                                                                                                                                                                                                                                                                                  | Read               |
 | `runBqlQueryStructured`         | `{ "query": "BALANCES" }`; returns column metadata (`dtype` labels) and rows, or a structured text result, matching REST JSON and GraphQL `queryShell`.                                                                                                                                                                                                                                                                   | Read               |
 | `listLedgers`                   | Optional `page`, `limit` (at most 100); omit both for every ledger. A pinned credential returns its one ledger. Start here, then `getLedgerContext`.                                                                                                                                                                                                                                                                      | Read               |
-| `checkLedger`                   | `{}`; bean-check errors with file and line, entry counts, and the latest commit, in one call. Call after any write.                                                                                                                                                                                                                                                                                                       | Read               |
+| `checkLedger`                   | Optional `limit` (default 100, at most 1,000), `offset`; `errorCount` (every bean-check error), one page of the errors with file and line in file and line order, entry counts, and the latest commit, in one call. The text leads with the count and the first error, or `No bean-check errors.` Call after any write. | Read               |
 | `getLedgerContext`              | Optional `payeeLimit`; attributes, open accounts, currencies, payees, years, and source files with counts.                                                                                                                                                                                                                                                                                                                | Read               |
 | `listLedgerEntries`             | Optional `account`, `filter`, `time`, `directiveTypes`, `transactionSubtypes`, `documentSubtypes`, `customSubtypes`, `limit`, `offset`; journal entries with the `entry_hash` other tools take. `include_source` adds each entry's `source` (`path`, `lineno`, `text`, `sha256sum`, the text and checksum `getEntryContext` returns), or `null` for a copy or a managed price line; at most 200 entries per page with it. | Read               |
 | `getEntryContext`               | `entryHash` or `entry_hash` from `listLedgerEntries`; the source context around one entry — read before editing it. `generated_from` names the source of a plugin or pad copy. `document_file` names the file of a document the `option "documents"` folder supplies: its `slice` and `sha256sum` are empty and `updateEntrySource` and `deleteEntrySource` refuse it, so rename, move or delete that file instead. `not_booked: true` marks a transaction the ledger could not book; no balance counts it.                                                                                                                                                    | Read               |
@@ -1512,7 +1512,7 @@ lists the accounting and bank suffixes; replace the braces with your ledger and 
 
 | Family                                   | URI suffixes                                                                                                                                                                    |
 | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Vocabulary (11)                          | `payees`, `narrations`, `currencies`, `tags`, `links`, `years`, `commodities{?time}`, `events{?account,filter,time}`, `errors`, `attributes`, `managed-prices`                  |
+| Vocabulary (11)                          | `payees`, `narrations`, `currencies`, `tags`, `links`, `years`, `commodities{?time}`, `events{?account,filter,time}`, `errors{?limit,offset}`, `attributes`, `managed-prices`   |
 | Analysis without required arguments (10) | `overview`, `documents`, `trial-balance`, `holdings`, `capital-gains`, `interval-totals`, `account-last-entries`, `entries-count`, `postings-per-account`, `account-directives` |
 | Analysis with required arguments (6)     | `account-report/{accountName}`, `register/{account}`, `payee-transactions/{payee}`, `narration-transactions{?narration}`, `payee-accounts/{payee}`, `entry-context/{entryHash}` |
 | Ledger options (3)                       | `options`, `fava-options`, `bcio-options`                                                                                                                                       |
@@ -2561,10 +2561,20 @@ and the next page is empty.
 | `listLedgerEntries`, journal, account journal | `offset`/`limit` | exact (`total`)           |
 | plaintext journal                             | `offset`/`limit` | exact (`truncated`)       |
 | feed                                          | `offset`/`limit` | exact (`total`)           |
+| `checkLedger`, ledger errors                  | `offset`/`limit` | exact (`total`)           |
 | `listLedgers`, owned and searched ledgers     | `page`/`limit`   | "the page came back full" |
 | staged bank transactions                      | `page`/`limit`   | "the page came back full" |
 | commits, collaborators, public keys           | `page`/`limit`   | "the page came back full" |
 | followers, following, starred ledgers         | `page`/`limit`   | "the page came back full" |
+
+A ledger's bean-check errors are read in file and line order, by `limit` (1 to
+1,000) and `offset`. `checkLedger` and the `errors` resource return the first
+100 without a `limit`: an import that posts to an account it never opened
+makes one error per transaction, and 1,000 of them ran to 208 KB in one
+result. REST `…/errors` and GraphQL `getLedgerErrors` keep returning every
+error without a `limit`, the list the dashboard and mobile read. Every surface
+counts all of them: `errorCount` on the tool, `total` in the page signal
+everywhere (w31-routine/470).
 
 `listLedgers` and `listStagedBankTransactions` called with neither `page` nor
 `limit` return every row and report `hasMore: false`; the dashboard's Bank

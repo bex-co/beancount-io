@@ -406,7 +406,9 @@ export const MCP_TOOLS: readonly McpToolDescriptor[] = [
     title: "Check Ledger Validity",
     description: checkLedgerDescription,
     inputSchema: checkLedgerInputSchema.extend({ ledger: ledgerSelection }),
-    outputSchema: mcpOutputSchema(checkLedgerOutputSchema),
+    outputSchema: mcpOutputSchema(checkLedgerOutputSchema).extend({
+      page: pageInfoSchema.optional(),
+    }),
     annotations: READ_ONLY,
     execute: withLedger(executeCheckLedger),
   },

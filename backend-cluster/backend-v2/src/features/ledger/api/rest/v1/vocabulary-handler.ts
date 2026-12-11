@@ -1,6 +1,14 @@
 import { z } from "@/shared/zod-openapi-setup";
 import { filterQuerySchema, ledgerIdOf, ledgerPathSchema } from "./schemas";
 import { v1Route } from "@/server/rest/v1-route";
+import { intQuery } from "@/server/rest/v1-schemas";
+import { countedRows } from "@/shared/page-info";
+import {
+  ERROR_LIMIT_DESCRIPTION,
+  ERROR_OFFSET_DESCRIPTION,
+  ERROR_PAGE_MAX,
+  MCP_ERROR_PAGE,
+} from "@/features/ledger/utils/error-page";
 import type { Identity } from "@/server/api/identity";
 import type { ILedgerDataService } from "@/features/ledger/service/ledger-data-service";
 
@@ -30,7 +38,14 @@ interface VocabularyRead {
   readonly summary: string;
   readonly description: string;
   readonly schema: z.ZodTypeAny;
-  readonly query?: typeof filterQuerySchema | typeof timeQuerySchema;
+  readonly query?:
+    | typeof filterQuerySchema
+    | typeof timeQuerySchema
+    | typeof errorPageQuerySchema;
+  /** The page-signal read a paged list reports under (`server/api/page-signals.ts`). */
+  readonly pagedRead?: string;
+  /** The `limit` the MCP resource applies when none is sent; REST sends every row. */
+  readonly mcpDefaultLimit?: number;
   /**
    * Narrowed to the one service it needs, rather than taking `AppLayers`.
    * Both surfaces hold that service and neither holds the same wrapper around
@@ -40,7 +55,8 @@ interface VocabularyRead {
     data: ILedgerDataService,
     params: { ledgerId: string; identity: Identity | undefined } & z.infer<
       typeof filterQuerySchema
-    >,
+    > &
+      z.infer<typeof errorPageQuerySchema>,
   ) => Promise<unknown>;
 }
 
@@ -48,6 +64,16 @@ const stringList = z.array(z.string());
 
 /** Only the Fava time window: the one filter that narrows a price history. */
 const timeQuerySchema = filterQuerySchema.pick({ time: true });
+
+/** One page of the bean-check errors (w31-routine/470). */
+const errorPageQuerySchema = z
+  .object({
+    limit: intQuery({ min: 1, max: ERROR_PAGE_MAX })
+      .optional()
+      .describe(ERROR_LIMIT_DESCRIPTION),
+    offset: intQuery({ min: 0 }).optional().describe(ERROR_OFFSET_DESCRIPTION),
+  })
+  .strict();
 
 const nullableString = z.string().nullable();
 
@@ -157,10 +183,15 @@ export const VOCABULARY_READS: readonly VocabularyRead[] = [
   {
     segment: "errors",
     summary: "List the ledger's parse and validation errors",
-    description:
-      "What `bean-check` reports for this ledger. An empty list means the ledger is currently valid. The engine's warnings (a one-posting entry, closing an account with a balance) are not listed: `bean-check` does not fail on them.",
+    description: `What \`bean-check\` reports for this ledger, in file and line order. An empty list means the ledger is currently valid. The engine's warnings (a one-posting entry, closing an account with a balance) are not listed: \`bean-check\` does not fail on them. \`limit\` and \`offset\` read it a page at a time, and the page signal (\`X-Total-Count\` on REST) counts every error; without \`limit\`, REST returns them all and the MCP resource the first ${MCP_ERROR_PAGE}.`,
+    query: errorPageQuerySchema,
     schema: z.array(z.unknown()),
-    fetch: (data, p) => data.getErrors(p),
+    pagedRead: "ledgerErrors",
+    mcpDefaultLimit: MCP_ERROR_PAGE,
+    fetch: async (data, p) => {
+      const { errors, total } = await data.getErrorPage(p);
+      return countedRows(errors, total);
+    },
   },
   {
     segment: "attributes",
@@ -173,13 +204,20 @@ export const VOCABULARY_READS: readonly VocabularyRead[] = [
 ];
 
 export const VOCABULARY_ROUTES = VOCABULARY_READS.map((read) =>
-  v1Route({
+  v1Route<
+    z.infer<typeof ledgerPathSchema>,
+    Partial<
+      z.infer<typeof filterQuerySchema> & z.infer<typeof errorPageQuerySchema>
+    >,
+    unknown
+  >({
     method: "get",
     path: `/api-gateway/v1/ledgers/{owner}/{name}/${read.segment}`,
     summary: read.summary,
     description: read.description,
     params: ledgerPathSchema,
     query: read.query,
+    ...(read.pagedRead && { pagedRead: read.pagedRead }),
     responses: {
       200: {
         description: read.summary,

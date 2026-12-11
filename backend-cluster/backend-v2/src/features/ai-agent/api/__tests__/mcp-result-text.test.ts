@@ -222,4 +222,52 @@ describe("renderToolText", () => {
     expect(text.split("\n")[0]).toBe("1 item");
     expect(carried(text)).toEqual(structured);
   });
+
+  // w31-routine/470: `checkLedger: ok` led a clean ledger and one with 1,000
+  // errors alike.
+  describe("checkLedger's error count", () => {
+    const error = (lineno: number) => ({
+      message: "Account Expenses:Food was never opened",
+      source: { filename: "main.bean", lineno },
+    });
+    const lead = (
+      errorCount: number,
+      errors: unknown[],
+      page?: Record<string, unknown>,
+    ) => {
+      const result = {
+        ok: true,
+        result: { errorCount, errors, entriesCount: [], latestCommit: null },
+      };
+      const text = renderToolText(
+        "checkLedger",
+        result,
+        page ? { ...result, page } : result,
+      );
+      expect(carried(text)).toEqual(page ? { ...result, page } : result);
+      return text.split("\n")[0];
+    };
+
+    it("says a clean ledger has none", () => {
+      expect(lead(0, [], { offset: 0 })).toBe("No bean-check errors.");
+    });
+
+    it("names the first error of a whole list", () => {
+      expect(lead(2, [error(4), error(9)])).toBe(
+        "2 bean-check errors: Account Expenses:Food was never opened (main.bean:4)",
+      );
+      expect(lead(1, [{ message: "no source" }])).toBe(
+        "1 bean-check error: no source",
+      );
+    });
+
+    it("says which errors a page shows", () => {
+      expect(lead(300, [error(40), error(44)], { offset: 100 })).toBe(
+        "300 bean-check errors (showing 101–102): Account Expenses:Food was never opened (main.bean:40)",
+      );
+      expect(lead(300, [], { offset: 300 })).toBe(
+        "300 bean-check errors (none at offset 300)",
+      );
+    });
+  });
 });
