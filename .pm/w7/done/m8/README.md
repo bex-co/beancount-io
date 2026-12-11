@@ -1,6 +1,6 @@
 # w7 · m8 — The apps sell and restore the plans through the App Store and Google Play
 
-**Worker:** worker1 **Goal:** a signed-in user can buy, change, restore, and manage any self-serve plan in either app, and the plan applies everywhere at once **Status:** todo (t001 to t012 done; t013 next)
+**Worker:** worker1 **Goal:** a signed-in user can buy, change, restore, and manage any self-serve plan in either app, and the plan applies everywhere at once **Status:** done
 
 ## Tasks (in order)
 
@@ -18,7 +18,7 @@
 | t010 | Adoption surface — **DONE** | 30m | t009 |
 | t011 | Simplify — **DONE** | 30m | t010 |
 | t012 | Test coverage — **DONE** | 1h | t010 |
-| t013 | Closeout — **BLOCKED** | 15m | t011, t012 |
+| t013 | Closeout — **DONE** | 15m | t011, t012 |
 
 **Unblocked 2026-11-01** — the owner approved `expo-iap`, so t001 can start, and t002 and t003 follow it. t002's switch and t003's buttons land together: the switch belongs in `readFeatureFlags`, with its response schema, and must not refuse `confirmStorePurchase`, so restores keep working. t004 to t006, t008, and t009 still need m3 or m4, and t010 to t013 follow them.
 
@@ -34,11 +34,13 @@ The offers have no Subscribe button yet, and the sheet has no Restore Purchases 
 
 ## Unblocked
 
+**Closed 2026-12-11** by t013. Each line of the definition of done below holds on `main` at `698cb86c4` and in the device runs recorded in t004 to t008. [t013](./done/t013.md#outcome) cites the evidence line by line. The plan combinations the device runs did not cover are step 1 of [w7/m9/t001](../../blocked/m9/t001.md).
+
 **Unblocked again 2026-12-11, by a decision on the first line of the definition of done.** The decision was taken under the owner's standing instruction to unblock w7 and finish the store payment work without waiting. The owner may revisit it.
 
 - The line now names the plans each store can sell:
   - five on Google Play, because the owner decided on 2026-12-10 that Android does not sell Organization yearly (D1);
-  - the five priced App Store products, because Organization yearly follows [w7/008](../blocked/008.md).
+  - the five priced App Store products, because Organization yearly follows [w7/008](../../blocked/008.md).
 - The device runs recorded in t004 to t008 stand for this milestone. The combinations they did not run move to w7/m9/t001's launch sweep, which already runs every plan, change, and restore on both platforms:
   - on iOS: Premium yearly, Growth yearly, Organization monthly, and a cycle change;
   - on Android: Premium yearly and Restore.
@@ -50,15 +52,15 @@ t013 can close the milestone. The block's text is kept in History below.
 
 - **t005 is done** ([outcome](./done/t005.md#outcome)). On an Android phone signed in as a license tester, Play internal-track builds ran against production. They bought a plan, upgraded it, changed the cycle both ways, and changed the tier, and the Web showed each plan.
   - The check found that Play refuses D6's modes for a cycle change within one subscription, and that a Play error crashed the app.
-  - [w7/010](../done/010.md) fixed both, and version code 49 passed.
+  - [w7/010](../010.md) fixed both, and version code 49 passed.
 - **t008 is done** ([outcome](./done/t008.md#outcome)). On Android, Play's in-app message appeared, the plan screen stated the problem, and fixing the payment cleared it. In the iOS sandbox, Apple delivered no billing-issue sheet.
-- **w7/m4 is done** ([w7/m4](../done/m4/README.md), `e7c9d5b48`). The license tester's purchase unblocked and closed it.
+- **w7/m4 is done** ([w7/m4](../m4/README.md), `e7c9d5b48`). The license tester's purchase unblocked and closed it.
 - **Notifications reach production.** Production receives Google Play's notifications since 2026-12-11, when the missing Pub/Sub push subscription was created (see w7/m4).
 
 What is left:
 - t009 screenshots every state, the refusal sites included, at AX2 text size in both themes.
 - t010 to t013 close the milestone.
-- [w7/009](../done/009.md), the app's paying-twice state, is done; t009 holds its screenshots.
+- [w7/009](../009.md), the app's paying-twice state, is done; t009 holds its screenshots.
 
 ## History
 
@@ -70,7 +72,7 @@ What is left:
 
 - **Neither app can sell Organization yearly.**
   - *Android:* the owner decided on 2026-12-10 (ADR 001 D1) that the Android app does not sell it. Google Play caps a base plan at $999.99. The app sells five plans, but the line still says six.
-  - *iOS:* the App Store product has no price. Apple's default price points stop at $1,000. The request for higher points is [w7/008](../blocked/008.md).
+  - *iOS:* the App Store product has no price. Apple's default price points stop at $1,000. The request for higher points is [w7/008](../../blocked/008.md).
   - That request needs the refund and manage capabilities to reach users in a store release (m9), and m9 waits for this milestone. So this milestone cannot wait for w7/008: each would wait for the other.
 - **The device checks ran some plans and actions, not each plan.** Both platforms ran against production, as t004 to t008 record:
 
@@ -86,7 +88,7 @@ Not run on a device:
 - on iOS, Premium yearly, Growth yearly, and Organization monthly, and a cycle change;
 - on Android, Premium yearly and Restore.
 
-The unit tests run each of these through the same code. For example, `purchase-flow.test.ts` restores on both stores, and `replacementMode` covers every change. The line, though, asks for sandbox and license-tester runs. [w7/m9/t001](../blocked/m9/t001.md) runs every D6 change and restore on both platforms before launch, against a non-production backend.
+The unit tests run each of these through the same code. For example, `purchase-flow.test.ts` restores on both stores, and `replacementMode` covers every change. The line, though, asks for sandbox and license-tester runs. [w7/m9/t001](../../blocked/m9/t001.md) runs every D6 change and restore on both platforms before launch, against a non-production backend.
 
 **What holds on `main`:**
 - *Purchase is offered only where D14 allows, and the per-provider switch stops it.*
@@ -126,7 +128,7 @@ The same check found that the Plan screen showed "Failed to load" against beanco
 - **t006, partly.** Signed in to a second account, Restore purchases said the purchase belongs to another account. Whether it showed the masked email was not recorded. Restore after a reinstall was not run: the development build's product had been deleted, so a reinstall needs a rebuild.
 - **t008 was not run.** App Store Connect's sandbox tester settings have no billing-retry option. The way to fail a renewal is the Sandbox Apple Account's own setting on the device, and that needs a subscription that is active at the time. Sandbox subscriptions stop renewing after 12 renewals, so the purchase has to be fresh.
 - **t005 was not run.** The Android phone was not visible to the Mac over USB. Play's license-tester list and internal-test list already include the tester account on that phone.
-- The first launch also replayed an earlier harness purchase onto the signed-in account, which Stripe also bills. The app shows no paying-twice state for it: [w7/009](../done/009.md).
+- The first launch also replayed an earlier harness purchase onto the signed-in account, which Stripe also bills. The app shows no paying-twice state for it: [w7/009](../009.md).
 
 **Unblock:** each check below is run and recorded on this board. The owner does all of it: the deploy, the devices, and the store accounts.
 
@@ -142,7 +144,7 @@ Then t009 screenshots every state, the refusal sites included, at AX2 text size,
 
 *Record of the block cleared above:*
 
-**Blocked 2026-12-09** — t002 and t003 landed in `b7630cf68` (see above), and no other task can proceed. t001's code landed in `7acf831fc`: `expo-iap` 6.7.2 with its config plugin, `com.android.vending.BILLING` in `mobile/app.json`, an `internal` submit profile in `mobile/eas.json` on Play's internal testing track, and a development-only harness at `beancount:///store-purchase-harness` (`mobile/src/screens/store-purchase-harness-screen/`). A release build redirects that route to the tabs. On the iPhone 17e simulator the rebuilt client lists five products at their store prices; StoreKit does not return Organization yearly until [w7/008](../blocked/008.md). What is left of t001 needs the owner's iPhone, sandbox account, and store access.
+**Blocked 2026-12-09** — t002 and t003 landed in `b7630cf68` (see above), and no other task can proceed. t001's code landed in `7acf831fc`: `expo-iap` 6.7.2 with its config plugin, `com.android.vending.BILLING` in `mobile/app.json`, an `internal` submit profile in `mobile/eas.json` on Play's internal testing track, and a development-only harness at `beancount:///store-purchase-harness` (`mobile/src/screens/store-purchase-harness-screen/`). A release build redirects that route to the tabs. On the iPhone 17e simulator the rebuilt client lists five products at their store prices; StoreKit does not return Organization yearly until [w7/008](../../blocked/008.md). What is left of t001 needs the owner's iPhone, sandbox account, and store access.
 
 - **t001 done 2026-12-10**, with the owner present:
   1. *Sandbox purchase on a physical iPhone 15 (iOS 27.2.1).* A Sandbox Apple Account bought Premium monthly in the development build's harness. The Apple-signed transaction is ES256 with its x5c chain, `environment: Sandbox`, bundle `io.beancount.ios`, product `io.beancount.premium.monthly`, the USA storefront, and an `appAccountToken`. It is with the m3/t002 worker privately, in the gitignored `.internal/w7-m3/` directory of the loop host, never in the board, a commit or a log. *For the next device run:* Xcode's automatic signing could not create a profile, so the device was registered and a development profile created through the App Store Connect API. `npx expo run:ios --device` then failed to install on iOS 27 with `InvalidHostID`, and `xcrun devicectl device install app` installed the build.
@@ -163,14 +165,14 @@ History: blocked 2026-11-02 on t001's product fetch, with t002 waiting on t003. 
 
 ## Definition of done
 
-- In sandbox and with license testers, each plan its store sells can be bought, changed, restored, and managed in its app, and the plan applies on the Web at once. Google Play sells five plans (D1). The App Store sells its five priced products, and Organization yearly follows [w7/008](../blocked/008.md). The device runs in t004 to t008 show each action against production, and the remaining combinations of plans and changes run in [w7/m9/t001](../blocked/m9/t001.md) before launch.
+- In sandbox and with license testers, each plan its store sells can be bought, changed, restored, and managed in its app, and the plan applies on the Web at once. Google Play sells five plans (D1). The App Store sells its five priced products, and Organization yearly follows [w7/008](../../blocked/008.md). The device runs in t004 to t008 show each action against production, and the remaining combinations of plans and changes run in [w7/m9/t001](../../blocked/m9/t001.md) before launch.
 - Purchase is offered only where D14 allows, and the per-provider switch stops it.
 - No transaction is finished before the backend accepts it.
 - `yarn format:check` and `yarn test` (lint, typecheck, unit tests) from `mobile/` pass, with simulator screenshots in both themes.
 
 ## Source + Goal linkage
 
-- **Source:** [ADR 001](../../../docs/adrs/ADR001-mobile-billing.md) (revised 2026-10-25), sequenced by `/pm for implementing ADR001 across all places` on 2026-11-01. Covers D6, D7 (clients), D9, D14 (purchase surface), and D15.
+- **Source:** [ADR 001](../../../../docs/adrs/ADR001-mobile-billing.md) (revised 2026-10-25), sequenced by `/pm for implementing ADR001 across all places` on 2026-11-01. Covers D6, D7 (clients), D9, D14 (purchase surface), and D15.
 - **Goal linkage:** A3 (community & distribution). App Review rejected iOS 1.20261002.50 under guideline 3.1.1: Web plans unlock features in the app, which sells nothing. Until both apps sell the beancount.io plans through their stores, no iOS release can ship, which freezes the app as a distribution channel and keeps Android behind the same release train.
 - **Expected outcome:** the apps sell every self-serve plan on the pricing page, which guideline 3.1.3(b) requires before Web plans may unlock the app.
 - **Why now:** it needs m3, m4, and m7; it is the change App Review asked for.
