@@ -53,7 +53,7 @@ const receipt = {
   date: "2026-09-01",
   payee: "Café",
   description: "Breakfast",
-  amount: 12.34,
+  amount: -12.34,
 };
 const recommendation = {
   sourceAccount: "Assets:Cash",
@@ -564,6 +564,42 @@ it.each([
     }
   },
 );
+
+it("keeps a return receipt positive and recommends its payment and expense accounts", async () => {
+  const f = await fixture();
+  const returned = {
+    ...receipt,
+    description: "Returned headphones",
+    amount: 25,
+    currency: "USD",
+  };
+  jest.mocked(extractReceiptFromFile).mockResolvedValue({
+    transaction: returned,
+    tokenUsage: { inputTokens: 80, outputTokens: 20 },
+  });
+  try {
+    const response = await f.rest();
+    const graphql = await f.gql();
+    const tool = await f.mcp();
+    expect(response.status).toBe(200);
+    expect(graphql.errors).toBeUndefined();
+    expect(tool.isError).not.toBe(true);
+    for (const result of [
+      await response.json(),
+      graphql.data!.parseReceipt,
+      (tool.structuredContent as { result: unknown }).result,
+    ]) {
+      expect(result).toMatchObject({ ...returned, ...recommendation });
+    }
+    expect(recommendAccounts).toHaveBeenCalledWith(
+      expect.anything(),
+      { ...returned, amount: -25 },
+      ["Assets:Cash", "Expenses:Food"],
+    );
+  } finally {
+    await f.close();
+  }
+});
 
 it("preserves an unknown date and absent account recommendations", async () => {
   const f = await fixture();

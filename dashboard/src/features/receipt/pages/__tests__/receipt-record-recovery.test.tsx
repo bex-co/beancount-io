@@ -187,6 +187,64 @@ const postings = (insert: Insert) =>
     }
   ).postings;
 
+describe("Receipt direction", () => {
+  it.each([
+    [25, "Refund", "-25.00", "25.00"],
+    [-25, "Purchase", "25.00", "-25.00"],
+  ] as const)(
+    "reviews %s as %s and records the same postings",
+    async (total, direction, expense, payment) => {
+      const { user, inserts } = await reviewReceipt("USD", total);
+      expect(screen.getByRole("radio", { name: direction })).toBeChecked();
+      expect(amount()).toHaveValue("25.00");
+      const preview = document.querySelector("pre")?.textContent;
+      expect(
+        preview
+          ?.split("\n")
+          .slice(-2)
+          .map((line) => line.trim().replace(/ +/g, " ")),
+      ).toEqual([
+        `Expenses:Coffee ${expense} USD`,
+        `Assets:Checking ${payment} USD`,
+      ]);
+      await user.click(
+        screen.getByRole("button", { name: "Record Transaction" }),
+      );
+      await waitFor(() => expect(inserts).toHaveLength(1));
+      expect(postings(inserts[0])).toMatchObject([
+        { amountNumber: expense, amountCurrency: "USD" },
+        { amountNumber: payment, amountCurrency: "USD" },
+      ]);
+      inserts[0].answer("success");
+      expect(
+        await screen.findByText(direction, { selector: "dd" }),
+      ).toBeVisible();
+    },
+  );
+
+  it("lets the reader correct the direction and keeps the amount positive", async () => {
+    const { user, inserts } = await reviewReceipt("USD", -25);
+    await user.click(screen.getByRole("radio", { name: "Refund" }));
+    expect(amount()).toHaveValue("25.00");
+    await user.clear(amount());
+    await user.type(amount(), "-25.00");
+    expect(document.querySelector("pre")?.textContent).not.toContain("--");
+    await user.click(
+      screen.getByRole("button", { name: "Record Transaction" }),
+    );
+    expect(inserts).toHaveLength(0);
+    await user.clear(amount());
+    await user.type(amount(), "25.00");
+    await user.click(
+      screen.getByRole("button", { name: "Record Transaction" }),
+    );
+    await waitFor(() => expect(inserts).toHaveLength(1));
+    expect(postings(inserts[0]).map((posting) => posting.amountNumber)).toEqual(
+      ["-25.00", "25.00"],
+    );
+  });
+});
+
 describe("Receipt currency", () => {
   const hint =
     "Currency could not be read from the receipt. The default comes from your ledger.";

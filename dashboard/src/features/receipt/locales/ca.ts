@@ -199,6 +199,18 @@ const caReceipt: Record<string, TranslationEntry> = {
     description:
       "Placeholder for the file path assigned to a receipt stored in a ledger when saved",
   },
+  "receipt.review.receiptType": {
+    message: "Tipus de rebut",
+    description: "Label for the purchase or refund choice and confirmation",
+  },
+  "receipt.review.purchase": {
+    message: "Compra",
+    description: "Receipt where the customer paid the merchant",
+  },
+  "receipt.review.refund": {
+    message: "Reemborsament",
+    description: "Receipt where the merchant returned money to the customer",
+  },
   "receipt.review.uploadDifferentReceipt": {
     message: "Puja un altre rebut",
     description: "Button text to go back and upload a different receipt",

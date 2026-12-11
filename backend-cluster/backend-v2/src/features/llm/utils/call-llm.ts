@@ -25,6 +25,11 @@ export const transactionsResponseSchema = z.object({
 // requires every property in `required`, so "absent" must be expressed as
 // null (w2/m30/t002; the optional form broke the fallback leg in production).
 const receiptTransactionSchema = transactionSchema.extend({
+  amount: z
+    .number()
+    .describe(
+      "Receipt net total: negative for a purchase, positive for a refund",
+    ),
   date: z
     .string()
     .nullable()

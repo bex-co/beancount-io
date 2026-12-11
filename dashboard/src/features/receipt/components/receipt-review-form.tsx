@@ -116,6 +116,7 @@ export function ReceiptReviewForm({
         date: z.iso.date({ message: t("receipt.review.dateRequired") }),
         payee: z.string().min(1, t("receipt.review.payeeRequired")),
         description: z.string().min(1, t("receipt.review.descriptionRequired")),
+        direction: z.enum(["purchase", "refund"]),
         amount: amountText()
           .refine(
             (v) => isPositiveDecimalNumber(v),
@@ -149,6 +150,7 @@ export function ReceiptReviewForm({
       payee: parsed.payee,
       description: parsed.description,
       amount: toReviewAmount(parsed.amount, initialCurrency),
+      direction: parsed.amount > 0 ? "refund" : "purchase",
       currency: initialCurrency,
       expenseAccount: parsed.targetAccount ?? "",
       paymentAccount: parsed.sourceAccount ?? "",
@@ -193,8 +195,13 @@ export function ReceiptReviewForm({
     ledgerData.favaOptions?.currencyColumn ?? 61,
     200,
   );
+  const previewAmount =
+    watched.amount && isPositiveDecimalNumber(watched.amount)
+      ? watched.amount
+      : "0.00";
   const [expenseAmount, paymentAmount] = receiptPostingAmounts(
-    watched.amount || "0.00",
+    previewAmount,
+    watched.direction ?? "purchase",
   );
   const currency = watched.currency || primaryCurrency;
   const header = `${previewDate} * ${beancountString(watched.payee || "Payee")} ${beancountString(watched.description || "Description")}`;
@@ -292,6 +299,32 @@ export function ReceiptReviewForm({
                     </FormItem>
                   )}
                 />
+
+                <fieldset className="space-y-2">
+                  <legend className="text-sm font-medium">
+                    {t("receipt.review.receiptType")}
+                  </legend>
+                  <div className="flex flex-wrap gap-x-4 gap-y-1">
+                    <label className="flex min-h-9 items-center gap-2 text-sm pointer-coarse:min-h-11">
+                      <input
+                        type="radio"
+                        value="purchase"
+                        className="size-4 accent-primary"
+                        {...form.register("direction")}
+                      />
+                      {t("receipt.review.purchase")}
+                    </label>
+                    <label className="flex min-h-9 items-center gap-2 text-sm pointer-coarse:min-h-11">
+                      <input
+                        type="radio"
+                        value="refund"
+                        className="size-4 accent-primary"
+                        {...form.register("direction")}
+                      />
+                      {t("receipt.review.refund")}
+                    </label>
+                  </div>
+                </fieldset>
 
                 <div className="grid grid-cols-2 items-start gap-4">
                   <FormField

@@ -12,7 +12,14 @@ describe("receiptPostingAmounts", () => {
   ])(
     "posts a typed %s as %s and %s, never rounded to two places",
     (typed, expense, payment) => {
-      expect(receiptPostingAmounts(typed)).toEqual([expense, payment]);
+      expect(receiptPostingAmounts(typed, "purchase")).toEqual([
+        expense,
+        payment,
+      ]);
+      expect(receiptPostingAmounts(typed, "refund")).toEqual([
+        payment,
+        expense,
+      ]);
     },
   );
 });

@@ -33,6 +33,7 @@ export interface ReviewFormData {
   payee: string;
   description: string;
   amount: string;
+  direction: "purchase" | "refund";
   currency: string;
   expenseAccount: string;
   paymentAccount: string;
@@ -62,15 +63,15 @@ type WorkflowState =
     };
 
 /**
- * The expense and payment posting amounts for a reviewed receipt: the typed
- * decimal as entered and its exact negation. Nothing is rounded to two places;
- * the currency is user-selected and a commodity may carry more precision.
+ * The expense and payment sides of the receipt, keeping the entered precision.
  */
 export function receiptPostingAmounts(
   typed: string,
+  direction: ReviewFormData["direction"],
 ): [expense: string, payment: string] {
   const amount = parseDecimalNumber(typed) ?? typed.trim();
-  return [amount, negateDecimalNumber(amount)];
+  const opposite = negateDecimalNumber(amount);
+  return direction === "refund" ? [opposite, amount] : [amount, opposite];
 }
 
 /**
@@ -167,6 +168,7 @@ export function useReceiptWorkflow(ledgerId: string) {
 
       const [expenseAmount, paymentAmount] = receiptPostingAmounts(
         formData.amount,
+        formData.direction,
       );
       try {
         const result = await entryWrite.send(() =>

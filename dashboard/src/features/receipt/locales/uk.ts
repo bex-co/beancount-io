@@ -199,6 +199,18 @@ const ukReceipt: Record<string, TranslationEntry> = {
     description:
       "Placeholder for the file path assigned to a receipt stored in a ledger when saved",
   },
+  "receipt.review.receiptType": {
+    message: "Тип квитанції",
+    description: "Label for the purchase or refund choice and confirmation",
+  },
+  "receipt.review.purchase": {
+    message: "Покупка",
+    description: "Receipt where the customer paid the merchant",
+  },
+  "receipt.review.refund": {
+    message: "Повернення коштів",
+    description: "Receipt where the merchant returned money to the customer",
+  },
   "receipt.review.uploadDifferentReceipt": {
     message: "Завантажити інший чек",
     description: "Button text to go back and upload a different receipt",

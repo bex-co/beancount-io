@@ -198,6 +198,18 @@ const faReceipt: Record<string, TranslationEntry> = {
     description:
       "Placeholder for the file path assigned to a receipt stored in a ledger when saved",
   },
+  "receipt.review.receiptType": {
+    message: "نوع رسید",
+    description: "Label for the purchase or refund choice and confirmation",
+  },
+  "receipt.review.purchase": {
+    message: "خرید",
+    description: "Receipt where the customer paid the merchant",
+  },
+  "receipt.review.refund": {
+    message: "بازپرداخت",
+    description: "Receipt where the merchant returned money to the customer",
+  },
   "receipt.review.uploadDifferentReceipt": {
     message: "آپلود رسید دیگر",
     description: "Button text to go back and upload a different receipt",

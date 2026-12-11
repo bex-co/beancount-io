@@ -199,6 +199,18 @@ const frReceipt: Record<string, TranslationEntry> = {
     description:
       "Placeholder for the file path assigned to a receipt stored in a ledger when saved",
   },
+  "receipt.review.receiptType": {
+    message: "Type de reçu",
+    description: "Label for the purchase or refund choice and confirmation",
+  },
+  "receipt.review.purchase": {
+    message: "Achat",
+    description: "Receipt where the customer paid the merchant",
+  },
+  "receipt.review.refund": {
+    message: "Remboursement",
+    description: "Receipt where the merchant returned money to the customer",
+  },
   "receipt.review.uploadDifferentReceipt": {
     message: "Télécharger un autre reçu",
     description: "Button text to go back and upload a different receipt",

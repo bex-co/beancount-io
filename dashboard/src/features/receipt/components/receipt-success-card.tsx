@@ -66,6 +66,18 @@ export function ReceiptSuccessCard({
           </div>
           <div className="flex justify-between gap-4">
             <dt className="text-muted-foreground shrink-0">
+              {t("receipt.review.receiptType")}
+            </dt>
+            <dd className="font-medium">
+              {t(
+                formData.direction === "refund"
+                  ? "receipt.review.refund"
+                  : "receipt.review.purchase",
+              )}
+            </dd>
+          </div>
+          <div className="flex justify-between gap-4">
+            <dt className="text-muted-foreground shrink-0">
               {t("receipt.success.expense")}
             </dt>
             <dd className="font-mono text-xs truncate">

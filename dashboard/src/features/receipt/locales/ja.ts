@@ -188,6 +188,18 @@ const jaReceipt: Record<string, TranslationEntry> = {
     description:
       "Placeholder for the file path assigned to a receipt stored in a ledger when saved",
   },
+  "receipt.review.receiptType": {
+    message: "レシートの種類",
+    description: "Label for the purchase or refund choice and confirmation",
+  },
+  "receipt.review.purchase": {
+    message: "購入",
+    description: "Receipt where the customer paid the merchant",
+  },
+  "receipt.review.refund": {
+    message: "返金",
+    description: "Receipt where the merchant returned money to the customer",
+  },
   "receipt.review.uploadDifferentReceipt": {
     message: "別のレシートをアップロード",
     description: "Button text to go back and upload a different receipt",

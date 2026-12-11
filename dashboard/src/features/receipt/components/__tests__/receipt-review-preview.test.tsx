@@ -178,7 +178,7 @@ describe("ReceiptReviewForm amount precision", () => {
   ] as const)(
     "prefills %s %s as %s in the amount, preview and submission",
     async (parsedAmount, currency, expected) => {
-      const { onSubmit, preview } = renderReview(parsedAmount, currency);
+      const { onSubmit, preview } = renderReview(-parsedAmount, currency);
       expect(screen.getByRole("spinbutton", { name: "Amount" })).toHaveValue(
         expected,
       );

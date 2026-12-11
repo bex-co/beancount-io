@@ -30,6 +30,7 @@ describe("ReceiptSuccessCard date", () => {
             payee: "Café",
             description: "Coffee",
             amount: "4.50",
+            direction: "purchase",
             currency: "EUR",
             expenseAccount: "Expenses:Food",
             paymentAccount: "Assets:Cash",

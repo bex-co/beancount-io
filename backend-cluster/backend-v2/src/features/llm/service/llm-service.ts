@@ -348,8 +348,11 @@ export class LLMService implements ILLMService {
       .filter((item) => !item.closedAt)
       .map((item) => item.account);
 
+    // A refund reverses the same expense and payment accounts as its purchase.
+    // The recommender uses a positive amount to pick income accounts.
+    const purchase = txn.amount > 0 ? { ...txn, amount: -txn.amount } : txn;
     const { recommendation, tokenUsage: recommendTokenUsage } =
-      await recommendAccounts(this.llmClient, txn, openAccounts);
+      await recommendAccounts(this.llmClient, purchase, openAccounts);
 
     const totalTokens =
       parseTokenUsage.inputTokens +
