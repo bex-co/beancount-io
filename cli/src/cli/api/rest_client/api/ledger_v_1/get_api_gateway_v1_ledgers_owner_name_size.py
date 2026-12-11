@@ -101,9 +101,10 @@ def sync_detailed(
 
      `bytes`: the uncompressed bytes of every file in the ledger's main tree, ledger files and attached
     documents alike, which is what the size limit measures; `sha`: the commit measured; `maxRepoSizeKb`:
-    the ledger owner's limit in KB (1 MB = 1024 KB), -1 for unlimited. A write that would leave the
-    ledger above the limit and larger than before is refused with RESOURCE_LIMIT_REACHED; deleting files
-    or entries always works. Each field is null when it cannot be known right now.
+    the ledger owner's limit in KB (1 MB = 1024 KB), -1 for unlimited, and null to a caller who cannot
+    write to the ledger, since the limit names the owner's plan. A write that would leave the ledger
+    above the limit and larger than before is refused with RESOURCE_LIMIT_REACHED; deleting files or
+    entries always works. Each field is null when it cannot be known right now.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -139,9 +140,10 @@ def sync(
 
      `bytes`: the uncompressed bytes of every file in the ledger's main tree, ledger files and attached
     documents alike, which is what the size limit measures; `sha`: the commit measured; `maxRepoSizeKb`:
-    the ledger owner's limit in KB (1 MB = 1024 KB), -1 for unlimited. A write that would leave the
-    ledger above the limit and larger than before is refused with RESOURCE_LIMIT_REACHED; deleting files
-    or entries always works. Each field is null when it cannot be known right now.
+    the ledger owner's limit in KB (1 MB = 1024 KB), -1 for unlimited, and null to a caller who cannot
+    write to the ledger, since the limit names the owner's plan. A write that would leave the ledger
+    above the limit and larger than before is refused with RESOURCE_LIMIT_REACHED; deleting files or
+    entries always works. Each field is null when it cannot be known right now.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -172,9 +174,10 @@ async def asyncio_detailed(
 
      `bytes`: the uncompressed bytes of every file in the ledger's main tree, ledger files and attached
     documents alike, which is what the size limit measures; `sha`: the commit measured; `maxRepoSizeKb`:
-    the ledger owner's limit in KB (1 MB = 1024 KB), -1 for unlimited. A write that would leave the
-    ledger above the limit and larger than before is refused with RESOURCE_LIMIT_REACHED; deleting files
-    or entries always works. Each field is null when it cannot be known right now.
+    the ledger owner's limit in KB (1 MB = 1024 KB), -1 for unlimited, and null to a caller who cannot
+    write to the ledger, since the limit names the owner's plan. A write that would leave the ledger
+    above the limit and larger than before is refused with RESOURCE_LIMIT_REACHED; deleting files or
+    entries always works. Each field is null when it cannot be known right now.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -208,9 +211,10 @@ async def asyncio(
 
      `bytes`: the uncompressed bytes of every file in the ledger's main tree, ledger files and attached
     documents alike, which is what the size limit measures; `sha`: the commit measured; `maxRepoSizeKb`:
-    the ledger owner's limit in KB (1 MB = 1024 KB), -1 for unlimited. A write that would leave the
-    ledger above the limit and larger than before is refused with RESOURCE_LIMIT_REACHED; deleting files
-    or entries always works. Each field is null when it cannot be known right now.
+    the ledger owner's limit in KB (1 MB = 1024 KB), -1 for unlimited, and null to a caller who cannot
+    write to the ledger, since the limit names the owner's plan. A write that would leave the ledger
+    above the limit and larger than before is refused with RESOURCE_LIMIT_REACHED; deleting files or
+    entries always works. Each field is null when it cannot be known right now.
 
     Args:
         owner (str): Ledger owner's username Example: alice.

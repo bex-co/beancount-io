@@ -6,12 +6,19 @@ import { graphql } from "graphql";
 import { buildSchema } from "type-graphql";
 import { LedgerDataQueryResolver } from "@/features/ledger/api/resolvers/ledger-data-resolver.query";
 import { LedgerDataService } from "@/features/ledger/service/ledger-data-service";
-import { AuthorizationService } from "@/server/api/authorization";
+import {
+  AuthorizationService,
+  LEDGER_RELATIONSHIPS,
+} from "@/server/api/authorization";
+import type { RelationshipCheck } from "@/server/api/authorization";
 import { assembleMcpRegistry } from "@/server/api/composition-root";
 import { graphqlScopeMiddleware } from "@/server/graphql/scope-middleware";
+import type { Identity } from "@/server/api/identity";
 import {
   pinnedReadToken,
+  sessionIdentity,
   startV1TestServer,
+  writeToken,
 } from "@/server/rest/__tests__/v1-test-server";
 import type { AppConfig } from "@/config/config";
 import type { AppLayers } from "@/foundation/composition";
@@ -22,12 +29,45 @@ import type { McpRequestContext } from "../mcp-context";
  * REST, MCP and GraphQL, from one service call per surface. The limit is the
  * ledger owner's, whoever reads it: a collaborator's own plan never shows.
  * The ledger service stands in for `/size`; its own tests hold the measure.
+ *
+ * w3-routine/701 — each limit value is one plan, so only a caller who can
+ * write to the ledger is told it. Everyone else who can read the ledger
+ * still gets its size.
  */
 const config = { api: { scopeEnforcement: "enforce" } } as AppConfig;
 
-async function fixture(options: { measure?: () => Promise<unknown> } = {}) {
-  const identity = pinnedReadToken;
-  const check = jest.fn().mockResolvedValue(true);
+const pinnedWriteToken: Identity = { ...writeToken, ledgerScope: "alice/main" };
+
+const writesContents = (check: RelationshipCheck) =>
+  check.relation === LEDGER_RELATIONSHIPS.WRITE_CONTENTS;
+
+// One schema for the file: TypeGraphQL keeps its metadata globally, and a
+// second build of the same resolver hands `@Ctx()` the wrong argument. The
+// container answers with the current fixture's resolver.
+let resolver: LedgerDataQueryResolver;
+let schemaPromise: ReturnType<typeof buildSchema> | undefined;
+
+async function fixture(
+  options: {
+    /**
+     * The caller; `null` for a signed-out visitor of a public ledger, who
+     * reaches GraphQL alone: REST v1 and MCP take no request without a
+     * credential.
+     */
+    identity?: Identity | null;
+    /** Whether the caller's grant on the ledger lets it write. */
+    canWrite?: () => Promise<boolean>;
+    measure?: () => Promise<unknown>;
+  } = {},
+) {
+  const identity =
+    options.identity === null
+      ? undefined
+      : (options.identity ?? pinnedWriteToken);
+  const canWrite = options.canWrite ?? (async () => true);
+  const check = jest.fn(async (relationship: RelationshipCheck) =>
+    writesContents(relationship) ? canWrite() : true,
+  );
   const authorization = new AuthorizationService({ check }, jest.fn());
   const request = jest.fn(
     options.measure ??
@@ -49,26 +89,32 @@ async function fixture(options: { measure?: () => Promise<unknown> } = {}) {
       ownerLimits,
     ),
   };
-  const resolver = new LedgerDataQueryResolver(services.ledgerData);
-  const schema = await buildSchema({
+  resolver = new LedgerDataQueryResolver(services.ledgerData);
+  schemaPromise ??= buildSchema({
     resolvers: [LedgerDataQueryResolver],
     container: { get: () => resolver },
     globalMiddlewares: [graphqlScopeMiddleware("enforce")],
     validate: true,
   });
+  const schema = await schemaPromise;
   const rest = await startV1TestServer(
     { services } as unknown as AppLayers,
     config,
     { apiKeys: false },
   );
   rest.setIdentity(identity);
-  const server = assembleMcpRegistry(
-    { identity, services } as unknown as McpRequestContext,
-    config,
-  );
-  const client = new Client({ name: "ledger-size-parity", version: "1" });
-  const [a, b] = InMemoryTransport.createLinkedPair();
-  await Promise.all([client.connect(a), server.connect(b)]);
+  const mcp = identity
+    ? await (async () => {
+        const server = assembleMcpRegistry(
+          { identity, services } as unknown as McpRequestContext,
+          config,
+        );
+        const client = new Client({ name: "ledger-size-parity", version: "1" });
+        const [a, b] = InMemoryTransport.createLinkedPair();
+        await Promise.all([client.connect(a), server.connect(b)]);
+        return { server, client };
+      })()
+    : undefined;
   return {
     request,
     ownerLimits,
@@ -76,11 +122,12 @@ async function fixture(options: { measure?: () => Promise<unknown> } = {}) {
       const response = await fetch(
         `${rest.url}/api-gateway/v1/ledgers/alice/main/size`,
       );
-      expect(response.status).toBe(200);
+      expect(response.status).toBe(identity ? 200 : 401);
       return response.json();
     },
     mcp: async () => {
-      const { contents } = await client.readResource({
+      if (!mcp) throw new Error("MCP takes no signed-out caller");
+      const { contents } = await mcp.client.readResource({
         uri: "beancount://alice/main/size",
       });
       const content = contents[0];
@@ -99,38 +146,108 @@ async function fixture(options: { measure?: () => Promise<unknown> } = {}) {
       return result.data?.getLedgerSize;
     },
     close: async () => {
-      await client.close();
-      await server.close();
+      await mcp?.client.close();
+      await mcp?.server.close();
       await rest.close();
     },
   };
 }
 
 describe("a ledger's size reads alike on every surface", () => {
-  it("returns the size and the ledger owner's limit on REST, MCP and GraphQL", async () => {
-    const f = await fixture();
+  it.each([
+    ["a writer's ledger-pinned write token", pinnedWriteToken],
+    ["a writer's dashboard session", sessionIdentity],
+  ])(
+    "returns the size and the ledger owner's limit to %s on REST, MCP and GraphQL",
+    async (_caller, identity) => {
+      const f = await fixture({ identity });
+      try {
+        const expected = {
+          bytes: 5_000_000,
+          sha: "abc123",
+          maxRepoSizeKb: 102400,
+        };
+        expect(await f.rest()).toEqual(expected);
+        expect(await f.mcp()).toEqual(expected);
+        expect(await f.gql()).toEqual(expected);
+        expect(f.request).toHaveBeenCalledTimes(3);
+        expect(f.request).toHaveBeenCalledWith(
+          expect.objectContaining({
+            path: "/ledgers/alice/main/size",
+            method: "GET",
+          }),
+        );
+        // The owner's limit, never the reader's.
+        expect(f.ownerLimits.mock.calls).toEqual([
+          ["alice"],
+          ["alice"],
+          ["alice"],
+        ]);
+      } finally {
+        await f.close();
+      }
+    },
+  );
+
+  it.each([
+    [
+      "a read-only collaborator",
+      { identity: sessionIdentity, canWrite: async () => false },
+    ],
+    // A writer's read-only credential cannot write either.
+    ["a read-only token", { identity: pinnedReadToken }],
+  ])(
+    "gives %s the size but not the owner's limit on REST, MCP and GraphQL",
+    async (_caller, options) => {
+      const f = await fixture(options);
+      try {
+        const expected = {
+          bytes: 5_000_000,
+          sha: "abc123",
+          maxRepoSizeKb: null,
+        };
+        expect(await f.rest()).toEqual(expected);
+        expect(await f.mcp()).toEqual(expected);
+        expect(await f.gql()).toEqual(expected);
+        // Nor does its read cost the owner a tier lookup.
+        expect(f.ownerLimits).not.toHaveBeenCalled();
+      } finally {
+        await f.close();
+      }
+    },
+  );
+
+  it("gives a signed-out visitor of a public ledger the size but not the owner's limit", async () => {
+    const f = await fixture({ identity: null });
     try {
-      const expected = {
+      expect(await f.gql()).toEqual({
         bytes: 5_000_000,
         sha: "abc123",
-        maxRepoSizeKb: 102400,
-      };
+        maxRepoSizeKb: null,
+      });
+      // REST asks for a credential before reading anything.
+      expect(await f.rest()).toMatchObject({
+        ok: false,
+        error: { code: "UNAUTHENTICATED" },
+      });
+      expect(f.ownerLimits).not.toHaveBeenCalled();
+    } finally {
+      await f.close();
+    }
+  });
+
+  it("reads the limit as unknown when write access cannot be decided", async () => {
+    const f = await fixture({
+      canWrite: async () => {
+        throw new Error("relationship source unavailable");
+      },
+    });
+    try {
+      const expected = { bytes: 5_000_000, sha: "abc123", maxRepoSizeKb: null };
       expect(await f.rest()).toEqual(expected);
       expect(await f.mcp()).toEqual(expected);
       expect(await f.gql()).toEqual(expected);
-      expect(f.request).toHaveBeenCalledTimes(3);
-      expect(f.request).toHaveBeenCalledWith(
-        expect.objectContaining({
-          path: "/ledgers/alice/main/size",
-          method: "GET",
-        }),
-      );
-      // The owner's limit, never the reader's.
-      expect(f.ownerLimits.mock.calls).toEqual([
-        ["alice"],
-        ["alice"],
-        ["alice"],
-      ]);
+      expect(f.ownerLimits).not.toHaveBeenCalled();
     } finally {
       await f.close();
     }

@@ -254,7 +254,7 @@ class EntriesByType {
 
 @ObjectType({
   description:
-    "A ledger's size against its owner's size limit. Each field is null when it cannot be known right now.",
+    "A ledger's size against its owner's size limit. Each field is null when it cannot be known right now, and the limit is null to a caller who cannot write to the ledger.",
 })
 class LedgerSize {
   @Field(() => Number, {
@@ -273,7 +273,7 @@ class LedgerSize {
   @Field(() => Number, {
     nullable: true,
     description:
-      "The ledger owner's plan limit in KB (1 MB = 1024 KB); -1 means unlimited.",
+      "The ledger owner's plan limit in KB (1 MB = 1024 KB); -1 means unlimited. Null to a caller who cannot write to the ledger, since the limit names the owner's plan.",
   })
   maxRepoSizeKb: number | null;
 }

@@ -339,7 +339,7 @@ export const ANALYSIS_READS: readonly AnalysisRead[] = [
     segment: "size",
     summary: "Read the ledger's size against its owner's size limit",
     description:
-      "`bytes`: the uncompressed bytes of every file in the ledger's main tree, ledger files and attached documents alike, which is what the size limit measures; `sha`: the commit measured; `maxRepoSizeKb`: the ledger owner's limit in KB (1 MB = 1024 KB), -1 for unlimited. A write that would leave the ledger above the limit and larger than before is refused with RESOURCE_LIMIT_REACHED; deleting files or entries always works. Each field is null when it cannot be known right now.",
+      "`bytes`: the uncompressed bytes of every file in the ledger's main tree, ledger files and attached documents alike, which is what the size limit measures; `sha`: the commit measured; `maxRepoSizeKb`: the ledger owner's limit in KB (1 MB = 1024 KB), -1 for unlimited, and null to a caller who cannot write to the ledger, since the limit names the owner's plan. A write that would leave the ledger above the limit and larger than before is refused with RESOURCE_LIMIT_REACHED; deleting files or entries always works. Each field is null when it cannot be known right now.",
     query: z.object({}).strict(),
     uriPath: "",
     fetch: (s, { ledgerId, identity }) =>

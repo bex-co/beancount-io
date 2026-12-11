@@ -30,6 +30,25 @@ export async function authorizeLedger(
   });
 }
 
+/**
+ * Whether the PDP permits `action` on the ledger, for a read that tells a
+ * caller more when it may do more. A denial is `false`, not an error; an
+ * unavailable relationship source still throws.
+ */
+export async function ledgerPermits(
+  identity: Identity | undefined,
+  ledgerId: string,
+  action: AuthorizationAction,
+  deps: AuthorizeLedgerDeps,
+): Promise<boolean> {
+  const decision = await deps.authorization.authorize({
+    principal: identity ?? anonymousPrincipal(),
+    action,
+    resource: ledgerResource(ledgerId),
+  });
+  return decision.allowed;
+}
+
 /** Base for ledger services that share a Fava factory and PDP dependency. */
 export abstract class AuthorizedLedgerService {
   protected readonly authDeps: AuthorizeLedgerDeps;

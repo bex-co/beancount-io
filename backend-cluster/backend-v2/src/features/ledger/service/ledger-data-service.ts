@@ -10,6 +10,7 @@ import type { Identity } from "@/server/api/identity";
 import {
   authorizeLedger,
   AuthorizedLedgerService,
+  ledgerPermits,
 } from "@/features/ledger/utils/authorize-ledger";
 import type {
   AttributesPublic,
@@ -53,7 +54,11 @@ export interface LedgerSizePublic {
   bytes: number | null;
   /** The commit measured. */
   sha: string | null;
-  /** The owner's plan limit in KB (1 MB = 1024 KB); -1 is unlimited. */
+  /**
+   * The owner's plan limit in KB (1 MB = 1024 KB); -1 is unlimited. Null to a
+   * caller who cannot write to the ledger: each value is one plan, so it
+   * would tell any reader the owner's subscription (w3-routine/701).
+   */
   maxRepoSizeKb: number | null;
 }
 
@@ -507,28 +512,37 @@ export class LedgerDataService
   }
 
   async getLedgerSize(params: BaseParams): Promise<LedgerSizePublic> {
+    const { ledgerId, identity } = params;
     const { favaApiClient, ledgerOwner, ledgerName } = await this.getClient(
-      params.ledgerId,
-      params.identity,
+      ledgerId,
+      identity,
     );
     // Each part reads as unknown, not an error, when it cannot be had now.
     const orNull = <T>(read: Promise<T>, what: string) =>
       read.catch((err: unknown) => {
-        sizeLogger.warn(`${what} unavailable`, {
-          ledgerId: params.ledgerId,
-          err,
-        });
+        sizeLogger.warn(`${what} unavailable`, { ledgerId, err });
         return null;
       });
+    // The limit only matters to who can grow the ledger, and its value names
+    // the owner's plan: a reader, signed in or not, is not told it, and costs
+    // no tier lookup. The size stays, since a reader can read every file it
+    // counts (w3-routine/701).
+    const writerLimits = async () => {
+      if (!this.ownerLimits) return null;
+      const canWrite = await ledgerPermits(
+        identity,
+        ledgerId,
+        AUTHORIZATION_ACTIONS.LEDGER_FILES_WRITE,
+        this.authDeps,
+      );
+      return canWrite ? this.ownerLimits(ledgerOwner) : null;
+    };
     const [size, limits] = await Promise.all([
       orNull(
         fetchLedgerSize(favaApiClient, ledgerOwner, ledgerName),
         "ledger size",
       ),
-      orNull(
-        this.ownerLimits?.(ledgerOwner) ?? Promise.resolve(null),
-        "ledger owner's limits",
-      ),
+      orNull(writerLimits(), "ledger owner's limits"),
     ]);
     return {
       bytes: size?.bytes ?? null,
