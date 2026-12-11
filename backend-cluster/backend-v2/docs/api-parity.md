@@ -921,7 +921,12 @@ in `op-class-coverage.test.ts`: every GraphQL `@FieldResolver` names a root
 twin whose op-table row binds a REST route and an MCP tool or resource and
 returns the same type, or carries a written exemption. `Ledger.isStarred` is
 the one exemption, for its `DIRECT_ONLY_ACTIONS` reason: REST and MCP carry the
-star state on the ledger metadata row. `ledger-fava-bcio-options-parity.test.ts`
+star state on the ledger metadata row. The twin map lives in
+`src/server/api/nested-field-twins.ts`, because the GraphQL rate limiter reads
+it too: each resolution of a nested twin, per alias and per listed parent, is
+charged to the twin's bucket, which REST and MCP spend for the same read
+(w31-routine/475). `nested-field-rate-limit.test.ts` proves that through real
+GraphQL execution. `ledger-fava-bcio-options-parity.test.ts`
 drives REST over HTTP, GraphQL (root and nested), and an MCP client through the
 real workflow and PDP with non-default values and with Fava's defaults, and
 checks revoked access, a widened pin, and a ledger-service outage.

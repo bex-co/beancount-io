@@ -172,8 +172,18 @@ clears user request volume.
 
 Eligible authenticated REST/GraphQL/MCP aliases of one canonical operation
 share its bucket and override. GraphQL charges each root field, including aliases, rather than one
-charge per document. Budgets are per operation, not a single combined allowance
-for every read or write the user performs.
+charge per document. A nested field resolver that does a root query's work is
+charged as that root twin on every resolution, once per alias and once per
+listed parent: `Ledger.attributes`, `options`, `favaOptions` and `bcioOptions`
+spend `getLedgerAttributes`, `getLedgerOptions`, `getLedgerFavaOptions` and
+`getLedgerBcioOptions`, the buckets REST and MCP spend for the same reads. A
+refused nested field is a `RATE_LIMITED` field error with `retryAfter`, and
+its read never reaches the ledger service. Plain object fields cost nothing.
+`Ledger.isStarred` is the one uncharged field resolver: it has no ledger-service
+read and no root twin. `nested-field-twins.ts` holds both lists, and
+`op-class-coverage.test.ts` fails on a field resolver missing from both.
+Budgets are per operation, not a single combined allowance for every read or
+write the user performs.
 
 | Operation class | Allowance per minute, per user and credential |
 | --------------- | --------------------------------------------: |

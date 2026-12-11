@@ -7,6 +7,10 @@ import {
 } from "../op-class";
 import { ALWAYS_PUBLIC_OP_IDS } from "../always-public";
 import {
+  NESTED_FIELD_TWINS,
+  UNCHARGED_FIELD_RESOLVERS,
+} from "../nested-field-twins";
+import {
   AUTHORIZATION_ACTIONS,
   type AuthorizationAction,
 } from "../authorization";
@@ -53,16 +57,12 @@ export function findCoverageDrift(
  * `PlaidItemType.lastSync` were GraphQL-only for that reason. Every field
  * resolver now names the root twin REST and MCP bind to, or an exemption with
  * its reason. (`lastSync` left this list: the service row every surface
- * returns carries it, so there is no GraphQL-only producer to pair.)
+ * returns carries it, so there is no GraphQL-only producer to pair.) The
+ * twins live in `nested-field-twins.ts` because the rate limiter charges each
+ * nested resolution as its twin (w31-routine/475).
+ *
+ * These are the nested reads with no root twin on purpose, with why.
  */
-const NESTED_FIELD_TWINS: Readonly<Record<string, string>> = {
-  "Ledger.attributes": "Query.getLedgerAttributes",
-  "Ledger.options": "Query.getLedgerOptions",
-  "Ledger.favaOptions": "Query.getLedgerFavaOptions",
-  "Ledger.bcioOptions": "Query.getLedgerBcioOptions",
-};
-
-/** Nested reads with no root twin on purpose, with why. */
 const NESTED_FIELD_EXEMPT: Readonly<Record<string, string | undefined>> = {
   // REST and MCP carry the caller's star state on the ledger metadata row
   // instead (`getLedgerMetadata`, w23-routine/009).
@@ -131,6 +131,41 @@ export function findUnpairedFieldResolvers(
   return problems;
 }
 
+/**
+ * w31-routine/475 — field resolvers the rate limiter does not charge, each
+ * named with what is wrong. A field resolver runs code on every resolution,
+ * once per alias and once per listed parent, so one document can repeat it
+ * as often as the body limit allows. The limiter charges every one in the
+ * twin map as its twin; any other must say why it may be free. Pure, so the
+ * guard can be shown failing below.
+ */
+export function findUnchargedFieldResolvers(
+  fieldResolvers: readonly string[],
+  twins: Readonly<Record<string, string>>,
+  uncharged: Readonly<Record<string, string | undefined>>,
+): string[] {
+  const live = new Set(fieldResolvers);
+  const problems: string[] = [];
+  for (const name of fieldResolvers) {
+    if (name in twins) continue;
+    if (!(name in uncharged))
+      problems.push(
+        `${name}: a GraphQL field resolver the rate limiter charges nothing, with no root twin to charge and no written reason`,
+      );
+    else if ((uncharged[name]?.trim().length ?? 0) < 40)
+      problems.push(`${name}: uncharged without a written reason`);
+  }
+  for (const name of Object.keys(uncharged)) {
+    if (name in twins)
+      problems.push(`${name}: listed as uncharged, but its twin charges it`);
+    if (!live.has(name))
+      problems.push(
+        `${name}: listed as uncharged, but no longer a field resolver`,
+      );
+  }
+  return problems;
+}
+
 /** The GraphQL name of what a resolver returns, from type-graphql metadata. */
 function graphqlTypeName(
   getType: (() => unknown) | undefined,
@@ -139,6 +174,18 @@ function graphqlTypeName(
   const type = getType?.() as { name?: string } | undefined;
   const name = type?.name ?? String(type);
   return array ? `[${name}]` : name;
+}
+
+/** `Parent.field` for a type-graphql field resolver. */
+function fieldResolverName(resolver: {
+  getObjectType?: () => unknown;
+  schemaName: string;
+}): string {
+  const target = resolver.getObjectType?.();
+  const parent =
+    getMetadataStorage().objectTypes.find((type) => type.target === target)
+      ?.name ?? String((target as { name?: string } | undefined)?.name);
+  return `${parent}.${resolver.schemaName}`;
 }
 
 describe("op-class coverage", () => {
@@ -257,11 +304,8 @@ describe("op-class coverage", () => {
 
   it("pairs every GraphQL field resolver with a REST and MCP twin, or a written exemption", () => {
     const metadata = getMetadataStorage();
-    const typeName = (target: unknown) =>
-      metadata.objectTypes.find((type) => type.target === target)?.name ??
-      String((target as { name?: string } | undefined)?.name);
     const fieldResolvers = metadata.fieldResolvers.map((resolver) => ({
-      name: `${typeName(resolver.getObjectType?.())}.${resolver.schemaName}`,
+      name: fieldResolverName(resolver),
       type: graphqlTypeName(resolver.getType, resolver.typeOptions?.array),
     }));
     const rootQueries = metadata.queries.map((query) => ({
@@ -289,6 +333,22 @@ describe("op-class coverage", () => {
       "Ledger.favaOptions",
       "Ledger.isStarred",
       "Ledger.options",
+    ]);
+  });
+
+  it("charges every GraphQL field resolver as its root twin, or names why it is free", () => {
+    // `nested-field-rate-limit.test.ts` shows the limiter charging each twin
+    // through real GraphQL execution; this keeps a new resolver from joining
+    // the schema outside both lists.
+    expect(
+      findUnchargedFieldResolvers(
+        getMetadataStorage().fieldResolvers.map(fieldResolverName),
+        NESTED_FIELD_TWINS,
+        UNCHARGED_FIELD_RESOLVERS,
+      ),
+    ).toEqual([]);
+    expect(Object.keys(UNCHARGED_FIELD_RESOLVERS)).toEqual([
+      "Ledger.isStarred",
     ]);
   });
 
@@ -536,6 +596,45 @@ describe("findUnpairedFieldResolvers", () => {
     ).toEqual([
       "Ledger.flag: exempt without a written reason",
       "Ledger.gone: mapped, but no longer a field resolver",
+    ]);
+  });
+});
+
+describe("findUnchargedFieldResolvers", () => {
+  const twins = { "Ledger.thing": "Query.getThing" };
+  const reason = "One in-memory lookup on the parent row, with no I/O at all.";
+
+  it("passes a twin, which the limiter charges, and a free field with its reason", () => {
+    expect(
+      findUnchargedFieldResolvers(["Ledger.thing", "Ledger.flag"], twins, {
+        "Ledger.flag": reason,
+      }),
+    ).toEqual([]);
+  });
+
+  it("names a new field resolver that nothing charges", () => {
+    expect(
+      findUnchargedFieldResolvers(
+        ["Ledger.thing", "Ledger.newRead"],
+        twins,
+        {},
+      ),
+    ).toEqual([
+      "Ledger.newRead: a GraphQL field resolver the rate limiter charges nothing, with no root twin to charge and no written reason",
+    ]);
+  });
+
+  it("refuses a free field without a reason, a contradiction, and a stale entry", () => {
+    expect(
+      findUnchargedFieldResolvers(["Ledger.thing", "Ledger.flag"], twins, {
+        "Ledger.flag": "cheap",
+        "Ledger.thing": reason,
+        "Ledger.gone": reason,
+      }),
+    ).toEqual([
+      "Ledger.flag: uncharged without a written reason",
+      "Ledger.thing: listed as uncharged, but its twin charges it",
+      "Ledger.gone: listed as uncharged, but no longer a field resolver",
     ]);
   });
 });
