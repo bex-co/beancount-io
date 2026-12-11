@@ -193,6 +193,15 @@ const skAiAgent: Record<string, TranslationEntry> = {
     message: "Prečítajte si",
     description: "Label for the read-file AI tool",
   },
+  "aiAgent.toolReadReceipt": {
+    message: "Prečítať účtenku",
+    description: "Label for the AI tool that reads the details of a receipt",
+  },
+  "aiAgent.toolStopped": {
+    message: "Zastavené",
+    description:
+      "Activity status when an AI tool did not finish before the reply ended",
+  },
   "aiAgent.checkingLedgerContext": {
     message: "Kontrola kontextu účtovnej knihy",
     description: "Status while AI tools inspect a ledger",

@@ -12,12 +12,14 @@ type ReceiptInsertToolPart = Extract<
 
 interface ReceiptInsertApprovalProps {
   part: ReceiptInsertToolPart;
+  isStreaming?: boolean;
   onApprove: (approvalId: string) => void;
   onDeny: (approvalId: string) => void;
 }
 
 export function ReceiptInsertApproval({
   part,
+  isStreaming = false,
   onApprove,
   onDeny,
 }: ReceiptInsertApprovalProps) {
@@ -29,6 +31,7 @@ export function ReceiptInsertApproval({
   return (
     <ToolApprovalCard
       part={part}
+      isStreaming={isStreaming}
       title={t("aiAgent.receiptApproval.title")}
       icon={Receipt}
       preparing={t("aiAgent.receiptApproval.preparing")}

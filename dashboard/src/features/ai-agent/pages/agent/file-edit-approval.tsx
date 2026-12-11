@@ -87,12 +87,14 @@ function EditDiffBlock({ op }: { op: FileOp }) {
 
 interface FileEditApprovalProps {
   part: EditFilesToolPart;
+  isStreaming?: boolean;
   onApprove: (approvalId: string) => void;
   onDeny: (approvalId: string) => void;
 }
 
 export function FileEditApproval({
   part,
+  isStreaming = false,
   onApprove,
   onDeny,
 }: FileEditApprovalProps) {
@@ -104,6 +106,7 @@ export function FileEditApproval({
   return (
     <ToolApprovalCard
       part={part}
+      isStreaming={isStreaming}
       title={t("aiAgent.editApproval.title")}
       icon={FileEdit}
       preparing={t("aiAgent.editApproval.preparingChanges")}

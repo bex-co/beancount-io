@@ -189,6 +189,15 @@ const koAiAgent: Record<string, TranslationEntry> = {
     message: "읽기",
     description: "Label for the read-file AI tool",
   },
+  "aiAgent.toolReadReceipt": {
+    message: "영수증 읽기",
+    description: "Label for the AI tool that reads the details of a receipt",
+  },
+  "aiAgent.toolStopped": {
+    message: "중지됨",
+    description:
+      "Activity status when an AI tool did not finish before the reply ended",
+  },
   "aiAgent.checkingLedgerContext": {
     message: "원장 컨텍스트 확인",
     description: "Status while AI tools inspect a ledger",

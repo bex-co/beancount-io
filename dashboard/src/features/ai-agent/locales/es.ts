@@ -192,6 +192,15 @@ const esAiAgent: Record<string, TranslationEntry> = {
     message: "Leer",
     description: "Label for the read-file AI tool",
   },
+  "aiAgent.toolReadReceipt": {
+    message: "Leer recibo",
+    description: "Label for the AI tool that reads the details of a receipt",
+  },
+  "aiAgent.toolStopped": {
+    message: "Detenido",
+    description:
+      "Activity status when an AI tool did not finish before the reply ended",
+  },
   "aiAgent.checkingLedgerContext": {
     message: "Comprobación del contexto del libro mayor",
     description: "Status while AI tools inspect a ledger",

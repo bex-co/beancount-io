@@ -192,6 +192,15 @@ const ukAiAgent: Record<string, TranslationEntry> = {
     message: "Прочитати",
     description: "Label for the read-file AI tool",
   },
+  "aiAgent.toolReadReceipt": {
+    message: "Прочитати квитанцію",
+    description: "Label for the AI tool that reads the details of a receipt",
+  },
+  "aiAgent.toolStopped": {
+    message: "Зупинено",
+    description:
+      "Activity status when an AI tool did not finish before the reply ended",
+  },
   "aiAgent.checkingLedgerContext": {
     message: "Перевірка контексту книги",
     description: "Status while AI tools inspect a ledger",

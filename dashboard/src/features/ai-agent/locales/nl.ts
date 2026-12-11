@@ -192,6 +192,15 @@ const nlAiAgent: Record<string, TranslationEntry> = {
     message: "Lezen",
     description: "Label for the read-file AI tool",
   },
+  "aiAgent.toolReadReceipt": {
+    message: "Bon lezen",
+    description: "Label for the AI tool that reads the details of a receipt",
+  },
+  "aiAgent.toolStopped": {
+    message: "Gestopt",
+    description:
+      "Activity status when an AI tool did not finish before the reply ended",
+  },
   "aiAgent.checkingLedgerContext": {
     message: "Grootboekcontext controleren",
     description: "Status while AI tools inspect a ledger",

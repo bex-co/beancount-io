@@ -193,6 +193,15 @@ const bgAiAgent: Record<string, TranslationEntry> = {
     message: "Прочетете",
     description: "Label for the read-file AI tool",
   },
+  "aiAgent.toolReadReceipt": {
+    message: "Четене на касова бележка",
+    description: "Label for the AI tool that reads the details of a receipt",
+  },
+  "aiAgent.toolStopped": {
+    message: "Спряно",
+    description:
+      "Activity status when an AI tool did not finish before the reply ended",
+  },
   "aiAgent.checkingLedgerContext": {
     message: "Проверка на контекста на счетоводната книга",
     description: "Status while AI tools inspect a ledger",

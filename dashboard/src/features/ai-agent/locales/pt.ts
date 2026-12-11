@@ -192,6 +192,15 @@ const ptAiAgent: Record<string, TranslationEntry> = {
     message: "Leia",
     description: "Label for the read-file AI tool",
   },
+  "aiAgent.toolReadReceipt": {
+    message: "Ler recibo",
+    description: "Label for the AI tool that reads the details of a receipt",
+  },
+  "aiAgent.toolStopped": {
+    message: "Interrompido",
+    description:
+      "Activity status when an AI tool did not finish before the reply ended",
+  },
   "aiAgent.checkingLedgerContext": {
     message: "Verificando o contexto do razão",
     description: "Status while AI tools inspect a ledger",

@@ -27,6 +27,147 @@ function renderList(message: AgentUIMessage, isLoading = true) {
   );
 }
 
+const finishedQuery = {
+  type: "tool-runBqlQuery",
+  toolCallId: "finished-query",
+  state: "output-available",
+  input: { query: "SELECT account" },
+  output: { ok: true, result: "Assets:Cash" },
+} as const;
+
+const parsedReceipt = {
+  type: "tool-parseReceipt",
+  toolCallId: "parsed-receipt",
+  state: "output-available",
+  input: {},
+  output: {
+    ok: true,
+    result: {
+      date: null,
+      payee: "Fixture store",
+      description: "Coffee",
+      amount: 6.75,
+    },
+  },
+} as const;
+
+describe("AgentMessageList tool activity", () => {
+  it("settles unfinished read and approval tools when their reply ends", async () => {
+    const user = userEvent.setup();
+    const message = streamingMessage([
+      {
+        type: "tool-runBqlQuery",
+        toolCallId: "query",
+        state: "input-available",
+        input: { query: "SELECT account" },
+      },
+      {
+        type: "tool-editLedgerFiles",
+        toolCallId: "edit",
+        state: "input-available",
+        input: { files: [] },
+      },
+      {
+        type: "tool-insertReceiptTransaction",
+        toolCallId: "receipt",
+        state: "input-streaming",
+      },
+    ]);
+    const { container, rerender } = renderList(message);
+    await user.click(
+      screen.getByRole("button", { name: "Checking ledger context" }),
+    );
+    expect(container.querySelectorAll(".animate-spin")).toHaveLength(4);
+    expect(screen.getByText("Preparing changes…")).toBeVisible();
+    expect(screen.getByText("Preparing transaction…")).toBeVisible();
+
+    rerender(
+      <AgentMessageList
+        messages={[message]}
+        isLoading={false}
+        addToolApprovalResponse={() => {}}
+      />,
+    );
+    expect(container.querySelector(".animate-spin")).toBeNull();
+    expect(screen.getByRole("button", { name: "Stopped" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    expect(screen.getAllByText("Stopped", { exact: true })).toHaveLength(4);
+    expect(screen.queryByText("Preparing changes…")).toBeNull();
+
+    rerender(
+      <AgentMessageList
+        messages={[
+          message,
+          {
+            id: "m2",
+            role: "assistant",
+            parts: [{ type: "text", text: "Another reply" }],
+          },
+        ]}
+        isLoading={true}
+        addToolApprovalResponse={() => {}}
+      />,
+    );
+    expect(container.querySelector(".animate-spin")).toBeNull();
+    expect(screen.getAllByText("Stopped", { exact: true })).toHaveLength(4);
+  });
+
+  it("settles a refused BQL step and shows its reason", async () => {
+    const user = userEvent.setup();
+    const reason = "Invalid input for tool runBqlQuery: query is required";
+    const { container } = renderList(
+      streamingMessage([
+        {
+          type: "tool-runBqlQuery",
+          toolCallId: "invalid-query",
+          state: "output-error",
+          input: undefined,
+          errorText: reason,
+        },
+        finishedQuery,
+        parsedReceipt,
+        { type: "text", text: "You spent 6.75 USD on coffee." },
+      ]),
+      false,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Used 3 tools" }));
+    expect(screen.getByText(reason)).toBeVisible();
+    expect(container.querySelector(".lucide-circle-x")).toBeVisible();
+    expect(container.querySelector(".animate-spin")).toBeNull();
+  });
+
+  it("labels receipt parsing as reading a receipt", async () => {
+    const user = userEvent.setup();
+    const { container } = renderList(streamingMessage([parsedReceipt]), false);
+    await user.click(screen.getByRole("button", { name: /^Used 1 tools?$/u }));
+
+    expect(screen.getByText("Read receipt", { exact: true })).toBeVisible();
+    expect(container.querySelector(".lucide-receipt")).toBeVisible();
+    expect(screen.queryByText("BQL", { exact: true })).toBeNull();
+  });
+
+  it("links the disclosure button to the activity details", async () => {
+    const user = userEvent.setup();
+    renderList(streamingMessage([finishedQuery]), false);
+    const toggle = screen.getByRole("button", {
+      name: /^Ran 1 quer(?:y|ies)$/u,
+    });
+
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    const details = document.getElementById(
+      toggle.getAttribute("aria-controls")!,
+    );
+    expect(details).not.toBeVisible();
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(details).toBeVisible();
+    expect(screen.getByText("SELECT account")).toBeVisible();
+  });
+});
+
 describe("AgentMessageList streaming caret", () => {
   it("renders one caret when text is still the trailing block", () => {
     const { container } = renderList(

@@ -1,5 +1,11 @@
 import { useRef, type ReactNode } from "react";
-import { CheckCircle2, Loader2, XCircle, type LucideIcon } from "lucide-react";
+import {
+  CheckCircle2,
+  CircleStop,
+  Loader2,
+  XCircle,
+  type LucideIcon,
+} from "lucide-react";
 import type { ToolUIPart } from "ai";
 import { Badge } from "@/common/components/ui/badge";
 import { Button } from "@/common/components/ui/button";
@@ -13,6 +19,7 @@ type ApprovalPart = ToolUIPart<
 
 interface ToolApprovalCardProps {
   part: ApprovalPart;
+  isStreaming: boolean;
   title: string;
   icon: LucideIcon;
   preparing: string;
@@ -25,6 +32,7 @@ interface ToolApprovalCardProps {
 
 export function ToolApprovalCard({
   part,
+  isStreaming,
   title,
   icon: Icon,
   preparing,
@@ -38,10 +46,17 @@ export function ToolApprovalCard({
   const cardRef = useRef<HTMLDivElement>(null);
 
   if (part.state === "input-streaming" || part.state === "input-available") {
+    const StatusIcon = isStreaming ? Loader2 : CircleStop;
     return (
-      <div className="my-1.5 flex items-center gap-1.5 text-xs text-muted-foreground">
-        <Loader2 aria-hidden="true" className="h-3 w-3 animate-spin" />
-        <span>{preparing}</span>
+      <div
+        role="status"
+        className="my-1.5 flex items-center gap-1.5 text-xs text-muted-foreground"
+      >
+        <StatusIcon
+          aria-hidden="true"
+          className={cn("h-3 w-3", isStreaming && "animate-spin")}
+        />
+        <span>{isStreaming ? preparing : t("aiAgent.toolStopped")}</span>
       </div>
     );
   }
@@ -119,7 +134,7 @@ export function ToolApprovalCard({
                   : t("aiAgent.editApproval.denied")}
               </Badge>
             )}
-            {isApproved && (
+            {isApproved && isStreaming && (
               <Loader2 aria-hidden="true" className="h-3 w-3 animate-spin" />
             )}
           </div>

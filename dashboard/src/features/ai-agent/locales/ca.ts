@@ -194,6 +194,15 @@ const caAiAgent: Record<string, TranslationEntry> = {
     message: "Llegir",
     description: "Label for the read-file AI tool",
   },
+  "aiAgent.toolReadReceipt": {
+    message: "Lectura del rebut",
+    description: "Label for the AI tool that reads the details of a receipt",
+  },
+  "aiAgent.toolStopped": {
+    message: "Aturat",
+    description:
+      "Activity status when an AI tool did not finish before the reply ended",
+  },
   "aiAgent.checkingLedgerContext": {
     message: "Comprovació del context del llibre major",
     description: "Status while AI tools inspect a ledger",

@@ -190,6 +190,15 @@ const zhAiAgent: Record<string, TranslationEntry> = {
     message: "阅读",
     description: "Label for the read-file AI tool",
   },
+  "aiAgent.toolReadReceipt": {
+    message: "读取收据",
+    description: "Label for the AI tool that reads the details of a receipt",
+  },
+  "aiAgent.toolStopped": {
+    message: "已停止",
+    description:
+      "Activity status when an AI tool did not finish before the reply ended",
+  },
   "aiAgent.checkingLedgerContext": {
     message: "检查账本上下文",
     description: "Status while AI tools inspect a ledger",

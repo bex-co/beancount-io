@@ -189,6 +189,15 @@ const jaAiAgent: Record<string, TranslationEntry> = {
     message: "読む",
     description: "Label for the read-file AI tool",
   },
+  "aiAgent.toolReadReceipt": {
+    message: "レシートを読み取る",
+    description: "Label for the AI tool that reads the details of a receipt",
+  },
+  "aiAgent.toolStopped": {
+    message: "停止",
+    description:
+      "Activity status when an AI tool did not finish before the reply ended",
+  },
   "aiAgent.checkingLedgerContext": {
     message: "台帳のコンテキストを確認しています",
     description: "Status while AI tools inspect a ledger",

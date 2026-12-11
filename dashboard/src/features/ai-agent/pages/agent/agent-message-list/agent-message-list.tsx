@@ -15,7 +15,7 @@ import { ReceiptInsertApproval } from "../receipt-insert-approval";
 import type { AgentUITools } from "../../../types/agent-tool-types";
 import { Bot, Check, Copy } from "lucide-react";
 import { toast } from "sonner";
-import { ToolActivityGroup } from "./tool-activity-group";
+import { ToolActivityGroup, type ReadToolPart } from "./tool-activity-group";
 import { DynamicToolActivityGroup } from "./dynamic-tool-activity-group";
 import { SentFileParts } from "./sent-file-parts";
 import { UnknownBlock } from "./unknown-block";
@@ -28,7 +28,7 @@ export type AgentToolPart = ToolUIPart<AgentUITools>;
 
 type MessageDisplayBlock =
   | { type: "text"; key: string; text: string }
-  | { type: "activity"; key: string; parts: AgentToolPart[] }
+  | { type: "activity"; key: string; parts: ReadToolPart[] }
   | { type: "edit"; key: string; part: AgentToolPart }
   | { type: "receipt-insert"; key: string; part: AgentToolPart }
   | { type: "dynamic-activity"; key: string; parts: DynamicToolUIPart[] };
@@ -149,6 +149,10 @@ export function AgentMessageList({
     <div className="space-y-6 pb-2">
       {messages.map((message, index) => {
         const displayBlocks = buildMessageDisplayBlocks(message.parts);
+        const isStreaming =
+          isLoading &&
+          index === messages.length - 1 &&
+          message.role === "assistant";
         const assistantPlainText =
           message.role === "assistant"
             ? displayBlocks
@@ -163,7 +167,7 @@ export function AgentMessageList({
         const showCopyAction =
           message.role === "assistant" &&
           assistantPlainText.length > 0 &&
-          !(isLoading && index === messages.length - 1);
+          !isStreaming;
 
         return (
           <div
@@ -200,10 +204,7 @@ export function AgentMessageList({
                   // Only the trailing text block of the streaming message still
                   // has text arriving, so it alone gets the caret.
                   const isStreamingTail =
-                    isLoading &&
-                    index === messages.length - 1 &&
-                    message.role === "assistant" &&
-                    blockIndex === blocks.length - 1;
+                    isStreaming && blockIndex === blocks.length - 1;
                   return (
                     <div key={block.key}>
                       <MarkdownRenderer
@@ -219,7 +220,11 @@ export function AgentMessageList({
 
                 if (block.type === "activity") {
                   return (
-                    <ToolActivityGroup key={block.key} parts={block.parts} />
+                    <ToolActivityGroup
+                      key={block.key}
+                      parts={block.parts}
+                      isStreaming={isStreaming}
+                    />
                   );
                 }
 
@@ -236,6 +241,7 @@ export function AgentMessageList({
                   return (
                     <FileEditApproval
                       key={block.key}
+                      isStreaming={isStreaming}
                       part={
                         block.part as Extract<
                           AgentToolPart,
@@ -256,6 +262,7 @@ export function AgentMessageList({
                   return (
                     <ReceiptInsertApproval
                       key={block.key}
+                      isStreaming={isStreaming}
                       part={
                         block.part as Extract<
                           AgentToolPart,

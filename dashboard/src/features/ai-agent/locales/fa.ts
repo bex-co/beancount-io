@@ -192,6 +192,15 @@ const faAiAgent: Record<string, TranslationEntry> = {
     message: "بخوانید",
     description: "Label for the read-file AI tool",
   },
+  "aiAgent.toolReadReceipt": {
+    message: "خواندن رسید",
+    description: "Label for the AI tool that reads the details of a receipt",
+  },
+  "aiAgent.toolStopped": {
+    message: "متوقف شد",
+    description:
+      "Activity status when an AI tool did not finish before the reply ended",
+  },
   "aiAgent.checkingLedgerContext": {
     message: "بررسی زمینه دفتر کل",
     description: "Status while AI tools inspect a ledger",
