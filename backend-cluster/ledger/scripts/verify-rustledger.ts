@@ -10960,6 +10960,45 @@ async function main(): Promise<void> {
       `${name} is placed at ${expected} (got ${JSON.stringify(placed)})`,
     );
   }
+  // w31-routine/460: an include cycle had no file or line, the chain the
+  // engine writes after the name kept the duplicate's pattern from matching.
+  for (const [name, files, expected] of [
+    [
+      "a cycle between two files",
+      {
+        "main.beancount": 'include "qa/cyc/a.bean"\n',
+        "qa/cyc/a.bean": 'include "b.bean"\n',
+        "qa/cyc/b.bean": '\ninclude "a.bean"\n',
+      },
+      "qa/cyc/b.bean:2",
+    ],
+    [
+      "a cycle back to the entry point",
+      {
+        "main.beancount": 'include "qa/cyc/m.bean"\n',
+        "qa/cyc/m.bean": '\ninclude "../../main.beancount"\n',
+      },
+      "qa/cyc/m.bean:2",
+    ],
+    [
+      "a file including itself",
+      {
+        "main.beancount": 'include "a.bean"\n',
+        "a.bean": '2020-01-01 open Assets:Cash\ninclude "a.bean"\n',
+      },
+      "a.bean:2",
+    ],
+  ] as const) {
+    const cycles = (
+      await parseLedgerFiles(files, "main.beancount", { today: "2099-01-01" })
+    ).errors
+      .filter((e) => e.message.includes(" (include cycle: "))
+      .map((e) => `${e.file}:${e.line}`);
+    assert(
+      JSON.stringify(cycles) === JSON.stringify([expected]),
+      `${name} is placed at ${expected} (got ${JSON.stringify(cycles)})`,
+    );
+  }
   // w21/733: a posting flag was read as the sale's account.
   const flagged = (
     await parseLedgerFiles(

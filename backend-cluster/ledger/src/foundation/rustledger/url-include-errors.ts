@@ -3,6 +3,9 @@ import { config } from "@/config";
 import { parseManagedPriceUrl } from "@/foundation/managed-prices/managed-price-policy";
 import {
   extractIncludeDeclarations,
+  GlobWorkBudget,
+  includeGlobMatches,
+  isGlob,
   isUrlIncludeTarget,
   resolveIncludeTarget,
 } from "./file-map-loader";
@@ -102,8 +105,12 @@ export function reportUrlIncludes(
 const GLOB_UNMATCHED = withStockLines(
   /^include pattern "(.*)" does not match any files$/u,
 );
+/**
+ * A file loaded again. The engine words a cycle with its include chain after
+ * it, entry point first and the repeated file last (w31-routine/460).
+ */
 const DUPLICATE_INCLUDE = withStockLines(
-  /^Duplicate filename parsed: "(.*)"$/u,
+  /^Duplicate filename parsed: "(.*?)"(?: \(include cycle: (.*)\))?$/u,
 );
 const PYTHON_PLUGIN = withStockLines(
   /^Python plugin "(.*)" requires the python-plugins feature$/u,
@@ -120,6 +127,14 @@ const PLUGIN_NOT_FOUND = withStockLines(/^Plugin not found: "(.*)"$/u);
  * second `include` of its file, read only in the files the entry point loads;
  * a plugin to its `plugin` line in the entry point, the one file Beancount
  * reads plugins from.
+ *
+ * An include cycle goes to the include that closes it: in the chain's
+ * second-to-last file, the one whose target, a glob too, reaches the repeated
+ * file. A cycle back to the entry point, or of a file including itself, has
+ * no second include of that file, so the duplicate rule left it unplaced
+ * (w31-routine/460). The engine reports a cycle once per such include, in
+ * order, so the k-th error of one chain goes to the k-th, as `bea` places
+ * them (w1/273). Stock reports both kinds at `<load>:0`.
  */
 export function locateIncludeAndPluginErrors(
   errors: BeancountError[],
@@ -155,6 +170,33 @@ export function locateIncludeAndPluginErrors(
   }
   const at = (place: { file: string; line: number } | undefined) =>
     place === undefined ? null : place;
+  const globBudget = new GlobWorkBudget();
+  const reaches = (include: (typeof includes)[number], path: string) =>
+    include.resolved === path ||
+    (!isUrlIncludeTarget(include.target) &&
+      isGlob(include.resolved) &&
+      includeGlobMatches(include.resolved, [path], globBudget).length > 0);
+  const cyclesSeen = new Map<string, number>();
+  const closing = (repeated: string, chain: string, message: string) => {
+    const tail = ` -> ${repeated}`;
+    if (!chain.endsWith(tail)) return undefined;
+    const head = chain.slice(0, -tail.length);
+    const closers = includes.filter(
+      (include) =>
+        (head === include.file || head.endsWith(` -> ${include.file}`)) &&
+        reaches(include, repeated),
+    );
+    // A path may hold " -> ": the longest file the chain ends with is its own.
+    const file = closers.reduce(
+      (longest, include) =>
+        include.file.length > longest.length ? include.file : longest,
+      "",
+    );
+    const inFile = closers.filter((include) => include.file === file);
+    const seen = cyclesSeen.get(message) ?? 0;
+    cyclesSeen.set(message, seen + 1);
+    return inFile[Math.min(seen, inFile.length - 1)];
+  };
 
   return errors.map((error) => {
     if (located(error)) return error;
@@ -170,6 +212,8 @@ export function locateIncludeAndPluginErrors(
             include.target === glob[1] || include.resolved === glob[1],
         ),
       );
+    } else if (duplicate?.[2] !== undefined) {
+      place = at(closing(duplicate[1]!, duplicate[2], error.message));
     } else if (duplicate) {
       place = at(
         includes.filter((include) => include.resolved === duplicate[1])[1],

@@ -239,6 +239,118 @@ describe("locateIncludeAndPluginErrors", () => {
     expect(place(error!)).toEqual(["main.bean", 3]);
   });
 
+  // w31-routine/460: the engine words a cycle with its chain after the name,
+  // so the duplicate pattern never matched it, and a cycle back to the entry
+  // point has no second include of that file. Messages as the live engine
+  // writes them.
+  describe("an include cycle, on the include that closes it", () => {
+    const cycle = (repeated: string, chain: string) =>
+      engine(
+        `Duplicate filename parsed: "${repeated}" (include cycle: ${chain})`,
+      );
+    const places = (errors: BeancountError[], files: Record<string, string>) =>
+      locateIncludeAndPluginErrors(errors, files, "main.bean").map(place);
+
+    it("between two files", () => {
+      const error = cycle(
+        "qa/cyc/a.bean",
+        "main.bean -> qa/cyc/a.bean -> qa/cyc/b.bean -> qa/cyc/a.bean",
+      );
+      const [placed] = locateIncludeAndPluginErrors(
+        [error],
+        {
+          "main.bean":
+            'option "operating_currency" "USD"\ninclude "qa/cyc/a.bean"\n',
+          "qa/cyc/a.bean": 'include "b.bean"\n',
+          "qa/cyc/b.bean": '\ninclude "a.bean"\n',
+        },
+        "main.bean",
+      );
+      expect(place(placed!)).toEqual(["qa/cyc/b.bean", 2]);
+      expect(placed!.message).toBe(error.message);
+    });
+
+    it("back to the entry point", () => {
+      expect(
+        places(
+          [cycle("main.bean", "main.bean -> qa/cyc/m.bean -> main.bean")],
+          {
+            "main.bean": 'include "qa/cyc/m.bean"\n',
+            "qa/cyc/m.bean": '\ninclude "../../main.bean"\n',
+          },
+        ),
+      ).toEqual([["qa/cyc/m.bean", 2]]);
+    });
+
+    it("of the entry point including itself", () => {
+      expect(
+        places([cycle("main.bean", "main.bean -> main.bean")], {
+          "main.bean": 'option "title" "T"\ninclude "./main.bean"\n',
+        }),
+      ).toEqual([["main.bean", 2]]);
+    });
+
+    it("of a file including itself, each include its own error", () => {
+      const error = cycle("a.bean", "main.bean -> a.bean -> a.bean");
+      expect(
+        places([error, error], {
+          "main.bean": 'include "a.bean"\n',
+          "a.bean": '\ninclude "a.bean"\ninclude "./a.bean"\n',
+        }),
+      ).toEqual([
+        ["a.bean", 2],
+        ["a.bean", 3],
+      ]);
+    });
+
+    it("through a glob", () => {
+      expect(
+        places([cycle("sub/a.bean", "main.bean -> sub/a.bean -> sub/a.bean")], {
+          "main.bean": 'include "sub/*.bean"\n',
+          "sub/a.bean": '\ninclude "*.bean"\n',
+        }),
+      ).toEqual([["sub/a.bean", 2]]);
+    });
+
+    it("named in a chain whose paths hold an arrow", () => {
+      expect(
+        places(
+          [
+            cycle(
+              "x -> y.bean",
+              "main.bean -> y.bean -> x -> y.bean -> x -> y.bean",
+            ),
+          ],
+          {
+            "main.bean": 'include "y.bean"\n',
+            "x -> y.bean": '\ninclude "x -> y.bean"\n',
+            "y.bean": 'include "x -> y.bean"\n',
+          },
+        ),
+      ).toEqual([["x -> y.bean", 2]]);
+    });
+
+    it("beside a plain duplicate, which keeps its second include", () => {
+      expect(
+        places(
+          [
+            cycle("a.bean", "main.bean -> a.bean -> c.bean -> a.bean"),
+            engine('Duplicate filename parsed: "c.bean"'),
+          ],
+          {
+            "main.bean": 'include "a.bean"\ninclude "b.bean"\n',
+            "a.bean": 'include "c.bean"\n',
+            "b.bean": 'include "c.bean"\n',
+            "c.bean": '\ninclude "a.bean"\n',
+          },
+        ),
+      ).toEqual([
+        ["c.bean", 2],
+        ["b.bean", 1],
+      ]);
+    });
+  });
+
   it("puts a Python plugin on its plugin line in the entry point", () => {
     const [error] = locateIncludeAndPluginErrors(
       [
