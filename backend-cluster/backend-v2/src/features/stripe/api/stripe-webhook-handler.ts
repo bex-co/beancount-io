@@ -1,11 +1,16 @@
 import Router from "@koa/router";
 import { BILLING_CLIENT_ID, SUBSCRIPTION_CONFIG } from "../service/stripe";
-import { customerId, expandableId } from "../service/subscription-plan";
+import {
+  customerId,
+  expandableId,
+  planItem,
+} from "../service/subscription-plan";
 import {
   changeAtRenewal,
   emailScheduledChange,
 } from "../operations/plan-change-email";
 import { emailCheckoutRecovery } from "../operations/checkout-recovery-email";
+import { countWebSale } from "../operations/count-web-sale";
 import { refreshSubscriptionPeriods } from "../operations/refresh-subscription-periods";
 import {
   awaitsAuthentication,
@@ -91,6 +96,17 @@ export function setStripeWebhookHandler(
               layers.database.db,
               binding.userId,
             );
+            const sold =
+              event.type === "customer.subscription.created" &&
+              planItem(event.data.object, SUBSCRIPTION_CONFIG[clientId].plans);
+            if (sold) {
+              await countWebSale(
+                layers.database.models,
+                layers.database.db,
+                binding.userId,
+                sold.plan,
+              );
+            }
             if (event.type === "customer.subscription.deleted") {
               await emailPlanEnded(
                 emailDeps,

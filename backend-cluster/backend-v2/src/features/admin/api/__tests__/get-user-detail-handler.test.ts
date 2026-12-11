@@ -116,6 +116,8 @@ describe("getUserDetailResponseSchema", () => {
     },
     paidCustomers: [],
     subscriptions: [],
+    billing: { source: "NONE", duplicateBilling: false },
+    storeSubscriptions: [],
   };
 
   it("should accept a valid response", () => {

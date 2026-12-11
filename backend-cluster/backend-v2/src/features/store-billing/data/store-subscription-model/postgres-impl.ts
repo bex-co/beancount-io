@@ -1,13 +1,47 @@
-import { and, eq, isNull, ne, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  between,
+  eq,
+  gt,
+  gte,
+  inArray,
+  isNull,
+  ne,
+  notInArray,
+  or,
+  sql,
+} from "drizzle-orm";
 import type { DbExecutor } from "@/drizzle/drizzle";
 import { prefixedNanoidBase58 } from "@/shared/nanoid-base58";
 import { storeSubscriptions } from "./schema";
-import type {
-  IStoreSubscriptionModel,
-  StorePurchaseKey,
-  StoreSubscription,
-  UpsertStoreSubscriptionInput,
+import {
+  ACKNOWLEDGEABLE_STATUSES,
+  FINISHED_STATUSES,
+  type IStoreSubscriptionModel,
+  type ReconciliationScope,
+  type StorePurchaseKey,
+  StoreProvider,
+  type StoreSubscription,
+  type UpsertStoreSubscriptionInput,
 } from "./types";
+
+function inScope(scope: ReconciliationScope) {
+  const table = storeSubscriptions;
+  if (scope.kind === "account") return eq(table.userId, scope.userId);
+  if (scope.kind === "active") {
+    return notInArray(table.status, [...FINISHED_STATUSES]);
+  }
+  return or(
+    gte(table.updatedAt, scope.changedSince),
+    between(table.accessEndsAt, scope.endsFrom, scope.endsTo),
+    and(
+      eq(table.provider, StoreProvider.GOOGLE_PLAY),
+      isNull(table.acknowledgedAt),
+      inArray(table.status, ACKNOWLEDGEABLE_STATUSES),
+    ),
+  );
+}
 
 const fromInsert = (column: { name: string }) =>
   sql.raw(`excluded."${column.name}"`);
@@ -135,5 +169,36 @@ export class StoreSubscriptionPostgresModel implements IStoreSubscriptionModel {
       .select()
       .from(storeSubscriptions)
       .where(eq(storeSubscriptions.userId, userId));
+  }
+
+  async findForReconciliation(
+    db: DbExecutor,
+    scope: ReconciliationScope,
+    page: { afterId: string | null; limit: number },
+  ): Promise<StoreSubscription[]> {
+    const table = storeSubscriptions;
+    return db
+      .select()
+      .from(table)
+      .where(
+        and(
+          isNull(table.replacedById),
+          inScope(scope),
+          page.afterId === null ? undefined : gt(table.id, page.afterId),
+        ),
+      )
+      .orderBy(asc(table.id))
+      .limit(page.limit);
+  }
+
+  async markVerified(
+    db: DbExecutor,
+    key: StorePurchaseKey,
+    at: Date,
+  ): Promise<void> {
+    await db
+      .update(storeSubscriptions)
+      .set({ lastVerifiedAt: at })
+      .where(purchase(key));
   }
 }

@@ -28,6 +28,7 @@ it("registers the worker in production and stops it with the other jobs", () => 
   expect(cron.schedule).toHaveBeenCalledWith(
     "*/5 * * * * *",
     expect.any(Function),
+    { noOverlap: false },
   );
   scheduler.stop();
   const jobs = jest.mocked(cron.schedule).mock.results;

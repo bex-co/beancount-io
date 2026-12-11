@@ -1,4 +1,4 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, lt, sql } from "drizzle-orm";
 import type { DbExecutor } from "@/drizzle/drizzle";
 import { prefixedNanoidBase58 } from "@/shared/nanoid-base58";
 import { storeBillingEvents } from "./schema";
@@ -56,5 +56,13 @@ export class StoreBillingEventPostgresModel implements IStoreBillingEventModel {
         lastError: error,
       })
       .where(eq(storeBillingEvents.id, id));
+  }
+
+  async deleteReceivedBefore(db: DbExecutor, cutoff: Date): Promise<number> {
+    const removed = await db
+      .delete(storeBillingEvents)
+      .where(lt(storeBillingEvents.receivedAt, cutoff))
+      .returning({ id: storeBillingEvents.id });
+    return removed.length;
   }
 }

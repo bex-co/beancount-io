@@ -13,6 +13,7 @@ import { registerFixUserEmailRoute } from "./fix-user-email-handler";
 import { registerGetUserDetailRoute } from "./get-user-detail-handler";
 import { registerLedgerLimitsRoute } from "./ledger-limits-handler";
 import { registerUserLedgersRoute } from "./user-ledgers-handler";
+import { registerReconcileStoreBillingRoute } from "./reconcile-store-billing-handler";
 
 export function setAdminApiRoute(
   server: Router,
@@ -25,6 +26,7 @@ export function setAdminApiRoute(
       signupOtpSession: layers.database.models.signupOtpSession,
       paidCustomer: layers.database.models.paidCustomer,
       emailToken: layers.database.models.emailToken,
+      storeSubscription: layers.database.models.storeSubscription,
     },
     layers.database.db,
     config,
@@ -46,4 +48,5 @@ export function setAdminApiRoute(
   registerGetUserDetailRoute(server, adminService);
   registerLedgerLimitsRoute(server, adminService);
   registerUserLedgersRoute(server, adminService);
+  registerReconcileStoreBillingRoute(server, adminService);
 }

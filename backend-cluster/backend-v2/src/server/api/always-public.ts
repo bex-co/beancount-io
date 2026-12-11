@@ -153,6 +153,10 @@ export const ALWAYS_PUBLIC: readonly AlwaysPublicEntry[] = [
     reason: ADMIN_TOKEN,
   },
   { opId: "REST POST /api/admin/user-ledgers", reason: ADMIN_TOKEN },
+  {
+    opId: "REST POST /api/admin/reconcile-store-billing",
+    reason: ADMIN_TOKEN,
+  },
 
   // --- Webhooks ----------------------------------------------------------
   {

@@ -378,6 +378,168 @@ describe("store_subscriptions", () => {
   });
 });
 
+describe("store_subscriptions reconciliation reads (ADR 001 D12)", () => {
+  const HOUR = 60 * 60 * 1000;
+  const DAY = 24 * HOUR;
+  const NOW = new Date("2026-11-10T12:00:00Z");
+  const from = (offset: number) => new Date(NOW.getTime() + offset);
+  const LONG_AGO = from(-5 * DAY);
+  const due = {
+    kind: "due" as const,
+    changedSince: from(-2 * HOUR),
+    endsFrom: from(-48 * HOUR),
+    endsTo: from(48 * HOUR),
+  };
+
+  /** A stored purchase last written at `updatedAt`. */
+  async function stored(
+    externalId: string,
+    overrides: Partial<UpsertStoreSubscriptionInput> = {},
+    updatedAt = LONG_AGO,
+  ) {
+    const row = await subscriptions.upsert(
+      db,
+      purchase({ externalId, accessEndsAt: from(20 * DAY), ...overrides }),
+    );
+    // The column is a timestamp without a zone, written as UTC wall time.
+    await pool.query(
+      "UPDATE store_subscriptions SET updated_at = $1 WHERE id = $2",
+      [updatedAt.toISOString(), row.id],
+    );
+    return { ...row, updatedAt };
+  }
+
+  const read = async (
+    scope: Parameters<typeof subscriptions.findForReconciliation>[1],
+  ) =>
+    (
+      await subscriptions.findForReconciliation(db, scope, {
+        afterId: null,
+        limit: 100,
+      })
+    )
+      .map((row) => row.externalId)
+      .sort();
+
+  it("finds what the hourly run, the daily sweep and support each re-read", async () => {
+    await stored("changed", {}, from(-HOUR));
+    await stored("ending", { accessEndsAt: from(30 * HOUR) });
+    await stored("ended", { accessEndsAt: from(-30 * HOUR) });
+    await stored("quiet");
+    await stored("on-hold", {
+      status: StoreSubscriptionStatus.ON_HOLD,
+      accessEndsAt: from(-10 * DAY),
+    });
+    await stored("expired", {
+      status: StoreSubscriptionStatus.EXPIRED,
+      accessEndsAt: from(-10 * DAY),
+    });
+    await stored("revoked", {
+      status: StoreSubscriptionStatus.REVOKED,
+      accessEndsAt: from(-10 * DAY),
+    });
+    const google = { provider: StoreProvider.GOOGLE_PLAY };
+    await stored("unacknowledged", google);
+    await stored("pending", {
+      ...google,
+      status: StoreSubscriptionStatus.PENDING,
+      accessEndsAt: null,
+    });
+    await stored("acknowledged", { ...google, acknowledgedAt: T1 });
+    await stored("another-account", { userId: "user-b" });
+    const successor = await stored("successor");
+    await stored("replaced", { accessEndsAt: from(30 * HOUR) });
+    await subscriptions.markReplaced(
+      db,
+      {
+        provider: StoreProvider.APP_STORE,
+        environment: StoreEnvironment.PRODUCTION,
+        externalId: "replaced",
+      },
+      successor.id,
+    );
+    await pool.query(
+      "UPDATE store_subscriptions SET updated_at = $1 WHERE external_id = 'replaced'",
+      [LONG_AGO.toISOString()],
+    );
+
+    expect(await read(due)).toEqual([
+      "changed",
+      "ended",
+      "ending",
+      "pending",
+      "unacknowledged",
+    ]);
+    expect(await read({ kind: "active" })).toEqual([
+      "acknowledged",
+      "another-account",
+      "changed",
+      "ended",
+      "ending",
+      "on-hold",
+      "pending",
+      "quiet",
+      "successor",
+      "unacknowledged",
+    ]);
+    expect(await read({ kind: "account", userId: "user-b" })).toEqual([
+      "another-account",
+    ]);
+    expect(await read({ kind: "account", userId: "user-a" })).toEqual([
+      "acknowledged",
+      "changed",
+      "ended",
+      "ending",
+      "expired",
+      "on-hold",
+      "pending",
+      "quiet",
+      "revoked",
+      "successor",
+      "unacknowledged",
+    ]);
+  });
+
+  it("pages through rows in id order after the last one read", async () => {
+    for (const n of [1, 2, 3, 4, 5]) await stored(`purchase-${n}`);
+
+    const pages = [];
+    let afterId: string | null = null;
+    for (;;) {
+      const page = await subscriptions.findForReconciliation(
+        db,
+        { kind: "active" },
+        { afterId, limit: 2 },
+      );
+      pages.push(page.map((row) => row.id));
+      if (page.length < 2) break;
+      afterId = page[page.length - 1].id;
+    }
+
+    expect(pages.map((page) => page.length)).toEqual([2, 2, 1]);
+    const ids = pages.flat();
+    expect(ids).toEqual([...ids].sort());
+    expect(new Set(ids).size).toBe(5);
+  });
+
+  it("records a verification without touching updated_at, so a confirmed row falls due no sooner", async () => {
+    const row = await stored("verified", {}, from(-3 * HOUR));
+    const key = {
+      provider: row.provider,
+      environment: row.environment,
+      externalId: row.externalId,
+    };
+
+    await subscriptions.markVerified(db, key, NOW);
+
+    expect(await subscriptions.find(db, key)).toEqual({
+      ...row,
+      lastVerifiedAt: NOW,
+    });
+    expect(await read(due)).toEqual([]);
+  });
+});
+
 describe("store_billing_events", () => {
   const event = {
     provider: StoreProvider.GOOGLE_PLAY,
@@ -430,6 +592,37 @@ describe("store_billing_events", () => {
     const processed = await events.record(db, event);
     expect(processed.event).toMatchObject({ attempts: 2, lastError: null });
     expect(processed.event.processedAt).toBeInstanceOf(Date);
+  });
+
+  it("deletes the events received before a cutoff, payloads and all, and keeps the rest", async () => {
+    const old = await events.record(db, {
+      ...event,
+      externalEventId: "old",
+      payload: { kind: "SUBSCRIPTION_RENEWED" },
+    });
+    await events.record(db, {
+      ...event,
+      externalEventId: "recent",
+      payload: { kind: "SUBSCRIPTION_RENEWED" },
+    });
+    await pool.query(
+      "UPDATE store_billing_events SET received_at = $1 WHERE id = $2",
+      ["2026-08-01T00:00:00.000Z", old.event.id],
+    );
+
+    expect(
+      await events.deleteReceivedBefore(db, new Date("2026-09-01T00:00:00Z")),
+    ).toBe(1);
+
+    const { rows } = await pool.query(
+      "SELECT external_event_id, payload FROM store_billing_events",
+    );
+    expect(rows).toEqual([
+      {
+        external_event_id: "recent",
+        payload: { kind: "SUBSCRIPTION_RENEWED" },
+      },
+    ]);
   });
 });
 

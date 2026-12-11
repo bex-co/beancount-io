@@ -6,7 +6,19 @@ import type { DbExecutor } from "@/drizzle/drizzle";
 import type { AppConfig } from "@/config/config";
 import type { IAccountService } from "@/features/auth/service/account-service";
 import type { IStripeService } from "@/features/stripe/service/stripe-service";
+import { stripePlanCounts } from "@/features/stripe/service/subscription-service";
+import type { ClientSubscription } from "@/features/stripe/service/subscription-plan";
 import type { IStoreBillingService } from "@/features/store-billing/service/store-billing-service";
+import type { ReconciliationSummary } from "@/features/store-billing/service/store-reconciliation";
+import type { StoreSubscription } from "@/features/store-billing/data/store-subscription-model";
+import {
+  type BillingSource,
+  planBilling,
+} from "@/features/store-billing/service/plan-billing";
+import {
+  grantedTier,
+  renewsFromStore,
+} from "@/features/store-billing/service/store-subscription-grant";
 import type { ILedgerWorkflow } from "@/features/ledger/workflow/ledger-workflow";
 import { lookupDirectiveLimit } from "@/features/ledger/operations/directive-limit-lookup";
 import { TTL, type CacheHelper } from "@/shared/cache";
@@ -82,10 +94,84 @@ interface AdminSubscriptionDetail {
   items: AdminSubscriptionItemDetail[];
 }
 
-export interface UserDetailFromAdminPerspective {
+/**
+ * One App Store or Google Play purchase as Beancount last verified it (ADR
+ * 001 D4). The store's own ID is left out: a Google purchase token claims an
+ * unclaimed purchase.
+ */
+interface AdminStoreSubscriptionDetail {
+  id: string;
+  provider: string;
+  environment: string;
+  productId: string;
+  basePlanId?: string;
+  tier?: string;
+  interval?: string;
+  status: string;
+  providerStatus: string;
+  accessEndsAt?: string;
+  willRenew: boolean;
+  pendingProductId?: string;
+  acknowledgedAt?: string;
+  revokedAt?: string;
+  replacedById?: string;
+  /** It gives the account its plan right now. */
+  grantsPlan: boolean;
+  /** The store will bill it again. */
+  renews: boolean;
+  lastVerifiedAt: string;
+  createdAt: string;
+}
+
+/** Who bills the account's plan, across Stripe and the stores (ADR 001 D5). */
+interface AdminBillingSourceDetail {
+  source: BillingSource;
+  duplicateBilling: boolean;
+}
+
+/** An account's billing sources and store purchases, for support. */
+interface AdminStoreBillingDetail {
+  billing: AdminBillingSourceDetail;
+  storeSubscriptions: AdminStoreSubscriptionDetail[];
+}
+
+export interface UserDetailFromAdminPerspective extends AdminStoreBillingDetail {
   user: AdminUser & { avatarUrl: string; locale: string };
   paidCustomers: AdminPaidCustomerDetail[];
   subscriptions: AdminSubscriptionDetail[];
+}
+
+export interface StoreBillingReconciliation extends AdminStoreBillingDetail {
+  reconciliation: ReconciliationSummary;
+}
+
+const iso = (date: Date | null) => date?.toISOString();
+
+function storeSubscriptionDetail(
+  row: StoreSubscription,
+  now: Date,
+): AdminStoreSubscriptionDetail {
+  return {
+    id: row.id,
+    provider: row.provider,
+    environment: row.environment,
+    productId: row.productId,
+    basePlanId: row.basePlanId ?? undefined,
+    tier: row.tier ?? undefined,
+    interval: row.cycle ?? undefined,
+    status: row.status,
+    providerStatus: row.providerStatus,
+    accessEndsAt: iso(row.accessEndsAt),
+    willRenew: row.willRenew,
+    pendingProductId: row.pendingProductId ?? undefined,
+    acknowledgedAt: iso(row.acknowledgedAt),
+    revokedAt: iso(row.revokedAt),
+    replacedById: row.replacedById ?? undefined,
+    grantsPlan: grantedTier(row, now) !== null,
+    renews: renewsFromStore(row),
+    lastVerifiedAt: row.lastVerifiedAt.toISOString(),
+    createdAt: row.createdAt.toISOString(),
+  };
 }
 
 export interface AdminUserLedger {
@@ -130,6 +216,12 @@ export interface IAdminService {
     expectedEmail: string,
   ): Promise<{ message: string }>;
   getUserDetail(email: string): Promise<UserDetailFromAdminPerspective>;
+  /**
+   * Re-read the account's store purchases from the stores (ADR 001 D12) and
+   * return its billing as it then stands. Support can correct a store plan
+   * this way, never grant one.
+   */
+  reconcileStoreBilling(email: string): Promise<StoreBillingReconciliation>;
   getLedgerDirectiveLimit(
     ledgerUsername: string,
   ): Promise<{ maxDirectives: number }>;
@@ -140,13 +232,20 @@ export class AdminService implements IAdminService {
   constructor(
     private readonly models: Pick<
       IModels,
-      "user" | "signupOtpSession" | "paidCustomer" | "emailToken"
+      | "user"
+      | "signupOtpSession"
+      | "paidCustomer"
+      | "emailToken"
+      | "storeSubscription"
     >,
     private readonly db: DbExecutor,
     private readonly config: Pick<AppConfig, "dashboard">,
     private readonly accountService: IAccountService,
     private readonly stripe: IStripeService,
-    private readonly stores: Pick<IStoreBillingService, "grantedStoreTiers">,
+    private readonly stores: Pick<
+      IStoreBillingService,
+      "grantedStoreTiers" | "reconcileAccount"
+    >,
     private readonly ledgerWorkflow: ILedgerWorkflow,
     private readonly cacheHelper: CacheHelper,
   ) {}
@@ -328,6 +427,7 @@ export class AdminService implements IAdminService {
     ]);
 
     return {
+      ...(await this.storeBillingDetail(user.id, stripeSubscriptions)),
       user: {
         id: user.id,
         email: user.email,
@@ -383,6 +483,45 @@ export class AdminService implements IAdminService {
           })),
         };
       }),
+    };
+  }
+
+  async reconcileStoreBilling(
+    email: string,
+  ): Promise<StoreBillingReconciliation> {
+    const normalizedEmail = email.toLowerCase().trim();
+    const user = await this.models.user.getByMail(this.db, normalizedEmail);
+    if (!user) {
+      throw new NotFoundError("User", normalizedEmail);
+    }
+    const [reconciliation, stripeSubscriptions] = await Promise.all([
+      this.stores.reconcileAccount(user.id),
+      this.stripe.listSubscriptions(user.id),
+    ]);
+    return {
+      reconciliation,
+      ...(await this.storeBillingDetail(user.id, stripeSubscriptions)),
+    };
+  }
+
+  /** The account's store purchases, and who bills its plan. */
+  private async storeBillingDetail(
+    userId: string,
+    stripeSubscriptions: ClientSubscription[],
+  ): Promise<AdminStoreBillingDetail> {
+    const rows = await this.models.storeSubscription.findByUserId(
+      this.db,
+      userId,
+    );
+    const now = new Date();
+    const { source, duplicateBilling } = planBilling(
+      rows,
+      stripePlanCounts(stripeSubscriptions),
+      now,
+    );
+    return {
+      billing: { source, duplicateBilling },
+      storeSubscriptions: rows.map((row) => storeSubscriptionDetail(row, now)),
     };
   }
 

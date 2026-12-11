@@ -20,6 +20,7 @@ import {
 import {
   type PlanBilling,
   planBilling,
+  type StripePlanCounts,
 } from "@/features/store-billing/service/plan-billing";
 import { STORE_NAMES } from "@/features/store-billing/service/store-catalog";
 import type { StoreSubscription } from "@/features/store-billing/data/store-subscription-model";
@@ -291,6 +292,44 @@ const holdsPlan = (subscription: ClientSubscription) =>
   subscription.status === "trialing" ||
   subscriptionTier(subscription) !== SubscriptionTier.FREE;
 
+/** The live subscriptions that bill one of Beancount's plan prices. */
+function planSubscriptions(
+  subscriptions: ClientSubscription[],
+): ClientSubscription[] {
+  return subscriptions.filter(
+    (subscription) =>
+      !!SUBSCRIPTION_CONFIG[subscription.clientId] &&
+      subscription.livemode &&
+      subscription.items.data.some((item) =>
+        SUBSCRIPTION_CONFIG[subscription.clientId].planIds.includes(
+          item.price.id,
+        ),
+      ),
+  );
+}
+
+/**
+ * The plans an account holds through Stripe, and those that will renew
+ * (ADR 001 D5). Subscriptions to anything but a plan are left out.
+ */
+export function stripePlanCounts(
+  subscriptions: ClientSubscription[],
+): StripePlanCounts {
+  const held = planSubscriptions(subscriptions).filter(holdsPlan);
+  const renewing = held.filter(
+    (subscription) =>
+      !subscription.cancel_at_period_end && !subscription.cancel_at,
+  );
+  const waiting = renewing.find(
+    (subscription) => subscription.status === "trialing",
+  );
+  return {
+    held: held.length,
+    renewing: renewing.length,
+    startsAt: waiting?.trial_end ? new Date(waiting.trial_end * 1000) : null,
+  };
+}
+
 /** A first purchase beside a running store plan, as Checkout will treat it. */
 function previewOverStorePlan(
   preview: PlanChangePreviewView,
@@ -448,16 +487,7 @@ export class SubscriptionService implements ISubscriptionService {
         ? { status: "all", expandForStatus: true }
         : { status: "current" },
     );
-    const filteredSubscriptions = stripeSubscriptions.filter(
-      (subscription) =>
-        !!SUBSCRIPTION_CONFIG[subscription.clientId] &&
-        subscription.livemode &&
-        subscription.items.data.some((item) =>
-          SUBSCRIPTION_CONFIG[subscription.clientId].planIds.includes(
-            item.price.id,
-          ),
-        ),
-    );
+    const filteredSubscriptions = planSubscriptions(stripeSubscriptions);
     const stripePlans = filteredSubscriptions.filter(
       (subscription) =>
         subscriptionTier(subscription) !== SubscriptionTier.FREE,
@@ -592,23 +622,9 @@ export class SubscriptionService implements ISubscriptionService {
     userId: string,
     stripeSubscriptions: ClientSubscription[],
   ): Promise<PlanBilling> {
-    const heldPlans = stripeSubscriptions.filter(holdsPlan);
-    const renewingPlans = heldPlans.filter(
-      (subscription) =>
-        !subscription.cancel_at_period_end && !subscription.cancel_at,
-    );
-    const waiting = renewingPlans.find(
-      (subscription) => subscription.status === "trialing",
-    );
     return planBilling(
       await this.models.storeSubscription.findByUserId(this.db, userId),
-      {
-        held: heldPlans.length,
-        renewing: renewingPlans.length,
-        startsAt: waiting?.trial_end
-          ? new Date(waiting.trial_end * 1000)
-          : null,
-      },
+      stripePlanCounts(stripeSubscriptions),
       new Date(),
     );
   }

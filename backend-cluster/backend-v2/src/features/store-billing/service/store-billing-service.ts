@@ -17,6 +17,14 @@ import {
   UnauthenticatedError,
 } from "@/shared/errors";
 import { logger } from "@/shared/logger";
+import {
+  billingPurchasesTotal,
+  storeBillingAcknowledgementFailuresTotal,
+  storeBillingEventsTotal,
+  storeBillingNotificationLagSeconds,
+  storeBillingReconciledTotal,
+  storeBillingReconciliationMismatchesTotal,
+} from "@/metrics/metrics-definitions";
 import type {
   AppStoreSubscriptionRead,
   IAppStoreSubscriptionReader,
@@ -41,7 +49,9 @@ import {
   type IGooglePushVerifier,
 } from "../client/google-play-push-verifier";
 import {
-  type StoreEnvironment,
+  FINISHED_STATUSES,
+  type ReconciliationScope,
+  StoreEnvironment,
   type StorePurchaseKey,
   StoreProvider,
   type StoreSubscription,
@@ -60,12 +70,35 @@ import {
 } from "./google-play-state";
 import {
   type PlayNotificationSubject,
+  playEventTime,
   playNotificationKind,
   playNotificationSubject,
   playPushMessage,
   redactedPlayNotification,
 } from "./google-play-notification";
+import type { StripePlanCounts } from "./plan-billing";
+import {
+  appStorePurchase,
+  countOverlaps,
+  countRefund,
+  countUnknownProduct,
+  countVerificationFailure,
+  type NewPurchase,
+  otherSources,
+  playProductId,
+  playPurchase,
+  type Stage,
+} from "./store-billing-metrics";
 import { GOOGLE_PLAY_PACKAGE } from "./store-catalog";
+import {
+  noReconciliation,
+  RECONCILIATION_PAGE,
+  type ReconciliationOutcome,
+  type ReconciliationRun,
+  type ReconciliationSummary,
+  sameState,
+  scopeOf,
+} from "./store-reconciliation";
 import { grantedTier, RENEWING_STATUSES } from "./store-subscription-grant";
 
 export { StoreProvider } from "../data/store-subscription-model";
@@ -127,6 +160,9 @@ export interface StoreAccess {
   googlePlay: GooglePlayAccess | null;
 }
 
+/** The account's Stripe plans, for the duplicate and switch metrics (D5). */
+export type StripePlansReader = (userId: string) => Promise<StripePlanCounts>;
+
 export interface IStoreBillingService {
   /**
    * The tiers the user's store subscriptions grant now (ADR 001 D3), read
@@ -165,6 +201,20 @@ export interface IStoreBillingService {
    * cancelled, so the deletion stops instead of leaving it billing.
    */
   cancelGooglePlayRenewals(userId: string): Promise<void>;
+  /**
+   * Re-read store purchases and correct the stored rows (ADR 001 D12).
+   * Hourly: rows that changed or whose access ends within 48 hours, and
+   * Google Play purchases not yet acknowledged, which it acknowledges. Daily:
+   * every active row. A row the store confirms is left as it is, so running
+   * twice changes nothing more. Every mismatch is counted and logged.
+   */
+  reconcile(run: "hourly" | "daily"): Promise<ReconciliationSummary>;
+  /**
+   * The same re-read of one account's purchases, for support. It writes only
+   * what a store verifies, so it can correct a plan but never grant one. The
+   * caller has authorized it.
+   */
+  reconcileAccount(userId: string): Promise<ReconciliationSummary>;
 }
 
 /** What `store_billing_events` keeps of a notification: nothing personal. */
@@ -193,12 +243,6 @@ const purchaseKey = (row: StorePurchaseKey): StorePurchaseKey => ({
 const redactedError = (error: unknown) =>
   error instanceof Error ? error.name : typeof error;
 
-/** A subscription in these states will never bill again. */
-const FINISHED: ReadonlySet<StoreSubscriptionStatus> = new Set([
-  StoreSubscriptionStatus.EXPIRED,
-  StoreSubscriptionStatus.REVOKED,
-]);
-
 /** Enough of an address for its owner to recognize it: `a***@e***.com`. */
 export function maskEmail(email: string): string {
   const at = email.lastIndexOf("@");
@@ -222,6 +266,7 @@ export class StoreBillingService implements IStoreBillingService {
     >,
     private readonly stores: StoreAccess,
     private readonly now: () => Date = () => new Date(),
+    private readonly stripePlans: StripePlansReader | null = null,
   ) {}
 
   public async grantedStoreTiers(userId: string): Promise<SubscriptionTier[]> {
@@ -317,6 +362,11 @@ export class StoreBillingService implements IStoreBillingService {
       this.now(),
     );
     if (!state) {
+      countUnknownProduct(
+        StoreProvider.APP_STORE,
+        "purchase",
+        transaction.productId,
+      );
       throw new BadUserInputError(
         "This App Store product does not sell a Beancount plan.",
         "signedTransaction",
@@ -326,7 +376,9 @@ export class StoreBillingService implements IStoreBillingService {
       this.db,
       purchaseKey(state),
     );
-    return this.confirmed(await this.recordForCaller(identity, state, stored));
+    const row = await this.recordForCaller(identity, state, stored);
+    await this.counted(stored, row, appStorePurchase(transaction));
+    return this.confirmed(row);
   }
 
   private async confirmGooglePlayPurchase(
@@ -334,7 +386,7 @@ export class StoreBillingService implements IStoreBillingService {
     purchaseToken: string,
   ): Promise<StorePurchaseView> {
     const play = this.googlePlay();
-    const subscription = await this.readPlay(play, purchaseToken);
+    const subscription = await this.readPlay(play, purchaseToken, "purchase");
     if (!subscription) {
       throw new BadUserInputError(
         "This is not a Google Play purchase of the Beancount app.",
@@ -362,14 +414,21 @@ export class StoreBillingService implements IStoreBillingService {
       this.now(),
     );
     if (!state) {
+      countUnknownProduct(
+        StoreProvider.GOOGLE_PLAY,
+        "purchase",
+        playProductId(subscription),
+      );
       throw new BadUserInputError(
         "This Google Play product does not sell a Beancount plan.",
         "purchaseToken",
       );
     }
     const row = await this.recordForCaller(identity, state, stored);
+    // Counted before the acknowledgement, which may fail and be retried.
+    await this.counted(stored, row, playPurchase(subscription));
     return this.confirmed(
-      await this.settlePlayPurchase(play, row, subscription),
+      await this.settlePlayPurchase(play, row, subscription, "purchase"),
     );
   }
 
@@ -411,6 +470,11 @@ export class StoreBillingService implements IStoreBillingService {
   }
 
   private confirmed(row: StoreSubscription): StorePurchaseView {
+    storeBillingEventsTotal.inc({
+      provider: row.provider,
+      environment: row.environment,
+      kind: "confirmation",
+    });
     storeBillingLogger.info("Store purchase confirmed", {
       provider: row.provider,
       environment: row.environment,
@@ -441,6 +505,7 @@ export class StoreBillingService implements IStoreBillingService {
           inHand?.transaction ?? null,
         ),
       },
+      notification.signedDate ? new Date(notification.signedDate) : null,
       {
         notificationType: notification.notificationType,
         subtype: notification.subtype,
@@ -456,10 +521,12 @@ export class StoreBillingService implements IStoreBillingService {
    * Record a notification once and run `work` for it, marking the event
    * processed, or failed with the error's kind and rethrowing so the store
    * delivers it again. A redelivery of a processed event does nothing.
+   * `sentAt`, when the store signed or sent it, measures the lag.
    */
   private async processOnce(
     label: string,
     record: RecordStoreBillingEventInput,
+    sentAt: Date | null,
     outcome: Record<string, unknown>,
     work: () => Promise<StoreSubscription | null>,
   ): Promise<void> {
@@ -473,6 +540,17 @@ export class StoreBillingService implements IStoreBillingService {
     try {
       const row = await work();
       await this.models.storeBillingEvent.markProcessed(this.db, event.id);
+      const labels = {
+        provider: record.provider,
+        environment: record.environment,
+      };
+      storeBillingEventsTotal.inc({ ...labels, kind: "notification" });
+      if (sentAt) {
+        storeBillingNotificationLagSeconds.observe(
+          labels,
+          Math.max(0, this.now().getTime() - sentAt.getTime()) / 1000,
+        );
+      }
       storeBillingLogger.info(`${label} processed`, {
         ...outcome,
         status: row?.status ?? null,
@@ -513,7 +591,11 @@ export class StoreBillingService implements IStoreBillingService {
 
     // A notification only says that something changed: what changed is read
     // again from Google (D7), which also says whether it was a test purchase.
-    const subscription = await this.readPlay(play, subject.purchaseToken);
+    const subscription = await this.readPlay(
+      play,
+      subject.purchaseToken,
+      "notification",
+    );
     if (!subscription) {
       storeBillingLogger.warn(
         "Google Play notification names a purchase Google does not know",
@@ -534,6 +616,7 @@ export class StoreBillingService implements IStoreBillingService {
           subscription,
         ),
       },
+      playEventTime(notification),
       { kind: subject.kind, environment },
       () => this.refreshPlay(play, subject, subscription, environment),
     );
@@ -567,7 +650,14 @@ export class StoreBillingService implements IStoreBillingService {
       now,
     );
     // Nothing outside the catalog grants a plan, so nothing is stored.
-    if (!state) return null;
+    if (!state) {
+      countUnknownProduct(
+        StoreProvider.GOOGLE_PLAY,
+        "notification",
+        playProductId(subscription),
+      );
+      return null;
+    }
     const owner =
       (await this.googleAccountOwner(subscription)) ??
       (await this.predecessorOwner(subscription, environment));
@@ -575,7 +665,8 @@ export class StoreBillingService implements IStoreBillingService {
       ...state,
       userId: owner,
     });
-    return this.settlePlayPurchase(play, row, subscription);
+    await this.counted(stored, row, playPurchase(subscription));
+    return this.settlePlayPurchase(play, row, subscription, "notification");
   }
 
   /**
@@ -587,6 +678,7 @@ export class StoreBillingService implements IStoreBillingService {
     play: GooglePlayAccess,
     row: StoreSubscription,
     subscription: GooglePlaySubscription,
+    stage: Stage,
   ): Promise<StoreSubscription> {
     const replaced = replacedToken(subscription);
     if (replaced) {
@@ -609,6 +701,7 @@ export class StoreBillingService implements IStoreBillingService {
       // first; anything else is retried, and the row stays unacknowledged.
       const again = await this.readPlay(play, row.externalId).catch(() => null);
       if (!again || again.acknowledgementState === ACKNOWLEDGEMENT_PENDING) {
+        storeBillingAcknowledgementFailuresTotal.inc({ stage });
         throw this.playUnavailable(error);
       }
     }
@@ -628,7 +721,7 @@ export class StoreBillingService implements IStoreBillingService {
       (row) =>
         row.provider === StoreProvider.GOOGLE_PLAY &&
         row.replacedById === null &&
-        !FINISHED.has(row.status),
+        !FINISHED_STATUSES.includes(row.status),
     );
     if (live.length === 0) return;
     const play = this.googlePlay();
@@ -651,6 +744,230 @@ export class StoreBillingService implements IStoreBillingService {
     }
   }
 
+  public reconcile(run: "hourly" | "daily"): Promise<ReconciliationSummary> {
+    return this.reconcileScope(run, scopeOf(run, this.now()));
+  }
+
+  public reconcileAccount(userId: string): Promise<ReconciliationSummary> {
+    return this.reconcileScope("support", { kind: "account", userId });
+  }
+
+  /** Re-read every row in `scope` that no other purchase replaced. */
+  private async reconcileScope(
+    run: ReconciliationRun,
+    scope: ReconciliationScope,
+  ): Promise<ReconciliationSummary> {
+    const summary = noReconciliation();
+    let afterId: string | null = null;
+    for (;;) {
+      const page = await this.models.storeSubscription.findForReconciliation(
+        this.db,
+        scope,
+        { afterId, limit: RECONCILIATION_PAGE },
+      );
+      for (const row of page) summary[await this.reconcileRow(run, row)] += 1;
+      if (page.length < RECONCILIATION_PAGE) break;
+      afterId = page[page.length - 1].id;
+    }
+    storeBillingLogger.info("Store reconciliation finished", {
+      run,
+      ...summary,
+    });
+    return summary;
+  }
+
+  /** Re-read one row from its store and correct it, never throwing. */
+  private async reconcileRow(
+    run: ReconciliationRun,
+    row: StoreSubscription,
+  ): Promise<ReconciliationOutcome> {
+    let outcome: ReconciliationOutcome;
+    try {
+      outcome =
+        row.provider === StoreProvider.GOOGLE_PLAY
+          ? await this.reconcilePlay(run, row)
+          : await this.reconcileAppStore(run, row);
+    } catch (error) {
+      outcome = "failed";
+      storeBillingLogger.warn("Store reconciliation could not re-read a row", {
+        run,
+        provider: row.provider,
+        errorType: redactedError(error),
+      });
+    }
+    storeBillingReconciledTotal.inc({ run, provider: row.provider, outcome });
+    return outcome;
+  }
+
+  private async reconcileAppStore(
+    run: ReconciliationRun,
+    row: StoreSubscription,
+  ): Promise<ReconciliationOutcome> {
+    const reader = this.stores.appStore.reader;
+    // Without the In-App Purchase key there is nothing newer to read.
+    if (!reader) return "skipped";
+    const reading = await this.verifiedRead(
+      await reader.read(row.environment, row.externalId),
+      row.environment,
+      row.externalId,
+    );
+    if (!reading) return "gone";
+    const state = appStoreState(reading, this.now());
+    if (!state) {
+      countUnknownProduct(
+        StoreProvider.APP_STORE,
+        "reconciliation",
+        reading.transaction.productId,
+      );
+      return "failed";
+    }
+    const owner =
+      row.userId ??
+      (await this.tokenOwner(reading.transaction.appAccountToken));
+    const { corrected } = await this.apply(run, row, {
+      ...state,
+      userId: owner,
+    });
+    return corrected ? "corrected" : "confirmed";
+  }
+
+  private async reconcilePlay(
+    run: ReconciliationRun,
+    row: StoreSubscription,
+  ): Promise<ReconciliationOutcome> {
+    const play = this.stores.googlePlay;
+    if (!play) return "skipped";
+    const subscription = await this.readPlay(play, row.externalId);
+    if (!subscription) return "gone";
+    const state = googlePlayState(
+      { purchaseToken: row.externalId, subscription, revokedAt: row.revokedAt },
+      this.now(),
+    );
+    if (!state) {
+      countUnknownProduct(
+        StoreProvider.GOOGLE_PLAY,
+        "reconciliation",
+        playProductId(subscription),
+      );
+      return "failed";
+    }
+    const owner =
+      row.userId ??
+      (await this.googleAccountOwner(subscription)) ??
+      (await this.predecessorOwner(subscription, row.environment));
+    const applied = await this.apply(run, row, { ...state, userId: owner });
+    // Acknowledges a purchase Google still waits on: Google refunds one left
+    // unacknowledged for three days (D12).
+    await this.settlePlayPurchase(
+      play,
+      applied.row,
+      subscription,
+      "reconciliation",
+    );
+    return applied.corrected ? "corrected" : "confirmed";
+  }
+
+  /**
+   * Store what a store said about a row when it differs from what the row
+   * holds, counting and logging the mismatch; otherwise only note that the
+   * row was verified. A mismatch that changed the plan the row grants is
+   * logged as an error, so it raises an alert.
+   */
+  private async apply(
+    run: ReconciliationRun,
+    row: StoreSubscription,
+    fresh: UpsertStoreSubscriptionInput,
+  ): Promise<{ row: StoreSubscription; corrected: boolean }> {
+    const now = this.now();
+    if (sameState(row, fresh)) {
+      await this.models.storeSubscription.markVerified(
+        this.db,
+        purchaseKey(row),
+        now,
+      );
+      return { row, corrected: false };
+    }
+    const written = await this.models.storeSubscription.upsert(this.db, fresh);
+    countRefund(row, written);
+    const affectsPlan = grantedTier(row, now) !== grantedTier(written, now);
+    const labels = {
+      run,
+      provider: row.provider,
+      environment: row.environment,
+    };
+    storeBillingReconciliationMismatchesTotal.inc({
+      ...labels,
+      affects_plan: String(affectsPlan),
+    });
+    const details = {
+      ...labels,
+      affectsPlan,
+      from: row.status,
+      to: written.status,
+    };
+    if (affectsPlan) {
+      storeBillingLogger.error(
+        "Store reconciliation corrected a plan a missed notification left wrong",
+        details,
+      );
+    } else {
+      storeBillingLogger.warn(
+        "Store reconciliation corrected a stored subscription",
+        details,
+      );
+    }
+    return { row: written, corrected: true };
+  }
+
+  /**
+   * Count a purchase stored for the first time, and a refund. A new
+   * purchase is compared with the account's other sources. Metrics never
+   * fail the write they describe.
+   */
+  private async counted(
+    before: StoreSubscription | null,
+    after: StoreSubscription,
+    purchase: NewPurchase,
+  ): Promise<void> {
+    countRefund(before, after);
+    if (before !== null) return;
+    storeBillingEventsTotal.inc({
+      provider: after.provider,
+      environment: after.environment,
+      kind: "purchase",
+    });
+    // Sandbox and test purchases are not sales (D8), and a Google plan
+    // change continues the purchase it replaced.
+    if (
+      after.environment !== StoreEnvironment.PRODUCTION ||
+      purchase.replacesAnother
+    ) {
+      return;
+    }
+    billingPurchasesTotal.inc({
+      surface: purchase.surface,
+      provider: after.provider,
+      tier: after.tier ?? "UNKNOWN",
+      interval: after.cycle ?? "UNKNOWN",
+    });
+    if (!after.userId) return;
+    try {
+      const [stores, stripe] = await Promise.all([
+        this.models.storeSubscription.findByUserId(this.db, after.userId),
+        this.stripePlans ? this.stripePlans(after.userId) : null,
+      ]);
+      countOverlaps(
+        after.provider,
+        otherSources(stores, stripe, this.now(), after.id),
+      );
+    } catch (error) {
+      storeBillingLogger.warn(
+        "Could not compare a store purchase with other billing sources",
+        { provider: after.provider, errorType: redactedError(error) },
+      );
+    }
+  }
+
   /** Google Play, or a retryable refusal when this server has no key. */
   private googlePlay(): GooglePlayAccess {
     if (!this.stores.googlePlay) {
@@ -663,15 +980,23 @@ export class StoreBillingService implements IStoreBillingService {
     return this.stores.googlePlay;
   }
 
-  /** Google's current state of a purchase, or null for a token it refuses. */
+  /**
+   * Google's current state of a purchase, or null for a token it refuses.
+   * With a `stage`, a refusal or an outage counts as a failed verification.
+   */
   private async readPlay(
     play: GooglePlayAccess,
     purchaseToken: string,
+    stage?: Exclude<Stage, "reconciliation">,
   ): Promise<GooglePlaySubscription | null> {
     try {
       return await play.publisher.subscription(purchaseToken);
     } catch (error) {
-      if (error instanceof GooglePlayError && error.refused) return null;
+      const refused = error instanceof GooglePlayError && error.refused;
+      if (stage) {
+        countVerificationFailure(StoreProvider.GOOGLE_PLAY, stage, !refused);
+      }
+      if (refused) return null;
       throw this.playUnavailable(error);
     }
   }
@@ -697,6 +1022,11 @@ export class StoreBillingService implements IStoreBillingService {
       await play.pushes.verify(authorization);
     } catch (error) {
       if (!(error instanceof GooglePushRefused)) throw error;
+      countVerificationFailure(
+        StoreProvider.GOOGLE_PLAY,
+        "notification",
+        error.retryable,
+      );
       storeBillingLogger.warn("Google Play notification push refused", {
         retryable: error.retryable,
       });
@@ -790,11 +1120,24 @@ export class StoreBillingService implements IStoreBillingService {
     const reading = await this.current(inHand);
     const state = appStoreState(reading, this.now());
     // Nothing outside the catalog grants a plan, so nothing is stored.
-    if (!state) return null;
-    return this.models.storeSubscription.upsert(this.db, {
+    if (!state) {
+      countUnknownProduct(
+        StoreProvider.APP_STORE,
+        "notification",
+        reading.transaction.productId,
+      );
+      return null;
+    }
+    const stored = await this.models.storeSubscription.find(
+      this.db,
+      purchaseKey(state),
+    );
+    const row = await this.models.storeSubscription.upsert(this.db, {
       ...state,
       userId: await this.tokenOwner(reading.transaction.appAccountToken),
     });
+    await this.counted(stored, row, appStorePurchase(reading.transaction));
+    return row;
   }
 
   /**
@@ -826,8 +1169,22 @@ export class StoreBillingService implements IStoreBillingService {
       );
       return inHand;
     }
-    if (!read) return inHand;
+    return (
+      (await this.verifiedRead(read, environment, originalTransactionId)) ??
+      inHand
+    );
+  }
 
+  /**
+   * An App Store Server API read, every part of it verified, or null when
+   * Apple has nothing under that original transaction ID.
+   */
+  private async verifiedRead(
+    read: AppStoreSubscriptionRead | null,
+    environment: StoreEnvironment,
+    originalTransactionId: string,
+  ): Promise<AppStoreReading | null> {
+    if (!read) return null;
     const latest = await this.stores.appStore.verifier.transaction(
       read.signedTransactionInfo,
     );
@@ -835,7 +1192,7 @@ export class StoreBillingService implements IStoreBillingService {
       latest.environment !== environment ||
       latest.payload.originalTransactionId !== originalTransactionId
     ) {
-      return inHand;
+      return null;
     }
     return {
       environment,
@@ -877,6 +1234,11 @@ export class StoreBillingService implements IStoreBillingService {
       return await run();
     } catch (error) {
       if (!(error instanceof AppStoreVerificationError)) throw error;
+      countVerificationFailure(
+        StoreProvider.APP_STORE,
+        field === "signedPayload" ? "notification" : "purchase",
+        error.retryable,
+      );
       if (error.retryable) {
         throw new ServiceUnavailableError("App Store verification", 60);
       }

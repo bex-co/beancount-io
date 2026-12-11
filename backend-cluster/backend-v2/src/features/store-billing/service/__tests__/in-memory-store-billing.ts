@@ -12,15 +12,20 @@ import type {
   IStoreBillingEventModel,
   StoreBillingEvent,
 } from "../../data/store-billing-event-model";
-import type {
-  IStoreSubscriptionModel,
-  StorePurchaseKey,
-  StoreSubscription,
+import {
+  ACKNOWLEDGEABLE_STATUSES,
+  FINISHED_STATUSES,
+  type IStoreSubscriptionModel,
+  type ReconciliationScope,
+  type StorePurchaseKey,
+  StoreProvider,
+  type StoreSubscription,
 } from "../../data/store-subscription-model";
 import {
   type AppStoreAccess,
   type GooglePlayAccess,
   StoreBillingService,
+  type StripePlansReader,
 } from "../store-billing-service";
 
 type StoreBillingModels = ConstructorParameters<typeof StoreBillingService>[0];
@@ -43,6 +48,19 @@ export function inMemoryStoreBilling(
     row.provider === key.provider &&
     row.environment === key.environment &&
     row.externalId === key.externalId;
+
+  const inScope = (row: StoreSubscription, scope: ReconciliationScope) => {
+    if (scope.kind === "account") return row.userId === scope.userId;
+    if (scope.kind === "active") return !FINISHED_STATUSES.includes(row.status);
+    const ends = row.accessEndsAt;
+    return (
+      row.updatedAt >= scope.changedSince ||
+      (ends !== null && ends >= scope.endsFrom && ends <= scope.endsTo) ||
+      (row.provider === StoreProvider.GOOGLE_PLAY &&
+        row.acknowledgedAt === null &&
+        ACKNOWLEDGEABLE_STATUSES.includes(row.status))
+    );
+  };
 
   const storeSubscription: IStoreSubscriptionModel = {
     async upsert(_db, input) {
@@ -79,6 +97,22 @@ export function inMemoryStoreBilling(
     async find(_db, key) {
       const row = rows.find((each) => same(each, key));
       return row ? { ...row } : null;
+    },
+    async findForReconciliation(_db, scope, { afterId, limit }) {
+      return rows
+        .filter(
+          (row) =>
+            row.replacedById === null &&
+            inScope(row, scope) &&
+            (afterId === null || row.id > afterId),
+        )
+        .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+        .slice(0, limit)
+        .map((row) => ({ ...row }));
+    },
+    async markVerified(_db, key, at) {
+      const row = rows.find((each) => same(each, key));
+      if (row) row.lastVerifiedAt = at;
     },
     async claim(_db, key, userId) {
       const row = rows.find((each) => same(each, key) && each.userId === null);
@@ -171,6 +205,12 @@ export function inMemoryStoreBilling(
       if (!event) return;
       Object.assign(event, { attempts: event.attempts + 1, lastError: error });
     },
+    async deleteReceivedBefore(_db, cutoff) {
+      const kept = events.filter((each) => each.receivedAt >= cutoff);
+      const removed = events.length - kept.length;
+      events.splice(0, events.length, ...kept);
+      return removed;
+    },
   };
 
   const user = {
@@ -207,6 +247,7 @@ export function storeBillingService(
     googlePlay?: GooglePlayAccess | null;
     now: Date | (() => Date);
     authorization?: Pick<IAuthorizationService, "authorizeOrThrow">;
+    stripePlans?: StripePlansReader;
   },
 ): StoreBillingService {
   const { now } = options;
@@ -225,5 +266,6 @@ export function storeBillingService(
       googlePlay: options.googlePlay ?? null,
     },
     typeof now === "function" ? now : () => now,
+    options.stripePlans ?? null,
   );
 }

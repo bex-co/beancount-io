@@ -95,10 +95,16 @@ export interface PlayNotificationSubject {
   revocationReportedAt: Date | null;
 }
 
-const eventTime = (notification: DeveloperNotification, now: Date) => {
+/** When Google says the event happened, or null when it does not say. */
+export function playEventTime(
+  notification: DeveloperNotification,
+): Date | null {
   const millis = Number(notification.eventTimeMillis);
-  return Number.isFinite(millis) && millis > 0 ? new Date(millis) : now;
-};
+  return Number.isFinite(millis) && millis > 0 ? new Date(millis) : null;
+}
+
+const eventTime = (notification: DeveloperNotification, now: Date) =>
+  playEventTime(notification) ?? now;
 
 /**
  * The subscription purchase a notification names, or null for one that

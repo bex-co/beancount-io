@@ -23,6 +23,20 @@ export enum StoreSubscriptionStatus {
   UNKNOWN = "UNKNOWN",
 }
 
+/** A subscription in these states will never bill again. */
+export const FINISHED_STATUSES: readonly StoreSubscriptionStatus[] = [
+  StoreSubscriptionStatus.EXPIRED,
+  StoreSubscriptionStatus.REVOKED,
+];
+
+/** A Google Play purchase in these states waits to be acknowledged, or will once paid. */
+export const ACKNOWLEDGEABLE_STATUSES: readonly StoreSubscriptionStatus[] = [
+  StoreSubscriptionStatus.ACTIVE,
+  StoreSubscriptionStatus.GRACE,
+  StoreSubscriptionStatus.ON_HOLD,
+  StoreSubscriptionStatus.PENDING,
+];
+
 export type StoreSubscription = InferSelectModel<typeof storeSubscriptions>;
 
 export type UpsertStoreSubscriptionInput = Omit<
@@ -35,6 +49,21 @@ export type StorePurchaseKey = Pick<
   StoreSubscription,
   "provider" | "environment" | "externalId"
 >;
+
+/**
+ * Which stored purchases a reconciliation run re-reads (ADR 001 D12). A
+ * purchase another one replaced is final and never due.
+ *
+ * - `due`, hourly: rows written since `changedSince`, rows whose access ends
+ *   between `endsFrom` and `endsTo`, and Google Play purchases not yet
+ *   acknowledged.
+ * - `active`, daily: every row that is neither expired nor revoked.
+ * - `account`, for support: every row of one account.
+ */
+export type ReconciliationScope =
+  | { kind: "due"; changedSince: Date; endsFrom: Date; endsTo: Date }
+  | { kind: "active" }
+  | { kind: "account"; userId: string };
 
 export interface IStoreSubscriptionModel {
   /**
@@ -49,6 +78,20 @@ export interface IStoreSubscriptionModel {
     input: UpsertStoreSubscriptionInput,
   ): Promise<StoreSubscription>;
   findByUserId(db: DbExecutor, userId: string): Promise<StoreSubscription[]>;
+  /**
+   * One page of the rows in `scope`, in `id` order after `afterId`, so a run
+   * pages through them while it rewrites them.
+   */
+  findForReconciliation(
+    db: DbExecutor,
+    scope: ReconciliationScope,
+    page: { afterId: string | null; limit: number },
+  ): Promise<StoreSubscription[]>;
+  /**
+   * Record that the store confirmed the stored state at `at`. Nothing else
+   * changes, `updated_at` included, so a confirmed row is not due again.
+   */
+  markVerified(db: DbExecutor, key: StorePurchaseKey, at: Date): Promise<void>;
   find(
     db: DbExecutor,
     key: StorePurchaseKey,

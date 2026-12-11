@@ -58,7 +58,14 @@ describe("AdminService", () => {
   >;
   let mockAccountService: jest.Mocked<Pick<IAccountService, "updateEmail">>;
   let mockStripeService: jest.Mocked<Pick<IStripeService, "listSubscriptions">>;
-  const mockStores = { grantedStoreTiers: jest.fn() };
+  const mockStores = {
+    grantedStoreTiers: jest.fn(),
+    reconcileAccount: jest.fn(),
+  };
+  // No store purchases: the support view is covered in store-billing-support.test.ts.
+  const mockStoreSubscriptionModel = {
+    findByUserId: jest.fn(async () => []),
+  };
   let mockLedgerWorkflow: jest.Mocked<
     Pick<ILedgerWorkflow, "listUserOwnedLedgersWithDirectiveCounts">
   >;
@@ -121,6 +128,8 @@ describe("AdminService", () => {
         paidCustomer:
           mockPaidCustomerModel as unknown as IModels["paidCustomer"],
         emailToken: mockEmailTokenModel as unknown as IModels["emailToken"],
+        storeSubscription:
+          mockStoreSubscriptionModel as unknown as IModels["storeSubscription"],
       },
       mockDb,
       mockConfig,

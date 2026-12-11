@@ -646,13 +646,24 @@
             "items": {
               "$ref": "#/components/schemas/UserDetailSubscription"
             }
+          },
+          "billing": {
+            "$ref": "#/components/schemas/UserDetailBillingSource"
+          },
+          "storeSubscriptions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UserDetailStoreSubscription"
+            }
           }
         },
         "required": [
           "ok",
           "user",
           "paidCustomers",
-          "subscriptions"
+          "subscriptions",
+          "billing",
+          "storeSubscriptions"
         ]
       },
       "UserDetailUser": {
@@ -843,6 +854,138 @@
           "interval"
         ]
       },
+      "UserDetailBillingSource": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string",
+            "enum": [
+              "NONE",
+              "STRIPE",
+              "APP_STORE",
+              "GOOGLE_PLAY"
+            ],
+            "description": "The source whose subscription renews, or failing that the one whose paid period still runs"
+          },
+          "duplicateBilling": {
+            "type": "boolean",
+            "description": "More than one source will bill the account again"
+          }
+        },
+        "required": [
+          "source",
+          "duplicateBilling"
+        ]
+      },
+      "UserDetailStoreSubscription": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "ssub_abc123"
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "APP_STORE",
+              "GOOGLE_PLAY"
+            ]
+          },
+          "environment": {
+            "type": "string",
+            "enum": [
+              "PRODUCTION",
+              "SANDBOX"
+            ],
+            "description": "SANDBOX for App Review, TestFlight and license-tester purchases, which grant the plan but are not revenue"
+          },
+          "productId": {
+            "type": "string",
+            "example": "io.beancount.growth.monthly"
+          },
+          "basePlanId": {
+            "type": "string",
+            "example": "monthly"
+          },
+          "tier": {
+            "type": "string",
+            "example": "GROWTH"
+          },
+          "interval": {
+            "type": "string",
+            "example": "month"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "GRACE",
+              "PENDING",
+              "ON_HOLD",
+              "EXPIRED",
+              "REVOKED",
+              "UNKNOWN"
+            ]
+          },
+          "providerStatus": {
+            "type": "string",
+            "description": "The store's own status, for diagnosis",
+            "example": "SUBSCRIPTION_STATE_ACTIVE"
+          },
+          "accessEndsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "willRenew": {
+            "type": "boolean"
+          },
+          "pendingProductId": {
+            "type": "string"
+          },
+          "acknowledgedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "revokedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "replacedById": {
+            "type": "string"
+          },
+          "grantsPlan": {
+            "type": "boolean",
+            "description": "Whether this purchase gives the account its plan now"
+          },
+          "renews": {
+            "type": "boolean",
+            "description": "Whether the store will bill it again"
+          },
+          "lastVerifiedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When Beancount last read it from the store"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "provider",
+          "environment",
+          "productId",
+          "status",
+          "providerStatus",
+          "willRenew",
+          "grantsPlan",
+          "renews",
+          "lastVerifiedAt",
+          "createdAt"
+        ],
+        "description": "An App Store or Google Play purchase as Beancount last verified it (ADR 001 D4)"
+      },
       "GetUserDetailRequest": {
         "type": "object",
         "properties": {
@@ -970,6 +1113,88 @@
         "required": [
           "email"
         ]
+      },
+      "ReconcileStoreBillingResponse": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "enum": [
+              true
+            ],
+            "description": "Indicates request succeeded"
+          },
+          "reconciliation": {
+            "$ref": "#/components/schemas/StoreBillingReconciliationSummary"
+          },
+          "billing": {
+            "$ref": "#/components/schemas/UserDetailBillingSource"
+          },
+          "storeSubscriptions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UserDetailStoreSubscription"
+            }
+          }
+        },
+        "required": [
+          "ok",
+          "reconciliation",
+          "billing",
+          "storeSubscriptions"
+        ]
+      },
+      "StoreBillingReconciliationSummary": {
+        "type": "object",
+        "properties": {
+          "confirmed": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Purchases the store confirmed as stored"
+          },
+          "corrected": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Purchases rewritten to what the store said"
+          },
+          "gone": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Purchases the store no longer knows"
+          },
+          "skipped": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Purchases this server has no credentials to read"
+          },
+          "failed": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Purchases that could not be read; try again later"
+          }
+        },
+        "required": [
+          "confirmed",
+          "corrected",
+          "gone",
+          "skipped",
+          "failed"
+        ]
+      },
+      "ReconcileStoreBillingRequest": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email",
+            "description": "Email address of the user whose store purchases to re-read",
+            "example": "user@example.com"
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "additionalProperties": false
       },
       "StripeWebhookSuccessResponse": {
         "type": "object",
@@ -1727,7 +1952,7 @@
     "/api/admin/user-detail": {
       "post": {
         "summary": "Get a user's full detail by email",
-        "description": "Returns a complete picture of a user for support/debugging: basic\naccount info, all of their `paidCustomer` records (one per Stripe `clientId`,\ncovering prod and dev environments), and their live Stripe subscriptions.\n\nThe endpoint will return an error if:\n- The user with the provided email does not exist (404)",
+        "description": "Returns a complete picture of a user for support/debugging: basic\naccount info, all of their `paidCustomer` records (one per Stripe `clientId`,\ncovering prod and dev environments), their live Stripe subscriptions, their App\nStore and Google Play purchases as Beancount last verified them, and which source\nbills their plan (ADR 001 D5).\n\nThe endpoint will return an error if:\n- The user with the provided email does not exist (404)",
         "tags": [
           "Admin API"
         ],
@@ -1876,6 +2101,71 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/UserLedgersResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request - invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized - invalid or missing admin token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "User not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/reconcile-store-billing": {
+      "post": {
+        "summary": "Re-read a user's App Store and Google Play purchases",
+        "description": "Re-reads each of the user's store purchases from the App Store or\nGoogle Play, corrects any stored row the store contradicts, and acknowledges a Google\nPlay purchase still waiting for it (ADR 001 D12). Returns what the re-read found and\nthe user's store purchases and billing source as they then stand.\n\nOnly what a store verifies is written, so this can correct a plan a missed\nnotification left wrong but never grant one. Safe to repeat.\n\nThe endpoint will return an error if:\n- The user with the provided email does not exist (404)",
+        "tags": [
+          "Admin API"
+        ],
+        "security": [
+          {
+            "adminToken": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReconcileStoreBillingRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The user's store purchases were re-read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReconcileStoreBillingResponse"
                 }
               }
             }

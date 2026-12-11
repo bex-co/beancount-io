@@ -62,3 +62,113 @@ export const gitHttpPasswordAuthTotal = new Counter({
   help: "Git over HTTPS requests authenticated with a password instead of a token",
   labelNames: ["path"],
 });
+
+// Store billing (ADR 001, Reliability and Operations). The apps ship no
+// analytics, so these are the server's count of how plans are bought, kept
+// and lost. Labels are fixed enums: never a token, an account or a product
+// outside the catalog. Sandbox and license-tester purchases (D8) appear only
+// in `store_billing_events_total`; they never reach the purchase, duplicate,
+// switch or refund counters, which stand for revenue and conversion.
+
+/** Time from the store signing a notification to the backend processing it. */
+export const storeBillingNotificationLagSeconds = new Histogram({
+  name: "store_billing_notification_lag_seconds",
+  help: "Seconds from a store notification's signing or event time to its processing",
+  labelNames: ["provider", "environment"],
+  buckets: [1, 5, 30, 60, 300, 900, 3600, 6 * 3600, 24 * 3600, 3 * 24 * 3600],
+});
+
+/**
+ * Store evidence that failed verification. `stage` is purchase or
+ * notification; `reason` is `rejected` (forged, unsigned, or a token the
+ * store does not know) or `unavailable` (the store could not be reached). A
+ * reconciliation that cannot verify a row counts it `failed` in
+ * `store_billing_reconciled_total` instead.
+ */
+export const storeBillingVerificationFailuresTotal = new Counter({
+  name: "store_billing_verification_failures_total",
+  help: "Store purchases and notifications that failed verification",
+  labelNames: ["provider", "stage", "reason"],
+});
+
+/** Google Play purchases the backend failed to acknowledge (D7). */
+export const storeBillingAcknowledgementFailuresTotal = new Counter({
+  name: "store_billing_acknowledgement_failures_total",
+  help: "Google Play purchases left unacknowledged by a failed acknowledgement",
+  labelNames: ["stage"],
+});
+
+/** Store purchases of a product outside the catalog, which grant nothing. */
+export const storeBillingUnknownProductsTotal = new Counter({
+  name: "store_billing_unknown_products_total",
+  help: "Store purchases or notifications naming a product outside the catalog",
+  labelNames: ["provider", "stage"],
+});
+
+/**
+ * Stored rows a reconciliation re-read found out of date (D12). `run` is
+ * hourly, daily or support; `affects_plan` says whether the correction
+ * changed the plan the row grants.
+ */
+export const storeBillingReconciliationMismatchesTotal = new Counter({
+  name: "store_billing_reconciliation_mismatches_total",
+  help: "Store subscription rows reconciliation found differing from the store",
+  labelNames: ["run", "provider", "environment", "affects_plan"],
+});
+
+/**
+ * Rows each reconciliation run re-read, by `outcome`: `confirmed` (as
+ * stored), `corrected`, `gone` (the store no longer knows it), `skipped` (no
+ * credentials to read that store) or `failed`.
+ */
+export const storeBillingReconciledTotal = new Counter({
+  name: "store_billing_reconciled_total",
+  help: "Store subscription rows re-read by reconciliation, by outcome",
+  labelNames: ["run", "provider", "outcome"],
+});
+
+/** Sandbox versus production counts (D8): confirmations and notifications. */
+export const storeBillingEventsTotal = new Counter({
+  name: "store_billing_events_total",
+  help: "Store purchase confirmations and notifications by environment",
+  labelNames: ["provider", "environment", "kind"],
+});
+
+/**
+ * New paid plans, production only. `surface` is `app` for a store purchase
+ * made in the Beancount app, `store` for one made in the store's own
+ * subscription settings, and `web` for Stripe Checkout; `provider` is
+ * APP_STORE, GOOGLE_PLAY or STRIPE.
+ */
+export const billingPurchasesTotal = new Counter({
+  name: "billing_purchases_total",
+  help: "Confirmed new plan purchases by surface, provider and plan",
+  labelNames: ["surface", "provider", "tier", "interval"],
+});
+
+/**
+ * A new purchase while another source still renews (D5): the account pays
+ * twice until one is cancelled. The target is zero.
+ */
+export const billingDuplicatesTotal = new Counter({
+  name: "billing_duplicate_billing_total",
+  help: "New plan purchases made while another billing source renews",
+  labelNames: ["provider", "other"],
+});
+
+/**
+ * A new purchase while another source's plan, no longer renewing, still
+ * runs: a switch between sources, with the overlap D6 and D15 describe.
+ */
+export const billingSwitchOverlapsTotal = new Counter({
+  name: "billing_switch_overlaps_total",
+  help: "New plan purchases overlapping a non-renewing plan from another source",
+  labelNames: ["from", "to"],
+});
+
+/** Store refunds and revocations that ended a plan (D11), by source. */
+export const billingRefundsTotal = new Counter({
+  name: "billing_refunds_total",
+  help: "Refunded or revoked plan purchases by billing source",
+  labelNames: ["source"],
+});

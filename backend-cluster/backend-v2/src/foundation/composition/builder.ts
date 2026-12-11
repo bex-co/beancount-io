@@ -11,7 +11,10 @@ import { PlaidItemService } from "@/features/plaid/service/plaid-item-service";
 import { PlaidSyncService } from "@/features/plaid/service/plaid-sync-service";
 import { AssetStorageService } from "@/features/s3/service/asset-storage-service";
 import { StripeService } from "@/features/stripe/service/stripe-service";
-import { SubscriptionService } from "@/features/stripe/service/subscription-service";
+import {
+  stripePlanCounts,
+  SubscriptionService,
+} from "@/features/stripe/service/subscription-service";
 import { StoreBillingService } from "@/features/store-billing/service/store-billing-service";
 import { AppStoreVerifier } from "@/features/store-billing/client/app-store-verifier";
 import { appStoreSubscriptionReader } from "@/features/store-billing/client/app-store-api";
@@ -140,6 +143,13 @@ export function buildServiceLayer(input: {
           }
         : null,
     },
+    () => new Date(),
+    // A new store purchase is compared with the account's Stripe plans, for
+    // the duplicate billing and switch overlap metrics (ADR 001 D5).
+    async (userId) =>
+      stripePlanCounts(
+        await stripe.listSubscriptions(userId, { status: "current" }),
+      ),
   );
   // Every plan source a tier check reads (ADR 001 D3).
   const tiers: TierDeps = { stripe, stores: storeBilling };

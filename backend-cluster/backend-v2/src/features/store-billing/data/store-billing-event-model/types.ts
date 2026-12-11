@@ -27,4 +27,9 @@ export interface IStoreBillingEventModel {
   markProcessed(db: DbExecutor, id: string): Promise<void>;
   /** Count a failed attempt. `error` must already be redacted. */
   markFailed(db: DbExecutor, id: string, error: string): Promise<void>;
+  /**
+   * Delete the events received before `cutoff`, payloads and processing
+   * records together, and return how many went (ADR 001 D4 retention).
+   */
+  deleteReceivedBefore(db: DbExecutor, cutoff: Date): Promise<number>;
 }

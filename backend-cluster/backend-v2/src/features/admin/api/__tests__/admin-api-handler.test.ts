@@ -39,6 +39,7 @@ describe("setAdminApiRoute", () => {
       "POST /api/admin/fix-user-email",
       "POST /api/admin/get-signup-otp",
       "POST /api/admin/password-reset-link",
+      "POST /api/admin/reconcile-store-billing",
       "POST /api/admin/run-migrations",
       "POST /api/admin/unblock-user",
       "POST /api/admin/user-detail",

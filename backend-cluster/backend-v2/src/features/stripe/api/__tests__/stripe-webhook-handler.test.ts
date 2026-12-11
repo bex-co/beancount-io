@@ -1,7 +1,10 @@
 import "reflect-metadata";
 import Router from "@koa/router";
+import { register } from "prom-client";
+import { billingPurchasesTotal } from "@/metrics/metrics-definitions";
+import { counted } from "@/metrics/__tests__/metric-values";
 import { setStripeWebhookHandler } from "../stripe-webhook-handler";
-import { BILLING_CLIENT_ID } from "../../service/stripe";
+import { BILLING_CLIENT_ID, SUBSCRIPTION_CONFIG } from "../../service/stripe";
 import { SUBSCRIPTION_PERIOD_VERIFICATION_VERSION } from "../../service/subscription-plan";
 import type { AppLayers } from "@/foundation/composition";
 
@@ -70,11 +73,12 @@ function setup(event: any) {
     findByUserId: jest.fn(async () => []),
     updatePeriodIfUnchanged: jest.fn(),
   };
+  const storeSubscription = { findByUserId: jest.fn(async () => []) };
   const router = new Router();
   setStripeWebhookHandler(router, {
     services: { stripe },
     clients: { sendgrid: {} },
-    database: { db: {}, models: { paidCustomer } },
+    database: { db: {}, models: { paidCustomer, storeSubscription } },
   } as unknown as AppLayers);
   const handler = router.stack.find((layer) => layer.methods.includes("POST"))!
     .stack[0];
@@ -98,9 +102,24 @@ const subscriptionEvent = (overrides = {}) => ({
   id: "evt_synthetic",
   livemode: true,
   type: "customer.subscription.updated",
-  data: { object: { customer: "cus_synthetic", metadata: {} } },
+  data: {
+    object: { customer: "cus_synthetic", metadata: {}, items: { data: [] } },
+  },
   ...overrides,
 });
+
+/** A subscription event for a subscription billing `priceId`. */
+const billing = (type: string, priceId: string) =>
+  subscriptionEvent({
+    type,
+    data: {
+      object: {
+        customer: "cus_synthetic",
+        metadata: {},
+        items: { data: [{ price: { id: priceId } }] },
+      },
+    },
+  });
 
 describe("live Stripe webhook boundary", () => {
   it("revalidates and clears a historical period on a verified live webhook", async () => {
@@ -173,6 +192,42 @@ describe("live Stripe webhook boundary", () => {
       expect(t.paidCustomer.updatePeriodIfUnchanged).not.toHaveBeenCalled();
     },
   );
+  it("counts a new subscription to a plan as a Web sale of that plan, for the purchase metrics", async () => {
+    register.resetMetrics();
+    const plan = SUBSCRIPTION_CONFIG[BILLING_CLIENT_ID].plans.find(
+      (each) => each.type === "subscription" && !each.retired,
+    )!;
+    const t = setup(billing("customer.subscription.created", plan.priceId));
+
+    await t.run();
+
+    expect(t.ctx.status).toBe(200);
+    expect(
+      await counted(billingPurchasesTotal, {
+        surface: "web",
+        provider: "STRIPE",
+        tier: plan.tier,
+        interval: plan.interval,
+      }),
+    ).toBe(1);
+  });
+  it.each([
+    ["a change to a subscription", "customer.subscription.updated", true],
+    [
+      "a subscription to another product",
+      "customer.subscription.created",
+      false,
+    ],
+  ])("counts no sale for %s", async (_case, type, ofPlan) => {
+    register.resetMetrics();
+    const plan = SUBSCRIPTION_CONFIG[BILLING_CLIENT_ID].plans[0];
+    const t = setup(billing(type, ofPlan ? plan.priceId : "price_other"));
+
+    await t.run();
+
+    expect(t.ctx.status).toBe(200);
+    expect(await counted(billingPurchasesTotal)).toBe(0);
+  });
   it("ignores a mismatched user without updating another binding", async () => {
     const t = setup(
       subscriptionEvent({

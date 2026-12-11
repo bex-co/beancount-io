@@ -10,6 +10,11 @@ import { createPlaidWebhookProcessorJob } from "./jobs/plaid-webhook-processor-j
 import { createPlaidWebhookCleanupJob } from "./jobs/plaid-webhook-cleanup-job";
 import { createLlmProbeJob } from "./jobs/llm-probe-job";
 import { createAuthMailJob } from "./jobs/auth-mail-job";
+import {
+  createStoreBillingEventRetentionJob,
+  createStoreReconciliationJob,
+  createStoreSweepJob,
+} from "./jobs/store-billing-jobs";
 
 const jobLogger = logger.child({ module: "job-scheduler" });
 
@@ -18,6 +23,8 @@ export interface ScheduledJob {
   schedule: string;
   task: () => Promise<void>;
   enabled: boolean;
+  /** Skip a run while the previous one is still going. */
+  noOverlap?: boolean;
 }
 
 export class JobScheduler {
@@ -37,13 +44,17 @@ export class JobScheduler {
         continue;
       }
 
-      const cronJob = cron.schedule(jobConfig.schedule, async () => {
-        try {
-          await jobConfig.task();
-        } catch (error) {
-          jobLogger.error(`Job failed: ${jobConfig.name}`, error);
-        }
-      });
+      const cronJob = cron.schedule(
+        jobConfig.schedule,
+        async () => {
+          try {
+            await jobConfig.task();
+          } catch (error) {
+            jobLogger.error(`Job failed: ${jobConfig.name}`, error);
+          }
+        },
+        { noOverlap: jobConfig.noOverlap ?? false },
+      );
 
       this.jobs.set(jobConfig.name, cronJob);
       jobLogger.info(`Started job: ${jobConfig.name} (${jobConfig.schedule})`);
@@ -76,6 +87,15 @@ export class JobScheduler {
     );
     const llmProbe = createLlmProbeJob(this.layers, this.config);
     const authMail = createAuthMailJob(this.layers, this.config);
+    const storeReconciliation = createStoreReconciliationJob(
+      this.layers,
+      this.config,
+    );
+    const storeSweep = createStoreSweepJob(this.layers, this.config);
+    const storeEventRetention = createStoreBillingEventRetentionJob(
+      this.layers,
+      this.config,
+    );
     const jobs: ScheduledJob[] = [
       {
         name: "auth-mail",
@@ -124,6 +144,27 @@ export class JobScheduler {
         schedule: llmProbe.schedule,
         task: llmProbe.task,
         enabled: true, // Path B liveness — catches a dead provider credential
+      },
+      {
+        name: "store-reconciliation",
+        schedule: storeReconciliation.schedule,
+        task: storeReconciliation.task,
+        enabled: true, // ADR 001 D12: hourly re-read of due store rows
+        // A run that overruns its hour must not stack store reads behind it.
+        noOverlap: true,
+      },
+      {
+        name: "store-sweep",
+        schedule: storeSweep.schedule,
+        task: storeSweep.task,
+        enabled: true, // ADR 001 D12: daily re-read of every active store row
+        noOverlap: true,
+      },
+      {
+        name: "store-billing-event-retention",
+        schedule: storeEventRetention.schedule,
+        task: storeEventRetention.task,
+        enabled: true, // 90-day store billing event retention sweep
       },
     ];
 

@@ -80,12 +80,76 @@ const userDetailSubscriptionSchema = z
   })
   .openapi("UserDetailSubscription");
 
+const storeSubscriptionDetailSchema = z
+  .object({
+    id: z.string().openapi({ example: "ssub_abc123" }),
+    provider: z.enum(["APP_STORE", "GOOGLE_PLAY"]),
+    environment: z.enum(["PRODUCTION", "SANDBOX"]).openapi({
+      description:
+        "SANDBOX for App Review, TestFlight and license-tester purchases, which grant the plan but are not revenue",
+    }),
+    productId: z.string().openapi({ example: "io.beancount.growth.monthly" }),
+    basePlanId: z.string().optional().openapi({ example: "monthly" }),
+    tier: z.string().optional().openapi({ example: "GROWTH" }),
+    interval: z.string().optional().openapi({ example: "month" }),
+    status: z.enum([
+      "ACTIVE",
+      "GRACE",
+      "PENDING",
+      "ON_HOLD",
+      "EXPIRED",
+      "REVOKED",
+      "UNKNOWN",
+    ]),
+    providerStatus: z.string().openapi({
+      description: "The store's own status, for diagnosis",
+      example: "SUBSCRIPTION_STATE_ACTIVE",
+    }),
+    accessEndsAt: z.string().datetime().optional(),
+    willRenew: z.boolean(),
+    pendingProductId: z.string().optional(),
+    acknowledgedAt: z.string().datetime().optional(),
+    revokedAt: z.string().datetime().optional(),
+    replacedById: z.string().optional(),
+    grantsPlan: z.boolean().openapi({
+      description: "Whether this purchase gives the account its plan now",
+    }),
+    renews: z.boolean().openapi({
+      description: "Whether the store will bill it again",
+    }),
+    lastVerifiedAt: z.string().datetime().openapi({
+      description: "When Beancount last read it from the store",
+    }),
+    createdAt: z.string().datetime(),
+  })
+  .openapi("UserDetailStoreSubscription", {
+    description:
+      "An App Store or Google Play purchase as Beancount last verified it (ADR 001 D4)",
+  });
+
+/** An account's billing sources and store purchases, for support. */
+export const storeBillingDetailShape = {
+  billing: z
+    .object({
+      source: z.enum(["NONE", "STRIPE", "APP_STORE", "GOOGLE_PLAY"]).openapi({
+        description:
+          "The source whose subscription renews, or failing that the one whose paid period still runs",
+      }),
+      duplicateBilling: z.boolean().openapi({
+        description: "More than one source will bill the account again",
+      }),
+    })
+    .openapi("UserDetailBillingSource"),
+  storeSubscriptions: z.array(storeSubscriptionDetailSchema),
+};
+
 export const getUserDetailResponseSchema = z
   .object({
     ok: z.literal(true).openapi({ description: "Indicates request succeeded" }),
     user: userDetailUserSchema,
     paidCustomers: z.array(userDetailPaidCustomerSchema),
     subscriptions: z.array(userDetailSubscriptionSchema),
+    ...storeBillingDetailShape,
   })
   .openapi("GetUserDetailResponse");
 
@@ -111,7 +175,9 @@ export function registerGetUserDetailRoute(
     summary: "Get a user's full detail by email",
     description: `Returns a complete picture of a user for support/debugging: basic
 account info, all of their \`paidCustomer\` records (one per Stripe \`clientId\`,
-covering prod and dev environments), and their live Stripe subscriptions.
+covering prod and dev environments), their live Stripe subscriptions, their App
+Store and Google Play purchases as Beancount last verified them, and which source
+bills their plan (ADR 001 D5).
 
 The endpoint will return an error if:
 - The user with the provided email does not exist (404)`,
