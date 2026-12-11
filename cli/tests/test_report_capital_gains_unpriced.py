@@ -224,3 +224,35 @@ def test_a_sale_booked_across_lots_lists_each_lot_and_names_its_line_once(tmp_pa
     assert (
         f"2 lot reductions without a price are not counted: {ledger}:12 (add @ PRICE to report them as sales)." in out
     )
+
+
+# A zero-units posting moves nothing out of the holding: booking flags its
+# zero amount, and under --allow-errors the report still lists no sale and
+# no unpriced reduction for it, priced or not. `_runs_against` answers
+# whether a posting shrinks a holding, and zero shrinks nothing.
+ZERO = """\
+option "operating_currency" "USD"
+2024-01-01 open Assets:Bank USD
+2024-01-01 open Assets:Broker USD,VTI
+2024-01-02 * "Buy"
+  Assets:Broker  10 VTI {100 USD}
+  Assets:Bank
+2024-02-01 * "No-op without price"
+  Assets:Broker  0 VTI {100 USD}
+  Assets:Bank  0 USD
+2024-03-01 * "No-op with price"
+  Assets:Broker  0 VTI {100 USD} @ 150 USD
+  Assets:Bank  0 USD
+"""
+
+
+def test_a_zero_posting_is_no_sale_priced_or_not(tmp_path: Path) -> None:
+    _, data = _data(tmp_path, ZERO, "--allow-errors")
+    assert data["rows"] == [] and data["unpriced_reductions"] == []
+
+    # The error-tolerant read still names the ledger's own errors on
+    # stderr; the report itself lists no sale.
+    ledger = write_ledger(tmp_path, ZERO)
+    proc = bea(["--file", str(ledger), "report", "capital-gains", "--allow-errors"], tmp_path)
+    assert proc.returncode == 0, proc.stderr
+    assert "No sales." in proc.stdout and "without a price" not in proc.stdout
