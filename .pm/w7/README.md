@@ -13,6 +13,7 @@
 - [ ] **m7** — [The apps show the plan, its billing source, and limit refusals that say whose plan it is](./blocked/m7/README.md) (9 tasks; 3 done) ← ADR 001 implementation via `/pm` 2026-11-01 — **blocked:** t004's authenticated Commodities check
 - [x] **m8** — [The apps sell and restore the plans through the App Store and Google Play](./done/m8/README.md) (13 tasks) ← ADR 001 implementation via `/pm` 2026-11-01
 - [ ] **m9** — [Launch: end-to-end store tests, the end of the mobile waivers, and the store release](./blocked/m9/README.md) (10 tasks) ← ADR 001 implementation via `/pm` 2026-11-01 — **blocked:** the website maintainer's marker work, then m2, m5, m6, and m8
+- [ ] **m10** — [A plan limits a ledger's size, and a refused write says why](./m10/README.md) (12 tasks) ← promoted from w7/006 2026-12-11
 
 ## Dropped
 

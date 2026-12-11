@@ -13,3 +13,7 @@ Follow-on work this note must carry or record: ADR 001 D2 and D13 say no plan se
 *Its unblock condition was:* the operator provides an aggregate count of existing ledgers above their proposed tier ceilings, or the owner approves a rollout rule for ledgers already above those ceilings.
 
 **Unblocked 2026-12-11** — the owner chose the rollout rule through `/unblock w7`: enforce at once. From the day the limit ships, a write that grows a ledger already over its owner's plan limit is refused, with the message the owner asked for (the ledger's size, the plan's limit, and what frees space or lifts the limit). Deleting files or entries, and any write that does not grow the ledger, always works. This replaces the 2026-11-02 aim that no ledger working today starts being refused; the limits themselves (Free 100 MB, Premium 1 GB, Growth 5 GB, Organization 20 GB, Enterprise unlimited) are unchanged. The worker scopes the limit on the live write path with a single tier lookup per write, and carries the follow-on work listed above (ADR 001 D2 and D13, the apps' plan comparison row, and the website's pricing row, which is its maintainer's). Keep individual ledger names and sizes out of the board.
+
+---
+
+**Promoted 2026-12-11** — to [w7/m10](./README.md) by its `/loopx` worker: the limit, its write-path check, the refusal, the size display, the plan rows, and the ADR and website follow-ons span backend-v2, the ledger service, both apps and the docs, more than an hour across several tasks.
