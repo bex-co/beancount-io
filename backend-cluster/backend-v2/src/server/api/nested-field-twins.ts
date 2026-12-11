@@ -24,8 +24,13 @@ export const NESTED_FIELD_TWINS: Readonly<Record<string, string>> = {
   "Ledger.bcioOptions": "Query.getLedgerBcioOptions",
 };
 
-/** Field resolvers the rate limiter charges nothing, each with why. */
+/**
+ * Field resolvers the rate limiter charges nothing, each with why. Free is
+ * not unlimited: each one resolves through `oncePerOperation`, so aliases of
+ * it share one evaluation per parent row (w31-routine/476), and
+ * `nested-field-rate-limit.test.ts` fails on one whose aliases repeat work.
+ */
 export const UNCHARGED_FIELD_RESOLVERS: Readonly<Record<string, string>> = {
   "Ledger.isStarred":
-    "No ledger-service read and no root twin to charge: an anonymous caller gets null without any work, and REST and MCP return the star state on the metadata row that Query.getLedger's bucket already charges. Mobile's discovery lists select it on every row of every page, so a per-row charge would refuse a long catalog.",
+    "No ledger-service read and no root twin to charge: an anonymous caller gets null without any work, and REST and MCP return the star state on the metadata row that Query.getLedger's bucket already charges. Mobile's discovery lists select it on every row of every page, so a per-row charge would refuse a long catalog. Its one PDP check and one Gitea star lookup run once per ledger per operation (per root field in a mutation) however many aliases ask, so a document repeats them only by naming more ledgers or more root fields, each of which it pays for.",
 };

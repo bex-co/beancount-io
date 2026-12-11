@@ -1,14 +1,17 @@
+import type { GraphQLResolveInfo } from "graphql";
 import {
   Arg,
   Args,
   Ctx,
   FieldResolver,
+  Info,
   Query,
   Resolver,
   Root,
 } from "type-graphql";
 import { AllowAnonymous, Authenticated } from "@/server/graphql/authenticated";
 import { IContext } from "@/server/graphql/context";
+import { oncePerOperation } from "@/server/graphql/once-per-operation";
 import { ILedgerWorkflow } from "@/features/ledger/workflow/ledger-workflow";
 import type { LedgerSetup } from "@/features/ledger/setup/build-ledger";
 import {
@@ -237,10 +240,15 @@ export class LedgerQueryResolver {
   async isStarred(
     @Root() ledger: Ledger,
     @Ctx() ctx: IContext,
+    @Info() info: GraphQLResolveInfo,
   ): Promise<boolean | undefined> {
-    return this.workflow.isLedgerStarred({
-      ledgerId: ledger.id,
-      identity: ctx.identity,
-    });
+    // Uncharged, so its aliases share one PDP check and one Gitea star
+    // lookup per ledger instead of buying one each (w31-routine/476).
+    return oncePerOperation(ctx, info, ledger.id, () =>
+      this.workflow.isLedgerStarred({
+        ledgerId: ledger.id,
+        identity: ctx.identity,
+      }),
+    );
   }
 }

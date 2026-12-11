@@ -21,6 +21,13 @@ describe("Ledger resolvers (delegation)", () => {
   let mutationResolver: LedgerMutationResolver;
   let queryResolver: LedgerQueryResolver;
   let ctx: IContext;
+  /** Where `Ledger.isStarred` sits: under a query's `getLedger`. */
+  const starInfo = {
+    operation: { operation: "query" },
+    path: { key: "isStarred", prev: { key: "getLedger", prev: undefined } },
+    parentType: { name: "Ledger" },
+    fieldName: "isStarred",
+  } as never;
 
   beforeEach(() => {
     workflow = {
@@ -299,7 +306,7 @@ describe("Ledger resolvers (delegation)", () => {
         identity: IDENTITY,
       });
 
-      await queryResolver.isStarred(ledger, ctx);
+      await queryResolver.isStarred(ledger, ctx, starInfo);
       expect(workflow.isLedgerStarred).toHaveBeenCalledWith({
         ledgerId: "o/l",
         identity: IDENTITY,
@@ -350,7 +357,11 @@ describe("Ledger resolvers (delegation)", () => {
       });
 
       it("passes star status and the pinned identity to the service PDP", async () => {
-        await queryResolver.isStarred({ id: "o/other" } as never, pinnedCtx);
+        await queryResolver.isStarred(
+          { id: "o/other" } as never,
+          pinnedCtx,
+          starInfo,
+        );
         expect(workflow.isLedgerStarred).toHaveBeenCalledWith({
           ledgerId: "o/other",
           identity: pinnedCtx.identity,

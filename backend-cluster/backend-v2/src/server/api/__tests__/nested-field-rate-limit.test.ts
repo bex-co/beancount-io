@@ -211,4 +211,8 @@ it("charges nothing for a plain field or an uncharged resolver", async () => {
     `ratelimit:usr:${identity.userId}:verb:Query.getLedger`,
     `ratelimit:tok:${identity.tokenId}:verb:Query.getLedger`,
   ]);
+  // Free, so never repeated: both aliases of each share one evaluation
+  // (w31-routine/476). An uncharged resolver whose aliases each did their own
+  // work would sell unlimited work for nothing.
+  expect(totalReads()).toBe(free.length);
 });

@@ -180,8 +180,14 @@ spend `getLedgerAttributes`, `getLedgerOptions`, `getLedgerFavaOptions` and
 refused nested field is a `RATE_LIMITED` field error with `retryAfter`, and
 its read never reaches the ledger service. Plain object fields cost nothing.
 `Ledger.isStarred` is the one uncharged field resolver: it has no ledger-service
-read and no root twin. `nested-field-twins.ts` holds both lists, and
+read and no root twin. Free does not mean repeatable. Its PDP check and Gitea
+star lookup run once per ledger per operation, however many aliases or root
+fields ask, and once per root field in a mutation, whose earlier fields can
+change the star (w31-routine/476). A list page still costs one check per row,
+under its root field's charge. `nested-field-twins.ts` holds both lists, and
 `op-class-coverage.test.ts` fails on a field resolver missing from both.
+`nested-field-rate-limit.test.ts` fails on an uncharged resolver whose aliases
+each do their own work.
 Budgets are per operation, not a single combined allowance for every read or
 write the user performs.
 
