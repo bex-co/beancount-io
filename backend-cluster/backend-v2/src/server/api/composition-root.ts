@@ -516,6 +516,16 @@ function listMcpOps(): string[] {
 }
 
 /**
+ * The `tools/list` result, built by the first call in this process and served
+ * to every later one (w31-routine/477). Nothing in it depends on the caller:
+ * every entry comes from the static `MCP_TOOLS` and op-class tables, and it is
+ * the same for every credential and scope mode. The SDK's handler converts
+ * every tool's schemas to JSON Schema on each call, about 5 ms of synchronous
+ * work, and a JSON-RPC batch ran it once per member.
+ */
+let servedToolList: ListToolsResult | undefined;
+
+/**
  * Adds each tool's `securitySchemes` as a top-level field of its `tools/list`
  * entry (ADR 019 D2), where OpenAI's Apps SDK reference places it. The SDK
  * builds that list from its own private registry and its descriptor has no
@@ -523,6 +533,8 @@ function listMcpOps(): string[] {
  * through the public `setRequestHandler` — and leaves every other field the
  * SDK's own. It must run before the first `registerTool`, which is when the
  * SDK installs the handler.
+ *
+ * The list it answers is built once per process, into {@link servedToolList}.
  */
 function publishToolSecuritySchemes(server: McpServer): void {
   // The SDK's handler generics do not survive a wrapper; the schema is
@@ -537,14 +549,16 @@ function publishToolSecuritySchemes(server: McpServer): void {
       return;
     }
     setRequestHandler(schema, async (request, extra) => {
+      if (servedToolList) return servedToolList;
       const listed = (await handler(request, extra)) as ListToolsResult;
-      return {
+      servedToolList = {
         ...listed,
         tools: listed.tools.map((tool) => ({
           ...tool,
           securitySchemes: mcpToolSecuritySchemes(tool.name),
         })),
       };
+      return servedToolList;
     });
   };
 }

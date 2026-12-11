@@ -1,6 +1,8 @@
+import { MAX_BATCH_SIZE } from "@modelcontextprotocol/sdk/server/requestBody.js";
 import {
   MCP_HANDSHAKE_OP_ID,
   MCP_TRANSPORT_OP_ID,
+  type RouteCharge,
 } from "@/server/api/rate-limit";
 
 /**
@@ -39,34 +41,49 @@ const MCP_HANDSHAKE_METHODS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * Whether this MCP request is handshake traffic only.
- *
- * A JSON-RPC batch qualifies only when *every* member is a handshake method,
- * so a real call cannot ride along inside one at the cheaper rate.
+ * Whether one JSON-RPC message is handshake traffic. Anything that is not a
+ * message naming a handshake method — work, a response, a malformed member —
+ * is charged as work.
  */
-export function isMcpHandshakeRequest(body: unknown): boolean {
-  const messages = Array.isArray(body) ? body : [body];
-  if (messages.length === 0) return false;
-  return messages.every(
-    (message) =>
-      typeof message === "object" &&
-      message !== null &&
-      MCP_HANDSHAKE_METHODS.has(
-        (message as { method?: unknown }).method as string,
-      ),
+export function isMcpHandshakeMessage(message: unknown): boolean {
+  return (
+    typeof message === "object" &&
+    message !== null &&
+    MCP_HANDSHAKE_METHODS.has(
+      (message as { method?: unknown }).method as string,
+    )
   );
 }
 
 /**
- * The op a given MCP request spends.
+ * What a given MCP request spends: one unit per JSON-RPC message, of the
+ * handshake bucket for a handshake message and of the transport budget for
+ * anything else (w31-routine/477).
  *
  * Handshake traffic moves to its own generous bucket rather than being waved
  * through: the previous exemption was total, so an unlimited stream of
  * `{"method":"ping"}` cost a credential nothing at the one limiter that is
- * meant to be unbypassable.
+ * meant to be unbypassable (w2/014). Charging per message is what keeps a
+ * batch from being a discount: one POST used to cost one unit however many
+ * messages it carried, so a batch of 100 `tools/list` cost what one did. A
+ * batch now costs exactly what its messages cost as separate POSTs.
+ *
+ * A body the route refuses before any message runs — an empty batch, one over
+ * {@link MAX_BATCH_SIZE} messages, or no JSON-RPC at all — costs one transport
+ * unit, like any other refused request. Counting the members of a batch that
+ * will never run would only let a 2 MiB body of tiny messages spend a whole
+ * minute's budget, and refuse with `429` the request the route would have
+ * told how to fix.
  */
-export function mcpRateLimitPolicy(body: unknown): string {
-  return isMcpHandshakeRequest(body)
-    ? MCP_HANDSHAKE_OP_ID
-    : MCP_TRANSPORT_OP_ID;
+export function mcpRateLimitPolicy(body: unknown): RouteCharge[] {
+  const messages = Array.isArray(body) ? body : [body];
+  if (messages.length === 0 || messages.length > MAX_BATCH_SIZE) {
+    return [{ opId: MCP_TRANSPORT_OP_ID, units: 1 }];
+  }
+  const handshake = messages.filter(isMcpHandshakeMessage).length;
+  const work = messages.length - handshake;
+  return [
+    ...(handshake > 0 ? [{ opId: MCP_HANDSHAKE_OP_ID, units: handshake }] : []),
+    ...(work > 0 ? [{ opId: MCP_TRANSPORT_OP_ID, units: work }] : []),
+  ];
 }

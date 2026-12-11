@@ -1,11 +1,12 @@
 import Router from "@koa/router";
-import { isMcpHandshakeRequest, mcpRateLimitPolicy } from "../mcp-rate-policy";
+import { MAX_BATCH_SIZE } from "@modelcontextprotocol/sdk/server/requestBody.js";
+import { isMcpHandshakeMessage, mcpRateLimitPolicy } from "../mcp-rate-policy";
 import { MCP_ENDPOINT_PATH, setMcpRoute } from "../mcp-route";
 import {
   MCP_HANDSHAKE_OP_ID,
   MCP_TRANSPORT_OP_ID,
   clearRouteRateLimitPolicies,
-  rateLimitOpIdFor,
+  rateLimitChargesFor,
 } from "@/server/api/rate-limit";
 import { requestOpId } from "@/server/api/rest-op-id";
 
@@ -17,16 +18,21 @@ import { requestOpId } from "@/server/api/rest-op-id";
  * would have re-charged the handshake with no test failing; this is that test.
  */
 
+const handshake = (units: number) => ({ opId: MCP_HANDSHAKE_OP_ID, units });
+const work = (units: number) => ({ opId: MCP_TRANSPORT_OP_ID, units });
+const messages = (n: number, method: string) =>
+  Array.from({ length: n }, (_, i) => ({ jsonrpc: "2.0", id: i, method }));
+
 describe("the MCP mount's rate-limit policy", () => {
   afterEach(() => clearRouteRateLimitPolicies());
 
   it("charges handshake traffic to the handshake op and work to the transport op", () => {
     expect(
       mcpRateLimitPolicy({ jsonrpc: "2.0", method: "initialize", id: 1 }),
-    ).toBe(MCP_HANDSHAKE_OP_ID);
+    ).toEqual([handshake(1)]);
     expect(
       mcpRateLimitPolicy({ jsonrpc: "2.0", method: "tools/call", id: 1 }),
-    ).toBe(MCP_TRANSPORT_OP_ID);
+    ).toEqual([work(1)]);
   });
 
   it("registers itself under the op id of the path it actually mounts", () => {
@@ -47,11 +53,11 @@ describe("the MCP mount's rate-limit policy", () => {
       MCP_TRANSPORT_OP_ID,
     );
     expect(
-      rateLimitOpIdFor(MCP_TRANSPORT_OP_ID, { method: "initialize" }),
-    ).toBe(MCP_HANDSHAKE_OP_ID);
+      rateLimitChargesFor(MCP_TRANSPORT_OP_ID, { method: "initialize" }),
+    ).toEqual([handshake(1)]);
     expect(
-      rateLimitOpIdFor(MCP_TRANSPORT_OP_ID, { method: "tools/call" }),
-    ).toBe(MCP_TRANSPORT_OP_ID);
+      rateLimitChargesFor(MCP_TRANSPORT_OP_ID, { method: "tools/call" }),
+    ).toEqual([work(1)]);
   });
 
   it.each([
@@ -62,7 +68,7 @@ describe("the MCP mount's rate-limit policy", () => {
     "prompts/list",
     "ping",
   ])("treats %s as handshake traffic", (method) => {
-    expect(isMcpHandshakeRequest({ jsonrpc: "2.0", method, id: 1 })).toBe(true);
+    expect(isMcpHandshakeMessage({ jsonrpc: "2.0", method, id: 1 })).toBe(true);
   });
 
   it.each([
@@ -73,31 +79,49 @@ describe("the MCP mount's rate-limit policy", () => {
     "resources/list",
     "prompts/get",
   ])("charges %s, which is work rather than handshake", (method) => {
-    expect(isMcpHandshakeRequest({ jsonrpc: "2.0", method, id: 1 })).toBe(
+    expect(isMcpHandshakeMessage({ jsonrpc: "2.0", method, id: 1 })).toBe(
       false,
     );
   });
 
-  it("treats a batch as handshake only when every message in it is", () => {
+  // w31-routine/477: one unit per POST let a batch of 100 `tools/list` cost
+  // what one did.
+  it("charges every message of a batch, each to its own bucket", () => {
+    expect(mcpRateLimitPolicy(messages(100, "tools/list"))).toEqual([
+      handshake(100),
+    ]);
+    expect(mcpRateLimitPolicy(messages(100, "prompts/get"))).toEqual([
+      work(100),
+    ]);
+    // A real call must not ride along inside a batch at the cheaper rate, and
+    // the handshake beside it is not waived either.
     expect(
-      isMcpHandshakeRequest([
+      mcpRateLimitPolicy([
         { method: "initialize" },
         { method: "tools/list" },
-      ]),
-    ).toBe(true);
-    // A real call must not ride along inside a batch at the cheaper rate.
-    expect(
-      isMcpHandshakeRequest([
-        { method: "initialize" },
         { method: "tools/call" },
       ]),
-    ).toBe(false);
+    ).toEqual([handshake(2), work(1)]);
   });
 
-  it("charges anything it cannot read", () => {
-    expect(isMcpHandshakeRequest(undefined)).toBe(false);
-    expect(isMcpHandshakeRequest([])).toBe(false);
-    expect(isMcpHandshakeRequest("not json-rpc")).toBe(false);
-    expect(mcpRateLimitPolicy("not json-rpc")).toBe(MCP_TRANSPORT_OP_ID);
+  it("charges a response, or a member it cannot read, as work", () => {
+    expect(
+      mcpRateLimitPolicy([
+        { method: "ping" },
+        { jsonrpc: "2.0", id: 1, result: {} },
+        "not json-rpc",
+        null,
+      ]),
+    ).toEqual([handshake(1), work(3)]);
+  });
+
+  it("charges one unit for a body the route refuses before any message runs", () => {
+    expect(mcpRateLimitPolicy(undefined)).toEqual([work(1)]);
+    expect(mcpRateLimitPolicy("not json-rpc")).toEqual([work(1)]);
+    expect(mcpRateLimitPolicy([])).toEqual([work(1)]);
+    expect(mcpRateLimitPolicy(messages(MAX_BATCH_SIZE + 1, "ping"))).toEqual([
+      work(1),
+    ]);
+    expect(mcpRateLimitPolicy(messages(45_000, "ping"))).toEqual([work(1)]);
   });
 });

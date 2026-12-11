@@ -2146,6 +2146,19 @@ bounded by something. `prompts/get` and `resources/list` are deliberately
 charged as work: one is the caller choosing to do something, the other
 enumerates ledgers and source files.
 
+Each message in a JSON-RPC batch is charged as if it were sent alone: a
+handshake message spends one unit of the handshake bucket, and any other
+message one unit of the transport budget. A `tools/call`, `resources/read` or
+`resources/list` in a batch also charges its own operation, as it does when
+posted alone. A batch therefore costs exactly what its messages cost as
+separate POSTs, never less. When a budget cannot cover every message, the
+whole POST is refused with `429` and `Retry-After`, and none of it runs. A batch
+holds at most 100 messages: a longer one is refused with HTTP 400 and JSON-RPC
+`-32600` before any message is read, and costs one transport unit. Batching
+belongs to protocol `2025-03-26`; from `2025-06-18` on, the specification sends
+one message per POST, as the MCP SDK clients do, and their budgets are
+unchanged by this rule (w31-routine/477).
+
 ### The result envelope
 
 The text block leads with what a person would read, and `structuredContent` is

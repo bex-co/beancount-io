@@ -12,7 +12,7 @@ import { MCP_RESOURCES } from "@/features/ai-agent/api/mcp-resources";
 import { LEDGER_NAME_RULE, LEDGER_OWNER_RULE } from "@/shared/ledger-slug";
 import { JSON_RPC_INVALID_PARAMS } from "@/features/ai-agent/api/mcp-errors";
 import { ARGUMENT_LIMITS } from "@/shared/argument-limits";
-import { isMcpHandshakeRequest } from "@/features/ai-agent/api/mcp-rate-policy";
+import { isMcpHandshakeMessage } from "@/features/ai-agent/api/mcp-rate-policy";
 import type { McpRequestContext } from "@/features/ai-agent/api/mcp-context";
 import type { AppConfig } from "@/config/config";
 import type { Identity } from "../identity";
@@ -495,8 +495,8 @@ describe("MCP prompts", () => {
   });
 
   it("charges prompts/get but not prompts/list", () => {
-    expect(isMcpHandshakeRequest({ method: "prompts/list" })).toBe(true);
-    expect(isMcpHandshakeRequest({ method: "prompts/get" })).toBe(false);
+    expect(isMcpHandshakeMessage({ method: "prompts/list" })).toBe(true);
+    expect(isMcpHandshakeMessage({ method: "prompts/get" })).toBe(false);
   });
 
   // w31-routine/065: prompts/get enforces the same argument limits as tools and resources.

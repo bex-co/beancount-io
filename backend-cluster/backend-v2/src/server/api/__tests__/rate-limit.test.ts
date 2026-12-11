@@ -16,7 +16,7 @@ import {
   MCP_TRANSPORT_OP_ID,
   clearRouteRateLimitPolicies,
   clearRateLimitShadows,
-  rateLimitOpIdFor,
+  rateLimitChargesFor,
   setRouteRateLimitPolicy,
 } from "../rate-limit";
 import { RateLimitedError } from "@/shared/errors";
@@ -259,29 +259,64 @@ describe("the MCP transport", () => {
 describe("route rate-limit policies", () => {
   afterEach(() => clearRouteRateLimitPolicies());
 
-  it("charges a request under its own op when no mount registered one", () => {
-    expect(rateLimitOpIdFor("REST POST /whatever", { method: "ping" })).toBe(
-      "REST POST /whatever",
-    );
+  it("charges a request one unit of its own op when no mount registered one", () => {
+    expect(
+      rateLimitChargesFor("REST POST /whatever", { method: "ping" }),
+    ).toEqual([{ opId: "REST POST /whatever", units: 1 }]);
   });
 
   it("lets the mount redirect the charge to another op", () => {
-    setRouteRateLimitPolicy("REST POST /mount", (body) =>
-      (body as { method?: string })?.method === "ping"
-        ? "REST POST /mount#cheap"
-        : "REST POST /mount",
+    setRouteRateLimitPolicy("REST POST /mount", (body) => [
+      {
+        opId:
+          (body as { method?: string })?.method === "ping"
+            ? "REST POST /mount#cheap"
+            : "REST POST /mount",
+        units: 1,
+      },
+    ]);
+    expect(rateLimitChargesFor("REST POST /mount", { method: "ping" })).toEqual(
+      [{ opId: "REST POST /mount#cheap", units: 1 }],
     );
-    expect(rateLimitOpIdFor("REST POST /mount", { method: "ping" })).toBe(
-      "REST POST /mount#cheap",
-    );
-    expect(rateLimitOpIdFor("REST POST /mount", { method: "work" })).toBe(
-      "REST POST /mount",
+    expect(rateLimitChargesFor("REST POST /mount", { method: "work" })).toEqual(
+      [{ opId: "REST POST /mount", units: 1 }],
     );
   });
 
+  it("lets the mount charge several units, across several ops", () => {
+    const charges = [
+      { opId: "REST POST /mount#cheap", units: 3 },
+      { opId: "REST POST /mount", units: 2 },
+    ];
+    setRouteRateLimitPolicy("REST POST /mount", () => charges);
+    expect(rateLimitChargesFor("REST POST /mount", [])).toEqual(charges);
+  });
+
+  it.each([
+    ["no charge at all", []],
+    ["zero units", [{ opId: "REST POST /mount#cheap", units: 0 }]],
+    ["a fraction of a unit", [{ opId: "REST POST /mount#cheap", units: 0.5 }]],
+    [
+      "one charge of zero beside a real one",
+      [
+        { opId: "REST POST /mount#cheap", units: 4 },
+        { opId: "REST POST /mount", units: -1 },
+      ],
+    ],
+  ])("cannot exempt a request with %s", (_, charges) => {
+    setRouteRateLimitPolicy("REST POST /mount", () => charges);
+    expect(rateLimitChargesFor("REST POST /mount", {})).toEqual([
+      { opId: "REST POST /mount", units: 1 },
+    ]);
+  });
+
   it("only applies a policy to the mount that registered it", () => {
-    setRouteRateLimitPolicy("REST POST /mount", () => "REST POST /free");
-    expect(rateLimitOpIdFor("REST POST /other", {})).toBe("REST POST /other");
+    setRouteRateLimitPolicy("REST POST /mount", () => [
+      { opId: "REST POST /free", units: 1 },
+    ]);
+    expect(rateLimitChargesFor("REST POST /other", {})).toEqual([
+      { opId: "REST POST /other", units: 1 },
+    ]);
   });
 });
 
@@ -292,10 +327,12 @@ describe("charging", () => {
     expect(counter).toHaveBeenCalledWith(
       expect.stringContaining("tok:tok_1"),
       expect.any(Number),
+      1,
     );
     expect(counter).toHaveBeenCalledWith(
       expect.stringContaining("usr:usr_1"),
       expect.any(Number),
+      1,
     );
     expect(counter).toHaveBeenCalledTimes(2);
   });
@@ -306,6 +343,7 @@ describe("charging", () => {
     expect(counter).toHaveBeenCalledWith(
       expect.stringContaining("usr:usr_1"),
       expect.any(Number),
+      1,
     );
   });
 
@@ -315,6 +353,7 @@ describe("charging", () => {
     expect(counter).toHaveBeenCalledWith(
       expect.stringContaining("ip:1.2.3.4"),
       expect.any(Number),
+      1,
     );
   });
 
@@ -397,6 +436,7 @@ describe("charging", () => {
     expect(counter).toHaveBeenCalledWith(
       "ratelimit:anon:archive:1.2.3.4",
       60_000,
+      1,
     );
   });
 });
@@ -490,4 +530,58 @@ it("alternating REST and MCP archive aliases cannot reset the shared budget", as
       (await consume({ opId, identity: token, ip: "fixture" })).allowed,
     ).toBe(false);
   expect(counts.size).toBe(2);
+});
+
+/**
+ * w31-routine/477 — a request may stand for several units (each message of a
+ * JSON-RPC batch), and spends them all at once.
+ */
+describe("charging several units", () => {
+  const max = OP_BUDGETS[MCP_HANDSHAKE_OP_ID].max;
+
+  it("adds every unit to each subject's counter in one increment", async () => {
+    respond(5);
+    respond(5);
+    await expect(
+      consume({
+        opId: MCP_HANDSHAKE_OP_ID,
+        identity: token,
+        ip: "ip",
+        units: 5,
+      }),
+    ).resolves.toMatchObject({ allowed: true, count: 5 });
+    expect(counter).toHaveBeenCalledTimes(2);
+    for (const [, , by] of counter.mock.calls) expect(by).toBe(5);
+  });
+
+  it("refuses units the budget cannot cover, though one more would fit", async () => {
+    respond(max + 1);
+    respond(max + 1);
+    await expect(
+      enforceRateLimit({
+        opId: MCP_HANDSHAKE_OP_ID,
+        identity: token,
+        ip: "ip",
+        units: 2,
+      }),
+    ).rejects.toBeInstanceOf(RateLimitedError);
+  });
+
+  it("counts every unit locally, so an outage cannot multiply the budget", async () => {
+    counter.mockResolvedValue(undefined);
+    const batch = () =>
+      consume({
+        opId: MCP_HANDSHAKE_OP_ID,
+        identity: token,
+        ip: "ip",
+        units: 100,
+      });
+    for (let i = 0; i < max / 100; i++) {
+      await expect(batch()).resolves.toMatchObject({ allowed: true });
+    }
+    await expect(batch()).resolves.toMatchObject({ allowed: false });
+    await expect(
+      consume({ opId: MCP_HANDSHAKE_OP_ID, identity: token, ip: "ip" }),
+    ).resolves.toMatchObject({ allowed: false });
+  });
 });

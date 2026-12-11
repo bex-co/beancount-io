@@ -1,6 +1,7 @@
 import type { ServerResponse } from "node:http";
 import Router from "@koa/router";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { MAX_BATCH_SIZE } from "@modelcontextprotocol/sdk/server/requestBody.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { isJsonContentType } from "@modelcontextprotocol/sdk/shared/mediaType.js";
 import {
@@ -35,6 +36,16 @@ type JsonRpcError = JSONRPCErrorResponse["error"];
 const INVALID_REQUEST: JsonRpcError = {
   code: ErrorCode.InvalidRequest,
   message: "Invalid Request: the body must contain valid JSON-RPC messages",
+};
+
+/**
+ * The answer for a JSON-RPC batch over the transport's cap. Each message in a
+ * batch is charged as if it were posted alone (w31-routine/477), so splitting
+ * one costs nothing extra.
+ */
+const BATCH_TOO_LARGE: JsonRpcError = {
+  code: ErrorCode.InvalidRequest,
+  message: `Invalid Request: a batch must not exceed ${MAX_BATCH_SIZE} messages; send the rest in another request, or one message per request`,
 };
 
 /** What to do about a malformed `params._meta`; the message names the field. */
@@ -104,8 +115,9 @@ function metaFault(
  *
  * The transport would answer a body that fails `JSONRPCMessageSchema` with
  * `-32700`, the code for text that is not JSON, so the route answers it here.
- * A body that is not JSON-RPC messages gets `-32600` with `id: null` (w6/002).
- * A request whose only fault is its `params._meta` is passed on without it,
+ * A body that is not JSON-RPC messages gets `-32600` with `id: null` (w6/002),
+ * and so does a batch over the transport's cap, before any member is read
+ * (w31-routine/477). A request whose only fault is its `params._meta` is passed on without it,
  * with its `-32602` refusal in `refusals` for `answerMetaFaults` to send on its
  * own id. A notification with one has no id to answer, so its body is refused
  * here with that `-32602` and `id: null` (w31-routine/474).
@@ -120,6 +132,11 @@ function checkBody(
   // JSON-RPC 2.0 §6: an empty batch is an Invalid Request (the transport
   // would answer it with 202, as if it carried only notifications).
   if (members.length === 0) return { refuse: INVALID_REQUEST };
+  // The transport refuses a batch over its cap too, but only after this
+  // function has schema-checked every member: a 2 MiB body of ~45,000 pings
+  // held the event loop for ~120 ms for one unit of budget. Refused first,
+  // it costs the JSON parse (w31-routine/477).
+  if (members.length > MAX_BATCH_SIZE) return { refuse: BATCH_TOO_LARGE };
   const refusals = new Map<RequestId, JsonRpcError>();
   let unanswerable: JsonRpcError | undefined;
   const accepted = members.map((message, index) => {

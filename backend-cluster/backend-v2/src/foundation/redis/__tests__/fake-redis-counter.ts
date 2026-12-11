@@ -21,9 +21,9 @@ export const fakeRedisCounterState = {
 const RESET_IN_MS = 60_000;
 
 export const fakeRedisCounter = {
-  incrementInWindow: async (key: string) => {
+  incrementInWindow: async (key: string, _windowMs?: number, by = 1) => {
     if (fakeRedisCounterState.down) return undefined;
-    const count = (fakeRedisCounterState.counters.get(key) ?? 0) + 1;
+    const count = (fakeRedisCounterState.counters.get(key) ?? 0) + by;
     fakeRedisCounterState.counters.set(key, count);
     return { count, resetInMs: RESET_IN_MS };
   },

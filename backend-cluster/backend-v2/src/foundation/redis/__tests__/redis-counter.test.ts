@@ -30,10 +30,31 @@ describe("incrementInWindow", () => {
     });
     expect(redis.eval).toHaveBeenCalledWith(expect.any(String), {
       keys: ["k"],
-      arguments: ["60000"],
+      arguments: ["60000", "1"],
     });
     expect(redis.eval).toHaveBeenCalledTimes(1);
   });
+
+  it("adds several units in the same one command", async () => {
+    const redis = fakeRedis();
+    clientMock.mockReturnValue(redis);
+
+    await incrementInWindow("k", 60_000, 7);
+    expect(redis.eval).toHaveBeenCalledWith(expect.stringContaining("INCRBY"), {
+      keys: ["k"],
+      arguments: ["60000", "7"],
+    });
+  });
+
+  it.each([0, -1, NaN, 1.5])(
+    "charges no counter for an invalid unit count: %s",
+    async (by) => {
+      const redis = fakeRedis();
+      clientMock.mockReturnValue(redis);
+      await expect(incrementInWindow("k", 60_000, by)).resolves.toBeUndefined();
+      expect(redis.eval).not.toHaveBeenCalled();
+    },
+  );
 
   it("does not log Redis errors containing command keys or credentials", async () => {
     const redis = fakeRedis();

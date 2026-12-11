@@ -21,7 +21,8 @@ export interface CounterResult {
 }
 
 /**
- * Increment `key` within a fixed window, returning the new count.
+ * Add `by` (one, unless a request stands for several units) to `key` within a
+ * fixed window, returning the new count.
  *
  * The expiry is set when the counter is created or lacks an expiry, so a
  * steady stream of requests cannot keep pushing the window out and turn a
@@ -34,14 +35,16 @@ export interface CounterResult {
 export async function incrementInWindow(
   key: string,
   windowMs: number,
+  by = 1,
 ): Promise<CounterResult | undefined> {
   if (!Number.isSafeInteger(windowMs) || windowMs <= 0) return undefined;
+  if (!Number.isSafeInteger(by) || by <= 0) return undefined;
   const client = getRedisClient();
   if (!client) return undefined;
   try {
     const result = (await client.eval(
       `
-      local count = redis.call('INCR', KEYS[1])
+      local count = redis.call('INCRBY', KEYS[1], ARGV[2])
       local ttl = redis.call('PTTL', KEYS[1])
       if ttl < 0 then
         redis.call('PEXPIRE', KEYS[1], ARGV[1])
@@ -49,7 +52,7 @@ export async function incrementInWindow(
       end
       return { count, ttl }
       `,
-      { keys: [key], arguments: [String(windowMs)] },
+      { keys: [key], arguments: [String(windowMs), String(by)] },
     )) as [number, number];
     return { count: Number(result[0]), resetInMs: Number(result[1]) };
   } catch {

@@ -3,7 +3,7 @@ import {
   consumeAnonymous,
   enforceRateLimit,
   isPreviewRequest,
-  rateLimitOpIdFor,
+  rateLimitChargesFor,
 } from "@/server/api/rate-limit";
 import { RateLimitedError } from "@/shared/errors";
 import { identityFromState } from "./identity-middleware";
@@ -30,16 +30,18 @@ export function restRateLimitMiddleware(): Router.Middleware {
 
     try {
       if (identity && opId) {
-        // A mount may say which op this particular request spends — MCP's
-        // handshake moves to its own cheap bucket rather than the session's
-        // budget (w2/014). The policy can redirect the charge, never waive it,
-        // so every request still costs something here.
-        await enforceRateLimit({
-          opId: rateLimitOpIdFor(opId, ctx.request.body),
-          identity,
-          ip: clientIp(ctx),
-          preview: isRestPreviewRequest(opId, ctx),
-        });
+        // A mount may say which ops this particular request spends, and how
+        // many units of each — MCP's handshake moves to its own cheap bucket
+        // rather than the session's budget (w2/014), and each message of a
+        // JSON-RPC batch is a unit (w31-routine/477). The policy can redirect
+        // and count the charge, never waive it, so every request still costs
+        // something here. The first budget that cannot cover its units
+        // refuses the whole request.
+        const ip = clientIp(ctx);
+        const preview = isRestPreviewRequest(opId, ctx);
+        for (const charge of rateLimitChargesFor(opId, ctx.request.body)) {
+          await enforceRateLimit({ ...charge, identity, ip, preview });
+        }
       } else {
         const decision = await consumeAnonymous({
           path: ctx.path,

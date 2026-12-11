@@ -213,6 +213,13 @@ The current operation overrides are retained:
 | Canonical and compatibility archive downloads, shared                       |                                               30 |
 | Public tier catalog and listed billing/social compatibility overrides below |                                              300 |
 
+The two MCP rows count JSON-RPC messages, not POSTs. Each message in a batch
+is charged as if it were sent alone: a handshake message to the handshake
+bucket, any other message to the transport budget, and a tool or resource call
+to its own operation as well. A batch is never cheaper than the same messages
+posted one by one, and a POST whose messages a budget cannot all cover is
+refused whole (w31-routine/477).
+
 The 300/minute compatibility overrides cover `allTierQuotas`,
 `createSubscriptionSession`, `createStripePortalSession`,
 `cancelSubscription`, `resumeSubscription`, `upgradeSubscription`,

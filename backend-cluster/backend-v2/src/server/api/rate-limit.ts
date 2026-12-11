@@ -67,12 +67,21 @@ export const MCP_HANDSHAKE_OP_ID = "REST POST /api-gateway/mcp#handshake";
  * with no test failing.
  *
  * So a mount registers a policy against the same op id it mounts under, and
- * returns the op whose budget this request should spend. Returning a different
- * op is the only power on offer: a policy cannot exempt a request, because a
- * total bypass at the one limiter meant to be unbypassable is how unlimited
- * `{"method":"ping"}` posts came to cost a credential nothing.
+ * returns the ops whose budgets this request should spend, and how many units
+ * of each: a body that carries several messages, such as a JSON-RPC batch, is
+ * charged one unit per message, so batching is never a discount on the budget
+ * (w31-routine/477). Redirecting and counting are the only powers on offer: a
+ * policy cannot exempt a request, because a total bypass at the one limiter
+ * meant to be unbypassable is how unlimited `{"method":"ping"}` posts came to
+ * cost a credential nothing.
  */
-export type RouteRateLimitPolicy = (body: unknown) => string;
+export type RouteRateLimitPolicy = (body: unknown) => readonly RouteCharge[];
+
+/** One budget a request spends, and how many units of it. */
+export interface RouteCharge {
+  readonly opId: string;
+  readonly units: number;
+}
 
 const ROUTE_POLICIES = new Map<string, RouteRateLimitPolicy>();
 
@@ -84,10 +93,20 @@ export function setRouteRateLimitPolicy(
   ROUTE_POLICIES.set(opId, policy);
 }
 
-/** The op a request should be charged under — its own, unless a mount says otherwise. */
-export function rateLimitOpIdFor(opId: string, body: unknown): string {
-  const policy = ROUTE_POLICIES.get(opId);
-  return policy ? policy(body) : opId;
+/**
+ * What a request should be charged: one unit of its own op, unless a mount
+ * says otherwise. A policy answer that would charge nothing, or a fraction of
+ * a unit, is replaced by that one unit, so no answer exempts a request.
+ */
+export function rateLimitChargesFor(
+  opId: string,
+  body: unknown,
+): readonly RouteCharge[] {
+  const charges = ROUTE_POLICIES.get(opId)?.(body) ?? [];
+  return charges.length > 0 &&
+    charges.every(({ units }) => Number.isSafeInteger(units) && units >= 1)
+    ? charges
+    : [{ opId, units: 1 }];
 }
 
 /** Test seam: forget every registered policy. */
@@ -345,7 +364,12 @@ export function clearRateLimitShadows(): void {
   earliestExpiry = Infinity;
 }
 
-function precharge(keys: readonly string[], budget: Budget, now: number) {
+function precharge(
+  keys: readonly string[],
+  budget: Budget,
+  now: number,
+  units: number,
+) {
   // Request-driven and amortized: a saturated map is not scanned for each new
   // attacker-controlled subject. Live entries are never evicted to make room.
   if (now >= sweepAfter) {
@@ -370,7 +394,7 @@ function precharge(keys: readonly string[], budget: Budget, now: number) {
       earliestExpiry = Math.min(earliestExpiry, shadow.expiresAt);
     }
     // Saturate numeric state too; rejected traffic cannot grow it forever.
-    shadow.count = Math.min(budget.max + 1, shadow.count + 1);
+    shadow.count = Math.min(budget.max + 1, shadow.count + units);
     attempts.push({ key, shadow, count: shadow.count });
     // The user total is first. Once spent, rotating credentials must not
     // allocate thousands of fresh sub-budgets or evict other users from RAM.
@@ -382,11 +406,12 @@ function precharge(keys: readonly string[], budget: Budget, now: number) {
 async function charge(
   keys: readonly string[],
   budget: Budget,
+  units = 1,
 ): Promise<RateLimitDecision> {
   const now = Date.now();
   // This is synchronous before the first Redis await. Concurrent requests and
   // an outage/recovery transition cannot all start with an empty local quota.
-  const attempts = precharge(keys, budget, now);
+  const attempts = precharge(keys, budget, now, units);
   if (!attempts) {
     return {
       allowed: false,
@@ -403,7 +428,7 @@ async function charge(
       const result =
         count > budget.max
           ? undefined
-          : await incrementInWindow(key, budget.windowMs);
+          : await incrementInWindow(key, budget.windowMs, units);
       // A delayed reply belongs only to the generation it charged. Never extend
       // that generation's fixed deadline: ordinary traffic must eventually reset
       // it even when Redis's windows and this process's first request differ.
@@ -453,6 +478,8 @@ export async function consume(args: {
   ip: string;
   /** The request asks for a preview ({@link isPreviewRequest}); only a write op earns the preview bucket. */
   preview?: boolean;
+  /** How many units the request spends: one, unless it carries several messages ({@link rateLimitChargesFor}). */
+  units?: number;
 }): Promise<RateLimitDecision> {
   // One classification per request; budget and bucket both derive from it.
   const classification = classifyOp(args.opId);
@@ -467,6 +494,7 @@ export async function consume(args: {
       (subject) => `ratelimit:${subject}:${bucket}`,
     ),
     budget,
+    args.units,
   );
 }
 
@@ -493,12 +521,14 @@ export async function enforceRateLimit(args: {
   identity?: Identity;
   ip: string;
   preview?: boolean;
+  units?: number;
 }): Promise<void> {
   const decision = await consume(args);
   if (decision.allowed) return;
 
   limitLogger.info("Rate limit exceeded", {
     opId: args.opId,
+    units: args.units,
     // The subject, never the credential: `tokenId` is an id, not a secret.
     tokenId: args.identity?.tokenId,
     userId: args.identity?.userId,
