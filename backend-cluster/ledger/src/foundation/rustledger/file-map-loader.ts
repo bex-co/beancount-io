@@ -577,9 +577,12 @@ export interface LoadedLedger {
   ref: string;
 }
 
-/** List every tree entry across pages (recursive), bounded for safety. */
-async function listAllTreeEntries(
-  client: GiteaClientLike,
+/**
+ * List every tree entry across pages (recursive), bounded for safety. Also
+ * what the ledger size limit sums (`core/ledger-size.ts`).
+ */
+export async function listAllTreeEntries(
+  client: { repos: Pick<GiteaReposContentClient, "getTree"> },
   owner: string,
   repo: string,
   ref: string,

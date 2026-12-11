@@ -141,5 +141,11 @@ export const CACHE_KEYS = {
      */
     entryWriteRequest: (userId: string, ledgerId: string, requestId: string) =>
       `ledger:entry_write_request:user:${userId}:ledger:${canonicalLedgerId(ledgerId)}:id:${requestId}`,
+    /**
+     * A ledger owner's per-ledger limits as the size read shows them (w7/m10),
+     * by owner username, lowercased: usernames are case-insensitive.
+     */
+    ownerLimits: (owner: string) =>
+      `ledger:owner_limits:${owner.toLowerCase()}`,
   },
 } as const;

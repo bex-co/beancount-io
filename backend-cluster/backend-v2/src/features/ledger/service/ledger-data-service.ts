@@ -511,24 +511,23 @@ export class LedgerDataService
       params.ledgerId,
       params.identity,
     );
+    // Each part reads as unknown, not an error, when it cannot be had now.
+    const orNull = <T>(read: Promise<T>, what: string) =>
+      read.catch((err: unknown) => {
+        sizeLogger.warn(`${what} unavailable`, {
+          ledgerId: params.ledgerId,
+          err,
+        });
+        return null;
+      });
     const [size, limits] = await Promise.all([
-      fetchLedgerSize(favaApiClient, ledgerOwner, ledgerName).catch(
-        (err: unknown) => {
-          sizeLogger.warn("ledger size unavailable", {
-            ledgerId: params.ledgerId,
-            err,
-          });
-          return null;
-        },
+      orNull(
+        fetchLedgerSize(favaApiClient, ledgerOwner, ledgerName),
+        "ledger size",
       ),
-      (this.ownerLimits?.(ledgerOwner) ?? Promise.resolve(null)).catch(
-        (err: unknown) => {
-          sizeLogger.warn("ledger owner's limits unavailable", {
-            ledgerId: params.ledgerId,
-            err,
-          });
-          return null;
-        },
+      orNull(
+        this.ownerLimits?.(ledgerOwner) ?? Promise.resolve(null),
+        "ledger owner's limits",
       ),
     ]);
     return {

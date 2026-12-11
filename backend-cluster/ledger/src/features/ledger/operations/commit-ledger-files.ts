@@ -255,7 +255,7 @@ export async function commitLedgerFiles(
     ? ledgerLimits
     : {
         ...ledgerLimits,
-        limits: ledgerLimits.limits ?? getLedgerLimits(owner),
+        limits: getLedgerLimits(owner),
       };
   const rawOperations: CommitOperation[] = rawCreates.map(
     ({ path, contentBase64 }) => ({

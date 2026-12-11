@@ -1,8 +1,17 @@
-import { fetchLedgerSize, type FavaApiClient } from "@/foundation/fava";
+import {
+  fetchLedgerSize,
+  formatLedgerBytes,
+  KB,
+  type FavaApiClient,
+} from "@/foundation/fava";
 import type { LedgerLimits } from "@/features/ledger/operations/ledger-limits-lookup";
-import type { MergeCommits } from "./directive-limit-gate";
-
-const KB = 1024;
+import {
+  describeFailure,
+  projectMerge,
+  readLimit,
+  type LimitShortCircuit,
+  type MergeCommits,
+} from "./directive-limit-gate";
 
 /**
  * What the merge check concluded about a ledger's size. `unknown` is the
@@ -17,14 +26,7 @@ export type LedgerSizeVerdict =
       currentBytes: number;
       limitKb: number;
     }
-  | { decision: "unlimited" }
-  | { decision: "unknown"; reason: string };
-
-const describe = (err: unknown) => {
-  const e = err as { message?: string; status?: number };
-  const message = e?.message ?? String(err);
-  return e?.status ? `${message} (${e.status})` : message;
-};
+  | LimitShortCircuit;
 
 /**
  * Would merging this pull request take the ledger past its owner's size limit
@@ -44,42 +46,33 @@ export async function evaluateMergeLedgerSize(
   repo: string,
   commits: MergeCommits,
 ): Promise<LedgerSizeVerdict> {
-  let limitKb: number;
-  try {
-    ({ maxRepoSizeKb: limitKb } = await limits);
-  } catch (err) {
-    return { decision: "unknown", reason: `limit: ${describe(err)}` };
-  }
-  if (limitKb < 0) return { decision: "unlimited" };
+  const limitKb = await readLimit(limits, "maxRepoSizeKb");
+  if (typeof limitKb !== "number") return limitKb;
 
   let current: number;
-  let head: number;
-  let mergeBase: number;
+  let projected: number;
   try {
-    const [now, atHead, atBase] = await Promise.all([
-      fetchLedgerSize(ledgerClient, owner, repo),
-      fetchLedgerSize(ledgerClient, owner, repo, commits.head),
-      fetchLedgerSize(ledgerClient, owner, repo, commits.mergeBase),
-    ]);
-    if (!now.sha) return { decision: "unknown", reason: "size: no HEAD" };
-    [current, head, mergeBase] = [now.bytes, atHead.bytes, atBase.bytes];
+    ({ current, projected } = await projectMerge(async (ref) => {
+      const { bytes, sha } = await fetchLedgerSize(
+        ledgerClient,
+        owner,
+        repo,
+        ref,
+      );
+      if (!ref && !sha) throw new Error("no HEAD");
+      return bytes;
+    }, commits));
   } catch (err) {
-    return { decision: "unknown", reason: `size: ${describe(err)}` };
+    return { decision: "unknown", reason: `size: ${describeFailure(err)}` };
   }
 
-  const bytes = current + head - mergeBase;
   return {
-    decision: bytes > limitKb * KB && bytes > current ? "over" : "under",
-    bytes,
+    decision:
+      projected > limitKb * KB && projected > current ? "over" : "under",
+    bytes: projected,
     currentBytes: current,
     limitKb,
   };
-}
-
-/** "100 MB", "1 GB", "99.8 MB": the units the plans state the limit in. */
-function formatLedgerBytes(bytes: number): string {
-  const [unit, per] = bytes >= KB ** 3 ? ["GB", KB ** 3] : ["MB", KB ** 2];
-  return `${(bytes / per).toLocaleString("en-US", { maximumFractionDigits: 1 })} ${unit}`;
 }
 
 /**

@@ -1,3 +1,4 @@
+import { CACHE_KEYS, TTL } from "@/shared/cache";
 import {
   lookupLedgerLimits,
   type LedgerLimitsLookupDeps,
@@ -274,7 +275,16 @@ export function buildServiceLayer(input: {
     ledgerData: new LedgerDataService(
       input.clients.favaClientFactory,
       authorization,
-      (owner) => lookupLedgerLimits(ledgerLimitsDeps, owner),
+      // The dashboard re-reads the size after every write, and a write cannot
+      // change the owner's plan: the read answers the limit from a short
+      // cache, not a second tier lookup per write (`getUserTier` reads Stripe
+      // live). Writes and merges always look it up afresh.
+      (owner) =>
+        input.clients.cacheHelper.getOrSet(
+          CACHE_KEYS.ledger.ownerLimits(owner),
+          TTL.MIN_1,
+          () => lookupLedgerLimits(ledgerLimitsDeps, owner),
+        ),
     ),
     ledgerJournal: new LedgerJournalService(
       input.clients.favaClientFactory,

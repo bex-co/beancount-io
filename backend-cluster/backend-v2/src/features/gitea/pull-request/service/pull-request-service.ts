@@ -35,7 +35,7 @@ import {
   ledgerSizeMergeRefusal,
   type LedgerSizeVerdict,
 } from "@/features/gitea/policy/ledger-size-gate";
-import { LEDGER_SIZE_RESOURCE } from "@/foundation/fava";
+import { KB, LEDGER_SIZE_RESOURCE } from "@/foundation/fava";
 import type {
   Api as GiteaApi,
   ContentsResponse,
@@ -686,47 +686,13 @@ export class PullRequestService implements IPullRequestService {
     repo: string,
     prNumber: number,
   ): Promise<void> {
-    let directive: DirectiveLimitVerdict;
-    let size: LedgerSizeVerdict;
-    try {
-      const { data: pr } = await client.repos.repoGetPullRequest(
-        owner,
-        repo,
-        prNumber,
-        { format: "json" },
-      );
-      if (!pr?.head?.sha || !pr.merge_base) {
-        const unknown = {
-          decision: "unknown",
-          reason: "pull request has no head or merge base",
-        } as const;
-        [directive, size] = [unknown, unknown];
-      } else {
-        const commits = { head: pr.head.sha, mergeBase: pr.merge_base };
-        const ledgerClient =
-          await this.ledgerLimits.favaClientFactory.getPublicApiClient(
-            createLedgerId(owner, repo),
-            userId,
-          );
-        const limits = lookupLedgerLimits(this.ledgerLimits, owner);
-        [directive, size] = await Promise.all([
-          evaluateMergeDirectiveLimit(
-            { ...this.ledgerLimits, ledgerClient },
-            owner,
-            repo,
-            commits,
-            limits,
-          ),
-          evaluateMergeLedgerSize(ledgerClient, limits, owner, repo, commits),
-        ]);
-      }
-    } catch (error) {
-      const unknown = {
-        decision: "unknown",
-        reason: describeClientFailure(error),
-      } as const;
-      [directive, size] = [unknown, unknown];
-    }
+    const [directive, size] = await this.mergeLimitVerdicts(
+      client,
+      userId,
+      owner,
+      repo,
+      prNumber,
+    );
     for (const [check, verdict] of [
       ["directive-limit", directive],
       ["size-limit", size],
@@ -753,10 +719,57 @@ export class PullRequestService implements IPullRequestService {
       throw new ResourceLimitReachedError(
         LEDGER_SIZE_RESOURCE,
         size.limitKb,
-        Math.ceil(size.bytes / 1024),
+        Math.ceil(size.bytes / KB),
         ledgerSizeMergeRefusal(size.bytes, size.currentBytes, size.limitKb),
         { limitOwner: "LEDGER_OWNER" },
       );
+    }
+  }
+
+  /** Both limit verdicts for a merge; each is unknown when it cannot be read. */
+  private async mergeLimitVerdicts(
+    client: GiteaApi<unknown>,
+    userId: string,
+    owner: string,
+    repo: string,
+    prNumber: number,
+  ): Promise<[DirectiveLimitVerdict, LedgerSizeVerdict]> {
+    const unknown = (reason: string) => {
+      const verdict = { decision: "unknown", reason } as const;
+      return [verdict, verdict] satisfies [
+        DirectiveLimitVerdict,
+        LedgerSizeVerdict,
+      ];
+    };
+    try {
+      const { data: pr } = await client.repos.repoGetPullRequest(
+        owner,
+        repo,
+        prNumber,
+        { format: "json" },
+      );
+      if (!pr?.head?.sha || !pr.merge_base) {
+        return unknown("pull request has no head or merge base");
+      }
+      const commits = { head: pr.head.sha, mergeBase: pr.merge_base };
+      const ledgerClient =
+        await this.ledgerLimits.favaClientFactory.getPublicApiClient(
+          createLedgerId(owner, repo),
+          userId,
+        );
+      const limits = lookupLedgerLimits(this.ledgerLimits, owner);
+      return await Promise.all([
+        evaluateMergeDirectiveLimit(
+          { ...this.ledgerLimits, ledgerClient },
+          owner,
+          repo,
+          commits,
+          limits,
+        ),
+        evaluateMergeLedgerSize(ledgerClient, limits, owner, repo, commits),
+      ]);
+    } catch (error) {
+      return unknown(describeClientFailure(error));
     }
   }
 

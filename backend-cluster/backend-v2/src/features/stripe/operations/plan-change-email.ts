@@ -1,4 +1,5 @@
 import type Stripe from "stripe";
+import { formatLedgerBytes, KB } from "@/foundation/fava/ledger-size";
 import {
   planChangeEmailSubject,
   renderPlanChangeHtml,
@@ -26,26 +27,28 @@ import {
 
 export type PlanChangeEmailKind = PlanChangeEmailParams["kind"];
 
-const LIMIT_LABELS: Record<keyof TierLimits, string> = {
-  maxLedgers: "Ledgers",
-  maxCollaboratorsPerLedger: "Collaborators per ledger",
-  aiCfoTokensMax: "AI Assistant tokens per month",
-  maxDirectives: "Ledger entries",
-  maxRepoSizeKb: "Ledger size",
+const count = (value: number) => value.toLocaleString("en-US");
+
+/** How the email names each limit and writes its value. */
+const LIMITS: Record<
+  keyof TierLimits,
+  { label: string; format: (value: number) => string }
+> = {
+  maxLedgers: { label: "Ledgers", format: count },
+  maxCollaboratorsPerLedger: {
+    label: "Collaborators per ledger",
+    format: count,
+  },
+  aiCfoTokensMax: { label: "AI Assistant tokens per month", format: count },
+  maxDirectives: { label: "Ledger entries", format: count },
+  maxRepoSizeKb: {
+    label: "Ledger size",
+    format: (kb) => formatLedgerBytes(kb * KB),
+  },
 };
 
-/** A size limit in KB as the plans state it: "100 MB", "1 GB", "5 GB". */
-function sizeValue(kb: number): string {
-  const [unit, per] = kb >= 1024 * 1024 ? ["GB", 1024 * 1024] : ["MB", 1024];
-  return `${(kb / per).toLocaleString("en-US", { maximumFractionDigits: 1 })} ${unit}`;
-}
-
-function limitValue(limit: keyof TierLimits, value: number): string {
-  if (value === -1) return "Unlimited";
-  return limit === "maxRepoSizeKb"
-    ? sizeValue(value)
-    : value.toLocaleString("en-US");
-}
+const limitValue = (limit: keyof TierLimits, value: number) =>
+  value === -1 ? "Unlimited" : LIMITS[limit].format(value);
 
 /**
  * Names what an email announced, so each is sent once. A confirmation also
@@ -114,7 +117,7 @@ export async function emailScheduledChange(
     limitChanges: limitChanges(current.tier, target.tier)
       .filter((line) => line.from !== line.to)
       .map((line) => ({
-        label: LIMIT_LABELS[line.limit],
+        label: LIMITS[line.limit].label,
         from: limitValue(line.limit, line.from),
         to: limitValue(line.limit, line.to),
       })),

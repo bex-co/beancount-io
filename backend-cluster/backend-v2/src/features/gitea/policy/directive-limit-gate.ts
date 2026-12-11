@@ -44,8 +44,7 @@ export interface DirectiveLimitGateDeps extends LedgerLimitsLookupDeps {
 export type DirectiveLimitVerdict =
   | { decision: "over"; count: number; limit: number }
   | { decision: "under"; count: number; limit: number }
-  | { decision: "unlimited" }
-  | { decision: "unknown"; reason: string };
+  | LimitShortCircuit;
 
 /**
  * `GET /ledgers/{owner}/{repo}/directive-count` on ledger-v2 (w1/m17 t001).
@@ -90,32 +89,51 @@ async function fetchDirectiveCount(
  * connection to "Unknown API error", so without it a ledger-v2 outage and a
  * ledger that fails to parse read as the same line.
  */
-function describe(err: unknown): string {
+export function describeFailure(err: unknown): string {
   const e = err as { message?: string; status?: number };
   const message = e?.message ?? String(err);
   return e?.status ? `${message} (${e.status})` : message;
 }
 
+/** The verdict that ends a limit check before anything is measured. */
+export type LimitShortCircuit =
+  | { decision: "unlimited" }
+  | { decision: "unknown"; reason: string };
+
 /**
- * The owner's limit, or the verdict that ends the check before any count:
- * `unknown` (fail open) when the lookup fails, `unlimited` for premium — the
- * count costs a Gitea read and a ledger parse to answer a question whose
- * answer cannot change the outcome. `limits` is a lookup the caller already
- * started, so a merge checked against several limits asks once.
+ * One of the owner's limits, or the verdict that ends the check before any
+ * measuring: `unknown` (fail open) when the lookup fails, `unlimited` for -1 —
+ * a measure costs a Gitea read (and for directives a ledger parse) to answer
+ * a question whose answer cannot change the outcome.
  */
-async function limitOrVerdict(
-  deps: LedgerLimitsLookupDeps,
-  owner: string,
-  limits?: Promise<LedgerLimits>,
-): Promise<number | DirectiveLimitVerdict> {
+export async function readLimit(
+  limits: Promise<LedgerLimits>,
+  key: keyof LedgerLimits,
+): Promise<number | LimitShortCircuit> {
   let limit: number;
   try {
-    ({ maxDirectives: limit } = await (limits ??
-      lookupLedgerLimits(deps, owner)));
+    limit = (await limits)[key];
   } catch (err) {
-    return { decision: "unknown", reason: `limit: ${describe(err)}` };
+    return { decision: "unknown", reason: `limit: ${describeFailure(err)}` };
   }
   return limit < 0 ? { decision: "unlimited" } : limit;
+}
+
+/**
+ * What merging adds to the ledger, by any measure: the merge adds what the
+ * branch added since it left the base, so the merged ledger measures HEAD
+ * plus `head − mergeBase` (a base that moved on keeps its own changes).
+ */
+export async function projectMerge(
+  measure: (ref?: string) => Promise<number>,
+  commits: MergeCommits,
+): Promise<{ current: number; projected: number }> {
+  const [current, head, mergeBase] = await Promise.all([
+    measure(),
+    measure(commits.head),
+    measure(commits.mergeBase),
+  ]);
+  return { current, projected: current + head - mergeBase };
 }
 
 /**
@@ -139,14 +157,17 @@ export async function evaluateDirectiveLimit(
   owner: string,
   repo: string,
 ): Promise<DirectiveLimitVerdict> {
-  const limit = await limitOrVerdict(deps, owner);
+  const limit = await readLimit(
+    lookupLedgerLimits(deps, owner),
+    "maxDirectives",
+  );
   if (typeof limit !== "number") return limit;
 
   let count: number;
   try {
     count = await fetchDirectiveCount(deps.ledgerClient, owner, repo);
   } catch (err) {
-    return { decision: "unknown", reason: `count: ${describe(err)}` };
+    return { decision: "unknown", reason: `count: ${describeFailure(err)}` };
   }
 
   return { decision: count > limit ? "over" : "under", count, limit };
@@ -180,23 +201,23 @@ export async function evaluateMergeDirectiveLimit(
   commits: MergeCommits,
   limits?: Promise<LedgerLimits>,
 ): Promise<DirectiveLimitVerdict> {
-  const limit = await limitOrVerdict(deps, owner, limits);
+  const limit = await readLimit(
+    limits ?? lookupLedgerLimits(deps, owner),
+    "maxDirectives",
+  );
   if (typeof limit !== "number") return limit;
 
   let current: number;
-  let head: number;
-  let mergeBase: number;
+  let projected: number;
   try {
-    [current, head, mergeBase] = await Promise.all([
-      fetchDirectiveCount(deps.ledgerClient, owner, repo),
-      fetchDirectiveCount(deps.ledgerClient, owner, repo, commits.head),
-      fetchDirectiveCount(deps.ledgerClient, owner, repo, commits.mergeBase),
-    ]);
+    ({ current, projected } = await projectMerge(
+      (ref) => fetchDirectiveCount(deps.ledgerClient, owner, repo, ref),
+      commits,
+    ));
   } catch (err) {
-    return { decision: "unknown", reason: `count: ${describe(err)}` };
+    return { decision: "unknown", reason: `count: ${describeFailure(err)}` };
   }
 
-  const projected = current + head - mergeBase;
   return {
     decision: projected > limit && projected > current ? "over" : "under",
     count: projected,

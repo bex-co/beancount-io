@@ -2,61 +2,41 @@ import {
   resolveHeadShaCoalesced,
   type GiteaCommitClient,
 } from "@/foundation/clients/load-cached-ledger-file-map";
+import {
+  listAllTreeEntries,
+  type GiteaReposContentClient,
+} from "@/foundation/rustledger/file-map-loader";
 import { DomainError, ErrorCategory } from "@/shared/errors";
 import { logger } from "@/shared/logger";
 
 const log = logger.child({ module: "ledger-size" });
 
-/** Gitea pages a recursive tree at most 1000 entries at a time. */
-const TREE_PER_PAGE = 1000;
-/** 100,000 files; past that the measure is unknown and the check fails open. */
-const TREE_PAGE_LIMIT = 100;
 const KB = 1024;
 
 /** The slice of the Gitea client a measurement reads. */
 export interface GiteaTreeClient {
-  repos: GiteaCommitClient["repos"] & {
-    getTree(
-      owner: string,
-      repo: string,
-      sha: string,
-      query?: { recursive?: boolean; page?: number; per_page?: number },
-    ): Promise<{
-      data?: {
-        tree?: Array<{ path?: string; type?: string; size?: number }>;
-        truncated?: boolean;
-      } | null;
-    }>;
-  };
+  repos: GiteaCommitClient["repos"] & Pick<GiteaReposContentClient, "getTree">;
 }
 
-/** The size of every blob in a commit's tree, by repo-relative path. */
+/**
+ * The size of every blob in a commit's tree, by repo-relative path. Past the
+ * listing's page bound (100,000 files) the measure is unknown and the check
+ * fails open.
+ */
 async function blobSizes(
   client: GiteaTreeClient,
   owner: string,
   repo: string,
   sha: string,
 ): Promise<Map<string, number>> {
+  const { entries } = await listAllTreeEntries(client, owner, repo, sha);
   const sizes = new Map<string, number>();
-  let truncated = true;
-  for (let page = 1; truncated; page += 1) {
-    if (page > TREE_PAGE_LIMIT) {
-      throw new Error("tree listing exceeded the pagination bound");
+  for (const { path, type, size } of entries) {
+    if (type !== "blob") continue;
+    if (!path || !Number.isSafeInteger(size) || (size as number) < 0) {
+      throw new Error("Gitea returned an invalid tree blob");
     }
-    const { data } = await client.repos.getTree(owner, repo, sha, {
-      recursive: true,
-      page,
-      per_page: TREE_PER_PAGE,
-    });
-    for (const entry of data?.tree ?? []) {
-      if (entry.type !== "blob") continue;
-      const size = entry.size;
-      if (!entry.path || !Number.isSafeInteger(size) || (size as number) < 0) {
-        throw new Error("Gitea returned an invalid tree blob");
-      }
-      sizes.set(entry.path, size as number);
-    }
-    truncated = data?.truncated === true;
+    sizes.set(path, size as number);
   }
   return sizes;
 }
@@ -153,7 +133,6 @@ export async function checkLedgerSizeForFileChanges(
   maxRepoSizeKb: Promise<number | null>,
 ): Promise<void> {
   const changes = Object.entries(fileChanges);
-  if (changes.length === 0) return;
 
   let limitKb: number | null;
   let currentBytes: number;

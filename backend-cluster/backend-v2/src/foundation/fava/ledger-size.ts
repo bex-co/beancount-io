@@ -1,5 +1,14 @@
 import type { FavaApiClient } from "./types";
 
+/** Bytes per KB; the plans state `maxRepoSizeKb` in KB (1 MB = 1024 KB). */
+export const KB = 1024;
+
+/** "100 MB", "1 GB", "99.8 MB": the units the plans state the size limit in. */
+export function formatLedgerBytes(bytes: number): string {
+  const [unit, per] = bytes >= KB ** 3 ? ["GB", KB ** 3] : ["MB", KB ** 2];
+  return `${(bytes / per).toLocaleString("en-US", { maximumFractionDigits: 1 })} ${unit}`;
+}
+
 /** A ledger's size as its plan's size limit measures it. */
 export interface LedgerSizeReading {
   /** Uncompressed bytes of every file in the tree: ledger files and documents. */
