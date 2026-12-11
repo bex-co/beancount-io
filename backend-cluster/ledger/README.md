@@ -2222,6 +2222,30 @@ matched differs; the rest differ only where a close names an account never
 opened. `yarn verify:rustledger` (`scripts/inactive-account-errors.ts`) pins
 the MCP QA repro, the controls, `amortize_over`'s copies and both previews.
 
+An account opened again after its close is active from that open, as stock's
+`validate_active_accounts` reads it (w31-routine/454, `reopened-accounts.ts`).
+Stock keeps a set of active accounts in entry order, where an `open` adds the
+account and a `close` removes it, and reports the second open once
+(`Duplicate open directive`). The engine kept the first open and the close, so
+each later posting read `Posting to inactive account`, a pad `Invalid
+reference to inactive account`, and a write that posted to the account was
+refused `VALIDATION_FAILED` on MCP, REST and GraphQL. For each account an
+`open` finds closed, those errors now go on the entries after that open and
+before the next close, by stock's order (a day's opens before its closes),
+the engine's, `close_tree`'s and the pads' alike. One after a later close names
+that close, and the open's own error reads `Account … is opened again after
+its close on …`, matched across files by both write gates as the engine's
+`is already open` is. `inactivePads` reads an account closed from its first
+close, where a pad between two closes passed. Against stock 3.2.3 on 500
+random ledgers of opens, closes, postings, pads, balances and notes, 179 of
+which open an account again, the lines and kinds of these errors matched on
+107 of the 179 and now on 170, and on 289 of the rest and now on 292; none that
+matched differs, and the rest differ only where a close comes before the
+account's first open. `yarn verify:rustledger` (`scripts/reopened-accounts.ts`)
+pins the MCP QA repro, the pad, the control, a second close, an open on the
+close's own day and a preview that posts to the account, and fails once the
+raw engine reads the account active itself.
+
 A blank posting stock drops because its transaction already balances is no
 use of its account (w31-routine/356, `withoutDroppedBlankPostingErrors` in
 `inactive-account-errors.ts`). Stock fills a blank posting from its currency

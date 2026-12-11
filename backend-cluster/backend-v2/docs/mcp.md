@@ -495,7 +495,9 @@ price sits on the later copy by date and line, so lines written above one
 copy move it. So do a second `commodity` directive for a currency
 (`Duplicate commodity directives for '<currency>'`), a second `open` or
 `close` of an account (`Account <account> is already open (opened on …)`,
-`Account <account> already closed`) and `noduplicates`' `Duplicate
+or `Account <account> is opened again after its close on …` for an open
+after a close, which reads the account active again as stock does,
+w31-routine/454; `Account <account> already closed`) and `noduplicates`' `Duplicate
 transaction: …`, while `Unused Pad entry` sits on the earlier of one day's
 two pads of an account, which lines written above it move the same way. Each
 of those matches on its message in any file too (w31-routine/374). A second currency

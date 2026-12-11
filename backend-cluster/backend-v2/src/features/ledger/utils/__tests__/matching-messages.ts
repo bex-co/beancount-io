@@ -529,6 +529,34 @@ export const MATCHING_MESSAGES: readonly MatchingCase[] = [
     matches: false,
   },
   {
+    rule: "a second open after a close, in another file (w31-routine/454)",
+    before: at(
+      "Account Expenses:Coffee is opened again after its close on 2026-06-30",
+      "main.bean",
+      11,
+    ),
+    after: at(
+      "Account Expenses:Coffee is opened again after its close on 2026-06-30",
+      "accounts.bean",
+      4,
+    ),
+    matches: true,
+  },
+  {
+    rule: "a second open after another close (w31-routine/454)",
+    before: at(
+      "Account Expenses:Coffee is opened again after its close on 2026-06-30",
+      "main.bean",
+      11,
+    ),
+    after: at(
+      "Account Expenses:Coffee is opened again after its close on 2026-10-01",
+      "main.bean",
+      11,
+    ),
+    matches: false,
+  },
+  {
     rule: "a second close, in another file (w31-routine/374)",
     before: at(
       "Account Assets:Qa20261205R8:Dup already closed",

@@ -149,6 +149,7 @@ import { sellGainsErrors } from "./sell-gains";
 import { reconcileLeafOnlyErrors } from "./leafonly";
 import { duplicateEntryErrors, locateDuplicateErrors } from "./noduplicates";
 import { locateRepeatedOpenCloseErrors } from "./repeated-opens-closes";
+import { withReopenedAccounts } from "./reopened-accounts";
 import { midCurrencyToleranceErrors } from "./balance-tolerance-syntax";
 import { duplicateBalanceErrors } from "./duplicate-balances";
 import { fiscalYearEndOptionErrors } from "./fava-options";
@@ -1899,6 +1900,10 @@ async function parseLedgerFilesUncached(
   ];
   // The engine checks only transactions against a close (w21/756).
   errors = [...errors, ...inactivePads(directives, files, entryPoint)];
+  // Stock reads an account opened again after its close as active from that
+  // open; the engine, and the two checks above, as closed for good
+  // (w31-routine/454).
+  errors = withReopenedAccounts(errors, directives, files);
   // Beancount's close_tree drops a close whose account it does not see opened.
   errors = withoutDroppedCloseErrors(errors, files, entryPoint);
   // Read after the close reconcilers above, which match "never opened" text.

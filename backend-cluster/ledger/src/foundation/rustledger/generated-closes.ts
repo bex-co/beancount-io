@@ -234,10 +234,18 @@ export function inactivePads(
       openedOn.set(directive.account, directive.date);
     }
   }
+  // The first close ends the account for stock; a later one is a duplicate,
+  // and a pad between the two still names a closed account. Read from the
+  // last, such a pad passed (w31-routine/454). An account opened again after
+  // its close is read against that open by `withReopenedAccounts`.
   for (const directive of directives) {
     if (directive.type !== "close" || !keeps(directive.account)) continue;
     const opened = openedOn.get(directive.account);
-    if (opened === undefined || opened <= directive.date) {
+    const closed = closedOn.get(directive.account);
+    if (
+      (opened === undefined || opened <= directive.date) &&
+      (closed === undefined || directive.date < closed)
+    ) {
       closedOn.set(directive.account, directive.date);
     }
   }

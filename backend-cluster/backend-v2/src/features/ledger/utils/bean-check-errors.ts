@@ -162,6 +162,9 @@ const MIXED_ACCOUNT =
  *   on the earlier of one day's two pads of an account. Lines written above
  *   the earlier copy moved each to the other copy's file, and a valid write
  *   was refused (w31-routine/374).
+ * - A second open after a close of the account ("Account X is opened again
+ *   after its close on …"), the ledger service's words for the same error as
+ *   a second open of an open account (w31-routine/454).
  */
 const PLACED_ACROSS_FILES = [
   MIXED_ACCOUNT,
@@ -171,6 +174,7 @@ const PLACED_ACROSS_FILES = [
   /^Duplicate balance assertion with different amounts$/,
   /^Duplicate commodity directives for '[^']*'$/,
   /^Account \S+ is already open \(opened on \d{4}-\d{2}-\d{2}\)$/,
+  /^Account \S+ is opened again after its close on \d{4}-\d{2}-\d{2}$/,
   /^Account \S+ already closed$/,
   /^Duplicate transaction: /,
   /^Unused Pad entry$/,

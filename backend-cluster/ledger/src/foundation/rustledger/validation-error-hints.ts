@@ -3,6 +3,7 @@ import type { DatedBalanceError } from "./balance-error-dates";
 import { balanceFailureHint } from "./balance-residual";
 import { indexBlocks } from "./block-index";
 import { unopenedAccountOf } from "./pre-open-uses";
+import { closeInForceOn } from "./reopened-accounts";
 import { sourceDateOf } from "./source-date";
 
 const DATE = String.raw`\d{4}-\d{2}-\d{2}`;
@@ -44,6 +45,7 @@ export function withValidationErrorHints(
   let index: ReturnType<typeof indexBlocks> | undefined;
   let opens: Map<string, string> | undefined;
   let closes: Map<string, string> | undefined;
+  let inForce: ReturnType<typeof closeInForceOn> | undefined;
   function sourceDate(error: DatedBalanceError): string | undefined {
     if (error.file === null || error.line === null) return undefined;
     index ??= indexBlocks(files);
@@ -92,10 +94,14 @@ export function withValidationErrorHints(
           posting?.[1] ?? INACTIVE_REFERENCE.exec(error.message)?.[1];
         if (account === undefined) return undefined;
         const used = posting?.[2] ?? sourceDate(error);
+        if (used === undefined) return undefined;
+        // An account closed, opened again and closed again is closed by its
+        // later close there (w31-routine/454).
         const closed =
           posting?.[3] ??
+          (inForce ??= closeInForceOn(directives))(account, used) ??
           (closes ??= earliestDates(directives, "close")).get(account);
-        if (used === undefined || closed === undefined) return undefined;
+        if (closed === undefined) return undefined;
         return `${account} closed on ${closed}. Use an open account or move the close after ${used}.`;
       }
       default:

@@ -204,6 +204,7 @@ import { verifyPluginOrder } from "./plugin-order";
 import { verifyAutoAccountsFirstUse } from "./auto-accounts-first-use";
 import { verifyAutoAccountsRefused } from "./auto-accounts-refused";
 import { verifyInactiveAccountErrors } from "./inactive-account-errors";
+import { verifyReopenedAccounts } from "./reopened-accounts";
 import { verifyDroppedBlankPostings } from "./dropped-blank-postings";
 import { verifyFiscalYearEndUnreadable } from "./fiscal-year-end-unreadable";
 import { verifyFavaBudgetErrors } from "./fava-budget-errors";
@@ -13275,6 +13276,7 @@ poptag #qa-pushed
   await verifyAutoAccountsFirstUse();
   await verifyAutoAccountsRefused();
   await verifyInactiveAccountErrors();
+  await verifyReopenedAccounts();
   await verifyDroppedBlankPostings();
   await verifyCloseTreeDroppedCloses();
   await verifyCloseTreeDrainsAndNotes();
