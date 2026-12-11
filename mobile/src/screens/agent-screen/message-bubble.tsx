@@ -1,7 +1,6 @@
 import { useMemo } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { isToolUIPart, type UIMessage } from "ai";
-import { useMarkdown } from "react-native-marked";
 
 import { ColorTheme } from "@/types/theme-props";
 import { fontSizes, fontWeights, space } from "@/common/theme";
@@ -10,6 +9,7 @@ import { useTheme } from "@/common/theme";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { LEADING_TEXT_ALIGN } from "@/common/rtl";
 import { stripAgentNotation } from "./agent-notation";
+import { useAssistantMarkdown } from "./assistant-markdown";
 import { messageText } from "./message-text";
 
 const getStyles = (theme: ColorTheme) =>
@@ -115,14 +115,15 @@ const getMarkdownStyles = (theme: ColorTheme) => ({
  * An agent answer, rendered as markdown.
  *
  * Its own component so the hook is mounted only where there is markdown to
- * read: the user's own turn is echoed verbatim, and calling `useMarkdown` for
- * it would parse a string we have already decided not to format.
+ * read: the user's own turn is echoed verbatim, and calling the hook for it
+ * would parse a string we have already decided not to format. Images in the
+ * answer render as links and are never fetched (`assistant-markdown.ts`).
  */
 function AssistantMarkdown({ text }: { text: string }) {
   const theme = useTheme().colorTheme;
   const markdownStyles = useMemo(() => getMarkdownStyles(theme), [theme]);
   const cleaned = useMemo(() => stripAgentNotation(text), [text]);
-  const elements = useMarkdown(cleaned, { styles: markdownStyles });
+  const elements = useAssistantMarkdown(cleaned, markdownStyles);
   return <>{elements}</>;
 }
 
