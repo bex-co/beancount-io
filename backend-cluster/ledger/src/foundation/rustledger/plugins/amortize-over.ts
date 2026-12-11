@@ -165,9 +165,12 @@ function amortizeTransaction(
       : !secondNeg;
 
   const entries: DirectiveJson[] = [];
-  magnitudes.forEach((magnitude, n) => {
+  for (const [n, magnitude] of magnitudes.entries()) {
     const date = addMonths(txn.date, n);
-    if (date > today) return; // drop not-yet-amortized months
+    // Later copies only get later, so the first one after today ends the
+    // series, as in `bea`'s copy. A month past 9999-12-31 is after every
+    // today: it has no ISO date to compare (w31-routine/478).
+    if (date === null || date > today) break;
     const postings: Posting[] = [
       {
         ...first,
@@ -187,7 +190,7 @@ function amortizeTransaction(
     inheritDirectiveSourceId(txn, amortized);
     markGeneratedDirective(amortized);
     entries.push(amortized);
-  });
+  }
   return { entries, errs: [] };
 }
 
@@ -248,13 +251,16 @@ function wholeMonths(value: unknown): BigNumber | null {
  * month's last day (matches `dateutil.relativedelta(months=n)`:
  * `2020-01-31 + 1mo → 2020-02-29`). Hand-rolled UTC math — the repo deliberately
  * avoids a date dependency (see `directive-filter.ts` / `time-clamp.ts`).
+ * Null past 9999-12-31, where Python's `date` ends: a five-digit year would
+ * sort before every four-digit one as text.
  */
-function addMonths(iso: string, n: number): string {
+function addMonths(iso: string, n: number): string | null {
   const [year, month, day] = iso
     .split("-")
     .map((part) => Number.parseInt(part, 10));
   const monthIndex = month - 1 + n;
   const targetYear = year + Math.floor(monthIndex / 12);
+  if (targetYear > 9999) return null;
   const targetMonth = ((monthIndex % 12) + 12) % 12;
   const lastDay = utcDate(targetYear, targetMonth + 1, 0).getUTCDate();
   const jsDate = utcDate(targetYear, targetMonth, Math.min(day, lastDay));

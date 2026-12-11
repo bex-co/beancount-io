@@ -152,16 +152,22 @@ function heldDays(acquired: string, sold: string): number {
   );
 }
 
+/** An ISO date as the number `YYYYMMDD`, which orders as `(year, month, day)` does. */
+function dateKey(iso: string): number {
+  const [year, month, day] = iso.split("-").map(Number);
+  return year * 10_000 + month * 100 + day;
+}
+
 /**
  * "More than one year" by calendar date, not `held > 365`: a year that
  * spans 29 February has 366 days, so a lot held exactly one year passed
- * the day count (w1/249). ISO dates compare as strings, and 29 February
- * plus a year is the nonexistent `YYYY-02-29`, which sorts as 28 February.
+ * the day count (w1/249). Adding 10000 to the key adds a year, as `bea`
+ * compares `(year + 1, month, day)`: 29 February plus a year falls between
+ * 28 February and 1 March, and the anniversary of a lot bought in 9999 is
+ * year 10000, which as ISO text would sort before 9999 (w31-routine/478).
  */
 function heldLong(acquired: string, sold: string): boolean {
-  const year = String(Number(acquired.slice(0, 4)) + 1).padStart(4, "0");
-  const anniversary = `${year}${acquired.slice(4)}`;
-  return sold > anniversary;
+  return dateKey(sold) > dateKey(acquired) + 10_000;
 }
 
 /** A number from the journal, or null when it is not one (an unresolved cost). */

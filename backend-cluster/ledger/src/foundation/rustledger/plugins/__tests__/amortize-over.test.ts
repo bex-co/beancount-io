@@ -127,6 +127,53 @@ describe("amortizeOver", () => {
     expect(directives.map((d) => d.date)).toEqual(["2017-06-01", "2017-07-01"]);
   });
 
+  describe("a series that steps past 9999-12-31 (w31-routine/478)", () => {
+    it("books none of a year-9999 policy before today, though its last months fall in year 10000", () => {
+      const txn = amortizeTxn({
+        date: "9999-06-15",
+        months: "12",
+        first: { account: "Assets:Prepaid", number: "-1200.00" },
+        second: { account: "Expenses:Insurance", number: "1200.00" },
+      });
+      const { directives, errors } = amortizeOver([txn], OPTS, {
+        today: "2026-12-11",
+      });
+      expect(errors).toEqual([]);
+      expect(directives).toEqual([]);
+    });
+
+    it("books only the months up to today, so no copy is dated past 9999", () => {
+      const txn = amortizeTxn({
+        date: "9999-06-15",
+        months: "12",
+        first: { account: "Assets:Prepaid", number: "-1200.00" },
+        second: { account: "Expenses:Insurance", number: "1200.00" },
+      });
+      const { directives } = amortizeOver([txn], OPTS, {
+        today: "9999-08-01",
+      });
+      expect(
+        directives.map((d) =>
+          d.type === "transaction" ? [d.date, d.narration] : null,
+        ),
+      ).toEqual([
+        ["9999-06-15", "Amortize car insurance (1/12)"],
+        ["9999-07-15", "Amortize car insurance (2/12)"],
+      ]);
+    });
+
+    it("stops at 9999-12 even when today is the last day there is", () => {
+      const txn = amortizeTxn({ date: "9999-11-30", months: "3" });
+      const { directives } = amortizeOver([txn], OPTS, {
+        today: "9999-12-31",
+      });
+      expect(directives.map((d) => d.date)).toEqual([
+        "9999-11-30",
+        "9999-12-30",
+      ]);
+    });
+  });
+
   it("follows each posting's sign (positive first posting -> negated second)", () => {
     const txn = amortizeTxn({
       months: "2",

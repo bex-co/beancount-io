@@ -279,6 +279,61 @@ describe("composeGains", () => {
     });
   });
 
+  it("calls a lot bought and sold within year 9999 short, as bea does (w31-routine/478)", () => {
+    // Its anniversary is in year 10000, which as ISO text sorts before 9999.
+    // The rows and totals are `bea report capital-gains` on the same lots.
+    const lot = (acquired: string) => ({
+      number: "100.00",
+      currency: "USD",
+      date: acquired,
+    });
+    const sell = (sold: string, acquired: string, commodity: string) =>
+      txn(sold, [
+        {
+          account: "Assets:Broker",
+          number: "-10",
+          currency: commodity,
+          cost: lot(acquired),
+          price: { number: "110.00", currency: "USD" },
+        },
+      ]);
+    const buyOf = (commodity: string, acquired: string) =>
+      txn(acquired, [
+        {
+          account: "Assets:Broker",
+          number: "10",
+          currency: commodity,
+          cost: lot(acquired),
+        },
+      ]);
+    const result = composeGains({
+      ...base,
+      transactions: [
+        sell("9999-12-30", "9998-12-29", "QAX"),
+        sell("9999-12-30", "9998-12-30", "QAZ"),
+        sell("9999-06-01", "9999-01-02", "QAY"),
+        buyOf("QAY", "9999-01-02"),
+        buyOf("QAZ", "9998-12-30"),
+        buyOf("QAX", "9998-12-29"),
+        sell("2026-06-01", "2026-01-02", "QAC"),
+        buyOf("QAC", "2026-01-02"),
+      ],
+    });
+    expect(
+      result.rows.map((row) => [row.commodity, row.held_days, row.long_held]),
+    ).toEqual([
+      ["QAC", 150, false],
+      ["QAY", 150, false],
+      ["QAZ", 365, false],
+      ["QAX", 366, true],
+    ]);
+    expect(result.totals).toEqual({
+      one_year_or_less: { USD: "300" },
+      more_than_one_year: { USD: "100" },
+      holding_unknown: {},
+    });
+  });
+
   it("orders oldest sale first", () => {
     const first = txn("2024-01-01", [
       { account: "Assets:Broker", number: "-1", cost, price },
