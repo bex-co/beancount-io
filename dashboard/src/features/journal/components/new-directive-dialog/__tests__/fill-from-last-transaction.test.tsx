@@ -163,6 +163,8 @@ function renderForm(lookup: Lookup = "answer") {
                   directive("Assets:Cash"),
                   directive("Expenses:Food:Groceries"),
                   directive("Expenses:Gifts"),
+                  directive("Assets:US:Federal:PreTax401k"),
+                  directive("Expenses:Taxes:City"),
                   directive("Liabilities:OldCard", "2025-12-31"),
                 ],
               });
@@ -404,6 +406,15 @@ describe("New Entry fills from a picked payee's last transaction (w5/1270)", () 
     expect(shown(1)).toEqual(["Assets:Cash", "", "USD"]);
     expect(shown(2)).toEqual(["", "", "USD"]);
     expect(lookups()).toEqual([]);
+  });
+
+  it("completes tax with a Taxes account when tabbing out of a posting", async () => {
+    const { user } = renderForm();
+    await ready();
+    const account = field("combobox", "Posting 1 account");
+    await user.click(account);
+    await user.keyboard("tax{Tab}");
+    expect(account).toHaveValue("Expenses:Taxes:City");
   });
 
   it("fills only on a pick, not on a payee typed out in full", async () => {

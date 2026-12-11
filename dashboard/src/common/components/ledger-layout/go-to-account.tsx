@@ -17,8 +17,10 @@ import {
 } from "@/common/components/ui/popover.tsx";
 import { Button } from "@/common/components/ui/button.tsx";
 import { defaultFilter } from "cmdk";
-import { foldAccountSearch } from "@/common/lib/beancount/account-search";
-import { lowercaseSearchText } from "@/common/lib/lowercase-search-text";
+import {
+  foldAccountSearch,
+  scoreAccountCompletion,
+} from "@/common/lib/beancount/account-search";
 import { useQuery } from "@apollo/client/react";
 import { GetLedgerAccountsDocument } from "@/graphql/definitions.ts";
 import { Link, useHydrated, useParams } from "@tanstack/react-router";
@@ -70,15 +72,15 @@ export function AccountCombobox({ children }: AccountComboboxProps) {
     const query = search.trim();
     const foldedQuery = foldAccountSearch(query);
     if (!foldedQuery) return accounts;
-    const literalQuery = lowercaseSearchText(query.normalize("NFC"));
+    const score = scoreAccountCompletion(query);
     return accounts
-      .map((account) => {
-        const score = defaultFilter(foldAccountSearch(account), foldedQuery);
-        const literalMatch = lowercaseSearchText(
-          account.normalize("NFC"),
-        ).includes(literalQuery);
-        return { account, score: score && literalMatch ? score + 1 : score };
-      })
+      .map((account) => ({
+        account,
+        // Keep cmdk's typo tolerance when the shared scorer finds no match.
+        score:
+          score(account) ||
+          defaultFilter(foldAccountSearch(account), foldedQuery),
+      }))
       .filter(({ score }) => score > 0)
       .sort((a, b) => b.score - a.score)
       .map(({ account }) => account);

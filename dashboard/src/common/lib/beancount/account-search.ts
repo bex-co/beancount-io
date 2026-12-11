@@ -74,7 +74,16 @@ export function foldAccountSearch(text: string): string {
     .normalize("NFC");
 }
 
-/** Rank a name for form completion, keeping literal and contiguous matches first. */
+function startsAccountSegment(name: string, search: string): boolean {
+  return (
+    search !== "" &&
+    (name.startsWith(search) ||
+      name.includes(`:${search}`) ||
+      name.includes(`-${search}`))
+  );
+}
+
+/** Rank literal and contiguous matches first, favoring segment starts within each tier. */
 export function scoreAccountCompletion(
   search: string,
 ): (account: string) => number {
@@ -85,12 +94,16 @@ export function scoreAccountCompletion(
   return (account) => {
     const literalName = lowercaseSearchText(account).normalize("NFC");
     if (literalName === literalSearch) return 5;
-    if (literalName.includes(literalSearch)) return 4;
+    if (literalName.includes(literalSearch)) {
+      return startsAccountSegment(literalName, literalSearch) ? 4.5 : 4;
+    }
     if (!foldedSearch) return 0;
 
     const foldedName = foldAccountSearch(account);
     if (foldedName === foldedSearch) return 3;
-    if (foldedName.includes(foldedSearch)) return 2;
+    if (foldedName.includes(foldedSearch)) {
+      return startsAccountSegment(foldedName, foldedSearch) ? 2.5 : 2;
+    }
 
     // Abbreviations can skip letters. The query's punctuation and spacing
     // still belong to the match, so a colon stays an account separator.

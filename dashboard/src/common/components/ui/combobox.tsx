@@ -66,7 +66,7 @@ interface ComboboxProps extends ComboboxFieldProps {
   ) => ComboboxOption[];
   /** Highlight the first suggestion for a draft and let Tab pick it, too. */
   autoSelect?: boolean;
-  /** Resolve a custom draft on commit. A resolution to the first option highlights it. */
+  /** Resolve a custom draft on commit and highlight the resolved option, if present. */
   resolveDraftValue?: (
     value: string,
     suggestions: readonly ComboboxOption[],
@@ -236,18 +236,22 @@ export function Combobox({
     allowCustom && inputValue !== value && resolveDraftValue
       ? resolveDraftValue(inputValue, filteredOptions)
       : inputValue;
-  const completesDraft =
-    draftValue !== inputValue && draftValue === filteredOptions[0]?.value;
-  const firstSuggestion =
-    listboxOpen &&
-    (completesDraft ||
-      (autoSelect &&
-        search &&
-        !filteredOptions.some((option) => option.value === inputValue)))
+  const completedIndex =
+    draftValue === inputValue
+      ? -1
+      : filteredOptions.findIndex((option) => option.value === draftValue);
+  const automaticIndex =
+    autoSelect &&
+    search &&
+    !filteredOptions.some((option) => option.value === inputValue)
       ? 0
       : -1;
-  const highlightedIndex =
-    listboxOpen && chosenIndex >= 0 ? chosenIndex : firstSuggestion;
+  const suggestedIndex = completedIndex >= 0 ? completedIndex : automaticIndex;
+  const highlightedIndex = listboxOpen
+    ? chosenIndex >= 0
+      ? chosenIndex
+      : suggestedIndex
+    : -1;
   const highlightedOption = filteredOptions[highlightedIndex];
   const customHint =
     !hasOptions && allowCustom && inputValue
@@ -407,7 +411,7 @@ export function Combobox({
         setChosenIndex(Math.max(highlightedIndex - 1, 0));
       }
     } else if (e.key === "Tab" && open) {
-      if ((autoSelect || completesDraft) && highlightedOption) {
+      if ((autoSelect || completedIndex >= 0) && highlightedOption) {
         pickOption(highlightedOption.value);
       } else {
         setOpen(false);

@@ -183,6 +183,30 @@ describe("AccountCombobox", () => {
     );
   });
 
+  it("opens the account whose segment begins with the typed text", async () => {
+    const gains = "Income:US:ETrade:Gains";
+    const insurance = "Expenses:Health:Dental:Insurance";
+    mockUseQuery.mockReturnValue({
+      data: { getLedgerAccounts: [gains, insurance] },
+      loading: false,
+    });
+    const { router } = await render(
+      <SidebarProvider>
+        <AccountCombobox>
+          <button>Go to Account</button>
+        </AccountCombobox>
+      </SidebarProvider>,
+    );
+    await user.click(screen.getByRole("button", { name: "Go to Account" }));
+    await user.type(screen.getByRole("combobox"), "ins");
+    await user.keyboard("{Enter}");
+    await waitFor(() =>
+      expect(decodeURIComponent(router.state.location.pathname)).toBe(
+        `${prefix}/account/${insurance}`,
+      ),
+    );
+  });
+
   it("shows loading instead of empty while the first accounts read is pending", async () => {
     mockUseQuery.mockReturnValue({
       data: undefined,

@@ -1,4 +1,7 @@
-import { foldLedgerAccountFilter } from "@/common/lib/beancount/account-search";
+import {
+  foldLedgerAccountFilter,
+  scoreAccountCompletion,
+} from "@/common/lib/beancount/account-search";
 import { lowercaseSearchText } from "@/common/lib/lowercase-search-text";
 
 /**
@@ -11,7 +14,7 @@ export const getIndentLevel = (item: string): number => {
 
 const REGEX_METACHARACTERS = /[.*+?^${}()|[\]\\]/g;
 
-/** Keep whole names and patterns, and complete a fragment with the first match. */
+/** Keep whole names and patterns, and complete a fragment with the best match. */
 export function resolveAccountFilterDraft(
   draft: string,
   suggestions: readonly { value: string }[],
@@ -24,10 +27,23 @@ export function resolveAccountFilterDraft(
   const run = componentKey(account);
   // Suggestions fold Latin accents too. The ledger requires their actual
   // spelling, so a suggestion alone does not make the draft a whole match.
-  return !account ||
+  if (
+    !account ||
     suggestions.some(({ value }) => componentKey(value).includes(run))
-    ? account
-    : (suggestions[0]?.value ?? account);
+  ) {
+    return account;
+  }
+  const score = scoreAccountCompletion(account);
+  let best = account;
+  let bestScore = 0;
+  for (const { value } of suggestions) {
+    const rank = score(value);
+    if (rank > bestScore) {
+      best = value;
+      bestScore = rank;
+    }
+  }
+  return best;
 }
 
 /** Escape punctuation before a payee name reaches the ledger as a regex. */

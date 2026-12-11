@@ -5,6 +5,7 @@ import { LedgerSearchControls, SearchControlCombobox } from "../index";
 import { getIndentLevel } from "../utils";
 import { foldAccountSearch } from "@/common/lib/beancount/account-search";
 import { LedgerProvider } from "@/common/providers/ledger-provider";
+import { LedgerSearchParamsContext } from "@/common/providers/ledger-search-params-provider";
 import {
   GetLedgerAttributesDocument,
   type GetLedgerQuery,
@@ -86,6 +87,80 @@ it("keeps the ledger's tree order and indentation when filtering account suggest
     expected.filter(([name]) => name.includes(":")),
   );
 });
+
+it.each(["Enter", "Tab", "blur"])(
+  "highlights the best account in tree order and applies it on %s",
+  async (action) => {
+    const ledgerId = "fixture/book";
+    const gains = "Income:US:ETrade:Gains";
+    const insurance = "Expenses:Health:Dental:Insurance";
+    const setSearchParams = vi.fn();
+    const ledger = {
+      fullName: ledgerId,
+      name: "Book",
+      favaOptions: { conversionCurrencies: [] },
+      options: {
+        operatingCurrency: ["USD"],
+        nameIncome: "Income",
+        nameExpenses: "Expenses",
+      },
+    } as GetLedgerQuery["getLedger"];
+    render(
+      <MockedProvider
+        mocks={[
+          {
+            request: {
+              query: GetLedgerAttributesDocument,
+              variables: { ledgerId },
+            },
+            result: {
+              data: {
+                getLedgerAttributes: {
+                  __typename: "LedgerAttributes",
+                  accounts: [gains, insurance],
+                  tags: [],
+                  years: [],
+                  links: [],
+                  payees: [],
+                  currencies: ["USD"],
+                },
+              },
+            },
+          },
+        ]}
+      >
+        <LedgerSearchParamsContext.Provider
+          value={{
+            searchParams: { account: "", filter: "", time: "" },
+            setSearchParams,
+          }}
+        >
+          <LedgerProvider
+            ledgerData={ledger}
+            ledgerOwner="fixture"
+            ledgerName="book"
+          >
+            <LedgerSearchControls ledgerId={ledgerId} fields={["account"]} />
+          </LedgerProvider>
+        </LedgerSearchParamsContext.Provider>
+      </MockedProvider>,
+    );
+    const input = await screen.findByPlaceholderText("Account");
+    fireEvent.change(input, { target: { value: "ins" } });
+    const options = await screen.findAllByRole("option");
+    expect(options.map((option) => option.textContent)).toEqual([
+      gains,
+      insurance,
+    ]);
+    expect.soft(input).toHaveAttribute("aria-activedescendant", options[1].id);
+
+    if (action === "blur") fireEvent.blur(input);
+    else fireEvent.keyDown(input, { key: action });
+    expect(setSearchParams).toHaveBeenCalledExactlyOnceWith({
+      account: insurance,
+    });
+  },
+);
 
 describe("SearchControlCombobox", () => {
   const mockOnChange = vi.fn();

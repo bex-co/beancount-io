@@ -37,12 +37,12 @@ describe("account search matching", () => {
           foldAccountSearch(name).includes(foldAccountSearch(query)),
         ),
       ).toEqual([account]);
-      expect(scoreAccountCompletion(query)(account)).toBe(4);
+      expect(scoreAccountCompletion(query)(account)).toBe(4.5);
     },
   );
 
   it("matches an uppercase sigma at the end of a partial query", () => {
-    expect(scoreAccountCompletion("ΑΣ")("Expenses:Ασφάλεια")).toBe(4);
+    expect(scoreAccountCompletion("ΑΣ")("Expenses:Ασφάλεια")).toBe(4.5);
     expect(scoreAccountCompletion("ΦΟΡΟΣ")("Expenses:Φόρος")).toBe(0);
   });
 });
@@ -84,6 +84,20 @@ describe("account form completion", () => {
       cafeScore("Expenses:Cafe"),
     );
   });
+
+  it.each([
+    ["tax", "Expenses:Taxes:City", "Income:US:Federal:PreTax401k"],
+    ["ins", "Expenses:Health:Dental:Insurance", "Income:US:ETrade:Gains"],
+    ["tax", "Income:PreTax:Post-Tax", "Income:PreTax"],
+    ["eparg", "Assets:Épargne", "Assets:MonÉpargne"],
+  ])(
+    "ranks %s at a segment start ahead of a mid-word match",
+    (query, prefix, middle) => {
+      const score = scoreAccountCompletion(query);
+      expect(score(prefix)).toBeGreaterThan(score(middle));
+      expect(score(middle)).toBeGreaterThan(0);
+    },
+  );
 
   const cash = "Assets:Cash";
   const bankChecking = "Assets:Bank:Checking";
