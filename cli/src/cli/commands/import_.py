@@ -256,11 +256,32 @@ def _unread_header_hint(
     # still be visible enough to type back or report (w5/716).
     shown = ", ".join(shown_header(header) for header in headers) if headers else ""
     columns = f" Its columns are: {shown}." if headers and len(headers) > 1 else ""
-    return (
-        f"For a CSV export whose header row bea could not read, map the columns directly.{columns} "
-        "Name them with --csv date=COLUMN,amount=COLUMN,narration=COLUMN "
-        f"--account {shlex.quote(account) if account else 'ACCOUNT'}."
-    )
+    lead = f"For a CSV export whose header row bea could not read, map the columns directly.{columns}"
+    return f"{lead} {_name_them(headers, account)}"
+
+
+def _name_them(headers: list[str] | None, account: str | None) -> str:
+    """The `--csv` line a header refusal ends with, keyed the way the header holds its money.
+
+    Every refusal used to offer `amount=COLUMN`, so a Lloyds export's
+    `Debit Amount` filled it in and every purchase booked as money in (w1/572).
+    """
+    from cli.csv_mapper import names_amount, split_money_columns
+
+    target = f"--account {shlex.quote(account) if account else 'ACCOUNT'}"
+    pair = split_money_columns(headers)
+    if pair is not None:
+        return (
+            "Money out and in are separate columns, so name them with "
+            f"--csv {_shell_spec(f'date=COLUMN,{pair},narration=COLUMN')} {target}."
+        )
+    line = f"Name them with --csv date=COLUMN,amount=COLUMN,narration=COLUMN {target}."
+    if not names_amount(headers):
+        line += (
+            " When money out and in are separate columns, map them with debit=COLUMN,credit=COLUMN in place of "
+            "amount=COLUMN."
+        )
+    return line
 
 
 def _no_header_advice(transaction: FirstTransaction, account: str | None, *, name: str) -> str:
@@ -621,9 +642,7 @@ def _inferred_mapping(
         # pasted (w5/612), as w5/470 found for the no-importer refusal.
         raise UsageError(
             f"Cannot read a column mapping from the header row of {source.name}. "
-            f"Its columns are: {columns}{clause}. "
-            "Name them with --csv date=COLUMN,amount=COLUMN,narration=COLUMN "
-            f"--account {shlex.quote(account) if account else 'ACCOUNT'}.",
+            f"Its columns are: {columns}{clause}. " + _name_them(headers, account),
             details=notes,
         )
     return inferred.spec

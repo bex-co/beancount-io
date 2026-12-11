@@ -471,11 +471,13 @@ _HEADER_SYNONYMS: dict[str, tuple[str, ...]] = {
         "booking date",
     ),
     "amount": ("amount", "transaction amount"),
-    "debit": ("debit", "withdrawal", "withdrawals", "money out", "paid out"),
-    "credit": ("credit", "deposit", "deposits", "money in", "paid in"),
+    # Lloyds heads its money out and in `Debit Amount` and `Credit Amount` (w1/572).
+    "debit": ("debit", "withdrawal", "withdrawals", "money out", "paid out", "debit amount"),
+    "credit": ("credit", "deposit", "deposits", "money in", "paid in", "credit amount"),
     # N26 heads its payee `Partner Name` (`Payee` before 2023) and its free
     # text `Payment Reference`, with no `Description` column (w1/562).
-    "payee": ("payee", "merchant", "merchant name", "name", "counterparty", "partner name"),
+    # Starling writes `Counter Party` as two words (w1/572).
+    "payee": ("payee", "merchant", "merchant name", "name", "counterparty", "partner name", "counter party"),
     "narration": (
         "description",
         "memo",
@@ -586,6 +588,48 @@ def _claimed_synonym(role: str, header: str) -> str | None:
 def _spec_column(column: str) -> str:
     """A header as a `--csv` value: double-quoted when it holds a comma (w5/428) or a quote (doubled, w5/967)."""
     return '"' + column.replace('"', '""') + '"' if "," in column or '"' in column else column
+
+
+#: Words a header names one side of a split money column by, wider than the
+#: synonyms (`Debit Amt`, `Withdrawal Amount`). They only shape advice, never
+#: a mapping. The engine reads the same words
+#: (`bea_engine.csv_mapper._MONEY_SIDE_WORDS`); a test keeps the two equal.
+MONEY_SIDE_WORDS = {
+    "debit": ("debit", "debits", "withdrawal", "withdrawals", "money out", "paid out"),
+    "credit": ("credit", "credits", "deposit", "deposits", "money in", "paid in"),
+}
+
+
+def _money_side(header: str) -> str | None:
+    """`debit` or `credit` when a header names that side of a split money column, as a whole word.
+
+    `Debit/Credit` names both and says a row's direction, so it is neither.
+    """
+    words = f" {' '.join(re.findall(r'[^\W_]+', header.casefold()))} "
+    sides = [side for side, names in MONEY_SIDE_WORDS.items() if any(f" {name} " in words for name in names)]
+    return sides[0] if len(sides) == 1 else None
+
+
+def names_amount(headers: Sequence[str] | None) -> bool:
+    """Whether a column claims the single `amount` role (alone or tied)."""
+    return any(_claimed_synonym("amount", header) is not None for header in headers or ())
+
+
+def split_money_columns(headers: Sequence[str] | None) -> str | None:
+    """`debit=…,credit=…` for a header that splits money out from money in, for a refusal to name.
+
+    Only when no column claims the amount and exactly one column names each
+    side (`_money_side`). Refusals offered `amount=COLUMN` alone, and a
+    Lloyds export's `Debit Amount` filled it in: every purchase booked as
+    money in (w1/572).
+    """
+    if not headers or names_amount(headers):
+        return None
+    debits = [header for header in headers if _money_side(header) == "debit"]
+    credits = [header for header in headers if _money_side(header) == "credit"]
+    if len(debits) == 1 and len(credits) == 1:
+        return f"debit={_spec_column(debits[0])},credit={_spec_column(credits[0])}"
+    return None
 
 
 def infer_mapping(headers: list[str] | None, direction_columns: Collection[str] = ()) -> InferredMapping | None:

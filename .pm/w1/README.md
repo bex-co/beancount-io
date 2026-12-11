@@ -84,7 +84,6 @@ m46–m48 were materialized on 2026-11-14 from `/pm-brainstorm for w1` items 1, 
 
 ## Inbox
 
-- [572](./572.md) — `bea import --csv auto` refuses a Lloyds export (`Debit Amount`/`Credit Amount`) and a Starling one (`Counter Party`), and its refusal's `amount=COLUMN` template, filled in as `amount=Debit Amount`, books every purchase as money in with exit 0 (A1/A2; routine cli-qa, 2026-12-10)
 - [573](./573.md) — A `--csv` mapping with one mistake plus `encoding=cp1252` on a cp1252 export is refused as "not valid UTF-8 … pass --csv encoding=cp1252": the typed key is dropped and the mistake never named (A1/A2; routine cli-qa, 2026-12-10; gap in w5/332)
 - [241](./blocked/241.md) — Port the CLI off typer's private click so typer 0.29+ can install (A2; follow-up to the 239 stopgap) — **blocked:** its 2026-11-14 promotion (w3-routine/m67) was dropped the same day; owner re-funds the port or drops the note
 

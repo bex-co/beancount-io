@@ -293,7 +293,11 @@ cell naming it queues the row for review.
 
 With no `--csv`, no remembered mapping, and no Python importer configured, bea
 reads the mapping off the header row. `--csv auto` asks for the same reading
-outright and fails naming the file's actual columns when it cannot. A role is
+outright and fails naming the file's actual columns when it cannot, with a
+`--csv` line to fill in: `amount=COLUMN`, or the `debit=`/`credit=` pair when
+one column names money out and another money in (`Debit Amt`, `Credit Amt`). A
+row whose `amount=` cell is empty while such a column holds its figure is
+refused naming the pair too. A role is
 only filled when exactly one column claims it, so an export carrying both
 `Description` and `Memo` reports the ambiguity — naming the role, the tied
 columns, and a `--csv` line that resolves it — and leaves that
@@ -302,7 +306,14 @@ means: `Description` before `Memo` or `Details`, `Transaction Date` (or a
 card export's `Trans. Date`, `Trans Date`, `Txn Date`) before `Post Date`.
 `Description`-style headers map to `narration`; `Payee` and
 `Merchant` map to `payee`. N26, which has no `Description` column, maps its
-`Payment Reference` to `narration` and its `Partner Name` to `payee`. An amount, debit or credit header may carry its
+`Payment Reference` to `narration` and its `Partner Name` to `payee`. Lloyds's
+`Debit Amount` and `Credit Amount` map as the `debit=`/`credit=` pair.
+Starling's `Counter Party` maps to `payee`, and its export has no description
+column, so each row takes the payee alone. To keep the payment's reference as
+the narration, pass
+`--csv 'date=Date,amount=Amount (GBP),payee=Counter Party,narration=Reference'`.
+`Reference` is no synonym, since other exports (American Express) use it for a
+bank reference beside `Description`. An amount, debit or credit header may carry its
 currency code or a symbol that names one in parentheses, so Apple Card's
 `Amount (USD)`, N26's `Amount (EUR)` and `Amount (€)` map as the amount, and
 the currency is then checked against each row's commodity (see the currency

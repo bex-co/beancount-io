@@ -449,7 +449,25 @@ def _unparseable_amount(where: str, column: str, value: str) -> UsageError:
     return UsageError(f"{where}: cannot parse amount {value!r} in column {column!r}. {_ACCEPTED_AMOUNTS}")
 
 
-def _empty_amount(where: str, column: str, summary: str) -> UsageError:
+#: Words a header names one side of a split money column by, as the
+#: frontend's `cli.csv_mapper.MONEY_SIDE_WORDS`; a test keeps the two equal.
+_MONEY_SIDE_WORDS = {
+    "debit": ("debit", "debits", "withdrawal", "withdrawals", "money out", "paid out"),
+    "credit": ("credit", "credits", "deposit", "deposits", "money in", "paid in"),
+}
+
+
+def _money_side(header: str) -> str | None:
+    """`debit` or `credit` when a header names that side of a split money column, as a whole word.
+
+    `Debit/Credit` names both and says a row's direction, so it is neither.
+    """
+    words = f" {' '.join(re.findall(r'[^\W_]+', header.casefold()))} "
+    sides = [side for side, names in _MONEY_SIDE_WORDS.items() if any(f" {name} " in words for name in names)]
+    return sides[0] if len(sides) == 1 else None
+
+
+def _empty_amount(where: str, column: str, row: dict[str, str], columns: dict[str, str]) -> UsageError:
     """Refuse a row whose single amount cell is empty, with the two ways past it.
 
     An empty cell holds no number to misspell, so the spellings list only sent
@@ -457,11 +475,32 @@ def _empty_amount(where: str, column: str, summary: str) -> UsageError:
     row carries its figure in the running-balance column (w1/543). The row is
     still refused rather than left out, because an `amount=` pointed at the
     wrong column would otherwise drop real transactions without a word.
+
+    A row whose figure sits under a column named for money out or in has a
+    split pair, not a second amount: `amount=Debit Amount` on a Lloyds
+    export booked every purchase as money in until a salary row stopped it,
+    so the refusal names the `debit=`/`credit=` pair instead (w1/572).
     """
+    summary = _row_summary(row, columns)
+    filled = [
+        header for header, cell in row.items() if header != column and cell.strip() and _money_side(header) is not None
+    ]
+    if not filled:
+        return UsageError(
+            f"{where}: column {column!r} is empty ({summary}), so there is nothing to book. If this line is not a "
+            "transaction, such as a statement's beginning-balance line, delete it from the file and import again; "
+            "if the row's amount is in another column, map that column with amount= in --csv. Nothing was written."
+        )
+    debits = [header for header in row if _money_side(header) == "debit"]
+    credits = [header for header in row if _money_side(header) == "credit"]
+    remedy = (
+        f"map {debits[0]!r} with debit= and {credits[0]!r} with credit= in --csv, in place of amount="
+        if len(debits) == 1 and len(credits) == 1
+        else "map them with debit= and credit= in --csv, in place of amount="
+    )
     return UsageError(
-        f"{where}: column {column!r} is empty ({summary}), so there is nothing to book. If this line is not a "
-        "transaction, such as a statement's beginning-balance line, delete it from the file and import again; "
-        "if the row's amount is in another column, map that column with amount= in --csv. Nothing was written."
+        f"{where}: column {column!r} is empty ({summary}), but {filled[0]!r} holds {row[filled[0]].strip()!r}. "
+        f"Money out and in are separate columns in this file, so {remedy}. Nothing was written."
     )
 
 
@@ -2010,7 +2049,7 @@ class CsvImporter:
                     amount_column = columns["amount"]
                     amount_cell = self._cell(row, where, "amount")
                     if not amount_cell:
-                        raise _empty_amount(where, amount_column, _row_summary(row, columns))
+                        raise _empty_amount(where, amount_column, row, columns)
                     number = self._parse_decimal(where, amount_column, amount_cell)
                     if "direction" in columns:
                         direction_column = columns["direction"]
