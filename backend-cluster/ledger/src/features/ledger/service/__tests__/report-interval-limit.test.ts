@@ -4,6 +4,7 @@ import {
   MAX_REPORT_INTERVALS,
   parseLedgerFiles,
 } from "@/foundation/rustledger";
+import { grown } from "@/foundation/rustledger/__tests__/growth";
 import { BadUserInputError } from "@/shared/errors";
 import { LedgerDataService } from "../ledger-data-service";
 import { LedgerFinanceService } from "../ledger-finance-service";
@@ -180,25 +181,33 @@ describe("the report interval limit (w31-routine/392)", () => {
     },
   );
 
+  // At HEAD before the fix, the overview took 0.9 s and 28.9 MB over the
+  // note's span. Each refusal is timed against one just past the limit, in the
+  // growth-ratio style of `interval-limit-scale`: the note's span is 798 times
+  // as long by day and 114 times by week, so a refusal that walked the span,
+  // or built its rows first, would grow with it and fail here.
   it.each(READS)(
     "the %s refuses the note's spans by day and by week, before building a row",
     async (_, read) => {
-      for (const [interval, count] of [
-        ["day", "2,921,941"],
-        ["week", "417,421"],
+      for (const [interval, justPast, count] of [
+        ["day", "2000-01-01 - 2010-01-08", "2,921,941"],
+        ["week", "2000-01-01 - 2070-03-01", "417,421"],
       ]) {
-        const started = performance.now();
-        const refused = read({
-          ...params,
-          interval,
-          time: "1000-01-01 - 9000-01-01",
-        });
-        await expect(refused).rejects.toThrow(BadUserInputError);
-        await expect(refused).rejects.toThrow(
+        const refusal = (time: string) =>
+          read({ ...params, interval, time }).then(
+            () => undefined,
+            (error: unknown) => error,
+          );
+        expect(await refusal(justPast)).toBeInstanceOf(BadUserInputError);
+        const { value, ms, limit } = await grown(
+          () => refusal(justPast),
+          () => refusal("1000-01-01 - 9000-01-01"),
+        );
+        expect(ms).toBeLessThan(limit);
+        expect(value).toBeInstanceOf(BadUserInputError);
+        expect((value as Error).message).toContain(
           `Too many intervals: "${interval}" splits 1000-01-01 through 9000-01-01 into ${count} intervals`,
         );
-        // At HEAD before the fix, the overview took 0.9 s and 28.9 MB here.
-        expect(performance.now() - started).toBeLessThan(1000);
       }
     },
   );

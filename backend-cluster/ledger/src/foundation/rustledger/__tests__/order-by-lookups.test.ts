@@ -45,23 +45,24 @@ import {
   WILDCARD_WIDTH,
 } from "../order-by-lookups";
 import { withStockOrderKeys } from "../stock-group-keys";
+import { scaled } from "./growth";
 
 /** The 262,144 bytes backend-v2 lets a query hold (`MAX_BQL_QUERY_BYTES`). */
 const CAP = 262_144;
-const BUDGET_MS = 1000;
 
 /** `SELECT <items> ORDER BY <keys>`, each list `item`/`key` repeated. */
 const listed = (items: number, keys: number, item = "x", key = "y") =>
   `SELECT ${Array.from({ length: items }, () => item).join(", ")} ORDER BY ${Array.from({ length: keys }, () => key).join(", ")}`;
 
-/** Half the cap of items, half of keys: the shape w31-routine/382 found. */
-const atCap = (item: string, key: string) =>
+/** Half of `size` in items, half in keys: the shape w31-routine/382 found. */
+const halves = (item: string, key: string) => (size: number) =>
   listed(
-    Math.floor(CAP / 2 / (item.length + 2)),
-    Math.floor(CAP / 2 / (key.length + 2)),
+    Math.floor(size / 2 / (item.length + 2)),
+    Math.floor(size / 2 / (key.length + 2)),
     item,
     key,
   );
+const atCap = (item: string, key: string) => halves(item, key)(CAP);
 
 describe("orderByLookups", () => {
   it("counts a SELECT's ORDER BY keys and the characters of its lists", () => {
@@ -134,18 +135,23 @@ describe("orderByLookups", () => {
     });
   });
 
-  it("reads a query at the size cap in time that grows with its length", () => {
-    for (const query of [
-      atCap("x", "y"),
-      atCap("Ä", "Ö"),
-      atCap("*", "length(y)"),
-      `SELECT * FROM (${atCap("x", "y")})`,
-    ]) {
-      const started = performance.now();
-      orderByLookups(query);
-      expect(performance.now() - started).toBeLessThan(BUDGET_MS);
-    }
-  });
+  it.each<[string, (size: number) => string]>([
+    ["x, … ORDER BY y, …", halves("x", "y")],
+    ["Ä, … ORDER BY Ö, …", halves("Ä", "Ö")],
+    ["*, … ORDER BY length(y), …", halves("*", "length(y)")],
+    [
+      "* over a subquery of x, … ORDER BY y, …",
+      (size) => `SELECT * FROM (${halves("x", "y")(size)})`,
+    ],
+  ])(
+    "reads %s at the size cap in time that grows with its length",
+    async (_, sized) => {
+      const { ms, limit } = await scaled(CAP, (size) =>
+        orderByLookups(sized(size)),
+      );
+      expect(ms).toBeLessThan(limit);
+    },
+  );
 });
 
 describe("orderByLookupRefusal", () => {
@@ -185,20 +191,29 @@ describe("orderByLookupRefusal", () => {
 
   // w31-routine/382: rustledger 0.24.0 took 13.2 s on the first at the cap, and
   // minutes on the others, answering no error.
-  it("refuses a long SELECT list ordered by a long list at the size cap, in time", () => {
-    for (const query of [
-      atCap("x", "y"),
-      atCap("X", "Y"),
-      atCap("Ä", "Ö"),
-      atCap("number", "units(position)"),
-      `SELECT x ORDER BY ${"y, ".repeat((CAP - 20) / 3)}y`,
-    ]) {
-      const started = performance.now();
-      const refusal = bqlComplexityRefusal(query);
-      expect(performance.now() - started).toBeLessThan(BUDGET_MS);
-      expect(refusal).toMatch(/^Query refused: ORDER BY looks up each of its/);
-    }
-  });
+  it.each<[string, (size: number) => string]>([
+    ["x, … ORDER BY y, …", halves("x", "y")],
+    ["X, … ORDER BY Y, …", halves("X", "Y")],
+    ["Ä, … ORDER BY Ö, …", halves("Ä", "Ö")],
+    [
+      "number, … ORDER BY units(position), …",
+      halves("number", "units(position)"),
+    ],
+    [
+      "x ORDER BY y, …",
+      (size) =>
+        `SELECT x ORDER BY ${"y, ".repeat(Math.floor((size - 20) / 3))}y`,
+    ],
+  ])(
+    "refuses %s at the size cap, in time that grows with its length",
+    async (_, sized) => {
+      const { value, ms, limit } = await scaled(CAP, (size) =>
+        bqlComplexityRefusal(sized(size)),
+      );
+      expect(ms).toBeLessThan(limit);
+      expect(value).toMatch(/^Query refused: ORDER BY looks up each of its/);
+    },
+  );
 });
 
 describe("the query path", () => {
