@@ -18,6 +18,7 @@ import {
   FILE_EXISTS_HINT,
   FILE_SHA_CONFLICT_HINT,
   fileExistsConflict,
+  TOKEN_RULE_HINT,
 } from "../error-to-domain";
 import { unwrapFavaResponse } from "../unwrap-response";
 import type { ErrorResponse, HttpResponse } from "../Api";
@@ -422,6 +423,64 @@ describe("unwrapFavaResponse", () => {
     );
     expect(tokens).toContain(
       "`${field} dates its entry ${written}; an entry edit takes YYYY-MM-DD: write ${written} as ${dashed}`",
+    );
+  });
+
+  // w31-routine/452: the ledger states the rule a refused tag, link or flag
+  // breaks after a colon. The schemas carry none, so the hint points at the
+  // message, not at `tools/list`, and a refusal with no rule keeps the
+  // category fallback.
+  it.each([
+    'entry 0: tags[0] "#trip" is not a valid tag: drop the leading `#`, which the entry writes itself; a tag is one or more of A–Z, a–z, 0–9, `-`, `_`, `/` and `.`',
+    'entry 2: links[0] "inv 1" is not a valid link: a link is one or more of A–Z, a–z, 0–9, `-`, `_`, `/` and `.`, written without its `^`',
+    'entry 0: flag "pending" is not a valid transaction flag: a transaction flag is `txn` (read as `*`) or one character: `*` (cleared), `!` (pending), `&`, `#`, `?`, `%` or a capital letter A–Z',
+    'entry 1: postings[0].flag "!!" is not a valid flag: a posting flag is one character: `*` (cleared), `!` (pending), `&`, `#`, `?`, `%` or a capital letter A–Z',
+    'entry 0: meta.filename "filename" is not a valid metadata key: it is reserved by the parser, which sets it to where the entry is written; use another key',
+  ])(
+    "points a token refusal that states its rule at that rule: %s (w31-routine/452)",
+    async (error) => {
+      const caught = await unwrapFavaResponse(
+        Promise.reject(
+          new FavaApiError("bad input", 400, { success: false, error }),
+        ),
+        "add entries",
+      ).catch((e: unknown) => e);
+      expect(caught).toBeInstanceOf(BadUserInputError);
+      expect(caught).toMatchObject({
+        message: error,
+        metadata: { hint: TOKEN_RULE_HINT },
+      });
+      expect(TOKEN_RULE_HINT).not.toContain("tools/list");
+    },
+  );
+
+  it.each([
+    'entry 0: postings[0].units.currency "usd" is not a valid currency',
+    'entry 0: account "assets:Cash" is not a valid account',
+  ])(
+    "leaves a token refusal with no rule on the fallback: %s",
+    async (error) => {
+      const caught = await unwrapFavaResponse(
+        Promise.reject(
+          new FavaApiError("bad input", 400, { success: false, error }),
+        ),
+        "add entries",
+      ).catch((e: unknown) => e);
+      expect(caught).toBeInstanceOf(BadUserInputError);
+      expect((caught as BadUserInputError).metadata?.hint).toBeUndefined();
+    },
+  );
+
+  it("pins the ledger service's token-refusal wording it maps (w31-routine/452)", () => {
+    const tokens = readFileSync(
+      path.resolve(
+        __dirname,
+        "../../../../../ledger/src/features/ledger/utils/entry-tokens.ts",
+      ),
+      "utf8",
+    );
+    expect(tokens).toContain(
+      "`entry ${idx}: ${field} ${JSON.stringify(value)} is not a valid ${kind}${refusalReason(kind, value)}`",
     );
   });
 

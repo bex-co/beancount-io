@@ -83,9 +83,29 @@ const STOCK_ACCOUNT_WHY = {
     ": stock Beancount reports it as an invalid account name, since the part after the root must start with an uppercase letter or a digit 0–9; a later part may also start with a caseless letter, as in Expenses:Food:食物",
 } as const;
 
+/**
+ * The rules `TOKEN_RULES` holds for tags, links and flags, in words, as stock
+ * Beancount 3.2.3's lexer reads them (w21/652, w21/653). The schemas carry no
+ * pattern for these fields, to spare the MCP listing's bytes (w23-routine/033),
+ * so the refusal is the one place a caller learns the rule (w31-routine/452).
+ */
+const TAG_RULE = "one or more of A–Z, a–z, 0–9, `-`, `_`, `/` and `.`";
+const FLAG_RULE =
+  "one character: `*` (cleared), `!` (pending), `&`, `#`, `?`, `%` or a capital letter A–Z";
+const SIGIL = { tag: "#", link: "^" } as const;
+
 /** What a refusal of `value` as a `kind` adds to say why, if anything. */
 function refusalReason(kind: TokenKind, value: unknown): string {
   if (typeof value !== "string") return "";
+  if (kind === "tag" || kind === "link") {
+    const sigil = SIGIL[kind];
+    return value.startsWith(sigil)
+      ? `: drop the leading \`${sigil}\`, which the entry writes itself; a ${kind} is ${TAG_RULE}`
+      : `: a ${kind} is ${TAG_RULE}, written without its \`${sigil}\``;
+  }
+  if (kind === "flag") return `: a posting flag is ${FLAG_RULE}`;
+  if (kind === "transaction flag")
+    return `: a transaction flag is \`txn\` (read as \`*\`) or ${FLAG_RULE}`;
   if (kind === "metadata key") {
     if (value === "filename" || value === "lineno")
       return ": it is reserved by the parser, which sets it to where the entry is written; use another key";

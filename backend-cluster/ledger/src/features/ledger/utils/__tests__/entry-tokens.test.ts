@@ -310,6 +310,92 @@ describe("assertEntryTokens", () => {
     );
   });
 
+  // w31-routine/452: the schemas carry no pattern for tags, links or flags
+  // (w23-routine/033), so each refusal states the rule after a colon, as the
+  // account and metadata-key refusals do, and names the sigil when that is
+  // the mistake. The rules are stock Beancount 3.2.3's lexer's.
+  const TAG_RULE = "one or more of A–Z, a–z, 0–9, `-`, `_`, `/` and `.`";
+  const FLAG_RULE =
+    "one character: `*` (cleared), `!` (pending), `&`, `#`, `?`, `%` or a capital letter A–Z";
+  it.each<[Record<string, unknown>, string, string]>([
+    [
+      { tags: ["#trip"] },
+      "tags[0]",
+      `"#trip" is not a valid tag: drop the leading \`#\`, which the entry writes itself; a tag is ${TAG_RULE}`,
+    ],
+    ...["business trip", "café", "旅行", "a#b"].map(
+      (tag): [Record<string, unknown>, string, string] => [
+        { tags: [tag] },
+        "tags[0]",
+        `${JSON.stringify(tag)} is not a valid tag: a tag is ${TAG_RULE}, written without its \`#\``,
+      ],
+    ),
+    [
+      { links: ["inv-1", "^inv-1"] },
+      "links[1]",
+      `"^inv-1" is not a valid link: drop the leading \`^\`, which the entry writes itself; a link is ${TAG_RULE}`,
+    ],
+    [
+      { links: ["inv 1"] },
+      "links[0]",
+      `"inv 1" is not a valid link: a link is ${TAG_RULE}, written without its \`^\``,
+    ],
+    ...["pending", "cleared", "x", "!!", ""].map(
+      (flag): [Record<string, unknown>, string, string] => [
+        { flag },
+        "flag",
+        `${JSON.stringify(flag)} is not a valid transaction flag: a transaction flag is \`txn\` (read as \`*\`) or ${FLAG_RULE}`,
+      ],
+    ),
+    ...["!!", "txn", "x"].map(
+      (flag): [Record<string, unknown>, string, string] => [
+        {
+          postings: [{ account: "Assets:Cash", flag }, { account: "Equity:X" }],
+        },
+        "postings[0].flag",
+        `${JSON.stringify(flag)} is not a valid flag: a posting flag is ${FLAG_RULE}`,
+      ],
+    ),
+  ])("states the rule a refused %j breaks", (item, field, refusal) => {
+    expect(() => assertEntryTokens([txn({ flag: "*", ...item })])).toThrow(
+      new BadUserInputError(`entry 0: ${field} ${refusal}`, field),
+    );
+  });
+
+  it("names the rule on a document's tags and links too", () => {
+    expect(() =>
+      assertEntryTokens([
+        {
+          type: "document",
+          item: { account: "Assets:Cash", filename: "a.pdf", tags: ["#q1"] },
+        },
+      ]),
+    ).toThrow(
+      'entry 0: tags[0] "#q1" is not a valid tag: drop the leading `#`',
+    );
+  });
+
+  // Every character and flag the rules name is one the writer takes.
+  it.each(["A", "z", "0", "-", "_", "/", ".", "a-b_c/d.e"])(
+    "accepts tag and link %p, as the rule names it",
+    (tag) => {
+      expect(() =>
+        assertEntryTokens([txn({ tags: [tag], links: [tag] })]),
+      ).not.toThrow();
+    },
+  );
+
+  it.each(["*", "!", "&", "#", "?", "%", "A", "Z"])(
+    "accepts transaction and posting flag %p, as the rule names it",
+    (flag) => {
+      expect(() =>
+        assertEntryTokens([
+          txn({ flag, postings: [{ account: "Assets:Cash", flag }] }),
+        ]),
+      ).not.toThrow();
+    },
+  );
+
   // w21/650 refused `%`, which rustledger read as a comment; the parse now
   // hands the engine a stand-in and reads `%` back (w31-routine/192).
   it("accepts a % posting or transaction flag, as Beancount does", () => {

@@ -25,6 +25,7 @@ import type { AppConfig } from "@/config/config";
 import type { AppLayers } from "@/foundation/composition";
 import type { McpRequestContext } from "@/features/ai-agent/api/mcp-context";
 import { FavaApiError } from "@/foundation/fava/api-client";
+import { TOKEN_RULE_HINT } from "@/foundation/fava/error-to-domain";
 import { MAX_BULK_ENTRIES } from "@/features/ledger/utils/bulk-entries-cap";
 import { fakeRedisIdempotencyState } from "@/foundation/redis/__tests__/fake-redis-idempotency";
 
@@ -1063,6 +1064,73 @@ describe.each(["rest", "gql", "mcp"])(
         await f.close();
       }
     });
+  },
+);
+
+// w31-routine/452: the ledger states the rule a refused tag, link or flag
+// breaks after a colon, since no schema carries one (w23-routine/033). Every
+// surface relays it with a hint that points at that rule: MCP's fallback sent
+// the caller to `tools/list`, whose schema holds none, and REST and GraphQL
+// carried no hint at all.
+describe.each(["rest", "gql", "mcp"])(
+  "a tag the ledger refuses with its rule via %s",
+  (surface) => {
+    const refusal =
+      'entry 0: tags[0] "#trip" is not a valid tag: drop the leading `#`, which the entry writes itself; a tag is one or more of A–Z, a–z, 0–9, `-`, `_`, `/` and `.`';
+    const tagged: LedgerEntryInput[] = [
+      {
+        type: "transaction",
+        entry: {
+          date,
+          flag: "*",
+          narration: "Lunch",
+          tags: ["#trip"],
+          postings: [
+            { account: "Assets:Cash", units: amount },
+            { account: "Expenses:Food" },
+          ],
+        },
+      },
+    ];
+
+    it.each([{}, { dryRun: true, dry_run: true }])(
+      "refuses it as bad input with the rule and a hint to it (%j)",
+      async (opts) => {
+        const f = await fixture();
+        f.state.tokenRefusal = refusal;
+        try {
+          const outcome = await f.call(surface, tagged, opts);
+          expect(outcome.success).toBe(false);
+          expect(f.committed).toEqual([]);
+          if (surface === "gql") {
+            const gqlError = outcome.errors![0];
+            expect(formatError(gqlError.toJSON(), gqlError)).toMatchObject({
+              message: refusal,
+              extensions: { code: "BAD_USER_INPUT", hint: TOKEN_RULE_HINT },
+            });
+          } else {
+            const { error } = (
+              surface === "rest" ? outcome.result : outcome.full
+            ) as {
+              error: {
+                code: string;
+                message: string;
+                hint?: string;
+                metadata?: { hint?: string };
+              };
+            };
+            expect(error).toMatchObject({
+              code: "BAD_USER_INPUT",
+              message: refusal,
+            });
+            // REST carries the hint in the error's metadata.
+            expect(error.hint ?? error.metadata?.hint).toBe(TOKEN_RULE_HINT);
+          }
+        } finally {
+          await f.close();
+        }
+      },
+    );
   },
 );
 

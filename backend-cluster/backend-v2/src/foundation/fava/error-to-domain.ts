@@ -87,6 +87,25 @@ function undashedEntryDateRefusal(match: RegExpExecArray): BadUserInputError {
 }
 
 /**
+ * The ledger service's refusal of a structured entry's tag, link, flag,
+ * account or metadata key that states the rule the value breaks after a
+ * colon (its `assertEntryTokens`), pinned by this package's tests, such as
+ * `entry 0: tags[0] "#trip" is not a valid tag: drop the leading #, …`. A
+ * refusal that states no rule (a currency, a date) keeps the fallback.
+ */
+const LEDGER_TOKEN_RULE =
+  /^entry \d+: \S+ (?:"(?:[^"\\]|\\.)*"|\S+) is not a valid [a-z]+(?: [a-z]+)?: \S/;
+
+/**
+ * What {@link LEDGER_TOKEN_RULE} is told. The input schemas carry no pattern
+ * for these fields, to spare the MCP listing's bytes (w23-routine/033), so
+ * MCP's fallback, which sends the caller to `tools/list`, pointed at nothing
+ * that held the rule; REST and GraphQL said nothing at all (w31-routine/452).
+ */
+export const TOKEN_RULE_HINT =
+  "The message states, after its colon, the rule the named value breaks. Rewrite that value to follow it and send the entries again; the input schema does not spell these rules out.";
+
+/**
  * The ledger service's refusals that echo a caller's value unquoted, as
  * prefix, value and the rest: its time parser (`TimeFilterParseError`) and
  * its journal service's refusal of a move whose `toPath` or `includeFrom` the
@@ -344,6 +363,8 @@ export function favaApiErrorToDomainError(
     case 422: {
       const undashed = LEDGER_UNDASHED_ENTRY_DATE.exec(message);
       if (undashed) return undashedEntryDateRefusal(undashed);
+      if (LEDGER_TOKEN_RULE.test(message))
+        return new BadUserInputError(message, undefined, TOKEN_RULE_HINT);
       return new BadUserInputError(withValueBounded(message));
     }
     case 401:
