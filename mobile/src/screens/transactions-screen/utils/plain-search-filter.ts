@@ -54,7 +54,7 @@ export function toPlainSearchFilter(raw: string): string | undefined {
 export function toExactPayeeFilter(raw: string): string | undefined {
   const trimmed = raw.trim();
   if (!trimmed) return undefined;
-  const pattern = `^\\s*${quoted(trimmed).slice(1, -1)}\\s*$`;
+  const pattern = `^\\s*${searchUnits(trimmed).map(encodeUnit).join("")}\\s*$`;
   return pattern.length > MAX_PATTERN_LENGTH
     ? toPlainSearchFilter(raw)
     : `payee:"${pattern}"`;
