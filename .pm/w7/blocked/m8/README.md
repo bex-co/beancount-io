@@ -1,6 +1,6 @@
 # w7 · m8 — The apps sell and restore the plans through the App Store and Google Play
 
-**Worker:** worker1 **Goal:** a signed-in user can buy, change, restore, and manage any self-serve plan in either app, and the plan applies everywhere at once **Status:** blocked (t001, t002, t003, t004, t007 done)
+**Worker:** worker1 **Goal:** a signed-in user can buy, change, restore, and manage any self-serve plan in either app, and the plan applies everywhere at once **Status:** blocked (t001, t002, t003, t004, t006, t007 done)
 
 ## Tasks (in order)
 
@@ -11,7 +11,7 @@
 | t003 | Plan sheet — **DONE** | 2h | t001, t002, w7/m7/t001 |
 | t004 | iOS purchase flow — **DONE** | 1h30m | t003, w7/m3/t003 |
 | t005 | Android purchase flow | 1h30m | t003, w7/m4/t002 |
-| t006 | Restore and another account's purchase | 45m | t004, t005 |
+| t006 | Restore and another account's purchase — **DONE** | 45m | t004, t005 |
 | t007 | Limit refusals open the plan sheet — **DONE** | 45m | t003, t004, t005, w7/m7/t002 |
 | t008 | Store messages: billing problems and price increases | 45m | t004, t005 |
 | t009 | Translations and visual checks | 1h | t006, t007, t008 |
@@ -36,7 +36,7 @@ The offers have no Subscribe button yet, and the sheet has no Restore Purchases 
 
 **Blocked 2026-12-10: the milestone, on the owner's device checks.** The code for t004 to t008 is on `main`, and t007 is done. t004, t005, t006, and t008 wait only on checks that need the owner's devices and a server that serves `confirmStorePurchase`. t009 checks the screens of those flows, and t010 to t013 follow t009, so they wait as well.
 
-- **t006** landed Restore purchases and the conflict copy ([t006](./t006.md#landed-2026-12-10)).
+- **t006** landed Restore purchases and the conflict copy ([t006](./done/t006.md#landed-2026-12-10)).
 - **t008** landed the stores' messages and the plan screen's payment problem ([t008](./t008.md#landed-2026-12-10)).
 - **t007** is done: refusals offer the plan sheet only when a purchase here would lift the limit ([t007](./done/t007.md#outcome)).
 
@@ -61,8 +61,8 @@ The same check found that the Plan screen showed "Failed to load" against beanco
 1. ~~A backend with w7/m3 and w7/m4 is deployed, so the app's server serves `confirmStorePurchase`.~~ Done 2026-12-10.
 2. ~~**t004** — on the iPhone 15 (development profile "Beancount iOS Dev (w7 sandbox)", installed with `xcrun devicectl device install app`), signed in to a QA account on that server, the Sandbox Apple Account buys a plan from the plan sheet or the store purchase harness. The Web shows the plan after one refresh. A second purchase, with the app killed before it completes, arrives after the next launch without a second charge.~~ Done 2026-12-10, see above.
 3. **t005** — on an Android device signed in as a license tester, a build from Play's internal testing track (or one signed with the same key) lists the five base plans: `monthly` and `yearly` for `premium` and `growth`, and only `monthly` for `organization`. A purchase, then a same-period upgrade, a cycle change, and a downgrade each give the plan and timing D6 describes, as the Web shows them.
-4. **t006** — after a reinstall, Restore purchases brings back the plan from step 2. Signed in to a second QA account, Restore names the first account by its masked email. *Still open:* the reinstall restore, and a record of the masked email.
-5. **t008** — a sandbox billing issue on each platform (a renewal failure for the Sandbox Apple Account, a declined payment for the license tester) shows the store's message, and the plan screen shows the problem with Manage subscription.
+4. ~~**t006** — after a reinstall, Restore purchases brings back the plan from step 2. Signed in to a second QA account, Restore names the first account by its masked email.~~ Done 2026-12-10, see [t006](./done/t006.md#outcome).
+5. **t008** — a sandbox billing issue on each platform (a renewal failure for the Sandbox Apple Account, a declined payment for the license tester) shows the store's message, and the plan screen shows the problem with Manage subscription. *iOS done 2026-12-10, except that Apple's own sheet did not appear in sandbox* ([t008](./t008.md#ios-check-2026-12-10)); Android still open.
 
 Then t009 screenshots every state, the refusal sites included, at AX2 text size, and t010 to t013 close the milestone. w7/m4/t006 waits on the same license-tester purchase.
 
