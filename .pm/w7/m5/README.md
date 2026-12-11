@@ -1,6 +1,6 @@
 # w7 · m5 — Store subscriptions reconcile on a schedule and support can see them
 
-**Worker:** worker1 **Goal:** a missed store notification leaves a plan wrong for at most 24 hours, billing problems show up in metrics, and support can see an account's billing sources **Status:** blocked
+**Worker:** worker1 **Goal:** a missed store notification leaves a plan wrong for at most 24 hours, billing problems show up in metrics, and support can see an account's billing sources **Status:** todo
 
 ## Tasks (in order)
 
@@ -15,11 +15,11 @@
 | t007 | Test coverage | 1h | t003, t004, t005 |
 | t008 | Closeout | 15m | t006, t007 |
 
-## Blocked
+## Unblocked
 
-**Blocked 2026-11-01** — t001 reconciles what m3/t003 and m4/t002 write, so nothing here has data yet. t005 needed the retention decision in m2/t001; the owner set it on 2026-11-02: 90 days for notification payloads and billing-event records.
+**Unblocked 2026-12-11** — m3 and m4 are done: w7/m3 closed in `25b0852d3`, and w7/m4 in `e7c9d5b48`, with its Google Play contract tests on a license tester's recorded purchase. Production serves both, and the stores' notifications reach it. t001 can reconcile real rows now.
 
-**Unblock:** m3 and m4 clear. Who can clear it: the owner, through m2 and the dependency approvals.
+*Record of the block cleared above:* **Blocked 2026-11-01** — t001 reconciles what m3/t003 and m4/t002 write, so nothing here has data yet. t005 needed the retention decision in m2/t001; the owner set it on 2026-11-02: 90 days for notification payloads and billing-event records. **Unblock:** m3 and m4 clear. Who can clear it: the owner, through m2 and the dependency approvals.
 
 ## Definition of done
 

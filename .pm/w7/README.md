@@ -8,7 +8,7 @@
 - [x] **m2** — [Store products, notifications, and release-gate decisions are in place](./done/m2/README.md) (8 tasks) ← ADR 001 implementation via `/pm` 2026-11-01
 - [x] **m3** — [App Store purchases verify and stay current on the backend](./done/m3/README.md) (7 tasks) ← ADR 001 implementation via `/pm` 2026-11-01
 - [x] **m4** — [Google Play purchases verify, acknowledge, and stay current on the backend](./done/m4/README.md) (6 tasks) ← ADR 001 implementation via `/pm` 2026-11-01
-- [ ] **m5** — [Store subscriptions reconcile on a schedule and support can see them](./blocked/m5/README.md) (8 tasks) ← ADR 001 implementation via `/pm` 2026-11-01 — **blocked:** m3 and m4
+- [ ] **m5** — [Store subscriptions reconcile on a schedule and support can see them](./m5/README.md) (8 tasks) ← ADR 001 implementation via `/pm` 2026-11-01
 - [ ] **m6** — [The web dashboard shows each billing source and sends plan changes to their home](./blocked/m6/README.md) (10 tasks) ← ADR 001 implementation via `/pm` 2026-11-01 — **blocked:** the browser check across billing sources
 - [ ] **m7** — [The apps show the plan, its billing source, and limit refusals that say whose plan it is](./blocked/m7/README.md) (9 tasks; 3 done) ← ADR 001 implementation via `/pm` 2026-11-01 — **blocked:** t004's authenticated Commodities check
 - [ ] **m8** — [The apps sell and restore the plans through the App Store and Google Play](./blocked/m8/README.md) (13 tasks; 6 done) ← ADR 001 implementation via `/pm` 2026-11-01 — **blocked:** the owner's device checks of the purchase, restore, and billing-issue flows
