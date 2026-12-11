@@ -113,6 +113,7 @@ import { verifyProjectedDocuments } from "./projected-documents";
 import { verifyDiscoveredDocumentContext } from "./discovered-document-context";
 import { verifyPluginEntryContext } from "./plugin-entry-context";
 import { verifyProjectedIncludes } from "./projected-includes";
+import { verifyIncludeDepth } from "./include-depth";
 import { verifyByteOrderMark } from "./byte-order-mark";
 import { verifySlashDatedEntries } from "./slash-dated-entries";
 import { verifyServedCrlfSource } from "./served-crlf-source";
@@ -13230,6 +13231,8 @@ poptag #qa-pushed
   await verifyTrailingCommentSeparators();
   await verifyPostingComments();
   await verifyProjectedIncludes();
+  // w31-routine/462: includes nested past the depth the engine can load.
+  await verifyIncludeDepth();
   await verifyByteOrderMark();
   await verifyProjectedDocuments();
   await verifyKnownLotErrors();

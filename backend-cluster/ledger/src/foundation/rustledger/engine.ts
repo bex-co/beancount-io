@@ -302,6 +302,7 @@ import {
 } from "./source-meta-quoting";
 import { getRustledgerWorkerPool } from "./rustledger-worker-pool";
 import { withStockLines } from "./stock-lines";
+import { assertIncludeDepth } from "./include-depth";
 
 const UNSUPPORTED_JS_INTEGER_MESSAGE =
   "can't be represented as a JavaScript number";
@@ -1224,6 +1225,11 @@ function sourceHasTaggedDocument(files: FileMap): boolean {
  * `errors`/`directives` arrays are frozen; derive new arrays instead of
  * mutating (the codebase's filter/clamp/serialize layers already do).
  *
+ * Includes nested past `MAX_INCLUDE_DEPTH` are refused here, on the request
+ * thread, before a worker is taken: the engine traps on a chain deep enough
+ * (`include-depth.ts`). The query, count and entry-slice dispatchers refuse
+ * them the same way.
+ *
  * @param options.applyTsPlugins - set `false` to skip the TS plugin layer (raw parse).
  * @param options.today - inject a fixed `YYYY-MM-DD` "today" (amortize future-filter; for tests).
  */
@@ -1232,6 +1238,7 @@ export async function parseLedgerFiles(
   entryPoint: string,
   options: ParseLedgerOptions = {},
 ): Promise<LedgerSnapshot> {
+  assertIncludeDepth(files, entryPoint);
   // Jest transforms TypeScript in-process and cannot bootstrap the production
   // worker entry. Unit tests exercise the identical in-process implementation;
   // the real-WASM verifier exercises the worker-thread boundary.
@@ -2286,6 +2293,7 @@ export async function queryLedgerFilesResult(
   entryPoint: string,
   query: string,
 ): Promise<QueryResult> {
+  assertIncludeDepth(files, entryPoint);
   if (process.env.JEST_WORKER_ID !== undefined) {
     return queryLedgerFilesResultInProcess(files, entryPoint, query);
   }
@@ -2986,10 +2994,11 @@ const directiveCountCache = new CoalescingLruCache<number>(256);
  * use this and it runs in the worker pool, under its queue bound and timeout.
  * A failed count is not cached.
  */
-export function countLedgerDirectives(
+export async function countLedgerDirectives(
   files: FileMap,
   entryPoint: string,
 ): Promise<number> {
+  assertIncludeDepth(files, entryPoint);
   const key = buildSnapshotCacheKey({
     files,
     entryPoint,

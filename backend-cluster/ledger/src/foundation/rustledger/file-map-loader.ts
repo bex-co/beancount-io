@@ -710,6 +710,10 @@ class RepoFileReader {
  * the map lacks, every fetch adds its path or throws, and
  * {@link MAX_LEDGER_FILE_MAP_FILES} refuses the map's growth past its cap, so
  * depth changes how many reads run in sequence, never how many run in all.
+ * The engine cannot load as deep as the walk reads: a file more than
+ * `MAX_INCLUDE_DEPTH` includes below the entry point is refused before the
+ * engine runs (`include-depth.ts`, w31-routine/462), not here, since this walk
+ * starts from every file in the map, not from the entry point.
  */
 async function fetchReachedIncludes(
   reader: RepoFileReader,

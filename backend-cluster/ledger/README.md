@@ -4164,6 +4164,70 @@ verify:rustledger` pins stock's files, balances and errors, and fails its
 raw-engine check once the engine's `*` stops matching `/`, the cue to delete
 the rewrite and this section.
 
+## Includes: nesting depth
+
+Stock Beancount sets no limit on how deep includes nest: 3.2.3 loads a chain
+of 4,096 files, each including the next, as many as the service reads. The
+pinned engine loads an include by recursing into the file it names, and a
+chain deep enough runs it out of stack. In a worker, where the service runs
+it, rustledger 0.24.0 traps (`RuntimeError: memory access out of bounds`) on
+a chain 1,671 deep; on the main thread it throws `Maximum call stack size
+exceeded` from 1,525, and 0.25.0 traps from 1,324 on either. The depth alone
+decides it: the files' size, names, folders and directives do not move it.
+Every read and check of such a ledger answered 500 `RustLedger worker
+failed`, which MCP, REST and GraphQL answer as `SERVICE_UNAVAILABLE`, "a
+dependency is down, retry", and each one forced the worker's instance to be
+replaced (w31-routine/462).
+
+The service refuses a ledger with a file more than 500 includes below its
+entry point (`MAX_INCLUDE_DEPTH`, `include-depth.ts`) before the engine runs:
+on the request thread, before a worker is taken, in each call that hands the
+engine a ledger's files (a parse, a BQL query, a directive count, an entry
+lookup), so every read of a committed ledger and every write's preview is
+refused alike. It is a 400 naming the include that crosses the limit,
+which backend-v2 answers as `BAD_USER_INPUT` on MCP, REST and GraphQL
+(`include-depth-refusal-parity.test.ts` there):
+
+```text
+Includes nest too deep: include "f500.txt" at c/f499.txt:4 opens c/f500.txt 501 levels below main.bean, past the limit of 500. Include the deeper files from a file nearer main.bean.
+```
+
+The depth counted is the one the engine loads a file at: it walks the
+includes depth first, each file's in the order it writes them, and enters a
+file once, where it first reaches it, so a file included twice counts at the
+first path, not the shortest. A glob's files sit one level below it, entered
+in sorted order. The engine reaches them through the list file the service
+hands it (previous section), one level more, so a ledger at the limit is
+handed over at most 1,000 levels deep, under every trap above. Only a map of
+more than 501 files can hold a file past the limit, so a smaller one is not
+walked, and in a larger one only files that hold the word `include` are
+read; 80 MB in 3,000 files walks in about 40 ms. `yarn verify:rustledger`
+loads a chain at the limit and refuses one a level deeper, read and
+previewed, with `.txt` and `.bean` files (`scripts/include-depth.ts`). In a
+thread of its own it pins the raw engine loading a chain 1,000 deep and still
+trapping on one 4,096 deep.
+
+Not yet reported upstream; the report needs the owner's authorization. The
+latest release, 0.25.0, still traps (measured 2026-12-10). The report, for
+the owner to file at `rustledger/rustledger`:
+
+> **Loading a ledger recurses once per level of `include`, so a deep chain
+> of includes overflows the stack and traps the instance.** With 0.24.0,
+> `Ledger.fromFiles` on a chain of files, each including the next, traps
+> with `RuntimeError: memory access out of bounds` from 1,671 levels deep in
+> a Node worker thread, and throws `RangeError: Maximum call stack size
+> exceeded` from 1,525 on the main thread; `parseMultiFile`,
+> `validateMultiFile` and `queryMultiFile` trap at the same depth, give or
+> take one. 0.25.0 traps from 1,324 on either thread. The depth
+> alone decides it: the files' size, names, folders and content do not move
+> it, and the instance is unusable after the trap. Beancount 3.2.3 loads a
+> chain 4,096 deep. Loading includes from a work list of files to visit in
+> `rustledger-loader` instead of recursing, or returning an error past a
+> depth the caller can set, would bound it.
+
+Once a release loads a chain 4,096 deep, `verify:rustledger` fails its
+raw-engine check, the cue to delete the limit and this section.
+
 ## BQL `meta` dialects
 
 The `meta` column reports dtype `object` on both tables at every
