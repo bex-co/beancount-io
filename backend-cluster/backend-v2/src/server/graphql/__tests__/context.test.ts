@@ -356,6 +356,23 @@ describe("Context Types", () => {
 
         expect(context.platform).toBe("mobile");
       });
+
+      it("is web for the app once MOBILE_PLAN_LIMITS is on (ADR 001 D2)", async () => {
+        getTokenFromCtx.mockReturnValue(undefined);
+
+        const mockService = {
+          db: {} as any,
+          models: { jwt: { verify: jest.fn() } },
+        } as unknown as DatabaseLayer;
+
+        const mockCtx = { headers: { "x-app-id": "beancount-mobile" } };
+
+        const context = await createContext(mockCtx, mockService, {
+          mobilePlanLimits: true,
+        } as AppConfig);
+
+        expect(context.platform).toBe("web");
+      });
     });
 
     describe("getCurrentUserId", () => {

@@ -324,6 +324,14 @@ export interface AppConfig {
    * still confirm and restore purchases (ADR 001 Rollback).
    */
   storePurchase: StorePurchaseConfig;
+  /**
+   * Whether requests from the mobile app get the same plan limits as every
+   * other client (ADR 001 D2). Off unless `MOBILE_PLAN_LIMITS` is `true`:
+   * until then the app is exempt from the ledger, entry, ledger size and
+   * assisted-AI limits. Turn it on only once the store release that sells the
+   * plans is live in both stores; the owner decided on no grace period.
+   */
+  mobilePlanLimits: boolean;
   appStoreApi: AppStoreApiConfig;
   googlePlayApi: GooglePlayApiConfig;
   mcpRegistry: McpRegistryConfig;
@@ -578,6 +586,7 @@ export const config: AppConfig = {
     appStore: process.env.APP_STORE_PURCHASE === "true",
     googlePlay: process.env.GOOGLE_PLAY_PURCHASE === "true",
   },
+  mobilePlanLimits: process.env.MOBILE_PLAN_LIMITS === "true",
   appStoreApi: {
     privateKey: parseAppStorePrivateKey(process.env.APP_STORE_PRIVATE_KEY),
     keyId: process.env.APP_STORE_KEY_ID || "",

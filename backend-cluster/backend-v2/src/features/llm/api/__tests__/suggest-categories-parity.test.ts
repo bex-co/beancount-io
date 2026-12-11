@@ -88,7 +88,7 @@ async function fixture(
   appId?: string,
 ) {
   const headers: Record<string, string> = appId ? { "x-app-id": appId } : {};
-  const platform = requestPlatform(headers);
+  const platform = requestPlatform(headers, config);
   const check = jest.fn(async () => ({
     allowed: true,
     currentCount: 10,

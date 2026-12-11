@@ -272,11 +272,11 @@ export const LEDGER_LIFECYCLE_ROUTES = [
       "Create a ledger for the authenticated user under existing administrative account authority and tier limits. STARTER (the default, including null) contains options and accounts without transactions or opening balances; SAMPLE contains demonstration transactions. currency sets a STARTER ledger's operating currency (default USD). Existing ledgers are unchanged. Refused with FORBIDDEN for a ledger-pinned credential: a created ledger would land outside the pin, where the creating credential could never see, use, or delete it.",
     body: ledgerCreateInput,
     responses: { 200: json("Created ledger", ledgerResultSchema) },
-    handler: async ({ layers }, { identity, body, ctx }) =>
+    handler: async ({ layers, config }, { identity, body, ctx }) =>
       layers.workflows.ledger.createLedger({
         identity,
         input: body,
-        platform: requestPlatform(ctx.headers),
+        platform: requestPlatform(ctx.headers, config),
       }),
   }),
   v1Route({

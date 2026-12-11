@@ -57,11 +57,11 @@ export const suggestCategoriesRoute = v1Route({
   responses: {
     200: json("Category suggestions", z.array(categorySuggestionSchema)),
   },
-  handler: ({ layers }, { identity, params, body, ctx }) =>
+  handler: ({ layers, config }, { identity, params, body, ctx }) =>
     layers.services.llm.suggestCategories(
       identity,
       ledgerIdOf(params),
       body.transactions,
-      requestPlatform(ctx.headers),
+      requestPlatform(ctx.headers, config),
     ),
 });

@@ -324,7 +324,7 @@ async function handleMcpRequest(
   }
 
   const toolCtx: McpRequestContext = {
-    platform: requestPlatform(ctx.headers),
+    platform: requestPlatform(ctx.headers, config),
     services: {
       ledgerShell: layers.services.ledgerShell,
       ledgerRepo: layers.services.ledgerRepo,

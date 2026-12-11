@@ -93,7 +93,7 @@ beforeEach(() => {
 });
 async function fixture(caller = identity, appId?: string, rateLimited = false) {
   const headers: Record<string, string> = appId ? { "x-app-id": appId } : {};
-  const platform = requestPlatform(headers);
+  const platform = requestPlatform(headers, config);
   const records = new Map<string, typeof seed>([["alice/main", { ...seed }]]);
   const existingContent =
     '2026-01-01 * "Existing entry"\n  Assets:Cash  25 USD\n  Equity:Initial  -25 USD\n';

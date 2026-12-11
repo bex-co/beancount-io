@@ -43,11 +43,11 @@ export const receiptParseRoute = v1Route({
   responses: {
     200: json("Parsed receipt and account recommendations", receiptParseResult),
   },
-  handler: ({ layers }, { identity, params, body, ctx }) =>
+  handler: ({ layers, config }, { identity, params, body, ctx }) =>
     layers.services.llm.parseReceipt(
       identity,
       resolveObjectKey(body),
       ledgerIdOf(params),
-      requestPlatform(ctx.headers),
+      requestPlatform(ctx.headers, config),
     ),
 });

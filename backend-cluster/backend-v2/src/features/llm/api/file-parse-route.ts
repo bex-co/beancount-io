@@ -38,11 +38,11 @@ export const fileParseRoute = v1Route({
   query: z.object({}).strict(),
   body: fileParseInput,
   responses: { 200: json("Parsed transaction rows", fileParseResult) },
-  handler: ({ layers }, { identity, body, ctx }) =>
+  handler: ({ layers, config }, { identity, body, ctx }) =>
     layers.services.llm.parseFile(
       identity,
       resolveObjectKey(body),
       body.fileFormat,
-      requestPlatform(ctx.headers),
+      requestPlatform(ctx.headers, config),
     ),
 });

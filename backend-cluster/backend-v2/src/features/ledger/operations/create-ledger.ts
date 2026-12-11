@@ -78,7 +78,8 @@ export async function createLedger({
     throw new NotFoundError("User", userId, CALLER_ACCOUNT_NOT_FOUND_HINT);
   }
 
-  // The mobile app is exempt from the ledger limit (PRFAQ005).
+  // The mobile app is exempt from the ledger limit (PRFAQ005) until
+  // MOBILE_PLAN_LIMITS ends the exemption (`requestPlatform`, ADR 001 D2).
   if (platform !== "mobile") {
     const tier = await getUserTier({ stripe, stores, userId });
     const { maxLedgers } = getTierLimits(tier);

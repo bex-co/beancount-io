@@ -101,7 +101,7 @@ async function fixture(
   }),
 ) {
   const headers: Record<string, string> = appId ? { "x-app-id": appId } : {};
-  const platform = requestPlatform(headers);
+  const platform = requestPlatform(headers, config);
   const metadata = jest.fn(readMetadata);
   const download = jest.fn(async () => ({
     downloadUrl: "https://storage.invalid/fixture",
