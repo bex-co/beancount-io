@@ -165,8 +165,9 @@ PRFAQ005's rule is that gains apply immediately and losses apply at the end of t
   Apple applies a move up the order immediately and refunds the unused part of the old plan prorated. It applies a move down at the next renewal. This reproduces PRFAQ005, including monthly to yearly as a gain. This behavior must be confirmed in the App Store sandbox before launch. The billing grace period is 28 days for all renewals in sandbox and production.
 
 - **Google Play.** Each tier is one subscription with `monthly` and `yearly` base plans, except Organization, which has only `monthly` (D1). The app changes plans through Play Billing replacement, passing the current purchase token:
-  - gains apply immediately: `charge-prorated-price` when the billing period stays the same, otherwise `with-time-proration`;
-  - losses use `deferred`.
+  - between tiers, gains apply immediately: `charge-prorated-price` when the billing period stays the same, otherwise `with-time-proration`;
+  - between tiers, losses use `deferred`;
+  - a cycle change within one tier uses `without-proration`, in both directions. It switches base plans of one subscription, and Google's [subscriptions guide](https://developer.android.com/google/play/billing/subscriptions) says: "When switching plans within the same subscription to an auto-renewing plan from either a prepaid plan or an auto-renewing plan, valid proration modes are `CHARGE_FULL_PRICE` and `WITHOUT_PRORATION`. If you specify any other proration mode, the purchase fails and an error is shown to the user." The tier does not change, so neither does what the user can use. The new base plan applies at once and runs to the old expiry, and its price is charged at the next renewal date, so a loss still waits for the end of the paid period and nothing is charged now. Unlike the App Store, whose levels rank yearly above monthly, a monthly-to-yearly change within one tier therefore starts its yearly charge at the next renewal. Decided 2026-12-11 after a license tester's switch from Growth monthly to Growth yearly failed on Play ([w7/010](../../.pm/w7/done/010.md)); the owner may revisit it.
 
   The backend follows `linkedPurchaseToken` and marks the replaced row with `replaced_by_id`. Each base plan has a 30-day grace period.
 

@@ -167,14 +167,19 @@ export interface CurrentStorePlan {
 }
 
 /**
- * How Google Play replaces a subscription for a plan change (D6): a gain
- * applies at once, prorated in price when the billing period stays and in
- * time when it changes; a loss waits for the end of the paid period.
+ * How Google Play replaces a subscription for a plan change (D6). A cycle
+ * change within one tier switches base plans of the one subscription, where
+ * Play refuses every mode but `without-proration` and `charge-full-price`:
+ * the tier stays, and the new cycle's price is charged at the next renewal
+ * date, in both directions. Between tiers, a gain applies at once, prorated
+ * in price when the billing period stays and in time when it changes; a loss
+ * waits for the end of the paid period.
  */
 export function replacementMode(
   current: CurrentStorePlan,
   target: StorePlan,
 ): SubscriptionReplacementModeAndroid {
+  if (target.playId === current.productId) return "without-proration";
   if (
     planLevel(target.tier, target.interval) <=
     planLevel(current.tier, current.interval)

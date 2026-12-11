@@ -5371,10 +5371,10 @@ expo-haptics@~57.0.0:
   resolved "https://registry.yarnpkg.com/expo-haptics/-/expo-haptics-57.0.0.tgz#8dfda842d5a7a0c0fc1af8a8063bf402d77a7eeb"
   integrity sha512-va+uB/DoMlT9f0OJ8v24iNqs+YH6Q6wip+LLjVvalbJzGK8LvZQ+gIiauogFxAAFLQIJzrQVJGf+0BmV3q13bQ==
 
-expo-iap@^6.7.2:
-  version "6.7.2"
-  resolved "https://registry.yarnpkg.com/expo-iap/-/expo-iap-6.7.2.tgz#5b22c4e1d59e5729c7caae69e484ae5141dac681"
-  integrity sha512-yhr9oZmGuhzBwSCPg2Ei/A8Xxqj6+OCYoYNRRhV4KFL8vMcb4lJRslKo7L0WM+LamCnRoqIYm4U8sSnBiZuqRA==
+expo-iap@^6.7.3:
+  version "6.7.3"
+  resolved "https://registry.yarnpkg.com/expo-iap/-/expo-iap-6.7.3.tgz#d5ecd2510e768ebd9752f9e5f06da9c1fe8b2957"
+  integrity sha512-DLzsRRZXw+bTEn2lsD67bUaY+bX5EjlIooh9jcfSzI3PGEooaJWcAwVHzXqHGo+oDkqXVQ+8naUAqoCoOz6KeQ==
 
 expo-image-loader@~57.0.0:
   version "57.0.0"

@@ -157,32 +157,53 @@ describe("refusalOf", () => {
 });
 
 describe("replacementMode", () => {
-  it("charges a same-period gain prorated, at once", () => {
+  it("changes the cycle within one tier without proration, in both directions", () => {
+    // Play refuses any other mode but charge-full-price between the base
+    // plans of one subscription.
+    for (const tier of ["PREMIUM", "GROWTH"]) {
+      expect(replacementMode(on(tier, "month"), plan(tier, "year"))).toBe(
+        "without-proration",
+      );
+      expect(replacementMode(on(tier, "year"), plan(tier, "month"))).toBe(
+        "without-proration",
+      );
+    }
+  });
+
+  it("charges a same-period gain between tiers prorated, at once", () => {
     expect(
       replacementMode(on("PREMIUM", "month"), plan("GROWTH", "month")),
     ).toBe("charge-prorated-price");
     expect(
-      replacementMode(on("GROWTH", "year"), plan("ORGANIZATION", "year")),
+      replacementMode(on("GROWTH", "month"), plan("ORGANIZATION", "month")),
     ).toBe("charge-prorated-price");
+    expect(replacementMode(on("PREMIUM", "year"), plan("GROWTH", "year"))).toBe(
+      "charge-prorated-price",
+    );
   });
 
-  it("prorates in time a gain that changes the period", () => {
-    // Monthly to yearly is a gain (D6), and so is a higher tier's monthly
-    // plan over a lower tier's yearly one.
+  it("prorates in time a gain between tiers that changes the period", () => {
+    // A higher tier's plan is a gain over a lower tier's in either cycle.
     expect(
-      replacementMode(on("PREMIUM", "month"), plan("PREMIUM", "year")),
+      replacementMode(on("PREMIUM", "month"), plan("GROWTH", "year")),
     ).toBe("with-time-proration");
     expect(
       replacementMode(on("PREMIUM", "year"), plan("GROWTH", "month")),
     ).toBe("with-time-proration");
+    expect(
+      replacementMode(on("GROWTH", "year"), plan("ORGANIZATION", "month")),
+    ).toBe("with-time-proration");
   });
 
-  it("defers a loss to the end of the paid period", () => {
-    expect(replacementMode(on("GROWTH", "year"), plan("GROWTH", "month"))).toBe(
-      "deferred",
-    );
+  it("defers a loss between tiers to the end of the paid period", () => {
+    expect(
+      replacementMode(on("GROWTH", "month"), plan("PREMIUM", "month")),
+    ).toBe("deferred");
     expect(
       replacementMode(on("GROWTH", "month"), plan("PREMIUM", "year")),
+    ).toBe("deferred");
+    expect(
+      replacementMode(on("ORGANIZATION", "month"), plan("GROWTH", "year")),
     ).toBe("deferred");
   });
 });
