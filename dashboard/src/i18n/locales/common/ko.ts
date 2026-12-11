@@ -879,6 +879,12 @@ const koCommon: Record<string, TranslationEntry> = {
     message: "입력한 정보 중 일부가 잘못되었습니다. 확인 후 다시 시도하세요.",
     description: "Error shown for invalid client input (BAD_USER_INPUT)",
   },
+  "common.errors.fileContentTooLarge": {
+    message:
+      "파일 크기는 1 메비바이트 이하여야 합니다. 더 작은 파일로 나눈 다음 다시 시도하세요.",
+    description:
+      "Shown after a whole-file write is refused for its size. MiB is mebibyte.",
+  },
   "common.discardDraftTitle": {
     message: "입력한 내용을 버릴까요?",
     description:

@@ -83,6 +83,7 @@ export interface TextFileViewProps {
   onDelete?: () => void | Promise<void>;
   isEditMode?: boolean;
   readOnly?: boolean;
+  overEditLimit?: boolean;
   lineNumber?: number;
   errors?: FileError[];
   /** Names to complete in a Beancount file. */
@@ -113,6 +114,7 @@ export const TextFileView = ({
   onDelete,
   isEditMode,
   readOnly = false,
+  overEditLimit = false,
   lineNumber,
   errors,
   suggestions,
@@ -120,9 +122,9 @@ export const TextFileView = ({
   onExitEditMode,
 }: TextFileViewProps) => {
   const { t } = useTranslations();
-  const formatError = useErrorMessage();
+  const formatError = useErrorMessage("file-write");
   const { canWrite } = useLedgerPermission();
-  const canEdit = canWrite && !readOnly;
+  const canEdit = canWrite && !readOnly && !overEditLimit;
   const finePointer = useFinePointer();
   const phone = useMediaQuery("(max-width: 639px)");
 
@@ -556,6 +558,14 @@ export const TextFileView = ({
       <span role="status" className="sr-only">
         {justSaved && !hasUnsavedChanges ? t("ledgerEditor.saved") : ""}
       </span>
+      {overEditLimit && (
+        <p
+          role="status"
+          className="shrink-0 border-b bg-muted/40 px-3 py-2 text-base md:text-sm"
+        >
+          {t("ledgerEditor.fileOverEditLimit")}
+        </p>
+      )}
       {!actionBar && saveFailure}
       {fileDeleted && (
         <div className="shrink-0 p-3">
@@ -687,7 +697,7 @@ export const TextFileView = ({
           locked={savePending}
           // Opening a file to look at it leaves focus alone; a link that
           // asks to edit starts in the text.
-          autoFocus={requestedEditMode}
+          autoFocus={requestedEditMode && canEdit}
           suggestions={suggestions}
           viewState={viewState}
           onSave={(content) => void handleSaveClick(content)}

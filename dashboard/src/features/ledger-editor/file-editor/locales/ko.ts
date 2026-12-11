@@ -179,6 +179,12 @@ const koFileEditor: Record<string, { message: string; description: string }> = {
     description:
       "Shown beside Save when a file could not be saved, until the next try; {filename} is the file and {reason} a sentence saying why",
   },
+  "ledgerEditor.fileOverEditLimit": {
+    message:
+      "이 파일은 편집 한도인 1 메비바이트를 초과하여 읽기 전용으로 열립니다. 분개장에서 항목을 수정하거나 파일을 더 작게 나누어 포함하세요.",
+    description:
+      "Shown above a file too large for the editor's whole-file save. Journal entry edits still work. MiB is mebibyte.",
+  },
   "ledgerEditor.fileSaveUnconfirmed": {
     message:
       "{filename} 파일이 저장되지 않았을 수 있습니다. 다시 저장하기 전에 파일을 확인하세요.",

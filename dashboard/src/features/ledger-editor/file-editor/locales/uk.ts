@@ -182,6 +182,12 @@ const ukFileEditor: Record<string, { message: string; description: string }> = {
     description:
       "Shown beside Save when a file could not be saved, until the next try; {filename} is the file and {reason} a sentence saying why",
   },
+  "ledgerEditor.fileOverEditLimit": {
+    message:
+      "Цей файл відкривається лише для читання, оскільки перевищує обмеження для редагування в 1 МіБ. Змініть його записи в журналі або розділіть файл на менші підключені файли.",
+    description:
+      "Shown above a file too large for the editor's whole-file save. Journal entry edits still work. MiB is mebibyte.",
+  },
   "ledgerEditor.fileSaveUnconfirmed": {
     message:
       "Можливо, файл {filename} не збережено. Перевірте його перед повторним збереженням.",

@@ -183,6 +183,12 @@ const ptFileEditor: Record<string, { message: string; description: string }> = {
     description:
       "Shown beside Save when a file could not be saved, until the next try; {filename} is the file and {reason} a sentence saying why",
   },
+  "ledgerEditor.fileOverEditLimit": {
+    message:
+      "Este arquivo é aberto somente para leitura porque ultrapassa o limite de edição de 1 MiB. Edite os lançamentos no diário ou divida o arquivo em arquivos menores e inclua-os no livro.",
+    description:
+      "Shown above a file too large for the editor's whole-file save. Journal entry edits still work. MiB is mebibyte.",
+  },
   "ledgerEditor.fileSaveUnconfirmed": {
     message:
       "Talvez o arquivo {filename} não tenha sido salvo. Confira o arquivo antes de salvá-lo novamente.",

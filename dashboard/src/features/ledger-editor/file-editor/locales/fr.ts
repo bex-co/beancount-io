@@ -184,6 +184,12 @@ const frFileEditor: Record<string, { message: string; description: string }> = {
     description:
       "Shown beside Save when a file could not be saved, until the next try; {filename} is the file and {reason} a sentence saying why",
   },
+  "ledgerEditor.fileOverEditLimit": {
+    message:
+      "Ce fichier s’ouvre en lecture seule, car il dépasse la limite de modification de 1 Mio. Modifiez ses écritures dans le journal ou divisez-le en fichiers inclus plus petits.",
+    description:
+      "Shown above a file too large for the editor's whole-file save. Journal entry edits still work. MiB is mebibyte.",
+  },
   "ledgerEditor.fileSaveUnconfirmed": {
     message:
       "Le fichier {filename} n’a peut-être pas été enregistré. Vérifiez-le avant de l’enregistrer de nouveau.",

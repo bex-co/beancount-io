@@ -933,6 +933,12 @@ const skCommon: Record<string, TranslationEntry> = {
       "Niektoré zadané údaje sú neplatné. Skontrolujte ich a skúste to znova.",
     description: "Error shown for invalid client input (BAD_USER_INPUT)",
   },
+  "common.errors.fileContentTooLarge": {
+    message:
+      "Súbor môže mať najviac 1 MiB. Rozdeľte ho na menšie súbory a skúste to znova.",
+    description:
+      "Shown after a whole-file write is refused for its size. MiB is mebibyte.",
+  },
   "common.discardDraftTitle": {
     message: "Zahodiť, čo ste zadali?",
     description:

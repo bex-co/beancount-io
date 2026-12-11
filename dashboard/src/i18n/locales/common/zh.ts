@@ -866,6 +866,11 @@ const zhCommon: Record<string, TranslationEntry> = {
     message: "部分输入信息无效，请检查后重试。",
     description: "Error shown for invalid client input (BAD_USER_INPUT)",
   },
+  "common.errors.fileContentTooLarge": {
+    message: "文件大小不得超过 1,048,576 字节。请将其拆分为较小的文件后重试。",
+    description:
+      "Shown after a whole-file write is refused for its size. MiB is mebibyte.",
+  },
   "common.discardDraftTitle": {
     message: "放弃已输入的内容？",
     description:

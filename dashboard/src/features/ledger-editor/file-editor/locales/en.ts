@@ -181,6 +181,12 @@ const enFileEditor: Record<string, { message: string; description: string }> = {
     description:
       "Shown beside Save when a file could not be saved, until the next try; {filename} is the file and {reason} a sentence saying why",
   },
+  "ledgerEditor.fileOverEditLimit": {
+    message:
+      "This file opens read-only because it exceeds the 1 MiB edit limit. Edit its entries in the Journal or split it into smaller included files.",
+    description:
+      "Shown above a file too large for the editor's whole-file save. Journal entry edits still work. MiB is mebibyte.",
+  },
   "ledgerEditor.fileSaveUnconfirmed": {
     message:
       "{filename} may not have been saved. Check the file before saving again.",

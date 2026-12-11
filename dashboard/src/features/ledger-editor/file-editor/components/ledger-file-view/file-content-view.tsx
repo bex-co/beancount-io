@@ -17,6 +17,8 @@ import type { BeancountSuggestions } from "@/common/lib/editor/monaco-beancount-
 import type { FileWriteCheck } from "../../../shared/lib/file-write";
 
 type FileRevision = NonNullable<GetLedgerFileQuery["getLedgerFile"]>;
+// The backend caps explicit whole-file writes at this decoded byte count.
+const MAX_EDIT_BYTES = 1024 * 1024;
 
 export interface FileContentViewProps {
   filePath: string;
@@ -140,6 +142,7 @@ export function FileContentView({
       onDelete={onDelete}
       isEditMode={isEditModeInput}
       readOnly={isUnknownText}
+      overEditLimit={fileType === "text" && fileContent.size > MAX_EDIT_BYTES}
       lineNumber={lineNumber}
       errors={errors}
       suggestions={suggestions}

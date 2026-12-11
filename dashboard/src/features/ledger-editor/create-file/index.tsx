@@ -105,7 +105,7 @@ const CreateFilePage = () => {
   const editorTheme = useBeancountEditorTheme();
   const isMac = useIsMac();
   const { t } = useTranslations();
-  const formatError = useErrorMessage();
+  const formatError = useErrorMessage("file-write");
   // False for anonymous readers and while permissions are unresolved.
   const { canWrite } = useLedgerPermission();
 

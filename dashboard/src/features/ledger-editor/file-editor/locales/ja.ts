@@ -179,6 +179,12 @@ const jaFileEditor: Record<string, { message: string; description: string }> = {
     description:
       "Shown beside Save when a file could not be saved, until the next try; {filename} is the file and {reason} a sentence saying why",
   },
+  "ledgerEditor.fileOverEditLimit": {
+    message:
+      "このファイルは編集上限の 1 メビバイト を超えているため、読み取り専用で開きます。仕訳帳で仕訳を編集するか、小さなファイルに分割して読み込んでください。",
+    description:
+      "Shown above a file too large for the editor's whole-file save. Journal entry edits still work. MiB is mebibyte.",
+  },
   "ledgerEditor.fileSaveUnconfirmed": {
     message:
       "{filename} が保存されていない可能性があります。もう一度保存する前に、ファイルを確認してください。",

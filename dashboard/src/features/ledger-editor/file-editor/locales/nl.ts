@@ -184,6 +184,12 @@ const nlFileEditor: Record<string, { message: string; description: string }> = {
     description:
       "Shown beside Save when a file could not be saved, until the next try; {filename} is the file and {reason} a sentence saying why",
   },
+  "ledgerEditor.fileOverEditLimit": {
+    message:
+      "Dit bestand wordt alleen-lezen geopend omdat het groter is dan de bewerkingslimiet van 1 MiB. Bewerk de boekingen in het journaal of splits het bestand op in kleinere opgenomen bestanden.",
+    description:
+      "Shown above a file too large for the editor's whole-file save. Journal entry edits still work. MiB is mebibyte.",
+  },
   "ledgerEditor.fileSaveUnconfirmed": {
     message:
       "{filename} is mogelijk niet opgeslagen. Controleer het bestand voordat je het opnieuw opslaat.",

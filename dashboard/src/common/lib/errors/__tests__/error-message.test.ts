@@ -108,6 +108,30 @@ describe("getErrorMessageKey", () => {
     expect(getErrorMessageKey(error)).toBe("common.errors.serviceUnavailable");
   });
 
+  it("names a file content size refusal", () => {
+    const error = new CombinedGraphQLErrors({
+      errors: [
+        {
+          message:
+            "notes.bean: file content must be at most 1 MiB (1048576 bytes); received 1048577 bytes",
+          extensions: { code: "BAD_USER_INPUT", field: "content" },
+        },
+      ],
+    });
+    expect(getErrorMessageKey(error)).toBe("common.errors.fileContentTooLarge");
+  });
+
+  it("uses the file size copy for a 413 in a file write", () => {
+    const error = new ServerError("Response not successful", {
+      response: new Response(null, { status: 413 }),
+      bodyText: "",
+    });
+    expect(getErrorMessageKey(error, undefined, "file-write")).toBe(
+      "common.errors.fileContentTooLarge",
+    );
+    expect(getErrorMessageKey(error)).toBe("common.errors.serviceUnavailable");
+  });
+
   it.each([
     "Failed to fetch",
     "NetworkError when attempting to fetch resource.",

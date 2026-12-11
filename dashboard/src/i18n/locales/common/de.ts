@@ -902,6 +902,12 @@ const deCommon: Record<string, TranslationEntry> = {
       "Einige Angaben sind ungültig. Bitte überprüfen Sie sie und versuchen Sie es erneut.",
     description: "Error shown for invalid client input (BAD_USER_INPUT)",
   },
+  "common.errors.fileContentTooLarge": {
+    message:
+      "Die Datei darf höchstens 1 MiB groß sein. Teilen Sie sie in kleinere Dateien auf und versuchen Sie es erneut.",
+    description:
+      "Shown after a whole-file write is refused for its size. MiB is mebibyte.",
+  },
   "common.discardDraftTitle": {
     message: "Eingaben verwerfen?",
     description:

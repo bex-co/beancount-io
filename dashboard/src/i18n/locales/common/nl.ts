@@ -901,6 +901,12 @@ const nlCommon: Record<string, TranslationEntry> = {
       "Sommige ingevoerde gegevens zijn ongeldig. Controleer ze en probeer het opnieuw.",
     description: "Error shown for invalid client input (BAD_USER_INPUT)",
   },
+  "common.errors.fileContentTooLarge": {
+    message:
+      "Het bestand mag maximaal 1 MiB groot zijn. Splits het op in kleinere bestanden en probeer het opnieuw.",
+    description:
+      "Shown after a whole-file write is refused for its size. MiB is mebibyte.",
+  },
   "common.discardDraftTitle": {
     message: "Wat je hebt ingevoerd weggooien?",
     description:

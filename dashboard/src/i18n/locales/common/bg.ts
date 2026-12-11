@@ -900,6 +900,12 @@ const bgCommon: Record<string, TranslationEntry> = {
       "Част от въведените данни са невалидни. Проверете ги и опитайте отново.",
     description: "Error shown for invalid client input (BAD_USER_INPUT)",
   },
+  "common.errors.fileContentTooLarge": {
+    message:
+      "Размерът на файла трябва да е най-много 1 мебибайт. Разделете го на по-малки файлове и опитайте отново.",
+    description:
+      "Shown after a whole-file write is refused for its size. MiB is mebibyte.",
+  },
   "common.discardDraftTitle": {
     message: "Да се отхвърли ли въведеното?",
     description:

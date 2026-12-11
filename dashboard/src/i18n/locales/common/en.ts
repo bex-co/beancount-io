@@ -907,6 +907,12 @@ const enCommon: Record<string, TranslationEntry> = {
       "Some of the information provided is invalid. Please check and try again.",
     description: "Error shown for invalid client input (BAD_USER_INPUT)",
   },
+  "common.errors.fileContentTooLarge": {
+    message:
+      "The file must be 1 MiB or smaller. Split it into smaller files and try again.",
+    description:
+      "Shown after a whole-file write is refused for its size. MiB is mebibyte.",
+  },
   "common.discardDraftTitle": {
     message: "Discard what you typed?",
     description:

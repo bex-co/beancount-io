@@ -182,6 +182,12 @@ const ruFileEditor: Record<string, { message: string; description: string }> = {
     description:
       "Shown beside Save when a file could not be saved, until the next try; {filename} is the file and {reason} a sentence saying why",
   },
+  "ledgerEditor.fileOverEditLimit": {
+    message:
+      "Этот файл открывается только для чтения, так как он превышает ограничение на редактирование в 1 МиБ. Измените проводки в журнале или разделите файл на более мелкие подключаемые файлы.",
+    description:
+      "Shown above a file too large for the editor's whole-file save. Journal entry edits still work. MiB is mebibyte.",
+  },
   "ledgerEditor.fileSaveUnconfirmed": {
     message:
       "Возможно, файл {filename} не сохранился. Проверьте его перед повторным сохранением.",

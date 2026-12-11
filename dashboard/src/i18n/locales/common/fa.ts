@@ -899,6 +899,12 @@ const faCommon: Record<string, TranslationEntry> = {
       "برخی از اطلاعات واردشده نامعتبر است. لطفاً بررسی کنید و دوباره تلاش کنید.",
     description: "Error shown for invalid client input (BAD_USER_INPUT)",
   },
+  "common.errors.fileContentTooLarge": {
+    message:
+      "حجم فایل باید حداکثر ۱٬۰۴۸٬۵۷۶ بایت باشد. آن را به فایل‌های کوچک‌تر تقسیم کنید و دوباره تلاش کنید.",
+    description:
+      "Shown after a whole-file write is refused for its size. MiB is mebibyte.",
+  },
   "common.discardDraftTitle": {
     message: "نوشته‌هایتان دور ریخته شود؟",
     description:

@@ -917,6 +917,12 @@ const ptCommon: Record<string, TranslationEntry> = {
       "Algumas informações fornecidas são inválidas. Verifique e tente novamente.",
     description: "Error shown for invalid client input (BAD_USER_INPUT)",
   },
+  "common.errors.fileContentTooLarge": {
+    message:
+      "O arquivo deve ter no máximo 1 MiB. Divida-o em arquivos menores e tente novamente.",
+    description:
+      "Shown after a whole-file write is refused for its size. MiB is mebibyte.",
+  },
   "common.discardDraftTitle": {
     message: "Descartar o que você digitou?",
     description:

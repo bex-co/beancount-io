@@ -182,6 +182,12 @@ const skFileEditor: Record<string, { message: string; description: string }> = {
     description:
       "Shown beside Save when a file could not be saved, until the next try; {filename} is the file and {reason} a sentence saying why",
   },
+  "ledgerEditor.fileOverEditLimit": {
+    message:
+      "Tento súbor sa otvára iba na čítanie, pretože prekračuje limit úprav 1 MiB. Upravte jeho záznamy v denníku alebo ho rozdeľte na menšie zahrnuté súbory.",
+    description:
+      "Shown above a file too large for the editor's whole-file save. Journal entry edits still work. MiB is mebibyte.",
+  },
   "ledgerEditor.fileSaveUnconfirmed": {
     message:
       "Súbor {filename} sa možno neuložil. Pred ďalším uložením ho skontrolujte.",

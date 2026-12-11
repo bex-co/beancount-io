@@ -176,6 +176,12 @@ const zhFileEditor: Record<string, { message: string; description: string }> = {
     description:
       "Shown beside Save when a file could not be saved, until the next try; {filename} is the file and {reason} a sentence saying why",
   },
+  "ledgerEditor.fileOverEditLimit": {
+    message:
+      "这个文件超过 1,048,576 字节 的编辑上限，因此以只读模式打开。你可以在日记账中编辑分录，或将此文件拆分为较小的文件后再包含进来。",
+    description:
+      "Shown above a file too large for the editor's whole-file save. Journal entry edits still work. MiB is mebibyte.",
+  },
   "ledgerEditor.fileSaveUnconfirmed": {
     message: "文件 {filename} 可能未保存。请先检查文件，再重新保存。",
     description:

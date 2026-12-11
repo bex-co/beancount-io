@@ -19,6 +19,7 @@ import {
 } from "@tanstack/react-router";
 import { createContext, useCallback, useContext } from "react";
 import type { EditorProps } from "@monaco-editor/react";
+import { CombinedGraphQLErrors, ServerError } from "@apollo/client/errors";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { GetLedgerFileQuery } from "@/graphql/definitions";
 import { base64Encode } from "@/common/lib/utils/encode";
@@ -273,6 +274,75 @@ async function setup(
 }
 
 describe("file content preview through the actual editor and actions", () => {
+  it("opens a file over the write limit read-only even for a writer following an edit link", async () => {
+    const { calls, router } = await setup(
+      fileContent("main.bean", "; local file\n", { size: 1_049_298 }),
+      { editMode: true },
+    );
+    expect(
+      screen.getByRole("textbox", { name: "File source" }),
+    ).toHaveAttribute("readonly");
+    expect(screen.getByText(/exceeds the 1 MiB edit limit/)).toHaveTextContent(
+      /Journal.*smaller included files/,
+    );
+    expect(
+      screen.queryByRole("button", { name: /^Save/ }),
+    ).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(router.state.location.search.editMode).toBeUndefined(),
+    );
+    fireEvent.keyDown(document, { key: "s", ctrlKey: true });
+    fireEvent.keyDown(document, { key: "e", ctrlKey: true });
+    expect(calls.save).not.toHaveBeenCalled();
+    expect(calls.enter).not.toHaveBeenCalled();
+  });
+
+  it("keeps a file at exactly 1 MiB editable", async () => {
+    await setup(fileContent("main.bean", "; boundary\n", { size: 1_048_576 }), {
+      editMode: true,
+    });
+    expect(
+      screen.getByRole("textbox", { name: "File source" }),
+    ).not.toHaveAttribute("readonly");
+    expect(screen.getByRole("button", { name: /^Save/ })).toBeInTheDocument();
+    expect(
+      screen.queryByText(/exceeds the 1 MiB edit limit/),
+    ).not.toBeInTheDocument();
+  });
+
+  it.each([
+    new CombinedGraphQLErrors({
+      errors: [
+        {
+          message:
+            "main.bean: file content must be at most 1 MiB (1048576 bytes); received 1049328 bytes",
+          extensions: { code: "BAD_USER_INPUT", field: "content" },
+        },
+      ],
+    }),
+    new ServerError("Response not successful", {
+      response: new Response(null, { status: 413 }),
+      bodyText:
+        '{"errors":[{"message":"The request body exceeds the 2 MiB limit","extensions":{"code":"BAD_REQUEST"}}]}',
+    }),
+  ])(
+    "tells the writer the file size limit and keeps the draft after a size refusal",
+    async (error) => {
+      const { calls } = await setup(fileContent("main.bean", "; before\n"), {
+        editMode: true,
+      });
+      calls.save.mockRejectedValueOnce(error);
+      const editor = screen.getByRole("textbox", { name: "File source" });
+      fireEvent.change(editor, { target: { value: "; revised\n" } });
+      await userEvent.click(screen.getByRole("button", { name: /^Save/ }));
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "The file must be 1 MiB or smaller.",
+      );
+      expect(editor).toHaveValue("; revised\n");
+      expect(calls.save).toHaveBeenCalledOnce();
+    },
+  );
+
   it.each([
     ["statement.csv", "date,memo,amount\n2026-01-01,Café,-33.71\n"],
     ["pyproject.toml", '[project]\nname = "ledger-tools"\n'],

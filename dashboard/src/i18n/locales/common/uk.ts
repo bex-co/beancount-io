@@ -933,6 +933,12 @@ const ukCommon: Record<string, TranslationEntry> = {
     message: "Деякі введені дані недійсні. Перевірте їх і спробуйте ще раз.",
     description: "Error shown for invalid client input (BAD_USER_INPUT)",
   },
+  "common.errors.fileContentTooLarge": {
+    message:
+      "Розмір файлу не має перевищувати 1 МіБ. Розділіть його на менші файли й повторіть спробу.",
+    description:
+      "Shown after a whole-file write is refused for its size. MiB is mebibyte.",
+  },
   "common.discardDraftTitle": {
     message: "Скасувати введене?",
     description:

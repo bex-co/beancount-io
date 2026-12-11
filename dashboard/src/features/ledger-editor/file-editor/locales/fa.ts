@@ -180,6 +180,12 @@ const faFileEditor: Record<string, { message: string; description: string }> = {
     description:
       "Shown beside Save when a file could not be saved, until the next try; {filename} is the file and {reason} a sentence saying why",
   },
+  "ledgerEditor.fileOverEditLimit": {
+    message:
+      "این فایل به‌صورت فقط‌خواندنی باز می‌شود، چون از حد ۱٬۰۴۸٬۵۷۶ بایت برای ویرایش بزرگ‌تر است. ثبت‌های آن را در دفتر روزنامه ویرایش کنید یا آن را به فایل‌های کوچک‌تر تقسیم کنید و آن‌ها را در دفتر بگنجانید.",
+    description:
+      "Shown above a file too large for the editor's whole-file save. Journal entry edits still work. MiB is mebibyte.",
+  },
   "ledgerEditor.fileSaveUnconfirmed": {
     message:
       "ممکن است فایل {filename} ذخیره نشده باشد. پیش از ذخیرهٔ دوباره، فایل را بررسی کنید.",

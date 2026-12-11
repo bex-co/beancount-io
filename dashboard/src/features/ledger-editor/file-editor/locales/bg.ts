@@ -183,6 +183,12 @@ const bgFileEditor: Record<string, { message: string; description: string }> = {
     description:
       "Shown beside Save when a file could not be saved, until the next try; {filename} is the file and {reason} a sentence saying why",
   },
+  "ledgerEditor.fileOverEditLimit": {
+    message:
+      "Този файл се отваря само за четене, защото надвишава ограничението от 1 мебибайт за редактиране. Редактирайте записите му в Журнала или го разделете на по-малки включени файлове.",
+    description:
+      "Shown above a file too large for the editor's whole-file save. Journal entry edits still work. MiB is mebibyte.",
+  },
   "ledgerEditor.fileSaveUnconfirmed": {
     message:
       "Възможно е {filename} да не е запазен. Проверете файла, преди да го запазите отново.",

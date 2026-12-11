@@ -917,6 +917,12 @@ const esCommon: Record<string, TranslationEntry> = {
       "Parte de la información proporcionada no es válida. Revísala e inténtalo de nuevo.",
     description: "Error shown for invalid client input (BAD_USER_INPUT)",
   },
+  "common.errors.fileContentTooLarge": {
+    message:
+      "El archivo debe ocupar como máximo 1 MiB. Divídelo en archivos más pequeños y vuelve a intentarlo.",
+    description:
+      "Shown after a whole-file write is refused for its size. MiB is mebibyte.",
+  },
   "common.discardDraftTitle": {
     message: "¿Descartar lo que escribiste?",
     description:

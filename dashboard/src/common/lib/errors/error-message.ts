@@ -37,6 +37,10 @@ const ERROR_CODE_TO_KEY: Record<string, string> = {
 };
 
 const GENERIC_ERROR_KEY = "common.errors.generic";
+const FILE_CONTENT_LIMIT =
+  /\bfile content must be at most 1 MiB \(1048576 bytes\); received \d+ bytes$/;
+
+type ErrorContext = "file-write";
 
 /**
  * A limit's words by whose plan set it (ADR 001 D13). The owner's limit reads
@@ -109,6 +113,7 @@ const UNSUPPORTED_CONVERSION_ERROR = /^Unsupported conversion "/;
 export function getErrorMessageKey(
   error: unknown,
   fallbackKey: string = GENERIC_ERROR_KEY,
+  context?: ErrorContext,
 ): string {
   // requireAuth's outage throw (w3-routine/646), recognized by name so it survives
   // SSR error serialization; it carries the probe failure's own key.
@@ -131,6 +136,12 @@ export function getErrorMessageKey(
   if (CombinedGraphQLErrors.is(error)) {
     for (const gqlError of error.errors) {
       if (gqlError.extensions?.code !== "BAD_USER_INPUT") continue;
+      if (
+        gqlError.extensions.field === "content" &&
+        FILE_CONTENT_LIMIT.test(gqlError.message)
+      ) {
+        return "common.errors.fileContentTooLarge";
+      }
       if (TIME_FILTER_ERROR.test(gqlError.message)) {
         return REVERSED_TIME_RANGE.test(gqlError.message)
           ? "common.errors.reversedTimeFilter"
@@ -181,6 +192,13 @@ export function getErrorMessageKey(
   }
 
   // Non-2xx / unparseable responses from the API gateway.
+  if (
+    context === "file-write" &&
+    ServerError.is(error) &&
+    error.statusCode === 413
+  ) {
+    return "common.errors.fileContentTooLarge";
+  }
   if (ServerError.is(error) || ServerParseError.is(error)) {
     return "common.errors.serviceUnavailable";
   }
@@ -395,25 +413,27 @@ function isFetchFailureMessage(message: string): boolean {
  * latest `t` through a ref), so it is safe in effect/callback dependency
  * arrays without re-triggering them.
  */
-export function useErrorMessage(): (
-  error: unknown,
-  fallbackKey?: string,
-) => string {
+export function useErrorMessage(
+  context?: ErrorContext,
+): (error: unknown, fallbackKey?: string) => string {
   const { t } = useTranslations();
   const tRef = useRef(t);
   useEffect(() => {
     tRef.current = t;
   });
-  return useCallback((error: unknown, fallbackKey?: string) => {
-    const configuration = getConfigurationError(error);
-    if (configuration) {
-      return `${tRef.current("common.errors.notConfigured")} ${configurationErrorDetail(configuration)}`.trim();
-    }
-    const detail = getNewLedgerErrorDetail(error);
-    if (detail)
-      return tRef.current("common.errors.wouldBreakLedger", { detail });
-    const token = getInvalidTokenRefusal(error);
-    if (token) return tRef.current(token.key, { value: token.value });
-    return tRef.current(getErrorMessageKey(error, fallbackKey));
-  }, []);
+  return useCallback(
+    (error: unknown, fallbackKey?: string) => {
+      const configuration = getConfigurationError(error);
+      if (configuration) {
+        return `${tRef.current("common.errors.notConfigured")} ${configurationErrorDetail(configuration)}`.trim();
+      }
+      const detail = getNewLedgerErrorDetail(error);
+      if (detail)
+        return tRef.current("common.errors.wouldBreakLedger", { detail });
+      const token = getInvalidTokenRefusal(error);
+      if (token) return tRef.current(token.key, { value: token.value });
+      return tRef.current(getErrorMessageKey(error, fallbackKey, context));
+    },
+    [context],
+  );
 }

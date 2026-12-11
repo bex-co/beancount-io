@@ -933,6 +933,12 @@ const ruCommon: Record<string, TranslationEntry> = {
       "Некоторые введённые данные недействительны. Проверьте их и попробуйте снова.",
     description: "Error shown for invalid client input (BAD_USER_INPUT)",
   },
+  "common.errors.fileContentTooLarge": {
+    message:
+      "Размер файла не должен превышать 1 МиБ. Разделите его на более мелкие файлы и повторите попытку.",
+    description:
+      "Shown after a whole-file write is refused for its size. MiB is mebibyte.",
+  },
   "common.discardDraftTitle": {
     message: "Отменить введённое?",
     description:

@@ -183,6 +183,12 @@ const caFileEditor: Record<string, { message: string; description: string }> = {
     description:
       "Shown beside Save when a file could not be saved, until the next try; {filename} is the file and {reason} a sentence saying why",
   },
+  "ledgerEditor.fileOverEditLimit": {
+    message:
+      "Aquest fitxer s’obre en mode de lectura perquè supera el límit d’edició d’1 MiB. Editeu-ne els assentaments al diari o dividiu-lo en fitxers inclosos més petits.",
+    description:
+      "Shown above a file too large for the editor's whole-file save. Journal entry edits still work. MiB is mebibyte.",
+  },
   "ledgerEditor.fileSaveUnconfirmed": {
     message:
       "Pot ser que no s’hagi desat {filename}. Comproveu el fitxer abans de tornar-lo a desar.",

@@ -881,6 +881,12 @@ const jaCommon: Record<string, TranslationEntry> = {
       "入力された情報の一部が無効です。確認してからもう一度お試しください。",
     description: "Error shown for invalid client input (BAD_USER_INPUT)",
   },
+  "common.errors.fileContentTooLarge": {
+    message:
+      "ファイルのサイズを 1 メビバイト 以下にしてください。ファイルを小さく分割して、もう一度お試しください。",
+    description:
+      "Shown after a whole-file write is refused for its size. MiB is mebibyte.",
+  },
   "common.discardDraftTitle": {
     message: "入力内容を破棄しますか？",
     description:

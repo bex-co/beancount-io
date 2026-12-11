@@ -918,6 +918,12 @@ const frCommon: Record<string, TranslationEntry> = {
       "Certaines informations fournies ne sont pas valides. Veuillez les vérifier et réessayer.",
     description: "Error shown for invalid client input (BAD_USER_INPUT)",
   },
+  "common.errors.fileContentTooLarge": {
+    message:
+      "Le fichier doit faire au maximum 1 Mio. Divisez-le en fichiers plus petits et réessayez.",
+    description:
+      "Shown after a whole-file write is refused for its size. MiB is mebibyte.",
+  },
   "common.discardDraftTitle": {
     message: "Abandonner votre saisie ?",
     description:

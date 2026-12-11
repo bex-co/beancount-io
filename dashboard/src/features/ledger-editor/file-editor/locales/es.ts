@@ -183,6 +183,12 @@ const esFileEditor: Record<string, { message: string; description: string }> = {
     description:
       "Shown beside Save when a file could not be saved, until the next try; {filename} is the file and {reason} a sentence saying why",
   },
+  "ledgerEditor.fileOverEditLimit": {
+    message:
+      "Este archivo se abre en modo de solo lectura porque supera el límite de edición de 1 MiB. Edita sus apuntes en el diario o divídelo en archivos incluidos más pequeños.",
+    description:
+      "Shown above a file too large for the editor's whole-file save. Journal entry edits still work. MiB is mebibyte.",
+  },
   "ledgerEditor.fileSaveUnconfirmed": {
     message:
       "Es posible que no se haya guardado {filename}. Comprueba el archivo antes de volver a guardarlo.",

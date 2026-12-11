@@ -184,6 +184,12 @@ const deFileEditor: Record<string, { message: string; description: string }> = {
     description:
       "Shown beside Save when a file could not be saved, until the next try; {filename} is the file and {reason} a sentence saying why",
   },
+  "ledgerEditor.fileOverEditLimit": {
+    message:
+      "Diese Datei wird schreibgeschützt geöffnet, da sie die Bearbeitungsgrenze von 1 MiB überschreitet. Bearbeiten Sie die Einträge im Journal oder teilen Sie die Datei in kleinere eingebundene Dateien auf.",
+    description:
+      "Shown above a file too large for the editor's whole-file save. Journal entry edits still work. MiB is mebibyte.",
+  },
   "ledgerEditor.fileSaveUnconfirmed": {
     message:
       "{filename} wurde möglicherweise nicht gespeichert. Prüfen Sie die Datei, bevor Sie sie erneut speichern.",

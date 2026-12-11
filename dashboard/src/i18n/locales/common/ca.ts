@@ -918,6 +918,12 @@ const caCommon: Record<string, TranslationEntry> = {
       "Part de la informació proporcionada no és vàlida. Reviseu-la i torneu-ho a provar.",
     description: "Error shown for invalid client input (BAD_USER_INPUT)",
   },
+  "common.errors.fileContentTooLarge": {
+    message:
+      "El fitxer ha de tenir una mida màxima d’1 MiB. Dividiu-lo en fitxers més petits i torneu-ho a provar.",
+    description:
+      "Shown after a whole-file write is refused for its size. MiB is mebibyte.",
+  },
   "common.discardDraftTitle": {
     message: "Voleu descartar el que heu escrit?",
     description:
