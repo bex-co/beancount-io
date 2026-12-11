@@ -1,6 +1,6 @@
 import * as fs from "fs";
 import * as path from "path";
-import { loadStoreLocaleManifest } from "./store-metadata";
+import { claimsNoPurchases, loadStoreLocaleManifest } from "./store-metadata";
 import type { PlayListing } from "./play-api";
 
 export function trimPlayShortDescription(text: string, locale: string): string {
@@ -36,6 +36,14 @@ export function playListingErrors(listing: PlayListing): string[] {
         `${listing.language}: ${field} must contain 1–${limit} characters`,
       );
     }
+  }
+  if (
+    typeof listing.fullDescription === "string" &&
+    claimsNoPurchases(listing.fullDescription)
+  ) {
+    errors.push(
+      `${listing.language}: fullDescription says the app has no in-app purchases`,
+    );
   }
   return errors;
 }

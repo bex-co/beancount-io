@@ -321,6 +321,33 @@ export function releaseNoteErrors(
   return errors;
 }
 
+/**
+ * How each listing language said the app sells nothing: "free, with no ads
+ * and no in-app purchases". The apps sell the beancount.io plans (ADR 001), so
+ * no store listing may say that again.
+ */
+const NO_PURCHASES_CLAIMS: readonly RegExp[] = [
+  /\bno in-app purchases?\b/iu,
+  /ni compres integrades/iu,
+  /ohne In-App-Käufe/iu,
+  /ni compras dentro de la app/iu,
+  /ni achats? intégrés?/iu,
+  /of in-appaankopen/iu,
+  /sem compras no app/iu,
+  /nem compras na app/iu,
+  /без рекламы и встроенных покупок/iu,
+  /bez reklám a nákupov v aplikácii/iu,
+  /без реклами та покупок у застосунку/iu,
+  /也没有应用内购买/u,
+  /без покупки в приложението/iu,
+  /خرید درون‌برنامه‌ای ندارد/u,
+];
+
+/** Whether `text` says the app has no in-app purchases. */
+export function claimsNoPurchases(text: string): boolean {
+  return NO_PURCHASES_CLAIMS.some((claim) => claim.test(text));
+}
+
 function validateVersionMetadata(
   errors: string[],
   locale: string,
@@ -355,6 +382,9 @@ function validateVersionMetadata(
     if (typeof value === "string" && codePoints(value) > limit) {
       errors.push(`${prefix}.${field} exceeds ${limit} code points`);
     }
+  }
+  if (claimsNoPurchases(metadata.description || "")) {
+    errors.push(`${prefix}.description says the app has no in-app purchases`);
   }
   validateUrl(errors, `${prefix}.marketingUrl`, metadata.marketingUrl);
   validateUrl(errors, `${prefix}.supportUrl`, metadata.supportUrl);

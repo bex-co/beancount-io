@@ -1,6 +1,6 @@
 # w7 · m9 — Launch: end-to-end store tests, the end of the mobile waivers, and the store release
 
-**Worker:** worker1 **Goal:** both stores approve and publish an app version that sells the plans, with one set of limits on every client **Status:** todo (t001 and t002 done; t004 next; t003, t011 and t012 blocked)
+**Worker:** worker1 **Goal:** both stores approve and publish an app version that sells the plans, with one set of limits on every client **Status:** todo (t001, t002 and t004 done; t003, t011 and t012 blocked)
 
 ## Tasks (in order)
 
@@ -11,7 +11,7 @@
 | t012 | End-to-end runs that need store and Stripe credentials | 2h | t001 |
 | t002 | End the mobile plan exemptions — **DONE** | 1h | t001, w7/m2/t001 |
 | t003 | Website and Help Center pages honor the app marker | 30m | w7/m6/t006 |
-| t004 | Store listings and review notes | 1h | t001 |
+| t004 | Store listings and review notes — **DONE** | 1h | t001 |
 | t005 | Release both apps with the in-app purchases | 2h | t002, t003, t004, t011, t012 |
 | t006 | Mark ADR 001 done | 20m | t005 |
 | t007 | Adoption surface | 30m | t006 |

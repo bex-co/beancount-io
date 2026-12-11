@@ -256,3 +256,62 @@ during the read-only baseline. After the localized release, record only
 thresholded aggregate impressions, product-page views, first-time downloads,
 conversion, source type, and territory for a later 28-day comparison. Never
 commit user-level analytics or private account data.
+
+## The release that sells the plans
+
+The first version that sells the beancount.io plans in the app
+([ADR 001](../../docs/adrs/ADR001-mobile-billing.md), Rollout Plan step 5)
+carries three pieces of store copy. Write them in at release time; nothing here
+is submitted from the repository.
+
+**Listing.** Every description closes with the optional subscriptions, named as
+the plan sheet names them (`planPremium`, `planGrowth`, `planOrganization` in
+`src/translations/`), and the Terms of Use and Privacy Policy links Apple asks
+for with auto-renewable subscriptions. `yarn metadata:validate` refuses a
+description, in any App Store or Play language, that still says the app has no
+in-app purchases.
+
+**App Review notes.** Paste this into App Store Connect, App Review Information,
+Notes, and into Play Console's App access instructions. The demo account's
+email and password go only in the store consoles' sign-in fields, never in this
+repository. Before submitting, check that the demo account is on Free with no
+subscription, so every plan is for sale to the reviewer.
+
+```text
+Beancount keeps double-entry ledgers as plain-text Beancount files on beancount.io. Sign in with the demo account in the sign-in fields. It is on the Free plan.
+
+In-app purchases: six auto-renewable subscriptions in one group, the beancount.io plans:
+- Premium: io.beancount.premium.monthly, io.beancount.premium.yearly
+- Growth: io.beancount.growth.monthly, io.beancount.growth.yearly
+- Organization: io.beancount.organization.monthly, io.beancount.organization.yearly
+Each raises the account's limits on ledgers, collaborators per ledger, entries per ledger, ledger size, and AI Assistant tokens a month. A plan belongs to the beancount.io account, so it also applies when that account signs in on beancount.io.
+
+To find them, open Settings > Plan. It shows the current plan and, below it, every plan with its limits, price, and renewal terms, a Subscribe button for each, Restore purchases, and the Terms of Use and Privacy Policy links. Purchases made during review use the sandbox, which the server accepts.
+```
+
+**Release notes.** The release ends the app's exemption from the Free plan's
+limits, so every `whatsNew` says so, with the shipped terms for the plans and
+the Settings path. The Android changelog takes the English line.
+
+| Locale    | Release note                                                                                                                                                                                                                                                                                                                                                                                                                |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `en-US`   | You can now subscribe to Premium, Growth, or Organization in the app, and restore a subscription in Settings > Plan. The app now has the same Free plan limits as beancount.io: 1 ledger, 1 collaborator per ledger, 1,000 entries and 100 MB per ledger, and 20,000 AI Assistant tokens a month. Nothing you already recorded is removed.                                                                                  |
+| `zh-Hans` | 现在可以在 App 内订阅高级版、成长版或组织版，并在“设置 > 计划”中恢复订阅。App 现在与 beancount.io 采用相同的免费计划上限：1 个账本、每个账本 1 位协作者、每个账本 1,000 条记录和 100 MB，以及每月 20,000 个 AI 助手 token。你已记录的内容不会被删除。                                                                                                                                                                       |
+| `ca`      | Ara pots subscriure’t a Premium, Creixement o Organització des de l’app i restaurar una subscripció a Configuració > Pla. L’app té ara els mateixos límits del pla gratuït que beancount.io: 1 llibre, 1 col·laborador per llibre, 1.000 assentaments i 100 MB per llibre, i 20.000 tokens de l’Assistent d’IA al mes. No s’elimina res del que ja has registrat.                                                           |
+| `de-DE`   | Du kannst Premium, Wachstum oder Organisation jetzt in der App abonnieren und ein Abo unter Einstellungen > Plan wiederherstellen. Die App hat jetzt dieselben Limits des kostenlosen Plans wie beancount.io: 1 Hauptbuch, 1 Mitwirkender pro Hauptbuch, 1.000 Einträge und 100 MB pro Hauptbuch sowie 20.000 KI-Assistent-Tokens pro Monat. Bereits Erfasstes bleibt erhalten.                                             |
+| `es-ES`   | Ahora puedes suscribirte a Premium, Crecimiento u Organización en la app y restaurar una suscripción en Configuración > Plan. La app tiene ahora los mismos límites del plan gratuito que beancount.io: 1 libro, 1 colaborador por libro, 1000 asientos y 100 MB por libro, y 20 000 tokens del Asistente de IA al mes. No se elimina nada de lo que ya has registrado.                                                     |
+| `es-MX`   | Ahora puedes suscribirte a Premium, Crecimiento u Organización en la app y restaurar una suscripción en Configuración > Plan. La app tiene ahora los mismos límites del plan gratuito que beancount.io: 1 libro, 1 colaborador por libro, 1,000 asientos y 100 MB por libro, y 20,000 tokens del Asistente de IA al mes. No se elimina nada de lo que ya registraste.                                                       |
+| `fr-FR`   | Vous pouvez désormais vous abonner à Premium, Croissance ou Organisation dans l’app et restaurer un abonnement dans Paramètres > Forfait. L’app applique maintenant les mêmes limites du forfait gratuit que beancount.io : 1 grand livre, 1 collaborateur par grand livre, 1 000 écritures et 100 Mo par grand livre, et 20 000 jetons de l’Assistant IA par mois. Rien de ce que vous avez déjà saisi n’est supprimé.     |
+| `fr-CA`   | Vous pouvez désormais vous abonner à Premium, Croissance ou Organisation dans l’appli et restaurer un abonnement dans Paramètres > Forfait. L’appli applique maintenant les mêmes limites du forfait gratuit que beancount.io : 1 grand livre, 1 collaborateur par grand livre, 1 000 écritures et 100 Mo par grand livre, et 20 000 jetons de l’Assistant IA par mois. Rien de ce que vous avez déjà saisi n’est supprimé. |
+| `nl-NL`   | Je kunt nu in de app een abonnement nemen op Premium, Groei of Organisatie en een abonnement herstellen via Instellingen > Abonnement. De app heeft nu dezelfde limieten van het gratis abonnement als beancount.io: 1 grootboek, 1 medewerker per grootboek, 1000 boekingen en 100 MB per grootboek, en 20.000 AI-assistenttokens per maand. Wat je al hebt vastgelegd, blijft bewaard.                                    |
+| `pt-BR`   | Agora você pode assinar Premium, Crescimento ou Organização no app e restaurar uma assinatura em Configurações > Plano. O app passa a ter os mesmos limites do plano gratuito do beancount.io: 1 livro, 1 colaborador por livro, 1.000 lançamentos e 100 MB por livro, e 20.000 tokens do Assistente de IA por mês. Nada do que você já registrou é removido.                                                               |
+| `pt-PT`   | Já pode subscrever o Premium, Crescimento ou Organização na app e restaurar uma subscrição em Configurações > Plano. A app passa a ter os mesmos limites do plano gratuito do beancount.io: 1 livro, 1 colaborador por livro, 1000 lançamentos e 100 MB por livro, e 20 000 tokens do Assistente de IA por mês. Nada do que já registou é removido.                                                                         |
+| `ru`      | Теперь в приложении можно оформить подписку «Премиум», «Рост» или «Организация» и восстановить подписку в разделе «Настройки» > «Тарифный план». В приложении теперь действуют те же лимиты бесплатного тарифного плана, что и на beancount.io: 1 книга, 1 участник на книгу, 1000 записей и 100 МБ на книгу, а также 20 000 токенов ИИ-ассистента в месяц. Всё, что вы уже записали, сохраняется.                          |
+| `sk`      | V aplikácii si teraz môžete predplatiť Prémium, Rast alebo Organizáciu a predplatné obnoviť v časti Nastavenia > Plán. Aplikácia má teraz rovnaké limity bezplatného plánu ako beancount.io: 1 kniha, 1 spolupracovník na knihu, 1 000 záznamov a 100 MB na knihu a 20 000 tokenov AI asistenta mesačne. Nič, čo ste už zaznamenali, sa neodstráni.                                                                         |
+| `uk`      | Тепер у застосунку можна оформити підписку «Преміум», «Зростання» або «Організація» і відновити підписку в розділі «Налаштування» > «План». У застосунку тепер діють ті самі ліміти безкоштовного плану, що й на beancount.io: 1 книга, 1 учасник на книгу, 1000 записів і 100 МБ на книгу, а також 20 000 токенів ШІ-асистента на місяць. Усе, що ви вже записали, зберігається.                                           |
+
+**Deploy order.** The backend keeps the app's exemptions until
+`MOBILE_PLAN_LIMITS=true` is set on it
+([backend README](../../backend-cluster/backend-v2/README.md)). Set it only
+after this release is live in both stores, never before: an older app would
+meet the limits with no way to buy a plan.

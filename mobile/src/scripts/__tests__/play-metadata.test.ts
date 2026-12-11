@@ -9,6 +9,7 @@ import {
   playBaselineDigest,
 } from "../play-release";
 import type { PlayBaseline } from "../play-api";
+import { claimsNoPurchases } from "../store-metadata";
 import * as fs from "fs";
 
 describe("Play listing copy", () => {
@@ -151,5 +152,68 @@ describe("Play release review", () => {
     expect(playBaselineDigest(remote)).toBe(
       playBaselineDigest({ ...remote, capturedAt: "later" }),
     );
+  });
+});
+
+describe("the listings no longer say the app sells nothing (ADR 001)", () => {
+  // The closing line every listing carried before the apps sold the plans.
+  const retired: Record<string, string> = {
+    "en-US": "Beancount is free, with no ads and no in-app purchases.",
+    ca: "Beancount és gratuït, sense anuncis ni compres integrades.",
+    "de-DE": "Beancount ist kostenlos, werbefrei und ohne In-App-Käufe.",
+    "es-ES": "Beancount es gratis, sin anuncios ni compras dentro de la app.",
+    "fr-FR": "Beancount est gratuit, sans publicité ni achat intégré.",
+    "nl-NL": "Beancount is gratis, zonder reclame of in-appaankopen.",
+    "pt-BR": "O Beancount é grátis, sem anúncios e sem compras no app.",
+    "pt-PT": "O Beancount é gratuito, sem publicidade nem compras na app.",
+    ru: "Beancount бесплатен, без рекламы и встроенных покупок.",
+    sk: "Beancount je bezplatný, bez reklám a nákupov v aplikácii.",
+    uk: "Beancount безкоштовний, без реклами та покупок у застосунку.",
+    "zh-Hans": "Beancount 免费使用，没有广告，也没有应用内购买。",
+    bg: "Beancount е безплатен, без реклами и без покупки в приложението.",
+    fa: "Beancount رایگان است و تبلیغات یا خرید درون‌برنامه‌ای ندارد.",
+  };
+
+  it("recognizes the retired claim in every language that carried it", () => {
+    for (const [locale, sentence] of Object.entries(retired)) {
+      expect([locale, claimsNoPurchases(`Intro.\n\n${sentence}`)]).toEqual([
+        locale,
+        true,
+      ]);
+    }
+  });
+
+  it("finds the claim in no App Store or Play listing", () => {
+    const version = JSON.parse(fs.readFileSync("package.json", "utf8")).version;
+    const descriptions = [
+      ...fs
+        .readdirSync("metadata/version-template")
+        .map((file) => `metadata/version-template/${file}`),
+      ...fs
+        .readdirSync(`metadata/version/${version}`)
+        .map((file) => `metadata/version/${version}/${file}`),
+      ...fs
+        .readdirSync("metadata/play-source")
+        .map((file) => `metadata/play-source/${file}`),
+    ].map((file) => {
+      const copy = JSON.parse(fs.readFileSync(file, "utf8"));
+      return [file, claimsNoPurchases(copy.description)];
+    });
+    expect(descriptions.filter(([, claims]) => claims)).toEqual([]);
+    expect(descriptions.length).toBe(30);
+  });
+
+  it("refuses a Play listing that makes the claim", () => {
+    const version = JSON.parse(fs.readFileSync("package.json", "utf8")).version;
+    const [listing] = derivePlayListings(process.cwd(), version);
+    expect(playListingErrors(listing)).toEqual([]);
+    expect(
+      playListingErrors({
+        ...listing,
+        fullDescription: `${listing.fullDescription}\n\n${retired["en-US"]}`,
+      }),
+    ).toEqual([
+      `${listing.language}: fullDescription says the app has no in-app purchases`,
+    ]);
   });
 });
