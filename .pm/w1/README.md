@@ -84,7 +84,6 @@ m46–m48 were materialized on 2026-11-14 from `/pm-brainstorm for w1` items 1, 
 
 ## Inbox
 
-- [581](./581.md) — `bea import`'s advice for a CSV with no header row names the account-number column as the amount: an ABN AMRO-style tab export gets `amount=1`, and the pasted line writes every row as `123456789 EUR` with exit 0 (A2; routine cli-qa, 2026-12-11; gap left by w1/540)
 - [582](./582.md) — `bea import` refuses every row of an mBank export because its amount cells carry the currency code (`-1 234,56 PLN`); one-character symbols are read, codes are not, and no `--csv` option gets past it (A2; routine cli-qa, 2026-12-11)
 - [241](./blocked/241.md) — Port the CLI off typer's private click so typer 0.29+ can install (A2; follow-up to the 239 stopgap) — **blocked:** its 2026-11-14 promotion (w3-routine/m67) was dropped the same day; owner re-funds the port or drops the note
 

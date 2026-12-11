@@ -294,8 +294,19 @@ def _no_header_advice(transaction: FirstTransaction, account: str | None, *, nam
         "not as column names. Map its columns by position, counting from 1: "
         f"--csv {_shell_spec(transaction.example)} --account {shlex.quote(account) if account else 'ACCOUNT'}."
     )
-    if transaction.narration is None:
-        advice += " Replace N with the position of the description column."
+    amount_n, narration_n = bool(transaction.amounts), transaction.narration is None
+    if amount_n:
+        # Several columns hold numbers and none is plainly the amount: named,
+        # an account number or a balance would be written as every row's
+        # amount with exit 0 (w1/581).
+        *rest, last = (str(position) for position in transaction.amounts)
+        where = f"columns {', '.join(rest)} and {last}" if rest else f"column {last}"
+        advice += (
+            f" Replace {'amount=N' if narration_n else 'N'} with the position of the amount column, which bea does "
+            f"not guess: numbers stand in {where}."
+        )
+    if narration_n:
+        advice += f" Replace {'narration=N' if amount_n else 'N'} with the position of the description column."
     return advice
 
 

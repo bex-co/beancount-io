@@ -183,7 +183,13 @@ is spelled like a column name (`DEPOSIT`, `Memo`), since a header row holds no
 date — is never listed as the file's columns:
 with no `--csv`, and with `--csv auto`, the refusal says the file looks like
 it has no header row and gives the `header=none` line with the positions it
-could read off that line. A `--csv` that names its columns by that line's
+could read off that line. It and the lines after it decide which of its
+numbers is the amount: never a column holding the same value on every line (an account
+number, as ABN AMRO's tab download leads with), nor bare digits (a row or
+reference number) beside a column with a decimal part, and of several left,
+the one whose sign changes from line to line, as a balance's does not. When
+none stands out, the line says `amount=N` and names the columns that hold
+numbers. A `--csv` that names its columns by that line's
 cells (`date=01/15/2025,…`) is refused too, naming the line and the
 positional form, because read as the header that transaction would never be
 imported. The reverse is refused too, with or without `--date-format`: under

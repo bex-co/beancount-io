@@ -1688,9 +1688,31 @@ def _reads_as_date(cell: str) -> bool:
     return any(_parses(text, candidate) for candidate in _DATE_FORMATS)
 
 
+def _signed_amount(cell: str) -> str:
+    return "".join(char for char in cell if unicodedata.category(char) != "Sc").strip()
+
+
+def _amount_core(cell: str) -> str:
+    return _signed_amount(cell).strip("+-\u2212()").strip()
+
+
 def _reads_as_amount(cell: str) -> bool:
-    core = "".join(char for char in cell if unicodedata.category(char) != "Sc").strip().strip("+-\u2212()").strip()
-    return _AMOUNT_CORE.fullmatch(core) is not None
+    return _AMOUNT_CORE.fullmatch(_amount_core(cell)) is not None
+
+
+def _reads_negative(cell: str) -> bool:
+    """Whether an amount cell carries a minus: a sign before or after it, or accounting parentheses."""
+    signed = _signed_amount(cell)
+    return signed.startswith(("-", "\u2212", "(")) or signed.endswith("-")
+
+
+#: A decimal part: one or two digits after the last separator (three read as grouping, `1,234`).
+_DECIMAL_PART = re.compile(r"[.,]\d{1,2}$")
+
+
+#: How many records past the first `first_transaction` reads to tell its
+#: amount column from the other numbers on the line (w1/581).
+_SAMPLED_RECORDS = 50
 
 
 @dataclass(frozen=True)
@@ -1699,31 +1721,69 @@ class FirstTransaction:
 
     ``example`` is the positional `--csv` spec read off it, as
     `header=none,date=1,amount=2,narration=5`; ``narration`` is None when no
-    cell holds text, and the example then says `narration=N`.
+    cell holds text, and the example then says `narration=N`. ``amounts`` is
+    empty when the example names the amount; otherwise it says `amount=N`,
+    and these are the positions, counting from 1, that hold numbers (w1/581).
     """
 
     line: int
     cells: list[str]
     example: str
     narration: int | None
+    amounts: tuple[int, ...] = ()
 
 
-def _transaction_example(cells: list[str]) -> tuple[str, int | None] | None:
-    """The positional spec for a record with a date cell and another amount cell.
+def _amount_column(records: list[list[str]], date: int) -> tuple[int | None, list[int]]:
+    """Which of the first record's number cells is the amount, or None, with the positions it could be.
+
+    The first number on the line was the amount, and an ABN AMRO export leads
+    with its account number: the line pasted, every row read 123456789 EUR
+    (w1/581). A column holding the same value on every record read (an
+    account number, a sort code) is no amount, nor are bare digits beside a
+    column with a decimal part (a row or reference number). Of several left,
+    the amount is the one whose cells carry a minus on some records and not on
+    others, as a balance's do not. When none stands out, none is named.
+    """
+    first = records[0]
+    candidates = [index for index, cell in enumerate(first) if index != date and _reads_as_amount(cell)]
+    # `12.03.2024` reads as both; a cell that is no date is the likelier amount.
+    candidates = [index for index in candidates if not _reads_as_date(first[index])] or candidates
+
+    def column(index: int) -> list[str]:
+        return [cell for record in records if (cell := record[index].strip())]
+
+    if len(records) > 1:
+        varying = [index for index in candidates if len(set(column(index))) > 1]
+        if not varying:
+            return None, candidates
+        candidates = varying
+    if any(_DECIMAL_PART.search(_amount_core(cell)) for index in candidates for cell in column(index)):
+        candidates = [
+            index for index in candidates if not all(cell.isascii() and cell.isdigit() for cell in column(index))
+        ]
+    if len(candidates) > 1:
+        changing = [index for index in candidates if len({_reads_negative(cell) for cell in column(index)}) > 1]
+        if len(changing) == 1:
+            candidates = changing
+    return (candidates[0] if len(candidates) == 1 else None), candidates
+
+
+def _transaction_example(records: list[list[str]]) -> tuple[str, int | None, tuple[int, ...]] | None:
+    """The positional spec for a first record with a date cell and another amount cell.
 
     The date and the amount are values, and a header row holds no date, so
     they decide it. Its words do not: a description such as `DEPOSIT` or
     `Memo` is spelled like a column name, and judging by the words read that
-    first transaction as the header again (w1/553).
+    first transaction as the header again (w1/553). The records after it
+    whose cell under that date reads as one too tell which number is the
+    amount (`_amount_column`).
     """
+    cells = records[0]
     date = next((index for index, cell in enumerate(cells) if _reads_as_date(cell)), None)
-    if date is None:
+    if date is None or not any(index != date and _reads_as_amount(cell) for index, cell in enumerate(cells)):
         return None
-    amounts = [index for index, cell in enumerate(cells) if index != date and _reads_as_amount(cell)]
-    if not amounts:
-        return None
-    # `12.03.2024` reads as both; a cell that is no date is the likelier amount.
-    amount = next((index for index in amounts if not _reads_as_date(cells[index])), amounts[0])
+    dated = [cells, *(record for record in records[1:] if _reads_as_date(record[date]))]
+    amount, candidates = _amount_column(dated, date)
     texts = [
         index
         for index, cell in enumerate(cells)
@@ -1731,7 +1791,9 @@ def _transaction_example(cells: list[str]) -> tuple[str, int | None] | None:
     ]
     narration = max(texts, key=lambda index: sum(c.isalpha() for c in cells[index]), default=None)
     shown = "N" if narration is None else str(narration + 1)
-    return f"header=none,date={date + 1},amount={amount + 1},narration={shown}", narration
+    amounts = () if amount is not None else tuple(index + 1 for index in candidates)
+    example = f"header=none,date={date + 1},amount={'N' if amount is None else amount + 1},narration={shown}"
+    return example, narration, amounts
 
 
 def first_transaction(source: Path, *, delimiter: str | None, encoding: str, skip: int = 0) -> FirstTransaction | None:
@@ -1745,6 +1807,8 @@ def first_transaction(source: Path, *, delimiter: str | None, encoding: str, ski
     (w1/553). A title line that also holds a date and an amount above a real
     header is the `skip=` hint's (`find_header_record`), which the refusals
     ask first. Anything unreadable is None: the refusal stands on its own terms.
+    The records after it are read too, up to a malformed one, to tell the
+    amount among the line's numbers (w1/581).
     """
     try:
         with open_records(source, delimiter=delimiter, encoding=encoding, skip=skip, headerless=True) as (
@@ -1752,16 +1816,23 @@ def first_transaction(source: Path, *, delimiter: str | None, encoding: str, ski
             rows,
         ):
             first = next(rows, None)
+            if first is None:
+                return None
+            records = [[_normalize_header(cell) for cell in first[1].values()]]
+            try:
+                for _line, row in rows:
+                    records.append([_normalize_header(cell) for cell in row.values()])
+                    if len(records) > _SAMPLED_RECORDS:
+                        break
+            except UsageError:
+                pass  # The import refuses a malformed record itself; the ones above it still tell the amount.
     except (OSError, UnicodeDecodeError, UsageError):
         return None
-    if first is None:
-        return None
-    line, row = first
-    cells = [_normalize_header(cell) for cell in row.values()]
-    found = _transaction_example(cells)
+    found = _transaction_example(records)
     if found is None:
         return None
-    return FirstTransaction(line=line, cells=cells, example=found[0], narration=found[1])
+    example, narration, amounts = found
+    return FirstTransaction(line=first[0], cells=records[0], example=example, narration=narration, amounts=amounts)
 
 
 @dataclass(frozen=True)

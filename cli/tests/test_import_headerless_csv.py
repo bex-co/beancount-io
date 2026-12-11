@@ -410,3 +410,122 @@ def test_a_transaction_or_title_line_is_no_header_row(tmp_path: Path, first: str
     source.write_text(f"{first}\n")
 
     assert header_row(source, spec, parse_mapping(spec), delimiter=",", encoding="utf-8") is None
+
+
+# w1/581: the positional line took the first number on the first line as the
+# amount. ABN AMRO's tab download leads with the account number (account,
+# currency, date, opening and closing balance, value date, amount,
+# description), so the pasted line wrote every row as 123456789 EUR with exit
+# 0. The account number here and every row are synthetic.
+ABN_AMRO = (
+    "123456789\tEUR\t20260105\t1234,56\t1222,06\t20260105\t-12,50\tBEA   NR:QA0000   05.01.26/12.00 QA SYNTHETIC CAFE\n"
+    "123456789\tEUR\t20260109\t1222,06\t3722,06\t20260109\t2500,00\tSEPA OVERBOEKING QA SYNTHETIC SALARY\n"
+)
+ABN_POSITIONAL = "header=none,date=3,amount=7,narration=8"
+ROW_NUMBERED = (
+    '1,"01/15/2025","-5.25","STARBUCKS STORE 123"\n'
+    '2,"01/16/2025","2000.00","ACME PAYROLL"\n'
+    '3,"01/17/2025","-40.00","SHELL OIL"\n'
+)
+# Commonwealth Bank: date, signed amount, description, signed running balance.
+COMMONWEALTH = (
+    '15/01/2026,"-12.50","QA SYNTHETIC CAFE","+1234.56"\n16/01/2026,"+2500.00","QA SYNTHETIC SALARY","+3734.56"\n'
+)
+SHAPES = {
+    "abn.tab": (ABN_AMRO, ABN_POSITIONAL, [("2026-01-05", "-12.50 USD"), ("2026-01-09", "2500.00 USD")]),
+    "numbered.csv": (
+        ROW_NUMBERED,
+        "header=none,date=2,amount=3,narration=4",
+        [("2025-01-15", "-5.25 USD"), ("2025-01-16", "2000.00 USD"), ("2025-01-17", "-40.00 USD")],
+    ),
+    "wf.csv": (
+        WELLS_FARGO,
+        POSITIONAL,
+        [("2025-01-15", "-5.25 USD"), ("2025-01-16", "2000.00 USD"), ("2025-01-17", "-40.00 USD")],
+    ),
+    "cba.csv": (
+        COMMONWEALTH,
+        "header=none,date=1,amount=2,narration=3",
+        [("2026-01-15", "-12.50 USD"), ("2026-01-16", "2500.00 USD")],
+    ),
+}
+
+
+@pytest.mark.parametrize("csv", [(), ("--csv", "auto")], ids=["no-csv", "csv-auto"])
+@pytest.mark.parametrize("name", list(SHAPES))
+def test_the_advice_names_the_amount_column_not_the_first_number_and_reads_every_row(
+    ledger: Path, name: str, csv: tuple[str, ...]
+) -> None:
+    content, positional, rows = SHAPES[name]
+    (ledger.parent / name).write_text(content)
+
+    code, _payload, message = _import(ledger, name, "--account", "Assets:Checking", *csv)
+
+    assert code == 2, message
+    assert f"--csv {positional} --account Assets:Checking." in message
+    assert "Replace N" not in message
+    # The line pasted reads each row's amount.
+    code, payload, message = _import(ledger, name, "--account", "Assets:Checking", "--csv", positional)
+    assert code == 0, message
+    assert [(row["date"], row["amount"]) for row in payload["data"]["rows"]] == rows
+
+
+@pytest.mark.parametrize(
+    ("content", "example", "amounts"),
+    [
+        # One line: the two balances and the amount all have a decimal part,
+        # and no sign changes from line to line yet. The account number and
+        # the value date are bare digits beside them.
+        (ABN_AMRO.splitlines(keepends=True)[0], "header=none,date=3,amount=N,narration=8", (4, 5, 7)),
+        # Every amount the same: no column changes from line to line.
+        ("01/15/2025,-5.00,TEA\n01/16/2025,-5.00,TEA\n", "header=none,date=1,amount=N,narration=3", (2,)),
+        # Amount and balance both change sign.
+        (
+            "01/15/2025,-5.25,-0.25,TEA\n01/16/2025,2000.00,1999.75,PAYROLL\n",
+            "header=none,date=1,amount=N,narration=4",
+            (2, 3),
+        ),
+        # A footer line with no date under the date column is no transaction:
+        # read, its `Total` would make the account number vary.
+        (
+            "123456789,01/15/2025,-5.25,QA SYNTHETIC CAFE\n123456789,01/16/2025,-7.00,QA SYNTHETIC BAKERY\n"
+            "Total,,-12.25,\n",
+            "header=none,date=2,amount=3,narration=4",
+            (),
+        ),
+    ],
+    ids=["one-abn-line", "same-amount", "both-change-sign", "footer-line"],
+)
+def test_when_no_number_column_stands_out_the_amount_stays_n(
+    tmp_path: Path, content: str, example: str, amounts: tuple[int, ...]
+) -> None:
+    source = tmp_path / "statement.csv"
+    source.write_text(content)
+
+    found = first_transaction(source, delimiter=None, encoding="utf-8")
+
+    assert found is not None
+    assert (found.example, found.amounts) == (example, amounts)
+
+
+@pytest.mark.parametrize("csv", [(), ("--csv", "auto"), ("--csv", "header=none")], ids=["no-csv", "auto", "none"])
+def test_the_advice_names_the_candidate_positions_when_it_cannot_tell_the_amount(
+    ledger: Path, csv: tuple[str, ...]
+) -> None:
+    (ledger.parent / "abn.tab").write_text(ABN_AMRO.splitlines(keepends=True)[0])
+    (ledger.parent / "bare.csv").write_text("01/15/2025,-5.25,12.00\n")
+
+    code, _payload, message = _import(ledger, "abn.tab", "--account", "Assets:Checking", *csv)
+
+    assert code == 2, message
+    assert (
+        "--csv header=none,date=3,amount=N,narration=8 --account Assets:Checking. Replace N with the position of "
+        "the amount column, which bea does not guess: numbers stand in columns 4, 5 and 7."
+    ) in message
+    code, _payload, message = _import(ledger, "bare.csv", "--account", "Assets:Checking", *csv)
+    assert code == 2, message
+    assert (
+        "--csv header=none,date=1,amount=N,narration=N --account Assets:Checking. Replace amount=N with the "
+        "position of the amount column, which bea does not guess: numbers stand in columns 2 and 3. Replace "
+        "narration=N with the position of the description column."
+    ) in message
