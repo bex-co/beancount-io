@@ -34,6 +34,14 @@ export type BqlQueryOutput = z.infer<typeof bqlQueryOutputSchema>;
 export async function executeBqlQuery(
   ctx: Pick<ToolContext, "services" | "identity" | "ledgerId">,
   input: { query: string },
+  options: {
+    /**
+     * The caller's tool for typed rows, which a cut result points to. Only
+     * MCP has one: the in-product agent's marker named a tool it lacks
+     * (w31-routine/484).
+     */
+    structuredTool?: string;
+  } = {},
 ): Promise<BqlQueryOutput> {
   const { services, identity, ledgerId } = ctx;
   toolLogger.debug("Executing BQL query", { query: input.query });
@@ -53,7 +61,10 @@ export async function executeBqlQuery(
     },
   });
   if (!output.ok) return output;
-  const { text, truncated } = capBqlText(output.result.text ?? "");
+  const { text, truncated } = capBqlText(
+    output.result.text ?? "",
+    options.structuredTool,
+  );
   return Object.defineProperties(
     { ok: true as const, result: text },
     {
@@ -89,8 +100,14 @@ export const MAX_STRUCTURED_BQL_ROWS = 1000;
 const MAX_BQL_TEXT_LINES = MAX_STRUCTURED_BQL_ROWS + 2;
 export const MAX_BQL_TEXT_BYTES = 100_000;
 
-/** The text cut at a line boundary under both ceilings, marked when cut. */
-export function capBqlText(text: string): { text: string; truncated: boolean } {
+/**
+ * The text cut at a line boundary under both ceilings, marked when cut. The
+ * marker points to `structuredTool` only when the caller has one.
+ */
+export function capBqlText(
+  text: string,
+  structuredTool?: string,
+): { text: string; truncated: boolean } {
   const fullBytes = Buffer.byteLength(text);
   // A final newline ends the last line rather than starting another (w23-routine/005).
   const lines = (text.endsWith("\n") ? text.slice(0, -1) : text).split("\n");
@@ -105,10 +122,13 @@ export function capBqlText(text: string): { text: string; truncated: boolean } {
     kept.push(line);
     bytes += size;
   }
+  const structured = structuredTool
+    ? `, or use ${structuredTool} for typed rows`
+    : "";
   const marker =
     `[truncated: showing the first ${kept.length} of ${lines.length} lines ` +
     `(${bytes} of ${fullBytes} bytes). Add LIMIT or a narrower WHERE to see ` +
-    `the rest, or use runBqlQueryStructured for typed rows.]`;
+    `the rest${structured}.]`;
   return { text: `${kept.join("\n")}\n${marker}\n`, truncated: true };
 }
 

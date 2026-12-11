@@ -62,9 +62,10 @@ const llmServiceLogger = logger.child({ module: "llm-service" });
  * What to do about an upload stored as the wrong type (w1/231). REST, GraphQL
  * and MCP all parse an upload, so it names each surface's upload-URL request;
  * it named `generateTempAssetUploadUrl` only, which REST has no operation
- * called (w31-routine/410).
+ * called (w31-routine/410). The in-product agent cannot upload, so it is told
+ * to ask the user instead (w31-routine/484).
  */
-const REUPLOAD_HINT =
+export const REUPLOAD_HINT =
   "request an upload URL with its `mimeType` (MCP and GraphQL `generateTempAssetUploadUrl`, REST `POST /api-gateway/v1/temp-assets/upload-url`) and PUT with the `uploadHeaders` it returns.";
 export const UPLOAD_TYPE_HINT = `Upload the file again: ${REUPLOAD_HINT}`;
 

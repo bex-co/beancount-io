@@ -374,7 +374,12 @@ export const MCP_TOOLS: readonly McpToolDescriptor[] = [
       " Returns rendered text; runBqlQueryStructured returns typed rows.",
     inputSchema: bqlQueryInputSchema.extend({ ledger: ledgerSelection }),
     outputSchema: mcpOutputSchema(bqlQueryOutputSchema),
-    execute: withLedger(executeBqlQuery),
+    // A cut result points to the typed-rows tool below.
+    execute: withLedger((context, input: { query: string }) =>
+      executeBqlQuery(context, input, {
+        structuredTool: "runBqlQueryStructured",
+      }),
+    ),
   },
   {
     name: "runBqlQueryStructured",

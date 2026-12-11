@@ -14,6 +14,8 @@ import {
   UNREADABLE_STATEMENT_HINT,
   UPLOAD_TYPE_HINT,
 } from "@/features/llm/service/llm-service";
+import { createAgentTools } from "@/features/ai-agent/tools";
+import { AGENT_HINTS } from "@/features/ai-agent/tools/agent-hints";
 import { TEMP_ASSET_NOT_FOUND_HINT } from "../authorization";
 import { VERB_TABLE } from "../op-class";
 
@@ -37,12 +39,17 @@ import { VERB_TABLE } from "../op-class";
  * code spans too, since "read it with readLedgerFiles" misled as much as a
  * spanned name. Text built from a constant whose name does not say hint is
  * not seen.
+ *
+ * w31-routine/484 holds the in-product agent to the same rule against its own
+ * six tools: see the second `describe` below.
  */
 const SRC = path.resolve(__dirname, "../../..");
 
 /**
- * Files whose hints only an MCP caller (or the in-app agent driving the same
- * tools) can receive, so naming an MCP tool alone is right there.
+ * Files whose hints only an MCP caller (or, for the tool files under
+ * `features/ai-agent/tools/`, the in-product agent too) can receive, so naming
+ * an MCP tool alone is right there. The agent's check below still holds the
+ * tool files to the tools the agent has.
  */
 const MCP_ONLY: Record<string, string> = {
   "features/ai-agent/api/mcp-errors.ts":
@@ -54,6 +61,8 @@ const MCP_ONLY: Record<string, string> = {
   "features/ai-agent/api/mcp-resources.ts": "the MCP resources' own refusals",
   "features/ai-agent/tools/edit-ledger-files-tool.ts":
     "the MCP file tools' own refusals, for `old_string` edits no other surface has",
+  "features/ai-agent/tools/agent-hints.ts":
+    "the in-product agent's own wording of shared hints, which only its tools send",
 };
 
 const SURFACES = ["MCP", "GraphQL", "REST"] as const;
@@ -298,5 +307,148 @@ describe("refusal hints name each surface's own operation (w31-routine/410)", ()
       ]),
     );
     expect(texts).not.toContain("listLedgers lists ledgers");
+  });
+});
+
+/**
+ * w31-routine/484. The in-product agent behind the dashboard's and mobile's
+ * Ask reaches the same services through six tools of its own, so a hint that
+ * names each surface's operation still named tools it lacks: told to use MCP
+ * `updateLedgerFiles`, it has only `editLedgerFiles`. Every hint in `src/`
+ * that names an MCP tool the agent lacks is either reworded by the agent's
+ * tools (`AGENT_HINTS`) or listed here with why the agent never receives it.
+ * A key is the file, `#`, and the constant or function the hint is written in.
+ */
+const AGENT_NEVER_RECEIVES: Record<string, string> = {
+  "features/ledger/utils/commit-revert.ts#REVERT_NEWER_CHANGES_HINT":
+    "a revert; the agent has no revert",
+  "features/ledger/utils/commit-revert.ts#REVERT_SWAP_HINT":
+    "a revert; the agent has no revert",
+  "features/ledger/utils/directive-text.ts#MULTI_LINE_STRING_HINT":
+    "appended text; the agent does not append",
+  "features/ledger/utils/directive-text.ts#CONFIGURATION_LINE_HINT":
+    "appended text; the agent does not append",
+  "features/ledger/utils/directive-text.ts#notADirectiveHint":
+    "appended text; the agent does not append",
+  "features/ledger/workflow/directive-append-workflow.ts#UNCLOSED_QUOTE_HINT":
+    "appended text; the agent does not append",
+  "features/ledger/utils/entry-hash-alias.ts#SHA256SUM_HINT":
+    "an entry `sha256sum`, which no agent tool takes",
+  "foundation/fava/error-to-domain.ts#ENTRY_NOT_FOUND_HINT":
+    "an entry hash, which no agent tool takes",
+  "foundation/fava/error-to-domain.ts#undashedEntryDateRefusal":
+    "an entry edit; the agent edits whole files",
+  "foundation/fava/error-to-domain.ts#LEDGER_NAME_TAKEN_HINT":
+    "creating or renaming a ledger",
+  "foundation/fava/error-to-domain.ts#LEDGER_NAME_RESERVED_HINT":
+    "creating or renaming a ledger",
+  "features/ledger/workflow/ledger-collaborators-workflow.ts#OWNER_LEAVE_HINT":
+    "leaving a ledger",
+  "shared/errors/lookup-hints.ts#BANK_NOT_FOUND_HINT":
+    "a bank connection, which no agent tool names",
+  "shared/errors/lookup-hints.ts#ALREADY_IMPORTED_HINT": "a bank import",
+  "shared/errors/lookup-hints.ts#LEDGER_OWNER_NOT_FOUND_HINT":
+    "a directive-limit lookup whose caller lets the write through",
+};
+
+const AGENT_TOOLS = new Set(
+  Object.keys(createAgentTools({} as never, "write")),
+);
+/** The MCP tools the in-product agent does not have. */
+const AGENT_LACKS = [...TOOLS.keys()].filter((tool) => !AGENT_TOOLS.has(tool));
+
+/** The constant, function or method a hint is written in. */
+function declarationOf(node: ts.Node): string {
+  for (let at: ts.Node | undefined = node; at; at = at.parent) {
+    if (
+      (ts.isVariableDeclaration(at) ||
+        ts.isFunctionDeclaration(at) ||
+        ts.isMethodDeclaration(at)) &&
+      at.name
+    )
+      return at.name.getText();
+  }
+  return "";
+}
+
+const spaced = (text: string) => text.replace(/\s+/g, " ").trim();
+const REWORDED = new Set([...AGENT_HINTS.keys()].map(spaced));
+
+/**
+ * Each hint that names a tool the agent lacks, by file, unless the agent
+ * never receives it or its tools reword it. The MCP server's own files are
+ * skipped; the tool files it shares with the agent are not.
+ */
+function agentHints() {
+  const offending = new Map<string, string[]>();
+  const excused = new Set<string>();
+  const reworded = new Set<string>();
+  for (const full of sourceFiles(SRC)) {
+    const relative = path.relative(SRC, full);
+    if (
+      relative in MCP_ONLY &&
+      !relative.startsWith("features/ai-agent/tools/")
+    )
+      continue;
+    const text = readFileSync(full, "utf8");
+    if (!AGENT_LACKS.some((tool) => text.includes(tool))) continue;
+    const file = ts.createSourceFile(full, text, ts.ScriptTarget.Latest, true);
+    for (const site of hintSites(file)) {
+      const hint = textOf(site);
+      const named = AGENT_LACKS.filter((tool) => word(tool).test(hint));
+      if (named.length === 0) continue;
+      const key = `${relative}#${declarationOf(site)}`;
+      if (key in AGENT_NEVER_RECEIVES) {
+        excused.add(key);
+      } else if (REWORDED.has(spaced(hint))) {
+        reworded.add(spaced(hint));
+      } else {
+        const { line } = file.getLineAndCharacterOfPosition(
+          site.getStart(file),
+        );
+        offending.set(relative, [
+          ...(offending.get(relative) ?? []),
+          `line ${line + 1} (${key}) names ${named.join(", ")}`,
+        ]);
+      }
+    }
+  }
+  return { offending, excused, reworded };
+}
+
+describe("the in-product agent's hints name only its own tools (w31-routine/484)", () => {
+  const { offending, excused, reworded } = agentHints();
+
+  it("knows which MCP tools the agent lacks", () => {
+    expect(AGENT_LACKS).toEqual(
+      expect.arrayContaining([
+        "updateLedgerFiles",
+        "runBqlQueryStructured",
+        "generateTempAssetUploadUrl",
+        "appendLedgerText",
+      ]),
+    );
+    expect(AGENT_LACKS).not.toContain("readLedgerFiles");
+  });
+
+  it("no hint it can receive names an MCP tool it lacks", () => {
+    expect(Object.fromEntries(offending)).toEqual({});
+  });
+
+  it("every hint listed as out of its reach is still there, so the list cannot rot", () => {
+    expect(
+      Object.keys(AGENT_NEVER_RECEIVES).filter((key) => !excused.has(key)),
+    ).toEqual([]);
+  });
+
+  it("every shared hint its tools reword is still a hint in src/", () => {
+    expect([...REWORDED].filter((hint) => !reworded.has(hint))).toEqual([]);
+  });
+
+  it("its own wording names only its tools, and no other surface", () => {
+    const foreign = [...AGENT_HINTS.values()].flatMap((own) =>
+      [...AGENT_LACKS, ...SURFACES].filter((name) => word(name).test(own)),
+    );
+    expect(foreign).toEqual([]);
   });
 });

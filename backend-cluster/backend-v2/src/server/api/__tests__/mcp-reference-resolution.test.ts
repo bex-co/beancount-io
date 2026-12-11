@@ -75,6 +75,10 @@ const ALLOWED_HINT_SOURCES: Record<string, string> = {
     "the GraphQL query, named beside MCP `listBankConnections` and the REST listings in the bank NOT_FOUND hint (w31-routine/409, bank-item-read-parity.test.ts)",
   getLedgerJournal:
     "the GraphQL query, named beside MCP `listLedgerEntries` and REST `GET .../journal` in the already-imported hint (w31-routine/409, bank-submit-validation-parity.test.ts)",
+  editLedgerFiles:
+    "the in-product agent's file tool, which MCP does not publish, named in the agent's own wording of shared hints that only its tools send (w31-routine/484, agent-tool-names.test.ts)",
+  receipt_base_folder:
+    "a ledger option, not an operation, named in the refusal of a receipt folder outside the ledger (w31-routine/153); read once entry-file-resolver.ts held a hint constant (w31-routine/484)",
 };
 
 /** Docs that name GraphQL operations next to their MCP counterparts. */

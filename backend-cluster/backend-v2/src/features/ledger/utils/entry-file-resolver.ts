@@ -96,6 +96,14 @@ export interface EntryRoute {
 }
 
 /**
+ * The way around a routing option that names no usable file: each surface's
+ * text append, which takes the file as `path`. The in-product agent, which
+ * has no append, words it its own way (w31-routine/484).
+ */
+export const APPEND_ENTRY_AS_TEXT_HINT =
+  "append the entry as text with `path` naming a file the ledger already loads: MCP and GraphQL `appendLedgerText`, or REST `POST /api-gateway/v1/ledgers/{owner}/{name}/directives/text`.";
+
+/**
  * The repository file an option's interpolated value names. The value is a
  * path from the ledger root ({@link fromLedgerRoot}). Used as written, the
  * `./` failed the repository path check, which then blamed the call's
@@ -118,7 +126,7 @@ function routedPath(
     new BadUserInputError(
       `The ledger's \`${option}\` option${writtenAs(value, path)} routes this entry to ${JSON.stringify(path)}, ${outcome}`,
       undefined,
-      `Fix the ledger's \`custom "beancountio-option" "${option}"\` line so it names ${fix}, or append the entry as text with \`path\` naming a file the ledger already loads: MCP and GraphQL \`appendLedgerText\`, or REST \`POST /api-gateway/v1/ledgers/{owner}/{name}/directives/text\`.`,
+      `Fix the ledger's \`custom "beancountio-option" "${option}"\` line so it names ${fix}, or ${APPEND_ENTRY_AS_TEXT_HINT}`,
     );
   const unsafe = isOutsideLedger(path)
     ? "is outside the ledger"

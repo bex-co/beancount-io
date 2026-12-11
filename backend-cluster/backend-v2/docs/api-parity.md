@@ -469,6 +469,18 @@ files whose hints MCP alone raises, such as the category fallbacks in
 `mcp-errors.ts`. The family's parity suite asserts each hint on REST, GraphQL
 and MCP.
 
+The in-product agent behind the dashboard's and mobile's Ask reaches the same
+services through six tools of its own, so these hints still name tools it
+does not have. Its tools send their own wording instead (`AGENT_HINTS` in
+`src/features/ai-agent/tools/agent-hints.ts`): a create over an existing file
+or a delete of `main.bean` is told to send a `replace` operation, and a
+new-errors refusal does not offer the `allow_invalid` its `editLedgerFiles`
+does not take (w31-routine/484). The same test fails on a hint naming an MCP
+tool the agent lacks unless the agent's tools reword it or the hint is listed
+as one the agent never receives; `agent-tool-names.test.ts` drives those
+refusals through the agent's tools. The REST, GraphQL and MCP hints do not
+change.
+
 ## Development-deployment verification (2026-09-07)
 
 Verified against the `deploy/docker-mac` stack (real Gitea, PostgreSQL ×2,

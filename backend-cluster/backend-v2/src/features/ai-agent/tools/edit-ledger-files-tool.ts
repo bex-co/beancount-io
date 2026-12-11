@@ -6,6 +6,7 @@ import {
   ConflictError,
   echoValue,
   NotFoundError,
+  withoutAllowInvalidOffer,
 } from "@/shared/errors";
 import type { LedgerChangeFileOperation } from "@/foundation/fava/Api";
 import type { ToolContext } from "./types";
@@ -421,10 +422,15 @@ export async function executeEditLedgerFiles(
     removeIncludes?: boolean;
     /** The tool's own spelling of `removeIncludes`, which a refused delete names. */
     removeIncludesFlag?: RemoveIncludesFlag;
+    /**
+     * False for a tool that takes no `allow_invalid`, so its new-errors
+     * refusal does not tell the caller to pass one (w31-routine/484).
+     */
+    offersAllowInvalid?: boolean;
   } = {},
 ): Promise<EditLedgerFilesOutput> {
   const { services, identity, ledgerId } = ctx;
-  const { removeIncludesFlag } = options;
+  const { removeIncludesFlag, offersAllowInvalid = true } = options;
   const { files, dry_run, dryRun } = input;
   const preview = resolveFlagAlias(
     { primary: dry_run, legacy: dryRun },
@@ -653,7 +659,9 @@ export async function executeEditLedgerFiles(
           overlaysOf(attempt),
           allowInvalid,
           { droppedLines, edits: attempt.edits },
-        );
+        ).catch((error: unknown) => {
+          throw offersAllowInvalid ? error : withoutAllowInvalidOffer(error);
+        });
         return unloadedLedgerFiles(
           services,
           identity,
@@ -729,7 +737,8 @@ export function createEditLedgerFilesTool(ctx: ToolContext) {
   return tool({
     description,
     // The in-product agent always commits (dry_run: false below), so the
-    // preview and override flags are not offered to it.
+    // preview and override flags are not offered to it, and its refusals do
+    // not offer them either.
     inputSchema: editLedgerFilesInputSchema.omit({
       dry_run: true,
       dryRun: true,
@@ -751,6 +760,7 @@ export function createEditLedgerFilesTool(ctx: ToolContext) {
           files,
           dry_run: false,
         },
+        { offersAllowInvalid: false },
       ),
   });
 }
