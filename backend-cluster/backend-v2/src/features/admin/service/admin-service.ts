@@ -6,6 +6,7 @@ import type { DbExecutor } from "@/drizzle/drizzle";
 import type { AppConfig } from "@/config/config";
 import type { IAccountService } from "@/features/auth/service/account-service";
 import type { IStripeService } from "@/features/stripe/service/stripe-service";
+import type { IStoreBillingService } from "@/features/store-billing/service/store-billing-service";
 import type { ILedgerWorkflow } from "@/features/ledger/workflow/ledger-workflow";
 import { lookupDirectiveLimit } from "@/features/ledger/operations/directive-limit-lookup";
 import { TTL, type CacheHelper } from "@/shared/cache";
@@ -145,6 +146,7 @@ export class AdminService implements IAdminService {
     private readonly config: Pick<AppConfig, "dashboard">,
     private readonly accountService: IAccountService,
     private readonly stripe: IStripeService,
+    private readonly stores: Pick<IStoreBillingService, "grantedStoreTiers">,
     private readonly ledgerWorkflow: ILedgerWorkflow,
     private readonly cacheHelper: CacheHelper,
   ) {}
@@ -394,6 +396,7 @@ export class AdminService implements IAdminService {
         models: this.models,
         db: this.db,
         stripe: this.stripe,
+        stores: this.stores,
         cacheHelper: this.cacheHelper,
       },
       ledgerUsername,

@@ -83,6 +83,7 @@ function makeServer(indexed: Record<string, string>) {
       models: { user: { getUserByUsername: async () => null } },
       db: {},
       stripe: {},
+      stores: {},
       cacheHelper: {},
     } as never,
   );

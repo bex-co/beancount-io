@@ -85,7 +85,10 @@ async function createFixture(withDefaultLedger: boolean) {
     models as never,
     db as never,
     {} as never,
-    { listSubscriptions: async () => [] } as never,
+    {
+      stripe: { listSubscriptions: async () => [] },
+      stores: { grantedStoreTiers: async () => [] },
+    } as never,
     favaFactory as never,
     {
       favaApi: { adminUser: "admin", adminPassword: "" },

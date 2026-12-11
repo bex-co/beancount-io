@@ -60,6 +60,7 @@ function setup() {
       models: {},
       db: {},
       stripe: {},
+      stores: {},
       cacheHelper: {},
       favaClientFactory: { getPublicApiClient },
     } as never,

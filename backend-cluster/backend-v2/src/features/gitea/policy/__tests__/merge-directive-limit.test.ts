@@ -34,6 +34,7 @@ function deps(counts: { HEAD: number; head000: number; base000: number }) {
     } as never,
     db: {} as never,
     stripe: {} as never,
+    stores: {} as never,
     cacheHelper: { get: jest.fn(async () => false) } as never,
     ledgerClient: { request } as never,
   };

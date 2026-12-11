@@ -671,6 +671,7 @@ export function setGitProxyHandler(
         models: layers.database.models,
         db: layers.database.db,
         stripe: layers.services.stripe,
+        stores: layers.services.storeBilling,
         cacheHelper: layers.clients.cacheHelper,
         ledgerClient: createFavaApiWithAuthorization(
           config.favaApi.baseUrl,

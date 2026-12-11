@@ -145,7 +145,10 @@ describe("AccountService", () => {
       mockFavaClientFactory,
       mockPlaidClient,
       mockAuthorization,
-      { cancelGooglePlayRenewals: jest.fn().mockResolvedValue(undefined) },
+      {
+        cancelGooglePlayRenewals: jest.fn().mockResolvedValue(undefined),
+        grantedStoreTiers: jest.fn().mockResolvedValue([]),
+      },
     );
   });
 

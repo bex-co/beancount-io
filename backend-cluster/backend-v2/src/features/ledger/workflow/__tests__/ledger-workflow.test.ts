@@ -117,7 +117,10 @@ describe("LedgerWorkflow", () => {
   };
   let giteaClientFactory: { getUserApiClient: jest.Mock };
   let plaidClient: { removeItem: jest.Mock };
-  let stripe: { listSubscriptions: jest.Mock };
+  let tiers: {
+    stripe: { listSubscriptions: jest.Mock };
+    stores: { grantedStoreTiers: jest.Mock };
+  };
   let ledgerDataService: { getEntriesCountPerType: jest.Mock };
   let models: {
     user: { getById: jest.Mock };
@@ -177,7 +180,10 @@ describe("LedgerWorkflow", () => {
     };
     giteaClientFactory = { getUserApiClient: jest.fn() };
     plaidClient = { removeItem: jest.fn().mockResolvedValue(undefined) };
-    stripe = { listSubscriptions: jest.fn().mockResolvedValue([]) };
+    tiers = {
+      stripe: { listSubscriptions: jest.fn().mockResolvedValue([]) },
+      stores: { grantedStoreTiers: jest.fn().mockResolvedValue([]) },
+    };
     ledgerDataService = { getEntriesCountPerType: jest.fn() };
     models = {
       user: {
@@ -207,7 +213,7 @@ describe("LedgerWorkflow", () => {
       favaClientFactory as never,
       giteaClientFactory as never,
       plaidClient as never,
-      stripe as never,
+      tiers as never,
       ledgerDataService as never,
       models as never,
       db as never,
@@ -556,7 +562,7 @@ describe("LedgerWorkflow", () => {
           favaClientFactory as never,
           giteaClientFactory as never,
           plaidClient as never,
-          stripe as never,
+          tiers as never,
           ledgerDataService as never,
           models as never,
           db as never,
@@ -1064,7 +1070,7 @@ describe("LedgerWorkflow", () => {
           favaClientFactory as never,
           giteaClientFactory as never,
           plaidClient as never,
-          stripe as never,
+          tiers as never,
           ledgerDataService as never,
           models as never,
           db as never,

@@ -1,16 +1,17 @@
 import { LEDGER_OWNER_NOT_FOUND_HINT } from "@/shared/errors/lookup-hints";
 import type { DbExecutor } from "@/drizzle/drizzle";
 import type { IModels } from "@/foundation/models/types";
-import type { IStripeService } from "@/features/stripe/service/stripe-service";
-import { getUserTierLimits } from "@/features/stripe/operations/get-user-tier";
+import {
+  getUserTierLimits,
+  type TierDeps,
+} from "@/features/stripe/operations/get-user-tier";
 import type { CacheHelper } from "@/shared/cache";
 import { NotFoundError } from "@/shared/errors";
 
 /** Everything the lookup needs, so callers outside `AdminService` can supply it. */
-export interface DirectiveLimitLookupDeps {
+export interface DirectiveLimitLookupDeps extends TierDeps {
   models: Pick<IModels, "user" | "paidCustomer">;
   db: DbExecutor;
-  stripe: IStripeService;
   cacheHelper: CacheHelper;
 }
 
@@ -45,6 +46,7 @@ export async function lookupDirectiveLimit(
 
   const tierLimits = await getUserTierLimits({
     stripe: deps.stripe,
+    stores: deps.stores,
     userId: user.id,
   });
 

@@ -27,6 +27,7 @@ function preview(over: { count?: number | null; countThrows?: Error }) {
     } as never,
     db: {} as never,
     stripe: {} as never,
+    stores: {} as never,
     cacheHelper: { get: jest.fn(async () => false) } as never,
   });
   return {

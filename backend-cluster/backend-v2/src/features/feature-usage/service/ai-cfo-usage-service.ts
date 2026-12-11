@@ -1,6 +1,8 @@
-import type { IStripeService } from "@/features/stripe/service/stripe-service";
 import { getTierLimits } from "@/features/stripe/service/stripe";
-import { getUserTier } from "@/features/stripe/operations/get-user-tier";
+import {
+  getUserTier,
+  type TierDeps,
+} from "@/features/stripe/operations/get-user-tier";
 import {
   billingMonthReset,
   type IFeatureUsageService,
@@ -52,7 +54,7 @@ export interface IAiCfoUsageService {
 export class AiCfoUsageService implements IAiCfoUsageService {
   constructor(
     private readonly featureUsageService: IFeatureUsageService,
-    private readonly stripe: IStripeService,
+    private readonly tiers: TierDeps,
     private readonly authorization: IAuthorizationService,
   ) {}
 
@@ -61,10 +63,7 @@ export class AiCfoUsageService implements IAiCfoUsageService {
    * Call this before running the LLM to gate access.
    */
   async check(userId: string): Promise<UsageCheckResult> {
-    const tier = await getUserTier({
-      stripe: this.stripe,
-      userId,
-    });
+    const tier = await getUserTier({ ...this.tiers, userId });
     const tierLimits = getTierLimits(tier);
     const result = await this.featureUsageService.checkUsage(
       userId,
@@ -129,10 +128,7 @@ export class AiCfoUsageService implements IAiCfoUsageService {
     userId: string,
     estimatedTokens: number,
   ): Promise<UsageReservation> {
-    const tier = await getUserTier({
-      stripe: this.stripe,
-      userId,
-    });
+    const tier = await getUserTier({ ...this.tiers, userId });
     return this.featureUsageService.reserveUsage(
       userId,
       FEATURE_KEY_AI_CFO,
@@ -168,10 +164,7 @@ export class AiCfoUsageService implements IAiCfoUsageService {
       resource: userResource(identity.userId),
     });
     const { userId } = identity;
-    const tier = await getUserTier({
-      stripe: this.stripe,
-      userId,
-    });
+    const tier = await getUserTier({ ...this.tiers, userId });
     const tierLimits = getTierLimits(tier);
     const { currentCount, billingMonth } =
       await this.featureUsageService.getUsage(userId, FEATURE_KEY_AI_CFO);

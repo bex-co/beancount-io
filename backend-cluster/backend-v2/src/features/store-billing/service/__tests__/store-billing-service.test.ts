@@ -9,12 +9,17 @@ import {
   testChain,
   testVerifier,
 } from "../../client/__tests__/app-store-test-chain";
-import { StoreProvider } from "../../data/store-subscription-model";
+import { SubscriptionTier } from "@/features/stripe/service/stripe";
+import {
+  StoreProvider,
+  StoreSubscriptionStatus,
+} from "../../data/store-subscription-model";
 import type { StoreBillingService } from "../store-billing-service";
 import {
   inMemoryStoreBilling,
   storeBillingService,
 } from "./in-memory-store-billing";
+import { aStoreSubscription, LATER, NOW } from "./test-fixtures";
 
 const identity = (userId: string): Identity => ({
   userId,
@@ -68,6 +73,56 @@ describe("storeBillingIdentity (ADR 001 D4, D13)", () => {
       }),
     ).rejects.toMatchObject({ category: ErrorCategory.FORBIDDEN });
     expect(findOrCreate).not.toHaveBeenCalled();
+  });
+});
+
+describe("grantedStoreTiers (ADR 001 D3)", () => {
+  const tiersAt = (
+    now: Date,
+    ...rows: ReturnType<typeof aStoreSubscription>[]
+  ) => {
+    const store = inMemoryStoreBilling();
+    store.rows.push(...rows);
+    return storeBillingService(store.models, { now }).grantedStoreTiers(
+      "user-1",
+    );
+  };
+
+  it("returns the tier of each of the user's rows that grants one now", async () => {
+    await expect(
+      tiersAt(
+        NOW,
+        aStoreSubscription({ externalId: "growth" }),
+        aStoreSubscription({
+          externalId: "premium-in-grace",
+          tier: SubscriptionTier.PREMIUM,
+          status: StoreSubscriptionStatus.GRACE,
+        }),
+        aStoreSubscription({
+          externalId: "expired",
+          tier: SubscriptionTier.ORGANIZATION,
+          status: StoreSubscriptionStatus.EXPIRED,
+        }),
+        aStoreSubscription({
+          externalId: "replaced",
+          tier: SubscriptionTier.ORGANIZATION,
+          replacedById: "ssub_newer",
+        }),
+        aStoreSubscription({
+          externalId: "someone-else",
+          userId: "user-2",
+          tier: SubscriptionTier.ORGANIZATION,
+        }),
+      ),
+    ).resolves.toEqual([SubscriptionTier.GROWTH, SubscriptionTier.PREMIUM]);
+  });
+
+  it("stops granting at the service's clock, not the row's last read", async () => {
+    await expect(tiersAt(LATER, aStoreSubscription())).resolves.toEqual([]);
+  });
+
+  it("returns nothing for a user without store rows", async () => {
+    await expect(tiersAt(NOW)).resolves.toEqual([]);
   });
 });
 

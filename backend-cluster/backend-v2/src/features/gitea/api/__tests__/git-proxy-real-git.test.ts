@@ -170,6 +170,7 @@ function proxyFor(policy: GitPasswordAuthPolicy, giteaUrl: string) {
       database: { db: {}, models },
       services: {
         stripe: {},
+        storeBilling: {},
         auth: new AuthService(
           models as never,
           {} as never,

@@ -100,6 +100,7 @@ describe("POST /api/admin/password-reset-link", () => {
       {} as never,
       {} as never,
       {} as never,
+      {} as never,
     );
     auth = new AuthService(
       {

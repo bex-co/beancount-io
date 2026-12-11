@@ -98,7 +98,7 @@ describe("setGitProxyHandler", () => {
           },
         } as any,
       },
-      services: { stripe: {} } as any,
+      services: { stripe: {}, storeBilling: {} } as any,
       clients: { cacheHelper: {} } as any,
     };
     // Git email + password sign-in is AuthService's, over the models above.

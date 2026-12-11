@@ -138,6 +138,7 @@ async function startProxy(giteaPort: number): Promise<Harness> {
       models: { user: { getUserByUsername: async () => null } },
       db: {},
       stripe: {},
+      stores: {},
       cacheHelper: { del: feedCacheDel },
     } as never,
   );

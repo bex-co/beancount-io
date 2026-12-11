@@ -128,6 +128,11 @@ export interface StoreAccess {
 }
 
 export interface IStoreBillingService {
+  /**
+   * The tiers the user's store subscriptions grant now (ADR 001 D3), read
+   * from Beancount's own rows: no store is called.
+   */
+  grantedStoreTiers(userId: string): Promise<SubscriptionTier[]>;
   /** The caller's identifiers, created on first read (ADR 001 D4). */
   storeBillingIdentity(identity: Identity): Promise<StoreBillingIdentityView>;
   /**
@@ -218,6 +223,15 @@ export class StoreBillingService implements IStoreBillingService {
     private readonly stores: StoreAccess,
     private readonly now: () => Date = () => new Date(),
   ) {}
+
+  public async grantedStoreTiers(userId: string): Promise<SubscriptionTier[]> {
+    const subscriptions = await this.models.storeSubscription.findByUserId(
+      this.db,
+      userId,
+    );
+    const now = this.now();
+    return subscriptions.flatMap((row) => grantedTier(row, now) ?? []);
+  }
 
   public async storeBillingIdentity(
     identity: Identity,

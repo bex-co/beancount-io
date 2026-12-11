@@ -90,7 +90,7 @@ async function fixture(
         {} as never,
       ),
     ),
-    {} as never,
+    { grantedStoreTiers: async () => [] } as never,
   );
   resolver = new AccountResolver(service);
   schemaPromise ??= buildSchema({

@@ -58,6 +58,7 @@ describe("AdminService", () => {
   >;
   let mockAccountService: jest.Mocked<Pick<IAccountService, "updateEmail">>;
   let mockStripeService: jest.Mocked<Pick<IStripeService, "listSubscriptions">>;
+  const mockStores = { grantedStoreTiers: jest.fn() };
   let mockLedgerWorkflow: jest.Mocked<
     Pick<ILedgerWorkflow, "listUserOwnedLedgersWithDirectiveCounts">
   >;
@@ -125,6 +126,7 @@ describe("AdminService", () => {
       mockConfig,
       mockAccountService as unknown as IAccountService,
       mockStripeService as unknown as IStripeService,
+      mockStores,
       mockLedgerWorkflow as unknown as ILedgerWorkflow,
       mockCacheHelper as unknown as CacheHelper,
     );
@@ -730,8 +732,13 @@ describe("AdminService", () => {
       const result = await service.getLedgerDirectiveLimit("alice");
 
       expect(result).toEqual({ maxDirectives: 1000 });
+      // Both plan sources reach the lookup, so a store plan counts too.
       expect(mockGetUserTierLimits).toHaveBeenCalledWith(
-        expect.objectContaining({ userId: "u1" }),
+        expect.objectContaining({
+          stripe: mockStripeService,
+          stores: mockStores,
+          userId: "u1",
+        }),
       );
     });
   });

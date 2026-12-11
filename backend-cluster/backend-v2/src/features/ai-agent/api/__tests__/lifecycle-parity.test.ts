@@ -284,7 +284,10 @@ async function fixture(caller = identity, appId?: string, rateLimited = false) {
     { getApiContext, getPublicApiClient } as never,
     {} as never,
     { removeItem } as never,
-    { listSubscriptions: subscriptions } as never,
+    {
+      stripe: { listSubscriptions: subscriptions },
+      stores: { grantedStoreTiers: async () => [] },
+    } as never,
     {} as never,
     models as never,
     db as never,

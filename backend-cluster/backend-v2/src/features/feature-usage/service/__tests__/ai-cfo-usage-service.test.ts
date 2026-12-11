@@ -2,8 +2,10 @@ import { AiCfoUsageService, FEATURE_KEY_AI_CFO } from "../ai-cfo-usage-service";
 import { billingMonthReset } from "../feature-usage-service";
 import type { IFeatureUsageService } from "../feature-usage-service";
 import { SubscriptionTier } from "@/features/stripe/service/stripe";
-import type { IStripeService } from "@/features/stripe/service/stripe-service";
-import { getUserTier } from "@/features/stripe/operations/get-user-tier";
+import {
+  getUserTier,
+  type TierDeps,
+} from "@/features/stripe/operations/get-user-tier";
 import type { Identity } from "@/server/api/identity";
 import { AUTHORIZATION_ACTIONS } from "@/server/api/authorization";
 
@@ -21,8 +23,8 @@ describe("AiCfoUsageService", () => {
   // Typed against the INTERFACE: no `as unknown as` cast, and every
   // `mockResolvedValue` below is checked against the real method signatures.
   let mockFeatureUsageService: jest.Mocked<IFeatureUsageService>;
-  // stripe is forwarded to getUserTier (mocked) and never called here.
-  const mockStripe = {} as jest.Mocked<IStripeService>;
+  // The plan sources are forwarded to getUserTier (mocked), never called here.
+  const tiers = { stripe: {}, stores: {} } as TierDeps;
   const identity: Identity = {
     userId: "user1",
     method: "session",
@@ -42,7 +44,7 @@ describe("AiCfoUsageService", () => {
       getCurrentBillingMonth: jest.fn(),
     };
 
-    service = new AiCfoUsageService(mockFeatureUsageService, mockStripe, {
+    service = new AiCfoUsageService(mockFeatureUsageService, tiers, {
       authorize: jest.fn(),
       authorizeOrThrow,
     });
@@ -123,7 +125,7 @@ describe("AiCfoUsageService", () => {
       const result = await service.check("user1");
 
       expect(mockGetUserTier).toHaveBeenCalledWith({
-        stripe: mockStripe,
+        ...tiers,
         userId: "user1",
       });
       expect(mockFeatureUsageService.checkUsage).toHaveBeenCalledWith(

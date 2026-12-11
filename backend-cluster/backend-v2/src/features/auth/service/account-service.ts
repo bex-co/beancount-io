@@ -133,7 +133,7 @@ export class AccountService implements IAccountService {
     private readonly authorization: IAuthorizationService,
     private readonly storeBilling: Pick<
       IStoreBillingService,
-      "cancelGooglePlayRenewals"
+      "cancelGooglePlayRenewals" | "grantedStoreTiers"
     >,
   ) {}
 
@@ -170,6 +170,7 @@ export class AccountService implements IAccountService {
     const [tier, paidCustomers, ledgersUsed] = await Promise.all([
       getUserTier({
         stripe: this.stripe,
+        stores: this.storeBilling,
         userId,
       }),
       // A paidCustomer row is created on checkout completion and persists after

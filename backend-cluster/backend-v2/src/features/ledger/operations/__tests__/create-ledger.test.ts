@@ -61,6 +61,7 @@ describe("createLedger operation", () => {
       models: { user: mockUserModel } as any,
       postgresDb: {} as any,
       stripe: {} as any,
+      stores: {} as any,
       config: {
         gitea: {
           hostname: "gitea.example.com",
@@ -115,6 +116,12 @@ describe("createLedger operation", () => {
       expect(mockFavaApiClient.ledgers.createLedger).toHaveBeenCalledWith(
         input,
       );
+      // The limit comes from every plan source, a store plan included.
+      expect(getUserTier).toHaveBeenCalledWith({
+        stripe: deps.stripe,
+        stores: deps.stores,
+        userId,
+      });
     });
 
     it("should throw error when list ledgers fails", async () => {

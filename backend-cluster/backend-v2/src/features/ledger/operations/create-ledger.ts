@@ -12,7 +12,6 @@ import { Ledger } from "@/features/ledger/api/resolvers/ledger-resolver.types";
 import { AppConfig } from "@/config/config";
 import type { IModels } from "@/foundation/models";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
-import type { IStripeService } from "@/features/stripe/service/stripe-service";
 import {
   FavaLedgerPublic,
   mapFavaPermission,
@@ -21,7 +20,10 @@ import {
   getTierLimits,
   TIER_DISPLAY_NAMES,
 } from "@/features/stripe/service/stripe";
-import { getUserTier } from "@/features/stripe/operations/get-user-tier";
+import {
+  getUserTier,
+  type TierDeps,
+} from "@/features/stripe/operations/get-user-tier";
 import { countOwnedLedgers } from "@/features/ledger/operations/owned-ledgers";
 import {
   NotFoundError,
@@ -38,15 +40,14 @@ function ledgerApiError(operation: string, cause?: unknown): Error {
 
 /**
  * Params for {@link createLedger}. Deps are injected explicitly (not via
- * `IService`) so the operation is trivially testable. `favaApiClient` and
- * `stripe` are forwarded by the caller (`ctx.service.getFavaApiContext(...)`
- * and `ctx.service.stripe`); `src/__tests__/architecture.test.ts` holds the layering.
+ * `IService`) so the operation is trivially testable. `favaApiClient` and the
+ * plan sources (`stripe`, `stores`) are forwarded by the caller;
+ * `src/__tests__/architecture.test.ts` holds the layering.
  */
-export type CreateLedgerParams = {
+export type CreateLedgerParams = TierDeps & {
   favaApiClient: FavaApiClient;
   models: Pick<IModels, "user" | "paidCustomer">;
   postgresDb: NodePgDatabase;
-  stripe: IStripeService;
   config: Pick<AppConfig, "gitea">;
   ledgerCreate: LedgerCreate;
   userId: string;
@@ -65,6 +66,7 @@ export async function createLedger({
   models,
   postgresDb,
   stripe,
+  stores,
   config,
   ledgerCreate,
   userId,
@@ -78,7 +80,7 @@ export async function createLedger({
 
   // The mobile app is exempt from the ledger limit (PRFAQ005).
   if (platform !== "mobile") {
-    const tier = await getUserTier({ stripe, userId });
+    const tier = await getUserTier({ stripe, stores, userId });
     const { maxLedgers } = getTierLimits(tier);
     if (maxLedgers !== -1) {
       const owned = await countOwnedLedgers(

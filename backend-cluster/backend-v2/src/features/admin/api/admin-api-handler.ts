@@ -30,6 +30,7 @@ export function setAdminApiRoute(
     config,
     layers.services.account,
     layers.services.stripe,
+    layers.services.storeBilling,
     layers.workflows.ledger,
     layers.clients.cacheHelper,
   );

@@ -26,6 +26,8 @@ function deps(subscriptions: ClientSubscription[]) {
   return {
     stripe: {
       listSubscriptions: jest.fn(async () => subscriptions),
+    },
+    stores: {
       grantedStoreTiers: jest.fn(async () => []),
     },
     userId: "usr_synthetic",
@@ -177,7 +179,7 @@ describe("store subscriptions (ADR 001 D3)", () => {
     ...tiers: SubscriptionTier[]
   ) => {
     const params = deps(subscriptions);
-    params.stripe.grantedStoreTiers.mockResolvedValue(tiers);
+    params.stores.grantedStoreTiers.mockResolvedValue(tiers);
     return params;
   };
   const growth = SubscriptionTier.GROWTH;
@@ -185,7 +187,7 @@ describe("store subscriptions (ADR 001 D3)", () => {
   it("takes the plan from a store when Stripe has none", async () => {
     const params = withStores([], growth);
     expect(await getUserTier(params)).toBe(growth);
-    expect(params.stripe.grantedStoreTiers).toHaveBeenCalledWith(
+    expect(params.stores.grantedStoreTiers).toHaveBeenCalledWith(
       "usr_synthetic",
     );
   });
@@ -231,7 +233,7 @@ describe("store subscriptions (ADR 001 D3)", () => {
 
   it("keeps the Stripe plan when the store rows cannot be read", async () => {
     const params = withStores([sub([premium])]);
-    params.stripe.grantedStoreTiers.mockRejectedValue(
+    params.stores.grantedStoreTiers.mockRejectedValue(
       new Error("database down"),
     );
     expect(await getUserTier(params)).toBe(SubscriptionTier.PREMIUM);

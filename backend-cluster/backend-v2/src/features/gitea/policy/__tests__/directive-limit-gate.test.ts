@@ -27,6 +27,7 @@ function deps(over: {
     } as never,
     db: {} as never,
     stripe: {} as never,
+    stores: {} as never,
     cacheHelper: {
       get: jest.fn(async () => over.bypass === true),
     } as never,

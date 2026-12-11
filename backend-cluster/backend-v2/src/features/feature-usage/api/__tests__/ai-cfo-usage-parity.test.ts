@@ -59,7 +59,10 @@ async function fixture(caller = identity) {
       },
       {} as never,
     ),
-    { listSubscriptions: subscriptions } as never,
+    {
+      stripe: { listSubscriptions: subscriptions },
+      stores: { grantedStoreTiers: async () => [] },
+    } as never,
     new AuthorizationService(
       new SourceBackedRelationshipEvaluator(
         {} as never,

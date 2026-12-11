@@ -8,9 +8,16 @@ import {
   subscriptionTier,
 } from "../service/subscription-plan";
 import type { IStripeService } from "../service/stripe-service";
+import type { IStoreBillingService } from "@/features/store-billing/service/store-billing-service";
 
-/** Stripe owns customer binding verification; tier selection is shared across consumers. */
-type TierDeps = { stripe: IStripeService };
+/**
+ * Where a plan can come from (ADR 001 D3): Stripe, which verifies its own
+ * customer bindings, and the app stores' rows, which store billing owns.
+ */
+export type TierDeps = {
+  stripe: Pick<IStripeService, "listSubscriptions" | "lastVerifiedTier">;
+  stores: Pick<IStoreBillingService, "grantedStoreTiers">;
+};
 
 export type GetUserTierParams = TierDeps & { userId: string };
 
@@ -22,27 +29,26 @@ export type GetUserTierParams = TierDeps & { userId: string };
  * plan. The merged tier stays here: `paid_customers.period_tier` is Stripe's
  * own fallback, and a store plan written there would outlive its access.
  */
-export async function getUserTier({
-  stripe,
-  userId,
-}: GetUserTierParams): Promise<SubscriptionTier> {
+export async function getUserTier(
+  params: GetUserTierParams,
+): Promise<SubscriptionTier> {
   // A self-hosted operator has no plans to sell their own users: everyone gets
   // the top tier, whose every limit is unlimited, and Stripe is never asked.
   if (isSelfHost()) return SubscriptionTier.ENTERPRISE;
   const [fromStripe, fromStores] = await Promise.all([
-    stripeTier({ stripe, userId }),
-    storeTiers({ stripe, userId }),
+    stripeTier(params),
+    storeTiers(params),
   ]);
   return highestTier([fromStripe, ...fromStores]);
 }
 
 /** Store rows live in Beancount's database, so no store is called here. */
 async function storeTiers({
-  stripe,
+  stores,
   userId,
 }: GetUserTierParams): Promise<SubscriptionTier[]> {
   try {
-    return await stripe.grantedStoreTiers(userId);
+    return await stores.grantedStoreTiers(userId);
   } catch (error) {
     logger.error("Error reading store subscriptions", {
       userId,

@@ -1,7 +1,6 @@
 import type { IModels } from "@/foundation/models";
 import type { DbExecutor } from "@/drizzle/drizzle";
 import type { ISendGrid } from "@/foundation/sendgrid";
-import type { IStripeService } from "@/features/stripe/service/stripe-service";
 import type { IFavaClientFactory } from "@/foundation/clients/fava-client-factory";
 import { type AppConfig } from "@/config/config";
 import { isSelfHost } from "@/config/self-host";
@@ -31,6 +30,7 @@ import {
   usernameFromEmail,
 } from "@/features/auth/utils/username-rule";
 import { createLedger } from "@/features/ledger/operations/create-ledger";
+import type { TierDeps } from "@/features/stripe/operations/get-user-tier";
 import { defaultLedgerTemplate } from "@/features/ledger/utils/ledger-template";
 import { logger } from "@/shared/logger";
 import { lock, LOCK_KEYS } from "@/shared/lock";
@@ -232,7 +232,7 @@ export class AuthService implements IAuthService {
     >,
     private readonly db: DbExecutor,
     private readonly sendgrid: ISendGrid,
-    private readonly stripe: IStripeService,
+    private readonly tiers: TierDeps,
     private readonly favaClientFactory: IFavaClientFactory,
     private readonly config: Pick<
       AppConfig,
@@ -867,7 +867,7 @@ export class AuthService implements IAuthService {
         favaApiClient,
         models: this.models,
         postgresDb: this.db,
-        stripe: this.stripe,
+        ...this.tiers,
         config: this.config,
         ledgerCreate: {
           name: "Default",

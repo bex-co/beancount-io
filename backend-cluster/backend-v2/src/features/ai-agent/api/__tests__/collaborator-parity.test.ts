@@ -255,20 +255,23 @@ async function fixture(
   const workflow = new LedgerCollaboratorsWorkflow(
     fava as never,
     {
-      listSubscriptions: async (userId: string) =>
-        ownerOnFree && userId === "usr_alice"
-          ? []
-          : [
-              {
-                status: "active",
-                livemode: true,
-                clientId: "beancount-web-prod",
-                customer: "cus_synthetic",
-                items: {
-                  data: [{ price: { id: "price_1RrSOGEqsEqs2tLVFnyB34qG" } }],
+      stores: { grantedStoreTiers: async () => [] },
+      stripe: {
+        listSubscriptions: async (userId: string) =>
+          ownerOnFree && userId === "usr_alice"
+            ? []
+            : [
+                {
+                  status: "active",
+                  livemode: true,
+                  clientId: "beancount-web-prod",
+                  customer: "cus_synthetic",
+                  items: {
+                    data: [{ price: { id: "price_1RrSOGEqsEqs2tLVFnyB34qG" } }],
+                  },
                 },
-              },
-            ],
+              ],
+      },
     } as never,
     authorization,
     // By default no account owns the synthetic ledger, so the acting user's

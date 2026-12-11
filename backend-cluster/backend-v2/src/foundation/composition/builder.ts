@@ -29,7 +29,10 @@ import {
 } from "@/features/store-billing/service/store-catalog";
 import { ApiKeyService } from "@/features/apikeys/service/api-key-service";
 import { TokenIntrospectionService } from "@/features/apikeys/service/token-introspection-service";
-import { getUserTier } from "@/features/stripe/operations/get-user-tier";
+import {
+  getUserTier,
+  type TierDeps,
+} from "@/features/stripe/operations/get-user-tier";
 import { SubscriptionTier } from "@/features/stripe/service/stripe";
 import { FeatureUsageService } from "@/features/feature-usage/service/feature-usage-service";
 import { AiCfoUsageService } from "@/features/feature-usage/service/ai-cfo-usage-service";
@@ -138,6 +141,8 @@ export function buildServiceLayer(input: {
         : null,
     },
   );
+  // Every plan source a tier check reads (ADR 001 D3).
+  const tiers: TierDeps = { stripe, stores: storeBilling };
   // Credential pins identify a ledger by repository ID (w23-routine/065).
   const pins = createLedgerPinResolver(input.clients.favaClientFactory);
   configureLedgerPinResolver(pins);
@@ -151,10 +156,7 @@ export function buildServiceLayer(input: {
     // rather than on billing.
     isPremium: async (userId: string) =>
       input.config.api.developmentPremiumUserIds.has(userId) ||
-      (await getUserTier({
-        stripe,
-        userId,
-      })) !== SubscriptionTier.FREE,
+      (await getUserTier({ ...tiers, userId })) !== SubscriptionTier.FREE,
   });
   const tokenIntrospection = new TokenIntrospectionService({
     database: input.database,
@@ -169,7 +171,7 @@ export function buildServiceLayer(input: {
     input.database.models,
     input.database.db,
   );
-  const aiCfoUsage = new AiCfoUsageService(featureUsage, stripe, authorization);
+  const aiCfoUsage = new AiCfoUsageService(featureUsage, tiers, authorization);
   const ledgerEntryWriter = createLedgerEntryWriter(
     input.clients.favaClientFactory,
   );
@@ -185,7 +187,7 @@ export function buildServiceLayer(input: {
   const directiveLimitPreview = createDirectiveLimitPreview({
     models: input.database.models,
     db: input.database.db,
-    stripe,
+    ...tiers,
     cacheHelper: input.clients.cacheHelper,
   });
   const directiveAppend = new DirectiveAppendWorkflow(
@@ -204,7 +206,7 @@ export function buildServiceLayer(input: {
     input.database.models,
     input.database.db,
     input.clients.sendgrid,
-    stripe,
+    tiers,
     input.clients.favaClientFactory,
     input.config,
     isPwnedPassword,
@@ -317,7 +319,7 @@ export function buildServiceLayer(input: {
       {
         models: input.database.models,
         db: input.database.db,
-        stripe,
+        ...tiers,
         cacheHelper: input.clients.cacheHelper,
         favaClientFactory: input.clients.favaClientFactory,
       },
@@ -344,11 +346,15 @@ export function buildWorkflowLayer(input: {
   services: ServiceLayer;
   config: AppConfig;
 }): WorkflowLayer {
+  const tiers: TierDeps = {
+    stripe: input.services.stripe,
+    stores: input.services.storeBilling,
+  };
   const ledger = new LedgerWorkflow(
     input.clients.favaClientFactory,
     input.clients.giteaClientFactory,
     input.clients.plaidClient,
-    input.services.stripe,
+    tiers,
     input.services.ledgerData,
     input.database.models,
     input.database.db,
@@ -369,7 +375,7 @@ export function buildWorkflowLayer(input: {
   );
   const ledgerCollaborators = new LedgerCollaboratorsWorkflow(
     input.clients.favaClientFactory,
-    input.services.stripe,
+    tiers,
     input.services.authorization,
     input.database.models,
     input.database.db,

@@ -1,13 +1,15 @@
 import { assertNoNul } from "@/shared/assert-no-nul";
 import { assertUsernameSegment } from "@/shared/ledger-slug";
-import { type IStripeService } from "@/features/stripe/service/stripe-service";
 import { assertHostPage } from "@/shared/host-page";
 import { type IFavaClientFactory } from "@/foundation/clients/fava-client-factory";
 import {
   getTierLimits,
   TIER_DISPLAY_NAMES,
 } from "@/features/stripe/service/stripe";
-import { getUserTier } from "@/features/stripe/operations/get-user-tier";
+import {
+  getUserTier,
+  type TierDeps,
+} from "@/features/stripe/operations/get-user-tier";
 import { parseLedgerId } from "@/shared/str";
 import {
   BadUserInputError,
@@ -210,7 +212,7 @@ type FavaPublicClient = Awaited<
 export class LedgerCollaboratorsWorkflow implements ILedgerCollaboratorsWorkflow {
   constructor(
     private readonly favaClientFactory: IFavaClientFactory,
-    private readonly stripe: IStripeService,
+    private readonly tiers: TierDeps,
     private readonly authorization: IAuthorizationService,
     private readonly models: Pick<IModels, "user">,
     private readonly db: DbExecutor,
@@ -313,7 +315,7 @@ export class LedgerCollaboratorsWorkflow implements ILedgerCollaboratorsWorkflow
       });
     }
     return getUserTier({
-      stripe: this.stripe,
+      ...this.tiers,
       userId: owner?.id ?? actingUserId,
     });
   }

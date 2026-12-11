@@ -19,7 +19,6 @@ import type { BeancountOptionsPublic } from "@/foundation/fava";
 import { type AppConfig } from "@/config/config";
 import { type DbExecutor } from "@/drizzle/drizzle";
 import { type IModels } from "@/foundation/models";
-import { type IStripeService } from "@/features/stripe/service/stripe-service";
 import { type ILedgerDataService } from "@/features/ledger/service/ledger-data-service";
 import { type IFavaClientFactory } from "@/foundation/clients/fava-client-factory";
 import { type IGiteaClientFactory } from "@/foundation/clients/gitea-client-factory";
@@ -84,6 +83,7 @@ import {
   LedgerTemplate,
 } from "./ledger-workflow.types";
 import { createLedger as createLedgerOperation } from "@/features/ledger/operations/create-ledger";
+import type { TierDeps } from "@/features/stripe/operations/get-user-tier";
 import {
   DIRECTORY_NOT_FILE_HINT,
   listDirectory,
@@ -615,7 +615,7 @@ export class LedgerWorkflow implements ILedgerWorkflow {
     private readonly favaClientFactory: IFavaClientFactory,
     private readonly giteaClientFactory: IGiteaClientFactory,
     private readonly plaidClient: IPlaidClient,
-    private readonly stripe: IStripeService,
+    private readonly tiers: TierDeps,
     private readonly ledgerDataService: ILedgerDataService,
     private readonly models: Pick<
       IModels,
@@ -905,7 +905,7 @@ export class LedgerWorkflow implements ILedgerWorkflow {
           favaApiClient,
           models: this.models,
           postgresDb: this.db,
-          stripe: this.stripe,
+          ...this.tiers,
           config: this.config,
           ledgerCreate,
           userId,
