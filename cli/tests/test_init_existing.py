@@ -242,6 +242,28 @@ def test_a_kept_claude_file_that_imports_agents_draws_no_hint(tmp_path: Path) ->
     assert "does not import AGENTS.md" not in run.stderr
 
 
+@pytest.mark.parametrize("newline", [b"\n", b"\r\n"], ids=["lf", "crlf"])
+def test_a_kept_bom_led_claude_file_that_imports_agents_draws_no_hint(tmp_path: Path, newline: bytes) -> None:
+    """w1/586: a byte-order mark before `@AGENTS.md` is not part of the import line."""
+    books = _books(tmp_path)
+    (books / "AGENTS.md").write_bytes(b"# Ledger rules\n")
+    claude = b"\xef\xbb\xbf@AGENTS.md" + newline
+    (books / "CLAUDE.md").write_bytes(claude)
+    run = bea(["--no-input", "init", "--existing", str(books)], tmp_path)
+    assert run.returncode == 0, run.stderr
+    assert "AGENTS.md already exists; left unchanged, and CLAUDE.md was not written.\n" in run.stderr
+    assert "does not import AGENTS.md" not in run.stderr
+    assert (books / "CLAUDE.md").read_bytes() == claude
+
+
+def test_a_kept_bom_led_claude_file_without_the_import_is_named(tmp_path: Path) -> None:
+    books = _books(tmp_path)
+    (books / "CLAUDE.md").write_bytes(b"\xef\xbb\xbf# Claude notes\r\n")
+    run = bea(["--no-input", "init", "--existing", str(books)], tmp_path)
+    assert run.returncode == 0, run.stderr
+    assert IMPORT_HINT in run.stderr
+
+
 def test_writing_both_files_keeps_the_baseline_text(tmp_path: Path) -> None:
     books = _books(tmp_path, root=_WITH_ERROR)
     run = bea(["--no-input", "init", "--existing", str(books)], tmp_path)

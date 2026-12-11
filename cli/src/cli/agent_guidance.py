@@ -344,7 +344,9 @@ def claude_reads_agents(claude: Path, agents: Path) -> bool:
     if _same_file(claude, agents):
         return True
     try:
-        text = claude.read_text(encoding="utf-8")
+        # utf-8-sig: Windows tools save "UTF-8 with BOM", and Python's `\s` does
+        # not match U+FEFF, so a kept mark would hide a first-line import (w1/586).
+        text = claude.read_text(encoding="utf-8-sig")
     except (OSError, UnicodeDecodeError):
         return False
     fence: str | None = None

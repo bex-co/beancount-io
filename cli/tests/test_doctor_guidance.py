@@ -14,6 +14,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 
 LEDGER = "2026-01-01 open Assets:Cash USD\n"
@@ -172,3 +174,22 @@ def test_import_inside_code_warns(tmp_path: Path) -> None:
 def test_import_after_a_closed_fence_is_clean(tmp_path: Path) -> None:
     claude = "~~~sh\nbea check main.bean\n~~~\n@AGENTS.md\n"
     _assert_clean(tmp_path, _books(tmp_path, agents="# conventions\n", claude=claude))
+
+
+BOM = b"\xef\xbb\xbf"
+
+
+@pytest.mark.parametrize("newline", [b"\n", b"\r\n"], ids=["lf", "crlf"])
+def test_bom_led_import_is_clean(tmp_path: Path, newline: bytes) -> None:
+    """w1/586: Windows tools save "UTF-8 with BOM"; the mark is not part of the first line."""
+    ledger = _books(tmp_path, agents="# conventions\n")
+    (ledger.parent / "CLAUDE.md").write_bytes(BOM + b"@AGENTS.md" + newline)
+    _assert_clean(tmp_path, ledger)
+
+
+def test_bom_led_claude_md_without_import_warns(tmp_path: Path) -> None:
+    ledger = _books(tmp_path, agents="# conventions\n")
+    (ledger.parent / "CLAUDE.md").write_bytes(BOM + b"# other instructions\r\n")
+    proc = _bea(tmp_path, "doctor", "guidance", str(ledger))
+    assert proc.returncode == 0, proc.stderr
+    assert "does not import AGENTS.md" in proc.stdout
