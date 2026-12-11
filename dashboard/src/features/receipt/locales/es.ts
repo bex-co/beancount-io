@@ -189,6 +189,16 @@ const esReceipt: Record<string, TranslationEntry> = {
     message: "Vista previa",
     description: "Card title for the Beancount transaction preview",
   },
+  "receipt.review.receiptUrl": {
+    message: "URL del recibo",
+    description:
+      "Placeholder for the URL assigned to an uploaded receipt when saved",
+  },
+  "receipt.review.receiptFilePath": {
+    message: "Ruta del archivo del recibo",
+    description:
+      "Placeholder for the file path assigned to a receipt stored in a ledger when saved",
+  },
   "receipt.review.uploadDifferentReceipt": {
     message: "Subir otro recibo",
     description: "Button text to go back and upload a different receipt",

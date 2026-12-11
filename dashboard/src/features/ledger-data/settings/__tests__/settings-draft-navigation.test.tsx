@@ -115,6 +115,7 @@ function ledger(id: string): Ledger {
       balanceFile: null,
       noteFile: null,
       padFile: null,
+      receiptStorage: null,
     },
   };
 }

@@ -90,6 +90,7 @@ function ledger(currencyColumn: number): GetLedgerQuery {
         balanceFile: null,
         noteFile: null,
         padFile: null,
+        receiptStorage: null,
       },
     },
   };

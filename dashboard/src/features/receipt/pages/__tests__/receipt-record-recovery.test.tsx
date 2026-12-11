@@ -197,10 +197,12 @@ describe("Receipt currency", () => {
     expect(field("Currency")).toHaveValue("JPY");
     expect(screen.queryByText(hint)).toBeNull();
     const preview = document.querySelector("pre")?.textContent;
-    expect(preview?.split("\n").slice(1)).toEqual([
-      "  Expenses:Coffee  3800 JPY",
-      "  Assets:Checking  -3800 JPY",
-    ]);
+    expect(
+      preview
+        ?.split("\n")
+        .slice(-2)
+        .map((line) => line.trim().replace(/ +/g, " ")),
+    ).toEqual(["Expenses:Coffee 3800 JPY", "Assets:Checking -3800 JPY"]);
 
     await user.click(
       screen.getByRole("button", { name: "Record Transaction" }),

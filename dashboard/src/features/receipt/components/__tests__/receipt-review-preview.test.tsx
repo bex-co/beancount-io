@@ -7,9 +7,21 @@ import { ReceiptReviewForm } from "../receipt-review-form";
 vi.mock("@/common/hooks/use-date-locale", () => ({
   useDateLocale: () => enUS,
 }));
+const { ledgerOptions } = vi.hoisted(() => ({
+  ledgerOptions: {
+    receiptStorage: null as string | null,
+    indent: 2,
+    currencyColumn: 61,
+  },
+}));
 vi.mock("@/common/hooks/use-ledger", () => ({
   useLedger: () => ({
     ledgerData: {
+      bcioOptions: { receiptStorage: ledgerOptions.receiptStorage },
+      favaOptions: {
+        indent: ledgerOptions.indent,
+        currencyColumn: ledgerOptions.currencyColumn,
+      },
       options: {
         nameAssets: "Assets",
         nameLiabilities: "Liabilities",
@@ -19,15 +31,36 @@ vi.mock("@/common/hooks/use-ledger", () => ({
   }),
 }));
 vi.mock("@/common/components/ledger-comboboxes", () => ({
-  AccountCombobox: ({ value }: { value: string }) => (
-    <input aria-label="Account" value={value} readOnly />
+  AccountCombobox: ({
+    value,
+    placeholder,
+    onValueChange,
+  }: {
+    value: string;
+    placeholder?: string;
+    onValueChange: (value: string) => void;
+  }) => (
+    <input
+      aria-label={placeholder ?? "Account"}
+      value={value}
+      onChange={(event) => onValueChange(event.target.value)}
+    />
   ),
   CurrencyCombobox: ({ value }: { value: string }) => (
     <input aria-label="Currency" value={value} readOnly />
   ),
 }));
 
-function renderReview(amount = -12.5, currency = "USD") {
+function renderReview(
+  amount = -12.5,
+  currency = "USD",
+  receiptStorage: string | null = null,
+) {
+  Object.assign(ledgerOptions, {
+    receiptStorage,
+    indent: 2,
+    currencyColumn: 61,
+  });
   const onSubmit = vi.fn().mockResolvedValue(undefined);
   const view = render(
     <ReceiptReviewForm
@@ -49,6 +82,50 @@ function renderReview(amount = -12.5, currency = "USD") {
   const header = () => preview()?.split("\n")[0];
   return { onSubmit, header, preview };
 }
+
+describe("ReceiptReviewForm storage preview", () => {
+  it("previews receipt metadata and submits the expense account for default storage", async () => {
+    const { onSubmit, preview } = renderReview();
+    expect(
+      screen.queryByRole("textbox", { name: "Select document account" }),
+    ).toBeNull();
+    expect(preview()?.split("\n")[1]).toBe('  receipt: "<Receipt URL>"');
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: "Record Transaction" }));
+    expect(onSubmit).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ documentAccount: "Expenses:Food" }),
+    );
+  });
+
+  it("requires the git document account and previews it with the transaction's link", async () => {
+    const { onSubmit, preview } = renderReview(-12.5, "USD", "git");
+    const documentAccount = screen.getByRole("textbox", {
+      name: "Select document account",
+    });
+    expect(documentAccount).toHaveValue("Expenses:Food");
+    const user = userEvent.setup();
+    await user.clear(documentAccount);
+    await user.click(
+      screen.getByRole("button", { name: "Record Transaction" }),
+    );
+    expect(screen.getByText("Document account is required")).toBeVisible();
+    expect(onSubmit).not.toHaveBeenCalled();
+
+    await user.type(documentAccount, "Assets:Cash");
+    expect(preview()?.split("\n").slice(0, 3)).toEqual([
+      '2026-08-01 document Assets:Cash "<Receipt file path>" ^rcpt_ID',
+      "",
+      '2026-08-01 * "Cafe" "Coffee" ^rcpt_ID',
+    ]);
+    await user.click(
+      screen.getByRole("button", { name: "Record Transaction" }),
+    );
+    expect(onSubmit).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ documentAccount: "Assets:Cash" }),
+    );
+  });
+});
 
 /** The Preview writes the reader's text as valid Beancount strings (w4/981). */
 describe("ReceiptReviewForm preview strings", () => {
@@ -105,9 +182,14 @@ describe("ReceiptReviewForm amount precision", () => {
       expect(screen.getByRole("spinbutton", { name: "Amount" })).toHaveValue(
         expected,
       );
-      expect(preview()?.split("\n").slice(1)).toEqual([
-        `  Expenses:Food  ${expected} ${currency}`,
-        `  Assets:Cash  -${expected} ${currency}`,
+      expect(
+        preview()
+          ?.split("\n")
+          .slice(-2)
+          .map((line) => line.trim().replace(/ +/g, " ")),
+      ).toEqual([
+        `Expenses:Food ${expected} ${currency}`,
+        `Assets:Cash -${expected} ${currency}`,
       ]);
 
       await userEvent

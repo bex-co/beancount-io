@@ -12,6 +12,7 @@ vi.mock("@/common/hooks/use-date-locale", () => ({
 vi.mock("@/common/hooks/use-ledger", () => ({
   useLedger: () => ({
     ledgerData: {
+      bcioOptions: { receiptStorage: "git" },
       options: {
         nameAssets: "Activos",
         nameLiabilities: "Pasivos",

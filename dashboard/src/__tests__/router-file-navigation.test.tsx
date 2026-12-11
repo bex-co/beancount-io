@@ -100,6 +100,7 @@ vi.mock("@/routeTree.gen", async () => {
       balanceFile: null,
       noteFile: null,
       padFile: null,
+      receiptStorage: null,
     },
   };
   const root = createRootRouteWithContext<

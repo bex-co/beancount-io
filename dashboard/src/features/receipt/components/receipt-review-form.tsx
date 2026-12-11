@@ -41,9 +41,11 @@ import {
 } from "@/common/lib/beancount/decimal-number";
 import { beancountString } from "@/common/lib/beancount/quoted-string";
 import { amountText } from "@/common/lib/beancount/typed-amount";
-import type {
-  ParsedReceipt,
-  ReviewFormData,
+import { alignLine } from "@/common/lib/editor/monaco-beancount-actions";
+import {
+  receiptPostingAmounts,
+  type ParsedReceipt,
+  type ReviewFormData,
 } from "../hooks/use-receipt-workflow";
 import { isCurrencyToken } from "@/common/lib/beancount/currency-token";
 import { currencyMinorDigits } from "@/common/lib/format/format-number";
@@ -89,6 +91,7 @@ export function ReceiptReviewForm({
 }: ReceiptReviewFormProps) {
   const { t } = useTranslations();
   const { ledgerData } = useLedger();
+  const usesGitStorage = ledgerData.bcioOptions?.receiptStorage === "git";
   const receiptCurrency =
     parsed.currency && isCurrencyToken(parsed.currency)
       ? parsed.currency
@@ -132,11 +135,11 @@ export function ReceiptReviewForm({
         paymentAccount: z
           .string()
           .min(1, t("receipt.review.paymentAccountRequired")),
-        documentAccount: z
-          .string()
-          .min(1, t("receipt.review.documentAccountRequired")),
+        documentAccount: usesGitStorage
+          ? z.string().min(1, t("receipt.review.documentAccountRequired"))
+          : z.string(),
       }),
-    [t],
+    [t, usesGitStorage],
   );
 
   const form = useForm<ReviewFormData>({
@@ -155,7 +158,14 @@ export function ReceiptReviewForm({
 
   // While Record is pending the review is locked: the request already holds
   // its values, and an edit made now would be dropped by the success (w4/m48).
-  const { submit, pending } = usePendingSubmit(form, onSubmit);
+  const { submit, pending } = usePendingSubmit(form, (data) =>
+    onSubmit({
+      ...data,
+      documentAccount: usesGitStorage
+        ? data.documentAccount
+        : data.expenseAccount,
+    }),
+  );
 
   // Auto-sync documentAccount from expenseAccount
   const expenseAccount = useWatch({
@@ -164,20 +174,50 @@ export function ReceiptReviewForm({
   });
   const prevExpenseRef = useRef("");
   useEffect(() => {
+    if (!usesGitStorage) return;
     const docAccount = form.getValues("documentAccount");
     if (docAccount === "" || docAccount === prevExpenseRef.current) {
       form.setValue("documentAccount", expenseAccount);
     }
     prevExpenseRef.current = expenseAccount;
-  }, [expenseAccount, form]);
+  }, [expenseAccount, form, usesGitStorage]);
 
-  // Beancount preview
+  // Use the same posting amounts and layout as the ledger's write.
   const watched = useWatch({ control: form.control });
   const previewDate = watched.date || "YYYY-MM-DD";
+  const configuredIndent = ledgerData.favaOptions?.indent ?? 2;
+  const indent = " ".repeat(
+    configuredIndent < 1 ? 2 : Math.min(configuredIndent, 200),
+  );
+  const currencyColumn = Math.min(
+    ledgerData.favaOptions?.currencyColumn ?? 61,
+    200,
+  );
+  const [expenseAmount, paymentAmount] = receiptPostingAmounts(
+    watched.amount || "0.00",
+  );
+  const currency = watched.currency || primaryCurrency;
+  const header = `${previewDate} * ${beancountString(watched.payee || "Payee")} ${beancountString(watched.description || "Description")}`;
+  const attachment = usesGitStorage
+    ? [
+        `${previewDate} document ${watched.documentAccount || watched.expenseAccount || `${expensesRoot}:Account`} ${beancountString(`<${t("receipt.review.receiptFilePath")}>`)} ^rcpt_ID`,
+        "",
+        `${header} ^rcpt_ID`,
+      ]
+    : [
+        header,
+        `${indent}receipt: ${beancountString(`<${t("receipt.review.receiptUrl")}>`)}`,
+      ];
   const previewText = [
-    `${previewDate} * ${beancountString(watched.payee || "Payee")} ${beancountString(watched.description || "Description")}`,
-    `  ${watched.expenseAccount || `${expensesRoot}:Account`}  ${watched.amount || "0.00"} ${watched.currency || primaryCurrency}`,
-    `  ${watched.paymentAccount || `${assetsRoot}:Account`}  -${watched.amount || "0.00"} ${watched.currency || primaryCurrency}`,
+    ...attachment,
+    alignLine(
+      `${indent}${watched.expenseAccount || `${expensesRoot}:Account`}  ${expenseAmount} ${currency}`,
+      currencyColumn,
+    ),
+    alignLine(
+      `${indent}${watched.paymentAccount || `${assetsRoot}:Account`}  ${paymentAmount} ${currency}`,
+      currencyColumn,
+    ),
   ].join("\n");
 
   return (
@@ -353,28 +393,30 @@ export function ReceiptReviewForm({
                   )}
                 />
 
-                <FormField
-                  control={form.control}
-                  name="documentAccount"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>
-                        {t("receipt.review.documentAccount")}
-                      </FormLabel>
-                      <FormControl>
-                        <AccountCombobox
-                          ledgerId={ledgerId}
-                          value={field.value}
-                          onValueChange={field.onChange}
-                          placeholder={t(
-                            "receipt.review.selectDocumentAccount",
-                          )}
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
+                {usesGitStorage && (
+                  <FormField
+                    control={form.control}
+                    name="documentAccount"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>
+                          {t("receipt.review.documentAccount")}
+                        </FormLabel>
+                        <FormControl>
+                          <AccountCombobox
+                            ledgerId={ledgerId}
+                            value={field.value}
+                            onValueChange={field.onChange}
+                            placeholder={t(
+                              "receipt.review.selectDocumentAccount",
+                            )}
+                          />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                )}
               </CardContent>
             </Card>
           </div>

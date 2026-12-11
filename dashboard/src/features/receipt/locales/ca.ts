@@ -189,6 +189,16 @@ const caReceipt: Record<string, TranslationEntry> = {
     message: "Previsualització",
     description: "Card title for the Beancount transaction preview",
   },
+  "receipt.review.receiptUrl": {
+    message: "URL del rebut",
+    description:
+      "Placeholder for the URL assigned to an uploaded receipt when saved",
+  },
+  "receipt.review.receiptFilePath": {
+    message: "Camí del fitxer del rebut",
+    description:
+      "Placeholder for the file path assigned to a receipt stored in a ledger when saved",
+  },
   "receipt.review.uploadDifferentReceipt": {
     message: "Puja un altre rebut",
     description: "Button text to go back and upload a different receipt",

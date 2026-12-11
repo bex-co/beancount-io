@@ -185,6 +185,7 @@ query GetLedger($ledgerId: String!) {
       balanceFile
       noteFile
       padFile
+      receiptStorage
     }
   }
 }

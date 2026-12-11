@@ -188,6 +188,16 @@ const faReceipt: Record<string, TranslationEntry> = {
     message: "پیش‌نمایش",
     description: "Card title for the Beancount transaction preview",
   },
+  "receipt.review.receiptUrl": {
+    message: "نشانی وب رسید",
+    description:
+      "Placeholder for the URL assigned to an uploaded receipt when saved",
+  },
+  "receipt.review.receiptFilePath": {
+    message: "مسیر فایل رسید",
+    description:
+      "Placeholder for the file path assigned to a receipt stored in a ledger when saved",
+  },
   "receipt.review.uploadDifferentReceipt": {
     message: "آپلود رسید دیگر",
     description: "Button text to go back and upload a different receipt",

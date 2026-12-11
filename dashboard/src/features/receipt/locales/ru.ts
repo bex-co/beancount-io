@@ -189,6 +189,16 @@ const ruReceipt: Record<string, TranslationEntry> = {
     message: "Предпросмотр",
     description: "Card title for the Beancount transaction preview",
   },
+  "receipt.review.receiptUrl": {
+    message: "URL чека",
+    description:
+      "Placeholder for the URL assigned to an uploaded receipt when saved",
+  },
+  "receipt.review.receiptFilePath": {
+    message: "Путь к файлу чека",
+    description:
+      "Placeholder for the file path assigned to a receipt stored in a ledger when saved",
+  },
   "receipt.review.uploadDifferentReceipt": {
     message: "Загрузить другой чек",
     description: "Button text to go back and upload a different receipt",

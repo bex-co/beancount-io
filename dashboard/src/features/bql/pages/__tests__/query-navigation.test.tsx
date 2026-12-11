@@ -216,6 +216,7 @@ function ledgerData(id: string): GetLedgerQuery {
         balanceFile: null,
         noteFile: null,
         padFile: null,
+        receiptStorage: null,
       },
     },
   };

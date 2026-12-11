@@ -178,6 +178,16 @@ const koReceipt: Record<string, TranslationEntry> = {
     message: "미리보기",
     description: "Card title for the Beancount transaction preview",
   },
+  "receipt.review.receiptUrl": {
+    message: "영수증 URL",
+    description:
+      "Placeholder for the URL assigned to an uploaded receipt when saved",
+  },
+  "receipt.review.receiptFilePath": {
+    message: "영수증 파일 경로",
+    description:
+      "Placeholder for the file path assigned to a receipt stored in a ledger when saved",
+  },
   "receipt.review.uploadDifferentReceipt": {
     message: "다른 영수증 업로드",
     description: "Button text to go back and upload a different receipt",

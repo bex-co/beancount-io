@@ -185,6 +185,16 @@ const zhReceipt: Record<string, TranslationEntry> = {
     message: "预览",
     description: "Card title for the Beancount transaction preview",
   },
+  "receipt.review.receiptUrl": {
+    message: "收据的网址",
+    description:
+      "Placeholder for the URL assigned to an uploaded receipt when saved",
+  },
+  "receipt.review.receiptFilePath": {
+    message: "收据的文件路径",
+    description:
+      "Placeholder for the file path assigned to a receipt stored in a ledger when saved",
+  },
   "receipt.review.uploadDifferentReceipt": {
     message: "上传其他收据",
     description: "Button text to go back and upload a different receipt",

@@ -189,6 +189,16 @@ const deReceipt: Record<string, TranslationEntry> = {
     message: "Vorschau",
     description: "Card title for the Beancount transaction preview",
   },
+  "receipt.review.receiptUrl": {
+    message: "Beleg-URL",
+    description:
+      "Placeholder for the URL assigned to an uploaded receipt when saved",
+  },
+  "receipt.review.receiptFilePath": {
+    message: "Dateipfad des Belegs",
+    description:
+      "Placeholder for the file path assigned to a receipt stored in a ledger when saved",
+  },
   "receipt.review.uploadDifferentReceipt": {
     message: "Anderen Beleg hochladen",
     description: "Button text to go back and upload a different receipt",

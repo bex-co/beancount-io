@@ -189,6 +189,16 @@ const ukReceipt: Record<string, TranslationEntry> = {
     message: "Попередній перегляд",
     description: "Card title for the Beancount transaction preview",
   },
+  "receipt.review.receiptUrl": {
+    message: "URL квитанції",
+    description:
+      "Placeholder for the URL assigned to an uploaded receipt when saved",
+  },
+  "receipt.review.receiptFilePath": {
+    message: "Шлях до файлу квитанції",
+    description:
+      "Placeholder for the file path assigned to a receipt stored in a ledger when saved",
+  },
   "receipt.review.uploadDifferentReceipt": {
     message: "Завантажити інший чек",
     description: "Button text to go back and upload a different receipt",

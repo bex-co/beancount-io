@@ -189,6 +189,16 @@ const nlReceipt: Record<string, TranslationEntry> = {
     message: "Voorbeeld",
     description: "Card title for the Beancount transaction preview",
   },
+  "receipt.review.receiptUrl": {
+    message: "URL van de bon",
+    description:
+      "Placeholder for the URL assigned to an uploaded receipt when saved",
+  },
+  "receipt.review.receiptFilePath": {
+    message: "Bestandspad van de bon",
+    description:
+      "Placeholder for the file path assigned to a receipt stored in a ledger when saved",
+  },
   "receipt.review.uploadDifferentReceipt": {
     message: "Andere bon uploaden",
     description: "Button text to go back and upload a different receipt",

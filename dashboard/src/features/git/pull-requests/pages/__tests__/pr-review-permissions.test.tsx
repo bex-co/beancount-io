@@ -123,6 +123,7 @@ function ledgerData(permissions: Permissions): GetLedgerQuery["getLedger"] {
       balanceFile: null,
       noteFile: null,
       padFile: null,
+      receiptStorage: null,
     },
   };
 }
