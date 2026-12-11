@@ -326,6 +326,28 @@ export function sankeyColorForRole(
   }
 }
 
+export type SankeyLegendRole = Exclude<SankeyRole, "hub">;
+
+const LEGEND_ROLES: readonly SankeyLegendRole[] = [
+  "source",
+  "operating",
+  "savings",
+];
+
+/**
+ * The roles the legend names, in legend order: only those the chart draws.
+ * Income and Expenses were listed whatever the range, so a month with no
+ * income set a green "Income" swatch beside the only green mark, the hub
+ * (w23-routine/350). The hub is the chart's middle and has no entry.
+ */
+export function sankeyLegendRoles(
+  nodes: readonly { role: SankeyRole }[],
+): SankeyLegendRole[] {
+  return LEGEND_ROLES.filter((role) =>
+    nodes.some((node) => node.role === role),
+  );
+}
+
 type TransformOptions = {
   income: AccountNode[];
   expenses: AccountNode[];

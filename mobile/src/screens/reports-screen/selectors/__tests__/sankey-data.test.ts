@@ -14,6 +14,7 @@ import {
   isExcludedAccount,
   pickNumericAmount,
   sankeyColorForRole,
+  sankeyLegendRoles,
   sankeyRoleForId,
   sankeySavings,
   sankeyShortfall,
@@ -142,6 +143,45 @@ describe("sankeyRoleForId / sankeyColorForRole", () => {
     expect(
       sankeyColorForRole(sankeyRoleForId(OTHER_EXPENSES_ACCOUNT), theme),
     ).toBe("token-error");
+  });
+});
+
+// w23-routine/350: a month with no income listed "Income" beside the only
+// green mark it drew, the hub.
+describe("sankeyLegendRoles", () => {
+  const legend = (income: AccountNode[], expenses: AccountNode[]) =>
+    sankeyLegendRoles(
+      transformToSankeyData({ income, expenses, ...labels }).nodes,
+    );
+
+  it("names no income over a range that has none", () => {
+    expect(legend([], [node("Expenses:Food", 10)])).toEqual([
+      "operating",
+      "savings",
+    ]);
+  });
+
+  it("names no expenses over a range that has none", () => {
+    expect(legend([node("Income:Salary", 5000)], [])).toEqual([
+      "source",
+      "savings",
+    ]);
+  });
+
+  it("names all three for a surplus with both sides", () => {
+    expect(
+      legend([node("Income:Salary", 5000)], [node("Expenses:Rent", 3000)]),
+    ).toEqual(["source", "operating", "savings"]);
+  });
+
+  it("names no savings when income meets expenses", () => {
+    expect(
+      legend([node("Income:Salary", 3000)], [node("Expenses:Rent", 3000)]),
+    ).toEqual(["source", "operating"]);
+  });
+
+  it("names nothing for an empty range", () => {
+    expect(legend([], [])).toEqual([]);
   });
 });
 

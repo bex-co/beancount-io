@@ -224,6 +224,7 @@ function loadCashFlowSankey(unlabeledNotes: string[]) {
       fitSankeyLabel: (text: string) => text,
       sankeyLabelLines: (text: string) => [text],
       sankeyColorForRole: () => "#000000",
+      sankeyLegendRoles: () => ["source", "savings"],
       cashFlowChartSummary: () => "Cash flow summary",
       unlabeledNodeNotes: () => unlabeledNotes,
     },

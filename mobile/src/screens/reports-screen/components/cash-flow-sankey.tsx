@@ -35,9 +35,17 @@ import {
   fitSankeyLabel,
   sankeyLabelLines,
   sankeyColorForRole,
+  sankeyLegendRoles,
+  type SankeyLegendRole,
   cashFlowChartSummary,
   unlabeledNodeNotes,
 } from "../selectors/sankey-data";
+
+const LEGEND_LABEL_KEY: Record<SankeyLegendRole, string> = {
+  source: "income",
+  operating: "expenses",
+  savings: "savings",
+};
 
 /** Plot height; the skeleton is this plus the legend so the card does not jump. */
 const SANKEY_HEIGHT = 280;
@@ -443,11 +451,13 @@ function CashFlowSankeyPlot({
         </Text>
       ) : null}
       <ChartLegend>
-        <LegendItem color={theme.success} label={t("income")} />
-        <LegendItem color={theme.error} label={t("expenses")} />
-        {data.nodes.some((node) => node.role === "savings") ? (
-          <LegendItem color={theme.information} label={t("savings")} />
-        ) : null}
+        {sankeyLegendRoles(data.nodes).map((role) => (
+          <LegendItem
+            key={role}
+            color={sankeyColorForRole(role, theme)}
+            label={t(LEGEND_LABEL_KEY[role])}
+          />
+        ))}
       </ChartLegend>
     </View>
   );
