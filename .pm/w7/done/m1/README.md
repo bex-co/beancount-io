@@ -27,7 +27,7 @@
 
 ## Source + Goal linkage
 
-- **Source:** [ADR 001](../../../docs/adrs/ADR001-mobile-billing.md) (revised 2026-10-25), sequenced by `/pm for implementing ADR001 across all places` on 2026-11-01. Covers D1, D3–D5, and D13, and Rollout step 1.
+- **Source:** [ADR 001](../../../../docs/adrs/ADR001-mobile-billing.md) (revised 2026-10-25), sequenced by `/pm for implementing ADR001 across all places` on 2026-11-01. Covers D1, D3–D5, and D13, and Rollout step 1.
 - **Goal linkage:** A3 (community & distribution). App Review rejected iOS 1.20261002.50 under guideline 3.1.1: Web plans unlock features in the app, which sells nothing. Until both apps sell the beancount.io plans through their stores, no iOS release can ship, which freezes the app as a distribution channel and keeps Android behind the same release train.
 - **Expected outcome:** nothing visible yet. The backend can hold store subscriptions, and clients and agents reading a limit error learn whose plan would have to change.
 - **Why now:** every other ADR 001 milestone (m2–m9) builds on these tables, the merged tier, and the guard. It ships dark, because no store rows exist until m3 and m4.

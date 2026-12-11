@@ -44,7 +44,7 @@ Who can clear it: the owner.
 
 ## Source + Goal linkage
 
-- **Source:** [ADR 001](../../../docs/adrs/ADR001-mobile-billing.md) (revised 2026-10-25), sequenced by `/pm for implementing ADR001 across all places` on 2026-11-01. Covers D5, D14 (Web), and D15 (web journeys).
+- **Source:** [ADR 001](../../../../docs/adrs/ADR001-mobile-billing.md) (revised 2026-10-25), sequenced by `/pm for implementing ADR001 across all places` on 2026-11-01. Covers D5, D14 (Web), and D15 (web journeys).
 - **Goal linkage:** A3 (community & distribution). App Review rejected iOS 1.20261002.50 under guideline 3.1.1: Web plans unlock features in the app, which sells nothing. Until both apps sell the beancount.io plans through their stores, no iOS release can ship, which freezes the app as a distribution channel and keeps Android behind the same release train.
 - **Expected outcome:** web subscribers always see where their plan is managed, and pages the app opens no longer show billing inside the app.
 - **Why now:** the app marker is a likely App Review trigger today (the commodities page opens inside the app), and m7 depends on its contract.

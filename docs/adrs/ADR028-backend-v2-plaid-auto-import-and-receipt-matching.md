@@ -425,4 +425,4 @@ Tests cover each gap's failure case: a second login with disjoint accounts accep
 ## Related findings not decided here
 
 - Access tokens are encrypted with a key derived from `AUTH_SECRET` (`features/plaid/utils/encryption.ts`), so rotating that secret would make every stored token unreadable.
-- GraphQL bank mutations have no `dryRun` ([w1/211](../../.pm/w1/211.md)), and a failed dry-run sync writes a sync log ([w1/189](../../.pm/w1/189.md)).
+- GraphQL bank mutations have no `dryRun` ([w1/211](../../.pm/w1/done/211.md)), and a failed dry-run sync writes a sync log ([w1/189](../../.pm/w1/done/189.md)).

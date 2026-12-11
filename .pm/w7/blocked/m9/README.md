@@ -35,7 +35,7 @@ Who can clear it: the owner.
 
 ## Source + Goal linkage
 
-- **Source:** [ADR 001](../../../docs/adrs/ADR001-mobile-billing.md) (revised 2026-10-25), sequenced by `/pm for implementing ADR001 across all places` on 2026-11-01. Covers D2, Rollout steps 4 and 5, Testing Strategy, and the release gates.
+- **Source:** [ADR 001](../../../../docs/adrs/ADR001-mobile-billing.md) (revised 2026-10-25), sequenced by `/pm for implementing ADR001 across all places` on 2026-11-01. Covers D2, Rollout steps 4 and 5, Testing Strategy, and the release gates.
 - **Goal linkage:** A3 (community & distribution). App Review rejected iOS 1.20261002.50 under guideline 3.1.1: Web plans unlock features in the app, which sells nothing. Until both apps sell the beancount.io plans through their stores, no iOS release can ship, which freezes the app as a distribution channel and keeps Android behind the same release train.
 - **Expected outcome:** iOS releases ship again, and both stores sell the same plans as the Web.
 - **Why now:** it is the last step, and the release gates require these end-to-end runs before production.
