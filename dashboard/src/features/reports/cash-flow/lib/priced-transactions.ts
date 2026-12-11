@@ -11,7 +11,10 @@ import {
 } from "@/common/types/journal";
 import { sumBalanceRecords } from "@/features/reports/export/model";
 import { isZeroStatementAmount } from "@/features/reports/export/presentation";
-import type { JournalQueryInput } from "@/graphql/definitions";
+import type {
+  GetLedgerJournalQuery,
+  JournalQueryInput,
+} from "@/graphql/definitions";
 import type { IntervalAccountChanges } from "./model";
 
 /** A posting a price weighs: `@` without a `{…}` cost (Fava's `price_weighted`). */
@@ -33,9 +36,7 @@ export interface PricedTransaction {
  * The journal read of the activity read's transactions with a priced posting,
  * in the same period and account scope. A priced cost posting (a sale `{…}
  * @`) matches too and is left out by {@link pricedTransactionsOf}, as Fava's
- * `price_weighted` leaves it. One page, the journal's largest: a priced
- * posting past it is not reweighed, so its interval refuses rather than
- * misreads.
+ * `price_weighted` leaves it.
  */
 export function pricedTransactionsQuery({
   time,
@@ -53,6 +54,27 @@ export function pricedTransactionsQuery({
     filter: `${activityFilter} any(price:".")`,
     limit: 1000,
   };
+}
+
+export type PricedJournalPage = Pick<
+  GetLedgerJournalQuery["getLedgerJournal"],
+  "data" | "total"
+>;
+
+/** Collect the raw rows before dropping postings whose cost takes precedence. */
+export async function readPricedJournal(
+  first: PricedJournalPage,
+  readPage: (offset: number) => Promise<PricedJournalPage | undefined>,
+) {
+  const rows = [...first.data];
+  while (rows.length < first.total) {
+    const page = await readPage(rows.length);
+    if (!page?.data.length || page.total !== first.total) {
+      throw new Error("The priced journal changed while reading its pages");
+    }
+    rows.push(...page.data);
+  }
+  return rows;
 }
 
 /** A journal amount as a plain decimal, or null when it is not one. */

@@ -1,4 +1,4 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useSyncExternalStore } from "react";
 import {
@@ -76,11 +76,63 @@ vi.mock("../cash-flow-charts", () => ({
 }));
 
 const cookieKey = reportConversionCookieKey("open_ledger/stock-example");
+const journalQuery = vi.fn();
+const journalClient = { query: journalQuery };
+const refetchJournal = vi.fn();
 let pending = false;
 let queryError: CombinedGraphQLErrors | undefined;
 let noData = false;
 const queryListeners = new Set<() => void>();
 let queryRevision = 0;
+
+const paid = {
+  ...DINNER,
+  postings: [
+    {
+      ...DINNER.postings[0],
+      units: { number: "5.00", currency: "EUR" },
+      price: { number: "1.10", currency: "USD" },
+    },
+    { ...DINNER.postings[1], units: { number: "-5.50", currency: "USD" } },
+  ],
+};
+const pricedRows = Array.from({ length: 1097 }, (_, index) => ({
+  ...paid,
+  entry_hash: `payment-${index}`,
+  // A priced posting with a cost matches the journal filter but isn't reweighed.
+  postings:
+    index < 2
+      ? [{ ...paid.postings[0], cost: { number: "1.00", currency: "USD" } }]
+      : paid.postings,
+}));
+const annualJournal = { data: pricedRows.slice(0, 1000), total: 1097 };
+const remainingJournal = { data: pricedRows.slice(1000), total: 1097 };
+const annualCashFlow = {
+  ...pricedPeriodPayload("2025-06"),
+  expenseIntervals: [
+    {
+      date: "2025-12-31",
+      balance: {},
+      accountBalances: { "Expenses:Travel": { EUR: "5475.00" } },
+    },
+  ],
+  assetIntervals: [
+    {
+      date: "2025-12-31",
+      balance: {},
+      accountBalances: { "Assets:Checking": { USD: "-6022.50" } },
+    },
+  ],
+  equityIntervals: [
+    {
+      date: "2025-12-31",
+      balance: {},
+      accountBalances: {
+        "Equity:Conversions:Current": { USD: "6022.50", EUR: "-5475.00" },
+      },
+    },
+  ],
+};
 
 beforeEach(() => {
   cookies.clear();
@@ -88,6 +140,14 @@ beforeEach(() => {
   pending = false;
   queryError = undefined;
   noData = false;
+  journalQuery.mockReset();
+  journalQuery.mockResolvedValue({
+    data: { getLedgerJournal: remainingJournal },
+  });
+  refetchJournal.mockReset();
+  refetchJournal.mockResolvedValue({
+    data: { getLedgerJournal: annualJournal },
+  });
   vi.mocked(useQuery).mockImplementation(
     function useFixtureQuery(_document, options) {
       useSyncExternalStore(
@@ -104,14 +164,15 @@ beforeEach(() => {
         const items =
           time === "2025-06" ? [DINNER] : time === "2025-03" ? [BUY_EUROS] : [];
         return {
+          client: journalClient,
+          refetch: refetchJournal,
           data: options?.skip
             ? undefined
             : {
-                getLedgerJournal: {
-                  data: items,
-                  total: items.length,
-                  is_empty: items.length === 0,
-                },
+                getLedgerJournal:
+                  time === "2025"
+                    ? annualJournal
+                    : { data: items, total: items.length },
               },
           loading: pending && !options?.skip,
           error: queryError,
@@ -124,9 +185,11 @@ beforeEach(() => {
       const payload =
         variables.time === "2024-01-08"
           ? cashTransferPayload()
-          : variables.time === "2025-06" || variables.time === "2025-03"
-            ? pricedPeriodPayload(variables.time)
-            : convertedSalePayload(variables.conversion);
+          : variables.time === "2025"
+            ? annualCashFlow
+            : variables.time === "2025-06" || variables.time === "2025-03"
+              ? pricedPeriodPayload(variables.time)
+              : convertedSalePayload(variables.conversion);
       return {
         data: queryError
           ? undefined
@@ -428,6 +491,82 @@ describe("Cash Flow rejects unsupported reconciliation before rendering or expor
     expect(
       screen.getByRole("button", { name: en["reports.export.action"] }),
     ).toBeEnabled();
+    expect(journalQuery).not.toHaveBeenCalled();
+  });
+
+  it("waits for later priced pages and reconciles all 1,095 purchases", async () => {
+    let finish!: () => void;
+    journalQuery.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = () =>
+            resolve({ data: { getLedgerJournal: remainingJournal } });
+        }),
+    );
+    await mount("at_cost", "2025");
+
+    expect(journalQuery).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        query: GetLedgerJournalDocument,
+        variables: expect.objectContaining({
+          query: expect.objectContaining({
+            time: "2025",
+            limit: 1000,
+            offset: 1000,
+          }),
+        }),
+      }),
+    );
+    expectWithheld();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    await act(async () => finish());
+    const printed = await screen.findByTestId("printable-statement");
+    expect(
+      within(printed).getByRole("row", { name: /Expenses:Travel/ }),
+    ).toHaveTextContent(/^Expenses:TravelUSD\(6,022\.50\)$/);
+    expect(
+      screen.getByRole("button", { name: en["reports.export.action"] }),
+    ).toBeEnabled();
+  });
+
+  it("offers a read retry when a continuation fails", async () => {
+    journalQuery.mockRejectedValueOnce(new Error("later page failed"));
+    await mount("at_cost", "2025");
+    const retry = await screen.findByRole("button", { name: /try again/i });
+    expect(
+      screen.queryByText(en["page.cashFlow.reconciliationTitle"]),
+    ).not.toBeInTheDocument();
+    expectWithheld();
+
+    await userEvent.click(retry);
+    await screen.findByTestId("printable-statement");
+    expect(journalQuery).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps the reconciled statement together during a same-period refresh", async () => {
+    await mount("at_cost", "2025");
+    const printed = await screen.findByTestId("printable-statement");
+    let finish!: () => void;
+    journalQuery.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = () =>
+            resolve({ data: { getLedgerJournal: remainingJournal } });
+        }),
+    );
+    for (const loading of [true, false]) {
+      await act(async () => {
+        pending = loading;
+        queryRevision += 1;
+        queryListeners.forEach((listener) => listener());
+      });
+      expect(printed).toBeInTheDocument();
+      expect(printed).toHaveTextContent("(6,022.50)");
+    }
+    await waitFor(() => expect(journalQuery).toHaveBeenCalledTimes(2));
+    expect(journalQuery.mock.lastCall?.[0].fetchPolicy).toBe("network-only");
+    await act(async () => finish());
+    expect(printed).toBeInTheDocument();
   });
 
   it("names a priced exchange of cash instead of calling it rounding (w5/1521)", async () => {

@@ -123,6 +123,68 @@ describe("cashFlowLoader", () => {
     expect(cashFlowCall(query).variables).toMatchObject({ interval: "weekly" });
   });
 
+  it("prefetches every priced journal page for the same scope", async () => {
+    const answer = reads();
+    const query = vi.fn((options: QueryOptions) => {
+      if (options.query !== GetLedgerJournalDocument) return answer(options);
+      const { offset = 0 } = options.variables?.query as { offset?: number };
+      return Promise.resolve({
+        data: {
+          getLedgerJournal: {
+            total: 1097,
+            data: Array.from({ length: offset ? 97 : 1000 }, (_, index) => ({
+              entry_hash: `p-${offset + index}`,
+            })),
+          },
+        },
+      });
+    });
+
+    await cashFlowLoader(loaderInput(query));
+
+    const pages = query.mock.calls
+      .map(([options]) => options)
+      .filter(({ query }) => query === GetLedgerJournalDocument);
+    expect(pages).toHaveLength(2);
+    expect(pages[1]?.variables).toEqual({
+      ...pages[0]?.variables,
+      query: { ...(pages[0]?.variables?.query as object), offset: 1000 },
+    });
+  });
+
+  it("starts no further priced page after the reader leaves", async () => {
+    const answer = reads();
+    const journal = {
+      data: {
+        getLedgerJournal: {
+          total: 2100,
+          data: Array.from({ length: 1000 }, (_, index) => ({ index })),
+        },
+      },
+    };
+    let completeSecond!: () => void;
+    const second = new Promise<typeof journal>((resolve) => {
+      completeSecond = () => resolve(journal);
+    });
+    const offsets: number[] = [];
+    const query = vi.fn((options: QueryOptions) => {
+      if (options.query !== GetLedgerJournalDocument) return answer(options);
+      const { offset = 0 } = options.variables?.query as { offset?: number };
+      offsets.push(offset);
+      return offset === 1000 ? second : Promise.resolve(journal);
+    });
+    const input = loaderInput(query);
+    const loading = cashFlowLoader(input);
+    await flush();
+    expect(offsets).toEqual([0, 1000]);
+
+    input.abortController.abort();
+    expect(await outcomeNow(loading)).toBe("AbortError");
+    completeSecond();
+    await flush();
+    expect(offsets).toEqual([0, 1000]);
+  });
+
   it("reads the ledger's renamed roots (w4/1022)", async () => {
     const query = reads(directives("Actifs:Bank:Checking", "Actifs:Fund"), {
       data: {

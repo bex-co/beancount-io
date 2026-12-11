@@ -6,7 +6,7 @@ import { useQuery } from "@apollo/client/react";
 import {
   GetLedgerCashFlowAccountsDocument,
   GetLedgerCashFlowDocument,
-  GetLedgerJournalDocument,
+  type GetLedgerCashFlowQuery,
   type SerializableTreeNode,
 } from "@/graphql/definitions";
 import { useLedger } from "@/common/hooks/use-ledger";
@@ -32,10 +32,8 @@ import {
   toAccountMetaMap,
 } from "./lib/model";
 import { cashActivityFilter } from "./lib/cash-eligibility";
-import {
-  pricedTransactionsOf,
-  pricedTransactionsQuery,
-} from "./lib/priced-transactions";
+import { pricedTransactionsOf } from "./lib/priced-transactions";
+import { usePricedJournal } from "./use-priced-journal";
 import { mergeIntervalAccountChanges } from "./lib/merge-intervals";
 import { joinCashAccountStatus } from "./lib/cash-account-status";
 import { CashFlowContent } from "./cash-flow-content";
@@ -62,6 +60,7 @@ import { CASH_FLOW_ROLE_META_KEY } from "./lib/role-resolver";
 import { CASH_ACCOUNT_NAMES } from "./config";
 import { CASH_FLOW_ROLES_DOC_PATH } from "./constants";
 import { useQueryRetry } from "@/common/hooks/use-query-retry";
+import { useRefreshFailedToast } from "@/common/hooks/use-refresh-failed-toast";
 import { DocLink } from "@/common/components/doc-link";
 import { Button } from "@/common/components/ui/button";
 import { docsUrl } from "@/common/lib/docs-url";
@@ -69,6 +68,12 @@ import type { LegendSelection } from "../lib/legend-selection";
 
 /** As many priced exchanges as `bea report cash-flow` names in its refusal. */
 const PRICED_EXCHANGES_NAMED = 5;
+
+type PagedStatementRead = {
+  scope: string;
+  report: GetLedgerCashFlowQuery;
+  rows: NonNullable<ReturnType<typeof usePricedJournal>["rows"]>;
+};
 
 /**
  * Cash Flow page component
@@ -163,45 +168,72 @@ export default function LedgerCashFlowPage() {
   // At cost, the period's priced transactions: a priced purchase reads at
   // its weight and a priced exchange of cash is named, as `bea` reads them
   // (w5/1521). Other conversions value every amount themselves.
-  const atCost = conversion === "at_cost";
-  const priced = useQuery(GetLedgerJournalDocument, {
-    variables: {
-      ledgerId,
-      query: pricedTransactionsQuery({
-        time,
-        account,
-        activityFilter: activityFilter ?? "",
-      }),
-    },
-    skip: membershipPending || !atCost,
-    fetchPolicy: "cache-first",
+  const priced = usePricedJournal({
+    ledgerId,
+    time,
+    account,
+    activityFilter: activityFilter ?? "",
+    skip: membershipPending || conversion !== "at_cost",
   });
   const readError = accounts.error ?? error ?? priced.error;
-  const { failure, retrying, retry } = useQueryRetry(readError, () =>
-    Promise.all([
-      accounts.error && accounts.refetch(),
-      error && refetch(),
-      priced.error && priced.refetch(),
-    ]),
+  const readScope = JSON.stringify([
+    ledgerId,
+    time,
+    account,
+    filter,
+    timeInterval,
+    conversion,
+  ]);
+  const { failure, retrying, retry } = useQueryRetry(
+    readError,
+    () =>
+      Promise.all([
+        accounts.error && accounts.refetch(),
+        error && refetch(),
+        priced.error && priced.refetch(),
+      ]),
+    readScope,
   );
+
+  // Keep both halves of the last complete paged read together during refresh.
+  // Using new totals with the previous priced rows can falsely refuse a report.
+  const [previousPaged, setPreviousPaged] = useState<PagedStatementRead>();
+  const sameScope =
+    previousPaged?.scope === readScope ? previousPaged : undefined;
+  const rows = priced.rows;
+  const refreshing = report.loading || priced.pending;
+  const pricedRefreshError = !accounts.error && !error && priced.error;
+  const retained =
+    sameScope && (refreshing || pricedRefreshError) ? sameScope : undefined;
+  if (!refreshing && !readError && data && rows) {
+    if (
+      priced.paged &&
+      (sameScope?.report !== data || sameScope.rows !== rows)
+    ) {
+      setPreviousPaged({ scope: readScope, report: data, rows });
+    } else if (!priced.paged && sameScope) {
+      setPreviousPaged(undefined);
+    }
+  }
+  useRefreshFailedToast(retained && pricedRefreshError, retry);
+  const visibleFailure =
+    retained && !accounts.error && !error ? undefined : failure;
 
   // A skipped read reports no loading, so unknown membership is pending too.
   const settled = selectSettledReportData(
-    isPendingReportRead(report) ||
-      membershipPending ||
-      isPendingReportRead(priced),
-    data,
+    !retained &&
+      (isPendingReportRead(report) || membershipPending || priced.pending),
+    retained?.report ?? data,
   );
 
-  const cashFlowData = settled.pending ? undefined : settled.data;
-  const pricedJournal = atCost ? priced.data?.getLedgerJournal : undefined;
+  const cashFlowData =
+    settled.pending || (!retained && priced.error) ? undefined : settled.data;
+  const pricedRows = retained?.rows ?? rows;
   const pricedTransactions = useMemo(
     () =>
-      pricedJournal &&
-      pricedTransactionsOf(
-        pricedJournal.data as unknown as JournalDirectiveType[],
-      ),
-    [pricedJournal],
+      pricedRows &&
+      pricedTransactionsOf(pricedRows as unknown as JournalDirectiveType[]),
+    [pricedRows],
   );
 
   const closingCashAccounts = useMemo(
@@ -283,7 +315,7 @@ export default function LedgerCashFlowPage() {
   // the content, with its heading and toolbar, stays mounted, so the select
   // the reader just used keeps focus (w5/1233).
   const settledStatement =
-    failure || settled.pending || reconciliationError || empty
+    visibleFailure || settled.pending || reconciliationError || empty
       ? undefined
       : (statement ?? undefined);
   const reconciliationMessage = (
@@ -310,19 +342,23 @@ export default function LedgerCashFlowPage() {
         });
   };
   const renderStatus = (toolbarShown: boolean) => {
-    if (failure) {
+    if (visibleFailure) {
       return (
-        <ReportErrorState error={failure} onRetry={retry} retrying={retrying}>
+        <ReportErrorState
+          error={visibleFailure}
+          onRetry={retry}
+          retrying={retrying}
+        >
           {/* The toolbar's own selects are the way out while it shows. */}
           {!toolbarShown && (
             <>
               <LongerIntervalAction
-                failure={failure}
+                failure={visibleFailure}
                 value={timeInterval}
                 onValueChange={setTimeInterval}
               />
               <RefusedConversionAction
-                failure={failure}
+                failure={visibleFailure}
                 value={conversion}
                 onValueChange={setConversion}
                 currencies={conversionCurrencies}

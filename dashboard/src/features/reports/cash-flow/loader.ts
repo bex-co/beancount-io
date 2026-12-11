@@ -1,4 +1,5 @@
 import type { RouteLoader } from "@/common/types/route-loader";
+import type { RouterContext } from "@/common/types/router-context";
 import {
   loaderReportInterval,
   type ReportLoaderDeps,
@@ -11,10 +12,35 @@ import {
 } from "@/graphql/definitions";
 import { cashFlowRootVariables, ledgerAccountRoots } from "./lib/account-roots";
 import { cashActivityFilter } from "./lib/cash-eligibility";
-import { pricedTransactionsQuery } from "./lib/priced-transactions";
+import {
+  pricedTransactionsQuery,
+  readPricedJournal,
+} from "./lib/priced-transactions";
 import { cashAccountMembership, toAccountMetaMap } from "./lib/model";
 import { loaderReportConversion } from "../lib/report-conversion";
 import { whileOnPage } from "@/features/reports/lib/loader-abort";
+
+async function prefetchPricedJournal(
+  client: RouterContext["client"],
+  signal: AbortSignal,
+  ledgerId: string,
+  query: ReturnType<typeof pricedTransactionsQuery>,
+) {
+  const readPage = async (offset?: number) => {
+    const result = await whileOnPage(signal, () =>
+      client.query({
+        query: GetLedgerJournalDocument,
+        variables: {
+          ledgerId,
+          query: offset === undefined ? query : { ...query, offset },
+        },
+      }),
+    );
+    return result.data?.getLedgerJournal;
+  };
+  const first = await readPage();
+  if (first) await readPricedJournal(first, readPage);
+}
 
 export const cashFlowLoader: RouteLoader<
   "/ledger/$ledgerOwner/$ledgerName/cash-flow",
@@ -84,17 +110,16 @@ export const cashFlowLoader: RouteLoader<
       // At cost the page also reads the period's priced transactions.
       ...(conversion === "at_cost"
         ? [
-            context.client.query({
-              query: GetLedgerJournalDocument,
-              variables: {
-                ledgerId,
-                query: pricedTransactionsQuery({
-                  time: deps.time,
-                  account: deps.account,
-                  activityFilter,
-                }),
-              },
-            }),
+            prefetchPricedJournal(
+              context.client,
+              signal,
+              ledgerId,
+              pricedTransactionsQuery({
+                time: deps.time,
+                account: deps.account,
+                activityFilter,
+              }),
+            ),
           ]
         : []),
     ]),
