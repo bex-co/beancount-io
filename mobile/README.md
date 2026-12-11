@@ -135,6 +135,17 @@ The mobile client defaults to the hosted Beancount.io API. A signed-out user can
 
 `EXPO_PUBLIC_SERVER_URL` remains the build-time default for development and branded builds. It is not a credential; keep actual credentials and private configuration out of committed `.env` files.
 
+### Store purchases
+
+The plan screen in Settings sells the Beancount.io plans through the App Store and Google Play with `expo-iap` ([ADR 001](../docs/adrs/ADR001-mobile-billing.md)). Purchases need a development build (`yarn ios` or `yarn android`), because Expo Go has no store module.
+
+The server decides whether an app may sell. Its public configuration reports `appStorePurchase` and `googlePlayPurchase` (see [backend-v2](../backend-cluster/backend-v2/README.md)). Both are off by default and always off on a self-hosted server. While a store's switch is off, the plan screen in that store's app offers no plans. To see the offers in a development build against such a server, turn the switch on locally and do not commit the change.
+
+Sandbox purchases run on real devices:
+
+- **iOS:** an iPhone signed in to a Sandbox Apple Account (Settings → Developer → Sandbox Apple Account) and running a development build. Development builds also open `beancount:///store-purchase-harness`, which lists the App Store products at their store prices and buys one; release builds send that link to the tabs.
+- **Android:** a phone signed in as a license tester, with a build from Play's internal testing track (the `internal` submit profile in `eas.json`) or one signed with the same key. The Android app sells five plans: Organization is monthly only.
+
 ### Ledger discovery
 
 Open the ledger drawer and choose **Browse ledgers**. **Your ledgers** searches

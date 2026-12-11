@@ -6,6 +6,7 @@ Rules for the Expo app in `mobile/` that its tests and lint cannot check.
 - Read-only checks need no permission. Ask the user before writing, then delete what you created through the app. Only QA on the `QA_*` disposable ledger is exempt (`.agents/skills/qa-shared/contract.md`).
 - Drive and screenshot UI changes in the iOS simulator yourself instead of asking someone; recipes are in `.agents/skills/qa-find-bugs-mobile/SKILL.md`.
 - A native permission missing at runtime means a stale dev build, not a code bug: rebuild with `npx expo run:ios`.
+- The simulator cannot make a store purchase the server confirms. To screenshot the plan sheet's offers, force the purchase switch and the plan in an uncommitted local change. Real sandbox purchases need the owner's devices (`README.md`, Store purchases).
 - The app ships no analytics or error reporting; adding either is a board decision (`.pm` `w3-routine/001`), never a screen-level one.
 - Route files in `app/` only mount screens from `src/screens/<name>/` (`src/__tests__/routes-mount-screens.test.ts`); screens handle their own safe-area insets.
 - Colors come from theme tokens (`useTheme().colorTheme`); never hard-code one.

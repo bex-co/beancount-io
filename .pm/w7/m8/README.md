@@ -1,6 +1,6 @@
 # w7 · m8 — The apps sell and restore the plans through the App Store and Google Play
 
-**Worker:** worker1 **Goal:** a signed-in user can buy, change, restore, and manage any self-serve plan in either app, and the plan applies everywhere at once **Status:** todo (t001 to t008 done; t009 next)
+**Worker:** worker1 **Goal:** a signed-in user can buy, change, restore, and manage any self-serve plan in either app, and the plan applies everywhere at once **Status:** todo (t001 to t010 done; t011 next)
 
 ## Tasks (in order)
 
@@ -14,8 +14,8 @@
 | t006 | Restore and another account's purchase — **DONE** | 45m | t004, t005 |
 | t007 | Limit refusals open the plan sheet — **DONE** | 45m | t003, t004, t005, w7/m7/t002 |
 | t008 | Store messages: billing problems and price increases — **DONE** | 45m | t004, t005 |
-| t009 | Translations and visual checks | 1h | t006, t007, t008 |
-| t010 | Adoption surface | 30m | t009 |
+| t009 | Translations and visual checks — **DONE** | 1h | t006, t007, t008 |
+| t010 | Adoption surface — **DONE** | 30m | t009 |
 | t011 | Simplify | 30m | t010 |
 | t012 | Test coverage | 1h | t010 |
 | t013 | Closeout | 15m | t011, t012 |
