@@ -40,7 +40,10 @@ const { formFor } = vi.hoisted(() => ({
       onSuccess,
     }: {
       onDirtyChange?: (dirty: boolean) => void;
-      onSuccess?: (entry: string | { date: string }) => void;
+      onSuccess?: (
+        entry: string | { date: string; postings: [] },
+        account?: string,
+      ) => void;
     }) => (
       <div>
         <input
@@ -49,13 +52,13 @@ const { formFor } = vi.hoisted(() => ({
         />
         <button
           type="button"
-          onClick={() =>
-            onSuccess?.(
-              label === "Narration text"
-                ? { date: "2026-12-10" }
-                : "2026-12-10",
-            )
-          }
+          onClick={() => {
+            if (label === "Narration text") {
+              onSuccess?.({ date: "2026-12-10", postings: [] });
+            } else {
+              onSuccess?.("2026-12-10", "Assets:Cash");
+            }
+          }}
         >
           {`Save ${label}`}
         </button>

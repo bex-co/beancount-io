@@ -15,9 +15,12 @@ vi.mock("../transaction-form", () => ({
   TransactionForm: ({
     onSuccess,
   }: {
-    onSuccess: (entry: { date: string }) => void;
+    onSuccess: (entry: { date: string; postings: [] }) => void;
   }) => (
-    <button type="button" onClick={() => onSuccess({ date: "2026-12-10" })}>
+    <button
+      type="button"
+      onClick={() => onSuccess({ date: "2026-12-10", postings: [] })}
+    >
       write
     </button>
   ),

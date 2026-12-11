@@ -550,7 +550,7 @@ const JournalContent = () => {
           });
         }}
         ledgerId={ledgerId}
-        onSuccess={({ leftErrors, type, date, transaction }) => {
+        onSuccess={({ leftErrors, type, date, accounts, transaction }) => {
           if (!pageAliveRef.current) return;
           // A write that broke the ledger already warned with its error.
           void leftErrors.then((left) => {
@@ -566,17 +566,12 @@ const JournalContent = () => {
             // Only run a pattern after the ledger has accepted this query.
             // The browser matcher relies on that validation for regex safety.
             if (
-              transaction &&
               account &&
               (accountFilterConfirmed ||
                 /^[\p{L}\p{M}\p{N}:-]+$/u.test(account))
             ) {
               const matches = makeAccountMatcher(account);
-              if (
-                !transaction.postings.some((posting) =>
-                  matches(posting.account),
-                )
-              ) {
+              if (!accounts.some(matches)) {
                 hiddenBy.push("account");
               }
             }

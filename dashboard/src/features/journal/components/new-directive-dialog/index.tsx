@@ -38,6 +38,11 @@ const TABS = [
 
 type TabValue = (typeof TABS)[number]["value"];
 type SavedTransaction = Pick<LedgerTransactionInput, "flag" | "postings">;
+type SavedEntry = {
+  date: string;
+  accounts: string[];
+  transaction?: SavedTransaction;
+};
 
 /** A field to type in, or anything else that takes focus, in tab order. */
 const FOCUSABLE =
@@ -63,12 +68,9 @@ interface NewDirectiveDialogProps {
    * message for it without holding anything else (w1/184). `type` is the
    * kind of entry written, so the caller can list it (w5/1248).
    */
-  onSuccess?: (outcome: {
-    leftErrors: Promise<boolean>;
-    type: DirectiveType;
-    date: string;
-    transaction?: SavedTransaction;
-  }) => void;
+  onSuccess?: (
+    outcome: SavedEntry & { leftErrors: Promise<boolean>; type: DirectiveType },
+  ) => void;
   /**
    * Where focus lands when the dialog closes. The dialog is opened by a route
    * link (and by the sidebar or Overview, which may be unmounted by then), so
@@ -162,11 +164,7 @@ export function NewDirectiveDialog({
     target?.focus();
   }, [pending, activeTab]);
 
-  const handleSuccess = (
-    saved: TabValue,
-    date: string,
-    transaction?: SavedTransaction,
-  ) => {
+  const handleSuccess = (saved: TabValue, entry: SavedEntry) => {
     const type = TABS.find(({ value }) => value === saved)!.type;
     // Read before the cache clear below drops it: the pre-write errors.
     const before = writeOutcome.snapshot();
@@ -195,7 +193,7 @@ export function NewDirectiveDialog({
     if (liveSession.current !== null && liveSession.current !== session) {
       return;
     }
-    onSuccess?.({ leftErrors, type, date, transaction });
+    onSuccess?.({ ...entry, leftErrors, type });
   };
 
   return (
@@ -277,7 +275,11 @@ export function NewDirectiveDialog({
             <TransactionForm
               ledgerId={ledgerId}
               onSuccess={(entry) =>
-                handleSuccess("transaction", entry.date, entry)
+                handleSuccess("transaction", {
+                  date: entry.date,
+                  accounts: entry.postings.map(({ account }) => account),
+                  transaction: entry,
+                })
               }
               onPendingChange={setPending}
               onDirtyChange={reportDirty.transaction}
@@ -292,7 +294,9 @@ export function NewDirectiveDialog({
           >
             <BalanceForm
               ledgerId={ledgerId}
-              onSuccess={(date) => handleSuccess("balance", date)}
+              onSuccess={(date, account) =>
+                handleSuccess("balance", { date, accounts: [account] })
+              }
               onPendingChange={setPending}
               onDirtyChange={reportDirty.balance}
             />
@@ -306,7 +310,9 @@ export function NewDirectiveDialog({
           >
             <NoteForm
               ledgerId={ledgerId}
-              onSuccess={(date) => handleSuccess("note", date)}
+              onSuccess={(date, account) =>
+                handleSuccess("note", { date, accounts: [account] })
+              }
               onPendingChange={setPending}
               onDirtyChange={reportDirty.note}
             />
@@ -320,7 +326,9 @@ export function NewDirectiveDialog({
           >
             <OpenAccountForm
               ledgerId={ledgerId}
-              onSuccess={(date) => handleSuccess("account", date)}
+              onSuccess={(date, account) =>
+                handleSuccess("account", { date, accounts: [account] })
+              }
               onPendingChange={setPending}
               onDirtyChange={reportDirty.account}
             />

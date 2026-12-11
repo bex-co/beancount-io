@@ -19,6 +19,7 @@ const state = vi.hoisted(() => ({
     transactionSubtypes?: string[];
   }[],
   refetch: vi.fn(),
+  savedAccount: "Assets:Cash",
   searchParams: {} as { time?: string; account?: string; filter?: string },
   setSearchParams: vi.fn(),
 }));
@@ -101,23 +102,27 @@ vi.mock("@/features/journal/components/journal-states", () => ({
 const { form } = vi.hoisted(() => ({
   form:
     (name: string) =>
-    ({ onSuccess }: { onSuccess: (entry: unknown) => void }) => (
+    ({
+      onSuccess,
+    }: {
+      onSuccess: (entry: unknown, account?: string) => void;
+    }) => (
       <button
         type="button"
-        onClick={() =>
-          onSuccess(
-            name === "Create Transaction"
-              ? {
-                  date: "2026-12-10",
-                  flag: "*",
-                  postings: [
-                    { account: "Expenses:Food:Groceries" },
-                    { account: "Assets:Cash" },
-                  ],
-                }
-              : "2026-12-10",
-          )
-        }
+        onClick={() => {
+          if (name === "Create Transaction") {
+            onSuccess({
+              date: "2026-12-10",
+              flag: "*",
+              postings: [
+                { account: "Expenses:Food:Groceries" },
+                { account: "Assets:Cash" },
+              ],
+            });
+          } else {
+            onSuccess("2026-12-10", state.savedAccount);
+          }
+        }}
       >
         {name}
       </button>
@@ -159,6 +164,11 @@ const listedTypes = () => state.journalQueries.at(-1)?.directiveTypes;
 /** The Entry types control's summary, behind the open dialog. */
 const entryTypesSummary = (summary: string) =>
   screen.getByTitle(summary, { selector: "button span" });
+const accountEntryForms = [
+  ["note", "Create Note Entry"],
+  ["balance", "Create Balance Entry"],
+  ["account", "Create Account Entry"],
+] as const;
 
 async function save(
   directive: typeof state.directive,
@@ -176,6 +186,7 @@ describe("New Entry lists the kind of entry it saved", () => {
     state.directive = "note";
     state.journalQueries = [];
     state.refetch.mockClear();
+    state.savedAccount = "Assets:Cash";
     state.searchParams = {};
     state.setSearchParams.mockClear();
     vi.mocked(toast.success).mockClear();
@@ -237,6 +248,52 @@ describe("New Entry lists the kind of entry it saved", () => {
       expect(state.refetch).toHaveBeenCalledTimes(1);
       expect(listedTypes()).toEqual(listed);
       expect(JSON.parse(localStorage.getItem(STORED_TYPES)!)).toEqual(stored);
+    },
+  );
+
+  it.each(accountEntryForms)(
+    "offers to clear the account filter that hides a saved %s",
+    async (directive, button) => {
+      state.directive = directive;
+      state.searchParams = { account: "Expenses", time: "2026-12-10" };
+      render(<LedgerJournalPage />);
+      await userEvent.click(screen.getByRole("button", { name: button }));
+
+      await waitFor(() =>
+        expect(toast.success).toHaveBeenCalledExactlyOnceWith(
+          "Entry created successfully",
+          expect.objectContaining({
+            description: expect.stringContaining(
+              "Account (\u2068Expenses\u2069)",
+            ),
+            action: expect.objectContaining({ label: "Clear these filters" }),
+          }),
+        ),
+      );
+      const action = vi.mocked(toast.success).mock.calls[0][1]?.action as {
+        onClick: () => void;
+      };
+      action.onClick();
+      expect(state.setSearchParams).toHaveBeenCalledExactlyOnceWith({
+        account: "",
+      });
+    },
+  );
+
+  it.each(accountEntryForms)(
+    "shows ordinary success when the account filter includes the saved %s",
+    async (directive, button) => {
+      state.directive = directive;
+      state.savedAccount = "Expenses:Food:Coffee";
+      state.searchParams = { account: "Expenses" };
+      render(<LedgerJournalPage />);
+      await userEvent.click(screen.getByRole("button", { name: button }));
+
+      await waitFor(() =>
+        expect(toast.success).toHaveBeenCalledExactlyOnceWith(
+          "Entry created successfully",
+        ),
+      );
     },
   );
 

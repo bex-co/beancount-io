@@ -37,7 +37,7 @@ import { useReportDirty } from "@/common/hooks/use-report-dirty";
 
 interface NoteFormProps {
   ledgerId: string;
-  onSuccess?: (date: string) => void;
+  onSuccess?: (date: string, account: string) => void;
   /** Reports a write in flight, so the dialog can hold its tabs and close. */
   onPendingChange?: (pending: boolean) => void;
   /** Whether the form holds unsaved input (w2/123). */
@@ -118,7 +118,7 @@ export function NoteForm({
         });
         accounts.reset();
         track("directive_added", { directive_type: "note" });
-        onSuccess?.(noteInput.date);
+        onSuccess?.(noteInput.date, noteInput.account);
         return true;
       } else {
         // Payload message is intentional server feedback — safe to show.

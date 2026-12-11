@@ -32,7 +32,7 @@ import { useReportDirty } from "@/common/hooks/use-report-dirty";
 
 interface OpenAccountFormProps {
   ledgerId: string;
-  onSuccess?: (date: string) => void;
+  onSuccess?: (date: string, account: string) => void;
   /** Reports a write in flight, so the dialog can hold its tabs and close. */
   onPendingChange?: (pending: boolean) => void;
   /** Whether the form holds unsaved input (w2/123). */
@@ -61,6 +61,7 @@ export function OpenAccountForm({
 
   const onSubmit = async (data: OpenAccountFormData) => {
     try {
+      const openInput = openAccountInput(data);
       const result = await entryWrite.send(() =>
         addEntryOpen({
           variables: entryWrite.withRequestId({
@@ -68,7 +69,7 @@ export function OpenAccountForm({
             entries: [
               {
                 type: LedgerEntryType.Open,
-                open: openAccountInput(data),
+                open: openInput,
               },
             ],
           }),
@@ -77,7 +78,7 @@ export function OpenAccountForm({
       if (result.data?.bulkEntries.success) {
         form.reset(emptyOpenAccountDraft());
         track("directive_added", { directive_type: "open" });
-        onSuccess?.(data.date);
+        onSuccess?.(openInput.date, openInput.account);
         return true;
       } else {
         // Payload message is intentional server feedback — safe to show.
