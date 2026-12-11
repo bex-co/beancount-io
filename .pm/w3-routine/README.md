@@ -104,6 +104,7 @@
 
 ## Inbox
 
+- [698](./698.md) — Remove the dashboard's deploy-order retries for fields production now serves (≤1h) ← routine `dashboard-qa` follow-up 2026-12-11
 - [650](./done/650.md) — Saving a file shows "Out of date — click to refresh" for the user's own write (≤1h) ← user report 2026-11-01 — **done** 2026-11-01 (`2ef426039`)
 - [648](./done/648.md) — Fix the web Starter copy promising an example transaction and rename the create button from Save (≤1h) ← `/pm-brainstorm w3-routine` 2026-10-20 candidate 7, from ADR021 — **done** 2026-10-20 (`2f11faa72`)
 
@@ -140,3 +141,4 @@ Blocked milestones and inbox notes live under [`blocked/`](./blocked/) with thei
 - [645](./blocked/645.md) — Creating a pull request fails with an opaque "Gitea 500" — **blocked:** the main-only branch policy refuses the `pr-patch-*` branch; owner kept the policy 2026-11-02 (w23-routine/m17 dropped)
 - [662](./blocked/662.md) — The dashboard's Query CSV hides an amount's minus sign behind an apostrophe; the CLI keeps it (30–60m once decided) ← routine `dashboard-qa` follow-up 2026-12-03 — **blocked:** the owner must pick the rule for amount cells (keep the sign, keep the apostrophe and explain it, or split number and currency); none is on record
 - [663](./blocked/663.md) — Audit production for public ledgers whose owner has no Beancount.io account (30–60m for the operator) ← routine `dashboard-qa` follow-up 2026-12-04 — **blocked:** needs production Gitea and backend-v2 database access, which this repository lacks and no admin route or script provides; waits on the operator to run the audit and record the outcome without names
+- [699](./blocked/699.md) — Decide whether sandbox App Store purchases count as duplicate billing (≤1h once decided) ← routine `dashboard-qa` follow-up 2026-12-11 — **blocked:** needs the owner's decision on sandbox rows (ADR001 D5 vs D8)
