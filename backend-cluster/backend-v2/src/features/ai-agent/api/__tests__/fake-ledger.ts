@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { posix } from "node:path";
+import { FavaApiError } from "@/foundation/fava/api-client";
 
 /**
  * A ledger repository for tests that run the real workflows (w23-routine/m39, m42).
@@ -155,6 +156,9 @@ export function createFakeLedger(
     }
     return projected;
   };
+  /** Whether `path` is a folder in `files`: some file lies beneath it. */
+  const isFolder = (files: ReadonlyMap<string, string>, path: string) =>
+    [...files.keys()].some((candidate) => candidate.startsWith(`${path}/`));
   const toPublic = (path: string) => {
     const content = head().files.get(path);
     if (content === undefined) return null;
@@ -168,6 +172,23 @@ export function createFakeLedger(
       encoding: null,
     };
   };
+  /**
+   * A batch contents read's entry: a folder named in one is an entry of type
+   * "dir" carrying its tree sha, as Gitea answers it (w31-routine/463).
+   */
+  const toPublicEntry = (path: string) =>
+    toPublic(path) ??
+    (isFolder(head().files, path)
+      ? {
+          name: path.split("/").pop(),
+          path,
+          type: "dir",
+          sha: blobSha(`tree ${path}`),
+          size: 0,
+          content: null,
+          encoding: null,
+        }
+      : null);
 
   const change = jest.fn(
     async (
@@ -178,6 +199,29 @@ export function createFakeLedger(
         message?: string;
       },
     ) => {
+      // Gitea checks every path a batch creates against the tree the commit
+      // starts from, where a file or folder the same batch deletes still
+      // stands, and answers 422 (w31-routine/459, w31-routine/463).
+      const start = head().files;
+      for (const op of options.files) {
+        if (op.operation !== "create") continue;
+        const segments = op.path.split("/");
+        for (let depth = 1; depth < segments.length; depth += 1) {
+          const parent = segments.slice(0, depth).join("/");
+          if (start.has(parent)) {
+            throw new FavaApiError(
+              `a file exists where you’re trying to create a subdirectory [path: ${parent}]`,
+              422,
+            );
+          }
+        }
+        if (isFolder(start, op.path)) {
+          throw new FavaApiError(
+            `a directory exists where you’re trying to create a file [path: ${op.path}]`,
+            422,
+          );
+        }
+      }
       const next = plain();
       for (const op of options.files) {
         if (op.operation === "delete") next.delete(op.path);
@@ -228,7 +272,7 @@ export function createFakeLedger(
           _o: string,
           _n: string,
           body: { files: string[] },
-        ) => envelope(body.files.map(toPublic).filter(Boolean)),
+        ) => envelope(body.files.map(toPublicEntry).filter(Boolean)),
         getLedgerDirContent: async (
           _o: string,
           _n: string,

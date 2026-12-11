@@ -47,9 +47,9 @@ const ALLOWED_HINT_SOURCES: Record<string, string> = {
   updateLedgerFile:
     "the GraphQL mutation, named beside the MCP and REST spellings in the create-conflict hint and the revert-conflict hint (w31-routine/407), and in the entry-point, appended-text and entry-date hints (w31-routine/410, entry-point-delete-parity, directive-text-parity, source-slice-parity)",
   createLedgerFile:
-    "the GraphQL mutation, named beside the MCP and REST file writes in the revert-conflict hint (w31-routine/407, revert-commit-parity.test.ts)",
+    "the GraphQL mutation, named beside the MCP and REST file writes in the revert-conflict hint (w31-routine/407) and the file-folder swap revert hint (w31-routine/463, revert-commit-parity.test.ts)",
   deleteLedgerFile:
-    "the GraphQL mutation, named beside the MCP and REST file writes in the revert-conflict hint (w31-routine/407, revert-commit-parity.test.ts)",
+    "the GraphQL mutation, named beside the MCP and REST file writes in the revert-conflict hint (w31-routine/407) and the file-folder swap revert hint (w31-routine/463, revert-commit-parity.test.ts)",
   getLedgerDirContent:
     "the GraphQL query, named beside the MCP and REST listings in the directory-rename hint (w31-routine/408, rename-parity.test.ts) and the directory-not-a-file hint (w31-routine/410, file-read-directory-parity.test.ts)",
   getLedgerFile:
@@ -60,6 +60,8 @@ const ALLOWED_HINT_SOURCES: Record<string, string> = {
     "the GraphQL query, named beside MCP `getEntryContext` and REST `GET .../entry-context` in the sha256sum hint (w31-routine/410, source-slice-parity.test.ts)",
   listCommits:
     "the GraphQL query, named beside the MCP resource and REST route in the root-or-merge revert hint (w31-routine/407, revert-commit-parity.test.ts) and the unknown-commit hint (w31-routine/408, commit-parity.test.ts)",
+  getCommitDetails:
+    "the GraphQL query, named beside the MCP resource and REST route in the file-folder swap revert hint, for what the commit removed (w31-routine/463, revert-commit-parity.test.ts)",
   listLedgerCollaborators:
     "the GraphQL query, named beside the MCP resource and REST route in the collaborator-permission NOT_FOUND hint (w31-routine/010, collaborator-parity.test.ts)",
   getPlaidItems:

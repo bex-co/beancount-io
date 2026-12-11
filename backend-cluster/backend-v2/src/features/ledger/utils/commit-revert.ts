@@ -201,6 +201,17 @@ export const REVERT_NEWER_CHANGES_HINT =
   "Read the current files (MCP `readLedgerFiles`, GraphQL `getLedgerFile`, or REST `GET` on the file) and make the change yourself with the file writes (MCP `updateLedgerFiles`, `createLedgerFiles` and `deleteLedgerFiles`; GraphQL `updateLedgerFile`, `createLedgerFile` and `deleteLedgerFile`; REST `PUT` and `DELETE` on the file). Revert only a commit whose files nothing has changed since.";
 
 /**
+ * What a revert is told when it would create a path where the commit it undoes
+ * left a file or a folder: a commit that turned a file into a folder, or a
+ * folder into a file. The git host checks every path a write creates against
+ * the tree it starts from, where that still stands, so the undo takes two
+ * writes; it names each surface's writes, the read that shows what the
+ * commit removed, and `git revert` (w31-routine/463).
+ */
+export const REVERT_SWAP_HINT =
+  "The git host checks every path a write creates against the tree it starts from, where what this commit added still stands, so one write cannot undo a commit that turned a file into a folder, or a folder into a file. Undo it in two: first delete what it added (MCP `deleteLedgerFiles`, GraphQL `deleteLedgerFile`, or REST `DELETE` on the file), then create what it removed, as its diff shows it (MCP `beancount://{owner}/{name}/commit-details{?sha}`, GraphQL `getCommitDetails`, or REST `GET /api-gateway/v1/ledgers/{owner}/{name}/commit-details`), with MCP `createLedgerFiles`, GraphQL `createLedgerFile`, or REST `PUT` on the file. Or, in a clone of the ledger, run `git revert` with the commit's sha and push.";
+
+/**
  * What a revert of a root or merge commit is told: where each surface lists
  * the ordinary commits it can revert (w31-routine/407).
  */

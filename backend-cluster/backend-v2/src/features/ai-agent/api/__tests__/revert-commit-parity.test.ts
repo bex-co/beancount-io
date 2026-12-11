@@ -23,6 +23,7 @@ import {
   REVERT_MAX_RESTORED_BYTES,
   REVERT_NEWER_CHANGES_HINT,
   REVERT_ORDINARY_COMMIT_HINT,
+  REVERT_SWAP_HINT,
   REVERT_TOO_LARGE_HINT,
   REVERT_WRITE_RACE_HINT,
 } from "@/features/ledger/utils/commit-revert";
@@ -353,6 +354,20 @@ async function fixture(
       }),
     /** A commit pushed some other way, with its own message. */
     push: land,
+    /** A commit through the service every surface's file writes call. */
+    write: (
+      operations: {
+        operation: "create" | "delete";
+        path: string;
+        content?: string;
+      }[],
+    ) =>
+      ledgerRepo.changeFiles({
+        ledgerId: "alice/main",
+        identity: caller,
+        operations,
+        message: "write",
+      }),
     /**
      * Land `files` as another caller's commit while the next commit is under
      * way; the ledger refuses that commit with `answer`.
@@ -848,6 +863,83 @@ describe.each(["rest", "gql", "mcp"])("revertCommit via %s", (surface) => {
         await survivingDirFixture.close();
       }
     });
+
+    // w31-routine/463: Gitea checks every path a commit creates against the
+    // tree it starts from, where what the reverted commit added still stands.
+    // Undoing a commit that turned a folder into a file previewed valid and
+    // every commit was refused BAD_USER_INPUT; undoing one that turned a file
+    // into a folder read the folder as the file "exists again".
+    it.each([
+      [
+        "a folder into a file",
+        { ...FINE, "d2/only.bean": "; only\n" },
+        { ...FINE, d2: "; only\n" },
+        "d2/only.bean cannot be created: d2 is a file, not a folder",
+      ],
+      [
+        "a file into a folder",
+        { ...FINE, acc: "; acc\n" },
+        { ...FINE, "acc/x.bean": "; acc\n" },
+        "acc cannot be created: it is an existing folder",
+      ],
+      [
+        "a nested file into a folder",
+        { ...FINE, "y/a.bean": "; a\n" },
+        { ...FINE, "y/a.bean/b/c.bean": "; a\n" },
+        "y/a.bean cannot be created: it is an existing folder",
+      ],
+    ])(
+      "refuses undoing a commit that turned %s, preview and commit alike",
+      async (_label, before, swapped, expectedMessage) => {
+        for (const dryRun of [true, false]) {
+          const f = await fixture([before, swapped]);
+          try {
+            const answer = await f.call(surface, { sha: "c1", dryRun });
+            expect(answer).toMatchObject({
+              ok: false,
+              code: "CONFLICT",
+              message: `File conflict: ${expectedMessage}`,
+              hint: REVERT_SWAP_HINT,
+            });
+            if (surface === "rest") {
+              expect(answer.status).toBe(409);
+            }
+            expect(f.snapshot()).toEqual(swapped);
+            expect(f.shas()).toEqual(["c0", "c1"]);
+          } finally {
+            await f.close();
+          }
+        }
+      },
+    );
+
+    it.each([
+      ["d2", "d2/only.bean"],
+      ["acc/x.bean", "acc"],
+    ])(
+      "undoes the swap in the two writes its hint names: delete %s, then create %s",
+      async (added, removed) => {
+        const before: Snapshot = { ...FINE, [removed]: "; moved\n" };
+        const swapped: Snapshot = { ...FINE, [added]: "; moved\n" };
+        const f = await fixture([before, swapped]);
+        try {
+          // In one commit the file writes refuse it as the revert does.
+          await expect(
+            f.write([
+              { operation: "delete", path: added },
+              { operation: "create", path: removed, content: "; moved\n" },
+            ]),
+          ).rejects.toMatchObject({ category: "CONFLICT" });
+          await f.write([{ operation: "delete", path: added }]);
+          await f.write([
+            { operation: "create", path: removed, content: "; moved\n" },
+          ]);
+          expect(f.snapshot()).toEqual(before);
+        } finally {
+          await f.close();
+        }
+      },
+    );
 
     it("refuses read-only credentials with FORBIDDEN before checking twins", async () => {
       const f = await fixture(

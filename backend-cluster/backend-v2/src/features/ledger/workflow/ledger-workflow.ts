@@ -186,6 +186,7 @@ import {
   REVERT_MAX_RESTORED_BYTES,
   REVERT_NEWER_CHANGES_HINT,
   REVERT_ORDINARY_COMMIT_HINT,
+  REVERT_SWAP_HINT,
   revertChanges,
   revertedStatus,
   type GitBlob,
@@ -1977,8 +1978,12 @@ export class LedgerWorkflow implements ILedgerWorkflow {
         }),
       ),
     ]);
+    // The read answers a path that is now a folder with the folder: not the
+    // file the commit removed there existing again (w31-routine/463).
     const current = new Map(
-      nowFiles.map((file) => [file.path, { sha: file.sha }] as const),
+      nowFiles
+        .filter((file) => file.type !== "dir")
+        .map((file) => [file.path, { sha: file.sha }] as const),
     );
     const blobs = Object.fromEntries(
       files.map(({ path }, index) => [
@@ -2051,9 +2056,12 @@ export class LedgerWorkflow implements ILedgerWorkflow {
   /**
    * Refuses re-creating a path that collides with an existing file or folder
    * by letter case, Unicode form, invisible characters, or file-vs-folder
-   * shape (w31-routine/088). Entries the same revert deletes — and folders emptied by
-   * those deletes — are excluded so reverting a case-only rename or
-   * file-to-folder swap continues to work.
+   * shape (w31-routine/088). Entries the same revert deletes, and folders
+   * emptied by those deletes, are no twins, so reverting a case-only rename
+   * still works. They still block a path as a file or a folder: the git host
+   * checks every path a commit creates against the tree it starts from, where
+   * they stand, so undoing a commit that turned a file into a folder, or a
+   * folder into a file, is refused (w31-routine/463).
    */
   private async assertRevertCreatesPortable(
     favaApiClient: FavaApiClient,
@@ -2132,6 +2140,7 @@ export class LedgerWorkflow implements ILedgerWorkflow {
     };
     for (const path of creates) {
       await assertNoPortableTwin(path, list);
+      assertNotBlockedByDeleted(path, deleted, REVERT_SWAP_HINT);
     }
   }
 
