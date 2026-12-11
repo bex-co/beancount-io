@@ -1,0 +1,43 @@
+# w7 · m9 — Launch: end-to-end store tests, the end of the mobile waivers, and the store release
+
+**Worker:** worker1 **Goal:** both stores approve and publish an app version that sells the plans, with one set of limits on every client **Status:** todo (t001 next; t003 and t011 blocked)
+
+## Tasks (in order)
+
+| id | title | est | depends_on |
+| --- | --- | --- | --- |
+| t001 | End-to-end runs that need no store device | 2h | w7/m8/t013, w7/m5/t008, w7/m6/t010, w7/m2/t008 |
+| t011 | Store purchase runs on the owner's devices | 1h30m | t001 |
+| t002 | End the mobile plan exemptions | 1h | t001, w7/m2/t001 |
+| t003 | Website and Help Center pages honor the app marker | 30m | w7/m6/t006 |
+| t004 | Store listings and review notes | 1h | t001 |
+| t005 | Release both apps with the in-app purchases | 2h | t002, t003, t004, t011 |
+| t006 | Mark ADR 001 done | 20m | t005 |
+| t007 | Adoption surface | 30m | t006 |
+| t008 | Simplify | 30m | t007 |
+| t009 | Test coverage | 1h | t007 |
+| t010 | Closeout | 15m | t008, t009 |
+
+**Unblocked 2026-12-11** — t001's prerequisites are closed: w7/m2, m5, m6 (closed today), and m8. The owner asked for the launch work to proceed without them, so the store purchases that need their devices moved from t001 to the new t011, and t001, t002, and t004 can run now. The definition of done now follows ADR 001 D1, as w7/m8's did: each store sells its own catalog.
+
+## Blocked tasks
+
+- **t003, the website and Help Center pages.** On 2026-12-11, the website's maintainer landed the change: with `beancount_app=1`, or the marker remembered in the tab, the site hides pricing, purchase, checkout, and Stripe links. In a marked tab, `/pricing` says the page is not available in the app. A local production build passed on every page the app opens. The website's deploy then timed out three times on its hosting, which had already failed the same way on 2026-12-05 and 2026-12-07, so production still shows the Pricing link. **Unblock:** the website's deploy goes live, and each page the app opens is checked in production. Who can clear it: the owner, on the website's hosting.
+- **t011, store purchases on real devices.** **Unblock:** the owner makes their iPhone, with a Sandbox Apple Account, and their Android phone, unlocked, with the license-tester account, available for one session. Who can clear it: the owner.
+
+History: *Blocked 2026-11-01:* nothing here can start yet. - **t003 needs the website's maintainer.** The website and Help Center are not in this repository. *its unblock condition was:* the maintainer hides pricing and purchase links when a page carries `beancount_app=1`, the contract in `dashboard/src/common/lib/app-session.ts`, then each page is checked on the simulator. - **t001 needs m2, m5, m6, and m8 closed,** and t002, t004 to t010 follow it.
+
+## Definition of done
+
+- The end-to-end list passes on both platforms against a non-production backend.
+- Every client gets the same plan limits, apart from the owner's decided grace period.
+- Both stores have published a version that sells the plans its catalog lists (ADR 001 D1: five on Google Play; five on the App Store, plus Organization yearly once w7/008 clears), and ADR 001 says Done.
+- `yarn format:check` and `yarn test` (lint, typecheck, unit tests) from `mobile/` pass, with the backend gates.
+
+## Source + Goal linkage
+
+- **Source:** [ADR 001](../../../docs/adrs/ADR001-mobile-billing.md) (revised 2026-10-25), sequenced by `/pm for implementing ADR001 across all places` on 2026-11-01. Covers D2, Rollout steps 4 and 5, Testing Strategy, and the release gates.
+- **Goal linkage:** A3 (community & distribution). App Review rejected iOS 1.20261002.50 under guideline 3.1.1: Web plans unlock features in the app, which sells nothing. Until both apps sell the beancount.io plans through their stores, no iOS release can ship, which freezes the app as a distribution channel and keeps Android behind the same release train.
+- **Expected outcome:** iOS releases ship again, and both stores sell the same plans as the Web.
+- **Why now:** it is the last step, and the release gates require these end-to-end runs before production.
+- **Adoption surface:** included, because store listings and the app's free claim change for every reader.
