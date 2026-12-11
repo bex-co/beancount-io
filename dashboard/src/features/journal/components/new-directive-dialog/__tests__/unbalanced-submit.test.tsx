@@ -142,6 +142,93 @@ describe("New Entry leaves balancing to the ledger", () => {
     expect(sentPostings(addTransaction)[1].units.number).toBe("-10");
   });
 
+  it("records a lot purchase with the amount inferred in the cost currency", async () => {
+    render(<TransactionForm ledgerId="owner/ledger" />);
+    fillPostings([
+      ["Assets:Broker", '10 VTI {180.00 EUR, 2026-12-11, "First lot"}', "USD"],
+      ["Equity:Opening", "", "USD"],
+    ]);
+    expect(screen.getAllByRole("spinbutton")[1]).toHaveAttribute(
+      "placeholder",
+      "-1800.00",
+    );
+    await submit();
+    await waitFor(() => expect(addTransaction).toHaveBeenCalledTimes(1));
+    expect(sentPostings(addTransaction)).toEqual([
+      {
+        account: "Assets:Broker",
+        units: { number: "10", currency: "VTI" },
+        cost: {
+          number: "180.00",
+          currency: "EUR",
+          date: "2026-12-11",
+          label: "First lot",
+        },
+      },
+      {
+        account: "Equity:Opening",
+        units: { number: "-1800.00", currency: "EUR" },
+      },
+    ]);
+  });
+
+  it.each([
+    ["-100.00 EUR @ 1.10 USD", "price", "1.10"],
+    ["-100.00 EUR @@ 110.00 USD", "totalPrice", "110.00"],
+  ])(
+    "submits %s with its price annotation",
+    async (amount, priceKey, price) => {
+      render(<TransactionForm ledgerId="owner/ledger" />);
+      fillPostings([
+        ["Assets:Broker:EUR", amount, "USD"],
+        ["Assets:Broker:USD", "110.00", "USD"],
+      ]);
+      await submit();
+      await waitFor(() => expect(addTransaction).toHaveBeenCalledTimes(1));
+      expect(sentPostings(addTransaction)[0]).toEqual({
+        account: "Assets:Broker:EUR",
+        units: { number: "-100.00", currency: "EUR" },
+        [priceKey]: { number: price, currency: "USD" },
+      });
+    },
+  );
+
+  it.each([
+    [
+      "10 VTI {{1800.00 EUR}}",
+      "  Assets:Broker  10 VTI {{1800.00 EUR}}\n  Equity:Opening  -1800.00 EUR\n",
+    ],
+    [
+      "-5 VTI {} @ 200.00 EUR",
+      "  Assets:Broker  -5 VTI {} @ 200.00 EUR\n  Equity:Opening\n",
+    ],
+  ])(
+    "writes %s as Beancount text and preserves its cost syntax",
+    async (amount, postings) => {
+      addTransaction.mockResolvedValue({
+        data: { appendLedgerText: { success: true } },
+      });
+      render(<TransactionForm ledgerId="owner/ledger" />);
+      fillPostings([
+        ["Assets:Broker", amount, "USD"],
+        ["Equity:Opening", "", "USD"],
+      ]);
+      await submit();
+      await waitFor(() => expect(addTransaction).toHaveBeenCalledTimes(1));
+      expect(addTransaction.mock.calls[0]?.[0].variables).toEqual({
+        ledgerId: "owner/ledger",
+        requestId: expect.any(String),
+        text: expect.stringMatching(/^\d{4}-\d{2}-\d{2} \* ""\n/),
+      });
+      expect(
+        addTransaction.mock.calls[0]?.[0].variables.text
+          .split("\n")
+          .slice(1)
+          .join("\n"),
+      ).toBe(postings);
+    },
+  );
+
   it("names the ledger's residual and keeps the draft when it refuses 10 / -9 USD", async () => {
     addTransaction.mockRejectedValue(
       new CombinedGraphQLErrors({

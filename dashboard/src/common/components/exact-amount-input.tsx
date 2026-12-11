@@ -82,6 +82,7 @@ export function ExactAmountInput({
   onKeyDown,
   onChange,
   value,
+  inputMode = "decimal",
   min,
   max,
   ref,
@@ -194,7 +195,7 @@ export function ExactAmountInput({
           else if (ref) ref.current = node;
         }}
         type="text"
-        inputMode="decimal"
+        inputMode={inputMode}
         // It steps with the arrow keys, as a number field does.
         role="spinbutton"
         autoComplete="off"

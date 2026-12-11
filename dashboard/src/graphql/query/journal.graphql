@@ -6,6 +6,17 @@ query GetLedgerJournal($ledgerId: String!, $query: JournalQueryInput) {
   }
 }
 
+mutation AppendLedgerText(
+  $ledgerId: String!
+  $text: String!
+  $requestId: String
+) {
+  appendLedgerText(ledgerId: $ledgerId, text: $text, requestId: $requestId) {
+    success
+    message
+  }
+}
+
 mutation BulkEntries(
   $ledgerId: String!
   $entries: [AddEntryInput!]!

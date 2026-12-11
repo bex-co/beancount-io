@@ -26,7 +26,9 @@ import { DatePicker } from "@/common/components/ui/date-picker";
 import { todayIsoDate } from "@/common/components/ui/date-picker-utils";
 import { Plus, Trash2 } from "lucide-react";
 import {
+  AppendLedgerTextDocument,
   BulkEntriesDocument,
+  GetLedgerJournalDocument,
   GetLedgerNarrationTransactionsDocument,
   GetLedgerNarrationTransactionsLegacyDocument,
   GetLedgerPayeeTransactionsDocument,
@@ -62,10 +64,9 @@ import {
   type MissingAmount,
   type TransactionPostingDraft,
 } from "./transaction-auto-balance";
-import {
-  exceedsLedgerDigits,
-  parseDecimalNumber,
-} from "@/common/lib/beancount/decimal-number";
+import { exceedsLedgerDigits } from "@/common/lib/beancount/decimal-number";
+import { parsePostingAmount } from "./posting-amount";
+import { transactionSource, type PreparedPosting } from "./transaction-source";
 import { splitTransactionNarration } from "@/common/lib/beancount/transaction-narration";
 import {
   amountText,
@@ -76,8 +77,12 @@ import { isCompositionKey } from "@/common/lib/keyboard/is-composition-key";
 import {
   isMissingTransactionMarkers,
   narrationFromTemplate,
+  postingsFromJournalTemplate,
   postingsFromTemplate,
+  transactionTemplateFilter,
+  type JournalTemplate,
 } from "./transaction-template";
+import { DirectiveType, isJournalTransaction } from "@/common/types/journal";
 import { AccountAvailabilityNotice } from "@/common/components/account-availability-notice";
 import { AccountCurrencyNotice } from "@/common/components/account-currency-notice";
 import { refusesCurrency } from "@/common/lib/beancount/account-currency";
@@ -126,6 +131,7 @@ export function TransactionForm({
   );
   const formatError = useErrorMessage();
   const [addTransaction] = useMutation(BulkEntriesDocument);
+  const [appendTransaction] = useMutation(AppendLedgerTextDocument);
   const entryWrite = useEntryWrite();
   const [error, setError] = useState<string | null>(null);
   const postingRowsRef = useRef<HTMLDivElement>(null);
@@ -150,13 +156,22 @@ export function TransactionForm({
           account: z.string().trim(),
           amount: amountText()
             .refine(
-              (val) => val === "" || parseDecimalNumber(val) !== null,
+              (val) => val === "" || parsePostingAmount(val) !== null,
               t("journal.amountMustBeNumber"),
             )
-            .refine(
-              (val) => !exceedsLedgerDigits(val),
-              t("common.amountTooLong"),
-            ),
+            .refine((val) => {
+              const amount = parsePostingAmount(val);
+              if (!amount) return true;
+              const { number, cost, price, totalPrice } = amount;
+              return ![
+                number,
+                cost?.kind === "empty" ? undefined : cost?.number,
+                price?.number,
+                totalPrice?.number,
+              ].some(
+                (value) => value !== undefined && exceedsLedgerDigits(value),
+              );
+            }, t("common.amountTooLong")),
           // Blank takes the ledger's currency; anything typed must be one.
           currency: z
             .string()
@@ -282,7 +297,7 @@ export function TransactionForm({
   // typed while the lookup ran. A new payee has no transaction; it, and a
   // failed lookup, leave the form as it is, without a word.
   const client = useApolloClient();
-  const readTemplate = async (
+  const readLegacyTemplate = async (
     picked: "payee" | "narration",
     value: string,
     legacy = false,
@@ -306,6 +321,42 @@ export function TransactionForm({
             fetchPolicy: "network-only",
           })
         ).data?.getLedgerNarrationTransactions;
+  const readJournalTemplate = async (
+    picked: "payee" | "narration",
+    value: string,
+    current: () => boolean,
+  ) => {
+    const filter = transactionTemplateFilter(picked, value);
+    let offset = 0;
+    while (current()) {
+      const result = await client.query({
+        query: GetLedgerJournalDocument,
+        variables: {
+          ledgerId,
+          query: {
+            directiveTypes: [DirectiveType.TRANSACTION],
+            filter,
+            limit: 20,
+            offset,
+            includeSource: true,
+          },
+        },
+        fetchPolicy: "network-only",
+      });
+      const page = result.data?.getLedgerJournal;
+      if (!page?.data.length) return null;
+      const match = (page.data as unknown as JournalTemplate[]).find(
+        (entry) =>
+          isJournalTransaction(entry) &&
+          !entry.not_booked &&
+          entry[picked] === value,
+      );
+      if (match) return match;
+      offset += page.data.length;
+      if (offset >= page.total) return null;
+    }
+    return null;
+  };
   const fillFromLastTransaction = async (picked: "payee" | "narration") => {
     const other = picked === "payee" ? "narration" : "payee";
     const values = form.getValues();
@@ -323,12 +374,20 @@ export function TransactionForm({
     const draft = () =>
       JSON.stringify(form.getValues([picked, other, "postings"]));
     const before = draft();
-    const template = await readTemplate(picked, value).catch(
-      (error: unknown) =>
-        isMissingTransactionMarkers(error)
-          ? readTemplate(picked, value, true).catch(() => null)
-          : null,
-    );
+    const journal = await readJournalTemplate(
+      picked,
+      value,
+      () => draft() === before,
+    ).catch(() => null);
+    if (draft() !== before) return;
+    const legacy = journal
+      ? null
+      : await readLegacyTemplate(picked, value).catch((error: unknown) =>
+          isMissingTransactionMarkers(error)
+            ? readLegacyTemplate(picked, value, true).catch(() => null)
+            : null,
+        );
+    const template = journal ?? legacy;
     if (!template || draft() !== before) return;
     if (picked === "narration" && template.payee) {
       form.setValue("payee", template.payee, { shouldDirty: true });
@@ -340,12 +399,14 @@ export function TransactionForm({
     }
     const date = form.getValues("date");
     currencyBeforeAuto.current.clear();
-    replace(
-      postingsFromTemplate(template.postings, primaryCurrency, (account) => {
-        const { kind } = accounts.availability(account, date);
-        return kind !== "closed" && kind !== "notYetOpen";
-      }),
-    );
+    const canName = (account: string) => {
+      const { kind } = accounts.availability(account, date);
+      return kind !== "closed" && kind !== "notYetOpen";
+    };
+    if (journal)
+      replace(postingsFromJournalTemplate(journal, primaryCurrency, canName));
+    else if (legacy)
+      replace(postingsFromTemplate(legacy.postings, primaryCurrency, canName));
   };
 
   // Calculate auto-balance amount among postings that will be written
@@ -387,19 +448,41 @@ export function TransactionForm({
       // the write below, naming its residual, with the draft kept (w4/1026).
 
       // Create postings array - skip empty accounts
-      const ledgerPostings = balancedPostings.flatMap<LedgerPostingInput>(
+      const prepared = balancedPostings.flatMap<PreparedPosting>(
         (posting, index) => {
           if (!isEligiblePosting(posting)) return [];
-          if (elided?.index === index) return [{ account: posting.account }];
           return [
             {
               account: posting.account,
-              units: {
-                number: parseDecimalNumber(posting.amount) ?? posting.amount,
-                currency: postingCurrency(posting, primaryCurrency),
-              },
+              amount:
+                elided?.index === index
+                  ? null
+                  : parsePostingAmount(posting.amount),
+              currency: postingCurrency(posting, primaryCurrency),
             },
           ];
+        },
+      );
+      const ledgerPostings = prepared.map<LedgerPostingInput>(
+        ({ account, amount, currency }) => {
+          if (!amount) return { account };
+          const { number, cost, price, totalPrice } = amount;
+          const unitCost =
+            cost?.kind === "unit"
+              ? {
+                  number: cost.number,
+                  currency: cost.currency,
+                  date: cost.date,
+                  label: cost.label,
+                }
+              : undefined;
+          return {
+            account,
+            units: { number, currency },
+            ...(unitCost && { cost: unitCost }),
+            ...(price && { price }),
+            ...(totalPrice && { totalPrice }),
+          };
         },
       );
 
@@ -422,19 +505,50 @@ export function TransactionForm({
         postings: ledgerPostings,
       };
 
-      const variables: BulkEntriesMutationVariables = {
-        ledgerId,
-        entries: [
-          ...accounts.openEntries(named, data.date),
-          { type: LedgerEntryType.Transaction, transaction: transactionInput },
-        ],
-      };
-
-      const result = await entryWrite.send(() =>
-        addTransaction({ variables: entryWrite.withRequestId(variables) }),
+      const opens = accounts.openEntries(named, data.date);
+      const needsText = prepared.some(
+        ({ amount }) =>
+          amount?.cost?.kind === "total" || amount?.cost?.kind === "empty",
       );
+      let result: { success: boolean; message?: string | null } | undefined;
+      if (needsText) {
+        const text = transactionSource(
+          transactionInput,
+          prepared,
+          opens.flatMap(({ open }) => (open ? [open.account] : [])),
+        );
+        if (!text) {
+          setError(t("common.errors.badUserInput"));
+          return;
+        }
+        result = (
+          await entryWrite.send(() =>
+            appendTransaction({
+              variables: entryWrite.withRequestId({ ledgerId, text }),
+            }),
+          )
+        ).data?.appendLedgerText;
+      } else {
+        const variables: BulkEntriesMutationVariables = {
+          ledgerId,
+          entries: [
+            ...opens,
+            {
+              type: LedgerEntryType.Transaction,
+              transaction: transactionInput,
+            },
+          ],
+        };
+        result = (
+          await entryWrite.send(() =>
+            addTransaction({
+              variables: entryWrite.withRequestId(variables),
+            }),
+          )
+        ).data?.bulkEntries;
+      }
 
-      if (result.data?.bulkEntries.success) {
+      if (result?.success) {
         // Reset form
         filledNarration.current = null;
         currencyBeforeAuto.current.clear();
@@ -464,10 +578,7 @@ export function TransactionForm({
         return true;
       } else {
         // Payload message is intentional server feedback — safe to show.
-        setError(
-          result.data?.bulkEntries.message ||
-            t("journal.failedToCreateTransaction"),
-        );
+        setError(result?.message || t("journal.failedToCreateTransaction"));
       }
     } catch (err) {
       if (isDraftSessionError(err)) return;
@@ -704,10 +815,13 @@ export function TransactionForm({
                 {fields.map((row, index) => {
                   const autoBalance = autoBalanceInfo.balances.get(index);
                   const residuals =
-                    autoBalanceInfo.elided?.index === index
+                    autoBalanceInfo.elided?.index === index &&
+                    autoBalanceInfo.elided.residuals.length > 0
                       ? autoBalanceInfo.elided.residuals
                       : undefined;
                   const posting = watchedPostings?.[index];
+                  const inlineCurrency =
+                    posting && parsePostingAmount(posting.amount)?.currency;
                   const ownCurrency = posting
                     ? postingCurrency(posting, primaryCurrency)
                     : "";
@@ -813,6 +927,7 @@ export function TransactionForm({
                               </FormLabel>
                               <FormControl aria-describedby={autoDescriptionId}>
                                 <ExactAmountInput
+                                  inputMode="text"
                                   placeholder={
                                     autoBalance
                                       ? readableAmount(
@@ -891,7 +1006,12 @@ export function TransactionForm({
                               >
                                 <CurrencyCombobox
                                   ledgerId={ledgerId}
-                                  value={autoCurrency ?? field.value}
+                                  value={
+                                    inlineCurrency ??
+                                    autoCurrency ??
+                                    field.value
+                                  }
+                                  disabled={Boolean(inlineCurrency)}
                                   onValueChange={(value) => {
                                     currencyBeforeAuto.current.delete(row.id);
                                     accountCurrency.chosen(row.id, value);

@@ -19,6 +19,7 @@ const CURRENT_OPERATIONS = [
   "addEntries",
   "AddLedgerCollaborator",
   "ApiKeys",
+  "AppendLedgerText",
   "ApprovePullRequest",
   "BalanceSheet",
   "BalanceSheetBasis",

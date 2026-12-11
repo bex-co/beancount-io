@@ -1,4 +1,6 @@
 import { CombinedGraphQLErrors } from "@apollo/client/errors";
+import { isCompleteAccountToken } from "@/common/lib/beancount/account-token";
+import type { JournalTransaction } from "@/common/types/journal";
 import {
   parseDecimalNumber,
   sumDecimalNumbers,
@@ -7,6 +9,11 @@ import {
   isZeroDecimal,
   type TransactionPostingDraft,
 } from "./transaction-auto-balance";
+import {
+  formatPostingAmount,
+  parsePostingAmount,
+  type PostingAmount,
+} from "./posting-amount";
 
 /** A posting of a payee's or narration's last transaction, as read. */
 export type TemplatePosting = {
@@ -30,7 +37,7 @@ export function isMissingTransactionMarkers(error: unknown): boolean {
 }
 
 export function narrationFromTemplate(template: {
-  narration: string | null;
+  narration?: string | null;
   tags?: string[] | null;
   links?: string[] | null;
 }) {
@@ -51,10 +58,10 @@ export function narrationFromTemplate(template: {
  * The postings New Entry fills from a payee's or narration's last
  * transaction, as Fava's form does (w5/1270).
  *
- * The form has no cost or price, so an amount it could not book as written is
- * left blank, with its account and currency filled: every amount in a
- * currency where a posting has a price, or whose amounts do not sum to zero
- * (the lookup carries no cost, so a purchase at cost shows as one). An
+ * This fallback lookup omits cost and price currency, so an amount it could
+ * not book as written is left blank, with its account and currency filled.
+ * A currency group has those missing valuations when a posting has a price
+ * or its amounts do not sum to zero. An
  * account the ledger would refuse on the entry's date is left out with its
  * amount, as the native app does (w21/045); the amount is inferred again once
  * the reader names another account.
@@ -94,5 +101,105 @@ export function postingsFromTemplate(
   while (rows.length < 2) {
     rows.push({ account: "", amount: "", currency: primaryCurrency });
   }
+  return rows;
+}
+
+/** The journal filter accepts regular expressions in a quoted value. */
+export function transactionTemplateFilter(
+  field: "payee" | "narration",
+  value: string,
+): string {
+  const literal = value
+    .replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+    .replaceAll('"', "\\x22")
+    .replaceAll("\n", "\\n")
+    .replaceAll("\r", "\\r");
+  return `${field}:"^${literal}$"`;
+}
+
+export type JournalTemplate = JournalTransaction & {
+  source?: { text?: string } | null;
+};
+
+function sourcePostings(source: string | undefined) {
+  return (source ?? "").split(/\r?\n/).flatMap((line) => {
+    const match = /^\s+(?:[*!]\s+)?(\S+)(?:\s+(.*))?$/.exec(line);
+    if (!match || !isCompleteAccountToken(match[1])) return [];
+    const literal =
+      /^(?:[^";]|"(?:[^"\\]|\\.)*")*/.exec(match[2] ?? "")?.[0] ?? "";
+    return [{ account: match[1], amount: parsePostingAmount(literal) }];
+  });
+}
+
+/** Use the source's lot and price expressions, including an inferred cost. */
+export function postingsFromJournalTemplate(
+  transaction: JournalTemplate,
+  primaryCurrency: string,
+  canName: (account: string) => boolean,
+): TransactionPostingDraft[] {
+  const { postings, source } = transaction;
+  const original = sourcePostings(source?.text);
+  const sourceMatches =
+    original.length === postings.length &&
+    postings.every(
+      (posting, index) => posting.account === original[index]?.account,
+    );
+  const amounts = postings.map<PostingAmount | null>((posting, index) => {
+    const fromSource = sourceMatches ? original[index].amount : null;
+    if (fromSource?.cost || fromSource?.price || fromSource?.totalPrice)
+      return fromSource;
+    if (!posting.units) return null;
+    const { units, cost, price } = posting;
+    return {
+      number: units.number,
+      currency: units.currency,
+      ...(cost && {
+        cost: {
+          kind: "unit",
+          number: cost.number,
+          currency: cost.currency,
+          // The engine assigns a cost date to a new lot when its source did
+          // not name one. Reusing that date would attach a later buy to it.
+          ...(cost.date &&
+            (units.number.startsWith("-") ||
+              cost.date !== transaction.date) && { date: cost.date }),
+          label: cost.label,
+        },
+      }),
+      ...(price && { price }),
+    };
+  });
+  if (
+    !amounts.some(
+      (amount) => amount?.cost || amount?.price || amount?.totalPrice,
+    )
+  ) {
+    return postingsFromTemplate(
+      postings.map(({ account, units }) => ({
+        account,
+        amount: units?.number ?? "",
+        commodity: units?.currency ?? "",
+        price: null,
+      })),
+      primaryCurrency,
+      canName,
+    );
+  }
+  const rows = postings.map((posting, index) => {
+    const amount = amounts[index];
+    const currency =
+      amount?.currency || posting.units?.currency || primaryCurrency;
+    if (!canName(posting.account)) return { account: "", amount: "", currency };
+    return {
+      account: posting.account,
+      amount:
+        amount?.cost || amount?.price || amount?.totalPrice
+          ? formatPostingAmount(amount, currency)
+          : (amount?.number ?? ""),
+      currency,
+    };
+  });
+  while (rows.length < 2)
+    rows.push({ account: "", amount: "", currency: primaryCurrency });
   return rows;
 }

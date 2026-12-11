@@ -1,8 +1,9 @@
 import {
+  multiplyDecimalNumbers,
   negateDecimalNumber,
-  parseDecimalNumber,
   sumDecimalNumbers,
 } from "@/common/lib/beancount/decimal-number";
+import { parsePostingAmount } from "./posting-amount";
 
 export type TransactionPostingDraft = {
   account: string;
@@ -59,7 +60,11 @@ export function postingCurrency(
   posting: TransactionPostingDraft,
   primaryCurrency: string,
 ): string {
-  return posting.currency.trim() || primaryCurrency;
+  return (
+    parsePostingAmount(posting.amount)?.currency ||
+    posting.currency.trim() ||
+    primaryCurrency
+  );
 }
 
 export const isZeroDecimal = (value: string) => /^-?[0.]*$/.test(value);
@@ -87,20 +92,40 @@ export function computeAutoBalance(
     string,
     { filled: string[]; emptyIndexes: number[]; unread: boolean }
   >();
+  let needsBooking = false;
 
   postings.forEach((posting, index) => {
     if (!isEligiblePosting(posting)) return;
 
-    const currency = postingCurrency(posting, primaryCurrency);
+    const parsed = parsePostingAmount(posting.amount);
+    const cost = parsed?.cost;
+    if (cost?.kind === "empty") {
+      needsBooking = true;
+      return;
+    }
+    const total =
+      cost?.kind === "total" ? cost : cost ? undefined : parsed?.totalPrice;
+    const perUnit =
+      cost?.kind === "unit" ? cost : cost ? undefined : parsed?.price;
+    const valuation = total ?? perUnit;
+    const currency =
+      valuation?.currency ?? postingCurrency(posting, primaryCurrency);
     let group = currencyGroups.get(currency);
     if (!group) {
       group = { filled: [], emptyIndexes: [], unread: false };
       currencyGroups.set(currency, group);
     }
 
-    const parsed = parseDecimalNumber(posting.amount);
-    if (parsed !== null) {
-      group.filled.push(parsed);
+    if (parsed) {
+      const { number } = parsed;
+      const weight = total
+        ? number.startsWith("-")
+          ? negateDecimalNumber(total.number)
+          : total.number
+        : perUnit
+          ? multiplyDecimalNumbers(number, perUnit.number)
+          : number;
+      group.filled.push(weight);
     } else if (posting.amount.trim() === "") {
       group.emptyIndexes.push(index);
     } else {
@@ -110,6 +135,26 @@ export function computeAutoBalance(
 
   const balances = new Map<number, AutoBalanceEntry>();
   const missing: MissingAmount[] = [];
+  const blankIndexes = [...currencyGroups.values()].flatMap(
+    ({ emptyIndexes }) => emptyIndexes,
+  );
+  // The selected lot may weigh in another currency or split across lots.
+  // A lone blank goes to the ledger without a guessed preview.
+  if (needsBooking) {
+    return {
+      balances,
+      missing:
+        blankIndexes.length > 1
+          ? blankIndexes
+              .sort((a, b) => a - b)
+              .map((index) => ({ index, reason: "shared" }))
+          : missing,
+      elided:
+        blankIndexes.length === 1
+          ? { index: blankIndexes[0], residuals: [] }
+          : undefined,
+    };
+  }
   // Blank postings with no amount of their own currency to balance.
   const unmatched: { index: number; currency: string }[] = [];
   // Currencies whose amounts no blank posting of theirs balances.
@@ -147,9 +192,6 @@ export function computeAutoBalance(
     );
   });
 
-  const blankIndexes = [...currencyGroups.values()].flatMap(
-    ({ emptyIndexes }) => emptyIndexes,
-  );
   if (!unread && blankIndexes.length === 1) {
     const [index] = blankIndexes;
     const blank = postings[index];

@@ -6,6 +6,42 @@ import {
 } from "../transaction-auto-balance";
 
 describe("computeAutoBalance", () => {
+  it.each([
+    ["10 VTI {180.00 EUR}", "-1800.00", "EUR"],
+    ["10 VTI {{1800.00 EUR}}", "-1800.00", "EUR"],
+    ["-100.00 EUR @ 1.10 USD", "110.0000", "USD"],
+    ["-100.00 EUR @@ 110.00 USD", "110.00", "USD"],
+    ["10 VTI {180.00 EUR} @ 190.00 USD", "-1800.00", "EUR"],
+  ])("infers the balancing weight of %s", (amount, balanced, currency) => {
+    const result = computeAutoBalance(
+      [
+        { account: "Assets:Broker", amount, currency: "USD" },
+        { account: "Equity:Opening", amount: "", currency: "USD" },
+      ],
+      "USD",
+    );
+    expect(result.balances.get(1)).toEqual({ amount: balanced, currency });
+    expect(result.missing).toEqual([]);
+  });
+
+  it("leaves a blank amount to the ledger when an empty cost needs lot booking", () => {
+    const result = computeAutoBalance(
+      [
+        {
+          account: "Assets:Broker",
+          amount: "-5 VTI {} @ 200.00 EUR",
+          currency: "USD",
+        },
+        { account: "Expenses:Commission", amount: "12.00", currency: "EUR" },
+        { account: "Assets:Bank", amount: "", currency: "EUR" },
+      ],
+      "USD",
+    );
+    expect(result.balances.size).toBe(0);
+    expect(result.missing).toEqual([]);
+    expect(result.elided?.index).toBe(2);
+  });
+
   it("ignores unused blank-account rows when inferring a residual", () => {
     const result = computeAutoBalance(
       [

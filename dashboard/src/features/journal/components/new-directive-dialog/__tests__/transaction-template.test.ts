@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  postingsFromJournalTemplate,
   postingsFromTemplate,
   type TemplatePosting,
 } from "../transaction-template";
+import { DirectiveType } from "@/common/types/journal";
 
 const posting = (
   account: string,
@@ -13,6 +15,43 @@ const posting = (
 const anyAccount = () => true;
 
 describe("postingsFromTemplate (w5/1270)", () => {
+  it("keeps a source purchase's total cost without reusing its booked lot date", () => {
+    const draft = postingsFromJournalTemplate(
+      {
+        entry_hash: "fixture-purchase",
+        directive_type: DirectiveType.TRANSACTION,
+        date: "2026-04-04",
+        flag: "*",
+        tags: [],
+        links: [],
+        source: {
+          text: '2026-04-04 * "Purchase"\n  Assets:Broker  10 VTI {{1800.00 EUR}}\n  Assets:Cash',
+        },
+        postings: [
+          {
+            account: "Assets:Broker",
+            units: { number: "10", currency: "VTI" },
+            cost: { number: "180.00", currency: "EUR", date: "2026-04-04" },
+          },
+          {
+            account: "Assets:Cash",
+            units: { number: "-1800.00", currency: "EUR" },
+          },
+        ],
+      },
+      "USD",
+      () => true,
+    );
+    expect(draft).toEqual([
+      {
+        account: "Assets:Broker",
+        amount: "10 VTI {{1800.00 EUR}}",
+        currency: "VTI",
+      },
+      { account: "Assets:Cash", amount: "-1800.00", currency: "EUR" },
+    ]);
+  });
+
   it("copies a split that balances in each currency", () => {
     expect(
       postingsFromTemplate(
