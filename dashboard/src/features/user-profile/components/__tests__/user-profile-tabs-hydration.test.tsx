@@ -99,12 +99,15 @@ vi.mock("../../hooks/use-user-starred-repos", () => ({
   useUserStarredRepos: () => mockStarredReposResult,
 }));
 
-// The Ledgers tab's collection reads its pages from the server; here it shows
-// the profile's ledgers as one server page would.
-vi.mock("../../hooks/use-profile-ledgers", async () => ({
-  useProfileLedgers: (await import("../../__tests__/ledger-pages"))
-    .localProfileLedgers,
-}));
+// The Ledgers tab's collection reads its pages from the server; here it
+// answers as an empty server page would.
+vi.mock("../../hooks/use-profile-ledgers", async () => {
+  const { localProfileLedgers } = await import("../../__tests__/ledger-pages");
+  return {
+    useProfileLedgers: ({ show }: { show: number }) =>
+      localProfileLedgers([], show),
+  };
+});
 
 // Mock useTranslations hook
 vi.mock("@/common/hooks/use-translations", () => ({

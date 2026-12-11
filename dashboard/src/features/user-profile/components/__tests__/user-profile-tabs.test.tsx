@@ -105,11 +105,15 @@ vi.mock("../../hooks/use-user-starred-repos", () => ({
 }));
 
 // The Ledgers tab's collection reads its pages from the server; here it shows
-// the profile's ledgers as one server page would.
-vi.mock("../../hooks/use-profile-ledgers", async () => ({
-  useProfileLedgers: (await import("../../__tests__/ledger-pages"))
-    .localProfileLedgers,
-}));
+// `serverLedgers.current` as one server page would.
+const serverLedgers = vi.hoisted(() => ({ current: [] as UserRepository[] }));
+vi.mock("../../hooks/use-profile-ledgers", async () => {
+  const { localProfileLedgers } = await import("../../__tests__/ledger-pages");
+  return {
+    useProfileLedgers: ({ show }: { show: number }) =>
+      localProfileLedgers(serverLedgers.current, show),
+  };
+});
 
 // Mock useTranslations hook
 let mockLanguage = "en";
@@ -165,6 +169,7 @@ describe("UserProfileTabs", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockLanguage = "en";
+    serverLedgers.current = [];
     mockFollowersResult.followers = [];
     mockFollowersResult.total = 0;
     mockFollowersResult.loading = false;
@@ -347,6 +352,7 @@ describe("UserProfileTabs", () => {
     });
 
     it("should display repositories", () => {
+      serverLedgers.current = mockRepositories;
       render(
         <UserProfileTabs
           username="testuser"
@@ -406,6 +412,7 @@ describe("UserProfileTabs", () => {
         }),
       );
 
+      serverLedgers.current = manyRepos;
       const { container } = render(
         <UserProfileTabs
           username="testuser"

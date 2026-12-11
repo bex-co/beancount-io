@@ -107,9 +107,7 @@ function prefetchedClient(ssrMode: boolean) {
 
 describe("profile search and sort before and after hydration", () => {
   it("are unavailable in server markup, keep the URL values, then take changes", async () => {
-    const collection = (
-      <LedgerCollection username="owner" profileRepositories={repositories} />
-    );
+    const collection = <LedgerCollection username="owner" />;
     const server = prefetchedClient(true);
     const browser = prefetchedClient(false);
     const container = document.createElement("div");

@@ -60,12 +60,9 @@ type Variables = GetUserRepositoriesQueryVariables;
 /**
  * The API's `getUserRepositories` over one profile's ledgers (`ledgerPage`),
  * recording each request. `failNext` answers a chosen request with an error
- * instead; `missingRead` answers as a gateway that predates the read.
+ * instead.
  */
-function serveLedgers(
-  ledgers: UserRepository[],
-  options: { missingRead?: boolean } = {},
-) {
+function serveLedgers(ledgers: UserRepository[]) {
   const requests: Variables[] = [];
   const failures: ((variables: Variables) => boolean)[] = [];
   const link = new ApolloLink(
@@ -75,19 +72,6 @@ function serveLedgers(
         requests.push(variables);
         const failing = failures.findIndex((matches) => matches(variables));
         setTimeout(() => {
-          if (options.missingRead) {
-            observer.next({
-              errors: [
-                {
-                  message:
-                    'Cannot query field "getUserRepositories" on type "Query".',
-                  extensions: { code: "GRAPHQL_VALIDATION_FAILED" },
-                },
-              ],
-            });
-            observer.complete();
-            return;
-          }
           if (failing !== -1) {
             failures.splice(failing, 1);
             observer.error(new Error("Ledger list unavailable"));
@@ -117,11 +101,9 @@ function buildRouter(
   initialEntry: string,
   options: {
     ledgerLoader?: () => Promise<void>;
-    repositories?: UserRepository[];
     scrollRestoration?: boolean;
   } = {},
 ) {
-  const profileRepositories = options.repositories ?? repositories;
   const rootRoute = createRootRoute({ component: () => <Outlet /> });
   const profileRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -129,12 +111,7 @@ function buildRouter(
     validateSearch: (search) => userProfileSearchSchema.parse(search),
     component: function ProfileRoute() {
       const { username } = profileRoute.useParams();
-      return (
-        <LedgerCollection
-          username={username}
-          profileRepositories={profileRepositories}
-        />
-      );
+      return <LedgerCollection username={username} />;
     },
   });
   const ledgerRoute = createRoute({
@@ -164,16 +141,12 @@ function renderServed(router: ReturnType<typeof buildRouter>) {
 
 async function mountAt(
   initialEntry = "/ledger/owner",
-  profileRepositories?: UserRepository[],
+  ledgers = repositories,
   scrollRestoration = false,
-  serverOptions: { missingRead?: boolean } = {},
 ) {
   cleanup();
-  server = serveLedgers(profileRepositories ?? repositories, serverOptions);
-  const router = buildRouter(initialEntry, {
-    repositories: profileRepositories,
-    scrollRestoration,
-  });
+  server = serveLedgers(ledgers);
+  const router = buildRouter(initialEntry, { scrollRestoration });
   await router.load();
   renderServed(router);
   await waitFor(() => {
@@ -515,19 +488,6 @@ describe("LedgerCollection pages through the server", () => {
     await waitFor(() => expect(toast.error).toHaveBeenCalled());
     expect(screen.getAllByRole("link")).toHaveLength(12);
     expect(screen.queryByText("Could not load this list.")).toBeNull();
-  });
-
-  it("falls back to the profile's own ledgers on an API without the read", async () => {
-    const user = userEvent.setup();
-    await mountAt("/ledger/owner", repositories, false, { missingRead: true });
-    expect(screen.getAllByRole("link")).toHaveLength(12);
-    expect(screen.getByRole("status")).toHaveTextContent(
-      "Showing 12 of 15 ledgers",
-    );
-    await user.type(screen.getByRole("searchbox"), "household");
-    await waitFor(() => {
-      expect(names()).toEqual(["ledger-00"]);
-    });
   });
 });
 

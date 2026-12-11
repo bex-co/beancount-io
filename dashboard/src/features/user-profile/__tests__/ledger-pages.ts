@@ -38,21 +38,15 @@ export function ledgerPage(
 }
 
 /**
- * `useProfileLedgers` as one server page of the profile's own ledgers would
- * answer it, for tests about the tabs around the collection.
+ * `useProfileLedgers` as one server page over `ledgers` would answer it, for
+ * tests about the tabs around the collection.
  */
-export function localProfileLedgers({
-  profileRepositories,
-  show,
-}: {
-  profileRepositories: UserRepository[];
-  show: number;
-}) {
+export function localProfileLedgers(ledgers: UserRepository[], show: number) {
   return {
-    ledgers: profileRepositories.slice(0, show),
-    total: profileRepositories.length,
-    inventory: profileRepositories.length,
-    hasMore: show < profileRepositories.length,
+    ledgers: ledgers.slice(0, show),
+    total: ledgers.length,
+    inventory: ledgers.length,
+    hasMore: show < ledgers.length,
     loading: false,
     refreshing: false,
     error: undefined,

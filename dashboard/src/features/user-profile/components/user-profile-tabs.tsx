@@ -221,7 +221,6 @@ export function UserProfileTabs({
           <LedgerCollection
             key={`collection-${username}`}
             username={username}
-            profileRepositories={repositories}
           />
           <ProfileActivity
             key={`activity-${username}`}

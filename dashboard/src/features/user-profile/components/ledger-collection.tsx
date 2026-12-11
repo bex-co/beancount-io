@@ -18,7 +18,6 @@ import { Input } from "@/common/components/ui/input";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useFormatCount } from "@/common/hooks/use-format-count";
 import { useRefreshFailedToast } from "@/common/hooks/use-refresh-failed-toast";
-import type { UserRepository } from "@/graphql/definitions";
 import { RepositoryListItem } from "./repository-list-item";
 import { SocialListError } from "./social-list-error";
 import { useProfileLedgers } from "../hooks/use-profile-ledgers";
@@ -44,16 +43,9 @@ const QUERY_URL_DEBOUNCE_MS = 250;
 
 /**
  * A profile's ledgers, searched, sorted and paged by the server across all of
- * them (w3-routine/m70). `profileRepositories` is the profile read's own
- * newest 50, used only while the API predates the paged read.
+ * them (w3-routine/m70).
  */
-export function LedgerCollection({
-  username,
-  profileRepositories,
-}: {
-  username: string;
-  profileRepositories: UserRepository[];
-}) {
+export function LedgerCollection({ username }: { username: string }) {
   const { t } = useTranslations();
   const formatCount = useFormatCount();
   const searchInput = useRef<HTMLInputElement>(null);
@@ -189,7 +181,6 @@ export function LedgerCollection({
     query: urlQuery,
     sort,
     show: requestedShow,
-    profileRepositories,
   });
   useRefreshFailedToast(refreshError, retry);
 
