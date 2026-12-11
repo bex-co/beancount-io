@@ -674,3 +674,143 @@ describe("AccountEntryRow with a trailing line wider than half the row", () => {
     expect(flat(row.props.style).flexDirection).toBe("row");
   });
 });
+
+// w23-routine/344: at the default text size a note was cut at its second line
+// ("…the float…"), and a Note row does not open, so the rest could not be read
+// anywhere in the app. A row that does not open now shows its whole text; a
+// transaction's narration keeps two lines, since its row opens the rest.
+describe("AccountEntryRow for a note longer than two lines", () => {
+  const RealRow = load({
+    "@/common/number-utils": require("../../../../common/number-utils"),
+    "@/screens/account-detail-screen/utils/format-account-journal-balance": require("../../utils/format-account-journal-balance"),
+    "@/screens/account-detail-screen/selectors/select-account-journal": require("../../selectors/select-account-journal"),
+  });
+  const ROW_WIDTH = 390;
+
+  /** The row at `scale` after its first layout pass, and its detail line. */
+  function layOut(
+    row: Record<string, unknown>,
+    scale = 1,
+    onPress?: () => void,
+  ) {
+    fontScale = scale;
+    slots = [];
+    cursor = 0;
+    const props = { row, currency: "USD", onPress, today: "2026-12-10" };
+    RealRow(props).props.onLayout?.({
+      nativeEvent: { layout: { width: ROW_WIDTH } },
+    });
+    cursor = 0;
+    const tree = RealRow(props);
+    const [detail] = findAll(
+      tree,
+      (node) => node.props.testID === "account-entry-detail",
+    );
+    return { tree, detail };
+  }
+
+  afterEach(() => {
+    fontScale = 1;
+    slots = [];
+  });
+
+  // The QA run's probe, as `selectAccountJournalRows` hands it over.
+  const longComment =
+    "qa-20261210-mqa1704 Counted the till after the market: the float was " +
+    "short by three dollars, so I took them from the coin jar. The jar now " +
+    "holds the August receipts and the parking stubs that still need sorting " +
+    "before the monthly review with the bookkeeper on Friday.";
+  const note = {
+    key: "note-long",
+    title: "Assets:Cash",
+    date: "2026-08-30",
+    directiveType: "Note",
+    detail: { kind: "note", text: longComment },
+    change: 0,
+    balance: 49.75,
+    moneyScale: 2,
+    units: null,
+    postings: [],
+  };
+  const shortNote = {
+    ...note,
+    key: "note-short",
+    date: "2026-08-31",
+    detail: { kind: "note", text: "qa-20261210-mqa1704 short note" },
+  };
+
+  it("shows the whole note on its row at every standard text size", () => {
+    for (const scale of [0.823, 1, 1.118, 1.235]) {
+      const { tree, detail } = layOut(note, scale);
+      expect(textOf(detail)).toBe(longComment);
+      expect(detail.props.numberOfLines).toBe(undefined);
+      // It still does not open: the text is all on the row.
+      expect(tree.type).toBe("View");
+    }
+  });
+
+  it("lets VoiceOver read the whole note after its chip", () => {
+    const { tree } = layOut(note);
+    expect(tree.props.accessibilityLabel).toBe(
+      `Assets:Cash, note, ${longComment}, $0.00, balance: $49.75`,
+    );
+  });
+
+  it("leaves a short note as it was", () => {
+    const { detail } = layOut(shortNote);
+    expect(textOf(detail)).toBe("qa-20261210-mqa1704 short note");
+    expect(detail.props.numberOfLines).toBe(undefined);
+  });
+
+  it("shows a document's whole path", () => {
+    const path =
+      "documents/Assets/Cash/2026/08/qa-20261210-mqa1704-till-count-" +
+      "after-the-market-with-the-coin-jar-receipts-and-parking-stubs.pdf";
+    const { detail } = layOut({
+      ...note,
+      directiveType: "Document",
+      detail: { kind: "document", text: path },
+    });
+    expect(textOf(detail)).toBe(path);
+    expect(detail.props.numberOfLines).toBe(undefined);
+  });
+
+  it("keeps an upcoming note whole after Upcoming", () => {
+    const { detail } = layOut({ ...note, date: "2026-12-31" });
+    expect(textOf(detail)).toBe(`entryUpcoming · ${longComment}`);
+    expect(detail.props.numberOfLines).toBe(undefined);
+  });
+
+  it("still clamps a transaction's narration to two lines, which its row opens", () => {
+    let presses = 0;
+    const { tree, detail } = layOut(
+      {
+        ...note,
+        key: "till",
+        title: "Market",
+        payee: "Market",
+        flag: "*",
+        directiveType: "Transaction",
+        detail: { kind: "narration", text: longComment },
+        change: -3,
+      },
+      1,
+      () => (presses += 1),
+    );
+    expect(textOf(detail)).toBe(longComment);
+    expect(detail.props.numberOfLines).toBe(2);
+    expect(tree.type).toBe("TouchableOpacity");
+    tree.props.onPress();
+    expect(presses).toBe(1);
+  });
+
+  it("wraps every detail in full at the accessibility sizes, as before", () => {
+    for (const kind of ["note", "narration"]) {
+      const { detail } = layOut(
+        { ...note, detail: { kind, text: longComment } },
+        1.786,
+      );
+      expect(detail.props.numberOfLines).toBe(undefined);
+    }
+  });
+});

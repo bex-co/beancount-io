@@ -271,6 +271,11 @@ export function AccountEntryRow({
     detail?.kind === "balance" && detail.offBy
       ? t("balanceOffBy", { amount: isolateLtr(detail.offBy) })
       : null;
+  // Only a transaction's narration keeps two lines below the accessibility
+  // sizes: its row opens the transaction, which shows the rest. A Note,
+  // Document or Balance row does not open, so its text wraps in full; a note
+  // cut at "the float…" could not be read anywhere else (w23-routine/344).
+  const detailLines = largeText || detail?.kind !== "narration" ? undefined : 2;
 
   const leading = (
     <>
@@ -315,7 +320,7 @@ export function AccountEntryRow({
             key={`detail-${fontScale}`}
             testID="account-entry-detail"
             style={styles.detail}
-            numberOfLines={largeText ? undefined : 2}
+            numberOfLines={detailLines}
           >
             {detailText}
           </Text>
