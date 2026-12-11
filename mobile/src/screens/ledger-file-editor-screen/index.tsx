@@ -104,6 +104,7 @@ import { LEADING_TEXT_ALIGN, directionalIcon } from "@/common/rtl";
 import { useRouteParams } from "@/common/hooks/use-route-params";
 import { bindRouteLedger } from "@/common/route-ledger";
 import { RouteLedgerUnavailable } from "@/components/route-ledger-unavailable";
+import { usePlanOffer } from "@/screens/plan-screen/use-plan-offer";
 
 // ─── Styles ──────────────────────────────────────────────────────────────────
 
@@ -561,6 +562,9 @@ function LedgerFileEditorSession({
   const [createLedgerFile] = useCreateLedgerFileMutation();
   const saveInFlightRef = useRef(false);
   const client = useApolloClient();
+  // A save past the owner's own entry limit offers the plan sheet (ADR 001
+  // D14); a collaborator's keeps the refusal below.
+  const { offerEntryLimit } = usePlanOffer();
   // A `.bean` save can rewrite every balance in the ledger, but users save
   // repeatedly mid-edit — refetching the whole ledger each time is not
   // affordable. So the save fires only the cheap `errors` scope (this screen
@@ -920,10 +924,9 @@ function LedgerFileEditorSession({
           presentConflict(content, epoch, revision);
           return;
         }
-        Alert.alert(
-          t("ledgerEditorSaveFailed"),
-          ledgerWriteFailureMessage(err, { t }) ?? undefined,
-        );
+        const title = t("ledgerEditorSaveFailed");
+        if (await offerEntryLimit(err, ledgerId, title)) return;
+        Alert.alert(title, ledgerWriteFailureMessage(err, { t }) ?? undefined);
       } finally {
         endRestore();
       }
@@ -933,6 +936,7 @@ function LedgerFileEditorSession({
       client,
       createLedgerFile,
       ledgerId,
+      offerEntryLimit,
       path,
       presentConflict,
       rebaseOnSaved,
@@ -1037,11 +1041,13 @@ function LedgerFileEditorSession({
             ],
           );
         } else {
+          const title = t("ledgerEditorSaveFailed");
+          if (await offerEntryLimit(err, ledgerId, title)) return false;
           // The ledger's own text for a refusal, translated copy otherwise;
           // never "Network request failed" (w21/117). A failure with no text
           // of its own still says the draft is safe, instead of an empty alert.
           Alert.alert(
-            t("ledgerEditorSaveFailed"),
+            title,
             ledgerWriteFailureMessage(err, { t }) ??
               t("ledgerEditorSaveFailedHint"),
           );
@@ -1058,6 +1064,7 @@ function LedgerFileEditorSession({
       copyThenReload,
       errorsLoaded,
       ledgerId,
+      offerEntryLimit,
       overwriteRemote,
       path,
       presentConflict,

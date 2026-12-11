@@ -143,7 +143,6 @@ export const EditTransactionScreen = (): JSX.Element => {
   const styles = useThemeStyle(getStyles);
   const theme = useTheme().colorTheme;
   const insets = useSafeAreaInsets();
-  const confirmWrite = useLedgerWrite();
   const isHere = useIsHere();
   const client = useApolloClient();
   const { canWrite } = useLedgerAccess();
@@ -161,6 +160,7 @@ export const EditTransactionScreen = (): JSX.Element => {
     sha256sum?: string;
     kind?: string;
   }>();
+  const confirmWrite = useLedgerWrite(ledgerId);
   const { currencies: operatingCurrencies } = useLedgerMeta(userId, ledgerId);
 
   // ── Entry context load ──────────────────────────────────────────────────────

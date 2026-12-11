@@ -208,20 +208,36 @@ export const fa: Translations = {
   planStoreActionFailed: "باز کردن فروشگاه ممکن نشد. دوباره تلاش کنید.",
   planSubscribe: "اشتراک",
   planChangeToThis: "تغییر به این طرح",
+  planSeePlans: "مشاهدهٔ طرح‌ها",
+  planOverlapAppStore:
+    "طرح فعلی شما تا {{date}} ادامه دارد و App Store امروز هزینه را دریافت می‌کند.",
+  planOverlapGooglePlay:
+    "طرح فعلی شما تا {{date}} ادامه دارد و Google Play امروز هزینه را دریافت می‌کند.",
   planPurchaseDone: "طرح شما فعال است.",
   planChangeScheduled:
     "تغییر طرح ذخیره شد. وقتی فروشگاه آن را اعمال کند، اجرا می‌شود.",
   planPurchaseWaiting:
     "این خرید در انتظار تأیید یا پرداخت است. طرح شما پس از تکمیل آن توسط فروشگاه شروع می‌شود.",
   planPurchaseOwnedElsewhere:
-    "این خرید متعلق به حساب دیگری در Beancount است: {{email}}.",
+    "این خرید متعلق به حساب دیگری در Beancount است: {{email}}. برای استفاده از آن با همان حساب وارد شوید، یا به support@beancount.io بنویسید.",
   planPurchaseOwnedElsewhereUnnamed:
-    "این خرید متعلق به حساب دیگری در Beancount است.",
+    "این خرید متعلق به حساب دیگری در Beancount است. برای استفاده از آن با همان حساب وارد شوید، یا به support@beancount.io بنویسید.",
   planPurchaseInvalid:
     "خرید در فروشگاه تأیید نشد. اگر هزینه‌ای از شما کسر شده است، به support@beancount.io بنویسید.",
   planPurchaseNotConfirmed:
     "خرید شما هنوز تأیید نشده است. برنامه دفعهٔ بعد که باز شود دوباره تلاش می‌کند.",
   planPurchaseFailed: "خرید انجام نشد. دوباره تلاش کنید.",
+  planRestorePurchases: "بازیابی خریدها",
+  planRestoreNothing: "اشتراکی برای بازیابی وجود ندارد.",
+  planRestoreFailed: "خریدهای شما بازیابی نشد. لطفاً دوباره تلاش کنید.",
+  planBillingGraceAppStore:
+    "تمدید طرح شما در App Store انجام نشد. تا وقتی پرداخت دوباره امتحان می‌شود، طرح فعال می‌ماند. برای حفظ آن، روش پرداخت خود را به‌روز کنید.",
+  planBillingGraceGooglePlay:
+    "تمدید طرح شما در Google Play انجام نشد. تا وقتی پرداخت دوباره امتحان می‌شود، طرح فعال می‌ماند. برای حفظ آن، روش پرداخت خود را به‌روز کنید.",
+  planBillingHoldAppStore:
+    "پرداخت شما در App Store انجام نشد، برای همین طرح شما متوقف شده است. برای بازگرداندن آن، روش پرداخت خود را به‌روز کنید.",
+  planBillingHoldGooglePlay:
+    "پرداخت شما در Google Play انجام نشد، برای همین طرح شما در حالت تعلیق است. برای بازگرداندن آن، روش پرداخت خود را به‌روز کنید.",
   planChangeOtherGoogleAccount:
     "این طرح با حساب Google دیگری خریده شده است. آن را از همان حساب در Google Play تغییر دهید.",
   supportSettings: "پشتیبانی",
@@ -885,6 +901,7 @@ export const fa: Translations = {
     "این سرور هنوز نمی‌تواند ارز را تعیین کند. USD را انتخاب کنید یا سرور را به‌روزرسانی کنید.",
   ledgerOwnerLimitReached:
     "این دفترکل به سقف {{limit}} ورودی مالک خود رسیده است. فقط مالک می‌تواند آن را افزایش دهد.",
+  ledgerOwnLimitReached: "این دفترکل به سقف {{limit}} ورودی طرح شما رسیده است.",
   createLedgerPlanLimit:
     "به سقف دفترکل طرح {{plan}} خود رسیده‌اید ({{limit}}).",
   createLedgerTierLimit:

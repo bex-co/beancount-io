@@ -367,6 +367,23 @@ function isTransportFailure(error: unknown): boolean {
   return typeof message === "string" && TRANSPORT_FAILURE.test(message);
 }
 
+function ownerLimitIn(extensions: Record<string, unknown>[]): number | null {
+  for (const { code, limitOwner, limit } of extensions) {
+    if (code !== "RESOURCE_LIMIT_REACHED") continue;
+    if (limitOwner !== "LEDGER_OWNER" || typeof limit !== "number") continue;
+    return limit;
+  }
+  return null;
+}
+
+/**
+ * The limit of a write refused at the ledger owner's plan limit (ADR 001
+ * D13), or null for any other error, a limit no plan sets included.
+ */
+export function ledgerOwnerLimit(error: unknown): number | null {
+  return ownerLimitIn(graphQLErrorExtensions(error));
+}
+
 /**
  * The inline error for a failed write, in the user's language. A refusal says
  * what it would break; a ledger validation keeps the server's text, which
@@ -399,12 +416,12 @@ export function ledgerWriteFailureMessage(
   );
   // A refusal of an entry past the ledger owner's plan limit (ADR 001 D14).
   // The server can't say who asked, so the words hold for the owner and for a
-  // collaborator, and they offer nothing to buy.
-  for (const { code, limitOwner, limit } of extensions) {
-    if (code !== "RESOURCE_LIMIT_REACHED") continue;
-    if (limitOwner !== "LEDGER_OWNER" || typeof limit !== "number") continue;
+  // collaborator, and they offer nothing to buy: the owner's offer of the
+  // plan sheet is the caller's (`usePlanOffer`).
+  const ownerLimit = ownerLimitIn(extensions);
+  if (ownerLimit !== null) {
     return i18n.t("ledgerOwnerLimitReached", {
-      limit: limit.toLocaleString(),
+      limit: ownerLimit.toLocaleString(),
     });
   }
   // Still being written after every retry (w3-routine/m61): it may have landed.

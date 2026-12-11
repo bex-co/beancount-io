@@ -439,6 +439,11 @@ export type PlanSheetQueryVariables = Exact<{ [key: string]: never; }>;
 
 export type PlanSheetQuery = { featureFlags: Record<string, number | string>, userProfile: { id: string, tier: string } | null, subscriptionStatus: { hasActiveSubscription: boolean, subscriptions: Array<{ id: string, status: string, cancelAt: unknown, cancelAtPeriodEnd: boolean, currentPeriodEnd: unknown, items: Array<{ id: string, price: { id: string, interval: string } }>, scheduledChange: { effectiveAt: unknown } | null }>, billing: { source: Types.BillingSource, stripeRenews: boolean, store: { provider: Types.BillingSource, productId: string, tier: string | null, interval: string | null, accessEndsAt: unknown, willRenew: boolean, scheduledChange: { tier: string } | null } | null } }, allTierQuotas: Array<{ tier: string, maxLedgers: number, maxCollaboratorsPerLedger: number, maxDirectives: number, aiCfoTokensMax: number }> };
 
+export type PlanStoreStatusQueryVariables = Exact<{ [key: string]: never; }>;
+
+
+export type PlanStoreStatusQuery = { subscriptionStatus: { billing: { store: { provider: Types.BillingSource, productId: string, status: string } | null } } };
+
 export type QueryShellQueryVariables = Exact<{
   ledgerId: string;
   query: string;
@@ -3171,6 +3176,54 @@ export type PlanSheetQueryHookResult = ReturnType<typeof usePlanSheetQuery>;
 export type PlanSheetLazyQueryHookResult = ReturnType<typeof usePlanSheetLazyQuery>;
 export type PlanSheetSuspenseQueryHookResult = ReturnType<typeof usePlanSheetSuspenseQuery>;
 export type PlanSheetQueryResult = Apollo.QueryResult<PlanSheetQuery, PlanSheetQueryVariables>;
+export const PlanStoreStatusDocument = gql`
+    query PlanStoreStatus {
+  subscriptionStatus {
+    billing {
+      store {
+        provider
+        productId
+        status
+      }
+    }
+  }
+}
+    `;
+
+/**
+ * __usePlanStoreStatusQuery__
+ *
+ * To run a query within a React component, call `usePlanStoreStatusQuery` and pass it any options that fit your needs.
+ * When your component renders, `usePlanStoreStatusQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = usePlanStoreStatusQuery({
+ *   variables: {
+ *   },
+ * });
+ */
+export function usePlanStoreStatusQuery(baseOptions?: Apollo.QueryHookOptions<PlanStoreStatusQuery, PlanStoreStatusQueryVariables>) {
+        const options = {...defaultOptions, ...baseOptions}
+        return Apollo.useQuery<PlanStoreStatusQuery, PlanStoreStatusQueryVariables>(PlanStoreStatusDocument, options);
+      }
+export function usePlanStoreStatusLazyQuery(baseOptions?: Apollo.LazyQueryHookOptions<PlanStoreStatusQuery, PlanStoreStatusQueryVariables>) {
+          const options = {...defaultOptions, ...baseOptions}
+          return Apollo.useLazyQuery<PlanStoreStatusQuery, PlanStoreStatusQueryVariables>(PlanStoreStatusDocument, options);
+        }
+// @ts-ignore
+export function usePlanStoreStatusSuspenseQuery(baseOptions?: Apollo.SuspenseQueryHookOptions<PlanStoreStatusQuery, PlanStoreStatusQueryVariables>): Apollo.UseSuspenseQueryResult<PlanStoreStatusQuery, PlanStoreStatusQueryVariables>;
+export function usePlanStoreStatusSuspenseQuery(baseOptions?: Apollo.SkipToken | Apollo.SuspenseQueryHookOptions<PlanStoreStatusQuery, PlanStoreStatusQueryVariables>): Apollo.UseSuspenseQueryResult<PlanStoreStatusQuery | undefined, PlanStoreStatusQueryVariables>;
+export function usePlanStoreStatusSuspenseQuery(baseOptions?: Apollo.SkipToken | Apollo.SuspenseQueryHookOptions<PlanStoreStatusQuery, PlanStoreStatusQueryVariables>) {
+          const options = baseOptions === Apollo.skipToken ? baseOptions : {...defaultOptions, ...baseOptions}
+          return Apollo.useSuspenseQuery<PlanStoreStatusQuery, PlanStoreStatusQueryVariables>(PlanStoreStatusDocument, options);
+        }
+export type PlanStoreStatusQueryHookResult = ReturnType<typeof usePlanStoreStatusQuery>;
+export type PlanStoreStatusLazyQueryHookResult = ReturnType<typeof usePlanStoreStatusLazyQuery>;
+export type PlanStoreStatusSuspenseQueryHookResult = ReturnType<typeof usePlanStoreStatusSuspenseQuery>;
+export type PlanStoreStatusQueryResult = Apollo.QueryResult<PlanStoreStatusQuery, PlanStoreStatusQueryVariables>;
 export const QueryShellDocument = gql`
     query QueryShell($ledgerId: String!, $query: String!) {
   queryShell(ledgerId: $ledgerId, query: $query) {

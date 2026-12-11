@@ -10,6 +10,7 @@ import {
   type LedgerWriteSpec,
 } from "@/common/ledger-write";
 import { useIsHere } from "@/common/hooks/use-is-here";
+import { usePlanOffer } from "@/screens/plan-screen/use-plan-offer";
 
 /**
  * Binds `runLedgerWrite` to this app's toast, haptics and router.
@@ -17,11 +18,16 @@ import { useIsHere } from "@/common/hooks/use-is-here";
  * Screens get one call for the whole confirm-and-return sequence; the branching
  * itself stays in `common/ledger-write.ts`, which imports none of these and is
  * therefore reachable from the unit-test runner.
+ *
+ * `ledgerId` is the ledger the screen writes: an entry refused at its owner's
+ * limit offers the plan sheet when the signed-in account owns it (ADR 001
+ * D14). Without it nothing is offered.
  */
-export const useLedgerWrite = () => {
+export const useLedgerWrite = (ledgerId?: string | null) => {
   const toast = useToast();
   const router = useRouter();
   const isHere = useIsHere();
+  const { offerEntryLimit } = usePlanOffer();
 
   return useCallback(
     <T>(spec: LedgerWriteSpec<T>): Promise<LedgerWriteOutcome> =>
@@ -34,9 +40,10 @@ export const useLedgerWrite = () => {
             if (isHere()) router.back();
           },
           describeRefusal: (error) => ledgerWriteFailureMessage(error, i18n),
+          offerPlans: (error) => offerEntryLimit(error, ledgerId),
         },
         spec,
       ),
-    [toast, router, isHere],
+    [toast, router, isHere, offerEntryLimit, ledgerId],
   );
 };

@@ -1,5 +1,6 @@
 import {
   describeLedgerRefusal,
+  ledgerOwnerLimit,
   ledgerWriteFailureMessage,
 } from "../ledger-refusal";
 import { runLedgerWrite, type LedgerWriteDeps } from "../ledger-write";
@@ -92,6 +93,20 @@ describe("a refusal at the ledger owner's limit (ADR 001 D14)", () => {
     expect(
       ledgerWriteFailureMessage(atLimit({ limitOwner: "REQUESTER" }), words),
     ).toBe(null);
+  });
+
+  it("gives the owner's limit to the offer of the plan sheet, and nothing else", () => {
+    expect(ledgerOwnerLimit(atLimit({ limitOwner: "LEDGER_OWNER" }))).toBe(
+      1000,
+    );
+    expect(ledgerOwnerLimit(atLimit({ limitOwner: "REQUESTER" }))).toBe(null);
+    expect(ledgerOwnerLimit(atLimit({}))).toBe(null);
+    expect(
+      ledgerOwnerLimit(
+        refusal({ code: "RESOURCE_LIMIT_REACHED", limitOwner: "LEDGER_OWNER" }),
+      ),
+    ).toBe(null);
+    expect(ledgerOwnerLimit(new Error("Network request failed"))).toBe(null);
   });
 });
 

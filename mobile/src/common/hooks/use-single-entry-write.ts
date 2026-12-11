@@ -6,6 +6,7 @@ import { createSingleFlight } from "@/common/single-flight";
 import { invalidateLedgerData } from "@/common/apollo/invalidate-ledger";
 import { haptics } from "@/common/haptics";
 import { ledgerWriteFailureMessage } from "@/common/ledger-refusal";
+import { usePlanOffer } from "@/screens/plan-screen/use-plan-offer";
 import { i18n } from "@/translations";
 import type { AddEntryInput } from "@/generated-graphql/types";
 
@@ -37,6 +38,7 @@ export function useSingleEntryWrite<TInput>(
   const client = useApolloClient();
   const [bulkEntries] = useBulkEntriesMutation();
   const entryWrite = useEntryWrite();
+  const { offerEntryLimit } = usePlanOffer();
   // Busy for the whole write, the refresh after it included. The mutation's
   // own `loading` ends before that refresh, and for that window Done was
   // live again: a second tap wrote twice (w21/193).
@@ -75,14 +77,25 @@ export function useSingleEntryWrite<TInput>(
           };
         } catch (caught) {
           if (withHaptics) haptics.error();
+          // An entry past the owner's own limit says so with the way to
+          // the plan sheet (ADR 001 D14).
+          const offered = await offerEntryLimit(caught, ledgerId);
           return {
             ok: false,
-            message: ledgerWriteFailureMessage(caught, i18n),
+            message: offered ?? ledgerWriteFailureMessage(caught, i18n),
             error: caught,
           };
         }
       })) ?? null,
-    [bulkEntries, entryWrite, client, ledgerId, buildEntry, withHaptics],
+    [
+      bulkEntries,
+      entryWrite,
+      client,
+      ledgerId,
+      buildEntry,
+      withHaptics,
+      offerEntryLimit,
+    ],
   );
 
   return { writeEntry, loading };

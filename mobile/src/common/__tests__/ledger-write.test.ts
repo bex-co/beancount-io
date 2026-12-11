@@ -196,6 +196,85 @@ describe("runLedgerWrite", () => {
     expect(r.haptics).toEqual(["success"]);
   });
 
+  // ADR 001 D14: an entry past the owner's own limit is said in a dialog
+  // that opens the plan sheet, so no toast repeats it.
+  it("hands a refusal the plan sheet lifts to its offer instead of a toast", async () => {
+    const r = recorder();
+    const refusal = new Error("limit");
+    const asked: unknown[] = [];
+    const deps: LedgerWriteDeps = {
+      ...r.deps,
+      offerPlans: async (error) => {
+        asked.push(error);
+        // "Saving…" is still up while the offer is read.
+        expect(r.dismissed).toBe(0);
+        return "Your plan's limit";
+      },
+    };
+
+    const outcome = await runLedgerWrite(deps, {
+      perform: async () => {
+        throw refusal;
+      },
+      loadingMessage: "Saving…",
+      successMessage: "Saved",
+      failureMessage: "Could not save",
+    });
+
+    expect(asked).toEqual([refusal]);
+    expect(outcome).toEqual({
+      ok: false,
+      message: "Your plan's limit",
+      error: refusal,
+      planOffered: true,
+    });
+    expect(r.dismissed).toBe(1);
+    expect(r.toasts).toEqual([{ message: "Saving…", type: "loading" }]);
+    expect(r.haptics).toEqual(["error"]);
+    expect(r.backs).toBe(0);
+  });
+
+  it("toasts as before when there is no offer", async () => {
+    const r = recorder();
+    const deps: LedgerWriteDeps = {
+      ...r.deps,
+      offerPlans: async () => null,
+      describeRefusal: () => "Only the owner can raise it",
+    };
+
+    const outcome = await runLedgerWrite(deps, {
+      perform: async () => {
+        throw new Error("limit");
+      },
+      successMessage: "Saved",
+      failureMessage: "Could not save",
+    });
+
+    expect(outcome.ok).toBe(false);
+    expect(outcome.ok === false && outcome.planOffered).toBe(undefined);
+    expect(r.toasts).toEqual([
+      { message: "Only the owner can raise it", type: "error" },
+    ]);
+  });
+
+  it("toasts as before when reading the offer fails", async () => {
+    const r = recorder();
+    const deps: LedgerWriteDeps = {
+      ...r.deps,
+      offerPlans: () => Promise.reject(new Error("offline")),
+    };
+
+    await runLedgerWrite(deps, {
+      perform: async () => {
+        throw new Error("limit");
+      },
+      successMessage: "Saved",
+      failureMessage: "Could not save",
+    });
+
+    expect(r.toasts).toEqual([{ message: "Could not save", type: "error" }]);
+  });
+
   it("still reports success when the follow-up refetch fails", async () => {
     const r = recorder();
 

@@ -96,6 +96,7 @@ export const PreviewView = ({
   onUpload,
   onRetry,
   onCancel,
+  onSeePlans,
   onCancelBusy,
   uploadPercent,
 }: {
@@ -109,6 +110,8 @@ export const PreviewView = ({
   /** Run the upload again with the same photo; omitted when retrying is futile. */
   onRetry?: () => void;
   onCancel: () => void;
+  /** Open the plan sheet; only for a refusal a purchase would lift. */
+  onSeePlans?: () => void;
   /** Abandon the upload or parse in flight and return to the preview. */
   onCancelBusy: () => void;
   /** Whole-percent upload progress, `null` while unknown. */
@@ -257,6 +260,21 @@ export const PreviewView = ({
               >
                 <Text key={`error-retry-${fontScale}`} style={styles.pillText}>
                   {t("receiptTryAgain")}
+                </Text>
+              </Pressable>
+            ) : null}
+            {onSeePlans ? (
+              <Pressable
+                testID="receipt-error-plans"
+                accessibilityRole="button"
+                style={({ pressed }) => [
+                  styles.pill,
+                  pressed && styles.pillPressed,
+                ]}
+                onPress={onSeePlans}
+              >
+                <Text key={`error-plans-${fontScale}`} style={styles.pillText}>
+                  {t("planSeePlans")}
                 </Text>
               </Pressable>
             ) : null}

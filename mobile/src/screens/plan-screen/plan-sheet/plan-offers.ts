@@ -30,7 +30,17 @@ export interface OfferBilling {
     tier: string | null;
     interval: string | null;
     willRenew: boolean;
+    /** As the API sends it: when the store's paid period ends. */
+    accessEndsAt?: unknown;
   } | null;
+}
+
+/** A Stripe subscription from `subscriptionStatus.subscriptions`. */
+export interface OfferSubscription {
+  status: string;
+  cancelAt?: unknown;
+  cancelAtPeriodEnd: boolean;
+  currentPeriodEnd: unknown;
 }
 
 /**
@@ -84,6 +94,108 @@ export function offeredPlans({
   }
   if (store?.willRenew) return [];
   return [...STORE_PLANS];
+}
+
+/**
+ * Whose plan set a refused limit (ADR 001 D13): the requester's own, for a
+ * new ledger and the AI allowance, or the ledger owner's, for its entries.
+ */
+export type LimitOwner = "REQUESTER" | "LEDGER_OWNER";
+
+/** Whether `username` owns the ledger `owner/name`. */
+function ownsLedger(
+  ledgerId: string | null | undefined,
+  username: string | null | undefined,
+): boolean {
+  if (!ledgerId || !username) return false;
+  const slash = ledgerId.indexOf("/");
+  return slash > 0 && ledgerId.slice(0, slash) === username;
+}
+
+/**
+ * Whether a refused limit gets the action that opens the plan sheet: only
+ * when a purchase in this app would lift it (D14 rule 4). The sheet has to
+ * offer a tier above the account's, which it does not while the switch is
+ * off, on Enterprise, or while another source renews; another cycle of the
+ * same tier lifts nothing. A ledger owner's limit is lifted only by the
+ * owner's plan, and the refusal cannot say who asked, so the ledger's
+ * `owner/name` is compared with the signed-in username: a collaborator, or
+ * an account whose name is not known, is offered nothing.
+ */
+export function limitOfferShown({
+  limitOwner,
+  ledgerId,
+  username,
+  platform,
+  tier,
+  billing,
+  switchOn,
+}: {
+  limitOwner: LimitOwner;
+  ledgerId?: string | null;
+  username?: string | null;
+  platform: StorePlatform;
+  tier: string;
+  billing: OfferBilling;
+  switchOn: boolean;
+}): boolean {
+  if (limitOwner === "LEDGER_OWNER" && !ownsLedger(ledgerId, username)) {
+    return false;
+  }
+  const rank = tier === "FREE" ? 0 : RANK[tier];
+  // A tier outside the ladder has no known plan above it.
+  if (rank === undefined) return false;
+  return offeredPlans({ platform, tier, billing, switchOn }).some(
+    (plan) => RANK[plan.tier] > rank,
+  );
+}
+
+/** An API date as milliseconds, or null when it is missing or unreadable. */
+function instant(value: unknown): number | null {
+  if (typeof value !== "string" && typeof value !== "number") return null;
+  const time = new Date(value).getTime();
+  return Number.isNaN(time) ? null : time;
+}
+
+/**
+ * The day the account's current plan still runs until when it comes from
+ * another source with renewal off, as an ISO instant; null when there is no
+ * such plan (D15.4). The App Store and Google Play charge at purchase and
+ * Beancount cannot defer that, so a purchase here overlaps it, and the sheet
+ * warns first. Such a plan is a Stripe subscription that holds the plan
+ * (active, or retrying a payment) and is set to end, or the other app's
+ * store plan that will not renew; one already over overlaps nothing. With
+ * both, the later end is the one that stays.
+ */
+export function overlapEndDate({
+  platform,
+  billing,
+  subscriptions,
+  now,
+}: {
+  platform: StorePlatform;
+  billing: OfferBilling;
+  subscriptions: readonly OfferSubscription[];
+  now: Date;
+}): string | null {
+  const ends: (number | null)[] = subscriptions
+    .filter(({ status }) => status === "active" || status === "past_due")
+    .map((subscription) =>
+      instant(
+        subscription.cancelAt ??
+          (subscription.cancelAtPeriodEnd
+            ? subscription.currentPeriodEnd
+            : null),
+      ),
+    );
+  const { store } = billing;
+  if (store && store.provider !== HOME_STORE[platform] && !store.willRenew) {
+    ends.push(instant(store.accessEndsAt));
+  }
+  const later = ends.filter(
+    (end): end is number => end !== null && end > now.getTime(),
+  );
+  return later.length ? new Date(Math.max(...later)).toISOString() : null;
 }
 
 /** A product as `expo-iap` returns it, reduced to what the sheet reads. */

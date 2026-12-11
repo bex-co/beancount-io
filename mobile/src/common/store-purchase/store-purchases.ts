@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { Platform } from "react-native";
 import { type ApolloClient, makeVar, useApolloClient } from "@apollo/client";
 import {
   createPurchaseFlow,
@@ -9,6 +10,9 @@ import {
   purchaseErrorListener,
   type PurchaseFlow,
   requestPurchase,
+  showInAppMessagesAndroid,
+  subscriptionBillingIssueListener,
+  syncIOS,
 } from "expo-iap";
 import {
   ConfirmStorePurchaseDocument,
@@ -25,6 +29,8 @@ import {
   replacementMode,
   requestedPurchase,
   requestFailureNotice,
+  restoreFailureNotice,
+  restoreNotice,
 } from "./purchase-rules";
 import type { StorePlan, StorePlatform } from "./store-catalog";
 
@@ -72,6 +78,10 @@ function startStorePurchases(client: ApolloClient<object>): () => void {
     // A build without the store module sells nothing and has nothing to confirm.
     return () => undefined;
   }
+  // The plan and every limit change at once (D15).
+  const refresh = () => {
+    client.refetchQueries({ include: "active" }).catch(() => undefined);
+  };
   const unsubscribe = flow.subscribe(({ status }) => {
     if (status.status === "store_pending") {
       waitingPurchaseVar(true);
@@ -79,22 +89,37 @@ function startStorePurchases(client: ApolloClient<object>): () => void {
     }
     if (status.status === "entitled") {
       waitingPurchaseVar(false);
-      // The plan and every limit change at once (D15).
-      client.refetchQueries({ include: "active" }).catch(() => undefined);
+      refresh();
     }
   });
+  // The stores show their own billing-issue and price-increase messages
+  // (D15.7): StoreKit shows Apple's, and the session asks Play for its
+  // in-app messages below. A billing issue changes the plan's status, so the
+  // plan screen reads it again.
+  let billingIssues: { remove: () => void } | null = null;
+  try {
+    billingIssues = subscriptionBillingIssueListener(refresh);
+  } catch {
+    // No store module: no messages either.
+  }
   const session: StoreSession = { flow, client, owners };
   active = session;
   (async () => {
     try {
       await initConnection();
       await flow.recoverPurchases();
+      if (Platform.OS === "android") {
+        const shown = await showInAppMessagesAndroid();
+        // The user fixed the payment in Play's message.
+        if (shown.responseCode === "subscription-status-updated") refresh();
+      }
     } catch {
       // Offline, or no store on this device: the next launch tries again.
     }
   })();
   return () => {
     unsubscribe();
+    billingIssues?.remove();
     flow.dispose();
     if (active === session) active = null;
     waitingPurchaseVar(false);
@@ -190,5 +215,28 @@ export async function buyStorePlan({
     return requestFailureNotice(failureCode(error));
   } finally {
     errors?.remove();
+  }
+}
+
+/**
+ * Restore Purchases (D9): sends every purchase the store holds for this device's
+ * store account to `confirmStorePurchase` again, finished ones included, so a
+ * plan bought on another device or before a reinstall reaches this account. On
+ * iOS it first syncs with the App Store, which may ask the user to sign in.
+ */
+export async function restoreStorePurchases(
+  platform: StorePlatform,
+): Promise<PurchaseNotice | null> {
+  const session = active;
+  if (!session) return restoreFailureNotice("not-prepared");
+  try {
+    await initConnection();
+    if (platform === "ios") await syncIOS();
+    const outcomes = await session.flow.recoverPurchases({
+      includeFinished: true,
+    });
+    return restoreNotice(outcomes, session.owners);
+  } catch (error) {
+    return restoreFailureNotice(failureCode(error));
   }
 }

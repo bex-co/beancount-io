@@ -1,5 +1,5 @@
 import { revalidateOnEdit } from "./revalidate-on-edit";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import * as Localization from "expo-localization";
 import {
   ActivityIndicator,
@@ -45,8 +45,10 @@ import { contentColumn } from "@/common/content-column";
 import { useLedgerDirectory } from "@/common/ledger-directory/ledger-directory-provider";
 import { ledgerVar } from "@/common/vars";
 import { LEADING_TEXT_ALIGN, leadingInputTextAlign } from "@/common/rtl";
+import { Button } from "@/components/button";
 import { InlineError } from "@/components/inline-error";
 import { planKey } from "../plan-screen/plan-card";
+import { usePlanOffer } from "../plan-screen/use-plan-offer";
 import type { ColorTheme } from "@/types/theme-props";
 import {
   LEDGER_DESCRIPTION_MAX,
@@ -194,6 +196,9 @@ const getStyles = (theme: ColorTheme) =>
       textAlign: LEADING_TEXT_ALIGN,
       paddingHorizontal: gutter,
     },
+    seePlans: {
+      marginHorizontal: gutter,
+    },
   });
 
 export function CreateLedgerScreen(): JSX.Element {
@@ -219,6 +224,10 @@ export function CreateLedgerScreen(): JSX.Element {
   }, [savedCurrency]);
   const toast = useToast();
   const isHere = useIsHere();
+  // The ledger limit is the requester's own plan's, so a purchase in this app
+  // can lift it, and the refusal then opens the plan sheet (ADR 001 D14).
+  const { offers, openPlans } = usePlanOffer();
+  const [plansOffered, setPlansOffered] = useState(false);
 
   const schema = useMemo(
     () =>
@@ -316,6 +325,7 @@ export function CreateLedgerScreen(): JSX.Element {
   const busy = loading || isSubmitting;
 
   const onSubmit = handleSubmit(async (values) => {
+    setPlansOffered(false);
     const name = slugifyLedgerName(values.name);
     const currency = currencyToSend(values);
     const common = {
@@ -385,6 +395,8 @@ export function CreateLedgerScreen(): JSX.Element {
         return;
       }
       if (kind === "tier") {
+        // Read before the refusal shows, so its action does not pop in.
+        const offered = await offers("REQUESTER");
         // Whose plan set the limit, when the refusal says (w7/m7).
         const detail = tierLimitDetail(error);
         setError("root", {
@@ -395,6 +407,7 @@ export function CreateLedgerScreen(): JSX.Element {
               })
             : t("createLedgerTierLimit"),
         });
+        setPlansOffered(offered);
         return;
       }
       setError("root", { message: t("createLedgerGenericError") });
@@ -659,6 +672,16 @@ export function CreateLedgerScreen(): JSX.Element {
 
         {errors.root?.message ? (
           <InlineError style={styles.formError} message={errors.root.message} />
+        ) : null}
+        {errors.root?.message && plansOffered ? (
+          <Button
+            type="outline"
+            style={styles.seePlans}
+            onPress={openPlans}
+            testID="create-ledger-see-plans"
+          >
+            {t("planSeePlans")}
+          </Button>
         ) : null}
       </ScrollView>
     </SafeAreaView>

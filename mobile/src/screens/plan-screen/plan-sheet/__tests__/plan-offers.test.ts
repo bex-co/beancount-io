@@ -1,6 +1,10 @@
 import {
+  limitOfferShown,
+  type LimitOwner,
   type OfferBilling,
+  type OfferSubscription,
   offeredPlans,
+  overlapEndDate,
   pricedOffers,
   purchaseSwitchOn,
   quotaRows,
@@ -294,5 +298,230 @@ describe("the store's own management", () => {
     expect(storeActions("ios", { stripeRenews: true, store: null })).toEqual(
       none,
     );
+  });
+});
+
+describe("which limit refusal opens the plan sheet (ADR 001 D14)", () => {
+  const shown = ({
+    limitOwner = "REQUESTER" as LimitOwner,
+    ledgerId = "alice/books" as string | null,
+    username = "alice" as string | null,
+    tier = "FREE",
+    billing = NONE,
+    switchOn = true,
+    platform = "ios" as StorePlatform,
+  } = {}) =>
+    limitOfferShown({
+      limitOwner,
+      ledgerId,
+      username,
+      platform,
+      tier,
+      billing,
+      switchOn,
+    });
+
+  it("opens for the requester's own limit: a new ledger, the AI allowance", () => {
+    expect(shown()).toBe(true);
+    expect(shown({ platform: "android" })).toBe(true);
+    // The requester's limit is theirs wherever the ledger is.
+    expect(shown({ ledgerId: "bob/books" })).toBe(true);
+  });
+
+  it("opens for the owner at their own ledger's entry limit", () => {
+    expect(shown({ limitOwner: "LEDGER_OWNER" })).toBe(true);
+  });
+
+  it("never opens for a collaborator at the owner's entry limit", () => {
+    expect(shown({ limitOwner: "LEDGER_OWNER", ledgerId: "bob/books" })).toBe(
+      false,
+    );
+    // A name that only starts like the owner's is another account.
+    expect(
+      shown({ limitOwner: "LEDGER_OWNER", ledgerId: "alice2/books" }),
+    ).toBe(false);
+  });
+
+  it("does not open at the owner's limit when the account or ledger is unknown", () => {
+    expect(shown({ limitOwner: "LEDGER_OWNER", username: null })).toBe(false);
+    expect(shown({ limitOwner: "LEDGER_OWNER", ledgerId: null })).toBe(false);
+    expect(shown({ limitOwner: "LEDGER_OWNER", ledgerId: "books" })).toBe(
+      false,
+    );
+  });
+
+  it("changes nothing while the store's switch is off", () => {
+    expect(shown({ switchOn: false })).toBe(false);
+    expect(shown({ limitOwner: "LEDGER_OWNER", switchOn: false })).toBe(false);
+  });
+
+  it("never opens on Enterprise", () => {
+    expect(shown({ tier: "ENTERPRISE" })).toBe(false);
+    expect(shown({ limitOwner: "LEDGER_OWNER", tier: "ENTERPRISE" })).toBe(
+      false,
+    );
+  });
+
+  it("does not open while another source renews: the app cannot sell then", () => {
+    expect(
+      shown({ tier: "PREMIUM", billing: { stripeRenews: true, store: null } }),
+    ).toBe(false);
+    expect(
+      shown({
+        tier: "PREMIUM",
+        billing: store("GOOGLE_PLAY", "PREMIUM", "month"),
+      }),
+    ).toBe(false);
+  });
+
+  it("opens for its own store's subscriber only while a higher tier is left", () => {
+    expect(
+      shown({
+        tier: "PREMIUM",
+        billing: store("APP_STORE", "PREMIUM", "month"),
+      }),
+    ).toBe(true);
+    // Only the other cycle is left, and it lifts nothing.
+    expect(
+      shown({
+        tier: "ORGANIZATION",
+        billing: store("APP_STORE", "ORGANIZATION", "month"),
+      }),
+    ).toBe(false);
+  });
+
+  it("does not open for a tier it does not know", () => {
+    expect(shown({ tier: "PLATINUM" })).toBe(false);
+  });
+});
+
+describe("the overlap warning before a store purchase (ADR 001 D15.4)", () => {
+  const now = new Date("2026-12-10T12:00:00.000Z");
+  const JAN_3 = "2027-01-03T08:00:00.000Z";
+  const stripe = (
+    overrides: Partial<OfferSubscription> = {},
+  ): OfferSubscription => ({
+    status: "active",
+    cancelAt: null,
+    cancelAtPeriodEnd: false,
+    currentPeriodEnd: JAN_3,
+    ...overrides,
+  });
+  const endDate = ({
+    platform = "ios" as StorePlatform,
+    billing = NONE,
+    subscriptions = [] as OfferSubscription[],
+  } = {}) => overlapEndDate({ platform, billing, subscriptions, now });
+
+  it("names the day a Stripe plan set not to renew still runs until", () => {
+    expect(
+      endDate({ subscriptions: [stripe({ cancelAtPeriodEnd: true })] }),
+    ).toBe(JAN_3);
+    const cancelAt = "2026-12-20T00:00:00.000Z";
+    expect(endDate({ subscriptions: [stripe({ cancelAt })] })).toBe(cancelAt);
+  });
+
+  it("names the day the other app's store plan that will not renew ends", () => {
+    const ending = (provider: "APP_STORE" | "GOOGLE_PLAY") => ({
+      stripeRenews: false,
+      store: {
+        provider,
+        productId: "premium",
+        tier: "PREMIUM",
+        interval: "month",
+        willRenew: false,
+        accessEndsAt: JAN_3,
+      },
+    });
+    expect(endDate({ billing: ending("GOOGLE_PLAY") })).toBe(JAN_3);
+    expect(endDate({ platform: "android", billing: ending("APP_STORE") })).toBe(
+      JAN_3,
+    );
+    // A plan of this app's own store is changed by the store, not overlapped.
+    expect(endDate({ billing: ending("APP_STORE") })).toBe(null);
+  });
+
+  it("does not warn about a plan that renews", () => {
+    expect(endDate({ subscriptions: [stripe()] })).toBe(null);
+    expect(
+      endDate({
+        billing: {
+          stripeRenews: false,
+          store: {
+            provider: "GOOGLE_PLAY",
+            productId: "premium",
+            tier: "PREMIUM",
+            interval: "month",
+            willRenew: true,
+            accessEndsAt: JAN_3,
+          },
+        },
+      }),
+    ).toBe(null);
+  });
+
+  it("does not warn about a plan that has already ended", () => {
+    const past = "2026-12-01T00:00:00.000Z";
+    expect(
+      endDate({
+        subscriptions: [
+          stripe({ cancelAtPeriodEnd: true, currentPeriodEnd: past }),
+        ],
+      }),
+    ).toBe(null);
+    // The history keeps canceled subscriptions; they hold no plan.
+    expect(
+      endDate({
+        subscriptions: [
+          stripe({ status: "canceled", cancelAtPeriodEnd: true }),
+        ],
+      }),
+    ).toBe(null);
+    expect(
+      endDate({
+        billing: {
+          stripeRenews: false,
+          store: {
+            provider: "GOOGLE_PLAY",
+            productId: "premium",
+            tier: "PREMIUM",
+            interval: "month",
+            willRenew: false,
+            accessEndsAt: past,
+          },
+        },
+      }),
+    ).toBe(null);
+  });
+
+  it("does not warn when nothing else holds a plan, or its end is unknown", () => {
+    expect(endDate()).toBe(null);
+    expect(
+      endDate({
+        subscriptions: [
+          stripe({ cancelAtPeriodEnd: true, currentPeriodEnd: "soon" }),
+        ],
+      }),
+    ).toBe(null);
+  });
+
+  it("names the later end when both sources still run", () => {
+    const later = "2027-02-01T00:00:00.000Z";
+    expect(
+      endDate({
+        subscriptions: [stripe({ cancelAtPeriodEnd: true })],
+        billing: {
+          stripeRenews: false,
+          store: {
+            provider: "GOOGLE_PLAY",
+            productId: "premium",
+            tier: "PREMIUM",
+            interval: "month",
+            willRenew: false,
+            accessEndsAt: later,
+          },
+        },
+      }),
+    ).toBe(later);
   });
 });

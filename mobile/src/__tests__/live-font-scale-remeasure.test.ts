@@ -7285,7 +7285,7 @@ const KEYED_TEXTS: [string, string[]][] = [
     ["{styles.title}", "{[styles.content, !content && styles.placeholder]}"],
   ],
   // The Plan screen: the plan name and its cycle, renewal, source and managed-on
-  // lines (w22/025).
+  // lines (w22/025), and a store plan's payment problem (w7/m8/t008).
   [
     "screens/plan-screen/plan-screen.tsx",
     [
@@ -7294,6 +7294,7 @@ const KEYED_TEXTS: [string, string[]][] = [
       "{styles.line}",
       "{styles.line}",
       "{styles.line}",
+      "{styles.problem}",
     ],
   ],
   // Browse ledgers: the three tab labels, a row's owner, name, description and
@@ -7499,6 +7500,8 @@ const KEYED_TEXTS: [string, string[]][] = [
       "{styles.pillText}",
       "{styles.errorText}",
       "{styles.pillText}",
+      "{styles.pillText}",
+      // See plans, for a spent AI allowance (ADR 001 D14).
       "{styles.pillText}",
       "{styles.pillText}",
     ],

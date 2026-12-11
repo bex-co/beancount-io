@@ -193,16 +193,34 @@ export const zh: Translations = {
   planStoreActionFailed: "无法打开商店，请重试。",
   planSubscribe: "订阅",
   planChangeToThis: "切换到此计划",
+  planSeePlans: "查看计划",
+  planOverlapAppStore:
+    "你当前的计划将保留到 {{date}}，App Store 今天就会扣费。",
+  planOverlapGooglePlay:
+    "你当前的计划将保留到 {{date}}，Google Play 今天就会扣费。",
   planPurchaseDone: "你的计划已生效。",
   planChangeScheduled: "计划变更已保存，将在商店应用后生效。",
   planPurchaseWaiting:
     "此购买正在等待批准或付款。商店完成后，你的计划才会开始。",
-  planPurchaseOwnedElsewhere: "此购买属于另一个 Beancount 账户：{{email}}。",
-  planPurchaseOwnedElsewhereUnnamed: "此购买属于另一个 Beancount 账户。",
+  planPurchaseOwnedElsewhere:
+    "此购买属于另一个 Beancount 账户：{{email}}。请用该账户登录后使用，或发送邮件至 support@beancount.io。",
+  planPurchaseOwnedElsewhereUnnamed:
+    "此购买属于另一个 Beancount 账户。请用该账户登录后使用，或发送邮件至 support@beancount.io。",
   planPurchaseInvalid:
     "无法确认这笔商店购买。如果你已被扣款，请发邮件至 support@beancount.io。",
   planPurchaseNotConfirmed: "暂时无法确认你的购买。下次打开应用时会再次尝试。",
   planPurchaseFailed: "购买未完成，请重试。",
+  planRestorePurchases: "恢复购买",
+  planRestoreNothing: "没有可恢复的订阅。",
+  planRestoreFailed: "无法恢复你的购买，请重试。",
+  planBillingGraceAppStore:
+    "App Store 未能续订你的计划。重新尝试付款期间，计划仍然有效。请更新付款方式以保留它。",
+  planBillingGraceGooglePlay:
+    "Google Play 未能续订你的计划。重新尝试付款期间，计划仍然有效。请更新付款方式以保留它。",
+  planBillingHoldAppStore:
+    "App Store 未能收取你的付款，因此你的计划已暂停。请更新付款方式以恢复它。",
+  planBillingHoldGooglePlay:
+    "Google Play 未能收取你的付款，因此你的计划已被保留。请更新付款方式以恢复它。",
   planChangeOtherGoogleAccount:
     "此计划是用另一个 Google 账户购买的。请在 Google Play 中用该账户更改。",
   supportSettings: "支持",
@@ -812,6 +830,7 @@ export const zh: Translations = {
     "此服务器尚不支持设置货币。请选择 USD，或更新服务器。",
   ledgerOwnerLimitReached:
     "此账本已达到所有者的 {{limit}} 条记录上限。只有所有者可以提高上限。",
+  ledgerOwnLimitReached: "此账本已达到你所用计划的 {{limit}} 条记录上限。",
   createLedgerPlanLimit: "你已达到{{plan}}的账本上限（{{limit}}）。",
   createLedgerTierLimit: "已达到账本数量上限，无法创建新的账本。",
   createLedgerGenericError: "无法创建账本，请重试。",

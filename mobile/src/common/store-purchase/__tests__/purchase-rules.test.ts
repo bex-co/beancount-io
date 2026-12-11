@@ -8,6 +8,8 @@ import {
   replacementMode,
   requestedPurchase,
   requestFailureNotice,
+  restoreFailureNotice,
+  restoreNotice,
   type CurrentStorePlan,
 } from "../purchase-rules";
 import { STORE_PLANS, type StorePlan } from "../store-catalog";
@@ -390,5 +392,77 @@ describe("requestFailureNotice", () => {
       type: "error",
     });
     expect(requestFailureNotice(null)?.key).toBe("planPurchaseFailed");
+  });
+});
+
+describe("restoreNotice", () => {
+  const owners = new Map([["t2", "a***@e***.com"]]);
+  const outcome = (
+    id: string,
+    status: Parameters<typeof purchaseNotice>[0],
+  ) => ({
+    purchase: { id },
+    status,
+  });
+  const conflict = outcome("t2", {
+    status: "ownership_conflict",
+    alreadyGranted: true,
+  });
+
+  it("says the plan is active when any purchase restored it", () => {
+    expect(
+      restoreNotice(
+        [conflict, outcome("t1", { status: "entitled", alreadyGranted: true })],
+        owners,
+      ),
+    ).toEqual({ key: "planPurchaseDone", type: "success" });
+  });
+
+  it("names the account that owns the restored purchase", () => {
+    expect(restoreNotice([conflict], owners)).toEqual({
+      key: "planPurchaseOwnedElsewhere",
+      type: "error",
+      params: { email: "a***@e***.com" },
+    });
+    expect(restoreNotice([conflict], new Map()).key).toBe(
+      "planPurchaseOwnedElsewhereUnnamed",
+    );
+  });
+
+  it("shows a purchase the store has not completed as waiting", () => {
+    expect(
+      restoreNotice([outcome("p1", { status: "store_pending" })], owners)
+        .waiting,
+    ).toBe(true);
+  });
+
+  it("asks to try again when the backend could not take a purchase", () => {
+    expect(
+      restoreNotice(
+        [outcome("t3", { status: "failed", error: new Error("offline") })],
+        owners,
+      ),
+    ).toEqual({ key: "planRestoreFailed", type: "error" });
+  });
+
+  it("says there is nothing to restore when no purchase is current", () => {
+    expect(restoreNotice([], owners)).toEqual({
+      key: "planRestoreNothing",
+      type: "text",
+    });
+    expect(
+      restoreNotice(
+        [outcome("t4", { status: "invalid", reason: "EXPIRED" })],
+        owners,
+      ).key,
+    ).toBe("planRestoreNothing");
+  });
+
+  it("says nothing when the user cancels the store's sign-in", () => {
+    expect(restoreFailureNotice("user-cancelled")).toBe(null);
+    expect(restoreFailureNotice("network-error")).toEqual({
+      key: "planRestoreFailed",
+      type: "error",
+    });
   });
 });

@@ -212,20 +212,37 @@ export const pt: Translations = {
   planStoreActionFailed: "Não foi possível abrir a loja. Tente novamente.",
   planSubscribe: "Assinar",
   planChangeToThis: "Mudar para este plano",
+  planSeePlans: "Ver planos",
+  planOverlapAppStore:
+    "Seu plano atual continua até {{date}}, e a App Store cobra hoje.",
+  planOverlapGooglePlay:
+    "Seu plano atual continua até {{date}}, e o Google Play cobra hoje.",
   planPurchaseDone: "Seu plano está ativo.",
   planChangeScheduled:
     "A mudança de plano foi salva. Ela entra em vigor quando a loja aplicá-la.",
   planPurchaseWaiting:
     "Esta compra aguarda aprovação ou pagamento. Seu plano começa assim que a loja concluí-la.",
   planPurchaseOwnedElsewhere:
-    "Esta compra pertence a outra conta do Beancount, {{email}}.",
+    "Esta compra pertence a outra conta do Beancount, {{email}}. Entre com essa conta para usá-la ou escreva para support@beancount.io.",
   planPurchaseOwnedElsewhereUnnamed:
-    "Esta compra pertence a outra conta do Beancount.",
+    "Esta compra pertence a outra conta do Beancount. Entre com essa conta para usá-la ou escreva para support@beancount.io.",
   planPurchaseInvalid:
     "Não foi possível confirmar a compra na loja. Se você foi cobrado, escreva para support@beancount.io.",
   planPurchaseNotConfirmed:
     "Ainda não foi possível confirmar sua compra. O app tentará de novo na próxima vez que for aberto.",
   planPurchaseFailed: "A compra não foi concluída. Tente novamente.",
+  planRestorePurchases: "Restaurar compras",
+  planRestoreNothing: "Não há nenhuma assinatura para restaurar.",
+  planRestoreFailed:
+    "Não foi possível restaurar suas compras. Tente novamente.",
+  planBillingGraceAppStore:
+    "A App Store não conseguiu renovar seu plano. Ele continua ativo enquanto o pagamento é tentado de novo. Atualize sua forma de pagamento para mantê-lo.",
+  planBillingGraceGooglePlay:
+    "O Google Play não conseguiu renovar seu plano. Ele continua ativo enquanto o pagamento é tentado de novo. Atualize sua forma de pagamento para mantê-lo.",
+  planBillingHoldAppStore:
+    "A App Store não conseguiu cobrar seu pagamento, então seu plano está pausado. Atualize sua forma de pagamento para recuperá-lo.",
+  planBillingHoldGooglePlay:
+    "O Google Play não conseguiu cobrar seu pagamento, então seu plano está suspenso. Atualize sua forma de pagamento para recuperá-lo.",
   planChangeOtherGoogleAccount:
     "Este plano foi comprado com outra conta do Google. Altere-o nessa conta no Google Play.",
   supportSettings: "Suporte",
@@ -915,6 +932,8 @@ export const pt: Translations = {
     "Este servidor ainda não pode definir uma moeda. Escolha USD ou atualize o servidor.",
   ledgerOwnerLimitReached:
     "Este livro atingiu o limite de {{limit}} lançamentos do proprietário. Apenas o proprietário pode aumentá-lo.",
+  ledgerOwnLimitReached:
+    "Este livro atingiu o limite de {{limit}} lançamentos do seu plano.",
   createLedgerPlanLimit:
     "Você atingiu o limite de livros do seu plano {{plan}} ({{limit}}).",
   createLedgerTierLimit:

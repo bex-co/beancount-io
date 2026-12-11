@@ -5,11 +5,12 @@ import { isUnsupportedDocumentError } from "../../graphql-unsupported";
 import { refusalOf } from "../purchase-rules";
 
 /**
- * The purchase flow's two documents (ADR 001 D13). mobile/AGENTS.md: a store
- * build meets older servers. A server without the store verbs rejects both,
- * and then nothing is lost: it reports no purchase switch, so the plan sheet
- * sells nothing, and a purchase it cannot confirm stays unfinished for a
- * later launch.
+ * The purchase flow's documents (ADR 001 D13) and the plan screen's store
+ * status (D15.7). mobile/AGENTS.md: a store build meets older servers. A
+ * server without them rejects each, and then nothing is lost: it reports no
+ * purchase switch, so the plan sheet sells nothing; a purchase it cannot
+ * confirm stays unfinished for a later launch; and the plan screen shows no
+ * payment problem.
  */
 const src = path.join(__dirname, "..", "..", "..");
 const read = (...parts: string[]) =>
@@ -22,7 +23,12 @@ const older = buildSchema(
   read("common", "__tests__", "fixtures", "older-server.schema.graphql"),
 );
 
-const DOCUMENTS = ["confirmStorePurchase", "storePurchaseIdentity"];
+// The plan screen reads a store plan's payment status on its own (D15.7).
+const DOCUMENTS = [
+  "confirmStorePurchase",
+  "storePurchaseIdentity",
+  "planStoreStatus",
+];
 
 describe("the store purchase documents", () => {
   it("are valid against today's server", () => {

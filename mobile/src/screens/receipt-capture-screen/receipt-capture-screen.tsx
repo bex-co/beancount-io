@@ -23,6 +23,7 @@ import { deleteReceiptShot } from "@/common/receipt-files";
 import { PreviewView } from "./preview-view";
 import { CHROME } from "./chrome";
 import { useRouteParams } from "@/common/hooks/use-route-params";
+import { useRequesterLimitOffer } from "@/screens/plan-screen/use-plan-offer";
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: CHROME.background },
@@ -53,6 +54,12 @@ const ReceiptCaptureScreenImpl = () => {
   const { primaryCurrency } = useLedgerReadContext(ledgerId);
   const workflow = useReceiptWorkflow();
   const { testMode } = useRouteParams<{ testMode?: string }>();
+  // The AI allowance is the requester's own plan's, so a purchase in this app
+  // can lift it (ADR 001 D14).
+  const quotaOffer = useRequesterLimitOffer(
+    workflow.phase.kind === "error" &&
+      workflow.phase.message === "quota_exhausted",
+  );
 
   const [shot, setShot] = useState<CapturedShot | null>(null);
   // Every photo taken or picked on this visit, so none outlives it (w21/585):
@@ -280,6 +287,12 @@ const ReceiptCaptureScreenImpl = () => {
             : undefined
         }
         onCancel={() => router.back()}
+        // In place of the camera, as the parsed receipt's form does: with the
+        // allowance spent there is nothing left to scan here, and Back from
+        // the plan returns to where the scan started.
+        onSeePlans={
+          quotaOffer.offered ? () => router.replace("/(app)/plan") : undefined
+        }
         onCancelBusy={workflow.cancel}
         uploadPercent={phase.kind === "uploading" ? phase.percent : undefined}
       />

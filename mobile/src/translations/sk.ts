@@ -213,19 +213,36 @@ export const sk: Translations = {
   planStoreActionFailed: "Obchod sa nepodarilo otvoriť. Skúste to znova.",
   planSubscribe: "Predplatiť",
   planChangeToThis: "Prejsť na tento plán",
+  planSeePlans: "Zobraziť plány",
+  planOverlapAppStore:
+    "Váš súčasný plán platí do {{date}} a App Store vám platbu strhne dnes.",
+  planOverlapGooglePlay:
+    "Váš súčasný plán platí do {{date}} a Google Play vám platbu strhne dnes.",
   planPurchaseDone: "Váš plán je aktívny.",
   planChangeScheduled:
     "Zmena plánu je uložená. Začne platiť, keď ju obchod uplatní.",
   planPurchaseWaiting:
     "Tento nákup čaká na schválenie alebo platbu. Váš plán sa začne, keď ho obchod dokončí.",
   planPurchaseOwnedElsewhere:
-    "Tento nákup patrí inému účtu Beancount, {{email}}.",
-  planPurchaseOwnedElsewhereUnnamed: "Tento nákup patrí inému účtu Beancount.",
+    "Tento nákup patrí inému účtu Beancount, {{email}}. Ak ho chcete používať, prihláste sa týmto účtom, alebo napíšte na support@beancount.io.",
+  planPurchaseOwnedElsewhereUnnamed:
+    "Tento nákup patrí inému účtu Beancount. Ak ho chcete používať, prihláste sa týmto účtom, alebo napíšte na support@beancount.io.",
   planPurchaseInvalid:
     "Nákup v obchode sa nepodarilo potvrdiť. Ak vám bola účtovaná platba, napíšte na support@beancount.io.",
   planPurchaseNotConfirmed:
     "Váš nákup sa zatiaľ nepodarilo potvrdiť. Aplikácia to skúsi znova pri ďalšom otvorení.",
   planPurchaseFailed: "Nákup sa neuskutočnil. Skúste to znova.",
+  planRestorePurchases: "Obnoviť nákupy",
+  planRestoreNothing: "Nie je čo obnoviť: nenašlo sa žiadne predplatné.",
+  planRestoreFailed: "Vaše nákupy sa nepodarilo obnoviť. Skúste to znova.",
+  planBillingGraceAppStore:
+    "App Store nedokázal obnoviť váš plán. Zostáva aktívny, kým sa platba skúša znova. Aktualizujte spôsob platby, aby ste si ho ponechali.",
+  planBillingGraceGooglePlay:
+    "Google Play nedokázal obnoviť váš plán. Zostáva aktívny, kým sa platba skúša znova. Aktualizujte spôsob platby, aby ste si ho ponechali.",
+  planBillingHoldAppStore:
+    "App Store nedokázal prijať vašu platbu, preto je váš plán pozastavený. Aktualizujte spôsob platby, aby ste ho obnovili.",
+  planBillingHoldGooglePlay:
+    "Google Play nedokázal prijať vašu platbu, preto je váš plán pozdržaný. Aktualizujte spôsob platby, aby ste ho obnovili.",
   planChangeOtherGoogleAccount:
     "Tento plán bol kúpený cez iný účet Google. Zmeňte ho z toho účtu v Google Play.",
   supportSettings: "Podpora",
@@ -917,6 +934,8 @@ export const sk: Translations = {
     "Tento server zatiaľ nevie nastaviť menu. Vyberte USD alebo aktualizujte server.",
   ledgerOwnerLimitReached:
     "Táto kniha dosiahla limit vlastníka {{limit}} záznamov. Zvýšiť ho môže iba vlastník.",
+  ledgerOwnLimitReached:
+    "Táto kniha dosiahla limit vášho plánu {{limit}} záznamov.",
   createLedgerPlanLimit:
     "Dosiahli ste limit kníh svojho plánu {{plan}} ({{limit}}).",
   createLedgerTierLimit:

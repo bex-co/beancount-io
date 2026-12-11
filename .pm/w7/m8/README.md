@@ -1,6 +1,6 @@
 # w7 · m8 — The apps sell and restore the plans through the App Store and Google Play
 
-**Worker:** worker1 **Goal:** a signed-in user can buy, change, restore, and manage any self-serve plan in either app, and the plan applies everywhere at once **Status:** todo (t001, t002, t003 done; t004, t005 blocked)
+**Worker:** worker1 **Goal:** a signed-in user can buy, change, restore, and manage any self-serve plan in either app, and the plan applies everywhere at once **Status:** todo (t001, t002, t003, t007 done; t004, t005, t006, t008 blocked)
 
 ## Tasks (in order)
 
@@ -12,7 +12,7 @@
 | t004 | iOS purchase flow | 1h30m | t003, w7/m3/t003 |
 | t005 | Android purchase flow | 1h30m | t003, w7/m4/t002 |
 | t006 | Restore and another account's purchase | 45m | t004, t005 |
-| t007 | Limit refusals open the plan sheet | 45m | t003, t004, t005, w7/m7/t002 |
+| t007 | Limit refusals open the plan sheet — **DONE** | 45m | t003, t004, t005, w7/m7/t002 |
 | t008 | Store messages: billing problems and price increases | 45m | t004, t005 |
 | t009 | Translations and visual checks | 1h | t006, t007, t008 |
 | t010 | Adoption surface | 30m | t009 |
@@ -34,6 +34,14 @@ The offers have no Subscribe button yet, and the sheet has no Restore Purchases 
 
 ## Blocked
 
+**Blocked 2026-12-10: t006 and t008, on their device checks.** Their code is on `main`, and t007 is done.
+
+- **t006** landed Restore purchases and the conflict copy ([t006](./t006.md#landed-2026-12-10)).
+- **t008** landed the stores' messages and the plan screen's payment problem ([t008](./t008.md#landed-2026-12-10)).
+- **t007** is done: refusals offer the plan sheet only when a purchase here would lift the limit ([t007](./done/t007.md#outcome)).
+
+On the iPhone 17e simulator, with the switch, a free account, and a grace-period problem forced locally (not committed), the plan screen showed the problem with Manage subscription and the sheet ended with Restore purchases, in light and dark. Restore opened StoreKit's sign-in, and cancelling it returned with no message.
+
 **Blocked 2026-12-10: t004 and t005, on their device checks.** Their code landed with this change (see [t004](./t004.md#landed-2026-12-10) and [t005](./t005.md#landed-2026-12-10)). Every offer in the plan sheet buys through the store, or changes the plan with D6's replacement mode on Google Play. One purchase flow per signed-in session confirms each purchase with `confirmStorePurchase` before it finishes the transaction, and sends unfinished purchases again at the next launch. The production switches stay off until m9.
 
 Simulator StoreKit purchases are not Apple-signed, and Google Play bills only an app installed for a license tester. So t004 and t005's acceptance needs the owner's devices and a server that serves `confirmStorePurchase`. On the iPhone 17e simulator, with the switch and a free account forced locally (not committed), the sheet showed a Subscribe button under each price in light and dark. Tapping one opened StoreKit's sign-in, and cancelling it returned to the sheet with no message.
@@ -45,8 +53,10 @@ The same check found that the Plan screen showed "Failed to load" against beanco
 1. A backend with w7/m3 and w7/m4 is deployed, so the app's server serves `confirmStorePurchase`. Production does not yet.
 2. **t004** — on the iPhone 15 (development profile "Beancount iOS Dev (w7 sandbox)", installed with `xcrun devicectl device install app`), signed in to a QA account on that server, the Sandbox Apple Account buys a plan from the plan sheet or the store purchase harness. The Web shows the plan after one refresh. A second purchase, with the app killed before it completes, arrives after the next launch without a second charge.
 3. **t005** — on an Android device signed in as a license tester, a build from Play's internal testing track (or one signed with the same key) lists the five base plans: `monthly` and `yearly` for `premium` and `growth`, and only `monthly` for `organization`. A purchase, then a same-period upgrade, a cycle change, and a downgrade each give the plan and timing D6 describes, as the Web shows them.
+4. **t006** — after a reinstall, Restore purchases brings back the plan from step 2. Signed in to a second QA account, Restore names the first account by its masked email.
+5. **t008** — a sandbox billing issue on each platform (a renewal failure for the Sandbox Apple Account, a declined payment for the license tester) shows the store's message, and the plan screen shows the problem with Manage subscription.
 
-w7/m4/t006 waits on the same license-tester purchase. t006 to t008 build on the landed code. The acceptance of t006 and t008 also needs these devices; t007's does not.
+Once these pass, t009 screenshots every state, the refusal sites included, at AX2 text size. w7/m4/t006 waits on the same license-tester purchase.
 
 ## History
 

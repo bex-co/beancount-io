@@ -213,20 +213,36 @@ export const ru: Translations = {
   planStoreActionFailed: "Не удалось открыть магазин. Попробуйте снова.",
   planSubscribe: "Оформить подписку",
   planChangeToThis: "Перейти на этот план",
+  planSeePlans: "Посмотреть тарифные планы",
+  planOverlapAppStore:
+    "Ваш текущий тарифный план действует до {{date}}, а App Store спишет оплату сегодня.",
+  planOverlapGooglePlay:
+    "Ваш текущий тарифный план действует до {{date}}, а Google Play спишет оплату сегодня.",
   planPurchaseDone: "Ваш план активен.",
   planChangeScheduled:
     "Смена плана сохранена. Она вступит в силу, когда магазин её применит.",
   planPurchaseWaiting:
     "Покупка ожидает одобрения или оплаты. План начнёт действовать, как только магазин её завершит.",
   planPurchaseOwnedElsewhere:
-    "Эта покупка принадлежит другому аккаунту Beancount, {{email}}.",
+    "Эта покупка принадлежит другому аккаунту Beancount, {{email}}. Войдите в этот аккаунт, чтобы ею пользоваться, или напишите на support@beancount.io.",
   planPurchaseOwnedElsewhereUnnamed:
-    "Эта покупка принадлежит другому аккаунту Beancount.",
+    "Эта покупка принадлежит другому аккаунту Beancount. Войдите в этот аккаунт, чтобы ею пользоваться, или напишите на support@beancount.io.",
   planPurchaseInvalid:
     "Не удалось подтвердить покупку в магазине. Если с вас списали деньги, напишите на support@beancount.io.",
   planPurchaseNotConfirmed:
     "Пока не удалось подтвердить покупку. Приложение попробует снова при следующем открытии.",
   planPurchaseFailed: "Покупка не состоялась. Попробуйте снова.",
+  planRestorePurchases: "Восстановить покупки",
+  planRestoreNothing: "Нет подписки для восстановления.",
+  planRestoreFailed: "Не удалось восстановить покупки. Попробуйте ещё раз.",
+  planBillingGraceAppStore:
+    "App Store не удалось продлить ваш тарифный план. Он остаётся активным, пока платёж пытаются провести снова. Обновите способ оплаты, чтобы сохранить его.",
+  planBillingGraceGooglePlay:
+    "Google Play не удалось продлить ваш тарифный план. Он остаётся активным, пока платёж пытаются провести снова. Обновите способ оплаты, чтобы сохранить его.",
+  planBillingHoldAppStore:
+    "App Store не удалось списать оплату, поэтому ваш тарифный план приостановлен. Обновите способ оплаты, чтобы вернуть его.",
+  planBillingHoldGooglePlay:
+    "Google Play не удалось списать оплату, поэтому ваш тарифный план заблокирован. Обновите способ оплаты, чтобы вернуть его.",
   planChangeOtherGoogleAccount:
     "Этот план куплен с другого аккаунта Google. Измените его в Google Play из того аккаунта.",
   supportSettings: "Поддержка",
@@ -911,6 +927,8 @@ export const ru: Translations = {
     "Этот сервер пока не умеет задавать валюту. Выберите USD или обновите сервер.",
   ledgerOwnerLimitReached:
     "Эта книга достигла лимита владельца в {{limit}} записей. Увеличить его может только владелец.",
+  ledgerOwnLimitReached:
+    "Эта книга достигла лимита вашего тарифного плана в {{limit}} записей.",
   createLedgerPlanLimit:
     "Вы достигли лимита книг вашего тарифного плана {{plan}} ({{limit}}).",
   createLedgerTierLimit:

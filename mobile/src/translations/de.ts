@@ -212,21 +212,38 @@ export const de: Translations = {
     "Der Store konnte nicht geöffnet werden. Bitte erneut versuchen.",
   planSubscribe: "Abonnieren",
   planChangeToThis: "Zu diesem Plan wechseln",
+  planSeePlans: "Pläne ansehen",
+  planOverlapAppStore:
+    "Ihr aktueller Plan läuft bis zum {{date}} weiter, und der App Store belastet Sie heute.",
+  planOverlapGooglePlay:
+    "Ihr aktueller Plan läuft bis zum {{date}} weiter, und Google Play belastet Sie heute.",
   planPurchaseDone: "Ihr Plan ist aktiv.",
   planChangeScheduled:
     "Ihre Planänderung ist gespeichert. Sie tritt in Kraft, sobald der Store sie übernimmt.",
   planPurchaseWaiting:
     "Dieser Kauf wartet auf Genehmigung oder Zahlung. Ihr Plan beginnt, sobald der Store ihn abschließt.",
   planPurchaseOwnedElsewhere:
-    "Dieser Kauf gehört zu einem anderen Beancount-Konto, {{email}}.",
+    "Dieser Kauf gehört zu einem anderen Beancount-Konto, {{email}}. Melden Sie sich mit diesem Konto an, um ihn zu nutzen, oder schreiben Sie an support@beancount.io.",
   planPurchaseOwnedElsewhereUnnamed:
-    "Dieser Kauf gehört zu einem anderen Beancount-Konto.",
+    "Dieser Kauf gehört zu einem anderen Beancount-Konto. Melden Sie sich mit diesem Konto an, um ihn zu nutzen, oder schreiben Sie an support@beancount.io.",
   planPurchaseInvalid:
     "Der Kauf im Store konnte nicht bestätigt werden. Falls Ihnen etwas berechnet wurde, schreiben Sie an support@beancount.io.",
   planPurchaseNotConfirmed:
     "Ihr Kauf konnte noch nicht bestätigt werden. Die App versucht es beim nächsten Öffnen erneut.",
   planPurchaseFailed:
     "Der Kauf wurde nicht abgeschlossen. Bitte erneut versuchen.",
+  planRestorePurchases: "Käufe wiederherstellen",
+  planRestoreNothing: "Es gibt kein Abo, das wiederhergestellt werden kann.",
+  planRestoreFailed:
+    "Ihre Käufe konnten nicht wiederhergestellt werden. Bitte versuchen Sie es erneut.",
+  planBillingGraceAppStore:
+    "Der App Store konnte Ihren Plan nicht verlängern. Er bleibt aktiv, während die Zahlung erneut versucht wird. Aktualisieren Sie Ihre Zahlungsmethode, um ihn zu behalten.",
+  planBillingGraceGooglePlay:
+    "Google Play konnte Ihren Plan nicht verlängern. Er bleibt aktiv, während die Zahlung erneut versucht wird. Aktualisieren Sie Ihre Zahlungsmethode, um ihn zu behalten.",
+  planBillingHoldAppStore:
+    "Der App Store konnte Ihre Zahlung nicht einziehen, daher ist Ihr Plan pausiert. Aktualisieren Sie Ihre Zahlungsmethode, um ihn wiederherzustellen.",
+  planBillingHoldGooglePlay:
+    "Google Play konnte Ihre Zahlung nicht einziehen, daher ist Ihr Plan zurückgestellt. Aktualisieren Sie Ihre Zahlungsmethode, um ihn wiederherzustellen.",
   planChangeOtherGoogleAccount:
     "Dieser Plan wurde mit einem anderen Google-Konto gekauft. Ändern Sie ihn mit diesem Konto in Google Play.",
   supportSettings: "Support",
@@ -919,6 +936,8 @@ export const de: Translations = {
     "Dieser Server kann noch keine Währung festlegen. Wählen Sie USD oder aktualisieren Sie den Server.",
   ledgerOwnerLimitReached:
     "Dieses Hauptbuch hat das Limit seines Eigentümers von {{limit}} Einträgen erreicht. Nur der Eigentümer kann es erhöhen.",
+  ledgerOwnLimitReached:
+    "Dieses Hauptbuch hat das Limit Ihres Plans von {{limit}} Einträgen erreicht.",
   createLedgerPlanLimit:
     "Sie haben das Hauptbuch-Limit Ihres Plans {{plan}} erreicht ({{limit}}).",
   createLedgerTierLimit:

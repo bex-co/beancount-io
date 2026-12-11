@@ -20,6 +20,9 @@ type Behavior =
   | { kind: "failure"; message: string }
   | { kind: "throw"; error: unknown };
 let behavior: Behavior = { kind: "success" };
+// What the plan sheet's offer answers for a thrown write, and what it was asked.
+let offered: string | null = null;
+const offersAsked: { error: unknown; ledgerId: unknown }[] = [];
 
 function load(file: string): Record<string, any> {
   const exports: Record<string, any> = {};
@@ -67,6 +70,14 @@ function load(file: string): Record<string, any> {
       }),
     },
     "@/common/ledger-refusal": { ledgerWriteFailureMessage: () => "refused" },
+    "@/screens/plan-screen/use-plan-offer": {
+      usePlanOffer: () => ({
+        offerEntryLimit: async (error: unknown, ledgerId: unknown) => {
+          offersAsked.push({ error, ledgerId });
+          return offered;
+        },
+      }),
+    },
     "@/common/haptics": {
       haptics: {
         success: () => hapticCalls.push("success"),
@@ -101,6 +112,8 @@ beforeEach(() => {
   busyStates.length = 0;
   hapticCalls.length = 0;
   behavior = { kind: "success" };
+  offered = null;
+  offersAsked.length = 0;
 });
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -190,5 +203,27 @@ describe("a save stays single through its refresh", () => {
     // (w23-routine/335).
     expect(result.error === thrown).toBe(true);
     expect(hapticCalls).toEqual([]);
+    expect(offersAsked.length).toBe(1);
+    expect(offersAsked[0].error === thrown).toBe(true);
+    expect(offersAsked[0].ledgerId).toBe("alice/books");
+  });
+
+  // ADR 001 D14: the owner past their own entry limit reads their own plan's
+  // words, with the plan sheet a dialog offers, not "only the owner can".
+  it("reports the owner's words when the plan sheet was offered", async () => {
+    const thrown = new Error("limit");
+    behavior = { kind: "throw", error: thrown };
+    offered = "Your plan's limit";
+    const { writeEntry } = useSingleEntryWrite("alice/books", () => ({}));
+    const result = await writeEntry({});
+    expect([result.ok, result.message]).toEqual([false, "Your plan's limit"]);
+    expect(result.error === thrown).toBe(true);
+  });
+
+  it("asks for no offer when the server refuses in the payload", async () => {
+    behavior = { kind: "failure", message: "duplicate" };
+    const { writeEntry } = useSingleEntryWrite("alice/books", () => ({}));
+    await writeEntry({});
+    expect(offersAsked.length).toBe(0);
   });
 });

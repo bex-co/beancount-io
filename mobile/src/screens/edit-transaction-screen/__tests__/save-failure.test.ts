@@ -106,6 +106,40 @@ describe("selectOutcomeFailure", () => {
       selectOutcomeFailure({ ok: false, message: "Couldn't save" }, i18n),
     ).toEqual({ kind: "rejected", message: "Couldn't save" });
   });
+
+  // ADR 001 D14: the owner at their own entry limit reads their own plan's
+  // words, offered with the plan sheet, not "only the owner can raise it".
+  it("keeps the owner's words when the refusal offered the plan sheet", () => {
+    const atLimit = Object.assign(new Error("limit"), {
+      graphQLErrors: [
+        {
+          message: "limit",
+          extensions: {
+            code: "RESOURCE_LIMIT_REACHED",
+            limitOwner: "LEDGER_OWNER",
+            limit: 1000,
+          },
+        },
+      ],
+    });
+    expect(
+      selectOutcomeFailure(
+        {
+          ok: false,
+          message: "Your plan's limit",
+          error: atLimit,
+          planOffered: true,
+        },
+        i18n,
+      ),
+    ).toEqual({ kind: "rejected", message: "Your plan's limit" });
+    expect(
+      selectOutcomeFailure(
+        { ok: false, message: "Couldn't save", error: atLimit },
+        i18n,
+      ),
+    ).toEqual({ kind: "rejected", message: "ledgerOwnerLimitReached" });
+  });
 });
 
 /**

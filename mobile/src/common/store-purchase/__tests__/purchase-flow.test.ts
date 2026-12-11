@@ -5,7 +5,7 @@ import type {
   PurchaseFlowOptions,
   PurchaseFlowPurchase,
 } from "expo-iap";
-import { backendConfirmation } from "../purchase-rules";
+import { backendConfirmation, restoreNotice } from "../purchase-rules";
 
 /**
  * The app confirms purchases through `expo-iap`'s own purchase flow
@@ -231,5 +231,38 @@ describe("the store purchase flow", () => {
       { provider: "GOOGLE_PLAY", purchaseToken: "token-p4" },
     ]);
     expect(events).toEqual(["confirm", "answered", "finish p4"]);
+  });
+
+  it("restores the store's finished purchases on a new device, and names another account's", async () => {
+    const play = launch({
+      answer: granted,
+      available: [playPurchase("p6", true)],
+    });
+    const restored = await play.flow.recoverPurchases({
+      includeFinished: true,
+    });
+    expect(play.confirmed).toEqual([
+      { provider: "GOOGLE_PLAY", purchaseToken: "token-p6" },
+    ]);
+    expect(restoreNotice(restored, play.owners).key).toBe("planPurchaseDone");
+
+    const apple = launch({
+      answer: refused({
+        code: "CONFLICT",
+        reason: "PURCHASE_OWNED_ELSEWHERE",
+        ownerEmail: "a***@e***.com",
+      }),
+      pendingIOS: [],
+      available: [applePurchase("t6")],
+    });
+    const owned = await apple.flow.recoverPurchases({ includeFinished: true });
+    expect(apple.confirmed).toEqual([
+      { provider: "APP_STORE", signedTransaction: "jws-t6" },
+    ]);
+    expect(restoreNotice(owned, apple.owners)).toEqual({
+      key: "planPurchaseOwnedElsewhere",
+      type: "error",
+      params: { email: "a***@e***.com" },
+    });
   });
 });

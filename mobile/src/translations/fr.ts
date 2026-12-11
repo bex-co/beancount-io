@@ -211,20 +211,36 @@ export const fr: Translations = {
   planStoreActionFailed: "Impossible d’ouvrir la boutique. Réessayez.",
   planSubscribe: "S’abonner",
   planChangeToThis: "Passer à ce forfait",
+  planSeePlans: "Voir les forfaits",
+  planOverlapAppStore:
+    "Votre forfait actuel reste actif jusqu’au {{date}}, et l’App Store vous facture aujourd’hui.",
+  planOverlapGooglePlay:
+    "Votre forfait actuel reste actif jusqu’au {{date}}, et Google Play vous facture aujourd’hui.",
   planPurchaseDone: "Votre forfait est actif.",
   planChangeScheduled:
     "Votre changement de forfait est enregistré. Il prendra effet quand la boutique l’appliquera.",
   planPurchaseWaiting:
     "Cet achat attend une approbation ou un paiement. Votre forfait commencera dès que la boutique l’aura finalisé.",
   planPurchaseOwnedElsewhere:
-    "Cet achat appartient à un autre compte Beancount, {{email}}.",
+    "Cet achat appartient à un autre compte Beancount, {{email}}. Connectez-vous avec ce compte pour l’utiliser, ou écrivez à support@beancount.io.",
   planPurchaseOwnedElsewhereUnnamed:
-    "Cet achat appartient à un autre compte Beancount.",
+    "Cet achat appartient à un autre compte Beancount. Connectez-vous avec ce compte pour l’utiliser, ou écrivez à support@beancount.io.",
   planPurchaseInvalid:
     "L’achat n’a pas pu être confirmé auprès de la boutique. Si vous avez été débité, écrivez à support@beancount.io.",
   planPurchaseNotConfirmed:
     "Votre achat n’a pas encore pu être confirmé. L’app réessaiera à sa prochaine ouverture.",
   planPurchaseFailed: "L’achat n’a pas abouti. Réessayez.",
+  planRestorePurchases: "Restaurer les achats",
+  planRestoreNothing: "Aucun abonnement à restaurer.",
+  planRestoreFailed: "Impossible de restaurer vos achats. Veuillez réessayer.",
+  planBillingGraceAppStore:
+    "L’App Store n’a pas pu renouveler votre forfait. Il reste actif pendant que le paiement est retenté. Mettez à jour votre moyen de paiement pour le conserver.",
+  planBillingGraceGooglePlay:
+    "Google Play n’a pas pu renouveler votre forfait. Il reste actif pendant que le paiement est retenté. Mettez à jour votre moyen de paiement pour le conserver.",
+  planBillingHoldAppStore:
+    "L’App Store n’a pas pu encaisser votre paiement : votre forfait est donc suspendu. Mettez à jour votre moyen de paiement pour le rétablir.",
+  planBillingHoldGooglePlay:
+    "Google Play n’a pas pu encaisser votre paiement : votre forfait est donc suspendu. Mettez à jour votre moyen de paiement pour le rétablir.",
   planChangeOtherGoogleAccount:
     "Ce forfait a été acheté avec un autre compte Google. Modifiez-le depuis ce compte dans Google Play.",
   supportSettings: "Support",
@@ -918,6 +934,8 @@ export const fr: Translations = {
     "Ce serveur ne peut pas encore définir de devise. Choisissez USD ou mettez le serveur à jour.",
   ledgerOwnerLimitReached:
     "Ce grand livre a atteint la limite de {{limit}} écritures de son propriétaire. Seul le propriétaire peut l’augmenter.",
+  ledgerOwnLimitReached:
+    "Ce grand livre a atteint la limite de {{limit}} écritures de votre forfait.",
   createLedgerPlanLimit:
     "Vous avez atteint la limite de grands livres de votre forfait {{plan}} ({{limit}}).",
   createLedgerTierLimit:

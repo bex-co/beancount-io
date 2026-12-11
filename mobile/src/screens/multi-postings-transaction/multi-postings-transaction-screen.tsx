@@ -529,9 +529,9 @@ const MultiPostingsTransactionScreenComponent = () => {
   const { fontScale } = useWindowDimensions();
   const router = useRouter();
   const toast = useToast();
-  const confirmWrite = useLedgerWrite();
   const isHere = useIsHere();
   const ledgerId = useLedgerGuard();
+  const confirmWrite = useLedgerWrite(ledgerId);
   const { userId } = useSession();
   const {
     data: ledgerMeta,

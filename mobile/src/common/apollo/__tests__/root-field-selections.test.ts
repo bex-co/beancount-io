@@ -221,8 +221,10 @@ const NEVER_BOTH_WRITTEN: Record<string, string> = {
   // and a rejected document writes nothing (use-ledger-errors.ts).
   getLedgerErrors: "the basic document only runs once the full one is rejected",
   // The plan screen reads `SubscriptionStatus` only once an older server has
-  // rejected `PlanSheet`, which then wrote nothing (plan-screen.tsx).
-  subscriptionStatus: "SubscriptionStatus only runs once PlanSheet is rejected",
+  // rejected `PlanSheet`, which then wrote nothing, and reads
+  // `PlanStoreStatus` with `no-cache`, which writes nothing (plan-screen.tsx).
+  subscriptionStatus:
+    "SubscriptionStatus only runs once PlanSheet is rejected; PlanStoreStatus is no-cache",
 };
 
 describe("root fields selected by more than one operation", () => {

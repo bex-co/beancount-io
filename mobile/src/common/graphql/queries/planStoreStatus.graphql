@@ -1,0 +1,11 @@
+query PlanStoreStatus {
+  subscriptionStatus {
+    billing {
+      store {
+        provider
+        productId
+        status
+      }
+    }
+  }
+}

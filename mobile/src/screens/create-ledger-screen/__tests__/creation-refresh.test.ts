@@ -15,9 +15,15 @@ function screen(
   {
     values = { template: "STARTER", currency: "USD" } as Values,
     olderServer = false,
+    // What CreateLedger throws instead of creating, and whether the plan
+    // sheet is offered for it.
+    refusal = undefined as unknown,
+    offered = false,
   } = {},
 ) {
   const events: string[] = [];
+  const offersAsked: string[] = [];
+  const stateSets: unknown[] = [];
   const sent: { document: string; variables: unknown }[] = [];
   let submit: () => Promise<void> = async () => {};
   // What the screen handed its unsaved-changes guard, and whether a create
@@ -43,6 +49,10 @@ function screen(
     useMemo: (fn: () => unknown) => fn(),
     useEffect: () => {},
     useRef: (current: unknown) => ({ current }),
+    useState: (initial: unknown) => [
+      initial,
+      (next: unknown) => stateSets.push(next),
+    ],
   };
   const exports: { CreateLedgerScreen?: () => void } = {};
   vm.runInNewContext(
@@ -130,6 +140,7 @@ function screen(
                   document: "CreateLedger",
                   variables: { ...variables },
                 });
+                if (refusal) throw refusal;
                 events.push("created");
                 return { data: { createLedger: created } };
               },
@@ -177,6 +188,17 @@ function screen(
           return require("../revalidate-on-edit");
         if (id === "../plan-screen/plan-card")
           return { planKey: (tier: string) => tier };
+        if (id === "../plan-screen/use-plan-offer")
+          return {
+            usePlanOffer: () => ({
+              offers: async (limitOwner: string) => {
+                offersAsked.push(limitOwner);
+                return offered;
+              },
+              openPlans: () => events.push("plans"),
+            }),
+          };
+        if (id === "@/components/button") return { Button: "Button" };
         if (id === "@/common/hooks/use-toast")
           return {
             useToast: () => ({ showToast: () => events.push("toast") }),
@@ -217,6 +239,8 @@ function screen(
     submit,
     events,
     sent,
+    offersAsked,
+    stateSets,
     savedAtNavigate: () => savedAtNavigate,
     leavingSaved: () => leavingSaved?.current,
     schema: () => schema!,
@@ -381,5 +405,56 @@ describe("a ledger description", () => {
     expect(problems("😀".repeat(2049))).toEqual(error);
     expect(problems("a".repeat(2047) + "😀😀")).toEqual(error);
     expect(problems("a".repeat(2049))).toEqual(error);
+  });
+});
+
+// ADR 001 D14: the ledger limit is the requester's own plan's, so a refusal
+// opens the plan sheet when a purchase in this app would lift it.
+describe("a ledger refused past the plan's limit", () => {
+  const limit = Object.assign(
+    new Error("Resource limit reached: Ledger (limit 1)"),
+    {
+      graphQLErrors: [
+        {
+          extensions: {
+            code: "RESOURCE_LIMIT_REACHED",
+            limitOwner: "REQUESTER",
+            limit: 1,
+            tier: "FREE",
+          },
+        },
+      ],
+    },
+  );
+
+  it("offers the plan sheet when a purchase would lift the requester's limit", async () => {
+    const { submit, events, offersAsked, stateSets } = screen(false, true, {
+      refusal: limit,
+      offered: true,
+    });
+    await submit();
+    expect(offersAsked).toEqual(["REQUESTER"]);
+    expect(events).toEqual(["form-error:root"]);
+    // Cleared as the create starts, then set with the refusal.
+    expect(stateSets).toEqual([false, true]);
+  });
+
+  it("shows the refusal alone when nothing here would lift it", async () => {
+    const { submit, events, stateSets } = screen(false, true, {
+      refusal: limit,
+    });
+    await submit();
+    expect(events).toEqual(["form-error:root"]);
+    expect(stateSets).toEqual([false, false]);
+  });
+
+  it("asks nothing for a refusal no purchase lifts", async () => {
+    const { submit, offersAsked, stateSets } = screen(false, true, {
+      refusal: new Error("A ledger with this name already exists"),
+      offered: true,
+    });
+    await submit();
+    expect(offersAsked).toEqual([]);
+    expect(stateSets).toEqual([false]);
   });
 });

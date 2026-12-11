@@ -39,6 +39,12 @@ export type LedgerWriteDeps = {
    * says what it would break instead of "could not save" (w0/m2).
    */
   describeRefusal?: (error: unknown) => string | null;
+  /**
+   * For a refusal a purchase would lift (ADR 001 D14): shows it with the way
+   * to the plan sheet and resolves to its words, or to null for any other
+   * failure, which toasts as usual.
+   */
+  offerPlans?: (error: unknown) => Promise<string | null>;
 };
 
 export type LedgerWriteSpec<T> = {
@@ -83,6 +89,11 @@ export type LedgerWriteOutcome =
       error?: unknown;
       /** The session ended under the write; Welcome explains (w21/119). */
       signedOut?: true;
+      /**
+       * The refusal was shown with the way to the plan sheet, and `message`
+       * is its words (ADR 001 D14); no toast repeated it.
+       */
+      planOffered?: true;
     };
 
 /**
@@ -105,7 +116,15 @@ export async function runLedgerWrite<T>(
   try {
     result = await spec.perform();
   } catch (caught) {
+    // "Saving…" stays up while the plan is read for an offer.
+    const offered = deps.offerPlans
+      ? await deps.offerPlans(caught).catch(() => null)
+      : null;
     dismissLoading?.();
+    if (offered !== null) {
+      deps.haptics.error();
+      return { ok: false, message: offered, error: caught, planOffered: true };
+    }
     return fail(
       deps,
       spec.failureMessageFor?.(caught) ??

@@ -7,7 +7,14 @@ import {
   initConnection,
   showManageSubscriptionsIOS,
 } from "expo-iap";
-import { StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import {
+  Alert,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from "react-native";
+import { formatFeedDate } from "@/common/date-format";
 import { useThemeStyle, useToast } from "@/common/hooks";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { shortNumber } from "@/common/number-utils";
@@ -29,6 +36,7 @@ import {
 } from "@/common/store-purchase/store-catalog";
 import {
   buyStorePlan,
+  restoreStorePurchases,
   waitingPurchaseVar,
 } from "@/common/store-purchase/store-purchases";
 import { localeVar } from "@/common/vars";
@@ -41,6 +49,8 @@ import {
   currentHomePlan,
   type OfferBilling,
   offeredPlans,
+  type OfferSubscription,
+  overlapEndDate,
   type PlanOffer,
   pricedOffers,
   priceKey,
@@ -109,6 +119,7 @@ const getStyles = (theme: ColorTheme) =>
 export interface PlanSheetData {
   tier: string;
   billing: OfferBilling;
+  subscriptions: readonly OfferSubscription[];
   quotas: readonly TierQuota[];
   flags: unknown;
 }
@@ -116,10 +127,10 @@ export interface PlanSheetData {
 /**
  * The plan sheet (ADR 001 D14): the plans this app may sell the account, at
  * the store's prices, with the pricing page's rows and the guideline 3.1.2
- * disclosures, each with its purchase; and, for a subscriber of this app's
- * store, the store's own management and (on iOS) refund request sheets. It
- * sells nothing while the server's switch for this store is off, or while
- * another source renews.
+ * disclosures, each with its purchase; Restore Purchases; and, for a
+ * subscriber of this app's store, the store's own management and (on iOS)
+ * refund request sheets. It sells nothing while the server's switch for this
+ * store is off, or while another source renews.
  */
 export function PlanSheet({
   data,
@@ -148,6 +159,8 @@ export function PlanSheet({
           platform={platform}
           quotas={data.quotas}
           current={currentHomePlan(platform, data.billing)}
+          billing={data.billing}
+          subscriptions={data.subscriptions}
         />
       )}
       <StoreActions
@@ -176,27 +189,87 @@ function OffersSkeleton({ count }: { count: number }) {
   );
 }
 
+/**
+ * Asks before a purchase that overlaps a plan from another source, which
+ * stays until `endsAt` while the store charges today (ADR 001 D15.4); true to
+ * go on.
+ */
+function confirmOverlap({
+  endsAt,
+  platform,
+  locale,
+  confirmLabel,
+  t,
+}: {
+  endsAt: string;
+  platform: StorePlatform;
+  locale: string;
+  confirmLabel: string;
+  t: (key: string, params?: Record<string, string>) => string;
+}): Promise<boolean> {
+  return new Promise((resolve) => {
+    Alert.alert(
+      "",
+      t(platform === "ios" ? "planOverlapAppStore" : "planOverlapGooglePlay", {
+        date: formatFeedDate(endsAt, locale),
+      }),
+      [
+        { text: t("cancel"), style: "cancel", onPress: () => resolve(false) },
+        { text: confirmLabel, onPress: () => resolve(true) },
+      ],
+      // Android's back button or a tap outside dismisses it: not a yes.
+      { cancelable: true, onDismiss: () => resolve(false) },
+    );
+  });
+}
+
 function Offers({
   plans,
   platform,
   quotas,
   current,
+  billing,
+  subscriptions,
 }: {
   plans: readonly StorePlan[];
   platform: StorePlatform;
   quotas: readonly TierQuota[];
   current: CurrentStorePlan | null;
+  billing: OfferBilling;
+  subscriptions: readonly OfferSubscription[];
 }) {
   const styles = useThemeStyle(getStyles);
   const { t } = useTranslations();
   const toast = useToast();
+  const locale = useReactiveVar(localeVar);
   const { fontScale } = useWindowDimensions();
   const { products, retry } = useStoreProducts(platform, true);
   const waiting = useReactiveVar(waitingPurchaseVar);
   // The offer being bought; every purchase button waits while one runs.
   const [buying, setBuying] = useState<StorePlan | null>(null);
+  const actionKey = current ? "planChangeToThis" : "planSubscribe";
 
   const buy = async ({ plan, offerToken }: PlanOffer) => {
+    // A plan from Stripe or the other store that will not renew still runs,
+    // and the store charges now: say so first (D15.4).
+    const endsAt = overlapEndDate({
+      platform,
+      billing,
+      subscriptions,
+      now: new Date(),
+    });
+    if (
+      endsAt &&
+      !(await confirmOverlap({
+        endsAt,
+        platform,
+        locale,
+        confirmLabel: t(actionKey),
+        t,
+      }))
+    ) {
+      return;
+    }
     setBuying(plan);
     let notice: PurchaseNotice | null;
     try {
@@ -243,7 +316,7 @@ function Offers({
           key={group.tier}
           group={group}
           quota={quotas.find((quota) => quota.tier === group.tier)}
-          actionKey={current ? "planChangeToThis" : "planSubscribe"}
+          actionKey={actionKey}
           buying={buying}
           onBuy={buy}
         />
@@ -343,6 +416,58 @@ function TierCard({
   );
 }
 
+/**
+ * Opens one of the store's own sheets; a failure to open one says so instead
+ * of leaving the tap without an answer.
+ */
+function useStoreSheet() {
+  const { t } = useTranslations();
+  const toast = useToast();
+  return async (open: () => Promise<unknown>) => {
+    try {
+      await initConnection();
+      await open();
+    } catch {
+      toast.showToast({ message: t("planStoreActionFailed"), type: "error" });
+    }
+  };
+}
+
+/**
+ * The store's management for a plan it bills: StoreKit's manage-subscriptions
+ * sheet on iOS, Play's subscriptions page for the product on Android.
+ */
+export function ManageSubscriptionButton({
+  platform,
+  productId,
+  testID,
+}: {
+  platform: StorePlatform;
+  productId: string;
+  testID: string;
+}) {
+  const { t } = useTranslations();
+  const run = useStoreSheet();
+  return (
+    <Button
+      type="outline"
+      onPress={() =>
+        run(() =>
+          platform === "ios"
+            ? showManageSubscriptionsIOS()
+            : deepLinkToSubscriptions({
+                skuAndroid: productId,
+                packageNameAndroid: PLAY_PACKAGE,
+              }),
+        )
+      }
+      testID={testID}
+    >
+      {t("planManageSubscription")}
+    </Button>
+  );
+}
+
 function StoreActions({
   platform,
   manageProductId,
@@ -354,35 +479,43 @@ function StoreActions({
 }) {
   const { t } = useTranslations();
   const toast = useToast();
-  // The store's own sheets; a failure to open one says so instead of
-  // leaving the tap without an answer.
-  const run = async (open: () => Promise<unknown>) => {
+  const [restoring, setRestoring] = useState(false);
+  // A plan bought on another device, or before a reinstall, reaches this
+  // account only through Restore, which sends the store's purchases to the
+  // backend again (D9).
+  const restorePurchases = async () => {
+    setRestoring(true);
+    let notice: PurchaseNotice | null;
     try {
-      await initConnection();
-      await open();
-    } catch {
-      toast.showToast({ message: t("planStoreActionFailed"), type: "error" });
+      notice = await restoreStorePurchases(platform);
+    } finally {
+      setRestoring(false);
     }
+    if (!notice) return;
+    if (notice.waiting) waitingPurchaseVar(true);
+    toast.showToast({
+      message: t(notice.key, notice.params),
+      type: notice.type,
+    });
   };
+  const run = useStoreSheet();
   return (
     <>
+      <Button
+        type="outline"
+        loading={restoring}
+        disabled={restoring}
+        onPress={() => void restorePurchases()}
+        testID="plan-sheet-restore"
+      >
+        {t("planRestorePurchases")}
+      </Button>
       {manageProductId && (
-        <Button
-          type="outline"
-          onPress={() =>
-            run(() =>
-              platform === "ios"
-                ? showManageSubscriptionsIOS()
-                : deepLinkToSubscriptions({
-                    skuAndroid: manageProductId,
-                    packageNameAndroid: PLAY_PACKAGE,
-                  }),
-            )
-          }
+        <ManageSubscriptionButton
+          platform={platform}
+          productId={manageProductId}
           testID="plan-sheet-manage"
-        >
-          {t("planManageSubscription")}
-        </Button>
+        />
       )}
       {refundProductId && (
         <Button

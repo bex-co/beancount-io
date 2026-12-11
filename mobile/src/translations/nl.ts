@@ -210,20 +210,37 @@ export const nl: Translations = {
   planStoreActionFailed: "Kon de store niet openen. Probeer het opnieuw.",
   planSubscribe: "Abonneren",
   planChangeToThis: "Overstappen naar dit abonnement",
+  planSeePlans: "Abonnementen bekijken",
+  planOverlapAppStore:
+    "Je huidige abonnement loopt door tot {{date}}, en de App Store brengt vandaag kosten in rekening.",
+  planOverlapGooglePlay:
+    "Je huidige abonnement loopt door tot {{date}}, en Google Play brengt vandaag kosten in rekening.",
   planPurchaseDone: "Je abonnement is actief.",
   planChangeScheduled:
     "Je abonnementswijziging is opgeslagen. Die gaat in zodra de store hem toepast.",
   planPurchaseWaiting:
     "Deze aankoop wacht op goedkeuring of betaling. Je abonnement start zodra de store de aankoop afrondt.",
   planPurchaseOwnedElsewhere:
-    "Deze aankoop hoort bij een ander Beancount-account, {{email}}.",
+    "Deze aankoop hoort bij een ander Beancount-account, {{email}}. Log in met dat account om hem te gebruiken, of schrijf naar support@beancount.io.",
   planPurchaseOwnedElsewhereUnnamed:
-    "Deze aankoop hoort bij een ander Beancount-account.",
+    "Deze aankoop hoort bij een ander Beancount-account. Log in met dat account om hem te gebruiken, of schrijf naar support@beancount.io.",
   planPurchaseInvalid:
     "De aankoop in de store kon niet worden bevestigd. Schrijf naar support@beancount.io als je kosten hebt betaald.",
   planPurchaseNotConfirmed:
     "Je aankoop kon nog niet worden bevestigd. De app probeert het opnieuw wanneer je hem weer opent.",
   planPurchaseFailed: "De aankoop is niet gelukt. Probeer het opnieuw.",
+  planRestorePurchases: "Aankopen herstellen",
+  planRestoreNothing: "Er is geen abonnement om te herstellen.",
+  planRestoreFailed:
+    "Je aankopen konden niet worden hersteld. Probeer het opnieuw.",
+  planBillingGraceAppStore:
+    "De App Store kon je abonnement niet verlengen. Het blijft actief terwijl de betaling opnieuw wordt geprobeerd. Werk je betaalmethode bij om het te houden.",
+  planBillingGraceGooglePlay:
+    "Google Play kon je abonnement niet verlengen. Het blijft actief terwijl de betaling opnieuw wordt geprobeerd. Werk je betaalmethode bij om het te houden.",
+  planBillingHoldAppStore:
+    "De App Store kon je betaling niet innen, dus je abonnement is gepauzeerd. Werk je betaalmethode bij om het te herstellen.",
+  planBillingHoldGooglePlay:
+    "Google Play kon je betaling niet innen, dus je abonnement staat in de wacht. Werk je betaalmethode bij om het te herstellen.",
   planChangeOtherGoogleAccount:
     "Dit abonnement is gekocht met een ander Google-account. Wijzig het vanuit dat account in Google Play.",
   supportSettings: "Ondersteuning",
@@ -902,6 +919,8 @@ export const nl: Translations = {
     "Deze server kan nog geen valuta instellen. Kies USD of werk de server bij.",
   ledgerOwnerLimitReached:
     "Dit grootboek heeft de limiet van {{limit}} boekingen van de eigenaar bereikt. Alleen de eigenaar kan die verhogen.",
+  ledgerOwnLimitReached:
+    "Dit grootboek heeft de limiet van {{limit}} boekingen van je abonnement bereikt.",
   createLedgerPlanLimit:
     "Je hebt de grootboeklimiet van je abonnement {{plan}} bereikt ({{limit}}).",
   createLedgerTierLimit:

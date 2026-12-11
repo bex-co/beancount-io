@@ -209,20 +209,37 @@ export const bg: Translations = {
   planStoreActionFailed: "Магазинът не можа да бъде отворен. Опитайте отново.",
   planSubscribe: "Абониране",
   planChangeToThis: "Преминаване към този план",
+  planSeePlans: "Преглед на плановете",
+  planOverlapAppStore:
+    "Текущият ви план остава до {{date}}, а App Store таксува днес.",
+  planOverlapGooglePlay:
+    "Текущият ви план остава до {{date}}, а Google Play таксува днес.",
   planPurchaseDone: "Планът ви е активен.",
   planChangeScheduled:
     "Промяната на плана е запазена. Тя влиза в сила, когато магазинът я приложи.",
   planPurchaseWaiting:
     "Покупката очаква одобрение или плащане. Планът ви започва, щом магазинът я завърши.",
   planPurchaseOwnedElsewhere:
-    "Тази покупка принадлежи на друг акаунт в Beancount, {{email}}.",
+    "Тази покупка принадлежи на друг акаунт в Beancount, {{email}}. Влезте с този акаунт, за да я използвате, или пишете на support@beancount.io.",
   planPurchaseOwnedElsewhereUnnamed:
-    "Тази покупка принадлежи на друг акаунт в Beancount.",
+    "Тази покупка принадлежи на друг акаунт в Beancount. Влезте с този акаунт, за да я използвате, или пишете на support@beancount.io.",
   planPurchaseInvalid:
     "Покупката в магазина не можа да бъде потвърдена. Ако сте таксувани, пишете на support@beancount.io.",
   planPurchaseNotConfirmed:
     "Покупката ви още не е потвърдена. Приложението ще опита отново при следващото отваряне.",
   planPurchaseFailed: "Покупката не беше извършена. Опитайте отново.",
+  planRestorePurchases: "Възстановяване на покупките",
+  planRestoreNothing: "Няма абонамент за възстановяване.",
+  planRestoreFailed:
+    "Покупките ви не можаха да бъдат възстановени. Опитайте отново.",
+  planBillingGraceAppStore:
+    "App Store не успя да поднови плана ви. Той остава активен, докато плащането се опитва отново. Обновете начина на плащане, за да го запазите.",
+  planBillingGraceGooglePlay:
+    "Google Play не успя да поднови плана ви. Той остава активен, докато плащането се опитва отново. Обновете начина на плащане, за да го запазите.",
+  planBillingHoldAppStore:
+    "App Store не успя да вземе плащането ви, затова планът ви е спрян. Обновете начина на плащане, за да го възстановите.",
+  planBillingHoldGooglePlay:
+    "Google Play не успя да вземе плащането ви, затова планът ви е задържан. Обновете начина на плащане, за да го възстановите.",
   planChangeOtherGoogleAccount:
     "Този план е закупен с друг акаунт в Google. Променете го от този акаунт в Google Play.",
   supportSettings: "Поддръжка",
@@ -895,6 +912,8 @@ export const bg: Translations = {
     "Този сървър все още не може да задава валута. Изберете USD или обновете сървъра.",
   ledgerOwnerLimitReached:
     "Тази книга достигна лимита на собственика от {{limit}} записа. Само собственикът може да го увеличи.",
+  ledgerOwnLimitReached:
+    "Тази книга достигна лимита на вашия план от {{limit}} записа.",
   createLedgerPlanLimit:
     "Достигнахте лимита на книгите за вашия план {{plan}} ({{limit}}).",
   createLedgerTierLimit:

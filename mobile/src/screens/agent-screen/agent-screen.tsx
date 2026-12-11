@@ -33,6 +33,7 @@ import {
 import { AGENT_PRESET_KEYS } from "./presets";
 import { useRouteParams } from "@/common/hooks/use-route-params";
 import { useStackKeyboardOffset } from "@/common/hooks/use-stack-keyboard-offset";
+import { useRequesterLimitOffer } from "@/screens/plan-screen/use-plan-offer";
 
 const getStyles = (theme: ColorTheme) =>
   StyleSheet.create({
@@ -271,6 +272,9 @@ function AgentScreenImpl() {
   const errorKind = error ? classifyAgentError(error) : undefined;
   const notConfigured =
     errorKind === "notConfigured" ? agentConfigurationError(error) : null;
+  // The allowance is the requester's own plan's, so a purchase in this app
+  // can lift it (ADR 001 D14).
+  const quotaOffer = useRequesterLimitOffer(errorKind === "quota");
 
   // The shared stack offset (insets.top + 44 on iOS), not a literal: 96 only
   // matched one inset size, floating the composer ~24 pt too high on iPad
@@ -362,6 +366,15 @@ function AgentScreenImpl() {
               testID="agent-quota-notice"
               title={t("agentQuotaTitle")}
               body={t("agentQuotaBody")}
+              action={
+                quotaOffer.offered
+                  ? {
+                      label: t("planSeePlans"),
+                      testID: "agent-quota-plans",
+                      onPress: quotaOffer.openPlans,
+                    }
+                  : undefined
+              }
             />
           )}
 

@@ -212,20 +212,36 @@ export const uk: Translations = {
   planStoreActionFailed: "Не вдалося відкрити магазин. Спробуйте ще раз.",
   planSubscribe: "Оформити підписку",
   planChangeToThis: "Перейти на цей план",
+  planSeePlans: "Переглянути плани",
+  planOverlapAppStore:
+    "Ваш поточний план діє до {{date}}, а App Store стягне оплату сьогодні.",
+  planOverlapGooglePlay:
+    "Ваш поточний план діє до {{date}}, а Google Play стягне оплату сьогодні.",
   planPurchaseDone: "Ваш план активний.",
   planChangeScheduled:
     "Зміну плану збережено. Вона набуде чинності, коли магазин її застосує.",
   planPurchaseWaiting:
     "Ця покупка очікує схвалення або оплати. План почне діяти, щойно магазин її завершить.",
   planPurchaseOwnedElsewhere:
-    "Ця покупка належить іншому обліковому запису Beancount, {{email}}.",
+    "Ця покупка належить іншому обліковому запису Beancount, {{email}}. Увійдіть у цей обліковий запис, щоб нею користуватися, або напишіть на support@beancount.io.",
   planPurchaseOwnedElsewhereUnnamed:
-    "Ця покупка належить іншому обліковому запису Beancount.",
+    "Ця покупка належить іншому обліковому запису Beancount. Увійдіть у цей обліковий запис, щоб нею користуватися, або напишіть на support@beancount.io.",
   planPurchaseInvalid:
     "Не вдалося підтвердити покупку в магазині. Якщо з вас стягнули кошти, напишіть на support@beancount.io.",
   planPurchaseNotConfirmed:
     "Покупку ще не вдалося підтвердити. Застосунок спробує знову під час наступного відкриття.",
   planPurchaseFailed: "Покупка не відбулася. Спробуйте ще раз.",
+  planRestorePurchases: "Відновити покупки",
+  planRestoreNothing: "Немає підписки для відновлення.",
+  planRestoreFailed: "Не вдалося відновити покупки. Спробуйте ще раз.",
+  planBillingGraceAppStore:
+    "App Store не вдалося продовжити ваш план. Він залишається активним, поки платіж пробують провести знову. Оновіть спосіб оплати, щоб зберегти його.",
+  planBillingGraceGooglePlay:
+    "Google Play не вдалося продовжити ваш план. Він залишається активним, поки платіж пробують провести знову. Оновіть спосіб оплати, щоб зберегти його.",
+  planBillingHoldAppStore:
+    "App Store не вдалося отримати оплату, тому ваш план призупинено. Оновіть спосіб оплати, щоб відновити його.",
+  planBillingHoldGooglePlay:
+    "Google Play не вдалося отримати оплату, тому ваш план утримується. Оновіть спосіб оплати, щоб відновити його.",
   planChangeOtherGoogleAccount:
     "Цей план придбано з іншого облікового запису Google. Змініть його з того облікового запису в Google Play.",
   supportSettings: "Підтримка",
@@ -910,6 +926,8 @@ export const uk: Translations = {
     "Цей сервер ще не вміє задавати валюту. Виберіть USD або оновіть сервер.",
   ledgerOwnerLimitReached:
     "Ця книга досягла ліміту власника в {{limit}} записів. Збільшити його може лише власник.",
+  ledgerOwnLimitReached:
+    "Ця книга досягла ліміту вашого плану в {{limit}} записів.",
   createLedgerPlanLimit:
     "Ви досягли ліміту книг вашого плану {{plan}} ({{limit}}).",
   createLedgerTierLimit:

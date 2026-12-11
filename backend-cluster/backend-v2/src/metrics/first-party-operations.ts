@@ -158,6 +158,7 @@ const CURRENT_OPERATIONS = [
   "ParseReceiptWithCurrency",
   "PlanScreen",
   "PlanSheet",
+  "PlanStoreStatus",
   "PreviewLeaveLedger",
   "PreviewPlanChange",
   "QueryShell",

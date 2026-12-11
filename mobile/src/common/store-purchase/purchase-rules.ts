@@ -364,6 +364,44 @@ export function requestFailureNotice(
   }
 }
 
+const RESTORE_FAILED: PurchaseNotice = {
+  key: "planRestoreFailed",
+  type: "error",
+};
+
+/**
+ * What Restore Purchases says (D9), from the outcome of re-sending each of the
+ * store's current purchases to the backend. A restored plan comes first, then
+ * another account's purchase, which names that account; an ended or invalid
+ * purchase restores nothing.
+ */
+export function restoreNotice(
+  outcomes: readonly { purchase: { id: string }; status: PurchaseFlowStatus }[],
+  owners: ReadonlyMap<string, string | null>,
+): PurchaseNotice {
+  const first = (...statuses: PurchaseFlowStatus["status"][]) =>
+    outcomes.find(({ status }) => statuses.includes(status.status));
+  const restored = first("entitled");
+  if (restored) return purchaseNotice(restored.status);
+  const conflict = first("ownership_conflict");
+  if (conflict) {
+    return purchaseNotice(
+      conflict.status,
+      owners.get(conflict.purchase.id) ?? null,
+    );
+  }
+  if (first("store_pending", "verified", "linked")) return WAITING;
+  if (first("failed", "verification_delayed")) return RESTORE_FAILED;
+  return { key: "planRestoreNothing", type: "text" };
+}
+
+/** What a Restore that failed before reaching the backend says, if anything. */
+export function restoreFailureNotice(
+  code: string | null,
+): PurchaseNotice | null {
+  return code === "user-cancelled" ? null : RESTORE_FAILED;
+}
+
 /** A store or backend failure's code, never its message. */
 export function failureCode(error: unknown): string | null {
   const code =

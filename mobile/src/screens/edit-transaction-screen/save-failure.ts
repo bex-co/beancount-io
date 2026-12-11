@@ -38,6 +38,11 @@ export function selectOutcomeFailure(
   i18n: Parameters<typeof ledgerWriteFailureMessage>[1],
   context?: RefusalContext,
 ): SaveFailure {
+  // The owner's words for their own limit, shown with the way to the plan
+  // sheet (ADR 001 D14), not the collaborator's "only the owner can raise it".
+  if (outcome.planOffered) {
+    return { kind: "rejected", message: outcome.message };
+  }
   // An entry is addressed by a hash of its content, so one changed elsewhere
   // is answered NOT_FOUND before any checksum is compared — the same stale
   // edit a checksum conflict reports, and it gets the same Reload (w21/028).

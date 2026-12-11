@@ -214,20 +214,37 @@ export const ca: Translations = {
   planStoreActionFailed: "No s'ha pogut obrir la botiga. Torneu-ho a provar.",
   planSubscribe: "Contracta",
   planChangeToThis: "Canvia a aquest pla",
+  planSeePlans: "Mostra els plans",
+  planOverlapAppStore:
+    "El vostre pla actual es manté fins al {{date}}, i l’App Store cobra avui.",
+  planOverlapGooglePlay:
+    "El vostre pla actual es manté fins al {{date}}, i Google Play cobra avui.",
   planPurchaseDone: "El vostre pla és actiu.",
   planChangeScheduled:
     "S'ha desat el canvi de pla. Entrarà en vigor quan la botiga l'apliqui.",
   planPurchaseWaiting:
     "Aquesta compra espera aprovació o pagament. El vostre pla començarà quan la botiga la completi.",
   planPurchaseOwnedElsewhere:
-    "Aquesta compra pertany a un altre compte de Beancount, {{email}}.",
+    "Aquesta compra pertany a un altre compte de Beancount, {{email}}. Inicieu la sessió amb aquell compte per fer-la servir, o escriviu a support@beancount.io.",
   planPurchaseOwnedElsewhereUnnamed:
-    "Aquesta compra pertany a un altre compte de Beancount.",
+    "Aquesta compra pertany a un altre compte de Beancount. Inicieu la sessió amb aquell compte per fer-la servir, o escriviu a support@beancount.io.",
   planPurchaseInvalid:
     "No s'ha pogut confirmar la compra a la botiga. Si se us ha cobrat, escriviu a support@beancount.io.",
   planPurchaseNotConfirmed:
     "Encara no s'ha pogut confirmar la compra. L'aplicació ho tornarà a provar la propera vegada que s'obri.",
   planPurchaseFailed: "La compra no s'ha completat. Torneu-ho a provar.",
+  planRestorePurchases: "Restaura les compres",
+  planRestoreNothing: "No hi ha cap subscripció per restaurar.",
+  planRestoreFailed:
+    "No s'han pogut restaurar les compres. Torneu-ho a provar.",
+  planBillingGraceAppStore:
+    "L'App Store no ha pogut renovar el vostre pla. Continua actiu mentre es torna a intentar el pagament. Actualitzeu el mètode de pagament per mantenir-lo.",
+  planBillingGraceGooglePlay:
+    "Google Play no ha pogut renovar el vostre pla. Continua actiu mentre es torna a intentar el pagament. Actualitzeu el mètode de pagament per mantenir-lo.",
+  planBillingHoldAppStore:
+    "L'App Store no ha pogut cobrar el pagament, així que el vostre pla està en pausa. Actualitzeu el mètode de pagament per recuperar-lo.",
+  planBillingHoldGooglePlay:
+    "Google Play no ha pogut cobrar el pagament, així que el vostre pla està retingut. Actualitzeu el mètode de pagament per recuperar-lo.",
   planChangeOtherGoogleAccount:
     "Aquest pla es va comprar amb un altre compte de Google. Canvieu-lo des d'aquell compte a Google Play.",
   supportSettings: "Suport",
@@ -920,6 +937,8 @@ export const ca: Translations = {
     "Aquest servidor encara no pot definir una moneda. Trieu USD o actualitzeu el servidor.",
   ledgerOwnerLimitReached:
     "Aquest llibre ha assolit el límit de {{limit}} assentaments del propietari. Només el propietari el pot augmentar.",
+  ledgerOwnLimitReached:
+    "Aquest llibre ha assolit el límit de {{limit}} assentaments del vostre pla.",
   createLedgerPlanLimit:
     "Heu assolit el límit de llibres del vostre pla {{plan}} ({{limit}}).",
   createLedgerTierLimit:

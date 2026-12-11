@@ -202,20 +202,36 @@ export const en = {
   planStoreActionFailed: "Couldn't open the store. Please try again.",
   planSubscribe: "Subscribe",
   planChangeToThis: "Switch to this plan",
+  planSeePlans: "See plans",
+  planOverlapAppStore:
+    "Your current plan stays until {{date}}, and the App Store charges today.",
+  planOverlapGooglePlay:
+    "Your current plan stays until {{date}}, and Google Play charges today.",
   planPurchaseDone: "Your plan is active.",
   planChangeScheduled:
     "Your plan change is saved. It takes effect when the store applies it.",
   planPurchaseWaiting:
     "This purchase is waiting for approval or payment. Your plan starts once the store completes it.",
   planPurchaseOwnedElsewhere:
-    "This purchase belongs to another Beancount account, {{email}}.",
+    "This purchase belongs to another Beancount account, {{email}}. Sign in with that account to use it, or write to support@beancount.io.",
   planPurchaseOwnedElsewhereUnnamed:
-    "This purchase belongs to another Beancount account.",
+    "This purchase belongs to another Beancount account. Sign in with that account to use it, or write to support@beancount.io.",
   planPurchaseInvalid:
     "The store purchase couldn't be confirmed. If you were charged, write to support@beancount.io.",
   planPurchaseNotConfirmed:
     "Couldn't confirm your purchase yet. The app tries again the next time it opens.",
   planPurchaseFailed: "The purchase didn't go through. Please try again.",
+  planRestorePurchases: "Restore purchases",
+  planRestoreNothing: "There's no subscription to restore.",
+  planRestoreFailed: "Couldn't restore your purchases. Please try again.",
+  planBillingGraceAppStore:
+    "The App Store couldn't renew your plan. It stays active while the payment is retried. Update your payment method to keep it.",
+  planBillingGraceGooglePlay:
+    "Google Play couldn't renew your plan. It stays active while the payment is retried. Update your payment method to keep it.",
+  planBillingHoldAppStore:
+    "The App Store couldn't take your payment, so your plan is paused. Update your payment method to restore it.",
+  planBillingHoldGooglePlay:
+    "Google Play couldn't take your payment, so your plan is on hold. Update your payment method to restore it.",
   planChangeOtherGoogleAccount:
     "This plan was bought with another Google account. Change it from that account in Google Play.",
   supportSettings: "Support",
@@ -919,6 +935,8 @@ export const en = {
     "This server can't set a currency yet. Choose USD, or update the server.",
   ledgerOwnerLimitReached:
     "This ledger has reached its owner's limit of {{limit}} entries. Only the owner can raise it.",
+  ledgerOwnLimitReached:
+    "This ledger has reached your plan's limit of {{limit}} entries.",
   createLedgerPlanLimit:
     "You've reached the ledger limit of your {{plan}} plan ({{limit}}).",
   createLedgerTierLimit:
