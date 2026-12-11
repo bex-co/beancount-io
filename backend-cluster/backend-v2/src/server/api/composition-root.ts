@@ -47,6 +47,7 @@ import {
 } from "@modelcontextprotocol/sdk/types.js";
 import type {
   CallToolResult,
+  ListResourcesResult,
   ReadResourceResult,
 } from "@modelcontextprotocol/sdk/types.js";
 import { z, type ZodTypeAny } from "zod";
@@ -109,8 +110,8 @@ import {
   MCP_RESOURCES,
   RESOURCE_SCHEME,
   listLedgerResources,
+  resourceListPage,
   resourceTemplateFor,
-  type ListedMcpResource,
 } from "@/features/ai-agent/api/mcp-resources";
 import { withRequiredQueryNames } from "@/features/ai-agent/api/mcp-resource-template";
 import type { McpRequestContext } from "@/features/ai-agent/api/mcp-context";
@@ -733,24 +734,6 @@ export function assembleMcpRegistry(
     },
   );
 
-  // One enumeration per request, shared by every template's list callback:
-  // resources/list fans out to each template, and without the memo each one
-  // would re-list ledgers and source files on its own. A failed enumeration
-  // lists nothing rather than failing resources/list — discovery is advisory,
-  // and the per-read gate still guards every fetch.
-  let sharedListing: Promise<readonly ListedMcpResource[]> | undefined;
-  const listOnce = (): Promise<readonly ListedMcpResource[]> => {
-    if (!sharedListing) {
-      sharedListing = listLedgerResources(toolCtx).catch((error) => {
-        mcpLogger.error("MCP resource listing failed", {
-          error: error instanceof Error ? error.message : String(error),
-        });
-        return [];
-      });
-    }
-    return sharedListing;
-  };
-
   // Every template with its read handler, in registration order, for the
   // `resources/read` dispatcher below.
   const resourceReaders: {
@@ -771,36 +754,9 @@ export function assembleMcpRegistry(
   };
 
   for (const descriptor of MCP_RESOURCES) {
-    const listable =
-      descriptor.listSegment !== undefined ||
-      descriptor.listPerSourceFile === true;
     registerReadableResource(
       descriptor.name,
-      resourceTemplateFor(
-        descriptor,
-        listable
-          ? async () => {
-              // Listing is gated like a read of the same op: enumeration
-              // authorizes per service call, and the shared budget applies.
-              await gateMcpCall(
-                mcpResourceOpId(descriptor.name),
-                toolCtx,
-                config,
-              );
-              const listed = await listOnce();
-              return {
-                resources: listed
-                  .filter((entry) => entry.template === descriptor.name)
-                  .map(({ uri, title, mimeType }) => ({
-                    uri,
-                    name: descriptor.name,
-                    title,
-                    mimeType,
-                  })),
-              };
-            }
-          : undefined,
-      ),
+      resourceTemplateFor(descriptor),
       {
         title: descriptor.title,
         description: descriptor.description,
@@ -841,10 +797,10 @@ export function assembleMcpRegistry(
       ),
   );
 
-  // `resources/templates/list` and `resources/list` stay the SDK's, but
-  // `resources/read` is answered here, as `tools/call` is above. The SDK's
-  // dispatcher parses the URI with `new URL()` before it consults any
-  // template, so a string that is not a URI at all threw a bare `TypeError`
+  // `resources/templates/list` stays the SDK's, but `resources/read` is
+  // answered here, as `tools/call` is above. The SDK's dispatcher parses the
+  // URI with `new URL()` before it consults any template, so a string that
+  // is not a URI at all threw a bare `TypeError`
   // — `-32603 Invalid URL`, no `data.code`, no hint — and one in another
   // scheme matched nothing and got the SDK's own uncoded "not found" (w5/041).
   // Dispatching over the same templates in the same order keeps every other
@@ -902,6 +858,67 @@ export function assembleMcpRegistry(
         { resource: UNKNOWN_RESOURCE },
         config,
       );
+    },
+  );
+
+  // `resources/list` is answered here too. The SDK's handler merges the
+  // templates' list callbacks and sends no `nextCursor`, so an unpinned
+  // credential saw only its first 20 ledgers, as if that were all of them,
+  // and a `cursor` was ignored (w31-routine/472). This one pages by the
+  // ledger catalog and keeps the SDK's order: entries grouped by template.
+  const listableResources = MCP_RESOURCES.filter(
+    (descriptor) =>
+      descriptor.listSegment !== undefined ||
+      descriptor.listPerSourceFile === true,
+  );
+  const resourcesListHint =
+    "`resources/list` takes an optional string `params.cursor` and no other parameters.";
+  server.server.setRequestHandler(
+    ListResourcesRequestSchema.pick({ method: true }).passthrough(),
+    async (rawRequest): Promise<ListResourcesResult> => {
+      assertMcpParams(rawRequest, resourcesListHint);
+      const validated = ListResourcesRequestSchema.safeParse(rawRequest);
+      if (!validated.success) {
+        return refuseMcpParameters(validated.error, resourcesListHint);
+      }
+      let page: number;
+      try {
+        page = resourceListPage(validated.data.params?.cursor);
+      } catch (error) {
+        return refuseMcpParameters(
+          error,
+          "Omit `params.cursor` for the first page, then send each `nextCursor` back unchanged.",
+        );
+      }
+      // Listing is gated like a read of each op it lists: enumeration
+      // authorizes per service call, and the shared budget applies.
+      for (const descriptor of listableResources) {
+        await gateMcpCall(mcpResourceOpId(descriptor.name), toolCtx, config);
+      }
+      // A failed enumeration lists nothing rather than failing the call —
+      // discovery is advisory, and the per-read gate still guards every fetch.
+      const listed = await listLedgerResources(toolCtx, page).catch((error) => {
+        mcpLogger.error("MCP resource listing failed", {
+          error: error instanceof Error ? error.message : String(error),
+        });
+        return { resources: [], nextCursor: undefined };
+      });
+      return {
+        resources: listableResources.flatMap((descriptor) =>
+          listed.resources
+            .filter((entry) => entry.template === descriptor.name)
+            .map(({ uri, title, mimeType }) => ({
+              uri,
+              name: descriptor.name,
+              title,
+              description: descriptor.description,
+              mimeType,
+            })),
+        ),
+        ...(listed.nextCursor !== undefined && {
+          nextCursor: listed.nextCursor,
+        }),
+      };
     },
   );
 
@@ -1066,9 +1083,9 @@ export function assembleMcpRegistry(
     },
   );
 
-  // The four list methods keep the SDK's handlers, but a malformed `params`
-  // (a non-string `cursor`) failed the SDK's own parse as `-32603` with the
-  // raw zod dump. Each is wrapped to answer like the methods above.
+  // The other three list methods keep the SDK's handlers, but a malformed
+  // `params` (a non-string `cursor`) failed the SDK's own parse as `-32603`
+  // with the raw zod dump. Each is wrapped to answer like the methods above.
   const sdkHandlers = (
     server.server as unknown as {
       _requestHandlers: Map<
@@ -1079,7 +1096,6 @@ export function assembleMcpRegistry(
   )._requestHandlers;
   for (const [schema, inventory] of [
     [ListToolsRequestSchema, "tools/list"],
-    [ListResourcesRequestSchema, "resources/list"],
     [ListResourceTemplatesRequestSchema, "resources/templates/list"],
     [ListPromptsRequestSchema, "prompts/list"],
   ] as const) {

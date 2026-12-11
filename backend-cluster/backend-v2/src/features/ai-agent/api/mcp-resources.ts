@@ -44,16 +44,18 @@ import {
   queryTemplate,
   type QueryResourceTemplate,
 } from "./mcp-resource-template";
-import {
-  ResourceTemplate,
-  type ListResourcesCallback,
-} from "@modelcontextprotocol/sdk/server/mcp.js";
+import { ResourceTemplate } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { type McpRequestContext, resolveMcpLedger } from "./mcp-context";
 import { createLedgerId, parseLedgerId } from "@/shared/str";
 import { VOCABULARY_READS } from "@/features/ledger/api/rest/v1/vocabulary-handler";
 import { LEDGER_OPTIONS_READS } from "@/features/ledger/api/rest/v1/options-handler";
 import { ANALYSIS_READS } from "@/features/ledger/api/rest/v1/analysis-handler";
-import { NotFoundError, OperationNotAllowedError } from "@/shared/errors";
+import {
+  BadUserInputError,
+  NotFoundError,
+  OperationNotAllowedError,
+} from "@/shared/errors";
+import { numberedPage } from "@/shared/page-info";
 import type { LedgerArchive } from "@/features/ledger/service/ledger-archive-service";
 
 /**
@@ -965,8 +967,8 @@ export const MCP_RESOURCES: readonly McpResourceDescriptor[] =
   RESOURCE_DESCRIPTORS.map(withTimeHint);
 
 /** One concrete entry for `resources/list`. */
-export interface ListedMcpResource {
-  /** The descriptor it was enumerated from, so each template lists its own. */
+interface ListedMcpResource {
+  /** The descriptor it was enumerated from; `resources/list` groups by it. */
   readonly template: string;
   readonly uri: string;
   readonly title: string;
@@ -974,31 +976,97 @@ export interface ListedMcpResource {
 }
 
 /** Source-file entries per ledger are capped: this is discovery, not a crawl. */
-const MAX_LISTED_SOURCE_FILES = 100;
+export const MAX_LISTED_SOURCE_FILES = 100;
 
 /**
- * The concrete `resources/list` enumeration for the credential's ledger
- * (w2/m27:t004).
+ * Ledgers per `resources/list` page (w31-routine/472). A page is bounded by
+ * ledgers because their source files are read one ledger after another.
+ */
+export const LEDGERS_PER_RESOURCE_PAGE = 20;
+
+/** One `resources/list` page, with the cursor of the next when one may follow. */
+interface ListedMcpResourcePage {
+  readonly resources: readonly ListedMcpResource[];
+  readonly nextCursor?: string;
+}
+
+/**
+ * The opaque `resources/list` cursor: the catalog page it continues from and
+ * the page size it was issued with, so a cursor never names another boundary.
+ */
+const resourceCursorFor = (page: number): string =>
+  Buffer.from(
+    JSON.stringify({ page, limit: LEDGERS_PER_RESOURCE_PAGE }),
+  ).toString("base64url");
+
+/**
+ * The catalog page a `resources/list` cursor continues from; no cursor is the
+ * first page. A cursor this server would not have issued is refused rather
+ * than read as the first page again (w31-routine/472).
+ */
+export function resourceListPage(cursor: string | undefined): number {
+  if (cursor === undefined) return 1;
+  let page: unknown;
+  try {
+    page = (
+      JSON.parse(Buffer.from(cursor, "base64url").toString("utf8")) as {
+        page?: unknown;
+      }
+    ).page;
+  } catch {
+    page = undefined;
+  }
+  if (
+    typeof page === "number" &&
+    Number.isSafeInteger(page) &&
+    page > 1 &&
+    resourceCursorFor(page) === cursor
+  ) {
+    return page;
+  }
+  throw new BadUserInputError(
+    "`params.cursor` is not a cursor this server issued",
+    "params.cursor",
+  );
+}
+
+/**
+ * One page of the concrete `resources/list` enumeration (w2/m27:t004).
  *
- * A pinned credential enumerates its one ledger; an unpinned credential
- * enumerates the first catalog page. Static segments come from the
- * descriptors' `listSegment`; file URIs come from the ledger's source files,
- * capped. Listing authorizes exactly like reading (each service call runs its
- * own `authorizeLedger`) but grants nothing: a listed URI still passes the
+ * A pinned credential enumerates its one ledger, on one page; an unpinned
+ * credential enumerates one catalog page of {@link LEDGERS_PER_RESOURCE_PAGE}
+ * ledgers, with a `nextCursor` while the catalog page comes back full
+ * (w31-routine/472). Static segments come from the descriptors'
+ * `listSegment`; file URIs come from the ledger's source files, capped.
+ * Listing authorizes exactly like reading (each service call runs its own
+ * `authorizeLedger`) but grants nothing: a listed URI still passes the
  * per-read gate, so a grant revoked after listing bites on the next fetch
  * (ADR 0007 D5).
  */
 export async function listLedgerResources(
   context: McpRequestContext,
-): Promise<readonly ListedMcpResource[]> {
-  const ledgers = context.identity.ledgerScope
-    ? [context.identity.ledgerScope]
+  page = 1,
+): Promise<ListedMcpResourcePage> {
+  const { ledgerScope } = context.identity;
+  const ledgers = ledgerScope
+    ? page === 1
+      ? [ledgerScope]
+      : []
     : (
         await context.ledgerWorkflow.listLedgers({
           identity: context.identity,
-          args: { page: 1, limit: 20 },
+          args: { page, limit: LEDGERS_PER_RESOURCE_PAGE },
         })
       ).map((ledger) => ledger.fullName);
+  // The has-more rule every numbered catalog read uses: a full page may be
+  // followed by another. A pinned credential's catalog is its one ledger.
+  const { nextPage } = ledgerScope
+    ? { nextPage: undefined }
+    : numberedPage({
+        returned: ledgers.length,
+        page,
+        limit: LEDGERS_PER_RESOURCE_PAGE,
+      });
   const listed: ListedMcpResource[] = [];
   const fileTemplate = MCP_RESOURCES.find(
     (descriptor) => descriptor.listPerSourceFile,
@@ -1037,7 +1105,10 @@ export async function listLedgerResources(
       }
     }
   }
-  return listed;
+  return {
+    resources: listed,
+    ...(nextPage !== undefined && { nextCursor: resourceCursorFor(nextPage) }),
+  };
 }
 
 /** The SDK template object for a descriptor.
@@ -1064,15 +1135,15 @@ export const queryTemplateFor = (
   return template;
 };
 /**
- * The SDK template object for a descriptor, optionally carrying this
- * request's `resources/list` callback (w2/m27:t004). The wrapper is rebuilt
- * per call while the parsed URI template stays cached.
+ * The SDK template object for a descriptor. It carries no list callback:
+ * `resources/list` is answered by the composition root, which pages it
+ * (w31-routine/472). The wrapper is rebuilt per call while the parsed URI
+ * template stays cached.
  */
 export const resourceTemplateFor = (
   descriptor: McpResourceDescriptor,
-  list?: ListResourcesCallback,
 ): ResourceTemplate => {
   return new ResourceTemplate(queryTemplateFor(descriptor), {
-    list: list ?? undefined,
+    list: undefined,
   });
 };

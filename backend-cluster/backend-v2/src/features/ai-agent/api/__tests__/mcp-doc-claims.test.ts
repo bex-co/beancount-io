@@ -18,6 +18,10 @@ import { MAX_BQL_QUERY_BYTES } from "@/features/ledger/utils/bql-query-size-limi
 import { HOST_DEFAULT_LIMIT } from "@/shared/host-page";
 import { MCP_ERROR_PAGE } from "@/features/ledger/utils/error-page";
 import { MAX_SUGGEST_TRANSACTIONS } from "@/features/llm/utils/suggest-categories-cap";
+import {
+  LEDGERS_PER_RESOURCE_PAGE,
+  MAX_LISTED_SOURCE_FILES,
+} from "../mcp-resources";
 import { MAX_PREVIEW_LINES } from "@/shared/unified-diff";
 import type { AppConfig } from "@/config/config";
 import type { McpRequestContext } from "../mcp-context";
@@ -191,6 +195,17 @@ const CLAIMS: Claim[] = [
     violations: () => (HOST_DEFAULT_LIMIT === 30 ? [] : ["HOST_DEFAULT_LIMIT"]),
   },
   {
+    // w31-routine/472: resources/list pages by ledger and caps file URIs.
+    id: "resources/list pages 20 ledgers and lists up to 100 files each",
+    doc: "plus up to 100 of its source files (the `source-files` read lists them all). It returns up to 20 ledgers per page",
+    violations: () => [
+      ...(MAX_LISTED_SOURCE_FILES === 100 ? [] : ["MAX_LISTED_SOURCE_FILES"]),
+      ...(LEDGERS_PER_RESOURCE_PAGE === 20
+        ? []
+        : ["LEDGERS_PER_RESOURCE_PAGE"]),
+    ],
+  },
+  {
     id: "category suggestions take at most 500 transactions per read",
     doc: "at most 500 transactions per read",
     violations: () =>
@@ -315,6 +330,9 @@ const STALE = [
   // w31-routine/364: a summary whose aggregates name no currency reads its accounts
   // (w31-routine/362), and an empty one falls back to the operating currency first.
   "use the USD fallback",
+  // w31-routine/472: resources/list stops at one page of ledgers; it does not
+  // hold all of them.
+  "each of the credential's ledgers' static reads",
 ];
 
 let served: Served;

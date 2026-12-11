@@ -1487,13 +1487,20 @@ Resources provide URI-addressed context, separate from `tools/call`, following
 MCP's [resource model](https://modelcontextprotocol.io/specification/2025-11-25/server/resources).
 Discover them with **`resources/templates/list`**, then instantiate a URI and
 send `resources/read`. Templates are the complete inventory. `resources/list`
-enumerates instances rather than templates, and returns a narrower set: each of
-the credential's ledgers' static reads — `source-files`,
+enumerates instances rather than templates, and returns a narrower set: for
+each ledger the credential can read, its static reads — `source-files`,
 `statements/income-statement`, `statements/balance-sheet`, `accounts`,
-`metadata`, `payees`, `errors` — plus up to the capped number of its source
-files. A template with a required argument a URI cannot guess, such as
-`{archive}` or `{prNumber}`, is not enumerable and appears only in the template
-list. Clients vary in how they expose these reads to an agent.
+`metadata`, `payees`, `errors` — plus up to 100 of its source files (the
+`source-files` read lists them all). It returns up to 20 ledgers per page, in
+the order `listLedgers` returns them. A page of 20 carries an opaque
+`nextCursor`; send it back unchanged as `params.cursor` for the next page. A
+page without one is the last, so when the ledger count is a multiple of 20 the
+last page is empty. A ledger-pinned credential lists its one ledger on one
+page. A `cursor` the server did not issue is refused with `-32602` and
+`BAD_USER_INPUT` (w31-routine/472). A template with a required argument a URI
+cannot guess, such as `{archive}` or `{prNumber}`, is not enumerable and
+appears only in the template list. Clients vary in how they expose these reads
+to an agent.
 
 A `{?name,…}` suffix marks the query-string names a template reads — not
 that they are optional. Several are effectively required: `pull-request`

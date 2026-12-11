@@ -161,6 +161,9 @@ describe("MCP outer request parameters over SDK dispatch (w6/001)", () => {
         field: "cursor",
       })),
     ),
+    // resources/list pages, so a cursor it did not issue is refused rather
+    // than read as the first page again (w31-routine/472).
+    { method: "resources/list", params: { cursor: "bogus" }, field: "cursor" },
     {
       method: "initialize",
       params: { protocolVersion: "2025-11-25", capabilities: {} },
@@ -211,7 +214,10 @@ describe("MCP outer request parameters over SDK dispatch (w6/001)", () => {
     "prompts/list",
   ])("%s still lists, with or without a string cursor", async (method) => {
     await withClient(async (f) => {
-      for (const params of [undefined, {}, { cursor: "bogus" }]) {
+      // The one-page lists ignore a cursor; resources/list refuses one it
+      // did not issue (above).
+      const cursors = method === "resources/list" ? [] : [{ cursor: "bogus" }];
+      for (const params of [undefined, {}, ...cursors]) {
         await expect(
           f.client.request(request(method, params), ResultSchema),
         ).resolves.toBeDefined();
@@ -652,14 +658,23 @@ describe("MCP protocol handler argument limits (w31-routine/079)", () => {
       );
       expect(init.serverInfo.name).toBe("beancount-mcp");
 
-      // Valid */list with UTF-8 / paired-surrogate emoji cursor.
+      // Valid */list with UTF-8 / paired-surrogate emoji cursor. The text
+      // boundary passes it; resources/list then refuses it only as a cursor
+      // it did not issue (w31-routine/472), with the paging hint.
       for (const method of listMethods) {
-        await expect(
-          f.client.request(
-            request(method, { cursor: "cursor-😀-café" }),
-            ResultSchema,
-          ),
-        ).resolves.toBeDefined();
+        const listed = f.client.request(
+          request(method, { cursor: "cursor-😀-café" }),
+          ResultSchema,
+        );
+        await (method === "resources/list"
+          ? expect(listed).rejects.toMatchObject({
+              code: -32602,
+              data: {
+                code: "BAD_USER_INPUT",
+                hint: expect.stringContaining("nextCursor"),
+              },
+            })
+          : expect(listed).resolves.toBeDefined());
       }
 
       // Valid ping with absent, empty, and UTF-8 / emoji params.

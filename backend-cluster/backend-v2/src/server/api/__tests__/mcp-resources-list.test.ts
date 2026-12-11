@@ -2,8 +2,14 @@ import "reflect-metadata";
 
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import {
+  McpError,
+  type ListResourcesResult,
+} from "@modelcontextprotocol/sdk/types.js";
 import { assembleMcpRegistry } from "../composition-root";
 import {
+  LEDGERS_PER_RESOURCE_PAGE,
+  MAX_LISTED_SOURCE_FILES,
   MCP_RESOURCES,
   listLedgerResources,
 } from "@/features/ai-agent/api/mcp-resources";
@@ -189,23 +195,157 @@ describe("journal template descriptions (w23-routine/142)", () => {
 describe("listLedgerResources", () => {
   it("caps file entries at 100 source files", async () => {
     const files = Array.from({ length: 150 }, (_, i) => `f${i}.bean`);
-    const listed = await listLedgerResources(
+    const { resources } = await listLedgerResources(
       toolCtx({ identity: pinned, sourceFiles: files }),
     );
     expect(
-      listed.filter((entry) => entry.template === "ledgerFile"),
-    ).toHaveLength(100);
+      resources.filter((entry) => entry.template === "ledgerFile"),
+    ).toHaveLength(MAX_LISTED_SOURCE_FILES);
+    expect(MAX_LISTED_SOURCE_FILES).toBe(100);
   });
 
   it("keeps the static entries when source files cannot be read", async () => {
-    const listed = await listLedgerResources(
+    const { resources } = await listLedgerResources(
       toolCtx({ identity: pinned, sourceFiles: new Error("revoked") }),
     );
     expect(
-      listed.some((entry) => entry.uri === "beancount://alice/personal/errors"),
+      resources.some(
+        (entry) => entry.uri === "beancount://alice/personal/errors",
+      ),
     ).toBe(true);
     expect(
-      listed.filter((entry) => entry.template === "ledgerFile"),
+      resources.filter((entry) => entry.template === "ledgerFile"),
     ).toHaveLength(0);
   });
+});
+
+/**
+ * w31-routine/472: an unpinned credential's list stopped at its first 20
+ * ledgers with no `nextCursor`, so a client read it as complete, and a
+ * `cursor` was ignored. The catalog fake pages like the real one.
+ */
+describe("resources/list pages by the ledger catalog", () => {
+  const unpinned: Identity = { ...pinned, ledgerScope: undefined };
+  const catalog = (count: number) =>
+    Array.from({ length: count }, (_, i) => ({
+      fullName: `alice/ledger-${String(i + 1).padStart(2, "0")}`,
+    }));
+
+  function pagedCtx(identity: Identity, ledgers: Array<{ fullName: string }>) {
+    const ctx = toolCtx({ identity });
+    (ctx.ledgerWorkflow.listLedgers as jest.Mock).mockImplementation(
+      async ({ args }: { args: { page: number; limit: number } }) =>
+        ledgers.slice((args.page - 1) * args.limit, args.page * args.limit),
+    );
+    return ctx;
+  }
+
+  async function listPage(
+    ctx: McpRequestContext,
+    params?: { cursor: string },
+  ): Promise<ListResourcesResult> {
+    const [clientTransport, serverTransport] =
+      InMemoryTransport.createLinkedPair();
+    const server = assembleMcpRegistry(ctx, config);
+    await server.connect(serverTransport);
+    const client = new Client({ name: "test", version: "1.0.0" });
+    await client.connect(clientTransport);
+    try {
+      return await client.listResources(params);
+    } finally {
+      await client.close();
+      await server.close();
+    }
+  }
+
+  const ledgersOf = ({ resources }: ListResourcesResult): string[] => [
+    ...new Set(
+      resources.map((resource) =>
+        resource.uri.split("/").slice(2, 4).join("/"),
+      ),
+    ),
+  ];
+
+  it("lists 20 ledgers a page and continues with nextCursor", async () => {
+    expect(LEDGERS_PER_RESOURCE_PAGE).toBe(20);
+    const ctx = pagedCtx(unpinned, catalog(25));
+    const first = await listPage(ctx);
+    expect(ledgersOf(first)).toEqual(
+      catalog(20).map((ledger) => ledger.fullName),
+    );
+    expect(first.nextCursor).toEqual(expect.any(String));
+
+    const second = await listPage(ctx, { cursor: first.nextCursor! });
+    expect(ledgersOf(second)).toEqual(
+      catalog(25)
+        .slice(20)
+        .map((ledger) => ledger.fullName),
+    );
+    expect(second.nextCursor).toBeUndefined();
+    expect(
+      (ctx.ledgerWorkflow.listLedgers as jest.Mock).mock.calls.map(
+        ([call]) => call.args,
+      ),
+    ).toEqual([
+      { page: 1, limit: 20 },
+      { page: 2, limit: 20 },
+    ]);
+    // Each entry still carries its template's metadata, as the SDK's
+    // handler merged it.
+    const errors = MCP_RESOURCES.find(
+      (entry) => entry.listSegment === "errors",
+    )!;
+    expect(
+      second.resources.find((resource) => resource.name === errors.name),
+    ).toEqual({
+      uri: "beancount://alice/ledger-21/errors",
+      name: errors.name,
+      title: errors.title,
+      description: errors.description,
+      mimeType: errors.mimeType,
+    });
+  });
+
+  it("ends with an empty page after a full last page", async () => {
+    const ctx = pagedCtx(unpinned, catalog(20));
+    const first = await listPage(ctx);
+    expect(ledgersOf(first)).toHaveLength(20);
+    const second = await listPage(ctx, { cursor: first.nextCursor! });
+    expect(second).toEqual({ resources: [] });
+  });
+
+  it("gives a pinned credential one page", async () => {
+    const ctx = pagedCtx(pinned, catalog(25));
+    const page = await listPage(ctx);
+    expect(ledgersOf(page)).toEqual(["alice/personal"]);
+    expect(page.nextCursor).toBeUndefined();
+    expect(ctx.ledgerWorkflow.listLedgers).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    "bogus",
+    "2",
+    // Well-formed, but naming the first page, another page size, or extra
+    // fields: none is a cursor this server issues.
+    Buffer.from('{"page":1,"limit":20}').toString("base64url"),
+    Buffer.from('{"page":2,"limit":50}').toString("base64url"),
+    Buffer.from('{"page":2,"limit":20,"x":1}').toString("base64url"),
+    `${Buffer.from('{"page":2,"limit":20}').toString("base64url")}=`,
+  ])(
+    "refuses cursor %j with -32602 BAD_USER_INPUT and no listing",
+    async (cursor) => {
+      const ctx = pagedCtx(unpinned, catalog(25));
+      const error = await listPage(ctx, { cursor }).catch(
+        (caught: unknown) => caught,
+      );
+      expect(error).toBeInstanceOf(McpError);
+      expect((error as McpError).code).toBe(-32602);
+      expect((error as McpError).data).toMatchObject({
+        code: "BAD_USER_INPUT",
+        message: expect.stringContaining("params.cursor"),
+        hint: expect.stringContaining("nextCursor"),
+      });
+      expect(ctx.ledgerWorkflow.listLedgers).not.toHaveBeenCalled();
+    },
+  );
 });

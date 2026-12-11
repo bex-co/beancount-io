@@ -68,8 +68,8 @@ describe("the MCP mount's rate-limit policy", () => {
   it.each([
     "tools/call",
     "resources/read",
-    // Enumerating ledgers and source files is real work; its list callbacks
-    // charge the matching resource op.
+    // Enumerating ledgers and source files is real work; its handler charges
+    // each listed template's resource op.
     "resources/list",
     "prompts/get",
   ])("charges %s, which is work rather than handshake", (method) => {
