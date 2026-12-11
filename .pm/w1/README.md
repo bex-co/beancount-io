@@ -84,6 +84,7 @@ m46–m48 were materialized on 2026-11-14 from `/pm-brainstorm for w1` items 1, 
 
 ## Inbox
 
+- [574](./574.md) — Since w1/562, `bea import` of a Wise statement CSV books every transfer with no payee and no narration (exit 0, mapping remembered), and re-importing with the `--csv` line bea suggests books those transfers twice (A1/A2; routine cli-qa, 2026-12-10; regression of `5bbd61086`)
 - [241](./blocked/241.md) — Port the CLI off typer's private click so typer 0.29+ can install (A2; follow-up to the 239 stopgap) — **blocked:** its 2026-11-14 promotion (w3-routine/m67) was dropped the same day; owner re-funds the port or drops the note
 
 
