@@ -1,6 +1,6 @@
 # w7 · m6 — The web dashboard shows each billing source and sends plan changes to their home
 
-**Worker:** worker1 **Goal:** every web subscriber sees the same plan card, can change billing only where it was bought, and never sees billing on a page opened from the app **Status:** blocked
+**Worker:** worker1 **Goal:** every web subscriber sees the same plan card, can change billing only where it was bought, and never sees billing on a page opened from the app **Status:** todo (t001 to t009 done; t011 next)
 
 ## Tasks (in order)
 
@@ -15,15 +15,18 @@
 | t007 | Adoption surface — **DONE** | 30m | t003, t004, t005, t006 |
 | t008 | Simplify — **DONE** | 30m | t007 |
 | t009 | Test coverage — **DONE** | 1h | t007 |
-| t010 | Closeout | 15m | t008, t009 |
+| t011 | Enterprise accounts get a read-only Billing tab | 45m | t009 |
+| t010 | Closeout | 15m | t008, t009, t011 |
 
 **Unblocked 2026-11-01** — the owner decided that a store-to-Stripe switch at the same or a lower tier defers the first Stripe charge to the store plan's end, so nobody pays twice; at a higher tier Stripe charges at once, with a warning first. t001 to t004 and t006 shipped earlier (`989895da0`, `66508069e`, `a331ac37b`, `08b3f7ec5`, `8d741331d`). The decision is the only part of m2/t001 that t005 needs. The milestone's browser check needs an account with a store row, which a local stack can seed.
 
-## Blocked
+**Unblocked 2026-12-11** — every billing source has now been checked in a browser: Stripe and Free on 2026-11-08, App Store on 2026-12-10, Google Play and Enterprise on 2026-12-11. The Enterprise check found one gap, and t011 fixes it. The owner asked for the remaining work to proceed without them, so the Enterprise check uses rewritten API answers because no Enterprise account exists. t010 closes the milestone once t011 lands and is checked in a browser.
 
-**Blocked 2026-11-02** — every task but t010 is done (t005 `21afe06a5`, t007 `152da1cf3`, t008 `9b9a4e63a`, t009 `04d9176fc`). The owner's switch decision of 2026-11-01 is recorded in ADR 001 D15.
+History:
 
-- **t010's browser check.** The definition of done asks for each billing source in a browser: Stripe, App Store, Google Play, Enterprise, and Free. Unit tests cover every state, but no environment has them all. Production can show Free, Enterprise, and Stripe once this dashboard is deployed, but it had no store rows until m3 and m4 recorded real sandbox purchases (now done, see below). The local docker-mac stack is shared and two days old, and it has no Stripe test keys. **Unblock:** either the dashboard is deployed and the owner or QA checks Free, Stripe, and Enterprise, with the store states checked once m3 or m4 writes a sandbox row; or a local stack with Stripe test keys is free to rebuild with seeded store rows.
+*Blocked 2026-11-02:* every task but t010 is done (t005 `21afe06a5`, t007 `152da1cf3`, t008 `9b9a4e63a`, t009 `04d9176fc`). The owner's switch decision of 2026-11-01 is recorded in ADR 001 D15.
+
+- **t010's browser check.** The definition of done asks for each billing source in a browser: Stripe, App Store, Google Play, Enterprise, and Free. Unit tests cover every state, but no environment has them all. Production can show Free, Enterprise, and Stripe once this dashboard is deployed, but it had no store rows until m3 and m4 recorded real sandbox purchases (now done, see below). The local docker-mac stack is shared and two days old, and it has no Stripe test keys. *Its unblock condition was:* either the dashboard is deployed and the owner or QA checks Free, Stripe, and Enterprise, with the store states checked once m3 or m4 writes a sandbox row; or a local stack with Stripe test keys is free to rebuild with seeded store rows.
 
 **Checked 2026-11-02:** production now serves this dashboard (its main bundle carries `GetBillingStatus`, `stripeStartsAt`, and `storeOverlap`), so the Free, Stripe, and Enterprise checks can run now. The App Store and Google Play states still wait on a sandbox row from m3 or m4.
 
@@ -35,9 +38,7 @@
 
 **Checked 2026-12-11, Google Play:** production served w7/m4, and a license tester's account bought plans through Play's internal track (w7/m8/t005). This was a read-only check in the phone's browser. After a reload, Billing showed the plan card with the plan's limits, "Monthly · Renews on Dec 11, 2026" (then "Yearly" after the cycle change), "Google Play billing", and "Manage on Google Play". The usage section followed the store plan's limits. No plan grid, upgrade, or checkout was offered. A first load, made just as a 5-minute test renewal came due, showed "Free Plan" beside "Google Play billing". The tier read Free until Play's renewal notification arrived, which ADR 001 designs; the reload showed the plan.
 
-**Still unchecked:** Enterprise, for lack of a test account on that plan (the owner deferred it).
-
-Who can clear it: the owner.
+**Checked 2026-12-11, Enterprise:** no account is on Enterprise, so this read-only check on production signed in as the QA account and rewrote the API's answers in the browser: `userProfile.tier` `ENTERPRISE`, billing source `NONE`, and no subscriptions. Nothing was written. Billing showed the plan card "Enterprise · Current Plan", the unlimited limits, and "Contact us", as D14 asks. But the plan grid below it offered **Downgrade** on Free, Premium, Growth, and Organization, which D14's read-only Enterprise row rules out. That fix is t011.
 
 ## Definition of done
 
@@ -48,7 +49,7 @@ Who can clear it: the owner.
 
 ## Source + Goal linkage
 
-- **Source:** [ADR 001](../../../../docs/adrs/ADR001-mobile-billing.md) (revised 2026-10-25), sequenced by `/pm for implementing ADR001 across all places` on 2026-11-01. Covers D5, D14 (Web), and D15 (web journeys).
+- **Source:** [ADR 001](../../../docs/adrs/ADR001-mobile-billing.md) (revised 2026-10-25), sequenced by `/pm for implementing ADR001 across all places` on 2026-11-01. Covers D5, D14 (Web), and D15 (web journeys).
 - **Goal linkage:** A3 (community & distribution). App Review rejected iOS 1.20261002.50 under guideline 3.1.1: Web plans unlock features in the app, which sells nothing. Until both apps sell the beancount.io plans through their stores, no iOS release can ship, which freezes the app as a distribution channel and keeps Android behind the same release train.
 - **Expected outcome:** web subscribers always see where their plan is managed, and pages the app opens no longer show billing inside the app.
 - **Why now:** the app marker is a likely App Review trigger today (the commodities page opens inside the app), and m7 depends on its contract.
