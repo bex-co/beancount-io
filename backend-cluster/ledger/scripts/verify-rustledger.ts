@@ -211,6 +211,7 @@ import { verifyDroppedBlankPostings } from "./dropped-blank-postings";
 import { verifyFiscalYearEndUnreadable } from "./fiscal-year-end-unreadable";
 import { verifyFavaBudgetErrors } from "./fava-budget-errors";
 import { verifyAccountJournalIncludeChildren } from "./account-journal-include-children";
+import { verifyAccountJournalRegister } from "./account-journal-register";
 import { verifyFavaOptionValueTypes } from "./fava-option-value-types";
 import { verifyCloseTreeDroppedCloses } from "./close-tree-dropped-closes";
 import { verifyCloseTreeDrainsAndNotes } from "./close-tree-drains-and-notes";
@@ -13343,6 +13344,7 @@ poptag #qa-pushed
   await verifyFiscalYearEndUnreadable();
   await verifyFavaBudgetErrors();
   await verifyAccountJournalIncludeChildren();
+  await verifyAccountJournalRegister();
   await verifyFavaOptionValueTypes();
   await verifyTwinPadPadding();
   await verifyCrossFilePadSource();

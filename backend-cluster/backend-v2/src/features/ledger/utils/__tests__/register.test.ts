@@ -401,4 +401,40 @@ describe("mapRegisterRows", () => {
       { number: "100.00", currency: "USD", date: "2021-01-01", label: null },
     ]);
   });
+
+  // w31-routine/483: the CLI's closing row (w22/m3/t002).
+  it("ends with the closing valuation as a row that moves nothing", () => {
+    const rows = mapRegisterRows(
+      [txn("2021-02-01", [{ account: "Assets:Broker:A", number: "-10.00" }])],
+      "Assets:Broker",
+      { date: "2021-03-31", balance: { USD: "120.00" } },
+    );
+    expect(rows.map((row) => row.entry)).toEqual(["transaction", "closing"]);
+    expect(rows[1]).toEqual({
+      date: "2021-03-31",
+      entry: "closing",
+      payee: null,
+      narration: null,
+      postings: [],
+      change: {},
+      balance: { USD: "120.00" },
+      asserted: null,
+      difference: null,
+    });
+  });
+
+  it("has no closing row without one, or without rows to close", () => {
+    const item = txn("2021-02-01", [
+      { account: "Assets:Broker:A", number: "-10.00" },
+    ]);
+    expect(
+      mapRegisterRows([item], "Assets:Broker", null).map((row) => row.entry),
+    ).toEqual(["transaction"]);
+    expect(
+      mapRegisterRows([], "Assets:Broker", {
+        date: "2021-03-31",
+        balance: { USD: "120.00" },
+      }),
+    ).toEqual([]);
+  });
 });

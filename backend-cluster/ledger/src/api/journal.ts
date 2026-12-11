@@ -83,6 +83,7 @@ export function setJournalHandler(router: Router): void {
           limit: intQuery(ctx.query.limit),
           with_children: boolQuery(ctx.query.with_children),
           conversion: strQuery(ctx.query.conversion),
+          register: boolQuery(ctx.query.register),
           directiveTypes: listQuery(ctx.query.directive_types) as
             DirectiveType[] | undefined,
           transactionSubtypes: listQuery(ctx.query.transaction_subtypes) as

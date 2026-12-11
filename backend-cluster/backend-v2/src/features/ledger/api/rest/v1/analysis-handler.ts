@@ -7,6 +7,7 @@ import {
 import { z } from "@/shared/zod-openapi-setup";
 import { resolveEntryHash } from "@/features/ledger/utils/entry-hash-alias";
 import { resolveGroupBy } from "@/features/ledger/utils/query-param-alias";
+import { REGISTER_ROWS_DESCRIPTION } from "@/features/ledger/utils/register";
 import {
   ledgerIdOf,
   ledgerPathSchema,
@@ -194,8 +195,7 @@ export const ANALYSIS_READS: readonly AnalysisRead[] = [
   {
     segment: "register",
     summary: "Get one account's register",
-    description:
-      "One account's dated entries with a running balance, oldest first — each entry with the subtree postings behind it. A posting held at cost names its lot by `cost` number, currency, date and `label` (`{100 USD, \"grant-1\"}`; null without one), which tells apart lots with the same cost and date, such as two grants vested on one day. `account` names a parent account or a regular expression resolving to one subtree; `conversion` takes a currency or `units` (default: the operating currency when the ledger declares exactly one, else each row's held currencies). A time window carries the opening balance forward.",
+    description: `One account's dated entries with a running balance, oldest first — each entry with the subtree postings behind it. A posting held at cost names its lot by \`cost\` number, currency, date and \`label\` (\`{100 USD, "grant-1"}\`; null without one), which tells apart lots with the same cost and date, such as two grants vested on one day. \`account\` names a parent account or a regular expression resolving to one subtree; \`conversion\` takes a currency or \`units\` (default: the operating currency when the ledger declares exactly one, else each row's held currencies). A time window carries the opening balance forward. ${REGISTER_ROWS_DESCRIPTION}`,
     query: z
       .object({
         account: z.string().openapi({

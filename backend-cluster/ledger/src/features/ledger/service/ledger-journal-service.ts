@@ -27,6 +27,7 @@ import {
   assertSingleEntryText,
 } from "@/features/ledger/utils/entry-tokens";
 import type {
+  AccountJournalClosingPublic,
   DirectiveType,
   TransactionSubtype,
   DocumentSubtype,
@@ -36,7 +37,7 @@ import type {
 import type { IGiteaClientFactory } from "@/foundation/clients/gitea-client-factory";
 import type { DirectiveJson, FileMap } from "@rustledger/wasm";
 import {
-  accountJournalItems,
+  accountJournal,
   BEAN_FILE_RE,
   buildEntryIdMap,
   buildScaledPriceMap,
@@ -77,6 +78,7 @@ import {
   withDocumentPathFor,
   TimeFilterParseError,
   AdvancedFilterParseError,
+  type AccountJournal,
   type EntryDocumentFiles,
   type EntrySlice,
   type FiscalYearEndOption,
@@ -85,6 +87,7 @@ import {
   type ReportAccounts,
   UNDECODABLE_SOURCE,
   validityOptionLines,
+  windowEndInclusive,
 } from "@/foundation/rustledger";
 import { pluginEntrySources } from "@/foundation/rustledger/plugin-entry-sources";
 import {
@@ -675,6 +678,11 @@ export type AccountJournalResult = {
   total: number;
   account: string;
   with_children: boolean;
+  /**
+   * Read with `register`: the closing figure the register ends with, or
+   * null when its last row already holds it (w31-routine/483).
+   */
+  closing?: AccountJournalClosingPublic | null;
 };
 
 /** The files a slice write rewrote, each once (w23-routine/042). */
@@ -818,6 +826,12 @@ export type AccountJournalQueryParams = {
   /** Omitted: the ledger's `account-journal-include-children` Fava option. */
   with_children?: boolean;
   conversion?: string;
+  /**
+   * Read as `bea report register` reads the account (w31-routine/483): a
+   * time window's opening summaries count their own legs only, and the
+   * result carries `closing`. Omitted, the journal is Fava's.
+   */
+  register?: boolean;
 };
 
 interface ILedgerJournalService {
@@ -903,6 +917,77 @@ function clampListingUnbooked(
   return clampDirectives(kept, begin, end, accounts).map(
     (directive) => originals.get(directive) ?? directive,
   );
+}
+
+/**
+ * A time window's opening summaries without their plugs, as `bea report
+ * register` reads them (w1/279, w31-routine/483). The clamp's `summarize`
+ * pairs each position of the summarized account with a plug on the
+ * opening-balances account, the account's leg first, so only the even legs
+ * are its opening balance; counting the plugs ran an equity register through
+ * amounts it never held. Only the clamp's own `S` entries, which the ledger's
+ * id map does not hold: one the ledger writes itself keeps every leg.
+ */
+function withoutSummaryPlugs(
+  directives: readonly DirectiveJson[],
+  entryIds: ReadonlyMap<DirectiveJson, string>,
+): DirectiveJson[] {
+  return directives.map((directive) =>
+    directive.type === "transaction" &&
+    directive.flag === "S" &&
+    !entryIds.has(directive)
+      ? {
+          ...directive,
+          postings: directive.postings.filter((_, index) => index % 2 === 0),
+        }
+      : directive,
+  );
+}
+
+/** Entries that declare rather than record (`bea`'s `PERIOD_DECLARATIONS`). */
+const DECLARATIONS: ReadonlySet<DirectiveJson["type"]> = new Set([
+  "open",
+  "close",
+  "commodity",
+  "custom",
+  "query",
+]);
+
+/**
+ * The register's as-of date (w31-routine/483): a window's last day, the day
+ * the trial balance values a window at; without one, the ledger's last dated
+ * fact, declarations aside, where `bea`'s report period ends. Every price is
+ * on or before that day, so it values at the latest quote, as the trial
+ * balance does without a window.
+ */
+function registerAsOf(
+  directives: readonly DirectiveJson[],
+  time: string | undefined,
+  fiscalYearEnd: FiscalYearEndOption | undefined,
+): string | undefined {
+  if (time) return windowEndInclusive(parseDateRange(time, fiscalYearEnd));
+  let last: string | undefined;
+  for (const directive of directives) {
+    if (DECLARATIONS.has(directive.type)) continue;
+    if (last === undefined || directive.date > last) last = directive.date;
+  }
+  return last;
+}
+
+/**
+ * The row a register closes with (w31-routine/483): the holdings after the
+ * last listed row, valued at the as-of date, when a quote moved them after
+ * it. Its last row is then the trial balance's figure, as `bea report
+ * register`'s closing row is (w22/m3/t002).
+ */
+function registerClosing(
+  journal: AccountJournal,
+  last: Record<string, string> | undefined,
+  date: string | undefined,
+): AccountJournalClosingPublic | null {
+  if (last === undefined || date === undefined) return null;
+  const balance = journal.closing(date, last);
+  return balance === null ? null : { date, balance };
 }
 
 export class LedgerJournalService implements ILedgerJournalService {
@@ -1642,12 +1727,15 @@ export class LedgerJournalService implements ILedgerJournalService {
     // and counts match the selected rows while change/balance retain the
     // unfiltered running-balance values for each kept row.
     const { income, expenses } = snapshot.reportAccounts.roots;
-    const items = accountJournalItems(filtered, query.account, {
-      withChildren,
-      conversion,
-      prices,
-      flowRoots: [income, expenses],
-    })
+    // `bea report register`'s rules apply to the register alone; the account
+    // journal stays Fava's (w31-routine/483).
+    const register = query.register === true;
+    const journal = accountJournal(
+      register ? withoutSummaryPlugs(filtered, entryIds) : filtered,
+      query.account,
+      { withChildren, conversion, prices, flowRoots: [income, expenses] },
+    );
+    const items = journal.items
       .reverse()
       .map((row) => ({
         entry: this.serialize(
@@ -1672,6 +1760,13 @@ export class LedgerJournalService implements ILedgerJournalService {
       total,
       account: query.account,
       with_children: withChildren,
+      ...(register && {
+        closing: registerClosing(
+          journal,
+          items[0]?.balance,
+          registerAsOf(snapshot.directives, query.time, snapshot.fiscalYearEnd),
+        ),
+      }),
     };
   }
 

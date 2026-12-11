@@ -6422,6 +6422,17 @@
             "description": "Conversion method (at_cost, at_value, units)"
           },
           {
+            "name": "register",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Read the account as `bea report register` does: a time window's opening summaries count the summarized account's own legs only, not their plugs on the opening-balances account (an entry left with none in the account is not listed), and the response carries `closing`. Omitted, the journal is Fava's",
+              "title": "Register"
+            },
+            "description": "Read the account as `bea report register` does: a time window's opening summaries count the summarized account's own legs only, not their plugs on the opening-balances account (an entry left with none in the account is not listed), and the response carries `closing`. Omitted, the journal is Fava's"
+          },
+          {
             "name": "directive_types",
             "in": "query",
             "required": false,
@@ -7856,6 +7867,18 @@
             "type": "boolean",
             "title": "With Children",
             "description": "Whether subaccounts were included"
+          },
+          "closing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AccountJournalClosingPublic"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closing",
+            "description": "Present only when the read set `register`: the closing figure the register ends with, or null when its last row already holds it."
           }
         },
         "type": "object",
@@ -7867,6 +7890,31 @@
         ],
         "title": "AccountJournalResponsePublic",
         "description": "Response schema for account journal entries."
+      },
+      "AccountJournalClosingPublic": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date",
+            "description": "The as-of date: a time window's last day, or else the ledger's last dated entry other than an open, close, commodity, custom or query."
+          },
+          "balance": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Balance",
+            "description": "The account's holdings valued on `date`: the trial balance's figure."
+          }
+        },
+        "type": "object",
+        "required": [
+          "date",
+          "balance"
+        ],
+        "title": "AccountJournalClosingPublic",
+        "description": "The holdings after the last listed entry, valued at the as-of date, when a quote moved them after that entry."
       },
       "AccountLastEntryPublic": {
         "properties": {

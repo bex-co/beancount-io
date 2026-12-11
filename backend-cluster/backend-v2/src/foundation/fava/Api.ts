@@ -180,6 +180,29 @@ export interface AccountJournalResponsePublic {
    * Whether subaccounts were included
    */
   with_children: boolean;
+  /**
+   * Closing
+   * Present only when the read set `register`: the closing figure the register ends with, or null when its last row already holds it.
+   */
+  closing?: AccountJournalClosingPublic | null;
+}
+
+/**
+ * AccountJournalClosingPublic
+ * The holdings after the last listed entry, valued at the as-of date, when a quote moved them after that entry.
+ */
+export interface AccountJournalClosingPublic {
+  /**
+   * Date
+   * The as-of date: a time window's last day, or else the ledger's last dated entry other than an open, close, commodity, custom or query.
+   * @format date
+   */
+  date: string;
+  /**
+   * Balance
+   * The account's holdings valued on `date`: the trial balance's figure.
+   */
+  balance: Record<string, string>;
 }
 
 /**
@@ -6848,6 +6871,11 @@ export class Api<
          * @default "at_cost"
          */
         conversion?: string;
+        /**
+         * Register
+         * Read the account as `bea report register` does: a time window's opening summaries count the summarized account's own legs only, not their plugs on the opening-balances account (an entry left with none in the account is not listed), and the response carries `closing`. Omitted, the journal is Fava's
+         */
+        register?: boolean;
         /**
          * Directive Types
          * Filter by directive types (e.g., [DirectiveType.TRANSACTION, DirectiveType.BALANCE], [DirectiveType.COMMODITY], etc.)

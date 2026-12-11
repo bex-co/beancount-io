@@ -8,6 +8,7 @@ import {
   Query,
   Resolver,
 } from "type-graphql";
+import { REGISTER_ROWS_DESCRIPTION } from "@/features/ledger/utils/register";
 import { FAVA_TIME_DESCRIPTION } from "@/features/ledger/utils/relative-time-description";
 import { AllowAnonymous } from "@/server/graphql/authenticated";
 import { IContext } from "@/server/graphql/context";
@@ -382,7 +383,7 @@ class RegisterRow {
   @Field(() => String)
   date: string;
 
-  @Field(() => String)
+  @Field(() => String, { description: REGISTER_ROWS_DESCRIPTION })
   entry: string;
 
   @Field(() => String, { nullable: true })

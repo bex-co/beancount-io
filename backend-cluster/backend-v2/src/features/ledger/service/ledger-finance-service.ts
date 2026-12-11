@@ -42,6 +42,7 @@ import type {
 } from "@/foundation/fava";
 import {
   DirectiveType,
+  type AccountJournalClosingPublic,
   type AccountJournalEntryPublic,
   type BeancountOptionsPublic,
   type FavaApiClient,
@@ -405,7 +406,7 @@ export class LedgerFinanceService
       }
       return { account: null, rows: [] };
     }
-    const items = await this.registerItems(
+    const { items, closing } = await this.registerItems(
       favaApiClient,
       ledgerOwner,
       ledgerName,
@@ -414,7 +415,7 @@ export class LedgerFinanceService
       target,
     );
     if (items.length === 0) return { account: null, rows: [] };
-    return { account: root, rows: mapRegisterRows(items, root) };
+    return { account: root, rows: mapRegisterRows(items, root, closing) };
   }
 
   getOverviewForSummary(
@@ -611,17 +612,26 @@ export class LedgerFinanceService
     );
   }
 
-  /** The root's journal items, newest-first, all pages. */
-  private registerItems(
+  /**
+   * The root's journal items, newest-first, all pages, read as a register:
+   * a window's opening summaries without their plugs, and the closing
+   * valuation when a quote moved the holdings after the last row
+   * (w31-routine/483).
+   */
+  private async registerItems(
     favaApiClient: Pick<FavaApiClient, "journal">,
     ledgerOwner: string,
     ledgerName: string,
     root: string,
     time: string | undefined,
     target: string | null,
-  ): Promise<AccountJournalEntryPublic[]> {
-    return this.pageAll((offset) =>
-      unwrapFavaResponse(
+  ): Promise<{
+    items: AccountJournalEntryPublic[];
+    closing: AccountJournalClosingPublic | null;
+  }> {
+    let closing: AccountJournalClosingPublic | null = null;
+    const items = await this.pageAll(async (offset) => {
+      const page = await unwrapFavaResponse(
         favaApiClient.journal.getAccountJournal(ledgerOwner, ledgerName, {
           account: root,
           ...filterNullish({ time }),
@@ -629,12 +639,16 @@ export class LedgerFinanceService
           // Unconverted is `units`, sent as such: omitted, the ledger fell
           // back to `at_cost` and `units` answered cost totals (w1/204).
           conversion: target ?? "units",
+          register: true,
           directive_types: [DirectiveType.Transaction, DirectiveType.Balance],
           limit: 1000,
           offset,
         }),
         "get ledger register",
-      ),
-    );
+      );
+      closing = page.closing ?? null;
+      return page;
+    });
+    return { items, closing };
   }
 }

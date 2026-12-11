@@ -1641,6 +1641,24 @@ both spellings with two different values is refused with `BAD_USER_INPUT`
 rather than guessed. Source files returns filenames
 from the ledger service, rather than a repository directory listing.
 
+The register (`register/{account}`, REST `/register`, GraphQL
+`getLedgerRegister`) lists the account journal's rows the way
+`bea report register` does, not as Fava's account journal does, in two
+places (w31-routine/483). Under `time`, the window opens with one
+`Opening balance for '<account>' (Summarization)` row per account, and each
+counts its own account's legs only, not the plug it pairs them with on the
+opening-balances account: `register/Equity:Opening-Balances?time=2024-03` lists
+that account's own opening, where `account-journal` lists one summary per
+account in the ledger, running through amounts it never held. And each row
+is valued on its own date, so when a quote moved the holdings after the last
+row, one last row with `entry: "closing"`, dated the as-of date (the window's
+last day, else the ledger's last dated entry other than an open, close,
+commodity, custom or query), with no postings and an empty `change`, carries
+their value then: 10 shares bought at 10.00 USD and quoted 15.00 USD later end
+at 150.00 USD, the trial balance's figure, not 100.00. There is no closing row
+under `units`, `at_cost` or `units_by_cost`, nor for an income or expenses
+register, whose postings keep the value they had on their own dates.
+
 Additional report resources are `overview`, `documents`, `accounts`,
 `statements/income-statement`, and `statements/balance-sheet` under
 `beancount://{owner}/{name}/`. Statements and overview accept `account`, `filter`,

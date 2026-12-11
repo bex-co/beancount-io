@@ -3,6 +3,7 @@ import { accountPredicate } from "./account-matcher";
 import { resolveConversionTarget } from "./report-conversion";
 import {
   DirectiveType,
+  type AccountJournalClosingPublic,
   type AccountJournalEntryPublic,
   type JournalAmountPublic,
   type JournalBalancePublic,
@@ -14,14 +15,26 @@ import {
  * One account's register, mirroring `bea report register`
  * (`cli/src/bea_engine/report.py`).
  *
- * Rows come from the ledger's account journal — per-entry change and
- * running balance computed with Fava's own conversion — reshaped to
- * CLI-like rows. Two deliberate deltas: rows are per entry, not per
- * posting (a transaction's subtree postings ride along in `postings`,
- * sharing the entry's converted change and balance, rather than
- * interpolating balances the price map could not price), and a time
- * window carries the opening balance forward (Fava's clamp) instead of
- * restarting at zero.
+ * Rows come from the ledger's account journal read as a register — per-entry
+ * change and running balance computed with Fava's own conversion — reshaped
+ * to CLI-like rows. Rows are per entry, not per posting: a transaction's
+ * subtree postings ride along in `postings`, sharing the entry's converted
+ * change and balance, rather than interpolating balances the price map could
+ * not price.
+ *
+ * A time window opens with the clamp's summaries, one per account, as the
+ * CLI's does. Each counts its own account's legs only, not the plug it pairs
+ * them with on the opening-balances account, so an equity register lists the
+ * rows `bea` lists instead of running through amounts the account never held
+ * (w31-routine/483, the CLI's w1/279).
+ *
+ * Each row is valued on its own date. When a quote moved the holdings after
+ * the last row, one `closing` row, dated the as-of date (a window's last day,
+ * else the ledger's last dated entry) and moving nothing, carries their value
+ * then, so the register ends at the trial balance's figure, as the CLI's does
+ * (w31-routine/483, the CLI's w22/m3/t002). None under `units`, `at_cost` or
+ * `units_by_cost`, and none for an income or expenses register, a flow no
+ * later quote revalues (w1/337).
  *
  * A balance assertion moves nothing, so its row has no postings: the
  * asserted figure is `asserted` (with the account it names), and a failed
@@ -32,6 +45,13 @@ import {
  * without one, which tells apart lots with the same cost and date, such as
  * two grants vested on one day (w1/409, the CLI's w1/407).
  */
+
+/**
+ * What a register's rows are, in the words REST, MCP and GraphQL publish
+ * (w31-routine/483).
+ */
+export const REGISTER_ROWS_DESCRIPTION =
+  "A row's `entry` is `transaction`, `balance` (an assertion, which moves nothing) or `closing`. A time window opens with one summary per account, as `bea report register` lists them: each counts its own account's legs only, not its plug on the opening-balances account, so an equity register never runs through amounts the account did not hold. Each row is valued on its own date; when a quote moved the holdings after the last row, a last `closing` row, dated the as-of date (the window's last day, else the ledger's last dated entry) and moving nothing, carries their value then, so the register ends at the trial balance's figure. There is none under `units`, `at_cost` or `units_by_cost`, and none for an income or expenses register, whose postings keep the value they had on their own dates.";
 
 type RegisterMoney = { number: string; currency: string };
 
@@ -50,7 +70,7 @@ type RegisterAssertion = RegisterMoney & { account: string };
 
 export type RegisterRow = {
   date: string;
-  entry: "transaction" | "balance";
+  entry: "transaction" | "balance" | "closing";
   payee: string | null;
   narration: string | null;
   postings: RegisterPosting[];
@@ -207,11 +227,13 @@ function isSubtree(root: string, name: string): boolean {
  * keeps the entry's converted change and running balance and the
  * subtree postings behind them; entries outside transaction/balance
  * cannot occur (the journal call filters kinds) and are skipped
- * defensively.
+ * defensively. `closing`, the journal's as-of valuation when it differs
+ * from the last row's balance, becomes the last row.
  */
 export function mapRegisterRows(
   items: readonly AccountJournalEntryPublic[],
   root: string,
+  closing: AccountJournalClosingPublic | null = null,
 ): RegisterRow[] {
   const rows: RegisterRow[] = [];
   for (const item of [...items].reverse()) {
@@ -248,6 +270,19 @@ export function mapRegisterRows(
             : mapAmount(balance.diff_amount),
       });
     }
+  }
+  if (closing !== null && rows.length > 0) {
+    rows.push({
+      date: closing.date,
+      entry: "closing",
+      payee: null,
+      narration: null,
+      postings: [],
+      change: {},
+      balance: { ...closing.balance },
+      asserted: null,
+      difference: null,
+    });
   }
   return rows;
 }

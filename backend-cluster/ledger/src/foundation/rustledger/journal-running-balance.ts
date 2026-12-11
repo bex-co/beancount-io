@@ -554,6 +554,48 @@ export interface AccountJournalOptions {
   flowRoots?: readonly string[];
 }
 
+/** The account-journal rows, and what the account holds after them. */
+export interface AccountJournal {
+  items: AccountJournalItem[];
+  /**
+   * The closing figure a register ends with (w31-routine/483, `bea report
+   * register`'s closing row, w22/m3/t002): the account's final holdings
+   * valued on `date`, when that is not `last`, the balance its last listed
+   * row shows — a quote that moved after the last posting. Null when they
+   * agree, under a conversion that reads no price (`units`, `units_by_cost`,
+   * `at_cost`), and for a flow, which no later quote revalues (w1/337).
+   */
+  closing(
+    date: string,
+    last: Record<string, string>,
+  ): Record<string, string> | null;
+}
+
+/** Whether two valued balances hold the same amounts, scale aside. */
+function sameAmounts(
+  left: Record<string, string>,
+  right: Record<string, string>,
+): boolean {
+  const currencies = Object.keys(left);
+  return (
+    currencies.length === Object.keys(right).length &&
+    currencies.every(
+      (currency) =>
+        right[currency] !== undefined &&
+        new Coefficient(left[currency]!).eq(right[currency]!),
+    )
+  );
+}
+
+/** {@link accountJournal}'s rows alone. */
+export function accountJournalItems(
+  directives: DirectiveJson[],
+  account: string,
+  opts: AccountJournalOptions = {},
+): AccountJournalItem[] {
+  return accountJournal(directives, account, opts).items;
+}
+
 /**
  * Build the account-journal rows for `account` — parity for `getAccountJournal`.
  *
@@ -567,11 +609,11 @@ export interface AccountJournalOptions {
  * module (`serializeDirective`); the orchestrator wires that in. This module's
  * contract — and its golden tests — cover the `change`/`balance` numbers.
  */
-export function accountJournalItems(
+export function accountJournal(
   directives: DirectiveJson[],
   account: string,
   opts: AccountJournalOptions = {},
-): AccountJournalItem[] {
+): AccountJournal {
   const withChildren = opts.withChildren ?? true;
   const conversion = opts.conversion ?? "at_cost";
   const isRelevant = makeAccountTester(account, withChildren);
@@ -631,5 +673,12 @@ export function accountJournalItems(
     }
   });
 
-  return items;
+  return {
+    items,
+    closing(date, last) {
+      if (!prices || flowBalance) return null;
+      const valued = balance.reduce(conversion, { prices, date });
+      return sameAmounts(valued, last) ? null : valued;
+    },
+  };
 }

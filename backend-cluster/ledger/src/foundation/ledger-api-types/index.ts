@@ -184,6 +184,29 @@ export interface AccountJournalResponsePublic {
    * Whether subaccounts were included
    */
   with_children: boolean;
+  /**
+   * Closing
+   * Present only when the read set `register`: the closing figure the register ends with, or null when its last row already holds it.
+   */
+  closing?: AccountJournalClosingPublic | null;
+}
+
+/**
+ * AccountJournalClosingPublic
+ * The holdings after the last listed entry, valued at the as-of date, when a quote moved them after that entry.
+ */
+export interface AccountJournalClosingPublic {
+  /**
+   * Date
+   * The as-of date: a time window's last day, or else the ledger's last dated entry other than an open, close, commodity, custom or query.
+   * @format date
+   */
+  date: string;
+  /**
+   * Balance
+   * The account's holdings valued on `date`: the trial balance's figure.
+   */
+  balance: Record<string, string>;
 }
 
 /**

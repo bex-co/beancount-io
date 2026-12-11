@@ -123,7 +123,15 @@ def sync_detailed(
     date, such as two grants vested on one day. `account` names a parent account or a regular expression
     resolving to one subtree; `conversion` takes a currency or `units` (default: the operating currency
     when the ledger declares exactly one, else each row's held currencies). A time window carries the
-    opening balance forward.
+    opening balance forward. A row's `entry` is `transaction`, `balance` (an assertion, which moves
+    nothing) or `closing`. A time window opens with one summary per account, as `bea report register`
+    lists them: each counts its own account's legs only, not its plug on the opening-balances account,
+    so an equity register never runs through amounts the account did not hold. Each row is valued on its
+    own date; when a quote moved the holdings after the last row, a last `closing` row, dated the as-of
+    date (the window's last day, else the ledger's last dated entry) and moving nothing, carries their
+    value then, so the register ends at the trial balance's figure. There is none under `units`,
+    `at_cost` or `units_by_cost`, and none for an income or expenses register, whose postings keep the
+    value they had on their own dates.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -179,7 +187,15 @@ def sync(
     date, such as two grants vested on one day. `account` names a parent account or a regular expression
     resolving to one subtree; `conversion` takes a currency or `units` (default: the operating currency
     when the ledger declares exactly one, else each row's held currencies). A time window carries the
-    opening balance forward.
+    opening balance forward. A row's `entry` is `transaction`, `balance` (an assertion, which moves
+    nothing) or `closing`. A time window opens with one summary per account, as `bea report register`
+    lists them: each counts its own account's legs only, not its plug on the opening-balances account,
+    so an equity register never runs through amounts the account did not hold. Each row is valued on its
+    own date; when a quote moved the holdings after the last row, a last `closing` row, dated the as-of
+    date (the window's last day, else the ledger's last dated entry) and moving nothing, carries their
+    value then, so the register ends at the trial balance's figure. There is none under `units`,
+    `at_cost` or `units_by_cost`, and none for an income or expenses register, whose postings keep the
+    value they had on their own dates.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -230,7 +246,15 @@ async def asyncio_detailed(
     date, such as two grants vested on one day. `account` names a parent account or a regular expression
     resolving to one subtree; `conversion` takes a currency or `units` (default: the operating currency
     when the ledger declares exactly one, else each row's held currencies). A time window carries the
-    opening balance forward.
+    opening balance forward. A row's `entry` is `transaction`, `balance` (an assertion, which moves
+    nothing) or `closing`. A time window opens with one summary per account, as `bea report register`
+    lists them: each counts its own account's legs only, not its plug on the opening-balances account,
+    so an equity register never runs through amounts the account did not hold. Each row is valued on its
+    own date; when a quote moved the holdings after the last row, a last `closing` row, dated the as-of
+    date (the window's last day, else the ledger's last dated entry) and moving nothing, carries their
+    value then, so the register ends at the trial balance's figure. There is none under `units`,
+    `at_cost` or `units_by_cost`, and none for an income or expenses register, whose postings keep the
+    value they had on their own dates.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -284,7 +308,15 @@ async def asyncio(
     date, such as two grants vested on one day. `account` names a parent account or a regular expression
     resolving to one subtree; `conversion` takes a currency or `units` (default: the operating currency
     when the ledger declares exactly one, else each row's held currencies). A time window carries the
-    opening balance forward.
+    opening balance forward. A row's `entry` is `transaction`, `balance` (an assertion, which moves
+    nothing) or `closing`. A time window opens with one summary per account, as `bea report register`
+    lists them: each counts its own account's legs only, not its plug on the opening-balances account,
+    so an equity register never runs through amounts the account did not hold. Each row is valued on its
+    own date; when a quote moved the holdings after the last row, a last `closing` row, dated the as-of
+    date (the window's last day, else the ledger's last dated entry) and moving nothing, carries their
+    value then, so the register ends at the trial balance's figure. There is none under `units`,
+    `at_cost` or `units_by_cost`, and none for an income or expenses register, whose postings keep the
+    value they had on their own dates.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
