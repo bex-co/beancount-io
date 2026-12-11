@@ -1248,3 +1248,164 @@ describe("the report interval limit (w31-routine/392)", () => {
     ]);
   });
 });
+
+// w31-routine/479: a read with no account (prefix "") decided by-day
+// valuation once for the whole call, and "" is not a flow, so the expense
+// took the interval end's quote: 200 USD where every other read gives 100.
+describe("a whole-ledger read values each account as its own read does", () => {
+  type Posting = Extract<DirectiveJson, { type: "transaction" }>["postings"][0];
+  const FLOW_ROOTS = { flowRoots: ["Income", "Expenses"] };
+  const NOVEMBER = { begin: "2026-11-01", end: "2026-12-01" };
+  const price = (
+    date: string,
+    currency: string,
+    number: string,
+  ): DirectiveJson => ({
+    type: "price",
+    date,
+    currency,
+    amount: { number, currency: "USD" },
+  });
+  const txn = (date: string, postings: Posting[]): DirectiveJson => ({
+    type: "transaction",
+    date,
+    flag: "*",
+    narration: "synthetic",
+    tags: [],
+    links: [],
+    postings,
+  });
+  const atCost = (account: string, number: string): Posting => ({
+    account,
+    units: { number, currency: "VOO" },
+    cost: { number: { kind: "per_unit", value: "400" }, currency: "USD" },
+  });
+  // The note's repro: 100 QA spent at 1.00 USD, quoted 2.00 USD by month end.
+  const TRAVEL: DirectiveJson[] = [
+    price("2026-11-01", "QA", "1.00"),
+    txn("2026-11-10", [
+      { account: "Expenses:Travel", units: { number: "100", currency: "QA" } },
+      { account: "Assets:Wallet", units: { number: "-100", currency: "QA" } },
+    ]),
+    price("2026-11-20", "QA", "2.00"),
+  ];
+  // Shares given away when quoted 500, quoted 600 by month end.
+  const CHARITY: DirectiveJson[] = [
+    price("2026-11-01", "VOO", "500"),
+    txn("2026-11-10", [
+      atCost("Expenses:Charity", "5"),
+      atCost("Assets:Broker", "-5"),
+    ]),
+    price("2026-11-20", "VOO", "600"),
+  ];
+  const totals = (
+    directives: DirectiveJson[],
+    prefixes: string[],
+    target: string,
+  ) =>
+    intervalTotals(
+      directives,
+      "month",
+      prefixes,
+      target,
+      buildPriceMap(directives),
+      NOVEMBER,
+      FLOW_ROOTS,
+    );
+  /** Each account's amounts added up, by currency, as plain numbers. */
+  const sumOfAccounts = (accounts: Record<string, Record<string, string>>) => {
+    const sums: Record<string, number> = {};
+    Object.values(accounts).forEach((balance) =>
+      Object.entries(balance).forEach(([currency, number]) => {
+        sums[currency] = (sums[currency] ?? 0) + Number(number);
+      }),
+    );
+    return Object.fromEntries(
+      Object.entries(sums).filter(([, number]) => number !== 0),
+    );
+  };
+  const asNumbers = (balance: Record<string, string>) =>
+    Object.fromEntries(
+      Object.entries(balance).map(([currency, n]) => [currency, Number(n)]),
+    );
+
+  it.each([
+    {
+      target: "USD",
+      ledger: TRAVEL,
+      flow: "Expenses:Travel",
+      stock: "Assets:Wallet",
+      // The expense at its own day's 1.00; the wallet at the month end's 2.00.
+      expected: {
+        "Expenses:Travel": { USD: "100.00" },
+        "Assets:Wallet": { USD: "-200.00" },
+      },
+      balance: { USD: "-100.00" },
+    },
+    {
+      target: "at_value",
+      ledger: CHARITY,
+      flow: "Expenses:Charity",
+      stock: "Assets:Broker",
+      expected: {
+        "Expenses:Charity": { USD: "2500" },
+        "Assets:Broker": { USD: "-3000" },
+      },
+      balance: { USD: "-500" },
+    },
+  ])(
+    "under $target, values the expense on its day and the asset at the interval end",
+    ({ target, ledger, flow, stock, expected, balance }) => {
+      const [row] = totals(ledger, [""], target);
+      const [expenses] = totals(ledger, ["Expenses"], target);
+      const [assets] = totals(ledger, ["Assets"], target);
+
+      expect(row.account_balances).toEqual(expected);
+      // Each account reads what a read of its own root reads.
+      expect(row.account_balances[flow]).toEqual(
+        expenses.account_balances[flow],
+      );
+      expect(row.account_balances[stock]).toEqual(
+        assets.account_balances[stock],
+      );
+      expect(row.balance).toEqual(balance);
+      expect(asNumbers(row.balance)).toEqual(
+        sumOfAccounts(row.account_balances),
+      );
+    },
+  );
+
+  it.each(["units", "at_cost"])(
+    "leaves %s as it was: every account in its own units, netting to zero",
+    (target) => {
+      const [row] = totals(TRAVEL, [""], target);
+      expect(row).toEqual({
+        date: "2026-11-30",
+        balance: {},
+        account_balances: {
+          "Expenses:Travel": { QA: "100" },
+          "Assets:Wallet": { QA: "-100" },
+        },
+      });
+    },
+  );
+
+  it("keeps a whole-ledger read without flows as one valuation at the interval end", () => {
+    const [row] = totals(TRAVEL, [""], "USD");
+    const [unflagged] = intervalTotals(
+      TRAVEL,
+      "month",
+      [""],
+      "USD",
+      buildPriceMap(TRAVEL),
+      NOVEMBER,
+    );
+    // No flow roots named: both legs at 2.00, as Fava 1.31 values them.
+    expect(unflagged.account_balances).toEqual({
+      "Expenses:Travel": { USD: "200.00" },
+      "Assets:Wallet": { USD: "-200.00" },
+    });
+    expect(unflagged.balance).toEqual({});
+    expect(row.balance).not.toEqual(unflagged.balance);
+  });
+});

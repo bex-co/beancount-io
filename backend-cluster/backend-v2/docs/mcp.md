@@ -1743,7 +1743,13 @@ carries 28 significant digits rounded half-even, the digits `bea` prints
 
 Prices come from the ledger's `price` directives alone, on the statements, the
 overview and holdings alike, as in stock beancount without the `implicit_prices`
-plugin: an `@` annotation on a posting is not a price (w1/229). A holding with no
+plugin: an `@` annotation on a posting is not a price (w1/229). Under a
+currency `conversion` or `at_value`, the statements, `interval-totals` (with or
+without `accountName`) and the account report value an income or expenses
+account at the price on each posting's own date, as BQL
+`convert(position, '<currency>', date)` does, and an asset, liability or equity
+balance at its interval's end or `asOf`, so a later quote never revalues
+earlier spending (w1/m49, w31-routine/479). A holding with no
 directive is valued at cost, and holdings answers `valuation: "partial"` naming
 the missing leg. A position with no cost basis has no cost to fall back on: it
 stays in its own units, and its `missing_price_summary` line says `shown in

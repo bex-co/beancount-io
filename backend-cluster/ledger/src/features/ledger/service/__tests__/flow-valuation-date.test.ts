@@ -281,6 +281,29 @@ describe("income and expenses are valued on their own date (w1/m49)", () => {
     expect(amounts(cash, "USD")).toEqual([1600]);
   });
 
+  // w31-routine/479: an omitted accountName reaches the service as "", and
+  // that read valued Travel at the year end's 2.00: 400 USD, not 300.
+  it("values each account of a read with no account as its own read does", async () => {
+    configure(TRAVEL);
+    const read = (accountName: string) =>
+      data().getIntervalTotals({ ...params, accountName, interval: "year" });
+    const [everything] = await read("");
+    const [expenses] = await read("Expenses");
+    const [cash] = await read("Assets:Euro");
+
+    expect(everything.account_balances).toEqual({
+      "Assets:Euro": cash.account_balances["Assets:Euro"],
+      "Equity:Opening": { USD: "-2000.0000" },
+      "Expenses:Travel": expenses.account_balances["Expenses:Travel"],
+    });
+    expect(everything.account_balances["Expenses:Travel"]).toEqual({
+      USD: "300.0000",
+    });
+    // 300 spent at the day's rates, the 800 EUR left and the 1000 EUR
+    // opening at the year end's 2.00: the 100 USD translation remains.
+    expect(amounts([everything], "USD")).toEqual([-100]);
+  });
+
   it("reads as before when the rate never moves", async () => {
     configure(STEADY);
     const statement = await finance().getIncomeStatement(params);

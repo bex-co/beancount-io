@@ -542,7 +542,9 @@ export function windowEndInclusive(window: IntervalWindow): string {
  * `flowRoots` names the ledger's income and expenses roots. Totals of
  * accounts under them value each posting on its own date instead of the
  * interval end, as their account trees do (w1/m49), so the rows add up to
- * the trees at every interval.
+ * the trees at every interval. Each account follows its own root, so a read
+ * of every account (prefix `""`) values its expenses by day and its assets
+ * at the interval end, and its `balance` is their sum.
  *
  * `fiscalYearEnd` (the ledger's option, `MM-DD`) defines the `fiscal_year`
  * and `fiscal_quarter` intervals; without one, those names are refused.
@@ -566,9 +568,6 @@ export function intervalTotals(
     withPrices: false,
     fiscalYearEnd,
   });
-  const flows =
-    prefixes.length > 0 &&
-    prefixes.every((prefix) => isFlowAccount(prefix, flowRoots));
   const accumulators = ranges.map(() => new Map<string, FlowLots>());
 
   // Directives and ranges are chronological. Advance through both once instead
@@ -591,7 +590,14 @@ export function intervalTotals(
         return;
       let acct = perAccount.get(posting.account);
       if (!acct) {
-        acct = new FlowLots(target, priceMap, flows);
+        // The rule follows the account, not the prefixes asked for: a read
+        // of the whole ledger ("") still values its expenses by day
+        // (w31-routine/479).
+        acct = new FlowLots(
+          target,
+          priceMap,
+          isFlowAccount(posting.account, flowRoots),
+        );
         perAccount.set(posting.account, acct);
       }
       acct.addPosting(directive.date, posting);
@@ -599,15 +605,20 @@ export function intervalTotals(
   }
 
   return ranges.map((range, index) => {
-    const total = new LotInventory();
-    let readAs = target;
+    // Settled accounts, merged by the target that reads them: flows settled
+    // by day read as `units`, every other account's lots as `target`.
+    const groups = new Map<string, LotInventory>();
     const account_balances: Record<string, Record<string, string>> = {};
     accumulators[index].forEach((lots, account) => {
-      const settled = lots.settle();
-      readAs = settled.readAs;
-      total.merge(settled.inventory);
+      const { inventory, readAs } = lots.settle();
+      let group = groups.get(readAs);
+      if (!group) {
+        group = new LotInventory();
+        groups.set(readAs, group);
+      }
+      group.merge(inventory);
       account_balances[account] = valueRecord(
-        settled.inventory,
+        inventory,
         readAs,
         priceMap,
         range.endInclusive,
@@ -615,10 +626,31 @@ export function intervalTotals(
     });
     return {
       date: range.endInclusive,
-      balance: valueRecord(total, readAs, priceMap, range.endInclusive),
+      balance: valueGroups(groups, priceMap, range.endInclusive),
       account_balances,
     };
   });
+}
+
+/**
+ * The sum of each group valued under the target that reads it. A lone group
+ * reads as {@link valueRecord} reads it: its values pass through `units`
+ * unchanged.
+ */
+function valueGroups(
+  groups: Map<string, LotInventory>,
+  priceMap: PriceMap,
+  date: string,
+): Record<string, string> {
+  const total = new LotInventory();
+  groups.forEach((inventory, readAs) =>
+    inventory
+      .reduceScaled(parseConversion(readAs), priceMap, date)
+      .forEach(({ value, scale }, currency) =>
+        total.addAmount(currency, value, scale),
+      ),
+  );
+  return valueRecord(total, "units", priceMap, date);
 }
 
 /**
