@@ -23,6 +23,7 @@ import {
   rowPaddingVertical,
   space,
   useTheme,
+  withAlpha,
 } from "@/common/theme";
 import { AmountText } from "@/components/amount-text";
 import { HERO_AMOUNT_FIT } from "@/components/amount-text/hero-amount-fit";
@@ -42,6 +43,9 @@ import { entryRowDateLine, entryRowUpcomingLine } from "./entry-row-date";
 import { entryFlagBadge } from "./entry-row-flag";
 import { entryRowAccessibilityLabel } from "./entry-row-accessibility-label";
 
+/** Opacity of the neutral chip's black80 tint (the icon tiles' light tint). */
+const NEUTRAL_BADGE_TINT = 0.14;
+
 const getStyles = (theme: ColorTheme) =>
   StyleSheet.create({
     row: {
@@ -51,7 +55,7 @@ const getStyles = (theme: ColorTheme) =>
       paddingVertical: rowPaddingVertical,
       minHeight: rowMinHeight,
       // No background: rows inherit their container's color so they sit on the
-      // DashboardCard (theme.black10) in the home/reports cards and on the
+      // DashboardCard (theme.controlFill) in the home/reports cards and on the
       // screen (theme.white) in the transactions and journal lists. Hardcoding theme.white
       // made rows punch a page-colored hole through the cards in both themes.
     },
@@ -100,18 +104,23 @@ const getStyles = (theme: ColorTheme) =>
       fontWeight: fontWeights.medium,
       color: theme.onWarning,
     },
-    // A forecast, a pad or another flag: noted, not a warning; account
-    // detail's type chip.
+    // A forecast, a pad or another flag: noted, not a warning. The row has no
+    // background, so the chip is a tint of whatever it sits on rather than a
+    // fill of its own: an opaque black10 was exactly the DashboardCard's
+    // controlFill, and on Home and Reports "Pad" read as bare text against
+    // the amount (w23-routine/342). The tint stands 1.19:1 or more off the
+    // page and the card in both themes; its label is black90, because no
+    // visible fill over the light card keeps black80 at 4.5:1.
     neutralBadge: {
       paddingHorizontal: 5,
       paddingVertical: 1,
       borderRadius: 4,
-      backgroundColor: theme.black10,
+      backgroundColor: withAlpha(theme.black80, NEUTRAL_BADGE_TINT),
     },
     neutralBadgeText: {
       fontSize: fontSizes.xs,
       fontWeight: fontWeights.medium,
-      color: theme.black80,
+      color: theme.black90,
     },
     typeLabel: {
       fontSize: fontSizes.xs,

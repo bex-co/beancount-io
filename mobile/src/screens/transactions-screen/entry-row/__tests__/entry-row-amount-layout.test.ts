@@ -3,7 +3,10 @@ import path from "path";
 import vm from "vm";
 import ts from "typescript";
 import * as dynamicType from "../../../../common/theme/dynamic-type";
+import { contrastRatio, withAlpha } from "../../../../common/theme/color-utils";
+import { themes, type ThemeName } from "../../../../common/theme/palette";
 import { HERO_AMOUNT_FIT } from "../../../../components/amount-text/hero-amount-fit";
+import type { ColorTheme } from "../../../../types/theme-props";
 import * as types from "../../types";
 import * as formatEntryRowAmount from "../format-entry-row-amount";
 import * as entryRowSecondary from "../entry-row-secondary";
@@ -16,10 +19,12 @@ import * as entryRowAccessibilityLabel from "../entry-row-accessibility-label";
 // its full width beside a one-line name, so a `10/3 USD` entry read "q." over
 // "S." and an 18-decimal ETH reward "qa-2…" over "Sep 11,…"; a row whose
 // amount takes more than half of it now stacks as rows do at accessibility
-// sizes (w23-routine/328).
+// sizes (w23-routine/328). Its flag chip is resolved against the real palettes
+// and the surfaces rows sit on (w23-routine/342).
 type Node = { type: unknown; props: Record<string, any>; children: unknown[] };
 
 let fontScale = 1;
+let palette: ColorTheme = themes.light.colorTheme;
 // One mounted row: state persists across renders, as a re-render after
 // `onLayout` does on the device.
 let slots: unknown[] = [];
@@ -61,7 +66,7 @@ function load(): (props: Record<string, unknown>) => Node {
       TouchableOpacity: "TouchableOpacity",
       useWindowDimensions: () => ({ fontScale }),
     },
-    "@/common/hooks": { useThemeStyle: (fn: any) => fn({}) },
+    "@/common/hooks": { useThemeStyle: (fn: any) => fn(palette) },
     "@/common/hooks/use-translations": {
       useTranslations: () => ({
         locale: "en",
@@ -90,7 +95,8 @@ function load(): (props: Record<string, unknown>) => Node {
       rowMinHeight: 56,
       rowPaddingVertical: 12,
       space: { sm: 8 },
-      useTheme: () => ({ colorTheme: {} }),
+      useTheme: () => ({ colorTheme: palette }),
+      withAlpha,
     },
     "@/components/amount-text": { AmountText: "AmountText" },
     "@/components/amount-text/hero-amount-fit": { HERO_AMOUNT_FIT },
@@ -209,6 +215,7 @@ function layOut(
 afterEach(() => {
   fontScale = 1;
   slots = [];
+  palette = themes.light.colorTheme;
 });
 
 describe("EntryRow with an amount wider than half the row", () => {
@@ -304,4 +311,84 @@ describe("EntryRow with an amount wider than half the row", () => {
     const row = EntryRow({ entry: QUOTIENT, dateToday: "2026-12-10" });
     expect(flat(row.props.style).flexDirection).toBe("row");
   });
+});
+
+/** A `#rrggbb` or `#rrggbbaa` fill laid over an opaque `#rrggbb` surface. */
+function over(fill: string, surface: string): string {
+  const alpha = fill.length === 9 ? parseInt(fill.slice(7), 16) / 255 : 1;
+  const channel = (hex: string, i: number) =>
+    parseInt(hex.slice(1 + 2 * i, 3 + 2 * i), 16);
+  return `#${[0, 1, 2]
+    .map((i) =>
+      Math.round(channel(fill, i) * alpha + channel(surface, i) * (1 - alpha))
+        .toString(16)
+        .padStart(2, "0"),
+    )
+    .join("")}`;
+}
+
+describe("EntryRow's neutral flag chip", () => {
+  // The chip had always stood 1.10:1 off the white Transactions page, where
+  // the QA run read it as a chip; on Home's and Reports' DashboardCard it was
+  // 1.00:1 and read as bare text beside the amount (w23-routine/342).
+  const OFF_SURFACE = 1.1;
+  const TEXT_BAR = 4.5;
+  const PAD = transaction(
+    "",
+    "(Padding inserted for Balance of 120.00 EUR for difference 20.00 EUR)",
+    [
+      ["Assets:QA20261210:Wallet", "20.00", "EUR"],
+      ["Equity:QA20261210:Opening", "-20.00", "EUR"],
+    ],
+    "P",
+  );
+  // `t` answers with the key, so each chip reads as its translation key.
+  const CHIPS: [types.JournalTransaction, string][] = [
+    [PAD, "pad"],
+    [{ ...FARMERS, flag: "#" }, "entryForecast"],
+    [{ ...FARMERS, not_booked: true }, "entryNotBooked"],
+    [{ ...FARMERS, flag: "C" }, "C"],
+  ];
+  const THEMES: ThemeName[] = ["light", "dark"];
+
+  function chip(entry: types.JournalTransaction, label: string) {
+    const [view] = findAll(
+      layOut(entry, 1, HOME_ROW).row,
+      (node) =>
+        node.type === "View" &&
+        node.children.length === 1 &&
+        (node.children[0] as Node).type === "Text" &&
+        textOf(node) === label,
+    );
+    return {
+      fill: flat(view.props.style).backgroundColor as string,
+      ink: flat((view.children[0] as Node).props.style).color as string,
+    };
+  }
+
+  for (const name of THEMES) {
+    it(`stands off the Transactions page and the Home and Reports card in ${name}`, () => {
+      palette = themes[name].colorTheme;
+      for (const surface of [palette.white, palette.controlFill]) {
+        for (const [entry, label] of CHIPS) {
+          const { fill } = chip(entry, label);
+          expect(
+            contrastRatio(over(fill, surface), surface) >= OFF_SURFACE,
+          ).toBe(true);
+        }
+      }
+    });
+
+    it(`keeps its label at 4.5:1 on the chip on either surface in ${name}`, () => {
+      palette = themes[name].colorTheme;
+      for (const surface of [palette.white, palette.controlFill]) {
+        for (const [entry, label] of CHIPS) {
+          const { fill, ink } = chip(entry, label);
+          expect(contrastRatio(ink, over(fill, surface)) >= TEXT_BAR).toBe(
+            true,
+          );
+        }
+      }
+    });
+  }
 });

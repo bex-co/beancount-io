@@ -3,6 +3,7 @@ import path from "path";
 import vm from "vm";
 import ts from "typescript";
 import * as dynamicType from "../common/theme/dynamic-type";
+import { withAlpha } from "../common/theme/color-utils";
 import * as bidi from "../common/bidi";
 import * as wheelPosition from "../components/picker/wheel-position";
 import * as menuWidthModule from "../components/menu-button/menu-width";
@@ -4337,6 +4338,7 @@ describe("EntryRow live font-scale remeasurement", () => {
       rowPaddingVertical: 10,
       space: { sm: 8 },
       useTheme: () => ({ colorTheme: {} }),
+      withAlpha,
     },
     "@/components/amount-text": { AmountText: "AmountText" },
     "@/components/account-type-icon": { AccountTypeIcon: "AccountTypeIcon" },
