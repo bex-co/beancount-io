@@ -117,11 +117,20 @@ type Commit = {
 const envelope = (data: unknown) => ({ data: { success: true, data } });
 const notFound = () => new Response(null, { status: 404 });
 
+/** Gitea's default `[api] DEFAULT_MAX_BLOB_SIZE`: 10 MiB. */
+const GITEA_INLINE_LIMIT = 10 * 1024 * 1024;
+
 /**
  * `history` is the repository's commits, oldest first; the last is the head.
  * Commit shas are `c0`, `c1`, … and a branch name (`main`) names the head.
+ * `inlineLimit` is the git host's inline-content limit: a contents read of a
+ * larger file answers `content: null` with its size, as Gitea does, and only
+ * the raw endpoint returns its bytes (w31-routine/464).
  */
-export function createFakeLedger(history: Snapshot[]) {
+export function createFakeLedger(
+  history: Snapshot[],
+  { inlineLimit = GITEA_INLINE_LIMIT }: { inlineLimit?: number } = {},
+) {
   const commits: Commit[] = [];
   const push = (files: Map<string, string>, message: string) => {
     commits.push({
@@ -259,6 +268,28 @@ export function createFakeLedger(history: Snapshot[]) {
     if (!found) throw notFound();
     return found;
   };
+  /** The git host's raw endpoint: a file's bytes at a revision, at any size. */
+  const repoGetRawFile = jest.fn(
+    async (
+      _owner: string,
+      _repo: string,
+      filepath: string,
+      query?: { ref?: string },
+      params?: { format?: string },
+    ) => {
+      const path = filepath.split("/").map(decodeURIComponent).join("/");
+      const content = commitAt(query?.ref).files.get(path);
+      if (content === undefined) throw notFound();
+      if (params?.format !== "arrayBuffer") return { data: null };
+      const bytes = Buffer.from(content, "utf-8");
+      return {
+        data: bytes.buffer.slice(
+          bytes.byteOffset,
+          bytes.byteOffset + bytes.byteLength,
+        ),
+      };
+    },
+  );
   /** The git host's reads: a commit with its changed files, and a file at a revision. */
   const giteaClientFactory = {
     getUserApiClient: async () => ({
@@ -310,14 +341,19 @@ export function createFakeLedger(history: Snapshot[]) {
           const content = commitAt(query?.ref).files.get(path);
           if (content === undefined) throw notFound();
           if (params?.format !== "json") return { data: null };
+          const size = Buffer.byteLength(content, "utf-8");
+          const inline = size <= inlineLimit;
           return {
             data: {
+              type: "file",
               sha: blobSha(content),
-              content: encode(content),
-              encoding: "base64",
+              size,
+              content: inline ? encode(content) : null,
+              encoding: inline ? "base64" : null,
             },
           };
         },
+        repoGetRawFile,
       },
     }),
   };
@@ -331,5 +367,7 @@ export function createFakeLedger(history: Snapshot[]) {
     errors: () => errorsOf(plain()),
     /** The shas of every commit, oldest first. */
     shas: () => commits.map((commit) => commit.sha),
+    /** Each read of the git host's raw endpoint. */
+    repoGetRawFile,
   };
 }

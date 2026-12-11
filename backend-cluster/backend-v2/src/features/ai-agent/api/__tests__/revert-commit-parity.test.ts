@@ -20,8 +20,10 @@ import { startV1TestServer } from "@/server/rest/__tests__/v1-test-server";
 import { formatError } from "@/server/graphql/format-error";
 import { FavaApiError } from "@/foundation/fava/api-client";
 import {
+  REVERT_MAX_RESTORED_BYTES,
   REVERT_NEWER_CHANGES_HINT,
   REVERT_ORDINARY_COMMIT_HINT,
+  REVERT_TOO_LARGE_HINT,
   REVERT_WRITE_RACE_HINT,
 } from "@/features/ledger/utils/commit-revert";
 import { COMMIT_NOT_FOUND_HINT } from "@/shared/errors/lookup-hints";
@@ -143,8 +145,9 @@ async function fixture(
   history: Snapshot[],
   caller: Identity = writer,
   bank = fakeBank(),
+  gitea: { inlineLimit?: number } = {},
 ) {
-  const ledger = createFakeLedger(history);
+  const ledger = createFakeLedger(history, gitea);
   /** A commit made some other way than the surfaces under test. */
   const land = async (message: string, files: Snapshot) => {
     const client = await ledger.fava.getPublicApiClient();
@@ -358,6 +361,7 @@ async function fixture(
       rival = { files, answer };
     },
     getUserApiClient,
+    repoGetRawFile: ledger.repoGetRawFile,
     snapshot: ledger.snapshot,
     shas: ledger.shas,
     close: async () => {
@@ -1374,6 +1378,136 @@ describe.each(["rest", "gql", "mcp"])("revertCommit via %s", (surface) => {
         expect(f.snapshot()["old.bean"]).toBe("; theirs\n");
       } finally {
         await f.close();
+      }
+    });
+  });
+
+  // w31-routine/464: Gitea answers a contents read of a file past its inline
+  // limit (10 MiB by default) with its sha, its size and `content: null`. The
+  // revert took that for an empty file: undoing a commit that changed or
+  // deleted a large export previewed `valid: true` and wrote the file back
+  // empty, and a revert of that revert read the same nothing.
+  describe("a file the git host leaves out of a contents read (w31-routine/464)", () => {
+    /** A bank export of exactly `bytes` bytes. */
+    const csv = (bytes: number, payee: string) =>
+      `2026-01-01,${payee},3.50\n`
+        .repeat(Math.ceil(bytes / (payee.length + 17)))
+        .slice(0, bytes);
+    const EXPORT = csv(780, "Cafe");
+    /** Past Gitea's 10 MiB: it never sends this inline. */
+    const HUGE = csv(11 * 1024 * 1024, "Cafe");
+    /** Inline, but more than one revert writes. */
+    const LARGE = csv(REVERT_MAX_RESTORED_BYTES + 1, "Cafe");
+
+    it.each([
+      ["modified", { ...FINE, "export.csv": csv(796, "Diner") }, "updated"],
+      ["removed", FINE, "created"],
+    ] as const)(
+      "restores a %s file in full from the raw endpoint, preview and commit",
+      async (_status, after, change) => {
+        // Every file past 64 bytes comes back as one past 10 MiB does.
+        const f = await fixture(
+          [{ ...FINE, "export.csv": EXPORT }, after],
+          writer,
+          fakeBank(),
+          { inlineLimit: 64 },
+        );
+        try {
+          const preview = await f.call(surface, { sha: "c1", dryRun: true });
+          expect(common(preview)).toMatchObject({
+            ok: true,
+            files: [{ path: "export.csv", change }],
+            commit: undefined,
+            validation: { valid: true },
+          });
+          expect(f.snapshot()).toEqual(after);
+
+          const committed = await f.call(surface, { sha: "c1" });
+          expect(common(committed)).toMatchObject({ ok: true, commit: "c2" });
+          expect(f.snapshot()).toEqual({ ...FINE, "export.csv": EXPORT });
+        } finally {
+          await f.close();
+        }
+      },
+    );
+
+    it.each([
+      ["the git host left out of its contents read", HUGE],
+      ["past what one revert writes", LARGE],
+    ])(
+      "refuses to restore a file %s, preview and commit, writing nothing",
+      async (_label, big) => {
+        const histories: [Snapshot, Snapshot][] = [
+          // Modified: the revert would set it back to its parent's bytes.
+          [
+            { ...FINE, "export.csv": big },
+            { ...FINE, "export.csv": `${big}more\n` },
+          ],
+          // Removed: the revert would create it again.
+          [{ ...FINE, "export.csv": big }, FINE],
+        ];
+        for (const history of histories) {
+          const f = await fixture(history);
+          try {
+            for (const dryRun of [true, false]) {
+              const answer = await f.call(surface, { sha: "c1", dryRun });
+              expect(answer).toMatchObject({
+                ok: false,
+                code: "OPERATION_NOT_ALLOWED",
+                message: expect.stringContaining(
+                  `c1 would restore export.csv (${big.length} bytes), more than the ${REVERT_MAX_RESTORED_BYTES} bytes a revert writes in one commit; nothing was reverted`,
+                ),
+                hint: REVERT_TOO_LARGE_HINT,
+              });
+              if (surface === "rest") expect(answer.status).toBe(403);
+            }
+            expect(f.snapshot()).toEqual(history[1]);
+            expect(f.shas()).toEqual(["c0", "c1"]);
+            // A file it cannot write back is never fetched whole.
+            expect(f.repoGetRawFile).not.toHaveBeenCalled();
+          } finally {
+            await f.close();
+          }
+        }
+      },
+    );
+
+    it("still deletes such a file, and sets one back that the commit grew past the limit", async () => {
+      // Undoing its addition needs only its sha.
+      const added = await fixture([FINE, { ...FINE, "export.csv": HUGE }]);
+      try {
+        expect(
+          common(await added.call(surface, { sha: "c1", dryRun: true })),
+        ).toMatchObject({
+          ok: true,
+          files: [{ path: "export.csv", change: "deleted" }],
+        });
+        expect(common(await added.call(surface, { sha: "c1" }))).toMatchObject({
+          ok: true,
+          commit: "c2",
+        });
+        expect(added.snapshot()).toEqual(FINE);
+      } finally {
+        await added.close();
+      }
+
+      // Its parent's bytes are small; the commit's are never read, and no
+      // account rename is read into them.
+      const grown = await fixture([
+        { ...FINE, "export.csv": EXPORT },
+        { ...FINE, "export.csv": HUGE },
+      ]);
+      try {
+        expect(common(await grown.call(surface, { sha: "c1" }))).toMatchObject({
+          ok: true,
+          files: [{ path: "export.csv", change: "updated" }],
+          bankMappings: [],
+          commit: "c2",
+        });
+        expect(grown.snapshot()).toEqual({ ...FINE, "export.csv": EXPORT });
+        expect(grown.repoGetRawFile).not.toHaveBeenCalled();
+      } finally {
+        await grown.close();
       }
     });
   });

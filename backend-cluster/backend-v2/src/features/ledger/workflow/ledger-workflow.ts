@@ -177,11 +177,13 @@ import {
 import { runWriteWithValidation } from "@/features/ledger/utils/write-validation";
 import { MAKE_PUBLIC_WARNING } from "@/features/ledger/utils/ledger-visibility";
 import {
+  assertRestorable,
   commitRevert,
   commitSubject,
   defaultRevertMessage,
   modifiedTexts,
   planRevert,
+  REVERT_MAX_RESTORED_BYTES,
   REVERT_NEWER_CHANGES_HINT,
   REVERT_ORDINARY_COMMIT_HINT,
   revertChanges,
@@ -1918,11 +1920,36 @@ export class LedgerWorkflow implements ILedgerWorkflow {
           { ref },
           { format: "json" },
         );
-        if (!found.data) return null;
-        const { sha: blobSha, content } = found.data;
-        return blobSha
-          ? { sha: blobSha, content: (content ?? "").replace(/\s/g, "") }
-          : null;
+        const blobSha = found.data?.sha;
+        if (!blobSha) return null;
+        // Typed as a string, but `null` for a file past Gitea's inline limit,
+        // which it answers with its size: a large file, never an empty one
+        // (w31-routine/464).
+        const content = found.data.content as string | null | undefined;
+        if (typeof content === "string") {
+          const base64 = content.replace(/\s/g, "");
+          const size = Buffer.byteLength(base64, "base64");
+          return { sha: blobSha, size, content: base64 };
+        }
+        // One the revert could not write back is never fetched whole; any
+        // other comes from the raw endpoint.
+        const size = found.data.size;
+        if (size !== undefined && size > REVERT_MAX_RESTORED_BYTES) {
+          return { sha: blobSha, size, content: null };
+        }
+        const raw = await gitea.repos.repoGetRawFile(
+          ledgerOwner,
+          ledgerName,
+          encodeRepoPath(path),
+          { ref },
+          { format: "arrayBuffer" },
+        );
+        const bytes = Buffer.from(raw.data as unknown as ArrayBuffer);
+        return {
+          sha: blobSha,
+          size: bytes.byteLength,
+          content: bytes.toString("base64"),
+        };
       } catch (error) {
         if (error instanceof Response && error.status === 404) return null;
         throw error;
@@ -1967,6 +1994,7 @@ export class LedgerWorkflow implements ILedgerWorkflow {
         { hint: REVERT_NEWER_CHANGES_HINT },
       );
     }
+    assertRestorable(commitSha, plan);
     await this.assertRevertCreatesPortable(
       favaApiClient,
       ledgerOwner,

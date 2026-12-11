@@ -1,14 +1,27 @@
 import {
+  assertRestorable,
   commitSubject,
   defaultRevertMessage,
+  modifiedTexts,
   planRevert,
+  REVERT_MAX_RESTORED_BYTES,
+  REVERT_TOO_LARGE_HINT,
   revertedStatus,
   type GitBlob,
 } from "../commit-revert";
+import { ErrorCategory } from "@/shared/errors";
 
 const blob = (sha: string, content = "Y29udGVudA=="): GitBlob => ({
   sha,
+  size: Buffer.byteLength(content, "base64"),
   content,
+});
+
+/** A file of `size` bytes, read in full or (`content: null`) left unread. */
+const sized = (sha: string, size: number, read = true): GitBlob => ({
+  sha,
+  size,
+  content: read ? "Y29udGVudA==" : null,
 });
 
 describe("revertedStatus", () => {
@@ -34,6 +47,7 @@ describe("planRevert", () => {
     ).toEqual({
       operations: [{ operation: "delete", path: "new.bean", sha: "c1" }],
       conflicts: [],
+      tooLarge: [],
     });
   });
 
@@ -51,6 +65,7 @@ describe("planRevert", () => {
         { operation: "update", path: "main.bean", content: "b2xk", sha: "c2" },
       ],
       conflicts: [],
+      tooLarge: [],
     });
   });
 
@@ -66,6 +81,7 @@ describe("planRevert", () => {
     ).toEqual({
       operations: [{ operation: "create", path: "old.bean", content: "b2xk" }],
       conflicts: [],
+      tooLarge: [],
     });
   });
 
@@ -119,6 +135,151 @@ describe("planRevert", () => {
     );
     expect(plan.conflicts).toEqual(["moved.bean has changed since the commit"]);
   });
+
+  // w31-routine/464: a file the git host left out of its contents answer was
+  // planned as an empty one.
+  it("never plans a write of a file it did not read, and names it", () => {
+    const huge = 11 * 1024 * 1024;
+    const plan = planRevert(
+      [
+        { path: "big.csv", status: "modified" },
+        { path: "gone.csv", status: "removed" },
+        { path: "ok.bean", status: "modified" },
+      ],
+      {
+        "big.csv": {
+          atCommit: sized("c", huge, false),
+          atParent: sized("p", huge, false),
+          current: sized("c", huge, false),
+        },
+        "gone.csv": {
+          atCommit: null,
+          atParent: sized("p2", huge + 1, false),
+          current: null,
+        },
+        "ok.bean": {
+          atCommit: blob("c3", "bmV3"),
+          atParent: blob("p3", "b2xk"),
+          current: blob("c3", "bmV3"),
+        },
+      },
+    );
+    expect(plan.operations).toEqual([
+      { operation: "update", path: "ok.bean", content: "b2xk", sha: "c3" },
+    ]);
+    // Largest first; the small file that fits is not named.
+    expect(plan.tooLarge).toEqual([
+      { path: "gone.csv", size: huge + 1 },
+      { path: "big.csv", size: huge },
+    ]);
+  });
+
+  it("deletes a file it did not read: a delete needs only its sha", () => {
+    expect(
+      planRevert([{ path: "big.csv", status: "added" }], {
+        "big.csv": {
+          atCommit: sized("c", 11 * 1024 * 1024, false),
+          atParent: null,
+          current: sized("c", 11 * 1024 * 1024, false),
+        },
+      }),
+    ).toEqual({
+      operations: [{ operation: "delete", path: "big.csv", sha: "c" }],
+      conflicts: [],
+      tooLarge: [],
+    });
+  });
+
+  it("names the largest files that alone take the revert past what it writes", () => {
+    const share = REVERT_MAX_RESTORED_BYTES / 2;
+    const removed = (size: number) => ({
+      atCommit: null,
+      atParent: sized("p", size),
+      current: null,
+    });
+    const restore = (sizes: Record<string, number>) =>
+      planRevert(
+        Object.keys(sizes).map((path) => ({ path, status: "removed" })),
+        Object.fromEntries(
+          Object.entries(sizes).map(([path, size]) => [path, removed(size)]),
+        ),
+      ).tooLarge;
+    // Exactly the limit fits.
+    expect(restore({ "a.csv": share, "b.csv": share })).toEqual([]);
+    expect(
+      restore({ "a.csv": share, "b.csv": share, "c.csv": 2, "d.csv": 1 }),
+    ).toEqual([
+      { path: "a.csv", size: share },
+      { path: "b.csv", size: share },
+      { path: "c.csv", size: 2 },
+    ]);
+  });
+});
+
+describe("assertRestorable", () => {
+  it("refuses a plan past what a revert writes, naming each file and the limit", () => {
+    expect.assertions(3);
+    try {
+      assertRestorable("0123456789abcdef", {
+        operations: [],
+        conflicts: [],
+        tooLarge: [
+          { path: "big.csv", size: 11534336 },
+          { path: "b.csv", size: 7 },
+        ],
+      });
+    } catch (error) {
+      expect(error).toMatchObject({
+        category: ErrorCategory.OPERATION_NOT_ALLOWED,
+        metadata: { hint: REVERT_TOO_LARGE_HINT },
+      });
+      expect((error as Error).message).toContain(
+        `0123456789ab would restore big.csv (11534336 bytes), b.csv (7 bytes), more than the ${REVERT_MAX_RESTORED_BYTES} bytes a revert writes in one commit; nothing was reverted`,
+      );
+    }
+    expect(() =>
+      assertRestorable("c1", { operations: [], conflicts: [], tooLarge: [] }),
+    ).not.toThrow();
+  });
+});
+
+describe("modifiedTexts", () => {
+  const text = (value: string): GitBlob =>
+    blob("s", Buffer.from(value).toString("base64"));
+
+  it("reads each modified file as text at its parent and at the commit", () => {
+    expect(
+      modifiedTexts(
+        [{ path: "main.bean", status: "modified" }],
+        [{ atCommit: text("after\n"), atParent: text("before\n") }],
+      ),
+    ).toEqual([{ path: "main.bean", before: "before\n", after: "after\n" }]);
+  });
+
+  // w31-routine/464: an unread file was read as "" and compared as a rename.
+  it.each([
+    [
+      "at the commit",
+      { atCommit: sized("c", 11 << 20, false), atParent: text("a\n") },
+    ],
+    [
+      "at the parent",
+      { atCommit: text("a\n"), atParent: sized("p", 11 << 20, false) },
+    ],
+  ])(
+    "reads nothing when a modified file was not read %s",
+    (_label, revision) => {
+      expect(
+        modifiedTexts(
+          [
+            { path: "main.bean", status: "modified" },
+            { path: "big.csv", status: "modified" },
+          ],
+          [{ atCommit: text("after\n"), atParent: text("before\n") }, revision],
+        ),
+      ).toEqual([]);
+    },
+  );
 });
 
 describe("the revert message", () => {

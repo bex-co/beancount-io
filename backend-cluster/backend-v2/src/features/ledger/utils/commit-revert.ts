@@ -1,5 +1,5 @@
 import { isUtf8 } from "buffer";
-import { ConflictError } from "@/shared/errors";
+import { ConflictError, OperationNotAllowedError } from "@/shared/errors";
 
 /**
  * Reverting one commit as a single new commit (w23-routine/m42).
@@ -15,8 +15,27 @@ import { ConflictError } from "@/shared/errors";
  * against the sha now.
  */
 
-/** A file as the git host holds it at one revision: its blob sha and base64 content. */
-export type GitBlob = { sha: string; content: string } | null;
+/**
+ * The most a revert restores in one commit, in bytes over every file it
+ * creates or updates. The ledger service checks at most this much projected
+ * text in one request, and sizes its request body to carry exactly that
+ * (`MAX_PROJECTED_BYTES`, `JSON_BODY_LIMIT_BYTES`): past it a preview cannot
+ * check the files and the commit can be refused as too large (w31-routine/464).
+ */
+export const REVERT_MAX_RESTORED_BYTES = 5_000_000;
+
+/**
+ * A file as the git host holds it at one revision: its blob sha, its size in
+ * bytes and its base64 content. `content` is null for a file the revert did
+ * not read, one past `REVERT_MAX_RESTORED_BYTES`: Gitea leaves a file past its
+ * inline limit (10 MiB by default) out of a contents answer, and the revert
+ * could not write it back in any case (w31-routine/464).
+ */
+export type GitBlob = {
+  sha: string;
+  size: number;
+  content: string | null;
+} | null;
 
 export type CommitFile = {
   path: string;
@@ -33,6 +52,12 @@ export type RevertPlan = {
   operations: RevertOperation[];
   /** One sentence per file the revert cannot restore without losing newer work. */
   conflicts: string[];
+  /**
+   * The files that make the revert restore more than it writes, largest first
+   * and as many as alone pass `REVERT_MAX_RESTORED_BYTES`; empty when it fits.
+   * A file it did not read is always one: the plan never writes it.
+   */
+  tooLarge: { path: string; size: number }[];
 };
 
 /** `status` as git hosts spell it, narrowed to what a revert distinguishes. */
@@ -64,6 +89,17 @@ export function planRevert(
 ): RevertPlan {
   const operations: RevertOperation[] = [];
   const conflicts: string[] = [];
+  const restored: { path: string; size: number; read: boolean }[] = [];
+  /** Write `from`'s bytes at `path`: an update over `sha`, or a create. */
+  const restore = (path: string, from: NonNullable<GitBlob>, sha?: string) => {
+    restored.push({ path, size: from.size, read: from.content !== null });
+    if (from.content === null) return;
+    operations.push(
+      sha === undefined
+        ? { operation: "create", path, content: from.content }
+        : { operation: "update", path, content: from.content, sha },
+    );
+  };
   for (const { path, status } of files) {
     const { atCommit, atParent, current } = blobs[path]!;
     if (status === "added") {
@@ -84,11 +120,7 @@ export function planRevert(
           `${path} is not in the commit's parent, so there is nothing to restore`,
         );
       } else {
-        operations.push({
-          operation: "create",
-          path,
-          content: atParent.content,
-        });
+        restore(path, atParent);
       }
     } else if (
       current === null ||
@@ -101,15 +133,62 @@ export function planRevert(
         `${path} is not in the commit's parent, so there is nothing to restore`,
       );
     } else {
-      operations.push({
-        operation: "update",
-        path,
-        content: atParent.content,
-        sha: current.sha,
-      });
+      restore(path, atParent, current.sha);
     }
   }
-  return { operations, conflicts };
+  return { operations, conflicts, tooLarge: pastRestoreLimit(restored) };
+}
+
+/**
+ * The files that take a revert past what it writes, largest first, as many as
+ * alone pass the limit: one file in the usual case. Every file it did not
+ * read is past the limit on its own, and is named however the rest add up.
+ */
+function pastRestoreLimit(
+  restored: readonly { path: string; size: number; read: boolean }[],
+): { path: string; size: number }[] {
+  const total = restored.reduce((sum, { size }) => sum + size, 0);
+  if (
+    total <= REVERT_MAX_RESTORED_BYTES &&
+    restored.every(({ read }) => read)
+  ) {
+    return [];
+  }
+  const named: { path: string; size: number }[] = [];
+  let sum = 0;
+  for (const { path, size, read } of [...restored].sort(
+    (a, b) => b.size - a.size,
+  )) {
+    if (sum > REVERT_MAX_RESTORED_BYTES && read) continue;
+    named.push({ path, size });
+    sum += size;
+  }
+  return named;
+}
+
+/**
+ * What a revert is told when it would restore more than it writes, such as a
+ * file past the git host's 10 MiB inline limit, which it never reads whole.
+ * Git undoes the same commit at any size.
+ */
+export const REVERT_TOO_LARGE_HINT =
+  "Undo the commit over Git instead: in a clone of the ledger, run `git revert` with the commit's sha and push.";
+
+/**
+ * Refuse a plan that restores more than a revert writes, naming each file
+ * that takes it past the limit, before a preview projects it or a commit
+ * sends it (w31-routine/464).
+ */
+export function assertRestorable(commitSha: string, plan: RevertPlan): void {
+  if (plan.tooLarge.length === 0) return;
+  const files = plan.tooLarge
+    .map(({ path, size }) => `${path} (${size} bytes)`)
+    .join(", ");
+  throw new OperationNotAllowedError(
+    "revert commit",
+    `${commitSha.slice(0, 12)} would restore ${files}, more than the ${REVERT_MAX_RESTORED_BYTES} bytes a revert writes in one commit; nothing was reverted`,
+    REVERT_TOO_LARGE_HINT,
+  );
 }
 
 /**
@@ -162,7 +241,9 @@ export async function commitRevert<T>(commit: () => Promise<T>): Promise<T> {
 /**
  * Each file the commit modified, as text at its parent and at the commit, for
  * telling whether the commit renamed an account (w31-routine/150). None when one of
- * them is not UTF-8 text: a rename rewrites text files only.
+ * them is not UTF-8 text: a rename rewrites text files only. None either when
+ * the revert did not read one, never as if it were empty: what the commit did
+ * to that file is unknown (w31-routine/464).
  */
 export function modifiedTexts(
   files: readonly CommitFile[],
@@ -172,7 +253,14 @@ export function modifiedTexts(
   for (const [index, { path, status }] of files.entries()) {
     if (status !== "modified") continue;
     const { atCommit, atParent } = revisions[index];
-    if (!atCommit || !atParent) return [];
+    if (
+      atCommit === null ||
+      atParent === null ||
+      atCommit.content === null ||
+      atParent.content === null
+    ) {
+      return [];
+    }
     const before = Buffer.from(atParent.content, "base64");
     const after = Buffer.from(atCommit.content, "base64");
     if (!isUtf8(before) || !isUtf8(after)) return [];
