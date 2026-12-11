@@ -240,10 +240,10 @@ function Offers({
 }) {
   const styles = useThemeStyle(getStyles);
   const { t } = useTranslations();
-  const toast = useToast();
+  const showNotice = useShowNotice();
   const locale = useReactiveVar(localeVar);
   const { fontScale } = useWindowDimensions();
-  const { products, retry } = useStoreProducts(platform, true);
+  const { products, retry } = useStoreProducts(platform);
   const waiting = useReactiveVar(waitingPurchaseVar);
   // The offer being bought; every purchase button waits while one runs.
   const [buying, setBuying] = useState<StorePlan | null>(null);
@@ -277,12 +277,7 @@ function Offers({
     } finally {
       setBuying(null);
     }
-    if (!notice) return;
-    if (notice.waiting) waitingPurchaseVar(true);
-    toast.showToast({
-      message: t(notice.key, notice.params),
-      type: notice.type,
-    });
+    showNotice(notice);
   };
 
   if (products.state === "failed") return <CardLoadFailure onRetry={retry} />;
@@ -417,6 +412,23 @@ function TierCard({
 }
 
 /**
+ * Tells the user what a purchase or a restore came to, if anything; a purchase
+ * that waits on the store also keeps the sheet's waiting line up (D15).
+ */
+function useShowNotice() {
+  const { t } = useTranslations();
+  const toast = useToast();
+  return (notice: PurchaseNotice | null) => {
+    if (!notice) return;
+    if (notice.waiting) waitingPurchaseVar(true);
+    toast.showToast({
+      message: t(notice.key, notice.params),
+      type: notice.type,
+    });
+  };
+}
+
+/**
  * Opens one of the store's own sheets; a failure to open one says so instead
  * of leaving the tap without an answer.
  */
@@ -479,7 +491,7 @@ function StoreActions({
   refundProductId: string | null;
 }) {
   const { t } = useTranslations();
-  const toast = useToast();
+  const showNotice = useShowNotice();
   const [restoring, setRestoring] = useState(false);
   // A plan bought on another device, or before a reinstall, reaches this
   // account only through Restore, which sends the store's purchases to the
@@ -492,12 +504,7 @@ function StoreActions({
     } finally {
       setRestoring(false);
     }
-    if (!notice) return;
-    if (notice.waiting) waitingPurchaseVar(true);
-    toast.showToast({
-      message: t(notice.key, notice.params),
-      type: notice.type,
-    });
+    showNotice(notice);
   };
   const run = useStoreSheet();
   return (

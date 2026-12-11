@@ -7,24 +7,20 @@ import {
 } from "@/common/store-purchase/store-catalog";
 import type { StoreProductLike } from "./plan-offers";
 
-export type StoreProducts =
-  | { state: "idle" | "loading" | "failed" }
+type StoreProducts =
+  | { state: "loading" | "failed" }
   | { state: "ready"; products: StoreProductLike[] };
 
 /**
  * The plans' store products, with the prices the store sets for this account's
- * storefront (ADR 001 D1). Only fetched while `enabled`: an account the sheet
+ * storefront (ADR 001 D1). Only the offers mount it, so an account the sheet
  * sells nothing to never opens a store connection.
  */
-export function useStoreProducts(platform: StorePlatform, enabled: boolean) {
-  const [products, setProducts] = useState<StoreProducts>({ state: "idle" });
+export function useStoreProducts(platform: StorePlatform) {
+  const [products, setProducts] = useState<StoreProducts>({ state: "loading" });
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    if (!enabled) {
-      setProducts({ state: "idle" });
-      return;
-    }
     let live = true;
     setProducts({ state: "loading" });
     (async () => {
@@ -47,7 +43,7 @@ export function useStoreProducts(platform: StorePlatform, enabled: boolean) {
     return () => {
       live = false;
     };
-  }, [enabled, platform, attempt]);
+  }, [platform, attempt]);
 
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
   return { products, retry };

@@ -109,44 +109,62 @@ const refused = (extensions: Record<string, unknown>) => async () => ({
 });
 
 describe("the store purchase flow", () => {
-  it("finishes a purchase only after the backend grants the plan", async () => {
-    let release: () => void = () => undefined;
-    const answered = new Promise<void>((resolve) => {
-      release = resolve;
+  // The same two rules on each store. An unfinished purchase comes back at
+  // the next launch as StoreKit's unfinished transaction, or as a Play
+  // purchase nobody acknowledged.
+  const stores = [
+    {
+      store: "an App Store",
+      purchase: applePurchase,
+      input: { provider: "APP_STORE", signedTransaction: "jws-s1" },
+      nextLaunch: (purchase: TestPurchase) => ({ pendingIOS: [purchase] }),
+    },
+    {
+      store: "a Google Play",
+      purchase: (id: string) => playPurchase(id),
+      input: { provider: "GOOGLE_PLAY", purchaseToken: "token-s1" },
+      nextLaunch: (purchase: TestPurchase) => ({ available: [purchase] }),
+    },
+  ];
+  for (const { store, purchase, input, nextLaunch } of stores) {
+    it(`finishes ${store} purchase only after the backend grants the plan`, async () => {
+      let release: () => void = () => undefined;
+      const answered = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const { flow, events, confirmed } = launch({
+        answer: async () => {
+          await answered;
+          return { grantsPlan: true, status: "ACTIVE" };
+        },
+      });
+
+      const outcome = flow.processPurchase(purchase("s1"));
+      await Promise.resolve();
+      expect(events).toEqual(["confirm"]);
+      release();
+
+      expect((await outcome).status).toBe("entitled");
+      expect(events).toEqual(["confirm", "answered", "finish s1"]);
+      expect(confirmed).toEqual([input]);
     });
-    const { flow, events, confirmed } = launch({
-      answer: async () => {
-        await answered;
-        return { grantsPlan: true, status: "ACTIVE" };
-      },
+
+    it(`leaves ${store} purchase the backend could not take unfinished, and confirms it at the next launch`, async () => {
+      const bought = purchase("s2");
+      const first = launch({
+        answer: async () => new Error("Network request failed"),
+      });
+      expect((await first.flow.processPurchase(bought)).status).toBe("failed");
+      expect(first.events).toEqual(["confirm", "answered"]);
+
+      const next = launch({ answer: granted, ...nextLaunch(bought) });
+      const recovered = await next.flow.recoverPurchases();
+      expect(recovered.map(({ status }) => status.status)).toEqual([
+        "entitled",
+      ]);
+      expect(next.events).toEqual(["confirm", "answered", "finish s2"]);
     });
-
-    const outcome = flow.processPurchase(applePurchase("t1"));
-    await Promise.resolve();
-    expect(events).toEqual(["confirm"]);
-    release();
-
-    expect((await outcome).status).toBe("entitled");
-    expect(events).toEqual(["confirm", "answered", "finish t1"]);
-    expect(confirmed).toEqual([
-      { provider: "APP_STORE", signedTransaction: "jws-t1" },
-    ]);
-  });
-
-  it("leaves a purchase the backend could not take unfinished, and confirms it at the next launch", async () => {
-    const purchase = applePurchase("t2");
-    const first = launch({
-      answer: async () => new Error("Network request failed"),
-    });
-    expect((await first.flow.processPurchase(purchase)).status).toBe("failed");
-    expect(first.events).toEqual(["confirm", "answered"]);
-
-    // StoreKit lists the transaction as unfinished on the next launch.
-    const next = launch({ answer: granted, pendingIOS: [purchase] });
-    const recovered = await next.flow.recoverPurchases();
-    expect(recovered.map(({ status }) => status.status)).toEqual(["entitled"]);
-    expect(next.events).toEqual(["confirm", "answered", "finish t2"]);
-  });
+  }
 
   it("keeps a purchase unfinished on a server without confirmStorePurchase", async () => {
     const { flow, events } = launch({

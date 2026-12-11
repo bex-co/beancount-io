@@ -10,6 +10,13 @@ export type StorePlatform = "ios" | "android";
 export type PaidTier = "PREMIUM" | "GROWTH" | "ORGANIZATION";
 export type PlanCycle = "month" | "year";
 
+/** The paid tiers in ascending order, which every plan change follows (D6). */
+export const TIER_RANK: Readonly<Record<string, number>> = {
+  PREMIUM: 1,
+  GROWTH: 2,
+  ORGANIZATION: 3,
+};
+
 /** The billing source each app sells through: its home store. */
 export const HOME_STORE: Record<StorePlatform, "APP_STORE" | "GOOGLE_PLAY"> = {
   ios: "APP_STORE",

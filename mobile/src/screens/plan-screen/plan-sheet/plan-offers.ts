@@ -11,10 +11,9 @@ import {
   STORE_PLANS,
   type StorePlan,
   type StorePlatform,
+  TIER_RANK,
 } from "../../../common/store-purchase/store-catalog";
 import type { CurrentStorePlan } from "../../../common/store-purchase/purchase-rules";
-
-const RANK: Record<string, number> = { PREMIUM: 1, GROWTH: 2, ORGANIZATION: 3 };
 
 /** The parts of `subscriptionStatus.billing` the offers depend on. */
 export interface OfferBilling {
@@ -78,12 +77,12 @@ export function offeredPlans({
   if (!switchOn || tier === "ENTERPRISE" || billing.stripeRenews) return [];
   const { store } = billing;
   if (store?.provider === HOME_STORE[platform]) {
-    const rank = store.tier ? RANK[store.tier] : undefined;
+    const rank = store.tier ? TIER_RANK[store.tier] : undefined;
     // A product outside the catalog has no known place to change from.
     if (!rank) return [];
     return STORE_PLANS.filter(
       (plan) =>
-        RANK[plan.tier] > rank ||
+        TIER_RANK[plan.tier] > rank ||
         (plan.tier === store.tier && plan.interval !== store.interval),
     );
   }
@@ -137,11 +136,11 @@ export function limitOfferShown({
   if (limitOwner === "LEDGER_OWNER" && !ownsLedger(ledgerId, username)) {
     return false;
   }
-  const rank = tier === "FREE" ? 0 : RANK[tier];
+  const rank = tier === "FREE" ? 0 : TIER_RANK[tier];
   // A tier outside the ladder has no known plan above it.
   if (rank === undefined) return false;
   return offeredPlans({ platform, tier, billing, switchOn }).some(
-    (plan) => RANK[plan.tier] > rank,
+    (plan) => TIER_RANK[plan.tier] > rank,
   );
 }
 

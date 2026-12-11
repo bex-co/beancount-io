@@ -4,6 +4,7 @@ import { useApolloClient } from "@apollo/client";
 import { useRouter } from "expo-router";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { ledgerOwnerLimit } from "@/common/ledger-refusal";
+import { settleWithin } from "@/common/settle-within";
 import { isOfficialServerUrl } from "@/common/server-url-validation";
 import { getServerUrl, sessionVar } from "@/common/vars";
 import {
@@ -18,23 +19,6 @@ import {
 
 /** How long a refusal waits on the plan before it shows without the offer. */
 const PLAN_READ_TIMEOUT_MS = 5000;
-
-/** The promise's value, or null once it fails or `ms` pass first. */
-function within<T>(promise: Promise<T>, ms: number): Promise<T | null> {
-  return new Promise((resolve) => {
-    const timer = setTimeout(() => resolve(null), ms);
-    promise.then(
-      (value) => {
-        clearTimeout(timer);
-        resolve(value);
-      },
-      () => {
-        clearTimeout(timer);
-        resolve(null);
-      },
-    );
-  });
-}
 
 /**
  * The way from a refused limit to the plan sheet (ADR 001 D14). A refusal
@@ -79,7 +63,11 @@ export function usePlanOffer() {
           switchOn: purchaseSwitchOn(sheet.featureFlags, platform),
         });
       };
-      return (await within(read(), PLAN_READ_TIMEOUT_MS)) === true;
+      // A plan that fails to arrive, or arrives late, offers nothing.
+      const outcome = await settleWithin(read(), PLAN_READ_TIMEOUT_MS).catch(
+        () => null,
+      );
+      return outcome?.status === "done" && outcome.value;
     },
     [client],
   );

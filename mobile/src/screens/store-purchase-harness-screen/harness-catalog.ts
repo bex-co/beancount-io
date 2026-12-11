@@ -1,3 +1,4 @@
+import { failureCode as storeFailureCode } from "../../common/store-purchase/purchase-rules";
 import { APP_STORE_PRODUCT_IDS } from "../../common/store-purchase/store-catalog";
 
 type StoreProduct = {
@@ -69,10 +70,5 @@ export function purchaseFacts(purchase: StorePurchase): [string, string][] {
 }
 
 /** A store or backend failure as its code, never its message. */
-export function failureCode(error: unknown): string {
-  const code =
-    typeof error === "object" && error !== null
-      ? (error as { code?: unknown }).code
-      : undefined;
-  return typeof code === "string" ? code : "unknown";
-}
+export const failureCode = (error: unknown): string =>
+  storeFailureCode(error) ?? "unknown";

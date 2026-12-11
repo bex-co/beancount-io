@@ -16,7 +16,13 @@ import {
   type ConfirmStorePurchaseInput,
   StoreProvider,
 } from "../../generated-graphql/types";
-import type { PlanCycle, StorePlan, StorePlatform } from "./store-catalog";
+import { graphQLErrorExtensions } from "../graphql-error-codes";
+import {
+  type PlanCycle,
+  type StorePlan,
+  type StorePlatform,
+  TIER_RANK,
+} from "./store-catalog";
 
 /**
  * The evidence the backend verifies for a purchase: the App Store's signed
@@ -70,18 +76,6 @@ export interface Refusal {
   ownerEmail: string | null;
 }
 
-function errorExtensions(error: unknown): Record<string, unknown>[] {
-  if (typeof error !== "object" || error === null) return [];
-  const errors = (error as { graphQLErrors?: unknown }).graphQLErrors;
-  if (!Array.isArray(errors)) return [];
-  return errors.flatMap((entry) => {
-    const extensions = (entry as { extensions?: unknown } | null)?.extensions;
-    return typeof extensions === "object" && extensions !== null
-      ? [extensions as Record<string, unknown>]
-      : [];
-  });
-}
-
 /**
  * The verdict a `confirmStorePurchase` failure carries, or null when it says
  * nothing about the purchase (offline, a server error, a server older than
@@ -94,7 +88,7 @@ function errorExtensions(error: unknown): Record<string, unknown>[] {
  *   verify: settled, so an App Store transaction stops replaying.
  */
 export function refusalOf(error: unknown): Refusal | null {
-  for (const extensions of errorExtensions(error)) {
+  for (const extensions of graphQLErrorExtensions(error)) {
     if (
       extensions.code === "CONFLICT" &&
       extensions.reason === "PURCHASE_OWNED_ELSEWHERE"
@@ -144,12 +138,6 @@ export function backendConfirmation(
     }
   };
 }
-
-const TIER_RANK: Record<string, number> = {
-  PREMIUM: 1,
-  GROWTH: 2,
-  ORGANIZATION: 3,
-};
 
 /**
  * A plan's place in the one order every store change follows (D6): by tier,

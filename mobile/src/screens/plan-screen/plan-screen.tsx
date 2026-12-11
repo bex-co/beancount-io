@@ -196,7 +196,9 @@ export function PlanScreen() {
             statusLine={(status) => statusText(status, t, locale)}
           />
         )}
-        {problem && !settling && <BillingProblem problem={problem} />}
+        {problem && !settling && (
+          <BillingProblem problem={problem} platform={platform} />
+        )}
         {sheetData && !settling && (
           <View style={styles.sheet}>
             <PlanSheet
@@ -297,7 +299,13 @@ const PROBLEM_KEY = {
  * The store's payment problem, as the store's own message states it, with
  * its management on the plan's own platform (D15.7).
  */
-function BillingProblem({ problem }: { problem: StoreBillingProblem }) {
+function BillingProblem({
+  problem,
+  platform,
+}: {
+  problem: StoreBillingProblem;
+  platform: PlanPlatform;
+}) {
   const styles = useThemeStyle(getStyles);
   const { t } = useTranslations();
   const { fontScale } = useWindowDimensions();
@@ -308,7 +316,7 @@ function BillingProblem({ problem }: { problem: StoreBillingProblem }) {
       </Text>
       {problem.home && (
         <ManageSubscriptionButton
-          platform={problem.store === "APP_STORE" ? "ios" : "android"}
+          platform={platform}
           productId={problem.productId}
           testID="plan-billing-problem-manage"
         />
