@@ -129,14 +129,24 @@ _ZERO_DECIMAL_CURRENCIES = frozenset(
     }
 )
 _ACCEPTED_AMOUNTS = (
-    "Accepted: plain decimals (1000.50), $/€ symbols, thousands separators, "
-    "(parentheses) or trailing-minus negatives; comma decimals like 1.000,00 "
-    "only when the whole column uses them."
+    "Accepted: plain decimals (1000.50), a currency symbol ($, €) or ISO 4217 code (EUR, PLN) "
+    "on either side, thousands separators, (parentheses) or trailing-minus negatives; comma "
+    "decimals like 1.000,00 only when the whole column uses them."
 )
 
 
 def _is_currency_symbol(text: str) -> bool:
     return len(text) == 1 and unicodedata.category(text) == "Sc"
+
+
+# A whole run of letters at either end of an amount cell. mBank writes
+# `-1 234,56 PLN`: an ISO 4217 code there is read like a symbol, stripped to
+# parse and checked against the row's commodity (w1/582); any other word
+# (`zł`, `abc`) stays and the cell is refused naming it.
+_LEADING_WORD = re.compile(r"\A[^\W\d_]+")
+_TRAILING_WORD = re.compile(r"[^\W\d_]+\Z")
+# What an amount cell may say its currency with: a code, or one character.
+_CELL_MARK = re.compile(r"[^\W\d_]+|\S")
 
 
 # Symbols that name the commodity a row must post, most exactly one. `£` is
@@ -176,20 +186,21 @@ _SYMBOL_CURRENCIES: dict[str, tuple[str, ...]] = {
 
 
 def _cell_symbol_currencies(value: str) -> list[tuple[str, tuple[str, ...]]]:
-    """Every distinct recognized symbol in an amount cell, in order, with the commodities it names.
+    """Every distinct recognized symbol or code in an amount cell, in order, with the commodities it names.
 
     A cell is written by the bank, and `4,50 €` says euros no matter what the
     mapping or the ledger says. The symbol is still stripped before parsing —
     the number is the number — but it is no longer thrown away unread: a symbol
     that contradicts the currency the row would be posted in is a refusal, not a
     relabelling of the money. All of them are read, since `-£4.50€` agrees with
-    GBP only if the second symbol is ignored (w5/927).
+    GBP only if the second symbol is ignored (w5/927). An ISO 4217 code
+    (`-1 234,56 PLN`) names itself (w1/582).
     """
     found: dict[str, tuple[str, ...]] = {}
-    for character in value:
-        currencies = _SYMBOL_CURRENCIES.get(character)
+    for mark in _CELL_MARK.findall(value):
+        currencies = (mark,) if mark in _iso_currencies() else _SYMBOL_CURRENCIES.get(mark)
         if currencies is not None:
-            found.setdefault(character, currencies)
+            found.setdefault(mark, currencies)
     return list(found.items())
 
 
@@ -248,12 +259,12 @@ def _negated(number: Decimal) -> Decimal:
 
 
 def _split_amount_sign(value: str) -> tuple[str, str, int]:
-    """Split the sign, currency symbols, and parentheses off an amount cell.
+    """Split the sign, currency symbols or ISO codes, and parentheses off an amount cell.
 
     Returns the leading +/- sign (kept for Decimal), the bare core, and how
     many parentheses/trailing-minus negations the cell carries. The sign and
-    the parentheses are read on either side of a leading symbol, so the
-    grouping checks always see an unsigned core.
+    the parentheses are read on either side of a leading symbol or code, so
+    the grouping checks always see an unsigned core.
 
     The typographic minus (U+2212) some bank and spreadsheet exports write is
     read as `-` wherever it stands: on screen the two are the same sign.
@@ -268,7 +279,7 @@ def _split_amount_sign(value: str) -> tuple[str, str, int]:
     if text[:1] in ("+", "-"):
         sign, text = text[0], text[1:]
     trailing_minus_seen = False
-    # At most two currency symbols plus a trailing minus, then a quiet pass.
+    # At most two currency symbols or codes plus a trailing minus, then a quiet pass.
     for _ in range(4):
         text = text.strip()
         if not text:
@@ -277,6 +288,10 @@ def _split_amount_sign(value: str) -> tuple[str, str, int]:
             text = text[1:]
         elif _is_currency_symbol(text[-1:]):
             text = text[:-1]
+        elif (word := _LEADING_WORD.search(text)) is not None and word[0] in _iso_currencies():
+            text = text[word.end() :]
+        elif (word := _TRAILING_WORD.search(text)) is not None and word[0] in _iso_currencies():
+            text = text[: word.start()]
         elif text.endswith("-") and not trailing_minus_seen:
             trailing_minus_seen = True
             negations += 1
@@ -451,8 +466,21 @@ def _at(row_number: int, line: int) -> str:
     return f"Row {row_number} (line {line})"
 
 
+def _stray_word(value: str) -> str | None:
+    """The word that alone keeps an amount cell from reading: `zł` in `-12,50 zł`, which is no ISO 4217 code."""
+    _sign, core, _negations = _split_amount_sign(value)
+    for word in (_LEADING_WORD.search(core), _TRAILING_WORD.search(core)):
+        if word is not None:
+            _sign, rest, _negations = _split_amount_sign(core[: word.start()] + core[word.end() :])
+            if rest and _is_amount_spelling(_THOUSAND_SEPARATOR_FILLER.sub("", rest)):
+                return word[0]
+    return None
+
+
 def _unparseable_amount(where: str, column: str, value: str) -> UsageError:
-    return UsageError(f"{where}: cannot parse amount {value!r} in column {column!r}. {_ACCEPTED_AMOUNTS}")
+    word = _stray_word(value)
+    named = f": {word!r} is not an ISO 4217 currency code" if word is not None else ""
+    return UsageError(f"{where}: cannot parse amount {value!r} in column {column!r}{named}. {_ACCEPTED_AMOUNTS}")
 
 
 #: Words a header names one side of a split money column by, as the
@@ -1959,9 +1987,8 @@ class CsvImporter:
             if currency in currencies:
                 continue
             if len(currencies) == 1:
-                raise self._contradiction(
-                    where, f"column {column!r} carries {symbol!r} ({currencies[0]})", currencies, currency
-                )
+                stated = symbol if currencies == (symbol,) else f"{symbol!r} ({currencies[0]})"
+                raise self._contradiction(where, f"column {column!r} carries {stated}", currencies, currency)
             listing = _or_listing(currencies)
             raise UsageError(
                 f"{where}: column {column!r} carries {symbol!r} ({listing}), but the row would post "

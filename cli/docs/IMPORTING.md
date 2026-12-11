@@ -113,11 +113,14 @@ that reads it. Exactly one cell per row must be filled, and a cell that parses t
 zero counts as empty, so the `Debit=30.00,Credit=0.00` shape banks zero-fill
 imports as `-30.00`. Amount, debit, and credit cells must use decimal notation (`1000`,
 not `1e3`); a notation error names the row and column before anything is written.
-Cells may carry currency symbols (`$4.50`, `4,50 €`), thousands separators,
-accounting parentheses or a trailing minus for negatives (one marker per cell:
-`(-5.00)` is refused rather than read as `+5.00`; the typographic minus `−`,
-U+2212, reads as `-`; the marker may stand on either side of the symbol, so
-`-$1,234.56`, `$-1,234.56` and `$(1,234.56)` are one amount), and comma decimals —
+Cells may carry currency symbols (`$4.50`, `4,50 €`) or ISO 4217 codes on
+either side of the number (mBank's `-1 234,56 PLN`, `PLN -1 234,56`), thousands
+separators, accounting parentheses or a trailing minus for negatives (one
+marker per cell: `(-5.00)` is refused rather than read as `+5.00`; the
+typographic minus `−`, U+2212, reads as `-`; the marker may stand on either side
+of the symbol or code, so `-$1,234.56`, `$-1,234.56` and `$(1,234.56)` are one
+amount); any other word beside the number (`zł`, `kr`) is refused, naming it.
+Comma decimals are read too —
 the point-vs-comma convention is resolved from the whole column, and a column
 mixing `1,000.00` with `1.000,00` is refused rather than guessed. A lone
 `1,234` stays a thousands group, but `0,125` and `1613,030` cannot be one,
@@ -147,9 +150,10 @@ with the header it probably meant, as is any other mistyped column. A
 currency cell must be exactly one commodity name (`USD`, `VFIAX`, `NT.TO`);
 anything else — a space, a comma, a line break — is refused naming the row and
 column before the preview, and nothing is written. A cell
-carrying a symbol that names exactly one commodity (`€`, `₹`, …) and
-contradicts the resolved currency is refused naming the row and the symbol,
-rather than relabelled; `$` and `¥` name several commodities each and are
+carrying a symbol that names exactly one commodity (`€`, `₹`, …) or an ISO
+4217 code (`EUR`), and contradicting the resolved currency, is refused naming
+the row and the symbol or code, rather than relabelled; `$` and `¥` name
+several commodities each and are
 accepted as before, and `£` (GBP, GIP, FKP, SHP, EGP), `₩` (KRW, KPW) and
 `₵` (GHS, GHC) are accepted when the row posts in one of the commodities they
 name; the fullwidth `￡` and `￦` read as `£` and `₩`. A header that names a
