@@ -33,11 +33,14 @@ describe("a failed refresh on merchant detail", () => {
     expect(screen.includes("sections={listError?[]:sections}")).toBe(true);
   });
 
+  // The header's reads join it (w23-routine/357): load-failure-retry.test.ts
+  // renders those cases.
   it("shows the shared stale banner over the list", () => {
     expect(
       screen.includes(
-        "{isShowingStaleDataFromQueries([{data:journalData,error:journalError},])?(<StaleDataBanner/>):null}",
+        "{isShowingStaleDataFromQueries([{data:journalData,error:journalError},",
       ),
     ).toBe(true);
+    expect(screen.includes("])?(<StaleDataBanner/>):null}")).toBe(true);
   });
 });

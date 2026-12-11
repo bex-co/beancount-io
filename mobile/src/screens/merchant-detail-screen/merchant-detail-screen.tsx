@@ -298,7 +298,11 @@ function MerchantDetailBody({
     () => buildMerchantDailyWeightsBql(spellings, { expenses, income }),
     [spellings, expenses, income],
   );
-  const { data: weightsData, refetch: refetchWeights } = useQueryShellQuery({
+  const {
+    data: weightsData,
+    error: weightsError,
+    refetch: refetchWeights,
+  } = useQueryShellQuery({
     variables: { ledgerId: ledgerId!, query: weightsBql },
     skip: !ledgerId,
   });
@@ -542,6 +546,9 @@ function MerchantDetailBody({
         refetchWeights(),
         refetchJournal(),
       ]);
+    } catch {
+      // A read that failed keeps what it showed, under the stale banner, or
+      // shows its own tile (w23-routine/357).
     } finally {
       setIsRefreshing(false);
     }
@@ -736,6 +743,13 @@ function MerchantDetailBody({
     <View style={styles.container} testID="merchant-detail">
       {isShowingStaleDataFromQueries([
         { data: journalData, error: journalError },
+        // The count, totals and date range a pull failed to refresh, as on
+        // account detail's chart (w21/239). Only while the header is shown:
+        // in its place, its tile says what failed (w23-routine/357). Weights
+        // feed the total at today's rates, also a figure on screen.
+        { data: stats && metaData, error: metaError },
+        { data: stats && totalsData, error: totalsError },
+        { data: stats && weightsData, error: weightsError },
       ]) ? (
         <StaleDataBanner />
       ) : null}

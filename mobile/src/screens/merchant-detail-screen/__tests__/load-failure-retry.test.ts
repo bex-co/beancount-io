@@ -2,11 +2,14 @@ import fs from "fs";
 import path from "path";
 import vm from "vm";
 import ts from "typescript";
+import { isShowingStaleDataFromQueries } from "../../../common/apollo/stale-data";
 
 // w23-routine/356: with the header loaded and only its transactions failed,
 // merchant detail said "Failed to load merchant" under the merchant it had
 // just shown, centered over a bordered button, and Try again turned on the
 // pull spinner. Every other screen uses the leading CardLoadFailure tile.
+// w23-routine/357: a pull whose header reads failed kept the old count, total
+// and date range with no stale banner, and its rejection went unhandled.
 type Node = { type: unknown; props: Record<string, any>; children: unknown[] };
 
 let stateWrites: unknown[] = [];
@@ -50,17 +53,29 @@ const journalLoaded: Read = {
   },
 };
 const failed: Read = { error: new Error("Network request failed") };
+/** A read Apollo still holds whose latest refetch failed. */
+const refreshFailed = (loaded: Read): Read => ({
+  ...loaded,
+  error: new Error("Network request failed"),
+});
 
 function renderMerchantDetail({
   stats,
   journal,
+  reads = {},
+  rejects = [],
 }: {
   stats: Read;
   journal: Read;
+  /** One header read (meta, totals or weights) apart from the others. */
+  reads?: Record<string, Read>;
+  /** Reads whose refetch rejects, as Apollo's does when its request fails. */
+  rejects?: string[];
 }): { tree: Node; refetched: string[] } {
   const refetched: string[] = [];
   const read = (name: string) => async () => {
     refetched.push(name);
+    if (rejects.includes(name)) throw new Error("Network request failed");
   };
   const queryShellReads: Record<string, string> = {
     META: "meta",
@@ -119,7 +134,7 @@ function renderMerchantDetail({
       useQueryShellQuery: ({ variables }: { variables: { query: string } }) => {
         const name = queryShellReads[variables.query];
         // The weights read feeds only the priced line, never the failure.
-        const state = name === "weights" ? statsLoaded : stats;
+        const state = reads[name] ?? (name === "weights" ? statsLoaded : stats);
         return { ...state, loading: false, refetch: read(name) };
       },
       useGetLedgerJournalQuery: () => ({
@@ -143,9 +158,7 @@ function renderMerchantDetail({
     "@/components/amount-text/hero-amount-fit": { HERO_AMOUNT_FIT: {} },
     "@/components/stale-data-banner": { StaleDataBanner: "StaleDataBanner" },
     "@/components/card-load-failure": { CardLoadFailure: "CardLoadFailure" },
-    "@/common/apollo/stale-data": {
-      isShowingStaleDataFromQueries: () => false,
-    },
+    "@/common/apollo/stale-data": { isShowingStaleDataFromQueries },
     "@/common/vars/merchant-recurring-overrides": {
       merchantRecurringOverridesVar: () => ({}),
       overrideFor: () => null,
@@ -366,5 +379,82 @@ describe("merchant detail when its header failed to load", () => {
       "weights",
     ]);
     expect(stateWrites).toEqual([]);
+  });
+});
+
+describe("merchant detail when a pull fails over what it shows", () => {
+  const banners = (tree: Node): number =>
+    findAll(tree, "StaleDataBanner").length;
+
+  // Count and date range (meta), the total (totals), the total at today's
+  // rates (weights): each is a figure the header keeps on screen.
+  for (const name of ["meta", "totals", "weights"]) {
+    it(`keeps the header under the stale banner when its ${name} read failed`, () => {
+      const { tree } = renderMerchantDetail({
+        stats: statsLoaded,
+        journal: journalLoaded,
+        reads: { [name]: refreshFailed(statsLoaded) },
+      });
+      expect(banners(tree)).toBe(1);
+      const list = listOf(tree);
+      const header = list.props.ListHeaderComponent as Node;
+      expect(header.props.testID).toBe("merchant-stats-header");
+      expect(failureMessages(list)).toEqual([]);
+      expect(list.props.sections.length).toBe(1);
+    });
+  }
+
+  it("keeps the rows under the stale banner when the journal failed", () => {
+    const { tree } = renderMerchantDetail({
+      stats: statsLoaded,
+      journal: refreshFailed(journalLoaded),
+    });
+    expect(banners(tree)).toBe(1);
+    expect(listOf(tree).props.sections.length).toBe(1);
+  });
+
+  it("shows no banner when nothing failed", () => {
+    const { tree } = renderMerchantDetail({
+      stats: statsLoaded,
+      journal: journalLoaded,
+    });
+    expect(banners(tree)).toBe(0);
+  });
+
+  it("shows the header's tile, not the banner, when the header never loaded", () => {
+    // The total and the rate-priced total are held from an earlier visit, but
+    // with no count there is no header for them to be stale in.
+    const { tree } = renderMerchantDetail({
+      stats: failed,
+      journal: journalLoaded,
+      reads: {
+        totals: refreshFailed(statsLoaded),
+        weights: refreshFailed(statsLoaded),
+      },
+    });
+    expect(banners(tree)).toBe(0);
+    expect(failureMessages(listOf(tree))).toEqual(["Failed to load merchant"]);
+  });
+
+  it("settles a pull whose reads all failed and turns the spinner off", async () => {
+    const { tree, refetched } = renderMerchantDetail({
+      stats: statsLoaded,
+      journal: journalLoaded,
+      rejects: ["meta", "totals", "weights", "journal"],
+    });
+    let rejection: unknown = null;
+    await listOf(tree)
+      .props.refreshControl.props.onRefresh()
+      .catch((error: unknown) => {
+        rejection = error;
+      });
+    expect(rejection).toBe(null);
+    expect([...refetched].sort()).toEqual([
+      "journal",
+      "meta",
+      "totals",
+      "weights",
+    ]);
+    expect(stateWrites).toEqual([true, false]);
   });
 });
