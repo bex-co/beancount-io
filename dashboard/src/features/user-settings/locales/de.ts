@@ -683,7 +683,7 @@ const deUserSettings: Record<string, TranslationEntry> = {
     description: "Label for AI CFO usage section",
   },
   "userSettings.aiCfoUsageCount": {
-    message: "{used} / {max} Tokens in diesem Monat verbraucht",
+    message: "Diesen Monat verbrauchte Tokens ({used} / {max})",
     description: "AI CFO usage count display",
   },
   "userSettings.aiCfoUsageUnlimited": {
@@ -714,9 +714,15 @@ const deUserSettings: Record<string, TranslationEntry> = {
     message: "Hauptbücher",
     description: "Label for ledger usage metric",
   },
-  "userSettings.ledgerUsageCount": {
+  "userSettings.ledgerUsageCount_one": {
+    message: "{used} / {max} Hauptbuch",
+    description:
+      "Ledger quota count display. The unit agrees with the maximum {count}.",
+  },
+  "userSettings.ledgerUsageCount_other": {
     message: "{used} / {max} Hauptbücher",
-    description: "Ledger usage count display",
+    description:
+      "Ledger quota count display. The unit agrees with the maximum {count}.",
   },
   "userSettings.billing": {
     message: "Abrechnung",

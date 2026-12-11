@@ -680,7 +680,7 @@ const frUserSettings: Record<string, TranslationEntry> = {
     description: "Label for AI CFO usage section",
   },
   "userSettings.aiCfoUsageCount": {
-    message: "{used} / {max} jetons utilisés ce mois-ci",
+    message: "Jetons utilisés ce mois-ci ({used} / {max})",
     description: "AI CFO usage count display",
   },
   "userSettings.aiCfoUsageUnlimited": {
@@ -711,9 +711,20 @@ const frUserSettings: Record<string, TranslationEntry> = {
     message: "Grands livres",
     description: "Label for ledger usage metric",
   },
-  "userSettings.ledgerUsageCount": {
+  "userSettings.ledgerUsageCount_one": {
+    message: "{used} / {max} grand livre",
+    description:
+      "Ledger quota count display. The unit agrees with the maximum {count}.",
+  },
+  "userSettings.ledgerUsageCount_many": {
     message: "{used} / {max} grands livres",
-    description: "Ledger usage count display",
+    description:
+      "Ledger quota count display. The unit agrees with the maximum {count}.",
+  },
+  "userSettings.ledgerUsageCount_other": {
+    message: "{used} / {max} grands livres",
+    description:
+      "Ledger quota count display. The unit agrees with the maximum {count}.",
   },
   "userSettings.billing": {
     message: "Facturation",

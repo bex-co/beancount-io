@@ -16,11 +16,6 @@ const NON_PLURAL_COUNTS = new Set([
   "aiAgent.tokensPerMonth",
   "userSettings.aiTokensPerMonth",
   "userSettings.includedDirectives",
-  // Quota messages tracked in w5/1651.
-  "aiAgent.upgradeDescription",
-  "common.ownerDirectiveLimit",
-  "userSettings.aiCfoUsageCount",
-  "userSettings.ledgerUsageCount",
 ]);
 
 describe("pluralCategories", () => {

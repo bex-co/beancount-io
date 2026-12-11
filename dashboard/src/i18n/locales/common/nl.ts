@@ -444,7 +444,7 @@ const nlCommon: Record<string, TranslationEntry> = {
   },
   "common.ownerDirectiveLimit": {
     message:
-      "Dit grootboek heeft de limiet van {max} boekingen van de eigenaar bereikt. Alleen de eigenaar kan die verhogen.",
+      "Dit grootboek heeft de boekingslimiet van de eigenaar bereikt ({max}). Alleen de eigenaar kan die verhogen.",
     description: "A collaborator at the ledger owner's entry limit",
   },
   "common.ownerCanRaiseLimit": {

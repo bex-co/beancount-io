@@ -477,7 +477,7 @@ const ukCommon: Record<string, TranslationEntry> = {
   },
   "common.ownerDirectiveLimit": {
     message:
-      "Ця книга досягла ліміту власника в {max} записів. Збільшити його може лише власник.",
+      "Ця книга досягла ліміту записів власника ({max}). Збільшити його може лише власник.",
     description: "A collaborator at the ledger owner's entry limit",
   },
   "common.ownerCanRaiseLimit": {

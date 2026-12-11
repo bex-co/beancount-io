@@ -695,9 +695,10 @@ const koUserSettings: Record<string, TranslationEntry> = {
     message: "원장",
     description: "Label for ledger usage metric",
   },
-  "userSettings.ledgerUsageCount": {
+  "userSettings.ledgerUsageCount_other": {
     message: "{used} / {max} 원장",
-    description: "Ledger usage count display",
+    description:
+      "Ledger quota count display. The unit agrees with the maximum {count}.",
   },
   "userSettings.billing": {
     message: "청구",

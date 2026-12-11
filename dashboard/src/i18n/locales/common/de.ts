@@ -444,7 +444,7 @@ const deCommon: Record<string, TranslationEntry> = {
   },
   "common.ownerDirectiveLimit": {
     message:
-      "Dieses Hauptbuch hat das Limit seines Eigentümers von {max} Einträgen erreicht. Nur der Eigentümer kann es erhöhen.",
+      "Dieses Hauptbuch hat das Buchungslimit seines Eigentümers erreicht ({max}). Nur der Eigentümer kann es erhöhen.",
     description: "A collaborator at the ledger owner's entry limit",
   },
   "common.ownerCanRaiseLimit": {

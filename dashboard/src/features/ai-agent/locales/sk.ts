@@ -55,7 +55,7 @@ const skAiAgent: Record<string, TranslationEntry> = {
   },
   "aiAgent.upgradeDescription": {
     message:
-      "Tento mesiac ste využili {used} z {max} tokenov. Ak potrebujete viac, prejdite na vyšší plán.",
+      "Využitie tokenov tento mesiac ({used} z {max}). Ak potrebujete viac, prejdite na vyšší plán.",
     description: "Description for upgrade panel showing usage",
   },
   "aiAgent.upgradeCta": {

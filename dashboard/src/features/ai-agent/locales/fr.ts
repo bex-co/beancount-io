@@ -54,7 +54,7 @@ const frAiAgent: Record<string, TranslationEntry> = {
   },
   "aiAgent.upgradeDescription": {
     message:
-      "Vous avez utilisé {used} jetons sur {max} ce mois-ci. Passez à un plan supérieur pour en obtenir plus.",
+      "Jetons utilisés ce mois-ci ({used} sur {max}). Passez à un plan supérieur pour en obtenir plus.",
     description: "Description for upgrade panel showing usage",
   },
   "aiAgent.upgradeCta": {

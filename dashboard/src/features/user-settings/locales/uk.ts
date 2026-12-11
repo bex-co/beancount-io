@@ -677,7 +677,7 @@ const ukUserSettings: Record<string, TranslationEntry> = {
     description: "Label for AI CFO usage section",
   },
   "userSettings.aiCfoUsageCount": {
-    message: "Використано {used} / {max} токенів цього місяця",
+    message: "Використання токенів цього місяця ({used} / {max})",
     description: "AI CFO usage count display",
   },
   "userSettings.aiCfoUsageUnlimited": {
@@ -708,9 +708,25 @@ const ukUserSettings: Record<string, TranslationEntry> = {
     message: "Книги",
     description: "Label for ledger usage metric",
   },
-  "userSettings.ledgerUsageCount": {
+  "userSettings.ledgerUsageCount_one": {
+    message: "{used} / {max} книга",
+    description:
+      "Ledger quota count display. The unit agrees with the maximum {count}.",
+  },
+  "userSettings.ledgerUsageCount_few": {
+    message: "{used} / {max} книги",
+    description:
+      "Ledger quota count display. The unit agrees with the maximum {count}.",
+  },
+  "userSettings.ledgerUsageCount_many": {
     message: "{used} / {max} книг",
-    description: "Ledger usage count display",
+    description:
+      "Ledger quota count display. The unit agrees with the maximum {count}.",
+  },
+  "userSettings.ledgerUsageCount_other": {
+    message: "{used} / {max} книги",
+    description:
+      "Ledger quota count display. The unit agrees with the maximum {count}.",
   },
   "userSettings.billing": {
     message: "Оплата",

@@ -307,7 +307,7 @@ describe("Usage Overview - app language", () => {
   });
 
   // Exposes the count parameters, which the shared mock `t` drops.
-  const t = (key: string, params?: Record<string, string>) =>
+  const t = (key: string, params?: Record<string, string | number>) =>
     params ? `${key} ${params.used}/${params.max ?? "∞"}` : key;
   const limits = {
     ledgersUsed: 1,
@@ -343,17 +343,35 @@ describe("Usage Overview - app language", () => {
     ["en", "6/20"],
   ])("writes the ledger count in the %s app language", (language, count) => {
     mockAppLanguage.current = language;
+    const translate = vi.fn(t);
     render(
       <UsageOverview
         limits={{ ...limits, ledgersUsed: 6, ledgersMax: 20 }}
         aiCfoTokensUsed={12489}
         aiCfoTokensMax={2000000}
-        t={t}
+        t={translate}
       />,
     );
     expect(
       screen.getByText(`userSettings.ledgerUsageCount ${count}`),
     ).toBeInTheDocument();
+    expect(translate).toHaveBeenCalledWith(
+      "userSettings.ledgerUsageCount",
+      expect.objectContaining({ count: 20 }),
+    );
+  });
+
+  it("keeps the subscription meter hidden for a one-ledger allowance", () => {
+    render(
+      <UsageOverview
+        limits={{ ...limits, ledgersUsed: 0, ledgersMax: 1 }}
+        aiCfoTokensUsed={0}
+        aiCfoTokensMax={1000}
+        t={t}
+      />,
+    );
+
+    expect(screen.queryByText("userSettings.ledgers")).not.toBeInTheDocument();
   });
 
   // At 320px "AI Tokens" broke to "AI / Toke / ns" beside its count (w5/1235).

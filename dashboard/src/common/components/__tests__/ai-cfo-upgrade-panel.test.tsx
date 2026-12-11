@@ -52,7 +52,7 @@ vi.mock("@/common/hooks/use-translations", () => ({
     t: (key: string, params?: Record<string, string>) => {
       const translations: Record<string, string> = {
         "aiAgent.upgradeTitle": "Upgrade Your Plan",
-        "aiAgent.upgradeDescription": `You've used ${params?.used ?? ""} of ${params?.max ?? ""} tokens`,
+        "aiAgent.upgradeDescription": `Tokens used this month (${params?.used ?? ""} of ${params?.max ?? ""})`,
         "aiAgent.premiumTier": "Premium",
         "aiAgent.growthTier": "Growth",
         "aiAgent.organizationTier": "Organization",
@@ -286,7 +286,7 @@ describe("AiCfoUpgradePanel", () => {
 
       render(<AiCfoUpgradePanel />);
       expect(
-        screen.getByText(`You've used ${used} of ${max} tokens`),
+        screen.getByText(`Tokens used this month (${used} of ${max})`),
       ).toBeInTheDocument();
       expect(screen.getByText(`${used} / ${max}`)).toBeInTheDocument();
       expect(screen.getByText(share)).toBeInTheDocument();

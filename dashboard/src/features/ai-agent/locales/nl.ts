@@ -54,7 +54,7 @@ const nlAiAgent: Record<string, TranslationEntry> = {
   },
   "aiAgent.upgradeDescription": {
     message:
-      "Je hebt deze maand {used} van de {max} tokens gebruikt. Stap over op een hoger abonnement voor meer tokens.",
+      "Deze maand gebruikte tokens ({used} van {max}). Stap over op een hoger abonnement voor meer tokens.",
     description: "Description for upgrade panel showing usage",
   },
   "aiAgent.upgradeCta": {

@@ -146,6 +146,10 @@ describe("DirectiveUsageIndicator", () => {
     render(<DirectiveUsageIndicator ledgerId="owner/ledger" />);
 
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
-    expect(screen.getByText(/Only the owner can raise it/)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "This ledger has reached its owner's entry limit (5,000). Only the owner can raise it.",
+      ),
+    ).toBeInTheDocument();
   });
 });

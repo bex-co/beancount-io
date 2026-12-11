@@ -597,7 +597,7 @@ const enUserSettings: Record<string, TranslationEntry> = {
     description: "Label for AI CFO usage section",
   },
   "userSettings.aiCfoUsageCount": {
-    message: "{used} / {max} tokens used this month",
+    message: "Tokens used this month ({used} / {max})",
     description: "AI CFO usage count display",
   },
   "userSettings.aiCfoUsageUnlimited": {
@@ -628,9 +628,15 @@ const enUserSettings: Record<string, TranslationEntry> = {
     message: "Ledgers",
     description: "Label for ledger usage metric",
   },
-  "userSettings.ledgerUsageCount": {
+  "userSettings.ledgerUsageCount_one": {
+    message: "{used} / {max} ledger",
+    description:
+      "Ledger quota count display. The unit agrees with the maximum {count}.",
+  },
+  "userSettings.ledgerUsageCount_other": {
     message: "{used} / {max} ledgers",
-    description: "Ledger usage count display",
+    description:
+      "Ledger quota count display. The unit agrees with the maximum {count}.",
   },
   "userSettings.billing": {
     message: "Billing",

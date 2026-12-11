@@ -679,7 +679,7 @@ const caUserSettings: Record<string, TranslationEntry> = {
     description: "Label for AI CFO usage section",
   },
   "userSettings.aiCfoUsageCount": {
-    message: "{used} / {max} tokens utilitzats aquest mes",
+    message: "Tokens utilitzats aquest mes ({used} / {max})",
     description: "AI CFO usage count display",
   },
   "userSettings.aiCfoUsageUnlimited": {
@@ -710,9 +710,20 @@ const caUserSettings: Record<string, TranslationEntry> = {
     message: "Llibres",
     description: "Label for ledger usage metric",
   },
-  "userSettings.ledgerUsageCount": {
+  "userSettings.ledgerUsageCount_one": {
+    message: "{used} / {max} llibre",
+    description:
+      "Ledger quota count display. The unit agrees with the maximum {count}.",
+  },
+  "userSettings.ledgerUsageCount_many": {
     message: "{used} / {max} llibres",
-    description: "Ledger usage count display",
+    description:
+      "Ledger quota count display. The unit agrees with the maximum {count}.",
+  },
+  "userSettings.ledgerUsageCount_other": {
+    message: "{used} / {max} llibres",
+    description:
+      "Ledger quota count display. The unit agrees with the maximum {count}.",
   },
   "userSettings.billing": {
     message: "Facturació",

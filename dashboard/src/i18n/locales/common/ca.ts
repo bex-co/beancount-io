@@ -460,7 +460,7 @@ const caCommon: Record<string, TranslationEntry> = {
   },
   "common.ownerDirectiveLimit": {
     message:
-      "Aquest llibre ha assolit el límit de {max} assentaments del propietari. Només el propietari el pot augmentar.",
+      "Aquest llibre ha assolit el límit d’assentaments del propietari ({max}). Només el propietari el pot augmentar.",
     description: "A collaborator at the ledger owner's entry limit",
   },
   "common.ownerCanRaiseLimit": {

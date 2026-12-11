@@ -54,7 +54,7 @@ const esAiAgent: Record<string, TranslationEntry> = {
   },
   "aiAgent.upgradeDescription": {
     message:
-      "Has usado {used} de {max} tokens este mes. Cambia a un plan superior para obtener más.",
+      "Tokens usados este mes ({used} de {max}). Cambia a un plan superior para obtener más.",
     description: "Description for upgrade panel showing usage",
   },
   "aiAgent.upgradeCta": {

@@ -477,7 +477,7 @@ const skCommon: Record<string, TranslationEntry> = {
   },
   "common.ownerDirectiveLimit": {
     message:
-      "Táto kniha dosiahla limit vlastníka {max} záznamov. Zvýšiť ho môže iba vlastník.",
+      "Táto kniha dosiahla limit vlastníka pre počet záznamov ({max}). Zvýšiť ho môže iba vlastník.",
     description: "A collaborator at the ledger owner's entry limit",
   },
   "common.ownerCanRaiseLimit": {

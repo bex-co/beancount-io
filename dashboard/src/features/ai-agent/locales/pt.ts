@@ -54,7 +54,7 @@ const ptAiAgent: Record<string, TranslationEntry> = {
   },
   "aiAgent.upgradeDescription": {
     message:
-      "Você usou {used} de {max} tokens este mês. Mude para um plano superior para ter mais tokens.",
+      "Tokens usados este mês ({used} de {max}). Mude para um plano superior para ter mais tokens.",
     description: "Description for upgrade panel showing usage",
   },
   "aiAgent.upgradeCta": {

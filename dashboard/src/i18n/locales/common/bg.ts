@@ -443,7 +443,7 @@ const bgCommon: Record<string, TranslationEntry> = {
   },
   "common.ownerDirectiveLimit": {
     message:
-      "Тази книга достигна лимита на собственика от {max} записа. Само собственикът може да го увеличи.",
+      "Тази книга достигна лимита на собственика за записи ({max}). Само собственикът може да го увеличи.",
     description: "A collaborator at the ledger owner's entry limit",
   },
   "common.ownerCanRaiseLimit": {

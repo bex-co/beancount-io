@@ -127,7 +127,7 @@ describe("Billing AI usage read failure", () => {
     expect(await screen.findByText(UNAVAILABLE)).toBeInTheDocument();
     // The successful subscription read still shows the plan.
     expect(screen.getByTestId("current-plan-banner")).toBeInTheDocument();
-    expect(aiTokens().queryByText(/tokens used this month/)).toBeNull();
+    expect(aiTokens().queryByText(/tokens used this month/i)).toBeNull();
     expect(document.querySelector(".bg-destructive")).toBeNull();
 
     // A pending retry keeps the unavailable state in place, busy.
@@ -138,7 +138,7 @@ describe("Billing AI usage read failure", () => {
     expect(retry).toBeDisabled();
     expect(screen.getByText(UNAVAILABLE)).toBeInTheDocument();
     expect(screen.getByTestId("current-plan-banner")).toBeInTheDocument();
-    expect(aiTokens().queryByText(/tokens used this month/)).toBeNull();
+    expect(aiTokens().queryByText(/tokens used this month/i)).toBeNull();
     dropFocus();
     expect(document.body).toHaveFocus();
 
@@ -146,7 +146,7 @@ describe("Billing AI usage read failure", () => {
     billing.release("fail");
     await waitFor(() => expect(retry).toBeEnabled());
     expect(screen.getByText(UNAVAILABLE)).toBeInTheDocument();
-    expect(aiTokens().queryByText(/tokens used this month/)).toBeNull();
+    expect(aiTokens().queryByText(/tokens used this month/i)).toBeNull();
     expect(retry).toHaveFocus();
 
     await user.keyboard("{Enter}");
@@ -155,7 +155,7 @@ describe("Billing AI usage read failure", () => {
     billing.release({ aiCfoTokensUsed: 1234, aiCfoTokensMax: 50000 });
 
     expect(
-      await screen.findByText("1,234 / 50,000 tokens used this month"),
+      await screen.findByText("Tokens used this month (1,234 / 50,000)"),
     ).toBeInTheDocument();
     expect(screen.queryByText(UNAVAILABLE)).toBeNull();
     expect(screen.queryByRole("button", { name: "Try Again" })).toBeNull();
@@ -172,7 +172,7 @@ describe("Billing AI usage read failure", () => {
     ]);
     const first = renderBilling(billing.client);
     expect(
-      await screen.findByText("40 / 50,000 tokens used this month"),
+      await screen.findByText("Tokens used this month (40 / 50,000)"),
     ).toBeInTheDocument();
     first.unmount();
 
@@ -180,7 +180,7 @@ describe("Billing AI usage read failure", () => {
     renderBilling(billing.client);
     await waitFor(() => expect(billing.usageReads()).toBe(2));
     expect(
-      await screen.findByText("40 / 50,000 tokens used this month"),
+      await screen.findByText("Tokens used this month (40 / 50,000)"),
     ).toBeInTheDocument();
     expect(screen.queryByText(UNAVAILABLE)).toBeNull();
   });
@@ -189,7 +189,7 @@ describe("Billing AI usage read failure", () => {
     [
       "a genuine zero usage",
       { aiCfoTokensUsed: 0, aiCfoTokensMax: 50000 },
-      "0 / 50,000 tokens used this month",
+      "Tokens used this month (0 / 50,000)",
     ],
     [
       "an unlimited allowance",

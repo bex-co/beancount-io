@@ -460,7 +460,7 @@ const esCommon: Record<string, TranslationEntry> = {
   },
   "common.ownerDirectiveLimit": {
     message:
-      "Este libro ha alcanzado el límite de {max} asientos de su propietario. Solo el propietario puede aumentarlo.",
+      "Este libro ha alcanzado el límite de asientos de su propietario ({max}). Solo el propietario puede aumentarlo.",
     description: "A collaborator at the ledger owner's entry limit",
   },
   "common.ownerCanRaiseLimit": {

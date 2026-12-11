@@ -703,9 +703,15 @@ const faUserSettings: Record<string, TranslationEntry> = {
     message: "دفاتر",
     description: "Label for ledger usage metric",
   },
-  "userSettings.ledgerUsageCount": {
+  "userSettings.ledgerUsageCount_one": {
     message: "{used} / {max} دفتر",
-    description: "Ledger usage count display",
+    description:
+      "Ledger quota count display. The unit agrees with the maximum {count}.",
+  },
+  "userSettings.ledgerUsageCount_other": {
+    message: "{used} / {max} دفتر",
+    description:
+      "Ledger quota count display. The unit agrees with the maximum {count}.",
   },
   "userSettings.billing": {
     message: "صورتحساب",

@@ -460,7 +460,7 @@ const ptCommon: Record<string, TranslationEntry> = {
   },
   "common.ownerDirectiveLimit": {
     message:
-      "Este livro atingiu o limite de {max} lançamentos do proprietário. Apenas o proprietário pode aumentá-lo.",
+      "Este livro atingiu o limite de lançamentos do proprietário ({max}). Apenas o proprietário pode aumentá-lo.",
     description: "A collaborator at the ledger owner's entry limit",
   },
   "common.ownerCanRaiseLimit": {

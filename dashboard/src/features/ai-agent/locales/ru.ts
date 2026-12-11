@@ -54,7 +54,7 @@ const ruAiAgent: Record<string, TranslationEntry> = {
   },
   "aiAgent.upgradeDescription": {
     message:
-      "В этом месяце вы использовали {used} из {max} токенов. Перейдите на более высокий тариф, чтобы получить больше.",
+      "Использование токенов за месяц ({used} из {max}). Перейдите на более высокий тариф, чтобы получить больше.",
     description: "Description for upgrade panel showing usage",
   },
   "aiAgent.upgradeCta": {

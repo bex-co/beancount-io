@@ -3,6 +3,7 @@ import { AlertCircle, Bot, BookOpen } from "lucide-react";
 import { Button } from "@/common/components/ui/button";
 import { type UserLimits } from "@/common/hooks/use-user-limits";
 import { useFormatCount } from "@/common/hooks/use-format-count";
+import type { useTranslations } from "@/common/hooks/use-translations";
 
 export function UsageOverview({
   limits,
@@ -19,7 +20,7 @@ export function UsageOverview({
    * show, only a retry. Zeros here would read as an exhausted quota (w4/312).
    */
   aiUsageUnavailable?: { retrying: boolean; onRetry: () => void } | null;
-  t: (key: string, params?: Record<string, string>) => string;
+  t: ReturnType<typeof useTranslations>["t"];
 }) {
   // App-locale counts; `toLocaleString()` would follow the browser locale.
   const formatCount = useFormatCount();
@@ -135,6 +136,7 @@ export function UsageOverview({
                 : t("userSettings.ledgerUsageCount", {
                     // In the app language's digits, as the AI counts beside
                     // it are (w2/124).
+                    count: ledgersMax,
                     used: formatCount(ledgersUsed),
                     max: formatCount(ledgersMax),
                   })}

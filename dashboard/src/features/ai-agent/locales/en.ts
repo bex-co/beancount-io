@@ -53,7 +53,7 @@ const enAiAgent: Record<string, TranslationEntry> = {
     description: "Title for upgrade panel when near AI usage cap",
   },
   "aiAgent.upgradeDescription": {
-    message: "You've used {used} of {max} tokens this month. Upgrade for more.",
+    message: "Tokens used this month ({used} of {max}). Upgrade for more.",
     description: "Description for upgrade panel showing usage",
   },
   "aiAgent.upgradeCta": {

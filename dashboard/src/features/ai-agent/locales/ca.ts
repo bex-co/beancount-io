@@ -55,7 +55,7 @@ const caAiAgent: Record<string, TranslationEntry> = {
   },
   "aiAgent.upgradeDescription": {
     message:
-      "Heu utilitzat {used} de {max} tokens aquest mes. Canvieu a un pla superior per obtenir-ne més.",
+      "Tokens utilitzats aquest mes ({used} de {max}). Canvieu a un pla superior per obtenir-ne més.",
     description: "Description for upgrade panel showing usage",
   },
   "aiAgent.upgradeCta": {

@@ -75,6 +75,7 @@ export const PLURAL_BASE_KEYS = [
   "plaid.transactionReview.toast.transactionsSubmittedDescription",
   "userSettings.collaboratorsPerLedger",
   "userSettings.includedLedgers",
+  "userSettings.ledgerUsageCount",
   "userProfile.followersCount",
   "userProfile.results",
 ] as const;

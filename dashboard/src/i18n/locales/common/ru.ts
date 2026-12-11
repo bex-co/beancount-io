@@ -476,7 +476,7 @@ const ruCommon: Record<string, TranslationEntry> = {
   },
   "common.ownerDirectiveLimit": {
     message:
-      "Эта книга достигла лимита владельца в {max} записей. Увеличить его может только владелец.",
+      "Эта книга достигла лимита записей владельца ({max}). Увеличить его может только владелец.",
     description: "A collaborator at the ledger owner's entry limit",
   },
   "common.ownerCanRaiseLimit": {

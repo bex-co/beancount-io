@@ -54,7 +54,7 @@ const deAiAgent: Record<string, TranslationEntry> = {
   },
   "aiAgent.upgradeDescription": {
     message:
-      "Sie haben diesen Monat {used} von {max} Tokens verbraucht. Wechseln Sie für mehr Tokens in einen höheren Tarif.",
+      "Diesen Monat verbrauchte Tokens ({used} von {max}). Wechseln Sie für mehr Tokens in einen höheren Tarif.",
     description: "Description for upgrade panel showing usage",
   },
   "aiAgent.upgradeCta": {

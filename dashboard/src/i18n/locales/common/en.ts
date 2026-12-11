@@ -442,7 +442,7 @@ const enCommon: Record<string, TranslationEntry> = {
   },
   "common.ownerDirectiveLimit": {
     message:
-      "This ledger has reached its owner's limit of {max} entries. Only the owner can raise it.",
+      "This ledger has reached its owner's entry limit ({max}). Only the owner can raise it.",
     description: "A collaborator at the ledger owner's entry limit",
   },
   "common.ownerCanRaiseLimit": {

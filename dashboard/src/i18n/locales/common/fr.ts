@@ -460,7 +460,7 @@ const frCommon: Record<string, TranslationEntry> = {
   },
   "common.ownerDirectiveLimit": {
     message:
-      "Ce grand livre a atteint la limite de {max} écritures de son propriétaire. Seul le propriétaire peut l’augmenter.",
+      "Ce grand livre a atteint la limite d’écritures de son propriétaire ({max}). Seul le propriétaire peut l’augmenter.",
     description: "A collaborator at the ledger owner's entry limit",
   },
   "common.ownerCanRaiseLimit": {

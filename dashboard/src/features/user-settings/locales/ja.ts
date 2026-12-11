@@ -702,9 +702,10 @@ const jaUserSettings: Record<string, TranslationEntry> = {
     message: "元帳",
     description: "Label for ledger usage metric",
   },
-  "userSettings.ledgerUsageCount": {
+  "userSettings.ledgerUsageCount_other": {
     message: "{used} / {max} 元帳",
-    description: "Ledger usage count display",
+    description:
+      "Ledger quota count display. The unit agrees with the maximum {count}.",
   },
   "userSettings.billing": {
     message: "請求",

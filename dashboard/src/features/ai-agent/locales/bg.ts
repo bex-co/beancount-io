@@ -55,7 +55,7 @@ const bgAiAgent: Record<string, TranslationEntry> = {
   },
   "aiAgent.upgradeDescription": {
     message:
-      "Използвали сте {used} от {max} токена този месец. Преминете към по-висок план за повече токени.",
+      "Използвани токени този месец ({used} от {max}). Преминете към по-висок план за повече токени.",
     description: "Description for upgrade panel showing usage",
   },
   "aiAgent.upgradeCta": {
