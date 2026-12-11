@@ -30,7 +30,7 @@ const ACCOUNT_DIRECTIVE = new RegExp(
   `^${DATE}\\s+(?:(?:open|close|balance|note|document)\\s+|pad\\s+(?:\\S+\\s+)?)(\\S*)$`,
 );
 const CURRENCY_DIRECTIVE = new RegExp(
-  `^${DATE}\\s+(?:price\\s+|open\\s+\\S+\\s+(?:[^\\s",]+,\\s*)*)([^\\s",]*)$`,
+  `^${DATE}\\s+(?:(?:price|commodity)\\s+|open\\s+\\S+\\s+(?:[^\\s",]+,\\s*)*)([^\\s",]*)$`,
 );
 const KEYWORD = new RegExp(`^${DATE}\\s+([a-z]*)$`);
 const TRANSACTION = new RegExp(`^${DATE}\\s+${FLAG}(?:\\s|$)`);
@@ -95,7 +95,9 @@ export function completionTarget(
   if (account) return at("account", account[1]!);
   const posting = POSTING.exec(before);
   if (posting) {
-    return METADATA_KEY.test(posting[1]!) ? null : at("account", posting[1]!);
+    const typed = posting[1]!;
+    const bareKey = METADATA_KEY.exec(typed)?.[0] === typed;
+    return bareKey ? null : at("account", typed);
   }
   if (METADATA_KEY.test(before.trimStart())) return null;
   const currency = AFTER_NUMBER.exec(before) ?? CURRENCY_DIRECTIVE.exec(before);

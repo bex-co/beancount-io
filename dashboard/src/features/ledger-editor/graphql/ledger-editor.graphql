@@ -13,6 +13,14 @@ query GetLedgerDirContent($ledgerId: String!, $dirPath: String) {
   }
 }
 
+query GetLedgerTags($ledgerId: String!) {
+  getLedgerTags(ledgerId: $ledgerId)
+}
+
+query GetLedgerLinks($ledgerId: String!) {
+  getLedgerLinks(ledgerId: $ledgerId)
+}
+
 mutation CreateLedgerFile(
   $ledgerId: String!
   $path: String!

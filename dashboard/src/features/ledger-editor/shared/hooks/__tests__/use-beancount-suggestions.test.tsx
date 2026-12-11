@@ -1,5 +1,10 @@
 import type { ReactNode } from "react";
-import { ApolloClient, ApolloLink, InMemoryCache } from "@apollo/client";
+import {
+  ApolloClient,
+  ApolloLink,
+  InMemoryCache,
+  Observable,
+} from "@apollo/client";
 import { ApolloProvider } from "@apollo/client/react";
 import { renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
@@ -90,10 +95,10 @@ function ledger(currencyColumn: number): GetLedgerQuery {
   };
 }
 
-function setup() {
+function setup(link = ApolloLink.empty()) {
   const client = new ApolloClient({
     cache: new InMemoryCache(),
-    link: ApolloLink.empty(),
+    link,
   });
   const wrapper = ({ children }: { children: ReactNode }) => (
     <ApolloProvider client={client}>{children}</ApolloProvider>
@@ -109,6 +114,38 @@ function setup() {
     });
   return { client, suggestions: result.current, read };
 }
+
+describe("useBeancountSuggestions' ledger vocabulary", () => {
+  it.each([
+    ["tag", "GetLedgerTags", { getLedgerTags: ["trip-boston"] }],
+    ["link", "GetLedgerLinks", { getLedgerLinks: ["invoice-1"] }],
+  ] as const)(
+    "lazily reads and caches %ss for the editor's ledger",
+    async (kind, name, data) => {
+      const requests = vi.fn();
+      const { suggestions, client } = setup(
+        new ApolloLink(
+          (operation) =>
+            new Observable((observer) => {
+              requests(operation.operationName, operation.variables);
+              observer.next({ data });
+              observer.complete();
+            }),
+        ),
+      );
+      try {
+        expect(requests).not.toHaveBeenCalled();
+        expect(await suggestions.load(kind)).toEqual(Object.values(data)[0]);
+        expect(await suggestions.load(kind)).toEqual(Object.values(data)[0]);
+        expect(requests).toHaveBeenCalledExactlyOnceWith(name, {
+          ledgerId: LEDGER,
+        });
+      } finally {
+        client.stop();
+      }
+    },
+  );
+});
 
 describe("useBeancountSuggestions' currency column", () => {
   it("is the ledger's, as last read, and Fava's default before any read", () => {

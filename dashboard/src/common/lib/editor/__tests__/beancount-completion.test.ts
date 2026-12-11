@@ -31,6 +31,9 @@ describe("completionTarget", () => {
     // Accounts
     ["  |", "account:"],
     ["  groc|", "account:groc"],
+    ["  ex:fo:gr|", "account:ex:fo:gr"],
+    ["  liab:sla|", "account:liab:sla"],
+    ["  ! us:boa|", "account:us:boa"],
     ["  Expenses:Fo|od  1 USD", "account:Expenses:Fo+od"],
     ["  ! Assets:C|", "account:Assets:C"],
     ["2026-11-30 open Assets:|", "account:Assets:"],
@@ -44,6 +47,7 @@ describe("completionTarget", () => {
     ["  Assets:Cash  (10 / 2) U|", "currency:U"],
     ["2026-11-30 balance Assets:Cash  10 U|", "currency:U"],
     ["2026-11-30 price V|", "currency:V"],
+    ["2026-11-30 commodity U|", "currency:U"],
     ["2026-11-30 open Assets:Cash USD,E|", "currency:E"],
     // Tags and links
     ['2026-11-30 * "Trip" #tr|', "tag:tr"],
@@ -59,6 +63,8 @@ describe("completionTarget", () => {
     ["  Assets:Cash  10 USD |"],
     ["  category: foo|"],
     ["  receipt:|"],
+    ["  memo: |"],
+    ['  memo: "x|'],
     ['option "ti|"'],
     ['include "20|"'],
     ['2026-11-30 note Assets:Cash "he|"'],

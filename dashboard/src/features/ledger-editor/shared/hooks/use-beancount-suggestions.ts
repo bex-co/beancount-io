@@ -8,13 +8,15 @@ import {
   GetLedgerAccountsDocument,
   GetLedgerCurrenciesDocument,
   GetLedgerDocument,
+  GetLedgerLinksDocument,
   GetLedgerNarrationsDocument,
   GetLedgerPayeesDocument,
+  GetLedgerTagsDocument,
 } from "@/graphql/definitions";
 
 /**
- * The names a ledger's editors complete: its accounts, payees, narrations
- * and currencies. Each is read when a suggestion first needs it and then
+ * The names a ledger's editors complete: its accounts, payees, narrations,
+ * currencies, tags and links. Each is read when a suggestion first needs it and then
  * comes from the cache, which a write clears, so a save adds no reads.
  * The currency column comes from the ledger the layout keeps read.
  */
@@ -79,6 +81,16 @@ export function useBeancountSuggestions(
                   variables,
                 })
               ).data?.getLedgerCurrencies ?? []
+            );
+          case "tag":
+            return (
+              (await client.query({ query: GetLedgerTagsDocument, variables }))
+                .data?.getLedgerTags ?? []
+            );
+          case "link":
+            return (
+              (await client.query({ query: GetLedgerLinksDocument, variables }))
+                .data?.getLedgerLinks ?? []
             );
         }
       },

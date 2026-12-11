@@ -129,6 +129,42 @@ describe("beancountCompletions", () => {
     expect(items.map((item) => item.label)).toEqual(["Expenses:Food"]);
   });
 
+  it.each([
+    ["tag", "#", ["trip-boston", "trip-new-york"]],
+    ["link", "^", ["invoice-1", "receipt-2"]],
+  ] as const)(
+    "offers ledger %ss in a file with none",
+    async (kind, marker, known) => {
+      const { items, load } = await complete(`2026-11-30 * "Trip" ${marker}|`, {
+        [kind]: [...known],
+      });
+      expect(items.map((item) => item.label)).toEqual(known);
+      expect(load).toHaveBeenCalledExactlyOnceWith(kind);
+      expect(items[0]).toMatchObject({ insertText: known[0] });
+    },
+  );
+
+  it.each([
+    ["tag", "#"],
+    ["link", "^"],
+  ])(
+    "ranks local %ss first and keeps them if the read fails",
+    async (kind, marker) => {
+      const marked = `2026-11-29 * "Prior" ${marker}z-local\n2026-11-30 * "Trip" ${marker}|`;
+      const merged = await complete(marked, {
+        [kind]: ["a-ledger", "z-local"],
+      });
+      expect(merged.items.map((item) => item.label)).toEqual([
+        "z-local",
+        "a-ledger",
+      ]);
+
+      const offline = await complete(marked, { [kind]: new Error("offline") });
+      expect(offline.load).toHaveBeenCalledExactlyOnceWith(kind);
+      expect(offline.items.map((item) => item.label)).toEqual(["z-local"]);
+    },
+  );
+
   it("lists a few on touch, yet finds any of the rest as more is typed", async () => {
     const payee = ["Amazon", "Comcast", "Netflix", "Shell", "Whole Foods"];
     const labels = (items: { label: unknown }[]) =>

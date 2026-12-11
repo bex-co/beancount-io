@@ -10,7 +10,13 @@ import {
 import { alignLine } from "./monaco-beancount-actions";
 
 /** Names the ledger already uses, beyond the open file's own. */
-type LedgerNames = "account" | "payee" | "narration" | "currency";
+type LedgerNames =
+  | "account"
+  | "payee"
+  | "narration"
+  | "currency"
+  | "tag"
+  | "link";
 
 /** Where an editor's suggestions come from: its ledger and its language. */
 export interface BeancountSuggestions {
@@ -238,11 +244,11 @@ export async function beancountCompletions(
       : list(STATEMENTS, CompletionItemKind.Keyword);
     return { ...others, suggestions: [transaction, ...others.suggestions] };
   }
-  if (kind === "tag" || kind === "link") {
-    return list(rankNames([], vocabulary[kind]), CompletionItemKind.Reference);
-  }
   const names = rankNames(await load(kind), vocabulary[kind]);
   switch (kind) {
+    case "tag":
+    case "link":
+      return list(names, CompletionItemKind.Reference);
     case "account":
       return list(names, CompletionItemKind.Field);
     case "currency":
