@@ -120,7 +120,6 @@ export const uk: Translations = {
     "Чи вважати цього контрагента регулярним. Ручний вибір важливіший за автовизначення й зберігається на цьому пристрої.",
   merchantDetailDateRange: "{{first}} – {{last}}",
   merchantDetailLoadError: "Не вдалося завантажити контрагента",
-  merchantDetailRetry: "Спробувати знову",
   merchantDetailEmptyTitle: "Немає транзакцій",
   merchantDetailEmptyMessage:
     "Немає транзакцій, що точно збігаються з цим контрагентом.",

@@ -103,7 +103,6 @@ export const zh: Translations = {
     "是否将此商户视为定期。手动选择优先于自动检测，且只保存在本设备。",
   merchantDetailDateRange: "{{first}} – {{last}}",
   merchantDetailLoadError: "加载商户失败",
-  merchantDetailRetry: "重试",
   merchantDetailEmptyTitle: "没有交易",
   merchantDetailEmptyMessage: "没有与此商户完全匹配的交易。",
   merchantDetailLoadingMore: "加载更多…",

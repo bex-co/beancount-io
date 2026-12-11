@@ -119,7 +119,6 @@ export const fr: Translations = {
     "Si ce commerçant est traité comme récurrent. Un choix manuel prime sur la détection et reste sur cet appareil.",
   merchantDetailDateRange: "{{first}} – {{last}}",
   merchantDetailLoadError: "Échec du chargement du commerçant",
-  merchantDetailRetry: "Réessayer",
   merchantDetailEmptyTitle: "Aucune transaction",
   merchantDetailEmptyMessage:
     "Aucune transaction ne correspond exactement à ce commerçant.",

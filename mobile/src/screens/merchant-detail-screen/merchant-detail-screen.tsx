@@ -8,7 +8,6 @@ import {
   StyleSheet,
   Switch,
   Text,
-  TouchableOpacity,
   useWindowDimensions,
   View,
 } from "react-native";
@@ -47,6 +46,7 @@ import { ThemedRefreshControl } from "@/components/dashboard-scroll-view";
 import { AccountTypeIcon } from "@/components/account-type-icon";
 import { AmountText } from "@/components/amount-text";
 import { StaleDataBanner } from "@/components/stale-data-banner";
+import { CardLoadFailure } from "@/components/card-load-failure";
 import { isShowingStaleDataFromQueries } from "@/common/apollo/stale-data";
 import { HERO_AMOUNT_FIT } from "@/components/amount-text/hero-amount-fit";
 import {
@@ -227,34 +227,6 @@ const getStyles = (theme: ColorTheme) =>
       color: theme.black80,
       textAlign: "center",
       lineHeight: 24,
-    },
-    errorContainer: {
-      flex: 1,
-      alignItems: "center",
-      justifyContent: "center",
-      paddingHorizontal: 16,
-      paddingVertical: 40,
-      gap: space.md,
-    },
-    errorText: {
-      fontSize: fontSizes.lg,
-      fontWeight: fontWeights.medium,
-      color: theme.black80,
-      textAlign: "center",
-      lineHeight: 24,
-    },
-    retryButton: {
-      paddingHorizontal: space.lg,
-      paddingVertical: space.sm,
-      borderRadius: 10,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: theme.controlBorder,
-      backgroundColor: theme.controlFill,
-    },
-    retryText: {
-      fontSize: fontSizes.lg,
-      fontWeight: fontWeights.medium,
-      color: theme.black90,
     },
     loadingFooter: {
       flexDirection: "row",
@@ -575,10 +547,6 @@ function MerchantDetailBody({
     }
   }, [forgetDepth, refetchMeta, refetchTotals, refetchWeights, refetchJournal]);
 
-  const onRetry = useCallback(() => {
-    void onRefresh();
-  }, [onRefresh]);
-
   const handleEntryPress = useCallback(
     (entry: JournalDirectiveType) => {
       if (!isJournalTransaction(entry)) {
@@ -606,6 +574,22 @@ function MerchantDetailBody({
   // A refresh that failed over rows already loaded keeps them, under the stale
   // banner; only a failed first load has nothing to list (w21/081, w21/575).
   const listError = journalData ? undefined : journalError;
+  // Try again re-reads only what failed, and leaves the pull spinner alone: the
+  // tile shows its own progress (mobile/AGENTS.md; w23-routine/356). Returning
+  // the reads keeps the tile busy until they settle.
+  const retryList = () => {
+    stalledAtRef.current = null;
+    return refetchJournal();
+  };
+  // When the list failed too, the header's tile is the only one on screen
+  // (listEmpty below), so its Try again reads the list as well.
+  const retryStats = () =>
+    Promise.all([
+      refetchMeta(),
+      refetchTotals(),
+      refetchWeights(),
+      listError ? retryList() : undefined,
+    ]);
 
   const cadenceKey = cadenceLabelKey(resolved.cadence);
   // Label the setting, not the flip action — Switch already announces on/off.
@@ -716,43 +700,23 @@ function MerchantDetailBody({
 
   // A failed header query used to drop the header silently whenever the rows
   // loaded, hiding the count, the totals and the Recurring toggle (w21/032).
-  // A whole translated sentence, never transport text (w21/118).
+  // A whole translated sentence, never transport text (w21/118), in the shared
+  // leading tile as on every other screen (w23-routine/356). The list content
+  // has no horizontal inset, so the tile keeps its gutter, in line with the
+  // header's.
   const statsError = (
-    <View style={styles.errorContainer}>
-      <Text key={`stats-error-${fontScale}`} style={styles.errorText}>
-        {t("merchantDetailLoadError")}
-      </Text>
-      <TouchableOpacity
-        style={styles.retryButton}
-        onPress={onRetry}
-        accessibilityRole="button"
-        accessibilityLabel={t("merchantDetailRetry")}
-      >
-        <Text key={`stats-retry-${fontScale}`} style={styles.retryText}>
-          {t("merchantDetailRetry")}
-        </Text>
-      </TouchableOpacity>
-    </View>
+    <CardLoadFailure
+      message={t("merchantDetailLoadError")}
+      onRetry={retryStats}
+    />
   );
 
   const listEmpty = isInitialLoading ? (
     <MerchantDetailSkeleton />
   ) : fatalError ? null : listError ? (
-    <View style={styles.errorContainer}>
-      <Text key={`list-error-${fontScale}`} style={styles.errorText}>
-        {t("merchantDetailLoadError")}
-      </Text>
-      <TouchableOpacity
-        style={styles.retryButton}
-        onPress={onRetry}
-        accessibilityRole="button"
-        accessibilityLabel={t("merchantDetailRetry")}
-      >
-        <Text key={`list-retry-${fontScale}`} style={styles.retryText}>
-          {t("merchantDetailRetry")}
-        </Text>
-      </TouchableOpacity>
-    </View>
+    // Under a header that loaded, what failed is its transactions, not the
+    // merchant (w23-routine/356).
+    <CardLoadFailure message={t("transactionsLoadError")} onRetry={retryList} />
   ) : (
     <View style={styles.emptyContainer}>
       <Text key={`empty-title-${fontScale}`} style={styles.emptyTitle}>

@@ -120,7 +120,6 @@ export const sk: Translations = {
     "Či sa tento obchodník považuje za opakujúci sa. Manuálna voľba má prednosť pred detekciou a ostáva na tomto zariadení.",
   merchantDetailDateRange: "{{first}} – {{last}}",
   merchantDetailLoadError: "Nepodarilo sa načítať obchodníka",
-  merchantDetailRetry: "Skúsiť znova",
   merchantDetailEmptyTitle: "Žiadne transakcie",
   merchantDetailEmptyMessage:
     "Žiadne transakcie sa presne nezhodujú s týmto obchodníkom.",

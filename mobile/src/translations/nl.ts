@@ -116,7 +116,6 @@ export const nl: Translations = {
     "Of deze handelaar als terugkerend geldt. Handmatige keuze wint van detectie en blijft op dit apparaat.",
   merchantDetailDateRange: "{{first}} – {{last}}",
   merchantDetailLoadError: "Handelaar laden mislukt",
-  merchantDetailRetry: "Opnieuw proberen",
   merchantDetailEmptyTitle: "Geen transacties",
   merchantDetailEmptyMessage:
     "Geen transacties komen exact overeen met deze handelaar.",

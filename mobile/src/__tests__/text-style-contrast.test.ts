@@ -141,12 +141,6 @@ const CASES: Case[] = [
     surface: { style: "container" },
   },
   {
-    name: "merchant detail error",
-    file: "screens/merchant-detail-screen/merchant-detail-screen.tsx",
-    text: "errorText",
-    surface: { style: "container" },
-  },
-  {
     name: "merchant detail loading footer",
     file: "screens/merchant-detail-screen/merchant-detail-screen.tsx",
     text: "loadingFooterText",

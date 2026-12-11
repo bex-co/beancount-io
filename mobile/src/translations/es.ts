@@ -118,7 +118,6 @@ export const es: Translations = {
     "Si este comercio se trata como recurrente. La elección manual prevalece sobre la detección y se guarda en este dispositivo.",
   merchantDetailDateRange: "{{first}} – {{last}}",
   merchantDetailLoadError: "Error al cargar el comercio",
-  merchantDetailRetry: "Reintentar",
   merchantDetailEmptyTitle: "Sin transacciones",
   merchantDetailEmptyMessage:
     "Ninguna transacción coincide exactamente con este comercio.",

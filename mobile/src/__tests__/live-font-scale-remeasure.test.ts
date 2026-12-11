@@ -4990,7 +4990,7 @@ describe("MerchantDetailScreen empty, error, and loading-footer live font-scale 
             (
               ({
                 merchantDetailLoadError: "Couldn't load merchant details.",
-                merchantDetailRetry: "Try again",
+                transactionsLoadError: "Couldn't load transactions.",
                 merchantDetailEmptyTitle: "No transactions",
                 merchantDetailEmptyMessage: "Nothing recorded yet.",
                 merchantDetailLoadingMore: "Loading more…",
@@ -5025,6 +5025,7 @@ describe("MerchantDetailScreen empty, error, and loading-footer live font-scale 
       "@/components/amount-text": { AmountText: "AmountText" },
       "@/components/amount-text/hero-amount-fit": { HERO_AMOUNT_FIT: {} },
       "@/components/stale-data-banner": { StaleDataBanner: "StaleDataBanner" },
+      "@/components/card-load-failure": { CardLoadFailure: "CardLoadFailure" },
       "@/common/apollo/stale-data": {
         isShowingStaleDataFromQueries: () => false,
       },
@@ -5109,89 +5110,60 @@ describe("MerchantDetailScreen empty, error, and loading-footer live font-scale 
   const listOf = (tree: Node) => findAll(tree, ofType("SectionList"))[0];
   const props = { payee: "WHOLE FOODS", spellings: ["WHOLE FOODS"] };
 
-  it("remounts statsError, listError, empty state, and loadingFooterText and relaxes lineHeight at AX2", () => {
-    // 1. Fatal stats error in ListHeaderComponent
-    metaState = { data: undefined, loading: false, error: new Error("down") };
-    journalState = {
-      data: { getLedgerJournal: { data: [], total: 0 } },
-      loading: false,
-      networkStatus: 7,
-    };
-
-    fontScale = 1;
-    const statsErrBefore = findAll(
-      listOf(render(MerchantDetailBody, props)).props.ListHeaderComponent,
-      ofType("Text"),
-    );
-    fontScale = 2.143;
-    const statsErrEnlarged = findAll(
-      listOf(render(MerchantDetailBody, props)).props.ListHeaderComponent,
-      ofType("Text"),
-    );
-    fontScale = 1;
-    const statsErrRestored = findAll(
-      listOf(render(MerchantDetailBody, props)).props.ListHeaderComponent,
-      ofType("Text"),
-    );
-
-    expect(statsErrBefore.map(textOf)).toEqual([
-      "Couldn't load merchant details.",
-      "Try again",
-    ]);
-    expect(new Set(statsErrBefore.map((n) => n.props.key)).size).toBe(2);
-    statsErrBefore.forEach((node, i) => {
-      expect(statsErrEnlarged[i].props.key).not.toEqual(node.props.key);
-      expect(statsErrRestored[i].props.key).toEqual(node.props.key);
-    });
-    expect(flatStyle(statsErrBefore[0].props.style).lineHeight).toBe(24);
-    expect(flatStyle(statsErrEnlarged[0].props.style).lineHeight).toBe(
-      undefined,
-    );
-    expect(flatStyle(statsErrRestored[0].props.style).lineHeight).toBe(24);
-
-    // 2. Journal list error in ListEmptyComponent
-    unmount();
-    metaState = {
-      data: { queryShell: { table: { rows: [] } } },
-      loading: false,
-    };
-    journalState = {
-      data: undefined,
-      loading: false,
-      error: new Error("journal failed"),
-      networkStatus: 8,
-    };
-
-    fontScale = 1;
-    const listErrBefore = findAll(
-      listOf(render(MerchantDetailBody, props)).props.ListEmptyComponent,
-      ofType("Text"),
-    );
-    fontScale = 2.143;
-    const listErrEnlarged = findAll(
-      listOf(render(MerchantDetailBody, props)).props.ListEmptyComponent,
-      ofType("Text"),
-    );
-    fontScale = 1;
-    const listErrRestored = findAll(
-      listOf(render(MerchantDetailBody, props)).props.ListEmptyComponent,
-      ofType("Text"),
-    );
-
-    expect(listErrBefore.map(textOf)).toEqual([
-      "Couldn't load merchant details.",
-      "Try again",
-    ]);
-    expect(new Set(listErrBefore.map((n) => n.props.key)).size).toBe(2);
-    listErrBefore.forEach((node, i) => {
-      expect(listErrEnlarged[i].props.key).not.toEqual(node.props.key);
-      expect(listErrRestored[i].props.key).toEqual(node.props.key);
-    });
-    expect(flatStyle(listErrBefore[0].props.style).lineHeight).toBe(24);
-    expect(flatStyle(listErrEnlarged[0].props.style).lineHeight).toBe(
-      undefined,
-    );
-    expect(flatStyle(listErrRestored[0].props.style).lineHeight).toBe(24);
+  it("remounts the empty state and loadingFooterText and relaxes lineHeight at AX2, and leaves each load failure's message to CardLoadFailure", () => {
+    // 1. Fatal stats error in ListHeaderComponent, and 2. a journal list error
+    // in ListEmptyComponent: each is the tile's own message, keyed there with
+    // its Try again (KEYED_TEXTS, w23-routine/356); the screen prints no Text
+    // of its own.
+    const failures: [string, () => void, string][] = [
+      [
+        "ListHeaderComponent",
+        () => {
+          metaState = {
+            data: undefined,
+            loading: false,
+            error: new Error("down"),
+          };
+          journalState = {
+            data: { getLedgerJournal: { data: [], total: 0 } },
+            loading: false,
+            networkStatus: 7,
+          };
+        },
+        "Couldn't load merchant details.",
+      ],
+      [
+        "ListEmptyComponent",
+        () => {
+          metaState = {
+            data: { queryShell: { table: { rows: [] } } },
+            loading: false,
+          };
+          journalState = {
+            data: undefined,
+            loading: false,
+            error: new Error("journal failed"),
+            networkStatus: 8,
+          };
+        },
+        "Couldn't load transactions.",
+      ],
+    ];
+    for (const [slot, arrange, message] of failures) {
+      unmount();
+      arrange();
+      for (const scale of [1, 2.143, 1]) {
+        fontScale = scale;
+        const failure = listOf(render(MerchantDetailBody, props)).props[
+          slot
+        ] as Node;
+        expect(failure.type).toBe("CardLoadFailure");
+        expect(findAll(failure, ofType("Text"))).toEqual([]);
+        expect(failure.props.message).toBe(message);
+        expect(typeof failure.props.onRetry).toBe("function");
+        expect(failure.props.key).toBe(undefined);
+      }
+    }
 
     // 3. Empty state + loading-more footer
     unmount();
@@ -7032,8 +7004,10 @@ const KEYED_TEXTS: [string, string[]][] = [
     "screens/budget-screen/components/budget-history-rows.tsx",
     ["{styles.toggleText}", "{styles.date}", "{styles.interval}"],
   ],
-  // The merchant detail header (w22/019), error/empty states, and loading-more
-  // footer (w23-routine/268). Its totals are AmountText.
+  // The merchant detail header (w22/019), empty state, and loading-more footer
+  // (w23-routine/268). Its totals are AmountText. Its load failures are
+  // CardLoadFailure's message now (w23-routine/356), keyed there with its Try
+  // again.
   [
     "screens/merchant-detail-screen/merchant-detail-screen.tsx",
     [
@@ -7043,10 +7017,6 @@ const KEYED_TEXTS: [string, string[]][] = [
       "{styles.dateRange}",
       "{styles.toggleTitle}",
       "{styles.toggleHelper}",
-      "{styles.errorText}",
-      "{styles.retryText}",
-      "{styles.errorText}",
-      "{styles.retryText}",
       "{styles.emptyTitle}",
       "{styles.emptyMessage}",
       "{styles.loadingFooterText}",

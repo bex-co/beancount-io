@@ -117,7 +117,6 @@ export const de: Translations = {
     "Ob dieser Händler als wiederkehrend gilt. Manuelle Wahl schlägt die Erkennung und bleibt auf diesem Gerät.",
   merchantDetailDateRange: "{{first}} – {{last}}",
   merchantDetailLoadError: "Händler konnte nicht geladen werden",
-  merchantDetailRetry: "Erneut versuchen",
   merchantDetailEmptyTitle: "Keine Transaktionen",
   merchantDetailEmptyMessage:
     "Keine Transaktionen stimmen genau mit diesem Händler überein.",

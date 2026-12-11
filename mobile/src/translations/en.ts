@@ -110,7 +110,6 @@ export const en = {
     "Whether this merchant is treated as recurring. Manual choices beat automatic detection and stay on this device.",
   merchantDetailDateRange: "{{first}} – {{last}}",
   merchantDetailLoadError: "Failed to load merchant",
-  merchantDetailRetry: "Try again",
   merchantDetailEmptyTitle: "No transactions",
   merchantDetailEmptyMessage: "No transactions matched this merchant exactly.",
   merchantDetailLoadingMore: "Loading more…",

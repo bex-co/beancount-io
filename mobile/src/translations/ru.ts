@@ -121,7 +121,6 @@ export const ru: Translations = {
     "Считать ли этого контрагента регулярным. Ручной выбор важнее автоопределения и хранится на этом устройстве.",
   merchantDetailDateRange: "{{first}} – {{last}}",
   merchantDetailLoadError: "Не удалось загрузить контрагента",
-  merchantDetailRetry: "Повторить",
   merchantDetailEmptyTitle: "Нет транзакций",
   merchantDetailEmptyMessage:
     "Нет транзакций, точно совпадающих с этим контрагентом.",
