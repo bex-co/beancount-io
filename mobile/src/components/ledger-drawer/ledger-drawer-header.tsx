@@ -193,9 +193,11 @@ export function LedgerDrawerHeader({
       </View>
       {/* Between two fixed action groups there are about 190 pt, and a title
           that scales with Dynamic Type read "Transacti…" at AX2: it shrinks
-          to fit, down to 60%, before it would truncate (w21/246). */}
+          to fit, down to 60%, before it would truncate (w21/246). A heading,
+          like a pushed screen's native title (w23-routine/371). */}
       <Text
         style={styles.navTitle}
+        accessibilityRole="header"
         numberOfLines={1}
         adjustsFontSizeToFit
         minimumFontScale={HEADER_TITLE_MIN_SCALE}

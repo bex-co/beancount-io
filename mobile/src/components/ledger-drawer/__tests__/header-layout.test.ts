@@ -197,4 +197,28 @@ describe("tab header layout contract", () => {
     }
     fontScale = 1;
   });
+
+  // w23-routine/371: a pushed screen's native bar reads its title as a heading,
+  // but this bar's title was plain text, so VoiceOver's Headings rotor on a tab
+  // started at the first card and never stopped at the screen's own name.
+  it("marks each tab's title, and only it, as a heading", () => {
+    const headers = (node: Node): Node[] => [
+      ...(node.props.accessibilityRole === "header" ? [node] : []),
+      ...node.children.flatMap((child) =>
+        typeof child === "object" ? headers(child) : [],
+      ),
+    ];
+    for (const title of [
+      "Home",
+      "Accounts",
+      "Transactions",
+      "Reports",
+      "Files",
+    ]) {
+      const found = headers(LedgerDrawerHeader({ title }));
+      expect(found.length).toBe(1);
+      expect(found[0].type).toBe("Text");
+      expect(found[0].children).toEqual([title]);
+    }
+  });
 });
