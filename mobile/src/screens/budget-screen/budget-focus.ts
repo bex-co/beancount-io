@@ -51,3 +51,19 @@ export function budgetFocusIndex(
       group.account === focus.account && group.currency === focus.currency,
   );
 }
+
+/**
+ * Whether a scroll that reached the card at `index` can have put it at the top
+ * (w23-routine/374). Without item layouts the list's content ends at the
+ * furthest card it has measured, and iOS stops a scroll at the content's end.
+ * So a card that is itself the furthest one measured stops short of the top
+ * until a card after it is laid out, unless it is the last card, which can
+ * only ever rest at the list's end.
+ */
+export function budgetScrollLanded(
+  index: number,
+  itemCount: number,
+  highestMeasuredIndex: number,
+): boolean {
+  return index >= itemCount - 1 || highestMeasuredIndex > index;
+}

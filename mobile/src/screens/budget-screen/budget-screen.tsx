@@ -140,8 +140,18 @@ function BudgetScreenImpl(): JSX.Element {
       ),
     [groups, focusAccount, focusCurrency],
   );
-  const { listRef, onScrollToIndexFailed, onScrollBeginDrag } =
-    useScrollToBudget<BudgetGroup>(focusIndex, loaded && !loading);
+  const { listRef, onScrollToIndexFailed, onCardLayout, release } =
+    useScrollToBudget<BudgetGroup>(
+      focusIndex,
+      groups.length,
+      loaded && !loading,
+    );
+  // A range change is the user's: the cards may change height, and the list
+  // stays where they have it rather than being pulled back to the card.
+  const changeSpan = (next: BudgetTimeSpan) => {
+    release();
+    setSpan(next);
+  };
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -192,16 +202,20 @@ function BudgetScreenImpl(): JSX.Element {
     [groups],
   );
   const renderItem = useCallback(
-    ({ item }: { item: BudgetGroup }) => (
-      <BudgetGroupCard
-        group={item}
-        ledgerId={ledgerId}
-        time={time}
-        onUpdate={canWrite ? openAdd : undefined}
-        budgetedCurrencies={budgetedByAccount.get(item.account)}
-      />
+    ({ item, index }: { item: BudgetGroup; index: number }) => (
+      // Each card's layout tells the scroll to a Home row's card when it can
+      // rest at the top, and when a card above has moved it (w23-routine/374).
+      <View onLayout={() => onCardLayout(index)}>
+        <BudgetGroupCard
+          group={item}
+          ledgerId={ledgerId}
+          time={time}
+          onUpdate={canWrite ? openAdd : undefined}
+          budgetedCurrencies={budgetedByAccount.get(item.account)}
+        />
+      </View>
     ),
-    [canWrite, ledgerId, time, openAdd, budgetedByAccount],
+    [canWrite, ledgerId, time, openAdd, budgetedByAccount, onCardLayout],
   );
 
   const isFirstLoad = loading && groups.length === 0;
@@ -242,7 +256,7 @@ function BudgetScreenImpl(): JSX.Element {
             key,
             ...rangePillText(t, TIME_SPAN_LABEL_KEYS[key]),
           }))}
-          onChange={setSpan}
+          onChange={changeSpan}
         />
       )}
 
@@ -277,7 +291,8 @@ function BudgetScreenImpl(): JSX.Element {
             initialNumToRender={3}
             windowSize={5}
             onScrollToIndexFailed={onScrollToIndexFailed}
-            onScrollBeginDrag={onScrollBeginDrag}
+            onScrollBeginDrag={release}
+            onScrollToTop={release}
             renderItem={renderItem}
             ListEmptyComponent={
               error ? (

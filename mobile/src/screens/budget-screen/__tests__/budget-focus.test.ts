@@ -10,6 +10,7 @@ import {
   budgetFocusFromParams,
   budgetFocusIndex,
   budgetRoute,
+  budgetScrollLanded,
 } from "../budget-focus";
 import { groupBudgetEntries } from "../selectors/budget-selectors";
 import type { BudgetEntry } from "../selectors/budget-selectors";
@@ -143,6 +144,28 @@ describe("opening Budget from a Home budget row", () => {
   });
 });
 
+// w23-routine/374: the list's content ends at the furthest card it has
+// measured, so a scroll to that card stops short of it unless it is the last.
+describe("whether a scroll that reached the card put it at the top", () => {
+  it("retries a card that is the furthest measured and not the last", () => {
+    // The note's Housing:Rent: the sixth of seven, with cards 0-5 measured.
+    expect(budgetScrollLanded(5, 7, 5)).toBe(false);
+    expect(budgetScrollLanded(0, 2, 0)).toBe(false);
+  });
+
+  it("counts it landed once a card after it is measured", () => {
+    expect(budgetScrollLanded(5, 7, 6)).toBe(true);
+    // Food:Restaurants and Food:Groceries in the same window.
+    expect(budgetScrollLanded(4, 7, 5)).toBe(true);
+    expect(budgetScrollLanded(3, 7, 5)).toBe(true);
+  });
+
+  it("counts the last card landed: it can only rest at the list's end", () => {
+    expect(budgetScrollLanded(6, 7, 6)).toBe(true);
+    expect(budgetScrollLanded(0, 1, 0)).toBe(true);
+  });
+});
+
 describe("the wiring on both screens", () => {
   const read = (...parts: string[]) =>
     fs
@@ -162,10 +185,22 @@ describe("the wiring on both screens", () => {
   it("has the Budget list scroll to the card the route names", () => {
     const screen = read("budget-screen", "budget-screen.tsx");
     expect(screen.includes("budgetFocusIndex(")).toBe(true);
-    expect(screen.includes("useScrollToBudget<BudgetGroup>(focusIndex,")).toBe(
+    expect(
+      screen.includes(
+        "useScrollToBudget<BudgetGroup>(focusIndex,groups.length,loaded&&!loading,)",
+      ),
+    ).toBe(true);
+    expect(screen.includes("ref={listRef}")).toBe(true);
+    // Each card reports its layout, so a reached card is known to be at the
+    // top and is put back there when a card above moves it (w23-routine/374).
+    expect(screen.includes("<ViewonLayout={()=>onCardLayout(index)}>")).toBe(
       true,
     );
-    expect(screen.includes("ref={listRef}")).toBe(true);
+    // The user taking over ends it: a drag, a status-bar tap, a range change.
+    expect(screen.includes("onScrollBeginDrag={release}")).toBe(true);
+    expect(screen.includes("onScrollToTop={release}")).toBe(true);
+    expect(screen.includes("onChange={changeSpan}")).toBe(true);
+    expect(screen.includes("release();setSpan(next);")).toBe(true);
     expect(
       screen.includes("onScrollToIndexFailed={onScrollToIndexFailed}"),
     ).toBe(true);
