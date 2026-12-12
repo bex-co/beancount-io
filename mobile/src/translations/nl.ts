@@ -778,6 +778,8 @@ export const nl: Translations = {
     "Je tekst staat er nog. Probeer het zo meteen opnieuw.",
   ledgerEditorAccessRemoved:
     "Je kunt dit grootboek niet meer bewerken. Je tekst staat er nog: kopieer hem om hem te bewaren.",
+  ledgerEditorAccessUnread:
+    "Kon niet controleren of je dit grootboek kunt bewerken.",
   ledgerEditorCopyFailed:
     "Je tekst kon niet worden gekopieerd, dus het bestand is niet herladen.",
   ledgerEditorReload: "Herladen",

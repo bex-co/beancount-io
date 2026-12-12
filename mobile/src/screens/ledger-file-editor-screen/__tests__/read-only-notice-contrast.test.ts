@@ -19,6 +19,14 @@ describe("file editor read-only notice contrast", () => {
       );
       expect(contrastRatio(foreground, background) >= TEXT_BAR).toBe(true);
     });
+
+    // Its Try again, when the permission read failed (w23-routine/363).
+    it(`keeps the notice's Try again readable on its band in ${name}`, () => {
+      const { action, background } = readOnlyNoticeColors(
+        themes[name].colorTheme,
+      );
+      expect(contrastRatio(action, background) >= TEXT_BAR).toBe(true);
+    });
   }
 
   // The measurement above only guards the screen if the screen actually
@@ -41,6 +49,11 @@ describe("file editor read-only notice contrast", () => {
     expect(
       style("readOnlyText").includes(
         "color: readOnlyNoticeColors(theme).foreground",
+      ),
+    ).toBe(true);
+    expect(
+      style("readOnlyAction").includes(
+        "color: readOnlyNoticeColors(theme).action",
       ),
     ).toBe(true);
 

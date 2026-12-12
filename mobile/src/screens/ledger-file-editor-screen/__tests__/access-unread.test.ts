@@ -1,0 +1,249 @@
+import fs from "fs";
+import path from "path";
+import vm from "vm";
+import ts from "typescript";
+
+/**
+ * w23-routine/363: when the permission read (GetLedger) failed in transit, the
+ * file editor told the owner "This ledger is read-only. Choose a ledger you
+ * can edit…" and nothing on the screen read it again. Renders the editor
+ * session on a loaded file with the real useLedgerAccess and selectors, the
+ * permission read stubbed, React stubbed shallowly, and checks the notice,
+ * the header's Save and the Try again for each answer.
+ *
+ * Relative requires: the jest-lite runner has no `@/` alias for value imports.
+ */
+type Node = { type: unknown; props: Record<string, any>; children: unknown[] };
+
+const react = {
+  Fragment: "Fragment",
+  useState: (value: unknown) => [
+    typeof value === "function" ? value() : value,
+    () => undefined,
+  ],
+  useMemo: (fn: () => unknown) => fn(),
+  useCallback: (fn: unknown) => fn,
+  useEffect: () => undefined,
+  useRef: (current: unknown) => ({ current }),
+  createElement: (type: unknown, props: any, ...children: unknown[]): Node => ({
+    type,
+    props: props ?? {},
+    children: children
+      .flat()
+      .filter((child) => child != null && child !== false),
+  }),
+};
+const stub: any = new Proxy(function () {}, {
+  get: (_target, key) => (key === "__esModule" ? true : stub),
+  apply: () => stub,
+});
+
+const transpile = (file: string) =>
+  ts.transpileModule(fs.readFileSync(file, "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.React },
+  }).outputText;
+
+let guest: { ledgerId: string } | null = null;
+let permissionRead: { data?: unknown; error?: unknown; loading?: boolean } = {};
+let refetches = 0;
+
+const hook: Record<string, any> = {};
+vm.runInNewContext(
+  transpile(path.join(__dirname, "../../../common/hooks/use-ledger-access.ts")),
+  {
+    exports: hook,
+    require: (id: string) => {
+      const modules: Record<string, unknown> = {
+        react,
+        "@apollo/client": { useReactiveVar: (value: () => unknown) => value() },
+        "@/common/vars": { ledgerVar: () => "alice/books" },
+        "@/generated-graphql/graphql": {
+          useGetLedgerQuery: () => ({
+            loading: false,
+            ...permissionRead,
+            refetch: async () => {
+              refetches += 1;
+            },
+          }),
+        },
+        "@/common/ledger-access": require("../../../common/ledger-access"),
+        "@/common/guest/guest-context": { useGuest: () => guest },
+        "@/common/apollo/server-answers": {
+          rereadOnServerAnswer: () => () => undefined,
+        },
+      };
+      if (id in modules) return modules[id];
+      throw new Error(`Unexpected dependency ${id}`);
+    },
+  },
+);
+
+const editor: Record<string, any> = {};
+vm.runInNewContext(
+  `${transpile(path.join(__dirname, "..", "index.tsx"))}\nexports.LedgerFileEditorSession = LedgerFileEditorSession;`,
+  {
+    exports: editor,
+    React: react,
+    setTimeout,
+    clearTimeout,
+    require: (id: string) => {
+      const modules: Record<string, unknown> = {
+        react,
+        "react-native": {
+          StyleSheet: { create: (styles: unknown) => styles },
+          useWindowDimensions: () => ({ fontScale: 1, width: 390 }),
+          Platform: { OS: "ios" },
+          Alert: stub,
+          ScrollView: "ScrollView",
+          Text: "Text",
+          TouchableOpacity: "TouchableOpacity",
+          View: "View",
+        },
+        "expo-router": {
+          Redirect: "Redirect",
+          Stack: { Screen: "Stack.Screen" },
+          useFocusEffect: () => undefined,
+          useNavigation: () => stub,
+          useRouter: () => stub,
+        },
+        "@expo/vector-icons": { Ionicons: "Ionicons" },
+        "@/common/hooks/use-translations": {
+          useTranslations: () => ({ t: (key: string) => key, locale: "en" }),
+        },
+        "@/common/guest/guest-context": { useGuest: () => guest },
+        "@/common/hooks/use-ledger-access": hook,
+        "@/common/hooks/use-ledger-errors": {
+          useLedgerErrors: () => ({ errors: [], loaded: true }),
+        },
+        "@/components/keyboard-accessory-bar/use-keyboard-height": {
+          useKeyboardHeight: () => 0,
+        },
+        "@/generated-graphql/graphql": {
+          useGetLedgerFileQuery: () => ({
+            data: { getLedgerFile: { content: "", sha: "a1", size: 0 } },
+            loading: false,
+            error: undefined,
+            refetch: async () => undefined,
+          }),
+          useUpdateLedgerFileMutation: () => [stub, { loading: false }],
+          useCreateLedgerFileMutation: () => [stub, { loading: false }],
+        },
+        // The file has loaded and drawn; no error of its own.
+        "./select-editor-state": {
+          selectLedgerFileEditorState: () => "content",
+          coversEditorWithSkeleton: () => false,
+        },
+        "./utils": {
+          editorPathLine: () => null,
+          fileBannerErrors: () => [],
+          readOnlyNoticeColors: () => ({}),
+        },
+      };
+      return id in modules ? modules[id] : stub;
+    },
+  },
+);
+
+function renderEditor(): Node {
+  return editor.LedgerFileEditorSession({
+    ledgerId: "alice/books",
+    path: "main.bean",
+  });
+}
+
+function findAll(node: unknown, match: (node: Node) => boolean): Node[] {
+  if (!node || typeof node !== "object") return [];
+  const el = node as Node;
+  return (match(el) ? [el] : []).concat(
+    ...(el.children ?? []).map((child) => findAll(child, match)),
+  );
+}
+const texts = (tree: Node): string[] =>
+  findAll(tree, (node) => node.type === "Text").flatMap((node) =>
+    node.children.filter((child) => typeof child === "string"),
+  ) as string[];
+const byTestID = (tree: Node, testID: string) =>
+  findAll(tree, (node) => node.props.testID === testID);
+const save = (tree: Node) =>
+  findAll(tree, (node) => node.type === "Stack.Screen")[0].props.options
+    .headerRight;
+
+const offline = { networkError: new TypeError("Network request failed") };
+const refusal = (code: string) => ({
+  graphQLErrors: [{ message: "x", extensions: { code } }],
+  networkError: null,
+});
+const ledger = (push: boolean) => ({
+  getLedger: { id: "alice/books", permissions: { push, admin: false } },
+});
+
+beforeEach(() => {
+  guest = null;
+  permissionRead = {};
+  refetches = 0;
+});
+
+describe("the file editor when the permission read got no answer", () => {
+  it("says it couldn't check, not that the ledger is read-only, and hides Save", () => {
+    permissionRead = { error: offline };
+    const tree = renderEditor();
+    expect(texts(tree).includes("ledgerEditorAccessUnread")).toBe(true);
+    expect(texts(tree).includes("ledgerReadOnly")).toBe(false);
+    expect(save(tree)).toBe(undefined);
+  });
+
+  it("checks again with Try again", async () => {
+    permissionRead = { error: offline };
+    const [retry] = byTestID(renderEditor(), "ledger-editor-access-retry");
+    expect(texts(retry)).toEqual(["discoveryRetry"]);
+    retry.props.onPress();
+    await Promise.resolve();
+    expect(refetches).toBe(1);
+  });
+
+  it("does the same for a server error, which is no answer about access", () => {
+    permissionRead = { error: refusal("INTERNAL_SERVER_ERROR") };
+    const tree = renderEditor();
+    expect(texts(tree).includes("ledgerEditorAccessUnread")).toBe(true);
+    expect(texts(tree).includes("ledgerReadOnly")).toBe(false);
+  });
+
+  it("says nothing while the first read is on its way, and hides Save", () => {
+    permissionRead = { loading: true };
+    const tree = renderEditor();
+    expect(byTestID(tree, "ledger-editor-read-only")).toEqual([]);
+    expect(save(tree)).toBe(undefined);
+  });
+});
+
+describe("the file editor once the permission read answered", () => {
+  for (const [name, read] of [
+    ["a refusal", { error: refusal("FORBIDDEN") }],
+    ["a ledger gone", { error: refusal("NOT_FOUND") }],
+    ["a grant without push or admin", { data: ledger(false) }],
+  ] as const) {
+    it(`calls the ledger read-only on ${name}, with no Try again`, () => {
+      permissionRead = read;
+      const tree = renderEditor();
+      expect(texts(tree).includes("ledgerReadOnly")).toBe(true);
+      expect(texts(tree).includes("ledgerEditorAccessUnread")).toBe(false);
+      expect(byTestID(tree, "ledger-editor-access-retry")).toEqual([]);
+      expect(save(tree)).toBe(undefined);
+    });
+  }
+
+  it("keeps cached permissions through a failed refetch (w21/151)", () => {
+    permissionRead = { data: ledger(true), error: offline };
+    const tree = renderEditor();
+    expect(byTestID(tree, "ledger-editor-read-only")).toEqual([]);
+    expect(typeof save(tree)).toBe("function");
+  });
+
+  it("gives a guest the guest copy", () => {
+    guest = { ledgerId: "open_ledger/example" };
+    permissionRead = { error: offline };
+    const tree = renderEditor();
+    expect(texts(tree).includes("guestReadOnlyEditor")).toBe(true);
+    expect(texts(tree).includes("ledgerEditorAccessUnread")).toBe(false);
+  });
+});

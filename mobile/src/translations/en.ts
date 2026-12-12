@@ -792,6 +792,7 @@ export const en = {
   ledgerEditorSaveFailedHint: "Your text is still here. Try again in a moment.",
   ledgerEditorAccessRemoved:
     "You can no longer edit this ledger. Your text is still here: copy it to keep it.",
+  ledgerEditorAccessUnread: "Couldn't check whether you can edit this ledger.",
   ledgerEditorCopyFailed:
     "Couldn't copy your text, so the file was not reloaded.",
   ledgerEditorReload: "Reload",

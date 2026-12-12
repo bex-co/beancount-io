@@ -766,6 +766,8 @@ export const fa: Translations = {
   ledgerEditorSaveFailedHint: "متن شما هنوز اینجاست. کمی بعد دوباره تلاش کنید.",
   ledgerEditorAccessRemoved:
     "دیگر نمی‌توانید این دفترکل را ویرایش کنید. متن شما هنوز اینجاست: برای نگه داشتن آن را کپی کنید.",
+  ledgerEditorAccessUnread:
+    "بررسی نشد که آیا می‌توانید این دفترکل را ویرایش کنید.",
   ledgerEditorCopyFailed: "متن شما کپی نشد، بنابراین فایل دوباره بارگیری نشد.",
   ledgerEditorReload: "بارگذاری دوباره",
   ledgerEditorKeepEditing: "ادامهٔ ویرایش",

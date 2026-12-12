@@ -795,6 +795,8 @@ export const de: Translations = {
     "Ihr Text ist noch da. Versuchen Sie es gleich noch einmal.",
   ledgerEditorAccessRemoved:
     "Sie können dieses Hauptbuch nicht mehr bearbeiten. Ihr Text ist noch da: Kopieren Sie ihn, um ihn zu behalten.",
+  ledgerEditorAccessUnread:
+    "Es konnte nicht geprüft werden, ob Sie dieses Hauptbuch bearbeiten können.",
   ledgerEditorCopyFailed:
     "Ihr Text konnte nicht kopiert werden, daher wurde die Datei nicht neu geladen.",
   ledgerEditorReload: "Neu laden",

@@ -94,11 +94,17 @@ export function editorPathLine(path: string): string | null {
  * Colors for the read-only notice. It is an explanatory sentence, not a
  * disabled control, so it uses the secondary-text role (`black80`) rather than
  * the placeholder/disabled ramp: light `black60` on the `black10` inset band
- * measured 1.62:1, unreadable at 13pt.
+ * measured 1.62:1, unreadable at 13pt. Its Try again, when the permission
+ * read failed (w23-routine/363), is a link in the primary color.
  */
 export function readOnlyNoticeColors(theme: ColorTheme): {
   background: string;
   foreground: string;
+  action: string;
 } {
-  return { background: theme.black10, foreground: theme.black80 };
+  return {
+    background: theme.black10,
+    foreground: theme.black80,
+    action: theme.primary,
+  };
 }

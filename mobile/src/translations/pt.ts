@@ -788,6 +788,8 @@ export const pt: Translations = {
     "Seu texto continua aqui. Tente de novo em instantes.",
   ledgerEditorAccessRemoved:
     "Você não pode mais editar este livro. Seu texto continua aqui: copie-o para guardá-lo.",
+  ledgerEditorAccessUnread:
+    "Não foi possível verificar se você pode editar este livro.",
   ledgerEditorCopyFailed:
     "Não foi possível copiar seu texto, então o arquivo não foi recarregado.",
   ledgerEditorReload: "Recarregar",

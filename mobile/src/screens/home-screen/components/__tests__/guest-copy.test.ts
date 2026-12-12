@@ -13,9 +13,13 @@ describe("guest copy", () => {
       .replace(/\s+/g, "");
 
   it("tells a guest in the editor to sign in, not to choose another ledger", () => {
+    // Rendered for each permission read in
+    // ledger-file-editor-screen/__tests__/access-unread.test.ts.
     const editor = read("ledger-file-editor-screen", "index.tsx");
     expect(
-      editor.includes('guest?"guestReadOnlyEditor":"ledgerReadOnly"'),
+      editor.includes(
+        'guest?"guestReadOnlyEditor":unknownAccess==="failed"?"ledgerEditorAccessUnread"',
+      ),
     ).toBe(true);
     expect(en.guestReadOnlyEditor).toBe(
       "Read-only example. Sign in to edit your own ledger.",

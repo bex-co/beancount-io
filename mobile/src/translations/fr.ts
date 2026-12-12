@@ -790,6 +790,8 @@ export const fr: Translations = {
     "Votre texte est toujours là. Réessayez dans un instant.",
   ledgerEditorAccessRemoved:
     "Vous ne pouvez plus modifier ce grand livre. Votre texte est toujours là : copiez-le pour le conserver.",
+  ledgerEditorAccessUnread:
+    "Impossible de vérifier si vous pouvez modifier ce grand livre.",
   ledgerEditorCopyFailed:
     "Impossible de copier votre texte ; le fichier n'a donc pas été rechargé.",
   ledgerEditorReload: "Recharger",

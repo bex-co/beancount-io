@@ -782,6 +782,8 @@ export const uk: Translations = {
   ledgerEditorSaveFailedHint: "Ваш текст усе ще тут. Спробуйте ще раз за мить.",
   ledgerEditorAccessRemoved:
     "Ви більше не можете редагувати цю книгу. Ваш текст поки що тут: скопіюйте його, щоб зберегти.",
+  ledgerEditorAccessUnread:
+    "Не вдалося перевірити, чи можете ви редагувати цю книгу.",
   ledgerEditorCopyFailed:
     "Не вдалося скопіювати ваш текст, тому файл не перезавантажено.",
   ledgerEditorReload: "Перезавантажити",

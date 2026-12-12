@@ -132,6 +132,12 @@ const getStyles = (theme: ColorTheme) =>
       color: readOnlyNoticeColors(theme).foreground,
       textAlign: LEADING_TEXT_ALIGN,
     },
+    readOnlyAction: {
+      fontSize: 13,
+      lineHeight: 18,
+      fontWeight: "600",
+      color: readOnlyNoticeColors(theme).action,
+    },
     editorWrapper: {
       flex: 1,
       position: "relative",
@@ -483,7 +489,11 @@ function LedgerFileEditorSession({
   const router = useRouter();
   const navigation = useNavigation();
   const guest = useGuest();
-  const { canWrite: canWriteLedger } = useLedgerAccess();
+  const {
+    canWrite: canWriteLedger,
+    unknownAccess,
+    refetch: recheckAccess,
+  } = useLedgerAccess();
   // A file that does not round-trip as UTF-8 opens read-only: saving it would
   // replace its non-UTF-8 bytes with U+FFFD (w21/042).
   const [lossy, setLossy] = useState(false);
@@ -1204,6 +1214,24 @@ function LedgerFileEditorSession({
   const skeletonTiles = SKELETON_WIDTHS.map((w, i) => (
     <LoadingTile key={i} height={16} width={w} />
   ));
+  // Why the file cannot be edited, when that is known. A permission read
+  // still on its way says nothing yet. One that got no answer says so, with a
+  // Try again, instead of calling the owner's ledger read-only: once the file
+  // is open this screen sends nothing else whose answer would re-read it
+  // (w23-routine/361, w23-routine/363).
+  const readOnlyNotice = tooLarge
+    ? "ledgerEditorTooLarge"
+    : overLimit
+      ? "ledgerEditorTooLargeToEdit"
+      : lossy
+        ? "ledgerEditorNotUtf8"
+        : guest
+          ? "guestReadOnlyEditor"
+          : unknownAccess === "failed"
+            ? "ledgerEditorAccessUnread"
+            : unknownAccess === "loading"
+              ? null
+              : "ledgerReadOnly";
 
   return (
     <SafeAreaView edges={["bottom"]} style={styles.container}>
@@ -1222,27 +1250,39 @@ function LedgerFileEditorSession({
       {/* The Save button's absence is otherwise the only sign. Yields to the
           error banner so the two never stack. */}
       {!canWrite &&
+      readOnlyNotice &&
       (lossy || tooLarge || overLimit || fileErrors.length === 0) &&
       editorState === "content" ? (
         <View style={styles.readOnlyBanner} testID="ledger-editor-read-only">
           <Ionicons
-            name="lock-closed-outline"
+            name={
+              readOnlyNotice === "ledgerEditorAccessUnread"
+                ? "cloud-offline-outline"
+                : "lock-closed-outline"
+            }
             size={16}
             color={readOnlyNoticeColors(theme).foreground}
           />
           <Text key={fontScale} style={styles.readOnlyText}>
-            {t(
-              tooLarge
-                ? "ledgerEditorTooLarge"
-                : overLimit
-                  ? "ledgerEditorTooLargeToEdit"
-                  : lossy
-                    ? "ledgerEditorNotUtf8"
-                    : guest
-                      ? "guestReadOnlyEditor"
-                      : "ledgerReadOnly",
-            )}
+            {t(readOnlyNotice)}
           </Text>
+          {readOnlyNotice === "ledgerEditorAccessUnread" ? (
+            <TouchableOpacity
+              testID="ledger-editor-access-retry"
+              accessibilityRole="button"
+              hitSlop={8}
+              onPress={() => {
+                void recheckAccess().catch(() => undefined);
+              }}
+            >
+              <Text
+                key={`access-retry-${fontScale}`}
+                style={styles.readOnlyAction}
+              >
+                {t("discoveryRetry")}
+              </Text>
+            </TouchableOpacity>
+          ) : null}
         </View>
       ) : null}
 

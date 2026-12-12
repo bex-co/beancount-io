@@ -702,6 +702,7 @@ export const zh: Translations = {
   ledgerEditorSaveFailedHint: "你的文本仍在这里。请稍后再试。",
   ledgerEditorAccessRemoved:
     "你已无法再编辑此账本。你的文字仍在这里：请复制以保留。",
+  ledgerEditorAccessUnread: "无法确认你是否可以编辑此账本。",
   ledgerEditorCopyFailed: "无法复制你的文本，因此未重新加载文件。",
   ledgerEditorReload: "重新加载",
   ledgerEditorKeepEditing: "继续编辑",

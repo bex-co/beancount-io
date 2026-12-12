@@ -790,6 +790,8 @@ export const sk: Translations = {
   ledgerEditorSaveFailedHint: "Váš text je stále tu. Skúste to o chvíľu znova.",
   ledgerEditorAccessRemoved:
     "Túto knihu už nemôžete upravovať. Váš text tu stále je: skopírujte ho, aby ste ho zachovali.",
+  ledgerEditorAccessUnread:
+    "Nepodarilo sa overiť, či môžete upravovať túto knihu.",
   ledgerEditorCopyFailed:
     "Váš text sa nepodarilo skopírovať, preto sa súbor znova nenačítal.",
   ledgerEditorReload: "Načítať znova",
