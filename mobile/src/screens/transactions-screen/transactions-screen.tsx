@@ -191,19 +191,15 @@ const TransactionList = () => {
   const rawTotal = data?.getLedgerJournal.total;
   const total = typeof rawTotal === "number" ? rawTotal : 0;
 
-  const transactions = useMemo(
+  // The rows the query holds; paging counts these. The list renders
+  // `transactions`, which can hold the reader's rows through a reload.
+  const loaded = useMemo(
     () =>
       (data?.getLedgerJournal.data || []) as unknown as JournalDirectiveType[],
     [data?.getLedgerJournal.data],
   );
-  const hasMore = transactions.length < total;
+  const hasMore = loaded.length < total;
   const isLoadingMore = networkStatus === NetworkStatus.fetchMore;
-
-  const sections = useMemo(
-    () => groupToSections(transactions, "", locale),
-    [transactions, locale],
-  );
-  const rowKeys = useMemo(() => journalRowKeys(transactions), [transactions]);
 
   // The list the query shows now, read when a page lands (w21/116).
   const listKeyRef = useRef("");
@@ -232,7 +228,7 @@ const TransactionList = () => {
           variables: {
             ledgerId,
             query: {
-              offset: transactions.length,
+              offset: loaded.length,
               limit,
               directiveTypes: DIRECTIVE_TYPES,
               filter,
@@ -274,7 +270,7 @@ const TransactionList = () => {
       loading,
       loadMoreFailed,
       ledgerId,
-      transactions.length,
+      loaded.length,
       fetchMore,
       refetch,
       filter,
@@ -282,13 +278,20 @@ const TransactionList = () => {
     ],
   );
 
-  // A foreground refresh or a write re-runs page one; the rows the reader had
-  // scrolled to come back and a stale paging failure is cleared (w21/526).
-  const forgetDepth = useLoadedDepth(
-    { listKey, count: transactions.length, total, networkStatus },
-    (limit) => void loadMore(true, limit),
+  // A foreground refresh, a tab's return or a write re-runs page one; the rows
+  // the reader had scrolled to stay on screen until they are read again, and
+  // a stale paging failure is cleared (w21/526, w23-routine/375).
+  const { rows: transactions, forget: forgetDepth } = useLoadedDepth(
+    { listKey, rows: loaded, total, networkStatus },
+    (limit) => loadMore(true, limit),
     () => setLoadMoreFailedFor(null),
   );
+
+  const sections = useMemo(
+    () => groupToSections(transactions, "", locale),
+    [transactions, locale],
+  );
+  const rowKeys = useMemo(() => journalRowKeys(transactions), [transactions]);
 
   const client = useApolloClient();
   const onRefresh = async () => {

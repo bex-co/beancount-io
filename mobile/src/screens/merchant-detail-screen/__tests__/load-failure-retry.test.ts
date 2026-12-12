@@ -107,7 +107,12 @@ function renderMerchantDetail({
       NetworkStatus: { fetchMore: 3 },
       useReactiveVar: () => ({}),
     },
-    "@/common/loaded-depth": { useLoadedDepth: () => () => undefined },
+    "@/common/loaded-depth": {
+      useLoadedDepth: ({ rows }: { rows: unknown[] }) => ({
+        rows,
+        forget: () => undefined,
+      }),
+    },
     "@/common/hooks/use-ledger-root-names": {
       useLedgerRootNames: () => ({ expenses: "Expenses", income: "Income" }),
     },

@@ -409,23 +409,11 @@ function MerchantDetailBody({
     [journalData?.getLedgerJournal.data],
   );
 
-  const rowKeys = useMemo(() => journalRowKeys(rawEntries), [rawEntries]);
-
-  const transactions = useMemo(
-    () => filterExactPayee(rawEntries.filter(isJournalTransaction), spellings),
-    [rawEntries, spellings],
-  );
-
   const rawTotal = journalData?.getLedgerJournal.total;
   const total = typeof rawTotal === "number" ? rawTotal : 0;
   const hasMore =
     rawEntries.length < total && stalledAtRef.current !== rawEntries.length;
   const isLoadingMore = networkStatus === NetworkStatus.fetchMore;
-
-  const sections = useMemo(
-    () => groupToSections(transactions, "", locale),
-    [transactions, locale],
-  );
 
   const detection = detections.get(merchantKey(payee)) ?? null;
   const resolved = useMemo(
@@ -510,16 +498,31 @@ function MerchantDetailBody({
     ],
   );
 
-  // A foreground refresh or a write re-runs page one; the rows the reader had
-  // scrolled to come back (w21/526).
-  const forgetDepth = useLoadedDepth(
+  // A foreground refresh, a tab's return or a write re-runs page one; the rows
+  // the reader had scrolled to stay on screen until they are read again
+  // (w21/526, w23-routine/375). Paging counts `rawEntries`; the list renders
+  // `shownEntries`.
+  const { rows: shownEntries, forget: forgetDepth } = useLoadedDepth(
     {
       listKey: listKeyRef.current,
-      count: rawEntries.length,
+      rows: rawEntries,
       total,
       networkStatus,
     },
-    (limit) => void loadMore(limit),
+    (limit) => loadMore(limit),
+  );
+
+  const rowKeys = useMemo(() => journalRowKeys(shownEntries), [shownEntries]);
+
+  const transactions = useMemo(
+    () =>
+      filterExactPayee(shownEntries.filter(isJournalTransaction), spellings),
+    [shownEntries, spellings],
+  );
+
+  const sections = useMemo(
+    () => groupToSections(transactions, "", locale),
+    [transactions, locale],
   );
 
   // Free-text pages are noisy; keep filling until we have a screenful of

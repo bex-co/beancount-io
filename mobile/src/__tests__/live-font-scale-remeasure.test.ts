@@ -4051,7 +4051,12 @@ describe("TransactionsScreen footer and load-error live font-scale remeasurement
           fetchMore: async () => undefined,
         }),
       },
-      "@/common/loaded-depth": { useLoadedDepth: () => () => {} },
+      "@/common/loaded-depth": {
+        useLoadedDepth: ({ rows }: { rows: unknown[] }) => ({
+          rows,
+          forget: () => {},
+        }),
+      },
       "@/common/guest/guest-context": { useGuest: () => null },
       "@/common/format-util": { parseFormatDate: (d: string) => new Date(d) },
       "@/common/hooks/use-today": { useToday: () => "2026-12-07" },
@@ -4969,7 +4974,12 @@ describe("MerchantDetailScreen empty, error, and loading-footer live font-scale 
         NetworkStatus: { fetchMore: 3 },
         useReactiveVar: () => ({}),
       },
-      "@/common/loaded-depth": { useLoadedDepth: () => () => {} },
+      "@/common/loaded-depth": {
+        useLoadedDepth: ({ rows }: { rows: unknown[] }) => ({
+          rows,
+          forget: () => {},
+        }),
+      },
       "@/common/hooks/use-ledger-root-names": {
         useLedgerRootNames: () => ({ expenses: "Expenses", income: "Income" }),
       },

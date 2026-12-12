@@ -1,5 +1,11 @@
 import { NetworkStatus } from "@apollo/client";
-import { forgetDepth, initialDepthState, planDepth } from "../loaded-depth";
+import {
+  forgetDepth,
+  initialDepthState,
+  planDepth,
+  restoreSettled,
+  restoreStarted,
+} from "../loaded-depth";
 
 /**
  * w21/526: a foreground refresh or a write re-runs a paged list's first page,
@@ -109,5 +115,89 @@ describe("planDepth", () => {
     s = planDepth(s, input(20, 20, ready)).state;
     s = planDepth(s, input(20, 20, refetch)).state;
     expect(planDepth(s, input(20, 20, ready)).reloaded).toBe(true);
+  });
+});
+
+/**
+ * w23-routine/375: for the round trip between the reload and the restore, the
+ * list rendered the first page alone, and iOS clamped the reader's offset.
+ */
+describe("holding the reader's rows through a reload", () => {
+  /** A 40-row list whose first page was just re-run and landed. */
+  const reloadedAt40 = () => {
+    let s = initialDepthState("L");
+    s = planDepth(s, input(20, 100, ready)).state;
+    s = planDepth(s, input(40, 100, ready)).state;
+    s = planDepth(s, input(40, 100, refetch)).state;
+    expect(s.holding).toBe(false);
+    return planDepth(s, input(20, 100, ready));
+  };
+
+  it("holds from the reload until the restore lands", () => {
+    const back = reloadedAt40();
+    expect(back.state.holding).toBe(true);
+    let s = restoreStarted(back.state);
+    s = planDepth(s, input(20, 100, fetchMore)).state;
+    expect(s.holding).toBe(true);
+    // Planned again with nothing new (another render) before it settles.
+    s = planDepth(s, input(20, 100, ready)).state;
+    expect(s.holding).toBe(true);
+    s = planDepth(s, input(40, 100, ready)).state;
+    expect(s.holding).toBe(false);
+  });
+
+  it("lets go when the restore settles short, so fresh rows replace the held", () => {
+    let s = restoreStarted(reloadedAt40().state);
+    s = planDepth(s, input(20, 100, fetchMore)).state;
+    s = planDepth(s, input(20, 100, ready)).state;
+    expect(s.holding).toBe(true);
+    s = restoreSettled(s, "L");
+    s = planDepth(s, input(20, 100, ready)).state;
+    expect(s.holding).toBe(false);
+  });
+
+  it("keeps holding across a deep list's chunked restores", () => {
+    let s = initialDepthState("L");
+    s = planDepth(s, input(250, 400, ready)).state;
+    s = planDepth(s, input(250, 400, refetch)).state;
+    const back = planDepth(s, input(20, 400, ready));
+    expect(back.restoreLimit).toBe(100);
+    s = restoreStarted(back.state);
+    s = planDepth(s, input(20, 400, fetchMore)).state;
+    const next = planDepth(s, input(120, 400, ready));
+    expect(next.restoreLimit).toBe(100);
+    expect(next.state.holding).toBe(true);
+    s = restoreSettled(restoreStarted(next.state), "L");
+    expect(planDepth(s, input(120, 400, fetchMore)).state.holding).toBe(true);
+  });
+
+  it("holds nothing when the reload already covers the depth", () => {
+    let s = initialDepthState("L");
+    s = planDepth(s, input(40, 100, ready)).state;
+    s = planDepth(s, input(40, 100, refetch)).state;
+    // Fewer rows exist now than the reader had: the reload is all of them.
+    expect(planDepth(s, input(12, 12, ready)).state.holding).toBe(false);
+  });
+
+  it("holds nothing for a pull to refresh, which returns to page one", () => {
+    let s = initialDepthState("L");
+    s = planDepth(s, input(40, 100, ready)).state;
+    s = forgetDepth(s);
+    s = planDepth(s, input(40, 100, refetch)).state;
+    expect(planDepth(s, input(20, 100, ready)).state.holding).toBe(false);
+  });
+
+  it("a pull to refresh during a hold lets go", () => {
+    const s = forgetDepth(restoreStarted(reloadedAt40().state));
+    expect(s.holding).toBe(false);
+    expect(planDepth(s, input(20, 100, refetch)).state.holding).toBe(false);
+  });
+
+  it("another list starts without a hold", () => {
+    const s = restoreStarted(reloadedAt40().state);
+    const other = planDepth(s, { ...input(20, 100, ready), listKey: "M" });
+    expect(other.state.holding).toBe(false);
+    // A restore of the old list settling later leaves the new one alone.
+    expect(restoreSettled(other.state, "L").pending).toBe(0);
   });
 });

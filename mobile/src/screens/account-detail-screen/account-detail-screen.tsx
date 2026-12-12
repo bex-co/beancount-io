@@ -360,34 +360,11 @@ const AccountDetailScreenImpl = ({
     [journalData],
   );
   const total = journalData?.getLedgerAccountJournal.total ?? 0;
-  const rows = useMemo(
-    () =>
-      selectAccountJournalRows(
-        currency,
-        items,
-        unitsCurrency ? { account, currency: unitsCurrency } : undefined,
-      ),
-    [currency, items, unitsCurrency, account],
-  );
-
-  // Display rows carry only shaped fields; index the raw items by the same
-  // key so a tapped row can hand its full entry to the detail screen.
-  const itemsByKey = useMemo(() => {
-    const map = new Map<string, AccountJournalItem>();
-    const keys = accountJournalItemKeys(items);
-    items.forEach((item, index) => map.set(keys[index], item));
-    return map;
-  }, [items]);
 
   const hasMore = hasMoreAccountJournal(
     items.length,
     total,
     lastJournalPage ?? undefined,
-  );
-  // The last day is partial while more pages remain (w21/892).
-  const sections = useMemo(
-    () => groupAccountJournalRowsToSections(rows, currency, locale, hasMore),
-    [rows, currency, locale, hasMore],
   );
   const isLoadingMore = networkStatus === NetworkStatus.fetchMore;
   const isInitialLoading =
@@ -483,12 +460,45 @@ const AccountDetailScreenImpl = ({
     ],
   );
 
-  // A foreground refresh or a write re-runs page one; the rows the reader had
-  // scrolled to come back and a stale paging failure is cleared (w21/526).
-  const forgetDepth = useLoadedDepth(
-    { listKey, count: items.length, total, networkStatus },
-    (limit) => void loadMore(true, limit),
+  // A foreground refresh, a tab's return or a write re-runs page one; the rows
+  // the reader had scrolled to stay on screen until they are read again, and
+  // a stale paging failure is cleared (w21/526, w23-routine/375). Paging
+  // counts `items`; the list renders `shownItems`.
+  const { rows: shownItems, forget: forgetDepth } = useLoadedDepth(
+    { listKey, rows: items, total, networkStatus },
+    (limit) => loadMore(true, limit),
     () => setLoadMoreFailedFor(null),
+  );
+
+  const rows = useMemo(
+    () =>
+      selectAccountJournalRows(
+        currency,
+        shownItems,
+        unitsCurrency ? { account, currency: unitsCurrency } : undefined,
+      ),
+    [currency, shownItems, unitsCurrency, account],
+  );
+
+  // Display rows carry only shaped fields; index the raw items by the same
+  // key so a tapped row can hand its full entry to the detail screen.
+  const itemsByKey = useMemo(() => {
+    const map = new Map<string, AccountJournalItem>();
+    const keys = accountJournalItemKeys(shownItems);
+    shownItems.forEach((item, index) => map.set(keys[index], item));
+    return map;
+  }, [shownItems]);
+
+  // The last day is partial while more pages remain (w21/892), counted over
+  // the rows shown.
+  const morePages = hasMoreAccountJournal(
+    shownItems.length,
+    total,
+    lastJournalPage ?? undefined,
+  );
+  const sections = useMemo(
+    () => groupAccountJournalRowsToSections(rows, currency, locale, morePages),
+    [rows, currency, locale, morePages],
   );
 
   const client = useApolloClient();
