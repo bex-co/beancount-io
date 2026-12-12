@@ -1,3 +1,4 @@
+import { breakableAccount } from "@/common/account-util";
 import { isolateAccountPath } from "@/common/bidi";
 import { formatLedgerDate } from "@/common/date-format";
 import {
@@ -322,11 +323,16 @@ export function BudgetGroupCard({
             // Remeasured on a live size change (mobile/AGENTS.md).
             key={`account-${fontScale}`}
             style={[styles.account, stacked && styles.accountStacked]}
-            numberOfLines={stacked ? 2 : 1}
-            // Stacked, the leaf is what tells two budgets apart.
-            ellipsizeMode={stacked ? "head" : "middle"}
+            // As on New Transaction and transaction detail (w23-routine/379,
+            // /380): at every size the account wraps at its colons and, out of
+            // room on the last line, loses its head, never its leaf. One
+            // middle-ellipsized line made two budgets that differ in a middle
+            // segment read the same at the default size, and two unbreakable
+            // lines split a word at AX2 (w23-routine/382).
+            numberOfLines={3}
+            ellipsizeMode="head"
           >
-            {isolateAccountPath(group.account)}
+            {isolateAccountPath(breakableAccount(group.account))}
           </Text>
           {onUpdate && !budgetHasEnded(endsOn, today) && (
             <TouchableOpacity

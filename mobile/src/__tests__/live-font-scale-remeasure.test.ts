@@ -6629,6 +6629,7 @@ describe("BudgetGroupCard live font-scale remeasurement", () => {
     "screens/budget-screen/components/budget-group-card.tsx",
     {
       "react-native": reactNative,
+      "@/common/account-util": accountUtil,
       "@/common/bidi": bidi,
       "@/common/date-format": { formatLedgerDate: (d: string) => d },
       "@/components/crossfade": { FadeInView: "FadeInView" },
@@ -6838,6 +6839,27 @@ describe("BudgetGroupCard live font-scale remeasurement", () => {
     expect(atAx2.props.key).not.toEqual(atAx1.props.key);
     expect(restored.props.key).toEqual(atLarge.props.key);
   });
+
+  // w23-routine/382: one middle-ellipsized line at the default size, and two
+  // unbreakable lines at AX2 that split "Expenses:Entertainm" / "ent:Streaming".
+  it("draws the title wrapped at its colons on up to three lines at every size", () => {
+    for (const scale of [1, 2.143]) {
+      fontScale = scale;
+      const tree = render(BudgetGroupCard, {
+        group: { ...sampleGroup, account: "Expenses:Entertainment:Streaming" },
+        ledgerId: "qa/mcp-agent-eval",
+        onUpdate: () => {},
+      });
+      const title = findAll(tree, ofType("Text")).find((node) =>
+        String(node.props.key).startsWith("account-"),
+      )!;
+      expect(title.props.numberOfLines).toBe(3);
+      expect(title.props.ellipsizeMode).toBe("head");
+      expect(textOf(title)).toBe(
+        ["Expenses:", "Entertainment:", "Streaming"].join("​"),
+      );
+    }
+  });
 });
 
 describe("Home BudgetCard live font-scale remeasurement", () => {
@@ -6857,6 +6879,20 @@ describe("Home BudgetCard live font-scale remeasurement", () => {
       unjudged: false,
       notInTotal: ["Not in total: 25.00 EUR", "Not in total: 10.00 GBP"],
     },
+    {
+      account: "Expenses:Entertainment:Streaming",
+      shortAccount: "Entertainment:Streaming",
+      currency: "USD",
+      actual: 0,
+      budget: 20,
+      actualExact: "0.00",
+      budgetExact: "20.00",
+      scale: 2,
+      progressPercent: 0,
+      favorable: true,
+      unjudged: false,
+      notInTotal: [],
+    },
   ];
 
   const { BudgetCard } = load(
@@ -6866,6 +6902,7 @@ describe("Home BudgetCard live font-scale remeasurement", () => {
       "../selectors/budget-panel-empty": {
         budgetPanelEmptyKey: () => "budgetPanelEmpty",
       },
+      "@/common/account-util": accountUtil,
       "@/common/bidi": bidi,
       "./home-skeletons": { BudgetSkeleton: "BudgetSkeleton" },
       "@/common/apollo/card-load-state": {
@@ -6993,6 +7030,35 @@ describe("Home BudgetCard live font-scale remeasurement", () => {
     // See all names no budget and opens the list at its top.
     findAll(atAx2, ofType("DashboardCard"))[0].props.onSeeAll();
     expect(pushed[1]).toEqual({ pathname: "/budget" });
+  });
+
+  // w23-routine/382: one tail-cut line at every size read
+  // "Entertainment:Streami…" at AX2. The row wraps it at its colons, as the
+  // Budget card does, and still names and opens the whole account.
+  it("draws a row's account wrapped at its colons on up to three lines", () => {
+    for (const scale of [1, 2.143]) {
+      fontScale = scale;
+      const tree = render(BudgetCard, { ledgerId: "qa/mcp-agent-eval" });
+      const row = findAll(tree, ofType("TouchableOpacity")).find(
+        (node) =>
+          node.props.testID ===
+          "budget-row-Expenses:Entertainment:Streaming-USD",
+      )!;
+      const [account] = findAll(row, ofType("Text")).filter((node) =>
+        String(node.props.key).startsWith("account-"),
+      );
+      expect(account.props.numberOfLines).toBe(3);
+      expect(account.props.ellipsizeMode).toBe("head");
+      expect(textOf(account)).toBe(["Entertainment:", "Streaming"].join("​"));
+      expect(row.props.accessibilityLabel).toBe(
+        "Expenses:Entertainment:Streaming",
+      );
+      row.props.onPress();
+    }
+    expect(pushed[0]).toEqual({
+      pathname: "/budget",
+      params: { account: "Expenses:Entertainment:Streaming", currency: "USD" },
+    });
   });
 });
 

@@ -1,4 +1,5 @@
 import { budgetPanelEmptyKey } from "../selectors/budget-panel-empty";
+import { breakableAccount } from "@/common/account-util";
 import { isolateAccountPath } from "@/common/bidi";
 import { useMemo } from "react";
 import { BudgetSkeleton } from "./home-skeletons";
@@ -185,9 +186,14 @@ export function BudgetCard({
         <Text
           key={`account-${fontScale}`}
           style={styles.account}
-          numberOfLines={1}
+          // The Budget card's rule (w23-routine/382): the account wraps at its
+          // colons onto up to three lines and loses its head, never its leaf.
+          // One tail-cut line read "Entertainment:Streami…" at AX2, and two
+          // budgets under the same parent read the same.
+          numberOfLines={3}
+          ellipsizeMode="head"
         >
-          {isolateAccountPath(row.shortAccount)}
+          {isolateAccountPath(breakableAccount(row.shortAccount))}
         </Text>
         <AmountText style={[styles.amounts, stacked && styles.amountsStacked]}>
           {`${formatSignedMoneyWithCurrency(row.actualExact ?? row.actual, row.currency, false, row.scale)} / ${formatMoneyWithCurrency(row.budgetExact ?? row.budget, row.currency, row.scale)}`}

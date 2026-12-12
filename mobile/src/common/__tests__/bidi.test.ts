@@ -180,11 +180,12 @@ describe("isolateAccountPath", () => {
       ],
       [
         ["screens", "budget-screen", "components", "budget-group-card.tsx"],
-        "{isolateAccountPath(group.account)}",
+        // Wrapped at its colons at every size (w23-routine/382).
+        "{isolateAccountPath(breakableAccount(group.account))}",
       ],
       [
         ["screens", "home-screen", "components", "budget-card.tsx"],
-        "{isolateAccountPath(row.shortAccount)}",
+        "{isolateAccountPath(breakableAccount(row.shortAccount))}",
       ],
       // w21/927: New Transaction, Add Budget, Transaction Filters and the Open
       // Account preview drew the raw path.
