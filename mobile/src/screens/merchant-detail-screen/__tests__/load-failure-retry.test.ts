@@ -112,6 +112,9 @@ function renderMerchantDetail({
         rows,
         forget: () => undefined,
       }),
+      usePageGate: () => ({
+        start: () => ({ fits: () => true, end: () => undefined }),
+      }),
     },
     "@/common/hooks/use-ledger-root-names": {
       useLedgerRootNames: () => ({ expenses: "Expenses", income: "Income" }),

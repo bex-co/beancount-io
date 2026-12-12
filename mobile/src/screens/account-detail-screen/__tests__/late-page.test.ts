@@ -3,7 +3,8 @@ import path from "path";
 
 // w21/964: a page requested for one list landed on another (the conversion
 // changed while it was in flight), merging its rows and its "last page" state
-// into the new list.
+// into the new list. w23-routine/376: so did one requested before page one was
+// read again. The gate's own cases are in common/__tests__/loaded-depth.test.ts.
 describe("account detail's load-more page", () => {
   const source = fs
     .readFileSync(
@@ -12,11 +13,13 @@ describe("account detail's load-more page", () => {
     )
     .replace(/\s+/g, "");
 
-  it("is dropped, before any merge or state, when the list is no longer the one requested", () => {
-    expect(source.includes("constrequestedFor=listKeyRef.current;")).toBe(true);
+  it("is dropped, before any merge or state, when it no longer fits the list", () => {
+    expect(source.includes("constrequest=pages.start(items.length);")).toBe(
+      true,
+    );
     const update = source.indexOf("updateQuery:(prev,{fetchMoreResult})=>{");
     const guard = source.indexOf(
-      "if(listKeyRef.current!==requestedFor)returnprev;",
+      "if(!request.fits(prev?.getLedgerAccountJournal?.items)){returnprev;}",
       update,
     );
     const merge = source.indexOf("mergeAccountJournalItems(", update);
@@ -25,14 +28,14 @@ describe("account detail's load-more page", () => {
     expect(guard < merge && guard < state).toBe(true);
   });
 
-  it("keeps the key it compares current, from the same key the failure state uses", () => {
+  it("gates pages on the same key the failure state uses", () => {
     expect(
       source.includes(
         "constlistKey=`${ledgerId}|${account}|${journalConversion}`;",
       ),
     ).toBe(true);
     expect(
-      source.includes("listKeyRef=useRef(listKey);listKeyRef.current=listKey;"),
+      source.includes("constpages=usePageGate(listKey,networkStatus);"),
     ).toBe(true);
   });
 });

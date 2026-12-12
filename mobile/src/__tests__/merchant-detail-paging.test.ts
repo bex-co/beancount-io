@@ -25,9 +25,11 @@ describe("Merchant detail's paging", () => {
   });
 
   it("stops on a page with nothing new, and starts again when the list reloads", () => {
+    // Only a page that was merged: a dropped one says nothing about the end
+    // (w23-routine/376).
     expect(
       source.includes(
-        "if(!gained&&!listMoved)stalledAtRef.current=rawEntries.length;",
+        "if(merged&&!gained&&!listMoved){stalledAtRef.current=rawEntries.length;}",
       ),
     ).toBe(true);
     // Pull to refresh clears it; a reload to another length differs from it.

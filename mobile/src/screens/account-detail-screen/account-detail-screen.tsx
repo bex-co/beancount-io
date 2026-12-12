@@ -1,8 +1,8 @@
-import { useLoadedDepth } from "@/common/loaded-depth";
+import { useLoadedDepth, usePageGate } from "@/common/loaded-depth";
 import { contentPadding } from "@/common/screen-util";
 import { isUnitsHeldAtCost } from "@/common/balance-display";
 import { useGuest } from "@/common/guest/guest-context";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   SectionList,
@@ -382,18 +382,19 @@ const AccountDetailScreenImpl = ({
   // Apollo applies a page to the query's variables when it lands, not those it
   // was asked for, so a page that returns after the list changed (another
   // conversion, account or ledger) is dropped, as on Transactions (w21/116,
-  // w21/964).
-  const listKeyRef = useRef(listKey);
-  listKeyRef.current = listKey;
+  // w21/964). So is one asked for before page one was read again, and only
+  // one page is asked for at a time (w23-routine/376).
+  const pages = usePageGate(listKey, networkStatus);
 
   const loadMore = useCallback(
     async (retry = false, limit = ACCOUNT_JOURNAL_PAGE_SIZE) => {
-      if (isLoadingMore || !hasMore || journalLoading || !ledgerId) {
+      if (!hasMore || journalLoading || !ledgerId) {
         return;
       }
       if (loadMoreFailed && !retry) return;
+      const request = pages.start(items.length);
+      if (!request) return;
       setLoadMoreFailedFor(null);
-      const requestedFor = listKeyRef.current;
       let listMoved = false;
       try {
         await fetchMore({
@@ -408,7 +409,9 @@ const AccountDetailScreenImpl = ({
             },
           },
           updateQuery: (prev, { fetchMoreResult }) => {
-            if (listKeyRef.current !== requestedFor) return prev;
+            if (!request.fits(prev?.getLedgerAccountJournal?.items)) {
+              return prev;
+            }
             if (!fetchMoreResult?.getLedgerAccountJournal) {
               return prev;
             }
@@ -443,10 +446,12 @@ const AccountDetailScreenImpl = ({
       } catch (err) {
         console.error("Error loading more account entries:", err);
         setLoadMoreFailedFor(listKey);
+      } finally {
+        request.end();
       }
     },
     [
-      isLoadingMore,
+      pages,
       hasMore,
       journalLoading,
       loadMoreFailed,

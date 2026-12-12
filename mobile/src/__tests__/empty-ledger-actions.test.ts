@@ -647,7 +647,9 @@ describe("merchant detail load-more across a list change", () => {
       "utf8",
     );
     expect(
-      source.includes("if (listKeyRef.current !== requestedFor) return prev;"),
+      source.includes(
+        "if (!page.fits(prev?.getLedgerJournal?.data)) return prev;",
+      ),
     ).toBe(true);
   });
 });

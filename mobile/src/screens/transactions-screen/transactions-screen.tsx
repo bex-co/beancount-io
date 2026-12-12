@@ -1,4 +1,4 @@
-import { useLoadedDepth } from "@/common/loaded-depth";
+import { useLoadedDepth, usePageGate } from "@/common/loaded-depth";
 import { useApolloClient } from "@apollo/client";
 import {
   LEDGER_ERROR_QUERIES,
@@ -201,10 +201,8 @@ const TransactionList = () => {
   const hasMore = loaded.length < total;
   const isLoadingMore = networkStatus === NetworkStatus.fetchMore;
 
-  // The list the query shows now, read when a page lands (w21/116).
-  const listKeyRef = useRef("");
+  // The list the query shows; a page asked for another is dropped (w21/116).
   const listKey = journalListKey(ledgerId, { filter, ...filterQuery });
-  listKeyRef.current = listKey;
 
   // The list whose next page failed to load, so a different list starts clean.
   // While set, scrolling to the end does not ask again; Retry does (w21/353).
@@ -213,11 +211,17 @@ const TransactionList = () => {
   );
   const loadMoreFailed = loadMoreFailedFor === listKey;
 
+  // One page at a time, merged only after the rows it was asked after; a
+  // re-run of page one ends the fetchMore status while a page is still on its
+  // way (w23-routine/376).
+  const pages = usePageGate(listKey, networkStatus);
+
   const loadMore = useCallback(
     async (retry = false, limit = PAGE_SIZE) => {
-      if (isLoadingMore || !hasMore || loading || !ledgerId) return;
+      if (!hasMore || loading || !ledgerId) return;
       if (loadMoreFailed && !retry) return;
-      const requestedFor = listKeyRef.current;
+      const page = pages.start(loaded.length);
+      if (!page) return;
       setLoadMoreFailedFor(null);
 
       // An entry added elsewhere shifted the pages; reload from the top, where
@@ -236,8 +240,9 @@ const TransactionList = () => {
             },
           },
           updateQuery: (prev, { fetchMoreResult }) => {
-            // Requested for a list no longer shown (w21/116).
-            if (listKeyRef.current !== requestedFor) return prev;
+            // Requested for a list no longer shown (w21/116), or after rows
+            // a re-run of page one has since replaced (w23-routine/376).
+            if (!page.fits(prev?.getLedgerJournal?.data)) return prev;
             if (!fetchMoreResult?.getLedgerJournal?.data) return prev;
             const { data, overlapped } = mergeJournalPage(
               prev.getLedgerJournal.data || [],
@@ -261,14 +266,17 @@ const TransactionList = () => {
         if (listMoved) void refetch().catch(() => undefined);
       } catch (err) {
         console.error("Error loading more transactions:", err);
-        setLoadMoreFailedFor(requestedFor);
+        setLoadMoreFailedFor(listKey);
+      } finally {
+        page.end();
       }
     },
     [
-      isLoadingMore,
+      pages,
       hasMore,
       loading,
       loadMoreFailed,
+      listKey,
       ledgerId,
       loaded.length,
       fetchMore,

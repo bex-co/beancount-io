@@ -1,4 +1,4 @@
-import { useLoadedDepth } from "@/common/loaded-depth";
+import { useLoadedDepth, usePageGate } from "@/common/loaded-depth";
 import { merchantDateRangeText } from "./selectors/merchant-date-range";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLedgerRootNames } from "@/common/hooks/use-ledger-root-names";
@@ -427,21 +427,26 @@ function MerchantDetailBody({
     [detection, overrides, ledgerId, payee, enoughHistory, stats, today],
   );
 
-  // The list the query shows now, read when a page lands (w21/116).
-  const listKeyRef = useRef("");
-  listKeyRef.current = journalListKey(ledgerId ?? "", {
+  // The list the query shows; a page asked for another is dropped (w21/116).
+  const listKey = journalListKey(ledgerId ?? "", {
     filter: journalFilter || undefined,
   });
+  // One page at a time, merged only after the rows it was asked after; a
+  // re-run of page one ends the fetchMore status while a page is still on its
+  // way (w23-routine/376).
+  const pages = usePageGate(listKey, networkStatus);
 
   const loadMore = useCallback(
     async (limit = PAGE_SIZE) => {
-      if (isLoadingMore || !hasMore || journalLoading || !ledgerId) {
+      if (!hasMore || journalLoading || !ledgerId) {
         return;
       }
-      const requestedFor = listKeyRef.current;
+      const page = pages.start(rawEntries.length);
+      if (!page) return;
       // An entry added elsewhere shifted the pages; reload from the top, where
       // it now sits (w21/035).
       let listMoved = false;
+      let merged = false;
       let gained = false;
       try {
         await fetchMore({
@@ -455,8 +460,10 @@ function MerchantDetailBody({
             },
           },
           updateQuery: (prev, { fetchMoreResult }) => {
-            // Requested for a list no longer shown (w21/116).
-            if (listKeyRef.current !== requestedFor) return prev;
+            // Requested for a list no longer shown (w21/116), or after rows
+            // a re-run of page one has since replaced (w23-routine/376).
+            if (!page.fits(prev?.getLedgerJournal?.data)) return prev;
+            merged = true;
             if (!fetchMoreResult?.getLedgerJournal?.data) {
               return prev;
             }
@@ -480,14 +487,19 @@ function MerchantDetailBody({
             };
           },
         });
-        if (!gained && !listMoved) stalledAtRef.current = rawEntries.length;
+        // A dropped page says nothing about where this list ends.
+        if (merged && !gained && !listMoved) {
+          stalledAtRef.current = rawEntries.length;
+        }
         if (listMoved) void refetchJournal().catch(() => undefined);
       } catch (err) {
         console.error("Error loading more merchant transactions:", err);
+      } finally {
+        page.end();
       }
     },
     [
-      isLoadingMore,
+      pages,
       hasMore,
       journalLoading,
       ledgerId,
@@ -504,7 +516,7 @@ function MerchantDetailBody({
   // `shownEntries`.
   const { rows: shownEntries, forget: forgetDepth } = useLoadedDepth(
     {
-      listKey: listKeyRef.current,
+      listKey,
       rows: rawEntries,
       total,
       networkStatus,

@@ -4056,6 +4056,9 @@ describe("TransactionsScreen footer and load-error live font-scale remeasurement
           rows,
           forget: () => {},
         }),
+        usePageGate: () => ({
+          start: () => ({ fits: () => true, end: () => {} }),
+        }),
       },
       "@/common/guest/guest-context": { useGuest: () => null },
       "@/common/format-util": { parseFormatDate: (d: string) => new Date(d) },
@@ -4978,6 +4981,9 @@ describe("MerchantDetailScreen empty, error, and loading-footer live font-scale 
         useLoadedDepth: ({ rows }: { rows: unknown[] }) => ({
           rows,
           forget: () => {},
+        }),
+        usePageGate: () => ({
+          start: () => ({ fits: () => true, end: () => {} }),
         }),
       },
       "@/common/hooks/use-ledger-root-names": {

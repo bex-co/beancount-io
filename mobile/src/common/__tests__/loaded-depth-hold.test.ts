@@ -5,22 +5,29 @@
  * fell below the reader's offset, iOS clamped it, and the restored rows landed
  * under it: the list jumped up about a page.
  *
- * These tests run the real `useLoadedDepth` over a real Apollo client, with
- * the app's default options and its own `refreshOnForeground` and
- * `invalidateLedgerData`, and record the rows the list renders each time.
+ * w23-routine/376: a page still on its way when page one was re-run was
+ * merged into the new list. After a pull, Transactions skipped 20 rows and
+ * listed 20 others twice; after a return to the app, a second request for
+ * the same page shared the first and both appended it.
+ *
+ * These tests run the real `useLoadedDepth` and `usePageGate` over a real
+ * Apollo client, with the app's default options and its own
+ * `refreshOnForeground` and `invalidateLedgerData`. The list pages as the
+ * screens do and records the rows it renders each time.
  *
  * Relative requires: the jest-lite runner has no `@/` alias for value imports.
  */
 import fs from "fs";
 import path from "path";
 import ts from "typescript";
+import { mergeJournalPage } from "../../screens/transactions-screen/utils/merge-journal-page";
 
 const PAGE = 20;
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 type Entry = { entry_hash: string; narration: string };
 type Journal = { getLedgerJournal: { total: number; data: Entry[] } };
-type Result = { data?: Journal; networkStatus: number };
+type Result = { data?: Journal; networkStatus: number; loading: boolean };
 type Watch = {
   subscribe: (observer: object) => unknown;
   getCurrentResult: () => Result;
@@ -75,8 +82,18 @@ type Hook = (
   restore: (limit: number) => unknown,
   onReload?: () => void,
 ) => { rows: Entry[]; forget: () => void };
+type Gate = {
+  start: (offset: number) => {
+    fits: (held: unknown[] | null | undefined) => boolean;
+    end: () => void;
+  } | null;
+};
+type Hooks = {
+  useLoadedDepth: Hook;
+  usePageGate: (listKey: string, networkStatus: number) => Gate;
+};
 
-function loadHook(): Hook {
+function loadHooks(): Hooks {
   const source = ts.transpileModule(
     fs.readFileSync(path.join(__dirname, "..", "loaded-depth.ts"), "utf8"),
     { compilerOptions: { module: ts.ModuleKind.CommonJS } },
@@ -90,7 +107,7 @@ function loadHook(): Hook {
     exports,
     (id: string) => modules[id],
   );
-  return exports.useLoadedDepth;
+  return exports as Hooks;
 }
 
 const entries = (count: number): Entry[] =>
@@ -99,8 +116,11 @@ const entries = (count: number): Entry[] =>
     narration: `item ${String(count - i).padStart(2, "0")}`,
   }));
 
-/** A server that pages `state.entries` 50 ms after each request. */
-function makeClient() {
+/**
+ * A server that pages `state.entries` 50 ms after each request, or after the
+ * answer for that offset is let go (`hold`).
+ */
+function makeClient(count: number) {
   const {
     ApolloClient,
     InMemoryCache,
@@ -109,7 +129,12 @@ function makeClient() {
     gql,
   } = require("@apollo/client");
   const { APOLLO_DEFAULT_OPTIONS } = require("../apollo/default-options");
-  const state = { entries: entries(45), offlineFrom: Infinity, requests: 0 };
+  const state = {
+    entries: entries(count),
+    offlineFrom: Infinity,
+    requests: 0,
+    held: new Map<number, Promise<void>>(),
+  };
   const link = new ApolloLink(
     (operation: { variables: { query: { offset: number; limit: number } } }) =>
       new Observable(
@@ -123,7 +148,7 @@ function makeClient() {
           const rows = state.entries.slice(offset, offset + limit);
           const total = state.entries.length;
           const offline = offset >= state.offlineFrom;
-          setTimeout(() => {
+          const answer = () => {
             if (offline) {
               observer.error(new Error("offline"));
               return;
@@ -138,7 +163,10 @@ function makeClient() {
               },
             });
             observer.complete();
-          }, 50);
+          };
+          void (state.held.get(offset) ?? Promise.resolve()).then(() =>
+            setTimeout(answer, 50),
+          );
         },
       ),
   );
@@ -164,15 +192,16 @@ function makeClient() {
 
 /**
  * Transactions as far as this matters: one journal read on screen that pages
- * with `fetchMore` and keeps its depth through `useLoadedDepth`. `renders`
- * holds the narrations the list showed on each render.
+ * with `fetchMore` as its `loadMore` does, and keeps its depth through
+ * `useLoadedDepth`. `renders` holds the narrations the list showed on each
+ * render.
  */
-async function mountList() {
+async function mountList(count = 45) {
   slots = [];
   effects = [];
   // Called as the screen would, outside React: the fake runs its slots.
-  const runHook = loadHook();
-  const { client, query, state } = makeClient();
+  const hooks = loadHooks();
+  const { client, query, state } = makeClient(count);
   const watch: Watch = client.watchQuery({
     query,
     variables: { ledgerId: "L", query: { offset: 0, limit: PAGE } },
@@ -180,46 +209,62 @@ async function mountList() {
   });
   const renders: string[][] = [];
   let forget = () => undefined as void;
-
-  const loadMore = (limit = PAGE) =>
-    watch
-      .fetchMore({
-        variables: {
-          ledgerId: "L",
-          query: {
-            offset: watch.getCurrentResult().data!.getLedgerJournal.data.length,
-            limit,
-          },
-        },
-        updateQuery: (
-          prev: Journal,
-          { fetchMoreResult }: { fetchMoreResult: Journal },
-        ) => ({
-          getLedgerJournal: {
-            ...prev.getLedgerJournal,
-            total: fetchMoreResult.getLedgerJournal.total,
-            data: [
-              ...prev.getLedgerJournal.data,
-              ...fetchMoreResult.getLedgerJournal.data,
-            ],
-          },
-        }),
-      })
-      .catch(() => undefined);
+  /** The list's `onEndReached`, as of the last render. */
+  let endReached: () => Promise<unknown> = async () => undefined;
 
   const render = () => {
     cursor = 0;
     const result = watch.getCurrentResult();
-    const shown = runHook(
+    const loaded = result.data?.getLedgerJournal.data ?? [];
+    const total = result.data?.getLedgerJournal.total ?? 0;
+    const pages = hooks.usePageGate("L", result.networkStatus);
+    // The screens' loadMore, closing over this render's values.
+    const loadMore = async (limit = PAGE) => {
+      if (loaded.length >= total || result.loading) return;
+      const page = pages.start(loaded.length);
+      if (!page) return;
+      await watch
+        .fetchMore({
+          variables: {
+            ledgerId: "L",
+            query: { offset: loaded.length, limit },
+          },
+          updateQuery: (
+            prev: Journal | null,
+            { fetchMoreResult }: { fetchMoreResult: Journal },
+          ) => {
+            if (!page.fits(prev?.getLedgerJournal?.data)) return prev;
+            const { data } = mergeJournalPage(
+              prev!.getLedgerJournal.data,
+              fetchMoreResult.getLedgerJournal.data,
+              {
+                loaded: prev!.getLedgerJournal.total,
+                page: fetchMoreResult.getLedgerJournal.total,
+              },
+            );
+            return {
+              getLedgerJournal: {
+                ...prev!.getLedgerJournal,
+                total: fetchMoreResult.getLedgerJournal.total,
+                data,
+              },
+            };
+          },
+        })
+        .catch(() => undefined)
+        .finally(page.end);
+    };
+    const shown = hooks.useLoadedDepth(
       {
         listKey: "L",
-        rows: result.data?.getLedgerJournal.data ?? [],
-        total: result.data?.getLedgerJournal.total ?? 0,
+        rows: loaded,
+        total,
         networkStatus: result.networkStatus,
       },
       (limit) => loadMore(limit),
     );
     forget = shown.forget;
+    endReached = () => loadMore();
     renders.push(shown.rows.map((row) => row.narration));
     const run = effects;
     effects = [];
@@ -239,19 +284,42 @@ async function mountList() {
   render();
   await wait(100);
   // The reader scrolls to the second page.
-  await loadMore();
+  await endReached();
   await wait(50);
   expect(renders[renders.length - 1].length).toBe(40);
   return {
     client,
     state,
     renders,
+    /** The rows the query holds. */
+    held: () =>
+      (watch.getCurrentResult().data?.getLedgerJournal.data ?? []).map(
+        (row) => row.narration,
+      ),
+    endReached: () => endReached(),
+    /** Answers for `offset` wait until the returned function is called. */
+    hold: (offset: number) => {
+      let release = () => undefined as void;
+      state.held.set(offset, new Promise<void>((done) => (release = done)));
+      return () => {
+        state.held.delete(offset);
+        release();
+      };
+    },
     pull: async () => {
       forget();
       await watch.refetch().catch(() => undefined);
       await wait(50);
     },
   };
+}
+
+/** Scrolls on, a page at a time, until the list asks for nothing more. */
+async function pageToEnd(list: Awaited<ReturnType<typeof mountList>>) {
+  for (let i = 0; i < 12; i += 1) {
+    await list.endReached();
+    await wait(80);
+  }
 }
 
 /** Every render from the reload on, and the rows the list ends with. */
@@ -318,5 +386,89 @@ describe("a refresh that re-runs page one of a 40-row list", () => {
     const list = await mountList();
     const { last } = await whileRefreshing(list, list.pull);
     expect(last.length).toBe(PAGE);
+  });
+});
+
+describe("a refresh while page three of 72 rows is still on its way", () => {
+  const { refreshOnForeground } = require("../apollo/refresh-on-foreground");
+  const { invalidateLedgerData } = require("../apollo/invalidate-ledger");
+  type List = Awaited<ReturnType<typeof mountList>>;
+  // A pull is made from the top of the list; the other refreshes find the
+  // list where the reader left it, at its end.
+  const refreshes: [string, (list: List) => Promise<unknown>, boolean][] = [
+    ["a pull", (list) => list.pull(), false],
+    [
+      "a return to the app",
+      (list) => refreshOnForeground(list.client, () => undefined),
+      true,
+    ],
+    ["a save", (list) => invalidateLedgerData(list.client, "entries"), true],
+  ];
+
+  /** Page three is asked for and held; it is let go by the returned call. */
+  async function pageThreeOnItsWay(list: List) {
+    const release = list.hold(2 * PAGE);
+    void list.endReached();
+    await wait(100);
+    expect(list.held().length).toBe(2 * PAGE);
+    return release;
+  }
+
+  for (const [name, refresh, atEnd] of refreshes) {
+    it(`lists every row once, in order, when page three lands after ${name}`, async () => {
+      const list = await mountList(72);
+      const all = list.state.entries.map((e) => e.narration);
+      const release = await pageThreeOnItsWay(list);
+      const from = list.renders.length;
+      await refresh(list);
+      await wait(300);
+      if (atEnd) {
+        // The list still sits at its end and asks for the next page again,
+        // which shares the request still on its way.
+        void list.endReached();
+        await wait(100);
+      }
+      release();
+      await wait(300);
+      await pageToEnd(list);
+      expect(list.held()).toEqual(all);
+      expect(list.renders[list.renders.length - 1]).toEqual(all);
+      if (atEnd) {
+        // The reader's rows stay on screen through the refresh (375).
+        const during = list.renders.slice(from);
+        expect(Math.min(...during.map((rows) => rows.length)) >= 40).toBe(true);
+      }
+    });
+
+    it(`lists every row once, in order, when page three lands during ${name}`, async () => {
+      const list = await mountList(72);
+      const all = list.state.entries.map((e) => e.narration);
+      const releasePageThree = await pageThreeOnItsWay(list);
+      const releasePageOne = list.hold(0);
+      const refreshed = refresh(list);
+      await wait(100);
+      releasePageThree();
+      await wait(150);
+      releasePageOne();
+      await refreshed;
+      await wait(300);
+      await pageToEnd(list);
+      expect(list.held()).toEqual(all);
+      expect(list.renders[list.renders.length - 1]).toEqual(all);
+    });
+  }
+
+  it("leaves a pull at the first page when page three lands after it", async () => {
+    const list = await mountList(72);
+    const all = list.state.entries.map((e) => e.narration);
+    const release = await pageThreeOnItsWay(list);
+    await list.pull();
+    await wait(100);
+    release();
+    await wait(300);
+    // Asked after the 40 rows the pull replaced: dropped, not appended to
+    // the first page with a gap before it.
+    expect(list.held()).toEqual(all.slice(0, PAGE));
+    expect(list.renders[list.renders.length - 1]).toEqual(all.slice(0, PAGE));
   });
 });

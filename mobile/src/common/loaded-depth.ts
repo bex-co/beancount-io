@@ -214,3 +214,94 @@ export function useLoadedDepth<Row>(
 
   return { rows: holding ? shownRef.current : rows, forget };
 }
+
+/** Page one is being read again: the rows a page would follow are replaced. */
+function readsPageOne(status: NetworkStatus | undefined): boolean {
+  return (
+    status === NetworkStatus.loading ||
+    status === NetworkStatus.setVariables ||
+    status === NetworkStatus.refetch ||
+    status === NetworkStatus.poll
+  );
+}
+
+type PageRequest = {
+  /**
+   * Read in `updateQuery` before merging, with the rows the query holds:
+   * whether the page still follows them. Not once the list changed or page
+   * one was read again since it was asked for, nor when the list no longer
+   * holds exactly the rows it was asked after. Return `prev` when it does not.
+   */
+  fits: (held: readonly unknown[] | null | undefined) => boolean;
+  /** Call once the request has settled, merged or not. */
+  end: () => void;
+};
+
+/**
+ * A load-more page belongs to the rows it was asked after (w23-routine/376).
+ * Apollo merges a page into whatever the query holds when it lands. A page
+ * still on its way when page one was read again (a pull, a return to the
+ * app, a tab's return, a save) was appended to the new first page, leaving a
+ * gap, or to the rows the restore had brought back, repeating them. That
+ * read also ends the `fetchMore` network status while the page is still on
+ * its way, so a second page for the same rows could start, share the
+ * request, and land twice.
+ */
+export type PageGate = {
+  /**
+   * A page asked for after the first `offset` rows, or null while another
+   * page of this list is still on its way.
+   */
+  start: (offset: number) => PageRequest | null;
+  /** Notes the list and its network status as each render sees them. */
+  observe: (listKey: string, networkStatus: NetworkStatus) => void;
+};
+
+export function createPageGate(listKey: string): PageGate {
+  let shown = listKey;
+  let status: NetworkStatus | undefined;
+  /** Bumped whenever the rows a page would follow are replaced. */
+  let generation = 0;
+  let pending: { generation: number } | null = null;
+  return {
+    observe(nextKey, nextStatus) {
+      if (
+        nextKey !== shown ||
+        (readsPageOne(nextStatus) && !readsPageOne(status))
+      ) {
+        generation += 1;
+      }
+      shown = nextKey;
+      status = nextStatus;
+    },
+    start(offset) {
+      // A page asked for before the last re-read no longer holds up this one.
+      if (pending?.generation === generation) return null;
+      const request = { generation };
+      pending = request;
+      return {
+        fits: (held) =>
+          request.generation === generation && (held?.length ?? 0) === offset,
+        end: () => {
+          if (pending === request) pending = null;
+        },
+      };
+    },
+  };
+}
+
+/**
+ * One load-more page at a time for the list on screen, each merged only into
+ * the rows it was asked after. Observed while rendering, before any effect
+ * runs, so a page that lands just after page one's re-read began is already
+ * told apart.
+ */
+export function usePageGate(
+  listKey: string,
+  networkStatus: NetworkStatus,
+): PageGate {
+  const gateRef = useRef<PageGate | null>(null);
+  gateRef.current ??= createPageGate(listKey);
+  gateRef.current.observe(listKey, networkStatus);
+  return gateRef.current;
+}
