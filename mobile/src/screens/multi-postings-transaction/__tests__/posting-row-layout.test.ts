@@ -10,8 +10,10 @@ import {
  * At AX2 a New Transaction posting shared its row with the amount controls and
  * its account read "Asse…cking" / "Ex…ries" (w21/029). From the shared stacking
  * threshold the account takes its own lines, head-ellipsized so the leaf
- * survives, with the amount controls under it at the trailing edge. Checked on
- * the source: the row lives in a screen the unit runner cannot render.
+ * survives, with the amount controls under it at the trailing edge. Below the
+ * threshold it keeps the same wrapped, head-ellipsized rule (w23-routine/379).
+ * Checked on the source: the row lives in a screen the unit runner cannot
+ * render.
  */
 const source = fs.readFileSync(
   path.join(__dirname, "..", "multi-postings-transaction-screen.tsx"),
@@ -22,7 +24,7 @@ const block = (name: string) => {
   return start < 0 ? "" : source.slice(start, source.indexOf("},", start));
 };
 
-describe("New Transaction posting row at large text sizes", () => {
+describe("New Transaction posting row layout", () => {
   it("stacks from the shared threshold, which AX2 crosses", () => {
     expect(
       source.includes("const stacked = prefersStackedLayout(fontScale);"),
@@ -35,10 +37,28 @@ describe("New Transaction posting row at large text sizes", () => {
     expect(source.includes("stacked && styles.postingRowStacked")).toBe(true);
   });
 
-  it("keeps the account's leaf on up to two lines", () => {
-    expect(source.includes("numberOfLines={stacked ? 2 : 1}")).toBe(true);
-    expect(source.includes('ellipsizeMode={stacked ? "head" : "middle"}')).toBe(
-      true,
+  // w23-routine/379: below the threshold the account kept one middle-ellipsized
+  // line, so at the default size the last row read "Expense...roceries" beside
+  // blank space. Stacked or not, it wraps at its colons onto up to three lines
+  // (two cut `Expenses:Entertainment:Streaming` beside the auto tag) and loses
+  // its head, never its middle.
+  it("keeps the account's leaf on up to three lines at every size", () => {
+    const keyIdx = source.indexOf("key={`posting-account-${fontScale}`}");
+    expect(keyIdx >= 0).toBe(true);
+    const textStart = source.lastIndexOf("<Text", keyIdx);
+    const textEnd = source.indexOf("</Text>", keyIdx);
+    const accountText = source.slice(textStart, textEnd);
+    expect(accountText.includes("numberOfLines={3}")).toBe(true);
+    expect(accountText.includes('ellipsizeMode="head"')).toBe(true);
+    expect(accountText.includes("stacked")).toBe(false);
+    expect(accountText.includes('"middle"')).toBe(false);
+    expect(
+      accountText.includes(
+        "isolateAccountPath(breakableAccount(posting.account))",
+      ),
+    ).toBe(true);
+    expect(accountText.includes("isolateAccountPath(posting.account)")).toBe(
+      false,
     );
     // The row's flex: 1 wrapper would collapse in the column.
     expect(

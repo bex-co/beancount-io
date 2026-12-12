@@ -423,14 +423,18 @@ const PostingRow = ({
               styles.postingAccount,
               !posting.account && styles.postingAccountPlaceholder,
             ]}
-            numberOfLines={stacked ? 2 : 1}
-            // Stacked, the leaf is what tells two accounts apart.
-            ellipsizeMode={stacked ? "head" : "middle"}
+            // At every size the account wraps at its colons and, out of room on
+            // the last line, loses its head: the leaf is what tells two
+            // accounts apart. One middle-ellipsized line cut
+            // `Expenses:Food:Groceries` to "Expense...roceries" at the default
+            // size beside blank space, and two lines beside the last row's
+            // auto tag still cut `Expenses:Entertainment:Streaming` to
+            // "Expenses:" / "...nment:Streaming" (w23-routine/379).
+            numberOfLines={3}
+            ellipsizeMode="head"
           >
             {posting.account
-              ? stacked
-                ? isolateAccountPath(breakableAccount(posting.account))
-                : isolateAccountPath(posting.account)
+              ? isolateAccountPath(breakableAccount(posting.account))
               : t("postingAccount")}
           </Text>
         </TouchableOpacity>

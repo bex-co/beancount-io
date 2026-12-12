@@ -193,7 +193,8 @@ describe("isolateAccountPath", () => {
           "multi-postings-transaction",
           "multi-postings-transaction-screen.tsx",
         ],
-        ": isolateAccountPath(posting.account)",
+        // Wrapped at its colons at every size (w23-routine/379).
+        "? isolateAccountPath(breakableAccount(posting.account))",
       ],
       [
         ["screens", "add-budget-screen", "add-budget-screen.tsx"],
