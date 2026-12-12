@@ -1,6 +1,8 @@
 import { cleanFreeText } from "@/common/clean-free-text";
+import { isDraftDirty } from "@/common/draft-dirty";
+import { useUnsavedChangesGuard } from "@/common/hooks/use-unsaved-changes-guard";
 import { matchSuggestions } from "./match-suggestions";
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import {
   View,
   StyleSheet,
@@ -168,10 +170,24 @@ export const TextInputScreen: React.FC<TextInputScreenProps> = ({
 
   const showSkeleton = !!suggestionsLoading && matches.length === 0;
 
+  // Back and swipe-back ask before they drop typed text, as on every other
+  // edit screen: only Save or a suggestion hands it to the form
+  // (w23-routine/369). Compared as it would be saved, so text typed back to
+  // where it started, or only a trailing space, leaves without asking.
+  const leavingSavedRef = useRef(false);
+  useUnsavedChangesGuard(
+    isDraftDirty(
+      { text: cleanFreeText(value) },
+      { text: cleanFreeText(initialValue) },
+    ),
+    leavingSavedRef,
+  );
+
   // Trimmed: a trailing space (iOS adds one after a completion) would save a
   // payee that looks identical on screen and is a different string in the file.
   const commit = (selected: string) => {
     onSave?.(cleanFreeText(selected));
+    leavingSavedRef.current = true;
     router.back();
   };
 

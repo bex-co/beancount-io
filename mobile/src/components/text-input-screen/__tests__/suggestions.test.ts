@@ -35,6 +35,7 @@ function load() {
       __esModule: true,
       default: react,
       useMemo: (fn: () => unknown) => fn(),
+      useRef: (current: unknown) => ({ current }),
       useState: () => [typed, () => {}],
     },
     "react-native": {
@@ -75,6 +76,10 @@ function load() {
     },
     "./match-suggestions": require("../match-suggestions"),
     "@/common/clean-free-text": require("../../../common/clean-free-text"),
+    "@/common/draft-dirty": require("../../../common/draft-dirty"),
+    "@/common/hooks/use-unsaved-changes-guard": {
+      useUnsavedChangesGuard: () => {},
+    },
   };
   vm.runInNewContext(source, {
     exports,
