@@ -34,7 +34,8 @@ import {
   isLastCommitPage,
   shownCommitPages,
 } from "./commit-pages";
-import { useReactiveVar } from "@apollo/client";
+import { NetworkStatus, useReactiveVar } from "@apollo/client";
+import { usePageGate } from "@/common/loaded-depth";
 import { ledgerVar } from "@/common/vars";
 import { useListCommitsQuery } from "@/generated-graphql/graphql";
 import { LoadingTile } from "@/components/loading-tile";
@@ -324,12 +325,15 @@ function NotificationsScreenImpl(): JSX.Element {
     data: commitsData,
     loading: commitsLoading,
     error: commitsError,
+    networkStatus: commitsStatus,
     refetch: refetchCommits,
     fetchMore: fetchMoreCommits,
   } = useListCommitsQuery({
     variables: { ledgerId, branch: "main", page: 1, limit: COMMITS_PAGE_SIZE },
     skip: !ledgerId,
     fetchPolicy: "cache-and-network",
+    // The page gate below must see page one's re-reads as they start.
+    notifyOnNetworkStatusChange: true,
   });
 
   // "Show older" pages back through the history (w21/313): the next page, until
@@ -342,20 +346,29 @@ function NotificationsScreenImpl(): JSX.Element {
   const headSha = commitsData?.listCommits[0]?.sha;
   const [historyEnd, setHistoryEnd] = useState<HistoryEnd | null>(null);
   const noOlder = historyEnded(shownRows, endRowsFor(historyEnd, headSha));
-  const [loadingOlder, setLoadingOlder] = useState(false);
+  // One older page at a time, merged only after the rows it was asked after:
+  // a pull, a return to the app or a save re-reads page one while a page is
+  // still on its way, and that page appended to the new first page left a gap
+  // of 30 commits (w23-routine/377). The re-read also ends the fetchMore
+  // status, so the button is live again for the rows now shown.
+  const pages = usePageGate(ledgerId, commitsStatus);
+  const loadingOlder = commitsStatus === NetworkStatus.fetchMore;
   useEffect(() => {
     setHistoryEnd(null);
   }, [ledgerId]);
   const showOlder = async () => {
-    if (loadingOlder) return;
-    setLoadingOlder(true);
+    const request = pages.start(shownRows);
+    if (!request) return;
     const page = shownPages + 1;
     let mergedRows = 0;
+    let merged = false;
     let moved = false;
     try {
       const result = await fetchMoreCommits({
         variables: { page },
         updateQuery: (previous, { fetchMoreResult }) => {
+          if (!request.fits(previous?.listCommits)) return previous;
+          merged = true;
           moved = commitPageOverlaps(
             previous.listCommits,
             fetchMoreResult.listCommits,
@@ -369,6 +382,9 @@ function NotificationsScreenImpl(): JSX.Element {
           return { listCommits };
         },
       });
+      // A dropped page says nothing about where the history ends; the button
+      // stays and asks after the rows shown now.
+      if (!merged) return;
       if (moved) {
         // Commits landed since the list was read: start again from the first
         // page, where they now sit (w21/626).
@@ -378,7 +394,7 @@ function NotificationsScreenImpl(): JSX.Element {
     } catch {
       // The rows already shown stay; the button is there to try again.
     } finally {
-      setLoadingOlder(false);
+      request.end();
     }
   };
 

@@ -71,7 +71,10 @@ function loadNotificationsScreen(): () => Node {
       router: { push: () => undefined },
     },
     "@expo/vector-icons": { Ionicons: "Ionicons" },
-    "@apollo/client": { useReactiveVar: () => "owner/example" },
+    "@apollo/client": {
+      NetworkStatus: require("@apollo/client").NetworkStatus,
+      useReactiveVar: () => "owner/example",
+    },
     "@/common/theme": {
       fonts: { mono: "monospace" },
       useTheme: () => ({ colorTheme: stub }),
