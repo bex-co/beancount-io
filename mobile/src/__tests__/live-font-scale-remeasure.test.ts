@@ -5591,6 +5591,46 @@ describe("LedgerDrawer live font-scale remeasurement", () => {
     });
   });
 
+  // The owner comes last in "Current ledger · <owner>", so a one-line header
+  // cut it first: "CURRENT LEDGER ·…" at AX2, "…· OPEN_L…" in Slovak at large.
+  it("lets owner headers wrap, so the current ledger's owner is never cut (w23-routine/381)", () => {
+    const [current] = drawerLedgersModule.getDrawerSections(
+      [],
+      {
+        id: "open_ledger/abbott",
+        name: "abbott",
+        fullName: "open_ledger/abbott",
+      },
+      "",
+    );
+    const [plain] = drawerLedgersModule.getDrawerSections(
+      makeDrawerProps().data.ledgers,
+      undefined,
+      "",
+    );
+    for (const scale of [2.143, 1]) {
+      fontScale = scale;
+      const list = findAll(
+        render(LedgerDrawer, makeDrawerProps()),
+        ofType("SectionList"),
+      )[0];
+      for (const [section, label] of [
+        [current, "Current · open_ledger"],
+        [plain, "qa-owner"],
+      ] as const) {
+        const header = findAll(
+          list.props.renderSectionHeader({ section }),
+          ofType("Text"),
+        )[0];
+        expect(textOf(header)).toBe(label);
+        expect(header.props.numberOfLines).toBe(undefined);
+        expect(header.props.ellipsizeMode).toBe(undefined);
+        expect(header.props.accessibilityRole).toBe("header");
+        expect(header.props.key).toBe(`owner-header-${scale}`);
+      }
+    }
+  });
+
   it("remounts guest captions, filtered-empty, empty-creatable, and footer retry texts while keeping filter query state", () => {
     const listOf = (tree: Node) => findAll(tree, ofType("SectionList"))[0];
 

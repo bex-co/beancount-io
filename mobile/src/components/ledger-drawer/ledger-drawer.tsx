@@ -893,11 +893,12 @@ export function LedgerDrawer({
             keyExtractor={(item) => item.fullName}
             renderSectionHeader={({ section }) => (
               <View style={styles.ownerHeader}>
+                {/* No line limit: the owner comes last, so a one-line header
+                    cut it first, entirely at AX2 (w23-routine/381). */}
                 <Text
                   key={`owner-header-${fontScale}`}
                   accessibilityRole="header"
                   style={styles.ownerHeaderText}
-                  numberOfLines={1}
                 >
                   {section.current
                     ? `${t("drawerCurrentLedger")} · ${section.owner}`
