@@ -33,7 +33,9 @@ async function field(language: string) {
   }
   render(
     <LocalizationProvider localization={localization}>
-      <Form />
+      <div dir={localization.i18n.dir()}>
+        <Form />
+      </div>
     </LocalizationProvider>,
   );
   const input = screen.getByRole("spinbutton", { name: "Amount" });
@@ -81,6 +83,18 @@ describe("ExactAmountInput reads typed separators", () => {
     type("4,50");
     expect(sent.at(-1)).toBe("4.50");
     expect(input).toHaveAccessibleDescription("Recorded as 4.50");
+  });
+
+  it("isolates the signed decimal inside the Persian recorded-value hint", async () => {
+    const { input, sent, type } = await field("fa");
+    type("-۱۲٫۵۰");
+    expect(sent.at(-1)).toBe("-12.50");
+    expect(input).toHaveValue("-۱۲٫۵۰");
+    expect(input.closest('[dir="rtl"]')).not.toBeNull();
+    const hint = document.getElementById(
+      input.getAttribute("aria-describedby")!,
+    );
+    expect(hint?.textContent).toContain("\u2066-12.50\u2069");
   });
 
   it("records 1.234,56 as 1234.56 in German", async () => {

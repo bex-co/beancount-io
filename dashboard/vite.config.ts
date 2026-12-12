@@ -11,8 +11,10 @@ import tailwindcss from "@tailwindcss/vite";
 import { nitro } from "nitro/vite";
 
 const routesDir = normalizePath(resolve(__dirname, "src/routes"));
-const commonEnglishCatalog = normalizePath(
-  resolve(__dirname, "src/i18n/locales/common/en.ts"),
+const browserEnglishCatalogs = new Set(
+  ["src/i18n/locales/common/en.ts", "src/features/journal/locales/en.ts"].map(
+    (path) => normalizePath(resolve(__dirname, path)),
+  ),
 );
 const generatedLazyComponentImport =
   /^import\s*\{\s*lazyRouteComponent\s*\}\s*from\s*["']@tanstack\/react-router["'];?/m;
@@ -25,11 +27,14 @@ export default defineConfig({
     tailwindcss(),
     tanstackStart(),
     {
-      name: "dashboard:strip-common-english-descriptions",
+      name: "dashboard:strip-english-catalog-descriptions",
       apply: "build",
       enforce: "pre",
       transform(code, id) {
-        if (this.environment.name !== "client" || id !== commonEnglishCatalog) {
+        if (
+          this.environment.name !== "client" ||
+          !browserEnglishCatalogs.has(id)
+        ) {
           return;
         }
         // The browser reads each message. Descriptions guide translators.

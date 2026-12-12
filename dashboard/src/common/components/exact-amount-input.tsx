@@ -211,14 +211,21 @@ export function ExactAmountInput({
       : parsed.kind === "decimal" && !settled
         ? parsed.decimal
         : null;
+  // LRI and PDI keep the canonical value together in the RTL sentence.
+  const recordedValue =
+    notation === null || notation === text.trim()
+      ? null
+      : i18n.dir() === "rtl"
+        ? `\u2066${notation}\u2069`
+        : notation;
   const hint =
     parsed.kind === "ambiguous"
       ? t("common.amountAmbiguous", {
           text:
             annotation?.kind === "ambiguous" ? annotation.token : text.trim(),
         })
-      : notation !== null && notation !== text.trim()
-        ? t("common.amountRecordedAs", { value: notation })
+      : recordedValue !== null
+        ? t("common.amountRecordedAs", { value: recordedValue })
         : null;
   const describedBy =
     [props["aria-describedby"], hint ? hintId : null]

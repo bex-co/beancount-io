@@ -292,7 +292,12 @@ describe("New Entry → Transaction with an ambiguous amount", () => {
     await i18n.changeLanguage(language);
     transaction(text);
     expect(question()).toBeNull();
-    expect(screen.getByText(`Recorded as ${recorded}`)).toBeInTheDocument();
+    const [amount] = amounts();
+    const expected = language === "fa" ? `\u2066${recorded}\u2069` : recorded;
+    const hint = document.getElementById(
+      amount.getAttribute("aria-describedby")!,
+    );
+    expect(hint?.textContent).toBe(`Recorded as ${expected}`);
     await userEvent.setup().click(createTransaction());
     await waitFor(() => expect(mutate).toHaveBeenCalledTimes(1));
     expect(
