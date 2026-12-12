@@ -21,6 +21,13 @@ type Profile = {
 let session: { serverUrl?: string } | null;
 let profileResult: { data?: { userProfile: Profile | null }; loading: boolean };
 let avatarResult: { data?: { userProfile: { avatarUrl: string } } };
+// What each refetch read, and how it answers.
+let refetched: string[];
+let refetchFails: string[];
+const refetchOf = (name: string) => async () => {
+  refetched.push(name);
+  if (refetchFails.includes(name)) throw new Error("Network request failed");
+};
 let profileOptions: QueryOptions;
 let avatarOptions: QueryOptions;
 let currencyResult: {
@@ -46,11 +53,18 @@ function loadModule(): Record<string, any> {
         return {
           useCurrentUserQuery: (options: QueryOptions) => {
             profileOptions = options;
-            return { ...profileResult, error: undefined, refetch() {} };
+            return {
+              ...profileResult,
+              error: undefined,
+              refetch: refetchOf("CurrentUser"),
+            };
           },
           useCurrentUserAvatarQuery: (options: QueryOptions) => {
             avatarOptions = options;
-            return options.skip ? {} : avatarResult;
+            return {
+              ...(options.skip ? {} : avatarResult),
+              refetch: refetchOf("CurrentUserAvatar"),
+            };
           },
           useCurrentUserDefaultCurrencyQuery: (options: QueryOptions) => {
             currencyOptions = options;
@@ -80,6 +94,8 @@ describe("useCurrentUser", () => {
     avatarResult = {
       data: { userProfile: { avatarUrl: "https://example.test/ada.png" } },
     };
+    refetched = [];
+    refetchFails = [];
   });
 
   it("joins the profile and the separately fetched avatar", () => {
@@ -175,6 +191,75 @@ describe("useCurrentUser", () => {
     });
     useCurrentUser();
     expect(avatarOptions.skip).toBe(true);
+  });
+});
+
+// w23-routine/364: Settings' and Profile's Try again call this refetch. The
+// photo is its own read, and one that failed with the profile stayed failed,
+// the account shown with initials, until a screen remounted.
+describe("useCurrentUser().refetch", () => {
+  beforeEach(() => {
+    session = { serverUrl: "https://beancount.io/" };
+    profileResult = { data: { userProfile: ada }, loading: false };
+    avatarResult = {};
+    refetched = [];
+    refetchFails = [];
+  });
+
+  it("reads the photo again when it failed with the profile", async () => {
+    profileResult = { loading: false };
+    await loadHook()().refetch();
+    expect(refetched).toEqual(["CurrentUser", "CurrentUserAvatar"]);
+  });
+
+  it("leaves a photo it already has alone", async () => {
+    avatarResult = {
+      data: { userProfile: { avatarUrl: "https://example.test/ada.png" } },
+    };
+    await loadHook()().refetch();
+    expect(refetched).toEqual(["CurrentUser"]);
+  });
+
+  it("does not ask a server that rejected avatarUrl again", async () => {
+    const useCurrentUser = loadHook();
+    useCurrentUser();
+    avatarOptions.onError!({
+      graphQLErrors: [{ message: 'Cannot query field "avatarUrl"' }],
+    });
+    await useCurrentUser().refetch();
+    expect(refetched).toEqual(["CurrentUser"]);
+  });
+
+  it("does not ask again when the rejection lands after the render", async () => {
+    // The refetch was handed out before the server's answer, which still counts.
+    const useCurrentUser = loadHook();
+    const { refetch } = useCurrentUser();
+    avatarOptions.onError!({
+      graphQLErrors: [{ message: 'Cannot query field "avatarUrl"' }],
+    });
+    await refetch();
+    expect(refetched).toEqual(["CurrentUser"]);
+  });
+
+  it("settles when the photo fails again, and rejects only for the profile", async () => {
+    refetchFails = ["CurrentUserAvatar"];
+    const useCurrentUser = loadHook();
+    let rejection: unknown = null;
+    await useCurrentUser()
+      .refetch()
+      .catch((error: unknown) => {
+        rejection = error;
+      });
+    expect(rejection).toBe(null);
+    expect(refetched).toEqual(["CurrentUser", "CurrentUserAvatar"]);
+
+    refetchFails = ["CurrentUser", "CurrentUserAvatar"];
+    await useCurrentUser()
+      .refetch()
+      .catch((error: unknown) => {
+        rejection = error;
+      });
+    expect(rejection === null).toBe(false);
   });
 });
 

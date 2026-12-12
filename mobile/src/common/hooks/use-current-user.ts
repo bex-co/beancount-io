@@ -25,7 +25,7 @@ export function useCurrentUser() {
   });
   // Best effort: on a server without `avatarUrl` this fails on its own and
   // the avatar falls back to initials.
-  const { data: avatarData } = useCurrentUserAvatarQuery({
+  const avatar = useCurrentUserAvatarQuery({
     skip: !session || serversWithoutAvatars.has(server),
     onError: (avatarError) => {
       // Only a schema that rejects the field means "unsupported": a network
@@ -38,14 +38,25 @@ export function useCurrentUser() {
   });
   const profile = data?.userProfile ?? null;
   const user = profile
-    ? { ...profile, avatarUrl: avatarData?.userProfile?.avatarUrl ?? null }
+    ? { ...profile, avatarUrl: avatar.data?.userProfile?.avatarUrl ?? null }
     : null;
   return {
     user,
     displayName: profile ? userDisplayName(profile) : "",
     loading: loading && !profile,
     error,
-    refetch,
+    // Settings' and Profile's Try again. The photo is its own read: one that
+    // failed with the profile stayed failed, the account shown with initials,
+    // until a screen remounted (w23-routine/364). So it is read again while it
+    // has nothing, on a server that has not rejected the field. Settles once
+    // both have, so the tile stays busy until then; only the profile rejects.
+    refetch: () =>
+      Promise.all([
+        refetch(),
+        session && !avatar.data && !serversWithoutAvatars.has(server)
+          ? avatar.refetch().catch(() => undefined)
+          : undefined,
+      ]),
   };
 }
 

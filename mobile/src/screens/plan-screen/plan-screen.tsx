@@ -1,3 +1,4 @@
+import { useState } from "react";
 import {
   Platform,
   ScrollView,
@@ -156,6 +157,23 @@ export function PlanScreen() {
   // failure, leaves the sheet without the size row; the sheet waits for it so
   // the row does not appear under a sheet already shown.
   const sizeLimits = usePlanSizeLimitsQuery({ fetchPolicy: "no-cache" });
+  // A refetch reports no loading, so the sheet waits on this instead while
+  // Try again reads the sizes.
+  const [sizesRetrying, setSizesRetrying] = useState(false);
+  // Try again reads the sizes too while it has none: they failed with the
+  // plan, and left failed the sheet dropped its "Ledger size" row until the
+  // screen was opened again (w23-routine/364). A refusal is not asked again.
+  // Settles once every read has, so the tile stays busy until then.
+  const retryPlan = () => {
+    if (sizeLimits.data || isUnsupportedDocumentError(sizeLimits.error)) {
+      return refetch();
+    }
+    setSizesRetrying(true);
+    return Promise.all([
+      refetch(),
+      sizeLimits.refetch().finally(() => setSizesRetrying(false)),
+    ]);
+  };
   // A store plan's payment problem (D15.7) and whether the account pays twice,
   // which needs a store plan (D5), in one billing read. Their own document, so
   // a server without those fields answers only it with a refusal, and the
@@ -195,7 +213,7 @@ export function PlanScreen() {
     <SafeAreaView edges={["bottom"]} style={styles.container}>
       <ScrollView>
         {(state === "loading" || settling) && <PlanSkeleton />}
-        {state === "failed" && <CardLoadFailure onRetry={refetch} />}
+        {state === "failed" && <CardLoadFailure onRetry={retryPlan} />}
         {twice && <PaysTwiceBanner banner={twice} />}
         {data && !settling && (
           <PlanDetails
@@ -210,7 +228,7 @@ export function PlanScreen() {
         {problem && !settling && (
           <BillingProblem problem={problem} platform={platform} />
         )}
-        {sheetData && !settling && !sizeLimits.loading && (
+        {sheetData && !settling && !sizeLimits.loading && !sizesRetrying && (
           <View style={styles.sheet}>
             <PlanSheet
               data={{
