@@ -29,6 +29,10 @@ import { useAccountCloseDates } from "@/common/hooks/use-account-close-dates";
 import { closedBefore } from "@/common/account-close-dates";
 import { useToday } from "@/common/hooks/use-today";
 import { useBudgetGroups } from "@/screens/budget-screen/hooks/use-budget-groups";
+import {
+  budgetRoute,
+  type BudgetFocus,
+} from "@/screens/budget-screen/budget-focus";
 import { useBudgetPanel } from "@/screens/home-screen/hooks/use-budget-panel";
 import {
   budgetPanelRowAccessibilityValue,
@@ -146,13 +150,16 @@ export function BudgetCard({
       error: groupsError,
     }) === "failed";
 
-  const openBudget = () => {
+  // A row opens Budget at its own card; the two lists are in different orders,
+  // so the top of Budget was rarely the budget tapped (w23-routine/373).
+  const openBudget = (focus?: BudgetFocus) => {
     if (guest) {
       guest.requestSignIn();
       return;
     }
-    router.push({ pathname: "/budget" });
+    router.push(budgetRoute(focus));
   };
+  const openAllBudgets = () => openBudget();
 
   // `useBudgetPanel` settles to no rows for a ledger with no budgets, so an
   // empty `rows` with nothing in flight is the genuine empty state.
@@ -163,7 +170,7 @@ export function BudgetCard({
       key={`${row.account}::${row.currency}`}
       testID={`budget-row-${row.account}-${row.currency}`}
       style={[styles.row, index === rows.length - 1 && styles.rowLast]}
-      onPress={openBudget}
+      onPress={() => openBudget(row)}
       accessibilityRole="button"
       accessibilityLabel={row.account}
       accessibilityHint={guest ? t("guestSignInHint") : undefined}
@@ -215,7 +222,7 @@ export function BudgetCard({
         <FadeInView>
           <TouchableOpacity
             style={styles.emptyRow}
-            onPress={openBudget}
+            onPress={openAllBudgets}
             accessibilityRole="button"
             accessibilityHint={guest ? t("guestSignInHint") : undefined}
           >
@@ -234,7 +241,7 @@ export function BudgetCard({
     // unlabelled (w21/293).
     <DashboardCard
       title={t("budget")}
-      onSeeAll={guest ? undefined : openBudget}
+      onSeeAll={guest ? undefined : openAllBudgets}
     >
       {renderBody()}
     </DashboardCard>

@@ -33,6 +33,12 @@ import { rangePillText } from "@/common/series-util";
 import { LedgerGuard, useLedgerGuard } from "@/components/ledger-guard";
 import { ThemedRefreshControl } from "@/components/dashboard-scroll-view";
 import { useBudgetGroups } from "@/screens/budget-screen/hooks/use-budget-groups";
+import { useScrollToBudget } from "@/screens/budget-screen/hooks/use-scroll-to-budget";
+import {
+  budgetFocusFromParams,
+  budgetFocusIndex,
+} from "@/screens/budget-screen/budget-focus";
+import { useRouteParams } from "@/common/hooks/use-route-params";
 import { BudgetGroupCard } from "@/screens/budget-screen/components/budget-group-card";
 import {
   BUDGET_TIME_SPANS,
@@ -116,7 +122,26 @@ function BudgetScreenImpl(): JSX.Element {
   const [refreshing, setRefreshing] = useState(false);
   const time = timeSpanToFilter(span);
 
-  const { groups, loading, error, refetch } = useBudgetGroups(ledgerId);
+  const { groups, loaded, loading, error, refetch } = useBudgetGroups(ledgerId);
+
+  // A Home row opens the screen at its own budget's card (w23-routine/373).
+  const { account: focusAccount, currency: focusCurrency } = useRouteParams<{
+    account?: string;
+    currency?: string;
+  }>();
+  const focusIndex = useMemo(
+    () =>
+      budgetFocusIndex(
+        groups,
+        budgetFocusFromParams({
+          account: focusAccount,
+          currency: focusCurrency,
+        }),
+      ),
+    [groups, focusAccount, focusCurrency],
+  );
+  const { listRef, onScrollToIndexFailed, onScrollBeginDrag } =
+    useScrollToBudget<BudgetGroup>(focusIndex, loaded && !loading);
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -234,6 +259,7 @@ function BudgetScreenImpl(): JSX.Element {
       ) : (
         <FadeInView fill>
           <FlatList
+            ref={listRef}
             data={groups}
             keyExtractor={(group) => `${group.account}::${group.currency}`}
             contentContainerStyle={styles.list}
@@ -250,6 +276,8 @@ function BudgetScreenImpl(): JSX.Element {
             // costs nothing until it scrolls into view.
             initialNumToRender={3}
             windowSize={5}
+            onScrollToIndexFailed={onScrollToIndexFailed}
+            onScrollBeginDrag={onScrollBeginDrag}
             renderItem={renderItem}
             ListEmptyComponent={
               error ? (

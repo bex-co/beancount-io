@@ -37,7 +37,9 @@ describe("guest copy", () => {
       card.split('accessibilityHint={guest?t("guestSignInHint"):undefined}')
         .length - 1,
     ).toBe(2);
-    expect(card.includes("onSeeAll={guest?undefined:openBudget}")).toBe(true);
+    expect(card.includes("onSeeAll={guest?undefined:openAllBudgets}")).toBe(
+      true,
+    );
     expect(en.budgetPanelEmptyGuest).toBe("Sign in to set spending targets");
     expect(en.guestSignInHint).toBe("Opens sign in");
   });

@@ -15,6 +15,7 @@ import * as drawerLedgersModule from "../components/ledger-drawer/drawer-ledgers
 import * as flattenRowsModule from "../components/account-table/flatten-rows";
 import * as accountUtil from "../common/account-util";
 import * as ledgerFileBrowserUtils from "../screens/ledger-file-browser-screen/utils";
+import * as budgetFocus from "../screens/budget-screen/budget-focus";
 
 // iOS keeps a Text's native measurement when the text size changes while the
 // app is open, unless that Text remounts. These tests execute the real owners
@@ -6855,6 +6856,7 @@ describe("Home BudgetCard live font-scale remeasurement", () => {
           refetch: () => {},
         }),
       },
+      "@/screens/budget-screen/budget-focus": budgetFocus,
       "@/screens/home-screen/hooks/use-budget-panel": {
         useBudgetPanel: () => ({
           rows: sampleRows,
@@ -6920,10 +6922,17 @@ describe("Home BudgetCard live font-scale remeasurement", () => {
     for (const tree of [atLarge, atXxxl, atAx1, atAx2, restored]) {
       expect(rowOf(tree).props.key).toBe("Expenses:Food::USD");
     }
+    // The row opens Budget at its own card (w23-routine/373).
     rowOf(atAx2).props.onPress();
-    expect(pushed.map((arg) => (arg as { pathname: string }).pathname)).toEqual(
-      ["/budget"],
-    );
+    expect(pushed).toEqual([
+      {
+        pathname: "/budget",
+        params: { account: "Expenses:Food", currency: "USD" },
+      },
+    ]);
+    // See all names no budget and opens the list at its top.
+    findAll(atAx2, ofType("DashboardCard"))[0].props.onSeeAll();
+    expect(pushed[1]).toEqual({ pathname: "/budget" });
   });
 });
 
