@@ -8,6 +8,7 @@ import {
   OTHER_ACCOUNT,
 } from "../select-breakdown-rows";
 import { en } from "../../../../translations/en";
+import type { WholePercent } from "../../../../common/number-utils";
 
 function node(name: string, value: number): AccountNode {
   return { account: `Expenses:${name}`, name, value, children: [] };
@@ -106,11 +107,18 @@ describe("breakdownRowAccessibilityValue", () => {
   });
 
   it("rounds the share exactly as the visible % label does", () => {
-    expect(breakdownRowAccessibilityValue("$1.00", 0.4, t)).toBe(
-      "$1.00, 0% of spending",
-    );
     expect(breakdownRowAccessibilityValue("$1.00", 99.5, t)).toBe(
       "$1.00, 100% of spending",
+    );
+  });
+
+  // w23-routine/370: $15.49 of $4,101.49 spoke "0% of spending".
+  it("says a share under 1% as less than 1%, not 0%", () => {
+    expect(breakdownRowAccessibilityValue("$15.49", "<1", t)).toBe(
+      "$15.49, <1% of spending",
+    );
+    expect(breakdownRowAccessibilityValue("$2.00", "<1", t, "earnings")).toBe(
+      "$2.00, <1% of earnings",
     );
   });
 
@@ -209,8 +217,11 @@ describe("the empty breakdown", () => {
 describe("roundedShares", () => {
   const rows = (...values: number[]) =>
     values.map((value, i) => ({ account: `Expenses:C${i}`, value }));
-  const total = (shares: Map<string, number>) =>
-    Array.from(shares.values()).reduce((sum, n) => sum + n, 0);
+  const total = (shares: Map<string, WholePercent>) =>
+    Array.from(shares.values()).reduce<number>(
+      (sum, n) => sum + (n === "<1" ? 0 : n),
+      0,
+    );
 
   it("adds up to exactly 100", () => {
     expect(total(roundedShares(rows(100, 100, 100)))).toBe(100);
@@ -236,6 +247,23 @@ describe("roundedShares", () => {
     expect(shares.has("Expenses:C2")).toBe(false);
     expect(roundedShares(rows(-250)).size).toBe(0);
     expect(roundedShares([]).size).toBe(0);
+  });
+
+  // w23-routine/370: the QA ledger's Reports → ALL printed and spoke "0%"
+  // beside $15.49 of streaming.
+  it("reads a positive share under 1% as <1, never 0", () => {
+    const shares = roundedShares(rows(3600, 366, 120, 15.49));
+    expect(Array.from(shares.values())).toEqual([88, 9, 3, "<1"]);
+    // Nothing spent is still 0.
+    expect(roundedShares(rows(300, 0)).get("Expenses:C1")).toBe(0);
+  });
+
+  it("gives 100 only to the whole section", () => {
+    expect(Array.from(roundedShares(rows(99.6, 0.4)).values())).toEqual([
+      99,
+      "<1",
+    ]);
+    expect(roundedShares(rows(250, 0, -30)).get("Expenses:C0")).toBe(100);
   });
 
   it("is what the card prints and speaks", () => {

@@ -23,6 +23,7 @@ import {
   formatMoneyWithCurrency,
   formatPercentWhole,
   formatSignedMoneyWithCurrency,
+  wholeProgressPercent,
 } from "@/common/number-utils";
 import { AmountText, DashboardCard, StaleDataBanner } from "@/components";
 import { LoadingTile } from "@/components/loading-tile";
@@ -430,8 +431,10 @@ export function BudgetGroupCard({
             <BudgetMeter percent={stats.progressPercent} favorable={tone} />
           </View>
           {stats.budget > 0 && (
+            // Never "100%" beside "Above target", nor "0%" beside a spend
+            // (w23-routine/370): what Home's row speaks.
             <Text key={`percent-${fontScale}`} style={styles.percent}>
-              {formatPercentWhole(stats.progressPercent)}
+              {formatPercentWhole(wholeProgressPercent(stats.progressPercent))}
             </Text>
           )}
         </View>

@@ -1,4 +1,5 @@
 import { AccountNode } from "@/components/account-list/select-account-list";
+import type { WholePercent } from "@/common/number-utils";
 
 /** Synthetic account id for the folded "Other" bucket. */
 export const OTHER_ACCOUNT = "__other__";
@@ -63,11 +64,16 @@ export function shareBase(rows: readonly { value: number }[]): number {
  * the largest fractional parts, so the printed shares add up to exactly 100
  * (three equal categories read 34 + 33 + 33, not 33 three times) (w21/373).
  * Negative rows have no entry. Empty when nothing is positive.
+ *
+ * A share reads "0%" only for nothing spent and "100%" only for the whole: a
+ * positive row that comes out 0 is "<1", which $15.49 of $4,101.49 printed and
+ * spoke as "0%", and the row beside it then reads 99, not 100
+ * (w23-routine/370).
  */
 export function roundedShares(
   rows: readonly { account: string; value: number }[],
-): Map<string, number> {
-  const shares = new Map<string, number>();
+): Map<string, WholePercent> {
+  const shares = new Map<string, WholePercent>();
   const base = shareBase(rows);
   if (base <= 0) return shares;
   const counted = rows.filter((row) => row.value >= 0);
@@ -82,7 +88,16 @@ export function roundedShares(
     whole[index] += 1;
     owed -= 1;
   }
-  counted.forEach((row, index) => shares.set(row.account, whole[index]));
+  counted.forEach((row, index) =>
+    shares.set(
+      row.account,
+      row.value > 0 && whole[index] === 0
+        ? "<1"
+        : whole[index] === 100 && exact[index] < 100
+          ? 99
+          : whole[index],
+    ),
+  );
   return shares;
 }
 
@@ -116,7 +131,7 @@ export function breakdownShare(value: number, total: number): number | null {
  */
 export function breakdownRowAccessibilityValue(
   amountText: string,
-  percent: number | null,
+  percent: WholePercent | null,
   t: (key: string, params?: Record<string, unknown>) => string,
   shareOf: "spending" | "earnings" = "spending",
 ): string {
@@ -128,8 +143,8 @@ export function breakdownRowAccessibilityValue(
     {
       amount: amountText,
       // Rounded to match the visible % label exactly — two different numbers
-      // for one bar is worse than none.
-      percent: Math.round(percent),
+      // for one bar is worse than none. "<1" is said as "less than 1".
+      percent: percent === "<1" ? percent : Math.round(percent),
     },
   );
 }

@@ -279,12 +279,13 @@ export function selectBudgetCardStats(
   const varianceExact =
     actualExact === null ? null : exactVariance(actualExact, budgetExact);
   const variance = varianceExact === null ? null : Number(varianceExact);
+  const scale = statusScale(group.budgetHistory, group.currency);
   const judged =
     varianceExact === null || latest === null
       ? null
       : periodStatus(
           varianceExact,
-          statusScale(group.budgetHistory, group.currency),
+          scale,
           today !== undefined &&
             budgetPeriodInProgress(latest.date, today, endsOn),
         );
@@ -292,7 +293,9 @@ export function selectBudgetCardStats(
   const favorable =
     status === null ? true : isFavorableVariance(status, direction);
   // A budget of nothing is full the moment anything is spent against it, as
-  // Home draws it (w21/076); the card hid its meter instead (w21/763).
+  // Home draws it (w21/076); the card hid its meter instead (w21/763). One on
+  // target at the precision it is judged at is exactly full: $10.004 of $10.00
+  // reads "Variance +$0.00" and must not read "101%" (w23-routine/370).
   const progressPercent =
     actual === null
       ? null
@@ -300,7 +303,10 @@ export function selectBudgetCardStats(
         ? actual > 0
           ? 100
           : 0
-        : Math.max(0, (actual / budget) * 100);
+        : varianceExact !== null &&
+            varianceStatus(varianceExact, scale) === "on"
+          ? 100
+          : Math.max(0, (actual / budget) * 100);
 
   return {
     budget,

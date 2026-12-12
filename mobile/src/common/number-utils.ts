@@ -293,11 +293,36 @@ export const groupThousands = (value: number, digits = 2): string =>
   localizeAmount(groupEnglish(value, digits));
 
 /**
- * A whole percentage as the app language writes it: "100%" in English,
- * "۱۰۰٪" in Persian, digits and sign alike (w22/042).
+ * A whole percent as printed and spoken, or "<1" for one above zero that
+ * would otherwise read "0%" (w23-routine/370).
  */
-export const formatPercentWhole = (value: number): string =>
-  `${groupThousands(value, 0)}${percentSign()}`;
+export type WholePercent = number | "<1";
+
+/**
+ * A whole percentage as the app language writes it: "100%" in English,
+ * "۱۰۰٪" in Persian, digits and sign alike (w22/042). "<1" writes "<1%"
+ * ("<۱٪").
+ */
+export const formatPercentWhole = (value: WholePercent): string =>
+  value === "<1"
+    ? `<${groupThousands(1, 0)}${percentSign()}`
+    : `${groupThousands(value, 0)}${percentSign()}`;
+
+/**
+ * Progress against a target as the whole percent shown and spoken beside it:
+ * the nearest, as the dashboard rounds it, except at the two ends. Nearest put
+ * "100%" beside "Above target" for $502 of $500 and beside $497.60 under it,
+ * and "0%" beside $10 spent of $2,500 (w21/597, w23-routine/370). So 100 is
+ * only the target itself (float noise aside), and a percent that rounds to it
+ * reads 99 under the target and 101 over it; 0 is only nothing spent, and a
+ * percent above 0 that rounds to 0 is "<1", said "less than 1 percent".
+ */
+export function wholeProgressPercent(percent: number): WholePercent {
+  if (Math.abs(percent - 100) < 1e-9) return 100;
+  const whole = Math.round(percent);
+  if (whole === 100) return percent < 100 ? 99 : 101;
+  return whole === 0 && percent > 0 ? "<1" : whole;
+}
 
 // Sign prefix + grouped absolute amount, shared by the money and units
 // formatters. The sign is always a prefix; only what labels the amount differs.

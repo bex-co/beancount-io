@@ -8,6 +8,7 @@ import { formatLedgerDate } from "../../../common/date-format";
 import {
   formatMoneyWithCurrency,
   formatSignedMoneyWithCurrency,
+  wholeProgressPercent,
 } from "../../../common/number-utils";
 import {
   groupDirection,
@@ -220,18 +221,6 @@ export function settleBudgetPanel(
  * Pure and string-only: the same `formatMoneyWithCurrency` the row renders, so
  * the spoken amounts cannot drift from the visible ones.
  */
-/**
- * The percent a budget row speaks. Rounding to nearest said "100% used" for
- * $497.60 of $500 (under target) and for $502.00 (over it), and "0%" for $2:
- * under 100 it rounds down, over 100 it rounds up, and a small non-zero spend
- * is "<1", which a screen reader says as "less than 1 percent" (w21/597).
- */
-export function spokenPercent(percent: number): number | string {
-  if (percent > 0 && percent < 1) return "<1";
-  if (Math.abs(percent - 100) < 1e-9) return 100;
-  return percent < 100 ? Math.floor(percent) : Math.ceil(percent);
-}
-
 export function budgetPanelRowAccessibilityValue(
   row: BudgetPanelRow,
   t: (key: string, options?: Record<string, string | number>) => string,
@@ -290,8 +279,9 @@ export function budgetPanelRowAccessibilityValue(
       row.scale,
     ),
     // Whole percent: a spoken "73.4166 percent" is noise, and the meter it
-    // describes is a bar, not a readout.
-    percent: spokenPercent(row.progressPercent),
+    // describes is a bar, not a readout. The Budget card prints the same one;
+    // "<1" is said as "less than 1 percent".
+    percent: wholeProgressPercent(row.progressPercent),
     status,
   });
 }

@@ -12,6 +12,7 @@ import {
   formatSignedMoneyWithCurrency,
   formatUnits,
   groupThousands,
+  wholeProgressPercent,
 } from "../number-utils";
 
 // w21/882: a chart's ticks followed the app language while the amounts beside
@@ -103,6 +104,24 @@ describe("percentages in the app language", () => {
     setNumberLocale("fa");
     expect(formatPercentWhole(100)).toBe("۱۰۰٪");
     expect(formatPercentWhole(0)).toBe("۰٪");
+    expect(formatPercentWhole("<1")).toBe("<۱٪");
+  });
+
+  // w23-routine/370: the Budget card printed "100%" beside "Above target" for
+  // $10.00 of $9.96 and "0%" beside $10.00 of $2,500.
+  it("prints a budget's progress without crossing 100 or reaching 0", () => {
+    const label = (percent: number) =>
+      formatPercentWhole(wholeProgressPercent(percent));
+    expect(label(100.4)).toBe("101%");
+    expect(label((10 / 9.96) * 100)).toBe("101%");
+    expect(label(99.52)).toBe("99%");
+    expect(label(100)).toBe("100%");
+    expect(label(0.4)).toBe("<1%");
+    expect(label((10 / 2500) * 100)).toBe("<1%");
+    expect(label(0)).toBe("0%");
+    setNumberLocale("fa");
+    expect(label(0.4)).toBe("<۱٪");
+    expect(label(100.4)).toBe("۱۰۱٪");
   });
 
   it("writes the chart change row's percentage the same way", () => {

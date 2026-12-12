@@ -7,7 +7,10 @@
  * w5/1510 cases run here too, on the Budget card and on Home's panel alike.
  */
 import { negateDecimal } from "../../../../common/decimal-number";
-import { formatPercentWhole } from "../../../../common/number-utils";
+import {
+  formatPercentWhole,
+  wholeProgressPercent,
+} from "../../../../common/number-utils";
 import type { FiscalYearEnd } from "../../../../common/fiscal-year";
 import {
   budgetPeriodInProgress,
@@ -140,7 +143,8 @@ describe("the verdict on a period still running", () => {
     // Its last day is still part of it; the day after, the verdict is final.
     [rent, "2027-06-30", "3600.00", "2027-06-30", "progress", null, "17%"],
     [rent, "2027-06-30", "3600.00", "2027-07-01", "below", true, "17%"],
-    [rent, "2026-12-09", "21600.01", "2026-12-09", "above", false, "100%"],
+    // A cent over is over: "100%" beside "Above target" (w23-routine/370).
+    [rent, "2026-12-09", "21600.01", "2026-12-09", "above", false, "101%"],
     // The dashboard's w5/1510 table, on March 31 at 5 pm.
     [groceries, "2028-03-31", "20", "2028-03-31", "progress", null, "20%"],
     [coffee, "2028-03-31", "20", "2028-03-31", "progress", null, "20%"],
@@ -166,10 +170,10 @@ describe("the verdict on a period still running", () => {
       const label = `${group.account} ${row} ${actual} on ${today}`;
       expect([label, stats.status]).toEqual([label, status]);
       expect([label, statusTone(stats), bar]).toEqual([label, tone, tone]);
-      expect([label, formatPercentWhole(stats.progressPercent!)]).toEqual([
+      expect([
         label,
-        percent,
-      ]);
+        formatPercentWhole(wholeProgressPercent(stats.progressPercent!)),
+      ]).toEqual([label, percent]);
     }
   });
 

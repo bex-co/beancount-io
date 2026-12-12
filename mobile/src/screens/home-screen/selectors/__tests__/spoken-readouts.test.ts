@@ -1,8 +1,8 @@
 import {
   roundMoney,
   formatShortMoneyWithCurrency,
+  wholeProgressPercent,
 } from "../../../../common/number-utils";
-import { spokenPercent } from "../select-budget-panel";
 import fs from "fs";
 import path from "path";
 
@@ -55,23 +55,30 @@ describe("the Reports chart's spoken net", () => {
 describe("a budget row's spoken percent", () => {
   it("is under 100 when under target and over 100 when over", () => {
     // $497.60 of $500 and $502.00 of $500.
-    expect(spokenPercent((497.6 / 500) * 100)).toBe(99);
-    expect(spokenPercent((502 / 500) * 100)).toBe(101);
+    expect(wholeProgressPercent((497.6 / 500) * 100)).toBe(99);
+    expect(wholeProgressPercent((502 / 500) * 100)).toBe(101);
   });
 
   it("says exactly 100 only at the budget, float noise aside", () => {
-    expect(spokenPercent(100)).toBe(100);
-    expect(spokenPercent(100.00000000000001)).toBe(100);
-    expect(spokenPercent(99.99999999999999)).toBe(100);
+    expect(wholeProgressPercent(100)).toBe(100);
+    expect(wholeProgressPercent(100.00000000000001)).toBe(100);
+    expect(wholeProgressPercent(99.99999999999999)).toBe(100);
   });
 
   it("is '<1' for a small spend, which is read as less than one percent", () => {
-    expect(spokenPercent((2 / 500) * 100)).toBe("<1");
-    expect(spokenPercent(0)).toBe(0);
+    expect(wholeProgressPercent((2 / 500) * 100)).toBe("<1");
+    expect(wholeProgressPercent(0)).toBe(0);
   });
 
-  it("rounds an ordinary share down", () => {
-    expect(spokenPercent(73.4166)).toBe(73);
-    expect(spokenPercent(80)).toBe(80);
+  // w23-routine/370: the dashboard rounds to the nearest; only the two ends
+  // differ.
+  it("rounds an ordinary share to the nearest, as the dashboard does", () => {
+    expect(wholeProgressPercent(73.4166)).toBe(73);
+    expect(wholeProgressPercent((3600 / 21600) * 100)).toBe(17);
+    expect(wholeProgressPercent(80)).toBe(80);
+    expect(wholeProgressPercent(0.6)).toBe(1);
+    expect(wholeProgressPercent(99.4)).toBe(99);
+    expect(wholeProgressPercent(100.6)).toBe(101);
+    expect(wholeProgressPercent(149.5)).toBe(150);
   });
 });
