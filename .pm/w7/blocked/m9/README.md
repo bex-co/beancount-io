@@ -1,6 +1,6 @@
 # w7 · m9 — Launch: end-to-end store tests, the end of the mobile waivers, and the store release
 
-**Worker:** worker1 **Goal:** both stores approve and publish an app version that sells the plans, with one set of limits on every client **Status:** blocked (t001 to t004 done; t011 and t012 blocked, and t005 to t010 wait on them)
+**Worker:** worker1 **Goal:** both stores approve and publish an app version that sells the plans, with one set of limits on every client **Status:** blocked (t001 to t004 and t012 done; t011 blocked, and t005 to t010 wait on it)
 
 ## Tasks (in order)
 
@@ -8,7 +8,7 @@
 | --- | --- | --- | --- |
 | t001 | End-to-end runs that need no store device — **DONE** | 2h | w7/m8/t013, w7/m5/t008, w7/m6/t010, w7/m2/t008 |
 | t011 | Store purchase runs on the owner's devices | 1h30m | t001 |
-| t012 | End-to-end runs that need store and Stripe credentials | 2h | t001 |
+| t012 | End-to-end runs that need store and Stripe credentials — **DONE** | 2h | t001 |
 | t002 | End the mobile plan exemptions — **DONE** | 1h | t001, w7/m2/t001 |
 | t003 | Website and Help Center pages honor the app marker — **DONE** | 30m | w7/m6/t006 |
 | t004 | Store listings and review notes — **DONE** | 1h | t001 |
@@ -23,16 +23,16 @@
 
 ## Blocked
 
-**Blocked 2026-12-11.** t001, t002, and t004 landed (`43f96d949`, `0c480e3d9`, `b5abe483a`). Every task left waits on t011 or t012, and each needs something outside this repository, listed below. **Unblock:** both conditions below hold; then t005 releases. Who can clear them: the owner.
+**Blocked 2026-12-11, updated 2026-12-12.** t001, t002, and t004 landed (`43f96d949`, `0c480e3d9`, `b5abe483a`), and t012 closed on 2026-12-12 after its fixes landed (`a065eb12b`, `5da107627`). Every task left waits on t011, which needs the owner's devices, listed below. **Unblock:** t011's condition below holds; then t005 releases. Who can clear it: the owner.
 
 **Deploy order, from t002.** Production keeps the app's plan exemptions until `MOBILE_PLAN_LIMITS=true` is set on the backend. Set it only once t005's release is live in both stores, never before (t005 step 4; `backend-cluster/backend-v2/README.md`; ADR 001 D2). There is no grace period.
 
-**Done meanwhile.** The end-to-end runs that need no device or credentials passed on a local stack, after a fix to the dashboard's Delete Account warning (t001; ADR 001's Testing section). The end of the exemptions is built behind that switch (t002). The listings, App Review notes, and release notes are written (t004; `mobile/docs/app-store-localization.md`).
+**Done meanwhile.** The end-to-end runs that need no device or credentials passed on a local stack, after a fix to the dashboard's Delete Account warning (t001; ADR 001's Testing section). The end of the exemptions is built behind that switch (t002). The listings, App Review notes, and release notes are written (t004; `mobile/docs/app-store-localization.md`). The end-to-end runs that need store and Stripe credentials passed on a local stack with Stripe in test mode, after fixes to a Checkout deferred to a store plan's end, to cancelling a plan that waits for one, and to the Billing tab beside a store plan (t012; ADR 001's Testing section). One t012 case was not run, a Google Play deletion that cancels a renewing purchase, because no license tester's purchase was active; it moved to t011.
 
 ### Blocked tasks
 
 - **t011, store purchases on real devices.** **Unblock:** the owner makes their iPhone, with a Sandbox Apple Account, and their Android phone, unlocked, with the license-tester account, available for one session. Who can clear it: the owner.
-- **t012, the end-to-end cases that need credentials** (split from t001 on 2026-12-11). A local stack has no Google Play service account, no App Store Server API key, no way to receive Google's signed notification pushes, and no Stripe test keys, so the Google Play cases, the notification and reconciliation cases, the cross-source duplicate, deletion with Stripe, and the Stripe journeys of D15 could not run. **Unblock:** the owner puts the Google Play service-account key, the App Store Server API key, and Stripe test-mode keys into the local stack's gitignored environment (or names a non-production backend that has them), says which license-tester purchase a deletion may cancel, and sets up a Google push the local endpoint can receive. Who can clear it: the owner.
+- **t012 done 2026-12-12** — every case ran but the Google Play cancellation on deletion, which moved to t011; see [its outcome](./done/t012.md#outcome). *Unblocked 2026-12-11:* the owner put the Google Play service-account key and the App Store Server API key in the repository's gitignored root environment for the local stack, and chose Stripe test mode through the Stripe CLI over pasted keys. A deletion may cancel only a license tester's test purchase, never a real one, and is recorded as not run if none is active. Where Google's push cannot reach a local endpoint, the notification handler may be exercised another honest way, saying what was and was not covered. *Its block, for the record:* a local stack had no Google Play service account, no App Store Server API key, no way to receive Google's signed notification pushes, and no Stripe test keys, so the Google Play cases, the notification and reconciliation cases, the cross-source duplicate, deletion with Stripe, and the Stripe journeys of D15 could not run.
 
 **t003 closed 2026-12-11** — the owner accepted the website's landed app-marker change as done and took the website's deploy outside this milestone, so the production check is waived. Its block, for the record: On 2026-12-11, the website's maintainer landed the change: with `beancount_app=1`, or the marker remembered in the tab, the site hides pricing, purchase, checkout, and Stripe links. In a marked tab, `/pricing` says the page is not available in the app. A local production build passed on every page the app opens. The website's deploy then timed out three times on its hosting, which had already failed the same way on 2026-12-05 and 2026-12-07, so production still shows the Pricing link. **Unblock:** the website's deploy goes live, and each page the app opens is checked in production. Who can clear it: the owner, on the website's hosting.
 
