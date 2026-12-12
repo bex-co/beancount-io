@@ -218,6 +218,38 @@ describe("StripeService", () => {
       );
     });
 
+    it("ends a plan waiting out a store plan at once, so a new Checkout is not refused (w7/m9/t012)", async () => {
+      mockIPaidCustomerModel.findByUserIdAndClientId.mockResolvedValue({
+        id: "customer_doc_id",
+        userId,
+        clientId,
+        stripeCustomerId: "cus_123",
+      } as unknown as Awaited<
+        ReturnType<typeof mockIPaidCustomerModel.findByUserIdAndClientId>
+      >);
+      mockStripeSubscriptions.retrieve.mockResolvedValue({
+        id: subscriptionId,
+        customer: "cus_123",
+        livemode: true,
+        status: "trialing",
+      } as unknown as Stripe.Subscription);
+      mockStripeSubscriptions.cancel.mockResolvedValue({});
+
+      const result = await stripeUseCase.cancelSubscription(
+        subscriptionId,
+        userId,
+        clientId,
+        "TOO_EXPENSIVE",
+      );
+
+      expect(result.success).toBe(true);
+      expect(mockStripeSubscriptions.cancel).toHaveBeenCalledWith(
+        subscriptionId,
+        { cancellation_details: { feedback: "too_expensive" } },
+      );
+      expect(mockStripeSubscriptions.update).not.toHaveBeenCalled();
+    });
+
     it("releases a pending scheduled change before cancelling, which Stripe would otherwise refuse", async () => {
       mockIPaidCustomerModel.findByUserIdAndClientId.mockResolvedValue({
         id: "customer_doc_id",

@@ -511,13 +511,29 @@ export class StripeService implements IStripeService {
       // Stripe refuses a cancellation while a schedule holds a pending plan
       // change; cancelling releases that change (PRFAQ005 question 14).
       await releaseSchedule(stripe, ownership.subscription);
+      // The reader's optional reason, kept where Stripe reports churn. No
+      // reason clears one left by an earlier cancellation.
+      const cancellationDetails = {
+        feedback: reason ? CANCELLATION_FEEDBACK[reason] : "",
+      } as const;
+      // A plan waiting out a store plan has paid for nothing (ADR 001 D15),
+      // so it ends at once. Set to end with its wait, it would still count
+      // as a held plan and refuse a new Checkout until the store plan ended.
+      if (ownership.subscription.status === "trialing") {
+        await stripe.subscriptions.cancel(subscriptionId, {
+          cancellation_details: cancellationDetails,
+        });
+        logger.debug("Waiting subscription canceled before it started", {
+          subscriptionId,
+          userId,
+          clientId,
+        });
+        return { success: true, message: "Subscription canceled." };
+      }
+
       await stripe.subscriptions.update(subscriptionId, {
         cancel_at_period_end: true,
-        // The reader's optional reason, kept where Stripe reports churn. No
-        // reason clears one left by an earlier cancellation.
-        cancellation_details: {
-          feedback: reason ? CANCELLATION_FEEDBACK[reason] : "",
-        },
+        cancellation_details: cancellationDetails,
       });
 
       logger.debug("Subscription scheduled for cancellation at period end", {

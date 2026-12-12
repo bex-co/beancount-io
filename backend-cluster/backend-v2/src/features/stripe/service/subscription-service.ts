@@ -712,10 +712,14 @@ export class SubscriptionService implements ISubscriptionService {
         expires_at:
           Math.floor(Date.now() / 1000) + CHECKOUT_SESSION_LIFETIME_SECONDS,
         // An expired session yields a URL that reopens the same plan, for
-        // the recovery email (ADR027 D3).
-        after_expiration: {
-          recovery: { enabled: true, allow_promotion_codes: true },
-        },
+        // the recovery email (ADR027 D3). Stripe refuses a session that asks
+        // for recovery beside a trial_end, so a plan deferred to a store
+        // plan's end goes without; its recovery email links to pricing.
+        ...(!overlap?.deferred && {
+          after_expiration: {
+            recovery: { enabled: true, allow_promotion_codes: true },
+          },
+        }),
         ...(planConfig.type === "subscription"
           ? {
               subscription_data: {

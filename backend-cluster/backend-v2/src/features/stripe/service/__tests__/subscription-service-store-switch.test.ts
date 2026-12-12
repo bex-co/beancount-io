@@ -70,9 +70,14 @@ function setup({
 const checkout = (service: SubscriptionService, tier: SubscriptionTier) =>
   service.createSubscriptionSession(identity, BILLING_CLIENT_ID, priceOf(tier));
 
-type CheckoutArgs = { subscription_data?: { trial_end?: number } };
+type CheckoutArgs = {
+  subscription_data?: { trial_end?: number };
+  after_expiration?: unknown;
+};
+const checkoutArgs = (create: jest.Mock) =>
+  create.mock.calls[0][0] as CheckoutArgs;
 const trialEnd = (create: jest.Mock) =>
-  (create.mock.calls[0][0] as CheckoutArgs).subscription_data?.trial_end;
+  checkoutArgs(create).subscription_data?.trial_end;
 
 const stripeSubscription = (status: string, overrides: object = {}) => ({
   id: "sub_1",
@@ -110,6 +115,8 @@ describe("switching from a store to Stripe (ADR 001 D15)", () => {
 
     expect(result.success).toBe(true);
     expect(trialEnd(create)).toBe(Math.floor(END.getTime() / 1000));
+    // Stripe refuses a session that asks for both (w7/m9/t012).
+    expect(checkoutArgs(create)).not.toHaveProperty("after_expiration");
   });
 
   it("charges a higher tier at once", async () => {
@@ -118,6 +125,9 @@ describe("switching from a store to Stripe (ADR 001 D15)", () => {
     await checkout(service, SubscriptionTier.ORGANIZATION);
 
     expect(trialEnd(create)).toBeUndefined();
+    expect(checkoutArgs(create).after_expiration).toEqual({
+      recovery: { enabled: true, allow_promotion_codes: true },
+    });
   });
 
   it("changes nothing for an account with no store plan", async () => {
