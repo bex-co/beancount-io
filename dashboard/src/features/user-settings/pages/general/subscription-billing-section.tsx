@@ -3,6 +3,7 @@ import { Button } from "@/common/components/ui/button";
 import { Badge } from "@/common/components/ui/badge";
 import type { GetSubscriptionStatusQuery } from "@/graphql/definitions";
 import { tierInfoByKey } from "@/common/lib/subscription/tier-config";
+import type { Translate } from "./plan-change-format";
 import { planForPrice } from "./stripe-config";
 import { isPendingCancellation } from "./subscription-state";
 import { useBillingDateFormat, useMoneyFormat } from "./use-money-format";
@@ -32,9 +33,10 @@ export function BillingSection({
   cancelLoading,
   onManageBilling,
   onCancelClick,
+  showsPendingEnd = false,
 }: {
   subscriptions: BillingSubscription[];
-  t: (key: string) => string;
+  t: Translate;
   portalLoading: boolean;
   cancelLoading: boolean;
   onManageBilling: (clientId: string) => void;
@@ -42,6 +44,11 @@ export function BillingSection({
     subscription: BillingSubscription,
     opener: HTMLButtonElement,
   ) => void;
+  /**
+   * No Scheduled panel shows a pending cancellation's end, because a store
+   * renews the plan over it (ADR 001 D15): the row names its end itself.
+   */
+  showsPendingEnd?: boolean;
 }) {
   const formatMoney = useMoneyFormat();
   const formatDate = useBillingDateFormat();
@@ -71,6 +78,12 @@ export function BillingSection({
           : "";
         const isCanceled =
           isPendingCancellation(subscription) || !!subscription.canceledAt;
+        const pendingEnd =
+          showsPendingEnd &&
+          subscription.status !== "canceled" &&
+          isPendingCancellation(subscription)
+            ? (subscription.cancelAt ?? subscription.currentPeriodEnd)
+            : null;
 
         const statusVariant =
           subscription.status === "active"
@@ -134,7 +147,12 @@ export function BillingSection({
               </div>
             </div>
             {/* A pending cancellation is shown, with Resume, in the
-                Scheduled panel. */}
+                Scheduled panel, unless a store renews the plan over it. */}
+            {pendingEnd && (
+              <p className="text-xs text-muted-foreground">
+                {t("userSettings.planEndsOn", { date: formatDate(pendingEnd) })}
+              </p>
+            )}
             {!isCanceled && subscription.currentPeriodEnd && (
               <p className="text-xs text-muted-foreground">
                 {t(

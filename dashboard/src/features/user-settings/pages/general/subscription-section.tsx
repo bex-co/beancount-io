@@ -19,6 +19,7 @@ import { useDeploymentInfo } from "@/common/hooks/use-deployment-info";
 import { useCreateSubscriptionSession } from "@/features/user-settings/hooks/use-create-subscription-session";
 import {
   isBilledByStore,
+  isStoreSource,
   useSubscriptionStatus,
 } from "@/features/user-settings/hooks/use-subscription-status";
 import { useSubscriptionPortal } from "@/features/user-settings/hooks/use-subscription-portal";
@@ -457,8 +458,10 @@ export function SubscriptionSection({
               planBilling={planBilling}
               deferredStart={hasDeferredSubscription}
               selfHost={selfHost}
+              // A store bills the plan: Stripe's price and card are the
+              // billing section's, not the plan card's (ADR 001 D14).
               billing={
-                currentPrice
+                currentPrice && !isStoreSource(planBilling)
                   ? {
                       interval: currentInterval,
                       amount: renewalAmount,
@@ -578,6 +581,7 @@ export function SubscriptionSection({
                   cancelLoading={cancelLoading}
                   onManageBilling={handleManageBilling}
                   onCancelClick={handleCancelClick}
+                  showsPendingEnd={billedByStore}
                 />
               </>
             )}

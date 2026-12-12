@@ -207,6 +207,37 @@ describe("the plan card's billing source (ADR 001 D14)", () => {
     );
   });
 
+  it("names the store's plan when a Stripe plan beside it grants a higher tier (w7/m9/t012)", () => {
+    const { rerender } = render(
+      <PlanBillingSource
+        tier="GROWTH"
+        billing={billing(
+          BillingSource.AppStore,
+          store({ tier: "PREMIUM", interval: "month" }),
+        )}
+        t={t}
+      />,
+    );
+
+    expect(screen.getByTestId("store-plan-status")).toHaveTextContent(
+      "Premium · Monthly · Renews on Dec 1, 2026",
+    );
+
+    rerender(
+      <PlanBillingSource
+        tier="PREMIUM"
+        billing={billing(
+          BillingSource.AppStore,
+          store({ tier: "PREMIUM", interval: "month" }),
+        )}
+        t={t}
+      />,
+    );
+    expect(screen.getByTestId("store-plan-status")).toHaveTextContent(
+      /^Monthly · Renews on Dec 1, 2026$/,
+    );
+  });
+
   it("says a Stripe plan starts when the store plan ends", () => {
     render(
       <PlanBillingSource

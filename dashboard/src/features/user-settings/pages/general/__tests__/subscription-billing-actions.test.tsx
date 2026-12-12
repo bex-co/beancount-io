@@ -724,6 +724,22 @@ describe("A store-billed account (ADR 001 D5, D14)", () => {
     expect(screen.queryByTestId("scheduled-panel")).not.toBeInTheDocument();
   });
 
+  // w7/m9/t012: a Stripe plan cancelled under a renewing store plan.
+  it("still says when a cancelled Stripe plan ends, with no Scheduled panel to say it", () => {
+    load(withStoreBilling(mockCanceledSubscriptionData));
+    render(<SubscriptionSection />);
+
+    expect(screen.getByText("userSettings.planEndsOn")).toBeInTheDocument();
+  });
+
+  it("keeps Stripe's price and card off a plan card the store bills", () => {
+    load(withStoreBilling(mockActiveSubscriptionData));
+    render(<SubscriptionSection />);
+
+    expect(screen.queryByTestId("current-billing")).not.toBeInTheDocument();
+    expect(screen.getByTestId("store-plan-status")).toBeInTheDocument();
+  });
+
   describe("switching to Stripe (D15)", () => {
     const store = mockStoreBilledData.subscriptionStatus.billing.store!;
     const ending = {

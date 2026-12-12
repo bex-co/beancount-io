@@ -27,8 +27,21 @@ function useStorePlanStatus(store: StorePlan, t: Translate): string | null {
   });
 }
 
-function StorePlanSource({ store, t }: { store: StorePlan; t: Translate }) {
+function StorePlanSource({
+  tier,
+  store,
+  t,
+}: {
+  tier: UserTier;
+  store: StorePlan;
+  t: Translate;
+}) {
   const status = useStorePlanStatus(store, t);
+  // A Stripe plan beside it grants a higher tier, so the card's name is not
+  // the store's plan: name the plan this line describes (ADR 001 D14).
+  const storeTier = store.tier as UserTier | null;
+  const name =
+    storeTier && storeTier !== tier ? t(planLabelKey(storeTier)) : null;
   const cycle = store.interval
     ? t(
         store.interval === "year"
@@ -36,7 +49,7 @@ function StorePlanSource({ store, t }: { store: StorePlan; t: Translate }) {
           : "userSettings.monthly",
       )
     : null;
-  const line = [cycle, status].filter(Boolean).join(" · ");
+  const line = [name, cycle, status].filter(Boolean).join(" · ");
   const isAppStore = store.provider === BillingSource.AppStore;
 
   return (
@@ -95,7 +108,7 @@ export function PlanBillingSource({
       </a>
     );
   } else if (isStoreSource(billing) && billing?.store) {
-    content = <StorePlanSource store={billing.store} t={t} />;
+    content = <StorePlanSource tier={tier} store={billing.store} t={t} />;
   } else if (billing?.source === BillingSource.Stripe) {
     const store = billing.store;
     content = (
