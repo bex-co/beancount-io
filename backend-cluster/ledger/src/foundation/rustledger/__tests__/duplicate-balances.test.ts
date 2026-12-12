@@ -103,6 +103,25 @@ describe("duplicateBalanceErrors", () => {
     ).toEqual(["main.bean:9", "main.bean:11"]);
   });
 
+  // Stock's parser reads the declaration on an indented line past
+  // `unexpected INDENT` when no dated directive holds it (a blank line, a
+  // statement, a comment or a refused line closes the one above), and the
+  // engine keeps it as a directive past its own column-0 error — so an
+  // indented figure counts toward the day's one figure, as a column-0 one
+  // does.
+  it("counts an indented figure no dated directive holds", () => {
+    expect(
+      placed(
+        [balance("100"), balance("100.04")],
+        main(
+          "",
+          "  2026-11-03 balance Assets:Cash  100 USD",
+          "2026-11-03 balance Assets:Cash  100.04 USD",
+        ),
+      ),
+    ).toEqual(["main.bean:10"]);
+  });
+
   it("keeps other accounts, currencies and days apart", () => {
     expect(
       placed(
