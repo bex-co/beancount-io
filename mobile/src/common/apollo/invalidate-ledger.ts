@@ -10,12 +10,17 @@
  * `network-only` only fires on mount.
  *
  * The whole mechanism is `cache.evict` inside `refetchQueries`'s `updateCache`.
- * That one move covers both halves of the problem: Apollo refetches exactly the
- * watched queries the eviction dirtied — verified for `cache-first`,
- * `cache-and-network` and `network-only` alike, one network call each — and the
- * eviction also clears variable sets nobody is watching, which is the only way
- * a `cache-first` query like the `/budget` page's interval totals ever stops
- * serving pre-write numbers.
+ * That one move covers both halves of the problem: Apollo hands
+ * `onQueryUpdated` exactly the watched queries the eviction dirtied — whatever
+ * their fetch policy — and the eviction also clears variable sets nobody is
+ * watching, which is the only way a `cache-first` query like the `/budget`
+ * page's interval totals ever stops serving pre-write numbers.
+ *
+ * Apollo calls `onQueryUpdated` once per watcher, not once per read: every
+ * Transactions row reads the ledger's read context, so one save sent one
+ * `LedgerReadContext` per row on screen (w23-routine/365). The read-back goes
+ * out once per document and variables; the other watchers of that read pick
+ * the result up from the cache.
  *
  * Note the absent `include:` option. Naming the documents there is redundant
  * (eviction already dirties them) and Apollo logs "Unknown query named ..." for
@@ -24,8 +29,13 @@
  *
  * Kept free of any `@/` imports so the jest-lite runner can require it.
  */
-import { makeVar, NetworkStatus } from "@apollo/client";
-import type { ApolloClient } from "@apollo/client";
+import {
+  isNetworkRequestSettled,
+  makeVar,
+  NetworkStatus,
+} from "@apollo/client";
+import type { ApolloClient, ObservableQuery } from "@apollo/client";
+import { canonicalStringify, print } from "@apollo/client/utilities";
 
 /**
  * How much of the ledger a write touched.
@@ -162,6 +172,48 @@ export function createInvalidationGuard(persistor: {
 }
 
 /**
+ * Re-run one watcher's read on the network.
+ *
+ * The read-back after a write must not fold into a read already in flight:
+ * that one answers with the rows as they stood before the write, and a deleted
+ * row stayed listed (w21/904). Only these reads skip deduplication; the
+ * screens' own co-mounted queries still share one request (w21/975).
+ */
+function readBack(observableQuery: ObservableQuery): Promise<unknown> {
+  return observableQuery.reobserve(
+    {
+      fetchPolicy: "network-only",
+      pollInterval: 0,
+      context: {
+        ...observableQuery.options.context,
+        queryDeduplication: false,
+      },
+    },
+    NetworkStatus.refetch,
+  );
+}
+
+/**
+ * Whether a watcher has a request of its own on the wire. That request left
+ * before the write, and Apollo writes its answer to the cache unless the same
+ * watcher has sent a newer one since, so a shared read-back that lands first
+ * would be overwritten with pre-write rows (w21/904). Such a watcher reads
+ * back for itself.
+ *
+ * Apollo keeps the status on the watcher's private `queryInfo`, where its own
+ * `refetchQueries` reads it. Should that ever move, every watcher counts as
+ * busy: a read-back each again, never a stale one.
+ */
+function hasRequestInFlight(observableQuery: ObservableQuery): boolean {
+  const { queryInfo } = observableQuery as unknown as {
+    queryInfo?: { networkStatus?: NetworkStatus };
+  };
+  if (!queryInfo) return true;
+  const status = queryInfo.networkStatus;
+  return status !== undefined && !isNetworkRequestSettled(status);
+}
+
+/**
  * Drop every cached read of the ledger in `scope` and re-run the ones on screen.
  *
  * Never rejects. The write it follows has already committed, so reporting an
@@ -182,6 +234,15 @@ export async function invalidateLedgerData(
   persistence?.begin();
   let succeeded = false;
   try {
+    // The first watcher of each read sends the read-back. Every watcher
+    // returns `false`, which holds back the evicted, empty cache result Apollo
+    // would otherwise broadcast: the others keep their rows until the answer
+    // lands in the cache instead of each going back to the network for it.
+    // Two kinds still read for themselves: a watcher with a pre-write request
+    // in flight, and, if the shared read-back fails, each of the rest, so
+    // every screen reports the failure as it did when each read alone.
+    const readBacks = new Map<string, Promise<unknown>>();
+    const pending: Promise<unknown>[] = [];
     await client.refetchQueries({
       updateCache(cache) {
         for (const fieldName of fields) {
@@ -189,24 +250,28 @@ export async function invalidateLedgerData(
         }
         cache.gc();
       },
-      // The read-back after a write must not fold into a read already in
-      // flight: that one answers with the rows as they stood before the write,
-      // and a deleted row stayed listed (w21/904). Only these reads skip
-      // deduplication; the screens' own co-mounted queries still share one
-      // request (w21/975).
-      onQueryUpdated: (observableQuery) =>
-        observableQuery.reobserve(
-          {
-            fetchPolicy: "network-only",
-            pollInterval: 0,
-            context: {
-              ...observableQuery.options.context,
-              queryDeduplication: false,
-            },
-          },
-          NetworkStatus.refetch,
-        ),
+      onQueryUpdated: (observableQuery) => {
+        const read = `${print(observableQuery.query)}${canonicalStringify(
+          observableQuery.variables ?? {},
+        )}`;
+        const shared = readBacks.get(read);
+        if (!shared) {
+          const own = readBack(observableQuery);
+          readBacks.set(read, own);
+          pending.push(own);
+        } else if (hasRequestInFlight(observableQuery)) {
+          pending.push(readBack(observableQuery));
+        } else {
+          pending.push(shared.catch(() => readBack(observableQuery)));
+        }
+        return false;
+      },
     });
+    const failure = (await Promise.allSettled(pending)).find(
+      (outcome): outcome is PromiseRejectedResult =>
+        outcome.status === "rejected",
+    );
+    if (failure) throw failure.reason;
     succeeded = true;
   } catch (error: unknown) {
     console.warn(`ledger invalidation (${scope}) failed`, error);
