@@ -1,6 +1,6 @@
 # w7 · m9 — Launch: end-to-end store tests, the end of the mobile waivers, and the store release
 
-**Worker:** worker1 **Goal:** both stores approve and publish an app version that sells the plans, with one set of limits on every client **Status:** blocked (t001, t002 and t004 done; t003, t011 and t012 blocked, and t005 to t010 wait on them)
+**Worker:** worker1 **Goal:** both stores approve and publish an app version that sells the plans, with one set of limits on every client **Status:** blocked (t001 to t004 done; t011 and t012 blocked, and t005 to t010 wait on them)
 
 ## Tasks (in order)
 
@@ -10,7 +10,7 @@
 | t011 | Store purchase runs on the owner's devices | 1h30m | t001 |
 | t012 | End-to-end runs that need store and Stripe credentials | 2h | t001 |
 | t002 | End the mobile plan exemptions — **DONE** | 1h | t001, w7/m2/t001 |
-| t003 | Website and Help Center pages honor the app marker | 30m | w7/m6/t006 |
+| t003 | Website and Help Center pages honor the app marker — **DONE** | 30m | w7/m6/t006 |
 | t004 | Store listings and review notes — **DONE** | 1h | t001 |
 | t005 | Release both apps with the in-app purchases | 2h | t002, t003, t004, t011, t012 |
 | t006 | Mark ADR 001 done | 20m | t005 |
@@ -23,7 +23,7 @@
 
 ## Blocked
 
-**Blocked 2026-12-11.** t001, t002, and t004 landed (`43f96d949`, `0c480e3d9`, `b5abe483a`). Every task left waits on t003, t011, or t012, and each of those needs something outside this repository, listed below. **Unblock:** all three conditions below hold; then t005 releases. Who can clear them: the owner.
+**Blocked 2026-12-11.** t001, t002, and t004 landed (`43f96d949`, `0c480e3d9`, `b5abe483a`). Every task left waits on t011 or t012, and each needs something outside this repository, listed below. **Unblock:** both conditions below hold; then t005 releases. Who can clear them: the owner.
 
 **Deploy order, from t002.** Production keeps the app's plan exemptions until `MOBILE_PLAN_LIMITS=true` is set on the backend. Set it only once t005's release is live in both stores, never before (t005 step 4; `backend-cluster/backend-v2/README.md`; ADR 001 D2). There is no grace period.
 
@@ -31,9 +31,10 @@
 
 ### Blocked tasks
 
-- **t003, the website and Help Center pages.** On 2026-12-11, the website's maintainer landed the change: with `beancount_app=1`, or the marker remembered in the tab, the site hides pricing, purchase, checkout, and Stripe links. In a marked tab, `/pricing` says the page is not available in the app. A local production build passed on every page the app opens. The website's deploy then timed out three times on its hosting, which had already failed the same way on 2026-12-05 and 2026-12-07, so production still shows the Pricing link. **Unblock:** the website's deploy goes live, and each page the app opens is checked in production. Who can clear it: the owner, on the website's hosting.
 - **t011, store purchases on real devices.** **Unblock:** the owner makes their iPhone, with a Sandbox Apple Account, and their Android phone, unlocked, with the license-tester account, available for one session. Who can clear it: the owner.
 - **t012, the end-to-end cases that need credentials** (split from t001 on 2026-12-11). A local stack has no Google Play service account, no App Store Server API key, no way to receive Google's signed notification pushes, and no Stripe test keys, so the Google Play cases, the notification and reconciliation cases, the cross-source duplicate, deletion with Stripe, and the Stripe journeys of D15 could not run. **Unblock:** the owner puts the Google Play service-account key, the App Store Server API key, and Stripe test-mode keys into the local stack's gitignored environment (or names a non-production backend that has them), says which license-tester purchase a deletion may cancel, and sets up a Google push the local endpoint can receive. Who can clear it: the owner.
+
+**t003 closed 2026-12-11** — the owner accepted the website's landed app-marker change as done and took the website's deploy outside this milestone, so the production check is waived. Its block, for the record: On 2026-12-11, the website's maintainer landed the change: with `beancount_app=1`, or the marker remembered in the tab, the site hides pricing, purchase, checkout, and Stripe links. In a marked tab, `/pricing` says the page is not available in the app. A local production build passed on every page the app opens. The website's deploy then timed out three times on its hosting, which had already failed the same way on 2026-12-05 and 2026-12-07, so production still shows the Pricing link. **Unblock:** the website's deploy goes live, and each page the app opens is checked in production. Who can clear it: the owner, on the website's hosting.
 
 History: *Blocked 2026-11-01:* nothing here can start yet. - **t003 needs the website's maintainer.** The website and Help Center are not in this repository. *its unblock condition was:* the maintainer hides pricing and purchase links when a page carries `beancount_app=1`, the contract in `dashboard/src/common/lib/app-session.ts`, then each page is checked on the simulator. - **t001 needs m2, m5, m6, and m8 closed,** and t002, t004 to t010 follow it.
 

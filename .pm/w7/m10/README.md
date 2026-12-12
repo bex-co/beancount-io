@@ -1,6 +1,6 @@
 # w7 · m10 — A plan limits a ledger's size, and a refused write says why
 
-**Worker:** worker1 **Goal:** every app-mediated write that would grow a ledger past its owner's plan size limit is refused with a message that names the ledger's size, the plan's limit, and what frees space or lifts the limit, while shrinking writes always work, and the limit appears wherever the other plan limits do **Status:** blocked (t001–t007, t009–t011 done; t008 waits on the website's maintainer, and t012 on t008)
+**Worker:** worker1 **Goal:** every app-mediated write that would grow a ledger past its owner's plan size limit is refused with a message that names the ledger's size, the plan's limit, and what frees space or lifts the limit, while shrinking writes always work, and the limit appears wherever the other plan limits do **Status:** todo (t001–t011 done; t012 Closeout next)
 
 ## Tasks (in order)
 
@@ -13,15 +13,15 @@
 | t005 | The dashboard shows the ledger's size, the plan's size row, and the size refusal — **DONE** | 1h30m | t003, t004 |
 | t006 | The apps' plan sheet carries the size row, and the size refusal reads right — **DONE** | 1h30m | t001, t003 |
 | t007 | ADR 001 and PRFAQ005 record the size limit — **DONE** | 30m | t002 |
-| t008 | The website's pricing page carries the size row — **blocked** | 15m | t001 |
+| t008 | The website's pricing page carries the size row — **DONE** | 15m | t001 |
 | t009 | Adoption surface — **DONE** | 30m | t005, t006, t007 |
 | t010 | Simplify — **DONE** | 30m | t009 |
 | t011 | Test coverage — **DONE** | 1h | t009 |
 | t012 | Closeout | 15m | t008, t010, t011 |
 
-## Blocked
+**Unblocked 2026-12-11** — the owner accepted the website's landed size row as done and took the website's deploy outside this milestone, so t008 closed without the live `/pricing` check. Only the Closeout (t012) is left.
 
-**Blocked 2026-12-11** — everything in this repository is built; only the website's row is left.
+History: **Blocked 2026-12-11** — everything in this repository is built; only the website's row is left.
 
 - **t008:** the pricing page is on the website, outside this repository. *Updated 2026-12-11:* the maintainer landed the row. It appears in the `/pricing` comparison table, its plan cards, its FAQ answers, and its Markdown version, in every locale, and a local production build shows it. The homepage price preview keeps its four existing limits, because the Chinese homepage is at its size budget. The website's deploy is timing out on its hosting (the same failure that holds w7/m9/t003), so production does not show the row yet. **Unblock:** the website's deploy goes live, and the live `/pricing` page is checked to show the row (Free 100 MB, Premium 1 GB, Growth 5 GB, Organization 20 GB, Enterprise unlimited). Who can clear it: the owner, on the website's hosting.
 - **t012 (Closeout)** depends on t008 and waits for it; then it closes the milestone.
