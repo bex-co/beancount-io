@@ -1,4 +1,4 @@
-import { useTranslations } from "@/common/hooks/use-translations";
+import { useFormatPercent } from "@/common/hooks/use-format-percent";
 import { cn } from "@/common/lib/utils/utils";
 import type { BudgetVarianceStatus } from "./budget-snapshot";
 
@@ -21,14 +21,10 @@ export function BudgetTargetBar({
   favorable: boolean;
   className?: string;
 }) {
-  const { i18n } = useTranslations();
-  const share =
-    percent === null
-      ? null
-      : new Intl.NumberFormat(i18n.language, {
-          style: "percent",
-          maximumFractionDigits: 0,
-        }).format(percent / 100);
+  // "100%" only on target and "0%" only for nothing: $10.00 of $9.96 reads
+  // "101%" beside Above target, $10 of $2,500 "<1%" (w23-routine/372).
+  const formatPercent = useFormatPercent();
+  const share = percent === null ? null : formatPercent(percent / 100, 0);
   return (
     <div className={cn("flex items-center gap-2", className)}>
       <div className="relative h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-muted">

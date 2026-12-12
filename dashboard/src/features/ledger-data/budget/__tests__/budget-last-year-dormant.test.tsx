@@ -354,7 +354,8 @@ describe("Budget on the last day of a live period (w5/1510)", () => {
 describe("Budget's fiscal year still running (w23-routine/315)", () => {
   it.each([
     ["3600.00", "In progress", "17%"],
-    ["21600.01", "Above target", "100%"],
+    // A cent over reads over: not "100%" beside Above target (w23-routine/372).
+    ["21600.01", "Above target", "101%"],
   ])(
     "shows FY2027 rent with an actual of %s as %s, %s",
     async (actual, verdict, share) => {
@@ -379,6 +380,44 @@ describe("Budget's fiscal year still running (w23-routine/315)", () => {
         expect(reading).toContain("21,600.00 USD");
         expect(reading).toContain(verdict);
         expect(reading).toContain(share);
+      }
+    },
+  );
+});
+
+// The w23-routine/370 fixture, as mobile's Budget card reads it: the share
+// beside the bar is the nearest whole percent, but "100%" only on target and
+// "0%" only when nothing was spent (w23-routine/372). The share follows the
+// variance, so each case checks it right after the variance's unit.
+describe("Budget's share of its target at the two ends (w23-routine/372)", () => {
+  it.each([
+    ["Expenses:Food:Coffee", "9.96", "10.00", "Above target", "101%"],
+    ["Expenses:Food", "2500.00", "10.00", "In progress", "<1%"],
+    ["Expenses:Food", "500.00", "497.60", "In progress", "99%"],
+    ["Expenses:Food", "500.00", "502.00", "Above target", "101%"],
+    ["Expenses:Food", "500.00", "500.00", "In progress", "100%"],
+    ["Expenses:Food", "500.00", "0", "In progress", "0%"],
+    ["Expenses:Food", "21600.00", "3600.00", "In progress", "17%"],
+    // A target to earn takes the same rule.
+    ["Income:Salary", "-9.96", "-10.00", "Above target", "101%"],
+    ["Income:Salary", "-2500.00", "-10.00", "In progress", "<1%"],
+  ])(
+    "shows %s, %s against %s spent, as %s and %s",
+    async (account, target, actual, verdict, share) => {
+      vi.setSystemTime(new Date(2026, 11, 12, 12));
+      ledger = {
+        dataThrough: "2026-12-10",
+        budget: budgetEntry(account, "2026-12-01", target),
+        bucketEnds: ["2026-12-31"],
+        spent: { "2026-12-31": actual },
+      };
+      await mountPage();
+      const { row, card } = await summaryAfterChoosing("This year");
+
+      for (const reading of [row, card]) {
+        expect(reading).toContain("December 2026");
+        expect(reading).toContain(verdict);
+        expect(reading).toContain(`USD${share}`);
       }
     },
   );

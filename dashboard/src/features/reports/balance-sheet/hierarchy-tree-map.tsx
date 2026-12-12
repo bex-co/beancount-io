@@ -208,7 +208,11 @@ export function HierarchyTreeMap({
           }
           const { name, value } = params;
           const size = typeof value === "number" ? value : 0;
-          const percentage = formatPercent(size / totalValue, 1);
+          // Written into HTML: a share under 0.1% reads "<0.1%".
+          const percentage = formatPercent(size / totalValue, 1).replace(
+            /</g,
+            "&lt;",
+          );
           // The amount as the statement table writes it, at the unit's own
           // precision, never rounded to cents (w5/1285).
           const amount =

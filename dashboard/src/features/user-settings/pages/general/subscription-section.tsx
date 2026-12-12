@@ -399,6 +399,10 @@ export function SubscriptionSection({
     aiCfoTokensMax > 0
       ? Math.min((aiCfoTokensUsed / aiCfoTokensMax) * 100, 100)
       : 0;
+  // Short of the limit the nudge never says 100%: 99.6% of the tokens reads
+  // 99%, as every share does (w23-routine/372).
+  const aiPercentShown =
+    aiPercentage < 100 ? Math.min(99, Math.round(aiPercentage)) : 100;
   const ledgerPercentage =
     limits && limits.ledgersMax > 0
       ? Math.min((limits.ledgersUsed / limits.ledgersMax) * 100, 100)
@@ -547,7 +551,7 @@ export function SubscriptionSection({
                   {ledgerPercentage >= 100
                     ? t("page.dashboard.ledgerLimitReached")
                     : t("userSettings.aiUsageUpgradeNudge", {
-                        percentage: formatCount(Math.round(aiPercentage)),
+                        percentage: formatCount(aiPercentShown),
                       })}
                 </span>
               </div>

@@ -278,6 +278,33 @@ describe("Usage Overview", () => {
     });
   });
 
+  // Only the limit itself is "100%": 99.6% of the tokens is not all of them
+  // (w23-routine/372).
+  it.each([
+    [996, 1000, "99"],
+    [999, 1000, "99"],
+    [1000, 1000, "100"],
+    [1500, 1000, "100"],
+    [954, 1000, "95"],
+  ])(
+    "says %s of %s AI tokens is %s percent in the nudge",
+    (aiCfoTokensUsed, aiCfoTokensMax, percentage) => {
+      setUserLimits("PREMIUM", { aiCfoTokensUsed, aiCfoTokensMax });
+      mockUseQuery.mockReturnValue({
+        data: mockActiveSubscriptionData,
+        loading: false,
+        error: null,
+        refetch: vi.fn(),
+      });
+
+      render(<SubscriptionSection />);
+
+      expect(mockT).toHaveBeenCalledWith("userSettings.aiUsageUpgradeNudge", {
+        percentage,
+      });
+    },
+  );
+
   it("should show unlimited text for enterprise users", () => {
     setUserLimits("ENTERPRISE", {
       aiCfoTokensUsed: 100,

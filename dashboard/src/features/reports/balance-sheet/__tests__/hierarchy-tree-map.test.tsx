@@ -183,6 +183,21 @@ describe("HierarchyTreeMap", () => {
       expect(tooltips(drawn)).toEqual(["100.00 USD (100.0%) Assets:Cash"]);
     });
 
+    // Nor a sliver "0.0%", nor the rest "100.0%" (w23-routine/372); the
+    // tooltip is HTML, so its "<" is escaped.
+    it("writes a sliver's share as <0.1% and the rest's short of 100%", () => {
+      const drawn = draw(
+        account("Assets", {}, [
+          account("Assets:Bank", { USD: "9996" }),
+          account("Assets:Coins", { USD: "4" }),
+        ]),
+      );
+      expect(tooltips(drawn)).toEqual([
+        "4.00 USD (&lt;0.1%) Assets:Coins",
+        "9,996.00 USD (99.9%) Assets:Bank",
+      ]);
+    });
+
     it.each([
       [false, ["300", "100"]],
       [true, ["-300", "-100"]],

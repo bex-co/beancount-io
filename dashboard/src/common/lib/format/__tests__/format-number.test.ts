@@ -219,6 +219,42 @@ describe("formatPercent", () => {
     expect(formatPercent(ratio, locale, max, min)).toBe(expected);
   });
 
+  // Nearest, but "100%" only for the whole and "0%" only for nothing, as
+  // mobile writes a budget's progress and a Reports share (w23-routine/370,
+  // 372): $10.00 of $9.96, $497.60 of $500, $10 of $2,500, $3,600 of $21,600.
+  it.each([
+    ["en", 10 / 9.96, 0, undefined, "101%"],
+    ["en", 497.6 / 500, 0, undefined, "99%"],
+    ["en", 1.004, 0, undefined, "101%"],
+    ["en", 0.9952, 0, undefined, "99%"],
+    ["en", 1, 0, undefined, "100%"],
+    ["en", 10 / 2500, 0, undefined, "<1%"],
+    ["en", 0.004, 0, undefined, "<1%"],
+    ["en", 0, 0, undefined, "0%"],
+    ["en", 3600 / 21600, 0, undefined, "17%"],
+    ["en", 0.005, 0, undefined, "1%"],
+    ["en", 0.994, 0, undefined, "99%"],
+    ["en", 1.5, 0, undefined, "150%"],
+    // A share at one digit: a step of 0.1.
+    ["en", 0.0004, 1, 0, "<0.1%"],
+    ["en", 0.9996, 1, 0, "99.9%"],
+    ["en", 1, 1, 0, "100%"],
+    ["en", 0, 1, 0, "0%"],
+    ["en", 1 / 3000, 1, undefined, "<0.1%"],
+    ["en", 2999 / 3000, 1, undefined, "99.9%"],
+    ["en", 1, 1, undefined, "100.0%"],
+    ["en", 0, 1, undefined, "0.0%"],
+    ["fa", 0.004, 0, undefined, "<۱٪"],
+    ["fa", 1.004, 0, undefined, "۱۰۱٪"],
+    ["de", 0.0004, 1, 0, "<0,1 %"],
+    ["de", 0.9996, 1, 0, "99,9 %"],
+  ])(
+    "writes %s %s at %s digits at its ends",
+    (locale, ratio, max, min, expected) => {
+      expect(formatPercent(ratio, locale, max, min)).toBe(expected);
+    },
+  );
+
   it("follows the language's own spacing", () => {
     expect(formatPercent(0.3422, "de", 2)).toBe(
       new Intl.NumberFormat("de", {

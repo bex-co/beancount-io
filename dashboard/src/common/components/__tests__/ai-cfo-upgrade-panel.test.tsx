@@ -264,6 +264,18 @@ describe("AiCfoUpgradePanel", () => {
     expect(screen.getByText("100%")).toBeInTheDocument();
   });
 
+  // Short of the limit is short of 100% (w23-routine/372).
+  it.each([
+    [996, 1000, "99%"],
+    [999, 1000, "99%"],
+    [994, 1000, "99%"],
+  ])("writes %s of %s tokens as %s", (used, max, share) => {
+    setMocks("FREE", used, max);
+
+    render(<AiCfoUpgradePanel />);
+    expect(screen.getByText(share)).toBeInTheDocument();
+  });
+
   it("should cap percentage at 100% when over limit", () => {
     setMocks("FREE", 15, 10);
 

@@ -49,10 +49,18 @@ export const formatNumber = (
 };
 
 /**
- * A share written the language's way — `۳۴٫۲۲٪` in Persian, `34,22 %` in
- * German, `34.22%` in English — from the ratio (0.3422), not the percentage.
- * A literal `%` after formatted digits gave Persian digits a Latin sign, and a
- * chart's own `toFixed` gave Latin digits (w2/133).
+ * A share, or progress toward a target, written the language's way —
+ * `۳۴٫۲۲٪` in Persian, `34,22 %` in German, `34.22%` in English — from the
+ * ratio (0.3422), not the percentage. A literal `%` after formatted digits
+ * gave Persian digits a Latin sign, and a chart's own `toFixed` gave Latin
+ * digits (w2/133).
+ *
+ * Rounded to the nearest, except at the two ends, as mobile writes them
+ * (w23-routine/370, 372). The whole (a ratio of exactly 1) alone reads
+ * "100%": one that would round to it reads one step under (`99%`, `99.9%`)
+ * below it and one step over (`101%`) above it, so $10.00 of a $9.96 budget
+ * is not "100%" beside Above target. Nothing alone reads "0%": a ratio above
+ * 0 that would round to it reads "<1%" (or "<0.1%" at one digit).
  */
 export function formatPercent(
   ratio: number,
@@ -60,11 +68,21 @@ export function formatPercent(
   maximumFractionDigits: number,
   minimumFractionDigits = maximumFractionDigits,
 ): string {
-  return numberFormat(locale, {
+  const format = numberFormat(locale, {
     style: "percent",
     minimumFractionDigits,
     maximumFractionDigits,
-  }).format(ratio);
+  });
+  // The smallest step the digits show, as a ratio: 0.01 for whole percents.
+  const step = 10 ** -(maximumFractionDigits + 2);
+  const shown = format.format(ratio);
+  if (ratio > 0 && shown === format.format(0)) {
+    return `<${format.format(step)}`;
+  }
+  if (ratio !== 1 && shown === format.format(1)) {
+    return format.format(ratio < 1 ? 1 - step : 1 + step);
+  }
+  return shown;
 }
 
 /**
