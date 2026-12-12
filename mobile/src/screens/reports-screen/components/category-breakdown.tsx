@@ -7,6 +7,7 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { disclosureAccessibility } from "@/common/accessibility";
+import { breakableAccount } from "@/common/account-util";
 import { Ionicons } from "@expo/vector-icons";
 import { ColorTheme } from "@/types/theme-props";
 import { useThemeStyle } from "@/common/hooks/use-theme-style";
@@ -89,7 +90,9 @@ const getStyles = (theme: ColorTheme) =>
     // `rowMinHeight` is already a minimum, so the taller row is safe. Several
     // distinct categories share a prefix (compressed single-child chains are
     // named `${path}:${node.name}`), so truncating the name is what made rows
-    // indistinguishable — wrapping keeps them apart.
+    // indistinguishable — wrapping keeps them apart. Such a name is drawn
+    // breakable (as on the Accounts tree), so it wraps at its colons, never
+    // inside a word ("Entertainment:Streami" / "ng", w23-routine/383).
     stackedColumn: {
       flex: 1,
       marginEnd: space.md,
@@ -268,7 +271,7 @@ export function CategoryBreakdown({
             key={`stacked-child-name-${fontScale}`}
             style={styles.stackedChildName}
           >
-            {name}
+            {breakableAccount(name)}
           </Text>
           <AmountText style={styles.stackedChildValue}>{amountText}</AmountText>
         </View>
@@ -346,7 +349,7 @@ export function CategoryBreakdown({
       <View style={styles.topLine}>
         <View style={styles.stackedColumn}>
           <Text key={`stacked-name-${fontScale}`} style={styles.stackedName}>
-            {node.name}
+            {breakableAccount(node.name)}
           </Text>
           <AmountText mono="medium" style={styles.stackedValue}>
             {amountText}

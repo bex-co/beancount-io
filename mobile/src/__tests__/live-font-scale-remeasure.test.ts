@@ -3197,6 +3197,7 @@ describe("CategoryBreakdown live font-scale remeasurement", () => {
           accessibilityState: { expanded },
         }),
       },
+      "@/common/account-util": accountUtil,
       "@/common/hooks/use-theme-style": themeHooks,
       "@/common/theme": {
         fontSizes: { xs: 11, sm: 12, md: 14, display: 24 },
@@ -3418,6 +3419,116 @@ describe("CategoryBreakdown live font-scale remeasurement", () => {
     noteTextsBefore.forEach((node, index) => {
       expect(noteTextsEnlarged[index].props.key).not.toEqual(node.props.key);
     });
+  });
+
+  // w23-routine/383: a folded single-child chain is one token, so at AX2 the
+  // stacked name broke inside a word ("Entertainment:Streami" / "ng",
+  // "Maintenance:Applian" / "ces"). Stacked names wrap at their colons, as on
+  // the Accounts tree; the default-size line, the spoken names and the expand
+  // tap are unchanged.
+  it("wraps stacked names at their colons and keeps the real name for VoiceOver and the expand tap", () => {
+    const chainProps = {
+      ...populatedProps,
+      total: 135.49,
+      note: null,
+      items: [
+        {
+          account: "Expenses:Household:Repairs",
+          name: "Household:Repairs",
+          value: 120,
+          children: [
+            {
+              account: "Expenses:Household:Repairs:Maintenance:Appliances",
+              name: "Maintenance:Appliances",
+              value: 80,
+              children: [],
+            },
+            {
+              account: "Expenses:Household:Repairs:Insurance",
+              name: "Insurance",
+              value: 40,
+              children: [
+                {
+                  account: "Expenses:Household:Repairs:Insurance:Home",
+                  name: "Home",
+                  value: 40,
+                  children: [],
+                },
+              ],
+            },
+          ],
+        },
+        {
+          account: "Expenses:Entertainment:Streaming",
+          name: "Entertainment:Streaming",
+          value: 15.49,
+          children: [],
+        },
+      ],
+    };
+    const nameTexts = (tree: Node, prefix: string) =>
+      findAll(tree, ofType("Text")).filter((node) =>
+        String(node.props.key).startsWith(prefix),
+      );
+    const rowById = (tree: Node, testID: string) =>
+      findAll(tree, (node) => node.props.testID === testID)[0];
+
+    // Expand the folded parent at the default size: the tap is the drill-down.
+    const atLarge = render(CategoryBreakdown, chainProps);
+    rowById(atLarge, "category-row-Expenses:Household:Repairs").props.onPress();
+    const expandedLarge = render(CategoryBreakdown, chainProps);
+    expect(nameTexts(expandedLarge, "top-name-").map(textOf)).toEqual([
+      "Household:Repairs",
+      "Entertainment:Streaming",
+    ]);
+    expect(nameTexts(expandedLarge, "child-name-").map(textOf)).toEqual([
+      "Maintenance:Appliances",
+      "Insurance",
+    ]);
+    for (const node of nameTexts(expandedLarge, "top-name-")) {
+      expect(node.props.numberOfLines).toBe(1);
+    }
+
+    fontScale = 2.143;
+    const atAx2 = render(CategoryBreakdown, chainProps);
+    const stackedTop = nameTexts(atAx2, "stacked-name-");
+    const stackedChild = nameTexts(atAx2, "stacked-child-name-");
+    expect(stackedTop.map(textOf)).toEqual([
+      ["Household:", "Repairs"].join("​"),
+      ["Entertainment:", "Streaming"].join("​"),
+    ]);
+    expect(stackedChild.map(textOf)).toEqual([
+      ["Maintenance:", "Appliances"].join("​"),
+      "Insurance",
+    ]);
+    // No line limit at stacked sizes (w3-routine/183).
+    for (const node of [...stackedTop, ...stackedChild]) {
+      expect(node.props.numberOfLines).toBe(undefined);
+    }
+
+    // VoiceOver reads the real names, with no zero-width characters, and the
+    // expanded state survived the size change.
+    const parent = rowById(atAx2, "category-row-Expenses:Household:Repairs");
+    expect(parent.props.accessibilityLabel).toBe("Household:Repairs");
+    expect(parent.props.accessibilityState).toEqual({ expanded: true });
+
+    // A child's own expand tap still opens its sub-accounts at AX2.
+    rowById(
+      atAx2,
+      "category-row-Expenses:Household:Repairs:Insurance",
+    ).props.onPress();
+    const childExpanded = render(CategoryBreakdown, chainProps);
+    expect(nameTexts(childExpanded, "stacked-child-name-").map(textOf)).toEqual(
+      [["Maintenance:", "Appliances"].join("​"), "Insurance", "Home"],
+    );
+
+    // And the parent's tap collapses it again.
+    rowById(
+      childExpanded,
+      "category-row-Expenses:Household:Repairs",
+    ).props.onPress();
+    const collapsed = render(CategoryBreakdown, chainProps);
+    expect(nameTexts(collapsed, "stacked-child-name-")).toEqual([]);
   });
 });
 
