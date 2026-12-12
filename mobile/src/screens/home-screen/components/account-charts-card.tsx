@@ -101,17 +101,34 @@ type AccountChartsCardProps = {
   ledgerId: string;
 };
 
-type Measurements = {
-  scope: string;
-  captionHeight: number;
-  headerHeight: number | null;
-};
-
-const emptyMeasurements = (scope: string): Measurements => ({
-  scope,
-  captionHeight: 0,
-  headerHeight: null,
-});
+/**
+ * The tallest height reported within one scope, so switching tabs never moves
+ * the pager. Max, not last: the three pages carry different amounts and
+ * captions and only the one showing reports, so the reserved space has to fit
+ * whichever it is. A measurement only holds for what it measured, so a new
+ * scope starts from nothing; the caller remounts the measured views on it so
+ * they report again.
+ */
+function useScopedMax(
+  scope: string,
+): [number | null, (height: number) => void] {
+  const [measured, setMeasured] = useState<{
+    scope: string;
+    height: number | null;
+  }>(() => ({ scope, height: null }));
+  const report = useCallback(
+    (height: number) =>
+      setMeasured((previous) =>
+        previous.scope === scope &&
+        previous.height !== null &&
+        previous.height >= height
+          ? previous
+          : { scope, height },
+      ),
+    [scope],
+  );
+  return [measured.scope === scope ? measured.height : null, report];
+}
 
 /**
  * Top-of-dashboard card whose tab strip switches between three balance-sheet
@@ -138,40 +155,29 @@ export function AccountChartsCard({
   const router = useRouter();
   const guest = useGuest();
   const [range, setRange] = useState<TimeRange>("6M");
-  // The tallest status line and page header any page has shown, so switching
-  // tabs never moves the pager. Max, not last: the three pages carry different
-  // amounts and captions, so the pager has to fit whichever is showing. The
-  // maxima only hold for one ledger at one text size and width. Outside that
-  // scope they are stale, so a new scope starts over and remounts the measured
-  // views so they report again.
+  // The status line and page header heights hold for one ledger at one text
+  // size and width (w2/058), and only for what the pages say. A refresh that
+  // removes or shortens every status line must give the space back without a
+  // relaunch (w23-routine/378), so the caption texts scope the caption. The
+  // headers are scoped on whether each page has a footnote, not on its text:
+  // the cost-basis figures change with every price, and a new header scope
+  // remounts the charts, which replays their entrance.
   const { width, fontScale } = useWindowDimensions();
   const scope = `${ledgerId}|${locale}|${fontScale}|${width}`;
-  const [measured, setMeasured] = useState(() => emptyMeasurements(scope));
-  const current =
-    measured.scope === scope ? measured : emptyMeasurements(scope);
-  const { captionHeight, headerHeight } = current;
-  const handleHeaderLayout = useCallback(
-    (height: number) =>
-      setMeasured((previous) => {
-        const base =
-          previous.scope === scope ? previous : emptyMeasurements(scope);
-        return base.headerHeight === null || height > base.headerHeight
-          ? { ...base, headerHeight: height }
-          : base;
-      }),
-    [scope],
-  );
-  const handleCaptionLayout = useCallback(
-    (height: number) =>
-      setMeasured((previous) => {
-        const base =
-          previous.scope === scope ? previous : emptyMeasurements(scope);
-        return height > base.captionHeight
-          ? { ...base, captionHeight: height }
-          : base;
-      }),
-    [scope],
-  );
+  const captionScope = JSON.stringify([
+    scope,
+    captions.netWorth ?? null,
+    captions.assets ?? null,
+    captions.liabilities ?? null,
+  ]);
+  const headerScope = JSON.stringify([
+    scope,
+    footnotes.netWorth !== undefined,
+    footnotes.assets !== undefined,
+    footnotes.liabilities !== undefined,
+  ]);
+  const [captionHeight, handleCaptionLayout] = useScopedMax(captionScope);
+  const [headerHeight, handleHeaderLayout] = useScopedMax(headerScope);
   const pageHeight = chartPageHeight(headerHeight, CHART_HEIGHT, PAGE_HEIGHT);
 
   // One door for all three pages: pinned to the tab row (not a lone header
@@ -253,7 +259,7 @@ export function AccountChartsCard({
     );
     return (
       <InteractiveLineChartD3
-        key={`${key}|${scope}`}
+        key={`${key}|${headerScope}`}
         // The tab above names the page for the eye, so no heading is drawn;
         // a screen reader still gets which curve it is (w21/441, w21/499).
         a11yLabel={t(key)}
@@ -279,17 +285,22 @@ export function AccountChartsCard({
           height={pageHeight}
           trailing={seeAll}
           header={(activeIndex) => (
-            <View style={{ minHeight: captionHeight }}>
+            <View style={{ minHeight: captionHeight ?? 0 }}>
               {captions[charts[activeIndex].key] !== undefined && (
                 <PressableScale
-                  key={scope}
+                  key={captionScope}
                   style={styles.caption}
                   onPress={() => onCaptionPress(charts[activeIndex].key)}
                   accessibilityRole="button"
                   accessibilityLabel={captions[charts[activeIndex].key]}
                   accessibilityHint={t("valuationDetailsHint")}
+                  // The slot holds the line's margin too, or a page without a
+                  // status line would sit that much higher.
                   onLayout={(event) =>
-                    handleCaptionLayout(event.nativeEvent.layout.height)
+                    handleCaptionLayout(
+                      event.nativeEvent.layout.height +
+                        styles.caption.marginBottom,
+                    )
                   }
                 >
                   <Text style={[styles.captionText, { color: theme.black80 }]}>
