@@ -225,9 +225,15 @@ export function SpendingCard({
       }) === "failed" ? (
         <CardLoadFailure
           onRetry={() =>
-            void Promise.all([
+            // The scheduled-entry check too, as a pull does: it failed with
+            // the rest, and read as "none scheduled" it let this month count
+            // bills pre-entered for later in it (w23-routine/362). The tile
+            // stays busy until the reads settle.
+            Promise.all([
               context.refetch(),
-              contextSettled ? refetch() : Promise.resolve(),
+              contextSettled ? refetch() : undefined,
+              refetchScheduled(),
+              contextSettled && scheduled ? toToday.refetch() : undefined,
             ]).catch(() => undefined)
           }
         />

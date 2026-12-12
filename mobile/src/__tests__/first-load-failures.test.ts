@@ -79,10 +79,10 @@ describe("the Home budget panel", () => {
 describe("Reports and Accounts", () => {
   it("Reports replaces the statement cards with a retry when nothing loaded", () => {
     const source = read("screens", "reports-screen", "reports-screen.tsx");
-    // The context failing is a failure too (w21/406); one retry reads both.
+    // The context failing is a failure too (w21/406); one retry reads both,
+    // rendered in reports-screen/__tests__/load-failure-retry.test.ts.
     expect(source.includes("{failed ? (")).toBe(true);
     expect(source.includes("<CardLoadFailure")).toBe(true);
-    expect(source.includes("incomeRefetch(), ledgerMetaRefetch()")).toBe(true);
   });
 
   it("Accounts shows a retry rather than No accounts", () => {

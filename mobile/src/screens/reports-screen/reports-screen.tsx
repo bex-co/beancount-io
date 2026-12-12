@@ -156,21 +156,37 @@ const ReportsScreenImpl = (): JSX.Element => {
   const { month: latestEntryMonth, refetch: latestEntryRefetch } =
     useLatestEntryMonth(ledgerId, today, Boolean(guest));
 
-  const client = useApolloClient();
-  const onRefresh = useCallback(async () => {
-    setRefreshing(true);
-    try {
-      // The scheduled-entry check is cached too: an entry pre-entered
-      // elsewhere is not in it (w21/470).
-      // The read context too: the failure state and the stale banner depend on
-      // it, and a pull that left it alone kept both after the network returned
-      // (w21/574).
-      await Promise.all([
+  // Every read the report is drawn from, for a pull and for Try again. The
+  // scheduled-entry check is cached too: an entry pre-entered elsewhere is not
+  // in it (w21/470). The read context too: the failure state and the stale
+  // banner depend on it, and a pull that left it alone kept both after the
+  // network returned (w21/574). Try again that left the check and the
+  // latest-entry read failed counted bills pre-entered for later this month
+  // (w23-routine/362).
+  const refetchReport = useCallback(
+    () =>
+      Promise.all([
         incomeRefetch(),
         ledgerMetaRefetch(),
         scheduledRefetch(),
         latestEntryRefetch(),
         scheduled ? toTodayRefetch() : undefined,
+      ]),
+    [
+      incomeRefetch,
+      ledgerMetaRefetch,
+      scheduledRefetch,
+      latestEntryRefetch,
+      scheduled,
+      toTodayRefetch,
+    ],
+  );
+  const client = useApolloClient();
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await Promise.all([
+        refetchReport(),
         refetchNamedQueries(client, LEDGER_ERROR_QUERIES),
       ]);
     } catch {
@@ -178,15 +194,7 @@ const ReportsScreenImpl = (): JSX.Element => {
     } finally {
       setRefreshing(false);
     }
-  }, [
-    incomeRefetch,
-    ledgerMetaRefetch,
-    scheduledRefetch,
-    latestEntryRefetch,
-    scheduled,
-    toTodayRefetch,
-    client,
-  ]);
+  }, [refetchReport, client]);
 
   const rangeOptions = TIME_RANGES.map((key) => ({
     key,
@@ -307,12 +315,9 @@ const ReportsScreenImpl = (): JSX.Element => {
           // inset, and a second one put it 16 pt in from their titles
           // (w23-routine/352).
           <DashboardCard bleed>
+            {/* The tile stays busy until the reads settle. */}
             <CardLoadFailure
-              onRetry={() =>
-                void Promise.all([incomeRefetch(), ledgerMetaRefetch()]).catch(
-                  () => undefined,
-                )
-              }
+              onRetry={() => refetchReport().catch(() => undefined)}
             />
           </DashboardCard>
         ) : (

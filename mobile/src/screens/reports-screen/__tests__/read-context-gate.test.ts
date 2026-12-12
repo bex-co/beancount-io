@@ -33,19 +33,10 @@ describe("the read context gate", () => {
         'constfailed=statementState==="failed"||contextState==="failed";',
       ),
     ).toBe(true);
-    expect(
-      src.includes("Promise.all([incomeRefetch(),ledgerMetaRefetch()])"),
-    ).toBe(true);
   });
 
-  // w21/574: a pull re-read only the statement, so "Failed to load" and the stale
-  // banner, which also follow the read context, outlived the network's return.
-  it("Reports' pull to refresh re-reads the read context with the statement", () => {
-    const src = read("screens/reports-screen/reports-screen.tsx");
-    const pull = src.slice(src.indexOf("constonRefresh=useCallback("));
-    const body = pull.slice(0, pull.indexOf("},["));
-    expect(body.includes("incomeRefetch(),ledgerMetaRefetch(),")).toBe(true);
-  });
+  // Try again and the pull re-reading the read context (w21/574) are rendered
+  // in load-failure-retry.test.ts.
 
   it("Reports leaves Recent transactions out on a failure, so it cannot say 'No transactions yet'", () => {
     const src = read("screens/reports-screen/reports-screen.tsx");
