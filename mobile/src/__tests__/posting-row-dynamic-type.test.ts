@@ -33,10 +33,25 @@ describe("PostingRow at enlarged text sizes", () => {
     ).toBe(true);
   });
 
-  it("keeps the middle ellipsis that shows an account's root and leaf", () => {
+  // w23-routine/380: one middle-ellipsized line cut
+  // `Expenses:Entertainment:Streaming` to "Expenses:Ente…ment:Streaming" at the
+  // default size, and two legs that differ in a middle segment read the same.
+  // As on New Transaction (w23-routine/379), the account wraps at its colons
+  // onto up to three lines at every size and loses its head, never its middle.
+  it("keeps the account's leaf on up to three lines at every size", () => {
+    const keyIdx = SOURCE.indexOf("key={`account-${fontScale}`}");
+    expect(keyIdx >= 0).toBe(true);
+    const account = SOURCE.slice(
+      SOURCE.lastIndexOf("<Text", keyIdx),
+      SOURCE.indexOf("</Text>", keyIdx),
+    );
+    expect(account.includes("numberOfLines={3}")).toBe(true);
+    expect(account.includes('ellipsizeMode="head"')).toBe(true);
+    expect(account.includes("stacked")).toBe(false);
+    expect(account.includes('"middle"')).toBe(false);
     expect(
-      SOURCE.replace(/\s+/g, " ").includes(
-        'numberOfLines={1} ellipsizeMode="middle"',
+      account.includes(
+        "{isolateAccountPath(breakableAccount(posting.account))}",
       ),
     ).toBe(true);
   });

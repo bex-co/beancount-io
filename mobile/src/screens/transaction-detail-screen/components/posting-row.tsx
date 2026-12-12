@@ -1,4 +1,5 @@
 import { useCallback, useState } from "react";
+import { breakableAccount } from "@/common/account-util";
 import { isolateAccountPath } from "@/common/bidi";
 import {
   LayoutChangeEvent,
@@ -229,10 +230,17 @@ export function PostingRow({
             <Text
               key={`account-${fontScale}`}
               style={styles.account}
-              numberOfLines={1}
-              ellipsizeMode="middle"
+              // As on New Transaction (w23-routine/379): at every size the
+              // account wraps at its colons and, out of room on the last line,
+              // loses its head, never its leaf. One middle-ellipsized line
+              // cut `Expenses:Entertainment:Streaming` to
+              // "Expenses:Ente…ment:Streaming" at the default size, and two
+              // legs that differ in a middle segment read the same
+              // (w23-routine/380).
+              numberOfLines={3}
+              ellipsizeMode="head"
             >
-              {isolateAccountPath(posting.account)}
+              {isolateAccountPath(breakableAccount(posting.account))}
             </Text>
             {posting.pending ? (
               <View style={styles.badge}>

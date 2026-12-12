@@ -166,7 +166,8 @@ describe("isolateAccountPath", () => {
           "components",
           "posting-row.tsx",
         ],
-        "{isolateAccountPath(posting.account)}",
+        // Wrapped at its colons at every size (w23-routine/380).
+        "{isolateAccountPath(breakableAccount(posting.account))}",
       ],
       [
         [

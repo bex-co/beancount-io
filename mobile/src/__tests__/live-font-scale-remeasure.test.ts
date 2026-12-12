@@ -5729,6 +5729,7 @@ describe("PostingRow live font-scale remeasurement", () => {
     {
       "react-native": reactNative,
       "@expo/vector-icons": { Ionicons: "Ionicons" },
+      "@/common/account-util": accountUtil,
       "@/common/bidi": bidi,
       "@/common/hooks/use-theme-style": themeHooks,
       "@/common/hooks/use-translations": {
@@ -5820,7 +5821,10 @@ describe("PostingRow live font-scale remeasurement", () => {
 
     expect(textsAx1.map(textOf)).toEqual([
       "To",
-      bidi.isolateAccountPath("Expenses:Transport"),
+      // Wrapped at its colons at every size (w23-routine/380).
+      bidi.isolateAccountPath(
+        accountUtil.breakableAccount("Expenses:Transport"),
+      ),
       "!",
       "receipt: https://example.com/r1",
       "note: bus",

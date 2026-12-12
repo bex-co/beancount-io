@@ -2,6 +2,7 @@ import fs from "fs";
 import path from "path";
 import vm from "vm";
 import ts from "typescript";
+import * as accountUtil from "../../../../common/account-util";
 import * as dynamicType from "../../../../common/theme/dynamic-type";
 import { HERO_AMOUNT_FIT } from "../../../../components/amount-text/hero-amount-fit";
 
@@ -55,6 +56,7 @@ function load(): (props: Record<string, unknown>) => Node {
       useWindowDimensions: () => ({ fontScale }),
     },
     "@expo/vector-icons": { Ionicons: "Ionicons" },
+    "@/common/account-util": accountUtil,
     "@/common/bidi": { isolateAccountPath: (account: string) => account },
     "@/common/theme": {
       fonts: { mono: "mono" },
@@ -189,5 +191,51 @@ describe("PostingRow with an amount wider than its column", () => {
     });
     const [line] = findAll(row, (node) => node.type === "View");
     expect(flat(line.props.style).flexDirection).toBe("row");
+  });
+});
+
+// w23-routine/380: at the default size the account was one middle-ellipsized
+// line of about 216 pt, so `Expenses:Entertainment:Streaming` read
+// "Expenses:Ente…ment:Streaming" and two legs differing in a middle segment
+// read the same. Beside the amount and on its own line alike, it now wraps at
+// its colons onto up to three lines and loses its head, never its leaf.
+describe("PostingRow account", () => {
+  const account = (name: string, scale: number) => {
+    fontScale = scale;
+    slots = [];
+    cursor = 0;
+    const row = PostingRow({
+      posting: { account: name, amount: SHORT },
+      directionLabel: "To",
+      showDivider: false,
+      onPress: () => {},
+    });
+    const [text] = findAll(
+      row,
+      (node) =>
+        node.type === "Text" && String(node.props.key).startsWith("account-"),
+    );
+    return { text, label: row.props.accessibilityLabel as string };
+  };
+
+  it("wraps at its colons onto up to three lines, losing only its head", () => {
+    for (const scale of [1, 2.143]) {
+      const { text, label } = account(
+        "Expenses:Entertainment:Streaming",
+        scale,
+      );
+      expect(text.props.numberOfLines).toBe(3);
+      expect(text.props.ellipsizeMode).toBe("head");
+      // A zero-width space after each colon is where a line may break.
+      expect(text.children).toEqual([
+        ["Expenses:", "Entertainment:", "Streaming"].join(
+          String.fromCharCode(0x200b),
+        ),
+      ]);
+      // VoiceOver still reads the account as written.
+      expect(label.startsWith("To: Expenses:Entertainment:Streaming, ")).toBe(
+        true,
+      );
+    }
   });
 });
