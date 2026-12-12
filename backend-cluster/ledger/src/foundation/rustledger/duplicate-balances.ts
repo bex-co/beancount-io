@@ -1,10 +1,9 @@
 import BigNumber from "bignumber.js";
 import type { BeancountError, DirectiveJson, FileMap } from "@rustledger/wasm";
-import { indexBlocks } from "./block-index";
 import { CURRENCY, numberValue, type ClosingPosting } from "./check-closing";
 import { beancountPluginRuns } from "./plugins/collect-plugins";
 import { SOURCE_DATE, sourceDateOf } from "./source-date";
-import { stockLoadOrder } from "./source-slice";
+import { probeBlocks, stockLoadOrder } from "./source-slice";
 import { withStockLines } from "./stock-lines";
 
 /** Stock's `validate_duplicate_balances` message. */
@@ -95,9 +94,13 @@ export function duplicateBalanceErrors(
 
   const written = new Map<string, Assertion[]>();
   const closes = new Map<string, Assertion[]>();
-  const index = indexBlocks(files);
+  // probeBlocks, not splitIntoBlocks: stock and the engine read an indented
+  // dated line no dated directive holds as a declaration of its own, so an
+  // indented figure is still written on its line. A line that continues the
+  // dated directive straight above it starts no probe block, as it starts no
+  // declaration, and stays uncounted.
   stockLoadOrder(files, entryPoint).forEach((file, rank) => {
-    for (const block of index.blocks(file)) {
+    for (const block of probeBlocks(files[file] ?? "")) {
       if (!block.isDated) continue;
       const header = block.text.split("\n", 1)[0]!.replace(/\r$/u, "");
       const date = sourceDateOf(header)!;

@@ -610,9 +610,11 @@ export function strayQuoteLineRanges(
  * date or a statement's keyword, its text from there (w31-routine/295). Stock's
  * parser reads the declaration on such a line past `unexpected INDENT`, and
  * the engine past `top-level directive must start at column 0`, so a note
- * there is booked, and a `pushtag` there tags the entries below it.
+ * there is booked, and a `pushtag` there tags the entries below it. Any scan
+ * that places the engine's directives back onto source lines must read these
+ * too: an indented figure is still the day's figure.
  */
-function probeBlocks(text: string): SourceBlock[] {
+export function probeBlocks(text: string): SourceBlock[] {
   const blocks = splitIntoBlocks(text);
   const lines = text.split("\n");
   const read = withStrayQuotesMasked(text);
