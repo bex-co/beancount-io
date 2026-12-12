@@ -123,8 +123,8 @@ describe("Add Budget's form", () => {
     expect(src.includes("useAccountOpenCurrencies(ledgerId)")).toBe(true);
     expect(
       src.includes(
-        "pickedCurrency||budgetStartCurrency(accountAllows,accountOnlyCurrency(account,held),",
-      ),
+        "constunpickedCurrency=budgetStartCurrency(accountAllows,accountOnlyCurrency(account,held),",
+      ) && src.includes("constcurrency=pickedCurrency||unpickedCurrency;"),
     ).toBe(true);
   });
 

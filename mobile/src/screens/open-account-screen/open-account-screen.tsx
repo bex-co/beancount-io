@@ -3,6 +3,7 @@ import { isolateAccountPath } from "@/common/bidi";
 import { formatLedgerDate } from "@/common/date-format";
 import { InlineError } from "@/components/inline-error";
 import { useUnsavedChangesGuard } from "@/common/hooks/use-unsaved-changes-guard";
+import { isDraftDirty } from "@/common/draft-dirty";
 import { CardLoadFailure } from "@/components/card-load-failure";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -59,7 +60,6 @@ import {
   type AccountRootPrefix,
   validateAccountName,
   existingAccountNotice,
-  isOpenAccountDraftDirty,
   ledgerSpelling,
   openAccountSubmitState,
 } from "./account-name";
@@ -306,7 +306,7 @@ export function OpenAccountScreenComponent(): JSX.Element {
   const defaultCurrency = useRef("");
   useUnsavedChangesGuard(
     !saved &&
-      isOpenAccountDraftDirty(
+      isDraftDirty(
         { rootPrefix, subPath, currency, date: getFormatDate(date) },
         {
           rootPrefix: seed.rootPrefix,

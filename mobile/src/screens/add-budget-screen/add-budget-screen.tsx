@@ -50,6 +50,7 @@ import {
 import { contentColumn } from "@/common/content-column";
 import { pushAccountPicker } from "@/screens/account-picker-screen/push-account-picker";
 import { useUnsavedChangesGuard } from "@/common/hooks/use-unsaved-changes-guard";
+import { isDraftDirty } from "@/common/draft-dirty";
 import { updateBudgetDates } from "./update-date";
 import { useBudgetGroups } from "@/screens/budget-screen/hooks/use-budget-groups";
 import { budgetInEffectDate } from "@/screens/budget-screen/selectors/budget-selectors";
@@ -261,9 +262,9 @@ function AddBudgetScreenImpl(): JSX.Element {
   // ledger's `fiscal-year-end` permits it; Add offers the fiscal cadences the
   // same way. One the ledger or an older server cannot take is named, explained
   // before Done and never sent (w23-routine/314, w23-routine/335).
-  const [interval, setInterval] = useState<WritableBudgetInterval>(() =>
-    initialBudgetInterval(params.interval),
-  );
+  const startInterval = initialBudgetInterval(params.interval);
+  const [interval, setInterval] =
+    useState<WritableBudgetInterval>(startInterval);
   const fiscalYearEnd = useLedgerFiscalYearEndQuery({
     variables: { ledgerId },
     skip: !ledgerId,
@@ -276,10 +277,14 @@ function AddBudgetScreenImpl(): JSX.Element {
     refused: fiscalRefused,
   });
   const [amount, setAmount] = useState("");
-  const [pickedCurrency, setPickedCurrency] = useState(params.currency ?? "");
+  const startPicked = params.currency ?? "";
+  const [pickedCurrency, setPickedCurrency] = useState(startPicked);
   // An Update starts no earlier than the entry it replaces (w21/623).
   const dates = updateBudgetDates(params.currentDate, new Date());
   const [date, setDate] = useState(() => dates.initial);
+  // The day the form opened on, kept: `dates.initial` is today, so a form left
+  // open past midnight would otherwise count as changed.
+  const startDate = useRef(getFormatDate(date));
   const [picker, setPicker] = useState<PickerKind>(null);
   const [typedCurrencies, setTypedCurrencies] = useState<string[]>([]);
   const [otherCurrencyVisible, setOtherCurrencyVisible] = useState(false);
@@ -289,10 +294,8 @@ function AddBudgetScreenImpl(): JSX.Element {
   // must never invite a duplicate resubmit (w1/032).
   const [saved, setSaved] = useState(false);
   // Set as the save lands, before it navigates away: leaving after a save is not
-  // a discard. A typed amount asks before Back drops it, as the other write forms
-  // do (w21/631).
+  // a discard.
   const savedOutRef = useRef(false);
-  useUnsavedChangesGuard(!saved && amount.trim().length > 0, savedOutRef);
 
   // Empty means "not chosen yet" — the picker only ever sets a non-empty value,
   // so the ledger's default fills in until then without an effect to sync it.
@@ -305,15 +308,39 @@ function AddBudgetScreenImpl(): JSX.Element {
   // From the trial balance in units, which holds every root's accounts.
   const { data: heldData } = useTrialBalance(ledgerId, undefined, "units");
   const held = useMemo(() => heldCurrenciesOf(heldData), [heldData]);
-  const currency =
-    pickedCurrency ||
-    budgetStartCurrency(
-      accountAllows,
-      accountOnlyCurrency(account, held),
-      metaLoading
-        ? ""
-        : defaultBudgetCurrency(currencies, ledgerMeta?.currencies ?? []),
-    );
+  const unpickedCurrency = budgetStartCurrency(
+    accountAllows,
+    accountOnlyCurrency(account, held),
+    metaLoading
+      ? ""
+      : defaultBudgetCurrency(currencies, ledgerMeta?.currencies ?? []),
+  );
+  const currency = pickedCurrency || unpickedCurrency;
+
+  // Back asks before it drops any change, as on Open Account: a typed amount
+  // (w21/631), and a picked account, interval, date or currency too
+  // (w23-routine/368). The currency counts only where it differs from the one
+  // the form shows unpicked, so the ledger's default settling never does.
+  useUnsavedChangesGuard(
+    !saved &&
+      isDraftDirty(
+        {
+          account,
+          interval,
+          amount: amount.trim(),
+          currency,
+          date: getFormatDate(date),
+        },
+        {
+          account: lockedAccount ?? "",
+          interval: startInterval,
+          amount: "",
+          currency: startPicked || unpickedCurrency,
+          date: startDate.current,
+        },
+      ),
+    savedOutRef,
+  );
   // Said before Done, which still sends it: the server's refusal was the first
   // word, and the currency the account needs was not on the wheel.
   const currencyRefused = refusesCurrency(accountAllows, currency);
