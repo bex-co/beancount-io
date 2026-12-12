@@ -9,6 +9,7 @@ import ts from "typescript";
 let guest: { ledgerId: string } | null = { ledgerId: "open_ledger/example" };
 let listReads = 0;
 let permissionSkip = false;
+let permissionRefetches = 0;
 let storePurchaseKeys: (string | null)[] = [];
 const react = {
   createContext: () => ({ Provider: "Provider" }),
@@ -68,6 +69,10 @@ function load(file: string): any {
                     id: "previous/private",
                     permissions: { push: true, admin: true },
                   },
+                },
+                // Apollo's refetch sends the read even when it is skipped.
+                refetch: async () => {
+                  permissionRefetches += 1;
                 },
               };
             },
@@ -148,6 +153,18 @@ describe("guest guards with a previously authenticated cache", () => {
     guest = null;
     expect(useLedgerAccess().canWrite).toBe(true);
     expect(permissionSkip).toBe(false);
+  });
+  // w23-routine/360: a screen's Try again and pull re-read the permissions.
+  it("sends no permission read when a guest's screen retries", async () => {
+    permissionRefetches = 0;
+    await useLedgerAccess().refetch();
+    expect(permissionRefetches).toBe(0);
+  });
+  it("re-reads a signed-in owner's permissions when the screen retries", async () => {
+    guest = null;
+    permissionRefetches = 0;
+    await useLedgerAccess().refetch();
+    expect(permissionRefetches).toBe(1);
   });
   it("redirects the protected route layout to Welcome even with a selected guest ledger", () => {
     storePurchaseKeys = [];

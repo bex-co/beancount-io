@@ -136,8 +136,11 @@ describe("Home's net-worth chart card", () => {
     const home = read("screens/home-screen/home-screen.tsx");
     expect(home.includes("error={chartError}")).toBe(true);
     expect(home.includes("onRetry={retryChart}")).toBe(true);
+    // With the card's other reads too: home-screen/__tests__/chart-retry.test.ts.
     expect(
-      home.includes("Promise.all([ledgerMetaRefetch(),balanceSheetRefetch()])"),
+      home.includes(
+        "constretryChart=()=>Promise.all([ledgerMetaRefetch(),balanceSheetRefetch(),",
+      ),
     ).toBe(true);
   });
 });

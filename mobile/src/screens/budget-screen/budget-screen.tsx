@@ -109,7 +109,7 @@ function BudgetScreenImpl(): JSX.Element {
   const { t } = useTranslations();
   const router = useRouter();
   const ledgerId = useLedgerGuard();
-  const { canWrite } = useLedgerAccess();
+  const { canWrite, refetch: accessRefetch } = useLedgerAccess();
   const client = useApolloClient();
 
   const [span, setSpan] = useState<BudgetTimeSpan>(DEFAULT_BUDGET_SPAN);
@@ -128,6 +128,10 @@ function BudgetScreenImpl(): JSX.Element {
         client.refetchQueries({
           include: [GetLedgerIntervalTotalsDocument],
         }),
+        // Whether + and each card's Update show: a permission read that
+        // failed on the first load hid them until it was read again
+        // (w23-routine/360).
+        accessRefetch(),
       ]);
     } catch {
       // The list shows its own failure with a Retry (w21/862).

@@ -51,7 +51,7 @@ describe("a paged list whose next page failed", () => {
     const accountRefresh = account.slice(
       account.indexOf("constonRefresh=async()=>{"),
     );
-    const awaited = accountRefresh.indexOf("accountsRefetch(),]);");
+    const awaited = accountRefresh.indexOf("accessRefetch(),]);");
     const accountCleared = accountRefresh.indexOf(
       "setLoadMoreFailedFor(null);",
     );

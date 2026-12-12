@@ -3,6 +3,8 @@ import path from "path";
 import vm from "vm";
 import ts from "typescript";
 
+// Account detail's first-load failures and their retries, rendered.
+//
 // w23-routine/354: when only the journal failed, account detail said "Failed
 // to load journal" under a chart that had loaded, with nothing to tap: the
 // chart's Try again (which also re-reads the journal, w21/577) shows only when
@@ -111,12 +113,26 @@ function renderAccountDetail({
         refetch: read("context"),
       }),
     },
+    // Named by conversion: the screen reads the account at market, in units
+    // and by cost.
     "@/screens/accounts-screen/hooks/use-account-report": {
-      useAccountReport: () => ({
+      useAccountReport: (
+        _ledgerId: string,
+        _account: string,
+        _start?: string,
+        _end?: string,
+        conversion?: string,
+      ) => ({
         data: {},
         loading: false,
         error: undefined,
-        refetch: read("report"),
+        refetch: read(conversion ? `report ${conversion}` : "report"),
+      }),
+    },
+    "@/common/hooks/use-ledger-access": {
+      useLedgerAccess: () => ({
+        canWrite: false,
+        refetch: read("permissions"),
       }),
     },
     "@/screens/accounts-screen/hooks/use-trial-balance": {
@@ -268,6 +284,57 @@ describe("account detail's journal after a failed first load", () => {
   });
 });
 
+// w21/577: the chart's Try again re-reads the journal beneath it, so one tap
+// recovers the whole screen. w23-routine/360: it re-read only the report the
+// chart draws, so the units and by-cost reports, the prices, the trial balance
+// and the permissions stayed failed, and the label and holdings sheet left out
+// "at cost (no price)" with no banner to say so.
+describe("the chart's Try again after a failed first load", () => {
+  const chartOf = (tree: Node): Node => {
+    const header = findAll(tree, "SectionList")[0].props.ListHeaderComponent;
+    return findAll(header, "BalanceChartCard")[0];
+  };
+  const everyChartRead = [
+    "accounts",
+    "context",
+    "journal",
+    "permissions",
+    "prices",
+    "report",
+    "report units",
+    "report units_by_cost",
+  ];
+
+  it("re-reads every read the chart, its label and its sheet are built from, and the journal", async () => {
+    const { tree, refetched } = renderAccountDetail({
+      journal: failed,
+      context: failed,
+    });
+    const chart = chartOf(tree);
+    expect(chart.props.error).toBe(true);
+    await chart.props.onRetry();
+    expect([...refetched].sort()).toEqual(everyChartRead);
+    // No pull spinner: the tile shows its own progress.
+    expect(stateWrites).toEqual([]);
+  });
+
+  it("returns the reads' promise, which settles even when every read fails again", async () => {
+    const { tree, refetched } = renderAccountDetail({
+      journal: failed,
+      context: failed,
+      rejects: everyChartRead,
+    });
+    const pending = chartOf(tree).props.onRetry();
+    expect(typeof pending?.then).toBe("function");
+    let rejection: unknown = null;
+    await pending.catch((error: unknown) => {
+      rejection = error;
+    });
+    expect(rejection).toBe(null);
+    expect([...refetched].sort()).toEqual(everyChartRead);
+  });
+});
+
 // w23-routine/358: RefreshControl drops what onRefresh returns, so a failed
 // pull's rejection went unhandled, a LogBox error in a dev build.
 describe("a failed pull on account detail", () => {
@@ -303,10 +370,11 @@ describe("a failed pull on account detail", () => {
       "close dates",
       "context",
       "journal",
+      "permissions",
       "prices",
       "report",
-      "report",
-      "report",
+      "report units",
+      "report units_by_cost",
     ]);
     // Spinner on, the journal's last page forgotten, spinner off. The paging
     // failure is not cleared: the list did not go back to its first page.

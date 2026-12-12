@@ -55,8 +55,11 @@ type BalanceChartCardProps = {
    * false and shows the stale banner (w21/239).
    */
   error?: boolean;
-  /** Tries the first load again; offered with the failure. */
-  onRetry?: () => void;
+  /**
+   * Tries the first load again; offered with the failure. May return the
+   * retry's promise: the tile then stays busy until it settles.
+   */
+  onRetry?: () => unknown;
   /** Which way a change moves net worth; see `InteractiveLineChartD3`. */
   netWorthSign?: 1 | -1;
   /** A figure in units: no trend colour, no percent; see `InteractiveLineChartD3`. */

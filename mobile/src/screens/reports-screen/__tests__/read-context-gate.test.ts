@@ -62,8 +62,10 @@ describe("the read context gate", () => {
     expect(
       src.includes("sections={isInitialLoading||contextFailed?[]:sections}"),
     ).toBe(true);
-    expect(src.includes("voidledgerMetaRefetch().catch(()=>undefined);")).toBe(
-      true,
-    );
+    expect(
+      src.includes(
+        "constretryChart=useCallback(()=>Promise.all([ledgerMetaRefetch(),",
+      ),
+    ).toBe(true);
   });
 });

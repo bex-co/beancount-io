@@ -92,7 +92,8 @@ type AccountChartsCardProps = {
   loading: boolean;
   /** The first load failed: a failure card with Retry, not a skeleton. */
   error: boolean;
-  onRetry?: () => void;
+  /** May return the retry's promise: the tile then stays busy until it settles. */
+  onRetry?: () => unknown;
   /**
    * Identifies the ledger on screen. Heights measured for one ledger say
    * nothing about the next one's amounts or captions.

@@ -33,6 +33,7 @@ const labels: Record<string, string> = {
   ledgerLoadError: "Failed to load",
 };
 const INTERVAL_TOTALS = { kind: "GetLedgerIntervalTotalsDocument" };
+const PERMISSIONS = "GetLedger";
 
 function renderFailedBudgetScreen(refetch: () => Promise<unknown>): {
   tree: Node;
@@ -74,7 +75,12 @@ function renderFailedBudgetScreen(refetch: () => Promise<unknown>): {
     "@/common/content-column": { contentColumn: {} },
     "@/common/hooks": { useThemeStyle: (fn: any) => fn(stub) },
     "@/common/hooks/use-ledger-access": {
-      useLedgerAccess: () => ({ canWrite: true }),
+      useLedgerAccess: () => ({
+        canWrite: true,
+        refetch: async () => {
+          refetched.push(PERMISSIONS);
+        },
+      }),
     },
     "@/common/hooks/use-translations": {
       useTranslations: () => ({ t: (key: string) => labels[key] ?? key }),
@@ -158,14 +164,22 @@ describe("the Budget screen's first-load failure", () => {
     expect(empty.props.flush).toBe(true);
   });
 
-  it("offers Try again, refetching the directives and the interval totals", async () => {
+  // w23-routine/360: the permission read failed with the budgets, and Try
+  // again left the header without its +.
+  it("offers Try again, refetching the directives, the interval totals and the permissions", async () => {
     let directives = 0;
     const { tree, refetched } = renderFailedBudgetScreen(async () => {
       directives += 1;
     });
     await emptyStateOf(tree).props.onRetry();
     expect(directives).toBe(1);
-    expect(refetched).toEqual([INTERVAL_TOTALS]);
+    expect(refetched).toEqual([INTERVAL_TOTALS, PERMISSIONS]);
+  });
+
+  it("re-reads the permissions on a pull too", async () => {
+    const { tree, refetched } = renderFailedBudgetScreen(async () => undefined);
+    await findAll(tree, "FlatList")[0].props.refreshControl.props.onRefresh();
+    expect(refetched).toEqual([INTERVAL_TOTALS, PERMISSIONS]);
   });
 
   it("catches a failed retry instead of rejecting", async () => {
