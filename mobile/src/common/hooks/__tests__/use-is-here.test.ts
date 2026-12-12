@@ -6,10 +6,27 @@ import ts from "typescript";
 /**
  * w21/194: a save or delete that finished after the user left still navigated,
  * and expo-router's global `back()`/`dismiss(2)` closed whatever screen was on
- * top. Runs the real hook with React and the navigation stubbed.
+ * top. Runs the real hooks with React and the navigation stubbed.
  */
 let focused = true;
 let cleanup: (() => void) | undefined;
+let focusListeners: (() => void)[] = [];
+let backs = 0;
+const navigation = {
+  isFocused: () => focused,
+  addListener: (event: string, listener: () => void) => {
+    if (event !== "focus") throw new Error(`Unexpected event ${event}`);
+    focusListeners.push(listener);
+    return () => {
+      focusListeners = focusListeners.filter((l) => l !== listener);
+    };
+  },
+};
+/** The screen becomes the one shown again, as React Navigation reports it. */
+const showAgain = () => {
+  focused = true;
+  for (const listener of [...focusListeners]) listener();
+};
 const hookExports: Record<string, any> = {};
 vm.runInNewContext(
   ts.transpileModule(
@@ -28,16 +45,25 @@ vm.runInNewContext(
           useCallback: (fn: unknown) => fn,
         };
       if (id === "expo-router")
-        return { useNavigation: () => ({ isFocused: () => focused }) };
+        return {
+          useNavigation: () => navigation,
+          useRouter: () => ({
+            back: () => {
+              backs += 1;
+            },
+          }),
+        };
       throw new Error(`Unexpected dependency ${id}`);
     },
   },
 );
-const { useIsHere } = hookExports;
+const { useIsHere, useBackWhenHere } = hookExports;
 
 beforeEach(() => {
   focused = true;
   cleanup = undefined;
+  focusListeners = [];
+  backs = 0;
 });
 
 describe("useIsHere", () => {
@@ -58,6 +84,62 @@ describe("useIsHere", () => {
     const isHere = useIsHere();
     cleanup?.();
     expect(isHere()).toBe(false);
+  });
+});
+
+// w23-routine/367: Open Account's `router.back()` is only queued when it hands
+// the picker the new account, so the picker is not yet the screen shown.
+describe("useBackWhenHere", () => {
+  it("goes back at once from the screen shown", () => {
+    const backWhenHere = useBackWhenHere();
+    backWhenHere();
+    expect(backs).toBe(1);
+    expect(focusListeners.length).toBe(0);
+  });
+
+  it("goes back once the screen on top has closed and this one is shown", () => {
+    const backWhenHere = useBackWhenHere();
+    focused = false;
+    backWhenHere();
+    expect(backs).toBe(0);
+    showAgain();
+    expect(backs).toBe(1);
+    expect(focusListeners.length).toBe(0);
+    // A later visit is the user's own, not a leftover wait.
+    focused = false;
+    showAgain();
+    expect(backs).toBe(1);
+  });
+
+  it("waits only once however often it is asked", () => {
+    const backWhenHere = useBackWhenHere();
+    focused = false;
+    backWhenHere();
+    backWhenHere();
+    expect(focusListeners.length).toBe(1);
+    showAgain();
+    expect(backs).toBe(1);
+  });
+
+  // w21/905: the user left the picker while Open Account was saving.
+  it("never goes back from a screen that is gone", () => {
+    const backWhenHere = useBackWhenHere();
+    focused = false;
+    cleanup?.();
+    backWhenHere();
+    showAgain();
+    expect(backs).toBe(0);
+    expect(focusListeners.length).toBe(0);
+  });
+
+  it("drops a wait when the screen goes before it is shown again", () => {
+    const backWhenHere = useBackWhenHere();
+    focused = false;
+    backWhenHere();
+    cleanup?.();
+    expect(focusListeners.length).toBe(0);
+    showAgain();
+    expect(backs).toBe(0);
   });
 });
 

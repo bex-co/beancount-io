@@ -46,7 +46,7 @@ import {
 } from "./picker-sections";
 import { ColorTheme } from "@/types/theme-props";
 import { useRouter } from "expo-router";
-import { useIsHere } from "@/common/hooks/use-is-here";
+import { useBackWhenHere } from "@/common/hooks/use-is-here";
 import { SelectedAccount } from "@/common/globalFnFactory";
 import { pushOpenAccount } from "@/screens/open-account-screen/push-open-account";
 import { accountOrderFor, parseCreateRoot } from "./push-account-picker";
@@ -288,7 +288,7 @@ const AccountRow = memo(function AccountRow({
 
 function AccountPickerScreenComponent(): JSX.Element {
   const router = useRouter();
-  const isHere = useIsHere();
+  const backWhenHere = useBackWhenHere();
   const guest = useGuest();
   const ledgerId = useLedgerGuard();
   const { type, selectedItem, entryDate, createRoot } = useRouteParams<{
@@ -521,9 +521,11 @@ function AccountPickerScreenComponent(): JSX.Element {
       onSelectedRef.current?.(account);
       // An account created while the user has since left the picker still
       // arrives, but must not pop whichever screen is on top now (w21/905).
-      if (isHere()) router.back();
+      // Open Account calls this right after its own `back()`, before that
+      // lands, so the picker leaves once it is shown again (w23-routine/367).
+      backWhenHere();
     },
-    [ledgerId, router, guest, isHere],
+    [ledgerId, guest, backWhenHere],
   );
 
   const onPick = useCallback(
