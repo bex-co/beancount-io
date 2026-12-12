@@ -1,6 +1,6 @@
 # w7 · m10 — A plan limits a ledger's size, and a refused write says why
 
-**Worker:** worker1 **Goal:** every app-mediated write that would grow a ledger past its owner's plan size limit is refused with a message that names the ledger's size, the plan's limit, and what frees space or lifts the limit, while shrinking writes always work, and the limit appears wherever the other plan limits do **Status:** todo (t001–t011 done; t012 Closeout next)
+**Worker:** worker1 **Goal:** every app-mediated write that would grow a ledger past its owner's plan size limit is refused with a message that names the ledger's size, the plan's limit, and what frees space or lifts the limit, while shrinking writes always work, and the limit appears wherever the other plan limits do **Status:** done
 
 ## Tasks (in order)
 
@@ -17,7 +17,7 @@
 | t009 | Adoption surface — **DONE** | 30m | t005, t006, t007 |
 | t010 | Simplify — **DONE** | 30m | t009 |
 | t011 | Test coverage — **DONE** | 1h | t009 |
-| t012 | Closeout | 15m | t008, t010, t011 |
+| t012 | Closeout — **DONE** | 15m | t008, t010, t011 |
 
 **Unblocked 2026-12-11** — the owner accepted the website's landed size row as done and took the website's deploy outside this milestone, so t008 closed without the live `/pricing` check. Only the Closeout (t012) is left.
 
@@ -52,6 +52,21 @@ Derived here, from ADR 001 D2: the size check honours the same per-request exemp
 - The checks of every package touched pass, with `python3 scripts/check-repo-rules.py`.
 
 Not in this definition: deploying backend-v2 and the ledger service. That is the owner's step, and the backend goes before any app build that reads the new fields.
+
+## Closeout (2026-12-11)
+
+All twelve tasks are done. Each line of the definition of done was checked against `main`:
+
+- **The write routes refuse.** The ledger service holds `commitLedgerFiles`, the bulk entries route, and the files and change-files routes to the owner's limit (`backend-cluster/ledger/src/core/ledger-limits.ts`, `ledger-size.ts`) and refuses with `repo_size_limit_exceeded`. backend-v2 maps that to `RESOURCE_LIMIT_REACHED` with `limitOwner: LEDGER_OWNER` and holds merges to the same limit (`src/features/gitea/policy/ledger-size-gate.ts`). The message names the size the change would bring the ledger to, its size now, and the limit. It says that deleting files or entries frees space and that a higher plan on the owner's account raises the limit. MCP drops that last sentence because ADR 019 keeps plan wording off it. In the ledger service, `ledger-size-limit-routes.test.ts` and `commit-ledger-files-size-limit.test.ts` show each route refusing, a shrinking edit and a deletion passing on an over-limit ledger, and an Enterprise owner never measured. In backend-v2, `source-slice-parity.test.ts` shows the refusal on REST, GraphQL and MCP, and `pull-request-merge-size-limit.test.ts` covers the merge.
+- **One request, one tier lookup.** The ledger service asks backend-v2 once per write, including a retried commit (the same two test files). `ledger-limits-handler.test.ts` returns both limits from one tier resolution, and the merge makes one tier lookup for both checks.
+- **The limits are carried.** `TIER_LIMITS` sets 102400, 1048576, 5242880, 20971520 and `-1`. `allTierQuotas` on GraphQL and REST, the admin ledger-limits response, and the plan-change preview and email carry `maxRepoSizeKb` (`subscription-resolver.test.ts`, `configuration-parity.test.ts`, `plan-change-preview.test.ts`, `plan-change-email.test.ts`).
+- **The apps.** The dashboard's sidebar shows the open ledger's size against its owner's limit beside the entry count (`directive-usage-indicator.tsx`). Its plan descriptions and comparison carry the size row in every locale. The mobile plan sheet carries the row in all 13 locales through its own `PlanSizeLimits` document, which an older server rejects without affecting the sheet's other documents (`plan-screen-documents.test.ts`). Both apps word the refusal for the owner and for a collaborator (`error-message.test.ts`, `ledger-refusal.test.ts`). Light and dark screenshots are under `.internal/w7-m10/`.
+- **The records.** ADR 001 D2 and D13 and PRFAQ005's limit list describe the size limit (t007). The website's maintainer landed the pricing row, and on 2026-12-11 the owner accepted it without the live check (t008).
+- **The checks.** On `main`, the latest runs of CI (ledger), CI (backend parity), CI (dashboard), CI (cli) and CI's mobile job pass. Each ran on or after the milestone's last change to its package. `python3 scripts/check-repo-rules.py` passes.
+
+t001's and t002's acceptance boxes were never ticked when those tasks closed. This closeout ticked them on the evidence above.
+
+Deployment is the owner's step and was never part of this definition. backend-v2 and the ledger service go first, then the dashboard and any app build that reads the new fields. On 2026-12-11, production's `GET /api-gateway/v1/tier-quotas` did not return `maxRepoSizeKb` yet. The website's deploy is outside this milestone.
 
 ## Out of scope
 
