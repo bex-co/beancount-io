@@ -15,16 +15,30 @@ import ts from "typescript";
  */
 type Node = { type: unknown; props: Record<string, any>; children: unknown[] };
 
+// State and refs keep their values across renders, in call order, so a tap's
+// busy state shows on the next render.
+let slots: unknown[] = [];
+let slot = 0;
 const react = {
   Fragment: "Fragment",
-  useState: (value: unknown) => [
-    typeof value === "function" ? value() : value,
-    () => undefined,
-  ],
+  useState: (value: unknown) => {
+    const i = slot++;
+    if (!(i in slots)) slots[i] = typeof value === "function" ? value() : value;
+    return [
+      slots[i],
+      (next: unknown) => {
+        slots[i] = typeof next === "function" ? next(slots[i]) : next;
+      },
+    ];
+  },
   useMemo: (fn: () => unknown) => fn(),
   useCallback: (fn: unknown) => fn,
   useEffect: () => undefined,
-  useRef: (current: unknown) => ({ current }),
+  useRef: (current: unknown) => {
+    const i = slot++;
+    if (!(i in slots)) slots[i] = { current };
+    return slots[i];
+  },
   createElement: (type: unknown, props: any, ...children: unknown[]): Node => ({
     type,
     props: props ?? {},
@@ -46,6 +60,37 @@ const transpile = (file: string) =>
 let guest: { ledgerId: string } | null = null;
 let permissionRead: { data?: unknown; error?: unknown; loading?: boolean } = {};
 let refetches = 0;
+let refetchResult: () => Promise<unknown> = async () => undefined;
+// The busy state's timer and the screen reader, under the test's control.
+let timers: { ms: number; fire: () => void }[] = [];
+let announced: string[] = [];
+const fireTimers = () => {
+  const due = timers;
+  timers = [];
+  due.forEach((timer) => timer.fire());
+};
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+const retryBusy: Record<string, any> = {};
+vm.runInNewContext(
+  transpile(path.join(__dirname, "../../../common/hooks/use-retry-busy.ts")),
+  {
+    exports: retryBusy,
+    setTimeout: (fire: () => void, ms: number) => timers.push({ ms, fire }),
+    require: (id: string) => {
+      const modules: Record<string, unknown> = {
+        react,
+        "react-native": {
+          AccessibilityInfo: {
+            announceForAccessibility: (text: string) => announced.push(text),
+          },
+        },
+      };
+      if (id in modules) return modules[id];
+      throw new Error(`Unexpected dependency ${id}`);
+    },
+  },
+);
 
 const hook: Record<string, any> = {};
 vm.runInNewContext(
@@ -61,8 +106,9 @@ vm.runInNewContext(
           useGetLedgerQuery: () => ({
             loading: false,
             ...permissionRead,
-            refetch: async () => {
+            refetch: () => {
               refetches += 1;
+              return refetchResult();
             },
           }),
         },
@@ -90,7 +136,11 @@ vm.runInNewContext(
       const modules: Record<string, unknown> = {
         react,
         "react-native": {
-          StyleSheet: { create: (styles: unknown) => styles },
+          StyleSheet: {
+            create: (styles: unknown) => styles,
+            absoluteFill: "absoluteFill",
+          },
+          ActivityIndicator: "ActivityIndicator",
           useWindowDimensions: () => ({ fontScale: 1, width: 390 }),
           Platform: { OS: "ios" },
           Alert: stub,
@@ -112,6 +162,7 @@ vm.runInNewContext(
         },
         "@/common/guest/guest-context": { useGuest: () => guest },
         "@/common/hooks/use-ledger-access": hook,
+        "@/common/hooks/use-retry-busy": retryBusy,
         "@/common/hooks/use-ledger-errors": {
           useLedgerErrors: () => ({ errors: [], loaded: true }),
         },
@@ -145,6 +196,7 @@ vm.runInNewContext(
 );
 
 function renderEditor(): Node {
+  slot = 0;
   return editor.LedgerFileEditorSession({
     ledgerId: "alice/books",
     path: "main.bean",
@@ -181,6 +233,10 @@ beforeEach(() => {
   guest = null;
   permissionRead = {};
   refetches = 0;
+  refetchResult = async () => undefined;
+  slots = [];
+  timers = [];
+  announced = [];
 });
 
 describe("the file editor when the permission read got no answer", () => {
@@ -199,6 +255,77 @@ describe("the file editor when the permission read got no answer", () => {
     retry.props.onPress();
     await Promise.resolve();
     expect(refetches).toBe(1);
+  });
+
+  // w23-routine/366: the tap showed nothing while the read was on its way,
+  // and one that failed again the same way rendered nothing at all.
+  const retryOf = (tree: Node) =>
+    byTestID(tree, "ledger-editor-access-retry")[0];
+  const spinners = (tree: Node) =>
+    findAll(tree, (node) => node.type === "ActivityIndicator");
+
+  it("is busy while the read is on its way, and ignores a second tap", async () => {
+    permissionRead = { error: offline };
+    refetchResult = () => new Promise(() => undefined);
+    const idle = retryOf(renderEditor());
+    expect(idle.props.disabled).toBe(false);
+    expect(spinners(idle)).toEqual([]);
+    idle.props.onPress();
+    idle.props.onPress();
+    await settle();
+    expect(refetches).toBe(1);
+    const busy = retryOf(renderEditor());
+    expect(busy.props.disabled).toBe(true);
+    // Built in the vm's realm: compare its fields.
+    expect({ ...busy.props.accessibilityState }).toEqual({
+      busy: true,
+      disabled: true,
+    });
+    // The spinner takes the label's place; the label keeps its room.
+    expect(spinners(busy).length).toBe(1);
+    expect(texts(busy)).toEqual(["discoveryRetry"]);
+    busy.props.onPress();
+    await settle();
+    expect(refetches).toBe(1);
+  });
+
+  it("stays busy for a moment when the read fails again at once, then says so again", async () => {
+    permissionRead = { error: offline };
+    refetchResult = async () => {
+      throw offline.networkError;
+    };
+    retryOf(renderEditor()).props.onPress();
+    await settle();
+    // Apollo renders nothing for an equal error; the tap still shows.
+    expect(retryOf(renderEditor()).props.disabled).toBe(true);
+    expect(announced).toEqual([]);
+    // At least 600 ms (MIN_BUSY_MS), the shared tile's least busy time.
+    expect(timers.map((timer) => timer.ms)).toEqual([600]);
+    fireTimers();
+    await settle();
+    const after = retryOf(renderEditor());
+    expect(after.props.disabled).toBe(false);
+    expect(spinners(after)).toEqual([]);
+    expect(announced).toEqual(["ledgerEditorAccessUnread"]);
+    // And it can be tried again.
+    after.props.onPress();
+    await settle();
+    expect(refetches).toBe(2);
+  });
+
+  it("announces nothing once the read answers", async () => {
+    permissionRead = { error: offline };
+    refetchResult = async () => {
+      permissionRead = { data: ledger(true) };
+    };
+    retryOf(renderEditor()).props.onPress();
+    await settle();
+    const tree = renderEditor();
+    expect(byTestID(tree, "ledger-editor-read-only")).toEqual([]);
+    expect(typeof save(tree)).toBe("function");
+    fireTimers();
+    await settle();
+    expect(announced).toEqual([]);
   });
 
   it("does the same for a server error, which is no answer about access", () => {

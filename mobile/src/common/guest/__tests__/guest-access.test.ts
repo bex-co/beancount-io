@@ -89,6 +89,10 @@ function load(file: string): any {
           return { useThemeStyle: (fn: any) => fn({}) };
         if (id === "@/common/hooks/use-translations")
           return { useTranslations: () => ({ t: (key: string) => key }) };
+        if (id === "@/common/hooks/use-retry-busy")
+          return {
+            useRetryBusy: () => ({ busy: false, retry: async () => undefined }),
+          };
         if (id === "@expo/vector-icons") return {};
         if (id === "@/components/stack-back-button")
           return { StackBackButton: "Back" };

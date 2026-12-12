@@ -1,8 +1,9 @@
 import { type ReactNode } from "react";
-import { Pressable, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { Stack, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLedgerAccess } from "@/common/hooks/use-ledger-access";
+import { useRetryBusy } from "@/common/hooks/use-retry-busy";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useTheme } from "@/common/theme";
 import { LoadingTile } from "@/components/loading-tile";
@@ -12,6 +13,12 @@ export function LedgerWriteGuard({ children }: { children: ReactNode }) {
   const { t } = useTranslations();
   const router = useRouter();
   const theme = useTheme().colorTheme;
+  // Busy until the permission read settles: one that failed again the same
+  // way rendered nothing, so the tap looked dead (w23-routine/366).
+  const { busy, retry } = useRetryBusy(
+    refetch,
+    !canWrite && !loading && error ? t("discoveryLoadError") : null,
+  );
   if (canWrite) return children;
   return (
     <SafeAreaView
@@ -35,15 +42,23 @@ export function LedgerWriteGuard({ children }: { children: ReactNode }) {
           </Text>
           {error ? (
             <Pressable
+              testID="ledger-write-guard-retry"
               style={{ paddingVertical: 16 }}
               accessibilityRole="button"
-              onPress={() => {
-                void refetch().catch(() => {});
-              }}
+              accessibilityState={{ busy, disabled: busy }}
+              disabled={busy}
+              onPress={() => void retry()}
             >
-              <Text style={{ color: theme.primary }}>
-                {t("discoveryRetry")}
-              </Text>
+              <View
+                style={{ flexDirection: "row", alignItems: "center", gap: 8 }}
+              >
+                <Text style={{ color: theme.primary }}>
+                  {t("discoveryRetry")}
+                </Text>
+                {busy ? (
+                  <ActivityIndicator size="small" color={theme.primary} />
+                ) : null}
+              </View>
             </Pressable>
           ) : null}
         </>

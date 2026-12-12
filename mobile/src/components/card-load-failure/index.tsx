@@ -1,6 +1,4 @@
-import { useEffect, useRef, useState } from "react";
 import {
-  AccessibilityInfo,
   ActivityIndicator,
   Pressable,
   StyleSheet,
@@ -10,6 +8,7 @@ import {
 } from "react-native";
 import { useTheme } from "@/common/theme";
 import { useThemeStyle } from "@/common/hooks/use-theme-style";
+import { useRetryBusy } from "@/common/hooks/use-retry-busy";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { LEADING_TEXT_ALIGN } from "@/common/rtl";
 import { fontSizes, gutter } from "@/common/theme";
@@ -46,13 +45,6 @@ const getStyles = (theme: ColorTheme) =>
   });
 
 /**
- * The least time "Try again" shows its busy state: a retry that fails at once,
- * or a refetch whose new error equals the one on screen (which Apollo does not
- * render), otherwise looked like a tap that did nothing (w21/936).
- */
-const MIN_BUSY_MS = 600;
-
-/**
  * What a card shows when its first load failed: that it could not load, and a
  * way to try again. Never the empty state, which would tell the user something
  * about their ledger that the failed request does not know.
@@ -78,33 +70,9 @@ export function CardLoadFailure({
   const { t } = useTranslations();
   const { fontScale } = useWindowDimensions();
   const text = message ?? t("ledgerLoadError");
-  const [busy, setBusy] = useState(false);
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
-  const retry = async () => {
-    if (busy || !onRetry) return;
-    setBusy(true);
-    try {
-      await Promise.all([
-        Promise.resolve()
-          .then(onRetry)
-          .catch(() => undefined),
-        new Promise((resolve) => setTimeout(resolve, MIN_BUSY_MS)),
-      ]);
-    } finally {
-      if (mounted.current) {
-        setBusy(false);
-        // Still here: the retry failed again, and an identical error renders
-        // nothing new for a screen reader to notice.
-        AccessibilityInfo.announceForAccessibility(text);
-      }
-    }
-  };
+  // Busy until the retry settles; still here afterwards means it failed
+  // again (w21/936).
+  const { busy, retry } = useRetryBusy(onRetry, text);
   return (
     <View
       style={[styles.row, flush && styles.flush]}

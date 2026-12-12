@@ -8,6 +8,7 @@ import { disclosureAccessibility } from "@/common/accessibility";
 import { useLedgerAccess } from "@/common/hooks/use-ledger-access";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  ActivityIndicator,
   Alert,
   Platform,
   ScrollView,
@@ -43,6 +44,7 @@ import { invalidateLedgerData } from "@/common/apollo/invalidate-ledger";
 import { haptics } from "@/common/haptics";
 import { useThemeStyle } from "@/common/hooks";
 import { useLedgerReadContext } from "@/common/hooks/use-ledger-read-context";
+import { useRetryBusy } from "@/common/hooks/use-retry-busy";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useUnsavedChangesGuard } from "@/common/hooks/use-unsaved-changes-guard";
 import { useLedgerErrors } from "@/common/hooks/use-ledger-errors";
@@ -137,6 +139,9 @@ const getStyles = (theme: ColorTheme) =>
       lineHeight: 18,
       fontWeight: "600",
       color: readOnlyNoticeColors(theme).action,
+    },
+    hiddenLabel: {
+      opacity: 0,
     },
     editorWrapper: {
       flex: 1,
@@ -1232,6 +1237,12 @@ function LedgerFileEditorSession({
             : unknownAccess === "loading"
               ? null
               : "ledgerReadOnly";
+  // Its Try again is busy until the read settles: one that failed again the
+  // same way rendered nothing, so the tap looked dead (w23-routine/366).
+  const accessRetry = useRetryBusy(
+    recheckAccess,
+    readOnlyNotice === "ledgerEditorAccessUnread" ? t(readOnlyNotice) : null,
+  );
 
   return (
     <SafeAreaView edges={["bottom"]} style={styles.container}>
@@ -1270,17 +1281,32 @@ function LedgerFileEditorSession({
             <TouchableOpacity
               testID="ledger-editor-access-retry"
               accessibilityRole="button"
-              hitSlop={8}
-              onPress={() => {
-                void recheckAccess().catch(() => undefined);
+              accessibilityState={{
+                busy: accessRetry.busy,
+                disabled: accessRetry.busy,
               }}
+              disabled={accessRetry.busy}
+              hitSlop={8}
+              onPress={() => void accessRetry.retry()}
             >
+              {/* The spinner takes the label's place and keeps its room, so
+                  the notice beside it does not reflow. */}
               <Text
                 key={`access-retry-${fontScale}`}
-                style={styles.readOnlyAction}
+                style={[
+                  styles.readOnlyAction,
+                  accessRetry.busy && styles.hiddenLabel,
+                ]}
               >
                 {t("discoveryRetry")}
               </Text>
+              {accessRetry.busy ? (
+                <ActivityIndicator
+                  size="small"
+                  color={readOnlyNoticeColors(theme).action}
+                  style={StyleSheet.absoluteFill}
+                />
+              ) : null}
             </TouchableOpacity>
           ) : null}
         </View>

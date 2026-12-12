@@ -10,6 +10,7 @@ import { useRouter } from "expo-router";
 import { useTheme } from "@/common/theme";
 import { useThemeStyle } from "@/common/hooks";
 import { useTranslations } from "@/common/hooks/use-translations";
+import { useRetryBusy } from "@/common/hooks/use-retry-busy";
 import { ColorTheme } from "@/types/theme-props";
 import { Ionicons } from "@expo/vector-icons";
 import { useReactiveVar } from "@apollo/client";
@@ -87,6 +88,9 @@ const getStyles = (theme: ColorTheme) =>
     buttonTextSecondary: {
       color: theme.black,
     },
+    hiddenLabel: {
+      opacity: 0,
+    },
     loadingContainer: {
       flex: 1,
       justifyContent: "center",
@@ -134,6 +138,12 @@ const LedgerGuardProviderComponent = ({
   useEffect(() => {
     if (gone) void directory?.refresh().catch(() => {});
   }, [gone, directory]);
+  // The list failure's Try again is busy until the read settles: one that
+  // failed again the same way rendered nothing (w23-routine/366).
+  const listRetry = useRetryBusy(
+    refetch,
+    !ledgerId && error && !data ? t("discoveryLoadError") : null,
+  );
 
   if (!ledgerId) {
     if (loading || firstLedgerId) {
@@ -164,13 +174,35 @@ const LedgerGuardProviderComponent = ({
             />
             <View style={styles.actions}>
               <TouchableOpacity
+                testID="ledger-guard-retry"
                 style={styles.button}
-                onPress={() => void refetch().catch(() => undefined)}
+                onPress={() => void listRetry.retry()}
+                disabled={listRetry.busy}
                 activeOpacity={0.7}
                 accessibilityRole="button"
                 accessibilityLabel={t("discoveryRetry")}
+                accessibilityState={{
+                  busy: listRetry.busy,
+                  disabled: listRetry.busy,
+                }}
               >
-                <Text style={styles.buttonText}>{t("discoveryRetry")}</Text>
+                {/* The spinner takes the label's place and keeps its room,
+                    so Settings beside it does not wrap. */}
+                <Text
+                  style={[
+                    styles.buttonText,
+                    listRetry.busy && styles.hiddenLabel,
+                  ]}
+                >
+                  {t("discoveryRetry")}
+                </Text>
+                {listRetry.busy ? (
+                  <ActivityIndicator
+                    size="small"
+                    color={theme.white}
+                    style={StyleSheet.absoluteFill}
+                  />
+                ) : null}
               </TouchableOpacity>
               <TouchableOpacity
                 testID="ledger-guard-settings"
