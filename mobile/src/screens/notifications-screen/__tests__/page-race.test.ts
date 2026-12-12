@@ -112,6 +112,8 @@ function makeClient(commits: Commit[]) {
     APOLLO_DEFAULT_OPTIONS,
   } = require("../../../common/apollo/default-options");
   const held = new Map<number, Promise<void>>();
+  /** Answers on their way: asked for and not held, or let go, not yet given. */
+  let answering = 0;
   /** Pages whose requests fail, as offline. */
   const failing = new Set<number>();
   const link = new ApolloLink(
@@ -127,16 +129,18 @@ function makeClient(commits: Commit[]) {
             listCommits: commits.slice((page - 1) * limit, page * limit),
           };
           const offline = failing.has(page);
-          void (held.get(page) ?? Promise.resolve()).then(() =>
+          void (held.get(page) ?? Promise.resolve()).then(() => {
+            answering += 1;
             setTimeout(() => {
+              answering -= 1;
               if (offline) {
                 observer.error(new Error("offline"));
                 return;
               }
               observer.next({ data });
               observer.complete();
-            }, 50),
-          );
+            }, 50);
+          });
         },
       ),
   );
@@ -169,7 +173,7 @@ function makeClient(commits: Commit[]) {
       release();
     };
   };
-  return { client, query, hold, failing };
+  return { client, query, hold, failing, answering: () => answering };
 }
 
 function findAll(node: unknown, type: string): Node[] {
@@ -197,7 +201,22 @@ async function mountNotifications(count: number) {
       },
     };
   });
-  const { client, query, hold, failing } = makeClient(commits);
+  const { client, query, hold, failing, answering } = makeClient(commits);
+  /**
+   * Waits until the server has given every answer it was not told to hold and
+   * the screen has taken them in: no answer on its way for three polls in a
+   * row, since Apollo hands a cache update to its watchers on a timer and a
+   * render can ask for the next page. Fixed waits failed on a loaded CI runner,
+   * whose stalls outlast any window (Release (mobile) run 49035611244).
+   */
+  const settle = async () => {
+    const deadline = Date.now() + 5000;
+    let quiet = 0;
+    while (quiet < 3 && Date.now() < deadline) {
+      await wait(20);
+      quiet = answering() === 0 ? quiet + 1 : 0;
+    }
+  };
   let watch: any = null;
   // What the hook last delivered: useQuery hands a render the last result
   // its query emitted, not one read at render time.
@@ -305,7 +324,7 @@ async function mountNotifications(count: number) {
     });
   };
   render();
-  await wait(150);
+  await settle();
   /** The commits Recent changes lists, in order. */
   const shown = () => {
     const shas = new Set(commits.map((commit) => commit.sha));
@@ -321,7 +340,7 @@ async function mountNotifications(count: number) {
   const showOlder = async () => {
     const button = olderButton();
     if (button && !button.props.disabled) button.props.onPress();
-    await wait(150);
+    await settle();
   };
   expect(shown().length).toBe(PAGE);
   // The reader reaches page two.
@@ -331,6 +350,7 @@ async function mountNotifications(count: number) {
     client,
     hold,
     failing,
+    settle,
     shown,
     showOlder,
     hasShowOlder: () => olderButton() !== undefined,
@@ -369,10 +389,10 @@ describe("Show older when page one is read again while a page loads", () => {
       const screen = await mountNotifications(95);
       const release = await pageThreeOnItsWay(screen);
       await refresh(screen);
-      await wait(150);
+      await screen.settle();
       expect(screen.shown()).toEqual(screen.all.slice(0, PAGE));
       release();
-      await wait(300);
+      await screen.settle();
       // Asked after the 60 rows page one replaced: dropped, not appended to
       // the first page after a gap.
       expect(screen.shown()).toEqual(screen.all.slice(0, PAGE));
@@ -391,9 +411,9 @@ describe("Show older when page one is read again while a page loads", () => {
       const screen = await mountNotifications(65);
       const release = await pageThreeOnItsWay(screen);
       await refresh(screen);
-      await wait(150);
+      await screen.settle();
       release();
-      await wait(300);
+      await screen.settle();
       // The dropped page records no end: the button stays.
       expect(screen.shown()).toEqual(screen.all.slice(0, PAGE));
       expect(screen.hasShowOlder()).toBe(true);
@@ -407,7 +427,7 @@ describe("Show older when page one is read again while a page loads", () => {
       const screen = await mountNotifications(95);
       // Back to the first page, then page two is asked for and held.
       await screen.pull();
-      await wait(150);
+      await screen.settle();
       const release = screen.hold(2);
       await screen.showOlder();
       expect(screen.shown().length).toBe(PAGE);
@@ -417,9 +437,9 @@ describe("Show older when page one is read again while a page loads", () => {
       screen.commitElsewhere("c000");
       const all = ["c000", ...screen.all];
       await refresh(screen);
-      await wait(150);
+      await screen.settle();
       release();
-      await wait(300);
+      await screen.settle();
       expect(screen.shown()).toEqual(all.slice(0, PAGE));
       await screen.showOlder();
       expect(screen.shown()).toEqual(all.slice(0, 2 * PAGE));
