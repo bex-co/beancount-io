@@ -338,7 +338,7 @@ const AccountDetailScreenImpl = ({
   ].join(" · ");
   // The status line opens the holdings it counts, as Home's does: "1 not in
   // total" named an amount shown nowhere on this screen (w21/742).
-  const { canWrite, refetch: accessRefetch } = useLedgerAccess();
+  const { canWrite } = useLedgerAccess();
   const [valuationOpen, setValuationOpen] = useState(false);
   const details = valuationDetails(display.valuation);
   const openValuation = useMemo(
@@ -508,8 +508,6 @@ const AccountDetailScreenImpl = ({
         refetchNamedQueries(client, ACCOUNT_CLOSE_DATE_QUERIES),
         pricesRefetch(),
         accountsRefetch(),
-        // Whether the holdings sheet offers its price update (w23-routine/360).
-        accessRefetch(),
       ]);
       // Back at the first page: scrolling asks for the next one again (w21/465).
       setLoadMoreFailedFor(null);
@@ -573,10 +571,10 @@ const AccountDetailScreenImpl = ({
   // Every read the chart's figure, label and holdings sheet are built from,
   // not just the series it draws: the units and by-cost reports, the prices
   // and the trial balance decide its basis and its notes, and left failed they
-  // kept "at cost (no price)" out with no banner to say so. The permission
-  // read failed with them (w23-routine/360). The journal beneath failed with
-  // the chart when the account never loaded: one Try again recovers the whole
-  // screen (w21/577). The tile stays busy until the reads settle.
+  // kept "at cost (no price)" out with no banner to say so (w23-routine/360).
+  // The journal beneath failed with the chart when the account never loaded:
+  // one Try again recovers the whole screen (w21/577). The tile stays busy
+  // until the reads settle.
   const retryChart = useCallback(
     () =>
       Promise.all([
@@ -587,7 +585,6 @@ const AccountDetailScreenImpl = ({
         pricesRefetch(),
         accountsRefetch(),
         journalRefetch(),
-        accessRefetch(),
       ]).catch(() => undefined),
     [
       ledgerMetaRefetch,
@@ -597,7 +594,6 @@ const AccountDetailScreenImpl = ({
       pricesRefetch,
       accountsRefetch,
       journalRefetch,
-      accessRefetch,
     ],
   );
   // The journal's own Try again, for when it failed and the chart did not, so

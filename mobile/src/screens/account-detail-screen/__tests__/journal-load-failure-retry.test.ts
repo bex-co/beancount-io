@@ -130,10 +130,7 @@ function renderAccountDetail({
       }),
     },
     "@/common/hooks/use-ledger-access": {
-      useLedgerAccess: () => ({
-        canWrite: false,
-        refetch: read("permissions"),
-      }),
+      useLedgerAccess: () => ({ canWrite: false }),
     },
     "@/screens/accounts-screen/hooks/use-trial-balance": {
       useTrialBalance: () => ({
@@ -286,9 +283,9 @@ describe("account detail's journal after a failed first load", () => {
 
 // w21/577: the chart's Try again re-reads the journal beneath it, so one tap
 // recovers the whole screen. w23-routine/360: it re-read only the report the
-// chart draws, so the units and by-cost reports, the prices, the trial balance
-// and the permissions stayed failed, and the label and holdings sheet left out
-// "at cost (no price)" with no banner to say so.
+// chart draws, so the units and by-cost reports, the prices and the trial
+// balance stayed failed, and the label and holdings sheet left out "at cost
+// (no price)" with no banner to say so.
 describe("the chart's Try again after a failed first load", () => {
   const chartOf = (tree: Node): Node => {
     const header = findAll(tree, "SectionList")[0].props.ListHeaderComponent;
@@ -298,7 +295,6 @@ describe("the chart's Try again after a failed first load", () => {
     "accounts",
     "context",
     "journal",
-    "permissions",
     "prices",
     "report",
     "report units",
@@ -370,7 +366,6 @@ describe("a failed pull on account detail", () => {
       "close dates",
       "context",
       "journal",
-      "permissions",
       "prices",
       "report",
       "report units",

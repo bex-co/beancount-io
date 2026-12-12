@@ -231,6 +231,9 @@ function load(relative: string): any {
       }
       if (id === "@/common/guest/guest-context")
         return { useGuest: () => guest };
+      // Every permission read here has data, so none waits on a server answer.
+      if (id === "@/common/apollo/server-answers")
+        return { rereadOnServerAnswer: () => () => undefined };
       if (id === "@/common/globalFnFactory") return { AddTransactionCallback };
       if (id === "@/components/ledger-guard")
         return { LedgerGuard: "LedgerGuard", useLedgerGuard: () => ledgerId };

@@ -54,6 +54,8 @@ function load(file: string): any {
           return require("../../ledger-access");
         if (id === "@/common/graphql-error-codes")
           return require("../../graphql-error-codes");
+        if (id === "@/common/apollo/server-answers")
+          return require("../../apollo/server-answers");
         if (id === "@/generated-graphql/graphql")
           return {
             useListLedgersQuery: () => {
@@ -154,7 +156,7 @@ describe("guest guards with a previously authenticated cache", () => {
     expect(useLedgerAccess().canWrite).toBe(true);
     expect(permissionSkip).toBe(false);
   });
-  // w23-routine/360: a screen's Try again and pull re-read the permissions.
+  // LedgerWriteGuard's Try again re-reads the permissions.
   it("sends no permission read when a guest's screen retries", async () => {
     permissionRefetches = 0;
     await useLedgerAccess().refetch();

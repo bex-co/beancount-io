@@ -63,7 +63,7 @@ const HomeScreenImpl = (): JSX.Element => {
   const router = useRouter();
   const ledgerId = useLedgerGuard();
   const { refetch: ledgerErrorsRefetch } = useLedgerErrors(ledgerId);
-  const { canWrite, refetch: accessRefetch } = useLedgerAccess();
+  const { canWrite } = useLedgerAccess();
   const {
     primaryCurrency: currency,
     refetch: ledgerMetaRefetch,
@@ -203,16 +203,15 @@ const HomeScreenImpl = (): JSX.Element => {
     (Boolean(balanceSheetError) && !balanceSheet) || contextState === "failed";
   // Every read the card's figures, captions and holdings sheet are built from,
   // not just the curves: a basis or price read left failed kept the stale and
-  // at-cost notes out, with no banner to say so. The permission read failed
-  // with them, and Home's + waits on it (w23-routine/360). The tile stays busy
-  // until the reads settle.
+  // at-cost notes out, with no banner to say so (w23-routine/360). The tile
+  // stays busy until the reads settle. A failed permission read behind + is
+  // read again by useLedgerAccess once these are answered.
   const retryChart = () =>
     Promise.all([
       ledgerMetaRefetch(),
       balanceSheetRefetch(),
       basisRefetch(),
       pricesRefetch(),
-      accessRefetch(),
     ]).catch(() => undefined);
   const showStale = isShowingStaleDataFromQueries([
     { data: balanceSheet, error: balanceSheetError },
@@ -231,8 +230,6 @@ const HomeScreenImpl = (): JSX.Element => {
         // The bell counts these: a ledger broken or fixed elsewhere showed
         // the old badge after a pull (w21/138).
         ledgerErrorsRefetch(),
-        // Whether + shows (w23-routine/360).
-        accessRefetch(),
       ]);
     } catch {
       // Query errors render in the cards or the guest access boundary.

@@ -6,9 +6,10 @@ import ts from "typescript";
 // w23-routine/360: after a failed first load, the net worth card's Try again
 // re-read only the context and the balance sheet. The basis and price reads
 // stayed failed, so the caption and the holdings sheet left out the stale
-// prices and the lots at cost, with no banner to say so; the permission read
-// stayed failed too, so the header kept no +. Renders Home with every read
-// failed and checks what one Try again, and a pull, read again.
+// prices and the lots at cost, with no banner to say so. Renders Home with
+// every read failed and checks what one Try again, and a pull, read again.
+// The permission read behind + reads itself again once any of these is
+// answered (common/apollo/__tests__/server-answers.test.ts).
 type Node = { type: unknown; props: Record<string, any>; children: unknown[] };
 
 const react = {
@@ -77,10 +78,7 @@ function renderFailedHome(rejects: string[] = []): {
       }),
     },
     "@/common/hooks/use-ledger-access": {
-      useLedgerAccess: () => ({
-        canWrite: false,
-        refetch: read("permissions"),
-      }),
+      useLedgerAccess: () => ({ canWrite: false }),
     },
     "@/common/hooks/use-ledger-errors": {
       useLedgerErrors: () => ({ refetch: read("ledger errors") }),
@@ -142,15 +140,9 @@ function findAll(node: unknown, type: string): Node[] {
 }
 const chartOf = (tree: Node): Node => findAll(tree, "AccountChartsCard")[0];
 
-// Everything the card's figures, captions, footnote and sheet are built from,
-// and the permissions + waits on; not the bell's ledger errors.
-const everyCardRead = [
-  "balance sheet",
-  "basis",
-  "context",
-  "permissions",
-  "prices",
-];
+// Everything the card's figures, captions, footnote and sheet are built from;
+// not the bell's ledger errors.
+const everyCardRead = ["balance sheet", "basis", "context", "prices"];
 
 describe("Home's net worth Try again after a failed first load", () => {
   it("shows the failure tile, and no + while the permissions are unread", () => {
@@ -159,7 +151,7 @@ describe("Home's net worth Try again after a failed first load", () => {
     expect(findAll(tree, "LedgerDrawerHeader")[0].props.action).toBe(false);
   });
 
-  it("re-reads the basis, the prices and the permissions with the balance sheet", async () => {
+  it("re-reads the basis and the prices with the balance sheet", async () => {
     const { tree, refetched } = renderFailedHome();
     await chartOf(tree).props.onRetry();
     expect([...refetched].sort()).toEqual(everyCardRead);
@@ -179,7 +171,7 @@ describe("Home's net worth Try again after a failed first load", () => {
 });
 
 describe("Home's pull after a failed first load", () => {
-  it("re-reads the permissions too, and the bell's ledger errors", async () => {
+  it("re-reads the card's reads and the bell's ledger errors", async () => {
     const { tree, refetched } = renderFailedHome();
     await findAll(tree, "DashboardScrollView")[0].props.onRefresh();
     expect([...refetched].sort()).toEqual(
