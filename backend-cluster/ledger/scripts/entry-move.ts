@@ -985,3 +985,257 @@ export async function verifyGlobCoveredEntryMove(): Promise<void> {
     "✓ entries move into a new file a glob include already covers with no include added, with or without includeFrom (w31-routine/332)",
   );
 }
+
+/**
+ * Moving entries into a target file that ends inside open `pushtag`/`pushmeta`
+ * scopes (w31-routine/493, Repro A). Appending bare text gave moved entries the
+ * target's unpopped tags and metadata, changed their hash and left
+ * `movedHashes` dangling. On the live engine, the move pops open scopes before
+ * the moved block and re-pushes them after it: moved entries keep their
+ * original tags, metadata and hashes, `getContext(movedHashes[0])` resolves to
+ * the moved line in `b.bean`, the target's existing scoped entry and pre-existing
+ * `P0021`/`P0023` errors remain intact (not masked, none added), and a second
+ * move into `b.bean` shares the gap without stacking pop/push pairs.
+ */
+export async function verifyMoveIntoOpenPushScopes(): Promise<void> {
+  const lunch =
+    '2026-01-02 * "qa-lunch"\n  Expenses:Food:Coffee 1.00 USD\n  Assets:Cash -1.00 USD';
+  const snack =
+    '2026-01-04 * "qa-snack"\n  Expenses:Food:Coffee 2.00 USD\n  Assets:Cash -2.00 USD';
+  const dinner =
+    '2026-01-03 * "qa-workdinner"\n  Expenses:Food:Coffee 3.00 USD\n  Assets:Cash -3.00 USD';
+  const files: Record<string, string> = {
+    "main.bean": [
+      'option "operating_currency" "USD"',
+      "2026-01-01 open Assets:Cash USD",
+      "2026-01-01 open Expenses:Food:Coffee USD",
+      'include "a.bean"',
+      'include "b.bean"',
+      "",
+    ].join("\n"),
+    "a.bean": `${lunch}\n\n${snack}\n`,
+    "b.bean": [
+      "pushtag #work",
+      'pushmeta project: "alpha"',
+      "",
+      dinner,
+      "",
+    ].join("\n"),
+  };
+  const { factory } = committingRepo(files);
+  const journal = new LedgerJournalService(factory as never, {} as never);
+  const params = { ledgerId: "synthetic/open-target-push", userId: "usr_1" };
+  const rows = async () =>
+    (
+      await journal.getJournal({
+        ...params,
+        userId: undefined,
+        query: { includeSource: true },
+      })
+    ).data as unknown as ScopedRow[];
+  const find = (list: ScopedRow[], narration: string) => {
+    const row = list.find((item) => item.narration === narration);
+    if (!row?.source) fail(`no source for ${narration}`);
+    return row;
+  };
+  const errorCodes = async () =>
+    (await parseLedgerFiles({ ...files }, "main.bean")).errors
+      .map((error) => `${error.code}:${error.message}`)
+      .sort();
+
+  const beforeErrors = await errorCodes();
+  if (beforeErrors.length !== 2)
+    fail(`expected 2 pre-existing unpopped errors, got ${JSON.stringify(beforeErrors)}`);
+  const beforeRows = await rows();
+  const lunchBefore = find(beforeRows, "qa-lunch");
+  const snackBefore = find(beforeRows, "qa-snack");
+  const moveLunch = {
+    ...params,
+    entries: [
+      {
+        entryHash: lunchBefore.entry_hash,
+        sha256sum: lunchBefore.source!.sha256sum,
+      },
+    ],
+    toPath: "b.bean",
+  };
+
+  const preview = await journal.moveSourceSlices({ ...moveLunch, dryRun: true });
+  if (
+    preview.validation.errorsBefore !== 2 ||
+    preview.validation.errorsAfter !== 2 ||
+    preview.validation.newErrors.length !== 0 ||
+    JSON.stringify(preview.movedHashes) !== JSON.stringify([lunchBefore.entry_hash])
+  )
+    fail(`open-target preview reads ${JSON.stringify(preview)}`);
+
+  const result = await journal.moveSourceSlices(moveLunch);
+  if (
+    result.validation.errorsBefore !== 2 ||
+    result.validation.errorsAfter !== 2 ||
+    result.validation.newErrors.length !== 0 ||
+    JSON.stringify(result.movedHashes) !== JSON.stringify([lunchBefore.entry_hash])
+  )
+    fail(`open-target move reads ${JSON.stringify(result)}`);
+
+  const afterRows = await rows();
+  const lunchAfter = find(afterRows, "qa-lunch");
+  const dinnerAfter = find(afterRows, "qa-workdinner");
+  if (
+    lunchAfter.entry_hash !== lunchBefore.entry_hash ||
+    (lunchAfter.tags?.length ?? 0) !== 0 ||
+    lunchAfter.meta !== null
+  )
+    fail(`qa-lunch mutated after move: ${JSON.stringify(lunchAfter)}`);
+  if (
+    JSON.stringify(dinnerAfter.tags) !== JSON.stringify(["work"]) ||
+    dinnerAfter.meta?.project !== "alpha"
+  )
+    fail(`qa-workdinner lost its scope: ${JSON.stringify(dinnerAfter)}`);
+  const ctx = await journal.getContext({
+    ...params,
+    userId: undefined,
+    entryHash: result.movedHashes[0],
+  });
+  const ctxMeta = (ctx.entry as { meta?: { filename?: string; lineno?: number } })
+    .meta;
+  if (ctxMeta?.filename !== "b.bean" || ctx.slice !== lunch)
+    fail(`movedHashes[0] resolves to ${JSON.stringify({ ctxMeta, slice: ctx.slice })}`);
+  if (JSON.stringify(await errorCodes()) !== JSON.stringify(beforeErrors))
+    fail(`unpopped push errors changed: ${JSON.stringify(await errorCodes())}`);
+
+  // Moving a second entry shares the isolated gap rather than stacking pop/push pairs.
+  const second = await journal.moveSourceSlices({
+    ...params,
+    entries: [
+      {
+        entryHash: snackBefore.entry_hash,
+        sha256sum: snackBefore.source!.sha256sum,
+      },
+    ],
+    toPath: "b.bean",
+  });
+  const popCount = (files["b.bean"].match(/^poptag #work$/gmu) ?? []).length;
+  if (
+    popCount !== 1 ||
+    second.validation.newErrors.length !== 0 ||
+    JSON.stringify(second.movedHashes) !== JSON.stringify([snackBefore.entry_hash])
+  )
+    fail(`second move into open-scope target failed: popCount=${popCount}, ${JSON.stringify(second)}`);
+  const snackAfter = find(await rows(), "qa-snack");
+  if ((snackAfter.tags?.length ?? 0) !== 0 || snackAfter.meta !== null)
+    fail(`qa-snack mutated on second move: ${JSON.stringify(snackAfter)}`);
+
+  console.log(
+    "✓ moving entries into a target with open pushtag/pushmeta keeps moved entries unchanged and preserves the target's scope and errors (w31-routine/493)",
+  );
+}
+
+/**
+ * Moving one of two identical twins into the other twin's file (w31-routine/493,
+ * Repro B). Appending `t1.bean`'s twin (`<hash>`) to `t2.bean` places it after
+ * `t2.bean`'s existing twin (`<hash>:1`), swapping their occurrence suffixes
+ * even though the moved entry's text did not change. On the live engine,
+ * `movedHashes` resolves post-move hashes unconditionally on both preview and
+ * commit, returning `<hash>:1` so `getContext(movedHashes[0])` lands on the
+ * moved entry at `t2.bean:5` rather than the unmoved twin at `t2.bean:1`.
+ */
+export async function verifyDuplicateTwinEntryMove(): Promise<void> {
+  const twin =
+    '2026-01-02 * "qa-twin"\n  Expenses:Food:Coffee 1.00 USD\n  Assets:Bank:Checking -1.00 USD';
+  const files: Record<string, string> = {
+    "main.bean": [
+      'option "operating_currency" "USD"',
+      "2026-01-01 open Assets:Bank:Checking USD",
+      "2026-01-01 open Expenses:Food:Coffee USD",
+      'include "t1.bean"',
+      'include "t2.bean"',
+      'include "t3.bean"',
+      "",
+    ].join("\n"),
+    "t1.bean": `${twin}\n`,
+    "t2.bean": `${twin}\n`,
+    "t3.bean": "; empty\n",
+  };
+  const { factory } = committingRepo(files);
+  const journal = new LedgerJournalService(factory as never, {} as never);
+  const params = { ledgerId: "synthetic/twin-move", userId: "usr_1" };
+
+  const before = await ledgerState(files);
+  if (before.errors.length > 0)
+    fail(`the twin fixture has errors: ${JSON.stringify(before.errors)}`);
+
+  const { data } = await journal.getJournal({
+    ...params,
+    userId: undefined,
+    query: { includeSource: true },
+  });
+  const twins = (data as unknown as SourcedRow[]).filter(
+    (item) => item.narration === "qa-twin",
+  );
+  const first = twins.find((item) => !item.entry_hash.includes(":"));
+  const second = twins.find((item) => item.entry_hash.endsWith(":1"));
+  if (!first?.source || !second?.source)
+    fail(`expected two twins, got ${JSON.stringify(twins)}`);
+
+  // First check moving t1.bean's twin into empty t3.bean (after t2.bean in
+  // include order): dryRun already reports the swapped `<hash>:1`.
+  const dryToEmpty = await journal.moveSourceSlices({
+    ...params,
+    entries: [{ entryHash: first.entry_hash, sha256sum: first.source.sha256sum }],
+    toPath: "t3.bean",
+    dryRun: true,
+  });
+  if (JSON.stringify(dryToEmpty.movedHashes) !== JSON.stringify([second.entry_hash]))
+    fail(`dryRun to t3.bean reported ${JSON.stringify(dryToEmpty.movedHashes)}`);
+
+  // Now preview and commit moving t1.bean's twin into t2.bean (Repro B).
+  const move = {
+    ...params,
+    entries: [{ entryHash: first.entry_hash, sha256sum: first.source.sha256sum }],
+    toPath: "t2.bean",
+  };
+  const preview = await journal.moveSourceSlices({ ...move, dryRun: true });
+  if (
+    preview.validation.errorsAfter !== 0 ||
+    JSON.stringify(preview.movedHashes) !== JSON.stringify([second.entry_hash])
+  )
+    fail(`twin preview reads ${JSON.stringify(preview)}`);
+
+  const result = await journal.moveSourceSlices(move);
+  if (
+    result.validation.errorsAfter !== 0 ||
+    JSON.stringify(result.movedHashes) !== JSON.stringify([second.entry_hash])
+  )
+    fail(`twin commit reads ${JSON.stringify(result)}`);
+
+  const movedContext = await journal.getContext({
+    ...params,
+    userId: undefined,
+    entryHash: result.movedHashes[0],
+  });
+  const movedMeta = (
+    movedContext.entry as { meta?: { filename?: string; lineno?: number } }
+  ).meta;
+  if (movedMeta?.filename !== "t2.bean" || movedMeta?.lineno !== 5)
+    fail(`movedHashes[0] resolves to ${JSON.stringify(movedMeta)}, expected t2.bean:5`);
+
+  const unmovedContext = await journal.getContext({
+    ...params,
+    userId: undefined,
+    entryHash: first.entry_hash,
+  });
+  const unmovedMeta = (
+    unmovedContext.entry as { meta?: { filename?: string; lineno?: number } }
+  ).meta;
+  if (unmovedMeta?.filename !== "t2.bean" || unmovedMeta?.lineno !== 1)
+    fail(`unmoved twin resolves to ${JSON.stringify(unmovedMeta)}, expected t2.bean:1`);
+
+  const after = await ledgerState(files);
+  if (JSON.stringify(after) !== JSON.stringify(before))
+    fail(`twin move changed ledger state: ${JSON.stringify(before)} -> ${JSON.stringify(after)}`);
+
+  console.log(
+    "✓ moving a duplicate twin across files returns its post-move hash at its new line on both preview and commit (w31-routine/493)",
+  );
+}

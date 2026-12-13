@@ -47,6 +47,7 @@ import {
   discoveredDocumentFile,
   deriveReportAccounts,
   directiveToText,
+  endPushScopePlan,
   entryBalances,
   entryDocumentFiles,
   filesAsStockLexes,
@@ -90,6 +91,7 @@ import {
   windowEndInclusive,
 } from "@/foundation/rustledger";
 import { pluginEntrySources } from "@/foundation/rustledger/plugin-entry-sources";
+import { withDeclarationsAsRead } from "@/foundation/rustledger/parseable-files";
 import {
   loadCachedFileMapForRepo,
   type GiteaCommitClient,
@@ -379,6 +381,72 @@ function relocateSlices(
     }
     throw new NotFoundError("Entry", target.base);
   });
+}
+
+const UTF8_BOM = String.fromCharCode(0xfeff);
+
+/**
+ * Append `block` to `toPath`'s content (`current`) in its own line ending,
+ * isolated from any unpopped `pushtag`/`pushmeta` scope active at EOF
+ * (w31-routine/493). Returns the written content, the 0-based line where
+ * `block` starts, and any pre-tail line edit when stepping above trailing
+ * pushes.
+ */
+function appendToMoveTarget(
+  current: string | null,
+  block: string,
+): { content: string; blockStart: number; edit?: LineEdit } {
+  const bom = current !== null && current.startsWith(UTF8_BOM) ? UTF8_BOM : "";
+  const raw = current === null ? null : bom ? current.slice(1) : current;
+  if (raw === null || raw.trim() === "") {
+    return {
+      content: `${bom}${withLineEnding(block, "\n")}\n`,
+      blockStart: 0,
+    };
+  }
+  const eol = lineEndingOf(raw);
+  const kept = withoutTrailingNewlines(raw);
+  const lines = kept.split("\n");
+  const { insertBeforeLine, open } = endPushScopePlan(
+    kept,
+    withDeclarationsAsRead,
+  );
+  const body = withLineEnding(block, eol);
+  if (open.length === 0 && insertBeforeLine === lines.length) {
+    return {
+      content: `${bom}${kept}${eol}${eol}${body}${eol}`,
+      blockStart: lines.length + 1,
+    };
+  }
+  const pops = [...open].reverse().map(({ pop }) => pop);
+  const pushes = open.map(({ push }) => withLineEnding(push, eol));
+  const inserted = [...pops, body, ...pushes].join(eol);
+  let beforeEnd = insertBeforeLine;
+  while (beforeEnd > 0 && lines[beforeEnd - 1]!.trim() === "") beforeEnd -= 1;
+  const before =
+    beforeEnd === 0
+      ? ""
+      : withoutTrailingNewlines(lines.slice(0, beforeEnd).join("\n"));
+  const tail =
+    insertBeforeLine === lines.length
+      ? ""
+      : withoutTrailingNewlines(lines.slice(insertBeforeLine).join("\n"));
+  const prefix = before === "" ? "" : `${before}${eol}${eol}`;
+  const blockStart = (before === "" ? 0 : beforeEnd + 1) + pops.length;
+  const content =
+    tail === ""
+      ? `${bom}${prefix}${inserted}${eol}`
+      : `${bom}${prefix}${inserted}${eol}${eol}${tail}${eol}`;
+  if (insertBeforeLine === lines.length) {
+    return { content, blockStart };
+  }
+  const insertedLines =
+    (before === "" ? 0 : 1) + inserted.split("\n").length + 1;
+  return {
+    content,
+    blockStart,
+    edit: { start: beforeEnd, end: insertBeforeLine, lines: insertedLines },
+  };
 }
 
 /** Where each transform edited its file, recorded when it runs (w31-routine/116). */
@@ -1161,12 +1229,21 @@ export class LedgerJournalService implements ILedgerJournalService {
     loaded: LoadedLedgerWithManagedPrices,
     transforms: Map<string, LedgerFileTransform>,
     action: LedgerWriteAction,
-    { allowInvalid, dryRun }: { allowInvalid?: boolean; dryRun?: boolean },
+    {
+      allowInvalid,
+      dryRun,
+      onProjected,
+    }: {
+      allowInvalid?: boolean;
+      dryRun?: boolean;
+      onProjected?: (files: FileMap) => void;
+    },
     edits?: LineEdits,
     moved?: readonly MovedLines[],
   ): Promise<ProjectedLedgerErrors> {
     const { files, entryPoint, repoPaths } = loaded;
     const projected = await projectFiles(files, transforms);
+    onProjected?.(projected);
     const errorsOf = async (fileMap: FileMap) =>
       toBeancountErrorsPublic(
         (await parseLedgerFiles(fileMap, entryPoint, { repoPaths })).errors,
@@ -2129,18 +2206,15 @@ export class LedgerJournalService implements ILedgerJournalService {
     );
     const block = texts.map(withoutTrailingNewlines).join("\n\n");
 
-    // After a blank line, in the target's own line ending (w21/673). Where
-    // the block starts is what locates a rewritten entry's new hash.
+    // After a blank line, in the target's own line ending (w21/673), isolated
+    // from any open pushtag/pushmeta scope at EOF of toPath (w31-routine/493).
+    // Where the block starts locates every moved entry's post-move hash.
     let blockStart = 0;
     transforms.set(toPath, (current) => {
-      if (current === null || current.trim() === "") {
-        blockStart = 0;
-        return `${withLineEnding(block, "\n")}\n`;
-      }
-      const eol = lineEndingOf(current);
-      const kept = withoutTrailingNewlines(current);
-      blockStart = kept.split("\n").length + 1;
-      return `${kept}${eol}${eol}${withLineEnding(block, eol)}${eol}`;
+      const appended = appendToMoveTarget(current, block);
+      blockStart = appended.blockStart;
+      if (appended.edit) edits.set(toPath, [appended.edit]);
+      return appended.content;
     });
     const includeAdded = includeFrom !== undefined && !reached;
     if (includeFrom !== undefined && !reached) {
@@ -2157,12 +2231,19 @@ export class LedgerJournalService implements ILedgerJournalService {
       });
     }
 
+    let projected: FileMap = loaded.files;
     // An error the ledger had inside a moved entry moves with it (w31-routine/126).
     const validation = await this.projectWriteErrors(
       loaded,
       transforms,
       "move",
-      { allowInvalid, dryRun },
+      {
+        allowInvalid,
+        dryRun,
+        onProjected: (files) => {
+          projected = files;
+        },
+      },
       edits,
       moved.map(({ slice }) => ({
         file: slice.file,
@@ -2171,30 +2252,25 @@ export class LedgerJournalService implements ILedgerJournalService {
         to: toPath,
       })),
     );
-    // A document's filename is part of its hash, so an entry whose filename
-    // was rewritten is known by a new one, read from the files the move
-    // leaves: the commit lands on exactly the content projected here
-    // (w31-routine/131). Every other entry keeps its hash (w31-routine/016).
-    const movedHashes = moved.map(({ hash }) => hash);
-    if (texts.some((text, index) => text !== scoped[index])) {
-      const ranges: ReplacedSourceRange[] = [];
-      let start = blockStart;
-      for (const text of texts) {
-        const lineCount = withoutTrailingNewlines(text).split("\n").length;
-        ranges.push({ file: toPath, startLine: start, lineCount });
-        start += lineCount + 1;
-      }
-      const resolved = await this.resolveEntryHashesAt(
-        await projectFiles(loaded.files, transforms),
-        entryPoint,
-        repoPaths,
-        ranges,
-      );
-      texts.forEach((text, index) => {
-        if (text !== scoped[index])
-          movedHashes[index] = resolved[index] ?? movedHashes[index];
-      });
+    // Resolve every moved entry's post-move hash from the projected files (the
+    // commit lands on exactly this content, w31-routine/131): a rewritten
+    // document filename (w31-routine/133) or an identical twin whose position
+    // shifts (w31-routine/493) changes the hash even when the entry's text did
+    // not.
+    const ranges: ReplacedSourceRange[] = [];
+    let start = blockStart;
+    for (const text of texts) {
+      const lineCount = withoutTrailingNewlines(text).split("\n").length;
+      ranges.push({ file: toPath, startLine: start, lineCount });
+      start += lineCount + 1;
     }
+    const resolved = await this.resolveEntryHashesAt(
+      projected,
+      entryPoint,
+      repoPaths,
+      ranges,
+    );
+    const movedHashes = moved.map(({ hash }, index) => resolved[index] ?? hash);
     let commit: CommitSha = {};
     if (!dryRun) {
       commit = await this.commitTransforms(

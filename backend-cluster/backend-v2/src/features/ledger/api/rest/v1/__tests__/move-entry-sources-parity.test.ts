@@ -484,6 +484,26 @@ describe.each(SURFACES)("moveEntrySources on %s (w1/m45)", (surface) => {
     },
   );
 
+  it.each([false, true])(
+    "reports a duplicate twin's post-move suffixed hash on every surface (dryRun=%s, w31-routine/493)",
+    async (dryRun) => {
+      const env = await fixture({ rehashed: { [H_TEA]: H_TEA_DUP } });
+      try {
+        const { success, result } = await env.call(surface, {
+          entries: [{ entryHash: H_TEA, sha256sum: hash(TEA) }],
+          toPath: "2026.bean",
+          ...(dryRun ? { dryRun: true } : {}),
+        });
+        expect(success).toBe(true);
+        expect(result).toMatchObject({ movedHashes: [H_TEA_DUP] });
+        if (surface === "mcp")
+          expect(result).toMatchObject({ entryHashes: [H_TEA_DUP] });
+      } finally {
+        await env.close();
+      }
+    },
+  );
+
   it("previews a breaking move as invalid, and refuses its commit unless allowInvalid", async () => {
     const env = await fixture({ breaks: true });
     try {

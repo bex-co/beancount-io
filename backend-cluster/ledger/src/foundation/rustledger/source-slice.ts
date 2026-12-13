@@ -150,8 +150,11 @@ const STACK_TAG_RE = /^#([A-Za-z0-9_/.-]+)/;
 /** The `key:` a `pushmeta`/`popmeta` names; the lexer's key has two characters at least (w23-routine/237). */
 const STACK_KEY_RE = /^([a-z][A-Za-z0-9_-]+):/;
 
-/** `text` up to its comment or, outside a string, its first line ending. */
-function beforeComment(text: string): string {
+/**
+ * `text` up to its comment or, outside a string, its first line ending.
+ * Returns `undefined` if a quoted string is still unclosed at the end of `text`.
+ */
+function valueBeforeComment(text: string): string | undefined {
   let inside = false;
   for (let i = 0; i < text.length; i += 1) {
     const ch = text[i];
@@ -164,13 +167,33 @@ function beforeComment(text: string): string {
       return text.slice(0, i);
     }
   }
-  return text;
+  return inside ? undefined : text;
 }
 
 /** The stacks open at one place in a file: tags in push order, each key's latest value. */
 export interface PushScope {
   readonly tags: readonly string[];
   readonly meta: readonly (readonly [key: string, value: string])[];
+}
+
+/** One still-open `pushtag` or `pushmeta` statement: the line that closes it and the text that opens it again. */
+export interface OpenPush {
+  readonly pop: string;
+  readonly push: string;
+}
+
+/**
+ * Where to insert an appended block in a file so it lands outside any
+ * unpopped `pushtag`/`pushmeta` scope open at EOF (w31-routine/493):
+ * - `insertBeforeLine`: 0-based line index where the block goes (`lines.length`
+ *   at EOF, or earlier when stepping above trailing open pushes with no
+ *   content after them).
+ * - `open`: the pushes still open at `insertBeforeLine`, in push order, to pop
+ *   in reverse order before the block and re-push after it.
+ */
+export interface EndPushScopePlan {
+  readonly insertBeforeLine: number;
+  readonly open: readonly OpenPush[];
 }
 
 /**
@@ -183,6 +206,8 @@ export class PushScopes {
   readonly tags: string[] = [];
   /** Each pushed key's values, latest last; `popmeta` pops the latest. */
   private readonly meta = new Map<string, string[]>();
+  /** Every still-open push in push order (including repeated tags and stacked keys). */
+  private readonly open: OpenPush[] = [];
 
   /**
    * Apply one block; false when it is not a stack statement. One stock
@@ -199,26 +224,48 @@ export class PushScopes {
     if (keyword === "pushtag" || keyword === "poptag") {
       const tag = STACK_TAG_RE.exec(body)?.[1];
       if (tag === undefined) return true;
+      const pop = `poptag #${tag}`;
       if (keyword === "pushtag") {
         this.tags.push(tag);
+        this.open.push({ pop, push: `pushtag #${tag}` });
       } else {
         const index = this.tags.indexOf(tag);
-        if (index !== -1) this.tags.splice(index, 1);
+        if (index !== -1) {
+          this.tags.splice(index, 1);
+          this.popOpen(pop);
+        }
       }
       return true;
     }
     const key = STACK_KEY_RE.exec(body);
     if (!key) return true;
+    const pop = `popmeta ${key[1]}:`;
     const values = this.meta.get(key[1]);
     if (keyword === "pushmeta") {
-      const value = beforeComment(body.slice(key[0].length)).trim();
+      const rawValue = valueBeforeComment(body.slice(key[0].length));
+      if (rawValue === undefined) return true;
+      const value = rawValue.trim();
       if (values) values.push(value);
       else this.meta.set(key[1], [value]);
+      this.open.push({
+        pop,
+        push: `pushmeta ${key[1]}:${value === "" ? "" : ` ${value}`}`,
+      });
     } else if (values) {
       values.pop();
       if (values.length === 0) this.meta.delete(key[1]);
+      this.popOpen(pop);
     }
     return true;
+  }
+
+  private popOpen(pop: string): void {
+    for (let i = this.open.length - 1; i >= 0; i -= 1) {
+      if (this.open[i]!.pop === pop) {
+        this.open.splice(i, 1);
+        return;
+      }
+    }
   }
 
   /** What is open now, copied. */
@@ -227,6 +274,11 @@ export class PushScopes {
       tags: [...this.tags],
       meta: [...this.meta].map(([key, values]) => [key, values.at(-1) ?? ""]),
     };
+  }
+
+  /** Every still-open push statement in push order, copied. */
+  openPushes(): OpenPush[] {
+    return [...this.open];
   }
 }
 
@@ -1521,6 +1573,60 @@ export function slicesWithPushScopes(
     const scope = scopes.get(slice.file)?.get(slice.startLine);
     return scope ? withPushScope(slice.slice, scope) : slice.slice;
   });
+}
+
+const UTF8_BOM = String.fromCharCode(0xfeff);
+
+/**
+ * Plan where to append a block to `fileText` so it lands outside any unpopped
+ * `pushtag`/`pushmeta` scopes active at EOF (w31-routine/493).
+ *
+ * When the file ends with plain column-0 push statements (and only blank lines
+ * after them), the insertion steps above those trailing pushes so a push-only
+ * file or repeated moves into the same file share one gap instead of stacking
+ * pop/push pairs. Any pushes still open there must be popped in reverse order
+ * before the block and re-pushed in push order after it so both the moved
+ * entries and `fileText`'s own scope state (including any pre-existing
+ * unpopped-push errors) stay unchanged.
+ */
+export function endPushScopePlan(
+  fileText: string,
+  asRead: (source: string) => string = (source) => source,
+): EndPushScopePlan {
+  const text = fileText.startsWith(UTF8_BOM) ? fileText.slice(1) : fileText;
+  const lines = text.split("\n");
+  const scopes = new PushScopes();
+  const entries: {
+    block: SourceBlock;
+    openBefore: OpenPush[];
+    pushed: boolean;
+  }[] = [];
+  for (const block of probeBlocks(asRead(text))) {
+    const openBefore = scopes.openPushes();
+    const isStack = scopes.apply(block.text);
+    const pushed = isStack && scopes.openPushes().length > openBefore.length;
+    entries.push({ block, openBefore, pushed });
+  }
+  const openAtEnd = scopes.openPushes();
+  if (openAtEnd.length === 0) {
+    return { insertBeforeLine: lines.length, open: [] };
+  }
+  let cut = lines.length;
+  let open = openAtEnd;
+  for (let i = entries.length - 1; i >= 0; i -= 1) {
+    const { block, openBefore, pushed } = entries[i]!;
+    if (block.endLine > cut) break;
+    if (!pushed) break;
+    if (block.endLine !== block.headerEndLine + 1) break;
+    const firstLine = block.text.split("\n", 1)[0];
+    if (lines[block.startLine] !== firstLine) break;
+    if (lines.slice(block.endLine, cut).some((line) => line.trim() !== "")) {
+      break;
+    }
+    cut = block.startLine;
+    open = openBefore;
+  }
+  return { insertBeforeLine: cut, open };
 }
 
 /**

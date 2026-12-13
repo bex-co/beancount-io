@@ -86,9 +86,11 @@ import { verifyPatternLimits } from "./pattern-limits";
 import {
   committingRepo,
   verifyDocumentEntryMove,
+  verifyDuplicateTwinEntryMove,
   verifyEntryMove,
   verifyEntryMoveWithKnownError,
   verifyGlobCoveredEntryMove,
+  verifyMoveIntoOpenPushScopes,
   verifyOwnKeyUnderPushmeta,
   verifyPushmetaOnTransactionsAlone,
   verifyScopedEntryMove,
@@ -13358,6 +13360,8 @@ poptag #qa-pushed
   await verifyOwnKeyUnderPushmeta();
   await verifyPushmetaOnTransactionsAlone();
   await verifyGlobCoveredEntryMove();
+  await verifyMoveIntoOpenPushScopes();
+  await verifyDuplicateTwinEntryMove();
   await verifySlashDatedEntries();
   await verifyServedCrlfSource();
   await verifyStrayCarriageReturns();

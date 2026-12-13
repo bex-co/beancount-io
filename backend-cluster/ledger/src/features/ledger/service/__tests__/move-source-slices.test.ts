@@ -969,7 +969,7 @@ describe("moving a document entry to another folder (w31-routine/133)", () => {
     ]);
   });
 
-  it("moves the text byte for byte within its folder, with no extra parse", async () => {
+  it("moves the text byte for byte within its folder", async () => {
     files["qa-books/2026.bean"] = "; this year\n";
     sourceFiles = [...sourceFiles, "qa-books/2026.bean"];
     const result = await moveDocs({ toPath: "qa-books/2026.bean" });
@@ -981,11 +981,6 @@ describe("moving a document entry to another folder (w31-routine/133)", () => {
       OLD.get(TEA_D),
       OLD.get(SCAN_D),
     ]);
-    expect(
-      parseMock.mock.calls.some(
-        ([, , options]) => options?.includeSourceDetails,
-      ),
-    ).toBe(false);
   });
 
   it.each([
@@ -996,6 +991,8 @@ describe("moving a document entry to another folder (w31-routine/133)", () => {
     const text = `2026-08-30 document Assets:Cash ${filename} #trip`;
     files["qa-books/docs.bean"] = DOCS.replace(RECEIPT, text);
     TEXT.set(OLD.get(RECEIPT_D)!, text);
+    // Unchanged entry keeps its own hash where it lands at main.bean:4.
+    landed = new Map([[OLD.get(RECEIPT_D)!, 4]]);
     try {
       const result = await moveDocs({
         entries: [ref(RECEIPT_D, text)],
@@ -1007,4 +1004,309 @@ describe("moving a document entry to another folder (w31-routine/133)", () => {
       TEXT.set(OLD.get(RECEIPT_D)!, RECEIPT);
     }
   });
+});
+
+// w31-routine/493: moving into a target file that ends inside open
+// pushtag/pushmeta scopes must isolate the moved entries from those scopes
+// without masking the target's unpopped-scope errors, and movedHashes must
+// always be resolved at the moved entries' destination lines (catching
+// duplicate-twin occurrence swaps even when the entry text is unchanged).
+describe("target open push scopes and post-move movedHashes (w31-routine/493)", () => {
+  const CRLF = `${String.fromCharCode(13)}\n`;
+  const BOM = String.fromCharCode(0xfeff);
+  const LUNCH = [
+    '2026-01-02 * "qa-lunch"',
+    "  Expenses:Food:Coffee 1.00 USD",
+    "  Assets:Cash -1.00 USD",
+  ].join("\n");
+  const WORK_DINNER = [
+    '2026-01-03 * "qa-workdinner"',
+    "  Expenses:Food:Coffee 3.00 USD",
+    "  Assets:Cash -3.00 USD",
+  ].join("\n");
+  const TWIN = [
+    '2026-01-02 * "qa-twin"',
+    "  Expenses:Food:Coffee 1.00 USD",
+    "  Assets:Bank:Checking -1.00 USD",
+  ].join("\n");
+  const LUNCH_D = {
+    type: "transaction",
+    date: "2026-01-02",
+    flag: "*",
+    narration: "qa-lunch",
+    tags: [],
+    links: [],
+    postings: [
+      {
+        account: "Expenses:Food:Coffee",
+        units: { number: "1.00", currency: "USD" },
+      },
+      { account: "Assets:Cash", units: { number: "-1.00", currency: "USD" } },
+    ],
+  } as DirectiveJson;
+  const TWIN_D1 = {
+    type: "transaction",
+    date: "2026-01-02",
+    flag: "*",
+    narration: "qa-twin",
+    tags: [],
+    links: [],
+    postings: [
+      {
+        account: "Expenses:Food:Coffee",
+        units: { number: "1.00", currency: "USD" },
+      },
+      {
+        account: "Assets:Bank:Checking",
+        units: { number: "-1.00", currency: "USD" },
+      },
+    ],
+  } as DirectiveJson;
+  const TWIN_D2 = { ...TWIN_D1 } as DirectiveJson;
+  const LUNCH_ID = buildEntryIdMap([LUNCH_D]).get(LUNCH_D)!;
+  const TWIN_IDS = buildEntryIdMap([TWIN_D1, TWIN_D2]);
+  const TWIN_0 = TWIN_IDS.get(TWIN_D1)!;
+  const TWIN_1 = TWIN_IDS.get(TWIN_D2)!;
+
+  it("pops open pushtag/pushmeta in toPath before moved entries, re-pushes after, and resolves hashes past the pop lines", async () => {
+    const targetBefore = [
+      "pushtag #work",
+      'pushmeta project: "alpha"',
+      "",
+      WORK_DINNER,
+      "",
+    ].join("\n");
+    files = {
+      "main.bean":
+        '2026-01-01 open Assets:Cash USD\n2026-01-01 open Expenses:Food:Coffee USD\ninclude "a.bean"\ninclude "b.bean"\n',
+      "a.bean": `${LUNCH}\n`,
+      "b.bean": targetBefore,
+    };
+    sourceFiles = ["main.bean", "a.bean", "b.bean"];
+    findMock.mockImplementation(async () => ({
+      file: "a.bean",
+      slice: LUNCH,
+      sha256: sliceSha256(LUNCH),
+      startLine: 0,
+      endLine: 3,
+      localOccurrence: 0,
+    }));
+    const RESOLVED_AT_LINE_10 = `${LUNCH_ID}:resolved`;
+    parseMock.mockImplementation(
+      async (
+        fileMap: Record<string, string>,
+        _entryPoint: string,
+        options?: { includeSourceDetails?: boolean },
+      ) => {
+        const bLines = String(fileMap["b.bean"] ?? "").split("\n");
+        const lunchLine = bLines.indexOf('2026-01-02 * "qa-lunch"') + 1;
+        return {
+          directives: [LUNCH_D],
+          errors: [
+            {
+              message: "pushtag 'work' was never popped",
+              file: "b.bean",
+              line: bLines.lastIndexOf("pushtag #work") + 1,
+            },
+            {
+              message: "pushmeta 'project' was never popped",
+              file: "b.bean",
+              line: bLines.lastIndexOf('pushmeta project: "alpha"') + 1,
+            },
+          ],
+          sourceDetails:
+            options?.includeSourceDetails && lunchLine > 0
+              ? {
+                  [RESOLVED_AT_LINE_10]: {
+                    filename: "b.bean",
+                    lineno: lunchLine,
+                  },
+                }
+              : {},
+        };
+      },
+    );
+
+    const request = {
+      ledgerId: "alice/main",
+      userId: "user-1",
+      entries: [{ entryHash: LUNCH_ID, sha256sum: sliceSha256(LUNCH) }],
+      toPath: "b.bean",
+    };
+
+    const preview = await service().moveSourceSlices({
+      ...request,
+      dryRun: true,
+    });
+    expect(commitMock).not.toHaveBeenCalled();
+    expect(preview.validation).toEqual({
+      errorsBefore: 2,
+      errorsAfter: 2,
+      newErrors: [],
+    });
+    // Line 10 (0-based 9) sits right after the 2 inserted pop lines.
+    expect(preview.movedHashes).toEqual([RESOLVED_AT_LINE_10]);
+
+    const committed = await service().moveSourceSlices(request);
+    expect(commitMock).toHaveBeenCalledTimes(1);
+    expect(committed.movedHashes).toEqual([RESOLVED_AT_LINE_10]);
+    expect(committed.validation).toEqual({
+      errorsBefore: 2,
+      errorsAfter: 2,
+      newErrors: [],
+    });
+    expect(files["b.bean"]).toBe(
+      [
+        "pushtag #work",
+        'pushmeta project: "alpha"',
+        "",
+        WORK_DINNER,
+        "",
+        "popmeta project:",
+        "poptag #work",
+        LUNCH,
+        "pushtag #work",
+        'pushmeta project: "alpha"',
+        "",
+      ].join("\n"),
+    );
+  });
+
+  it("preserves CRLF and leading BOM when isolating open scopes and stepping above trailing pushes", async () => {
+    const crlfTarget = [
+      `${BOM}pushtag #work`,
+      WORK_DINNER.replace(/\n/g, CRLF),
+      "",
+    ].join(CRLF);
+    files = {
+      "main.bean": 'include "a.bean"\ninclude "b.bean"\n',
+      "a.bean": `${LUNCH}\n`,
+      "b.bean": crlfTarget,
+    };
+    sourceFiles = ["main.bean", "a.bean", "b.bean"];
+    findMock.mockImplementation(async () => ({
+      file: "a.bean",
+      slice: LUNCH,
+      sha256: sliceSha256(LUNCH),
+      startLine: 0,
+      endLine: 3,
+      localOccurrence: 0,
+    }));
+    parseMock.mockImplementation(async () => ({
+      directives: [LUNCH_D],
+      errors: [],
+      sourceDetails: {},
+    }));
+
+    await service().moveSourceSlices({
+      ledgerId: "alice/main",
+      userId: "user-1",
+      entries: [{ entryHash: LUNCH_ID, sha256sum: sliceSha256(LUNCH) }],
+      toPath: "b.bean",
+    });
+
+    expect(files["b.bean"]).toBe(
+      [
+        `${BOM}pushtag #work`,
+        WORK_DINNER.replace(/\n/g, CRLF),
+        "",
+        "poptag #work",
+        LUNCH.replace(/\n/g, CRLF),
+        "pushtag #work",
+        "",
+      ].join(CRLF),
+    );
+    // A second move into b.bean steps above the trailing `pushtag #work`
+    // without duplicating poptag/pushtag or relocating the BOM.
+    files["a.bean"] = `${TEA}\n`;
+    findMock.mockImplementation(async () => ({
+      file: "a.bean",
+      slice: TEA,
+      sha256: sliceSha256(TEA),
+      startLine: 0,
+      endLine: 3,
+      localOccurrence: 0,
+    }));
+    await service().moveSourceSlices({
+      ledgerId: "alice/main",
+      userId: "user-1",
+      entries: [{ entryHash: TEA_ID, sha256sum: sliceSha256(TEA) }],
+      toPath: "b.bean",
+    });
+    expect(files["b.bean"]).toBe(
+      [
+        `${BOM}pushtag #work`,
+        WORK_DINNER.replace(/\n/g, CRLF),
+        "",
+        "poptag #work",
+        LUNCH.replace(/\n/g, CRLF),
+        "",
+        TEA.replace(/\n/g, CRLF),
+        "",
+        "pushtag #work",
+        "",
+      ].join(CRLF),
+    );
+  });
+
+  it.each([true, false])(
+    "always resolves post-move movedHashes when a duplicate twin swaps occurrence order (dryRun=%s, Repro B)",
+    async (dryRun) => {
+      files = {
+        "main.bean": 'include "t1.bean"\ninclude "t2.bean"\n',
+        "t1.bean": `${TWIN}\n`,
+        "t2.bean": `${TWIN}\n`,
+      };
+      sourceFiles = ["main.bean", "t1.bean", "t2.bean"];
+      findMock.mockImplementation(async () => ({
+        file: "t1.bean",
+        slice: TWIN,
+        sha256: sliceSha256(TWIN),
+        startLine: 0,
+        endLine: 3,
+        localOccurrence: 0,
+      }));
+      // After moving t1.bean's twin into t2.bean, t2.bean:1 becomes TWIN_0
+      // (the unmoved twin) and the moved entry at t2.bean:5 becomes TWIN_1.
+      parseMock.mockImplementation(
+        async (
+          fileMap: Record<string, string>,
+          _entryPoint: string,
+          options?: { includeSourceDetails?: boolean },
+        ) => {
+          const moved = !String(fileMap["t1.bean"]).includes("qa-twin");
+          return {
+            directives: [TWIN_D1, TWIN_D2],
+            errors: [],
+            sourceDetails:
+              options?.includeSourceDetails && moved
+                ? {
+                    [TWIN_0]: { filename: "t2.bean", lineno: 1 },
+                    [TWIN_1]: { filename: "t2.bean", lineno: 5 },
+                  }
+                : {},
+          };
+        },
+      );
+
+      const result = await service().moveSourceSlices({
+        ledgerId: "alice/main",
+        userId: "user-1",
+        entries: [{ entryHash: TWIN_0, sha256sum: sliceSha256(TWIN) }],
+        toPath: "t2.bean",
+        dryRun,
+      });
+
+      expect(result.movedHashes).toEqual([TWIN_1]);
+      expect(result.validation).toEqual({
+        errorsBefore: 0,
+        errorsAfter: 0,
+        newErrors: [],
+      });
+      if (!dryRun) {
+        expect(files["t1.bean"]).toBe("");
+        expect(files["t2.bean"]).toBe(`${TWIN}\n\n${TWIN}\n`);
+      }
+    },
+  );
 });

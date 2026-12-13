@@ -626,8 +626,13 @@ moves. The move writes that scope onto the entry instead (w31-routine/016):
   metadata it writes, in `meta`, a journal `filter`, BQL `meta()` and the
   rest, so it moves without the scope's keys.
 - An entry outside every scope moves byte for byte.
+- When `toPath` itself ends inside an open `pushtag` or `pushmeta` scope, the
+  move isolates the appended entries from it — popping the open scopes before
+  them and re-pushing after, or stepping above trailing pushes — so moved
+  entries never inherit `toPath`'s unpopped tags or metadata and `toPath`'s
+  existing scope state and errors stay intact (w31-routine/493).
 
-A moved entry therefore keeps its tags, its metadata and its hash. A scoped
+A moved entry therefore keeps its tags, its metadata and its base hash. A scoped
 entry's text and `sha256sum` change, though, so take the new `sha256sum` from
 `getEntryContext` or `listLedgerEntries` with `include_source` before editing
 it.
@@ -665,9 +670,10 @@ It refuses, writing nothing:
 
 `dry_run` returns `preview` (each moved entry's file and the text `toPath`
 receives), `movedHashes`, `includeAdded` and `validation`. A commit returns the
-same plus `commit`, and `revertCommit` on that sha undoes it. An entry's hash
-is its text, so a moved entry keeps its hash unless an identical entry
-elsewhere changes its position among its twins.
+same plus `commit`, and `revertCommit` on that sha undoes it. `movedHashes`
+(and MCP `entryHashes`) always reports each moved entry's post-move hash at its
+new line in `toPath` on both `dry_run` and commit, even when an identical twin
+elsewhere changes its occurrence suffix (w31-routine/493).
 
 #### Recipe: split a ledger by year
 

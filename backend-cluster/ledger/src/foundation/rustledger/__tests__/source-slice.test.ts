@@ -5,6 +5,7 @@ import {
   buildSourceDetailsProbe,
   declarationSyntax,
   deleteSliceFromFile,
+  endPushScopePlan,
   entryBalances,
   findEntrySlice,
   findEntrySliceBySourceSha,
@@ -2414,5 +2415,169 @@ describe("every date spelling the lexer reads", () => {
       units: { number: "5", currency: "QACU" },
     });
     expect(inventory.visualise()).toEqual(["5 QACU"]);
+  });
+});
+
+// w31-routine/493: appending a moved entry to a file that ends inside open
+// pushtag/pushmeta scopes must isolate the appended block from those scopes
+// without masking the file's own unpopped-push errors.
+describe("endPushScopePlan (w31-routine/493)", () => {
+  const CRLF = `${String.fromCharCode(13)}\n`;
+  const BOM = String.fromCharCode(0xfeff);
+
+  it("appends at EOF with no open scopes when a file has no pushes or closes them all", () => {
+    const plain = [
+      '2026-01-03 * "qa-dinner"',
+      "  Expenses:Food:Coffee 3.00 USD",
+      "  Assets:Cash -3.00 USD",
+    ].join("\n");
+    expect(endPushScopePlan(plain, withDeclarationsAsRead)).toEqual({
+      insertBeforeLine: 3,
+      open: [],
+    });
+
+    const balanced = [
+      "pushtag #work",
+      'pushmeta project: "alpha"',
+      plain,
+      "popmeta project:",
+      "poptag #work",
+    ].join("\n");
+    expect(endPushScopePlan(balanced, withDeclarationsAsRead)).toEqual({
+      insertBeforeLine: 7,
+      open: [],
+    });
+  });
+
+  it("reports open pushtag and pushmeta scopes in push order after an entry (Repro A)", () => {
+    const target = [
+      "pushtag #work",
+      'pushmeta project: "alpha"',
+      "",
+      '2026-01-03 * "qa-workdinner"',
+      "  Expenses:Food:Coffee 3.00 USD",
+      "  Assets:Cash -3.00 USD",
+    ].join("\n");
+    expect(endPushScopePlan(target, withDeclarationsAsRead)).toEqual({
+      insertBeforeLine: 6,
+      open: [
+        { pop: "poptag #work", push: "pushtag #work" },
+        { pop: "popmeta project:", push: 'pushmeta project: "alpha"' },
+      ],
+    });
+  });
+
+  it("tracks repeated tags, stacked metadata values, empty values, and multiline pushmeta", () => {
+    const target = [
+      "pushtag #work",
+      "pushtag #work ; second copy",
+      'pushmeta project: "alpha"',
+      'pushmeta project: "beta" ; shadows alpha',
+      "pushmeta flag: ; empty value",
+      'pushmeta memo: "line 1',
+      'line 2" ; trailing comment',
+      "poptag #work",
+      '2026-01-03 * "qa-workdinner"',
+      "  Expenses:Food:Coffee 3.00 USD",
+      "  Assets:Cash -3.00 USD",
+    ].join("\n");
+    expect(endPushScopePlan(target, withDeclarationsAsRead)).toEqual({
+      insertBeforeLine: 11,
+      open: [
+        { pop: "poptag #work", push: "pushtag #work" },
+        { pop: "popmeta project:", push: 'pushmeta project: "alpha"' },
+        { pop: "popmeta project:", push: 'pushmeta project: "beta"' },
+        { pop: "popmeta flag:", push: "pushmeta flag:" },
+        { pop: "popmeta memo:", push: 'pushmeta memo: "line 1\nline 2"' },
+      ],
+    });
+  });
+
+  it("steps above trailing plain column-0 pushes so push-only files and repeated moves share one gap", () => {
+    expect(endPushScopePlan("pushtag #work", withDeclarationsAsRead)).toEqual({
+      insertBeforeLine: 0,
+      open: [],
+    });
+
+    const afterPriorMove = [
+      "pushtag #work",
+      '2026-01-03 * "qa-workdinner"',
+      "  Expenses:Food:Coffee 3.00 USD",
+      "  Assets:Cash -3.00 USD",
+      "",
+      "poptag #work",
+      '2026-01-02 * "qa-lunch"',
+      "  Expenses:Food:Coffee 1.00 USD",
+      "  Assets:Cash -1.00 USD",
+      "pushtag #work",
+    ].join("\n");
+    expect(endPushScopePlan(afterPriorMove, withDeclarationsAsRead)).toEqual({
+      insertBeforeLine: 9,
+      open: [],
+    });
+
+    const outerAndTrailing = [
+      "pushtag #outer",
+      '2026-01-03 * "qa-workdinner"',
+      "  Expenses:Food:Coffee 3.00 USD",
+      "  Assets:Cash -3.00 USD",
+      "",
+      'pushmeta memo: "line 1',
+      'line 2"',
+    ].join("\n");
+    expect(endPushScopePlan(outerAndTrailing, withDeclarationsAsRead)).toEqual({
+      insertBeforeLine: 5,
+      open: [{ pop: "poptag #outer", push: "pushtag #outer" }],
+    });
+  });
+
+  it("ignores pushes/pops inside multiline strings, comments, headings, and refused statements", () => {
+    const target = [
+      "pushtag #real",
+      "pushtag #bad #extra",
+      'pushmeta nope: "a" "b"',
+      "pushmeta badbool: true",
+      'pushmeta unclosed: "never closes',
+      "; pushtag #commented",
+      "* pushtag #heading",
+      '2026-01-03 * "Memo" "line 1',
+      "poptag #real",
+      "pushtag #inside-string",
+      'line 4"',
+      "  Expenses:Food:Coffee 3.00 USD",
+      "  Assets:Cash -3.00 USD",
+    ].join("\n");
+    expect(endPushScopePlan(target, withDeclarationsAsRead)).toEqual({
+      insertBeforeLine: 13,
+      open: [{ pop: "poptag #real", push: "pushtag #real" }],
+    });
+  });
+
+  it("handles leading UTF-8 BOM, CRLF, and recovered/indented pushes without stepping over malformed lines", () => {
+    const bomCrlf = [
+      `${BOM}pushtag #work`,
+      '2026-01-03 * "qa-workdinner"',
+      "  Expenses:Food:Coffee 3.00 USD",
+      "  Assets:Cash -3.00 USD",
+    ].join(CRLF);
+    expect(endPushScopePlan(bomCrlf, withDeclarationsAsRead)).toEqual({
+      insertBeforeLine: 4,
+      open: [{ pop: "poptag #work", push: "pushtag #work" }],
+    });
+
+    // Indented or recovered pushes are still active in the engine, so they
+    // must be popped/re-pushed at EOF rather than stepped over.
+    expect(
+      endPushScopePlan("  pushtag #indented", withDeclarationsAsRead),
+    ).toEqual({
+      insertBeforeLine: 1,
+      open: [{ pop: "poptag #indented", push: "pushtag #indented" }],
+    });
+    expect(
+      endPushScopePlan("#TODO pushtag #recovered", withDeclarationsAsRead),
+    ).toEqual({
+      insertBeforeLine: 1,
+      open: [{ pop: "poptag #recovered", push: "pushtag #recovered" }],
+    });
   });
 });
