@@ -18,6 +18,7 @@ import { fontSizes, gutter, space, useTheme } from "@/common/theme";
 import { useThemeStyle } from "@/common/hooks/use-theme-style";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { isolateParts } from "@/common/bidi";
+import { partSeparator } from "@/common/number-locale";
 import { LEADING_TEXT_ALIGN, LTR_PLOT } from "@/common/rtl";
 import { LoadingTile } from "@/components/loading-tile";
 import type { AccountNode } from "@/components/account-list/select-account-list";
@@ -264,7 +265,7 @@ function CashFlowSankeyPlot({
 }: CashFlowSankeyProps): JSX.Element {
   const theme = useTheme().colorTheme;
   const styles = useThemeStyle(getStyles);
-  const { t } = useTranslations();
+  const { t, locale } = useTranslations();
   // A ledger that renames its roots has Ingresos/Gastos, not Income/Expenses
   // (w21/235).
   const roots = useLedgerRootNames();
@@ -447,7 +448,9 @@ function CashFlowSankeyPlot({
           style={styles.unlabeled}
           testID="sankey-unlabeled-nodes"
         >
-          {isolateParts(unlabeled, " · ")}
+          {/* Persian's "، ": a middle dot after an amount's digits read as
+              its zero `۰` (w23-routine/391). */}
+          {isolateParts(unlabeled, partSeparator(locale))}
         </Text>
       ) : null}
       <ChartLegend>

@@ -7,6 +7,7 @@ import {
   labelRowAmount,
 } from "../../../common/currency-util";
 import { DERIVED_SCALE } from "../../../common/number-utils";
+import { partSeparator } from "../../../common/number-locale";
 import type { JournalTransaction } from "../../transactions-screen/types";
 import {
   isMixedPostingsAmount,
@@ -246,7 +247,10 @@ const formatPerUnit = (
   return derived === null ? shown : `≈${shown}`;
 };
 
-/** A cost's lot: its date and label, when it has them. */
+/**
+ * A cost's lot: its date and label, when it has them, joined as the rest of
+ * the basis line is (`postingBasisText`).
+ */
 const lotOf = (cost: {
   date?: string | null;
   label?: string | null;
@@ -254,7 +258,7 @@ const lotOf = (cost: {
   const lot = [cost.date, cost.label]
     .map((part) => part?.trim())
     .filter(Boolean)
-    .join(" · ");
+    .join(partSeparator());
   return lot ? { lot } : {};
 };
 
@@ -302,9 +306,12 @@ export function postingBasisText(
 ): string | null {
   // Each amount isolated, so a right-to-left sentence keeps "185.00 USD" in
   // order and its currency on the side the number was written (w21/536).
-  const lot = row.lot ? ` · ${isolateLtr(row.lot)}` : "";
+  // Persian joins with "، ": a middle dot after the cost's digits read as its
+  // zero `۰` (w23-routine/391).
+  const separator = partSeparator();
+  const lot = row.lot ? `${separator}${isolateLtr(row.lot)}` : "";
   if (row.cost && row.price) {
-    return `${t("postingCost", { amount: isolateLtr(row.cost) })}${lot} · ${t("postingPrice", { amount: isolateLtr(row.price) })}`;
+    return `${t("postingCost", { amount: isolateLtr(row.cost) })}${lot}${separator}${t("postingPrice", { amount: isolateLtr(row.price) })}`;
   }
   if (row.cost)
     return `${t("postingCost", { amount: isolateLtr(row.cost) })}${lot}`;

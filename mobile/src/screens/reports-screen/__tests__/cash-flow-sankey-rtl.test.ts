@@ -3,6 +3,7 @@ import path from "path";
 import vm from "vm";
 import ts from "typescript";
 import * as bidi from "../../../common/bidi";
+import * as numberLocale from "../../../common/number-locale";
 
 /**
  * w23-routine/302: in Persian RTL, `CashFlowSankey` applied `LTR_PLOT` to its
@@ -99,7 +100,7 @@ function hasDirectionLtr(nodes: ElementNode[]): boolean {
   return nodes.some((el) => flattenStyle(el.props.style).direction === "ltr");
 }
 
-function loadCashFlowSankey(unlabeledNotes: string[]) {
+function loadCashFlowSankey(unlabeledNotes: string[], locale = "en") {
   const filePath = path.join(
     __dirname,
     "..",
@@ -188,8 +189,9 @@ function loadCashFlowSankey(unlabeledNotes: string[]) {
         }),
     },
     "@/common/hooks/use-translations": {
-      useTranslations: () => ({ t: (key: string) => key }),
+      useTranslations: () => ({ t: (key: string) => key, locale }),
     },
+    "@/common/number-locale": numberLocale,
     "@/common/hooks/use-ledger-root-names": {
       useLedgerRootNames: () => ({}),
     },
@@ -283,10 +285,12 @@ describe("CashFlowSankey RTL direction scoping (w23-routine/302)", () => {
     );
   });
 
+  // w23-routine/391: Persian joins them with "، ", since a middle dot after an
+  // amount's digits read as its zero `۰`.
   it("isolates each unlabeled-node segment in Persian RTL while leaving LTR copy plain", () => {
     const persianNotes = ["Other (هزینه) ۳۷٫۰۰ MUSD", "Food ۱۲٫۰۰ MUSD"];
     const persianTree = renderTree(
-      react.createElement(loadCashFlowSankey(persianNotes), {
+      react.createElement(loadCashFlowSankey(persianNotes, "fa"), {
         income: [],
         expenses: [],
         currency: "MUSD",
@@ -297,16 +301,14 @@ describe("CashFlowSankey RTL direction scoping (w23-routine/302)", () => {
       (el) =>
         el.type === "Text" && el.props.testID === "sankey-unlabeled-nodes",
     )[0].node;
+    expect(textOf(persianFootnote)).toBe(bidi.isolateParts(persianNotes, "، "));
     expect(textOf(persianFootnote)).toBe(
-      bidi.isolateParts(persianNotes, " · "),
-    );
-    expect(textOf(persianFootnote)).toBe(
-      "\u2068Other (هزینه) ۳۷٫۰۰ MUSD\u2069 · \u2068Food ۱۲٫۰۰ MUSD\u2069",
+      "\u2068Other (هزینه) ۳۷٫۰۰ MUSD\u2069، \u2068Food ۱۲٫۰۰ MUSD\u2069",
     );
 
     const persianDigitNotes = ["Taxes ۳۷٫۰۰ MUSD", "Transport ۱۲٫۰۰ MUSD"];
     const persianDigitTree = renderTree(
-      react.createElement(loadCashFlowSankey(persianDigitNotes), {
+      react.createElement(loadCashFlowSankey(persianDigitNotes, "fa"), {
         income: [],
         expenses: [],
         currency: "MUSD",
@@ -318,7 +320,7 @@ describe("CashFlowSankey RTL direction scoping (w23-routine/302)", () => {
         el.type === "Text" && el.props.testID === "sankey-unlabeled-nodes",
     )[0].node;
     expect(textOf(persianDigitFootnote)).toBe(
-      "\u2068Taxes ۳۷٫۰۰ MUSD\u2069 · \u2068Transport ۱۲٫۰۰ MUSD\u2069",
+      "\u2068Taxes ۳۷٫۰۰ MUSD\u2069، \u2068Transport ۱۲٫۰۰ MUSD\u2069",
     );
 
     const englishNotes = ["Food $356.00", "Transport $120.00"];

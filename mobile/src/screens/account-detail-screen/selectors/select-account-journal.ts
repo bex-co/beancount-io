@@ -22,6 +22,7 @@ import {
 } from "../utils/format-account-journal-balance";
 import { entryRowSecondaryText } from "../../transactions-screen/entry-row/entry-row-secondary";
 import { formatLedgerDate } from "../../../common/date-format";
+import { partSeparator } from "../../../common/number-locale";
 
 /** One `{ entry, change, balance }` row from the account journal response. */
 export type AccountJournalItem =
@@ -470,7 +471,9 @@ export function groupAccountJournalRowsToSections(
     const net =
       Number(data.reduce((sum, r) => sum + r.change, 0).toFixed(scale)) + 0;
     // A day that moved only other currencies says so, not "$0.00" (w21/100);
-    // one that moved both names the others beside the shown total (w21/421).
+    // one that moved both names the others beside the shown total (w21/421),
+    // after Persian's "، ": a middle dot beside the total's digits read as its
+    // zero `۰` (w23-routine/391).
     const others = sumOtherChanges(data);
     // Sign is an explicit prefix; the amount carries the symbol (or code suffix).
     const exactNet = units
@@ -490,7 +493,7 @@ export function groupAccountJournalRowsToSections(
         ? shown
         : net === 0
           ? formatOtherChanges(others)
-          : `${shown} · ${formatOtherChanges(others)}`;
+          : `${shown}${partSeparator(locale)}${formatOtherChanges(others)}`;
     return {
       isoDate,
       displayDate: formatLedgerDate(isoDate, locale),

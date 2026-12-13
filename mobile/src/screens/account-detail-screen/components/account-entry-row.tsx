@@ -33,6 +33,7 @@ import {
   formatOtherChanges,
 } from "@/screens/account-detail-screen/selectors/select-account-journal";
 import { formatHolding } from "@/common/balance-display";
+import { partSeparator } from "@/common/number-locale";
 import { LEADING_TEXT_ALIGN } from "@/common/rtl";
 import {
   entryFlagBadge,
@@ -160,7 +161,7 @@ export function AccountEntryRow({
     [],
   );
   const theme = useTheme().colorTheme;
-  const { t } = useTranslations();
+  const { t, locale } = useTranslations();
 
   // Pending warns; a forecast, a pad or another flag is noted, and a row
   // dated after today reads Upcoming, as on Transactions. Only "!" was
@@ -179,7 +180,8 @@ export function AccountEntryRow({
   const { units } = row;
   // Moved only other currencies: show them, not a zero, and say they are
   // outside the running total (w21/100). Moved both: the other leg goes on a
-  // line of its own under the shown change (w21/421).
+  // line of its own under the shown change (w21/421), then Persian's "، ": a
+  // middle dot beside its digits read as its zero `۰` (w23-routine/391).
   const otherChanges = row.otherChanges ?? [];
   const onlyOthers = otherChanges.length > 0 && row.change === 0;
   // As the ledger wrote them when a double cannot hold them (w21/782).
@@ -202,7 +204,7 @@ export function AccountEntryRow({
       ? null
       : onlyOthers
         ? t("valuationNotInTotalTag")
-        : `${formatOtherChanges(otherChanges)} · ${t("valuationNotInTotalTag")}`;
+        : `${formatOtherChanges(otherChanges)}${partSeparator(locale)}${t("valuationNotInTotalTag")}`;
   const balanceText = units
     ? (exactUnits(row.balanceExact) ??
       formatUnits(row.balance, units.currency, units.scale))

@@ -5,6 +5,7 @@
  */
 import { dropRoot } from "../../../common/account-util";
 import { formatLedgerDate } from "../../../common/date-format";
+import { partSeparator } from "../../../common/number-locale";
 import {
   formatMoneyWithCurrency,
   formatSignedMoneyWithCurrency,
@@ -244,10 +245,12 @@ export function budgetPanelRowAccessibilityValue(
                 : "budgetAboveTarget",
           );
   // What the visible row says under its meter, spoken in the status's place
-  // when there is no status (w21/709).
+  // when there is no status (w21/709). Persian joins with "، ", as its
+  // sentence around `{{status}}` does: a middle dot followed a start date's
+  // digits (w23-routine/391).
   const status = [judged, notInTotal]
     .filter((part) => part !== null && part !== undefined)
-    .join(" · ");
+    .join(partSeparator(locale));
   if (row.noBudget || row.startsOn !== undefined) {
     return t("budgetPanelRowValueNoBudget", {
       actual: formatSignedMoneyWithCurrency(

@@ -1,5 +1,6 @@
 import { isolateParts } from "../../common/bidi";
 import { formatMoment } from "../../common/date-format";
+import { partSeparator } from "../../common/number-locale";
 import { errorHint, errorMessageWithHint } from "../../common/new-ledger-error";
 export type LedgerError = {
   filename?: string | null;
@@ -56,7 +57,7 @@ export function commitRowAccessibilityLabel(
     commit.subject || noMessage,
     // Plain text: what is spoken needs no direction marks (w22/010).
     commitAuthorParts(commit.author.name, commit.author.date, locale).join(
-      AUTHOR_SEPARATOR,
+      partSeparator(locale),
     ),
     formatShortSha(commit.sha, commit.shortSha),
   ].join(", ");
@@ -67,6 +68,8 @@ export function commitRowAccessibilityLabel(
  * usable timestamp, the day and time it was made in the reader's locale and
  * zone, so same-day commits differ by more than their SHA (w21/487). A missing or
  * unparseable date shows the author alone, never "Invalid Date" or 1970.
+ * Persian joins the two with "، ": a middle dot beside the date's digits read
+ * as its zero `۰` (w23-routine/391).
  */
 export function formatCommitAuthorLine(
   name: string,
@@ -76,11 +79,9 @@ export function formatCommitAuthorLine(
 ): string {
   return isolateParts(
     commitAuthorParts(name, date, locale, timeZone),
-    AUTHOR_SEPARATOR,
+    partSeparator(locale),
   );
 }
-
-const AUTHOR_SEPARATOR = " · ";
 
 /** The author and, when the commit has a usable date, when it was made. */
 function commitAuthorParts(

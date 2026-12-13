@@ -90,8 +90,12 @@ describe("formatCommitAuthorLine in a right-to-left language", () => {
 
   it("keeps the author and the date as two runs, in order", () => {
     const line = formatCommitAuthorLine("puncsky", SEPT_13, "fa", "UTC");
-    const moment = line.split(" · ")[1].slice(1, -1);
-    expect(line).toBe(`${FSI}puncsky${PDI} · ${FSI}${moment}${PDI}`);
+    // Joined with Persian's "، ": a middle dot beside the date's first digit
+    // read as its zero `۰` (w23-routine/391).
+    const prefix = `${FSI}puncsky${PDI}، ${FSI}`;
+    expect(line.startsWith(prefix)).toBe(true);
+    expect(line.endsWith(PDI)).toBe(true);
+    const moment = line.slice(prefix.length, -1);
     // A Persian date, so its digits are the ones that used to attach to the name.
     expect(/[\u06f0-\u06f9]/.test(moment)).toBe(true);
   });

@@ -14,6 +14,8 @@ import {
 } from "../select-transaction-detail";
 import { DirectiveType } from "../../../transactions-screen/types";
 import { en } from "../../../../translations/en";
+import { fa } from "../../../../translations/fa";
+import { setNumberLocale } from "../../../../common/number-locale";
 import type {
   JournalPosting,
   JournalTransaction,
@@ -749,6 +751,25 @@ describe("selectPostingRows: the lot behind a cost", () => {
     expect(postingBasisText(recent, t)).toBe(
       `cost ${isolateLtr("$100.00")} · ${isolateLtr("2025-06-01 · lot-b")} · price ${isolateLtr("$120.00")}`,
     );
+  });
+
+  // w23-routine/391: Persian's zero `۰` is a dot at mid height, so the middle
+  // dot after "$۱۰۰٫۰۰" read as one more zero.
+  it("joins the cost, the lot and the price with the Persian comma in Persian", () => {
+    const tFa = (
+      key: "postingCost" | "postingPrice",
+      params: { amount: string },
+    ) => fa[key].replace("{{amount}}", params.amount);
+    try {
+      setNumberLocale("fa");
+      const recent = sale("2025-06-01", "lot-b");
+      expect(recent.lot).toBe("2025-06-01، lot-b");
+      expect(postingBasisText(recent, tFa)).toBe(
+        `بهای تمام‌شده ${isolateLtr("$۱۰۰٫۰۰")}، ${isolateLtr("2025-06-01، lot-b")}، قیمت ${isolateLtr("$۱۲۰٫۰۰")}`,
+      );
+    } finally {
+      setNumberLocale("en");
+    }
   });
 
   it("names no lot when the cost has neither a date nor a label", () => {

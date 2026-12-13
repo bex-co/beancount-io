@@ -249,9 +249,9 @@ describe("the separator between the parts of a line", () => {
     ).toBe(true);
   });
 
-  // w23-routine/390: the lines 388 did not reach, which set a Persian date or
-  // amount beside the dot. Comments may still quote the English line.
-  it("joins Spending, Latest Updates, entry dates, the valuation sheet and the chart's scrub label with it", () => {
+  // w23-routine/390, 391: the lines 388 did not reach, which set a Persian
+  // date or amount beside the dot. Comments may still quote the English line.
+  it("joins Spending, Latest Updates, entry dates, the valuation sheet, the chart's scrub label, posting bases, other changes, commit authors, Budget statuses and the Sankey's small nodes with it", () => {
     const files = [
       ["screens", "home-screen", "selectors", "select-spending-compare.ts"],
       ["screens", "home-screen", "components", "feed-card.tsx"],
@@ -259,6 +259,27 @@ describe("the separator between the parts of a line", () => {
       ["components", "valuation-sheet", "index.tsx"],
       ["common", "d3", "interactive-line-chart.tsx"],
       ["scripts", "build-screenshots.ts"],
+      [
+        "screens",
+        "transaction-detail-screen",
+        "selectors",
+        "select-transaction-detail.ts",
+      ],
+      [
+        "screens",
+        "account-detail-screen",
+        "selectors",
+        "select-account-journal.ts",
+      ],
+      [
+        "screens",
+        "account-detail-screen",
+        "components",
+        "account-entry-row.tsx",
+      ],
+      ["screens", "notifications-screen", "formatting.ts"],
+      ["screens", "home-screen", "selectors", "select-budget-panel.ts"],
+      ["screens", "reports-screen", "components", "cash-flow-sankey.tsx"],
     ];
     for (const file of files) {
       const name = path.join(__dirname, "..", "..", ...file);

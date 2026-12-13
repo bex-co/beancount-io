@@ -5,6 +5,7 @@ import ts from "typescript";
 import * as dynamicType from "../common/theme/dynamic-type";
 import { withAlpha } from "../common/theme/color-utils";
 import * as bidi from "../common/bidi";
+import * as numberLocale from "../common/number-locale";
 import * as wheelPosition from "../components/picker/wheel-position";
 import * as menuWidthModule from "../components/menu-button/menu-width";
 import * as pendingAction from "../components/menu-button/pending-action";
@@ -3098,6 +3099,7 @@ describe("CashFlowSankey live font-scale remeasurement", () => {
         useLedgerRootNames: () => ({}),
       },
       "@/common/bidi": bidi,
+      "@/common/number-locale": numberLocale,
       "@/common/rtl": { LEADING_TEXT_ALIGN: "left", LTR_PLOT: {} },
       "@/components/loading-tile": { LoadingTile: "LoadingTile" },
       "@/common/d3/chart-chrome": {

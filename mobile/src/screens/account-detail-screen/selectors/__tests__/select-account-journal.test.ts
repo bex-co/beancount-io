@@ -1012,6 +1012,21 @@ describe("a movement in the shown currency and another", () => {
     );
   });
 
+  // w23-routine/391: Persian's zero `۰` is a dot at mid height, so the middle
+  // dot after "$۱۱۰٫۰۰" read as one more zero.
+  it("names it after the Persian comma in Persian", () => {
+    try {
+      setNumberLocale("fa");
+      const [day] = groupAccountJournalRowsToSections(rows, "USD", "fa");
+      expect(day.totalChange).toBe(
+        `${formatAccountJournalChange(-110, "USD", 2)}، ${formatOtherChanges(rows[0].otherChanges!)}`,
+      );
+      expect(/[۰-۹]، /.test(day.totalChange)).toBe(true);
+    } finally {
+      setNumberLocale("en");
+    }
+  });
+
   it("reads the units view the same way", () => {
     const [swap] = selectAccountJournalRows(
       "USD",

@@ -108,6 +108,7 @@ function load(
     "@/screens/account-detail-screen/selectors/select-change-tone": require("../../selectors/select-change-tone"),
     "@/screens/transactions-screen/entry-row/entry-row-flag": require("../../../transactions-screen/entry-row/entry-row-flag"),
     "@/screens/transactions-screen/entry-row/entry-row-date": require("../../../transactions-screen/entry-row/entry-row-date"),
+    "@/common/number-locale": require("../../../../common/number-locale"),
     ...real,
   };
   vm.runInNewContext(source, {
@@ -609,6 +610,27 @@ describe("AccountEntryRow with a trailing line wider than half the row", () => {
       "balance: -$8,000.00",
     ]);
     expect(row.stacked).toBe(true);
+  });
+
+  // w23-routine/391: Persian's zero `۰` is a dot at mid height, so the middle
+  // dot after the other change's digits read as one more zero.
+  it("joins the other change and its tag with the Persian comma in Persian", () => {
+    const {
+      formatOtherChanges,
+    } = require("../../selectors/select-account-journal");
+    const { setNumberLocale } = require("../../../../common/number-locale");
+    const otherChanges = [{ currency: "EUR", number: 12, scale: 2 }];
+    try {
+      setNumberLocale("fa");
+      const caption = layOut({ ...acme, otherChanges }, 1).lines[1];
+      expect(caption).toBe(
+        `${formatOtherChanges(otherChanges)}، valuationNotInTotalTag`,
+      );
+      expect(/\p{Nd}/u.test(caption)).toBe(true);
+      expect(caption.includes("·")).toBe(false);
+    } finally {
+      setNumberLocale("en");
+    }
   });
 
   it("keeps the payee and its detail on their usual lines when it stacks", () => {

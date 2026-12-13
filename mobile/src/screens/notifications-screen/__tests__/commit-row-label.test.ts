@@ -69,7 +69,10 @@ describe("commitRowAccessibilityLabel", () => {
       "fa",
     );
     expect(/[\u2066-\u2069]/.test(label)).toBe(false);
-    expect(label.startsWith("qa: mobile remove/append, QA Bot · ")).toBe(true);
+    // Persian's "، " after the author: the date's digits follow it, and a
+    // middle dot beside them read as its zero `۰` (w23-routine/391).
+    expect(label.startsWith("qa: mobile remove/append, QA Bot، ")).toBe(true);
+    expect(label.includes("·")).toBe(false);
     expect(label.endsWith(", 0530ce7")).toBe(true);
   });
 

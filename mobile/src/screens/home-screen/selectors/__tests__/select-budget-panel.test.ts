@@ -1,4 +1,7 @@
 import { en } from "../../../../translations/en";
+import { fa } from "../../../../translations/fa";
+import { formatLedgerDate } from "../../../../common/date-format";
+import { setNumberLocale } from "../../../../common/number-locale";
 import {
   budgetPanelRowAccessibilityValue,
   selectBudgetPanelRows,
@@ -306,6 +309,35 @@ describe("budgetPanelRowAccessibilityValue", () => {
         "budgetPanelRowValue(",
       ),
     ).toBe(true);
+  });
+
+  // w23-routine/391: Persian's zero `۰` is a dot at mid height, so the middle
+  // dot after a start date's digits read as one more zero.
+  it("joins a start date and the note beside it with the Persian comma in Persian", () => {
+    const persian = fa as unknown as Record<string, string>;
+    const tFa = (key: string, options: Record<string, string | number> = {}) =>
+      persian[key].replace(/\{\{(\w+)\}\}/g, (_, name: string) =>
+        String(options[name]),
+      );
+    try {
+      setNumberLocale("fa");
+      const text = budgetPanelRowAccessibilityValue(
+        row({
+          startsOn: "2026-12-20",
+          notInTotal: [{ currency: "VOO", number: 5, scale: 0 }],
+        }),
+        tFa,
+        "fa",
+      );
+      const startsOn = tFa("budgetStartsOn", {
+        date: formatLedgerDate("2026-12-20", "fa"),
+      });
+      expect(/[۰-۹]$/.test(startsOn)).toBe(true);
+      expect(text.includes(`${startsOn}، در جمع لحاظ نشده`)).toBe(true);
+      expect(text.includes("·")).toBe(false);
+    } finally {
+      setNumberLocale("en");
+    }
   });
 });
 
