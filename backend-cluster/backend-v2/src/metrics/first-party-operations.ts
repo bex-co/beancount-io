@@ -165,6 +165,7 @@ const CURRENT_OPERATIONS = [
   "PlanSheet",
   "PlanSizeLimits",
   "PlanStoreBilling",
+  "PlanStoreBillingChange",
   "PlanStoreStatus",
   "PreviewLeaveLedger",
   "PreviewPlanChange",
