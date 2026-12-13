@@ -6,8 +6,13 @@ import { assembleMcpRegistry } from "@/server/api/composition-root";
 import { MCP_TOOLS } from "../mcp-tools";
 import type { McpError } from "@modelcontextprotocol/sdk/types.js";
 import { MCP_RESOURCES, RESOURCE_SCHEME } from "../mcp-resources";
+import { parseResourceUri, queryTemplate } from "../mcp-resource-template";
 import { JSON_RPC_INVALID_PARAMS, JSON_RPC_NOT_FOUND } from "../mcp-errors";
-import { ForbiddenError } from "@/shared/errors";
+import {
+  BadUserInputError,
+  ErrorCategory,
+  ForbiddenError,
+} from "@/shared/errors";
 import { ARGUMENT_LIMITS } from "@/shared/argument-limits";
 import type { AppConfig } from "@/config/config";
 import type { ToolContext } from "../../tools/types";
@@ -1396,6 +1401,350 @@ describe("ledgerEntryContext resource template (w31-routine/506)", () => {
         expect(error?.data).toMatchObject({ code: "BAD_USER_INPUT" });
       }
       expect(getContext).not.toHaveBeenCalled();
+    } finally {
+      await close();
+    }
+  });
+});
+
+/**
+ * w31-routine/511. `resources/read` passed raw `params.uri` straight into
+ * WHATWG `new URL(raw)` before template matching, which resolved dot-segments
+ * (`.`, `..`, `%2e`, `%2e%2e`, `.%2e`, `%2e.`) across resource and ledger
+ * boundaries and silently stripped ASCII control characters and edge
+ * whitespace. Validate the raw URI upfront before `new URL`.
+ */
+describe("raw resource URI validation before WHATWG URL normalization (w31-routine/511)", () => {
+  const makeContext = () => {
+    const getFilesContent = jest.fn(async ({ paths }: { paths: string[] }) =>
+      paths.map((path) => ({ path, content: `content:${path}`, sha: "abc" })),
+    );
+    const getLedgerMetadata = jest.fn(
+      async ({ ledgerId }: { ledgerId: string }) => ({
+        id: ledgerId,
+      }),
+    );
+    const getErrorPage = jest.fn(async () => ({ errors: [], total: 0 }));
+    const getJournal = jest.fn(async () => ({
+      total: 0,
+      data: [],
+      is_empty: true,
+    }));
+    const getPayeeTransactions = jest.fn(async () => []);
+    const getAssetDownloadUrl = jest.fn(
+      async () => "https://example.test/asset",
+    );
+    const base = ctx(getFilesContent);
+    const context = {
+      ...base,
+      ledgerId: undefined,
+      identity: {
+        ...base.identity,
+        ledgerScope: undefined,
+        scopes: new Set(["ledger.read", "ledger.write", "ledger.admin"]),
+      },
+      services: {
+        ...base.services,
+        ledgerRepo: { getFilesContent },
+        ledgerData: { getErrorPage, getPayeeTransactions },
+        ledgerJournal: { getJournal },
+      },
+      ledgerWorkflow: { getLedgerMetadata },
+      ledgerAssetService: { getAssetDownloadUrl },
+    } as unknown as McpRequestContext;
+    return {
+      context,
+      spies: {
+        getFilesContent,
+        getLedgerMetadata,
+        getErrorPage,
+        getJournal,
+        getPayeeTransactions,
+        getAssetDownloadUrl,
+      },
+    };
+  };
+
+  it.each([
+    [
+      "cross-ledger literal dot traversal",
+      `${RESOURCE_SCHEME}://alice/main/files/../../other/metadata`,
+    ],
+    [
+      "cross-ledger percent-encoded dot traversal",
+      `${RESOURCE_SCHEME}://alice/main/files/%2e%2e/%2e%2e/other/metadata`,
+    ],
+    [
+      "cross-resource dot traversal",
+      `${RESOURCE_SCHEME}://alice/main/files/../errors`,
+    ],
+    [
+      "in-ledger literal parent segment",
+      `${RESOURCE_SCHEME}://alice/main/files/a/../main.bean`,
+    ],
+    [
+      "in-ledger percent-encoded parent segment",
+      `${RESOURCE_SCHEME}://alice/main/files/a/%2e%2e/main.bean`,
+    ],
+    [
+      "in-ledger literal current segment",
+      `${RESOURCE_SCHEME}://alice/main/files/./main.bean`,
+    ],
+    [
+      "in-ledger uppercase percent-encoded current segment",
+      `${RESOURCE_SCHEME}://alice/main/files/%2E/main.bean`,
+    ],
+    [
+      "in-ledger mixed .%2e parent segment",
+      `${RESOURCE_SCHEME}://alice/main/files/a/.%2e/main.bean`,
+    ],
+    [
+      "in-ledger mixed %2E. parent segment",
+      `${RESOURCE_SCHEME}://alice/main/files/a/%2E./main.bean`,
+    ],
+    [
+      "trailing parent segment before query",
+      `${RESOURCE_SCHEME}://alice/main/files/..?a=1`,
+    ],
+    ["encoded dot ledger name", `${RESOURCE_SCHEME}://alice/%2e%2e/metadata`],
+    ["literal dot ledger name", `${RESOURCE_SCHEME}://alice/../metadata`],
+  ])(
+    "refuses %s upfront with BAD_USER_INPUT before any service call",
+    async (_label, uri) => {
+      const { context, spies } = makeContext();
+      const { client, close } = await connect(context);
+      try {
+        const error = await client
+          .readResource({ uri })
+          .then(() => undefined)
+          .catch((caught: unknown) => caught as McpError);
+        expect(error?.code).toBe(JSON_RPC_INVALID_PARAMS);
+        expect(error?.data).toMatchObject({
+          code: "BAD_USER_INPUT",
+          message: expect.stringMatching(/"\." or "\.\."/),
+          hint: expect.stringContaining("resources/templates/list"),
+        });
+        for (const spy of Object.values(spies)) {
+          expect(spy).not.toHaveBeenCalled();
+        }
+      } finally {
+        await close();
+      }
+    },
+  );
+
+  it.each([
+    ["embedded tab in owner", `${RESOURCE_SCHEME}://al\tice/main/errors`],
+    [
+      "embedded LF in query integer",
+      `${RESOURCE_SCHEME}://alice/main/journal?limit=1\n0`,
+    ],
+    [
+      "embedded LF in query filter",
+      `${RESOURCE_SCHEME}://alice/main/journal?filter=foo\nbar&limit=2`,
+    ],
+    [
+      "embedded CR in file path",
+      `${RESOURCE_SCHEME}://alice/main/files/main\r.bean`,
+    ],
+    [
+      "embedded LF in asset download filename",
+      `${RESOURCE_SCHEME}://assets/download-url?ledgerRepoId=1&filename=a\nb.pdf`,
+    ],
+    ["trailing LF", `${RESOURCE_SCHEME}://alice/main/files/main.bean\n`],
+    [
+      "trailing SOH control byte",
+      `${RESOURCE_SCHEME}://alice/main/files/main.bean\u0001`,
+    ],
+    [
+      "leading and trailing C0 controls and spaces",
+      ` \u0001${RESOURCE_SCHEME}://alice/main/errors\u0002 `,
+    ],
+    [
+      "embedded DEL control byte",
+      `${RESOURCE_SCHEME}://alice/main/files/a\u007fb.bean`,
+    ],
+  ])(
+    "refuses %s upfront with BAD_USER_INPUT before any service call",
+    async (_label, uri) => {
+      const { context, spies } = makeContext();
+      const { client, close } = await connect(context);
+      try {
+        const error = await client
+          .readResource({ uri })
+          .then(() => undefined)
+          .catch((caught: unknown) => caught as McpError);
+        expect(error?.code).toBe(JSON_RPC_INVALID_PARAMS);
+        expect(error?.data).toMatchObject({
+          code: "BAD_USER_INPUT",
+          message: expect.stringMatching(/control character/i),
+          hint: expect.stringContaining("resources/templates/list"),
+        });
+        for (const spy of Object.values(spies)) {
+          expect(spy).not.toHaveBeenCalled();
+        }
+      } finally {
+        await close();
+      }
+    },
+  );
+
+  it.each([
+    [
+      "trailing space on file path",
+      `${RESOURCE_SCHEME}://alice/main/files/main.bean `,
+    ],
+    ["leading space", ` ${RESOURCE_SCHEME}://alice/main/errors`],
+    ["leading and trailing spaces", ` ${RESOURCE_SCHEME}://alice/main/errors `],
+    [
+      "trailing space on query value",
+      `${RESOURCE_SCHEME}://alice/main/journal?filter=foo `,
+    ],
+  ])(
+    "refuses %s upfront with BAD_USER_INPUT before any service call",
+    async (_label, uri) => {
+      const { context, spies } = makeContext();
+      const { client, close } = await connect(context);
+      try {
+        const error = await client
+          .readResource({ uri })
+          .then(() => undefined)
+          .catch((caught: unknown) => caught as McpError);
+        expect(error?.code).toBe(JSON_RPC_INVALID_PARAMS);
+        expect(error?.data).toMatchObject({
+          code: "BAD_USER_INPUT",
+          message: expect.stringMatching(/leading or trailing whitespace/i),
+          hint: expect.stringContaining("resources/templates/list"),
+        });
+        for (const spy of Object.values(spies)) {
+          expect(spy).not.toHaveBeenCalled();
+        }
+      } finally {
+        await close();
+      }
+    },
+  );
+
+  it("throws BadUserInputError with field 'uri' from parseResourceUri for unsafe raw URIs", () => {
+    for (const raw of [
+      `${RESOURCE_SCHEME}://alice/main/files/../../other/metadata`,
+      `${RESOURCE_SCHEME}://alice/main/files/%2e%2e/errors`,
+      `${RESOURCE_SCHEME}://alice/main/journal?limit=1\n0`,
+      `${RESOURCE_SCHEME}://alice/main/files/main.bean `,
+      "not-a-uri",
+    ]) {
+      let caught: unknown;
+      try {
+        parseResourceUri(raw, RESOURCE_SCHEME);
+      } catch (error) {
+        caught = error;
+      }
+      expect(caught).toBeInstanceOf(BadUserInputError);
+      expect(caught).toMatchObject({
+        category: ErrorCategory.BAD_USER_INPUT,
+        metadata: expect.objectContaining({
+          field: "uri",
+          hint: expect.stringContaining("resources/templates/list"),
+        }),
+      });
+    }
+  });
+
+  it("also refuses unsafe raw URIs when QueryResourceTemplate.match is called directly", () => {
+    const fileTemplate = queryTemplate(
+      `${RESOURCE_SCHEME}://{owner}/{name}/files/{+path}`,
+      [],
+    );
+    const journalTemplate = queryTemplate(
+      `${RESOURCE_SCHEME}://{owner}/{name}/journal`,
+      ["limit", "filter"],
+    );
+
+    for (const [template, uri] of [
+      [fileTemplate, `${RESOURCE_SCHEME}://alice/main/files/a/../main.bean`],
+      [
+        fileTemplate,
+        `${RESOURCE_SCHEME}://alice/main/files/a/%2e%2e/main.bean`,
+      ],
+      [fileTemplate, `${RESOURCE_SCHEME}://alice/main/files/main.bean `],
+      [journalTemplate, `${RESOURCE_SCHEME}://alice/main/journal?limit=1\n0`],
+    ] as const) {
+      let caught: unknown;
+      try {
+        template.match(uri);
+      } catch (error) {
+        caught = error;
+      }
+      expect(caught).toMatchObject({
+        code: JSON_RPC_INVALID_PARAMS,
+        data: { code: "BAD_USER_INPUT" },
+      });
+    }
+  });
+
+  it("still accepts dotfiles, dotted directories, interior spaces, query dots, and percent-encoded segments", async () => {
+    const { context, spies } = makeContext();
+    const { client, close } = await connect(context);
+    try {
+      for (const path of [".beancount", "2026.01/main.bean", "2026.01.bean"]) {
+        const result = await client.readResource({
+          uri: `${RESOURCE_SCHEME}://alice/main/files/${path}`,
+        });
+        expect(result.contents[0]).toMatchObject({
+          text: `content:${path}`,
+        });
+        expect(spies.getFilesContent).toHaveBeenLastCalledWith(
+          expect.objectContaining({ ledgerId: LEDGER, paths: [path] }),
+        );
+      }
+
+      const percentEncoded = await client.readResource({
+        uri: `${RESOURCE_SCHEME}://alice/main/files/caf%C3%A9.bean`,
+      });
+      expect(percentEncoded.contents[0]).toMatchObject({
+        text: "content:café.bean",
+      });
+
+      const trailingEncodedSpace = await client.readResource({
+        uri: `${RESOURCE_SCHEME}://alice/main/files/main.bean%20`,
+      });
+      expect(trailingEncodedSpace.contents[0]).toMatchObject({
+        text: "content:main.bean ",
+      });
+      expect(spies.getFilesContent).toHaveBeenLastCalledWith(
+        expect.objectContaining({ paths: ["main.bean "] }),
+      );
+
+      await client.readResource({
+        uri: `${RESOURCE_SCHEME}://alice/main/payee-transactions/Acme, Inc.`,
+      });
+      expect(spies.getPayeeTransactions).toHaveBeenCalledWith(
+        expect.objectContaining({
+          ledgerId: LEDGER,
+          payee: "Acme, Inc.",
+        }),
+      );
+
+      await client.readResource({
+        uri: `${RESOURCE_SCHEME}://alice/main/journal?filter=a b`,
+      });
+      expect(spies.getJournal).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          ledgerId: LEDGER,
+          query: expect.objectContaining({ filter: "a b" }),
+        }),
+      );
+
+      // Dot-like text inside a query value is a filter pattern, not a URI path segment.
+      await client.readResource({
+        uri: `${RESOURCE_SCHEME}://alice/main/journal?filter=a/../b`,
+      });
+      expect(spies.getJournal).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          ledgerId: LEDGER,
+          query: expect.objectContaining({ filter: "a/../b" }),
+        }),
+      );
     } finally {
       await close();
     }

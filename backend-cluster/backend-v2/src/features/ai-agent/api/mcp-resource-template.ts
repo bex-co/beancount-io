@@ -22,6 +22,93 @@ function refuseUri(message: string, hint: string): never {
 }
 
 /**
+ * Any control character (C0, DEL, C1). WHATWG `new URL()` silently strips
+ * leading/trailing C0 controls and space, and strips ASCII tab/LF/CR anywhere
+ * in the string before template matching or parameter validation ever sees it
+ * (w31-routine/511).
+ */
+const URI_CONTROL_CHAR = /\p{Cc}/u;
+
+/**
+ * A path segment that WHATWG `new URL()` collapses across `/` boundaries:
+ * `.`, `..`, and their case-insensitive percent-encoded spellings (`%2e`,
+ * `%2e%2e`, `.%2e`, `%2e.`). Collapsing them lets `files/../../other/metadata`
+ * escape `files/` and cross into another resource or ledger (w31-routine/511).
+ */
+const URI_DOT_SEGMENT = /^(?:\.|%2e){1,2}$/i;
+
+/** RFC 3986 scheme prefix (`scheme:`). */
+const URI_SCHEME_PREFIX = /^[A-Za-z][A-Za-z0-9+.-]*:/;
+
+/**
+ * The raw slash-separated path portion of `raw`, before `?` or `#`, or
+ * `undefined` when `raw` has no hierarchical path (`scheme://authority/path`
+ * or `scheme:/path`).
+ */
+function rawPathOf(raw: string): string | undefined {
+  const beforeQueryOrHash = raw.split(/[?#]/, 1)[0];
+  const schemeMatch = URI_SCHEME_PREFIX.exec(beforeQueryOrHash);
+  if (!schemeMatch) return undefined;
+  const afterScheme = schemeMatch[0].length;
+  if (beforeQueryOrHash.startsWith("//", afterScheme)) {
+    const pathStart = beforeQueryOrHash.indexOf("/", afterScheme + 2);
+    return pathStart === -1
+      ? undefined
+      : beforeQueryOrHash.slice(pathStart + 1);
+  }
+  if (beforeQueryOrHash[afterScheme] === "/") {
+    return beforeQueryOrHash.slice(afterScheme + 1);
+  }
+  return undefined;
+}
+
+/**
+ * Validate and parse a raw MCP resource URI before WHATWG `new URL()` can
+ * silently rewrite it (w31-routine/511).
+ *
+ * Refuses control characters anywhere in `raw`, leading/trailing whitespace
+ * (preserving interior spaces such as `payee-transactions/Acme, Inc.` and
+ * `journal?filter=a b`), dot-segments in the raw path before `?` or `#`, and
+ * unparseable URIs, throwing a `BadUserInputError` on field `"uri"`.
+ */
+export function parseResourceUri(raw: string, scheme = "beancount"): URL {
+  if (URI_CONTROL_CHAR.test(raw)) {
+    throw new BadUserInputError(
+      "Resource URI must not contain control characters",
+      "uri",
+      "Remove control characters from `params.uri` (percent-encode literal bytes inside a parameter value if intended); `resources/templates/list` publishes every template.",
+    );
+  }
+  if (raw.trim() !== raw) {
+    throw new BadUserInputError(
+      "Resource URI must not have leading or trailing whitespace",
+      "uri",
+      "Trim whitespace around `params.uri` (percent-encode a trailing space in a path or query value as `%20`); `resources/templates/list` publishes every template.",
+    );
+  }
+  const rawPath = rawPathOf(raw);
+  if (
+    rawPath !== undefined &&
+    rawPath.split("/").some((segment) => URI_DOT_SEGMENT.test(segment))
+  ) {
+    throw new BadUserInputError(
+      'Resource URI path must not contain "." or ".." segments',
+      "uri",
+      'Write the canonical resource URI without "." or ".." path segments; `resources/templates/list` publishes every template.',
+    );
+  }
+  try {
+    return new URL(raw);
+  } catch {
+    throw new BadUserInputError(
+      `Not a resource URI: ${raw.length > 120 ? `${raw.slice(0, 120)}…` : raw}`,
+      "uri",
+      `A resource URI looks like \`${scheme}://{owner}/{name}/<segment>\`. Call \`resources/templates/list\` for the inventory.`,
+    );
+  }
+}
+
+/**
  * The SDK expands RFC 6570 query expressions but cannot match them. Keep its
  * path matching and expansion, and match the advertised query parameters here.
  * A query can never overwrite a ledger or required path argument.
@@ -41,7 +128,17 @@ export class QueryResourceTemplate extends UriTemplate {
   }
 
   override match(uri: string): Variables | null {
-    const url = new URL(uri);
+    let url: URL;
+    try {
+      url = parseResourceUri(uri);
+    } catch (error) {
+      if (error instanceof BadUserInputError) {
+        throw new McpRequestFailure(
+          envelopeFromThrown(error, { surface: "resource" }),
+        );
+      }
+      throw error;
+    }
     // The SDK matches a simple `{var}` as `([^/,]+)`, because RFC 6570
     // separates list values with commas. No template here takes a list, so a
     // raw comma (`payee-transactions/Acme, Inc.`) is part of the value, as it

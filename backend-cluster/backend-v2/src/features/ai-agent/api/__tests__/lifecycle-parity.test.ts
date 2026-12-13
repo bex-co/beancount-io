@@ -779,18 +779,8 @@ describe("ledger lifecycle through actual adapters and workflow", () => {
           for (const target of targets) {
             const response = await f.call(surface, operation, {}, target);
             expect(response.failed).toBe(true);
-            // The MCP SDK parses a URL before template matching; a literal
-            // '..' name removes its own segment and cannot match a resource.
-            // Encoded percent signs above survive that normalization and
-            // reach the shared slug validator instead.
-            const unmatchedDotUri =
-              surface === "mcp" && operation === "read" && target[1] === "..";
             expect(response.error?.code).toBe(
-              surface === "rest"
-                ? "VALIDATION_FAILED"
-                : unmatchedDotUri
-                  ? "NOT_FOUND"
-                  : "BAD_USER_INPUT",
+              surface === "rest" ? "VALIDATION_FAILED" : "BAD_USER_INPUT",
             );
             if (surface !== "mcp")
               expect(response.error?.message).toMatch(/slug/i);

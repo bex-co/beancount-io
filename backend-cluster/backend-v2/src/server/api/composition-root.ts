@@ -113,7 +113,10 @@ import {
   resourceListPage,
   resourceTemplateFor,
 } from "@/features/ai-agent/api/mcp-resources";
-import { withRequiredQueryNames } from "@/features/ai-agent/api/mcp-resource-template";
+import {
+  parseResourceUri,
+  withRequiredQueryNames,
+} from "@/features/ai-agent/api/mcp-resource-template";
 import type { McpRequestContext } from "@/features/ai-agent/api/mcp-context";
 import { buildInstructions } from "@/features/ai-agent/api/mcp-context";
 import {
@@ -845,19 +848,17 @@ export function assembleMcpRegistry(
       }
       const request = parsed.data;
       const raw = request.params.uri;
-      if (!URL.canParse(raw)) {
+      let uri: URL;
+      try {
+        uri = parseResourceUri(raw, RESOURCE_SCHEME);
+      } catch (error) {
         return refuseMcpRequest(
-          new BadUserInputError(
-            `Not a resource URI: ${raw.length > 120 ? `${raw.slice(0, 120)}…` : raw}`,
-            "uri",
-            `A resource URI looks like \`${RESOURCE_SCHEME}://{owner}/{name}/<segment>\`. Call \`resources/templates/list\` for the inventory.`,
-          ),
+          error,
           "MCP resource read failed",
           { resource: UNKNOWN_RESOURCE },
           config,
         );
       }
-      const uri = new URL(raw);
       for (const { template, read } of resourceReaders) {
         const variables = template.uriTemplate.match(uri.toString());
         if (variables) return read(uri, variables);
