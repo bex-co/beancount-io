@@ -1,3 +1,4 @@
+import type { QueryResult } from "@rustledger/wasm";
 import {
   exactNumberKey,
   withStockGroupKeys,
@@ -21,6 +22,21 @@ describe("exactNumberKey", () => {
     );
   });
 });
+
+const POSITION_ORDER_KEYS = [
+  ...["USD", "EUR", "JPY", "CAD", "GBP", "AUD", "NZD", "CHF"].map(
+    (currency) => `currency != '${currency}'`,
+  ),
+  "length(currency)",
+  "coalesce(cost_number, 0)",
+  "coalesce(cost_currency, '')",
+  "number(units(position))",
+];
+const POSITION_ORDER_HIDDEN = POSITION_ORDER_KEYS.join(", ");
+const ordinals = (start: number, count: number, direction = "") =>
+  Array.from({ length: count }, (_, i) => `${start + i}${direction}`).join(
+    ", ",
+  );
 
 describe("withStockGroupKeys", () => {
   it.each([
@@ -84,8 +100,114 @@ describe("withStockGroupKeys", () => {
       "SELECT DISTINCT cost_number AS c ORDER BY c",
       `SELECT cost_number AS c GROUP BY ${COST} ORDER BY c`,
     ],
+    // DISTINCT ordered by an amount or position projects hidden sort keys
+    // and orders by their ordinals (w31-routine/497).
+    [
+      "SELECT DISTINCT units(position) WHERE account = 'Expenses:Food' ORDER BY units(position) DESC LIMIT 4",
+      `SELECT units(position), currency(units(position)), number(units(position)) WHERE account = 'Expenses:Food' GROUP BY ${exactNumberKey("number(units(position))")}, currency(units(position)) ORDER BY 2 DESC, 3 DESC LIMIT 4`,
+    ],
+    [
+      "SELECT DISTINCT weight ORDER BY weight DESC",
+      `SELECT weight, currency(weight), number(weight) GROUP BY ${exactNumberKey("number(weight)")}, currency(weight) ORDER BY 2 DESC, 3 DESC`,
+    ],
+    [
+      "SELECT DISTINCT position ORDER BY position DESC",
+      `SELECT position, ${POSITION_ORDER_HIDDEN} GROUP BY ${POSITION} ORDER BY ${ordinals(2, 12, " DESC")}`,
+    ],
+    [
+      "SELECT DISTINCT units(position) AS amount, payee WHERE account ~ '^Expenses:' ORDER BY amount DESC, payee ASC",
+      `SELECT units(position) AS amount, payee, currency(units(position)), number(units(position)) WHERE account ~ '^Expenses:' GROUP BY ${exactNumberKey("number(units(position))")}, currency(units(position)), payee ORDER BY 3 DESC, 4 DESC, payee ASC`,
+    ],
+    [
+      "SELECT DISTINCT payee, weight ORDER BY 2, 1 DESC",
+      `SELECT payee, weight, currency(weight), number(weight) GROUP BY payee, ${exactNumberKey("number(weight)")}, currency(weight) ORDER BY 3, 4, 1 DESC`,
+    ],
+    [
+      "SELECT DISTINCT price WHERE price IS NOT NULL ORDER BY price DESC",
+      `SELECT price, currency(price), number(price) WHERE price IS NOT NULL GROUP BY ${exactNumberKey("number(price)")}, currency(price) ORDER BY 2 DESC, 3 DESC`,
+    ],
+    [
+      "SELECT DISTINCT cost(position) FROM postings ORDER BY 1 ASC",
+      `SELECT cost(position), currency(cost(position)), number(cost(position)) FROM postings GROUP BY ${exactNumberKey("number(cost(position))")}, currency(cost(position)) ORDER BY 2 ASC, 3 ASC`,
+    ],
+    // Repeating the same amount key in ORDER BY reuses its hidden columns.
+    [
+      "SELECT DISTINCT units(position) AS u ORDER BY u DESC, 1 ASC",
+      `SELECT units(position) AS u, currency(units(position)), number(units(position)) GROUP BY ${exactNumberKey("number(units(position))")}, currency(units(position)) ORDER BY 2 DESC, 3 DESC, 2 ASC, 3 ASC`,
+    ],
+    // An alias shadowing an amount column keeps its aliased scalar order.
+    [
+      "SELECT DISTINCT payee AS weight, units(position) ORDER BY weight DESC, units(position) ASC",
+      `SELECT payee AS weight, units(position), currency(units(position)), number(units(position)) GROUP BY payee, ${exactNumberKey("number(units(position))")}, currency(units(position)) ORDER BY weight DESC, 3 ASC, 4 ASC`,
+    ],
+    // No whitespace between SELECT list and ORDER BY still separates GROUP BY.
+    [
+      "SELECT DISTINCT units(position)ORDER BY units(position) DESC",
+      `SELECT units(position), currency(units(position)), number(units(position)) GROUP BY ${exactNumberKey("number(units(position))")}, currency(units(position)) ORDER BY 2 DESC, 3 DESC`,
+    ],
   ])("rewrites %p", (query, expected) => {
-    expect(withStockGroupKeys(query)).toBe(expected);
+    expect(withStockGroupKeys(query).query).toBe(expected);
+  });
+
+  it("strips hidden sort-key columns in finish and leaves other results untouched", () => {
+    const rewritten = withStockGroupKeys(
+      "SELECT DISTINCT units(position) AS u WHERE account = 'Expenses:Food' ORDER BY u DESC",
+    );
+    const result: QueryResult = {
+      columns: ["u", "currency(units(position))", "number(units(position))"],
+      rows: [
+        [{ number: "10.00", currency: "USD" }, "USD", "10.00"],
+        [{ number: "300.00", currency: "EUR" }, "EUR", "300.00"],
+      ],
+      errors: [],
+    };
+    expect(rewritten.finish(result)).toEqual({
+      columns: ["u"],
+      rows: [
+        [{ number: "10.00", currency: "USD" }],
+        [{ number: "300.00", currency: "EUR" }],
+      ],
+      errors: [],
+    });
+
+    // An error or truncated result without the hidden columns passes through.
+    const empty: QueryResult = { columns: [], rows: [], errors: [] };
+    expect(rewritten.finish(empty)).toBe(empty);
+
+    // Queries without hidden sort-key columns keep finish as a no-op.
+    const noHidden = withStockGroupKeys(
+      "SELECT DISTINCT payee, number ORDER BY number DESC",
+    );
+    const plain: QueryResult = {
+      columns: ["payee", "number"],
+      rows: [["Cafe", "4.5"]],
+      errors: [],
+    };
+    expect(noHidden.finish(plain)).toBe(plain);
+  });
+
+  it("strips all 12 hidden sort-key columns for SELECT DISTINCT position ORDER BY position DESC", () => {
+    const rewritten = withStockGroupKeys(
+      "SELECT DISTINCT position ORDER BY position DESC",
+    );
+    const hiddenCols = Array.from({ length: 12 }, (_, i) => `h${i}`);
+    const hiddenVals = Array.from({ length: 12 }, (_, i) => i);
+    const result: QueryResult = {
+      columns: ["position", ...hiddenCols],
+      rows: [
+        [{ units: { number: "10.00", currency: "EUR" } }, ...hiddenVals],
+        [{ units: { number: "300.00", currency: "USD" } }, ...hiddenVals],
+      ],
+      errors: [],
+    };
+    expect(rewritten.finish(result)).toEqual({
+      columns: ["position"],
+      rows: [
+        [{ units: { number: "10.00", currency: "EUR" } }],
+        [{ units: { number: "300.00", currency: "USD" } }],
+      ],
+      errors: [],
+    });
   });
 
   it.each([
@@ -121,7 +243,7 @@ describe("withStockGroupKeys", () => {
     "SELECT number, count(*) WHERE payee = 'x GROUP BY number",
     "SELECT number, count(*) GROUP BY number;",
   ])("leaves %p as written", (query) => {
-    expect(withStockGroupKeys(query)).toBe(query);
+    expect(withStockGroupKeys(query).query).toBe(query);
   });
 });
 
@@ -131,17 +253,7 @@ describe("withStockGroupKeys", () => {
  * (`source: w31-routine/353`) and the raw engine by `verify:rustledger`.
  */
 const ranked = (direction: string) =>
-  [
-    ...["USD", "EUR", "JPY", "CAD", "GBP", "AUD", "NZD", "CHF"].map(
-      (currency) => `currency != '${currency}'`,
-    ),
-    "length(currency)",
-    "coalesce(cost_number, 0)",
-    "coalesce(cost_currency, '')",
-    "number(units(position))",
-  ]
-    .map((key) => `${key}${direction}`)
-    .join(", ");
+  POSITION_ORDER_KEYS.map((key) => `${key}${direction}`).join(", ");
 
 describe("withStockOrderKeys", () => {
   it.each([
@@ -218,11 +330,13 @@ describe("withStockOrderKeys", () => {
     expect(withStockOrderKeys(query)).toBe(query);
   });
 
-  it("leaves a DISTINCT the GROUP BY rewrite ran as a GROUP BY as written", () => {
+  it("keeps hidden sort keys projected by withStockGroupKeys for a rewritten DISTINCT untouched", () => {
     const grouped = withStockGroupKeys(
       "SELECT DISTINCT payee, weight ORDER BY weight",
     );
-    expect(grouped).toContain("GROUP BY");
-    expect(withStockOrderKeys(grouped)).toBe(grouped);
+    expect(grouped.query).toContain("GROUP BY");
+    expect(grouped.query).toContain(", currency(weight), number(weight)");
+    expect(grouped.query).toContain("ORDER BY 3, 4");
+    expect(withStockOrderKeys(grouped.query)).toBe(grouped.query);
   });
 });

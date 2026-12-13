@@ -464,6 +464,12 @@ describe("each query guard at the size cap", () => {
       (size) => `SELECT ${half(size, "x, ")}x GROUP BY ${half(size, "y, ")}y`,
     ],
     [
+      "many aliased ORDER BY keys over a DISTINCT item",
+      withStockGroupKeys,
+      (size) =>
+        `SELECT DISTINCT units(${" ".repeat(Math.floor(size / 2))}position) AS u ORDER BY ${"u, ".repeat(Math.floor(size / 6))}u`,
+    ],
+    [
       "many keys over many items",
       withStockOrderKeys,
       (size) => `SELECT ${half(size, "x, ")}x ORDER BY ${half(size, "y, ")}y`,

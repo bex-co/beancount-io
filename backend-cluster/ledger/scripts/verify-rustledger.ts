@@ -1850,8 +1850,111 @@ async function verifyStockOrderKeys(): Promise<void> {
     },
     "the query path orders amounts by currency, then number, and lots of one-length commodities by cost, as stock",
   );
+  // w31-routine/497: SELECT DISTINCT rewritten as GROUP BY by
+  // withStockGroupKeys must still order amounts and positions as stock does
+  // (without leaking hidden sort-key columns) while keeping trailing-zero
+  // deduplication intact.
+  const distinctFixture = {
+    "main.bean": [
+      "2026-01-01 open Assets:Cash USD, EUR",
+      "2026-01-01 open Expenses:Food USD, EUR",
+      "2026-01-01 open Expenses:Travel USD, EUR",
+      '2026-01-02 * "Hotel"',
+      "  Expenses:Food  300.00 EUR",
+      "  Assets:Cash   -300.00 EUR",
+      '2026-01-03 * "Coffee"',
+      "  Expenses:Food   10.00 USD",
+      "  Assets:Cash    -10.00 USD",
+      '2026-01-04 * "Coffee duplicate scale"',
+      "  Expenses:Food   10.0 USD",
+      "  Assets:Cash    -10.0 USD",
+      '2026-01-05 * "Flight"',
+      "  Expenses:Travel  300.00 USD",
+      "  Assets:Cash     -300.00 USD",
+      '2026-01-06 * "Flight duplicate scale"',
+      "  Expenses:Travel  300.0 USD",
+      "  Assets:Cash     -300.0 USD",
+      '2026-01-07 * "Metro"',
+      "  Expenses:Travel   10.00 EUR",
+      "  Assets:Cash      -10.00 EUR",
+      "",
+    ].join("\n"),
+  };
+  const distinctUnits = await queryLedgerFilesResult(
+    distinctFixture,
+    "main.bean",
+    "SELECT DISTINCT units(position) WHERE account = 'Expenses:Food' ORDER BY units(position) DESC",
+  );
+  const distinctWeight = await queryLedgerFilesResult(
+    distinctFixture,
+    "main.bean",
+    "SELECT DISTINCT weight WHERE account = 'Expenses:Food' ORDER BY weight DESC",
+  );
+  const distinctPosition = await queryLedgerFilesResult(
+    distinctFixture,
+    "main.bean",
+    "SELECT DISTINCT position WHERE account = 'Expenses:Travel' ORDER BY position DESC",
+  );
+  const distinctBrokerLots = await queryLedgerFilesResult(
+    files,
+    "main.bean",
+    "SELECT DISTINCT position WHERE account = 'Assets:Broker' ORDER BY position DESC",
+  );
+  deepStrictEqual(
+    JSON.parse(
+      JSON.stringify({
+        unitsCols: distinctUnits.columns,
+        unitsRows: distinctUnits.rows,
+        weightCols: distinctWeight.columns,
+        weightRows: distinctWeight.rows,
+        positionCols: distinctPosition.columns,
+        positionRows: distinctPosition.rows,
+        brokerCols: distinctBrokerLots.columns,
+        brokerRows: distinctBrokerLots.rows,
+      }),
+    ),
+    {
+      unitsCols: ["units(position)"],
+      unitsRows: [
+        [{ number: "10.00", currency: "USD" }],
+        [{ number: "300.00", currency: "EUR" }],
+      ],
+      weightCols: ["weight"],
+      weightRows: [
+        [{ number: "10.00", currency: "USD" }],
+        [{ number: "300.00", currency: "EUR" }],
+      ],
+      positionCols: ["position"],
+      positionRows: [
+        [{ units: { number: "10.00", currency: "EUR" } }],
+        [{ units: { number: "300.00", currency: "USD" } }],
+      ],
+      brokerCols: ["position"],
+      brokerRows: [
+        [
+          {
+            units: { number: "2", currency: "VHT" },
+            cost: { number: "12.00", currency: "USD", date: "2026-09-05" },
+          },
+        ],
+        [
+          {
+            units: { number: "3", currency: "GLD" },
+            cost: { number: "11.00", currency: "USD", date: "2026-09-05" },
+          },
+        ],
+        [
+          {
+            units: { number: "4", currency: "VHT" },
+            cost: { number: "10.00", currency: "USD", date: "2026-09-06" },
+          },
+        ],
+      ],
+    },
+    "SELECT DISTINCT ordered by units(position), weight or position preserves stock order and trailing-zero deduplication without leaking hidden columns (w31-routine/497)",
+  );
   console.log(
-    "✓ ORDER BY orders amounts by currency, then number, and positions by stock's sort key (w31-routine/353)",
+    "✓ ORDER BY orders amounts by currency, then number, and positions by stock's sort key, SELECT DISTINCT included (w31-routine/353, w31-routine/497)",
   );
 }
 

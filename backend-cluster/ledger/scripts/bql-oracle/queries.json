@@ -2135,6 +2135,36 @@
     "query": "SELECT DISTINCT account, weight WHERE account ~ '^Expenses:' ORDER BY units(position) DESC"
   },
   {
+    "id": "order-keys-distinct-units",
+    "ledger": "order-keys.bean",
+    "source": "w31-routine/497",
+    "query": "SELECT DISTINCT units(position) WHERE account = 'Expenses:Qa:Travel' ORDER BY units(position) DESC"
+  },
+  {
+    "id": "order-keys-distinct-units-alias-limit",
+    "ledger": "order-keys.bean",
+    "source": "w31-routine/497",
+    "query": "SELECT DISTINCT units(position) AS amount WHERE account = 'Expenses:Qa:Travel' ORDER BY amount DESC LIMIT 2"
+  },
+  {
+    "id": "order-keys-distinct-weight",
+    "ledger": "order-keys.bean",
+    "source": "w31-routine/497",
+    "query": "SELECT DISTINCT weight WHERE account = 'Expenses:Qa:Travel' ORDER BY weight DESC"
+  },
+  {
+    "id": "order-keys-distinct-position",
+    "ledger": "order-keys.bean",
+    "source": "w31-routine/497",
+    "query": "SELECT DISTINCT position WHERE account = 'Assets:Broker' ORDER BY position"
+  },
+  {
+    "id": "order-keys-distinct-position-desc",
+    "ledger": "order-keys.bean",
+    "source": "w31-routine/497",
+    "query": "SELECT DISTINCT position WHERE account = 'Assets:Broker' ORDER BY position DESC"
+  },
+  {
     "id": "order-keys-grouped-amount",
     "ledger": "order-keys.bean",
     "source": "w31-routine/353",

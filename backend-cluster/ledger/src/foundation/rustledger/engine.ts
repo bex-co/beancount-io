@@ -2601,22 +2601,26 @@ function queryAsStock(
   const accounts = withStockPostingAccounts(others.query, () =>
     repeatedAccountsIn(ledger),
   );
-  // `accounts` fills its cells by their visible place, after the others
-  // drop the hidden columns they add.
+  const groups = withStockGroupKeys(
+    withStockOpenMeta(withStockDateFields(accounts.query)),
+  );
+  // `groups` drops any hidden sort-key columns it added for a rewritten
+  // SELECT DISTINCT (w31-routine/497), before the others drop theirs and
+  // `accounts` fills its cells by their visible place.
   const finish = (result: QueryResult) =>
-    accounts.finish(dates.finish(entries.finish(others.finish(result))));
+    accounts.finish(
+      dates.finish(entries.finish(others.finish(groups.finish(result)))),
+    );
   const rewritten = withStockHasAccount(
     withStockOnly(
       withStockFindfirst(
         withStockParentLeaf(
           withStockCostLabel(
-            // After the GROUP BY keys: a SELECT DISTINCT they run as a
-            // GROUP BY keeps its ORDER BY as written (w31-routine/353).
-            withStockOrderKeys(
-              withStockGroupKeys(
-                withStockOpenMeta(withStockDateFields(accounts.query)),
-              ),
-            ),
+            // After the GROUP BY keys: a SELECT DISTINCT they ran as a
+            // GROUP BY already carries its stock ORDER BY keys as hidden
+            // columns (w31-routine/497), while an explicit GROUP BY keeps
+            // its ORDER BY as written (w31-routine/353).
+            withStockOrderKeys(groups.query),
           ),
         ),
       ),

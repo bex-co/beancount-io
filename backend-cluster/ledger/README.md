@@ -675,7 +675,10 @@ postings with no subquery:
 - `SELECT DISTINCT` with no `GROUP BY`, `HAVING`, `PIVOT BY` or aggregate,
   over items it can read, and an `ORDER BY` that names only those items, runs
   as a `GROUP BY` of every item's key. Both keep the first of each set of
-  equal rows, in order;
+  equal rows, in order. When that `ORDER BY` sorts by an amount or position,
+  the stock sort keys are projected as hidden trailing SELECT columns
+  referenced by ordinal in `ORDER BY` and stripped from the answer
+  (w31-routine/497);
 - strings, dates, accounts and integers group as written, as they did. A
   set and an inventory are refused (below).
 
@@ -751,13 +754,16 @@ order the ledger added them, and a settled account by its zero position, as
 `0`.
 
 The query path orders amounts and positions as stock does
-(`withStockOrderKeys` in `stock-group-keys.ts`, w31-routine/353). On one SELECT over
-postings with no subquery, `GROUP BY`, `HAVING`, `PIVOT BY` or aggregate, an
-`ORDER BY` key that reads an amount (`weight`, `price`, `units(position)`,
-`cost(position)`, an alias or an ordinal of one) runs as
-`currency(x), number(x)`, and a `position` key as the parts of stock's sort
-key, each in the key's direction. A key on one currency orders as before. Rows
-equal on every key keep their order on both sides. An amount beside a NULL
+(`withStockOrderKeys` and `withStockGroupKeys` in `stock-group-keys.ts`,
+w31-routine/353, w31-routine/497). On one SELECT over postings with no
+subquery, `GROUP BY`, `HAVING`, `PIVOT BY` or aggregate, an `ORDER BY` key
+that reads an amount (`weight`, `price`, `units(position)`, `cost(position)`,
+an alias or an ordinal of one) runs as `currency(x), number(x)`, and a
+`position` key as the parts of stock's sort key, each in the key's direction
+(for a `SELECT DISTINCT` that `withStockGroupKeys` runs as a `GROUP BY`, those
+sort keys are appended as hidden SELECT columns referenced by ordinal and
+stripped from the answer). A key on one currency orders as before. Rows equal
+on every key keep their order on both sides. An amount beside a NULL
 (`ORDER BY price` over postings without a price) fails in stock with
 `AttributeError`, and answers here with the NULLs first. The parts cost about
 0.03 s per 100,000 postings for an amount key and 0.2 s for a position key (in
@@ -769,8 +775,8 @@ Three things still order otherwise:
   balances in one currency, select the amount and order by it:
   `ORDER BY only('USD', units(sum(position)))` orders as stock, with a settled
   account at `0 USD` (see `only()` below).
-- A grouped query, a `SELECT DISTINCT` that the `GROUP BY` rewrite above runs
-  as a `GROUP BY` included. The engine orders it only by its SELECT items
+- An explicit grouped query (`GROUP BY`, `HAVING`, `PIVOT BY` or an aggregate).
+  The engine orders it only by its SELECT items
   (`ORDER BY expression not found in SELECT`), so the key stays as written.
   Select `currency(x)` and `number(x)` and order by them.
 - `MIN()` and `MAX()` of an amount, which the engine refuses (w6/018).

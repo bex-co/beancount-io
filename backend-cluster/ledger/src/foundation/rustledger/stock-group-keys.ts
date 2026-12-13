@@ -1,3 +1,4 @@
+import type { QueryResult } from "@rustledger/wasm";
 import { applyEdits, type Edit } from "./bql-select-scopes";
 import { rowsAfterFrom, type Token, tokenize } from "./bql-tokens";
 import {
@@ -49,7 +50,11 @@ import {
  *   whose items are all scalar columns, numbers, amounts or positions, and
  *   whose `ORDER BY` names only its items, runs as a `GROUP BY` of every
  *   item's key. Both keep the first row of each set of equal rows, in the
- *   order the rows came.
+ *   order the rows came. When that `ORDER BY` sorts by an amount or
+ *   position, the stock order keys are projected as hidden trailing SELECT
+ *   columns referenced by ordinal in `ORDER BY` and stripped by `finish`
+ *   (w31-routine/497), so rewriting `DISTINCT` as `GROUP BY` does not revert
+ *   ordering to rustledger's numeric-only sort.
  * - A key whose type this cannot read (a date, a string, a set, a value it
  *   does not know) stays as written: it groups as it did before.
  *
@@ -137,20 +142,35 @@ function stockKeys(expr: string, kind: Kind): string[] | undefined {
   return undefined;
 }
 
-/** `query` with its `GROUP BY` and `DISTINCT` keys compared as stock compares them. */
-export function withStockGroupKeys(query: string): string {
-  if (!/\b(?:group|distinct)\b/i.test(query)) return query;
+const identity = (result: QueryResult) => result;
+
+/**
+ * `query` with its `GROUP BY` and `DISTINCT` keys compared as stock compares
+ * them, and `finish`, which strips any hidden sort-key columns appended when a
+ * rewritten `SELECT DISTINCT` also orders by an amount or position
+ * (w31-routine/497).
+ */
+export function withStockGroupKeys(query: string): {
+  query: string;
+  finish: (result: QueryResult) => QueryResult;
+} {
+  if (!/\b(?:group|distinct)\b/i.test(query)) {
+    return { query, finish: identity };
+  }
   const tokens = tokenize(query);
-  if (tokens === undefined) return query;
+  if (tokens === undefined) return { query, finish: identity };
   const statement = parseSelect(
     query,
     tokens.filter((t) => t.kind !== "space"),
   );
-  if (statement === undefined) return query;
-  const edits = statement.clauses.has("group")
-    ? groupByEdits(query, statement)
-    : distinctEdits(query, statement);
-  return applyEdits(query, edits);
+  if (statement === undefined) return { query, finish: identity };
+  if (statement.clauses.has("group")) {
+    return {
+      query: applyEdits(query, groupByEdits(query, statement)),
+      finish: identity,
+    };
+  }
+  return rewriteDistinct(query, statement);
 }
 
 /**
@@ -178,8 +198,11 @@ export function withStockGroupKeys(query: string): string {
  * NULL sorts first, as in stock (where an amount beside a NULL fails
  * instead). Rows equal on every key keep their order on both sides.
  *
- * A grouped query is left as written: the engine orders it only by its
- * SELECT items (`ORDER BY expression not found in SELECT`). So is an
+ * An explicit grouped query is left as written: the engine orders it only by
+ * its SELECT items (`ORDER BY expression not found in SELECT`). A `SELECT
+ * DISTINCT` that {@link withStockGroupKeys} rewrites as a `GROUP BY` already
+ * carries its stock sort keys as hidden SELECT columns (w31-routine/497), so
+ * skipping `GROUP BY` here leaves those untouched. So is an
  * inventory (`sum(position)`, `balance`): stock compares its sorted position
  * lists, which no key list over one row can spell. Upstream rustledger orders
  * all three as stock does since #2446 (unreleased after 0.24.0);
@@ -256,12 +279,14 @@ type Clause = { keyword: Token; body: Token[] };
 type Statement = {
   distinct: Token | undefined;
   items: Item[];
+  /** Character offset immediately after the last token of the SELECT list. */
+  listEnd: number;
   /**
-   * The expression of the first item each `AS` name is given. A key reads
-   * its alias from here, as finding the item for each key cost time that
-   * grew with the square of the query's length (w31-routine/381).
+   * The index of the first item each `AS` name is given. A key reads its
+   * alias from here, as finding the item for each key cost time that grew
+   * with the square of the query's length (w31-routine/381).
    */
-  aliases: Map<string, string>;
+  aliases: Map<string, number>;
   clauses: Map<string, Clause>;
   last: Token;
 };
@@ -321,13 +346,14 @@ function parseSelect(
   }
   const items = splitList(list).map((tokens) => item(query, tokens));
   if (items.some((entry) => entry === undefined)) return undefined;
-  const aliases = new Map<string, string>();
-  for (const { expr, alias } of items as Item[]) {
-    if (alias !== undefined && !aliases.has(alias)) aliases.set(alias, expr);
-  }
+  const aliases = new Map<string, number>();
+  (items as Item[]).forEach(({ alias }, index) => {
+    if (alias !== undefined && !aliases.has(alias)) aliases.set(alias, index);
+  });
   return {
     distinct,
     items: items as Item[],
+    listEnd: (list[list.length - 1] as Token).end,
     aliases,
     clauses,
     last: significant[significant.length - 1] as Token,
@@ -387,8 +413,8 @@ function resolveKey(
     return items[Number.parseInt(only.text, 10) - 1]?.expr;
   }
   if (only?.kind === "word") {
-    const named = aliases.get(only.text.toLowerCase());
-    if (named !== undefined) return named;
+    const index = aliases.get(only.text.toLowerCase());
+    if (index !== undefined) return items[index]?.expr;
   }
   return spanText(query, key);
 }
@@ -411,36 +437,110 @@ function groupByEdits(query: string, statement: Statement): Edit[] {
   return edits;
 }
 
-function distinctEdits(query: string, statement: Statement): Edit[] {
-  const { distinct, items, clauses } = statement;
-  if (distinct === undefined) return [];
-  if (clauses.has("having") || clauses.has("pivot")) return [];
+function rewriteDistinct(
+  query: string,
+  statement: Statement,
+): { query: string; finish: (result: QueryResult) => QueryResult } {
+  const unchanged = { query, finish: identity };
+  const { distinct, items, listEnd, clauses } = statement;
+  if (distinct === undefined) return unchanged;
+  if (clauses.has("having") || clauses.has("pivot")) return unchanged;
   const kinds = items.map((entry) => classify(entry.expr));
   if (kinds.some((kind) => kind === "aggregate" || kind === "unknown")) {
-    return [];
+    return unchanged;
   }
   const keys = items.map((entry, index) =>
     stockKeys(entry.expr, kinds[index] as Kind),
   );
   // Nothing compares differently when every key stays as written.
-  if (keys.every((key) => key === undefined)) return [];
+  if (keys.every((key) => key === undefined)) return unchanged;
   const order = clauses.get("order");
-  if (order !== undefined && !orderNamesItems(query, order.body, statement)) {
-    return [];
+  const hidden: string[] = [];
+  const orderEdits: Edit[] = [];
+  if (order !== undefined) {
+    // Resolve every ORDER BY key against the SELECT items in one linear pass
+    // (w31-routine/381) so repeated aliases never re-classify or re-normalize
+    // a long item expression.
+    const itemNorms = items.map((entry) => normalized(entry.expr));
+    const itemIndexByNorm = new Map<string, number>();
+    itemNorms.forEach((text, index) => {
+      if (!itemIndexByNorm.has(text)) itemIndexByNorm.set(text, index);
+    });
+    const ordinalsByNorm = new Map<string, number[]>();
+    for (const key of splitList(order.body)) {
+      const split = key === undefined ? undefined : orderKey(key);
+      if (split === undefined) return unchanged;
+      const { named, direction } = split;
+      const itemIndex = resolveOrderItemIndex(
+        query,
+        named,
+        statement,
+        itemIndexByNorm,
+      );
+      if (itemIndex === undefined) return unchanged;
+      const expr = (items[itemIndex] as Item).expr;
+      const kind = kinds[itemIndex] as Kind;
+      const norm = itemNorms[itemIndex] as string;
+      let ordinals = ordinalsByNorm.get(norm);
+      if (ordinals === undefined) {
+        const sortKeys = stockOrderKeys(expr, kind);
+        if (sortKeys === undefined) continue;
+        const first = items.length + hidden.length + 1;
+        hidden.push(...sortKeys);
+        ordinals = sortKeys.map((_, offset) => first + offset);
+        ordinalsByNorm.set(norm, ordinals);
+      }
+      const suffix = direction === undefined ? "" : ` ${direction.text}`;
+      orderEdits.push({
+        start: (named[0] as Token).start,
+        end: (direction ?? (named[named.length - 1] as Token)).end,
+        text: ordinals.map((ordinal) => `${ordinal}${suffix}`).join(", "),
+      });
+    }
   }
   const group = `GROUP BY ${keys
     .flatMap((key, index) => key ?? [(items[index] as Item).expr])
     .join(", ")}`;
   const tail = order ?? clauses.get("limit");
   const at = tail?.keyword.start ?? statement.last.end;
-  return [
+  const leading = /\s/.test(query[at - 1] ?? "") ? "" : " ";
+  const trailing = tail === undefined ? "" : " ";
+  const edits: Edit[] = [
     { start: distinct.start, end: tokenAfter(query, distinct), text: "" },
-    {
-      start: at,
-      end: at,
-      text: tail === undefined ? ` ${group}` : `${group} `,
-    },
   ];
+  if (hidden.length > 0) {
+    edits.push({
+      start: listEnd,
+      end: listEnd,
+      text: `, ${hidden.join(", ")}`,
+    });
+  }
+  edits.push({ start: at, end: at, text: `${leading}${group}${trailing}` });
+  edits.push(...orderEdits);
+  const hiddenCount = hidden.length;
+  const minColumns = items.length + hiddenCount;
+  return {
+    query: applyEdits(query, edits),
+    finish:
+      hiddenCount === 0
+        ? identity
+        : (result) => dropHiddenColumns(result, hiddenCount, minColumns),
+  };
+}
+
+/** Drop the trailing hidden sort-key columns appended for a rewritten `DISTINCT`. */
+function dropHiddenColumns(
+  result: QueryResult,
+  hiddenCount: number,
+  minColumns: number,
+): QueryResult {
+  if (result.columns.length < minColumns) return result;
+  const keep = result.columns.length - hiddenCount;
+  return {
+    ...result,
+    columns: result.columns.slice(0, keep),
+    rows: result.rows.map((row) => row.slice(0, keep)),
+  };
 }
 
 /** Where the text after `token` and its trailing whitespace begins. */
@@ -450,26 +550,23 @@ function tokenAfter(query: string, token: Token): number {
   return at;
 }
 
-/** Whether every ORDER BY key names a SELECT item by ordinal, alias or text. */
-function orderNamesItems(
+/** The SELECT item index an ORDER BY key names by ordinal, alias or text. */
+function resolveOrderItemIndex(
   query: string,
-  body: Token[],
+  named: Token[],
   { items, aliases }: Statement,
-): boolean {
-  const texts = new Set(items.map((entry) => normalized(entry.expr)));
-  return splitList(body).every((key) => {
-    const named = key === undefined ? undefined : orderKey(key)?.named;
-    if (named === undefined) return false;
-    const only = named.length === 1 ? (named[0] as Token) : undefined;
-    if (only !== undefined && /^\d+$/.test(only.text)) {
-      const ordinal = Number.parseInt(only.text, 10);
-      return ordinal >= 1 && ordinal <= items.length;
-    }
-    if (only?.kind === "word" && aliases.has(only.text.toLowerCase())) {
-      return true;
-    }
-    return texts.has(normalized(spanText(query, named)));
-  });
+  itemIndexByNorm: ReadonlyMap<string, number>,
+): number | undefined {
+  const only = named.length === 1 ? (named[0] as Token) : undefined;
+  if (only !== undefined && /^\d+$/.test(only.text)) {
+    const ordinal = Number.parseInt(only.text, 10);
+    return ordinal >= 1 && ordinal <= items.length ? ordinal - 1 : undefined;
+  }
+  if (only?.kind === "word") {
+    const aliased = aliases.get(only.text.toLowerCase());
+    if (aliased !== undefined) return aliased;
+  }
+  return itemIndexByNorm.get(normalized(spanText(query, named)));
 }
 
 /** An ORDER BY key's expression and its `ASC` or `DESC`; `undefined` for a bare direction. */
