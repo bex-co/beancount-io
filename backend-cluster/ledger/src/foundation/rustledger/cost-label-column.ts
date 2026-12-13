@@ -23,10 +23,15 @@ import { rowsAfterFrom, type Token, tokenize } from "./bql-tokens";
  *   that filters postings (a column fold, an expression, `OPEN ON`, `CLOSE`,
  *   `CLEAR`). An unaliased `SELECT cost_label` keeps its name
  *   (`… AS cost_label`);
- * - not in a GROUP BY, ORDER BY or HAVING of a SELECT that declares an alias
- *   named `cost_label` (the rewrite's own included): there the name reads the
- *   alias, which the SELECT list already corrected or the user defined, as in
- *   stock;
+ * - not where a SELECT that declares an alias named `cost_label` (the
+ *   rewrite's own included) actually resolves that alias in rustledger
+ *   (w31-routine/495): a standalone bare `GROUP BY cost_label` key, a
+ *   standalone `ORDER BY` key (`cost_label` or parenthesized `(cost_label)`,
+ *   with optional `ASC`/`DESC`), or a `HAVING` reference outside any function
+ *   call. Compound `GROUP BY` / `ORDER BY` expressions (`upper(cost_label)`,
+ *   `cost_label = ''`, `max(cost_label)`, …) and function arguments in
+ *   `HAVING` (`max(cost_label)`, `first(cost_label)`, `upper(cost_label)`, …)
+ *   read the raw postings column in rustledger, so they are rewritten too;
  * - not in PIVOT BY, which names a SELECT column (the engine refuses an
  *   expression there), nor in the FROM clause itself (`FROM cost_label`
  *   folds the same either way: `''` and NULL are both false);
@@ -69,10 +74,40 @@ const CLAUSES: ReadonlySet<string> = new Set<Clause>([
   "limit",
 ]);
 
-type Reference = { token: Token; clause: Clause; bareItem: boolean };
+/** Words that precede a grouping or subquery `(`, never a function call. */
+const NON_CALL_WORDS: ReadonlySet<string> = new Set([
+  "select",
+  "distinct",
+  "all",
+  "from",
+  "where",
+  "group",
+  "having",
+  "order",
+  "pivot",
+  "limit",
+  "by",
+  "and",
+  "or",
+  "not",
+  "in",
+  "is",
+  "as",
+  "on",
+  "between",
+  "over",
+]);
+
+type Reference = {
+  token: Token;
+  clause: Clause;
+  bareItem: boolean;
+  readsAlias: boolean;
+};
 
 type Scope = {
   depth: number;
+  callDepth: number;
   clause: Clause;
   rows: "postings" | "other";
   alias: boolean;
@@ -89,7 +124,9 @@ export function withStockCostLabel(query: string): string {
   const significant = tokens.filter((token) => token.kind !== "space");
   const edits: Edit[] = [];
   const scopes: Scope[] = [];
+  const callParens: boolean[] = [];
   let depth = 0;
+  let callDepth = 0;
   const close = (): void => {
     const scope = scopes.pop();
     if (scope !== undefined) edits.push(...editsFor(scope));
@@ -99,17 +136,30 @@ export function withStockCostLabel(query: string): string {
     const word = token.kind === "word" ? token.text.toLowerCase() : "";
     const scope = scopes[scopes.length - 1];
     if (token.text === "(") {
+      const before = significant[i - 1];
+      const isCall =
+        before?.kind === "word" &&
+        !NON_CALL_WORDS.has(before.text.toLowerCase());
+      callParens.push(isCall);
+      if (isCall) callDepth += 1;
       depth += 1;
       continue;
     }
     if (token.text === ")") {
+      if (callParens.pop() === true) callDepth -= 1;
       depth -= 1;
-      while ((scopes[scopes.length - 1]?.depth ?? -1) > depth) close();
+      while (
+        scopes.length > 0 &&
+        (scopes[scopes.length - 1]?.depth ?? 0) > depth
+      ) {
+        close();
+      }
       continue;
     }
     if (word === "select") {
       scopes.push({
         depth,
+        callDepth,
         clause: "select",
         rows: "postings",
         alias: false,
@@ -141,6 +191,7 @@ export function withStockCostLabel(query: string): string {
         depth === scope.depth &&
         startsItem(previous) &&
         endsItem(next),
+      readsAlias: readsClauseAlias(significant, i, scope, depth, callDepth),
     });
   }
   while (scopes.length > 0) close();
@@ -161,14 +212,9 @@ function editsFor(scope: Scope): Edit[] {
   const aliased =
     scope.alias || scope.references.some((reference) => reference.bareItem);
   const edits: Edit[] = [];
-  for (const { token, clause, bareItem } of scope.references) {
+  for (const { token, clause, bareItem, readsAlias } of scope.references) {
     if (clause === "from" || clause === "pivot" || clause === "limit") continue;
-    if (
-      aliased &&
-      (clause === "group" || clause === "order" || clause === "having")
-    ) {
-      continue;
-    }
+    if (aliased && readsAlias) continue;
     edits.push({
       start: token.start,
       end: token.end,
@@ -176,6 +222,83 @@ function editsFor(scope: Scope): Edit[] {
     });
   }
   return edits;
+}
+
+/**
+ * Whether `significant[index]` sits where rustledger resolves a `SELECT` alias
+ * named `cost_label` instead of the raw postings column:
+ * - a standalone bare `GROUP BY` key (`GROUP BY cost_label`);
+ * - a standalone `ORDER BY` key, bare or wrapped in grouping parentheses,
+ *   optionally followed by `ASC` or `DESC` (`ORDER BY cost_label DESC`,
+ *   `ORDER BY (cost_label)`);
+ * - a `HAVING` reference outside any function call (`HAVING cost_label = ''`),
+ *   not inside `max(cost_label)`, `first(cost_label)`, `upper(cost_label)`, …
+ */
+function readsClauseAlias(
+  significant: readonly Token[],
+  index: number,
+  scope: Scope,
+  depth: number,
+  callDepth: number,
+): boolean {
+  if (scope.clause === "group") {
+    return (
+      depth === scope.depth &&
+      startsKey(significant, index, "group") &&
+      endsItem(significant[index + 1])
+    );
+  }
+  if (scope.clause === "order") {
+    return isOrderKey(significant, index, depth, scope.depth);
+  }
+  if (scope.clause === "having") {
+    return callDepth === scope.callDepth;
+  }
+  return false;
+}
+
+/** Whether `significant[index]` starts a key in `GROUP BY` or `ORDER BY`. */
+function startsKey(
+  significant: readonly Token[],
+  index: number,
+  clause: "group" | "order",
+): boolean {
+  const previous = significant[index - 1];
+  if (previous === undefined) return false;
+  if (previous.text === ",") return true;
+  if (previous.kind !== "word" || previous.text.toLowerCase() !== "by") {
+    return false;
+  }
+  const lead = significant[index - 2];
+  return lead?.kind === "word" && lead.text.toLowerCase() === clause;
+}
+
+/**
+ * Whether `significant[index]` is a standalone `ORDER BY` sort key, bare or
+ * wrapped only in grouping parentheses, optionally followed by `ASC`/`DESC`.
+ */
+function isOrderKey(
+  significant: readonly Token[],
+  index: number,
+  depth: number,
+  scopeDepth: number,
+): boolean {
+  let open = 0;
+  while (
+    open < depth - scopeDepth &&
+    significant[index - 1 - open]?.text === "(" &&
+    significant[index + 1 + open]?.text === ")"
+  ) {
+    open += 1;
+  }
+  if (depth - open !== scopeDepth) return false;
+  if (!startsKey(significant, index - open, "order")) return false;
+  const next = significant[index + 1 + open];
+  const after =
+    next?.kind === "word" && /^(?:asc|desc)$/i.test(next.text)
+      ? significant[index + 2 + open]
+      : next;
+  return endsItem(after);
 }
 
 /** Whether a SELECT list item starts after `token`. */

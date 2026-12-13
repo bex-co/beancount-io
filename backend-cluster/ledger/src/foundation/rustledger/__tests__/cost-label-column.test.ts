@@ -115,14 +115,97 @@ describe("withStockCostLabel", () => {
     expect(withStockCostLabel(query)).toBe(query);
   });
 
-  it("leaves GROUP BY, ORDER BY and HAVING to a user's cost_label alias", () => {
+  it("leaves GROUP BY, ORDER BY and HAVING alias lookups to a user's cost_label alias, while rewriting compound expressions and HAVING calls", () => {
     expect(
       withStockCostLabel(
-        "SELECT payee AS cost_label, count(*) WHERE cost_label IS NULL GROUP BY cost_label ORDER BY cost_label",
+        "SELECT payee AS cost_label, count(*) WHERE cost_label IS NULL GROUP BY cost_label HAVING cost_label = 'Alice' AND max(cost_label) = '' ORDER BY cost_label, (cost_label) DESC, upper(cost_label)",
       ),
     ).toBe(
-      `SELECT payee AS cost_label, count(*) WHERE ${E} IS NULL GROUP BY cost_label ORDER BY cost_label`,
+      `SELECT payee AS cost_label, count(*) WHERE ${E} IS NULL GROUP BY cost_label HAVING cost_label = 'Alice' AND max(${E}) = '' ORDER BY cost_label, (cost_label) DESC, upper(${E})`,
     );
+  });
+
+  // w31-routine/495: in rustledger, compound GROUP BY / ORDER BY expressions
+  // and function arguments inside HAVING resolve `cost_label` to the raw
+  // postings column even when `cost_label` is selected bare (or aliased),
+  // while standalone bare GROUP BY keys, standalone (possibly parenthesized)
+  // ORDER BY keys, and non-call HAVING references read the SELECT alias.
+  it.each([
+    [
+      "SELECT cost_label, count(*) FROM postings GROUP BY cost_label HAVING max(cost_label) = ''",
+      `SELECT ${E} AS cost_label, count(*) FROM postings GROUP BY cost_label HAVING max(${E}) = ''`,
+    ],
+    [
+      "SELECT cost_label, count(*) FROM postings GROUP BY cost_label HAVING first(cost_label) = ''",
+      `SELECT ${E} AS cost_label, count(*) FROM postings GROUP BY cost_label HAVING first(${E}) = ''`,
+    ],
+    [
+      "SELECT cost_label, count(*) FROM postings GROUP BY cost_label HAVING max(upper(cost_label)) = ''",
+      `SELECT ${E} AS cost_label, count(*) FROM postings GROUP BY cost_label HAVING max(upper(${E})) = ''`,
+    ],
+    [
+      "SELECT cost_label, count(*) FROM postings GROUP BY cost_label HAVING first((cost_label)) = ''",
+      `SELECT ${E} AS cost_label, count(*) FROM postings GROUP BY cost_label HAVING first((${E})) = ''`,
+    ],
+    [
+      "SELECT cost_label, count(*) FROM postings GROUP BY cost_label HAVING cost_label = max(cost_label)",
+      `SELECT ${E} AS cost_label, count(*) FROM postings GROUP BY cost_label HAVING cost_label = max(${E})`,
+    ],
+    [
+      "SELECT cost_label, count(*) FROM postings GROUP BY cost_label HAVING (max(cost_label) = '') AND NOT (cost_label = '')",
+      `SELECT ${E} AS cost_label, count(*) FROM postings GROUP BY cost_label HAVING (max(${E}) = '') AND NOT (cost_label = '')`,
+    ],
+    [
+      "SELECT cost_label, count(*) FROM postings GROUP BY cost_label HAVING cost_label = ''",
+      `SELECT ${E} AS cost_label, count(*) FROM postings GROUP BY cost_label HAVING cost_label = ''`,
+    ],
+    [
+      "SELECT payee, account, cost_label FROM postings ORDER BY upper(cost_label), payee, account",
+      `SELECT payee, account, ${E} AS cost_label FROM postings ORDER BY upper(${E}), payee, account`,
+    ],
+    [
+      "SELECT payee, account, cost_label FROM postings ORDER BY coalesce(cost_label, 'z') DESC, payee",
+      `SELECT payee, account, ${E} AS cost_label FROM postings ORDER BY coalesce(${E}, 'z') DESC, payee`,
+    ],
+    [
+      "SELECT payee, account, cost_label FROM postings ORDER BY cost_label = '', (cost_label) = '', cost_label IS NULL",
+      `SELECT payee, account, ${E} AS cost_label FROM postings ORDER BY ${E} = '', (${E}) = '', ${E} IS NULL`,
+    ],
+    [
+      "SELECT payee, account, cost_label FROM postings ORDER BY cost_label ASC, upper(cost_label) DESC, (cost_label) DESC, ((cost_label)) ASC LIMIT 5",
+      `SELECT payee, account, ${E} AS cost_label FROM postings ORDER BY cost_label ASC, upper(${E}) DESC, (cost_label) DESC, ((cost_label)) ASC LIMIT 5`,
+    ],
+    [
+      "SELECT payee, account, cost_label FROM postings ORDER BY upper(cost_label) DESC, cost_label ASC",
+      `SELECT payee, account, ${E} AS cost_label FROM postings ORDER BY upper(${E}) DESC, cost_label ASC`,
+    ],
+    [
+      "SELECT cost_label, max(cost_label) FROM postings GROUP BY cost_label ORDER BY max(cost_label)",
+      `SELECT ${E} AS cost_label, max(${E}) FROM postings GROUP BY cost_label ORDER BY max(${E})`,
+    ],
+    [
+      "SELECT DISTINCT cost_label FROM postings ORDER BY upper(cost_label)",
+      `SELECT DISTINCT ${E} AS cost_label FROM postings ORDER BY upper(${E})`,
+    ],
+    [
+      "SELECT upper(cost_label) AS cost_label, count(*) FROM postings GROUP BY upper(cost_label)",
+      `SELECT upper(${E}) AS cost_label, count(*) FROM postings GROUP BY upper(${E})`,
+    ],
+    [
+      "SELECT cost_label, count(*) FROM postings GROUP BY cost_label, upper(cost_label)",
+      `SELECT ${E} AS cost_label, count(*) FROM postings GROUP BY cost_label, upper(${E})`,
+    ],
+    [
+      "SELECT cost_label, count(*) FROM postings GROUP BY (cost_label)",
+      `SELECT ${E} AS cost_label, count(*) FROM postings GROUP BY (${E})`,
+    ],
+    [
+      "SELECT cost_label FROM (SELECT cost_label FROM postings ORDER BY (cost_label))",
+      `SELECT cost_label FROM (SELECT ${E} AS cost_label FROM postings ORDER BY (cost_label))`,
+    ],
+    ["SELECT cost_label )))", `SELECT ${E} AS cost_label )))`],
+  ])("rewrites compound clause expressions for %p", (query, expected) => {
+    expect(withStockCostLabel(query)).toBe(expected);
   });
 
   it("leaves PIVOT BY naming the SELECT column", () => {
@@ -136,9 +219,9 @@ describe("withStockCostLabel", () => {
   });
 
   it("reads clause keywords in any case and keeps a terminator", () => {
-    expect(withStockCostLabel("select cost_label where cost_label is null;")).toBe(
-      `select ${E} AS cost_label where ${E} is null;`,
-    );
+    expect(
+      withStockCostLabel("select cost_label where cost_label is null;"),
+    ).toBe(`select ${E} AS cost_label where ${E} is null;`);
   });
 
   it("rewrites inside a window's parentheses", () => {

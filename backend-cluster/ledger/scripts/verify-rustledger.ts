@@ -60,6 +60,7 @@ import {
   LedgerShellService,
   normalizeBqlQueryForEngine,
 } from "@/features/ledger/service/ledger-shell-service";
+import { STOCK_COST_LABEL } from "@/foundation/rustledger/cost-label-column";
 import { UNDECODABLE_SOURCE } from "@/foundation/rustledger/file-map-loader";
 import { filterDirectives } from "@/foundation/rustledger/directive-filter";
 import { loadRustledger } from "@/foundation/rustledger/loader";
@@ -1520,6 +1521,200 @@ async function verifyCostLabelWithoutCost(): Promise<void> {
   );
   console.log(
     "✓ cost_label reads '' on a posting held without a cost and NULL on an unlabelled lot, as stock (w31-routine/209)",
+  );
+
+  // w31-routine/495: even when `cost_label` is aliased in SELECT (bare
+  // `SELECT cost_label` or explicit `AS cost_label`), rustledger resolves
+  // `cost_label` inside HAVING function calls and compound GROUP BY / ORDER BY
+  // expressions to the raw table column (NULL on uncosted postings), not the
+  // SELECT alias.
+  const rawHaving = await withLedger(files, "main.bean", (ledger) =>
+    ledger.query(
+      `SELECT ${STOCK_COST_LABEL} AS cost_label, count(*) FROM postings GROUP BY cost_label HAVING max(cost_label) = ''`,
+    ),
+  );
+  deepStrictEqual(
+    rawHaving.rows,
+    [],
+    "raw engine still resolves HAVING max(cost_label) to raw NULL rather than the SELECT alias",
+  );
+
+  const queryRows = async (q: string) => {
+    const result = await queryLedgerFiles(files, "main.bean", q);
+    deepStrictEqual(result.errors, [], `unexpected errors for ${q}`);
+    return result.rows.map((row) => Object.values(row));
+  };
+  deepStrictEqual(
+    JSON.stringify(
+      await queryRows(
+        "SELECT cost_label, count(*) FROM postings GROUP BY cost_label ORDER BY cost_label",
+      ),
+    ),
+    JSON.stringify([
+      [null, 1],
+      ["", 8],
+      ["grant-1", 2],
+    ]),
+    "bare GROUP BY / ORDER BY cost_label keeps all three groups",
+  );
+  deepStrictEqual(
+    JSON.stringify(
+      await queryRows(
+        "SELECT cost_label, count(*) FROM postings GROUP BY cost_label HAVING max(cost_label) = ''",
+      ),
+    ),
+    JSON.stringify([["", 8]]),
+    "HAVING max(cost_label) = '' returns the uncosted group",
+  );
+  deepStrictEqual(
+    JSON.stringify(
+      await queryRows(
+        "SELECT cost_label, count(*) FROM postings GROUP BY cost_label HAVING first(cost_label) = ''",
+      ),
+    ),
+    JSON.stringify([["", 8]]),
+    "HAVING first(cost_label) = '' returns the uncosted group",
+  );
+  deepStrictEqual(
+    JSON.stringify(
+      await queryRows(
+        "SELECT cost_label, count(*) FROM postings GROUP BY cost_label HAVING first(cost_label) IS NULL",
+      ),
+    ),
+    JSON.stringify([[null, 1]]),
+    "HAVING first(cost_label) IS NULL matches only the unlabelled lot",
+  );
+  deepStrictEqual(
+    JSON.stringify(
+      await queryRows(
+        "SELECT upper(cost_label) AS cost_label, count(*) FROM postings GROUP BY upper(cost_label) ORDER BY cost_label",
+      ),
+    ),
+    JSON.stringify([
+      [null, 1],
+      ["", 8],
+      ["GRANT-1", 2],
+    ]),
+    "GROUP BY upper(cost_label) separates NULL and '' when AS cost_label is declared",
+  );
+  deepStrictEqual(
+    JSON.stringify(
+      await queryRows(
+        "SELECT narration AS cost_label, count(*) FROM postings GROUP BY cost_label HAVING max(cost_label) = '' ORDER BY cost_label",
+      ),
+    ),
+    JSON.stringify([
+      ["Buy without a label", 2],
+      ["Convert", 2],
+      ["Fund", 2],
+    ]),
+    "HAVING max(cost_label) = '' reads stock cost_label even with narration AS cost_label",
+  );
+  deepStrictEqual(
+    JSON.stringify(
+      await queryRows(
+        "SELECT narration AS cost_label, count(*) FROM postings GROUP BY cost_label HAVING cost_label = 'Fund'",
+      ),
+    ),
+    JSON.stringify([["Fund", 2]]),
+    "non-call HAVING cost_label keeps reading the user's AS cost_label alias",
+  );
+  deepStrictEqual(
+    JSON.stringify(
+      await queryRows(
+        "SELECT cost_label, max(cost_label) FROM postings GROUP BY cost_label ORDER BY max(cost_label)",
+      ),
+    ),
+    JSON.stringify([
+      [null, null],
+      ["", ""],
+      ["grant-1", "grant-1"],
+    ]),
+    "grouped ORDER BY max(cost_label) matches the rewritten SELECT item",
+  );
+  deepStrictEqual(
+    JSON.stringify(
+      await queryRows(
+        "SELECT cost_label, count(*) FROM postings GROUP BY cost_label ORDER BY (cost_label) DESC",
+      ),
+    ),
+    JSON.stringify([
+      ["grant-1", 2],
+      ["", 8],
+      [null, 1],
+    ]),
+    "parenthesized ORDER BY (cost_label) DESC keeps reading the SELECT alias",
+  );
+
+  // Exact repro fixture from w31-routine/495 through LedgerShellService.
+  const reproSource = [
+    "2026-01-01 open Assets:Broker QAAPPL",
+    "2026-01-01 open Assets:Bank:Checking USD",
+    '2026-01-04 * "QaCarol" "CostNoLabel"',
+    "  Assets:Broker 2 QAAPPL {10.00 USD}",
+    "  Assets:Bank:Checking -20.00 USD",
+    '2026-01-05 * "QaDave" "CostWithLabel"',
+    '  Assets:Broker 1 QAAPPL {10.00 USD, "lot-a"}',
+    "  Assets:Bank:Checking -10.00 USD",
+    "",
+  ].join("\n");
+  const shell = new LedgerShellService(
+    singleFileRepoFactory(reproSource) as never,
+    {} as never,
+  );
+  const shellParams = {
+    ledgerId: "synthetic/cost-label-compound-clauses",
+    userId: undefined,
+  };
+  const shellRows = async (q: string) =>
+    (await shell.queryShell({ ...shellParams, query: q })).table?.rows;
+  deepStrictEqual(
+    await shellRows(
+      "SELECT cost_label, count(*) FROM postings GROUP BY cost_label ORDER BY cost_label",
+    ),
+    [
+      [null, 1],
+      ["", 2],
+      ["lot-a", 1],
+    ],
+    "shell control GROUP BY / ORDER BY cost_label",
+  );
+  deepStrictEqual(
+    await shellRows(
+      "SELECT cost_label, count(*) FROM postings GROUP BY cost_label HAVING max(cost_label) = ''",
+    ),
+    [["", 2]],
+    "shell HAVING max(cost_label) = ''",
+  );
+  deepStrictEqual(
+    await shellRows(
+      "SELECT cost_label, count(*) FROM postings GROUP BY cost_label HAVING first(cost_label) = ''",
+    ),
+    [["", 2]],
+    "shell HAVING first(cost_label) = ''",
+  );
+  const expectedOrdered = [
+    ["QaCarol", "Assets:Broker", null],
+    ["QaCarol", "Assets:Bank:Checking", ""],
+    ["QaDave", "Assets:Bank:Checking", ""],
+    ["QaDave", "Assets:Broker", "lot-a"],
+  ];
+  deepStrictEqual(
+    await shellRows(
+      "SELECT payee, account, cost_label FROM postings WHERE payee ~ '^Qa(Carol|Dave)' ORDER BY upper(cost_label), payee, account",
+    ),
+    expectedOrdered,
+    "shell ORDER BY upper(cost_label) sorts NULL lot before '' rows and labelled lots",
+  );
+  deepStrictEqual(
+    await shellRows(
+      "SELECT payee, account, cost_label FROM postings WHERE payee ~ '^Qa(Carol|Dave)' ORDER BY cost_label, payee, account",
+    ),
+    expectedOrdered,
+    "shell bare ORDER BY cost_label control",
+  );
+  console.log(
+    "✓ compound HAVING, ORDER BY and GROUP BY cost_label expressions rewrite while bare aliases stay intact (w31-routine/495)",
   );
 }
 
