@@ -290,7 +290,10 @@ export function CreateLedgerScreen(): JSX.Element {
   // discard.
   const leavingSaved = useRef(false);
   const busy = loading || isSubmitting;
-  // Back waits while the create is on its way (w23-routine/401).
+  // Back waits while the create is on its way (w23-routine/401), and every
+  // field takes no edits (`busy` below): the form closes when it lands, with
+  // the ledger it sent, so a change made meanwhile was dropped without a word
+  // (w23-routine/402). A failed create frees them again.
   useUnsavedChangesGuard(
     isCreateLedgerDraftDirty(watch(), start.current),
     leavingSaved,
@@ -466,6 +469,7 @@ export function CreateLedgerScreen(): JSX.Element {
                   value={value}
                   onChangeText={edited("name", onChange)}
                   onBlur={onBlur}
+                  editable={!busy}
                   autoCapitalize="none"
                   autoCorrect={false}
                   placeholder={t("createLedgerNamePlaceholder")}
@@ -500,6 +504,7 @@ export function CreateLedgerScreen(): JSX.Element {
                   value={value}
                   onChangeText={onChange}
                   onBlur={onBlur}
+                  editable={!busy}
                   placeholder={t("createLedgerDescriptionPlaceholder")}
                   placeholderTextColor={theme.controlPlaceholder}
                   style={styles.input}
@@ -526,6 +531,7 @@ export function CreateLedgerScreen(): JSX.Element {
                 <Switch
                   value={value}
                   onValueChange={onChange}
+                  disabled={busy}
                   {...switchTrackProps(theme)}
                   accessibilityLabel={t("createLedgerPrivate")}
                 />
@@ -545,6 +551,7 @@ export function CreateLedgerScreen(): JSX.Element {
               <>
                 <Pressable
                   onPress={() => onChange("STARTER")}
+                  disabled={busy}
                   style={[
                     styles.templateRow,
                     value === "STARTER" ? styles.templateSelected : null,
@@ -590,6 +597,7 @@ export function CreateLedgerScreen(): JSX.Element {
                 </Pressable>
                 <Pressable
                   onPress={() => onChange("SAMPLE")}
+                  disabled={busy}
                   style={[
                     styles.templateRow,
                     styles.rowDivider,
@@ -651,6 +659,7 @@ export function CreateLedgerScreen(): JSX.Element {
                       onChange(text.toUpperCase()),
                     )}
                     onBlur={onBlur}
+                    editable={!busy}
                     autoCapitalize="characters"
                     autoCorrect={false}
                     maxLength={3}

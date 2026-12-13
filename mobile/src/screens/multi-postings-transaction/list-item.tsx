@@ -20,6 +20,7 @@ type ListItemProps = {
   title?: string;
   content?: string;
   showDivider?: boolean;
+  disabled?: boolean;
 };
 
 const getStyles = (theme: ColorTheme) =>
@@ -83,6 +84,7 @@ export const ListItem = ({
   title,
   content,
   showDivider,
+  disabled,
 }: ListItemProps) => {
   const theme = useTheme().colorTheme;
   const styles = useThemeStyle(getStyles);
@@ -93,6 +95,7 @@ export const ListItem = ({
       style={[styles.container, showDivider && styles.divider]}
       activeOpacity={0.6}
       onPress={onPress}
+      disabled={disabled}
       accessibilityRole="button"
       accessibilityLabel={
         title ? `${title}${content ? `, ${content}` : ""}` : content

@@ -304,7 +304,10 @@ export function OpenAccountScreenComponent(): JSX.Element {
   // too (w21/810). The currency's start is the default it settles on below.
   const initialDate = useRef(getFormatDate(date));
   const defaultCurrency = useRef("");
-  // Back waits while Done's write is on its way (w23-routine/401).
+  // Back waits while Done's write is on its way (w23-routine/401), and every
+  // field takes no edits (`loading` below): the form closes when the write
+  // lands, with the account it sent, so a name fixed meanwhile was dropped
+  // without a word (w23-routine/402). A failed write frees them again.
   useUnsavedChangesGuard(
     !saved &&
       isDraftDirty(
@@ -505,6 +508,7 @@ export function OpenAccountScreenComponent(): JSX.Element {
                 testID="open-account-prefix-picker"
                 style={styles.prefixButton}
                 activeOpacity={0.7}
+                disabled={loading}
                 onPress={() => setPicker("root")}
                 accessibilityRole="button"
                 accessibilityLabel={rootButtonLabel(
@@ -536,6 +540,7 @@ export function OpenAccountScreenComponent(): JSX.Element {
               <TextInput
                 testID="open-account-name-input"
                 accessibilityLabel={t("account")}
+                editable={!loading}
                 value={subPath}
                 onChangeText={(value) => {
                   const typed = peelTypedRoot(value, rootPrefix, roots);
@@ -576,6 +581,7 @@ export function OpenAccountScreenComponent(): JSX.Element {
           <TouchableOpacity
             style={[styles.row, styles.rowDivider]}
             activeOpacity={0.7}
+            disabled={loading}
             onPress={() => setPicker("currency")}
             accessibilityRole="button"
             // The chevron glyph read as "U+F…" in the name (w21/141).
@@ -601,6 +607,7 @@ export function OpenAccountScreenComponent(): JSX.Element {
           <TouchableOpacity
             style={[styles.row, styles.rowDivider]}
             activeOpacity={0.7}
+            disabled={loading}
             onPress={() => setDatePickerVisible(true)}
             accessibilityRole="button"
             accessibilityLabel={t("openDate")}

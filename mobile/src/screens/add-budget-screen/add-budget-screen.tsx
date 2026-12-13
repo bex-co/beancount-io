@@ -182,6 +182,8 @@ type FormRowProps = {
   first?: boolean;
   /** What VoiceOver reads when it differs from what is shown: an example is not a choice (w21/925). */
   spokenValue?: string;
+  /** Held still while Done's write is on its way (w23-routine/402). */
+  locked: boolean;
 };
 
 /** One labelled disclosure row of the form card. */
@@ -192,6 +194,7 @@ function FormRow({
   muted,
   first,
   spokenValue,
+  locked,
 }: FormRowProps): JSX.Element {
   const styles = useThemeStyle(getStyles);
   const chevronColor = useTheme().colorTheme.black60;
@@ -201,7 +204,7 @@ function FormRow({
     <TouchableOpacity
       style={[styles.row, !first && styles.rowDivider]}
       onPress={onPress}
-      disabled={!onPress}
+      disabled={!onPress || locked}
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityValue={{ text: spokenValue ?? value }}
@@ -331,7 +334,10 @@ function AddBudgetScreenImpl(): JSX.Element {
   // (w21/631), and a picked account, interval, date or currency too
   // (w23-routine/368). The currency counts only where it differs from the one
   // the form shows unpicked, so the ledger's default settling never does. It
-  // waits while Done's write is on its way.
+  // waits while Done's write is on its way, and every field takes no edits
+  // (`loading` below): the form closes when the write lands, with the budget
+  // it sent, so a change made meanwhile was dropped without a word
+  // (w23-routine/402). A failed write frees them again.
   useUnsavedChangesGuard(
     !saved &&
       isDraftDirty(
@@ -541,6 +547,7 @@ function AddBudgetScreenImpl(): JSX.Element {
             label={t("date")}
             value={getFormatDate(date)}
             onPress={() => setDatePickerVisible(true)}
+            locked={loading}
           />
 
           <FormRow
@@ -553,12 +560,14 @@ function AddBudgetScreenImpl(): JSX.Element {
             muted={!account}
             spokenValue={account || t("budgetAccountNotSelected")}
             onPress={isUpdate ? undefined : pickAccount}
+            locked={loading}
           />
 
           <FormRow
             label={t("budgetInterval")}
             value={t(intervalLabelKey(interval))}
             onPress={() => setPicker("interval")}
+            locked={loading}
           />
 
           <View style={[styles.row, styles.rowDivider]}>
@@ -568,6 +577,7 @@ function AddBudgetScreenImpl(): JSX.Element {
             <TextInput
               testID="add-budget-amount-input"
               accessibilityLabel={t("budgetAmount")}
+              editable={!loading}
               value={amount}
               onChangeText={(value) => {
                 setAmount(value);
@@ -598,6 +608,7 @@ function AddBudgetScreenImpl(): JSX.Element {
             // budget's identity, so changing it started a second budget and
             // left this one as it was (w21/121).
             onPress={isUpdate ? undefined : () => setPicker("currency")}
+            locked={loading}
           />
         </View>
 

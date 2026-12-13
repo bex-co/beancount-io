@@ -275,7 +275,10 @@ export function ProfileScreen(): JSX.Element {
 
   // Back on an edit asks first, as every other edit form does: Profile let a
   // changed name go without a word (w21/800). The Back after a save is not a
-  // discard, and Back waits while Save's writes are on their way.
+  // discard, and Back waits while Save's writes are on their way. The fields
+  // take no edits then either (`isSubmitting` below): the screen closes when
+  // the writes land, with what they sent, so a change made meanwhile was
+  // dropped without a word (w23-routine/402).
   const edited = useWatch({ control }) as ProfileValues;
   const hasChanges =
     Object.keys(profileChanges(savedValues, edited)).length > 0;
@@ -355,7 +358,7 @@ export function ProfileScreen(): JSX.Element {
             onBlur={onBlur}
             autoCapitalize={options.autoCapitalize}
             autoCorrect={false}
-            editable={!saved}
+            editable={!saved && !isSubmitting}
             placeholder={t("profileNotSet")}
             placeholderTextColor={theme.controlPlaceholder}
             style={styles.input}

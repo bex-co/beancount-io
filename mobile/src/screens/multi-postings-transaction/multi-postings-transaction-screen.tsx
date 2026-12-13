@@ -320,6 +320,7 @@ const PostingRow = ({
   onChooseReading,
   onToggleAuto,
   onRemove,
+  locked,
 }: {
   posting: Posting;
   index: number;
@@ -335,6 +336,8 @@ const PostingRow = ({
   onChooseReading: (decimal: string) => void;
   onToggleAuto: () => void;
   onRemove: () => void;
+  /** Held still while Done's write is on its way (w23-routine/402). */
+  locked: boolean;
 }) => {
   const theme = useTheme().colorTheme;
   const styles = useThemeStyle(getStyles);
@@ -429,6 +432,7 @@ const PostingRow = ({
           style={stacked ? undefined : styles.postingAccountWrap}
           activeOpacity={0.6}
           onPress={onPickAccount}
+          disabled={locked}
           accessibilityRole="button"
           accessibilityLabel={posting.account || t("postingAccount")}
           // The swipe-to-remove has no VoiceOver equivalent: a swipe moves
@@ -476,6 +480,7 @@ const PostingRow = ({
               <TouchableOpacity
                 style={[styles.signToggle, { backgroundColor: toggleBg }]}
                 onPress={handleToggleSign}
+                disabled={locked}
                 hitSlop={8}
                 accessibilityRole="button"
                 // Which posting, and the sign it has now as a value: every toggle
@@ -508,6 +513,7 @@ const PostingRow = ({
               maxFontSizeMultiplier={amountMaxFontSizeMultiplier}
               value={absValue}
               onChangeText={handleAbsValueChange}
+              editable={!locked}
               keyboardType="decimal-pad"
               placeholder="0.00"
               placeholderTextColor={theme.controlPlaceholder}
@@ -530,6 +536,7 @@ const PostingRow = ({
           {autoToggle.rendered ? (
             <TouchableOpacity
               onPress={onToggleAuto}
+              disabled={locked}
               hitSlop={8}
               accessibilityRole="button"
               accessibilityLabel={t("autoLabel")}
@@ -775,7 +782,10 @@ const MultiPostingsTransactionScreenComponent = () => {
 
   // Back on a dirty draft asks first, like the file and transaction editors,
   // and waits while Done's write is on its way. A successful Done leaves the
-  // screen itself and is not a discard.
+  // screen itself and is not a discard. Every field takes no edits while the
+  // write runs (`saving` below): the form closes when it lands, with the entry
+  // it sent, so a change made meanwhile was dropped without a word
+  // (w23-routine/402). A failed write frees them again.
   useUnsavedChangesGuard(hasUnsavedChanges, savedOutRef, saving);
 
   const handleSave = async () => {
@@ -917,11 +927,13 @@ const MultiPostingsTransactionScreenComponent = () => {
             title={t("date").toUpperCase()}
             content={date}
             onPress={() => setDatePickerVisible(true)}
+            disabled={saving}
           />
           <ListItem
             title={t("payee").toUpperCase()}
             content={payee}
             showDivider
+            disabled={saving}
             onPress={() => {
               SelectedPayee.setFn((v: string) => {
                 setPayee(v);
@@ -939,6 +951,7 @@ const MultiPostingsTransactionScreenComponent = () => {
             title={t("narration").toUpperCase()}
             content={narration}
             showDivider
+            disabled={saving}
             onPress={() => {
               SelectedNarration.setFn((v: string) => setNarration(v));
               router.navigate({
@@ -978,7 +991,8 @@ const MultiPostingsTransactionScreenComponent = () => {
                   posting={posting}
                   index={i}
                   isLast={i === postings.length - 1}
-                  canRemove={postings.length > 2}
+                  canRemove={postings.length > 2 && !saving}
+                  locked={saving}
                   currency={currency}
                   minorUnits={minorUnits}
                   commaDecimal={commaDecimal}
@@ -1025,6 +1039,7 @@ const MultiPostingsTransactionScreenComponent = () => {
             onPress={() =>
               setPostings((prev) => addPosting(prev, minorUnits, commaDecimal))
             }
+            disabled={saving}
             accessibilityRole="button"
             accessibilityLabel={t("addPosting")}
           >

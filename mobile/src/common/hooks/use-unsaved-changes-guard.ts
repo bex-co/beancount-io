@@ -32,6 +32,16 @@ import { registerUnsavedEditsGuard } from "@/common/unsaved-edits-guard";
  * Back asks as before. "Discard your changes?" during "Saving…" offered a
  * choice the app could not honour (w23-routine/401).
  *
+ * Holding Back keeps the user on a form whose write is already sent, so a form
+ * must not take an edit it will not keep. One that closes when its write lands
+ * (Open Account, Add Budget, New Transaction, Profile, Create Ledger) gives the
+ * same flag to its fields, which take no edits until the write settles, as the
+ * dashboard's `<fieldset disabled={pending}>` does: they accepted a change
+ * meanwhile and closed over it without a word (w23-routine/402). The two code
+ * editors (Edit Transaction, the file editor) stay editable instead: a save
+ * that does not cover the latest keystroke keeps them open with that text
+ * still unsaved (`markRevisionsSaved`, w21/689).
+ *
  * A dirty screen also registers with the unsaved-edits guard, so an app link to
  * another ledger asks before it switches `ledgerVar` under the draft: without
  * that, Cancel on the later "Discard?" left the draft bound to the other
