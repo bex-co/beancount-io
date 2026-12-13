@@ -1657,7 +1657,8 @@ export class VisualInventory {
 
   /** Mirror `add_position(posting)`: net into the matching lot. */
   addPosting(posting: PostingJson): void {
-    if (!posting.units) return;
+    // A posting the engine could not fill has an empty number (w31-routine/491).
+    if (!posting.units?.number) return;
     const key = positionKey(posting);
     const incoming = scaledFromSource(posting.units.number);
     const existing = this.positions.get(key);

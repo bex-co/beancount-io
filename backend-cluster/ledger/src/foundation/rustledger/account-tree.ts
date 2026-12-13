@@ -441,7 +441,8 @@ export function accountOwnUnitBalances(
   directives.forEach((directive) => {
     if (directive.type !== "transaction") return;
     directive.postings.forEach((posting) => {
-      if (!posting.units) return;
+      // A posting the engine could not fill has an empty number (w31-routine/491).
+      if (!posting.units?.number) return;
       let acct = sums.get(posting.account);
       if (!acct) {
         acct = new Map();

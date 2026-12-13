@@ -299,7 +299,10 @@ describe("accountHierarchy balances valued at a cost or a price", () => {
           units: { number: "10", currency: "VTI" },
           cost: { number: { kind: "per_unit", value: cost }, currency: "EUR" },
         },
-        { account: "Equity:Opening", units: { number: "-1800.00", currency: "EUR" } },
+        {
+          account: "Equity:Opening",
+          units: { number: "-1800.00", currency: "EUR" },
+        },
       ],
     }) as DirectiveJson;
   const price = (number: string): DirectiveJson =>
@@ -314,12 +317,8 @@ describe("accountHierarchy balances valued at a cost or a price", () => {
     account: string,
     conversion: string,
   ) =>
-    accountHierarchy(
-      directives,
-      account,
-      conversion,
-      buildPriceMap(directives),
-    ).balance;
+    accountHierarchy(directives, account, conversion, buildPriceMap(directives))
+      .balance;
 
   it("keeps the cost's places for a lot with no price", () => {
     const directives = [buy("Assets:BrokerEur", "180.00")];
@@ -357,7 +356,10 @@ describe("accountHierarchy balances valued at a cost or a price", () => {
         lot("3", "180.00", "EUR"),
         lot("2", "190.00", "EUR"),
         lot("4", "200.00", "USD"),
-        { account: "Assets:Mixed", units: { number: "50.00", currency: "EUR" } },
+        {
+          account: "Assets:Mixed",
+          units: { number: "50.00", currency: "EUR" },
+        },
       ],
     } as unknown as DirectiveJson;
     expect(balance([mixed], "Assets:Mixed", "at_value")).toEqual({
@@ -375,12 +377,22 @@ describe("accountHierarchy balances valued at a cost or a price", () => {
       tags: [],
       links: [],
       postings: [
-        { account: "Assets:BrokerEur", units: { number: "500.00", currency: "EUR" } },
-        { account: "Equity:Opening", units: { number: "-500.00", currency: "EUR" } },
+        {
+          account: "Assets:BrokerEur",
+          units: { number: "500.00", currency: "EUR" },
+        },
+        {
+          account: "Equity:Opening",
+          units: { number: "-500.00", currency: "EUR" },
+        },
       ],
     } as DirectiveJson;
     expect(
-      balance([buy("Assets:BrokerEur", "180.00"), withCash], "Assets:BrokerEur", "at_value"),
+      balance(
+        [buy("Assets:BrokerEur", "180.00"), withCash],
+        "Assets:BrokerEur",
+        "at_value",
+      ),
     ).toEqual({ EUR: "2300.00" });
   });
 });
@@ -393,7 +405,11 @@ describe("accountHierarchy balances valued at a cost or a price", () => {
 describe("accountHierarchy cost fields", () => {
   const entry = (
     date: string,
-    postings: Array<{ account: string; units: [string, string]; cost?: string }>,
+    postings: Array<{
+      account: string;
+      units: [string, string];
+      cost?: string;
+    }>,
   ): DirectiveJson => ({
     type: "transaction",
     date,
@@ -482,7 +498,12 @@ describe("accountHierarchy cost fields", () => {
   it.each(["at_cost", "units", "units_by_cost", "USD"])(
     "leaves both fields out under %s, as Fava does",
     (conversion) => {
-      const assets = accountHierarchy(directives, "Assets", conversion, priceMap);
+      const assets = accountHierarchy(
+        directives,
+        "Assets",
+        conversion,
+        priceMap,
+      );
       expect(
         nodes(assets).some((node) => "cost" in node || "cost_children" in node),
       ).toBe(false);
@@ -525,5 +546,29 @@ describe("accountHierarchy cost fields", () => {
       cost: { USD: "100" },
       cost_children: { USD: "100" },
     });
+  });
+
+  // w31-routine/491: raw directives holding an unfilled posting (`number: ""`)
+  // must not throw BigNumber errors in accountOwnUnitBalances.
+  it("skips postings whose units number is empty in accountOwnUnitBalances", () => {
+    const balances = accountOwnUnitBalances([
+      {
+        type: "transaction",
+        date: "2026-08-21",
+        flag: "*",
+        narration: "unfilled",
+        tags: [],
+        links: [],
+        postings: [
+          { account: "Assets:Broker", units: { number: "", currency: "QACT" } },
+          {
+            account: "Assets:Cash",
+            units: { number: "-55.00", currency: "USD" },
+          },
+        ],
+      },
+    ]);
+    expect(balances.get("Assets:Broker")).toBeUndefined();
+    expect(balances.get("Assets:Cash")).toEqual({ USD: "-55.00" });
   });
 });

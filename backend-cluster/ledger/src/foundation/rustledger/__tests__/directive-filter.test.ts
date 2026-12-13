@@ -2136,4 +2136,70 @@ describe("filterDirectives — amount comparisons on unfilled postings (w31-rout
       filterDirectives(unfilled, { filter: ">10" }).map((d) => d.date),
     ).toEqual(["2026-08-22"]);
   });
+
+  // w31-routine/491: all five comparison operators (`>`, `>=`, `<`, `<=`, `=`)
+  // and posting-level comparisons skip unfilled empty units rather than
+  // throwing or coercing `""` to zero.
+  it.each([
+    [">10", ["2026-08-21", "2026-08-22"]],
+    [">=55", ["2026-08-21"]],
+    ["=55", ["2026-08-21"]],
+    ["<10", ["2026-08-22"]],
+    ["<=5", ["2026-08-22"]],
+    ["=5", ["2026-08-22"]],
+    ["=0", []],
+    ["<=0", []],
+    ["any(units>10)", ["2026-08-21", "2026-08-22"]],
+    ["any(units=0)", []],
+    ["any(units<10)", ["2026-08-22"]],
+  ])(
+    "evaluates %p on a ledger with an unfilled QACT {{55 USD}} posting without throwing",
+    (filter, expectedDates) => {
+      const directives: DirectiveJson[] = [
+        {
+          type: "transaction",
+          date: "2026-08-21",
+          flag: "*",
+          narration: "unfilled",
+          tags: [],
+          links: [],
+          postings: [
+            {
+              account: "Assets:Broker",
+              units: { number: "", currency: "QACT" },
+              cost: {
+                number: { kind: "compound", per_unit: "0", total: "55" },
+                currency: "USD",
+              },
+            },
+            {
+              account: "Assets:Cash",
+              units: { number: "-55.00", currency: "USD" },
+            },
+          ],
+        },
+        {
+          type: "transaction",
+          date: "2026-08-22",
+          flag: "*",
+          narration: "booked",
+          tags: [],
+          links: [],
+          postings: [
+            {
+              account: "Assets:Broker",
+              units: { number: "5", currency: "QACU" },
+            },
+            {
+              account: "Assets:Cash",
+              units: { number: "-50.00", currency: "USD" },
+            },
+          ],
+        },
+      ];
+      expect(
+        filterDirectives(directives, { filter }).map((d) => d.date),
+      ).toEqual(expectedDates);
+    },
+  );
 });

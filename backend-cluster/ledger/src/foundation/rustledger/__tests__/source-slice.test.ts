@@ -21,6 +21,7 @@ import {
   sourceDetailsFromProbe,
   splitIntoBlocks,
   stockLoadOrder,
+  VisualInventory,
   type EntrySlice,
 } from "../source-slice";
 import { entryIdFor, hashEntry } from "../entry-hash";
@@ -2394,5 +2395,24 @@ describe("every date spelling the lexer reads", () => {
       },
     ]);
     expect(moved.split("\n")[0]).toBe('2026/09/02 * "qa" "probe" #trip');
+  });
+
+  // w31-routine/491: VisualInventory.addPosting must not throw BigNumber errors
+  // when handed a posting whose units number the engine left empty.
+  it("skips postings whose units number is empty in VisualInventory.addPosting", () => {
+    const inventory = new VisualInventory("fava");
+    inventory.addPosting({
+      account: "Assets:Broker",
+      units: { number: "", currency: "QACT" },
+      cost: {
+        number: { kind: "compound", per_unit: "0", total: "55" },
+        currency: "USD",
+      },
+    });
+    inventory.addPosting({
+      account: "Assets:Broker",
+      units: { number: "5", currency: "QACU" },
+    });
+    expect(inventory.visualise()).toEqual(["5 QACU"]);
   });
 });

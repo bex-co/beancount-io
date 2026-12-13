@@ -1014,5 +1014,62 @@ describe("accountJournalItems — Fava parity for getAccountJournal", () => {
         { change: { "EUR {}": "50.00" }, balance: { "EUR {}": "150.00" } },
       ]);
     });
+
+    // w31-routine/491: raw directives with unfilled posting units (`number: ""`)
+    // must not throw in LotInventory.add even when not marked unbooked.
+    it("skips postings whose units number is empty without throwing", () => {
+      const rawDirectives: DirectiveJson[] = [
+        {
+          type: "transaction",
+          date: "2026-08-21",
+          flag: "*",
+          narration: "unfilled",
+          tags: [],
+          links: [],
+          postings: [
+            {
+              account: "Assets:Broker",
+              units: { number: "", currency: "QACT" },
+              cost: {
+                number: { kind: "compound", per_unit: "0", total: "55" },
+                currency: "USD",
+              },
+            },
+            {
+              account: "Assets:Cash",
+              units: { number: "-55.00", currency: "USD" },
+            },
+          ],
+        },
+        {
+          type: "transaction",
+          date: "2026-08-22",
+          flag: "*",
+          narration: "booked",
+          tags: [],
+          links: [],
+          postings: [
+            {
+              account: "Assets:Broker",
+              units: { number: "5", currency: "QACU" },
+            },
+            {
+              account: "Assets:Cash",
+              units: { number: "-55.00", currency: "USD" },
+            },
+          ],
+        },
+      ];
+      const items = accountJournalItems(rawDirectives, "Assets:Broker", {
+        withChildren: false,
+        conversion: "units",
+      });
+      expect(
+        items.map((item) => ({ change: item.change, balance: item.balance })),
+      ).toEqual([
+        { change: {}, balance: {} },
+        { change: { QACU: "5" }, balance: { QACU: "5" } },
+      ]);
+    });
   });
 });

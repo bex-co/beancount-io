@@ -297,7 +297,8 @@ class LotInventory {
   private readonly lots = new Map<string, Lot>();
 
   add(posting: PostingJson): void {
-    if (!posting.units) return;
+    // A posting the engine could not fill has an empty number (w31-routine/491).
+    if (!posting.units?.number) return;
     const key = lotKey(posting);
     const incoming = fromSource(posting.units.number);
     const existing = this.lots.get(key);

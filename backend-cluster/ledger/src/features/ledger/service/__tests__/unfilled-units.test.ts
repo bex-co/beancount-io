@@ -147,6 +147,7 @@ import {
 import { parseLedgerFilesInProcess } from "@/foundation/rustledger/engine";
 import { LedgerDataService } from "../ledger-data-service";
 import { LedgerFinanceService } from "../ledger-finance-service";
+import { LedgerJournalService } from "../ledger-journal-service";
 
 const params = { ledgerId: "synthetic/qa", userId: "synthetic-user" };
 const factory = {
@@ -208,5 +209,98 @@ describe("a posting whose units the engine could not fill", () => {
       "Assets:Broker": { QACU: "5" },
       "Assets:Cash": { USD: "2945.00" },
     });
+  });
+
+  // w31-routine/491: amount filters across raw-directive reads must not throw
+  // BigNumber errors on unfilled empty posting units (`QACT {{55 USD}}`), nor
+  // coerce `""` to zero.
+  it("answers amount-filtered journal, account journal, plaintext, events and documents reads", async () => {
+    const data = new LedgerDataService(factory, {} as never);
+    const journal = new LedgerJournalService(factory, {} as never);
+
+    const greater = await journal.getJournal({
+      ...params,
+      query: { filter: ">10", limit: 20 },
+    });
+    expect(greater.total).toBe(3);
+
+    const broker = await journal.getAccountJournal({
+      ...params,
+      query: {
+        account: "Assets:Broker",
+        filter: ">10",
+        conversion: "units",
+        limit: 20,
+      },
+    });
+    expect(broker.total).toBe(2);
+    expect(
+      broker.items.map((row) => ({
+        change: row.change,
+        balance: row.balance,
+      })),
+    ).toEqual([
+      { change: { QACU: "5" }, balance: { QACU: "5" } },
+      { change: {}, balance: {} },
+    ]);
+
+    const plaintext = await journal.plaintextJournal({
+      ...params,
+      query: { filter: ">10" },
+    });
+    expect(plaintext.total).toBe(3);
+    expect(plaintext.content).toContain("5 QACU");
+
+    await expect(data.getEvents({ ...params, filter: ">10" })).resolves.toEqual(
+      [],
+    );
+    await expect(
+      data.getDocuments({ ...params, filter: ">10" }),
+    ).resolves.toEqual([]);
+
+    // Exercise every amount comparison operator (`>`, `>=`, `<`, `<=`, `=`),
+    // including `<10` and `=0`/`<=0` which prove `""` is skipped rather than
+    // read as zero (the unfilled buy's cash leg is `-55.00 USD`, so only the
+    // booked `5 QACU` buy matches `<10`, `<=5`, and `=5`).
+    const expectations: Array<[string, number]> = [
+      [">10", 3],
+      [">=55", 3],
+      ["=55", 2],
+      ["=5", 1],
+      ["<=5", 1],
+      ["<10", 1],
+      ["=0", 0],
+      ["<=0", 0],
+    ];
+    for (const [filter, expectedTotal] of expectations) {
+      const page = await journal.getJournal({
+        ...params,
+        query: { filter, limit: 20 },
+      });
+      expect(page.total).toBe(expectedTotal);
+
+      const plain = await journal.plaintextJournal({
+        ...params,
+        query: { filter },
+      });
+      expect(plain.total).toBe(expectedTotal);
+
+      await expect(data.getEvents({ ...params, filter })).resolves.toEqual([]);
+      await expect(data.getDocuments({ ...params, filter })).resolves.toEqual(
+        [],
+      );
+    }
+
+    const smallBroker = await journal.getAccountJournal({
+      ...params,
+      query: {
+        account: "Assets:Broker",
+        filter: "<10",
+        conversion: "units",
+        limit: 20,
+      },
+    });
+    expect(smallBroker.total).toBe(1);
+    expect(smallBroker.items[0]?.balance).toEqual({ QACU: "5" });
   });
 });
