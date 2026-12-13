@@ -1,13 +1,13 @@
 # w7 · m9 — Launch: end-to-end store tests, the end of the mobile waivers, and the store release
 
-**Worker:** worker1 **Goal:** both stores approve and publish an app version that sells the plans, with one set of limits on every client **Status:** blocked (t001 to t004 and t012 done; t011 unblocked 2026-12-12 and running; t013 and t014 filed from its failures, t015 blocked on the owner's devices; t005 to t010 wait on them)
+**Worker:** worker1 **Goal:** both stores approve and publish an app version that sells the plans, with one set of limits on every client **Status:** blocked (t001 to t004, t011, and t012 done; t013 and t014 filed from t011's failures, t015 blocked on the owner's devices; t005 to t010 wait on them)
 
 ## Tasks (in order)
 
 | id | title | est | depends_on |
 | --- | --- | --- | --- |
 | t001 | End-to-end runs that need no store device — **DONE** | 2h | w7/m8/t013, w7/m5/t008, w7/m6/t010, w7/m2/t008 |
-| t011 | Store purchase runs on the owner's devices | 1h30m | t001 |
+| t011 | Store purchase runs on the owner's devices — **DONE** | 1h30m | t001 |
 | t012 | End-to-end runs that need store and Stripe credentials — **DONE** | 2h | t001 |
 | t013 | Say that an App Store downgrade starts at the next renewal | 45m | t011 |
 | t014 | Name the cycle in a scheduled store plan change, in the app and on the Web | 1h | t011 |
@@ -26,7 +26,7 @@
 
 ## Blocked
 
-**Blocked 2026-12-11, updated 2026-12-12.** t001, t002, and t004 landed (`43f96d949`, `0c480e3d9`, `b5abe483a`), and t012 closed on 2026-12-12 after its fixes landed (`a065eb12b`, `5da107627`). Every task left waits on t011, which needs the owner's devices, listed below. **Unblock:** t011's condition below holds; then t005 releases. Who can clear it: the owner.
+**Blocked 2026-12-11, updated 2026-12-12.** t001, t002, and t004 landed (`43f96d949`, `0c480e3d9`, `b5abe483a`), and t012 closed on 2026-12-12 after its fixes landed (`a065eb12b`, `5da107627`). Every task left waits on t011, which needs the owner's devices, listed below. **Unblock:** t011's condition below holds; then t005 releases. Who can clear it: the owner. *Update 2026-12-12:* t011 ran and closed, and its failures became t013 and t014, which need no device.
 
 **Deploy order, from t002.** Production keeps the app's plan exemptions until `MOBILE_PLAN_LIMITS=true` is set on the backend. Set it only once t005's release is live in both stores, never before (t005 step 4; `backend-cluster/backend-v2/README.md`; ADR 001 D2). There is no grace period.
 
@@ -35,7 +35,7 @@
 ### Blocked tasks
 
 - **t015 blocked 2026-12-12** — it re-runs t011's two failures on the owner's devices once t013 and t014 land, and runs two cases t011 could not. A tier downgrade on iOS goes through Apple's subscription sheet, whose sandbox password prompt iPhone Mirroring cannot type into. The Play purchase interrupted by app termination must run on production, because only production receives Google's notifications, and that needs an account made for the run there, whose sign-up sends a code by email. **Unblock:** t013 and t014 have landed, and the owner makes the iPhone, with a Sandbox Apple Account, and the Android phone, with the license-tester account, available for one session, types the sandbox password at Apple's subscription sheet, and provides an account made for the run on production or an inbox the worker can read for its sign-up code. Who can clear it: the owner, after t013 and t014, which any worker can do.
-- **t011 unblocked 2026-12-12** — the owner made the iPhone 15, signed in to a Sandbox Apple Account, and the Android phone, unlocked with the license-tester account, available for this session, so its runs proceed. *Its unblock condition was:* the owner makes their iPhone, with a Sandbox Apple Account, and their Android phone, unlocked, with the license-tester account, available for one session. Who could clear it: the owner.
+- **t011 done 2026-12-12** — the device runs passed but for two failures, filed as t013 and t014, and two cases not run, moved to t015; see [its outcome](./done/t011.md#outcome) and ADR 001's Testing section. *Unblocked 2026-12-12:* the owner made the iPhone 15, signed in to a Sandbox Apple Account, and the Android phone, unlocked with the license-tester account, available for one session. *Its unblock condition was:* the owner makes their iPhone, with a Sandbox Apple Account, and their Android phone, unlocked, with the license-tester account, available for one session. Who could clear it: the owner.
 - **t012 done 2026-12-12** — every case ran but the Google Play cancellation on deletion, which moved to t011; see [its outcome](./done/t012.md#outcome). *Unblocked 2026-12-11:* the owner put the Google Play service-account key and the App Store Server API key in the repository's gitignored root environment for the local stack, and chose Stripe test mode through the Stripe CLI over pasted keys. A deletion may cancel only a license tester's test purchase, never a real one, and is recorded as not run if none is active. Where Google's push cannot reach a local endpoint, the notification handler may be exercised another honest way, saying what was and was not covered. *Its block, for the record:* a local stack had no Google Play service account, no App Store Server API key, no way to receive Google's signed notification pushes, and no Stripe test keys, so the Google Play cases, the notification and reconciliation cases, the cross-source duplicate, deletion with Stripe, and the Stripe journeys of D15 could not run.
 
 **t003 closed 2026-12-11** — the owner accepted the website's landed app-marker change as done and took the website's deploy outside this milestone, so the production check is waived. Its block, for the record: On 2026-12-11, the website's maintainer landed the change: with `beancount_app=1`, or the marker remembered in the tab, the site hides pricing, purchase, checkout, and Stripe links. In a marked tab, `/pricing` says the page is not available in the app. A local production build passed on every page the app opens. The website's deploy then timed out three times on its hosting, which had already failed the same way on 2026-12-05 and 2026-12-07, so production still shows the Pricing link. **Unblock:** the website's deploy goes live, and each page the app opens is checked in production. Who can clear it: the owner, on the website's hosting.
