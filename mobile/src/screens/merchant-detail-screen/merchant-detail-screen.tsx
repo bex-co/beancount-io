@@ -673,15 +673,19 @@ function MerchantDetailBody({
       ))}
 
       {scheduledLines.map((line) => (
-        <AmountText key={`scheduled-${line}`} style={styles.dateRange}>
+        // A sentence, not an amount: it wraps and grows with the text size
+        // like the date line. AmountText's cap held it at 1.4× while the date
+        // line reached 2.1× at AX2. totalInSentence keeps each amount in it
+        // whole (w23-routine/405, /406).
+        <Text key={`scheduled-${line}-${fontScale}`} style={styles.dateRange}>
           {t("merchantScheduledTotal", { amount: totalInSentence(line) })}
-        </AmountText>
+        </Text>
       ))}
 
       {pricedLines.map((line) => (
-        <AmountText key={line} style={styles.dateRange}>
+        <Text key={`priced-${line}-${fontScale}`} style={styles.dateRange}>
           {t("merchantTotalAtRates", { amount: totalInSentence(line) })}
-        </AmountText>
+        </Text>
       ))}
 
       {stats?.firstDate && stats?.lastDate ? (

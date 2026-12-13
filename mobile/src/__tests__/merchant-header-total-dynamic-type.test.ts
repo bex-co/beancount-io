@@ -1,5 +1,6 @@
 import fs from "fs";
 import path from "path";
+import ts from "typescript";
 
 /**
  * Static guardrail: merchant header totals keep every digit and their currency
@@ -48,4 +49,64 @@ describe("merchant header totals at enlarged text sizes", () => {
     expect(openingTag.includes("ellipsizeMode")).toBe(false);
     expect(openingTag.includes("maxFontSizeMultiplier")).toBe(false);
   });
+});
+
+type SentenceElement = { tag: string; attributes: Record<string, string> };
+
+/** The one JSX element whose children call `t(key, …)`. */
+function sentenceElement(key: string): SentenceElement {
+  const file = ts.createSourceFile(
+    "merchant-detail-screen.tsx",
+    SCREEN,
+    ts.ScriptTarget.Latest,
+    true,
+    ts.ScriptKind.TSX,
+  );
+  const callsT = (child: ts.Node): boolean =>
+    ts.isJsxExpression(child) &&
+    child.expression !== undefined &&
+    ts.isCallExpression(child.expression) &&
+    child.expression.expression.getText(file) === "t" &&
+    child.expression.arguments[0]?.getText(file) === JSON.stringify(key);
+  const found: SentenceElement[] = [];
+  const visit = (node: ts.Node): void => {
+    if (ts.isJsxElement(node) && node.children.some(callsT)) {
+      const attributes: Record<string, string> = {};
+      for (const attribute of node.openingElement.attributes.properties) {
+        if (ts.isJsxAttribute(attribute) && attribute.initializer) {
+          attributes[attribute.name.getText(file)] =
+            attribute.initializer.getText(file);
+        }
+      }
+      found.push({
+        tag: node.openingElement.tagName.getText(file),
+        attributes,
+      });
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  if (found.length !== 1) {
+    throw new Error(`expected one ${key} line, found ${found.length}`);
+  }
+  return found[0];
+}
+
+// w23-routine/406: "… scheduled" and "… at the recorded rates" are sentences
+// that wrap. As AmountTexts they stopped growing at 1.4×, while the date line
+// under them, in the same style, reached 2.1× at AX2.
+describe("merchant header sentences at enlarged text sizes", () => {
+  for (const key of ["merchantScheduledTotal", "merchantTotalAtRates"]) {
+    it(`draws ${key} as plain Text in the date line's style`, () => {
+      const { tag, attributes } = sentenceElement(key);
+      expect(tag).toBe("Text");
+      expect(attributes.style).toBe("{styles.dateRange}");
+      expect("maxFontSizeMultiplier" in attributes).toBe(false);
+    });
+
+    it(`re-measures ${key} after a live text-size change`, () => {
+      const { attributes } = sentenceElement(key);
+      expect(attributes.key.includes("${fontScale}")).toBe(true);
+    });
+  }
 });

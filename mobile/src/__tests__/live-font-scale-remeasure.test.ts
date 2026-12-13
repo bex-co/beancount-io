@@ -7249,15 +7249,18 @@ const KEYED_TEXTS: [string, string[]][] = [
     ["{styles.toggleText}", "{styles.date}", "{styles.interval}"],
   ],
   // The merchant detail header (w22/019), empty state, and loading-more footer
-  // (w23-routine/268). Its totals are AmountText. Its load failures are
-  // CardLoadFailure's message now (w23-routine/356), keyed there with its Try
-  // again.
+  // (w23-routine/268). Its totals are AmountText; the "… scheduled" and "… at
+  // the recorded rates" sentences under them are Text in the date line's style
+  // (w23-routine/406). Its load failures are CardLoadFailure's message now
+  // (w23-routine/356), keyed there with its Try again.
   [
     "screens/merchant-detail-screen/merchant-detail-screen.tsx",
     [
       "{styles.payeeName}",
       "{styles.count}",
       "{styles.chipText}",
+      "{styles.dateRange}",
+      "{styles.dateRange}",
       "{styles.dateRange}",
       "{styles.toggleTitle}",
       "{styles.toggleHelper}",
