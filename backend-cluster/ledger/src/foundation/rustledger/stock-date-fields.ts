@@ -1,4 +1,8 @@
-import { type ArgSpan, callSpans } from "./bql-call-args";
+import {
+  type ArgSpan,
+  callSpans,
+  unwrappedStringLiteral,
+} from "./bql-call-args";
 
 /**
  * The `date_part` fields and `date_trunc` units stock reads and the engine
@@ -67,9 +71,6 @@ const FUNCTIONS: readonly [
   ["date_trunc", TRUNCATIONS],
 ];
 
-/** One string literal, with the whitespace around it. */
-const STRING_LITERAL = /^\s*(?:'([^']*)'|"([^"]*)")\s*$/u;
-
 type Rewrite = { start: number; end: number; text: string };
 
 /** `query` with every stock-only `date_part` and `date_trunc` field answered. */
@@ -91,8 +92,11 @@ function lastRewrite(query: string): Rewrite | undefined {
         continue;
       }
       const [field, date] = args as [ArgSpan, ArgSpan];
-      const literal = STRING_LITERAL.exec(query.slice(field.start, field.end));
-      const build = fields.get(literal?.[1] ?? literal?.[2] ?? "");
+      const literal = unwrappedStringLiteral(query, field);
+      const build =
+        literal === undefined
+          ? undefined
+          : fields.get(query.slice(literal.start + 1, literal.end - 1));
       if (build === undefined) continue;
       last = {
         start,

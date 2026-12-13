@@ -152,6 +152,27 @@ describe("withStockParseDate", () => {
       "SELECT date_diff(parse_date('1/2/3'), parse_date(payee)) AS n",
       `SELECT date_diff(parse_date('2003-01-02'), parse_date(${GUARD("payee")})) AS n`,
     ],
+    // Parenthesized short-year literals and non-literal controls (w31-routine/543).
+    [
+      "SELECT parse_date(('12/31/25')) AS a, parse_date((('12/31/25'))) AS b",
+      "SELECT parse_date(('2025-12-31')) AS a, parse_date((('2025-12-31'))) AS b",
+    ],
+    [
+      "SELECT PARSE_DATE(( \"4 Jul 26\" )) AS a, parse_date(('July 2026')) AS e",
+      "SELECT PARSE_DATE(( \"2026-07-04\" )) AS a, parse_date(('2026-07-04')) AS e",
+    ],
+    [
+      "SELECT parse_date(str(parse_date(('12/31/25'))))",
+      `SELECT parse_date(${GUARD("str(parse_date(('2025-12-31')))")})`,
+    ],
+    [
+      "SELECT parse_date(('12/31/') + ('25'))",
+      `SELECT parse_date(${GUARD("('12/31/') + ('25')")})`,
+    ],
+    [
+      "SELECT parse_date((narration)) AS d",
+      `SELECT parse_date(${GUARD("(narration)")}) AS d`,
+    ],
   ])("rewrites %p", (query, expected) => {
     expect(withStockParseDate(query, TODAY).query).toBe(expected);
   });
@@ -159,8 +180,11 @@ describe("withStockParseDate", () => {
   it.each([
     // The engine and stock read an ISO literal alike; no per-row guard.
     "SELECT parse_date('2016-01-01') AS d",
+    "SELECT parse_date(('2016-01-01')) AS d",
+    "SELECT parse_date((('2016-01-01'))) AS d",
     // The two-argument form reads as stock already.
     "SELECT parse_date('12/31/25', '%m/%d/%y') AS d",
+    "SELECT parse_date(('12/31/25'), '%m/%d/%y') AS d",
     "SELECT parse_date(narration, '%d/%m/%y') AS d",
     // A name in a string, or one that is part of another word.
     "SELECT narration WHERE narration ~ 'parse_date(x)'",
@@ -237,14 +261,54 @@ describe("parseDateLiteralError", () => {
   );
 
   it.each([
+    [
+      "SELECT parse_date(('31/4/26'))",
+      "31/4/26",
+      "day is out of range for month",
+      "2026-04-31",
+    ],
+    [
+      "SELECT parse_date((('31/4/26')))",
+      "31/4/26",
+      "day is out of range for month",
+      "2026-04-31",
+    ],
+    [
+      'SELECT parse_date(( "2/29/25" ))',
+      "2/29/25",
+      "day is out of range for month",
+      "2025-02-29",
+    ],
+  ])(
+    "refuses parenthesized invalid short-year literal %p (w31-routine/543)",
+    (query, text, reason, read) => {
+      const result = parseDateLiteralError(query, TODAY);
+      expect(result?.rows).toEqual([]);
+      expect(result?.errors).toHaveLength(1);
+      expect(result?.errors[0]?.severity).toBe("error");
+      expect(result?.errors[0]?.message).toBe(
+        `PARSE_DATE: cannot parse '${text}': ${reason} (stock reads it as ${read}). To read its fields in another order, name the format: parse_date('31/12/25', '%d/%m/%y').`,
+      );
+    },
+  );
+
+  it.each([
     "SELECT parse_date('2/29/24')",
     "SELECT parse_date('12/31/25')",
+    "SELECT parse_date(('12/31/25'))",
+    "SELECT parse_date((('12/31/25')))",
     // Not stock's short-year shapes: the engine answers or refuses them.
     "SELECT parse_date('13/13/2025')",
     "SELECT parse_date('garbage')",
+    // Compound / non-literal parenthesized forms abstain.
+    "SELECT parse_date(('31/4/') + ('26'))",
+    "SELECT parse_date((('31/4/') + ('26')))",
+    "SELECT parse_date((narration))",
+    "SELECT parse_date(())",
     // A column, or the two-argument form.
     "SELECT parse_date(narration)",
     "SELECT parse_date('31/4/26', '%d/%m/%y')",
+    "SELECT parse_date(('31/4/26'), '%d/%m/%y')",
   ])("lets %p run", (query) => {
     expect(parseDateLiteralError(query, TODAY)).toBeUndefined();
   });

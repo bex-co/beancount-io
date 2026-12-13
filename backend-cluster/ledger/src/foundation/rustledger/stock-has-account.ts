@@ -3,7 +3,9 @@ import {
   applyEdits,
   type Edit,
   lower,
+  scopeIndex,
   selectScopes,
+  unwrappedSpan,
 } from "./bql-select-scopes";
 import { tokenize } from "./bql-tokens";
 import {
@@ -55,17 +57,23 @@ export function withStockHasAccount(
   for (const { own } of selectScopes(significant)) {
     if (rowsOf(own, significant) !== "entries") continue;
     const agrees = keepsAgreeingKinds(own);
+    let index: ReturnType<typeof scopeIndex> | undefined;
     own.forEach(({ token }, at) => {
-      const [open, pattern, close] = [1, 2, 3].map((n) => own[at + n]?.token);
       if (
         lower(token) !== "has_account" ||
         own[at - 1]?.token.text === "." ||
-        open?.text !== "(" ||
-        pattern?.kind !== "string" ||
-        close?.text !== ")"
+        own[at + 1]?.token.text !== "("
       ) {
         return;
       }
+      index ??= scopeIndex(own);
+      const open = at + 1;
+      const close = index.after[open] as number;
+      const closeToken = own[close]?.token;
+      if (closeToken?.text !== ")") return;
+      const [lo, hi] = unwrappedSpan(own, index.after, open + 1, close);
+      const pattern = hi - lo === 1 ? own[lo]?.token : undefined;
+      if (pattern?.kind !== "string") return;
       if (!agrees && !ids.has(pattern.text)) {
         ids.set(pattern.text, matching(pattern.text));
       }
@@ -74,7 +82,7 @@ export function withStockHasAccount(
       const found = `findfirst(${pattern.text}, accounts) IS NOT NULL`;
       edits.push({
         start: token.start,
-        end: close.end,
+        end: closeToken.end,
         text:
           others.length === 0
             ? `(${found})`

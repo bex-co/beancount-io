@@ -25,14 +25,47 @@ describe("withStockOpenMeta (w31-routine/328)", () => {
     ).toBe("SELECT open_meta(open_meta(account, 'parent'), 'k')");
   });
 
+  it("unwraps balanced grouping parentheses around open_meta(account) (w31-routine/543)", () => {
+    expect(withStockOpenMeta("SELECT getitem((open_meta(account)), 'k')")).toBe(
+      "SELECT open_meta(account, 'k')",
+    );
+    expect(
+      withStockOpenMeta("SELECT getitem(((open_meta(account))), 'k')"),
+    ).toBe("SELECT open_meta(account, 'k')");
+    expect(
+      withStockOpenMeta('SELECT getitem(( ( OPEN_META( account ) ) ), "bank")'),
+    ).toBe('SELECT open_meta(account, "bank")');
+    expect(
+      withStockOpenMeta("SELECT getitem((open_meta((account))), ('k'))"),
+    ).toBe("SELECT open_meta((account), ('k'))");
+    expect(
+      withStockOpenMeta(
+        "SELECT getitem((open_meta(getitem((open_meta(account)), 'parent'))), 'k')",
+      ),
+    ).toBe("SELECT open_meta(open_meta(account, 'parent'), 'k')");
+    expect(
+      withStockOpenMeta(
+        "SELECT getitem((open_meta(account)), getitem((open_meta(account)), 'k'))",
+      ),
+    ).toBe("SELECT open_meta(account, open_meta(account, 'k'))");
+  });
+
   it("leaves every other shape as written", () => {
     for (const query of [
       "SELECT open_meta(account, 'institution')",
       "SELECT open_meta(account)",
+      "SELECT (open_meta(account))",
       "SELECT getitem(commodity_meta(currency), 'name')",
       "SELECT getitem(open_meta(account), 'k', 'default')",
+      "SELECT getitem((open_meta(account)), 'k', 'default')",
       "SELECT getitem(open_meta(account, 'a'), 'k')",
+      "SELECT getitem((open_meta(account, 'a')), 'k')",
       "SELECT getitem(upper(open_meta(account)), 'k')",
+      "SELECT getitem((upper(open_meta(account))), 'k')",
+      "SELECT getitem((open_meta(account)) + '', 'k')",
+      "SELECT getitem((open_meta(account)) + (open_meta(account)), 'k')",
+      "SELECT getitem(((open_meta(account)) + (x)), 'k')",
+      "SELECT getitem((open_meta(account) + (x)), 'k')",
       "SELECT narration WHERE narration = 'getitem(open_meta(account), ''k'')'",
     ]) {
       expect(withStockOpenMeta(query)).toBe(query);
@@ -64,8 +97,12 @@ describe("functionGapError (w31-routine/328)", () => {
   it("refuses open_meta() with no key outside getitem(), naming the two-argument form", () => {
     for (const query of [
       "SELECT open_meta(account)",
+      "SELECT (open_meta(account))",
       "SELECT account WHERE open_meta(account) IS NOT NULL",
       "SELECT getitem(open_meta(account), 'a'), open_meta(account)",
+      "SELECT getitem((open_meta(account)), 'a'), (open_meta(account))",
+      "SELECT getitem((open_meta(account)) + '', 'k')",
+      "SELECT getitem((open_meta(account)) + (open_meta(account)), 'k')",
     ]) {
       expect(message(query)).toMatch(
         /^open_meta\(account\) with no key is not supported on this query engine: .* Write open_meta\(account, 'key'\) for one value; getitem\(open_meta\(account\), 'key'\) runs as that\.$/,
@@ -76,6 +113,9 @@ describe("functionGapError (w31-routine/328)", () => {
   it("lets the forms that answer, and those the engine words itself, through", () => {
     for (const query of [
       "SELECT getitem(open_meta(account), 'institution')",
+      "SELECT getitem((open_meta(account)), 'institution')",
+      "SELECT getitem(((open_meta(account))), 'institution')",
+      "SELECT getitem((open_meta(getitem((open_meta(account)), 'parent'))), 'k')",
       "SELECT open_meta(account, 'institution')",
       "SELECT getitem(meta, 'x'), commodity_meta(currency)",
       "SELECT coalesce(getitem(open_meta(account), 'k'), 'none')",

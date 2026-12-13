@@ -7081,6 +7081,170 @@ async function verifyGuardCommentAndBackslashScanning(): Promise<void> {
   );
 }
 
+/**
+ * w31-routine/543: the five stock-parity BQL rewriters (`withStockFindfirst`,
+ * `withStockParseDate`/`parseDateLiteralError`, `withStockDateFields`,
+ * `withStockHasAccount`, `withStockOpenMeta`) unwrap balanced grouping
+ * parentheses around their literal/call arguments so parenthesized forms match
+ * their unparenthesized behavior and stock beanquery 0.2.0 on MCP, REST, and
+ * GraphQL.
+ */
+async function verifyStockRewriterParenthesizedArgs(): Promise<void> {
+  const source = [
+    "2025-01-01 open Assets:Bank:Checking USD",
+    '  institution: "First Bank"',
+    "2025-01-01 open Assets:Cash USD",
+    "2025-01-01 open Expenses:Food USD",
+    "2025-01-01 open Income:Salary USD",
+    '2025-03-05 * "Employer" "pay"',
+    "  Assets:Bank:Checking   700 USD",
+    "  Assets:Cash            300 USD",
+    "  Income:Salary        -1000 USD",
+    "2025-03-06 balance Assets:Cash  300 USD",
+    "",
+  ].join("\n");
+  const files = { "main.bean": source };
+
+  // Raw @rustledger/wasm pins: confirm every parenthesized rewrite is still
+  // load-bearing on the underlying engine.
+  await withLedger(files, "main.bean", (ledger) => {
+    const rawFindfirst = ledger.query(
+      "SELECT DISTINCT findfirst(('Bank'), other_accounts) FROM postings ORDER BY 1",
+    );
+    deepStrictEqual(
+      rawFindfirst.rows,
+      [[null], ["Assets:Bank:Checking"]],
+      "raw engine still runs unanchored findfirst(('Bank'), other_accounts) (w31-routine/543)",
+    );
+
+    const rawParseDate = ledger.query(
+      "SELECT parse_date(('12/31/25')) FROM postings LIMIT 1",
+    );
+    deepStrictEqual(
+      rawParseDate.rows,
+      [["0025-12-31"]],
+      "raw engine still reads parse_date(('12/31/25')) as year 0025 (w31-routine/543)",
+    );
+
+    for (const q of [
+      "SELECT date_part(('isodow'), date) FROM postings LIMIT 1",
+      "SELECT date_trunc(('decade'), date) FROM postings LIMIT 1",
+      "SELECT date FROM #entries WHERE has_account(('Cash'))",
+      "SELECT getitem((open_meta(account)), 'institution') FROM postings LIMIT 1",
+    ]) {
+      const raw = ledger.query(q);
+      assert(
+        raw.errors.some((e) => e.severity === "error"),
+        `raw engine still refuses ${q} (w31-routine/543)`,
+      );
+    }
+  });
+
+  const shell = new LedgerShellService(
+    singleFileRepoFactory(source) as never,
+    {} as never,
+  );
+  const base = {
+    ledgerId: "synthetic/stock-rewriter-parens",
+    userId: undefined,
+  };
+
+  for (const [query, expected] of [
+    [
+      "SELECT DISTINCT findfirst(('Bank'), other_accounts) FROM postings",
+      [[null]],
+    ],
+    [
+      "SELECT DISTINCT findfirst((('Bank')), other_accounts) FROM postings",
+      [[null]],
+    ],
+    [
+      "SELECT findfirst(('Income'), other_accounts) FROM postings WHERE account = 'Assets:Bank:Checking'",
+      [["Income:Salary"]],
+    ],
+    [
+      "SELECT parse_date(('12/31/25')) FROM postings LIMIT 1",
+      [["2025-12-31"]],
+    ],
+    [
+      "SELECT parse_date((('12/31/25'))) FROM postings LIMIT 1",
+      [["2025-12-31"]],
+    ],
+    ["SELECT date_part(('isodow'), date) FROM postings LIMIT 1", [[3]]],
+    ["SELECT date_part((('isodow')), date) FROM postings LIMIT 1", [[3]]],
+    [
+      "SELECT date_trunc(('decade'), date) FROM postings LIMIT 1",
+      [["2020-01-01"]],
+    ],
+    [
+      "SELECT date_trunc((('century')), date) FROM postings LIMIT 1",
+      [["2001-01-01"]],
+    ],
+    [
+      "SELECT type FROM #entries WHERE has_account(('cash'))",
+      [["open"], ["transaction"], ["balance"]],
+    ],
+    [
+      "SELECT type FROM #entries WHERE has_account((('cash')))",
+      [["open"], ["transaction"], ["balance"]],
+    ],
+    [
+      "SELECT getitem((open_meta(account)), 'institution') FROM postings WHERE account = 'Assets:Bank:Checking' LIMIT 1",
+      [["First Bank"]],
+    ],
+    [
+      "SELECT getitem(((open_meta(account))), 'institution') FROM postings WHERE account = 'Assets:Bank:Checking' LIMIT 1",
+      [["First Bank"]],
+    ],
+  ] as const) {
+    const res = await shell.queryShell({ ...base, query });
+    deepStrictEqual(res.table?.rows, expected, `shell rows for ${query}`);
+    const text = await shell.queryShellText({ ...base, query });
+    deepStrictEqual(
+      text.rowCount,
+      expected.length,
+      `shell text rowCount for ${query}`,
+    );
+  }
+
+  for (const [query, expectedSubstring, forbiddenSubstring] of [
+    [
+      "SELECT parse_date(('31/4/26')) FROM postings LIMIT 1",
+      "PARSE_DATE: cannot parse '31/4/26': day is out of range for month",
+      "year before 100",
+    ],
+    [
+      "SELECT parse_date((('31/4/26'))) FROM postings LIMIT 1",
+      "PARSE_DATE: cannot parse '31/4/26': day is out of range for month",
+      "year before 100",
+    ],
+    [
+      "SELECT getitem((open_meta(account)) + '', 'institution') FROM postings LIMIT 1",
+      "open_meta(account) with no key is not supported",
+      "",
+    ],
+  ] as const) {
+    const checkErr = (err: unknown) =>
+      err instanceof BadUserInputError &&
+      err.message.includes(expectedSubstring) &&
+      (forbiddenSubstring === "" || !err.message.includes(forbiddenSubstring));
+    await rejects(
+      () => shell.queryShell({ ...base, query }),
+      checkErr,
+      `shell must refuse ${query} with "${expectedSubstring}"`,
+    );
+    await rejects(
+      () => shell.queryShellText({ ...base, query }),
+      checkErr,
+      `shell text must refuse ${query} with "${expectedSubstring}"`,
+    );
+  }
+
+  console.log(
+    "✓ stock BQL rewriters unwrap grouping parens across raw engine and shell (w31-routine/543)",
+  );
+}
+
 async function main(): Promise<void> {
   await verifyValidationHints();
   const version = await getRustledgerVersion();
@@ -17139,6 +17303,7 @@ poptag #qa-pushed
   await verifyMetaKeyOrder();
   await verifyBqlDiscoveredDocuments();
   await verifyGuardCommentAndBackslashScanning();
+  await verifyStockRewriterParenthesizedArgs();
 
   console.log("\nAll rustledger engine checks passed.");
 }

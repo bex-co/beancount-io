@@ -1,4 +1,8 @@
-import { type ArgSpan, callSpans } from "./bql-call-args";
+import {
+  type ArgSpan,
+  callSpans,
+  unwrappedStringLiteral,
+} from "./bql-call-args";
 
 /**
  * BQL `findfirst(pattern, values)` matched as stock matches it (w31-routine/253).
@@ -41,9 +45,6 @@ export const STOCK_MATCH_PREFIX = "(?-i)^(?:";
 
 const STOCK_MATCH_SUFFIX = ")";
 
-/** One string literal, with the whitespace around it. */
-const STRING_LITERAL = /^(\s*)('[^']*'|"[^"]*")\s*$/u;
-
 type Edit = { at: number; text: string };
 
 /** `query` with every literal-pattern `findfirst()` matched as stock does. */
@@ -51,15 +52,11 @@ export function withStockFindfirst(query: string): string {
   const edits: Edit[] = [];
   for (const { args } of callSpans(query, "findfirst")) {
     if (args.length !== 2) continue;
-    const pattern = args[0] as ArgSpan;
-    const literal = STRING_LITERAL.exec(
-      query.slice(pattern.start, pattern.end),
-    );
-    if (literal === null) continue;
-    const [, space = "", quoted = ""] = literal;
-    if (!closesOnlyItsOwnGroups(quoted.slice(1, -1))) continue;
-    const open = pattern.start + space.length + 1;
-    const close = open + quoted.length - 2;
+    const literal = unwrappedStringLiteral(query, args[0] as ArgSpan);
+    if (literal === undefined) continue;
+    const open = literal.start + 1;
+    const close = literal.end - 1;
+    if (!closesOnlyItsOwnGroups(query.slice(open, close))) continue;
     edits.push(
       { at: open, text: STOCK_MATCH_PREFIX },
       { at: close, text: STOCK_MATCH_SUFFIX },

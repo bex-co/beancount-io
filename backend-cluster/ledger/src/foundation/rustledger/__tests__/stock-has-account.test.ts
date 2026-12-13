@@ -65,14 +65,68 @@ describe("withStockHasAccount (w31-routine/328)", () => {
     );
   });
 
+  it("unwraps balanced grouping parentheses around the pattern literal (w31-routine/543)", () => {
+    expect(
+      withStockHasAccount(
+        "SELECT date FROM #entries WHERE has_account(('Cash'))",
+        matching,
+      ),
+    ).toBe(
+      "SELECT date FROM #entries WHERE (findfirst('Cash', accounts) IS NOT NULL OR id IN (3, 7))",
+    );
+    expect(asked).toEqual(["'Cash'"]);
+    asked.length = 0;
+
+    expect(
+      withStockHasAccount(
+        "SELECT has_account((('Cash'))), HAS_ACCOUNT(( \"Cash\" )) FROM #entries WHERE has_account(('nothing'))",
+        matching,
+      ),
+    ).toBe(
+      "SELECT (findfirst('Cash', accounts) IS NOT NULL OR id IN (3, 7)), (findfirst(\"Cash\", accounts) IS NOT NULL OR id IN (3, 7)) FROM #entries WHERE (findfirst('nothing', accounts) IS NOT NULL)",
+    );
+    expect(asked).toEqual(["'Cash'", '"Cash"', "'nothing'"]);
+    asked.length = 0;
+
+    expect(
+      withStockHasAccount(
+        "SELECT has_account(('Cash')) FROM #entries WHERE type = 'transaction'",
+        matching,
+      ),
+    ).toBe(
+      "SELECT (findfirst('Cash', accounts) IS NOT NULL) FROM #entries WHERE type = 'transaction'",
+    );
+    expect(asked).toEqual([]);
+
+    expect(
+      withStockHasAccount(
+        "SELECT * FROM (SELECT date FROM #entries WHERE has_account((('Cash'))))",
+        matching,
+      ),
+    ).toBe(
+      "SELECT * FROM (SELECT date FROM #entries WHERE (findfirst('Cash', accounts) IS NOT NULL OR id IN (3, 7)))",
+    );
+  });
+
   it("leaves the postings table, other tables, other arguments and an unread pattern as written", () => {
     for (const query of [
       "SELECT has_account('Cash')",
+      "SELECT has_account(('Cash'))",
       "SELECT has_account('Cash') FROM #postings",
+      "SELECT has_account(('Cash')) FROM #postings",
       "SELECT has_account('Cash') FROM #balances",
       "SELECT has_account(narration) FROM #entries",
+      "SELECT has_account((narration)) FROM #entries",
+      "SELECT has_account(('Cash') + ('Bank')) FROM #entries",
+      "SELECT has_account((('Cash') + ('Bank'))) FROM #entries",
+      "SELECT has_account(('a'), ('b')) FROM #entries",
+      "SELECT has_account(('a', 'b')) FROM #entries",
+      "SELECT has_account(()) FROM #entries",
+      "SELECT has_account() FROM #entries",
       "SELECT has_account('a', 'b') FROM #entries",
       "SELECT t.has_account('Cash') FROM #entries",
+      "SELECT t.has_account(('Cash')) FROM #entries",
+      "SELECT has_account(('Cash') FROM #entries",
       "SELECT narration FROM #entries WHERE narration = 'has_account(''x'')'",
     ]) {
       expect(withStockHasAccount(query, matching)).toBe(query);

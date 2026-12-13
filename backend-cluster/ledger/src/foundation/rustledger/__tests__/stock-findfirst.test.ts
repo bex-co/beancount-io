@@ -47,6 +47,23 @@ describe("withStockFindfirst", () => {
       "SELECT length(findfirst('a', tags)) AS n WHERE narration ~ 'findfirst('",
       `SELECT length(findfirst('${S("a")}', tags)) AS n WHERE narration ~ 'findfirst('`,
     ],
+    // Parenthesized literal patterns (w31-routine/543).
+    [
+      "SELECT findfirst(('Bank'), other_accounts) AS f",
+      `SELECT findfirst(('${S("Bank")}'), other_accounts) AS f`,
+    ],
+    [
+      "SELECT findfirst((('Bank')), other_accounts) AS f",
+      `SELECT findfirst((('${S("Bank")}')), other_accounts) AS f`,
+    ],
+    [
+      'SELECT findfirst(( "Bank" ), other_accounts) AS f',
+      `SELECT findfirst(( "${S("Bank")}" ), other_accounts) AS f`,
+    ],
+    [
+      "SELECT findfirst((''), tags), findfirst(('('), tags)",
+      `SELECT findfirst(('${S("")}'), tags), findfirst(('${S("(")}'), tags)`,
+    ],
   ])("rewrites %p", (query, expected) => {
     expect(withStockFindfirst(query)).toBe(expected);
   });
@@ -54,12 +71,19 @@ describe("withStockFindfirst", () => {
   it.each([
     // Not one literal: the engine has no concatenation to anchor it with.
     "SELECT findfirst(payee, other_accounts) AS f",
+    "SELECT findfirst((payee), other_accounts) AS f",
     "SELECT findfirst(lower('Bank'), other_accounts) AS f",
     "SELECT findfirst('Ba' 'nk', other_accounts) AS f",
+    "SELECT findfirst(('a') + ('b'), other_accounts) AS f",
+    "SELECT findfirst((('a') + ('b')), other_accounts) AS f",
+    "SELECT findfirst(('a' + 'b'), other_accounts) AS f",
+    "SELECT findfirst((), other_accounts) AS f",
     // A `)` closing a group the pattern did not open: wrapping it would turn
     // a pattern both engines refuse into one that answers.
     "SELECT findfirst('a)|(b', other_accounts) AS f",
+    "SELECT findfirst(('a)|(b'), other_accounts) AS f",
     "SELECT findfirst(')', other_accounts) AS f",
+    "SELECT findfirst((')'), other_accounts) AS f",
     // The engine refuses another arity under the name the user wrote.
     "SELECT findfirst('a', other_accounts, 1)",
     "SELECT findfirst('a')",

@@ -1,5 +1,10 @@
 import type { QueryResult } from "@rustledger/wasm";
-import { type ArgSpan, callArgSpans, callSpans } from "./bql-call-args";
+import {
+  type ArgSpan,
+  callArgSpans,
+  callSpans,
+  unwrappedSpan,
+} from "./bql-call-args";
 import { applyEdits, type Edit } from "./bql-select-scopes";
 
 /**
@@ -47,8 +52,9 @@ export function withStockOpenMeta(query: string): string {
   for (const { start, args } of callSpans(query, "getitem")) {
     if (args.length !== 2) continue;
     const [dict, key] = args as [ArgSpan, ArgSpan];
-    const account = opens.get(trimmedStart(query, dict));
-    if (account === undefined || account.end + 1 !== trimmedEnd(query, dict)) {
+    const inner = unwrappedSpan(query, dict);
+    const account = opens.get(inner.start);
+    if (account === undefined || account.end + 1 !== inner.end) {
       continue;
     }
     edits.push(

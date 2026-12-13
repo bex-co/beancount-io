@@ -79,10 +79,13 @@ import { ordinalRangeError } from "../ordinal-range-guard";
 import { quotedColumnError } from "../quoted-column-guard";
 import { rowWorkError } from "../row-work";
 import { selectColumnError } from "../star-columns";
-import { functionGapError } from "../stock-function-gaps";
+import { withStockDateFields } from "../stock-date-fields";
+import { withStockFindfirst } from "../stock-findfirst";
+import { functionGapError, withStockOpenMeta } from "../stock-function-gaps";
 import { withStockGroupKeys, withStockOrderKeys } from "../stock-group-keys";
+import { withStockHasAccount } from "../stock-has-account";
 import { otherAccountsError } from "../stock-other-accounts";
-import { parseDateLiteralError } from "../stock-parse-date";
+import { parseDateLiteralError, withStockParseDate } from "../stock-parse-date";
 import { postingAccountsError } from "../stock-posting-accounts";
 import { stringConcatError } from "../string-concat-guard";
 import { stringOutputError } from "../string-output";
@@ -936,6 +939,64 @@ describe("each query guard at the size cap", () => {
         const depth = Math.floor((size - 40) / 4);
         return `SELECT ${"(".repeat(depth)}payee${")".repeat(depth)} GROUP BY ${half(size - 24, "1, ")}1`;
       },
+    ],
+    // w31-routine/543: paren-unwrapping stock rewrites stay strictly linear on
+    // 262 KB deeply parenthesized arguments and nested parenthesized calls.
+    [
+      "deep parentheses around a findfirst() pattern (withStockFindfirst)",
+      withStockFindfirst,
+      (size) =>
+        `${nested("SELECT findfirst(", "(", "'Bank'", ")")(size - 18)}, other_accounts)`,
+    ],
+    [
+      "deep parentheses around a parse_date() literal (parseDateLiteralError)",
+      (query) => parseDateLiteralError(query, today),
+      (size) =>
+        `${nested("SELECT parse_date(", "(", "'12/31/25'", ")")(size - 1)})`,
+    ],
+    [
+      "deep parentheses around a parse_date() literal (withStockParseDate)",
+      (query) => withStockParseDate(query, today),
+      (size) =>
+        `${nested("SELECT parse_date(", "(", "'12/31/25'", ")")(size - 1)})`,
+    ],
+    [
+      "nested parenthesized parse_date() calls (withStockParseDate)",
+      (query) => withStockParseDate(query, today),
+      nested("SELECT ", "parse_date((", "'12/31/25'", "))"),
+    ],
+    [
+      "deep parentheses around a date_part() field (withStockDateFields)",
+      withStockDateFields,
+      (size) =>
+        `${nested("SELECT date_part(", "(", "'isodow'", ")")(size - 8)}, date)`,
+    ],
+    [
+      "deep parentheses around a has_account() pattern on #entries (withStockHasAccount)",
+      (query) => withStockHasAccount(query, () => []),
+      (size) =>
+        `${nested("SELECT date FROM #entries WHERE has_account(", "(", "'Cash'", ")")(size - 1)})`,
+    ],
+    [
+      "nested parenthesized has_account() calls on #entries (withStockHasAccount)",
+      (query) => withStockHasAccount(query, () => []),
+      nested(
+        "SELECT date FROM #entries WHERE ",
+        "has_account((",
+        "'Cash'",
+        "))",
+      ),
+    ],
+    [
+      "deep parentheses around open_meta() inside getitem() (withStockOpenMeta)",
+      withStockOpenMeta,
+      (size) =>
+        `${nested("SELECT getitem(", "(", "open_meta(account)", ")")(size - 8)}, 'k')`,
+    ],
+    [
+      "nested parenthesized getitem((open_meta(...))) calls (functionGapError)",
+      functionGapError,
+      nested("SELECT ", "getitem((open_meta(", "a", ")), 'k')"),
     ],
   ])("%s reads in linear time (%#)", async (_, guard, sized) => {
     const { query, ms, limit } = await atTheCap(sized, guard);

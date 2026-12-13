@@ -1,5 +1,9 @@
 import type { QueryResult } from "@rustledger/wasm";
-import { type ArgSpan, callSpans } from "./bql-call-args";
+import {
+  type ArgSpan,
+  callSpans,
+  unwrappedStringLiteral,
+} from "./bql-call-args";
 import { stockDateRefusal } from "./refused-dates";
 
 /**
@@ -80,8 +84,6 @@ const MONTH_YEAR = /^([A-Za-z]+)\s*([0-9]{3,5})$/;
 
 /** The engine and stock read a literal in this form alike. */
 const ISO_DATE = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
-/** One string literal, with the whitespace around it. */
-const STRING_LITERAL = /^(\s*)('[^']*'|"[^"]*")\s*$/u;
 
 /**
  * Written into a date the engine reads before the year 100, so it fails to
@@ -181,23 +183,29 @@ function isoOf({ year, month, day: d }: Day): string {
   return `${pad(year, 4)}-${pad(month, 2)}-${pad(d, 2)}`;
 }
 
+function isBlank(query: string, { start, end }: ArgSpan): boolean {
+  for (let i = start; i < end; i += 1) {
+    if (!/\s/.test(query[i] as string)) return false;
+  }
+  return true;
+}
+
 /** Every one-argument `parse_date()` call, with its argument's literal. */
 function oneArgumentCalls(query: string) {
   return callSpans(query, "parse_date").flatMap(({ args }) => {
     const arg = args[0] as ArgSpan;
-    const text = query.slice(arg.start, arg.end);
     // `parse_date()` is one empty span; the engine refuses it as written.
-    if (args.length !== 1 || text.trim() === "") return [];
-    const literal = STRING_LITERAL.exec(text);
+    if (args.length !== 1 || isBlank(query, arg)) return [];
+    const literal = unwrappedStringLiteral(query, arg);
     return [
       {
         arg,
         literal:
-          literal === null
+          literal === undefined
             ? undefined
             : {
-                start: arg.start + (literal[1] as string).length,
-                quoted: literal[2] as string,
+                start: literal.start,
+                quoted: query.slice(literal.start, literal.end),
               },
       },
     ];

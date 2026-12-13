@@ -64,13 +64,45 @@ describe("withStockDateFields (w31-routine/328)", () => {
     );
   });
 
+  it("unwraps balanced grouping parentheses around the field literal (w31-routine/543)", () => {
+    expect(withStockDateFields("SELECT date_part(('isodow'), date)")).toBe(
+      "SELECT int(date_part('dow', date) + 1)",
+    );
+    expect(withStockDateFields("SELECT date_part((('isodow')), date)")).toBe(
+      "SELECT int(date_part('dow', date) + 1)",
+    );
+    expect(
+      withStockDateFields('SELECT DATE_PART(( "decade" ), cost_date) AS d'),
+    ).toBe("SELECT int(year(cost_date) / 10) AS d");
+    expect(withStockDateFields("SELECT date_trunc(('decade'), date)")).toBe(
+      "SELECT date(year(date) - year(date) % 10, 1, 1)",
+    );
+    expect(withStockDateFields("SELECT date_trunc((('century')), date)")).toBe(
+      "SELECT date(year(date) - (year(date) - 1) % 100, 1, 1)",
+    );
+    expect(
+      withStockDateFields(
+        "SELECT date_part(('decade'), date_trunc(('century'), date))",
+      ),
+    ).toBe(
+      "SELECT int(year(date(year(date) - (year(date) - 1) % 100, 1, 1)) / 10)",
+    );
+  });
+
   it("leaves the engine's own fields, other spellings and other shapes as written", () => {
     for (const query of [
       "SELECT date_part('year', date), date_trunc('month', date)",
+      "SELECT date_part(('year'), date), date_trunc(('month'), date)",
       "SELECT date_part('dow', date), date_part('week', date)",
       // Stock matches the field in lower case and reads these as NULL.
       "SELECT date_part('DECADE', date), date_trunc('Century', date)",
+      "SELECT date_part(('ISODOW'), date), date_trunc(('DECADE'), date)",
       "SELECT date_part(narration, date)",
+      "SELECT date_part((narration), date)",
+      "SELECT date_part(('iso') + ('dow'), date)",
+      "SELECT date_part((('iso') + ('dow')), date)",
+      "SELECT date_trunc(('dec') + ('ade'), date)",
+      "SELECT date_part((), date)",
       "SELECT date_part('decade')",
       "SELECT date_part('decade', date, 1)",
       "SELECT date_trunc('isodow', date)",
