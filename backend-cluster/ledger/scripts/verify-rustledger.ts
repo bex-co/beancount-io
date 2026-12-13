@@ -9367,6 +9367,100 @@ async function main(): Promise<void> {
     "pipelined inner #postings returns the top-level table rows",
   );
 
+  // w31-routine/523: bare boolean/null literal FROM entry filters (`FROM TRUE`,
+  // `FROM FALSE`, `FROM NULL`, case-insensitive) work in both subquery and
+  // top-level forms. Raw WASM already evaluates inner `FROM TRUE)` cleanly
+  // (so rescueInnerTableFrom must not append `WHERE true` and turn it into a
+  // missing table lookup), while raw top-level `FROM TRUE LIMIT 2` / `FROM FALSE`
+  // / `FROM NULL` still table-error unless parenthesized by foldBqlColumnFrom.
+  const rawTopFromTrue = await queryLedgerFilesResult(
+    FILES,
+    "main.beancount",
+    "SELECT date FROM TRUE LIMIT 2",
+  );
+  assert(
+    rawTopFromTrue.errors.some(
+      (e) =>
+        e.severity === "error" && /table 'TRUE' does not exist/.test(e.message),
+    ),
+    "raw engine still table-errors top-level FROM TRUE LIMIT 2 (fold parenthesization is load-bearing)",
+  );
+  const rawInnerFromTrue = await queryLedgerFilesResult(
+    FILES,
+    "main.beancount",
+    "SELECT date FROM (SELECT date FROM TRUE) LIMIT 2",
+  );
+  assert(
+    rawInnerFromTrue.errors.length === 0 && rawInnerFromTrue.rows.length === 2,
+    "raw engine already evaluates inner FROM (SELECT date FROM TRUE) LIMIT 2",
+  );
+  for (const [query, expectedCount] of [
+    ["SELECT date FROM (SELECT date FROM TRUE) LIMIT 2", 2],
+    ["SELECT date FROM (SELECT date FROM FALSE)", 0],
+    ["SELECT date FROM (SELECT date FROM NULL)", 0],
+    ["SELECT date FROM (SELECT date FROM true) LIMIT 2", 2],
+    ["SELECT date FROM (SELECT date FROM false)", 0],
+    ["SELECT date FROM (SELECT date FROM null)", 0],
+    ["SELECT date FROM (SELECT date FROM TRUE LIMIT 1)", 1],
+    ["SELECT date FROM TRUE LIMIT 2", 2],
+    ["SELECT date FROM TRUE", 6],
+    ["SELECT date FROM FALSE", 0],
+    ["SELECT date FROM NULL", 0],
+    ["SELECT date FROM true LIMIT 2", 2],
+    ["SELECT date FROM false", 0],
+    ["SELECT date FROM null", 0],
+    ["SELECT date FROM TRUE;", 6],
+    ["SELECT date FROM TRUE AND year = 2026", 4],
+    ["BALANCES FROM TRUE", 2],
+    ["BALANCES FROM FALSE", 0],
+    ["BALANCES FROM NULL", 0],
+    ["JOURNAL 'Assets:Cash' FROM TRUE", 3],
+    ["JOURNAL 'Assets:Cash' FROM FALSE", 0],
+    ["SELECT row_number() OVER (ORDER BY date) FROM TRUE LIMIT 2", 2],
+    ["SELECT date FROM (SELECT * FROM postings)", 6],
+    ["SELECT * FROM (SELECT * FROM accounts)", 2],
+  ] as const) {
+    const shellRes = await foldWildcardShell.queryShell({
+      ...foldWildcardParams,
+      query,
+    });
+    assert(
+      shellRes.table?.rows.length === expectedCount,
+      `${query} returns ${expectedCount} rows via queryShell (got ${shellRes.table?.rows.length})`,
+    );
+    const textRes = await foldWildcardShell.queryShellText({
+      ...foldWildcardParams,
+      query,
+    });
+    assert(
+      textRes.rowCount === expectedCount,
+      `${query} returns ${expectedCount} rows via queryShellText (got ${textRes.rowCount})`,
+    );
+  }
+  for (const [query, expectedPattern] of [
+    ['SELECT date FROM "true"', /table '#true' does not exist/],
+    ['SELECT date FROM (SELECT date FROM "true")', /table '#true' does not exist/],
+    ["SELECT date FROM #true", /table '#true' does not exist/],
+    ["SELECT date FROM (SELECT date FROM #true)", /table '#true' does not exist/],
+    ['SELECT "date" FROM TRUE LIMIT 2', /Quoted identifiers are not supported/],
+    ["SELECT date FROM (SELECT nosuchcol FROM FALSE)", /column 'nosuchcol' not found/],
+    ["SELECT nosuchcol FROM (SELECT date FROM FALSE)", /column 'nosuchcol' not found/],
+  ] as const) {
+    await rejects(
+      () =>
+        foldWildcardShell.queryShell({
+          ...foldWildcardParams,
+          query,
+        }),
+      (err: unknown) =>
+        err instanceof BadUserInputError && expectedPattern.test(err.message),
+      `${query} refuses with ${expectedPattern}`,
+    );
+  }
+  console.log(
+    "✓ bare FROM TRUE/FALSE/NULL top-level and subquery filters match stock through LedgerShellService (w31-routine/523)",
+  );
+
   // Star alias (w23-routine/127): the raw engine accepts `SELECT * AS x` and answers
   // it mismatched — one declared column over star-width rows — while stock
   // ParseErrors, so the query path refuses it before it runs.

@@ -1,4 +1,4 @@
-import { TABLE_COLUMNS } from "./quoted-column-guard";
+import { FROM_FILTER_WORDS, TABLE_COLUMNS } from "./quoted-column-guard";
 
 /**
  * A BQL query split into words, string literals, whitespace runs and single
@@ -14,17 +14,6 @@ export type Token = {
 
 /** FROM keywords that keep the rows postings: `FROM OPEN ON …`, `CLOSE`, `CLEAR`. */
 const FROM_KEYWORDS: ReadonlySet<string> = new Set(["open", "close", "clear"]);
-
-/**
- * Filter-opening words that never name a table: `FROM NOT flag = '!'`,
- * `FROM TRUE AND …`, `FROM FALSE OR …`, `FROM NULL IS NULL`.
- */
-const FROM_FILTER_WORDS: ReadonlySet<string> = new Set([
-  "not",
-  "true",
-  "false",
-  "null",
-]);
 
 /**
  * Whether `tokens[at]` opens a parenthesized subquery: `(` followed, after any

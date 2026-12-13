@@ -66,7 +66,7 @@ const FROM_KEYWORDS: ReadonlySet<string> = new Set(["open", "close", "clear"]);
  * Filter-opening words that never name a table: `FROM NOT flag = '!'`,
  * `FROM TRUE AND …`, `FROM FALSE OR …`, `FROM NULL IS NULL`.
  */
-const FROM_FILTER_WORDS: ReadonlySet<string> = new Set([
+export const FROM_FILTER_WORDS: ReadonlySet<string> = new Set([
   "not",
   "true",
   "false",

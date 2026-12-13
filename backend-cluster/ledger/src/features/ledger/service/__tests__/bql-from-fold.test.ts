@@ -151,6 +151,63 @@ describe("foldBqlColumnFrom", () => {
     );
   });
 
+  it.each([
+    "TRUE",
+    "FALSE",
+    "NULL",
+    "true",
+    "false",
+    "null",
+    "True",
+    "False",
+    "Null",
+  ])("parenthesizes bare and with-clause FROM %s (w31-routine/523)", (lit) => {
+    expect(foldBqlColumnFrom(`SELECT date FROM ${lit}`)).toBe(
+      `SELECT date FROM (${lit})`,
+    );
+    expect(foldBqlColumnFrom(`SELECT date FROM ${lit} LIMIT 2`)).toBe(
+      `SELECT date FROM (${lit}) LIMIT 2`,
+    );
+    expect(foldBqlColumnFrom(`SELECT date FROM ${lit} WHERE year = 2026`)).toBe(
+      `SELECT date FROM (${lit}) WHERE year = 2026`,
+    );
+    expect(foldBqlColumnFrom(`SELECT date FROM ${lit} ORDER BY date`)).toBe(
+      `SELECT date FROM (${lit}) ORDER BY date`,
+    );
+    expect(
+      foldBqlColumnFrom(`SELECT date FROM (SELECT date FROM ${lit} LIMIT 1)`),
+    ).toBe(`SELECT date FROM (SELECT date FROM (${lit}) LIMIT 1)`);
+  });
+
+  it.each([
+    ["BALANCES FROM TRUE", "BALANCES FROM (TRUE)"],
+    ["BALANCES FROM FALSE", "BALANCES FROM (FALSE)"],
+    ["BALANCES FROM NULL", "BALANCES FROM (NULL)"],
+    ["JOURNAL 'Assets:Cash' FROM TRUE", "JOURNAL 'Assets:Cash' FROM (TRUE)"],
+  ])("parenthesizes %s consistently (w31-routine/523)", (query, expected) => {
+    expect(foldBqlColumnFrom(query)).toBe(expected);
+  });
+
+  it.each([
+    "SELECT date FROM (SELECT date FROM TRUE) LIMIT 2",
+    "SELECT date FROM (SELECT date FROM FALSE)",
+    "SELECT date FROM (SELECT date FROM NULL)",
+    "SELECT date FROM (TRUE) LIMIT 2",
+    "SELECT date FROM TRUE;",
+    "SELECT date FROM FALSE;",
+    "SELECT date FROM NULL;",
+    "SELECT date FROM TRUE AND year = 2026",
+    "SELECT date FROM FALSE OR year = 2026",
+    "SELECT date FROM NULL IS NULL",
+    "SELECT date FROM TRUE = TRUE",
+    'SELECT date FROM "true"',
+    'SELECT date FROM "TRUE" LIMIT 2',
+    "SELECT date FROM #true",
+    "SELECT date FROM #TRUE LIMIT 2",
+  ])("leaves literal control %s untouched (w31-routine/523)", (query) => {
+    expect(foldBqlColumnFrom(query)).toBe(query);
+  });
+
   it("is case-sensitive on the fold name, insensitive on the keyword", () => {
     expect(foldBqlColumnFrom("SELECT count(*) FROM PAYEE LIMIT 1")).toBe(
       "SELECT count(*) FROM PAYEE LIMIT 1",

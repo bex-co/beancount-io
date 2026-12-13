@@ -171,6 +171,22 @@ describe("buildResolutionProbe", () => {
       "SELECT * FROM (SELECT nosuchcol FROM (( tags)) OR TRUE ) LIMIT 1",
     ],
     [
+      "SELECT date FROM (SELECT nosuchcol FROM FALSE)",
+      "SELECT date FROM (SELECT nosuchcol FROM (( FALSE)) OR TRUE ) LIMIT 1",
+    ],
+    [
+      "SELECT date FROM (SELECT nosuchcol FROM NULL)",
+      "SELECT date FROM (SELECT nosuchcol FROM (( NULL)) OR TRUE ) LIMIT 1",
+    ],
+    [
+      "SELECT nosuchcol FROM (SELECT date FROM FALSE)",
+      "SELECT nosuchcol FROM (SELECT date FROM (( FALSE)) OR TRUE ) LIMIT 1",
+    ],
+    [
+      "SELECT nosuchcol FROM (FALSE)",
+      "SELECT nosuchcol FROM (( (FALSE))) OR TRUE LIMIT 1",
+    ],
+    [
       "SELECT * FROM (SELECT payee FROM year = 1999 WHERE FALSE) WHERE nosuchfn(payee)",
       "SELECT * FROM (SELECT payee FROM (( year = 1999 )) OR TRUE WHERE (( FALSE)) OR TRUE ) WHERE (( nosuchfn(payee))) OR TRUE LIMIT 1",
     ],

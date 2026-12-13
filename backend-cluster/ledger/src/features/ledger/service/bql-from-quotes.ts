@@ -27,6 +27,12 @@
  *   otherwise run in default postings scope (w23-routine/130)). Anything else is
  *   left for the engine — unquoting `"entries x"` into `FROM entries x`
  *   would silently re-scope to `entries`, worse than today.
+ * - Quoted boolean/null literal spellings (`FROM "true"`, `FROM "FALSE"`,
+ *   `FROM "null"`, w31-routine/523) are rewritten to `#`-sigilled table names
+ *   (`FROM #true `) instead of bare words, so later entry-filter stages
+ *   (`rescueInnerTableFrom` and `foldBqlColumnFrom`) keep them on the table
+ *   lookup path (`table '#true' does not exist`) instead of turning a quoted
+ *   table name into a boolean entry filter.
  * - Single-quoted names (`FROM 'entries'`) are left alone: those are string
  *   literals, not quoted identifiers, and re-scoping them is stock's error to
  *   define, not ours.
@@ -34,6 +40,7 @@
  *   the other normalizers), and an unterminated quote ends the scan with the
  *   query unchanged from that point — the engine still reports it.
  */
+import { FOLD_LITERALS } from "./bql-from-fold";
 import { matchFromKeyword } from "./bql-scan";
 export function unquoteBqlFromTables(query: string): string {
   if (!startsWithSelect(query)) return query;
@@ -63,7 +70,11 @@ export function unquoteBqlFromTables(query: string): string {
       i = fromEnd;
       continue;
     }
-    out[rewrite.openQuote] = " ";
+    out[rewrite.openQuote] = rewrite.sigil
+      ? rewrite.openQuote === fromEnd
+        ? " #"
+        : "#"
+      : " ";
     out[rewrite.end - 1] = " ";
     i = rewrite.end;
   }
@@ -103,7 +114,7 @@ function startsWithSelect(query: string): boolean {
 function matchQuotedFromName(
   chars: string[],
   fromEnd: number,
-): { openQuote: number; end: number } | undefined {
+): { openQuote: number; end: number; sigil: boolean } | undefined {
   let j = fromEnd;
   while (j < chars.length && /\s/.test(chars[j] as string)) j += 1;
   if (chars[j] !== '"') return undefined;
@@ -116,5 +127,9 @@ function matchQuotedFromName(
   if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) return undefined;
   const after = j + 1 < chars.length ? (chars[j + 1] as string) : "";
   if (after !== "" && !/[\s;,)]/.test(after)) return undefined;
-  return { openQuote, end: j + 1 };
+  return {
+    openQuote,
+    end: j + 1,
+    sigil: FOLD_LITERALS.has(name.toLowerCase()),
+  };
 }

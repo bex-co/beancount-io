@@ -1,4 +1,4 @@
-import { FOLD_COLUMNS } from "./bql-from-fold";
+import { FOLD_COLUMNS, FOLD_LITERALS } from "./bql-from-fold";
 import { matchFromKeyword } from "./bql-scan";
 
 /**
@@ -19,11 +19,14 @@ import { matchFromKeyword } from "./bql-scan";
  * Deliberately narrow, because the rescue must not disturb the names the
  * `)` path already resolves correctly:
  *
- * - Fold columns pass through: the engine's `)`-fold is the native fold
- *   the whole w23-routine/116 wrap relies on.
- * - Stock's `#` table spelling (`FROM #postings)`) is rescued like the
- *   bare name (w31-routine/329): raw, the engine refuses it with a syntax error at
- *   the subquery's `(`. A `#` name is never a fold column.
+ * - Fold columns and case-insensitive boolean/null literals (`TRUE`, `FALSE`,
+ *   `NULL`, w31-routine/523) pass through: the engine's `)`-fold evaluates
+ *   them natively as postings entry filters, whereas appending `WHERE true`
+ *   forces a table lookup and fails with `table 'TRUE' does not exist`.
+ * - Stock's `#` table spelling (`FROM #postings)`, `FROM #true)`) is rescued
+ *   like the bare name (w31-routine/329): raw, the engine refuses it with a
+ *   syntax error at the subquery's `(`. A `#` name is never a fold column or
+ *   entry-filter literal.
  * - The dual `accounts` is rescued like any table: the owner chose
  *   table-first everywhere (w23-routine/124, 2026-10-30), so inner `FROM accounts)`
  *   agrees with the outer forms and with `bea`. This deliberately differs from
@@ -82,10 +85,12 @@ export function rescueInnerTableFrom(query: string): string {
  * If a rescuable bare table name follows the `FROM` ending at `fromEnd`,
  * the index just past the name; else undefined. Rescuable means a bare
  * identifier, optionally sigilled with stock's table `#` (`#postings`),
- * closed directly by `)` and not a fold column (the native `)`-fold is
- * correct). A `#` name is always a table, so it is rescued even when the
- * rest spells a fold column: the engine then reports the unknown table
- * instead of a syntax error at the subquery's `(` (w31-routine/329).
+ * closed directly by `)` and neither a fold column nor a case-insensitive
+ * boolean/null entry-filter literal (`true`/`false`/`null`, w31-routine/523),
+ * which the native `)`-fold already evaluates correctly. A `#` name is always
+ * a table, so it is rescued even when the rest spells a fold column or
+ * literal: the engine then reports the unknown table instead of a syntax
+ * error at the subquery's `(` (w31-routine/329).
  */
 function matchInnerBareTable(
   chars: string[],
@@ -100,7 +105,12 @@ function matchInnerBareTable(
   if (j === nameStart) return undefined;
   if (/[0-9]/.test(chars[nameStart] as string)) return undefined;
   const name = chars.slice(nameStart, j).join("");
-  if (!sigilled && FOLD_COLUMNS.has(name)) return undefined;
+  if (
+    !sigilled &&
+    (FOLD_COLUMNS.has(name) || FOLD_LITERALS.has(name.toLowerCase()))
+  ) {
+    return undefined;
+  }
   const nameEnd = j;
   while (j < chars.length && /\s/.test(chars[j] as string)) j += 1;
   if (chars[j] !== ")") return undefined;

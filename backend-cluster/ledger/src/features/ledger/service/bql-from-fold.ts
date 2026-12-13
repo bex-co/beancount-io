@@ -73,13 +73,33 @@ export const FOLD_COLUMNS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * Routes every bare-EOF and with-clause `FROM <column>` through the fold.
+ * Case-insensitive BQL boolean/null literals valid as bare `FROM` entry
+ * filters (`FROM TRUE`, `FROM FALSE`, `FROM NULL`, w31-routine/523).
  *
- * For a {@link FOLD_COLUMNS} name the engine folds bare `;`-terminated,
- * `)`-terminated, and parenthesized (`FROM (<column>)`) forms as postings
- * entry filters, while bare-EOF (`FROM payee`) and with-clause (`FROM payee
- * LIMIT 1`, `FROM payee WHERE …`, `FROM payee ORDER BY …`) forms misparse
- * `<column>` as a table name and table-error.
+ * Raw `@rustledger/wasm` 0.24.0 evaluates bare `)`- and `;`-terminated
+ * `FROM TRUE`/`FALSE`/`NULL` as entry filters, while bare-EOF and with-clause
+ * forms (`FROM TRUE LIMIT 2`, `FROM FALSE`, `FROM NULL`) misparse the literal
+ * as a missing table name (`table 'TRUE' does not exist`). Wrapping them as
+ * `FROM (TRUE)` / `FROM (FALSE)` / `FROM (NULL)` enters the entry-filter
+ * expression grammar and matches stock beanquery 0.2.0.
+ */
+export const FOLD_LITERALS: ReadonlySet<string> = new Set([
+  "true",
+  "false",
+  "null",
+]);
+
+/**
+ * Routes every bare-EOF and with-clause `FROM <column>` or `FROM <literal>`
+ * through the entry-filter expression grammar.
+ *
+ * For a {@link FOLD_COLUMNS} name or a case-insensitive {@link FOLD_LITERALS}
+ * keyword (`TRUE`, `FALSE`, `NULL`, w31-routine/523), the engine folds bare
+ * `;`-terminated, `)`-terminated, and parenthesized (`FROM (<name>)`) forms as
+ * postings entry filters, while bare-EOF (`FROM payee`, `FROM FALSE`) and
+ * with-clause (`FROM payee LIMIT 1`, `FROM TRUE LIMIT 2`, `FROM payee WHERE …`,
+ * `FROM payee ORDER BY …`) forms misparse `<name>` as a table name and
+ * table-error.
  *
  * Wrapping the name in parentheses — `FROM (<column>)` — forces the engine's
  * parser into the entry-filter expression grammar in the default postings
@@ -147,11 +167,13 @@ export function foldBqlColumnFrom(query: string): string {
 type FoldSpan = { nameStart: number; nameEnd: number };
 
 /**
- * If a fold-column name follows the `FROM` ending at `fromEnd` and needs
- * parenthesizing into an entry-filter expression, returns its `[nameStart,
- * nameEnd)` span; returns `undefined` when the name already folds (`;`- or
- * `)`-terminated), is quoted or parenthesized, starts an expression filter
- * (`FROM year = 2026`), is not a fold column, or is absent.
+ * If a fold-column name or case-insensitive boolean/null literal follows the
+ * `FROM` ending at `fromEnd` and needs parenthesizing into an entry-filter
+ * expression, returns its `[nameStart, nameEnd)` span; returns `undefined`
+ * when the name already folds (`;`- or `)`-terminated), is quoted, sigilled,
+ * or parenthesized, starts an expression filter (`FROM year = 2026`,
+ * `FROM TRUE AND year = 2026`), is neither a fold column nor a fold literal,
+ * or is absent.
  */
 function matchFoldFrom(chars: string[], fromEnd: number): FoldSpan | undefined {
   let j = fromEnd;
@@ -161,7 +183,9 @@ function matchFoldFrom(chars: string[], fromEnd: number): FoldSpan | undefined {
   if (j === nameStart) return undefined;
   if (/[0-9]/.test(chars[nameStart] as string)) return undefined;
   const name = chars.slice(nameStart, j).join("");
-  if (!FOLD_COLUMNS.has(name)) return undefined;
+  if (!FOLD_COLUMNS.has(name) && !FOLD_LITERALS.has(name.toLowerCase())) {
+    return undefined;
+  }
   const nameEnd = j;
   while (j < chars.length && /\s/.test(chars[j] as string)) j += 1;
   if (j >= chars.length) return { nameStart, nameEnd };

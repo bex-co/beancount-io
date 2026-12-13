@@ -111,6 +111,25 @@ describe("unquoteBqlFromTables", () => {
   );
 
   it.each([
+    ['SELECT date FROM "true"', "SELECT date FROM #true "],
+    ['SELECT date FROM "TRUE"', "SELECT date FROM #TRUE "],
+    ['SELECT date FROM "false"', "SELECT date FROM #false "],
+    ['SELECT date FROM "FALSE" LIMIT 2', "SELECT date FROM #FALSE  LIMIT 2"],
+    ['SELECT date FROM "null"', "SELECT date FROM #null "],
+    ['SELECT date FROM "NULL";', "SELECT date FROM #NULL ;"],
+    [
+      'SELECT date FROM (SELECT date FROM "true")',
+      "SELECT date FROM (SELECT date FROM #true )",
+    ],
+    ['SELECT date FROM"true"', "SELECT date FROM #true "],
+  ])(
+    "rewrites quoted boolean/null FROM table names to #-sigilled tables (w31-routine/523): %s",
+    (query, expected) => {
+      expect(unquoteBqlFromTables(query)).toBe(expected);
+    },
+  );
+
+  it.each([
     'BALANCES FROM "NETFLIX" = payee',
     "JOURNAL 'Assets:Bank:Checking' FROM \"NETFLIX\" = payee",
     'BALANCES FROM "Groceries" = narration',

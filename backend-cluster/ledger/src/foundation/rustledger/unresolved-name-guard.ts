@@ -1,5 +1,5 @@
 import type { QueryResult } from "@rustledger/wasm";
-import { TABLE_COLUMNS } from "./quoted-column-guard";
+import { FROM_FILTER_WORDS, TABLE_COLUMNS } from "./quoted-column-guard";
 
 /**
  * Unknown names masked by empty input (w23-routine/135, w31-routine/521).
@@ -344,7 +344,9 @@ function classifyFrom(
   const lower = word.toLowerCase();
   const afterWord = skipSpaceAndComments(query, at + word.length, clauseEnd);
 
-  if (lower === "not") return { kind: "widen", exprStart: fromEnd };
+  if (FROM_FILTER_WORDS.has(lower)) {
+    return { kind: "widen", exprStart: fromEnd };
+  }
   if (afterWord < clauseEnd && query[afterWord] === "(") {
     return { kind: "widen", exprStart: fromEnd };
   }

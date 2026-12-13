@@ -45,12 +45,15 @@ describe("rescueInnerTableFrom", () => {
   });
 
   // A `#` name is always a table: the engine reports the unknown table
-  // rather than folding it as a column.
-  it("rescues a # name that spells a fold column", () => {
-    expect(
-      rescueInnerTableFrom("SELECT count(*) FROM (SELECT * FROM #payee)"),
-    ).toBe("SELECT count(*) FROM (SELECT * FROM #payee WHERE true)");
-  });
+  // rather than folding it as a column or boolean/null entry-filter literal.
+  it.each(["#payee", "#true", "#TRUE", "#false", "#FALSE", "#null", "#NULL"])(
+    "rescues a # name %s that spells a fold column or literal",
+    (name) => {
+      expect(
+        rescueInnerTableFrom(`SELECT count(*) FROM (SELECT * FROM ${name})`),
+      ).toBe(`SELECT count(*) FROM (SELECT * FROM ${name} WHERE true)`);
+    },
+  );
 
   it.each([
     // Stock refuses a detached sigil too.
@@ -100,8 +103,23 @@ describe("rescueInnerTableFrom", () => {
     "payee",
     "narration",
     "type",
+    // Boolean and null entry-filter literals are case-insensitive (w31-routine/523).
+    "TRUE",
+    "FALSE",
+    "NULL",
+    "true",
+    "false",
+    "null",
+    "True",
+    "False",
+    "Null",
   ])("leaves inner bare %s alone", (name) => {
-    const query = `SELECT count(*) FROM (SELECT * FROM ${name})`;
+    const query = `SELECT date FROM (SELECT date FROM ${name})`;
+    expect(rescueInnerTableFrom(query)).toBe(query);
+  });
+
+  it("leaves inner bare TRUE alone with outer clauses and inner trailing spaces (w31-routine/523)", () => {
+    const query = "SELECT date FROM (SELECT date FROM TRUE  ) LIMIT 2";
     expect(rescueInnerTableFrom(query)).toBe(query);
   });
 

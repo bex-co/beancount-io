@@ -163,6 +163,62 @@ describe("LedgerShellService column-fold normalization", () => {
     expect(idColumnError(normalizeBqlQueryForEngine(query))).toBeUndefined();
   });
 
+  it.each([
+    ["SELECT date FROM TRUE LIMIT 2", "SELECT date FROM (TRUE) LIMIT 2"],
+    ["SELECT date FROM FALSE", "SELECT date FROM (FALSE)"],
+    ["SELECT date FROM NULL", "SELECT date FROM (NULL)"],
+    ["SELECT date FROM true LIMIT 2", "SELECT date FROM (true) LIMIT 2"],
+    ["SELECT date FROM false", "SELECT date FROM (false)"],
+    ["SELECT date FROM null", "SELECT date FROM (null)"],
+    ["SELECT date FROM TRUE;", "SELECT date FROM (TRUE) "],
+    [
+      "SELECT date FROM (SELECT date FROM TRUE) LIMIT 2",
+      "SELECT date FROM (SELECT date FROM TRUE) LIMIT 2",
+    ],
+    [
+      "SELECT date FROM (SELECT date FROM FALSE)",
+      "SELECT date FROM (SELECT date FROM FALSE)",
+    ],
+    [
+      "SELECT date FROM (SELECT date FROM NULL)",
+      "SELECT date FROM (SELECT date FROM NULL)",
+    ],
+    [
+      "SELECT date FROM (SELECT date FROM true) LIMIT 2",
+      "SELECT date FROM (SELECT date FROM true) LIMIT 2",
+    ],
+    [
+      "SELECT date FROM TRUE AND year = 2026",
+      "SELECT date FROM TRUE AND year = 2026",
+    ],
+    ['SELECT date FROM "true"', "SELECT date FROM #true "],
+    [
+      'SELECT date FROM (SELECT date FROM "true")',
+      "SELECT date FROM (SELECT date FROM #true WHERE true )",
+    ],
+    ["SELECT date FROM #true", "SELECT date FROM #true"],
+    [
+      "SELECT date FROM (SELECT date FROM #true)",
+      "SELECT date FROM (SELECT date FROM #true WHERE true)",
+    ],
+  ])(
+    "normalizes bare, inner, quoted, and sigilled literal FROM %s (w31-routine/523)",
+    async (query, expected) => {
+      expect(normalizeBqlQueryForEngine(query)).toBe(expected);
+      await makeService().queryShell({
+        ledgerId: "open_ledger/example",
+        userId: undefined,
+        query,
+      });
+      expect(queryLedgerFilesResult).toHaveBeenLastCalledWith(
+        expect.anything(),
+        "main.beancount",
+        expected,
+        { repoPaths: undefined },
+      );
+    },
+  );
+
   it("still refuses explicit id and aliased star over fold columns (w31-routine/516)", () => {
     expect(
       idColumnError(
