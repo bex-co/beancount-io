@@ -2,7 +2,7 @@ import type { QueryResult } from "@rustledger/wasm";
 
 /**
  * Double-quoted identifiers outside FROM table names (w23-routine/157,
- * w31-routine/509, w31-routine/515, w31-routine/518).
+ * w31-routine/509, w31-routine/515, w31-routine/518, w31-routine/536).
  *
  * Stock beanquery resolves `"name"` to the column when the query's table
  * has one (case-sensitively — `"Payee"` is a literal, like bare-unknown
@@ -75,6 +75,19 @@ export const FROM_FILTER_WORDS: ReadonlySet<string> = new Set([
 
 const IDENT = /[A-Za-z_][\w$]*/y;
 
+/** Top-level single-word clauses that only follow `FROM` (`WHERE` is tracked explicitly). */
+const POST_FROM_SINGLE_WORDS: ReadonlySet<string> = new Set([
+  "having",
+  "limit",
+]);
+
+/** Top-level `<word> BY` clauses that only follow `FROM`. */
+const POST_FROM_BY_WORDS: ReadonlySet<string> = new Set([
+  "group",
+  "order",
+  "pivot",
+]);
+
 /**
  * Operator or expression keyword starting a `FROM` entry filter after an
  * operand (`FROM year = 2026`, `FROM payee ~ 'Emp'`, `FROM flag IN ('*')`,
@@ -112,8 +125,8 @@ export const TABLE_COLUMNS: ReadonlyMap<string, ReadonlySet<string>> = new Map(
   }).map(([table, columns]) => [table, new Set(columns)] as const),
 );
 
-/** A double-quoted span and its position. */
-type QuotedSpan = { name: string; start: number; end: number };
+/** A double-quoted span, its position, and whether it immediately follows `AS`. */
+type QuotedSpan = { name: string; start: number; end: number; afterAs: boolean };
 
 /** Effective table scope resolved from the top-level FROM clause, if any. */
 type FromClassification =
@@ -163,7 +176,7 @@ export function quotedColumnError(query: string): QueryResult | undefined {
     ) {
       continue;
     }
-    if (statement === "select" && endsWithAs(query, span.start)) continue;
+    if (statement === "select" && span.afterAs) continue;
     if (known.has(span.name)) {
       return {
         columns: [],
@@ -202,24 +215,14 @@ function leadingStatement(query: string): StatementKind | undefined {
 }
 
 /**
- * Whether `/\bas\s*$/i` matches `query.slice(0, end)`, read back from
- * `end`: the expression tries every offset of the text before it, once for
- * each quoted span (w31-routine/379).
- */
-function endsWithAs(query: string, end: number): boolean {
-  let at = end;
-  while (at > 0 && /\s/.test(query[at - 1] as string)) at -= 1;
-  return (
-    at >= 2 &&
-    /^as$/i.test(query.slice(at - 2, at)) &&
-    (at === 2 || !/\w/.test(query[at - 3] as string))
-  );
-}
-
-/**
- * One scan collecting double-quoted spans plus the offsets of the first
- * top-level `FROM` and `WHERE` keywords. Parens inside literals and block
- * comments do not count toward depth.
+ * One linear scan collecting double-quoted spans (tagging `AS "…"` aliases,
+ * including across block comments) plus the offsets of the first top-level
+ * `FROM` and `WHERE` keywords. Parens inside literals and block comments do
+ * not count toward depth. `from`/`where` tokens preceded by `AS`, `.`, or `#`
+ * (e.g. `AS from`, `AS where`, `entry.from`, `#from`) and `from` tokens after
+ * a post-`FROM` clause (`WHERE`, `GROUP BY`, `HAVING`, `ORDER BY`, `PIVOT BY`,
+ * `LIMIT`) are aliases or references, never the top-level clause keyword
+ * (w31-routine/536).
  */
 function scanQuery(query: string): {
   spans: QuotedSpan[];
@@ -227,59 +230,99 @@ function scanQuery(query: string): {
   whereStart: number | undefined;
 } {
   const spans: QuotedSpan[] = [];
-  let quote: string | undefined;
   let depth = 0;
   let fromStart: number | undefined;
   let whereStart: number | undefined;
+  let pastFrom = false;
+  let afterAs = false;
+  let afterDotOrHash = false;
   let i = 0;
   while (i < query.length) {
     const ch = query[i] as string;
-    if (quote !== undefined) {
-      if (ch === quote) quote = undefined;
+    if (/\s/.test(ch)) {
       i += 1;
       continue;
     }
     if (ch === "/" && query[i + 1] === "*") {
       const close = query.indexOf("*/", i + 2);
-      i = close === -1 ? query.length : close + 2;
+      if (close === -1) break;
+      i = close + 2;
       continue;
     }
     if (ch === "'" || ch === '"') {
+      const close = query.indexOf(ch, i + 1);
+      if (close === -1) break;
       if (ch === '"') {
-        const close = query.indexOf('"', i + 1);
-        if (close === -1) break;
         spans.push({
           name: query.slice(i + 1, close),
           start: i,
           end: close + 1,
+          afterAs,
         });
-        i = close + 1;
-        continue;
       }
-      quote = ch;
+      afterAs = false;
+      afterDotOrHash = false;
+      i = close + 1;
+      continue;
+    }
+    if (ch === "(") {
+      depth += 1;
+      afterAs = false;
+      afterDotOrHash = false;
       i += 1;
       continue;
     }
-    if (ch === "(") depth += 1;
-    else if (ch === ")") depth = Math.max(0, depth - 1);
-    else if (depth === 0) {
-      if (
-        fromStart === undefined &&
-        (ch === "f" || ch === "F") &&
-        isWordAt(query, i, "from")
-      ) {
-        fromStart = i;
-      } else if (
-        whereStart === undefined &&
-        (ch === "w" || ch === "W") &&
-        isWordAt(query, i, "where")
-      ) {
-        whereStart = i;
-      }
+    if (ch === ")") {
+      depth = Math.max(0, depth - 1);
+      afterAs = false;
+      afterDotOrHash = false;
+      i += 1;
+      continue;
     }
+    if ((ch >= "A" && ch <= "Z") || (ch >= "a" && ch <= "z") || ch === "_") {
+      const ident = matchIdentAt(query, i) as string;
+      const word = ident.toLowerCase();
+      const qualifiedOrAliased: boolean = afterAs || afterDotOrHash;
+      if (depth === 0 && !qualifiedOrAliased) {
+        if (fromStart === undefined && !pastFrom && word === "from") {
+          fromStart = i;
+        } else if (whereStart === undefined && word === "where") {
+          whereStart = i;
+          pastFrom = true;
+        } else if (
+          fromStart === undefined &&
+          !pastFrom &&
+          (POST_FROM_SINGLE_WORDS.has(word) ||
+            (POST_FROM_BY_WORDS.has(word) &&
+              isFollowedByWord(query, i + ident.length, "by")))
+        ) {
+          pastFrom = true;
+        }
+      }
+      afterAs = !qualifiedOrAliased && word === "as";
+      afterDotOrHash = false;
+      i += ident.length;
+      continue;
+    }
+    if ((ch >= "0" && ch <= "9") || ch === "$") {
+      i += 1;
+      while (i < query.length && /[A-Za-z0-9_$.]/.test(query[i] as string)) {
+        i += 1;
+      }
+      afterAs = false;
+      afterDotOrHash = false;
+      continue;
+    }
+    afterAs = false;
+    afterDotOrHash = ch === "." || ch === "#";
     i += 1;
   }
   return { spans, fromStart, whereStart };
+}
+
+function isFollowedByWord(query: string, i: number, word: string): boolean {
+  const next = skipSpaceAndComments(query, i);
+  return matchIdentAt(query, next)?.toLowerCase() === word;
 }
 
 /**

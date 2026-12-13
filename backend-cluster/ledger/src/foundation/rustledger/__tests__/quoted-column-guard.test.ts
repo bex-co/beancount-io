@@ -1,11 +1,12 @@
 import { quotedColumnError } from "../quoted-column-guard";
 
 /**
- * w23-routine/157, w31-routine/509, w31-routine/515, w31-routine/518: the
- * engine literals `"…"` where stock resolves columns, for bare, quoted, and
- * `#`-sigilled FROM tables, postings FROM scope windows and entry filters
- * (including quoted columns inside FROM filter expressions), and BALANCES /
- * JOURNAL statements.
+ * w23-routine/157, w31-routine/509, w31-routine/515, w31-routine/518,
+ * w31-routine/536: the engine literals `"…"` where stock resolves columns, for
+ * bare, quoted, and `#`-sigilled FROM tables, postings FROM scope windows and
+ * entry filters (including quoted columns inside FROM filter expressions),
+ * queries with `AS from`/`AS where` aliases or member-qualified `from`/`where`,
+ * and BALANCES / JOURNAL statements.
  */
 describe("quotedColumnError", () => {
   it.each([
@@ -122,6 +123,37 @@ describe("quotedColumnError", () => {
     ],
     ['SELECT "open" FROM "accounts" LIMIT 1', "open"],
     ['SELECT "date" FROM "entries" LIMIT 1', "date"],
+    // AS "from" / AS from / AS where aliases, member-qualified from/where, and
+    // post-FROM alias references must not hijack top-level FROM / WHERE (w31-routine/536).
+    ['SELECT payee AS from, "account" FROM postings', "account"],
+    ['SELECT payee AS "from", "account" FROM postings', "account"],
+    ['SELECT payee AS /* comment */ from, "account" FROM postings', "account"],
+    [
+      'SELECT payee AS /* comment */ "account", "payee" FROM postings',
+      "payee",
+    ],
+    ['SELECT date AS from, "payee" FROM entries', "payee"],
+    ['SELECT date AS "from", "payee" FROM entries', "payee"],
+    ['SELECT payee AS where, "account" FROM postings', "account"],
+    ['SELECT payee AS "where", "account" FROM postings', "account"],
+    ['SELECT date AS where, "payee" FROM entries', "payee"],
+    ['SELECT payee AS from, "account" FROM postings LIMIT 2', "account"],
+    [
+      "SELECT payee AS from WHERE \"account\" = 'Assets:Bank:Checking'",
+      "account",
+    ],
+    ['SELECT payee AS from, "account" ORDER BY from', "account"],
+    ['SELECT payee AS from, "account" GROUP BY from', "account"],
+    [
+      "SELECT payee AS from, \"account\" WHERE account = 'Assets:Bank:Checking' ORDER BY from",
+      "account",
+    ],
+    ['SELECT entry.from, "account" FROM postings', "account"],
+    ['SELECT entry.where, "account" FROM postings', "account"],
+    ['SELECT #from, "account" FROM postings', "account"],
+    ['SELECT "payee", date AS as FROM entries', "payee"],
+    ['SELECT payee AS from, "account" FROM "postings"', "account"],
+    ['SELECT payee AS from, "account" FROM year = 2026', "account"],
   ])(
     "refuses postings FROM filter/window or narrowed-table query %p naming %s",
     (query, column) => {
@@ -212,6 +244,19 @@ describe("quotedColumnError", () => {
     'SELECT account AS "account" FROM #postings LIMIT 1',
     'SELECT account AS "account" FROM year = 2026',
     'SELECT account AS "account" FROM OPEN ON 2026-01-01',
+    'SELECT payee AS /* comment */ "account" FROM postings',
+    // AS "from" / AS from / AS where valid controls and non-column tables (w31-routine/536).
+    'SELECT payee AS "from", account FROM postings',
+    'SELECT payee AS from, account FROM postings',
+    'SELECT payee AS "from" FROM postings',
+    'SELECT payee AS from FROM postings',
+    'SELECT payee AS where, account FROM postings',
+    'SELECT date AS "from", "account" FROM entries',
+    'SELECT date AS from, "account" FROM entries',
+    'SELECT date AS where, "account" FROM entries',
+    'SELECT "account", date AS as FROM entries',
+    'SELECT entry.from, "account" FROM entries',
+    'SELECT payee AS from, "account" FROM (SELECT account FROM postings)',
     // Quoted FROM table-name token itself is skipped (115/130's rewrite).
     'SELECT count(*) FROM "postings" LIMIT 1',
     'SELECT account FROM "postings"',

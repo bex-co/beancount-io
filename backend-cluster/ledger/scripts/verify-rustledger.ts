@@ -10890,6 +10890,14 @@ async function main(): Promise<void> {
     ['JOURNAL \'Assets:Checking\' FROM "payee" = \'Employer\'', "payee"],
     ['JOURNAL "Assets:Checking" FROM "flag" = \'*\'', "flag"],
     ['JOURNAL "date" FROM "flag" = \'*\'', "flag"],
+    // w31-routine/536: AS "from" / AS from / AS where aliases, member-qualified
+    // from, and post-FROM alias references must not disable quotedColumnError.
+    ['SELECT payee AS "from", "account" FROM postings LIMIT 2', "account"],
+    ['SELECT payee AS from, "account" FROM postings LIMIT 2', "account"],
+    ['SELECT date AS "from", "payee" FROM entries LIMIT 2', "payee"],
+    ['SELECT payee AS "where", "account" FROM postings LIMIT 2', "account"],
+    ['SELECT payee AS "from", "account" ORDER BY from LIMIT 2', "account"],
+    ['SELECT entry.from, "account" FROM postings LIMIT 2', "account"],
   ]) {
     const guardedQuoted = await queryLedgerFilesResult(
       FILES,
@@ -10968,6 +10976,35 @@ async function main(): Promise<void> {
       typeof filterQuotedAlias.table.rows[0]?.[0] === "string" &&
       filterQuotedAlias.table.rows[0][0].includes(":"),
     'AS "account" alias over FROM year = 2024 keeps resolving the column',
+  );
+  // w31-routine/536: bare columns alongside AS "from" / AS from aliases keep
+  // succeeding through LedgerShellService.queryShell, and non-entries quoted
+  // literals over FROM entries remain unrefused.
+  for (const fromAliasControl of [
+    'SELECT payee AS "from", account FROM postings LIMIT 2',
+    "SELECT payee AS from, account FROM postings LIMIT 2",
+  ]) {
+    const res = await quotedShell.queryShell({
+      ledgerId: "synthetic/quoted-sigil",
+      userId: undefined,
+      query: fromAliasControl,
+    });
+    assert(
+      res.table?.rows.length === 2 &&
+        typeof res.table.rows[0]?.[1] === "string" &&
+        res.table.rows[0][1].includes(":"),
+      `AS "from" alias with bare column stays accepted: ${fromAliasControl}`,
+    );
+  }
+  const entriesFromAliasLiteral = await quotedShell.queryShell({
+    ledgerId: "synthetic/quoted-sigil",
+    userId: undefined,
+    query: 'SELECT date AS "from", "account" FROM entries LIMIT 2',
+  });
+  assert(
+    entriesFromAliasLiteral.table?.rows.length === 2 &&
+      entriesFromAliasLiteral.table.rows[0]?.[1] === "account",
+    'SELECT date AS "from", "account" FROM entries keeps literal "account" (not an entries column)',
   );
   for (const quotedTableQuery of [
     'SELECT account FROM "postings" LIMIT 1',
