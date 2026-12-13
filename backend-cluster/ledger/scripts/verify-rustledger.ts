@@ -7421,6 +7421,195 @@ async function verifySelectScopeKeywordAliases(): Promise<void> {
   );
 }
 
+/**
+ * w31-routine/545: `bql-select-aliases.ts` (`sourceSelectHeaders` and
+ * `extractSelectAliasInfo`) must not cut the SELECT list at bare
+ * `AS <clause-keyword>` aliases or mistake `AS pivot` for `PIVOT BY`. Pins
+ * live `LedgerShellService.queryShell` and `queryShellText` headers, empty-row
+ * `dtype` attribution, metadata key ordering, and genuine `PIVOT BY` controls.
+ */
+async function verifySelectAliasKeywordHeaders(): Promise<void> {
+  const source = [
+    "2026-01-01 open Assets:Bank:Checking USD",
+    "2026-01-01 open Expenses:Food USD",
+    '2026-01-02 * "Cafe" "coffee"',
+    "  Expenses:Food          10.00 USD",
+    '    zeta: "last"',
+    '    alpha: "first"',
+    "  Assets:Bank:Checking  -10.00 USD",
+    '2026-02-02 * "Market" "groceries"',
+    "  Expenses:Food          25.00 USD",
+    "  Assets:Bank:Checking  -25.00 USD",
+    "",
+  ].join("\n");
+
+  const shell = new LedgerShellService(
+    singleFileRepoFactory(source) as never,
+    {} as never,
+  );
+  const base = {
+    ledgerId: "synthetic/select-alias-keyword-headers",
+    userId: undefined,
+  };
+
+  for (const kw of [
+    "from",
+    "where",
+    "group",
+    "order",
+    "limit",
+    "having",
+    "pivot",
+    "select",
+    "as",
+  ]) {
+    const single = await shell.queryShell({
+      ...base,
+      query: `SELECT account AS ${kw} LIMIT 1`,
+    });
+    deepStrictEqual(
+      single.table?.types,
+      [{ name: kw, dtype: "str" }],
+      `SELECT account AS ${kw} LIMIT 1 keeps column name "${kw}" (w31-routine/545)`,
+    );
+    const singleText = await shell.queryShellText({
+      ...base,
+      query: `SELECT account AS ${kw} LIMIT 1`,
+    });
+    assert(
+      singleText.text.split("\n")[0]?.trim() === kw,
+      `queryShellText header for AS ${kw} is "${kw}" (got ${JSON.stringify(singleText.text.split("\n")[0])})`,
+    );
+  }
+
+  const withOpenFrom = await shell.queryShell({
+    ...base,
+    query: "SELECT account AS where FROM open ON 2026-01-01 LIMIT 1",
+  });
+  deepStrictEqual(
+    withOpenFrom.table?.types,
+    [{ name: "where", dtype: "str" }],
+    "AS where before FROM open ON keeps column name 'where' (w31-routine/545)",
+  );
+
+  for (const kw of ["from", "where", "pivot"] as const) {
+    const empty = await shell.queryShell({
+      ...base,
+      query: `SELECT date AS ${kw}, payee AS number, 1+1 WHERE FALSE`,
+    });
+    deepStrictEqual(
+      empty.table?.types,
+      [
+        { name: kw, dtype: "unknown" },
+        { name: "number", dtype: "unknown" },
+        { name: "1+1", dtype: "Decimal" },
+      ],
+      `SELECT date AS ${kw}, payee AS number, 1+1 WHERE FALSE preserves dtype and verbatim '1+1' (w31-routine/545)`,
+    );
+    const emptyText = await shell.queryShellText({
+      ...base,
+      query: `SELECT date AS ${kw}, payee AS number, 1+1 WHERE FALSE`,
+    });
+    deepStrictEqual(
+      emptyText.rowCount,
+      0,
+      `queryShellText rowCount for WHERE FALSE past AS ${kw} is 0`,
+    );
+    const nonEmptyText = await shell.queryShellText({
+      ...base,
+      query: `SELECT date AS ${kw}, payee AS number, 1+1 LIMIT 1`,
+    });
+    const headerLine = nonEmptyText.text.split("\n")[0] ?? "";
+    assert(
+      headerLine.includes(kw) &&
+        headerLine.includes("number") &&
+        headerLine.includes("1+1") &&
+        !headerLine.includes("1 + 1"),
+      `queryShellText preserves verbatim '1+1' past AS ${kw} (got ${JSON.stringify(headerLine)})`,
+    );
+  }
+
+  const pivotAlias = await shell.queryShell({
+    ...base,
+    query: "SELECT 1+1, date AS pivot LIMIT 1",
+  });
+  deepStrictEqual(
+    pivotAlias.table?.types,
+    [
+      { name: "1+1", dtype: "Decimal" },
+      { name: "pivot", dtype: "date" },
+    ],
+    "SELECT 1+1, date AS pivot LIMIT 1 preserves verbatim '1+1' header (w31-routine/545)",
+  );
+  const pivotAliasText = await shell.queryShellText({
+    ...base,
+    query: "SELECT 1+1, date AS pivot LIMIT 1",
+  });
+  const pivotHeaderLine = pivotAliasText.text.split("\n")[0] ?? "";
+  assert(
+    pivotHeaderLine.includes("1+1") &&
+      !pivotHeaderLine.includes("1 + 1") &&
+      pivotHeaderLine.includes("pivot"),
+    `queryShellText preserves verbatim '1+1' with AS pivot (got ${JSON.stringify(pivotHeaderLine)})`,
+  );
+  const pivotAliasGrouped = await shell.queryShell({
+    ...base,
+    query: "SELECT 1+1, date AS pivot GROUP BY 1, pivot ORDER BY pivot LIMIT 1",
+  });
+  deepStrictEqual(
+    pivotAliasGrouped.table?.types,
+    [
+      { name: "1+1", dtype: "Decimal" },
+      { name: "pivot", dtype: "date" },
+    ],
+    "AS pivot referenced in GROUP BY / ORDER BY preserves verbatim '1+1' header (w31-routine/545)",
+  );
+
+  const metaPastFrom = await shell.queryShell({
+    ...base,
+    query:
+      "SELECT date AS from, meta AS m WHERE account = 'Expenses:Food' LIMIT 1",
+  });
+  deepStrictEqual(
+    metaPastFrom.table?.types,
+    [
+      { name: "from", dtype: "date" },
+      { name: "m", dtype: "object" },
+    ],
+    "meta AS m past AS from keeps object dtype (w31-routine/545)",
+  );
+  deepStrictEqual(
+    metaPastFrom.table?.rows,
+    [["2026-01-02", 'zeta: "last", alpha: "first"']],
+    "meta AS m past AS from keeps written metadata key order (w31-routine/545)",
+  );
+
+  const realPivot = await shell.queryShell({
+    ...base,
+    query:
+      "SELECT account, month(date), sum(number) GROUP BY 1, 2 PIVOT BY 1, 2",
+  });
+  deepStrictEqual(
+    realPivot.table?.types.map((t) => t.name),
+    ["account/month(date)", "1", "2"],
+    "real PIVOT BY still abstains from sourceSelectHeaders (w31-routine/545)",
+  );
+  const aliasWithRealPivot = await shell.queryShell({
+    ...base,
+    query:
+      "SELECT account AS pivot, month(date), sum(number) GROUP BY pivot, 2 PIVOT BY 1, 2",
+  });
+  deepStrictEqual(
+    aliasWithRealPivot.table?.types.map((t) => t.name),
+    ["pivot/month(date)", "1", "2"],
+    "AS pivot combined with real PIVOT BY still abstains from sourceSelectHeaders (w31-routine/545)",
+  );
+
+  console.log(
+    "✓ bql-select-aliases preserves headers, dtypes, and meta ordering across bare keyword aliases (w31-routine/545)",
+  );
+}
+
 async function main(): Promise<void> {
   await verifyValidationHints();
   const version = await getRustledgerVersion();
@@ -17481,6 +17670,7 @@ poptag #qa-pushed
   await verifyGuardCommentAndBackslashScanning();
   await verifyStockRewriterParenthesizedArgs();
   await verifySelectScopeKeywordAliases();
+  await verifySelectAliasKeywordHeaders();
 
   console.log("\nAll rustledger engine checks passed.");
 }

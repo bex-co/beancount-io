@@ -342,5 +342,23 @@ describe("selectScopes and fromAt with clause-keyword aliases and refs (w31-rout
         .filter((e) => e.clause === "group")
         .map((e) => e.token.text),
     ).toEqual(["GROUP", "BY", "(", "select", ")"]);
+
+    const asColQuery =
+      "SELECT as, as AS as FROM (SELECT account AS as) GROUP BY 1, as PIVOT BY 1, 2";
+    const asColSig = significantOf(asColQuery);
+    const asColScopes = selectScopes(asColSig);
+    expect(asColScopes).toHaveLength(2);
+    const topAs = asColScopes.find((s) => s.top)!;
+    const innerAs = asColScopes.find((s) => !s.top)!;
+    expect(
+      subqueryOf({ scopes: asColScopes, significant: asColSig }, topAs.own),
+    ).toBe(innerAs.own);
+    expect(selectItems(topAs.own).map((item) => item.alias)).toEqual([
+      undefined,
+      "as",
+    ]);
+    expect(
+      topAs.own.filter((e) => e.clause === "pivot").map((e) => e.token.text),
+    ).toEqual(["PIVOT", "BY", "1", ",", "2"]);
   });
 });

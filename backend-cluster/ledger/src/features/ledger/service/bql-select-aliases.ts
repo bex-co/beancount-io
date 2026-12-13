@@ -28,13 +28,19 @@
  */
 export const STRING_LITERAL_ROOT = "'";
 
+import {
+  isKeywordToken,
+  lower,
+  type Own,
+  selectScopes,
+} from "@/foundation/rustledger/bql-select-scopes";
+import { type Token, tokenize } from "@/foundation/rustledger/bql-tokens";
+import { stripBqlBlockComments } from "./bql-comments";
 import { IDENT_RE } from "./bql-expression-typer";
 
 /** `TRUE`, `FALSE` and `NULL` read as identifiers but name no column. */
 const KEYWORD_LITERAL = /^(?:true|false|null)$/iu;
 
-const AS_WORD = /\bas\b/iy;
-const GAP = /\s*/y;
 const IDENT = /[A-Za-z_][\w$]*/y;
 
 export type SelectAliasInfo = {
@@ -53,14 +59,14 @@ export type SelectAliasInfo = {
 export function extractSelectAliasInfo(query: string): SelectAliasInfo {
   const roots = new Map<string, string>();
   const heads = new Map<string, string>();
-  const list = topLevelSelectList(query);
-  if (list === undefined) return { roots, heads };
-  for (const item of splitTopLevel(list)) {
-    const aliased = splitAlias(item);
+  const parsed = parseTopLevelSelect(query);
+  if (parsed === undefined) return { roots, heads };
+  for (const item of parsed.items) {
+    const aliased = splitAliasItem(item, parsed.stripped, parsed.significant);
     if (aliased === undefined) continue;
     const alias = aliased.alias.toLowerCase();
     roots.set(alias, sourceRoot(aliased.head));
-    heads.set(alias, stripLeadingComments(aliased.head));
+    heads.set(alias, aliased.head.trim());
   }
   return { roots, heads };
 }
@@ -83,24 +89,24 @@ export function extractSelectAliasInfo(query: string): SelectAliasInfo {
 export function sourceSelectHeaders(
   query: string,
 ): (string | undefined)[] | undefined {
-  const clauses = selectClauses(query);
-  if (clauses === undefined) return undefined;
-  const pivots = clauses.words.some(
-    (word) =>
-      word.depth === 0 &&
-      word.start >= clauses.end &&
-      word.text.toLowerCase() === "pivot",
-  );
-  if (pivots) return undefined;
-  const headers = clauses.items.map((raw) => {
+  const parsed = parseTopLevelSelect(query);
+  if (parsed === undefined || parsed.pivots) return undefined;
+  const headers = parsed.items.map(({ raw }, index) => {
     const item = stripLeadingComments(raw);
-    return item.replace(/^(?:distinct|all)\s+/iu, "").trim();
+    return index === 0
+      ? item.replace(/^(?:distinct|all)\s+/iu, "").trim()
+      : item;
   });
   if (headers.some((header) => header === "*" || header === "")) {
     return undefined;
   }
   return headers.map((header, index) => {
-    const isAliased = splitAlias(clauses.items[index] as string) !== undefined;
+    const isAliased =
+      splitAliasItem(
+        parsed.items[index] as SelectItem,
+        parsed.stripped,
+        parsed.significant,
+      ) !== undefined;
     const isBareColumn = IDENT_RE.test(header) && !KEYWORD_LITERAL.test(header);
     return isAliased || isBareColumn ? undefined : header;
   });
@@ -114,240 +120,118 @@ export function extractSelectAliasHeads(query: string): Map<string, string> {
   return extractSelectAliasInfo(query).heads;
 }
 
-/**
- * The top-level SELECT list: between the first depth-0 SELECT and the
- * first depth-0 clause word after it (FROM/WHERE/GROUP/ORDER/LIMIT/
- * HAVING/PIVOT) or the end of the query for a FROM-less select.
- */
-function topLevelSelectList(query: string): string | undefined {
-  const span = selectListSpan(query);
-  return span === undefined ? undefined : query.slice(span.start, span.end);
-}
-
-/** The words of a query outside strings and comments, with their paren depth. */
-type QueryWord = {
-  text: string;
+type SelectItem = {
+  /** Raw slice from the original query (comments and spacing preserved). */
+  raw: string;
+  /** Start offset of `raw` in `query` and `stripped`. */
   start: number;
-  end: number;
-  depth: number;
+  /** Top-level SELECT tokens belonging to this item. */
+  tokens: Own[];
+};
+
+type ParsedSelect = {
+  stripped: string;
+  significant: Token[];
+  items: SelectItem[];
+  pivots: boolean;
 };
 
 /**
- * Where the top-level SELECT list sits in `query`, its items, and every word
- * of the query outside strings and comments (w23-routine/m19). `end` is where the
- * first depth-0 clause word begins, so text can be appended to the list there.
+ * Parses the outermost depth-0 SELECT list through `selectScopes` so bare
+ * clause-keyword aliases (`AS from`, `AS where`, `AS group`, `AS order`,
+ * `AS limit`, `AS having`, `AS pivot`, `AS select`, `AS as`), dotted fields
+ * (`.from`), and column references (`SELECT from FROM …`) never cut the list
+ * early or trigger a false `PIVOT BY` bailout (w31-routine/545).
  */
-function selectClauses(query: string):
-  | {
-      start: number;
-      end: number;
-      items: string[];
-      words: QueryWord[];
-    }
-  | undefined {
-  const span = selectListSpan(query);
-  if (span === undefined) return undefined;
-  return {
-    ...span,
-    items: splitTopLevel(query.slice(span.start, span.end)),
-    words: scan(query)
-      .filter((token) => token.kind === "word")
-      .map(({ text, start, end, depth }) => ({ text, start, end, depth })),
-  };
-}
+function parseTopLevelSelect(query: string): ParsedSelect | undefined {
+  const stripped = stripBqlBlockComments(query);
+  const rawTokens = tokenize(stripped);
+  if (rawTokens === undefined) return undefined;
+  const significant = rawTokens.filter((token) => token.kind !== "space");
+  const topScope = selectScopes(significant).find((scope) => scope.top);
+  if (topScope === undefined) return undefined;
+  const selectToken = topScope.own[0]?.token;
+  if (selectToken === undefined) return undefined;
 
-function selectListSpan(
-  query: string,
-): { start: number; end: number } | undefined {
-  const tokens = scan(query);
-  let selectIndex = -1;
-  for (let i = 0; i < tokens.length; i += 1) {
-    const token = tokens[i] as Token;
+  let depth = 0;
+  for (const token of significant) {
+    if (token === selectToken) break;
+    if (token.text === "(") depth += 1;
+    else if (token.text === ")") depth = Math.max(0, depth - 1);
+  }
+  if (depth !== 0) return undefined;
+
+  const { own } = topScope;
+  const items: SelectItem[] = [];
+  let itemStart = selectToken.end;
+  let itemTokens: Own[] = [];
+  let end = query.length;
+  for (let i = 1; i < own.length; i += 1) {
+    const entry = own[i] as Own;
     if (
-      token.depth === 0 &&
-      token.kind === "word" &&
-      isKeyword(token, "select")
+      entry.clause !== "select" ||
+      (entry.rel === 0 && entry.token.text === ";")
     ) {
-      selectIndex = i;
+      end = entry.token.start;
       break;
     }
-  }
-  if (selectIndex === -1) return undefined;
-  let end = query.length;
-  for (let i = selectIndex + 1; i < tokens.length; i += 1) {
-    const token = tokens[i] as Token;
-    if (token.depth !== 0 || token.kind !== "word" || !isCutWord(token)) {
-      continue;
-    }
-    end = token.start;
-    break;
-  }
-  return { start: (tokens[selectIndex] as Token).end, end };
-}
-
-type Token = {
-  kind: "word" | "other";
-  start: number;
-  end: number;
-  depth: number;
-  text: string;
-};
-
-/** Word tokens outside strings/comments, each with its paren depth. */
-function scan(query: string): Token[] {
-  const tokens: Token[] = [];
-  let depth = 0;
-  let i = 0;
-  while (i < query.length) {
-    const ch = query[i] as string;
-    if (ch === "'" || ch === '"') {
-      i = skipString(query, i);
-      continue;
-    }
-    if (ch === "/" && query[i + 1] === "*") {
-      i = skipBlockComment(query, i);
-      continue;
-    }
-    if (ch === "(") {
-      depth += 1;
-      i += 1;
-      continue;
-    }
-    if (ch === ")") {
-      depth = Math.max(0, depth - 1);
-      i += 1;
-      continue;
-    }
-    IDENT.lastIndex = i;
-    const ident = IDENT.exec(query);
-    if (ident !== null && ident.index === i) {
-      tokens.push({
-        kind: "word",
-        start: i,
-        end: i + ident[0].length,
-        depth,
-        text: ident[0],
+    if (entry.rel === 0 && entry.token.text === ",") {
+      items.push({
+        raw: query.slice(itemStart, entry.token.start),
+        start: itemStart,
+        tokens: itemTokens,
       });
-      i += ident[0].length;
+      itemStart = entry.token.end;
+      itemTokens = [];
       continue;
     }
-    GAP.lastIndex = i;
-    const gap = GAP.exec(query) as RegExpExecArray;
-    if (gap.index === i && gap[0].length > 0) {
-      i += gap[0].length;
-      continue;
-    }
-    tokens.push({ kind: "other", start: i, end: i + 1, depth, text: ch });
-    i += 1;
+    itemTokens.push(entry);
   }
-  return tokens;
-}
+  items.push({
+    raw: query.slice(itemStart, end),
+    start: itemStart,
+    tokens: itemTokens,
+  });
 
-/** No-escape rule, like the rest of the family. */
-function skipString(query: string, i: number): number {
-  const quote = query[i] as string;
-  let j = i + 1;
-  while (j < query.length && query[j] !== quote) j += 1;
-  return Math.min(j + 1, query.length);
-}
-
-function skipBlockComment(query: string, i: number): number {
-  const end = query.indexOf("*/", i + 2);
-  return end === -1 ? query.length : end + 2;
-}
-
-function isKeyword(token: Token, word: string): boolean {
-  return token.text.toLowerCase() === word;
-}
-
-function isCutWord(token: Token): boolean {
-  return /^(?:from|where|group|order|limit|having|pivot)$/i.test(token.text);
-}
-
-/** Split a SELECT list on depth-0 commas (strings/comments/parens aware). */
-function splitTopLevel(list: string): string[] {
-  const items: string[] = [];
-  let depth = 0;
-  let start = 0;
-  let i = 0;
-  while (i < list.length) {
-    const ch = list[i] as string;
-    if (ch === "'" || ch === '"') {
-      i = skipString(list, i);
-      continue;
-    }
-    if (ch === "/" && list[i + 1] === "*") {
-      i = skipBlockComment(list, i);
-      continue;
-    }
-    if (ch === "(") depth += 1;
-    else if (ch === ")") depth = Math.max(0, depth - 1);
-    else if (ch === "," && depth === 0) {
-      items.push(list.slice(start, i));
-      start = i + 1;
-    }
-    i += 1;
-  }
-  items.push(list.slice(start));
-  return items;
+  const pivots = own.some((entry) => entry.clause === "pivot");
+  return { stripped, significant, items, pivots };
 }
 
 /**
- * The last depth-0 AS in an item splits head from alias; without one
- * the item is unaliased. The alias is one bare or quoted identifier —
- * anything longer stays with the engine.
+ * Splits a trailing depth-0 `AS <alias>` off a SELECT item using the parsed
+ * tokens from `selectScopes` (`isKeywordToken` distinguishes `AS as` and
+ * `as AS as` cleanly). The alias is one bare word or quoted string; anything
+ * else stays with the engine.
  */
-function splitAlias(item: string): { head: string; alias: string } | undefined {
-  let depth = 0;
-  let lastAs = -1;
-  let i = 0;
-  while (i < item.length) {
-    const ch = item[i] as string;
-    if (ch === "'" || ch === '"') {
-      i = skipString(item, i);
-      continue;
-    }
-    if (ch === "/" && item[i + 1] === "*") {
-      i = skipBlockComment(item, i);
-      continue;
-    }
-    if (ch === "(") depth += 1;
-    else if (ch === ")") depth = Math.max(0, depth - 1);
-    AS_WORD.lastIndex = i;
-    const as = AS_WORD.exec(item);
-    if (as !== null && as.index === i && depth === 0) {
-      lastAs = i;
-      i += as[0].length;
-      continue;
-    }
-    i += 1;
+function splitAliasItem(
+  item: SelectItem,
+  stripped: string,
+  significant: Token[],
+): { head: string; alias: string } | undefined {
+  const { tokens, start } = item;
+  const n = tokens.length;
+  if (n < 3) return undefined;
+  const asEntry = tokens[n - 2] as Own;
+  const aliasEntry = tokens[n - 1] as Own;
+  if (asEntry.rel !== 0 || aliasEntry.rel !== 0) return undefined;
+  if (
+    asEntry.token.kind !== "word" ||
+    lower(asEntry.token) !== "as" ||
+    !isKeywordToken(significant, asEntry.token)
+  ) {
+    return undefined;
   }
-  if (lastAs === -1) return undefined;
-  const alias = parseAliasTail(item.slice(lastAs + 2));
-  if (alias === undefined || alias === "") return undefined;
-  return { head: item.slice(0, lastAs), alias };
-}
-
-/**
- * One bare or quoted alias past AS, ignoring surrounding block comments;
- * anything longer stays with the engine.
- */
-function parseAliasTail(tail: string): string | undefined {
-  const text = stripLeadingComments(tail.trim());
-  const first = text[0] as string | undefined;
-  if (first === "'" || first === '"') {
-    const end = text.indexOf(first, 1);
-    if (end === -1) return undefined;
-    const rest = stripLeadingComments(text.slice(end + 1).trim());
-    if (rest !== "") return undefined;
-    return text.slice(1, end);
+  const aliasToken = aliasEntry.token;
+  let alias: string;
+  if (aliasToken.kind === "word") {
+    alias = aliasToken.text;
+  } else if (aliasToken.kind === "string") {
+    alias = aliasToken.text.slice(1, -1);
+  } else {
+    return undefined;
   }
-  IDENT.lastIndex = 0;
-  const ident = IDENT.exec(text);
-  if (ident === null || ident.index !== 0) return undefined;
-  const rest = stripLeadingComments(text.slice(ident[0].length).trim());
-  if (rest !== "") return undefined;
-  return ident[0];
+  if (alias === "") return undefined;
+  return { head: stripped.slice(start, asEntry.token.start), alias };
 }
 
 function stripLeadingComments(text: string): string {

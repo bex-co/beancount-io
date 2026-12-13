@@ -330,6 +330,15 @@ function isSelectOpener(
   ) {
     return false;
   }
+  if (
+    open.length === 0 &&
+    (prev === undefined ||
+      prev.text === ";" ||
+      prev.text === "/" ||
+      lower(prev) === "explain")
+  ) {
+    return true;
+  }
   if (next !== undefined) {
     if (
       NON_CLAUSE_NEXT_PUNCT.has(next.text) ||
@@ -422,7 +431,7 @@ function nextRole(
     return "qual";
   }
   if (token.kind === "word") {
-    if (word === "as") return "as";
+    if (word === "as" && prevRole === "value") return "as";
     if (
       isFirstAfterSelect &&
       (word === "distinct" ||

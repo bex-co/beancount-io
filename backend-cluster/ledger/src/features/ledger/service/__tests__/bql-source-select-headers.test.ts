@@ -114,4 +114,84 @@ describe("sourceSelectHeaders (w23-routine/216)", () => {
     expect(sourceSelectHeaders("JOURNAL 'Assets:Cash'")).toBeUndefined();
     expect(sourceSelectHeaders("")).toBeUndefined();
   });
+
+  // w31-routine/545: bare clause-keyword aliases (AS from, AS where, AS pivot, …),
+  // dotted field accesses (.from, .pivot), and bare clause-keyword column refs
+  // must not cut the SELECT list early or trigger a false PIVOT BY bailout.
+  it("handles bare clause-keyword aliases without cutting the SELECT list", () => {
+    for (const kw of [
+      "from",
+      "where",
+      "group",
+      "order",
+      "limit",
+      "having",
+      "pivot",
+      "select",
+      "as",
+    ]) {
+      expect(sourceSelectHeaders(`SELECT account AS ${kw} LIMIT 1`)).toEqual([
+        undefined,
+      ]);
+      expect(
+        sourceSelectHeaders(
+          `SELECT account AS ${kw} FROM open ON 2026-01-01 LIMIT 1`,
+        ),
+      ).toEqual([undefined]);
+      expect(
+        sourceSelectHeaders(
+          `SELECT date AS ${kw}, payee AS number, 1+1 WHERE FALSE`,
+        ),
+      ).toEqual([undefined, undefined, "1+1"]);
+    }
+  });
+
+  it("does not treat AS pivot or ORDER/GROUP BY pivot as a PIVOT BY clause", () => {
+    expect(sourceSelectHeaders("SELECT 1+1, date AS pivot LIMIT 1")).toEqual([
+      "1+1",
+      undefined,
+    ]);
+    expect(
+      sourceSelectHeaders(
+        "SELECT 1+1, date AS pivot GROUP BY 1, pivot ORDER BY pivot LIMIT 1",
+      ),
+    ).toEqual(["1+1", undefined]);
+    expect(
+      sourceSelectHeaders(
+        "SELECT 1+1, pivot FROM (SELECT account AS pivot) ORDER BY pivot LIMIT 1",
+      ),
+    ).toEqual(["1+1", undefined]);
+    expect(
+      sourceSelectHeaders(
+        "SELECT 1+1, entry.pivot FROM postings WHERE entry.pivot = 'x'",
+      ),
+    ).toEqual(["1+1", undefined]);
+  });
+
+  it("still gives up when an AS pivot alias coexists with a real PIVOT BY clause", () => {
+    expect(
+      sourceSelectHeaders(
+        "SELECT account AS pivot, month(date), sum(number) GROUP BY pivot, 2 PIVOT BY 1, 2",
+      ),
+    ).toBeUndefined();
+    expect(
+      sourceSelectHeaders(
+        "SELECT 1+1, account AS pivot, sum(number) GROUP BY 1, pivot PIVOT BY pivot, 1",
+      ),
+    ).toBeUndefined();
+  });
+
+  it("preserves expressions alongside bare clause-keyword column references and dotted fields", () => {
+    expect(
+      sourceSelectHeaders(
+        "SELECT 1+1, from FROM (SELECT account AS from) LIMIT 1",
+      ),
+    ).toEqual(["1+1", undefined]);
+    expect(
+      sourceSelectHeaders("SELECT 1+1, as FROM (SELECT account AS as) LIMIT 1"),
+    ).toEqual(["1+1", undefined]);
+    expect(
+      sourceSelectHeaders("SELECT 1+1, a.from, a.where FROM postings"),
+    ).toEqual(["1+1", undefined, undefined]);
+  });
 });
