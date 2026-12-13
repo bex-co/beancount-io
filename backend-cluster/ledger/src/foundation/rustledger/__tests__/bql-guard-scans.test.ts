@@ -6,11 +6,7 @@ import {
   numberOperandMayStart,
 } from "../bql-guard-scans";
 import { itemSpans, keyLists } from "../bql-key-lists";
-import {
-  COMPARED,
-  comparisonMayStart,
-  IN_LIST,
-} from "../mixed-comparison-guard";
+import { COMPARED, comparisonMayStart } from "../mixed-comparison-guard";
 
 /**
  * w31-routine/379: the guards' linear scans read exactly what the expressions they
@@ -198,43 +194,6 @@ describe("mixedComparisonError's scans", () => {
         ),
         scanned,
         plain,
-      ),
-    ).toBeUndefined();
-  });
-
-  it("matches IN lists as the expression before w31-routine/379 did", () => {
-    const BEFORE =
-      /\b((?:\d{4}-\d{2}-\d{2}|\w[\w.]*(?:\s*\([^()]*\))?))\s+(not\s+)?in\s*\(([^()]*)\)/gi;
-    expect(
-      firstDisagreement(
-        [
-          ...strings(["1", ".", "a", " in (1)", " ", "("], 6),
-          ...randomStrings(
-            [
-              "1",
-              ".",
-              "a",
-              "_",
-              " ",
-              " in (",
-              " not in (",
-              "x)",
-              ")",
-              "2026-01-01",
-              "-",
-              "(",
-              "f(",
-            ],
-            20_000,
-            3,
-            14,
-          ),
-          ".5 in ('a')",
-          "x.2026-01-01 in ('a')",
-          "1.2026-01-01 in ('a')",
-        ],
-        (text) => reads(text.matchAll(IN_LIST)),
-        (text) => reads(text.matchAll(BEFORE)),
       ),
     ).toBeUndefined();
   });

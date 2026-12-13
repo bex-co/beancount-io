@@ -413,6 +413,43 @@ describe("each query guard at the size cap", () => {
     ["a run of digits", mixedComparisonError, filled("SELECT ", "1")],
     ["a run of 1-1-…", mixedComparisonError, filled("SELECT ", "1-", "1 == x")],
     ["a run of a.a.…", mixedComparisonError, filled("SELECT ", "a.", "a = 1")],
+    [
+      "deep parentheses around an IN operand",
+      mixedComparisonError,
+      (size) =>
+        `${nested("SELECT ", "(", "date", ")")(size - 16)} IN (2026-08-28)`,
+    ],
+    [
+      "deep parentheses around an IN element",
+      mixedComparisonError,
+      (size) =>
+        `${nested("SELECT date IN (", "(", "2026-08-28", ")")(size - 1)})`,
+    ],
+    [
+      "deep parentheses around a boolean predicate",
+      mixedComparisonError,
+      (size) => `${nested("SELECT ", "(", "1 = 1", ")")(size - 8)} = TRUE`,
+    ],
+    [
+      "many parenthesized IN elements",
+      mixedComparisonError,
+      filled("SELECT date WHERE date IN (", "('2026-01-01'), ", "2026-01-01)"),
+    ],
+    [
+      "many sequential parenthesized IN lists",
+      mixedComparisonError,
+      filled("SELECT date WHERE ", "(date) IN (2026-01-01) AND ", "true"),
+    ],
+    [
+      "a run of 1.1.1.… before IN",
+      mixedComparisonError,
+      filled("SELECT date WHERE ", "1.", "1 IN ('a')"),
+    ],
+    [
+      "deep unclosed parentheses",
+      mixedComparisonError,
+      filled("SELECT ", "(", "date = 2026-01-01"),
+    ],
     ["a run of digits", stringConcatError, filled("SELECT ", "1")],
     ["a run of digits", dateArithmeticError, filled("SELECT ", "1")],
     [

@@ -11296,6 +11296,113 @@ async function main(): Promise<void> {
     "same-typed numeric comparison still answers through the guard",
   );
 
+  // w31-routine/530: parenthesized IN / NOT IN operands and elements and
+  // parenthesized boolean predicate groups must be refused instead of silently
+  // answering 0 rows or all rows, while valid parenthesized controls pass.
+  const mixedParenSource = [
+    "2026-01-01 open Assets:Cash USD",
+    "2026-01-01 open Expenses:Food USD",
+    '2026-08-28 * "NETFLIX" "Subscription"',
+    "  Expenses:Food  10.00 USD",
+    "  Assets:Cash   -10.00 USD",
+    "",
+  ].join("\n");
+  const rawParenNotIn = await withLedger(
+    { "main.bean": mixedParenSource },
+    "main.bean",
+    (ledger) =>
+      ledger.query(
+        "SELECT account FROM postings WHERE (date) NOT IN ('2026-08-28')",
+      ),
+  );
+  const rawParenPredNeq = await withLedger(
+    { "main.bean": mixedParenSource },
+    "main.bean",
+    (ledger) =>
+      ledger.query("SELECT account FROM postings WHERE (1 = 1) != 'true'"),
+  );
+  assert(
+    rawParenNotIn.rows.length === 2 &&
+      !rawParenNotIn.errors.some((e) => e.severity === "error") &&
+      rawParenPredNeq.rows.length === 2 &&
+      !rawParenPredNeq.errors.some((e) => e.severity === "error"),
+    "raw engine still silently returns all rows on parenthesized NOT IN / bool != str (the guard is load-bearing)",
+  );
+  const mixedParenShell = new LedgerShellService(
+    singleFileRepoFactory(mixedParenSource) as never,
+    {} as never,
+  );
+  const mixedParenParams = {
+    ledgerId: "synthetic/bql-mixed-comparison-parens",
+    userId: undefined,
+  };
+  for (const [query, marker] of [
+    [
+      "SELECT account FROM postings WHERE (date) IN ('2026-08-28')",
+      "IN compares date to str",
+    ],
+    [
+      "SELECT account FROM postings WHERE (date) NOT IN ('2026-08-28')",
+      "IN compares date to str",
+    ],
+    [
+      "SELECT account FROM postings WHERE date IN (('2026-08-28'))",
+      "IN compares date to str",
+    ],
+    [
+      "SELECT account FROM postings WHERE (year) IN ('2026')",
+      "IN compares number to str",
+    ],
+    [
+      "SELECT account FROM postings WHERE (year) NOT IN ('2026')",
+      "IN compares number to str",
+    ],
+    [
+      "SELECT account FROM postings WHERE (1 = 1) = 'true'",
+      "bool compared to str with =",
+    ],
+    [
+      "SELECT account FROM postings WHERE (1 = 1) != 'true'",
+      "bool compared to str with !=",
+    ],
+    [
+      "SELECT account FROM postings WHERE (date = '2026-08-28') = true",
+      "date compared to str with =",
+    ],
+  ]) {
+    await rejects(
+      () => mixedParenShell.queryShell({ ...mixedParenParams, query }),
+      (err: unknown) =>
+        err instanceof BadUserInputError &&
+        err.message.includes("Mixed-type comparison") &&
+        err.message.includes(marker),
+    );
+    await rejects(
+      () => mixedParenShell.queryShellText({ ...mixedParenParams, query }),
+      (err: unknown) =>
+        err instanceof BadUserInputError &&
+        err.message.includes("Mixed-type comparison") &&
+        err.message.includes(marker),
+    );
+  }
+  const expectedParenAccounts = [["Assets:Cash"], ["Expenses:Food"]];
+  for (const query of [
+    "SELECT account FROM postings WHERE (1 < 2) = TRUE ORDER BY account",
+    "SELECT account FROM postings WHERE (date) IN (2026-08-28) ORDER BY account",
+    "SELECT account FROM postings WHERE date IN ((2026-08-28)) ORDER BY account",
+    "SELECT account FROM postings WHERE (1 = 1) != FALSE ORDER BY account",
+    "SELECT account FROM postings WHERE (payee = 'NETFLIX') = TRUE ORDER BY account",
+  ]) {
+    const res = await mixedParenShell.queryShell({
+      ...mixedParenParams,
+      query,
+    });
+    deepStrictEqual(res.table?.rows, expectedParenAccounts, query);
+  }
+  console.log(
+    "✓ LedgerShellService refuses parenthesized IN / NOT IN and parenthesized bool-predicate mixed comparisons (w31-routine/530)",
+  );
+
   // Integer magnitudes (w23-routine/133): the raw engine throws on dead-zone
   // literals, silently truncates LIMIT past 2^32 to its low 32 bits,
   // misreports past-MAX literals as a position-0 syntax error, and
