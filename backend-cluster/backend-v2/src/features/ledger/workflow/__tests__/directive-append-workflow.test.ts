@@ -1,4 +1,5 @@
 import { DirectiveAppendWorkflow } from "../directive-append-workflow";
+import { directiveHeaders } from "@/features/ledger/utils/directive-text";
 import { MAX_APPENDED_DIRECTIVES } from "@/features/ledger/utils/directive-text-contract";
 import type { Identity } from "@/server/api/identity";
 import { ResourceLimitReachedError } from "@/shared/errors";
@@ -94,9 +95,19 @@ function fixture(
         locations: { path: string; line: number }[];
       }) => {
         if (options.locate === "throws") throw new Error("ledger down");
-        return params.locations.map(({ path, line }, index) =>
-          options.locate === "misses" && index > 0 ? null : `${path}:${line}`,
+        const byPath = new Map(
+          params.overlays.map(({ path, content }) => [
+            path,
+            new Set(directiveHeaders(content).map(({ line }) => line)),
+          ]),
         );
+        return params.locations.map(({ path, line }, index) => {
+          if (options.locate === "misses" && index > 0) return null;
+          // Mirror `/reports/entry-ids` (`resolveEntryIdsAtSources`): only a
+          // line that starts a directive resolves; a `;` comment or blank line
+          // returns `null` (w31-routine/498).
+          return byPath.get(path)?.has(line) ? `${path}:${line}` : null;
+        });
       },
     ),
   };
@@ -622,6 +633,101 @@ describe("DirectiveAppendWorkflow", () => {
         expect(result.entryHashes).toEqual([]);
       },
     );
+
+    // w31-routine/498: leading `;` comments travel with the directive, so
+    // `wrote[].line` must point at the directive header rather than the comment
+    // line — otherwise `/reports/entry-ids` returns `null` for that directive
+    // and wipes `entryHashes` to `[]` for the entire batch.
+    it.each([
+      [
+        "a single directive with one leading comment",
+        [
+          "; qa-20261213-comment",
+          '2026-02-01 note Assets:Cash "commented"',
+        ].join("\n"),
+        ['2026-02-01 note Assets:Cash "commented"'],
+        ["; qa-20261213-comment"],
+      ],
+      [
+        "a directive with multiple leading comments and a blank line",
+        [
+          "; comment one",
+          "; comment two",
+          "",
+          '2026-02-01 note Assets:Cash "spaced"',
+        ].join("\n"),
+        ['2026-02-01 note Assets:Cash "spaced"'],
+        ["; comment one\n; comment two\n\n2026-02-01 note Assets:Cash"],
+      ],
+      [
+        "a multi-directive batch where only the first has a leading comment",
+        [
+          "; qa-20261213-comment",
+          '2026-08-25 note Assets:Cash "commented"',
+          "",
+          '2026-08-26 note Assets:Cash "plain"',
+        ].join("\n"),
+        [
+          '2026-08-25 note Assets:Cash "commented"',
+          '2026-08-26 note Assets:Cash "plain"',
+        ],
+        ["; qa-20261213-comment"],
+      ],
+    ])(
+      "locates the header line and returns every entryHash for %s (w31-routine/498)",
+      async (_label, text, expectedHeaders, expectedSubstrings) => {
+        const { workflow, ledgerRepo } = fixture({
+          files: { "main.bean": EXISTING },
+        });
+        const result = await workflow.appendDirectiveText({
+          identity: IDENTITY,
+          ledgerId: LEDGER_ID,
+          input: { text },
+        });
+        const committed =
+          ledgerRepo.changeGeneratedFiles.mock.calls[0]![0].operations[0]!
+            .content!;
+        const lines = committed.split("\n");
+        for (const snippet of expectedSubstrings) {
+          expect(committed).toContain(snippet);
+        }
+        expect(result.wrote.map(({ line }) => lines[line - 1])).toEqual(
+          expectedHeaders,
+        );
+        expect(result.entryHashes).toEqual(
+          result.wrote.map(({ path, line }) => `${path}:${line}`),
+        );
+      },
+    );
+
+    it("still refuses a leading comment whose quote would close an unclosed string above", async () => {
+      const unclosed = [
+        'option "title" "T"',
+        "",
+        '2026-08-30 note Assets:Cash "unclosed quote',
+        "",
+      ].join("\n");
+      const { workflow, ledgerRepo } = fixture({
+        files: { "main.bean": unclosed },
+      });
+      await expect(
+        workflow.appendDirectiveText({
+          identity: IDENTITY,
+          ledgerId: LEDGER_ID,
+          input: {
+            text: [
+              '; comment with " quote',
+              '2026-08-31 note Assets:Cash "paid"',
+            ].join("\n"),
+            allowInvalid: true,
+          },
+        }),
+      ).rejects.toMatchObject({
+        category: "BAD_USER_INPUT",
+        message: expect.stringContaining("main.bean:3"),
+      });
+      expect(ledgerRepo.changeGeneratedFiles).not.toHaveBeenCalled();
+    });
   });
   // w23-routine/062: a routed write to a file nothing included committed directives
   // no report loaded, and its check passed because it never loaded them.

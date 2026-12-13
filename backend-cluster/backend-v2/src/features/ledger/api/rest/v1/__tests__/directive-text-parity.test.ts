@@ -17,6 +17,7 @@ import {
 import {
   CONFIGURATION_LINE_HINT,
   MULTI_LINE_STRING_HINT,
+  directiveHeaders,
 } from "@/features/ledger/utils/directive-text";
 import {
   AuthorizationService,
@@ -200,7 +201,10 @@ async function fixture(caller = identity) {
       ),
   );
 
-  // The ledger's entry IDs, scripted as the location each was asked for.
+  // The ledger's entry IDs, resolving each location only when that line
+  // actually begins a directive in the projected file — matching
+  // `POST /reports/entry-ids` (`resolveEntryIdsAtSources`), which returns
+  // `null` for a `;` comment or blank line (w31-routine/498).
   const getProjectedEntryIds = jest.fn(
     async (
       _o,
@@ -209,12 +213,23 @@ async function fixture(caller = identity) {
         files: { path: string; content: string }[];
         locations: { path: string; line: number }[];
       },
-    ) =>
-      envelope({
-        entry_hashes: body.locations.map(
-          ({ path, line }) => `hash-${path}:${line}`,
+    ) => {
+      const byPath = new Map(
+        body.files.map(({ path, content }) => [
+          path,
+          new Set(
+            directiveHeaders(
+              Buffer.from(content, "base64").toString("utf8"),
+            ).map(({ line }) => line),
+          ),
+        ]),
+      );
+      return envelope({
+        entry_hashes: body.locations.map(({ path, line }) =>
+          byPath.get(path)?.has(line) ? `hash-${path}:${line}` : null,
         ),
-      }),
+      });
+    },
   );
 
   // The typed path's write, previewed as the ledger service would answer one
@@ -3961,6 +3976,107 @@ describe.each(["rest", "gql", "mcp"] as const)(
         expect(refused.code).toBe("BAD_USER_INPUT");
         expect(refused.hint).toEqual(expect.stringContaining(hint));
         for (const name of names) expect(refused.hint).toContain(name[surface]);
+        expect(f.changeLedgerFiles).not.toHaveBeenCalled();
+      } finally {
+        await f.close();
+      }
+    });
+  },
+);
+
+// w31-routine/498: a leading `;` comment on any directive made `wrote[].line`
+// point at the comment line instead of the directive header, causing
+// `/reports/entry-ids` to return `null` and wiping `entryHashes` to `[]` for
+// the whole batch across REST, GraphQL, and MCP.
+describe.each(["rest", "gql", "mcp"] as const)(
+  "directives with leading ; comments report header lines and entryHashes via %s (w31-routine/498)",
+  (surface) => {
+    it.each([
+      [
+        "a single directive with one leading comment",
+        [
+          "; qa-20261213-comment",
+          '2026-08-25 note Assets:Cash "qa-20261213-commented"',
+        ].join("\n"),
+        ['2026-08-25 note Assets:Cash "qa-20261213-commented"'],
+        ["; qa-20261213-comment"],
+      ],
+      [
+        "a directive with multiple comments and a blank line before the header",
+        [
+          "; section heading",
+          "; extra context",
+          "",
+          '2026-08-25 note Assets:Cash "qa-20261213-spaced"',
+        ].join("\n"),
+        ['2026-08-25 note Assets:Cash "qa-20261213-spaced"'],
+        [
+          '; section heading\n; extra context\n\n2026-08-25 note Assets:Cash "qa-20261213-spaced"',
+        ],
+      ],
+      [
+        "a multi-directive batch where only the first has a leading comment",
+        [
+          "; qa-20261213-comment",
+          '2026-08-25 note Assets:Cash "qa-20261213-commented"',
+          "",
+          '2026-08-26 note Assets:Cash "qa-20261213-plain"',
+        ].join("\n"),
+        [
+          '2026-08-25 note Assets:Cash "qa-20261213-commented"',
+          '2026-08-26 note Assets:Cash "qa-20261213-plain"',
+        ],
+        ["; qa-20261213-comment"],
+      ],
+    ])(
+      "preserves comments, reports header lines, and resolves every hash for %s",
+      async (_case, text, expectedHeaders, preservedSnippets) => {
+        const f = await fixture();
+        try {
+          const res = await f.call(surface, { text });
+          expect(res.ok).toBe(true);
+          const data = res.ok ? (res.data as Record<string, never>) : {};
+          const written = f.state.files.get("main.bean")!;
+          const lines = written.split("\n");
+          for (const snippet of preservedSnippets) {
+            expect(written).toContain(snippet);
+          }
+          const wrote = data.wrote as { path: string; line: number }[];
+          expect(wrote.map(({ line }) => lines[line - 1])).toEqual(
+            expectedHeaders,
+          );
+          expect(data.entryHashes).toEqual(
+            wrote.map(({ path, line }) => `hash-${path}:${line}`),
+          );
+        } finally {
+          await f.close();
+        }
+      },
+    );
+
+    it("still refuses a leading comment whose quote would close an unclosed string above", async () => {
+      const f = await fixture();
+      const file = [
+        'option "title" "T"',
+        "",
+        "2026-08-29 balance Assets:Cash  49.75 USD",
+        '2026-08-30 note Assets:Cash "unclosed quote',
+        "",
+      ].join("\n");
+      f.state.files.set("main.bean", file);
+      try {
+        const refused = refusal(
+          surface,
+          await f.call(surface, {
+            text: [
+              '; comment with " quote',
+              '2026-08-31 note Assets:Cash "paid"',
+            ].join("\n"),
+            allowInvalid: true,
+          }),
+        );
+        expect(refused.code).toBe("BAD_USER_INPUT");
+        expect(refused.message).toContain("main.bean:4");
         expect(f.changeLedgerFiles).not.toHaveBeenCalled();
       } finally {
         await f.close();

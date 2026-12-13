@@ -71,6 +71,28 @@ describe("parseDirectiveText", () => {
     expect(directive.text.startsWith("; groceries\n")).toBe(true);
   });
 
+  // w31-routine/498: a blank line between a leading `;` comment and the first
+  // directive stays in `directive.text`, matching later directives in a batch.
+  it("keeps a blank line between leading comments and the first directive", () => {
+    const [directive] = parseDirectiveText(
+      [
+        "",
+        "; section header",
+        "; detail",
+        "",
+        '2026-08-25 note Assets:Cash "hello"',
+      ].join("\n"),
+    );
+    expect(directive.text).toBe(
+      [
+        "; section header",
+        "; detail",
+        "",
+        '2026-08-25 note Assets:Cash "hello"',
+      ].join("\n"),
+    );
+  });
+
   // w23-routine/041: the stack is positional, but each appended entry moves to its
   // date position, so the statements ended up apart from the entries they
   // annotated. They are applied to those entries instead.
@@ -800,7 +822,115 @@ describe("insertDirectives", () => {
     const [directive] = parseDirectiveText(txn("2026-01-01", "First"));
     const result = insertDirectives("", [directive]);
     expect(result.content).toBe(`${txn("2026-01-01", "First")}\n`);
-    expect(result.inserted).toEqual([{ line: 1 }]);
+    expect(result.inserted).toEqual([{ line: 1, startLine: 1 }]);
+  });
+
+  // w31-routine/498: `inserted[].line` must point at the directive header, not
+  // a leading `;` comment, while keeping the comment intact and exposing the
+  // block's start line (`startLine`) for unclosed-quote checks.
+  describe("directives with leading ; comments (w31-routine/498)", () => {
+    it("reports the directive header line for a single leading comment", () => {
+      const text = [
+        "; qa-20261213-comment",
+        '2026-02-05 note Assets:Cash "commented"',
+      ].join("\n");
+      const result = insertDirectives(existing, parseDirectiveText(text));
+      const lines = result.content.split("\n");
+      expect(result.inserted).toEqual([{ line: 8, startLine: 7 }]);
+      expect(lines[result.inserted[0]!.startLine - 1]).toBe(
+        "; qa-20261213-comment",
+      );
+      expect(lines[result.inserted[0]!.line - 1]).toBe(
+        '2026-02-05 note Assets:Cash "commented"',
+      );
+    });
+
+    it("reports the directive header line past multiple comments and a blank line", () => {
+      const text = [
+        "; section header",
+        "; second comment line",
+        "",
+        '2026-02-05 note Assets:Cash "spaced"',
+      ].join("\n");
+      const result = insertDirectives(existing, parseDirectiveText(text));
+      const lines = result.content.split("\n");
+      expect(result.inserted).toEqual([{ line: 10, startLine: 7 }]);
+      expect(lines.slice(6, 10)).toEqual([
+        "; section header",
+        "; second comment line",
+        "",
+        '2026-02-05 note Assets:Cash "spaced"',
+      ]);
+    });
+
+    it("reports every header line accurately in a mixed batch (in order and out of order)", () => {
+      const inOrder = [
+        "; qa-20261213-comment",
+        '2026-08-25 note Assets:Cash "commented"',
+        "",
+        '2026-08-26 note Assets:Cash "plain"',
+      ].join("\n");
+      const ordered = insertDirectives(existing, parseDirectiveText(inOrder));
+      const orderedLines = ordered.content.split("\n");
+      expect(
+        ordered.inserted.map(({ line }) => orderedLines[line - 1]),
+      ).toEqual([
+        '2026-08-25 note Assets:Cash "commented"',
+        '2026-08-26 note Assets:Cash "plain"',
+      ]);
+      expect(
+        ordered.inserted.map(({ startLine }) => orderedLines[startLine - 1]),
+      ).toEqual([
+        "; qa-20261213-comment",
+        '2026-08-26 note Assets:Cash "plain"',
+      ]);
+
+      // When a later directive lands above an earlier commented directive,
+      // both `line` and `startLine` of the earlier directive shift down.
+      const outOfOrder = [
+        "; april comment",
+        "",
+        '2026-04-01 note Assets:Cash "Apr"',
+        "",
+        "; feb comment",
+        '2026-02-01 note Assets:Cash "Feb"',
+      ].join("\n");
+      const shifted = insertDirectives(
+        existing,
+        parseDirectiveText(outOfOrder),
+      );
+      const shiftedLines = shifted.content.split("\n");
+      expect(
+        shifted.inserted.map(({ line }) => shiftedLines[line - 1]),
+      ).toEqual([
+        '2026-04-01 note Assets:Cash "Apr"',
+        '2026-02-01 note Assets:Cash "Feb"',
+      ]);
+      expect(
+        shifted.inserted.map(({ startLine }) => shiftedLines[startLine - 1]),
+      ).toEqual(["; april comment", "; feb comment"]);
+    });
+
+    it("reports the directive header line when closing and reopening a pushtag scope", () => {
+      const scoped = [
+        "pushtag #trip",
+        txn("2026-09-02", "First"),
+        "",
+        txn("2026-09-05", "Last"),
+        "poptag #trip",
+        "",
+      ].join("\n");
+      const text = [
+        "; scoped comment",
+        '2026-09-03 note Assets:Cash "mid"',
+      ].join("\n");
+      const result = insertDirectives(scoped, parseDirectiveText(text));
+      const lines = result.content.split("\n");
+      expect(lines[result.inserted[0]!.startLine - 1]).toBe("; scoped comment");
+      expect(lines[result.inserted[0]!.line - 1]).toBe(
+        '2026-09-03 note Assets:Cash "mid"',
+      );
+    });
   });
 
   it("reports where each directive ends up when a later one lands above it", () => {
@@ -1580,7 +1710,7 @@ describe("insertDirectives into a file that starts with a byte-order mark (w31-r
     const result = insertDirectives(`${BOM}${file}`, directives);
     expect(result.appended).toBe(false);
     expect(result.content).toBe(`${BOM}${plain.content}`);
-    expect(result.inserted).toEqual([{ line: 1 }]);
+    expect(result.inserted).toEqual([{ line: 1, startLine: 1 }]);
     const dates = [
       ...result.content.matchAll(/^\uFEFF?(\d{4}-\d{2}-\d{2}) \*/gm),
     ].map((match) => match[1]);
@@ -1851,7 +1981,7 @@ describe("insertDirectives past a line Beancount's lexer refuses the start of (w
         [coffee, "", tea, "", line, ""].join("\n"),
       );
     }
-    expect(insert(file).inserted).toEqual([{ line: 5 }]);
+    expect(insert(file).inserted).toEqual([{ line: 5, startLine: 5 }]);
   });
 
   it("goes past a capital alone on a CRLF line, and stays above one on an LF line", () => {
@@ -2019,6 +2149,18 @@ describe("where insertDirectives says it wrote", () => {
         "\n",
       ),
       txn("2026-02-05", "Feb"),
+    ],
+    [
+      "a directive with leading comments and a blank line (w31-routine/498)",
+      existing,
+      [
+        "; heading comment",
+        "; detail",
+        "",
+        txn("2026-02-05", "Feb"),
+        "",
+        txn("2026-04-01", "Apr"),
+      ].join("\n"),
     ],
     ["an empty file", "", txn("2026-02-05", "Feb")],
   ])("%s", (_name, file, text) => {

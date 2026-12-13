@@ -539,7 +539,12 @@ export function parseDirectiveText(text: string): ParsedDirective[] {
 
   lines.forEach((line, index) => {
     if (isBlank(line)) {
-      if (current) pending.push(line);
+      // Keep a blank line that follows an active directive or a pending `;`
+      // comment (e.g. `; section\n\n2026-08-25 note ...`), while still
+      // ignoring leading blanks at the start of the input (w31-routine/498).
+      if (current || pending.some((entry) => !isBlank(entry))) {
+        pending.push(line);
+      }
       return;
     }
     if (isContinuation(line)) {
@@ -592,8 +597,13 @@ export function parseDirectiveText(text: string): ParsedDirective[] {
 }
 
 interface InsertedDirective {
-  /** 1-based line the directive's first line landed on. */
+  /** 1-based line the directive's header landed on. */
   readonly line: number;
+  /**
+   * 1-based line the directive's block starts on, ahead of any leading `;`
+   * comments that travel with it (equals `line` when there are none).
+   */
+  readonly startLine: number;
 }
 
 export interface InsertionResult {
@@ -658,7 +668,7 @@ export function insertDirectives(
     (head, i) => i === 0 || dated[i - 1].date! <= head.date!,
   );
 
-  const inserted: { line: number }[] = [];
+  const inserted: { line: number; startLine: number }[] = [];
   const insertions: LineEdit[] = [];
   const working = [...lines];
   // Applied newest-first would shift the offsets of the ones after it, so
@@ -669,6 +679,13 @@ export function insertDirectives(
     const lines = directive.text.split("\n");
     const first = lines.findIndex((line) => !isBlank(line));
     const block = first > 0 ? lines.slice(first) : lines;
+    // Leading `;` comments (and any blank lines after them) travel in `block`
+    // above the directive header, while `wrote[].line` and `/reports/entry-ids`
+    // must locate the directive header itself (w31-routine/498).
+    const foundHeader = block.findIndex(
+      (line) => !isBlank(line) && !isComment(line) && !isSkippedLine(line),
+    );
+    const headerOffset = foundHeader === -1 ? 0 : foundHeader;
     const { read, startsInString } = readLines(working);
     const placed = sorted
       ? placeUnderHeading(working, directive, startsInString)
@@ -709,8 +726,10 @@ export function insertDirectives(
     // the reported lines locate the entries' hashes (w23-routine/060).
     for (const earlier of inserted) {
       if (earlier.line > at) earlier.line += written.length;
+      if (earlier.startLine > at) earlier.startLine += written.length;
     }
-    inserted.push({ line: at + prefix.length + open.length + 1 });
+    const startLine = at + prefix.length + open.length + 1;
+    inserted.push({ line: startLine + headerOffset, startLine });
   }
 
   const content = `${bom}${working.join(eol).replace(/(?:\r?\n)+$/, "")}${eol}`;

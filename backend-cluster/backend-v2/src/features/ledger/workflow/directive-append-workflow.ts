@@ -281,7 +281,9 @@ export class DirectiveAppendWorkflow implements IDirectiveAppendWorkflow {
       const includes = withIncludes(target, before);
       const result = insertDirectives(includes.content, targetDirectives);
       // Written below a quote nothing closes, an include or directive would be
-      // that string's text (w31-routine/282): refused, previewed or not.
+      // that string's text (w31-routine/282): refused, previewed or not. Check
+      // `startLine` so a leading `;` comment whose own `"` closes the string
+      // above still triggers the refusal (w31-routine/498).
       refuseTakenIntoString(
         target,
         includes.content,
@@ -291,7 +293,7 @@ export class DirectiveAppendWorkflow implements IDirectiveAppendWorkflow {
       refuseTakenIntoString(
         target,
         result.content,
-        result.inserted.map((inserted) => inserted.line),
+        result.inserted.map((inserted) => inserted.startLine),
         [...includes.insertions, ...result.insertions],
       );
       return {
