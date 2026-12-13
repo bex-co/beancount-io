@@ -8351,6 +8351,53 @@ async function main(): Promise<void> {
     JSON.stringify(pipelineStar.rows) === JSON.stringify(nativeStar.rows),
     "pipelined star over a column FROM returns the native-fold rows",
   );
+  // w31-routine/496: lowercase/mixed-case `SELECT distinct * FROM <column>` must
+  // keep the star inner (not INNER_COLUMNS with `id`, which trips idColumnError)
+  // and match uppercase `SELECT DISTINCT *` through LedgerShellService.
+  const distinctStarControl = await caseShell.queryShell({
+    ledgerId: "synthetic/bql-from-fold-distinct-star",
+    userId: undefined,
+    query: "SELECT DISTINCT * FROM payee LIMIT 1",
+  });
+  const distinctStarControlText = await caseShell.queryShellText({
+    ledgerId: "synthetic/bql-from-fold-distinct-star",
+    userId: undefined,
+    query: "SELECT DISTINCT * FROM payee LIMIT 1",
+  });
+  assert(
+    (distinctStarControl.table?.rows.length ?? 0) === 1,
+    "SELECT DISTINCT * FROM payee LIMIT 1 returns 1 row through LedgerShellService",
+  );
+  for (const query of [
+    "SELECT distinct * FROM payee LIMIT 1",
+    "SELECT Distinct * FROM payee LIMIT 1",
+    "select distinct * from payee limit 1",
+    "SELECT distinct* FROM payee LIMIT 1",
+  ]) {
+    const result = await caseShell.queryShell({
+      ledgerId: "synthetic/bql-from-fold-distinct-star",
+      userId: undefined,
+      query,
+    });
+    deepStrictEqual(
+      result.table,
+      distinctStarControl.table,
+      `${query} matches SELECT DISTINCT * FROM payee LIMIT 1 via queryShell`,
+    );
+    const textResult = await caseShell.queryShellText({
+      ledgerId: "synthetic/bql-from-fold-distinct-star",
+      userId: undefined,
+      query,
+    });
+    deepStrictEqual(
+      textResult,
+      distinctStarControlText,
+      `${query} matches SELECT DISTINCT * FROM payee LIMIT 1 via queryShellText`,
+    );
+  }
+  console.log(
+    "✓ lowercase/mixed-case SELECT distinct * FROM <column> matches SELECT DISTINCT * through LedgerShellService (w31-routine/496)",
+  );
   // Per-member fold pin (w23-routine/125): every FOLD_COLUMNS member's pipelined
   // with-clause form returns its native-fold rows, and the native count
   // matches the stock beanquery 0.2.0 oracle on this fixture (4 postings;

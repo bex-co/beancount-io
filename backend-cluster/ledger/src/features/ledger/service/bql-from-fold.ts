@@ -265,7 +265,7 @@ function ownerIsStar(
   fromStart: number,
 ): boolean {
   if (ownerSelectEnd === -1) return false;
-  return /^\s*(DISTINCT\s+|ALL\s+)?\*\s*$/.test(
+  return /^\s*(DISTINCT\s*|ALL\s*)?\*\s*$/i.test(
     query.slice(ownerSelectEnd, fromStart),
   );
 }

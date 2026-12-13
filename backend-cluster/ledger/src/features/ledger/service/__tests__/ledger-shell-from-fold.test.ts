@@ -111,4 +111,38 @@ describe("LedgerShellService column-fold normalization", () => {
       { repoPaths: undefined },
     );
   });
+
+  it.each([
+    "SELECT DISTINCT * FROM payee LIMIT 1",
+    "SELECT distinct * FROM payee LIMIT 1",
+    "SELECT Distinct * FROM payee LIMIT 1",
+    "select distinct * from payee limit 1",
+  ])(
+    "keeps a star inner through the full pipeline for %s (w31-routine/496)",
+    async (query) => {
+      const expected = query.replace(/\bpayee\b/, "(SELECT * FROM payee)");
+      await makeService().queryShell({
+        ledgerId: "open_ledger/example",
+        userId: undefined,
+        query,
+      });
+      expect(queryLedgerFilesResult).toHaveBeenLastCalledWith(
+        expect.anything(),
+        "main.beancount",
+        expected,
+        { repoPaths: undefined },
+      );
+      await makeService().queryShellText({
+        ledgerId: "open_ledger/example",
+        userId: undefined,
+        query,
+      });
+      expect(queryLedgerFilesResult).toHaveBeenLastCalledWith(
+        expect.anything(),
+        "main.beancount",
+        expected,
+        { repoPaths: undefined },
+      );
+    },
+  );
 });

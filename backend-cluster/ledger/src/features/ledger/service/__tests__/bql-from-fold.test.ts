@@ -41,11 +41,34 @@ describe("foldBqlColumnFrom", () => {
     );
   });
 
-  it("keeps a star inner for SELECT DISTINCT *", () => {
-    expect(foldBqlColumnFrom("SELECT DISTINCT * FROM payee LIMIT 1")).toBe(
-      "SELECT DISTINCT * FROM (SELECT * FROM payee) LIMIT 1",
+  it.each([
+    "SELECT DISTINCT * FROM payee LIMIT 1",
+    "SELECT distinct * FROM payee LIMIT 1",
+    "SELECT Distinct * FROM payee LIMIT 1",
+    "select distinct * from payee limit 1",
+    "SELECT DISTINCT* FROM payee LIMIT 1",
+    "SELECT distinct* FROM payee LIMIT 1",
+    "SELECT ALL * FROM payee LIMIT 1",
+    "SELECT all * FROM payee LIMIT 1",
+    "SELECT All * FROM payee LIMIT 1",
+  ])("keeps a star inner for %s (w31-routine/496)", (query) => {
+    expect(foldBqlColumnFrom(query)).toBe(
+      query.replace(/\bpayee\b/, "(SELECT * FROM payee)"),
     );
   });
+
+  it.each([
+    "SELECT distinct payee FROM payee LIMIT 1",
+    "SELECT distinct *, date FROM payee LIMIT 1",
+    "SELECT distinct_col * FROM payee LIMIT 1",
+  ])(
+    "keeps the explicit inner list for non-star DISTINCT forms: %s",
+    (query) => {
+      expect(foldBqlColumnFrom(query)).toBe(
+        query.replace(/FROM payee/, `FROM (SELECT ${INNER} FROM payee)`),
+      );
+    },
+  );
 
   it("leaves a trailing-terminator query alone (already folds)", () => {
     const query = "SELECT count(*) FROM payee;";
