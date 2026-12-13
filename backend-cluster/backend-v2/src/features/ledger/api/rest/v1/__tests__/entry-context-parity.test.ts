@@ -404,3 +404,72 @@ describe.each(["rest", "gql", "mcp"])("entry context via %s", (surface) => {
     }
   });
 });
+
+// w31-routine/504: typed GraphQL clients bind unused nullable alias variables to
+// explicit null; that must match omitting the unused twin, and both-null must
+// return the required-field error rather than the hash-format error.
+describe("GraphQL explicit null on entryHash/entry_hash alias (w31-routine/504)", () => {
+  const QUERY = `query($entryHash: String, $entry_hash: String) {
+    getLedgerEntryContext(ledgerId: "alice/main", entryHash: $entryHash, entry_hash: $entry_hash) {
+      generated_from
+      document_file
+      slice
+      sha256sum
+    }
+  }`;
+
+  it.each([
+    ["entryHash set, entry_hash null", { entryHash: H.copy, entry_hash: null }],
+    ["entryHash null, entry_hash set", { entryHash: null, entry_hash: H.copy }],
+  ])(
+    "accepts %s identically to omitting the unused twin",
+    async (_label, vars) => {
+      const f = await fixture();
+      try {
+        const baseline = await f.read("gql", H.copy);
+        f.journal.getContext.mockClear();
+
+        const response = await graphql({
+          schema,
+          source: QUERY,
+          variableValues: vars,
+          contextValue: { identity, getCurrentIdentity: () => identity },
+        });
+        expect(response.errors).toBeUndefined();
+        expect(
+          (response.data as { getLedgerEntryContext: Context })
+            .getLedgerEntryContext,
+        ).toEqual(baseline);
+        expect(f.journal.getContext).toHaveBeenCalledWith(
+          "alice",
+          "main",
+          H.copy,
+        );
+      } finally {
+        await f.close();
+      }
+    },
+  );
+
+  it("refuses both entryHash and entry_hash null with the required-field error", async () => {
+    const f = await fixture();
+    try {
+      const response = await graphql({
+        schema,
+        source: QUERY,
+        variableValues: { entryHash: null, entry_hash: null },
+        contextValue: { identity, getCurrentIdentity: () => identity },
+      });
+      const error = response.errors?.[0];
+      expect(error).toBeDefined();
+      expect(error?.originalError).toMatchObject({
+        category: "BAD_USER_INPUT",
+        message:
+          "entryHash is required (entry_hash, as list output spells it, also works).",
+      });
+      expect(f.journal.getContext).not.toHaveBeenCalled();
+    } finally {
+      await f.close();
+    }
+  });
+});

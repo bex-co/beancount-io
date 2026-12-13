@@ -659,6 +659,29 @@ describe.each(SURFACES)("moveEntrySources on %s (w1/m45)", (surface) => {
     }
   });
 
+  it("refuses conflicting entryHash and entry_hash before reaching the ledger", async () => {
+    const env = await fixture();
+    try {
+      const refused = await env.call(surface, {
+        ...MOVE,
+        entries: [
+          { entryHash: H_CAKE, entry_hash: H_TEA, sha256sum: hash(CAKE) },
+        ],
+        dryRun: true,
+      });
+      expect(refused).toMatchObject({
+        success: false,
+        code: "BAD_USER_INPUT",
+        message:
+          "Pass entryHash or entry_hash (as list output spells it), not two different hashes.",
+      });
+      expect(env.moveSourceSlices).not.toHaveBeenCalled();
+      expect(env.commits).toHaveLength(0);
+    } finally {
+      await env.close();
+    }
+  });
+
   it("refuses a read-only collaborator before reaching the ledger", async () => {
     const env = await fixture({ readOnly: true });
     try {
@@ -1042,4 +1065,85 @@ describe("dot-prefix path normalization on moveEntrySources (w31-routine/067)", 
       }
     },
   );
+});
+
+// w31-routine/504: typed GraphQL clients bind unused nullable alias fields to
+// explicit null; moveLedgerEntrySources must treat null as absent and return
+// the required-field error when both spellings are null.
+describe("GraphQL explicit null on entryHash/entry_hash alias (w31-routine/504)", () => {
+  it.each([
+    [
+      "entryHash set, entry_hash null",
+      [{ entryHash: H_CAKE, entry_hash: null, sha256sum: hash(CAKE) }],
+      H_CAKE,
+    ],
+    [
+      "entryHash null, entry_hash set",
+      [{ entryHash: null, entry_hash: H_TEA, sha256sum: hash(TEA) }],
+      H_TEA,
+    ],
+  ])(
+    "accepts %s identically to omitting the unused twin",
+    async (_label, entries, expectedHash) => {
+      const baselineEnv = await fixture();
+      let baselineResult: Record<string, unknown> | undefined;
+      try {
+        const baseline = await baselineEnv.call("gql", {
+          ...MOVE,
+          entries: [
+            {
+              entryHash: expectedHash,
+              sha256sum: expectedHash === H_CAKE ? hash(CAKE) : hash(TEA),
+            },
+          ],
+          dryRun: true,
+        });
+        expect(baseline.success).toBe(true);
+        baselineResult = baseline.result;
+      } finally {
+        await baselineEnv.close();
+      }
+
+      const env = await fixture();
+      try {
+        const res = await env.call("gql", {
+          ...MOVE,
+          entries,
+          dryRun: true,
+        });
+        expect(res.success).toBe(true);
+        expect(res.result).toEqual(baselineResult);
+        expect(env.moveSourceSlices).toHaveBeenCalledTimes(1);
+        expect(env.moveSourceSlices.mock.calls[0][2].entries).toEqual([
+          {
+            entry_hash: expectedHash,
+            sha256sum: expectedHash === H_CAKE ? hash(CAKE) : hash(TEA),
+          },
+        ]);
+      } finally {
+        await env.close();
+      }
+    },
+  );
+
+  it("refuses both entryHash and entry_hash null with the required-field error", async () => {
+    const env = await fixture();
+    try {
+      const refused = await env.call("gql", {
+        ...MOVE,
+        entries: [{ entryHash: null, entry_hash: null, sha256sum: hash(CAKE) }],
+        dryRun: true,
+      });
+      expect(refused).toMatchObject({
+        success: false,
+        code: "BAD_USER_INPUT",
+        message:
+          "entryHash is required (entry_hash, as list output spells it, also works).",
+      });
+      expect(env.moveSourceSlices).not.toHaveBeenCalled();
+      expect(env.commits).toHaveLength(0);
+    } finally {
+      await env.close();
+    }
+  });
 });

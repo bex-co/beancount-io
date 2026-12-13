@@ -8,10 +8,13 @@ import { BadUserInputError } from "@/shared/errors";
  * hashes are refused rather than guessed.
  */
 export function resolveEntryHash(input: {
-  entryHash?: string;
-  entry_hash?: string;
+  entryHash?: string | null;
+  entry_hash?: string | null;
 }): string {
-  const { entryHash, entry_hash: entryHashSnake } = input;
+  // GraphQL nullable args and input fields arrive as explicit null when set to
+  // null; that means missing, matching every sibling alias helper.
+  const entryHash = input.entryHash ?? undefined;
+  const entryHashSnake = input.entry_hash ?? undefined;
   if (
     entryHash !== undefined &&
     entryHashSnake !== undefined &&

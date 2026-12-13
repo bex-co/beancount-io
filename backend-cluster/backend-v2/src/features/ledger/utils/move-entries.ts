@@ -20,8 +20,8 @@ export const MOVE_INCLUDE_FROM_DESCRIPTION =
  */
 export function moveEntriesParams(input: {
   entries: readonly {
-    entryHash?: string;
-    entry_hash?: string;
+    entryHash?: string | null;
+    entry_hash?: string | null;
     sha256sum: string;
   }[];
   toPath: string;

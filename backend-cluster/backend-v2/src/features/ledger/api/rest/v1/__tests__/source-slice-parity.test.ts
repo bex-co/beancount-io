@@ -1097,22 +1097,135 @@ describe.each(["rest", "gql", "mcp"])("entry_hash alias via %s", (surface) => {
         await f.close();
       }
     });
+
+    it("refuses two different hashes without touching the ledger", async () => {
+      const f = await fixture();
+      const before = [...f.slices];
+      try {
+        const input = args(operation) as Record<string, unknown>;
+        const conflict =
+          operation === "delete_many"
+            ? {
+                entries: [
+                  {
+                    entryHash: ENTRY1,
+                    entry_hash: ENTRY_OTHER,
+                    sha256sum: hash(original),
+                  },
+                ],
+              }
+            : { ...input, entry_hash: ENTRY_OTHER };
+        expect((await f.call(surface, operation, conflict)).success).toBe(
+          false,
+        );
+        expect([...f.slices]).toEqual(before);
+        for (const call of Object.values(f.journal))
+          expect(call).not.toHaveBeenCalled();
+      } finally {
+        await f.close();
+      }
+    });
   });
-  it("refuses two different hashes without touching the ledger", async () => {
-    const f = await fixture();
-    const before = [...f.slices];
-    try {
-      const conflict = {
-        ...args("delete"),
-        entry_hash: ENTRY_OTHER,
+});
+
+// w31-routine/504: typed GraphQL clients bind unused nullable alias input fields
+// to explicit null; that must match omitting the unused twin across update,
+// delete, and delete-many, and both-null must return the required-field error
+// rather than the hash-format error.
+describe("GraphQL explicit null on entryHash/entry_hash alias (w31-routine/504)", () => {
+  const withNullTwin = (
+    operation: Operation,
+    pair: { entryHash: string | null; entry_hash: string | null },
+    dryRun = true,
+  ): Record<string, unknown> => {
+    if (operation === "delete_many") {
+      return {
+        entries: [{ ...pair, sha256sum: hash(original) }],
+        dryRun,
       };
-      expect((await f.call(surface, "delete", conflict)).success).toBe(false);
-      expect([...f.slices]).toEqual(before);
-      for (const call of Object.values(f.journal))
-        expect(call).not.toHaveBeenCalled();
-    } finally {
-      await f.close();
     }
+    return {
+      ...pair,
+      sha256sum: hash(original),
+      ...(operation === "update" ? { newContent: original } : {}),
+      dryRun,
+    };
+  };
+
+  describe.each(Object.keys(operations) as Operation[])("%s", (operation) => {
+    it.each([
+      [
+        "entryHash set, entry_hash null",
+        { entryHash: ENTRY1, entry_hash: null },
+      ],
+      [
+        "entryHash null, entry_hash set",
+        { entryHash: null, entry_hash: ENTRY1 },
+      ],
+    ])(
+      "accepts %s identically to omitting the unused twin",
+      async (_label, pair) => {
+        const baselineFixture = await fixture();
+        let baselineResult: unknown;
+        try {
+          const omittedInput =
+            operation === "delete_many"
+              ? {
+                  entries: [{ entryHash: ENTRY1, sha256sum: hash(original) }],
+                  dryRun: true,
+                }
+              : {
+                  entryHash: ENTRY1,
+                  sha256sum: hash(original),
+                  ...(operation === "update" ? { newContent: original } : {}),
+                  dryRun: true,
+                };
+          const baseline = await baselineFixture.call(
+            "gql",
+            operation,
+            omittedInput,
+          );
+          expect(baseline.success).toBe(true);
+          baselineResult = baseline.result;
+        } finally {
+          await baselineFixture.close();
+        }
+
+        const f = await fixture();
+        try {
+          const result = await f.call(
+            "gql",
+            operation,
+            withNullTwin(operation, pair),
+          );
+          expect(result.success).toBe(true);
+          expect(result.result).toEqual(baselineResult);
+        } finally {
+          await f.close();
+        }
+      },
+    );
+
+    it("refuses both entryHash and entry_hash null with the required-field error", async () => {
+      const f = await fixture();
+      try {
+        const result = await f.call(
+          "gql",
+          operation,
+          withNullTwin(operation, { entryHash: null, entry_hash: null }),
+        );
+        expect(result.success).toBe(false);
+        expect(result.errors?.[0]?.originalError).toMatchObject({
+          category: "BAD_USER_INPUT",
+          message:
+            "entryHash is required (entry_hash, as list output spells it, also works).",
+        });
+        for (const call of Object.values(f.journal))
+          expect(call).not.toHaveBeenCalled();
+      } finally {
+        await f.close();
+      }
+    });
   });
 });
 

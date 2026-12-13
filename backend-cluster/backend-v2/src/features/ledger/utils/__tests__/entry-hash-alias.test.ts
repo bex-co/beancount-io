@@ -28,6 +28,35 @@ describe("resolveEntryHash", () => {
       "entryHash is required (entry_hash, as list output spells it, also works).",
     );
   });
+
+  // w31-routine/504: GraphQL nullable args/fields arrive as explicit null when
+  // clients bind nullable alias variables; null means missing, never a hash.
+  it("treats explicit null on the unused spelling as absent", () => {
+    expect(resolveEntryHash({ entryHash: "a", entry_hash: null })).toBe("a");
+    expect(resolveEntryHash({ entryHash: null, entry_hash: "b" })).toBe("b");
+  });
+
+  it.each([
+    { entryHash: null, entry_hash: null },
+    { entryHash: null },
+    { entry_hash: null },
+  ])(
+    "refuses %j with the required-field error rather than returning null",
+    (input) => {
+      let thrown: unknown;
+      try {
+        resolveEntryHash(input);
+      } catch (error) {
+        thrown = error;
+      }
+      expect(thrown).toBeInstanceOf(BadUserInputError);
+      expect(thrown).toMatchObject({
+        category: "BAD_USER_INPUT",
+        message:
+          "entryHash is required (entry_hash, as list output spells it, also works).",
+      });
+    },
+  );
 });
 
 // w31-routine/054: entry-source optimistic-lock checksums are 64 lowercase hex digits.
