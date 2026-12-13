@@ -34,11 +34,13 @@
  *   names. Anything else is left for the engine — unquoting `"entries x"` into
  *   `FROM entries x` would silently re-scope to `entries`, worse than today.
  * - Quoted boolean/null literal spellings (`FROM "true"`, `FROM "FALSE"`,
- *   `FROM "null"`, w31-routine/523) are rewritten to `#`-sigilled table names
- *   (`FROM #true `) instead of bare words, so later entry-filter stages
+ *   `FROM "null"`, w31-routine/523) and quoted `FOLD_COLUMNS` names
+ *   (`FROM "payee"`, `FROM "date"`, `FROM "year"`, w31-routine/526) are
+ *   rewritten to `#`-sigilled table names (`FROM #true `, `FROM #payee `)
+ *   instead of bare words, so later entry-filter stages
  *   (`rescueInnerTableFrom` and `foldBqlColumnFrom`) keep them on the table
- *   lookup path (`table '#true' does not exist`) instead of turning a quoted
- *   table name into a boolean entry filter.
+ *   lookup path (`table '#true'` / `table '#payee' does not exist`) instead of
+ *   turning a non-existent quoted table name into a postings entry filter.
  * - Single-quoted names (`FROM 'entries'`) are left alone: those are string
  *   literals, not quoted identifiers, and re-scoping them is stock's error to
  *   define, not ours.
@@ -46,7 +48,7 @@
  *   the other normalizers), and an unterminated quote ends the scan with the
  *   query unchanged from that point — the engine still reports it.
  */
-import { FOLD_LITERALS } from "./bql-from-fold";
+import { FOLD_COLUMNS, FOLD_LITERALS } from "./bql-from-fold";
 import { matchFromKeyword, startsFromExpression } from "./bql-scan";
 export function unquoteBqlFromTables(query: string): string {
   if (!startsWithSelect(query)) return query;
@@ -140,6 +142,6 @@ function matchQuotedFromName(
   return {
     openQuote,
     end,
-    sigil: FOLD_LITERALS.has(name.toLowerCase()),
+    sigil: FOLD_LITERALS.has(name.toLowerCase()) || FOLD_COLUMNS.has(name),
   };
 }

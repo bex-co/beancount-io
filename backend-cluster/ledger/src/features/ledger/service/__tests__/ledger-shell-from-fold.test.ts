@@ -1,5 +1,6 @@
 import type { QueryResult } from "@rustledger/wasm";
 import { idColumnError } from "@/foundation/rustledger/id-column-guard";
+import { quotedColumnError } from "@/foundation/rustledger/quoted-column-guard";
 import { starAliasError } from "@/foundation/rustledger/star-alias-guard";
 import {
   LedgerShellService,
@@ -44,43 +45,110 @@ function makeService() {
   };
 }
 
-// w23-routine/116, w31-routine/516: the full normalizer pipeline runs comments
-// → unquote → terminator → fold, in that order. The fold must see the
-// unquoted, unterminated query: unquoting first lets quoted columns classify,
-// and the terminator first lets bare-`;` columns join the parenthesized
-// entry-filter form `FROM (<col>)`.
+// w23-routine/116, w31-routine/516, w31-routine/526: the full normalizer
+// pipeline runs comments → unquote → terminator → inner-table rescue → fold,
+// in that order. Bare `FROM <col>` strips a trailing `;` first and then
+// parenthesizes into `FROM (<col>)`, while quoted `FROM "<col>"` is sigilled
+// to `FROM #<col>` during unquote so it stays on the unknown-table path
+// instead of folding as a postings entry filter.
 describe("LedgerShellService column-fold normalization", () => {
   beforeEach(() => {
     queryLedgerFilesResult.mockReset();
     queryLedgerFilesResult.mockResolvedValue(SUCCESS);
   });
 
-  it("unquotes, strips, then parenthesizes in queryShell", async () => {
+  it("strips then parenthesizes a bare fold column in queryShell", async () => {
     await makeService().queryShell({
       ledgerId: "open_ledger/example",
       userId: undefined,
-      query: 'SELECT count(*) FROM "payee" LIMIT 1;',
+      query: "SELECT count(*) FROM payee LIMIT 1;",
     });
     expect(queryLedgerFilesResult).toHaveBeenCalledWith(
       expect.anything(),
       "main.beancount",
-      "SELECT count(*) FROM  (payee)  LIMIT 1 ",
+      "SELECT count(*) FROM (payee) LIMIT 1 ",
       { repoPaths: undefined },
     );
   });
 
-  it("unquotes, strips, then parenthesizes in queryShellText", async () => {
+  it("strips then parenthesizes a bare fold column in queryShellText", async () => {
     await makeService().queryShellText({
       ledgerId: "open_ledger/example",
       userId: undefined,
-      query: 'SELECT count(*) FROM "payee" LIMIT 1;',
+      query: "SELECT count(*) FROM payee LIMIT 1;",
     });
     expect(queryLedgerFilesResult).toHaveBeenCalledWith(
       expect.anything(),
       "main.beancount",
-      "SELECT count(*) FROM  (payee)  LIMIT 1 ",
+      "SELECT count(*) FROM (payee) LIMIT 1 ",
       { repoPaths: undefined },
     );
+  });
+
+  it.each([
+    ['SELECT count(*) FROM "payee"', "SELECT count(*) FROM #payee "],
+    ['SELECT count(*) FROM "date"', "SELECT count(*) FROM #date "],
+    ['SELECT count(*) FROM "year"', "SELECT count(*) FROM #year "],
+    ['SELECT * FROM "payee" LIMIT 2', "SELECT * FROM #payee  LIMIT 2"],
+    [
+      'SELECT count(*) FROM "payee" LIMIT 1;',
+      "SELECT count(*) FROM #payee  LIMIT 1 ",
+    ],
+    [
+      'SELECT count(*) FROM (SELECT * FROM "payee")',
+      "SELECT count(*) FROM (SELECT * FROM #payee WHERE true )",
+    ],
+    [
+      'SELECT count(*) FROM (SELECT * FROM "date")',
+      "SELECT count(*) FROM (SELECT * FROM #date WHERE true )",
+    ],
+  ])(
+    "keeps quoted FOLD_COLUMNS table name %s on the #-sigilled table path in queryShell and queryShellText (w31-routine/526)",
+    async (query, expected) => {
+      expect(normalizeBqlQueryForEngine(query)).toBe(expected);
+      await makeService().queryShell({
+        ledgerId: "open_ledger/example",
+        userId: undefined,
+        query,
+      });
+      expect(queryLedgerFilesResult).toHaveBeenLastCalledWith(
+        expect.anything(),
+        "main.beancount",
+        expected,
+        { repoPaths: undefined },
+      );
+      await makeService().queryShellText({
+        ledgerId: "open_ledger/example",
+        userId: undefined,
+        query,
+      });
+      expect(queryLedgerFilesResult).toHaveBeenLastCalledWith(
+        expect.anything(),
+        "main.beancount",
+        expected,
+        { repoPaths: undefined },
+      );
+    },
+  );
+
+  it.each([
+    ['SELECT count(*) FROM "postings"', "SELECT count(*) FROM  postings "],
+    ['SELECT count(*) FROM "entries"', "SELECT count(*) FROM  entries "],
+    ['SELECT count(*) FROM "accounts"', "SELECT count(*) FROM  accounts "],
+    ["SELECT count(*) FROM payee", "SELECT count(*) FROM (payee)"],
+    ['SELECT count(*) FROM "PAYEE"', "SELECT count(*) FROM  PAYEE "],
+  ])(
+    "keeps table, bare fold, and uppercase quoted controls unchanged for %s (w31-routine/526)",
+    (query, expected) => {
+      expect(normalizeBqlQueryForEngine(query)).toBe(expected);
+    },
+  );
+
+  it("keeps SELECT FROM entry-filter expression quoted so quotedColumnError refuses it (w31-routine/524, w31-routine/526)", () => {
+    const query = 'SELECT date, payee FROM "payee" = payee';
+    const normalized = normalizeBqlQueryForEngine(query);
+    expect(normalized).toBe(query);
+    expect(quotedColumnError(normalized)).toBeDefined();
   });
 
   it("parenthesizes a trailing-terminator bare column after stripping ;", async () => {

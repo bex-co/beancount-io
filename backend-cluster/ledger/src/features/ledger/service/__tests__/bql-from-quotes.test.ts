@@ -1,3 +1,4 @@
+import { FOLD_COLUMNS } from "../bql-from-fold";
 import { unquoteBqlFromTables } from "../bql-from-quotes";
 
 describe("unquoteBqlFromTables", () => {
@@ -179,6 +180,76 @@ describe("unquoteBqlFromTables", () => {
     ['SELECT date FROM"true"', "SELECT date FROM #true "],
   ])(
     "rewrites quoted boolean/null FROM table names to #-sigilled tables (w31-routine/523): %s",
+    (query, expected) => {
+      expect(unquoteBqlFromTables(query)).toBe(expected);
+    },
+  );
+
+  it.each([
+    ['SELECT count(*) FROM "payee"', "SELECT count(*) FROM #payee "],
+    ['SELECT count(*) FROM "date"', "SELECT count(*) FROM #date "],
+    ['SELECT count(*) FROM "year"', "SELECT count(*) FROM #year "],
+    ['SELECT * FROM "payee" LIMIT 2', "SELECT * FROM #payee  LIMIT 2"],
+    ['SELECT count(*) FROM "payee";', "SELECT count(*) FROM #payee ;"],
+    [
+      'SELECT count(*) FROM (SELECT * FROM "payee")',
+      "SELECT count(*) FROM (SELECT * FROM #payee )",
+    ],
+    [
+      'SELECT count(*) FROM (SELECT * FROM "date")',
+      "SELECT count(*) FROM (SELECT * FROM #date )",
+    ],
+    ['SELECT count(*) FROM"payee"', "SELECT count(*) FROM #payee "],
+  ])(
+    "rewrites quoted FOLD_COLUMNS FROM table names to #-sigilled tables (w31-routine/526): %s",
+    (query, expected) => {
+      expect(unquoteBqlFromTables(query)).toBe(expected);
+    },
+  );
+
+  it("rewrites every FOLD_COLUMNS member to a #-sigilled table in top-level and subquery forms (w31-routine/526)", () => {
+    for (const column of FOLD_COLUMNS) {
+      expect(unquoteBqlFromTables(`SELECT count(*) FROM "${column}"`)).toBe(
+        `SELECT count(*) FROM #${column} `,
+      );
+      expect(
+        unquoteBqlFromTables(
+          `SELECT count(*) FROM (SELECT * FROM "${column}")`,
+        ),
+      ).toBe(`SELECT count(*) FROM (SELECT * FROM #${column} )`);
+    }
+  });
+
+  it.each([
+    "accounts",
+    "balances",
+    "commodities",
+    "documents",
+    "entries",
+    "events",
+    "notes",
+    "postings",
+    "prices",
+    "transactions",
+  ])(
+    "unquotes real system table %s without # sigil and never includes it in FOLD_COLUMNS (w31-routine/526)",
+    (table) => {
+      expect(FOLD_COLUMNS.has(table)).toBe(false);
+      expect(unquoteBqlFromTables(`SELECT count(*) FROM "${table}"`)).toBe(
+        `SELECT count(*) FROM  ${table} `,
+      );
+    },
+  );
+
+  it.each([
+    ['SELECT count(*) FROM "PAYEE"', "SELECT count(*) FROM  PAYEE "],
+    [
+      'SELECT count(*) FROM (SELECT * FROM "PAYEE")',
+      "SELECT count(*) FROM (SELECT * FROM  PAYEE )",
+    ],
+    ["SELECT count(*) FROM payee", "SELECT count(*) FROM payee"],
+  ])(
+    "leaves uppercase quoted fold columns unsigilled and unquoted fold columns untouched (w31-routine/526): %s",
     (query, expected) => {
       expect(unquoteBqlFromTables(query)).toBe(expected);
     },

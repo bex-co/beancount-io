@@ -9555,6 +9555,78 @@ async function main(): Promise<void> {
     "✓ bare FROM TRUE/FALSE/NULL top-level and subquery filters match stock through LedgerShellService (w31-routine/523)",
   );
 
+  // w31-routine/526: quoted FOLD_COLUMNS table names (`FROM "payee"`,
+  // `FROM "date"`, `FROM "year"`, `FROM (SELECT * FROM "payee")`) must be
+  // sigilled with `#` by `unquoteBqlFromTables` and fail as unknown tables
+  // through both queryShell and queryShellText, while bare `FROM payee` and
+  // valid quoted tables (`FROM "postings"`, `FROM "entries"`, `FROM "accounts"`)
+  // keep returning stock's counts.
+  for (const [query, expectedPattern] of [
+    ['SELECT count(*) FROM "payee"', /table '#payee' does not exist/],
+    ['SELECT count(*) FROM "date"', /table '#date' does not exist/],
+    ['SELECT count(*) FROM "year"', /table '#year' does not exist/],
+    ['SELECT * FROM "payee" LIMIT 2', /table '#payee' does not exist/],
+    ['SELECT count(*) FROM "payee";', /table '#payee' does not exist/],
+    [
+      'SELECT count(*) FROM (SELECT * FROM "payee")',
+      /table '#payee' does not exist/,
+    ],
+    [
+      'SELECT count(*) FROM (SELECT * FROM "date")',
+      /table '#date' does not exist/,
+    ],
+    ['SELECT count(*) FROM "PAYEE"', /table 'PAYEE' does not exist/],
+  ] as const) {
+    await rejects(
+      () =>
+        foldWildcardShell.queryShell({
+          ...foldWildcardParams,
+          query,
+        }),
+      (err: unknown) =>
+        err instanceof BadUserInputError && expectedPattern.test(err.message),
+      `LedgerShellService.queryShell refuses ${query} with ${expectedPattern} (w31-routine/526)`,
+    );
+    await rejects(
+      () =>
+        foldWildcardShell.queryShellText({
+          ...foldWildcardParams,
+          query,
+        }),
+      (err: unknown) =>
+        err instanceof BadUserInputError && expectedPattern.test(err.message),
+      `LedgerShellService.queryShellText refuses ${query} with ${expectedPattern} (w31-routine/526)`,
+    );
+  }
+  for (const [query, expectedCount] of [
+    ["SELECT count(*) FROM payee", 4],
+    ["SELECT count(*) FROM (SELECT * FROM payee)", 4],
+    ['SELECT count(*) FROM "postings"', 6],
+    ['SELECT count(*) FROM "entries"', 5],
+    ['SELECT count(*) FROM "accounts"', 2],
+  ] as const) {
+    const shellRes = await foldWildcardShell.queryShell({
+      ...foldWildcardParams,
+      query,
+    });
+    deepStrictEqual(
+      shellRes.table?.rows,
+      [[expectedCount]],
+      `LedgerShellService.queryShell returns [[${expectedCount}]] for ${query} (w31-routine/526)`,
+    );
+    const textRes = await foldWildcardShell.queryShellText({
+      ...foldWildcardParams,
+      query,
+    });
+    assert(
+      textRes.rowCount === 1 && textRes.text.includes(String(expectedCount)),
+      `LedgerShellService.queryShellText returns count ${expectedCount} for ${query} (w31-routine/526)`,
+    );
+  }
+  console.log(
+    "✓ quoted FOLD_COLUMNS FROM names fail as unknown tables while bare fold and quoted tables succeed (w31-routine/526)",
+  );
+
   // Star alias (w23-routine/127): the raw engine accepts `SELECT * AS x` and answers
   // it mismatched — one declared column over star-width rows — while stock
   // ParseErrors, so the query path refuses it before it runs.
