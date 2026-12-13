@@ -1349,14 +1349,17 @@ BETWEEN is inclusive on both ends, so this is the same predicate, and the
 parentheses keep the surrounding `AND`, `OR` and `NOT`. In `WHERE`, `HAVING`
 and a `FROM` filter the rows are stock's, and `NOT x BETWEEN …` keeps the rows
 where `x` is NULL, as stock's `NOT` does. The rewrite applies to a bare or
-dotted column or a function call (`number(price)`, `year(cost_date)`,
-`getprice('EUR', 'USD', date)`) between two literals: strings, numbers with an
-optional minus sign, or dates. Anything else is left as written:
+dotted column, a function call (`number(price)`, `year(cost_date)`,
+`getprice('EUR', 'USD', date)`), or one wrapped in balanced grouping
+parentheses (`(payee)`, `((payee))`, `(entry.payee)`, `(lower(payee))`),
+between two literals — strings, numbers with an optional minus sign, or dates —
+optionally wrapped in balanced grouping parentheses (`('A')`, `(1)`, `(-5.5)`,
+`(2026-01-01)`) (w31-routine/532). Anything else is left as written:
 
 - An operand or a bound that an operator takes into a larger expression
-  (`2 * x BETWEEN 1 AND 5`, `x BETWEEN 1 AND 100 + 5`), a parenthesized
-  operand, or a bound that is a column or a call. These still meet the
-  engine's refusal on a NULL row. Write the pair yourself.
+  (`2 * x BETWEEN 1 AND 5`, `(x + 1) BETWEEN 1 AND 5`, `x BETWEEN 1 AND 100 + 5`),
+  or a bound that is a column or a call. These still meet the engine's refusal
+  on a NULL row. Write the pair yourself.
 - A number or date `BETWEEN` right after `FROM`. That filter reads entries,
   whose number and date columns are never NULL.
 

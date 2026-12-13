@@ -7981,6 +7981,114 @@ async function main(): Promise<void> {
       `pipelined BETWEEN over a NULL counts no row: ${nullBetween} read ${JSON.stringify(pipelined.rows)}`,
     );
   }
+  // w31-routine/532: parenthesized operands and parenthesized literal bounds
+  // must also rewrite and answer stock beanquery's rows through LedgerShellService
+  // over a ledger containing NULL payee and NULL cost_number rows.
+  const parenthesizedBetweenSource = readFileSync(
+    join(__dirname, "bql-oracle/fixtures/between.bean"),
+    "utf8",
+  );
+  const parenthesizedBetweenShell = new LedgerShellService(
+    singleFileRepoFactory(parenthesizedBetweenSource) as never,
+    {} as never,
+  );
+  const parenthesizedBetweenParams = {
+    ledgerId: "synthetic/between-parenthesized",
+    userId: undefined,
+  };
+  for (const rawBlocked of [
+    "SELECT account FROM postings WHERE (payee) BETWEEN 'A' AND 'Z'",
+    "SELECT account FROM postings WHERE payee BETWEEN ('A') AND ('Z')",
+    "SELECT account FROM postings WHERE (cost_number) BETWEEN (1) AND (100)",
+    "SELECT account FROM postings WHERE cost_number BETWEEN (1) AND (100)",
+  ]) {
+    const raw = await withLedger(
+      { "main.bean": parenthesizedBetweenSource },
+      "main.bean",
+      (ledger) => ledger.query(rawBlocked),
+    );
+    assert(
+      raw.errors.some((e) => e.severity === "error"),
+      `raw engine still refuses parenthesized BETWEEN over a NULL (normalization is load-bearing): ${rawBlocked}`,
+    );
+  }
+  const payeeMatchRows = [
+    ["Assets:Bank:Checking"],
+    ["Equity:Opening"],
+    ["Assets:Broker:QVTI"],
+    ["Assets:Bank:Checking"],
+    ["Assets:Bank:EUR"],
+    ["Assets:Bank:Checking"],
+    ["Assets:Broker:QVTI"],
+    ["Assets:Bank:Checking"],
+  ];
+  for (const [query, expectedRows] of [
+    [
+      "SELECT account FROM postings WHERE (payee) BETWEEN 'A' AND 'Z'",
+      payeeMatchRows,
+    ],
+    [
+      "SELECT account FROM postings WHERE ((payee)) BETWEEN 'A' AND 'Z'",
+      payeeMatchRows,
+    ],
+    [
+      "SELECT account FROM postings WHERE payee BETWEEN ('A') AND ('Z')",
+      payeeMatchRows,
+    ],
+    [
+      "SELECT account FROM postings WHERE payee BETWEEN (('A')) AND (('Z'))",
+      payeeMatchRows,
+    ],
+    [
+      "SELECT account FROM postings WHERE (entry.payee) BETWEEN 'A' AND 'Z'",
+      payeeMatchRows,
+    ],
+    [
+      "SELECT account FROM postings WHERE (lower(payee)) BETWEEN 'a' AND 'z'",
+      payeeMatchRows,
+    ],
+    [
+      "SELECT account FROM postings WHERE (cost_number) BETWEEN (1) AND (100)",
+      [["Assets:Broker:QVTI"]],
+    ],
+    [
+      "SELECT account FROM postings WHERE cost_number BETWEEN (1) AND (100)",
+      [["Assets:Broker:QVTI"]],
+    ],
+    [
+      "SELECT account FROM postings WHERE (cost_date) BETWEEN (2025-01-01) AND (2025-12-31)",
+      [["Assets:Broker:QVTI"]],
+    ],
+    [
+      "SELECT account FROM postings WHERE (payee) NOT BETWEEN ('A') AND ('Z')",
+      [["Expenses:Fees"], ["Assets:Bank:Checking"]],
+    ],
+    [
+      "SELECT count(*) FROM postings WHERE NOT (cost_number) BETWEEN (100) AND (105)",
+      [[9]],
+    ],
+    [
+      "SELECT count(*) FROM (payee) BETWEEN ('A') AND ('Z')",
+      [[8]],
+    ],
+    [
+      "SELECT count(*) FROM (year) BETWEEN (2025) AND (2025)",
+      [[8]],
+    ],
+  ] as const) {
+    const result = await parenthesizedBetweenShell.queryShell({
+      ...parenthesizedBetweenParams,
+      query,
+    });
+    deepStrictEqual(
+      result.table?.rows,
+      expectedRows,
+      `shell answers parenthesized BETWEEN over NULL rows: ${query}`,
+    );
+  }
+  console.log(
+    "✓ LedgerShellService answers parenthesized BETWEEN operands and literal bounds over NULL rows (w31-routine/532)",
+  );
   // w23-routine/197: the engine's grammar also accepts the stock-invalid mid-currency
   // tolerance, so the snapshot reports it at its line while the valid
   // spelling stays clean.

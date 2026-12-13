@@ -1,6 +1,6 @@
 /**
  * Rewrites `x BETWEEN low AND high` into the ordering pair the engine does
- * evaluate (w23-routine/191, w31-routine/298).
+ * evaluate (w23-routine/191, w31-routine/298, w31-routine/532).
  *
  * rustledger 0.24.0 refuses the whole query (`type error: cannot compare
  * values`) as soon as a BETWEEN operand is NULL on one row: `payee` on a
@@ -18,10 +18,13 @@
  *
  * Only the shape that is provably the same predicate moves:
  *
- * - the operand is a bare or dotted column, or a function call whose
- *   parentheses balance (`number(price)`, `getprice('EUR', 'USD', date)`);
- * - both bounds are literals: strings, numbers with an optional minus sign,
- *   or dates;
+ * - the operand is a bare or dotted column, a function call whose parentheses
+ *   balance (`number(price)`, `getprice('EUR', 'USD', date)`), or one wrapped
+ *   in balanced grouping parentheses (`(payee)`, `((payee))`, `(entry.payee)`,
+ *   `(lower(payee))`);
+ * - both bounds are literals — strings, numbers with an optional minus sign,
+ *   or dates — optionally wrapped in balanced grouping parentheses (`('A')`,
+ *   `(('A'))`, `(1)`, `(-5.5)`, `(2026-01-01)`);
  * - the BETWEEN stands alone: after the start, `(`, `,` or a clause or
  *   boolean keyword, and before the end, `)`, `,`, `;` or one. An operator on
  *   either side would take the operand or a bound into its own expression
@@ -123,16 +126,16 @@ function betweenEdit(
   masked: string,
   at: number,
 ): Edit | undefined {
-  // Forward: two literal bounds, then the end of the condition.
+  // Forward: two literal bounds (optionally parenthesized), then the end of the condition.
   const lowStart = stickyEnd(GAP, masked, at + "between".length);
   if (lowStart === undefined) return undefined;
-  const lowEnd = stickyEnd(LITERAL, masked, lowStart);
-  if (lowEnd === undefined) return undefined;
-  const highStart = stickyEnd(AND, masked, lowEnd);
+  const low = matchBound(masked, lowStart);
+  if (low === undefined) return undefined;
+  const highStart = stickyEnd(AND, masked, low.end);
   if (highStart === undefined) return undefined;
-  const highEnd = stickyEnd(LITERAL, masked, highStart);
-  if (highEnd === undefined) return undefined;
-  AFTER.lastIndex = highEnd;
+  const high = matchBound(masked, highStart);
+  if (high === undefined) return undefined;
+  AFTER.lastIndex = high.end;
   const after = AFTER.exec(masked);
   if (after === null) return undefined;
   if (after[1] !== undefined && !AFTER_WORDS.has(after[1].toLowerCase())) {
@@ -148,22 +151,52 @@ function betweenEdit(
   if (start === undefined) return undefined;
   const before = wordOrMarkBefore(masked, start);
   if (before === undefined) return undefined;
-  const low = query.slice(lowStart, lowEnd);
-  const high = query.slice(highStart, highEnd);
-  if (before === "from" && !(isString(low) && isString(high))) {
+  if (
+    before === "from" &&
+    !(isQuote(masked[low.literalStart]) && isQuote(masked[high.literalStart]))
+  ) {
     return undefined;
   }
 
   const operand = query.slice(start, operandEnd);
-  const pair = `${operand} >= ${low} AND ${operand} <= ${high}`;
+  const lowText = query.slice(lowStart, low.end);
+  const highText = query.slice(highStart, high.end);
+  const pair = `${operand} >= ${lowText} AND ${operand} <= ${highText}`;
   return {
     start,
-    end: highEnd,
+    end: high.end,
     text: negate ? `NOT (${pair})` : `(${pair})`,
   };
 }
 
-/** Where a bare or dotted column, or a balanced call, ending at `end` starts. */
+/** A literal bound starting at `at`, optionally wrapped in balanced grouping parentheses. */
+function matchBound(
+  masked: string,
+  at: number,
+): { end: number; literalStart: number } | undefined {
+  let i = at;
+  let depth = 0;
+  while (i < masked.length && masked[i] === "(") {
+    depth += 1;
+    i = spaceAfter(masked, i + 1);
+  }
+  const literalStart = i;
+  const literalEnd = stickyEnd(LITERAL, masked, literalStart);
+  if (literalEnd === undefined) return undefined;
+  i = literalEnd;
+  while (depth > 0) {
+    i = spaceAfter(masked, i);
+    if (i >= masked.length || masked[i] !== ")") return undefined;
+    depth -= 1;
+    i += 1;
+  }
+  return { end: i, literalStart };
+}
+
+/**
+ * Where a bare or dotted column, a balanced call, or a parenthesized grouping
+ * of one, ending at `end` starts.
+ */
 function operandStart(masked: string, end: number): number | undefined {
   if (masked[end - 1] === ")") {
     const open = openingParen(masked, end - 1);
@@ -171,8 +204,10 @@ function operandStart(masked: string, end: number): number | undefined {
     const nameEnd = spaceBefore(masked, open);
     const nameStart = wordBefore(masked, nameEnd);
     const name = masked.slice(nameStart, nameEnd);
-    if (!isName(name) || masked[nameStart - 1] === ".") return undefined;
-    return nameStart;
+    if (isName(name)) {
+      return masked[nameStart - 1] === "." ? undefined : nameStart;
+    }
+    return isOperandSpan(masked, open + 1, end - 1) ? open : undefined;
   }
   const last = wordBefore(masked, end);
   if (!isName(masked.slice(last, end))) return undefined;
@@ -180,6 +215,50 @@ function operandStart(masked: string, end: number): number | undefined {
   const first = wordBefore(masked, last - 1);
   if (!isName(masked.slice(first, last - 1))) return undefined;
   return masked[first - 1] === "." ? undefined : first;
+}
+
+/**
+ * Whether `masked.slice(start, end)` (trimmed) is a bare or dotted column, a
+ * balanced call, or one wrapped in balanced grouping parentheses. Single
+ * forward pass so deeply nested parentheses stay linear-time.
+ */
+function isOperandSpan(masked: string, start: number, end: number): boolean {
+  let lo = spaceAfter(masked, start, end);
+  const hi = spaceBefore(masked, end);
+  if (lo >= hi) return false;
+
+  let depth = 0;
+  while (lo < hi && masked[lo] === "(") {
+    depth += 1;
+    lo = spaceAfter(masked, lo + 1, hi);
+  }
+
+  let i = lo;
+  while (i < hi && NAME_CHAR.test(masked[i] as string)) i += 1;
+  if (!isName(masked.slice(lo, i))) return false;
+
+  if (i < hi && masked[i] === ".") {
+    const secondStart = i + 1;
+    let j = secondStart;
+    while (j < hi && NAME_CHAR.test(masked[j] as string)) j += 1;
+    if (!isName(masked.slice(secondStart, j))) return false;
+    i = j;
+  } else {
+    const afterFirst = spaceAfter(masked, i, hi);
+    if (afterFirst < hi && masked[afterFirst] === "(") {
+      const close = closingParen(masked, afterFirst, hi);
+      if (close === undefined) return false;
+      i = close + 1;
+    }
+  }
+
+  while (depth > 0) {
+    i = spaceAfter(masked, i, hi);
+    if (i >= hi || masked[i] !== ")") return false;
+    depth -= 1;
+    i += 1;
+  }
+  return spaceAfter(masked, i, hi) === hi;
 }
 
 /**
@@ -209,12 +288,29 @@ function openingParen(masked: string, close: number): number | undefined {
   return undefined;
 }
 
+/** The `)` in `[open, end)` that the `(` at `open` opens. */
+function closingParen(
+  masked: string,
+  open: number,
+  end: number,
+): number | undefined {
+  let depth = 0;
+  for (let i = open; i < end; i += 1) {
+    if (masked[i] === "(") depth += 1;
+    else if (masked[i] === ")") {
+      depth -= 1;
+      if (depth === 0) return i;
+    }
+  }
+  return undefined;
+}
+
 function isName(word: string): boolean {
   return NAME.test(word) && !KEYWORDS.has(word.toLowerCase());
 }
 
-function isString(literal: string): boolean {
-  return literal.startsWith("'") || literal.startsWith('"');
+function isQuote(ch: string | undefined): boolean {
+  return ch === "'" || ch === '"';
 }
 
 /** The start of the run of name characters that ends at `end`. */
@@ -228,6 +324,13 @@ function wordBefore(text: string, end: number): number {
 function spaceBefore(text: string, end: number): number {
   let i = end;
   while (i > 0 && SPACE.test(text[i - 1] as string)) i -= 1;
+  return i;
+}
+
+/** `start`, moved forward over any whitespace before `end`. */
+function spaceAfter(text: string, start: number, end = text.length): number {
+  let i = start;
+  while (i < end && SPACE.test(text[i] as string)) i += 1;
   return i;
 }
 
