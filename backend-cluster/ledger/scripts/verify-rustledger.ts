@@ -14380,9 +14380,12 @@ async function main(): Promise<void> {
     "filter_currency(sum(position), 'USD') runs, as the refusal says",
   );
 
-  // w23-routine/020: BALANCES/JOURNAL … AT value come back in units, and a BALANCES
-  // FROM window that sells an earlier lot fails. The first check of each
-  // pair fails once an engine bump fixes it, and its guard or hint can go.
+  // w23-routine/020 & w31-routine/522: BALANCES/JOURNAL … AT <fn> come back
+  // in raw units for every function other than units and cost (including
+  // AT value, stock-valid JOURNAL … AT str, and unknown functions like
+  // AT nosuchfn / AT convert), and a BALANCES FROM window that sells an
+  // earlier lot fails. The first check of each pair fails once an engine bump
+  // fixes it, and its guard or hint can go.
   const lotFiles: FileMap = {
     "main.bean": [
       "2020-01-01 open Assets:Broker",
@@ -14402,13 +14405,22 @@ async function main(): Promise<void> {
       "",
     ].join("\n"),
   };
-  const rawAtValue = await withLedger(lotFiles, "main.bean", (ledger) =>
-    ledger.query("BALANCES AT value WHERE account ~ 'Broker'"),
-  );
-  assert(
-    JSON.stringify(rawAtValue.rows).includes('"currency":"VHT"'),
-    "raw engine still answers BALANCES AT value in units (w23-routine/020)",
-  );
+  for (const rawAtQuery of [
+    "BALANCES AT value WHERE account ~ 'Broker'",
+    "BALANCES AT nosuchfn WHERE account ~ 'Broker'",
+    "BALANCES AT convert WHERE account ~ 'Broker'",
+    "JOURNAL 'Assets:Broker' AT nosuchfn",
+    "JOURNAL 'Assets:Broker' AT str",
+  ]) {
+    const rawAt = await withLedger(lotFiles, "main.bean", (ledger) =>
+      ledger.query(rawAtQuery),
+    );
+    assert(
+      rawAt.errors.length === 0 &&
+        JSON.stringify(rawAt.rows).includes('"currency":"VHT"'),
+      `raw engine still answers ${rawAtQuery} in raw units (w23-routine/020, w31-routine/522)`,
+    );
+  }
   const guardedAtValue = await queryLedgerFilesResult(
     lotFiles,
     "main.bean",
@@ -14420,6 +14432,52 @@ async function main(): Promise<void> {
         true,
     "the query path refuses BALANCES AT value and names sum(value(position))",
   );
+  const lotShell = new LedgerShellService(
+    fileMapRepoFactory(lotFiles) as never,
+    {} as never,
+  );
+  for (const [query, expectedSnippet] of [
+    ["BALANCES AT value WHERE account ~ 'Broker'", "sum(value(position))"],
+    ["JOURNAL 'Assets:Broker' AT value", "value(balance)"],
+    ["BALANCES AT nosuchfn WHERE account ~ 'Broker'", "AT nosuchfn"],
+    ["BALANCES AT convert WHERE account ~ 'Broker'", "AT convert"],
+    ["BALANCES AT weight WHERE account ~ 'Broker'", "AT weight"],
+    ["JOURNAL 'Assets:Broker' AT nosuchfn", "AT nosuchfn"],
+    ["JOURNAL 'Assets:Broker' AT str", "str(position), str(balance)"],
+    ["JOURNAL AT nosuchfn", "AT nosuchfn"],
+  ] as const) {
+    await rejects(
+      () =>
+        lotShell.queryShell({
+          ledgerId: "synthetic/at-fn-guard",
+          userId: undefined,
+          query,
+        }),
+      (err: unknown) =>
+        err instanceof BadUserInputError &&
+        err.message.includes(expectedSnippet),
+    );
+    console.log(
+      `✓ LedgerShellService refuses ${query} naming ${expectedSnippet}`,
+    );
+  }
+  for (const [query, expectedCurrency] of [
+    ["BALANCES AT units WHERE account ~ 'Broker'", "VHT"],
+    ["BALANCES AT cost WHERE account ~ 'Broker'", "USD"],
+    ["JOURNAL 'Assets:Broker' AT units", "VHT"],
+    ["JOURNAL 'Assets:Broker' AT cost", "USD"],
+  ] as const) {
+    const res = await lotShell.queryShell({
+      ledgerId: "synthetic/at-fn-guard",
+      userId: undefined,
+      query,
+    });
+    assert(
+      (res.table?.rows.length ?? 0) > 0 &&
+        JSON.stringify(res.table?.rows).includes(expectedCurrency),
+      `LedgerShellService keeps ${query} answering in ${expectedCurrency}`,
+    );
+  }
   const valued = await queryLedgerFilesResult(
     lotFiles,
     "main.bean",
