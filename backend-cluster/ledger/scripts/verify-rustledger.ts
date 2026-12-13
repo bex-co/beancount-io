@@ -11078,10 +11078,11 @@ async function main(): Promise<void> {
     );
   }
 
-  // Masked unknown names (w23-routine/135): the raw engine resolves value-clause
-  // names lazily, so empty input masks unknown functions/columns with a
-  // clean empty result — the query path re-runs empties with every
-  // WHERE widened to OR TRUE and adopts name-shaped failures.
+  // Masked unknown names (w23-routine/135, w31-routine/521): the raw engine
+  // resolves value-clause names lazily, so empty input masks unknown
+  // functions/columns with a clean empty result — the query path re-runs
+  // empties with every postings FROM filter/window and WHERE defeated (and
+  // LIMIT 1 on SELECT only) and adopts name-shaped failures.
   const rawMasked = await withLedger(FILES, "main.beancount", (ledger) =>
     ledger.query("SELECT nosuchfn(payee) FROM postings WHERE FALSE LIMIT 1"),
   );
@@ -11090,6 +11091,21 @@ async function main(): Promise<void> {
       !rawMasked.errors.some((e) => e.severity === "error"),
     "raw engine still masks unknown names over empty input (the probe is load-bearing)",
   );
+  for (const rawQuery of [
+    "SELECT nosuchfn(payee) FROM year = 1999",
+    "SELECT nosuchcol FROM OPEN ON 2099-01-01",
+    "SELECT nosuchcol FROM CLOSE ON 2000-01-01",
+    "BALANCES FROM year = 1999 WHERE nosuchcol = 1",
+  ]) {
+    const rawFromMasked = await withLedger(FILES, "main.beancount", (ledger) =>
+      ledger.query(rawQuery),
+    );
+    assert(
+      rawFromMasked.rows.length === 0 &&
+        !rawFromMasked.errors.some((e) => e.severity === "error"),
+      `raw engine still masks ${rawQuery} (w31-routine/521)`,
+    );
+  }
   for (const [query, marker] of [
     [
       "SELECT nosuchfn(payee) FROM postings WHERE FALSE LIMIT 1",
@@ -11146,6 +11162,63 @@ async function main(): Promise<void> {
       JSON.stringify(goodEmptyCount.rows) === "[[0]]" &&
       !goodEmptyCount.errors.some((e) => e.severity === "error"),
     "genuinely empty results stay clean through the probe",
+  );
+
+  // w31-routine/521: postings FROM entry filters, OPEN ON / CLOSE ON windows,
+  // and BALANCES probes (without LIMIT 1) through LedgerShellService.
+  const maskedShell = new LedgerShellService(
+    fileMapRepoFactory({
+      "main.bean": FILES["main.beancount"],
+      "accounts.beancount": FILES["accounts.beancount"],
+    }) as never,
+    {} as never,
+  );
+  const maskedParams = {
+    ledgerId: "synthetic/unresolved-name-from",
+    userId: undefined,
+  };
+  for (const [query, pattern] of [
+    ["SELECT nosuchfn(payee) FROM year = 1999", /no function matches/i],
+    ["SELECT nosuchcol FROM year = 1999", /not found/i],
+    ["SELECT nosuchcol FROM year = 1999 WHERE TRUE", /not found/i],
+    ["SELECT count(nosuchcol) FROM year = 1999", /not found/i],
+    ["SELECT nosuchcol FROM OPEN ON 2099-01-01", /not found/i],
+    ["SELECT nosuchcol FROM CLOSE ON 2000-01-01", /not found/i],
+    ["SELECT date FROM year = 1999 ORDER BY nosuchcol", /not found/i],
+    ["BALANCES FROM year = 1999 WHERE nosuchcol = 1", /not found/i],
+    [
+      "BALANCES FROM year = 1999 WHERE nosuchfn(account) = 1",
+      /no function matches/i,
+    ],
+    ["BALANCES FROM CLOSE ON 2000-01-01 WHERE nosuchcol = 1", /not found/i],
+    ["SELECT payee FROM OPEN ON 2099-01-01 nosuchcol = 1", /not found/i],
+    ["SELECT * FROM (SELECT nosuchcol FROM year = 1999)", /not found/i],
+    ["SELECT account FROM entries WHERE FALSE", /not found/i],
+  ] as const) {
+    const refused = { name: BadUserInputError.name, message: pattern };
+    await rejects(
+      () => maskedShell.queryShell({ ...maskedParams, query }),
+      refused,
+    );
+    await rejects(
+      () => maskedShell.queryShellText({ ...maskedParams, query }),
+      refused,
+    );
+  }
+  for (const [query, expected] of [
+    ["SELECT payee FROM year = 1999", []],
+    ["SELECT count(payee) FROM year = 1999", [[0]]],
+    ["SELECT payee FROM OPEN ON 2099-01-01", []],
+    ["SELECT payee FROM CLOSE ON 2000-01-01", []],
+    ["BALANCES FROM year = 1999 WHERE account ~ 'Assets'", []],
+    ["SELECT accounts FROM #entries WHERE FALSE", []],
+    ["SELECT open FROM accounts WHERE FALSE", []],
+  ] as const) {
+    const cleanRes = await maskedShell.queryShell({ ...maskedParams, query });
+    deepStrictEqual(cleanRes.table?.rows, expected, query);
+  }
+  console.log(
+    "✓ LedgerShellService unmasks FROM filters/windows and BALANCES without breaking valid empties (w31-routine/521)",
   );
 
   // Derived-column dtypes on empty results (w23-routine/136 core): the

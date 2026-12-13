@@ -1,26 +1,35 @@
 import type { QueryResult } from "@rustledger/wasm";
+import { TABLE_COLUMNS } from "./quoted-column-guard";
 
 /**
- * Unknown names masked by empty input (w23-routine/135).
+ * Unknown names masked by empty input (w23-routine/135, w31-routine/521).
  *
  * rustledger 0.24.0 resolves SELECT-list/WHERE/GROUP-BY/ORDER-BY names
  * lazily at row-evaluation time, so any query whose input is empty
  * succeeds even when it names a function or column that does not exist
- * — `SELECT nosuchfn(payee) … WHERE FALSE` returns clean `[]` with a
- * fabricated `str` dtype — while stock beanquery 0.2.0 refuses at
- * compile time. HAVING and PIVOT resolve eagerly, and LIMIT-0 still
- * errors (resolution runs pre-LIMIT), so only value-clause names over
- * filtered-out input mask.
+ * — `SELECT nosuchfn(payee) … WHERE FALSE` or `FROM year = 1999` returns
+ * clean `[]` with a fabricated `str`/`unknown` dtype — while stock
+ * beanquery 0.2.0 refuses at compile time. HAVING and PIVOT resolve
+ * eagerly, and LIMIT-0 still errors (resolution runs pre-LIMIT), so only
+ * value-clause names over filtered-out input mask.
  *
  * The fix is a probe, not a resolver: when a query comes back clean
  * with zero rows — or one row carrying an aggregate, which collapses
- * emptiness into `[0]`/`[null]` — and it has a WHERE to defeat, the
- * same query runs again with every WHERE (all depths) widened to
- * `WHERE ((…)) OR TRUE` plus `LIMIT 1`. Fed rows, the engine's own
- * resolver reports the bad name; only a name-shaped failure (`no
- * function matches`, `not found`) is adopted, so a value-typed probe
- * error can never refuse a good query, and the probe's error carries
- * no rows and no fabricated dtype. A throwing probe abstains.
+ * emptiness into `[0]`/`[null]` — and it has a postings `FROM` entry
+ * filter/window or a `WHERE` to defeat, the same query runs again with
+ * every postings `FROM` scope window (`OPEN ON …`, `CLOSE [ON …]`)
+ * dropped, every postings `FROM` entry filter and `WHERE` (all depths)
+ * widened to `((…)) OR TRUE`, and `LIMIT 1` appended for `SELECT`
+ * statements only (never `BALANCES`/`JOURNAL`, which reject `LIMIT`).
+ * Explicit named tables (`FROM postings`, `FROM balances`, `FROM
+ * #entries`, `FROM "balances"`) and derived-table subqueries (`FROM
+ * (SELECT …)`) stay intact so table-specific columns resolve against the
+ * right table, while inner `FROM` filters/windows and `WHERE`s inside
+ * subqueries are still defeated. Fed rows, the engine's own resolver
+ * reports the bad name; only a name-shaped failure (`no function
+ * matches`, `not found`) is adopted, so a value-typed probe error can
+ * never refuse a good query, and the probe's error carries no rows and
+ * no fabricated dtype. A throwing probe abstains.
  *
  * Deliberately uncovered: empty tables (nothing feeds the probe),
  * overload mismatches the engine reports as value errors (`UPPER
@@ -35,6 +44,12 @@ const AGGREGATE_CALL =
 const TRAILING_TERMINATOR = /;\s*$/;
 const CLAUSE_WORD = /^(?:group|order|limit|having|pivot)$/i;
 const IDENT = /[A-Za-z_][\w$]*/y;
+const DATE_LITERAL = /\d+-\d+-\d+(?![A-Za-z0-9_-])/y;
+const EXPRESSION_START =
+  /(?:[=!<>~+\-*/%[]|(?:AND|OR|IN|IS|NOT|BETWEEN)(?![A-Za-z0-9_$]))/iy;
+const POSTINGS_COLUMNS = TABLE_COLUMNS.get("postings");
+
+type StatementKind = "select" | "balances" | "journal";
 
 export function unresolvedNameError(
   query: string,
@@ -62,16 +77,19 @@ export function unresolvedNameError(
 }
 
 /**
- * The query with every WHERE widened to match all rows, or undefined
- * when it has no WHERE (nothing to defeat: names over unfiltered input
- * already resolved, and empty tables stay masked).
+ * The query with every postings `FROM` entry filter/window and `WHERE`
+ * defeated to match all rows, or `undefined` when it has neither to
+ * defeat (names over unfiltered input already resolved, and empty tables
+ * stay masked).
  */
 export function buildResolutionProbe(query: string): string | undefined {
   const stripped = query.replace(TRAILING_TERMINATOR, "");
+  const statement = leadingStatement(stripped);
   const tokens = tokenize(stripped);
-  if (!tokens.some((token) => token.kind === "where")) return undefined;
+  const fromEnds = mapFromClauseEnds(tokens);
   let out = "";
   let cursor = 0;
+  let changed = false;
   const open: number[] = [];
   const flush = (to: number): void => {
     out += stripped.slice(cursor, to);
@@ -83,43 +101,88 @@ export function buildResolutionProbe(query: string): string | undefined {
       out += ")) OR TRUE ";
     }
   };
-  for (const token of tokens) {
-    if (token.kind === "where") {
+  for (let idx = 0; idx < tokens.length; idx += 1) {
+    const token = tokens[idx] as ProbeToken;
+    if (token.kind === "from") {
+      const endToken = fromEnds.get(idx) ?? (tokens[tokens.length - 1] as ProbeToken);
+      const owner: StatementKind | undefined =
+        token.depth === 0 ? statement : "select";
+      const action = classifyFrom(stripped, token.end, endToken.start, owner);
+      if (action.kind === "drop") {
+        const wsAfter = skipWhitespace(stripped, action.windowEnd);
+        const dropAtBoundary =
+          wsAfter === endToken.start &&
+          (endToken.kind === "end" || endToken.kind === "close");
+        const dropStart = dropAtBoundary
+          ? Math.max(cursor, skipBackWhitespace(stripped, token.start))
+          : token.start;
+        const dropEnd = dropAtBoundary
+          ? endToken.start
+          : token.start > 0 && /\s/.test(stripped[token.start - 1] as string)
+            ? wsAfter
+            : action.windowEnd;
+        flush(dropStart);
+        cursor = dropEnd;
+        changed = true;
+      } else if (action.kind === "widen") {
+        flush(token.end);
+        out += " ((";
+        cursor = action.exprStart;
+        open.push(token.depth);
+        changed = true;
+      }
+    } else if (token.kind === "where") {
+      flush(token.start);
+      closeTo(token.depth);
       flush(token.end);
       out += " ((";
       open.push(token.depth);
+      changed = true;
     } else {
       flush(token.start);
       if (token.kind === "end") closeTo(0);
       else closeTo(token.depth);
     }
   }
+  if (!changed) return undefined;
   flush(stripped.length);
   out = out.trimEnd();
-  if (!hasTopLevelLimit(tokens)) out += " LIMIT 1";
+  if (statement === "select" && !hasTopLevelLimit(tokens)) out += " LIMIT 1";
   return out;
 }
 
 type ProbeToken = {
-  kind: "where" | "clause" | "close" | "end";
+  kind: "from" | "where" | "clause" | "close" | "end";
   start: number;
   end: number;
   depth: number;
   word: string;
 };
 
+type FromAction =
+  | { kind: "keep" }
+  | { kind: "drop"; windowEnd: number }
+  | { kind: "widen"; exprStart: number };
+
 /**
- * WHERE/clause/close tokens outside strings and comments, each with
- * its paren depth, plus one end token. Words that are neither WHERE
- * nor a clause word collapse into the gaps between tokens.
+ * FROM/WHERE/clause/close tokens outside strings and comments, each with
+ * its paren depth, plus one end token. Words immediately following `AS`
+ * are aliases, not clauses. Words that are none of these collapse into
+ * the gaps between tokens.
  */
 function tokenize(query: string): ProbeToken[] {
   const tokens: ProbeToken[] = [];
   let depth = 0;
+  let afterAs = false;
   let i = 0;
   while (i < query.length) {
     const ch = query[i] as string;
+    if (/\s/.test(ch)) {
+      i += 1;
+      continue;
+    }
     if (ch === "'" || ch === '"') {
+      afterAs = false;
       i = skipString(query, i);
       continue;
     }
@@ -128,11 +191,13 @@ function tokenize(query: string): ProbeToken[] {
       continue;
     }
     if (ch === "(") {
+      afterAs = false;
       depth += 1;
       i += 1;
       continue;
     }
     if (ch === ")") {
+      afterAs = false;
       tokens.push({ kind: "close", start: i, end: i + 1, depth, word: ")" });
       depth = Math.max(0, depth - 1);
       i += 1;
@@ -143,8 +208,14 @@ function tokenize(query: string): ProbeToken[] {
     if (ident !== null && ident.index === i) {
       const word = ident[0].toLowerCase();
       const kind =
-        word === "where" ? "where" : CLAUSE_WORD.test(word) ? "clause" : null;
-      if (kind !== null) {
+        word === "where"
+          ? "where"
+          : word === "from"
+            ? "from"
+            : CLAUSE_WORD.test(word)
+              ? "clause"
+              : null;
+      if (kind !== null && !afterAs) {
         tokens.push({
           kind,
           start: i,
@@ -153,9 +224,11 @@ function tokenize(query: string): ProbeToken[] {
           word,
         });
       }
+      afterAs = !afterAs && word === "as";
       i += ident[0].length;
       continue;
     }
+    afterAs = false;
     i += 1;
   }
   tokens.push({
@@ -166,6 +239,245 @@ function tokenize(query: string): ProbeToken[] {
     word: "",
   });
   return tokens;
+}
+
+/**
+ * Leading BQL statement keyword after whitespace and block comments, or
+ * `undefined` for other statements (`PRINT`, unknown syntax, unclosed comment).
+ */
+function leadingStatement(query: string): StatementKind | undefined {
+  const start = skipSpaceAndComments(query, 0, query.length);
+  const word = matchIdentAt(query, start, query.length)?.toLowerCase();
+  if (word === "select" || word === "balances" || word === "journal") {
+    return word;
+  }
+  return undefined;
+}
+
+/**
+ * Maps each `from` token index to the first following token that ends its
+ * clause (`end` or any token at `depth <= from.depth`), in one linear pass.
+ */
+function mapFromClauseEnds(tokens: ProbeToken[]): Map<number, ProbeToken> {
+  const ends = new Map<number, ProbeToken>();
+  const pending: number[] = [];
+  for (let idx = 0; idx < tokens.length; idx += 1) {
+    const token = tokens[idx] as ProbeToken;
+    while (pending.length > 0) {
+      const fromIdx = pending[pending.length - 1] as number;
+      const from = tokens[fromIdx] as ProbeToken;
+      if (token.kind !== "end" && token.depth > from.depth) break;
+      pending.pop();
+      ends.set(fromIdx, token);
+    }
+    if (token.kind === "from") pending.push(idx);
+  }
+  return ends;
+}
+
+/**
+ * Classifies a `FROM` clause body in `[fromEnd, clauseEnd)` for its owning
+ * statement:
+ * - `BALANCES` / `JOURNAL` always take a postings window and/or entry filter
+ *   (never a table name);
+ * - `SELECT` keeps explicit named tables (bare, `#`-sigilled, quoted) and
+ *   derived-table subqueries (`(SELECT …)`) intact, while dropping leading
+ *   scope windows (`OPEN ON <date>`, `CLOSE [ON <date>]`) and widening
+ *   postings entry-filter expressions (`year = 1999`, `(year = 1999)`,
+ *   `NOT …`, function calls, literal-first expressions, and bare postings
+ *   fold-columns such as `FROM tags)`).
+ */
+function classifyFrom(
+  query: string,
+  fromEnd: number,
+  clauseEnd: number,
+  statement: StatementKind | undefined,
+): FromAction {
+  if (statement === undefined) return { kind: "keep" };
+  const at = skipSpaceAndComments(query, fromEnd, clauseEnd);
+  if (at >= clauseEnd) return { kind: "keep" };
+
+  const windowEnd = matchLeadingWindows(query, fromEnd, clauseEnd);
+  if (windowEnd !== undefined) {
+    const restStart = skipSpaceAndComments(query, windowEnd, clauseEnd);
+    return restStart >= clauseEnd
+      ? { kind: "drop", windowEnd }
+      : { kind: "widen", exprStart: restStart };
+  }
+
+  if (statement === "balances" || statement === "journal") {
+    return { kind: "widen", exprStart: fromEnd };
+  }
+
+  const ch = query[at] as string;
+  if (ch === "(") {
+    return isDerivedTableOrEmptyParen(query, at, clauseEnd)
+      ? { kind: "keep" }
+      : { kind: "widen", exprStart: fromEnd };
+  }
+  if (ch === "#") return { kind: "keep" };
+  if (ch === "'") {
+    const close = query.indexOf("'", at + 1);
+    return close !== -1 && close < clauseEnd
+      ? { kind: "widen", exprStart: fromEnd }
+      : { kind: "keep" };
+  }
+  if (ch === '"') {
+    const close = query.indexOf('"', at + 1);
+    if (close === -1 || close >= clauseEnd) return { kind: "keep" };
+    const afterQuote = skipSpaceAndComments(query, close + 1, clauseEnd);
+    return afterQuote < clauseEnd && startsExpression(query, afterQuote)
+      ? { kind: "widen", exprStart: fromEnd }
+      : { kind: "keep" };
+  }
+  if (
+    isDigit(ch) ||
+    (ch === "." && isDigit(query[at + 1])) ||
+    ch === "-" ||
+    ch === "+"
+  ) {
+    return { kind: "widen", exprStart: fromEnd };
+  }
+
+  const word = matchIdentAt(query, at, clauseEnd);
+  if (word === undefined) return { kind: "keep" };
+  const lower = word.toLowerCase();
+  const afterWord = skipSpaceAndComments(query, at + word.length, clauseEnd);
+
+  if (lower === "not") return { kind: "widen", exprStart: fromEnd };
+  if (afterWord < clauseEnd && query[afterWord] === "(") {
+    return { kind: "widen", exprStart: fromEnd };
+  }
+  if (afterWord < clauseEnd && startsExpression(query, afterWord)) {
+    return { kind: "widen", exprStart: fromEnd };
+  }
+  if (!TABLE_COLUMNS.has(lower) && POSTINGS_COLUMNS?.has(lower) === true) {
+    return { kind: "widen", exprStart: fromEnd };
+  }
+  return { kind: "keep" };
+}
+
+/**
+ * Advances past leading postings scope-window clauses (`OPEN ON <date>`,
+ * `CLOSE ON <date>`, and a post-window bare `CLOSE`) in `[fromEnd, clauseEnd)`.
+ * Returns the end offset of the last matched window clause, or `undefined`
+ * when no window clause leads.
+ */
+function matchLeadingWindows(
+  query: string,
+  fromEnd: number,
+  clauseEnd: number,
+): number | undefined {
+  let pos = fromEnd;
+  let matchedEnd: number | undefined;
+  while (pos < clauseEnd) {
+    const at = skipSpaceAndComments(query, pos, clauseEnd);
+    if (at >= clauseEnd) break;
+    const word = matchIdentAt(query, at, clauseEnd);
+    if (word === undefined) break;
+    const lower = word.toLowerCase();
+    if (lower === "open" || lower === "close") {
+      const afterWord = skipSpaceAndComments(query, at + word.length, clauseEnd);
+      const onWord = matchIdentAt(query, afterWord, clauseEnd);
+      if (onWord !== undefined && onWord.toLowerCase() === "on") {
+        const dateStart = skipSpaceAndComments(
+          query,
+          afterWord + onWord.length,
+          clauseEnd,
+        );
+        DATE_LITERAL.lastIndex = dateStart;
+        const dateMatch = DATE_LITERAL.exec(query);
+        if (
+          dateMatch !== null &&
+          dateMatch.index === dateStart &&
+          dateStart + dateMatch[0].length <= clauseEnd
+        ) {
+          matchedEnd = dateStart + dateMatch[0].length;
+          pos = matchedEnd;
+          continue;
+        }
+      }
+      if (
+        lower === "close" &&
+        matchedEnd !== undefined &&
+        (afterWord >= clauseEnd ||
+          (query[afterWord] !== "(" && !startsExpression(query, afterWord)))
+      ) {
+        matchedEnd = at + word.length;
+        pos = matchedEnd;
+        continue;
+      }
+    }
+    break;
+  }
+  return matchedEnd;
+}
+
+function isDerivedTableOrEmptyParen(
+  query: string,
+  start: number,
+  limit: number,
+): boolean {
+  let k = start;
+  while (k < limit) {
+    k = skipSpaceAndComments(query, k, limit);
+    if (k >= limit || query[k] !== "(") break;
+    k += 1;
+  }
+  k = skipSpaceAndComments(query, k, limit);
+  if (k >= limit || query[k] === ")") return true;
+  const word = matchIdentAt(query, k, limit);
+  return word !== undefined && word.toLowerCase() === "select";
+}
+
+function isDigit(ch: string | undefined): boolean {
+  return ch !== undefined && ch >= "0" && ch <= "9";
+}
+
+function matchIdentAt(
+  query: string,
+  i: number,
+  limit: number,
+): string | undefined {
+  if (i >= limit) return undefined;
+  IDENT.lastIndex = i;
+  const match = IDENT.exec(query);
+  if (match === null || match.index !== i) return undefined;
+  return i + match[0].length <= limit ? match[0] : undefined;
+}
+
+function startsExpression(query: string, i: number): boolean {
+  EXPRESSION_START.lastIndex = i;
+  return EXPRESSION_START.test(query);
+}
+
+function skipWhitespace(query: string, i: number): number {
+  let k = i;
+  while (k < query.length && /\s/.test(query[k] as string)) k += 1;
+  return k;
+}
+
+function skipBackWhitespace(query: string, i: number): number {
+  let k = i;
+  while (k > 0 && /\s/.test(query[k - 1] as string)) k -= 1;
+  return k;
+}
+
+function skipSpaceAndComments(query: string, i: number, limit: number): number {
+  let k = i;
+  while (k < limit) {
+    if (/\s/.test(query[k] as string)) {
+      k += 1;
+      continue;
+    }
+    if (k + 1 < limit && query[k] === "/" && query[k + 1] === "*") {
+      const close = query.indexOf("*/", k + 2);
+      k = close === -1 || close + 2 > limit ? limit : close + 2;
+      continue;
+    }
+    break;
+  }
+  return k;
 }
 
 /** No-escape rule, like the rest of the family. */
