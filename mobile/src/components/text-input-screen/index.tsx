@@ -329,6 +329,13 @@ export const TextInputScreen: React.FC<TextInputScreenProps> = ({
               clearButtonMode="while-editing"
               autoFocus
               onChangeText={setValue}
+              // Return saves like the header Save, as in the app's other
+              // one-line name fields (w21/990); it only hid the keyboard
+              // (w23-routine/394). The event's text, not `value`: a letter
+              // typed just before Return may not have re-rendered yet.
+              // Narration's multiline Return stays a line break.
+              returnKeyType="done"
+              onSubmitEditing={({ nativeEvent }) => commit(nativeEvent.text)}
               autoCorrect={false}
               autoCapitalize="none"
             />

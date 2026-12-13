@@ -152,12 +152,19 @@ function openScreen(multiline: boolean, initialValue?: string) {
   };
   render();
 
+  const field = () => find((el) => el.type === "TextInput").props;
+
   return {
     events,
     asks: render,
+    field,
     type: (text: string) => {
-      find((el) => el.type === "TextInput").props.onChangeText(text);
+      field().onChangeText(text);
       return render();
+    },
+    // What React Native passes to onSubmitEditing when Return is pressed.
+    pressReturn: (text: string) => {
+      field().onSubmitEditing({ nativeEvent: { text } });
     },
     save: () => {
       find((el) => el.type === "StackScreen")
@@ -215,3 +222,31 @@ for (const [screen, multiline] of [
     });
   });
 }
+
+// w23-routine/394: Return on Payee only hid the keyboard, so the typed payee
+// stayed on the screen until the header Save. It now saves like Save does, as
+// New File's Return does (w21/990).
+describe("Return", () => {
+  it("on Payee saves the cleaned text and leaves without asking", () => {
+    const payee = openScreen(false);
+    expect(payee.field().returnKeyType).toBe("done");
+    expect(payee.type("qa-return ")).toBe(true);
+    payee.pressReturn("qa-return ");
+    expect(payee.events).toEqual(["save qa-return", "back saved=true"]);
+  });
+
+  it("on Payee saves the field's text even before the last letter re-renders", () => {
+    const payee = openScreen(false);
+    payee.type("qa-retur");
+    payee.pressReturn("qa-return");
+    expect(payee.events).toEqual(["save qa-return", "back saved=true"]);
+  });
+
+  it("on Narration is left to type a line break", () => {
+    const narration = openScreen(true);
+    expect(narration.field().returnKeyType).toBe(undefined);
+    expect(narration.field().onSubmitEditing).toBe(undefined);
+    expect(narration.type("Lunch\nwith the team")).toBe(true);
+    expect(narration.events).toEqual([]);
+  });
+});
