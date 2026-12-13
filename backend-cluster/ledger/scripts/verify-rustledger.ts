@@ -10966,6 +10966,75 @@ async function main(): Promise<void> {
       !knownValue.errors.some((e) => e.severity === "error"),
     "a ledger-named value() target still answers through the guard",
   );
+  // w31-routine/531: parenthesized literal currency targets bypass a bare
+  // LITERAL match; the shell refuses unknown/wrong-case ones while allowing
+  // known currency and non-literal controls.
+  const valueParenSource = [
+    "2026-01-01 open Assets:Cash USD",
+    "2026-01-01 open Expenses:Food USD",
+    '2026-01-02 * "Lunch"',
+    "  Expenses:Food  10.00 USD",
+    "  Assets:Cash   -10.00 USD",
+    "",
+  ].join("\n");
+  const rawParenBogusValue = await withLedger(
+    { "main.bean": valueParenSource },
+    "main.bean",
+    (ledger) =>
+      ledger.query("SELECT value(position, ('BOGUS')) FROM postings LIMIT 2"),
+  );
+  assert(
+    rawParenBogusValue.rows.length === 2 &&
+      !rawParenBogusValue.errors.some((e) => e.severity === "error"),
+    "raw engine still ignores a parenthesized unknown value() target (the guard is load-bearing)",
+  );
+  const valueParenShell = new LedgerShellService(
+    singleFileRepoFactory(valueParenSource) as never,
+    {} as never,
+  );
+  const valueParenParams = {
+    ledgerId: "synthetic/bql-value-target-parens",
+    userId: undefined,
+  };
+  for (const [query, target] of [
+    ["SELECT value(position, ('BOGUS')) FROM postings LIMIT 2", "BOGUS"],
+    ["SELECT value(position, (('BOGUS'))) FROM postings LIMIT 2", "BOGUS"],
+    ["SELECT value(position, ( 'usd' )) FROM postings LIMIT 2", "usd"],
+    ['SELECT value(sum(position), ("BOGUS")) FROM postings', "BOGUS"],
+  ]) {
+    const expected = (err: unknown) =>
+      err instanceof BadUserInputError &&
+      err.message.includes(`value() target "${target}"`);
+    await rejects(
+      () => valueParenShell.queryShell({ ...valueParenParams, query }),
+      expected,
+    );
+    await rejects(
+      () => valueParenShell.queryShellText({ ...valueParenParams, query }),
+      expected,
+    );
+  }
+  const parenKnownRes = await valueParenShell.queryShell({
+    ...valueParenParams,
+    query: "SELECT value(position, ('USD')) FROM postings LIMIT 2",
+  });
+  deepStrictEqual(
+    parenKnownRes.table?.rows,
+    [[{ USD: "10.00" }], [{ USD: "-10.00" }]],
+    "LedgerShellService allows a parenthesized ledger-named value() target",
+  );
+  const parenDateRes = await valueParenShell.queryShell({
+    ...valueParenParams,
+    query: "SELECT value(position, (date('2026-01-02'))) FROM postings LIMIT 2",
+  });
+  deepStrictEqual(
+    parenDateRes.table?.rows,
+    [[{ USD: "10.00" }], [{ USD: "-10.00" }]],
+    "LedgerShellService abstains on a parenthesized date value() target",
+  );
+  console.log(
+    "✓ LedgerShellService refuses parenthesized unknown/wrong-case value() targets and allows known/date controls (w31-routine/531)",
+  );
   // joinstr arity (w23-routine/186): the raw engine appends the extra arguments to the
   // joined list, so the query path refuses them and the one-argument form
   // still answers.

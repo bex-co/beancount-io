@@ -77,6 +77,7 @@ import { parseDateLiteralError } from "../stock-parse-date";
 import { postingAccountsError } from "../stock-posting-accounts";
 import { stringConcatError } from "../string-concat-guard";
 import { stringOutputError } from "../string-output";
+import { valueTargetError } from "../value-target-guard";
 import { grown, SCALE } from "./growth";
 
 /**
@@ -633,6 +634,17 @@ describe("each query guard at the size cap", () => {
       "nested joinstr(",
       joinstrArityError,
       nested("SELECT ", "joinstr(", "tags", ")"),
+    ],
+    [
+      "deep parentheses around a value() target",
+      (query) => valueTargetError(query, () => new Set(["USD"])),
+      (size) =>
+        `${nested("SELECT value(position, ", "(", "'USD'", ")")(size - 1)})`,
+    ],
+    [
+      "nested parenthesized value() calls",
+      (query) => valueTargetError(query, () => new Set(["USD"])),
+      nested("SELECT ", "value(position, (", "'USD'", "))"),
     ],
     [
       "nested subst( around a column",

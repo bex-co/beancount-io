@@ -15,22 +15,63 @@ import { callArgSpans } from "./bql-call-args";
  * still degrades to units (the disclosure half, w23-routine/180) — so it can never
  * refuse a conversion that works.
  *
- * Only literal targets are judged: a column, an expression, or a date
- * (`value(position, date('2025-01-01'))`, which stock blesses) abstains. The
- * scan skips string literals when looking for the call, so a narration that
- * says `value(x, 'y')` is not a call. Remove once the engine refuses the
- * target itself; the live check in `scripts/verify-rustledger.ts` shows when.
+ * Only literal targets are judged (including literals wrapped in balanced
+ * grouping parentheses such as `('BOGUS')`, w31-routine/531): a column, an
+ * expression, or a date (`value(position, date('2025-01-01'))`, which stock
+ * blesses) abstains. The scan skips string literals when looking for the call,
+ * so a narration that says `value(x, 'y')` is not a call. Remove once the
+ * engine refuses the target itself; the live check in
+ * `scripts/verify-rustledger.ts` shows when.
  */
-const LITERAL = /^(?:'([^']*)'|"([^"]*)")$/;
+const SPACE = /\s/;
+
+/**
+ * The string literal inside `query.slice(start, end)`, after stripping any
+ * balanced outer grouping parentheses and surrounding whitespace, or
+ * `undefined` when the argument is not a single string literal.
+ *
+ * Peeling matching `(` and `)` from both ends in lockstep is equivalent to
+ * quote-aware balanced outer paren unwrapping when the remainder is verified
+ * to be one single- or double-quoted literal: compound expressions such as
+ * `('A') + ('B')` leave `'A') + ('B'`, whose opening quote closes before the
+ * end and is rejected, while literals containing parentheses such as `('(')`
+ * leave `'('`, a single literal whose inner character is quoted and therefore
+ * balanced. Because each peeled `(` and string literal is visited at most once
+ * across nested calls, the scan stays O(n) in query length.
+ */
+function literalTarget(
+  query: string,
+  start: number,
+  end: number,
+): string | undefined {
+  let lo = start;
+  let hi = end;
+  for (;;) {
+    while (lo < hi && SPACE.test(query[lo] as string)) lo += 1;
+    if (lo >= hi) return undefined;
+    const first = query[lo];
+    if (first !== "(" && first !== "'" && first !== '"') return undefined;
+    while (hi > lo && SPACE.test(query[hi - 1] as string)) hi -= 1;
+    if (first === "(") {
+      if (lo + 1 < hi && query[hi - 1] === ")") {
+        lo += 1;
+        hi -= 1;
+        continue;
+      }
+      return undefined;
+    }
+    if (hi - lo < 2 || query[hi - 1] !== first) return undefined;
+    if (query.indexOf(first, lo + 1) !== hi - 1) return undefined;
+    return query.slice(lo + 1, hi - 1);
+  }
+}
 
 /** Literal currency targets of every two-argument `value(…)` call, in order. */
 export function valueCurrencyTargets(query: string): string[] {
   const targets: string[] = [];
   for (const args of callArgSpans(query, "value")) {
     if (args.length !== 2) continue;
-    const second = query.slice(args[1].start, args[1].end).trim();
-    const literal = LITERAL.exec(second);
-    const code = literal?.[1] ?? literal?.[2];
+    const code = literalTarget(query, args[1].start, args[1].end);
     if (code !== undefined) targets.push(code);
   }
   return targets;
