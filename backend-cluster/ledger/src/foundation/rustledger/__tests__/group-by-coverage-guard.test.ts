@@ -15,6 +15,19 @@ describe("groupByCoverageError", () => {
     "SELECT account, date, count(*) FROM postings GROUP BY account HAVING count(*) > 1",
     "SELECT account, date, count(*) FROM postings WHERE payee = 'x' GROUP BY account",
     "SELECT account, date, count(*) GROUP BY account",
+    // Subqueries with inner parens or nested GROUP BY (w31-routine/529).
+    "SELECT account, date, count(*) FROM (SELECT account, lower(payee) AS p, date FROM postings) GROUP BY account",
+    "SELECT account, date, count(*) FROM (SELECT account, date FROM postings WHERE (year = 2026)) GROUP BY account",
+    "SELECT account, date, count(*) FROM (SELECT account, date FROM postings GROUP BY account, date) GROUP BY account",
+    "SELECT account, n FROM (SELECT account, date, count(*) AS n FROM postings GROUP BY account)",
+    "SELECT * FROM (SELECT account, date, count(*) FROM postings GROUP BY account)",
+    "SELECT account, count(*) FROM (SELECT account, date FROM (SELECT account, date FROM postings GROUP BY account, date) GROUP BY account) GROUP BY account",
+    // Parenthesized bare SELECT columns and non-ordinal parenthesized numerals (w31-routine/529).
+    "SELECT account, (date), count(*) FROM postings GROUP BY account",
+    "SELECT account, ((date)) AS d, count(*) FROM postings GROUP BY account",
+    "SELECT DISTINCT (account), (date), count(*) FROM postings GROUP BY account",
+    "SELECT t.account, (t.date), count(*) FROM postings t GROUP BY (t.account)",
+    "SELECT account, date, count(*) FROM postings GROUP BY 1, (2)",
   ])("refuses %p", (query) => {
     const refused = groupByCoverageError(query);
     expect(refused?.rows).toEqual([]);
@@ -22,6 +35,43 @@ describe("groupByCoverageError", () => {
       severity: "error",
       message: expect.stringContaining("first("),
     });
+  });
+
+  it.each([
+    [
+      "SELECT account, date, count(*) FROM (SELECT account, lower(payee) AS p, date FROM postings) GROUP BY account",
+      '"date"',
+    ],
+    [
+      "SELECT account, date, count(*) FROM (SELECT account, date FROM postings WHERE (year = 2026)) GROUP BY account",
+      '"date"',
+    ],
+    [
+      "SELECT account, date, count(*) FROM (SELECT account, date FROM postings GROUP BY account, date) GROUP BY account",
+      '"date"',
+    ],
+    [
+      "SELECT account, n FROM (SELECT account, date, count(*) AS n FROM postings GROUP BY account)",
+      '"date"',
+    ],
+    [
+      "SELECT account, (date), count(*) FROM postings GROUP BY account",
+      '"date"',
+    ],
+    [
+      "SELECT account, ((date)) AS d, count(*) FROM postings GROUP BY account",
+      '"date"',
+    ],
+    ["SELECT account, count(*) FROM postings GROUP BY (1)", '"account"'],
+    [
+      "SELECT t.account, (t.date), count(*) FROM postings t GROUP BY (t.account)",
+      '"t.date"',
+    ],
+  ])("names the uncovered column for %p", (query, column) => {
+    const refused = groupByCoverageError(query);
+    expect(refused?.errors[0]?.message).toContain(
+      `Bare column ${column} is not grouped`,
+    );
   });
 
   it("names every uncovered column", () => {
@@ -63,9 +113,24 @@ describe("groupByCoverageError", () => {
     // The words inside a string literal or comment are not the clause.
     "SELECT account, count(*) FROM postings WHERE narration = 'GROUP BY date' GROUP BY account",
     "/* GROUP BY date */ SELECT account, count(*) FROM postings GROUP BY account",
-    // Nested grouping abstains (multi-level pairing is out of scope).
+    // Outer ungrouped query over a valid grouped subquery.
     "SELECT date FROM (SELECT account, count(*) FROM postings GROUP BY account)",
-    "SELECT * FROM (SELECT account, date, count(*) FROM postings GROUP BY account)",
+    // Parenthesized GROUP BY keys and SELECT columns when covered (w31-routine/529).
+    "SELECT account, date, count(*) FROM postings GROUP BY account, (date)",
+    "SELECT account, (date), count(*) FROM postings GROUP BY account, (date)",
+    "SELECT account, (date), count(*) FROM postings GROUP BY account, ((date))",
+    "SELECT account, (date) AS d, count(*) FROM postings GROUP BY account, d",
+    "SELECT account, ((date)) AS d, count(*) FROM postings GROUP BY account, (d)",
+    "SELECT account, (date), count(*) FROM postings GROUP BY 1, 2",
+    "SELECT t.account, (t.date), count(*) FROM postings t GROUP BY (t.account), (t.date)",
+    "SELECT account, count(*) FROM postings GROUP BY account;",
+    // Compound parenthesized expressions, constants, and aggregates still abstain (w31-routine/529).
+    "SELECT account, (year) + (month), count(*) FROM postings GROUP BY account",
+    "SELECT account, ((year) + (month)), count(*) FROM postings GROUP BY account",
+    "SELECT account, (1), ('x'), (NULL), (TRUE), (FALSE), count(*) FROM postings GROUP BY account",
+    "SELECT account, (first(date)), (count(*)) FROM postings GROUP BY account",
+    // Both scopes covered across nested grouped subqueries.
+    "SELECT account, count(*) FROM (SELECT account, date FROM postings GROUP BY account, date) GROUP BY account",
     // PIVOT BY is not part of the GROUP BY key list (w23-routine/189).
     "SELECT account, date, sum(position) GROUP BY account, date PIVOT BY date, account LIMIT 1",
     "SELECT payee AS p, flag AS f, COUNT(*) GROUP BY p, f PIVOT BY f, p",

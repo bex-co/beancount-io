@@ -432,6 +432,22 @@ describe("each query guard at the size cap", () => {
         `SELECT ${"x, ".repeat(size / 6)}x GROUP BY ${"y, ".repeat(size / 6)}y`,
     ],
     [
+      "deep parentheses around a SELECT column and GROUP BY key",
+      groupByCoverageError,
+      (size) =>
+        `${nested("SELECT ", "(", "date", ")")(Math.floor(size / 2))} ${nested("GROUP BY ", "(", "date", ")")(Math.floor(size / 2))}`,
+    ],
+    [
+      "deeply nested grouped subqueries",
+      groupByCoverageError,
+      nested(
+        "",
+        "SELECT account, count(*) FROM (",
+        "SELECT account FROM postings",
+        ") GROUP BY account",
+      ),
+    ],
+    [
       "many GROUP BY keys",
       inventoryGroupByError,
       filled("SELECT date GROUP BY ", "x,", "x"),

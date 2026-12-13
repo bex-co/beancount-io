@@ -11197,6 +11197,61 @@ async function main(): Promise<void> {
     "covered grouping still answers through the guard",
   );
 
+  // w31-routine/529: per-scope GROUP-BY coverage across subqueries with inner
+  // parens, nested grouped subqueries, and parenthesized bare columns/keys.
+  const coverageShell = new LedgerShellService(
+    fileMapRepoFactory({
+      "main.bean": FILES["main.beancount"],
+      "accounts.beancount": FILES["accounts.beancount"],
+    }) as never,
+    {} as never,
+  );
+  const coverageParams = {
+    ledgerId: "synthetic/bql-group-by-coverage",
+    userId: undefined,
+  };
+  for (const query of [
+    "SELECT account, date, count(*) FROM (SELECT account, lower(payee) AS p, date FROM postings) GROUP BY account",
+    "SELECT account, date, count(*) FROM (SELECT account, date FROM postings WHERE (year = 2024)) GROUP BY account",
+    "SELECT account, date, count(*) FROM (SELECT account, date FROM postings GROUP BY account, date) GROUP BY account",
+    "SELECT account, n FROM (SELECT account, date, count(*) AS n FROM postings GROUP BY account)",
+    "SELECT account, (date), count(*) FROM postings GROUP BY account",
+    "SELECT account, ((date)) AS d, count(*) FROM postings GROUP BY account",
+  ]) {
+    await rejects(
+      () => coverageShell.queryShell({ ...coverageParams, query }),
+      (err: unknown) =>
+        err instanceof BadUserInputError &&
+        err.message.includes('Bare column "date"'),
+    );
+  }
+  const plainGroupedByDate = await coverageShell.queryShell({
+    ...coverageParams,
+    query:
+      "SELECT account, date, count(*) FROM postings GROUP BY account, date ORDER BY account, date",
+  });
+  for (const query of [
+    "SELECT account, date, count(*) FROM postings GROUP BY account, (date) ORDER BY account, date",
+    "SELECT account, (date), count(*) FROM postings GROUP BY account, (date) ORDER BY account, date",
+  ]) {
+    const parenGrouped = await coverageShell.queryShell({
+      ...coverageParams,
+      query,
+    });
+    deepStrictEqual(
+      parenGrouped.table?.rows,
+      plainGroupedByDate.table?.rows,
+      `parenthesized GROUP BY key matches plain GROUP BY: ${query}`,
+    );
+    assert(
+      parenGrouped.table?.rows.length === 4,
+      `parenthesized GROUP BY key returns all 4 account/date groups: ${query}`,
+    );
+  }
+  console.log(
+    "✓ LedgerShellService enforces GROUP-BY coverage across nested subqueries and parenthesized columns/keys (w31-routine/529)",
+  );
+
   // Mixed-type comparison (w23-routine/132): the raw engine filters everything out
   // instead of coercing, while the typed form matches and stock refuses,
   // so the query path refuses the mixed =/!=/IN forms — and same-typed
