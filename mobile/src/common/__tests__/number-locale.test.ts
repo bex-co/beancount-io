@@ -88,10 +88,17 @@ describe("full amounts in the app language", () => {
 describe("percentages in the app language", () => {
   afterEach(() => setNumberLocale("en"));
 
-  it("keeps the percent sign everywhere but Persian", () => {
-    for (const locale of ["en", "zh", "de", "es", "fr", "ru", "uk"]) {
+  it("keeps the percent sign everywhere but Persian, spaced in de, fr and sk", () => {
+    for (const locale of [
+      ...["en", "zh", "bg", "ca", "es", "nl", "pt", "ru", "uk"],
+      ...["en-US", "xx"],
+    ]) {
       setNumberLocale(locale);
-      expect(percentSign()).toBe("%");
+      expect([locale, percentSign()]).toEqual([locale, "%"]);
+    }
+    for (const locale of ["de", "fr", "sk", "de-AT"]) {
+      setNumberLocale(locale);
+      expect([locale, percentSign()]).toEqual([locale, "\u00a0%"]);
     }
     setNumberLocale("fa");
     expect(percentSign()).toBe("\u066a");
@@ -100,7 +107,7 @@ describe("percentages in the app language", () => {
   it("writes a whole share in the language's digits and sign", () => {
     expect(formatPercentWhole(100)).toBe("100%");
     setNumberLocale("de");
-    expect(formatPercentWhole(38)).toBe("38%");
+    expect(formatPercentWhole(38)).toBe("38\u00a0%");
     setNumberLocale("fa");
     expect(formatPercentWhole(100)).toBe("۱۰۰٪");
     expect(formatPercentWhole(0)).toBe("۰٪");
@@ -127,7 +134,7 @@ describe("percentages in the app language", () => {
   it("writes the chart change row's percentage the same way", () => {
     expect(formatChangePercent(0.63).text).toBe("+0.63%");
     setNumberLocale("de");
-    expect(formatChangePercent(-12.5).text).toBe("-12,50%");
+    expect(formatChangePercent(-12.5).text).toBe("-12,50\u00a0%");
     setNumberLocale("fa");
     expect(formatChangePercent(0.63).text).toBe("+۰٫۶۳٪");
     expect(formatChangePercent(-1234.5).text).toBe("-۱٬۲۳۴٫۵۰٪");
@@ -150,6 +157,54 @@ describe("percentages in the app language", () => {
     expect(source.includes("formatPercentWhole(printed)")).toBe(true);
     expect(source.includes("`${printed}%`")).toBe(false);
   });
+});
+
+// w23-routine/389: in German the Budget card drew "83%" and Reports "68%",
+// while the sentences beside them say "83 % genutzt" and "68 % der Ausgaben"
+// with a no-break space (w21/991). French and Slovak write it the same way.
+describe("drawn percentages, as each language's sentences write them", () => {
+  afterEach(() => setNumberLocale("en"));
+
+  const progress = (percent: number) =>
+    formatPercentWhole(wholeProgressPercent(percent));
+  // The item's probe: 1,250.75 spent of a 1,500.50 budget on the Budget card,
+  // a 68% share in Reports, and the Net Worth change line, each before the
+  // language's sign.
+  const cases: [
+    locale: string,
+    sign: string,
+    budget: string,
+    share: string,
+    under1: string,
+    over: string,
+    change: string,
+    flat: string,
+  ][] = [
+    ["en", "%", "83", "68", "<1", "101", "+103.67", "0.00"],
+    ["de", "\u00a0%", "83", "68", "<1", "101", "+103,67", "0,00"],
+    ["fr", "\u00a0%", "83", "68", "<1", "101", "+103,67", "0,00"],
+    ["sk", "\u00a0%", "83", "68", "<1", "101", "+103,67", "0,00"],
+    ["fa", "٪", "۸۳", "۶۸", "<۱", "۱۰۱", "+۱۰۳٫۶۷", "۰٫۰۰"],
+  ];
+
+  for (const [locale, sign, ...numbers] of cases) {
+    const [budget, share, under1, over, change, flat] = numbers.map(
+      (number) => number + sign,
+    );
+    it(`writes ${budget}, ${under1}, ${over} and ${change} in ${locale}`, () => {
+      setNumberLocale(locale);
+      expect(progress((1250.75 / 1500.5) * 100)).toBe(budget);
+      expect(formatPercentWhole(68)).toBe(share);
+      expect(progress(0.4)).toBe(under1);
+      expect(progress(100.4)).toBe(over);
+      expect(formatChangePercent(103.67)).toEqual({
+        text: change,
+        flat: false,
+      });
+      // Nothing reads the text back: a flat change still comes from the number.
+      expect(formatChangePercent(0.004)).toEqual({ text: flat, flat: true });
+    });
+  }
 });
 
 // w23-routine/388: a middle dot beside a Persian digit reads as its zero `۰`.

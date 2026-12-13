@@ -10,7 +10,10 @@ type NumberStyle = {
   currencyAfter: boolean;
   /** Whether the language writes its own digits (Persian). */
   localDigits: boolean;
-  /** The percent sign: Persian writes ٪ (U+066A), the rest %. */
+  /**
+   * What follows the number in a percentage: Persian writes ٪ (U+066A),
+   * German, French and Slovak a no-break space and % ("83 %"), the rest %.
+   */
   percent: string;
   /** Between the parts of one line (`partSeparator`). */
   separator: string;
@@ -41,6 +44,16 @@ const comma = (
 });
 
 /**
+ * The sign set off with a no-break space, as the German, French and Slovak
+ * sentences write `{{percent}} %` (w21/991), so a drawn "83 %" matches the
+ * spoken one beside it (w23-routine/389).
+ */
+const spacedPercent = (style: NumberStyle): NumberStyle => ({
+  ...style,
+  percent: "\u00a0%",
+});
+
+/**
  * How each app language writes a full amount, after CLDR. The currency
  * position matches `COMPACT_STYLES` in `number-utils.ts`, so a chart's ticks
  * and the amounts beside them agree (w21/882). Hand-kept rather than
@@ -51,7 +64,7 @@ const NUMBER_STYLES: Record<string, NumberStyle> = {
   zh: EN,
   bg: comma(" ", true, 2),
   ca: comma(".", true),
-  de: comma(".", true),
+  de: spacedPercent(comma(".", true)),
   es: comma(".", true, 2),
   fa: {
     group: "٬",
@@ -62,11 +75,11 @@ const NUMBER_STYLES: Record<string, NumberStyle> = {
     percent: "\u066a",
     separator: "\u060c ",
   },
-  fr: comma(" ", true),
+  fr: spacedPercent(comma(" ", true)),
   nl: comma(".", false),
   pt: comma(".", false),
   ru: comma(" ", true),
-  sk: comma(" ", true),
+  sk: spacedPercent(comma(" ", true)),
   uk: comma(" ", true),
 };
 
@@ -94,9 +107,10 @@ export const writesDecimalComma = (locale: string = activeLocale): boolean =>
   (NUMBER_STYLES[base(locale)] ?? EN).decimal === ",";
 
 /**
- * The percent sign in the app language. Persian already writes `٪` in its
- * translated sentences (w21/991); the percentages the app draws itself took a
- * literal `%` (w22/042).
+ * The percent sign in the app language, with the space that sets it off where
+ * there is one: what the translated sentences write after `{{percent}}`
+ * (w21/991). The percentages the app draws itself took a literal `%` (w22/042),
+ * so Persian read "%" beside its "٪", and German "83%" beside "83 %".
  */
 export const percentSign = (): string => activeStyle().percent;
 

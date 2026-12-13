@@ -3,6 +3,7 @@ import {
   formatLedgerDate,
   formatLedgerDateShort,
 } from "../../common/date-format";
+import { percentSign, setNumberLocale } from "../../common/number-locale";
 import { en } from "../en";
 import { localeModules, translationLocales } from "./locale-parity";
 
@@ -35,6 +36,27 @@ describe("punctuation in the translations", () => {
           "{{percent}} %",
         ),
       ).toBe(true);
+    }
+  });
+
+  // w23-routine/389: German drew "83%" on the Budget card while its sentence
+  // said "83 % genutzt". The sign the app draws (`percentSign`) is the one each
+  // language's sentences write after `{{percent}}`, space and all.
+  it("draws a percent the way the sentences write it", () => {
+    try {
+      for (const locale of ["en", ...translationLocales()]) {
+        setNumberLocale(locale);
+        const written = new Set(
+          strings(locale).flatMap(([, text]) =>
+            [...text.matchAll(/\{\{percent\}\}(.?[%٪])/gu)].map(
+              (match) => match[1]!,
+            ),
+          ),
+        );
+        expect([locale, [...written]]).toEqual([locale, [percentSign()]]);
+      }
+    } finally {
+      setNumberLocale("en");
     }
   });
 
