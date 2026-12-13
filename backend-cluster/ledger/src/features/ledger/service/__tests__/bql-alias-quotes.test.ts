@@ -17,6 +17,33 @@ describe("unquoteBqlAliases (w23-routine/188)", () => {
     ['SELECT payee AS\n\t  "p"', "SELECT payee AS\n\t  p"],
     ['SELECT payee AS \u00a0"p"', "SELECT payee AS \u00a0p"],
     ['SELECT x AS "a", y AS "b", z AS "c"', "SELECT x AS a, y AS b, z AS c"],
+    // w31-routine/533: preserve token boundaries when quotes sit flush against
+    // `AS` or a following keyword/identifier without changing spaced forms.
+    [
+      'SELECT account AS"p" FROM postings LIMIT 2',
+      "SELECT account AS p FROM postings LIMIT 2",
+    ],
+    [
+      'SELECT account AS "p"FROM postings LIMIT 2',
+      "SELECT account AS p FROM postings LIMIT 2",
+    ],
+    [
+      'SELECT account AS"p"FROM postings LIMIT 2',
+      "SELECT account AS p FROM postings LIMIT 2",
+    ],
+    [
+      'SELECT account AS"p", date AS"d"FROM postings',
+      "SELECT account AS p, date AS d FROM postings",
+    ],
+    ['SELECT account AS "p", date', "SELECT account AS p, date"],
+    ['SELECT account AS"p"', "SELECT account AS p"],
+    ['SELECT account AS"p";', "SELECT account AS p;"],
+    [
+      'SELECT (account)AS"p"FROM postings',
+      "SELECT (account)AS p FROM postings",
+    ],
+    ['SELECT account AS "p".x', "SELECT account AS p .x"],
+    ['SELECT account AS "p"$x', "SELECT account AS p $x"],
   ])("unquotes an identifier alias: %p", (query, expected) => {
     expect(unquoteBqlAliases(query)).toBe(expected);
   });
@@ -34,7 +61,9 @@ describe("unquoteBqlAliases (w23-routine/188)", () => {
     'SELECT payee, alias"p"',
     'SELECT payee has "p"',
     'SELECT payee.as "p"',
+    'SELECT payee.as"p"',
     'SELECT payee$as "p"',
+    'SELECT payee$as"p"',
     // An unterminated literal returns the query unchanged.
     'SELECT payee AS "p',
   ])("leaves %p as written", (query) => {

@@ -7915,6 +7915,42 @@ async function main(): Promise<void> {
       pipelinedQuotedAlias.rows.length === 1,
     "pipelined quoted alias answers under the bare alias name",
   );
+  // w31-routine/533: zero-whitespace boundaries around quoted aliases (`AS"p"`,
+  // `AS "p"FROM`, `AS"p"FROM`) must preserve token separation instead of fusing
+  // into `ASp` / `pFROM` / `ASpFROM` syntax errors.
+  const quotedAliasControl = await caseShell.queryShell({
+    ledgerId: "synthetic/bql-alias-quotes",
+    userId: undefined,
+    query: 'SELECT account AS "p" FROM postings LIMIT 2',
+  });
+  assert(
+    quotedAliasControl.table?.types[0]?.name === "p" &&
+      quotedAliasControl.table.rows.length === 2,
+    "control spaced quoted alias returns 2 rows with column p",
+  );
+  for (const query of [
+    'SELECT account AS"p" FROM postings LIMIT 2',
+    'SELECT account AS "p"FROM postings LIMIT 2',
+    'SELECT account AS"p"FROM postings LIMIT 2',
+  ]) {
+    const result = await caseShell.queryShell({
+      ledgerId: "synthetic/bql-alias-quotes",
+      userId: undefined,
+      query,
+    });
+    assert(
+      result.table?.types[0]?.name === "p" && result.table.rows.length === 2,
+      `LedgerShellService.queryShell returns 2 rows with column p for "${query}"`,
+    );
+    deepStrictEqual(
+      result.table,
+      quotedAliasControl.table,
+      `LedgerShellService.queryShell matches spaced control for "${query}"`,
+    );
+  }
+  console.log(
+    "✓ adjacent double-quoted aliases preserve token boundaries (w31-routine/533)",
+  );
   // w23-routine/191: the engine refuses string BETWEEN once a NULL meets the bounds
   // (a payee-less transaction) but evaluates the ordering pair, so the
   // pipeline rewrites it and both spellings return the same rows.

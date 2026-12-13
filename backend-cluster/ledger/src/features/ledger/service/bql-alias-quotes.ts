@@ -11,13 +11,17 @@
  * is not identifier-shaped (spaces, punctuation), and every double-quoted
  * string outside an alias position stay as written for the engine and the
  * quoted-identifier guard to judge. Strings use the family's no-escape
- * rule (the next matching quote ends the literal). The change shortens the
- * text by two characters per alias, so offsets in later engine errors shift
- * like the other rewriting stages.
+ * rule (the next matching quote ends the literal). When quotes sit flush
+ * against `AS` on the left or a word/`.`/`$` character on the right
+ * (`AS"p"`, `AS "p"FROM`, `AS"p"FROM`), a single space preserves the token
+ * boundary so stripping the delimiters never fuses adjacent tokens
+ * (w31-routine/533). The change shortens spaced aliases by two characters,
+ * so offsets in later engine errors shift like the other rewriting stages.
  */
 const AS_BEFORE = /(?<![\w$.])as\s*$/i;
 const IDENTIFIER = /^[A-Za-z_][\w$]*$/;
 const SPACE = /\s/;
+const WORD_CHAR = /[\w$.]/;
 
 export function unquoteBqlAliases(query: string): string {
   let out = "";
@@ -52,7 +56,10 @@ export function unquoteBqlAliases(query: string): string {
     const literal = query.slice(i, close + 1);
     const inner = literal.slice(1, -1);
     if (ch === '"' && IDENTIFIER.test(inner) && AS_BEFORE.test(tail)) {
-      write(inner);
+      const lead = space === "" ? " " : "";
+      const next = query[close + 1];
+      const trail = next !== undefined && WORD_CHAR.test(next) ? " " : "";
+      write(lead + inner + trail);
     } else {
       write(literal);
     }
