@@ -1,6 +1,6 @@
 # w7 · m9 — Launch: end-to-end store tests, the end of the mobile waivers, and the store release
 
-**Worker:** worker1 **Goal:** both stores approve and publish an app version that sells the plans, with one set of limits on every client **Status:** todo (t001 to t004, t011, and t012 done; t013 and t014 next; t015 blocked on the owner's devices; t005 to t010 wait on them)
+**Worker:** worker1 **Goal:** both stores approve and publish an app version that sells the plans, with one set of limits on every client **Status:** todo (t001 to t004 and t011 to t014 done; t015 blocked on the owner's devices; t005 to t010 wait on it)
 
 ## Tasks (in order)
 
@@ -9,8 +9,8 @@
 | t001 | End-to-end runs that need no store device — **DONE** | 2h | w7/m8/t013, w7/m5/t008, w7/m6/t010, w7/m2/t008 |
 | t011 | Store purchase runs on the owner's devices — **DONE** | 1h30m | t001 |
 | t012 | End-to-end runs that need store and Stripe credentials — **DONE** | 2h | t001 |
-| t013 | Say that an App Store downgrade starts at the next renewal | 45m | t011 |
-| t014 | Name the cycle in a scheduled store plan change, in the app and on the Web | 1h | t011 |
+| t013 | Say that an App Store downgrade starts at the next renewal — **DONE** | 45m | t011 |
+| t014 | Name the cycle in a scheduled store plan change, in the app and on the Web — **DONE** | 1h | t011 |
 | t015 | Device re-runs after t013 and t014, and the store cases t011 could not run | 1h | t013, t014 |
 | t002 | End the mobile plan exemptions — **DONE** | 1h | t001, w7/m2/t001 |
 | t003 | Website and Help Center pages honor the app marker — **DONE** | 30m | w7/m6/t006 |

@@ -222,6 +222,8 @@ export const ca: Translations = {
   planPurchaseDone: "El vostre pla és actiu.",
   planChangeScheduled:
     "S'ha desat el canvi de pla. Entrarà en vigor quan la botiga l'apliqui.",
+  planChangeAtRenewal:
+    "S'ha desat el canvi de pla. Entrarà en vigor en la propera renovació.",
   planPurchaseWaiting:
     "Aquesta compra espera aprovació o pagament. El vostre pla començarà quan la botiga la completi.",
   planPurchaseOwnedElsewhere:

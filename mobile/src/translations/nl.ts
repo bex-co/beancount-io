@@ -218,6 +218,8 @@ export const nl: Translations = {
   planPurchaseDone: "Je abonnement is actief.",
   planChangeScheduled:
     "Je abonnementswijziging is opgeslagen. Die gaat in zodra de store hem toepast.",
+  planChangeAtRenewal:
+    "Je abonnementswijziging is opgeslagen. Die gaat in bij de volgende verlenging.",
   planPurchaseWaiting:
     "Deze aankoop wacht op goedkeuring of betaling. Je abonnement start zodra de store de aankoop afrondt.",
   planPurchaseOwnedElsewhere:

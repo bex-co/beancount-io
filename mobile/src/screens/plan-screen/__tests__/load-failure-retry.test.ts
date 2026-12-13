@@ -4,6 +4,7 @@ import vm from "vm";
 import ts from "typescript";
 import * as cardLoadState from "../../../common/apollo/card-load-state";
 import * as graphqlUnsupported from "../../../common/graphql-unsupported";
+import * as planCard from "../plan-card";
 import * as planOffers from "../plan-sheet/plan-offers";
 
 // w23-routine/364: after a failed first load, Plan's Try again re-read the plan
@@ -62,7 +63,10 @@ const SIZES = [
 ];
 const PLAN = {
   userProfile: { tier: "FREE" },
-  subscriptionStatus: { billing: null, subscriptions: [] },
+  subscriptionStatus: {
+    billing: { source: "NONE", store: null },
+    subscriptions: [],
+  },
   allTierQuotas: QUOTAS,
   featureFlags: [],
 };
@@ -132,12 +136,14 @@ function load(): void {
       usePlanScreenQuery: query("PlanScreen"),
       usePlanSheetQuery: query("PlanSheet"),
       usePlanSizeLimitsQuery: query("PlanSizeLimits"),
+      usePlanStoreBillingChangeQuery: query("PlanStoreBillingChange"),
       usePlanStoreBillingQuery: query("PlanStoreBilling"),
       usePlanStoreStatusQuery: query("PlanStoreStatus"),
       useSubscriptionStatusQuery: query("SubscriptionStatus"),
     },
     "./pays-twice": { paysTwice: () => null },
     "./store-billing-problem": { storeBillingProblem: () => null },
+    "./plan-card": planCard,
     "./plan-sheet/plan-offers": planOffers,
     "./plan-sheet/plan-sheet": {
       PlanSheet: "PlanSheet",
@@ -284,3 +290,100 @@ describe("Plan's Try again after a failed first load", () => {
     expect(refetched).toEqual(["PlanScreen"]);
   });
 });
+
+/**
+ * w7/m9/t014: the cycle a scheduled store change moves to comes from
+ * `PlanStoreBillingChange`, which a server may reject; the screen then reads
+ * `PlanStoreBilling`, and the card names the tier alone.
+ */
+describe("the plan card's scheduled store change", () => {
+  const storePlan = {
+    provider: "APP_STORE",
+    productId: "io.beancount.growth.yearly",
+    tier: "GROWTH",
+    interval: "year",
+    accessEndsAt: "2026-12-12T12:00:00.000Z",
+    willRenew: true,
+    scheduledChange: { tier: "GROWTH" },
+  };
+  const onStore = {
+    ...PLAN,
+    userProfile: { tier: "GROWTH" },
+    subscriptionStatus: {
+      subscriptions: [],
+      billing: { source: "APP_STORE", stripeRenews: false, store: storePlan },
+    },
+  };
+  const billingRead = (scheduledChange?: unknown) => ({
+    subscriptionStatus: {
+      billing: {
+        duplicateBilling: false,
+        stripeRenews: false,
+        store: {
+          provider: "APP_STORE",
+          productId: storePlan.productId,
+          status: "ACTIVE",
+          ...(scheduledChange !== undefined && { scheduledChange }),
+        },
+      },
+    },
+  });
+  const cardOf = (tree: Node) =>
+    findAllByName(tree, "PlanDetails")[0]?.props.card;
+
+  beforeEach(() => {
+    reads = {
+      PlanScreen: { data: onStore, loading: false, refetch: stub },
+      PlanSizeLimits: { data: SIZE_DATA, loading: false, refetch: stub },
+    };
+    load();
+  });
+
+  it("waits for the billing read, then names the cycle", () => {
+    reads.PlanStoreBillingChange = { loading: true, refetch: stub };
+    expect(cardOf(render())).toBe(undefined);
+
+    reads.PlanStoreBillingChange = {
+      data: billingRead({ tier: "GROWTH", interval: "month" }),
+      loading: false,
+      refetch: stub,
+    };
+    expect(cardOf(render()).status).toEqual({
+      key: "planChangesToOn",
+      date: storePlan.accessEndsAt,
+      planKey: "planGrowth",
+      cycleKey: "planMonthly",
+    });
+  });
+
+  it("names the tier alone once a server rejects the document", () => {
+    reads.PlanStoreBillingChange = {
+      error: refusal,
+      loading: false,
+      refetch: stub,
+    };
+    reads.PlanStoreBilling = {
+      data: billingRead(),
+      loading: false,
+      refetch: stub,
+    };
+    expect(cardOf(render()).status).toEqual({
+      key: "planChangesToOn",
+      date: storePlan.accessEndsAt,
+      planKey: "planGrowth",
+    });
+  });
+});
+
+/** Elements of a function component, by its name. */
+function findAllByName(node: unknown, name: string): Node[] {
+  if (!node || typeof node !== "object") return [];
+  const el = node as Node;
+  const own =
+    typeof el.type === "function" && (el.type as { name: string }).name === name
+      ? [el]
+      : [];
+  return own.concat(
+    ...(el.children ?? []).map((child) => findAllByName(child, name)),
+  );
+}

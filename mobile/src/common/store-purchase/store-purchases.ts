@@ -7,6 +7,7 @@ import {
   getAvailablePurchases,
   initConnection,
   type Purchase,
+  type PurchaseConfirmation,
   purchaseErrorListener,
   type PurchaseFlow,
   requestPurchase,
@@ -24,6 +25,7 @@ import {
 } from "@/generated-graphql/graphql";
 import {
   backendConfirmation,
+  changeAtRenewalNotice,
   type CurrentStorePlan,
   failureCode,
   heldPlayPurchase,
@@ -43,6 +45,10 @@ interface StoreSession {
   client: ApolloClient<object>;
   /** Each refused purchase's owning account, by purchase id (D9). */
   owners: Map<string, string | null>;
+  /** The backend's verdict on a purchase, past the flow's settled ones. */
+  confirm: (purchase: Purchase) => Promise<PurchaseConfirmation>;
+  /** Reads the plan's documents again. */
+  refresh: () => void;
 }
 
 let active: StoreSession | null = null;
@@ -63,20 +69,21 @@ export const waitingPurchaseVar = makeVar(false);
  */
 function startStorePurchases(client: ApolloClient<object>): () => void {
   const owners = new Map<string, string | null>();
+  const confirm = backendConfirmation(async (input) => {
+    const { data } = await client.mutate({
+      mutation: ConfirmStorePurchaseDocument,
+      variables: { input },
+      fetchPolicy: "no-cache",
+    });
+    if (!data) throw new Error("confirmStorePurchase returned nothing");
+    return data.confirmStorePurchase;
+  }, owners);
   let flow: PurchaseFlow<Purchase>;
   try {
     flow = createPurchaseFlow({
       // Every plan is a subscription.
       isConsumable: () => false,
-      confirmWithBackend: backendConfirmation(async (input) => {
-        const { data } = await client.mutate({
-          mutation: ConfirmStorePurchaseDocument,
-          variables: { input },
-          fetchPolicy: "no-cache",
-        });
-        if (!data) throw new Error("confirmStorePurchase returned nothing");
-        return data.confirmStorePurchase;
-      }, owners),
+      confirmWithBackend: confirm,
     });
   } catch {
     // A build without the store module sells nothing and has nothing to confirm.
@@ -107,7 +114,7 @@ function startStorePurchases(client: ApolloClient<object>): () => void {
   } catch {
     // No store module: no messages either.
   }
-  const session: StoreSession = { flow, client, owners };
+  const session: StoreSession = { flow, client, owners, confirm, refresh };
   active = session;
   (async () => {
     try {
@@ -214,6 +221,9 @@ export async function buyStorePlan({
       await new Promise((resolve) => setTimeout(resolve, PLAY_ERROR_GRACE_MS));
       return playError ? requestFailureNotice(playError) : null;
     }
+    if (platform === "ios" && purchase.productId !== plan.appStoreId) {
+      return await confirmChangeAtRenewal(session, purchase);
+    }
     const status = await session.flow.processPurchase(purchase);
     return purchaseNotice(status, session.owners.get(purchase.id) ?? null);
   } catch (error) {
@@ -221,6 +231,33 @@ export async function buyStorePlan({
   } finally {
     errors?.remove();
   }
+}
+
+/**
+ * A move down the App Store's order applies at the next renewal (D6), and
+ * StoreKit answers it with the transaction of the plan that runs until then,
+ * which this session may have confirmed already: the flow would answer from
+ * that and send the backend nothing. Confirming it again lets the backend read
+ * Apple's renewal information and record the change, and the plan's documents
+ * then show it at once (w7/m9/t013). Apple has scheduled the change whatever
+ * the backend answers.
+ */
+async function confirmChangeAtRenewal(
+  session: StoreSession,
+  purchase: Purchase,
+): Promise<PurchaseNotice> {
+  let confirmation: PurchaseConfirmation | null;
+  try {
+    confirmation = await session.confirm(purchase);
+  } catch {
+    // Apple's notification brings the change to the backend instead.
+    confirmation = null;
+  }
+  session.refresh();
+  return changeAtRenewalNotice(
+    confirmation,
+    session.owners.get(purchase.id) ?? null,
+  );
 }
 
 /**

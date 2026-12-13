@@ -24,6 +24,7 @@ export const PLAN_QUERIES = [
   "PlanScreen",
   "PlanSheet",
   "SubscriptionStatus",
+  "PlanStoreBillingChange",
   "PlanStoreBilling",
   "PlanStoreStatus",
 ] as const;

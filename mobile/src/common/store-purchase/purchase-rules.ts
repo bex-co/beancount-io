@@ -271,7 +271,8 @@ export function heldPlayPurchase<
 /**
  * The purchase a store request returned for the product it asked for. Play
  * reports every purchase its update carries, so the one for the product comes
- * first; a deferred change reports the subscription it changes.
+ * first; a deferred change reports the subscription it changes, and so does
+ * StoreKit for a change it schedules for the next renewal.
  */
 export function requestedPurchase<P extends { productId: string }>(
   result: P | P[] | null | undefined,
@@ -335,6 +336,22 @@ export function purchaseNotice(
     case "failed":
       return { key: "planPurchaseNotConfirmed", type: "error" };
   }
+}
+
+/**
+ * The notice for an App Store change Apple scheduled for the next renewal
+ * (D6), from the backend's verdict on the transaction of the plan that runs
+ * until then: null when the backend could not be asked. The plan stays until
+ * the renewal, so "Your plan is active." would read as nothing changing.
+ */
+export function changeAtRenewalNotice(
+  confirmation: PurchaseConfirmation | null,
+  ownerEmail: string | null = null,
+): PurchaseNotice {
+  if (!confirmation || confirmation.status === "entitled") {
+    return { key: "planChangeAtRenewal", type: "text" };
+  }
+  return purchaseNotice(confirmation, ownerEmail);
 }
 
 /**

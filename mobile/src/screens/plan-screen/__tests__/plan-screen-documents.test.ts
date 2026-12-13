@@ -215,6 +215,68 @@ describe("the PlanStoreBilling document", () => {
 });
 
 /**
+ * w7/m9/t014: the cycle a scheduled store change moves to rides on the one
+ * billing read. A server that rejects it answers the screen through
+ * `PlanStoreBilling`, and the card names the tier alone.
+ */
+describe("the PlanStoreBillingChange document", () => {
+  const withChange = parse(document("planStoreBillingChange"));
+  /** Today's server without a store change's cycle. */
+  const withoutCycle = snapshot.replace(
+    /(type StorePlan \{)\s*interval: String!/,
+    "$1",
+  );
+
+  it("is valid against today's server", () => {
+    expect(validate(buildSchema(snapshot), withChange)).toEqual([]);
+  });
+
+  it("is PlanStoreBilling with only the scheduled store change added", () => {
+    const billing = new Set(fieldPaths(parse(document("planStoreBilling"))));
+    expect(
+      fieldPaths(withChange).filter((field) => !billing.has(field)),
+    ).toEqual([
+      "subscriptionStatus.billing.store.scheduledChange",
+      "subscriptionStatus.billing.store.scheduledChange.tier",
+      "subscriptionStatus.billing.store.scheduledChange.interval",
+    ]);
+    expect(statusFields(withChange)).toEqual(["billing"]);
+  });
+
+  it("falls back to PlanStoreBilling on a server without the cycle", () => {
+    expect(withoutCycle).not.toBe(snapshot);
+    const schema = buildSchema(withoutCycle);
+    const rejected = validate(schema, withChange);
+
+    expect(rejected.map((failure) => failure.message)).toEqual([
+      'Cannot query field "interval" on type "StorePlan".',
+    ]);
+    expect(isUnsupportedDocumentError(rejection(rejected))).toBe(true);
+    expect(validate(schema, parse(document("planStoreBilling")))).toEqual([]);
+    expect(validate(schema, parse(document("planScreen")))).toEqual([]);
+  });
+
+  it("is rejected by an older server, as a document it does not know", () => {
+    const rejected = validate(older(), withChange);
+    expect(rejected.length > 0).toBe(true);
+    expect(isUnsupportedDocumentError(rejection(rejected))).toBe(true);
+  });
+
+  it("leaves the plan documents' own store change as it was", () => {
+    for (const name of ["planScreen", "planSheet", "subscriptionStatus"]) {
+      expect(
+        fieldPaths(parse(document(name))).filter((field) =>
+          field.startsWith("subscriptionStatus.billing.store.scheduledChange"),
+        ),
+      ).toEqual([
+        "subscriptionStatus.billing.store.scheduledChange",
+        "subscriptionStatus.billing.store.scheduledChange.tier",
+      ]);
+    }
+  });
+});
+
+/**
  * w7/m10: the plan sheet's ledger size row reads `maxRepoSizeKb` through its
  * own document. A server from before the size limit rejects it, and the sheet
  * shows its other rows from `PlanScreen` or `PlanSheet`, which must not gain

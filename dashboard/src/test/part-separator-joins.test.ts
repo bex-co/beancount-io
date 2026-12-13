@@ -46,9 +46,9 @@ const LITERAL_DOTS: Record<string, { count: number; reason: string }> = {
     reason: "A plan's name and its billing cycle: two words.",
   },
   "features/user-settings/pages/general/plan-billing-source.tsx": {
-    count: 1,
+    count: 2,
     reason:
-      "A plan, its cycle and a store status, which opens with a word in Persian (پایان در, تمدید در, در); its date ends the line.",
+      "A plan, its cycle and a store status, which opens with a word in Persian (پایان در, تمدید در, در); its date ends the line. And the plan a store change moves to and its cycle: two words.",
   },
   "features/user-settings/pages/general/billing-summary-link.tsx": {
     count: 1,

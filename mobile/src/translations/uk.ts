@@ -220,6 +220,8 @@ export const uk: Translations = {
   planPurchaseDone: "Ваш план активний.",
   planChangeScheduled:
     "Зміну плану збережено. Вона набуде чинності, коли магазин її застосує.",
+  planChangeAtRenewal:
+    "Зміну плану збережено. Вона набуде чинності з наступним поновленням.",
   planPurchaseWaiting:
     "Ця покупка очікує схвалення або оплати. План почне діяти, щойно магазин її завершить.",
   planPurchaseOwnedElsewhere:

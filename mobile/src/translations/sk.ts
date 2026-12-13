@@ -221,6 +221,8 @@ export const sk: Translations = {
   planPurchaseDone: "Váš plán je aktívny.",
   planChangeScheduled:
     "Zmena plánu je uložená. Začne platiť, keď ju obchod uplatní.",
+  planChangeAtRenewal:
+    "Zmena plánu je uložená. Začne platiť pri ďalšom obnovení.",
   planPurchaseWaiting:
     "Tento nákup čaká na schválenie alebo platbu. Váš plán sa začne, keď ho obchod dokončí.",
   planPurchaseOwnedElsewhere:

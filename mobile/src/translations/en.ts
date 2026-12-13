@@ -210,6 +210,8 @@ export const en = {
   planPurchaseDone: "Your plan is active.",
   planChangeScheduled:
     "Your plan change is saved. It takes effect when the store applies it.",
+  planChangeAtRenewal:
+    "Your plan change is saved. It starts at your next renewal.",
   planPurchaseWaiting:
     "This purchase is waiting for approval or payment. Your plan starts once the store completes it.",
   planPurchaseOwnedElsewhere:

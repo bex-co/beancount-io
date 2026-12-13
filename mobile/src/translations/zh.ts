@@ -200,6 +200,7 @@ export const zh: Translations = {
     "你当前的计划将保留到 {{date}}，Google Play 今天就会扣费。",
   planPurchaseDone: "你的计划已生效。",
   planChangeScheduled: "计划变更已保存，将在商店应用后生效。",
+  planChangeAtRenewal: "计划变更已保存，将在下次续订时生效。",
   planPurchaseWaiting:
     "此购买正在等待批准或付款。商店完成后，你的计划才会开始。",
   planPurchaseOwnedElsewhere:

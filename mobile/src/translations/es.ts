@@ -218,6 +218,8 @@ export const es: Translations = {
   planPurchaseDone: "Tu plan está activo.",
   planChangeScheduled:
     "Se guardó el cambio de plan. Entrará en vigor cuando la tienda lo aplique.",
+  planChangeAtRenewal:
+    "Se guardó el cambio de plan. Entrará en vigor en la próxima renovación.",
   planPurchaseWaiting:
     "Esta compra espera aprobación o pago. Tu plan empezará cuando la tienda la complete.",
   planPurchaseOwnedElsewhere:

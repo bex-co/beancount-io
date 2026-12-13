@@ -219,6 +219,8 @@ export const fr: Translations = {
   planPurchaseDone: "Votre forfait est actif.",
   planChangeScheduled:
     "Votre changement de forfait est enregistré. Il prendra effet quand la boutique l’appliquera.",
+  planChangeAtRenewal:
+    "Votre changement de forfait est enregistré. Il prendra effet à votre prochain renouvellement.",
   planPurchaseWaiting:
     "Cet achat attend une approbation ou un paiement. Votre forfait commencera dès que la boutique l’aura finalisé.",
   planPurchaseOwnedElsewhere:

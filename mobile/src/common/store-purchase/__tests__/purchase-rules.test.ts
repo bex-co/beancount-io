@@ -1,4 +1,5 @@
 import {
+  changeAtRenewalNotice,
   confirmationOf,
   confirmInput,
   heldPlayPurchase,
@@ -341,6 +342,13 @@ describe("requestedPurchase", () => {
     expect(requestedPurchase([changed], "premium")).toBe(changed);
   });
 
+  it("returns the running plan's transaction StoreKit answers a downgrade with", () => {
+    const running = { productId: "io.beancount.growth.yearly" };
+    expect(requestedPurchase(running, "io.beancount.growth.monthly")).toBe(
+      running,
+    );
+  });
+
   it("finds nothing in an empty answer", () => {
     expect(requestedPurchase(null, "premium")).toBe(undefined);
     expect(requestedPurchase([], "premium")).toBe(undefined);
@@ -394,6 +402,40 @@ describe("purchaseNotice", () => {
     ).toBe("planPurchaseNotConfirmed");
     expect(purchaseNotice({ status: "invalid" }).key).toBe(
       "planPurchaseInvalid",
+    );
+  });
+});
+
+// w7/m9/t013: Apple applies a move down its order at the next renewal (D6).
+describe("changeAtRenewalNotice", () => {
+  it("says the change starts at the renewal, not that the plan is active", () => {
+    for (const confirmation of [
+      { status: "entitled" as const, alreadyGranted: false },
+      null,
+    ]) {
+      expect(changeAtRenewalNotice(confirmation)).toEqual({
+        key: "planChangeAtRenewal",
+        type: "text",
+      });
+    }
+  });
+
+  it("gives the backend's refusal of the running plan as any purchase's", () => {
+    expect(
+      changeAtRenewalNotice(
+        { status: "ownership_conflict", alreadyGranted: true },
+        "a***@e***.com",
+      ),
+    ).toEqual({
+      key: "planPurchaseOwnedElsewhere",
+      type: "error",
+      params: { email: "a***@e***.com" },
+    });
+    expect(changeAtRenewalNotice({ status: "invalid" }).key).toBe(
+      "planPurchaseInvalid",
+    );
+    expect(changeAtRenewalNotice({ status: "verified" }).key).toBe(
+      "planPurchaseWaiting",
     );
   });
 });

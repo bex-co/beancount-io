@@ -338,6 +338,61 @@ describe("planCard (ADR 001 D14)", () => {
     });
   });
 
+  // w7/m9/t014: an App Store change from Growth yearly to Growth monthly
+  // keeps the tier, so a line naming the tier alone read as no change.
+  it("names the cycle a store change moves to, as PlanStoreBillingChange reads it", () => {
+    const plan = store({
+      scheduledChange: { tier: "GROWTH" } as Store["scheduledChange"],
+    });
+    const card = planCard("GROWTH", status(AppStore, plan), "ios", {
+      tier: "GROWTH",
+      interval: "month",
+    });
+
+    expect(card.cycleKey).toBe("planYearly");
+    expect(card.status).toEqual({
+      key: "planChangesToOn",
+      date: END,
+      planKey: "planGrowth",
+      cycleKey: "planMonthly",
+    });
+    const t = (key: string) => String(en[key as keyof typeof en]);
+    expect(
+      en.planChangesToOn.replace("{{plan}}", statusPlan(card.status!, t)!),
+    ).toBe("Changes to Growth · Monthly on {{date}}");
+  });
+
+  it("names the tier alone without that document, or when it names another change", () => {
+    const plan = store({
+      scheduledChange: { tier: "GROWTH" } as Store["scheduledChange"],
+    });
+    const tierOnly = {
+      key: "planChangesToOn",
+      date: END,
+      planKey: "planGrowth",
+    };
+
+    expect(planCard("GROWTH", status(AppStore, plan), "ios").status).toEqual(
+      tierOnly,
+    );
+    // The two reads answer apart: one taken before the change moved on.
+    expect(
+      planCard("GROWTH", status(AppStore, plan), "ios", {
+        tier: "PREMIUM",
+        interval: "month",
+      }).status,
+    ).toEqual(tierOnly);
+  });
+
+  it("names no change the plan documents do not report", () => {
+    expect(
+      planCard("GROWTH", status(AppStore, store()), "ios", {
+        tier: "GROWTH",
+        interval: "month",
+      }).status,
+    ).toEqual({ key: "planRenewsOn", date: END });
+  });
+
   it("invents no date a store has not reported", () => {
     const plan = store({ accessEndsAt: null });
 

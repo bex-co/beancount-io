@@ -221,6 +221,8 @@ export const ru: Translations = {
   planPurchaseDone: "Ваш план активен.",
   planChangeScheduled:
     "Смена плана сохранена. Она вступит в силу, когда магазин её применит.",
+  planChangeAtRenewal:
+    "Смена плана сохранена. Она вступит в силу при следующем продлении.",
   planPurchaseWaiting:
     "Покупка ожидает одобрения или оплаты. План начнёт действовать, как только магазин её завершит.",
   planPurchaseOwnedElsewhere:

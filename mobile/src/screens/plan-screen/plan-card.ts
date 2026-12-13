@@ -53,7 +53,7 @@ export interface PlanCard {
 
 /**
  * What a status line's `{{plan}}` reads: "Premium", or "Premium · Monthly" when
- * a Stripe change names its cycle, as the Web's Billing tab does.
+ * a change names its cycle, as the Web's Billing tab does.
  */
 export function statusPlan(
   status: PlanCardStatus,
@@ -78,15 +78,32 @@ type StatusData = Omit<OlderStatusData, "subscriptions"> & {
   subscriptions: StripePlan[];
 };
 
-function storeStatus(store: StorePlan): PlanCardStatus | null {
+/**
+ * The plan a scheduled store change moves to, with its cycle, as only
+ * `PlanStoreBillingChange` reads it (w7/m9/t014).
+ */
+export interface StoreChange {
+  tier: string;
+  interval: string;
+}
+
+function storeStatus(
+  store: StorePlan,
+  change: StoreChange | null,
+): PlanCardStatus | null {
   const date = store.accessEndsAt;
   if (!date) return null;
   if (!store.willRenew) return { key: "planEndsOn", date };
-  if (!store.scheduledChange) return { key: "planRenewsOn", date };
+  const scheduled = store.scheduledChange;
+  if (!scheduled) return { key: "planRenewsOn", date };
+  // An App Store cycle change keeps the tier, so only the cycle tells it
+  // apart. A server that rejects the change's document names the tier alone.
+  const cycle = change?.tier === scheduled.tier && cycleKey(change.interval);
   return {
     key: "planChangesToOn",
     date,
-    planKey: planKey(store.scheduledChange.tier),
+    planKey: planKey(scheduled.tier),
+    ...(cycle && { cycleKey: cycle }),
   };
 }
 
@@ -159,13 +176,14 @@ function storeCard(
   tier: string,
   store: StorePlan,
   platform: PlanPlatform,
+  change: StoreChange | null,
 ): PlanCard {
   const onAppStore = store.provider === BillingSource.AppStore;
   const home: PlanPlatform = onAppStore ? "ios" : "android";
   return {
     planKey: planKey(store.tier ?? tier),
     cycleKey: cycleKey(store.interval),
-    status: storeStatus(store),
+    status: storeStatus(store, change),
     sourceKey: onAppStore ? "planBilledByAppStore" : "planBilledByGooglePlay",
     managedOnKey: platform === home ? null : MANAGED_ON[home],
   };
@@ -188,11 +206,14 @@ export function planCard(
   tier: string,
   data: StatusData,
   platform: PlanPlatform,
+  storeChange: StoreChange | null = null,
 ): PlanCard {
   const { source, store } = data.billing;
   const billedByStore =
     source === BillingSource.AppStore || source === BillingSource.GooglePlay;
-  if (billedByStore && store) return storeCard(tier, store, platform);
+  if (billedByStore && store) {
+    return storeCard(tier, store, platform, storeChange);
+  }
 
   const plain = tierOnlyCard(tier);
   // Enterprise is arranged by hand, so it has nothing here to describe.

@@ -124,7 +124,19 @@ describe("the plan card's billing source (ADR 001 D14)", () => {
           interval: "month",
         },
       }),
-      "Monthly · Changes to Premium on Dec 1, 2026",
+      "Monthly · Changes to Premium · Monthly on Dec 1, 2026",
+    ],
+    [
+      // w7/m9/t014: an App Store cycle change keeps the tier.
+      "changes its cycle",
+      store({
+        scheduledChange: {
+          __typename: "StorePlan",
+          tier: "GROWTH",
+          interval: "month",
+        },
+      }),
+      "Yearly · Changes to Growth · Monthly on Dec 1, 2026",
     ],
   ])("says when a store plan %s", (_, plan, status) => {
     render(

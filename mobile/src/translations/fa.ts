@@ -216,6 +216,7 @@ export const fa: Translations = {
   planPurchaseDone: "طرح شما فعال است.",
   planChangeScheduled:
     "تغییر طرح ذخیره شد. وقتی فروشگاه آن را اعمال کند، اجرا می‌شود.",
+  planChangeAtRenewal: "تغییر طرح ذخیره شد. از تمدید بعدی اجرا می‌شود.",
   planPurchaseWaiting:
     "این خرید در انتظار تأیید یا پرداخت است. طرح شما پس از تکمیل آن توسط فروشگاه شروع می‌شود.",
   planPurchaseOwnedElsewhere:

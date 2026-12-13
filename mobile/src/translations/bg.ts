@@ -217,6 +217,8 @@ export const bg: Translations = {
   planPurchaseDone: "Планът ви е активен.",
   planChangeScheduled:
     "Промяната на плана е запазена. Тя влиза в сила, когато магазинът я приложи.",
+  planChangeAtRenewal:
+    "Промяната на плана е запазена. Тя влиза в сила при следващото подновяване.",
   planPurchaseWaiting:
     "Покупката очаква одобрение или плащане. Планът ви започва, щом магазинът я завърши.",
   planPurchaseOwnedElsewhere:

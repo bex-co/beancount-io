@@ -1,0 +1,22 @@
+# `PlanStoreBilling` plus the cycle a scheduled store change moves to
+# (w7/m9/t014), so the plan card reads "Changes to Growth · Monthly on…" in
+# the same one billing read. A server that rejects it answers the screen
+# through `PlanStoreBilling`, and the card names the tier alone, from the plan
+# documents (mobile/AGENTS.md).
+query PlanStoreBillingChange {
+  subscriptionStatus {
+    billing {
+      duplicateBilling
+      stripeRenews
+      store {
+        provider
+        productId
+        status
+        scheduledChange {
+          tier
+          interval
+        }
+      }
+    }
+  }
+}

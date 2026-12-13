@@ -14,17 +14,31 @@ import { useBillingDateFormat } from "./use-money-format";
 
 type StorePlan = NonNullable<PlanBillingStatus["store"]>;
 
+/** "Monthly" or "Yearly", or null for a cycle the store did not report. */
+function cycleLabel(interval: string | null, t: Translate): string | null {
+  if (!interval) return null;
+  return t(
+    interval === "year" ? "userSettings.yearly" : "userSettings.monthly",
+  );
+}
+
 /** The plan's state as its store reports it, or null with no end date. */
 function useStorePlanStatus(store: StorePlan, t: Translate): string | null {
   const formatDate = useBillingDateFormat();
   if (!store.accessEndsAt) return null;
   const date = formatDate(store.accessEndsAt);
   if (!store.willRenew) return t("userSettings.planEndsOn", { date });
-  if (!store.scheduledChange) return `${t("userSettings.renewsOn")} ${date}`;
-  return t("userSettings.planChangesOn", {
-    plan: t(planLabelKey(store.scheduledChange.tier as UserTier)),
-    date,
-  });
+  const change = store.scheduledChange;
+  if (!change) return `${t("userSettings.renewsOn")} ${date}`;
+  // "Growth · Monthly", as a Stripe change names its plan: an App Store cycle
+  // change keeps the tier, so the cycle is what changes (w7/m9/t014).
+  const plan = [
+    t(planLabelKey(change.tier as UserTier)),
+    cycleLabel(change.interval, t),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  return t("userSettings.planChangesOn", { plan, date });
 }
 
 function StorePlanSource({
@@ -42,13 +56,7 @@ function StorePlanSource({
   const storeTier = store.tier as UserTier | null;
   const name =
     storeTier && storeTier !== tier ? t(planLabelKey(storeTier)) : null;
-  const cycle = store.interval
-    ? t(
-        store.interval === "year"
-          ? "userSettings.yearly"
-          : "userSettings.monthly",
-      )
-    : null;
+  const cycle = cycleLabel(store.interval, t);
   const line = [name, cycle, status].filter(Boolean).join(" · ");
   const isAppStore = store.provider === BillingSource.AppStore;
 

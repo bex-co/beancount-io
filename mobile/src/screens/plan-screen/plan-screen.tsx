@@ -25,6 +25,7 @@ import {
   usePlanScreenQuery,
   usePlanSheetQuery,
   usePlanSizeLimitsQuery,
+  usePlanStoreBillingChangeQuery,
   usePlanStoreBillingQuery,
   usePlanStoreStatusQuery,
   useSubscriptionStatusQuery,
@@ -174,30 +175,37 @@ export function PlanScreen() {
       sizeLimits.refetch().finally(() => setSizesRetrying(false)),
     ]);
   };
-  // A store plan's payment problem (D15.7) and whether the account pays twice,
-  // which needs a store plan (D5), in one billing read. Their own document, so
-  // a server without those fields answers only it with a refusal, and the
-  // screen then reads the store status alone; read past the cache, where the
-  // plan's other documents keep their own selection.
+  // A store plan's payment problem (D15.7), whether the account pays twice,
+  // which needs a store plan (D5), and the cycle a scheduled store change
+  // moves to (w7/m9/t014), in one billing read. Their own documents, so a
+  // server without those fields answers each with a refusal, and the screen
+  // falls back from `PlanStoreBillingChange` to `PlanStoreBilling`, which
+  // names no cycle, and then to the store status alone; read past the cache,
+  // where the plan's other documents keep their own selection.
   const hasStorePlan = Boolean(data?.subscriptionStatus.billing?.store);
-  const storeBilling = usePlanStoreBillingQuery({
+  const storeChange = usePlanStoreBillingChangeQuery({
     skip: !hasStorePlan,
+    fetchPolicy: "no-cache",
+  });
+  const storeBilling = usePlanStoreBillingQuery({
+    skip: !hasStorePlan || !isUnsupportedDocumentError(storeChange.error),
     fetchPolicy: "no-cache",
   });
   const storeStatus = usePlanStoreStatusQuery({
     skip: !hasStorePlan || !isUnsupportedDocumentError(storeBilling.error),
     fetchPolicy: "no-cache",
   });
+  const billingRead = storeChange.data ?? storeBilling.data;
   const problem = storeBillingProblem(
     platform,
-    (storeBilling.data ?? storeStatus.data)?.subscriptionStatus.billing
-      ?.store ?? null,
+    (billingRead ?? storeStatus.data)?.subscriptionStatus.billing?.store ??
+      null,
   );
   // A refusal, or any other failure, leaves the card as the plan documents
   // describe it, with no banner.
   const twice = paysTwice(
     platform,
-    storeBilling.data?.subscriptionStatus.billing ?? null,
+    billingRead?.subscriptionStatus.billing ?? null,
   );
   const state = selectCardLoadState({
     loading,
@@ -206,7 +214,8 @@ export function PlanScreen() {
   });
   // The card waits for it, so a store plan is never shown as the account's
   // whole plan and then replaced by the tier both sources grant.
-  const settling = hasStorePlan && storeBilling.loading;
+  const settling =
+    hasStorePlan && (storeChange.loading || storeBilling.loading);
   const tier = data?.userProfile?.tier ?? "FREE";
 
   return (
@@ -220,7 +229,13 @@ export function PlanScreen() {
             card={
               twice
                 ? tierOnlyCard(tier)
-                : planCard(tier, data.subscriptionStatus, platform)
+                : planCard(
+                    tier,
+                    data.subscriptionStatus,
+                    platform,
+                    storeChange.data?.subscriptionStatus.billing.store
+                      ?.scheduledChange ?? null,
+                  )
             }
             statusLine={(status) => statusText(status, t, locale)}
           />

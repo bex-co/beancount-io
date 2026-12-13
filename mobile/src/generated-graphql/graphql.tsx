@@ -454,6 +454,11 @@ export type PlanStoreBillingQueryVariables = Exact<{ [key: string]: never; }>;
 
 export type PlanStoreBillingQuery = { subscriptionStatus: { billing: { duplicateBilling: boolean, stripeRenews: boolean, store: { provider: Types.BillingSource, productId: string, status: string } | null } } };
 
+export type PlanStoreBillingChangeQueryVariables = Exact<{ [key: string]: never; }>;
+
+
+export type PlanStoreBillingChangeQuery = { subscriptionStatus: { billing: { duplicateBilling: boolean, stripeRenews: boolean, store: { provider: Types.BillingSource, productId: string, status: string, scheduledChange: { tier: string, interval: string } | null } | null } } };
+
 export type PlanStoreStatusQueryVariables = Exact<{ [key: string]: never; }>;
 
 
@@ -3339,6 +3344,60 @@ export type PlanStoreBillingQueryHookResult = ReturnType<typeof usePlanStoreBill
 export type PlanStoreBillingLazyQueryHookResult = ReturnType<typeof usePlanStoreBillingLazyQuery>;
 export type PlanStoreBillingSuspenseQueryHookResult = ReturnType<typeof usePlanStoreBillingSuspenseQuery>;
 export type PlanStoreBillingQueryResult = Apollo.QueryResult<PlanStoreBillingQuery, PlanStoreBillingQueryVariables>;
+export const PlanStoreBillingChangeDocument = gql`
+    query PlanStoreBillingChange {
+  subscriptionStatus {
+    billing {
+      duplicateBilling
+      stripeRenews
+      store {
+        provider
+        productId
+        status
+        scheduledChange {
+          tier
+          interval
+        }
+      }
+    }
+  }
+}
+    `;
+
+/**
+ * __usePlanStoreBillingChangeQuery__
+ *
+ * To run a query within a React component, call `usePlanStoreBillingChangeQuery` and pass it any options that fit your needs.
+ * When your component renders, `usePlanStoreBillingChangeQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = usePlanStoreBillingChangeQuery({
+ *   variables: {
+ *   },
+ * });
+ */
+export function usePlanStoreBillingChangeQuery(baseOptions?: Apollo.QueryHookOptions<PlanStoreBillingChangeQuery, PlanStoreBillingChangeQueryVariables>) {
+        const options = {...defaultOptions, ...baseOptions}
+        return Apollo.useQuery<PlanStoreBillingChangeQuery, PlanStoreBillingChangeQueryVariables>(PlanStoreBillingChangeDocument, options);
+      }
+export function usePlanStoreBillingChangeLazyQuery(baseOptions?: Apollo.LazyQueryHookOptions<PlanStoreBillingChangeQuery, PlanStoreBillingChangeQueryVariables>) {
+          const options = {...defaultOptions, ...baseOptions}
+          return Apollo.useLazyQuery<PlanStoreBillingChangeQuery, PlanStoreBillingChangeQueryVariables>(PlanStoreBillingChangeDocument, options);
+        }
+// @ts-ignore
+export function usePlanStoreBillingChangeSuspenseQuery(baseOptions?: Apollo.SuspenseQueryHookOptions<PlanStoreBillingChangeQuery, PlanStoreBillingChangeQueryVariables>): Apollo.UseSuspenseQueryResult<PlanStoreBillingChangeQuery, PlanStoreBillingChangeQueryVariables>;
+export function usePlanStoreBillingChangeSuspenseQuery(baseOptions?: Apollo.SkipToken | Apollo.SuspenseQueryHookOptions<PlanStoreBillingChangeQuery, PlanStoreBillingChangeQueryVariables>): Apollo.UseSuspenseQueryResult<PlanStoreBillingChangeQuery | undefined, PlanStoreBillingChangeQueryVariables>;
+export function usePlanStoreBillingChangeSuspenseQuery(baseOptions?: Apollo.SkipToken | Apollo.SuspenseQueryHookOptions<PlanStoreBillingChangeQuery, PlanStoreBillingChangeQueryVariables>) {
+          const options = baseOptions === Apollo.skipToken ? baseOptions : {...defaultOptions, ...baseOptions}
+          return Apollo.useSuspenseQuery<PlanStoreBillingChangeQuery, PlanStoreBillingChangeQueryVariables>(PlanStoreBillingChangeDocument, options);
+        }
+export type PlanStoreBillingChangeQueryHookResult = ReturnType<typeof usePlanStoreBillingChangeQuery>;
+export type PlanStoreBillingChangeLazyQueryHookResult = ReturnType<typeof usePlanStoreBillingChangeLazyQuery>;
+export type PlanStoreBillingChangeSuspenseQueryHookResult = ReturnType<typeof usePlanStoreBillingChangeSuspenseQuery>;
+export type PlanStoreBillingChangeQueryResult = Apollo.QueryResult<PlanStoreBillingChangeQuery, PlanStoreBillingChangeQueryVariables>;
 export const PlanStoreStatusDocument = gql`
     query PlanStoreStatus {
   subscriptionStatus {

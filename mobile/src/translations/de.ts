@@ -220,6 +220,8 @@ export const de: Translations = {
   planPurchaseDone: "Ihr Plan ist aktiv.",
   planChangeScheduled:
     "Ihre Planänderung ist gespeichert. Sie tritt in Kraft, sobald der Store sie übernimmt.",
+  planChangeAtRenewal:
+    "Ihre Planänderung ist gespeichert. Sie tritt mit der nächsten Verlängerung in Kraft.",
   planPurchaseWaiting:
     "Dieser Kauf wartet auf Genehmigung oder Zahlung. Ihr Plan beginnt, sobald der Store ihn abschließt.",
   planPurchaseOwnedElsewhere:

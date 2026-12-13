@@ -222,8 +222,9 @@ const NEVER_BOTH_WRITTEN: Record<string, string> = {
   getLedgerErrors: "the basic document only runs once the full one is rejected",
   // The plan screen reads `SubscriptionStatus` only once an older server has
   // rejected `PlanSheet`, which then wrote nothing, and reads
-  // `PlanStoreBilling` and `PlanStoreStatus` with `no-cache`, which writes
-  // nothing (plan-screen.tsx); so does a refusal's `PlanOffer`.
+  // `PlanStoreBillingChange`, `PlanStoreBilling` and `PlanStoreStatus` with
+  // `no-cache`, which writes nothing (plan-screen.tsx); so does a refusal's
+  // `PlanOffer`.
   subscriptionStatus:
     "SubscriptionStatus only runs once PlanSheet is rejected; the billing-only documents are no-cache",
   // The plan screen reads each plan's size limit with `no-cache`, which
