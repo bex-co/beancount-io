@@ -32,10 +32,14 @@ describe("isolateLtr", () => {
     expect(row.includes('`${t("balance")}: ${isolateLtr(balanceText)}`')).toBe(
       true,
     );
-    expect(row.includes("amount: isolateLtr(detail.offBy)")).toBe(true);
-    expect(row.includes('`${t("balance")} ${isolateLtr(detail.amount)}`')).toBe(
-      true,
-    );
+    expect(
+      row.includes("amount: isolateLtr(formatLedgerAmount(detail.offBy))"),
+    ).toBe(true);
+    expect(
+      row.includes(
+        '`${t("balance")} ${isolateLtr(formatLedgerAmount(detail.amount))}`',
+      ),
+    ).toBe(true);
   });
 
   // w21/249: two more notes interpolated signed amounts into Persian sentences

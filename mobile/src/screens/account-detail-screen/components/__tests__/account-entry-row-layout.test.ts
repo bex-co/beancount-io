@@ -910,3 +910,99 @@ describe("AccountEntryRow title cut", () => {
     }
   });
 });
+
+// w23-routine/387: in German a balance assertion's row read "Saldo 1.250 KWD"
+// over its own "Saldo: 1,250 KWD", and German takes the first for 1250. The
+// row writes the asserted and "Off by" amounts in the app language when it
+// renders, as it writes the running balance.
+describe("AccountEntryRow balance assertion in the app language", () => {
+  const journal = require("../../selectors/select-account-journal");
+  const { setNumberLocale } = require("../../../../common/number-locale");
+  const RealRow = load({
+    "@/common/number-utils": require("../../../../common/number-utils"),
+    "@/screens/account-detail-screen/utils/format-account-journal-balance": require("../../utils/format-account-journal-balance"),
+    "@/screens/account-detail-screen/selectors/select-account-journal": journal,
+    "@/common/hooks/use-translations": {
+      useTranslations: () => ({
+        t: (key: string, values?: { amount?: string }) =>
+          values?.amount ? `${key} ${values.amount}` : key,
+      }),
+    },
+  });
+  // As `selectAccountJournalRows` hands them over: an assertion that held and
+  // one that was 0.250 off.
+  const [held, failed] = journal.selectAccountJournalRows("KWD", [
+    {
+      entry: {
+        entry_hash: "held",
+        date: "2026-12-05",
+        directive_type: "Balance",
+        account: "Assets:Qa-Kwd",
+        amount: { number: "1.250", currency: "KWD" },
+        diff_amount: null,
+      },
+      change: {},
+      balance: { KWD: "1.250" },
+    },
+    {
+      entry: {
+        entry_hash: "failed",
+        date: "2026-12-06",
+        directive_type: "Balance",
+        account: "Assets:Qa-Kwd",
+        amount: { number: "1500.000", currency: "KWD" },
+        tolerance: "0.005",
+        diff_amount: { number: "-0.250", currency: "KWD" },
+      },
+      change: {},
+      balance: { KWD: "1.250" },
+    },
+  ]);
+
+  afterEach(() => {
+    setNumberLocale("en");
+    slots = [];
+  });
+
+  const lines = (row: unknown) => {
+    slots = [];
+    cursor = 0;
+    const tree = RealRow({ row, currency: "KWD" });
+    const byTestID = (testID: string) =>
+      findAll(tree, (node) => node.props.testID === testID).map(textOf);
+    return {
+      detail: byTestID("account-entry-detail"),
+      offBy: byTestID("account-entry-off-by"),
+      balance: findAll(tree, (node) => node.type === "AmountText")
+        .map(textOf)
+        .filter((text) => text.startsWith("balance:")),
+    };
+  };
+
+  const written: Record<string, [held: string, failed: string, off: string]> = {
+    en: ["1.250 KWD", "1,500.000 ~ 0.005 KWD", "-0.250 KWD"],
+    de: ["1,250 KWD", "1.500,000 ~ 0,005 KWD", "-0,250 KWD"],
+    fa: ["۱٫۲۵۰ KWD", "۱٬۵۰۰٫۰۰۰ ~ ۰٫۰۰۵ KWD", "-۰٫۲۵۰ KWD"],
+  };
+  for (const [locale, [heldAmount, failedAmount, off]] of Object.entries(
+    written,
+  )) {
+    it(`writes the asserted amount as its running balance in ${locale}`, () => {
+      setNumberLocale(locale);
+      expect(lines(held)).toEqual({
+        detail: [`balance ${heldAmount}`],
+        offBy: [],
+        balance: [`balance: ${heldAmount}`],
+      });
+    });
+
+    it(`writes a failed assertion and how far it was off in ${locale}`, () => {
+      setNumberLocale(locale);
+      expect(lines(failed)).toEqual({
+        detail: [`balance ${failedAmount}`],
+        offBy: [`balanceOffBy ${off}`],
+        balance: [`balance: ${heldAmount}`],
+      });
+    });
+  }
+});

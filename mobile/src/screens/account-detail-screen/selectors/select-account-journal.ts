@@ -6,7 +6,11 @@ import {
   notInTotalOf,
   type Holding,
 } from "../../../common/balance-display";
-import { amountScale, DERIVED_SCALE } from "../../../common/number-utils";
+import {
+  amountScale,
+  DERIVED_SCALE,
+  type LedgerAmount,
+} from "../../../common/number-utils";
 import { addExact } from "../../multi-postings-transaction/postings-utils";
 import {
   currencyMinorUnits,
@@ -295,19 +299,21 @@ type AccountJournalDetail =
       kind: "balance";
       /**
        * The asserted amount, as recorded, with its explicit tolerance ("49.75
-       * USD", "49.75 ~ 0.05 USD").
+       * USD", "49.75 ~ 0.05 USD"). The row writes it in the app language
+       * (`formatLedgerAmount`), when it renders, so a change of language
+       * rewrites it too.
        */
-      amount: string;
+      amount: LedgerAmount;
       /** How far the account was off, when the assertion failed. */
-      offBy: string | null;
+      offBy: LedgerAmount | null;
     };
 
 type RawAmount = { number?: string | number | null; currency?: string | null };
 
-function amountText(raw: unknown): string | null {
+function ledgerAmount(raw: unknown): LedgerAmount | null {
   const amount = raw as RawAmount | null | undefined;
   if (amount?.number == null || !amount.currency) return null;
-  return `${amount.number} ${amount.currency}`;
+  return { number: String(amount.number), currency: amount.currency };
 }
 
 /**
@@ -315,14 +321,12 @@ function amountText(raw: unknown): string | null {
  * left out, an assertion that passed 0.03 off read as a silent mismatch
  * (w21/744).
  */
-function assertedText(raw: unknown, tolerance: unknown): string | null {
-  const amount = raw as RawAmount | null | undefined;
-  if (amount?.number == null || !amount.currency) return null;
-  const within =
-    typeof tolerance === "string" || typeof tolerance === "number"
-      ? ` ~ ${tolerance}`
-      : "";
-  return `${amount.number}${within} ${amount.currency}`;
+function assertedAmount(raw: unknown, tolerance: unknown): LedgerAmount | null {
+  const amount = ledgerAmount(raw);
+  if (!amount) return null;
+  return typeof tolerance === "string" || typeof tolerance === "number"
+    ? { ...amount, tolerance: String(tolerance) }
+    : amount;
 }
 
 function entryDetail(
@@ -348,9 +352,9 @@ function entryDetail(
       return text ? { kind: "narration", text } : undefined;
     }
     case "Balance": {
-      const amount = assertedText(raw.amount, raw.tolerance);
+      const amount = assertedAmount(raw.amount, raw.tolerance);
       return amount
-        ? { kind: "balance", amount, offBy: amountText(raw.diff_amount) }
+        ? { kind: "balance", amount, offBy: ledgerAmount(raw.diff_amount) }
         : undefined;
     }
     default:

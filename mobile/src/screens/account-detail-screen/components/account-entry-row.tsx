@@ -18,6 +18,7 @@ import { useThemeStyle } from "@/common/hooks/use-theme-style";
 import { useTranslations } from "@/common/hooks/use-translations";
 import {
   formatExactUnits,
+  formatLedgerAmount,
   formatSignedMoneyWithCurrency,
   formatUnits,
 } from "@/common/number-utils";
@@ -256,7 +257,7 @@ export function AccountEntryRow({
     detail === undefined
       ? null
       : detail.kind === "balance"
-        ? `${t("balance")} ${isolateLtr(detail.amount)}`
+        ? `${t("balance")} ${isolateLtr(formatLedgerAmount(detail.amount))}`
         : detail.text;
   const detailText =
     today === undefined
@@ -269,7 +270,9 @@ export function AccountEntryRow({
         });
   const offByText =
     detail?.kind === "balance" && detail.offBy
-      ? t("balanceOffBy", { amount: isolateLtr(detail.offBy) })
+      ? t("balanceOffBy", {
+          amount: isolateLtr(formatLedgerAmount(detail.offBy)),
+        })
       : null;
   // Only a transaction's narration keeps two lines below the accessibility
   // sizes: its row opens the transaction, which shows the rest. A Note,

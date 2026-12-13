@@ -16,6 +16,11 @@ import {
   formatAccountJournalChange,
 } from "../../utils/format-account-journal-balance";
 import { en } from "../../../../translations/en";
+import { setNumberLocale } from "../../../../common/number-locale";
+import {
+  formatLedgerAmount,
+  type LedgerAmount,
+} from "../../../../common/number-utils";
 
 /** Build a display row directly (used by groupAccountJournalRowsToSections tests). */
 function row(
@@ -717,14 +722,22 @@ describe("selectAccountJournalRows: what a directive says", () => {
         amount: { number: "49.75", currency: "USD" },
         diff_amount: null,
       }),
-    ).toEqual({ kind: "balance", amount: "49.75 USD", offBy: null });
+    ).toEqual({
+      kind: "balance",
+      amount: { number: "49.75", currency: "USD" },
+      offBy: null,
+    });
     expect(
       directive({
         directive_type: "Balance",
         amount: { number: "50.00", currency: "USD" },
         diff_amount: { number: "-0.25", currency: "USD" },
       }),
-    ).toEqual({ kind: "balance", amount: "50.00 USD", offBy: "-0.25 USD" });
+    ).toEqual({
+      kind: "balance",
+      amount: { number: "50.00", currency: "USD" },
+      offBy: { number: "-0.25", currency: "USD" },
+    });
   });
 
   // w21/744: an assertion that passed within its `~ 0.05` read as a silent
@@ -737,7 +750,11 @@ describe("selectAccountJournalRows: what a directive says", () => {
         tolerance: "0.05",
         diff_amount: null,
       }),
-    ).toEqual({ kind: "balance", amount: "49.75 ~ 0.05 USD", offBy: null });
+    ).toEqual({
+      kind: "balance",
+      amount: { number: "49.75", currency: "USD", tolerance: "0.05" },
+      offBy: null,
+    });
     expect(
       directive({
         directive_type: "Balance",
@@ -745,7 +762,117 @@ describe("selectAccountJournalRows: what a directive says", () => {
         tolerance: null,
         diff_amount: null,
       }),
-    ).toEqual({ kind: "balance", amount: "49.75 USD", offBy: null });
+    ).toEqual({
+      kind: "balance",
+      amount: { number: "49.75", currency: "USD" },
+      offBy: null,
+    });
+  });
+
+  // w23-routine/387: in German a `1.250 KWD` assertion read "Saldo 1.250 KWD",
+  // which German takes for 1250, over its own running balance "Saldo: 1,250
+  // KWD". The asserted amount, its tolerance and the "Off by" amount are
+  // written in the app language with every source digit, as the dashboard's
+  // `LedgerAmount` writes them (w2/119); the currency code stays as written.
+  describe("in the app language", () => {
+    afterEach(() => setNumberLocale("en"));
+
+    const balance = (
+      number: string,
+      currency: string,
+      extra: Record<string, unknown> = {},
+    ) =>
+      directive({
+        directive_type: "Balance",
+        amount: { number, currency },
+        diff_amount: null,
+        ...extra,
+      }) as { amount: LedgerAmount; offBy: LedgerAmount | null };
+
+    const cases: [
+      name: string,
+      detail: () => { amount: LedgerAmount; offBy: LedgerAmount | null },
+      written: Record<"en" | "de" | "fa", [string, string | null]>,
+    ][] = [
+      [
+        "a three-decimal dinar",
+        () => balance("1.250", "KWD"),
+        {
+          en: ["1.250 KWD", null],
+          de: ["1,250 KWD", null],
+          fa: ["۱٫۲۵۰ KWD", null],
+        },
+      ],
+      [
+        "a balance past a thousand",
+        () => balance("10500.00", "USD"),
+        {
+          en: ["10,500.00 USD", null],
+          de: ["10.500,00 USD", null],
+          fa: ["۱۰٬۵۰۰٫۰۰ USD", null],
+        },
+      ],
+      [
+        "an explicit tolerance",
+        () => balance("49.75", "USD", { tolerance: "0.05" }),
+        {
+          en: ["49.75 ~ 0.05 USD", null],
+          de: ["49,75 ~ 0,05 USD", null],
+          fa: ["۴۹٫۷۵ ~ ۰٫۰۵ USD", null],
+        },
+      ],
+      [
+        "a negative assertion that failed",
+        () =>
+          balance("-1.250", "KWD", {
+            diff_amount: { number: "-0.250", currency: "KWD" },
+          }),
+        {
+          en: ["-1.250 KWD", "-0.250 KWD"],
+          de: ["-1,250 KWD", "-0,250 KWD"],
+          fa: ["-۱٫۲۵۰ KWD", "-۰٫۲۵۰ KWD"],
+        },
+      ],
+      [
+        "more digits than a double holds",
+        () => balance("9007199254740993.00", "USD"),
+        {
+          en: ["9,007,199,254,740,993.00 USD", null],
+          de: ["9.007.199.254.740.993,00 USD", null],
+          fa: ["۹٬۰۰۷٬۱۹۹٬۲۵۴٬۷۴۰٬۹۹۳٫۰۰ USD", null],
+        },
+      ],
+      [
+        "a number that is not a plain decimal",
+        () => balance("1E+3", "USD"),
+        {
+          en: ["1E+3 USD", null],
+          de: ["1E+3 USD", null],
+          fa: ["1E+3 USD", null],
+        },
+      ],
+    ];
+    for (const [name, detail, written] of cases) {
+      for (const locale of ["en", "de", "fa"] as const) {
+        it(`writes ${name} in ${locale}`, () => {
+          setNumberLocale(locale);
+          const { amount, offBy } = detail();
+          expect([
+            formatLedgerAmount(amount),
+            offBy && formatLedgerAmount(offBy),
+          ]).toEqual(written[locale]);
+        });
+      }
+    }
+
+    it("writes the asserted amount as the row's running balance writes it", () => {
+      for (const locale of ["en", "de", "fa"]) {
+        setNumberLocale(locale);
+        expect(formatLedgerAmount(balance("1.250", "KWD").amount)).toBe(
+          formatAccountJournalBalance(1.25, "KWD", 3),
+        );
+      }
+    });
   });
 
   // w21/212: two "QA REPEAT" rows differed only by amount here, while

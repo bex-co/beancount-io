@@ -244,13 +244,12 @@ const fixedDigits = (value: number, digits: number): string => {
 };
 
 /**
- * An amount from its exact decimal string, grouped like `formatUnits`: no float
- * in the way, so 18 decimals of ETH read as the ledger wrote them. Null for text
- * that is not a plain decimal, where the caller formats the number instead.
+ * An exact decimal string in the app language, grouped like `formatUnits`, with
+ * every digit it was written with: no float in the way, so 18 decimals of ETH
+ * read as the ledger wrote them. Null for text that is not a plain decimal.
  */
-export const formatExactUnits = (
+const formatExactDecimal = (
   text: string,
-  currency: string,
   includePlus = false,
 ): string | null => {
   const match = /^([+-]?)(\d+)(?:\.(\d+))?$/.exec(text.trim());
@@ -262,7 +261,45 @@ export const formatExactUnits = (
   const amount = fraction === undefined ? grouped : `${grouped}.${fraction}`;
   const shownZero = !/[1-9]/.test(amount);
   const prefix = sign === "-" && !shownZero ? "-" : includePlus ? "+" : "";
-  return `${prefix}${localizeAmount(amount)} ${currency}`;
+  return `${prefix}${localizeAmount(amount)}`;
+};
+
+/**
+ * An amount from its exact decimal string (`formatExactDecimal`), labelled by
+ * its code. Null for text that is not a plain decimal, where the caller formats
+ * the number instead.
+ */
+export const formatExactUnits = (
+  text: string,
+  currency: string,
+  includePlus = false,
+): string | null => {
+  const written = formatExactDecimal(text, includePlus);
+  return written === null ? null : `${written} ${currency}`;
+};
+
+/** An amount as the ledger wrote it: a balance assertion's carries its `~` tolerance. */
+export type LedgerAmount = {
+  number: string;
+  currency: string;
+  tolerance?: string;
+};
+
+/**
+ * A ledger amount in the app language, every source digit kept and its code as
+ * written: a `1.250 KWD` assertion reads "1,250 KWD" in German, as the running
+ * balance beside it does, not a "1.250" German takes for 1250. The dashboard's
+ * `LedgerAmount` writes it the same way (w2/119). A number that is not a plain
+ * decimal stays as written (w23-routine/387).
+ */
+export const formatLedgerAmount = ({
+  number,
+  currency,
+  tolerance,
+}: LedgerAmount): string => {
+  const written = (text: string) => formatExactDecimal(text) ?? text;
+  const within = tolerance === undefined ? "" : ` ~ ${written(tolerance)}`;
+  return `${written(number)}${within} ${currency}`;
 };
 
 /**
