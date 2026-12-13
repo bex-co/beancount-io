@@ -5,6 +5,7 @@ import { beancountPluginRuns } from "./plugins/collect-plugins";
 import { SOURCE_DATE, sourceDateOf } from "./source-date";
 import { probeBlocks, stockLoadOrder } from "./source-slice";
 import { withStockLines } from "./stock-lines";
+import { shiftIsoDate } from "./utc-date";
 
 /** Stock's `validate_duplicate_balances` message. */
 const MESSAGE = "Duplicate balance assertion with different amounts";
@@ -24,14 +25,6 @@ const CLOSE = new RegExp(
 const ZERO = new BigNumber(0);
 
 const key = (...parts: string[]) => parts.join("\u0000");
-
-/** The day before a `YYYY-MM-DD` date. */
-function previousDay(date: string): string {
-  const [year, month, day] = date.split("-").map(Number);
-  return new Date(Date.UTC(year!, month! - 1, day! - 1))
-    .toISOString()
-    .slice(0, 10);
-}
 
 /** One balance in stock's entries, where `entry_sortkey` places it. */
 interface Assertion {
@@ -139,7 +132,9 @@ export function duplicateBalanceErrors(
     const [account = "", currency = "", date = ""] = at.split("\u0000");
     const own = written.get(at) ?? [];
     if (own.some((assertion) => assertion.value === undefined)) continue;
-    const before = previousDay(date);
+    // shiftIsoDate, not Date.UTC: years 0001-0099 read as 1901-1999 there,
+    // so a pre-100 day's close and marked postings were never found.
+    const before = shiftIsoDate(date, -1);
     const closing = marked.get(key(account, currency, before)) ?? 0;
     // The rest are check_drained's, one per close the day before.
     const made = figures.get(at)!.length - own.length - closing;
