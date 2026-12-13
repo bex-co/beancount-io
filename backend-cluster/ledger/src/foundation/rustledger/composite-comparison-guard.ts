@@ -1,8 +1,9 @@
 import type { QueryResult } from "@rustledger/wasm";
-import { blankStringLiterals } from "./bql-guard-scans";
+import { blankBlockComments, blankStringLiterals } from "./bql-guard-scans";
 
 /**
- * `=` / `!=` on composite BQL values (w23-routine/128, extended w23-routine/152).
+ * `=` / `!=` on composite BQL values (w23-routine/128, extended w23-routine/152,
+ * w31-routine/519).
  *
  * rustledger 0.24.0 evaluates same-type composite equality but always
  * answers it wrong: `tags = tags`, `position = position`,
@@ -37,9 +38,11 @@ import { blankStringLiterals } from "./bql-guard-scans";
  * `open` / `close` are deliberately absent: the engine answers their
  * self-equality correctly (true), so refusing them would regress working
  * answers toward stock's capability gap. `<>` / `==` need no guard —
- * both are loud syntax errors on each side. Only SELECT statements are
- * scanned. Remove once the engine refuses composite equality; the live
- * check in `scripts/verify-rustledger.ts` shows when.
+ * both are loud syntax errors on each side. Leading `SELECT`, `BALANCES`,
+ * and `JOURNAL` statements (after whitespace and block comments) are
+ * scanned; `AS` alias shadowing applies only to `SELECT`. Remove once the
+ * engine refuses composite equality; the live check in
+ * `scripts/verify-rustledger.ts` shows when.
  */
 const COMPOSITE_COLUMNS = [
   "tags",
@@ -58,18 +61,24 @@ const COMPOSITE_FUNCTIONS = ["cost", "value"] as const;
 const COMPOSITE_AGGREGATES = ["sum", "min", "max", "first", "last"] as const;
 
 const ALIAS_DEF = /\bas\s+([A-Za-z_]\w*)/gi;
-const SELECT_STMT = /\bselect\b/i;
+const QUERY_STMT = /^(select|balances|journal)\b/i;
 
 /** The query error for a composite `=` / `!=`, or `undefined`. */
 export function compositeComparisonError(
   query: string,
 ): QueryResult | undefined {
-  // String literals may compare text that names composite columns.
-  const unquoted = blankStringLiterals(query);
-  if (!SELECT_STMT.test(unquoted)) return undefined;
-  const shadowed = new Set(
-    [...unquoted.matchAll(ALIAS_DEF)].map((m) => (m[1] as string).toLowerCase()),
-  );
+  // String literals and block comments may compare text that names composite columns.
+  const unquoted = blankStringLiterals(blankBlockComments(query));
+  const stmt = QUERY_STMT.exec(unquoted.trimStart())?.[1]?.toLowerCase();
+  if (stmt === undefined) return undefined;
+  const shadowed =
+    stmt === "select"
+      ? new Set(
+          [...unquoted.matchAll(ALIAS_DEF)].map((m) =>
+            (m[1] as string).toLowerCase(),
+          ),
+        )
+      : new Set<string>();
   const columns = COMPOSITE_COLUMNS.filter((c) => !shadowed.has(c));
   if (columns.length === 0) return undefined;
   const col = `(?:${columns.join("|")})`;

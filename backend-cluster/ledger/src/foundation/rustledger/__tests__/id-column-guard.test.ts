@@ -34,6 +34,23 @@ describe("idColumnError", () => {
     "SELECT n, count(*) FROM (SELECT id AS n FROM postings) GROUP BY n",
     // Two levels: the middle query passes the inner `id` to a star.
     "SELECT * FROM (SELECT x, id FROM (SELECT date AS x, id FROM postings))",
+    // w31-routine/519: BALANCES, JOURNAL, and `FROM NOT id` entry filters.
+    "SELECT date FROM NOT id = 'abc'",
+    "BALANCES FROM id = 'abc'",
+    "BALANCES FROM id != 'abc'",
+    "BALANCES FROM NOT id = 'abc'",
+    "BALANCES FROM id = 3",
+    "BALANCES FROM id",
+    "BALANCES FROM count(id) > 0",
+    "BALANCES AT cost FROM id = 'abc'",
+    "BALANCES WHERE id = 'abc'",
+    "JOURNAL 'Assets:Bank:Checking' FROM id = 'abc'",
+    "JOURNAL 'Assets:Bank:Checking' FROM id != 'abc'",
+    "JOURNAL 'Assets:Bank:Checking' FROM NOT id = 'abc'",
+    "JOURNAL 'Assets:Bank:Checking' FROM count(id) > 0",
+    "JOURNAL 'Assets:Bank:Checking' AT cost FROM id = 'abc'",
+    "/* comment */ balances from id = 'abc'",
+    "/* comment */ journal 'Assets:Bank:Checking' from not id = 'abc'",
   ])("refuses %p", (query) => {
     const refused = idColumnError(query);
     expect(refused?.rows).toEqual([]);
@@ -67,8 +84,25 @@ describe("idColumnError", () => {
     "SELECT id.payee FROM postings id LIMIT 1",
     // An id( call gets the engine's own syntax error, not this one.
     "SELECT id(1) AS e FROM postings LIMIT 1",
-    // Non-SELECT statements are out of scope.
+    // w31-routine/519: BALANCES and JOURNAL negative controls.
+    "BALANCES",
+    "BALANCES AT cost",
+    "BALANCES FROM 'trip' IN tags",
+    "BALANCES WHERE account = 'Assets:Cash'",
+    "BALANCES FROM payee = 'id'",
+    'BALANCES FROM payee = "id"',
+    "BALANCES FROM /* id */ year = 2026",
+    "BALANCES FROM valid = 'x'",
+    "JOURNAL 'id'",
+    'JOURNAL "id"',
+    "JOURNAL 'Assets:Bank:Checking' FROM year = 2026",
+    "JOURNAL 'Assets:Bank:Checking' FROM payee = 'id'",
+    "JOURNAL 'Assets:Bank:Checking' FROM /* id */ year = 2026",
+    // Non-SELECT/BALANCES/JOURNAL statements are out of scope.
     "CHECK id = id",
+    "CHECK id = id FROM balances",
+    "/* balances */ CHECK id = id",
+    "PRINT FROM id = 'abc'",
   ])("leaves %p alone", (query) => {
     expect(idColumnError(query)).toBeUndefined();
   });

@@ -35,6 +35,22 @@ describe("compositeComparisonError", () => {
     "SELECT accounts = accounts AS e FROM postings LIMIT 1",
     "SELECT accounts = accounts AS e FROM entries LIMIT 1",
     "SELECT weight = 'x' AS e FROM postings LIMIT 1",
+    // w31-routine/519: BALANCES and JOURNAL statements.
+    "BALANCES FROM tags = tags",
+    "BALANCES FROM tags != tags",
+    "BALANCES FROM accounts = accounts",
+    "BALANCES FROM accounts != accounts",
+    "BALANCES WHERE balance = balance",
+    "BALANCES WHERE balance != balance",
+    "BALANCES AT cost FROM tags = tags",
+    "BALANCES FROM OPEN ON 2024-01-01 WHERE balance = balance",
+    "JOURNAL 'Assets:Bank:Checking' FROM tags = tags",
+    "JOURNAL 'Assets:Bank:Checking' FROM tags != tags",
+    "JOURNAL 'Assets:Bank:Checking' FROM accounts = accounts",
+    "JOURNAL 'Assets:Bank:Checking' FROM accounts != accounts",
+    "JOURNAL 'Assets:Bank:Checking' AT cost FROM meta = meta",
+    "/* comment */ balances from tags = tags",
+    "/* comment */ journal 'Assets:Bank:Checking' from accounts = accounts",
   ])("refuses %p", (query) => {
     const refused = compositeComparisonError(query);
     expect(refused?.rows).toEqual([]);
@@ -53,8 +69,9 @@ describe("compositeComparisonError", () => {
     "SELECT number != 0 AS e FROM postings LIMIT 1",
     // An AS alias may retype the name; the guard stays out.
     "SELECT 1 AS tags FROM postings WHERE tags = 1",
-    // The comparison inside a string literal is not syntax.
+    // The comparison inside a string literal or block comment is not syntax.
     "SELECT narration WHERE narration = 'tags = tags'",
+    "SELECT payee /* tags = tags */ FROM postings LIMIT 1",
     // meta() is a scalar accessor, not the dict column.
     "SELECT meta('x') = meta('y') AS e FROM postings LIMIT 1",
     // open/close self-equality answers correctly; out of scope.
@@ -69,8 +86,23 @@ describe("compositeComparisonError", () => {
     // An AS alias may retype a new name too; the guard stays out.
     "SELECT 1 AS weight FROM postings WHERE weight = 1",
     "SELECT * FROM postings LIMIT 1",
-    // Non-SELECT statements are out of scope.
+    // w31-routine/519: BALANCES and JOURNAL negative controls.
+    "BALANCES",
+    "BALANCES AT cost",
+    "BALANCES FROM 'trip' IN tags",
+    "BALANCES WHERE account = 'Assets:Cash'",
+    "BALANCES AT cost WHERE account = 'Assets:Cash'",
+    "BALANCES FROM narration = 'tags = tags'",
+    "BALANCES FROM /* tags = tags */ year = 2026",
+    "JOURNAL 'Assets:Bank:Checking' FROM 'trip' IN tags",
+    "JOURNAL 'Assets:Bank:Checking' FROM year = 2026",
+    "JOURNAL 'tags = tags'",
+    'JOURNAL "tags = tags"',
+    // Non-SELECT/BALANCES/JOURNAL statements are out of scope.
     "CHECK tags = tags",
+    "CHECK tags = tags FROM balances",
+    "/* select */ CHECK tags = tags",
+    "PRINT FROM tags = tags",
   ])("leaves %p alone", (query) => {
     expect(compositeComparisonError(query)).toBeUndefined();
   });

@@ -9403,16 +9403,45 @@ async function main(): Promise<void> {
     "the bare SELECT * x form stays loud",
   );
 
-  // Composite equality (w23-routine/128): the raw engine answers composite `=` / `!=`
-  // constant-False / constant-True while stock refuses, so the query path
-  // refuses before it runs — and scalar comparisons still answer.
+  // Composite equality (w23-routine/128, w31-routine/519): the raw engine
+  // answers composite `=` / `!=` constant-False / constant-True while stock
+  // refuses, across SELECT, BALANCES, and JOURNAL, so the query path refuses
+  // before it runs — and scalar comparisons still answer.
   const rawCompositeEq = await withLedger(FILES, "main.beancount", (ledger) =>
     ledger.query("SELECT tags = tags AS e FROM postings LIMIT 1"),
   );
+  const rawBalancesTagsEq = await withLedger(
+    FILES,
+    "main.beancount",
+    (ledger) => ledger.query("BALANCES FROM tags = tags"),
+  );
+  const rawBalancesBalEq = await withLedger(
+    FILES,
+    "main.beancount",
+    (ledger) => ledger.query("BALANCES WHERE balance = balance"),
+  );
+  const rawBalancesBalNe = await withLedger(
+    FILES,
+    "main.beancount",
+    (ledger) => ledger.query("BALANCES WHERE balance != balance"),
+  );
+  const rawJournalTagsEq = await withLedger(
+    FILES,
+    "main.beancount",
+    (ledger) => ledger.query("JOURNAL 'Assets:Checking' FROM tags = tags"),
+  );
   assert(
     JSON.stringify(rawCompositeEq.rows) === "[[false]]" &&
-      !rawCompositeEq.errors.some((e) => e.severity === "error"),
-    "raw engine still answers tags = tags constant-False (the guard is load-bearing)",
+      !rawCompositeEq.errors.some((e) => e.severity === "error") &&
+      rawBalancesTagsEq.rows.length === 0 &&
+      !rawBalancesTagsEq.errors.some((e) => e.severity === "error") &&
+      rawBalancesBalEq.rows.length === 0 &&
+      !rawBalancesBalEq.errors.some((e) => e.severity === "error") &&
+      rawBalancesBalNe.rows.length === 3 &&
+      !rawBalancesBalNe.errors.some((e) => e.severity === "error") &&
+      rawJournalTagsEq.rows.length === 0 &&
+      !rawJournalTagsEq.errors.some((e) => e.severity === "error"),
+    "raw engine still answers composite equality constant-False/True on SELECT, BALANCES, and JOURNAL (the guard is load-bearing)",
   );
   for (const comparison of [
     "tags = tags",
@@ -9466,6 +9495,66 @@ async function main(): Promise<void> {
     JSON.stringify(scalarEq.rows) === `[{"e":true}]`,
     "scalar self-equality still answers through the guard",
   );
+  // w31-routine/519: BALANCES and JOURNAL composite equality through engine + shell.
+  const compositeShell = new LedgerShellService(
+    fileMapRepoFactory({
+      "main.bean": FILES["main.beancount"],
+      "accounts.beancount": FILES["accounts.beancount"],
+    }) as never,
+    {} as never,
+  );
+  for (const query of [
+    "BALANCES FROM tags = tags",
+    "BALANCES FROM tags != tags",
+    "BALANCES FROM accounts = accounts",
+    "BALANCES WHERE balance = balance",
+    "BALANCES WHERE balance != balance",
+    "JOURNAL 'Assets:Checking' FROM tags = tags",
+    "JOURNAL 'Assets:Checking' FROM accounts != accounts",
+  ]) {
+    const guarded = await queryLedgerFilesResult(
+      FILES,
+      "main.beancount",
+      normalizeBqlQueryForEngine(query),
+    );
+    assert(
+      guarded.rows.length === 0 &&
+        guarded.errors.some(
+          (e) =>
+            e.severity === "error" &&
+            e.message.includes("composite BQL values"),
+        ),
+      `the query path refuses ${query}`,
+    );
+    await rejects(
+      () =>
+        compositeShell.queryShell({
+          ledgerId: "synthetic/composite-balances-journal",
+          userId: undefined,
+          query,
+        }),
+      (err: unknown) =>
+        err instanceof BadUserInputError &&
+        err.message.includes("composite BQL values"),
+    );
+  }
+  for (const [query, expectedRows] of [
+    ["BALANCES", 3],
+    ["BALANCES AT cost", 3],
+    ["BALANCES FROM 'income' IN tags", 2],
+    ["BALANCES WHERE account = 'Assets:Checking'", 1],
+    ["JOURNAL 'Assets:Checking' FROM 'income' IN tags", 1],
+  ] as const) {
+    const res = await compositeShell.queryShell({
+      ledgerId: "synthetic/composite-balances-journal",
+      userId: undefined,
+      query,
+    });
+    assert(
+      res.table?.rows.length === expectedRows,
+      `composite-free BALANCES/JOURNAL query answers with ${expectedRows} rows: ${query}`,
+    );
+  }
 
   // Bare amount equality (w23-routine/152): `amount` lives on balances/prices,
   // which FILES leaves empty, so these pins carry local fixtures. The
@@ -9528,17 +9617,38 @@ async function main(): Promise<void> {
     "the query path refuses amount = amount on prices",
   );
 
-  // Ordinal ids (w23-routine/153): the raw engine projects positional ordinals
-  // for `id` while stock projects stable content hashes, so the query
-  // path refuses any `id` mention before it runs.
+  // Ordinal ids (w23-routine/153, w31-routine/519): the raw engine projects
+  // positional ordinals for `id` while stock projects stable content hashes,
+  // so the query path refuses any `id` mention before it runs across SELECT,
+  // BALANCES, and JOURNAL.
   const rawId = await withLedger(FILES, "main.beancount", (ledger) =>
     ledger.query("SELECT id FROM postings LIMIT 1"),
+  );
+  const rawBalancesIdEq = await withLedger(FILES, "main.beancount", (ledger) =>
+    ledger.query("BALANCES FROM id = 'abc'"),
+  );
+  const rawBalancesIdNe = await withLedger(FILES, "main.beancount", (ledger) =>
+    ledger.query("BALANCES FROM id != 'abc'"),
+  );
+  const rawJournalIdEq = await withLedger(FILES, "main.beancount", (ledger) =>
+    ledger.query("JOURNAL 'Assets:Checking' FROM id = 'abc'"),
+  );
+  const rawJournalIdNe = await withLedger(FILES, "main.beancount", (ledger) =>
+    ledger.query("JOURNAL 'Assets:Checking' FROM id != 'abc'"),
   );
   assert(
     JSON.stringify(rawId.rows) === "[[3]]" &&
       typeof rawId.rows[0]?.[0] === "number" &&
-      !rawId.errors.some((e) => e.severity === "error"),
-    "raw engine still projects a numeric ordinal for id (the guard is load-bearing)",
+      !rawId.errors.some((e) => e.severity === "error") &&
+      rawBalancesIdEq.rows.length === 0 &&
+      !rawBalancesIdEq.errors.some((e) => e.severity === "error") &&
+      rawBalancesIdNe.rows.length === 0 &&
+      !rawBalancesIdNe.errors.some((e) => e.severity === "error") &&
+      rawJournalIdEq.rows.length === 0 &&
+      !rawJournalIdEq.errors.some((e) => e.severity === "error") &&
+      rawJournalIdNe.rows.length === 0 &&
+      !rawJournalIdNe.errors.some((e) => e.severity === "error"),
+    "raw engine still projects positional ordinals for id and silently returns 0 rows on BALANCES/JOURNAL id filters (the guard is load-bearing)",
   );
   for (const query of [
     "SELECT id FROM postings LIMIT 1",
@@ -9606,6 +9716,64 @@ async function main(): Promise<void> {
             e.message.includes("positional ordinals"),
         ),
       `the query path refuses ${query}`,
+    );
+  }
+  // w31-routine/519: BALANCES, JOURNAL, and `FROM NOT id` through engine + shell.
+  const idShell = new LedgerShellService(
+    fileMapRepoFactory({
+      "main.bean": FILES["main.beancount"],
+      "accounts.beancount": FILES["accounts.beancount"],
+    }) as never,
+    {} as never,
+  );
+  for (const query of [
+    "SELECT date FROM NOT id = 'abc'",
+    "BALANCES FROM id = 'abc'",
+    "BALANCES FROM id != 'abc'",
+    "BALANCES FROM NOT id = 'abc'",
+    "JOURNAL 'Assets:Checking' FROM id = 'abc'",
+    "JOURNAL 'Assets:Checking' FROM id != 'abc'",
+    "JOURNAL 'Assets:Checking' FROM NOT id = 'abc'",
+  ]) {
+    const guarded = await queryLedgerFilesResult(
+      FILES,
+      "main.beancount",
+      normalizeBqlQueryForEngine(query),
+    );
+    assert(
+      guarded.rows.length === 0 &&
+        guarded.errors.some(
+          (e) =>
+            e.severity === "error" &&
+            e.message.includes("positional ordinals"),
+        ),
+      `the query path refuses ${query}`,
+    );
+    await rejects(
+      () =>
+        idShell.queryShell({
+          ledgerId: "synthetic/id-balances-journal",
+          userId: undefined,
+          query,
+        }),
+      (err: unknown) =>
+        err instanceof BadUserInputError &&
+        err.message.includes("positional ordinals"),
+    );
+  }
+  for (const [query, expectedRows] of [
+    ["BALANCES FROM payee = 'id'", 0],
+    ["JOURNAL 'id'", 0],
+    ["JOURNAL 'Assets:Checking' FROM year = 2024", 2],
+  ] as const) {
+    const res = await idShell.queryShell({
+      ledgerId: "synthetic/id-balances-journal",
+      userId: undefined,
+      query,
+    });
+    assert(
+      res.table?.rows.length === expectedRows,
+      `id-free BALANCES/JOURNAL query answers with ${expectedRows} rows: ${query}`,
     );
   }
 

@@ -4,7 +4,8 @@ import { type Token, tokenize } from "./bql-tokens";
 
 /**
  * The `id` column is positional on the engine, content-addressed on stock
- * (w23-routine/153; the upstream identity-scheme half is w23-routine/blocked/022 it.983).
+ * (w23-routine/153, extended w31-routine/519; the upstream identity-scheme
+ * half is w23-routine/blocked/022 it.983).
  *
  * rustledger 0.24.0 projects small ordinals for `id` (`0`, `1`, `2`, …
  * — one per directive, shared by a transaction's postings) while stock
@@ -34,11 +35,12 @@ import { type Token, tokenize } from "./bql-tokens";
  * the rule is mention-based, which bounds the guard:
  *
  * - `id` as a plain-table alias (`FROM postings id … id.payee`) is
- *   stripped before the scan along with its qualified refs, so only
- *   genuine column mentions fire; a subquery aliased `id` still fires
- *   (rare; loud beats silent). An `id(` call stays out — the engine's
- *   own syntax error is the honest report there. A qualified `p.id`
- *   fires.
+ *   stripped on `SELECT` before the scan along with its qualified refs
+ *   (excluding `FROM` filter/window keywords like `NOT`, so `FROM NOT id = …`
+ *   still fires), so only genuine column mentions fire; a subquery aliased
+ *   `id` still fires (rare; loud beats silent). An `id(` call stays out —
+ *   the engine's own syntax error is the honest report there. A qualified
+ *   `p.id` fires.
  * - String literals and slash-star block comments may name `id`
  *   without meaning the column. `--` is deliberately NOT stripped: it
  *   is double negation in BQL, not a comment (w23-routine/blocked/022
@@ -51,16 +53,19 @@ import { type Token, tokenize } from "./bql-tokens";
  *   is safe — the shell trims `*` to a set without `id` (022 it.905);
  *   the raw engine's wider `*` expansion is 022's item, not this one's.
  *   A `*` over a subquery that selects `id` fires.
- * - Only SELECT statements are scanned.
+ * - Leading `SELECT`, `BALANCES`, and `JOURNAL` statements (after
+ *   whitespace and block comments) are scanned. `BALANCES` and `JOURNAL`
+ *   have no `AS` aliases, table aliases, or `GROUP BY`/`count()` allowances,
+ *   so any `id` column mention in them fires.
  *
  * Remove once the engine projects stock's hashes (or refuses `id`
  * itself); the live check in `scripts/verify-rustledger.ts` shows when.
  */
 const ALIAS_DEF = /\bas\s+([A-Za-z_]\w*)/gi;
-const SELECT_STMT = /\bselect\b/i;
+const QUERY_STMT = /^(select|balances|journal)\b/i;
 const ID_MENTION = /(?<![\w.])(?:[A-Za-z_]\w*\.)?id\b(?!\s*\()(?!\.)/i;
 const TABLE_ALIAS_ID =
-  /\b(?:from|join)\s+[A-Za-z_]\w*\s+(?:as\s+)?id\b|\bid\s*\.\s*[A-Za-z_]\w*/gi;
+  /\b(?:from|join)\s+(?!(?:not|open|close|clear|true|false|null)\b)[A-Za-z_]\w*\s+(?:as\s+)?id\b|\bid\s*\.\s*[A-Za-z_]\w*/gi;
 /** The keywords that start a clause of a SELECT, and so end an item. */
 const CLAUSES: ReadonlySet<string> = new Set([
   "select",
@@ -204,18 +209,23 @@ function onlyGroupsOrCounts(query: string): boolean {
 /** The query error for an `id` column mention, or `undefined`. */
 export function idColumnError(query: string): QueryResult | undefined {
   const unquoted = blankStringLiterals(blankBlockComments(query));
-  if (!SELECT_STMT.test(unquoted)) return undefined;
-  const shadowed = new Set(
-    [...unquoted.matchAll(ALIAS_DEF)].map((m) =>
-      (m[1] as string).toLowerCase(),
-    ),
-  );
-  if (shadowed.has("id")) return undefined;
-  // A table alias named `id` is not the column; strip the declaration
-  // and its qualified refs so only genuine mentions fire.
-  const unaliased = unquoted.replace(TABLE_ALIAS_ID, " ");
-  if (!ID_MENTION.test(unaliased)) return undefined;
-  if (onlyGroupsOrCounts(unaliased)) return undefined;
+  const stmt = QUERY_STMT.exec(unquoted.trimStart())?.[1]?.toLowerCase();
+  if (stmt === undefined) return undefined;
+  if (stmt === "select") {
+    const shadowed = new Set(
+      [...unquoted.matchAll(ALIAS_DEF)].map((m) =>
+        (m[1] as string).toLowerCase(),
+      ),
+    );
+    if (shadowed.has("id")) return undefined;
+    // A table alias named `id` is not the column; strip the declaration
+    // and its qualified refs so only genuine mentions fire.
+    const unaliased = unquoted.replace(TABLE_ALIAS_ID, " ");
+    if (!ID_MENTION.test(unaliased)) return undefined;
+    if (onlyGroupsOrCounts(unaliased)) return undefined;
+  } else if (!ID_MENTION.test(unquoted)) {
+    return undefined;
+  }
   return {
     columns: [],
     rows: [],
