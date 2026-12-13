@@ -85,6 +85,24 @@ describe("resolveMovementTimeFilter", () => {
     ).toBe("2026-02");
   });
 
+  it("collapses a pre-100 month in its own century, not the 1900s", () => {
+    // monthEndISODate built its month end with new Date(year, month, 0),
+    // which reads years 0–99 as 1900–1999: a year-50 month's end came back
+    // in 1950, so the whole month never collapsed to its month key.
+    const now = new Date("2026-09-08T12:00:00");
+    expect(
+      resolveMovementTimeFilter(
+        "0050-03-31",
+        "0050-01-01 - 0050-12-31",
+        undefined,
+        now,
+      ),
+    ).toBe("0050-03");
+    expect(
+      resolveMovementTimeFilter("0004-02-29", "0004", undefined, now),
+    ).toBe("0004-02");
+  });
+
   it("keeps the derived month when the ranges are disjoint", () => {
     const now = new Date("2026-09-08T12:00:00");
     expect(

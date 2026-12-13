@@ -541,7 +541,12 @@ function monthEndISODate(date: string): string {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
   if (!match) return date;
   const [, year, month] = match;
-  return toLocalISODate(new Date(Number(year), Number(month), 0));
+  // Not new Date(year, month, 0), which reads years 0–99 as 1900–1999: a
+  // pre-100 month's end came back in the 1900s and never collapsed to its
+  // month key. setFullYear takes the year as written.
+  const probe = new Date(2000, 0, 1);
+  probe.setFullYear(Number(year), Number(month), 0);
+  return `${year}-${month}-${pad2(probe.getDate())}`;
 }
 
 /**
