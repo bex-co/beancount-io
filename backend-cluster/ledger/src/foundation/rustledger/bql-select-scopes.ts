@@ -154,7 +154,7 @@ export function selectItems(own: Own[]): Item[] {
 }
 
 /** `entries` split at the commas `depth` parentheses deep in their SELECT. */
-export function splitAtCommas(entries: Own[], depth = 0): Own[][] {
+function splitAtCommas(entries: Own[], depth = 0): Own[][] {
   const parts: Own[][] = [[]];
   for (const entry of entries) {
     if (entry.rel === depth && entry.token.text === ",") parts.push([]);
@@ -277,6 +277,133 @@ function columnName(expr: Own[]): string | undefined {
   return inner.length === 3 &&
     inner[0]?.token.kind === "word" &&
     inner[1]?.token.text === "."
+    ? lower(last)
+    : undefined;
+}
+
+/** A half-open token span `[lo, hi)` inside one SELECT's `own` tokens. */
+export type Span = [number, number];
+
+/** Precomputed paren-matching, direct-comma, and token-offset indices for `own`. */
+export type ScopeIndex = {
+  /** First later offset with `rel <= own[at].rel`, or `own.length`. */
+  after: Int32Array;
+  /** For each `(` offset with direct commas, those comma offsets in order. */
+  argCommas: Map<number, number[]>;
+  /** Offset of each `Own` entry in `own`, for resolving `selectItems` slices. */
+  offsets: Map<Own, number>;
+};
+
+const scopeIndices = new WeakMap<Own[], ScopeIndex>();
+
+/**
+ * Precomputes paren-matching offsets, direct comma offsets per `(`, and token
+ * positions in one linear pass over `own`, cached per SELECT scope.
+ */
+export function scopeIndex(own: Own[]): ScopeIndex {
+  const known = scopeIndices.get(own);
+  if (known !== undefined) return known;
+  const n = own.length;
+  const after = new Int32Array(n).fill(n);
+  const shallower: number[] = [];
+  const opens: number[] = [];
+  const argCommas = new Map<number, number[]>();
+  const offsets = new Map<Own, number>();
+
+  for (let at = 0; at < n; at += 1) {
+    const entry = own[at] as Own;
+    offsets.set(entry, at);
+    while (
+      shallower.length > 0 &&
+      (own[shallower[shallower.length - 1] as number] as Own).rel >= entry.rel
+    ) {
+      after[shallower.pop() as number] = at;
+    }
+    shallower.push(at);
+
+    if (entry.token.text === "(") {
+      opens.push(at);
+    } else if (entry.token.text === ")") {
+      while (
+        opens.length > 0 &&
+        (own[opens[opens.length - 1] as number] as Own).rel >= entry.rel
+      ) {
+        opens.pop();
+      }
+    } else if (entry.token.text === "," && opens.length > 0) {
+      const open = opens[opens.length - 1] as number;
+      if (entry.rel === (own[open] as Own).rel + 1) {
+        const list = argCommas.get(open);
+        if (list === undefined) argCommas.set(open, [at]);
+        else list.push(at);
+      }
+    }
+  }
+  const index: ScopeIndex = { after, argCommas, offsets };
+  scopeIndices.set(own, index);
+  return index;
+}
+
+/** The contiguous `[lo, hi)` span of a `selectItems` slice in `own`, if any. */
+export function spanOf(own: Own[], slice: Own[]): Span | undefined {
+  const first = slice[0];
+  if (first === undefined) return undefined;
+  const lo = scopeIndex(own).offsets.get(first);
+  return lo === undefined ? undefined : [lo, lo + slice.length];
+}
+
+/** Argument spans `[lo, hi)` inside `own[open] … own[close]`. */
+export function callArgSpans(
+  index: ScopeIndex,
+  open: number,
+  close: number,
+): Span[] {
+  const commas = index.argCommas.get(open);
+  if (commas === undefined) return [[open + 1, close]];
+  const spans: Span[] = [];
+  let start = open + 1;
+  for (const comma of commas) {
+    spans.push([start, comma]);
+    start = comma + 1;
+  }
+  spans.push([start, close]);
+  return spans;
+}
+
+/** `unwrapped` of `own`'s span from `lo` to `hi`, as a span. */
+export function unwrappedSpan(
+  own: Own[],
+  after: Int32Array,
+  lo: number,
+  hi: number,
+): Span {
+  let pairs = 0;
+  while (
+    2 * pairs + 2 <= hi - lo &&
+    own[lo + pairs]?.token.text === "(" &&
+    own[hi - 1 - pairs]?.token.text === ")"
+  ) {
+    pairs += 1;
+  }
+  let peeled = 0;
+  while (peeled < pairs && (after[lo + peeled] as number) === hi - 1 - peeled) {
+    peeled += 1;
+  }
+  return [lo + peeled, hi - peeled];
+}
+
+/** The column a bare or `table.`-prefixed span reads, lowercased. */
+export function spanColumnName(
+  own: Own[],
+  lo: number,
+  hi: number,
+): string | undefined {
+  const last = hi > lo ? own[hi - 1]?.token : undefined;
+  if (last?.kind !== "word") return undefined;
+  if (hi - lo === 1) return lower(last);
+  return hi - lo === 3 &&
+    own[lo]?.token.kind === "word" &&
+    own[lo + 1]?.token.text === "."
     ? lower(last)
     : undefined;
 }

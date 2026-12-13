@@ -872,6 +872,71 @@ describe("each query guard at the size cap", () => {
       (query) => convertedInventoryValueError(query, okResult, noopRun),
       nested("SELECT ", "value(", "balance", ")"),
     ],
+    // w31-routine/542: iterative, memoized inventoryGroupByError stays linear
+    // and stack-safe on deep/wide coalesce(...) and nested coalesce(b, b) subqueries.
+    [
+      "deep nested coalesce around balance (inventoryGroupByError)",
+      inventoryGroupByError,
+      nested("SELECT date GROUP BY ", "coalesce(NULL, ", "balance", ")"),
+    ],
+    [
+      "deep nested coalesce around tags (inventoryGroupByError)",
+      inventoryGroupByError,
+      nested("SELECT date GROUP BY ", "coalesce(NULL, ", "tags", ")"),
+    ],
+    [
+      "deep nested coalesce around a scalar (inventoryGroupByError)",
+      inventoryGroupByError,
+      nested("SELECT date GROUP BY ", "coalesce(NULL, ", "payee", ")"),
+    ],
+    [
+      "many coalesce arguments ending in balance (inventoryGroupByError)",
+      inventoryGroupByError,
+      filled("SELECT date GROUP BY coalesce(", "NULL, ", "balance)"),
+    ],
+    [
+      "many coalesce arguments ending in tags (inventoryGroupByError)",
+      inventoryGroupByError,
+      filled("SELECT date GROUP BY coalesce(", "NULL, ", "tags)"),
+    ],
+    [
+      "deeply nested FROM (SELECT coalesce(b, b) AS b) over balance (inventoryGroupByError)",
+      inventoryGroupByError,
+      nested(
+        "SELECT b, count(*) ",
+        "FROM (SELECT coalesce(b, b) AS b ",
+        "FROM (SELECT balance AS b)",
+        ") GROUP BY b",
+      ),
+    ],
+    [
+      "deeply nested FROM (SELECT coalesce(t, t) AS t) over tags (inventoryGroupByError)",
+      inventoryGroupByError,
+      nested(
+        "SELECT t, count(*) ",
+        "FROM (SELECT coalesce(t, t) AS t ",
+        "FROM (SELECT tags AS t)",
+        ") GROUP BY t",
+      ),
+    ],
+    [
+      "deeply nested FROM (SELECT coalesce(p, p) AS p) over payee (inventoryGroupByError)",
+      inventoryGroupByError,
+      nested(
+        "SELECT p, count(*) ",
+        "FROM (SELECT coalesce(p, p) AS p ",
+        "FROM (SELECT payee AS p)",
+        ") GROUP BY p",
+      ),
+    ],
+    [
+      "deeply parenthesized scalar SELECT item named by many ordinals (inventoryGroupByError)",
+      inventoryGroupByError,
+      (size) => {
+        const depth = Math.floor((size - 40) / 4);
+        return `SELECT ${"(".repeat(depth)}payee${")".repeat(depth)} GROUP BY ${half(size - 24, "1, ")}1`;
+      },
+    ],
   ])("%s reads in linear time (%#)", async (_, guard, sized) => {
     const { query, ms, limit } = await atTheCap(sized, guard);
     expect(query.length).toBeGreaterThan(CAP - 64);

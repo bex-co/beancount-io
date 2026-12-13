@@ -11515,6 +11515,146 @@ async function main(): Promise<void> {
       !distinctSets.errors.some((e) => e.severity === "error"),
     "the query path answers SELECT DISTINCT tags, the form the GROUP BY tags refusal names, with one row per set",
   );
+  // w31-routine/542: coalesce(...) over an inventory or a set must not bypass
+  // inventoryGroupByError: the raw engine collapses GROUP BY coalesce(balance,
+  // balance) / coalesce(NULL, balance) into one group and splits identical
+  // #work #trip / #trip #work sets under GROUP BY coalesce(tags, tags).
+  const rawCoalesceGroup = await withLedger(
+    setOrderFiles,
+    "main.bean",
+    (ledger) => ({
+      balanceDistinct:
+        ledger.query("SELECT DISTINCT balance FROM postings").rows.length > 1,
+      balanceCoalesce: ledger.query(
+        "SELECT coalesce(balance, balance), count(*) FROM postings GROUP BY coalesce(balance, balance)",
+      ).rows.length,
+      balanceNullFirst: ledger.query(
+        "SELECT coalesce(NULL, balance), count(*) FROM postings GROUP BY coalesce(NULL, balance)",
+      ).rows.length,
+      tagsCoalesce: ledger.query(
+        "SELECT coalesce(tags, tags), count(*) WHERE account = 'Expenses:Travel' GROUP BY coalesce(tags, tags)",
+      ).rows.length,
+      tagsCoalesceHaving: ledger.query(
+        "SELECT coalesce(tags, tags), count(*) WHERE account = 'Expenses:Travel' GROUP BY coalesce(tags, tags) HAVING count(*) > 1",
+      ).rows.length,
+    }),
+  );
+  deepStrictEqual(
+    rawCoalesceGroup,
+    {
+      balanceDistinct: true,
+      balanceCoalesce: 1,
+      balanceNullFirst: 1,
+      tagsCoalesce: 2,
+      tagsCoalesceHaving: 0,
+    },
+    "raw engine still collapses GROUP BY coalesce(balance, …) and splits GROUP BY coalesce(tags, tags) (w31-routine/542)",
+  );
+  const coalesceGroupShell = new LedgerShellService(
+    singleFileRepoFactory(setOrderFiles["main.bean"]) as never,
+    {} as never,
+  );
+  const coalesceGroupParams = {
+    ledgerId: "synthetic/coalesce-group-by",
+    userId: undefined,
+  };
+  for (const [query, expected] of [
+    [
+      "SELECT coalesce(balance, balance), count(*) FROM postings GROUP BY coalesce(balance, balance)",
+      "GROUP-BY a non-hashable type is not supported: coalesce(balance, balance) is an inventory",
+    ],
+    [
+      "SELECT coalesce(NULL, balance), count(*) FROM postings GROUP BY coalesce(NULL, balance)",
+      "GROUP-BY a non-hashable type is not supported: coalesce(NULL, balance) is an inventory",
+    ],
+    [
+      "SELECT coalesce(account_balance, account_balance), count(*) FROM postings GROUP BY coalesce(account_balance, account_balance)",
+      "GROUP-BY a non-hashable type is not supported: coalesce(account_balance, account_balance) is an inventory",
+    ],
+    [
+      "SELECT units(coalesce(NULL, balance)), count(*) FROM postings GROUP BY units(coalesce(NULL, balance))",
+      "GROUP-BY a non-hashable type is not supported: units(coalesce(NULL, balance)) is an inventory",
+    ],
+    [
+      "SELECT coalesce(balance, balance) AS b, count(*) FROM postings GROUP BY b",
+      "GROUP-BY a non-hashable type is not supported: coalesce(balance, balance) is an inventory",
+    ],
+    [
+      "SELECT b, count(*) FROM (SELECT coalesce(balance, balance) AS b FROM #postings) GROUP BY b",
+      "GROUP-BY a non-hashable type is not supported: coalesce(balance, balance) is an inventory",
+    ],
+    [
+      "SELECT coalesce(tags, tags), count(*) WHERE account = 'Expenses:Travel' GROUP BY coalesce(tags, tags)",
+      "GROUP-BY a non-hashable type is not supported: tags is a set",
+    ],
+    [
+      "SELECT coalesce(NULL, tags), count(*) WHERE account = 'Expenses:Travel' GROUP BY coalesce(NULL, tags)",
+      "GROUP-BY a non-hashable type is not supported: tags is a set",
+    ],
+    [
+      "SELECT coalesce(other_accounts, other_accounts), count(*) WHERE account = 'Expenses:Travel' GROUP BY coalesce(other_accounts, other_accounts)",
+      "GROUP-BY a non-hashable type is not supported: other_accounts is a set",
+    ],
+    [
+      "SELECT t, count(*) FROM (SELECT coalesce(tags, tags) AS t WHERE account = 'Expenses:Travel') GROUP BY t",
+      "GROUP-BY a non-hashable type is not supported: tags is a set",
+    ],
+  ] as const) {
+    const refused = await queryLedgerFilesResult(
+      setOrderFiles,
+      "main.bean",
+      query,
+    );
+    assert(
+      refused.rows.length === 0 &&
+        refused.errors.some(
+          (e) => e.severity === "error" && e.message.startsWith(expected),
+        ),
+      `the query path refuses ${query} (w31-routine/542)`,
+    );
+    const match = (err: unknown): boolean =>
+      err instanceof BadUserInputError && err.message.includes(expected);
+    await rejects(
+      () => coalesceGroupShell.queryShell({ ...coalesceGroupParams, query }),
+      match,
+    );
+    await rejects(
+      () =>
+        coalesceGroupShell.queryShellText({ ...coalesceGroupParams, query }),
+      match,
+    );
+  }
+  const scalarCoalesceGroup = await coalesceGroupShell.queryShell({
+    ...coalesceGroupParams,
+    query:
+      "SELECT coalesce(payee, 'none'), count(*) FROM postings GROUP BY coalesce(payee, 'none')",
+  });
+  deepStrictEqual(
+    scalarCoalesceGroup.table?.rows,
+    [["none", 4]],
+    "GROUP BY coalesce(payee, 'none') still answers through LedgerShellService (w31-routine/542)",
+  );
+  const scalarJoinstrCoalesce = await coalesceGroupShell.queryShell({
+    ...coalesceGroupParams,
+    query:
+      "SELECT joinstr(coalesce(tags, tags)), count(*) WHERE account = 'Expenses:Travel' GROUP BY joinstr(coalesce(tags, tags))",
+  });
+  assert(
+    (scalarJoinstrCoalesce.table?.rows.length ?? 0) > 0,
+    "GROUP BY joinstr(coalesce(tags, tags)) still answers through LedgerShellService (w31-routine/542)",
+  );
+  const scalarOnlyCoalesce = await coalesceGroupShell.queryShell({
+    ...coalesceGroupParams,
+    query:
+      "SELECT only('USD', coalesce(balance, balance)), count(*) FROM postings GROUP BY only('USD', coalesce(balance, balance))",
+  });
+  assert(
+    (scalarOnlyCoalesce.table?.rows.length ?? 0) > 1,
+    "GROUP BY only('USD', coalesce(balance, balance)) still answers through LedgerShellService (w31-routine/542)",
+  );
+  console.log(
+    "✓ GROUP BY coalesce(…) over inventories and sets is refused while scalar forms answer (w31-routine/542)",
+  );
   // value(position, 'CCY') target (w23-routine/184): the raw engine ignores a target
   // it cannot resolve and returns units, so the query path refuses a literal
   // target the ledger does not name — and a named one still answers.

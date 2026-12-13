@@ -340,4 +340,264 @@ describe("inventoryGroupByError", () => {
       expect(inventoryGroupByError(query)).toBeUndefined();
     },
   );
+
+  /**
+   * w31-routine/542: coalesce(...) over an inventory or set returns that
+   * inventory or set, so GROUP BY over it collapses inventories into one group
+   * or splits identical sets into order-dependent groups.
+   */
+  it.each([
+    [
+      "SELECT coalesce(balance, balance), count(*) FROM postings GROUP BY coalesce(balance, balance)",
+      "coalesce(balance, balance)",
+    ],
+    [
+      "SELECT coalesce(NULL, balance), count(*) FROM postings GROUP BY coalesce(NULL, balance)",
+      "coalesce(NULL, balance)",
+    ],
+    [
+      "SELECT coalesce(NULL, NULL, balance), count(*) FROM postings GROUP BY coalesce(NULL, NULL, balance)",
+      "coalesce(NULL, NULL, balance)",
+    ],
+    [
+      "SELECT coalesce(account_balance, account_balance), count(*) FROM postings GROUP BY coalesce(account_balance, account_balance)",
+      "coalesce(account_balance, account_balance)",
+    ],
+    [
+      "SELECT coalesce(NULL, account_balance), count(*) FROM postings GROUP BY coalesce(NULL, account_balance)",
+      "coalesce(NULL, account_balance)",
+    ],
+    [
+      "SELECT coalesce(balance), count(*) FROM postings GROUP BY coalesce(balance)",
+      "coalesce(balance)",
+    ],
+    // Case-insensitivity, table prefixes, parentheses, and scalar sibling keys.
+    [
+      "select count(*) from postings group by COALESCE(NULL, p.Balance)",
+      "COALESCE(NULL, p.Balance)",
+    ],
+    [
+      "SELECT count(*) FROM postings GROUP BY (coalesce((NULL), (balance)))",
+      "coalesce((NULL), (balance))",
+    ],
+    [
+      "SELECT payee, count(*) FROM postings GROUP BY payee, coalesce(NULL, balance)",
+      "coalesce(NULL, balance)",
+    ],
+    // Nested inventory calls and nested coalesce.
+    [
+      "SELECT units(coalesce(balance, balance)), count(*) FROM postings GROUP BY units(coalesce(balance, balance))",
+      "units(coalesce(balance, balance))",
+    ],
+    [
+      "SELECT units(coalesce(NULL, balance)), count(*) FROM postings GROUP BY 1",
+      "units(coalesce(NULL, balance))",
+    ],
+    [
+      "SELECT convert(coalesce(NULL, balance), 'USD'), count(*) FROM postings GROUP BY 1",
+      "convert(coalesce(NULL, balance), 'USD')",
+    ],
+    [
+      "SELECT coalesce(NULL, units(balance)), count(*) FROM postings GROUP BY 1",
+      "coalesce(NULL, units(balance))",
+    ],
+    [
+      "SELECT coalesce(units(position), units(balance)), count(*) FROM postings GROUP BY 1",
+      "coalesce(units(position), units(balance))",
+    ],
+    [
+      "SELECT coalesce(NULL, coalesce(NULL, balance)), count(*) FROM postings GROUP BY 1",
+      "coalesce(NULL, coalesce(NULL, balance))",
+    ],
+    // Mixed set + inventory arguments still return an inventory.
+    [
+      "SELECT coalesce(tags, balance), count(*) FROM postings GROUP BY coalesce(tags, balance)",
+      "coalesce(tags, balance)",
+    ],
+    // Aliases, ordinals, and subqueries.
+    [
+      "SELECT coalesce(balance, balance) AS b, count(*) FROM postings GROUP BY b",
+      "coalesce(balance, balance)",
+    ],
+    [
+      "SELECT coalesce(NULL, balance), count(*) FROM postings GROUP BY 1",
+      "coalesce(NULL, balance)",
+    ],
+    [
+      "SELECT payee, coalesce(NULL, balance), count(*) FROM postings GROUP BY 1, 2",
+      "coalesce(NULL, balance)",
+    ],
+    [
+      "SELECT payee AS balance, count(*) FROM postings GROUP BY coalesce(balance, balance)",
+      "coalesce(balance, balance)",
+    ],
+    [
+      "SELECT b, count(*) FROM (SELECT coalesce(balance, balance) AS b) GROUP BY b",
+      "coalesce(balance, balance)",
+    ],
+    [
+      "SELECT b, count(*) FROM (SELECT coalesce(NULL, balance) AS b) GROUP BY 1",
+      "coalesce(NULL, balance)",
+    ],
+    [
+      "SELECT coalesce(NULL, b), count(*) FROM (SELECT balance AS b) GROUP BY 1",
+      "coalesce(NULL, b)",
+    ],
+    [
+      "SELECT units(b), count(*) FROM (SELECT coalesce(NULL, balance) AS b) GROUP BY 1",
+      "units(b)",
+    ],
+    [
+      "SELECT coalesce(balance, balance), count(*) FROM (SELECT * FROM postings) GROUP BY 1",
+      "coalesce(balance, balance)",
+    ],
+    [
+      "SELECT * FROM (SELECT coalesce(balance, balance), count(*) GROUP BY 1) LIMIT 5",
+      "coalesce(balance, balance)",
+    ],
+  ])("refuses inventory coalesce in %p (w31-routine/542)", (query, call) => {
+    const refused = inventoryGroupByError(query);
+    expect(refused?.rows).toEqual([]);
+    expect(refused?.errors[0]).toMatchObject({
+      severity: "error",
+      phase: "query",
+      message: `GROUP-BY a non-hashable type is not supported: ${call} is an inventory, and stock beanquery refuses to group by one. This query engine would key its groups wrongly, putting every row in one group or splitting rows into groups that print alike. List each inventory once with SELECT DISTINCT ${call}, or group by a scalar key such as account instead.`,
+      hint: `Replace GROUP BY ${call} with SELECT DISTINCT ${call} or a scalar group key.`,
+    });
+  });
+
+  it.each([
+    [
+      "SELECT coalesce(tags, tags), count(*) FROM postings GROUP BY coalesce(tags, tags)",
+      "tags",
+    ],
+    [
+      "SELECT coalesce(NULL, tags), count(*) FROM postings GROUP BY coalesce(NULL, tags)",
+      "tags",
+    ],
+    [
+      "SELECT coalesce(tags), count(*) FROM postings GROUP BY coalesce(tags)",
+      "tags",
+    ],
+    [
+      "SELECT coalesce(links, links), count(*) FROM postings GROUP BY coalesce(links, links)",
+      "links",
+    ],
+    [
+      "SELECT coalesce(NULL, links), count(*) FROM postings GROUP BY 1",
+      "links",
+    ],
+    [
+      "SELECT coalesce(other_accounts, other_accounts), count(*) FROM postings GROUP BY coalesce(other_accounts, other_accounts)",
+      "other_accounts",
+    ],
+    [
+      "SELECT coalesce(NULL, other_accounts), count(*) FROM postings GROUP BY 1",
+      "other_accounts",
+    ],
+    [
+      "SELECT coalesce(accounts, accounts), count(*) FROM postings GROUP BY coalesce(accounts, accounts)",
+      "accounts",
+    ],
+    [
+      "SELECT coalesce(NULL, accounts), count(*) FROM #entries GROUP BY 1",
+      "accounts",
+    ],
+    [
+      "SELECT coalesce(NULL, coalesce(NULL, tags)), count(*) FROM postings GROUP BY 1",
+      "tags",
+    ],
+    [
+      "SELECT coalesce(tags, tags) AS t, count(*) FROM postings GROUP BY t",
+      "tags",
+    ],
+    [
+      "SELECT payee, coalesce(NULL, tags), count(*) FROM postings GROUP BY 1, 2",
+      "tags",
+    ],
+    [
+      "SELECT payee AS tags, count(*) FROM postings GROUP BY coalesce(tags, tags)",
+      "tags",
+    ],
+    [
+      "SELECT t, count(*) FROM (SELECT coalesce(tags, tags) AS t) GROUP BY t",
+      "tags",
+    ],
+    [
+      "SELECT coalesce(NULL, t), count(*) FROM (SELECT tags AS t) GROUP BY 1",
+      "tags",
+    ],
+    [
+      "SELECT coalesce(p.tags, p.tags), count(*) FROM postings p GROUP BY 1",
+      "tags",
+    ],
+  ])("refuses set coalesce in %p (w31-routine/542)", (query, column) => {
+    const refused = inventoryGroupByError(query);
+    expect(refused?.rows).toEqual([]);
+    expect(refused?.errors[0]).toMatchObject({
+      severity: "error",
+      phase: "query",
+      message: expect.stringMatching(
+        new RegExp(
+          `^GROUP-BY a non-hashable type is not supported: ${column} is a set\\b.*SELECT DISTINCT ${column}\\b.* IN ${column}\\b`,
+        ),
+      ),
+      hint: expect.stringContaining(`SELECT DISTINCT ${column}`),
+    });
+  });
+
+  it.each([
+    // Scalar coalesce and scalar-wrapped coalesce over sets/inventories stay allowed.
+    "SELECT coalesce(payee, 'none'), count(*) FROM postings GROUP BY coalesce(payee, 'none')",
+    "SELECT coalesce(payee, 'none') AS p, count(*) FROM postings GROUP BY p",
+    "SELECT joinstr(coalesce(tags, tags)), count(*) FROM postings GROUP BY joinstr(coalesce(tags, tags))",
+    "SELECT joinstr(coalesce(NULL, tags)) AS t, count(*) FROM postings GROUP BY t",
+    "SELECT length(coalesce(other_accounts, other_accounts)), count(*) FROM postings GROUP BY 1",
+    "SELECT only('USD', coalesce(balance, balance)), count(*) FROM postings GROUP BY only('USD', coalesce(balance, balance))",
+    "SELECT empty(coalesce(balance, balance)), count(*) FROM postings GROUP BY 1",
+    "SELECT str(coalesce(account_balance, account_balance)), count(*) FROM postings GROUP BY 1",
+    "SELECT coalesce(units(position), units(position)), count(*) FROM postings GROUP BY 1",
+    "SELECT units(coalesce(position, position)), count(*) FROM postings GROUP BY 1",
+    "SELECT coalesce(joinstr(tags), 'none'), count(*) FROM postings GROUP BY 1",
+    // Inventory call over a set coalesce is left to the engine's type error (same as units(tags)).
+    "SELECT count(*) FROM postings GROUP BY units(coalesce(tags, tags))",
+    // Empty coalesce is left to the engine.
+    "SELECT count(*) FROM postings GROUP BY coalesce()",
+    // Alias and subquery rebinding to scalar columns.
+    "SELECT coalesce(payee, 'none') AS balance, count(*) FROM postings GROUP BY balance",
+    "SELECT coalesce(b, b), count(*) FROM (SELECT payee AS b) GROUP BY 1",
+    "SELECT coalesce(balance, balance), count(*) FROM (SELECT payee AS balance) GROUP BY 1",
+    "SELECT coalesce(tags, tags), count(*) FROM (SELECT payee AS tags) GROUP BY 1",
+    "SELECT coalesce(tags, tags), count(*) FROM (SELECT payee) GROUP BY 1",
+    // Projected or ordered, not grouped.
+    "SELECT account, coalesce(balance, balance), coalesce(tags, tags) FROM postings GROUP BY account",
+    "SELECT payee, count(*) FROM postings GROUP BY payee ORDER BY coalesce(balance, balance)",
+    "SELECT narration WHERE narration = 'GROUP BY coalesce(balance, balance)'",
+  ])(
+    "leaves scalar or non-grouped coalesce query %p alone (w31-routine/542)",
+    (query) => {
+      expect(inventoryGroupByError(query)).toBeUndefined();
+    },
+  );
+
+  it("refuses deeply nested coalesce over balance and tags without overflowing the stack (w31-routine/542)", () => {
+    const deep = (core: string, depth: number) =>
+      `${"coalesce(NULL, ".repeat(depth)}${core}${")".repeat(depth)}`;
+    const balCall = deep("balance", 1000);
+    expect(
+      inventoryGroupByError(`SELECT count(*) GROUP BY ${balCall}`)?.errors[0]
+        ?.hint,
+    ).toBe(
+      `Replace GROUP BY ${balCall} with SELECT DISTINCT ${balCall} or a scalar group key.`,
+    );
+    expect(
+      inventoryGroupByError(`SELECT count(*) GROUP BY ${deep("tags", 1000)}`)
+        ?.errors[0]?.message,
+    ).toMatch(
+      /^GROUP-BY a non-hashable type is not supported: tags is a set\b/,
+    );
+    expect(
+      inventoryGroupByError(`SELECT count(*) GROUP BY ${deep("payee", 1000)}`),
+    ).toBeUndefined();
+  });
 });

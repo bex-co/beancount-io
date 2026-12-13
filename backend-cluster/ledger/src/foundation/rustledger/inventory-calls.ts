@@ -2,12 +2,18 @@ import type { QueryResult } from "@rustledger/wasm";
 import {
   aliasedItem,
   applyEdits,
+  callArgSpans,
   type Edit,
   lower,
   type Own,
   type Query,
+  scopeIndex,
+  type Span,
+  spanColumnName,
+  spanOf,
   subqueryColumn,
   subqueryOf,
+  unwrappedSpan,
 } from "./bql-select-scopes";
 
 /**
@@ -94,17 +100,6 @@ const ALIAS_CLAUSES: ReadonlySet<string> = new Set([
   "pivot",
 ]);
 
-type Span = [number, number];
-
-type ScopeIndex = {
-  /** First later offset with `rel <= own[at].rel`, or `own.length`. */
-  after: Int32Array;
-  /** For each `(` offset with direct commas, those comma offsets in order. */
-  argCommas: Map<number, number[]>;
-  /** Offset of each `Own` entry in `own`, for resolving `selectItems` slices. */
-  offsets: Map<Own, number>;
-};
-
 type Task =
   | { kind: "span"; own: Own[]; lo: number; hi: number }
   | { kind: "column"; own: Own[]; name: string };
@@ -123,9 +118,8 @@ type Frame =
       allLotFree: boolean;
     };
 
-/** Per-query indices and memos so nested calls and subqueries stay O(n). */
+/** Per-query memos so nested calls and subqueries stay O(n). */
 class EvalState {
-  private readonly indices = new Map<Own[], ScopeIndex>();
   private readonly colMemos = new Map<
     Own[],
     Map<string, Inventory | undefined>
@@ -134,15 +128,6 @@ class EvalState {
     Own[],
     Map<number, Inventory | undefined>
   >();
-
-  indexOf(own: Own[]): ScopeIndex {
-    let index = this.indices.get(own);
-    if (index === undefined) {
-      index = indexScope(own);
-      this.indices.set(own, index);
-    }
-    return index;
-  }
 
   colMemoOf(own: Own[]): Map<string, Inventory | undefined> {
     let memo = this.colMemos.get(own);
@@ -161,13 +146,6 @@ class EvalState {
     }
     return memo;
   }
-
-  spanOf(own: Own[], slice: Own[]): Span | undefined {
-    const first = slice[0];
-    if (first === undefined) return undefined;
-    const lo = this.indexOf(own).offsets.get(first);
-    return lo === undefined ? undefined : [lo, lo + slice.length];
-  }
 }
 
 /**
@@ -178,7 +156,7 @@ export function inventoryCalls(parsed: Query, name: string): InventoryCall[] {
   const calls: InventoryCall[] = [];
   const state = new EvalState();
   for (const { own } of parsed.scopes) {
-    const index = state.indexOf(own);
+    const index = scopeIndex(own);
     own.forEach((entry, at) => {
       if (
         lower(entry.token) !== name ||
@@ -217,50 +195,6 @@ export function inventoryCalls(parsed: Query, name: string): InventoryCall[] {
   return calls;
 }
 
-/**
- * Precomputes paren-matching offsets, direct comma offsets per `(`, and token
- * positions in one linear pass over `own`.
- */
-function indexScope(own: Own[]): ScopeIndex {
-  const n = own.length;
-  const after = new Int32Array(n).fill(n);
-  const shallower: number[] = [];
-  const opens: number[] = [];
-  const argCommas = new Map<number, number[]>();
-  const offsets = new Map<Own, number>();
-
-  for (let at = 0; at < n; at += 1) {
-    const entry = own[at] as Own;
-    offsets.set(entry, at);
-    while (
-      shallower.length > 0 &&
-      (own[shallower[shallower.length - 1] as number] as Own).rel >= entry.rel
-    ) {
-      after[shallower.pop() as number] = at;
-    }
-    shallower.push(at);
-
-    if (entry.token.text === "(") {
-      opens.push(at);
-    } else if (entry.token.text === ")") {
-      while (
-        opens.length > 0 &&
-        (own[opens[opens.length - 1] as number] as Own).rel >= entry.rel
-      ) {
-        opens.pop();
-      }
-    } else if (entry.token.text === "," && opens.length > 0) {
-      const open = opens[opens.length - 1] as number;
-      if (entry.rel === (own[open] as Own).rel + 1) {
-        const list = argCommas.get(open);
-        if (list === undefined) argCommas.set(open, [at]);
-        else list.push(at);
-      }
-    }
-  }
-  return { after, argCommas, offsets };
-}
-
 /** The index of the `)` that closes the `(` at `own[open]`, or -1. */
 function matchingClose(own: Own[], after: Int32Array, open: number): number {
   const close = after[open] as number;
@@ -269,58 +203,6 @@ function matchingClose(own: Own[], after: Int32Array, open: number): number {
     (own[close] as Own).token.text === ")"
     ? close
     : -1;
-}
-
-/** Argument spans `[lo, hi)` inside `own[open] … own[close]`. */
-function callArgSpans(index: ScopeIndex, open: number, close: number): Span[] {
-  const commas = index.argCommas.get(open);
-  if (commas === undefined) return [[open + 1, close]];
-  const spans: Span[] = [];
-  let start = open + 1;
-  for (const comma of commas) {
-    spans.push([start, comma]);
-    start = comma + 1;
-  }
-  spans.push([start, close]);
-  return spans;
-}
-
-/** `unwrapped` of `own`'s span from `lo` to `hi`, as a span. */
-function unwrappedSpan(
-  own: Own[],
-  after: Int32Array,
-  lo: number,
-  hi: number,
-): Span {
-  let pairs = 0;
-  while (
-    2 * pairs + 2 <= hi - lo &&
-    own[lo + pairs]?.token.text === "(" &&
-    own[hi - 1 - pairs]?.token.text === ")"
-  ) {
-    pairs += 1;
-  }
-  let peeled = 0;
-  while (peeled < pairs && (after[lo + peeled] as number) >= hi - 1 - peeled) {
-    peeled += 1;
-  }
-  return [lo + peeled, hi - peeled];
-}
-
-/** The column a bare or `table.`-prefixed span reads, lowercased. */
-function spanColumnName(
-  own: Own[],
-  lo: number,
-  hi: number,
-): string | undefined {
-  const last = hi > lo ? own[hi - 1]?.token : undefined;
-  if (last?.kind !== "word") return undefined;
-  if (hi - lo === 1) return lower(last);
-  return hi - lo === 3 &&
-    own[lo]?.token.kind === "word" &&
-    own[lo + 1]?.token.text === "."
-    ? lower(last)
-    : undefined;
 }
 
 /**
@@ -335,13 +217,13 @@ function argumentInventory(
   argument: Span,
   clause: string,
 ): Inventory | undefined {
-  const index = state.indexOf(own);
+  const index = scopeIndex(own);
   const [lo, hi] = unwrappedSpan(own, index.after, argument[0], argument[1]);
   const name = spanColumnName(own, lo, hi);
   if (ALIAS_CLAUSES.has(clause) && name !== undefined) {
     const named = aliasedItem(own, name);
     if (named !== undefined) {
-      const span = state.spanOf(own, named);
+      const span = spanOf(own, named);
       if (span === undefined) return undefined;
       return evalInventory(query, state, {
         kind: "span",
@@ -404,7 +286,7 @@ function evalInventory(
               task = { kind: "column", own: inner, name: current.name };
               continue;
             } else {
-              const span = state.spanOf(inner, read);
+              const span = spanOf(inner, read);
               if (span === undefined) {
                 value = undefined;
                 memo.set(current.name, undefined);
@@ -421,7 +303,7 @@ function evalInventory(
           }
         }
       } else {
-        const index = state.indexOf(current.own);
+        const index = scopeIndex(current.own);
         const [lo, hi] = unwrappedSpan(
           current.own,
           index.after,
