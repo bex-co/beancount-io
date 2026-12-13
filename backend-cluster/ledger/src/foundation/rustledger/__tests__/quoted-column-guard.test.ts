@@ -1,10 +1,11 @@
 import { quotedColumnError } from "../quoted-column-guard";
 
 /**
- * w23-routine/157, w31-routine/509, w31-routine/515: the engine literals `"…"`
- * where stock resolves columns, for bare, quoted, and `#`-sigilled FROM tables
- * as well as postings FROM scope windows and entry filters (including quoted
- * columns inside FROM filter expressions).
+ * w23-routine/157, w31-routine/509, w31-routine/515, w31-routine/518: the
+ * engine literals `"…"` where stock resolves columns, for bare, quoted, and
+ * `#`-sigilled FROM tables, postings FROM scope windows and entry filters
+ * (including quoted columns inside FROM filter expressions), and BALANCES /
+ * JOURNAL statements.
  */
 describe("quotedColumnError", () => {
   it.each([
@@ -129,6 +130,55 @@ describe("quotedColumnError", () => {
   );
 
   it.each([
+    // BALANCES WHERE and FROM expressions (w31-routine/518).
+    ["BALANCES WHERE \"account\" = 'Assets:Bank:Checking'", "account"],
+    ["BALANCES WHERE \"account\" != 'Assets:Bank:Checking'", "account"],
+    ["BALANCES FROM year = 2026 AND \"flag\" = '*'", "flag"],
+    ["BALANCES FROM (\"flag\" = '*')", "flag"],
+    ["BALANCES FROM \"payee\" = 'TRADER JOES'", "payee"],
+    ['BALANCES FROM "year" = 2026', "year"],
+    ['BALANCES FROM "payee"', "payee"],
+    [
+      "BALANCES FROM payee WHERE \"account\" = 'Assets:Bank:Checking'",
+      "account",
+    ],
+    ["BALANCES AT cost FROM \"flag\" = '*'", "flag"],
+    ["BALANCES AT cost WHERE \"account\" = 'Assets:Bank:Checking'", "account"],
+    ['BALANCES FROM OPEN ON 2026-01-01 WHERE "date" >= 2026-01-01', "date"],
+    [
+      "/* comment */ balances where \"account\" = 'Assets:Bank:Checking'",
+      "account",
+    ],
+    // JOURNAL FROM expressions (w31-routine/518).
+    [
+      "JOURNAL 'Assets:Bank:Checking' FROM year = 2026 AND \"flag\" = '*'",
+      "flag",
+    ],
+    ["JOURNAL 'Assets:Bank:Checking' FROM (\"payee\" = 'NETFLIX')", "payee"],
+    ["JOURNAL 'Assets:Bank:Checking' FROM \"payee\" = 'NETFLIX'", "payee"],
+    ["JOURNAL 'Assets:Bank:Checking' FROM \"payee\"", "payee"],
+    ['JOURNAL "Assets:Bank:Checking" FROM "flag" = \'*\'', "flag"],
+    ['JOURNAL "date" FROM "flag" = \'*\'', "flag"],
+    ['JOURNAL "Assets:Bank:Checking" AT cost FROM "flag" = \'*\'', "flag"],
+    ["JOURNAL FROM \"flag\" = '*'", "flag"],
+    ["JOURNAL AT cost FROM \"flag\" = '*'", "flag"],
+    [
+      '/* comment */ journal "Assets:Bank:Checking" /* filter */ from "flag" = \'*\'',
+      "flag",
+    ],
+  ])("refuses BALANCES/JOURNAL query %p naming %s", (query, column) => {
+    const refused = quotedColumnError(query);
+    expect(refused?.rows).toEqual([]);
+    expect(refused?.errors[0]).toMatchObject({
+      severity: "error",
+      message: expect.stringContaining(
+        `"${column}" reads as the string literal '${column}'`,
+      ),
+      hint: `Replace "${column}" with the bare column name ${column}.`,
+    });
+  });
+
+  it.each([
     // Unknown names fall back to literals on both sides.
     'SELECT "nonexistent" LIMIT 1',
     'SELECT "nonexistent" FROM #postings LIMIT 1',
@@ -195,8 +245,27 @@ describe("quotedColumnError", () => {
     'SELECT "account" FROM "#postings" LIMIT 1',
     // The quoted text inside a string literal is not syntax.
     `SELECT narration WHERE narration = 'say "payee" hi' LIMIT 1`,
-    // Non-SELECT statements are out of scope.
+    `BALANCES WHERE narration = 'say "account" hi'`,
+    `JOURNAL 'Assets:Bank:Checking' FROM narration = 'say "payee" hi'`,
+    // BALANCES and JOURNAL negative controls (w31-routine/518).
+    "BALANCES",
+    "BALANCES AT cost",
+    "BALANCES WHERE account = 'Assets:Bank:Checking'",
+    'BALANCES FROM "NETFLIX" = payee',
+    "BALANCES FROM \"Payee\" = 'TRADER JOES'",
+    "BALANCES AT \"weight\" WHERE account = 'Assets:Bank:Checking'",
+    'JOURNAL "Assets:Bank:Checking"',
+    'JOURNAL "date"',
+    'JOURNAL "date" AT cost',
+    'JOURNAL "Assets:FROM"',
+    'JOURNAL "Assets:Bank:Checking" FROM "NETFLIX" = payee',
+    'JOURNAL "date" FROM "NETFLIX" = payee',
+    "JOURNAL 'Assets:Bank:Checking' FROM \"Payee\" = 'NETFLIX'",
+    "JOURNAL 'Assets:Bank:Checking' WHERE \"flag\" = '*'",
+    // Non-SELECT/BALANCES/JOURNAL statements are out of scope.
     'CHECK "payee" = "payee"',
+    "PRINT FROM \"flag\" = '*'",
+    '/* select */ CHECK "payee" = "payee"',
   ])("leaves %p alone", (query) => {
     expect(quotedColumnError(query)).toBeUndefined();
   });

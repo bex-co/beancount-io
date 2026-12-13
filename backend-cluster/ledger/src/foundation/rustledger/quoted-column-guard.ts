@@ -2,7 +2,7 @@ import type { QueryResult } from "@rustledger/wasm";
 
 /**
  * Double-quoted identifiers outside FROM table names (w23-routine/157,
- * w31-routine/509, w31-routine/515).
+ * w31-routine/509, w31-routine/515, w31-routine/518).
  *
  * Stock beanquery resolves `"name"` to the column when the query's table
  * has one (case-sensitively — `"Payee"` is a literal, like bare-unknown
@@ -45,12 +45,19 @@ import type { QueryResult } from "@rustledger/wasm";
  *   "flag" = '*'`, `FROM ("flag" = '*')`) ARE checked and refused.
  * - String literals use the no-escape quote rule shared with the other
  *   scanners: the next matching quote ends the literal.
- * - Only SELECT statements are scanned.
+ * - Leading `SELECT`, `BALANCES`, and `JOURNAL` statements (after whitespace
+ *   and block comments) are scanned. `BALANCES` and `JOURNAL` always operate
+ *   on `postings`, and their `FROM` clause is always an entry filter or scope
+ *   window (never a table name): `BALANCES` checks quoted spans in `FROM` and
+ *   `WHERE`, and `JOURNAL` checks quoted spans in `FROM` only so its optional
+ *   leading double-quoted account regex (`JOURNAL "Assets:…"`, `JOURNAL "date"`)
+ *   and any `AT` function name stay unrefused. `PRINT` stays handled by
+ *   `printFromError`.
  *
  * Remove once the engine resolves quoted identifiers (or refuses them);
  * the live check in `scripts/verify-rustledger.ts` shows when.
  */
-const SELECT_STMT = /\bselect\b/i;
+type StatementKind = "select" | "balances" | "journal";
 
 /** FROM keywords that keep the rows postings: `FROM OPEN ON …`, `CLOSE`, `CLEAR`. */
 const FROM_KEYWORDS: ReadonlySet<string> = new Set(["open", "close", "clear"]);
@@ -116,16 +123,38 @@ type FromClassification =
 
 /** The query error for a quoted column mention, or `undefined`. */
 export function quotedColumnError(query: string): QueryResult | undefined {
-  if (!SELECT_STMT.test(stripLiterals(query))) return undefined;
-  const { spans, from } = scanQuery(query);
-  // An unproven scope abstains rather than risk a wrong refusal.
-  if (from.kind === "abstain") return undefined;
-  const table = from.kind === "table" ? from.name : "postings";
-  const known = TABLE_COLUMNS.get(table);
+  const statement = leadingStatement(query);
+  if (statement === undefined) return undefined;
+  const { spans, fromStart, whereStart } = scanQuery(query);
+  let known: ReadonlySet<string> | undefined;
+  let minStart = -1;
+  let skipStart: number | undefined;
+  let skipEnd: number | undefined;
+  if (statement === "select") {
+    const from =
+      fromStart === undefined
+        ? ({ kind: "none" } as const)
+        : classifyFrom(query, fromStart);
+    // An unproven scope abstains rather than risk a wrong refusal.
+    if (from.kind === "abstain") return undefined;
+    const table = from.kind === "table" ? from.name : "postings";
+    known = TABLE_COLUMNS.get(table);
+    skipStart = from.kind === "table" ? from.skipStart : undefined;
+    skipEnd = from.kind === "table" ? from.skipEnd : undefined;
+  } else {
+    const exprStart =
+      statement === "journal"
+        ? fromStart
+        : fromStart !== undefined && whereStart !== undefined
+          ? Math.min(fromStart, whereStart)
+          : (fromStart ?? whereStart);
+    if (exprStart === undefined) return undefined;
+    minStart = exprStart;
+    known = TABLE_COLUMNS.get("postings");
+  }
   if (known === undefined) return undefined;
-  const skipStart = from.kind === "table" ? from.skipStart : undefined;
-  const skipEnd = from.kind === "table" ? from.skipEnd : undefined;
   for (const span of spans) {
+    if (span.start <= minStart) continue;
     if (
       skipStart !== undefined &&
       skipEnd !== undefined &&
@@ -134,7 +163,7 @@ export function quotedColumnError(query: string): QueryResult | undefined {
     ) {
       continue;
     }
-    if (endsWithAs(query, span.start)) continue;
+    if (statement === "select" && endsWithAs(query, span.start)) continue;
     if (known.has(span.name)) {
       return {
         columns: [],
@@ -160,6 +189,19 @@ export function quotedColumnError(query: string): QueryResult | undefined {
 }
 
 /**
+ * Leading BQL statement keyword after whitespace and block comments, or
+ * `undefined` for other statements (`PRINT`, unknown syntax, unclosed comment).
+ */
+function leadingStatement(query: string): StatementKind | undefined {
+  const start = skipSpaceAndComments(query, 0);
+  const word = matchIdentAt(query, start)?.toLowerCase();
+  if (word === "select" || word === "balances" || word === "journal") {
+    return word;
+  }
+  return undefined;
+}
+
+/**
  * Whether `/\bas\s*$/i` matches `query.slice(0, end)`, read back from
  * `end`: the expression tries every offset of the text before it, once for
  * each quoted span (w31-routine/379).
@@ -174,39 +216,21 @@ function endsWithAs(query: string, end: number): boolean {
   );
 }
 
-/** Quoted literals blanked (no-escape rule), for the SELECT gate. */
-function stripLiterals(query: string): string {
-  let out = "";
-  let quote: string | undefined;
-  for (const ch of query) {
-    if (quote !== undefined) {
-      if (ch === quote) quote = undefined;
-      out += " ";
-      continue;
-    }
-    if (ch === "'" || ch === '"') {
-      quote = ch;
-      out += " ";
-      continue;
-    }
-    out += ch;
-  }
-  return out;
-}
-
 /**
- * One scan collecting double-quoted spans plus the top-level FROM
- * classification. Parens inside literals and block comments do not count
- * toward depth.
+ * One scan collecting double-quoted spans plus the offsets of the first
+ * top-level `FROM` and `WHERE` keywords. Parens inside literals and block
+ * comments do not count toward depth.
  */
 function scanQuery(query: string): {
   spans: QuotedSpan[];
-  from: FromClassification;
+  fromStart: number | undefined;
+  whereStart: number | undefined;
 } {
   const spans: QuotedSpan[] = [];
   let quote: string | undefined;
   let depth = 0;
   let fromStart: number | undefined;
+  let whereStart: number | undefined;
   let i = 0;
   while (i < query.length) {
     const ch = query[i] as string;
@@ -238,21 +262,24 @@ function scanQuery(query: string): {
     }
     if (ch === "(") depth += 1;
     else if (ch === ")") depth = Math.max(0, depth - 1);
-    else if (
-      fromStart === undefined &&
-      depth === 0 &&
-      (ch === "f" || ch === "F") &&
-      isWordAt(query, i, "from")
-    ) {
-      fromStart = i;
+    else if (depth === 0) {
+      if (
+        fromStart === undefined &&
+        (ch === "f" || ch === "F") &&
+        isWordAt(query, i, "from")
+      ) {
+        fromStart = i;
+      } else if (
+        whereStart === undefined &&
+        (ch === "w" || ch === "W") &&
+        isWordAt(query, i, "where")
+      ) {
+        whereStart = i;
+      }
     }
     i += 1;
   }
-  const from =
-    fromStart === undefined
-      ? ({ kind: "none" } as const)
-      : classifyFrom(query, fromStart);
-  return { spans, from };
+  return { spans, fromStart, whereStart };
 }
 
 /**

@@ -9873,13 +9873,15 @@ async function main(): Promise<void> {
     "scalar str() still stringifies",
   );
 
-  // Quoted identifiers (w23-routine/157, w31-routine/509, w31-routine/515):
-  // stock resolves `"name"` to the column while the raw engine reads a string
-  // literal (for bare, `#`-sigilled, and postings FROM scope/filter forms,
-  // including quoted columns inside FROM filter expressions), so the query
-  // path refuses quoted known-columns before the query runs — while unknown
-  // quoted names, `AS "name"` aliases, quoted table names, subqueries, and
-  // bare fold-columns keep their existing behavior.
+  // Quoted identifiers (w23-routine/157, w31-routine/509, w31-routine/515,
+  // w31-routine/518): stock resolves `"name"` to the column while the raw
+  // engine reads a string literal (for bare, `#`-sigilled, and postings FROM
+  // scope/filter forms, including quoted columns inside FROM filter
+  // expressions, as well as BALANCES FROM/WHERE and JOURNAL FROM), so the
+  // query path refuses quoted known-columns before the query runs — while
+  // unknown quoted names, `AS "name"` aliases, quoted table names, JOURNAL's
+  // optional leading account pattern, and subqueries keep their existing
+  // behavior.
   const rawQuotedColumn = await withLedger(FILES, "main.beancount", (ledger) =>
     ledger.query('SELECT "narration" LIMIT 1'),
   );
@@ -9908,6 +9910,36 @@ async function main(): Promise<void> {
     (ledger) =>
       ledger.query("SELECT account FROM year = 2024 AND flag = '*' LIMIT 2"),
   );
+  const rawBalancesWhereQuoted = await withLedger(
+    FILES,
+    "main.beancount",
+    (ledger) =>
+      ledger.query('BALANCES WHERE "account" = \'Assets:Checking\''),
+  );
+  const rawBalancesWhereBare = await withLedger(
+    FILES,
+    "main.beancount",
+    (ledger) => ledger.query("BALANCES WHERE account = 'Assets:Checking'"),
+  );
+  const rawBalancesFromQuoted = await withLedger(
+    FILES,
+    "main.beancount",
+    (ledger) => ledger.query('BALANCES FROM year = 2024 AND "flag" = \'*\''),
+  );
+  const rawJournalFromQuoted = await withLedger(
+    FILES,
+    "main.beancount",
+    (ledger) =>
+      ledger.query(
+        'JOURNAL \'Assets:Checking\' FROM ("payee" = \'Employer\')',
+      ),
+  );
+  const rawJournalFromBare = await withLedger(
+    FILES,
+    "main.beancount",
+    (ledger) =>
+      ledger.query("JOURNAL 'Assets:Checking' FROM (payee = 'Employer')"),
+  );
   assert(
     JSON.stringify(rawQuotedColumn.rows) === `[["narration"]]` &&
       !rawQuotedColumn.errors.some((e) => e.severity === "error") &&
@@ -9917,7 +9949,15 @@ async function main(): Promise<void> {
       !rawOpenQuotedColumn.errors.some((e) => e.severity === "error") &&
       rawFromFilterQuotedColumn.rows.length === 0 &&
       !rawFromFilterQuotedColumn.errors.some((e) => e.severity === "error") &&
-      rawFromFilterBareColumn.rows.length === 2,
+      rawFromFilterBareColumn.rows.length === 2 &&
+      rawBalancesWhereQuoted.rows.length === 0 &&
+      !rawBalancesWhereQuoted.errors.some((e) => e.severity === "error") &&
+      rawBalancesWhereBare.rows.length === 1 &&
+      rawBalancesFromQuoted.rows.length === 0 &&
+      !rawBalancesFromQuoted.errors.some((e) => e.severity === "error") &&
+      rawJournalFromQuoted.rows.length === 0 &&
+      !rawJournalFromQuoted.errors.some((e) => e.severity === "error") &&
+      rawJournalFromBare.rows.length === 1,
     "raw engine still reads a quoted column as a literal (the guard is load-bearing)",
   );
   const quotedShell = new LedgerShellService(
@@ -9971,6 +10011,18 @@ async function main(): Promise<void> {
       'SELECT account FROM OPEN ON 2024-01-01 WHERE "date" >= 2024-01-01 LIMIT 1',
       "date",
     ],
+    // w31-routine/518: BALANCES FROM/WHERE and JOURNAL FROM quoted postings columns.
+    ['BALANCES WHERE "account" = \'Assets:Checking\'', "account"],
+    ['BALANCES WHERE "account" != \'Assets:Checking\'', "account"],
+    ['BALANCES FROM year = 2024 AND "flag" = \'*\'', "flag"],
+    ['BALANCES FROM ("flag" = \'*\')', "flag"],
+    ['BALANCES FROM "payee" = \'Employer\'', "payee"],
+    ['BALANCES FROM "year" = 2024', "year"],
+    ['JOURNAL \'Assets:Checking\' FROM year = 2024 AND "flag" = \'*\'', "flag"],
+    ['JOURNAL \'Assets:Checking\' FROM ("payee" = \'Employer\')', "payee"],
+    ['JOURNAL \'Assets:Checking\' FROM "payee" = \'Employer\'', "payee"],
+    ['JOURNAL "Assets:Checking" FROM "flag" = \'*\'', "flag"],
+    ['JOURNAL "date" FROM "flag" = \'*\'', "flag"],
   ]) {
     const guardedQuoted = await queryLedgerFilesResult(
       FILES,
@@ -10106,6 +10158,25 @@ async function main(): Promise<void> {
       err instanceof BadUserInputError &&
       err.message.includes("FROM … CLEAR is not supported"),
   );
+  // w31-routine/518: BALANCES/JOURNAL negative controls stay unrefused.
+  for (const [query, expectedRows] of [
+    ["BALANCES WHERE account = 'Assets:Checking'", 1],
+    ['BALANCES FROM "Employer" = payee', 2],
+    ['BALANCES FROM "Payee" = \'Employer\'', 0],
+    ['JOURNAL "Assets:Checking"', 2],
+    ['JOURNAL "date"', 0],
+    ['JOURNAL "Assets:Checking" FROM "Employer" = payee', 1],
+  ] as const) {
+    const res = await quotedShell.queryShell({
+      ledgerId: "synthetic/quoted-sigil",
+      userId: undefined,
+      query,
+    });
+    assert(
+      res.table?.rows.length === expectedRows,
+      `BALANCES/JOURNAL negative control stays accepted with ${expectedRows} rows: ${query}`,
+    );
+  }
 
   // Inventory GROUP BY (w23-routine/129): the raw engine collapses GROUP BY balance
   // into one group while DISTINCT finds each value, so the query path
