@@ -48,6 +48,7 @@ import { useCheckoutConfirmation } from "./use-checkout-confirmation";
 import { useBillingDateFormat, useMoneyFormat } from "./use-money-format";
 import { useFormatCount } from "@/common/hooks/use-format-count";
 import { useFormatLedgerSize } from "@/common/hooks/use-format-ledger-size";
+import { usePartSeparator } from "@/common/hooks/use-part-separator";
 import {
   rememberReturnPath,
   takeReturnPath,
@@ -325,6 +326,7 @@ export function SubscriptionSection({
   const formatMoney = useMoneyFormat();
   const formatCount = useFormatCount();
   const formatSize = useFormatLedgerSize();
+  const separator = usePartSeparator();
   const [checkoutReturnPath] = useState(() =>
     checkoutReturned ? takeReturnPath() : null,
   );
@@ -434,6 +436,7 @@ export function SubscriptionSection({
                     t,
                     formatCount,
                     formatSize,
+                    separator,
                   )
                 : null
             }

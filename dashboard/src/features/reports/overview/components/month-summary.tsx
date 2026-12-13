@@ -2,6 +2,7 @@ import { ChevronLeft, ChevronRight, History } from "lucide-react";
 import { useHydrated } from "@tanstack/react-router";
 import { Button } from "@/common/components/ui/button";
 import { useTranslations } from "@/common/hooks/use-translations";
+import { partSeparator } from "@/common/lib/format/part-separator";
 import {
   type DataSeries,
   type IntervalDataSeries,
@@ -117,7 +118,9 @@ export function MonthSummary({
                   : t("page.overview.shownMonth")}
               </span>
               {throughLabel && !lastEntry && (
-                <span className="text-muted-foreground">{` · ${throughLabel}`}</span>
+                // Persian's "، ": a middle dot after the year's digits read
+                // as its zero `۰` (w23-routine/391).
+                <span className="text-muted-foreground">{`${partSeparator(language)}${throughLabel}`}</span>
               )}
             </span>
             <Button

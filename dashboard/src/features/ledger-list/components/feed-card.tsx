@@ -6,6 +6,7 @@ import { LedgerActivityText } from "@/common/components/ledger-activity";
 import { TimestampTooltip } from "@/common/components/timestamp-tooltip";
 import { ledgerActivityFromTitle } from "@/common/lib/ledger-activity";
 import { useHydratedTime } from "@/common/hooks/use-date-locale";
+import { usePartSeparator } from "@/common/hooks/use-part-separator";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { FeedSource, type GetFeedQuery } from "@/graphql/definitions";
 import { getLedgerDestination } from "../lib/feed-destination";
@@ -38,6 +39,10 @@ function FeedTimestamp({ publishedAt }: { publishedAt: string }) {
 
 function LedgerActivityCard({ item }: { item: FeedItem }) {
   const { t } = useTranslations();
+  // The mark between the name, the author and the time, spaced by the row's
+  // gap: Persian's "،", not a middle dot that read as its zero `۰` beside the
+  // time's digits (w23-routine/391).
+  const mark = usePartSeparator().trim();
   const destination = getLedgerDestination(item);
   const ActivityIcon = destination?.commitSha ? GitCommit : History;
   const activity =
@@ -71,7 +76,7 @@ function LedgerActivityCard({ item }: { item: FeedItem }) {
             )}
             {item.author && (
               <span className="text-sm text-muted-foreground">
-                · {item.author}
+                {mark} {item.author}
               </span>
             )}
             <span className="inline-flex items-center gap-1.5">
@@ -79,7 +84,7 @@ function LedgerActivityCard({ item }: { item: FeedItem }) {
                 aria-hidden="true"
                 className="hidden text-muted-foreground/60 sm:inline"
               >
-                ·
+                {mark}
               </span>
               <FeedTimestamp publishedAt={item.publishedAt} />
             </span>

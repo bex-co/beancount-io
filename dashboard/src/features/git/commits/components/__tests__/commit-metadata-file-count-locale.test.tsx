@@ -42,4 +42,28 @@ describe("CommitMetadata file count", () => {
     );
     expect(screen.getByText(text)).toBeInTheDocument();
   });
+
+  // w23-routine/391: Persian's zero `۰` is a dot at mid height, so the middle
+  // dot before "۳۱ فایل" read as one more zero.
+  it("marks the parts off with the Persian comma in Persian", async () => {
+    const localization = createLocalization();
+    await localization.changeLanguage("fa");
+    render(
+      <LocalizationProvider localization={localization}>
+        <CommitMetadata
+          sha="1234567890abcdef"
+          message="Synthetic commit"
+          author={{
+            name: "Ada",
+            email: "ada@example.com",
+            date: "2026-07-27T12:00:00.000Z",
+          }}
+          fileCount={31}
+          stats={{ additions: 6068, deletions: 806, total: 6874 }}
+        />
+      </LocalizationProvider>,
+    );
+    expect(screen.getAllByText("،")).toHaveLength(3);
+    expect(screen.getByTestId("commit-metadata")).not.toHaveTextContent("·");
+  });
 });

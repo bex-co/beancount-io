@@ -60,13 +60,16 @@ export function ledgerSizeLine(
 /**
  * A tier's quotas in one translated line ("500K AI tokens / month · 5 ledgers
  * · …"), shared by the plan banner and the post-Checkout confirmation so both
- * describe a plan in the app language.
+ * describe a plan in the app language. `separator` is the language's
+ * (`usePartSeparator`): Persian's lines open with their counts, and a middle
+ * dot beside "۵" read as its zero `۰` (w23-routine/391).
  */
 export function describeTierQuota(
   tierQuota: TierQuota,
   t: Translate,
   formatCount: FormatCount,
   formatSize: FormatSize,
+  separator: string,
 ): string {
   return [
     aiTokensLine(tierQuota.aiCfoTokensMax, t, formatCount),
@@ -78,5 +81,5 @@ export function describeTierQuota(
         }),
     ledgerSizeLine(tierQuota.maxRepoSizeKb, t, formatSize),
     collaboratorsLine(tierQuota.maxCollaboratorsPerLedger, t, formatCount),
-  ].join(" · ");
+  ].join(separator);
 }

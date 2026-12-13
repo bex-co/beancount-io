@@ -8,6 +8,7 @@ import {
   isJournalBalance,
   isJournalTransaction,
 } from "@/common/types/journal";
+import { usePartSeparator } from "@/common/hooks/use-part-separator";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useFormatCount } from "@/common/hooks/use-format-count";
 import { formatLedgerDate } from "@/common/lib/format/ledger-date";
@@ -602,6 +603,9 @@ function TransactionDetails({
   links: JournalTransaction["links"];
 }) {
   const formatCount = useFormatCount();
+  // After the narration: Persian's "، ", not a middle dot that read as its
+  // zero `۰` beside a narration's digits (w23-routine/391).
+  const separator = usePartSeparator();
   const parts: ReactNode[] = [];
   if (narration) parts.push(<span key="n">{narration}</span>);
   // Below the wide layout the accounts have no column of their own.
@@ -620,7 +624,7 @@ function TransactionDetails({
       {parts}
       {moved && (
         <span className="xl:hidden" title={accounts.join("\n")} translate="no">
-          {parts.length > 0 && "\u00a0· "}
+          {parts.length > 0 && separator.replace(/^ /, "\u00a0")}
           <span dir="auto">
             {moved}
             {flow && flow.more > 0 && `\u00a0+${formatCount(flow.more)}`}

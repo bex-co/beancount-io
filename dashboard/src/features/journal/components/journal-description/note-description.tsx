@@ -2,6 +2,7 @@ import { Fragment } from "react";
 import type { JournalNote } from "@/common/types/journal";
 import { AccountPath } from "@/common/components/account-name";
 import { AddMarkFilterLink } from "@/common/components/mark-filter-link";
+import { usePartSeparator } from "@/common/hooks/use-part-separator";
 import { DescriptionParts } from "./description-parts";
 
 interface NoteDescriptionProps {
@@ -10,6 +11,9 @@ interface NoteDescriptionProps {
 }
 
 export function NoteDescription({ directive, compact }: NoteDescriptionProps) {
+  // Before the comment: Persian's "، ", not a middle dot that read as its zero
+  // `۰` beside a comment's digits (w23-routine/391).
+  const separator = usePartSeparator();
   // A note's tags and links, as a document's row shows them (w31-routine/341),
   // each one narrowing the list to what carries it (w5/1266).
   const markList = [
@@ -42,7 +46,7 @@ export function NoteDescription({ directive, compact }: NoteDescriptionProps) {
           {!compact && (
             <>
               <AccountPath account={directive.account} className="font-mono" />
-              {" · "}
+              {separator}
             </>
           )}
           <span dir="auto">{directive.comment}</span>

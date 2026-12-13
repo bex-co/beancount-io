@@ -79,6 +79,7 @@ import { useApolloCacheClear } from "@/common/hooks/use-apollo-cache";
 import { decodeLedgerId } from "@/common/lib/utils/encode";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useFormatRelativeTime } from "@/common/hooks/use-date-locale";
+import { usePartSeparator } from "@/common/hooks/use-part-separator";
 import { useErrorMessage } from "@/common/lib/errors/error-message";
 import { restoreFocusOnDialogClose } from "@/common/lib/focus/restore-focus-on-dialog-close";
 import { EXACT_PAGE_LINK } from "@/common/lib/navigation/active-options";
@@ -159,7 +160,10 @@ function LedgerItem({
   });
   const meta =
     ledger.description || formatRelativeTime(new Date(ledger.updatedAt));
-  const metaLine = ledgerOwner ? `${ledgerOwner} · ${meta}` : meta;
+  // Persian's "، ", not a middle dot that read as its zero `۰` beside the
+  // time's digits (w23-routine/391).
+  const separator = usePartSeparator();
+  const metaLine = ledgerOwner ? `${ledgerOwner}${separator}${meta}` : meta;
   return (
     <SidebarMenuItem data-testid="ledger-item">
       <SidebarMenuButton
@@ -184,7 +188,7 @@ function LedgerItem({
                 {ledgerOwner && (
                   <span className="shrink-0">
                     <bdi>{ledgerOwner}</bdi>
-                    {" · "}
+                    {separator}
                   </span>
                 )}
                 <span dir="auto" className="min-w-0 truncate">

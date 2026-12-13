@@ -1,6 +1,7 @@
 import { Fragment } from "react";
 import type { JournalCustom } from "@/common/types/journal";
 import { LedgerAmount } from "@/common/components/ledger-amount";
+import { usePartSeparator } from "@/common/hooks/use-part-separator";
 import { readCustomValue } from "@/features/journal/lib/custom-value";
 import { DescriptionParts } from "./description-parts";
 
@@ -10,6 +11,9 @@ interface CustomDescriptionProps {
 }
 
 function BudgetDescription({ directive, compact }: CustomDescriptionProps) {
+  // Before the amount: Persian's "، ", not a middle dot that read as its zero
+  // `۰` beside the amount's digits (w23-routine/391).
+  const separator = usePartSeparator();
   const [account, interval, amount] = directive.values as [
     string,
     string,
@@ -23,7 +27,7 @@ function BudgetDescription({ directive, compact }: CustomDescriptionProps) {
         (interval || amount) && (
           <span className={compact ? undefined : "inline-flex gap-2"}>
             {interval && <span>{interval}</span>}
-            {compact && interval && amount && " · "}
+            {compact && interval && amount && separator}
             {amount && <LedgerAmount {...amount} className="font-mono" />}
           </span>
         )

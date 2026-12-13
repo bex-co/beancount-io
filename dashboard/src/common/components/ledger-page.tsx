@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { usePartSeparator } from "@/common/hooks/use-part-separator";
 import { cn } from "@/common/lib/utils/utils";
 
 /**
@@ -58,6 +59,9 @@ export function LedgerPageHeading({
   actions?: ReactNode;
   className?: string;
 }) {
+  // Before the meta's count: Persian's "، ", not a middle dot that read as its
+  // zero `۰` beside "۶۳" (w23-routine/391).
+  const separator = usePartSeparator();
   const heading = (
     <h1 className="min-w-0 text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
       {title}
@@ -84,7 +88,12 @@ export function LedgerPageHeading({
             <span dir="auto" translate="no">
               {context}
             </span>
-            {meta && <span> · {meta}</span>}
+            {meta && (
+              <span>
+                {separator}
+                {meta}
+              </span>
+            )}
           </p>
         ) : description ? (
           <p className="mt-0.5 max-w-2xl text-sm leading-relaxed text-muted-foreground">

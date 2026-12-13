@@ -20,6 +20,7 @@ import {
 } from "@/common/components/ui/table";
 import { isJournalTransaction } from "@/common/types/journal";
 import type { JournalDirectiveType } from "@/common/types/journal";
+import { usePartSeparator } from "@/common/hooks/use-part-separator";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { restoreFocusOnDialogClose } from "@/common/lib/focus/restore-focus-on-dialog-close";
 import { Link, useBlocker, useRouter } from "@tanstack/react-router";
@@ -125,27 +126,35 @@ function GeneratedEntryPanel({
   );
 }
 
-/** Who or what the entry was, or its kind: the dialog's heading. */
+/**
+ * Who or what the entry was, or its kind: the dialog's heading. Its parts join
+ * with `separator` (`usePartSeparator`): Persian's "، ", not a middle dot that
+ * read as its zero `۰` beside a payee's digits (w23-routine/391).
+ */
 function entryHeadline(
   entry: JournalDirectiveType | null,
   t: (key: string) => string,
+  separator: string,
 ): string {
   if (!entry) return "";
   const parts: string[] = [];
   if ("payee" in entry && entry.payee) parts.push(entry.payee);
   if ("narration" in entry && entry.narration) parts.push(entry.narration);
   return parts.length
-    ? parts.join(" · ")
+    ? parts.join(separator)
     : directiveTypeLabel(entry.directive_type, t);
 }
 
 /** The date, payee and narration a reader would recognise the entry by. */
-function describeEntry(entry: JournalDirectiveType | null): string {
+function describeEntry(
+  entry: JournalDirectiveType | null,
+  separator: string,
+): string {
   if (!entry) return "";
   const parts = [entry.date];
   if ("payee" in entry && entry.payee) parts.push(entry.payee);
   if ("narration" in entry && entry.narration) parts.push(entry.narration);
-  return parts.filter(Boolean).join(" · ");
+  return parts.filter(Boolean).join(separator);
 }
 
 function EntryPageActions({
@@ -234,7 +243,8 @@ export function EntryContextDialog({
   const generatedEntry = mayBeGenerated(entry) ? entry : null;
   const entryHash = entry?.entry_hash ?? "";
   const skipFocusRestoreRef = useRef(false);
-  const entryLabel = describeEntry(entry);
+  const separator = usePartSeparator();
+  const entryLabel = describeEntry(entry, separator);
   // Unsaved source edits, and the exit waiting on "Discard" while they exist.
   // Clear the draft flag before an approved exit reaches the history guard.
   const dirtyRef = useRef(false);
@@ -320,7 +330,8 @@ export function EntryContextDialog({
             <>
               <DialogHeader className="text-start">
                 <DialogTitle className="text-lg leading-snug [overflow-wrap:anywhere]">
-                  {entryHeadline(entry, t) || t("journal.entryContext")}
+                  {entryHeadline(entry, t, separator) ||
+                    t("journal.entryContext")}
                 </DialogTitle>
                 {entry?.date && (
                   <p className="text-sm text-muted-foreground tabular-nums">

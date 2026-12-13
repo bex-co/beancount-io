@@ -14,6 +14,7 @@ import { useIsDarkTheme } from "@/common/hooks/use-theme";
 import { formatLedgerDate } from "@/common/lib/format/ledger-date";
 import { formatDateAxis } from "@/common/lib/chart/chart";
 import { fractionDigitsOf } from "@/common/lib/format/format-number";
+import { partSeparator } from "@/common/lib/format/part-separator";
 import {
   type DataSeries,
   isPeriodIncomplete,
@@ -162,12 +163,13 @@ export function IncomeExpensesChart({
       axisPointer: {
         type: "shadow" as const,
         // The tooltip's heading: the month in the reader's language, and
-        // whether it is still running.
+        // whether it is still running, after Persian's "، ": a middle dot
+        // beside the year's digits read as its zero `۰` (w23-routine/391).
         label: {
           formatter: ({ value }: { value: unknown }) => {
             const date = String(value);
             return inProgress[dates.indexOf(date)]
-              ? `${monthLabel(date)} · ${inProgressLabel}`
+              ? `${monthLabel(date)}${partSeparator(language)}${inProgressLabel}`
               : monthLabel(date);
           },
         },

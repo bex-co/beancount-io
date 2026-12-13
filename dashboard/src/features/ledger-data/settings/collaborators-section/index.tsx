@@ -28,6 +28,7 @@ import {
 } from "@/graphql/definitions";
 import { toast } from "sonner";
 import { useTranslations } from "@/common/hooks/use-translations";
+import { partSeparator } from "@/common/lib/format/part-separator";
 import {
   getErrorMessageKey,
   isOwnerLimitError,
@@ -187,7 +188,8 @@ export function CollaboratorsSection({ ledgerId }: { ledgerId: string }) {
         messages.push(
           t("collaboration.collaboratorUpdatedSuccess", { count: updated }),
         );
-      const message = messages.join(" · ");
+      // Two counts on one line: Persian's "، " between them (w23-routine/391).
+      const message = messages.join(partSeparator(i18n.language));
       if (failed.length) {
         toast.success(message, {
           description: new Intl.ListFormat(i18n.language).format(completed),

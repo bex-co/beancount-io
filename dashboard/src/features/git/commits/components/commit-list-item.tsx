@@ -3,6 +3,7 @@ import { GitCommit } from "lucide-react";
 import { cn } from "@/common/lib/utils/utils";
 import { useFormatRelativeTime } from "@/common/hooks/use-date-locale";
 import { useTranslations } from "@/common/hooks/use-translations";
+import { partSeparator } from "@/common/lib/format/part-separator";
 import type { MouseEvent } from "react";
 
 interface CommitListItemProps {
@@ -29,6 +30,9 @@ export function CommitListItem({
 }: CommitListItemProps) {
   const { i18n } = useTranslations();
   const formatRelativeTime = useFormatRelativeTime();
+  // Spaced by the row's gap: Persian's "،", not a middle dot that read as its
+  // zero `۰` beside the time's digits (w23-routine/391).
+  const mark = partSeparator(i18n.language).trim();
   const [ledgerOwner, ledgerName] = ledgerId.split("/");
 
   const handleClick = (event: MouseEvent<HTMLAnchorElement>) => {
@@ -83,11 +87,11 @@ export function CommitListItem({
           <span dir="auto" className="min-w-0 truncate">
             {commit.author.name}
           </span>
-          <span aria-hidden="true">·</span>
+          <span aria-hidden="true">{mark}</span>
           <span className="shrink-0 font-mono">
             {commit.shortSha || commit.sha.substring(0, 7)}
           </span>
-          <span aria-hidden="true">·</span>
+          <span aria-hidden="true">{mark}</span>
           <time
             dateTime={commit.author.date}
             className="min-w-0 truncate"

@@ -22,6 +22,7 @@ import type { Translate } from "./plan-change-format";
 import { useBillingDateFormat, useMoneyFormat } from "./use-money-format";
 import { useFormatCount } from "@/common/hooks/use-format-count";
 import { useFormatLedgerSize } from "@/common/hooks/use-format-ledger-size";
+import { usePartSeparator } from "@/common/hooks/use-part-separator";
 
 const REASONS: { value: CancellationReason; labelKey: string }[] = [
   {
@@ -86,6 +87,7 @@ export function CancelSheet({
   const formatMoney = useMoneyFormat();
   const formatCount = useFormatCount();
   const formatSize = useFormatLedgerSize();
+  const separator = usePartSeparator();
   const reasonName = useId();
   const [reason, setReason] = useState<CancellationReason | null>(null);
 
@@ -129,7 +131,13 @@ export function CancelSheet({
               plan: planName,
               date: endsAt ? formatDate(endsAt) : "",
               limits: freeQuota
-                ? describeTierQuota(freeQuota, t, formatCount, formatSize)
+                ? describeTierQuota(
+                    freeQuota,
+                    t,
+                    formatCount,
+                    formatSize,
+                    separator,
+                  )
                 : "",
             })}
           </DialogDescription>

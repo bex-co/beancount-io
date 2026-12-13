@@ -2,6 +2,7 @@ import { CircleAlert, CircleCheck, TriangleAlert } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { LedgerAmount } from "@/common/components/ledger-amount";
 import type { JournalBalance } from "@/common/types/journal";
+import { usePartSeparator } from "@/common/hooks/use-part-separator";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { cn } from "@/common/lib/utils/utils";
 import { getBalanceFailure } from "./journal-balance-details";
@@ -27,6 +28,9 @@ export function BalanceCheck({
   className?: string;
 }) {
   const { t } = useTranslations();
+  // Between the label and the amounts: Persian's "، ", not a middle dot that
+  // read as its zero `۰` beside their digits (w23-routine/391).
+  const separator = usePartSeparator();
   if (status === "unknown") return null;
   const failure = getBalanceFailure(directive);
   const unchecked = status === "unchecked";
@@ -68,7 +72,7 @@ export function BalanceCheck({
             <>
               {failure.accumulated && (
                 <>
-                  {" · "}
+                  {separator}
                   {t("journal.accumulated")}{" "}
                   <LedgerAmount
                     {...failure.accumulated}
@@ -76,7 +80,7 @@ export function BalanceCheck({
                   />
                 </>
               )}
-              {" · "}
+              {separator}
               {before}
               <LedgerAmount
                 {...failure.difference}

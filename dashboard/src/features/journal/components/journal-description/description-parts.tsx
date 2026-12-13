@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { usePartSeparator } from "@/common/hooks/use-part-separator";
 
 export function DescriptionParts({
   primary,
@@ -9,11 +10,20 @@ export function DescriptionParts({
   detail?: ReactNode;
   compact?: boolean;
 }) {
+  // A compact row's detail can open with an amount (a custom directive's
+  // values): Persian's "، ", not a middle dot that read as its zero `۰`
+  // beside the digits (w23-routine/391).
+  const separator = usePartSeparator();
   if (compact) {
     return (
       <>
         {primary}
-        {detail && <> · {detail}</>}
+        {detail && (
+          <>
+            {separator}
+            {detail}
+          </>
+        )}
       </>
     );
   }

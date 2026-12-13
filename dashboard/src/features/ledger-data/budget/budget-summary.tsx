@@ -3,6 +3,7 @@ import { Badge } from "@/common/components/ui/badge";
 import { Skeleton } from "@/common/components/ui/skeleton";
 import { AccountName, AccountPath } from "@/common/components/account-name";
 import { useTranslations } from "@/common/hooks/use-translations";
+import { partSeparator } from "@/common/lib/format/part-separator";
 import { isPositiveDecimalNumber } from "@/common/lib/beancount/decimal-number";
 import { smoothScrollBehavior } from "@/common/lib/motion";
 import { cn } from "@/common/lib/utils/utils";
@@ -349,7 +350,9 @@ function BudgetSummaryRow({
         )}
         <span className="block min-h-4 text-xs leading-4 text-muted-foreground">
           {cadence}
-          {period && ` · ${period}`}
+          {/* Persian's "، ": a middle dot before a year's period, "۲۰۲۶", read
+              as its zero `۰` (w23-routine/391). */}
+          {period && `${partSeparator(i18n.language)}${period}`}
         </span>
         {/* Narrow, the actual and its target share a line under the name. */}
         <span className="mt-0.5 block text-base text-muted-foreground tabular-nums @2xl:hidden">

@@ -9,6 +9,7 @@ import {
   isJournalNote,
   isJournalTransaction,
 } from "@/common/types/journal";
+import { usePartSeparator } from "@/common/hooks/use-part-separator";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useFormatCount } from "@/common/hooks/use-format-count";
 import { directiveTypeLabel } from "@/common/lib/beancount/directive-type-label";
@@ -97,6 +98,10 @@ function LineRows({
   const { t } = useTranslations();
   const hydrated = useHydrated();
   const formatCount = useFormatCount();
+  // Between the narration, the accounts and the tags: Persian's "، ", not a
+  // middle dot that read as its zero `۰` beside a narration's digits
+  // (w23-routine/391).
+  const separator = usePartSeparator();
   const directive = item.directive;
   const transaction = isJournalTransaction(directive) ? directive : null;
   const balance = isJournalBalance(directive) ? directive : null;
@@ -418,7 +423,7 @@ function LineRows({
               dir="auto"
               title={[narration, flowTitle, marks.join(" ")]
                 .filter(Boolean)
-                .join(" · ")}
+                .join(separator)}
               className={cn(
                 "mt-0.5 text-sm leading-5 text-muted-foreground sm:flex sm:min-w-0 sm:items-baseline sm:text-[0.8125rem] sm:whitespace-nowrap @4xl/journal:hidden",
                 // A phone gives the accounts a line of their own, below.
@@ -438,7 +443,7 @@ function LineRows({
                     translate="no"
                     className="min-w-0 truncate max-sm:hidden"
                   >
-                    {narration && "\u00a0·\u00a0"}
+                    {narration && separator.replace(/ /g, "\u00a0")}
                     {shortFirst}
                     {shortSecond &&
                       flowSeparator(flow.directed, "mx-1 inline align-[-1px]")}
@@ -458,7 +463,7 @@ function LineRows({
                   {/* Set apart from the accounts before them on one line. */}
                   {(narration || flow) && (
                     <span aria-hidden="true" className="hidden sm:inline">
-                      {"\u00a0·"}
+                      {separator.trimEnd().replace(/^ /, "\u00a0")}
                     </span>
                   )}
                   {/* Each tag whole: a phone wraps between them. */}

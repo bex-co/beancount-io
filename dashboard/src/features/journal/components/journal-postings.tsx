@@ -7,6 +7,7 @@ import type {
 import { Link } from "@tanstack/react-router";
 import { AccountPath } from "@/common/components/account-name";
 import { LedgerAmount } from "@/common/components/ledger-amount";
+import { usePartSeparator } from "@/common/hooks/use-part-separator";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { formatLedgerDate } from "@/common/lib/format/ledger-date";
 import {
@@ -50,6 +51,9 @@ function PostingUnits({ units }: { units: JournalAmount }) {
 
 function PostingCost({ cost }: { cost: JournalCost }) {
   const { t, i18n } = useTranslations();
+  // Persian's "، ": a middle dot beside the date's digits read as its zero
+  // `۰` (w23-routine/391).
+  const separator = usePartSeparator();
   const date = formatLedgerDate(cost.date, i18n.language, {
     dateStyle: "medium",
   });
@@ -66,7 +70,7 @@ function PostingCost({ cost }: { cost: JournalCost }) {
         <>
           {" ("}
           {date && <time dateTime={cost.date}>{date}</time>}
-          {date && cost.label && " · "}
+          {date && cost.label && separator}
           {cost.label && <bdi>{cost.label}</bdi>}
           {")"}
         </>
@@ -115,6 +119,8 @@ export function JournalPostings({
   card = false,
   inset = "days",
 }: JournalPostingsProps) {
+  // The cost line's parts join as its lot's do (`PostingCost`).
+  const separator = usePartSeparator();
   if (!showPostings || !directive.postings || directive.postings.length === 0)
     return null;
 
@@ -175,7 +181,7 @@ export function JournalPostings({
               {(posting.cost || posting.price) && (
                 <span className="block text-muted-foreground">
                   {posting.cost && <PostingCost cost={posting.cost} />}
-                  {posting.cost && posting.price && " · "}
+                  {posting.cost && posting.price && separator}
                   {posting.price && <PostingPrice price={posting.price} />}
                 </span>
               )}

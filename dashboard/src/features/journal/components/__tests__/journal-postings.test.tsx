@@ -243,6 +243,38 @@ describe("JournalPostings cost and price details", () => {
     },
   );
 
+  // w23-routine/391: Persian's zero `۰` is a dot at mid height, so the middle
+  // dot after the lot's date read as one more zero.
+  it.each([true, false])(
+    "joins a Persian lot's date and label, and its cost and price, with the Persian comma (compact=%s)",
+    async (compact) => {
+      await setup(
+        [
+          {
+            account: "Assets:Label",
+            units: { number: "-2", currency: "QALBL" },
+            cost: {
+              number: "10.00",
+              currency: "USD",
+              date: "2026-02-01",
+              label: "lot-b",
+            },
+            price: { number: "15.00", currency: "USD" },
+          },
+        ],
+        "fa",
+        { compact },
+      );
+
+      const [booked] = screen.getAllByRole("listitem");
+      expect(booked!.textContent).toMatch(/[۰-۹]، lot-b\)/);
+      // The compact row's cost and price share a line; the wide row gives
+      // each one its own.
+      expect(/lot-b\)، /.test(booked!.textContent!)).toBe(compact);
+      expect(booked).not.toHaveTextContent("·");
+    },
+  );
+
   it("isolates each signed quantity, cost and price in a Persian posting without changing text or account navigation", async () => {
     const account = "Expenses:Food:رستوران";
     const { user, router } = await setup(

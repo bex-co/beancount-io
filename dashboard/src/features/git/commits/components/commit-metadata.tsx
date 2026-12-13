@@ -4,6 +4,7 @@ import { Check, Copy } from "lucide-react";
 import { Button } from "@/common/components/ui/button";
 import { TimestampTooltip } from "@/common/components/timestamp-tooltip";
 import { useHydratedTime } from "@/common/hooks/use-date-locale";
+import { usePartSeparator } from "@/common/hooks/use-part-separator";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { toast } from "sonner";
 
@@ -23,6 +24,9 @@ export function CommitMetadata({
   fileCount,
 }: CommitMetadataProps) {
   const { t } = useTranslations();
+  // Spaced by the row's gap: Persian's "،", not a middle dot that read as its
+  // zero `۰` beside the time's and the file count's digits (w23-routine/391).
+  const mark = usePartSeparator().trim();
   const hydrated = useHydrated();
   const hydratedTime = useHydratedTime();
   const [copied, setCopied] = useState(false);
@@ -79,11 +83,11 @@ export function CommitMetadata({
         >
           {author.name}
         </span>
-        <span aria-hidden="true">·</span>
+        <span aria-hidden="true">{mark}</span>
         <TimestampTooltip dateTime={author.date} exactTime={exactTime}>
           {relativeTime}
         </TimestampTooltip>
-        <span aria-hidden="true">·</span>
+        <span aria-hidden="true">{mark}</span>
         <div className="inline-flex h-7 items-center rounded-md bg-muted pl-2 text-foreground">
           <code>{shortSha}</code>
           <Button
@@ -105,7 +109,7 @@ export function CommitMetadata({
             {copied ? t("common.copied") : ""}
           </span>
         </div>
-        <span aria-hidden="true">·</span>
+        <span aria-hidden="true">{mark}</span>
         <span>{t("commits.fileCount", { count: fileCount })}</span>
         <span className="text-green-700 dark:text-green-400">
           {t("commits.additions", { count: stats.additions })}
