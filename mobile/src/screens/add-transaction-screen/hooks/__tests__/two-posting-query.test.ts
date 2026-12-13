@@ -35,6 +35,16 @@ describe("twoPostingSuggestionsQuery", () => {
     );
   });
 
+  // U+D55C is nine pattern characters (composed, or its three jamo), so after
+  // 248 a's it no longer fit and was cut; the a's then fit anchored, and the
+  // payee was matched whole against a name it never had.
+  it("falls back rather than anchor a payee the pattern had to cut", () => {
+    const long = `${"a".repeat(248)}\u{D55C}`;
+    expect(twoPostingSuggestionsQuery(long).filter?.startsWith("payee:")).toBe(
+      false,
+    );
+  });
+
   it("is what the hook queries with", () => {
     const hook = fs.readFileSync(
       path.join(__dirname, "..", "use-two-posting-suggestions.ts"),
