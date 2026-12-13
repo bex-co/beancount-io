@@ -1,6 +1,6 @@
 # w7 · m9 — Launch: end-to-end store tests, the end of the mobile waivers, and the store release
 
-**Worker:** worker1 **Goal:** both stores approve and publish an app version that sells the plans, with one set of limits on every client **Status:** blocked (t001 to t004 and t012 done; t011 unblocked 2026-12-12 and running, and t005 to t010 wait on it)
+**Worker:** worker1 **Goal:** both stores approve and publish an app version that sells the plans, with one set of limits on every client **Status:** blocked (t001 to t004 and t012 done; t011 unblocked 2026-12-12 and running; t013 and t014 filed from its failures, t015 blocked on the owner's devices; t005 to t010 wait on them)
 
 ## Tasks (in order)
 
@@ -9,10 +9,13 @@
 | t001 | End-to-end runs that need no store device — **DONE** | 2h | w7/m8/t013, w7/m5/t008, w7/m6/t010, w7/m2/t008 |
 | t011 | Store purchase runs on the owner's devices | 1h30m | t001 |
 | t012 | End-to-end runs that need store and Stripe credentials — **DONE** | 2h | t001 |
+| t013 | Say that an App Store downgrade starts at the next renewal | 45m | t011 |
+| t014 | Name the cycle in a scheduled store plan change, in the app and on the Web | 1h | t011 |
+| t015 | Device re-runs after t013 and t014, and the store cases t011 could not run | 1h | t013, t014 |
 | t002 | End the mobile plan exemptions — **DONE** | 1h | t001, w7/m2/t001 |
 | t003 | Website and Help Center pages honor the app marker — **DONE** | 30m | w7/m6/t006 |
 | t004 | Store listings and review notes — **DONE** | 1h | t001 |
-| t005 | Release both apps with the in-app purchases | 2h | t002, t003, t004, t011, t012 |
+| t005 | Release both apps with the in-app purchases | 2h | t002, t003, t004, t011, t012, t013, t014, t015 |
 | t006 | Mark ADR 001 done | 20m | t005 |
 | t007 | Adoption surface | 30m | t006 |
 | t008 | Simplify | 30m | t007 |
@@ -31,6 +34,7 @@
 
 ### Blocked tasks
 
+- **t015 blocked 2026-12-12** — it re-runs t011's two failures on the owner's devices once t013 and t014 land, and runs two cases t011 could not. A tier downgrade on iOS goes through Apple's subscription sheet, whose sandbox password prompt iPhone Mirroring cannot type into. The Play purchase interrupted by app termination must run on production, because only production receives Google's notifications, and that needs an account made for the run there, whose sign-up sends a code by email. **Unblock:** t013 and t014 have landed, and the owner makes the iPhone, with a Sandbox Apple Account, and the Android phone, with the license-tester account, available for one session, types the sandbox password at Apple's subscription sheet, and provides an account made for the run on production or an inbox the worker can read for its sign-up code. Who can clear it: the owner, after t013 and t014, which any worker can do.
 - **t011 unblocked 2026-12-12** — the owner made the iPhone 15, signed in to a Sandbox Apple Account, and the Android phone, unlocked with the license-tester account, available for this session, so its runs proceed. *Its unblock condition was:* the owner makes their iPhone, with a Sandbox Apple Account, and their Android phone, unlocked, with the license-tester account, available for one session. Who could clear it: the owner.
 - **t012 done 2026-12-12** — every case ran but the Google Play cancellation on deletion, which moved to t011; see [its outcome](./done/t012.md#outcome). *Unblocked 2026-12-11:* the owner put the Google Play service-account key and the App Store Server API key in the repository's gitignored root environment for the local stack, and chose Stripe test mode through the Stripe CLI over pasted keys. A deletion may cancel only a license tester's test purchase, never a real one, and is recorded as not run if none is active. Where Google's push cannot reach a local endpoint, the notification handler may be exercised another honest way, saying what was and was not covered. *Its block, for the record:* a local stack had no Google Play service account, no App Store Server API key, no way to receive Google's signed notification pushes, and no Stripe test keys, so the Google Play cases, the notification and reconciliation cases, the cross-source duplicate, deletion with Stripe, and the Stripe journeys of D15 could not run.
 
