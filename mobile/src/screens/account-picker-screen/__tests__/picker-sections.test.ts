@@ -644,3 +644,38 @@ describe("browse order (w21/1016)", () => {
     );
   });
 });
+
+// w23-routine/392: "GROCERIES" found nothing beside Expenses:Food:Groceries,
+// and the empty state's Create opened Open Account on Expenses:GROCERIES.
+describe("the picker's Create row for a query in another case", () => {
+  const writer = { canWrite: true, loading: false };
+  const chart = [
+    "Assets:Bank:ΠΕΙΡΑΙΩΣ:Checking",
+    "Expenses:Food:Groceries",
+    "Expenses:Rent",
+    "Liabilities:CreditCard:Visa",
+  ];
+
+  it("lists the account and offers no Create, in the empty state or below", () => {
+    for (const query of ["GROCERIES", "VISA", "Rent", "ΠΕΙΡΑΙΩΣ", "πειραιως"]) {
+      const sections = sectionsFor(chart, query, ALL_ROOTS);
+      expect(sections.length).toBe(1);
+      expect(showCreateAccountRow(query, sections.length, writer)).toBe(false);
+      expect(showCreateBelowResults(query, sections[0]!.data, writer)).toBe(
+        false,
+      );
+    }
+    expect(sectionsFor(chart, "GROCERIES", ALL_ROOTS)[0]!.data).toEqual([
+      "Expenses:Food:Groceries",
+    ]);
+  });
+
+  it("still offers Create for a name the ledger lacks in any case", () => {
+    const sections = sectionsFor(chart, "PETS", ALL_ROOTS);
+    expect(
+      sections.length === 0
+        ? showCreateAccountRow("PETS", 0, writer)
+        : showCreateBelowResults("PETS", sections[0]!.data, writer),
+    ).toBe(true);
+  });
+});

@@ -29,15 +29,20 @@ describe("fuzzyMatch", () => {
     });
   });
 
-  describe("smartcase", () => {
-    test("a lowercase pattern matches either case", () => {
+  // w23-routine/392: fava's smartcase let an uppercase letter match only
+  // itself, so "VISA" found nothing beside Liabilities:CreditCard:Visa.
+  describe("case", () => {
+    test("a pattern matches either case, however it is typed", () => {
       expect(fuzzyMatch("food", "Expenses:Food") > 0).toBe(true);
-      expect(fuzzyMatch("FOOD", "Expenses:Food")).toBe(0);
+      expect(fuzzyMatch("FOOD", "Expenses:Food") > 0).toBe(true);
+      expect(fuzzyMatch("F", "Expenses:food") > 0).toBe(true);
+      expect(fuzzyMatch("eXFo", "Expenses:Food") > 0).toBe(true);
     });
 
-    test("an uppercase pattern character demands an exact match", () => {
-      expect(fuzzyMatch("F", "Expenses:Food") > 0).toBe(true);
-      expect(fuzzyMatch("F", "Expenses:food")).toBe(0);
+    test("case changes no score", () => {
+      const visa = "Liabilities:CreditCard:Visa";
+      expect(fuzzyMatch("VISA", visa)).toBe(fuzzyMatch("visa", visa));
+      expect(fuzzyMatch("CCV", visa)).toBe(fuzzyMatch("ccv", visa));
     });
   });
 
@@ -181,10 +186,10 @@ describe("filterAccounts", () => {
       expect(filterAccounts("food", chart, { usage, now: NOW })[0]).toBe(
         "Expenses:Food",
       );
-      // Smartcase still holds: an uppercase query names only that case.
+      // In any case: the whole segment still beats a prefix (w23-routine/392).
       expect(
-        filterAccounts("RENT", ["Expenses:Rent", "Expenses:RENT-Car"])[0],
-      ).toBe("Expenses:RENT-Car");
+        filterAccounts("RENT", ["Expenses:RENT-Car", "Expenses:Rent"]),
+      ).toEqual(["Expenses:Rent", "Expenses:RENT-Car"]);
     });
 
     test("never lets usage outrank a better match", () => {
@@ -347,5 +352,84 @@ describe("foldAccents is Latin only", () => {
     expect(foldAccents("Café")).toBe("Cafe");
     expect(fuzzyMatch("мои", "Expenses:Мой")).toBe(0);
     expect(fuzzyMatch("cafe", "Expenses:Café") > 0).toBe(true);
+  });
+});
+
+// w23-routine/392: bank imports write payees in capitals and brands are cased
+// differently from ledger to ledger, and an uppercase letter matched only
+// itself, so the picker found nothing and offered to create a look-alike.
+describe("account search ignores case", () => {
+  const chart = [
+    "Assets:Bank:Checking",
+    "Assets:Paypal",
+    "Expenses:Ebay",
+    "Expenses:Food:Groceries",
+    "Expenses:Rent",
+    "Liabilities:CreditCard:Visa",
+  ];
+
+  it("finds an account typed in capitals or another casing", () => {
+    expect(filterAccounts("VISA", chart)[0]).toBe(
+      "Liabilities:CreditCard:Visa",
+    );
+    expect(filterAccounts("GROCERIES", chart)).toEqual([
+      "Expenses:Food:Groceries",
+    ]);
+    expect(filterAccounts("PayPal", chart)).toEqual(["Assets:Paypal"]);
+    expect(filterAccounts("eBay", chart)).toEqual(["Expenses:Ebay"]);
+    expect(filterAccounts("CREDIT CARD", chart)).toEqual([
+      "Liabilities:CreditCard:Visa",
+    ]);
+  });
+
+  it("ranks the same way in any case", () => {
+    for (const query of ["visa", "rent", "bank", "e"]) {
+      expect(filterAccounts(query.toUpperCase(), chart)).toEqual(
+        filterAccounts(query, chart),
+      );
+    }
+  });
+
+  it("puts the account spelled as typed first among those the query names", () => {
+    const both = ["Expenses:Rent", "Expenses:RENT"];
+    expect(filterAccounts("RENT", both)).toEqual([
+      "Expenses:RENT",
+      "Expenses:Rent",
+    ]);
+    expect(filterAccounts("Rent", [...both].reverse())).toEqual([
+      "Expenses:Rent",
+      "Expenses:RENT",
+    ]);
+    // The whole name before a last segment, in either case.
+    expect(filterAccounts("EXPENSES", ["Income:Expenses", "Expenses"])[0]).toBe(
+      "Expenses",
+    );
+  });
+
+  it("keeps the accent as the tie-break it was (w21/929)", () => {
+    const both = ["Expenses:Cafe", "Expenses:Café"];
+    expect(filterAccounts("CAFÉ", both)[0]).toBe("Expenses:Café");
+    expect(filterAccounts("CAFE", both)[0]).toBe("Expenses:Cafe");
+  });
+
+  it("finds a Turkish İ in capitals", () => {
+    expect(
+      filterAccounts("İŞBANK", ["Assets:İşBank", "Assets:Ziraat"]),
+    ).toEqual(["Assets:İşBank"]);
+    expect(filterAccounts("BANK", ["Assets:İşBank"])).toEqual([
+      "Assets:İşBank",
+    ]);
+  });
+
+  // toLowerCase makes a word-final Σ a ς, looking through the colon, and
+  // Hermes and V8 apply that differently; ς and σ fold together.
+  it("finds a Greek name ending in Σ however its sigma lower-cases", () => {
+    const greek = ["Assets:Bank:ΠΕΙΡΑΙΩΣ:Checking", "Expenses:Φορος"];
+    for (const query of ["ΠΕΙΡΑΙΩΣ", "πειραιως", "πειραιωσ", "ΠΕΙΡΑΙΩΣ:"]) {
+      expect(filterAccounts(query, greek)).toEqual([
+        "Assets:Bank:ΠΕΙΡΑΙΩΣ:Checking",
+      ]);
+    }
+    expect(filterAccounts("ΦΟΡΟΣ", greek)).toEqual(["Expenses:Φορος"]);
   });
 });

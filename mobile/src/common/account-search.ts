@@ -2,9 +2,14 @@
  * Fuzzy matching for beancount account names, mirroring fava's editor
  * autocomplete (`frontend/src/lib/fuzzy.ts`) so muscle memory carries over from
  * the web: pattern characters must appear in order but may have gaps, an exact
- * substring beats a scattered match, consecutive runs score higher than
- * isolated hits, and a lowercase pattern character matches either case while an
- * uppercase one demands an exact match.
+ * substring beats a scattered match, and consecutive runs score higher than
+ * isolated hits.
+ *
+ * Case never decides a match, as in the dashboard's account search
+ * (`foldAccountSearch`). Fava's smartcase, where an uppercase letter matched
+ * only itself, found nothing for "VISA" beside `Liabilities:CreditCard:Visa`
+ * and then offered to create `Expenses:VISA` (w23-routine/392). Case only
+ * breaks a tie between accounts the query names (`exactness`).
  *
  * On top of fava's rules we score colon segments, because that is how people
  * read account names: a match that starts a segment (`fo` → `Expenses:Food`)
@@ -15,6 +20,7 @@
 
 import { foldAccents } from "./accent-fold";
 import { foldArabicLetters } from "./arabic-script-fold";
+import { foldCase } from "./case-fold";
 import { SEGMENT_SEPARATOR } from "./account-util";
 import { frecencyScore, type RankingContext } from "./account-frecency";
 
@@ -34,20 +40,20 @@ const SEGMENT_MATCH_BONUS = 2;
 const EXACT_MATCH_LENGTH_FACTOR = 3;
 
 /**
- * `text` lowercased one UTF-16 unit at a time, so it stays index-aligned with
+ * `text` case-folded one UTF-16 unit at a time, so it stays index-aligned with
  * `text`. `"İ".toLowerCase()` is two units (`i` + U+0307), and lowercasing the
  * whole string shifted every later character by one, so "bank" stopped
  * finding `Assets:İşBank` (w21/060); its first unit, `i`, is what a typed
  * pattern holds.
  */
 function lowerAligned(text: string): string {
-  const whole = text.toLowerCase();
+  const whole = foldCase(text);
   if (whole.length === text.length) {
     return whole;
   }
   let lower = "";
   for (let index = 0; index < text.length; index += 1) {
-    lower += text[index].toLowerCase()[0];
+    lower += foldCase(text[index])[0];
   }
   return lower;
 }
@@ -65,37 +71,6 @@ function isSegmentStart(text: string, index: number): boolean {
 }
 
 /**
- * Index of `pattern` as a contiguous run, or -1. `lowerText` is passed in
- * rather than lowercased here: this runs per candidate on every keystroke, and
- * fava's smartcase rule (a lowercase pattern character matches either case, an
- * uppercase one only itself) needs both cases of the text anyway.
- */
-function substringIndex(
-  text: string,
-  lowerText: string,
-  pattern: string,
-): number {
-  const lastStart = text.length - pattern.length;
-  for (let start = 0; start <= lastStart; start += 1) {
-    let matched = true;
-    for (let offset = 0; offset < pattern.length; offset += 1) {
-      const patternChar = pattern[offset];
-      if (
-        text[start + offset] !== patternChar &&
-        lowerText[start + offset] !== patternChar
-      ) {
-        matched = false;
-        break;
-      }
-    }
-    if (matched) {
-      return start;
-    }
-  }
-  return -1;
-}
-
-/**
  * Score `text` against `pattern`. Higher is a better match; 0 means no match.
  * An empty pattern matches everything with a neutral score of 1.
  */
@@ -103,8 +78,9 @@ export function fuzzyMatch(pattern: string, text: string): number {
   // Both sides as NFC: a ledger imported from a system that writes decomposed
   // Unicode holds "Café" as "Cafe" + U+0301, which neither "café" nor "Café"
   // would find (w21/256). Plain ASCII, nearly every account, skips the work.
-  // And without accents, so "cafe" finds `Expenses:Café` (w21/929).
-  pattern = foldAccents(toNfc(pattern));
+  // And without accents, so "cafe" finds `Expenses:Café` (w21/929). And
+  // case-folded, so "VISA" finds `Liabilities:CreditCard:Visa`.
+  pattern = lowerAligned(foldAccents(toNfc(pattern)));
   text = foldAccents(toNfc(text));
   if (pattern.length === 0) {
     return 1;
@@ -113,15 +89,13 @@ export function fuzzyMatch(pattern: string, text: string): number {
     return 0;
   }
 
-  // Lowercased once per candidate instead of per character compared.
   const lowerText = lowerAligned(text);
   let patternIndex = 0;
   let runLength = 0;
   let score = 0;
 
   for (let index = 0; index < text.length; index += 1) {
-    const patternChar = pattern[patternIndex];
-    if (text[index] === patternChar || lowerText[index] === patternChar) {
+    if (lowerText[index] === pattern[patternIndex]) {
       patternIndex += 1;
       runLength += 1;
       // Squared so contiguity compounds: `Fo` in `Expenses:Food` has to beat
@@ -144,7 +118,7 @@ export function fuzzyMatch(pattern: string, text: string): number {
     return 0;
   }
 
-  const exactIndex = substringIndex(text, lowerText, pattern);
+  const exactIndex = lowerText.indexOf(pattern);
   if (exactIndex >= 0) {
     score += pattern.length ** 3 + EXACT_MATCH_LENGTH_FACTOR * pattern.length;
     if (isSegmentStart(text, exactIndex)) {
@@ -156,19 +130,22 @@ export function fuzzyMatch(pattern: string, text: string): number {
 }
 
 /**
- * How exactly `pattern` names `account`: 2 for the whole name, 1 for its last
- * segment, else 0, under the same smartcase rule as the match. A past pick of
+ * How exactly `pattern` names `account`: the whole name, then its last
+ * segment, ignoring case but not accents, else 0. A past pick of
  * `Expenses:Rental-Car` ranked it above `Expenses:Rent` for "rent", since a
  * whole-segment match scored like a prefix and usage broke the tie (w21/642).
+ * Within each, the account spelled exactly as typed comes first, so "RENT"
+ * puts `Expenses:RENT` above `Expenses:Rent`.
  */
 function exactness(pattern: string, account: string): number {
   const wanted = toNfc(pattern);
+  const lowerWanted = lowerAligned(wanted);
   const named = (text: string) =>
-    text.length === wanted.length &&
-    substringIndex(text, lowerAligned(text), wanted) === 0;
+    text === wanted ? 2 : lowerAligned(text) === lowerWanted ? 1 : 0;
   const text = toNfc(account);
-  if (named(text)) return 2;
-  return named(text.slice(text.lastIndexOf(SEGMENT_SEPARATOR) + 1)) ? 1 : 0;
+  const whole = named(text);
+  if (whole > 0) return 2 + whole;
+  return named(text.slice(text.lastIndexOf(SEGMENT_SEPARATOR) + 1));
 }
 
 /**

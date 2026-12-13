@@ -598,3 +598,25 @@ describe("closedAccountNamed across accents", () => {
     });
   });
 });
+
+// w23-routine/392: case folds as the picker's search folds it, Greek final
+// sigma included, whichever engine lower-cases it.
+describe("closedAccountNamed across case", () => {
+  const dates = closeDatesOf([
+    { account: "Expenses:Gym", closedAt: "2026-06-30" },
+    { account: "Expenses:ΦΟΡΟΣ", closedAt: "2026-06-30" },
+  ]);
+
+  it("names a closed account typed in another case", () => {
+    expect(closedAccountNamed("EXPENSES:GYM", "2026-10-23", dates)).toEqual({
+      account: "Expenses:Gym",
+      closedAt: "2026-06-30",
+    });
+    for (const query of ["expenses:φορος", "expenses:φοροσ"]) {
+      expect(closedAccountNamed(query, "2026-10-23", dates)).toEqual({
+        account: "Expenses:ΦΟΡΟΣ",
+        closedAt: "2026-06-30",
+      });
+    }
+  });
+});
