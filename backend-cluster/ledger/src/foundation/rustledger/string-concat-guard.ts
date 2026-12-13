@@ -8,7 +8,7 @@ import {
 import { STR_COLUMNS, STR_FUNCTIONS } from "./mixed-comparison-guard";
 
 /**
- * String concatenation with `+` (w23-routine/154).
+ * String concatenation with `+` (w23-routine/154, extended w31-routine/520).
  *
  * Stock beanquery concatenates strings with `+` (`'a' + 'b'` → `ab`,
  * `payee + '!'` → `CITY BUS!`) and offers no `concat()` spelling, while
@@ -30,16 +30,18 @@ import { STR_COLUMNS, STR_FUNCTIONS } from "./mixed-comparison-guard";
  *   abstain — mixed and NULL `+` keep 132's or the engine's refusal.
  * - Only binary `+` fires (`++` is left for the engine's syntax
  *   error). `-`, `*`, `/`, `%` co-refuse on both sides already.
- * - A name shadowed by an `AS <name>` alias anywhere in the query is
- *   skipped, since the alias may retype it (the 128 convention).
- * - Only SELECT statements are scanned.
+ * - A name shadowed by an `AS <name>` alias anywhere in a `SELECT` query
+ *   is skipped, since the alias may retype it (the 128 convention);
+ *   `BALANCES` and `JOURNAL` carry no `AS` aliases.
+ * - Leading `SELECT`, `BALANCES`, and `JOURNAL` statements (after
+ *   whitespace and block comments) are scanned.
  *
  * Remove once the engine concatenates (or refuses `+` on strings with
  * its own specific error); the live check in
  * `scripts/verify-rustledger.ts` shows when.
  */
 const ALIAS_DEF = /\bas\s+([A-Za-z_]\w*)/gi;
-const SELECT_STMT = /\bselect\b/i;
+const QUERY_STMT = /^(select|balances|journal)\b/i;
 const OPERAND = String.raw`(?:''|\d{4}-\d{2}-\d{2}|[+-]?(?:\d+(?:\.\d+)?|\.\d+)|true|false|null|(?<![\w.])[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)?(?:\s*\([^()]*\))?)`;
 const PLUS = String.raw`(?<!\+)\+(?!\+)`;
 
@@ -53,10 +55,16 @@ export function stringConcatError(query: string): QueryResult | undefined {
   // String literals are rewritten to placeholders (which still count as
   // str); block comments may join unrelated operands.
   const unquoted = blankStringLiterals(blankBlockComments(query));
-  if (!SELECT_STMT.test(unquoted)) return undefined;
-  const shadowed = new Set(
-    [...unquoted.matchAll(ALIAS_DEF)].map((m) => (m[1] as string).toLowerCase()),
-  );
+  const stmt = QUERY_STMT.exec(unquoted.trimStart())?.[1]?.toLowerCase();
+  if (stmt === undefined) return undefined;
+  const shadowed =
+    stmt === "select"
+      ? new Set(
+          [...unquoted.matchAll(ALIAS_DEF)].map((m) =>
+            (m[1] as string).toLowerCase(),
+          ),
+        )
+      : new Set<string>();
   for (const m of matchesWhere(
     unquoted,
     plusCompared,

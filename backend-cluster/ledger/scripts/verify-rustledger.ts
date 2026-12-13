@@ -9777,30 +9777,48 @@ async function main(): Promise<void> {
     );
   }
 
-  // String concatenation (w23-routine/154): stock concatenates str + str while
-  // the raw engine refuses with a generic numeric error and offers no
-  // concat-capable spelling, so the query path refuses with a message
-  // naming the limitation — and numeric addition still answers.
-  const rawConcat = await withLedger(FILES, "main.beancount", (ledger) =>
-    ledger.query("SELECT 'a' + 'b' AS s LIMIT 1"),
-  );
-  assert(
-    rawConcat.rows.length === 0 &&
-      rawConcat.errors.some(
-        (e) =>
-          e.severity === "error" &&
-          /arithmetic requires numeric values/.test(e.message),
-      ),
-    "raw engine still refuses str + str with the generic numeric error (the guard renames it)",
+  // String concatenation (w23-routine/154, w31-routine/520): stock concatenates
+  // str + str while the raw engine refuses with a generic numeric error across
+  // SELECT, BALANCES, and JOURNAL and offers no concat-capable spelling, so the
+  // query path refuses with a message naming the limitation — and numeric
+  // addition and regex `+` still answer.
+  for (const rawQuery of [
+    "SELECT 'a' + 'b' AS s LIMIT 1",
+    "BALANCES FROM payee + '!' = 'Employer!'",
+    "BALANCES WHERE account + '!' = 'Assets:Checking!'",
+    "JOURNAL 'Assets:Checking' FROM payee + '!' = 'Employer!'",
+  ]) {
+    const rawConcat = await withLedger(FILES, "main.beancount", (ledger) =>
+      ledger.query(rawQuery),
+    );
+    assert(
+      rawConcat.rows.length === 0 &&
+        rawConcat.errors.some(
+          (e) =>
+            e.severity === "error" &&
+            /arithmetic requires numeric values/.test(e.message),
+        ),
+      `raw engine still refuses str + str with the generic numeric error (the guard renames it): ${rawQuery}`,
+    );
+  }
+  const arithConcatShell = new LedgerShellService(
+    fileMapRepoFactory({
+      "main.bean": FILES["main.beancount"],
+      "accounts.beancount": FILES["accounts.beancount"],
+    }) as never,
+    {} as never,
   );
   for (const query of [
     "SELECT 'a' + 'b' AS s LIMIT 1",
     "SELECT payee + '!' AS s FROM postings LIMIT 1",
+    "BALANCES FROM payee + '!' = 'Employer!'",
+    "BALANCES WHERE account + '!' = 'Assets:Checking!'",
+    "JOURNAL 'Assets:Checking' FROM payee + '!' = 'Employer!'",
   ]) {
     const guardedConcat = await queryLedgerFilesResult(
       FILES,
       "main.beancount",
-      query,
+      normalizeBqlQueryForEngine(query),
     );
     assert(
       guardedConcat.rows.length === 0 &&
@@ -9810,6 +9828,17 @@ async function main(): Promise<void> {
             e.message.includes("String concatenation with +"),
         ),
       `the query path refuses with the concat message: ${query}`,
+    );
+    await rejects(
+      () =>
+        arithConcatShell.queryShell({
+          ledgerId: "synthetic/concat-date-balances-journal",
+          userId: undefined,
+          query,
+        }),
+      (err: unknown) =>
+        err instanceof BadUserInputError &&
+        err.message.includes("String concatenation with +"),
     );
   }
   const stillAdds = await queryLedgerFiles(
@@ -9821,37 +9850,61 @@ async function main(): Promise<void> {
     JSON.stringify(stillAdds.rows) === `[{"s":"3"}]`,
     "numeric addition still answers through the guard",
   );
+  for (const [query, expectedRows] of [
+    ["BALANCES FROM year + 1 = 2025", 3],
+    ["JOURNAL 'Assets:Check.+' FROM year = 2024", 2],
+  ] as const) {
+    const res = await arithConcatShell.queryShell({
+      ledgerId: "synthetic/concat-date-balances-journal",
+      userId: undefined,
+      query,
+    });
+    assert(
+      res.table?.rows.length === expectedRows,
+      `valid BALANCES/JOURNAL query answers through string-concat guard with ${expectedRows} rows: ${query}`,
+    );
+  }
 
-  // Date arithmetic (w23-routine/165): stock shifts dates by day counts while the
-  // raw engine refuses with the generic numeric error and offers no
-  // operator spelling, so the query path refuses with a message naming
-  // the limitation and the date_add/date_diff workaround — and the
-  // workaround itself answers. `+date + 7` would otherwise die in the
-  // engine's missing-unary-plus syntax error (it.3730); `-date + 7`
-  // keeps the generic refusal (stock refuses neg too).
-  const rawDateArith = await withLedger(FILES, "main.beancount", (ledger) =>
-    ledger.query("SELECT date + 7 LIMIT 1"),
-  );
-  assert(
-    rawDateArith.rows.length === 0 &&
-      rawDateArith.errors.some(
-        (e) =>
-          e.severity === "error" &&
-          /arithmetic requires numeric values/.test(e.message),
-      ),
-    "raw engine still refuses date + int with the generic numeric error (the guard renames it)",
-  );
+  // Date arithmetic (w23-routine/165, w31-routine/520): stock shifts dates by
+  // day counts while the raw engine refuses with the generic numeric error
+  // across SELECT, BALANCES, and JOURNAL and offers no operator spelling, so
+  // the query path refuses with a message naming the limitation and the
+  // date_add/date_diff workaround — and the workaround itself answers.
+  // `+date + 7` would otherwise die in the engine's missing-unary-plus syntax
+  // error (it.3730); `-date + 7` keeps the generic refusal (stock refuses neg too).
+  for (const rawQuery of [
+    "SELECT date + 7 LIMIT 1",
+    "BALANCES FROM date + 7 > 2024-01-01",
+    "JOURNAL 'Assets:Checking' FROM date + 7 > 2024-01-01",
+  ]) {
+    const rawDateArith = await withLedger(FILES, "main.beancount", (ledger) =>
+      ledger.query(rawQuery),
+    );
+    assert(
+      rawDateArith.rows.length === 0 &&
+        rawDateArith.errors.some(
+          (e) =>
+            e.severity === "error" &&
+            /arithmetic requires numeric values/.test(e.message),
+        ),
+      `raw engine still refuses date + int with the generic numeric error (the guard renames it): ${rawQuery}`,
+    );
+  }
   for (const query of [
     "SELECT date + 7 LIMIT 1",
     "SELECT 7 + date LIMIT 1",
     "SELECT date - date LIMIT 1",
     "SELECT +date + 7 LIMIT 1",
     "SELECT date + /* inline */ 7 LIMIT 1",
+    "BALANCES FROM date + 7 > 2024-01-01",
+    "BALANCES FROM date - 7 < 2024-01-20",
+    "JOURNAL 'Assets:Checking' FROM date + 7 > 2024-01-01",
+    "JOURNAL 'Assets:Checking' FROM date - 1 < 2024-01-20",
   ]) {
     const guardedDateArith = await queryLedgerFilesResult(
       FILES,
       "main.beancount",
-      query,
+      normalizeBqlQueryForEngine(query),
     );
     assert(
       guardedDateArith.rows.length === 0 &&
@@ -9861,6 +9914,17 @@ async function main(): Promise<void> {
             e.message.includes("Date arithmetic with + and -"),
         ),
       `the query path refuses with the date-arithmetic message: ${query}`,
+    );
+    await rejects(
+      () =>
+        arithConcatShell.queryShell({
+          ledgerId: "synthetic/concat-date-balances-journal",
+          userId: undefined,
+          query,
+        }),
+      (err: unknown) =>
+        err instanceof BadUserInputError &&
+        err.message.includes("Date arithmetic with + and -"),
     );
   }
   const negDateKept = await queryLedgerFilesResult(
@@ -9885,6 +9949,20 @@ async function main(): Promise<void> {
     JSON.stringify(workaroundAnswers.rows) === `[{"s":0}]`,
     "the date_diff workaround answers through the guard",
   );
+  for (const [query, expectedRows] of [
+    ["BALANCES FROM date_add(date, 7) > 2024-01-01", 3],
+    ["JOURNAL 'Assets:Checking' FROM date_add(date, 7) > 2024-01-01", 2],
+  ] as const) {
+    const res = await arithConcatShell.queryShell({
+      ledgerId: "synthetic/concat-date-balances-journal",
+      userId: undefined,
+      query,
+    });
+    assert(
+      res.table?.rows.length === expectedRows,
+      `date_add BALANCES/JOURNAL query answers with ${expectedRows} rows: ${query}`,
+    );
+  }
 
   // Impossible date literals (w31-routine/196): stock refuses `2026-06-31` while the
   // raw engine reads it as `2026 - 06 - 31`, so the query path refuses it by

@@ -1,6 +1,9 @@
 import { stringConcatError } from "../string-concat-guard";
 
-/** w23-routine/154: stock concatenates str+str; the engine only adds numbers. */
+/**
+ * w23-routine/154, extended w31-routine/520: stock concatenates str+str;
+ * the engine only adds numbers.
+ */
 describe("stringConcatError", () => {
   it.each([
     "SELECT 'a' + 'b' AS s LIMIT 1",
@@ -10,6 +13,20 @@ describe("stringConcatError", () => {
     "SELECT narration + payee AS s FROM postings LIMIT 1",
     "SELECT upper(payee) + lower(narration) AS s FROM postings LIMIT 1",
     "SELECT p.payee + '!' AS s FROM postings p LIMIT 1",
+    // w31-routine/520: BALANCES and JOURNAL statements scan the same way.
+    "BALANCES FROM payee + '!' = 'NETFLIX!'",
+    "BALANCES FROM 'a' + 'b' = 'ab'",
+    "BALANCES AT cost FROM payee + '!' = 'NETFLIX!'",
+    "BALANCES WHERE account + '!' = 'Assets:Cash!'",
+    "BALANCES WHERE upper(account) + '!' = 'ASSETS:CASH!'",
+    "BALANCES FROM payee + /* inline */ '!' = 'NETFLIX!'",
+    "/* leading */ BALANCES FROM payee + '!' = 'NETFLIX!'",
+    "balances from payee + '!' = 'NETFLIX!'",
+    "JOURNAL 'Assets:Bank:Checking' FROM payee + '!' = 'NETFLIX!'",
+    "JOURNAL 'Assets:Bank:Checking' AT cost FROM narration + '!' = 'sub!'",
+    "JOURNAL FROM payee + '!' = 'NETFLIX!'",
+    "/* leading */ JOURNAL 'Assets:Bank:Checking' FROM payee + '!' = 'NETFLIX!'",
+    "journal 'Assets:Bank:Checking' from payee + '!' = 'NETFLIX!'",
   ])("refuses %p", (query) => {
     const refused = stringConcatError(query);
     expect(refused?.rows).toEqual([]);
@@ -39,8 +56,23 @@ describe("stringConcatError", () => {
     "SELECT 1 AS payee FROM postings WHERE payee + '!' = 'x'",
     // The plus inside a string literal is not syntax.
     "SELECT narration WHERE narration = 'a+b' LIMIT 1",
-    // Non-SELECT statements are out of scope.
+    // Valid BALANCES and JOURNAL queries (including regex `+`) pass.
+    "BALANCES",
+    "BALANCES AT cost",
+    "BALANCES FROM year + 1 = 2027",
+    "BALANCES FROM date + 7 > 2026-01-01",
+    "BALANCES FROM date_add(date, 7) > 2026-01-01",
+    "BALANCES FROM payee = 'a+b'",
+    "BALANCES WHERE account = 'Assets:Bank+Checking'",
+    "BALANCES FROM NULL + '!' = 'x'",
+    "BALANCES FROM 1 + payee = 'x'",
+    "JOURNAL 'Assets:Bank.+' FROM year = 2026",
+    'JOURNAL "Assets:Bank.+" FROM year = 2026',
+    "JOURNAL 'Assets:Bank:Checking' FROM year + 1 = 2027",
+    // Non-query statements stay out of scope.
     "CHECK 'a' + 'b'",
+    "CHECK BALANCES FROM 'a' + 'b' = 'ab'",
+    "PRINT FROM payee + '!' = 'NETFLIX!'",
   ])("leaves %p alone", (query) => {
     expect(stringConcatError(query)).toBeUndefined();
   });

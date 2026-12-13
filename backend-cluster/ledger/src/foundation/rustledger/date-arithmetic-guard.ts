@@ -13,7 +13,7 @@ import {
 } from "./mixed-comparison-guard";
 
 /**
- * Date arithmetic with `+`/`-` (w23-routine/165).
+ * Date arithmetic with `+`/`-` (w23-routine/165, extended w31-routine/520).
  *
  * Stock beanquery shifts dates by day counts (`date + 7`, `7 + date`,
  * `date - 7`) and counts days (`date - date`), while rustledger 0.24.0
@@ -44,10 +44,13 @@ import {
  *   after operand content belong to the previous pair (`7 - date + 7`)
  *   or a product (`2 * +date`), never to this operand. `++` is left for
  *   the engine's syntax error, like w23-routine/154.
- * - A name shadowed by an `AS <name>` alias anywhere in the query is
- *   skipped, since the alias may retype it (the 128 convention).
- * - Only SELECT statements are scanned; block comments are stripped and
- *   string literals blanked first, so neither joins nor splits a pair.
+ * - A name shadowed by an `AS <name>` alias anywhere in a `SELECT` query
+ *   is skipped, since the alias may retype it (the 128 convention);
+ *   `BALANCES` and `JOURNAL` carry no `AS` aliases.
+ * - Leading `SELECT`, `BALANCES`, and `JOURNAL` statements (after
+ *   whitespace and block comments) are scanned; block comments are
+ *   stripped and string literals blanked first, so neither joins nor
+ *   splits a pair.
  * - Redundant parens unwrap to a fixpoint (`(date)`, `((date))`,
  *   `(+date)`), but a call keeps its parens even spaced (`min (date)`),
  *   subqueries keep theirs, and a paren holding `+`/`-` stays put — its
@@ -65,7 +68,7 @@ import {
  * `scripts/verify-rustledger.ts` shows when.
  */
 const ALIAS_DEF = /\bas\s+([A-Za-z_]\w*)/gi;
-const SELECT_STMT = /\bselect\b/i;
+const QUERY_STMT = /^(select|balances|journal)\b/i;
 // Clause, bool, and test keywords can never start an operand — else `SELECT`
 // reads as a name (`SELECT +date`) or a call head (`SELECT (date + 1)`)
 // and swallows the real pair.
@@ -135,10 +138,16 @@ export function dateArithmeticError(query: string): QueryResult | undefined {
   // String literals are blanked (a `+` inside one is not syntax) and block
   // comments stripped (they may join unrelated operands) — as in w23-routine/154.
   const unquoted = blankStringLiterals(blankBlockComments(query));
-  if (!SELECT_STMT.test(unquoted)) return undefined;
-  const shadowed = new Set(
-    [...unquoted.matchAll(ALIAS_DEF)].map((m) => (m[1] as string).toLowerCase()),
-  );
+  const stmt = QUERY_STMT.exec(unquoted.trimStart())?.[1]?.toLowerCase();
+  if (stmt === undefined) return undefined;
+  const shadowed =
+    stmt === "select"
+      ? new Set(
+          [...unquoted.matchAll(ALIAS_DEF)].map((m) =>
+            (m[1] as string).toLowerCase(),
+          ),
+        )
+      : new Set<string>();
   const stripped = stripRedundantParens(unquoted);
   for (const [pairs, op] of [
     [plusPair, "+"],

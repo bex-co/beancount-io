@@ -1,9 +1,10 @@
 import { dateArithmeticError } from "../date-arithmetic-guard";
 
 /**
- * w23-routine/165: stock shifts dates by day counts; the engine adds numbers only.
- * Every fire/skip rule below was probed against stock beanquery 0.2.0 (see
- * the module header); the live script pins the engine side.
+ * w23-routine/165, extended w31-routine/520: stock shifts dates by day counts;
+ * the engine adds numbers only. Every fire/skip rule below was probed against
+ * stock beanquery 0.2.0 (see the module header); the live script pins the
+ * engine side.
  */
 describe("dateArithmeticError", () => {
   it.each([
@@ -41,6 +42,28 @@ describe("dateArithmeticError", () => {
     // Block comments strip in-guard, so they join the pair for direct
     // engine callers that skip the service normalize.
     "SELECT date + /* inline */ 7 LIMIT 1",
+    // w31-routine/520: BALANCES and JOURNAL statements scan the same way.
+    "BALANCES FROM date + 7 > 2026-01-01",
+    "BALANCES FROM date - 7 < 2026-01-01",
+    "BALANCES FROM 7 + date > 2026-01-01",
+    "BALANCES FROM date - date = 0",
+    "BALANCES FROM date - 2026-01-01 > 0",
+    "BALANCES FROM +date + 7 > 2026-01-01",
+    "BALANCES FROM (date + 7) > 2026-01-01",
+    "BALANCES FROM (date) + 7 > 2026-01-01",
+    "BALANCES FROM NOT date + 7 > 2026-01-01",
+    "BALANCES AT cost FROM date + 7 > 2026-01-01",
+    "BALANCES WHERE date + 7 > 2026-01-01",
+    "BALANCES FROM date + /* inline */ 7 > 2026-01-01",
+    "/* leading */ BALANCES FROM date + 7 > 2026-01-01",
+    "balances from date + 7 > 2026-01-01",
+    "JOURNAL 'Assets:Bank:Checking' FROM date + 7 > 2026-01-01",
+    "JOURNAL 'Assets:Bank:Checking' FROM date - 1 < 2026-01-10",
+    "JOURNAL 'Assets:Bank:Checking' FROM date - 2026-01-01 > 0",
+    "JOURNAL 'Assets:Bank:Checking' AT cost FROM date + 7 > 2026-01-01",
+    "JOURNAL FROM date + 7 > 2026-01-01",
+    "/* leading */ JOURNAL 'Assets:Bank:Checking' FROM date + 7 > 2026-01-01",
+    "journal 'Assets:Bank:Checking' from date - 7 < 2026-01-01",
   ])("refuses %p", (query) => {
     const refused = dateArithmeticError(query);
     expect(refused?.rows).toEqual([]);
@@ -100,8 +123,30 @@ describe("dateArithmeticError", () => {
     // The pair inside a string literal or comment is not syntax.
     "SELECT 'date+7' LIMIT 1",
     "SELECT date /* + 7 */ LIMIT 1",
-    // Non-SELECT statements are out of scope.
+    // `open` and `close` are BQL columns, not expression boundaries.
+    "SELECT open + date + 7 FROM postings LIMIT 1",
+    "SELECT close + date + 7 FROM postings LIMIT 1",
+    // Valid BALANCES and JOURNAL queries (and stock-refused shapes) pass.
+    "BALANCES",
+    "BALANCES AT cost",
+    "BALANCES FROM date_add(date, 7) > 2026-01-01",
+    "BALANCES FROM date_diff(date, 2026-01-01) > 0",
+    "BALANCES FROM year + 1 = 2027",
+    "BALANCES FROM -date + 7 > 2026-01-01",
+    "BALANCES FROM 7 - date > 2026-01-01",
+    "BALANCES FROM date + date > 2026-01-01",
+    "BALANCES FROM OPEN ON 2026-01-01 CLOSE ON 2026-12-31",
+    "BALANCES FROM OPEN ON 2026-01-01 + 7",
+    "BALANCES FROM payee = 'date + 7'",
+    "BALANCES FROM date /* + 7 */ > 2026-01-01",
+    "JOURNAL 'Assets:Bank.+' FROM year = 2026",
+    "JOURNAL 'Assets:Bank:Checking' FROM date_add(date, 7) > 2026-01-01",
+    "JOURNAL 'Assets:Bank:Checking' FROM year + 1 = 2027",
+    "JOURNAL 'Assets:Bank:Checking' FROM -date + 7 > 2026-01-01",
+    // Non-query statements stay out of scope.
     "CHECK date + 7",
+    "CHECK BALANCES FROM date + 7 > 2026-01-01",
+    "PRINT FROM date + 7 > 2026-01-01",
   ])("leaves %p alone", (query) => {
     expect(dateArithmeticError(query)).toBeUndefined();
   });
