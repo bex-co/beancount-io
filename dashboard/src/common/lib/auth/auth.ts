@@ -104,7 +104,18 @@ export const getSafeRedirectPath = (
 
   const resolved = new URL(next, RESOLUTION_BASE);
   // A session an app started never continues to pricing or Checkout (ADR 001).
-  if (BILLING_PATH.test(resolved.pathname) && isAppSession()) return undefined;
+  // Every decoding layer is checked, as for the origin above: "/%70ricing"
+  // and "/settings%2fbilling" decode to billing paths a later layer reads.
+  if (isAppSession()) {
+    const layerPaths = layers.map(
+      (layer) => new URL(layer, RESOLUTION_BASE).pathname,
+    );
+    if (
+      [resolved.pathname, ...layerPaths].some((path) => BILLING_PATH.test(path))
+    ) {
+      return undefined;
+    }
+  }
   return `${resolved.pathname}${resolved.search}${resolved.hash}`;
 };
 
