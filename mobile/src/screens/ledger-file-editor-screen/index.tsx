@@ -101,6 +101,7 @@ import {
   coversEditorWithSkeleton,
   selectLedgerFileEditorState,
 } from "./select-editor-state";
+import { baseRowsAfter, heldRowsAfter, remoteReadOutcome } from "./remote-read";
 import { viewErrorsMove } from "./view-errors-route";
 import { LEADING_TEXT_ALIGN, directionalIcon } from "@/common/rtl";
 import { useRouteParams } from "@/common/hooks/use-route-params";
@@ -278,6 +279,14 @@ type FileError = {
   message: string;
   lineno: number | null | undefined;
   hint?: string | null;
+};
+
+/** The file as a read returns it. */
+type RemoteFile = {
+  content?: string | null;
+  encoding?: string | null;
+  size?: number | null;
+  sha?: string | null;
 };
 
 function ErrorBanner({
@@ -586,6 +595,17 @@ function LedgerFileEditorSession({
   // renders those), and the full sweep waits until the user leaves.
   const savedThisSessionRef = useRef(false);
   const { errors: allErrors, loaded: errorsLoaded } = useLedgerErrors(ledgerId);
+  // This file's banner rows, as the errors were last read, and the ones that
+  // go with the buffer's own revision.
+  const liveRows: FileError[] = fileBannerErrors(allErrors, path);
+  const baseRowsRef = useRef<FileError[] | null>(null);
+  baseRowsRef.current = baseRowsAfter(baseRowsRef.current, liveRows, {
+    loaded: errorsLoaded,
+    unsaved: hasUnsavedChanges,
+  });
+  // Set while unsaved edits sit on an older revision than the server's (see
+  // `reconcileRemote`): the banner shows these rows instead of the live ones.
+  const [heldRows, setHeldRows] = useState<FileError[] | null>(null);
 
   // A raw save is never refused — this editor is how a broken ledger gets
   // repaired, and repair can pass through invalid states — but it must not
@@ -642,80 +662,49 @@ function LedgerFileEditorSession({
   }, [client]);
 
   // Swap the remote text in: the buffer, the sha and the flags that follow the
-  // text, under a new epoch.
-  const applyRemoteFile = useCallback(
-    (file: {
-      content?: string | null;
-      encoding?: string | null;
-      size?: number | null;
-      sha?: string | null;
-    }) => {
-      const raw = file.content ?? "";
-      const enc = file.encoding;
-      const fc = decodeLedgerFileContent(raw, enc);
-      setLossy(!isLosslessLedgerFileContent(raw, enc));
-      setTooLarge(isUnreadableLargeFile(file.content, file.size));
-      setOverLimit(isOverEditLimit(file.size));
-      lineEndingRef.current = lineEndingOf(fc);
-      const fs = file.sha ?? "";
-      const epoch = documentEpochRef.current + 1;
-      documentEpochRef.current = epoch;
-      resetRevisionTracker(revisionTrackerRef.current);
-      shaRef.current = fs;
-      recoveryRef.current.loaded(fc);
-      setDocumentSpec({ value: fc, epoch });
-      setHasUnsavedChanges(false);
-    },
-    [],
-  );
+  // text, under a new epoch. The banner goes back to the live rows.
+  const applyRemoteFile = useCallback((file: RemoteFile) => {
+    const raw = file.content ?? "";
+    const enc = file.encoding;
+    const fc = decodeLedgerFileContent(raw, enc);
+    setLossy(!isLosslessLedgerFileContent(raw, enc));
+    setTooLarge(isUnreadableLargeFile(file.content, file.size));
+    setOverLimit(isOverEditLimit(file.size));
+    lineEndingRef.current = lineEndingOf(fc);
+    const fs = file.sha ?? "";
+    const epoch = documentEpochRef.current + 1;
+    documentEpochRef.current = epoch;
+    resetRevisionTracker(revisionTrackerRef.current);
+    shaRef.current = fs;
+    recoveryRef.current.loaded(fc);
+    setDocumentSpec({ value: fc, epoch });
+    setHasUnsavedChanges(false);
+    setHeldRows(null);
+  }, []);
 
+  // Set while Reload reads: it swaps the text in itself, even over unsaved
+  // edits (Copy and reload), so `reconcileRemote` leaves its read alone.
+  const reloadingRef = useRef(false);
   const handleReload = useCallback(async (): Promise<boolean> => {
     // The error strip follows the cache after mount; a reload that swaps in
     // the remote text must refresh it too, or it keeps a fixed error at a line
     // that no longer exists (w21/048).
     void invalidateLedgerData(client, "errors");
-    // A reload that fails (a flaky network) says so and changes nothing: the
-    // buffer and the sha stay, and the text is not lost (w21/446).
-    const result = await refetch().catch(() => null);
-    if (!result?.data?.getLedgerFile) {
-      Alert.alert(t("ledgerEditorLoadFailed"));
-      return false;
-    }
-    applyRemoteFile(result.data.getLedgerFile);
-    return true;
-  }, [applyRemoteFile, client, refetch, t]);
-
-  // Coming back to this editor after the file was saved from another one (View
-  // errors opens Notifications, whose error row opens a second editor on the
-  // same file) leaves this copy outdated, and a save from it hits the conflict.
-  // With nothing unsaved and no save running, return to the remote text when its
-  // sha has moved (w21/544).
-  const unsavedRef = useRef(false);
-  unsavedRef.current = hasUnsavedChanges;
-  const focusedBeforeRef = useRef(false);
-  useFocusEffect(
-    useCallback(() => {
-      if (!initialized) return undefined;
-      if (!focusedBeforeRef.current) {
-        focusedBeforeRef.current = true;
-        return undefined;
+    reloadingRef.current = true;
+    try {
+      // A reload that fails (a flaky network) says so and changes nothing: the
+      // buffer and the sha stay, and the text is not lost (w21/446).
+      const result = await refetch().catch(() => null);
+      if (!result?.data?.getLedgerFile) {
+        Alert.alert(t("ledgerEditorLoadFailed"));
+        return false;
       }
-      if (unsavedRef.current || saveInFlightRef.current) return undefined;
-      let live = true;
-      void refetch()
-        .then((result) => {
-          const file = result.data?.getLedgerFile;
-          if (!live || !file?.sha || file.sha === shaRef.current) return;
-          if (unsavedRef.current || saveInFlightRef.current) return;
-          applyRemoteFile(file);
-          void invalidateLedgerData(client, "errors");
-        })
-        .catch(() => undefined);
-      return () => {
-        live = false;
-      };
-    }, [applyRemoteFile, client, initialized, refetch]),
-  );
+      applyRemoteFile(result.data.getLedgerFile);
+      return true;
+    } finally {
+      reloadingRef.current = false;
+    }
+  }, [applyRemoteFile, client, refetch, t]);
 
   const handleEdit = useCallback(
     async (epoch: number, revision: number, isDirty: boolean) => {
@@ -806,6 +795,54 @@ function LedgerFileEditorSession({
     restoringRef.current = false;
     setRestoring(false);
   };
+
+  // A fresh read of the file may find it moved on: saved by an agent, the CLI
+  // or the web while the app was away (w23-routine/397), or from a second
+  // editor on the same file (w21/544). `remoteReadOutcome` says what follows.
+  const unsavedRef = useRef(false);
+  unsavedRef.current = hasUnsavedChanges;
+  const reconcileRemote = useCallback(
+    (file: RemoteFile | null | undefined) => {
+      const outcome = remoteReadOutcome({
+        remoteSha: file?.sha,
+        bufferSha: shaRef.current,
+        unsaved: unsavedRef.current,
+        busy:
+          saveInFlightRef.current ||
+          restoringRef.current ||
+          reloadingRef.current,
+      });
+      const base = baseRowsRef.current;
+      setHeldRows((held) => heldRowsAfter(outcome, held, base));
+      if (outcome === "swap" && file) {
+        applyRemoteFile(file);
+        void invalidateLedgerData(client, "errors");
+      }
+    },
+    [applyRemoteFile, client],
+  );
+  // Every read of the file lands here, whoever sent it: a return to the app
+  // re-reads every query on screen (`refreshOnForeground`), and the buffer
+  // used to keep the text it opened with while the banner moved on.
+  useEffect(() => {
+    if (initialized) reconcileRemote(fileData?.getLedgerFile);
+  }, [fileData, initialized, reconcileRemote]);
+  // A later focus re-reads the file; the first one is the load itself. Its own
+  // result goes through too: a read that returns what the query already held
+  // notifies no one, though a save from here may have moved the buffer on.
+  const focusedBeforeRef = useRef(false);
+  useFocusEffect(
+    useCallback(() => {
+      if (!initialized) return;
+      if (!focusedBeforeRef.current) {
+        focusedBeforeRef.current = true;
+        return;
+      }
+      void refetch()
+        .then((result) => reconcileRemote(result.data?.getLedgerFile))
+        .catch(() => undefined);
+    }, [initialized, reconcileRemote, refetch]),
+  );
 
   // A save that bypassed the editor's own (Overwrite, Recreate) leaves its
   // saved-text baseline at the text first loaded, so reverting the edit read
@@ -918,8 +955,10 @@ function LedgerFileEditorSession({
         });
         const newSha = result.data?.createLedgerFile?.sha;
         if (!newSha) throw new Error(t("ledgerEditorSaveFailed"));
+        // The server has this text now: its errors are the live ones.
         shaRef.current = newSha;
         recoveryRef.current.saved(content);
+        setHeldRows(null);
         if (epoch === documentEpochRef.current) {
           setHasUnsavedChanges(
             markRevisionsSaved(revisionTrackerRef.current, revision),
@@ -1002,8 +1041,10 @@ function LedgerFileEditorSession({
         const newSha = result.data?.updateLedgerFile?.sha;
         if (!newSha) throw new Error(t("ledgerEditorSaveFailed"));
 
+        // The server has this text now: its errors are the live ones.
         shaRef.current = newSha;
         recoveryRef.current.saved(content);
+        setHeldRows(null);
         if (epoch === documentEpochRef.current) {
           setHasUnsavedChanges(
             markRevisionsSaved(revisionTrackerRef.current, revision),
@@ -1172,7 +1213,7 @@ function LedgerFileEditorSession({
 
   const fileName = path.split("/").pop() ?? path;
 
-  const fileErrors: FileError[] = fileBannerErrors(allErrors, path);
+  const fileErrors: FileError[] = heldRows ?? liveRows;
 
   // ── Header right ────────────────────────────────────────────────────────
 
