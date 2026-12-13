@@ -183,7 +183,8 @@ describe("isolateAccountPath", () => {
           "entry-context",
           "balance-section.tsx",
         ],
-        "{isolateAccountPath(balance.account)}",
+        // Wrapped at its colons at every size (w23-routine/411).
+        "{isolateAccountPath(breakableAccount(balance.account))}",
       ],
       [
         ["screens", "budget-screen", "components", "budget-group-card.tsx"],

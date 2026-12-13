@@ -1,3 +1,4 @@
+import { breakableAccount } from "@/common/account-util";
 import { isolateAccountPath } from "@/common/bidi";
 import React from "react";
 import { Text, View, StyleSheet, useWindowDimensions } from "react-native";
@@ -113,10 +114,17 @@ export const BalanceSection: React.FC<BalanceSectionProps> = ({
             <Text
               key={`account-${fontScale}`}
               style={styles.balanceAccount}
-              numberOfLines={1}
-              ellipsizeMode="middle"
+              // As in Money flow above (w23-routine/380): at every size the
+              // account wraps at its colons, never inside a word, and out of
+              // room on the third line loses its head, never its leaf. One
+              // middle-ellipsized line read "Assets:B…:Checking" at AX2 and
+              // "Expenses:Ente…ment:Streaming" at the default size, and two
+              // accounts differing in a middle segment read the same
+              // (w23-routine/411).
+              numberOfLines={3}
+              ellipsizeMode="head"
             >
-              {isolateAccountPath(balance.account)}
+              {isolateAccountPath(breakableAccount(balance.account))}
             </Text>
             <View
               style={[
