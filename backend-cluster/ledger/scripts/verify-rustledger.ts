@@ -7805,6 +7805,97 @@ async function main(): Promise<void> {
   console.log(
     "✓ alias-shadowed columns, lowercase ORDER BY aliases, subqueries, and window scopes match stock (w31-routine/487)",
   );
+  // w31-routine/527: dotted attribute access (`entry.DATE`, `entry.PAYEE`, …)
+  // must fold the attribute identifier after `.` to lowercase instead of
+  // swallowing `.DATE` into a numeric token (where raw rustledger 0.24.0
+  // silently evaluates unknown attribute casing to NULL / 0 rows).
+  await withLedger(FILES, "main.beancount", (ledger) => {
+    const rawEntryDate = ledger.query(
+      "SELECT entry.DATE FROM postings LIMIT 2",
+    );
+    assert(
+      rawEntryDate.errors.length === 0 &&
+        rawEntryDate.rows.length === 2 &&
+        rawEntryDate.rows.every((row) => row[0] === null),
+      `raw engine still evaluates un-folded entry.DATE to NULL (normalization is load-bearing; got ${JSON.stringify(rawEntryDate.rows)})`,
+    );
+    const rawEntryPayeeFilter = ledger.query(
+      "SELECT entry.PAYEE FROM postings WHERE entry.PAYEE IS NOT NULL LIMIT 2",
+    );
+    assert(
+      rawEntryPayeeFilter.errors.length === 0 &&
+        rawEntryPayeeFilter.rows.length === 0,
+      `raw engine still returns 0 rows for un-folded WHERE entry.PAYEE IS NOT NULL (got ${JSON.stringify(rawEntryPayeeFilter.rows)})`,
+    );
+  });
+  for (const [foldedQuery, canonicalQuery, expectedRows] of [
+    [
+      "SELECT entry.DATE FROM postings LIMIT 2",
+      "SELECT entry.date FROM postings LIMIT 2",
+      [["2024-01-15"], ["2024-01-15"]],
+    ],
+    [
+      "SELECT ENTRY.DATE FROM postings LIMIT 2",
+      "SELECT entry.date FROM postings LIMIT 2",
+      [["2024-01-15"], ["2024-01-15"]],
+    ],
+    [
+      "SELECT ENTRY.DATE FROM postings WHERE entry.DATE >= 2024-01-15 LIMIT 2",
+      "SELECT entry.date FROM postings WHERE entry.date >= 2024-01-15 LIMIT 2",
+      [["2024-01-15"], ["2024-01-15"]],
+    ],
+    [
+      "SELECT ENTRY.DATE FROM postings WHERE entry.DATE >= 2024-01-20 LIMIT 2",
+      "SELECT entry.date FROM postings WHERE entry.date >= 2024-01-20 LIMIT 2",
+      [["2024-01-20"], ["2024-01-20"]],
+    ],
+    [
+      "SELECT entry.PAYEE FROM postings WHERE entry.PAYEE IS NOT NULL LIMIT 2",
+      "SELECT entry.payee FROM postings WHERE entry.payee IS NOT NULL LIMIT 2",
+      [["Employer"], ["Employer"]],
+    ],
+    [
+      "SELECT entry.date AS DATE FROM postings ORDER BY entry.DATE DESC LIMIT 2",
+      "SELECT entry.date AS DATE FROM postings ORDER BY entry.date DESC LIMIT 2",
+      [["2024-01-20"], ["2024-01-20"]],
+    ],
+  ] as const) {
+    const actual = await caseRows(foldedQuery);
+    deepStrictEqual(
+      actual,
+      await caseRows(canonicalQuery),
+      `LedgerShellService matches lowercase dotted attribute rows for "${foldedQuery}"`,
+    );
+    deepStrictEqual(
+      actual,
+      expectedRows,
+      `LedgerShellService returns non-null dotted attribute values for "${foldedQuery}"`,
+    );
+  }
+  const dottedAttrsActual = await caseRows(
+    "SELECT entry.NARRATION, entry.FLAG, entry.TAGS, entry.LINKS, entry.META FROM postings LIMIT 2",
+  );
+  const dottedAttrsExpected = await caseRows(
+    "SELECT entry.narration, entry.flag, entry.tags, entry.links, entry.meta FROM postings LIMIT 2",
+  );
+  deepStrictEqual(
+    dottedAttrsActual,
+    dottedAttrsExpected,
+    "LedgerShellService matches lowercase entry.narration/flag/tags/links/meta",
+  );
+  assert(
+    dottedAttrsActual !== undefined &&
+      dottedAttrsActual.length === 2 &&
+      dottedAttrsActual[0]?.[0] === "Salary" &&
+      dottedAttrsActual[0]?.[1] === "*" &&
+      dottedAttrsActual[0]?.[2] === "income" &&
+      dottedAttrsActual[0]?.[3] === "ref-1" &&
+      dottedAttrsActual[0]?.[4] !== null,
+    `dotted entry attributes return real non-null values (got ${JSON.stringify(dottedAttrsActual)})`,
+  );
+  console.log(
+    "✓ mixed-case dotted entry attributes fold to lowercase and return stock values (w31-routine/527)",
+  );
   // w23-routine/188: stock takes a quoted alias, the engine's alias rule only a bare
   // name, so the pipeline unquotes `AS "p"` and the column answers as `p`.
   const rawQuotedAlias = await withLedger(FILES, "main.beancount", (ledger) =>

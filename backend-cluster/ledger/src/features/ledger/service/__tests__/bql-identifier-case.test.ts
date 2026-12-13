@@ -1,7 +1,7 @@
 import { foldBqlIdentifierCase as fold } from "../bql-identifier-case";
 import { normalizeBqlQueryForEngine } from "../ledger-shell-service";
 
-describe("foldBqlIdentifierCase (w23-routine/176, w31-routine/487)", () => {
+describe("foldBqlIdentifierCase (w23-routine/176, w31-routine/487, w31-routine/527)", () => {
   it.each([
     ["SELECT PAYEE LIMIT 1", "SELECT payee LIMIT 1"],
     ["SELECT Payee WHERE Account = 'x'", "SELECT payee WHERE account = 'x'"],
@@ -9,6 +9,58 @@ describe("foldBqlIdentifierCase (w23-routine/176, w31-routine/487)", () => {
   ])("lowercases unquoted column names: %s", (input, expected) => {
     expect(fold(input)).toBe(expected);
   });
+
+  it.each([
+    [
+      "SELECT entry.DATE FROM postings LIMIT 2",
+      "SELECT entry.date FROM postings LIMIT 2",
+    ],
+    [
+      "SELECT ENTRY.DATE FROM postings LIMIT 2",
+      "SELECT entry.date FROM postings LIMIT 2",
+    ],
+    [
+      "SELECT ENTRY.PAYEE FROM postings WHERE ENTRY.PAYEE IS NOT NULL",
+      "SELECT entry.payee FROM postings WHERE entry.payee IS NOT NULL",
+    ],
+    [
+      "SELECT entry.NARRATION, entry.FLAG, entry.TAGS, entry.LINKS, entry.META FROM postings",
+      "SELECT entry.narration, entry.flag, entry.tags, entry.links, entry.meta FROM postings",
+    ],
+    [
+      "SELECT entry.DATE FROM postings WHERE entry.DATE >= 2026-01-01 LIMIT 2",
+      "SELECT entry.date FROM postings WHERE entry.date >= 2026-01-01 LIMIT 2",
+    ],
+    [
+      "SELECT entry.date AS DATE FROM postings ORDER BY entry.DATE",
+      "SELECT entry.date AS DATE FROM postings ORDER BY entry.date",
+    ],
+    [
+      "SELECT entry.DATE AS DATE FROM postings ORDER BY entry.DATE DESC",
+      "SELECT entry.date AS DATE FROM postings ORDER BY entry.date DESC",
+    ],
+    [
+      "SELECT entry.DATE AS EntryDate FROM postings ORDER BY entrydate DESC",
+      "SELECT entry.date AS EntryDate FROM postings ORDER BY EntryDate DESC",
+    ],
+    [
+      "SELECT entry.date AS Entry FROM postings ORDER BY entry.DATE DESC",
+      "SELECT entry.date AS Entry FROM postings ORDER BY entry.date DESC",
+    ],
+    [
+      "SELECT year(entry.DATE), upper(entry.PAYEE) FROM postings",
+      "SELECT year(entry.date), upper(entry.payee) FROM postings",
+    ],
+    [
+      "SELECT meta('MyKey'), entry.META FROM postings",
+      "SELECT meta('MyKey'), entry.meta FROM postings",
+    ],
+  ])(
+    "lowercases dotted attribute identifiers after `.`: %s",
+    (input, expected) => {
+      expect(fold(input)).toBe(expected);
+    },
+  );
 
   it("leaves keywords and function names in the user's spelling", () => {
     expect(fold("Select COUNT(*) From Postings Where Payee Is Not Null")).toBe(
@@ -25,6 +77,9 @@ describe("foldBqlIdentifierCase (w23-routine/176, w31-routine/487)", () => {
   it("leaves block comments and numeric tokens untouched", () => {
     expect(fold("SELECT /* KEEP Me */ 1E5, 2026-01-01")).toBe(
       "SELECT /* KEEP Me */ 1E5, 2026-01-01",
+    );
+    expect(fold("SELECT .5E2, 1.5E2, .5 FROM postings")).toBe(
+      "SELECT .5E2, 1.5E2, .5 FROM postings",
     );
   });
 

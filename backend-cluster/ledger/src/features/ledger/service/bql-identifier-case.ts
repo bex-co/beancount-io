@@ -1,14 +1,15 @@
 /**
  * Folds mixed-case BQL identifiers to the names the engine resolves
- * (w23-routine/176, w31-routine/487).
+ * (w23-routine/176, w31-routine/487, w31-routine/527).
  *
  * Stock beanquery resolves every identifier case-insensitively; rustledger
  * resolves tables, functions, and GROUP/HAVING/PIVOT aliases that way, but
- * matches column names strictly lowercase and matches bare ORDER BY alias
- * references against the alias's declared spelling. Thus `SELECT PAYEE`,
- * `SELECT Account AS Account`, `WHERE Account = …`, and `upper(Payee)` die
- * with `column '…' not found`, and `SELECT payee AS P ORDER BY p` dies with
- * `column 'p' not found`.
+ * matches column names and dotted attributes (`entry.date`, `entry.payee`, …)
+ * strictly lowercase and matches bare ORDER BY alias references against the
+ * alias's declared spelling. Thus `SELECT PAYEE`, `SELECT Account AS Account`,
+ * `WHERE Account = …`, and `upper(Payee)` die with `column '…' not found`,
+ * `SELECT entry.DATE` silently evaluates to `NULL`, and `SELECT payee AS P
+ * ORDER BY p` dies with `column 'p' not found`.
  *
  * Left untouched: keywords, function names (followed by `(`), string literals
  * (no escapes — the next matching quote ends the literal), block comments,
@@ -184,8 +185,10 @@ function scanTokens(query: string): {
       previous = "";
       continue;
     }
-    // A digit run is one token (`1E5`, `2026-01-01`), never a word start.
-    if (/[0-9.]/.test(ch)) {
+    // A numeric token (`1E5`, `2026-01-01`, `.5`, `.5E2`) is never a word start.
+    // A standalone `.` (dotted attribute access like `entry.DATE`) falls through
+    // to punctuation so the attribute name after it still tokenizes as a word.
+    if (/[0-9]/.test(ch) || (ch === "." && /[0-9]/.test(query[i + 1] ?? ""))) {
       while (i < query.length && /[\w.$]/.test(query[i] as string)) i += 1;
       tokens.push({ kind: "other", scope });
       previous = "";
