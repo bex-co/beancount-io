@@ -225,6 +225,7 @@ export class LedgerShellService implements ILedgerShellService {
       plan.kind === "fill"
         ? normalizeBqlQueryForEngine(plan.query)
         : normalized,
+      { repoPaths },
     );
     assertQuerySucceeded(result);
     const answer =

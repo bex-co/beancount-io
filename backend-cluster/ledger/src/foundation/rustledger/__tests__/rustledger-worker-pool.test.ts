@@ -74,6 +74,40 @@ describe("RustledgerWorkerPool", () => {
     await pool.close();
   });
 
+  it("forwards query options including repoPaths into the worker task", async () => {
+    const { pool, workers } = makePool();
+    const files = { "main.bean": 'option "documents" "docs"\n' };
+    const repoPaths = [
+      "main.bean",
+      "docs/Assets/Bank/Checking/2026-01-03.statement.txt",
+    ];
+    const promise = pool.query(files, "main.bean", "SELECT * FROM #documents", {
+      repoPaths,
+    });
+    const task = workers[0].posted[0];
+    expect(task).toEqual(
+      expect.objectContaining({
+        kind: "query",
+        files,
+        entryPoint: "main.bean",
+        query: "SELECT * FROM #documents",
+        options: { repoPaths },
+      }),
+    );
+
+    workers[0].respond({
+      id: task.id,
+      ok: true,
+      value: { columns: ["date"], rows: [["2026-01-03"]], errors: [] },
+    });
+    await expect(promise).resolves.toEqual({
+      columns: ["date"],
+      rows: [["2026-01-03"]],
+      errors: [],
+    });
+    await pool.close();
+  });
+
   it("executes directive filtering in a worker", async () => {
     const { pool, workers } = makePool();
     const directives = [

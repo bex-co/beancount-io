@@ -31,10 +31,7 @@ const INNER =
 function makeService() {
   const giteaClientFactory = { getPublicApiClient: jest.fn(async () => ({})) };
   const cacheHelper = {} as never;
-  return new LedgerShellService(
-    giteaClientFactory as never,
-    cacheHelper,
-  ) as {
+  return new LedgerShellService(giteaClientFactory as never, cacheHelper) as {
     queryShell(p: {
       ledgerId: string;
       userId: undefined;
@@ -69,6 +66,7 @@ describe("LedgerShellService column-fold normalization", () => {
       expect.anything(),
       "main.beancount",
       `SELECT count(*) FROM (SELECT ${INNER} FROM payee)  LIMIT 1 `,
+      { repoPaths: undefined },
     );
   });
 
@@ -82,6 +80,7 @@ describe("LedgerShellService column-fold normalization", () => {
       expect.anything(),
       "main.beancount",
       `SELECT count(*) FROM (SELECT ${INNER} FROM payee)  LIMIT 1 `,
+      { repoPaths: undefined },
     );
   });
 
@@ -95,6 +94,7 @@ describe("LedgerShellService column-fold normalization", () => {
       expect.anything(),
       "main.beancount",
       "SELECT count(*) FROM payee; ",
+      { repoPaths: undefined },
     );
   });
 
@@ -108,6 +108,7 @@ describe("LedgerShellService column-fold normalization", () => {
       expect.anything(),
       "main.beancount",
       "SELECT account FROM accounts ORDER BY account LIMIT 2",
+      { repoPaths: undefined },
     );
   });
 });

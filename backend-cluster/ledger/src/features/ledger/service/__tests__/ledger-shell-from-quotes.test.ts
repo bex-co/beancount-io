@@ -25,10 +25,7 @@ const SUCCESS: QueryResult = {
 function makeService() {
   const giteaClientFactory = { getPublicApiClient: jest.fn(async () => ({})) };
   const cacheHelper = {} as never;
-  return new LedgerShellService(
-    giteaClientFactory as never,
-    cacheHelper,
-  ) as {
+  return new LedgerShellService(giteaClientFactory as never, cacheHelper) as {
     queryShell(p: {
       ledgerId: string;
       userId: undefined;
@@ -61,6 +58,7 @@ describe("LedgerShellService quoted-FROM normalization", () => {
       expect.anything(),
       "main.beancount",
       "SELECT count(*) FROM  entries  LIMIT 1",
+      { repoPaths: undefined },
     );
   });
 
@@ -74,6 +72,7 @@ describe("LedgerShellService quoted-FROM normalization", () => {
       expect.anything(),
       "main.beancount",
       "SELECT count(*) FROM  entries  LIMIT 1",
+      { repoPaths: undefined },
     );
   });
 
@@ -87,6 +86,7 @@ describe("LedgerShellService quoted-FROM normalization", () => {
       expect.anything(),
       "main.beancount",
       "SELECT count(*) FROM  entries  ",
+      { repoPaths: undefined },
     );
   });
 });

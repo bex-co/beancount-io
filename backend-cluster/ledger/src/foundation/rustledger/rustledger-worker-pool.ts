@@ -8,7 +8,11 @@ import {
   RateLimitedError,
   ServiceUnavailableError,
 } from "@/shared/errors";
-import type { LedgerSnapshot, ParseLedgerOptions } from "./engine";
+import type {
+  LedgerSnapshot,
+  ParseLedgerOptions,
+  QueryLedgerOptions,
+} from "./engine";
 import {
   HEALTH_DIRECTIVE_COUNT,
   HEALTH_ENTRY_POINT,
@@ -203,6 +207,7 @@ export class RustledgerWorkerPool {
     files: FileMap,
     entryPoint: string,
     query: string,
+    options: QueryLedgerOptions = {},
   ): Promise<QueryResult> {
     return this.enqueue<QueryResult>({
       id: this.nextTaskId,
@@ -210,6 +215,7 @@ export class RustledgerWorkerPool {
       files,
       entryPoint,
       query,
+      options,
     });
   }
 

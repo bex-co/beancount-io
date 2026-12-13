@@ -11,6 +11,16 @@ import { withStockLines } from "./stock-lines";
 const DOCUMENTS_OPTION = withStockLines(
   /^[^\S\r\n]*option[^\S\r\n]+"documents"[^\S\r\n]+"([^"]*)"[^\S\r\n]*(?:;.*)?$/gmu,
 );
+
+/** Whether the entry point declares any `option "documents"` root. */
+export function hasDocumentsOption(
+  entryPointSource: string | undefined,
+): boolean {
+  return (
+    entryPointSource !== undefined &&
+    entryPointSource.search(DOCUMENTS_OPTION) !== -1
+  );
+}
 /**
  * Beancount's `(\d\d\d\d)-(\d\d)-(\d\d).(.*)`, matched from the start of a
  * file's name, as Python reads it: `\d` is a digit of any script (`٢٠٢٦` is

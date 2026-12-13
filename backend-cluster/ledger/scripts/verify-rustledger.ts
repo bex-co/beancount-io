@@ -131,6 +131,7 @@ import { verifyPreOpenPads } from "./pre-open-pads";
 import { verifyPaddingMeta } from "./padding-meta";
 import { verifyMetaKeyOrder } from "./meta-key-order";
 import { verifyPaddingScale } from "./padding-scale";
+import { verifyBqlDiscoveredDocuments } from "./bql-discovered-documents";
 import { verifyOrphanedBudget } from "./orphaned-budget";
 import { verifyAverageSaleNotBooked } from "./average-sale-not-booked";
 import { verifyBareTotalCostSale } from "./bare-total-cost-sale";
@@ -13486,6 +13487,7 @@ poptag #qa-pushed
   await verifyPaddingMeta();
   await verifyPaddingScale();
   await verifyMetaKeyOrder();
+  await verifyBqlDiscoveredDocuments();
 
   console.log("\nAll rustledger engine checks passed.");
 }

@@ -63,6 +63,7 @@ describe("LedgerShellService block-comment normalization", () => {
       expect.anything(),
       "main.beancount",
       PLAIN,
+      { repoPaths: undefined },
     );
   });
 
@@ -76,6 +77,7 @@ describe("LedgerShellService block-comment normalization", () => {
       expect.anything(),
       "main.beancount",
       PLAIN,
+      { repoPaths: undefined },
     );
   });
 
@@ -90,6 +92,7 @@ describe("LedgerShellService block-comment normalization", () => {
       expect.anything(),
       "main.beancount",
       query,
+      { repoPaths: undefined },
     );
   });
 

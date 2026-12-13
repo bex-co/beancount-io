@@ -153,7 +153,7 @@ function checkoutHas(repoPaths: readonly string[]): (path: string) => boolean {
  */
 export function reconcileDocumentErrors(
   errors: BeancountError[],
-  repoPaths: string[] | undefined,
+  repoPaths: readonly string[] | undefined,
 ): BeancountError[] {
   let exists: ((path: string) => boolean) | undefined;
 

@@ -95,7 +95,7 @@ export function buildSnapshotCacheKey(params: {
   files: FileMap;
   entryPoint: string;
   effectiveToday: string;
-  repoPaths: string[] | undefined;
+  repoPaths: readonly string[] | undefined;
   applyTsPlugins: boolean | undefined;
   includeSourceDetails?: boolean;
 }): string {

@@ -133,6 +133,7 @@ describe("LedgerShellService same-query text row metadata (w6/m1/t002)", () => {
       files,
       "main.beancount",
       query,
+      { repoPaths: loaded.repoPaths },
     );
     expect(loadFiles).toHaveBeenCalledTimes(1);
   });

@@ -32,6 +32,7 @@ export async function runRustledgerWorkerTask(
         task.files,
         task.entryPoint,
         task.query,
+        task.options,
       );
     } else if (task.kind === "filter") {
       if (task.sourceLocations !== undefined) {

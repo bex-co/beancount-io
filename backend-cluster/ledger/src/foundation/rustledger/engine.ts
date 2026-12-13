@@ -121,6 +121,7 @@ import {
 } from "./pushed-meta";
 import {
   discoverDocuments,
+  hasDocumentsOption,
   mergeDiscoveredDocuments,
 } from "./document-discovery";
 import {
@@ -403,6 +404,12 @@ export interface LedgerSnapshot {
    * only when one did. BQL then reads the snapshot's stream (w31-routine/370).
    */
   unpushedMeta?: true;
+  /**
+   * Whether `option "documents"` discovery added any document from `repoPaths`;
+   * present only when it did. BQL then reads the snapshot's stream
+   * (w31-routine/492).
+   */
+  discoveredDocuments?: true;
   /** Complete source index, built only for callers that explicitly request it. */
   sourceDetails?: Record<string, EntrySourceDetails>;
 }
@@ -415,9 +422,13 @@ interface ParsedLedgerSnapshot extends LedgerSnapshot {
 export interface ParseLedgerOptions {
   applyTsPlugins?: boolean;
   today?: string;
-  repoPaths?: string[];
+  repoPaths?: readonly string[];
   /** Build source metadata for every dated block inside the worker/cache. */
   includeSourceDetails?: boolean;
+}
+
+export interface QueryLedgerOptions {
+  repoPaths?: readonly string[];
 }
 
 /**
@@ -2252,6 +2263,9 @@ async function parseLedgerFilesUncached(
     ...(rebookedLots ? { rebookedLots: true as const } : {}),
     ...(stockImplicitPrices ? { stockImplicitPrices: true as const } : {}),
     ...(unpushedMeta ? { unpushedMeta: true as const } : {}),
+    ...(discovered.documents.length > 0
+      ? { discoveredDocuments: true as const }
+      : {}),
     ...(capturedLocations !== undefined
       ? {
           sourceLocations: Object.freeze(
@@ -2292,12 +2306,13 @@ export async function queryLedgerFilesResult(
   files: FileMap,
   entryPoint: string,
   query: string,
+  options: QueryLedgerOptions = {},
 ): Promise<QueryResult> {
   assertIncludeDepth(files, entryPoint);
   if (process.env.JEST_WORKER_ID !== undefined) {
-    return queryLedgerFilesResultInProcess(files, entryPoint, query);
+    return queryLedgerFilesResultInProcess(files, entryPoint, query, options);
   }
-  return getRustledgerWorkerPool().query(files, entryPoint, query);
+  return getRustledgerWorkerPool().query(files, entryPoint, query, options);
 }
 
 /**
@@ -2337,12 +2352,22 @@ export async function queryLedgerFilesResultInProcess(
   source: FileMap,
   entryPoint: string,
   query: string,
+  options: QueryLedgerOptions = {},
 ): Promise<QueryResult> {
   const files = filesAsStockLexes(source);
+  const parseOptions: ParseLedgerOptions =
+    options.repoPaths === undefined ? {} : { repoPaths: options.repoPaths };
+  let parsedSnapshot: Promise<LedgerSnapshot> | undefined;
+  const snapshotOf = () =>
+    (parsedSnapshot ??= parseLedgerFilesInProcess(
+      files,
+      entryPoint,
+      parseOptions,
+    ));
   // The engine's PRINT loses costs, prices and metadata: print the entries
   // stock keeps from the snapshot instead (w31-routine/322).
   if (isPlainPrint(query)) {
-    const { directives } = await parseLedgerFilesInProcess(files, entryPoint);
+    const { directives } = await snapshotOf();
     return stockPrintResult(directives, files, entryPoint);
   }
   const { strippedFiles: scoped } = stripUnavailablePlugins(
@@ -2378,33 +2403,30 @@ export async function queryLedgerFilesResultInProcess(
     closeTreeDropsCloses(files, entryPoint) ||
     (closeTreeSeesAutoOpens(files, entryPoint) &&
       Object.values(files).some((source) => NAMED_BY_NOTE.test(source))) ||
+    // `option "documents"` discovery reads `repoPaths`, which the engine
+    // cannot see on its own (w31-routine/492).
+    (options.repoPaths !== undefined &&
+      options.repoPaths.length > 0 &&
+      hasDocumentsOption(files[entryPoint]) &&
+      (await snapshotOf()).discoveredDocuments === true) ||
     // The engine lists a transaction's postings as written, stock one
     // currency group at a time, as the snapshot now does (w31-routine/324). Last:
     // only a source that may hold one parses the snapshot to see.
     (sourceRegroupsPostings(files, entryPoint) &&
-      (await parseLedgerFilesInProcess(files, entryPoint)).regroupedPostings ===
-        true) ||
+      (await snapshotOf()).regroupedPostings === true) ||
     // And a sale's lots at the units and in the order stock books them
     // (w31-routine/333), read the same way.
     (sourceMayRebookLots(files) &&
-      (await parseLedgerFilesInProcess(files, entryPoint)).rebookedLots ===
-        true) ||
+      (await snapshotOf()).rebookedLots === true) ||
     // And the prices stock's implicit_prices draws (w31-routine/365), in the order
     // stock lists a day's prices (w31-routine/368).
     (sourceMayDrawOtherPrices(files, entryPoint) &&
-      (await parseLedgerFilesInProcess(files, entryPoint))
-        .stockImplicitPrices === true) ||
+      (await snapshotOf()).stockImplicitPrices === true) ||
     // And `meta()` on a note, event, price or other directive inside a
     // `pushmeta`, which stock gives none of it (w31-routine/370).
-    (sourcePushesMeta(files) &&
-      (await parseLedgerFilesInProcess(files, entryPoint)).unpushedMeta ===
-        true);
+    (sourcePushesMeta(files) && (await snapshotOf()).unpushedMeta === true);
   const streamOf = async () =>
-    queryStreamOf(
-      await parseLedgerFilesInProcess(files, entryPoint),
-      files,
-      entryPoint,
-    );
+    queryStreamOf(await snapshotOf(), files, entryPoint);
   let materialized = needsMaterializedStream ? await streamOf() : undefined;
   let queryEntryPoint = needsMaterializedStream
     ? MATERIALIZED_ENTRY_POINT
@@ -2415,6 +2437,7 @@ export async function queryLedgerFilesResultInProcess(
   const unbooked = await withoutUnbookedSource(
     materialized?.files ?? strippedFiles,
     queryEntryPoint,
+    options.repoPaths,
   );
   let queryFiles = unbooked.files;
   // A later sale the engine booked against a refused transaction's lots, or
@@ -2424,7 +2447,11 @@ export async function queryLedgerFilesResultInProcess(
     materialized = await streamOf();
     queryEntryPoint = MATERIALIZED_ENTRY_POINT;
     queryFiles = (
-      await withoutUnbookedSource(materialized.files, queryEntryPoint)
+      await withoutUnbookedSource(
+        materialized.files,
+        queryEntryPoint,
+        options.repoPaths,
+      )
     ).files;
   }
   const stream = materialized;
@@ -2438,7 +2465,7 @@ export async function queryLedgerFilesResultInProcess(
     files: queryFiles,
     entryPoint: queryEntryPoint,
     effectiveToday: localTodayStr(),
-    repoPaths: undefined,
+    repoPaths: options.repoPaths,
     applyTsPlugins: undefined,
     includeSourceDetails: undefined,
   });
@@ -2735,16 +2762,17 @@ function repeatedAccountsIn(ledger: Ledger): RepeatedAccounts {
 async function withoutUnbookedSource(
   files: FileMap,
   entryPoint: string,
+  repoPaths: readonly string[] | undefined,
 ): Promise<{ files: FileMap; movesLots: boolean }> {
-  const probe = await probeBookErrors(files, entryPoint, true);
+  const probe = await probeBookErrors(files, entryPoint, true, repoPaths);
   // Probed again without the failed groups, for what else fails.
   const grouped = probe.groups ?? files;
   const { bookErrors, movesLots, priced } =
     probe.groups === undefined
       ? probe
-      : await probeBookErrors(grouped, entryPoint, false);
+      : await probeBookErrors(grouped, entryPoint, false, repoPaths);
   const source =
-    (await probeBookedFills(priced ?? grouped, entryPoint)) ??
+    (await probeBookedFills(priced ?? grouped, entryPoint, repoPaths)) ??
     priced ??
     grouped;
   if (bookErrors.length === 0) return { files: source, movesLots };
@@ -2768,6 +2796,7 @@ async function probeBookErrors(
   files: FileMap,
   entryPoint: string,
   byGroup: boolean,
+  repoPaths: readonly string[] | undefined,
 ): Promise<{
   bookErrors: BeancountError[];
   movesLots: boolean;
@@ -2778,7 +2807,7 @@ async function probeBookErrors(
     files,
     entryPoint,
     effectiveToday: localTodayStr(),
-    repoPaths: undefined,
+    repoPaths,
     applyTsPlugins: undefined,
     includeSourceDetails: undefined,
   });
@@ -2866,13 +2895,14 @@ const bookedFillSources = new WeakMap<Ledger, FileMap | null>();
 async function probeBookedFills(
   files: FileMap,
   entryPoint: string,
+  repoPaths: readonly string[] | undefined,
 ): Promise<FileMap | undefined> {
   if (!mayFillBesideBookedCost(files, entryPoint)) return undefined;
   const key = buildSnapshotCacheKey({
     files,
     entryPoint,
     effectiveToday: localTodayStr(),
-    repoPaths: undefined,
+    repoPaths,
     applyTsPlugins: undefined,
     includeSourceDetails: undefined,
   });
@@ -2974,9 +3004,10 @@ export async function queryLedgerFiles(
   files: FileMap,
   entryPoint: string,
   query: string,
+  options: QueryLedgerOptions = {},
 ): Promise<QueryRecordsResult> {
   return queryResultToRecords(
-    await queryLedgerFilesResult(files, entryPoint, query),
+    await queryLedgerFilesResult(files, entryPoint, query, options),
   );
 }
 
