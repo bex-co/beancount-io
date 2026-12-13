@@ -453,10 +453,11 @@ behave as usual.
 
 Where the engine would evaluate `discrepancy` over NULL and answer silently
 wrong — in `WHERE`, `ORDER BY`, `GROUP BY`, a function or aggregate, a
-computed column, or a `DISTINCT`/grouped query — the query is refused with the
-supported form (`SELECT date, account, amount, discrepancy FROM balances`).
-Reported upstream as rustledger/rustledger#2823; drop the enrichment when the
-engine fills the column (w23-routine/m19).
+computed column, a `DISTINCT`/grouped query, or a subquery over `balances` —
+the query is refused with the supported form (`SELECT date, account, amount,
+discrepancy FROM balances`). Reported upstream as rustledger/rustledger#2823;
+drop the enrichment when the engine fills the column (w23-routine/m19,
+w31-routine/494).
 
 ## BQL `getprice()` and `convert()` chain through a third currency
 

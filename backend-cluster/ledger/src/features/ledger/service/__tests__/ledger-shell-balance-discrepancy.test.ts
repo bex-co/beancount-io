@@ -235,4 +235,99 @@ describe("balances.discrepancy through the shell", () => {
     );
     expect(queryMock).not.toHaveBeenCalled();
   });
+
+  it("refuses SELECT DISTINCT * and subqueries over #balances that read discrepancy", async () => {
+    for (const query of [
+      "SELECT DISTINCT * FROM #balances ORDER BY date",
+      'SELECT DISTINCT * FROM "balances"',
+      "SELECT * FROM (SELECT * FROM #balances) ORDER BY date",
+      'SELECT * FROM (SELECT * FROM "balances")',
+      "SELECT date, discrepancy FROM (SELECT * FROM #balances) ORDER BY date",
+    ]) {
+      const error = await service()
+        .queryShell(params(query))
+        .catch((caught: unknown) => caught);
+      expect(error).toBeInstanceOf(BadUserInputError);
+      expect((error as Error).message).toContain(
+        "balances.discrepancy cannot be used here",
+      );
+    }
+    expect(queryMock).not.toHaveBeenCalled();
+  });
+
+  it("fills SELECT *, date FROM #balances without returning discrepancy: null", async () => {
+    queryMock.mockResolvedValue({
+      columns: [
+        "date",
+        "account",
+        "amount",
+        "tolerance",
+        "discrepancy",
+        "date",
+        "date",
+        "account",
+        "amount",
+      ],
+      rows: [
+        [
+          "2024-01-05",
+          "Assets:Bank",
+          { number: "999.00", currency: "USD" },
+          null,
+          null,
+          "2024-01-05",
+          "2024-01-05",
+          "Assets:Bank",
+          { number: "999.00", currency: "USD" },
+        ],
+        [
+          "2024-01-06",
+          "Assets:Bank",
+          { number: "10", currency: "USD" },
+          null,
+          null,
+          "2024-01-06",
+          "2024-01-06",
+          "Assets:Bank",
+          { number: "10", currency: "USD" },
+        ],
+      ],
+      errors: [],
+    });
+
+    const result = await service().queryShell(
+      params("SELECT *, date FROM #balances"),
+    );
+
+    expect(queryMock.mock.calls[0]?.[2]).toBe(
+      "SELECT *, date, date, account, amount FROM #balances",
+    );
+    expect(result.table!.rows).toEqual([
+      [
+        "2024-01-05",
+        "Assets:Bank",
+        { USD: "999.00" },
+        null,
+        { USD: "-989.00" },
+        "2024-01-05",
+      ],
+      ["2024-01-06", "Assets:Bank", { USD: "10" }, null, null, "2024-01-06"],
+    ]);
+  });
+
+  it("passes through subqueries over #balances that do not read discrepancy", async () => {
+    queryMock.mockResolvedValue({
+      columns: ["date", "account"],
+      rows: [["2024-01-05", "Assets:Bank"]],
+      errors: [],
+    });
+
+    const result = await service().queryShell(
+      params("SELECT date, account FROM (SELECT date, account FROM #balances)"),
+    );
+
+    expect(queryMock).toHaveBeenCalledTimes(1);
+    expect(parseMock).not.toHaveBeenCalled();
+    expect(result.table!.rows).toEqual([["2024-01-05", "Assets:Bank"]]);
+  });
 });

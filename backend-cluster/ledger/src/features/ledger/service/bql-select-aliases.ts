@@ -125,7 +125,7 @@ function topLevelSelectList(query: string): string | undefined {
 }
 
 /** The words of a query outside strings and comments, with their paren depth. */
-export type QueryWord = {
+type QueryWord = {
   text: string;
   start: number;
   end: number;
@@ -137,7 +137,7 @@ export type QueryWord = {
  * of the query outside strings and comments (w23-routine/m19). `end` is where the
  * first depth-0 clause word begins, so text can be appended to the list there.
  */
-export function selectClauses(query: string):
+function selectClauses(query: string):
   | {
       start: number;
       end: number;
@@ -265,7 +265,7 @@ function isCutWord(token: Token): boolean {
 }
 
 /** Split a SELECT list on depth-0 commas (strings/comments/parens aware). */
-export function splitTopLevel(list: string): string[] {
+function splitTopLevel(list: string): string[] {
   const items: string[] = [];
   let depth = 0;
   let start = 0;

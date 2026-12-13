@@ -258,6 +258,141 @@ function assert(condition: boolean, message: string): asserts condition {
   console.log(`✓ ${message}`);
 }
 
+/**
+ * w31-routine/494: `balances.discrepancy` through wildcard, DISTINCT, and
+ * subquery shapes on the live engine. The raw engine leaves `discrepancy` NULL
+ * on failing balance assertions; the shell must either fill every discrepancy
+ * column accurately or refuse with `BAD_USER_INPUT` naming the supported form,
+ * while leaving non-discrepancy `#balances` subqueries alone.
+ */
+async function verifyBalancesDiscrepancy(): Promise<void> {
+  const source = [
+    "2026-01-01 open Assets:Bank:Checking USD",
+    "2026-01-01 open Equity:Opening USD",
+    '2026-01-02 * "Opening"',
+    "  Assets:Bank:Checking 2970.00 USD",
+    "  Equity:Opening -2970.00 USD",
+    "2026-01-07 balance Assets:Bank:Checking 99999.00 USD",
+    "2026-01-08 balance Assets:Bank:Checking 2970.00 USD",
+    "",
+  ].join("\n");
+  const raw = await withLedger({ "main.bean": source }, "main.bean", (ledger) =>
+    ledger.query("SELECT * FROM #balances ORDER BY date"),
+  );
+  deepStrictEqual(
+    raw.rows.map((row) => row[4]),
+    [null, null],
+    "raw engine still leaves balances.discrepancy NULL on a failing assertion",
+  );
+
+  const shell = new LedgerShellService(
+    singleFileRepoFactory(source) as never,
+    {} as never,
+  );
+  const params = { ledgerId: "synthetic/balances-discrepancy", userId: undefined };
+  const rowsOf = async (query: string) =>
+    (await shell.queryShell({ ...params, query })).table?.rows;
+  const diff = { USD: "-97029.00" };
+  const failing = [
+    "2026-01-07",
+    "Assets:Bank:Checking",
+    { USD: "99999.00" },
+    null,
+    diff,
+  ];
+  const passing = [
+    "2026-01-08",
+    "Assets:Bank:Checking",
+    { USD: "2970.00" },
+    null,
+    null,
+  ];
+
+  // Control and multi-item wildcard projections fill every discrepancy column.
+  deepStrictEqual(
+    await rowsOf("SELECT * FROM #balances ORDER BY date"),
+    [failing, passing],
+    "SELECT * FROM #balances fills discrepancy",
+  );
+  deepStrictEqual(
+    await rowsOf("SELECT *, date FROM #balances ORDER BY date"),
+    [
+      [...failing, "2026-01-07"],
+      [...passing, "2026-01-08"],
+    ],
+    "SELECT *, date FROM #balances fills discrepancy",
+  );
+  deepStrictEqual(
+    await rowsOf("SELECT date, * FROM #balances ORDER BY date"),
+    [
+      ["2026-01-07", ...failing],
+      ["2026-01-08", ...passing],
+    ],
+    "SELECT date, * FROM #balances fills discrepancy",
+  );
+  deepStrictEqual(
+    await rowsOf("SELECT *, discrepancy FROM #balances ORDER BY date"),
+    [
+      [...failing, diff],
+      [...passing, null],
+    ],
+    "SELECT *, discrepancy FROM #balances fills both discrepancy columns without touching account",
+  );
+  deepStrictEqual(
+    await rowsOf("SELECT 1 AS date, * FROM #balances ORDER BY date"),
+    [
+      [1, ...failing],
+      [1, ...passing],
+    ],
+    "SELECT 1 AS date, * FROM #balances looks up keys from hidden columns, not the aliased literal",
+  );
+
+  // Refused shapes: never silently return discrepancy: null.
+  const refused = {
+    name: BadUserInputError.name,
+    message:
+      /balances\.discrepancy cannot be used here.*SELECT date, account, amount, discrepancy FROM balances/,
+  };
+  for (const query of [
+    "SELECT DISTINCT * FROM #balances ORDER BY date",
+    "SELECT DISTINCT *, date FROM #balances ORDER BY date",
+    "SELECT * FROM #balances ORDER BY 5",
+    "SELECT *, date FROM #balances ORDER BY 5",
+    "SELECT *, date FROM #balances ORDER BY 7",
+    "SELECT * FROM (SELECT * FROM #balances) ORDER BY date",
+    "SELECT date, discrepancy FROM (SELECT * FROM #balances) ORDER BY date",
+    "SELECT date, d FROM (SELECT date, discrepancy AS d FROM #balances) ORDER BY date",
+    "SELECT * FROM (SELECT * FROM (SELECT * FROM #balances)) ORDER BY date",
+    "SELECT date FROM (SELECT date, account FROM #balances WHERE discrepancy IS NULL)",
+    "SELECT discrepancy.number FROM #balances",
+  ]) {
+    await rejects(() => shell.queryShell({ ...params, query }), refused);
+    await rejects(() => shell.queryShellText({ ...params, query }), refused);
+  }
+
+  // Passing controls: non-discrepancy #balances queries and subqueries stay green.
+  const expectedDates = [
+    ["2026-01-07", "Assets:Bank:Checking"],
+    ["2026-01-08", "Assets:Bank:Checking"],
+  ];
+  for (const query of [
+    "SELECT date, account FROM (SELECT date, account FROM #balances) ORDER BY date",
+    "SELECT date, account FROM (SELECT * FROM #balances) ORDER BY date",
+    "SELECT * FROM (SELECT date, account FROM #balances) ORDER BY date",
+    "SELECT DISTINCT date, account FROM #balances ORDER BY date",
+  ]) {
+    deepStrictEqual(await rowsOf(query), expectedDates, query);
+  }
+  deepStrictEqual(
+    await rowsOf("SELECT count(*) FROM (SELECT * FROM #balances)"),
+    [[2]],
+    "SELECT count(*) FROM (SELECT * FROM #balances) never reads discrepancy",
+  );
+  console.log(
+    "✓ balances.discrepancy fills multi-item wildcards and refuses DISTINCT * and #balances subqueries reading discrepancy (w31-routine/494)",
+  );
+}
+
 /** The stock answers for this fixture are captured in the BQL oracle. */
 async function verifyFilteredPrint(): Promise<void> {
   const source = readFileSync(
@@ -13378,6 +13513,7 @@ poptag #qa-pushed
   await verifyDrainedAndCommodityAttrErrors();
   await verifyBalanceResiduals();
   await verifyBalanceFigures();
+  await verifyBalancesDiscrepancy();
   await verifyKnownPlacedErrors();
   await verifyEditErrorLines();
   await verifyProjectedEditLines();

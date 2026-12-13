@@ -40,14 +40,62 @@ describe("planDiscrepancy", () => {
       hidden: 0,
       columns: "named",
     });
+    expect(fill("SELECT ALL * FROM #balances")).toMatchObject({
+      query: "SELECT ALL * FROM #balances",
+      hidden: 0,
+      columns: "named",
+    });
+  });
+
+  it("fills multi-item wildcard lists at each expanded discrepancy column and appends hidden keys", () => {
+    expect(fill("SELECT *, date FROM #balances")).toMatchObject({
+      query: "SELECT *, date, date, account, amount FROM #balances",
+      hidden: 3,
+      columns: [4],
+    });
+    expect(fill("SELECT date, * FROM #balances")).toMatchObject({
+      query: "SELECT date, *, date, account, amount FROM #balances",
+      hidden: 3,
+      columns: [5],
+    });
+    expect(fill("SELECT *, * FROM #balances")).toMatchObject({
+      query: "SELECT *, *, date, account, amount FROM #balances",
+      hidden: 3,
+      columns: [4, 9],
+    });
+    expect(fill("SELECT *, discrepancy FROM #balances")).toMatchObject({
+      query: "SELECT *, discrepancy, date, account, amount FROM #balances",
+      hidden: 3,
+      columns: [4, 5],
+    });
+    expect(fill("SELECT *, discrepancy AS d FROM #balances")).toMatchObject({
+      query: "SELECT *, discrepancy AS d, date, account, amount FROM #balances",
+      hidden: 3,
+      columns: [4, 5],
+    });
+    expect(fill("SELECT *, date AS discrepancy FROM #balances")).toMatchObject({
+      query:
+        "SELECT *, date AS discrepancy, date, account, amount FROM #balances",
+      hidden: 3,
+      columns: [4],
+    });
   });
 
   it("leaves a query alone that does not read discrepancy or the balances table", () => {
     for (const query of [
       "SELECT account, amount FROM balances",
+      "SELECT DISTINCT date, account FROM #balances",
+      "SELECT date, count(*) FROM #balances GROUP BY date",
+      "SELECT meta.discrepancy FROM #balances",
       "SELECT discrepancy FROM postings",
       "SELECT account, sum(position) GROUP BY account",
       "SELECT 'discrepancy' FROM balances",
+      "SELECT date, account FROM (SELECT date, account FROM #balances)",
+      "SELECT date, account FROM (SELECT * FROM #balances)",
+      "SELECT count(*) FROM (SELECT * FROM #balances)",
+      "SELECT * FROM (SELECT date, account FROM #balances)",
+      "SELECT count(*) FROM (SELECT date, account FROM #balances)",
+      "SELECT * FROM (SELECT count(*) FROM #balances)",
     ])
       expect(planDiscrepancy(query)).toEqual({ kind: "none" });
   });
@@ -56,12 +104,18 @@ describe("planDiscrepancy", () => {
     for (const query of [
       "SELECT date, account, amount, discrepancy FROM balances ORDER BY 4",
       "SELECT date, account, amount, discrepancy FROM balances ORDER BY 4 DESC",
+      "SELECT date, account, amount, discrepancy FROM balances ORDER BY date, 4 DESC",
+      "SELECT * FROM #balances ORDER BY 5",
+      "SELECT *, date FROM #balances ORDER BY 5",
+      "SELECT date, * FROM #balances ORDER BY 6",
+      "SELECT *, discrepancy FROM #balances ORDER BY 6",
       // An ordinal past the last visible column: stock refuses it
       // (`invalid ORDER-BY column index`), but the appended key columns
       // would make it sort by one of them instead.
       "SELECT discrepancy FROM balances ORDER BY 2",
       "SELECT date, discrepancy FROM #balances ORDER BY 3",
       "SELECT date, discrepancy FROM balances ORDER BY 5",
+      "SELECT *, date FROM #balances ORDER BY 7",
     ])
       expect(() => planDiscrepancy(query)).toThrow(
         /balances\.discrepancy cannot be used here/,
@@ -70,14 +124,28 @@ describe("planDiscrepancy", () => {
 
   it("still fills when ORDER BY names a real column or its position", () => {
     expect(
-      fill("SELECT date, account, amount, discrepancy FROM balances ORDER BY date"),
+      fill(
+        "SELECT date, account, amount, discrepancy FROM balances ORDER BY date",
+      ),
     ).toMatchObject({ columns: [3] });
     expect(
-      fill("SELECT date, account, amount, discrepancy FROM balances ORDER BY 1"),
+      fill(
+        "SELECT date, account, amount, discrepancy FROM balances ORDER BY 1",
+      ),
     ).toMatchObject({ columns: [3] });
     expect(
-      fill("SELECT date, account, amount, discrepancy FROM balances ORDER BY 2"),
+      fill(
+        "SELECT date, account, amount, discrepancy FROM balances ORDER BY 2",
+      ),
     ).toMatchObject({ columns: [3] });
+    expect(fill("SELECT * FROM #balances ORDER BY 1")).toMatchObject({
+      hidden: 0,
+      columns: "named",
+    });
+    expect(fill("SELECT *, date FROM #balances ORDER BY 6")).toMatchObject({
+      hidden: 3,
+      columns: [4],
+    });
   });
 
   it("refuses a discrepancy alias used outside its own projection", () => {
@@ -86,16 +154,20 @@ describe("planDiscrepancy", () => {
       "SELECT discrepancy AS d FROM balances ORDER BY D DESC",
       "SELECT discrepancy AS d FROM balances WHERE d IS NOT NULL",
       "SELECT discrepancy AS d, d FROM balances",
+      "SELECT *, discrepancy AS d FROM #balances ORDER BY d",
     ])
       expect(() => planDiscrepancy(query)).toThrow(
         /balances\.discrepancy cannot be used here/,
       );
   });
 
-  it("fills a redundant alias: it names the same plain projection", () => {
+  it("fills a redundant alias or an alias sharing the table name", () => {
     expect(
       fill("SELECT discrepancy AS discrepancy FROM balances"),
     ).toMatchObject({ columns: [0] });
+    expect(fill("SELECT discrepancy AS balances FROM balances")).toMatchObject({
+      columns: [0],
+    });
   });
 
   it("refuses discrepancy where the engine would evaluate it over NULL", () => {
@@ -103,10 +175,39 @@ describe("planDiscrepancy", () => {
       "SELECT account FROM balances WHERE discrepancy",
       "SELECT account FROM balances ORDER BY discrepancy DESC",
       "SELECT abs(discrepancy) FROM balances",
+      "SELECT discrepancy.number FROM #balances",
       "SELECT discrepancy IS NULL FROM balances",
       "SELECT account, discrepancy FROM balances GROUP BY account, discrepancy",
       "SELECT count(discrepancy) FROM balances",
       "SELECT DISTINCT discrepancy FROM balances",
+      "SELECT DISTINCT * FROM #balances",
+      "SELECT DISTINCT *, date FROM #balances",
+      "SELECT DISTINCT date, * FROM #balances",
+      "SELECT *, count(*) FROM #balances",
+      "SELECT * FROM #balances GROUP BY date",
+      "SELECT * FROM #balances HAVING count(*) > 0",
+    ])
+      expect(() => planDiscrepancy(query)).toThrow(
+        /balances\.discrepancy cannot be used here.*SELECT date, account, amount, discrepancy FROM balances/,
+      );
+  });
+
+  it("refuses subqueries over balances that consume or evaluate discrepancy", () => {
+    for (const query of [
+      "SELECT * FROM (SELECT * FROM #balances)",
+      "SELECT date, discrepancy FROM (SELECT * FROM #balances)",
+      "SELECT date, discrepancy FROM (SELECT date, discrepancy FROM #balances)",
+      "SELECT date, d FROM (SELECT date, discrepancy AS d FROM #balances)",
+      "SELECT date, x FROM (SELECT date, d AS x FROM (SELECT date, discrepancy AS d FROM #balances))",
+      "SELECT * FROM (SELECT DISTINCT * FROM #balances)",
+      "SELECT count(*) FROM (SELECT DISTINCT * FROM #balances)",
+      "SELECT * FROM (SELECT *, date FROM #balances)",
+      "SELECT * FROM (SELECT * FROM (SELECT * FROM #balances))",
+      "SELECT date FROM (SELECT date, account FROM #balances WHERE discrepancy IS NULL)",
+      "SELECT date FROM (SELECT * FROM #balances WHERE discrepancy IS NULL)",
+      "SELECT date FROM (SELECT * FROM #balances ORDER BY 5)",
+      "SELECT date FROM (SELECT date, discrepancy AS d FROM #balances ORDER BY d)",
+      "SELECT date FROM (SELECT * FROM #balances) WHERE discrepancy IS NULL",
     ])
       expect(() => planDiscrepancy(query)).toThrow(
         /balances\.discrepancy cannot be used here.*SELECT date, account, amount, discrepancy FROM balances/,
@@ -192,6 +293,59 @@ describe("applyDiscrepancy", () => {
     );
     expect(out.columns).toHaveLength(5);
     expect(out.rows[0]?.[4]).toEqual({ number: "-989.00", currency: "USD" });
+  });
+
+  it("fills multi-item wildcard results at expanded discrepancy positions without overwriting other columns", () => {
+    const multi: QueryResult = {
+      columns: [
+        "date",
+        "account",
+        "amount",
+        "tolerance",
+        "discrepancy",
+        "discrepancy",
+        "date",
+        "account",
+        "amount",
+      ],
+      rows: [
+        [
+          "2024-01-05",
+          "Assets:Bank",
+          { number: "999.00", currency: "USD" },
+          null,
+          null,
+          null,
+          "2024-01-05",
+          "Assets:Bank",
+          { number: "999.00", currency: "USD" },
+        ],
+      ],
+      errors: [],
+    };
+    const out = applyDiscrepancy(
+      multi,
+      fill("SELECT *, discrepancy FROM #balances"),
+      diffs,
+    );
+    expect(out.columns).toEqual([
+      "date",
+      "account",
+      "amount",
+      "tolerance",
+      "discrepancy",
+      "discrepancy",
+    ]);
+    expect(out.rows).toEqual([
+      [
+        "2024-01-05",
+        "Assets:Bank",
+        { number: "999.00", currency: "USD" },
+        null,
+        { number: "-989.00", currency: "USD" },
+        { number: "-989.00", currency: "USD" },
+      ],
+    ]);
   });
 
   it("returns the result as it was when a row has no usable keys", () => {
