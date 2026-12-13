@@ -155,7 +155,9 @@ describe("Ledger resolvers (delegation)", () => {
       expect(workflow.deleteLedgerFile).toHaveBeenCalledWith({
         identity: IDENTITY,
         ledgerId: "o/l",
-        input,
+        // w31-routine/505: the resolver folds the remove_includes twin into
+        // removeIncludes, off when both are missing.
+        input: { ...input, removeIncludes: false },
       });
     });
 
@@ -171,8 +173,21 @@ describe("Ledger resolvers (delegation)", () => {
         path: "a.bean",
         sha: "s",
         message: "prune",
+        removeIncludes: false,
       });
       expect(call.input).not.toHaveProperty("description");
+    });
+
+    // w31-routine/505: the MCP spelling reaches the workflow as `removeIncludes`,
+    // never as a stray `remove_includes` key.
+    it("deleteLedgerFile folds the remove_includes twin into removeIncludes", async () => {
+      const input = { path: "a.bean", sha: "s", remove_includes: true };
+      await mutationResolver.deleteLedgerFile("o/l", input as never, ctx);
+      const call = workflow.deleteLedgerFile.mock.calls[0][0] as unknown as {
+        input: Record<string, unknown>;
+      };
+      expect(call.input).toMatchObject({ removeIncludes: true });
+      expect(call.input).not.toHaveProperty("remove_includes");
     });
 
     // w23-routine/233: the workflow's verdict reaches the response flat, as REST's.

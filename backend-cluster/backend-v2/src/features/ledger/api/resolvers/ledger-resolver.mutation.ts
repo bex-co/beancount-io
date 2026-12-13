@@ -5,6 +5,8 @@ import { IContext } from "@/server/graphql/context";
 import { ILedgerWorkflow } from "@/features/ledger/workflow/ledger-workflow";
 import { resolveCommitMessage } from "@/features/ledger/utils/commit-message-alias";
 import {
+  REMOVE_INCLUDES_NAMES,
+  resolveFlagAlias,
   withResolvedPreview,
   writeFlagsInput,
 } from "@/features/ledger/utils/flag-alias";
@@ -26,6 +28,27 @@ function withResolvedMessage<
     ),
   };
 }
+
+/**
+ * Fold the `remove_includes` alias into `removeIncludes` (w31-routine/505),
+ * dropping the alias key so the workflow sees its own contract only.
+ */
+function withResolvedRemoveIncludes<
+  T extends {
+    removeIncludes?: boolean | null;
+    remove_includes?: boolean | null;
+  },
+>(input: T): Omit<T, "remove_includes"> & { removeIncludes: boolean } {
+  const { remove_includes, ...rest } = input;
+  return {
+    ...rest,
+    removeIncludes: resolveFlagAlias(
+      { primary: remove_includes, legacy: rest.removeIncludes },
+      REMOVE_INCLUDES_NAMES,
+    ),
+  };
+}
+
 import type { CreateLedgerCommand } from "@/features/ledger/workflow/ledger-workflow.types";
 import {
   Ledger,
@@ -150,7 +173,7 @@ export class LedgerMutationResolver {
     return this.workflow.deleteLedgerFile({
       identity: ctx.getCurrentIdentity(),
       ledgerId,
-      input: withResolvedMessage(input),
+      input: withResolvedMessage(withResolvedRemoveIncludes(input)),
     });
   }
 

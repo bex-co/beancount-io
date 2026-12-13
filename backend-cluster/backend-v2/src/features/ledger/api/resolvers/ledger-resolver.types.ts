@@ -515,6 +515,12 @@ export class DeleteLedgerFileInput {
       "Also drop the exact `include` lines of other ledger files that reach this file, in the same commit. Without it, deleting an included file is refused. Glob includes are left as they are.",
   })
   removeIncludes?: boolean;
+
+  @Field(() => Boolean, {
+    nullable: true,
+    description: "Alias of removeIncludes, as MCP spells it.",
+  })
+  remove_includes?: boolean;
 }
 
 @ArgsType()

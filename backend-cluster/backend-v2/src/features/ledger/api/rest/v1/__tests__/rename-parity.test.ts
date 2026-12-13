@@ -445,38 +445,79 @@ async function fixture(
     deleteFile: async (
       surface: string,
       path: string,
-      removeIncludes?: boolean,
+      removeIncludes?:
+        | boolean
+        | {
+            removeIncludes?: boolean | null;
+            remove_includes?: boolean | null;
+          },
     ) => {
       if (surface === "rest") {
+        const bodyPayload =
+          typeof removeIncludes === "object"
+            ? removeIncludes
+            : removeIncludes
+              ? { removeIncludes }
+              : {};
         const response = await fetch(
           `${rest.url}/api-gateway/v1/ledgers/alice/main/files/${path}`,
           {
             method: "DELETE",
             headers: { "content-type": "application/json" },
-            body: JSON.stringify(removeIncludes ? { removeIncludes } : {}),
+            body: JSON.stringify(bodyPayload),
           },
         );
-        const body = (await response.json()) as { commit?: string };
+        const body = (await response.json()) as {
+          commit?: string;
+          error?: { code?: string; message?: string };
+        };
         return {
           success: response.status === 200,
           result: body,
+          code: body.error?.code,
+          message: body.error?.message,
           commit: body.commit,
         };
       }
       if (surface === "gql") {
+        const flags =
+          typeof removeIncludes === "object"
+            ? removeIncludes
+            : removeIncludes === undefined
+              ? {}
+              : { removeIncludes };
+        const flagKeys = (
+          ["removeIncludes", "remove_includes"] as const
+        ).filter((key) => key in flags);
+        const defs = [
+          "$path:String!",
+          "$sha:String!",
+          ...flagKeys.map((key) => `$${key}:Boolean`),
+        ].join(",");
+        const uses = [
+          "path:$path",
+          "sha:$sha",
+          ...flagKeys.map((key) => `${key}:$${key}`),
+        ].join(",");
         const result = await graphql({
           schema,
-          source: `mutation($path:String!,$sha:String!,$remove:Boolean) { deleteLedgerFile(ledgerId:"alice/main",path:$path,sha:$sha,removeIncludes:$remove) { path commit } }`,
+          source: `mutation(${defs}) { deleteLedgerFile(ledgerId:"alice/main",${uses}) { path commit } }`,
           variableValues: {
             path,
             sha: files.get(path)?.sha ?? "0".repeat(40),
-            remove: removeIncludes,
+            ...flags,
           },
           contextValue: { identity: caller, getCurrentIdentity: () => caller },
         });
+        const error = result.errors?.[0];
+        const extensions = error
+          ? formatError(error.toJSON(), error).extensions
+          : undefined;
         return {
           success: !result.errors,
           result,
+          code: extensions?.code,
+          message: error?.message,
           commit:
             (
               result.data?.deleteLedgerFile as
@@ -485,17 +526,30 @@ async function fixture(
             )?.commit ?? undefined,
         };
       }
+      const flagArgs =
+        typeof removeIncludes === "object"
+          ? removeIncludes
+          : removeIncludes
+            ? { remove_includes: true }
+            : {};
       const result = await client.callTool({
         name: "deleteLedgerFiles",
         arguments: {
           description: "prune",
           files: [{ path }],
-          ...(removeIncludes ? { remove_includes: true } : {}),
+          ...flagArgs,
         },
       });
+      const failure = (
+        result.structuredContent as {
+          error?: { code?: string; message?: string };
+        }
+      )?.error;
       return {
         success: !result.isError,
         result: result.structuredContent,
+        code: failure?.code,
+        message: failure?.message,
         commit: (result.structuredContent as { result?: { commit?: string } })
           ?.result?.commit,
       };
@@ -2244,7 +2298,115 @@ describe.each(["rest", "mcp", "gql"])("delete guard via %s", (surface) => {
       await f.close();
     }
   });
+
+  // w31-routine/505: DELETE_INCLUDE_GUARD_DESCRIPTION advertises both
+  // `removeIncludes` and `remove_includes`; GraphQL omitted the alias arg.
+  it("accepts the other surface's removeIncludes spelling", async () => {
+    const f = await fixture(identity, {
+      "main.bean":
+        '; main\ninclude "second.bean"\ninclude "books/*.bean"\ninclude "keep.bean"\n',
+      "second.bean": "; doomed\n",
+      "keep.bean": "; keep\n",
+    });
+    const commitSha = "deadbeef".repeat(5);
+    f.state.commit = commitSha;
+    try {
+      const twinFlag =
+        surface === "mcp"
+          ? { removeIncludes: true }
+          : { remove_includes: true };
+      const outcome = await f.deleteFile(surface, "second.bean", twinFlag);
+      expect(outcome.success).toBe(true);
+      expect(outcome.commit).toBe(commitSha);
+      expect(f.files.has("second.bean")).toBe(false);
+      expect(f.files.get("main.bean")?.content).toBe(
+        '; main\ninclude "books/*.bean"\ninclude "keep.bean"\n',
+      );
+      expect(f.change).toHaveBeenCalledTimes(1);
+    } finally {
+      await f.close();
+    }
+  });
+
+  it.each([
+    { removeIncludes: true, remove_includes: false },
+    { removeIncludes: false, remove_includes: true },
+  ])(
+    "refuses conflicting removeIncludes and remove_includes flags (%j)",
+    async (flags) => {
+      const f = await fixture(identity, included);
+      try {
+        const outcome = await f.deleteFile(surface, "second.bean", flags);
+        expect(outcome).toMatchObject({
+          success: false,
+          code: "BAD_USER_INPUT",
+          message: expect.stringMatching(/remove_includes.*removeIncludes/),
+        });
+        expect(f.files.has("second.bean")).toBe(true);
+        expect(f.files.get("main.bean")?.content).toBe(included["main.bean"]);
+        expect(f.change).not.toHaveBeenCalled();
+      } finally {
+        await f.close();
+      }
+    },
+  );
 });
+
+// w31-routine/505: REST and GraphQL expose both removeIncludes twins as
+// nullable booleans, so explicit null on either twin must act as absent.
+describe.each(["rest", "gql"])(
+  "delete guard nullable removeIncludes twins via %s (w31-routine/505)",
+  (surface) => {
+    const included = {
+      "main.bean": '; main\ninclude "second.bean"\ninclude "keep.bean"\n',
+      "second.bean": "; doomed\n",
+      "keep.bean": "; keep\n",
+    };
+
+    it.each([
+      { removeIncludes: true, remove_includes: null },
+      { removeIncludes: null, remove_includes: true },
+    ])(
+      "treats explicit null on the unused twin as absent (%j)",
+      async (flags) => {
+        const f = await fixture(identity, included);
+        const commitSha = "abcd1234".repeat(5);
+        f.state.commit = commitSha;
+        try {
+          const outcome = await f.deleteFile(surface, "second.bean", flags);
+          expect(outcome.success).toBe(true);
+          expect(outcome.commit).toBe(commitSha);
+          expect(f.files.has("second.bean")).toBe(false);
+          expect(f.files.get("main.bean")?.content).toBe(
+            '; main\ninclude "keep.bean"\n',
+          );
+          expect(f.change).toHaveBeenCalledTimes(1);
+        } finally {
+          await f.close();
+        }
+      },
+    );
+
+    it("treats both twins explicitly null as absent", async () => {
+      const f = await fixture(identity, included);
+      try {
+        const outcome = await f.deleteFile(surface, "second.bean", {
+          removeIncludes: null,
+          remove_includes: null,
+        });
+        expect(outcome.success).toBe(false);
+        expect(outcome.code).toBe("BAD_USER_INPUT");
+        expect(JSON.stringify(outcome.result)).toContain(
+          "second.bean is still included by main.bean",
+        );
+        expect(f.files.has("second.bean")).toBe(true);
+        expect(f.change).not.toHaveBeenCalled();
+      } finally {
+        await f.close();
+      }
+    });
+  },
+);
 
 // w31-routine/097: lines inside multiline Beancount strings must never be treated as
 // `include` directives by delete, rename, or cross-folder file moves.
