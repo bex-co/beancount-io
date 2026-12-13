@@ -9,7 +9,7 @@ import {
 import { tokenize } from "./bql-tokens";
 import {
   failed,
-  type Inventory,
+  type InventoryCall,
   inventoryCalls,
   isInventory,
   probeGroups,
@@ -45,14 +45,13 @@ import {
  * - A subquery's column that is one of those is checked on the subquery's
  *   own groups or rows (w31-routine/360).
  * - Any other inventory argument has no such probe and is refused as it
- *   stands: `units(…)`, `value(…)`, `convert(…)` or `filter_currency(…)` of
- *   one, `sum(balance)`, the engine's `account_balance`, or an alias.
+ *   stands: `units(…)`, `value(…)`, `convert(…)`, `filter_currency(…)` or
+ *   `coalesce(…)` of one, `sum(balance)`, the engine's `account_balance`, or
+ *   an alias.
  *
  * Remove once the engine costs an inventory per currency; the live checks in
  * `scripts/verify-rustledger.ts` show when.
  */
-
-type CostCall = { text: string; inventory: Inventory };
 
 /**
  * The query error for a `cost(…)` of an inventory whose answer would add
@@ -71,24 +70,25 @@ export function collapsedInventoryCostError(
   if (tokens === undefined) return undefined;
   const significant = tokens.filter((token) => token.kind !== "space");
   const parsed: Query = { scopes: selectScopes(significant), significant };
-  const calls: CostCall[] = inventoryCalls(query, parsed, "cost").filter(
-    ({ args }) => args.length === 1,
+  const calls: InventoryCall[] = inventoryCalls(parsed, "cost").filter(
+    ({ argCount }) => argCount === 1,
   );
   if (calls.length === 0) return undefined;
   // Every other inventory call can hold several currencies.
   const unchecked = calls.find(
-    ({ inventory }) =>
-      inventory.kind === "unchecked" || inventory.kind === "call",
+    ({ inventory }) => inventory.kind === "unchecked",
   );
-  if (unchecked !== undefined) return refusal(unchecked.text, false);
+  if (unchecked !== undefined) {
+    return refusal(query.slice(unchecked.start, unchecked.end), false);
+  }
   for (const own of new Set(
     calls.flatMap(({ inventory }) =>
       inventory.kind === "sum" ? [inventory.own] : [],
     ),
   )) {
-    const sums = calls.flatMap(({ text, inventory }) =>
-      inventory.kind === "sum" && inventory.own === own
-        ? [{ text, of: inventory.of }]
+    const sums = calls.flatMap((call) =>
+      call.inventory.kind === "sum" && call.inventory.own === own
+        ? [{ call, of: call.inventory.of }]
         : [],
     );
     const wrong = wrongSum(query, own, sums, run);
@@ -101,9 +101,11 @@ export function collapsedInventoryCostError(
   )) {
     const call = calls.find(
       ({ inventory }) => inventory.kind === "balance" && inventory.own === own,
-    ) as CostCall;
+    ) as InventoryCall;
     const correct = balancesCorrect(query, own, run);
-    if (correct !== true) return refusal(call.text, correct === false);
+    if (correct !== true) {
+      return refusal(query.slice(call.start, call.end), correct === false);
+    }
   }
   return undefined;
 }
@@ -116,12 +118,15 @@ export function collapsedInventoryCostError(
 function wrongSum(
   query: string,
   own: Own[],
-  sums: { text: string; of: Own[] }[],
+  sums: { call: InventoryCall; of: Own[] }[],
   run: (query: string) => QueryResult,
 ): QueryResult | undefined {
   const added = sums.map(({ of }) => `sum(cost(${textOf(query, of)}))`);
   const probe = probeGroups(query, own, added, run);
-  if (failed(probe)) return refusal((sums[0] as { text: string }).text, false);
+  if (failed(probe)) {
+    const first = (sums[0] as { call: InventoryCall }).call;
+    return refusal(query.slice(first.start, first.end), false);
+  }
   const offset = probe.columns.length - sums.length;
   const wrong = sums.find((_, index) =>
     probe.rows.some((row) => {
@@ -129,7 +134,7 @@ function wrongSum(
       return isInventory(cell) && !oneLabel(cell.positions);
     }),
   );
-  return wrong && refusal(wrong.text, true);
+  return wrong && refusal(query.slice(wrong.call.start, wrong.call.end), true);
 }
 
 /**

@@ -1,4 +1,8 @@
-import type { DirectiveJson, LedgerOptions } from "@rustledger/wasm";
+import type {
+  DirectiveJson,
+  LedgerOptions,
+  QueryResult,
+} from "@rustledger/wasm";
 
 // The engine refuses each query below with a syntax error, as rustledger
 // 0.24.0 does, so the time measured is the query guards' own. Its ledger
@@ -66,7 +70,9 @@ import { entryAccountsError } from "../entry-accounts";
 import { groupByCoverageError } from "../group-by-coverage-guard";
 import { idColumnError } from "../id-column-guard";
 import { integerOverflowError } from "../integer-overflow-guard";
+import { collapsedInventoryCostError } from "../inventory-cost-guard";
 import { inventoryGroupByError } from "../inventory-group-by-guard";
+import { convertedInventoryValueError } from "../inventory-value-guard";
 import { joinstrArityError } from "../joinstr-arity-guard";
 import { mixedComparisonError } from "../mixed-comparison-guard";
 import { ordinalRangeError } from "../ordinal-range-guard";
@@ -377,6 +383,12 @@ describe("a query of string calls at the size cap", () => {
 
 describe("each query guard at the size cap", () => {
   const today = "2026-12-05";
+  const okResult = {
+    columns: ["c"],
+    rows: [],
+    errors: [],
+  } as unknown as QueryResult;
+  const noopRun = () => okResult;
   it.each<[string, (query: string) => unknown, Sized]>([
     [
       "block comments that never close",
@@ -825,6 +837,40 @@ describe("each query guard at the size cap", () => {
       "keepOffsets on many trailing-backslash literals and comments (blankCommentsAndStrings)",
       (query) => blankCommentsAndStrings(query, true),
       filled("SELECT ", "'\\', /* ' */ ", "1"),
+    ],
+    // w31-routine/541: iterative, memoized inventoryCalls stays linear and
+    // stack-safe on deep/wide coalesce(...) and nested coalesce(b, b) subqueries.
+    [
+      "deep nested coalesce around balance (collapsedInventoryCostError)",
+      (query) => collapsedInventoryCostError(query, okResult, noopRun),
+      (size) =>
+        `${nested("SELECT cost(", "coalesce(", "balance", ")")(size - 1)})`,
+    ],
+    [
+      "many coalesce arguments ending in balance (collapsedInventoryCostError)",
+      (query) => collapsedInventoryCostError(query, okResult, noopRun),
+      filled("SELECT cost(coalesce(", "NULL, ", "balance))"),
+    ],
+    [
+      "deep nested coalesce around units(balance) (convertedInventoryValueError)",
+      (query) => convertedInventoryValueError(query, okResult, noopRun),
+      (size) =>
+        `${nested("SELECT value(", "coalesce(", "units(balance)", ")")(size - 1)})`,
+    ],
+    [
+      "deeply nested FROM (SELECT coalesce(b, b) AS b) over units(balance) (convertedInventoryValueError)",
+      (query) => convertedInventoryValueError(query, okResult, noopRun),
+      nested(
+        "SELECT value(b) ",
+        "FROM (SELECT coalesce(b, b) AS b ",
+        "FROM (SELECT units(balance) AS b)",
+        ")",
+      ),
+    ],
+    [
+      "deep nested value() around balance (convertedInventoryValueError)",
+      (query) => convertedInventoryValueError(query, okResult, noopRun),
+      nested("SELECT ", "value(", "balance", ")"),
     ],
   ])("%s reads in linear time (%#)", async (_, guard, sized) => {
     const { query, ms, limit } = await atTheCap(sized, guard);

@@ -9,10 +9,10 @@ import {
 import { tokenize } from "./bql-tokens";
 import {
   failed,
-  type Inventory,
   type InventoryCall,
   inventoryCalls,
   isInventory,
+  isLotFree,
   probeGroups,
   probeRows,
 } from "./inventory-calls";
@@ -44,12 +44,14 @@ import {
  *   values, whichever rows the query shows.
  * - A subquery's column that is one of those is checked on the subquery's own
  *   groups or rows.
- * - `units(…)`, `value(…)` and `convert(…)` of an inventory hold no lot, so
- *   their value is left alone, and so is the engine's `value(…, 'USD')`, a
- *   conversion stock does not have (`value-target-guard.ts`).
+ * - `units(…)`, `value(…)` and `convert(…)` of an inventory — and any
+ *   `coalesce(…)` whose inventory arguments are all such lot-free inventories —
+ *   hold no lot, so their value is left alone, and so is the engine's
+ *   `value(…, 'USD')`, a conversion stock does not have (`value-target-guard.ts`).
  * - Any other inventory argument has no such probe and is refused as it
- *   stands: `filter_currency(…)` or `min(…)` of one, `sum(balance)`, the
- *   engine's `account_balance`, or an alias.
+ *   stands: `filter_currency(…)`, `min(…)` or `coalesce(…)` carrying any
+ *   lot-bearing inventory, `sum(balance)`, the engine's `account_balance`, or
+ *   an alias.
  *
  * A date argument that names no column (`2026-08-31`, `today()`) is kept in
  * the probe. One that does (`date`, `max(date)`) varies by row, so the probe
@@ -60,9 +62,6 @@ import {
  * Remove once the engine values an inventory position by position; the live
  * checks in `scripts/verify-rustledger.ts` show when.
  */
-
-/** Calls whose inventory holds no lot, so its value converts nothing. */
-const LOT_FREE: ReadonlySet<string> = new Set(["units", "value", "convert"]);
 
 type ValueCall = InventoryCall & {
   /** The date argument, when it names no column; `""` otherwise. */
@@ -88,10 +87,9 @@ export function convertedInventoryValueError(
   const calls = valueCalls(query, parsed);
   if (calls.length === 0) return undefined;
   const unchecked = calls.find(
-    ({ inventory }) =>
-      inventory.kind === "unchecked" || inventory.kind === "call",
+    ({ inventory }) => inventory.kind === "unchecked",
   );
-  if (unchecked !== undefined) return refusal(unchecked, false);
+  if (unchecked !== undefined) return refusal(query, unchecked, false);
   for (const own of ownsOf(calls, "sum")) {
     const wrong = wrongSum(query, own, ofKind(calls, "sum", own), run);
     if (wrong !== undefined) return wrong;
@@ -108,30 +106,37 @@ export function convertedInventoryValueError(
  * but those of an inventory that holds no lot.
  */
 function valueCalls(query: string, parsed: Query): ValueCall[] {
-  return inventoryCalls(query, parsed, "value").flatMap((call) => {
-    const [, date, ...rest] = call.args;
-    if (rest.length > 0 || lotFree(call.inventory)) return [];
-    if (date === undefined) return [{ ...call, date: "" }];
+  return inventoryCalls(parsed, "value").flatMap((call) => {
+    if (call.argCount > 2 || isLotFree(call.inventory)) return [];
+    const second = call.secondArg;
+    if (second === undefined) return [{ ...call, date: "" }];
+    const { own, lo, hi } = second;
     // A currency target: the engine's own conversion, not stock's value().
-    if (date.length === 1 && date[0]?.token.kind === "string") return [];
-    return [{ ...call, date: namesNoColumn(date) ? textOf(query, date) : "" }];
+    if (hi - lo === 1 && own[lo]?.token.kind === "string") return [];
+    const date = namesNoColumn(own, lo, hi) ? spanText(query, own, lo, hi) : "";
+    return [{ ...call, date }];
   });
 }
 
-/** Whether the inventory holds no lot, whatever it was taken from. */
-function lotFree(inventory: Inventory): boolean {
-  return (
-    inventory.kind === "call" &&
-    (LOT_FREE.has(inventory.name) || lotFree(inventory.of))
-  );
+/** Whether every word of a span names a function it calls. */
+function namesNoColumn(own: Own[], lo: number, hi: number): boolean {
+  for (let at = lo; at < hi; at += 1) {
+    const { token } = own[at] as Own;
+    if (
+      token.kind === "word" &&
+      (at + 1 >= hi || own[at + 1]?.token.text !== "(")
+    ) {
+      return false;
+    }
+  }
+  return true;
 }
 
-/** Whether every word of an expression names a function it calls. */
-function namesNoColumn(expr: Own[]): boolean {
-  return expr.every(
-    ({ token }, at) =>
-      token.kind !== "word" || expr[at + 1]?.token.text === "(",
-  );
+/** The text of `query` spanned by `own[lo .. hi)`, as written. */
+function spanText(query: string, own: Own[], lo: number, hi: number): string {
+  return lo >= hi
+    ? ""
+    : query.slice((own[lo] as Own).token.start, (own[hi - 1] as Own).token.end);
 }
 
 /** The SELECTs whose `kind` inventories the calls read. */
@@ -170,7 +175,7 @@ function wrongSum(
     return [`value(sum(${of})${at})`, `sum(value(${of}${at}))`];
   });
   const probe = probeGroups(query, own, items, run);
-  if (failed(probe)) return refusal(calls[0] as ValueCall, false);
+  if (failed(probe)) return refusal(query, calls[0] as ValueCall, false);
   const offset = probe.columns.length - items.length;
   const wrong = calls.find((_, index) =>
     probe.rows.some(
@@ -181,7 +186,7 @@ function wrongSum(
         ),
     ),
   );
-  return wrong && refusal(wrong, true);
+  return wrong && refusal(query, wrong, true);
 }
 
 /**
@@ -201,7 +206,7 @@ function wrongBalance(
     return [`value(balance${at})`, `value(position${at})`];
   });
   const probe = probeRows(query, own, items, run);
-  if (failed(probe)) return refusal(calls[0] as ValueCall, false);
+  if (failed(probe)) return refusal(query, calls[0] as ValueCall, false);
   const wrong = dates.findIndex((_, index) => {
     const running = new Map<string, BigNumber>();
     return probe.rows.some((row) => {
@@ -211,7 +216,7 @@ function wrongBalance(
   });
   if (wrong === -1) return undefined;
   const call = calls.find(({ date }) => date === dates[wrong]) as ValueCall;
-  return refusal(call, true);
+  return refusal(query, call, true);
 }
 
 /** An Amount or inventory cell's amounts, added up per currency. */
@@ -254,14 +259,19 @@ function sameTotals(
   });
 }
 
-function refusal(call: ValueCall, checked: boolean): QueryResult {
+function refusal(
+  query: string,
+  call: ValueCall,
+  checked: boolean,
+): QueryResult {
+  const text = query.slice(call.start, call.end);
   const fix =
     call.date === ""
       ? "sum(value(position))"
       : `sum(value(position, ${call.date}))`;
   const reason = checked
-    ? `${call.text} holds a lot at cost beside another currency here`
-    : `${call.text} is the value of an inventory this query engine cannot check`;
+    ? `${text} holds a lot at cost beside another currency here`
+    : `${text} is the value of an inventory this query engine cannot check`;
   return {
     columns: [],
     rows: [],
@@ -270,7 +280,7 @@ function refusal(call: ValueCall, checked: boolean): QueryResult {
         message: `${reason}, and this query engine values an inventory that holds a lot by converting every currency it can price into that lot's cost currency, where Beancount values only the positions held at cost and keeps every other currency as it is. Use ${fix}, which values each position on its own (GROUP BY account for one row per account).`,
         code: null,
         phase: "query",
-        hint: `Replace ${call.text} with ${fix}.`,
+        hint: `Replace ${text} with ${fix}.`,
         file: null,
         line: null,
         column: null,

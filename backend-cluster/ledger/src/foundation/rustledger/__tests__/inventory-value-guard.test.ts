@@ -50,6 +50,10 @@ describe("convertedInventoryValueError", () => {
     // A posting's value is one amount, as in stock.
     "SELECT value(position), sum(value(position)) GROUP BY account",
     "SELECT value(position, 2026-08-31), value(units(position))",
+    // coalesce over positions or scalars is not an inventory (w31-routine/541).
+    "SELECT value(coalesce(position, position))",
+    "SELECT value(coalesce(NULL, position))",
+    "SELECT value(coalesce(NULL, NULL))",
     // Not calls: a string, a longer name, an attribute.
     "SELECT narration WHERE narration = 'value(balance)'",
     "SELECT valued(balance)",
@@ -59,10 +63,18 @@ describe("convertedInventoryValueError", () => {
     "SELECT value(convert(balance, 'USD'))",
     "SELECT value(neg(units(balance)))",
     "SELECT value(filter_currency(units(balance), 'USD'))",
+    // coalesce whose inventory arguments are all lot-free holds no lot (w31-routine/541).
+    "SELECT value(coalesce(units(sum(position)), units(balance)))",
+    "SELECT value(coalesce(NULL, units(sum(position))))",
+    "SELECT value(coalesce(convert(balance, 'USD'), units(sum(position))))",
+    "SELECT value(neg(coalesce(units(sum(position)), units(balance))))",
+    "SELECT value(units(coalesce(sum(position), balance)))",
+    "SELECT value(b) FROM (SELECT coalesce(units(sum(position)), units(balance)) AS b FROM postings)",
     // The engine's cost of an inventory is one Amount.
     "SELECT value(cost(sum(position)))",
     // A currency target is the engine's conversion, not stock's value().
     "SELECT value(sum(position), 'USD'), value(balance, \"EUR\")",
+    "SELECT value(coalesce(sum(position), sum(position)), 'USD')",
     // Three arguments are the engine's to refuse.
     "SELECT value(balance, 2026-08-31, 'USD')",
   ])("leaves %p alone, running nothing", (query) => {
@@ -378,10 +390,74 @@ describe("convertedInventoryValueError", () => {
       "SELECT value(sum(b)) FROM (SELECT account, sum(position) AS b GROUP BY account)",
       "value(sum(b))",
     ],
+    // w31-routine/541: coalesce(...) carrying any lot-bearing inventory must refuse.
+    [
+      "SELECT value(coalesce(sum(position), sum(position)))",
+      "value(coalesce(sum(position), sum(position)))",
+    ],
+    [
+      "SELECT value(coalesce(NULL, sum(position)))",
+      "value(coalesce(NULL, sum(position)))",
+    ],
+    [
+      "SELECT value(coalesce(balance, balance))",
+      "value(coalesce(balance, balance))",
+    ],
+    ["SELECT value(coalesce(NULL, balance))", "value(coalesce(NULL, balance))"],
+    [
+      "SELECT value(coalesce(account_balance, account_balance))",
+      "value(coalesce(account_balance, account_balance))",
+    ],
+    [
+      "SELECT value(coalesce(units(sum(position)), sum(position)))",
+      "value(coalesce(units(sum(position)), sum(position)))",
+    ],
+    [
+      "SELECT value(coalesce(sum(position), units(sum(position))))",
+      "value(coalesce(sum(position), units(sum(position))))",
+    ],
+    [
+      "SELECT value(coalesce(NULL, units(sum(position)), balance))",
+      "value(coalesce(NULL, units(sum(position)), balance))",
+    ],
+    [
+      "SELECT value(neg(coalesce(units(sum(position)), sum(position))))",
+      "value(neg(coalesce(units(sum(position)), sum(position))))",
+    ],
+    [
+      "SELECT value(coalesce(coalesce(units(sum(position)), balance), convert(balance, 'USD')))",
+      "value(coalesce(coalesce(units(sum(position)), balance), convert(balance, 'USD')))",
+    ],
+    [
+      "SELECT value(b) FROM (SELECT coalesce(sum(position), sum(position)) AS b FROM postings)",
+      "value(b)",
+    ],
+    [
+      "SELECT value(coalesce(NULL, b)) FROM (SELECT sum(position) AS b FROM postings)",
+      "value(coalesce(NULL, b))",
+    ],
+    [
+      "SELECT account, coalesce(sum(position), sum(position)) AS s GROUP BY account ORDER BY value(s)",
+      "value(s)",
+    ],
   ])("refuses %p, which no probe can check, running nothing", (query, call) => {
     const run = jest.fn();
     const refused = convertedInventoryValueError(query, answered, run);
     refusedWith(refused, call);
+    expect(refused?.errors[0]?.message).toContain("cannot check");
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it("preserves the date hint when refusing value(coalesce(…), date)", () => {
+    const run = jest.fn();
+    const call =
+      "value(coalesce(units(sum(position)), sum(position)), 2026-09-01)";
+    const refused = convertedInventoryValueError(
+      `SELECT ${call}`,
+      answered,
+      run,
+    );
+    refusedWith(refused, call, "sum(value(position, 2026-09-01))");
     expect(refused?.errors[0]?.message).toContain("cannot check");
     expect(run).not.toHaveBeenCalled();
   });

@@ -15762,6 +15762,126 @@ async function main(): Promise<void> {
     "a one-currency value(balance) is still answered, with and without a date (w31-routine/360)",
   );
 
+  // w31-routine/541: wrapping an inventory in coalesce(...) must not bypass
+  // collapsedInventoryCostError or convertedInventoryValueError.
+  const rawCoalesceCost = await withLedger(valueFiles, "main.bean", (ledger) =>
+    ledger.query(
+      "SELECT cost(coalesce(sum(position), sum(position))) WHERE account ~ 'Qa:'",
+    ),
+  );
+  assert(
+    JSON.stringify(rawCoalesceCost.rows) ===
+      JSON.stringify([[{ number: "1370.00", currency: "EUR" }]]),
+    "raw engine still collapses cost(coalesce(sum(position), sum(position))) (w31-routine/541)",
+  );
+  const rawCoalesceValue = await withLedger(valueFiles, "main.bean", (ledger) =>
+    ledger.query(
+      "SELECT value(coalesce(sum(position), sum(position))) WHERE account ~ 'Qa:'",
+    ),
+  );
+  assert(
+    JSON.stringify(rawCoalesceValue.rows) ===
+      JSON.stringify([
+        [{ positions: [{ units: { number: "1510.0000", currency: "USD" } }] }],
+      ]),
+    "raw engine still converts euros in value(coalesce(sum(position), sum(position))) (w31-routine/541)",
+  );
+  const coalesceShell = new LedgerShellService(
+    singleFileRepoFactory(valueFiles["main.bean"] as string) as never,
+    {} as never,
+  );
+  const coalesceParams = {
+    ledgerId: "synthetic/inventory-coalesce",
+    userId: undefined,
+  };
+  for (const query of [
+    "SELECT cost(coalesce(sum(position), sum(position))) WHERE account ~ 'Qa:'",
+    "SELECT cost(coalesce(NULL, sum(position))) WHERE account ~ 'Qa:'",
+    "SELECT cost(coalesce(balance, balance)) WHERE account ~ 'Qa:'",
+    "SELECT cost(coalesce(NULL, balance)) WHERE account ~ 'Qa:'",
+    "SELECT cost(coalesce(account_balance, account_balance)) WHERE account ~ 'Qa:'",
+    "SELECT cost(coalesce(units(sum(position)), units(balance))) WHERE account ~ 'Qa:'",
+    "SELECT cost(b) FROM (SELECT coalesce(sum(position), sum(position)) AS b WHERE account ~ 'Qa:')",
+  ]) {
+    const refused = await queryLedgerFilesResult(valueFiles, "main.bean", query);
+    assert(
+      refused.rows.length === 0 &&
+        refused.errors[0]?.message.includes("sum(cost(position))") === true,
+      `the query path refuses ${query} and names sum(cost(position)) (w31-routine/541)`,
+    );
+    await rejects(() => coalesceShell.queryShell({ ...coalesceParams, query }), {
+      name: BadUserInputError.name,
+      message: /sum\(cost\(position\)\)/,
+    });
+    await rejects(
+      () => coalesceShell.queryShellText({ ...coalesceParams, query }),
+      {
+        name: BadUserInputError.name,
+        message: /sum\(cost\(position\)\)/,
+      },
+    );
+  }
+  for (const query of [
+    "SELECT value(coalesce(sum(position), sum(position))) WHERE account ~ 'Qa:'",
+    "SELECT value(coalesce(NULL, sum(position))) WHERE account ~ 'Qa:'",
+    "SELECT value(coalesce(balance, balance)) WHERE account ~ 'Qa:'",
+    "SELECT value(coalesce(NULL, balance)) WHERE account ~ 'Qa:'",
+    "SELECT value(coalesce(account_balance, account_balance)) WHERE account ~ 'Qa:'",
+    "SELECT value(coalesce(units(sum(position)), sum(position))) WHERE account ~ 'Qa:'",
+    "SELECT value(b) FROM (SELECT coalesce(sum(position), sum(position)) AS b WHERE account ~ 'Qa:')",
+  ]) {
+    const refused = await queryLedgerFilesResult(valueFiles, "main.bean", query);
+    assert(
+      refused.rows.length === 0 &&
+        refused.errors[0]?.hint?.includes("sum(value(position") === true,
+      `the query path refuses ${query} and names sum(value(position)) (w31-routine/541)`,
+    );
+    await rejects(() => coalesceShell.queryShell({ ...coalesceParams, query }), {
+      name: BadUserInputError.name,
+      message: /sum\(value\(position/,
+    });
+    await rejects(
+      () => coalesceShell.queryShellText({ ...coalesceParams, query }),
+      {
+        name: BadUserInputError.name,
+        message: /sum\(value\(position/,
+      },
+    );
+  }
+  const coalescePosCost = await coalesceShell.queryShell({
+    ...coalesceParams,
+    query:
+      "SELECT cost(coalesce(position, position)) WHERE account ~ 'Broker'",
+  });
+  deepStrictEqual(
+    coalescePosCost.table?.rows,
+    [[{ USD: "300.00" }]],
+    "cost(coalesce(position, position)) still answers through LedgerShellService (w31-routine/541)",
+  );
+  const coalescePosValue = await coalesceShell.queryShell({
+    ...coalesceParams,
+    query:
+      "SELECT value(coalesce(position, position)) WHERE account ~ 'Broker'",
+  });
+  deepStrictEqual(
+    coalescePosValue.table?.rows,
+    [[{ USD: "400.00" }]],
+    "value(coalesce(position, position)) still answers through LedgerShellService (w31-routine/541)",
+  );
+  const coalesceLotFreeValue = await coalesceShell.queryShell({
+    ...coalesceParams,
+    query:
+      "SELECT value(coalesce(units(sum(position)), units(balance))) WHERE account ~ 'Qa:'",
+  });
+  deepStrictEqual(
+    coalesceLotFreeValue.table?.rows,
+    [[{ EUR: "400.00", QAVTI: "2", USD: "670.00" }]],
+    "value(coalesce(units(sum(position)), units(balance))) still answers through LedgerShellService (w31-routine/541)",
+  );
+  console.log(
+    "✓ cost(coalesce(…)) and value(coalesce(…)) over inventories are refused while position and lot-free forms answer (w31-routine/541)",
+  );
+
   // w23-routine/015: a position cell names its lot the way Beancount writes it.
   const lotQuery = await queryLedgerFilesResult(
     {

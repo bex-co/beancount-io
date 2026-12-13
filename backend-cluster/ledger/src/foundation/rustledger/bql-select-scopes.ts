@@ -269,7 +269,7 @@ export function subqueryColumn(
 }
 
 /** The column a bare or `table.`-prefixed name reads, lowercased. */
-export function columnName(expr: Own[]): string | undefined {
+function columnName(expr: Own[]): string | undefined {
   const inner = unwrapped(expr);
   const last = inner[inner.length - 1]?.token;
   if (last?.kind !== "word") return undefined;

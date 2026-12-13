@@ -49,6 +49,11 @@ describe("collapsedInventoryCostError", () => {
     // A posting's cost is one amount, as in stock.
     "SELECT cost(position), sum(cost(position)) GROUP BY account",
     "SELECT cost(units(position)), cost(value(position))",
+    // coalesce over positions or scalars is not an inventory (w31-routine/541).
+    "SELECT cost(coalesce(position, position))",
+    "SELECT cost(coalesce(NULL, position))",
+    "SELECT cost(coalesce(units(position), units(position)))",
+    "SELECT cost(coalesce(NULL, NULL))",
     // Not calls: a string, a longer name, an attribute.
     "SELECT narration WHERE narration = 'cost(balance)'",
     "SELECT costly(balance)",
@@ -443,6 +448,53 @@ describe("collapsedInventoryCostError", () => {
     ],
     [
       "SELECT account, sum(position) AS s GROUP BY account ORDER BY cost(s)",
+      "cost(s)",
+    ],
+    // w31-routine/541: coalesce(...) carrying any inventory argument must refuse.
+    [
+      "SELECT cost(coalesce(sum(position), sum(position)))",
+      "cost(coalesce(sum(position), sum(position)))",
+    ],
+    [
+      "SELECT cost(coalesce(NULL, sum(position)))",
+      "cost(coalesce(NULL, sum(position)))",
+    ],
+    [
+      "SELECT cost(coalesce(balance, balance))",
+      "cost(coalesce(balance, balance))",
+    ],
+    ["SELECT cost(coalesce(NULL, balance))", "cost(coalesce(NULL, balance))"],
+    [
+      "SELECT cost(coalesce(account_balance, account_balance))",
+      "cost(coalesce(account_balance, account_balance))",
+    ],
+    ["SELECT cost(coalesce(sum(position)))", "cost(coalesce(sum(position)))"],
+    [
+      "SELECT cost(coalesce(NULL, NULL, p.balance)) FROM postings p",
+      "cost(coalesce(NULL, NULL, p.balance))",
+    ],
+    [
+      "SELECT cost(coalesce(units(sum(position)), units(balance)))",
+      "cost(coalesce(units(sum(position)), units(balance)))",
+    ],
+    [
+      "SELECT cost(units(coalesce(sum(position), balance)))",
+      "cost(units(coalesce(sum(position), balance)))",
+    ],
+    [
+      "SELECT cost((COALESCE((NULL), (sum(position)))))",
+      "cost((COALESCE((NULL), (sum(position)))))",
+    ],
+    [
+      "SELECT cost(b) FROM (SELECT coalesce(sum(position), sum(position)) AS b FROM postings)",
+      "cost(b)",
+    ],
+    [
+      "SELECT cost(coalesce(NULL, b)) FROM (SELECT sum(position) AS b FROM postings)",
+      "cost(coalesce(NULL, b))",
+    ],
+    [
+      "SELECT account, coalesce(sum(position), sum(position)) AS s GROUP BY account ORDER BY cost(s)",
       "cost(s)",
     ],
   ])("refuses %p, which no probe can check, running nothing", (query, call) => {
