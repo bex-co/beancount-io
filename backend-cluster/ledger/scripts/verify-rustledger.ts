@@ -10329,13 +10329,20 @@ async function main(): Promise<void> {
     "text still renders zero rows as the empty string",
   );
 
-  // Windows over named FROM (w23-routine/139): the raw engine numbers windows
-  // only in its default postings scope, failing named tables with a
-  // bogus subquery error — so the pipeline drops `FROM postings` under
-  // top-level windows (bare and postings agree row-for-row), and the
-  // query path refuses the rest with the actual cause.
+  // Windows over named FROM (w23-routine/139, w31-routine/508): the raw engine
+  // numbers windows only in its default postings scope, failing named tables
+  // (bare and `#`-sigilled) with a bogus subquery error — so the pipeline drops
+  // `FROM postings` and `FROM #postings` under top-level windows (bare and
+  // postings agree row-for-row), and the query path refuses the rest with the
+  // actual cause.
   const rawNamedWindow = await withLedger(FILES, "main.beancount", (ledger) =>
     ledger.query("SELECT row_number() OVER () FROM postings LIMIT 3"),
+  );
+  const rawSigilledWindow = await withLedger(
+    FILES,
+    "main.beancount",
+    (ledger) =>
+      ledger.query("SELECT row_number() OVER () FROM #postings LIMIT 3"),
   );
   const rawBareWindow = await withLedger(FILES, "main.beancount", (ledger) =>
     ledger.query("SELECT row_number() OVER () LIMIT 3"),
@@ -10347,8 +10354,14 @@ async function main(): Promise<void> {
           e.severity === "error" &&
           e.message.includes("not supported in subquery expressions"),
       ) &&
+      rawSigilledWindow.rows.length === 0 &&
+      rawSigilledWindow.errors.some(
+        (e) =>
+          e.severity === "error" &&
+          e.message.includes("not supported in subquery expressions"),
+      ) &&
       JSON.stringify(rawBareWindow.rows) === "[[1],[2],[3]]",
-    "raw engine still fails named windows as subqueries while bare numbers (the rescue is load-bearing)",
+    "raw engine still fails named and #postings windows as subqueries while bare numbers (the rescue is load-bearing)",
   );
   const rawBareScope = await withLedger(FILES, "main.beancount", (ledger) =>
     ledger.query("SELECT payee FROM postings LIMIT 5"),
@@ -10400,10 +10413,71 @@ async function main(): Promise<void> {
       rescuedQuoted.rows.length === 2,
     "pipelined postings windows number like the bare form",
   );
+  // w31-routine/508: `#postings` rescues identically to `postings` and bare
+  // across LedgerShellService (shared by MCP, REST, and GraphQL).
+  const windowShell = new LedgerShellService(
+    fileMapRepoFactory({
+      "main.bean": FILES["main.beancount"],
+      "accounts.beancount": FILES["accounts.beancount"],
+    }) as never,
+    {} as never,
+  );
+  for (const [bareQuery, postingsQuery, sigilledQuery] of [
+    [
+      "SELECT row_number() OVER (ORDER BY date), account LIMIT 2",
+      "SELECT row_number() OVER (ORDER BY date), account FROM postings LIMIT 2",
+      "SELECT row_number() OVER (ORDER BY date), account FROM #postings LIMIT 2",
+    ],
+    [
+      "SELECT rank() OVER (ORDER BY date), account LIMIT 2",
+      "SELECT rank() OVER (ORDER BY date), account FROM postings LIMIT 2",
+      "SELECT rank() OVER (ORDER BY date), account FROM #postings LIMIT 2",
+    ],
+    [
+      "SELECT dense_rank() OVER (ORDER BY date), account LIMIT 2",
+      "SELECT dense_rank() OVER (ORDER BY date), account FROM postings LIMIT 2",
+      "SELECT dense_rank() OVER (ORDER BY date), account FROM #postings LIMIT 2",
+    ],
+    [
+      "SELECT row_number() OVER (ORDER BY date), account WHERE account = 'Assets:Checking' LIMIT 2",
+      "SELECT row_number() OVER (ORDER BY date), account FROM postings WHERE account = 'Assets:Checking' LIMIT 2",
+      "SELECT row_number() OVER (ORDER BY date), account FROM #postings WHERE account = 'Assets:Checking' LIMIT 2",
+    ],
+  ]) {
+    const [bareRes, postingsRes, sigilledRes] = await Promise.all(
+      [bareQuery, postingsQuery, sigilledQuery].map((query) =>
+        windowShell.queryShell({
+          ledgerId: "synthetic/window-sigil",
+          userId: undefined,
+          query,
+        }),
+      ),
+    );
+    assert(
+      (sigilledRes.table?.rows.length ?? 0) === 2 &&
+        JSON.stringify(sigilledRes.table?.rows) ===
+          JSON.stringify(postingsRes.table?.rows) &&
+        JSON.stringify(sigilledRes.table?.rows) ===
+          JSON.stringify(bareRes.table?.rows),
+      `LedgerShellService matches bare and FROM postings for ${sigilledQuery}`,
+    );
+  }
   for (const [query, marker] of [
     [
       "SELECT row_number() OVER () FROM entries LIMIT 3",
       "cannot evaluate over FROM entries",
+    ],
+    [
+      "SELECT row_number() OVER (ORDER BY account), account FROM #accounts LIMIT 2",
+      "cannot evaluate over FROM #accounts",
+    ],
+    [
+      "SELECT row_number() OVER (ORDER BY date), type FROM #entries LIMIT 2",
+      "cannot evaluate over FROM #entries",
+    ],
+    [
+      "SELECT row_number() OVER () FROM #balances LIMIT 2",
+      "cannot evaluate over FROM #balances",
     ],
     [
       "SELECT row_number() OVER () FROM (SELECT payee FROM postings LIMIT 5)",
@@ -10414,7 +10488,19 @@ async function main(): Promise<void> {
       "not supported with GROUP BY",
     ],
     [
+      "SELECT flag, row_number() OVER () FROM #postings GROUP BY flag LIMIT 5",
+      "not supported with GROUP BY",
+    ],
+    [
       "SELECT sum(number) OVER () FROM postings LIMIT 1",
+      "Window function 'sum' is not implemented",
+    ],
+    [
+      "SELECT sum(number) OVER () FROM #postings LIMIT 1",
+      "Window function 'sum' is not implemented",
+    ],
+    [
+      "SELECT sum(number) OVER () FROM #accounts LIMIT 1",
       "Window function 'sum' is not implemented",
     ],
   ]) {
@@ -10427,8 +10513,23 @@ async function main(): Promise<void> {
       refused.rows.length === 0 &&
         refused.errors.some(
           (e) => e.severity === "error" && e.message.includes(marker),
+        ) &&
+        !refused.errors.some((e) =>
+          e.message.includes("not supported in subquery expressions"),
         ),
       `the query path refuses ${query} naming the cause`,
+    );
+    await rejects(
+      () =>
+        windowShell.queryShell({
+          ledgerId: "synthetic/window-sigil",
+          userId: undefined,
+          query,
+        }),
+      (err: unknown) =>
+        err instanceof BadUserInputError &&
+        err.message.includes(marker) &&
+        !err.message.includes("not supported in subquery expressions"),
     );
   }
 

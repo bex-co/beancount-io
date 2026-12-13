@@ -1,32 +1,34 @@
 import type { QueryResult } from "@rustledger/wasm";
 
 /**
- * Windows over named FROM (w23-routine/139).
+ * Windows over named FROM (w23-routine/139, w31-routine/508).
  *
  * rustledger 0.24.0 evaluates windows only in its default postings scope:
  * a top-level window over bare FROM (or the table-less `FROM OPEN ON`
  * scope form, or a quoted FROM, which never leaves the default scope)
- * numbers rows, while the identical window over a named table or a
- * derived table fails with `Window functions not supported in subquery
- * expressions` — though no subquery is there — and any window with
- * GROUP BY fails, bare with `cannot be evaluated in posting context`.
+ * numbers rows, while the identical window over a named table (bare or
+ * `#`-sigilled, e.g. `FROM postings`, `FROM #postings`, `FROM #accounts`)
+ * or a derived table fails with `Window functions not supported in
+ * subquery expressions` — though no subquery is there — and any window
+ * with GROUP BY fails, bare with `cannot be evaluated in posting context`.
  * Stock beanquery has no windows at all, so bare-vs-named agreement is
- * the contract, verified live: bare and `FROM postings` return
- * identical rows in identical order under WHERE, ORDER BY, DISTINCT,
- * and GROUP BY (only error-message shapes differ for bad columns).
+ * the contract, verified live: bare and `FROM postings` / `FROM #postings`
+ * return identical rows in identical order under WHERE, ORDER BY,
+ * DISTINCT, and GROUP BY (only error-message shapes differ for bad
+ * columns).
  *
  * Two layers share this module's detectors. The `bql-from-windows`
- * pipeline stage drops a top-level `FROM postings` under a top-level
- * implemented window without GROUP BY, rescuing the working bare form
- * (unimplemented names are not rewritten: bare answers them with the
- * engine's accurate `not yet implemented`). This guard refuses what the
- * stage cannot rescue, replacing the bogus subquery error with the
- * actual cause: unimplemented names say so, GROUP BY says so, an
- * unpipelined `FROM postings` advises omitting it, and anything else
- * names the unsupported FROM (omitting would number postings rows, not
- * the named table's, so no bare advice there). Bare working queries
- * and OVER-less calls never fire. Remove once the engine numbers
- * windows over named tables; the live check in
+ * pipeline stage drops a top-level `FROM postings` or `FROM #postings`
+ * under a top-level implemented window without GROUP BY, rescuing the
+ * working bare form (unimplemented names are not rewritten: bare answers
+ * them with the engine's accurate `not yet implemented`). This guard
+ * refuses what the stage cannot rescue, replacing the bogus subquery
+ * error with the actual cause: unimplemented names say so, GROUP BY says
+ * so, an unpipelined `FROM postings` / `FROM #postings` advises omitting
+ * it, and anything else names the unsupported FROM (omitting would number
+ * postings rows, not the named table's, so no bare advice there). Bare
+ * working queries and OVER-less calls never fire. Remove once the engine
+ * numbers windows over named tables; the live check in
  * `scripts/verify-rustledger.ts` shows when.
  */
 const IMPLEMENTED_WINDOW_FUNCTIONS: ReadonlySet<string> = new Set([
@@ -70,14 +72,12 @@ const NON_TABLE_WORDS = new Set([
   "close",
 ]);
 
-type TopLevelFromKind = "none" | "postings" | "other";
-
 export function windowFromError(query: string): QueryResult | undefined {
   const found = topLevelWindowCall(query);
   if (found === undefined) return undefined;
-  const from = topLevelFromKind(query);
+  const span = topLevelFromSpan(query);
   const grouped = hasTopLevelGroupBy(query);
-  if (from === "none" && !grouped) return undefined;
+  if (span === undefined && !grouped) return undefined;
   if (!found.implemented) {
     return windowError(
       `Window function '${found.name}' is not implemented in this query engine ` +
@@ -89,14 +89,14 @@ export function windowFromError(query: string): QueryResult | undefined {
       "Window functions are not supported with GROUP BY in this query engine.",
     );
   }
-  if (from === "postings") {
+  if (span?.postings) {
     return windowError(
-      "Window functions cannot evaluate over FROM postings in this query " +
+      `Window functions cannot evaluate over ${span.text} in this query ` +
         "engine (named tables route through its subquery path, which rejects " +
         "windows); omit FROM to number postings rows.",
     );
   }
-  const table = topLevelFromTable(query);
+  const table = span?.text ?? "a derived table";
   return windowError(
     `Window functions cannot evaluate over ${table} in this query engine ` +
       `(only the bare postings scope evaluates windows); omitting FROM ` +
@@ -243,31 +243,13 @@ export function hasTopLevelGroupBy(query: string): boolean {
 }
 
 /**
- * The depth-0 FROM form: `postings` for the bare postings table in any
- * case, `other` for any other table name or a derived table, `none`
- * for bare queries, scope forms, quoted FROMs (which never leave the
- * default scope), and anything unparseable.
- */
-function topLevelFromKind(query: string): TopLevelFromKind {
-  const span = topLevelFromSpan(query);
-  if (span === undefined) return "none";
-  return span.postings ? "postings" : "other";
-}
-
-/** `FROM <table>` as written, for the refusal message. */
-function topLevelFromTable(query: string): string {
-  const span = topLevelFromSpan(query);
-  if (span === undefined) return "a derived table";
-  return span.postings ? "FROM postings" : span.text;
-}
-
-/**
  * The depth-0 `FROM …` span plus whether it names postings: `FROM`
  * (any case) with a depth-0 SELECT before it, followed by `(` (derived)
- * or one table word that is not `postings`, or exactly `postings`
- * followed by a clause word, `;`, `)`, or the end (never an alias).
- * Quoted names, scope keywords, reserved words, and dangling FROMs
- * stay with the engine.
+ * or one table word (optionally `#`-sigilled, with no whitespace after `#`)
+ * that is not `postings`, or exactly `postings` / `#postings` followed by
+ * a clause word, `;`, `)`, or the end (never an alias). Quoted names,
+ * bare scope/reserved keywords, and dangling FROMs stay with the engine;
+ * `#`-sigilled names are always tables (w31-routine/508).
  */
 export function topLevelFromSpan(
   query: string,
@@ -279,25 +261,37 @@ export function topLevelFromSpan(
   j += (GAP.exec(query) as RegExpExecArray)[0].length;
   const next = query[j] as string | undefined;
   if (next === "(") {
-    return { start: from, end: j + 1, postings: false, text: "a derived table" };
+    return {
+      start: from,
+      end: j + 1,
+      postings: false,
+      text: "a derived table",
+    };
   }
   if (next === "'" || next === '"') return undefined;
-  IDENT.lastIndex = j;
+  const sigilled = next === "#";
+  const nameStart = sigilled ? j + 1 : j;
+  IDENT.lastIndex = nameStart;
   const ident = IDENT.exec(query);
-  if (ident === null || ident.index !== j) return undefined;
+  if (ident === null || ident.index !== nameStart) return undefined;
   const word = ident[0];
-  const end = j + word.length;
+  const end = nameStart + word.length;
   if (word.toLowerCase() === "postings") {
     if (!isCleanFromEnd(query, end)) return undefined;
-    return { start: from, end, postings: true, text: "FROM postings" };
+    return {
+      start: from,
+      end,
+      postings: true,
+      text: sigilled ? "FROM #postings" : "FROM postings",
+    };
   }
-  if (NON_TABLE_WORDS.has(word.toLowerCase())) return undefined;
+  if (!sigilled && NON_TABLE_WORDS.has(word.toLowerCase())) return undefined;
   if (!isCleanFromEnd(query, end)) return undefined;
   return {
     start: from,
     end,
     postings: false,
-    text: `FROM ${word}`,
+    text: sigilled ? `FROM #${word}` : `FROM ${word}`,
   };
 }
 
@@ -363,9 +357,7 @@ function isWordAt(query: string, i: number, word: string): boolean {
   const slice = query.slice(i, i + word.length);
   if (slice.toLowerCase() !== word) return false;
   const next =
-    i + word.length < query.length
-      ? (query[i + word.length] as string)
-      : "";
+    i + word.length < query.length ? (query[i + word.length] as string) : "";
   return next === "" || !/[A-Za-z0-9_]/.test(next);
 }
 
