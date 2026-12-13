@@ -535,6 +535,48 @@ describe("Translation Files Validation", () => {
     });
   });
 
+  // w23-routine/390: Persian's zero `۰` is a dot at mid height, so a middle
+  // dot `·` (U+00B7) beside a Persian digit reads as one more zero: the
+  // Statistics summary's "ثبت‌ها: ۱۸۰ · انواع" read as "۱۸۰۰". Persian joins
+  // the parts of a line with "، " (`partSeparator`).
+  describe("Persian separators", () => {
+    it("puts no middle dot beside a digit or a placeholder", async () => {
+      // Placeholders that are words, never digits.
+      const wordsOnly = new Set([
+        // The consent step's title, then the product name.
+        "auth.oauthPageTitle",
+      ]);
+      const fa = (await loadAllLocales()).get("fa")!;
+      // A placeholder is filled with a count, an amount or a date: digits.
+      const filled = (message: string) => message.replace(/\{\w+\}/g, "۱");
+      // Spaces and direction marks do not keep the two apart on screen.
+      const gap = "[\\s\\u200e\\u200f\\u2066-\\u2069]*";
+      const dotBesideDigit = new RegExp(
+        `\\p{Nd}${gap}\\u00b7|\\u00b7${gap}\\p{Nd}`,
+        "u",
+      );
+      expect(dotBesideDigit.test(filled("ثبت‌ها: {entries} · انواع"))).toBe(
+        true,
+      );
+      expect(dotBesideDigit.test("هنوز هدفی تعیین نشده · اولین هدف")).toBe(
+        false,
+      );
+
+      const errors: string[] = [];
+      const exempted = new Set<string>();
+      for (const [key, entry] of Object.entries(fa)) {
+        if (!dotBesideDigit.test(filled(entry.message))) continue;
+        if (wordsOnly.has(key)) exempted.add(key);
+        else errors.push(`${key}: ${JSON.stringify(entry.message)}`);
+      }
+
+      expect(Object.keys(fa).length).toBeGreaterThan(1000);
+      expect(errors).toEqual([]);
+      // An exemption that no longer matches anything must be deleted.
+      expect([...wordsOnly].filter((key) => !exempted.has(key))).toEqual([]);
+    });
+  });
+
   describe("Namespace Validation", () => {
     it("should have properly prefixed namespace for feature locales", async () => {
       const locales = await loadAllLocales();

@@ -27,7 +27,7 @@ const faStatistics: Record<string, TranslationEntry> = {
       "Postings per Account summary; {count} is the number of accounts listed",
   },
   "page.statistics.entriesByTypeSummary": {
-    message: "ثبت‌ها: {entries} · انواع: {types}",
+    message: "ثبت‌ها: {entries}، انواع: {types}",
     description:
       "Entries Count by Type summary; {entries} is the total entry count, {types} the number of entry types",
   },

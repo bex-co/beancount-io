@@ -743,6 +743,18 @@ describe("NetWorthCard monthly change", () => {
     },
   );
 
+  // w23-routine/390: Persian's zero `۰` is a dot at mid height, so a middle
+  // dot before "۰٪" read as "۰۰٪".
+  it("sets the Persian share off with the Persian comma", () => {
+    language = "fa";
+    renderCard([
+      { date: "2016-01-31", balance: { USD: "10000.00" } },
+      { date: "2016-02-29", balance: { USD: "10000.00" } },
+    ]);
+    expect(screen.getByText("، ۰٪")).toBeInTheDocument();
+    expect(screen.queryByText(/·/)).toBeNull();
+  });
+
   it.each([
     {
       from: "1000",

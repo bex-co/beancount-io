@@ -28,6 +28,7 @@ import { defaultSplitLine } from "@/common/components/react-echarts/utils";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useFormatNumber } from "@/common/hooks/use-format-number";
 import { fractionDigitsOf } from "@/common/lib/format/format-number";
+import { partSeparator } from "@/common/lib/format/part-separator";
 import { CHART_PALETTE } from "@/common/lib/chart/color";
 import { useIsDarkTheme } from "@/common/hooks/use-theme";
 import { compactTickFormatter, formatDateAxis } from "@/common/lib/chart/chart";
@@ -97,6 +98,8 @@ function NetWorthValuationNote({
   const { t } = useTranslations();
   const titleId = useId();
   const formatNumber = useFormatNumber();
+  // Persian joins with "، ": a middle dot beside "۱" read "۱۰" (w23-routine/390).
+  const separator = partSeparator(language);
   // Units keep every digit the ledger recorded: rounding 0.00012 BTC to 0
   // would name a holding the reader cannot see.
   const { holdings, staleSince } = valuation;
@@ -147,7 +150,7 @@ function NetWorthValuationNote({
         <PopoverTrigger asChild>
           <button
             type="button"
-            aria-label={`${parts.join(" · ")}. ${t("page.overview.valuationDetails")}`}
+            aria-label={`${parts.join(separator)}. ${t("page.overview.valuationDetails")}`}
             className="-mx-1 flex items-start gap-1.5 rounded px-1 text-left underline decoration-muted-foreground/40 decoration-dotted underline-offset-4 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
           >
             {showStale && (
@@ -158,7 +161,7 @@ function NetWorthValuationNote({
                 className="mt-0.5 size-3.5 shrink-0 text-amber-600 dark:text-amber-400"
               />
             )}
-            <span>{parts.join(" · ")}</span>
+            <span>{parts.join(separator)}</span>
           </button>
         </PopoverTrigger>
         <PopoverContent
@@ -217,7 +220,7 @@ function NetWorthValuationNote({
                         t("page.overview.notInTotalTag"),
                     ]
                       .filter(Boolean)
-                      .join(" · ")}
+                      .join(separator)}
                   </p>
                 </div>
               </li>
@@ -239,7 +242,7 @@ function NetWorthValuationNote({
           {t("page.overview.costBasis", {
             amount: `${formatNumber(costBasis, currency, fractionDigitsOf(costBasis))} ${currency}`,
           })}
-          {" · "}
+          {separator}
           {t("page.overview.unrealized", {
             amount: `${Number(unrealized) > 0 ? "+" : ""}${formatNumber(unrealized, currency, fractionDigitsOf(unrealized))} ${currency}`,
           })}
@@ -578,7 +581,8 @@ export function NetWorthCard({
           {`${rising ? "+" : ""}${formatNumber(change, latestComparable.currency, fractionDigitsOf(change))} ${latestComparable.currency}`}
         </span>
         {changeShare && (
-          <span className="font-normal">{` · ${changeShare}`}</span>
+          // Persian's "، ": a middle dot before "۰٪" read "۰۰٪".
+          <span className="font-normal">{`${partSeparator(language)}${changeShare}`}</span>
         )}
       </span>
       <span className="text-muted-foreground">

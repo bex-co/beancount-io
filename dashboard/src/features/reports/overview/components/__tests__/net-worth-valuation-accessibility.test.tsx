@@ -14,6 +14,7 @@ import { ledgerFilterSearchSchema } from "@/common/lib/ledger-search-params/sche
 import { createLocalization } from "@/i18n/init";
 import en from "@/i18n/locales/en";
 import de from "@/i18n/locales/de";
+import fa from "@/i18n/locales/fa";
 import { LocalizationProvider } from "@/i18n/provider";
 import type { NetWorthValuation } from "../../lib/net-worth-valuation";
 import { overviewSearchSchema } from "../../search";
@@ -232,6 +233,37 @@ describe("Net Worth valuation accessibility", () => {
     expect(trigger).toHaveAccessibleName(
       new RegExp(de["page.overview.valuationDetails"]),
     );
+  });
+
+  // w23-routine/390: Persian's zero `۰` is a dot at mid height, so the middle
+  // dot after "۱ به بهای تمام‌شده" read as "۱۰".
+  it("joins the Persian status line and cost basis with the Persian comma", async () => {
+    const { localization } = await mountCards();
+    await act(async () => {
+      await localization.changeLanguage("fa");
+    });
+
+    const trigger = screen.getByRole("button", {
+      name: new RegExp(fa["page.overview.valuationDetails"]),
+    });
+    const line = trigger.textContent ?? "";
+    const one = (key: string) => fa[key].replace("{count}", "۱");
+    expect(line.split("، ")).toEqual([
+      fa["page.overview.valuedAtMarket"],
+      expect.stringMatching(/^۱ /),
+      one("page.overview.atCostCount_one"),
+      one("page.overview.notInTotalCount_one"),
+    ]);
+    expect(trigger).toHaveAccessibleName(
+      `${line}. ${fa["page.overview.valuationDetails"]}`,
+    );
+    const costBasis = screen.getByText(
+      new RegExp(fa["page.overview.costBasis"].replace(" {amount}", "")),
+    );
+    expect(costBasis.textContent).toContain(" USD، ");
+    for (const text of [line, costBasis.textContent ?? ""]) {
+      expect(text).not.toContain("·");
+    }
   });
 
   it("keeps title IDs stable when reopened and distinct between card instances", async () => {
