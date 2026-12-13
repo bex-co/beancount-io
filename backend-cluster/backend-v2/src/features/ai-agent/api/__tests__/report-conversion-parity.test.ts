@@ -59,7 +59,11 @@ const envelope = (data: unknown) => ({ data: { success: true, data } });
 let resolver: LedgerFinanceQueryResolver;
 let schemaPromise: ReturnType<typeof buildSchema> | undefined;
 
-async function fixture() {
+async function fixture(opts?: {
+  conversionCurrencies?: string[];
+  declaredJournalItems?: Record<string, unknown>[];
+  priceCurrencies?: unknown[][];
+}) {
   const getAccountJournal = jest.fn(
     async (_o: string, _n: string, query: { conversion?: string }) => {
       const conversion = query.conversion ?? "at_cost";
@@ -107,6 +111,10 @@ async function fixture() {
         name_income: "Income",
         name_expenses: "Expenses",
       }),
+    getLedgerFavaOptions: async () =>
+      envelope({
+        conversion_currencies: opts?.conversionCurrencies ?? [],
+      }),
     getLedgerPostingsPerAccount: async (
       _o: string,
       _n: string,
@@ -116,14 +124,36 @@ async function fixture() {
     getLedgerCommodities: async () =>
       envelope([{ base: "ITOT", quote: "USD", prices: [] }]),
   };
-  const queryShellPost = jest.fn(async () =>
-    envelope({ result: { types: [], rows: [] } }),
+  const queryShellPost = jest.fn(
+    async (_o: string, _n: string, { query }: { query: string }) =>
+      query.includes("currency(price)")
+        ? envelope({
+            result: {
+              types: [{ name: "price_currency", dtype: "str" }],
+              rows: opts?.priceCurrencies ?? [],
+            },
+          })
+        : envelope({ result: { types: [], rows: [] } }),
   );
   const factory = {
     getPublicApiClient: jest.fn().mockResolvedValue({
       reports,
       journal: {
-        getJournal: async () => envelope({ items: [], total: 0 }),
+        getJournal: async (
+          _o: string,
+          _n: string,
+          query?: { time?: string; directive_types?: string[] },
+        ) => {
+          if (query?.time === "1999") {
+            return envelope({ items: [], total: 0 });
+          }
+          const types = query?.directive_types;
+          const items = (opts?.declaredJournalItems ?? []).filter(
+            (item) =>
+              !types || types.includes(String(item.directive_type ?? "")),
+          );
+          return envelope({ items, total: items.length });
+        },
         getAccountJournal,
       },
       shell: { queryShellPost },
@@ -416,7 +446,13 @@ describe("holdings' conversion", () => {
           mcp: "BAD_USER_INPUT",
           gql: "BAD_USER_INPUT",
         });
-        expect(f.queryShellPost).not.toHaveBeenCalled();
+        const queries = f.queryShellPost.mock.calls.map(
+          ([, , body]) => (body as { query: string }).query,
+        );
+        expect(queries).not.toContainEqual(expect.stringContaining("GROUP BY"));
+        expect(queries).not.toContainEqual(
+          expect.stringContaining("FROM prices"),
+        );
       } finally {
         await f.close();
       }
@@ -433,6 +469,108 @@ describe("holdings' conversion", () => {
           mcp: "ok",
           gql: "ok",
         });
+      } finally {
+        await f.close();
+      }
+    },
+  );
+});
+
+/**
+ * w31-routine/488: currencies declared only via fava-option conversion-currencies,
+ * commodity, open, balance, posting @ prices, or custom amount values must be
+ * accepted on holdings and empty-root register across REST, MCP, and GraphQL,
+ * while unlisted currencies remain refused with BAD_USER_INPUT.
+ */
+describe("declared-only conversion currencies on holdings and empty-root register (w31-routine/488)", () => {
+  const declaredFixture = () =>
+    fixture({
+      conversionCurrencies: ["USD", "EUR"],
+      declaredJournalItems: [
+        { directive_type: "Commodity", currency: "CHF" },
+        {
+          directive_type: "Open",
+          account: "Assets:QA20261213:Gbp",
+          currencies: ["GBP"],
+        },
+        {
+          directive_type: "Balance",
+          account: "Assets:QA20261213:Sek",
+          amount: { number: "0", currency: "SEK" },
+        },
+        {
+          directive_type: "Custom",
+          type: "budget",
+          values: [
+            "Assets:Food",
+            "monthly",
+            { number: "500", currency: "CAD" },
+          ],
+        },
+      ],
+      priceCurrencies: [[null], ["AUD"]],
+    });
+
+  it.each([
+    ["EUR", 'fava-option "conversion-currencies"'],
+    ["CHF", "commodity directive"],
+    ["GBP", "open directive"],
+    ["SEK", "balance directive"],
+    ["AUD", "posting @ price"],
+    ["CAD", "custom amount value"],
+  ])(
+    "accepts %s (%s) on holdings and empty-root register across REST, MCP and GraphQL",
+    async (c) => {
+      const f = await declaredFixture();
+      try {
+        expect(await f.holdings(c)).toEqual({
+          rest: "ok",
+          mcp: "ok",
+          gql: "ok",
+        });
+        const empty = { account: null, rows: [] };
+        expect(
+          await f.register(c, { account: "Assets:QA20261213:NoSuch" }),
+        ).toEqual({
+          rest: empty,
+          mcp: empty,
+          gql: empty,
+        });
+        expect(await f.register(c, { time: "1999" })).toEqual({
+          rest: empty,
+          mcp: empty,
+          gql: empty,
+        });
+        expect(f.getAccountJournal).not.toHaveBeenCalled();
+      } finally {
+        await f.close();
+      }
+    },
+  );
+
+  it.each(["BOGUS", "JPY", "usd"])(
+    "still refuses unlisted %p on holdings and empty-root register across REST, MCP and GraphQL",
+    async (c) => {
+      const f = await declaredFixture();
+      try {
+        expect(await f.holdings(c)).toEqual({
+          rest: "BAD_USER_INPUT",
+          mcp: "BAD_USER_INPUT",
+          gql: "BAD_USER_INPUT",
+        });
+        expect(
+          await f.register(c, { account: "Assets:QA20261213:NoSuch" }),
+        ).toEqual({
+          rest: "BAD_USER_INPUT",
+          mcp: "BAD_USER_INPUT",
+          gql: "BAD_USER_INPUT",
+        });
+        expect(await f.register(c, { time: "1999" })).toEqual({
+          rest: "BAD_USER_INPUT",
+          mcp: "BAD_USER_INPUT",
+          gql: "BAD_USER_INPUT",
+        });
+        expect(f.getAccountJournal).not.toHaveBeenCalled();
       } finally {
         await f.close();
       }

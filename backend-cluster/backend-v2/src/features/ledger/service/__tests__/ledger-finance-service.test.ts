@@ -14,6 +14,7 @@ jest.mock("@/features/ledger/utils/authorize-ledger", () => ({
 
 const mockReports = {
   getLedgerOptions: jest.fn(),
+  getLedgerFavaOptions: jest.fn(),
   getLedgerPostingsPerAccount: jest.fn(),
   getLedgerCurrencies: jest.fn(),
   getLedgerCommodities: jest.fn(),
@@ -109,6 +110,13 @@ describe("LedgerFinanceService.getHoldings", () => {
     mockReports.getLedgerOptions.mockResolvedValue(
       ok({ operating_currency: ["USD"] }),
     );
+    mockReports.getLedgerFavaOptions.mockResolvedValue(
+      ok({ conversion_currencies: [] }),
+    );
+    mockJournal.getJournal.mockResolvedValue(
+      ok({ items: [], total: 0, is_empty: true }),
+    );
+    answerShell([], []);
   });
 
   const holdingsRows = () => [
@@ -251,6 +259,9 @@ describe("LedgerFinanceService.getHoldings", () => {
       cost_basis: { number: "1380", currency: "EUR" },
       market_value: { number: "1656", currency: "EUR" },
     });
+    // Fast path: EUR came from getLedgerCommodities, so no fallback reads run.
+    expect(mockReports.getLedgerFavaOptions).not.toHaveBeenCalled();
+    expect(mockJournal.getJournal).not.toHaveBeenCalled();
   });
 
   // w1/290: the w1/288 QA ledger's detail rows. 10 VT bought at 100 USD and
@@ -414,7 +425,7 @@ describe("LedgerFinanceService.getHoldings", () => {
   // w1/204: interpolated into the price lookup, an unknown target found no
   // price and answered valuation "partial" as if it were real.
   it.each(["bogus", "usd", "EUR"])(
-    "refuses %p, which the ledger never names, before querying",
+    "refuses %p, which the ledger never names, before querying holdings",
     async (conversion) => {
       mockReports.getLedgerCurrencies.mockResolvedValue(ok(["USD", "AAPL"]));
       mockReports.getLedgerCommodities.mockResolvedValue(
@@ -427,9 +438,127 @@ describe("LedgerFinanceService.getHoldings", () => {
       expect((refusal as Error).message).toBe(
         `Unsupported conversion "${conversion}": pass "units" or a currency in this ledger (AAPL, USD).`,
       );
-      expect(mockShell.queryShellPost).not.toHaveBeenCalled();
+      const queries = mockShell.queryShellPost.mock.calls.map(
+        ([, , body]) => (body as { query: string }).query,
+      );
+      expect(queries).not.toContainEqual(expect.stringContaining("GROUP BY"));
+      expect(queries).not.toContainEqual(
+        expect.stringContaining("FROM prices"),
+      );
     },
   );
+
+  // w31-routine/488: holdings accepts every currency source collectLedgerCommodities accepts.
+  describe("declared-only conversion currencies (w31-routine/488)", () => {
+    const setupDeclaredOnlyLedger = () => {
+      mockReports.getLedgerCurrencies.mockResolvedValue(ok(["USD", "AAPL"]));
+      mockReports.getLedgerCommodities.mockResolvedValue(
+        ok([{ base: "AAPL", quote: "USD", prices: [] }]),
+      );
+      mockReports.getLedgerFavaOptions.mockResolvedValue(
+        ok({ conversion_currencies: ["USD", "EUR"] }),
+      );
+      mockJournal.getJournal.mockResolvedValue(
+        ok({
+          items: [
+            { directive_type: "Commodity", currency: "CHF" },
+            {
+              directive_type: "Open",
+              account: "Assets:Euro",
+              currencies: ["GBP"],
+            },
+            {
+              directive_type: "Balance",
+              account: "Assets:Sek",
+              amount: { number: "0", currency: "SEK" },
+            },
+            {
+              directive_type: "Custom",
+              type: "budget",
+              values: [
+                "Assets:Food",
+                "monthly",
+                { number: "500", currency: "CAD" },
+              ],
+            },
+            {
+              directive_type: "Custom",
+              type: "fava-option",
+              values: ["conversion-currencies", "NOK"],
+            },
+            // Unquoted numeric fava-option (w31-routine/427) must never leak.
+            {
+              directive_type: "Custom",
+              type: "fava-option",
+              values: ["conversion-currencies", "80"],
+            },
+            // Unrelated custom strings must never be treated as currencies.
+            {
+              directive_type: "Custom",
+              type: "fava-option",
+              values: ["default-page", "BOGUS"],
+            },
+          ],
+          total: 7,
+          is_empty: false,
+        }),
+      );
+      answerShell(holdingsRows(), quotes, [[null], ["AUD"]]);
+    };
+
+    it.each([
+      ["EUR", 'fava-option "conversion-currencies"'],
+      ["CHF", "commodity directive"],
+      ["GBP", "open currency constraint"],
+      ["SEK", "balance directive"],
+      ["AUD", "posting @ price"],
+      ["CAD", "custom amount value"],
+      ["NOK", 'earlier fava-option "conversion-currencies"'],
+    ])(
+      "accepts %s declared only via %s and reuses the posting-price query",
+      async (conversion) => {
+        setupDeclaredOnlyLedger();
+
+        const result = await service.getHoldings({
+          ledgerId: LEDGER_ID,
+          identity: IDENTITY,
+          conversion,
+        });
+
+        expect(result.groups).toHaveLength(1);
+        const priceCurrencyCalls = mockShell.queryShellPost.mock.calls.filter(
+          ([, , body]) =>
+            (body as { query: string }).query ===
+            "SELECT DISTINCT currency(price) AS price_currency",
+        );
+        expect(priceCurrencyCalls).toHaveLength(1);
+      },
+    );
+
+    it.each(["BOGUS", "JPY", "usd"])(
+      "still refuses unlisted %p and lists the full sorted currency set",
+      async (conversion) => {
+        setupDeclaredOnlyLedger();
+
+        const refusal = await service
+          .getHoldings({ ledgerId: LEDGER_ID, identity: IDENTITY, conversion })
+          .catch((error: unknown) => error);
+
+        expect(refusal).toBeInstanceOf(BadUserInputError);
+        expect((refusal as Error).message).toBe(
+          `Unsupported conversion "${conversion}": pass "units" or a currency in this ledger (AAPL, AUD, CAD, CHF, EUR, GBP, NOK, SEK, USD).`,
+        );
+        expect((refusal as Error).message).not.toContain("80");
+        const queries = mockShell.queryShellPost.mock.calls.map(
+          ([, , body]) => (body as { query: string }).query,
+        );
+        expect(queries).not.toContainEqual(expect.stringContaining("GROUP BY"));
+        expect(queries).not.toContainEqual(
+          expect.stringContaining("FROM prices"),
+        );
+      },
+    );
+  });
 
   it("passes account and grouping through to the composer", async () => {
     answerShell(holdingsRows(), quotes);
@@ -519,9 +648,13 @@ describe("LedgerFinanceService.getRegister", () => {
         { account: "Expenses:Food", count: 1 },
       ]),
     );
+    mockReports.getLedgerFavaOptions.mockResolvedValue(
+      ok({ conversion_currencies: [] }),
+    );
     mockJournal.getJournal.mockResolvedValue(
       ok({ items: [], total: 0, is_empty: true }),
     );
+    answerShell([], []);
   });
 
   it("resolves the root and maps rows oldest-first", async () => {
@@ -961,6 +1094,135 @@ describe("LedgerFinanceService.getRegister", () => {
       expect(mockJournal.getAccountJournal).not.toHaveBeenCalled();
     },
   );
+
+  // w31-routine/488: empty-root register accepts every currency source collectLedgerCommodities accepts.
+  describe("declared-only conversion currencies on empty root (w31-routine/488)", () => {
+    const setupDeclaredOnlyLedger = () => {
+      mockReports.getLedgerCurrencies.mockResolvedValue(ok(["USD"]));
+      mockReports.getLedgerCommodities.mockResolvedValue(ok([]));
+      mockReports.getLedgerFavaOptions.mockResolvedValue(
+        ok({ conversion_currencies: ["USD", "EUR"] }),
+      );
+      mockJournal.getJournal.mockImplementation(
+        async (_o: string, _n: string, query?: { time?: string }) =>
+          query?.time
+            ? ok({ items: [], total: 0, is_empty: true })
+            : ok({
+                items: [
+                  { directive_type: "Commodity", currency: "CHF" },
+                  {
+                    directive_type: "Open",
+                    account: "Assets:Euro",
+                    currencies: ["GBP"],
+                  },
+                  {
+                    directive_type: "Balance",
+                    account: "Assets:Sek",
+                    amount: { number: "0", currency: "SEK" },
+                  },
+                  {
+                    directive_type: "Custom",
+                    type: "budget",
+                    values: [
+                      "Assets:Food",
+                      "monthly",
+                      { number: "500", currency: "CAD" },
+                    ],
+                  },
+                ],
+                total: 4,
+                is_empty: false,
+              }),
+      );
+      answerShell([], [], [[null], ["AUD"]]);
+    };
+
+    it.each([
+      ["EUR", 'fava-option "conversion-currencies"'],
+      ["CHF", "commodity directive"],
+      ["GBP", "open currency constraint"],
+      ["SEK", "balance directive"],
+      ["AUD", "posting @ price"],
+      ["CAD", "custom amount value"],
+    ])(
+      "accepts %s declared only via %s on unmatched account and empty time window",
+      async (conversion) => {
+        setupDeclaredOnlyLedger();
+        mockReports.getLedgerPostingsPerAccount.mockImplementation(
+          async (_o: string, _n: string, query?: { time?: string }) =>
+            ok(query?.time ? [] : [{ account: "Assets:Checking", count: 2 }]),
+        );
+
+        await expect(
+          service.getRegister({
+            ledgerId: LEDGER_ID,
+            identity: IDENTITY,
+            account: "Assets:NoSuchAcct",
+            conversion,
+          }),
+        ).resolves.toEqual({ account: null, rows: [] });
+
+        await expect(
+          service.getRegister({
+            ledgerId: LEDGER_ID,
+            identity: IDENTITY,
+            account: "Assets:Checking",
+            time: "1999",
+            conversion,
+          }),
+        ).resolves.toEqual({ account: null, rows: [] });
+
+        expect(mockJournal.getAccountJournal).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each(["BOGUS", "JPY", "usd"])(
+      "still refuses unlisted %p on empty root and lists all declared currencies",
+      async (conversion) => {
+        setupDeclaredOnlyLedger();
+
+        const refusal = await service
+          .getRegister({
+            ledgerId: LEDGER_ID,
+            identity: IDENTITY,
+            account: "Assets:NoSuchAcct",
+            conversion,
+          })
+          .catch((error: unknown) => error);
+
+        expect(refusal).toBeInstanceOf(BadUserInputError);
+        expect((refusal as Error).message).toBe(
+          `Unsupported conversion "${conversion}": pass "units", "at_cost", "at_value", "units_by_cost", or a currency in this ledger (AUD, CAD, CHF, EUR, GBP, SEK, USD).`,
+        );
+        expect(mockJournal.getAccountJournal).not.toHaveBeenCalled();
+      },
+    );
+
+    it("tolerates a BQL parse error when checking posting prices on empty-root register", async () => {
+      setupDeclaredOnlyLedger();
+      mockShell.queryShellPost.mockRejectedValue(
+        new BadUserInputError("Invalid BQL query: parse error", "query"),
+      );
+
+      await expect(
+        service.getRegister({
+          ledgerId: LEDGER_ID,
+          identity: IDENTITY,
+          account: "Assets:NoSuchAcct",
+          conversion: "CHF",
+        }),
+      ).resolves.toEqual({ account: null, rows: [] });
+
+      await expect(
+        service.getRegister({
+          ledgerId: LEDGER_ID,
+          identity: IDENTITY,
+          account: "Assets:NoSuchAcct",
+          conversion: "BOGUS",
+        }),
+      ).rejects.toThrow('Unsupported conversion "BOGUS"');
+    });
+  });
 });
 
 describe("LedgerFinanceService.getCapitalGains", () => {

@@ -46,8 +46,85 @@ import {
   type AccountJournalEntryPublic,
   type BeancountOptionsPublic,
   type FavaApiClient,
+  type JournalBalancePublic,
+  type JournalCommodityPublic,
+  type JournalCustomPublic,
+  type JournalOpenPublic,
+  type JournalQueryResponsePublic,
   type JournalTransactionPublic,
 } from "@/foundation/fava";
+
+type ShellCell = string | number | boolean | null | Record<string, unknown>;
+type JournalEntry = JournalQueryResponsePublic["items"][number];
+
+/**
+ * Beancount 3 currency syntax (case-sensitive): uppercase-starting code or
+ * futures contract after `/`. Used to filter `JournalCustomPublic` tokens for
+ * `fava-option "conversion-currencies"` so an unquoted non-string value such
+ * as `80`, a date, or an account that Fava 1.31 refuses (w31-routine/427)
+ * never leaks through the flattened journal DTO.
+ */
+const BEANCOUNT_CURRENCY =
+  /^(?:[A-Z](?:[A-Z0-9'._-]*[A-Z0-9])?|\/(?=[A-Z0-9'._-]*[A-Z])[A-Z0-9'._-]*[A-Z0-9])$/;
+
+/**
+ * Currency/commodity codes declared by a non-transaction journal entry,
+ * matching the ledger service's `collectLedgerCommodities` (`cost-valuation.ts`):
+ * `commodity`, `open` currency constraints, `balance` amounts, `custom` amount
+ * values, and `custom "fava-option" "conversion-currencies"` listings.
+ */
+function currenciesNamedByEntry(entry: JournalEntry): string[] {
+  switch (entry.directive_type) {
+    case DirectiveType.Commodity: {
+      const currency = (entry as JournalCommodityPublic).currency;
+      return typeof currency === "string" && currency !== "" ? [currency] : [];
+    }
+    case DirectiveType.Open: {
+      const currencies = (entry as JournalOpenPublic).currencies;
+      return Array.isArray(currencies)
+        ? currencies.filter(
+            (currency): currency is string =>
+              typeof currency === "string" && currency !== "",
+          )
+        : [];
+    }
+    case DirectiveType.Balance: {
+      const currency = (entry as JournalBalancePublic).amount?.currency;
+      return typeof currency === "string" && currency !== "" ? [currency] : [];
+    }
+    case DirectiveType.Custom: {
+      const custom = entry as JournalCustomPublic;
+      const found: string[] = [];
+      const values: unknown[] = Array.isArray(custom.values)
+        ? custom.values
+        : [];
+      for (const value of values) {
+        if (
+          typeof value === "object" &&
+          value !== null &&
+          "currency" in value &&
+          typeof (value as { currency: unknown }).currency === "string" &&
+          (value as { currency: string }).currency !== ""
+        ) {
+          found.push((value as { currency: string }).currency);
+        }
+      }
+      if (
+        custom.type === "fava-option" &&
+        typeof values[0] === "string" &&
+        values[0].replace(/-/g, "_") === "conversion_currencies" &&
+        typeof values[1] === "string"
+      ) {
+        for (const token of values[1].trim().split(" ")) {
+          if (BEANCOUNT_CURRENCY.test(token)) found.push(token);
+        }
+      }
+      return found;
+    }
+    default:
+      return [];
+  }
+}
 
 type BaseParams = { ledgerId: string; identity: Identity | undefined };
 type ConversionParams = {
@@ -229,8 +306,9 @@ export class LedgerFinanceService
     );
     const operating = options?.operating_currency ?? [];
     const target = resolveHoldingsConversion(conversion, operating);
+    let preloadedPriceCurrencies: ShellCell[][] | undefined;
     if (conversion !== undefined && target !== null) {
-      await this.assertLedgerNamesCurrency(
+      preloadedPriceCurrencies = await this.assertLedgerNamesCurrency(
         favaApiClient,
         ledgerOwner,
         ledgerName,
@@ -253,35 +331,40 @@ export class LedgerFinanceService
         }),
         "get ledger prices",
       ),
-      unwrapFavaResponse(
-        favaApiClient.shell.queryShellPost(ledgerOwner, ledgerName, {
-          query: HOLDINGS_PRICE_CURRENCIES_QUERY,
-        }),
-        "get ledger price currencies",
-      ),
+      preloadedPriceCurrencies === undefined
+        ? unwrapFavaResponse(
+            favaApiClient.shell.queryShellPost(ledgerOwner, ledgerName, {
+              query: HOLDINGS_PRICE_CURRENCIES_QUERY,
+            }),
+            "get ledger price currencies",
+          )
+        : Promise.resolve(undefined),
     ]);
     const result = queryResult.result;
     if (!("types" in result && "rows" in result)) {
       throw new InternalServerError("Holdings query returned no table");
     }
-    type Cell = string | number | boolean | null | Record<string, unknown>;
     const asOf = new Date().toISOString().slice(0, 10);
     const prices =
-      "rows" in priceResult.result ? (priceResult.result.rows as Cell[][]) : [];
+      "rows" in priceResult.result
+        ? (priceResult.result.rows as ShellCell[][])
+        : [];
     const valued = valueHoldingRows({
       columns: result.types.map((col) => col.name),
-      rows: result.rows as Cell[][],
+      rows: result.rows as ShellCell[][],
       prices,
       conversionTarget: target,
       asOf,
     });
+    const priceCurrencies =
+      preloadedPriceCurrencies ??
+      (priceCurrencyResult && "rows" in priceCurrencyResult.result
+        ? (priceCurrencyResult.result.rows as ShellCell[][])
+        : []);
     return composeHoldings({
       ...valued,
       prices,
-      priceCurrencies:
-        "rows" in priceCurrencyResult.result
-          ? (priceCurrencyResult.result.rows as Cell[][])
-          : [],
+      priceCurrencies,
       operatingCurrencies: operating,
       groupBy: groupBy ?? "account",
       account,
@@ -296,23 +379,28 @@ export class LedgerFinanceService
   }
 
   /**
-   * Refuse a conversion to a currency the ledger never names (w1/204, w31-routine/039).
-   * Interpolated into the BQL price lookup, a typo or a lowercase `usd` found
-   * no price and answered `valuation: "partial"` as if it were a real target;
-   * on an empty register root, the early return skipped the ledger service's
-   * check altogether. The statements refuse the same values in the ledger
-   * service (w23-routine/156), so the set is read here: posting and cost currencies,
-   * both sides of every price pair, and the operating currencies.
+   * Refuse a conversion to a currency the ledger never names (w1/204,
+   * w31-routine/039, w31-routine/488). Interpolated into the BQL price lookup,
+   * a typo or a lowercase `usd` found no price and answered `valuation: "partial"`
+   * as if it were a real target; on an empty register root, the early return
+   * skipped the ledger service's check altogether. The statements check
+   * `operating_currency` plus `collectLedgerCommodities` in the ledger service
+   * (w23-routine/156, w5/1227), so this checks the fast path first (operating,
+   * booked posting/cost currencies, price pairs) and only falls back to the
+   * remaining declaration sources (`fava-option "conversion-currencies"`,
+   * `commodity`, `open`, `balance`, `custom`, and posting `@`/`@@` prices) on
+   * a miss. Returns the fetched posting-price currency rows when queried so
+   * `getHoldings` can reuse them without running the query twice.
    */
   private async assertLedgerNamesCurrency(
-    favaApiClient: Pick<FavaApiClient, "reports">,
+    favaApiClient: Pick<FavaApiClient, "reports" | "journal" | "shell">,
     ledgerOwner: string,
     ledgerName: string,
     target: string,
     operating: readonly string[],
     allowedModes: readonly string[] = [],
-  ): Promise<void> {
-    if (operating.includes(target)) return;
+  ): Promise<ShellCell[][] | undefined> {
+    if (operating.includes(target)) return undefined;
     const [currencies, pairs] = await Promise.all([
       unwrapFavaResponse(
         favaApiClient.reports.getLedgerCurrencies(ledgerOwner, ledgerName),
@@ -328,7 +416,63 @@ export class LedgerFinanceService
       ...currencies,
       ...pairs.flatMap((pair) => [pair.base, pair.quote]),
     ]);
-    if (known.has(target)) return;
+    if (known.has(target)) return undefined;
+
+    const [favaOptions, declaredEntries, priceCurrencyResult] =
+      await Promise.all([
+        unwrapFavaResponse(
+          favaApiClient.reports.getLedgerFavaOptions(ledgerOwner, ledgerName),
+          "get ledger fava options",
+        ),
+        this.pageAll((offset) =>
+          unwrapFavaResponse(
+            favaApiClient.journal.getJournal(ledgerOwner, ledgerName, {
+              directive_types: [
+                DirectiveType.Commodity,
+                DirectiveType.Open,
+                DirectiveType.Balance,
+                DirectiveType.Custom,
+              ],
+              limit: 1000,
+              offset,
+            }),
+            "get ledger currency directives",
+          ),
+        ),
+        unwrapFavaResponse(
+          favaApiClient.shell.queryShellPost(ledgerOwner, ledgerName, {
+            query: HOLDINGS_PRICE_CURRENCIES_QUERY,
+          }),
+          "get ledger price currencies",
+        ).catch((error: unknown) => {
+          // The query text is fixed and valid; a 400 here means the ledger
+          // itself has a parse error, so let empty-root register still settle
+          // conversions from the journal/options without turning them into a
+          // BQL error. Non-400 failures still surface.
+          if (error instanceof BadUserInputError) return undefined;
+          throw error;
+        }),
+      ]);
+
+    for (const currency of favaOptions.conversion_currencies ?? []) {
+      if (currency) known.add(currency);
+    }
+    for (const entry of declaredEntries) {
+      for (const currency of currenciesNamedByEntry(entry)) {
+        known.add(currency);
+      }
+    }
+    const priceCurrencies =
+      priceCurrencyResult && "rows" in priceCurrencyResult.result
+        ? (priceCurrencyResult.result.rows as ShellCell[][])
+        : undefined;
+    if (priceCurrencies) {
+      for (const [cell] of priceCurrencies) {
+        if (typeof cell === "string" && cell !== "") known.add(cell);
+      }
+    }
+    if (known.has(target)) return priceCurrencies;
+
     const shown = [...known].sort();
     const quotedModes = ['"units"', ...allowedModes.map((mode) => `"${mode}"`)];
     const choices =
