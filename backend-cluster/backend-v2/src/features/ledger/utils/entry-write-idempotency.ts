@@ -61,6 +61,17 @@ function canonical(value: unknown): unknown {
 }
 
 /**
+ * Canonical SHA-256 fingerprint of an idempotent request: object keys are
+ * recursively sorted and `undefined`/`null` fields are omitted, so equivalent
+ * payloads from REST, GraphQL, and MCP hash identically (w1/220, w31-routine/503).
+ */
+export function idempotencyRequestHash(value: unknown): string {
+  return createHash("sha256")
+    .update(JSON.stringify(canonical(value)))
+    .digest("hex");
+}
+
+/**
  * The refusal of a repeat that arrives while the first attempt with its
  * `requestId` is still running, for entry writes and ledger creation alike.
  * `requestInProgress` and `reasonCode` are the machine-readable markers a
@@ -155,9 +166,10 @@ export async function runIdempotentEntryWrite<T>(params: {
     params.ledgerId,
     requestId,
   );
-  const requestHash = createHash("sha256")
-    .update(JSON.stringify(canonical([params.operation, params.request])))
-    .digest("hex");
+  const requestHash = idempotencyRequestHash([
+    params.operation,
+    params.request,
+  ]);
 
   if (params.preview) {
     const record = await store.peek(key);

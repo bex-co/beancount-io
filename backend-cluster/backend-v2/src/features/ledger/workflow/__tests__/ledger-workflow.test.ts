@@ -674,6 +674,419 @@ describe("LedgerWorkflow", () => {
         });
       });
 
+      describe("canonical idempotency fingerprint (w31-routine/503)", () => {
+        it("replays when setup keys are reordered at top level, in capabilities, in modules, and in accounts", async () => {
+          const { withStore, records } = workflowWithStore();
+          const first = await withStore.createLedger({
+            identity: IDENTITY,
+            input: {
+              name: "setup-ledger",
+              requestId: "req-order-freelance",
+              setup: {
+                preset: "freelance@1",
+                operatingCurrency: "EUR",
+                historyStart: "2026-02-01",
+                title: "Freelance Books",
+                capabilities: {
+                  invoices: "enabled",
+                  "client-projects": "declined",
+                },
+                accounts: [
+                  {
+                    name: "Assets:Bank",
+                    openingState: "known",
+                    amount: "250.00",
+                    currency: "EUR",
+                  },
+                ],
+              },
+            },
+          });
+          const replay = await withStore.createLedger({
+            identity: IDENTITY,
+            input: {
+              name: "setup-ledger",
+              requestId: "req-order-freelance",
+              setup: {
+                accounts: [
+                  {
+                    currency: "EUR",
+                    amount: "250.00",
+                    openingState: "known",
+                    name: "Assets:Bank",
+                  },
+                ],
+                capabilities: {
+                  "client-projects": "declined",
+                  invoices: "enabled",
+                },
+                title: "Freelance Books",
+                historyStart: "2026-02-01",
+                operatingCurrency: "EUR",
+                preset: "freelance@1",
+              },
+            },
+          });
+          expect(replay).toEqual(first);
+          expect(mockFavaApiClient.ledgers.createLedger).toHaveBeenCalledTimes(
+            1,
+          );
+          const stored = JSON.parse(
+            records.get(
+              `ledger:create_request:user:${USER_ID}:id:req-order-freelance`,
+            )!,
+          ) as { requestHash: string };
+          expect(stored.requestHash).toMatch(/^[0-9a-f]{64}$/);
+
+          const firstPersonal = await withStore.createLedger({
+            identity: IDENTITY,
+            input: {
+              name: "setup-ledger",
+              requestId: "req-order-personal",
+              setup: {
+                preset: "personal@1",
+                modules: [{ id: "rental-property@1", propertyName: "Oak" }],
+                accounts: [{ name: "Assets:Cash", openingState: "zero" }],
+              },
+            },
+          });
+          const replayPersonal = await withStore.createLedger({
+            identity: IDENTITY,
+            input: {
+              name: "setup-ledger",
+              requestId: "req-order-personal",
+              setup: {
+                accounts: [{ openingState: "zero", name: "Assets:Cash" }],
+                modules: [{ propertyName: "Oak", id: "rental-property@1" }],
+                preset: "personal@1",
+              },
+            },
+          });
+          expect(replayPersonal).toEqual(firstPersonal);
+          expect(mockFavaApiClient.ledgers.createLedger).toHaveBeenCalledTimes(
+            2,
+          );
+        });
+
+        it("replays when GraphQL null or undefined optionals appear inside setup and at top level", async () => {
+          const { withStore } = workflowWithStore();
+          const minimal = {
+            name: "setup-ledger",
+            requestId: "req-nulls-1",
+            setup: {
+              preset: "personal@1" as const,
+              modules: [{ id: "investments@1" as const }],
+              accounts: [{ name: "Assets:Cash" }],
+            },
+          };
+          const withGraphQlNulls = {
+            name: "setup-ledger",
+            description: null,
+            private: null,
+            template: null,
+            currency: null,
+            requestId: "req-nulls-1",
+            setup: {
+              preset: "personal@1" as const,
+              title: null as never,
+              operatingCurrency: null as never,
+              historyStart: undefined,
+              capabilities: null as never,
+              modules: [
+                { id: "investments@1" as const, propertyName: null as never },
+              ],
+              accounts: [
+                {
+                  name: "Assets:Cash",
+                  currency: null as never,
+                  openingState: null as never,
+                  amount: null as never,
+                },
+              ],
+            },
+          };
+
+          const first = await withStore.createLedger({
+            identity: IDENTITY,
+            input: minimal,
+          });
+          const replay = await withStore.createLedger({
+            identity: IDENTITY,
+            input: withGraphQlNulls,
+          });
+          expect(replay).toEqual(first);
+          expect(mockFavaApiClient.ledgers.createLedger).toHaveBeenCalledTimes(
+            1,
+          );
+
+          // Reverse direction: GraphQL nulls first, omitted optionals on retry.
+          const firstGql = await withStore.createLedger({
+            identity: IDENTITY,
+            input: { ...withGraphQlNulls, requestId: "req-nulls-2" },
+          });
+          const replayRest = await withStore.createLedger({
+            identity: IDENTITY,
+            input: { ...minimal, requestId: "req-nulls-2" },
+          });
+          expect(replayRest).toEqual(firstGql);
+          expect(mockFavaApiClient.ledgers.createLedger).toHaveBeenCalledTimes(
+            2,
+          );
+        });
+
+        it("treats omitted private, private: null, and private: true as identical while rejecting private: false", async () => {
+          const { withStore } = workflowWithStore();
+          const first = await withStore.createLedger({
+            identity: IDENTITY,
+            input: { name: "setup-ledger", requestId: "req-priv-omitted" },
+          });
+          await expect(
+            withStore.createLedger({
+              identity: IDENTITY,
+              input: {
+                name: "setup-ledger",
+                private: true,
+                requestId: "req-priv-omitted",
+              },
+            }),
+          ).resolves.toEqual(first);
+          await expect(
+            withStore.createLedger({
+              identity: IDENTITY,
+              input: {
+                name: "setup-ledger",
+                private: null,
+                requestId: "req-priv-omitted",
+              },
+            }),
+          ).resolves.toEqual(first);
+          await expect(
+            withStore.createLedger({
+              identity: IDENTITY,
+              input: {
+                name: "setup-ledger",
+                private: false,
+                requestId: "req-priv-omitted",
+              },
+            }),
+          ).rejects.toMatchObject({
+            category: ErrorCategory.VALIDATION_FAILED,
+            metadata: { field: "requestId" },
+          });
+          expect(mockFavaApiClient.ledgers.createLedger).toHaveBeenCalledTimes(
+            1,
+          );
+
+          // Reverse: private: true first, omitted on retry.
+          const firstExplicit = await withStore.createLedger({
+            identity: IDENTITY,
+            input: {
+              name: "setup-ledger",
+              private: true,
+              requestId: "req-priv-true",
+            },
+          });
+          await expect(
+            withStore.createLedger({
+              identity: IDENTITY,
+              input: { name: "setup-ledger", requestId: "req-priv-true" },
+            }),
+          ).resolves.toEqual(firstExplicit);
+          expect(mockFavaApiClient.ledgers.createLedger).toHaveBeenCalledTimes(
+            2,
+          );
+
+          // Public creation (private: false) rejects omitted, null, and true retries.
+          const firstPublic = await withStore.createLedger({
+            identity: IDENTITY,
+            input: {
+              name: "setup-ledger",
+              private: false,
+              requestId: "req-priv-false",
+            },
+          });
+          await expect(
+            withStore.createLedger({
+              identity: IDENTITY,
+              input: {
+                name: "setup-ledger",
+                private: false,
+                requestId: "req-priv-false",
+              },
+            }),
+          ).resolves.toEqual(firstPublic);
+          for (const privateValue of [undefined, null, true] as const) {
+            await expect(
+              withStore.createLedger({
+                identity: IDENTITY,
+                input: {
+                  name: "setup-ledger",
+                  ...(privateValue !== undefined
+                    ? { private: privateValue }
+                    : {}),
+                  requestId: "req-priv-false",
+                },
+              }),
+            ).rejects.toMatchObject({
+              category: ErrorCategory.VALIDATION_FAILED,
+              metadata: { field: "requestId" },
+            });
+          }
+          expect(mockFavaApiClient.ledgers.createLedger).toHaveBeenCalledTimes(
+            3,
+          );
+        });
+
+        it("still rejects genuine payload mismatches under the same requestId with VALIDATION_FAILED", async () => {
+          const { withStore } = workflowWithStore();
+          const baseSetup = {
+            preset: "personal@1" as const,
+            operatingCurrency: "USD",
+            historyStart: "2026-02-01",
+            title: "Original",
+            capabilities: { ownership: "enabled" as const },
+            modules: [
+              { id: "rental-property@1" as const, propertyName: "Oak" },
+            ],
+            accounts: [
+              {
+                name: "Assets:Cash",
+                openingState: "known" as const,
+                amount: "100",
+              },
+              {
+                name: "Assets:Bank",
+                openingState: "zero" as const,
+              },
+            ],
+          };
+          await withStore.createLedger({
+            identity: IDENTITY,
+            input: {
+              name: "setup-ledger",
+              requestId: "req-mismatch",
+              setup: baseSetup,
+            },
+          });
+
+          const mismatches = [
+            { name: "other-ledger", setup: baseSetup },
+            { name: "setup-ledger", description: "Added", setup: baseSetup },
+            { name: "setup-ledger", description: "", setup: baseSetup },
+            { name: "setup-ledger", private: false, setup: baseSetup },
+            {
+              name: "setup-ledger",
+              setup: { ...baseSetup, title: "Different" },
+            },
+            {
+              name: "setup-ledger",
+              setup: { ...baseSetup, operatingCurrency: "EUR" },
+            },
+            {
+              name: "setup-ledger",
+              setup: {
+                ...baseSetup,
+                capabilities: { ownership: "declined" as const },
+              },
+            },
+            {
+              name: "setup-ledger",
+              setup: {
+                ...baseSetup,
+                modules: [
+                  { id: "rental-property@1" as const, propertyName: "Maple" },
+                ],
+              },
+            },
+            {
+              name: "setup-ledger",
+              setup: {
+                ...baseSetup,
+                accounts: [
+                  {
+                    name: "Assets:Cash",
+                    openingState: "known" as const,
+                    amount: "101",
+                  },
+                  baseSetup.accounts[1],
+                ],
+              },
+            },
+            {
+              name: "setup-ledger",
+              setup: {
+                ...baseSetup,
+                accounts: [baseSetup.accounts[1], baseSetup.accounts[0]],
+              },
+            },
+            {
+              name: "setup-ledger",
+              template: LedgerTemplate.SAMPLE,
+            },
+          ];
+
+          for (const mismatch of mismatches) {
+            await expect(
+              withStore.createLedger({
+                identity: IDENTITY,
+                input: { ...mismatch, requestId: "req-mismatch" },
+              }),
+            ).rejects.toMatchObject({
+              category: ErrorCategory.VALIDATION_FAILED,
+              metadata: { field: "requestId" },
+            });
+          }
+          expect(mockFavaApiClient.ledgers.createLedger).toHaveBeenCalledTimes(
+            1,
+          );
+        });
+
+        it("rejects private: false against a legacy pre-deploy record whose private was null", async () => {
+          const { withStore, records } = workflowWithStore();
+          records.set(
+            `ledger:create_request:user:${USER_ID}:id:req-legacy-priv`,
+            JSON.stringify({
+              requestHash: JSON.stringify({
+                name: "setup-ledger",
+                description: null,
+                private: null,
+                template: null,
+                setup: null,
+              }),
+              status: "done",
+              ledger: { id: "testuser/setup-ledger", name: "setup-ledger" },
+            }),
+          );
+          await expect(
+            withStore.createLedger({
+              identity: IDENTITY,
+              input: {
+                name: "setup-ledger",
+                private: true,
+                requestId: "req-legacy-priv",
+              },
+            }),
+          ).resolves.toEqual({
+            id: "testuser/setup-ledger",
+            name: "setup-ledger",
+          });
+          await expect(
+            withStore.createLedger({
+              identity: IDENTITY,
+              input: {
+                name: "setup-ledger",
+                private: false,
+                requestId: "req-legacy-priv",
+              },
+            }),
+          ).rejects.toMatchObject({
+            category: ErrorCategory.VALIDATION_FAILED,
+            metadata: { field: "requestId" },
+          });
+          expect(mockFavaApiClient.ledgers.createLedger).not.toHaveBeenCalled();
+        });
+      });
+
       it("refuses an empty or oversized requestId and a too-long setup title, as REST and MCP do (w21/203)", async () => {
         const { withStore } = workflowWithStore();
         for (const requestId of ["", "r".repeat(201)]) {

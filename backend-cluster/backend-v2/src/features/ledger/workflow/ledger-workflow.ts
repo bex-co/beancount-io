@@ -110,6 +110,7 @@ import {
 } from "@/features/ledger/setup/build-ledger";
 import {
   assertRequestId,
+  idempotencyRequestHash,
   requestInProgressConflict,
 } from "@/features/ledger/utils/entry-write-idempotency";
 import { CACHE_KEYS, TTL, type CacheHelper } from "@/shared/cache";
@@ -568,6 +569,50 @@ interface CreateRequestRecord {
 }
 
 /**
+ * Canonical fingerprint for idempotent `createLedger` requests (w31-routine/503).
+ * Uses the same canonicalizer as entry writes (sorted keys, `null`/`undefined`
+ * optionals stripped) and normalizes `private` to `input.private ?? true` to
+ * match `ledgerCreate.private`.
+ */
+function createLedgerRequestHash(input: CreateLedgerCommand): string {
+  return idempotencyRequestHash({
+    name: input.name,
+    description: input.description,
+    private: input.private ?? true,
+    template: input.template,
+    setup: input.setup,
+    currency: input.currency,
+  });
+}
+
+function sameCreateLedgerRequest(
+  storedHash: string,
+  currentHash: string,
+): boolean {
+  if (storedHash === currentHash) return true;
+  // Records written before w31-routine/503 stored raw JSON rather than a
+  // canonical SHA-256 digest; re-hash them once so retries spanning the deploy
+  // still replay within the 24-hour TTL.
+  if (!storedHash.startsWith("{")) return false;
+  try {
+    const legacy: unknown = JSON.parse(storedHash);
+    if (
+      !legacy ||
+      typeof legacy !== "object" ||
+      Array.isArray(legacy) ||
+      typeof (legacy as Partial<CreateLedgerCommand>).name !== "string"
+    ) {
+      return false;
+    }
+    return (
+      createLedgerRequestHash(legacy as CreateLedgerCommand) === currentHash
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Search's own arguments, held to the catalog's other lists (w23-routine/019).
  *
  * The repository host refuses a bad `sort` or `mode` itself, but ignores a
@@ -856,23 +901,14 @@ export class LedgerWorkflow implements ILedgerWorkflow {
                 userId,
                 input.requestId,
               ),
-              hash: JSON.stringify({
-                name: input.name,
-                description: input.description ?? null,
-                private: input.private ?? null,
-                template: input.template ?? null,
-                setup: input.setup ?? null,
-                // Only when sent, so a request without it keeps the hash it
-                // had before the field existed (w3-routine/m62).
-                ...(input.currency != null ? { currency: input.currency } : {}),
-              }),
+              hash: createLedgerRequestHash(input),
             }
           : null;
       if (idempotency) {
         const raw = await idempotency.store.getStrict<string>(idempotency.key);
         const record = raw ? (JSON.parse(raw) as CreateRequestRecord) : null;
         if (record) {
-          if (record.requestHash !== idempotency.hash) {
+          if (!sameCreateLedgerRequest(record.requestHash, idempotency.hash)) {
             throw new ValidationError(
               "requestId",
               "requestId was already used with a different creation request",

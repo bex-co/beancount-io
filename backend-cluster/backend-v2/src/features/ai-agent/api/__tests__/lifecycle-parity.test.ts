@@ -229,7 +229,12 @@ async function fixture(caller = identity, appId?: string, rateLimited = false) {
       { files: paths }: { files: string[] },
     ) => envelope(paths.map((path) => readFile(owner, name, path))),
   };
-  const getApiContext = jest.fn(async () => ({ favaApiClient: { ledgers } }));
+  const reports = {
+    checkLedgerFiles: jest.fn(async () => envelope([])),
+  };
+  const getApiContext = jest.fn(async () => ({
+    favaApiClient: { ledgers, reports },
+  }));
   const getPublicApiClient = jest.fn(async () => ({ ledgers }));
   const subscriptions = jest.fn(async () => [
     {
@@ -505,23 +510,48 @@ async function fixture(caller = identity, appId?: string, rateLimited = false) {
         };
       }
       const args = { ...(operation !== "create" && { ledgerId }), ...input };
-      const formatted = Object.entries(args)
-        .map(
-          ([k, v]) =>
-            `${k}:${k === "template" && v !== null ? v : JSON.stringify(v)}`,
-        )
-        .join(",");
       const field = operation === "read" ? "getLedger" : `${operation}Ledger`;
-      const r = await graphql({
-        schema,
-        source: `${operation === "read" ? "query" : "mutation"}{${field}(${formatted}){${operation === "delete" ? "ledgerId" : fields}}}`,
-        contextValue: {
-          identity: caller,
-          rateLimited,
-          getCurrentIdentity: () => caller,
-          platform,
-        },
-      });
+      let r: Awaited<ReturnType<typeof graphql>>;
+      if (operation === "create" && "setup" in args) {
+        const { setup, ...rest } = args;
+        const formattedRest = Object.entries(rest)
+          .map(
+            ([k, v]) =>
+              `${k}:${k === "template" && v !== null ? v : JSON.stringify(v)}`,
+          )
+          .join(",");
+        const argList = formattedRest
+          ? `${formattedRest},setup:$setup`
+          : "setup:$setup";
+        r = await graphql({
+          schema,
+          source: `mutation($setup:LedgerSetupInput){${field}(${argList}){${fields}}}`,
+          variableValues: { setup },
+          contextValue: {
+            identity: caller,
+            rateLimited,
+            getCurrentIdentity: () => caller,
+            platform,
+          },
+        });
+      } else {
+        const formatted = Object.entries(args)
+          .map(
+            ([k, v]) =>
+              `${k}:${k === "template" && v !== null ? v : JSON.stringify(v)}`,
+          )
+          .join(",");
+        r = await graphql({
+          schema,
+          source: `${operation === "read" ? "query" : "mutation"}{${field}(${formatted}){${operation === "delete" ? "ledgerId" : fields}}}`,
+          contextValue: {
+            identity: caller,
+            rateLimited,
+            getCurrentIdentity: () => caller,
+            platform,
+          },
+        });
+      }
       const error = r.errors?.[0];
       const formattedError = error && formatError(error.toJSON(), error);
       return {
@@ -1220,6 +1250,109 @@ describe("ledger lifecycle through actual adapters and workflow", () => {
       }
     },
   );
+  it("replays a createLedger requestId across GraphQL, REST, and MCP regardless of setup key order, GraphQL null optionals, or omitted vs explicit private: true (w31-routine/503)", async () => {
+    const f = await fixture();
+    try {
+      const fromGql = await f.call("gql", "create", {
+        name: "cross-surface",
+        description: null,
+        private: null,
+        requestId: "req-cross-503",
+        setup: {
+          preset: "PERSONAL",
+          title: null,
+          operatingCurrency: "EUR",
+          historyStart: "2026-02-01",
+          capabilities: null,
+          modules: [{ id: "INVESTMENTS", propertyName: null }],
+          accounts: [
+            {
+              name: "Assets:Cash",
+              currency: null,
+              openingState: "KNOWN",
+              amount: "100",
+            },
+          ],
+        },
+      });
+      expect(fromGql.failed).toBe(false);
+
+      const fromRest = await f.call("rest", "create", {
+        name: "cross-surface",
+        private: true,
+        requestId: "req-cross-503",
+        setup: {
+          accounts: [
+            { amount: "100", openingState: "known", name: "Assets:Cash" },
+          ],
+          modules: [{ id: "investments@1" }],
+          historyStart: "2026-02-01",
+          operatingCurrency: "EUR",
+          preset: "personal@1",
+        },
+      });
+      expect(fromRest.failed).toBe(false);
+      expect(fromRest.data).toEqual(fromGql.data);
+
+      const fromMcp = await f.call("mcp", "create", {
+        name: "cross-surface",
+        requestId: "req-cross-503",
+        setup: {
+          operatingCurrency: "EUR",
+          preset: "personal@1",
+          modules: [{ id: "investments@1" }],
+          historyStart: "2026-02-01",
+          accounts: [
+            { openingState: "known", name: "Assets:Cash", amount: "100" },
+          ],
+        },
+      });
+      expect(fromMcp.failed).toBe(false);
+      expect(fromMcp.data).toEqual(fromGql.data);
+
+      // A genuine mismatch (private: false) is refused on every surface.
+      for (const surface of surfaces) {
+        const refused = await f.call(surface, "create", {
+          name: "cross-surface",
+          private: false,
+          requestId: "req-cross-503",
+          setup:
+            surface === "gql"
+              ? {
+                  preset: "PERSONAL",
+                  operatingCurrency: "EUR",
+                  historyStart: "2026-02-01",
+                  modules: [{ id: "INVESTMENTS" }],
+                  accounts: [
+                    {
+                      name: "Assets:Cash",
+                      openingState: "KNOWN",
+                      amount: "100",
+                    },
+                  ],
+                }
+              : {
+                  preset: "personal@1",
+                  operatingCurrency: "EUR",
+                  historyStart: "2026-02-01",
+                  modules: [{ id: "investments@1" }],
+                  accounts: [
+                    {
+                      name: "Assets:Cash",
+                      openingState: "known",
+                      amount: "100",
+                    },
+                  ],
+                },
+        });
+        expect(refused.failed).toBe(true);
+        expect(refused.error?.code).toBe("VALIDATION_FAILED");
+      }
+      expect(f.create).toHaveBeenCalledTimes(1);
+    } finally {
+      await f.close();
+    }
+  });
   /**
    * w31-routine/391: what tells one CONFLICT from another, where each surface's
    * client reads it — REST `error.metadata`, GraphQL extensions, the MCP
