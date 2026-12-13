@@ -9620,11 +9620,13 @@ async function main(): Promise<void> {
     "scalar str() still stringifies",
   );
 
-  // Quoted identifiers (w23-routine/157, w31-routine/509): stock resolves
-  // `"name"` to the column while the raw engine reads a string literal (for
-  // bare and `#`-sigilled FROM tables), so the query path refuses quoted
-  // known-columns before the query runs — and unknown quoted names and
-  // `AS "name"` aliases still work on both sides.
+  // Quoted identifiers (w23-routine/157, w31-routine/509, w31-routine/515):
+  // stock resolves `"name"` to the column while the raw engine reads a string
+  // literal (for bare, `#`-sigilled, and postings FROM scope/filter forms,
+  // including quoted columns inside FROM filter expressions), so the query
+  // path refuses quoted known-columns before the query runs — while unknown
+  // quoted names, `AS "name"` aliases, quoted table names, subqueries, and
+  // bare fold-columns keep their existing behavior.
   const rawQuotedColumn = await withLedger(FILES, "main.beancount", (ledger) =>
     ledger.query('SELECT "narration" LIMIT 1'),
   );
@@ -9633,11 +9635,36 @@ async function main(): Promise<void> {
     "main.beancount",
     (ledger) => ledger.query('SELECT "account" FROM #postings LIMIT 1'),
   );
+  const rawOpenQuotedColumn = await withLedger(
+    FILES,
+    "main.beancount",
+    (ledger) =>
+      ledger.query('SELECT "account" FROM OPEN ON 2024-01-01 LIMIT 1'),
+  );
+  const rawFromFilterQuotedColumn = await withLedger(
+    FILES,
+    "main.beancount",
+    (ledger) =>
+      ledger.query(
+        'SELECT account FROM year = 2024 AND "flag" = \'*\' LIMIT 2',
+      ),
+  );
+  const rawFromFilterBareColumn = await withLedger(
+    FILES,
+    "main.beancount",
+    (ledger) =>
+      ledger.query("SELECT account FROM year = 2024 AND flag = '*' LIMIT 2"),
+  );
   assert(
     JSON.stringify(rawQuotedColumn.rows) === `[["narration"]]` &&
       !rawQuotedColumn.errors.some((e) => e.severity === "error") &&
       JSON.stringify(rawSigilledQuotedColumn.rows) === `[["account"]]` &&
-      !rawSigilledQuotedColumn.errors.some((e) => e.severity === "error"),
+      !rawSigilledQuotedColumn.errors.some((e) => e.severity === "error") &&
+      JSON.stringify(rawOpenQuotedColumn.rows) === `[["account"]]` &&
+      !rawOpenQuotedColumn.errors.some((e) => e.severity === "error") &&
+      rawFromFilterQuotedColumn.rows.length === 0 &&
+      !rawFromFilterQuotedColumn.errors.some((e) => e.severity === "error") &&
+      rawFromFilterBareColumn.rows.length === 2,
     "raw engine still reads a quoted column as a literal (the guard is load-bearing)",
   );
   const quotedShell = new LedgerShellService(
@@ -9666,11 +9693,36 @@ async function main(): Promise<void> {
     ['SELECT "filename" FROM #documents LIMIT 2', "filename"],
     ['SELECT "payee" FROM #transactions LIMIT 2', "payee"],
     ['SELECT "account" FROM #POSTINGS LIMIT 2', "account"],
+    // w31-routine/515: postings FROM scope windows, entry filters, and
+    // quoted columns inside FROM filter expressions.
+    ['SELECT "account" FROM OPEN ON 2024-01-01 LIMIT 1', "account"],
+    ['SELECT "account" FROM CLOSE ON 2024-12-31 LIMIT 1', "account"],
+    ['SELECT "account" FROM year = 2024 LIMIT 1', "account"],
+    ['SELECT "account" FROM (year = 2024) LIMIT 1', "account"],
+    ['SELECT "account" FROM ((year = 2024)) LIMIT 1', "account"],
+    ['SELECT "account" FROM payee BETWEEN \'A\' AND \'Z\' LIMIT 1', "account"],
+    ['SELECT "account" FROM NOT flag = \'!\' LIMIT 1', "account"],
+    [
+      'SELECT "account" FROM \'Assets:Checking\' IN accounts LIMIT 1',
+      "account",
+    ],
+    ['SELECT "account" FROM 2024 = year LIMIT 1', "account"],
+    ['SELECT "account" FROM has_account(\'Assets\') LIMIT 1', "account"],
+    [
+      'SELECT account FROM year = 2024 WHERE "account" = \'Assets:Checking\' LIMIT 2',
+      "account",
+    ],
+    ['SELECT account FROM year = 2024 AND "flag" = \'*\' LIMIT 2', "flag"],
+    ['SELECT account FROM ("flag" = \'*\') LIMIT 2', "flag"],
+    [
+      'SELECT account FROM OPEN ON 2024-01-01 WHERE "date" >= 2024-01-01 LIMIT 1',
+      "date",
+    ],
   ]) {
     const guardedQuoted = await queryLedgerFilesResult(
       FILES,
       "main.beancount",
-      query,
+      normalizeBqlQueryForEngine(query),
     );
     const bareHint = `Use the bare column name (${column})`;
     assert(
@@ -9714,6 +9766,15 @@ async function main(): Promise<void> {
     JSON.stringify(sigilledQuotedFallback.table?.rows) === `[["nonexistent"]]`,
     "unknown quoted names over #postings still fall back to literals",
   );
+  const filterQuotedFallback = await quotedShell.queryShell({
+    ledgerId: "synthetic/quoted-sigil",
+    userId: undefined,
+    query: 'SELECT "nonexistent" FROM year = 2024 LIMIT 1',
+  });
+  assert(
+    JSON.stringify(filterQuotedFallback.table?.rows) === `[["nonexistent"]]`,
+    "unknown quoted names over FROM year = 2024 still fall back to literals",
+  );
   const sigilledQuotedAlias = await quotedShell.queryShell({
     ledgerId: "synthetic/quoted-sigil",
     userId: undefined,
@@ -9724,6 +9785,58 @@ async function main(): Promise<void> {
       typeof sigilledQuotedAlias.table.rows[0]?.[0] === "string" &&
       sigilledQuotedAlias.table.rows[0][0].includes(":"),
     'AS "account" alias over #postings keeps resolving the column',
+  );
+  const filterQuotedAlias = await quotedShell.queryShell({
+    ledgerId: "synthetic/quoted-sigil",
+    userId: undefined,
+    query: 'SELECT account AS "account" FROM year = 2024 LIMIT 1',
+  });
+  assert(
+    filterQuotedAlias.table?.rows.length === 1 &&
+      typeof filterQuotedAlias.table.rows[0]?.[0] === "string" &&
+      filterQuotedAlias.table.rows[0][0].includes(":"),
+    'AS "account" alias over FROM year = 2024 keeps resolving the column',
+  );
+  for (const quotedTableQuery of [
+    'SELECT account FROM "postings" LIMIT 1',
+    'SELECT account FROM "accounts" LIMIT 1',
+  ]) {
+    const res = await quotedShell.queryShell({
+      ledgerId: "synthetic/quoted-sigil",
+      userId: undefined,
+      query: quotedTableQuery,
+    });
+    assert(
+      res.table?.rows.length === 1 &&
+        typeof res.table.rows[0]?.[0] === "string" &&
+        res.table.rows[0][0].includes(":"),
+      `quoted table query stays accepted: ${quotedTableQuery}`,
+    );
+  }
+  for (const abstainQuery of [
+    'SELECT "account" FROM (SELECT account FROM postings LIMIT 1)',
+    'SELECT "account" FROM payee LIMIT 1',
+  ]) {
+    const res = await quotedShell.queryShell({
+      ledgerId: "synthetic/quoted-sigil",
+      userId: undefined,
+      query: abstainQuery,
+    });
+    assert(
+      JSON.stringify(res.table?.rows) === `[["account"]]`,
+      `subquery and bare fold-column keep abstaining: ${abstainQuery}`,
+    );
+  }
+  await rejects(
+    () =>
+      quotedShell.queryShell({
+        ledgerId: "synthetic/quoted-sigil",
+        userId: undefined,
+        query: 'SELECT "account" FROM CLEAR LIMIT 1',
+      }),
+    (err: unknown) =>
+      err instanceof BadUserInputError &&
+      err.message.includes("FROM … CLEAR is not supported"),
   );
 
   // Inventory GROUP BY (w23-routine/129): the raw engine collapses GROUP BY balance

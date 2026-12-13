@@ -1,7 +1,8 @@
 import type { QueryResult } from "@rustledger/wasm";
 
 /**
- * Double-quoted identifiers outside FROM (w23-routine/157, w31-routine/509).
+ * Double-quoted identifiers outside FROM table names (w23-routine/157,
+ * w31-routine/509, w31-routine/515).
  *
  * Stock beanquery resolves `"name"` to the column when the query's table
  * has one (case-sensitively — `"Payee"` is a literal, like bare-unknown
@@ -10,30 +11,38 @@ import type { QueryResult } from "@rustledger/wasm";
  * `SELECT "account"` returns the literal `account` where stock returns
  * the column, `WHERE "account" = '…'` matches nothing, and
  * `ORDER BY "date"` sorts by a constant — plausible-looking wrong data
- * on every surface, in every clause position. FROM is the sole exception
- * the pipeline already unquotes (w23-routine/115, w23-routine/130). Refused before the
+ * on every surface, in every clause position. A quoted FROM table name
+ * (`FROM "postings"`, `FROM "accounts"`) is the sole exception the pipeline
+ * already unquotes (w23-routine/115, w23-routine/130). Refused before the
  * query runs, naming the bare spelling.
  *
  * The rule is table-aware, which bounds the guard:
  *
- * - The effective table is the top-level FROM name (lowercased — table
+ * - The effective table is the top-level FROM table name (lowercased — table
  *   resolution agrees, with stock's optional `#` table sigil stripped), or
- *   postings for the default scope. A quoted name
- *   fires only when it is exactly (case-sensitively) one of that
- *   table's stock columns — where the engine provably diverges. Unknown
+ *   `postings` for the default scope — including postings scope windows
+ *   (`FROM OPEN ON …`, `FROM CLOSE …`, `FROM CLEAR`) and postings entry
+ *   filters (`FROM year = 2026`, `FROM (year = 2026)`, `FROM NOT …`,
+ *   literal-first `FROM '…' IN …` / `FROM 2026 = …` / `FROM TRUE`, function
+ *   calls `FROM has_account(…)`, and `<postings-column> <expression-op>`).
+ *   A quoted name fires only when it is exactly (case-sensitively) one of
+ *   that table's stock columns — where the engine provably diverges. Unknown
  *   names stay on the literal path both sides share.
  * - Column sets are stock 0.2.0's, dumped from
  *   `beanquery/sources/beancount.py`, for the tables the engine knows.
  *   `options` is absent: the engine has no such table and errors loudly
  *   already, and stealing that message would mislead.
- * - A subquery, fold-column, or unknown FROM abstains (the whole guard):
- *   the effective scope is unproven, so the status quo stands rather
- *   than a possibly wrong refusal. `SELECT "x" FROM (SELECT …)` stays
- *   silent-wrong — the known residual.
+ * - A subquery (`FROM (SELECT …)` / `FROM ((SELECT …))`), bare fold-column
+ *   (`FROM payee`, `FROM payee;`, `FROM payee LIMIT 1`), or unknown FROM
+ *   abstains (the whole guard): the effective scope is unproven, so the
+ *   status quo stands rather than a possibly wrong refusal.
+ *   `SELECT "x" FROM (SELECT …)` stays silent-wrong — the known residual.
  * - `AS "name"` alias definitions are skipped (both sides define the
- *   alias; the engine even syntax-errors there, loudly), as is the FROM
- *   clause span itself (quoted tables are 115/130's rewrite, and a
- *   quoted table that is also a column name must not fire).
+ *   alias; the engine even syntax-errors there, loudly), as is a quoted FROM
+ *   table-name token itself (quoted tables are 115/130's rewrite, and a
+ *   quoted table that is also a column name must not fire) — while quoted
+ *   columns inside `FROM` entry filter expressions (`FROM year = 2026 AND
+ *   "flag" = '*'`, `FROM ("flag" = '*')`) ARE checked and refused.
  * - String literals use the no-escape quote rule shared with the other
  *   scanners: the next matching quote ends the literal.
  * - Only SELECT statements are scanned.
@@ -42,6 +51,31 @@ import type { QueryResult } from "@rustledger/wasm";
  * the live check in `scripts/verify-rustledger.ts` shows when.
  */
 const SELECT_STMT = /\bselect\b/i;
+
+/** FROM keywords that keep the rows postings: `FROM OPEN ON …`, `CLOSE`, `CLEAR`. */
+const FROM_KEYWORDS: ReadonlySet<string> = new Set(["open", "close", "clear"]);
+
+/**
+ * Filter-opening words that never name a table: `FROM NOT flag = '!'`,
+ * `FROM TRUE AND …`, `FROM FALSE OR …`, `FROM NULL IS NULL`.
+ */
+const FROM_FILTER_WORDS: ReadonlySet<string> = new Set([
+  "not",
+  "true",
+  "false",
+  "null",
+]);
+
+const IDENT = /[A-Za-z_][\w$]*/y;
+
+/**
+ * Operator or expression keyword starting a `FROM` entry filter after an
+ * operand (`FROM year = 2026`, `FROM payee ~ 'Emp'`, `FROM flag IN ('*')`,
+ * `FROM payee IS NOT NULL`, `FROM year BETWEEN 2025 AND 2026`,
+ * `FROM meta['k'] = 'v'`, `FROM year AND flag = '*'`).
+ */
+const EXPRESSION_START =
+  /(?:[=!<>~+\-*/%[]|(?:AND|OR|IN|IS|NOT|BETWEEN)(?![A-Za-z0-9_$]))/iy;
 
 /** Stock 0.2.0 columns per engine-known table (see doc comment). */
 export const TABLE_COLUMNS: ReadonlyMap<string, ReadonlySet<string>> = new Map(
@@ -74,21 +108,34 @@ export const TABLE_COLUMNS: ReadonlyMap<string, ReadonlySet<string>> = new Map(
 /** A double-quoted span and its position. */
 type QuotedSpan = { name: string; start: number; end: number };
 
+/** Effective table scope resolved from the top-level FROM clause, if any. */
+type FromClassification =
+  | { kind: "none" }
+  | { kind: "abstain" }
+  | { kind: "table"; name: string; skipStart?: number; skipEnd?: number };
+
 /** The query error for a quoted column mention, or `undefined`. */
 export function quotedColumnError(query: string): QueryResult | undefined {
   if (!SELECT_STMT.test(stripLiterals(query))) return undefined;
-  const { spans, fromName, fromStart, fromEnd } = scanQuery(query);
-  const table = fromName === undefined ? "postings" : fromName.toLowerCase();
-  const columns = TABLE_COLUMNS.get(table);
+  const { spans, from } = scanQuery(query);
   // An unproven scope abstains rather than risk a wrong refusal.
-  if (fromName !== undefined && columns === undefined) return undefined;
-  const known = columns ?? TABLE_COLUMNS.get("postings");
+  if (from.kind === "abstain") return undefined;
+  const table = from.kind === "table" ? from.name : "postings";
+  const known = TABLE_COLUMNS.get(table);
+  if (known === undefined) return undefined;
+  const skipStart = from.kind === "table" ? from.skipStart : undefined;
+  const skipEnd = from.kind === "table" ? from.skipEnd : undefined;
   for (const span of spans) {
-    if (fromStart !== undefined && span.start >= fromStart && span.end <= fromEnd) {
+    if (
+      skipStart !== undefined &&
+      skipEnd !== undefined &&
+      span.start >= skipStart &&
+      span.end <= skipEnd
+    ) {
       continue;
     }
     if (endsWithAs(query, span.start)) continue;
-    if (known?.has(span.name) === true) {
+    if (known.has(span.name)) {
       return {
         columns: [],
         rows: [],
@@ -112,7 +159,6 @@ export function quotedColumnError(query: string): QueryResult | undefined {
   return undefined;
 }
 
-/** Single-quoted literals blanked (no-escape rule), for the SELECT gate. */
 /**
  * Whether `/\bas\s*$/i` matches `query.slice(0, end)`, read back from
  * `end`: the expression tries every offset of the text before it, once for
@@ -128,6 +174,7 @@ function endsWithAs(query: string, end: number): boolean {
   );
 }
 
+/** Quoted literals blanked (no-escape rule), for the SELECT gate. */
 function stripLiterals(query: string): string {
   let out = "";
   let quote: string | undefined;
@@ -148,34 +195,19 @@ function stripLiterals(query: string): string {
 }
 
 /**
- * One scan collecting double-quoted spans plus the top-level FROM name
- * and clause span. Parens inside literals do not count toward depth.
+ * One scan collecting double-quoted spans plus the top-level FROM
+ * classification. Parens inside literals and block comments do not count
+ * toward depth.
  */
 function scanQuery(query: string): {
   spans: QuotedSpan[];
-  fromName: string | undefined;
-  fromStart: number | undefined;
-  fromEnd: number;
+  from: FromClassification;
 } {
   const spans: QuotedSpan[] = [];
   let quote: string | undefined;
   let depth = 0;
   let fromStart: number | undefined;
-  let fromName: string | undefined;
   let i = 0;
-  const markFrom = (at: number): void => {
-    if (fromStart !== undefined || depth !== 0 || quote !== undefined) return;
-    if (!/\bfrom\b/i.test(query.slice(at, at + 4))) return;
-    const before = query[at - 1];
-    const after = query[at + 4];
-    if (
-      (before !== undefined && /[\w]/.test(before)) ||
-      (after !== undefined && /[\w]/.test(after))
-    ) {
-      return;
-    }
-    fromStart = at;
-  };
   while (i < query.length) {
     const ch = query[i] as string;
     if (quote !== undefined) {
@@ -183,11 +215,20 @@ function scanQuery(query: string): {
       i += 1;
       continue;
     }
+    if (ch === "/" && query[i + 1] === "*") {
+      const close = query.indexOf("*/", i + 2);
+      i = close === -1 ? query.length : close + 2;
+      continue;
+    }
     if (ch === "'" || ch === '"') {
       if (ch === '"') {
         const close = query.indexOf('"', i + 1);
         if (close === -1) break;
-        spans.push({ name: query.slice(i + 1, close), start: i, end: close + 1 });
+        spans.push({
+          name: query.slice(i + 1, close),
+          start: i,
+          end: close + 1,
+        });
         i = close + 1;
         continue;
       }
@@ -197,31 +238,156 @@ function scanQuery(query: string): {
     }
     if (ch === "(") depth += 1;
     else if (ch === ")") depth = Math.max(0, depth - 1);
-    else if ((ch === "f" || ch === "F") && depth === 0) markFrom(i);
+    else if (
+      fromStart === undefined &&
+      depth === 0 &&
+      (ch === "f" || ch === "F") &&
+      isWordAt(query, i, "from")
+    ) {
+      fromStart = i;
+    }
     i += 1;
   }
-  let fromEnd = query.length;
-  if (fromStart !== undefined) {
-    const rest = query.slice(fromStart);
-    const endMatch = /\b(where|group|order|limit|having)\b/i.exec(rest);
-    // The clause span ends at the next clause keyword past the FROM name;
-    // a FROM at the very end runs to the end of input.
-    if (endMatch !== null && (endMatch.index as number) > 4) {
-      fromEnd = fromStart + (endMatch.index as number);
+  const from =
+    fromStart === undefined
+      ? ({ kind: "none" } as const)
+      : classifyFrom(query, fromStart);
+  return { spans, from };
+}
+
+/**
+ * Classifies the top-level FROM target starting at `fromStart` into:
+ * - a known named table (bare, `#`-sigilled, or quoted — skipping only the
+ *   quoted table-name token itself, never later clauses or filter columns);
+ * - postings scope for scope windows (`OPEN`, `CLOSE`, `CLEAR`) and entry
+ *   filters (parenthesized non-`SELECT`, negated/boolean/null-leading,
+ *   literal-first, function call, or `<postings-column> <expression-op>`);
+ * - `abstain` for subqueries (`(SELECT …)` / `((SELECT …))`), bare
+ *   fold-columns (`FROM payee`, `FROM payee;`, `FROM payee LIMIT 1`), and
+ *   unknown tables or invalid syntax.
+ */
+function classifyFrom(query: string, fromStart: number): FromClassification {
+  const at = skipSpaceAndComments(query, fromStart + 4);
+  if (at >= query.length) return { kind: "abstain" };
+  const ch = query[at] as string;
+
+  if (ch === "(") {
+    let inner = at;
+    while (inner < query.length) {
+      inner = skipSpaceAndComments(query, inner);
+      if (query[inner] !== "(") break;
+      inner += 1;
     }
-    const nameMatch = /^\bfrom\b\s+("(?:[^"]*)"|#?[A-Za-z_]\w*)/i.exec(rest);
-    if (nameMatch === null) {
-      // `FROM (` or another unparseable shape: a sentinel that matches
-      // no table, so the guard abstains (distinct from no-FROM).
-      fromName = "(";
-    } else {
-      const raw = nameMatch[1] as string;
-      fromName = raw.startsWith('"')
-        ? raw.slice(1, -1)
-        : raw.startsWith("#")
-          ? raw.slice(1)
-          : raw;
+    if (inner >= query.length || query[inner] === ")") {
+      return { kind: "abstain" };
     }
+    if (isWordAt(query, inner, "select")) return { kind: "abstain" };
+    return { kind: "table", name: "postings" };
   }
-  return { spans, fromName, fromStart, fromEnd };
+
+  if (ch === "'") {
+    const close = query.indexOf("'", at + 1);
+    if (close === -1) return { kind: "abstain" };
+    return { kind: "table", name: "postings" };
+  }
+
+  if (ch === '"') {
+    const close = query.indexOf('"', at + 1);
+    if (close === -1) return { kind: "abstain" };
+    const afterToken = skipSpaceAndComments(query, close + 1);
+    if (startsExpression(query, afterToken)) {
+      return { kind: "table", name: "postings" };
+    }
+    const name = query.slice(at + 1, close).toLowerCase();
+    if (!TABLE_COLUMNS.has(name)) return { kind: "abstain" };
+    return { kind: "table", name, skipStart: at, skipEnd: close + 1 };
+  }
+
+  if (isDigit(ch) || (ch === "." && isDigit(query[at + 1]))) {
+    return { kind: "table", name: "postings" };
+  }
+
+  if (ch === "-" || ch === "+") {
+    const nextAt = skipSpaceAndComments(query, at + 1);
+    const next = query[nextAt];
+    if (next !== undefined && (isDigit(next) || /[A-Za-z_(]/.test(next))) {
+      return { kind: "table", name: "postings" };
+    }
+    return { kind: "abstain" };
+  }
+
+  if (ch === "#") {
+    const word = matchIdentAt(query, at + 1);
+    if (word === undefined) return { kind: "abstain" };
+    const lower = word.toLowerCase();
+    return TABLE_COLUMNS.has(lower)
+      ? { kind: "table", name: lower }
+      : { kind: "abstain" };
+  }
+
+  const word = matchIdentAt(query, at);
+  if (word === undefined) return { kind: "abstain" };
+  const lower = word.toLowerCase();
+  const afterWord = skipSpaceAndComments(query, at + word.length);
+
+  if (FROM_KEYWORDS.has(lower) || FROM_FILTER_WORDS.has(lower)) {
+    return { kind: "table", name: "postings" };
+  }
+
+  if (query[afterWord] === "(") {
+    return { kind: "table", name: "postings" };
+  }
+
+  if (startsExpression(query, afterWord)) {
+    return TABLE_COLUMNS.get("postings")?.has(lower) === true
+      ? { kind: "table", name: "postings" }
+      : { kind: "abstain" };
+  }
+
+  if (TABLE_COLUMNS.has(lower)) {
+    return { kind: "table", name: lower };
+  }
+
+  return { kind: "abstain" };
+}
+
+function isDigit(ch: string | undefined): boolean {
+  return ch !== undefined && ch >= "0" && ch <= "9";
+}
+
+function isWordAt(query: string, i: number, word: string): boolean {
+  const prev = i > 0 ? (query[i - 1] as string) : "";
+  if (prev !== "" && /[A-Za-z0-9_$]/.test(prev)) return false;
+  if (query.slice(i, i + word.length).toLowerCase() !== word) return false;
+  const next =
+    i + word.length < query.length ? (query[i + word.length] as string) : "";
+  return next === "" || !/[A-Za-z0-9_$]/.test(next);
+}
+
+function skipSpaceAndComments(query: string, i: number): number {
+  let k = i;
+  while (k < query.length) {
+    if (/\s/.test(query[k] as string)) {
+      k += 1;
+      continue;
+    }
+    if (query[k] === "/" && query[k + 1] === "*") {
+      const close = query.indexOf("*/", k + 2);
+      k = close === -1 ? query.length : close + 2;
+      continue;
+    }
+    break;
+  }
+  return k;
+}
+
+function matchIdentAt(query: string, i: number): string | undefined {
+  IDENT.lastIndex = i;
+  const match = IDENT.exec(query);
+  return match !== null && match.index === i ? match[0] : undefined;
+}
+
+function startsExpression(query: string, i: number): boolean {
+  EXPRESSION_START.lastIndex = i;
+  return EXPRESSION_START.test(query);
 }

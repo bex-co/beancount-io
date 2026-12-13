@@ -1,8 +1,10 @@
 import { quotedColumnError } from "../quoted-column-guard";
 
 /**
- * w23-routine/157, w31-routine/509: the engine literals `"…"` where stock
- * resolves columns, for bare, quoted, and `#`-sigilled FROM tables.
+ * w23-routine/157, w31-routine/509, w31-routine/515: the engine literals `"…"`
+ * where stock resolves columns, for bare, quoted, and `#`-sigilled FROM tables
+ * as well as postings FROM scope windows and entry filters (including quoted
+ * columns inside FROM filter expressions).
  */
 describe("quotedColumnError", () => {
   it.each([
@@ -57,32 +59,135 @@ describe("quotedColumnError", () => {
   });
 
   it.each([
+    // Postings FROM scope windows.
+    ['SELECT "account" FROM OPEN ON 2026-01-01', "account"],
+    ['SELECT "account" FROM CLOSE ON 2026-12-31', "account"],
+    ['SELECT "account" FROM CLEAR', "account"],
+    [
+      'SELECT account FROM OPEN ON 2026-01-01 WHERE "date" > 2026-01-01',
+      "date",
+    ],
+    // Postings FROM entry filters: column op, parenthesized, BETWEEN rewrite,
+    // negated, literal-first, and function call.
+    ['SELECT "account" FROM year = 2026', "account"],
+    ['SELECT "account" FROM (year = 2026)', "account"],
+    ['SELECT "account" FROM ((year = 2026))', "account"],
+    ["SELECT \"account\" FROM (payee >= 'A' AND payee <= 'Z')", "account"],
+    ["SELECT \"account\" FROM NOT flag = '!'", "account"],
+    ["SELECT \"account\" FROM NOT (payee >= 'A' AND payee <= 'Z')", "account"],
+    ["SELECT \"account\" FROM 'Assets:Cash' IN accounts", "account"],
+    ['SELECT "account" FROM 2026 = year', "account"],
+    ['SELECT "account" FROM 2026-01-01 <= date', "account"],
+    ['SELECT "account" FROM -1 < year', "account"],
+    ['SELECT "account" FROM -year < 0', "account"],
+    ['SELECT "account" FROM -(year) < 0', "account"],
+    ['SELECT "account" FROM TRUE', "account"],
+    ['SELECT "account" FROM TRUE AND year = 2026', "account"],
+    ['SELECT "account" FROM FALSE OR year = 2026', "account"],
+    ['SELECT "account" FROM NULL IS NULL', "account"],
+    ["SELECT \"account\" FROM has_account('Assets')", "account"],
+    ['SELECT "account" FROM year BETWEEN 2025 AND 2026', "account"],
+    ["SELECT \"account\" FROM payee ~ 'Employer'", "account"],
+    ['SELECT "account" FROM payee IS NOT NULL', "account"],
+    ["SELECT \"account\" FROM flag IN ('*')", "account"],
+    ["SELECT \"account\" FROM meta['tag'] = 'v'", "account"],
+    ['SELECT "account" FROM accounts IS NOT NULL', "account"],
+    ['SELECT "payee" FROM accounts IS NOT NULL', "payee"],
+    [
+      "SELECT account FROM year = 2026 WHERE \"account\" = 'Assets:Bank:Checking'",
+      "account",
+    ],
+    ['SELECT account FROM year = 2026 GROUP BY "account"', "account"],
+    ['SELECT account FROM year = 2026 ORDER BY "date"', "date"],
+    // Double-quoted columns inside FROM filter expressions.
+    ["SELECT account FROM year = 2026 AND \"flag\" = '*'", "flag"],
+    ["SELECT account FROM (\"flag\" = '*')", "flag"],
+    ["SELECT account FROM NOT (\"flag\" = '!')", "flag"],
+    ["SELECT account FROM \"flag\"='*'", "flag"],
+    ['SELECT account FROM has_account("account")', "account"],
+    // Quoted named tables skip only the table-name token, not later clauses.
+    ['SELECT "account" FROM "postings" LIMIT 1', "account"],
+    [
+      'SELECT account FROM "postings" WHERE "account" = \'Assets:Bank:Checking\'',
+      "account",
+    ],
+    ['SELECT "open" FROM "accounts" LIMIT 1', "open"],
+    ['SELECT "date" FROM "entries" LIMIT 1', "date"],
+  ])(
+    "refuses postings FROM filter/window or narrowed-table query %p naming %s",
+    (query, column) => {
+      const refused = quotedColumnError(query);
+      expect(refused?.rows).toEqual([]);
+      expect(refused?.errors[0]).toMatchObject({
+        severity: "error",
+        message: expect.stringContaining(
+          `"${column}" reads as the string literal '${column}'`,
+        ),
+        hint: `Replace "${column}" with the bare column name ${column}.`,
+      });
+    },
+  );
+
+  it.each([
     // Unknown names fall back to literals on both sides.
     'SELECT "nonexistent" LIMIT 1',
     'SELECT "nonexistent" FROM #postings LIMIT 1',
+    'SELECT "nonexistent" FROM year = 2026',
+    "SELECT account FROM year = 2026 AND \"nonexistent\" = 'x'",
     // Stock's quoted rule is case-sensitive too: literals agree.
     'SELECT "Payee" LIMIT 1',
     'SELECT "Payee" FROM #postings LIMIT 1',
+    'SELECT "Payee" FROM year = 2026',
     // Not that table's column: stock literals, like the engine.
     'SELECT "payee" FROM prices LIMIT 1',
     'SELECT "payee" FROM #prices LIMIT 1',
+    'SELECT "payee" FROM "accounts"',
+    'SELECT "account" FROM "entries"',
+    'SELECT "account" FROM entries ORDER BY date',
     // No quotes, no fire.
     "SELECT * FROM postings LIMIT 1",
     "SELECT * FROM #postings LIMIT 1",
     // Quoted alias definitions are skipped (engine reports those itself).
     'SELECT narration AS "payee" LIMIT 1',
     'SELECT account AS "account" FROM #postings LIMIT 1',
-    // The FROM span is 115/130's rewrite, never this guard.
+    'SELECT account AS "account" FROM year = 2026',
+    'SELECT account AS "account" FROM OPEN ON 2026-01-01',
+    // Quoted FROM table-name token itself is skipped (115/130's rewrite).
     'SELECT count(*) FROM "postings" LIMIT 1',
+    'SELECT account FROM "postings"',
+    'SELECT account FROM "accounts"',
     // `options` has no engine table; its table error stays accurate.
     'SELECT "date" FROM options LIMIT 1',
     'SELECT "date" FROM #options LIMIT 1',
+    'SELECT "account" FROM options',
+    'SELECT "account" FROM "options"',
     // Unproven scopes abstain (the known residual) — even for names
     // that would fire under a proven table.
     'SELECT "payee" FROM (SELECT payee LIMIT 1)',
+    'SELECT "account" FROM (SELECT account FROM postings)',
+    'SELECT "account" FROM ((SELECT account FROM postings))',
+    'SELECT "account" FROM (/* comment */ SELECT account FROM postings)',
     'SELECT "account" FROM (SELECT account FROM #postings)',
+    'SELECT "account" FROM ()',
+    'SELECT "account" FROM (())',
+    'SELECT "account" FROM (',
     'SELECT "payee" FROM nosuchtable LIMIT 1',
+    'SELECT "account" FROM nosuchtable',
+    'SELECT "account" FROM "nosuchtable"',
     'SELECT "payee" FROM #nosuchtable LIMIT 1',
+    // Bare fold-columns (no expression operator following) keep abstaining.
+    'SELECT "account" FROM payee',
+    'SELECT "account" FROM payee;',
+    'SELECT "account" FROM payee LIMIT 1',
+    'SELECT "account" FROM year',
+    // Non-column table/unknown identifier with expression op abstains so
+    // the engine's own column error stands.
+    'SELECT "account" FROM postings = 1',
+    'SELECT "account" FROM nosuchcol = 1',
+    // Dangling FROM punctuation abstains.
+    'SELECT "account" FROM -',
+    'SELECT "account" FROM -;',
+    'SELECT "account" FROM',
     // Whitespace or quotes after `#` are invalid `#` syntax; abstain so
     // the engine's own error or existing path stays untouched.
     'SELECT "account" FROM # postings LIMIT 1',
