@@ -14,6 +14,24 @@ import { useReactiveVar } from "@apollo/client";
 import { useTheme } from "@/common/theme";
 import { localeVar } from "@/common/vars";
 import { useTranslations } from "@/common/hooks/use-translations";
+import { useReduceMotion } from "@/common/hooks/use-reduce-motion";
+
+/**
+ * Holds the sheet still when Reduce Motion is on. The library's own `Modal`
+ * slides the sheet up and fades its backdrop in with a 300 ms `Animated.timing`
+ * and has no duration prop, but it lists `modalStyleIOS` after the animated
+ * `translateY` and `backdropStyleIOS` after the animated opacity, so these
+ * replace both with their resting values (0.4 is the library's backdrop
+ * opacity). The sheet then appears in place, and on Cancel or Confirm it stays
+ * put for the library's 300 ms and disappears without moving.
+ */
+const sheetAtRestIOS: Pick<
+  ReactNativeModalDateTimePickerProps,
+  "modalStyleIOS" | "backdropStyleIOS"
+> = {
+  modalStyleIOS: { transform: [{ translateY: 0 }] },
+  backdropStyleIOS: { opacity: 0.4 },
+};
 
 /** Shared action-card sizing: grows with Dynamic Type instead of clipping labels. */
 const actionButtonStyles = StyleSheet.create({
@@ -116,6 +134,8 @@ const ThemedConfirmButton: React.FC<CustomConfirmButtonPropTypes> = ({
  *   appearance, so the picker never mismatches an in-app theme override.
  * - The picker card and cancel button use the elevated-surface token, so the
  *   modal stands clear of the near-black page instead of merging into it.
+ * - With Reduce Motion on, the sheet appears in place instead of sliding up
+ *   (`sheetAtRestIOS`).
  *
  * Accepts every prop of the underlying modal; explicit props win over the
  * defaults above.
@@ -126,6 +146,7 @@ export const DatePickerModal: React.FC<ReactNativeModalDateTimePickerProps> = (
   const { colorTheme, name } = useTheme();
   const locale = useReactiveVar(localeVar);
   const { t } = useTranslations();
+  const reduceMotion = useReduceMotion();
   return (
     <RNDateTimePickerModal
       locale={locale || undefined}
@@ -136,6 +157,7 @@ export const DatePickerModal: React.FC<ReactNativeModalDateTimePickerProps> = (
       pickerContainerStyleIOS={{ backgroundColor: colorTheme.controlFill }}
       customCancelButtonIOS={ThemedCancelButton}
       customConfirmButtonIOS={ThemedConfirmButton}
+      {...(reduceMotion ? sheetAtRestIOS : {})}
       {...props}
     />
   );
