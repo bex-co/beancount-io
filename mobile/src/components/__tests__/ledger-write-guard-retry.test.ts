@@ -101,6 +101,7 @@ vm.runInNewContext(
           useRouter: () => ({ canGoBack: () => false }),
         },
         "react-native-safe-area-context": { SafeAreaView: "SafeAreaView" },
+        "@/common/graphql-error-codes": { isLedgerGone: () => false },
         "@/common/hooks/use-ledger-access": {
           useLedgerAccess: () => ({
             ...access,
@@ -118,6 +119,7 @@ vm.runInNewContext(
           useTheme: () => ({ colorTheme: { primary: "green" } }),
         },
         "@/components/loading-tile": { LoadingTile: "LoadingTile" },
+        "@/components/stack-back-button": { StackBackButton: "Back" },
       };
       if (id in modules) return modules[id];
       throw new Error(`Unexpected dependency ${id}`);

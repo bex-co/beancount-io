@@ -1,0 +1,176 @@
+import fs from "fs";
+import path from "path";
+import vm from "vm";
+import ts from "typescript";
+
+// w23-routine/393: the selected ledger deleted elsewhere while New or Edit
+// Transaction was open. The write guard said "Couldn't load ledgers" with a
+// Try again that could never succeed, and the header kept the unmounted
+// form's title, Cancel and Done, so Done still sent the hidden draft. Renders
+// the guard with React stubbed shallowly and the real `isLedgerGone`.
+type Node = { type: unknown; props: Record<string, any>; children: unknown[] };
+
+const react = {
+  Fragment: "Fragment",
+  useState: (value: unknown) => [value, () => undefined],
+  useRef: (current: unknown) => ({ current }),
+  useEffect: () => undefined,
+  createElement: (type: unknown, props: any, ...children: unknown[]): Node => ({
+    type,
+    props: props ?? {},
+    children: children
+      .flat()
+      .filter((child) => child != null && child !== false),
+  }),
+};
+
+const transpile = (file: string) =>
+  ts.transpileModule(fs.readFileSync(file, "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.React },
+  }).outputText;
+
+const load = (file: string, modules: Record<string, unknown>) => {
+  const exports: Record<string, any> = {};
+  vm.runInNewContext(transpile(file), {
+    exports,
+    React: react,
+    setTimeout,
+    require: (id: string) => {
+      if (id in modules) return modules[id];
+      throw new Error(`Unexpected dependency ${id}`);
+    },
+  });
+  return exports;
+};
+
+const reactNative = {
+  AccessibilityInfo: { announceForAccessibility: () => undefined },
+  ActivityIndicator: "ActivityIndicator",
+  Pressable: "Pressable",
+  Text: "Text",
+  View: "View",
+};
+
+let access: { canWrite: boolean; loading: boolean; error?: unknown } = {
+  canWrite: false,
+  loading: false,
+};
+
+const guard = load(path.join(__dirname, "..", "ledger-write-guard.tsx"), {
+  react,
+  "react-native": reactNative,
+  "expo-router": {
+    Stack: { Screen: "Stack.Screen" },
+    useRouter: () => ({ canGoBack: () => true }),
+  },
+  "react-native-safe-area-context": { SafeAreaView: "SafeAreaView" },
+  "@/common/graphql-error-codes": load(
+    path.join(__dirname, "../../common/graphql-error-codes.ts"),
+    {},
+  ),
+  "@/common/hooks/use-ledger-access": {
+    useLedgerAccess: () => ({ ...access, refetch: async () => undefined }),
+  },
+  "@/common/hooks/use-retry-busy": load(
+    path.join(__dirname, "../../common/hooks/use-retry-busy.ts"),
+    { react, "react-native": reactNative },
+  ),
+  "@/common/hooks/use-translations": {
+    useTranslations: () => ({ t: (key: string) => key }),
+  },
+  "@/common/theme": {
+    useTheme: () => ({ colorTheme: { primary: "green" } }),
+  },
+  "@/components/loading-tile": { LoadingTile: "LoadingTile" },
+  "@/components/stack-back-button": { StackBackButton: "StackBackButton" },
+});
+
+const render = (): Node => guard.LedgerWriteGuard({ children: "screen" });
+function findAll(node: unknown, match: (node: Node) => boolean): Node[] {
+  if (!node || typeof node !== "object") return [];
+  const el = node as Node;
+  return (match(el) ? [el] : []).concat(
+    ...(el.children ?? []).map((child) => findAll(child, match)),
+  );
+}
+const texts = (tree: Node) =>
+  findAll(tree, (node) => node.type === "Text").flatMap((node) =>
+    node.children.filter((child) => typeof child === "string"),
+  );
+const retryOf = (tree: Node): Node | undefined =>
+  findAll(tree, (node) => node.props.testID === "ledger-write-guard-retry")[0];
+const headerOf = (tree: Node) =>
+  findAll(tree, (node) => node.type === "Stack.Screen")[0].props.options;
+
+// Production's answer for a ledger that no longer exists.
+const gone = {
+  graphQLErrors: [
+    {
+      message: "Ledger not found",
+      extensions: { code: "NOT_FOUND", reason: "relationship_denied" },
+    },
+  ],
+};
+const offline = { networkError: new TypeError("Network request failed") };
+
+describe("LedgerWriteGuard on a ledger that is gone", () => {
+  it("says the ledger is no longer available, as the tabs do, with no Try again", () => {
+    access = { canWrite: false, loading: false, error: gone };
+    const tree = render();
+    expect(texts(tree).slice(0, 2)).toEqual([
+      "ledgerGoneTitle",
+      "ledgerGoneMessage",
+    ]);
+    expect(texts(tree).includes("discoveryLoadError")).toBe(false);
+    expect(retryOf(tree)).toBe(undefined);
+    // Browse ledgers and Back still lead out.
+    expect(texts(tree).includes("discoveryTitle")).toBe(true);
+    expect(
+      findAll(tree, (node) => node.props.testID === "ledger-write-guard-back")
+        .length,
+    ).toBe(1);
+  });
+
+  it("keeps Couldn't load ledgers and Try again for a read that got no answer", () => {
+    access = { canWrite: false, loading: false, error: offline };
+    const tree = render();
+    expect(texts(tree).includes("discoveryLoadError")).toBe(true);
+    expect(texts(tree).includes("ledgerGoneTitle")).toBe(false);
+    expect(retryOf(tree)).not.toBe(undefined);
+  });
+
+  it("keeps the read-only copy for a ledger that answers without push", () => {
+    access = { canWrite: false, loading: false };
+    const tree = render();
+    expect(texts(tree).includes("ledgerReadOnly")).toBe(true);
+    expect(retryOf(tree)).toBe(undefined);
+  });
+});
+
+describe("LedgerWriteGuard's header while it blocks", () => {
+  for (const [state, value] of [
+    ["gone", { canWrite: false, loading: false, error: gone }],
+    ["failed", { canWrite: false, loading: false, error: offline }],
+    ["read-only", { canWrite: false, loading: false }],
+    ["loading", { canWrite: false, loading: true }],
+  ] as const) {
+    it(`clears the hidden form's title, Cancel and Done or Save (${state})`, () => {
+      access = value;
+      const options = headerOf(render());
+      expect(options.title).toBe("ledger");
+      // Set and undefined, so the form's own headerTitle is cleared.
+      expect("headerTitle" in options).toBe(true);
+      expect(options.headerTitle).toBe(undefined);
+      expect(options.headerRight()).toBe(null);
+      const back = options.headerLeft({ tintColor: "black" });
+      expect(back.type).toBe("StackBackButton");
+      expect(back.props.label).toBe("back");
+      expect(back.props.onPress).toBe(undefined);
+    });
+  }
+
+  it("lets a writer straight through, leaving the form's header alone", () => {
+    access = { canWrite: true, loading: false };
+    expect(render() as unknown).toBe("screen");
+  });
+});

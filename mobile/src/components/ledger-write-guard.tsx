@@ -1,23 +1,36 @@
 import { type ReactNode } from "react";
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import {
+  ActivityIndicator,
+  type ColorValue,
+  Pressable,
+  Text,
+  View,
+} from "react-native";
 import { Stack, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { isLedgerGone } from "@/common/graphql-error-codes";
 import { useLedgerAccess } from "@/common/hooks/use-ledger-access";
 import { useRetryBusy } from "@/common/hooks/use-retry-busy";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useTheme } from "@/common/theme";
 import { LoadingTile } from "@/components/loading-tile";
+import { StackBackButton } from "@/components/stack-back-button";
 
 export function LedgerWriteGuard({ children }: { children: ReactNode }) {
   const { canWrite, loading, error, refetch } = useLedgerAccess();
   const { t } = useTranslations();
   const router = useRouter();
   const theme = useTheme().colorTheme;
+  // Deleted, renamed or unshared: said as the tabs say it, with no Try again,
+  // which could never succeed (w23-routine/393).
+  const gone = isLedgerGone(error);
   // Busy until the permission read settles: one that failed again the same
   // way rendered nothing, so the tap looked dead (w23-routine/366).
   const { busy, retry } = useRetryBusy(
     refetch,
-    !canWrite && !loading && error ? t("discoveryLoadError") : null,
+    !canWrite && !loading && error
+      ? t(gone ? "ledgerGoneTitle" : "discoveryLoadError")
+      : null,
   );
   if (canWrite) return children;
   return (
@@ -29,12 +42,39 @@ export function LedgerWriteGuard({ children }: { children: ReactNode }) {
         justifyContent: "center",
       }}
     >
-      <Stack.Screen options={{ title: t("ledger") }} />
+      {/* Options merge into what the form set, and stay when it unmounts: its
+          title, Cancel and a live Done or Save that sent the hidden draft
+          (w23-routine/393). A form that comes back sets its own again. */}
+      <Stack.Screen
+        options={{
+          title: t("ledger"),
+          headerTitle: undefined,
+          headerLeft: ({ tintColor }: { tintColor?: ColorValue }) => (
+            <StackBackButton tintColor={tintColor} label={t("back")} />
+          ),
+          headerRight: () => null,
+        }}
+      />
       {loading ? (
         <View>
           <LoadingTile height={24} width={220} />
           <LoadingTile height={16} width={160} style={{ marginTop: 12 }} />
         </View>
+      ) : gone ? (
+        <>
+          <Text
+            accessibilityRole="header"
+            style={{
+              color: theme.text01,
+              fontSize: 20,
+              fontWeight: "600",
+              marginBottom: 8,
+            }}
+          >
+            {t("ledgerGoneTitle")}
+          </Text>
+          <Text style={{ color: theme.text01 }}>{t("ledgerGoneMessage")}</Text>
+        </>
       ) : (
         <>
           <Text style={{ color: theme.text01 }}>
