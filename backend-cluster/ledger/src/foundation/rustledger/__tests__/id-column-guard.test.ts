@@ -85,6 +85,10 @@ describe("idColumnError", () => {
     "SELECT count(id) FROM (SELECT (id) FROM postings WHERE (id) = 'abc')",
     "BALANCES FROM count((id)) > 0",
     "JOURNAL 'Assets:Bank:Checking' FROM count((id)) > 0",
+    // w31-routine/540: comment delimiters or trailing backslashes inside strings do not bypass the guard.
+    "SELECT '/*', id, '*/' FROM postings LIMIT 1",
+    "SELECT '\\', id, 'x' FROM postings LIMIT 1",
+    "SELECT /* don't */ id FROM postings LIMIT 1",
   ])("refuses %p", (query) => {
     const refused = idColumnError(query);
     expect(refused?.rows).toEqual([]);
@@ -137,6 +141,11 @@ describe("idColumnError", () => {
     "CHECK id = id FROM balances",
     "/* balances */ CHECK id = id",
     "PRINT FROM id = 'abc'",
+    // w31-routine/540: comment delimiters or trailing backslashes inside strings do not flip quote parity.
+    "SELECT \"/*\", '*/', 'id' FROM postings LIMIT 1",
+    "SELECT '\\', 'id' FROM postings LIMIT 1",
+    "SELECT 'id\\' FROM postings LIMIT 1",
+    "SELECT /* don't */ 'id' FROM postings LIMIT 1",
   ])("leaves %p alone", (query) => {
     expect(idColumnError(query)).toBeUndefined();
   });

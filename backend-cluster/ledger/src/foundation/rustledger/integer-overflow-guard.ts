@@ -1,5 +1,5 @@
 import type { QueryResult } from "@rustledger/wasm";
-import { blankBlockComments, blankStringLiterals } from "./bql-guard-scans";
+import { blankCommentsAndStrings } from "./bql-guard-scans";
 import { type Token, tokenize } from "./bql-tokens";
 
 /**
@@ -58,7 +58,7 @@ const DECIMAL_LITERAL = /(?<![\w.$])\d+\.\d+(?![\w.$])/g;
 export function integerOverflowError(query: string): QueryResult | undefined {
   // Ignore numbers in strings and comments. Keep the offsets to quote the
   // original expression even when text was masked before or within it.
-  const unquoted = blankStringLiterals(blankBlockComments(query, true), true);
+  const unquoted = blankCommentsAndStrings(query, true);
   for (const m of unquoted.matchAll(LIMIT_NUMERAL)) {
     const digits = m[1] as string;
     if (magnitudeAtLeast(digits, U32)) {

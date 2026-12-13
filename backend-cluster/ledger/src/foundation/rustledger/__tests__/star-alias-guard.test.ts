@@ -11,6 +11,11 @@ describe("starAliasError", () => {
     "SELECT date, * AS x FROM postings",
     "SELECT * FROM (SELECT * AS x FROM postings LIMIT 1)",
     "SELECT * AS x",
+    // w31-routine/540: trailing backslashes, comment delimiters in strings, and real comments do not bypass the guard.
+    "SELECT '\\', * AS x, 'y' FROM postings LIMIT 1",
+    "SELECT '/*', * AS x, '*/' FROM postings LIMIT 1",
+    "SELECT /* c */ * /* c */ AS x FROM postings LIMIT 1",
+    "SELECT /* don't */ * AS x FROM postings LIMIT 1",
   ])("refuses %p", (query) => {
     const refused = starAliasError(query);
     expect(refused?.rows).toEqual([]);
@@ -35,6 +40,12 @@ describe("starAliasError", () => {
     // The words inside a string literal are not the star.
     "SELECT narration WHERE narration = 'select * as x'",
     'SELECT * FROM postings WHERE narration = "a * as b" LIMIT 1',
+    // w31-routine/540: trailing backslashes, comment delimiters in strings, and real comments do not falsely fire.
+    "SELECT 'select * as x\\' FROM postings LIMIT 1",
+    "SELECT \"/*\", '*/', 'select * as x' FROM postings LIMIT 1",
+    "SELECT '\\', 'select * as x' FROM postings LIMIT 1",
+    "SELECT /* select * as x */ account FROM postings LIMIT 1",
+    "SELECT /* don't */ 'select * as x' FROM postings LIMIT 1",
   ])("leaves %p alone", (query) => {
     expect(starAliasError(query)).toBeUndefined();
   });

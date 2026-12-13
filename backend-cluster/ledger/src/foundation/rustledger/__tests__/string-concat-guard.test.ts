@@ -44,6 +44,11 @@ describe("stringConcatError", () => {
     "SELECT upper('a' + 'b') FROM postings LIMIT 1",
     "SELECT (p.payee) + '!' FROM postings p LIMIT 1",
     "SELECT currency(only('USD', balance)) + '!' FROM postings LIMIT 1",
+    // w31-routine/540: comment delimiters or trailing backslashes inside strings do not bypass the guard.
+    "SELECT '/*', 'a' + 'b', '*/' FROM postings LIMIT 1",
+    "SELECT '\\', 'a' + 'b', 'x' FROM postings LIMIT 1",
+    "SELECT 'a\\' + 'b' FROM postings LIMIT 1",
+    "SELECT /* don't */ 'a' + 'b' FROM postings LIMIT 1",
   ])("refuses %p", (query) => {
     const refused = stringConcatError(query);
     expect(refused?.rows).toEqual([]);
@@ -106,6 +111,11 @@ describe("stringConcatError", () => {
     "SELECT 1 AS payee FROM postings WHERE (payee) + '!' = 'x'",
     "SELECT 1 AS upper FROM postings WHERE upper(lower(payee)) + '!' = 'x'",
     "SELECT __sc_str__ + '!' AS s FROM postings LIMIT 1",
+    // w31-routine/540: comment delimiters or trailing backslashes inside strings do not flip quote parity.
+    'SELECT "/*", \'*/\', "a + b" FROM postings LIMIT 1',
+    "SELECT '\\', \"payee + 'x'\" FROM postings LIMIT 1",
+    "SELECT 'a + b\\' FROM postings LIMIT 1",
+    "SELECT /* don't */ \"'a' + 'b'\" FROM postings LIMIT 1",
   ])("leaves %p alone", (query) => {
     expect(stringConcatError(query)).toBeUndefined();
   });

@@ -6916,6 +6916,171 @@ async function verifyValidationHints(): Promise<void> {
   );
 }
 
+/**
+ * w31-routine/540: `blankCommentsAndStrings` follows BQL's own no-escape
+ * string literal and string-aware block comment rules, so comment delimiters
+ * and trailing backslashes inside string literals never bypass any of the 11
+ * BQL guards or flip quote parity into false refusals on valid queries.
+ */
+async function verifyGuardCommentAndBackslashScanning(): Promise<void> {
+  // Raw @rustledger/wasm pins: no backslash escapes in strings, and comment
+  // delimiters inside strings are literal characters.
+  await withLedger(FILES, "main.beancount", (ledger) => {
+    for (const [query, expected] of [
+      ["SELECT '\\' FROM postings LIMIT 1", [["\\"]]],
+      [
+        'SELECT "/*", \'*/\', \'2026-06-31\' FROM postings LIMIT 1',
+        [["/*", "*/", "2026-06-31"]],
+      ],
+      ["SELECT '\\', 'id' FROM postings LIMIT 1", [["\\", "id"]]],
+      [
+        "SELECT 'select * as x\\' FROM postings LIMIT 1",
+        [["select * as x\\"]],
+      ],
+      ['SELECT "/* don\'t */" FROM postings LIMIT 1', [["/* don't */"]]],
+    ] as const) {
+      const raw = ledger.query(query);
+      assert(
+        !raw.errors.some((e) => e.severity === "error"),
+        `raw engine accepts BQL literal query: ${query}`,
+      );
+      deepStrictEqual(raw.rows, expected, `raw engine rows for ${query}`);
+    }
+  });
+
+  const shell = new LedgerShellService(
+    fileMapRepoFactory({
+      "main.bean": FILES["main.beancount"],
+      "accounts.beancount": FILES["accounts.beancount"],
+    }) as never,
+    {} as never,
+  );
+
+  // Bypass repros: every guarded construct between `'/*'`…`'*/'` or after a
+  // trailing-`\` string literal (or after a comment with an apostrophe) must
+  // still be refused with its owning guard's BAD_USER_INPUT message.
+  for (const [query, expectedSubstring] of [
+    [
+      "SELECT '/*', 2026-06-31, '*/' FROM postings LIMIT 1",
+      "invalid date literal 2026-06-31",
+    ],
+    [
+      "SELECT '/*', 79228162514264337593543950335 + 5 - 5, '*/' FROM postings LIMIT 1",
+      "overflows the maximum",
+    ],
+    ["SELECT '/*', id, '*/' FROM postings LIMIT 1", "positional ordinals"],
+    [
+      "SELECT '/*', tags = tags, '*/' FROM postings LIMIT 1",
+      "composite BQL values",
+    ],
+    [
+      "SELECT '/*', 1 = '1', '*/' FROM postings LIMIT 1",
+      "Mixed-type comparison",
+    ],
+    [
+      "SELECT '/*', account, sum(number), '*/' FROM postings GROUP BY year",
+      'Bare column "account" is not grouped',
+    ],
+    [
+      "SELECT * FROM (SELECT '/*', account FROM postings ORDER BY 4294967296) WHERE account != '*/' LIMIT 2",
+      "Invalid ORDER BY column index 4294967296",
+    ],
+    [
+      "SELECT '/*', 'a' + 'b', '*/' FROM postings LIMIT 1",
+      "String concatenation with +",
+    ],
+    [
+      "SELECT '/*', date + 1, '*/' FROM postings LIMIT 1",
+      "Date arithmetic with + and -",
+    ],
+    [
+      "BALANCES FROM narration = '/*' AT value WHERE payee = '*/'",
+      "AT value is not supported",
+    ],
+    [
+      "SELECT '\\', * AS x, 'y' FROM postings LIMIT 1",
+      "SELECT * AS <alias> is not supported",
+    ],
+    ["SELECT '\\', id, 'x' FROM postings LIMIT 1", "positional ordinals"],
+    [
+      "SELECT '\\', tags = tags, 'x' FROM postings LIMIT 1",
+      "composite BQL values",
+    ],
+    [
+      "SELECT '\\', 1 = '1', 'x' FROM postings LIMIT 1",
+      "Mixed-type comparison",
+    ],
+    [
+      "SELECT '\\', account, sum(number), 'x' FROM postings GROUP BY year",
+      'Bare column "account" is not grouped',
+    ],
+    [
+      "SELECT '\\', 79228162514264337593543950335 + 5 - 5, 'x' FROM postings LIMIT 1",
+      "overflows the maximum",
+    ],
+    [
+      "SELECT '\\', 'a' + 'b', 'x' FROM postings LIMIT 1",
+      "String concatenation with +",
+    ],
+    [
+      "SELECT '\\', date + 1, 'x' FROM postings LIMIT 1",
+      "Date arithmetic with + and -",
+    ],
+    [
+      "SELECT * FROM (SELECT '\\', account FROM postings ORDER BY 4294967296) WHERE account != 'x' LIMIT 2",
+      "Invalid ORDER BY column index 4294967296",
+    ],
+    ["JOURNAL 'Assets:Checking\\' AT value", "AT value is not supported"],
+    ["SELECT /* don't */ id FROM postings LIMIT 1", "positional ordinals"],
+  ] as const) {
+    await rejects(
+      () =>
+        shell.queryShell({
+          ledgerId: "synthetic/guard-scans",
+          userId: undefined,
+          query,
+        }),
+      (err: unknown) =>
+        err instanceof BadUserInputError &&
+        err.message.includes(expectedSubstring),
+      `shell must refuse bypass query with "${expectedSubstring}": ${query}`,
+    );
+  }
+
+  // False-positive controls: valid queries with `'/*'`/`'*/'`, trailing `\`,
+  // or comments containing quotes must succeed with stock-matching rows.
+  for (const [query, expected] of [
+    ["SELECT '\\' FROM postings LIMIT 1", [["\\"]]],
+    [
+      'SELECT "/*", \'*/\', \'2026-06-31\' FROM postings LIMIT 1',
+      [["/*", "*/", "2026-06-31"]],
+    ],
+    ['SELECT "/*", \'*/\', \'id\' FROM postings LIMIT 1', [["/*", "*/", "id"]]],
+    ["SELECT '\\', 'id' FROM postings LIMIT 1", [["\\", "id"]]],
+    [
+      "SELECT 'select * as x\\' FROM postings LIMIT 1",
+      [["select * as x\\"]],
+    ],
+    [
+      "SELECT '\\', '9999999999999999999999999999999' FROM postings LIMIT 1",
+      [["\\", "9999999999999999999999999999999"]],
+    ],
+    ['SELECT "/* don\'t */" FROM postings LIMIT 1', [["/* don't */"]]],
+    ["SELECT /* don't */ account FROM postings LIMIT 1", [["Assets:Checking"]]],
+    ["SELECT /* don't */ 'id' FROM postings LIMIT 1", [["id"]]],
+  ] as const) {
+    const res = await shell.queryShell({
+      ledgerId: "synthetic/guard-scans",
+      userId: undefined,
+      query,
+    });
+    deepStrictEqual(res.table?.rows, expected, `shell rows for ${query}`);
+  }
+  console.log(
+    "✓ guard comment/backslash scanning pins passed on raw engine and shell (w31-routine/540)",
+  );
+}
+
 async function main(): Promise<void> {
   await verifyValidationHints();
   const version = await getRustledgerVersion();
@@ -16713,6 +16878,7 @@ poptag #qa-pushed
   await verifyPaddingScale();
   await verifyMetaKeyOrder();
   await verifyBqlDiscoveredDocuments();
+  await verifyGuardCommentAndBackslashScanning();
 
   console.log("\nAll rustledger engine checks passed.");
 }

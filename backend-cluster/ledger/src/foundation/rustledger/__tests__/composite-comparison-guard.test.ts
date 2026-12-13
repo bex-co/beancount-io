@@ -98,6 +98,10 @@ describe("compositeComparisonError", () => {
     "SELECT coalesce(NULL, units(position)) = units(position) FROM postings LIMIT 2",
     // An AS alias does not shadow composite function calls.
     "SELECT 1 AS units FROM postings WHERE units(position) = units(position)",
+    // w31-routine/540: comment delimiters or trailing backslashes inside strings do not bypass the guard.
+    "SELECT '/*', tags = tags, '*/' FROM postings LIMIT 1",
+    "SELECT '\\', tags = tags, 'x' FROM postings LIMIT 1",
+    "SELECT /* don't */ tags = tags FROM postings LIMIT 1",
   ])("refuses %p", (query) => {
     const refused = compositeComparisonError(query);
     expect(refused?.rows).toEqual([]);
@@ -175,6 +179,11 @@ describe("compositeComparisonError", () => {
     "SELECT (tags) < (tags) FROM postings LIMIT 1",
     "SELECT units(position) > units(position) FROM postings LIMIT 1",
     "SELECT date GROUP BY x))",
+    // w31-routine/540: comment delimiters or trailing backslashes inside strings do not flip quote parity.
+    "SELECT \"/*\", '*/', 'tags = tags' FROM postings LIMIT 1",
+    "SELECT '\\', 'tags = tags' FROM postings LIMIT 1",
+    "SELECT 'tags = tags\\' FROM postings LIMIT 1",
+    "SELECT /* don't */ 'tags = tags' FROM postings LIMIT 1",
   ])("leaves %p alone", (query) => {
     expect(compositeComparisonError(query)).toBeUndefined();
   });

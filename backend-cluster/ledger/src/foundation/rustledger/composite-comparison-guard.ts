@@ -1,5 +1,5 @@
 import type { QueryResult } from "@rustledger/wasm";
-import { blankBlockComments, blankStringLiterals } from "./bql-guard-scans";
+import { blankCommentsAndStrings } from "./bql-guard-scans";
 import {
   scanCallAndGroupFrames,
   uniquePlaceholderSuffix,
@@ -99,7 +99,7 @@ export function compositeComparisonError(
   query: string,
 ): QueryResult | undefined {
   // String literals and block comments may compare text that names composite columns.
-  const unquoted = blankStringLiterals(blankBlockComments(query));
+  const unquoted = blankCommentsAndStrings(query);
   const stmt = QUERY_STMT.exec(unquoted.trimStart())?.[1]?.toLowerCase();
   if (stmt === undefined) return undefined;
   const shadowed =

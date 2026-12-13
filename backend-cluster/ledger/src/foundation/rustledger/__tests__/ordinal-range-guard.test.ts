@@ -32,6 +32,16 @@ describe("ordinalRangeError (w23-routine/187)", () => {
       "select flag, month(date), count(*) group by 1, 2 pivot by 1, 00",
       "PIVOT BY",
     ],
+    // w31-routine/540: comment delimiters or trailing backslashes inside strings do not bypass the guard.
+    [
+      "SELECT * FROM (SELECT '/*', account FROM postings ORDER BY 4294967296) WHERE account != '*/' LIMIT 2",
+      "ORDER BY",
+    ],
+    [
+      "SELECT * FROM (SELECT '\\', account FROM postings ORDER BY 4294967296) WHERE account != 'x' LIMIT 2",
+      "ORDER BY",
+    ],
+    ["SELECT /* don't */ flag ORDER BY 4294967296", "ORDER BY"],
   ])("refuses %p", (query, clause) => {
     const refused = ordinalRangeError(query);
     expect(refused?.rows).toEqual([]);
@@ -61,6 +71,11 @@ describe("ordinalRangeError (w23-routine/187)", () => {
     // A later clause's numeral is not part of the key list.
     "SELECT flag GROUP BY flag LIMIT 99999999999999999999999",
     "SELECT flag GROUP BY flag ORDER BY flag LIMIT 5",
+    // w31-routine/540: comment delimiters or trailing backslashes inside strings do not flip quote parity.
+    "SELECT \"/*\", '*/', 'ORDER BY 4294967296' FROM postings LIMIT 1",
+    "SELECT '\\', 'ORDER BY 4294967296' FROM postings LIMIT 1",
+    "SELECT 'ORDER BY 4294967296\\' FROM postings LIMIT 1",
+    "SELECT /* don't */ 'ORDER BY 4294967296' FROM postings LIMIT 1",
   ])("leaves %p alone", (query) => {
     expect(ordinalRangeError(query)).toBeUndefined();
   });

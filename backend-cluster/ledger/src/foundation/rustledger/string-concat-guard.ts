@@ -1,7 +1,6 @@
 import type { QueryResult } from "@rustledger/wasm";
 import {
-  blankBlockComments,
-  blankStringLiterals,
+  blankCommentsAndStrings,
   matchesWhere,
   numberOperandMayStart,
 } from "./bql-guard-scans";
@@ -65,7 +64,7 @@ const plusCompared = new RegExp(
 export function stringConcatError(query: string): QueryResult | undefined {
   // String literals are rewritten to placeholders (which still count as
   // str); block comments may join unrelated operands.
-  const unquoted = blankStringLiterals(blankBlockComments(query));
+  const unquoted = blankCommentsAndStrings(query);
   const stmt = QUERY_STMT.exec(unquoted.trimStart())?.[1]?.toLowerCase();
   if (stmt === undefined) return undefined;
   const shadowed =

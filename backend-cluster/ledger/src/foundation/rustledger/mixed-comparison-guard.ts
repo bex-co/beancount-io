@@ -1,7 +1,6 @@
 import type { QueryResult } from "@rustledger/wasm";
 import {
-  blankBlockComments,
-  blankStringLiterals,
+  blankCommentsAndStrings,
   type MayStart,
   matchesWhere,
 } from "./bql-guard-scans";
@@ -272,7 +271,7 @@ type Frame =
 /** The query error for a mixed-type comparison, or `undefined`. */
 export function mixedComparisonError(query: string): QueryResult | undefined {
   // String literals and block comments may compare mixed text.
-  const unquoted = blankStringLiterals(blankBlockComments(query));
+  const unquoted = blankCommentsAndStrings(query);
   const shadowed = new Set(
     [...unquoted.matchAll(ALIAS_DEF)].map((m) =>
       (m[1] as string).toLowerCase(),

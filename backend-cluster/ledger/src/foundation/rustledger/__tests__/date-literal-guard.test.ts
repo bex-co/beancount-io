@@ -124,6 +124,31 @@ describe("dateLiteralError", () => {
       "day is out of range for month",
       "2026-06-30",
     ],
+    // w31-routine/540: comment delimiters, semicolons, or trailing backslashes inside strings do not hide dates.
+    [
+      "SELECT '/*', 2026-06-31, '*/' FROM postings LIMIT 1",
+      "2026-06-31",
+      "day is out of range for month",
+      "2026-06-30",
+    ],
+    [
+      "SELECT '\\', 2026-06-31, 'x' FROM postings LIMIT 1",
+      "2026-06-31",
+      "day is out of range for month",
+      "2026-06-30",
+    ],
+    [
+      "SELECT ';', 2026-06-31 FROM postings LIMIT 1",
+      "2026-06-31",
+      "day is out of range for month",
+      "2026-06-30",
+    ],
+    [
+      "SELECT /* don't */ 2026-06-31 FROM postings LIMIT 1",
+      "2026-06-31",
+      "day is out of range for month",
+      "2026-06-30",
+    ],
   ])("refuses %p", (query, literal, reason, example) => {
     const refused = dateLiteralError(query);
     expect(refused?.rows).toEqual([]);
@@ -156,6 +181,11 @@ describe("dateLiteralError", () => {
     "SELECT a2026-06-31 AS x",
     "SELECT 2026-6-31 AS x",
     "SELECT 202-06-31 AS x",
+    // w31-routine/540: comment delimiters or trailing backslashes inside strings do not flip quote parity.
+    "SELECT \"/*\", '*/', '2026-06-31' FROM postings LIMIT 1",
+    "SELECT '\\', '2026-06-31' FROM postings LIMIT 1",
+    "SELECT '2026-06-31\\' FROM postings LIMIT 1",
+    "SELECT /* don't */ '2026-06-31' FROM postings LIMIT 1",
   ])("leaves %p alone", (query) => {
     expect(dateLiteralError(query)).toBeUndefined();
   });

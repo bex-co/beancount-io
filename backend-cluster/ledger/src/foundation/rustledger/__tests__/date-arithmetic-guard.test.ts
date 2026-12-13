@@ -91,6 +91,10 @@ describe("dateArithmeticError", () => {
     "BALANCES FROM ((((date)))) + 1 > 2026-01-01",
     "BALANCES WHERE date_add(min(date), 1) + 1 > 2026-01-01",
     "JOURNAL 'Assets:Bank:Checking' FROM date + length(upper(payee)) > 2026-01-01",
+    // w31-routine/540: comment delimiters or trailing backslashes inside strings do not bypass the guard.
+    "SELECT '/*', date + 1, '*/' FROM postings LIMIT 1",
+    "SELECT '\\', date + 1, 'x' FROM postings LIMIT 1",
+    "SELECT /* don't */ date + 1 FROM postings LIMIT 1",
   ])("refuses %p", (query) => {
     const refused = dateArithmeticError(query);
     expect(refused?.rows).toEqual([]);
@@ -208,6 +212,11 @@ describe("dateArithmeticError", () => {
     "SELECT payee AS date, ((((date)))) + 1 FROM postings LIMIT 1",
     "SELECT 1 AS date_add, date_add(min(date), 1) + 1 FROM postings LIMIT 1",
     "SELECT __da_date__ + 1 FROM postings LIMIT 1",
+    // w31-routine/540: comment delimiters or trailing backslashes inside strings do not flip quote parity.
+    "SELECT \"/*\", '*/', 'date + 1' FROM postings LIMIT 1",
+    "SELECT '\\', 'date + 1' FROM postings LIMIT 1",
+    "SELECT 'date + 1\\' FROM postings LIMIT 1",
+    "SELECT /* don't */ 'date + 1' FROM postings LIMIT 1",
   ])("leaves %p alone", (query) => {
     expect(dateArithmeticError(query)).toBeUndefined();
   });

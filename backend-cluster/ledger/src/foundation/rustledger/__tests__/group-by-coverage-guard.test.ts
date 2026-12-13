@@ -28,6 +28,10 @@ describe("groupByCoverageError", () => {
     "SELECT DISTINCT (account), (date), count(*) FROM postings GROUP BY account",
     "SELECT t.account, (t.date), count(*) FROM postings t GROUP BY (t.account)",
     "SELECT account, date, count(*) FROM postings GROUP BY 1, (2)",
+    // w31-routine/540: comment delimiters or trailing backslashes inside strings do not bypass the guard.
+    "SELECT '/*', account, sum(number), '*/' FROM postings GROUP BY year",
+    "SELECT '\\', account, sum(number), 'x' FROM postings GROUP BY year",
+    "SELECT /* don't */ account, sum(number) FROM postings GROUP BY year",
   ])("refuses %p", (query) => {
     const refused = groupByCoverageError(query);
     expect(refused?.rows).toEqual([]);
@@ -140,6 +144,11 @@ describe("groupByCoverageError", () => {
     "SELECT month(date), narration, payee, COUNT(*) GROUP BY month(date), narration, payee",
     // No grouping at all.
     "SELECT account, date FROM postings",
+    // w31-routine/540: comment delimiters or trailing backslashes inside strings do not flip quote parity.
+    "SELECT \"/*\", '*/', 'account' FROM postings GROUP BY year",
+    "SELECT '\\', 'account' FROM postings GROUP BY year",
+    "SELECT 'account\\' FROM postings GROUP BY year",
+    "SELECT /* don't */ 'account' FROM postings GROUP BY year",
   ])("leaves %p alone", (query) => {
     expect(groupByCoverageError(query)).toBeUndefined();
   });

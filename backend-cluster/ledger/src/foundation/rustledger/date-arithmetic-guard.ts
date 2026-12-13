@@ -1,7 +1,6 @@
 import type { QueryResult } from "@rustledger/wasm";
 import {
-  blankBlockComments,
-  blankStringLiterals,
+  blankCommentsAndStrings,
   matchesWhere,
   numberOperandMayStart,
 } from "./bql-guard-scans";
@@ -144,7 +143,7 @@ type Side = "date" | "neg-date" | "int" | undefined;
 export function dateArithmeticError(query: string): QueryResult | undefined {
   // String literals are blanked (a `+` inside one is not syntax) and block
   // comments stripped (they may join unrelated operands) — as in w23-routine/154.
-  const unquoted = blankStringLiterals(blankBlockComments(query));
+  const unquoted = blankCommentsAndStrings(query);
   const stmt = QUERY_STMT.exec(unquoted.trimStart())?.[1]?.toLowerCase();
   if (stmt === undefined) return undefined;
   const shadowed =

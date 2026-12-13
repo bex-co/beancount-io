@@ -1,5 +1,5 @@
 import type { QueryResult } from "@rustledger/wasm";
-import { blankBlockComments, blankStringLiterals } from "./bql-guard-scans";
+import { blankCommentsAndStrings } from "./bql-guard-scans";
 
 /**
  * `BALANCES … AT <fn>` and `JOURNAL … AT <fn>` (w23-routine/020,
@@ -76,8 +76,8 @@ type ScanToken = {
 };
 
 /**
- * Linear scan of `unquoted` (already passed through `blankBlockComments` and
- * `blankStringLiterals`) into tokens with paren/bracket nesting depth. Emits a
+ * Linear scan of `unquoted` (already passed through `blankCommentsAndStrings`)
+ * into tokens with paren/bracket nesting depth. Emits a
  * sentinel `"other"` token and stops on an unclosed quote or block comment so
  * text inside one is never scanned and never masquerades as end-of-input.
  */
@@ -182,7 +182,7 @@ function findAtClause(
 ): { statement: StatementKind; fn: string } | undefined {
   // Block comments and string literals may contain "at <fn>" without forming
   // an AT clause, or may separate tokens of a real AT clause.
-  const unquoted = blankStringLiterals(blankBlockComments(query));
+  const unquoted = blankCommentsAndStrings(query);
   const tokens = scanTokens(unquoted);
   const head = tokens[0];
   if (head?.kind !== "word") return undefined;

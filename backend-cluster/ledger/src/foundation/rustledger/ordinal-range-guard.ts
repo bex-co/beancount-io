@@ -1,5 +1,5 @@
 import type { QueryResult } from "@rustledger/wasm";
-import { blankBlockComments } from "./bql-guard-scans";
+import { blankCommentsAndStrings } from "./bql-guard-scans";
 import { itemSpans, type KeyList, keyLists } from "./bql-key-lists";
 
 /**
@@ -38,7 +38,7 @@ const CLAUSE = /\b(group\s+by|order\s+by|pivot\s+by)\b/gi;
 const LIST_END = /^(?:having|order\s+by|pivot\s+by|limit)\b/i;
 
 export function ordinalRangeError(query: string): QueryResult | undefined {
-  const blanked = blankBlockComments(query).replace(/'[^']*'|"[^"]*"/g, "''");
+  const blanked = blankCommentsAndStrings(query);
   const clauses = [...blanked.matchAll(CLAUSE)];
   const lists = keyLists(
     blanked,

@@ -1,6 +1,5 @@
 import {
-  blankBlockComments,
-  blankStringLiterals,
+  blankCommentsAndStrings,
   matchesWhere,
   type MayStart,
   numberOperandMayStart,
@@ -70,46 +69,131 @@ function firstDisagreement(
 const reads = (matches: Iterable<RegExpExecArray | RegExpMatchArray>) =>
   [...matches].map((m) => [m.index, ...m]);
 
-describe("blankStringLiterals", () => {
-  const LITERALS = /'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"/g;
+/**
+ * Independent character-by-character reference lexer matching BQL's own rules
+ * (`bql-scan.ts`, `beanquery 0.2.0`, `@rustledger/wasm`): no backslash escapes
+ * in string literals, block comments only outside strings, and stop at the
+ * first unclosed string or comment leaving the remainder untouched.
+ */
+function referenceBlankCommentsAndStrings(
+  query: string,
+  keepOffsets = false,
+): string {
+  let out = "";
+  let i = 0;
+  while (i < query.length) {
+    const ch = query[i] as string;
+    if (ch === "'" || ch === '"') {
+      let j = i + 1;
+      while (j < query.length && query[j] !== ch) j += 1;
+      if (j >= query.length) return out + query.slice(i);
+      out += `'${keepOffsets ? " ".repeat(j - i - 1) : ""}'`;
+      i = j + 1;
+    } else if (ch === "/" && query[i + 1] === "*") {
+      let j = i + 2;
+      while (
+        j + 1 < query.length &&
+        !(query[j] === "*" && query[j + 1] === "/")
+      ) {
+        j += 1;
+      }
+      if (j + 1 >= query.length) return out + query.slice(i);
+      out += " ".repeat(keepOffsets ? j + 2 - i : 1);
+      i = j + 2;
+    } else {
+      out += ch;
+      i += 1;
+    }
+  }
+  return out;
+}
 
-  it("writes every literal as the expression does", () => {
-    expect(
-      firstDisagreement(
-        strings(["'", '"', "\\", "a", "\n"], 7),
-        blankStringLiterals,
-        (text) => text.replace(LITERALS, "''"),
-      ),
-    ).toBeUndefined();
-  });
-
-  it("reads unclosed literals and escapes before line terminators alike", () => {
-    expect(
-      firstDisagreement(
-        randomStrings(
-          ["'", '"', "\\", "a", "\r", "\u2028", "\\'"],
-          20_000,
-          8,
-          40,
+describe("blankCommentsAndStrings (w31-routine/540)", () => {
+  it("matches the BQL reference lexer exhaustively over comment and quote tokens", () => {
+    for (const keepOffsets of [false, true]) {
+      expect(
+        firstDisagreement(
+          strings(["'", '"', "\\", "/*", "*/", "a"], 5),
+          (text) => blankCommentsAndStrings(text, keepOffsets),
+          (text) => referenceBlankCommentsAndStrings(text, keepOffsets),
         ),
-        blankStringLiterals,
-        (text) => text.replace(LITERALS, "''"),
-      ),
-    ).toBeUndefined();
+      ).toBeUndefined();
+      expect(
+        firstDisagreement(
+          strings(["'", '"', "/", "*", "\\", "a"], 6),
+          (text) => blankCommentsAndStrings(text, keepOffsets),
+          (text) => referenceBlankCommentsAndStrings(text, keepOffsets),
+        ),
+      ).toBeUndefined();
+    }
   });
-});
 
-describe("blankBlockComments", () => {
-  const COMMENTS = /\/\*[\s\S]*?\*\//g;
-
-  it("writes every comment as the expression does", () => {
-    expect(
-      firstDisagreement(
-        strings(["/", "*", "a"], 9),
-        blankBlockComments,
-        (text) => text.replace(COMMENTS, " "),
+  it("matches the BQL reference lexer on random mixed inputs and preserves length when keepOffsets is true", () => {
+    const inputs = [
+      ...randomStrings(
+        ["'", '"', "\\", "\\'", '\\"', "/*", "*/", "/", "*", "a", "\n", "\r"],
+        20_000,
+        4,
+        40,
       ),
-    ).toBeUndefined();
+    ];
+    for (const keepOffsets of [false, true]) {
+      expect(
+        firstDisagreement(
+          inputs,
+          (text) => blankCommentsAndStrings(text, keepOffsets),
+          (text) => referenceBlankCommentsAndStrings(text, keepOffsets),
+        ),
+      ).toBeUndefined();
+    }
+    for (const text of inputs) {
+      expect(blankCommentsAndStrings(text, true)).toHaveLength(text.length);
+    }
+  });
+
+  it("treats comment delimiters inside strings and trailing backslashes by BQL rules", () => {
+    expect(
+      blankCommentsAndStrings("SELECT '/*', 2026-06-31, '*/' FROM postings"),
+    ).toBe("SELECT '', 2026-06-31, '' FROM postings");
+    expect(
+      blankCommentsAndStrings(
+        "SELECT \"/*\", '*/', '2026-06-31' FROM postings",
+      ),
+    ).toBe("SELECT '', '', '' FROM postings");
+    expect(
+      blankCommentsAndStrings("SELECT '\\', * AS x, 'y' FROM postings"),
+    ).toBe("SELECT '', * AS x, '' FROM postings");
+    expect(blankCommentsAndStrings("SELECT '\\', 'id' FROM postings")).toBe(
+      "SELECT '', '' FROM postings",
+    );
+    expect(blankCommentsAndStrings("SELECT 'select * as x\\'")).toBe(
+      "SELECT ''",
+    );
+    expect(blankCommentsAndStrings("SELECT /* don't */ 'id'")).toBe(
+      "SELECT   ''",
+    );
+    expect(blankCommentsAndStrings('SELECT "/* don\'t */" /* c */')).toBe(
+      "SELECT ''  ",
+    );
+    // `/*/` is not closed; `/**/` is an empty closed comment.
+    expect(blankCommentsAndStrings("SELECT /*/ 1")).toBe("SELECT /*/ 1");
+    expect(blankCommentsAndStrings("SELECT /**/ 1")).toBe("SELECT   1");
+    expect(blankCommentsAndStrings("SELECT /**/ 1", true)).toBe(
+      "SELECT      1",
+    );
+    // Unclosed strings or comments leave the remainder untouched.
+    expect(blankCommentsAndStrings("SELECT 'unclosed /* c */")).toBe(
+      "SELECT 'unclosed /* c */",
+    );
+    expect(blankCommentsAndStrings("SELECT /* unclosed 'x'")).toBe(
+      "SELECT /* unclosed 'x'",
+    );
+    expect(
+      blankCommentsAndStrings(
+        "SELECT '/*', 79228162514264337593543950335 + 5 - 5, '*/'",
+        true,
+      ),
+    ).toBe("SELECT '  ', 79228162514264337593543950335 + 5 - 5, '  '");
   });
 });
 

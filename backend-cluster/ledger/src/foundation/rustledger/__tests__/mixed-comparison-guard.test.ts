@@ -52,6 +52,11 @@ describe("mixedComparisonError", () => {
     "SELECT startswith(account, 'Assets') != 'true' FROM postings LIMIT 2",
     "SELECT endswith(account, 'Checking') = 'true' FROM postings LIMIT 2",
     "SELECT endswith(account, 'Checking') != 'true' FROM postings LIMIT 2",
+    // w31-routine/540: comment delimiters or trailing backslashes inside strings do not bypass the guard.
+    "SELECT '/*', 1 = '1', '*/' FROM postings LIMIT 1",
+    "SELECT '\\', 1 = '1', 'x' FROM postings LIMIT 1",
+    "SELECT 'a\\' = 1 FROM postings LIMIT 1",
+    "SELECT /* don't */ 1 = '1' FROM postings LIMIT 1",
   ])("refuses %p", (query) => {
     const refused = mixedComparisonError(query);
     expect(refused?.rows).toEqual([]);
@@ -165,6 +170,11 @@ describe("mixedComparisonError", () => {
     "SELECT neg(1, 2) = '1' FROM postings LIMIT 2",
     "SELECT 'a' AS neg FROM postings WHERE neg(number) = '100'",
     "SELECT * FROM postings LIMIT 1",
+    // w31-routine/540: comment delimiters or trailing backslashes inside strings do not flip quote parity.
+    "SELECT \"/*\", '*/', \"1 = '1'\" FROM postings LIMIT 1",
+    "SELECT '\\', \"1 = '1'\" FROM postings LIMIT 1",
+    "SELECT '1 = 2026-01-01\\' FROM postings LIMIT 1",
+    "SELECT /* don't */ \"1 = '1'\" FROM postings LIMIT 1",
   ])("leaves %p alone", (query) => {
     expect(mixedComparisonError(query)).toBeUndefined();
   });

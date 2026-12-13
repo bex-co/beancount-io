@@ -57,6 +57,7 @@ jest.mock("@/foundation/rustledger/loader", () => ({
 
 // Imported AFTER the mock so engine.ts picks up the stubbed loader.
 import { queryLedgerFilesResultInProcess } from "@/foundation/rustledger/engine";
+import { blankCommentsAndStrings } from "../bql-guard-scans";
 import { clearScopeError } from "../clear-scope-guard";
 import { compositeComparisonError } from "../composite-comparison-guard";
 import { dateArithmeticError } from "../date-arithmetic-guard";
@@ -787,6 +788,43 @@ describe("each query guard at the size cap", () => {
       "deeply nested FROM (SELECT (id)) subqueries (idColumnError)",
       idColumnError,
       nested("SELECT count(id) ", "FROM (SELECT (id) ", "", ")"),
+    ],
+    // w31-routine/540: single-pass blankCommentsAndStrings stays linear on 262 KB
+    // unclosed quotes, trailing backslashes, and comment-delimiter runs.
+    [
+      "unclosed quote full of /* (blankCommentsAndStrings)",
+      blankCommentsAndStrings,
+      filled("SELECT '", "/* "),
+    ],
+    [
+      "unclosed quote full of backslashes (blankCommentsAndStrings)",
+      blankCommentsAndStrings,
+      filled("SELECT '", "\\\\"),
+    ],
+    [
+      "unclosed block comment full of quotes (blankCommentsAndStrings)",
+      blankCommentsAndStrings,
+      filled("SELECT /* ", "'"),
+    ],
+    [
+      "alternating '/*' and '*/' literals (blankCommentsAndStrings)",
+      blankCommentsAndStrings,
+      filled("SELECT ", "'/*', '*/', ", "1"),
+    ],
+    [
+      "many trailing-backslash literals (blankCommentsAndStrings)",
+      blankCommentsAndStrings,
+      filled("SELECT ", "'\\', ", "1"),
+    ],
+    [
+      "many block comments containing quotes (blankCommentsAndStrings)",
+      blankCommentsAndStrings,
+      filled("SELECT ", "/* ' */ ", "1"),
+    ],
+    [
+      "keepOffsets on many trailing-backslash literals and comments (blankCommentsAndStrings)",
+      (query) => blankCommentsAndStrings(query, true),
+      filled("SELECT ", "'\\', /* ' */ ", "1"),
     ],
   ])("%s reads in linear time (%#)", async (_, guard, sized) => {
     const { query, ms, limit } = await atTheCap(sized, guard);

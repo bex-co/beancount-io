@@ -24,6 +24,18 @@ describe("atValueError", () => {
       "BALANCES",
       "sum(value(position))",
     ],
+    // w31-routine/540: comment delimiters or trailing backslashes inside strings do not hide AT clauses.
+    [
+      "BALANCES FROM narration = '/*' AT value WHERE payee = '*/'",
+      "BALANCES",
+      "sum(value(position))",
+    ],
+    [
+      "BALANCES WHERE narration = 'a\\' AT value",
+      "BALANCES",
+      "sum(value(position))",
+    ],
+    ["JOURNAL 'Assets:Bank\\' AT value", "JOURNAL", "value(balance)"],
   ])(
     "refuses AT value %p with tailored %s message naming %s",
     (query, statement, supported) => {
@@ -150,6 +162,19 @@ describe("atValueError", () => {
       "convert",
       "convert(position), convert(balance)",
     ],
+    // w31-routine/540: comment delimiters or quotes inside comments do not hide AT clauses.
+    [
+      "JOURNAL 'Assets:/*' AT convert FROM payee = '*/'",
+      "JOURNAL",
+      "convert",
+      "convert(position), convert(balance)",
+    ],
+    [
+      "/* don't */ BALANCES AT convert",
+      "BALANCES",
+      "convert",
+      "sum(convert(position))",
+    ],
   ])(
     "refuses unsupported AT function %p naming %s, %s, and %s",
     (query, statement, fn, expectedSelectPart) => {
@@ -212,6 +237,11 @@ describe("atValueError", () => {
     "BALANCES AT cost AT convert",
     "JOURNAL 'Assets:Sold at market",
     "BALANCES /* AT convert",
+    // w31-routine/540: comment delimiters or trailing backslashes inside strings do not flip quote parity.
+    "BALANCES FROM narration = '\\' AND payee = ' AT convert WHERE account = ''",
+    "BALANCES WHERE narration = \"/*\" AND payee = '*/' AND flag = 'at value'",
+    "JOURNAL 'Assets:Sold at value\\'",
+    "BALANCES /* don't AT convert */",
   ])("leaves %p alone", (query) => {
     expect(atValueError(query)).toBeUndefined();
   });

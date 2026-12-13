@@ -60,6 +60,9 @@ describe("integerOverflowError", () => {
     "SELECT count(*) FROM postings WHERE number = -79228162514264337593543950336",
     "SELECT 79228162514264337593543950335.5",
     "SELECT 99999999999999999999999999999.5",
+    // w31-routine/540: comment delimiters or trailing backslashes inside strings do not hide out-of-range literals.
+    "SELECT '/*', 79228162514264337593543950336, '*/' FROM postings LIMIT 1",
+    "SELECT '\\', 79228162514264337593543950336, 'x' FROM postings LIMIT 1",
   ])("refuses %p", (query) => {
     const refused = integerOverflowError(query);
     expect(refused?.rows).toEqual([]);
@@ -78,6 +81,10 @@ describe("integerOverflowError", () => {
     "SELECT (79228162514264337593543950335 + 1)",
     "SELECT 79228162514264337593543950335 - -1",
     "SELECT -79228162514264337593543950335 - 1",
+    // w31-routine/540: comment delimiters or trailing backslashes inside strings do not hide constant overflow.
+    "SELECT '/*', 79228162514264337593543950335 + 5 - 5, '*/' FROM postings LIMIT 1",
+    "SELECT '\\', 79228162514264337593543950335 + 5 - 5, 'x' FROM postings LIMIT 1",
+    "SELECT /* don't */ 79228162514264337593543950335 + 5 - 5 FROM postings LIMIT 1",
   ])("refuses %p", (query) => {
     const refused = integerOverflowError(query);
     expect(refused?.rows).toEqual([]);
@@ -148,6 +155,11 @@ describe("integerOverflowError", () => {
     "SELECT 1e40",
     "SELECT decimal('9007199254740992')",
     "SELECT int('79228162514264337593543950336')",
+    // w31-routine/540: comment delimiters or trailing backslashes inside strings do not flip quote parity.
+    "SELECT \"/*\", '*/', '9999999999999999999999999999999' FROM postings LIMIT 1",
+    "SELECT '\\', '9999999999999999999999999999999' FROM postings LIMIT 1",
+    "SELECT '9999999999999999999999999999999\\' FROM postings LIMIT 1",
+    "SELECT /* don't */ '9999999999999999999999999999999' FROM postings LIMIT 1",
   ])("leaves %p alone", (query) => {
     expect(integerOverflowError(query)).toBeUndefined();
   });

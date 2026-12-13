@@ -1,5 +1,5 @@
 import type { QueryResult } from "@rustledger/wasm";
-import { blankBlockComments, blankStringLiterals } from "./bql-guard-scans";
+import { blankCommentsAndStrings } from "./bql-guard-scans";
 import {
   lower,
   type Own,
@@ -56,7 +56,7 @@ const CONSTANT_WORDS: ReadonlySet<string> = new Set(["null", "true", "false"]);
 export function groupByCoverageError(query: string): QueryResult | undefined {
   if (!/\bgroup\b/i.test(query)) return undefined;
   // Literals and block comments may narrate grouping queries.
-  const unquoted = blankStringLiterals(blankBlockComments(query));
+  const unquoted = blankCommentsAndStrings(query);
   if (!GROUP_BY.test(unquoted)) return undefined;
   const tokens = tokenize(unquoted);
   if (tokens === undefined) return undefined;
