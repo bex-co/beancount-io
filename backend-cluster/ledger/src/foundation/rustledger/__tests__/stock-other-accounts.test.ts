@@ -125,6 +125,40 @@ describe("withStockOtherAccounts", () => {
       "SELECT account, other_accounts, id, account FROM #postings",
     ],
     ["SELECT other_accounts", "SELECT other_accounts, id, account"],
+    // Parenthesized, negated, and literal-first postings FROM filters (w31-routine/513).
+    [
+      "SELECT date, account, other_accounts FROM (year = 2026) WHERE account = 'Assets:Broker'",
+      "SELECT date, account, other_accounts, id, account FROM (year = 2026) WHERE account = 'Assets:Broker'",
+    ],
+    [
+      "SELECT date, account, other_accounts FROM ((year = 2026)) WHERE account = 'Assets:Broker'",
+      "SELECT date, account, other_accounts, id, account FROM ((year = 2026)) WHERE account = 'Assets:Broker'",
+    ],
+    [
+      "SELECT date, account, other_accounts FROM (payee >= 'A' AND payee <= 'Z') WHERE account = 'Assets:Broker'",
+      "SELECT date, account, other_accounts, id, account FROM (payee >= 'A' AND payee <= 'Z') WHERE account = 'Assets:Broker'",
+    ],
+    [
+      "SELECT date, account, other_accounts FROM NOT flag = '!' WHERE account = 'Assets:Broker'",
+      "SELECT date, account, other_accounts, id, account FROM NOT flag = '!' WHERE account = 'Assets:Broker'",
+    ],
+    [
+      "SELECT date, account, other_accounts FROM NOT (payee >= 'A' AND payee <= 'Z') WHERE account = 'Assets:Broker'",
+      "SELECT date, account, other_accounts, id, account FROM NOT (payee >= 'A' AND payee <= 'Z') WHERE account = 'Assets:Broker'",
+    ],
+    [
+      "SELECT date, account, other_accounts FROM 'Assets:Cash' IN accounts WHERE account = 'Assets:Broker'",
+      "SELECT date, account, other_accounts, id, account FROM 'Assets:Cash' IN accounts WHERE account = 'Assets:Broker'",
+    ],
+    [
+      "SELECT date, account, other_accounts FROM 2026 = year WHERE account = 'Assets:Broker'",
+      "SELECT date, account, other_accounts, id, account FROM 2026 = year WHERE account = 'Assets:Broker'",
+    ],
+    // A parenthesized FROM filter naming other_accounts stays in the owning scope's own.
+    [
+      "SELECT date FROM ('Assets:Cash' IN other_accounts)",
+      `SELECT date FROM (('Assets:Cash' IN other_accounts OR ${posting("Assets:Cash", "^4$")}))`,
+    ],
     // An account no transaction names twice is answered by the engine.
     [
       "SELECT date WHERE 'Assets:Bank' IN other_accounts",
@@ -246,9 +280,13 @@ describe("otherAccountsError", () => {
     "SELECT * , other_accounts FROM #postings",
     "SELECT account IN other_accounts",
     "SELECT count(*) FROM (SELECT other_accounts FROM #postings) WHERE 'A' IN other_accounts",
+    "SELECT count(*) FROM ((SELECT other_accounts FROM #postings)) WHERE 'A' IN other_accounts",
     "SELECT o FROM (SELECT other_accounts AS o FROM #postings)",
     "SELECT * FROM (SELECT date, other_accounts FROM #postings)",
     "SELECT count(*) FROM (SELECT DISTINCT other_accounts FROM #postings)",
+    "SELECT joinstr(other_accounts) FROM (year = 2026)",
+    "SELECT joinstr(other_accounts) FROM NOT flag = '!'",
+    "SELECT joinstr(other_accounts) FROM 2026 = year",
     "SELECT payee AS account, 'Assets:Broker' IN other_accounts",
     "SELECT count(*) FROM other_accounts;",
   ])("refuses %s", (query) => {
@@ -264,6 +302,13 @@ describe("otherAccountsError", () => {
   it.each([
     "SELECT date, account, other_accounts",
     "SELECT account, other_accounts AS o ORDER BY account DESC LIMIT 2",
+    "SELECT date, account, other_accounts FROM (year = 2026) WHERE account = 'Assets:Broker'",
+    "SELECT date, account, other_accounts FROM ((year = 2026))",
+    "SELECT date, account, other_accounts FROM (payee >= 'A' AND payee <= 'Z')",
+    "SELECT date, account, other_accounts FROM NOT flag = '!'",
+    "SELECT date, account, other_accounts FROM 'Assets:Cash' IN accounts",
+    "SELECT date, account, other_accounts FROM 2026 = year",
+    "SELECT date FROM ('Assets:Cash' IN other_accounts)",
     "SELECT date WHERE 'Assets:Broker' NOT IN other_accounts",
     "SELECT length(other_accounts) AS n, count(*) GROUP BY n",
     "SELECT * FROM #postings",

@@ -1,3 +1,18 @@
+import type { DirectiveJson } from "@rustledger/wasm";
+import { withStockCostLabel } from "@/foundation/rustledger/cost-label-column";
+import {
+  withStockGroupKeys,
+  withStockOrderKeys,
+} from "@/foundation/rustledger/stock-group-keys";
+import {
+  otherAccountsError,
+  repeatedAccountsOf,
+  withStockOtherAccounts,
+} from "@/foundation/rustledger/stock-other-accounts";
+import {
+  postingAccountsError,
+  withStockPostingAccounts,
+} from "@/foundation/rustledger/stock-posting-accounts";
 import { rewriteBqlBetween as rewrite } from "../bql-between";
 
 describe("rewriteBqlBetween (w23-routine/191, w31-routine/298)", () => {
@@ -129,5 +144,60 @@ describe("rewriteBqlBetween (w23-routine/191, w31-routine/298)", () => {
     "SELECT between_x FROM postings",
   ])("leaves %p alone", (query) => {
     expect(rewrite(query)).toBe(query);
+  });
+
+  it("keeps downstream stock-parity rewrites active after FROM BETWEEN and FROM NOT BETWEEN (w31-routine/513)", () => {
+    const repeats = repeatedAccountsOf([
+      {
+        type: "transaction",
+        date: "2026-01-02",
+        flag: "*",
+        tags: [],
+        links: [],
+        postings: [
+          { account: "Assets:Broker" },
+          { account: "Assets:Broker" },
+          { account: "Assets:Cash" },
+        ],
+      } as unknown as DirectiveJson,
+    ]);
+    for (const clause of [
+      "FROM payee BETWEEN 'A' AND 'Z'",
+      "FROM payee NOT BETWEEN 'A' AND 'Z'",
+    ]) {
+      const costQuery = rewrite(
+        `SELECT count(*) ${clause} WHERE cost_label = ''`,
+      );
+      expect(withStockCostLabel(costQuery)).not.toBe(costQuery);
+
+      const orderQuery = rewrite(
+        `SELECT units(position) ${clause} ORDER BY 1 DESC LIMIT 3`,
+      );
+      expect(withStockOrderKeys(orderQuery)).toContain(
+        "currency(units(position)) DESC, number(units(position)) DESC",
+      );
+
+      const groupQuery = rewrite(
+        `SELECT position, count(*) ${clause} GROUP BY position`,
+      );
+      expect(withStockGroupKeys(groupQuery).query).not.toBe(groupQuery);
+
+      const distinctQuery = rewrite(`SELECT DISTINCT number ${clause}`);
+      expect(withStockGroupKeys(distinctQuery).query).toContain("GROUP BY");
+
+      const otherQuery = rewrite(`SELECT date, other_accounts ${clause}`);
+      expect(otherAccountsError(otherQuery, () => repeats)).toBeUndefined();
+      expect(withStockOtherAccounts(otherQuery, () => repeats).query).toContain(
+        ", id, account ",
+      );
+
+      const accountsQuery = rewrite(`SELECT date, length(accounts) ${clause}`);
+      expect(
+        postingAccountsError(accountsQuery, () => repeats),
+      ).toBeUndefined();
+      expect(
+        withStockPostingAccounts(accountsQuery, () => repeats).query,
+      ).toContain("int(length(accounts)");
+    }
   });
 });

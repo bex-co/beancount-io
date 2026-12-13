@@ -69,6 +69,47 @@ describe("withStockCostLabel", () => {
       "SELECT count(*) FROM cost_label = '' WHERE cost_label IS NULL",
       `SELECT count(*) FROM cost_label = '' WHERE ${E} IS NULL`,
     ],
+    // Parenthesized, negated, and literal-first postings FROM filters (w31-routine/513).
+    [
+      "SELECT cost_label FROM (year = 2026)",
+      `SELECT ${E} AS cost_label FROM (year = 2026)`,
+    ],
+    [
+      "SELECT count(*) FROM (year = 2026) WHERE cost_label = ''",
+      `SELECT count(*) FROM (year = 2026) WHERE ${E} = ''`,
+    ],
+    [
+      "SELECT count(*) FROM ((year = 2026)) WHERE cost_label = ''",
+      `SELECT count(*) FROM ((year = 2026)) WHERE ${E} = ''`,
+    ],
+    [
+      "SELECT count(*) FROM (payee >= 'A' AND payee <= 'Z') WHERE cost_label = ''",
+      `SELECT count(*) FROM (payee >= 'A' AND payee <= 'Z') WHERE ${E} = ''`,
+    ],
+    [
+      "SELECT count(*) FROM NOT flag = '!' WHERE cost_label = ''",
+      `SELECT count(*) FROM NOT flag = '!' WHERE ${E} = ''`,
+    ],
+    [
+      "SELECT count(*) FROM NOT (payee >= 'A' AND payee <= 'Z') WHERE cost_label = ''",
+      `SELECT count(*) FROM NOT (payee >= 'A' AND payee <= 'Z') WHERE ${E} = ''`,
+    ],
+    [
+      "SELECT count(*) FROM 'Assets:Cash' IN accounts WHERE cost_label = ''",
+      `SELECT count(*) FROM 'Assets:Cash' IN accounts WHERE ${E} = ''`,
+    ],
+    [
+      "SELECT count(*) FROM 2026 = year WHERE cost_label = ''",
+      `SELECT count(*) FROM 2026 = year WHERE ${E} = ''`,
+    ],
+    [
+      "SELECT count(*) FROM TRUE AND year = 2026 WHERE cost_label = ''",
+      `SELECT count(*) FROM TRUE AND year = 2026 WHERE ${E} = ''`,
+    ],
+    [
+      "SELECT cost_label FROM (cost_label = '') WHERE cost_label = ''",
+      `SELECT ${E} AS cost_label FROM (cost_label = '') WHERE ${E} = ''`,
+    ],
     // The inner SELECT is rewritten; its outer reads the inner's column.
     [
       "SELECT cost_label, count(*) FROM (SELECT date, cost_label FROM narration) WHERE cost_label IS NULL GROUP BY cost_label",
@@ -77,6 +118,10 @@ describe("withStockCostLabel", () => {
     [
       "SELECT cost_label FROM (SELECT cost_label)",
       `SELECT cost_label FROM (SELECT ${E} AS cost_label)`,
+    ],
+    [
+      "SELECT cost_label FROM ((SELECT cost_label FROM (year = 2026)))",
+      `SELECT cost_label FROM ((SELECT ${E} AS cost_label FROM (year = 2026)))`,
     ],
     // Literals, functions and other words that contain the name.
     [
@@ -101,7 +146,9 @@ describe("withStockCostLabel", () => {
     "SELECT cost_label FROM prices",
     // An unknown FROM name or shape: unproven, left alone.
     "SELECT cost_label FROM nosuchtable",
-    "SELECT cost_label FROM (year = 2026)",
+    "SELECT cost_label FROM ()",
+    "SELECT cost_label FROM (SELECT date FROM postings)",
+    "SELECT cost_label FROM ((SELECT date FROM postings))",
     // Qualified, an alias declaration, PIVOT BY, a bare FROM fold.
     "SELECT p.cost_label FROM postings p",
     "SELECT payee AS cost_label",

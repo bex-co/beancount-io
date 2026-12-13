@@ -207,7 +207,7 @@ function planPostingAccounts(query: string): Plan {
   const significant = tokens.filter((token) => token.kind !== "space");
   const scopes = selectScopes(significant).map((scope) => ({
     ...scope,
-    rows: postingRowsOf(scope.own),
+    rows: postingRowsOf(scope.own, significant),
   }));
   // `#postings`, `#entries` and the other tables list each account once.
   if (!scopes.some(({ rows }) => rows === "default")) return NONE;

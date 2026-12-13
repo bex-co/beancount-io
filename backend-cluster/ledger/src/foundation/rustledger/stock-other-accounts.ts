@@ -380,7 +380,7 @@ function planOtherAccounts(query: string): Plan {
   let nested = false;
   let starOverSubquery = false;
   for (const { top, own } of selectScopes(significant)) {
-    const rows = postingRowsOf(own);
+    const rows = postingRowsOf(own, significant);
     if (rows === "other") continue;
     const mentions = own.flatMap((_, at) =>
       isMention(own, at, "other_accounts") ? [at] : [],

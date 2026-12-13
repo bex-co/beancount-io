@@ -119,6 +119,8 @@ describe("withStockEntryAccounts", () => {
     "SELECT type, count(*) FROM #entries GROUP BY type",
     "SELECT * FROM #entries",
     "SELECT type AS accounts FROM #entries",
+    // A parenthesized postings filter is not a subquery over #entries (w31-routine/513).
+    "SELECT accounts FROM (year = 2026) WHERE narration IN (SELECT narration FROM #entries)",
   ])("leaves %s as written", (query) => {
     expect(rewrite(query)).toBe(query);
     expect(entryAccountsError(query)).toBeUndefined();
@@ -144,6 +146,7 @@ describe("withStockEntryAccounts", () => {
     "SELECT date FROM #entries WHERE accounts IS NOT NULL",
     // A subquery's column: the outer SELECT reads the engine's empty sets.
     "SELECT count(*) FROM (SELECT accounts FROM entries)",
+    "SELECT count(*) FROM ((SELECT accounts FROM entries))",
     "SELECT * FROM (SELECT * FROM entries) WHERE 'Assets:Cash' IN accounts",
     // An OR keeps the other kinds in.
     "SELECT length(accounts) FROM #entries WHERE type = 'transaction' OR year = 2026",

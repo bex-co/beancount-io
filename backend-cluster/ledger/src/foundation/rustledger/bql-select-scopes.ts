@@ -1,4 +1,4 @@
-import { rowsAfterFrom, type Token } from "./bql-tokens";
+import { isParenthesizedSelect, rowsAfterFrom, type Token } from "./bql-tokens";
 
 /**
  * A query read one SELECT at a time, for the rewrites that answer a set
@@ -171,8 +171,13 @@ export function subqueryOf(query: Query, own: Own[]): Own[] | undefined {
   let inner: Own[] | undefined;
   if (from !== -1 && open?.text === "(") {
     const { significant, scopes } = query;
-    const first = significant[(offsetsOf(significant).get(open) ?? -1) + 1];
-    inner = first === undefined ? undefined : firstOwnOf(scopes).get(first);
+    let at = offsetsOf(significant).get(open);
+    if (at !== undefined) {
+      at += 1;
+      while (significant[at]?.text === "(") at += 1;
+      const first = significant[at];
+      inner = first === undefined ? undefined : firstOwnOf(scopes).get(first);
+    }
   }
   subqueries.set(own, inner);
   return inner;
@@ -356,18 +361,36 @@ export function fromAt(own: Own[]): number {
  */
 export type PostingRows = "default" | "postings";
 
+/** Whether `own`'s `FROM` at `from` opens a parenthesized `(SELECT …)` subquery. */
+export function isFromSubquery(
+  own: Own[],
+  from: number,
+  significant: Token[],
+): boolean {
+  const first = own[from + 1]?.token;
+  if (first?.text !== "(") return false;
+  const at = offsetsOf(significant).get(first);
+  return at !== undefined && isParenthesizedSelect(significant, at);
+}
+
 /** Whether a SELECT reads postings, a subquery's rows, or another table's. */
-export function postingRowsOf(own: Own[]): PostingRows | "subquery" | "other" {
+export function postingRowsOf(
+  own: Own[],
+  significant: Token[],
+): PostingRows | "subquery" | "other" {
   const from = fromAt(own);
   if (from === -1) return "default";
   const first = own[from + 1]?.token;
-  if (first?.text === "(") return "subquery";
-  const table = first?.text === "#" ? own[from + 2]?.token : first;
+  if (first === undefined) return "other";
+  const at = offsetsOf(significant).get(first);
+  if (at === undefined) return "other";
+  if (first.text === "(") {
+    if (isParenthesizedSelect(significant, at)) return "subquery";
+    return rowsAfterFrom(significant, at) === "postings" ? "default" : "other";
+  }
+  const table = first.text === "#" ? significant[at + 1] : first;
   if (lower(table) === "postings") return "postings";
-  // A filter that opens with a literal (`FROM 'x' IN tags`) keeps postings.
-  if (first !== undefined && first.kind === "string") return "default";
-  const target = own.slice(from + 1).map(({ token }) => token);
-  return rowsAfterFrom(target, 0) === "postings" ? "default" : "other";
+  return rowsAfterFrom(significant, at) === "postings" ? "default" : "other";
 }
 
 /** Whether `own[at]` reads the column `name` (not a call, alias or field). */

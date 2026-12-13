@@ -2290,6 +2290,202 @@ async function verifyStockPostingAccounts(): Promise<void> {
 }
 
 /**
+ * w31-routine/513: parenthesized, `BETWEEN`-rewritten, negated, and literal-first
+ * postings `FROM` filters (`FROM (...)`, `FROM ((...))`, `FROM payee BETWEEN …`,
+ * `FROM payee NOT BETWEEN …`, `FROM NOT …`, `FROM '<lit>' IN …`, `FROM 2026 = year`)
+ * must stay classified as postings rows across all five stock-parity rewrites
+ * (`cost_label`, `ORDER BY`, `GROUP BY`, `DISTINCT`, `other_accounts`, `accounts`),
+ * while `FROM (SELECT …)` stays a subquery.
+ */
+async function verifyFromFilterPostingsParity(): Promise<void> {
+  const source = [
+    "2026-01-01 open Assets:Broker USD, VTI",
+    "2026-01-01 open Assets:Cash USD, EUR",
+    "2026-01-01 open Expenses:Fees USD",
+    "2026-01-01 open Expenses:Food USD, EUR",
+    '2026-01-02 * "QaAlpha" "Buy lot 1 with repeat"',
+    '  Assets:Broker  5 VTI {10.00 USD, "lot-a"}',
+    "  Assets:Broker  -50.00 USD",
+    "  Assets:Cash    -1.00 USD",
+    "  Expenses:Fees  1.00 USD",
+    '2026-01-03 * "QaBeta" "Buy lot 2 without label"',
+    "  Assets:Broker  5 VTI {20.00 USD}",
+    "  Assets:Cash    -100.00 USD",
+    '2026-01-04 * "QaGamma" "Food 1"',
+    "  Expenses:Food  4.5 USD",
+    "  Assets:Cash   -4.5 USD",
+    '2026-01-05 * "QaDelta" "Food 2"',
+    "  Expenses:Food  4.50 USD",
+    "  Assets:Cash   -4.50 USD",
+    '2026-01-06 * "QaEpsilon" "Hotel"',
+    "  Expenses:Food  300.00 EUR",
+    "  Assets:Cash   -300.00 EUR",
+    '2026-01-07 ! "QaZeta" "Flagged"',
+    "  Expenses:Food  1.00 USD",
+    "  Assets:Cash   -1.00 USD",
+    "",
+  ].join("\n");
+  const shell = new LedgerShellService(
+    singleFileRepoFactory(source) as never,
+    {} as never,
+  );
+  const shellParams = {
+    ledgerId: "synthetic/from-filter-postings-parity",
+    userId: undefined,
+  };
+  const shellRows = async (query: string) =>
+    (await shell.queryShell({ ...shellParams, query })).table?.rows;
+
+  // All 6 transactions match these filters (14 postings total, 2 costed lots -> 12 uncosted).
+  const allTxFilters = [
+    "(year = 2026)",
+    "((year = 2026))",
+    "payee BETWEEN 'QaA' AND 'QaZz'",
+    "'Assets:Cash' IN accounts",
+    "2026 = year",
+  ];
+  // The 5 non-'!' transactions match these filters (12 postings, 2 costed lots -> 10 uncosted).
+  const nonFlaggedFilters = [
+    "NOT flag = '!'",
+    "payee NOT BETWEEN 'QaZ' AND 'QaZz'",
+  ];
+
+  // 1. cost_label
+  deepStrictEqual(
+    await shellRows("SELECT cost_label FROM (year = 2026) LIMIT 2"),
+    [["lot-a"], [""]],
+    "cost_label under FROM (...) reads '' instead of NULL",
+  );
+  for (const filter of allTxFilters) {
+    deepStrictEqual(
+      await shellRows(
+        `SELECT count(*) FROM ${filter} WHERE cost_label = ''`,
+      ),
+      [[12]],
+      `cost_label = '' count under FROM ${filter}`,
+    );
+  }
+  for (const filter of nonFlaggedFilters) {
+    deepStrictEqual(
+      await shellRows(
+        `SELECT count(*) FROM ${filter} WHERE cost_label = ''`,
+      ),
+      [[10]],
+      `cost_label = '' count under FROM ${filter}`,
+    );
+  }
+
+  // 2. ORDER BY units(position) — stock currency-first (USD before EUR), not numeric-only.
+  for (const filter of [
+    "(year = 2026)",
+    "payee BETWEEN 'QaA' AND 'QaZz'",
+    "NOT flag = '!'",
+    "'Assets:Cash' IN accounts",
+  ]) {
+    const rows = await shellRows(
+      `SELECT units(position) FROM ${filter} WHERE account = 'Expenses:Food' ORDER BY 1 DESC LIMIT 2`,
+    );
+    deepStrictEqual(
+      rows,
+      [[{ USD: "4.5" }], [{ USD: "4.50" }]],
+      `ORDER BY units(position) DESC under FROM ${filter} keeps stock currency-first order`,
+    );
+  }
+
+  // 3. GROUP BY position — distinct-cost lots stay in 2 groups, not collapsed into 1.
+  for (const filter of [
+    "(year = 2026)",
+    "payee BETWEEN 'QaA' AND 'QaZz'",
+    "NOT flag = '!'",
+  ]) {
+    const rows = await shellRows(
+      `SELECT position, count(*) FROM ${filter} WHERE cost_number IS NOT NULL GROUP BY position`,
+    );
+    deepStrictEqual(
+      rows?.length,
+      2,
+      `GROUP BY position under FROM ${filter} preserves distinct-cost lots`,
+    );
+  }
+
+  // 4. SELECT DISTINCT number — 4.5 and 4.50 deduplicate into 1 row.
+  for (const filter of [
+    "(year = 2026)",
+    "payee BETWEEN 'QaA' AND 'QaZz'",
+    "NOT flag = '!'",
+  ]) {
+    deepStrictEqual(
+      await shellRows(
+        `SELECT DISTINCT number FROM ${filter} WHERE account = 'Expenses:Food' AND currency = 'USD' AND number > 4`,
+      ),
+      [["4.5"]],
+      `SELECT DISTINCT number under FROM ${filter} merges trailing-zero decimals`,
+    );
+  }
+
+  // 5. other_accounts and accounts / length(accounts) on a repeated-account transaction.
+  const expectedOtherAccounts = [
+    ["2026-01-02", "Assets:Broker", "Assets:Broker  Assets:Cash  Expenses:Fees"],
+    ["2026-01-02", "Assets:Broker", "Assets:Broker  Assets:Cash  Expenses:Fees"],
+    ["2026-01-03", "Assets:Broker", "Assets:Cash"],
+  ];
+  const expectedAccounts = [
+    [
+      "2026-01-02",
+      "Assets:Broker",
+      "Assets:Broker  Assets:Cash  Expenses:Fees",
+      3,
+    ],
+    [
+      "2026-01-02",
+      "Assets:Broker",
+      "Assets:Broker  Assets:Cash  Expenses:Fees",
+      3,
+    ],
+    ["2026-01-03", "Assets:Broker", "Assets:Broker  Assets:Cash", 2],
+  ];
+  for (const filter of [
+    "(year = 2026)",
+    "((year = 2026))",
+    "payee BETWEEN 'QaA' AND 'QaZz'",
+    "NOT flag = '!'",
+    "'Assets:Cash' IN accounts",
+    "2026 = year",
+  ]) {
+    deepStrictEqual(
+      await shellRows(
+        `SELECT date, account, other_accounts FROM ${filter} WHERE account = 'Assets:Broker'`,
+      ),
+      expectedOtherAccounts,
+      `other_accounts under FROM ${filter} matches stock`,
+    );
+    deepStrictEqual(
+      await shellRows(
+        `SELECT date, account, accounts, length(accounts) FROM ${filter} WHERE account = 'Assets:Broker'`,
+      ),
+      expectedAccounts,
+      `accounts and length(accounts) under FROM ${filter} match stock`,
+    );
+  }
+
+  // Negative control: a real FROM (SELECT ...) subquery stays refused for other_accounts.
+  await rejects(
+    () =>
+      shell.queryShell({
+        ...shellParams,
+        query:
+          "SELECT date, other_accounts FROM (SELECT date, other_accounts FROM #postings)",
+      }),
+    /other_accounts is not supported in this form on this ledger/,
+    "FROM (SELECT ...) subquery stays classified as a subquery",
+  );
+
+  console.log(
+    "✓ parenthesized, BETWEEN, negated, and literal-first postings FROM filters keep all stock-parity rewrites active (w31-routine/513)",
+  );
+}
+
+/**
  * The engine reads `parent()` of a one-component name as NULL and `leaf('')`
  * as `''` (w31-routine/164), where stock reads `''` and NULL, so the query path runs
  * both through `parent-leaf-functions.ts` (w31-routine/210). The BQL oracle pins the
@@ -14095,6 +14291,8 @@ poptag #qa-pushed
   await verifyStockOtherAccounts();
   // w31-routine/352: the engine's default table lists accounts once per posting.
   await verifyStockPostingAccounts();
+  // w31-routine/513: parenthesized, BETWEEN, negated, and literal-first FROM filters stay postings.
+  await verifyFromFilterPostingsParity();
   // w31-routine/253: the engine's findfirst() matches anywhere and ignores case.
   await verifyStockFindfirst();
   // w31-routine/254: the engine reads only() of a zero sum as NULL.

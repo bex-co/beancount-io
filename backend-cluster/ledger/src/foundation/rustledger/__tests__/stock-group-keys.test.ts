@@ -83,6 +83,59 @@ describe("withStockGroupKeys", () => {
       "SELECT position, count(*) FROM year = 2026 GROUP BY 1",
       `SELECT position, count(*) FROM year = 2026 GROUP BY ${POSITION}`,
     ],
+    // Parenthesized, negated, and literal-first postings FROM filters (w31-routine/513).
+    [
+      "SELECT position, count(*) FROM (year = 2026) GROUP BY position",
+      `SELECT position, count(*) FROM (year = 2026) GROUP BY ${POSITION}`,
+    ],
+    [
+      "SELECT position, count(*) FROM ((year = 2026)) GROUP BY position",
+      `SELECT position, count(*) FROM ((year = 2026)) GROUP BY ${POSITION}`,
+    ],
+    [
+      "SELECT position, count(*) FROM (payee >= 'A' AND payee <= 'Z') GROUP BY position",
+      `SELECT position, count(*) FROM (payee >= 'A' AND payee <= 'Z') GROUP BY ${POSITION}`,
+    ],
+    [
+      "SELECT position, count(*) FROM NOT flag = '!' GROUP BY position",
+      `SELECT position, count(*) FROM NOT flag = '!' GROUP BY ${POSITION}`,
+    ],
+    [
+      "SELECT position, count(*) FROM NOT (payee >= 'A' AND payee <= 'Z') GROUP BY position",
+      `SELECT position, count(*) FROM NOT (payee >= 'A' AND payee <= 'Z') GROUP BY ${POSITION}`,
+    ],
+    [
+      "SELECT position, count(*) FROM 'Assets:Cash' IN accounts GROUP BY position",
+      `SELECT position, count(*) FROM 'Assets:Cash' IN accounts GROUP BY ${POSITION}`,
+    ],
+    [
+      "SELECT position, count(*) FROM 2026 = year GROUP BY position",
+      `SELECT position, count(*) FROM 2026 = year GROUP BY ${POSITION}`,
+    ],
+    [
+      "SELECT DISTINCT number FROM (year = 2026)",
+      `SELECT number FROM (year = 2026) GROUP BY number(${N})`,
+    ],
+    [
+      "SELECT DISTINCT number FROM ((year = 2026))",
+      `SELECT number FROM ((year = 2026)) GROUP BY number(${N})`,
+    ],
+    [
+      "SELECT DISTINCT number FROM (payee >= 'A' AND payee <= 'Z')",
+      `SELECT number FROM (payee >= 'A' AND payee <= 'Z') GROUP BY number(${N})`,
+    ],
+    [
+      "SELECT DISTINCT number FROM NOT flag = '!'",
+      `SELECT number FROM NOT flag = '!' GROUP BY number(${N})`,
+    ],
+    [
+      "SELECT DISTINCT number FROM 'Assets:Cash' IN accounts",
+      `SELECT number FROM 'Assets:Cash' IN accounts GROUP BY number(${N})`,
+    ],
+    [
+      "SELECT DISTINCT number FROM 2026 = year",
+      `SELECT number FROM 2026 = year GROUP BY number(${N})`,
+    ],
     // DISTINCT runs as a GROUP BY of every item's key.
     [
       "SELECT DISTINCT number WHERE account ~ 'Coffee'",
@@ -236,6 +289,8 @@ describe("withStockGroupKeys", () => {
     "SELECT number, count(*) FROM #prices GROUP BY number",
     "SELECT amount, count(*) FROM prices GROUP BY amount",
     "SELECT n, count(*) FROM (SELECT number AS n FROM postings) GROUP BY n",
+    "SELECT n, count(*) FROM ((SELECT number AS n FROM postings)) GROUP BY n",
+    "SELECT number, count(*) FROM () GROUP BY number",
     "SELECT number, count(*) WHERE account IN (SELECT account FROM accounts) GROUP BY number",
     // Not a SELECT, a literal that narrates one, or an unterminated literal.
     "BALANCES",
@@ -292,6 +347,35 @@ describe("withStockOrderKeys", () => {
       "SELECT date, position FROM year = 2026 ORDER BY 2 DESC LIMIT 3",
       `SELECT date, position FROM year = 2026 ORDER BY ${ranked(" DESC")} LIMIT 3`,
     ],
+    // Parenthesized, negated, and literal-first postings FROM filters (w31-routine/513).
+    [
+      "SELECT units(position) FROM (year >= 2013) ORDER BY 1 DESC LIMIT 3",
+      "SELECT units(position) FROM (year >= 2013) ORDER BY currency(units(position)) DESC, number(units(position)) DESC LIMIT 3",
+    ],
+    [
+      "SELECT units(position) FROM ((year >= 2013)) ORDER BY 1 DESC LIMIT 3",
+      "SELECT units(position) FROM ((year >= 2013)) ORDER BY currency(units(position)) DESC, number(units(position)) DESC LIMIT 3",
+    ],
+    [
+      "SELECT units(position) FROM (payee >= 'A' AND payee <= 'Z') ORDER BY 1 DESC LIMIT 3",
+      "SELECT units(position) FROM (payee >= 'A' AND payee <= 'Z') ORDER BY currency(units(position)) DESC, number(units(position)) DESC LIMIT 3",
+    ],
+    [
+      "SELECT units(position) FROM NOT flag = '!' ORDER BY 1 DESC LIMIT 3",
+      "SELECT units(position) FROM NOT flag = '!' ORDER BY currency(units(position)) DESC, number(units(position)) DESC LIMIT 3",
+    ],
+    [
+      "SELECT units(position) FROM NOT (payee >= 'A' AND payee <= 'Z') ORDER BY 1 DESC LIMIT 3",
+      "SELECT units(position) FROM NOT (payee >= 'A' AND payee <= 'Z') ORDER BY currency(units(position)) DESC, number(units(position)) DESC LIMIT 3",
+    ],
+    [
+      "SELECT units(position) FROM 'Assets:Cash' IN accounts ORDER BY 1 DESC LIMIT 3",
+      "SELECT units(position) FROM 'Assets:Cash' IN accounts ORDER BY currency(units(position)) DESC, number(units(position)) DESC LIMIT 3",
+    ],
+    [
+      "SELECT units(position) FROM 2026 = year ORDER BY 1 DESC LIMIT 3",
+      "SELECT units(position) FROM 2026 = year ORDER BY currency(units(position)) DESC, number(units(position)) DESC LIMIT 3",
+    ],
     // DISTINCT the GROUP BY rewrite leaves alone orders as stock.
     [
       "SELECT DISTINCT payee, weight ORDER BY units(position)",
@@ -320,6 +404,8 @@ describe("withStockOrderKeys", () => {
     // Another table, a subquery, or more than one SELECT.
     "SELECT date, amount FROM #prices ORDER BY amount",
     "SELECT * FROM (SELECT weight AS w FROM postings) ORDER BY w",
+    "SELECT * FROM ((SELECT weight AS w FROM postings)) ORDER BY w",
+    "SELECT date, weight FROM () ORDER BY weight",
     "SELECT date, weight WHERE account IN (SELECT account FROM accounts) ORDER BY weight",
     // No ORDER BY, a literal that narrates one, or an unterminated literal.
     "SELECT date, weight",

@@ -56,6 +56,39 @@ describe("withStockPostingAccounts", () => {
       "SELECT count(*) FROM year = 2026 WHERE LENGTH( accounts ) > 2",
       `SELECT count(*) FROM year = 2026 WHERE ${LENGTH} > 2`,
     ],
+    // Parenthesized, negated, and literal-first postings FROM filters (w31-routine/513).
+    [
+      "SELECT date, length(accounts) FROM (year = 2026) WHERE account = 'Assets:Broker'",
+      `SELECT date, ${LENGTH} FROM (year = 2026) WHERE account = 'Assets:Broker'`,
+    ],
+    [
+      "SELECT date, length(accounts) FROM ((year = 2026)) WHERE account = 'Assets:Broker'",
+      `SELECT date, ${LENGTH} FROM ((year = 2026)) WHERE account = 'Assets:Broker'`,
+    ],
+    [
+      "SELECT date, length(accounts) FROM (payee >= 'A' AND payee <= 'Z')",
+      `SELECT date, ${LENGTH} FROM (payee >= 'A' AND payee <= 'Z')`,
+    ],
+    [
+      "SELECT date, length(accounts) FROM NOT flag = '!'",
+      `SELECT date, ${LENGTH} FROM NOT flag = '!'`,
+    ],
+    [
+      "SELECT date, length(accounts) FROM NOT (payee >= 'A' AND payee <= 'Z')",
+      `SELECT date, ${LENGTH} FROM NOT (payee >= 'A' AND payee <= 'Z')`,
+    ],
+    [
+      "SELECT date, length(accounts) FROM 'Assets:Cash' IN accounts",
+      `SELECT date, ${LENGTH} FROM 'Assets:Cash' IN accounts`,
+    ],
+    [
+      "SELECT date, length(accounts) FROM 2026 = year",
+      `SELECT date, ${LENGTH} FROM 2026 = year`,
+    ],
+    [
+      "SELECT date, length(accounts) FROM TRUE AND year = 2026",
+      `SELECT date, ${LENGTH} FROM TRUE AND year = 2026`,
+    ],
     [
       "SELECT count(*) FROM (SELECT length(accounts) AS n) WHERE n = 2",
       `SELECT count(*) FROM (SELECT ${LENGTH} AS n) WHERE n = 2`,
@@ -172,6 +205,30 @@ describe("withStockPostingAccounts", () => {
     ).toEqual([[["Assets:Cash", "Expenses:Food"]], [["Assets:Broker"]]]);
   });
 
+  it("deduplicates plain accounts under parenthesized, negated, and literal-first FROM filters", () => {
+    for (const from of [
+      "(year = 2026)",
+      "((year = 2026))",
+      "(payee >= 'A' AND payee <= 'Z')",
+      "NOT flag = '!'",
+      "'Assets:Cash' IN accounts",
+      "2026 = year",
+    ]) {
+      const { finish } = withStockPostingAccounts(
+        `SELECT date, accounts FROM ${from}`,
+        () => REPEATS,
+      );
+      expect(
+        finish(
+          answer(
+            ["date", "accounts"],
+            [["2026-01-02", ["Assets:Broker", "Assets:Broker", "Assets:Cash"]]],
+          ),
+        ).rows,
+      ).toEqual([["2026-01-02", ["Assets:Broker", "Assets:Cash"]]]);
+    }
+  });
+
   it("keeps the rows of a query without DISTINCT that read alike", () => {
     const { finish } = withStockPostingAccounts(
       "SELECT accounts",
@@ -200,10 +257,14 @@ describe("postingAccountsError", () => {
     "SELECT date, Accounts, count(*) GROUP BY date",
     "SELECT *, accounts",
     "SELECT accounts FROM (SELECT accounts WHERE year = 2026)",
+    "SELECT accounts FROM ((SELECT accounts WHERE year = 2026))",
     "SELECT length(accounts) FROM (SELECT accounts)",
     "SELECT a FROM (SELECT accounts AS a)",
     "SELECT * FROM (SELECT date, accounts)",
     "SELECT count(*) FROM (SELECT DISTINCT accounts)",
+    "SELECT joinstr(accounts) FROM (year = 2026)",
+    "SELECT joinstr(accounts) FROM NOT flag = '!'",
+    "SELECT joinstr(accounts) FROM 2026 = year",
     "SELECT payee AS id, length(accounts)",
   ])("refuses %s", (query) => {
     const error = postingAccountsError(query, () => REPEATS);
@@ -215,6 +276,12 @@ describe("postingAccountsError", () => {
 
   it.each([
     "SELECT date, account, accounts",
+    "SELECT date, account, accounts FROM (year = 2026)",
+    "SELECT date, account, accounts FROM ((year = 2026))",
+    "SELECT date, account, accounts FROM (payee >= 'A' AND payee <= 'Z')",
+    "SELECT date, account, accounts FROM NOT flag = '!'",
+    "SELECT date, account, accounts FROM 'Assets:Cash' IN accounts",
+    "SELECT date, account, accounts FROM 2026 = year",
     "SELECT date, accounts AS a WHERE year = 2026 ORDER BY date DESC LIMIT 2",
     "SELECT DISTINCT date, accounts ORDER BY date LIMIT 3",
     "SELECT date WHERE 'Assets:Cash' IN accounts",

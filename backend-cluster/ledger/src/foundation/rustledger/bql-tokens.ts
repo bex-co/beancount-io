@@ -16,6 +16,32 @@ export type Token = {
 const FROM_KEYWORDS: ReadonlySet<string> = new Set(["open", "close", "clear"]);
 
 /**
+ * Filter-opening words that never name a table: `FROM NOT flag = '!'`,
+ * `FROM TRUE AND …`, `FROM FALSE OR …`, `FROM NULL IS NULL`.
+ */
+const FROM_FILTER_WORDS: ReadonlySet<string> = new Set([
+  "not",
+  "true",
+  "false",
+  "null",
+]);
+
+/**
+ * Whether `tokens[at]` opens a parenthesized subquery: `(` followed, after any
+ * nested `(`, by the word `SELECT` (case-insensitive).
+ */
+export function isParenthesizedSelect(
+  tokens: readonly Token[],
+  at: number,
+): boolean {
+  if (tokens[at]?.text !== "(") return false;
+  let i = at + 1;
+  while (tokens[i]?.text === "(") i += 1;
+  const next = tokens[i];
+  return next?.kind === "word" && next.text.toLowerCase() === "select";
+}
+
+/**
  * Whether the FROM whose target starts at `significant[at]` keeps postings
  * as the rows. A subquery, another table, or a shape this cannot place reads
  * `other`, so the SELECT is left as written.
@@ -32,9 +58,30 @@ export function rowsAfterFrom(
       ? "postings"
       : "other";
   }
+  if (first.text === "(") {
+    if (isParenthesizedSelect(significant, at)) return "other";
+    let i = at + 1;
+    while (significant[i]?.text === "(") i += 1;
+    const next = significant[i];
+    return next === undefined || next.text === ")" ? "other" : "postings";
+  }
+  if (first.kind === "string" || /^[0-9]/.test(first.text)) return "postings";
+  if (first.text === "-") {
+    const next = significant[at + 1];
+    return next !== undefined &&
+      (/^[0-9]/.test(next.text) || next.kind === "word" || next.text === "(")
+      ? "postings"
+      : "other";
+  }
   if (first.kind !== "word") return "other";
   const name = first.text.toLowerCase();
-  if (name === "postings" || FROM_KEYWORDS.has(name)) return "postings";
+  if (
+    name === "postings" ||
+    FROM_KEYWORDS.has(name) ||
+    FROM_FILTER_WORDS.has(name)
+  ) {
+    return "postings";
+  }
   if (TABLE_COLUMNS.has(name)) return "other";
   if (significant[at + 1]?.text === "(") return "postings";
   return TABLE_COLUMNS.get("postings")?.has(name) === true

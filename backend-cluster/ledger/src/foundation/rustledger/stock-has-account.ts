@@ -53,7 +53,7 @@ export function withStockHasAccount(
   const ids = new Map<string, readonly number[] | undefined>();
   const edits: Edit[] = [];
   for (const { own } of selectScopes(significant)) {
-    if (rowsOf(own) !== "entries") continue;
+    if (rowsOf(own, significant) !== "entries") continue;
     const agrees = keepsAgreeingKinds(own);
     own.forEach(({ token }, at) => {
       const [open, pattern, close] = [1, 2, 3].map((n) => own[at + n]?.token);
