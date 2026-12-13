@@ -10390,6 +10390,89 @@ async function main(): Promise<void> {
       `id-free BALANCES/JOURNAL query answers with ${expectedRows} rows: ${query}`,
     );
   }
+  // w31-routine/539: parenthesized `id` in GROUP BY, count(), and subquery
+  // passthrough matches unparenthesized forms on both raw engine and shell,
+  // while value-reading parenthesized uses stay refused.
+  const rawParenIdGroup = await withLedger(FILES, "main.beancount", (ledger) =>
+    ledger.query("SELECT count(*) AS n FROM postings GROUP BY (id)"),
+  );
+  const rawParenIdCount = await withLedger(FILES, "main.beancount", (ledger) =>
+    ledger.query("SELECT count((id)) AS n FROM postings"),
+  );
+  const rawPlainIdCount = await withLedger(FILES, "main.beancount", (ledger) =>
+    ledger.query("SELECT count(id) AS n FROM postings"),
+  );
+  assert(
+    JSON.stringify(rawParenIdGroup.rows) === JSON.stringify(rawIdGroups.rows) &&
+      !rawParenIdGroup.errors.some((e) => e.severity === "error") &&
+      JSON.stringify(rawParenIdCount.rows) ===
+        JSON.stringify(rawPlainIdCount.rows) &&
+      JSON.stringify(rawParenIdCount.rows) === "[[4]]" &&
+      !rawParenIdCount.errors.some((e) => e.severity === "error"),
+    "raw engine answers GROUP BY (id) and count((id)) identically to GROUP BY id and count(id)",
+  );
+  const shellGroupPlain = await idShell.queryShell({
+    ledgerId: "synthetic/id-parens",
+    userId: undefined,
+    query: "SELECT count(*) AS n FROM postings GROUP BY id",
+  });
+  const shellCountPlain = await idShell.queryShell({
+    ledgerId: "synthetic/id-parens",
+    userId: undefined,
+    query: "SELECT count(id) AS n FROM postings",
+  });
+  for (const [query, expected] of [
+    [
+      "SELECT count(*) AS n FROM postings GROUP BY (id)",
+      shellGroupPlain.table?.rows,
+    ],
+    [
+      "SELECT count(*) AS n FROM postings GROUP BY ((id))",
+      shellGroupPlain.table?.rows,
+    ],
+    [
+      "SELECT payee, count((id)) AS n FROM postings GROUP BY payee, (id) ORDER BY payee",
+      [
+        ["Employer", 2],
+        ["Store", 2],
+      ],
+    ],
+    ["SELECT count((id)) AS n FROM postings", shellCountPlain.table?.rows],
+    ["SELECT count(((id))) AS n FROM postings", shellCountPlain.table?.rows],
+    [
+      "SELECT count(id) AS n FROM (SELECT (id) FROM postings)",
+      shellCountPlain.table?.rows,
+    ],
+  ] as const) {
+    const res = await idShell.queryShell({
+      ledgerId: "synthetic/id-parens",
+      userId: undefined,
+      query,
+    });
+    deepStrictEqual(res.table?.rows, expected, query);
+    console.log(`✓ shell answers parenthesized id query identically: ${query}`);
+  }
+  for (const query of [
+    "SELECT (id) FROM postings",
+    "SELECT (id) FROM postings GROUP BY (id)",
+    "SELECT count((id + 0)) FROM postings",
+    "SELECT count(*) FROM postings GROUP BY (id + 0)",
+    "SELECT count(*) FROM postings GROUP BY (id) ORDER BY (id)",
+    "SELECT * FROM (SELECT (id) FROM postings)",
+  ]) {
+    await rejects(
+      () =>
+        idShell.queryShell({
+          ledgerId: "synthetic/id-parens",
+          userId: undefined,
+          query,
+        }),
+      (err: unknown) =>
+        err instanceof BadUserInputError &&
+        err.message.includes("positional ordinals"),
+    );
+    console.log(`✓ shell still refuses parenthesized value-reading id: ${query}`);
+  }
 
   // String concatenation (w23-routine/154, w31-routine/520, w31-routine/538):
   // stock concatenates str + str while the raw engine refuses with a generic

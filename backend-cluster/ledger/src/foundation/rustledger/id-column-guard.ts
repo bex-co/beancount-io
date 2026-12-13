@@ -17,17 +17,18 @@ import { type Token, tokenize } from "./bql-tokens";
  * query runs.
  *
  * Grouping and counting read no value, only which rows share one, and
- * there the two schemes agree (w31-routine/283): stock hashes the entry with its
- * filename and line, so each entry has its own `id`, as each directive
- * has its own ordinal. `GROUP BY id` is stock's way to get one row per
- * transaction, and the oracle (`source: w31-routine/283`) pins its rows. So an
- * `id` mention passes when it is
+ * there the two schemes agree (w31-routine/283, w31-routine/539): stock hashes
+ * the entry with its filename and line, so each entry has its own `id`, as each
+ * directive has its own ordinal. `GROUP BY id` is stock's way to get one row
+ * per transaction, and the oracle (`source: w31-routine/283`) pins its rows. So
+ * an `id` mention (bare or wrapped in balanced grouping parentheses) passes
+ * when it is
  *
- * - a whole `GROUP BY` item (`GROUP BY id`, `GROUP BY date, id`),
- * - the whole argument of `count(…)`, anywhere, or
- * - a whole select item of a `FROM (SELECT …)` subquery whose enclosing
- *   query selects no `*` and passes the same way (it may group by or
- *   count the column, or leave it alone).
+ * - a whole `GROUP BY` item (`GROUP BY id`, `GROUP BY (id)`, `GROUP BY date, (id)`),
+ * - the whole argument of `count(…)`, anywhere (`count(id)`, `count((id))`), or
+ * - a whole select item of a `FROM (SELECT …)` subquery (`SELECT id`,
+ *   `SELECT (id)`) whose enclosing query selects no `*` and passes the same way
+ *   (it may group by or count the column, or leave it alone).
  *
  * Every other mention fires — projection, comparison, `IN`, `ORDER BY`,
  * `PIVOT BY`, `HAVING`, any other function argument, an expression
@@ -78,6 +79,23 @@ const CLAUSES: ReadonlySet<string> = new Set([
   "limit",
 ]);
 
+/** Words that precede a grouping or subquery `(`, never a function call. */
+const NON_CALL_WORDS: ReadonlySet<string> = new Set([
+  ...CLAUSES,
+  "distinct",
+  "all",
+  "by",
+  "and",
+  "or",
+  "not",
+  "in",
+  "is",
+  "as",
+  "on",
+  "between",
+  "over",
+]);
+
 /** One SELECT: the top-level statement or a parenthesized subquery. */
 type Scope = {
   parent: Scope | undefined;
@@ -96,6 +114,15 @@ type Scope = {
 const word = (token: Token | undefined): string | undefined =>
   token?.kind === "word" ? token.text.toLowerCase() : undefined;
 
+/** Whether `significant[openIndex]` opens a function call rather than grouping parens. */
+function isCallParen(
+  significant: readonly Token[],
+  openIndex: number,
+): boolean {
+  const before = word(significant[openIndex - 1]);
+  return before !== undefined && !NON_CALL_WORDS.has(before);
+}
+
 /** Whether `token` ends a GROUP BY or select item (or the query). */
 function endsItem(token: Token | undefined): boolean {
   if (token === undefined) return true;
@@ -107,8 +134,9 @@ function endsItem(token: Token | undefined): boolean {
 /**
  * Whether no `id` value can reach the result: every mention is a whole
  * GROUP BY item, the whole argument of `count()`, or a whole select item of
- * a subquery whose parent passes too. A shape this cannot place reads as a
- * value, so the query is refused as before.
+ * a subquery whose parent passes too (each bare or wrapped in balanced
+ * grouping parentheses). A shape this cannot place reads as a value, so the
+ * query is refused as before.
  */
 function onlyGroupsOrCounts(query: string): boolean {
   const tokens = tokenize(query);
@@ -118,6 +146,8 @@ function onlyGroupsOrCounts(query: string): boolean {
   // The open parentheses, innermost last; `undefined` for one that is not a
   // subquery (a call, a list, a grouping).
   const frames: Array<Scope | undefined> = [];
+  // Subquery scopes currently open on `frames`, so `innermost()` is O(1).
+  const openScopes: Scope[] = [];
   const openScope = (parent: Scope | undefined, feedsParent: boolean) => {
     const scope: Scope = {
       parent,
@@ -131,12 +161,8 @@ function onlyGroupsOrCounts(query: string): boolean {
     return scope;
   };
   let root: Scope | undefined;
-  const innermost = (): Scope | undefined => {
-    for (let i = frames.length - 1; i >= 0; i -= 1) {
-      if (frames[i] !== undefined) return frames[i];
-    }
-    return root;
-  };
+  const innermost = (): Scope | undefined =>
+    openScopes[openScopes.length - 1] ?? root;
   for (let i = 0; i < significant.length; i += 1) {
     const token = significant[i] as Token;
     const prev = significant[i - 1];
@@ -145,16 +171,18 @@ function onlyGroupsOrCounts(query: string): boolean {
     // The SELECT whose own level this token is on, if it is on one.
     const own = frames.length === 0 ? root : frames[frames.length - 1];
     if (token.text === "(") {
-      frames.push(
+      const pushed =
         word(next) === "select"
           ? openScope(innermost(), word(prev) === "from")
-          : undefined,
-      );
+          : undefined;
+      frames.push(pushed);
+      if (pushed !== undefined) openScopes.push(pushed);
       continue;
     }
     if (token.text === ")") {
       if (frames.length === 0) return false;
-      frames.pop();
+      const popped = frames.pop();
+      if (popped !== undefined) openScopes.pop();
       continue;
     }
     if (name === "select" && own === undefined && frames.length === 0) {
@@ -174,36 +202,58 @@ function onlyGroupsOrCounts(query: string): boolean {
     if (name !== "id" || next?.text === "(" || next?.text === ".") continue;
     const scope = innermost();
     if (scope === undefined) return false;
+    // Unwrap balanced enclosing grouping parentheses around `id`, stopping
+    // before any function-call `(` (such as `count(` or `str(`).
+    let lo = i;
+    let hi = i;
+    while (
+      significant[lo - 1]?.text === "(" &&
+      significant[hi + 1]?.text === ")" &&
+      !isCallParen(significant, lo - 1)
+    ) {
+      lo -= 1;
+      hi += 1;
+    }
+    const outerPrev = significant[lo - 1];
+    const outerNext = significant[hi + 1];
+    const outerDepth = frames.length - (i - lo);
+    const outerOwn = outerDepth === 0 ? root : frames[outerDepth - 1];
     const counted =
-      prev?.text === "(" &&
-      word(significant[i - 2]) === "count" &&
-      next?.text === ")";
+      outerPrev?.text === "(" &&
+      word(significant[lo - 2]) === "count" &&
+      significant[lo - 3]?.text !== "." &&
+      outerNext?.text === ")";
     if (counted) continue;
     const grouped =
-      own?.clause === "group" &&
-      (word(prev) === "by" || prev?.text === ",") &&
-      endsItem(next);
+      outerOwn?.clause === "group" &&
+      ((word(outerPrev) === "by" && word(significant[lo - 2]) === "group") ||
+        outerPrev?.text === ",") &&
+      endsItem(outerNext);
     if (grouped) continue;
+    const outerItemStart =
+      outerPrev?.text === "," ||
+      ["select", "distinct"].includes(word(outerPrev) ?? "");
     if (
-      own?.clause === "select" &&
-      own.feedsParent &&
-      itemStart &&
-      endsItem(next)
+      outerOwn?.clause === "select" &&
+      outerOwn.feedsParent &&
+      outerItemStart &&
+      endsItem(outerNext)
     ) {
-      own.selectsId = true;
+      outerOwn.selectsId = true;
       continue;
     }
     // A qualified `p.id`, an expression, a comparison, an ordering key, …
     scope.readsValue = true;
   }
   if (frames.length > 0) return false;
-  const passes = (scope: Scope): boolean => {
+  // `scopes` is in parent-before-child order, so every earlier scope passed.
+  for (const scope of scopes) {
     if (scope.readsValue) return false;
-    if (!scope.selectsId) return true;
-    const parent = scope.parent;
-    return parent !== undefined && !parent.star && passes(parent);
-  };
-  return scopes.every(passes);
+    if (scope.selectsId && (scope.parent === undefined || scope.parent.star)) {
+      return false;
+    }
+  }
+  return true;
 }
 
 /** The query error for an `id` column mention, or `undefined`. */

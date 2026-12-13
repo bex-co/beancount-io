@@ -63,6 +63,7 @@ import { dateArithmeticError } from "../date-arithmetic-guard";
 import { dateLiteralError } from "../date-literal-guard";
 import { entryAccountsError } from "../entry-accounts";
 import { groupByCoverageError } from "../group-by-coverage-guard";
+import { idColumnError } from "../id-column-guard";
 import { integerOverflowError } from "../integer-overflow-guard";
 import { inventoryGroupByError } from "../inventory-group-by-guard";
 import { joinstrArityError } from "../joinstr-arity-guard";
@@ -761,6 +762,31 @@ describe("each query guard at the size cap", () => {
       "many AS from aliases in windowFromError",
       windowFromError,
       filled("SELECT ", "date AS from, ", "row_number() OVER () FROM entries"),
+    ],
+    [
+      "deep parentheses around id in GROUP BY (idColumnError)",
+      idColumnError,
+      nested("SELECT count(*) FROM postings GROUP BY ", "(", "id", ")"),
+    ],
+    [
+      "deep parentheses around id inside count() (idColumnError)",
+      idColumnError,
+      (size) => `${nested("SELECT count(", "(", "id", ")")(size - 1)})`,
+    ],
+    [
+      "deep open parens with many count((id)) calls (idColumnError)",
+      idColumnError,
+      (size) => {
+        const opens = Math.floor(size / 4);
+        const unit = "count((id)) + ";
+        const reps = Math.floor((size - 2 * opens - 32) / unit.length);
+        return `SELECT ${"(".repeat(opens)}${unit.repeat(reps)}count((id))${")".repeat(opens)}`;
+      },
+    ],
+    [
+      "deeply nested FROM (SELECT (id)) subqueries (idColumnError)",
+      idColumnError,
+      nested("SELECT count(id) ", "FROM (SELECT (id) ", "", ")"),
     ],
   ])("%s reads in linear time (%#)", async (_, guard, sized) => {
     const { query, ms, limit } = await atTheCap(sized, guard);
