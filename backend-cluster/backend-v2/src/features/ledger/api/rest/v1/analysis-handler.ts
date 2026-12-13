@@ -16,6 +16,7 @@ import {
 import { v1Route } from "@/server/rest/v1-route";
 import type { ServiceLayer } from "@/foundation/composition";
 import type { Identity } from "@/server/api/identity";
+import type { LedgerSizePublic } from "@/features/ledger/service/ledger-data-service";
 import {
   BALANCE_CONVERSION_DESCRIPTION,
   REPORT_INTERVAL_DESCRIPTION,
@@ -104,6 +105,12 @@ export interface AnalysisRead {
    * must not be advertised or accepted as MCP query parameters.
    */
   readonly mcpOmitQueryNames?: readonly string[];
+  /** MCP-only title override when MCP shapes the resource differently from REST. */
+  readonly mcpSummary?: string;
+  /** MCP-only description override (e.g., ADR 019 directory wording or field policy). */
+  readonly mcpDescription?: string;
+  /** MCP-only response projection when directory policy withholds fields from MCP. */
+  readonly mcpProject?: (result: unknown) => unknown;
   readonly fetch: (
     services: AnalysisServices,
     params: ReadParams,
@@ -331,6 +338,10 @@ export const ANALYSIS_READS: readonly AnalysisRead[] = [
     summary: "Count entries per directive type",
     description:
       "How many transactions, opens, balances, and so on the ledger holds. Managed price feed directives (a `price` include such as https://beancount.io/prices/BTCUSD) are not counted, because the plan limit reads this count; listLedgerEntries and BQL do include them, so Price here can be lower than their count.",
+    // ADR 019 (2026-10-09) forbids plan wording on MCP while REST keeps its
+    // published OpenAPI wording (w31-routine/512).
+    mcpDescription:
+      "How many transactions, opens, balances, and so on the ledger holds. Managed price feed directives (a `price` include such as https://beancount.io/prices/BTCUSD) are not counted, because ledger directive limits read this count; listLedgerEntries and BQL do include them, so Price here can be lower than their count.",
     query: filterQuery,
     uriPath: "",
     fetch: (s, { ledgerId, identity, query }) =>
@@ -345,6 +356,17 @@ export const ANALYSIS_READS: readonly AnalysisRead[] = [
     summary: "Read the ledger's size against its owner's size limit",
     description:
       "`bytes`: the uncompressed bytes of every file in the ledger's main tree, ledger files and attached documents alike, which is what the size limit measures; `sha`: the commit measured; `maxRepoSizeKb`: the ledger owner's limit in KB (1 MB = 1024 KB), -1 for unlimited, and null to a caller who cannot write to the ledger, since the limit names the owner's plan. A write that would leave the ledger above the limit and larger than before is refused with RESOURCE_LIMIT_REACHED; deleting files or entries always works. Each field is null when it cannot be known right now.",
+    // Plan tiers and usage against a plan limit stay off MCP by directory
+    // policy (ADR 019, 2026-10-09 amendment; w31-routine/512). REST and
+    // GraphQL keep `maxRepoSizeKb` for the dashboard.
+    mcpSummary: "Read the ledger's size",
+    mcpDescription:
+      "`bytes`: the uncompressed bytes of every file in the ledger's main tree, ledger files and attached documents alike; `sha`: the commit measured. A write that would leave the ledger above its size limit and larger than before is refused with RESOURCE_LIMIT_REACHED; deleting files or entries is not blocked by the size limit. Each field is null when it cannot be known right now.",
+    mcpProject: (result) => {
+      const { maxRepoSizeKb: _maxRepoSizeKb, ...size } =
+        result as LedgerSizePublic;
+      return size;
+    },
     query: z.object({}).strict(),
     uriPath: "",
     fetch: (s, { ledgerId, identity }) =>

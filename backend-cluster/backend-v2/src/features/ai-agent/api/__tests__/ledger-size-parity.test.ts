@@ -33,6 +33,11 @@ import type { McpRequestContext } from "../mcp-context";
  * w3-routine/701 — each limit value is one plan, so only a caller who can
  * write to the ledger is told it. Everyone else who can read the ledger
  * still gets its size.
+ *
+ * w31-routine/512 — directory policy (ADR 019, 2026-10-09 amendment) keeps
+ * plan limits off MCP, so `beancount://{owner}/{name}/size` returns
+ * `{ bytes, sha }` without `maxRepoSizeKb` for every caller, while REST and
+ * GraphQL keep `maxRepoSizeKb` for writers and `null` for non-writers.
  */
 const config = { api: { scopeEnforcement: "enforce" } } as AppConfig;
 
@@ -153,12 +158,12 @@ async function fixture(
   };
 }
 
-describe("a ledger's size reads alike on every surface", () => {
+describe("a ledger's size reads alike on REST and GraphQL, and without maxRepoSizeKb on MCP", () => {
   it.each([
     ["a writer's ledger-pinned write token", pinnedWriteToken],
     ["a writer's dashboard session", sessionIdentity],
   ])(
-    "returns the size and the ledger owner's limit to %s on REST, MCP and GraphQL",
+    "returns the size and the ledger owner's limit to %s on REST and GraphQL, and omits maxRepoSizeKb on MCP",
     async (_caller, identity) => {
       const f = await fixture({ identity });
       try {
@@ -168,8 +173,10 @@ describe("a ledger's size reads alike on every surface", () => {
           maxRepoSizeKb: 102400,
         };
         expect(await f.rest()).toEqual(expected);
-        expect(await f.mcp()).toEqual(expected);
         expect(await f.gql()).toEqual(expected);
+        const mcpSize = await f.mcp();
+        expect(mcpSize).toEqual({ bytes: 5_000_000, sha: "abc123" });
+        expect(mcpSize).not.toHaveProperty("maxRepoSizeKb");
         expect(f.request).toHaveBeenCalledTimes(3);
         expect(f.request).toHaveBeenCalledWith(
           expect.objectContaining({
@@ -197,7 +204,7 @@ describe("a ledger's size reads alike on every surface", () => {
     // A writer's read-only credential cannot write either.
     ["a read-only token", { identity: pinnedReadToken }],
   ])(
-    "gives %s the size but not the owner's limit on REST, MCP and GraphQL",
+    "gives %s the size without the owner's limit on REST and GraphQL, and omits maxRepoSizeKb on MCP",
     async (_caller, options) => {
       const f = await fixture(options);
       try {
@@ -207,8 +214,10 @@ describe("a ledger's size reads alike on every surface", () => {
           maxRepoSizeKb: null,
         };
         expect(await f.rest()).toEqual(expected);
-        expect(await f.mcp()).toEqual(expected);
         expect(await f.gql()).toEqual(expected);
+        const mcpSize = await f.mcp();
+        expect(mcpSize).toEqual({ bytes: 5_000_000, sha: "abc123" });
+        expect(mcpSize).not.toHaveProperty("maxRepoSizeKb");
         // Nor does its read cost the owner a tier lookup.
         expect(f.ownerLimits).not.toHaveBeenCalled();
       } finally {
@@ -245,8 +254,10 @@ describe("a ledger's size reads alike on every surface", () => {
     try {
       const expected = { bytes: 5_000_000, sha: "abc123", maxRepoSizeKb: null };
       expect(await f.rest()).toEqual(expected);
-      expect(await f.mcp()).toEqual(expected);
       expect(await f.gql()).toEqual(expected);
+      const mcpSize = await f.mcp();
+      expect(mcpSize).toEqual({ bytes: 5_000_000, sha: "abc123" });
+      expect(mcpSize).not.toHaveProperty("maxRepoSizeKb");
       expect(f.ownerLimits).not.toHaveBeenCalled();
     } finally {
       await f.close();
@@ -262,8 +273,10 @@ describe("a ledger's size reads alike on every surface", () => {
     try {
       const expected = { bytes: null, sha: null, maxRepoSizeKb: 102400 };
       expect(await f.rest()).toEqual(expected);
-      expect(await f.mcp()).toEqual(expected);
       expect(await f.gql()).toEqual(expected);
+      const mcpSize = await f.mcp();
+      expect(mcpSize).toEqual({ bytes: null, sha: null });
+      expect(mcpSize).not.toHaveProperty("maxRepoSizeKb");
     } finally {
       await f.close();
     }
@@ -275,8 +288,10 @@ describe("a ledger's size reads alike on every surface", () => {
     try {
       const expected = { bytes: 5_000_000, sha: "abc123", maxRepoSizeKb: null };
       expect(await f.rest()).toEqual(expected);
-      expect(await f.mcp()).toEqual(expected);
       expect(await f.gql()).toEqual(expected);
+      const mcpSize = await f.mcp();
+      expect(mcpSize).toEqual({ bytes: 5_000_000, sha: "abc123" });
+      expect(mcpSize).not.toHaveProperty("maxRepoSizeKb");
     } finally {
       await f.close();
     }

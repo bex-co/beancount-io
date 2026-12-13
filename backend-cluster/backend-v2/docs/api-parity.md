@@ -133,11 +133,14 @@ none can dissolve into stale exemption prose:
    account deletion (`Mutation.deleteAccount`), and plan tiers and usage
    (`Query.allTierQuotas`, `Query.aiCfoUsage`). `parity-baseline.test.ts` names
    the same ten verbs as the only rows whose frozen MCP eligibility may narrow.
-   One verb stays on MCP without some of its fields: the `userProfile` resource
-   (`Query.userProfile`) leaves out the plan fields `tier`, `limits`, and
-   `hasEverSubscribed` under the same plan rule (w31-routine/388). Its `mcpExempt`
-   says so, and `profile-parity.test.ts` compares the MCP read with the REST
-   profile minus those three fields.
+   Two verbs stay on MCP without their plan fields under the same plan rule:
+   the `userProfile` resource (`Query.userProfile`) leaves out `tier`, `limits`,
+   and `hasEverSubscribed` (w31-routine/388; `profile-parity.test.ts` compares
+   the MCP read with the REST profile minus those three fields), and the
+   `ledgerSize` resource (`Query.getLedgerSize`) leaves out `maxRepoSizeKb`
+   (w31-routine/512; `ledger-size-parity.test.ts` compares the MCP read with
+   `{ bytes, sha }` while REST and GraphQL keep `maxRepoSizeKb`). Both rows'
+   `mcpExempt` entries record the field-level exception.
 
 ## Target selection
 

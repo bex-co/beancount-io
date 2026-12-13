@@ -84,8 +84,17 @@ it("says entries-count leaves out managed price feeds", () => {
   )!;
   expect(template).toContain("Managed price feed directives");
   expect(template).toContain("are not counted");
-  expect(template).toContain("the plan limit reads this count");
+  expect(template).toContain("ledger directive limits read this count");
   expect(template).toContain("listLedgerEntries and BQL do include them");
+});
+
+// w31-routine/512. MCP omits `maxRepoSizeKb` from `ledgerSize` under ADR 019's
+// directory policy, so the served template describes `{ bytes, sha }` only.
+it("describes ledgerSize without promising maxRepoSizeKb", () => {
+  const template = served.templates.get("ledgerSize")!;
+  expect(template).toContain("`bytes`");
+  expect(template).toContain("`sha`");
+  expect(template).not.toContain("maxRepoSizeKb");
 });
 
 // w23-routine/239. The plaintext journal holds transactions, balance assertions and

@@ -49,7 +49,17 @@ const identity: Identity = {
  * so byte budgets and wire checks read the raw response.
  */
 async function withClient<T>(use: (client: Client) => Promise<T>): Promise<T> {
-  const ctx = { identity } as unknown as McpRequestContext;
+  const ctx = {
+    identity,
+    ledgerWorkflow: {
+      listLedgers: async () => [{ fullName: "alice/books" }],
+    },
+    services: {
+      ledgerData: {
+        getSourceFiles: async () => ["main.beancount"],
+      },
+    },
+  } as unknown as McpRequestContext;
   const [clientTransport, serverTransport] =
     InMemoryTransport.createLinkedPair();
   const server = assembleMcpRegistry(ctx, config);
@@ -95,27 +105,45 @@ function selectorPaths(schema: unknown, at = "$"): string[] {
 }
 
 describe("MCP tool list", () => {
-  it("describes every tool and prompt without steering the model or naming a plan", async () => {
+  it("describes every tool, prompt, resource template, and resource without steering the model or naming a plan", async () => {
     // Both connector directories review this text (ADR 019, 2026-10-09
-    // amendment): it says what a tool does, never how the model should
+    // amendment): it says what an entry does, never how the model should
     // behave, and never promotes a plan.
-    const [{ tools }, { prompts }] = await withClient((client) =>
-      Promise.all([client.listTools(), client.listPrompts()]),
-    );
-    const texts = [
-      ...tools.map((t) => [t.name, `${t.title ?? ""} ${t.description ?? ""}`]),
-      ...prompts.map((p) => [p.name, p.description ?? ""]),
+    const [{ tools }, { prompts }, { resourceTemplates }, { resources }] =
+      await withClient((client) =>
+        Promise.all([
+          client.listTools(),
+          client.listPrompts(),
+          client.listResourceTemplates(),
+          client.listResources(),
+        ]),
+      );
+    expect(resourceTemplates.length).toBeGreaterThan(0);
+    expect(resources.length).toBeGreaterThan(0);
+    const texts: [string, string][] = [
+      ...tools.map((t): [string, string] => [
+        `tool:${t.name}`,
+        `${t.title ?? ""} ${t.description ?? ""}`,
+      ]),
+      ...prompts.map((p): [string, string] => [
+        `prompt:${p.name}`,
+        `${p.title ?? ""} ${p.description ?? ""}`,
+      ]),
+      ...resourceTemplates.map((t): [string, string] => [
+        `template:${t.name}`,
+        `${t.title ?? ""} ${t.description ?? ""}`,
+      ]),
+      ...resources.map((r): [string, string] => [
+        `resource:${r.uri}`,
+        `${r.title ?? ""} ${r.description ?? ""}`,
+      ]),
     ];
-    for (const [name, text] of texts) {
-      expect({ name, steering: STEERING_WORDING.test(text) }).toEqual({
-        name,
-        steering: false,
-      });
-      expect({ name, plan: PLAN_WORDING.test(text) }).toEqual({
-        name,
-        plan: false,
-      });
-    }
+    const violations = texts.flatMap(([name, text]) => {
+      const steering = STEERING_WORDING.test(text);
+      const plan = PLAN_WORDING.test(text);
+      return steering || plan ? [{ name, steering, plan }] : [];
+    });
+    expect(violations).toEqual([]);
   });
 
   it("carries every tool's title in its annotations, where the directory reads it", async () => {

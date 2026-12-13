@@ -269,52 +269,58 @@ const INTERVAL_HINT = `\`interval\`: ${REPORT_INTERVAL_DESCRIPTION}`;
  * The same Zod query schema validates REST and MCP inputs before domain work.
  */
 const analysisResources: readonly McpResourceDescriptor[] = ANALYSIS_READS.map(
-  (read) => ({
-    name: ledgerResourceName(read.segment),
-    title: read.summary,
-    description:
-      "interval" in read.query.shape
-        ? `${read.description} ${INTERVAL_HINT}`
-        : read.description,
-    mimeType: "application/json",
-    uriTemplate: `${RESOURCE_SCHEME}://{owner}/{name}/${read.segment}${read.uriPath}`,
-    ...(read.uriPathAliases && {
-      uriAliases: read.uriPathAliases.map(
-        (path) => `${RESOURCE_SCHEME}://{owner}/{name}/${read.segment}${path}`,
-      ),
-    }),
-    queryNames: Object.keys(read.query.shape).filter(
-      (name) =>
-        !read.uriPath.includes(`{${name}}`) &&
-        !read.mcpOmitQueryNames?.includes(name),
-    ),
-    read: async (toolCtx, variables) => {
-      const ledgerId = resolveLedgerId(toolCtx, variables);
-      // The path variable arrives here alongside `owner`/`name`, and the
-      // services read it from `query` — so a path parameter and its REST
-      // query-string twin land in the same place. RFC 6570 hands a variable
-      // back as a string or a list; a repeated one collapses to its first
-      // value rather than reaching the service as an array it would mishandle.
-      const query = read.query.parse(
-        Object.fromEntries(
-          Object.entries(variables)
-            .filter(([key]) => key !== "owner" && key !== "name")
-            .map(([key, value]) => [
-              key,
-              Array.isArray(value) ? value[0] : value,
-            ]),
+  (read) => {
+    const description = read.mcpDescription ?? read.description;
+    return {
+      name: ledgerResourceName(read.segment),
+      title: read.mcpSummary ?? read.summary,
+      description:
+        "interval" in read.query.shape
+          ? `${description} ${INTERVAL_HINT}`
+          : description,
+      mimeType: "application/json",
+      uriTemplate: `${RESOURCE_SCHEME}://{owner}/{name}/${read.segment}${read.uriPath}`,
+      ...(read.uriPathAliases && {
+        uriAliases: read.uriPathAliases.map(
+          (path) =>
+            `${RESOURCE_SCHEME}://{owner}/{name}/${read.segment}${path}`,
         ),
-      ) as Record<string, string | undefined>;
-      // The same service objects the REST route passes: `fetch` takes the
-      // services it uses, not a surface's wrapper around them.
-      const result = await read.fetch(toolCtx.services, {
-        ledgerId,
-        identity: toolCtx.identity,
-        query,
-      });
-      return JSON.stringify(result);
-    },
-  }),
+      }),
+      queryNames: Object.keys(read.query.shape).filter(
+        (name) =>
+          !read.uriPath.includes(`{${name}}`) &&
+          !read.mcpOmitQueryNames?.includes(name),
+      ),
+      read: async (toolCtx, variables) => {
+        const ledgerId = resolveLedgerId(toolCtx, variables);
+        // The path variable arrives here alongside `owner`/`name`, and the
+        // services read it from `query` — so a path parameter and its REST
+        // query-string twin land in the same place. RFC 6570 hands a variable
+        // back as a string or a list; a repeated one collapses to its first
+        // value rather than reaching the service as an array it would mishandle.
+        const query = read.query.parse(
+          Object.fromEntries(
+            Object.entries(variables)
+              .filter(([key]) => key !== "owner" && key !== "name")
+              .map(([key, value]) => [
+                key,
+                Array.isArray(value) ? value[0] : value,
+              ]),
+          ),
+        ) as Record<string, string | undefined>;
+        // The same service objects the REST route passes: `fetch` takes the
+        // services it uses, not a surface's wrapper around them.
+        const result = await read.fetch(toolCtx.services, {
+          ledgerId,
+          identity: toolCtx.identity,
+          query,
+        });
+        return JSON.stringify(
+          read.mcpProject ? read.mcpProject(result) : result,
+        );
+      },
+    };
+  },
 );
 
 /**
@@ -413,7 +419,7 @@ const bankResources: readonly McpResourceDescriptor[] = [
     name: "bankSuggestedCategories",
     title: "Suggested Categories For Unsynced Transactions",
     description:
-      "An AI guess at a ledger account for each staged transaction, chosen from the ledger's open accounts: `{rowIndex, transactionId, targetAccount, confidence, source, reasoning?}`. Pair each with its row by `transactionId`, the id `importStagedBankTransactions` takes. Counts against the plan's AI allowance; a spent allowance is refused with `RESOURCE_LIMIT_REACHED`. Requires ledger-content read, bank-connection read, and AI-use authority.",
+      "An AI guess at a ledger account for each staged transaction, chosen from the ledger's open accounts: `{rowIndex, transactionId, targetAccount, confidence, source, reasoning?}`. Pair each with its row by `transactionId`, the id `importStagedBankTransactions` takes. Counts against your AI allowance; a spent allowance is refused with `RESOURCE_LIMIT_REACHED`. Requires ledger-content read, bank-connection read, and AI-use authority.",
     mimeType: "application/json",
     uriTemplate: `${RESOURCE_SCHEME}://{owner}/{name}/bank-transactions/suggested-categories`,
     queryNames: Object.keys(bankAccountQuery.shape),
@@ -430,7 +436,7 @@ const bankResources: readonly McpResourceDescriptor[] = [
     name: "bankSuggestedMapping",
     title: "Suggested Ledger Account Per Bank Account",
     description:
-      "Which ledger account each of a bank's accounts most likely corresponds to, as an AI guess. Counts against the plan's AI allowance; a spent allowance is refused with `RESOURCE_LIMIT_REACHED`. Requires ledger-content read, bank-connection read, and AI-use authority.",
+      "Which ledger account each of a bank's accounts most likely corresponds to, as an AI guess. Counts against your AI allowance; a spent allowance is refused with `RESOURCE_LIMIT_REACHED`. Requires ledger-content read, bank-connection read, and AI-use authority.",
     mimeType: "application/json",
     uriTemplate: `${RESOURCE_SCHEME}://{owner}/{name}/banks/{itemId}/suggested-mapping`,
     read: async (ctx, vars) =>

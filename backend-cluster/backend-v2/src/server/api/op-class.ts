@@ -1200,8 +1200,8 @@ const LEDGER_READ_VERBS: readonly VerbEntry[] = (
       gql: "Query.getLedgerSize",
       rest: "GET /api-gateway/v1/ledgers/{owner}/{name}/size",
       mcpResource: "ledgerSize",
-      mcpExempt:
-        "Reachable as the `ledgerSize` resource rather than a tool: an analysis read is context a client fetches, not an action a model decides to take (ADR 0008 D2).",
+      // Field-level, so the verb stays on MCP and is not a `directory*` reason.
+      mcpExempt: `Reachable as the \`ledgerSize\` resource rather than a tool: an analysis read is context a client fetches, not an action a model decides to take (ADR 0008 D2). The resource leaves out the owner's plan limit \`maxRepoSizeKb\` (w31-routine/512). ${M.directoryPlans}`,
     },
     {
       verb: "Query.getLedgerPostingsPerAccount",

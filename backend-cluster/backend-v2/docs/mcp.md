@@ -1520,7 +1520,7 @@ A `{?name,…}` suffix marks the query-string names a template reads — not
 that they are optional. Several are effectively required: `pull-request`
 needs `prNumber`, `commit-details` needs `sha`, `social/profile` needs
 `username`, `collaborators/permission` needs `collaborator`,
-`asset-download-url` needs `ledgerRepoId`, `temp-assets/download-url`
+`assets/download-url` needs `ledgerRepoId` and `filename`, `temp-assets/download-url`
 needs the object key, `suggest-categories` needs `transactions`,
 `narration-transactions` needs `narration`.
 Reading one bare refuses with `BAD_USER_INPUT` naming the missing name — for
@@ -1534,7 +1534,7 @@ lists the accounting and bank suffixes; replace the braces with your ledger and 
 | Family                                   | URI suffixes                                                                                                                                                                    |
 | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Vocabulary (11)                          | `payees`, `narrations`, `currencies`, `tags`, `links`, `years`, `commodities{?time}`, `events{?account,filter,time}`, `errors{?limit,offset}`, `attributes`, `managed-prices`   |
-| Analysis without required arguments (10) | `overview`, `documents`, `trial-balance`, `holdings`, `capital-gains`, `interval-totals`, `account-last-entries`, `entries-count`, `postings-per-account`, `account-directives` |
+| Analysis without required arguments (11) | `overview`, `documents`, `trial-balance`, `holdings`, `capital-gains`, `interval-totals`, `account-last-entries`, `entries-count`, `size`, `postings-per-account`, `account-directives` |
 | Analysis with required arguments (6)     | `account-report/{accountName}`, `register/{account}`, `payee-transactions/{payee}`, `narration-transactions{?narration}`, `payee-accounts/{payee}`, `entry-context/{entryHash}` |
 | Ledger options (3)                       | `options`, `fava-options`, `bcio-options`                                                                                                                                       |
 | Bank connections and accounts (4)        | `banks`, `banks/{itemId}`, `banks/{itemId}/accounts`, `bank-accounts`                                                                                                           |
@@ -1545,6 +1545,13 @@ The file template uses reserved expansion, `{+path}`, so nested paths work:
 `beancount://alice/books/files/2026/september.bean`. It returns `text/plain`;
 JSON resources return `application/json` as text inside the MCP `contents`
 array; archive resources return binary blobs as described above. Read a URI through MCP, not with an ordinary HTTP GET to `beancount://`.
+
+`beancount://{owner}/{name}/size` returns `{ bytes, sha }` (`null` when
+unavailable). REST `GET /api-gateway/v1/ledgers/{owner}/{name}/size` and
+GraphQL `getLedgerSize` also return the ledger owner's `maxRepoSizeKb` limit to
+callers who can write; MCP leaves `maxRepoSizeKb` out because the connector
+directories forbid an app to display subscription plans, and usage against a
+plan limit reads as one ([ADR 019](../../../docs/adrs/ADR019-backend-v2-mcp-host-compatibility.md#amendments), 2026-10-09).
 
 Journal resources are `journal`, `plaintext-journal`, `account-journal`, and
 `source-files` under `beancount://{owner}/{name}/`. REST uses the same suffixes.
