@@ -233,7 +233,18 @@ describe("formatUnits", () => {
   it("signs the amount and never gives a commodity a money symbol", () => {
     expect(formatUnits(1.843, "RGAGX", 3, true)).toBe("+1.843 RGAGX");
     expect(formatUnits(-5, "VACHR", 0, true)).toBe("-5 VACHR");
-    expect(formatUnits(2, "USD", 0)).toBe("2 USD");
+    expect(formatUnits(2, "USD", 0)).toBe("2.00 USD");
+  });
+
+  // w23-routine/396: a EUR account's Open row read "0 EUR" beside "250.00 EUR".
+  it("reads money in another currency at least at its minor unit, unless held at cost", () => {
+    expect(formatUnits(0, "EUR", 0)).toBe("0.00 EUR");
+    expect(formatUnits(500, "EUR", 0, true)).toBe("+500.00 EUR");
+    expect(formatUnits(0, "JPY", 0)).toBe("0 JPY");
+    expect(formatUnits(-1.25, "KWD", 2)).toBe("-1.250 KWD");
+    expect(formatUnits(0.004, "EUR", 3)).toBe("0.004 EUR");
+    expect(formatUnits(0, "VTI", 0)).toBe("0 VTI");
+    expect(formatUnits(10, "NOK", 0, false, true)).toBe("10 NOK");
   });
 
   it("rounds a float sum back to the recorded scale", () => {

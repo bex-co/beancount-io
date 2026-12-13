@@ -25,7 +25,11 @@ const react = {
   }),
 };
 
-function load(): (props: Record<string, unknown>) => Node | null {
+// `real` swaps stubbed modules for the real ones, for figures as the app
+// formats them.
+function load(
+  real: Record<string, unknown> = {},
+): (props: Record<string, unknown>) => Node | null {
   const exports: Record<string, any> = {};
   const source = ts.transpileModule(
     fs.readFileSync(path.join(__dirname, "..", "index.tsx"), "utf8"),
@@ -76,6 +80,7 @@ function load(): (props: Record<string, unknown>) => Node | null {
     "@/components/button": { Button: "Button" },
     "@/common/guest/guest-context": { useGuest: () => guest },
     "@/common/content-column": { sheetColumn: {} },
+    ...real,
   };
   vm.runInNewContext(source, {
     exports,
@@ -415,5 +420,34 @@ describe("ValuationSheet with mixed-cost lots (w23-routine/248)", () => {
       (row) => ((row.children[0] as Node).children[0] as string) ?? "",
     );
     expect(texts).toEqual(["27 VTI {EUR}", "3 VTI {GBP}", "1 VTI"]);
+  });
+});
+
+// w23-routine/396: euros left out of the total read "50 EUR" where
+// Transactions reads "50.00 EUR". Only a holding the total left out can be
+// money in another currency; a priced or at-cost lot is held at cost, and
+// keeps its recorded digits whatever its ticker spells (NOK, BND).
+describe("ValuationSheet holdings with the real formatter", () => {
+  it("pads money left out of the total, not a lot held at cost", () => {
+    const RealSheet = load({
+      "@/common/balance-display": require("../../../common/balance-display"),
+    });
+    const tree = RealSheet({
+      valuation: {
+        priced: [{ ...holding("NOK", false), scale: 0 }],
+        atCostNoPrice: [{ currency: "BND", number: 5, scale: 0 }],
+        notInTotal: [
+          { currency: "EUR", number: 50, scale: 0 },
+          { currency: "VACHR", number: -13, scale: 0 },
+        ],
+      },
+      ledgerId: "open_ledger/example",
+      canWrite: false,
+      onClose() {},
+    });
+    const texts = findAll(tree, (node) => node.props.accessible === true).map(
+      (row) => ((row.children[0] as Node).children[0] as string) ?? "",
+    );
+    expect(texts).toEqual(["10 NOK", "5 BND", "50.00 EUR", "-13 VACHR"]);
   });
 });

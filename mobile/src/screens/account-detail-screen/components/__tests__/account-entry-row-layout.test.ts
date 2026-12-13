@@ -471,6 +471,124 @@ describe("AccountEntryRow units change with the real formatters", () => {
   });
 });
 
+// w23-routine/396: a EUR account on a USD ledger reads in units, and its Open
+// row read "0 EUR", "Balance: 0 EUR" under a "0 EUR" day, below "+250.00 EUR";
+// written in whole euros, its deposit read "+500 EUR" where Transactions reads
+// "500.00 EUR". Money in another currency now reads at least its minor unit,
+// as Transactions and the dashboard write it; a commodity and a fiat-coded
+// ticker held at cost (NOK) keep their recorded digits.
+describe("AccountEntryRow for an account read in units, from the journal to the row", () => {
+  const journal = require("../../selectors/select-account-journal");
+  const RealRow = load({
+    "@/common/number-utils": require("../../../../common/number-utils"),
+    "@/screens/account-detail-screen/utils/format-account-journal-balance": require("../../utils/format-account-journal-balance"),
+    "@/screens/account-detail-screen/selectors/select-account-journal": journal,
+  });
+  const {
+    isUnitsHeldAtCost,
+    selectBalanceDisplay,
+  } = require("../../../../common/balance-display");
+  const account = "Assets:Bank:Qa";
+  const open = {
+    entry: {
+      entry_hash: "open",
+      date: "2026-10-01",
+      directive_type: "Open",
+      account,
+    },
+    change: {},
+    balance: {},
+  };
+  const deposit = (number: string, currency: string) => ({
+    entry: {
+      entry_hash: "deposit",
+      date: "2026-10-02",
+      directive_type: "Transaction",
+      payee: "Deposit",
+      postings: [
+        { account, units: { number, currency } },
+        { account: "Equity:Qa", units: { number: `-${number}`, currency } },
+      ],
+    },
+    change: { [currency]: number },
+    balance: { [currency]: number },
+  });
+
+  /**
+   * The deposit's and the Open row's change and balance as drawn, and each
+   * day's total, newest first. `valued` is the balance at market value, which
+   * decides, as account detail decides it, whether the units are held at cost.
+   */
+  function journalOf(currency: string, number: string, valued = {}) {
+    const display = selectBalanceDisplay(valued, { [currency]: number }, "USD");
+    const rows = journal.selectAccountJournalRows(
+      "USD",
+      [deposit(number, currency), open],
+      { account, currency, heldAtCost: isUnitsHeldAtCost(display) },
+    );
+    return {
+      rows: rows.map((row: Record<string, unknown>) => {
+        const node = RealRow({ row, currency: "USD" });
+        const change = textOf(
+          findAll(node, (child) => child.type === "AmountText")[0],
+        );
+        const balance = String(node.props.accessibilityLabel)
+          .split(", ")
+          .find((part) => part.startsWith("balance: "));
+        return `${change} | ${balance}`;
+      }),
+      days: journal
+        .groupAccountJournalRowsToSections(rows, "USD")
+        .map((day: { totalChange: string }) => day.totalChange),
+    };
+  }
+
+  it("pads a foreign-currency account's Open row and its day to the cents", () => {
+    expect(journalOf("EUR", "250.00")).toEqual({
+      rows: [
+        "+250.00 EUR | balance: 250.00 EUR",
+        "0.00 EUR | balance: 0.00 EUR",
+      ],
+      days: ["+250.00 EUR", "0.00 EUR"],
+    });
+  });
+
+  it("pads whole euros as Transactions writes them", () => {
+    expect(journalOf("EUR", "500")).toEqual({
+      rows: [
+        "+500.00 EUR | balance: 500.00 EUR",
+        "0.00 EUR | balance: 0.00 EUR",
+      ],
+      days: ["+500.00 EUR", "0.00 EUR"],
+    });
+  });
+
+  it("follows each currency's minor unit: none for the yen, three for the dinar", () => {
+    expect(journalOf("JPY", "1500")).toEqual({
+      rows: ["+1,500 JPY | balance: 1,500 JPY", "0 JPY | balance: 0 JPY"],
+      days: ["+1,500 JPY", "0 JPY"],
+    });
+    expect(journalOf("KWD", "12.5")).toEqual({
+      rows: [
+        "+12.500 KWD | balance: 12.500 KWD",
+        "0.000 KWD | balance: 0.000 KWD",
+      ],
+      days: ["+12.500 KWD", "0.000 KWD"],
+    });
+  });
+
+  it("keeps a commodity and a fiat-coded lot held at cost at their recorded digits", () => {
+    expect(journalOf("VTI", "10", { USD: "2500.00" })).toEqual({
+      rows: ["+10 VTI | balance: 10 VTI", "0 VTI | balance: 0 VTI"],
+      days: ["+10 VTI", "0 VTI"],
+    });
+    expect(journalOf("NOK", "10", { USD: "300.00" })).toEqual({
+      rows: ["+10 NOK | balance: 10 NOK", "0 NOK | balance: 0 NOK"],
+      days: ["+10 NOK", "0 NOK"],
+    });
+  });
+});
+
 // w23-routine/336: at the default text size an 18-decimal ETH change kept its
 // full width beside a one-line title, so the payee read "qa-2026…" on the
 // account's own page and "qa-202612…" on the Income page. A row whose change

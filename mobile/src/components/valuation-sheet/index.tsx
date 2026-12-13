@@ -180,8 +180,10 @@ export function ValuationSheet({
     }
     costs.add(holding.costCurrency);
   }
-  const holdingLabel = (holding: Holding): string => {
-    const base = formatHolding(holding);
+  // A priced or at-cost holding is a lot the total converted at its cost; only
+  // one left out of the total can be money in another currency.
+  const holdingLabel = (holding: Holding, kind: Entry["kind"]): string => {
+    const base = formatHolding(holding, false, kind !== "notInTotal");
     return holding.costCurrency &&
       (costCurrenciesByCommodity.get(holding.currency)?.size ?? 0) > 1
       ? `${base} {${holding.costCurrency}}`
@@ -270,7 +272,7 @@ export function ValuationSheet({
           </View>
           <ScrollView>
             {entries.map(({ kind, holding, detail, stale: behind }) => {
-              const label = holdingLabel(holding);
+              const label = holdingLabel(holding, kind);
               const rowKey = `${kind}-${holding.currency}-${holding.costCurrency ?? ""}`;
               return (
                 <View

@@ -1,9 +1,12 @@
 import {
   amountIn,
+  formatHolding,
   holdingsOf,
   isUnitsHeldAtCost,
+  notInTotalNotes,
   notInTotalOf,
   selectBalanceDisplay,
+  type BalanceMap,
 } from "../balance-display";
 
 describe("selectBalanceDisplay", () => {
@@ -314,5 +317,57 @@ describe("isUnitsHeldAtCost for commodities without a value", () => {
       "USD",
     );
     expect(isUnitsHeldAtCost(eur)).toBe(false);
+  });
+});
+
+// w23-routine/396: a ledger written in whole euros read "500 EUR" on Accounts
+// and "500.00 EUR" on Transactions. Money in another currency reads at least
+// its minor unit, as Transactions and the dashboard write it; a commodity and a
+// fiat-coded ticker held at cost (NOK) keep their recorded digits.
+describe("formatHolding for money in another currency", () => {
+  /** The Accounts row of a balance read in units, as `AccountTable` writes it. */
+  const accountsRow = (valued: BalanceMap, units: BalanceMap): string => {
+    const display = selectBalanceDisplay(valued, units, "USD");
+    if (display.kind !== "units") throw new Error("not read in units");
+    return formatHolding(display.units, false, isUnitsHeldAtCost(display));
+  };
+
+  it("pads a national currency to its minor unit on the Accounts row", () => {
+    expect(accountsRow({ EUR: "500" }, { EUR: "500" })).toBe("500.00 EUR");
+    expect(accountsRow({ JPY: "1500" }, { JPY: "1500" })).toBe("1,500 JPY");
+    expect(accountsRow({ KWD: "12.5" }, { KWD: "12.5" })).toBe("12.500 KWD");
+  });
+
+  it("keeps the digits recorded past the minor unit", () => {
+    expect(accountsRow({ EUR: "0.004" }, { EUR: "0.004" })).toBe("0.004 EUR");
+  });
+
+  it("keeps a commodity and a fiat-coded lot held at cost at their recorded scale", () => {
+    expect(accountsRow({}, { VTI: "10" })).toBe("10 VTI");
+    expect(accountsRow({ USD: "2500.00" }, { VTI: "10" })).toBe("10 VTI");
+    expect(accountsRow({ USD: "300.00" }, { NOK: "10" })).toBe("10 NOK");
+  });
+
+  it("pads the ledger's own digits past a double's precision too", () => {
+    const exact = { currency: "EUR", number: 1e15, scale: 0 };
+    expect(formatHolding({ ...exact, exact: "1234567890123456" })).toBe(
+      "1,234,567,890,123,456.00 EUR",
+    );
+    expect(
+      formatHolding({ ...exact, exact: "1234567890123456" }, true, true),
+    ).toBe("+1,234,567,890,123,456 EUR");
+  });
+
+  it("pads the holdings a total leaves out", () => {
+    const t = (key: string, params?: Record<string, unknown>) =>
+      `${key}: ${String(params?.amounts)}`;
+    const [note] = notInTotalNotes(
+      [
+        { currency: "EUR", number: 50, scale: 0 },
+        { currency: "VACHR", number: -13, scale: 0 },
+      ],
+      t,
+    );
+    expect(note.replace(/[⁦-⁩]/g, "")).toBe("notInTotal: 50.00 EUR, -13 VACHR");
   });
 });

@@ -267,6 +267,9 @@ const AccountDetailScreenImpl = ({
   const units = display.kind === "units" ? display.units : null;
   const unitsCurrency = units?.currency;
   const unitsScale = units?.scale;
+  // Lots held at cost, or a commodity: the units keep their recorded digits.
+  // Money in another currency reads at least its minor unit (w23-routine/396).
+  const heldAtCost = isUnitsHeldAtCost(display);
   const journalConversion = unitsCurrency ? "units" : BALANCE_CONVERSION;
 
   const {
@@ -326,12 +329,23 @@ const AccountDetailScreenImpl = ({
             const exact = exactFigures?.get(value);
             return (
               (exact !== undefined
-                ? formatExactUnits(exact, unitsCurrency, includePlus)
+                ? formatExactUnits(
+                    exact,
+                    unitsCurrency,
+                    includePlus,
+                    heldAtCost,
+                  )
                 : null) ??
-              formatUnits(value, unitsCurrency, chartScale, includePlus)
+              formatUnits(
+                value,
+                unitsCurrency,
+                chartScale,
+                includePlus,
+                heldAtCost,
+              )
             );
           },
-    [unitsCurrency, chartScale, exactFigures],
+    [unitsCurrency, chartScale, exactFigures, heldAtCost],
   );
   const chartLabel = [
     t("balance"),
@@ -481,9 +495,11 @@ const AccountDetailScreenImpl = ({
       selectAccountJournalRows(
         currency,
         shownItems,
-        unitsCurrency ? { account, currency: unitsCurrency } : undefined,
+        unitsCurrency
+          ? { account, currency: unitsCurrency, heldAtCost }
+          : undefined,
       ),
-    [currency, shownItems, unitsCurrency, account],
+    [currency, shownItems, unitsCurrency, account, heldAtCost],
   );
 
   // Display rows carry only shaped fields; index the raw items by the same

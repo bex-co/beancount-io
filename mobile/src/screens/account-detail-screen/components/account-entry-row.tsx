@@ -187,7 +187,7 @@ export function AccountEntryRow({
   // As the ledger wrote them when a double cannot hold them (w21/782).
   const exactUnits = (exact: string | undefined) =>
     units && exact !== undefined
-      ? formatExactUnits(exact, units.currency)
+      ? formatExactUnits(exact, units.currency, false, units.heldAtCost)
       : null;
   const changeText = onlyOthers
     ? formatOtherChanges(otherChanges)
@@ -197,6 +197,7 @@ export function AccountEntryRow({
           units.currency,
           units.scale,
           row.changeExact,
+          units.heldAtCost,
         )
       : formatAccountJournalChange(row.change, currency, row.moneyScale ?? 2);
   const notInTotalText =
@@ -207,7 +208,13 @@ export function AccountEntryRow({
         : `${formatOtherChanges(otherChanges)}${partSeparator(locale)}${t("valuationNotInTotalTag")}`;
   const balanceText = units
     ? (exactUnits(row.balanceExact) ??
-      formatUnits(row.balance, units.currency, units.scale))
+      formatUnits(
+        row.balance,
+        units.currency,
+        units.scale,
+        false,
+        units.heldAtCost,
+      ))
     : row.otherBalances
       ? row.otherBalances.map((holding) => formatHolding(holding)).join(", ")
       : formatAccountJournalBalance(row.balance, currency, row.moneyScale ?? 2);

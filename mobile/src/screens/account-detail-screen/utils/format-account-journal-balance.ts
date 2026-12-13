@@ -39,7 +39,8 @@ export function formatAccountJournalChange(
 /**
  * A change in a commodity's units, signed like the money change: "+1 VTI",
  * "-100 NWRB", and a bare "0 VTI" for an Open or Balance row that moved
- * nothing, where a "+0 VTI" read as a gain of zero (w23-routine/329). `exact`
+ * nothing, where a "+0 VTI" read as a gain of zero (w23-routine/329); a
+ * national currency not `heldAtCost` reads "0.00 EUR" (`formatUnits`). `exact`
  * is the ledger's decimal, printed as written when a double cannot hold it
  * (w21/782).
  */
@@ -48,10 +49,12 @@ export function formatUnitsChange(
   currency: string,
   scale: number,
   exact?: string,
+  heldAtCost = false,
 ): string {
   const plus = roundedAtScale(change, scale) > 0;
   return (
-    (exact !== undefined ? formatExactUnits(exact, currency, plus) : null) ??
-    formatUnits(change, currency, scale, plus)
+    (exact !== undefined
+      ? formatExactUnits(exact, currency, plus, heldAtCost)
+      : null) ?? formatUnits(change, currency, scale, plus, heldAtCost)
   );
 }

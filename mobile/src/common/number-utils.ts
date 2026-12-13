@@ -246,35 +246,61 @@ const fixedDigits = (value: number, digits: number): string => {
 /**
  * An exact decimal string in the app language, grouped like `formatUnits`, with
  * every digit it was written with: no float in the way, so 18 decimals of ETH
- * read as the ledger wrote them. Null for text that is not a plain decimal.
+ * read as the ledger wrote them. Zeros pad the fraction out to `minFraction`
+ * places. Null for text that is not a plain decimal.
  */
 const formatExactDecimal = (
   text: string,
   includePlus = false,
+  minFraction = 0,
 ): string | null => {
   const match = /^([+-]?)(\d+)(?:\.(\d+))?$/.exec(text.trim());
   if (!match) return null;
-  const [, sign, whole, fraction] = match;
+  const [, sign, whole, written = ""] = match;
   const grouped = whole
     .replace(/^0+(?=\d)/, "")
     .replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-  const amount = fraction === undefined ? grouped : `${grouped}.${fraction}`;
+  const fraction = written.padEnd(minFraction, "0");
+  const amount = fraction === "" ? grouped : `${grouped}.${fraction}`;
   const shownZero = !/[1-9]/.test(amount);
   const prefix = sign === "-" && !shownZero ? "-" : includePlus ? "+" : "";
   return `${prefix}${localizeAmount(amount)}`;
 };
 
 /**
+ * The fraction digits an amount in units is shown with: the scale the ledger
+ * recorded, and at least the minor unit for money in another currency, a
+ * national currency not held at cost. Transactions (`formatAmount`) and the
+ * dashboard write it so; the units figures did not, and a EUR account's Open
+ * row read "0 EUR" beside "+250.00 EUR" (w23-routine/396). A share count, a
+ * points balance and units held at a cost keep the digits they were recorded
+ * with, whatever their ticker spells (w21/445, w21/601).
+ */
+const unitsScale = (
+  currency: string,
+  scale: number,
+  heldAtCost: boolean,
+): number =>
+  heldAtCost || !isFiatCurrency(currency)
+    ? scale
+    : Math.max(scale, currencyMinorUnits(currency));
+
+/**
  * An amount from its exact decimal string (`formatExactDecimal`), labelled by
- * its code. Null for text that is not a plain decimal, where the caller formats
- * the number instead.
+ * its code and padded as `formatUnits` pads it. Null for text that is not a
+ * plain decimal, where the caller formats the number instead.
  */
 export const formatExactUnits = (
   text: string,
   currency: string,
   includePlus = false,
+  heldAtCost = false,
 ): string | null => {
-  const written = formatExactDecimal(text, includePlus);
+  const written = formatExactDecimal(
+    text,
+    includePlus,
+    unitsScale(currency, 0, heldAtCost),
+  );
   return written === null ? null : `${written} ${currency}`;
 };
 
@@ -382,15 +408,22 @@ const signedAmount = (
 /**
  * A commodity amount at its recorded scale, labelled by its code:
  * "597.748 RGAGX", "+5 VACHR". Unlike money, a commodity is never given a
- * symbol, and its scale is never rounded to cents.
+ * symbol, and its scale is never rounded to cents. Money in another currency
+ * reads at least its minor unit, "0.00 EUR" and "1,500 JPY", unless it is
+ * `heldAtCost` (`unitsScale`).
  */
 export const formatUnits = (
   value: number,
   currency: string,
   scale: number,
   includePlus = false,
+  heldAtCost = false,
 ): string => {
-  const { sign, amount } = signedAmount(value, includePlus, scale);
+  const { sign, amount } = signedAmount(
+    value,
+    includePlus,
+    unitsScale(currency, scale, heldAtCost),
+  );
   return `${sign}${localizeAmount(amount)} ${currency}`;
 };
 

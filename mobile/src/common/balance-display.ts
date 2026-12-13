@@ -176,11 +176,26 @@ export function selectBalanceDisplay(
   return { kind: "money", value, notInTotal };
 }
 
-export const formatHolding = (holding: Holding, includePlus = false): string =>
+/**
+ * A holding in its units: "597.748 RGAGX", and a national currency at least at
+ * its minor unit, "500.00 EUR", unless the holding is `heldAtCost`
+ * (`formatUnits`).
+ */
+export const formatHolding = (
+  holding: Holding,
+  includePlus = false,
+  heldAtCost = false,
+): string =>
   (holding.exact
-    ? formatExactUnits(holding.exact, holding.currency, includePlus)
+    ? formatExactUnits(holding.exact, holding.currency, includePlus, heldAtCost)
     : null) ??
-  formatUnits(holding.number, holding.currency, holding.scale, includePlus);
+  formatUnits(
+    holding.number,
+    holding.currency,
+    holding.scale,
+    includePlus,
+    heldAtCost,
+  );
 
 /** The note naming holdings a total leaves out, or nothing when it has none. */
 export function notInTotalNotes(

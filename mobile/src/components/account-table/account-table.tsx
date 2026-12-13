@@ -32,7 +32,11 @@ import { contentColumn } from "@/common/content-column";
 import { iconActionSize } from "@/common/theme/spacing";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { formatSignedMoneyWithCurrency } from "@/common/number-utils";
-import { formatHolding, type BalanceDisplay } from "@/common/balance-display";
+import {
+  formatHolding,
+  isUnitsHeldAtCost,
+  type BalanceDisplay,
+} from "@/common/balance-display";
 import { balanceNotes } from "@/common/valuation";
 import { breakableAccount } from "@/common/account-util";
 import { isolateAccountPath } from "@/common/bidi";
@@ -358,9 +362,10 @@ const AccountTableRow = memo(function AccountTableRow({
   // too: left to wrap, the sign strands on its own line above the figure
   // (w1/034). Same fit props as the hero amounts — shrink, never wrap,
   // never ellipsize.
-  const amountText = units
-    ? formatHolding(units)
-    : formatSignedMoneyWithCurrency(row.value, currency);
+  const amountText =
+    units && display
+      ? formatHolding(units, false, isUnitsHeldAtCost(display))
+      : formatSignedMoneyWithCurrency(row.value, currency);
   const notes = display ? balanceNotes(display, currency, t, locale) : [];
   const amountBlock = (
     <View style={[styles.amounts, stacked && styles.stackedAmounts]}>

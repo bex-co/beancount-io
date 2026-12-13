@@ -75,6 +75,7 @@ function loadRow(): (props: Record<string, unknown>) => Node {
     "@/common/balance-display": {
       formatHolding: (units: { number: number; currency: string }) =>
         `${units.number} ${units.currency}`,
+      isUnitsHeldAtCost: () => true,
     },
     "@/common/valuation": {
       balanceNotes: (display: { notes: string[] }) => display.notes,

@@ -78,9 +78,16 @@ export type AccountJournalRow = {
    * Set when the account reads in its commodity's units (see
    * `selectBalanceDisplay`): `change` and `balance` are then amounts of
    * `currency` at the recorded `scale`, and `cost` is what the change cost in
-   * the operating currency, when its postings carry one.
+   * the operating currency, when its postings carry one. `heldAtCost` keeps a
+   * fiat-coded ticker at that scale, where a national currency reads at least
+   * its minor unit (`formatUnits`).
    */
-  units?: { currency: string; scale: number; cost: number | null };
+  units?: {
+    currency: string;
+    scale: number;
+    cost: number | null;
+    heldAtCost?: true;
+  };
   /**
    * What the entry moved in other currencies when it moved nothing in the one
    * shown: a 500 EUR deposit to a USD-read account read "$0.00" (w21/100).
@@ -94,8 +101,16 @@ export type AccountJournalRow = {
   otherBalances?: Holding[];
 };
 
-/** The account a journal shows in units, and the commodity it holds. */
-export type AccountJournalUnits = { account: string; currency: string };
+/**
+ * The account a journal shows in units, the commodity it holds, and whether
+ * that is held at cost or a commodity rather than money in another currency
+ * (`isUnitsHeldAtCost`).
+ */
+export type AccountJournalUnits = {
+  account: string;
+  currency: string;
+  heldAtCost?: boolean;
+};
 
 /**
  * Translation key for a directive-type label, or null for a transaction (the
@@ -486,7 +501,13 @@ export function groupAccountJournalRowsToSections(
         )
       : undefined;
     const shown = units
-      ? formatUnitsChange(net, units.currency, scale, exactNet)
+      ? formatUnitsChange(
+          net,
+          units.currency,
+          scale,
+          exactNet,
+          units.heldAtCost,
+        )
       : formatAccountJournalChange(net, currency, scale);
     const totalChange =
       others.length === 0
@@ -615,6 +636,7 @@ export function selectAccountJournalRows(
             currency,
             units.currency,
           ),
+          ...(units.heldAtCost ? { heldAtCost: true as const } : {}),
         },
       },
     ];

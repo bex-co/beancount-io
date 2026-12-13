@@ -283,16 +283,39 @@ describe("selectAccountUnitsScale", () => {
     expect(selectAccountUnitsScale("BTC", undefined)).toBe(0);
   });
 
+  /** Account detail's source, without whitespace. */
+  const screenSource = () =>
+    (
+      require("fs").readFileSync(
+        require("path").join(
+          __dirname,
+          "..",
+          "..",
+          "account-detail-screen.tsx",
+        ),
+        "utf8",
+      ) as string
+    ).replace(/\s+/g, "");
+
   it("is what account detail formats its chart with", () => {
-    const source = require("fs").readFileSync(
-      require("path").join(__dirname, "..", "..", "account-detail-screen.tsx"),
-      "utf8",
-    ) as string;
     expect(
-      source.includes(
-        "formatUnits(value, unitsCurrency, chartScale, includePlus)",
+      screenSource().includes(
+        "formatUnits(value,unitsCurrency,chartScale,includePlus,heldAtCost",
       ),
     ).toBe(true);
+  });
+
+  // w23-routine/396: the chart and the journal pad money in another currency
+  // to its minor unit, and only that: lots held at cost keep their digits.
+  it("tells the chart and the journal whether the units are held at cost", () => {
+    const source = screenSource();
+    for (const call of [
+      "constheldAtCost=isUnitsHeldAtCost(display);",
+      "formatExactUnits(exact,unitsCurrency,includePlus,heldAtCost",
+      "{account,currency:unitsCurrency,heldAtCost}",
+    ]) {
+      expect(source.includes(call)).toBe(true);
+    }
   });
 });
 
