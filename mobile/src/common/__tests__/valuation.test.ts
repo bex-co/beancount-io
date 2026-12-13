@@ -1,4 +1,7 @@
 import { isolateLtr } from "../bidi";
+import { de } from "../../translations/de";
+import { en } from "../../translations/en";
+import { fa } from "../../translations/fa";
 import {
   balanceNotes,
   costBasisLine,
@@ -944,11 +947,56 @@ describe("valuationStatus counts in the language's digits (w21/1020)", () => {
       prices: [],
     });
     expect(valuationStatus(atCost, countOnly, "fa")).toBe(
-      "atMarketValue · atCostNoPriceCount ۱",
+      "atMarketValue، atCostNoPriceCount ۱",
     );
   });
 
   it("leaves Latin digits alone in en", () => {
     expect(valuationStatus(heldOut, countOnly, "en")).toBe("notInTotalCount 1");
+  });
+});
+
+// w23-routine/388: Persian's zero `۰` is a dot at mid height, so the middle
+// dot beside a count read as one: Home said "۱۰ به بهای تمام‌شده" (ten at cost)
+// for one holding. Persian joins the parts with its list comma instead.
+describe("valuationStatus separates its parts the language's way", () => {
+  const translator =
+    (catalog: unknown) => (key: string, params?: Record<string, unknown>) => {
+      const value = (catalog as Record<string, unknown>)[key];
+      const text =
+        typeof value === "object" && value !== null
+          ? (value as Record<string, string>)[
+              params?.count === 1 ? "one" : "other"
+            ]
+          : String(value);
+      return text.replace(/{{(\w+)}}/g, (_match, name: string) =>
+        String(params?.[name]),
+      );
+    };
+  // One lot held at cost with no price, and one commodity with no cost.
+  const lot = selectValuation({
+    market: { USD: "1010", VACHR: "-13" },
+    cost: { USD: "1010", VACHR: "-13" },
+    units: { USD: "10", STARTUP: "1000", VACHR: "-13" },
+    currency: "USD",
+    today: "2026-12-12",
+    prices: [],
+  });
+
+  it("joins them with the Persian comma in fa, no dot beside a digit", () => {
+    const status = valuationStatus(lot, translator(fa), "fa");
+    expect(status).toBe(
+      "به ارزش بازار، ۱ به بهای تمام‌شده (بدون قیمت)، ۱ خارج از جمع",
+    );
+    expect(status?.includes("·")).toBe(false);
+  });
+
+  it("keeps the middle dot in en and de", () => {
+    expect(valuationStatus(lot, translator(en), "en")).toBe(
+      "At market value · 1 at cost (no price) · 1 not in total",
+    );
+    expect(valuationStatus(lot, translator(de), "de")).toBe(
+      "Zum Marktwert · 1 zu Anschaffungskosten (ohne Preis) · 1 nicht in der Summe",
+    );
   });
 });

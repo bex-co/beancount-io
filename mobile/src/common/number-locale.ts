@@ -12,6 +12,8 @@ type NumberStyle = {
   localDigits: boolean;
   /** The percent sign: Persian writes ٪ (U+066A), the rest %. */
   percent: string;
+  /** Between the parts of one line (`partSeparator`). */
+  separator: string;
 };
 
 const EN: NumberStyle = {
@@ -21,6 +23,7 @@ const EN: NumberStyle = {
   currencyAfter: false,
   localDigits: false,
   percent: "%",
+  separator: " · ",
 };
 
 const comma = (
@@ -34,6 +37,7 @@ const comma = (
   currencyAfter,
   localDigits: false,
   percent: "%",
+  separator: " · ",
 });
 
 /**
@@ -56,6 +60,7 @@ const NUMBER_STYLES: Record<string, NumberStyle> = {
     currencyAfter: false,
     localDigits: true,
     percent: "\u066a",
+    separator: "\u060c ",
   },
   fr: comma(" ", true),
   nl: comma(".", false),
@@ -94,6 +99,16 @@ export const writesDecimalComma = (locale: string = activeLocale): boolean =>
  * literal `%` (w22/042).
  */
 export const percentSign = (): string => activeStyle().percent;
+
+/**
+ * What joins the parts of one line in `locale`: "At market value · 1 at cost
+ * (no price)". Persian's zero `۰` is a dot at mid height, so a middle dot
+ * beside a Persian digit read as one, and "۱ at cost" as ten; Persian joins
+ * them with its list comma `، ` (U+060C), as CLDR and its own dates write it
+ * (w23-routine/388).
+ */
+export const partSeparator = (locale: string = activeLocale): string =>
+  (NUMBER_STYLES[base(locale)] ?? EN).separator;
 
 export type SizeUnit = "MB" | "GB";
 

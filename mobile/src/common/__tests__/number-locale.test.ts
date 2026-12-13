@@ -1,6 +1,6 @@
 import fs from "fs";
 import path from "path";
-import { percentSign, setNumberLocale } from "../number-locale";
+import { partSeparator, percentSign, setNumberLocale } from "../number-locale";
 import { labelRowAmount } from "../currency-util";
 import { formatChangePercent } from "../d3/change-percent";
 import {
@@ -149,5 +149,47 @@ describe("percentages in the app language", () => {
     );
     expect(source.includes("formatPercentWhole(printed)")).toBe(true);
     expect(source.includes("`${printed}%`")).toBe(false);
+  });
+});
+
+// w23-routine/388: a middle dot beside a Persian digit reads as its zero `۰`.
+describe("the separator between the parts of a line", () => {
+  afterEach(() => setNumberLocale("en"));
+
+  it("is the Persian comma in Persian, and the middle dot elsewhere", () => {
+    expect(partSeparator("fa")).toBe("، ");
+    for (const locale of [
+      ...["en", "bg", "ca", "de", "es", "fr", "nl", "pt", "ru", "sk", "uk"],
+      ...["zh", "en-US", "xx"],
+    ]) {
+      expect(partSeparator(locale)).toBe(" · ");
+    }
+  });
+
+  it("follows the app language when no locale is given", () => {
+    expect(partSeparator()).toBe(" · ");
+    setNumberLocale("fa");
+    expect(partSeparator()).toBe("، ");
+  });
+
+  it("joins account detail's header line, not a literal middle dot", () => {
+    const source = fs
+      .readFileSync(
+        path.join(
+          __dirname,
+          "..",
+          "..",
+          "screens",
+          "account-detail-screen",
+          "account-detail-screen.tsx",
+        ),
+        "utf8",
+      )
+      .replace(/\s+/g, "");
+    expect(
+      source.includes(
+        '[t("balance"),...balanceNotes(display,currency,t,locale),].join(partSeparator(locale))',
+      ),
+    ).toBe(true);
   });
 });

@@ -31,6 +31,7 @@ import {
   type ValueBasis,
 } from "./balance-display";
 import { formatLedgerDateShort, localizeDigits } from "./date-format";
+import { partSeparator } from "./number-locale";
 import {
   formatSignedMoneyWithCurrency,
   keepSignWithSymbol,
@@ -454,7 +455,8 @@ export function valuationStatus(
       ),
     );
   }
-  return parts.length > 0 ? parts.join(" · ") : null;
+  // Persian joins with "، ": a middle dot beside "۱" read "۱۰" (w23-routine/388).
+  return parts.length > 0 ? parts.join(partSeparator(locale)) : null;
 }
 
 /** Prices behind and holdings still at cost: what a valued figure flags. */

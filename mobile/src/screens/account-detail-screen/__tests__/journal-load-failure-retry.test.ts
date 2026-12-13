@@ -161,6 +161,7 @@ function renderAccountDetail({
       balanceNotes: () => [],
       valuationDetails: () => undefined,
     },
+    "@/common/number-locale": { partSeparator: () => " · " },
     "@/common/hooks/use-ledger-prices": {
       useLedgerPrices: () =>
         new Proxy(

@@ -53,6 +53,7 @@ import {
   refetchNamedQueries,
 } from "@/common/apollo/refresh-named-queries";
 import { formatExactUnits, formatUnits } from "@/common/number-utils";
+import { partSeparator } from "@/common/number-locale";
 import {
   selectAccountBalanceDisplay,
   selectAccountBalanceSeries,
@@ -335,7 +336,7 @@ const AccountDetailScreenImpl = ({
   const chartLabel = [
     t("balance"),
     ...balanceNotes(display, currency, t, locale),
-  ].join(" · ");
+  ].join(partSeparator(locale));
   // The status line opens the holdings it counts, as Home's does: "1 not in
   // total" named an amount shown nowhere on this screen (w21/742).
   const { canWrite } = useLedgerAccess();
