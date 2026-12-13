@@ -1,6 +1,6 @@
 import { formatLedgerDate } from "@/common/date-format";
-import { breakableAccount } from "@/common/account-util";
 import { isolateAccountPath } from "@/common/bidi";
+import { AccountText } from "@/components/account-text";
 import { useAccountCloseDates } from "@/common/hooks/use-account-close-dates";
 import { closedBeforeDate } from "@/common/account-close-dates";
 import { useAccountOpenCurrencies } from "@/common/hooks/use-account-open-currencies";
@@ -197,6 +197,7 @@ const EXAMPLE_CURRENCY = "EUR";
 
 type FormRowProps = {
   label: string;
+  /** What the row shows; on the account row, until an account is chosen. */
   value: string;
   /** Omitted for a fixed field: no chevron, no tap target. */
   onPress?: () => void;
@@ -207,14 +208,15 @@ type FormRowProps = {
   /** Held still while Done's write is on its way (w23-routine/402). */
   locked: boolean;
   /**
-   * An account, drawn through `breakableAccount`: it wraps at its colons onto
-   * up to three lines and, out of room, loses its head, never its leaf, as on
-   * New Transaction, transaction detail and Budget (w23-routine/379, /380,
-   * /382). On one head-cut line capped at 58% of the row it read
-   * "…od:Groceries" at AX2, and at the default size a long one lost its head
-   * beside an empty label column (w23-routine/410).
+   * Set on the account row: the chosen account, or "" before one is chosen.
+   * It is drawn through `AccountText`: it wraps at its colons onto up to three
+   * lines and, out of room, loses its head, never its leaf, as on New
+   * Transaction, transaction detail and Budget (w23-routine/379, /380, /382).
+   * On one head-cut line capped at 58% of the row it read "…od:Groceries" at
+   * AX2, and at the default size a long one lost its head beside an empty
+   * label column (w23-routine/410).
    */
-  wraps?: boolean;
+  account?: string;
 };
 
 /** One labelled disclosure row of the form card. */
@@ -226,12 +228,13 @@ function FormRow({
   first,
   spokenValue,
   locked,
-  wraps,
+  account,
 }: FormRowProps): JSX.Element {
   const styles = useThemeStyle(getStyles);
   const chevronColor = useTheme().colorTheme.black60;
   // Keys re-measure the Texts after a live text-size change (w22/024).
   const { fontScale } = useWindowDimensions();
+  const wraps = account !== undefined;
   const labelText = (
     <Text
       key={`label-${fontScale}`}
@@ -240,14 +243,24 @@ function FormRow({
       {label}
     </Text>
   );
-  const valueText = (
+  const valueStyle = [
+    styles.value,
+    wraps && styles.accountValue,
+    muted && styles.valueMuted,
+  ];
+  const valueText = account ? (
+    <AccountText
+      key={`value-${fontScale}`}
+      style={valueStyle}
+      numberOfLines={3}
+      ellipsizeMode="head"
+      account={account}
+      format={isolateAccountPath}
+    />
+  ) : (
     <Text
       key={`value-${fontScale}`}
-      style={[
-        styles.value,
-        wraps && styles.accountValue,
-        muted && styles.valueMuted,
-      ]}
+      style={valueStyle}
       numberOfLines={wraps ? 3 : 1}
       ellipsizeMode="head"
     >
@@ -610,12 +623,8 @@ function AddBudgetScreenImpl(): JSX.Element {
 
           <FormRow
             label={t("account")}
-            value={
-              account
-                ? isolateAccountPath(breakableAccount(account))
-                : t("budgetAccountPlaceholder")
-            }
-            wraps
+            value={t("budgetAccountPlaceholder")}
+            account={account}
             muted={!account}
             spokenValue={account || t("budgetAccountNotSelected")}
             onPress={isUpdate ? undefined : pickAccount}

@@ -2,6 +2,7 @@ import fs from "fs";
 import path from "path";
 import vm from "vm";
 import ts from "typescript";
+import { loadAccountText } from "./account-text";
 
 export type Node = {
   type: unknown;
@@ -27,7 +28,8 @@ const SRC = path.join(__dirname, "..", "..", "..");
  * pure modules loaded for real (`@/` from `src/`, the rest from the screen's
  * folder), and anything else is `stub`. Components named in `expand` (a
  * screen's own rows, react-hook-form's `Controller`) render in place, so the
- * elements they return are searched too.
+ * elements they return are searched too. `AccountText` is always the real one,
+ * rendered in place: the tree holds the Text it draws.
  */
 export function loadScreen(options: {
   /** The screen's file, from `src/`. */
@@ -51,6 +53,9 @@ export function loadScreen(options: {
       const flat = children
         .flat()
         .filter((child) => child != null && child !== false);
+      if (type === accountText.AccountText) {
+        return accountText.AccountText({ ...props });
+      }
       if (
         typeof type === "function" &&
         options.expand?.includes((type as { name: string }).name)
@@ -85,6 +90,9 @@ export function loadScreen(options: {
     memo: (component: unknown) => component,
   };
   react.default = react;
+  const accountText = loadAccountText(
+    react as Parameters<typeof loadAccountText>[0],
+  );
 
   const compiled = ts.transpileModule(fs.readFileSync(file, "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.React },
@@ -103,7 +111,8 @@ export function loadScreen(options: {
         );
       }
       if (id === "react") return react;
-      return id in options.modules ? options.modules[id] : stub;
+      if (id in options.modules) return options.modules[id];
+      return id === "@/components/account-text" ? accountText : stub;
     },
   });
 

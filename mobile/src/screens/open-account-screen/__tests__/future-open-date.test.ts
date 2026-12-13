@@ -117,6 +117,9 @@ describe("Open Account's date", () => {
     expect(screen.includes("ledgerSpelling(account,meta?.accounts)")).toBe(
       true,
     );
-    expect(screen.includes("message={t(existing.key,{")).toBe(true);
+    expect(
+      screen.includes("accountLine(account,(path)=>t(existing.key,{"),
+    ).toBe(true);
+    expect(screen.includes("message={existingNotice}")).toBe(true);
   });
 });

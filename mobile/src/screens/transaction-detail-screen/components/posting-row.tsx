@@ -1,5 +1,4 @@
 import { useCallback, useState } from "react";
-import { breakableAccount } from "@/common/account-util";
 import { isolateAccountPath } from "@/common/bidi";
 import {
   LayoutChangeEvent,
@@ -19,6 +18,7 @@ import {
   prefersStackedLayout,
   useTheme,
 } from "@/common/theme";
+import { AccountText } from "@/components/account-text";
 import { AmountText } from "@/components/amount-text";
 import { HERO_AMOUNT_FIT } from "@/components/amount-text/hero-amount-fit";
 import { useThemeStyle } from "@/common/hooks/use-theme-style";
@@ -227,7 +227,7 @@ export function PostingRow({
             </Text>
           ) : null}
           <View style={styles.accountLine}>
-            <Text
+            <AccountText
               key={`account-${fontScale}`}
               style={styles.account}
               // As on New Transaction (w23-routine/379): at every size the
@@ -239,9 +239,9 @@ export function PostingRow({
               // (w23-routine/380).
               numberOfLines={3}
               ellipsizeMode="head"
-            >
-              {isolateAccountPath(breakableAccount(posting.account))}
-            </Text>
+              account={posting.account}
+              format={isolateAccountPath}
+            />
             {posting.pending ? (
               <View style={styles.badge}>
                 <Text key={`badge-${fontScale}`} style={styles.badgeText}>

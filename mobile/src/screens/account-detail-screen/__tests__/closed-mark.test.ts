@@ -36,7 +36,7 @@ describe("the account page's closed mark", () => {
   it("shows under the account path, ahead of the chart", () => {
     expect(
       screen.includes(
-        "{isolateAccountPath(breakableAccount(account))}</Text>{closedMark?(<Textkey={`closed-${fontScale}`}style={styles.closedMark}>{closedMark}</Text>):null}<Viewstyle={styles.chartContainer}>",
+        "account={account}format={isolateAccountPath}/>{closedMark?(<Textkey={`closed-${fontScale}`}style={styles.closedMark}>{closedMark}</Text>):null}<Viewstyle={styles.chartContainer}>",
       ),
     ).toBe(true);
     const header = screen.slice(screen.indexOf("constlistHeader=useMemo("));

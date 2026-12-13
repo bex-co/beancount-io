@@ -1,4 +1,6 @@
 import { I18n } from "i18n-js";
+import type { AccountLine } from "../../../common/account-util";
+import { brokenLabels } from "../../../common/__tests__/fixtures/account-text";
 import {
   loadScreen,
   type Node,
@@ -105,6 +107,11 @@ function openForm(prefill: string) {
       input().props.onChangeText(text);
       screen.render();
     },
+    previewTexts: () =>
+      screen.findAll(
+        (el) =>
+          el.type === "Text" && String(el.props.key).startsWith("preview-"),
+      ),
     preview: () =>
       screen
         .findAll(
@@ -115,7 +122,12 @@ function openForm(prefill: string) {
     notices: () =>
       screen
         .findAll((el) => el.type === "InlineError")
-        .map((el) => el.props.message as string),
+        .map((el) => (el.props.message as AccountLine).shown),
+    spokenNotices: () =>
+      screen
+        .findAll((el) => el.type === "InlineError")
+        .map((el) => (el.props.message as AccountLine).spoken),
+    tree: () => screen.render(),
     pressDone: () => done().props.onPress() as Promise<void>,
   };
 }
@@ -151,6 +163,24 @@ describe("Open Account's composed name at AX2 (w23-routine/413)", () => {
         "Entertainment:",
         "Streaming is already open in this ledger.",
       ],
+    ]);
+  });
+
+  // w23-routine/414: the preview's Text had no label of its own, so VoiceOver
+  // got "Will be created as Expenses:<U+200B>Entertainment:<U+200B>…", and
+  // the notice was labelled and announced with the breaks too.
+  it("reads the preview to VoiceOver without the breaks", () => {
+    const form = openForm(`${STREAMING}:Subscriptions`);
+    expect(
+      form.previewTexts().map((text) => text.props.accessibilityLabel),
+    ).toEqual([`Will be created as ${STREAMING}:Subscriptions`]);
+    expect(brokenLabels(form.tree())).toEqual([]);
+  });
+
+  it("labels and announces the already-open notice without the breaks", () => {
+    const form = openForm(STREAMING);
+    expect(form.spokenNotices()).toEqual([
+      `${STREAMING} is already open in this ledger.`,
     ]);
   });
 

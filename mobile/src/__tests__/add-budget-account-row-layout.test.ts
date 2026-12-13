@@ -29,15 +29,11 @@ const block = (name: string) => {
   const start = source.indexOf(`    ${name}: {`);
   return start < 0 ? "" : source.slice(start, source.indexOf("},", start));
 };
-// The FormRow Text keyed `value-…`: every value of the form card.
-const valueText = (() => {
-  const keyIdx = source.indexOf("key={`value-${fontScale}`}");
-  return keyIdx < 0
-    ? ""
-    : source.slice(
-        source.lastIndexOf("<Text", keyIdx),
-        source.indexOf("</Text>", keyIdx),
-      );
+// The FormRow value: the chosen account (`AccountText`), or the value Text,
+// both keyed `value-…`.
+const valueTexts = (() => {
+  const start = source.indexOf("const valueText =");
+  return start < 0 ? "" : source.slice(start, source.indexOf(");", start));
 })();
 // The Account row: the FormRow that draws the account.
 const accountRow = (() => {
@@ -53,9 +49,14 @@ const ZERO_WIDTH_SPACE = String.fromCharCode(0x200b);
 
 describe("Add Budget's Account row", () => {
   it("draws the account so that it wraps at its colons", () => {
-    expect(accountRow.includes("wraps")).toBe(true);
+    expect(accountRow.includes("account={account}")).toBe(true);
+    expect(squashed.includes("constwraps=account!==undefined;")).toBe(true);
     expect(
-      accountRow.includes("? isolateAccountPath(breakableAccount(account))"),
+      valueTexts
+        .replace(/\s+/g, "")
+        .includes(
+          'account?(<AccountTextkey={`value-${fontScale}`}style={valueStyle}numberOfLines={3}ellipsizeMode="head"account={account}format={isolateAccountPath}/>',
+        ),
     ).toBe(true);
     // The zero-width space after each colon is the only break opportunity:
     // iOS does not break at a colon between letters.
@@ -65,17 +66,19 @@ describe("Add Budget's Account row", () => {
   });
 
   it("takes up to three lines and keeps the leaf, never the head", () => {
-    expect(valueText.includes("numberOfLines={wraps ? 3 : 1}")).toBe(true);
-    expect(valueText.includes('ellipsizeMode="head"')).toBe(true);
-    expect(valueText.includes('"middle"')).toBe(false);
+    expect(valueTexts.includes("numberOfLines={3}")).toBe(true);
+    expect(valueTexts.includes("numberOfLines={wraps ? 3 : 1}")).toBe(true);
+    expect(valueTexts.split('ellipsizeMode="head"').length - 1).toBe(2);
+    expect(valueTexts.includes('"middle"')).toBe(false);
   });
 
   it("gives the account the room its label does not use, not 58% of the row", () => {
     expect(
       squashed.includes(
-        "style={[styles.value,wraps&&styles.accountValue,muted&&styles.valueMuted,]}",
+        "constvalueStyle=[styles.value,wraps&&styles.accountValue,muted&&styles.valueMuted,];",
       ),
     ).toBe(true);
+    expect(valueTexts.split("style={valueStyle}").length - 1).toBe(2);
     expect(block("accountValue").includes('maxWidth: "100%"')).toBe(true);
     expect(block("accountValue").includes("flexShrink: 1")).toBe(true);
     // Wrapped lines start at the leading edge, in Persian too.
@@ -104,9 +107,13 @@ describe("Add Budget's Account row", () => {
   });
 
   it("keeps the other rows on one line and the spoken value plain", () => {
-    // Date, Interval and Currency pass no `wraps`.
-    expect(source.split("<FormRow").length - 1).toBe(4);
-    expect(source.split(/^\s+wraps$/m).length - 1).toBe(1);
+    // Date, Interval and Currency pass no `account`.
+    const rows = source
+      .split("<FormRow")
+      .slice(1)
+      .map((row) => row.slice(0, row.indexOf("/>")));
+    expect(rows.length).toBe(4);
+    expect(rows.filter((row) => row.includes("account=")).length).toBe(1);
     expect(block("value").includes('maxWidth: "58%"')).toBe(true);
     // VoiceOver reads the account as written, with no zero-width spaces.
     expect(

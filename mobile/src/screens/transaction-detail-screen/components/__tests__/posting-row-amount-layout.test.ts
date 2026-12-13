@@ -2,7 +2,10 @@ import fs from "fs";
 import path from "path";
 import vm from "vm";
 import ts from "typescript";
-import * as accountUtil from "../../../../common/account-util";
+import {
+  brokenLabels,
+  withAccountText,
+} from "../../../../common/__tests__/fixtures/account-text";
 import * as dynamicType from "../../../../common/theme/dynamic-type";
 import { HERO_AMOUNT_FIT } from "../../../../components/amount-text/hero-amount-fit";
 
@@ -18,6 +21,16 @@ let fontScale = 1;
 // `onLayout` does on the device.
 let slots: unknown[] = [];
 let cursor = 0;
+// The account is the Text `AccountText` draws, rendered in place.
+const accountText = withAccountText(
+  (type: unknown, props: any, ...children: unknown[]): Node => ({
+    type,
+    props: props ?? {},
+    children: children
+      .flat()
+      .filter((child) => child != null && child !== false && child !== ""),
+  }),
+);
 const react = {
   useState: (initial: unknown) => {
     const index = cursor++;
@@ -26,13 +39,7 @@ const react = {
   },
   useCallback: (fn: unknown) => fn,
   Fragment: "Fragment",
-  createElement: (type: unknown, props: any, ...children: unknown[]): Node => ({
-    type,
-    props: props ?? {},
-    children: children
-      .flat()
-      .filter((child) => child != null && child !== false && child !== ""),
-  }),
+  createElement: accountText.createElement,
 };
 
 function load(): (props: Record<string, unknown>) => Node {
@@ -56,7 +63,7 @@ function load(): (props: Record<string, unknown>) => Node {
       useWindowDimensions: () => ({ fontScale }),
     },
     "@expo/vector-icons": { Ionicons: "Ionicons" },
-    "@/common/account-util": accountUtil,
+    "@/components/account-text": accountText.module,
     "@/common/bidi": { isolateAccountPath: (account: string) => account },
     "@/common/theme": {
       fonts: { mono: "mono" },
@@ -215,7 +222,7 @@ describe("PostingRow account", () => {
       (node) =>
         node.type === "Text" && String(node.props.key).startsWith("account-"),
     );
-    return { text, label: row.props.accessibilityLabel as string };
+    return { row, text, label: row.props.accessibilityLabel as string };
   };
 
   it("wraps at its colons onto up to three lines, losing only its head", () => {
@@ -237,5 +244,15 @@ describe("PostingRow account", () => {
         true,
       );
     }
+  });
+
+  // The control w23-routine/414 compared against: nothing under the row gets
+  // the breaks, the account's own Text included.
+  it("gives assistive tech no zero-width break", () => {
+    const { row, text } = account("Expenses:Entertainment:Streaming", 2.143);
+    expect(text.props.accessibilityLabel).toBe(
+      "Expenses:Entertainment:Streaming",
+    );
+    expect(brokenLabels(row)).toEqual([]);
   });
 });

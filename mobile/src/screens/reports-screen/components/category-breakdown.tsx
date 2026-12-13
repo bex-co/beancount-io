@@ -7,7 +7,6 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { disclosureAccessibility } from "@/common/accessibility";
-import { breakableAccount } from "@/common/account-util";
 import { Ionicons } from "@expo/vector-icons";
 import { ColorTheme } from "@/types/theme-props";
 import { useThemeStyle } from "@/common/hooks/use-theme-style";
@@ -27,6 +26,7 @@ import {
   formatPercentWhole,
   formatSignedMoneyWithCurrency,
 } from "@/common/number-utils";
+import { AccountText } from "@/components/account-text";
 import { AmountText } from "@/components/amount-text";
 import { DashboardCard } from "@/components/dashboard-card";
 import { LoadingTile } from "@/components/loading-tile";
@@ -267,12 +267,11 @@ export function CategoryBreakdown({
       <>
         {chevron}
         <View style={styles.stackedColumn}>
-          <Text
+          <AccountText
             key={`stacked-child-name-${fontScale}`}
             style={styles.stackedChildName}
-          >
-            {breakableAccount(name)}
-          </Text>
+            account={name}
+          />
           <AmountText style={styles.stackedChildValue}>{amountText}</AmountText>
         </View>
       </>
@@ -348,9 +347,11 @@ export function CategoryBreakdown({
     const line1 = stacked ? (
       <View style={styles.topLine}>
         <View style={styles.stackedColumn}>
-          <Text key={`stacked-name-${fontScale}`} style={styles.stackedName}>
-            {breakableAccount(node.name)}
-          </Text>
+          <AccountText
+            key={`stacked-name-${fontScale}`}
+            style={styles.stackedName}
+            account={node.name}
+          />
           <AmountText mono="medium" style={styles.stackedValue}>
             {amountText}
           </AmountText>

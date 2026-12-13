@@ -38,9 +38,31 @@ export function dropRoot(account: string): string {
  * The account with a zero-width space after each separator, so a line breaks
  * between its components. At the largest text sizes an account is one unbroken
  * token and wrapped mid-word ("Assets:Bank:Checkin" / "g"); this wraps it as
- * "Assets:Bank:" / "Checking" (w21/627). For display only: the account itself,
- * and what VoiceOver reads, are unchanged.
+ * "Assets:Bank:" / "Checking" (w21/627). For drawing only, and only through
+ * `accountLine`, which keeps the plain text beside it for assistive tech.
  */
 export function breakableAccount(account: string): string {
   return account.split(SEGMENT_SEPARATOR).join(`${SEGMENT_SEPARATOR}​`);
+}
+
+/** A line naming an account: what is drawn, and what assistive tech gets. */
+export type AccountLine = { shown: string; spoken: string };
+
+/**
+ * `account` placed in a line by `format`, drawn with a break after each colon
+ * (unless `breaks` is false) and spoken without the breaks. A Text that drew
+ * the breaks with no label of its own gave its drawn string to VoiceOver, a
+ * braille display and Voice Control, a U+200B after every colon
+ * (w23-routine/414). Draw it with `AccountText`, or hand the whole line to
+ * `InlineError`.
+ */
+export function accountLine(
+  account: string,
+  format: (path: string) => string = (path) => path,
+  breaks = true,
+): AccountLine {
+  return {
+    shown: format(breaks ? breakableAccount(account) : account),
+    spoken: format(account),
+  };
 }

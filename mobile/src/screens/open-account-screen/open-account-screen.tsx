@@ -1,7 +1,8 @@
 import { useAccountCloseDates } from "@/common/hooks/use-account-close-dates";
-import { breakableAccount } from "@/common/account-util";
+import { accountLine } from "@/common/account-util";
 import { isolateAccountPath } from "@/common/bidi";
 import { formatLedgerDate } from "@/common/date-format";
+import { AccountText } from "@/components/account-text";
 import { InlineError } from "@/components/inline-error";
 import { useUnsavedChangesGuard } from "@/common/hooks/use-unsaved-changes-guard";
 import { isDraftDirty } from "@/common/draft-dirty";
@@ -464,13 +465,19 @@ export function OpenAccountScreenComponent(): JSX.Element {
   // The whole name as it will be written, wrapped at its colons: unbroken, the
   // preview read "Expenses:Entertainment:Str" / "eaming:Subscriptions" at AX2,
   // where the field beside the root shows only a few letters of what is typed
-  // (w23-routine/413). The field, the save and the duplicate check keep the
-  // plain name.
-  const shownAccount = isolateAccountPath(breakableAccount(account));
-  const namePreview =
-    nameOk && !alreadyOpen
-      ? t("openAccountNamePreview", { account: shownAccount })
-      : null;
+  // (w23-routine/413). The field, the save, the duplicate check and what
+  // VoiceOver reads keep the plain name (w23-routine/414).
+  const showsPreview = nameOk && !alreadyOpen;
+  const existingNotice = existing
+    ? accountLine(account, (path) =>
+        t(existing.key, {
+          account: isolateAccountPath(path),
+          ...(existing.date
+            ? { date: formatLedgerDate(existing.date, locale) }
+            : {}),
+        }),
+      )
+    : null;
   return (
     <SafeAreaView edges={["bottom"]} style={styles.container}>
       <Stack.Screen
@@ -567,21 +574,20 @@ export function OpenAccountScreenComponent(): JSX.Element {
             {validationMessage ? (
               <InlineError style={styles.error} message={validationMessage} />
             ) : null}
-            {existing ? (
-              <InlineError
-                style={styles.error}
-                message={t(existing.key, {
-                  account: shownAccount,
-                  ...(existing.date
-                    ? { date: formatLedgerDate(existing.date, locale) }
-                    : {}),
-                })}
-              />
+            {existingNotice ? (
+              <InlineError style={styles.error} message={existingNotice} />
             ) : null}
-            {namePreview ? (
-              <Text key={`preview-${fontScale}`} style={styles.preview}>
-                {namePreview}
-              </Text>
+            {showsPreview ? (
+              <AccountText
+                key={`preview-${fontScale}`}
+                style={styles.preview}
+                account={account}
+                format={(path) =>
+                  t("openAccountNamePreview", {
+                    account: isolateAccountPath(path),
+                  })
+                }
+              />
             ) : null}
           </View>
 

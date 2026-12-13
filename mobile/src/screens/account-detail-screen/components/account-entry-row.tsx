@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
-import { breakableAccount } from "@/common/account-util";
 import { isolateLtr } from "@/common/bidi";
+import { AccountText } from "@/components/account-text";
 import { journalChangeTone } from "@/screens/account-detail-screen/selectors/select-change-tone";
 import {
   LayoutChangeEvent,
@@ -325,15 +325,16 @@ export function AccountEntryRow({
               (w23-routine/348). A payee or narration keeps its tail cut.
               Where the title wraps, an account wraps at its colons, as the
               header above does: unbroken, the Open row read "Expenses:Ente" /
-              "rtainment:Stre" / "aming" at AX2 (w23-routine/413). */}
-          <Text
+              "rtainment:Stre" / "aming" at AX2 (w23-routine/413). A payee or
+              narration is drawn as it is (`breaks` false). */}
+          <AccountText
             key={`title-${fontScale}`}
             style={styles.title}
             numberOfLines={largeText ? undefined : 1}
             ellipsizeMode={row.titleIsAccount ? "middle" : "tail"}
-          >
-            {largeText && row.titleIsAccount ? breakableAccount(title) : title}
-          </Text>
+            account={title}
+            breaks={largeText && row.titleIsAccount === true}
+          />
           {typeLabelKey && (
             <View style={styles.typeBadge}>
               <Text key={`type-${fontScale}`} style={styles.typeBadgeText}>

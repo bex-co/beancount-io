@@ -5,9 +5,9 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import { breakableAccount } from "@/common/account-util";
 import { isolateAccountPath } from "@/common/bidi";
 import { fontSizes, fontWeights, useTheme } from "@/common/theme";
+import { AccountText } from "@/components/account-text";
 import { Ionicons } from "@expo/vector-icons";
 import { ColorTheme } from "@/types/theme-props";
 import { useThemeStyle } from "@/common/hooks/use-theme-style";
@@ -130,16 +130,25 @@ export const ListItem = ({
             {title}
           </Text>
         )}
-        <Text
-          key={`content-${fontScale}`}
-          style={[styles.content, !value && styles.placeholder]}
-          numberOfLines={account ? 3 : 1}
-          ellipsizeMode={account ? "head" : "middle"}
-        >
-          {account
-            ? isolateAccountPath(breakableAccount(account))
-            : content || "—"}
-        </Text>
+        {account ? (
+          <AccountText
+            key={`account-${fontScale}`}
+            style={styles.content}
+            numberOfLines={3}
+            ellipsizeMode="head"
+            account={account}
+            format={isolateAccountPath}
+          />
+        ) : (
+          <Text
+            key={`content-${fontScale}`}
+            style={[styles.content, !value && styles.placeholder]}
+            numberOfLines={1}
+            ellipsizeMode="middle"
+          >
+            {content || "—"}
+          </Text>
+        )}
       </View>
       <Ionicons
         name={directionalIcon("chevron-forward")}

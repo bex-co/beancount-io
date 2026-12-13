@@ -162,9 +162,13 @@ describe("isolateAccountPath", () => {
 
   // w21/766: Money flow, Entry Context balances and both budget cards still
   // drew the raw path, child before parent.
+  // Each draws it through `AccountText`, wrapped at its colons and labelled
+  // without the breaks (w23-routine/414), isolated by `format`.
   it("is what every other surface showing a path draws", () => {
     const read = (...parts: string[]) =>
-      fs.readFileSync(path.join(__dirname, "..", "..", ...parts), "utf8");
+      fs
+        .readFileSync(path.join(__dirname, "..", "..", ...parts), "utf8")
+        .replace(/\s+/g, "");
     for (const [file, drawn] of [
       [
         [
@@ -174,7 +178,7 @@ describe("isolateAccountPath", () => {
           "posting-row.tsx",
         ],
         // Wrapped at its colons at every size (w23-routine/380).
-        "{isolateAccountPath(breakableAccount(posting.account))}",
+        "account={posting.account}format={isolateAccountPath}",
       ],
       [
         [
@@ -184,16 +188,16 @@ describe("isolateAccountPath", () => {
           "balance-section.tsx",
         ],
         // Wrapped at its colons at every size (w23-routine/411).
-        "{isolateAccountPath(breakableAccount(balance.account))}",
+        "account={balance.account}format={isolateAccountPath}",
       ],
       [
         ["screens", "budget-screen", "components", "budget-group-card.tsx"],
         // Wrapped at its colons at every size (w23-routine/382).
-        "{isolateAccountPath(breakableAccount(group.account))}",
+        "account={group.account}format={isolateAccountPath}",
       ],
       [
         ["screens", "home-screen", "components", "budget-card.tsx"],
-        "{isolateAccountPath(breakableAccount(row.shortAccount))}",
+        "account={row.shortAccount}format={isolateAccountPath}",
       ],
       // w21/927: New Transaction, Add Budget, Transaction Filters and the Open
       // Account preview drew the raw path.
@@ -204,24 +208,28 @@ describe("isolateAccountPath", () => {
           "multi-postings-transaction-screen.tsx",
         ],
         // Wrapped at its colons at every size (w23-routine/379).
-        "? isolateAccountPath(breakableAccount(posting.account))",
+        "account={posting.account}format={isolateAccountPath}",
       ],
       [
         ["screens", "add-budget-screen", "add-budget-screen.tsx"],
         // Wrapped at its colons, as on New Transaction (w23-routine/410).
-        "? isolateAccountPath(breakableAccount(account))",
+        "account={account}format={isolateAccountPath}",
       ],
       [
         // Transaction Filters' account row, wrapped at its colons
         // (w23-routine/412).
         ["screens", "multi-postings-transaction", "list-item.tsx"],
-        "? isolateAccountPath(breakableAccount(account))",
+        "account={account}format={isolateAccountPath}",
       ],
       [
-        // The preview and the "already open" notice, wrapped at its colons
-        // (w23-routine/413).
+        // The preview, wrapped at its colons (w23-routine/413).
         ["screens", "open-account-screen", "open-account-screen.tsx"],
-        "const shownAccount = isolateAccountPath(breakableAccount(account));",
+        'account={account}format={(path)=>t("openAccountNamePreview",{account:isolateAccountPath(path),})}',
+      ],
+      [
+        // The "already open" notice, wrapped at its colons (w23-routine/413).
+        ["screens", "open-account-screen", "open-account-screen.tsx"],
+        "accountLine(account,(path)=>t(existing.key,{account:isolateAccountPath(path),",
       ],
     ] as const) {
       expect([file.at(-1), read(...file).includes(drawn)]).toEqual([
@@ -240,11 +248,9 @@ describe("isolateAccountPath", () => {
       ),
     ).toBe(true);
     expect(
-      read(
-        "screens",
-        "account-detail-screen",
-        "account-detail-screen.tsx",
-      ).includes("{isolateAccountPath(breakableAccount(account))}"),
+      read("screens", "account-detail-screen", "account-detail-screen.tsx")
+        .replace(/\s+/g, "")
+        .includes("account={account}format={isolateAccountPath}"),
     ).toBe(true);
     expect(
       read(

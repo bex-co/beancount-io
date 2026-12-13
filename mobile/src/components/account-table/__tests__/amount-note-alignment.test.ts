@@ -75,9 +75,6 @@ function loadRow(): (props: Record<string, unknown>) => Node {
     "@/common/valuation": {
       balanceNotes: (display: { notes: string[] }) => display.notes,
     },
-    "@/common/account-util": {
-      breakableAccount: (s: string) => s,
-    },
     "./flatten-rows": { rowDisclosure, flattenRows: () => [] },
     "@/common/rtl": {
       LEADING_TEXT_ALIGN: "left",

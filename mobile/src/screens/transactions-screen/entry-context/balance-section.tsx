@@ -1,10 +1,10 @@
-import { breakableAccount } from "@/common/account-util";
 import { isolateAccountPath } from "@/common/bidi";
 import React from "react";
 import { Text, View, StyleSheet, useWindowDimensions } from "react-native";
 import { useThemeStyle } from "@/common/hooks";
 import { fonts, fontSizes, fontWeights } from "@/common/theme";
 import { prefersStackedLayout } from "@/common/theme/dynamic-type";
+import { AccountText } from "@/components/account-text";
 import { AmountText } from "@/components/amount-text";
 import { ColorTheme } from "@/types/theme-props";
 import { LEADING_TEXT_ALIGN } from "@/common/rtl";
@@ -110,8 +110,16 @@ export const BalanceSection: React.FC<BalanceSectionProps> = ({
               rowStacked && styles.balanceRowStacked,
               index === balances.length - 1 && styles.balanceRowLast,
             ]}
+            // One stop, "account, amounts", as Money flow's posting row above
+            // reads: the account and each amount were stops of their own
+            // (w23-routine/414).
+            accessible
+            accessibilityLabel={[
+              isolateAccountPath(balance.account),
+              ...balance.amounts,
+            ].join(", ")}
           >
-            <Text
+            <AccountText
               key={`account-${fontScale}`}
               style={styles.balanceAccount}
               // As in Money flow above (w23-routine/380): at every size the
@@ -123,9 +131,9 @@ export const BalanceSection: React.FC<BalanceSectionProps> = ({
               // (w23-routine/411).
               numberOfLines={3}
               ellipsizeMode="head"
-            >
-              {isolateAccountPath(breakableAccount(balance.account))}
-            </Text>
+              account={balance.account}
+              format={isolateAccountPath}
+            />
             <View
               style={[
                 styles.balanceAmounts,

@@ -17,6 +17,10 @@ import * as flattenRowsModule from "../components/account-table/flatten-rows";
 import * as accountUtil from "../common/account-util";
 import * as ledgerFileBrowserUtils from "../screens/ledger-file-browser-screen/utils";
 import * as budgetFocus from "../screens/budget-screen/budget-focus";
+import {
+  brokenLabels,
+  loadAccountText,
+} from "../common/__tests__/fixtures/account-text";
 
 // iOS keeps a Text's native measurement when the text size changes while the
 // app is open, unless that Text remounts. These tests execute the real owners
@@ -103,16 +107,22 @@ const react = {
   ...hooks,
   Fragment: "Fragment",
   memo: (component: unknown) => component,
-  createElement: (type: unknown, props: any, ...children: any[]): Node => ({
-    type,
-    props: props ?? {},
-    children: children
-      .flat(Infinity)
-      .filter(
-        (child) => child !== null && child !== false && child !== undefined,
-      ),
-  }),
+  // `AccountText` renders in place: a row's account is the Text it draws.
+  createElement: (type: unknown, props: any, ...children: any[]): Node =>
+    type === accountText.AccountText
+      ? accountText.AccountText({ ...props })
+      : {
+          type,
+          props: props ?? {},
+          children: children
+            .flat(Infinity)
+            .filter(
+              (child) =>
+                child !== null && child !== false && child !== undefined,
+            ),
+        },
 };
+const accountText = loadAccountText(react);
 
 function transpile(file: string): string {
   return ts.transpileModule(
@@ -151,7 +161,8 @@ function load(
     React: react,
     require(id: string) {
       if (id === "react") return { __esModule: true, default: react, ...react };
-      return id in modules ? modules[id] : stubModule;
+      if (id in modules) return modules[id];
+      return id === "@/components/account-text" ? accountText : stubModule;
     },
   });
   return exports;
@@ -3277,7 +3288,6 @@ describe("CategoryBreakdown live font-scale remeasurement", () => {
           accessibilityState: { expanded },
         }),
       },
-      "@/common/account-util": accountUtil,
       "@/common/hooks/use-theme-style": themeHooks,
       "@/common/theme": {
         fontSizes: { xs: 11, sm: 12, md: 14, display: 24 },
@@ -3591,6 +3601,28 @@ describe("CategoryBreakdown live font-scale remeasurement", () => {
     const parent = rowById(atAx2, "category-row-Expenses:Household:Repairs");
     expect(parent.props.accessibilityLabel).toBe("Household:Repairs");
     expect(parent.props.accessibilityState).toEqual({ expanded: true });
+    // Rows that do not expand are no element of their own: their name Text
+    // is, and it reads the name without the breaks (w23-routine/414).
+    const streaming = rowById(
+      atAx2,
+      "category-row-Expenses:Entertainment:Streaming",
+    );
+    expect(streaming.type).toBe("View");
+    expect(
+      nameTexts(streaming, "stacked-name-").map(
+        (node) => node.props.accessibilityLabel,
+      ),
+    ).toEqual(["Entertainment:Streaming"]);
+    const appliances = rowById(
+      atAx2,
+      "category-row-Expenses:Household:Repairs:Maintenance:Appliances",
+    );
+    expect(
+      nameTexts(appliances, "stacked-child-name-").map(
+        (node) => node.props.accessibilityLabel,
+      ),
+    ).toEqual(["Maintenance:Appliances"]);
+    expect(brokenLabels(atAx2)).toEqual([]);
 
     // A child's own expand tap still opens its sub-accounts at AX2.
     rowById(
@@ -5956,7 +5988,6 @@ describe("PostingRow live font-scale remeasurement", () => {
     {
       "react-native": reactNative,
       "@expo/vector-icons": { Ionicons: "Ionicons" },
-      "@/common/account-util": accountUtil,
       "@/common/bidi": bidi,
       "@/common/hooks/use-theme-style": themeHooks,
       "@/common/hooks/use-translations": {
@@ -6199,7 +6230,6 @@ describe("AccountTable and AccountTableRow live font-scale remeasurement", () =>
       "@/common/valuation": {
         balanceNotes: (display: { notes?: string[] }) => display.notes ?? [],
       },
-      "@/common/account-util": accountUtil,
       "@/common/bidi": bidi,
       "@/components/amount-text": { AmountText: "AmountText" },
       "@/components/amount-text/hero-amount-fit": { HERO_AMOUNT_FIT: {} },
@@ -6816,7 +6846,6 @@ describe("BudgetGroupCard live font-scale remeasurement", () => {
     "screens/budget-screen/components/budget-group-card.tsx",
     {
       "react-native": reactNative,
-      "@/common/account-util": accountUtil,
       "@/common/bidi": bidi,
       "@/common/date-format": { formatLedgerDate: (d: string) => d },
       "@/components/crossfade": { FadeInView: "FadeInView" },
@@ -7045,6 +7074,12 @@ describe("BudgetGroupCard live font-scale remeasurement", () => {
       expect(textOf(title)).toBe(
         ["Expenses:", "Entertainment:", "Streaming"].join("​"),
       );
+      // The title is its own VoiceOver stop: it reads the account without
+      // the breaks (w23-routine/414).
+      expect(title.props.accessibilityLabel).toBe(
+        "Expenses:Entertainment:Streaming",
+      );
+      expect(brokenLabels(tree)).toEqual([]);
     }
   });
 });
@@ -7089,7 +7124,6 @@ describe("Home BudgetCard live font-scale remeasurement", () => {
       "../selectors/budget-panel-empty": {
         budgetPanelEmptyKey: () => "budgetPanelEmpty",
       },
-      "@/common/account-util": accountUtil,
       "@/common/bidi": bidi,
       "./home-skeletons": { BudgetSkeleton: "BudgetSkeleton" },
       "@/common/apollo/card-load-state": {
@@ -7240,6 +7274,7 @@ describe("Home BudgetCard live font-scale remeasurement", () => {
       expect(row.props.accessibilityLabel).toBe(
         "Expenses:Entertainment:Streaming",
       );
+      expect(brokenLabels(row)).toEqual([]);
       row.props.onPress();
     }
     expect(pushed[0]).toEqual({
@@ -7513,7 +7548,9 @@ const KEYED_TEXTS: [string, string[]][] = [
     [
       "{[styles.doneButton, !canSubmit && styles.doneButtonDisabled]}",
       "{[styles.label, wraps && styles.accountLabel]}",
-      "{[styles.value, wraps && styles.accountValue, muted && styles.valueMuted]}",
+      // The chosen account (`AccountText`), or the value.
+      "{valueStyle}",
+      "{valueStyle}",
       "{styles.label}",
       "{styles.help}",
       "{styles.help}",
@@ -7526,7 +7563,9 @@ const KEYED_TEXTS: [string, string[]][] = [
     "screens/multi-postings-transaction/multi-postings-transaction-screen.tsx",
     [
       "{[styles.doneButton, (!canSave || saving || metaFailed) && styles.doneButtonDisabled]}",
-      "{[styles.postingAccount, !posting.account && styles.postingAccountPlaceholder]}",
+      // The account (`AccountText`), or its placeholder.
+      "{styles.postingAccount}",
+      "{[styles.postingAccount, styles.postingAccountPlaceholder]}",
       "{[styles.signToggleText, { color: amountColor }]}",
       "{[styles.postingAutoTag, autoToggle.selected && styles.postingAutoTagActive]}",
       "{styles.addPostingText}",
@@ -7538,7 +7577,12 @@ const KEYED_TEXTS: [string, string[]][] = [
   // transaction filters (w22/024).
   [
     "screens/multi-postings-transaction/list-item.tsx",
-    ["{styles.title}", "{[styles.content, !value && styles.placeholder]}"],
+    [
+      "{styles.title}",
+      // An account (`AccountText`), or the content.
+      "{styles.content}",
+      "{[styles.content, !value && styles.placeholder]}",
+    ],
   ],
   // The Plan screen: the plan name and its cycle, renewal, source and managed-on
   // lines (w22/025), the paying-twice banner (w7/009), and a store plan's
@@ -7905,12 +7949,18 @@ for (const [file, styles] of KEYED_TEXTS)
     // comma) is still the same style.
     const squash = (text?: string) =>
       text?.replace(/\s+/g, "").replace(/,(?=[\]})])/g, "");
+    // `AccountText` renders one Text and nothing else, so its key is the
+    // Text's (w23-routine/414).
+    const tag = (element: ts.JsxOpeningLikeElement) => {
+      const name = element.tagName.getText();
+      return name === "AccountText" ? "Text" : name;
+    };
 
     it("keys each of its texts on the live scale", () => {
       for (const style of styles) {
         const text = elements.find(
           (element) =>
-            element.tagName.getText() === "Text" &&
+            tag(element) === "Text" &&
             squash(attribute(element, "style")) === squash(style),
         );
         expect(Boolean(text)).toBe(true);
@@ -7924,8 +7974,6 @@ for (const [file, styles] of KEYED_TEXTS)
       const keyed = elements.filter((element) =>
         (attribute(element, "key") ?? "").includes("fontScale"),
       );
-      expect(keyed.map((element) => element.tagName.getText())).toEqual(
-        styles.map(() => "Text"),
-      );
+      expect(keyed.map(tag)).toEqual(styles.map(() => "Text"));
     });
   });

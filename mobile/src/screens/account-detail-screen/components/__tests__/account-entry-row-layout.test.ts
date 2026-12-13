@@ -5,6 +5,10 @@ import ts from "typescript";
 import * as dynamicType from "../../../../common/theme/dynamic-type";
 import { fontSizes } from "../../../../common/theme/typography";
 import { HERO_AMOUNT_FIT } from "../../../../components/amount-text/hero-amount-fit";
+import {
+  brokenLabels,
+  withAccountText,
+} from "../../../../common/__tests__/fixtures/account-text";
 
 // Executes the real AccountEntryRow and inspects its resolved layout. At
 // accessibility text sizes a one-line title beside the trailing values cut
@@ -23,6 +27,16 @@ let fontScale = 1;
 // `onLayout` does on the device.
 let slots: unknown[] = [];
 let cursor = 0;
+// The title is the Text `AccountText` draws, rendered in place.
+const accountText = withAccountText(
+  (type: unknown, props: any, ...children: unknown[]): Node => ({
+    type,
+    props: props ?? {},
+    children: children
+      .flat()
+      .filter((child) => child != null && child !== false && child !== ""),
+  }),
+);
 const react = {
   useState: (initial: unknown) => {
     const index = cursor++;
@@ -30,13 +44,7 @@ const react = {
     return [slots[index], (next: unknown) => (slots[index] = next)];
   },
   useCallback: (fn: unknown) => fn,
-  createElement: (type: unknown, props: any, ...children: unknown[]): Node => ({
-    type,
-    props: props ?? {},
-    children: children
-      .flat()
-      .filter((child) => child != null && child !== false && child !== ""),
-  }),
+  createElement: accountText.createElement,
 };
 
 // `real` swaps stubbed modules for the real ones, for figures as the app
@@ -110,7 +118,7 @@ function load(
         type === "Transaction" ? null : "directiveBalance",
     },
     "@/common/rtl": { LEADING_TEXT_ALIGN: "left" },
-    "@/common/account-util": require("../../../../common/account-util"),
+    "@/components/account-text": accountText.module,
     "@/common/bidi": { isolateLtr: (text: string) => text },
     "@/common/theme/dynamic-type": dynamicType,
     // Import-free: the real one.
@@ -1256,9 +1264,13 @@ describe("AccountEntryRow account title where it wraps", () => {
 
   it("gives VoiceOver the account without the breaks", () => {
     fontScale = 2.143;
-    expect(titleOf(open).tree.props.accessibilityLabel).toBe(
+    const { tree, title } = titleOf(open);
+    expect(tree.props.accessibilityLabel).toBe(
       `${STREAMING}, open, $0, balance: $0`,
     );
+    // The title Text too (w23-routine/414).
+    expect(title.props.accessibilityLabel).toBe(STREAMING);
+    expect(brokenLabels(tree)).toEqual([]);
   });
 
   it("leaves a payee as it is, a colon in it too", () => {

@@ -31,16 +31,14 @@ describe("Home's budget panel rows at large text sizes", () => {
     const keyIdx = source.indexOf("key={`account-${fontScale}`}");
     expect(keyIdx >= 0).toBe(true);
     const account = source.slice(
-      source.lastIndexOf("<Text", keyIdx),
-      source.indexOf("</Text>", keyIdx),
+      source.lastIndexOf("<AccountText", keyIdx),
+      source.indexOf("/>", keyIdx),
     );
     expect(account.includes("numberOfLines={3}")).toBe(true);
     expect(account.includes('ellipsizeMode="head"')).toBe(true);
     expect(account.includes("numberOfLines={1}")).toBe(false);
-    expect(
-      account.includes(
-        "{isolateAccountPath(breakableAccount(row.shortAccount))}",
-      ),
-    ).toBe(true);
+    // Drawn with its breaks, labelled without them (w23-routine/414).
+    expect(account.includes("account={row.shortAccount}")).toBe(true);
+    expect(account.includes("format={isolateAccountPath}")).toBe(true);
   });
 });

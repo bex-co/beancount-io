@@ -51,16 +51,16 @@ describe("Budget card title at large text sizes", () => {
     const keyIdx = source.indexOf("key={`account-${fontScale}`}");
     expect(keyIdx >= 0).toBe(true);
     const title = source.slice(
-      source.lastIndexOf("<Text", keyIdx),
-      source.indexOf("</Text>", keyIdx),
+      source.lastIndexOf("<AccountText", keyIdx),
+      source.indexOf("/>", keyIdx),
     );
     expect(title.includes("numberOfLines={3}")).toBe(true);
     expect(title.includes('ellipsizeMode="head"')).toBe(true);
     expect(title.includes('"middle"')).toBe(false);
     expect(title.includes("numberOfLines={stacked")).toBe(false);
-    expect(
-      title.includes("{isolateAccountPath(breakableAccount(group.account))}"),
-    ).toBe(true);
+    // Drawn with its breaks, labelled without them (w23-routine/414).
+    expect(title.includes("account={group.account}")).toBe(true);
+    expect(title.includes("format={isolateAccountPath}")).toBe(true);
   });
 
   it("moves Update Budget under the account and remeasures live", () => {

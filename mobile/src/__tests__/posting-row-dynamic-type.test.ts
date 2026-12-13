@@ -42,18 +42,16 @@ describe("PostingRow at enlarged text sizes", () => {
     const keyIdx = SOURCE.indexOf("key={`account-${fontScale}`}");
     expect(keyIdx >= 0).toBe(true);
     const account = SOURCE.slice(
-      SOURCE.lastIndexOf("<Text", keyIdx),
-      SOURCE.indexOf("</Text>", keyIdx),
+      SOURCE.lastIndexOf("<AccountText", keyIdx),
+      SOURCE.indexOf("/>", keyIdx),
     );
     expect(account.includes("numberOfLines={3}")).toBe(true);
     expect(account.includes('ellipsizeMode="head"')).toBe(true);
     expect(account.includes("stacked")).toBe(false);
     expect(account.includes('"middle"')).toBe(false);
-    expect(
-      account.includes(
-        "{isolateAccountPath(breakableAccount(posting.account))}",
-      ),
-    ).toBe(true);
+    // Drawn with its breaks, labelled without them (w23-routine/414).
+    expect(account.includes("account={posting.account}")).toBe(true);
+    expect(account.includes("format={isolateAccountPath}")).toBe(true);
   });
 
   it("never truncates or splits the amount: one line that shrinks, never an ellipsis", () => {

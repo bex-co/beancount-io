@@ -2,7 +2,10 @@ import fs from "fs";
 import path from "path";
 import vm from "vm";
 import ts from "typescript";
-import * as accountUtil from "../../../../common/account-util";
+import {
+  brokenLabels,
+  withAccountText,
+} from "../../../../common/__tests__/fixtures/account-text";
 import * as bidi from "../../../../common/bidi";
 import * as dynamicType from "../../../../common/theme/dynamic-type";
 import * as formatEntryBalances from "../format-entry-balances";
@@ -25,17 +28,14 @@ describe("Entry Context balance rows", () => {
     const start = source.indexOf("style={styles.balanceAccount}");
     expect(start === -1).toBe(false);
     const account = source.slice(
-      source.lastIndexOf("<Text", start),
-      source.indexOf("</Text>", start),
+      source.lastIndexOf("<AccountText", start),
+      source.indexOf("/>", start),
     );
     expect(account.includes("numberOfLines={3}")).toBe(true);
     expect(account.includes('ellipsizeMode="head"')).toBe(true);
     expect(account.includes('"middle"')).toBe(false);
-    expect(
-      account.includes(
-        "{isolateAccountPath(breakableAccount(balance.account))}",
-      ),
-    ).toBe(true);
+    expect(account.includes("account={balance.account}")).toBe(true);
+    expect(account.includes("format={isolateAccountPath}")).toBe(true);
   });
 
   // w21/684: beside the amounts, the account read "Asset…king" at AX2.
@@ -89,15 +89,18 @@ describe("a balance row holding a lot", () => {
 type Node = { type: unknown; props: Record<string, any>; children: unknown[] };
 
 let fontScale = 1;
-const react = {
-  Fragment: "Fragment",
-  createElement: (type: unknown, props: any, ...children: unknown[]): Node => ({
+const accountText = withAccountText(
+  (type: unknown, props: any, ...children: unknown[]): Node => ({
     type,
     props: props ?? {},
     children: children
       .flat()
       .filter((child) => child != null && child !== false && child !== ""),
   }),
+);
+const react = {
+  Fragment: "Fragment",
+  createElement: accountText.createElement,
 };
 
 function load(): (props: Record<string, unknown>) => Node | null {
@@ -119,7 +122,7 @@ function load(): (props: Record<string, unknown>) => Node | null {
       View: "View",
       useWindowDimensions: () => ({ fontScale }),
     },
-    "@/common/account-util": accountUtil,
+    "@/components/account-text": accountText.module,
     "@/common/bidi": bidi,
     "@/common/hooks": { useThemeStyle: (fn: any) => fn({}) },
     "@/common/theme": {
@@ -184,5 +187,38 @@ describe("a balance row's account", () => {
         expect(text.props.key).toBe(`account-${scale}`);
       }
     }
+  });
+});
+
+// w23-routine/414: Balances Before's first row was a StaticText labelled
+// "Expenses:<U+200B>Food:<U+200B>Groceries", its amount a stop of its own, while
+// Money flow's posting row above read "To: Expenses:Food:Groceries, +$23.50".
+describe("a balance row read by VoiceOver", () => {
+  const section = () =>
+    BalanceSection({
+      title: "Balances Before",
+      balances: [
+        { account: "Expenses:Food:Groceries", amounts: ["277.75 USD"] },
+        { account: "Assets:Cash", amounts: ["4910.00 USD", "3 HOOL {10 USD}"] },
+      ],
+    });
+
+  it("is one stop, the plain account then its amounts", () => {
+    const rows = findAll(section(), (node) => node.props.accessible === true);
+    expect(rows.map((row) => row.props.accessibilityLabel)).toEqual([
+      "Expenses:Food:Groceries, 277.75 USD",
+      "Assets:Cash, 4910.00 USD, 3 HOOL {10 USD}",
+    ]);
+  });
+
+  it("gets no zero-width break anywhere, while the account still draws them", () => {
+    expect(brokenLabels(section())).toEqual([]);
+    const [account] = findAll(
+      section(),
+      (node) =>
+        node.type === "Text" && String(node.props.key).startsWith("account-"),
+    );
+    expect(account.props.accessibilityLabel).toBe("Expenses:Food:Groceries");
+    expect(String(account.children[0]).includes("​")).toBe(true);
   });
 });

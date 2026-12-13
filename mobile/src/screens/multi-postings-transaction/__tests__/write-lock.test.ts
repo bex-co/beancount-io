@@ -105,7 +105,6 @@ function openForm() {
       },
       "@/components/inline-error": { InlineError: "InlineError" },
       "@/common/bidi": { isolateAccountPath: (name: string) => name },
-      "@/common/account-util": { breakableAccount: (name: string) => name },
       "@/common/number-utils": {
         formatMoneyWithCurrency: (amount: number) => String(amount),
       },

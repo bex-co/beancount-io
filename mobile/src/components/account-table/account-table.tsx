@@ -38,8 +38,8 @@ import {
   type BalanceDisplay,
 } from "@/common/balance-display";
 import { balanceNotes } from "@/common/valuation";
-import { breakableAccount } from "@/common/account-util";
 import { isolateAccountPath } from "@/common/bidi";
+import { AccountText } from "@/components/account-text";
 import { AmountText } from "@/components/amount-text";
 import { HERO_AMOUNT_FIT } from "@/components/amount-text/hero-amount-fit";
 import { ThemedRefreshControl } from "@/components/dashboard-scroll-view";
@@ -407,7 +407,7 @@ const AccountTableRow = memo(function AccountTableRow({
         {guides}
         {chevron}
         <View style={styles.stackedColumn}>
-          <Text
+          <AccountText
             key={`stacked-name-${fontScale}`}
             style={[
               styles.stackedName,
@@ -417,9 +417,8 @@ const AccountTableRow = memo(function AccountTableRow({
                   ? styles.stackedNameTop
                   : styles.stackedNameChild,
             ]}
-          >
-            {breakableAccount(label)}
-          </Text>
+            account={label}
+          />
           {closedNote}
           {amountBlock}
         </View>

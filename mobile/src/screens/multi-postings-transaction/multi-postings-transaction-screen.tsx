@@ -1,5 +1,5 @@
 import { CardLoadFailure } from "@/components/card-load-failure";
-import { breakableAccount } from "@/common/account-util";
+import { AccountText } from "@/components/account-text";
 import { isolateAccountPath } from "@/common/bidi";
 import {
   currencyMinorUnits,
@@ -446,27 +446,34 @@ const PostingRow = ({
             if (event.nativeEvent.actionName === "delete") onRemove();
           }}
         >
-          <Text
-            // Remeasured on a live size change (mobile/AGENTS.md).
-            key={`posting-account-${fontScale}`}
-            style={[
-              styles.postingAccount,
-              !posting.account && styles.postingAccountPlaceholder,
-            ]}
-            // At every size the account wraps at its colons and, out of room on
-            // the last line, loses its head: the leaf is what tells two
-            // accounts apart. One middle-ellipsized line cut
-            // `Expenses:Food:Groceries` to "Expense...roceries" at the default
-            // size beside blank space, and two lines beside the last row's
-            // auto tag still cut `Expenses:Entertainment:Streaming` to
-            // "Expenses:" / "...nment:Streaming" (w23-routine/379).
-            numberOfLines={3}
-            ellipsizeMode="head"
-          >
-            {posting.account
-              ? isolateAccountPath(breakableAccount(posting.account))
-              : t("postingAccount")}
-          </Text>
+          {/* At every size the account wraps at its colons and, out of room on
+              the last line, loses its head: the leaf is what tells two
+              accounts apart. One middle-ellipsized line cut
+              `Expenses:Food:Groceries` to "Expense...roceries" at the default
+              size beside blank space, and two lines beside the last row's
+              auto tag still cut `Expenses:Entertainment:Streaming` to
+              "Expenses:" / "...nment:Streaming" (w23-routine/379). The
+              placeholder keeps the same box. */}
+          {posting.account ? (
+            <AccountText
+              // Remeasured on a live size change (mobile/AGENTS.md).
+              key={`posting-account-${fontScale}`}
+              style={styles.postingAccount}
+              numberOfLines={3}
+              ellipsizeMode="head"
+              account={posting.account}
+              format={isolateAccountPath}
+            />
+          ) : (
+            <Text
+              key={`posting-placeholder-${fontScale}`}
+              style={[styles.postingAccount, styles.postingAccountPlaceholder]}
+              numberOfLines={3}
+              ellipsizeMode="head"
+            >
+              {t("postingAccount")}
+            </Text>
+          )}
         </TouchableOpacity>
 
         <View

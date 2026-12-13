@@ -45,21 +45,26 @@ describe("New Transaction posting row layout", () => {
   it("keeps the account's leaf on up to three lines at every size", () => {
     const keyIdx = source.indexOf("key={`posting-account-${fontScale}`}");
     expect(keyIdx >= 0).toBe(true);
-    const textStart = source.lastIndexOf("<Text", keyIdx);
-    const textEnd = source.indexOf("</Text>", keyIdx);
+    const textStart = source.lastIndexOf("<AccountText", keyIdx);
+    const textEnd = source.indexOf("/>", keyIdx);
     const accountText = source.slice(textStart, textEnd);
     expect(accountText.includes("numberOfLines={3}")).toBe(true);
     expect(accountText.includes('ellipsizeMode="head"')).toBe(true);
     expect(accountText.includes("stacked")).toBe(false);
     expect(accountText.includes('"middle"')).toBe(false);
-    expect(
-      accountText.includes(
-        "isolateAccountPath(breakableAccount(posting.account))",
-      ),
-    ).toBe(true);
-    expect(accountText.includes("isolateAccountPath(posting.account)")).toBe(
-      false,
+    // Drawn with its breaks, labelled without them (w23-routine/414).
+    expect(accountText.includes("account={posting.account}")).toBe(true);
+    expect(accountText.includes("format={isolateAccountPath}")).toBe(true);
+    // The placeholder keeps the same box.
+    const placeholderIdx = source.indexOf(
+      "key={`posting-placeholder-${fontScale}`}",
     );
+    const placeholder = source.slice(
+      placeholderIdx,
+      source.indexOf("</Text>", placeholderIdx),
+    );
+    expect(placeholder.includes("numberOfLines={3}")).toBe(true);
+    expect(placeholder.includes('ellipsizeMode="head"')).toBe(true);
     // The row's flex: 1 wrapper would collapse in the column.
     expect(
       source.includes(

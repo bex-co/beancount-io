@@ -1,6 +1,6 @@
 import { budgetPanelEmptyKey } from "../selectors/budget-panel-empty";
-import { breakableAccount } from "@/common/account-util";
 import { isolateAccountPath } from "@/common/bidi";
+import { AccountText } from "@/components/account-text";
 import { useMemo } from "react";
 import { BudgetSkeleton } from "./home-skeletons";
 import { selectCardLoadState } from "@/common/apollo/card-load-state";
@@ -183,7 +183,7 @@ export function BudgetCard({
       }}
     >
       <View style={[styles.rowHeader, stacked && styles.rowHeaderStacked]}>
-        <Text
+        <AccountText
           key={`account-${fontScale}`}
           style={styles.account}
           // The Budget card's rule (w23-routine/382): the account wraps at its
@@ -192,9 +192,9 @@ export function BudgetCard({
           // budgets under the same parent read the same.
           numberOfLines={3}
           ellipsizeMode="head"
-        >
-          {isolateAccountPath(breakableAccount(row.shortAccount))}
-        </Text>
+          account={row.shortAccount}
+          format={isolateAccountPath}
+        />
         <AmountText style={[styles.amounts, stacked && styles.amountsStacked]}>
           {`${formatSignedMoneyWithCurrency(row.actualExact ?? row.actual, row.currency, false, row.scale)} / ${formatMoneyWithCurrency(row.budgetExact ?? row.budget, row.currency, row.scale)}`}
         </AmountText>

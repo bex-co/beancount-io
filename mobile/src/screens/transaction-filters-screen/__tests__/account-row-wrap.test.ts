@@ -1,3 +1,4 @@
+import { brokenLabels } from "../../../common/__tests__/fixtures/account-text";
 import {
   loadScreen,
   type Node,
@@ -19,7 +20,7 @@ let fontScale = 1;
 const item = loadScreen({
   file: "screens/multi-postings-transaction/list-item.tsx",
   component: "ListItem",
-  real: ["@/common/account-util", "@/common/bidi"],
+  real: ["@/common/bidi"],
   modules: {
     "react-native": {
       StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
@@ -34,12 +35,14 @@ const item = loadScreen({
   },
 });
 
-// A style array comes from the component's own VM realm: spread it to compare.
+// The value Text: the account's (`AccountText`) or the content's. A style
+// array comes from the component's own VM realm: spread it to compare.
 const render = (props: Record<string, unknown>) => {
   const row = item.render(props) as Node;
   const value = item.find(
     (node) =>
-      node.type === "Text" && String(node.props.key).startsWith("content-"),
+      node.type === "Text" &&
+      /^(content|account)-/.test(String(node.props.key)),
   );
   return { row, value };
 };
@@ -58,18 +61,22 @@ describe("a ListItem drawing an account (w23-routine/412)", () => {
       ]);
       expect(value.props.numberOfLines).toBe(3);
       expect(value.props.ellipsizeMode).toBe("head");
-      expect(value.props.key).toBe(`content-${scale}`);
-      expect([...value.props.style]).toEqual(["content", false]);
+      expect(value.props.key).toBe(`account-${scale}`);
+      expect(value.props.style).toBe("content");
     }
   });
 
   it("reads the account to VoiceOver without the zero-width breaks", () => {
     const onPress = () => undefined;
-    const { row } = render({ account: STREAMING, onPress });
+    const { row, value } = render({ account: STREAMING, onPress });
     expect(row.type).toBe("TouchableOpacity");
     expect(row.props.accessibilityRole).toBe("button");
     expect(row.props.accessibilityLabel).toBe(STREAMING);
     expect(row.props.onPress).toBe(onPress);
+    // The Text itself too, so nothing that names the row from its children
+    // gets the breaks (w23-routine/414).
+    expect(value.props.accessibilityLabel).toBe(STREAMING);
+    expect(brokenLabels(row)).toEqual([]);
   });
 });
 

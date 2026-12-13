@@ -8,6 +8,10 @@ import {
   revealAccountOverrides,
   rowDisclosure,
 } from "../flatten-rows";
+import {
+  brokenLabels,
+  withAccountText,
+} from "../../../common/__tests__/fixtures/account-text";
 import { closeDatesOf } from "../../../common/account-close-dates";
 import { closedAccountMark } from "../../../common/closed-account-mark";
 import { en } from "../../../translations/en";
@@ -50,6 +54,9 @@ function load(
   opened: Record<string, boolean> = {},
 ): Record<string, any> {
   const react = reactWith(opened);
+  // A stacked row's name is the Text `AccountText` draws, rendered in place.
+  const accountText = withAccountText(react.createElement);
+  react.createElement = accountText.createElement;
   const exports: Record<string, any> = {};
   const source = ts.transpileModule(
     fs.readFileSync(path.join(__dirname, "..", "account-table.tsx"), "utf8"),
@@ -87,7 +94,7 @@ function load(
       formatSignedMoneyWithCurrency: (value: number) => `$${value.toFixed(2)}`,
     },
     "@/common/valuation": { balanceNotes: () => [] },
-    "@/common/account-util": { breakableAccount: (name: string) => name },
+    "@/components/account-text": accountText.module,
     "@/common/bidi": { isolateAccountPath: (name: string) => name },
     "./flatten-rows": {
       categoryRowLabel,
@@ -285,4 +292,36 @@ describe("the Accounts table's closed mark", () => {
       expect(cash.props.accessibilityLabel).toBe("Assets:Cash, $5.00");
     });
   }
+});
+
+// w23-routine/414: a stacked row that expands but does not open has no label
+// of its own, so iOS names it from its children; the name Text it draws with
+// breaks reads the folded chain without them.
+describe("a stacked Accounts row that only expands", () => {
+  it("names itself from a name without the breaks", () => {
+    const { AccountTableRow } = load(true);
+    const row = AccountTableRow({
+      row: {
+        key: "Assets:Brokerage:Fidelity",
+        account: "Assets:Brokerage:Fidelity",
+        label: "Brokerage:Fidelity",
+        category: "assets",
+        value: 5,
+        depth: 1,
+        hasChildren: true,
+        expanded: false,
+        share: 0,
+      },
+      label: "Brokerage:Fidelity",
+      currency: "USD",
+      closedMark: null,
+      stacked: true,
+      fontScale: 2.143,
+      onToggle: () => undefined,
+    });
+    expect(row.type).toBe("TouchableOpacity");
+    expect(row.props.accessibilityLabel).toBe(undefined);
+    expect(texts(row)[0]).toBe("Brokerage:​Fidelity");
+    expect(brokenLabels(row)).toEqual([]);
+  });
 });

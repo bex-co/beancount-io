@@ -55,13 +55,15 @@ describe("live regions and VoiceOver", () => {
     ).toBe(true);
   });
 
+  // What is announced is the message as spoken: an account in it without the
+  // breaks it is drawn with (w23-routine/414).
   it("inline errors announce when their message changes", () => {
     const src = read(
       path.join(srcDir, "components/inline-error/index.tsx"),
     ).replace(/\s+/g, "");
     expect(
       src.includes(
-        'if(Platform.OS==="ios")AccessibilityInfo.announceForAccessibility(message);},[message]',
+        'if(Platform.OS==="ios")AccessibilityInfo.announceForAccessibility(spoken);},[spoken]',
       ),
     ).toBe(true);
   });

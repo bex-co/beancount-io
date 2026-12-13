@@ -1,4 +1,3 @@
-import { breakableAccount } from "@/common/account-util";
 import { isolateAccountPath } from "@/common/bidi";
 import { formatLedgerDate } from "@/common/date-format";
 import {
@@ -8,6 +7,7 @@ import {
   View,
   useWindowDimensions,
 } from "react-native";
+import { AccountText } from "@/components/account-text";
 import { FadeInView } from "@/components/crossfade";
 import { ColorTheme } from "@/types/theme-props";
 import {
@@ -319,7 +319,7 @@ export function BudgetGroupCard({
     <DashboardCard bleed>
       <View style={styles.header}>
         <View style={[styles.titleRow, stacked && styles.titleStacked]}>
-          <Text
+          <AccountText
             // Remeasured on a live size change (mobile/AGENTS.md).
             key={`account-${fontScale}`}
             style={[styles.account, stacked && styles.accountStacked]}
@@ -331,9 +331,9 @@ export function BudgetGroupCard({
             // lines split a word at AX2 (w23-routine/382).
             numberOfLines={3}
             ellipsizeMode="head"
-          >
-            {isolateAccountPath(breakableAccount(group.account))}
-          </Text>
+            account={group.account}
+            format={isolateAccountPath}
+          />
           {onUpdate && !budgetHasEnded(endsOn, today) && (
             <TouchableOpacity
               style={[

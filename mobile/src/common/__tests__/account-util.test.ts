@@ -1,4 +1,5 @@
 import {
+  accountLine,
   breakableAccount,
   dropRoot,
   leafName,
@@ -90,7 +91,10 @@ describe("breakableAccount on the stacked Accounts row and the detail header", (
 
   it("is what the stacked Accounts row draws, not the wide row", () => {
     const table = read("components", "account-table", "account-table.tsx");
-    expect(table.includes("{breakableAccount(label)}</Text>")).toBe(true);
+    expect(
+      table.includes("<AccountTextkey={`stacked-name-${fontScale}`}"),
+    ).toBe(true);
+    expect(table.includes("account={label}/>")).toBe(true);
     // The wide row keeps its middle ellipsis on the unbroken label.
     expect(table.includes('ellipsizeMode="middle"')).toBe(true);
   });
@@ -102,7 +106,38 @@ describe("breakableAccount on the stacked Accounts row and the detail header", (
       "account-detail-screen.tsx",
     );
     expect(
-      detail.includes("{isolateAccountPath(breakableAccount(account))}"),
+      detail.includes("account={account}format={isolateAccountPath}/>"),
     ).toBe(true);
+    // The order `AccountText` keeps: the breaks first, then the isolates.
+    expect(accountLine("Assets:Bank", (path) => `[${path}]`).shown).toBe(
+      "[Assets:​Bank]",
+    );
+  });
+});
+
+// w23-routine/414: five drawings of the breaks had no label of their own, so
+// VoiceOver, a braille display and Voice Control got "Expenses:<U+200B>Food".
+describe("accountLine", () => {
+  it("draws the breaks and speaks the account as written", () => {
+    expect(accountLine("Expenses:Food:Groceries")).toEqual({
+      shown: "Expenses:​Food:​Groceries",
+      spoken: "Expenses:Food:Groceries",
+    });
+  });
+
+  it("places both in the same line", () => {
+    const line = accountLine(
+      "Expenses:Entertainment",
+      (path) => `Will be created as ${path}`,
+    );
+    expect(line.shown).toBe("Will be created as Expenses:​Entertainment");
+    expect(line.spoken).toBe("Will be created as Expenses:Entertainment");
+  });
+
+  it("draws the account unbroken when asked", () => {
+    expect(accountLine("Assets:Cash", undefined, false)).toEqual({
+      shown: "Assets:Cash",
+      spoken: "Assets:Cash",
+    });
   });
 });
