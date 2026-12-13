@@ -371,6 +371,9 @@
                 },
                 "source": {
                   "type": "string"
+                },
+                "code": {
+                  "type": "string"
                 }
               },
               "required": [
@@ -11458,6 +11461,9 @@
                           },
                           "source": {
                             "type": "string"
+                          },
+                          "code": {
+                            "type": "string"
                           }
                         },
                         "required": [
@@ -11817,6 +11823,9 @@
                           },
                           "source": {
                             "type": "string"
+                          },
+                          "code": {
+                            "type": "string"
                           }
                         },
                         "required": [
@@ -12127,6 +12136,9 @@
                           },
                           "source": {
                             "type": "string"
+                          },
+                          "code": {
+                            "type": "string"
                           }
                         },
                         "required": [
@@ -12372,6 +12384,9 @@
                             "type": "string"
                           },
                           "source": {
+                            "type": "string"
+                          },
+                          "code": {
                             "type": "string"
                           }
                         },
@@ -12624,6 +12639,9 @@
                             "type": "string"
                           },
                           "source": {
+                            "type": "string"
+                          },
+                          "code": {
                             "type": "string"
                           }
                         },
@@ -13114,6 +13132,9 @@
                           },
                           "source": {
                             "type": "string"
+                          },
+                          "code": {
+                            "type": "string"
                           }
                         },
                         "required": [
@@ -13385,6 +13406,9 @@
                             "type": "string"
                           },
                           "source": {
+                            "type": "string"
+                          },
+                          "code": {
                             "type": "string"
                           }
                         },
@@ -13678,6 +13702,9 @@
                           },
                           "source": {
                             "type": "string"
+                          },
+                          "code": {
+                            "type": "string"
                           }
                         },
                         "required": [
@@ -13942,6 +13969,9 @@
                             "type": "string"
                           },
                           "source": {
+                            "type": "string"
+                          },
+                          "code": {
                             "type": "string"
                           }
                         },

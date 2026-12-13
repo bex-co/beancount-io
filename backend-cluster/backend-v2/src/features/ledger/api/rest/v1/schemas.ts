@@ -74,6 +74,17 @@ export const removeIncludesBody = {
 };
 
 /**
+ * One bean-check error as REST v1 publishes it: the message, `file:line` when
+ * the loader reports one, and the engine's stable error code when it has one
+ * (matches `BeanCheckError` and MCP's `beanCheckErrorSchema`, w31-routine/502).
+ */
+export const beanCheckErrorSchema = z.strictObject({
+  message: z.string(),
+  source: z.string().optional(),
+  code: z.string().optional(),
+});
+
+/**
  * The ledger's projection check for a structured write, flat as the append
  * result publishes it: the error counts before and after plus the errors
  * the write adds. Always computed — `allowInvalid` suppresses only the
@@ -82,12 +93,7 @@ export const removeIncludesBody = {
 export const writeProjectionShape = {
   errorsBefore: z.number().int(),
   errorsAfter: z.number().int(),
-  newErrors: z.array(
-    z.strictObject({
-      message: z.string(),
-      source: z.string().optional(),
-    }),
-  ),
+  newErrors: z.array(beanCheckErrorSchema),
   valid: z.boolean().openapi({
     description:
       "True only when the write adds no bean-check error. A dry run returns the new errors instead of refusing, so gate on this, not on the status.",

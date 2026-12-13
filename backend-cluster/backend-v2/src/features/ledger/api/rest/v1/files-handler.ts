@@ -19,6 +19,7 @@ import {
   unloadedLedgerFiles,
 } from "@/features/ledger/utils/file-write-gate";
 import {
+  beanCheckErrorSchema,
   dryRunBody,
   ledgerIdOf,
   ledgerPathSchema,
@@ -144,9 +145,7 @@ const commitAckSchema = z
       description:
         "True only when the change adds no bean-check error. A dry run reports the new errors instead of refusing, so gate on this, not on the status.",
     }),
-    newErrors: z.array(
-      z.strictObject({ message: z.string(), source: z.string().optional() }),
-    ),
+    newErrors: z.array(beanCheckErrorSchema),
     checked: z.literal(false).optional().openapi({
       description:
         "Present, as false, when bean-check could not read the ledger's current errors, so `valid` and `newErrors` say nothing; `checkError` says why. Nothing is refused on it.",

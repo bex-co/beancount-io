@@ -16,15 +16,19 @@ class FileCommitAckNewErrorsItem:
     Attributes:
         message (str):
         source (str | Unset):
+        code (str | Unset):
     """
 
     message: str
     source: str | Unset = UNSET
+    code: str | Unset = UNSET
 
     def to_dict(self) -> dict[str, Any]:
         message = self.message
 
         source = self.source
+
+        code = self.code
 
         field_dict: dict[str, Any] = {}
 
@@ -35,6 +39,8 @@ class FileCommitAckNewErrorsItem:
         )
         if source is not UNSET:
             field_dict["source"] = source
+        if code is not UNSET:
+            field_dict["code"] = code
 
         return field_dict
 
@@ -45,9 +51,12 @@ class FileCommitAckNewErrorsItem:
 
         source = d.pop("source", UNSET)
 
+        code = d.pop("code", UNSET)
+
         file_commit_ack_new_errors_item = cls(
             message=message,
             source=source,
+            code=code,
         )
 
         return file_commit_ack_new_errors_item
