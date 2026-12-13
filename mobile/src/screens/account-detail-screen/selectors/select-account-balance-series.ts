@@ -31,7 +31,8 @@ import {
  * latest point is valued at the price of its own date — the account's last
  * change — which for a holding left alone for months is an old one.) Any
  * balance reads at it when known, and the balance series ends on it; a money
- * total carries what it discloses about its basis (see `selectValuation`).
+ * total carries what it discloses about its basis (see `selectValuation`),
+ * with the display's own "not in total" list.
  */
 export function selectAccountBalanceDisplay(
   currency: string,
@@ -69,23 +70,32 @@ export function selectAccountBalanceDisplay(
   // A commodity's figure discloses its prices as a total's does: a holding
   // left on a stale price, or one priced only in its cost currency, says so
   // (w21/426).
+  const valuation = selectValuation({
+    market: hasCurrent ? current : latest?.balance,
+    units: unitsBalance,
+    unitsByCost:
+      unitsByCost === undefined
+        ? undefined
+        : latestBalance(
+            happened(unitsByCost.getLedgerAccountReport?.linechartData),
+          ),
+    currency,
+    date: hasCurrent ? today : latest?.date,
+    today,
+    prices,
+    managed,
+  });
+  // One list of what the header leaves out, the display's: the status line
+  // counts it and the sheet it opens lists it. The market map's own list
+  // also held a one-commodity balance's units and its lots' cost, so a
+  // header reading "-2,500.00 EUR" opened "-2,500.00 EUR · Not in total",
+  // and a fund lot's CHF cost was a row the line never counted
+  // (w23-routine/407). A balance read in units with no value leaves nothing
+  // out, as the dashboard's register shows it whole; its at-cost row names
+  // a lot bought in another currency, as the dashboard's Net Worth does.
   return {
     ...display,
-    valuation: selectValuation({
-      market: hasCurrent ? current : latest?.balance,
-      units: unitsBalance,
-      unitsByCost:
-        unitsByCost === undefined
-          ? undefined
-          : latestBalance(
-              happened(unitsByCost.getLedgerAccountReport?.linechartData),
-            ),
-      currency,
-      date: hasCurrent ? today : latest?.date,
-      today,
-      prices,
-      managed,
-    }),
+    valuation: { ...valuation, notInTotal: display.notInTotal },
   };
 }
 
