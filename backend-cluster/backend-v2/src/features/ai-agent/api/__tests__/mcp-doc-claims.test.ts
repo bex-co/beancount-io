@@ -333,6 +333,9 @@ const STALE = [
   // w31-routine/472: resources/list stops at one page of ledgers; it does not
   // hold all of them.
   "each of the credential's ledgers' static reads",
+  // w31-routine/510: an explicit empty or blank optional accountId filter is
+  // refused with BAD_USER_INPUT (w31-routine/058); omit it to read every account.
+  "an optional account filter left empty still means every account",
 ];
 
 let served: Served;

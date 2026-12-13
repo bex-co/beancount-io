@@ -2591,8 +2591,9 @@ its member by index, as a schema refusal does: a NUL in the third entry of an
 contain a NUL (U+0000) character`.
 
 - A bank id (`itemId`, `accountId`, `transactionIds`) may not be empty or
-  blank (w1/189); an optional account filter left empty still means every
-  account.
+  blank when passed — including an explicit empty or blank optional `accountId`
+  filter, which is refused with `BAD_USER_INPUT`; omit `accountId` to select
+  every account (w1/189, w31-routine/058).
 - A string may not contain a NUL (U+0000) or an unpaired surrogate (text that
   is not valid Unicode). Ledger file text (`content`, `text`, `newContent`, and
   `files[]` `content`/`old_string`/`new_string`) may contain a NUL, because a
