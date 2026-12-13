@@ -89,4 +89,27 @@ describe("LedgerShellService quoted-FROM normalization", () => {
       { repoPaths: undefined },
     );
   });
+
+  it.each([
+    'BALANCES FROM "NETFLIX" = payee',
+    "JOURNAL 'Assets:Bank:Checking' FROM \"NETFLIX\" = payee",
+    'BALANCES FROM "Groceries" = narration',
+    "BALANCES FROM \"Payee\" = 'TRADER JOES'",
+    'BALANCES FROM "work" IN tags',
+  ])(
+    "preserves double-quoted string literals after FROM in non-SELECT queries (w31-routine/517): %s",
+    async (query) => {
+      await makeService().queryShell({
+        ledgerId: "open_ledger/example",
+        userId: undefined,
+        query,
+      });
+      expect(queryLedgerFilesResult).toHaveBeenCalledWith(
+        expect.anything(),
+        "main.beancount",
+        query,
+        { repoPaths: undefined },
+      );
+    },
+  );
 });

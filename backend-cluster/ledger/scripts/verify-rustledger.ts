@@ -7439,6 +7439,95 @@ async function main(): Promise<void> {
     "normalized quoted FROM returns the unquoted query's rows",
   );
 
+  // Non-SELECT quoted FROM string literals (w31-routine/517): BALANCES and
+  // JOURNAL FROM clauses never take a table name, so leading double-quoted
+  // string literals must survive normalizeBqlQueryForEngine / queryShell
+  // instead of being unquoted into missing column names, while SELECT and
+  // inner-subquery quoted tables keep matching their unquoted counterparts.
+  const quotedFromLiteralLedger = [
+    'option "operating_currency" "USD"',
+    "2026-01-01 open Assets:Bank:Checking USD",
+    "2026-01-01 open Expenses:Entertainment:Streaming USD",
+    "2026-01-01 open Expenses:Food:Groceries USD",
+    "2026-01-01 open Income:Salary USD",
+    '2026-01-15 * "Employer" "Paycheck"',
+    "  Assets:Bank:Checking   5000.00 USD",
+    "  Income:Salary         -5000.00 USD",
+    '2026-02-10 * "NETFLIX" "Streaming subscription"',
+    "  Expenses:Entertainment:Streaming  15.49 USD",
+    "  Assets:Bank:Checking             -15.49 USD",
+    '2026-02-12 * "TRADER JOES" "Groceries" #work',
+    "  Expenses:Food:Groceries  42.00 USD",
+    "  Assets:Bank:Checking    -42.00 USD",
+    "",
+  ].join("\n");
+  const quotedFromLiteralShell = new LedgerShellService(
+    singleFileRepoFactory(quotedFromLiteralLedger) as never,
+    {} as never,
+  );
+  const quotedFromLiteralParams = {
+    ledgerId: "synthetic/bql-from-quotes-non-select",
+    userId: undefined,
+  };
+  for (const [doubleQuoted, singleQuoted, expectedRowCount] of [
+    [
+      'BALANCES FROM "NETFLIX" = payee',
+      "BALANCES FROM 'NETFLIX' = payee",
+      2,
+    ],
+    [
+      "JOURNAL 'Assets:Bank:Checking' FROM \"NETFLIX\" = payee",
+      "JOURNAL 'Assets:Bank:Checking' FROM 'NETFLIX' = payee",
+      1,
+    ],
+    [
+      'BALANCES FROM "Groceries" = narration',
+      "BALANCES FROM 'Groceries' = narration",
+      2,
+    ],
+    [
+      "BALANCES FROM \"Payee\" = 'TRADER JOES'",
+      "BALANCES FROM 'Payee' = 'TRADER JOES'",
+      0,
+    ],
+    [
+      'BALANCES FROM "work" IN tags',
+      "BALANCES FROM 'work' IN tags",
+      2,
+    ],
+  ] as const) {
+    const dq = await quotedFromLiteralShell.queryShell({
+      ...quotedFromLiteralParams,
+      query: doubleQuoted,
+    });
+    const sq = await quotedFromLiteralShell.queryShell({
+      ...quotedFromLiteralParams,
+      query: singleQuoted,
+    });
+    assert(
+      dq.table?.rows.length === expectedRowCount,
+      `${doubleQuoted} returns ${expectedRowCount} rows through LedgerShellService.queryShell (w31-routine/517)`,
+    );
+    deepStrictEqual(
+      dq.table?.rows,
+      sq.table?.rows,
+      `${doubleQuoted} matches ${singleQuoted} through LedgerShellService.queryShell (w31-routine/517)`,
+    );
+  }
+  const innerQuotedAccounts = await quotedFromLiteralShell.queryShell({
+    ...quotedFromLiteralParams,
+    query: 'SELECT * FROM (SELECT * FROM "accounts")',
+  });
+  const innerBareAccounts = await quotedFromLiteralShell.queryShell({
+    ...quotedFromLiteralParams,
+    query: "SELECT * FROM (SELECT * FROM accounts)",
+  });
+  deepStrictEqual(
+    innerQuotedAccounts.table?.rows,
+    innerBareAccounts.table?.rows,
+    'SELECT * FROM (SELECT * FROM "accounts") keeps matching unquoted inner table (w31-routine/517)',
+  );
+
   // Column fold (w23-routine/116): the engine folds a column FROM only in the bare-`;`
   // and `)`-terminated forms, while stock folds it in every form and tables
   // the dual `accounts` in every form — so the shell pipeline re-earns the

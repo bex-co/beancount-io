@@ -14,6 +14,12 @@
  * strippers make. Deliberately narrow, because rewriting identifiers is where
  * a normalizer could invent meaning:
  *
+ * - Only `SELECT` statements are rewritten (w31-routine/517): in BQL's grammar
+ *   `SELECT` is the only statement whose `FROM` accepts a table name, while
+ *   `BALANCES`, `JOURNAL`, and `PRINT` only accept entry-filter expressions or
+ *   scope windows after `FROM`, where `"<ident>"` is a string literal (e.g.
+ *   `BALANCES FROM "NETFLIX" = payee`) or a quoted column for
+ *   `quotedColumnError` to handle.
  * - Only a `"` immediately after `FROM` + whitespace is touched, and only
  *   when the quoted text is a valid bare identifier (`[A-Za-z_][A-Za-z0-9_]*`)
  *   followed by a table-position continuation (end, whitespace, `;`, `,`,
@@ -30,6 +36,7 @@
  */
 import { matchFromKeyword } from "./bql-scan";
 export function unquoteBqlFromTables(query: string): string {
+  if (!startsWithSelect(query)) return query;
   const out = query.split("");
   // `null` = outside a literal; otherwise the quote character that opened it.
   let quote: string | null = null;
@@ -61,6 +68,30 @@ export function unquoteBqlFromTables(query: string): string {
     i = rewrite.end;
   }
   return quote === null ? out.join("") : query;
+}
+
+/**
+ * Whether `query` starts with a `SELECT` statement after leading whitespace
+ * and block comments. An unclosed leading comment returns `false`.
+ */
+function startsWithSelect(query: string): boolean {
+  let i = 0;
+  while (i < query.length) {
+    if (/\s/.test(query[i] as string)) {
+      i += 1;
+      continue;
+    }
+    if (query[i] === "/" && query[i + 1] === "*") {
+      const close = query.indexOf("*/", i + 2);
+      if (close === -1) return false;
+      i = close + 2;
+      continue;
+    }
+    break;
+  }
+  if (query.slice(i, i + 6).toUpperCase() !== "SELECT") return false;
+  const next = i + 6 < query.length ? (query[i + 6] as string) : "";
+  return next === "" || !/[A-Za-z0-9_]/.test(next);
 }
 
 /**

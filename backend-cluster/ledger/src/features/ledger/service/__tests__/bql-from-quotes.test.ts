@@ -79,4 +79,58 @@ describe("unquoteBqlFromTables", () => {
       unquoteBqlFromTables('SELECT count(*) FROM (SELECT * FROM "entries")'),
     ).toBe("SELECT count(*) FROM (SELECT * FROM  entries )");
   });
+
+  it.each([
+    ['SELECT count(*) FROM "entries"', "SELECT count(*) FROM  entries "],
+    ['SELECT * FROM "accounts"', "SELECT * FROM  accounts "],
+    [
+      'SELECT count(*) FROM "nosuchtable"',
+      "SELECT count(*) FROM  nosuchtable ",
+    ],
+    [
+      'SELECT * FROM (SELECT * FROM "accounts")',
+      "SELECT * FROM (SELECT * FROM  accounts )",
+    ],
+    [
+      '  \n\t select count(*) from "entries"',
+      "  \n\t select count(*) from  entries ",
+    ],
+    [
+      '/* lead */ SELECT count(*) FROM "entries"',
+      "/* lead */ SELECT count(*) FROM  entries ",
+    ],
+    [
+      '/* c1 */ /* c2 */ SELECT * FROM "accounts"',
+      "/* c1 */ /* c2 */ SELECT * FROM  accounts ",
+    ],
+  ])(
+    "still unquotes SELECT and inner subquery FROM table names: %s",
+    (query, expected) => {
+      expect(unquoteBqlFromTables(query)).toBe(expected);
+    },
+  );
+
+  it.each([
+    'BALANCES FROM "NETFLIX" = payee',
+    "JOURNAL 'Assets:Bank:Checking' FROM \"NETFLIX\" = payee",
+    'BALANCES FROM "Groceries" = narration',
+    "BALANCES FROM \"Payee\" = 'TRADER JOES'",
+    'BALANCES FROM "work" IN tags',
+    "BALANCES FROM \"payee\" = 'TRADER JOES'",
+    'PRINT FROM "NETFLIX" = payee',
+    '  balances from "NETFLIX" = payee',
+    '/* note */ BALANCES FROM "NETFLIX" = payee',
+    'BALANCES AT units FROM "NETFLIX" = payee',
+    'BALANCES FROM "entries"',
+    'JOURNAL "Assets:Bank:Checking" FROM "NETFLIX" = payee',
+    "JOURNAL 'SELECT' FROM \"NETFLIX\" = payee",
+    'BALANCES FROM "SELECT" = payee',
+    'SELECT_FOO FROM "entries"',
+    '/* unclosed SELECT * FROM "entries"',
+  ])(
+    "leaves non-SELECT FROM string literals untouched (w31-routine/517): %s",
+    (query) => {
+      expect(unquoteBqlFromTables(query)).toBe(query);
+    },
+  );
 });
