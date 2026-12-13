@@ -147,6 +147,7 @@ function openForm() {
       screen.render();
     },
     pressDone: () => done().props.onPress() as Promise<void>,
+    doneLabel: () => (done().children[0] as Node).children,
     /** Whether each field refuses edits: date, account, interval, amount, currency. */
     held: () => [
       row("date").props.disabled,
@@ -164,6 +165,7 @@ describe("Add Budget while Done's write is on its way", () => {
     form.pickAccount("Expenses:Food");
     form.typeAmount("50");
     expect(form.held()).toEqual([false, false, false, false, false]);
+    expect(form.doneLabel()).toEqual(["done"]);
   });
 
   it("holds every field still until the write settles", async () => {
@@ -174,11 +176,15 @@ describe("Add Budget while Done's write is on its way", () => {
     form.render();
     expect(form.guard.writing).toBe(true);
     expect(form.held()).toEqual([true, true, true, true, true]);
+    // w23-routine/403: the header said "Done" in grey, as on a form that
+    // cannot be sent, while Back waited; it says the budget is being saved.
+    expect(form.doneLabel()).toEqual(["saving"]);
 
     form.write.settle({ ok: false, message: "Refused" });
     await saving;
     form.render();
     expect(form.held()).toEqual([false, false, false, false, false]);
+    expect(form.doneLabel()).toEqual(["done"]);
     expect(
       form
         .findAll((el) => el.type === "InlineError")

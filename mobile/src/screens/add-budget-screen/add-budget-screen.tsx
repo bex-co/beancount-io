@@ -528,9 +528,13 @@ function AddBudgetScreenImpl(): JSX.Element {
                   styles.doneButton,
                   !canSubmit && styles.doneButtonDisabled,
                 ]}
+                numberOfLines={1}
                 maxFontSizeMultiplier={headerActionMaxFontSizeMultiplier}
               >
-                {t("done")}
+                {/* Says the write is on its way, as Open Account's "Opening…"
+                    does: Back waits and the fields hold still meanwhile, so a
+                    grey Done alone read as a frozen form (w23-routine/403). */}
+                {loading ? t("saving") : t("done")}
               </Text>
             </Pressable>
           ),
