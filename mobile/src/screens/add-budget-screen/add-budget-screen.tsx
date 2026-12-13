@@ -576,6 +576,7 @@ function AddBudgetScreenImpl(): JSX.Element {
               placeholder={budgetAmountPlaceholder(
                 isUpdate || existing !== undefined,
                 params.currentAmount ?? existing?.amount,
+                commaDecimal,
               )}
               placeholderTextColor={theme.controlPlaceholder}
               keyboardType={
