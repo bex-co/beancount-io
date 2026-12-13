@@ -3,6 +3,7 @@ import path from "path";
 import vm from "vm";
 import ts from "typescript";
 import * as dynamicType from "../../../common/theme/dynamic-type";
+import * as numberLocale from "../../../common/number-locale";
 
 // Executes the real ValuationSheet and inspects its accessibility tree. The
 // full-screen backdrop was an accessible button named "Done", and an
@@ -11,6 +12,7 @@ import * as dynamicType from "../../../common/theme/dynamic-type";
 type Node = { type: unknown; props: Record<string, any>; children: unknown[] };
 
 let fontScale = 1;
+let locale = "en";
 let guest: { requestSignIn: () => void } | null = null;
 
 const react = {
@@ -57,9 +59,10 @@ function load(): (props: Record<string, unknown>) => Node | null {
     },
     "@/common/hooks/use-theme-style": { useThemeStyle: (fn: any) => fn({}) },
     "@/common/hooks/use-translations": {
-      useTranslations: () => ({ t: (key: string) => key, locale: "en" }),
+      useTranslations: () => ({ t: (key: string) => key, locale }),
     },
     "@/common/date-format": { formatLedgerDateShort: (date: string) => date },
+    "@/common/number-locale": numberLocale,
     "@/common/balance-display": {
       formatHolding: (holding: { number: number; currency: string }) =>
         `${holding.number} ${holding.currency}`,
@@ -204,6 +207,46 @@ describe("ValuationSheet rows at enlarged text", () => {
       expect(flat(detail.props.style).alignItems).toBe("flex-start");
     }
     expect(stacked[0].props.accessibilityLabel.includes("NWRB")).toBe(true);
+  });
+});
+
+// w23-routine/390: Persian's zero `۰` is a dot at mid height, so the middle
+// dot beside a live price's date read as one.
+describe("ValuationSheet row details", () => {
+  const details = () =>
+    findAll(
+      ValuationSheet({
+        valuation: {
+          priced: [{ ...holding("BTC", false), managed: true }],
+          atCostNoPrice: [holding("RGAGX", false)],
+          notInTotal: [],
+        },
+        ledgerId: "open_ledger/example",
+        canWrite: true,
+        onClose() {},
+      }),
+      (node) => node.type === "Text",
+    )
+      .map((node) => node.children.join(""))
+      .filter((text) => /^valuation(LivePrice|NoPrice)/.test(text));
+
+  afterEach(() => {
+    locale = "en";
+  });
+
+  it("joins a detail's parts with the middle dot in English", () => {
+    expect(details()).toEqual([
+      "valuationLivePrice · 2026-09-01",
+      "valuationNoPrice · valuationAtCostTag",
+    ]);
+  });
+
+  it("joins them with the Persian comma in Persian", () => {
+    locale = "fa";
+    expect(details()).toEqual([
+      "valuationLivePrice، 2026-09-01",
+      "valuationNoPrice، valuationAtCostTag",
+    ]);
   });
 });
 

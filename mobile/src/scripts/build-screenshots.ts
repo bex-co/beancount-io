@@ -26,6 +26,7 @@ import { ru } from "../translations/ru";
 import { sk } from "../translations/sk";
 import { uk } from "../translations/uk";
 import { pluralForm } from "../common/plural";
+import { partSeparator } from "../common/number-locale";
 import type { PluralForms } from "../common/translation-types";
 
 const root = process.cwd();
@@ -328,7 +329,7 @@ function sourceLabels(
         background: card,
         color: secondary,
         pointSize: 36,
-        text: `${translations.atMarketValue} · ${pluralForm(
+        text: `${translations.atMarketValue}${partSeparator(storeLocale)}${pluralForm(
           storeLocale,
           translations.pricesNotUpdatedSince,
           6,

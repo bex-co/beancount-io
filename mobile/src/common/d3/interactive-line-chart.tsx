@@ -35,6 +35,7 @@ import { AmountText, RollingAmount } from "@/components/amount-text";
 import { useThemeStyle } from "@/common/hooks/use-theme-style";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { formatSignedMoneyWithCurrency } from "@/common/number-utils";
+import { partSeparator } from "@/common/number-locale";
 import { selectedPeriodLabel } from "@/common/series-util";
 import { ColorTheme } from "@/types/theme-props";
 import { polylineLength } from "./utils";
@@ -326,9 +327,9 @@ const getStyles = (theme: ColorTheme) =>
       fontWeight: fontWeights.medium,
     },
     // Muted so the month reads as context for the change, not as a second
-    // figure competing with it.
+    // figure competing with it. The separator's own space sets it off, so
+    // Persian's comma sits against the change, as a comma does.
     scrubLabel: {
-      marginStart: 6,
       fontSize: fontSizes.md,
       fontWeight: fontWeights.medium,
       color: theme.black80,
@@ -508,8 +509,10 @@ function ScrubHeader({
           {changeText}
         </AmountText>
         {scrubLabel !== null && (
+          // Persian's "، ", not a middle dot that read as its zero `۰` beside
+          // a day's digits (w23-routine/390).
           <Text key={`scrub-${fontScale}`} style={styles.scrubLabel}>
-            {`· ${scrubLabel}`}
+            {`${partSeparator(locale)}${scrubLabel}`}
           </Text>
         )}
       </View>

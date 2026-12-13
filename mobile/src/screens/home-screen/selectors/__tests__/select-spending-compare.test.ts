@@ -5,6 +5,7 @@ import {
   spendingChartSummary,
   spendingWindow,
 } from "../select-spending-compare";
+import { setNumberLocale } from "../../../../common/number-locale";
 import { en } from "../../../../translations/en";
 
 // The card used to sum the newest 200 journal rows, so a month with more
@@ -299,6 +300,24 @@ describe("the spending card's totals and empty state", () => {
         (text: string) => `[${text}]`,
       ),
     ).toBe("This month [$5.00] · Last month [$0.00]");
+  });
+
+  // w23-routine/390: Persian's zero `۰` is a dot at mid height, so the middle
+  // dot after "$۵٫۰۰" read as one more zero.
+  it("joins the two totals with the Persian comma in Persian", () => {
+    try {
+      setNumberLocale("fa");
+      expect(
+        spendingTotalsCaption(
+          { thisMonth: 5, lastMonth: 0 },
+          "USD",
+          { thisMonth: "این ماه", lastMonth: "ماه قبل" },
+          (text: string) => `[${text}]`,
+        ),
+      ).toBe("این ماه [$۵٫۰۰]، ماه قبل [$۰٫۰۰]");
+    } finally {
+      setNumberLocale("en");
+    }
   });
 
   it("is empty only when neither month has spending", () => {

@@ -1,4 +1,5 @@
 import { formatLedgerDateShort } from "../../../common/date-format";
+import { partSeparator } from "../../../common/number-locale";
 
 /**
  * The line under a card row's name when the card shows dates: the day it is
@@ -6,7 +7,8 @@ import { formatLedgerDateShort } from "../../../common/date-format";
  * cards that list recent entries (Home, Reports) have no `DateSectionHeader`
  * to say when a row happened, and the journal comes newest first with
  * pre-entered future payments on top, so a rent due next month read as if it
- * had been paid (w21/261).
+ * had been paid (w21/261). Persian joins the parts with "، ": a middle dot
+ * beside the date's digits read as its zero `۰` (w23-routine/390).
  */
 export function entryRowDateLine({
   date,
@@ -30,7 +32,7 @@ export function entryRowDateLine({
     secondary,
   ]
     .filter((part): part is string => Boolean(part))
-    .join(" · ");
+    .join(partSeparator(locale));
 }
 
 /**
@@ -56,5 +58,5 @@ export function entryRowUpcomingLine({
     day && /^\d{4}-\d{2}-\d{2}$/.test(day) && day > today
       ? upcomingLabel
       : null;
-  return [upcoming, secondary].filter(Boolean).join(" · ") || null;
+  return [upcoming, secondary].filter(Boolean).join(partSeparator()) || null;
 }

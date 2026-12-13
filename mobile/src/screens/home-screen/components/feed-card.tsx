@@ -13,6 +13,7 @@ import { LEADING_TEXT_ALIGN } from "@/common/rtl";
 import { fontSizes, fontWeights } from "@/common/theme";
 import { useThemeStyle } from "@/common/hooks/use-theme-style";
 import { useTranslations } from "@/common/hooks/use-translations";
+import { partSeparator } from "@/common/number-locale";
 import { FeedSkeleton } from "./home-skeletons";
 import { FadeInView } from "@/components/crossfade";
 import { DashboardCard } from "@/components/dashboard-card";
@@ -114,7 +115,11 @@ function FeedRow({
     : subtitle;
   const sourceLabel = t(feedSourceLabelKey(source));
   const date = feedRowDate(publishedAt, source, locale);
-  const metaText = [sourceLabel, date, byline].filter(Boolean).join(" · ");
+  // Persian joins with "، ": a middle dot beside the date's digits read as its
+  // zero `۰` (w23-routine/390).
+  const metaText = [sourceLabel, date, byline]
+    .filter(Boolean)
+    .join(partSeparator(locale));
 
   return (
     <Pressable

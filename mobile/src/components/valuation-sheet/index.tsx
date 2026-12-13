@@ -15,6 +15,7 @@ import { headerActionMaxFontSizeMultiplier, useTheme } from "@/common/theme";
 import { useThemeStyle } from "@/common/hooks/use-theme-style";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { formatLedgerDateShort } from "@/common/date-format";
+import { partSeparator } from "@/common/number-locale";
 import { formatHolding, type Holding } from "@/common/balance-display";
 import { stalePrices, type Valuation } from "@/common/valuation";
 import { buildLedgerUrl } from "@/common/app-links/build-ledger-url";
@@ -186,12 +187,15 @@ export function ValuationSheet({
       ? `${base} {${holding.costCurrency}}`
       : base;
   };
+  // Persian joins with "، ": a middle dot beside the date's digits read as its
+  // zero `۰` (w23-routine/390).
+  const separator = partSeparator(locale);
   const entries: Entry[] = [
     ...[...stale, ...fresh].map((holding) => ({
       kind: "priced" as const,
       holding,
       detail: holding.managed
-        ? `${t("valuationLivePrice")} · ${formatLedgerDateShort(holding.priceDate, locale)}`
+        ? `${t("valuationLivePrice")}${separator}${formatLedgerDateShort(holding.priceDate, locale)}`
         : t("valuationPriceDate", {
             date: formatLedgerDateShort(holding.priceDate, locale),
           }),
@@ -200,7 +204,7 @@ export function ValuationSheet({
     ...valuation.atCostNoPrice.map((holding) => ({
       kind: "atCost" as const,
       holding,
-      detail: `${t("valuationNoPrice")} · ${t("valuationAtCostTag")}`,
+      detail: `${t("valuationNoPrice")}${separator}${t("valuationAtCostTag")}`,
       stale: false,
     })),
     ...valuation.notInTotal.map((holding) => ({

@@ -1,5 +1,7 @@
 import fs from "fs";
 import path from "path";
+import { formatLedgerDateShort } from "../../../../common/date-format";
+import { setNumberLocale } from "../../../../common/number-locale";
 import { entryRowDateLine, entryRowUpcomingLine } from "../entry-row-date";
 
 // w21/261: Home's and Reports' recent-entry cards drew rows with no date, so a
@@ -38,6 +40,22 @@ describe("entryRowDateLine", () => {
         secondary: null,
       }),
     ).toBe("Nov 1, 2026 · Upcoming");
+  });
+
+  // w23-routine/390: Persian's zero `۰` is a dot at mid height, so a middle
+  // dot beside the date's last digit read as one more zero.
+  it("joins the parts with the Persian comma in Persian", () => {
+    const line = entryRowDateLine({
+      ...base,
+      locale: "fa",
+      date: "2026-11-01",
+      upcomingLabel: "آینده",
+      secondary: "اجاره",
+    });
+    expect(line).toBe(
+      `${formatLedgerDateShort("2026-11-01", "fa")}، آینده، اجاره`,
+    );
+    expect(line?.includes("·")).toBe(false);
   });
 
   it("falls back to the narration when there is no usable date", () => {
@@ -88,5 +106,14 @@ describe("entryRowUpcomingLine", () => {
   it("leaves today's and past entries as they read", () => {
     expect(line("2026-10-23")).toBe("Weekly");
     expect(line("2026-10-01", null)).toBe(null);
+  });
+
+  it("joins with the app language's separator (w23-routine/390)", () => {
+    try {
+      setNumberLocale("fa");
+      expect(line("2026-12-29", "۲ قهوه")).toBe("Upcoming، ۲ قهوه");
+    } finally {
+      setNumberLocale("en");
+    }
   });
 });

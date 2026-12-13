@@ -1,5 +1,6 @@
 import fs from "fs";
 import path from "path";
+import ts from "typescript";
 import { partSeparator, percentSign, setNumberLocale } from "../number-locale";
 import { labelRowAmount } from "../currency-util";
 import { formatChangePercent } from "../d3/change-percent";
@@ -246,5 +247,49 @@ describe("the separator between the parts of a line", () => {
         '[t("balance"),...balanceNotes(display,currency,t,locale),].join(partSeparator(locale))',
       ),
     ).toBe(true);
+  });
+
+  // w23-routine/390: the lines 388 did not reach, which set a Persian date or
+  // amount beside the dot. Comments may still quote the English line.
+  it("joins Spending, Latest Updates, entry dates, the valuation sheet and the chart's scrub label with it", () => {
+    const files = [
+      ["screens", "home-screen", "selectors", "select-spending-compare.ts"],
+      ["screens", "home-screen", "components", "feed-card.tsx"],
+      ["screens", "transactions-screen", "entry-row", "entry-row-date.ts"],
+      ["components", "valuation-sheet", "index.tsx"],
+      ["common", "d3", "interactive-line-chart.tsx"],
+      ["scripts", "build-screenshots.ts"],
+    ];
+    for (const file of files) {
+      const name = path.join(__dirname, "..", "..", ...file);
+      const source = ts.createSourceFile(
+        name,
+        fs.readFileSync(name, "utf8"),
+        ts.ScriptTarget.Latest,
+        true,
+        name.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+      );
+      const dotted: string[] = [];
+      const visit = (node: ts.Node) => {
+        if (
+          (ts.isStringLiteral(node) ||
+            ts.isNoSubstitutionTemplateLiteral(node) ||
+            ts.isTemplateHead(node) ||
+            ts.isTemplateMiddle(node) ||
+            ts.isTemplateTail(node) ||
+            ts.isJsxText(node)) &&
+          node.text.includes("·")
+        ) {
+          dotted.push(node.text);
+        }
+        ts.forEachChild(node, visit);
+      };
+      visit(source);
+      expect([file.at(-1), dotted]).toEqual([file.at(-1), []]);
+      expect([file.at(-1), source.text.includes("partSeparator(")]).toEqual([
+        file.at(-1),
+        true,
+      ]);
+    }
   });
 });

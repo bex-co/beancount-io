@@ -4,6 +4,7 @@ import {
   formatSignedMoneyWithCurrency,
   keepSignWithSymbol,
 } from "../../../common/number-utils";
+import { partSeparator } from "../../../common/number-locale";
 import { formatTimeFilter } from "../../transactions-screen/filters/select-filter-query";
 
 export type SpendingCompare = {
@@ -137,7 +138,9 @@ export function spendingChartSummary(
  * The two monthly totals as text under the bars, "This month $1,234.56 · Last
  * month $987.65": the exact amounts were only in the VoiceOver label, and a
  * sighted reader had the bars and short ticks (w21/418). `isolate` keeps an
- * amount's characters in order inside right-to-left text.
+ * amount's characters in order inside right-to-left text. The amounts and the
+ * separator follow the app language: Persian joins with "، ", since a middle
+ * dot beside its digits reads as its zero `۰` (w23-routine/390).
  */
 export function spendingTotalsCaption(
   { lastMonth, thisMonth }: Pick<SpendingCompare, "lastMonth" | "thisMonth">,
@@ -149,7 +152,7 @@ export function spendingTotalsCaption(
   // end of a line (w22/014).
   const amount = (value: number) =>
     isolate(keepSignWithSymbol(formatSignedMoneyWithCurrency(value, currency)));
-  return `${labels.thisMonth} ${amount(thisMonth)} · ${labels.lastMonth} ${amount(lastMonth)}`;
+  return `${labels.thisMonth} ${amount(thisMonth)}${partSeparator()}${labels.lastMonth} ${amount(lastMonth)}`;
 }
 
 /**
