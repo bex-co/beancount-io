@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { Alert } from "react-native";
 import { useNavigation } from "expo-router";
 import { usePreventRemove } from "expo-router/react-navigation";
+import { useIsHere } from "@/common/hooks/use-is-here";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { registerUnsavedEditsGuard } from "@/common/unsaved-edits-guard";
 
@@ -15,16 +16,28 @@ import { registerUnsavedEditsGuard } from "@/common/unsaved-edits-guard";
  * `leavingSaved` is set by a screen that navigates away itself after a
  * successful save; that is not a discard.
  *
+ * Discard replays the held Back only while its screen is still the one shown.
+ * A save that lands while the alert is open closes the screen itself (an
+ * alert does not take focus, so the save's exit finds it still here), and the
+ * alert cannot be taken down from code. Replayed after that, the held
+ * `GO_BACK` popped whatever was now on top: the transaction detail the save
+ * had returned to, or nothing at all over the tabs, which raised an unhandled
+ * `GO_BACK` (w23-routine/399).
+ *
  * A dirty screen also registers with the unsaved-edits guard, so an app link to
  * another ledger asks before it switches `ledgerVar` under the draft: without
  * that, Cancel on the later "Discard?" left the draft bound to the other
- * ledger, and Done wrote it there (w21/580).
+ * ledger, and Done wrote it there (w21/580). That alert's answer goes back to
+ * the link, which then opens its own target, so it moves no screen of its own
+ * and is not tied to this one being shown: a dirty form under another is still
+ * asked (w21/923).
  */
 export function useUnsavedChangesGuard(
   hasUnsavedChanges: boolean,
   leavingSaved?: { readonly current: boolean },
 ): void {
   const navigation = useNavigation();
+  const isHere = useIsHere();
   const { t } = useTranslations();
   useEffect(() => {
     if (!hasUnsavedChanges) return undefined;
@@ -69,7 +82,9 @@ export function useUnsavedChangesGuard(
         {
           text: t("ledgerEditorDiscardChanges"),
           style: "destructive",
-          onPress: () => navigation.dispatch(data.action),
+          onPress: () => {
+            if (isHere()) navigation.dispatch(data.action);
+          },
         },
       ],
     );

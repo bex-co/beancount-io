@@ -14,6 +14,9 @@ const dispatched: unknown[] = [];
 const alerts: { title: string; buttons: any[] }[] = [];
 // The hook's effect, run at once: the stand-in for React mounting it.
 let unregister: (() => void) | undefined;
+// What `useIsHere` answers when Discard is tapped: whether the screen is
+// still mounted and the one shown.
+let here = true;
 
 const hookExports: Record<string, any> = {};
 vm.runInNewContext(
@@ -56,6 +59,7 @@ vm.runInNewContext(
         "@/common/hooks/use-translations": {
           useTranslations: () => ({ t: (key: string) => key }),
         },
+        "@/common/hooks/use-is-here": { useIsHere: () => () => here },
       };
       if (!(id in modules)) throw new Error(`Unexpected dependency ${id}`);
       return modules[id];
@@ -73,6 +77,7 @@ beforeEach(() => {
   alerts.length = 0;
   unregister?.();
   unregister = undefined;
+  here = true;
 });
 
 describe("useUnsavedChangesGuard", () => {
@@ -94,6 +99,16 @@ describe("useUnsavedChangesGuard", () => {
     expect(cancel.style).toBe("cancel");
     discard.onPress();
     expect(dispatched).toEqual([action]);
+  });
+
+  // w23-routine/399: a save that lands while the alert is open closes the
+  // screen itself; the held Back then popped the screen it returned to.
+  it("does nothing on Discard once the screen is gone or no longer shown", () => {
+    useUnsavedChangesGuard(true);
+    onPrevent!({ data: { action } });
+    here = false;
+    alerts[0].buttons.find((b) => b.style === "destructive").onPress();
+    expect(dispatched).toEqual([]);
   });
 
   it("lets a screen leaving after a save go without asking", () => {
