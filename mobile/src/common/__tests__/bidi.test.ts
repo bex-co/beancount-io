@@ -207,7 +207,8 @@ describe("isolateAccountPath", () => {
       ],
       [
         ["screens", "add-budget-screen", "add-budget-screen.tsx"],
-        "? isolateAccountPath(account)",
+        // Wrapped at its colons, as on New Transaction (w23-routine/410).
+        "? isolateAccountPath(breakableAccount(account))",
       ],
       [
         [

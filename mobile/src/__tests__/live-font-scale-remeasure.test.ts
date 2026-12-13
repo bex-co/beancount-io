@@ -7505,14 +7505,15 @@ const KEYED_TEXTS: [string, string[]][] = [
       "{styles.value}",
     ],
   ],
-  // Add Budget: the header's Done, a form row's label and value, the Amount
-  // label and the two help lines (w22/024).
+  // Add Budget: the header's Done, a form row's label and value (the Account
+  // row's wrapping since w23-routine/410), the Amount label and the two help
+  // lines (w22/024).
   [
     "screens/add-budget-screen/add-budget-screen.tsx",
     [
       "{[styles.doneButton, !canSubmit && styles.doneButtonDisabled]}",
-      "{styles.label}",
-      "{[styles.value, muted && styles.valueMuted]}",
+      "{[styles.label, wraps && styles.accountLabel]}",
+      "{[styles.value, wraps && styles.accountValue, muted && styles.valueMuted]}",
       "{styles.label}",
       "{styles.help}",
       "{styles.help}",

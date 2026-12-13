@@ -1,4 +1,5 @@
 import { formatLedgerDate } from "@/common/date-format";
+import { breakableAccount } from "@/common/account-util";
 import { isolateAccountPath } from "@/common/bidi";
 import { useAccountCloseDates } from "@/common/hooks/use-account-close-dates";
 import { closedBeforeDate } from "@/common/account-close-dates";
@@ -44,6 +45,7 @@ import {
   gutter,
   headerActionMaxFontSizeMultiplier,
   headerActionStyle,
+  prefersStackedLayout,
   space,
   useTheme,
 } from "@/common/theme";
@@ -138,6 +140,26 @@ const getStyles = (theme: ColorTheme) =>
     valueMuted: {
       color: theme.controlPlaceholder,
     },
+    // The Account row (w23-routine/410). Its label keeps its own width and
+    // holds only the room the account leaves; the account takes the rest of
+    // the row instead of 58% of it, sits at the trailing edge while it fits on
+    // one line, and wraps from the leading edge when it does not.
+    accountLabel: {
+      flex: 0,
+      flexGrow: 1,
+      marginEnd: space.md,
+    },
+    accountValue: {
+      maxWidth: "100%",
+      flexShrink: 1,
+      textAlign: LEADING_TEXT_ALIGN,
+    },
+    // From the shared threshold the account goes under its label, with the
+    // row's whole width, as on New Transaction.
+    accountStacked: {
+      flex: 1,
+      gap: space.xxs,
+    },
     chevron: {
       marginStart: space.xs,
     },
@@ -184,6 +206,15 @@ type FormRowProps = {
   spokenValue?: string;
   /** Held still while Done's write is on its way (w23-routine/402). */
   locked: boolean;
+  /**
+   * An account, drawn through `breakableAccount`: it wraps at its colons onto
+   * up to three lines and, out of room, loses its head, never its leaf, as on
+   * New Transaction, transaction detail and Budget (w23-routine/379, /380,
+   * /382). On one head-cut line capped at 58% of the row it read
+   * "…od:Groceries" at AX2, and at the default size a long one lost its head
+   * beside an empty label column (w23-routine/410).
+   */
+  wraps?: boolean;
 };
 
 /** One labelled disclosure row of the form card. */
@@ -195,11 +226,34 @@ function FormRow({
   first,
   spokenValue,
   locked,
+  wraps,
 }: FormRowProps): JSX.Element {
   const styles = useThemeStyle(getStyles);
   const chevronColor = useTheme().colorTheme.black60;
   // Keys re-measure the Texts after a live text-size change (w22/024).
   const { fontScale } = useWindowDimensions();
+  const labelText = (
+    <Text
+      key={`label-${fontScale}`}
+      style={[styles.label, wraps && styles.accountLabel]}
+    >
+      {label}
+    </Text>
+  );
+  const valueText = (
+    <Text
+      key={`value-${fontScale}`}
+      style={[
+        styles.value,
+        wraps && styles.accountValue,
+        muted && styles.valueMuted,
+      ]}
+      numberOfLines={wraps ? 3 : 1}
+      ellipsizeMode="head"
+    >
+      {value}
+    </Text>
+  );
   return (
     <TouchableOpacity
       style={[styles.row, !first && styles.rowDivider]}
@@ -209,17 +263,17 @@ function FormRow({
       accessibilityLabel={label}
       accessibilityValue={{ text: spokenValue ?? value }}
     >
-      <Text key={`label-${fontScale}`} style={styles.label}>
-        {label}
-      </Text>
-      <Text
-        key={`value-${fontScale}`}
-        style={[styles.value, muted && styles.valueMuted]}
-        numberOfLines={1}
-        ellipsizeMode="head"
-      >
-        {value}
-      </Text>
+      {wraps && prefersStackedLayout(fontScale) ? (
+        <View style={styles.accountStacked}>
+          {labelText}
+          {valueText}
+        </View>
+      ) : (
+        <>
+          {labelText}
+          {valueText}
+        </>
+      )}
       {onPress && (
         <Ionicons
           style={styles.chevron}
@@ -558,9 +612,10 @@ function AddBudgetScreenImpl(): JSX.Element {
             label={t("account")}
             value={
               account
-                ? isolateAccountPath(account)
+                ? isolateAccountPath(breakableAccount(account))
                 : t("budgetAccountPlaceholder")
             }
+            wraps
             muted={!account}
             spokenValue={account || t("budgetAccountNotSelected")}
             onPress={isUpdate ? undefined : pickAccount}
