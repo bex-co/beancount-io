@@ -51,12 +51,12 @@ describe("isolateLtr", () => {
         .replace(/\s+/g, "");
     expect(
       read("common", "valuation.ts").includes(
-        "amount:isolateLtr(keepSignWithSymbol(formatSignedMoneyWithCurrency(value.amount,currency),),)",
+        "amount:isolateLtr(keepAmountWhole(formatSignedMoneyWithCurrency(value.amount,currency)),)",
       ),
     ).toBe(true);
     expect(
       read("common", "balance-display.ts").includes(
-        "holdings.map((holding)=>isolateLtr(formatHolding(holding)))",
+        "holdings.map((holding)=>isolateLtr(keepAmountWhole(formatHolding(holding))))",
       ),
     ).toBe(true);
     expect(
@@ -65,7 +65,9 @@ describe("isolateLtr", () => {
         "reports-screen",
         "selectors",
         "select-ranged-account-tree.ts",
-      ).includes("isolateLtr(`${formatHolding(holding)}(${account})`)"),
+      ).includes(
+        "isolateLtr(`${keepAmountWhole(formatHolding(holding))}(${account})`,)",
+      ),
     ).toBe(true);
   });
 

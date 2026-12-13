@@ -5,6 +5,9 @@ import {
   selectRangedAccountTree,
 } from "../select-ranged-account-tree";
 
+/** U+00A0: the amount in a note stays whole where it wraps (w23-routine/404). */
+const NBSP = String.fromCharCode(0xa0);
+
 // Backend `accountBalances` shape: { account: { currency: amount } }.
 type AcctBal = Record<string, Record<string, number | string>>;
 type Point = { date: string; accountBalances: AcctBal };
@@ -286,7 +289,7 @@ describe("selectRangedAccountTree: other currencies", () => {
       { account: "Travel", holding: { currency: "EUR", number: 50, scale: 2 } },
     ]);
     expect(notInTotalNote(result.notInTotal, t)).toBe(
-      `notInTotal:${isolateLtr("50.00 EUR (Travel)")}`,
+      `notInTotal:${isolateLtr(`50.00${NBSP}EUR (Travel)`)}`,
     );
   });
 
@@ -371,7 +374,7 @@ describe("emptyFlowLabel", () => {
     );
     expect(expense.total).toBe(0);
     expect(emptyFlowLabel("No cash flow", expense.notInTotal, t)).toBe(
-      `No cash flow\nnotInTotal:${isolateLtr("420.00 EUR (QaTravel)")}`,
+      `No cash flow\nnotInTotal:${isolateLtr(`420.00${NBSP}EUR (QaTravel)`)}`,
     );
   });
 

@@ -14,6 +14,7 @@ import {
   type Holding,
   type Translate,
 } from "../../../common/balance-display";
+import { keepAmountWhole } from "../../../common/number-utils";
 import { rangeStartMonth, type TimeRange } from "../../../common/series-util";
 
 /** A monthly income/expense point carrying per-account balances. */
@@ -245,9 +246,12 @@ export function notInTotalNote(
     ? null
     : t("notInTotal", {
         amounts: amounts
-          // Each "50 EUR (Travel)" isolated (w21/249).
+          // Each "50 EUR (Travel)" isolated (w21/249), its amount kept whole
+          // where the note wraps (w23-routine/404).
           .map(({ account, holding }) =>
-            isolateLtr(`${formatHolding(holding)} (${account})`),
+            isolateLtr(
+              `${keepAmountWhole(formatHolding(holding))} (${account})`,
+            ),
           )
           .join(", "),
       });

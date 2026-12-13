@@ -462,20 +462,41 @@ const annotateCurrency = (
 /** U+2060: no line break on either side of it. */
 const WORD_JOINER = "\u2060";
 
+/** U+00A0: a space that is never a line break. */
+const NO_BREAK_SPACE = "\u00a0";
+
+/** A sign, then a symbol: not a digit (Latin, Arabic or Persian) or a space. */
+const SIGN_BEFORE_SYMBOL =
+  /^([-+\u2212])(?=[^\d\u0660-\u0669\u06f0-\u06f9\s])/u;
+
+/** The last digit, then a space and a code or symbol that ends the amount. */
+const SPACE_BEFORE_CODE = /([\d\u0660-\u0669\u06f0-\u06f9]) (?=\S+$)/u;
+
 /**
- * A signed money string with its sign held to the currency symbol after it.
- * A sign and a symbol are both prefix characters of a number, and a sentence
- * that wraps may break between them: Home's caption ended a line on
- * "Unrealized +" and began the next with "$10,823.44" (w22/014). A digit after
- * the sign is not a break point, so an amount that reads "+10,823.44 $" or
- * "-1,234.50 MUSD" never split and is returned as it was, like an unsigned one.
+ * One formatted amount kept on one line inside a sentence that wraps.
+ *
+ * - A sign and a currency symbol are both prefix characters of a number, so a
+ *   line may break between them: Home's caption ended a line on "Unrealized +"
+ *   and began the next with "$10,823.44" (w22/014). A word joiner holds the
+ *   sign to the symbol.
+ * - The space before a code or a symbol written after the number is a break
+ *   too: Accounts' "Not in total: -5,570.00 EUR, -2.00" left "BTC" to start
+ *   the next line, and German "-5.570,00" left "EUR" (w23-routine/404). A
+ *   no-break space takes its place.
+ *
+ * The digits never split: a sign before a digit is no break, and the languages
+ * that space their thousands do so with a no-break space (`number-locale.ts`).
+ * Persian digits count as digits. Apply it before `isolateLtr`, so both stay
+ * inside the isolate.
  *
  * Only for an amount set inside a sentence that can wrap, not a number on its
- * own line or a string read aloud, so the strings the formatters return and
- * every comparison against them stay exactly as they were.
+ * own line, so the strings the formatters return and every comparison against
+ * them stay exactly as they were.
  */
-export const keepSignWithSymbol = (text: string): string =>
-  text.replace(/^([-+\u2212])(?=[^\d\s])/u, `$1${WORD_JOINER}`);
+export const keepAmountWhole = (text: string): string =>
+  text
+    .replace(SIGN_BEFORE_SYMBOL, `$1${WORD_JOINER}`)
+    .replace(SPACE_BEFORE_CODE, `$1${NO_BREAK_SPACE}`);
 
 /**
  * `value` settled at money precision: a sum of monthly nets such as +10.10,

@@ -21,7 +21,12 @@
 import { isolateLtr } from "./bidi";
 import { isFiatCurrency } from "./currency-util";
 import { resolveCurrencyBalance } from "./balance-util";
-import { amountScale, formatExactUnits, formatUnits } from "./number-utils";
+import {
+  amountScale,
+  formatExactUnits,
+  formatUnits,
+  keepAmountWhole,
+} from "./number-utils";
 import type { Valuation } from "./valuation";
 
 /** A beancount balance map as the API returns it: currency → decimal. */
@@ -197,6 +202,18 @@ export const formatHolding = (
     heldAtCost,
   );
 
+/**
+ * Holdings listed inside a sentence: "-5,570.00 EUR, -2.00 BTC". Each is its
+ * own isolate, so the list keeps its order in a right-to-left sentence and no
+ * sign strays (w21/249), and each is kept whole, so a sentence that wraps
+ * breaks only between them: "-2.00" ended a line of Accounts' "Not in total"
+ * and "BTC" began the next (w23-routine/404).
+ */
+export const holdingsInSentence = (holdings: readonly Holding[]): string =>
+  holdings
+    .map((holding) => isolateLtr(keepAmountWhole(formatHolding(holding))))
+    .join(", ");
+
 /** The note naming holdings a total leaves out, or nothing when it has none. */
 export function notInTotalNotes(
   holdings: readonly Holding[],
@@ -204,13 +221,5 @@ export function notInTotalNotes(
 ): string[] {
   return holdings.length === 0
     ? []
-    : [
-        t("notInTotal", {
-          // Each holding on its own, so the list keeps its order in a
-          // right-to-left sentence and no sign strays (w21/249).
-          amounts: holdings
-            .map((holding) => isolateLtr(formatHolding(holding)))
-            .join(", "),
-        }),
-      ];
+    : [t("notInTotal", { amounts: holdingsInSentence(holdings) })];
 }

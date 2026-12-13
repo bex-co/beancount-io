@@ -320,6 +320,25 @@ describe("the spending card's totals and empty state", () => {
     }
   });
 
+  // w23-routine/404: German writes the symbol after the number, and the space
+  // before it was a line break, so "-380,00" could end a line and "$" begin
+  // the next.
+  it("keeps each German total whole, its symbol after the number", () => {
+    const nbsp = String.fromCharCode(0xa0);
+    try {
+      setNumberLocale("de");
+      expect(
+        spendingTotalsCaption(
+          { thisMonth: -380, lastMonth: 1200 },
+          "USD",
+          labels,
+        ),
+      ).toBe(`This month -380,00${nbsp}$ · Last month 1.200,00${nbsp}$`);
+    } finally {
+      setNumberLocale("en");
+    }
+  });
+
   it("is empty only when neither month has spending", () => {
     expect(noSpending({ lastMonth: 0, thisMonth: 0 })).toBe(true);
     expect(noSpending({ lastMonth: 0, thisMonth: 0.01 })).toBe(false);

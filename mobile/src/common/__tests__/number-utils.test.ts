@@ -8,9 +8,10 @@ import {
   formatSignedMoneyWithCurrency,
   formatShortMoneyWithCurrency,
   formatUnits,
-  keepSignWithSymbol,
+  keepAmountWhole,
   roundMoney,
 } from "../number-utils";
+import { setNumberLocale } from "../number-locale";
 
 describe("shortNumber", () => {
   it("formats values below one thousand, dropping the decimal when whole", () => {
@@ -426,22 +427,73 @@ describe("formatShortMoneyWithCurrency in Persian", () => {
 // "$10,823.44" on the next line. A sign and a symbol that follows it are both
 // prefix characters of a number, so a wrapping sentence may break between them;
 // a digit after the sign is not a break point. U+2060 forbids the break.
-describe("keepSignWithSymbol", () => {
+// w23-routine/404: the space before a code or a symbol after the number is a
+// break too: Accounts' "Not in total: -5,570.00 EUR, -2.00" put "BTC" on the
+// next line, and German "-5.570,00" put "EUR" there. U+00A0 forbids it.
+describe("keepAmountWhole", () => {
+  const NBSP = String.fromCharCode(0xa0);
+  afterEach(() => setNumberLocale("en"));
   const WJ = "\u2060";
 
   it("holds a plus and a minus to the symbol after them", () => {
-    expect(keepSignWithSymbol("+$10,823.44")).toBe(`+${WJ}$10,823.44`);
-    expect(keepSignWithSymbol("-$50.00")).toBe(`-${WJ}$50.00`);
-    expect(keepSignWithSymbol("\u2212\u20ac5")).toBe(`\u2212${WJ}\u20ac5`);
+    expect(keepAmountWhole("+$10,823.44")).toBe(`+${WJ}$10,823.44`);
+    expect(keepAmountWhole("-$50.00")).toBe(`-${WJ}$50.00`);
+    expect(keepAmountWhole("\u2212\u20ac5")).toBe(`\u2212${WJ}\u20ac5`);
   });
 
   it("holds the sign to what the formatter writes, symbol first", () => {
     expect(
-      keepSignWithSymbol(formatSignedMoneyWithCurrency(10823.44, "USD", true)),
+      keepAmountWhole(formatSignedMoneyWithCurrency(10823.44, "USD", true)),
     ).toBe(`+${WJ}$10,823.44`);
-    expect(keepSignWithSymbol(formatSignedMoneyWithCurrency(-100, "USD"))).toBe(
+    expect(keepAmountWhole(formatSignedMoneyWithCurrency(-100, "USD"))).toBe(
       `-${WJ}$100.00`,
     );
+  });
+
+  it("holds a code or a symbol after the number to it", () => {
+    expect(keepAmountWhole("-2.00 BTC")).toBe(`-2.00${NBSP}BTC`);
+    expect(keepAmountWhole("31.300,00 $")).toBe(`31.300,00${NBSP}$`);
+    expect(keepAmountWhole("+10,823.44 $")).toBe(`+10,823.44${NBSP}$`);
+    expect(keepAmountWhole("-1,234.50 MUSD")).toBe(`-1,234.50${NBSP}MUSD`);
+  });
+
+  it("holds what the formatters write, code or symbol after", () => {
+    expect(keepAmountWhole(formatUnits(-2, "BTC", 2))).toBe(`-2.00${NBSP}BTC`);
+    expect(
+      keepAmountWhole(formatSignedMoneyWithCurrency(-1234.5, "MUSD")),
+    ).toBe(`-1,234.50${NBSP}MUSD`);
+    setNumberLocale("de");
+    expect(keepAmountWhole(formatSignedMoneyWithCurrency(31300, "USD"))).toBe(
+      `31.300,00${NBSP}$`,
+    );
+    expect(keepAmountWhole(formatUnits(-5570, "EUR", 2))).toBe(
+      `-5.570,00${NBSP}EUR`,
+    );
+    // Persian digits are digits too: "-۲٫۰۰ BTC".
+    setNumberLocale("fa");
+    const persian = formatUnits(-2, "BTC", 2);
+    expect(/^-[۰-۹]٫[۰-۹]{2} BTC$/u.test(persian)).toBe(true);
+    expect(keepAmountWhole(persian)).toBe(persian.replace(" ", NBSP));
+  });
+
+  it("leaves no breakable space in an amount, symbol before or after", () => {
+    for (const locale of ["en", "de", "fr", "sk", "fa"]) {
+      setNumberLocale(locale);
+      for (const text of [
+        formatSignedMoneyWithCurrency(-31300, "USD", true),
+        formatSignedMoneyWithCurrency(1234567.5, "EUR", true),
+        formatUnits(-2, "BTC", 2),
+        formatUnits(1234567.891, "RGAGX", 3, true),
+      ]) {
+        expect(keepAmountWhole(text).includes(" ")).toBe(false);
+      }
+    }
+  });
+
+  it("changes nothing visible: only the joiner and the no-break space", () => {
+    for (const text of ["-2.00 BTC", "31.300,00 $"]) {
+      expect(keepAmountWhole(text).replace(NBSP, " ")).toBe(text);
+    }
   });
 
   it("changes nothing visible: only the joiner is added", () => {
@@ -450,28 +502,27 @@ describe("keepSignWithSymbol", () => {
       "-$1.00",
       "-\u2067\u062f.\u0643\u2069 1",
     ]) {
-      expect(keepSignWithSymbol(text).replace(WJ, "")).toBe(text);
+      expect(keepAmountWhole(text).replace(WJ, "")).toBe(text);
     }
   });
 
-  it("leaves a figure with no symbol after its sign as it was", () => {
-    // Nothing to split: a digit follows the sign, or there is no sign.
-    for (const text of [
-      "$10,823.44",
-      "+10,823.44 $",
-      "-1,234.50 MUSD",
-      "551,620.00 MUSD",
-      "+5",
-      "",
-      "Unrealized",
-    ]) {
-      expect(keepSignWithSymbol(text)).toBe(text);
+  it("leaves a figure with nothing to hold together as it was", () => {
+    // No symbol after its sign and no space before a code: a digit follows
+    // the sign, or there is no sign and no code.
+    for (const text of ["$10,823.44", "+5", "5", "", "Unrealized"]) {
+      expect(keepAmountWhole(text)).toBe(text);
     }
   });
 
-  it("only reaches a sign at the start of the amount", () => {
-    expect(keepSignWithSymbol("$-5")).toBe("$-5");
-    expect(keepSignWithSymbol("a +$5")).toBe("a +$5");
+  it("only reaches a sign at the start and a code at the end", () => {
+    expect(keepAmountWhole("$-5")).toBe("$-5");
+    expect(keepAmountWhole("a +$5")).toBe("a +$5");
+    // What follows the code is the caller's: apply it to the amount alone.
+    expect(keepAmountWhole("50.00 EUR (Travel)")).toBe("50.00 EUR (Travel)");
+    // The space before the code, not one inside a tolerance.
+    expect(keepAmountWhole("1.250 ~ 0.005 KWD")).toBe(
+      `1.250 ~ 0.005${NBSP}KWD`,
+    );
   });
 });
 

@@ -21,6 +21,7 @@ import {
   formatLedgerAmount,
   formatSignedMoneyWithCurrency,
   formatUnits,
+  keepAmountWhole,
 } from "@/common/number-utils";
 import {
   formatAccountJournalBalance,
@@ -237,11 +238,15 @@ export function AccountEntryRow({
         : theme.black80;
 
   const title = row.title || t("transaction");
+  // Kept whole where the caption wraps: "+" then "$1,045.00", or German
+  // "1.045,00" then "$", on two lines (w22/014, w23-routine/404).
   const costText =
     units && units.cost !== null
       ? t("atCost", {
           amount: isolateLtr(
-            formatSignedMoneyWithCurrency(units.cost, currency, true),
+            keepAmountWhole(
+              formatSignedMoneyWithCurrency(units.cost, currency, true),
+            ),
           ),
         })
       : null;

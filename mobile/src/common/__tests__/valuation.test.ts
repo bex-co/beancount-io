@@ -16,6 +16,9 @@ import {
   type PricePair,
 } from "../valuation";
 
+/** U+00A0, which keeps a listed amount whole (w23-routine/404). */
+const NBSP = String.fromCharCode(0xa0);
+
 /** Echoes the key and its params, so a note's wording and inputs are both visible. */
 const t = (key: string, params?: Record<string, unknown>) =>
   params ? `${key}(${JSON.stringify(params)})` : key;
@@ -527,7 +530,7 @@ describe("balanceNotes", () => {
       ),
     ).toEqual([
       `atMarket({"amount":"${isolateLtr("$5,000.00")}"})`,
-      `notInTotal({"amounts":"${isolateLtr("0.05 ETH")}"})`,
+      `notInTotal({"amounts":"${isolateLtr(`0.05${NBSP}ETH`)}"})`,
     ]);
   });
 
@@ -617,7 +620,7 @@ describe("balanceNotes", () => {
         "en",
       ),
     ).toEqual([
-      `notInTotal({"amounts":"${isolateLtr("-13 VACHR")}, ${isolateLtr("18,000 IRAUSD")}"})`,
+      `notInTotal({"amounts":"${isolateLtr(`-13${NBSP}VACHR`)}, ${isolateLtr(`18,000${NBSP}IRAUSD`)}"})`,
     ]);
     expect(
       balanceNotes({ kind: "money", value: 1, notInTotal: [] }, "USD", t, "en"),

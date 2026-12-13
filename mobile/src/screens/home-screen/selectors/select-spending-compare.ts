@@ -2,7 +2,7 @@ import { resolveCurrencyBalance } from "../../../common/balance-util";
 import { notInTotalOf, type Holding } from "../../../common/balance-display";
 import {
   formatSignedMoneyWithCurrency,
-  keepSignWithSymbol,
+  keepAmountWhole,
 } from "../../../common/number-utils";
 import { partSeparator } from "../../../common/number-locale";
 import { formatTimeFilter } from "../../transactions-screen/filters/select-filter-query";
@@ -148,10 +148,10 @@ export function spendingTotalsCaption(
   labels: { thisMonth: string; lastMonth: string },
   isolate: (text: string) => string = (text) => text,
 ): string {
-  // Joined so a wrapping caption never strands a net-refund month's "-" at the
-  // end of a line (w22/014).
+  // Kept whole so a wrapping caption never strands a net-refund month's "-"
+  // (w22/014) or a German "$" (w23-routine/404) at the edge of a line.
   const amount = (value: number) =>
-    isolate(keepSignWithSymbol(formatSignedMoneyWithCurrency(value, currency)));
+    isolate(keepAmountWhole(formatSignedMoneyWithCurrency(value, currency)));
   return `${labels.thisMonth} ${amount(thisMonth)}${partSeparator()}${labels.lastMonth} ${amount(lastMonth)}`;
 }
 

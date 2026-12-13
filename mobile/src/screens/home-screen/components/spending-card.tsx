@@ -36,7 +36,7 @@ import {
   monthToDateWindow,
   withMonthToDate,
 } from "@/screens/home-screen/selectors/scheduled-this-month";
-import { formatHolding, notInTotalNotes } from "@/common/balance-display";
+import { holdingsInSentence, notInTotalNotes } from "@/common/balance-display";
 import { isolateLtr } from "@/common/bidi";
 
 // Static x-axis labels (translation keys) for the two comparison bars.
@@ -201,9 +201,7 @@ export function SpendingCard({
   const lastNote =
     lastMonthNotInTotal.length > 0
       ? t("spendingLastMonthNotInTotal", {
-          amounts: lastMonthNotInTotal
-            .map((holding) => isolateLtr(formatHolding(holding)))
-            .join(", "),
+          amounts: holdingsInSentence(lastMonthNotInTotal),
         })
       : null;
 

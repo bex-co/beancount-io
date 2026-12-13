@@ -83,6 +83,8 @@ function load(
       formatUnits: (value: number, currency: string) => `${value} ${currency}`,
       formatExactUnits: (text: string, currency: string) =>
         `${text} ${currency} (exact)`,
+      keepAmountWhole: require("../../../../common/number-utils")
+        .keepAmountWhole,
     },
     "@/screens/account-detail-screen/utils/format-account-journal-balance": {
       formatAccountJournalBalance: (value: number) => `$${value}`,
@@ -468,6 +470,40 @@ describe("AccountEntryRow units change with the real formatters", () => {
       "0 QACUTOFF",
       "balance: 0 QACUTOFF",
     ]);
+  });
+});
+
+// w23-routine/404: the "… at cost" caption under a commodity row wraps, and
+// could leave "+" or German "1.045,00" at the end of a line with "$1,045.00"
+// or "$" at the start of the next (w22/014). Its amount is now kept whole.
+describe("AccountEntryRow's at-cost caption where it wraps", () => {
+  const RealRow = load({
+    "@/common/number-utils": require("../../../../common/number-utils"),
+  });
+  const { setNumberLocale } = require("../../../../common/number-locale");
+  const costLine = () =>
+    textOf(
+      findAll(
+        RealRow({
+          row: { ...broker, units: { ...broker.units, cost: 1045 } },
+          currency: "USD",
+        }),
+        (node) => node.type === "AmountText",
+      ).filter((node) => textOf(node).endsWith(" at cost"))[0],
+    );
+
+  afterEach(() => {
+    setNumberLocale("en");
+    slots = [];
+  });
+
+  it("holds the sign to the symbol in English", () => {
+    expect(costLine()).toBe(`+${String.fromCharCode(0x2060)}$1,045.00 at cost`);
+  });
+
+  it("holds the symbol to the number in German", () => {
+    setNumberLocale("de");
+    expect(costLine()).toBe(`+1.045,00${String.fromCharCode(0xa0)}$ at cost`);
   });
 });
 

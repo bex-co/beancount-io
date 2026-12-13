@@ -32,10 +32,7 @@ import {
 } from "./balance-display";
 import { formatLedgerDateShort, localizeDigits } from "./date-format";
 import { partSeparator } from "./number-locale";
-import {
-  formatSignedMoneyWithCurrency,
-  keepSignWithSymbol,
-} from "./number-utils";
+import { formatSignedMoneyWithCurrency, keepAmountWhole } from "./number-utils";
 import { utcTime } from "./calendar-date";
 import { isolateLtr } from "./bidi";
 
@@ -523,14 +520,15 @@ export function costBasisLine(
     return null;
   }
   // Isolated so a Persian sentence keeps each amount's sign in place (w21/095),
-  // and joined so a sentence that wraps never leaves "+" at the end of a line
-  // and "$10,823.44" at the start of the next (w22/014).
+  // and kept whole so a sentence that wraps never leaves "+" at the end of a
+  // line and "$10,823.44" at the start of the next (w22/014), nor "31.300,00"
+  // and "$" (w23-routine/404).
   return t("costBasisLine", {
     cost: isolateLtr(
-      keepSignWithSymbol(formatSignedMoneyWithCurrency(cost, currency)),
+      keepAmountWhole(formatSignedMoneyWithCurrency(cost, currency)),
     ),
     gain: isolateLtr(
-      keepSignWithSymbol(
+      keepAmountWhole(
         formatSignedMoneyWithCurrency(unrealized, currency, true),
       ),
     ),
@@ -568,11 +566,10 @@ export function balanceNotes(
   return [
     t(value.basis === "market" ? "atMarket" : "atCost", {
       // Isolated so a Persian sentence keeps the sign beside its number
-      // (w21/249).
+      // (w21/249), and kept whole where the note wraps (w22/014,
+      // w23-routine/404).
       amount: isolateLtr(
-        keepSignWithSymbol(
-          formatSignedMoneyWithCurrency(value.amount, currency),
-        ),
+        keepAmountWhole(formatSignedMoneyWithCurrency(value.amount, currency)),
       ),
     }),
     ...notInTotalNotes(display.notInTotal, t),

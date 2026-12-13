@@ -150,7 +150,10 @@ describe("Home's budget panel with activity in another currency", () => {
     expect([row.unjudged, row.status]).toEqual([true, null]);
     expect(row.notInTotal).toEqual([eur(250)]);
     const spoken = budgetPanelRowAccessibilityValue(row, t);
-    expect(spoken.includes("Not in total: ⁦250.00 EUR⁩")).toBe(true);
+    // The note's amount keeps its no-break space here too (w23-routine/404).
+    expect(
+      spoken.includes(`Not in total: ⁦250.00${String.fromCharCode(0xa0)}EUR⁩`),
+    ).toBe(true);
     expect(spoken.includes("budgetBelowTarget")).toBe(false);
   });
 

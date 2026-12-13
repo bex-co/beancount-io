@@ -1,6 +1,7 @@
 import {
   amountIn,
   formatHolding,
+  holdingsInSentence,
   holdingsOf,
   isUnitsHeldAtCost,
   notInTotalNotes,
@@ -8,6 +9,12 @@ import {
   selectBalanceDisplay,
   type BalanceMap,
 } from "../balance-display";
+import { setNumberLocale } from "../number-locale";
+
+/** U+00A0, which keeps an amount whole in a sentence (w23-routine/404). */
+const NBSP = String.fromCharCode(0xa0);
+/** `text` with each no-break space as the plain space it is drawn as. */
+const unbroken = (text: string): string => text.split(NBSP).join(" ");
 
 describe("selectBalanceDisplay", () => {
   it("reads a commodity held at cost in its units, carrying its value", () => {
@@ -368,6 +375,61 @@ describe("formatHolding for money in another currency", () => {
       ],
       t,
     );
-    expect(note.replace(/[⁦-⁩]/g, "")).toBe("notInTotal: 50.00 EUR, -13 VACHR");
+    expect(unbroken(note.replace(/[⁦-⁩]/g, ""))).toBe(
+      "notInTotal: 50.00 EUR, -13 VACHR",
+    );
+  });
+});
+
+// w23-routine/404: Accounts' Equity › Opening read "Not in total: -5,570.00
+// EUR, -2.00" with "BTC" alone on the next line, and German "Nicht in der
+// Summe: -5.570,00" with "EUR, -2,00 BTC" below. The space before a code was a
+// line break; the note now breaks only between its amounts.
+describe("notInTotalNotes in a caption that wraps", () => {
+  const t = (key: string, params?: Record<string, unknown>) =>
+    `${key}: ${String(params?.amounts)}`;
+  const holdings = [
+    { currency: "EUR", number: -5570, scale: 2 },
+    { currency: "BTC", number: -2, scale: 2 },
+  ];
+  /** Each amount in the note: the text of each left-to-right isolate. */
+  const amountsOf = (note: string) =>
+    [...note.matchAll(/⁦([^⁩]*)⁩/g)].map((match) => match[1]);
+
+  afterEach(() => setNumberLocale("en"));
+
+  it("leaves no breakable space inside any amount", () => {
+    for (const [locale, written] of [
+      ["en", ["-5,570.00 EUR", "-2.00 BTC"]],
+      ["de", ["-5.570,00 EUR", "-2,00 BTC"]],
+      // French groups its thousands with U+202F, itself no break.
+      ["fr", [`-5${String.fromCharCode(0x202f)}570,00 EUR`, "-2,00 BTC"]],
+    ] as const) {
+      setNumberLocale(locale);
+      const [note] = notInTotalNotes(holdings, t);
+      const amounts = amountsOf(note);
+      expect(amounts.map(unbroken)).toEqual([...written]);
+      for (const amount of amounts) expect(amount.includes(" ")).toBe(false);
+      // The only breaks left are between the amounts and in the sentence.
+      expect(note.replace(/⁦[^⁩]*⁩/g, "#")).toBe("notInTotal: #, #");
+    }
+  });
+
+  it("keeps the no-break space inside each amount's isolate", () => {
+    setNumberLocale("fa");
+    const [note] = notInTotalNotes(holdings, t);
+    const amounts = amountsOf(note);
+    expect(amounts.length).toBe(2);
+    for (const amount of amounts) {
+      expect(new RegExp(`[۰-۹]${NBSP}[A-Z]+$`, "u").test(amount)).toBe(true);
+    }
+  });
+
+  it("lists last month's holdings the same way on Home's spending card", () => {
+    expect(holdingsInSentence(holdings)).toBe(
+      amountsOf(notInTotalNotes(holdings, t)[0])
+        .map((amount) => `⁦${amount}⁩`)
+        .join(", "),
+    );
   });
 });
