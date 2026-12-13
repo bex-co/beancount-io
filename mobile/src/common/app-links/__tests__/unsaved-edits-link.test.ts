@@ -123,15 +123,19 @@ describe("an app link to another ledger with a dirty editor", () => {
     const read = (...parts: string[]) =>
       fs.readFileSync(path.join(__dirname, "..", "..", "..", ...parts), "utf8");
     const editor = read("screens", "ledger-file-editor-screen", "index.tsx");
-    expect(editor.includes("useUnsavedChangesGuard(hasUnsavedChanges);")).toBe(
-      true,
-    );
+    expect(
+      editor.includes(
+        "useUnsavedChangesGuard(hasUnsavedChanges, undefined, saving || restoring);",
+      ),
+    ).toBe(true);
     expect(editor.includes("registerUnsavedEditsGuard")).toBe(false);
     const hook = read("common", "hooks", "use-unsaved-changes-guard.ts");
     expect(hook.split("registerUnsavedEditsGuard(").length - 1).toBe(1);
-    expect(hook.includes("if (!hasUnsavedChanges) return undefined;")).toBe(
+    // And while a save is on its way (w23-routine/401).
+    expect(hook.includes("const guarded = hasUnsavedChanges || writing;")).toBe(
       true,
     );
+    expect(hook.includes("if (!guarded) return undefined;")).toBe(true);
   });
 });
 

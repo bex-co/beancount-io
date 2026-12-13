@@ -17,7 +17,7 @@ describe("Back from a dirty short form", () => {
     // The type, currency and date count too (w21/810).
     expect(
       screen.includes(
-        "useUnsavedChangesGuard(!saved&&isDraftDirty({rootPrefix,subPath,currency,date:getFormatDate(date)},{rootPrefix:seed.rootPrefix,subPath:seed.subPath,currency:defaultCurrency.current,date:initialDate.current,},),savedOutRef,);",
+        "useUnsavedChangesGuard(!saved&&isDraftDirty({rootPrefix,subPath,currency,date:getFormatDate(date)},{rootPrefix:seed.rootPrefix,subPath:seed.subPath,currency:defaultCurrency.current,date:initialDate.current,},),savedOutRef,loading,);",
       ),
     ).toBe(true);
     expect(

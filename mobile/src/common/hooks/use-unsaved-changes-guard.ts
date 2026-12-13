@@ -24,28 +24,43 @@ import { registerUnsavedEditsGuard } from "@/common/unsaved-edits-guard";
  * had returned to, or nothing at all over the tabs, which raised an unhandled
  * `GO_BACK` (w23-routine/399).
  *
+ * `writing` is set while the screen's write is on its way. That write lands
+ * whatever the user answers, so there is nothing to discard: Back waits, and
+ * does nothing until the write settles, as a dialog's Close does on the
+ * dashboard while its save runs. A save that lands then leaves by itself, to
+ * where Back was going; one that fails keeps the form, its error shown, and
+ * Back asks as before. "Discard your changes?" during "Saving…" offered a
+ * choice the app could not honour (w23-routine/401).
+ *
  * A dirty screen also registers with the unsaved-edits guard, so an app link to
  * another ledger asks before it switches `ledgerVar` under the draft: without
  * that, Cancel on the later "Discard?" left the draft bound to the other
  * ledger, and Done wrote it there (w21/580). That alert's answer goes back to
  * the link, which then opens its own target, so it moves no screen of its own
  * and is not tied to this one being shown: a dirty form under another is still
- * asked (w21/923).
+ * asked (w21/923). While a write is on its way the link is refused without
+ * asking, since the screen it would replace is waiting for that write.
  */
 export function useUnsavedChangesGuard(
   hasUnsavedChanges: boolean,
   leavingSaved?: { readonly current: boolean },
+  writing = false,
 ): void {
   const navigation = useNavigation();
   const isHere = useIsHere();
   const { t } = useTranslations();
+  const guarded = hasUnsavedChanges || writing;
   useEffect(() => {
-    if (!hasUnsavedChanges) return undefined;
+    if (!guarded) return undefined;
     return registerUnsavedEditsGuard(
       () =>
         new Promise<boolean>((resolve) => {
           if (leavingSaved?.current) {
             resolve(true);
+            return;
+          }
+          if (writing) {
+            resolve(false);
             return;
           }
           Alert.alert(
@@ -67,13 +82,14 @@ export function useUnsavedChangesGuard(
           );
         }),
     );
-  }, [hasUnsavedChanges, leavingSaved, t]);
+  }, [guarded, writing, leavingSaved, t]);
 
-  usePreventRemove(hasUnsavedChanges, ({ data }) => {
+  usePreventRemove(guarded, ({ data }) => {
     if (leavingSaved?.current) {
       navigation.dispatch(data.action);
       return;
     }
+    if (writing) return;
     Alert.alert(
       t("ledgerEditorUnsavedTitle"),
       t("ledgerEditorUnsavedMessage"),

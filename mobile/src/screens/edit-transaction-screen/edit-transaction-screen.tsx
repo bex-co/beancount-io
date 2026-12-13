@@ -352,6 +352,8 @@ export const EditTransactionScreen = (): JSX.Element => {
   // the detail screen is re-keyed on the way back instead.
   const [updateMutation] = useUpdateLedgerEntrySourceSliceMutation();
   const saveInFlightRef = useRef(false);
+  // The same, for Back: it waits while a save is on its way (w23-routine/401).
+  const [saving, setSaving] = useState(false);
 
   const handleEdit = useCallback(
     async (epoch: number, revision: number, isDirty: boolean) => {
@@ -422,6 +424,7 @@ export const EditTransactionScreen = (): JSX.Element => {
       }
 
       saveInFlightRef.current = true;
+      setSaving(true);
       const targetEntryHash = entryHashRef.current;
       // The entry's identity after the save, as reported by the server.
       const saved: { entryHash?: string } = {};
@@ -577,6 +580,7 @@ export const EditTransactionScreen = (): JSX.Element => {
         return true;
       } finally {
         saveInFlightRef.current = false;
+        setSaving(false);
       }
     },
     [
@@ -599,7 +603,7 @@ export const EditTransactionScreen = (): JSX.Element => {
   // ── Unsaved changes guard ───────────────────────────────────────────────────
 
   // A successful save navigates back itself; that is not a draft discard.
-  useUnsavedChangesGuard(hasUnsavedChanges, savedOutRef);
+  useUnsavedChangesGuard(hasUnsavedChanges, savedOutRef, saving);
 
   // ── Keyboard + accessory bar ────────────────────────────────────────────────
 

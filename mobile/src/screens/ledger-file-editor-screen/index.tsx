@@ -1136,7 +1136,8 @@ function LedgerFileEditorSession({
 
   // ── Unsaved changes guard ────────────────────────────────────────────────
 
-  useUnsavedChangesGuard(hasUnsavedChanges);
+  // Back waits while the header says "Saving…" (w23-routine/401).
+  useUnsavedChangesGuard(hasUnsavedChanges, undefined, saving || restoring);
 
   // The hook also registers the guard an app link to another ledger asks
   // first (w21/090); a second registration here asked twice (w21/974).

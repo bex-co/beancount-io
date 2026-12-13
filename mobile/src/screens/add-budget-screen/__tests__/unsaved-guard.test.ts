@@ -54,12 +54,17 @@ function openForm(params: Record<string, string> = {}, meta = LOADED) {
   const refs: { current: unknown }[] = [];
   let stateAt = 0;
   let refAt = 0;
-  let asks: { dirty: boolean; leavingSaved?: { current: boolean } } = {
+  let asks: {
+    dirty: boolean;
+    leavingSaved?: { current: boolean };
+    writing?: boolean;
+  } = {
     dirty: false,
   };
   let pickAccount: ((account: string) => void) | undefined;
   let tree: Node | undefined;
-  const form = { meta };
+  // `writing`: what the write hook reports as its `loading`.
+  const form = { meta, writing: false };
 
   const react = {
     Fragment: "Fragment",
@@ -118,8 +123,9 @@ function openForm(params: Record<string, string> = {}, meta = LOADED) {
       useUnsavedChangesGuard: (
         dirty: boolean,
         leavingSaved?: { current: boolean },
+        writing?: boolean,
       ) => {
-        asks = { dirty, leavingSaved };
+        asks = { dirty, leavingSaved, writing };
       },
     },
     "@/common/hooks/use-route-params": { useRouteParams: () => params },
@@ -134,7 +140,7 @@ function openForm(params: Record<string, string> = {}, meta = LOADED) {
     "@/common/hooks/use-single-entry-write": {
       useSingleEntryWrite: () => ({
         writeEntry: async () => ({ ok: true }),
-        loading: false,
+        loading: form.writing,
       }),
     },
     "@/common/hooks/use-is-here": { useIsHere: () => () => true },
@@ -340,5 +346,16 @@ describe("Back from Add Budget", () => {
     expect(form.typeAmount("50")).toBe(true);
     expect(await form.save()).toBe(false);
     expect(form.asks().leavingSaved?.current).toBe(true);
+  });
+
+  // w23-routine/401: the guard holds Back, instead of asking, while Done's
+  // write is on its way.
+  it("tells the guard while Done's write is on its way", () => {
+    const form = openForm();
+    form.typeAmount("50");
+    expect(form.asks().writing).toBe(false);
+    form.form.writing = true;
+    form.render();
+    expect(form.asks().writing).toBe(true);
   });
 });

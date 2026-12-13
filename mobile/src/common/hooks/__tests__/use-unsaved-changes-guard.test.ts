@@ -118,26 +118,78 @@ describe("useUnsavedChangesGuard", () => {
     expect(dispatched).toEqual([action]);
   });
 
+  // w23-routine/401: the write lands whatever the answer, so "Discard your
+  // changes?" offered a choice the app could not honour.
+  it("holds Back while a write is on its way: no alert, nothing dispatched", () => {
+    useUnsavedChangesGuard(true, { current: false }, true);
+    expect(prevented).toBe(true);
+    onPrevent!({ data: { action } });
+    expect(alerts).toEqual([]);
+    expect(dispatched).toEqual([]);
+  });
+
+  it("holds Back while a write is on its way even with nothing unsaved", () => {
+    useUnsavedChangesGuard(false, undefined, true);
+    expect(prevented).toBe(true);
+    onPrevent!({ data: { action } });
+    expect(alerts).toEqual([]);
+    expect(dispatched).toEqual([]);
+  });
+
+  it("still lets the save's own exit through while its write is marked", () => {
+    useUnsavedChangesGuard(true, { current: true }, true);
+    onPrevent!({ data: { action } });
+    expect(alerts).toEqual([]);
+    expect(dispatched).toEqual([action]);
+  });
+
+  it("asks again once the write has settled and the edits are still there", () => {
+    useUnsavedChangesGuard(true, { current: false }, true);
+    useUnsavedChangesGuard(true, { current: false }, false);
+    onPrevent!({ data: { action } });
+    expect(alerts.map((alert) => alert.title)).toEqual([
+      "ledgerEditorUnsavedTitle",
+    ]);
+  });
+
   it("is what every guarded screen uses, with no beforeRemove listener left", () => {
     const screens = path.join(__dirname, "..", "..", "..", "screens");
     for (const [file, call] of [
       [
         "ledger-file-editor-screen/index.tsx",
-        "useUnsavedChangesGuard(hasUnsavedChanges);",
+        "useUnsavedChangesGuard(hasUnsavedChanges, undefined, saving || restoring);",
       ],
       [
         "edit-transaction-screen/edit-transaction-screen.tsx",
-        "useUnsavedChangesGuard(hasUnsavedChanges, savedOutRef);",
+        "useUnsavedChangesGuard(hasUnsavedChanges, savedOutRef, saving);",
       ],
       [
         "multi-postings-transaction/multi-postings-transaction-screen.tsx",
-        "useUnsavedChangesGuard(hasUnsavedChanges, savedOutRef);",
+        "useUnsavedChangesGuard(hasUnsavedChanges, savedOutRef, saving);",
       ],
     ]) {
       const source = fs.readFileSync(path.join(screens, file), "utf8");
       expect(source.includes(call)).toBe(true);
       expect(source.includes('addListener("beforeRemove"')).toBe(false);
     }
+    // Edit Transaction's flag spans its save, as its single-flight ref does.
+    const edit = fs
+      .readFileSync(
+        path.join(
+          screens,
+          "edit-transaction-screen/edit-transaction-screen.tsx",
+        ),
+        "utf8",
+      )
+      .replace(/\s+/g, "");
+    expect(edit.includes("saveInFlightRef.current=true;setSaving(true);")).toBe(
+      true,
+    );
+    expect(
+      edit.includes(
+        "}finally{saveInFlightRef.current=false;setSaving(false);}",
+      ),
+    ).toBe(true);
   });
 });
 
@@ -176,5 +228,22 @@ describe("useUnsavedChangesGuard and app links", () => {
     useUnsavedChangesGuard(true, { current: true });
     expect(await confirmDiscardUnsavedEdits()).toBe(true);
     expect(alerts).toEqual([]);
+  });
+
+  // w23-routine/401: the screen the link would replace is waiting for its
+  // write, so the ledger must not switch under it.
+  it("refuses a link without asking while a write is on its way", async () => {
+    useUnsavedChangesGuard(true, { current: false }, true);
+    // The check runs as the link asks: an alert would be up by now.
+    const answer = confirmDiscardUnsavedEdits();
+    expect(alerts).toEqual([]);
+    expect(await answer).toBe(false);
+  });
+
+  it("refuses it too when the write is all there is", async () => {
+    useUnsavedChangesGuard(false, undefined, true);
+    const answer = confirmDiscardUnsavedEdits();
+    expect(alerts).toEqual([]);
+    expect(await answer).toBe(false);
   });
 });

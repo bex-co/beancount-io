@@ -304,6 +304,7 @@ export function OpenAccountScreenComponent(): JSX.Element {
   // too (w21/810). The currency's start is the default it settles on below.
   const initialDate = useRef(getFormatDate(date));
   const defaultCurrency = useRef("");
+  // Back waits while Done's write is on its way (w23-routine/401).
   useUnsavedChangesGuard(
     !saved &&
       isDraftDirty(
@@ -316,6 +317,7 @@ export function OpenAccountScreenComponent(): JSX.Element {
         },
       ),
     savedOutRef,
+    loading,
   );
 
   // Defaults once the meta has actually arrived: a failed first read used to

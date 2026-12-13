@@ -289,9 +289,12 @@ export function CreateLedgerScreen(): JSX.Element {
   // Set as a create lands, before it navigates away: leaving then is not a
   // discard.
   const leavingSaved = useRef(false);
+  const busy = loading || isSubmitting;
+  // Back waits while the create is on its way (w23-routine/401).
   useUnsavedChangesGuard(
     isCreateLedgerDraftDirty(watch(), start.current),
     leavingSaved,
+    busy,
   );
 
   // Prefill once the saved preference is known; a currency the user typed is
@@ -323,7 +326,6 @@ export function CreateLedgerScreen(): JSX.Element {
   const nameValue = watch("name");
   const templateValue = watch("template");
   const slugPreview = ledgerSlugPreview(nameValue ?? "");
-  const busy = loading || isSubmitting;
 
   const onSubmit = handleSubmit(async (values) => {
     setPlansOffered(false);
@@ -357,8 +359,8 @@ export function CreateLedgerScreen(): JSX.Element {
       // The creation already succeeded. A failed list refresh must not invite
       // another submission; the directory retains the confirmed new ledger.
       await refresh(result.data!.createLedger).catch(() => {});
-      // Left meanwhile (Back stays live while it runs): the ledger exists, and
-      // that is all the toast says. Switching it or popping to the tabs now
+      // Left meanwhile (Back waits for the create, but a sign-out still takes
+      // the screen away): the ledger exists, and that is all the toast says. Switching it or popping to the tabs now
       // would change the ledger under, and close, whatever screen the user is
       // on (w21/579).
       if (!isHere()) {

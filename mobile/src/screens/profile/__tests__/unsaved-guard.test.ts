@@ -14,7 +14,7 @@ describe("Back from an edited Profile", () => {
   it("asks before dropping the edit", () => {
     expect(
       screen.includes(
-        "useUnsavedChangesGuard(hasChanges&&!saved,leavingSavedRef);",
+        "useUnsavedChangesGuard(hasChanges&&!saved,leavingSavedRef,isSubmitting);",
       ),
     ).toBe(true);
     expect(

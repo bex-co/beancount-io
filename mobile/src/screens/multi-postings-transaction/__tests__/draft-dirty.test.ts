@@ -86,7 +86,7 @@ describe("New Transaction discard guard", () => {
     // unsaved-changes strings (w21/150; its own tests cover the alert).
     expect(
       source.includes(
-        "useUnsavedChangesGuard(hasUnsavedChanges, savedOutRef);",
+        "useUnsavedChangesGuard(hasUnsavedChanges, savedOutRef, saving);",
       ),
     ).toBe(true);
     expect(source.includes("isTransactionDraftDirty(")).toBe(true);

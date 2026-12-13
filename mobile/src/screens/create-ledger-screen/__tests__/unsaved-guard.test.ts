@@ -15,7 +15,7 @@ describe("Back from a changed New ledger", () => {
   it("asks before dropping the change", () => {
     expect(
       screen.includes(
-        "useUnsavedChangesGuard(isCreateLedgerDraftDirty(watch(),start.current),leavingSaved,);",
+        "useUnsavedChangesGuard(isCreateLedgerDraftDirty(watch(),start.current),leavingSaved,busy,);",
       ),
     ).toBe(true);
   });

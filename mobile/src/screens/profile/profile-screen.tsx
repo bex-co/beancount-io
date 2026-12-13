@@ -275,12 +275,12 @@ export function ProfileScreen(): JSX.Element {
 
   // Back on an edit asks first, as every other edit form does: Profile let a
   // changed name go without a word (w21/800). The Back after a save is not a
-  // discard.
+  // discard, and Back waits while Save's writes are on their way.
   const edited = useWatch({ control }) as ProfileValues;
   const hasChanges =
     Object.keys(profileChanges(savedValues, edited)).length > 0;
   const leavingSavedRef = useRef(false);
-  useUnsavedChangesGuard(hasChanges && !saved, leavingSavedRef);
+  useUnsavedChangesGuard(hasChanges && !saved, leavingSavedRef, isSubmitting);
 
   const onSubmit = handleSubmit(async (values) => {
     const pending = profileChanges(savedValues, values);

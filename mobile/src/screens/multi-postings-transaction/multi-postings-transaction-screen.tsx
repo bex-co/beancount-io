@@ -773,9 +773,10 @@ const MultiPostingsTransactionScreenComponent = () => {
     postings,
   });
 
-  // Back on a dirty draft asks first, like the file and transaction editors.
-  // A successful Done leaves the screen itself and is not a discard.
-  useUnsavedChangesGuard(hasUnsavedChanges, savedOutRef);
+  // Back on a dirty draft asks first, like the file and transaction editors,
+  // and waits while Done's write is on its way. A successful Done leaves the
+  // screen itself and is not a discard.
+  useUnsavedChangesGuard(hasUnsavedChanges, savedOutRef, saving);
 
   const handleSave = async () => {
     if (metaFailed) {

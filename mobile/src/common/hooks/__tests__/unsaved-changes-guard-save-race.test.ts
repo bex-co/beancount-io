@@ -37,8 +37,14 @@ type Listener = (event: any) => void;
 interface Screen {
   key: string;
   name: string;
+  render: () => void;
   cleanups: (() => void)[];
   listeners: Record<string, Listener[]>;
+  // What the latest render passed to `usePreventRemove`.
+  preventRemove?: {
+    prevent: boolean;
+    callback: (options: { data: { action: Action } }) => void;
+  };
   navigation: {
     dispatch: (action: Action) => void;
     isFocused: () => boolean;
@@ -79,13 +85,21 @@ class Stack {
   push(name: string, render: () => void = () => {}): Screen {
     this.focused().navigation.dispatch({ type: "PUSH", payload: { name } });
     const screen = this.focused();
+    screen.render = render;
+    this.rerender(screen);
+    return screen;
+  }
+
+  /** Render `screen` again, its last render's effects cleaned up first. */
+  rerender(screen: Screen): void {
+    if (!this.screens.has(screen.key)) return;
+    for (const cleanup of screen.cleanups.splice(0)) cleanup();
     rendering = screen;
     try {
-      render();
+      screen.render();
     } finally {
       rendering = undefined;
     }
-    return screen;
   }
 
   back(): void {
@@ -150,6 +164,7 @@ class Stack {
     const screen: Screen = {
       key: route.key,
       name: route.name,
+      render: () => {},
       cleanups: [],
       listeners: {},
       navigation: {
@@ -195,15 +210,20 @@ const modules: Record<string, unknown> = {
     useRouter: () => ({ back: () => stack.back() }),
   },
   "expo-router/react-navigation": {
-    // As React Navigation's own: prevent, then hand the held action over.
+    // As React Navigation's own: prevent, then hand the held action over, with
+    // what the latest render passed (its `useLatestCallback`).
     usePreventRemove: (
       prevent: boolean,
       callback: (options: { data: { action: Action } }) => void,
     ) => {
-      rendering!.navigation.addListener("beforeRemove", (event) => {
-        if (!prevent) return;
+      const screen = rendering!;
+      const listening = screen.preventRemove !== undefined;
+      screen.preventRemove = { prevent, callback };
+      if (listening) return;
+      screen.navigation.addListener("beforeRemove", (event) => {
+        if (!screen.preventRemove!.prevent) return;
         event.preventDefault();
-        callback({ data: event.data });
+        screen.preventRemove!.callback({ data: event.data });
       });
     },
   },
@@ -240,10 +260,12 @@ const { useUnsavedChangesGuard } = load("use-unsaved-changes-guard.ts");
 /** A write the test answers when it chooses: the slow network. */
 const heldWrite = () => {
   let answer = () => {};
-  const done = new Promise<void>((resolve) => {
+  let fail = () => {};
+  const done = new Promise<void>((resolve, reject) => {
     answer = () => resolve();
+    fail = () => reject(new Error("save failed"));
   });
-  return { done, answer };
+  return { done, answer, fail };
 };
 
 /**
@@ -270,6 +292,41 @@ const openForm = (
     };
   });
   return { save: () => void save(), saved: () => saved };
+};
+
+/**
+ * The same form passing its write's in-flight flag, as every form with a write
+ * does since w23-routine/401: set from the press until the write settles, and
+ * still set when a save leaves, as Edit Transaction's is.
+ */
+const openWritingForm = (name: string, write: Promise<void>) => {
+  const savedOutRef = { current: false };
+  let writing = false;
+  let done = false;
+  let isHere = () => false;
+  const screen = stack.push(name, () => {
+    useUnsavedChangesGuard(true, savedOutRef, writing);
+    isHere = useIsHere();
+  });
+  const save = async () => {
+    writing = true;
+    stack.rerender(screen);
+    try {
+      await write;
+      savedOutRef.current = true;
+      if (isHere()) {
+        stack.back();
+        await until(settled, "the save's own Back");
+      }
+    } catch {
+      // A failed save keeps the form and its edits.
+    } finally {
+      writing = false;
+      stack.rerender(screen);
+      done = true;
+    }
+  };
+  return { save: () => void save(), done: () => done };
 };
 
 /** Waits until `condition` holds, polling; fails after 5 s. */
@@ -399,6 +456,68 @@ describe("a save that lands while Discard your changes? is open", () => {
     write.answer();
     await until(form.saved, "the save to land");
     await until(settled, "the save's navigation");
+    expect(stack.names()).toEqual(["tabs", "detail"]);
+    expect(stack.unhandled).toEqual([]);
+  });
+});
+
+// w23-routine/401: the write lands whatever the user answers, so Back during
+// "Saving…" no longer asks "Discard your changes?". It waits instead, as the
+// dashboard's dialogs do while their save runs.
+describe("Back while the save's write is on its way", () => {
+  it("holds Edit Transaction until its save returns to the detail", async () => {
+    stack.push("detail");
+    const write = heldWrite();
+    const form = openWritingForm("edit", write.done);
+    form.save();
+    await tapBack();
+    expect(alerts).toEqual([]);
+    expect(stack.names()).toEqual(["tabs", "detail", "edit"]);
+
+    write.answer();
+    await until(form.done, "the save to settle");
+    await until(settled, "the save's navigation");
+    expect(stack.names()).toEqual(["tabs", "detail"]);
+    expect(alerts).toEqual([]);
+    expect(stack.unhandled).toEqual([]);
+  });
+
+  it("holds New Transaction opened from Home until its save closes it", async () => {
+    const write = heldWrite();
+    const form = openWritingForm("new", write.done);
+    form.save();
+    await tapBack();
+    // A second Back, as an impatient tap would send, is held the same way.
+    await tapBack();
+    expect(alerts).toEqual([]);
+    expect(stack.names()).toEqual(["tabs", "new"]);
+
+    write.answer();
+    await until(form.done, "the save to settle");
+    await until(settled, "the save's navigation");
+    expect(stack.names()).toEqual(["tabs"]);
+    expect(alerts).toEqual([]);
+    expect(stack.unhandled).toEqual([]);
+  });
+
+  it("keeps the form after a failed save, and Back then asks as before", async () => {
+    stack.push("detail");
+    const write = heldWrite();
+    const form = openWritingForm("edit", write.done);
+    form.save();
+    await tapBack();
+    expect(alerts).toEqual([]);
+
+    write.fail();
+    await until(form.done, "the save to settle");
+    expect(stack.names()).toEqual(["tabs", "detail", "edit"]);
+
+    await tapBack();
+    expect(alerts.map((alert) => alert.title)).toEqual([
+      "ledgerEditorUnsavedTitle",
+    ]);
+    discard(alerts[0]);
+    await until(settled, "Discard's navigation");
     expect(stack.names()).toEqual(["tabs", "detail"]);
     expect(stack.unhandled).toEqual([]);
   });

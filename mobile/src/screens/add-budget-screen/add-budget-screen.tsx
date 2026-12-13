@@ -330,7 +330,8 @@ function AddBudgetScreenImpl(): JSX.Element {
   // Back asks before it drops any change, as on Open Account: a typed amount
   // (w21/631), and a picked account, interval, date or currency too
   // (w23-routine/368). The currency counts only where it differs from the one
-  // the form shows unpicked, so the ledger's default settling never does.
+  // the form shows unpicked, so the ledger's default settling never does. It
+  // waits while Done's write is on its way.
   useUnsavedChangesGuard(
     !saved &&
       isDraftDirty(
@@ -350,6 +351,7 @@ function AddBudgetScreenImpl(): JSX.Element {
         },
       ),
     savedOutRef,
+    loading,
   );
   // Said before Done, which still sends it: the server's refusal was the first
   // word, and the currency the account needs was not on the wheel.
