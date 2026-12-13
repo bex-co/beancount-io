@@ -426,3 +426,147 @@ describe("withStockOrderKeys", () => {
     expect(withStockOrderKeys(grouped.query)).toBe(grouped.query);
   });
 });
+
+// w31-routine/546: clause-keyword aliases (`AS from`, `AS "from"`, `AS select`,
+// `AS where`, `AS having`, `AS limit`, `AS pivot`, `AS group`, `AS order`, `AS as`)
+// and alias references in GROUP BY / HAVING / ORDER BY must not trip parseSelect.
+describe("clause-keyword aliases and references (w31-routine/546)", () => {
+  const KEYWORDS = [
+    "from",
+    "select",
+    "where",
+    "having",
+    "limit",
+    "pivot",
+    "group",
+    "order",
+    "as",
+  ] as const;
+
+  it.each(KEYWORDS)(
+    'rewrites withStockOrderKeys past AS %s and AS "%s"',
+    (kw) => {
+      for (const alias of [kw, `"${kw}"`]) {
+        expect(
+          withStockOrderKeys(
+            `SELECT account AS ${alias}, units(position) ORDER BY units(position) DESC LIMIT 3`,
+          ),
+        ).toBe(
+          `SELECT account AS ${alias}, units(position) ORDER BY currency(units(position)) DESC, number(units(position)) DESC LIMIT 3`,
+        );
+        expect(
+          withStockOrderKeys(
+            `SELECT units(position) AS ${alias} ORDER BY ${kw} DESC LIMIT 3`,
+          ),
+        ).toBe(
+          `SELECT units(position) AS ${alias} ORDER BY currency(units(position)) DESC, number(units(position)) DESC LIMIT 3`,
+        );
+        expect(
+          withStockOrderKeys(
+            `SELECT account AS ${alias}, units(position) ORDER BY ${kw} ASC, units(position) DESC LIMIT 3`,
+          ),
+        ).toBe(
+          `SELECT account AS ${alias}, units(position) ORDER BY ${kw} ASC, currency(units(position)) DESC, number(units(position)) DESC LIMIT 3`,
+        );
+      }
+    },
+  );
+
+  it.each(KEYWORDS)(
+    'rewrites withStockGroupKeys GROUP BY past AS %s and AS "%s"',
+    (kw) => {
+      for (const alias of [kw, `"${kw}"`]) {
+        expect(
+          withStockGroupKeys(
+            `SELECT account AS ${alias}, number, count(*) GROUP BY ${kw}, number`,
+          ).query,
+        ).toBe(
+          `SELECT account AS ${alias}, number, count(*) GROUP BY ${kw}, number(${N})`,
+        );
+        expect(
+          withStockGroupKeys(
+            `SELECT number AS ${alias}, count(*) GROUP BY ${kw}`,
+          ).query,
+        ).toBe(`SELECT number AS ${alias}, count(*) GROUP BY number(${N})`);
+      }
+    },
+  );
+
+  it.each(KEYWORDS)(
+    'rewrites withStockGroupKeys DISTINCT past AS %s and AS "%s"',
+    (kw) => {
+      for (const alias of [kw, `"${kw}"`]) {
+        expect(
+          withStockGroupKeys(
+            `SELECT DISTINCT account AS ${alias}, number LIMIT 3`,
+          ).query,
+        ).toBe(
+          `SELECT account AS ${alias}, number GROUP BY account, number(${N}) LIMIT 3`,
+        );
+
+        const ordered = withStockGroupKeys(
+          `SELECT DISTINCT account AS ${alias}, units(position) ORDER BY units(position) DESC LIMIT 3`,
+        );
+        expect(ordered.query).toBe(
+          `SELECT account AS ${alias}, units(position), currency(units(position)), number(units(position)) GROUP BY account, ${exactNumberKey("number(units(position))")}, currency(units(position)) ORDER BY 3 DESC, 4 DESC LIMIT 3`,
+        );
+
+        const byAlias = withStockGroupKeys(
+          `SELECT DISTINCT units(position) AS ${alias} ORDER BY ${kw} DESC LIMIT 3`,
+        );
+        expect(byAlias.query).toBe(
+          `SELECT units(position) AS ${alias}, currency(units(position)), number(units(position)) GROUP BY ${exactNumberKey("number(units(position))")}, currency(units(position)) ORDER BY 2 DESC, 3 DESC LIMIT 3`,
+        );
+        const stripped = byAlias.finish({
+          columns: [kw, "currency(units(position))", "number(units(position))"],
+          rows: [[{ number: "10", currency: "VTI" }, "VTI", "10"]],
+          errors: [],
+        });
+        expect(stripped.columns).toEqual([kw]);
+        expect(stripped.rows).toEqual([[{ number: "10", currency: "VTI" }]]);
+      }
+    },
+  );
+
+  it("handles clause-keyword aliases alongside real FROM, WHERE, HAVING, and LIMIT clauses", () => {
+    expect(
+      withStockOrderKeys(
+        "SELECT account AS from, units(position) FROM postings WHERE account != '' ORDER BY from, units(position) DESC LIMIT 3",
+      ),
+    ).toBe(
+      "SELECT account AS from, units(position) FROM postings WHERE account != '' ORDER BY from, currency(units(position)) DESC, number(units(position)) DESC LIMIT 3",
+    );
+    expect(
+      withStockGroupKeys(
+        "SELECT account AS having, number, count(*) FROM postings WHERE account != '' GROUP BY having, number HAVING having = 'Assets:Cash' LIMIT 3",
+      ).query,
+    ).toBe(
+      `SELECT account AS having, number, count(*) FROM postings WHERE account != '' GROUP BY having, number(${N}) HAVING having = 'Assets:Cash' LIMIT 3`,
+    );
+    expect(
+      withStockGroupKeys(
+        "SELECT DISTINCT account AS from, units(position) FROM (year = 2026) ORDER BY from ASC, units(position) DESC LIMIT 3",
+      ).query,
+    ).toBe(
+      `SELECT account AS from, units(position), currency(units(position)), number(units(position)) FROM (year = 2026) GROUP BY account, ${exactNumberKey("number(units(position))")}, currency(units(position)) ORDER BY from ASC, 3 DESC, 4 DESC LIMIT 3`,
+    );
+  });
+
+  it.each([
+    "SELECT date AS from, amount FROM #prices ORDER BY amount",
+    "SELECT date AS select, amount FROM #prices ORDER BY amount",
+    "SELECT date AS from, weight FROM (SELECT weight FROM postings) ORDER BY weight",
+    "SELECT date AS from, weight WHERE account IN (SELECT account FROM accounts) ORDER BY weight",
+  ])("still leaves non-postings or subquery ORDER BY %p untouched", (query) => {
+    expect(withStockOrderKeys(query)).toBe(query);
+  });
+
+  it.each([
+    "SELECT account AS from, number, count(*) FROM #prices GROUP BY from, number",
+    "SELECT account AS select, number, count(*) FROM #prices GROUP BY select, number",
+    "SELECT account AS from, n, count(*) FROM (SELECT number AS n FROM postings) GROUP BY from, n",
+    "SELECT account AS from, number, count(*) WHERE account IN (SELECT account FROM accounts) GROUP BY from, number",
+  ])("still leaves non-postings or subquery GROUP BY %p untouched", (query) => {
+    expect(withStockGroupKeys(query).query).toBe(query);
+  });
+});

@@ -1,6 +1,16 @@
 import type { QueryResult } from "@rustledger/wasm";
-import { applyEdits, type Edit } from "./bql-select-scopes";
-import { rowsAfterFrom, type Token, tokenize } from "./bql-tokens";
+import {
+  aliasName,
+  applyEdits,
+  type Edit,
+  isKeywordToken,
+  lower,
+  type Own,
+  postingRowsOf,
+  type SelectScope,
+  selectScopes,
+} from "./bql-select-scopes";
+import { type Token, tokenize } from "./bql-tokens";
 import {
   BOOL_FUNCTIONS,
   DATE_FUNCTIONS,
@@ -291,60 +301,70 @@ type Statement = {
   last: Token;
 };
 
-const CLAUSE_WORDS = new Set(["from", "where", "having", "limit"]);
 const BY_CLAUSE_WORDS = new Set(["group", "order", "pivot"]);
 
 /**
- * One SELECT with no subquery, split into its items and clauses, or
- * `undefined` for any other shape and for a SELECT whose rows are not
- * postings.
+ * One SELECT with no subquery, split into its items and clauses via
+ * `selectScopes` so clause-keyword aliases (`AS from`, `AS "from"`, `AS select`,
+ * `AS where`, `AS having`, `AS limit`, …) and alias references in `GROUP BY` /
+ * `HAVING` / `ORDER BY` stay in their clause (w31-routine/546), or `undefined`
+ * for any other shape and for a SELECT whose rows are not postings.
  */
 function parseSelect(
   query: string,
   significant: Token[],
 ): Statement | undefined {
   const first = significant[0];
-  if (first === undefined || first.text.toLowerCase() !== "select") {
+  if (first === undefined || lower(first) !== "select") {
     return undefined;
   }
-  const words = significant.filter((t) => t.kind === "word");
-  if (words.filter((t) => t.text.toLowerCase() === "select").length !== 1) {
-    return undefined;
-  }
-  let at = 1;
-  const modifier = significant[at]?.text.toLowerCase();
-  const distinct =
-    modifier === "distinct" ? (significant[at] as Token) : undefined;
-  if (modifier === "distinct" || modifier === "all") at += 1;
-  const list: Token[] = [];
+  const scopes = selectScopes(significant);
+  if (scopes.length !== 1) return undefined;
+  const own = (scopes[0] as SelectScope).own;
+  if (own.length !== significant.length) return undefined;
+  const rows = postingRowsOf(own, significant);
+  if (rows !== "default" && rows !== "postings") return undefined;
+
+  const rawList: Token[] = [];
   const clauses = new Map<string, Clause>();
-  let current: Token[] = list;
   let depth = 0;
-  for (let i = at; i < significant.length; i += 1) {
-    const token = significant[i] as Token;
+  for (let i = 1; i < own.length; i += 1) {
+    const entry = own[i] as Own;
+    const { token, rel, clause } = entry;
     if (token.text === "(") depth += 1;
-    if (token.text === ")") depth -= 1;
+    else if (token.text === ")") depth -= 1;
     if (depth < 0) return undefined;
-    if (depth === 0 && token.text === ";") return undefined;
-    const word = token.kind === "word" ? token.text.toLowerCase() : "";
-    const by =
-      BY_CLAUSE_WORDS.has(word) &&
-      significant[i + 1]?.text.toLowerCase() === "by";
-    if (depth === 0 && (CLAUSE_WORDS.has(word) || by)) {
-      if (clauses.has(word)) return undefined;
-      current = [];
-      clauses.set(word, { keyword: token, body: current });
-      if (by) i += 1;
+    if (rel === 0 && token.text === ";") return undefined;
+    if (clause === "select") {
+      rawList.push(token);
       continue;
     }
-    current.push(token);
+    const existing = clauses.get(clause);
+    if (existing === undefined) {
+      const body: Token[] = [];
+      clauses.set(clause, { keyword: token, body });
+      if (BY_CLAUSE_WORDS.has(clause)) i += 1;
+    } else {
+      existing.body.push(token);
+    }
   }
   if (depth !== 0) return undefined;
-  const from = clauses.get("from");
-  if (from !== undefined && rowsAfterFrom(from.body, 0) !== "postings") {
-    return undefined;
-  }
-  const items = splitList(list).map((tokens) => item(query, tokens));
+
+  const firstMod = lower(rawList[0]);
+  const hasModifier =
+    (firstMod === "distinct" || firstMod === "all") &&
+    rawList.length > 1 &&
+    rawList[1]?.text !== "," &&
+    !(
+      lower(rawList[1]) === "as" &&
+      isKeywordToken(significant, rawList[1] as Token)
+    );
+  const distinct =
+    hasModifier && firstMod === "distinct" ? (rawList[0] as Token) : undefined;
+  const list = hasModifier ? rawList.slice(1) : rawList;
+  const items = splitList(list).map((tokens) =>
+    item(query, tokens, significant),
+  );
   if (items.some((entry) => entry === undefined)) return undefined;
   const aliases = new Map<string, number>();
   (items as Item[]).forEach(({ alias }, index) => {
@@ -380,17 +400,25 @@ function splitList(tokens: Token[]): (Token[] | undefined)[] {
 }
 
 /** One SELECT item's expression text and alias. */
-function item(query: string, tokens: Token[] | undefined): Item | undefined {
+function item(
+  query: string,
+  tokens: Token[] | undefined,
+  significant: Token[],
+): Item | undefined {
   if (tokens === undefined) return undefined;
   const n = tokens.length;
-  const aliased =
+  const asToken = tokens[n - 2];
+  const alias =
     n >= 3 &&
-    tokens[n - 2]?.text.toLowerCase() === "as" &&
-    tokens[n - 1]?.kind === "word";
-  const expr = aliased ? tokens.slice(0, n - 2) : tokens;
+    asToken !== undefined &&
+    lower(asToken) === "as" &&
+    isKeywordToken(significant, asToken)
+      ? aliasName(tokens[n - 1])
+      : undefined;
+  const expr = alias !== undefined ? tokens.slice(0, n - 2) : tokens;
   return {
     expr: spanText(query, expr),
-    alias: aliased ? (tokens[n - 1] as Token).text.toLowerCase() : undefined,
+    alias,
   };
 }
 

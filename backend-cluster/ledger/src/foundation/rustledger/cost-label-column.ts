@@ -1,4 +1,14 @@
-import { rowsAfterFrom, type Token, tokenize } from "./bql-tokens";
+import {
+  aliasName,
+  applyEdits,
+  type Edit,
+  isKeywordToken,
+  lower,
+  type Own,
+  postingRowsOf,
+  selectScopes,
+} from "./bql-select-scopes";
+import { type Token, tokenize } from "./bql-tokens";
 
 /**
  * The postings column `cost_label` read as stock reads it (w31-routine/209).
@@ -53,25 +63,7 @@ export const STOCK_COST_LABEL =
 
 const COLUMN = "cost_label";
 
-type Clause =
-  | "select"
-  | "from"
-  | "where"
-  | "group"
-  | "having"
-  | "order"
-  | "pivot"
-  | "limit";
-
-const CLAUSES: ReadonlySet<string> = new Set<Clause>([
-  "from",
-  "where",
-  "group",
-  "having",
-  "order",
-  "pivot",
-  "limit",
-]);
+type Clause = Own["clause"];
 
 /** Words that precede a grouping or subquery `(`, never a function call. */
 const NON_CALL_WORDS: ReadonlySet<string> = new Set([
@@ -104,17 +96,6 @@ type Reference = {
   readsAlias: boolean;
 };
 
-type Scope = {
-  depth: number;
-  callDepth: number;
-  clause: Clause;
-  rows: "postings" | "other";
-  alias: boolean;
-  references: Reference[];
-};
-
-type Edit = { start: number; end: number; text: string };
-
 /** `query` with each postings `cost_label` read as stock reads it. */
 export function withStockCostLabel(query: string): string {
   if (!query.includes(COLUMN)) return query;
@@ -122,96 +103,70 @@ export function withStockCostLabel(query: string): string {
   if (tokens === undefined) return query;
   const significant = tokens.filter((token) => token.kind !== "space");
   const edits: Edit[] = [];
-  const scopes: Scope[] = [];
+  for (const { own } of selectScopes(significant)) {
+    const rows = postingRowsOf(own, significant);
+    if (rows !== "default" && rows !== "postings") continue;
+    edits.push(...editsFor(own, significant));
+  }
+  return applyEdits(query, edits);
+}
+
+/** The edits one postings SELECT scope needs. */
+function editsFor(own: Own[], significant: Token[]): Edit[] {
+  const references: Reference[] = [];
   const callParens: boolean[] = [];
-  let depth = 0;
   let callDepth = 0;
-  const close = (): void => {
-    const scope = scopes.pop();
-    if (scope !== undefined) edits.push(...editsFor(scope));
-  };
-  for (let i = 0; i < significant.length; i += 1) {
-    const token = significant[i] as Token;
-    const word = token.kind === "word" ? token.text.toLowerCase() : "";
-    const scope = scopes[scopes.length - 1];
+  let alias = false;
+  for (let i = 0; i < own.length; i += 1) {
+    const entry = own[i] as Own;
+    const { token, rel, clause } = entry;
     if (token.text === "(") {
-      const before = significant[i - 1];
+      const before = own[i - 1]?.token;
       const isCall =
-        before?.kind === "word" &&
-        !NON_CALL_WORDS.has(before.text.toLowerCase());
+        before?.kind === "word" && !NON_CALL_WORDS.has(lower(before));
       callParens.push(isCall);
       if (isCall) callDepth += 1;
-      depth += 1;
       continue;
     }
     if (token.text === ")") {
       if (callParens.pop() === true) callDepth -= 1;
-      depth -= 1;
-      while (
-        scopes.length > 0 &&
-        (scopes[scopes.length - 1]?.depth ?? 0) > depth
-      ) {
-        close();
-      }
       continue;
     }
-    if (word === "select") {
-      scopes.push({
-        depth,
-        callDepth,
-        clause: "select",
-        rows: "postings",
-        alias: false,
-        references: [],
-      });
-      continue;
-    }
-    if (scope === undefined) continue;
-    if (depth === scope.depth && CLAUSES.has(word)) {
-      scope.clause = word as Clause;
-      if (word === "from") scope.rows = rowsAfterFrom(significant, i + 1);
+    const previous = own[i - 1]?.token;
+    if (
+      rel === 0 &&
+      clause === "select" &&
+      previous !== undefined &&
+      lower(previous) === "as" &&
+      isKeywordToken(significant, previous)
+    ) {
+      if (aliasName(token) === COLUMN) alias = true;
       continue;
     }
     if (token.kind !== "word" || token.text !== COLUMN) continue;
-    const previous = significant[i - 1];
-    const next = significant[i + 1];
-    if (previous?.kind === "word" && previous.text.toLowerCase() === "as") {
-      scope.alias = true;
+    const next = own[i + 1]?.token;
+    if (
+      previous?.text === "." ||
+      previous?.text === "#" ||
+      next?.text === "(" ||
+      next?.text === "."
+    ) {
       continue;
     }
-    if (previous?.text === "." || next?.text === "(" || next?.text === ".") {
-      continue;
-    }
-    scope.references.push({
+    references.push({
       token,
-      clause: scope.clause,
+      clause,
       bareItem:
-        scope.clause === "select" &&
-        depth === scope.depth &&
-        startsItem(previous) &&
-        endsItem(next),
-      readsAlias: readsClauseAlias(significant, i, scope, depth, callDepth),
+        clause === "select" &&
+        rel === 0 &&
+        startsSelectItem(own, i) &&
+        endsClauseItem(own[i + 1], "select"),
+      readsAlias: readsClauseAlias(own, i, entry, callDepth),
     });
   }
-  while (scopes.length > 0) close();
-  if (edits.length === 0) return query;
-  edits.sort((a, b) => a.start - b.start);
-  let out = "";
-  let cursor = 0;
-  for (const edit of edits) {
-    out += query.slice(cursor, edit.start) + edit.text;
-    cursor = edit.end;
-  }
-  return out + query.slice(cursor);
-}
-
-/** The edits one closed SELECT needs; none unless its rows are postings. */
-function editsFor(scope: Scope): Edit[] {
-  if (scope.rows !== "postings") return [];
-  const aliased =
-    scope.alias || scope.references.some((reference) => reference.bareItem);
+  const aliased = alias || references.some((reference) => reference.bareItem);
   const edits: Edit[] = [];
-  for (const { token, clause, bareItem, readsAlias } of scope.references) {
+  for (const { token, clause, bareItem, readsAlias } of references) {
     if (clause === "from" || clause === "pivot" || clause === "limit") continue;
     if (aliased && readsAlias) continue;
     edits.push({
@@ -224,8 +179,8 @@ function editsFor(scope: Scope): Edit[] {
 }
 
 /**
- * Whether `significant[index]` sits where rustledger resolves a `SELECT` alias
- * named `cost_label` instead of the raw postings column:
+ * Whether `own[index]` sits where rustledger resolves a `SELECT` alias named
+ * `cost_label` instead of the raw postings column:
  * - a standalone bare `GROUP BY` key (`GROUP BY cost_label`);
  * - a standalone `ORDER BY` key, bare or wrapped in grouping parentheses,
  *   optionally followed by `ASC` or `DESC` (`ORDER BY cost_label DESC`,
@@ -234,86 +189,81 @@ function editsFor(scope: Scope): Edit[] {
  *   not inside `max(cost_label)`, `first(cost_label)`, `upper(cost_label)`, …
  */
 function readsClauseAlias(
-  significant: readonly Token[],
+  own: readonly Own[],
   index: number,
-  scope: Scope,
-  depth: number,
+  entry: Own,
   callDepth: number,
 ): boolean {
-  if (scope.clause === "group") {
+  if (entry.clause === "group") {
     return (
-      depth === scope.depth &&
-      startsKey(significant, index, "group") &&
-      endsItem(significant[index + 1])
+      entry.rel === 0 &&
+      startsKey(own, index, "group") &&
+      endsClauseItem(own[index + 1], "group")
     );
   }
-  if (scope.clause === "order") {
-    return isOrderKey(significant, index, depth, scope.depth);
+  if (entry.clause === "order") {
+    return isOrderKey(own, index, entry.rel);
   }
-  if (scope.clause === "having") {
-    return callDepth === scope.callDepth;
+  if (entry.clause === "having") {
+    return callDepth === 0;
   }
   return false;
 }
 
-/** Whether `significant[index]` starts a key in `GROUP BY` or `ORDER BY`. */
+/** Whether `own[index]` starts a key in `GROUP BY` or `ORDER BY`. */
 function startsKey(
-  significant: readonly Token[],
+  own: readonly Own[],
   index: number,
   clause: "group" | "order",
 ): boolean {
-  const previous = significant[index - 1];
-  if (previous === undefined) return false;
-  if (previous.text === ",") return true;
-  if (previous.kind !== "word" || previous.text.toLowerCase() !== "by") {
-    return false;
-  }
-  const lead = significant[index - 2];
-  return lead?.kind === "word" && lead.text.toLowerCase() === clause;
+  const previous = own[index - 1];
+  if (previous === undefined || previous.clause !== clause) return false;
+  if (previous.token.text === ",") return true;
+  if (lower(previous.token) !== "by") return false;
+  const lead = own[index - 2];
+  return lead?.clause === clause && lower(lead.token) === clause;
 }
 
 /**
- * Whether `significant[index]` is a standalone `ORDER BY` sort key, bare or
- * wrapped only in grouping parentheses, optionally followed by `ASC`/`DESC`.
+ * Whether `own[index]` is a standalone `ORDER BY` sort key, bare or wrapped
+ * only in grouping parentheses, optionally followed by `ASC`/`DESC`.
  */
-function isOrderKey(
-  significant: readonly Token[],
-  index: number,
-  depth: number,
-  scopeDepth: number,
-): boolean {
+function isOrderKey(own: readonly Own[], index: number, rel: number): boolean {
   let open = 0;
   while (
-    open < depth - scopeDepth &&
-    significant[index - 1 - open]?.text === "(" &&
-    significant[index + 1 + open]?.text === ")"
+    open < rel &&
+    own[index - 1 - open]?.token.text === "(" &&
+    own[index + 1 + open]?.token.text === ")"
   ) {
     open += 1;
   }
-  if (depth - open !== scopeDepth) return false;
-  if (!startsKey(significant, index - open, "order")) return false;
-  const next = significant[index + 1 + open];
+  if (rel - open !== 0) return false;
+  if (!startsKey(own, index - open, "order")) return false;
+  const next = own[index + 1 + open];
   const after =
-    next?.kind === "word" && /^(?:asc|desc)$/i.test(next.text)
-      ? significant[index + 2 + open]
+    next !== undefined &&
+    next.clause === "order" &&
+    next.token.kind === "word" &&
+    /^(?:asc|desc)$/i.test(next.token.text)
+      ? own[index + 2 + open]
       : next;
-  return endsItem(after);
+  return endsClauseItem(after, "order");
 }
 
-/** Whether a SELECT list item starts after `token`. */
-function startsItem(token: Token | undefined): boolean {
-  if (token === undefined) return false;
-  if (token.text === ",") return true;
-  if (token.kind !== "word") return false;
-  const word = token.text.toLowerCase();
-  return word === "select" || word === "distinct" || word === "all";
+/** Whether `own[index]` starts an item in its SELECT list. */
+function startsSelectItem(own: readonly Own[], index: number): boolean {
+  if (index === 1) return true;
+  const previous = own[index - 1]?.token;
+  if (previous === undefined) return false;
+  if (previous.text === ",") return true;
+  if (index !== 2) return false;
+  const word = lower(previous);
+  return word === "distinct" || word === "all";
 }
 
-/** Whether a SELECT list item ends before `token`. */
-function endsItem(token: Token | undefined): boolean {
-  if (token === undefined) return true;
-  if (token.text === "," || token.text === ")" || token.text === ";") {
-    return true;
-  }
-  return token.kind === "word" && CLAUSES.has(token.text.toLowerCase());
+/** Whether an item in `clause` ends before `entry`. */
+function endsClauseItem(entry: Own | undefined, clause: Clause): boolean {
+  if (entry === undefined || entry.clause !== clause) return true;
+  const { text } = entry.token;
+  return entry.rel === 0 && (text === "," || text === ")" || text === ";");
 }

@@ -64,6 +64,7 @@ import { queryLedgerFilesResultInProcess } from "@/foundation/rustledger/engine"
 import { blankCommentsAndStrings } from "../bql-guard-scans";
 import { clearScopeError } from "../clear-scope-guard";
 import { compositeComparisonError } from "../composite-comparison-guard";
+import { withStockCostLabel } from "../cost-label-column";
 import { dateArithmeticError } from "../date-arithmetic-guard";
 import { dateLiteralError } from "../date-literal-guard";
 import { entryAccountsError } from "../entry-accounts";
@@ -1010,6 +1011,36 @@ describe("each query guard at the size cap", () => {
       inventoryGroupByError,
       (size) =>
         `${nested("SELECT ", "(", "select", ")")(size - 16)} GROUP BY 1`,
+    ],
+    // w31-routine/546: selectScopes-backed cost-label-column and stock-group-keys
+    // stay strictly linear on 262 KB keyword-alias lists and deep ORDER BY parens.
+    [
+      "many AS from / AS select aliases (withStockCostLabel)",
+      withStockCostLabel,
+      filled("SELECT ", "a AS from, b AS select, ", "cost_label LIMIT 1"),
+    ],
+    [
+      "deep parentheses around cost_label in ORDER BY (withStockCostLabel)",
+      withStockCostLabel,
+      nested("SELECT cost_label ORDER BY ", "(", "cost_label", ")"),
+    ],
+    [
+      "many AS from / AS select aliases (withStockGroupKeys)",
+      withStockGroupKeys,
+      filled(
+        "SELECT ",
+        "a AS from, b AS select, ",
+        "number, count(*) GROUP BY from, number",
+      ),
+    ],
+    [
+      "many AS from / AS select aliases (withStockOrderKeys)",
+      withStockOrderKeys,
+      filled(
+        "SELECT ",
+        "a AS from, b AS select, ",
+        "units(position) ORDER BY units(position) DESC LIMIT 3",
+      ),
     ],
   ])("%s reads in linear time (%#)", async (_, guard, sized) => {
     const { query, ms, limit } = await atTheCap(sized, guard);

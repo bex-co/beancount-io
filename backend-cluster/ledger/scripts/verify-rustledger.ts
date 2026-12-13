@@ -7610,6 +7610,256 @@ async function verifySelectAliasKeywordHeaders(): Promise<void> {
   );
 }
 
+/**
+ * w31-routine/546: `withStockCostLabel` (`cost-label-column.ts`) and
+ * `withStockGroupKeys` / `withStockOrderKeys` (`stock-group-keys.ts`) must not
+ * mistake `AS <clause-keyword>` / `AS "<clause-keyword>"` aliases or clause
+ * alias references for SQL clauses or nested SELECT scopes. Pins raw
+ * `@rustledger/wasm` gaps and live `LedgerShellService.queryShell` /
+ * `queryShellText` behavior on a multi-currency ledger.
+ */
+async function verifyCostLabelAndStockKeysKeywordAliases(): Promise<void> {
+  const source = [
+    "2026-01-01 open Assets:Bank:Checking",
+    "2026-01-01 open Assets:BrokerEur",
+    "2026-01-01 open Assets:BrokerUsd",
+    "2026-01-01 open Expenses:Coffee",
+    "2026-01-01 open Equity:Open",
+    '2026-01-02 * "Cafe" "espresso"',
+    "  Expenses:Coffee          4.5 USD",
+    "  Assets:Bank:Checking    -4.5 USD",
+    '2026-01-03 * "Cafe" "latte"',
+    "  Expenses:Coffee          4.50 USD",
+    "  Assets:Bank:Checking    -4.50 USD",
+    '2026-01-04 * "Fund EUR"',
+    "  Assets:BrokerEur       500.00 EUR",
+    "  Equity:Open           -500.00 EUR",
+    '2026-01-05 * "Fund USD"',
+    "  Assets:BrokerUsd       500.00 USD",
+    "  Equity:Open           -500.00 USD",
+    '2026-01-06 * "Buy VTI"',
+    '  Assets:BrokerUsd        10 VTI {100.00 USD, "lot-1"}',
+    "  Assets:BrokerUsd     -1000.00 USD",
+    "",
+  ].join("\n");
+  const files = { "main.bean": source };
+
+  await withLedger(files, "main.bean", (ledger) => {
+    const rawCostLabel = ledger.query(
+      "SELECT cost_label, account AS from LIMIT 1",
+    );
+    deepStrictEqual(
+      rawCostLabel.rows,
+      [[null, "Expenses:Coffee"]],
+      "raw engine still returns null for cost_label on cost-less postings (w31-routine/546)",
+    );
+
+    const rawOrder = ledger.query(
+      "SELECT account AS from, units(position) ORDER BY units(position) DESC LIMIT 1",
+    );
+    deepStrictEqual(
+      rawOrder.rows,
+      [["Assets:BrokerEur", { number: "500.00", currency: "EUR" }]],
+      "raw engine still sorts ORDER BY units(position) DESC numerically (500.00 EUR ahead of 10 VTI) (w31-routine/546)",
+    );
+
+    const rawGroup = ledger.query(
+      "SELECT account AS from, number, count(*) WHERE account = 'Expenses:Coffee' GROUP BY from, number",
+    );
+    assert(
+      rawGroup.errors.length === 0 && rawGroup.rows.length === 2,
+      "raw engine still splits 4.5 and 4.50 into two GROUP BY groups (w31-routine/546)",
+    );
+  });
+
+  const shell = new LedgerShellService(
+    singleFileRepoFactory(source) as never,
+    {} as never,
+  );
+  const base = {
+    ledgerId: "synthetic/cost-label-and-stock-keys-keyword-aliases",
+    userId: undefined,
+  };
+
+  for (const alias of [
+    '"from"',
+    "from",
+    '"select"',
+    '"pivot"',
+    '"limit"',
+    '"where"',
+    '"having"',
+  ]) {
+    const expectedName = alias.replace(/^"|"$/g, "");
+    const beforeDirect = await queryLedgerFilesResult(
+      files,
+      "main.bean",
+      normalizeBqlQueryForEngine(
+        `SELECT cost_label, account AS ${alias} LIMIT 1`,
+      ),
+    );
+    deepStrictEqual(
+      beforeDirect.rows,
+      [["", "Expenses:Coffee"]],
+      `queryLedgerFilesResult cost_label before AS ${alias} returns "" instead of null (w31-routine/546)`,
+    );
+
+    const afterDirect = await queryLedgerFilesResult(
+      files,
+      "main.bean",
+      normalizeBqlQueryForEngine(
+        `SELECT account AS ${alias}, cost_label LIMIT 1`,
+      ),
+    );
+    deepStrictEqual(
+      afterDirect.rows,
+      [["Expenses:Coffee", ""]],
+      `queryLedgerFilesResult cost_label after AS ${alias} returns "" instead of null (w31-routine/546)`,
+    );
+
+    const before = await shell.queryShell({
+      ...base,
+      query: `SELECT cost_label, account AS ${alias} LIMIT 1`,
+    });
+    deepStrictEqual(
+      before.table?.types,
+      [
+        { name: "cost_label", dtype: "str" },
+        { name: expectedName, dtype: "str" },
+      ],
+      `SELECT cost_label, account AS ${alias} LIMIT 1 preserves column types (w31-routine/546)`,
+    );
+    deepStrictEqual(
+      before.table?.rows,
+      [["", "Expenses:Coffee"]],
+      `cost_label before AS ${alias} returns "" instead of null (w31-routine/546)`,
+    );
+
+    const after = await shell.queryShell({
+      ...base,
+      query: `SELECT account AS ${alias}, cost_label LIMIT 1`,
+    });
+    deepStrictEqual(
+      after.table?.rows,
+      [["Expenses:Coffee", ""]],
+      `cost_label after AS ${alias} returns "" instead of null (w31-routine/546)`,
+    );
+
+    const filtered = await shell.queryShell({
+      ...base,
+      query: `SELECT account AS ${alias}, cost_label WHERE cost_label = '' LIMIT 1`,
+    });
+    deepStrictEqual(
+      filtered.table?.rows,
+      [["Expenses:Coffee", ""]],
+      `WHERE cost_label = '' with AS ${alias} matches cost-less postings (w31-routine/546)`,
+    );
+
+    const ordered = await shell.queryShell({
+      ...base,
+      query: `SELECT account AS ${alias}, units(position) ORDER BY units(position) DESC LIMIT 1`,
+    });
+    deepStrictEqual(
+      ordered.table?.rows,
+      [["Assets:BrokerUsd", { VTI: "10" }]],
+      `ORDER BY units(position) DESC with AS ${alias} sorts currency-first (VTI ahead of EUR/USD) (w31-routine/546)`,
+    );
+
+    const orderedText = await shell.queryShellText({
+      ...base,
+      query: `SELECT account AS ${alias}, units(position) ORDER BY units(position) DESC LIMIT 1`,
+    });
+    assert(
+      orderedText.rowCount === 1 && orderedText.text.includes("10 VTI"),
+      `queryShellText ORDER BY units(position) DESC with AS ${alias} returns 10 VTI first (w31-routine/546)`,
+    );
+  }
+
+  const labelled = await shell.queryShell({
+    ...base,
+    query:
+      'SELECT cost_label, account AS "from" WHERE account = \'Assets:BrokerUsd\' AND cost_label = \'lot-1\'',
+  });
+  deepStrictEqual(
+    labelled.table?.rows,
+    [["lot-1", "Assets:BrokerUsd"]],
+    "cost_label on a labelled lot stays intact past AS \"from\" (w31-routine/546)",
+  );
+
+  const orderedByAlias = await shell.queryShell({
+    ...base,
+    query:
+      'SELECT units(position) AS "from" WHERE account ~ \'^Assets:Broker\' AND number > 0 ORDER BY from DESC LIMIT 3',
+  });
+  deepStrictEqual(
+    orderedByAlias.table?.rows,
+    [[{ VTI: "10" }], [{ USD: "500.00" }], [{ EUR: "500.00" }]],
+    'ORDER BY from DESC resolves AS "from" alias to currency-first order (w31-routine/546)',
+  );
+
+  const grouped = await shell.queryShell({
+    ...base,
+    query:
+      'SELECT account AS "from", number, count(*) WHERE account = \'Expenses:Coffee\' GROUP BY from, number',
+  });
+  deepStrictEqual(
+    grouped.table?.rows,
+    [["Expenses:Coffee", "4.5", 2]],
+    'GROUP BY from, number merges 4.5 and 4.50 past AS "from" (w31-routine/546)',
+  );
+
+  const distinctDecimal = await shell.queryShell({
+    ...base,
+    query:
+      'SELECT DISTINCT account AS "from", number WHERE account = \'Expenses:Coffee\'',
+  });
+  deepStrictEqual(
+    distinctDecimal.table?.rows,
+    [["Expenses:Coffee", "4.5"]],
+    'SELECT DISTINCT past AS "from" merges 4.5 and 4.50 (w31-routine/546)',
+  );
+
+  const distinctOrdered = await shell.queryShell({
+    ...base,
+    query:
+      'SELECT DISTINCT account AS "from", units(position) WHERE account ~ \'^Assets:Broker\' AND number > 0 ORDER BY units(position) DESC LIMIT 3',
+  });
+  deepStrictEqual(
+    distinctOrdered.table?.types.map((t) => t.name),
+    ["from", "units(position)"],
+    'SELECT DISTINCT past AS "from" strips hidden sort-key columns (w31-routine/546)',
+  );
+  deepStrictEqual(
+    distinctOrdered.table?.rows,
+    [
+      ["Assets:BrokerUsd", { VTI: "10" }],
+      ["Assets:BrokerUsd", { USD: "500.00" }],
+      ["Assets:BrokerEur", { EUR: "500.00" }],
+    ],
+    'SELECT DISTINCT past AS "from" orders currency-first (w31-routine/546)',
+  );
+
+  const distinctAliasOrdered = await shell.queryShell({
+    ...base,
+    query:
+      'SELECT DISTINCT units(position) AS "select" ORDER BY select DESC LIMIT 1',
+  });
+  deepStrictEqual(
+    distinctAliasOrdered.table?.types.map((t) => t.name),
+    ["select"],
+    'SELECT DISTINCT AS "select" ORDER BY select keeps single column (w31-routine/546)',
+  );
+  deepStrictEqual(
+    distinctAliasOrdered.table?.rows,
+    [[{ VTI: "10" }]],
+    'SELECT DISTINCT AS "select" ORDER BY select sorts currency-first (w31-routine/546)',
+  );
+
+  console.log(
+    "✓ cost-label-column and stock-group-keys handle clause-keyword aliases across raw engine and shell (w31-routine/546)",
+  );
+}
+
 async function main(): Promise<void> {
   await verifyValidationHints();
   const version = await getRustledgerVersion();
@@ -17671,6 +17921,7 @@ poptag #qa-pushed
   await verifyStockRewriterParenthesizedArgs();
   await verifySelectScopeKeywordAliases();
   await verifySelectAliasKeywordHeaders();
+  await verifyCostLabelAndStockKeysKeywordAliases();
 
   console.log("\nAll rustledger engine checks passed.");
 }

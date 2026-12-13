@@ -280,4 +280,97 @@ describe("withStockCostLabel", () => {
       `SELECT account, row_number() OVER (PARTITION BY ${E} ORDER BY date) AS r`,
     );
   });
+
+  // w31-routine/546: clause-keyword aliases (`AS from`, `AS "from"`, `AS select`,
+  // `AS pivot`, `AS limit`, `AS where`, `AS having`, `AS group`, `AS order`, `AS as`)
+  // and alias references inside clauses must not open a new scope or flip clause/rows.
+  describe("clause-keyword aliases and references (w31-routine/546)", () => {
+    it.each([
+      "from",
+      '"from"',
+      "select",
+      '"select"',
+      "pivot",
+      '"pivot"',
+      "limit",
+      '"limit"',
+      "where",
+      '"where"',
+      "having",
+      '"having"',
+      "group",
+      '"group"',
+      "order",
+      '"order"',
+      "as",
+      '"as"',
+    ])("rewrites cost_label before and after AS %s", (alias) => {
+      expect(
+        withStockCostLabel(`SELECT account AS ${alias}, cost_label LIMIT 1`),
+      ).toBe(`SELECT account AS ${alias}, ${E} AS cost_label LIMIT 1`);
+      expect(
+        withStockCostLabel(`SELECT cost_label, account AS ${alias} LIMIT 1`),
+      ).toBe(`SELECT ${E} AS cost_label, account AS ${alias} LIMIT 1`);
+      expect(withStockCostLabel(`SELECT cost_label AS ${alias} LIMIT 1`)).toBe(
+        `SELECT ${E} AS ${alias} LIMIT 1`,
+      );
+    });
+
+    it.each([
+      [
+        "SELECT account AS \"from\", cost_label WHERE cost_label = '' LIMIT 1",
+        `SELECT account AS "from", ${E} AS cost_label WHERE ${E} = '' LIMIT 1`,
+      ],
+      [
+        "SELECT account AS from, cost_label FROM postings WHERE cost_label = ''",
+        `SELECT account AS from, ${E} AS cost_label FROM postings WHERE ${E} = ''`,
+      ],
+      [
+        "SELECT account AS from, cost_label FROM (year = 2026) WHERE cost_label = ''",
+        `SELECT account AS from, ${E} AS cost_label FROM (year = 2026) WHERE ${E} = ''`,
+      ],
+      [
+        "SELECT cost_label FROM (SELECT account AS select, cost_label)",
+        `SELECT cost_label FROM (SELECT account AS select, ${E} AS cost_label)`,
+      ],
+      [
+        "SELECT cost_label, account AS from FROM (SELECT account AS from, cost_label FROM postings)",
+        `SELECT cost_label, account AS from FROM (SELECT account AS from, ${E} AS cost_label FROM postings)`,
+      ],
+      [
+        "SELECT account AS from, cost_label, count(*) GROUP BY from, cost_label ORDER BY from, cost_label LIMIT 5",
+        `SELECT account AS from, ${E} AS cost_label, count(*) GROUP BY from, cost_label ORDER BY from, cost_label LIMIT 5`,
+      ],
+      [
+        "SELECT account AS having, cost_label, count(*) GROUP BY having, cost_label HAVING having = 'Assets:Cash' AND max(cost_label) = '' AND cost_label = ''",
+        `SELECT account AS having, ${E} AS cost_label, count(*) GROUP BY having, cost_label HAVING having = 'Assets:Cash' AND max(${E}) = '' AND cost_label = ''`,
+      ],
+      [
+        "SELECT account AS pivot, cost_label, count(*) GROUP BY pivot, cost_label PIVOT BY pivot, cost_label",
+        `SELECT account AS pivot, ${E} AS cost_label, count(*) GROUP BY pivot, cost_label PIVOT BY pivot, cost_label`,
+      ],
+      [
+        "SELECT account AS from, cost_label ORDER BY from, (cost_label) DESC, upper(cost_label) LIMIT 5",
+        `SELECT account AS from, ${E} AS cost_label ORDER BY from, (cost_label) DESC, upper(${E}) LIMIT 5`,
+      ],
+      [
+        "SELECT payee AS \"cost_label\", count(*) GROUP BY cost_label HAVING cost_label = 'Alice' AND max(cost_label) = ''",
+        `SELECT payee AS "cost_label", count(*) GROUP BY cost_label HAVING cost_label = 'Alice' AND max(${E}) = ''`,
+      ],
+      [
+        "SELECT p.from, cost_label FROM postings p",
+        `SELECT p.from, ${E} AS cost_label FROM postings p`,
+      ],
+    ])("rewrites %p", (query, expected) => {
+      expect(withStockCostLabel(query)).toBe(expected);
+    });
+
+    it.each([
+      "SELECT cost_label, account AS select FROM #entries",
+      "SELECT account AS from, cost_label FROM #entries",
+      'SELECT account AS "from", cost_label FROM entries',
+    ])("still leaves non-postings query %p untouched", (query) => {
+      expect(withStockCostLabel(query)).toBe(query);
+    });
+  });
 });
