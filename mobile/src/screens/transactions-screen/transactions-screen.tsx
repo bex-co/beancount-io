@@ -50,8 +50,11 @@ import {
   JournalSection,
   groupToSections,
 } from "./utils/transaction-display-utils";
-import { toWordsSearchFilter } from "./utils/plain-search-filter";
-import { searchForLedger, type ScopedSearch } from "./filters/scoped-search";
+import {
+  searchFilterForLedger,
+  searchForLedger,
+  type ScopedSearch,
+} from "./filters/scoped-search";
 import {
   journalListKey,
   journalRowKeys,
@@ -141,14 +144,25 @@ const TransactionList = () => {
   // past the first page — but only once typing settles. Quote + escape so
   // ordinary merchant punctuation is a STRING literal, not advanced-filter syntax.
   // The debounced copy carries its ledger too, so the last term typed on the
-  // previous ledger is never sent for this one while it settles.
+  // previous ledger is never sent for this one while it settles. A chip's
+  // search is sent as its one exact mark (w23-routine/385).
+  const debouncedSearch = useDebouncedValue(scopedSearch, 300);
   const search = searchForLedger(
-    useDebouncedValue(scopedSearch, 300),
+    debouncedSearch,
     ledgerId,
     searchReset,
     openedSearch,
   ).trim();
-  const filter = useMemo(() => toWordsSearchFilter(search), [search]);
+  const filter = useMemo(
+    () =>
+      searchFilterForLedger(
+        debouncedSearch,
+        ledgerId,
+        searchReset,
+        openedSearch,
+      ),
+    [debouncedSearch, ledgerId, searchReset, openedSearch],
+  );
 
   // Status / date range / account, picked in the filter modal. Like the search
   // they narrow the query itself, so paging stays consistent with the filter.

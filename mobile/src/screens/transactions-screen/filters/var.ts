@@ -74,9 +74,10 @@ export function setTransactionFiltersForLedger(
 /**
  * Open the search on `text` for `ledgerId`, with the filters cleared, so the
  * list is exactly what the search finds: a tag or link chip's `#tag` or
- * `^link` (w23-routine/347). Whatever was typed before is dropped, as a
- * journal link drops it (w21/786). An example passes its own vars, so a
- * guest's search never reaches a signed-in tab.
+ * `^link` (w23-routine/347), matched as that one mark until something is
+ * typed after it (`exact`, w23-routine/385). Whatever was typed before is
+ * dropped, as a journal link drops it (w21/786). An example passes its own
+ * vars, so a guest's search never reaches a signed-in tab.
  */
 export function setTransactionSearchForLedger(
   ledgerId: string,
@@ -91,7 +92,7 @@ export function setTransactionSearchForLedger(
 ): void {
   vars.transactionFilters({ ledgerId, filters: NO_FILTERS });
   const reset = transactionSearchResetVar() + 1;
-  vars.transactionSearch({ ledgerId, text, reset });
+  vars.transactionSearch({ ledgerId, text, reset, exact: true });
   transactionSearchResetVar(reset);
 }
 

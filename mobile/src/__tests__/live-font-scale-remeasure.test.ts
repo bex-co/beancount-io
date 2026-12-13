@@ -4243,12 +4243,11 @@ describe("TransactionsScreen footer and load-error live font-scale remeasurement
         groupToSections: (txs: any[]) =>
           txs.length ? [{ displayDate: "2026-12-07", data: txs }] : [],
       },
-      "./utils/plain-search-filter": {
-        toWordsSearchFilter: (q: string) => q || undefined,
-      },
       "./filters/scoped-search": {
         searchForLedger: (scoped: { text: string } | null) =>
           scoped?.text ?? "",
+        searchFilterForLedger: (scoped: { text: string } | null) =>
+          scoped?.text || undefined,
       },
       "./utils/merge-journal-page": {
         journalListKey: () => "list-key",

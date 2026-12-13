@@ -5,7 +5,12 @@ import ts from "typescript";
 import * as apollo from "@apollo/client";
 import * as ledgerOwnerRename from "../../../../common/ledger-owner-rename";
 import * as filterTypes from "../types";
-import { searchForLedger, type ScopedSearch } from "../scoped-search";
+import {
+  searchFilterForLedger,
+  searchForLedger,
+  type ScopedSearch,
+} from "../scoped-search";
+import { toWordsSearchFilter } from "../../utils/plain-search-filter";
 
 // w21/786: a journal link replaced the filters and kept the search typed
 // before it, so the linked account and month could read "No transactions
@@ -177,6 +182,7 @@ describe("setTransactionSearchForLedger", () => {
       ledgerId: "open_ledger/example",
       text: "#trip",
       reset: vars.transactionSearchResetVar(),
+      exact: true,
     });
     expect(example.transactionFilters()).toEqual({
       ledgerId: "open_ledger/example",
@@ -191,6 +197,74 @@ describe("setTransactionSearchForLedger", () => {
     vars.resetTransactionFilters();
     expect(vars.transactionSearchVar()).toBe(null);
     expect(shown(books)).toBe("");
+  });
+});
+
+// w23-routine/385: a `#trip` chip also listed entries tagged only
+// `#trip-2026` or `#Trip`: its search went out as typed search, whose prefix,
+// case and text alternatives suit a typed word, not one exact mark.
+describe("the filter a chip's search sends", () => {
+  const books = "alice/books";
+  let vars: typeof import("../var");
+  const filter = (typed: ScopedSearch | null = null, ledgerId = books) =>
+    searchFilterForLedger(
+      typed,
+      ledgerId,
+      vars.transactionSearchResetVar(),
+      vars.transactionSearchVar(),
+    );
+  const typed = (text: string) => ({
+    ledgerId: books,
+    text,
+    reset: vars.transactionSearchResetVar(),
+  });
+
+  beforeEach(() => {
+    vars = loadVars();
+  });
+
+  it("is the bare mark, which the ledger compares exactly", () => {
+    vars.setTransactionSearchForLedger(books, "#m1602trip");
+    expect(filter()).toBe("#m1602trip");
+    vars.setTransactionSearchForLedger(books, "#M1602Trip");
+    expect(filter()).toBe("#M1602Trip");
+    vars.setTransactionSearchForLedger(books, "^m1602-link");
+    expect(filter()).toBe("^m1602-link");
+  });
+
+  it("replaces what was typed before it", () => {
+    const before = typed("#m1602");
+    vars.setTransactionSearchForLedger(books, "#m1602trip");
+    expect(filter(before)).toBe("#m1602trip");
+    expect(filter(before, "alice/other")).toBe(undefined);
+  });
+
+  it("is typed search again once anything is typed after it", () => {
+    vars.setTransactionSearchForLedger(books, "#m1602trip");
+    // The same text, typed, keeps typed search's alternatives (w21/640).
+    expect(filter(typed("#m1602trip"))).toBe(
+      '#m1602trip,tags:"(?:^|, )m1602trip","#m1602trip"',
+    );
+    expect(filter(typed("#m1602trip-"))).toBe(
+      toWordsSearchFilter("#m1602trip-"),
+    );
+    expect(filter(typed("#m1602trip japan"))).toBe(
+      toWordsSearchFilter("#m1602trip japan"),
+    );
+    expect(filter(typed(""))).toBe(undefined);
+  });
+
+  it("goes with a journal link's reset", () => {
+    vars.setTransactionSearchForLedger(books, "^m1602-link");
+    vars.setTransactionFiltersForLedger(books, filterTypes.NO_FILTERS);
+    expect(filter()).toBe(undefined);
+  });
+
+  it("leaves a typed search as it was", () => {
+    expect(searchFilterForLedger(typed(" Trader Joe's "), books, 0)).toBe(
+      toWordsSearchFilter("Trader Joe's"),
+    );
+    expect(searchFilterForLedger(null, books, 0)).toBe(undefined);
   });
 });
 
@@ -221,8 +295,16 @@ describe("a journal link's filters", () => {
       ),
     ).toBe(true);
     expect(
+      tab.includes("constdebouncedSearch=useDebouncedValue(scopedSearch,300);"),
+    ).toBe(true);
+    expect(
       tab.includes(
-        "searchForLedger(useDebouncedValue(scopedSearch,300),ledgerId,searchReset,openedSearch,)",
+        "searchForLedger(debouncedSearch,ledgerId,searchReset,openedSearch,)",
+      ),
+    ).toBe(true);
+    expect(
+      tab.includes(
+        "searchFilterForLedger(debouncedSearch,ledgerId,searchReset,openedSearch,)",
       ),
     ).toBe(true);
     expect(

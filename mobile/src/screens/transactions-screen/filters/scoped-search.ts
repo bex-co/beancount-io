@@ -1,3 +1,5 @@
+import { toWordsSearchFilter } from "../utils/plain-search-filter";
+
 /**
  * The Transactions search text, kept with the ledger it was typed in. The tab
  * stays mounted across a ledger switch, so a search typed on one ledger went
@@ -9,7 +11,27 @@ export type ScopedSearch = {
   text: string;
   /** `transactionSearchResetVar` when it was typed (w21/786). */
   reset?: number;
+  /**
+   * The text is one exact mark, a tag or link chip's, sent as it is rather
+   * than as typed search (w23-routine/385).
+   */
+  exact?: true;
 };
+
+/** The search the box shows on `ledgerId`, as `searchForLedger` picks it. */
+function shownSearch(
+  typed: ScopedSearch | null,
+  ledgerId: string,
+  reset: number,
+  opened: ScopedSearch | null,
+): ScopedSearch | null {
+  const current = (search: ScopedSearch | null): search is ScopedSearch =>
+    search !== null &&
+    search.ledgerId === ledgerId &&
+    (search.reset ?? 0) === reset;
+  if (current(typed)) return typed;
+  return current(opened) ? opened : null;
+}
 
 /**
  * The search for `ledgerId`: its own text, or none after a switch, or after
@@ -26,10 +48,25 @@ export function searchForLedger(
   reset = 0,
   opened: ScopedSearch | null = null,
 ): string {
-  const current = (search: ScopedSearch | null): search is ScopedSearch =>
-    search !== null &&
-    search.ledgerId === ledgerId &&
-    (search.reset ?? 0) === reset;
-  if (current(typed)) return typed.text;
-  return current(opened) ? opened.text : "";
+  return shownSearch(typed, ledgerId, reset, opened)?.text ?? "";
+}
+
+/**
+ * The filter for the search `searchForLedger` shows. A chip's search names
+ * one mark, so it is sent bare, which the ledger compares exactly, case and
+ * all, as the dashboard's mark link does: as typed search, its prefix, case
+ * and text alternatives (w21/400, w21/640) listed `#trip-2026` and `#Trip`
+ * entries under `#trip` (w23-routine/385). Anything typed after it is typed
+ * search again.
+ */
+export function searchFilterForLedger(
+  typed: ScopedSearch | null,
+  ledgerId: string,
+  reset = 0,
+  opened: ScopedSearch | null = null,
+): string | undefined {
+  const shown = shownSearch(typed, ledgerId, reset, opened);
+  const text = shown?.text.trim() ?? "";
+  if (shown?.exact) return text || undefined;
+  return toWordsSearchFilter(text);
 }
