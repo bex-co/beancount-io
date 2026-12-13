@@ -9424,36 +9424,80 @@ async function main(): Promise<void> {
     "scalar str() still stringifies",
   );
 
-  // Quoted identifiers (w23-routine/157): stock resolves `"name"` to the column
-  // while the raw engine reads a string literal, so the query path
-  // refuses quoted known-columns before the query runs — and unknown
-  // quoted names still fall back to literals on both sides.
+  // Quoted identifiers (w23-routine/157, w31-routine/509): stock resolves
+  // `"name"` to the column while the raw engine reads a string literal (for
+  // bare and `#`-sigilled FROM tables), so the query path refuses quoted
+  // known-columns before the query runs — and unknown quoted names and
+  // `AS "name"` aliases still work on both sides.
   const rawQuotedColumn = await withLedger(FILES, "main.beancount", (ledger) =>
     ledger.query('SELECT "narration" LIMIT 1'),
   );
+  const rawSigilledQuotedColumn = await withLedger(
+    FILES,
+    "main.beancount",
+    (ledger) => ledger.query('SELECT "account" FROM #postings LIMIT 1'),
+  );
   assert(
     JSON.stringify(rawQuotedColumn.rows) === `[["narration"]]` &&
-      !rawQuotedColumn.errors.some((e) => e.severity === "error"),
+      !rawQuotedColumn.errors.some((e) => e.severity === "error") &&
+      JSON.stringify(rawSigilledQuotedColumn.rows) === `[["account"]]` &&
+      !rawSigilledQuotedColumn.errors.some((e) => e.severity === "error"),
     "raw engine still reads a quoted column as a literal (the guard is load-bearing)",
   );
-  for (const query of [
-    'SELECT "narration" LIMIT 1',
-    'SELECT "date" FROM entries LIMIT 1',
-    'SELECT count(*) AS n WHERE "account" = \'Assets:Cash\'',
+  const quotedShell = new LedgerShellService(
+    fileMapRepoFactory({
+      "main.bean": FILES["main.beancount"],
+      "accounts.beancount": FILES["accounts.beancount"],
+    }) as never,
+    {} as never,
+  );
+  for (const [query, column] of [
+    ['SELECT "narration" LIMIT 1', "narration"],
+    ['SELECT "date" FROM entries LIMIT 1', "date"],
+    ['SELECT count(*) AS n WHERE "account" = \'Assets:Cash\'', "account"],
+    ['SELECT "account" FROM #postings LIMIT 2', "account"],
+    [
+      'SELECT count(*) FROM #postings WHERE "account" = \'Assets:Checking\'',
+      "account",
+    ],
+    ['SELECT "account", "amount" FROM #balances LIMIT 2', "account"],
+    ['SELECT "payee" FROM #entries LIMIT 2', "payee"],
+    ['SELECT "date" FROM #prices LIMIT 2', "date"],
+    ['SELECT "name" FROM #commodities LIMIT 2', "name"],
+    ['SELECT "account" FROM #accounts LIMIT 2', "account"],
+    ['SELECT "type" FROM #events LIMIT 2', "type"],
+    ['SELECT "comment" FROM #notes LIMIT 2', "comment"],
+    ['SELECT "filename" FROM #documents LIMIT 2', "filename"],
+    ['SELECT "payee" FROM #transactions LIMIT 2', "payee"],
+    ['SELECT "account" FROM #POSTINGS LIMIT 2', "account"],
   ]) {
     const guardedQuoted = await queryLedgerFilesResult(
       FILES,
       "main.beancount",
       query,
     );
+    const bareHint = `Use the bare column name (${column})`;
     assert(
       guardedQuoted.rows.length === 0 &&
         guardedQuoted.errors.some(
           (e) =>
             e.severity === "error" &&
-            e.message.includes("Quoted identifiers are not supported"),
+            e.message.includes("Quoted identifiers are not supported") &&
+            e.message.includes(bareHint),
         ),
       `the query path refuses ${query}`,
+    );
+    await rejects(
+      () =>
+        quotedShell.queryShell({
+          ledgerId: "synthetic/quoted-sigil",
+          userId: undefined,
+          query,
+        }),
+      (err: unknown) =>
+        err instanceof BadUserInputError &&
+        err.message.includes("Quoted identifiers are not supported") &&
+        err.message.includes(bareHint),
     );
   }
   const quotedFallback = await queryLedgerFiles(
@@ -9464,6 +9508,26 @@ async function main(): Promise<void> {
   assert(
     JSON.stringify(quotedFallback.rows) === `[{"\\"nonexistent\\"":"nonexistent"}]`,
     "unknown quoted names still fall back to literals through the guard",
+  );
+  const sigilledQuotedFallback = await quotedShell.queryShell({
+    ledgerId: "synthetic/quoted-sigil",
+    userId: undefined,
+    query: 'SELECT "nonexistent" FROM #postings LIMIT 1',
+  });
+  assert(
+    JSON.stringify(sigilledQuotedFallback.table?.rows) === `[["nonexistent"]]`,
+    "unknown quoted names over #postings still fall back to literals",
+  );
+  const sigilledQuotedAlias = await quotedShell.queryShell({
+    ledgerId: "synthetic/quoted-sigil",
+    userId: undefined,
+    query: 'SELECT account AS "account" FROM #postings LIMIT 1',
+  });
+  assert(
+    sigilledQuotedAlias.table?.rows.length === 1 &&
+      typeof sigilledQuotedAlias.table.rows[0]?.[0] === "string" &&
+      sigilledQuotedAlias.table.rows[0][0].includes(":"),
+    'AS "account" alias over #postings keeps resolving the column',
   );
 
   // Inventory GROUP BY (w23-routine/129): the raw engine collapses GROUP BY balance

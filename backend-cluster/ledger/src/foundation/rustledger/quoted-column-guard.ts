@@ -1,7 +1,7 @@
 import type { QueryResult } from "@rustledger/wasm";
 
 /**
- * Double-quoted identifiers outside FROM (w23-routine/157).
+ * Double-quoted identifiers outside FROM (w23-routine/157, w31-routine/509).
  *
  * Stock beanquery resolves `"name"` to the column when the query's table
  * has one (case-sensitively — `"Payee"` is a literal, like bare-unknown
@@ -17,7 +17,8 @@ import type { QueryResult } from "@rustledger/wasm";
  * The rule is table-aware, which bounds the guard:
  *
  * - The effective table is the top-level FROM name (lowercased — table
- *   resolution agrees), or postings for the default scope. A quoted name
+ *   resolution agrees, with stock's optional `#` table sigil stripped), or
+ *   postings for the default scope. A quoted name
  *   fires only when it is exactly (case-sensitively) one of that
  *   table's stock columns — where the engine provably diverges. Unknown
  *   names stay on the literal path both sides share.
@@ -208,14 +209,18 @@ function scanQuery(query: string): {
     if (endMatch !== null && (endMatch.index as number) > 4) {
       fromEnd = fromStart + (endMatch.index as number);
     }
-    const nameMatch = /^\bfrom\b\s+("(?:[^"]*)"|[A-Za-z_]\w*)/i.exec(rest);
+    const nameMatch = /^\bfrom\b\s+("(?:[^"]*)"|#?[A-Za-z_]\w*)/i.exec(rest);
     if (nameMatch === null) {
       // `FROM (` or another unparseable shape: a sentinel that matches
       // no table, so the guard abstains (distinct from no-FROM).
       fromName = "(";
     } else {
       const raw = nameMatch[1] as string;
-      fromName = raw.startsWith('"') ? raw.slice(1, -1) : raw;
+      fromName = raw.startsWith('"')
+        ? raw.slice(1, -1)
+        : raw.startsWith("#")
+          ? raw.slice(1)
+          : raw;
     }
   }
   return { spans, fromName, fromStart, fromEnd };
