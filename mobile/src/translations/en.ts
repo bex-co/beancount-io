@@ -103,6 +103,9 @@ export const en = {
   merchantsOverdue: "Overdue",
   merchantsLastPaid: "Last paid {{date}}",
   merchantsScheduled: "Scheduled {{date}}",
+  // Spoken for a typical amount the row marks "~", which VoiceOver reads as
+  // "tilde" or not at all (w23-routine/395).
+  merchantsTypicalApprox: "about {{amount}}",
   // Setting name for the Switch (not an action label) so VoiceOver hears
   // "Recurring, on/off" instead of the contradictory "Mark as not recurring, on".
   merchantsRecurringToggle: "Recurring",

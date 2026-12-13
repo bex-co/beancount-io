@@ -112,6 +112,7 @@ export const de: Translations = {
   merchantsOverdue: "Überfällig",
   merchantsLastPaid: "Zuletzt bezahlt {{date}}",
   merchantsScheduled: "Geplant für {{date}}",
+  merchantsTypicalApprox: "etwa {{amount}}",
   merchantsRecurringToggle: "Wiederkehrend",
   merchantsRecurringToggleHelper:
     "Ob dieser Händler als wiederkehrend gilt. Manuelle Wahl schlägt die Erkennung und bleibt auf diesem Gerät.",

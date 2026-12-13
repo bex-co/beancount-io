@@ -111,6 +111,7 @@ export const nl: Translations = {
   merchantsOverdue: "Achterstallig",
   merchantsLastPaid: "Laatst betaald {{date}}",
   merchantsScheduled: "Gepland op {{date}}",
+  merchantsTypicalApprox: "ongeveer {{amount}}",
   merchantsRecurringToggle: "Terugkerend",
   merchantsRecurringToggleHelper:
     "Of deze handelaar als terugkerend geldt. Handmatige keuze wint van detectie en blijft op dit apparaat.",

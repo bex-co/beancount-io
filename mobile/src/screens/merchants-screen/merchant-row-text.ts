@@ -65,6 +65,7 @@ export function merchantRowText(
   let subtitle = countLabel;
   let cadenceLabel: string | null = null;
   let trailingAmount: string | null = null;
+  let spokenAmount: string | null = null;
   let trailingMeta: string | null = lastDate || null;
   let trailingOverdue = false;
 
@@ -75,14 +76,21 @@ export function merchantRowText(
     // Signed as the detail's header and its rows are: a paycheck is
     // +$5,000.00 and a bill -$15.99 (w21/461, w23-routine/318). A card
     // payment's rows are unsigned, and so is its amount.
-    trailingAmount = typical
-      ? `${detection?.isApproximate ? "~" : ""}${formatMerchantAmount(
+    const amount = typical
+      ? formatMerchantAmount(
           { total: typical.amount, currency: typical.currency },
           primaryCurrency,
           [],
           !detection?.isTransfer,
-        )}`
+        )
       : null;
+    // The row marks a varying amount "~"; VoiceOver read that as "tilde" or
+    // skipped it, so the label says "about" in words (w23-routine/395).
+    const approximate = amount !== null && !!detection?.isApproximate;
+    trailingAmount = approximate ? `~${amount}` : amount;
+    spokenAmount = approximate
+      ? t("merchantsTypicalApprox", { amount })
+      : amount;
     subtitle = cadenceLabel;
     if (detection?.nextExpected) {
       const next = formatLedgerDateShort(detection.nextExpected, locale);
@@ -117,7 +125,7 @@ export function merchantRowText(
     countLabel,
     resolved.isRecurring ? t("merchantsRecurringBadge") : null,
     cadenceLabel,
-    trailingAmount,
+    spokenAmount,
     trailingMeta,
   ]
     .filter((part): part is string => !!part)

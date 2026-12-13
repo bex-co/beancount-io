@@ -115,6 +115,7 @@ export const ca: Translations = {
   merchantsOverdue: "Vençut",
   merchantsLastPaid: "Últim pagament {{date}}",
   merchantsScheduled: "Programat per al {{date}}",
+  merchantsTypicalApprox: "aproximadament {{amount}}",
   merchantsRecurringToggle: "Recurrent",
   merchantsRecurringToggleHelper:
     "Si aquest comerç es tracta com a recurrent. L’elecció manual preval sobre la detecció i es guarda en aquest dispositiu.",

@@ -115,6 +115,7 @@ export const uk: Translations = {
   merchantsOverdue: "Прострочено",
   merchantsLastPaid: "Останній платіж {{date}}",
   merchantsScheduled: "Заплановано на {{date}}",
+  merchantsTypicalApprox: "приблизно {{amount}}",
   merchantsRecurringToggle: "Регулярний",
   merchantsRecurringToggleHelper:
     "Чи вважати цього контрагента регулярним. Ручний вибір важливіший за автовизначення й зберігається на цьому пристрої.",

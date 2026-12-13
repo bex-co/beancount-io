@@ -113,6 +113,7 @@ export const es: Translations = {
   merchantsOverdue: "Vencido",
   merchantsLastPaid: "Último pago {{date}}",
   merchantsScheduled: "Programado para el {{date}}",
+  merchantsTypicalApprox: "aproximadamente {{amount}}",
   merchantsRecurringToggle: "Recurrente",
   merchantsRecurringToggleHelper:
     "Si este comercio se trata como recurrente. La elección manual prevalece sobre la detección y se guarda en este dispositivo.",

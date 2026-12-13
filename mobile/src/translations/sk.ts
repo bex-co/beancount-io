@@ -115,6 +115,7 @@ export const sk: Translations = {
   merchantsOverdue: "Po splatnosti",
   merchantsLastPaid: "Naposledy zaplatené {{date}}",
   merchantsScheduled: "Naplánované na {{date}}",
+  merchantsTypicalApprox: "približne {{amount}}",
   merchantsRecurringToggle: "Opakujúce sa",
   merchantsRecurringToggleHelper:
     "Či sa tento obchodník považuje za opakujúci sa. Manuálna voľba má prednosť pred detekciou a ostáva na tomto zariadení.",

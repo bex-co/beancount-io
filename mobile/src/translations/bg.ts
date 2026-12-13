@@ -111,6 +111,7 @@ export const bg: Translations = {
   merchantsOverdue: "Просрочено",
   merchantsLastPaid: "Последно платено {{date}}",
   merchantsScheduled: "Планирано за {{date}}",
+  merchantsTypicalApprox: "около {{amount}}",
   merchantsRecurringToggle: "Повтарящ се",
   merchantsRecurringToggleHelper:
     "Дали този търговец се счита за повтарящ се. Ръчният избор надделява над откриването и остава на това устройство.",

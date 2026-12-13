@@ -98,6 +98,7 @@ export const zh: Translations = {
   merchantsOverdue: "已逾期",
   merchantsLastPaid: "上次付款 {{date}}",
   merchantsScheduled: "已安排于 {{date}}",
+  merchantsTypicalApprox: "约 {{amount}}",
   merchantsRecurringToggle: "定期",
   merchantsRecurringToggleHelper:
     "是否将此商户视为定期。手动选择优先于自动检测，且只保存在本设备。",

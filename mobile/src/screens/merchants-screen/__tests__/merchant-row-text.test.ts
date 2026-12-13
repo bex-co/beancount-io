@@ -50,11 +50,12 @@ describe("merchantRowText", () => {
         'merchantsTransactionCount({"count":12})',
         "merchantsRecurringBadge",
         "merchantsCadenceMonthly",
-        text.trailingAmount,
+        // w23-routine/395: the "~" the row shows is spoken as a word.
+        'merchantsTypicalApprox({"amount":"-$15.99"})',
         "merchantsOverdue",
       ].join(", "),
     );
-    expect(text.trailingAmount?.startsWith("~")).toBe(true);
+    expect(text.trailingAmount).toBe("~-$15.99");
     expect(text.trailingOverdue).toBe(true);
   });
 

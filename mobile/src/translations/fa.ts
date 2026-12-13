@@ -110,6 +110,7 @@ export const fa: Translations = {
   merchantsOverdue: "سررسید گذشته",
   merchantsLastPaid: "آخرین پرداخت {{date}}",
   merchantsScheduled: "زمان‌بندی‌شده برای {{date}}",
+  merchantsTypicalApprox: "حدود {{amount}}",
   merchantsRecurringToggle: "دوره‌ای",
   merchantsRecurringToggleHelper:
     "اینکه این فروشنده دوره‌ای در نظر گرفته شود یا نه. انتخاب دستی بر تشخیص خودکار اولویت دارد و فقط روی این دستگاه می‌ماند.",

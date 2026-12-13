@@ -114,6 +114,7 @@ export const fr: Translations = {
   merchantsOverdue: "En retard",
   merchantsLastPaid: "Dernier paiement {{date}}",
   merchantsScheduled: "Prévu le {{date}}",
+  merchantsTypicalApprox: "environ {{amount}}",
   merchantsRecurringToggle: "Récurrent",
   merchantsRecurringToggleHelper:
     "Si ce commerçant est traité comme récurrent. Un choix manuel prime sur la détection et reste sur cet appareil.",
