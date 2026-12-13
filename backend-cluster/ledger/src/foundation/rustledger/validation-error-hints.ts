@@ -1,10 +1,12 @@
 import type { DirectiveJson, FileMap } from "@rustledger/wasm";
 import type { DatedBalanceError } from "./balance-error-dates";
 import { balanceFailureHint } from "./balance-residual";
-import { indexBlocks } from "./block-index";
+import { indexBlocks, transactionPostings } from "./block-index";
+import { postingCurrencies } from "./posting-syntax-errors";
 import { unopenedAccountOf } from "./pre-open-uses";
 import { closeInForceOn } from "./reopened-accounts";
 import { sourceDateOf } from "./source-date";
+import type { SourceBlock } from "./source-slice";
 
 const DATE = String.raw`\d{4}-\d{2}-\d{2}`;
 // The WASM binding carries a code and a location. These patterns extract the
@@ -20,6 +22,83 @@ const POSTING_AFTER_CLOSE = new RegExp(
 const INACTIVE_REFERENCE = /^Invalid reference to inactive account '([^']+)'$/u;
 const RESIDUAL =
   /^Transaction does not balance: residual (-?(?:\d+(?:\.\d+)?|\.\d+)) (\S+)(?=\n|$)/u;
+
+type Residual = { number: string; currency: string };
+
+function residualOf(error: DatedBalanceError): Residual | undefined {
+  if (error.code !== "E3001") return undefined;
+  const match = RESIDUAL.exec(error.message);
+  return match ? { number: match[1]!, currency: match[2]! } : undefined;
+}
+
+const sourceKey = (file: string, line: number) => `${line}:${file}`;
+
+/**
+ * The residuals of each transaction, by its source line. The engine lists a
+ * transaction that does not balance once per currency, where stock lists it
+ * once, as `(20.00 EUR, -20.00 USD)`.
+ */
+function residualsBySource(
+  errors: readonly DatedBalanceError[],
+): Map<string, Residual[]> {
+  const bySource = new Map<string, Residual[]>();
+  for (const error of errors) {
+    const residual = residualOf(error);
+    if (residual === undefined || error.file === null || error.line === null) {
+      continue;
+    }
+    const key = sourceKey(error.file, error.line);
+    bySource.set(key, [...(bySource.get(key) ?? []), residual]);
+  }
+  return bySource;
+}
+
+/** The units currencies of a transaction's postings, as they are written. */
+function writtenCurrencies(block: SourceBlock | undefined): string[] {
+  const postings = block && transactionPostings(block, postingCurrencies);
+  return (postings ?? []).flatMap(({ read }) => read.units ?? []);
+}
+
+/**
+ * Advice for a transaction left over in several currencies, some owed and some
+ * paid: its amounts need a price between them (w23-routine/398). A posting of
+ * the opposite amount in each currency would cancel the exchange instead.
+ * The engine lists the currencies in an order of its own, so the advice takes
+ * them in the order the postings are written.
+ */
+function conversionHint(
+  residuals: readonly Residual[],
+  written: () => readonly string[],
+): string | undefined {
+  const byCurrency = new Map<string, Residual>();
+  for (const residual of residuals) {
+    if (!byCurrency.has(residual.currency)) {
+      byCurrency.set(residual.currency, residual);
+    }
+  }
+  const signs = new Set(
+    [...byCurrency.values()].map(({ number }) => number.startsWith("-")),
+  );
+  // Amounts all on one side cannot balance through a price.
+  if (signs.size < 2) return undefined;
+  const order = written();
+  const place = (currency: string) => {
+    const at = order.indexOf(currency);
+    return at < 0 ? order.length : at;
+  };
+  const left = [...byCurrency.values()].sort(
+    (a, b) => place(a.currency) - place(b.currency),
+  );
+  const currencies = left.map(({ currency }) => currency);
+  const named = `${currencies.slice(0, -1).join(", ")} and ${currencies.at(-1)}`;
+  const lead = `This transaction has amounts in ${named} with no price between them.`;
+  if (left.length > 2) {
+    return `${lead} Give postings a price or a cost so they convert to one currency, or correct an amount.`;
+  }
+  const [priced, other] = left as [Residual, Residual];
+  const total = other.number.replace(/^-/u, "");
+  return `${lead} Give one posting a total price, such as ${priced.number} ${priced.currency} @@ ${total} ${other.currency}, or a cost, or correct an amount.`;
+}
 
 function earliestDates(
   directives: readonly DirectiveJson[],
@@ -46,6 +125,7 @@ export function withValidationErrorHints(
   let opens: Map<string, string> | undefined;
   let closes: Map<string, string> | undefined;
   let inForce: ReturnType<typeof closeInForceOn> | undefined;
+  let residuals: Map<string, Residual[]> | undefined;
   function sourceDate(error: DatedBalanceError): string | undefined {
     if (error.file === null || error.line === null) return undefined;
     index ??= indexBlocks(files);
@@ -64,9 +144,19 @@ export function withValidationErrorHints(
       case "E2002":
         return balanceFailureHint(error.message, error.code, error.date);
       case "E3001": {
-        const residual = RESIDUAL.exec(error.message);
-        if (!residual) return undefined;
-        const [, number, currency] = residual;
+        const residual = residualOf(error);
+        if (residual === undefined) return undefined;
+        const { file, line } = error;
+        if (file !== null && line !== null) {
+          residuals ??= residualsBySource(errors);
+          const conversion = conversionHint(
+            residuals.get(sourceKey(file, line)) ?? [],
+            () =>
+              writtenCurrencies((index ??= indexBlocks(files)).at(file, line)),
+          );
+          if (conversion !== undefined) return conversion;
+        }
+        const { number, currency } = residual;
         const opposite = number.startsWith("-")
           ? number.slice(1)
           : `-${number}`;

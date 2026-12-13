@@ -6550,8 +6550,6 @@ async function verifyValidationHints(): Promise<void> {
     ["E2001", 19, ["Assets:Dup", "89.00 USD", "2026-12-05", "start"]],
     ["P0012", 20, ["Beancount cannot read this token, so it drops the whole entry"]],
     ["E2002", 21, ["0.005 USD more", "2026-12-07"]],
-    ["E3001", 22, ["Add a posting of 2.00 EUR"]],
-    ["E3001", 22, ["Add a posting of -1.00 USD"]],
     ["LOAD", 25, ['Add a file matching "missing/*.bean"']],
   ];
   deepStrictEqual(
@@ -6568,6 +6566,17 @@ async function verifyValidationHints(): Promise<void> {
     }),
     [],
     "validation hints name the concrete fix and keep the plugin typo and parse advice",
+  );
+  // Listed once per currency, as stock does not: each error names the missing
+  // price, not a posting that would cancel the exchange (w23-routine/398).
+  deepStrictEqual(
+    errors
+      .filter((error) => error.code === "E3001" && error.line === 22)
+      .map((error) => error.hint),
+    Array(2).fill(
+      "This transaction has amounts in USD and EUR with no price between them. Give one posting a total price, such as 1.00 USD @@ 2.00 EUR, or a cost, or correct an amount.",
+    ),
+    "a transaction in two currencies with no price gets the price advice on each error",
   );
   const repeatedClose = errors.find(
     (error) => error.code === "E1003" && error.line === 26,
