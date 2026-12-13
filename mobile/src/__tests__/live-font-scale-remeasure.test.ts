@@ -754,6 +754,32 @@ describe("LedgerFileEditorScreen ErrorBanner live font-scale remeasurement", () 
     findAll(last, ofType("TouchableOpacity"))[0].props.onPress();
     expect(jumped).toEqual([5000]);
   });
+
+  // w23-routine/409: as the editor's only native scroll view, the expanded
+  // list took iOS's scroll-to-top, so a status-bar tap (or, on the simulator,
+  // a tap on Save) sent it back to the first error while the user was fixing
+  // a later one.
+  it("keeps the expanded error list out of iOS scroll-to-top", () => {
+    const props = {
+      errors: [3, 5, 7].map((lineno) => ({
+        message: "Balance failed",
+        lineno,
+      })),
+      onJump: () => {},
+    };
+
+    findAll(
+      render(ErrorBanner, props),
+      (node) => node.props.testID === "ledger-editor-error-toggle",
+    )[0].props.onPress();
+    const list = findAll(
+      render(ErrorBanner, props),
+      (node) => node.props.testID === "ledger-editor-error-list",
+    )[0];
+
+    expect(list.props.scrollsToTop).toBe(false);
+    expect(list.props.scrollEnabled).toBe(true);
+  });
 });
 
 describe("LegendItem live font-scale remeasurement", () => {

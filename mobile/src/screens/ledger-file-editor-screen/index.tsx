@@ -346,6 +346,14 @@ function ErrorBanner({
           // A message is shown whole (w21/312), so a list of even one long row
           // can outgrow `maxHeight` and has to scroll.
           scrollEnabled
+          // The user's place in the list moves only when they scroll it. iOS
+          // sends scroll-to-top (a status-bar tap; on the simulator, also a
+          // header-button tap) to the one native scroll view on screen that
+          // can scroll. That was this list, so it jumped back to the first
+          // error mid-fix (w23-routine/409). Nothing takes the gesture
+          // instead: the file scrolls inside the editor's web view, whose
+          // document is pinned.
+          scrollsToTop={false}
           renderItem={({ item: err, index: i }) => {
             const body = (
               <>
