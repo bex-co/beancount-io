@@ -1,6 +1,6 @@
 # w7 · m9 — Launch: end-to-end store tests, the end of the mobile waivers, and the store release
 
-**Worker:** worker1 **Goal:** both stores approve and publish an app version that sells the plans, with one set of limits on every client **Status:** blocked (t001 to t004, t011, and t012 done; t013 and t014 filed from t011's failures, t015 blocked on the owner's devices; t005 to t010 wait on them)
+**Worker:** worker1 **Goal:** both stores approve and publish an app version that sells the plans, with one set of limits on every client **Status:** todo (t001 to t004, t011, and t012 done; t013 and t014 next; t015 blocked on the owner's devices; t005 to t010 wait on them)
 
 ## Tasks (in order)
 
@@ -26,7 +26,7 @@
 
 ## Blocked
 
-**Blocked 2026-12-11, updated 2026-12-12.** t001, t002, and t004 landed (`43f96d949`, `0c480e3d9`, `b5abe483a`), and t012 closed on 2026-12-12 after its fixes landed (`a065eb12b`, `5da107627`). Every task left waits on t011, which needs the owner's devices, listed below. **Unblock:** t011's condition below holds; then t005 releases. Who can clear it: the owner. *Update 2026-12-12:* t011 ran and closed, and its failures became t013 and t014, which need no device.
+**Milestone unblocked 2026-12-12** — t011's device runs closed, and the fixes they call for, t013 and t014, need neither a device nor the owner, so the milestone left `blocked/`. Only t015 is blocked, below. *Its block, for the record:* **Blocked 2026-12-11, updated 2026-12-12.** t001, t002, and t004 landed (`43f96d949`, `0c480e3d9`, `b5abe483a`), and t012 closed on 2026-12-12 after its fixes landed (`a065eb12b`, `5da107627`). Every task left waits on t011, which needs the owner's devices, listed below. **Unblock:** t011's condition below holds; then t005 releases. Who can clear it: the owner. *Update 2026-12-12:* t011 ran and closed, and its failures became t013 and t014, which need no device.
 
 **Deploy order, from t002.** Production keeps the app's plan exemptions until `MOBILE_PLAN_LIMITS=true` is set on the backend. Set it only once t005's release is live in both stores, never before (t005 step 4; `backend-cluster/backend-v2/README.md`; ADR 001 D2). There is no grace period.
 
@@ -51,7 +51,7 @@ History: *Blocked 2026-11-01:* nothing here can start yet. - **t003 needs the we
 
 ## Source + Goal linkage
 
-- **Source:** [ADR 001](../../../../docs/adrs/ADR001-mobile-billing.md) (revised 2026-10-25), sequenced by `/pm for implementing ADR001 across all places` on 2026-11-01. Covers D2, Rollout steps 4 and 5, Testing Strategy, and the release gates.
+- **Source:** [ADR 001](../../../docs/adrs/ADR001-mobile-billing.md) (revised 2026-10-25), sequenced by `/pm for implementing ADR001 across all places` on 2026-11-01. Covers D2, Rollout steps 4 and 5, Testing Strategy, and the release gates.
 - **Goal linkage:** A3 (community & distribution). App Review rejected iOS 1.20261002.50 under guideline 3.1.1: Web plans unlock features in the app, which sells nothing. Until both apps sell the beancount.io plans through their stores, no iOS release can ship, which freezes the app as a distribution channel and keeps Android behind the same release train.
 - **Expected outcome:** iOS releases ship again, and both stores sell the same plans as the Web.
 - **Why now:** it is the last step, and the release gates require these end-to-end runs before production.
