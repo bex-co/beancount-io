@@ -173,7 +173,6 @@ type BudgetInput = {
  * uniform `{ type, entry }` shape; `type` selects how `entry` is built into a
  * Fava directive and which file it is routed to.
  */
-/** An optional field counts as set unless it is null or undefined. */
 /** Refuse a metadata value that is not a string, naming its key. */
 function assertStringMeta(
   index: number,
@@ -194,7 +193,8 @@ function assertStringMeta(
   }
 }
 
-function isPresent(value: unknown): boolean {
+/** An optional field counts as set unless it is null or undefined. */
+function isPresent<T>(value: T | null | undefined): value is T {
   return value !== undefined && value !== null;
 }
 
@@ -311,7 +311,7 @@ function entryAmounts(
     case "balance":
       return [
         ["amount.number", input.entry.amount?.number],
-        ...(input.entry.tolerance !== undefined
+        ...(isPresent(input.entry.tolerance)
           ? [["tolerance", input.entry.tolerance] as const]
           : []),
       ];
@@ -702,9 +702,10 @@ class FavaLedgerEntryWriter implements ILedgerEntryWriter {
         // The cost date is rendered raw into `{…, date}`, so a non-date
         // ("yesterday") would commit text no parser loads — worse under
         // `allowInvalid`, which bypasses the parse error (w23-routine/174).
-        if (posting.cost?.date !== undefined) {
+        const costDate = posting.cost?.date;
+        if (isPresent(costDate)) {
           parseDirectiveDate(
-            posting.cost.date,
+            costDate,
             `entry ${index}: postings[${postingIndex}].cost.date`,
             TOKEN_RULE_HINT,
           );
@@ -727,12 +728,12 @@ class FavaLedgerEntryWriter implements ILedgerEntryWriter {
         // refuse them here, on every surface at once, like the price
         // checks above (w23-routine/171). The ledger refuses again at the trust
         // boundary. Empty lists are a no-op and pass.
-        if (posting.tags !== undefined && posting.tags.length > 0) {
+        if (isPresent(posting.tags) && posting.tags.length > 0) {
           throw new BadUserInputError(
             `entry ${index}: postings[${postingIndex}].tags refused; beancount postings have no tag slot, put tags on the transaction instead`,
           );
         }
-        if (posting.links !== undefined && posting.links.length > 0) {
+        if (isPresent(posting.links) && posting.links.length > 0) {
           throw new BadUserInputError(
             `entry ${index}: postings[${postingIndex}].links refused; beancount postings have no link slot, put links on the transaction instead`,
           );

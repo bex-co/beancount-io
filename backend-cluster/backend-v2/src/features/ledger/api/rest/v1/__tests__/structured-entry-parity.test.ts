@@ -2851,7 +2851,7 @@ it("preserves GraphQL batch size 101 on every surface", async () => {
 });
 
 it("normalizes optional null values identically", async () => {
-  const batch = [
+  const withNulls = [
     {
       type: "transaction",
       entry: {
@@ -2863,8 +2863,54 @@ it("normalizes optional null values identically", async () => {
         links: null,
         meta: null,
         postings: [
-          { account: "Assets:Cash", units: amount, flag: null, price: null },
+          {
+            account: "Assets:Cash",
+            units: amount,
+            flag: null,
+            price: null,
+            totalPrice: null,
+            total_price: null,
+            cost: { number: "10", currency: "USD", date: null, label: null },
+            tags: null,
+            links: null,
+            meta: null,
+          },
+          {
+            account: "Expenses:Food",
+            units: null,
+            cost: null,
+          },
         ],
+      },
+    },
+    {
+      type: "balance",
+      entry: {
+        date,
+        account: "Assets:Cash",
+        amount,
+        tolerance: null,
+        meta: null,
+      },
+    },
+    {
+      type: "open",
+      entry: {
+        date,
+        account: "Assets:New",
+        currencies: null,
+        booking: null,
+        meta: null,
+      },
+    },
+    {
+      type: "pad",
+      entry: {
+        date,
+        account: "Assets:Cash",
+        sourceAccount: "Equity:Opening-Balances",
+        source_account: null,
+        meta: null,
       },
     },
     {
@@ -2875,21 +2921,232 @@ it("normalizes optional null values identically", async () => {
         filename: "receipt.pdf",
         tags: null,
         links: null,
+        meta: null,
       },
     },
+    {
+      type: "commodity",
+      entry: { date, currency: "USD", meta: null },
+    },
+    {
+      type: "price",
+      entry: { date, currency: "EUR", amount, meta: null },
+    },
+    {
+      type: "note",
+      entry: { date, account: "Assets:Cash", content: "hi", meta: null },
+    },
+    {
+      type: "close",
+      entry: { date, account: "Assets:Old", meta: null },
+    },
+    {
+      type: "event",
+      entry: { date, type: "location", description: "Paris", meta: null },
+    },
   ] as unknown as LedgerEntryInput[];
-  const results: unknown[][] = [];
+  const omitted = [
+    {
+      type: "transaction",
+      entry: {
+        date,
+        flag: "*",
+        postings: [
+          {
+            account: "Assets:Cash",
+            units: amount,
+            cost: { number: "10", currency: "USD" },
+          },
+          {
+            account: "Expenses:Food",
+          },
+        ],
+      },
+    },
+    {
+      type: "balance",
+      entry: { date, account: "Assets:Cash", amount },
+    },
+    {
+      type: "open",
+      entry: { date, account: "Assets:New" },
+    },
+    {
+      type: "pad",
+      entry: {
+        date,
+        account: "Assets:Cash",
+        sourceAccount: "Equity:Opening-Balances",
+      },
+    },
+    {
+      type: "document",
+      entry: { date, account: "Assets:Cash", filename: "receipt.pdf" },
+    },
+    {
+      type: "commodity",
+      entry: { date, currency: "USD" },
+    },
+    {
+      type: "price",
+      entry: { date, currency: "EUR", amount },
+    },
+    {
+      type: "note",
+      entry: { date, account: "Assets:Cash", content: "hi" },
+    },
+    {
+      type: "close",
+      entry: { date, account: "Assets:Old" },
+    },
+    {
+      type: "event",
+      entry: { date, type: "location", description: "Paris" },
+    },
+  ] as LedgerEntryInput[];
+  const baseline = await fixture();
+  let expected: unknown[];
+  try {
+    expect((await baseline.call("rest", omitted)).success).toBe(true);
+    expected = baseline.committed;
+  } finally {
+    await baseline.close();
+  }
   for (const surface of ["rest", "gql", "mcp"]) {
     const f = await fixture();
     try {
-      expect((await f.call(surface, batch)).success).toBe(true);
-      results.push(f.committed);
+      expect((await f.call(surface, withNulls)).success).toBe(true);
+      expect(f.committed).toEqual(expected);
     } finally {
       await f.close();
     }
   }
-  expect(results[1]).toEqual(results[0]);
-  expect(results[2]).toEqual(results[0]);
+});
+
+// w31-routine/501: GraphQL passes explicit null for nullable input fields;
+// each of these four guards checked `!== undefined` instead of `isPresent`,
+// turning null into a TypeError (INTERNAL_SERVER_ERROR) or BAD_USER_INPUT.
+describe("explicit null on optional entry fields (w31-routine/501)", () => {
+  const cases: Array<[string, LedgerEntryInput, LedgerEntryInput]> = [
+    [
+      "posting.tags: null",
+      {
+        type: "transaction",
+        entry: {
+          date,
+          flag: "*",
+          postings: [{ account: "Assets:Cash", units: amount, tags: null }],
+        },
+      } as unknown as LedgerEntryInput,
+      {
+        type: "transaction",
+        entry: {
+          date,
+          flag: "*",
+          postings: [{ account: "Assets:Cash", units: amount }],
+        },
+      },
+    ],
+    [
+      "posting.links: null",
+      {
+        type: "transaction",
+        entry: {
+          date,
+          flag: "*",
+          postings: [{ account: "Assets:Cash", units: amount, links: null }],
+        },
+      } as unknown as LedgerEntryInput,
+      {
+        type: "transaction",
+        entry: {
+          date,
+          flag: "*",
+          postings: [{ account: "Assets:Cash", units: amount }],
+        },
+      },
+    ],
+    [
+      "posting.cost.date: null",
+      {
+        type: "transaction",
+        entry: {
+          date,
+          flag: "*",
+          postings: [
+            {
+              account: "Assets:Cash",
+              units: amount,
+              cost: { number: "10", currency: "USD", date: null },
+            },
+          ],
+        },
+      } as unknown as LedgerEntryInput,
+      {
+        type: "transaction",
+        entry: {
+          date,
+          flag: "*",
+          postings: [
+            {
+              account: "Assets:Cash",
+              units: amount,
+              cost: { number: "10", currency: "USD" },
+            },
+          ],
+        },
+      },
+    ],
+    [
+      "balance.tolerance: null",
+      {
+        type: "balance",
+        entry: { date, account: "Assets:Cash", amount, tolerance: null },
+      } as unknown as LedgerEntryInput,
+      {
+        type: "balance",
+        entry: { date, account: "Assets:Cash", amount },
+      },
+    ],
+  ];
+
+  it.each(cases)(
+    "treats %s as absent across REST, GraphQL, and MCP",
+    async (_label, withNull, withoutField) => {
+      const results: unknown[][] = [];
+      for (const surface of ["rest", "gql", "mcp"]) {
+        const f = await fixture();
+        try {
+          const preview = await f.call(
+            surface,
+            [withNull],
+            surface === "mcp" ? { dry_run: true } : { dryRun: true },
+          );
+          expect(preview.success).toBe(true);
+          expect(
+            surface === "mcp"
+              ? (preview.result as { validation?: { valid?: boolean } })
+                  ?.validation?.valid
+              : (preview.result as { valid?: boolean })?.valid,
+          ).toBe(true);
+          const committed = await f.call(surface, [withNull]);
+          expect(committed.success).toBe(true);
+          results.push(f.committed);
+        } finally {
+          await f.close();
+        }
+      }
+      const baseline = await fixture();
+      try {
+        expect((await baseline.call("gql", [withoutField])).success).toBe(true);
+        expect(results[0]).toEqual(baseline.committed);
+        expect(results[1]).toEqual(baseline.committed);
+        expect(results[2]).toEqual(baseline.committed);
+      } finally {
+        await baseline.close();
+      }
+    },
+  );
 });
 
 it("refuses non-string transaction metadata before writing", async () => {
