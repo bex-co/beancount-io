@@ -6715,6 +6715,138 @@ async function main(): Promise<void> {
     JSON.stringify(upperColumn.rows) === JSON.stringify(lowerColumn.rows),
     "pipelined upper-case column names return the lowercase query's rows",
   );
+  // w31-routine/487: alias-shadowed column references in SELECT/WHERE/expressions
+  // must still fold to lowercase, while bare ORDER BY alias references must take
+  // the alias's declared spelling even when written lowercase.
+  await withLedger(FILES, "main.beancount", (ledger) => {
+    for (const [raw, pattern] of [
+      ["SELECT Account AS Account LIMIT 2", /column 'Account' not found/],
+      ["SELECT payee AS P ORDER BY p LIMIT 2", /column 'p' not found/],
+      [
+        "SELECT payee AS P FROM postings ORDER BY p LIMIT 2",
+        /column 'p' not found/,
+      ],
+    ] as const) {
+      const result = ledger.query(raw);
+      assert(
+        result.errors.some(
+          (e) => e.severity === "error" && pattern.test(e.message),
+        ),
+        `raw engine still refuses "${raw}" (normalization is load-bearing)`,
+      );
+    }
+  });
+  const caseShell = new LedgerShellService(
+    fileMapRepoFactory({
+      "main.bean": FILES["main.beancount"],
+      "accounts.beancount": FILES["accounts.beancount"],
+    }) as never,
+    {} as never,
+  );
+  const caseRows = async (query: string) =>
+    (
+      await caseShell.queryShell({
+        ledgerId: "synthetic/bql-identifier-case",
+        userId: undefined,
+        query,
+      })
+    ).table?.rows;
+  for (const [foldedQuery, canonicalQuery] of [
+    ["SELECT Account AS Account LIMIT 2", "SELECT account AS Account LIMIT 2"],
+    [
+      'SELECT Account AS "Account" LIMIT 2',
+      "SELECT account AS Account LIMIT 2",
+    ],
+    [
+      "SELECT upper(Payee) AS Payee LIMIT 2",
+      "SELECT upper(payee) AS Payee LIMIT 2",
+    ],
+    [
+      "SELECT year(Date) AS Date LIMIT 2",
+      "SELECT year(date) AS Date LIMIT 2",
+    ],
+    [
+      "SELECT sum(Number) AS Number LIMIT 2",
+      "SELECT sum(number) AS Number LIMIT 2",
+    ],
+    [
+      "SELECT account AS Account WHERE Account ~ 'Assets' LIMIT 2",
+      "SELECT account AS Account WHERE account ~ 'Assets' LIMIT 2",
+    ],
+    [
+      "SELECT payee AS P ORDER BY p DESC LIMIT 2",
+      "SELECT payee AS P ORDER BY P DESC LIMIT 2",
+    ],
+    [
+      "SELECT payee AS P FROM postings ORDER BY p DESC LIMIT 2",
+      "SELECT payee AS P FROM postings ORDER BY P DESC LIMIT 2",
+    ],
+    [
+      "SELECT payee AS MyPayee ORDER BY mypayee DESC LIMIT 2",
+      "SELECT payee AS MyPayee ORDER BY MyPayee DESC LIMIT 2",
+    ],
+    [
+      "SELECT account AS Account ORDER BY account LIMIT 2",
+      "SELECT account AS Account ORDER BY Account LIMIT 2",
+    ],
+    [
+      "SELECT payee AS Account, count(*) GROUP BY account ORDER BY account",
+      "SELECT payee AS Account, count(*) GROUP BY Account ORDER BY Account",
+    ],
+    [
+      "SELECT MyCol FROM (SELECT account AS MyCol FROM postings) LIMIT 2",
+      "SELECT account LIMIT 2",
+    ],
+    [
+      "SELECT mycol FROM (SELECT account AS MyCol FROM postings) LIMIT 2",
+      "SELECT account LIMIT 2",
+    ],
+    [
+      "SELECT MYCOL FROM (SELECT account AS MyCol FROM postings) LIMIT 2",
+      "SELECT account LIMIT 2",
+    ],
+    [
+      "SELECT * FROM (SELECT payee AS P FROM postings ORDER BY p DESC) ORDER BY p DESC LIMIT 2",
+      "SELECT payee AS P ORDER BY P DESC LIMIT 2",
+    ],
+    [
+      "SELECT year(date) AS Date, count(*) GROUP BY year(Date)",
+      "SELECT year(date) AS Date, count(*) GROUP BY year(date)",
+    ],
+    [
+      "SELECT payee AS Number, sum(number) AS Total GROUP BY payee HAVING sum(Number) = 0 ORDER BY sum(Number)",
+      "SELECT payee AS Number, sum(number) AS Total GROUP BY payee HAVING sum(number) = 0 ORDER BY sum(number)",
+    ],
+    [
+      "SELECT payee AS P, number AS Number ORDER BY p DESC, -Number LIMIT 2",
+      "SELECT payee AS P, number AS Number ORDER BY P DESC, -number LIMIT 2",
+    ],
+    [
+      "SELECT payee AS Account, row_number() OVER (ORDER BY Account) LIMIT 2",
+      "SELECT payee AS Account, row_number() OVER (ORDER BY account) LIMIT 2",
+    ],
+  ] as const) {
+    deepStrictEqual(
+      await caseRows(foldedQuery),
+      await caseRows(canonicalQuery),
+      `LedgerShellService matches canonical rows for "${foldedQuery}"`,
+    );
+  }
+  // Ordering by an alias that shadows `account` sorts by the alias (`payee`),
+  // matching stock bean-query (`Employer` before `Store`), not by `account`.
+  deepStrictEqual(
+    await caseRows("SELECT payee AS Account ORDER BY account"),
+    [["Employer"], ["Employer"], ["Store"], ["Store"]],
+    "SELECT payee AS Account ORDER BY account sorts by the Account alias (payee)",
+  );
+  deepStrictEqual(
+    await caseRows("SELECT payee AS Account ORDER BY account"),
+    await caseRows("SELECT payee AS Account ORDER BY Account"),
+    "ORDER BY account matches ORDER BY Account when aliased AS Account",
+  );
+  console.log(
+    "✓ alias-shadowed columns, lowercase ORDER BY aliases, subqueries, and window scopes match stock (w31-routine/487)",
+  );
   // w23-routine/188: stock takes a quoted alias, the engine's alias rule only a bare
   // name, so the pipeline unquotes `AS "p"` and the column answers as `p`.
   const rawQuotedAlias = await withLedger(FILES, "main.beancount", (ledger) =>
