@@ -1,3 +1,5 @@
+import { itemSpans, keyLists } from "@/foundation/rustledger/bql-key-lists";
+
 /**
  * Routes integer literals around the engine's magnitude gaps (w23-routine/133).
  *
@@ -57,21 +59,16 @@ const LIMIT_GAP = /\s*/y;
 const DIGITS_AT = /\d+/y;
 const INT_WORD = /\bint\b/iy;
 const INT_GAP = /\s*/y;
-const GROUP_BY = /\bgroup\s+by\b/gi;
-const ORDER_BY = /\border\s+by\b/gi;
-const PIVOT_BY = /\bpivot\s+by\b/gi;
-const GROUP_END = /\b(?:having|order\s+by|pivot\s+by|limit)\b|\)|;/gi;
-const ORDER_END = /\b(?:pivot\s+by|limit)\b|\)|;/gi;
-const PIVOT_END = /\b(?:order\s+by|limit)\b|\)|;/gi;
-const ORDINAL_KEY = /^\d+(?:\s+(?:asc|desc))?$/i;
-/** A key's leading space, then an ordinal key, then its trailing space. */
-const ORDINAL_KEY_AT = /(\s*)(\d+(?:\s+(?:asc|desc))?)\s*/iy;
+const KEY_CLAUSE = /\b(?:group\s+by|order\s+by|pivot\s+by)\b/gi;
+const KEY_LIST_END = /^(?:having|order\s+by|pivot\s+by|limit)\b/i;
 
 export function routeIntegerLiterals(query: string): string {
+  const blanked = blankStringsKeepOffsets(query);
+  if (blanked === undefined) return query;
   let out = "";
   let quote: string | null = null;
   let i = 0;
-  const exempt = exemptOrdinals(query);
+  const exempt = exemptOrdinals(blanked);
   while (i < query.length) {
     const ch = query[i] as string;
     if (quote !== null) {
@@ -104,7 +101,7 @@ export function routeIntegerLiterals(query: string): string {
     const numeral = matchBareNumeral(query, i);
     if (
       numeral === undefined ||
-      exempt[numeral.start] === 1 ||
+      exempt?.[numeral.start] === 1 ||
       !inDeadZone(numeral.digits)
     ) {
       out += ch;
@@ -118,99 +115,95 @@ export function routeIntegerLiterals(query: string): string {
 }
 
 /**
- * The offsets of the bare-ordinal keys inside GROUP/ORDER/PIVOT lists, which
- * are exempt, each marked 1.
+ * The start offsets of bare-ordinal keys inside GROUP/ORDER/PIVOT lists,
+ * each marked 1, or `undefined` when the query has no key-list clauses.
  *
- * A list runs from its `BY` to the first end after it, so lists of one kind
- * that overlap (`GROUP BY 1, GROUP BY 2`) share their end, and every key of a
- * later one but its first is a key of the first one. Each is read once: the
- * first list of a run whole, each later one only for its first key, and the
- * end and whether a `BY` sits in a literal carried forward from the last.
- * Reading each list and the text before each `BY` again cost time that grew
- * with the square of the query's length on the request thread (w31-routine/381).
+ * `blanked` has string-literal interiors replaced with spaces at matching
+ * offsets, so quotes never confuse clause detection, paren nesting, or
+ * top-level commas. `keyLists` scans the query once tracking parenthesis
+ * depth, ending each list only at a clause keyword, `;`, or enclosing `)`
+ * at that list's own depth and splitting items only on commas at that depth:
+ * ordinals after function calls or parenthesized keys (`lower(account), 9…`)
+ * stay exempt, while nested call arguments (`fn(account, 9…)`) do not.
+ * Overlapping lists at one depth share every comma after the later start, so
+ * stopping at a comma already read keeps the scan O(n) on 262 KB queries
+ * (w31-routine/381, w31-routine/528).
  */
-function exemptOrdinals(query: string): Uint8Array {
-  const exempt = new Uint8Array(query.length);
-  const mark = (start: number, end: number) => exempt.fill(1, start, end);
-  for (const [pattern, end] of [
-    [GROUP_BY, GROUP_END],
-    [ORDER_BY, ORDER_END],
-    [PIVOT_BY, PIVOT_END],
-  ] as const) {
-    const literal = literalTracker(query);
-    // Where the first end at or after the last list's start begins, or the
-    // query's length when none does; and the end of the last list read.
-    let endAt = -1;
-    let listEnd = -1;
-    for (const m of query.matchAll(pattern)) {
-      if (literal(m.index as number)) continue;
-      const base = (m.index as number) + m[0].length;
-      if (base > endAt) {
-        end.lastIndex = base;
-        endAt = end.exec(query)?.index ?? query.length;
+function exemptOrdinals(blanked: string): Uint8Array | undefined {
+  const starts: number[] = [];
+  for (const m of blanked.matchAll(KEY_CLAUSE)) {
+    starts.push((m.index as number) + m[0].length);
+  }
+  if (starts.length === 0) return undefined;
+  const exempt = new Uint8Array(blanked.length);
+  const lists = keyLists(blanked, starts, KEY_LIST_END);
+  const read = new Set<number>();
+  for (const list of lists) {
+    for (const { start, end, comma } of itemSpans(list)) {
+      if (comma !== undefined) {
+        if (read.has(comma)) break;
+        read.add(comma);
       }
-      if (base < listEnd) {
-        const key = firstOrdinalKey(query, base, endAt);
-        if (key !== undefined) mark(key[0], key[1]);
-        continue;
-      }
-      listEnd = endAt;
-      let offset = base;
-      for (const key of query.slice(base, endAt).split(",")) {
-        const trimmed = key.trim();
-        // A direction does not make an ordinal an expression: `ORDER BY 5
-        // DESC` sorts by the fifth column, descending. The ordinal-range
-        // guard judges these; rewriting one would hide it as a constant.
-        if (ORDINAL_KEY.test(trimmed)) {
-          const start = offset + key.indexOf(trimmed);
-          mark(start, start + trimmed.length);
-        }
-        offset += key.length + 1;
-      }
+      const at = ordinalStart(blanked, start, end);
+      if (at !== undefined) exempt[at] = 1;
     }
   }
   return exempt;
 }
 
+const isSpace = (ch: string | undefined): boolean =>
+  ch !== undefined && /\s/.test(ch);
+const isDigit = (ch: string | undefined): boolean =>
+  ch !== undefined && ch >= "0" && ch <= "9";
+
 /**
- * The span of the list's first key, from `base` to its first comma or to
- * `end`, when that key trims to an ordinal. Read only as far as an ordinal
- * key may reach, so a long key that is not one costs no more than its start.
+ * The start offset of the item's numeral when `text.slice(start, end)` trims
+ * to `/^\d+(?:\s+(?:asc|desc))?$/i`; else `undefined`. Reads no further than
+ * the first character that rules an ordinal out, so a long expression or
+ * nested list is rejected in O(1).
  */
-function firstOrdinalKey(
-  query: string,
-  base: number,
+function ordinalStart(
+  text: string,
+  start: number,
   end: number,
-): [number, number] | undefined {
-  ORDINAL_KEY_AT.lastIndex = base;
-  const key = ORDINAL_KEY_AT.exec(query);
-  if (key === null) return undefined;
-  // A comma, the end, or nothing can follow; an end never starts with a
-  // space, a digit or a direction's letter, so the key never runs past it.
-  const after = base + key[0].length;
-  if (after !== end && query[after] !== ",") return undefined;
-  const start = base + (key[1] as string).length;
-  return [start, start + (key[2] as string).length];
+): number | undefined {
+  let at = start;
+  while (at < end && isSpace(text[at])) at += 1;
+  const from = at;
+  while (at < end && isDigit(text[at])) at += 1;
+  if (at === from) return undefined;
+  let rest = at;
+  while (rest < end && isSpace(text[rest])) rest += 1;
+  if (rest === end) return from;
+  if (rest === at) return undefined;
+  const order = /^(?:asc|desc)/i.exec(
+    text.slice(rest, Math.min(end, rest + 4)),
+  );
+  if (order === null) return undefined;
+  rest += order[0].length;
+  while (rest < end && isSpace(text[rest])) rest += 1;
+  return rest === end ? from : undefined;
 }
 
 /**
- * Whether each offset, asked in increasing order, sits inside a string
- * literal. Quotes do not escape; the text is read once in all.
+ * `query` with the interior of every single- or double-quoted string literal
+ * replaced by spaces so offsets stay exact, using the no-escape rule.
+ * Returns `undefined` when a literal is unterminated.
  */
-function literalTracker(query: string): (at: number) => boolean {
-  let read = 0;
-  let quote: string | null = null;
-  return (at) => {
-    for (; read < at; read += 1) {
-      const ch = query[read] as string;
-      if (quote !== null) {
-        if (ch === quote) quote = null;
-      } else if (ch === "'" || ch === '"') {
-        quote = ch;
-      }
-    }
-    return quote !== null;
-  };
+function blankStringsKeepOffsets(query: string): string | undefined {
+  let out = "";
+  let copied = 0;
+  for (let at = 0; at < query.length; at += 1) {
+    const ch = query[at];
+    if (ch !== "'" && ch !== '"') continue;
+    const close = query.indexOf(ch, at + 1);
+    if (close === -1) return undefined;
+    out += query.slice(copied, at + 1);
+    if (close > at + 1) out += " ".repeat(close - at - 1);
+    copied = close;
+    at = close;
+  }
+  return copied === 0 ? query : out + query.slice(copied);
 }
 
 /** If `LIMIT <digits>` starts at i, the digits span; else undefined. */

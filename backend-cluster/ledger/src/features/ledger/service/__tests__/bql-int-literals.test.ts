@@ -160,4 +160,76 @@ describe("routeIntegerLiterals", () => {
     const query = "SELECT 9007199254740992 WHERE narration = 'oops";
     expect(routeIntegerLiterals(query)).toBe(query);
   });
+
+  // w31-routine/528: GROUP BY / ORDER BY / PIVOT BY ordinal exemption must
+  // track parenthesis depth and string literals, so inner `)` does not end the
+  // key list and nested call arguments are not falsely exempted as ordinals.
+  describe("paren- and quote-aware ordinal exemption (w31-routine/528)", () => {
+    it.each([
+      "SELECT account FROM postings ORDER BY lower(account), 9007199254740993",
+      "SELECT account FROM postings ORDER BY lower(account), 9007199254740993 DESC",
+      "SELECT account FROM postings ORDER BY lower(account), 9007199254740993 ASC",
+      "SELECT account FROM postings ORDER BY (account), 9007199254740993",
+      "SELECT account FROM postings ORDER BY ((account)), 9007199254740993 DESC",
+      "SELECT account FROM postings ORDER BY lower(trim(account)), 9007199254740993",
+      "SELECT account FROM postings ORDER BY(account), 9007199254740993",
+      "SELECT lower(account), count(*) FROM postings GROUP BY lower(account), 9007199254740993",
+      "SELECT flag, month(date), COUNT(*) FROM postings GROUP BY 1, 2 PIVOT BY lower(account), 9007199254740993",
+      "SELECT account FROM postings ORDER BY coalesce(payee, 'a), limit'), 9007199254740993",
+    ])("exempts dead-zone ordinal after parenthesized key in %p", (query) => {
+      expect(routeIntegerLiterals(query)).toBe(query);
+    });
+
+    it.each([
+      [
+        "SELECT * FROM (SELECT account FROM postings ORDER BY lower(account), 9007199254740993) WHERE number = 9007199254740993",
+        "SELECT * FROM (SELECT account FROM postings ORDER BY lower(account), 9007199254740993) WHERE number = decimal('9007199254740993')",
+      ],
+      [
+        "SELECT row_number() OVER (ORDER BY lower(account), 9007199254740993), 9007199254740993 FROM postings",
+        "SELECT row_number() OVER (ORDER BY lower(account), 9007199254740993), decimal('9007199254740993') FROM postings",
+      ],
+      [
+        "SELECT lower(account), count(*) FROM postings GROUP BY lower(account), 9007199254740993 HAVING count(*) > 9007199254740993",
+        "SELECT lower(account), count(*) FROM postings GROUP BY lower(account), 9007199254740993 HAVING count(*) > decimal('9007199254740993')",
+      ],
+      [
+        "SELECT account FROM postings ORDER BY lower(account), 9007199254740993 LIMIT 9007199254740993",
+        "SELECT account FROM postings ORDER BY lower(account), 9007199254740993 LIMIT 2147483647",
+      ],
+    ])(
+      "keeps subquery/window/clause boundaries accurate for %p",
+      (query, expected) => {
+        expect(routeIntegerLiterals(query)).toBe(expected);
+      },
+    );
+
+    it.each([
+      [
+        "SELECT account FROM postings ORDER BY maxwidth(account, 9007199254740993)",
+        "SELECT account FROM postings ORDER BY maxwidth(account, decimal('9007199254740993'))",
+      ],
+      [
+        "SELECT account FROM postings ORDER BY coalesce(number, 9007199254740993)",
+        "SELECT account FROM postings ORDER BY coalesce(number, decimal('9007199254740993'))",
+      ],
+      [
+        "SELECT account FROM postings ORDER BY fn(account, 9007199254740993), 9007199254740993",
+        "SELECT account FROM postings ORDER BY fn(account, decimal('9007199254740993')), 9007199254740993",
+      ],
+      [
+        "SELECT account FROM postings ORDER BY fn('x)', 9007199254740993)",
+        "SELECT account FROM postings ORDER BY fn('x)', decimal('9007199254740993'))",
+      ],
+      [
+        "SELECT account, count(*) FROM postings GROUP BY coalesce(number, 9007199254740993)",
+        "SELECT account, count(*) FROM postings GROUP BY coalesce(number, decimal('9007199254740993'))",
+      ],
+    ])(
+      "rewrites dead-zone call argument inside key list: %p",
+      (query, expected) => {
+        expect(routeIntegerLiterals(query)).toBe(expected);
+      },
+    );
+  });
 });

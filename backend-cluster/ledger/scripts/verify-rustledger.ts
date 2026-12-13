@@ -11045,6 +11045,64 @@ async function main(): Promise<void> {
       !realOrdinal.errors.some((e) => e.severity === "error"),
     "in-range ordinals still answer through the guard",
   );
+  // w31-routine/528: `routeIntegerLiterals` must track parenthesis depth when
+  // exempting GROUP BY / ORDER BY / PIVOT BY ordinals so inner `)` never ends
+  // the exemption list (turning a dead-zone ordinal into `decimal()` and
+  // bypassing `ordinalRangeError`), and nested call arguments still rewrite.
+  const ordinalShell = new LedgerShellService(
+    fileMapRepoFactory({
+      "main.bean": FILES["main.beancount"],
+      "accounts.beancount": FILES["accounts.beancount"],
+    }) as never,
+    {} as never,
+  );
+  for (const [query, clause] of [
+    [
+      "SELECT account FROM postings ORDER BY lower(account), 9007199254740993",
+      "ORDER BY",
+    ],
+    [
+      "SELECT account FROM postings ORDER BY lower(account), 9007199254740993 DESC",
+      "ORDER BY",
+    ],
+    [
+      "SELECT account FROM postings ORDER BY (account), 9007199254740993",
+      "ORDER BY",
+    ],
+    [
+      "SELECT lower(account), count(*) FROM postings GROUP BY lower(account), 9007199254740993",
+      "GROUP BY",
+    ],
+    [
+      "SELECT flag, month(date), COUNT(*) FROM postings GROUP BY 1, 2 PIVOT BY lower(account), 9007199254740993",
+      "PIVOT BY",
+    ],
+  ] as const) {
+    await rejects(
+      () =>
+        ordinalShell.queryShell({
+          ledgerId: "synthetic/bql-ordinal-paren",
+          userId: undefined,
+          query,
+        }),
+      (err: unknown) =>
+        err instanceof BadUserInputError &&
+        err.message.includes(`Invalid ${clause} column index 9007199254740993`),
+    );
+  }
+  const orderByCallArg = await ordinalShell.queryShell({
+    ledgerId: "synthetic/bql-ordinal-paren",
+    userId: undefined,
+    query:
+      "SELECT account FROM postings ORDER BY coalesce(number, 9007199254740993) LIMIT 1",
+  });
+  assert(
+    orderByCallArg.table?.rows.length === 1,
+    "ORDER BY function-call dead-zone argument still rewrites to decimal() and runs cleanly",
+  );
+  console.log(
+    "✓ LedgerShellService refuses dead-zone ordinals after function/parenthesized keys and rewrites call arguments (w31-routine/528)",
+  );
   // GROUP-BY coverage on PIVOT BY and function keys (w23-routine/189): the key list
   // ends at the clause word and keeps a function key's parens, so a grouped
   // column after `month(date)` or before `PIVOT BY` is never called bare.

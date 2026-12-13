@@ -53,6 +53,10 @@ describe("normalizeBqlQueryForEngine at the size cap", () => {
       filled("SELECT x ", "group by 1, order by 1, "),
     ],
     ["ordinal keys in quotes", filled("SELECT x ", "group by '1', ")],
+    [
+      "function keys before a dead-zone ordinal in GROUP BY",
+      filled("SELECT x GROUP BY ", "lower(a), ", "9007199254740993"),
+    ],
   ])("%s reads in linear time, unchanged", async (_, sized) => {
     const { query, value, ms, limit } = await atTheCap(sized);
     expect(query.length).toBeGreaterThan(CAP - 32);
