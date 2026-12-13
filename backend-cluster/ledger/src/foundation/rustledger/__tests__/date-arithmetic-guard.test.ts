@@ -91,6 +91,8 @@ describe("dateArithmeticError", () => {
     "SELECT -date + 7 LIMIT 1",
     "SELECT (-date) + 7 LIMIT 1",
     "SELECT -2026-01-08 + 7 LIMIT 1",
+    "SELECT neg(date) + 1 LIMIT 1",
+    "SELECT date - neg(date) LIMIT 1",
     // Every other date pairing refuses in stock too.
     "SELECT 7 - date LIMIT 1",
     "SELECT 1 + 2 - date LIMIT 1",

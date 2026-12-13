@@ -35,9 +35,12 @@ import {
  *   `2024-1-1`, reads as int arithmetic, exactly as stock reads it),
  *   `true`/`false` are bool. Pure-numeral arithmetic resolves number.
  * - Calls resolve through stock's `@function` outtypes (plus `count` →
- *   int); `sum`/`min`/`max`/`first`/`last` pass their argument's class
- *   through one level. Unknown, overloaded, and object-typed functions
- *   abstain, as do arithmetic over columns, CASE, and nested calls.
+ *   int and engine-only `startswith`/`endswith` → bool);
+ *   `sum`/`min`/`max`/`first`/`last` pass their argument's class through,
+ *   and `neg` passes numeric and composite classes through (`neg` stays
+ *   outside `PASSTHROUGH_FUNCTIONS` so `date-arithmetic-guard.ts` never
+ *   treats `neg(date)` as a date). Unknown, overloaded, and object-typed
+ *   functions abstain, as do arithmetic over columns and CASE.
  * - `=` / `!=` fire when both sides resolve to different scalar
  *   classes. Either side composite defers to w23-routine/128's guard (except
  *   the amount/set columns 128's list misses — those fire here, since
@@ -102,6 +105,7 @@ const COMPOSITE_COLUMNS = new Set([
   "amount",
   "discrepancy",
   "balance",
+  "account_balance",
   "meta",
   "entry",
   "open",
@@ -127,6 +131,7 @@ export const STR_FUNCTIONS = new Set([
   "subst",
   "substr",
   "upper",
+  "weekday",
 ]);
 export const INT_FUNCTIONS = new Set([
   "count",
@@ -139,13 +144,20 @@ export const INT_FUNCTIONS = new Set([
   "year",
 ]);
 export const DECIMAL_FUNCTIONS = new Set([
+  "abs",
   "decimal",
   "getprice",
   "number",
   "round",
   "safediv",
 ]);
-export const BOOL_FUNCTIONS = new Set(["bool", "empty", "has_account"]);
+export const BOOL_FUNCTIONS = new Set([
+  "bool",
+  "empty",
+  "endswith",
+  "has_account",
+  "startswith",
+]);
 export const DATE_FUNCTIONS = new Set([
   "close_date",
   "date",
@@ -160,6 +172,8 @@ export const DATE_FUNCTIONS = new Set([
 const COMPOSITE_FUNCTIONS = new Set([
   "cost",
   "value",
+  "units",
+  "convert",
   "convert_amount",
   "convert_position",
   "convert_inventory",
@@ -293,6 +307,14 @@ export function mixedComparisonError(query: string): QueryResult | undefined {
       const arg = args.trim();
       if (arg === "" || arg === "*" || arg.includes(",")) return "unknown";
       return classifyExpr(arg.replace(/^(?:distinct|all)\s+/i, ""));
+    }
+    if (fn === "neg") {
+      const arg = args.trim();
+      if (arg === "" || arg.includes(",")) return "unknown";
+      const argClass = classifyExpr(arg);
+      return argClass === "number" || argClass === "composite"
+        ? argClass
+        : "unknown";
     }
     if (STR_FUNCTIONS.has(fn)) return "str";
     if (INT_FUNCTIONS.has(fn) || DECIMAL_FUNCTIONS.has(fn)) return "number";
@@ -762,6 +784,13 @@ export function classifyOperand(
         args.replace(/^(?:distinct|all)\s+/i, ""),
         shadowed,
       );
+    }
+    if (head === "neg") {
+      if (args === "") return "unknown";
+      const argClass = classifyOperand(args, shadowed);
+      return argClass === "number" || argClass === "composite"
+        ? argClass
+        : "unknown";
     }
     if (STR_FUNCTIONS.has(head)) return "str";
     if (INT_FUNCTIONS.has(head) || DECIMAL_FUNCTIONS.has(head)) return "number";

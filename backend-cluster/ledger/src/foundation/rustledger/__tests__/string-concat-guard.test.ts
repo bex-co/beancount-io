@@ -12,6 +12,7 @@ describe("stringConcatError", () => {
     "SELECT '!' + payee AS s FROM postings LIMIT 1",
     "SELECT narration + payee AS s FROM postings LIMIT 1",
     "SELECT upper(payee) + lower(narration) AS s FROM postings LIMIT 1",
+    "SELECT weekday(date) + '!' AS s FROM postings LIMIT 1",
     "SELECT p.payee + '!' AS s FROM postings p LIMIT 1",
     // w31-routine/520: BALANCES and JOURNAL statements scan the same way.
     "BALANCES FROM payee + '!' = 'NETFLIX!'",

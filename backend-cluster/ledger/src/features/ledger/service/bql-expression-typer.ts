@@ -69,8 +69,8 @@ export const IDENT_RE = /^[A-Za-z_][\w$]*(\.[A-Za-z_][\w$]*)*$/;
 const CALL_HEAD_RE = /^([A-Za-z_][\w$]*)\s*\(/;
 const MAX_DEPTH = 50;
 
-/** `round` preserves int-vs-Decimal (stock and engine agree); not a flat Decimal. */
-const ROUND_HEAD = "round";
+/** `round` and `abs` preserve int-vs-Decimal (stock and engine agree); not a flat Decimal. */
+const NUMERIC_PRESERVING = new Set(["round", "abs"]);
 const SUM_HEAD = "sum";
 
 /**
@@ -279,12 +279,14 @@ function typeOfCall(
   if (INT_FUNCTIONS.has(head)) return "int";
   if (BOOL_FUNCTIONS.has(head)) return "bool";
   if (DATE_FUNCTIONS.has(head)) return "date";
-  if (DECIMAL_FUNCTIONS.has(head) && head !== ROUND_HEAD) return "Decimal";
-  if (head === ROUND_HEAD || PASSTHROUGH_FUNCTIONS.has(head)) {
+  if (DECIMAL_FUNCTIONS.has(head) && !NUMERIC_PRESERVING.has(head)) {
+    return "Decimal";
+  }
+  if (NUMERIC_PRESERVING.has(head) || PASSTHROUGH_FUNCTIONS.has(head)) {
     const [first] = splitTopLevel(argsText, ",");
     if (first === undefined || first.trim() === "") return undefined;
     const arg = typeOf(first, leafType, depth + 1);
-    if (head === ROUND_HEAD) {
+    if (NUMERIC_PRESERVING.has(head)) {
       return arg === "int" || arg === "Decimal" ? arg : undefined;
     }
     // The engine sums integers in exact decimals and answers a Decimal string,

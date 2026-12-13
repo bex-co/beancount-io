@@ -1,4 +1,7 @@
-import { mixedComparisonError } from "../mixed-comparison-guard";
+import {
+  classifyOperand,
+  mixedComparisonError,
+} from "../mixed-comparison-guard";
 
 /** w23-routine/132: the engine answers mixed-type equality without coercing. */
 describe("mixedComparisonError", () => {
@@ -32,6 +35,23 @@ describe("mixedComparisonError", () => {
     "SELECT account FROM postings WHERE (payee IS NULL) = 'false'",
     "SELECT account FROM postings WHERE ((((date)))) = '2026-08-28'",
     "SELECT account FROM postings WHERE str(date = '2026-08-28') = 'true'",
+    // w31-routine/535: units, convert, account_balance, abs, neg, weekday, startswith, endswith.
+    "SELECT units(position) = 'x' FROM postings LIMIT 2",
+    "SELECT units(position) = 1 FROM postings LIMIT 2",
+    "SELECT convert(position, 'USD') = 1 FROM postings LIMIT 2",
+    "SELECT account_balance = 1 FROM postings LIMIT 2",
+    "SELECT abs(number) = '100' FROM postings LIMIT 2",
+    "SELECT abs(year) = '2026' FROM postings LIMIT 2",
+    "SELECT neg(number) = '100' FROM postings LIMIT 2",
+    "SELECT neg(units(position)) = 'x' FROM postings LIMIT 2",
+    "SELECT neg(units(position)) = 1 FROM postings LIMIT 2",
+    "SELECT neg(abs(number)) = '-100' FROM postings LIMIT 2",
+    "SELECT weekday(date) = 3 FROM postings LIMIT 2",
+    "SELECT weekday(date) != 3 FROM postings LIMIT 2",
+    "SELECT startswith(account, 'Assets') = 'true' FROM postings LIMIT 2",
+    "SELECT startswith(account, 'Assets') != 'true' FROM postings LIMIT 2",
+    "SELECT endswith(account, 'Checking') = 'true' FROM postings LIMIT 2",
+    "SELECT endswith(account, 'Checking') != 'true' FROM postings LIMIT 2",
   ])("refuses %p", (query) => {
     const refused = mixedComparisonError(query);
     expect(refused?.rows).toEqual([]);
@@ -59,6 +79,16 @@ describe("mixedComparisonError", () => {
     "SELECT account FROM postings WHERE -(year) IN ('2026')",
     "SELECT account FROM postings WHERE (year(date)) IN ('2026')",
     "SELECT account FROM postings WHERE (date IN ('2026-08-28')) = true",
+    // w31-routine/535: IN / NOT IN with abs, neg, composite, weekday, and bool predicates.
+    "SELECT account FROM postings WHERE abs(number) IN ('100')",
+    "SELECT account FROM postings WHERE neg(number) NOT IN ('100')",
+    "SELECT account FROM postings WHERE number IN (units(position))",
+    "SELECT account FROM postings WHERE number IN (convert(position, 'USD'))",
+    "SELECT account FROM postings WHERE date IN (account_balance)",
+    "SELECT account FROM postings WHERE number IN (neg(units(position)))",
+    "SELECT account FROM postings WHERE number IN (weekday(date))",
+    "SELECT account FROM postings WHERE number IN (startswith(account, 'Assets'))",
+    "SELECT account FROM postings WHERE number IN (endswith(account, 'Checking'))",
   ])("refuses %p", (query) => {
     expect(mixedComparisonError(query)?.errors[0]).toMatchObject({
       severity: "error",
@@ -120,6 +150,20 @@ describe("mixedComparisonError", () => {
     "SELECT nosuchcol = 'x' AS e FROM postings LIMIT 1",
     "SELECT __mc_date__ = 'x' AS e FROM postings LIMIT 1",
     "SELECT __mc_composite__ = 'x' AS e FROM postings LIMIT 1",
+    // w31-routine/535: valid same-typed controls and non-numeric neg abstentions.
+    "SELECT abs(number) = 100 FROM postings LIMIT 2",
+    "SELECT neg(number) = -100 FROM postings LIMIT 2",
+    "SELECT weekday(date) = 'Thu' FROM postings LIMIT 2",
+    "SELECT startswith(account, 'Assets') = TRUE FROM postings LIMIT 2",
+    "SELECT endswith(account, 'Checking') = FALSE FROM postings LIMIT 2",
+    "SELECT units(position) IS NOT NULL FROM postings LIMIT 2",
+    "SELECT number(units(position)) = 100 FROM postings LIMIT 2",
+    "SELECT units(position) = units(position) FROM postings LIMIT 2",
+    "SELECT account_balance = account_balance FROM postings LIMIT 2",
+    "SELECT neg(date) = 2026-01-01 FROM postings LIMIT 2",
+    "SELECT neg('x') = 1 FROM postings LIMIT 2",
+    "SELECT neg(1, 2) = '1' FROM postings LIMIT 2",
+    "SELECT 'a' AS neg FROM postings WHERE neg(number) = '100'",
     "SELECT * FROM postings LIMIT 1",
   ])("leaves %p alone", (query) => {
     expect(mixedComparisonError(query)).toBeUndefined();
@@ -154,5 +198,82 @@ describe("mixedComparisonError", () => {
         "SELECT account FROM postings WHERE (date = '2026-08-28') = true",
       )?.errors[0]?.message,
     ).toContain("date compared to str with =");
+  });
+
+  it("reports exact mismatch classes for units, convert, account_balance, abs, neg, weekday, startswith, endswith (w31-routine/535)", () => {
+    const cases: Array<[string, string]> = [
+      [
+        "SELECT units(position) = 'x' FROM postings LIMIT 2",
+        "composite compared to str with =",
+      ],
+      [
+        "SELECT units(position) = 1 FROM postings LIMIT 2",
+        "composite compared to number with =",
+      ],
+      [
+        "SELECT convert(position, 'USD') = 1 FROM postings LIMIT 2",
+        "composite compared to number with =",
+      ],
+      [
+        "SELECT account_balance = 1 FROM postings LIMIT 2",
+        "composite compared to number with =",
+      ],
+      [
+        "SELECT abs(number) = '100' FROM postings LIMIT 2",
+        "number compared to str with =",
+      ],
+      [
+        "SELECT account FROM postings WHERE abs(number) IN ('100')",
+        "IN compares number to str values",
+      ],
+      [
+        "SELECT neg(number) = '100' FROM postings LIMIT 2",
+        "number compared to str with =",
+      ],
+      [
+        "SELECT account FROM postings WHERE neg(number) NOT IN ('100')",
+        "IN compares number to str values",
+      ],
+      [
+        "SELECT neg(units(position)) = 'x' FROM postings LIMIT 2",
+        "composite compared to str with =",
+      ],
+      [
+        "SELECT weekday(date) = 3 FROM postings LIMIT 2",
+        "str compared to number with =",
+      ],
+      [
+        "SELECT weekday(date) != 3 FROM postings LIMIT 2",
+        "str compared to number with !=",
+      ],
+      [
+        "SELECT startswith(account, 'Assets') = 'true' FROM postings LIMIT 2",
+        "bool compared to str with =",
+      ],
+      [
+        "SELECT endswith(account, 'Checking') = 'true' FROM postings LIMIT 2",
+        "bool compared to str with =",
+      ],
+    ];
+    for (const [query, expected] of cases) {
+      expect(mixedComparisonError(query)?.errors[0]?.message).toContain(
+        expected,
+      );
+    }
+  });
+
+  it("classifies the added functions and columns directly in classifyOperand (w31-routine/535)", () => {
+    const none = new Set<string>();
+    expect(classifyOperand("account_balance", none)).toBe("composite");
+    expect(classifyOperand("units(position)", none)).toBe("composite");
+    expect(classifyOperand("convert(position, 'USD')", none)).toBe("composite");
+    expect(classifyOperand("abs(number)", none)).toBe("number");
+    expect(classifyOperand("neg(number)", none)).toBe("number");
+    expect(classifyOperand("neg(units(position))", none)).toBe("composite");
+    expect(classifyOperand("neg(date)", none)).toBe("unknown");
+    expect(classifyOperand("neg(1, 2)", none)).toBe("unknown");
+    expect(classifyOperand("weekday(date)", none)).toBe("str");
+    expect(classifyOperand("startswith(account, 'Assets')", none)).toBe("bool");
+    expect(classifyOperand("endswith(account, 'Checking')", none)).toBe("bool");
   });
 });

@@ -11735,6 +11735,164 @@ async function main(): Promise<void> {
     "✓ LedgerShellService refuses parenthesized IN / NOT IN and parenthesized bool-predicate mixed comparisons (w31-routine/530)",
   );
 
+  // w31-routine/535: units, convert, account_balance, abs, neg, weekday,
+  // startswith, and endswith in mixed-type = / != / IN / NOT IN comparisons.
+  for (const [query, expected] of [
+    ["SELECT units(position) = 'x' FROM postings LIMIT 1", "[[false]]"],
+    ["SELECT convert(position, 'USD') = 1 FROM postings LIMIT 1", "[[false]]"],
+    ["SELECT account_balance = 1 FROM postings LIMIT 1", "[[false]]"],
+    ["SELECT account FROM postings WHERE number IN (units(position))", "[]"],
+    ["SELECT account FROM postings WHERE abs(number) IN ('10.00')", "[]"],
+    [
+      "SELECT account FROM postings WHERE neg(number) NOT IN ('-10.00')",
+      '[["Expenses:Food"],["Assets:Cash"]]',
+    ],
+    ["SELECT weekday(date) = 3 FROM postings LIMIT 1", "[[false]]"],
+    ["SELECT weekday(date) != 3 FROM postings LIMIT 1", "[[true]]"],
+    [
+      "SELECT startswith(account, 'Assets') = 'true' FROM postings LIMIT 1",
+      "[[false]]",
+    ],
+    [
+      "SELECT endswith(account, 'Cash') = 'true' FROM postings LIMIT 1",
+      "[[false]]",
+    ],
+  ] as const) {
+    const raw = await withLedger(
+      { "main.bean": mixedParenSource },
+      "main.bean",
+      (ledger) => ledger.query(query),
+    );
+    assert(
+      JSON.stringify(raw.rows) === expected &&
+        !raw.errors.some((e) => e.severity === "error"),
+      `raw engine still silently evaluates ${query} as ${expected} (the guard is load-bearing, w31-routine/535)`,
+    );
+  }
+  for (const [query, marker] of [
+    [
+      "SELECT abs(number) = '10.00' FROM postings LIMIT 2",
+      "number compared to str with =",
+    ],
+    [
+      "SELECT account FROM postings WHERE abs(number) IN ('10.00')",
+      "IN compares number to str values",
+    ],
+    [
+      "SELECT neg(number) = '-10.00' FROM postings LIMIT 2",
+      "number compared to str with =",
+    ],
+    [
+      "SELECT account FROM postings WHERE neg(number) NOT IN ('-10.00')",
+      "IN compares number to str values",
+    ],
+    [
+      "SELECT weekday(date) = 3 FROM postings LIMIT 2",
+      "str compared to number with =",
+    ],
+    [
+      "SELECT weekday(date) != 3 FROM postings LIMIT 2",
+      "str compared to number with !=",
+    ],
+    [
+      "SELECT startswith(account, 'Assets') = 'true' FROM postings LIMIT 2",
+      "bool compared to str with =",
+    ],
+    [
+      "SELECT endswith(account, 'Cash') = 'true' FROM postings LIMIT 2",
+      "bool compared to str with =",
+    ],
+    [
+      "SELECT account FROM postings WHERE number IN (units(position))",
+      "IN compares number to composite values",
+    ],
+    [
+      "SELECT account FROM postings WHERE number IN (convert(position, 'USD'))",
+      "IN compares number to composite values",
+    ],
+    [
+      "SELECT account FROM postings WHERE date IN (account_balance)",
+      "IN compares date to composite values",
+    ],
+  ]) {
+    await rejects(
+      () => mixedParenShell.queryShell({ ...mixedParenParams, query }),
+      (err: unknown) =>
+        err instanceof BadUserInputError &&
+        err.message.includes("Mixed-type comparison") &&
+        err.message.includes(marker),
+      `queryShell refuses ${query} with ${marker} (w31-routine/535)`,
+    );
+    await rejects(
+      () => mixedParenShell.queryShellText({ ...mixedParenParams, query }),
+      (err: unknown) =>
+        err instanceof BadUserInputError &&
+        err.message.includes("Mixed-type comparison") &&
+        err.message.includes(marker),
+      `queryShellText refuses ${query} with ${marker} (w31-routine/535)`,
+    );
+  }
+  for (const query of [
+    "SELECT units(position) = 'x' FROM postings LIMIT 2",
+    "SELECT units(position) = 1 FROM postings LIMIT 2",
+    "SELECT convert(position, 'USD') = 1 FROM postings LIMIT 2",
+    "SELECT account_balance = 1 FROM postings LIMIT 2",
+  ]) {
+    await rejects(
+      () => mixedParenShell.queryShell({ ...mixedParenParams, query }),
+      (err: unknown) =>
+        err instanceof BadUserInputError &&
+        err.message.includes("composite BQL values"),
+      `queryShell refuses composite mixed comparison ${query} (w31-routine/535)`,
+    );
+  }
+  await rejects(
+    () =>
+      mixedParenShell.queryShell({
+        ...mixedParenParams,
+        query: "SELECT weekday(date) + '!' FROM postings LIMIT 1",
+      }),
+    (err: unknown) =>
+      err instanceof BadUserInputError &&
+      err.message.includes("String concatenation with +"),
+    "queryShell refuses weekday(date) + '!' with stringConcatError (w31-routine/535)",
+  );
+  for (const [query, expectedRows] of [
+    [
+      "SELECT account FROM postings WHERE abs(number) = 10.00 ORDER BY account",
+      expectedParenAccounts,
+    ],
+    [
+      "SELECT account FROM postings WHERE neg(number) = -10.00 ORDER BY account",
+      [["Expenses:Food"]],
+    ],
+    [
+      "SELECT account FROM postings WHERE weekday(date) = 'Fri' ORDER BY account",
+      expectedParenAccounts,
+    ],
+    [
+      "SELECT account FROM postings WHERE startswith(account, 'Assets') = TRUE ORDER BY account",
+      [["Assets:Cash"]],
+    ],
+    [
+      "SELECT account FROM postings WHERE endswith(account, 'Cash') = FALSE ORDER BY account",
+      [["Expenses:Food"]],
+    ],
+    [
+      "SELECT account FROM postings WHERE units(position) IS NOT NULL ORDER BY account",
+      expectedParenAccounts,
+    ],
+  ] as const) {
+    const res = await mixedParenShell.queryShell({
+      ...mixedParenParams,
+      query,
+    });
+    deepStrictEqual(res.table?.rows, expectedRows, query);
+  }
+  console.log(
+    "✓ LedgerShellService refuses mixed-type comparisons on units, convert, account_balance, abs, neg, weekday, startswith, and endswith (w31-routine/535)",
+  );
+
   // Integer magnitudes (w23-routine/133): the raw engine throws on dead-zone
   // literals, silently truncates LIMIT past 2^32 to its low 32 bits,
   // misreports past-MAX literals as a position-0 syntax error, and
