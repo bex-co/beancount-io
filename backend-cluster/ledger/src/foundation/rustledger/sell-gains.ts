@@ -16,11 +16,11 @@ import type { SourceBlock } from "./source-slice";
 import {
   inferPostingTolerances,
   resolvedTolerance,
+  scanInferredToleranceDefaults,
   scanInferToleranceFromCost,
   scanToleranceMultiplier,
   type ToleranceRow,
 } from "./tolerance-options";
-import { withStockLines } from "./stock-lines";
 
 type Transaction = Extract<DirectiveJson, { type: "transaction" }>;
 type Posting = Transaction["postings"][number];
@@ -212,19 +212,6 @@ function toleranceRow(
   };
 }
 
-const DEFAULT_TOLERANCE = withStockLines(
-  /^option\s+"inferred_tolerance_default"\s+"([^":]+):([^"]+)"[ \t]*(?:;.*)?$/gmu,
-);
-
-/** `option "inferred_tolerance_default" "CUR:value"` lines of the entry point. */
-function defaultTolerances(source: string | undefined): Map<string, BigNumber> {
-  const found = new Map<string, BigNumber>();
-  for (const match of (source ?? "").matchAll(DEFAULT_TOLERANCE)) {
-    found.set(match[1]!, new BigNumber(match[2]!));
-  }
-  return found;
-}
-
 const rootOf = (account: string) => account.split(":")[0]!;
 
 /**
@@ -270,7 +257,7 @@ export function sellGainsErrors(
   const runs = beancountPluginRuns(source, "sellgains");
   if (runs.length === 0) return [];
   const counted = proceedRoots(source);
-  const defaults = defaultTolerances(source);
+  const defaults = scanInferredToleranceDefaults([source ?? ""]);
   // The blocks the locator finds, read again for their postings.
   const index = indexBlocks(files);
   const locate = entryLocator(files, entryPoint, index);

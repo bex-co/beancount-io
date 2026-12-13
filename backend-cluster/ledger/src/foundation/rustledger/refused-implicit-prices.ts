@@ -24,7 +24,7 @@ const IMPLICIT_PRICES = "beancount.plugins.implicit_prices";
 /** A written `price` directive: its date, currency, number and quote. */
 const PRICE = withStockLines(
   new RegExp(
-    String.raw`^(${SOURCE_DATE})[ \t]+price[ \t]+(${STOCK_CURRENCY})[ \t]+([-+]?[\d,]*\.?\d*)[ \t]+(${STOCK_CURRENCY})(?![A-Za-z0-9'._-])`,
+    String.raw`^(${SOURCE_DATE})[ \t]+price[ \t]+(${STOCK_CURRENCY})[ \t]+([-+]?(?:\d[\d,]*(?:\.\d*)?|\.\d+))[ \t]+(${STOCK_CURRENCY})(?![A-Za-z0-9'._-])`,
     "gmu",
   ),
 );

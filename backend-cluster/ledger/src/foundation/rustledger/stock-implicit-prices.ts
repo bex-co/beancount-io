@@ -1,5 +1,6 @@
 import BigNumber from "bignumber.js";
 import type { DirectiveJson, FileMap } from "@rustledger/wasm";
+import { bookedNumber } from "./decimal-context";
 import {
   DATED_HEADER,
   DIRECTIVE_SORT_ORDER,
@@ -70,7 +71,7 @@ const PRICE_LINE = withStockLines(new RegExp(PRICE_SOURCE, "gmu"));
 const PRICE_HEADER = new RegExp(PRICE_SOURCE, "u");
 /** The rest of a `price` line read as a plain number and its quote. */
 const PLAIN_AMOUNT = new RegExp(
-  String.raw`^([-+]?[\d,]*\.?\d+|[-+]?[\d,]+\.?)[ \t]+(${STOCK_CURRENCY})(?![A-Za-z0-9'._-])`,
+  String.raw`^([-+]?(?:\d[\d,]*(?:\.\d*)?|\.\d+))[ \t]+(${STOCK_CURRENCY})(?![A-Za-z0-9'._-])`,
   "u",
 );
 /** A dated line, read from its start: its date and its keyword or flag. */
@@ -167,8 +168,8 @@ function stockDrawnPrices(
     for (const posting of directive.postings) {
       const { units, cost, price } = posting;
       if (units === undefined) continue;
-      const number = new BigNumber(units.number);
-      if (!number.isFinite()) continue;
+      const number = bookedNumber(units.number);
+      if (number === undefined || !number.isFinite()) continue;
       const perUnit = perUnitCost(posting);
       let reduced = false;
       if (perUnit !== undefined && cost?.currency !== undefined) {

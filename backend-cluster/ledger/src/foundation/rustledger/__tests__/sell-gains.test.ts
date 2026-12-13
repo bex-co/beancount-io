@@ -91,6 +91,64 @@ describe("sellGainsErrors", () => {
     ).toHaveLength(1);
   });
 
+  // w31-routine/490: malformed inferred_tolerance_default values crashed
+  // defaultTolerances() with an uncaught BigNumber error.
+  it.each(["USD:bogus", "USD:1.2.3", "USD:NaN", "USD:."])(
+    "skips malformed inferred_tolerance_default %s without throwing",
+    (bad) => {
+      const filesWithBad = {
+        "main.bean": `option "inferred_tolerance_default" "${bad}"\n${SOURCE}`,
+      };
+      expect(
+        sellGainsErrors([sale("12.00", "12.00")], filesWithBad, "main.bean"),
+      ).toEqual([]);
+      expect(
+        sellGainsErrors([sale("12.00", "12.02")], filesWithBad, "main.bean"),
+      ).toHaveLength(1);
+    },
+  );
+
+  it("keeps valid USD and * tolerance defaults alongside a malformed one", () => {
+    const whole = sale("12", "12.01");
+    (
+      whole as unknown as { postings: Array<Record<string, unknown>> }
+    ).postings[2]!.units = { number: "-2", currency: "USD" };
+    // Whole numbers infer no tolerance, so *:0.005 (doubled to 0.01) decides.
+    const wildcard = {
+      "main.bean": [
+        'option "inferred_tolerance_default" "*:0.005"',
+        'option "inferred_tolerance_default" "USD:bogus"',
+        SOURCE,
+      ].join("\n"),
+    };
+    expect(sellGainsErrors([whole], wildcard, "main.bean")).toEqual([]);
+    const overWildcard = sale("12", "12.02");
+    (
+      overWildcard as unknown as { postings: Array<Record<string, unknown>> }
+    ).postings[2]!.units = { number: "-2", currency: "USD" };
+    expect(sellGainsErrors([overWildcard], wildcard, "main.bean")).toHaveLength(
+      1,
+    );
+
+    // Valid USD:0.01 (doubled to 0.02) and leading/trailing dot forms stay live
+    // even when followed by an invalid value.
+    for (const valid of ["USD:0.01", "USD:.01"]) {
+      const usd = {
+        "main.bean": [
+          `option "inferred_tolerance_default" "${valid}"`,
+          'option "inferred_tolerance_default" "USD:1.2.3"',
+          SOURCE,
+        ].join("\n"),
+      };
+      expect(
+        sellGainsErrors([sale("12.00", "12.02")], usd, "main.bean"),
+      ).toEqual([]);
+      expect(
+        sellGainsErrors([sale("12.00", "12.03")], usd, "main.bean"),
+      ).toHaveLength(1);
+    }
+  });
+
   it("counts fees among the proceeds", () => {
     const fees = [
       { account: "Expenses:Fees", units: { number: "0.10", currency: "USD" } },

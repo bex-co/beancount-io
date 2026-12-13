@@ -116,4 +116,23 @@ describe("withoutRefusedImplicitPrices", () => {
       ),
     ).toBe(directives);
   });
+
+  // w31-routine/490 audit: malformed written price lines must not crash BigNumber.
+  it.each([
+    "2026-11-04 price QAV . USD",
+    "2026-11-04 price QAV  USD",
+    "2026-11-04 price QAV , USD",
+    "2026-11-04 price QAV - USD",
+  ])("ignores malformed price line %s without throwing", (badLine) => {
+    expect(
+      prices(
+        withoutRefusedImplicitPrices(
+          [REFUSED, price("2026-11-04", "10")],
+          new Set([REFUSED]),
+          { "main.bean": `${PLUGIN}${badLine}\n` },
+          "main.bean",
+        ),
+      ),
+    ).toEqual([]);
+  });
 });

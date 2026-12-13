@@ -1,5 +1,6 @@
 import BigNumber from "bignumber.js";
 import type { DirectiveJson, PostingJson } from "@rustledger/wasm";
+import { bookedNumber } from "./decimal-context";
 import { decimalValue } from "./decimal-value";
 import { MAX_PATTERN_LENGTH, patternRefusal } from "./pattern-complexity";
 import {
@@ -951,8 +952,8 @@ function makeAmountMatcher(op: string, rawValue: string): FilterValueMatcher {
   return (value): boolean => {
     const raw = amountNumber(value);
     if (raw === undefined) return false;
-    const number = new BigNumber(raw);
-    if (number.isNaN()) return false;
+    const number = bookedNumber(raw);
+    if (number === undefined || !number.isFinite()) return false;
     const abs = number.abs();
     switch (op) {
       case "=":

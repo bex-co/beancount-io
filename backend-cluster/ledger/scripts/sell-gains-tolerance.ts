@@ -16,9 +16,12 @@
  *
  * Run by `verify-rustledger.ts` (live engine; not a jest test).
  */
-import { deepStrictEqual } from "node:assert";
+import { deepStrictEqual, ok } from "node:assert";
 import { LedgerDataService } from "@/features/ledger/service/ledger-data-service";
-import { parseLedgerFiles } from "@/foundation/rustledger/engine";
+import {
+  parseLedgerFiles,
+  parseLedgerFilesInProcess,
+} from "@/foundation/rustledger/engine";
 import { fileMapRepoFactory } from "./single-file-repo";
 
 const OPENS = [
@@ -116,5 +119,89 @@ export async function verifySellGainsTolerance(): Promise<void> {
     [[8, OFF_BY_DUST]],
     "a dry run of the one-lot sale reads stock's sellgains error (w31-routine/207)",
   );
+
+  // w31-routine/490: malformed `inferred_tolerance_default` under `sellgains`
+  // must not throw a BigNumber error; it returns directives and preserves E7002.
+  for (const bad of ["USD:bogus", "USD:1.2.3"]) {
+    const malformed = [
+      'plugin "beancount.plugins.sellgains"',
+      `option "inferred_tolerance_default" "${bad}"`,
+      "2026-01-01 open Assets:Cash USD",
+      "2026-01-01 open Income:Salary USD",
+      '2026-01-02 * "Pay"',
+      "  Assets:Cash 10.00 USD",
+      "  Income:Salary -10.00 USD",
+      "",
+    ].join("\n");
+    const parsed = await parseLedgerFilesInProcess(
+      { "main.bean": malformed },
+      "main.bean",
+    );
+    ok(
+      parsed.directives.length === 3,
+      `malformed inferred_tolerance_default "${bad}" still returns directives (w31-routine/490)`,
+    );
+    ok(
+      parsed.errors.some((error) => error.code === "E7002"),
+      `malformed inferred_tolerance_default "${bad}" preserves E7002 (w31-routine/490)`,
+    );
+  }
+
+  // Valid USD and * defaults still govern sellgains tolerance checks live.
+  const withValidDefaults = [
+    'plugin "beancount.plugins.sellgains"',
+    'option "inferred_tolerance_default" "USD:0.01"',
+    'option "inferred_tolerance_default" "*:0.005"',
+    "2026-01-01 open Assets:Broker",
+    "2026-01-01 open Assets:Cash USD",
+    "2026-01-01 open Income:Gains USD",
+    '2026-01-02 * "buy"',
+    "  Assets:Broker  1 X {10.00 USD}",
+    "  Assets:Cash  -10.00 USD",
+    '2026-01-03 * "sell"',
+    "  Assets:Broker  -1 X {10.00 USD} @ 12.00 USD",
+    "  Assets:Cash  12.02 USD",
+    "  Income:Gains  -2.02 USD",
+    "",
+  ].join("\n");
+  const validParsed = await parseLedgerFilesInProcess(
+    { "main.bean": withValidDefaults },
+    "main.bean",
+  );
+  deepStrictEqual(
+    validParsed.errors,
+    [],
+    "valid inferred_tolerance_default still governs sellgains (w31-routine/490)",
+  );
+
+  // w31-routine/490 audit: malformed price lines under implicit_prices do not
+  // crash BigNumber in stock-implicit-prices or refused-implicit-prices.
+  for (const badPrice of [
+    "2026-01-02 price BTC , USD",
+    "2026-01-02 price BTC . USD",
+    "2026-01-02 price BTC  USD",
+  ]) {
+    const ledger = [
+      'plugin "beancount.plugins.implicit_prices"',
+      '2026-01-01 open Assets:Stock "AVERAGE"',
+      "2026-01-01 open Assets:Cash USD",
+      badPrice,
+      '2026-01-02 * "buy"',
+      "  Assets:Stock 1 BTC {100 USD}",
+      "  Assets:Cash -100 USD",
+      '2026-01-03 * "sell"',
+      "  Assets:Stock -1 BTC {*} @ 110 USD",
+      "  Assets:Cash 110 USD",
+      "",
+    ].join("\n");
+    const parsed = await parseLedgerFilesInProcess(
+      { "main.bean": ledger },
+      "main.bean",
+    );
+    ok(
+      parsed.errors.length > 0,
+      `malformed price "${badPrice}" parses without throwing and reports errors (w31-routine/490)`,
+    );
+  }
   console.log("✓ sellgains infers no tolerance from an interpolated leg (w31-routine/207)");
 }

@@ -206,6 +206,29 @@ describe("withStockImplicitPrices", () => {
     ).toBe(directives);
   });
 
+  // w31-routine/490 audit: comma-only price text or unfilled empty posting units
+  // must not crash BigNumber.
+  it("ignores malformed comma-only price lines and unfilled posting units without throwing", () => {
+    const directives = [
+      BUY,
+      price("2026-08-03", "100.00"),
+      SELL,
+      price("2026-08-06", "120.00"),
+      transaction("2026-08-07", {
+        account: "Assets:Broker",
+        units: { number: "", currency: "QA" },
+      }),
+      BUY_BACK,
+    ];
+    expect(
+      listed(
+        draw(directives, {
+          source: `${PLUGIN}2026-08-11 price QA , USD\n`,
+        }),
+      ).filter((line) => line.includes("price")),
+    ).toEqual(["2026-08-03 price 100.00", "2026-08-06 price 120.00"]);
+  });
+
   it("draws nothing from a refused transaction, nor counts its lots", () => {
     const refusedSale = transaction(
       "2026-08-06",

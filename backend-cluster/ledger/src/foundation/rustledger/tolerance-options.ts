@@ -187,7 +187,7 @@ export function scanInferredToleranceDefaults(
     const entry =
       value === undefined
         ? null
-        : /^\s*([^:\s]+)\s*:\s*(\d+(?:\.\d+)?)\s*$/.exec(value);
+        : /^\s*([^:\s]+)\s*:\s*(\d+(?:\.\d*)?|\.\d+)\s*$/.exec(value);
     if (entry) defaults.set(entry[1], new BigNumber(entry[2]));
   }
   return defaults;

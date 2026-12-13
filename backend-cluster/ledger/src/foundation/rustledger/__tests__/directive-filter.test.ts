@@ -2092,3 +2092,48 @@ describe("parseDateRange — Fava 1.31 date expressions (w31-routine/221)", () =
     });
   });
 });
+
+// w31-routine/490 audit: amount filters must not throw BigNumber errors on
+// postings whose units the engine left empty (unfilled).
+describe("filterDirectives — amount comparisons on unfilled postings (w31-routine/490)", () => {
+  it("does not throw when filtering by amount over a posting with unfilled units", () => {
+    const unfilled: DirectiveJson[] = [
+      {
+        type: "transaction",
+        date: "2026-08-21",
+        flag: "*",
+        narration: "buy",
+        tags: [],
+        links: [],
+        postings: [
+          { account: "Assets:Broker", units: { number: "", currency: "QACT" } },
+          {
+            account: "Assets:Cash",
+            units: { number: "-5.00", currency: "USD" },
+          },
+        ],
+      },
+      {
+        type: "transaction",
+        date: "2026-08-22",
+        flag: "*",
+        narration: "pay",
+        tags: [],
+        links: [],
+        postings: [
+          {
+            account: "Assets:Cash",
+            units: { number: "50.00", currency: "USD" },
+          },
+          {
+            account: "Income:Salary",
+            units: { number: "-50.00", currency: "USD" },
+          },
+        ],
+      },
+    ];
+    expect(
+      filterDirectives(unfilled, { filter: ">10" }).map((d) => d.date),
+    ).toEqual(["2026-08-22"]);
+  });
+});
