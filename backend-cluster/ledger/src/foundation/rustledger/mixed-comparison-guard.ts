@@ -241,7 +241,7 @@ const OPERAND_BOUNDARY_KEYWORDS = new Set([
 ]);
 
 /** Words that cannot name a function call when followed by `(`. */
-const NON_CALL_KEYWORDS = new Set([
+export const NON_CALL_KEYWORDS = new Set([
   ...OPERAND_BOUNDARY_KEYWORDS,
   "true",
   "false",
@@ -425,10 +425,10 @@ function placeholderFor(
 
 const isDigit = (ch: string | undefined): boolean =>
   ch !== undefined && ch >= "0" && ch <= "9";
-const isIdentStart = (ch: string | undefined): boolean =>
+export const isIdentStart = (ch: string | undefined): boolean =>
   ch !== undefined &&
   ((ch >= "a" && ch <= "z") || (ch >= "A" && ch <= "Z") || ch === "_");
-const isWordChar = (ch: string | undefined): boolean =>
+export const isWordChar = (ch: string | undefined): boolean =>
   isIdentStart(ch) || isDigit(ch);
 const isSpace = (ch: string | undefined): boolean =>
   ch !== undefined && /\s/.test(ch);
@@ -439,7 +439,7 @@ const isNumberChar = (ch: string | undefined): boolean =>
 type TailPos = { part: number; index: number };
 
 /** Backward cursor over a frame's chunk list without joining the whole frame. */
-class TailReader {
+export class TailReader {
   private part: number;
   private index: number;
 

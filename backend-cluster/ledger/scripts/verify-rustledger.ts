@@ -10051,6 +10051,125 @@ async function main(): Promise<void> {
     );
   }
 
+  // w31-routine/534: parenthesized composite operands, composite-returning
+  // functions, nested composite calls, and account_balance through raw engine,
+  // query path, and LedgerShellService.queryShell.
+  for (const [query, expected] of [
+    ["SELECT (tags) = (tags) AS e FROM postings LIMIT 1", "[[false]]"],
+    [
+      "SELECT units(position) = units(position) AS e FROM postings LIMIT 1",
+      "[[false]]",
+    ],
+    [
+      "SELECT convert(position, 'USD') = convert(position, 'USD') AS e FROM postings LIMIT 1",
+      "[[false]]",
+    ],
+    [
+      "SELECT filter_currency(balance, 'USD') = filter_currency(balance, 'USD') AS e FROM postings LIMIT 1",
+      "[[false]]",
+    ],
+    [
+      "SELECT only('USD', balance) = only('USD', balance) AS e FROM postings LIMIT 1",
+      "[[false]]",
+    ],
+    [
+      "SELECT sum(units(position)) = sum(units(position)) AS e FROM postings",
+      "[[false]]",
+    ],
+    [
+      "SELECT neg(units(position)) = neg(units(position)) AS e FROM postings LIMIT 1",
+      "[[false]]",
+    ],
+    [
+      "SELECT account_balance = account_balance AS e FROM postings LIMIT 1",
+      "[[false]]",
+    ],
+  ] as const) {
+    const raw = await withLedger(FILES, "main.beancount", (ledger) =>
+      ledger.query(query),
+    );
+    assert(
+      JSON.stringify(raw.rows) === expected &&
+        !raw.errors.some((e) => e.severity === "error"),
+      `raw engine still answers ${query} constant-False (the guard is load-bearing)`,
+    );
+  }
+  const rawParenBalancesNe = await withLedger(
+    FILES,
+    "main.beancount",
+    (ledger) => ledger.query("BALANCES WHERE (balance) != (balance)"),
+  );
+  assert(
+    rawParenBalancesNe.rows.length === 3 &&
+      !rawParenBalancesNe.errors.some((e) => e.severity === "error"),
+    "raw engine still answers BALANCES WHERE (balance) != (balance) with all rows (the guard is load-bearing)",
+  );
+  for (const query of [
+    "SELECT (tags) = (tags) AS e FROM postings LIMIT 1",
+    "SELECT (tags) != (tags) AS e FROM postings LIMIT 1",
+    "SELECT (position) = (position) AS e FROM postings LIMIT 1",
+    "BALANCES WHERE (balance) = (balance)",
+    "BALANCES WHERE (balance) != (balance)",
+    "JOURNAL 'Assets:Checking' FROM (tags) = (tags)",
+    "SELECT units(position) = units(position) AS e FROM postings LIMIT 1",
+    "SELECT units(position) != units(position) AS e FROM postings LIMIT 1",
+    "SELECT convert(position, 'USD') = convert(position, 'USD') AS e FROM postings LIMIT 1",
+    "SELECT filter_currency(balance, 'USD') = filter_currency(balance, 'USD') AS e FROM postings LIMIT 1",
+    "SELECT only('USD', balance) = only('USD', balance) AS e FROM postings LIMIT 1",
+    "SELECT sum(units(position)) = sum(units(position)) AS e FROM postings",
+    "SELECT neg(units(position)) = neg(units(position)) AS e FROM postings LIMIT 1",
+    "SELECT account_balance = account_balance AS e FROM postings LIMIT 1",
+  ]) {
+    const guarded = await queryLedgerFilesResult(
+      FILES,
+      "main.beancount",
+      normalizeBqlQueryForEngine(query),
+    );
+    assert(
+      guarded.rows.length === 0 &&
+        guarded.errors.some(
+          (e) =>
+            e.severity === "error" &&
+            e.message.includes("composite BQL values"),
+        ),
+      `the query path refuses ${query} (w31-routine/534)`,
+    );
+    await rejects(
+      () =>
+        compositeShell.queryShell({
+          ledgerId: "synthetic/composite-balances-journal",
+          userId: undefined,
+          query,
+        }),
+      (err: unknown) =>
+        err instanceof BadUserInputError &&
+        err.message.includes("composite BQL values"),
+    );
+  }
+  for (const [query, expectedCell] of [
+    ["SELECT number(units(position)) = 3000 AS e FROM postings LIMIT 1", true],
+    [
+      "SELECT currency(only('USD', balance)) = 'USD' AS e FROM postings LIMIT 1",
+      true,
+    ],
+    [
+      "SELECT empty(filter_currency(balance, 'USD')) = FALSE AS e FROM postings LIMIT 1",
+      true,
+    ],
+    ["SELECT length((tags)) = 1 AS e FROM postings LIMIT 1", true],
+    ["SELECT count(*) AS e FROM postings WHERE (account) = (account)", 4],
+  ] as const) {
+    const res = await compositeShell.queryShell({
+      ledgerId: "synthetic/composite-balances-journal",
+      userId: undefined,
+      query,
+    });
+    assert(
+      res.table?.rows.length === 1 && res.table.rows[0]?.[0] === expectedCell,
+      `scalar extractor/control answers through compositeComparisonError (w31-routine/534): ${query}`,
+    );
+  }
+
   // Bare amount equality (w23-routine/152): `amount` lives on balances/prices,
   // which FILES leaves empty, so these pins carry local fixtures. The
   // raw engine answers constant-False while stock refuses

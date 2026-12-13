@@ -58,6 +58,7 @@ jest.mock("@/foundation/rustledger/loader", () => ({
 // Imported AFTER the mock so engine.ts picks up the stubbed loader.
 import { queryLedgerFilesResultInProcess } from "@/foundation/rustledger/engine";
 import { clearScopeError } from "../clear-scope-guard";
+import { compositeComparisonError } from "../composite-comparison-guard";
 import { dateArithmeticError } from "../date-arithmetic-guard";
 import { dateLiteralError } from "../date-literal-guard";
 import { entryAccountsError } from "../entry-accounts";
@@ -450,6 +451,27 @@ describe("each query guard at the size cap", () => {
       "deep unclosed parentheses",
       mixedComparisonError,
       filled("SELECT ", "(", "date = 2026-01-01"),
+    ],
+    [
+      "deep parentheses around a column",
+      compositeComparisonError,
+      (size) =>
+        `${nested("SELECT ", "(", "account", ")")(size - 12)} = (account)`,
+    ],
+    [
+      "deep nested composite calls",
+      compositeComparisonError,
+      (size) => `${nested("SELECT ", "units(", "position", ")")(size - 4)} = 0`,
+    ],
+    [
+      "deep unclosed parentheses",
+      compositeComparisonError,
+      filled("SELECT ", "(", "account = account"),
+    ],
+    [
+      "a run of a.a.…",
+      compositeComparisonError,
+      filled("SELECT ", "a.", "a = 1"),
     ],
     ["a run of digits", stringConcatError, filled("SELECT ", "1")],
     ["a run of digits", dateArithmeticError, filled("SELECT ", "1")],
