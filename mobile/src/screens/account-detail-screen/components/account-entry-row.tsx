@@ -1,4 +1,5 @@
 import { useCallback, useState } from "react";
+import { breakableAccount } from "@/common/account-util";
 import { isolateLtr } from "@/common/bidi";
 import { journalChangeTone } from "@/screens/account-detail-screen/selectors/select-change-tone";
 import {
@@ -321,14 +322,17 @@ export function AccountEntryRow({
         <View style={styles.middle}>
           {/* An account name is cut in the middle, as on the Accounts tab: cut
               at its end, a parent's Open rows all read "Expenses:Qa202612…"
-              (w23-routine/348). A payee or narration keeps its tail cut. */}
+              (w23-routine/348). A payee or narration keeps its tail cut.
+              Where the title wraps, an account wraps at its colons, as the
+              header above does: unbroken, the Open row read "Expenses:Ente" /
+              "rtainment:Stre" / "aming" at AX2 (w23-routine/413). */}
           <Text
             key={`title-${fontScale}`}
             style={styles.title}
             numberOfLines={largeText ? undefined : 1}
             ellipsizeMode={row.titleIsAccount ? "middle" : "tail"}
           >
-            {title}
+            {largeText && row.titleIsAccount ? breakableAccount(title) : title}
           </Text>
           {typeLabelKey && (
             <View style={styles.typeBadge}>

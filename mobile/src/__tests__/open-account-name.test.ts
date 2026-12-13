@@ -369,9 +369,7 @@ describe("typedSubPathIssue", () => {
     expect(source.includes("busy: loading,")).toBe(true);
     expect(source.includes("onSubmitEditing={handleSubmit}")).toBe(true);
     expect(
-      source.includes(
-        't("openAccountNamePreview", { account: isolateAccountPath(account) })',
-      ),
+      source.includes('t("openAccountNamePreview", { account: shownAccount })'),
     ).toBe(true);
   });
 });

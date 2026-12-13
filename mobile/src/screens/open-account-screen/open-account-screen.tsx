@@ -1,4 +1,5 @@
 import { useAccountCloseDates } from "@/common/hooks/use-account-close-dates";
+import { breakableAccount } from "@/common/account-util";
 import { isolateAccountPath } from "@/common/bidi";
 import { formatLedgerDate } from "@/common/date-format";
 import { InlineError } from "@/components/inline-error";
@@ -460,9 +461,15 @@ export function OpenAccountScreenComponent(): JSX.Element {
       : typedIssue === "emptyComponent"
         ? t(VALIDATION_KEYS.emptyComponent)
         : null;
+  // The whole name as it will be written, wrapped at its colons: unbroken, the
+  // preview read "Expenses:Entertainment:Str" / "eaming:Subscriptions" at AX2,
+  // where the field beside the root shows only a few letters of what is typed
+  // (w23-routine/413). The field, the save and the duplicate check keep the
+  // plain name.
+  const shownAccount = isolateAccountPath(breakableAccount(account));
   const namePreview =
     nameOk && !alreadyOpen
-      ? t("openAccountNamePreview", { account: isolateAccountPath(account) })
+      ? t("openAccountNamePreview", { account: shownAccount })
       : null;
   return (
     <SafeAreaView edges={["bottom"]} style={styles.container}>
@@ -564,7 +571,7 @@ export function OpenAccountScreenComponent(): JSX.Element {
               <InlineError
                 style={styles.error}
                 message={t(existing.key, {
-                  account: isolateAccountPath(account),
+                  account: shownAccount,
                   ...(existing.date
                     ? { date: formatLedgerDate(existing.date, locale) }
                     : {}),

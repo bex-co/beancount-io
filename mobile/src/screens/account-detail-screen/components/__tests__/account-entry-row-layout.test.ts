@@ -110,6 +110,7 @@ function load(
         type === "Transaction" ? null : "directiveBalance",
     },
     "@/common/rtl": { LEADING_TEXT_ALIGN: "left" },
+    "@/common/account-util": require("../../../../common/account-util"),
     "@/common/bidi": { isolateLtr: (text: string) => text },
     "@/common/theme/dynamic-type": dynamicType,
     // Import-free: the real one.
@@ -1172,6 +1173,99 @@ describe("AccountEntryRow title cut", () => {
       const { title } = titleOf(row);
       expect(title.props.numberOfLines).toBe(undefined);
     }
+  });
+});
+
+// w23-routine/413: at AX2 the Open row for the stock
+// `Expenses:Entertainment:Streaming` wrapped inside its words, "Expenses:Ente" /
+// "rtainment:Stre" / "aming": UAX #14 does not break at a colon between
+// letters, so iOS broke the unbroken name by character. Where the title wraps,
+// an account now breaks only after a colon, as the header above it does
+// (w21/1013), and still in full. The default size keeps 348's one middle-cut
+// line on the plain name.
+describe("AccountEntryRow account title where it wraps", () => {
+  const ZWSP = String.fromCharCode(0x200b);
+  const STREAMING = "Expenses:Entertainment:Streaming";
+  const journal = require("../../selectors/select-account-journal");
+  const RealRow = load({
+    "@/screens/account-detail-screen/selectors/select-account-journal": journal,
+  });
+  // As `selectAccountJournalRows` hands them over on Streaming's page.
+  const rows: Record<string, unknown>[] = journal.selectAccountJournalRows(
+    "USD",
+    [
+      {
+        entry: {
+          entry_hash: "open",
+          date: "2026-01-01",
+          directive_type: "Open",
+          account: STREAMING,
+        },
+        change: {},
+        balance: { USD: 0 },
+      },
+      {
+        entry: {
+          entry_hash: "netflix",
+          date: "2026-02-10",
+          directive_type: "Transaction",
+          flag: "*",
+          payee: "NETFLIX",
+          narration: "Streaming subscription",
+        },
+        change: { USD: 15.49 },
+        balance: { USD: 15.49 },
+      },
+    ],
+  );
+  const open = rows.find((row) => row.titleIsAccount)!;
+  const netflix = rows.find((row) => row.title === "NETFLIX")!;
+  const titleOf = (row: Record<string, unknown>) => {
+    const tree = RealRow({ row, currency: "USD" });
+    return { tree, title: findAll(tree, (node) => node.type === "Text")[0] };
+  };
+
+  afterEach(() => {
+    fontScale = 1;
+    slots = [];
+  });
+
+  it("breaks an Open row's account only after a colon at AX2, in full", () => {
+    expect(open.titleIsAccount).toBe(true);
+    for (const scale of [1.786, 2.143, 3.12]) {
+      fontScale = scale;
+      const { title } = titleOf(open);
+      expect(textOf(title).split(ZWSP)).toEqual([
+        "Expenses:",
+        "Entertainment:",
+        "Streaming",
+      ]);
+      expect(title.props.numberOfLines).toBe(undefined);
+    }
+  });
+
+  it("keeps the plain name on one middle-cut line at the default size", () => {
+    for (const scale of [1, 1.235]) {
+      fontScale = scale;
+      const { title } = titleOf(open);
+      expect(title.children).toEqual([STREAMING]);
+      expect(title.props.numberOfLines).toBe(1);
+      expect(title.props.ellipsizeMode).toBe("middle");
+    }
+  });
+
+  it("gives VoiceOver the account without the breaks", () => {
+    fontScale = 2.143;
+    expect(titleOf(open).tree.props.accessibilityLabel).toBe(
+      `${STREAMING}, open, $0, balance: $0`,
+    );
+  });
+
+  it("leaves a payee as it is, a colon in it too", () => {
+    fontScale = 2.143;
+    expect(titleOf(netflix).title.children).toEqual(["NETFLIX"]);
+    const titled = { ...netflix, title: "Re: Invoice:42" };
+    expect(titleOf(titled).title.children).toEqual(["Re: Invoice:42"]);
   });
 });
 

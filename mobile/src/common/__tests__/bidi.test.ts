@@ -218,8 +218,10 @@ describe("isolateAccountPath", () => {
         "? isolateAccountPath(breakableAccount(account))",
       ],
       [
+        // The preview and the "already open" notice, wrapped at its colons
+        // (w23-routine/413).
         ["screens", "open-account-screen", "open-account-screen.tsx"],
-        "{ account: isolateAccountPath(account) }",
+        "const shownAccount = isolateAccountPath(breakableAccount(account));",
       ],
     ] as const) {
       expect([file.at(-1), read(...file).includes(drawn)]).toEqual([
