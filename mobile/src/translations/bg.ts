@@ -308,6 +308,8 @@ export const bg: Translations = {
   multiPostingsZeroAmount: "Всеки ред се нуждае от сума, различна от нула",
   multiPostingsAmountFormat:
     "Използвайте цифри и една десетична точка, например 1234.56",
+  amountAmbiguous: "Коя сума имате предвид с „{{text}}“?",
+  amountRecordedAs: "Ще се запише като {{value}}",
   accountPicker: "Избор на сметка",
   accountPickerSearchPlaceholder: "Търсене на сметки",
   accountPickerRecent: "Скорошни",

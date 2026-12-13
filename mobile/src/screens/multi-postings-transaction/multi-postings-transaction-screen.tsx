@@ -70,6 +70,7 @@ import {
   type Posting,
   addPosting,
   buildEntryInput,
+  choosePostingReading,
   createInitialPostings,
   emptyRowStartsNegative,
   createRootForPosting,
@@ -78,10 +79,12 @@ import {
   formatRemainderAmount,
   hasNonZeroAmount,
   hasUnparsedAmount,
+  hasUnsettledAmount,
   isZeroExact,
   lastPostingAutoToggle,
   makePosting,
   postingAmountAccessibility,
+  recordedAmountNote,
   removePosting,
   remainder,
   shouldReseed,
@@ -93,6 +96,8 @@ import {
   signedAmountInput,
   typedAmountInput,
 } from "./postings-utils";
+import { AmountReadingNote } from "./amount-reading-note";
+import { writesDecimalComma } from "@/common/number-locale";
 import { isTransactionDraftDirty, TransactionDraft } from "./draft-dirty";
 import { inlineSaveError } from "./inline-save-error";
 import { NO_PAYEE_HISTORY, seedPostingsFromPayee } from "./payee-seed";
@@ -149,6 +154,15 @@ const getStyles = (theme: ColorTheme) =>
     postingRowDivider: {
       borderTopWidth: StyleSheet.hairlineWidth,
       borderTopColor: theme.black10,
+    },
+    // A row with a note under its amount hands it the bottom padding.
+    postingRowNoted: {
+      paddingBottom: 8,
+    },
+    postingNote: {
+      backgroundColor: theme.white,
+      paddingHorizontal: 16,
+      paddingBottom: POSTING_ROW_PADDING_V,
     },
     postingAccountWrap: {
       flex: 1,
@@ -303,8 +317,11 @@ const PostingRow = ({
   isLast,
   canRemove,
   currency,
+  minorUnits,
+  commaDecimal,
   onPickAccount,
   onChangeAmount,
+  onChooseReading,
   onToggleAuto,
   onRemove,
 }: {
@@ -314,8 +331,12 @@ const PostingRow = ({
   canRemove: boolean;
   /** Spoken with the amount, which otherwise reads as a bare number. */
   currency: string;
+  minorUnits: number;
+  /** Whether the app language writes `1,25` (`writesDecimalComma`). */
+  commaDecimal: boolean;
   onPickAccount: () => void;
   onChangeAmount: (input: string) => void;
+  onChooseReading: (decimal: string) => void;
   onToggleAuto: () => void;
   onRemove: () => void;
 }) => {
@@ -335,7 +356,15 @@ const PostingRow = ({
   );
   const hasAmount = hasNonZeroAmount(posting);
   const unparsed = hasUnparsedAmount(posting);
-  const amountColor = unparsed
+  // German "1.250" asks which amount it is before anything is booked; a lone
+  // group the language decided says what is booked (w23-routine/384).
+  const recordedAs = recordedAmountNote(
+    posting.amountInput,
+    posting.amount,
+    minorUnits,
+    commaDecimal,
+  );
+  const amountColor = hasUnsettledAmount(posting)
     ? theme.error
     : !hasAmount
       ? theme.black60
@@ -397,6 +426,7 @@ const PostingRow = ({
           styles.postingRow,
           stacked && styles.postingRowStacked,
           index > 0 && styles.postingRowDivider,
+          (posting.readings || recordedAs !== null) && styles.postingRowNoted,
         ]}
       >
         <TouchableOpacity
@@ -491,7 +521,9 @@ const PostingRow = ({
               accessibilityHint={
                 unparsed
                   ? t("multiPostingsAmountFormat")
-                  : t("postingAmountHint")
+                  : posting.readings
+                    ? t("amountAmbiguous", { text: absValue })
+                    : t("postingAmountHint")
               }
             />
           </View>
@@ -520,6 +552,14 @@ const PostingRow = ({
           ) : null}
         </View>
       </View>
+      <AmountReadingNote
+        style={styles.postingNote}
+        typed={absValue}
+        readings={posting.readings}
+        recordedAs={recordedAs}
+        onChoose={onChooseReading}
+        testID={`new-transaction-amount-note-${index}`}
+      />
     </Swipeable>
   );
 };
@@ -527,7 +567,9 @@ const PostingRow = ({
 const MultiPostingsTransactionScreenComponent = () => {
   const theme = useTheme().colorTheme;
   const styles = useThemeStyle(getStyles);
-  const { t } = useTranslations();
+  const { t, locale } = useTranslations();
+  // A lone `1,250` or `1.250` is read by the app language (w23-routine/384).
+  const commaDecimal = writesDecimalComma(locale);
   // Keys re-measure the Texts, the header's Done included, after a live
   // text-size change (w22/024).
   const { fontScale } = useWindowDimensions();
@@ -686,6 +728,7 @@ const MultiPostingsTransactionScreenComponent = () => {
               : target,
             prefillAmount,
             minorUnits,
+            commaDecimal,
           )
         : createInitialPostings(source, target, minorUnits);
       // Seeded once, then again only while untouched: the first seed can come
@@ -715,6 +758,7 @@ const MultiPostingsTransactionScreenComponent = () => {
     prefillSourceAccount,
     prefillTargetAccount,
     minorUnits,
+    commaDecimal,
   ]);
 
   const rem = remainder(postings);
@@ -723,6 +767,8 @@ const MultiPostingsTransactionScreenComponent = () => {
   // Any row's, not the first problem's: a row with no account before it hid
   // an unreadable amount behind a green "✓ $0.00" (w21/793).
   const amountUnreadable = postings.some(hasUnparsedAmount);
+  // An amount waiting for its reading to be picked counts as nothing too.
+  const amountUnsettled = postings.some(hasUnsettledAmount);
   const canSave = validationError === null && !saved && !metaFailed;
   const hasUnsavedChanges = isTransactionDraftDirty(initialDraft, {
     date,
@@ -754,6 +800,12 @@ const MultiPostingsTransactionScreenComponent = () => {
         msg = t("multiPostingsZeroAmount");
       else if (validationError === "invalidAmount")
         msg = t("multiPostingsAmountFormat");
+      else if (validationError === "ambiguousAmount") {
+        const asked = postings.find((posting) => posting.readings);
+        msg = t("amountAmbiguous", {
+          text: splitAmountSign(asked?.amountInput ?? "").absolute,
+        });
+      }
       toast.showToast({ message: msg, type: "error" });
       AccessibilityInfo.announceForAccessibility(msg);
       return;
@@ -930,19 +982,40 @@ const MultiPostingsTransactionScreenComponent = () => {
                   isLast={i === postings.length - 1}
                   canRemove={postings.length > 2}
                   currency={currency}
+                  minorUnits={minorUnits}
+                  commaDecimal={commaDecimal}
                   onPickAccount={() => pickAccountForPosting(i)}
                   onChangeAmount={(input) =>
                     setPostings((prev) =>
-                      updatePostingAmount(prev, i, input, minorUnits),
+                      updatePostingAmount(
+                        prev,
+                        i,
+                        input,
+                        minorUnits,
+                        commaDecimal,
+                      ),
+                    )
+                  }
+                  onChooseReading={(decimal) =>
+                    setPostings((prev) =>
+                      choosePostingReading(
+                        prev,
+                        i,
+                        decimal,
+                        minorUnits,
+                        commaDecimal,
+                      ),
                     )
                   }
                   onToggleAuto={() =>
                     setPostings((prev) =>
-                      toggleLastPostingAuto(prev, minorUnits),
+                      toggleLastPostingAuto(prev, minorUnits, commaDecimal),
                     )
                   }
                   onRemove={() =>
-                    setPostings((prev) => removePosting(prev, i, minorUnits))
+                    setPostings((prev) =>
+                      removePosting(prev, i, minorUnits, commaDecimal),
+                    )
                   }
                 />
               ))}
@@ -951,7 +1024,9 @@ const MultiPostingsTransactionScreenComponent = () => {
           <TouchableOpacity
             style={styles.addPostingRow}
             activeOpacity={0.6}
-            onPress={() => setPostings((prev) => addPosting(prev, minorUnits))}
+            onPress={() =>
+              setPostings((prev) => addPosting(prev, minorUnits, commaDecimal))
+            }
             accessibilityRole="button"
             accessibilityLabel={t("addPosting")}
           >
@@ -973,13 +1048,13 @@ const MultiPostingsTransactionScreenComponent = () => {
           <Text key={`remainder-${fontScale}`} style={styles.balanceLabel}>
             {t("remainderLabel")}
           </Text>
-          {/* An unparsed amount counts as nothing, so the sum is not a
-              verdict: neutral, never a green check (w21/031). */}
+          {/* An unparsed or unpicked amount counts as nothing, so the sum is
+              not a verdict: neutral, never a green check (w21/031). */}
           <AmountText
             style={[
               styles.balanceAmount,
               {
-                color: amountUnreadable
+                color: amountUnsettled
                   ? theme.black60
                   : isBalanced
                     ? theme.success
@@ -987,7 +1062,7 @@ const MultiPostingsTransactionScreenComponent = () => {
               },
             ]}
           >
-            {amountUnreadable
+            {amountUnsettled
               ? "—"
               : isBalanced
                 ? `✓  ${formatMoneyWithCurrency(0, currency)}`

@@ -61,8 +61,12 @@ import type { ColorTheme } from "@/types/theme-props";
 import { useSingleEntryWrite } from "@/common/hooks/use-single-entry-write";
 import {
   buildBudgetEntry,
-  isBudgetAmount,
+  readBudgetAmount,
 } from "@/screens/budget-screen/build-budget-entry";
+import { AmountReadingNote } from "@/screens/multi-postings-transaction/amount-reading-note";
+import { recordedAmountNote } from "@/screens/multi-postings-transaction/postings-utils";
+import { currencyMinorUnits } from "@/common/currency-util";
+import { writesDecimalComma } from "@/common/number-locale";
 import {
   intervalLabelKey,
   type WritableBudgetInterval,
@@ -158,6 +162,9 @@ const getStyles = (theme: ColorTheme) =>
       fontSize: fontSizes.sm,
       lineHeight: 20,
       textAlign: LEADING_TEXT_ALIGN,
+    },
+    amountNote: {
+      paddingHorizontal: space.xs,
     },
   });
 
@@ -277,6 +284,9 @@ function AddBudgetScreenImpl(): JSX.Element {
     refused: fiscalRefused,
   });
   const [amount, setAmount] = useState("");
+  // The reading picked for an `amount` the app language reads two ways
+  // (German "1.250"); cleared with each edit (w23-routine/384).
+  const [amountPick, setAmountPick] = useState<string | null>(null);
   const startPicked = params.currency ?? "";
   const [pickedCurrency, setPickedCurrency] = useState(startPicked);
   // An Update starts no earlier than the entry it replaces (w21/623).
@@ -364,8 +374,21 @@ function AddBudgetScreenImpl(): JSX.Element {
   }, [minimumDate, date]);
 
   // Written verbatim into the directive, so only a number may pass (w0/038).
-  const amountOk = isBudgetAmount(amount);
-  const amountInvalid = amount.trim().length > 0 && !amountOk;
+  // A lone `1,250` or `1.250` is read by the app language, as New Transaction
+  // reads it; where the language could mean either, the reader picks
+  // (w23-routine/384).
+  const commaDecimal = writesDecimalComma(locale);
+  const minorUnits = currencyMinorUnits(currency);
+  const amountReading = readBudgetAmount(amount, minorUnits, commaDecimal);
+  const amountNumber =
+    amountReading.kind === "decimal"
+      ? amountReading.decimal
+      : amountReading.kind === "ambiguous"
+        ? amountPick
+        : null;
+  const amountOk = amountNumber !== null;
+  const amountInvalid =
+    amount.trim().length > 0 && amountReading.kind === "invalid";
   // The income sign comes from the ledger's options, which an update from a
   // card does not otherwise wait for: saved before they landed, an income
   // target went out positive and read as a spending cap (w21/303). A failed
@@ -414,7 +437,8 @@ function AddBudgetScreenImpl(): JSX.Element {
     const result = await saveBudget({
       account,
       interval,
-      number: amount,
+      // The decimal read or picked: re-read in German, "1.250" would ask again.
+      number: amountNumber ?? amount,
       currency,
       date,
       // Settings that failed to load leave the default root, not none: with
@@ -545,6 +569,7 @@ function AddBudgetScreenImpl(): JSX.Element {
               value={amount}
               onChangeText={(value) => {
                 setAmount(value);
+                setAmountPick(null);
                 setSubmitError(null);
               }}
               style={styles.amountInput}
@@ -585,6 +610,23 @@ function AddBudgetScreenImpl(): JSX.Element {
             message={t("budgetAmountInvalid")}
           />
         ) : null}
+        <AmountReadingNote
+          style={styles.amountNote}
+          typed={amount}
+          readings={
+            amountReading.kind === "ambiguous" && amountPick === null
+              ? amountReading
+              : undefined
+          }
+          recordedAs={recordedAmountNote(
+            amount,
+            amountNumber,
+            minorUnits,
+            commaDecimal,
+          )}
+          onChoose={setAmountPick}
+          testID="add-budget-amount-note"
+        />
         {currencyRefused ? (
           <InlineError
             testID="add-budget-currency-refused"

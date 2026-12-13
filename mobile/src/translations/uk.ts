@@ -308,6 +308,8 @@ export const uk: Translations = {
   multiPostingsZeroAmount: "Кожне проведення потребує ненульової суми",
   multiPostingsAmountFormat:
     "Використайте цифри й одну десяткову крапку, наприклад 1234.56",
+  amountAmbiguous: "Яку суму ви маєте на увазі під «{{text}}»?",
+  amountRecordedAs: "Буде записано як {{value}}",
   accountPicker: "Вибір рахунку",
   accountPickerSearchPlaceholder: "Пошук рахунків",
   accountPickerRecent: "Нещодавні",

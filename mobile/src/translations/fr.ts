@@ -310,6 +310,8 @@ export const fr: Translations = {
   multiPostingsZeroAmount: "Chaque écriture doit avoir un montant non nul",
   multiPostingsAmountFormat:
     "Utilisez des chiffres et un seul point décimal, par exemple 1234.56",
+  amountAmbiguous: "Quel montant entendez-vous par « {{text}} » ?",
+  amountRecordedAs: "Enregistré comme {{value}}",
   accountPicker: "Sélecteur de compte",
   accountPickerSearchPlaceholder: "Rechercher des comptes",
   accountPickerRecent: "Récents",

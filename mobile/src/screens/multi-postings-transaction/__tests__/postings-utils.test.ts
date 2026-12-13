@@ -61,8 +61,10 @@ test("parseExactAmount accepts unambiguous thousands grouping", () => {
   expect(parseExactAmount("1,234.56")).toBe("1234.56");
   expect(parseExactAmount("-12,345.6")).toBe("-12345.6");
   expect(parseExactAmount("1,234,567")).toBe("1234567");
-  // One group with no point is still a decimal comma.
-  expect(parseExactAmount("1,250")).toBe("1.250");
+  // One group with no point is thousands in English (w23-routine/384), and
+  // waits for the reader's pick in a comma-decimal language.
+  expect(parseExactAmount("1,250")).toBe("1250");
+  expect(parseExactAmount("1,250", 2, true)).toBe(null);
   expect(parseExactAmount("12,34.5")).toBe(null);
 });
 
@@ -121,9 +123,14 @@ test("parseExactAmount reads a lone group of three as thousands in a zero-decima
   expect(parseExactAmount("1500", 0)).toBe("1500");
   expect(parseExactAmount("1,5", 0)).toBe("1.5");
   expect(parseExactAmount("1234,567", 0)).toBe("1234.567");
-  // Two and three decimal currencies keep the w21/031 decimal comma.
-  expect(parseExactAmount("1,500", 2)).toBe("1.500");
-  expect(parseExactAmount("1,500", 3)).toBe("1.500");
+  // Two and three decimal currencies read the lone group by the language
+  // (w23-routine/384): thousands in English, either in German.
+  expect(parseExactAmount("1,500", 2)).toBe("1500");
+  expect(parseExactAmount("1,500", 3)).toBe("1500");
+  expect(parseExactAmount("1,500", 2, true)).toBe(null);
+  // A zero-decimal currency reads it as thousands in German too.
+  expect(parseExactAmount("1,500", 0, true)).toBe("1500");
+  expect(parseExactAmount("1.500", 0, true)).toBe("1500");
 });
 
 // A stray leading zero is not a lone one: "01,500" holds the same lone group
@@ -161,8 +168,11 @@ test("a JPY row typed 1,500 balances its auto leg at -1500", () => {
   expect(updated[0].amount).toBe("1500");
   expect(updated[1].amount).toBe("-1500");
   expect(updated[1].amountInput).toBe("-1500");
-  // The same text in USD stays the decimal comma.
-  expect(updatePostingAmount(postings, 0, "1,500")[0].amount).toBe("1.500");
+  // The same text in USD is 1500 in English and asks in German.
+  expect(updatePostingAmount(postings, 0, "1,500")[0].amount).toBe("1500");
+  expect(
+    updatePostingAmount(postings, 0, "1,500", 2, true)[0].readings,
+  ).toEqual({ grouped: "1500", decimal: "1.500" });
 });
 
 test("a JPY receipt total of 1.500 prefills 1500", () => {
@@ -1321,7 +1331,8 @@ describe("parseExactAmount with lakh and apostrophe grouping", () => {
   });
 
   it("keeps the rules it must not disturb", () => {
-    expect(parseExactAmount("1,250")).toBe("1.250");
+    expect(parseExactAmount("1,250")).toBe("1250");
+    expect(parseExactAmount("1,25")).toBe("1.25");
     expect(parseExactAmount("1,234.56")).toBe("1234.56");
     expect(parseExactAmount("1,2,3")).toBe(null);
     expect(parseExactAmount("1'23")).toBe(null);

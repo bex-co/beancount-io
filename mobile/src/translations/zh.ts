@@ -282,6 +282,8 @@ export const zh: Translations = {
   multiPostingsMissingAccount: "每条分录都需要选择账户",
   multiPostingsZeroAmount: "每条分录的金额都不能为零",
   multiPostingsAmountFormat: "请使用数字和一个小数点，例如 1234.56",
+  amountAmbiguous: "“{{text}}”指的是哪个金额？",
+  amountRecordedAs: "将记录为 {{value}}",
   accountPicker: "账户选择",
   accountPickerSearchPlaceholder: "搜索账户",
   accountPickerRecent: "最近使用",

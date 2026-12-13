@@ -311,6 +311,8 @@ export const es: Translations = {
   multiPostingsZeroAmount: "Cada apunte necesita un importe distinto de cero",
   multiPostingsAmountFormat:
     "Usa dígitos y un solo punto decimal, como 1234.56",
+  amountAmbiguous: "¿Qué monto quieres decir con «{{text}}»?",
+  amountRecordedAs: "Se registrará como {{value}}",
   accountPicker: "Selector de cuenta",
   accountPickerSearchPlaceholder: "Buscar cuentas",
   accountPickerRecent: "Recientes",

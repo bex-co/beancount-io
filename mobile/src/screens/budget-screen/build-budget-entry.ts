@@ -2,7 +2,8 @@ import { getFormatDate } from "../../common/format-util";
 import { currencyMinorUnits } from "../../common/currency-util";
 import {
   asciiAmountSigns,
-  parseExactAmount,
+  readTypedAmount,
+  type AmountReading,
 } from "../multi-postings-transaction/postings-utils";
 import type {
   AddEntryInput,
@@ -37,20 +38,37 @@ export type BudgetEntryInput = {
 };
 
 /**
- * The amount typed, as the plain decimal the ledger parses, or null when it is
- * not a number. It reads what New Transaction reads (`parseExactAmount`): digits
- * from any keyboard, a decimal comma ("49,99"), and grouping where it is
- * unambiguous ("1,234.56", "1.234,56"), all written as `49.99`-style ASCII
- * (w21/514). The text is otherwise written verbatim, so `12..3`, `abc` or
- * `1e3` used to commit an unparsable `custom "budget"` line (w0/038): those
- * stay refused, as does a lone sign or more than 28 digits. A sign is read as
- * New Transaction reads it, a fullwidth `－` or `＋` included (w23-routine/334).
+ * What the amount typed means for the ledger. It reads what New Transaction
+ * reads (`readTypedAmount`): digits from any keyboard, a decimal comma
+ * ("49,99"), and grouping ("1,234.56", "1.234,56"), all written as
+ * `49.99`-style ASCII (w21/514), and a lone `1,250` or `1.250` by the app
+ * language (`commaDecimal`): 1250 and 1.250 in English, either one in German,
+ * where the reader picks (w23-routine/384). The text is otherwise written
+ * verbatim, so `12..3`, `abc` or `1e3` used to commit an unparsable
+ * `custom "budget"` line (w0/038): those stay refused, as does a lone sign or
+ * more than 28 digits. A sign is read as New Transaction reads it, a fullwidth
+ * `－` or `＋` included (w23-routine/334).
  */
-function parseBudgetAmount(text: string, minorUnits?: number): string | null {
-  return parseExactAmount(
+export function readBudgetAmount(
+  text: string,
+  minorUnits?: number,
+  commaDecimal = false,
+): AmountReading {
+  return readTypedAmount(
     asciiAmountSigns(text).trim().replace(/^\+/u, ""),
     minorUnits,
+    commaDecimal,
   );
+}
+
+/**
+ * The amount typed, as the plain decimal the ledger parses, or null when it is
+ * not one. Read as English reads it, which the ledger's own notation reads as
+ * too: Add Budget hands over the decimal a German reader picked (`1.250`).
+ */
+function parseBudgetAmount(text: string, minorUnits?: number): string | null {
+  const reading = readBudgetAmount(text, minorUnits);
+  return reading.kind === "decimal" ? reading.decimal : null;
 }
 
 /** GraphQL's refusal of a `BudgetInterval` value the server's schema lacks. */
@@ -81,11 +99,6 @@ export function refusesBudgetInterval(error: unknown): boolean {
     (message) =>
       typeof message === "string" && UNKNOWN_BUDGET_INTERVAL.test(message),
   );
-}
-
-/** Whether typed text is an amount the ledger can parse. */
-export function isBudgetAmount(text: string): boolean {
-  return parseBudgetAmount(text) !== null;
 }
 
 function isIncomeAccount(account: string, incomeRoot?: string): boolean {

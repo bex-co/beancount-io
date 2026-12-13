@@ -309,6 +309,8 @@ export const nl: Translations = {
   multiPostingsZeroAmount: "Elke boeking heeft een bedrag anders dan nul nodig",
   multiPostingsAmountFormat:
     "Gebruik cijfers en één decimaalpunt, zoals 1234.56",
+  amountAmbiguous: "Welk bedrag bedoel je met ‘{{text}}’?",
+  amountRecordedAs: "Wordt geboekt als {{value}}",
   accountPicker: "Account kiezen",
   accountPickerSearchPlaceholder: "Rekeningen zoeken",
   accountPickerRecent: "Recent",

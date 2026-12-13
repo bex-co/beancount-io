@@ -303,6 +303,8 @@ export const fa: Translations = {
   multiPostingsZeroAmount: "هر ثبت به مبلغی غیر از صفر نیاز دارد",
   multiPostingsAmountFormat:
     "از ارقام و یک نقطهٔ اعشار استفاده کنید، مانند 1234.56",
+  amountAmbiguous: "منظورتان از «{{text}}» کدام مبلغ است؟",
+  amountRecordedAs: "به‌صورت {{value}} ثبت می‌شود",
   accountPicker: "انتخاب حساب",
   accountPickerSearchPlaceholder: "جستجوی حساب‌ها",
   accountPickerRecent: "اخیر",

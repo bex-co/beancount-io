@@ -310,6 +310,8 @@ export const sk: Translations = {
   multiPostingsZeroAmount: "Každý zápis potrebuje nenulovú sumu",
   multiPostingsAmountFormat:
     "Použite číslice a jednu desatinnú bodku, napríklad 1234.56",
+  amountAmbiguous: "Akú sumu myslíte zápisom „{{text}}“?",
+  amountRecordedAs: "Zaznamená sa ako {{value}}",
   accountPicker: "Výber účtu",
   accountPickerSearchPlaceholder: "Hľadať účty",
   accountPickerRecent: "Nedávne",

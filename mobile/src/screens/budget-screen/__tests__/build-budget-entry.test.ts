@@ -1,5 +1,9 @@
-import { buildBudgetEntry, isBudgetAmount } from "../build-budget-entry";
+import { buildBudgetEntry, readBudgetAmount } from "../build-budget-entry";
 import { budgetDirection } from "../selectors/budget-selectors";
+
+/** Whether Add Budget reads the text as one amount, in English. */
+const isBudgetAmount = (text: string) =>
+  readBudgetAmount(text).kind === "decimal";
 
 describe("buildBudgetEntry", () => {
   const base = {
@@ -46,7 +50,9 @@ describe("buildBudgetEntry", () => {
     expect(jpy("30,000")).toBe("30000");
     expect(jpy("30.000")).toBe("30000");
     expect(jpy("30,000", " jpy ")).toBe("30000");
-    expect(jpy("30,000", "USD")).toBe("30.000");
+    // In USD the English comma groups too (w23-routine/384); the point does not.
+    expect(jpy("30,000", "USD")).toBe("30000");
+    expect(jpy("30.000", "USD")).toBe("30.000");
   });
 
   it("passes decimals through verbatim rather than coercing to a number", () => {
@@ -195,7 +201,10 @@ describe("isBudgetAmount", () => {
       ),
       "utf8",
     ) as string;
-    expect(source.includes("const amountOk = isBudgetAmount(amount);")).toBe(
+    expect(
+      source.includes("readBudgetAmount(amount, minorUnits, commaDecimal);"),
+    ).toBe(true);
+    expect(source.includes("const amountOk = amountNumber !== null;")).toBe(
       true,
     );
     const guard = source.match(/const canSubmit =[\s\S]*?;/);

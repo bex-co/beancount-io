@@ -309,6 +309,8 @@ export const ru: Translations = {
   multiPostingsZeroAmount: "Сумма каждой проводки должна быть отлична от нуля",
   multiPostingsAmountFormat:
     "Используйте цифры и одну десятичную точку, например 1234.56",
+  amountAmbiguous: "Какую сумму вы имеете в виду под «{{text}}»?",
+  amountRecordedAs: "Будет записано как {{value}}",
   accountPicker: "Выбор счёта",
   accountPickerSearchPlaceholder: "Поиск счетов",
   accountPickerRecent: "Недавние",

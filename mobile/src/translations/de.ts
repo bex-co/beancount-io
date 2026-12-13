@@ -316,6 +316,8 @@ export const de: Translations = {
   multiPostingsZeroAmount: "Jede Buchung braucht einen Betrag ungleich null",
   multiPostingsAmountFormat:
     "Verwenden Sie Ziffern und einen Dezimalpunkt, z. B. 1234.56",
+  amountAmbiguous: "Welchen Betrag meinen Sie mit „{{text}}“?",
+  amountRecordedAs: "Wird als {{value}} gebucht",
   accountPicker: "Kontoauswahl",
   accountPickerSearchPlaceholder: "Konten suchen",
   accountPickerRecent: "Zuletzt verwendet",

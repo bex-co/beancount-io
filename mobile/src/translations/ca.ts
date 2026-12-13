@@ -316,6 +316,8 @@ export const ca: Translations = {
   multiPostingsZeroAmount: "Cada apunt necessita un import diferent de zero",
   multiPostingsAmountFormat:
     "Feu servir xifres i un sol punt decimal, com 1234.56",
+  amountAmbiguous: "Quin import voleu dir amb «{{text}}»?",
+  amountRecordedAs: "Es registrarà com a {{value}}",
   accountPicker: "Selector de compte",
   accountPickerSearchPlaceholder: "Cerca comptes",
   accountPickerRecent: "Recents",

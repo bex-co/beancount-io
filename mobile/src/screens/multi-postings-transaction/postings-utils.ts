@@ -23,27 +23,34 @@ export type Posting = {
   /** Exact decimal string like "1.005", or null if not yet a valid number. */
   amount: string | null;
   isAuto: boolean;
+  /**
+   * The two amounts typed text such as German `1.250` could mean, while the
+   * reader has yet to pick one; `amount` is null until then (w23-routine/384).
+   */
+  readings?: AmountReadings;
 };
 
 export type ValidationError =
-  "unbalanced" | "missingAccount" | "zeroAmount" | "invalidAmount";
+  | "unbalanced"
+  | "missingAccount"
+  | "zeroAmount"
+  | "invalidAmount"
+  | "ambiguousAmount";
+
+/** A lone group of three read as thousands, and read as decimals. */
+export type AmountReadings = { grouped: string; decimal: string };
+
+/**
+ * What an amount field's text means: an exact decimal, two amounts the reader
+ * has to choose between, or nothing readable (empty text included).
+ */
+export type AmountReading =
+  | { kind: "decimal"; decimal: string }
+  | ({ kind: "ambiguous" } & AmountReadings)
+  | { kind: "invalid" };
 
 type Scaled = { coeff: bigint; scale: number };
 
-/**
- * Parse a complete decimal amount. Accepts optional leading `-`, a single
- * `.` decimal separator, or a single `,` as a decimal separator (`1,25` →
- * `1.25`). Thousands grouping is accepted only where it can't be a decimal
- * comma: with a `.` after the groups (`1,234.56`) or two groups or more
- * (`1,234,567`) (w21/031), and the other way round (`1.234,56`, `1.234.567`)
- * or by a space (`1 234,56`) as most languages write it (w21/463). `1,250`
- * stays the decimal comma 1.250, except in a currency with no minor unit
- * (`minorUnits` 0: JPY, KRW, VND), where a lone group of three after either
- * mark can only be thousands: `1,500` and `1.500` are 1500 (w21/697). A leading
- * `.` reads as `0.` (`.5` → `0.5`). Rejects partial forms (`1.`, `-`, `.`)
- * and any other junk — never silently takes a
- * numeric prefix the way parseFloat does.
- */
 /**
  * An amount's signs as ASCII `-` and `+`, without the direction marks a
  * right-to-left locale's formatting puts around them: the typographic minus
@@ -113,7 +120,34 @@ export function emptyRowStartsNegative(index: number): boolean {
 
 const MAX_AMOUNT_DIGITS = 28;
 
-export function parseExactAmount(input: string, minorUnits = 2): string | null {
+/**
+ * Read typed or pasted amount text. Accepts an optional leading `-`, a single
+ * `.` decimal separator, or a single `,` as a decimal separator (`1,25` →
+ * `1.25`). Thousands grouping is read with a `.` after the groups
+ * (`1,234.56`) or two groups or more (`1,234,567`) (w21/031), the other way
+ * round (`1.234,56`, `1.234.567`) or by a space (`1 234,56`) as most languages
+ * write it (w21/463).
+ *
+ * A lone group of three after one mark, behind a whole part of one to three
+ * digits that does not start with 0 (`1,250`, `1.250`), is read by the app
+ * language as the dashboard reads it (`parseTypedAmount`, w2/120, w5/1473):
+ * in a point-decimal language (`commaDecimal` false) the comma groups and the
+ * point is the decimal, so a pasted English `1,250` is 1250, where it was
+ * booked as 1.250 (w23-routine/384); in a comma-decimal language either could
+ * be meant, so both readings come back for the reader to pick. A currency with
+ * no minor unit (`minorUnits` 0: JPY, KRW, VND) has no decimals for the group
+ * to be: `1,500` and `1.500` are 1500 in every language (w21/697).
+ *
+ * A leading `.` reads as `0.` (`.5` → `0.5`). Rejects partial forms (`-`,
+ * `.`) and any other junk — never silently takes a numeric prefix the way
+ * parseFloat does.
+ */
+export function readTypedAmount(
+  input: string,
+  minorUnits = 2,
+  commaDecimal = false,
+): AmountReading {
+  const invalid: AmountReading = { kind: "invalid" };
   let trimmed = asciiAmountSigns(toAsciiNumerals(input))
     // Grouping by a space, no-break or narrow no-break space, between digits
     // and a group of three: "1 234,56" (French, Russian, …).
@@ -121,13 +155,13 @@ export function parseExactAmount(input: string, minorUnits = 2): string | null {
     // And by an apostrophe (Swiss, Liechtenstein): "1'234.50" (w21/920).
     .replace(/(\d)['\u2019\u02bc](?=\d{3}(?!\d))/g, "$1")
     .trim();
-  if (!trimmed) return null;
+  if (!trimmed) return invalid;
   // The Arabic thousands separator groups three digits and is never a decimal
   // mark: `۱٬۲۳۴` is 1,234, where the ASCII comma it was mapped to read as a
   // decimal comma and saved 1.234 (w21/386). A grouping that is not threes is
   // refused, not guessed.
   if (trimmed.includes("\u066c")) {
-    if (!/^-?\d{1,3}(\u066c\d{3})+(\.\d+)?$/.test(trimmed)) return null;
+    if (!/^-?\d{1,3}(\u066c\d{3})+(\.\d+)?$/.test(trimmed)) return invalid;
     trimmed = trimmed.replace(/\u066c/g, "");
   }
 
@@ -147,9 +181,18 @@ export function parseExactAmount(input: string, minorUnits = 2): string | null {
   ) {
     normalized = normalized.replace(/[.,]/, "");
   }
+  // The lone group of three, the one shape the language decides. A lead of 0
+  // ("0,500", "01,500") is no thousands, so it is read as decimals below.
+  const lone = /^(-?)([1-9]\d{0,2})([.,])(\d{3})$/.exec(normalized);
+  if (lone) {
+    const [, sign, whole, mark, group] = lone;
+    const grouped = `${sign}${whole}${group}`;
+    const decimal = `${sign}${whole}.${group}`;
+    if (commaDecimal) return { kind: "ambiguous", grouped, decimal };
+    return { kind: "decimal", decimal: mark === "," ? grouped : decimal };
+  }
   // A point as the grouping mark, where a comma decimal follows or there are
-  // two groups or more: "1.234,56" (German, Spanish, …) and "1.234.567". A bare
-  // "1.234" stays the decimal 1.234 (w21/031).
+  // two groups or more: "1.234,56" (German, Spanish, …) and "1.234.567".
   if (
     /^-?\d{1,3}(\.\d{3})+,\d+$/.test(normalized) ||
     /^-?\d{1,3}(\.\d{3}){2,}$/.test(normalized)
@@ -157,7 +200,7 @@ export function parseExactAmount(input: string, minorUnits = 2): string | null {
     normalized = normalized.replace(/\./g, "").replace(",", ".");
   }
   // Indian grouping, a group of three then twos: "1,23,456.78". At least one
-  // pair of digits, so a lone "1,250" stays a decimal comma (w21/031).
+  // pair of digits, which no lone group has.
   if (/^-?\d{1,2}(,\d{2})+,\d{3}(\.\d+)?$/.test(normalized)) {
     normalized = normalized.replace(/,/g, "");
   } else if (
@@ -168,13 +211,13 @@ export function parseExactAmount(input: string, minorUnits = 2): string | null {
   } else if (/^-?\d*,\d+$/.test(normalized)) {
     normalized = normalized.replace(",", ".");
   } else if (normalized.includes(",")) {
-    return null;
+    return invalid;
   }
 
   // The decimal pad lets "." come first: ".5" is 0.5 (w21/075), and so ",5",
   // where the pad's separator is a comma (w21/792).
   normalized = normalized.replace(/^(-?)\./, "$10.");
-  if (!/^-?\d+(\.\d+)?$/.test(normalized)) return null;
+  if (!/^-?\d+(\.\d+)?$/.test(normalized)) return invalid;
 
   const neg = normalized.startsWith("-");
   const body = neg ? normalized.slice(1) : normalized;
@@ -184,13 +227,55 @@ export function parseExactAmount(input: string, minorUnits = 2): string | null {
   // fraction is cut off, so neither is an amount to accept (w21/997).
   const digits = whole.replace(/^0+/, "").length + frac.length;
   if (digits > MAX_AMOUNT_DIGITS || frac.length > MAX_AMOUNT_DIGITS) {
-    return null;
+    return invalid;
   }
   const value = `${neg ? "-" : ""}${whole}${frac.length ? `.${frac}` : ""}`;
   if (value === "-0" || /^-0\.0+$/.test(value)) {
-    return frac.length ? `0.${frac}` : "0";
+    return { kind: "decimal", decimal: frac.length ? `0.${frac}` : "0" };
   }
-  return value;
+  return { kind: "decimal", decimal: value };
+}
+
+/**
+ * The exact decimal typed text denotes (`readTypedAmount`), or null when it
+ * is unreadable or, in a comma-decimal language, waits for the reader to pick
+ * one of two readings. Without a language it reads as English does, which is
+ * also how the ledger's own notation (`1.250`, `-1250.00`) reads back.
+ */
+export function parseExactAmount(
+  input: string,
+  minorUnits = 2,
+  commaDecimal = false,
+): string | null {
+  const reading = readTypedAmount(input, minorUnits, commaDecimal);
+  return reading.kind === "decimal" ? reading.decimal : null;
+}
+
+/** A ledger decimal as the app language writes it: `1.250` is `1,250` in German. */
+export function writtenAmount(decimal: string, commaDecimal: boolean): string {
+  return commaDecimal ? decimal.replace(".", ",") : decimal;
+}
+
+/**
+ * What a field says is booked when its text is a lone group of three that
+ * could be read two ways (`1,250`, `1.250`) and the booked amount is not
+ * written as typed: "Recorded as 1250", as the dashboard says it (w2/120).
+ * Unsigned, like the field beside its sign. Null for every other text, whose
+ * reading the language does not decide.
+ */
+export function recordedAmountNote(
+  typed: string,
+  amount: string | null,
+  minorUnits: number,
+  commaDecimal: boolean,
+): string | null {
+  if (amount === null) return null;
+  if (readTypedAmount(typed, minorUnits, true).kind !== "ambiguous") {
+    return null;
+  }
+  const shown = writtenAmount(amount.replace(/^-/, ""), commaDecimal);
+  const text = splitAmountSign(typed).absolute.replace(/^\+/, "");
+  return shown === text ? null : shown;
 }
 
 function toScaled(amount: string): Scaled {
@@ -261,7 +346,16 @@ function amountOrZero(amount: string | null): string {
   return amount === null || isZeroExact(amount) ? "0" : amount;
 }
 
-function applyAutoFill(postings: Posting[], minorUnits = 2): Posting[] {
+/**
+ * Balance the other rows on the last one while it is automatic. Its text is
+ * written as the app language writes amounts: in German the ledger's `1.250`
+ * read as one thousand two hundred fifty beside a booked 1,25 (w23-routine/384).
+ */
+function applyAutoFill(
+  postings: Posting[],
+  minorUnits = 2,
+  commaDecimal = false,
+): Posting[] {
   const lastIdx = postings.length - 1;
   if (lastIdx < 1) return postings;
   const last = postings[lastIdx];
@@ -279,10 +373,25 @@ function applyAutoFill(postings: Posting[], minorUnits = 2): Posting[] {
   // A zero auto leg shows no text, so the "0.00" placeholder does: shown as
   // text, a tap placed the caret after it and "12.50" became "0.0012.50"
   // (w21/321).
-  const shown = isZeroExact(sumOfOthers) ? "" : autoAmount;
+  const shown = isZeroExact(sumOfOthers)
+    ? ""
+    : writtenAmount(autoAmount, commaDecimal);
   return postings.map((p, i) =>
-    i === lastIdx ? { ...p, amount: parsed, amountInput: shown } : p,
+    i === lastIdx ? withAmount(p, shown, parsed) : p,
   );
+}
+
+/** A posting holding `amountInput` and the amount it was read as, or the two readings still to pick from. */
+function withAmount(
+  posting: Posting,
+  amountInput: string,
+  amount: string | null,
+  readings?: AmountReadings,
+): Posting {
+  const next: Posting = { ...posting, amountInput, amount };
+  if (readings) next.readings = readings;
+  else delete next.readings;
+  return next;
 }
 
 export function makePosting(partial?: Partial<Posting>): Posting {
@@ -331,13 +440,16 @@ export function createInitialPostings(
  * `createInitialPostings` produces. Putting the negative amount on the source
  * leg lets `applyAutoFill` derive the expense leg, so the form opens balanced.
  *
- * `amountInput` is the raw total as a string (it arrives as a route param).
+ * `amountInput` is the raw total as a string (it arrives as a route param),
+ * in the ledger's notation whatever the app language. Both legs are written
+ * in the app language's (`commaDecimal`).
  */
 export function createPrefilledPostings(
   sourceAccount: string,
   targetAccount: string,
   amountInput: string,
   minorUnits = 2,
+  commaDecimal = false,
 ): Posting[] {
   const parsed = parseExactAmount(amountInput, minorUnits);
   // A total that is zero or unreadable seeds nothing: an empty field shows the
@@ -348,7 +460,10 @@ export function createPrefilledPostings(
     ? parseExactAmount(formatExactAmount(negateExact(parsed), minorUnits))
     : null;
   const paidInput = hasTotal
-    ? formatExactAmount(paidAmount ?? "0", minorUnits)
+    ? writtenAmount(
+        formatExactAmount(paidAmount ?? "0", minorUnits),
+        commaDecimal,
+      )
     : "";
   return applyAutoFill(
     [
@@ -361,6 +476,7 @@ export function createPrefilledPostings(
       makePosting({ account: targetAccount, isAuto: true }),
     ],
     minorUnits,
+    commaDecimal,
   );
 }
 
@@ -443,23 +559,73 @@ export function updatePostingAmount(
   index: number,
   input: string,
   minorUnits = 2,
+  commaDecimal = false,
 ): Posting[] {
   // Stored without the spaces a pasted amount carries: the row reads the sign
   // off the text itself (w21/232).
   const text = input.trim();
-  const amount = parseExactAmount(text, minorUnits);
+  const reading = readTypedAmount(text, minorUnits, commaDecimal);
   const isLast = index === postings.length - 1;
+  const updated = postings.map((p, i) => {
+    if (i !== index) return p;
+    const isAuto = isLast ? false : p.isAuto;
+    if (reading.kind !== "ambiguous") {
+      const amount = reading.kind === "decimal" ? reading.decimal : null;
+      return { ...withAmount(p, text, amount), isAuto };
+    }
+    // Waits for the reader's pick, unless only the sign changed.
+    const { grouped, decimal } = reading;
+    const kept = keptReading(p, text, reading, minorUnits, commaDecimal);
+    return {
+      ...withAmount(
+        p,
+        text,
+        kept,
+        kept === null ? { grouped, decimal } : undefined,
+      ),
+      isAuto,
+    };
+  });
+  return applyAutoFill(updated, minorUnits, commaDecimal);
+}
+
+/**
+ * The reading picked for a row's text, kept when only its sign changes: the
+ * sign toggle rewrites the text, and a German `1.250` picked as 1250 was asked
+ * about again on each toggle. Null when there is no pick to keep.
+ */
+function keptReading(
+  prior: Posting,
+  text: string,
+  reading: AmountReadings,
+  minorUnits: number,
+  commaDecimal: boolean,
+): string | null {
+  if (prior.amount === null || prior.readings) return null;
+  const unsigned = (value: string) => splitAmountSign(value).absolute;
+  if (unsigned(prior.amountInput) !== unsigned(text)) return null;
+  const before = readTypedAmount(prior.amountInput, minorUnits, commaDecimal);
+  if (before.kind !== "ambiguous") return null;
+  return unsigned(prior.amount) === unsigned(before.grouped)
+    ? reading.grouped
+    : reading.decimal;
+}
+
+/**
+ * Book the reading the reader picked for row `index`'s text: `decimal` is one
+ * of its `readings`. The text stays as typed.
+ */
+export function choosePostingReading(
+  postings: Posting[],
+  index: number,
+  decimal: string,
+  minorUnits = 2,
+  commaDecimal = false,
+): Posting[] {
   const updated = postings.map((p, i) =>
-    i === index
-      ? {
-          ...p,
-          amountInput: text,
-          amount,
-          isAuto: isLast ? false : p.isAuto,
-        }
-      : p,
+    i === index ? withAmount(p, p.amountInput, decimal) : p,
   );
-  return applyAutoFill(updated, minorUnits);
+  return applyAutoFill(updated, minorUnits, commaDecimal);
 }
 
 /**
@@ -476,21 +642,27 @@ function asTyped(posting: Posting): Posting {
 export function toggleLastPostingAuto(
   postings: Posting[],
   minorUnits = 2,
+  commaDecimal = false,
 ): Posting[] {
   const lastIdx = postings.length - 1;
   const updated = postings.map((p, i) =>
     i !== lastIdx ? p : p.isAuto ? asTyped(p) : { ...p, isAuto: true },
   );
-  return applyAutoFill(updated, minorUnits);
+  return applyAutoFill(updated, minorUnits, commaDecimal);
 }
 
-export function addPosting(postings: Posting[], minorUnits = 2): Posting[] {
+export function addPosting(
+  postings: Posting[],
+  minorUnits = 2,
+  commaDecimal = false,
+): Posting[] {
   const withNoAuto = postings.map((p, i) =>
     i === postings.length - 1 ? asTyped(p) : p,
   );
   return applyAutoFill(
     [...withNoAuto, makePosting({ isAuto: true })],
     minorUnits,
+    commaDecimal,
   );
 }
 
@@ -498,30 +670,36 @@ export function removePosting(
   postings: Posting[],
   index: number,
   minorUnits = 2,
+  commaDecimal = false,
 ): Posting[] {
   if (postings.length <= 2) return postings;
   const newPostings = postings.filter((_, i) => i !== index);
   if (index >= newPostings.length) {
     // The row that is now last balances the others only if it holds nothing of
     // the user's: a typed amount stays, and the form shows the remainder as
-    // unbalanced, instead of being overwritten without a word (w21/462).
+    // unbalanced, instead of being overwritten without a word (w21/462). So
+    // does one still waiting for its reading to be picked.
     const last = newPostings[newPostings.length - 1]!;
-    const typed = last.amountInput.trim() !== "" && !isZeroExact(last.amount);
+    const typed =
+      last.readings !== undefined ||
+      (last.amountInput.trim() !== "" && !isZeroExact(last.amount));
     const withAuto = typed
       ? newPostings
       : newPostings.map((p, i) =>
           i === newPostings.length - 1 ? { ...p, isAuto: true } : p,
         );
-    return applyAutoFill(withAuto, minorUnits);
+    return applyAutoFill(withAuto, minorUnits, commaDecimal);
   }
-  return applyAutoFill(newPostings, minorUnits);
+  return applyAutoFill(newPostings, minorUnits, commaDecimal);
 }
 
 export function validatePostings(postings: Posting[]): ValidationError | null {
   for (const posting of postings) {
     if (!posting.account) return "missingAccount";
     const trimmed = posting.amountInput.trim();
-    if (trimmed && posting.amount === null) return "invalidAmount";
+    if (trimmed && posting.amount === null) {
+      return posting.readings ? "ambiguousAmount" : "invalidAmount";
+    }
     if (isZeroExact(posting.amount)) return "zeroAmount";
   }
   if (!isZeroExact(remainder(postings))) return "unbalanced";
@@ -560,7 +738,20 @@ export function buildEntryInput(
  * (w21/031); the form shows it as an error instead.
  */
 export function hasUnparsedAmount(posting: Posting): boolean {
-  return posting.amountInput.trim() !== "" && posting.amount === null;
+  return (
+    posting.amountInput.trim() !== "" &&
+    posting.amount === null &&
+    !posting.readings
+  );
+}
+
+/**
+ * Typed text that holds no amount yet: unreadable, or two readings the reader
+ * has yet to pick from. Either adds nothing to the remainder, so the remainder
+ * is no verdict.
+ */
+export function hasUnsettledAmount(posting: Posting): boolean {
+  return hasUnparsedAmount(posting) || posting.readings !== undefined;
 }
 
 export function hasNonZeroAmount(posting: Posting): boolean {

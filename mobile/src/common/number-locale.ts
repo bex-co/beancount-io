@@ -80,6 +80,15 @@ const activeStyle = (): NumberStyle => NUMBER_STYLES[base(activeLocale)] ?? EN;
 export const currencyAfterNumber = (): boolean => activeStyle().currencyAfter;
 
 /**
+ * Whether `locale` writes its decimals with a comma (de, fr, es, …), the
+ * dashboard's `isCommaDecimalLanguage` read from this table instead of `Intl`.
+ * Persian's decimal is `٫`, so it is not one. An amount field reads a lone
+ * `1,250` or `1.250` by it (w23-routine/384).
+ */
+export const writesDecimalComma = (locale: string = activeLocale): boolean =>
+  (NUMBER_STYLES[base(locale)] ?? EN).decimal === ",";
+
+/**
  * The percent sign in the app language. Persian already writes `٪` in its
  * translated sentences (w21/991); the percentages the app draws itself took a
  * literal `%` (w22/042).

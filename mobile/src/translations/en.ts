@@ -296,6 +296,10 @@ export const en = {
   multiPostingsMissingAccount: "All postings need an account",
   multiPostingsZeroAmount: "All postings need a non-zero amount",
   multiPostingsAmountFormat: "Use digits and one decimal point, like 1234.56",
+  // Under an amount whose lone group of three the language reads either way
+  // ("1.250" in German), and what one the language decided is booked as.
+  amountAmbiguous: "Which amount do you mean by “{{text}}”?",
+  amountRecordedAs: "Recorded as {{value}}",
   removePosting: "Remove posting",
   toggleAmountSign: "Toggle amount sign",
   postingSignToggle: "Sign for {{account}}",

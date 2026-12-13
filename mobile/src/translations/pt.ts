@@ -313,6 +313,8 @@ export const pt: Translations = {
     "Todo lançamento precisa de um valor diferente de zero",
   multiPostingsAmountFormat:
     "Use dígitos e um único ponto decimal, como 1234.56",
+  amountAmbiguous: "Qual valor você quer dizer com “{{text}}”?",
+  amountRecordedAs: "Será registrado como {{value}}",
   accountPicker: "Seletor de conta",
   accountPickerSearchPlaceholder: "Pesquisar contas",
   accountPickerRecent: "Recentes",
