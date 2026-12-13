@@ -98,6 +98,15 @@ describe("withStockPostingAccounts", () => {
       "SELECT DISTINCT accounts WHERE year = 2026 LIMIT 3",
       "SELECT DISTINCT accounts WHERE year = 2026 ",
     ],
+    // w31-routine/544: AS limit does not hijack limitOf or refuse the query.
+    [
+      "SELECT DISTINCT account AS limit, accounts WHERE year = 2026 LIMIT 3",
+      "SELECT DISTINCT account AS limit, accounts WHERE year = 2026 ",
+    ],
+    [
+      "SELECT DISTINCT account AS limit, accounts",
+      "SELECT DISTINCT account AS limit, accounts",
+    ],
     // A plain column is filled from the engine's own cell.
     [
       "SELECT date, accounts ORDER BY date LIMIT 3",

@@ -1,3 +1,4 @@
+import { normalizeBqlQueryForEngine } from "@/features/ledger/service/ledger-shell-service";
 import { groupByCoverageError } from "../group-by-coverage-guard";
 
 /** w23-routine/131: the engine reports first-row values for bare grouped columns. */
@@ -152,4 +153,49 @@ describe("groupByCoverageError", () => {
   ])("leaves %p alone", (query) => {
     expect(groupByCoverageError(query)).toBeUndefined();
   });
+
+  /**
+   * w31-routine/544: clause-keyword aliases (`AS "from"`, `AS "select"`,
+   * `AS where`, `AS limit`, etc.) must not split or truncate SELECT scopes.
+   */
+  it.each([
+    'SELECT account AS "from", date, count(*) GROUP BY account',
+    "SELECT account AS from, date, count(*) GROUP BY account",
+    'SELECT date, account AS "select", count(*) GROUP BY account',
+    "SELECT date, account AS select, count(*) GROUP BY account",
+    "SELECT account AS where, date, count(*) GROUP BY account",
+    'SELECT account AS "where", date, count(*) GROUP BY account',
+    'SELECT account AS "limit", date, count(*) GROUP BY account',
+    "SELECT account AS from, date, count(*) GROUP BY from",
+    "SELECT account AS group, date, count(*) GROUP BY group",
+    "SELECT account AS limit, date, count(*) GROUP BY limit LIMIT 1",
+    'SELECT date, count(*) FROM (SELECT account AS "from", date, count(*) GROUP BY account) GROUP BY date',
+  ])(
+    "refuses uncovered date past keyword alias in %p (w31-routine/544)",
+    (query) => {
+      for (const candidate of [query, normalizeBqlQueryForEngine(query)]) {
+        const refused = groupByCoverageError(candidate);
+        expect(refused?.rows).toEqual([]);
+        expect(refused?.errors[0]?.message).toContain(
+          'Bare column "date" is not grouped',
+        );
+      }
+    },
+  );
+
+  it.each([
+    'SELECT account AS "from", count(*) GROUP BY from',
+    "SELECT account AS from, count(*) GROUP BY from",
+    'SELECT account AS "select", count(*) GROUP BY select',
+    'SELECT account AS "where", count(*) GROUP BY where ORDER BY where',
+    'SELECT account AS "limit", count(*) GROUP BY limit LIMIT 1',
+    "SELECT account AS from, date AS where, count(*) GROUP BY from, where",
+  ])(
+    "leaves covered keyword-aliased query %p alone (w31-routine/544)",
+    (query) => {
+      expect(
+        groupByCoverageError(normalizeBqlQueryForEngine(query)),
+      ).toBeUndefined();
+    },
+  );
 });

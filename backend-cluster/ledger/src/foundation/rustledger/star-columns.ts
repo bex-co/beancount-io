@@ -112,9 +112,15 @@ export function selectWidths(
  */
 function keysOf(own: Own[]): number {
   let keys = 0;
-  for (const { token, rel, clause } of own) {
+  for (let at = 0; at < own.length; at += 1) {
+    const { token, rel, clause } = own[at] as Own;
     if (rel !== 0 || (clause !== "group" && clause !== "order")) continue;
-    if (token.text === "," || lower(token) === clause) keys += 1;
+    if (
+      token.text === "," ||
+      (lower(token) === clause && lower(own[at + 1]?.token) === "by")
+    ) {
+      keys += 1;
+    }
   }
   return keys;
 }

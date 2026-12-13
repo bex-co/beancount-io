@@ -18,7 +18,7 @@ type Clause =
   | "pivot"
   | "limit";
 
-export const CLAUSES: ReadonlySet<string> = new Set<Clause>([
+const CLAUSES: ReadonlySet<string> = new Set<Clause>([
   "from",
   "where",
   "group",
@@ -27,6 +27,154 @@ export const CLAUSES: ReadonlySet<string> = new Set<Clause>([
   "pivot",
   "limit",
 ]);
+
+/** BQL clause order: a genuine clause never transitions backward. */
+const CLAUSE_RANK: Readonly<Record<Clause, number>> = {
+  select: 0,
+  from: 1,
+  where: 2,
+  group: 3,
+  having: 4,
+  order: 5,
+  pivot: 6,
+  limit: 7,
+};
+
+/** Clauses spelled `<keyword> BY`. */
+const BY_CLAUSES: ReadonlySet<string> = new Set(["group", "order", "pivot"]);
+
+/**
+ * Syntactic role of the previous `rel === 0` token in a SELECT scope, so a
+ * keyword alias (`AS from`, `AS select`, `AS as`), qualified field (`.from`),
+ * sigilled table (`#from`), or column reference (`SELECT from FROM …`,
+ * `GROUP BY from, balance`, `GROUP BY limit, balance`) is never mistaken for
+ * a clause or scope opener (w31-routine/544).
+ */
+type TokenRole = "as" | "qual" | "clause-by" | "prefix" | "value";
+
+/**
+ * Punctuation at `rel === 0` that introduces an operand rather than ending a
+ * term. `*` is handled separately (wildcard after `SELECT`/`DISTINCT`/`ALL`/`,`,
+ * multiplication after a value).
+ */
+const OPERAND_PREFIX_PUNCT: ReadonlySet<string> = new Set([
+  ",",
+  "(",
+  "[",
+  ";",
+  "=",
+  "!",
+  "<",
+  ">",
+  "~",
+  "+",
+  "-",
+  "/",
+  "%",
+]);
+
+/** Words that introduce an operand when not themselves aliased or qualified. */
+const OPERAND_PREFIX_WORDS: ReadonlySet<string> = new Set([
+  "and",
+  "or",
+  "not",
+  "in",
+  "is",
+  "like",
+  "between",
+  "on",
+  "at",
+  "case",
+  "when",
+  "then",
+  "else",
+]);
+
+/** Punctuation that can never immediately follow a `SELECT`/`FROM`/`WHERE`/`HAVING` keyword. */
+const NON_CLAUSE_NEXT_PUNCT: ReadonlySet<string> = new Set([
+  ".",
+  "[",
+  "]",
+  ",",
+  "=",
+  "!",
+  "<",
+  ">",
+  "~",
+  "/",
+  "%",
+]);
+
+/** Binary/postfix words that can never immediately follow `SELECT`/`FROM`/`WHERE`/`HAVING`. */
+const NON_CLAUSE_NEXT_WORDS: ReadonlySet<string> = new Set([
+  "as",
+  "and",
+  "or",
+  "in",
+  "is",
+  "like",
+  "between",
+  "asc",
+  "desc",
+  "by",
+  "on",
+]);
+
+/** Words that may precede a parenthesized `(SELECT …)` without being a function call. */
+const SUBQUERY_PAREN_PREV_WORDS: ReadonlySet<string> = new Set([
+  "from",
+  "where",
+  "having",
+  "select",
+  "distinct",
+  "all",
+  "any",
+  "in",
+  "exists",
+  "and",
+  "or",
+  "not",
+  "by",
+  "case",
+  "when",
+  "then",
+  "else",
+  "union",
+  "intersect",
+  "except",
+]);
+
+/** Words before `(` that allow `(SELECT * …)` / `(SELECT -1 …)` subquery starts. */
+const SUBQUERY_OPENER_WORDS: ReadonlySet<string> = new Set([
+  "from",
+  "in",
+  "exists",
+  "any",
+  "all",
+  "union",
+  "intersect",
+  "except",
+]);
+
+const QUOTED_IDENT = /^"[A-Za-z_][\w$]*"$/;
+
+/** Lowercased alias name after `AS`, accepting bare words and `"ident"` quotes. */
+export function aliasName(token: Token | undefined): string | undefined {
+  if (token === undefined) return undefined;
+  if (token.kind === "word") return token.text.toLowerCase();
+  if (token.kind === "string" && QUOTED_IDENT.test(token.text)) {
+    return token.text.slice(1, -1).toLowerCase();
+  }
+  return undefined;
+}
+
+/** Clause/keyword tokens (`SELECT`, `FROM`, `WHERE`, `GROUP`/`ORDER`/`PIVOT` `BY`, `HAVING`, `LIMIT`, `AS`) recorded during `selectScopes`. */
+const keywordTokensOf = new WeakMap<Token[], Set<Token>>();
+
+/** Whether `token` was parsed as a SQL clause/alias keyword in `significant`. */
+export function isKeywordToken(significant: Token[], token: Token): boolean {
+  return keywordTokensOf.get(significant)?.has(token) === true;
+}
 
 const AGGREGATES: ReadonlySet<string> = new Set([
   "sum",
@@ -70,45 +218,245 @@ export type Own = { token: Token; rel: number; clause: Clause };
 /** One SELECT: whether it is the outermost, and its own tokens. */
 export type SelectScope = { top: boolean; own: Own[] };
 
+type OpenScope = {
+  depth: number;
+  top: boolean;
+  own: Own[];
+  role: TokenRole;
+};
+
 /**
  * Each SELECT's own tokens: a subquery's tokens belong to its SELECT, the
  * parentheses around it to the enclosing one.
  */
 export function selectScopes(significant: Token[]): SelectScope[] {
-  const open: { depth: number; top: boolean; own: Own[] }[] = [];
-  const closed: { depth: number; top: boolean; own: Own[] }[] = [];
+  const open: OpenScope[] = [];
+  const closed: OpenScope[] = [];
+  const beforeOpen: (Token | undefined)[] = [];
+  const keywords = new Set<Token>();
   let depth = 0;
-  for (const token of significant) {
+  for (let at = 0; at < significant.length; at += 1) {
+    const token = significant[at] as Token;
+    const next = significant[at + 1];
     if (token.text === ")") {
       depth -= 1;
+      if (beforeOpen.length > 0) beforeOpen.pop();
       // A `)` past every open SELECT closes none: comparing an empty stack's
       // -1 with a depth below it pushed `undefined` until the array outgrew
       // memory, gigabytes and seconds later (w31-routine/379).
       while (open.length > 0 && (open[open.length - 1]?.depth ?? 0) > depth) {
-        closed.push(open.pop() as (typeof open)[number]);
+        closed.push(open.pop() as OpenScope);
       }
     }
-    if (lower(token) === "select") {
+    const word = lower(token);
+    const opensSelect =
+      word === "select" &&
+      isSelectOpener(significant, at, open, beforeOpen, keywords);
+    if (opensSelect) {
+      if (significant[at - 1]?.text === ";") {
+        while (
+          open.length > 0 &&
+          (open[open.length - 1]?.depth ?? 0) >= depth
+        ) {
+          closed.push(open.pop() as OpenScope);
+        }
+      }
       open.push({
         depth,
         top: open.length === 0 && closed.length === 0,
         own: [],
+        role: "prefix",
       });
+      keywords.add(token);
     }
     const scope = open[open.length - 1];
     if (scope !== undefined) {
       const rel = depth - scope.depth;
-      const word = lower(token);
       const previous = scope.own[scope.own.length - 1];
-      const clause =
-        rel === 0 && CLAUSES.has(word)
-          ? (word as Clause)
-          : (previous?.clause ?? "select");
+      const current = previous?.clause ?? "select";
+      const openedClause =
+        !opensSelect &&
+        rel === 0 &&
+        CLAUSES.has(word) &&
+        isClauseOpener(word as Clause, current, scope.role, next);
+      const clause = openedClause ? (word as Clause) : current;
+      const isFirstAfterSelect = scope.own.length === 1;
       scope.own.push({ token, rel, clause });
+      if (rel === 0) {
+        if (opensSelect) {
+          scope.role = "prefix";
+        } else {
+          const prevRole = scope.role;
+          if (openedClause) keywords.add(token);
+          if (prevRole === "clause-by" && word === "by") keywords.add(token);
+          scope.role = nextRole(
+            token,
+            word,
+            clause,
+            prevRole,
+            openedClause,
+            isFirstAfterSelect,
+            previous?.token,
+            next,
+          );
+          if (scope.role === "as") keywords.add(token);
+        }
+      }
     }
-    if (token.text === "(") depth += 1;
+    if (token.text === "(") {
+      const prev = significant[at - 1];
+      beforeOpen.push(
+        prev?.text === "(" ? beforeOpen[beforeOpen.length - 1] : prev,
+      );
+      depth += 1;
+    }
   }
+  keywordTokensOf.set(significant, keywords);
   return [...closed, ...open].map(({ top, own }) => ({ top, own }));
+}
+
+function isSelectOpener(
+  significant: readonly Token[],
+  at: number,
+  open: readonly OpenScope[],
+  beforeOpen: readonly (Token | undefined)[],
+  keywords: ReadonlySet<Token>,
+): boolean {
+  const prev = significant[at - 1];
+  const next = significant[at + 1];
+  if (
+    prev !== undefined &&
+    (prev.text === "." || prev.text === "#" || lower(prev) === "as")
+  ) {
+    return false;
+  }
+  if (next !== undefined) {
+    if (
+      NON_CLAUSE_NEXT_PUNCT.has(next.text) ||
+      next.text === ")" ||
+      next.text === ";"
+    ) {
+      return false;
+    }
+    if (next.kind === "word") {
+      const nextWord = lower(next);
+      if (NON_CLAUSE_NEXT_WORDS.has(nextWord)) return false;
+      if (nextWord === "not") {
+        const afterNot = lower(significant[at + 2]);
+        if (
+          afterNot === "in" ||
+          afterNot === "like" ||
+          afterNot === "between"
+        ) {
+          return false;
+        }
+      }
+    }
+  }
+  if (open.length === 0) {
+    return (
+      prev === undefined ||
+      prev.text === ";" ||
+      prev.text === "(" ||
+      prev.text === "/" ||
+      lower(prev) === "explain"
+    );
+  }
+  if (prev?.text === ";") return true;
+  if (prev?.text !== "(") return false;
+  const outer = beforeOpen[beforeOpen.length - 1];
+  if (outer?.kind === "word") {
+    const outerWord = lower(outer);
+    if (!SUBQUERY_PAREN_PREV_WORDS.has(outerWord)) return false;
+    if (outerWord === "from" && !keywords.has(outer)) return false;
+  }
+  if (next?.text === "+" || next?.text === "-" || next?.text === "*") {
+    if (outer === undefined || outer.text === ";") return true;
+    if (outer.kind !== "word") return false;
+    const outerWord = lower(outer);
+    if (!SUBQUERY_OPENER_WORDS.has(outerWord)) return false;
+    if (outerWord === "from" && !keywords.has(outer)) return false;
+  }
+  return true;
+}
+
+function isClauseOpener(
+  word: Clause,
+  current: Clause,
+  role: TokenRole,
+  next: Token | undefined,
+): boolean {
+  if (role !== "value") return false;
+  if (CLAUSE_RANK[word] <= CLAUSE_RANK[current]) return false;
+  if (BY_CLAUSES.has(word)) return lower(next) === "by";
+  if (word === "limit") {
+    return next !== undefined && /^\d+$/.test(next.text);
+  }
+  if (next === undefined) return word === "from";
+  if (NON_CLAUSE_NEXT_PUNCT.has(next.text) || next.text === "*") {
+    return false;
+  }
+  return !(next.kind === "word" && NON_CLAUSE_NEXT_WORDS.has(lower(next)));
+}
+
+function nextRole(
+  token: Token,
+  word: string,
+  clause: Clause,
+  prevRole: TokenRole,
+  openedClause: boolean,
+  isFirstAfterSelect: boolean,
+  prevToken: Token | undefined,
+  next: Token | undefined,
+): TokenRole {
+  if (openedClause) {
+    return BY_CLAUSES.has(word) ? "clause-by" : "prefix";
+  }
+  if (prevRole === "as" || prevRole === "qual") {
+    return "value";
+  }
+  if (prevRole === "clause-by" && word === "by") {
+    return "prefix";
+  }
+  if (token.text === "." || token.text === "#") {
+    return "qual";
+  }
+  if (token.kind === "word") {
+    if (word === "as") return "as";
+    if (
+      isFirstAfterSelect &&
+      (word === "distinct" ||
+        (word === "all" &&
+          next !== undefined &&
+          !NON_CLAUSE_NEXT_PUNCT.has(next.text) &&
+          next.text !== ")" &&
+          next.text !== ";" &&
+          !(
+            next.kind === "word" &&
+            (NON_CLAUSE_NEXT_WORDS.has(lower(next)) || CLAUSES.has(lower(next)))
+          )))
+    ) {
+      return "prefix";
+    }
+    if (OPERAND_PREFIX_WORDS.has(word)) {
+      const prevWord = lower(prevToken);
+      if (
+        prevRole === "prefix" &&
+        word !== "not" &&
+        word !== "case" &&
+        prevWord !== "not" &&
+        prevWord !== "case"
+      ) {
+        return "value";
+      }
+      return "prefix";
+    }
+    return "value";
+  }
+  if (token.text === "*") {
+    return clause === "select" && prevRole === "prefix" ? "value" : "prefix";
+  }
+  return OPERAND_PREFIX_PUNCT.has(token.text) ? "prefix" : "value";
 }
 
 /** The query's SELECTs, and its tokens to find a subquery's SELECT by. */
@@ -141,12 +489,22 @@ export function selectItems(own: Own[]): Item[] {
   if (known !== undefined) return known;
   const list = own.filter((entry) => entry.clause === "select").slice(1);
   const modifier = lower(list[0]?.token);
-  if (modifier === "distinct" || modifier === "all") list.shift();
+  if (
+    (modifier === "distinct" || modifier === "all") &&
+    list.length > 1 &&
+    list[1]?.token.text !== "," &&
+    lower(list[1]?.token) !== "as"
+  ) {
+    list.shift();
+  }
   const items = splitAtCommas(list).map((expr) => {
     const n = expr.length;
-    const name = expr[n - 1]?.token;
-    return n >= 3 && lower(expr[n - 2]?.token) === "as" && name?.kind === "word"
-      ? { expr: expr.slice(0, n - 2), alias: lower(name) }
+    const alias =
+      n >= 3 && lower(expr[n - 2]?.token) === "as"
+        ? aliasName(expr[n - 1]?.token)
+        : undefined;
+    return alias !== undefined
+      ? { expr: expr.slice(0, n - 2), alias }
       : { expr, alias: undefined };
   });
   itemsOf.set(own, items);
@@ -478,7 +836,8 @@ export function unwrapped(expr: Own[]): Own[] {
 /** The index of the SELECT's own `FROM`, or -1. */
 export function fromAt(own: Own[]): number {
   return own.findIndex(
-    ({ token, rel }) => rel === 0 && lower(token) === "from",
+    ({ token, rel, clause }) =>
+      rel === 0 && clause === "from" && lower(token) === "from",
   );
 }
 
@@ -590,12 +949,12 @@ export function plainItemAt(
   if (!startsItem(own[at - 1]?.token)) return undefined;
   let alias: string | undefined;
   if (lower(own[at + 1]?.token) === "as") {
-    const name = own[at + 2]?.token;
-    if (name?.kind !== "word" || !endsItem(own[at + 3]?.token)) {
+    const name = aliasName(own[at + 2]?.token);
+    if (name === undefined || !endsItem(own[at + 3])) {
       return undefined;
     }
-    alias = lower(name);
-  } else if (!endsItem(own[at + 1]?.token)) {
+    alias = name;
+  } else if (!endsItem(own[at + 1])) {
     return undefined;
   }
   return { item: listCommasBefore(own)[at] as number, alias };
@@ -651,7 +1010,7 @@ export function starItem(own: Own[]): boolean {
       clause === "select" &&
       token.text === "*" &&
       startsItem(own[at - 1]?.token) &&
-      endsItem(own[at + 1]?.token),
+      endsItem(own[at + 1]),
   );
 }
 
@@ -678,7 +1037,9 @@ export function lengthAt(
 export function declaresAlias(own: Own[], name: string): boolean {
   return own.some(
     ({ token }, at) =>
-      lower(token) === "as" && lower(own[at + 1]?.token) === name,
+      lower(token) === "as" &&
+      lower(own[at - 1]?.token) !== "as" &&
+      aliasName(own[at + 1]?.token) === name,
   );
 }
 
@@ -689,8 +1050,9 @@ export function readsAlias(significant: Token[], alias: string): boolean {
 
 /**
  * How often each word, lowercased, is written in a query's tokens, not after
- * a `.`, read once per query: counting one alias's reads at a time costs time
- * that grows with the square of the query's length (w31-routine/381).
+ * a `.` and not as a SQL clause/alias keyword, read once per query: counting
+ * one alias's reads at a time costs time that grows with the square of the
+ * query's length (w31-routine/381).
  */
 const wordCounts = new WeakMap<Token[], Map<string, number>>();
 
@@ -698,10 +1060,16 @@ function wordCountsOf(significant: Token[]): Map<string, number> {
   let known = wordCounts.get(significant);
   if (known === undefined) {
     known = new Map();
+    const keywords = keywordTokensOf.get(significant);
     for (const [at, token] of significant.entries()) {
-      if (token.kind !== "word" || significant[at - 1]?.text === ".") continue;
-      const word = lower(token);
-      known.set(word, (known.get(word) ?? 0) + 1);
+      if (token.kind === "word") {
+        if (significant[at - 1]?.text === "." || keywords?.has(token)) continue;
+        const word = lower(token);
+        known.set(word, (known.get(word) ?? 0) + 1);
+      } else if (lower(significant[at - 1]) === "as") {
+        const alias = aliasName(token);
+        if (alias !== undefined) known.set(alias, (known.get(alias) ?? 0) + 1);
+      }
     }
     wordCounts.set(significant, known);
   }
@@ -743,13 +1111,11 @@ function startsItem(token: Token | undefined): boolean {
   return word === "select" || word === "distinct" || word === "all";
 }
 
-/** Whether a SELECT list item ends before `token`. */
-function endsItem(token: Token | undefined): boolean {
-  if (token === undefined) return true;
-  if (token.text === "," || token.text === ")" || token.text === ";") {
-    return true;
-  }
-  return token.kind === "word" && CLAUSES.has(lower(token));
+/** Whether a SELECT list item ends before `entry`. */
+function endsItem(entry: Own | undefined): boolean {
+  if (entry === undefined || entry.clause !== "select") return true;
+  const { text } = entry.token;
+  return entry.rel === 0 && (text === "," || text === ")" || text === ";");
 }
 
 /** The index of `name` in `columns` when it occurs exactly once, else -1. */

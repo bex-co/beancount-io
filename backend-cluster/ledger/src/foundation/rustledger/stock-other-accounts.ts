@@ -3,12 +3,10 @@ import { tokenize } from "./bql-tokens";
 import {
   answersItems,
   applyEdits,
-  CLAUSES,
   declaresAlias,
   type Edit,
   isMention,
   lengthAt,
-  lower,
   type Member,
   memberAt,
   onlyIndex,
@@ -461,11 +459,8 @@ function planOtherAccounts(query: string): Plan {
 /** Where the outermost SELECT list ends: its first clause, a `;`, or the end. */
 function selectListEnd(own: Own[], query: string): number {
   const end = own.find(
-    ({ token, rel }, at) =>
-      at > 0 &&
-      rel === 0 &&
-      (token.text === ";" ||
-        (token.kind === "word" && CLAUSES.has(lower(token)))),
+    ({ token, rel, clause }, at) =>
+      at > 0 && (clause !== "select" || (rel === 0 && token.text === ";")),
   );
   return end?.token.start ?? query.length;
 }

@@ -1,9 +1,10 @@
 import {
+  fromAt,
   isFromSubquery,
   postingRowsOf,
+  selectItems,
   selectScopes,
   subqueryOf,
-  fromAt,
 } from "../bql-select-scopes";
 import { isParenthesizedSelect, rowsAfterFrom, tokenize } from "../bql-tokens";
 
@@ -45,6 +46,9 @@ describe("isParenthesizedSelect", () => {
     "((year = 2026))",
     "(payee >= 'A' AND payee <= 'Z')",
     "('select' = payee)",
+    "(select)",
+    "((select))",
+    "(select = 'Assets:Cash')",
     "()",
     "(())",
     "(",
@@ -193,5 +197,150 @@ describe("postingRowsOf (w31-routine/513)", () => {
         filterTop.own,
       ),
     ).toBeUndefined();
+  });
+});
+
+describe("selectScopes and fromAt with clause-keyword aliases and refs (w31-routine/544)", () => {
+  it('keeps AS <keyword> and AS "<keyword>" aliases inside the SELECT list', () => {
+    for (const kw of [
+      "from",
+      "where",
+      "group",
+      "having",
+      "order",
+      "pivot",
+      "limit",
+      "select",
+      "as",
+      "by",
+    ]) {
+      for (const alias of [kw, `"${kw}"`]) {
+        const query = `SELECT account AS ${alias}, date, count(*) FROM #postings WHERE year = 2026 GROUP BY account LIMIT 1`;
+        const sig = significantOf(query);
+        const scopes = selectScopes(sig);
+        expect(scopes).toHaveLength(1);
+        const own = scopes[0]!.own;
+        const items = selectItems(own);
+        expect(items.map((item) => item.alias)).toEqual([
+          kw,
+          undefined,
+          undefined,
+        ]);
+        const fromIdx = fromAt(own);
+        expect(fromIdx).toBeGreaterThan(0);
+        expect(own[fromIdx]?.clause).toBe("from");
+        expect(own[fromIdx + 1]?.token.text).toBe("#");
+        expect(postingRowsOf(own, sig)).toBe("postings");
+      }
+    }
+  });
+
+  it("handles AS from immediately before a real FROM clause", () => {
+    for (const query of [
+      "SELECT date AS from FROM #entries WHERE type = 'open'",
+      "SELECT date AS \"from\" FROM #entries WHERE type = 'open'",
+      "SELECT date AS as FROM #entries WHERE type = 'open'",
+      "SELECT date AS select FROM #entries WHERE type = 'open'",
+    ]) {
+      const sig = significantOf(query);
+      const scopes = selectScopes(sig);
+      expect(scopes).toHaveLength(1);
+      const own = scopes[0]!.own;
+      const fromIdx = fromAt(own);
+      expect(own[fromIdx]?.token.text).toBe("FROM");
+      expect(own[fromIdx + 1]?.token.text).toBe("#");
+    }
+  });
+
+  it("does not transition clauses on keyword alias references inside GROUP BY, HAVING, ORDER BY, or WHERE", () => {
+    const groupQuery =
+      "SELECT account AS from, date AS where, payee AS limit, balance, count(*) GROUP BY from, where, limit, balance ORDER BY from DESC, limit ASC LIMIT 5";
+    const groupSig = significantOf(groupQuery);
+    const [groupScope] = selectScopes(groupSig);
+    expect(groupScope).toBeDefined();
+    const own = groupScope!.own;
+    expect(fromAt(own)).toBe(-1);
+    const byClause = (name: string) =>
+      own.filter((entry) => entry.clause === name).map((e) => e.token.text);
+    expect(byClause("group")).toEqual([
+      "GROUP",
+      "BY",
+      "from",
+      ",",
+      "where",
+      ",",
+      "limit",
+      ",",
+      "balance",
+    ]);
+    expect(byClause("order")).toEqual([
+      "ORDER",
+      "BY",
+      "from",
+      "DESC",
+      ",",
+      "limit",
+      "ASC",
+    ]);
+    expect(byClause("limit")).toEqual(["LIMIT", "5"]);
+
+    const havingQuery =
+      "SELECT account AS having, date AS limit, count(*) GROUP BY having HAVING having = 'Assets:Cash' AND limit > 0 LIMIT 2";
+    const [havingScope] = selectScopes(significantOf(havingQuery));
+    const hOwn = havingScope!.own;
+    expect(
+      hOwn.filter((e) => e.clause === "group").map((e) => e.token.text),
+    ).toEqual(["GROUP", "BY", "having"]);
+    expect(
+      hOwn.filter((e) => e.clause === "having").map((e) => e.token.text),
+    ).toEqual([
+      "HAVING",
+      "having",
+      "=",
+      "'Assets:Cash'",
+      "AND",
+      "limit",
+      ">",
+      "0",
+    ]);
+    expect(
+      hOwn.filter((e) => e.clause === "limit").map((e) => e.token.text),
+    ).toEqual(["LIMIT", "2"]);
+  });
+
+  it("resolves subqueries and bare/parenthesized keyword column references without false scope splits", () => {
+    const subQuery =
+      "SELECT b, count(*) FROM (SELECT account AS from, balance AS b) GROUP BY b";
+    const subSig = significantOf(subQuery);
+    const subScopes = selectScopes(subSig);
+    expect(subScopes).toHaveLength(2);
+    const top = subScopes.find((s) => s.top)!;
+    const inner = subScopes.find((s) => !s.top)!;
+    expect(
+      subqueryOf({ scopes: subScopes, significant: subSig }, top.own),
+    ).toBe(inner.own);
+    expect(selectItems(inner.own).map((item) => item.alias)).toEqual([
+      "from",
+      "b",
+    ]);
+
+    const selectColQuery =
+      "SELECT (select), upper(select) FROM (SELECT account AS select) WHERE (select = 'Assets:Cash') GROUP BY (select)";
+    const selectColSig = significantOf(selectColQuery);
+    const selectColScopes = selectScopes(selectColSig);
+    expect(selectColScopes).toHaveLength(2);
+    const topSelect = selectColScopes.find((s) => s.top)!;
+    const innerSelect = selectColScopes.find((s) => !s.top)!;
+    expect(
+      subqueryOf(
+        { scopes: selectColScopes, significant: selectColSig },
+        topSelect.own,
+      ),
+    ).toBe(innerSelect.own);
+    expect(
+      topSelect.own
+        .filter((e) => e.clause === "group")
+        .map((e) => e.token.text),
+    ).toEqual(["GROUP", "BY", "(", "select", ")"]);
   });
 });

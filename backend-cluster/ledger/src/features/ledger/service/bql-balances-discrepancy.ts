@@ -1,7 +1,8 @@
 import { BadUserInputError } from "@/shared/errors";
 import {
-  CLAUSES,
+  aliasName,
   fromAt,
+  isKeywordToken,
   latestFirst,
   lower,
   type Own,
@@ -144,7 +145,8 @@ function hasGroupedOrAggregated(own: Own[]): boolean {
  * balances` aliases the column, not the table).
  */
 function leaksScopeAlias(
-  tokens: Token[],
+  own: Own[],
+  significant: Token[],
   aliases: string[],
   tainted: ReadonlySet<string>,
   tableToken: Token | undefined,
@@ -152,30 +154,36 @@ function leaksScopeAlias(
   const checked = aliases.filter((alias) => !tainted.has(alias));
   if (checked.length === 0) return false;
   const counts = new Map<string, number>();
-  for (let i = 0; i < tokens.length; i += 1) {
-    const token = tokens[i] as Token;
-    if (token === tableToken) continue;
-    if (
-      token.kind !== "word" ||
-      tokens[i - 1]?.text === "." ||
-      tokens[i + 1]?.text === "("
+  for (let i = 0; i < own.length; i += 1) {
+    const token = (own[i] as Own).token;
+    if (token === tableToken || isKeywordToken(significant, token)) continue;
+    const prev = own[i - 1]?.token;
+    const next = own[i + 1]?.token;
+    if (token.kind === "word") {
+      if (prev?.text === "." || next?.text === "(") continue;
+      const word = lower(token);
+      counts.set(word, (counts.get(word) ?? 0) + 1);
+    } else if (
+      prev !== undefined &&
+      isKeywordToken(significant, prev) &&
+      lower(prev) === "as"
     ) {
-      continue;
+      const alias = aliasName(token);
+      if (alias !== undefined) counts.set(alias, (counts.get(alias) ?? 0) + 1);
     }
-    const word = lower(token);
-    counts.set(word, (counts.get(word) ?? 0) + 1);
   }
   return checked.some((alias) => (counts.get(alias) ?? 0) > 1);
 }
 
-/** Whether `token` may immediately follow a 1-based ORDER BY ordinal. */
-function endsOrderOrdinal(token: Token | undefined): boolean {
-  if (token === undefined) return true;
+/** Whether `entry` may immediately follow a 1-based ORDER BY ordinal. */
+function endsOrderOrdinal(entry: Own | undefined): boolean {
+  if (entry === undefined || entry.clause !== "order") return true;
+  const { token } = entry;
   if (token.text === "," || token.text === ";" || token.text === ")") {
     return true;
   }
   const word = lower(token);
-  return word === "asc" || word === "desc" || CLAUSES.has(word);
+  return word === "asc" || word === "desc";
 }
 
 /**
@@ -199,7 +207,7 @@ function ordersByDiscrepancyPosition(
     }
     const previous = own[at - 1]?.token;
     if (previous?.text !== "," && lower(previous) !== "by") return false;
-    if (!endsOrderOrdinal(own[at + 1]?.token)) return false;
+    if (!endsOrderOrdinal(own[at + 1])) return false;
     const index = Number(token.text) - 1;
     if (index < 0) return false;
     return (
@@ -281,8 +289,7 @@ export function planDiscrepancy(query: string): DiscrepancyPlan {
       bareItems.set(plain.item, plain.alias ?? name);
       if (plain.alias !== undefined) aliases.push(plain.alias);
     }
-    const ownTokens = own.map(({ token }) => token);
-    if (leaksScopeAlias(ownTokens, aliases, taintedIn, table)) {
+    if (leaksScopeAlias(own, significant, aliases, taintedIn, table)) {
       refuseDiscrepancy();
     }
 

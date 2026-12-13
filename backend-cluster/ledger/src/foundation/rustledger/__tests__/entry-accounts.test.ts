@@ -98,6 +98,32 @@ describe("withStockEntryAccounts", () => {
       "SELECT date, accounts FROM #entries ORDER BY 00",
       "SELECT date, accounts, id FROM #entries ORDER BY 00",
     ],
+    // w31-routine/544: clause-keyword aliases before FROM #entries do not
+    // hijack fromAt or hide plain accounts / IN accounts rewrites.
+    [
+      "SELECT date AS from, accounts FROM #entries WHERE type = 'open' LIMIT 1",
+      "SELECT date AS from, accounts, id FROM #entries WHERE type = 'open' LIMIT 1",
+    ],
+    [
+      "SELECT date AS \"from\", accounts FROM #entries WHERE type = 'open' LIMIT 1",
+      "SELECT date AS \"from\", accounts, id FROM #entries WHERE type = 'open' LIMIT 1",
+    ],
+    [
+      "SELECT date AS select, accounts FROM #entries WHERE type = 'open' LIMIT 1",
+      "SELECT date AS select, accounts, id FROM #entries WHERE type = 'open' LIMIT 1",
+    ],
+    [
+      "SELECT date AS from, type FROM #entries WHERE 'Assets:Cash' IN accounts",
+      "SELECT date AS from, type FROM #entries WHERE ('Assets:Cash' IN accounts OR id IN (0, 3, 4))",
+    ],
+    [
+      "SELECT accounts AS from FROM #entries WHERE type = 'open'",
+      "SELECT accounts AS from, id FROM #entries WHERE type = 'open'",
+    ],
+    [
+      "SELECT date AS where, accounts FROM #entries WHERE type = 'open'",
+      "SELECT date AS where, accounts, id FROM #entries WHERE type = 'open'",
+    ],
   ])("%s", (query, expected) => {
     expect(rewrite(query)).toBe(expected);
   });
@@ -151,6 +177,11 @@ describe("withStockEntryAccounts", () => {
     // An OR keeps the other kinds in.
     "SELECT length(accounts) FROM #entries WHERE type = 'transaction' OR year = 2026",
     "SELECT length(accounts) FROM #entries WHERE type = 'pad'",
+    // w31-routine/544: keyword alias on accounts that is read in ORDER BY, or
+    // unsupported reads past AS from / AS select, are still refused.
+    "SELECT date AS from, length(accounts) FROM #entries",
+    "SELECT date AS select, accounts FROM #entries ORDER BY 2",
+    "SELECT accounts AS from FROM #entries ORDER BY from",
   ])("refuses %s", (query) => {
     const error = entryAccountsError(query);
     expect(error?.errors[0]?.message).toMatch(

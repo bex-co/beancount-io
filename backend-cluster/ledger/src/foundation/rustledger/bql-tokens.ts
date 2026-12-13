@@ -15,9 +15,42 @@ export type Token = {
 /** FROM keywords that keep the rows postings: `FROM OPEN ON …`, `CLOSE`, `CLEAR`. */
 const FROM_KEYWORDS: ReadonlySet<string> = new Set(["open", "close", "clear"]);
 
+/** Punctuation that can never immediately follow a subquery's `SELECT` keyword. */
+const NON_SELECT_NEXT_PUNCT: ReadonlySet<string> = new Set([
+  ")",
+  ",",
+  ";",
+  ".",
+  "[",
+  "]",
+  "=",
+  "!",
+  "<",
+  ">",
+  "~",
+  "/",
+  "%",
+]);
+
+/** Binary/postfix words that can never immediately follow a subquery's `SELECT` keyword. */
+const NON_SELECT_NEXT_WORDS: ReadonlySet<string> = new Set([
+  "as",
+  "and",
+  "or",
+  "in",
+  "is",
+  "like",
+  "between",
+  "asc",
+  "desc",
+  "by",
+  "on",
+]);
+
 /**
  * Whether `tokens[at]` opens a parenthesized subquery: `(` followed, after any
- * nested `(`, by the word `SELECT` (case-insensitive).
+ * nested `(`, by the word `SELECT` (case-insensitive) starting a target list
+ * rather than a column expression such as `(select)` or `(select = 'x')`.
  */
 export function isParenthesizedSelect(
   tokens: readonly Token[],
@@ -27,7 +60,19 @@ export function isParenthesizedSelect(
   let i = at + 1;
   while (tokens[i]?.text === "(") i += 1;
   const next = tokens[i];
-  return next?.kind === "word" && next.text.toLowerCase() === "select";
+  if (next?.kind !== "word" || next.text.toLowerCase() !== "select") {
+    return false;
+  }
+  const after = tokens[i + 1];
+  if (after === undefined) return false;
+  if (NON_SELECT_NEXT_PUNCT.has(after.text)) return false;
+  if (
+    after.kind === "word" &&
+    NON_SELECT_NEXT_WORDS.has(after.text.toLowerCase())
+  ) {
+    return false;
+  }
+  return true;
 }
 
 /**

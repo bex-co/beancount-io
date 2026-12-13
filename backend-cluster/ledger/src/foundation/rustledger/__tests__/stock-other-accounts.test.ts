@@ -174,6 +174,19 @@ describe("withStockOtherAccounts", () => {
       "SELECT date FROM #entries WHERE 'Assets:Broker' IN accounts",
       "SELECT date FROM #entries WHERE 'Assets:Broker' IN accounts",
     ],
+    // w31-routine/544: clause-keyword aliases before other_accounts do not truncate selectListEnd.
+    [
+      "SELECT account AS from, other_accounts FROM #postings",
+      "SELECT account AS from, other_accounts, id, account FROM #postings",
+    ],
+    [
+      "SELECT account AS select, other_accounts FROM #postings WHERE year = 2026",
+      "SELECT account AS select, other_accounts, id, account FROM #postings WHERE year = 2026",
+    ],
+    [
+      "SELECT other_accounts AS from FROM #postings",
+      "SELECT other_accounts AS from, id, account FROM #postings",
+    ],
   ])("%s", (query, expected) => {
     expect(rewrite(query)).toBe(expected);
   });

@@ -1,6 +1,7 @@
 import type { QueryResult } from "@rustledger/wasm";
 import {
   latestFirst,
+  lower,
   type Own,
   type Query,
   selectItems,
@@ -146,8 +147,14 @@ function spansOf(own: Own[]) {
     spans[clause] += end - start;
     if (clause === "order") spans.keys = Math.max(spans.keys, commas + 1);
   };
-  for (const { token, rel, clause: at } of own) {
-    if (at !== clause || (rel === 0 && token.text.toLowerCase() === at)) {
+  for (let i = 0; i < own.length; i += 1) {
+    const { token, rel, clause: at } = own[i] as Own;
+    const repeatedByClause =
+      rel === 0 &&
+      (at === "group" || at === "order") &&
+      lower(token) === at &&
+      lower(own[i + 1]?.token) === "by";
+    if (at !== clause || repeatedByClause) {
       close();
       clause = at;
       start = token.start;

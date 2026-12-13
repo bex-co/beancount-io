@@ -213,6 +213,59 @@ describe("planDiscrepancy", () => {
         /balances\.discrepancy cannot be used here.*SELECT date, account, amount, discrepancy FROM balances/,
       );
   });
+
+  it("fills and guards discrepancy queries carrying clause-keyword aliases (w31-routine/544)", () => {
+    expect(
+      fill("SELECT date AS from, discrepancy FROM balances"),
+    ).toMatchObject({
+      query:
+        "SELECT date AS from, discrepancy, date, account, amount FROM balances",
+      hidden: 3,
+      columns: [1],
+    });
+    expect(
+      fill('SELECT date AS "from", discrepancy FROM balances'),
+    ).toMatchObject({
+      query:
+        'SELECT date AS "from", discrepancy, date, account, amount FROM balances',
+      hidden: 3,
+      columns: [1],
+    });
+    expect(
+      fill("SELECT date AS select, discrepancy FROM #balances"),
+    ).toMatchObject({
+      query:
+        "SELECT date AS select, discrepancy, date, account, amount FROM #balances",
+      hidden: 3,
+      columns: [1],
+    });
+    expect(fill("SELECT discrepancy AS from FROM balances")).toMatchObject({
+      query: "SELECT discrepancy AS from, date, account, amount FROM balances",
+      hidden: 3,
+      columns: [0],
+    });
+    expect(fill('SELECT discrepancy AS "from" FROM balances')).toMatchObject({
+      query:
+        'SELECT discrepancy AS "from", date, account, amount FROM balances',
+      hidden: 3,
+      columns: [0],
+    });
+
+    for (const query of [
+      "SELECT date AS from, discrepancy FROM balances WHERE discrepancy IS NOT NULL",
+      'SELECT date AS "from", discrepancy FROM balances WHERE discrepancy IS NOT NULL',
+      "SELECT date AS select, discrepancy FROM balances WHERE discrepancy IS NOT NULL",
+      "SELECT date AS where, discrepancy FROM balances ORDER BY 2",
+      "SELECT discrepancy AS from FROM balances ORDER BY from",
+      'SELECT discrepancy AS "from" FROM balances ORDER BY from',
+      "SELECT discrepancy AS from FROM balances WHERE from IS NOT NULL",
+      "SELECT date, d FROM (SELECT date AS from, discrepancy AS d FROM balances)",
+    ]) {
+      expect(() => planDiscrepancy(query)).toThrow(
+        /balances\.discrepancy cannot be used here/,
+      );
+    }
+  });
 });
 
 describe("applyDiscrepancy", () => {

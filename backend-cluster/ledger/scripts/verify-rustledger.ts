@@ -7245,6 +7245,182 @@ async function verifyStockRewriterParenthesizedArgs(): Promise<void> {
   );
 }
 
+/**
+ * w31-routine/544: `selectScopes` and `fromAt` in `bql-select-scopes.ts` must
+ * not mistake `AS "<clause-keyword>"` / `AS <clause-keyword>` aliases or
+ * clause-named alias references (`GROUP BY from, balance`) for SQL clauses or
+ * new SELECT scopes. Pins the raw `@rustledger/wasm` gaps and the full
+ * `LedgerShellService` refusal/fill behavior across MCP, REST, and GraphQL.
+ */
+async function verifySelectScopeKeywordAliases(): Promise<void> {
+  const source = [
+    "2026-01-01 open Assets:Bank:Checking USD",
+    "2026-01-01 open Expenses:Food USD",
+    '2026-01-02 * "Cafe" "coffee"',
+    "  Expenses:Food          10.00 USD",
+    "  Assets:Bank:Checking  -10.00 USD",
+    '2026-01-03 * "Market" "groceries"',
+    "  Expenses:Food          25.00 USD",
+    "  Assets:Bank:Checking  -25.00 USD",
+    "2026-01-04 balance Assets:Bank:Checking  -100.00 USD",
+    "",
+  ].join("\n");
+  const files = { "main.bean": source };
+
+  await withLedger(files, "main.bean", (ledger) => {
+    const rawInvGroup = ledger.query(
+      "SELECT account AS from, balance, count(*) GROUP BY 2",
+    );
+    assert(
+      rawInvGroup.errors.length === 0 && rawInvGroup.rows.length === 1,
+      "raw engine still collapses GROUP BY balance past AS from (w31-routine/544)",
+    );
+
+    const rawCoverage = ledger.query(
+      "SELECT date, account AS select, count(*) GROUP BY account",
+    );
+    assert(
+      rawCoverage.errors.length === 0 && rawCoverage.rows.length === 2,
+      "raw engine still returns arbitrary first-row date past AS select (w31-routine/544)",
+    );
+
+    const rawEntries = ledger.query(
+      "SELECT date AS from, accounts FROM #entries WHERE type = 'open' LIMIT 1",
+    );
+    deepStrictEqual(
+      rawEntries.rows,
+      [["2026-01-01", []]],
+      "raw engine still leaves #entries.accounts empty for open directives past AS from (w31-routine/544)",
+    );
+
+    const rawDiscrepancy = ledger.query(
+      "SELECT date AS from, discrepancy FROM balances",
+    );
+    deepStrictEqual(
+      rawDiscrepancy.rows,
+      [["2026-01-04", null]],
+      "raw engine still leaves balances.discrepancy null past AS from (w31-routine/544)",
+    );
+  });
+
+  const shell = new LedgerShellService(
+    singleFileRepoFactory(source) as never,
+    {} as never,
+  );
+  const base = {
+    ledgerId: "synthetic/select-scope-keyword-aliases",
+    userId: undefined,
+  };
+
+  for (const [query, expectedSubstring] of [
+    [
+      'SELECT account AS "from", balance, count(*) GROUP BY 2',
+      "inventory column balance",
+    ],
+    [
+      'SELECT account AS "from", balance AS b, count(*) GROUP BY b',
+      "inventory column balance",
+    ],
+    [
+      'SELECT b, count(*) FROM (SELECT account AS "from", balance AS b) GROUP BY b',
+      "inventory column balance",
+    ],
+    [
+      'SELECT balance, account AS "select", count(*) GROUP BY 1',
+      "inventory column balance",
+    ],
+    [
+      "SELECT account AS from, balance, count(*) GROUP BY from, balance",
+      "inventory column balance",
+    ],
+    [
+      'SELECT account AS "from", date, count(*) GROUP BY account',
+      'Bare column "date" is not grouped',
+    ],
+    [
+      'SELECT date, account AS "select", count(*) GROUP BY account',
+      'Bare column "date" is not grouped',
+    ],
+    [
+      "SELECT account AS where, date, count(*) GROUP BY account",
+      'Bare column "date" is not grouped',
+    ],
+    [
+      'SELECT date AS "from", discrepancy FROM balances WHERE discrepancy IS NOT NULL',
+      "balances.discrepancy cannot be used here",
+    ],
+  ] as const) {
+    const checkErr = (err: unknown) =>
+      err instanceof BadUserInputError &&
+      err.message.includes(expectedSubstring);
+    await rejects(
+      () => shell.queryShell({ ...base, query }),
+      checkErr,
+      `shell must refuse ${query} with "${expectedSubstring}" (w31-routine/544)`,
+    );
+    await rejects(
+      () => shell.queryShellText({ ...base, query }),
+      checkErr,
+      `shell text must refuse ${query} with "${expectedSubstring}" (w31-routine/544)`,
+    );
+  }
+
+  for (const [query, expectedRows] of [
+    [
+      'SELECT date AS "from", accounts FROM #entries WHERE type = \'open\' LIMIT 1',
+      [["2026-01-01", "Assets:Bank:Checking"]],
+    ],
+    [
+      'SELECT date AS "from", type FROM #entries WHERE \'Assets:Bank:Checking\' IN accounts',
+      [
+        ["2026-01-01", "open"],
+        ["2026-01-02", "transaction"],
+        ["2026-01-03", "transaction"],
+        ["2026-01-04", "balance"],
+      ],
+    ],
+    [
+      'SELECT date AS "from", discrepancy FROM balances',
+      [["2026-01-04", { USD: "65.00" }]],
+    ],
+    [
+      'SELECT discrepancy AS "from" FROM balances',
+      [[{ USD: "65.00" }]],
+    ],
+    [
+      'SELECT account AS "from", count(*) GROUP BY from ORDER BY from',
+      [
+        ["Assets:Bank:Checking", 2],
+        ["Expenses:Food", 2],
+      ],
+    ],
+    [
+      'SELECT account AS "select", count(*) GROUP BY select ORDER BY select',
+      [
+        ["Assets:Bank:Checking", 2],
+        ["Expenses:Food", 2],
+      ],
+    ],
+  ] as const) {
+    const res = await shell.queryShell({ ...base, query });
+    deepStrictEqual(
+      res.table?.rows,
+      expectedRows,
+      `shell rows for ${query} (w31-routine/544)`,
+    );
+    const text = await shell.queryShellText({ ...base, query });
+    deepStrictEqual(
+      text.rowCount,
+      expectedRows.length,
+      `shell text rowCount for ${query} (w31-routine/544)`,
+    );
+  }
+
+  console.log(
+    "✓ selectScopes/fromAt handle clause-keyword aliases and refs across raw engine and shell (w31-routine/544)",
+  );
+}
+
 async function main(): Promise<void> {
   await verifyValidationHints();
   const version = await getRustledgerVersion();
@@ -17304,6 +17480,7 @@ poptag #qa-pushed
   await verifyBqlDiscoveredDocuments();
   await verifyGuardCommentAndBackslashScanning();
   await verifyStockRewriterParenthesizedArgs();
+  await verifySelectScopeKeywordAliases();
 
   console.log("\nAll rustledger engine checks passed.");
 }

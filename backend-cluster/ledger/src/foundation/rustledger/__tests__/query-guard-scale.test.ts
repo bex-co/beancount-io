@@ -998,6 +998,19 @@ describe("each query guard at the size cap", () => {
       functionGapError,
       nested("SELECT ", "getitem((open_meta(", "a", ")), 'k')"),
     ],
+    // w31-routine/544: clause/scope-aware selectScopes stays strictly linear on
+    // 262 KB keyword-alias lists and deep parenthesized select references.
+    [
+      "many AS from / AS select aliases (inventoryGroupByError)",
+      inventoryGroupByError,
+      filled("SELECT ", "a AS from, b AS select, ", "balance GROUP BY 1"),
+    ],
+    [
+      "deep parentheses around select reference (inventoryGroupByError)",
+      inventoryGroupByError,
+      (size) =>
+        `${nested("SELECT ", "(", "select", ")")(size - 16)} GROUP BY 1`,
+    ],
   ])("%s reads in linear time (%#)", async (_, guard, sized) => {
     const { query, ms, limit } = await atTheCap(sized, guard);
     expect(query.length).toBeGreaterThan(CAP - 64);

@@ -1,3 +1,4 @@
+import { normalizeBqlQueryForEngine } from "@/features/ledger/service/ledger-shell-service";
 import { inventoryGroupByError } from "../inventory-group-by-guard";
 
 /** w23-routine/129: the engine collapses GROUP BY balance into one group. */
@@ -600,4 +601,62 @@ describe("inventoryGroupByError", () => {
       inventoryGroupByError(`SELECT count(*) GROUP BY ${deep("payee", 1000)}`),
     ).toBeUndefined();
   });
+
+  /**
+   * w31-routine/544: clause-keyword aliases (`AS "from"`, `AS "select"`,
+   * `AS "where"`, `AS "limit"`, bare `AS from`, etc.) and keyword-named alias
+   * references inside `GROUP BY` must not split or truncate SELECT scopes.
+   */
+  it.each([
+    'SELECT account AS "from", balance, count(*) GROUP BY 2',
+    "SELECT account AS from, balance, count(*) GROUP BY 2",
+    'SELECT account AS "from", balance AS b, count(*) GROUP BY b',
+    "SELECT account AS from, balance AS b, count(*) GROUP BY b",
+    'SELECT b, count(*) FROM (SELECT account AS "from", balance AS b) GROUP BY b',
+    "SELECT b, count(*) FROM (SELECT account AS from, balance AS b) GROUP BY b",
+    'SELECT balance, account AS "select", count(*) GROUP BY 1',
+    "SELECT balance, account AS select, count(*) GROUP BY 1",
+    'SELECT balance AS "select", count(*) GROUP BY 1',
+    'SELECT account AS "where", balance, count(*) GROUP BY 2',
+    'SELECT account AS "limit", balance, count(*) GROUP BY 2',
+    "SELECT account AS from, balance, count(*) GROUP BY from, balance",
+    "SELECT account AS where, balance, count(*) GROUP BY where, balance",
+    "SELECT account AS limit, balance, count(*) GROUP BY limit, balance",
+    "SELECT account AS having, balance, count(*) GROUP BY having, balance",
+    "SELECT account AS group, balance, count(*) GROUP BY group, balance",
+    "SELECT account AS order, balance, count(*) GROUP BY order, balance",
+    "SELECT account AS pivot, balance, count(*) GROUP BY pivot, balance",
+    "SELECT from FROM (SELECT balance AS from) GROUP BY from",
+    "SELECT select, count(*) FROM (SELECT balance AS select) GROUP BY (select)",
+    "SELECT limit, count(*) FROM (SELECT balance AS limit) GROUP BY limit",
+  ])(
+    "refuses balance grouped past keyword alias/ref in %p (w31-routine/544)",
+    (query) => {
+      for (const candidate of [query, normalizeBqlQueryForEngine(query)]) {
+        const refused = inventoryGroupByError(candidate);
+        expect(refused?.rows).toEqual([]);
+        expect(refused?.errors[0]).toMatchObject({
+          severity: "error",
+          message: expect.stringContaining("inventory column balance"),
+        });
+      }
+    },
+  );
+
+  it.each([
+    'SELECT account AS "from", count(*) GROUP BY from',
+    "SELECT account AS from, count(*) GROUP BY from",
+    'SELECT account AS "select", count(*) GROUP BY select',
+    'SELECT account AS "limit", count(*) GROUP BY limit LIMIT 5',
+    'SELECT account AS "where", count(*) GROUP BY where ORDER BY where',
+    "SELECT from FROM (SELECT account AS from) GROUP BY from",
+  ])(
+    "allows scalar GROUP BY with keyword alias in %p (w31-routine/544)",
+    (query) => {
+      expect(inventoryGroupByError(query)).toBeUndefined();
+      expect(
+        inventoryGroupByError(normalizeBqlQueryForEngine(query)),
+      ).toBeUndefined();
+    },
+  );
 });

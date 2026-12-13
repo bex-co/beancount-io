@@ -277,7 +277,8 @@ function planPostingAccounts(query: string): Plan {
 /** The SELECT's `LIMIT <n>`, or `"unread"` when it has one of another shape. */
 function limitOf(own: Own[]): Fill["limit"] | "unread" {
   const at = own.findIndex(
-    ({ token, rel }) => rel === 0 && lower(token) === "limit",
+    ({ token, rel, clause }) =>
+      rel === 0 && clause === "limit" && lower(token) === "limit",
   );
   if (at === -1) return undefined;
   const keyword = own[at]?.token;

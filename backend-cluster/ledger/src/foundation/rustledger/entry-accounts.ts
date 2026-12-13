@@ -315,9 +315,16 @@ export function rowsOf(own: Own[], significant: Token[]): Scope["rows"] {
  * `accounts` the engine reads as stock does.
  */
 export function keepsAgreeingKinds(own: Own[]): boolean {
-  const where = own.filter(
-    ({ token, clause }) => clause === "where" && lower(token) !== "where",
-  );
+  const start = own.findIndex(({ clause }) => clause === "where");
+  if (start === -1) return false;
+  const where: Own[] = [];
+  for (
+    let at = start + 1;
+    at < own.length && own[at]?.clause === "where";
+    at += 1
+  ) {
+    where.push(own[at] as Own);
+  }
   if (where.some(({ token, rel }) => rel === 0 && lower(token) === "or")) {
     return false;
   }
