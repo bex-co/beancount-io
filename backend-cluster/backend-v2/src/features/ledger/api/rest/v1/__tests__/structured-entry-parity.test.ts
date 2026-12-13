@@ -3683,6 +3683,201 @@ describe.each([
   });
 });
 
+// w31-routine/489: switching between nested snake_case and camelCase twins
+// (`source_account`/`sourceAccount` or `total_price`/`totalPrice`) on a retry
+// or preview must hash identically across MCP, REST, and GraphQL.
+describe.each([
+  ["mcp", "mcp"],
+  ["mcp", "rest"],
+  ["rest", "gql"],
+  ["gql", "mcp"],
+])(
+  "a requestId replayed across nested twin spellings from %s to %s (w31-routine/489)",
+  (first, replay) => {
+    beforeEach(() => fakeRedisIdempotencyState.reset());
+
+    const camelPadBatch: LedgerEntryInput[] = [
+      {
+        type: "pad",
+        entry: {
+          date,
+          account: "Assets:Cash",
+          sourceAccount: "Equity:Opening-Balances",
+        },
+      },
+    ];
+    const changedPadBatch: LedgerEntryInput[] = [
+      {
+        type: "pad",
+        entry: {
+          date,
+          account: "Assets:Cash",
+          sourceAccount: "Equity:Other",
+        },
+      },
+    ];
+    const camelTotalBatch: LedgerEntryInput[] = [
+      {
+        type: "transaction",
+        entry: {
+          date,
+          flag: "*",
+          postings: [
+            { account: "Assets:Cash", units: amount, totalPrice: amount },
+            {
+              account: "Expenses:Food",
+              units: { number: "-123.45", currency: "USD" },
+            },
+          ],
+        },
+      },
+    ];
+    const changedTotalBatch: LedgerEntryInput[] = [
+      {
+        type: "transaction",
+        entry: {
+          date,
+          flag: "*",
+          postings: [
+            {
+              account: "Assets:Cash",
+              units: amount,
+              totalPrice: { number: "123.450", currency: "USD" },
+            },
+            {
+              account: "Expenses:Food",
+              units: { number: "-123.45", currency: "USD" },
+            },
+          ],
+        },
+      },
+    ];
+
+    const previewOpts = replay === "mcp" ? { dry_run: true } : { dryRun: true };
+    const assertRefusal = (
+      outcome: {
+        success: boolean;
+        result?: unknown;
+        errors?: readonly { message: string }[];
+        full?: unknown;
+      },
+      expectedCode: "VALIDATION_FAILED" | "BAD_USER_INPUT",
+      expectedMessage: string,
+    ) => {
+      expect(outcome.success).toBe(false);
+      if (replay === "rest") {
+        expect(outcome.result).toMatchObject({
+          ok: false,
+          error: {
+            code: expectedCode,
+            message: expect.stringContaining(expectedMessage),
+          },
+        });
+      } else if (replay === "mcp") {
+        expect(outcome.full).toMatchObject({
+          ok: false,
+          error: {
+            code: expectedCode,
+            message: expect.stringContaining(expectedMessage),
+          },
+        });
+      } else {
+        expect(
+          (outcome.errors ?? []).some((error) =>
+            String(error.message).includes(expectedMessage),
+          ),
+        ).toBe(true);
+      }
+    };
+
+    it("replays total_price commits and previews under totalPrice and refuses a different value", async () => {
+      const f = await fixture({
+        ...identity,
+        userId: `usr_twin_tp_${first}_${replay}`,
+      });
+      f.state.commit = "tp00489";
+      try {
+        const sent = await f.call(first, snakeTotalBatch, {
+          requestId: "twin-tp-1",
+        });
+        const replayed = await f.call(replay, camelTotalBatch, {
+          requestId: "twin-tp-1",
+        });
+        const previewed = await f.call(replay, camelTotalBatch, {
+          ...previewOpts,
+          requestId: "twin-tp-1",
+        });
+        const different = await f.call(replay, changedTotalBatch, {
+          requestId: "twin-tp-1",
+        });
+
+        expect(sent.success).toBe(true);
+        expect(replayed.success).toBe(true);
+        expect(previewed.success).toBe(true);
+        const previewResult = previewed.result as Record<string, unknown>;
+        expect(
+          replay === "mcp" ? previewResult.summary : previewResult.message,
+        ).toMatch(/^Would add nothing: .*tp00489/);
+        assertRefusal(
+          different,
+          "VALIDATION_FAILED",
+          "requestId was already used with a different write request",
+        );
+        expect(f.write).toHaveBeenCalledTimes(1);
+      } finally {
+        await f.close();
+      }
+    });
+
+    it("replays source_account commits and previews under sourceAccount and refuses changed or conflicting twins", async () => {
+      const f = await fixture({
+        ...identity,
+        userId: `usr_twin_pad_${first}_${replay}`,
+      });
+      f.state.commit = "pad0489";
+      try {
+        const sent = await f.call(first, snakePadBatch, {
+          requestId: "twin-pad-1",
+        });
+        const replayed = await f.call(replay, camelPadBatch, {
+          requestId: "twin-pad-1",
+        });
+        const previewed = await f.call(replay, camelPadBatch, {
+          ...previewOpts,
+          requestId: "twin-pad-1",
+        });
+        const different = await f.call(replay, changedPadBatch, {
+          requestId: "twin-pad-1",
+        });
+        const conflicting = await f.call(replay, splitPadBatch, {
+          requestId: "twin-pad-1",
+        });
+
+        expect(sent.success).toBe(true);
+        expect(replayed.success).toBe(true);
+        expect(previewed.success).toBe(true);
+        const previewResult = previewed.result as Record<string, unknown>;
+        expect(
+          replay === "mcp" ? previewResult.summary : previewResult.message,
+        ).toMatch(/^Would add nothing: .*pad0489/);
+        assertRefusal(
+          different,
+          "VALIDATION_FAILED",
+          "requestId was already used with a different write request",
+        );
+        assertRefusal(
+          conflicting,
+          "BAD_USER_INPUT",
+          "pass one source account, not sourceAccount and source_account with different values.",
+        );
+        expect(f.write).toHaveBeenCalledTimes(1);
+      } finally {
+        await f.close();
+      }
+    });
+  },
+);
+
 // w23-routine/m38, w1/234: host usernames are case-insensitive, so the same write
 // retried with the owner spelled in another case is a retry, not a second
 // write. The unpinned credential matters: a pinned one is resolved to the

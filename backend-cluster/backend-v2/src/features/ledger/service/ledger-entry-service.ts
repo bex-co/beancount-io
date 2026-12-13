@@ -261,7 +261,7 @@ function normalizeEntryKeyTwins(
     }
     if (input.type === "transaction") {
       const postings = input.entry.postings.map((posting, postingIndex) => {
-        if (!isPresent(posting.total_price)) return posting;
+        if (!("total_price" in posting)) return posting;
         const totalPrice = resolveEntryKeyTwin({
           where: `entry ${index}`,
           field: `postings[${postingIndex}] total price`,
@@ -527,12 +527,17 @@ export class LedgerEntryService implements ILedgerEntryService {
     // GraphQL's entries argument arrives unchecked, so the schema maxItems
     // alone would leave that surface uncapped (w23-routine/103).
     assertBulkEntriesSize(inputs, "added");
+    // Fold nested twin keys (`source_account`, `total_price`) before hashing
+    // the idempotency request so retries that switch spellings hash identically,
+    // and conflicting or missing twins refuse before claiming a slot
+    // (w31-routine/489).
+    const normalizedInputs = normalizeEntryKeyTwins(inputs);
     const write = () =>
       this.writer.writeBulkEntries(
         identity.userId,
         ledgerOwner,
         ledgerName,
-        inputs,
+        normalizedInputs,
         platform,
         allowInvalid,
         dryRun,
@@ -561,7 +566,7 @@ export class LedgerEntryService implements ILedgerEntryService {
             }),
           }
         : undefined,
-      request: { inputs, allowInvalid },
+      request: { inputs: normalizedInputs, allowInvalid },
       write: dryRun ? write : () => retryLostEntryWriteRace(write),
     });
   }
@@ -616,7 +621,7 @@ export class LedgerEntryService implements ILedgerEntryService {
       request: {
         text: input.text,
         path: input.path,
-        allowInvalid: input.allowInvalid,
+        allowInvalid: input.allowInvalid === true,
       },
       // Inside the id's claim: a retry is the same write, not a second one.
       write: input.dryRun ? write : () => retryLostEntryWriteRace(write),

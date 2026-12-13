@@ -252,6 +252,386 @@ describe("addBulkEntries with a requestId", () => {
       expect(fakeRedisIdempotencyState.records.size).toBe(0);
     },
   );
+
+  // w31-routine/489: nested twin keys (`source_account`/`sourceAccount` and
+  // `total_price`/`totalPrice`) fold to the same canonical directive, so a
+  // retry that switches spelling must replay rather than fail as a different
+  // request, and malformed twins must refuse before touching Redis.
+  describe("nested twin keys (w31-routine/489)", () => {
+    const padWith = (
+      entry: Partial<{ sourceAccount: string; source_account: string }>,
+    ): LedgerEntryInput[] => [
+      {
+        type: "pad",
+        entry: {
+          date: "2026-08-30",
+          account: "Assets:Cash",
+          ...entry,
+        },
+      },
+    ];
+
+    const txnWithTotalPrice = (
+      extra: Record<string, unknown>,
+    ): LedgerEntryInput[] => [
+      {
+        type: "transaction",
+        entry: {
+          date: "2026-08-30",
+          flag: "*",
+          narration: "FX",
+          postings: [
+            {
+              account: "Assets:Cash",
+              units: { number: "5", currency: "EUR" },
+              ...extra,
+            },
+            {
+              account: "Assets:Bank",
+              units: { number: "-5", currency: "USD" },
+            },
+          ],
+        },
+      },
+    ];
+
+    it("replays pad commits and previews across source_account, sourceAccount, and identical twins", async () => {
+      const { service, writer } = entryService();
+      writer.writeBulkEntries.mockResolvedValueOnce({
+        success: true,
+        dryRun: false,
+        commit: "pad1234",
+        entryHashes: ["h-pad"],
+        validation: {
+          errorsBefore: 0,
+          errorsAfter: 0,
+          newErrors: [],
+          valid: true,
+        },
+      });
+      const snake = padWith({ source_account: "Equity:Opening-Balances" });
+      const camel = padWith({ sourceAccount: "Equity:Opening-Balances" });
+      const both = padWith({
+        sourceAccount: "Equity:Opening-Balances",
+        source_account: "Equity:Opening-Balances",
+      });
+
+      const first = await service.addBulkEntries(
+        identity,
+        "alice",
+        "books",
+        snake,
+        "web",
+        true,
+        false,
+        "pad-twin-1",
+      );
+      const replayCamel = await service.addBulkEntries(
+        identity,
+        "alice",
+        "books",
+        camel,
+        "web",
+        true,
+        false,
+        "pad-twin-1",
+      );
+      const replayBoth = await service.addBulkEntries(
+        identity,
+        "alice",
+        "books",
+        both,
+        "web",
+        true,
+        false,
+        "pad-twin-1",
+      );
+      const previewCamel = await service.addBulkEntries(
+        identity,
+        "alice",
+        "books",
+        camel,
+        "web",
+        true,
+        true,
+        "pad-twin-1",
+      );
+
+      expect(replayCamel).toEqual(first);
+      expect(replayBoth).toEqual(first);
+      expect(previewCamel).toMatchObject({
+        success: true,
+        dryRun: true,
+        replayed: true,
+        message: expect.stringMatching(/^Would add nothing: .*pad1234/),
+      });
+      expect(writer.writeBulkEntries).toHaveBeenCalledTimes(1);
+      const sentEntry = writer.writeBulkEntries.mock.calls[0][3][0].entry;
+      expect(sentEntry.sourceAccount).toBe("Equity:Opening-Balances");
+      expect("source_account" in sentEntry).toBe(false);
+    });
+
+    it("replays a sourceAccount pad commit when retried with source_account", async () => {
+      const { service, writer } = entryService();
+      const first = await service.addBulkEntries(
+        identity,
+        "alice",
+        "books",
+        padWith({ sourceAccount: "Equity:Opening-Balances" }),
+        "web",
+        true,
+        false,
+        "pad-twin-2",
+      );
+      const retry = await service.addBulkEntries(
+        identity,
+        "alice",
+        "books",
+        padWith({ source_account: "Equity:Opening-Balances" }),
+        "web",
+        true,
+        false,
+        "pad-twin-2",
+      );
+
+      expect(retry).toEqual(first);
+      expect(writer.writeBulkEntries).toHaveBeenCalledTimes(1);
+    });
+
+    it("replays transaction commits and previews across total_price, totalPrice, and identical twins", async () => {
+      const { service, writer } = entryService();
+      writer.writeBulkEntries.mockResolvedValueOnce({
+        success: true,
+        dryRun: false,
+        commit: "tp12345",
+        entryHashes: ["h-tp"],
+        validation: {
+          errorsBefore: 0,
+          errorsAfter: 0,
+          newErrors: [],
+          valid: true,
+        },
+      });
+      const price = { number: "5", currency: "USD" };
+      const snake = txnWithTotalPrice({ total_price: price });
+      const camel = txnWithTotalPrice({ totalPrice: price });
+      const both = txnWithTotalPrice({ totalPrice: price, total_price: price });
+      const nullSnake = txnWithTotalPrice({
+        totalPrice: price,
+        total_price: null,
+      });
+
+      const first = await service.addBulkEntries(
+        identity,
+        "alice",
+        "books",
+        snake,
+        "web",
+        false,
+        false,
+        "tp-twin-1",
+      );
+      const replayCamel = await service.addBulkEntries(
+        identity,
+        "alice",
+        "books",
+        camel,
+        "web",
+        false,
+        false,
+        "tp-twin-1",
+      );
+      const replayBoth = await service.addBulkEntries(
+        identity,
+        "alice",
+        "books",
+        both,
+        "web",
+        false,
+        false,
+        "tp-twin-1",
+      );
+      const replayNullSnake = await service.addBulkEntries(
+        identity,
+        "alice",
+        "books",
+        nullSnake,
+        "web",
+        false,
+        false,
+        "tp-twin-1",
+      );
+      const previewCamel = await service.addBulkEntries(
+        identity,
+        "alice",
+        "books",
+        camel,
+        "web",
+        false,
+        true,
+        "tp-twin-1",
+      );
+
+      expect(replayCamel).toEqual(first);
+      expect(replayBoth).toEqual(first);
+      expect(replayNullSnake).toEqual(first);
+      expect(previewCamel).toMatchObject({
+        success: true,
+        dryRun: true,
+        replayed: true,
+        message: expect.stringMatching(/^Would add nothing: .*tp12345/),
+      });
+      expect(writer.writeBulkEntries).toHaveBeenCalledTimes(1);
+      const sentPosting =
+        writer.writeBulkEntries.mock.calls[0][3][0].entry.postings[0];
+      expect(sentPosting.totalPrice).toEqual(price);
+      expect("total_price" in sentPosting).toBe(false);
+    });
+
+    it("replays a totalPrice commit when retried with total_price", async () => {
+      const { service, writer } = entryService();
+      const price = { number: "5", currency: "USD" };
+      const first = await service.addBulkEntries(
+        identity,
+        "alice",
+        "books",
+        txnWithTotalPrice({ totalPrice: price }),
+        "web",
+        false,
+        false,
+        "tp-twin-2",
+      );
+      const retry = await service.addBulkEntries(
+        identity,
+        "alice",
+        "books",
+        txnWithTotalPrice({ total_price: price }),
+        "web",
+        false,
+        false,
+        "tp-twin-2",
+      );
+
+      expect(retry).toEqual(first);
+      expect(writer.writeBulkEntries).toHaveBeenCalledTimes(1);
+    });
+
+    it("still refuses a changed pad source or changed totalPrice text with the same requestId", async () => {
+      const { service, writer } = entryService();
+      await service.addBulkEntries(
+        identity,
+        "alice",
+        "books",
+        padWith({ source_account: "Equity:Opening-Balances" }),
+        "web",
+        true,
+        false,
+        "pad-diff-1",
+      );
+      for (const dryRun of [false, true]) {
+        await expect(
+          service.addBulkEntries(
+            identity,
+            "alice",
+            "books",
+            padWith({ sourceAccount: "Equity:Other" }),
+            "web",
+            true,
+            dryRun,
+            "pad-diff-1",
+          ),
+        ).rejects.toMatchObject({
+          constructor: ValidationError,
+          category: "VALIDATION_FAILED",
+          metadata: { field: "requestId" },
+        });
+      }
+
+      await service.addBulkEntries(
+        identity,
+        "alice",
+        "books",
+        txnWithTotalPrice({ total_price: { number: "5", currency: "USD" } }),
+        "web",
+        false,
+        false,
+        "tp-diff-1",
+      );
+      // "5" and "5.0" render different directive text, so they are different writes.
+      for (const dryRun of [false, true]) {
+        await expect(
+          service.addBulkEntries(
+            identity,
+            "alice",
+            "books",
+            txnWithTotalPrice({
+              totalPrice: { number: "5.0", currency: "USD" },
+            }),
+            "web",
+            false,
+            dryRun,
+            "tp-diff-1",
+          ),
+        ).rejects.toMatchObject({
+          constructor: ValidationError,
+          category: "VALIDATION_FAILED",
+          metadata: { field: "requestId" },
+        });
+      }
+      expect(writer.writeBulkEntries).toHaveBeenCalledTimes(2);
+    });
+
+    it.each([false, true])(
+      "refuses conflicting twins and missing pad source before touching Redis (dryRun: %s)",
+      async (dryRun) => {
+        const { service, writer } = entryService();
+        const claimSpy = jest.spyOn(
+          mockFakeRedisIdempotency.redisIdempotencyStore,
+          "claim",
+        );
+        const peekSpy = jest.spyOn(
+          mockFakeRedisIdempotency.redisIdempotencyStore,
+          "peek",
+        );
+        try {
+          const invalidBatches: LedgerEntryInput[][] = [
+            padWith({
+              sourceAccount: "Equity:A",
+              source_account: "Equity:B",
+            }),
+            padWith({}),
+            txnWithTotalPrice({
+              totalPrice: { number: "5", currency: "USD" },
+              total_price: { number: "5.0", currency: "USD" },
+            }),
+          ];
+
+          for (const [index, batch] of invalidBatches.entries()) {
+            await expect(
+              service.addBulkEntries(
+                identity,
+                "alice",
+                "books",
+                batch,
+                "web",
+                false,
+                dryRun,
+                `bad-twin-${index}`,
+              ),
+            ).rejects.toBeInstanceOf(BadUserInputError);
+          }
+
+          expect(writer.writeBulkEntries).not.toHaveBeenCalled();
+          expect(claimSpy).not.toHaveBeenCalled();
+          expect(peekSpy).not.toHaveBeenCalled();
+          expect(fakeRedisIdempotencyState.records.size).toBe(0);
+        } finally {
+          claimSpy.mockRestore();
+          peekSpy.mockRestore();
+        }
+      },
+    );
+  });
 });
 
 describe("appendDirectiveText with a requestId", () => {
@@ -307,6 +687,46 @@ describe("appendDirectiveText with a requestId", () => {
       wrote: [],
     });
     await first;
+    expect(directiveAppend.appendDirectiveText).toHaveBeenCalledTimes(1);
+  });
+
+  // w31-routine/489: DirectiveAppendWorkflow defaults allowInvalid to false, so
+  // omitting it and passing allowInvalid: false hash as the same write.
+  it("treats omitted allowInvalid and explicit allowInvalid: false as the same request", async () => {
+    const { service, directiveAppend } = entryService();
+    const text = '2026-11-01 note Assets:Bank "hi"\n';
+
+    const first = await service.appendDirectiveText(
+      identity,
+      "alice",
+      "books",
+      { text },
+      "txt-allow-1",
+    );
+    const retryFalse = await service.appendDirectiveText(
+      identity,
+      "alice",
+      "books",
+      { text, allowInvalid: false },
+      "txt-allow-1",
+    );
+
+    expect(retryFalse).toEqual(first);
+    expect(directiveAppend.appendDirectiveText).toHaveBeenCalledTimes(1);
+
+    await expect(
+      service.appendDirectiveText(
+        identity,
+        "alice",
+        "books",
+        { text, allowInvalid: true },
+        "txt-allow-1",
+      ),
+    ).rejects.toMatchObject({
+      constructor: ValidationError,
+      category: "VALIDATION_FAILED",
+      metadata: { field: "requestId" },
+    });
     expect(directiveAppend.appendDirectiveText).toHaveBeenCalledTimes(1);
   });
 });
