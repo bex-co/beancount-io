@@ -667,7 +667,16 @@ describe("executeEditLedgerFiles", () => {
       );
       expect(result).toMatchObject({
         ok: true,
-        result: { count: 1, operations: [{ path: "race.bean" }] },
+        result: {
+          count: 1,
+          operations: [{ path: "race.bean" }],
+          validation: {
+            valid: false,
+            errorsBefore: 0,
+            errorsAfter: 1,
+            newErrors: [{ message: BROKEN.message, source: "race.bean:2" }],
+          },
+        },
       });
       expect(repo.committed()).toBe(2);
       expect(repo.remote()).toBe("; 0\n; 1\n");
@@ -918,16 +927,7 @@ describe("executeEditLedgerFiles", () => {
       ]),
     };
     const ledgerData = {
-      getErrors: jest
-        .fn()
-        .mockResolvedValueOnce([])
-        .mockResolvedValueOnce([])
-        .mockResolvedValueOnce([
-          {
-            message: "Transaction does not balance",
-            source: { filename: "new.bean", lineno: 1 },
-          },
-        ]),
+      getErrors: jest.fn().mockResolvedValue([]),
     };
     const result = await executeEditLedgerFiles(
       {
@@ -942,6 +942,7 @@ describe("executeEditLedgerFiles", () => {
         allow_invalid: true,
       },
     );
+    expect(ledgerData.getErrors).toHaveBeenCalledTimes(1);
     expect(result).toEqual({
       ok: true,
       result: {

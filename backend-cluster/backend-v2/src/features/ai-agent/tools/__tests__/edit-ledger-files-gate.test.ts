@@ -48,7 +48,7 @@ function setup(opts: { current?: unknown[]; projected?: unknown[] }) {
     );
   const commits = () =>
     ledgerRepo.changeFiles.mock.calls.filter(([call]) => !call.dryRun);
-  return { run, commits };
+  return { run, commits, ledgerData };
 }
 
 describe("file writes gate on new bean-check errors", () => {
@@ -84,11 +84,87 @@ describe("file writes gate on new bean-check errors", () => {
     expect(commits()).toHaveLength(0);
   });
 
-  it("commits deliberately with allow_invalid", async () => {
-    const { run, commits } = setup({ projected: [BROKEN] });
+  it("commits deliberately with allow_invalid and surfaces gateFileWrite's verdict", async () => {
+    const { run, commits, ledgerData } = setup({ projected: [BROKEN] });
     const result = await run({ dry_run: false, allow_invalid: true });
-    expect(result).toMatchObject({ ok: true });
+    expect(result).toMatchObject({
+      ok: true,
+      result: {
+        summary:
+          "Committed 1 change(s) to main.bean. 1 new bean-check error: Account Assets:Chekcing was never opened (main.bean:3)",
+        validation: {
+          valid: false,
+          errorsBefore: 0,
+          errorsAfter: 1,
+          newErrors: [
+            {
+              message: "Account Assets:Chekcing was never opened",
+              source: "main.bean:3",
+            },
+          ],
+        },
+      },
+    });
     expect(commits()).toHaveLength(1);
+    expect(ledgerData.getErrors).toHaveBeenCalledTimes(1);
+  });
+
+  // w31-routine/499: bean-check never reports custom "budget" issues, so
+  // discarding gateFileWrite's verdict on commit lost budget errors even when
+  // allow_invalid committed deliberately.
+  it("keeps gateFileWrite's budget errors on an allow_invalid commit", async () => {
+    const ledgerRepo = {
+      getFilesContent: jest.fn().mockResolvedValue([
+        {
+          path: "main.bean",
+          content: "2026-01-01 open Expenses:Food USD\n",
+          sha: "sha1",
+        },
+      ]),
+      changeFiles: jest.fn().mockResolvedValue({ commit: "abc123" }),
+      checkProjectedFiles: jest.fn().mockResolvedValue([]),
+    };
+    const ledgerData = { getErrors: jest.fn().mockResolvedValue([]) };
+    const ledgerAccount = {
+      getAccounts: jest.fn().mockResolvedValue(["Expenses:Food"]),
+    };
+    const result = await executeEditLedgerFiles(
+      {
+        services: { ledgerRepo, ledgerData, ledgerAccount } as any,
+        identity: IDENTITY,
+        ledgerId: LEDGER_ID,
+      },
+      {
+        description: "add budget",
+        files: [
+          {
+            operation: "update",
+            path: "main.bean",
+            old_string: "2026-01-01 open Expenses:Food USD",
+            new_string:
+              '2026-01-01 open Expenses:Food USD\n2026-09-01 custom "budget" Expenses:Fod "monthly" 200.00 USD',
+          },
+        ],
+        dry_run: false,
+        allow_invalid: true,
+      },
+    );
+    const expectedMessage =
+      "budget account Expenses:Fod is not opened in this ledger, nor is any account under it; nearest: Expenses:Food";
+    expect(result).toMatchObject({
+      ok: true,
+      result: {
+        commit: "abc123",
+        summary: `Committed 1 change(s) to main.bean. 1 new bean-check error: ${expectedMessage} (main.bean:2)`,
+        validation: {
+          valid: false,
+          errorsBefore: 0,
+          errorsAfter: 1,
+          newErrors: [{ message: expectedMessage, source: "main.bean:2" }],
+        },
+      },
+    });
+    expect(ledgerData.getErrors).toHaveBeenCalledTimes(1);
   });
 
   it("accepts the allowInvalid spelling and refuses a split pair", async () => {
@@ -196,7 +272,12 @@ describe("an exact-text edit's new errors at the line in the file as it stands",
         : [],
     );
 
-  function run(content: string, files: object[], dryRun: boolean) {
+  function run(
+    content: string,
+    files: object[],
+    dryRun: boolean,
+    allowInvalid = false,
+  ) {
     const ledgerRepo = {
       getFilesContent: jest
         .fn()
@@ -224,6 +305,7 @@ describe("an exact-text edit's new errors at the line in the file as it stands",
           ...file,
         })),
         dry_run: dryRun,
+        ...(allowInvalid && { allow_invalid: true }),
       } as never,
     );
   }
@@ -332,6 +414,26 @@ describe("an exact-text edit's new errors at the line in the file as it stands",
     );
     expect(preview).toMatchObject({
       result: { validation: { newErrors: [{ source: "a.bean:7" }] } },
+    });
+  });
+
+  it("reports the written line on an allow_invalid commit (docs/mcp.md)", async () => {
+    const committed = await run(
+      FILE,
+      [{ old_string: "two", new_string: "2a\n2b\n2c" }],
+      false,
+      true,
+    );
+    expect(committed).toMatchObject({
+      ok: true,
+      result: {
+        validation: {
+          valid: false,
+          errorsBefore: 0,
+          errorsAfter: 1,
+          newErrors: [{ message: "bad line", source: "a.bean:7" }],
+        },
+      },
     });
   });
 });

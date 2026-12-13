@@ -24,14 +24,16 @@ import {
   unloadedNotice,
 } from "@/features/ledger/utils/file-write-gate";
 import { staleFileConflict } from "@/features/ledger/utils/stale-file-conflict";
-import type { LineEdit } from "@/features/ledger/utils/bean-check-errors";
+import type {
+  LineEdit,
+  WriteValidation,
+} from "@/features/ledger/utils/bean-check-errors";
 import { assertBlobShaFormat } from "@/features/ledger/utils/blob-sha";
 import { normalizeAgentRepoPath } from "./agent-repo-path";
 import {
   readBeanCheckErrors,
   summarizeWrite,
   toWriteValidation,
-  withPostWriteValidation,
 } from "@/features/ledger/utils/write-validation";
 import { unifiedDiff } from "@/shared/unified-diff";
 import { assertWritableText } from "@/shared/file-content";
@@ -180,12 +182,7 @@ type EditLedgerFilesResult = {
   commit?: string;
   wrote: { path: string }[];
   entryHashes: string[];
-  validation: {
-    errorsBefore: number;
-    errorsAfter: number;
-    newErrors: { message: string; source?: string }[];
-    valid: boolean;
-  };
+  validation: WriteValidation;
 };
 
 /**
@@ -639,11 +636,16 @@ export async function executeEditLedgerFiles(
 
       // The gate: the commit refuses what its own preview would (w23-routine/m15).
       // The service dry run first, so path, size and include refusals keep
-      // their own errors; then bean-check over the projected contents. An
-      // attempt re-applied after a lost race is checked the same way, against
-      // the content it lands on: checking only the first let an edit that
-      // breaks the winner's text commit without `allow_invalid` (w31-routine/132).
-      const check = async (attempt: Attempt): Promise<string[]> => {
+      // their own errors; then bean-check and budget checks over the projected
+      // contents. An attempt re-applied after a lost race is checked the same
+      // way, against the content it lands on: checking only the first let an
+      // edit that breaks the winner's text commit without `allow_invalid`
+      // (w31-routine/132). Returning gateFileWrite's verdict (at post-write
+      // lines, since dryRun is false) keeps budget errors and avoids two extra
+      // getErrors reads (w31-routine/499).
+      const check = async (
+        attempt: Attempt,
+      ): Promise<{ validation: WriteValidation; notLoaded: string[] }> => {
         await services.ledgerRepo.changeFiles({
           ledgerId,
           identity,
@@ -652,7 +654,7 @@ export async function executeEditLedgerFiles(
           dryRun: true,
           removeIncludesFlag,
         });
-        await gateFileWrite(
+        const validation = await gateFileWrite(
           services,
           identity,
           ledgerId,
@@ -662,31 +664,27 @@ export async function executeEditLedgerFiles(
         ).catch((error: unknown) => {
           throw offersAllowInvalid ? error : withoutAllowInvalidOffer(error);
         });
-        return unloadedLedgerFiles(
+        const notLoaded = await unloadedLedgerFiles(
           services,
           identity,
           ledgerId,
           overlaysOf(attempt),
         );
+        return { validation, notLoaded };
       };
       // The verdict and the summary describe the attempt that committed.
       const commit = async (
         attempt: Attempt,
+        validation: WriteValidation,
         notLoaded: string[],
       ): Promise<EditLedgerFilesResult> => {
-        const { validation, written } = await withPostWriteValidation(
-          services,
-          identity,
+        const written = await services.ledgerRepo.changeFiles({
           ledgerId,
-          () =>
-            services.ledgerRepo.changeFiles({
-              ledgerId,
-              identity,
-              operations: attempt.operations,
-              message: description,
-              removeIncludesFlag,
-            }),
-        );
+          identity,
+          operations: attempt.operations,
+          message: description,
+          removeIncludesFlag,
+        });
         toolLogger.info("File operations committed", {
           userId: identity.userId,
           fileCount: files.length,
@@ -714,9 +712,9 @@ export async function executeEditLedgerFiles(
 
       let attempt = first;
       for (let tries = 1; ; tries += 1) {
-        const notLoaded = await check(attempt);
+        const { validation, notLoaded } = await check(attempt);
         try {
-          return await commit(attempt, notLoaded);
+          return await commit(attempt, validation, notLoaded);
         } catch (error) {
           if (
             !retryable ||

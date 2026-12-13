@@ -669,13 +669,37 @@ describe("a file write that adds a budget on an unopened account is a new error"
 
   it("commits it with allow_invalid / allowInvalid, reporting the budget", () =>
     withFixture(ledger(), async (f) => {
-      const { edit, put } = writes(BUDGET("Expenses:Food:Grocery"));
-      const result = await f.mcp("updateLedgerFiles", {
-        ...edit,
-        dry_run: false,
-        allow_invalid: true,
-      });
-      expect(result.isError).toBeFalsy();
+      const { edit, whole, put } = writes(BUDGET("Expenses:Food:Grocery"));
+      const created = {
+        files: [
+          {
+            path: "new-budgets.bean",
+            content: `${BUDGET("Expenses:Food:Grocery")}\n`,
+          },
+        ],
+      };
+      for (const [name, args, source] of [
+        ["updateLedgerFiles", edit, "main.bean:4"],
+        ["updateLedgerFiles", whole, "main.bean:4"],
+        ["createLedgerFiles", created, "new-budgets.bean:1"],
+      ] as const) {
+        const result = await f.mcp(name, {
+          ...args,
+          dry_run: false,
+          allow_invalid: true,
+        });
+        expect(result.isError).toBeFalsy();
+        const out = (result.structuredContent as any).result;
+        expect(out.validation).toMatchObject({
+          valid: false,
+          errorsBefore: 0,
+          errorsAfter: 1,
+          newErrors: [{ message: UNOPENED, source }],
+        });
+        expect(out.summary).toContain(
+          `1 new bean-check error: ${UNOPENED} (${source})`,
+        );
+      }
       const response = await f.send("PUT", "main.bean", {
         ...put,
         allowInvalid: true,
@@ -683,9 +707,9 @@ describe("a file write that adds a budget on an unopened account is a new error"
       expect(response.status).toBe(200);
       expect(await response.json()).toMatchObject({
         valid: false,
-        newErrors: [{ message: UNOPENED }],
+        newErrors: [{ message: UNOPENED, source: "main.bean:4" }],
       });
-      expect(f.changeLedgerFiles).toHaveBeenCalledTimes(2);
+      expect(f.changeLedgerFiles).toHaveBeenCalledTimes(4);
     }));
 
   it.each([
@@ -855,7 +879,46 @@ describe("a file write that adds a budget in a currency its account's open forbi
 
   it("commits it with allow_invalid / allowInvalid, reporting the budget", () =>
     withFixture(ledger(), async (f) => {
-      const { put } = append(BUDGET("Expenses:Food:Groceries", "EUR"));
+      const { edit, put } = append(BUDGET("Expenses:Food:Groceries", "EUR"));
+      const updated = await f.mcp("updateLedgerFiles", {
+        ...edit,
+        dry_run: false,
+        allow_invalid: true,
+      });
+      expect(updated.isError).toBeFalsy();
+      expect((updated.structuredContent as any).result).toMatchObject({
+        summary: expect.stringContaining(
+          `1 new bean-check error: ${GROCERIES} (main.bean:3)`,
+        ),
+        validation: {
+          valid: false,
+          errorsBefore: 0,
+          errorsAfter: 1,
+          newErrors: [{ message: GROCERIES, source: "main.bean:3" }],
+        },
+      });
+      const created = await f.mcp("createLedgerFiles", {
+        files: [
+          {
+            path: "new-budgets.bean",
+            content: `${BUDGET("Expenses:Food:Groceries", "EUR")}\n`,
+          },
+        ],
+        dry_run: false,
+        allow_invalid: true,
+      });
+      expect(created.isError).toBeFalsy();
+      expect((created.structuredContent as any).result).toMatchObject({
+        summary: expect.stringContaining(
+          `1 new bean-check error: ${GROCERIES} (new-budgets.bean:1)`,
+        ),
+        validation: {
+          valid: false,
+          errorsBefore: 0,
+          errorsAfter: 1,
+          newErrors: [{ message: GROCERIES, source: "new-budgets.bean:1" }],
+        },
+      });
       const response = await f.send("PUT", "main.bean", {
         ...put,
         allowInvalid: true,
@@ -863,9 +926,9 @@ describe("a file write that adds a budget in a currency its account's open forbi
       expect(response.status).toBe(200);
       expect(await response.json()).toMatchObject({
         valid: false,
-        newErrors: [{ message: GROCERIES }],
+        newErrors: [{ message: GROCERIES, source: "main.bean:3" }],
       });
-      expect(f.changeLedgerFiles).toHaveBeenCalledTimes(1);
+      expect(f.changeLedgerFiles).toHaveBeenCalledTimes(3);
     }));
 
   it.each([
@@ -1097,6 +1160,41 @@ describe("a file write that adds a budget on an account closed by its date is a 
         dry_run: false,
       });
       expect(updated.isError).toBeFalsy();
+      expect((updated.structuredContent as any).result).toMatchObject({
+        summary: expect.stringContaining(
+          `1 new bean-check error: ${RENT("2026-04-01")} (main.bean:4)`,
+        ),
+        validation: {
+          valid: false,
+          errorsBefore: 0,
+          errorsAfter: 1,
+          newErrors: [{ message: RENT("2026-04-01"), source: "main.bean:4" }],
+        },
+      });
+      const created = await f.mcp("createLedgerFiles", {
+        files: [
+          {
+            path: "new-budgets.bean",
+            content: `${BUDGET("Expenses:Rent", "2026-05-01")}\n`,
+          },
+        ],
+        allow_invalid: true,
+        dry_run: false,
+      });
+      expect(created.isError).toBeFalsy();
+      expect((created.structuredContent as any).result).toMatchObject({
+        summary: expect.stringContaining(
+          `1 new bean-check error: ${RENT("2026-05-01")} (new-budgets.bean:1)`,
+        ),
+        validation: {
+          valid: false,
+          errorsBefore: 0,
+          errorsAfter: 1,
+          newErrors: [
+            { message: RENT("2026-05-01"), source: "new-budgets.bean:1" },
+          ],
+        },
+      });
       const response = await f.send("PUT", "main.bean", {
         ...put,
         allowInvalid: true,
@@ -1104,9 +1202,9 @@ describe("a file write that adds a budget on an account closed by its date is a 
       expect(response.status).toBe(200);
       expect(await response.json()).toMatchObject({
         valid: false,
-        newErrors: [{ message: RENT("2026-04-01") }],
+        newErrors: [{ message: RENT("2026-04-01"), source: "main.bean:4" }],
       });
-      expect(f.changeLedgerFiles).toHaveBeenCalledTimes(2);
+      expect(f.changeLedgerFiles).toHaveBeenCalledTimes(3);
     }));
 
   it.each([
@@ -1320,14 +1418,27 @@ describe("a file write that drops the only open of a budget's account is a new e
     });
   });
 
-  it("commits it with allow_invalid / allowInvalid, reporting the budget", () =>
-    withFixture(ledger(), async (f) => {
-      const result = await f.mcp("updateLedgerFiles", {
-        ...drop.edit,
-        dry_run: false,
-        allow_invalid: true,
-      });
-      expect(result.isError).toBeFalsy();
+  it("commits it with allow_invalid / allowInvalid, reporting the budget", async () => {
+    await withFixture(ledger(), async (f) => {
+      for (const args of [drop.edit, drop.whole]) {
+        const result = await f.mcp("updateLedgerFiles", {
+          ...args,
+          dry_run: false,
+          allow_invalid: true,
+        });
+        expect(result.isError).toBeFalsy();
+        expect((result.structuredContent as any).result).toMatchObject({
+          summary: expect.stringContaining(
+            `1 new bean-check error: ${ORPHANED} (budgets.bean:2)`,
+          ),
+          validation: {
+            valid: false,
+            errorsBefore: 0,
+            errorsAfter: 1,
+            newErrors: [AT_BUDGET],
+          },
+        });
+      }
       const response = await f.send("PUT", "main.bean", {
         ...drop.put,
         allowInvalid: true,
@@ -1337,12 +1448,44 @@ describe("a file write that drops the only open of a budget's account is a new e
         valid: false,
         newErrors: [AT_BUDGET],
       });
+      expect(f.changeLedgerFiles).toHaveBeenCalledTimes(3);
+    });
+    await withFixture(split(), async (f) => {
+      const result = await f.mcp("deleteLedgerFiles", {
+        files: [{ path: "opens.bean", sha: shaOf("opens.bean") }],
+        dry_run: false,
+        allow_invalid: true,
+      });
+      expect(result.isError).toBeFalsy();
+      expect((result.structuredContent as any).result).toMatchObject({
+        summary: expect.stringContaining(
+          `1 new bean-check error: ${ORPHANED} (budgets.bean:2)`,
+        ),
+        validation: {
+          valid: false,
+          errorsBefore: 0,
+          errorsAfter: 1,
+          newErrors: [AT_BUDGET],
+        },
+      });
+      const response = await f.send("DELETE", "opens.bean", {
+        sha: shaOf("opens.bean"),
+        message: "m",
+        allowInvalid: true,
+      });
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({
+        valid: false,
+        newErrors: [AT_BUDGET],
+      });
       expect(f.changeLedgerFiles).toHaveBeenCalledTimes(2);
-    }));
+    });
+  });
 
   // The line a preview names is the one the file holds now, before the edit
-  // moves it; a whole write names the line the budget lands on.
-  it("names a budget in the file the write edits at its line as it stands", () =>
+  // moves it; a whole write and a committed allow_invalid edit name the line
+  // the budget lands on once written (docs/mcp.md).
+  it("names a budget in the file the write edits at its line as it stands, and at its written line on allow_invalid commit", () =>
     withFixture(
       ledger({
         "main.bean": `${MAIN}${BUDGET("Expenses:Food:Groceries")}\n`,
@@ -1358,6 +1501,23 @@ describe("a file write that drops the only open of a budget's account is a new e
         ).toMatchObject({
           valid: false,
           newErrors: [{ message: ORPHANED, source: "main.bean:4" }],
+        });
+        const committed = await f.mcp("updateLedgerFiles", {
+          ...drop.edit,
+          dry_run: false,
+          allow_invalid: true,
+        });
+        expect(committed.isError).toBeFalsy();
+        expect((committed.structuredContent as any).result).toMatchObject({
+          summary: expect.stringContaining(
+            `1 new bean-check error: ${ORPHANED} (main.bean:3)`,
+          ),
+          validation: {
+            valid: false,
+            errorsBefore: 0,
+            errorsAfter: 1,
+            newErrors: [{ message: ORPHANED, source: "main.bean:3" }],
+          },
         });
         const response = await f.send("PUT", "main.bean", {
           content: `${OTHERS}\n${BUDGET("Expenses:Food:Groceries")}\n`,

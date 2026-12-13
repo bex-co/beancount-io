@@ -2,6 +2,7 @@ import "reflect-metadata";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { LedgerWorkflow } from "@/features/ledger/workflow/ledger-workflow";
+import { LedgerAccountService } from "@/features/ledger/service/ledger-account-service";
 import { LedgerRepoService } from "@/features/ledger/service/ledger-repo-service";
 import {
   AuthorizationService,
@@ -75,11 +76,15 @@ async function fixture(history: Snapshot[], baselineFails = false) {
     authorization,
   );
   const ledgerRepo = new LedgerRepoService(ledger.fava as never, authorization);
+  const ledgerAccount = new LedgerAccountService(
+    ledger.fava as never,
+    authorization,
+  );
   const server = assembleMcpRegistry(
     {
       identity,
       ledgerWorkflow: workflow,
-      services: { ledgerData, ledgerRepo },
+      services: { ledgerData, ledgerRepo, ledgerAccount },
     } as unknown as McpRequestContext,
     config,
   );
@@ -205,6 +210,103 @@ const CASES: Case[] = [
     after: {
       "main.bean": 'include "extra/*.bean"\n',
       "extra/new.bean": "BAD\n",
+    },
+  },
+  {
+    // w31-routine/499: bean-check never reports custom "budget" issues, so
+    // discarding gateFileWrite's verdict on commit dropped them on allow_invalid.
+    name: "creating a file with a budget on an unopened account reports it on allow_invalid commit",
+    initial: {
+      "main.bean":
+        'include "extra/*.bean"\n2026-01-01 open Expenses:Food USD\n',
+    },
+    tool: "createLedgerFiles",
+    args: {
+      description: "add budget",
+      allow_invalid: true,
+      files: [
+        {
+          path: "extra/budgets.bean",
+          content:
+            '2026-09-01 custom "budget" Expenses:Fod "monthly" 200.00 USD\n',
+        },
+      ],
+    },
+    newErrors: [
+      {
+        message:
+          "budget account Expenses:Fod is not opened in this ledger, nor is any account under it; nearest: Expenses:Food",
+        source: "extra/budgets.bean:1",
+      },
+    ],
+    after: {
+      "main.bean":
+        'include "extra/*.bean"\n2026-01-01 open Expenses:Food USD\n',
+      "extra/budgets.bean":
+        '2026-09-01 custom "budget" Expenses:Fod "monthly" 200.00 USD\n',
+    },
+  },
+  {
+    name: "updating a file with a budget on an unopened account reports it on allow_invalid commit",
+    initial: {
+      "main.bean": "2026-01-01 open Expenses:Food USD\n",
+    },
+    tool: "updateLedgerFiles",
+    args: {
+      description: "add budget",
+      allow_invalid: true,
+      files: [
+        {
+          path: "main.bean",
+          old_string: "2026-01-01 open Expenses:Food USD",
+          new_string:
+            '2026-01-01 open Expenses:Food USD\n2026-09-01 custom "budget" Expenses:Fod "monthly" 200.00 USD',
+        },
+      ],
+    },
+    newErrors: [
+      {
+        message:
+          "budget account Expenses:Fod is not opened in this ledger, nor is any account under it; nearest: Expenses:Food",
+        source: "main.bean:2",
+      },
+    ],
+    after: {
+      "main.bean":
+        '2026-01-01 open Expenses:Food USD\n2026-09-01 custom "budget" Expenses:Fod "monthly" 200.00 USD\n',
+    },
+  },
+  {
+    name: "deleting a file that opened a budget's account reports the orphaned budget on allow_invalid commit",
+    initial: {
+      "main.bean": 'include "opens.bean"\ninclude "budgets.bean"\n',
+      "opens.bean": "2026-01-01 open Expenses:Food USD\n",
+      "budgets.bean":
+        '2026-09-01 custom "budget" Expenses:Food "monthly" 200.00 USD\n',
+    },
+    tool: "deleteLedgerFiles",
+    args: {
+      description: "drop opens",
+      remove_includes: true,
+      allow_invalid: true,
+      files: [
+        {
+          path: "opens.bean",
+          sha: blobSha("2026-01-01 open Expenses:Food USD\n"),
+        },
+      ],
+    },
+    newErrors: [
+      {
+        message:
+          "budget account Expenses:Food is not opened in this ledger, nor is any account under it",
+        source: "budgets.bean:1",
+      },
+    ],
+    after: {
+      "main.bean": 'include "budgets.bean"\n',
+      "budgets.bean":
+        '2026-09-01 custom "budget" Expenses:Food "monthly" 200.00 USD\n',
     },
   },
   {
