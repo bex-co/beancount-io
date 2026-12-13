@@ -1302,14 +1302,22 @@ things still read otherwise:
   because the engine's `convert()` reads NULL as an empty inventory. Stock's
   inventories are NULL only when a query makes them so
   (`filter_currency(x, NULL)`). The engine's `sum()` over no rows is NULL as
-  well: without a `GROUP BY`, the engine answers one row, which now reads
-  `0 USD`, and stock answers no row at all.
+  well: without a `GROUP BY`, the engine answers one row, which reads `0 USD`
+  on the default postings scope (no `FROM`, or `FROM OPEN`/`CLOSE`/`CLEAR`)
+  and reads `NULL` over an explicit `FROM` table (`FROM postings`,
+  `FROM #postings`, `FROM #balances`, or a subquery — rustledger 0.24.0
+  evaluates literals inside an empty-group table aggregate to NULL, failing
+  `convert()` with issue #902, so the query retries without the `only()`
+  rewrite while keeping the other stock rewrites, w31-routine/507). Stock
+  answers no row at all.
 - A call with another `only()` in its arguments stays as written, and the
   inner call is rewritten. The arguments are repeated, so rewriting both would
   double the query at each level of nesting.
 - `only()` of one posting's amount or position (`only('USD', position)`), which
-  stock refuses. `filter_currency()` takes an inventory only, so the rewritten
-  query fails and the query runs again as written, without any rewrite.
+  stock refuses. `filter_currency()` takes an inventory only, so the `only()`
+  rewrite fails and the query runs again without it while keeping the other
+  stock rewrites (`findfirst()`, `parent()`, `cost_label`, `date_part()`,
+  `date_trunc()`, etc., w31-routine/507).
 
 The oracle queries `only-*` (fixture `only.bean`) pin the answers against
 stock: a settled balance, a currency an account never held, cancelled lots,

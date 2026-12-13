@@ -2670,8 +2670,141 @@ async function verifyStockOnly(): Promise<void> {
     }),
     "the query path reads only() of a zero sum as a zero amount, as stock",
   );
+  // w31-routine/507: when withStockOnly fails (empty explicit-table aggregate
+  // hitting rustledger #902, or only(c, position) refused by filter_currency),
+  // queryAsStock retries without only() while keeping every other stock
+  // rewrite, column names and finish().
+  for (const from of ["FROM #postings", "FROM postings"]) {
+    const emptyDate = await queryLedgerFilesResult(
+      files,
+      "main.bean",
+      `SELECT date_part('decade', max(date)), only('USD', units(sum(position))) ${from} WHERE account = 'Assets:DoesNotExist'`,
+    );
+    deepStrictEqual(
+      emptyDate.errors,
+      [],
+      `empty-group ${from} date_part('decade', max(date)) + only() must not crash DATE_PART (w31-routine/507)`,
+    );
+    deepStrictEqual(
+      JSON.stringify(emptyDate.rows),
+      JSON.stringify([[null, null]]),
+      `empty-group ${from} date_part('decade', max(date)) + only() reads [[null, null]]`,
+    );
+    const emptyOnly = await queryLedgerFilesResult(
+      files,
+      "main.bean",
+      `SELECT only('USD', units(sum(position))) ${from} WHERE account = 'Assets:DoesNotExist'`,
+    );
+    deepStrictEqual(
+      JSON.stringify({
+        errors: emptyOnly.errors,
+        rows: emptyOnly.rows,
+      }),
+      JSON.stringify({ errors: [], rows: [[null]] }),
+      `empty-group ${from} only() retries without only() and reads [[null]]`,
+    );
+  }
+  const emptyBare = await queryLedgerFilesResult(
+    files,
+    "main.bean",
+    "SELECT only('USD', units(sum(position))) WHERE account = 'Assets:DoesNotExist'",
+  );
+  deepStrictEqual(
+    JSON.stringify({ errors: emptyBare.errors, rows: emptyBare.rows }),
+    JSON.stringify({ errors: [], rows: [[usd("0")]] }),
+    "empty-group bare only() keeps reading 0 USD on the default postings scope",
+  );
+  const findfirstCombo = await queryLedgerFilesResult(
+    files,
+    "main.bean",
+    "SELECT findfirst('Visa', other_accounts), only('USD', position) FROM #postings WHERE account = 'Expenses:Food'",
+  );
+  deepStrictEqual(
+    JSON.stringify({
+      errors: findfirstCombo.errors,
+      columns: findfirstCombo.columns,
+      rows: findfirstCombo.rows,
+    }),
+    JSON.stringify({
+      errors: [],
+      columns: ["findfirst('Visa', other_accounts)", "only('USD', position)"],
+      rows: [[null, usd("120.40")]],
+    }),
+    "findfirst() stays anchored alongside only('USD', position) (w31-routine/507)",
+  );
+  const parentLabelCombo = await queryLedgerFilesResult(
+    files,
+    "main.bean",
+    "SELECT parent('Assets'), cost_label, only('USD', position) FROM #postings WHERE account = 'Assets:Bank:Checking' ORDER BY date LIMIT 1",
+  );
+  deepStrictEqual(
+    JSON.stringify({
+      errors: parentLabelCombo.errors,
+      columns: parentLabelCombo.columns,
+      rows: parentLabelCombo.rows,
+    }),
+    JSON.stringify({
+      errors: [],
+      columns: ["parent('Assets')", "cost_label", "only('USD', position)"],
+      rows: [["", "", usd("1000")]],
+    }),
+    "parent() and cost_label stay '' alongside only('USD', position) (w31-routine/507)",
+  );
+  const dateFieldCombo = await queryLedgerFilesResult(
+    files,
+    "main.bean",
+    "SELECT date_part('isodow', date), date_trunc('decade', date), only('USD', position) FROM #postings WHERE account = 'Assets:Bank:Checking' ORDER BY date LIMIT 1",
+  );
+  deepStrictEqual(
+    JSON.stringify({
+      errors: dateFieldCombo.errors,
+      columns: dateFieldCombo.columns,
+      rows: dateFieldCombo.rows,
+    }),
+    JSON.stringify({
+      errors: [],
+      columns: [
+        "date_part('isodow', date)",
+        "date_trunc('decade', date)",
+        "only('USD', position)",
+      ],
+      rows: [[5, "2020-01-01", usd("1000")]],
+    }),
+    "date_part('isodow', ...) and date_trunc('decade', ...) stay active alongside only('USD', position) (w31-routine/507)",
+  );
+  const distinctCombo = await queryLedgerFilesResult(
+    files,
+    "main.bean",
+    "SELECT DISTINCT units(position) WHERE number(only('USD', position)) > 0 ORDER BY units(position) LIMIT 2",
+  );
+  deepStrictEqual(
+    JSON.stringify({
+      errors: distinctCombo.errors,
+      columns: distinctCombo.columns,
+      rows: distinctCombo.rows,
+    }),
+    JSON.stringify({
+      errors: [],
+      columns: ["units(position)"],
+      rows: [[usd("120.40")], [usd("1000")]],
+    }),
+    "SELECT DISTINCT hidden sort keys are still stripped by finish() when only() retries (w31-routine/507)",
+  );
+  const invalidSibling = await queryLedgerFilesResult(
+    files,
+    "main.bean",
+    "SELECT findfirst('(', other_accounts), only('USD', position) FROM #postings",
+  );
+  if (
+    invalidSibling.errors.length === 0 ||
+    invalidSibling.errors.some((error) => error.message.includes("(?-i)^(?:"))
+  ) {
+    throw new Error(
+      `expected invalid findfirst() regex beside only() to report user's spelling, got ${JSON.stringify(invalidSibling.errors)}`,
+    );
+  }
   console.log(
-    "✓ only() of a currency the inventory holds none of reads a zero amount, as stock (w31-routine/254)",
+    "✓ only() of a currency the inventory holds none of reads a zero amount, as stock, and isolated only() retry keeps sibling stock rewrites (w31-routine/254, w31-routine/507)",
   );
 }
 

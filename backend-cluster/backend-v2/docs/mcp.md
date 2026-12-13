@@ -2444,8 +2444,11 @@ to zero, and NULL only when an argument is NULL. So a paid-off card reads
 `HAVING number(only('USD', units(sum(position)))) = 0` lists the settled
 accounts, and `ORDER BY` puts them between the negative and positive balances.
 The engine itself read NULL, and the query path fills the zero in every clause.
-An inventory that is itself NULL, such as a `sum()` over no rows, reads a zero
-too. See the [ledger notes](../../ledger/README.md#bql-only).
+An inventory that is itself NULL, such as a `sum()` over no rows on the
+default postings scope, reads a zero too; over an explicit `FROM` table
+(`FROM postings`, `FROM #postings`, `FROM #balances`, or a subquery), an
+ungrouped aggregate over no rows still reads NULL. See the
+[ledger notes](../../ledger/README.md#bql-only).
 
 `x BETWEEN low AND high` drops the rows where `x` is NULL, as stock does, so
 `WHERE cost_number BETWEEN 100 AND 200`, `WHERE cost_date BETWEEN 2025-01-01

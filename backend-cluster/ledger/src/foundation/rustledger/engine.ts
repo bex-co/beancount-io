@@ -2568,7 +2568,13 @@ export async function queryLedgerFilesResultInProcess(
  * `date_trunc` units, `getitem(open_meta(account), key)` and `#entries`
  * `has_account()` stock reads and the engine refuses (w31-routine/328), and a
  * metadata value compared with a typed one, converted to its type (w31-routine/372).
- * If the rewritten query fails, the query runs again as written but for
+ * If the rewritten query fails and `withStockOnly` changed it (`only()` of one
+ * posting's position or amount, which `filter_currency()` refuses, or an
+ * ungrouped `only()` over an empty explicit `FROM` table, where rustledger
+ * 0.24.0 fails `convert()`'s literal currency — issue #902), the query retries
+ * without `withStockOnly` first so every other stock rewrite, column-name
+ * preservation and `finish()` stay active (w31-routine/507). If it still fails
+ * (or `withStockOnly` made no change), the query runs again as written but for
  * `parse_date()` and the metadata conversions, so the error reads the user's
  * spelling, no year comes out before 100 and no metadata comparison reads
  * unconverted. If it succeeds, it keeps the column names the engine gives
@@ -2611,17 +2617,15 @@ function queryAsStock(
     accounts.finish(
       dates.finish(entries.finish(others.finish(groups.finish(result)))),
     );
-  const rewritten = withStockHasAccount(
-    withStockOnly(
-      withStockFindfirst(
-        withStockParentLeaf(
-          withStockCostLabel(
-            // After the GROUP BY keys: a SELECT DISTINCT they ran as a
-            // GROUP BY already carries its stock ORDER BY keys as hidden
-            // columns (w31-routine/497), while an explicit GROUP BY keeps
-            // its ORDER BY as written (w31-routine/353).
-            withStockOrderKeys(groups.query),
-          ),
+  const withoutOnly = withStockHasAccount(
+    withStockFindfirst(
+      withStockParentLeaf(
+        withStockCostLabel(
+          // After the GROUP BY keys: a SELECT DISTINCT they ran as a
+          // GROUP BY already carries its stock ORDER BY keys as hidden
+          // columns (w31-routine/497), while an explicit GROUP BY keeps
+          // its ORDER BY as written (w31-routine/353).
+          withStockOrderKeys(groups.query),
         ),
       ),
     ),
@@ -2631,6 +2635,10 @@ function queryAsStock(
         ledger.query(text),
       ),
   );
+  // Applied last so a `filter_currency()` / empty-table `convert()` refusal
+  // retries `withoutOnly` without discarding the other stock rewrites
+  // (w31-routine/507).
+  const rewritten = withStockOnly(withoutOnly);
   // No text reaches the engine whose `*` items stand for more columns than a
   // query can name (w31-routine/383), whose ORDER BY keys it would take seconds to
   // find, even when the stock ORDER BY keys grew it past the limit the
@@ -2643,15 +2651,26 @@ function queryAsStock(
     orderByLookupError(text) ??
     stringOutputError(text, () => valueWidthsIn(ledger, files)) ??
     rowWorkError(text, () => tableRowsIn(ledger));
+  const hasError = (answer: QueryResult) =>
+    answer.errors.some((error) => error.severity === "error");
   const refused =
     tooWide(query) ?? (rewritten === query ? undefined : tooWide(rewritten));
   if (refused !== undefined) return refused;
   if (rewritten === query) return finish(ledger.query(query));
-  const result = ledger.query(rewritten);
-  if (result.errors.some((error) => error.severity === "error")) {
-    if (rewritten === dates.query) return dates.finish(result);
+  let active = rewritten;
+  let result = ledger.query(rewritten);
+  if (hasError(result) && withoutOnly !== rewritten) {
+    const withoutOnlyRefused =
+      withoutOnly === query ? undefined : tooWide(withoutOnly);
+    if (withoutOnlyRefused !== undefined) return withoutOnlyRefused;
+    active = withoutOnly;
+    result = ledger.query(withoutOnly);
+  }
+  if (hasError(result)) {
+    if (active === dates.query) return dates.finish(result);
     return dates.finish(tooWide(dates.query) ?? ledger.query(dates.query));
   }
+  if (active === query) return finish(result);
   const { columns } = mod.query("", query) as QueryResult;
   if (columns.length > result.columns.length) return finish(result);
   return finish({

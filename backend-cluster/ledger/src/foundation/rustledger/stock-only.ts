@@ -30,21 +30,28 @@ import { type ArgSpan, type CallSpan, callSpans } from "./bql-call-args";
  * not NULL, because the engine's `convert()` reads NULL as an empty
  * inventory. Stock reads NULL there, but its inventories are NULL only when
  * a query makes them so (`filter_currency(x, NULL)`). The engine's `sum()`
- * over no rows reads NULL too, where stock returns no row at all (README,
- * "BQL `only()`").
+ * over no rows reads NULL too, where stock returns no row at all: on the
+ * default postings scope that reads `0 <currency>`, while over an explicit
+ * `FROM` table (`FROM postings`, `FROM #postings`, `FROM #balances`, or a
+ * subquery) rustledger 0.24.0 fails `convert()`'s literal currency on an
+ * empty ungrouped result (issue #902), so `queryAsStock` retries without
+ * `withStockOnly` and that cell stays NULL (README, "BQL `only()`").
  *
  * Every call is rewritten, in every clause, table and subquery, because the
  * reading does not depend on the rows. The arguments are repeated, so a call
  * with another `only()` inside it stays as written and only the inner one is
  * rewritten: the query grows by a fixed multiple, however deep the nesting.
  * A call without exactly two arguments, which the engine refuses, stays too.
- * The engine's query path runs this after the guards. When the rewritten query
- * fails (`only()` of one posting's amount or position, which stock refuses and
- * `filter_currency()` does not take), the query runs again as written, and a
- * result keeps the column names of the query as written. The BQL oracle pins
- * the answers against stock (`scripts/bql-oracle/`, `source: w31-routine/254`).
- * Remove this once the engine reads a zero sum as stock does:
- * `verify:rustledger` checks the raw engine and fails when it does.
+ * The engine's query path runs this last, after the guards and the other
+ * stock rewrites. When the rewritten query fails (`only()` of one posting's
+ * amount or position, which stock refuses and `filter_currency()` does not
+ * take, or an empty explicit-table aggregate hitting issue #902), the query
+ * retries without `withStockOnly` first — preserving every other stock
+ * rewrite, `finish()`, and the column names of the query as written
+ * (w31-routine/507). The BQL oracle pins the answers against stock
+ * (`scripts/bql-oracle/`, `source: w31-routine/254`). Remove this once the
+ * engine reads a zero sum as stock does: `verify:rustledger` checks the raw
+ * engine and fails when it does.
  */
 
 /** One string literal, with the whitespace around it. */

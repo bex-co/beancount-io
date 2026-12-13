@@ -85,4 +85,22 @@ describe("LedgerShellService only() columns", () => {
     // neg() of an amount is an amount, so its zero stays (w5/1247).
     expect(result.structured).toEqual([[null, {}, { USD: "0" }]]);
   });
+
+  it("renders NULL empty-group FROM #postings only() and preserves sibling string/int cells beside only(c, position)", async () => {
+    const emptyFrom = await answer(
+      "SELECT date_part('decade', max(date)), only('USD', units(sum(position))) FROM #postings WHERE account = 'Assets:DoesNotExist'",
+      ["int(year(max(date)) / 10)", "only('USD', units(sum(position)))"],
+      [[null, null]],
+    );
+    expect(emptyFrom.structured).toEqual([[null, null]]);
+    expect(emptyFrom.text).toEqual([""]);
+
+    const sibling = await answer(
+      "SELECT findfirst('Slate', other_accounts) AS f, parent('Assets') AS p, cost_label AS l, date_part('isodow', date) AS d, only('USD', position) AS u FROM #postings",
+      ["f", "p", "l", "d", "u"],
+      [[null, "", "", 4, usd("6.12")]],
+    );
+    expect(sibling.structured).toEqual([[null, "", "", 4, { USD: "6.12" }]]);
+    expect(sibling.text).toEqual(["         4  6.12 USD"]);
+  });
 });
