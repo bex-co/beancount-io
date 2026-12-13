@@ -1,10 +1,8 @@
 import type { QueryResult } from "@rustledger/wasm";
 import { blankBlockComments, blankStringLiterals } from "./bql-guard-scans";
 import {
-  isIdentStart,
-  isWordChar,
-  NON_CALL_KEYWORDS,
-  TailReader,
+  scanCallAndGroupFrames,
+  uniquePlaceholderSuffix,
 } from "./mixed-comparison-guard";
 
 /**
@@ -96,10 +94,6 @@ const DOTTED_IDENT = /^(?:[A-Za-z_]\w*\.)?([A-Za-z_]\w*)$/;
 const PLACEHOLDER_SCAN = /__cc_(?:composite|other)(_*)__/gi;
 const EQUALS = String.raw`(?:!=|(?<![<>=!])=(?!=))`;
 
-type Frame =
-  | { kind: "root" | "group"; parts: string[] }
-  | { kind: "call"; fn: string; parts: string[] };
-
 /** The query error for a composite `=` / `!=`, or `undefined`. */
 export function compositeComparisonError(
   query: string,
@@ -118,12 +112,7 @@ export function compositeComparisonError(
       : new Set<string>();
 
   // Pick placeholders that cannot collide with user identifiers (case-insensitively).
-  let maxSuffix = -1;
-  for (const m of unquoted.matchAll(PLACEHOLDER_SCAN)) {
-    const len = (m[1] as string).length;
-    if (len > maxSuffix) maxSuffix = len;
-  }
-  const suffix = maxSuffix < 0 ? "" : "_".repeat(maxSuffix + 1);
+  const suffix = uniquePlaceholderSuffix(unquoted, PLACEHOLDER_SCAN);
   const compositeToken = `__cc_composite${suffix}__`;
   const otherToken = `__cc_other${suffix}__`;
   const placeholders = new Set([compositeToken, otherToken]);
@@ -179,66 +168,14 @@ export function compositeComparisonError(
   // each closed group or call checks its own comparisons first and collapses
   // into a constant-size placeholder in its parent frame, keeping deeply nested
   // grouping parens and calls strictly linear in query length.
-  const stack: Frame[] = [{ kind: "root", parts: [] }];
-  let segStart = 0;
-  for (let i = 0; i < unquoted.length; i += 1) {
-    const ch = unquoted[i];
-    if (ch !== "(" && ch !== ")") continue;
-    const top = stack[stack.length - 1] as Frame;
-    if (i > segStart) top.parts.push(unquoted.slice(segStart, i));
-    segStart = i + 1;
-    if (ch === "(") {
-      stack.push(openParenFrame(top.parts, placeholders));
-      continue;
-    }
-    if (stack.length === 1) {
-      top.parts.push(")");
-      continue;
-    }
-    const closed = stack.pop() as Frame;
-    const parent = stack[stack.length - 1] as Frame;
-    const inner = closed.parts.join("");
-    if (compared.test(inner)) return compositeError();
-    const isComposite =
-      closed.kind === "call"
-        ? isCompositeCall(closed.fn, inner)
-        : isCompositeExpr(inner);
-    parent.parts.push(isComposite ? ` ${compositeToken} ` : ` ${otherToken} `);
-  }
-  if (unquoted.length > segStart) {
-    (stack[stack.length - 1] as Frame).parts.push(unquoted.slice(segStart));
-  }
-  for (const frame of stack) {
-    if (frame.parts.length === 0) continue;
-    if (compared.test(frame.parts.join(""))) return compositeError();
-  }
-  return undefined;
-}
-
-/** Decide whether `(` opens a function call or a grouping parenthesis frame. */
-function openParenFrame(
-  parentParts: string[],
-  placeholders: ReadonlySet<string>,
-): Frame {
-  const reader = new TailReader(parentParts);
-  reader.skipSpaces();
-  if (!isWordChar(reader.peek())) return { kind: "group", parts: [] };
-  const word = reader.readWhile(isWordChar);
-  if (!isIdentStart(word[0])) return { kind: "group", parts: [] };
-  if (reader.peek() === ".") {
-    while (reader.peek() === ".") {
-      reader.step();
-      reader.readWhile(isWordChar);
-    }
-    reader.truncate();
-    return { kind: "call", fn: "", parts: [] };
-  }
-  const lower = word.toLowerCase();
-  if (NON_CALL_KEYWORDS.has(lower) || placeholders.has(lower)) {
-    return { kind: "group", parts: [] };
-  }
-  reader.truncate();
-  return { kind: "call", fn: lower, parts: [] };
+  return scanCallAndGroupFrames(unquoted, placeholders, {
+    scan: (frameText) =>
+      compared.test(frameText) ? compositeError() : undefined,
+    collapseCall: (fn, inner) =>
+      isCompositeCall(fn, inner) ? ` ${compositeToken} ` : ` ${otherToken} `,
+    collapseGroup: (inner) =>
+      isCompositeExpr(inner) ? ` ${compositeToken} ` : ` ${otherToken} `,
+  });
 }
 
 function compositeError(): QueryResult {

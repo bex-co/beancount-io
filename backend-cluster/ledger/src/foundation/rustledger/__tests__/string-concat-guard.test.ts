@@ -1,8 +1,8 @@
 import { stringConcatError } from "../string-concat-guard";
 
 /**
- * w23-routine/154, extended w31-routine/520: stock concatenates str+str;
- * the engine only adds numbers.
+ * w23-routine/154, extended w31-routine/520, w31-routine/538: stock
+ * concatenates str+str; the engine only adds numbers.
  */
 describe("stringConcatError", () => {
   it.each([
@@ -28,6 +28,22 @@ describe("stringConcatError", () => {
     "JOURNAL FROM payee + '!' = 'NETFLIX!'",
     "/* leading */ JOURNAL 'Assets:Bank:Checking' FROM payee + '!' = 'NETFLIX!'",
     "journal 'Assets:Bank:Checking' from payee + '!' = 'NETFLIX!'",
+    // w31-routine/538: parenthesized operands and nested calls across SELECT, BALANCES, JOURNAL.
+    "SELECT ('a') + ('b') FROM postings LIMIT 1",
+    "SELECT (payee) + '!' FROM postings LIMIT 1",
+    "SELECT payee + ('!') FROM postings LIMIT 1",
+    "SELECT (((('a')))) + ((((payee)))) FROM postings LIMIT 1",
+    "BALANCES WHERE ('a') + ('b') = 'ab'",
+    "BALANCES FROM (payee) + ('!') = 'NETFLIX!'",
+    "JOURNAL 'Assets:Bank:Checking' FROM upper(lower(payee)) + ('!') = 'NETFLIX!'",
+    "SELECT upper(lower(payee)) + '!' FROM postings LIMIT 1",
+    "SELECT upper((payee)) + '!' FROM postings LIMIT 1",
+    "SELECT (upper(lower(payee))) + ('!') FROM postings LIMIT 1",
+    "SELECT upper (lower (payee)) + '!' FROM postings LIMIT 1",
+    "SELECT ('a' + 'b') + 'c' FROM postings LIMIT 1",
+    "SELECT upper('a' + 'b') FROM postings LIMIT 1",
+    "SELECT (p.payee) + '!' FROM postings p LIMIT 1",
+    "SELECT currency(only('USD', balance)) + '!' FROM postings LIMIT 1",
   ])("refuses %p", (query) => {
     const refused = stringConcatError(query);
     expect(refused?.rows).toEqual([]);
@@ -74,6 +90,22 @@ describe("stringConcatError", () => {
     "CHECK 'a' + 'b'",
     "CHECK BALANCES FROM 'a' + 'b' = 'ab'",
     "PRINT FROM payee + '!' = 'NETFLIX!'",
+    // w31-routine/538: parenthesized numeric/mixed/shadowed/unproven shapes stay untouched.
+    "SELECT (1) + (2) AS s LIMIT 1",
+    "SELECT length(upper(payee)) + 1 AS s FROM postings LIMIT 1",
+    "SELECT (length(upper(payee))) + (1) AS s FROM postings LIMIT 1",
+    "SELECT ('a') + 1 AS s LIMIT 1",
+    "SELECT (1) + ('a') AS s LIMIT 1",
+    "SELECT (payee) + 1 AS s FROM postings LIMIT 1",
+    "SELECT (NULL) + ('b') AS s LIMIT 1",
+    "SELECT (first(payee)) + '!' AS s FROM postings LIMIT 1",
+    "SELECT (nosuchfn(payee)) + '!' AS s FROM postings LIMIT 1",
+    "SELECT ('a') ++ ('b') AS s LIMIT 1",
+    "SELECT ('a' - 'b') + 'c' AS s LIMIT 1",
+    "SELECT (SELECT 'a' FROM postings LIMIT 1) + 'b' AS s LIMIT 1",
+    "SELECT 1 AS payee FROM postings WHERE (payee) + '!' = 'x'",
+    "SELECT 1 AS upper FROM postings WHERE upper(lower(payee)) + '!' = 'x'",
+    "SELECT __sc_str__ + '!' AS s FROM postings LIMIT 1",
   ])("leaves %p alone", (query) => {
     expect(stringConcatError(query)).toBeUndefined();
   });

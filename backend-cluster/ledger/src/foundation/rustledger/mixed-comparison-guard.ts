@@ -255,7 +255,7 @@ const OPERAND_BOUNDARY_KEYWORDS = new Set([
 ]);
 
 /** Words that cannot name a function call when followed by `(`. */
-export const NON_CALL_KEYWORDS = new Set([
+const NON_CALL_KEYWORDS = new Set([
   ...OPERAND_BOUNDARY_KEYWORDS,
   "true",
   "false",
@@ -447,10 +447,10 @@ function placeholderFor(
 
 const isDigit = (ch: string | undefined): boolean =>
   ch !== undefined && ch >= "0" && ch <= "9";
-export const isIdentStart = (ch: string | undefined): boolean =>
+const isIdentStart = (ch: string | undefined): boolean =>
   ch !== undefined &&
   ((ch >= "a" && ch <= "z") || (ch >= "A" && ch <= "Z") || ch === "_");
-export const isWordChar = (ch: string | undefined): boolean =>
+const isWordChar = (ch: string | undefined): boolean =>
   isIdentStart(ch) || isDigit(ch);
 const isSpace = (ch: string | undefined): boolean =>
   ch !== undefined && /\s/.test(ch);
@@ -461,7 +461,7 @@ const isNumberChar = (ch: string | undefined): boolean =>
 type TailPos = { part: number; index: number };
 
 /** Backward cursor over a frame's chunk list without joining the whole frame. */
-export class TailReader {
+class TailReader {
   private part: number;
   private index: number;
 
@@ -563,6 +563,105 @@ function openParenFrame(
     };
   }
   if (NON_CALL_KEYWORDS.has(lower)) return { kind: "group", parts: [] };
+  reader.truncate();
+  return { kind: "call", fn: lower, parts: [] };
+}
+
+type CallOrGroupFrame =
+  | { kind: "root" | "group"; parts: string[] }
+  | { kind: "call"; fn: string; parts: string[] };
+
+/**
+ * Pick an underscore suffix that keeps a guard's synthetic placeholders
+ * disjoint from every identifier in `text` (case-insensitively). `scan` must
+ * be global and capture the existing suffix in group 1.
+ */
+export function uniquePlaceholderSuffix(text: string, scan: RegExp): string {
+  let maxSuffix = -1;
+  for (const m of text.matchAll(scan)) {
+    const len = (m[1] as string).length;
+    if (len > maxSuffix) maxSuffix = len;
+  }
+  return maxSuffix < 0 ? "" : "_".repeat(maxSuffix + 1);
+}
+
+/**
+ * Single-pass, linear-time bottom-up parenthesis and call evaluator shared by
+ * query guards (w31-routine/534, w31-routine/538). Each closed group or call
+ * runs `scan` on its flattened body first, then collapses into a constant-size
+ * placeholder in its parent frame.
+ */
+export function scanCallAndGroupFrames<T>(
+  text: string,
+  placeholders: ReadonlySet<string>,
+  handlers: {
+    scan: (frameText: string) => T | undefined;
+    collapseCall: (fn: string, inner: string) => string;
+    collapseGroup: (inner: string) => string;
+  },
+): T | undefined {
+  const stack: CallOrGroupFrame[] = [{ kind: "root", parts: [] }];
+  let segStart = 0;
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i];
+    if (ch !== "(" && ch !== ")") continue;
+    const top = stack[stack.length - 1] as CallOrGroupFrame;
+    if (i > segStart) top.parts.push(text.slice(segStart, i));
+    segStart = i + 1;
+    if (ch === "(") {
+      stack.push(openCallOrGroupFrame(top.parts, placeholders));
+      continue;
+    }
+    if (stack.length === 1) {
+      top.parts.push(")");
+      continue;
+    }
+    const closed = stack.pop() as CallOrGroupFrame;
+    const parent = stack[stack.length - 1] as CallOrGroupFrame;
+    const inner = closed.parts.join("");
+    const innerResult = handlers.scan(inner);
+    if (innerResult !== undefined) return innerResult;
+    parent.parts.push(
+      closed.kind === "call"
+        ? handlers.collapseCall(closed.fn, inner)
+        : handlers.collapseGroup(inner),
+    );
+  }
+  if (text.length > segStart) {
+    (stack[stack.length - 1] as CallOrGroupFrame).parts.push(
+      text.slice(segStart),
+    );
+  }
+  for (const frame of stack) {
+    if (frame.parts.length === 0) continue;
+    const result = handlers.scan(frame.parts.join(""));
+    if (result !== undefined) return result;
+  }
+  return undefined;
+}
+
+/** Decide whether `(` opens a function call or a grouping parenthesis frame. */
+function openCallOrGroupFrame(
+  parentParts: string[],
+  placeholders: ReadonlySet<string>,
+): CallOrGroupFrame {
+  const reader = new TailReader(parentParts);
+  reader.skipSpaces();
+  if (!isWordChar(reader.peek())) return { kind: "group", parts: [] };
+  const word = reader.readWhile(isWordChar);
+  if (!isIdentStart(word[0])) return { kind: "group", parts: [] };
+  if (reader.peek() === ".") {
+    while (reader.peek() === ".") {
+      reader.step();
+      reader.readWhile(isWordChar);
+    }
+    reader.truncate();
+    return { kind: "call", fn: "", parts: [] };
+  }
+  const lower = word.toLowerCase();
+  if (NON_CALL_KEYWORDS.has(lower) || placeholders.has(lower)) {
+    return { kind: "group", parts: [] };
+  }
   reader.truncate();
   return { kind: "call", fn: lower, parts: [] };
 }

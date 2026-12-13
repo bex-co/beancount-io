@@ -10391,13 +10391,16 @@ async function main(): Promise<void> {
     );
   }
 
-  // String concatenation (w23-routine/154, w31-routine/520): stock concatenates
-  // str + str while the raw engine refuses with a generic numeric error across
-  // SELECT, BALANCES, and JOURNAL and offers no concat-capable spelling, so the
-  // query path refuses with a message naming the limitation — and numeric
-  // addition and regex `+` still answer.
+  // String concatenation (w23-routine/154, w31-routine/520, w31-routine/538):
+  // stock concatenates str + str while the raw engine refuses with a generic
+  // numeric error across SELECT, BALANCES, and JOURNAL (including through
+  // parenthesized operands and nested calls) and offers no concat-capable
+  // spelling, so the query path refuses with a message naming the limitation —
+  // and numeric addition and regex `+` still answer.
   for (const rawQuery of [
     "SELECT 'a' + 'b' AS s LIMIT 1",
+    "SELECT ('a') + ('b') AS s LIMIT 1",
+    "SELECT upper(lower(payee)) + '!' AS s FROM postings LIMIT 1",
     "BALANCES FROM payee + '!' = 'Employer!'",
     "BALANCES WHERE account + '!' = 'Assets:Checking!'",
     "JOURNAL 'Assets:Checking' FROM payee + '!' = 'Employer!'",
@@ -10424,8 +10427,13 @@ async function main(): Promise<void> {
   );
   for (const query of [
     "SELECT 'a' + 'b' AS s LIMIT 1",
+    "SELECT ('a') + ('b') AS s LIMIT 1",
+    "SELECT (payee) + '!' AS s FROM postings LIMIT 1",
+    "SELECT upper(lower(payee)) + '!' AS s FROM postings LIMIT 1",
+    "SELECT upper((payee)) + '!' AS s FROM postings LIMIT 1",
     "SELECT payee + '!' AS s FROM postings LIMIT 1",
     "BALANCES FROM payee + '!' = 'Employer!'",
+    "BALANCES WHERE ('a') + ('b') = 'ab'",
     "BALANCES WHERE account + '!' = 'Assets:Checking!'",
     "JOURNAL 'Assets:Checking' FROM payee + '!' = 'Employer!'",
   ]) {
@@ -10464,6 +10472,19 @@ async function main(): Promise<void> {
     JSON.stringify(stillAdds.rows) === `[{"s":"3"}]`,
     "numeric addition still answers through the guard",
   );
+  for (const [query, expected] of [
+    ["SELECT (1) + (2) AS s LIMIT 1", `[{"s":"3"}]`],
+    [
+      "SELECT length(upper(payee)) + 1 AS s FROM postings LIMIT 1",
+      `[{"s":"9"}]`,
+    ],
+  ] as const) {
+    const res = await queryLedgerFiles(FILES, "main.beancount", query);
+    assert(
+      JSON.stringify(res.rows) === expected,
+      `parenthesized/nested numeric addition still answers through string-concat guard: ${query}`,
+    );
+  }
   for (const [query, expectedRows] of [
     ["BALANCES FROM year + 1 = 2025", 3],
     ["JOURNAL 'Assets:Check.+' FROM year = 2024", 2],
@@ -10479,15 +10500,18 @@ async function main(): Promise<void> {
     );
   }
 
-  // Date arithmetic (w23-routine/165, w31-routine/520): stock shifts dates by
-  // day counts while the raw engine refuses with the generic numeric error
-  // across SELECT, BALANCES, and JOURNAL and offers no operator spelling, so
-  // the query path refuses with a message naming the limitation and the
+  // Date arithmetic (w23-routine/165, w31-routine/520, w31-routine/538): stock
+  // shifts dates by day counts while the raw engine refuses with the generic
+  // numeric error across SELECT, BALANCES, and JOURNAL (including through deep
+  // parentheses and nested calls) and offers no operator spelling, so the query
+  // path refuses with a message naming the limitation and the
   // date_add/date_diff workaround — and the workaround itself answers.
   // `+date + 7` would otherwise die in the engine's missing-unary-plus syntax
   // error (it.3730); `-date + 7` keeps the generic refusal (stock refuses neg too).
   for (const rawQuery of [
     "SELECT date + 7 LIMIT 1",
+    "SELECT ((((date)))) + 1 LIMIT 1",
+    "SELECT date_add(min(date), 1) + 1 LIMIT 1",
     "BALANCES FROM date + 7 > 2024-01-01",
     "JOURNAL 'Assets:Checking' FROM date + 7 > 2024-01-01",
   ]) {
@@ -10506,6 +10530,10 @@ async function main(): Promise<void> {
   }
   for (const query of [
     "SELECT date + 7 LIMIT 1",
+    "SELECT ((((date)))) + 1 LIMIT 1",
+    "SELECT date_add(min(date), 1) + 1 LIMIT 1",
+    "SELECT date_trunc('month', min(date)) + 1 LIMIT 1",
+    "SELECT date + length(upper(payee)) FROM postings LIMIT 1",
     "SELECT 7 + date LIMIT 1",
     "SELECT date - date LIMIT 1",
     "SELECT +date + 7 LIMIT 1",
@@ -10541,19 +10569,26 @@ async function main(): Promise<void> {
         err.message.includes("Date arithmetic with + and -"),
     );
   }
-  const negDateKept = await queryLedgerFilesResult(
-    FILES,
-    "main.beancount",
+  for (const negQuery of [
     "SELECT -date + 7 LIMIT 1",
-  );
-  assert(
-    negDateKept.rows.length === 0 &&
-      negDateKept.errors.some((e) => e.severity === "error") &&
-      !negDateKept.errors.some((e) =>
-        e.message.includes("Date arithmetic with + and -"),
-      ),
-    "neg(date) keeps the generic refusal instead of the date-arithmetic message",
-  );
+    "SELECT -(date) + 1 LIMIT 1",
+    "SELECT 7 - (date) LIMIT 1",
+    "SELECT date - (7 - date) LIMIT 1",
+  ]) {
+    const negDateKept = await queryLedgerFilesResult(
+      FILES,
+      "main.beancount",
+      negQuery,
+    );
+    assert(
+      negDateKept.rows.length === 0 &&
+        negDateKept.errors.some((e) => e.severity === "error") &&
+        !negDateKept.errors.some((e) =>
+          e.message.includes("Date arithmetic with + and -"),
+        ),
+      `stock-refused date shape keeps the generic refusal instead of the date-arithmetic message: ${negQuery}`,
+    );
+  }
   const workaroundAnswers = await queryLedgerFiles(
     FILES,
     "main.beancount",

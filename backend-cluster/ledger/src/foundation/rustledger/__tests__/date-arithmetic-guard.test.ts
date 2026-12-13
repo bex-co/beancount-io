@@ -1,10 +1,10 @@
 import { dateArithmeticError } from "../date-arithmetic-guard";
 
 /**
- * w23-routine/165, extended w31-routine/520: stock shifts dates by day counts;
- * the engine adds numbers only. Every fire/skip rule below was probed against
- * stock beanquery 0.2.0 (see the module header); the live script pins the
- * engine side.
+ * w23-routine/165, extended w31-routine/520, w31-routine/538: stock shifts
+ * dates by day counts; the engine adds numbers only. Every fire/skip rule below
+ * was probed against stock beanquery 0.2.0 (see the module header); the live
+ * script pins the engine side.
  */
 describe("dateArithmeticError", () => {
   it.each([
@@ -64,6 +64,33 @@ describe("dateArithmeticError", () => {
     "JOURNAL FROM date + 7 > 2026-01-01",
     "/* leading */ JOURNAL 'Assets:Bank:Checking' FROM date + 7 > 2026-01-01",
     "journal 'Assets:Bank:Checking' from date - 7 < 2026-01-01",
+    // w31-routine/538: arbitrary paren depth and nested function calls.
+    "SELECT ((((date)))) + 1 FROM postings LIMIT 1",
+    "SELECT ((((date)))) - 1 FROM postings LIMIT 1",
+    "SELECT 1 + ((((date)))) FROM postings LIMIT 1",
+    "SELECT ((((date)))) - ((((date)))) FROM postings LIMIT 1",
+    "SELECT date_add(min(date), 1) + 1 FROM postings LIMIT 1",
+    "SELECT date_trunc('month', min(date)) + 1 FROM postings LIMIT 1",
+    "SELECT date + length(upper(payee)) FROM postings LIMIT 1",
+    "SELECT date + (length(upper(payee))) FROM postings LIMIT 1",
+    "SELECT date - length(upper(payee)) FROM postings LIMIT 1",
+    "SELECT length(upper(payee)) + date FROM postings LIMIT 1",
+    "SELECT min((date)) + 1 FROM postings LIMIT 1",
+    "SELECT min((((date)))) + 1 FROM postings LIMIT 1",
+    "SELECT min(date_add(date, 1)) + 1 FROM postings LIMIT 1",
+    "SELECT date + min(length(upper(payee))) FROM postings LIMIT 1",
+    "SELECT ((+date)) + 1 FROM postings LIMIT 1",
+    "SELECT date + -(1) FROM postings LIMIT 1",
+    "SELECT date - -(1) FROM postings LIMIT 1",
+    "SELECT date + (-1) FROM postings LIMIT 1",
+    "SELECT date - (+date) FROM postings LIMIT 1",
+    "SELECT ((date + 1)) + 1 FROM postings LIMIT 1",
+    "SELECT date - (date - 1) FROM postings LIMIT 1",
+    "SELECT date_add(date + 1, 1) FROM postings LIMIT 1",
+    "SELECT +min(date) + 1 FROM postings LIMIT 1",
+    "BALANCES FROM ((((date)))) + 1 > 2026-01-01",
+    "BALANCES WHERE date_add(min(date), 1) + 1 > 2026-01-01",
+    "JOURNAL 'Assets:Bank:Checking' FROM date + length(upper(payee)) > 2026-01-01",
   ])("refuses %p", (query) => {
     const refused = dateArithmeticError(query);
     expect(refused?.rows).toEqual([]);
@@ -149,6 +176,38 @@ describe("dateArithmeticError", () => {
     "CHECK date + 7",
     "CHECK BALANCES FROM date + 7 > 2026-01-01",
     "PRINT FROM date + 7 > 2026-01-01",
+    // w31-routine/538: parenthesized numeric, negated-date, invalid, and shadowed shapes stay untouched.
+    "SELECT (1) + (2) AS s LIMIT 1",
+    "SELECT length(upper(payee)) + 1 FROM postings LIMIT 1",
+    "SELECT 1 + length(upper(payee)) FROM postings LIMIT 1",
+    "SELECT -date + 1 FROM postings LIMIT 1",
+    "SELECT -(date) + 1 FROM postings LIMIT 1",
+    "SELECT ((-date)) + 1 FROM postings LIMIT 1",
+    "SELECT (-(date)) + 1 FROM postings LIMIT 1",
+    "SELECT -(+date) + 1 FROM postings LIMIT 1",
+    "SELECT -(-date) + 1 FROM postings LIMIT 1",
+    "SELECT -min(date) + 1 FROM postings LIMIT 1",
+    "SELECT min(-date) + 1 FROM postings LIMIT 1",
+    "SELECT date - (-date) FROM postings LIMIT 1",
+    "SELECT date - -(date) FROM postings LIMIT 1",
+    "SELECT 7 - (date) FROM postings LIMIT 1",
+    "SELECT 7 - ((((date)))) FROM postings LIMIT 1",
+    "SELECT (7) - (date) FROM postings LIMIT 1",
+    "SELECT length(upper(payee)) - date FROM postings LIMIT 1",
+    "SELECT (date) + (date) FROM postings LIMIT 1",
+    "SELECT 2 * (date) + 7 FROM postings LIMIT 1",
+    "SELECT 2 * (+date) + 7 FROM postings LIMIT 1",
+    "SELECT (2 * date) + 7 FROM postings LIMIT 1",
+    "SELECT (date) - (7 - date) FROM postings LIMIT 1",
+    "SELECT (p.date) + 1 FROM postings p LIMIT 1",
+    "SELECT (neg(date)) + 1 FROM postings LIMIT 1",
+    "SELECT min(neg(date)) + 1 FROM postings LIMIT 1",
+    "SELECT (sum(year)) + date FROM postings LIMIT 1",
+    "SELECT min(date, 1) + 1 FROM postings LIMIT 1",
+    "SELECT (SELECT date FROM postings LIMIT 1) + 1 FROM postings LIMIT 1",
+    "SELECT payee AS date, ((((date)))) + 1 FROM postings LIMIT 1",
+    "SELECT 1 AS date_add, date_add(min(date), 1) + 1 FROM postings LIMIT 1",
+    "SELECT __da_date__ + 1 FROM postings LIMIT 1",
   ])("leaves %p alone", (query) => {
     expect(dateArithmeticError(query)).toBeUndefined();
   });

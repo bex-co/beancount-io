@@ -10,10 +10,13 @@ import {
   DATE_FUNCTIONS,
   INT_FUNCTIONS,
   PASSTHROUGH_FUNCTIONS,
+  scanCallAndGroupFrames,
+  uniquePlaceholderSuffix,
 } from "./mixed-comparison-guard";
 
 /**
- * Date arithmetic with `+`/`-` (w23-routine/165, extended w31-routine/520).
+ * Date arithmetic with `+`/`-` (w23-routine/165, extended w31-routine/520,
+ * w31-routine/538).
  *
  * Stock beanquery shifts dates by day counts (`date + 7`, `7 + date`,
  * `date - 7`) and counts days (`date - date`), while rustledger 0.24.0
@@ -24,8 +27,9 @@ import {
  * workaround instead of the generic numeric hint. Refused before the
  * query runs, only where stock would have answered.
  *
- * Operands resolve syntactically, mirroring w23-routine/132's classes; anything
- * unproven abstains, so the guard never steals a working query:
+ * Operands resolve syntactically through a single-pass bottom-up parenthesis
+ * and call evaluator, mirroring w23-routine/132's classes; anything unproven
+ * abstains, so the guard never steals a working query:
  *
  * - `+` fires on date/int pairs in either order; `-` fires on date−int
  *   and date−date. Every other pairing (`7 - date`, `date + date`,
@@ -34,10 +38,11 @@ import {
  * - Dates are 132's date columns, `YYYY-MM-DD` tokens, and date calls;
  *   ints are int literals, stock-int columns (`year`, `month`, `day`,
  *   `lineno` — `id` is str in stock, `number` Decimal), and int calls.
- *   `min`/`max`/`first`/`last` pass their argument through one level;
- *   `sum` may widen to Decimal, so it abstains, as do unknown and
- *   overloaded functions, dotted names (stock has no table aliases —
- *   `p.date` parse-errors), and anything nested deeper.
+ *   `min`/`max`/`first`/`last` pass a single argument through to arbitrary
+ *   balanced depth (`min((date))`, `min(date_add(date, 1))`,
+ *   `date_add(min(date), 1)`, `length(upper(payee))`); `sum` may widen to
+ *   Decimal, so it abstains, as do unknown and overloaded functions and
+ *   dotted names (stock has no table aliases — `p.date` parse-errors).
  * - A leading `-` on the date side is neg, which stock refuses
  *   (`neg(date)` has no overload), so it keeps the generic refusal;
  *   `+date` passes possign through and fires like the bare date. Signs
@@ -51,11 +56,12 @@ import {
  *   whitespace and block comments) are scanned; block comments are
  *   stripped and string literals blanked first, so neither joins nor
  *   splits a pair.
- * - Redundant parens unwrap to a fixpoint (`(date)`, `((date))`,
- *   `(+date)`), but a call keeps its parens even spaced (`min (date)`),
- *   subqueries keep theirs, and a paren holding `+`/`-` stays put — its
- *   inner pair scans itself, and unwrapping it would forge cross-paren
- *   pairs (`date - (7 - date)`).
+ * - Grouping parentheses unwrap bottom-up to arbitrary depth (`((((date))))`,
+ *   `(+date)`, `((-date))`), while calls collapse by return type even spaced
+ *   (`min (date)`). Subqueries and parens holding binary expressions collapse
+ *   to an unknown placeholder after their own inner expressions scan, so
+ *   cross-paren pairs (`date - (7 - date)`, `(7 - date) + 1`) are never
+ *   forged.
  *
  * Each rule was probed against stock beanquery 0.2.0. Two accepted
  * noise shapes, both shared with 132/154's guards: an aggregate beside
@@ -95,7 +101,7 @@ const KEYWORD_LIST = [
   "by",
 ];
 const KEYWORDS = `(?:${KEYWORD_LIST.join("|")})`;
-const OPERAND = String.raw`(?:''|\d{4}-\d{2}-\d{2}|[+-]?(?:\d+(?:\.\d+)?|\.\d+)|true|false|null|(?<![\w.])(?!${KEYWORDS}\b)[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)?(?:\s*\([^()]*\))?)`;
+const OPERAND = String.raw`(?:''|\d{4}-\d{2}-\d{2}|[+-]?(?:\d+(?:\.\d+)?|\.\d+)|true|false|null|(?<![\w.])(?!${KEYWORDS}\b)[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)?)`;
 const PLUS = String.raw`(?<!\+)\+(?!\+)`;
 
 const plusPair = new RegExp(
@@ -115,7 +121,8 @@ const BOUNDARY_WORDS = new Set(KEYWORD_LIST);
 
 const INT_RE = /^\d+$/;
 const DATE_LIT_RE = /^\d{4}-\d{2}-\d{2}$/;
-const CALL_RE = /^([A-Za-z_]\w*)\s*\(([\s\S]*)\)$/;
+const IDENT_RE = /^[A-Za-z_]\w*$/;
+const PLACEHOLDER_SCAN = /__da_(?:date|neg_date|int|other)(_*)__/gi;
 /**
  * The word that ends at `end`, as `/[A-Za-z_]\w*$/` reads it in
  * `text.slice(0, end + 1)`, or "". Read back from `end` alone: the
@@ -148,78 +155,120 @@ export function dateArithmeticError(query: string): QueryResult | undefined {
           ),
         )
       : new Set<string>();
-  const stripped = stripRedundantParens(unquoted);
-  for (const [pairs, op] of [
-    [plusPair, "+"],
-    [minusPair, "-"],
-  ] as const) {
-    for (const m of matchesWhere(
-      stripped,
-      pairs,
-      numberOperandMayStart(stripped),
-    )) {
-      const left = leftSide(stripped, m.index, m[1] as string, shadowed);
-      const right = classify(`${m[2] as string}${m[3] as string}`, shadowed);
-      if (
-        (op === "+" &&
-          ((left === "date" && right === "int") ||
-            (left === "int" && right === "date"))) ||
-        (op === "-" &&
-          left === "date" &&
-          (right === "int" || right === "date"))
-      ) {
-        return {
-          columns: [],
-          rows: [],
-          errors: [
-            {
-              message:
-                "Date arithmetic with + and - is not supported by this query engine: it adds numbers only, while stock beanquery shifts dates by day counts. Spell it with date_add(date, days) and date_diff(first, second) instead.",
-              code: null,
-              phase: "query",
-              hint: "Spell the shift with date_add(date, days) and the day count with date_diff(first, second).",
-              file: null,
-              line: null,
-              column: null,
-              end_line: null,
-              end_column: null,
-              severity: "error",
-            },
-          ],
-        };
+  const suffix = uniquePlaceholderSuffix(unquoted, PLACEHOLDER_SCAN);
+  const dateToken = `__da_date${suffix}__`;
+  const negDateToken = `__da_neg_date${suffix}__`;
+  const intToken = `__da_int${suffix}__`;
+  const otherToken = `__da_other${suffix}__`;
+  const placeholders = new Set([dateToken, negDateToken, intToken, otherToken]);
+
+  const classify = (text: string): Side => {
+    let rest = text.trim();
+    let negated = false;
+    // possign passes dates through; neg has no date overload.
+    if (rest.startsWith("+")) {
+      rest = rest.slice(1).trim();
+    } else if (rest.startsWith("-")) {
+      negated = true;
+      rest = rest.slice(1).trim();
+    }
+    const date = (): Side => (negated ? "neg-date" : "date");
+    if (rest === dateToken) return date();
+    if (rest === negDateToken) return "neg-date";
+    if (rest === intToken) return "int";
+    if (rest === "" || rest === otherToken || rest === "''") return undefined;
+    if (DATE_LIT_RE.test(rest)) return date();
+    if (INT_RE.test(rest)) return "int";
+    // Dotted names are table-alias refs, which stock parse-errors.
+    if (!IDENT_RE.test(rest)) return undefined;
+    const head = rest.toLowerCase();
+    if (shadowed.has(head)) return undefined;
+    if (DATE_COLUMNS.has(head)) return date();
+    if (INT_COLUMNS.has(head)) return "int";
+    return undefined;
+  };
+
+  const classifyCall = (fn: string, inner: string): Side => {
+    if (fn === "" || shadowed.has(fn)) return undefined;
+    if (DATE_FUNCTIONS.has(fn)) return "date";
+    if (INT_FUNCTIONS.has(fn)) return "int";
+    // `sum` may widen ints to Decimal (unprobed) — only the exact
+    // passthroughs resolve, through any balanced inner argument.
+    if (fn !== "sum" && PASSTHROUGH_FUNCTIONS.has(fn)) {
+      const arg = inner.trim();
+      if (arg === "" || arg === "*" || arg.includes(",")) return undefined;
+      return classify(arg);
+    }
+    return undefined;
+  };
+
+  const placeholderFor = (side: Side): string => {
+    switch (side) {
+      case "date":
+        return ` ${dateToken} `;
+      case "neg-date":
+        return ` ${negDateToken} `;
+      case "int":
+        return ` ${intToken} `;
+      case undefined:
+        return ` ${otherToken} `;
+    }
+  };
+
+  const scanFrame = (frameText: string): QueryResult | undefined => {
+    for (const [pairs, op] of [
+      [plusPair, "+"],
+      [minusPair, "-"],
+    ] as const) {
+      for (const m of matchesWhere(
+        frameText,
+        pairs,
+        numberOperandMayStart(frameText),
+      )) {
+        const left = leftSide(frameText, m.index, m[1] as string, classify);
+        const right = classify(`${m[2] as string}${m[3] as string}`);
+        if (
+          (op === "+" &&
+            ((left === "date" && right === "int") ||
+              (left === "int" && right === "date"))) ||
+          (op === "-" &&
+            left === "date" &&
+            (right === "int" || right === "date"))
+        ) {
+          return dateArithmeticResult();
+        }
       }
     }
-  }
-  return undefined;
+    return undefined;
+  };
+
+  return scanCallAndGroupFrames(unquoted, placeholders, {
+    scan: scanFrame,
+    collapseCall: (fn, inner) => placeholderFor(classifyCall(fn, inner)),
+    collapseGroup: (inner) => placeholderFor(classify(inner)),
+  });
 }
 
-/**
- * Unwrap redundant parens to a fixpoint, keeping calls (even spaced),
- * subqueries, and parens holding `+`/`-`. A kept operator paren's inner
- * pair still scans itself; unwrapping it would forge pairs across its
- * walls.
- */
-function stripRedundantParens(text: string): string {
-  let stripped = text;
-  for (let pass = 0; pass < 3; pass += 1) {
-    const next = stripped.replace(
-      /\(([^()]*)\)/g,
-      (group, inner: string, offset: number, whole: string) => {
-        if (/\bselect\b/i.test(inner)) return group;
-        if (/[+-]/.test(inner.trim().replace(/^[+-]/, ""))) return group;
-        let j = offset - 1;
-        while (j >= 0 && /\s/.test(whole[j] as string)) j -= 1;
-        if (j >= 0 && /[A-Za-z_]/.test(whole[j] as string)) {
-          const word = trailingWord(whole, j);
-          if (!BOUNDARY_WORDS.has(word.toLowerCase())) return group;
-        }
-        return ` ${inner} `;
+function dateArithmeticResult(): QueryResult {
+  return {
+    columns: [],
+    rows: [],
+    errors: [
+      {
+        message:
+          "Date arithmetic with + and - is not supported by this query engine: it adds numbers only, while stock beanquery shifts dates by day counts. Spell it with date_add(date, days) and date_diff(first, second) instead.",
+        code: null,
+        phase: "query",
+        hint: "Spell the shift with date_add(date, days) and the day count with date_diff(first, second).",
+        file: null,
+        line: null,
+        column: null,
+        end_line: null,
+        end_column: null,
+        severity: "error",
       },
-    );
-    if (next === stripped) break;
-    stripped = next;
-  }
-  return stripped;
+    ],
+  };
 }
 
 /**
@@ -231,7 +280,7 @@ function leftSide(
   text: string,
   matchIndex: number,
   matched: string,
-  shadowed: Set<string>,
+  classify: (text: string) => Side,
 ): Side {
   let j = matchIndex - 1;
   while (j >= 0 && /\s/.test(text[j] as string)) j -= 1;
@@ -242,51 +291,13 @@ function leftSide(
     while (j >= 0 && /\s/.test(text[j] as string)) j -= 1;
   }
   if (j < 0 || ",;()=!<>&|~".includes(text[j] as string)) {
-    return classify(`${sign}${matched}`, shadowed);
+    return classify(`${sign}${matched}`);
   }
   if (/[A-Za-z_]/.test(text[j] as string)) {
     const word = trailingWord(text, j);
     if (BOUNDARY_WORDS.has(word.toLowerCase())) {
-      return classify(`${sign}${matched}`, shadowed);
+      return classify(`${sign}${matched}`);
     }
   }
-  return undefined;
-}
-
-/** One operand's class: literals, columns, and one-level calls. */
-function classify(text: string, shadowed: Set<string>): Side {
-  let rest = text.trim();
-  // possign passes dates through; neg has no date overload.
-  if (rest.startsWith("+")) rest = rest.slice(1).trim();
-  const negated = rest.startsWith("-");
-  if (negated) rest = rest.slice(1).trim();
-  const date = (): Side => (negated ? "neg-date" : "date");
-  if (rest === "''") return undefined;
-  if (DATE_LIT_RE.test(rest)) return date();
-  if (INT_RE.test(rest)) return "int";
-  if (/^(true|false|null)$/i.test(rest)) return undefined;
-  const call = CALL_RE.exec(rest);
-  const head = (
-    call ? (call[1] as string) : (rest.split(".").pop() as string)
-  ).toLowerCase();
-  if (shadowed.has(head)) return undefined;
-  if (call) {
-    if (DATE_FUNCTIONS.has(head)) return date();
-    if (INT_FUNCTIONS.has(head)) return "int";
-    // `sum` may widen ints to Decimal (unprobed) — only the exact
-    // passthroughs resolve, through one argument level.
-    if (head !== "sum" && PASSTHROUGH_FUNCTIONS.has(head)) {
-      const [first] = (call[2] as string).split(",");
-      if (first === undefined || /[()]/.test(first)) return undefined;
-      const inner = classify(first, shadowed);
-      if (inner === undefined || inner === "neg-date") return inner;
-      return negated && inner === "date" ? "neg-date" : inner;
-    }
-    return undefined;
-  }
-  // Dotted names are table-alias refs, which stock parse-errors.
-  if (rest.includes(".")) return undefined;
-  if (DATE_COLUMNS.has(head)) return date();
-  if (INT_COLUMNS.has(head)) return "int";
   return undefined;
 }

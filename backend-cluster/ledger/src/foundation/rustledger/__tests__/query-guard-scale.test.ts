@@ -475,7 +475,43 @@ describe("each query guard at the size cap", () => {
       filled("SELECT ", "a.", "a = 1"),
     ],
     ["a run of digits", stringConcatError, filled("SELECT ", "1")],
+    [
+      "deep parentheses around a column",
+      stringConcatError,
+      (size) => `${nested("SELECT ", "(", "1", ")")(size - 8)} + (2)`,
+    ],
+    [
+      "deep nested upper() calls",
+      stringConcatError,
+      (size) => `${nested("SELECT ", "upper(", "payee", ")")(size - 6)} + 1`,
+    ],
+    [
+      "deep unclosed parentheses",
+      stringConcatError,
+      filled("SELECT ", "(", "1 + 2"),
+    ],
     ["a run of digits", dateArithmeticError, filled("SELECT ", "1")],
+    [
+      "deep parentheses around a date",
+      dateArithmeticError,
+      (size) => `${nested("SELECT ", "(", "date", ")")(size - 16)} + (date)`,
+    ],
+    [
+      "deep nested min() calls",
+      dateArithmeticError,
+      (size) => `${nested("SELECT ", "min(", "1", ")")(size - 6)} + 2`,
+    ],
+    [
+      "deep nested date_add() calls",
+      dateArithmeticError,
+      (size) =>
+        `${nested("SELECT ", "date_add(", "date", ", 1)")(size - 8)} + 1.5`,
+    ],
+    [
+      "deep unclosed parentheses",
+      dateArithmeticError,
+      filled("SELECT ", "(", "1 + 2"),
+    ],
     [
       "GROUP BY after GROUP BY",
       groupByCoverageError,
