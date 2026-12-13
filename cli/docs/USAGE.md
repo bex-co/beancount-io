@@ -2807,7 +2807,11 @@ the `WRITTEN IN` listings use: run from the folder holding `books/`,
 `books/2026/jan.bean`. When both places hold such a file, the one the ledger
 loads wins. An id shaped `file:line` that names a file in neither place is
 looked up as an import-id, `ref`, or bank ID, and its refusal names where
-it looked.
+it looked. When that file part is written with `\` and its `/` spelling
+names a file there, the refusal says `\` is a folder separator only on
+Windows and gives the id to use (`2026/jan.bean:5`). An `--into` typed with
+`\` is refused the same way, with the `/` spelling to pass, never as an
+entry in another file.
 
 Both update commands accept `--into FILE` to explicitly select the existing
 file the entries must belong to. Keep `--file` on the governing root;
