@@ -3466,8 +3466,7 @@ the legacy `addEntries` (w3-routine/m61). It copies ledger creation's contract
 after a timeout or a dropped reply (a ledger timeout answers `SERVICE_UNAVAILABLE` with a hint saying so):
 
 - Within 24 hours, the same id with the same request returns the first
-  result without writing again. The validation in a replayed MCP result is
-  read afresh.
+  result without writing again, including its `validation` and `summary`.
 - The same id with a different request is refused with `VALIDATION_FAILED`.
 - A repeat while the first attempt is still writing is `CONFLICT`, with
   `error.requestInProgress: true` and `error.reasonCode: "REQUEST_IN_PROGRESS"`

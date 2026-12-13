@@ -455,7 +455,7 @@ async function fixture(
               ? "mutation($ledgerId:String!,$entries:[AddEntryInput!]!,$allowInvalid:Boolean,$allow_invalid:Boolean,$dryRun:Boolean,$dry_run:Boolean,$requestId:String) { bulkEntries(ledgerId:$ledgerId,entries:$entries,allowInvalid:$allowInvalid,allow_invalid:$allow_invalid,dryRun:$dryRun,dry_run:$dry_run,requestId:$requestId) { success message dryRun entryHashes preview { path text } errorsBefore errorsAfter newErrors { message source code } valid } }"
               : "mutation($ledgerId:String!,$entries:[AddEntryInput!]!,$allowInvalid:Boolean,$allow_invalid:Boolean,$dryRun:Boolean,$dry_run:Boolean) { bulkEntries(ledgerId:$ledgerId,entries:$entries,allowInvalid:$allowInvalid,allow_invalid:$allow_invalid,dryRun:$dryRun,dry_run:$dry_run) { success message dryRun entryHashes preview { path text } errorsBefore errorsAfter newErrors { message source code } valid } }"
             : opts.requestId !== undefined
-              ? "mutation($ledgerId:String!,$entries:[AddEntryInput!]!,$allowInvalid:Boolean,$allow_invalid:Boolean,$requestId:String) { bulkEntries(ledgerId:$ledgerId,entries:$entries,allowInvalid:$allowInvalid,allow_invalid:$allow_invalid,requestId:$requestId) { success message entryHashes } }"
+              ? "mutation($ledgerId:String!,$entries:[AddEntryInput!]!,$allowInvalid:Boolean,$allow_invalid:Boolean,$requestId:String) { bulkEntries(ledgerId:$ledgerId,entries:$entries,allowInvalid:$allowInvalid,allow_invalid:$allow_invalid,requestId:$requestId) { success message entryHashes commit errorsBefore errorsAfter newErrors { message source code } valid } }"
               : "mutation($ledgerId:String!,$entries:[AddEntryInput!]!,$allowInvalid:Boolean,$allow_invalid:Boolean) { bulkEntries(ledgerId:$ledgerId,entries:$entries,allowInvalid:$allowInvalid,allow_invalid:$allow_invalid) { success message entryHashes } }",
           variableValues: { ledgerId: spelling, entries: input, ...opts },
           contextValue: {
@@ -583,25 +583,17 @@ it.each([identity, { ...identity, ledgerScope: undefined }])(
 );
 
 it("reports an unbalanced write in the MCP validation envelope", async () => {
-  const f = await fixture(identity, [
-    [],
-    [
-      {
-        message: "Transaction does not balance: residual 5.00 USD",
-        source: { filename: "main.bean", lineno: 73 },
-      },
-    ],
-  ]);
+  const f = await fixture(identity);
+  f.state.unbalanced = true;
   try {
-    // The fixture mock bypasses the ledger's balance refusal to prove the
-    // envelope reports the residual when a write does commit one — as happens
-    // with `allowInvalid: true` below.
-    const { success, result } = await f.call("mcp", [entries[0]!]);
+    const { success, result } = await f.call("mcp", [entries[0]!], {
+      allowInvalid: true,
+    });
     expect({ success, result }).toEqual({
       success: true,
       result: {
         summary:
-          "Added 1 entry to main.bean. 1 new bean-check error: Transaction does not balance: residual 5.00 USD (main.bean:73)",
+          "Added 1 entry to main.bean. 1 new bean-check error: Transaction does not balance: residual 5 USD (main.bean:73)",
         success: true,
         message: "Added 1 entry successfully",
         dry_run: false,
@@ -614,14 +606,16 @@ it("reports an unbalanced write in the MCP validation envelope", async () => {
           errorsAfter: 1,
           newErrors: [
             {
-              message: "Transaction does not balance: residual 5.00 USD",
+              message: "Transaction does not balance: residual 5 USD",
               source: "main.bean:73",
+              code: "E3001",
             },
           ],
           valid: false,
         },
       },
     });
+    expect(f.ledgerData.getErrors).not.toHaveBeenCalled();
   } finally {
     await f.close();
   }
@@ -685,15 +679,8 @@ describe.each(["rest", "gql", "mcp"])(
     });
 
     it("writes the imbalance with allowInvalid and reports it", async () => {
-      const f = await fixture(identity, [
-        [],
-        [
-          {
-            message: "Transaction does not balance: residual 5 USD",
-            source: { filename: "main.bean", lineno: 73 },
-          },
-        ],
-      ]);
+      const f = await fixture(identity);
+      f.state.unbalanced = true;
       try {
         const result = await f.call(surface, unbalancedBatch, {
           allowInvalid: true,
@@ -706,6 +693,7 @@ describe.each(["rest", "gql", "mcp"])(
         expect(f.write.mock.calls[0]?.[2]).toMatchObject({
           allowInvalid: true,
         });
+        expect(f.ledgerData.getErrors).not.toHaveBeenCalled();
         if (surface === "mcp") {
           expect(result.result).toMatchObject({
             summary: expect.stringContaining("Added 1 entry to main.bean"),
@@ -716,8 +704,10 @@ describe.each(["rest", "gql", "mcp"])(
                 {
                   message: "Transaction does not balance: residual 5 USD",
                   source: "main.bean:73",
+                  code: "E3001",
                 },
               ],
+              valid: false,
             },
           });
         }
@@ -728,15 +718,8 @@ describe.each(["rest", "gql", "mcp"])(
 
     // w23-routine/m9/t003: the allow_invalid twin records like allowInvalid.
     it("writes the imbalance with the allow_invalid twin", async () => {
-      const f = await fixture(identity, [
-        [],
-        [
-          {
-            message: "Transaction does not balance: residual 5 USD",
-            source: { filename: "main.bean", lineno: 73 },
-          },
-        ],
-      ]);
+      const f = await fixture(identity);
+      f.state.unbalanced = true;
       try {
         const result = await f.call(
           surface,
@@ -751,6 +734,7 @@ describe.each(["rest", "gql", "mcp"])(
         expect(f.write.mock.calls[0]?.[2]).toMatchObject({
           allowInvalid: true,
         });
+        expect(f.ledgerData.getErrors).not.toHaveBeenCalled();
       } finally {
         await f.close();
       }
@@ -954,15 +938,7 @@ describe.each(["rest", "gql", "mcp"])(
     });
 
     it("records them with allowInvalid and reports the new error", async () => {
-      const f = await fixture(identity, [
-        [],
-        [
-          {
-            message: "Duplicate open directive for Assets:Cash",
-            source: { filename: "main.bean", lineno: 74 },
-          },
-        ],
-      ]);
+      const f = await fixture(identity);
       f.state.wouldBreak = true;
       try {
         const result = await f.call(surface, duplicateOpenBatch, {
@@ -973,6 +949,7 @@ describe.each(["rest", "gql", "mcp"])(
         expect(f.write.mock.calls[0]?.[2]).toMatchObject({
           allowInvalid: true,
         });
+        expect(f.ledgerData.getErrors).not.toHaveBeenCalled();
         if (surface === "mcp") {
           expect(result.result).toMatchObject({
             validation: {
@@ -984,6 +961,7 @@ describe.each(["rest", "gql", "mcp"])(
                   source: "main.bean:74",
                 },
               ],
+              valid: false,
             },
           });
         }
@@ -3683,6 +3661,67 @@ describe.each([
   });
 });
 
+// w31-routine/500: MCP Attempt 1, MCP Attempt 2, REST replay, and GraphQL
+// replay on the same allow_invalid: true requestId agree on commit and validation.
+describe("cross-surface allow_invalid: true requestId replay parity (w31-routine/500)", () => {
+  beforeEach(() => fakeRedisIdempotencyState.reset());
+
+  it("returns identical validation on MCP Attempt 1, MCP Attempt 2, REST, and GraphQL replays", async () => {
+    const unbalancedError = {
+      message: "Transaction does not balance: residual 5 USD",
+      source: { filename: "main.bean", lineno: 73 },
+    };
+    const f = await fixture(
+      { ...identity, userId: "usr_cross_allow_invalid_replay" },
+      [[], [unbalancedError], [unbalancedError], [unbalancedError]],
+    );
+    f.state.unbalanced = true;
+    f.state.commit = "65bf681b";
+    try {
+      const opts = { allow_invalid: true, requestId: "cross-unbal-1" };
+      const mcpFirst = await f.call("mcp", unbalancedBatch, opts, true);
+      const mcpRetry = await f.call("mcp", unbalancedBatch, opts, true);
+      const restRetry = await f.call("rest", unbalancedBatch, opts, true);
+      const gqlRetry = await f.call("gql", unbalancedBatch, opts, true);
+
+      expect(f.write).toHaveBeenCalledTimes(1);
+      expect(mcpFirst.success).toBe(true);
+      expect(mcpRetry.success).toBe(true);
+      expect(restRetry.success).toBe(true);
+      expect(gqlRetry.success).toBe(true);
+      expect(mcpRetry.result).toEqual(mcpFirst.result);
+
+      const expectedValidation = {
+        errorsBefore: 0,
+        errorsAfter: 1,
+        newErrors: [
+          {
+            message: "Transaction does not balance: residual 5 USD",
+            source: "main.bean:73",
+            code: "E3001",
+          },
+        ],
+        valid: false,
+      };
+      expect(mcpFirst.result).toMatchObject({
+        commit: "65bf681b",
+        validation: expectedValidation,
+      });
+      expect(restRetry.result).toMatchObject({
+        commit: "65bf681b",
+        ...expectedValidation,
+      });
+      expect(gqlRetry.result).toMatchObject({
+        commit: "65bf681b",
+        ...expectedValidation,
+      });
+      expect(f.ledgerData.getErrors).not.toHaveBeenCalled();
+    } finally {
+      await f.close();
+    }
+  });
+});
+
 // w31-routine/489: switching between nested snake_case and camelCase twins
 // (`source_account`/`sourceAccount` or `total_price`/`totalPrice`) on a retry
 // or preview must hash identically across MCP, REST, and GraphQL.
@@ -4001,8 +4040,20 @@ describe.each(["rest", "gql", "mcp"])("requestId via %s", (surface) => {
     return result.errors?.[0]?.message;
   }
 
-  it("returns the first result to a retry and commits once", async () => {
-    const f = await fixture(writer());
+  it("returns the first result to a retry and commits once, keeping validation and summary intact (w31-routine/500)", async () => {
+    // If a replay re-read getErrors, the error landing on batch 4 would
+    // corrupt Attempt 2's validation and summary.
+    const f = await fixture(writer(), [
+      [],
+      [],
+      [],
+      [
+        {
+          message: "Concurrent write error in another file",
+          source: { filename: "other.bean", lineno: 9 },
+        },
+      ],
+    ]);
     try {
       const first = await f.call(surface, entries, { requestId: "rent-1" });
       const retry = await f.call(surface, entries, { requestId: "rent-1" });
@@ -4010,18 +4061,68 @@ describe.each(["rest", "gql", "mcp"])("requestId via %s", (surface) => {
       expect(first.success).toBe(true);
       expect(f.write).toHaveBeenCalledTimes(1);
       expect(f.committed).toHaveLength(entries.length);
-      // MCP re-reads validation after every call, so compare the write itself.
-      const {
-        validation: _v1,
-        summary: _s1,
-        ...firstWrite
-      } = first.result as Record<string, unknown>;
-      const {
-        validation: _v2,
-        summary: _s2,
-        ...retryWrite
-      } = retry.result as Record<string, unknown>;
-      expect(retryWrite).toEqual(firstWrite);
+      expect(retry.result).toEqual(first.result);
+      expect(f.ledgerData.getErrors).not.toHaveBeenCalled();
+    } finally {
+      await f.close();
+    }
+  });
+
+  // w31-routine/500: replaying an allow_invalid: true commit must preserve
+  // Attempt 1's invalid verdict (valid: false, newErrors, summary) instead of
+  // re-diffing getErrors around a no-op and flipping the replay to valid: true.
+  it("preserves validation and summary when replaying an allow_invalid: true unbalanced commit (w31-routine/500)", async () => {
+    const unbalancedError = {
+      message: "Transaction does not balance: residual 5 USD",
+      source: { filename: "main.bean", lineno: 73 },
+    };
+    // Simulate live getErrors around Attempt 1 (0 -> 1) and Attempt 2 (1 -> 1):
+    // re-running withPostWriteValidation on Attempt 2 would fabricate valid: true.
+    const f = await fixture(writer(), [
+      [],
+      [unbalancedError],
+      [unbalancedError],
+      [unbalancedError],
+    ]);
+    f.state.unbalanced = true;
+    f.state.commit = "65bf681b";
+    try {
+      const opts = { allow_invalid: true, requestId: "unbal-replay-1" };
+      const first = await f.call(surface, unbalancedBatch, opts, true);
+      const retry = await f.call(surface, unbalancedBatch, opts, true);
+
+      expect(first.success).toBe(true);
+      expect(retry.success).toBe(true);
+      expect(f.write).toHaveBeenCalledTimes(1);
+      expect(f.committed).toHaveLength(1);
+      expect(retry.result).toEqual(first.result);
+
+      const expectedValidation = {
+        errorsBefore: 0,
+        errorsAfter: 1,
+        newErrors: [
+          {
+            message: "Transaction does not balance: residual 5 USD",
+            source: "main.bean:73",
+            code: "E3001",
+          },
+        ],
+        valid: false,
+      };
+      if (surface === "mcp") {
+        expect(retry.result).toMatchObject({
+          commit: "65bf681b",
+          summary:
+            "Added 1 entry to main.bean. 1 new bean-check error: Transaction does not balance: residual 5 USD (main.bean:73)",
+          validation: expectedValidation,
+        });
+      } else {
+        expect(retry.result).toMatchObject({
+          commit: "65bf681b",
+          ...expectedValidation,
+        });
+      }
+      expect(f.ledgerData.getErrors).not.toHaveBeenCalled();
     } finally {
       await f.close();
     }

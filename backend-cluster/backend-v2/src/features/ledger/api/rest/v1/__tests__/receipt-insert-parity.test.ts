@@ -1149,12 +1149,78 @@ describe("requestId on receipt insertion", () => {
 
         expect(first.ok).toBe(true);
         expect(retry.ok).toBe(true);
+        expect(retry.body).toEqual(first.body);
         expect(f.copy).toHaveBeenCalledTimes(1);
         expect(
           (f.write.mock.calls as unknown[][]).filter(
             (call) => call[6] !== true,
           ),
         ).toHaveLength(1);
+      } finally {
+        await f.close();
+      }
+    },
+  );
+
+  // w31-routine/500: MCP insertReceiptTransaction relays the bulk write's
+  // validation stored in the requestId record instead of re-reading getErrors,
+  // so concurrent writes or later error-count drift cannot alter a replay.
+  it.each(["s3", "git"] as const)(
+    "replays the first commit's validation on MCP under %s storage without reading getErrors (w31-routine/500)",
+    async (storage) => {
+      const f = await fixture();
+      f.state.bcio = storage === "git" ? { receipt_storage: "git" } : {};
+      const projection = {
+        errorsBefore: 2,
+        errorsAfter: 2,
+        newErrors: [],
+        valid: true,
+      };
+      f.write.mockImplementation(
+        jest.fn(async () => ({
+          success: true,
+          files: ["main.bean"],
+          entryHashes: storage === "git" ? ["doc-1", "tx-1"] : ["tx-1"],
+          commit: "rcpt-sha-1",
+          validation: projection,
+        })) as never,
+      );
+      f.getErrors
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([
+          {
+            message: "Concurrent error from another write",
+            source: { filename: "other.bean", lineno: 4 },
+          },
+        ] as never);
+      try {
+        const first = await f.mcp({
+          receiptObjectKey,
+          input,
+          requestId: `rcpt-val-${storage}`,
+        });
+        const retry = await f.mcp({
+          receiptObjectKey,
+          input,
+          requestId: `rcpt-val-${storage}`,
+        });
+
+        expect(first.isError).not.toBe(true);
+        expect(retry.isError).not.toBe(true);
+        const firstResult = (first.structuredContent as { result?: unknown })
+          ?.result;
+        const retryResult = (retry.structuredContent as { result?: unknown })
+          ?.result;
+        expect(retryResult).toEqual(firstResult);
+        expect(retryResult).toMatchObject({
+          commit: "rcpt-sha-1",
+          summary:
+            "Inserted receipt transaction for Café Fixture on 2026-09-01. No new bean-check errors.",
+          validation: projection,
+        });
+        expect(f.getErrors).not.toHaveBeenCalled();
       } finally {
         await f.close();
       }

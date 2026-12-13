@@ -53,29 +53,43 @@ function addLedgerEntries(): Execute {
 }
 
 /**
- * Commit `entries` through MCP's `addLedgerEntries`, with the ledger's errors
- * read `before` and `after` the write: the commit result re-diffs them.
+ * Commit `entries` through MCP's `addLedgerEntries`, returning the ledger's
+ * reported projection `validation` directly without re-reading `getErrors`.
  */
-async function commit(before: unknown[], after: unknown[]) {
+async function commit(
+  validation: {
+    errorsBefore: number;
+    errorsAfter: number;
+    newErrors: { message: string; source?: string; code?: string }[];
+    valid: boolean;
+    checked?: false;
+    checkError?: string;
+  },
+  extra?: { allowInvalid?: boolean; requestId?: string },
+) {
   const addBulkEntries = jest.fn().mockResolvedValue({
     success: true,
+    dryRun: false,
     message: "Added 1 entry successfully",
     files: ["main.bean"],
+    validation,
   });
-  const getErrors = jest
-    .fn()
-    .mockResolvedValueOnce(before)
-    .mockResolvedValueOnce(after);
+  const getErrors = jest.fn().mockResolvedValue([
+    {
+      message: "Unrelated concurrent error",
+      source: { filename: "other.bean", lineno: 9 },
+    },
+  ]);
   const result = await addLedgerEntries()(
     {
       services: { ledgerData: { getErrors } },
       identity: IDENTITY,
       ledgerEntryService: { addBulkEntries },
     },
-    { ledger: LEDGER_ID, entries },
+    { ledger: LEDGER_ID, entries, ...extra },
   );
   if (!result.ok) throw new Error("expected ok");
-  return result.result;
+  return { result: result.result, getErrors };
 }
 
 describe("addLedgerEntries", () => {
@@ -135,208 +149,87 @@ describe("addLedgerEntries", () => {
     }
   });
 
-  it("writes with allowInvalid and reports the residual as a new error", async () => {
-    const addBulkEntries = jest.fn().mockResolvedValue({
-      success: true,
-      message: "Added 1 entry successfully",
-      files: ["main.bean"],
-    });
-    const getErrors = jest
-      .fn()
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([
-        { message: "Transaction does not balance (5.00 USD)", source: null },
-      ]);
-    const ctx = {
-      services: { ledgerData: { getErrors } },
-      identity: IDENTITY,
-      ledgerEntryService: { addBulkEntries },
-    } as any;
-    const result = await addLedgerEntries()(ctx, {
-      ledger: LEDGER_ID,
-      allowInvalid: true,
-      entries,
-    });
+  it("writes with allowInvalid and reports committed.validation without reading getErrors (w31-routine/500)", async () => {
+    const { result, getErrors } = await commit(
+      {
+        errorsBefore: 0,
+        errorsAfter: 1,
+        newErrors: [
+          {
+            message: "Transaction does not balance (5.00 USD)",
+            source: "main.bean:87",
+            code: "E3001",
+          },
+        ],
+        valid: false,
+      },
+      { allowInvalid: true },
+    );
 
-    expect(result.ok).toBe(true);
-    if (!result.ok) throw new Error("expected ok");
-    expect(result.result).toEqual(
+    expect(getErrors).not.toHaveBeenCalled();
+    expect(result).toEqual(
       expect.objectContaining({
         wrote: [{ path: "main.bean" }],
         validation: {
           errorsBefore: 0,
           errorsAfter: 1,
-          newErrors: [{ message: "Transaction does not balance (5.00 USD)" }],
+          newErrors: [
+            {
+              message: "Transaction does not balance (5.00 USD)",
+              source: "main.bean:87",
+              code: "E3001",
+            },
+          ],
           valid: false,
         },
       }),
     );
-    expect(String(result.result.summary)).toContain("1 new bean-check error");
+    expect(String(result.summary)).toContain(
+      "1 new bean-check error: Transaction does not balance (5.00 USD) (main.bean:87)",
+    );
   });
 
-  // w31-routine/113: the ledger service accepts an entry above an assertion that
-  // already fails, but the commit's re-read quoted a new "got" figure and the
-  // result reported the old failure as a new error the preview never named.
-  describe("over a balance assertion that already fails", () => {
-    const failed = (got: string, lineno: number) => ({
-      message: `Balance failed for Assets:Cash: expected 40.00 USD, got ${got}`,
-      source: { filename: "main.bean", lineno },
-      code: "E2001",
+  it("relays a clean committed.validation without reading getErrors", async () => {
+    const { result, getErrors } = await commit({
+      errorsBefore: 2,
+      errorsAfter: 2,
+      newErrors: [],
+      valid: true,
     });
 
-    it("reports no new error when only the reached figure moved", async () => {
-      const result = await commit(
-        [failed("49.75 USD", 89)],
-        [failed("44.75 USD", 93)],
-      );
-      expect(result.validation).toEqual({
-        errorsBefore: 1,
-        errorsAfter: 1,
-        newErrors: [],
-        valid: true,
-      });
-      expect(String(result.summary)).toBe(
-        "Added 1 entry to main.bean. No new bean-check errors.",
-      );
+    expect(getErrors).not.toHaveBeenCalled();
+    expect(result.validation).toEqual({
+      errorsBefore: 2,
+      errorsAfter: 2,
+      newErrors: [],
+      valid: true,
     });
-
-    it("still reports an assertion the write made fail", async () => {
-      const result = await commit([], [failed("44.75 USD", 93)]);
-      expect(result.validation).toMatchObject({
-        errorsBefore: 0,
-        errorsAfter: 1,
-        newErrors: [
-          {
-            message:
-              "Balance failed for Assets:Cash: expected 40.00 USD, got 44.75 USD",
-            source: "main.bean:93",
-          },
-        ],
-        valid: false,
-      });
-    });
+    expect(String(result.summary)).toBe(
+      "Added 1 entry to main.bean. No new bean-check errors.",
+    );
   });
 
-  // w31-routine/115: a buy dated before a sale that fails to book changes the lots
-  // the error quotes, so the commit's re-read named the old failure as new.
-  describe("over a lot error the ledger already has", () => {
-    const short = (available: string, lineno: number, requested = "10") => ({
-      message: `Not enough units in Assets:Broker: requested ${requested}, available ${available}; not enough to reduce (2026-03-01, "sell-a")`,
-      source: { filename: "main.bean", lineno },
-      code: "BOOK",
-    });
-    const ambiguous = (lots: number, lineno: number) => ({
-      message: `Ambiguous lot match for HOOL: ${lots} lots match in Assets:Strict (2026-03-01, "sell-s")`,
-      source: { filename: "main.bean", lineno },
-      code: "BOOK",
+  it("preserves an unverified checked: false validation cleanly", async () => {
+    const { result, getErrors } = await commit({
+      errorsBefore: 0,
+      errorsAfter: 0,
+      newErrors: [],
+      valid: false,
+      checked: false,
+      checkError: "the ledger check failed",
     });
 
-    it("reports no new error when only the available figure or lot count moved", async () => {
-      const result = await commit(
-        [short("5", 20), ambiguous(2, 24)],
-        [short("7", 24), ambiguous(3, 28)],
-      );
-      expect(result.validation).toEqual({
-        errorsBefore: 2,
-        errorsAfter: 2,
-        newErrors: [],
-        valid: true,
-      });
-      expect(String(result.summary)).toBe(
-        "Added 1 entry to main.bean. No new bean-check errors.",
-      );
+    expect(getErrors).not.toHaveBeenCalled();
+    expect(result.validation).toEqual({
+      errorsBefore: 0,
+      errorsAfter: 0,
+      newErrors: [],
+      valid: false,
+      checked: false,
+      checkError: "the ledger check failed",
     });
-
-    it("still reports a reduction whose requested amount changed", async () => {
-      const result = await commit([short("5", 20)], [short("7", 24, "12")]);
-      expect(result.validation).toMatchObject({
-        newErrors: [
-          {
-            message: short("7", 24, "12").message,
-            source: "main.bean:24",
-          },
-        ],
-        valid: false,
-      });
-    });
-  });
-
-  // w31-routine/127: opening an account that sorts before the first one using USD
-  // names it in check_commodity's error, so the commit's re-read named the
-  // old error as new.
-  describe("over a missing-commodity error the ledger already has", () => {
-    const missing = (currency: string, account: string) => ({
-      message: `Missing Commodity directive for '${currency}' in '${account}'`,
-      source: null,
-      code: "PLUGIN",
-    });
-
-    it("reports no new error when another account is the first to use the currency", async () => {
-      const result = await commit(
-        [missing("USD", "Assets:US:BofA:Checking")],
-        [missing("USD", "Assets:US:Ally:Savings")],
-      );
-      expect(result.validation).toEqual({
-        errorsBefore: 1,
-        errorsAfter: 1,
-        newErrors: [],
-        valid: true,
-      });
-      expect(String(result.summary)).toBe(
-        "Added 1 entry to main.bean. No new bean-check errors.",
-      );
-    });
-
-    it("still reports a new undeclared currency", async () => {
-      const result = await commit(
-        [missing("USD", "Assets:US:BofA:Checking")],
-        [
-          missing("GBP", "Assets:UK:Cash"),
-          missing("USD", "Assets:US:Ally:Savings"),
-        ],
-      );
-      expect(result.validation).toMatchObject({
-        newErrors: [{ message: missing("GBP", "Assets:UK:Cash").message }],
-        valid: false,
-      });
-    });
-  });
-
-  // w31-routine/128: an uncosted VTI holding dated before the first one, added to
-  // another file, moves coherent_cost's error there; the commit's re-read
-  // named the old error as new.
-  describe("over a coherent_cost error the entry moves to another file", () => {
-    const mixedCost = (currency: string, filename: string, lineno: number) => ({
-      message: `Currency '${currency}' is used both with and without cost`,
-      source: { filename, lineno },
-      code: "PLUGIN",
-    });
-
-    it("reports no new error", async () => {
-      const result = await commit(
-        [mixedCost("VTI", "main.bean", 98)],
-        [mixedCost("VTI", "qa-other.bean", 3)],
-      );
-      expect(result.validation).toEqual({
-        errorsBefore: 1,
-        errorsAfter: 1,
-        newErrors: [],
-        valid: true,
-      });
-    });
-
-    it("still reports a second currency held both ways", async () => {
-      const result = await commit(
-        [mixedCost("VTI", "main.bean", 98)],
-        [
-          mixedCost("BND", "main.bean", 40),
-          mixedCost("VTI", "qa-other.bean", 3),
-        ],
-      );
-      expect(result.validation).toMatchObject({
-        newErrors: [{ message: mixedCost("BND", "main.bean", 40).message }],
-        valid: false,
-      });
-    });
+    expect(String(result.summary)).toBe(
+      "Added 1 entry to main.bean. bean-check could not run, so the ledger is unverified: the ledger check failed",
+    );
   });
 });

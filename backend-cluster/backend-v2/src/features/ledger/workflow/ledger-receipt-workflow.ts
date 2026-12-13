@@ -25,6 +25,7 @@ import type {
   ILedgerEntryWriter,
   LedgerEntryInput,
 } from "@/features/ledger/service/ledger-entry-service";
+import type { ReportedProjection } from "@/features/ledger/utils/bean-check-errors";
 import type { AppConfig } from "@/config/config";
 import type { Identity } from "@/server/api/identity";
 import {
@@ -71,6 +72,12 @@ export type InsertReceiptResult = {
    * (w31-routine/430).
    */
   commit?: string;
+  /**
+   * The ledger's projection check for the committed entries, stored in the
+   * requestId idempotency record so an MCP replay returns Attempt 1's verdict
+   * without re-reading getErrors (w31-routine/500).
+   */
+  validation?: ReportedProjection;
 };
 
 export interface ILedgerReceiptWorkflow {
@@ -346,6 +353,9 @@ export class LedgerReceiptWorkflow implements ILedgerReceiptWorkflow {
         entryHashes: committed.entryHashes,
       }),
       ...(committed.commit && { commit: committed.commit }),
+      ...(committed.validation !== undefined && {
+        validation: committed.validation,
+      }),
     };
   }
 
@@ -451,6 +461,9 @@ export class LedgerReceiptWorkflow implements ILedgerReceiptWorkflow {
         entryHashes: committed.entryHashes,
       }),
       ...(committed.commit && { commit: committed.commit }),
+      ...(committed.validation !== undefined && {
+        validation: committed.validation,
+      }),
     };
   }
 }

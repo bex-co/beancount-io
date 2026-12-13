@@ -131,11 +131,8 @@ import {
   toolOutputSchema,
   withWriteOutcome,
 } from "../tools/types";
-import {
-  summarizeWrite,
-  withPostWriteValidation,
-} from "@/features/ledger/utils/write-validation";
-import type { WriteValidation } from "@/features/ledger/utils/bean-check-errors";
+import { summarizeWrite } from "@/features/ledger/utils/write-validation";
+import { toReportedProjection } from "@/features/ledger/utils/bean-check-errors";
 import { BANK_OPERATIONS } from "../tools/bank-import-tool";
 import { normalizeAgentRepoPath } from "../tools/agent-repo-path";
 import { LEDGER_ENTRY_POINT } from "@/features/ledger/utils/ledger-entry-point";
@@ -513,45 +510,29 @@ export const MCP_TOOLS: readonly McpToolDescriptor[] = [
           { primary: dry_run, legacy: dryRunFlag },
           DRY_RUN_NAMES,
         ) === true;
-      const write = () =>
-        context.ledgerEntryService.addBulkEntries(
-          context.identity,
-          ledgerOwner,
-          ledgerName,
-          entries,
-          "web",
-          resolveFlagAlias(
-            { primary: allow_invalid, legacy: allowInvalid },
-            ALLOW_INVALID_NAMES,
-          ),
-          dryPreview,
-          requestId,
-        );
-      // A preview commits nothing, so no post-write read can see what the
-      // write would break: its verdict is the ledger's projection (w23-routine/161).
-      // An empty batch is refused by the service after auth, so skip the
-      // pre-write error read too (w31-routine/048). A commit is re-checked after it
-      // lands, as before.
-      let committed: Awaited<ReturnType<typeof write>>;
-      let validation: WriteValidation;
-      if (dryPreview || entries.length === 0) {
-        committed = await write();
-        validation = committed.validation;
-      } else {
-        const outcome = await withPostWriteValidation(
-          context.services,
-          context.identity,
-          ledgerId,
-          write,
-        );
-        committed = outcome.written;
-        validation = outcome.validation;
-      }
+      // The verdict is the ledger's projection (w23-routine/161), preview or
+      // commit, matching REST, GraphQL, appendLedgerText, and the source-slice
+      // tools: it rides inside the Redis requestId record, so an idempotent
+      // replay (including allow_invalid: true) returns Attempt 1's verdict
+      // verbatim instead of re-diffing getErrors around a no-op (w31-routine/500).
+      const committed = await context.ledgerEntryService.addBulkEntries(
+        context.identity,
+        ledgerOwner,
+        ledgerName,
+        entries,
+        "web",
+        resolveFlagAlias(
+          { primary: allow_invalid, legacy: allowInvalid },
+          ALLOW_INVALID_NAMES,
+        ),
+        dryPreview,
+        requestId,
+      );
       // The service spells the echo dryRun; MCP publishes dry_run (w23-routine/m7/t002).
       const {
         includedFiles = [],
         dryRun,
-        validation: _projection,
+        validation,
         replayed,
         ...written
       } = committed;
@@ -621,23 +602,26 @@ export const MCP_TOOLS: readonly McpToolDescriptor[] = [
       const receiptObjectKey = resolveObjectKey(args);
       assertTempAssetKey(receiptObjectKey, "receiptObjectKey");
       assertValidReceiptInsertInput(args.input);
-      const { written, validation } = await withPostWriteValidation(
-        context.services,
-        context.identity,
-        ledgerId,
-        () =>
-          context.ledgerReceiptWorkflow.insertReceiptTransaction({
-            identity: context.identity,
-            ledgerId,
-            receiptObjectKey,
-            input: args.input,
-            requestId: args.requestId,
-          }),
-      );
-      // The files and hashes the commit reports, so an agent need not query
-      // to find the entry it just added (w23-routine/083) — the bulk route reports
-      // files, not lines, as for bank imports (w5/942).
-      const { files, entryHashes, ...rest } = written;
+      const written =
+        await context.ledgerReceiptWorkflow.insertReceiptTransaction({
+          identity: context.identity,
+          ledgerId,
+          receiptObjectKey,
+          input: args.input,
+          requestId: args.requestId,
+        });
+      // The files, hashes, and projection the commit reports, so an agent need
+      // not query to find the entry it just added (w23-routine/083) — the bulk
+      // route reports files, not lines, as for bank imports (w5/942) — and a
+      // requestId replay returns Attempt 1's verdict without re-reading
+      // getErrors (w31-routine/500). Records cached before this field existed
+      // had no allowInvalid and therefore committed clean.
+      const {
+        files,
+        entryHashes,
+        validation = toReportedProjection({}),
+        ...rest
+      } = written;
       return {
         ok: true,
         result: {
