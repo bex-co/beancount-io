@@ -1,5 +1,12 @@
 import type { QueryResult } from "@rustledger/wasm";
 import { blankCommentsAndStrings } from "./bql-guard-scans";
+import {
+  isKeywordToken,
+  lower,
+  type Own,
+  selectScopes,
+  subqueryOf,
+} from "./bql-select-scopes";
 import { type Token, tokenize } from "./bql-tokens";
 
 /**
@@ -35,6 +42,11 @@ import { type Token, tokenize } from "./bql-tokens";
  * inside `GROUP BY` — since it consumes the wrong values. The rest of
  * the rule is mention-based, which bounds the guard:
  *
+ * - SELECT scopes and clause boundaries come from `selectScopes`
+ *   (w31-routine/547), so `AS <clause-keyword>` aliases (`AS group`,
+ *   `AS "group"`, `AS from`, …) and clause-named alias references inside
+ *   `GROUP BY` / `ORDER BY` / `HAVING` / `PIVOT BY` never forge a `GROUP BY`
+ *   context or clobber a genuine one.
  * - `id` as a plain-table alias (`FROM postings id … id.payee`) is
  *   stripped on `SELECT` before the scan along with its qualified refs
  *   (excluding `FROM` filter/window keywords like `NOT`, so `FROM NOT id = …`
@@ -67,8 +79,9 @@ const QUERY_STMT = /^(select|balances|journal)\b/i;
 const ID_MENTION = /(?<![\w.])(?:[A-Za-z_]\w*\.)?id\b(?!\s*\()(?!\.)/i;
 const TABLE_ALIAS_ID =
   /\b(?:from|join)\s+(?!(?:not|open|close|clear|true|false|null)\b)[A-Za-z_]\w*\s+(?:as\s+)?id\b|\bid\s*\.\s*[A-Za-z_]\w*/gi;
-/** The keywords that start a clause of a SELECT, and so end an item. */
-const CLAUSES: ReadonlySet<string> = new Set([
+
+/** Words that precede a grouping or subquery `(`, never a function call. */
+const NON_CALL_WORDS: ReadonlySet<string> = new Set([
   "select",
   "from",
   "where",
@@ -77,11 +90,6 @@ const CLAUSES: ReadonlySet<string> = new Set([
   "order",
   "pivot",
   "limit",
-]);
-
-/** Words that precede a grouping or subquery `(`, never a function call. */
-const NON_CALL_WORDS: ReadonlySet<string> = new Set([
-  ...CLAUSES,
   "distinct",
   "all",
   "by",
@@ -96,39 +104,33 @@ const NON_CALL_WORDS: ReadonlySet<string> = new Set([
   "over",
 ]);
 
-/** One SELECT: the top-level statement or a parenthesized subquery. */
-type Scope = {
-  parent: Scope | undefined;
-  /** Opened by `FROM (SELECT …`: its columns are the parent's rows. */
-  feedsParent: boolean;
-  /** The clause keyword last seen at this SELECT's own level. */
-  clause: string;
-  /** A `*` select item, which would project a subquery's `id`. */
-  star: boolean;
-  /** An `id` mention whose value reaches this SELECT's result. */
-  readsValue: boolean;
-  /** A bare `id` select item, harmless while the parent only groups or counts. */
-  selectsId: boolean;
-};
-
-const word = (token: Token | undefined): string | undefined =>
-  token?.kind === "word" ? token.text.toLowerCase() : undefined;
-
-/** Whether `significant[openIndex]` opens a function call rather than grouping parens. */
-function isCallParen(
-  significant: readonly Token[],
-  openIndex: number,
-): boolean {
-  const before = word(significant[openIndex - 1]);
-  return before !== undefined && !NON_CALL_WORDS.has(before);
+/** Whether `own[openIndex]` opens a function call rather than grouping parens. */
+function isCallParen(own: readonly Own[], openIndex: number): boolean {
+  const before = own[openIndex - 1]?.token;
+  return before?.kind === "word" && !NON_CALL_WORDS.has(lower(before));
 }
 
-/** Whether `token` ends a GROUP BY or select item (or the query). */
-function endsItem(token: Token | undefined): boolean {
-  if (token === undefined) return true;
-  if (token.text === "," || token.text === ")" || token.text === ";")
-    return true;
-  return CLAUSES.has(word(token) ?? "");
+/** Whether `own[index]` starts a SELECT list item. */
+function startsSelectItem(own: readonly Own[], index: number): boolean {
+  if (index === 1) return true;
+  const prev = own[index - 1];
+  if (prev === undefined || prev.clause !== "select" || prev.rel !== 0) {
+    return false;
+  }
+  if (prev.token.text === ",") return true;
+  if (index !== 2) return false;
+  const word = lower(prev.token);
+  return word === "distinct" || word === "all";
+}
+
+/** Whether an item in `clause` ends before `entry`. */
+function endsClauseItem(
+  entry: Own | undefined,
+  clause: Own["clause"],
+): boolean {
+  if (entry === undefined || entry.clause !== clause) return true;
+  const { text } = entry.token;
+  return entry.rel === 0 && (text === "," || text === ")" || text === ";");
 }
 
 /**
@@ -142,117 +144,141 @@ function onlyGroupsOrCounts(query: string): boolean {
   const tokens = tokenize(query);
   if (tokens === undefined) return false;
   const significant = tokens.filter((token) => token.kind !== "space");
-  const scopes: Scope[] = [];
-  // The open parentheses, innermost last; `undefined` for one that is not a
-  // subquery (a call, a list, a grouping).
-  const frames: Array<Scope | undefined> = [];
-  // Subquery scopes currently open on `frames`, so `innermost()` is O(1).
-  const openScopes: Scope[] = [];
-  const openScope = (parent: Scope | undefined, feedsParent: boolean) => {
-    const scope: Scope = {
-      parent,
-      feedsParent,
-      clause: "select",
-      star: false,
-      readsValue: false,
-      selectsId: false,
-    };
-    scopes.push(scope);
-    return scope;
-  };
-  let root: Scope | undefined;
-  const innermost = (): Scope | undefined =>
-    openScopes[openScopes.length - 1] ?? root;
+
+  let depth = 0;
+  for (const token of significant) {
+    if (token.text === "(") depth += 1;
+    else if (token.text === ")") {
+      depth -= 1;
+      if (depth < 0) return false;
+    }
+  }
+  if (depth !== 0) return false;
+
+  const scopes = selectScopes(significant);
+  const parsed = { scopes, significant };
+  const parentOf = new Map<Own[], Own[]>();
+  const inSelectScope = new Set<Token>();
+  const starScopes = new Set<Own[]>();
+  const selectsIdScopes: Own[][] = [];
+
+  for (const { own } of scopes) {
+    for (const entry of own) inSelectScope.add(entry.token);
+    const inner = subqueryOf(parsed, own);
+    if (inner !== undefined) parentOf.set(inner, own);
+  }
+
   for (let i = 0; i < significant.length; i += 1) {
     const token = significant[i] as Token;
-    const prev = significant[i - 1];
+    if (inSelectScope.has(token)) continue;
     const next = significant[i + 1];
-    const name = word(token);
-    // The SELECT whose own level this token is on, if it is on one.
-    const own = frames.length === 0 ? root : frames[frames.length - 1];
-    if (token.text === "(") {
-      const pushed =
-        word(next) === "select"
-          ? openScope(innermost(), word(prev) === "from")
-          : undefined;
-      frames.push(pushed);
-      if (pushed !== undefined) openScopes.push(pushed);
-      continue;
-    }
-    if (token.text === ")") {
-      if (frames.length === 0) return false;
-      const popped = frames.pop();
-      if (popped !== undefined) openScopes.pop();
-      continue;
-    }
-    if (name === "select" && own === undefined && frames.length === 0) {
-      root = openScope(undefined, false);
-      continue;
-    }
-    if (own !== undefined && name !== undefined && CLAUSES.has(name)) {
-      own.clause = name;
-      continue;
-    }
-    const itemStart =
-      prev?.text === "," || ["select", "distinct"].includes(word(prev) ?? "");
-    if (token.text === "*") {
-      if (own?.clause === "select" && itemStart) own.star = true;
-      continue;
-    }
-    if (name !== "id" || next?.text === "(" || next?.text === ".") continue;
-    const scope = innermost();
-    if (scope === undefined) return false;
-    // Unwrap balanced enclosing grouping parentheses around `id`, stopping
-    // before any function-call `(` (such as `count(` or `str(`).
-    let lo = i;
-    let hi = i;
-    while (
-      significant[lo - 1]?.text === "(" &&
-      significant[hi + 1]?.text === ")" &&
-      !isCallParen(significant, lo - 1)
-    ) {
-      lo -= 1;
-      hi += 1;
-    }
-    const outerPrev = significant[lo - 1];
-    const outerNext = significant[hi + 1];
-    const outerDepth = frames.length - (i - lo);
-    const outerOwn = outerDepth === 0 ? root : frames[outerDepth - 1];
-    const counted =
-      outerPrev?.text === "(" &&
-      word(significant[lo - 2]) === "count" &&
-      significant[lo - 3]?.text !== "." &&
-      outerNext?.text === ")";
-    if (counted) continue;
-    const grouped =
-      outerOwn?.clause === "group" &&
-      ((word(outerPrev) === "by" && word(significant[lo - 2]) === "group") ||
-        outerPrev?.text === ",") &&
-      endsItem(outerNext);
-    if (grouped) continue;
-    const outerItemStart =
-      outerPrev?.text === "," ||
-      ["select", "distinct"].includes(word(outerPrev) ?? "");
     if (
-      outerOwn?.clause === "select" &&
-      outerOwn.feedsParent &&
-      outerItemStart &&
-      endsItem(outerNext)
+      token.kind === "word" &&
+      lower(token) === "id" &&
+      next?.text !== "(" &&
+      next?.text !== "."
     ) {
-      outerOwn.selectsId = true;
-      continue;
-    }
-    // A qualified `p.id`, an expression, a comparison, an ordering key, …
-    scope.readsValue = true;
-  }
-  if (frames.length > 0) return false;
-  // `scopes` is in parent-before-child order, so every earlier scope passed.
-  for (const scope of scopes) {
-    if (scope.readsValue) return false;
-    if (scope.selectsId && (scope.parent === undefined || scope.parent.star)) {
       return false;
     }
   }
+
+  for (const { own } of scopes) {
+    const feedsParent = parentOf.has(own);
+    let afterSemi = false;
+    let selectsId = false;
+
+    for (let i = 0; i < own.length; i += 1) {
+      const { token, rel, clause } = own[i] as Own;
+      if (rel === 0 && token.text === ";") {
+        afterSemi = true;
+        continue;
+      }
+      if (
+        !afterSemi &&
+        rel === 0 &&
+        clause === "select" &&
+        token.text === "*" &&
+        startsSelectItem(own, i)
+      ) {
+        starScopes.add(own);
+        continue;
+      }
+      const next = own[i + 1]?.token;
+      if (
+        token.kind !== "word" ||
+        lower(token) !== "id" ||
+        next?.text === "(" ||
+        next?.text === "."
+      ) {
+        continue;
+      }
+      // Unwrap balanced enclosing grouping parentheses around `id`, stopping
+      // before any function-call `(` (such as `count(` or `str(`).
+      let lo = i;
+      let hi = i;
+      while (
+        own[lo - 1]?.token.text === "(" &&
+        own[hi + 1]?.token.text === ")" &&
+        !isCallParen(own, lo - 1)
+      ) {
+        lo -= 1;
+        hi += 1;
+      }
+      const outer = own[lo] as Own;
+      const outerPrev = own[lo - 1];
+      const outerNext = own[hi + 1];
+
+      const counted =
+        !afterSemi &&
+        outerPrev?.token.text === "(" &&
+        lower(own[lo - 2]?.token) === "count" &&
+        own[lo - 3]?.token.text !== "." &&
+        outerNext?.token.text === ")";
+      if (counted) continue;
+
+      const grouped =
+        !afterSemi &&
+        outer.rel === 0 &&
+        outer.clause === "group" &&
+        ((outerPrev?.token.text === "," &&
+          outerPrev.rel === 0 &&
+          outerPrev.clause === "group") ||
+          (outerPrev !== undefined &&
+            outerPrev.rel === 0 &&
+            outerPrev.clause === "group" &&
+            lower(outerPrev.token) === "by" &&
+            isKeywordToken(significant, outerPrev.token) &&
+            own[lo - 2]?.rel === 0 &&
+            own[lo - 2]?.clause === "group" &&
+            lower(own[lo - 2]?.token) === "group" &&
+            isKeywordToken(significant, (own[lo - 2] as Own).token))) &&
+        endsClauseItem(outerNext, "group");
+      if (grouped) continue;
+
+      if (
+        !afterSemi &&
+        feedsParent &&
+        outer.rel === 0 &&
+        outer.clause === "select" &&
+        startsSelectItem(own, lo) &&
+        endsClauseItem(outerNext, "select")
+      ) {
+        selectsId = true;
+        continue;
+      }
+
+      // A qualified `p.id`, an expression, a comparison, an ordering key, …
+      return false;
+    }
+
+    if (selectsId) selectsIdScopes.push(own);
+  }
+
+  for (const own of selectsIdScopes) {
+    const parent = parentOf.get(own);
+    if (parent === undefined || starScopes.has(parent)) return false;
+  }
+
   return true;
 }
 

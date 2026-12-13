@@ -7860,6 +7860,193 @@ async function verifyCostLabelAndStockKeysKeywordAliases(): Promise<void> {
   );
 }
 
+/**
+ * w31-routine/547: `costColumnError` (`cost-column-guard.ts`) and
+ * `idColumnError` (`id-column-guard.ts`) must not mistake `AS <clause-keyword>`
+ * / `AS "<clause-keyword>"` aliases or clause-named alias references for SQL
+ * clauses. Pins raw `@rustledger/wasm` unsigned `cost` and positional `id`
+ * leaks on a lot-sale ledger, plus live `queryLedgerFilesResult` and
+ * `LedgerShellService.queryShell` / `queryShellText` refusals and valid
+ * alias-in-clause queries.
+ */
+async function verifyCostAndIdGuardKeywordAliases(): Promise<void> {
+  const source = [
+    "2026-01-01 open Assets:Bank:Checking",
+    "2026-01-01 open Assets:Broker:VTI",
+    "2026-01-01 open Income:CapitalGains",
+    '2026-01-02 * "Buy VTI"',
+    "  Assets:Broker:VTI         5 VTI {100.00 USD}",
+    "  Assets:Bank:Checking   -500.00 USD",
+    '2026-01-03 * "Sell VTI"',
+    "  Assets:Broker:VTI        -2 VTI {100.00 USD} @ 120.00 USD",
+    "  Assets:Bank:Checking    240.00 USD",
+    "  Income:CapitalGains     -40.00 USD",
+    "",
+  ].join("\n");
+  const files = { "main.bean": source };
+
+  await withLedger(files, "main.bean", (ledger) => {
+    const rawCost = ledger.query(
+      "SELECT 1 AS cost, account AS group, cost WHERE account = 'Assets:Broker:VTI' AND number < 0 LIMIT 1",
+    );
+    assert(
+      rawCost.errors.length === 0 && rawCost.rows.length === 1,
+      "raw engine still runs bare cost after AS group (w31-routine/547)",
+    );
+    deepStrictEqual(
+      rawCost.rows[0],
+      [1, "Assets:Broker:VTI", { number: "200.00", currency: "USD" }],
+      "raw engine still returns unsigned positive +200.00 USD for bare cost on a -2 VTI sale (w31-routine/547)",
+    );
+
+    const rawId = ledger.query("SELECT account AS group, id LIMIT 1");
+    assert(
+      rawId.errors.length === 0 &&
+        rawId.rows.length === 1 &&
+        typeof rawId.rows[0]?.[1] === "number",
+      "raw engine still projects a numeric positional ordinal for id after AS group (w31-routine/547)",
+    );
+  });
+
+  const shell = new LedgerShellService(
+    singleFileRepoFactory(source) as never,
+    {} as never,
+  );
+  const base = {
+    ledgerId: "synthetic/cost-and-id-guard-keyword-aliases",
+    userId: undefined,
+  };
+
+  for (const query of [
+    "SELECT 1 AS cost, account, cost WHERE account = 'Assets:Broker:VTI' AND number < 0 LIMIT 1",
+    'SELECT 1 AS cost, account AS "group", cost WHERE account = \'Assets:Broker:VTI\' AND number < 0 LIMIT 1',
+    "SELECT 1 AS cost, account AS group, cost WHERE account = 'Assets:Broker:VTI' AND number < 0 LIMIT 1",
+    'SELECT 1 AS cost, account AS "order", cost LIMIT 1',
+    'SELECT 1 AS cost, account AS "having", cost LIMIT 1',
+    'SELECT 1 AS cost, account AS "pivot", cost LIMIT 1',
+  ]) {
+    const direct = await queryLedgerFilesResult(
+      files,
+      "main.bean",
+      normalizeBqlQueryForEngine(query),
+    );
+    assert(
+      direct.rows.length === 0 &&
+        direct.errors.some((e) => e.message.includes("Use cost(position)")),
+      `queryLedgerFilesResult must refuse bare cost bypass: ${query} (w31-routine/547)`,
+    );
+    await rejects(
+      () => shell.queryShell({ ...base, query }),
+      (err: unknown) =>
+        err instanceof BadUserInputError &&
+        err.message.includes("Use cost(position)"),
+      `queryShell must refuse bare cost bypass: ${query} (w31-routine/547)`,
+    );
+    await rejects(
+      () => shell.queryShellText({ ...base, query }),
+      (err: unknown) =>
+        err instanceof BadUserInputError &&
+        err.message.includes("Use cost(position)"),
+      `queryShellText must refuse bare cost bypass: ${query} (w31-routine/547)`,
+    );
+  }
+
+  for (const [alias, name] of [
+    ["a", "a"],
+    ["from", "from"],
+    ['"from"', "from"],
+    ["where", "where"],
+    ["limit", "limit"],
+    ["select", "select"],
+  ] as const) {
+    const query = `SELECT 1 AS cost, account AS ${alias} ORDER BY ${name}, cost LIMIT 1`;
+    const result = await shell.queryShell({ ...base, query });
+    deepStrictEqual(
+      result.table?.types.map((t) => t.name),
+      ["cost", name],
+      `ORDER BY ${name}, cost preserves column names (w31-routine/547)`,
+    );
+    deepStrictEqual(
+      result.table?.rows,
+      [[1, "Assets:Bank:Checking"]],
+      `ORDER BY ${name}, cost succeeds and reads AS cost alias (w31-routine/547)`,
+    );
+    const text = await shell.queryShellText({ ...base, query });
+    assert(
+      text.rowCount === 1 && text.text.includes("Assets:Bank:Checking"),
+      `queryShellText ORDER BY ${name}, cost returns expected row (w31-routine/547)`,
+    );
+  }
+
+  for (const query of [
+    "SELECT account, id LIMIT 1",
+    'SELECT account AS "group", id LIMIT 1',
+    "SELECT account AS group, id LIMIT 1",
+    'SELECT account AS "group", (id) LIMIT 1',
+    "SELECT account AS group, (id) LIMIT 1",
+    'SELECT account AS "group", count(*) GROUP BY account ORDER BY group, id LIMIT 1',
+  ]) {
+    const direct = await queryLedgerFilesResult(
+      files,
+      "main.bean",
+      normalizeBqlQueryForEngine(query),
+    );
+    assert(
+      direct.rows.length === 0 &&
+        direct.errors.some((e) => e.message.includes("positional ordinals")),
+      `queryLedgerFilesResult must refuse id bypass: ${query} (w31-routine/547)`,
+    );
+    await rejects(
+      () => shell.queryShell({ ...base, query }),
+      (err: unknown) =>
+        err instanceof BadUserInputError &&
+        err.message.includes("positional ordinals"),
+      `queryShell must refuse id bypass: ${query} (w31-routine/547)`,
+    );
+    await rejects(
+      () => shell.queryShellText({ ...base, query }),
+      (err: unknown) =>
+        err instanceof BadUserInputError &&
+        err.message.includes("positional ordinals"),
+      `queryShellText must refuse id bypass: ${query} (w31-routine/547)`,
+    );
+  }
+
+  for (const [alias, name, idExpr] of [
+    ["a", "a", "id"],
+    ["from", "from", "id"],
+    ['"from"', "from", "id"],
+    ["where", "where", "id"],
+    ["order", "order", "id"],
+    ["limit", "limit", "id"],
+    ["having", "having", "id"],
+    ["pivot", "pivot", "id"],
+    ["from", "from", "(id)"],
+  ] as const) {
+    const query = `SELECT account AS ${alias}, count(*) GROUP BY ${name}, ${idExpr} ORDER BY ${name} LIMIT 1`;
+    const result = await shell.queryShell({ ...base, query });
+    deepStrictEqual(
+      result.table?.types.map((t) => t.name),
+      [name, "count(*)"],
+      `GROUP BY ${name}, ${idExpr} preserves column names (w31-routine/547)`,
+    );
+    deepStrictEqual(
+      result.table?.rows,
+      [["Assets:Bank:Checking", 1]],
+      `GROUP BY ${name}, ${idExpr} succeeds with id as GROUP BY key (w31-routine/547)`,
+    );
+    const text = await shell.queryShellText({ ...base, query });
+    assert(
+      text.rowCount === 1 && text.text.includes("Assets:Bank:Checking"),
+      `queryShellText GROUP BY ${name}, ${idExpr} returns expected row (w31-routine/547)`,
+    );
+  }
+
+  console.log(
+    "✓ cost-column-guard and id-column-guard handle clause-keyword aliases across raw engine and shell (w31-routine/547)",
+  );
+}
+
 async function main(): Promise<void> {
   await verifyValidationHints();
   const version = await getRustledgerVersion();
@@ -17922,6 +18109,7 @@ poptag #qa-pushed
   await verifySelectScopeKeywordAliases();
   await verifySelectAliasKeywordHeaders();
   await verifyCostLabelAndStockKeysKeywordAliases();
+  await verifyCostAndIdGuardKeywordAliases();
 
   console.log("\nAll rustledger engine checks passed.");
 }

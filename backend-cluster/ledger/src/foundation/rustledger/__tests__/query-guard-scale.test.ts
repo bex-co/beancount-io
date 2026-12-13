@@ -64,6 +64,7 @@ import { queryLedgerFilesResultInProcess } from "@/foundation/rustledger/engine"
 import { blankCommentsAndStrings } from "../bql-guard-scans";
 import { clearScopeError } from "../clear-scope-guard";
 import { compositeComparisonError } from "../composite-comparison-guard";
+import { costColumnError } from "../cost-column-guard";
 import { withStockCostLabel } from "../cost-label-column";
 import { dateArithmeticError } from "../date-arithmetic-guard";
 import { dateLiteralError } from "../date-literal-guard";
@@ -1040,6 +1041,31 @@ describe("each query guard at the size cap", () => {
         "SELECT ",
         "a AS from, b AS select, ",
         "units(position) ORDER BY units(position) DESC LIMIT 3",
+      ),
+    ],
+    // w31-routine/547: selectScopes-backed costColumnError and idColumnError
+    // stay strictly linear on 262 KB keyword-alias lists and block comments.
+    [
+      "many AS group / AS from aliases (costColumnError)",
+      costColumnError,
+      filled(
+        "SELECT 1 AS cost, ",
+        "account AS group, account AS from, ",
+        "cost LIMIT 1",
+      ),
+    ],
+    [
+      "many block comments containing quotes (costColumnError)",
+      costColumnError,
+      filled("SELECT ", "/* ' */ ", "cost LIMIT 1"),
+    ],
+    [
+      "many AS group / AS from aliases (idColumnError)",
+      idColumnError,
+      filled(
+        "SELECT ",
+        "account AS group, account AS from, ",
+        "count(*) GROUP BY from, id LIMIT 1",
       ),
     ],
   ])("%s reads in linear time (%#)", async (_, guard, sized) => {

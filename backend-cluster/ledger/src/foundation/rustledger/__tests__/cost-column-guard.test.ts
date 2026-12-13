@@ -1,3 +1,4 @@
+import { normalizeBqlQueryForEngine } from "@/features/ledger/service/ledger-shell-service";
 import { costColumnError } from "../cost-column-guard";
 
 /** w31-routine/163: the engine's `cost` column drops the sign of a reduction. */
@@ -24,9 +25,32 @@ describe("costColumnError", () => {
     "SELECT cost AS cost",
     // A lowercase reference does not reach an alias spelled `Cost`.
     "SELECT number AS Cost ORDER BY cost",
+    'SELECT number AS "Cost" ORDER BY cost',
     // The subquery's own mention is judged in its scope.
     "SELECT x FROM (SELECT cost AS x WHERE cost_number IS NOT NULL)",
     "SELECT count(*) FROM (SELECT cost FROM postings)",
+    // w31-routine/547: clause-keyword aliases in SELECT never enter ALIAS_CLAUSES
+    // or mark the outer scope as reading a FROM subquery.
+    "SELECT 1 AS cost, account AS group, cost LIMIT 1",
+    'SELECT 1 AS cost, account AS "group", cost LIMIT 1',
+    "SELECT 1 AS cost, account AS order, cost LIMIT 1",
+    'SELECT 1 AS cost, account AS "order", cost LIMIT 1',
+    "SELECT 1 AS cost, account AS having, cost LIMIT 1",
+    'SELECT 1 AS cost, account AS "having", cost LIMIT 1',
+    "SELECT 1 AS cost, account AS pivot, cost LIMIT 1",
+    'SELECT 1 AS cost, account AS "pivot", cost LIMIT 1',
+    "SELECT 1 AS cost, account AS select, cost LIMIT 1",
+    "SELECT 1 AS cost, account AS from, cost LIMIT 1",
+    "SELECT 1 AS cost, account AS where, cost LIMIT 1",
+    "SELECT 1 AS cost, account AS limit, cost LIMIT 1",
+    "SELECT 1 AS cost, account AS as, cost LIMIT 1",
+    "SELECT 1 AS cost, account AS group, (cost) LIMIT 1",
+    "SELECT 1 AS cost, account AS from, (SELECT 1), cost LIMIT 1",
+    "SELECT 1 AS cost, account AS group WHERE cost IS NOT NULL",
+    'SELECT 1 AS "cost", account AS "group", cost LIMIT 1',
+    "SELECT 1 AS cost GROUP BY 1; BALANCES WHERE cost IS NOT NULL",
+    "SELECT '/*', cost, '*/' LIMIT 1",
+    "SELECT /* don't */ cost LIMIT 1",
   ])("refuses %p", (query) => {
     const refused = costColumnError(query);
     expect(refused?.rows).toEqual([]);
@@ -45,6 +69,26 @@ describe("costColumnError", () => {
     "SELECT account, cost_number AS cost GROUP BY account, cost",
     "SELECT account, sum(number) AS cost GROUP BY account HAVING cost > 0",
     "SELECT account, sum(number * cost_number) AS cost GROUP BY account PIVOT BY account, cost",
+    'SELECT 1 AS "cost" ORDER BY cost LIMIT 1',
+    // w31-routine/547: clause-keyword alias references inside ORDER BY / GROUP BY /
+    // HAVING / PIVOT BY do not clobber the active clause.
+    "SELECT 1 AS cost, account AS from ORDER BY from, cost LIMIT 1",
+    'SELECT 1 AS cost, account AS "from" ORDER BY from, cost LIMIT 1',
+    "SELECT 1 AS cost, account AS where ORDER BY where, cost LIMIT 1",
+    "SELECT 1 AS cost, account AS select ORDER BY select, cost LIMIT 1",
+    "SELECT 1 AS cost, account AS limit ORDER BY limit, cost LIMIT 1",
+    "SELECT 1 AS cost, account AS group ORDER BY group, cost LIMIT 1",
+    "SELECT 1 AS cost, account AS having ORDER BY having, cost LIMIT 1",
+    "SELECT 1 AS cost, account AS pivot ORDER BY pivot, cost LIMIT 1",
+    "SELECT 1 AS cost, account AS order ORDER BY order, cost LIMIT 1",
+    "SELECT 1 AS cost, account AS as ORDER BY as, cost LIMIT 1",
+    "SELECT 1 AS cost, account AS from ORDER BY from DESC, cost ASC LIMIT 1",
+    "SELECT 1 AS cost, account AS from GROUP BY from, cost LIMIT 1",
+    "SELECT 1 AS cost, account AS where GROUP BY where, cost LIMIT 1",
+    "SELECT 1 AS cost, account AS select GROUP BY select, cost LIMIT 1",
+    "SELECT 1 AS cost, account AS limit GROUP BY limit, cost LIMIT 1",
+    "SELECT 1 AS cost, account AS from GROUP BY account, from HAVING from != '' AND cost > 0",
+    "SELECT 1 AS cost, account AS from GROUP BY account, from, cost PIVOT BY from, cost",
     // An outer query reads the subquery's columns.
     "SELECT cost FROM (SELECT number * cost_number AS cost WHERE cost_number IS NOT NULL) ORDER BY cost",
     "SELECT cost FROM (SELECT * FROM postings) WHERE cost > 0",
@@ -60,6 +104,23 @@ describe("costColumnError", () => {
     "SELECT payee LIMIT 1",
   ])("leaves %p alone", (query) => {
     expect(costColumnError(query)).toBeUndefined();
+  });
+
+  it("handles normalized quoted clause-keyword aliases (w31-routine/547)", () => {
+    for (const kw of ["group", "order", "having", "pivot"]) {
+      const normalized = normalizeBqlQueryForEngine(
+        `SELECT 1 AS cost, account AS "${kw}", cost LIMIT 1`,
+      );
+      expect(costColumnError(normalized)?.errors[0]?.message).toContain(
+        "Use cost(position)",
+      );
+    }
+    for (const kw of ["from", "where", "select", "limit"]) {
+      const normalized = normalizeBqlQueryForEngine(
+        `SELECT 1 AS cost, account AS "${kw}" ORDER BY ${kw}, cost LIMIT 1`,
+      );
+      expect(costColumnError(normalized)).toBeUndefined();
+    }
   });
 
   it("names the signed spellings and how to keep lots only", () => {

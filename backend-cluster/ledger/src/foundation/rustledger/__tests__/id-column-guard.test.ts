@@ -1,3 +1,4 @@
+import { normalizeBqlQueryForEngine } from "@/features/ledger/service/ledger-shell-service";
 import { idColumnError } from "../id-column-guard";
 
 /** w23-routine/153: the engine projects ordinals where stock projects hashes. */
@@ -89,6 +90,29 @@ describe("idColumnError", () => {
     "SELECT '/*', id, '*/' FROM postings LIMIT 1",
     "SELECT '\\', id, 'x' FROM postings LIMIT 1",
     "SELECT /* don't */ id FROM postings LIMIT 1",
+    // w31-routine/547: clause-keyword aliases and references never enter GROUP BY
+    // or prematurely end an item.
+    "SELECT account AS group, id LIMIT 1",
+    'SELECT account AS "group", id LIMIT 1',
+    "SELECT account AS group, (id) LIMIT 1",
+    'SELECT account AS "group", (id) LIMIT 1',
+    "SELECT account AS group, ((id)) LIMIT 1",
+    "SELECT account AS group, id FROM postings LIMIT 1",
+    "SELECT account AS group, id FROM postings GROUP BY account",
+    "SELECT account AS order, id LIMIT 1",
+    "SELECT account AS having, id LIMIT 1",
+    "SELECT account AS pivot, id LIMIT 1",
+    "SELECT account AS from, id LIMIT 1",
+    "SELECT account AS where, id LIMIT 1",
+    "SELECT account AS select, id LIMIT 1",
+    "SELECT account AS limit, id LIMIT 1",
+    "SELECT account AS as, id LIMIT 1",
+    "SELECT account AS group, count(*) GROUP BY account ORDER BY group, id LIMIT 1",
+    "SELECT account AS group, count(*) GROUP BY account HAVING group != '' AND id > 0",
+    "SELECT account AS group, count(*) GROUP BY account PIVOT BY group, id",
+    "SELECT count(*) FROM postings GROUP BY id from",
+    "SELECT count(*) FROM postings GROUP BY 1; , id",
+    "SELECT account AS group, id FROM (SELECT account AS group, id FROM postings) GROUP BY group, id",
   ])("refuses %p", (query) => {
     const refused = idColumnError(query);
     expect(refused?.rows).toEqual([]);
@@ -186,7 +210,46 @@ describe("idColumnError", () => {
     "SELECT count(id) FROM (SELECT DISTINCT (id) FROM postings)",
     "SELECT count(*) FROM (SELECT (id) FROM postings) GROUP BY (id)",
     "SELECT x, count((id)) FROM (SELECT x, (id) FROM (SELECT date AS x, (id) FROM postings) GROUP BY x, (id)) GROUP BY x",
+    // w31-routine/547: clause-keyword alias references inside GROUP BY do not
+    // overwrite the active clause and falsely refuse a valid GROUP BY …, id key.
+    "SELECT account AS from, count(*) GROUP BY from, id LIMIT 1",
+    'SELECT account AS "from", count(*) GROUP BY from, id LIMIT 1',
+    "SELECT account AS where, count(*) GROUP BY where, id LIMIT 1",
+    "SELECT account AS order, count(*) GROUP BY order, id LIMIT 1",
+    "SELECT account AS limit, count(*) GROUP BY limit, id LIMIT 1",
+    "SELECT account AS having, count(*) GROUP BY having, id LIMIT 1",
+    "SELECT account AS pivot, count(*) GROUP BY pivot, id LIMIT 1",
+    "SELECT account AS select, count(*) GROUP BY select, id LIMIT 1",
+    "SELECT account AS group, count(*) GROUP BY group, id LIMIT 1",
+    "SELECT account AS as, count(*) GROUP BY as, id LIMIT 1",
+    "SELECT account AS by, count(*) GROUP BY by, id LIMIT 1",
+    "SELECT account AS from, count(*) GROUP BY from, (id) LIMIT 1",
+    "SELECT account AS where, count(*) GROUP BY where, ((id)) LIMIT 1",
+    "SELECT account AS from, count(*) GROUP BY id, from LIMIT 1",
+    "SELECT account AS from, count(*) GROUP BY (id), from LIMIT 1",
+    "SELECT account AS having, count(*) GROUP BY having, id HAVING having = 'Assets:Cash'",
+    "SELECT account AS from, count(id) FROM (SELECT account AS from, id FROM postings) GROUP BY from",
+    "SELECT account AS from, count((id)) FROM (SELECT account AS from, (id) FROM postings) GROUP BY from, (id)",
   ])("lets %p through", (query) => {
     expect(idColumnError(query)).toBeUndefined();
+  });
+
+  it("handles normalized quoted clause-keyword aliases (w31-routine/547)", () => {
+    for (const query of [
+      'SELECT account AS "group", id LIMIT 1',
+      'SELECT account AS "group", (id) LIMIT 1',
+      'SELECT account AS "group", count(*) GROUP BY account ORDER BY group, id LIMIT 1',
+    ]) {
+      const normalized = normalizeBqlQueryForEngine(query);
+      expect(idColumnError(normalized)?.errors[0]?.message).toContain(
+        "positional ordinals",
+      );
+    }
+    for (const kw of ["from", "where", "order", "limit", "having", "pivot"]) {
+      const normalized = normalizeBqlQueryForEngine(
+        `SELECT account AS "${kw}", count(*) GROUP BY ${kw}, id LIMIT 1`,
+      );
+      expect(idColumnError(normalized)).toBeUndefined();
+    }
   });
 });
