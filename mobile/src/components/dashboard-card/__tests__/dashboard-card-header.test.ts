@@ -56,6 +56,7 @@ function load(): (props: Record<string, unknown>) => Node {
       directionalIcon: (n: string) => n,
     },
     "@/common/theme/dynamic-type": dynamicType,
+    "@/common/theme/spacing": { iconActionSize: 44 },
   };
   vm.runInNewContext(source, {
     exports,

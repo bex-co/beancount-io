@@ -14,7 +14,12 @@ import {
 } from "react-native";
 import { useRouter } from "expo-router";
 import { ColorTheme } from "@/types/theme-props";
-import { fontSizes, prefersStackedLayout, space } from "@/common/theme";
+import {
+  fontSizes,
+  prefersStackedLayout,
+  rowMinHeight,
+  space,
+} from "@/common/theme";
 import { useThemeStyle } from "@/common/hooks/use-theme-style";
 import { useTranslations } from "@/common/hooks/use-translations";
 import {
@@ -44,11 +49,14 @@ import { useGuest } from "@/common/guest/guest-context";
 
 const getStyles = (theme: ColorTheme) =>
   StyleSheet.create({
+    // Each row is a 44 pt target, its drawing centred in it. A 27 pt row 12 pt
+    // from the next took no tap a little above or below it, and a slop could
+    // not reach 44 pt without stealing the neighbour's taps, so the gap moved
+    // into the rows (w23-routine/417).
     row: {
-      marginBottom: space.md,
-    },
-    rowLast: {
-      marginBottom: 0,
+      minHeight: rowMinHeight,
+      paddingVertical: space.sm,
+      justifyContent: "center",
     },
     rowHeader: {
       flexDirection: "row",
@@ -166,11 +174,11 @@ export function BudgetCard({
   // empty `rows` with nothing in flight is the genuine empty state.
   const showSkeleton = (groupsLoading || rowsLoading) && rows.length === 0;
 
-  const renderRow = (row: BudgetPanelRow, index: number) => (
+  const renderRow = (row: BudgetPanelRow) => (
     <TouchableOpacity
       key={`${row.account}::${row.currency}`}
       testID={`budget-row-${row.account}-${row.currency}`}
-      style={[styles.row, index === rows.length - 1 && styles.rowLast]}
+      style={styles.row}
       onPress={() => openBudget(row)}
       accessibilityRole="button"
       accessibilityLabel={row.account}

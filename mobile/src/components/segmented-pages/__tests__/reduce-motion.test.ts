@@ -114,6 +114,7 @@ const { SegmentedPages } = run(path.join(__dirname, "..", "index.tsx"), {
     fontWeights: { regular: "400", medium: "500" },
     useTheme: () => ({ colorTheme: {} }),
   },
+  "@/common/theme/spacing": { iconActionSize: 44 },
   "./tab-strip-overflow": tabStripOverflow,
   "@/common/hooks/use-theme-style": { useThemeStyle: (fn: any) => fn({}) },
   "@/common/hooks/use-reduce-motion": reduceMotionHook,

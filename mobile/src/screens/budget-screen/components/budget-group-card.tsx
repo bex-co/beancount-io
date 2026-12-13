@@ -59,8 +59,25 @@ import { BudgetHistoryRows } from "@/screens/budget-screen/components/budget-his
 import { BudgetMeter } from "@/screens/budget-screen/components/budget-meter";
 import { LEADING_TEXT_ALIGN } from "@/common/rtl";
 import { notInTotalNotes } from "@/common/balance-display";
+import { iconActionSize } from "@/common/theme/spacing";
 
 const CHART_HEIGHT = 190;
+/**
+ * "Update Budget" is drawn 21 pt tall at the default text size: its 14 pt
+ * label's 17 pt line with 2 pt of padding above and below.
+ */
+const UPDATE_HEIGHT = 17 + space.xxs * 2;
+/**
+ * A 44 pt target without moving the header: a tap a little above or below the
+ * button missed it (w23-routine/417). Above is the card's padding, below the
+ * badges, neither of them a control.
+ */
+const UPDATE_HIT_SLOP = {
+  top: (iconActionSize - UPDATE_HEIGHT) / 2,
+  bottom: (iconActionSize - UPDATE_HEIGHT) / 2,
+  left: space.sm,
+  right: space.sm,
+};
 
 const getStyles = (theme: ColorTheme) =>
   StyleSheet.create({
@@ -341,6 +358,7 @@ export function BudgetGroupCard({
                 stacked && styles.updateButtonStacked,
               ]}
               onPress={() => onUpdate(group)}
+              hitSlop={UPDATE_HIT_SLOP}
               accessibilityRole="button"
               // Which budget: every card's button read "Update" (w21/142).
               accessibilityLabel={t("budgetUpdateNamed", {

@@ -20,6 +20,22 @@ import {
 import { useTranslations } from "@/common/hooks/use-translations";
 import { LEADING_TEXT_ALIGN, directionalIcon } from "@/common/rtl";
 import { prefersStackedLayout } from "@/common/theme/dynamic-type";
+import { iconActionSize } from "@/common/theme/spacing";
+
+/** "See all" is drawn 17 pt tall at the default text size: its 14 pt label. */
+const SEE_ALL_HEIGHT = 17;
+/**
+ * A 44 pt target: with 8 pt of slop a tap a little above or below "See all"
+ * missed it (w23-routine/417). Below, the slop stops at the header's bottom
+ * margin, so it never reaches the card's first row; the rest goes above, over
+ * the card's padding or, stacked, the title.
+ */
+const SEE_ALL_HIT_SLOP = {
+  top: iconActionSize - SEE_ALL_HEIGHT - space.md,
+  bottom: space.md,
+  left: space.sm,
+  right: space.sm,
+};
 
 const getStyles = (theme: ColorTheme) =>
   StyleSheet.create({
@@ -136,7 +152,7 @@ export function DashboardCard({
               <PressableScale
                 style={styles.seeAll}
                 onPress={onSeeAll}
-                hitSlop={8}
+                hitSlop={SEE_ALL_HIT_SLOP}
                 accessibilityRole="button"
                 // Names its card: four buttons all called "See all" could not
                 // be told apart by Voice Control or the rotor (w21/265).

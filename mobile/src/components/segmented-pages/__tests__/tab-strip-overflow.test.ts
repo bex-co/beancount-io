@@ -429,6 +429,9 @@ describe("SegmentedPages reveal and RTL overflow fade (w23-routine/297)", () => 
           useTheme: () => ({ colorTheme: { controlFill: "#f5f4ef" } }),
         };
       }
+      if (id === "@/common/theme/spacing") {
+        return { iconActionSize: 44 };
+      }
       if (id === "@/common/horizontal-swipe-owner") {
         return { useHorizontalSwipeOwnerGesture: () => ({}) };
       }

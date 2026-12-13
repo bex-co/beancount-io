@@ -44,5 +44,9 @@ export const rowPaddingVertical = space.md; // 12
 /** Vertical padding for a section / column header sitting between rows. */
 export const sectionHeaderPaddingVertical = space.sm; // 8
 
-/** Square target shared by tab-header actions and menu triggers. */
+/**
+ * Square target shared by tab-header actions and menu triggers, and the least
+ * any control's tap box measures: a smaller control makes up the rest with
+ * `hitSlop` (`src/__tests__/small-control-targets.test.ts`).
+ */
 export const iconActionSize = 44;

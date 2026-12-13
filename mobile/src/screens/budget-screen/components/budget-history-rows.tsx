@@ -45,9 +45,12 @@ import { iconActionSize } from "@/common/theme/spacing";
 
 const getStyles = (theme: ColorTheme) =>
   StyleSheet.create({
+    // A full-width row, so a 44 pt target by its own height: at 33 pt a tap a
+    // little above or below it missed (w23-routine/417).
     toggle: {
       flexDirection: "row",
       alignItems: "center",
+      minHeight: rowMinHeight,
       paddingHorizontal: gutter,
       paddingVertical: space.sm,
       marginTop: space.sm,

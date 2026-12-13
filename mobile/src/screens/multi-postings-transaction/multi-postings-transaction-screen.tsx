@@ -43,6 +43,7 @@ import {
   prefersStackedLayout,
   useTheme,
 } from "@/common/theme";
+import { iconActionSize } from "@/common/theme/spacing";
 import { contentColumn } from "@/common/content-column";
 import { AmountText } from "@/components/amount-text";
 import { useThemeStyle, useToast } from "@/common/hooks";
@@ -103,6 +104,22 @@ import { useRouteParams } from "@/common/hooks/use-route-params";
 
 const SIGN_TOGGLE_SIZE = 28;
 const POSTING_ROW_PADDING_V = 14;
+/**
+ * The "auto" tag is drawn 18 pt tall at the default text size: its 12 pt
+ * label's line with 1 pt of padding and 1 pt of border above and below.
+ */
+const AUTO_TAG_HEIGHT = 18;
+/**
+ * A 44 pt target, inside the posting row's own 56 pt: with 8 pt of slop a tap
+ * a little above or below the tag missed it (w23-routine/417). The sides keep
+ * 8 pt, the gap to the amount field beside it.
+ */
+const AUTO_TAG_HIT_SLOP = {
+  top: (iconActionSize - AUTO_TAG_HEIGHT) / 2,
+  bottom: (iconActionSize - AUTO_TAG_HEIGHT) / 2,
+  left: 8,
+  right: 8,
+};
 
 const getStyles = (theme: ColorTheme) =>
   StyleSheet.create({
@@ -544,7 +561,7 @@ const PostingRow = ({
             <TouchableOpacity
               onPress={onToggleAuto}
               disabled={locked}
-              hitSlop={8}
+              hitSlop={AUTO_TAG_HIT_SLOP}
               accessibilityRole="button"
               accessibilityLabel={t("autoLabel")}
               accessibilityState={{ selected: autoToggle.selected }}

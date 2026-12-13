@@ -194,9 +194,11 @@ const CASES: Case[] = [
 ];
 
 // Inert stand-in for every import except StyleSheet, so only `getStyles`
-// and the module constants it reads are exercised.
+// and the module constants it reads are exercised. It counts as 0 where a
+// module constant does arithmetic on a token.
 const stub: any = new Proxy(function () {}, {
-  get: (_target, key) => (key === "__esModule" ? true : stub),
+  get: (_target, key) =>
+    key === "__esModule" ? true : key === Symbol.toPrimitive ? () => 0 : stub,
   apply: () => stub,
 });
 

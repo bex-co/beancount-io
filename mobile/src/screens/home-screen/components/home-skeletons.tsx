@@ -1,5 +1,5 @@
 import { StyleSheet, View } from "react-native";
-import { space } from "@/common/theme";
+import { rowMinHeight, space } from "@/common/theme";
 import {
   BUDGET_ROWS,
   budgetSkeletonHeight,
@@ -29,8 +29,12 @@ const styles = StyleSheet.create({
   name: { flex: 1 },
   amount: { height: 14, width: 68, marginStart: 8 },
   feedRow: { paddingHorizontal: 16, paddingVertical: 8 },
-  budgetRow: { marginBottom: space.md },
-  budgetRowLast: { marginBottom: 0 },
+  // The loaded row's box: the drawing centred in 44 pt.
+  budgetRow: {
+    minHeight: rowMinHeight,
+    paddingVertical: space.sm,
+    justifyContent: "center",
+  },
 });
 
 const NAME_WIDTHS = ["62%", "78%", "45%", "70%", "55%"] as const;
@@ -83,12 +87,7 @@ export function BudgetSkeleton(): JSX.Element {
       style={{ height: budgetSkeletonHeight(BUDGET_ROWS) }}
     >
       {Array.from({ length: BUDGET_ROWS }, (_, index) => (
-        <View
-          key={index}
-          style={
-            index === BUDGET_ROWS - 1 ? styles.budgetRowLast : styles.budgetRow
-          }
-        >
+        <View key={index} style={styles.budgetRow}>
           <LoadingTile height={17} style={{ marginBottom: space.xs }} />
           <LoadingTile height={6} />
         </View>

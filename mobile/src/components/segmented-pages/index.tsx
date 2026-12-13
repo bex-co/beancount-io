@@ -14,6 +14,7 @@ import { GestureDetector } from "react-native-gesture-handler";
 import PagerView from "react-native-pager-view";
 import { useHorizontalSwipeOwnerGesture } from "@/common/horizontal-swipe-owner";
 import { fontSizes, fontWeights, useTheme } from "@/common/theme";
+import { iconActionSize } from "@/common/theme/spacing";
 import {
   effectiveStripOffset,
   tabRevealScrollX,
@@ -28,6 +29,21 @@ import { useReduceMotion } from "@/common/hooks/use-reduce-motion";
 const FADE_STEPS = [0.2, 0.45, 0.7, 0.95];
 /** Width of the selected tab's edge. */
 const TAB_BORDER = 1;
+/**
+ * A tab is drawn about 31 pt tall at the default text size: 6 pt of padding
+ * and edge above and below its 16 pt label's 19 pt line. A tap a little above
+ * or below one missed it (w23-routine/417).
+ */
+const TAB_HEIGHT = 6 * 2 + 19;
+/**
+ * What each tab takes above and below its drawing, for a 44 pt target. The
+ * strip is a ScrollView, which takes no touch outside its own bounds, so the
+ * strip carries the same band as padding and gives it back as negative margin:
+ * the row is laid out exactly as before. A whole point, or the tabs move by a
+ * pixel.
+ */
+const TAB_SLOP_V = Math.ceil((iconActionSize - TAB_HEIGHT) / 2);
+const TAB_HIT_SLOP = { top: TAB_SLOP_V, bottom: TAB_SLOP_V };
 
 interface PageSelectedEvent {
   position: number;
@@ -53,6 +69,7 @@ const getStyles = (theme: ColorTheme) =>
     // "Verbindlichkeiten"), and truncating a tab name reads worse than a nudge.
     tabsScroll: {
       flex: 1,
+      marginVertical: -TAB_SLOP_V,
     },
     tabsWrap: {
       flex: 1,
@@ -75,6 +92,7 @@ const getStyles = (theme: ColorTheme) =>
     },
     tabsContent: {
       alignItems: "center",
+      paddingVertical: TAB_SLOP_V,
       paddingStart: 16,
       // Trailing owns the end inset when present; keep 16 when it is not.
       paddingEnd: 16,
@@ -439,6 +457,7 @@ export function SegmentedPages({
                   <TouchableOpacity
                     key={tab}
                     style={[styles.tab, active && styles.tabActive]}
+                    hitSlop={TAB_HIT_SLOP}
                     onPress={() => handleTabPress(index)}
                     onLayout={(event) => {
                       const { x, width } = event.nativeEvent.layout;

@@ -6857,6 +6857,7 @@ describe("BudgetGroupCard live font-scale remeasurement", () => {
         space: { xxs: 2, xs: 4, sm: 8, md: 12 },
         useTheme: () => ({ colorTheme: {} }),
       }),
+      "@/common/theme/spacing": { iconActionSize: 44 },
       "@/common/hooks/use-theme-style": themeHooks,
       "@/common/hooks/use-translations": {
         useTranslations: () => ({

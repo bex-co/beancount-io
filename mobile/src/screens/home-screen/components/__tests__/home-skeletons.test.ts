@@ -51,10 +51,16 @@ describe("Home skeleton heights", () => {
       total >= 5 * FEED_ROW_HEIGHT && total <= 5 * FEED_ROW_WRAPPED_HEIGHT,
     ).toBe(true);
 
-    // Budget: a 17 pt header, a 4 pt gap and the 6 pt meter, 12 pt between
-    // rows.
+    // Budget: a 17 pt header, a 4 pt gap and the 6 pt meter, centred in a
+    // 44 pt row, the rows edge to edge (w23-routine/417).
     expect(BUDGET_ROW_HEIGHT).toBe(27);
-    expect(budgetSkeletonHeight(BUDGET_ROWS)).toBe(3 * 27 + 2 * 12);
+    expect(budgetSkeletonHeight(BUDGET_ROWS)).toBe(3 * 44);
+    const loadedRow = read("budget-card.tsx").replace(/\s+/g, "");
+    const skeletonRow = read("home-skeletons.tsx").replace(/\s+/g, "");
+    const box =
+      'minHeight:rowMinHeight,paddingVertical:space.sm,justifyContent:"center",';
+    expect(loadedRow.includes(`row:{${box}}`)).toBe(true);
+    expect(skeletonRow.includes(`budgetRow:{${box}}`)).toBe(true);
     expect(
       /height=\{6\}/.test(
         readSrc("screens", "budget-screen", "components", "budget-meter.tsx"),
