@@ -279,6 +279,18 @@ test("receiptDate falls back to today for anything that is not an ISO day", () =
   expect(receiptDate("2024-02-29")).toBe("2024-02-29");
 });
 
+// A real day in a year of 0–99 is still a real day: the ledger accepts
+// `0050-03-01` (calendar-date.ts, w21/043), but `Date.UTC` reads the year as
+// 1950, so the validity probe compared 1950 against 50 and fell back to today
+// for every pre-100 date the server parsed.
+test("receiptDate passes a pre-100 date through unchanged", () => {
+  expect(receiptDate("0050-03-01")).toBe("0050-03-01");
+  expect(receiptDate("0004-02-29")).toBe("0004-02-29");
+  expect(receiptDate("0099-12-31")).toBe("0099-12-31");
+  const today = getFormatDate(new Date());
+  expect(receiptDate("0050-02-29")).toBe(today);
+});
+
 // w21/389: a scanned 1500 JPY receipt saved "1500.00 JPY" because the prefill was
 // always padded to two places and the payload never trimmed it.
 describe("a scanned receipt's amount in the payload", () => {

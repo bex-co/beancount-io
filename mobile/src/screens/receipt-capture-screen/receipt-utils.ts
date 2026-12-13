@@ -1,3 +1,4 @@
+import { utcTime } from "../../common/calendar-date";
 import { formatLedgerDate } from "../../common/date-format";
 import { getFormatDate } from "../../common/format-util";
 import { formatMoneyWithCurrency } from "../../common/number-utils";
@@ -21,7 +22,10 @@ const isIsoDay = (date: string | null | undefined): date is string => {
     number,
     number,
   ];
-  const probe = new Date(Date.UTC(year, month - 1, day));
+  // `utcTime`, not `Date.UTC`, whose years 0–99 read as 1900–1999: a real
+  // pre-100 day the ledger accepts (`0050-03-01`, w21/043) probed as 1950 and
+  // fell back to today here, where `initialOpenDate` reads it as written.
+  const probe = new Date(utcTime(year, month - 1, day));
   return (
     probe.getUTCFullYear() === year &&
     probe.getUTCMonth() === month - 1 &&
