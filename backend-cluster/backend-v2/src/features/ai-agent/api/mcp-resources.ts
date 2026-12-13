@@ -284,7 +284,9 @@ const analysisResources: readonly McpResourceDescriptor[] = ANALYSIS_READS.map(
       ),
     }),
     queryNames: Object.keys(read.query.shape).filter(
-      (name) => !read.uriPath.includes(`{${name}}`),
+      (name) =>
+        !read.uriPath.includes(`{${name}}`) &&
+        !read.mcpOmitQueryNames?.includes(name),
     ),
     read: async (toolCtx, variables) => {
       const ledgerId = resolveLedgerId(toolCtx, variables);

@@ -356,8 +356,9 @@ describe.each(["rest", "gql", "mcp"])("entry context via %s", (surface) => {
   });
 
   // w23-routine/m3/t001: the note's repro — the `entry_hash` spelling list output
-  // uses works where `entryHash` did. (The MCP resource twin shares the
-  // REST query schema and fetch, so it inherits the alias.)
+  // uses works where `entryHash` did. (The MCP resource twin carries the hash in
+  // its required path segment `entry-context/{entryHash}`, without a query alias;
+  // w31-routine/506.)
   it("accepts the entry_hash spelling list output uses", async () => {
     const f = await fixture();
     try {

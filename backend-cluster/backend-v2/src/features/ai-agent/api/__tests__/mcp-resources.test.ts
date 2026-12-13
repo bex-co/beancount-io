@@ -1325,3 +1325,79 @@ describe("strict numeric query parameters on resource reads (w31-routine/071)", 
     }
   });
 });
+
+// w31-routine/506: REST entry-context accepts both `?entryHash=` and `?entry_hash=`,
+// while MCP carries `{entryHash}` in a required path segment. Leaking `entry_hash`
+// into MCP's query template advertised an unreachable `{?entry_hash}` parameter.
+describe("ledgerEntryContext resource template (w31-routine/506)", () => {
+  const ENTRY_HASH = "a1".repeat(16);
+
+  const makeContext = () => {
+    const getContext = jest.fn(async () => ({
+      entry: {},
+      sha256sum: "sha",
+      slice: '2026-01-01 * "Coffee"\n',
+    }));
+    const base = ctx(contentOf("main.beancount", ""));
+    const context = {
+      ...base,
+      services: {
+        ...base.services,
+        ledgerJournal: { getContext },
+      },
+    } as unknown as McpRequestContext;
+    return { context, getContext };
+  };
+
+  it("publishes entry-context/{entryHash} without a leaked query alias", async () => {
+    const { context } = makeContext();
+    const { client, close } = await connect(context);
+    try {
+      const { resourceTemplates } = await client.listResourceTemplates();
+      const template = resourceTemplates.find(
+        (t) => t.name === "ledgerEntryContext",
+      );
+      expect(template?.uriTemplate).toBe(
+        `${RESOURCE_SCHEME}://{owner}/{name}/entry-context/{entryHash}`,
+      );
+    } finally {
+      await close();
+    }
+  });
+
+  it("reads entry-context/{entryHash} cleanly and refuses query parameters with BAD_USER_INPUT", async () => {
+    const { context, getContext } = makeContext();
+    const { client, close } = await connect(context);
+    try {
+      const result = await client.readResource({
+        uri: `${RESOURCE_SCHEME}://alice/main/entry-context/${ENTRY_HASH}`,
+      });
+      expect(result.contents[0]).toMatchObject({
+        uri: `${RESOURCE_SCHEME}://alice/main/entry-context/${ENTRY_HASH}`,
+        mimeType: "application/json",
+      });
+      expect(getContext).toHaveBeenCalledWith({
+        ledgerId: LEDGER,
+        identity: context.identity,
+        entryHash: ENTRY_HASH,
+      });
+
+      getContext.mockClear();
+
+      for (const badUri of [
+        `${RESOURCE_SCHEME}://alice/main/entry-context/${ENTRY_HASH}?entry_hash=${ENTRY_HASH}`,
+        `${RESOURCE_SCHEME}://alice/main/entry-context/${ENTRY_HASH}?unknown=1`,
+      ]) {
+        const error = await client
+          .readResource({ uri: badUri })
+          .then(() => undefined)
+          .catch((caught: unknown) => caught as McpError);
+        expect(error?.code).toBe(JSON_RPC_INVALID_PARAMS);
+        expect(error?.data).toMatchObject({ code: "BAD_USER_INPUT" });
+      }
+      expect(getContext).not.toHaveBeenCalled();
+    } finally {
+      await close();
+    }
+  });
+});

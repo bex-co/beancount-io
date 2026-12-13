@@ -109,7 +109,8 @@ const SAMPLE_QUERY: Record<string, string> = {
   narration: "groceries",
   entryHash: "abc123",
   // The entry_hash alias (w23-routine/m3/t001) agrees with entryHash here: the
-  // harness sends every schema key, and two different hashes refuse.
+  // REST harness sends every schema key, and two different hashes refuse.
+  // MCP omits it from entry-context's template via `mcpOmitQueryNames` (w31-routine/506).
   entry_hash: "abc123",
   accountName: "Expenses:Groceries",
   groupBy: "commodity",
@@ -136,7 +137,9 @@ const uriFor = (read: (typeof ANALYSIS_READS)[number]) => {
   ).expand(SAMPLE_QUERY);
   const query = Object.fromEntries(
     Object.entries(queryFor(read)).filter(
-      ([key]) => !read.uriPath.includes(`{${key}}`),
+      ([key]) =>
+        !read.uriPath.includes(`{${key}}`) &&
+        !read.mcpOmitQueryNames?.includes(key),
     ),
   );
   return Object.keys(query).length ? `${path}?${resourceQuery(query)}` : path;
@@ -225,7 +228,9 @@ describe("ledger analysis reads", () => {
 
     for (const read of ANALYSIS_READS) {
       const optional = Object.keys(read.query.shape).filter(
-        (name) => !read.uriPath.includes(`{${name}}`),
+        (name) =>
+          !read.uriPath.includes(`{${name}}`) &&
+          !read.mcpOmitQueryNames?.includes(name),
       );
       expect(uris).toContain(
         `${RESOURCE_SCHEME}://{owner}/{name}/${read.segment}${read.uriPath}${optional.length ? `{?${optional.join(",")}}` : ""}`,

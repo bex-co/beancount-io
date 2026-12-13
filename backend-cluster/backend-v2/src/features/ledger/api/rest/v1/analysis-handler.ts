@@ -99,6 +99,11 @@ export interface AnalysisRead {
   readonly uriPath: string;
   /** Existing MCP path forms accepted by the same read and validation. */
   readonly uriPathAliases?: readonly string[];
+  /**
+   * REST query keys (such as an alias of a required MCP path parameter) that
+   * must not be advertised or accepted as MCP query parameters.
+   */
+  readonly mcpOmitQueryNames?: readonly string[];
   readonly fetch: (
     services: AnalysisServices,
     params: ReadParams,
@@ -445,6 +450,10 @@ export const ANALYSIS_READS: readonly AnalysisRead[] = [
       })
       .strict(),
     uriPath: "/{entryHash}",
+    // `entry_hash` is the REST query alias of `entryHash`, which MCP carries
+    // in the required path segment above; advertising `{?entry_hash}` yields
+    // an unreachable query parameter (w31-routine/506).
+    mcpOmitQueryNames: ["entry_hash"],
     fetch: (s, { ledgerId, identity, query }) =>
       s.ledgerJournal.getContext({
         ledgerId,
