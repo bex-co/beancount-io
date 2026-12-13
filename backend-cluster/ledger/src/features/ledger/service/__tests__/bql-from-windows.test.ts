@@ -3,8 +3,9 @@ import { dropPostingsFromForWindows } from "../bql-from-windows";
 import { normalizeBqlQueryForEngine } from "../ledger-shell-service";
 
 /**
- * w23-routine/139, w31-routine/508: top-level windows over `FROM postings`
- * and `FROM #postings` drop to the bare form.
+ * w23-routine/139, w31-routine/508, w31-routine/537: top-level windows over
+ * `FROM postings` and `FROM #postings` drop to the bare form, including when
+ * preceded by `AS from` / `.from` aliases or wrapped in parens/calls.
  */
 describe("dropPostingsFromForWindows", () => {
   it.each([
@@ -64,6 +65,51 @@ describe("dropPostingsFromForWindows", () => {
       "SELECT row_number() OVER () FROM #postings",
       "SELECT row_number() OVER ()",
     ],
+    // w31-routine/537: `AS from` / `.from` before FROM and parenthesized/wrapped calls.
+    [
+      "SELECT account AS from, row_number() OVER (ORDER BY date) FROM postings LIMIT 2",
+      "SELECT account AS from, row_number() OVER (ORDER BY date) LIMIT 2",
+    ],
+    [
+      'SELECT account AS "from", row_number() OVER (ORDER BY date) FROM postings LIMIT 2',
+      'SELECT account AS "from", row_number() OVER (ORDER BY date) LIMIT 2',
+    ],
+    [
+      "SELECT row_number() OVER (ORDER BY date) AS from FROM postings LIMIT 2",
+      "SELECT row_number() OVER (ORDER BY date) AS from LIMIT 2",
+    ],
+    [
+      "SELECT account AS from, row_number() OVER (ORDER BY date) FROM #postings LIMIT 2",
+      "SELECT account AS from, row_number() OVER (ORDER BY date) LIMIT 2",
+    ],
+    [
+      "SELECT account AS from, row_number() OVER (ORDER BY date) FROM postings ORDER BY from DESC LIMIT 2",
+      "SELECT account AS from, row_number() OVER (ORDER BY date) ORDER BY from DESC LIMIT 2",
+    ],
+    [
+      "SELECT entry.from, row_number() OVER (ORDER BY date) FROM postings LIMIT 2",
+      "SELECT entry.from, row_number() OVER (ORDER BY date) LIMIT 2",
+    ],
+    [
+      "SELECT account AS where, row_number() OVER (ORDER BY date) FROM postings LIMIT 2",
+      "SELECT account AS where, row_number() OVER (ORDER BY date) LIMIT 2",
+    ],
+    [
+      "SELECT date, (row_number() OVER (ORDER BY date)) FROM postings LIMIT 2",
+      "SELECT date, (row_number() OVER (ORDER BY date)) LIMIT 2",
+    ],
+    [
+      "SELECT date, str(row_number() OVER (ORDER BY date)) FROM postings LIMIT 2",
+      "SELECT date, str(row_number() OVER (ORDER BY date)) LIMIT 2",
+    ],
+    [
+      "SELECT date, ((row_number() OVER (ORDER BY date))) FROM #postings LIMIT 2",
+      "SELECT date, ((row_number() OVER (ORDER BY date))) LIMIT 2",
+    ],
+    [
+      "SELECT date, (row_number() OVER (ORDER BY date)), lag(number) OVER (ORDER BY date) FROM postings LIMIT 2",
+      "SELECT date, (row_number() OVER (ORDER BY date)), lag(number) OVER (ORDER BY date) LIMIT 2",
+    ],
   ])("drops %p", (query, expected) => {
     expect(dropPostingsFromForWindows(query)).toBe(expected);
   });
@@ -100,6 +146,14 @@ describe("dropPostingsFromForWindows", () => {
     "SELECT 'row_number() OVER () FROM postings' LIMIT 1",
     "SELECT 'row_number() OVER () FROM #postings' LIMIT 1",
     "SELECT payee AS rank FROM postings LIMIT 1",
+    "SELECT date, (lag(number) OVER (ORDER BY date)) FROM postings LIMIT 2",
+    "SELECT date, str(lag(number) OVER (ORDER BY date)) FROM postings LIMIT 2",
+    "SELECT date, (lag(number) OVER (ORDER BY date)) FROM #postings LIMIT 2",
+    "SELECT date, (row_number() OVER (ORDER BY date)) FROM entries LIMIT 2",
+    "SELECT date AS from, row_number() OVER (ORDER BY date) FROM entries LIMIT 2",
+    "SELECT date AS from, row_number() OVER (ORDER BY date) FROM (SELECT date FROM postings) LIMIT 2",
+    "SELECT * FROM (SELECT date, (row_number() OVER (ORDER BY date)) FROM postings)",
+    "SELECT * FROM ((SELECT date, row_number() OVER (ORDER BY date) FROM postings))",
   ])("leaves %p alone", (query) => {
     expect(dropPostingsFromForWindows(query)).toBe(query);
   });
@@ -137,5 +191,43 @@ describe("dropPostingsFromForWindows", () => {
       "SELECT account, row_number() OVER () FROM CLEAR LIMIT 2",
     );
     expect(windowFromError(clear)).toBeUndefined();
+  });
+
+  it('rescues AS "from" over FROM postings and guards FROM entries and parenthesized unimplemented windows through normalizeBqlQueryForEngine', () => {
+    const quotedAlias = normalizeBqlQueryForEngine(
+      'SELECT account AS "from", row_number() OVER (ORDER BY date) FROM postings LIMIT 2',
+    );
+    expect(quotedAlias).toBe(
+      "SELECT account AS from, row_number() OVER (ORDER BY date) LIMIT 2",
+    );
+    expect(windowFromError(quotedAlias)).toBeUndefined();
+
+    const orderedAlias = normalizeBqlQueryForEngine(
+      'SELECT account AS "from", row_number() OVER (ORDER BY date) FROM postings ORDER BY from DESC LIMIT 2',
+    );
+    expect(orderedAlias).toBe(
+      "SELECT account AS from, row_number() OVER (ORDER BY date) ORDER BY from DESC LIMIT 2",
+    );
+    expect(windowFromError(orderedAlias)).toBeUndefined();
+
+    const entriesAlias = normalizeBqlQueryForEngine(
+      'SELECT date AS "from", row_number() OVER (ORDER BY date) FROM entries LIMIT 2',
+    );
+    expect(entriesAlias).toBe(
+      "SELECT date AS from, row_number() OVER (ORDER BY date) FROM entries LIMIT 2",
+    );
+    expect(windowFromError(entriesAlias)?.errors[0]?.message).toContain(
+      "cannot evaluate over FROM entries",
+    );
+
+    const wrappedUnimplemented = normalizeBqlQueryForEngine(
+      "SELECT date, (lag(number) OVER (ORDER BY date)) FROM postings LIMIT 2",
+    );
+    expect(wrappedUnimplemented).toBe(
+      "SELECT date, (lag(number) OVER (ORDER BY date)) FROM postings LIMIT 2",
+    );
+    expect(windowFromError(wrappedUnimplemented)?.errors[0]?.message).toContain(
+      "Window function 'lag' is not implemented",
+    );
   });
 });

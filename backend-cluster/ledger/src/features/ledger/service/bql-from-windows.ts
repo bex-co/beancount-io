@@ -6,7 +6,7 @@ import {
 
 /**
  * Drop `FROM postings` / `FROM #postings` under top-level windows
- * (w23-routine/139, w31-routine/508).
+ * (w23-routine/139, w31-routine/508, w31-routine/537).
  *
  * The engine numbers windows only in its default postings scope: bare
  * FROM (or the scope/quoted forms, which never leave it) works, while

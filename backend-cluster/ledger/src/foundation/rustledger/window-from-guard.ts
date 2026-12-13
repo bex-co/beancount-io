@@ -1,7 +1,8 @@
 import type { QueryResult } from "@rustledger/wasm";
 
 /**
- * Windows over named FROM (w23-routine/139, w31-routine/508, w31-routine/514).
+ * Windows over named FROM (w23-routine/139, w31-routine/508, w31-routine/514,
+ * w31-routine/537).
  *
  * rustledger 0.24.0 evaluates windows only in its default postings scope:
  * a top-level window over bare FROM (or table-less postings scope/filter forms
@@ -21,16 +22,18 @@ import type { QueryResult } from "@rustledger/wasm";
  *
  * Two layers share this module's detectors. The `bql-from-windows`
  * pipeline stage drops a top-level `FROM postings` or `FROM #postings`
- * under a top-level implemented window without GROUP BY, rescuing the
- * working bare form (unimplemented names are not rewritten: bare answers
- * them with the engine's accurate `not yet implemented`). This guard
- * refuses what the stage cannot rescue, replacing the bogus subquery
- * error with the actual cause: unimplemented names say so, GROUP BY says
- * so, an unpipelined `FROM postings` / `FROM #postings` advises omitting
- * it, and anything else names the unsupported FROM (omitting would number
- * postings rows, not the named table's, so no bare advice there). Bare
- * working queries and OVER-less calls never fire. Remove once the engine
- * numbers windows over named tables; the live check in
+ * under a top-level implemented window without GROUP BY (including window
+ * calls inside grouping parens or outer calls, and queries with `AS from` /
+ * `.from` tokens before the real `FROM`), rescuing the working bare form
+ * (unimplemented names are not rewritten: bare answers them with the engine's
+ * accurate `not yet implemented`). This guard refuses what the stage cannot
+ * rescue, replacing the bogus subquery error with the actual cause:
+ * unimplemented names say so, GROUP BY says so, an unpipelined `FROM postings`
+ * / `FROM #postings` advises omitting it, and anything else names the
+ * unsupported FROM (omitting would number postings rows, not the named table's,
+ * so no bare advice there). Bare working queries, OVER-less calls, and window
+ * calls solely inside `(SELECT …)` subqueries never fire. Remove once the
+ * engine numbers windows over named tables; the live check in
  * `scripts/verify-rustledger.ts` shows when.
  */
 const IMPLEMENTED_WINDOW_FUNCTIONS: ReadonlySet<string> = new Set([
@@ -73,6 +76,17 @@ const NON_TABLE_WORDS = new Set([
   "open",
   "close",
   "clear",
+]);
+
+/** Keywords that can precede `(` without opening a window function call. */
+const NON_WINDOW_WORDS = new Set([
+  ...NON_TABLE_WORDS,
+  "by",
+  "in",
+  "is",
+  "on",
+  "over",
+  "between",
 ]);
 
 export function windowFromError(query: string): QueryResult | undefined {
@@ -129,71 +143,89 @@ function windowError(message: string): QueryResult {
 }
 
 /**
- * The first depth-0 `<call> OVER`, or undefined. The call is any
- * identifier plus a balanced argument list — OVER-less calls never
- * count, since bare and named forms fail them identically.
+ * The first `<call> OVER (` in the top-level query (at any paren depth,
+ * skipping nested `(SELECT …)` subqueries), or undefined. The call is any
+ * non-keyword identifier (not preceded by `.` or `$`) plus a balanced
+ * argument list followed by `OVER (` — OVER-less calls never count, since
+ * bare and named forms fail them identically.
  */
 export function topLevelWindowCall(
   query: string,
 ): { name: string; implemented: boolean } | undefined {
-  let depth = 0;
+  const parenStack: (string | undefined)[] = [];
+  let pendingCall: string | undefined;
+  let afterMember = false;
   let i = 0;
   while (i < query.length) {
     const ch = query[i] as string;
-    if (ch === "'" || ch === '"') {
-      i = skipString(query, i);
+    if (/\s/.test(ch)) {
+      i += 1;
       continue;
     }
     if (ch === "/" && query[i + 1] === "*") {
       i = skipBlockComment(query, i);
       continue;
     }
+    if (ch === "'" || ch === '"') {
+      i = skipString(query, i);
+      pendingCall = undefined;
+      afterMember = false;
+      continue;
+    }
     if (ch === "(") {
-      depth += 1;
+      if (isWordAt(query, skipSpaceAndComments(query, i + 1), "select")) {
+        const close = matchCloseParen(query, i);
+        i = close === -1 ? query.length : close;
+        pendingCall = undefined;
+        afterMember = false;
+        continue;
+      }
+      parenStack.push(pendingCall);
+      pendingCall = undefined;
+      afterMember = false;
       i += 1;
       continue;
     }
     if (ch === ")") {
-      depth = Math.max(0, depth - 1);
+      const callName = parenStack.pop();
+      pendingCall = undefined;
+      afterMember = false;
+      if (callName !== undefined) {
+        const after = skipSpaceAndComments(query, i + 1);
+        if (
+          isWordAt(query, after, "over") &&
+          query[skipSpaceAndComments(query, after + 4)] === "("
+        ) {
+          return {
+            name: callName,
+            implemented: IMPLEMENTED_WINDOW_FUNCTIONS.has(callName),
+          };
+        }
+      }
       i += 1;
       continue;
     }
-    if (depth === 0) {
-      const found = matchWindowCallAt(query, i);
-      if (found !== undefined) return found;
+    if (/[0-9]/.test(ch)) {
+      while (i < query.length && /[\w$]/.test(query[i] as string)) i += 1;
+      pendingCall = undefined;
+      afterMember = false;
+      continue;
     }
+    IDENT.lastIndex = i;
+    const ident = IDENT.exec(query);
+    if (ident !== null && ident.index === i) {
+      const lower = ident[0].toLowerCase();
+      pendingCall =
+        afterMember || NON_WINDOW_WORDS.has(lower) ? undefined : lower;
+      afterMember = false;
+      i += ident[0].length;
+      continue;
+    }
+    pendingCall = undefined;
+    afterMember = ch === "." || ch === "$";
     i += 1;
   }
   return undefined;
-}
-
-function matchWindowCallAt(
-  query: string,
-  i: number,
-): { name: string; implemented: boolean } | undefined {
-  const prev = i > 0 ? (query[i - 1] as string) : "";
-  if (prev !== "" && /[\w.$]/.test(prev)) return undefined;
-  IDENT.lastIndex = i;
-  const ident = IDENT.exec(query);
-  if (ident === null || ident.index !== i) return undefined;
-  let j = i + ident[0].length;
-  GAP.lastIndex = j;
-  j += (GAP.exec(query) as RegExpExecArray)[0].length;
-  if (query[j] !== "(") return undefined;
-  const close = matchCloseParen(query, j);
-  if (close === -1) return undefined;
-  GAP.lastIndex = close;
-  const after = close + (GAP.exec(query) as RegExpExecArray)[0].length;
-  IDENT.lastIndex = after;
-  const over = IDENT.exec(query);
-  if (over === null || over.index !== after) return undefined;
-  if (over[0].toLowerCase() !== "over") return undefined;
-  GAP.lastIndex = after + over[0].length;
-  const paren =
-    after + over[0].length + (GAP.exec(query) as RegExpExecArray)[0].length;
-  if (query[paren] !== "(") return undefined;
-  const name = ident[0].toLowerCase();
-  return { name, implemented: IMPLEMENTED_WINDOW_FUNCTIONS.has(name) };
 }
 
 /** Index just past the close paren matching the open at `i`, or -1. */
@@ -236,8 +268,7 @@ export function hasTopLevelGroupBy(query: string): boolean {
     if (ch === "(") depth += 1;
     else if (ch === ")") depth = Math.max(0, depth - 1);
     if (depth === 0 && isWordAt(query, i, "group")) {
-      GAP.lastIndex = i + 5;
-      const next = i + 5 + (GAP.exec(query) as RegExpExecArray)[0].length;
+      const next = skipSpaceAndComments(query, i + 5);
       if (isWordAt(query, next, "by")) return true;
     }
     i += 1;
@@ -260,8 +291,8 @@ export function hasTopLevelGroupBy(query: string): boolean {
 export function topLevelFromSpan(
   query: string,
 ): { start: number; end: number; postings: boolean; text: string } | undefined {
-  const from = findTopLevelWord(query, "from");
-  if (from === -1 || !hasSelectBefore(query, from)) return undefined;
+  const from = findTopLevelFrom(query);
+  if (from === -1) return undefined;
   const j = skipSpaceAndComments(query, from + 4);
   const next = query[j] as string | undefined;
   if (next === "(") {
@@ -300,32 +331,9 @@ export function topLevelFromSpan(
   };
 }
 
-/** A depth-0 SELECT strictly before `index`, so FROM never leads. */
-function hasSelectBefore(query: string, index: number): boolean {
-  let depth = 0;
-  let i = 0;
-  while (i < index) {
-    const ch = query[i] as string;
-    if (ch === "'" || ch === '"') {
-      i = skipString(query, i);
-      continue;
-    }
-    if (ch === "/" && query[i + 1] === "*") {
-      i = skipBlockComment(query, i);
-      continue;
-    }
-    if (ch === "(") depth += 1;
-    else if (ch === ")") depth = Math.max(0, depth - 1);
-    if (depth === 0 && isWordAt(query, i, "select")) return true;
-    i += 1;
-  }
-  return false;
-}
-
-/** Whether `postings` ends cleanly: clause word, `;`, `)`, or end. */
+/** Whether a FROM target ends cleanly: clause word, `;`, `)`, or end. */
 function isCleanFromEnd(query: string, end: number): boolean {
-  GAP.lastIndex = end;
-  const j = end + (GAP.exec(query) as RegExpExecArray)[0].length;
+  const j = skipSpaceAndComments(query, end);
   if (j >= query.length) return true;
   const ch = query[j] as string;
   if (ch === ";" || ch === ")") return true;
@@ -335,22 +343,83 @@ function isCleanFromEnd(query: string, end: number): boolean {
   return FROM_END_WORDS.has(ident[0].toLowerCase());
 }
 
-function findTopLevelWord(query: string, word: string): number {
+/**
+ * Index of the top-level `FROM` clause keyword of a `SELECT` statement, or -1.
+ * Skips `from` tokens that are not clauses — `AS from` aliases (across
+ * whitespace/block comments, including `AS as FROM …` / `AS from FROM …`),
+ * dotted attributes (`.from`), and `#`-sigilled names (`#from`) — and stops
+ * once a top-level post-FROM clause (`WHERE`, `GROUP`, `HAVING`, `ORDER`,
+ * `PIVOT`, `LIMIT`) begins so an alias reference like `ORDER BY from DESC`
+ * is never mistaken for a `FROM` clause.
+ */
+function findTopLevelFrom(query: string): number {
   let depth = 0;
+  let seenSelect = false;
+  let prev: "" | "as" | "." | "#" = "";
   let i = 0;
   while (i < query.length) {
     const ch = query[i] as string;
-    if (ch === "'" || ch === '"') {
-      i = skipString(query, i);
+    if (/\s/.test(ch)) {
+      i += 1;
       continue;
     }
     if (ch === "/" && query[i + 1] === "*") {
       i = skipBlockComment(query, i);
       continue;
     }
-    if (ch === "(") depth += 1;
-    else if (ch === ")") depth = Math.max(0, depth - 1);
-    if (depth === 0 && isWordAt(query, i, word)) return i;
+    if (ch === "'" || ch === '"') {
+      i = skipString(query, i);
+      if (depth === 0) prev = "";
+      continue;
+    }
+    if (ch === "(") {
+      depth += 1;
+      prev = "";
+      i += 1;
+      continue;
+    }
+    if (ch === ")") {
+      depth = Math.max(0, depth - 1);
+      prev = "";
+      i += 1;
+      continue;
+    }
+    if (depth > 0) {
+      i += 1;
+      continue;
+    }
+    if (ch === "." || ch === "#") {
+      prev = ch;
+      i += 1;
+      continue;
+    }
+    if (/[0-9]/.test(ch)) {
+      while (i < query.length && /[\w$]/.test(query[i] as string)) i += 1;
+      prev = "";
+      continue;
+    }
+    IDENT.lastIndex = i;
+    const ident = IDENT.exec(query);
+    if (ident !== null && ident.index === i) {
+      const wordStart = i;
+      const lower = ident[0].toLowerCase();
+      i += ident[0].length;
+      if (prev === "as" || prev === "." || prev === "#") {
+        prev = "";
+        continue;
+      }
+      if (!seenSelect) {
+        if (lower === "select") seenSelect = true;
+        prev = "";
+        continue;
+      }
+      if (lower === "from") return wordStart;
+      if (FROM_END_WORDS.has(lower)) return -1;
+      prev = lower === "as" ? "as" : "";
+      continue;
+    }
+    if (ch === ";") return -1;
+    prev = "";
     i += 1;
   }
   return -1;

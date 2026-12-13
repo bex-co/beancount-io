@@ -79,6 +79,7 @@ import { postingAccountsError } from "../stock-posting-accounts";
 import { stringConcatError } from "../string-concat-guard";
 import { stringOutputError } from "../string-output";
 import { valueTargetError } from "../value-target-guard";
+import { windowFromError } from "../window-from-guard";
 import { grown, SCALE } from "./growth";
 
 /**
@@ -707,6 +708,23 @@ describe("each query guard at the size cap", () => {
       "many subst( calls over a ledger's rows",
       (query) => rowWorkError(query, () => 1000),
       filled("SELECT ", "subst('', 'xx', narration), ", "date"),
+    ],
+    [
+      "deep parentheses in windowFromError",
+      windowFromError,
+      (size) =>
+        `${nested("SELECT ", "(", "date", ")")(size - 16)} FROM entries`,
+    ],
+    [
+      "deep nested calls in windowFromError",
+      windowFromError,
+      (size) =>
+        `${nested("SELECT ", "str(", "date", ")")(size - 16)} FROM entries`,
+    ],
+    [
+      "many AS from aliases in windowFromError",
+      windowFromError,
+      filled("SELECT ", "date AS from, ", "row_number() OVER () FROM entries"),
     ],
   ])("%s reads in linear time (%#)", async (_, guard, sized) => {
     const { query, ms, limit } = await atTheCap(sized, guard);

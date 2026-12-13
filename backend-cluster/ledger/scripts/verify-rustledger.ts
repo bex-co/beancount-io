@@ -12579,6 +12579,24 @@ async function main(): Promise<void> {
       "SELECT row_number() OVER (ORDER BY date), account FROM postings WHERE account = 'Assets:Checking' LIMIT 2",
       "SELECT row_number() OVER (ORDER BY date), account FROM #postings WHERE account = 'Assets:Checking' LIMIT 2",
     ],
+    // w31-routine/537: `AS from` / `AS "from"` aliases before `FROM postings`
+    // and `FROM #postings` (including `ORDER BY from DESC`) match their bare
+    // twins instead of mistaking the alias for `FROM`.
+    [
+      "SELECT account AS from, row_number() OVER (ORDER BY date) LIMIT 2",
+      "SELECT account AS from, row_number() OVER (ORDER BY date) FROM postings LIMIT 2",
+      "SELECT account AS from, row_number() OVER (ORDER BY date) FROM #postings LIMIT 2",
+    ],
+    [
+      'SELECT account AS "from", row_number() OVER (ORDER BY date) LIMIT 2',
+      'SELECT account AS "from", row_number() OVER (ORDER BY date) FROM postings LIMIT 2',
+      'SELECT account AS "from", row_number() OVER (ORDER BY date) FROM #postings LIMIT 2',
+    ],
+    [
+      "SELECT account AS from, row_number() OVER (ORDER BY date) ORDER BY from DESC LIMIT 2",
+      "SELECT account AS from, row_number() OVER (ORDER BY date) FROM postings ORDER BY from DESC LIMIT 2",
+      "SELECT account AS from, row_number() OVER (ORDER BY date) FROM #postings ORDER BY from DESC LIMIT 2",
+    ],
   ]) {
     const [bareRes, postingsRes, sigilledRes] = await Promise.all(
       [bareQuery, postingsQuery, sigilledQuery].map((query) =>
@@ -12706,6 +12724,46 @@ async function main(): Promise<void> {
       "SELECT sum(number) OVER () FROM #accounts LIMIT 1",
       "Window function 'sum' is not implemented",
     ],
+    // w31-routine/537: `AS from` / `AS "from"` over non-postings tables and
+    // parenthesized or call-wrapped top-level window calls report their real
+    // cause (or bare posting-context error for `FROM postings`), never the
+    // bogus subquery error.
+    [
+      "SELECT date AS from, row_number() OVER (ORDER BY date) FROM entries LIMIT 2",
+      "cannot evaluate over FROM entries",
+    ],
+    [
+      'SELECT date AS "from", row_number() OVER (ORDER BY date) FROM entries LIMIT 2',
+      "cannot evaluate over FROM entries",
+    ],
+    [
+      "SELECT date AS from, row_number() OVER (ORDER BY date) FROM (SELECT date FROM postings) LIMIT 2",
+      "cannot evaluate over a derived table",
+    ],
+    [
+      "SELECT date, (row_number() OVER (ORDER BY date)) FROM entries LIMIT 2",
+      "cannot evaluate over FROM entries",
+    ],
+    [
+      "SELECT date, str(row_number() OVER (ORDER BY date)) FROM entries LIMIT 2",
+      "cannot evaluate over FROM entries",
+    ],
+    [
+      "SELECT date, (lag(number) OVER (ORDER BY date)) FROM postings LIMIT 2",
+      "Window function 'lag' is not implemented",
+    ],
+    [
+      "SELECT date, str(lag(number) OVER (ORDER BY date)) FROM postings LIMIT 2",
+      "Window function 'lag' is not implemented",
+    ],
+    [
+      "SELECT date, (row_number() OVER (ORDER BY date)) FROM postings LIMIT 2",
+      "Window function cannot be evaluated in posting context",
+    ],
+    [
+      "SELECT date, str(row_number() OVER (ORDER BY date)) FROM postings LIMIT 2",
+      "Window function cannot be evaluated in posting context",
+    ],
   ]) {
     const refused = await queryLedgerFilesResult(
       FILES,
@@ -12735,6 +12793,18 @@ async function main(): Promise<void> {
         !err.message.includes("not supported in subquery expressions"),
     );
   }
+  // w31-routine/537: a window call solely inside a `(SELECT …)` subquery is
+  // not a top-level window call and continues to evaluate cleanly.
+  const subqueryWindow = await windowShell.queryShell({
+    ledgerId: "synthetic/window-subquery-inner",
+    userId: undefined,
+    query:
+      "SELECT * FROM (SELECT date, row_number() OVER (ORDER BY date) LIMIT 2)",
+  });
+  assert(
+    (subqueryWindow.table?.rows.length ?? 0) === 2,
+    "a window call solely inside a (SELECT …) subquery still runs cleanly (w31-routine/537)",
+  );
 
   const count = await countDirectives(
     "2024-01-01 open Assets:Cash USD\n2024-01-02 open Income:Z USD\n",
