@@ -82,6 +82,28 @@ describe("unquoteBqlFromTables", () => {
 
   it.each([
     ['SELECT count(*) FROM "entries"', "SELECT count(*) FROM  entries "],
+    [
+      'SELECT count(*) FROM "entries" WHERE year = 2026',
+      "SELECT count(*) FROM  entries  WHERE year = 2026",
+    ],
+    [
+      'SELECT * FROM "entries" ORDER BY date',
+      "SELECT * FROM  entries  ORDER BY date",
+    ],
+    [
+      'SELECT * FROM "entries" GROUP BY date',
+      "SELECT * FROM  entries  GROUP BY date",
+    ],
+    [
+      'SELECT count(*) FROM "entries" LIMIT 1',
+      "SELECT count(*) FROM  entries  LIMIT 1",
+    ],
+    ['SELECT * FROM "entries" AS e', "SELECT * FROM  entries  AS e"],
+    ['SELECT * FROM "entries" e', "SELECT * FROM  entries  e"],
+    [
+      'SELECT count(*) FROM "entries" /* note */ LIMIT 1',
+      "SELECT count(*) FROM  entries  /* note */ LIMIT 1",
+    ],
     ['SELECT * FROM "accounts"', "SELECT * FROM  accounts "],
     [
       'SELECT count(*) FROM "nosuchtable"',
@@ -107,6 +129,39 @@ describe("unquoteBqlFromTables", () => {
     "still unquotes SELECT and inner subquery FROM table names: %s",
     (query, expected) => {
       expect(unquoteBqlFromTables(query)).toBe(expected);
+    },
+  );
+
+  it.each([
+    'SELECT date, payee FROM "payee" = payee',
+    'SELECT date, payee FROM "year" = 2026',
+    "SELECT date, payee FROM \"flag\" = '*'",
+    'SELECT date, payee FROM "NETFLIX" = payee',
+    'SELECT date FROM "work" IN tags',
+    'SELECT date FROM "payee" IS NOT NULL',
+    'SELECT date FROM "year" BETWEEN 2025 AND 2026',
+    'SELECT date FROM "payee" AND year = 2026',
+    'SELECT date FROM "payee" OR year = 2026',
+    "SELECT date FROM \"payee\" NOT IN ('A')",
+    'SELECT date FROM "payee" != payee',
+    'SELECT date FROM "year" < 2027',
+    'SELECT date FROM "year" > 2025',
+    "SELECT date FROM \"payee\" ~ 'NET'",
+    'SELECT date FROM "year" + 1 = 2027',
+    'SELECT date FROM "year" - 1 = 2025',
+    'SELECT date FROM "year" * 2 = 4052',
+    'SELECT date FROM "year" / 2 = 1013',
+    'SELECT date FROM "year" % 2 = 0',
+    "SELECT date FROM \"meta\" ['tag'] = 'v'",
+    'SELECT date, payee FROM"payee" = payee',
+    'SELECT date, payee FROM "payee" /* note */ = payee',
+    "SELECT date FROM \"true\" = 'true'",
+    'SELECT * FROM (SELECT date FROM "payee" = payee)',
+    'SELECT * FROM (SELECT date, payee FROM "NETFLIX" = payee)',
+  ])(
+    "leaves SELECT FROM entry-filter expressions untouched (w31-routine/524): %s",
+    (query) => {
+      expect(unquoteBqlFromTables(query)).toBe(query);
     },
   );
 

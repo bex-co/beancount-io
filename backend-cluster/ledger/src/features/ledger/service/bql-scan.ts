@@ -38,3 +38,35 @@ export function matchFromKeyword(chars: string[], i: number): number {
   if (next !== "" && /[A-Za-z0-9_]/.test(next)) return -1;
   return i + 4;
 }
+
+const FROM_EXPRESSION_START =
+  /^(?:[=!<>~+\-*/%[]|(?:AND|OR|IN|IS|NOT|BETWEEN)(?![A-Za-z0-9_$]))/i;
+
+/**
+ * Whether an entry-filter expression operator or keyword (`=`, `!=`, `<`, `>`,
+ * `~`, `+`, `-`, `*`, `/`, `%`, `[`, or whole-word `AND`/`OR`/`IN`/`IS`/`NOT`/
+ * `BETWEEN`) begins at `at` after any whitespace and block comments.
+ */
+export function startsFromExpression(chars: string[], at: number): boolean {
+  let k = at;
+  while (k < chars.length) {
+    if (/\s/.test(chars[k] as string)) {
+      k += 1;
+      continue;
+    }
+    if (chars[k] === "/" && chars[k + 1] === "*") {
+      k += 2;
+      while (
+        k + 1 < chars.length &&
+        !(chars[k] === "*" && chars[k + 1] === "/")
+      ) {
+        k += 1;
+      }
+      k = k + 1 < chars.length ? k + 2 : chars.length;
+      continue;
+    }
+    break;
+  }
+  if (k >= chars.length) return false;
+  return FROM_EXPRESSION_START.test(chars.slice(k, k + 16).join(""));
+}

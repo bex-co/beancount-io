@@ -1,4 +1,4 @@
-import { matchFromKeyword } from "./bql-scan";
+import { matchFromKeyword, startsFromExpression } from "./bql-scan";
 
 /**
  * Postings columns whose `FROM <name>` folds on every stock form (w23-routine/116).
@@ -200,13 +200,6 @@ function matchFoldFrom(chars: string[], fromEnd: number): FoldSpan | undefined {
   // An operator or expression keyword right after the name makes it an entry
   // filter (`FROM year = 2026`), not a bare column name with a clause
   // (w23-routine/212).
-  if (EXPRESSION_START.test(restOf(chars, j))) return undefined;
+  if (startsFromExpression(chars, j)) return undefined;
   return { nameStart, nameEnd };
-}
-
-const EXPRESSION_START =
-  /^(?:[=!<>~+\-*/%]|(?:AND|OR|IN|IS|NOT|BETWEEN)(?![A-Za-z0-9_]))/i;
-
-function restOf(chars: string[], from: number): string {
-  return chars.slice(from, from + 16).join("");
 }

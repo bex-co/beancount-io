@@ -1,4 +1,6 @@
 import type { QueryResult } from "@rustledger/wasm";
+import { quotedColumnError } from "@/foundation/rustledger/quoted-column-guard";
+import { BadUserInputError } from "@/shared/errors";
 import { LedgerShellService } from "../ledger-shell-service";
 
 const queryLedgerFilesResult = jest.fn();
@@ -104,6 +106,61 @@ describe("LedgerShellService quoted-FROM normalization", () => {
         userId: undefined,
         query,
       });
+      expect(queryLedgerFilesResult).toHaveBeenCalledWith(
+        expect.anything(),
+        "main.beancount",
+        query,
+        { repoPaths: undefined },
+      );
+    },
+  );
+
+  it.each([
+    'SELECT date, payee FROM "NETFLIX" = payee',
+    'SELECT date FROM "work" IN tags',
+    'SELECT * FROM (SELECT date FROM "payee" = payee)',
+  ])(
+    "preserves SELECT FROM entry-filter quotes through queryShell (w31-routine/524): %s",
+    async (query) => {
+      await makeService().queryShell({
+        ledgerId: "open_ledger/example",
+        userId: undefined,
+        query,
+      });
+      expect(queryLedgerFilesResult).toHaveBeenCalledWith(
+        expect.anything(),
+        "main.beancount",
+        query,
+        { repoPaths: undefined },
+      );
+    },
+  );
+
+  it.each([
+    ['SELECT date, payee FROM "payee" = payee', "payee"],
+    ['SELECT date, payee FROM "year" = 2026', "year"],
+    ["SELECT date, payee FROM \"flag\" = '*'", "flag"],
+    ['SELECT date FROM "payee" IS NOT NULL', "payee"],
+    ['SELECT date FROM "year" BETWEEN 2025 AND 2026', "year"],
+  ])(
+    "forwards quoted SELECT FROM entry-filter columns intact so quotedColumnError refuses them in queryShell (w31-routine/524): %s",
+    async (query, column) => {
+      queryLedgerFilesResult.mockImplementation(
+        async (_files: unknown, _entryPoint: string, normalized: string) =>
+          quotedColumnError(normalized) ?? SUCCESS,
+      );
+      await expect(
+        makeService().queryShell({
+          ledgerId: "open_ledger/example",
+          userId: undefined,
+          query,
+        }),
+      ).rejects.toThrow(
+        new BadUserInputError(
+          `Invalid BQL query: Quoted identifiers are not supported by this query engine outside FROM: "${column}" reads as the string literal '${column}' here, while stock beanquery resolves the ${column} column. Use the bare column name (${column}) instead of the quoted spelling.`,
+          "query",
+        ),
+      );
       expect(queryLedgerFilesResult).toHaveBeenCalledWith(
         expect.anything(),
         "main.beancount",

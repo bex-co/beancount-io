@@ -7528,6 +7528,100 @@ async function main(): Promise<void> {
     'SELECT * FROM (SELECT * FROM "accounts") keeps matching unquoted inner table (w31-routine/517)',
   );
 
+  // SELECT quoted FROM entry-filter expressions (w31-routine/524):
+  // `SELECT … FROM "<ident>" <op> …` is an entry filter, not a table name, so
+  // `unquoteBqlFromTables` must leave it quoted. Quoted postings columns then
+  // reach `quotedColumnError` and are refused instead of silently returning
+  // rows, while quoted string literals match their single-quoted equivalents
+  // instead of turning into bogus `column '...' not found` errors.
+  for (const [query, column] of [
+    ['SELECT date, payee FROM "payee" = payee', "payee"],
+    ['SELECT date, payee FROM "year" = 2026', "year"],
+    ["SELECT date, payee FROM \"flag\" = '*'", "flag"],
+    ['SELECT date FROM "payee" IS NOT NULL', "payee"],
+    ['SELECT date FROM "year" BETWEEN 2025 AND 2026', "year"],
+  ] as const) {
+    const bareHint = `Use the bare column name (${column})`;
+    await rejects(
+      () =>
+        quotedFromLiteralShell.queryShell({
+          ...quotedFromLiteralParams,
+          query,
+        }),
+      (err: unknown) =>
+        err instanceof BadUserInputError &&
+        err.message.includes("Quoted identifiers are not supported") &&
+        err.message.includes(bareHint),
+      `LedgerShellService.queryShell refuses ${query} via quotedColumnError (w31-routine/524)`,
+    );
+    await rejects(
+      () =>
+        quotedFromLiteralShell.queryShellText({
+          ...quotedFromLiteralParams,
+          query,
+        }),
+      (err: unknown) =>
+        err instanceof BadUserInputError &&
+        err.message.includes("Quoted identifiers are not supported") &&
+        err.message.includes(bareHint),
+      `LedgerShellService.queryShellText refuses ${query} via quotedColumnError (w31-routine/524)`,
+    );
+  }
+  for (const [doubleQuoted, singleQuoted, expectedRowCount] of [
+    [
+      'SELECT date, payee FROM "NETFLIX" = payee',
+      "SELECT date, payee FROM 'NETFLIX' = payee",
+      2,
+    ],
+    [
+      'SELECT date FROM "work" IN tags',
+      "SELECT date FROM 'work' IN tags",
+      2,
+    ],
+  ] as const) {
+    const dq = await quotedFromLiteralShell.queryShell({
+      ...quotedFromLiteralParams,
+      query: doubleQuoted,
+    });
+    const sq = await quotedFromLiteralShell.queryShell({
+      ...quotedFromLiteralParams,
+      query: singleQuoted,
+    });
+    assert(
+      dq.table?.rows.length === expectedRowCount,
+      `${doubleQuoted} returns ${expectedRowCount} rows instead of bogus column-not-found (w31-routine/524)`,
+    );
+    deepStrictEqual(
+      dq.table?.rows,
+      sq.table?.rows,
+      `${doubleQuoted} matches ${singleQuoted} through LedgerShellService.queryShell (w31-routine/524)`,
+    );
+  }
+  for (const [quotedTable, bareTable] of [
+    [
+      'SELECT count(*) FROM "entries" WHERE year = 2026',
+      "SELECT count(*) FROM entries WHERE year = 2026",
+    ],
+    [
+      'SELECT date FROM "entries" ORDER BY date LIMIT 1',
+      "SELECT date FROM entries ORDER BY date LIMIT 1",
+    ],
+  ] as const) {
+    const qt = await quotedFromLiteralShell.queryShell({
+      ...quotedFromLiteralParams,
+      query: quotedTable,
+    });
+    const bt = await quotedFromLiteralShell.queryShell({
+      ...quotedFromLiteralParams,
+      query: bareTable,
+    });
+    deepStrictEqual(
+      qt.table?.rows,
+      bt.table?.rows,
+      `${quotedTable} keeps matching unquoted table query (w31-routine/524)`,
+    );
+  }
+
   // Column fold (w23-routine/116): the engine folds a column FROM only in the bare-`;`
   // and `)`-terminated forms, while stock folds it in every form and tables
   // the dual `accounts` in every form — so the shell pipeline re-earns the
@@ -10347,6 +10441,13 @@ async function main(): Promise<void> {
     ],
     ['SELECT account FROM year = 2024 AND "flag" = \'*\' LIMIT 2', "flag"],
     ['SELECT account FROM ("flag" = \'*\') LIMIT 2', "flag"],
+    // w31-routine/524: leading quoted postings columns in SELECT FROM filters.
+    ['SELECT date, payee FROM "payee" = payee', "payee"],
+    ['SELECT date, payee FROM "year" = 2024', "year"],
+    ['SELECT date, payee FROM "flag" = \'*\'', "flag"],
+    ['SELECT date FROM "payee" IS NOT NULL', "payee"],
+    ['SELECT date FROM "year" BETWEEN 2024 AND 2026', "year"],
+    ['SELECT date, payee FROM "meta" [\'k\'] = \'v\'', "meta"],
     [
       'SELECT account FROM OPEN ON 2024-01-01 WHERE "date" >= 2024-01-01 LIMIT 1',
       "date",

@@ -24,9 +24,15 @@
  *   when the quoted text is a valid bare identifier (`[A-Za-z_][A-Za-z0-9_]*`)
  *   followed by a table-position continuation (end, whitespace, `;`, `,`,
  *   `)` — the paren covers inner `FROM "<table>")`, which the engine would
- *   otherwise run in default postings scope (w23-routine/130)). Anything else is
- *   left for the engine — unquoting `"entries x"` into `FROM entries x`
- *   would silently re-scope to `entries`, worse than today.
+ *   otherwise run in default postings scope (w23-routine/130)) and NOT
+ *   followed (after whitespace/comments) by an expression operator (`=`, `!=`,
+ *   `<`, `>`, `~`, `+`, `-`, `*`, `/`, `%`, `[`, `AND`, `OR`, `IN`, `IS`,
+ *   `NOT`, `BETWEEN`, w31-routine/524): `SELECT … FROM "<ident>" <op> …` is
+ *   an entry-filter expression, not a table name, so leaving it quoted lets
+ *   `quotedColumnError` refuse quoted columns (`"payee"`, `"year"`, `"flag"`)
+ *   and prevents string literals (`"NETFLIX"`) from becoming bogus column
+ *   names. Anything else is left for the engine — unquoting `"entries x"` into
+ *   `FROM entries x` would silently re-scope to `entries`, worse than today.
  * - Quoted boolean/null literal spellings (`FROM "true"`, `FROM "FALSE"`,
  *   `FROM "null"`, w31-routine/523) are rewritten to `#`-sigilled table names
  *   (`FROM #true `) instead of bare words, so later entry-filter stages
@@ -41,7 +47,7 @@
  *   query unchanged from that point — the engine still reports it.
  */
 import { FOLD_LITERALS } from "./bql-from-fold";
-import { matchFromKeyword } from "./bql-scan";
+import { matchFromKeyword, startsFromExpression } from "./bql-scan";
 export function unquoteBqlFromTables(query: string): string {
   if (!startsWithSelect(query)) return query;
   const out = query.split("");
@@ -109,7 +115,9 @@ function startsWithSelect(query: string): boolean {
  * If whitespace then a `"<identifier>"` table name follows the `FROM` ending
  * at `fromEnd`, the quote span to blank; else undefined. Returns undefined —
  * leaving the query untouched — for single-quoted names, non-identifier
- * quoted text, unterminated quotes, and quotes followed by identifier text.
+ * quoted text, unterminated quotes, quotes followed by identifier text, and
+ * quoted operands starting an entry-filter expression (`FROM "payee" = payee`,
+ * `FROM "NETFLIX" = payee`, w31-routine/524).
  */
 function matchQuotedFromName(
   chars: string[],
@@ -125,11 +133,13 @@ function matchQuotedFromName(
   if (j >= chars.length) return undefined;
   const name = chars.slice(nameStart, j).join("");
   if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) return undefined;
-  const after = j + 1 < chars.length ? (chars[j + 1] as string) : "";
+  const end = j + 1;
+  const after = end < chars.length ? (chars[end] as string) : "";
   if (after !== "" && !/[\s;,)]/.test(after)) return undefined;
+  if (startsFromExpression(chars, end)) return undefined;
   return {
     openQuote,
-    end: j + 1,
+    end,
     sigil: FOLD_LITERALS.has(name.toLowerCase()),
   };
 }

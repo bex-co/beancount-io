@@ -108,6 +108,11 @@ describe("quotedColumnError", () => {
     ["SELECT account FROM (\"flag\" = '*')", "flag"],
     ["SELECT account FROM NOT (\"flag\" = '!')", "flag"],
     ["SELECT account FROM \"flag\"='*'", "flag"],
+    ['SELECT date, payee FROM "payee" = payee', "payee"],
+    ['SELECT date, payee FROM "year" = 2026', "year"],
+    ["SELECT date, payee FROM \"flag\" = '*'", "flag"],
+    ['SELECT date FROM "payee" IS NOT NULL', "payee"],
+    ['SELECT date FROM "year" BETWEEN 2025 AND 2026', "year"],
     ['SELECT account FROM has_account("account")', "account"],
     // Quoted named tables skip only the table-name token, not later clauses.
     ['SELECT "account" FROM "postings" LIMIT 1', "account"],
@@ -187,6 +192,8 @@ describe("quotedColumnError", () => {
     'SELECT "nonexistent" FROM #postings LIMIT 1',
     'SELECT "nonexistent" FROM year = 2026',
     "SELECT account FROM year = 2026 AND \"nonexistent\" = 'x'",
+    'SELECT date, payee FROM "NETFLIX" = payee',
+    'SELECT date FROM "work" IN tags',
     // Stock's quoted rule is case-sensitive too: literals agree.
     'SELECT "Payee" LIMIT 1',
     'SELECT "Payee" FROM #postings LIMIT 1',
