@@ -10,8 +10,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  FlatList,
   Platform,
-  ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -332,17 +332,21 @@ function ErrorBanner({
       </TouchableOpacity>
 
       {expanded && (
-        <ScrollView
+        // Virtualized: a bad import can leave thousands of errors on one file,
+        // and mounting a row for each froze the editor (w23-routine/408). Only
+        // the rows near the box are drawn; every error stays a scroll away.
+        <FlatList
           testID="ledger-editor-error-list"
           style={[
             styles.errorList,
             prefersStackedLayout(fontScale) ? styles.errorListLarge : null,
           ]}
+          data={errors}
+          keyExtractor={(err, i) => `${err.lineno ?? "unknown"}-${i}`}
           // A message is shown whole (w21/312), so a list of even one long row
           // can outgrow `maxHeight` and has to scroll.
           scrollEnabled
-        >
-          {errors.map((err, i) => {
+          renderItem={({ item: err, index: i }) => {
             const body = (
               <>
                 <Ionicons
@@ -386,7 +390,7 @@ function ErrorBanner({
               </>
             );
             return (
-              <View key={`${err.lineno ?? "unknown"}-${i}`}>
+              <View>
                 {err.lineno != null ? (
                   <TouchableOpacity
                     style={styles.errorRow}
@@ -417,8 +421,8 @@ function ErrorBanner({
                 {i < errors.length - 1 && <View style={styles.errorDivider} />}
               </View>
             );
-          })}
-        </ScrollView>
+          }}
+        />
       )}
     </View>
   );

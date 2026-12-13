@@ -12,10 +12,7 @@ describe("the file editor's error banner", () => {
   const compact = source.replace(/\s+/g, "");
   const banner = compact.slice(
     compact.indexOf('testID="ledger-editor-error-list"'),
-    compact.indexOf(
-      "</ScrollView>",
-      compact.indexOf("ledger-editor-error-list"),
-    ),
+    compact.indexOf("//───Mainscreen"),
   );
 
   it("shows a message whole instead of cutting it at two lines", () => {

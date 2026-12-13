@@ -538,7 +538,7 @@ describe("LedgerFileEditorScreen ErrorBanner live font-scale remeasurement", () 
       "react-native": {
         ...reactNative,
         Platform: { OS: "ios" },
-        ScrollView: "ScrollView",
+        FlatList: "FlatList",
         TouchableOpacity: "TouchableOpacity",
       },
       "@expo/vector-icons": { Ionicons: "Ionicons" },
@@ -605,6 +605,25 @@ describe("LedgerFileEditorScreen ErrorBanner live font-scale remeasurement", () 
         ? (style as Record<string, unknown>)
         : {};
 
+  // The list is virtualized (w23-routine/408): draw its rows the way the
+  // FlatList does, from its data.
+  const withRows = (tree: Node): Node => {
+    const list = findAll(
+      tree,
+      (node) => node.props.testID === "ledger-editor-error-list",
+    )[0];
+    return {
+      type: "Fragment",
+      props: {},
+      children: [
+        tree,
+        ...list.props.data.map((item: unknown, index: number) =>
+          list.props.renderItem({ item, index }),
+        ),
+      ],
+    };
+  };
+
   it("remounts ErrorBanner texts with distinct fontScale keys and relaxes lineHeight while preserving expanded state", () => {
     const jumped: number[] = [];
     const props = {
@@ -629,11 +648,11 @@ describe("LedgerFileEditorScreen ErrorBanner live font-scale remeasurement", () 
     )[0];
     toggle.props.onPress();
 
-    const before = render(ErrorBanner, props);
+    const before = withRows(render(ErrorBanner, props));
     fontScale = 2.143;
-    const enlarged = render(ErrorBanner, props);
+    const enlarged = withRows(render(ErrorBanner, props));
     fontScale = 1;
-    const restored = render(ErrorBanner, props);
+    const restored = withRows(render(ErrorBanner, props));
 
     const textsBefore = findAll(before, ofType("Text"));
     const textsEnlarged = findAll(enlarged, ofType("Text"));
@@ -673,7 +692,7 @@ describe("LedgerFileEditorScreen ErrorBanner live font-scale remeasurement", () 
     expect(flatStyle(textsRestored[1].props.style).lineHeight).toBe(16);
     expect(flatStyle(textsRestored[2].props.style).lineHeight).toBe(17);
 
-    // Expanded ScrollView and pressable rows stay mounted across scale changes,
+    // Expanded list and pressable rows stay mounted across scale changes,
     // and the list height adapts cleanly at AX2.
     const listBefore = findAll(
       before,
@@ -701,6 +720,39 @@ describe("LedgerFileEditorScreen ErrorBanner live font-scale remeasurement", () 
     }
     rowButtons[0].props.onPress();
     expect(jumped).toEqual([12]);
+  });
+
+  // w23-routine/408: expanding over 5,600 errors built a row for each and the
+  // list never drew. The banner hands them to the virtualized list instead.
+  it("builds no error row itself when expanded, however many errors the file has", () => {
+    const jumped: number[] = [];
+    const errors = Array.from({ length: 5000 }, (_, i) => ({
+      message: `Balance failed (${i})`,
+      lineno: i + 1,
+    }));
+    const props = { errors, onJump: (line: number) => jumped.push(line) };
+
+    findAll(
+      render(ErrorBanner, props),
+      (node) => node.props.testID === "ledger-editor-error-toggle",
+    )[0].props.onPress();
+    const expanded = render(ErrorBanner, props);
+
+    expect(findAll(expanded, ofType("Text")).map(textOf)).toEqual([
+      "5000 errors",
+    ]);
+    const list = findAll(
+      expanded,
+      (node) => node.props.testID === "ledger-editor-error-list",
+    )[0];
+    expect(list.type).toBe("FlatList");
+    expect(list.children.length).toBe(0);
+    expect(list.props.data.length).toBe(5000);
+
+    // The last error is still a row that jumps to its line.
+    const last = list.props.renderItem({ item: errors[4999], index: 4999 });
+    findAll(last, ofType("TouchableOpacity"))[0].props.onPress();
+    expect(jumped).toEqual([5000]);
   });
 });
 
