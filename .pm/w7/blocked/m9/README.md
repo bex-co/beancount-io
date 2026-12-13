@@ -1,6 +1,6 @@
 # w7 · m9 — Launch: end-to-end store tests, the end of the mobile waivers, and the store release
 
-**Worker:** worker1 **Goal:** both stores approve and publish an app version that sells the plans, with one set of limits on every client **Status:** blocked (t001 to t004 and t012 done; t011 blocked, and t005 to t010 wait on it)
+**Worker:** worker1 **Goal:** both stores approve and publish an app version that sells the plans, with one set of limits on every client **Status:** blocked (t001 to t004 and t012 done; t011 unblocked 2026-12-12 and running, and t005 to t010 wait on it)
 
 ## Tasks (in order)
 
@@ -31,7 +31,7 @@
 
 ### Blocked tasks
 
-- **t011, store purchases on real devices.** **Unblock:** the owner makes their iPhone, with a Sandbox Apple Account, and their Android phone, unlocked, with the license-tester account, available for one session. Who can clear it: the owner.
+- **t011 unblocked 2026-12-12** — the owner made the iPhone 15, signed in to a Sandbox Apple Account, and the Android phone, unlocked with the license-tester account, available for this session, so its runs proceed. *Its unblock condition was:* the owner makes their iPhone, with a Sandbox Apple Account, and their Android phone, unlocked, with the license-tester account, available for one session. Who could clear it: the owner.
 - **t012 done 2026-12-12** — every case ran but the Google Play cancellation on deletion, which moved to t011; see [its outcome](./done/t012.md#outcome). *Unblocked 2026-12-11:* the owner put the Google Play service-account key and the App Store Server API key in the repository's gitignored root environment for the local stack, and chose Stripe test mode through the Stripe CLI over pasted keys. A deletion may cancel only a license tester's test purchase, never a real one, and is recorded as not run if none is active. Where Google's push cannot reach a local endpoint, the notification handler may be exercised another honest way, saying what was and was not covered. *Its block, for the record:* a local stack had no Google Play service account, no App Store Server API key, no way to receive Google's signed notification pushes, and no Stripe test keys, so the Google Play cases, the notification and reconciliation cases, the cross-source duplicate, deletion with Stripe, and the Stripe journeys of D15 could not run.
 
 **t003 closed 2026-12-11** — the owner accepted the website's landed app-marker change as done and took the website's deploy outside this milestone, so the production check is waived. Its block, for the record: On 2026-12-11, the website's maintainer landed the change: with `beancount_app=1`, or the marker remembered in the tab, the site hides pricing, purchase, checkout, and Stripe links. In a marked tab, `/pricing` says the page is not available in the app. A local production build passed on every page the app opens. The website's deploy then timed out three times on its hosting, which had already failed the same way on 2026-12-05 and 2026-12-07, so production still shows the Pricing link. **Unblock:** the website's deploy goes live, and each page the app opens is checked in production. Who can clear it: the owner, on the website's hosting.
