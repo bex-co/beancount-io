@@ -14799,6 +14799,52 @@ async function main(): Promise<void> {
       JSON.stringify(renamedEarnings.rows).includes('"number":"-2960.00"'),
     "the earnings sum the CLEAR refusal names on a renamed ledger runs",
   );
+  // w31-routine/525: `clear` as an alias or column identifier outside a `FROM`
+  // scope clause (or inside a subquery SELECT list or block comment) succeeds
+  // through `LedgerShellService.queryShell`, while genuine `FROM … CLEAR`
+  // clauses across SELECT, BALANCES, JOURNAL, PRINT, and subqueries stay
+  // refused.
+  const clearShell = new LedgerShellService(
+    fileMapRepoFactory(clearFiles) as never,
+    {} as never,
+  );
+  for (const [query, expectedRows] of [
+    ["SELECT account AS clear FROM postings ORDER BY clear LIMIT 2", 2],
+    ["SELECT account AS clear FROM postings GROUP BY clear LIMIT 2", 2],
+    ["SELECT 1 FROM (SELECT account AS clear FROM postings) LIMIT 1", 1],
+    ["SELECT clear FROM (SELECT account AS clear FROM postings) LIMIT 2", 2],
+    ["SELECT account FROM postings /* clear */ LIMIT 2", 2],
+  ] as const) {
+    const res = await clearShell.queryShell({
+      ledgerId: "synthetic/clear-alias",
+      userId: undefined,
+      query,
+    });
+    assert(
+      res.table?.rows.length === expectedRows,
+      `LedgerShellService runs valid clear-alias query (${expectedRows} rows): ${query}`,
+    );
+  }
+  for (const query of [
+    "SELECT account FROM CLOSE ON 2026-08-01 CLEAR",
+    "SELECT * FROM (SELECT account FROM CLEAR)",
+    "BALANCES FROM CLEAR",
+    "JOURNAL 'Assets' FROM CLEAR",
+    "PRINT FROM CLEAR",
+  ]) {
+    await rejects(
+      () =>
+        clearShell.queryShell({
+          ledgerId: "synthetic/clear-alias",
+          userId: undefined,
+          query,
+        }),
+      (err: unknown) =>
+        err instanceof BadUserInputError &&
+        err.message.includes("FROM … CLEAR is not supported"),
+    );
+    console.log(`✓ LedgerShellService refuses ${query}`);
+  }
 
   // w1/208: the engine reports an unknown bare plugin as E8001 "Plugin not
   // found", the code it also spends on a missing document; it was dropped

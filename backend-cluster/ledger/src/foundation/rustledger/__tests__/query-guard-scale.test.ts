@@ -399,6 +399,16 @@ describe("each query guard at the size cap", () => {
         })),
       filled("SELECT x ", "from "),
     ],
+    [
+      "FROM after FROM before ORDER BY clear",
+      (query) =>
+        clearScopeError(query, () => ({
+          nameIncome: "Income",
+          nameExpenses: "Expenses",
+          accountCurrentEarnings: "Equity:Earnings:Current",
+        })),
+      filled("SELECT x ", "from ", " ORDER BY clear"),
+    ],
     ['quoted names full of \\"', quotedColumnError, filled("SELECT ", '"a\\"')],
     ["a run of digits", mixedComparisonError, filled("SELECT ", "1")],
     ["a run of 1-1-…", mixedComparisonError, filled("SELECT ", "1-", "1 == x")],
