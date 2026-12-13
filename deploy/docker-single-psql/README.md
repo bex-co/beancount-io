@@ -43,7 +43,10 @@ chmod 600 .env
 Edit `.env`: set `APP_DOMAIN`, `API_DOMAIN`, `GIT_DOMAIN`, and `ACME_EMAIL`,
 then replace every `change-me` value including the new
 `POSTGRES_SUPERUSER_PASSWORD`. `openssl rand -hex 32` produces values that are
-strong and safe inside the generated PostgreSQL URI.
+strong and safe inside the generated PostgreSQL URI. Set `SELF_HOST=true` when
+you run the stack for yourself or your own users, and add mail or AI keys only
+if you want them; [`../docker/README.md`](../docker/README.md#first-boot)
+explains both.
 
 ```zsh
 docker compose config --quiet

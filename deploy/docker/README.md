@@ -42,9 +42,19 @@ Edit `.env`:
 2. Replace every `change-me` value. `openssl rand -hex 32` produces values that
    are both strong and safe inside the generated PostgreSQL URI. Leave
    `OAUTH_JWKS_FROM_AUTH_SECRET=true` as it is ([OAuth signing key](#oauth-signing-key)).
-3. Configure optional integrations only when you need them. AI stays off until
-   you set `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`; the `bea ask` model proxy
-   needs `OPENAI_API_KEY`.
+3. Set `SELF_HOST=true` when you run the stack for yourself or your own users.
+   Sign-up then asks for no email verification, no plan limits apply, and
+   sign-up closes once the first account exists, so create yours right after
+   the first boot. More accounts come only through your own OpenID Connect
+   provider: the `OIDC_*` variables in `.env.example`, with
+   `OIDC_ALLOWED_EMAILS` naming who may join. Left blank, sign-up mails a
+   verification code, which a stack without `SEND_GRID_API_KEY` cannot
+   deliver, and the Free-tier limits apply.
+4. Configure optional integrations only when you need them. Without
+   `SEND_GRID_API_KEY` the server sends no email, and
+   [a forgotten password](#a-user-forgot-their-password) comes back to you. AI
+   stays off until you set `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`; the
+   `bea ask` model proxy needs `OPENAI_API_KEY`.
 
 Validate without starting containers, then build and start the stack:
 

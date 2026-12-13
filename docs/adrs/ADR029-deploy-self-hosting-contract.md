@@ -1,6 +1,7 @@
 # ADR029: Self-hosting — what a self-hosted Beancount.io promises, and where it falls short today
 
-- Status: Proposed
+- Status: Done
+- Status notes: Done since 2026-12-12 (Proposed since 2026-11-14), closed by the owner: the one-click bex stack launched as a normal release on 2026-11-18 after six live runs, and the Docker targets reached the same contract on 2026-11-25. Decisions 1–5 and 7 are built. Decision 6's checklist is partly automated, and the rest stays manual by choice. What was left unbuilt, and why, is under [Closeout](#closeout-2026-12-12).
 - Date: 2026-11-09
 - Owners: Product, backend-v2, deploy
 - Baseline: `main` at `bfe5fdddc`, plus one live run of the root `bex.yaml` Blueprint on bex on 2026-11-09 (all resources deleted afterwards, with 404 proofs)
@@ -140,6 +141,23 @@ Still open from this review: the Pwned Passwords check cannot be switched off; t
 - **The Docker targets derive the OAuth signing key** (decision 7's signing-key setup, the gap F5 names). `deploy/docker` and `deploy/docker-single-psql` pass `OAUTH_JWKS_FROM_AUTH_SECRET` to backend-v2, and their `.env.example` sets it to `true`, so on a new install the mobile app and MCP hosts that use OAuth sign in with nothing beyond `AUTH_SECRET`. An `.env` without the line keeps OAuth off as before, and a supplied `OAUTH_JWKS` still wins. The READMEs give the key setup, with a command for a key of one's own, the app's server address (`https://<APP_DOMAIN>`), the MCP endpoint (`https://<APP_DOMAIN>/api-gateway/mcp`), and the steps to bring a ledger in from another stack or from beancount.io ([w0/m10](../../.pm/w0/done/m10/README.md)). `scripts/check-docker-targets.py` guards the wiring in `CI (deploy)`. Run on a local `deploy/docker` stack in production mode on 2026-11-25: discovery answered 200 with the derived key, the same `kid` across restarts; an `.env` without the line answered `503 oauth_not_configured`; a supplied key was served instead.
 - **Decision 3 on Docker: Gitea's public address takes no Beancount.io credential.** The same run found that Gitea's address on `GIT_DOMAIN`, which every ledger's `httpUrl` named, refused both a personal access token and the account password, so neither the dashboard's clone address nor `bea cloud git setup` could sign in. Only the API's Git proxy did. The Docker targets now set `GIT_PUBLIC_URL=https://<API_DOMAIN>/git`, as bex does, and "where Gitea has a public address, `EXTERNAL_GITEA_HOST_NAME` names it" holds there for SSH addresses only. `deploy/docker-mac`, which advertised Gitea's own port, sets `GIT_PUBLIC_URL` to its `SERVER_URL` followed by `/git` ([w0/057](../../.pm/w0/done/057.md)); a personal access token clones and pushes there.
 - **Decision 7 still lacks** `SELF_HOST` in the Docker READMEs' prose and their update procedure.
+
+### Closeout, 2026-12-12
+
+The owner closed this record on 2026-12-12. Its aim, a stack that runs whole under the operator's own origin, holds on bex and on the Docker targets, and what remains would not change what a self-hoster gets. Final state per decision:
+
+- **Decisions 1, 2, 4 and 5** are built as the updates above describe.
+- **Decision 3** is built as amended on 2026-11-18: `bea` explains the HTTPS clone instead of cloning over HTTPS.
+- **Decision 6** is built in part. The smoke script (`dashboard/scripts/qa/self-host-sign-up.mjs`) checks sign-up with no verification, the session cookie, a second ledger with no plan limit, closed sign-up, clone addresses on the stack that lead to a Git host, OAuth discovery and the authorization redirect, and it passes on bex. Not built, by choice: automated checks for mail-less recovery and for beancount.io addresses in responses, and a recorded smoke run on the Docker targets. Both behaviours were checked by hand on a live bex (2026-11-16), and the script runs only when someone starts it, so automating them would catch no regression sooner. The Docker targets were checked by hand on a local stack on 2026-11-25.
+- **Decision 7** is built. `deploy/docker/README.md` now sets `SELF_HOST` in its first-boot steps, beside mail and AI as optional: left blank, sign-up mails a verification code that a stack without a mail key cannot deliver. `deploy/docker-single-psql/README.md` points to those steps. The signing key, backups, and the upgrade procedure under "Routine operations" were already there, so the 2026-11-25 note that the update procedure was missing is withdrawn.
+- **More accounts.** The 2026-11-18 update says the OIDC path was not run on bex; it was, in PRFAQ006's fifth live run on 2026-11-19.
+
+Out of scope and unscheduled:
+
+- **The Pwned Passwords check cannot be switched off.** It fails open: when the service cannot be reached it logs a warning and accepts the password (`is-pwned-password.ts`), so an offline stack is not blocked.
+- **No lockout after failed admin-token attempts.** `ADMIN_TOKEN` is a generated random secret compared in constant time, so guessing it is not practical. The Git proxy checks each user's own credentials and allows each address 60 requests a minute.
+- **PRFAQ006 question 13's recovery sequence end to end.** Each of its steps has run on a live bex.
+- **Rollout retries and update automation on bex.** They belong to the platform, outside this repository.
 
 ## References
 

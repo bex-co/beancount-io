@@ -1,6 +1,6 @@
 # PRFAQ006 — Self-host Beancount.io on bex in one click
 
-Status: Proposed. This is the target experience, written as if released. Nothing in it is marked planned any more: what it describes is built, and follows the decisions of [ADR 0029](../adrs/ADR029-deploy-self-hosting-contract.md). Except where a question says otherwise, it was exercised on a live bex workspace, on 2026-11-09, 2026-11-16, 2026-11-18, 2026-11-19 and 2026-11-20.
+Status: Shipped. Launched on bex as a normal release on 2026-11-18; [ADR 0029](../adrs/ADR029-deploy-self-hosting-contract.md), whose decisions it follows, was closed on 2026-12-12. What it describes is built. Except where a question says otherwise, it was exercised on a live bex workspace, on 2026-11-09, 2026-11-16, 2026-11-18, 2026-11-19 and 2026-11-20.
 
 Date: 2026-11-09 (updated 2026-11-14, 2026-11-16, 2026-11-18, 2026-11-19 and 2026-11-20)
 
