@@ -55,11 +55,7 @@ import { ColorTheme } from "@/types/theme-props";
 import { LedgerGuard, useLedgerGuard } from "@/components/ledger-guard";
 import { LoadingTile } from "@/components/loading-tile";
 import { FadeInView } from "@/components/crossfade";
-import {
-  runAddTransactionCallback,
-  SelectedNarration,
-  SelectedPayee,
-} from "@/common/globalFnFactory";
+import { SelectedNarration, SelectedPayee } from "@/common/globalFnFactory";
 import { pushAccountPicker } from "@/screens/account-picker-screen/push-account-picker";
 import { useLedgerWrite } from "@/common/hooks/use-ledger-write";
 import { useSession } from "@/common/hooks/use-session";
@@ -829,7 +825,8 @@ const MultiPostingsTransactionScreenComponent = () => {
         loadingMessage: t("saving"),
         successMessage: t("saveSuccess"),
         failureMessage: t("saveFailed"),
-        afterSuccess: runAddTransactionCallback,
+        // No `afterSuccess`: `mutate` already re-reads the ledger, the screen
+        // that opened this one included (w23-routine/400).
         goBackOnSuccess: false,
       }),
     );

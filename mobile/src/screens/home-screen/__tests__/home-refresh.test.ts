@@ -5,6 +5,9 @@ import { homeRefresh } from "../home-refresh";
 // w23-routine/351: Home registered its pull handler as the add flow's
 // after-save callback, so a save turned `refreshing` on while the form covered
 // Home, and iOS left Home scrolled a control's height down with a blank band.
+// w23-routine/400: the after-save refetch that replaced it ran beside the
+// save's own read-back and sent 11 of Home's reads twice; a save now leaves
+// Home's refresh to the read-back.
 const setup = (refetch: () => Promise<void>) => {
   const log: string[] = [];
   const refresh = homeRefresh({
@@ -26,14 +29,9 @@ const deferred = () => {
 };
 
 describe("Home's refreshes", () => {
-  it("a save from + refetches without touching the pull spinner", async () => {
-    const pending = deferred();
-    const { log, refresh } = setup(() => pending.promise);
-    const done = refresh.afterAdd();
-    expect(log).toEqual(["refetch"]);
-    pending.release();
-    await done;
-    expect(log).toEqual(["refetch"]);
+  it("offers the pull and nothing for a save to run", () => {
+    const { refresh } = setup(async () => undefined);
+    expect(Object.keys(refresh)).toEqual(["onPull"]);
   });
 
   it("a pull shows the spinner until its refetch settles", async () => {
@@ -52,14 +50,11 @@ describe("Home's refreshes", () => {
     expect(log).toEqual(["refreshing:true", "refetch", "refreshing:false"]);
   });
 
-  it("Home registers the refetch, never the pull, for both add flows", () => {
+  it("Home hands the add flow no refresh, and the pull drives the spinner", () => {
     const source = fs
       .readFileSync(path.join(__dirname, "..", "home-screen.tsx"), "utf8")
       .replace(/\s+/g, "");
-    expect(source.match(/AddTransactionCallback\.setFn\([^)]*\)/g)).toEqual([
-      "AddTransactionCallback.setFn(afterAdd)",
-      "AddTransactionCallback.setFn(afterAdd)",
-    ]);
+    expect(source.includes("globalFnFactory")).toBe(false);
     expect(source.includes("refreshing={refreshing}onRefresh={onPull}")).toBe(
       true,
     );

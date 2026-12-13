@@ -70,11 +70,10 @@ function renderFailedHome(rejects: string[] = []): {
       selectReadContextState: (data: unknown, error: unknown) =>
         data !== undefined ? "ready" : error ? "failed" : "loading",
     },
-    // The pull and the after-save refetch both run refetchAll.
+    // The pull runs refetchAll.
     "@/screens/home-screen/home-refresh": {
       homeRefresh: ({ refetchAll }: { refetchAll: () => Promise<void> }) => ({
         onPull: refetchAll,
-        afterAdd: refetchAll,
       }),
     },
     "@/common/hooks/use-ledger-access": {

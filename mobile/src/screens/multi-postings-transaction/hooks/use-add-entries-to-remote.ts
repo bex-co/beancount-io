@@ -10,11 +10,12 @@ import { addEntriesSucceeded } from "./add-entries-result";
  * it. The invalidation lives here rather than at the call sites so both entry
  * points — the quick-add flow and the multi-leg screen — inherit it.
  *
- * `AddTransactionCallback` still runs on top of this: it navigates back to the
- * screen that opened the add flow. It used to be the *only* thing refreshing
- * anything, which meant a transaction added from Home left Accounts, Reports
- * and the budget cards showing pre-write numbers — all of them mounted, one
- * tab-tap away.
+ * It is the save's only refresh. It re-reads every watched read once, the
+ * screen that opened the add flow included, and bumps `ledgerRevisionVar` for
+ * the readers Apollo does not watch. Home and Transactions used to register a
+ * refetch of their own for the add flow to run after the save; it went out
+ * beside this one, and a save from Home's + sent 11 of Home's reads twice
+ * (w23-routine/400).
  */
 export const useAddEntriesToRemote = () => {
   const client = useApolloClient();

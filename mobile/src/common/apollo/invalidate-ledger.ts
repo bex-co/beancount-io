@@ -128,6 +128,17 @@ export const LEDGER_SCOPE_FIELDS: Record<
  */
 export const ledgerRevisionVar = makeVar(0);
 
+let wholeLedgerReadBackAt = Number.NEGATIVE_INFINITY;
+
+/**
+ * When the last read-back of the whole ledger (`entries` or `file`) started,
+ * on `Date.now()`'s clock. A return to a tab counts it as that tab's refresh:
+ * a save from Home's + pops the form back onto Home, and the tab-focus refresh
+ * that return set off re-sent every read the save was already reading back
+ * (w23-routine/400).
+ */
+export const lastLedgerReadBackAt = (): number => wholeLedgerReadBackAt;
+
 /** What `invalidateLedgerData` asks of the cache persistor around a refetch. */
 export type InvalidationPersistence = {
   begin(): void;
@@ -226,6 +237,9 @@ export async function invalidateLedgerData(
   scope: LedgerInvalidationScope,
 ): Promise<void> {
   const fields = LEDGER_SCOPE_FIELDS[scope];
+  // Before the first await: the save's screen leaves as soon as the write
+  // answers, and the tab it returns to asks at once.
+  if (scope !== "errors") wholeLedgerReadBackAt = Date.now();
 
   // The persistor saves on every cache write, evictions included. Saved while
   // the cache is empty and the refetch then fails, the disk copy is the empty

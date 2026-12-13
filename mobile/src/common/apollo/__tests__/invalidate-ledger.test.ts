@@ -325,5 +325,28 @@ describe("invalidate-ledger", () => {
         console.warn = original;
       }
     });
+
+    // w23-routine/400: the tab the save returns to asks the moment the write
+    // answers, so the time is set before the read-back has gone anywhere.
+    it("records when a whole-ledger read-back starts, not an errors-only one", async () => {
+      const {
+        invalidateLedgerData,
+        lastLedgerReadBackAt,
+      } = require("../invalidate-ledger");
+      const { client } = makeClient();
+      const start = lastLedgerReadBackAt();
+
+      const errorsOnly = invalidateLedgerData(client, "errors");
+      expect(lastLedgerReadBackAt()).toBe(start);
+      await errorsOnly;
+
+      const before = Date.now();
+      for (const scope of ["entries", "file"]) {
+        const readBack = invalidateLedgerData(client, scope);
+        const at = lastLedgerReadBackAt();
+        expect(at >= before && at <= Date.now()).toBe(true);
+        await readBack;
+      }
+    });
   });
 });

@@ -4224,9 +4224,6 @@ describe("TransactionsScreen footer and load-error live font-scale remeasurement
       "@/common/apollo/stale-data": {
         isShowingStaleDataFromQueries: () => false,
       },
-      "@/common/globalFnFactory": {
-        AddTransactionCallback: { setFn() {} },
-      },
       "./transactions-header": { TransactionsHeader: "TransactionsHeader" },
       "./entry-row": { EntryRow: "EntryRow" },
       "./date-section-header": { DateSectionHeader: "DateSectionHeader" },

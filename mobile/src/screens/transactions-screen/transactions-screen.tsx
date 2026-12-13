@@ -33,7 +33,6 @@ import { LedgerGuard, useLedgerGuard } from "@/components/ledger-guard";
 import { ThemedRefreshControl } from "@/components/dashboard-scroll-view";
 import { LedgerDrawerHeader, StaleDataBanner } from "@/components";
 import { isShowingStaleDataFromQueries } from "@/common/apollo/stale-data";
-import { AddTransactionCallback } from "@/common/globalFnFactory";
 import { TransactionsHeader } from "./transactions-header";
 import { EntryRow } from "./entry-row";
 import { DateSectionHeader } from "./date-section-header";
@@ -360,12 +359,10 @@ const TransactionList = () => {
     });
   }, [router, guest]);
 
+  // The save re-reads this list itself (w23-routine/400).
   const handleQuickAdd = useCallback(() => {
-    AddTransactionCallback.setFn(async () => {
-      await refetch();
-    });
     router.navigate({ pathname: "/add-transaction" });
-  }, [refetch, router]);
+  }, [router]);
 
   const renderSectionHeader = ({ section }: { section: JournalSection }) => (
     <DateSectionHeader displayDate={section.displayDate} />

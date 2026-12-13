@@ -162,9 +162,6 @@ function load(target: string): any {
       if (id === "@/common/guest/guest-context") {
         return { useGuest: () => null };
       }
-      if (id === "@/common/globalFnFactory") {
-        return { AddTransactionCallback: { setFn() {} } };
-      }
       if (id === "@/components/ledger-guard") {
         return {
           LedgerGuard: "LedgerGuard",

@@ -3,10 +3,6 @@ import path from "path";
 import vm from "vm";
 import ts from "typescript";
 import {
-  AddTransactionCallback,
-  runAddTransactionCallback,
-} from "../common/globalFnFactory";
-import {
   NO_FILTERS,
   NO_SCOPED_FILTERS,
   type ScopedTransactionFilters,
@@ -96,6 +92,19 @@ let journalRefetches: number;
 // screen while one is in flight.
 let journalRefetchSettles: Promise<void>;
 let homeRefetches: string[];
+// Every callback slot a screen reached for. Home and Transactions used to hand
+// the add flow a refetch of their own, which went out beside the save's
+// read-back (w23-routine/400).
+let slotReads: string[];
+const callbackSlots = new Proxy(
+  {},
+  {
+    get: (_target, key) => {
+      slotReads.push(String(key));
+      return undefined;
+    },
+  },
+);
 let journalVariables: any;
 let fetchMoreOptions: any;
 const refetchJournal = async () => {
@@ -234,7 +243,7 @@ function load(relative: string): any {
       // Every permission read here has data, so none waits on a server answer.
       if (id === "@/common/apollo/server-answers")
         return { rereadOnServerAnswer: () => () => undefined };
-      if (id === "@/common/globalFnFactory") return { AddTransactionCallback };
+      if (id === "@/common/globalFnFactory") return callbackSlots;
       if (id === "@/components/ledger-guard")
         return { LedgerGuard: "LedgerGuard", useLedgerGuard: () => ledgerId };
       if (id === "@/components")
@@ -354,7 +363,7 @@ beforeEach(() => {
     data: { getLedgerJournal: { data: [], total: 0 } },
     loading: false,
   };
-  AddTransactionCallback.deleteFn();
+  slotReads = [];
 });
 
 for (const [name, screen] of [
@@ -363,7 +372,7 @@ for (const [name, screen] of [
 ] as const) {
   describe(`${name} empty-ledger action`, () => {
     for (const role of ["writer", "admin"] as const) {
-      it(`opens the existing add flow for a ${role} and refreshes after save`, async () => {
+      it(`opens the existing add flow for a ${role} and leaves the refresh to the save`, () => {
         permissions = { push: role === "writer", admin: role === "admin" };
         const tree = render(screen);
         const buttons = actions(tree);
@@ -371,24 +380,16 @@ for (const [name, screen] of [
         expect(buttons[0].props.accessibilityRole).toBe("button");
         expect(buttons[0].props.accessibilityState.disabled).toBe(false);
         expect(text(buttons[0])).toBe("addTransaction");
-        expect(AddTransactionCallback.hasFn()).toBe(false);
         buttons[0].props.onPress();
         expect(routes.map((route) => route.pathname)).toEqual([
           "/add-transaction",
         ]);
-        expect(AddTransactionCallback.hasFn()).toBe(true);
-        expect(journalRefetches).toBe(0);
-        await runAddTransactionCallback();
         render(screen);
-        expect(journalRefetches).toBe(1);
-        expect(homeRefetches.sort()).toEqual(
-          name === "Home"
-            ? ["balances", "basis", "errors", "metadata", "prices"]
-            : [],
-        );
-        expect(AddTransactionCallback.hasFn()).toBe(false);
-        await runAddTransactionCallback();
-        expect(journalRefetches).toBe(1);
+        // The save's `invalidateLedgerData` re-reads this screen's list and
+        // cards; nothing of the screen's own goes along with the add flow.
+        expect(slotReads).toEqual([]);
+        expect(journalRefetches).toBe(0);
+        expect(homeRefetches).toEqual([]);
       });
     }
 
@@ -413,7 +414,7 @@ for (const [name, screen] of [
         expect(text(tree).includes("transactionsWelcomeInstruction2")).toBe(
           false,
         );
-        expect(AddTransactionCallback.hasFn()).toBe(false);
+        expect(slotReads).toEqual([]);
         expect(routes.length).toBe(0);
       });
     }

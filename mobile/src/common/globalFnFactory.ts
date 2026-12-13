@@ -60,9 +60,8 @@ export const AccountCreated =
 
 /**
  * Deliver a newly opened account to whatever registered for it, then drop the
- * registration — one-shot, same shape as `runAddTransactionCallback`. A plain
- * Accounts-tab open has nothing registered, making this a no-op, so the
- * open-account screen needs no origin flag.
+ * registration — one-shot. A plain Accounts-tab open has nothing registered,
+ * making this a no-op, so the open-account screen needs no origin flag.
  */
 export const runAccountCreatedCallback = (
   account: string,
@@ -88,25 +87,3 @@ export const SelectedPayee =
 
 export const SelectedNarration =
   createGlobalFn<(value: string) => void>("SelectedNarration");
-
-export const AddTransactionCallback = createGlobalFn<() => Promise<void>>(
-  "AddTransactionCallback",
-);
-
-/**
- * Run whatever the screen that opened the add flow registered as its refresh,
- * then drop it — the registration is one-shot.
- *
- * Both entry points into the add flow (quick-add and split) go through this so
- * neither can forget the `deleteFn`. It runs as the `afterSuccess` of the
- * shared confirmation helper, i.e. immediately on a successful save and never
- * on a failed one.
- */
-export const runAddTransactionCallback = async (): Promise<void> => {
-  const callback = AddTransactionCallback.getFn();
-  if (!callback) {
-    return;
-  }
-  AddTransactionCallback.deleteFn();
-  await callback();
-};

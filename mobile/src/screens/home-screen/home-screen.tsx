@@ -32,7 +32,6 @@ import { AskAiCard } from "@/screens/home-screen/components/ask-ai-card";
 import { config } from "@/config";
 import { ColorTheme } from "@/types/theme-props";
 import { useRouter } from "expo-router";
-import { AddTransactionCallback } from "@/common/globalFnFactory";
 import { homeRefresh } from "@/screens/home-screen/home-refresh";
 import { useGuest } from "@/common/guest/guest-context";
 import { useThemeStyle } from "@/common/hooks";
@@ -235,11 +234,10 @@ const HomeScreenImpl = (): JSX.Element => {
       // Query errors render in the cards or the guest access boundary.
     }
   };
-  // A save from + refetches without the pull spinner (see homeRefresh).
-  const { onPull, afterAdd } = homeRefresh({ setRefreshing, refetchAll });
+  // A save from + refreshes Home through its own invalidation (see homeRefresh).
+  const { onPull } = homeRefresh({ setRefreshing, refetchAll });
 
   const onAddTransaction = () => {
-    AddTransactionCallback.setFn(afterAdd);
     router.navigate({ pathname: "/add-transaction" });
   };
 
@@ -274,7 +272,6 @@ const HomeScreenImpl = (): JSX.Element => {
                   />
                 ),
                 onPress: () => {
-                  AddTransactionCallback.setFn(afterAdd);
                   router.navigate({ pathname: "/receipt-capture" });
                 },
               },

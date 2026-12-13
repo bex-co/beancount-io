@@ -1,13 +1,13 @@
 import {
-  AddTransactionCallback,
   SelectedAccount,
+  SelectedPayee,
   getGlobalFn,
 } from "../globalFnFactory";
 
 describe("globalFnFactory helpers", () => {
   afterEach(() => {
     SelectedAccount.deleteFn();
-    AddTransactionCallback.deleteFn();
+    SelectedPayee.deleteFn();
   });
 
   it("stores and retrieves callbacks with SelectedAccount", () => {
@@ -23,15 +23,17 @@ describe("globalFnFactory helpers", () => {
     expect(SelectedAccount.hasFn()).toBe(false);
   });
 
-  it("allows retrieving callbacks via getGlobalFn", async () => {
-    const callback = async (): Promise<void> => {
-      await Promise.resolve("done");
+  it("allows retrieving callbacks via getGlobalFn", () => {
+    const picked: string[] = [];
+    const callback = (value: string) => {
+      picked.push(value);
     };
-    AddTransactionCallback.setFn(callback);
+    SelectedPayee.setFn(callback);
 
-    const lookedUp = getGlobalFn<typeof callback>("AddTransactionCallback");
+    const lookedUp = getGlobalFn<typeof callback>("SelectedPayee");
     expect(lookedUp).toBe(callback);
-    await lookedUp?.();
+    lookedUp?.("Blue Bottle");
+    expect(picked).toEqual(["Blue Bottle"]);
   });
 
   it("returns undefined for non-existent keys", () => {
@@ -41,13 +43,13 @@ describe("globalFnFactory helpers", () => {
 
   it("can store multiple different callbacks", () => {
     const callback1 = (value: string) => console.log(value);
-    const callback2 = async () => Promise.resolve();
+    const callback2 = (value: string) => console.log("payee", value);
 
     SelectedAccount.setFn(callback1);
-    AddTransactionCallback.setFn(callback2);
+    SelectedPayee.setFn(callback2);
 
     expect(SelectedAccount.getFn()).toBe(callback1);
-    expect(AddTransactionCallback.getFn()).toBe(callback2);
+    expect(SelectedPayee.getFn()).toBe(callback2);
   });
 
   it("overwrites previous callback when setting a new one", () => {
