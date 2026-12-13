@@ -212,12 +212,10 @@ describe("isolateAccountPath", () => {
         "? isolateAccountPath(breakableAccount(account))",
       ],
       [
-        [
-          "screens",
-          "transaction-filters-screen",
-          "transaction-filters-screen.tsx",
-        ],
-        "? isolateAccountPath(draft.account)",
+        // Transaction Filters' account row, wrapped at its colons
+        // (w23-routine/412).
+        ["screens", "multi-postings-transaction", "list-item.tsx"],
+        "? isolateAccountPath(breakableAccount(account))",
       ],
       [
         ["screens", "open-account-screen", "open-account-screen.tsx"],

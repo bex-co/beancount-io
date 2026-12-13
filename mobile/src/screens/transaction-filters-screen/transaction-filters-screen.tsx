@@ -1,5 +1,4 @@
 import { useGuest } from "@/common/guest/guest-context";
-import { isolateAccountPath } from "@/common/bidi";
 import { LEADING_TEXT_ALIGN } from "@/common/rtl";
 import { useState } from "react";
 import {
@@ -403,11 +402,10 @@ const TransactionFiltersSheet = ({
               <ListItem
                 key={`account-row-${fontScale}`}
                 // title={t("account").toUpperCase()}
-                content={
-                  draft.account
-                    ? isolateAccountPath(draft.account)
-                    : t("allAccounts")
-                }
+                // The chosen account wraps at its colons; without one the row
+                // reads "All accounts" on one line (w23-routine/412).
+                account={draft.account}
+                content={t("allAccounts")}
                 onPress={pickAccount}
               />
             </View>

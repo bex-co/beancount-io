@@ -108,8 +108,6 @@ function loadScreen(): () => any {
           }),
         };
       if (id === "@expo/vector-icons") return { Ionicons: "Icon" };
-      if (id === "@/common/bidi")
-        return { isolateAccountPath: (p: string) => p };
       if (id === "@/common/rtl") return { LEADING_TEXT_ALIGN: "left" };
       if (id === "@/common/guest/guest-context")
         return { useGuest: () => null };
@@ -161,11 +159,14 @@ const nodes = (node: any): Node[] =>
     ? [node, ...node.children.flatMap(nodes)]
     : [];
 const render = (): Node => react.createElement(TransactionFiltersScreen, {});
-/** The account row's text: the draft's account, or "All accounts". */
+/** The account row: the one ListItem without a caption. */
 const accountRow = (tree: Node): Node =>
   nodes(tree).filter(
     (node) => node.type === "ListItem" && node.props.title === undefined,
   )[0];
+/** What the row shows: the draft's account, drawn in place of "All accounts". */
+const accountShown = (tree: Node): string =>
+  accountRow(tree).props.account ?? accountRow(tree).props.content;
 /** The sheet runs in its own VM realm; compare its writes as plain data. */
 const plain = (value: unknown) => JSON.parse(JSON.stringify(value));
 const applyButton = (tree: Node): Node =>
@@ -184,7 +185,7 @@ describe("transaction filter draft is bound to its ledger (w2/052)", () => {
     accountRow(render()).props.onPress();
     pickerCallbacks[0](CHECKING);
     const tree = render();
-    expect(accountRow(tree).props.content).toBe(CHECKING);
+    expect(accountShown(tree)).toBe(CHECKING);
     applyButton(tree).props.onPress();
     expect(plain(saved)).toEqual({
       ledgerId: EXAMPLE,
@@ -197,12 +198,12 @@ describe("transaction filter draft is bound to its ledger (w2/052)", () => {
     // Example: pick Checking, do not Apply.
     accountRow(render()).props.onPress();
     pickerCallbacks[0](CHECKING);
-    expect(accountRow(render()).props.content).toBe(CHECKING);
+    expect(accountShown(render())).toBe(CHECKING);
 
     // A Stock link selects Stock; Back revives the retained sheet.
     ledgerId = STOCK;
     const revived = render();
-    expect(accountRow(revived).props.content).toBe("allAccounts");
+    expect(accountShown(revived)).toBe("allAccounts");
 
     applyButton(revived).props.onPress();
     expect(plain(saved)).toEqual({
@@ -222,7 +223,7 @@ describe("transaction filter draft is bound to its ledger (w2/052)", () => {
     pickerCallbacks[0](CHECKING);
 
     const tree = render();
-    expect(accountRow(tree).props.content).toBe("allAccounts");
+    expect(accountShown(tree)).toBe("allAccounts");
     applyButton(tree).props.onPress();
     expect(saved.ledgerId).toBe(STOCK);
     expect(saved.filters.account).toBe(undefined);
@@ -241,7 +242,7 @@ describe("transaction filter draft is bound to its ledger (w2/052)", () => {
     pickerCallbacks[0](CHECKING);
 
     ledgerId = STOCK;
-    expect(accountRow(render()).props.content).toBe("Assets:Broker");
+    expect(accountShown(render())).toBe("Assets:Broker");
   });
 });
 
@@ -277,11 +278,11 @@ describe("transaction filter header actions (w2/067)", () => {
       filters: { ...filterTypes.NO_FILTERS, account: CHECKING },
     };
     const tree = render();
-    expect(accountRow(tree).props.content).toBe(CHECKING);
+    expect(accountShown(tree)).toBe(CHECKING);
     const reset = header(tree, "headerRight");
     expect(reset.props.accessibilityRole).toBe("button");
     reset.props.onPress();
-    expect(accountRow(render()).props.content).toBe("allAccounts");
+    expect(accountShown(render())).toBe("allAccounts");
     expect(saved.filters.account).toBe(CHECKING);
   });
 });
@@ -325,7 +326,51 @@ describe("transaction filter labels after live text-size changes (w2/077)", () =
     accountRow(render()).props.onPress();
     pickerCallbacks[0](CHECKING);
     fontScale = 3.12;
-    expect(accountRow(render()).props.content).toBe(CHECKING);
+    expect(accountShown(render())).toBe(CHECKING);
     expect(plain(saved)).toEqual(plain(filterTypes.NO_SCOPED_FILTERS));
+  });
+});
+
+// w23-routine/412: the row drew the account as ListItem's one-line content,
+// cut to "Expens…treaming" at AX2. It hands the account to ListItem's
+// `account`, which wraps it at its colons (account-row-wrap.test.ts).
+describe("the transaction filter account row (w23-routine/412)", () => {
+  beforeEach(() => {
+    slots = new Map();
+    ledgerId = EXAMPLE;
+    saved = filterTypes.NO_SCOPED_FILTERS;
+    pickerCallbacks = [];
+    backs = 0;
+  });
+
+  const clearButton = (tree: Node): Node | undefined =>
+    nodes(tree).filter(
+      (node) =>
+        node.type === "TouchableOpacity" &&
+        node.props.accessibilityLabel === "clearAccount",
+    )[0];
+
+  it("hands a chosen account to ListItem to wrap, and the clear button drops it", () => {
+    const empty = accountRow(render());
+    expect([empty.props.account, empty.props.content]).toEqual([
+      undefined,
+      "allAccounts",
+    ]);
+    expect(clearButton(render())).toBe(undefined);
+
+    empty.props.onPress();
+    pickerCallbacks[0](CHECKING);
+    const tree = render();
+    expect(accountRow(tree).props.account).toBe(CHECKING);
+    clearButton(tree)!.props.onPress();
+
+    const cleared = render();
+    expect(accountRow(cleared).props.account).toBe(undefined);
+    expect(clearButton(cleared)).toBe(undefined);
+    applyButton(cleared).props.onPress();
+    expect(plain(saved)).toEqual({
+      ledgerId: EXAMPLE,
+      filters: { statuses: [], range: "all" },
+    });
   });
 });

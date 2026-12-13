@@ -5,6 +5,8 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
+import { breakableAccount } from "@/common/account-util";
+import { isolateAccountPath } from "@/common/bidi";
 import { fontSizes, fontWeights, useTheme } from "@/common/theme";
 import { Ionicons } from "@expo/vector-icons";
 import { ColorTheme } from "@/types/theme-props";
@@ -19,6 +21,15 @@ type ListItemProps = {
   onPress?: () => void;
   title?: string;
   content?: string;
+  /**
+   * An account, drawn in place of `content`: it wraps at its colons onto up
+   * to three lines and, out of room, loses its head, never its leaf, as on New
+   * Transaction, Add/Update Budget and Entry Context (w23-routine/379, /410,
+   * /411). On the one middle-cut line every other row keeps, the filter
+   * sheet's `Expenses:Entertainment:Streaming` read "Expens…treaming" at AX2
+   * (w23-routine/412).
+   */
+  account?: string;
   showDivider?: boolean;
   disabled?: boolean;
 };
@@ -83,6 +94,7 @@ export const ListItem = ({
   onPress,
   title,
   content,
+  account,
   showDivider,
   disabled,
 }: ListItemProps) => {
@@ -90,6 +102,8 @@ export const ListItem = ({
   const styles = useThemeStyle(getStyles);
   // Keys re-measure the Texts after a live text-size change (w22/024).
   const { fontScale } = useWindowDimensions();
+  // VoiceOver reads the account without the zero-width breaks.
+  const value = account ? isolateAccountPath(account) : content;
   return (
     <TouchableOpacity
       style={[styles.container, showDivider && styles.divider]}
@@ -98,7 +112,7 @@ export const ListItem = ({
       disabled={disabled}
       accessibilityRole="button"
       accessibilityLabel={
-        title ? `${title}${content ? `, ${content}` : ""}` : content
+        title ? `${title}${value ? `, ${value}` : ""}` : value
       }
     >
       <View style={styles.textWrap}>
@@ -118,11 +132,13 @@ export const ListItem = ({
         )}
         <Text
           key={`content-${fontScale}`}
-          style={[styles.content, !content && styles.placeholder]}
-          numberOfLines={1}
-          ellipsizeMode="middle"
+          style={[styles.content, !value && styles.placeholder]}
+          numberOfLines={account ? 3 : 1}
+          ellipsizeMode={account ? "head" : "middle"}
         >
-          {content || "—"}
+          {account
+            ? isolateAccountPath(breakableAccount(account))
+            : content || "—"}
         </Text>
       </View>
       <Ionicons

@@ -7538,7 +7538,7 @@ const KEYED_TEXTS: [string, string[]][] = [
   // transaction filters (w22/024).
   [
     "screens/multi-postings-transaction/list-item.tsx",
-    ["{styles.title}", "{[styles.content, !content && styles.placeholder]}"],
+    ["{styles.title}", "{[styles.content, !value && styles.placeholder]}"],
   ],
   // The Plan screen: the plan name and its cycle, renewal, source and managed-on
   // lines (w22/025), the paying-twice banner (w7/009), and a store plan's
