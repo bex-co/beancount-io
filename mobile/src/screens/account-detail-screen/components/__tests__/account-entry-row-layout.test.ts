@@ -12,6 +12,12 @@ import { HERO_AMOUNT_FIT } from "../../../../components/amount-text/hero-amount-
 // EntryRow.
 type Node = { type: unknown; props: Record<string, any>; children: unknown[] };
 
+// What keeps an amount whole in a line that wraps (`keepAmountWhole`,
+// w23-routine/404, 405): a no-break space before a trailing code or symbol,
+// a word joiner between a sign and a leading symbol.
+const NBSP = String.fromCharCode(0xa0);
+const WJ = String.fromCharCode(0x2060);
+
 let fontScale = 1;
 // One mounted row: state persists across renders, as a re-render after
 // `onLayout` does on the device.
@@ -216,7 +222,7 @@ describe("AccountEntryRow at enlarged text", () => {
     const commodity = AccountEntryRow({ row: broker, currency: "USD" });
     expect(
       findAll(commodity, (node) => node.type === "AmountText").map(textOf),
-    ).toEqual(["-100 NWRB", "$-1045 at cost", "balance: 380 NWRB"]);
+    ).toEqual(["-100 NWRB", "$-1045 at cost", `balance: 380${NBSP}NWRB`]);
     expect(commodity.type).toBe("View");
 
     const directive = AccountEntryRow({
@@ -247,7 +253,7 @@ describe("AccountEntryRow accessibility", () => {
   it("includes a commodity row's cost and omits pending when cleared", () => {
     const row = AccountEntryRow({ row: broker, currency: "USD", onPress() {} });
     expect(row.props.accessibilityLabel).toBe(
-      "Broker, -100 NWRB, $-1045 at cost, balance: 380 NWRB",
+      `Broker, -100 NWRB, $-1045 at cost, balance: 380${NBSP}NWRB`,
     );
   });
 
@@ -468,7 +474,7 @@ describe("AccountEntryRow units change with the real formatters", () => {
       "Assets:QaCutoff",
       "directiveBalance",
       "0 QACUTOFF",
-      "balance: 0 QACUTOFF",
+      `balance: 0${NBSP}QACUTOFF`,
     ]);
   });
 });
@@ -504,6 +510,85 @@ describe("AccountEntryRow's at-cost caption where it wraps", () => {
   it("holds the symbol to the number in German", () => {
     setNumberLocale("de");
     expect(costLine()).toBe(`+1.045,00${String.fromCharCode(0xa0)}$ at cost`);
+  });
+});
+
+// w23-routine/405: the row's other lines wrap as well: "Balance: …" under the
+// change, the other-currency change with its "Not in total" tag, and a
+// foreign-only account's list of balances. Each amount on them stays whole.
+describe("AccountEntryRow's balance and other-currency lines where they wrap", () => {
+  const RealRow = load({
+    "@/common/number-utils": require("../../../../common/number-utils"),
+    "@/common/balance-display": require("../../../../common/balance-display"),
+    "@/screens/account-detail-screen/utils/format-account-journal-balance": require("../../utils/format-account-journal-balance"),
+    "@/screens/account-detail-screen/selectors/select-account-journal": require("../../selectors/select-account-journal"),
+  });
+  const { setNumberLocale } = require("../../../../common/number-locale");
+  const fx = {
+    ...transfer,
+    flag: "*",
+    change: -110,
+    balance: -8000,
+    otherChanges: [
+      { currency: "EUR", number: 5570, scale: 2 },
+      { currency: "BTC", number: -2, scale: 2 },
+    ],
+  };
+  const foreignOnly = {
+    ...transfer,
+    flag: "*",
+    change: 0,
+    balance: 0,
+    otherBalances: [
+      { currency: "EUR", number: 5570, scale: 2 },
+      { currency: "BTC", number: 2, scale: 2 },
+    ],
+  };
+  const lines = (row: unknown) => {
+    slots = [];
+    cursor = 0;
+    const tree = RealRow({ row, currency: "USD" });
+    return findAll(
+      tree,
+      (node) => node.type === "AmountText" || node.type === "Text",
+    )
+      .map(textOf)
+      .filter((text) => /\d/.test(text));
+  };
+
+  afterEach(() => {
+    setNumberLocale("en");
+    slots = [];
+  });
+
+  it("keeps each amount whole in English", () => {
+    expect(lines(fx)).toEqual([
+      "-$110.00",
+      `+5,570.00${NBSP}EUR, -2.00${NBSP}BTC · valuationNotInTotalTag`,
+      `balance: -${WJ}$8,000.00`,
+    ]);
+    expect(lines(foreignOnly)).toEqual([
+      "$0.00",
+      `balance: 5,570.00${NBSP}EUR, 2.00${NBSP}BTC`,
+    ]);
+  });
+
+  it("keeps each amount whole in German, the symbol after the number", () => {
+    setNumberLocale("de");
+    const german = [...lines(fx), ...lines(foreignOnly)];
+    expect(german).toEqual([
+      "-110,00 $",
+      `+5.570,00${NBSP}EUR, -2,00${NBSP}BTC · valuationNotInTotalTag`,
+      `balance: -8.000,00${NBSP}$`,
+      "0,00 $",
+      `balance: 5.570,00${NBSP}EUR, 2,00${NBSP}BTC`,
+    ]);
+    // A change is one line that shrinks (`HERO_AMOUNT_FIT`) and keeps its
+    // plain space; every line that wraps has none between a digit and a code
+    // or symbol.
+    for (const line of [german[1], german[2], german[4]]) {
+      expect(/\d [A-Z$]/.test(line)).toBe(false);
+    }
   });
 });
 
@@ -582,8 +667,8 @@ describe("AccountEntryRow for an account read in units, from the journal to the 
   it("pads a foreign-currency account's Open row and its day to the cents", () => {
     expect(journalOf("EUR", "250.00")).toEqual({
       rows: [
-        "+250.00 EUR | balance: 250.00 EUR",
-        "0.00 EUR | balance: 0.00 EUR",
+        `+250.00 EUR | balance: 250.00${NBSP}EUR`,
+        `0.00 EUR | balance: 0.00${NBSP}EUR`,
       ],
       days: ["+250.00 EUR", "0.00 EUR"],
     });
@@ -592,8 +677,8 @@ describe("AccountEntryRow for an account read in units, from the journal to the 
   it("pads whole euros as Transactions writes them", () => {
     expect(journalOf("EUR", "500")).toEqual({
       rows: [
-        "+500.00 EUR | balance: 500.00 EUR",
-        "0.00 EUR | balance: 0.00 EUR",
+        `+500.00 EUR | balance: 500.00${NBSP}EUR`,
+        `0.00 EUR | balance: 0.00${NBSP}EUR`,
       ],
       days: ["+500.00 EUR", "0.00 EUR"],
     });
@@ -601,13 +686,16 @@ describe("AccountEntryRow for an account read in units, from the journal to the 
 
   it("follows each currency's minor unit: none for the yen, three for the dinar", () => {
     expect(journalOf("JPY", "1500")).toEqual({
-      rows: ["+1,500 JPY | balance: 1,500 JPY", "0 JPY | balance: 0 JPY"],
+      rows: [
+        `+1,500 JPY | balance: 1,500${NBSP}JPY`,
+        `0 JPY | balance: 0${NBSP}JPY`,
+      ],
       days: ["+1,500 JPY", "0 JPY"],
     });
     expect(journalOf("KWD", "12.5")).toEqual({
       rows: [
-        "+12.500 KWD | balance: 12.500 KWD",
-        "0.000 KWD | balance: 0.000 KWD",
+        `+12.500 KWD | balance: 12.500${NBSP}KWD`,
+        `0.000 KWD | balance: 0.000${NBSP}KWD`,
       ],
       days: ["+12.500 KWD", "0.000 KWD"],
     });
@@ -615,11 +703,11 @@ describe("AccountEntryRow for an account read in units, from the journal to the 
 
   it("keeps a commodity and a fiat-coded lot held at cost at their recorded digits", () => {
     expect(journalOf("VTI", "10", { USD: "2500.00" })).toEqual({
-      rows: ["+10 VTI | balance: 10 VTI", "0 VTI | balance: 0 VTI"],
+      rows: [`+10 VTI | balance: 10${NBSP}VTI`, `0 VTI | balance: 0${NBSP}VTI`],
       days: ["+10 VTI", "0 VTI"],
     });
     expect(journalOf("NOK", "10", { USD: "300.00" })).toEqual({
-      rows: ["+10 NOK | balance: 10 NOK", "0 NOK | balance: 0 NOK"],
+      rows: [`+10 NOK | balance: 10${NBSP}NOK`, `0 NOK | balance: 0${NBSP}NOK`],
       days: ["+10 NOK", "0 NOK"],
     });
   });
@@ -732,7 +820,7 @@ describe("AccountEntryRow with a trailing line wider than half the row", () => {
 
   it("stacks a 25-character units change at the default size", () => {
     const row = layOut(onEthAccount, 1);
-    expect(row.lines).toEqual([`+${eth} ETH`, `balance: ${eth} ETH`]);
+    expect(row.lines).toEqual([`+${eth} ETH`, `balance: ${eth}${NBSP}ETH`]);
     expect(row.stacked).toBe(true);
     // The figures take their own line at the leading edge.
     expect(flat(row.trailing.props.style).alignItems).toBe("flex-start");
@@ -741,9 +829,9 @@ describe("AccountEntryRow with a trailing line wider than half the row", () => {
   it("stacks the Income page's ETH change outside the total", () => {
     const row = layOut(onIncome, 1);
     expect(row.lines).toEqual([
-      `-${eth} ETH`,
+      `-${eth}${NBSP}ETH`,
       "valuationNotInTotalTag",
-      "balance: -$8,000.00",
+      `balance: -${WJ}$8,000.00`,
     ]);
     expect(row.stacked).toBe(true);
   });
@@ -760,8 +848,8 @@ describe("AccountEntryRow with a trailing line wider than half the row", () => {
     );
     expect(row.lines).toEqual([
       "-$4,000.00",
-      `+${eth} ETH · valuationNotInTotalTag`,
-      "balance: -$8,000.00",
+      `+${eth}${NBSP}ETH · valuationNotInTotalTag`,
+      `balance: -${WJ}$8,000.00`,
     ]);
     expect(row.stacked).toBe(true);
   });
@@ -798,7 +886,7 @@ describe("AccountEntryRow with a trailing line wider than half the row", () => {
   it("keeps -$4,000.00 and an Open row's $0.00 beside the name at ordinary sizes", () => {
     for (const scale of [0.823, 1, 1.118, 1.235]) {
       const salary = layOut(acme, scale);
-      expect(salary.lines).toEqual(["-$4,000.00", "balance: -$8,000.00"]);
+      expect(salary.lines).toEqual(["-$4,000.00", `balance: -${WJ}$8,000.00`]);
       expect(salary.stacked).toBe(false);
       expect(salary.title.props.numberOfLines).toBe(1);
 
@@ -824,7 +912,7 @@ describe("AccountEntryRow with a trailing line wider than half the row", () => {
     expect(row.stacked).toBe(true);
     expect(row.tree.type).toBe("TouchableOpacity");
     expect(row.tree.props.accessibilityLabel).toBe(
-      `qa-20261210-eth, Staking reward, +${eth} ETH, balance: ${eth} ETH, pending`,
+      `qa-20261210-eth, Staking reward, +${eth} ETH, balance: ${eth}${NBSP}ETH, pending`,
     );
     expect(
       findAll(row.tree, (node) => node.type === "Text")
@@ -1155,10 +1243,12 @@ describe("AccountEntryRow balance assertion in the app language", () => {
     };
   };
 
+  // Each kept whole where its line wraps: a no-break space before the code
+  // (w23-routine/405).
   const written: Record<string, [held: string, failed: string, off: string]> = {
-    en: ["1.250 KWD", "1,500.000 ~ 0.005 KWD", "-0.250 KWD"],
-    de: ["1,250 KWD", "1.500,000 ~ 0,005 KWD", "-0,250 KWD"],
-    fa: ["۱٫۲۵۰ KWD", "۱٬۵۰۰٫۰۰۰ ~ ۰٫۰۰۵ KWD", "-۰٫۲۵۰ KWD"],
+    en: [`1.250${NBSP}KWD`, `1,500.000 ~ 0.005${NBSP}KWD`, `-0.250${NBSP}KWD`],
+    de: [`1,250${NBSP}KWD`, `1.500,000 ~ 0,005${NBSP}KWD`, `-0,250${NBSP}KWD`],
+    fa: [`۱٫۲۵۰${NBSP}KWD`, `۱٬۵۰۰٫۰۰۰ ~ ۰٫۰۰۵${NBSP}KWD`, `-۰٫۲۵۰${NBSP}KWD`],
   };
   for (const [locale, [heldAmount, failedAmount, off]] of Object.entries(
     written,

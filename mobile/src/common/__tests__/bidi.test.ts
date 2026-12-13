@@ -32,13 +32,14 @@ describe("isolateLtr", () => {
     expect(row.includes('`${t("balance")}: ${isolateLtr(balanceText)}`')).toBe(
       true,
     );
+    // A Balance row's assertion and "Off by" amounts, isolated and kept whole
+    // (w23-routine/405).
     expect(
-      row.includes("amount: isolateLtr(formatLedgerAmount(detail.offBy))"),
+      row.includes("isolateLtr(keepAmountWhole(formatLedgerAmount(amount)))"),
     ).toBe(true);
+    expect(row.includes("amount: ledgerAmount(detail.offBy)")).toBe(true);
     expect(
-      row.includes(
-        '`${t("balance")} ${isolateLtr(formatLedgerAmount(detail.amount))}`',
-      ),
+      row.includes('`${t("balance")} ${ledgerAmount(detail.amount)}`'),
     ).toBe(true);
   });
 

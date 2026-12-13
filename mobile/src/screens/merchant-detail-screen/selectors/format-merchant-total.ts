@@ -14,10 +14,12 @@
  * Free of `@/` value imports so the jest-lite runner can require it.
  */
 
+import { isolateLtr } from "../../../common/bidi";
 import { getCurrencySymbol } from "../../../common/currency-util";
 import {
   formatSignedMoneyWithCode,
   formatSignedMoneyWithCurrency,
+  keepAmountWhole,
 } from "../../../common/number-utils";
 import type { MerchantCurrencyTotal } from "./merchant-stats";
 
@@ -108,3 +110,12 @@ export function formatMerchantTotals(
     formatMerchantAmount(row, primaryCurrency, currencies),
   );
 }
+
+/**
+ * A header total set inside a sentence that wraps, "-1,234.50 CAD scheduled"
+ * or "-120.00 $ at the recorded rates": isolated, so a right-to-left sentence
+ * keeps its sign and code in place, and kept whole, so the line never breaks
+ * before the code or symbol (w23-routine/405).
+ */
+export const totalInSentence = (line: string): string =>
+  isolateLtr(keepAmountWhole(line));

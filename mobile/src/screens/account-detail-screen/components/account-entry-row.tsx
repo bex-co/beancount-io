@@ -22,6 +22,7 @@ import {
   formatSignedMoneyWithCurrency,
   formatUnits,
   keepAmountWhole,
+  type LedgerAmount,
 } from "@/common/number-utils";
 import {
   formatAccountJournalBalance,
@@ -207,18 +208,31 @@ export function AccountEntryRow({
       : onlyOthers
         ? t("valuationNotInTotalTag")
         : `${formatOtherChanges(otherChanges)}${partSeparator(locale)}${t("valuationNotInTotalTag")}`;
+  // Each amount kept whole, so a "Balance:" line that wraps never leaves
+  // "-5,570.00" or German "1.045,00" at the end of one line and "EUR" or "$"
+  // at the start of the next (w23-routine/405).
   const balanceText = units
-    ? (exactUnits(row.balanceExact) ??
-      formatUnits(
-        row.balance,
-        units.currency,
-        units.scale,
-        false,
-        units.heldAtCost,
-      ))
+    ? keepAmountWhole(
+        exactUnits(row.balanceExact) ??
+          formatUnits(
+            row.balance,
+            units.currency,
+            units.scale,
+            false,
+            units.heldAtCost,
+          ),
+      )
     : row.otherBalances
-      ? row.otherBalances.map((holding) => formatHolding(holding)).join(", ")
-      : formatAccountJournalBalance(row.balance, currency, row.moneyScale ?? 2);
+      ? row.otherBalances
+          .map((holding) => keepAmountWhole(formatHolding(holding)))
+          .join(", ")
+      : keepAmountWhole(
+          formatAccountJournalBalance(
+            row.balance,
+            currency,
+            row.moneyScale ?? 2,
+          ),
+        );
   // Open / Balance / Pad / … rows read as plain transactions otherwise: the
   // title falls back to the directive's own account name.
   const typeLabelKey = directiveTypeLabelKey(row.directiveType);
@@ -267,11 +281,15 @@ export function AccountEntryRow({
         line !== null && amountOverflows(line, fontSizes.xs, fontScale, room),
     );
   const detail = row.detail;
+  // A Balance row's assertion and its "Off by" wrap in the narrow middle
+  // column; each amount stays whole there (w23-routine/405).
+  const ledgerAmount = (amount: LedgerAmount) =>
+    isolateLtr(keepAmountWhole(formatLedgerAmount(amount)));
   const directiveDetail =
     detail === undefined
       ? null
       : detail.kind === "balance"
-        ? `${t("balance")} ${isolateLtr(formatLedgerAmount(detail.amount))}`
+        ? `${t("balance")} ${ledgerAmount(detail.amount)}`
         : detail.text;
   const detailText =
     today === undefined
@@ -284,9 +302,7 @@ export function AccountEntryRow({
         });
   const offByText =
     detail?.kind === "balance" && detail.offBy
-      ? t("balanceOffBy", {
-          amount: isolateLtr(formatLedgerAmount(detail.offBy)),
-        })
+      ? t("balanceOffBy", { amount: ledgerAmount(detail.offBy) })
       : null;
   // Only a transaction's narration keeps two lines below the accessibility
   // sizes: its row opens the transaction, which shows the rest. A Note,

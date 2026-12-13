@@ -36,7 +36,6 @@ import {
 import { LedgerGuard, useLedgerGuard } from "@/components/ledger-guard";
 import { RouteLedgerUnavailable } from "@/components/route-ledger-unavailable";
 import { bindRouteLedger } from "@/common/route-ledger";
-import { isolateLtr } from "@/common/bidi";
 import {
   aggregatePayees,
   PAYEE_ROLLUP_BQL,
@@ -94,7 +93,10 @@ import {
   splitMerchantTotals,
 } from "./selectors/merchant-stats";
 import { useLedgerReadContext } from "@/common/hooks/use-ledger-read-context";
-import { formatMerchantTotals } from "./selectors/format-merchant-total";
+import {
+  formatMerchantTotals,
+  totalInSentence,
+} from "./selectors/format-merchant-total";
 import { MerchantDetailSkeleton } from "./merchant-detail-skeleton";
 import { merchantKey } from "@/common/merchant-key";
 import { localizeDigits } from "@/common/date-format";
@@ -672,13 +674,13 @@ function MerchantDetailBody({
 
       {scheduledLines.map((line) => (
         <AmountText key={`scheduled-${line}`} style={styles.dateRange}>
-          {t("merchantScheduledTotal", { amount: isolateLtr(line) })}
+          {t("merchantScheduledTotal", { amount: totalInSentence(line) })}
         </AmountText>
       ))}
 
       {pricedLines.map((line) => (
         <AmountText key={line} style={styles.dateRange}>
-          {t("merchantTotalAtRates", { amount: isolateLtr(line) })}
+          {t("merchantTotalAtRates", { amount: totalInSentence(line) })}
         </AmountText>
       ))}
 

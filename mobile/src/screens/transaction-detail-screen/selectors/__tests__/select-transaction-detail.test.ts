@@ -13,6 +13,7 @@ import {
   selectTransactionTitle,
 } from "../select-transaction-detail";
 import { DirectiveType } from "../../../transactions-screen/types";
+import { de } from "../../../../translations/de";
 import { en } from "../../../../translations/en";
 import { fa } from "../../../../translations/fa";
 import { setNumberLocale } from "../../../../common/number-locale";
@@ -564,7 +565,56 @@ describe("selectPostingRows: cost and price", () => {
         },
       ]),
     );
-    expect(postingBasisText(btc, t)).toBe("@ 0.00001234 BTC");
+    expect(postingBasisText(btc, t)).toBe(
+      `@ 0.00001234${String.fromCharCode(0xa0)}BTC`,
+    );
+  });
+
+  // w23-routine/405: the line wraps under the posting, and a code or a symbol
+  // written after the number broke from it ("cost 185.00" / "EUR …").
+  it("keeps each amount whole, code or symbol after the number", () => {
+    const NBSP = String.fromCharCode(0xa0);
+    const [sale] = selectPostingRows(
+      txn([
+        {
+          ...posting("Assets:Brokerage", "-4", "QAX"),
+          cost: { number: "185.00", currency: "EUR", date: "2026-10-01" },
+          price: { number: "200.00", currency: "EUR" },
+        },
+      ]),
+      "USD",
+    );
+    const english = postingBasisText(sale, t)!;
+    expect(english).toBe(
+      `cost ${isolateLtr(`185.00${NBSP}EUR`)} · ${isolateLtr("2026-10-01")} · price ${isolateLtr(`200.00${NBSP}EUR`)}`,
+    );
+    const tDe = (
+      key: "postingCost" | "postingPrice",
+      params: { amount: string },
+    ) => de[key].replace("{{amount}}", params.amount);
+    try {
+      setNumberLocale("de");
+      const [buy] = selectPostingRows(
+        txn([
+          {
+            ...posting("Assets:Brokerage", "10", "QAX"),
+            cost: { number: "1045.00", currency: "USD" } as never,
+            price: { number: "1100.00", currency: "USD" },
+          },
+        ]),
+        "USD",
+      );
+      const german = postingBasisText(buy, tDe)!;
+      expect(german).toBe(
+        `Kosten ${isolateLtr(`1.045,00${NBSP}$`)} · Preis ${isolateLtr(`1.100,00${NBSP}$`)}`,
+      );
+      // No plain space is left between a digit and what follows it.
+      for (const line of [english, german]) {
+        expect(/\d [A-Z$]/.test(line)).toBe(false);
+      }
+    } finally {
+      setNumberLocale("en");
+    }
   });
 
   it("leaves an ordinary posting unchanged", () => {

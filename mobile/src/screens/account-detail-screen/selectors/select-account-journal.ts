@@ -9,6 +9,7 @@ import {
 import {
   amountScale,
   DERIVED_SCALE,
+  keepAmountWhole,
   type LedgerAmount,
 } from "../../../common/number-utils";
 import { addExact } from "../../multi-postings-transaction/postings-utils";
@@ -400,10 +401,14 @@ function entryTitle(
 
 /**
  * Amounts in their own currencies, signed and code-suffixed at their recorded
- * scale: "+500.00 EUR", "-2 ITOT".
+ * scale: "+500.00 EUR", "-2 ITOT". Each is kept whole, so the row's "… · Not
+ * in total" line and a day's total break only between them, never before a
+ * code (w23-routine/405).
  */
 export function formatOtherChanges(holdings: readonly Holding[]): string {
-  return holdings.map((holding) => formatHolding(holding, true)).join(", ");
+  return holdings
+    .map((holding) => keepAmountWhole(formatHolding(holding, true)))
+    .join(", ");
 }
 
 /** An amount as a plain decimal string: its exact text, else its figure. */
@@ -514,7 +519,7 @@ export function groupAccountJournalRowsToSections(
         ? shown
         : net === 0
           ? formatOtherChanges(others)
-          : `${shown}${partSeparator(locale)}${formatOtherChanges(others)}`;
+          : `${keepAmountWhole(shown)}${partSeparator(locale)}${formatOtherChanges(others)}`;
     return {
       isoDate,
       displayDate: formatLedgerDate(isoDate, locale),

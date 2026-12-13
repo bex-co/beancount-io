@@ -5,7 +5,13 @@ import {
   mapMerchantCurrencyTotals,
   pricedTotals,
 } from "../screens/merchant-detail-screen/selectors/merchant-stats";
-import { formatMerchantTotals } from "../screens/merchant-detail-screen/selectors/format-merchant-total";
+import {
+  formatMerchantTotals,
+  totalInSentence,
+} from "../screens/merchant-detail-screen/selectors/format-merchant-total";
+import { isolateLtr } from "../common/bidi";
+import { setNumberLocale } from "../common/number-locale";
+import { en } from "../translations/en";
 
 /**
  * w21/725: a merchant paid in euros by a dollar card read "€150.00" over rows
@@ -65,7 +71,41 @@ describe("a merchant whose legs were priced into another currency", () => {
       .replace(/\s+/g, "");
     expect(screen.includes("query:weightsBql")).toBe(true);
     expect(
-      screen.includes('t("merchantTotalAtRates",{amount:isolateLtr(line)})'),
+      screen.includes(
+        't("merchantTotalAtRates",{amount:totalInSentence(line)})',
+      ),
     ).toBe(true);
+  });
+});
+
+// w23-routine/405: "… scheduled" and "… at the recorded rates" wrap under the
+// header's totals, and the space before a code or a symbol written after the
+// number was a break: "-165.00" could end a line and "CAD" begin the next.
+describe("a header total set inside a sentence", () => {
+  const NBSP = String.fromCharCode(0xa0);
+  const WJ = String.fromCharCode(0x2060);
+  const sentence = (lines: string[]) =>
+    lines.map((line) => en.merchantTotalAtRates.replace("{{amount}}", line));
+  afterEach(() => setNumberLocale("en"));
+
+  it("keeps each amount whole, its code or symbol on its line", () => {
+    const totals = [
+      { currency: "USD", total: 165 },
+      { currency: "CAD", total: 42.5 },
+    ];
+    expect(formatMerchantTotals(totals, "USD").map(totalInSentence)).toEqual([
+      isolateLtr(`-${WJ}$165.00`),
+      isolateLtr(`-42.50${NBSP}CAD`),
+    ]);
+    setNumberLocale("de");
+    const german = formatMerchantTotals(totals, "USD").map(totalInSentence);
+    expect(german).toEqual([
+      isolateLtr(`-165,00${NBSP}$`),
+      isolateLtr(`-42,50${NBSP}CAD`),
+    ]);
+    // No plain space is left between a digit and what follows it.
+    for (const line of sentence(german)) {
+      expect(/\d [A-Z$]/.test(line)).toBe(false);
+    }
   });
 });

@@ -6,7 +6,7 @@ import {
   isFiatCurrency,
   labelRowAmount,
 } from "../../../common/currency-util";
-import { DERIVED_SCALE } from "../../../common/number-utils";
+import { DERIVED_SCALE, keepAmountWhole } from "../../../common/number-utils";
 import { partSeparator } from "../../../common/number-locale";
 import type { JournalTransaction } from "../../transactions-screen/types";
 import {
@@ -307,15 +307,18 @@ export function postingBasisText(
   // Each amount isolated, so a right-to-left sentence keeps "185.00 USD" in
   // order and its currency on the side the number was written (w21/536).
   // Persian joins with "، ": a middle dot after the cost's digits read as its
-  // zero `۰` (w23-routine/391).
+  // zero `۰` (w23-routine/391). Each amount is kept whole, so a line that
+  // wraps never leaves "185.00" at the end of one line and "USD" at the start
+  // of the next (w23-routine/405).
   const separator = partSeparator();
   const lot = row.lot ? `${separator}${isolateLtr(row.lot)}` : "";
-  if (row.cost && row.price) {
-    return `${t("postingCost", { amount: isolateLtr(row.cost) })}${lot}${separator}${t("postingPrice", { amount: isolateLtr(row.price) })}`;
+  const cost = row.cost && isolateLtr(keepAmountWhole(row.cost));
+  const price = row.price && keepAmountWhole(row.price);
+  if (cost && price) {
+    return `${t("postingCost", { amount: cost })}${lot}${separator}${t("postingPrice", { amount: isolateLtr(price) })}`;
   }
-  if (row.cost)
-    return `${t("postingCost", { amount: isolateLtr(row.cost) })}${lot}`;
-  if (row.price) return `@ ${row.price}`;
+  if (cost) return `${t("postingCost", { amount: cost })}${lot}`;
+  if (price) return `@ ${price}`;
   return null;
 }
 

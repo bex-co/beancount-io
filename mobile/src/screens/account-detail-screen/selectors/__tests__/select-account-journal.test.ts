@@ -19,8 +19,15 @@ import { en } from "../../../../translations/en";
 import { setNumberLocale } from "../../../../common/number-locale";
 import {
   formatLedgerAmount,
+  keepAmountWhole,
   type LedgerAmount,
 } from "../../../../common/number-utils";
+
+// What keeps an amount whole in a line that wraps (`keepAmountWhole`,
+// w23-routine/405): a no-break space before a trailing code or symbol, a word
+// joiner between a sign and a leading symbol.
+const NBSP = String.fromCharCode(0xa0);
+const WJ = String.fromCharCode(0x2060);
 
 /** Build a display row directly (used by groupAccountJournalRowsToSections tests). */
 function row(
@@ -962,7 +969,7 @@ describe("a movement only in another currency", () => {
 
   it("shows the row's own amount, not a zero", () => {
     expect(rows[0].change).toBe(0);
-    expect(formatOtherChanges(rows[0].otherChanges!)).toBe("+500.00 EUR");
+    expect(formatOtherChanges(rows[0].otherChanges!)).toBe(`+500.00${NBSP}EUR`);
     // The running balance stays in the account's currency.
     expect(rows[0].balance).toBe(1000);
     // USD rows are unchanged.
@@ -971,7 +978,7 @@ describe("a movement only in another currency", () => {
 
   it("shows the day's own amount, not $0.00", () => {
     const sections = groupAccountJournalRowsToSections(rows, "USD");
-    expect(sections[0].totalChange).toBe("+500.00 EUR");
+    expect(sections[0].totalChange).toBe(`+500.00${NBSP}EUR`);
     expect(sections[1].totalChange).toBe("+$1,000.00");
   });
 
@@ -1003,12 +1010,13 @@ describe("a movement in the shown currency and another", () => {
 
   it("keeps the shown change and names the other leg", () => {
     expect(rows[0].change).toBe(-110);
-    expect(formatOtherChanges(rows[0].otherChanges!)).toBe("+100.00 EUR");
+    expect(formatOtherChanges(rows[0].otherChanges!)).toBe(`+100.00${NBSP}EUR`);
   });
 
+  // w23-routine/405: a day total that lists amounts wraps only between them.
   it("names the other leg in the day's total", () => {
     expect(groupAccountJournalRowsToSections(rows, "USD")[0].totalChange).toBe(
-      "-$110.00 · +100.00 EUR",
+      `-${WJ}$110.00 · +100.00${NBSP}EUR`,
     );
   });
 
@@ -1019,7 +1027,7 @@ describe("a movement in the shown currency and another", () => {
       setNumberLocale("fa");
       const [day] = groupAccountJournalRowsToSections(rows, "USD", "fa");
       expect(day.totalChange).toBe(
-        `${formatAccountJournalChange(-110, "USD", 2)}، ${formatOtherChanges(rows[0].otherChanges!)}`,
+        `${keepAmountWhole(formatAccountJournalChange(-110, "USD", 2))}، ${formatOtherChanges(rows[0].otherChanges!)}`,
       );
       expect(/[۰-۹]، /.test(day.totalChange)).toBe(true);
     } finally {
@@ -1040,7 +1048,7 @@ describe("a movement in the shown currency and another", () => {
       { currency: "VOO" } as never,
     );
     expect(swap.change).toBe(5);
-    expect(formatOtherChanges(swap.otherChanges!)).toBe("-10 VTI");
+    expect(formatOtherChanges(swap.otherChanges!)).toBe(`-10${NBSP}VTI`);
   });
 });
 
@@ -1587,10 +1595,10 @@ describe("an amount a double cannot hold", () => {
       ),
     ]);
     expect(formatOtherChanges(leg.otherChanges ?? [])).toBe(
-      "+0.123456789123456789 ETH",
+      `+0.123456789123456789${NBSP}ETH`,
     );
     const [day] = groupAccountJournalRowsToSections([leg, leg], "USD");
-    expect(day.totalChange).toBe("+0.246913578246913578 ETH");
+    expect(day.totalChange).toBe(`+0.246913578246913578${NBSP}ETH`);
   });
 
   it("leaves an ordinary amount to its figure", () => {

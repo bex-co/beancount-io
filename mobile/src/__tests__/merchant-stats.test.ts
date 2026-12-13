@@ -184,7 +184,9 @@ describe("a merchant with a pre-entered payment", () => {
     expect(screen.includes("splitMerchantTotals(")).toBe(true);
     expect(screen.includes("buildMerchantDailyMetaBql(spellings)")).toBe(true);
     expect(
-      screen.includes('t("merchantScheduledTotal",{amount:isolateLtr(line)})'),
+      screen.includes(
+        't("merchantScheduledTotal",{amount:totalInSentence(line)})',
+      ),
     ).toBe(true);
   });
 });
