@@ -190,6 +190,26 @@ describe("duplicateBalanceErrors", () => {
       ).toEqual(["main.bean:10"]);
     });
 
+    it("finds the close the day before a pre-100 balance", () => {
+      // The day before was built with Date.UTC, which reads years
+      // 0001-0099 as 1901-1999: the close on 0050-03-01 was looked up
+      // under 1950-03-01, so the drained zero went uncounted and the
+      // written figure below it passed.
+      expect(
+        placed(
+          [
+            close("0050-03-01"),
+            balance("0.004", "0050-03-02"),
+            balance("0", "0050-03-02"),
+          ],
+          drained(
+            "0050-03-01 close Assets:Cash",
+            "0050-03-02 balance Assets:Cash  0.004 USD",
+          ),
+        ),
+      ).toEqual(["main.bean:10"]);
+    });
+
     it("reports the zero balance on the close's line when the written one is above it", () => {
       expect(
         placed(
