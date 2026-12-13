@@ -36,8 +36,7 @@ import { rowsAfterFrom, type Token, tokenize } from "./bql-tokens";
  *   expression there), nor in the FROM clause itself (`FROM cost_label`
  *   folds the same either way: `''` and NULL are both false);
  * - not over a subquery: its outer SELECT reads the inner one's columns, and
- *   the inner SELECT is rewritten on its own (the shell's FROM-column fold
- *   lists `cost_label` in its generated inner SELECT);
+ *   the inner SELECT is rewritten on its own;
  * - not over another table (`#entries`, `prices`, …), where the name is no
  *   column and the engine's error stays as it was; nor qualified (`p.cost_label`),
  *   a function name, an alias declaration, or anything inside a string

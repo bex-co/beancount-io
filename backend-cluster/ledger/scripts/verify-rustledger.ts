@@ -7442,8 +7442,9 @@ async function main(): Promise<void> {
   // Column fold (w23-routine/116): the engine folds a column FROM only in the bare-`;`
   // and `)`-terminated forms, while stock folds it in every form and tables
   // the dual `accounts` in every form — so the shell pipeline re-earns the
-  // fold for bare-EOF columns, wraps with-clause columns in a folding
-  // subquery, and leaves duals and non-columns on the table/error path.
+  // parenthesizes bare-EOF and with-clause fold columns as postings entry
+  // filters (`FROM (<col>)`), and leaves duals and non-columns on the
+  // table/error path.
   // Verify against the LIVE engine that (a) the split really is still there,
   // and (b) the pipeline unifies each form with its native-fold rows.
   const rawFoldWithClause = await queryLedgerFilesResult(
@@ -8762,7 +8763,7 @@ async function main(): Promise<void> {
     JSON.stringify(pipelineBareEof.rows) === JSON.stringify(nativeFold.rows),
     "pipelined bare-EOF column FROM returns the native-fold rows",
   );
-  // A hidden-column projection resolves through the wrap's explicit inner.
+  // A hidden-column projection resolves directly in postings scope.
   const nativeHidden = await queryLedgerFiles(
     FILES,
     "main.beancount",
@@ -8777,7 +8778,7 @@ async function main(): Promise<void> {
     JSON.stringify(pipelineHidden.rows) === JSON.stringify(nativeHidden.rows),
     "pipelined hidden-column projection returns the native-fold rows",
   );
-  // A star outer keeps the native star shape through the wrap.
+  // A star outer keeps the native star shape.
   const nativeStar = await queryLedgerFiles(
     FILES,
     "main.beancount",
@@ -8793,8 +8794,8 @@ async function main(): Promise<void> {
     "pipelined star over a column FROM returns the native-fold rows",
   );
   // w31-routine/496: lowercase/mixed-case `SELECT distinct * FROM <column>` must
-  // keep the star inner (not INNER_COLUMNS with `id`, which trips idColumnError)
-  // and match uppercase `SELECT DISTINCT *` through LedgerShellService.
+  // match uppercase `SELECT DISTINCT *` through LedgerShellService without
+  // tripping idColumnError.
   const distinctStarControl = await caseShell.queryShell({
     ledgerId: "synthetic/bql-from-fold-distinct-star",
     userId: undefined,
@@ -8838,6 +8839,169 @@ async function main(): Promise<void> {
   }
   console.log(
     "✓ lowercase/mixed-case SELECT distinct * FROM <column> matches SELECT DISTINCT * through LedgerShellService (w31-routine/496)",
+  );
+  // w31-routine/516: sole `SELECT *` with hidden columns in WHERE/ORDER BY and
+  // multi-item `SELECT *, <col>` / `SELECT <col>, *` over fold columns must
+  // succeed with native 6/7 columns (without hidden-column lookup failures or
+  // spurious idColumnError), while `* AS alias` and explicit `id` stay refused.
+  const foldWildcardShell = new LedgerShellService(
+    singleFileRepoFactory(
+      [
+        'option "operating_currency" "USD"',
+        "2025-01-01 open Assets:Cash USD",
+        "2025-01-01 open Expenses:Food USD",
+        '2025-02-10 * "OLD" "Earlier subscription"',
+        "  Expenses:Food 10.00 USD",
+        "  Assets:Cash -10.00 USD",
+        '2026-02-10 * "NETFLIX" "Streaming subscription"',
+        "  Expenses:Food 15.49 USD",
+        "  Assets:Cash -15.49 USD",
+        '2026-03-01 * "No payee narration"',
+        "  Expenses:Food 5.00 USD",
+        "  Assets:Cash -5.00 USD",
+        "",
+      ].join("\n"),
+    ) as never,
+    {} as never,
+  );
+  const foldWildcardParams = {
+    ledgerId: "synthetic/bql-from-fold-wildcards",
+    userId: undefined,
+  };
+  const starCols = ["date", "flag", "payee", "narration", "account", "position"];
+  const whereYear = await foldWildcardShell.queryShell({
+    ...foldWildcardParams,
+    query: "SELECT * FROM payee WHERE year = 2026 LIMIT 1",
+  });
+  deepStrictEqual(
+    whereYear.table?.types.map((t) => t.name),
+    starCols,
+    "SELECT * FROM payee WHERE year = 2026 LIMIT 1 returns the 6 star columns",
+  );
+  deepStrictEqual(
+    whereYear.table?.rows,
+    [
+      [
+        "2026-02-10",
+        "*",
+        "NETFLIX",
+        "Streaming subscription",
+        "Expenses:Food",
+        { USD: "15.49" },
+      ],
+    ],
+    "SELECT * FROM payee WHERE year = 2026 LIMIT 1 filters by hidden year",
+  );
+  const whereYearLower = await foldWildcardShell.queryShell({
+    ...foldWildcardParams,
+    query: "select * from payee where year = 2026 limit 1",
+  });
+  deepStrictEqual(
+    whereYearLower.table,
+    whereYear.table,
+    "lowercase select * from payee where year = 2026 limit 1 matches uppercase",
+  );
+  const orderYearDesc = await foldWildcardShell.queryShell({
+    ...foldWildcardParams,
+    query: "SELECT * FROM payee ORDER BY year DESC LIMIT 1",
+  });
+  deepStrictEqual(
+    orderYearDesc.table,
+    whereYear.table,
+    "SELECT * FROM payee ORDER BY year DESC LIMIT 1 sorts by hidden year",
+  );
+  const orderYearAsc = await foldWildcardShell.queryShell({
+    ...foldWildcardParams,
+    query: "SELECT * FROM payee ORDER BY year ASC LIMIT 1",
+  });
+  deepStrictEqual(
+    orderYearAsc.table?.types.map((t) => t.name),
+    starCols,
+    "SELECT * FROM payee ORDER BY year ASC LIMIT 1 returns the 6 star columns",
+  );
+  assert(
+    orderYearAsc.table?.rows[0]?.[0] === "2025-02-10" &&
+      orderYearAsc.table?.rows[0]?.[2] === "OLD",
+    "SELECT * FROM payee ORDER BY year ASC LIMIT 1 returns the 2025 row first",
+  );
+  for (const [bareQuery, limitedQuery, expectedCols] of [
+    [
+      "SELECT *, date FROM payee",
+      "SELECT *, date FROM payee LIMIT 1",
+      [...starCols, "date"],
+    ],
+    [
+      "SELECT date, * FROM payee",
+      "SELECT date, * FROM payee LIMIT 1",
+      ["date", ...starCols],
+    ],
+    [
+      "SELECT *, balance FROM payee",
+      "SELECT *, balance FROM payee LIMIT 1",
+      [...starCols, "balance"],
+    ],
+    [
+      "SELECT *, weight FROM payee",
+      "SELECT *, weight FROM payee LIMIT 1",
+      [...starCols, "weight"],
+    ],
+    [
+      "SELECT DISTINCT *, date FROM payee",
+      "SELECT DISTINCT *, date FROM payee LIMIT 1",
+      [...starCols, "date"],
+    ],
+  ] as const) {
+    const bare = await foldWildcardShell.queryShell({
+      ...foldWildcardParams,
+      query: bareQuery,
+    });
+    const limited = await foldWildcardShell.queryShell({
+      ...foldWildcardParams,
+      query: limitedQuery,
+    });
+    deepStrictEqual(
+      limited.table?.types.map((t) => t.name),
+      expectedCols,
+      `${limitedQuery} returns the expected 7 columns`,
+    );
+    deepStrictEqual(
+      limited.table?.rows,
+      bare.table?.rows.slice(0, 1),
+      `${limitedQuery} matches bare-EOF ${bareQuery} first row`,
+    );
+    const limitedText = await foldWildcardShell.queryShellText({
+      ...foldWildcardParams,
+      query: limitedQuery,
+    });
+    assert(
+      limitedText.rowCount === 1,
+      `${limitedQuery} returns 1 row via queryShellText`,
+    );
+  }
+  await rejects(
+    () =>
+      foldWildcardShell.queryShell({
+        ...foldWildcardParams,
+        query: "SELECT * AS x FROM payee LIMIT 1",
+      }),
+    (err: unknown) =>
+      err instanceof BadUserInputError &&
+      err.message.includes("SELECT * AS <alias> is not supported"),
+    "SELECT * AS x FROM payee LIMIT 1 remains refused by starAliasError",
+  );
+  await rejects(
+    () =>
+      foldWildcardShell.queryShell({
+        ...foldWildcardParams,
+        query: "SELECT *, id FROM payee LIMIT 1",
+      }),
+    (err: unknown) =>
+      err instanceof BadUserInputError &&
+      err.message.includes("The `id` column is not supported"),
+    "SELECT *, id FROM payee LIMIT 1 remains refused by idColumnError",
+  );
+  console.log(
+    "✓ SELECT * with hidden WHERE/ORDER BY and multi-item SELECT *, <col> over fold columns match stock/bare-EOF (w31-routine/516)",
   );
   // Per-member fold pin (w23-routine/125): every FOLD_COLUMNS member's pipelined
   // with-clause form returns its native-fold rows, and the native count
@@ -9813,18 +9977,33 @@ async function main(): Promise<void> {
       `quoted table query stays accepted: ${quotedTableQuery}`,
     );
   }
-  for (const abstainQuery of [
-    'SELECT "account" FROM (SELECT account FROM postings LIMIT 1)',
+  // Subqueries keep abstaining (`quoted-column-guard.ts`); fold-columns now
+  // normalize to postings entry filters `FROM (<col>)` (w31-routine/516), so
+  // quoted postings columns over them are refused instead of leaking literals.
+  const subqueryAbstain = await quotedShell.queryShell({
+    ledgerId: "synthetic/quoted-sigil",
+    userId: undefined,
+    query: 'SELECT "account" FROM (SELECT account FROM postings LIMIT 1)',
+  });
+  assert(
+    JSON.stringify(subqueryAbstain.table?.rows) === `[["account"]]`,
+    'subquery keeps abstaining: SELECT "account" FROM (SELECT account FROM postings LIMIT 1)',
+  );
+  for (const foldQuotedQuery of [
+    'SELECT "account" FROM payee',
     'SELECT "account" FROM payee LIMIT 1',
   ]) {
-    const res = await quotedShell.queryShell({
-      ledgerId: "synthetic/quoted-sigil",
-      userId: undefined,
-      query: abstainQuery,
-    });
-    assert(
-      JSON.stringify(res.table?.rows) === `[["account"]]`,
-      `subquery and bare fold-column keep abstaining: ${abstainQuery}`,
+    await rejects(
+      () =>
+        quotedShell.queryShell({
+          ledgerId: "synthetic/quoted-sigil",
+          userId: undefined,
+          query: foldQuotedQuery,
+        }),
+      (err: unknown) =>
+        err instanceof BadUserInputError &&
+        err.message.includes("Use the bare column name (account)"),
+      `fold-column quoted column is refused after entry-filter normalization: ${foldQuotedQuery}`,
     );
   }
   await rejects(

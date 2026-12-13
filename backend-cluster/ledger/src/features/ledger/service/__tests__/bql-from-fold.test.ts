@@ -1,47 +1,53 @@
 import { foldBqlColumnFrom } from "../bql-from-fold";
 
-// w23-routine/153: `id` stays out of the wrap's inner list (the id guard would
-// trip on every wrapped query, and outer `id` refuses before running).
-// w31-routine/163: `cost` stays out for the same reason (the cost column guard).
-const INNER =
-  "date, flag, payee, narration, account, position, accounts, balance, cost_currency, cost_date, cost_label, cost_number, currency, day, description, entry, filename, id, lineno, links, location, meta, month, number, other_accounts, posting_flag, price, tags, type, units, weight, year";
-
 describe("foldBqlColumnFrom", () => {
-  it("inserts a terminator after a bare-EOF fold name", () => {
+  it("parenthesizes a bare-EOF fold name", () => {
     expect(foldBqlColumnFrom("SELECT count(*) FROM payee")).toBe(
-      "SELECT count(*) FROM payee;",
+      "SELECT count(*) FROM (payee)",
     );
   });
 
-  it("inserts before trailing whitespace", () => {
+  it("preserves trailing whitespace after a bare-EOF fold name", () => {
     expect(foldBqlColumnFrom("SELECT count(*) FROM payee  \n")).toBe(
-      "SELECT count(*) FROM payee;  \n",
+      "SELECT count(*) FROM (payee)  \n",
     );
   });
 
-  it("wraps a with-clause fold name with the explicit inner list", () => {
+  it("parenthesizes a with-clause fold name", () => {
     expect(foldBqlColumnFrom("SELECT count(*) FROM payee LIMIT 1")).toBe(
-      `SELECT count(*) FROM (SELECT ${INNER} FROM payee) LIMIT 1`,
+      "SELECT count(*) FROM (payee) LIMIT 1",
     );
   });
 
   it.each([
-    "SELECT count(*) FROM narration WHERE date > 2020-01-01",
-    "SELECT flag, count(*) FROM flag GROUP BY flag",
-    "SELECT * FROM narration ORDER BY date LIMIT 1",
-  ])("wraps %s", (query) => {
-    const wrapped = foldBqlColumnFrom(query);
-    expect(wrapped).toContain("FROM (SELECT ");
-    expect(wrapped).toContain(") ");
-  });
-
-  it("keeps a star inner for a star outer", () => {
-    expect(foldBqlColumnFrom("SELECT * FROM payee LIMIT 1")).toBe(
-      "SELECT * FROM (SELECT * FROM payee) LIMIT 1",
-    );
+    [
+      "SELECT count(*) FROM narration WHERE date > 2020-01-01",
+      "SELECT count(*) FROM (narration) WHERE date > 2020-01-01",
+    ],
+    [
+      "SELECT flag, count(*) FROM flag GROUP BY flag",
+      "SELECT flag, count(*) FROM (flag) GROUP BY flag",
+    ],
+    [
+      "SELECT * FROM narration ORDER BY date LIMIT 1",
+      "SELECT * FROM (narration) ORDER BY date LIMIT 1",
+    ],
+  ])("wraps %s as an entry filter", (query, expected) => {
+    expect(foldBqlColumnFrom(query)).toBe(expected);
   });
 
   it.each([
+    "SELECT * FROM payee LIMIT 1",
+    "SELECT * FROM payee WHERE year = 2026 LIMIT 1",
+    "SELECT * FROM payee ORDER BY year LIMIT 1",
+    "SELECT DISTINCT * FROM payee WHERE weight > 0 LIMIT 1",
+    "select * from payee where year = 2026 limit 1",
+    "SELECT *, date FROM payee LIMIT 1",
+    "SELECT date, * FROM payee LIMIT 1",
+    "SELECT *, balance FROM payee LIMIT 1",
+    "SELECT *, weight FROM payee LIMIT 1",
+    "SELECT DISTINCT *, date FROM payee LIMIT 1",
+    "SELECT distinct *, date FROM payee LIMIT 1",
     "SELECT DISTINCT * FROM payee LIMIT 1",
     "SELECT distinct * FROM payee LIMIT 1",
     "SELECT Distinct * FROM payee LIMIT 1",
@@ -51,21 +57,16 @@ describe("foldBqlColumnFrom", () => {
     "SELECT ALL * FROM payee LIMIT 1",
     "SELECT all * FROM payee LIMIT 1",
     "SELECT All * FROM payee LIMIT 1",
-  ])("keeps a star inner for %s (w31-routine/496)", (query) => {
-    expect(foldBqlColumnFrom(query)).toBe(
-      query.replace(/\bpayee\b/, "(SELECT * FROM payee)"),
-    );
-  });
-
-  it.each([
     "SELECT distinct payee FROM payee LIMIT 1",
-    "SELECT distinct *, date FROM payee LIMIT 1",
     "SELECT distinct_col * FROM payee LIMIT 1",
+    "SELECT 2 * number FROM payee LIMIT 1",
+    "SELECT * AS x FROM payee LIMIT 1",
+    "SELECT *, id FROM payee LIMIT 1",
   ])(
-    "keeps the explicit inner list for non-star DISTINCT forms: %s",
+    "parenthesizes %s without introducing a subquery (w31-routine/496, w31-routine/516)",
     (query) => {
       expect(foldBqlColumnFrom(query)).toBe(
-        query.replace(/FROM payee/, `FROM (SELECT ${INNER} FROM payee)`),
+        query.replace(/(from\s+)payee\b/i, "$1(payee)"),
       );
     },
   );
@@ -77,6 +78,11 @@ describe("foldBqlColumnFrom", () => {
 
   it("leaves a paren-terminated name alone (already folds)", () => {
     const query = "SELECT * FROM (SELECT * FROM payee)";
+    expect(foldBqlColumnFrom(query)).toBe(query);
+  });
+
+  it("leaves an already-parenthesized fold name alone (idempotent)", () => {
+    const query = "SELECT * FROM (payee) WHERE year = 2026 LIMIT 1";
     expect(foldBqlColumnFrom(query)).toBe(query);
   });
 
@@ -138,10 +144,10 @@ describe("foldBqlColumnFrom", () => {
     "year",
   ])("folds %s", (name) => {
     expect(foldBqlColumnFrom(`SELECT count(*) FROM ${name}`)).toBe(
-      `SELECT count(*) FROM ${name};`,
+      `SELECT count(*) FROM (${name})`,
     );
     expect(foldBqlColumnFrom(`SELECT count(*) FROM ${name} LIMIT 1`)).toBe(
-      `SELECT count(*) FROM (SELECT ${INNER} FROM ${name}) LIMIT 1`,
+      `SELECT count(*) FROM (${name}) LIMIT 1`,
     );
   });
 
@@ -150,7 +156,7 @@ describe("foldBqlColumnFrom", () => {
       "SELECT count(*) FROM PAYEE LIMIT 1",
     );
     expect(foldBqlColumnFrom("select count(*) from payee limit 1")).toBe(
-      `select count(*) from (SELECT ${INNER} FROM payee) limit 1`,
+      "select count(*) from (payee) limit 1",
     );
   });
 
@@ -164,35 +170,33 @@ describe("foldBqlColumnFrom", () => {
     expect(foldBqlColumnFrom(query)).toBe(query);
   });
 
-  it("exposes a new inner column to hidden projections through the wrap", () => {
+  it("keeps hidden projections in postings scope", () => {
     expect(foldBqlColumnFrom("SELECT type FROM narration LIMIT 1")).toBe(
-      `SELECT type FROM (SELECT ${INNER} FROM narration) LIMIT 1`,
+      "SELECT type FROM (narration) LIMIT 1",
     );
   });
 
-  it("wraps an inner with-clause fold and reads its own owner", () => {
+  it("parenthesizes an inner with-clause fold and leaves outer * untouched", () => {
     expect(
       foldBqlColumnFrom("SELECT * FROM (SELECT date FROM payee LIMIT 1)"),
-    ).toBe(
-      `SELECT * FROM (SELECT date FROM (SELECT ${INNER} FROM payee) LIMIT 1)`,
-    );
+    ).toBe("SELECT * FROM (SELECT date FROM (payee) LIMIT 1)");
   });
 
-  it("wraps when a second statement follows the terminator", () => {
+  it("parenthesizes when a second statement follows the terminator", () => {
     expect(foldBqlColumnFrom("SELECT * FROM payee; SELECT 1")).toBe(
-      "SELECT * FROM (SELECT * FROM payee); SELECT 1",
+      "SELECT * FROM (payee); SELECT 1",
     );
   });
 
-  it("uses the explicit inner with no owning SELECT", () => {
+  it("parenthesizes even with no owning SELECT", () => {
     expect(foldBqlColumnFrom("FROM payee LIMIT 1")).toBe(
-      `FROM (SELECT ${INNER} FROM payee) LIMIT 1`,
+      "FROM (payee) LIMIT 1",
     );
   });
 
-  it("wraps past an alias the engine rejects either way", () => {
+  it("parenthesizes past an alias the engine rejects either way", () => {
     expect(foldBqlColumnFrom("SELECT * FROM payee AS p")).toBe(
-      "SELECT * FROM (SELECT * FROM payee) AS p",
+      "SELECT * FROM (payee) AS p",
     );
   });
 
@@ -225,10 +229,10 @@ describe("foldBqlColumnFrom", () => {
 
   it("still wraps when a name merely starts like an operator keyword", () => {
     expect(foldBqlColumnFrom("SELECT count(*) FROM payee ORDER BY date")).toBe(
-      `SELECT count(*) FROM (SELECT ${INNER} FROM payee) ORDER BY date`,
+      "SELECT count(*) FROM (payee) ORDER BY date",
     );
     expect(foldBqlColumnFrom("SELECT count(*) FROM payee WHERE true")).toBe(
-      `SELECT count(*) FROM (SELECT ${INNER} FROM payee) WHERE true`,
+      "SELECT count(*) FROM (payee) WHERE true",
     );
   });
 });

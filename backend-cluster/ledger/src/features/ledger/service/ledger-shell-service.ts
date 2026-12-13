@@ -63,8 +63,8 @@ import {
  * resolution), then the integer routing (dead-zone literals join the decimal
  * path and huge LIMITs cap before any stage reads magnitude), then the
  * inner-table rescue (a `)`-terminated bare table resolves column-first),
- * then the fold last (it must see the unterminated query to re-earn or wrap
- * the fold, and its own generated `)`-inners rely on the native fold).
+ * then the fold last (it must see the unterminated query so trailing-`;` and
+ * bare-EOF fold columns join the parenthesized entry-filter form).
  */
 export function normalizeBqlQueryForEngine(query: string): string {
   return foldBqlColumnFrom(

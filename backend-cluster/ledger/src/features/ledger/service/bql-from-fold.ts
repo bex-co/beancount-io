@@ -1,4 +1,4 @@
-import { matchFromKeyword, matchSelectKeyword } from "./bql-scan";
+import { matchFromKeyword } from "./bql-scan";
 
 /**
  * Postings columns whose `FROM <name>` folds on every stock form (w23-routine/116).
@@ -73,83 +73,37 @@ export const FOLD_COLUMNS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * Every projectable postings column, for the wrap's inner select list.
+ * Routes every bare-EOF and with-clause `FROM <column>` through the fold.
  *
- * The inner query must expose what the outer query may project — including
- * the columns `SELECT *` hides (`balance`, `weight`, …) — or a hidden-column
- * projection would fail wrapped while working bare. `transaction` is not
- * projectable (the engine rejects it in both spots) and stays out. `id` is
- * listed so an outer `GROUP BY id` or `count(id)` finds it (w31-routine/283): the
- * id guard lets a subquery's `id` through only while the outer query groups
- * by it, counts it, or leaves it alone, and refuses an outer projection,
- * comparison or `*` as before. `cost` stays out (w31-routine/163,
- * `cost-column-guard.ts`): listing it would trip that guard on every
- * wrapped query.
- * Order: the engine's `SELECT *` order first, then the hidden columns
- * alphabetically; the order is unobservable (a star outer keeps a star
- * inner, and anything else names its columns).
- */
-const INNER_COLUMNS = [
-  "date",
-  "flag",
-  "payee",
-  "narration",
-  "account",
-  "position",
-  "accounts",
-  "balance",
-  "cost_currency",
-  "cost_date",
-  "cost_label",
-  "cost_number",
-  "currency",
-  "day",
-  "description",
-  "entry",
-  "filename",
-  "id",
-  "lineno",
-  "links",
-  "location",
-  "meta",
-  "month",
-  "number",
-  "other_accounts",
-  "posting_flag",
-  "price",
-  "tags",
-  "type",
-  "units",
-  "weight",
-  "year",
-].join(", ");
-
-/**
- * Routes every `FROM <column>` through the fold, whatever follows it.
+ * For a {@link FOLD_COLUMNS} name the engine folds bare `;`-terminated,
+ * `)`-terminated, and parenthesized (`FROM (<column>)`) forms as postings
+ * entry filters, while bare-EOF (`FROM payee`) and with-clause (`FROM payee
+ * LIMIT 1`, `FROM payee WHERE …`, `FROM payee ORDER BY …`) forms misparse
+ * `<column>` as a table name and table-error.
  *
- * For a {@link FOLD_COLUMNS} name the engine folds only the bare-`;` and
- * `)`-terminated forms; bare-EOF and with-clause forms table-error. This
- * rewrites the broken forms onto the working ones:
+ * Wrapping the name in parentheses — `FROM (<column>)` — forces the engine's
+ * parser into the entry-filter expression grammar in the default postings
+ * scope without introducing a `FROM (SELECT …)` subquery boundary
+ * (w31-routine/516):
  *
- * - bare-EOF (`FROM payee` + end) → inserts `;` after the name, the native
- *   fold, byte-identical to what the user would have typed;
- * - with-clause (`FROM payee LIMIT 1`, `… WHERE …`, …) → wraps the FROM in
- *   `FROM (SELECT <inner> FROM payee)`, whose `)`-terminated inner folds
- *   natively and whose outer applies the clauses over the folded rows.
+ * - native `SELECT *` keeps its 6 default columns while `WHERE` and `ORDER BY`
+ *   still resolve every hidden postings column (`year`, `balance`, `weight`, …)
+ *   — rustledger refuses `ORDER BY` over a column absent from an outer
+ *   subquery's `SELECT` list;
+ * - multi-item wildcards (`SELECT *, date`, `SELECT date, *`, `SELECT *,
+ *   balance`) expand natively to 7 columns without synthesizing a 32-column
+ *   inner subquery that exposes `id` to `idColumnError`;
+ * - `balance`, `cost_label`, `other_accounts`, `accounts`, `quotedColumnError`,
+ *   and window functions all see the postings entry-filter scope consistently
+ *   for bare-EOF and with-clause forms alike.
  *
- * The inner list is `*` when the owning query selects exactly `*` (so a star
- * outer keeps the native star shape) and the explicit {@link INNER_COLUMNS}
- * otherwise (so hidden-column projections resolve). The owner is the nearest
- * preceding SELECT — always the right one, because BQL has one FROM per
- * level and subqueries nest only in FROM position. Bare-`;`, `)`-terminated,
- * quoted, and non-fold names pass through untouched, as does anything inside
- * a string literal (same no-escape quote rule as the other normalizers).
+ * Trailing-`;`, `)`-terminated, already-parenthesized, quoted, expression
+ * (`FROM year = 2026`, w23-routine/212), and non-fold names pass through
+ * untouched, as does anything inside a string literal (same no-escape quote
+ * rule as the other normalizers).
  *
  * Runs LAST in the shell-service pipeline (after the terminator), because a
- * trailing `;` must already be gone for bare-EOF detection to mean anything;
- * the `;` this inserts and the subquery parens are therefore never re-read.
- * Unlike the blanking normalizers this one shifts offsets past the FROM —
- * unavoidable for a rewrite, and the wrapped query is what the engine runs.
+ * trailing `;` is stripped first and then re-routed here onto `FROM (<col>)`.
  * An unterminated literal returns the query unchanged for the engine to
  * report.
  */
@@ -157,8 +111,6 @@ export function foldBqlColumnFrom(query: string): string {
   const chars = query.split("");
   let out = "";
   let quote: string | null = null;
-  // End index of the nearest preceding SELECT outside a literal, if any.
-  let ownerSelectEnd = -1;
   let i = 0;
   while (i < chars.length) {
     const ch = chars[i] as string;
@@ -174,53 +126,34 @@ export function foldBqlColumnFrom(query: string): string {
       i += 1;
       continue;
     }
-    const selectEnd = matchSelectKeyword(chars, i);
-    if (selectEnd !== -1) {
-      ownerSelectEnd = selectEnd;
-      out += query.slice(i, selectEnd);
-      i = selectEnd;
-      continue;
-    }
     const fromEnd = matchFromKeyword(chars, i);
     if (fromEnd === -1) {
       out += ch;
       i += 1;
       continue;
     }
-    const rewrite = matchFoldFrom(chars, fromEnd);
-    if (rewrite === undefined) {
+    const span = matchFoldFrom(chars, fromEnd);
+    if (span === undefined) {
       out += query.slice(i, fromEnd);
       i = fromEnd;
       continue;
     }
-    if (rewrite.kind === "insert") {
-      out += query.slice(i, rewrite.nameEnd) + ";";
-      i = rewrite.nameEnd;
-      continue;
-    }
-    const inner = ownerIsStar(query, ownerSelectEnd, i) ? "*" : INNER_COLUMNS;
-    // Exactly one space past the keyword: the gap is not preserved, and
-    // offsets past a wrap shift regardless (documented above).
-    out += `${query.slice(i, fromEnd)} (SELECT ${inner} FROM ${rewrite.name})`;
-    i = rewrite.nameEnd;
+    out += `${query.slice(i, span.nameStart)}(${query.slice(span.nameStart, span.nameEnd)})`;
+    i = span.nameEnd;
   }
   return quote === null ? out : query;
 }
 
-type FoldRewrite =
-  | { kind: "insert"; name: string; nameEnd: number }
-  | { kind: "wrap"; name: string; nameEnd: number };
+type FoldSpan = { nameStart: number; nameEnd: number };
 
 /**
- * If a fold-column name follows the `FROM` ending at `fromEnd`, how to route
- * it: insert `;` when bare to end, wrap when a clause (or anything else)
- * follows, undefined when the name already folds (`;`- or `)`-terminated),
- * is quoted, is not a fold column, or is absent (subquery, garbage).
+ * If a fold-column name follows the `FROM` ending at `fromEnd` and needs
+ * parenthesizing into an entry-filter expression, returns its `[nameStart,
+ * nameEnd)` span; returns `undefined` when the name already folds (`;`- or
+ * `)`-terminated), is quoted or parenthesized, starts an expression filter
+ * (`FROM year = 2026`), is not a fold column, or is absent.
  */
-function matchFoldFrom(
-  chars: string[],
-  fromEnd: number,
-): FoldRewrite | undefined {
+function matchFoldFrom(chars: string[], fromEnd: number): FoldSpan | undefined {
   let j = fromEnd;
   while (j < chars.length && /\s/.test(chars[j] as string)) j += 1;
   const nameStart = j;
@@ -231,7 +164,7 @@ function matchFoldFrom(
   if (!FOLD_COLUMNS.has(name)) return undefined;
   const nameEnd = j;
   while (j < chars.length && /\s/.test(chars[j] as string)) j += 1;
-  if (j >= chars.length) return { kind: "insert", name, nameEnd };
+  if (j >= chars.length) return { nameStart, nameEnd };
   const next = chars[j] as string;
   if (next === ")") return undefined;
   if (next === ";") {
@@ -241,10 +174,10 @@ function matchFoldFrom(
     if (k >= chars.length) return undefined;
   }
   // An operator or expression keyword right after the name makes it an entry
-  // filter (`FROM year = 2026`), not a column table with a clause: wrapping
-  // would yield the invalid `FROM (SELECT … FROM year) = 2026` (w23-routine/212).
+  // filter (`FROM year = 2026`), not a bare column name with a clause
+  // (w23-routine/212).
   if (EXPRESSION_START.test(restOf(chars, j))) return undefined;
-  return { kind: "wrap", name, nameEnd };
+  return { nameStart, nameEnd };
 }
 
 const EXPRESSION_START =
@@ -252,20 +185,4 @@ const EXPRESSION_START =
 
 function restOf(chars: string[], from: number): string {
   return chars.slice(from, from + 16).join("");
-}
-
-/**
- * Whether the FROM at `fromStart` belongs to a `SELECT *` (or `SELECT
- * DISTINCT|ALL *`) list. No preceding SELECT means invalid SQL, which errors
- * either way — the explicit inner is the superset choice there.
- */
-function ownerIsStar(
-  query: string,
-  ownerSelectEnd: number,
-  fromStart: number,
-): boolean {
-  if (ownerSelectEnd === -1) return false;
-  return /^\s*(DISTINCT\s*|ALL\s*)?\*\s*$/i.test(
-    query.slice(ownerSelectEnd, fromStart),
-  );
 }
