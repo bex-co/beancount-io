@@ -14,6 +14,7 @@ import { withAppMarker } from "@/common/site-url";
 import { headerActionMaxFontSizeMultiplier, useTheme } from "@/common/theme";
 import { useThemeStyle } from "@/common/hooks/use-theme-style";
 import { useTranslations } from "@/common/hooks/use-translations";
+import { useReduceMotion } from "@/common/hooks/use-reduce-motion";
 import { formatLedgerDateShort } from "@/common/date-format";
 import { partSeparator } from "@/common/number-locale";
 import { formatHolding, type Holding } from "@/common/balance-display";
@@ -156,6 +157,10 @@ export function ValuationSheet({
   const guest = useGuest();
   const { fontScale } = useWindowDimensions();
   const stacked = prefersStackedLayout(fontScale);
+  // UIKit's slide moves the whole modal, backdrop included, whatever the
+  // setting says; with Reduce Motion on the sheet appears in place, as the
+  // app's Reanimated sheets do (w23-routine/415).
+  const reduceMotion = useReduceMotion();
   if (valuation === null) return null;
 
   const stale = stalePrices(valuation);
@@ -229,7 +234,12 @@ export function ValuationSheet({
   };
 
   return (
-    <Modal visible transparent animationType="slide" onRequestClose={onClose}>
+    <Modal
+      visible
+      transparent
+      animationType={reduceMotion ? "none" : "slide"}
+      onRequestClose={onClose}
+    >
       <View style={styles.overlay}>
         {/* The backdrop is a touch target beside the sheet, not around it:
             as an accessible parent it grouped the whole sheet into one

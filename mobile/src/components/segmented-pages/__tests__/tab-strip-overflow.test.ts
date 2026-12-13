@@ -417,6 +417,11 @@ describe("SegmentedPages reveal and RTL overflow fade (w23-routine/297)", () => 
       if (id === "@/common/hooks/use-theme-style") {
         return { useThemeStyle: (fn: (theme: unknown) => unknown) => fn({}) };
       }
+      // Reduce Motion off: these taps glide the strip (reduce-motion.test.ts
+      // covers the setting on).
+      if (id === "@/common/hooks/use-reduce-motion") {
+        return { useReduceMotion: () => false };
+      }
       if (id === "@/common/theme") {
         return {
           fontSizes: { lg: 16 },

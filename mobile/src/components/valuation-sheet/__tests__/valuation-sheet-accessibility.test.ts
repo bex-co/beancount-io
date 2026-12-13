@@ -62,6 +62,8 @@ function load(
       useTheme: () => ({ colorTheme: {} }),
     },
     "@/common/hooks/use-theme-style": { useThemeStyle: (fn: any) => fn({}) },
+    // reduce-motion.test.ts covers the sheet's presentation.
+    "@/common/hooks/use-reduce-motion": { useReduceMotion: () => false },
     "@/common/hooks/use-translations": {
       useTranslations: () => ({ t: (key: string) => key, locale }),
     },

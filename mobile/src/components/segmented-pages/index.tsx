@@ -22,6 +22,7 @@ import {
 } from "./tab-strip-overflow";
 import { ColorTheme } from "@/types/theme-props";
 import { useThemeStyle } from "@/common/hooks/use-theme-style";
+import { useReduceMotion } from "@/common/hooks/use-reduce-motion";
 
 /** Opacity steps of the trailing fade, from the labels out to the edge. */
 const FADE_STEPS = [0.2, 0.45, 0.7, 0.95];
@@ -216,6 +217,10 @@ export function SegmentedPages({
   const [activeIndex, setActiveIndex] = useState(initialIndex);
   const activeIndexRef = useRef(activeIndex);
   activeIndexRef.current = activeIndex;
+  // A tab press is motion the app starts, so Reduce Motion lands the page and
+  // the strip in place. iOS pager-view animates `setPage` with SwiftUI's
+  // `withAnimation`, which ignores the setting (w23-routine/415).
+  const reduceMotion = useReduceMotion();
 
   const scrollToOffset = useCallback((target: number, animated: boolean) => {
     const scroll = tabsRef.current;
@@ -286,11 +291,11 @@ export function SegmentedPages({
       activeIndexRef.current = index;
       setActiveIndex(index);
       if (changed) {
-        revealTab(index, true);
+        revealTab(index, !reduceMotion);
       }
       onPageChange?.(index);
     },
-    [onPageChange, revealTab],
+    [onPageChange, revealTab, reduceMotion],
   );
 
   // Highlight moves on touch (setPage's onPageSelected lands a frame later),
@@ -300,10 +305,14 @@ export function SegmentedPages({
       if (index === activeIndex) return;
       activeIndexRef.current = index;
       setActiveIndex(index);
-      pagerRef.current?.setPage(index);
-      revealTab(index, true);
+      if (reduceMotion) {
+        pagerRef.current?.setPageWithoutAnimation(index);
+      } else {
+        pagerRef.current?.setPage(index);
+      }
+      revealTab(index, !reduceMotion);
     },
-    [activeIndex, revealTab],
+    [activeIndex, revealTab, reduceMotion],
   );
 
   const stripOffset = effectiveStripOffset({

@@ -15,6 +15,10 @@ import { AccessibilityInfo } from "react-native";
  *   and must be skipped outright rather than sped up — the skeleton pulse in
  *   `components/loading-tile` is the case that motivated this;
  * - anything driven by `useFrameCallback` or a JS timer;
+ * - native transitions that ignore the setting: a `Modal`'s
+ *   `animationType="slide"` and pager-view's `setPage` (use `"none"` and
+ *   `setPageWithoutAnimation` when it is on, as `valuation-sheet` and
+ *   `segmented-pages` do);
  * - staggered reveals whose scheduling we compute ourselves — meaning ones that
  *   start their own animations. The bar charts' stagger is **not** one of
  *   these and must not be wired to this hook: `staggeredProgress` derives every
