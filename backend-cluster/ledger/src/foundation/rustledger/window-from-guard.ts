@@ -1,20 +1,22 @@
 import type { QueryResult } from "@rustledger/wasm";
 
 /**
- * Windows over named FROM (w23-routine/139, w31-routine/508).
+ * Windows over named FROM (w23-routine/139, w31-routine/508, w31-routine/514).
  *
  * rustledger 0.24.0 evaluates windows only in its default postings scope:
- * a top-level window over bare FROM (or the table-less `FROM OPEN ON`
- * scope form, or a quoted FROM, which never leaves the default scope)
- * numbers rows, while the identical window over a named table (bare or
- * `#`-sigilled, e.g. `FROM postings`, `FROM #postings`, `FROM #accounts`)
- * or a derived table fails with `Window functions not supported in
- * subquery expressions` — though no subquery is there — and any window
- * with GROUP BY fails, bare with `cannot be evaluated in posting context`.
- * Stock beanquery has no windows at all, so bare-vs-named agreement is
- * the contract, verified live: bare and `FROM postings` / `FROM #postings`
- * return identical rows in identical order under WHERE, ORDER BY,
- * DISTINCT, and GROUP BY (only error-message shapes differ for bad
+ * a top-level window over bare FROM (or table-less postings scope/filter forms
+ * such as `FROM OPEN ON`, `FROM CLOSE ON`, `FROM year = 2026`, parenthesized
+ * entry filters `FROM (year = 2026)`, or a quoted FROM, which never leave the
+ * default scope) numbers rows, while the identical window over a named table
+ * (bare or `#`-sigilled, e.g. `FROM postings`, `FROM #postings`, `FROM #accounts`)
+ * or a derived-table subquery (`FROM (SELECT …)`) fails with `Window functions
+ * not supported in subquery expressions` — though no subquery is there — and
+ * any window with GROUP BY fails, bare with `cannot be evaluated in posting
+ * context`. `FROM CLEAR` is also left for `clearScopeError` rather than read
+ * as a named table. Stock beanquery has no windows at all, so bare-vs-named
+ * agreement is the contract, verified live: bare and `FROM postings` /
+ * `FROM #postings` return identical rows in identical order under WHERE,
+ * ORDER BY, DISTINCT, and GROUP BY (only error-message shapes differ for bad
  * columns).
  *
  * Two layers share this module's detectors. The `bql-from-windows`
@@ -70,6 +72,7 @@ const NON_TABLE_WORDS = new Set([
   "false",
   "open",
   "close",
+  "clear",
 ]);
 
 export function windowFromError(query: string): QueryResult | undefined {
@@ -244,23 +247,25 @@ export function hasTopLevelGroupBy(query: string): boolean {
 
 /**
  * The depth-0 `FROM …` span plus whether it names postings: `FROM`
- * (any case) with a depth-0 SELECT before it, followed by `(` (derived)
+ * (any case) with a depth-0 SELECT before it, followed by `(SELECT …)`
+ * (including nested leading `(` / whitespace / block comments, derived table)
  * or one table word (optionally `#`-sigilled, with no whitespace after `#`)
  * that is not `postings`, or exactly `postings` / `#postings` followed by
- * a clause word, `;`, `)`, or the end (never an alias). Quoted names,
- * bare scope/reserved keywords, and dangling FROMs stay with the engine;
- * `#`-sigilled names are always tables (w31-routine/508).
+ * a clause word, `;`, `)`, or the end (never an alias). Parenthesized
+ * postings entry filters (`FROM (year = 2026)`), quoted names, bare
+ * scope/reserved keywords (`OPEN`, `CLOSE`, `CLEAR`, …), and dangling FROMs
+ * stay with the engine or their dedicated guards; `#`-sigilled names are
+ * always tables (w31-routine/508, w31-routine/514).
  */
 export function topLevelFromSpan(
   query: string,
 ): { start: number; end: number; postings: boolean; text: string } | undefined {
   const from = findTopLevelWord(query, "from");
   if (from === -1 || !hasSelectBefore(query, from)) return undefined;
-  let j = from + 4;
-  GAP.lastIndex = j;
-  j += (GAP.exec(query) as RegExpExecArray)[0].length;
+  const j = skipSpaceAndComments(query, from + 4);
   const next = query[j] as string | undefined;
   if (next === "(") {
+    if (!isParenthesizedSelectAt(query, j)) return undefined;
     return {
       start: from,
       end: j + 1,
@@ -372,4 +377,37 @@ function skipString(query: string, i: number): number {
 function skipBlockComment(query: string, i: number): number {
   const end = query.indexOf("*/", i + 2);
   return end === -1 ? query.length : end + 2;
+}
+
+/** Advance past any run of whitespace and slash-star block comments. */
+function skipSpaceAndComments(query: string, i: number): number {
+  let k = i;
+  while (k < query.length) {
+    GAP.lastIndex = k;
+    const gap = (GAP.exec(query) as RegExpExecArray)[0].length;
+    if (gap > 0) {
+      k += gap;
+      continue;
+    }
+    if (query[k] === "/" && query[k + 1] === "*") {
+      k = skipBlockComment(query, k);
+      continue;
+    }
+    break;
+  }
+  return k;
+}
+
+/**
+ * Whether the `(` at `i` opens a derived-table subquery: one or more leading
+ * `(` (separated by whitespace or block comments) followed by `SELECT`.
+ */
+function isParenthesizedSelectAt(query: string, i: number): boolean {
+  let k = i;
+  while (k < query.length) {
+    k = skipSpaceAndComments(query, k);
+    if (query[k] !== "(") break;
+    k += 1;
+  }
+  return isWordAt(query, k, "select");
 }

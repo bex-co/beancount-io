@@ -10722,6 +10722,61 @@ async function main(): Promise<void> {
       `LedgerShellService matches bare and FROM postings for ${sigilledQuery}`,
     );
   }
+  // w31-routine/514: parenthesized postings FROM entry filters and
+  // `rewriteBqlBetween`'s string-bound `FROM payee BETWEEN` stay in default
+  // postings scope and number rows identically to their unparenthesized forms,
+  // while nested derived-table subqueries stay refused and `FROM CLEAR`
+  // reaches `clearScopeError`.
+  for (const [controlQuery, candidateQueries] of [
+    [
+      "SELECT account, row_number() OVER () FROM year = 2024 LIMIT 2",
+      [
+        "SELECT account, row_number() OVER () FROM (year = 2024) LIMIT 2",
+        "SELECT account, row_number() OVER () FROM ((year = 2024)) LIMIT 2",
+        "SELECT account, row_number() OVER () FROM (payee = 'Employer' OR payee = 'Store') LIMIT 2",
+      ],
+    ],
+    [
+      "SELECT account, row_number() OVER () FROM payee >= 'A' AND payee <= 'Z' LIMIT 2",
+      [
+        "SELECT account, row_number() OVER () FROM payee BETWEEN 'A' AND 'Z' LIMIT 2",
+      ],
+    ],
+    [
+      "SELECT account, rank() OVER (ORDER BY date) FROM year = 2024 LIMIT 3",
+      [
+        "SELECT account, rank() OVER (ORDER BY date) FROM (year = 2024) LIMIT 3",
+      ],
+    ],
+    [
+      "SELECT account, dense_rank() OVER (ORDER BY date) FROM payee >= 'A' AND payee <= 'Z' LIMIT 3",
+      [
+        "SELECT account, dense_rank() OVER (ORDER BY date) FROM payee BETWEEN 'A' AND 'Z' LIMIT 3",
+      ],
+    ],
+  ] as const) {
+    const controlRes = await windowShell.queryShell({
+      ledgerId: "synthetic/window-from-filter",
+      userId: undefined,
+      query: controlQuery,
+    });
+    assert(
+      (controlRes.table?.rows.length ?? 0) >= 2,
+      `control window query returned rows: ${controlQuery}`,
+    );
+    for (const candidate of candidateQueries) {
+      const candidateRes = await windowShell.queryShell({
+        ledgerId: "synthetic/window-from-filter",
+        userId: undefined,
+        query: candidate,
+      });
+      deepStrictEqual(
+        candidateRes.table?.rows,
+        controlRes.table?.rows,
+        `LedgerShellService numbers ${candidate} identically to ${controlQuery}`,
+      );
+    }
+  }
   for (const [query, marker] of [
     [
       "SELECT row_number() OVER () FROM entries LIMIT 3",
@@ -10742,6 +10797,18 @@ async function main(): Promise<void> {
     [
       "SELECT row_number() OVER () FROM (SELECT payee FROM postings LIMIT 5)",
       "cannot evaluate over a derived table",
+    ],
+    [
+      "SELECT account, row_number() OVER () FROM ((SELECT account FROM postings)) LIMIT 2",
+      "cannot evaluate over a derived table",
+    ],
+    [
+      "SELECT account, row_number() OVER () FROM (/* comment */ SELECT account FROM postings) LIMIT 2",
+      "cannot evaluate over a derived table",
+    ],
+    [
+      "SELECT account, row_number() OVER () FROM CLEAR LIMIT 2",
+      "FROM … CLEAR is not supported",
     ],
     [
       "SELECT flag, row_number() OVER () FROM postings GROUP BY flag LIMIT 5",

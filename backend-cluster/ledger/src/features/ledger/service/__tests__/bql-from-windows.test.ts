@@ -1,3 +1,4 @@
+import { windowFromError } from "@/foundation/rustledger/window-from-guard";
 import { dropPostingsFromForWindows } from "../bql-from-windows";
 import { normalizeBqlQueryForEngine } from "../ledger-shell-service";
 
@@ -74,6 +75,9 @@ describe("dropPostingsFromForWindows", () => {
     "SELECT row_number() OVER () FROM #balances LIMIT 2",
     "SELECT row_number() OVER () FROM (SELECT payee FROM postings LIMIT 5)",
     "SELECT row_number() OVER () FROM OPEN ON 2020-01-01 LIMIT 3",
+    "SELECT account, row_number() OVER () FROM (year = 2026) LIMIT 2",
+    "SELECT account, row_number() OVER () FROM ((year = 2026)) LIMIT 2",
+    "SELECT account, row_number() OVER () FROM CLEAR LIMIT 2",
     "SELECT flag, row_number() OVER () FROM postings GROUP BY flag LIMIT 5",
     "SELECT flag, row_number() OVER () FROM #postings GROUP BY flag LIMIT 5",
     "SELECT row_number() FROM postings LIMIT 2",
@@ -113,5 +117,25 @@ describe("dropPostingsFromForWindows", () => {
     ).toBe(
       "SELECT row_number() OVER (ORDER BY account), account FROM #accounts LIMIT 2",
     );
+  });
+
+  it("keeps rewritten FROM payee BETWEEN and parenthesized FROM filters accepted by windowFromError", () => {
+    const between = normalizeBqlQueryForEngine(
+      "SELECT account, row_number() OVER () FROM payee BETWEEN 'A' AND 'Z' LIMIT 2",
+    );
+    expect(between).toBe(
+      "SELECT account, row_number() OVER () FROM (payee >= 'A' AND payee <= 'Z') LIMIT 2",
+    );
+    expect(windowFromError(between)).toBeUndefined();
+
+    const parenthesized = normalizeBqlQueryForEngine(
+      "SELECT account, row_number() OVER () FROM ((year = 2026)) LIMIT 2",
+    );
+    expect(windowFromError(parenthesized)).toBeUndefined();
+
+    const clear = normalizeBqlQueryForEngine(
+      "SELECT account, row_number() OVER () FROM CLEAR LIMIT 2",
+    );
+    expect(windowFromError(clear)).toBeUndefined();
   });
 });
