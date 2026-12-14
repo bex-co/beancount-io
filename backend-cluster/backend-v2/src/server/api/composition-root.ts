@@ -591,20 +591,15 @@ export function assembleMcpRegistry(
   // before any registered handler runs whenever `params.task` matches
   // `TaskMetadataSchema`. The SDK's default throws a plain `Error` (no `code`,
   // no `data`), which serializes as uncoded `-32603` and bypasses handler
-  // parameter checks (w31-routine/080). Refuse every task-augmented request in this
-  // server's coded `-32602` `BAD_USER_INPUT` envelope instead.
+  // parameter checks (w31-routine/080). Refuse every task-augmented request in
+  // this server's coded `-32602` `BAD_USER_INPUT` envelope instead; the
+  // per-handler guard at the end of assembly catches malformed `params.task`
+  // values that skip `assertTaskHandlerCapability` (w31-routine/597).
   (
     server.server as unknown as {
       assertTaskHandlerCapability(method: string): void;
     }
-  ).assertTaskHandlerCapability = (method: string): never =>
-    refuseMcpParameters(
-      new BadUserInputError(
-        `Task-augmented requests (\`params.task\`) are not supported for \`${method}\`.`,
-        "params.task",
-      ),
-      "This stateless MCP endpoint does not support tasks. Omit `params.task` and send the request directly.",
-    );
+  ).assertTaskHandlerCapability = refuseTaskAugmentedRequest;
 
   const toolHandlers = new Map<
     string,
@@ -1146,6 +1141,21 @@ export function assembleMcpRegistry(
     },
   );
 
+  // Refuse any present `params.task` across every registered request handler
+  // before method-specific parsing or dispatch. `Protocol._onrequest` resolves
+  // unknown methods as `-32601` before consulting `_requestHandlers`, and only
+  // invokes `assertTaskHandlerCapability` when `params.task` satisfies
+  // `TaskMetadataSchema`; without this guard, malformed `params.task` values
+  // (`{ ttl: "later" }`, `null`, `"bad"`, `123`, `[]`) bypass capability
+  // refusal and are silently stripped by loose SDK schemas on 8 of 9 methods
+  // (w31-routine/597).
+  for (const [method, handler] of [...sdkHandlers.entries()]) {
+    sdkHandlers.set(method, async (rawRequest, extra) => {
+      assertNoMcpTaskParam(rawRequest, method);
+      return handler(rawRequest, extra);
+    });
+  }
+
   return server;
 }
 
@@ -1228,6 +1238,37 @@ function withoutListChanged(
 /** Classify method parameter failures before any SDK or domain dispatch. */
 function refuseMcpParameters(error: unknown, hint: string): never {
   throw new McpRequestFailure({ ...envelopeFromThrown(error), hint });
+}
+
+/**
+ * Refuse any task-augmented MCP request in this server's coded `-32602`
+ * `BAD_USER_INPUT` envelope (w31-routine/080, w31-routine/597).
+ */
+function refuseTaskAugmentedRequest(method: string): never {
+  return refuseMcpParameters(
+    new BadUserInputError(
+      `Task-augmented requests (\`params.task\`) are not supported for \`${method}\`.`,
+      "params.task",
+    ),
+    "This stateless MCP endpoint does not support tasks. Omit `params.task` and send the request directly.",
+  );
+}
+
+/**
+ * Refuse any MCP request whose `params` object carries a defined `task`
+ * property — valid or malformed — before method dispatch (w31-routine/597).
+ */
+function assertNoMcpTaskParam(rawRequest: unknown, method: string): void {
+  const params = (rawRequest as { params?: unknown }).params;
+  if (
+    typeof params === "object" &&
+    params !== null &&
+    !Array.isArray(params) &&
+    Object.prototype.hasOwnProperty.call(params, "task") &&
+    (params as { task?: unknown }).task !== undefined
+  ) {
+    refuseTaskAugmentedRequest(method);
+  }
 }
 
 /** Enforce `assertNoNulDeep` on an MCP method's raw `params` (w31-routine/079). */

@@ -1,7 +1,9 @@
 import "reflect-metadata";
+import http from "node:http";
 
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import {
   CallToolResultSchema,
   InitializeResultSchema,
@@ -185,7 +187,8 @@ describe("MCP outer request parameters over SDK dispatch (w6/001)", () => {
         arguments: null,
         task: { ttl: "later" },
       },
-      field: "task.ttl",
+      // Any present `params.task` is refused before method parsing (w31-routine/597).
+      field: "params.task",
     },
   ];
 
@@ -523,7 +526,18 @@ describe("MCP protocol handler argument limits (w31-routine/079)", () => {
         arguments: { query: "BALANCES" },
         task: { ttl: "a\u0000b" },
       },
-      field: "params.task.ttl",
+      // Any present `params.task` is refused before method parsing (w31-routine/597).
+      field: "params.task",
+    },
+    {
+      label: "tools/call extra outer param with NUL",
+      method: "tools/call",
+      params: {
+        name: "runBqlQuery",
+        arguments: { query: "BALANCES" },
+        extra: "a\u0000b",
+      },
+      field: "params.extra",
     },
     {
       label: "tools/call name with NUL",
@@ -765,7 +779,7 @@ describe("MCP protocol handler argument limits (w31-routine/079)", () => {
   });
 });
 
-describe("MCP task-augmented requests (w31-routine/080)", () => {
+describe("MCP task-augmented requests (w31-routine/080, w31-routine/597)", () => {
   const validMethodBaseParams: {
     method: string;
     baseParams: Record<string, unknown>;
@@ -797,10 +811,16 @@ describe("MCP task-augmented requests (w31-routine/080)", () => {
     { method: "ping", baseParams: {} },
   ];
 
-  const taskPayloads: { label: string; task: Record<string, unknown> }[] = [
+  const taskPayloads: { label: string; task: unknown }[] = [
     { label: "empty task {}", task: {} },
     { label: "task with ttl", task: { ttl: 60000 } },
     { label: "task with NUL in extra property", task: { extra: "\u0000" } },
+    { label: "malformed task { ttl: 'later' }", task: { ttl: "later" } },
+    { label: "malformed task null", task: null },
+    { label: 'malformed task "bad"', task: "bad" },
+    { label: "malformed task 123", task: 123 },
+    { label: "malformed task []", task: [] },
+    { label: "malformed task false", task: false },
   ];
 
   const taskCases = validMethodBaseParams.flatMap(({ method, baseParams }) =>
@@ -839,25 +859,8 @@ describe("MCP task-augmented requests (w31-routine/080)", () => {
     },
   );
 
-  it("keeps malformed params.task refusals, absent tasks capability, and unknown method -32601 intact", async () => {
+  it("keeps absent tasks capability, omitted task controls, and unknown method -32601 intact", async () => {
     await withClient(async (f) => {
-      for (const task of [null, "bad", { ttl: "later" }]) {
-        const error = await f.client
-          .request(
-            request("tools/call", {
-              name: "listLedgers",
-              arguments: {},
-              task,
-            }),
-            ResultSchema,
-          )
-          .catch((caught: unknown) => caught);
-        expect(error).toBeInstanceOf(McpError);
-        expect((error as McpError).code).toBe(-32602);
-        expectInputEnvelope((error as McpError).data, "task");
-        expect((error as McpError).message.match(/MCP error/g)).toHaveLength(1);
-      }
-
       const init = await f.client.request(
         request("initialize", {
           protocolVersion: LATEST_PROTOCOL_VERSION,
@@ -869,17 +872,176 @@ describe("MCP task-augmented requests (w31-routine/080)", () => {
       expect(init.capabilities.tasks).toBeUndefined();
 
       for (const method of ["tasks/list", "completion/complete"]) {
-        const error = await f.client
-          .request(request(method, { task: {} }), ResultSchema)
-          .catch((caught: unknown) => caught);
-        expect(error).toBeInstanceOf(McpError);
-        expect((error as McpError).code).toBe(-32601);
+        for (const task of [{}, null, { ttl: "later" }]) {
+          const error = await f.client
+            .request(request(method, { task }), ResultSchema)
+            .catch((caught: unknown) => caught);
+          expect(error).toBeInstanceOf(McpError);
+          expect((error as McpError).code).toBe(-32601);
+        }
       }
 
       expect(f.domainAccess).not.toHaveBeenCalled();
       expect(f.queryShellText).not.toHaveBeenCalled();
       expect(f.listLedgers).not.toHaveBeenCalled();
+
+      // Omitting `task` still works unchanged across all 9 MCP methods.
+      for (const { method, baseParams } of validMethodBaseParams) {
+        await expect(
+          f.client.request(request(method, baseParams), ResultSchema),
+        ).resolves.toBeDefined();
+      }
     });
+  });
+
+  it("refuses malformed params.task per request id in a JSON-RPC batch without breaking valid siblings", async () => {
+    const queryShellText = jest.fn();
+    const listLedgers = jest.fn().mockResolvedValue([]);
+    const context = {
+      identity,
+      ledgerId: "alice/main",
+      services: { ledgerShell: { queryShellText } },
+      ledgerWorkflow: { listLedgers },
+    } as unknown as McpRequestContext;
+
+    const httpServer = http.createServer(async (req, res) => {
+      const chunks: Buffer[] = [];
+      for await (const chunk of req) chunks.push(chunk as Buffer);
+      const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+      const transport = new StreamableHTTPServerTransport({
+        sessionIdGenerator: undefined,
+      });
+      const mcpServer = assembleMcpRegistry(context, config);
+      try {
+        await mcpServer.connect(transport);
+        await transport.handleRequest(req, res, body);
+      } finally {
+        await mcpServer.close();
+      }
+    });
+    await new Promise<void>((resolve) =>
+      httpServer.listen(0, "127.0.0.1", resolve),
+    );
+    try {
+      const { port } = httpServer.address() as { port: number };
+      const batch = [
+        {
+          jsonrpc: "2.0",
+          id: 1,
+          method: "resources/read",
+          params: {
+            uri: "beancount://configuration/health",
+            task: { ttl: "later" },
+          },
+        },
+        {
+          jsonrpc: "2.0",
+          id: 2,
+          method: "ping",
+          params: { task: null },
+        },
+        {
+          jsonrpc: "2.0",
+          id: 3,
+          method: "prompts/list",
+          params: { task: "bad" },
+        },
+        {
+          jsonrpc: "2.0",
+          id: 4,
+          method: "resources/read",
+          params: { uri: "beancount://configuration/health" },
+        },
+        {
+          jsonrpc: "2.0",
+          id: 5,
+          method: "ping",
+        },
+        {
+          jsonrpc: "2.0",
+          id: 6,
+          method: "tasks/list",
+          params: { task: null },
+        },
+      ];
+      const response = await new Promise<{ status: number; text: string }>(
+        (resolve, reject) => {
+          const req = http.request(
+            `http://127.0.0.1:${port}/`,
+            {
+              method: "POST",
+              headers: {
+                "content-type": "application/json",
+                accept: "application/json, text/event-stream",
+              },
+            },
+            (res) => {
+              const chunks: Buffer[] = [];
+              res.on("data", (chunk: Buffer) => chunks.push(chunk));
+              res.once("error", reject);
+              res.once("end", () =>
+                resolve({
+                  status: res.statusCode!,
+                  text: Buffer.concat(chunks).toString("utf8"),
+                }),
+              );
+            },
+          );
+          req.once("error", reject);
+          req.end(JSON.stringify(batch));
+        },
+      );
+      expect(response.status).toBe(200);
+      const replies = response.text
+        .split(/\r?\n/)
+        .filter((line) => line.startsWith("data:") && line.slice(5).trim())
+        .map(
+          (line) =>
+            JSON.parse(line.slice(5)) as {
+              id: number;
+              result?: unknown;
+              error?: { code: number; message: string; data?: unknown };
+            },
+        )
+        .sort((a, b) => a.id - b.id);
+
+      expect(replies).toHaveLength(6);
+      for (const [index, method] of [
+        [0, "resources/read"],
+        [1, "ping"],
+        [2, "prompts/list"],
+      ] as const) {
+        expect(replies[index].id).toBe(index + 1);
+        expect(replies[index].error?.code).toBe(-32602);
+        expectInputEnvelope(replies[index].error?.data, "params.task");
+        expect(
+          (replies[index].error?.data as { message: string }).message,
+        ).toContain(method);
+      }
+      expect(replies[3]).toEqual({
+        jsonrpc: "2.0",
+        id: 4,
+        result: {
+          contents: [
+            expect.objectContaining({
+              uri: "beancount://configuration/health",
+              mimeType: "application/json",
+              text: '"OK"',
+            }),
+          ],
+        },
+      });
+      expect(replies[4]).toEqual({ jsonrpc: "2.0", id: 5, result: {} });
+      expect(replies[5]).toEqual({
+        jsonrpc: "2.0",
+        id: 6,
+        error: { code: -32601, message: "Method not found" },
+      });
+      expect(queryShellText).not.toHaveBeenCalled();
+      expect(listLedgers).not.toHaveBeenCalled();
+    } finally {
+      await new Promise<void>((resolve) => httpServer.close(() => resolve()));
+    }
   });
 });
 
