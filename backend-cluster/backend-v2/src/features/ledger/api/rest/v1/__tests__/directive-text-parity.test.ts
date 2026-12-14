@@ -1131,6 +1131,9 @@ describe("appending Beancount text through the real adapters", () => {
   // w31-routine/559: indented configuration and stack directives after a valid
   // directive must be refused identically across all surfaces, while valid
   // metadata keys with the same names pass.
+  // w31-routine/566: trailing syntax-recovered configuration and stack
+  // statements on dated header or indented posting/metadata lines must also be
+  // refused identically across all surfaces.
   describe.each(["rest", "gql", "mcp"] as const)(
     "refuses ledger configuration via %s",
     (surface) => {
@@ -1142,6 +1145,10 @@ describe("appending Beancount text through the real adapters", () => {
         '2026-08-30 open Assets:QaProbe\n  option"documents""qa-docs"',
         '2026-08-30 open Assets:QaProbe\n  plugin "beancount.plugins.auto_accounts"',
         '2026-08-30 open Assets:QaProbe\n\n  include "qa-nonexistent.bean"',
+        '2026-08-30 * "Cafe" option "operating_currency" "EUR"\n  Expenses:Food  5.00 USD\n  Assets:Cash  -5.00 USD',
+        '2026-08-30 * "Cafe"\n  Expenses:Food  5.00 USD option "operating_currency" "EUR"\n  Assets:Cash  -5.00 USD',
+        '2026-08-30 * "Cafe"\n  Expenses:Food  5.00 USD plugin "beancount.plugins.auto_accounts"\n  Assets:Cash  -5.00 USD',
+        '2026-08-30 * "Cafe"\n  ref: "x" include "other.bean"\n  Expenses:Food  5.00 USD\n  Assets:Cash  -5.00 USD',
       ])("%s, previewed or not, before any check or write", async (text) => {
         const f = await fixture();
         try {
@@ -1162,8 +1169,10 @@ describe("appending Beancount text through the real adapters", () => {
       it.each([
         "2026-08-30 open Assets:QaProbe\n  pushtag #leaked",
         '2026-08-30 open Assets:QaProbe\n  pushmeta trip: "Lisbon"',
+        '2026-08-30 * "Cafe" pushtag #leaked\n  Expenses:Food  5.00 USD\n  Assets:Cash  -5.00 USD',
+        '2026-08-30 * "Cafe"\n  ref: "x" pushmeta trip: "Lisbon"\n  Expenses:Food  5.00 USD\n  Assets:Cash  -5.00 USD',
       ])(
-        "refuses indented stack statement %p before any check or write",
+        "refuses indented or trailing stack statement %p before any check or write",
         async (text) => {
           const f = await fixture();
           try {
@@ -1182,17 +1191,19 @@ describe("appending Beancount text through the real adapters", () => {
         },
       );
 
-      it("still accepts metadata keys named option, plugin, include, and pushtag", async () => {
+      it("still accepts metadata keys, strings, comments, tags, and accounts naming configuration or stack keywords", async () => {
         const f = await fixture();
         try {
           const text = [
-            '2026-08-30 * "Shop" "Receipt"',
+            '2026-08-30 * "option \\"x\\"" "include \\"y\\"" #option ^include ; option "operating_currency" "EUR"',
             '  option: "val"',
             '  plugin: "val"',
             '  include: "val"',
             '  pushtag: "val"',
-            "  Expenses:Food   1.00 USD",
-            "  Assets:Cash    -1.00 USD",
+            '  pushmeta_x: "val"',
+            '  Expenses:Option:Fee    1.00 USD ; plugin "beancount.plugins.auto_accounts"',
+            "  Expenses:Stock-option  1.00 USD",
+            "  Assets:Cash           -2.00 USD",
           ].join("\n");
           const result = await f.call(surface, { text, dryRun: true });
           expect(result.ok).toBe(true);

@@ -717,6 +717,133 @@ describe("parseDirectiveText", () => {
     expect(parseDirectiveText(withMultilineMeta)).toHaveLength(1);
   });
 
+  // w31-routine/566: stock Beancount and the hosted ledger engine also recover
+  // and execute configuration and stack statements placed later on a dated
+  // header line or an indented posting/metadata line (or after a closed
+  // multiline string).
+  it.each([
+    ['2026-01-02 * "Cafe" option "operating_currency" "EUR"', "option", 1],
+    ['2026-01-02 * "Cafe"option"operating_currency""EUR"', "option", 1],
+    ['2026-01-02 *option "operating_currency" "EUR"', "option", 1],
+    ['2026-01-02 open Assets:Cash USD include "other.bean"', "include", 1],
+    [
+      '2026-01-02 * "BESTBUY" "Dell 27" Monitor" option "operating_currency" "EUR"',
+      "option",
+      1,
+    ],
+    [
+      '2026-01-02 * "Cafe"\n  Expenses:Food  5.00 USD option "operating_currency" "EUR"\n  Assets:Cash  -5.00 USD',
+      "option",
+      2,
+    ],
+    [
+      '2026-01-02 * "Cafe"\n  Expenses:Food  5.00 USDoption "operating_currency" "EUR"\n  Assets:Cash  -5.00 USD',
+      "option",
+      2,
+    ],
+    [
+      '2026-01-02 * "Cafe"\n  Expenses:Food  5.00 USD plugin "beancount.plugins.auto_accounts"\n  Assets:Cash  -5.00 USD',
+      "plugin",
+      2,
+    ],
+    ['2026-01-02 * "Cafe"\n  ref: "x" include "other.bean"', "include", 2],
+    ['2026-01-02 * "Cafe"\n  ref: "x"include"other.bean"', "include", 2],
+    [
+      '2026-01-02 * "first\n  second" option "operating_currency" "EUR"\n  Expenses:Food  5.00 USD\n  Assets:Cash  -5.00 USD',
+      "option",
+      2,
+    ],
+    [
+      '2026-01-02 * "first\n; second" option "operating_currency" "EUR"\n  Expenses:Food  5.00 USD\n  Assets:Cash  -5.00 USD',
+      "option",
+      2,
+    ],
+    [
+      '2026-01-02 * "Cafe"\n  note: "first\n  second" plugin "beancount.plugins.auto_accounts"',
+      "plugin",
+      3,
+    ],
+    [
+      'pushtag #trip option "operating_currency" "EUR"\n2026-01-02 * "Cafe"\npoptag #trip',
+      "option",
+      1,
+    ],
+  ])(
+    "refuses trailing configuration statement %p",
+    (text, keyword, expectedLine) => {
+      expect.hasAssertions();
+      expect(() => parseDirectiveText(text)).toThrow(
+        new RegExp(
+          `line ${expectedLine}: \`${keyword}\` configures the ledger`,
+        ),
+      );
+      try {
+        parseDirectiveText(text);
+      } catch (error) {
+        expect(error).toBeInstanceOf(BadUserInputError);
+        expect((error as BadUserInputError).metadata).toMatchObject({
+          field: "text",
+          hint: expect.stringContaining("updateLedgerFiles"),
+        });
+      }
+    },
+  );
+
+  it.each([
+    ['2026-01-02 * "Cafe" pushtag #leaked', "pushtag", 1],
+    ['2026-01-02 * "Cafe"pushtag#leaked', "pushtag", 1],
+    ['2026-01-02 * "Cafe" poptag #leaked', "poptag", 1],
+    ['2026-01-02 * "Cafe" pushmeta kk: "v"', "pushmeta", 1],
+    ['2026-01-02 * "Cafe" popmeta kk:', "popmeta", 1],
+    ['2026-01-02 * "Cafe"\n  ref: "x" pushmeta kk: "v"', "pushmeta", 2],
+    ['2026-01-02 * "Cafe"\n  ref: "x" popmeta kk:', "popmeta", 2],
+    [
+      '2026-01-02 * "Cafe"\n  Expenses:Food  5.00 USD pushtag #leaked',
+      "pushtag",
+      2,
+    ],
+    ['2026-01-02 * "first\n  second" pushtag #leaked', "pushtag", 2],
+    [
+      'pushmeta kk: pushtag#leaked\n2026-01-02 * "Cafe"\npopmeta kk:',
+      "pushtag",
+      1,
+    ],
+  ])("refuses trailing stack statement %p", (text, keyword, expectedLine) => {
+    expect.hasAssertions();
+    expect(() => parseDirectiveText(text)).toThrow(
+      new RegExp(
+        `line ${expectedLine}: \`${keyword}\` must start at column zero`,
+      ),
+    );
+    try {
+      parseDirectiveText(text);
+    } catch (error) {
+      expect(error).toBeInstanceOf(BadUserInputError);
+      expect((error as BadUserInputError).metadata).toMatchObject({
+        field: "text",
+      });
+    }
+  });
+
+  it("keeps strings, comments, tags, links, metadata keys, and account segments naming keywords", () => {
+    const valid = [
+      '2026-01-02 * "option \\"operating_currency\\" \\"EUR\\"" "include \\"other.bean\\" pushtag #x" #option #my-option ^include ; option "a" "b"',
+      '  option: "val"',
+      '  my-option: "val"',
+      '  pushmeta_x: "val"',
+      '  include-ref: "val"',
+      '  Expenses:Option:Fee    5.00 USD ; plugin "beancount.plugins.auto_accounts"',
+      "  Expenses:Stock-option  5.00 USD",
+      "  Assets:Food:2026option -10.00 USD",
+      "",
+      '2026-01-03 * "first',
+      '  second" #option ^plugin ; pushtag #not-a-tag',
+      "  Expenses:Option:Fee    1.00 USD",
+      "  Assets:Cash           -1.00 USD",
+    ].join("\n");
+    expect(parseDirectiveText(valid)).toHaveLength(2);
+  });
+
   it("refuses content that is not directives, naming the line", () => {
     expect(() =>
       parseDirectiveText("Here are the transactions you asked for:"),

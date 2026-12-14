@@ -253,6 +253,8 @@ describe("updateSourceSlice directive-limit exemption", () => {
 // second entry committed as an "update" of the entry it replaced.
 // w31-routine/559: indented configuration and stack directives also execute in
 // the engine and must be refused identically without touching the file.
+// w31-routine/566: trailing syntax-recovered configuration, stack, and dated
+// directives on header or indented lines must be refused too.
 describe("updateSourceSlice newContent", () => {
   it.each([
     ['option "title" "qa-option"', "configures the ledger"],
@@ -272,6 +274,30 @@ describe("updateSourceSlice newContent", () => {
     [`${TXN_NEW}\n\n  include "other.bean"`, "configures the ledger"],
     [`${TXN_NEW}\n  pushtag #leaked`, "must be one dated directive"],
     [`${TXN_NEW}\n  pushmeta trip: "Lisbon"`, "must be one dated directive"],
+    [
+      '2026-03-04 * "Tea edit" option "operating_currency" "EUR"\n  Expenses:Food  4.00 USD\n  Assets:Cash',
+      "configures the ledger",
+    ],
+    [
+      '2026-03-04 * "Tea edit"\n  Expenses:Food  4.00 USD option "operating_currency" "EUR"\n  Assets:Cash',
+      "configures the ledger",
+    ],
+    [
+      '2026-03-04 * "Tea edit"\n  ref: "x" include "other.bean"\n  Expenses:Food  4.00 USD\n  Assets:Cash',
+      "configures the ledger",
+    ],
+    [
+      '2026-03-04 * "Tea edit" pushtag #leaked\n  Expenses:Food  4.00 USD\n  Assets:Cash',
+      "must be one dated directive",
+    ],
+    [
+      '2026-03-04 * "Tea edit"\n  ref: "x" pushmeta trip: "Lisbon"\n  Expenses:Food  4.00 USD\n  Assets:Cash',
+      "must be one dated directive",
+    ],
+    [
+      '2026-03-04 * "Tea edit" 2026-03-05 * "Second"\n  Expenses:Food  4.00 USD\n  Assets:Cash',
+      "must be one dated directive",
+    ],
     [`${TXN_NEW}\n${TXN_OLD}`, "holds 2 entries"],
     ["", "holds no entry"],
     ["; only a comment\n", "holds no entry"],
@@ -304,26 +330,29 @@ describe("updateSourceSlice newContent", () => {
     expect(files["main.bean"]).toContain('"Tea edit"');
   });
 
-  it("still commits metadata keys named option, plugin, include, pushtag and multiline strings", async () => {
+  it("still commits metadata keys, strings, comments, tags, and accounts naming keywords", async () => {
     await service().updateSourceSlice({
       ledgerId: "alice/main",
       userId: "user-1",
       entryHash: OLD_ID,
       sha256sum: sliceSha256(TXN_OLD),
       newContent: [
-        '2026-03-04 * "Tea edit"',
+        '2026-03-04 * "Tea edit" "option \\"x\\"" #option ^include ; option "operating_currency" "EUR"',
         '  option: "val"',
         '  plugin: "val"',
         '  include: "val"',
         '  pushtag: "val"',
+        '  pushmeta_x: "val"',
         '  note: "line one',
         '  plugin something"',
-        "  Expenses:Food  6.00 USD",
-        "  Assets:Cash  -6.00 USD",
+        "  Expenses:Option:Fee    3.00 USD ; pushtag #not-a-tag",
+        "  Expenses:Stock-option  3.00 USD",
+        "  Assets:Cash           -6.00 USD",
       ].join("\n"),
     });
     expect(files["main.bean"]).toContain('option: "val"');
     expect(files["main.bean"]).toContain('plugin something"');
+    expect(files["main.bean"]).toContain("Expenses:Option:Fee");
   });
 });
 

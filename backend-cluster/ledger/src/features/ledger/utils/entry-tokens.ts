@@ -3,6 +3,12 @@ import { SOURCE_DATE, sourceDateOf } from "@/foundation/rustledger/source-date";
 import { endsInsideString } from "@/foundation/rustledger/source-slice";
 import { stockAccountProblem } from "@/foundation/rustledger/stock-account-names";
 import { withStrayQuotesMasked } from "@/foundation/rustledger/stray-quotes";
+import {
+  datedLineStop,
+  indentedLineRecovery,
+  opensTransaction,
+  type DeclarationStop,
+} from "@/foundation/rustledger/tag-lines";
 import { BadUserInputError } from "@/shared/errors";
 
 /**
@@ -312,34 +318,85 @@ export function assertNoControlCharacters(
   });
 }
 
+interface LineView {
+  readonly raw: string;
+  readonly masked: string;
+}
+
+interface ClosedStringTail {
+  readonly raw: string;
+  readonly tail: string;
+  readonly origin: "custom" | "dated" | "indented";
+}
+
+const CUSTOM_HEADER = new RegExp(
+  String.raw`^${SOURCE_DATE}[ \t]+custom(?:[ \t]|")`,
+  "u",
+);
+
+/**
+ * Index right after the closing `"` of a multiline string that opened on an
+ * earlier line, or `null` if the string stays open past `maskedLine`.
+ */
+function afterClosedString(maskedLine: string): number | null {
+  for (let i = 0; i < maskedLine.length; i += 1) {
+    if (maskedLine[i] === "\\") i += 1;
+    else if (maskedLine[i] === '"') return i + 1;
+  }
+  return null;
+}
+
 /**
  * Non-empty lines of `text` that begin outside a quoted string, split into
- * column-zero lines and indented lines. Stray quotes are masked as stock
- * Beancount's lexer reads them so a stray quote (such as `"Dell 27" Monitor"`)
- * cannot hide a directive on a following line as string content.
+ * column-zero lines and indented lines, plus any non-empty code trailing after
+ * a closing `"` on a multiline string continuation line. Stray quotes are
+ * masked as stock Beancount's lexer reads them so a stray quote (such as
+ * `"Dell 27" Monitor"`) cannot hide a directive on a following line as string
+ * content.
  */
 function linesOutsideStrings(text: string): {
-  topLevel: string[];
-  indented: string[];
+  topLevel: LineView[];
+  indented: LineView[];
+  closedStringTails: ClosedStringTail[];
 } {
   const normalized = text.replace(/\r\n?/g, "\n");
   const rawLines = normalized.split("\n");
   const maskedLines = withStrayQuotesMasked(normalized).split("\n");
-  const topLevel: string[] = [];
-  const indented: string[] = [];
+  const topLevel: LineView[] = [];
+  const indented: LineView[] = [];
+  const closedStringTails: ClosedStringTail[] = [];
   let inString = false;
+  let stringOrigin: "custom" | "dated" | "indented" = "indented";
   for (let i = 0; i < rawLines.length; i += 1) {
     const raw = rawLines[i]!;
     const masked = maskedLines[i]!;
     const startsInString = inString;
-    if (startsInString || !isSkippedLine(masked)) {
-      inString = endsInsideString(masked, startsInString);
+    if (startsInString) {
+      const closeEnd = afterClosedString(masked);
+      if (closeEnd !== null) {
+        const tail = masked.slice(closeEnd);
+        if (tail.trim().length > 0) {
+          closedStringTails.push({ raw, tail, origin: stringOrigin });
+        }
+      }
+      inString = endsInsideString(masked, true);
+      continue;
     }
-    if (startsInString || raw.trim().length === 0) continue;
-    if (/^\s/.test(raw)) indented.push(raw);
-    else topLevel.push(raw);
+    if (!isSkippedLine(masked)) {
+      inString = endsInsideString(masked, false);
+      if (inString) {
+        stringOrigin = /^\s/.test(raw)
+          ? "indented"
+          : CUSTOM_HEADER.test(masked)
+            ? "custom"
+            : "dated";
+      }
+    }
+    if (raw.trim().length === 0) continue;
+    if (/^\s/.test(raw)) indented.push({ raw, masked });
+    else topLevel.push({ raw, masked });
   }
-  return { topLevel, indented };
+  return { topLevel, indented, closedStringTails };
 }
 
 /**
@@ -354,38 +411,73 @@ export function isSingleDirective(text: string): boolean {
 const CONFIGURATION_KEYWORDS = new Set(["option", "plugin", "include"]);
 
 /**
- * An indented line that starts a configuration directive (`option`, `plugin`,
- * `include`), with or without whitespace before its quoted argument, excluding
- * metadata keys such as `  option: "val"` or `  option-name: "val"`
- * (w31-routine/559). Stock Beancount and rustledger recover from the indent
- * and execute the statement against the whole ledger.
+ * Refuse a declaration that stock Beancount and the hosted engine recover from
+ * an indented line, a trailing token on a dated header or posting/metadata
+ * line, or code after a closed multiline string (w31-routine/559,
+ * w31-routine/566).
  */
-const INDENTED_CONFIGURATION_KEYWORD =
-  /^\s+(option|plugin|include)(?:[ \t]|"|;|$)/;
-
-/**
- * An indented line that starts a `pushtag`/`poptag`/`pushmeta`/`popmeta`
- * stack statement, excluding metadata keys such as `  pushtag: "val"` or
- * `  pushmeta_x: "val"` (w31-routine/559).
- */
-const INDENTED_STACK_KEYWORD =
-  /^\s+(?:(pushtag|poptag)(?:[ \t]|#|;|$)|(pushmeta|popmeta)(?:[ \t]|;|$))/;
-
-function assertNoIndentedStatements(indented: string[], field: string): void {
-  for (const line of indented) {
-    const configKeyword = INDENTED_CONFIGURATION_KEYWORD.exec(line)?.[1];
-    if (configKeyword) {
+function refuseRecoveredDeclaration(
+  raw: string,
+  inspected: string,
+  stop: DeclarationStop | undefined,
+  field: string,
+  { allowDirective = false }: { allowDirective?: boolean } = {},
+): void {
+  if (stop === undefined) return;
+  if (stop.kind === "statement") {
+    const keyword = inspected.slice(stop.at, stop.keywordEnd);
+    if (CONFIGURATION_KEYWORDS.has(keyword)) {
       throw new BadUserInputError(
-        `\`${configKeyword}\` configures the ledger and is not an entry; change it with updateLedgerFiles: ${line.trim()}`,
+        `\`${keyword}\` configures the ledger and is not an entry; change it with updateLedgerFiles: ${raw.trim()}`,
         field,
       );
     }
-    if (INDENTED_STACK_KEYWORD.test(line)) {
-      throw new BadUserInputError(
-        `${field} must be one dated directive: ${line.trim()}`,
-        field,
-      );
-    }
+    throw new BadUserInputError(
+      `${field} must be one dated directive: ${raw.trim()}`,
+      field,
+    );
+  }
+  if (!allowDirective) {
+    throw new BadUserInputError(
+      `${field} must be one dated directive: ${raw.trim()}`,
+      field,
+    );
+  }
+}
+
+function assertNoIndentedRecoveries(
+  indented: readonly LineView[],
+  field: string,
+  transaction: boolean,
+  options?: { allowDirective?: boolean },
+): void {
+  for (const { raw, masked } of indented) {
+    refuseRecoveredDeclaration(
+      raw,
+      masked,
+      indentedLineRecovery(masked, transaction)?.stop,
+      field,
+      options,
+    );
+  }
+}
+
+function assertNoClosedStringTailRecoveries(
+  tails: readonly ClosedStringTail[],
+  field: string,
+): void {
+  for (const { raw, tail, origin } of tails) {
+    const synthetic =
+      origin === "indented"
+        ? `  k: ""${tail}`
+        : origin === "custom"
+          ? `2026-01-01 custom ""${tail}`
+          : `2026-01-01 * ""${tail}`;
+    const stop =
+      origin === "indented"
+        ? indentedLineRecovery(synthetic, false)?.stop
+        : datedLineStop(synthetic);
+    refuseRecoveredDeclaration(raw, synthetic, stop, field);
   }
 }
 
@@ -441,10 +533,12 @@ export function assertSingleEntryText(
   { controls = true }: { controls?: boolean } = {},
 ): void {
   if (controls) assertNoNewControlCharacters(text, field);
-  const { topLevel, indented } = linesOutsideStrings(text);
-  const directives = topLevel.filter((line) => !line.startsWith(";"));
+  const { topLevel, indented, closedStringTails } = linesOutsideStrings(text);
+  const directives = topLevel.filter(({ raw }) => !raw.startsWith(";"));
   if (directives.length === 0) {
-    assertNoIndentedStatements(indented, field);
+    assertNoIndentedRecoveries(indented, field, false, {
+      allowDirective: true,
+    });
     // A space before the date reads as no entry at all, and the advice to
     // delete it would remove the transaction (w21/814).
     const indentedDate = text
@@ -461,17 +555,17 @@ export function assertSingleEntryText(
       field,
     );
   }
-  for (const line of directives) {
-    const keyword = /^([a-z]+)\b/.exec(line)?.[1];
+  for (const { raw } of directives) {
+    const keyword = /^([a-z]+)\b/.exec(raw)?.[1];
     if (keyword && CONFIGURATION_KEYWORDS.has(keyword)) {
       throw new BadUserInputError(
-        `\`${keyword}\` configures the ledger and is not an entry; change it with updateLedgerFiles: ${line.trim()}`,
+        `\`${keyword}\` configures the ledger and is not an entry; change it with updateLedgerFiles: ${raw.trim()}`,
         field,
       );
     }
-    if (!DATED_LINE.test(line)) {
+    if (!DATED_LINE.test(raw)) {
       throw new BadUserInputError(
-        `${field} must be one dated directive: ${line.trim()}`,
+        `${field} must be one dated directive: ${raw.trim()}`,
         field,
       );
     }
@@ -482,7 +576,15 @@ export function assertSingleEntryText(
       field,
     );
   }
-  assertNoIndentedStatements(indented, field);
+  const header = directives[0]!;
+  refuseRecoveredDeclaration(
+    header.raw,
+    header.masked,
+    datedLineStop(header.masked),
+    field,
+  );
+  assertNoIndentedRecoveries(indented, field, opensTransaction(header.masked));
+  assertNoClosedStringTailRecoveries(closedStringTails, field);
 }
 
 /**
@@ -495,7 +597,7 @@ export function assertSingleEntryText(
  * backend-v2 matches this wording to attach its hint.
  */
 export function assertDashedEntryDate(text: string, field: string): void {
-  for (const line of linesOutsideStrings(text).topLevel) {
+  for (const { raw: line } of linesOutsideStrings(text).topLevel) {
     const written = DATED_LINE.exec(line)?.[1];
     if (written === undefined) continue;
     const dashed = sourceDateOf(written)!;

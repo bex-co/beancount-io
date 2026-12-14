@@ -753,6 +753,21 @@ describe("assertSingleEntryText", () => {
       "  Assets:Cash  1 USD",
       "  Equity:X",
     ].join("\n"),
+    // w31-routine/566: strings, comments, tags/links, accounts, metadata dates,
+    // cost dates, and custom dates still pass cleanly.
+    [
+      '2026-01-01 * "option \\"operating_currency\\" \\"EUR\\"" "include \\"x\\"" #option #my-option ^include ; option "a" "b"',
+      '  my-option: "val"',
+      '  pushmeta_x: "val"',
+      "  due: 2026-01-03",
+      "  Expenses:Option:Fee    1.00 USD ; pushtag #not-a-tag",
+      "  Expenses:Stock-option  1.00 USD",
+      "  Assets:Stock  1 AAPL {100 USD, 2026-01-01}",
+      '  Assets:Stock  1 AAPL {"first',
+      '  second", 2026-01-01}',
+      "  Assets:Cash  -202.00 USD",
+    ].join("\n"),
+    '2026-01-02 custom "budget" Expenses:Food "monthly" 2026-01-03',
   ])("accepts %p", (text) => {
     expect(() => assertSingleEntryText(text, "newContent")).not.toThrow();
   });
@@ -841,6 +856,93 @@ describe("assertSingleEntryText", () => {
     ],
     [
       '2026-01-01 * "a"\n\n  pushtag #leaked',
+      "newContent must be one dated directive",
+    ],
+    // w31-routine/566: trailing syntax-recovered statements and dated
+    // directives on header lines, indented lines, or after closed multiline
+    // strings also execute in stock Beancount and the hosted engine.
+    [
+      '2026-01-02 * "Cafe" option "operating_currency" "EUR"',
+      "`option` configures the ledger",
+    ],
+    [
+      '2026-01-02 * "Cafe"option"operating_currency""EUR"',
+      "`option` configures the ledger",
+    ],
+    [
+      '2026-01-02 open Assets:Cash USD plugin "beancount.plugins.auto_accounts"',
+      "`plugin` configures the ledger",
+    ],
+    [
+      '2026-01-02 * "BESTBUY" "Dell 27" Monitor" option "operating_currency" "EUR"',
+      "`option` configures the ledger",
+    ],
+    [
+      '2026-01-02 * "Cafe"\n  Expenses:Food  5.00 USD option "operating_currency" "EUR"\n  Assets:Cash  -5.00 USD',
+      "`option` configures the ledger",
+    ],
+    [
+      '2026-01-02 * "Cafe"\n  Expenses:Food  5.00 USDoption "operating_currency" "EUR"\n  Assets:Cash  -5.00 USD',
+      "`option` configures the ledger",
+    ],
+    [
+      '2026-01-02 * "Cafe"\n  Expenses:Food  5.00 USD plugin "beancount.plugins.auto_accounts"',
+      "`plugin` configures the ledger",
+    ],
+    [
+      '2026-01-02 * "Cafe"\n  ref: "x" include "other.bean"',
+      "`include` configures the ledger",
+    ],
+    [
+      '2026-01-02 * "Cafe"\n  ref: "x"include"other.bean"',
+      "`include` configures the ledger",
+    ],
+    [
+      '2026-01-02 * "first\nsecond" option "operating_currency" "EUR"',
+      "`option` configures the ledger",
+    ],
+    [
+      '2026-01-02 * "first\n  second" option "operating_currency" "EUR"',
+      "`option` configures the ledger",
+    ],
+    [
+      '2026-01-02 * "Cafe"\n  note: "first\n  second" plugin "beancount.plugins.auto_accounts"',
+      "`plugin` configures the ledger",
+    ],
+    [
+      '2026-01-02 * "Cafe" pushtag #leaked',
+      "newContent must be one dated directive",
+    ],
+    [
+      '2026-01-02 * "Cafe"pushtag#leaked',
+      "newContent must be one dated directive",
+    ],
+    [
+      '2026-01-02 * "Cafe" poptag #leaked',
+      "newContent must be one dated directive",
+    ],
+    [
+      '2026-01-02 * "Cafe"\n  ref: "x" pushmeta kk: "v"',
+      "newContent must be one dated directive",
+    ],
+    [
+      '2026-01-02 * "Cafe"\n  ref: "x" popmeta kk:',
+      "newContent must be one dated directive",
+    ],
+    [
+      '2026-01-02 * "Cafe" 2026-01-03 * "Second"',
+      "newContent must be one dated directive",
+    ],
+    [
+      '2026-01-02 * "Cafe"\n  Expenses:Food  5.00 USD 2026-01-03 * "Second"',
+      "newContent must be one dated directive",
+    ],
+    [
+      '2026-01-02 * "Cafe"\n  2026-01-03 * "Second"',
+      "newContent must be one dated directive",
+    ],
+    [
+      '2026-01-02 * "first\nsecond" 2026-01-03 * "Second"',
       "newContent must be one dated directive",
     ],
   ])("refuses %p", (text, message) => {

@@ -42,6 +42,11 @@ interface Rule {
 const NON_ASCII = String.raw`[^\x00-\x7f]`;
 const ACCOUNT_TYPE = String.raw`(?:[A-Z]|${NON_ASCII})(?:[A-Za-z0-9-]|${NON_ASCII})*`;
 const ACCOUNT_NAME = String.raw`(?:[A-Z0-9]|${NON_ASCII})(?:[A-Za-z0-9-]|${NON_ASCII})*`;
+const KEYWORD_RULE: Rule = {
+  pattern:
+    /txn|balance|open|close|commodity|pad|event|query|custom|price|note|document|pushtag|poptag|pushmeta|popmeta|option|plugin|include/y,
+  context: 0,
+};
 const RULES: readonly Rule[] = [
   { pattern: /TRUE|FALSE|NULL/y, context: 0 },
   { pattern: /[A-Z][A-Z0-9'._-]*[A-Z0-9]/y, context: 0 },
@@ -49,11 +54,7 @@ const RULES: readonly Rule[] = [
   { pattern: /@@|\{\{|\}\}|[|@{},~+\-/()#*:!&?%]/y, context: 0 },
   // A capital alone, before whitespace.
   { pattern: /[A-Z][ \t\n]/y, context: 1 },
-  {
-    pattern:
-      /txn|balance|open|close|commodity|pad|event|query|custom|price|note|document|pushtag|poptag|pushmeta|popmeta|option|plugin|include/y,
-    context: 0,
-  },
+  KEYWORD_RULE,
   { pattern: /[0-9]{4,}[-/][0-9]+[-/][0-9]+/y, context: 0 },
   {
     pattern: new RegExp(`${ACCOUNT_TYPE}(?::${ACCOUNT_NAME})+`, "y"),
@@ -75,8 +76,11 @@ const PLAIN_RUN = /[^ \t\r\n";]+/y;
 /** A line Beancount skips, as `isSkippedLine` reads it (a tag line is none, w31-routine/269). */
 const SKIPPED_LINE_START = /^(?:[*:!&?%]|#(?![A-Za-z0-9_/.-]))/;
 
-/** Where the token stock's lexer reads at `at` ends, or `undefined` where only its default rule matches. */
-function tokenEnd(source: string, at: number): number | undefined {
+/** The longest-matching stock lexer rule at `at` and where its token ends, or `undefined` where only the default rule matches. */
+function matchToken(
+  source: string,
+  at: number,
+): { rule: Rule; end: number } | undefined {
   let best: Rule | undefined;
   let bestLength = 0;
   for (const rule of RULES) {
@@ -88,7 +92,14 @@ function tokenEnd(source: string, at: number): number | undefined {
       bestLength = length;
     }
   }
-  return best === undefined ? undefined : at + bestLength - best.context;
+  return best === undefined
+    ? undefined
+    : { rule: best, end: at + bestLength - best.context };
+}
+
+/** Where the token stock's lexer reads at `at` ends, or `undefined` where only its default rule matches. */
+function tokenEnd(source: string, at: number): number | undefined {
+  return matchToken(source, at)?.end;
 }
 
 /** A `\` before a line break or a `"`: a string that may not close as a scanner reads it. */
@@ -190,4 +201,76 @@ export function withStrayQuotesMasked(source: string): string {
     last = end;
   }
   return masked + source.slice(last);
+}
+
+/**
+ * Characters that may immediately follow a configuration or stack keyword when
+ * stock Beancount's parser can recover and execute it as a statement (or when
+ * it sits bare before `;` or end-of-line).
+ */
+const STATEMENT_FOLLOWERS: Readonly<Record<string, ReadonlySet<string>>> = {
+  option: new Set([" ", "\t", '"', ";"]),
+  plugin: new Set([" ", "\t", '"', ";"]),
+  include: new Set([" ", "\t", '"', ";"]),
+  pushtag: new Set([" ", "\t", "#", ";"]),
+  poptag: new Set([" ", "\t", "#", ";"]),
+  pushmeta: new Set([" ", "\t", ";"]),
+  popmeta: new Set([" ", "\t", ";"]),
+};
+
+/**
+ * The first configuration or stack statement keyword (`option`, `plugin`,
+ * `include`, `pushtag`, `poptag`, `pushmeta`, `popmeta`) lexed on a single
+ * stray-quote-masked line from `from` onward, outside strings and `;` comments
+ * (w31-routine/559, w31-routine/566). Uses stock Beancount's longest-match
+ * rules so strings (`"option"`), comments (`; option`), metadata keys
+ * (`option:`, `my-option:`), tags/links (`#option`, `^include`), and accounts
+ * (`Expenses:Option:Fee`, `Expenses:Stock-option`) are left untouched, while
+ * statements placed at the start of an indented line or trailing after a
+ * header, posting, metadata field, or closed string — spaced or glued — are
+ * caught.
+ */
+export function findStatementKeyword(
+  maskedLine: string,
+  from = 0,
+): string | null {
+  let at = from;
+  while (at < maskedLine.length) {
+    const char = maskedLine[at]!;
+    if (char === " " || char === "\t" || char === "\r") {
+      at += 1;
+      continue;
+    }
+    if (char === ";") return null;
+    if (char === '"') {
+      STRING.lastIndex = at;
+      if (STRING.test(maskedLine)) {
+        at = STRING.lastIndex;
+        continue;
+      }
+      // On a stray-quote-masked line, an unclosed `"` opens a real multiline
+      // string whose body covers the rest of this line.
+      return null;
+    }
+    const token = matchToken(maskedLine, at);
+    if (token === undefined) {
+      INVALID.lastIndex = at;
+      INVALID.test(maskedLine);
+      at = INVALID.lastIndex;
+      continue;
+    }
+    if (token.rule === KEYWORD_RULE) {
+      const word = maskedLine.slice(at, token.end);
+      const followers = STATEMENT_FOLLOWERS[word];
+      const next = maskedLine[token.end];
+      if (
+        followers !== undefined &&
+        (next === undefined || followers.has(next))
+      ) {
+        return word;
+      }
+    }
+    at = token.end;
+  }
+  return null;
 }

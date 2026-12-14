@@ -3,7 +3,7 @@ import type { LineEdit } from "./bean-check-errors";
 import { splitByteOrderMark } from "./byte-order-mark";
 import { isRefusedDate, refusesLineStart } from "./refused-line-start";
 import { isSkippedLine } from "./skipped-line";
-import { withStrayQuotesMasked } from "./stray-quotes";
+import { findStatementKeyword, withStrayQuotesMasked } from "./stray-quotes";
 
 /**
  * Beancount text, as directives (w2/m28:t005).
@@ -48,24 +48,45 @@ const UNDATED_KEYWORDS = new Set([
 const CONFIGURATION_KEYWORDS = new Set(["option", "plugin", "include"]);
 
 /**
- * An indented line that starts a configuration directive (`option`, `plugin`,
- * `include`), with or without whitespace before its quoted argument, excluding
- * metadata keys such as `  option: "val"` or `  option-name: "val"`
- * (w31-routine/559). Stock Beancount and rustledger recover from the indent
- * and execute the statement against the whole ledger.
+ * Index right after the closing `"` of a multiline string that opened on an
+ * earlier line, or `null` if the string stays open past `maskedLine`.
  */
-const INDENTED_CONFIGURATION_KEYWORD =
-  /^[ \t]+(option|plugin|include)(?:[ \t]|"|;|$)/;
+function afterClosedString(maskedLine: string): number | null {
+  for (let i = 0; i < maskedLine.length; i += 1) {
+    if (maskedLine[i] === "\\") i += 1;
+    else if (maskedLine[i] === '"') return i + 1;
+  }
+  return null;
+}
 
 /**
- * An indented line that starts a `pushtag`/`poptag`/`pushmeta`/`popmeta`
- * stack statement, excluding metadata keys such as `  pushtag: "val"` or
- * `  pushmeta_x: "val"` (w31-routine/559). Indented inside a directive, the
- * engine recovers and executes the statement past `TagStack`, leaking
- * unclosed stack state into the file.
+ * Refuse any configuration (`option`, `plugin`, `include`) or stack
+ * (`pushtag`, `poptag`, `pushmeta`, `popmeta`) statement recovered from
+ * `maskedLine` starting at `from` (w31-routine/559, w31-routine/566). Stock
+ * Beancount and the hosted engine recover and execute statements placed on an
+ * indented line, trailing on a dated header or posting/metadata line, or after
+ * a closed multiline string.
  */
-const INDENTED_STACK_KEYWORD =
-  /^[ \t]+(?:(pushtag|poptag)(?:[ \t]|#|;|$)|(pushmeta|popmeta)(?:[ \t]|;|$))/;
+function assertNoEmbeddedStatement(
+  line: string,
+  maskedLine: string,
+  lineNumber: number,
+  from = 0,
+): void {
+  const embedded = findStatementKeyword(maskedLine, from);
+  if (embedded === null) return;
+  if (CONFIGURATION_KEYWORDS.has(embedded)) {
+    throw new BadUserInputError(
+      `line ${lineNumber}: \`${embedded}\` configures the ledger and is not appended as an entry: ${line.trim()}`,
+      "text",
+      CONFIGURATION_LINE_HINT,
+    );
+  }
+  throw new BadUserInputError(
+    `line ${lineNumber}: \`${embedded}\` must start at column zero: ${line.trim()}`,
+    "text",
+  );
+}
 
 /**
  * One line read from `inString` on (`"` escapes with a backslash; `;` outside
@@ -556,7 +577,7 @@ const isContinuation = (line: string) => /^[ \t]/.test(line);
  */
 export function parseDirectiveText(text: string): ParsedDirective[] {
   const lines = text.replace(/\r\n?/g, "\n").split("\n");
-  const startsInString = lineStartsInString(lines);
+  const { read: maskedLines, startsInString } = readLines(lines);
   const directives: ParsedDirective[] = [];
   // Comments and blanks seen since the last directive ended. They belong to
   // whatever comes next — a `; groceries` line above a transaction is that
@@ -584,6 +605,17 @@ export function parseDirectiveText(text: string): ParsedDirective[] {
   };
 
   lines.forEach((line, index) => {
+    if (startsInString[index]) {
+      const afterString = afterClosedString(maskedLines[index]);
+      if (afterString !== null) {
+        assertNoEmbeddedStatement(
+          line,
+          maskedLines[index],
+          index + 1,
+          afterString,
+        );
+      }
+    }
     if (isBlank(line)) {
       // Keep a blank line that follows an active directive or a pending `;`
       // comment (e.g. `; section\n\n2026-08-25 note ...`), while still
@@ -595,22 +627,7 @@ export function parseDirectiveText(text: string): ParsedDirective[] {
     }
     if (isContinuation(line)) {
       if (!startsInString[index]) {
-        const configKeyword = INDENTED_CONFIGURATION_KEYWORD.exec(line)?.[1];
-        if (configKeyword) {
-          throw new BadUserInputError(
-            `line ${index + 1}: \`${configKeyword}\` configures the ledger and is not appended as an entry: ${line.trim()}`,
-            "text",
-            CONFIGURATION_LINE_HINT,
-          );
-        }
-        const stackMatch = INDENTED_STACK_KEYWORD.exec(line);
-        const stackKeyword = stackMatch?.[1] ?? stackMatch?.[2];
-        if (stackKeyword) {
-          throw new BadUserInputError(
-            `line ${index + 1}: \`${stackKeyword}\` must start at column zero: ${line.trim()}`,
-            "text",
-          );
-        }
+        assertNoEmbeddedStatement(line, maskedLines[index], index + 1);
       }
       if (!current) {
         throw new BadUserInputError(
@@ -641,6 +658,14 @@ export function parseDirectiveText(text: string): ParsedDirective[] {
         `line ${index + 1}: \`${keyword}\` configures the ledger and is not appended as an entry: ${line.trim()}`,
         "text",
         CONFIGURATION_LINE_HINT,
+      );
+    }
+    if (!startsInString[index]) {
+      assertNoEmbeddedStatement(
+        line,
+        maskedLines[index],
+        index + 1,
+        head.date === null && keyword ? keyword.length : 0,
       );
     }
     // The current directive takes the stack as it stood at its header.
