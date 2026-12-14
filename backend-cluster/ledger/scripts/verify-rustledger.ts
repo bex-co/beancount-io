@@ -97,6 +97,7 @@ import {
   verifyPushmetaOnTransactionsAlone,
   verifyScopedEntryMove,
 } from "./entry-move";
+import { verifyBulkEntriesOpenPushScopes } from "./bulk-entries-push-scopes";
 import {
   projectNewLedgerErrors,
   refuseProjectedErrors,
@@ -18672,6 +18673,7 @@ poptag #qa-pushed
   await verifyCostLabelAndStockKeysKeywordAliases();
   await verifyCostAndIdGuardKeywordAliases();
   await verifyQuotedMetaEscapesAndPushmeta();
+  await verifyBulkEntriesOpenPushScopes();
 
   console.log("\nAll rustledger engine checks passed.");
 }

@@ -186,27 +186,6 @@ function refuseTakenIntoString(
 }
 
 /**
- * The lines `appendBlocks` wrote after `current`, as one edit per block
- * with the blank line above it, each naming its entry in `adds`. The first
- * edit replaces `current`'s trailing blank lines.
- */
-function appendedEdits(
-  current: string,
-  blocks: readonly { startLine: number; lineCount: number }[],
-  adds: readonly string[],
-): LineEdit[] {
-  return blocks.map(({ startLine, lineCount }, position) => {
-    const start = Math.max(startLine - 1, 0);
-    return {
-      start,
-      end: position === 0 ? newlines(current) + 1 : start,
-      lines: startLine + lineCount - start,
-      adds: adds[position],
-    };
-  });
-}
-
-/**
  * Wire shape (Python `EntryAddBulkEntriesRequest`): a discriminated union of
  * `{type, item, filename?}` rows plus a request-level default `filename`.
  * File routing is the PYTHON rule — `entry.filename ?? request.filename ??
@@ -618,10 +597,16 @@ export function setEntriesHandler(router: Router): void {
           throw new NotFoundDetailError(`File ${path} not found`);
         }
         // Fava's insert_entry: one blank line before each entry and a single
-        // newline at the end of the file (w5/1260).
+        // newline at the end of the file (w5/1260), isolated from any open
+        // pushtag/pushmeta scope at EOF (w31-routine/570).
         const appended = appendBlocks(
           cached.current,
           written.map(({ text }) => text),
+          written.map(({ index }) =>
+            rows.length === 1
+              ? `in the entry being added to ${path}`
+              : `in entry ${index} being added to ${path}`,
+          ),
         );
         written.forEach(({ index }, position) => {
           ranges[index] = { file: path, ...appended.blocks[position]! };
@@ -635,17 +620,9 @@ export function setEntriesHandler(router: Router): void {
         );
         lineEdits.set(path, [
           ...(lineEdits.get(path) ?? []),
-          ...appendedEdits(
-            cached.current,
-            appended.blocks,
-            written.map(({ index }) =>
-              rows.length === 1
-                ? `in the entry being added to ${path}`
-                : `in entry ${index} being added to ${path}`,
-            ),
-          ),
+          ...appended.edits,
         ]);
-        preview.push({ path, text: newContents.slice(appended.from) });
+        preview.push({ path, text: appended.preview });
         updates.push({
           path,
           content: Buffer.from(newContents, "utf8").toString("base64"),

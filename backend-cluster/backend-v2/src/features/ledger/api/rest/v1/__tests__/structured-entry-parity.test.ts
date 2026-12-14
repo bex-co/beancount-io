@@ -167,6 +167,16 @@ async function fixture(
      * reading anything, a dry run included (w23-routine/033, w31-routine/252).
      */
     tokenRefusal: null as string | null,
+    /**
+     * Pre-existing ledger error count (e.g. unpopped P0021/P0023 push scopes
+     * at EOF, w31-routine/570), preserved unchanged across a clean write.
+     */
+    existingErrors: 0,
+    /**
+     * Override per-file preview text returned by the ledger service (e.g.
+     * pop/entry/push isolation block, w31-routine/570).
+     */
+    previewOverride: null as { path: string; text: string }[] | null,
   };
   const errorCalls = { count: 0 };
   const envelope = (data: unknown) => ({ data: { success: true, data } });
@@ -216,7 +226,11 @@ async function fixture(
                 },
               ],
             }
-          : { errors_before: 0, errors_after: 0, new_errors: [] };
+          : {
+              errors_before: state.existingErrors,
+              errors_after: state.existingErrors,
+              new_errors: [],
+            };
     // The ledger service's pre-commit check (w0/m2): entries that would add
     // bean-check errors are refused unless the caller records them anyway.
     if (state.wouldBreak && body.allowInvalid !== true) {
@@ -252,10 +266,12 @@ async function fixture(
         entry_hashes: [],
         // A preview names the include it would add, as a commit does.
         included_files: state.includedFiles,
-        preview: [...byFile].map(([path, lines]) => ({
-          path,
-          text: lines.join("\n"),
-        })),
+        preview:
+          state.previewOverride ??
+          [...byFile].map(([path, lines]) => ({
+            path,
+            text: lines.join("\n"),
+          })),
         ...projected,
       });
     }
@@ -4749,6 +4765,95 @@ describe.each(["rest", "gql", "mcp"])(
         expect(surface === "mcp" ? body.validation : body).toMatchObject({
           valid: false,
         });
+      } finally {
+        await f.close();
+      }
+    });
+  },
+);
+
+// w31-routine/570: when the target file ends inside unpopped pushtag/pushmeta
+// scopes (2 pre-existing P0021/P0023 errors), the ledger isolates appended
+// entries and returns the isolated preview text alongside the unchanged
+// baseline error count and resolved post-isolation entryHashes on REST,
+// GraphQL, and MCP alike.
+describe.each(["rest", "gql", "mcp"])(
+  "open push-scope isolation preview and commit via %s (w31-routine/570)",
+  (surface) => {
+    const isolatedPreviewText = [
+      "popmeta qa_project:",
+      "poptag #qa-20261214-work",
+      '2026-12-13 * "qa-20261214-bulk" "untagged bulk add"',
+      "  Expenses:Food  5.00 USD",
+      "  Assets:Cash   -5.00 USD",
+      "pushtag #qa-20261214-work",
+      'pushmeta qa_project: "alpha"',
+      "",
+    ].join("\n");
+    const plainTx: LedgerEntryInput[] = [
+      {
+        type: "transaction",
+        entry: {
+          date: "2026-12-13",
+          flag: "*",
+          payee: "qa-20261214-bulk",
+          narration: "untagged bulk add",
+          postings: [
+            {
+              account: "Expenses:Food",
+              units: { number: "5.00", currency: "USD" },
+            },
+            {
+              account: "Assets:Cash",
+              units: { number: "-5.00", currency: "USD" },
+            },
+          ],
+        },
+      },
+    ];
+
+    it("surfaces isolated pop/push preview and preserves pre-existing error counts across dry-run and commit", async () => {
+      const f = await fixture();
+      f.state.existingErrors = 2;
+      f.state.previewOverride = [
+        { path: "main.bean", text: isolatedPreviewText },
+      ];
+      try {
+        const preview = await f.call(
+          surface,
+          plainTx,
+          surface === "mcp" ? { dry_run: true } : { dryRun: true },
+        );
+        expect(preview.success).toBe(true);
+        const previewBody = preview.result as Record<string, unknown>;
+        expect(previewBody.preview).toEqual([
+          { path: "main.bean", text: isolatedPreviewText },
+        ]);
+        expect(
+          surface === "mcp" ? previewBody.validation : previewBody,
+        ).toMatchObject({
+          errorsBefore: 2,
+          errorsAfter: 2,
+          newErrors: [],
+          valid: true,
+        });
+        expect(f.committed).toEqual([]);
+
+        const commit = await f.call(surface, plainTx, {
+          requestId: `push-scope-${surface}`,
+        });
+        expect(commit.success).toBe(true);
+        const commitBody = commit.result as Record<string, unknown>;
+        expect(commitBody.entryHashes).toEqual(["hash-0"]);
+        expect(
+          surface === "mcp" ? commitBody.validation : commitBody,
+        ).toMatchObject({
+          errorsBefore: 2,
+          errorsAfter: 2,
+          newErrors: [],
+          valid: true,
+        });
+        expect(f.committed).toHaveLength(1);
       } finally {
         await f.close();
       }

@@ -1270,6 +1270,41 @@ describe("bulk entries a quote left open above them would take in", () => {
     expect(response.status).toBe(200);
     expect(committed).toHaveLength(1);
   });
+
+  // w31-routine/570: open-scope isolation must still trigger refuseTakenIntoString
+  // when an unclosed quote sits above trailing pushes or when a re-pushed
+  // pushmeta quote would close an unclosed quote above a quoteless entry.
+  it("still refuses an unclosed quote above trailing pushes when stepping above them", async () => {
+    MAIN = `${LF_MAIN}${NOTE}\npushtag #work\n`;
+    const error = await refusal(
+      await add([transaction()], { allowInvalid: true }),
+    );
+    expect(error).toContain(NAMED);
+    expect(committed).toEqual([]);
+  });
+
+  it("refuses a quoteless entry inside an open pushmeta scope when re-pushing the pushmeta would close an earlier unclosed quote", async () => {
+    MAIN = `${LF_MAIN}pushmeta qa_project: "alpha"\n${NOTE}\n`;
+    const error = await refusal(
+      await add(
+        [
+          {
+            type: "balance",
+            item: {
+              date: "2026-10-22",
+              account: "Assets:Cash",
+              amount: { number: "0.00", currency: "USD" },
+            },
+          },
+        ],
+        { allowInvalid: true },
+      ),
+    );
+    expect(error).toContain(
+      'main.bean:4 opens a string no later quote closes (`"call bank about`)',
+    );
+    expect(committed).toEqual([]);
+  });
 });
 
 // w23-routine/060: the write returned no hashes, so an agent could not verify or undo

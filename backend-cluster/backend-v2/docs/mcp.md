@@ -3420,7 +3420,12 @@ Every write that adds one, the text and file writes included, previews it as
 
 The tool uses the real entry writer, including file routing and the normal web
 quota policy. A routed file nothing includes is included from `main.bean` in
-the same commit, and the summary says so (w23-routine/062). Every write result carries the write outcome first: a `summary`
+the same commit, and the summary says so (w23-routine/062). When a target file
+ends inside an unpopped `pushtag` or `pushmeta` scope, appended entries are
+isolated from it — stepping above trailing plain pushes, or popping the open
+scopes before the batch and re-pushing them after — so added entries keep only
+their own tags and metadata while the file's existing scopes and errors stay
+intact (w31-routine/570). Every write result carries the write outcome first: a `summary`
 of what was written and how many new bean-check errors it introduced, then
 `wrote` (files touched), `entryHashes`, and `validation` (`errorsBefore`,
 `errorsAfter`, `newErrors`) — learn about a broken ledger from the write

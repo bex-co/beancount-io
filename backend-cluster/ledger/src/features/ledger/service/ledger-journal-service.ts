@@ -6,11 +6,7 @@ import {
   addIncludes,
   assertLiteralIncludePath,
 } from "@/features/ledger/utils/routed-includes";
-import {
-  lineEndingOf,
-  withLineEnding,
-  withoutTrailingNewlines,
-} from "@/features/ledger/utils/line-ending";
+import { appendBlocks } from "@/features/ledger/utils/line-ending";
 import { posix } from "node:path";
 import { parseLedgerId } from "@/shared/str";
 import { entryCount } from "@/features/ledger/utils/entry-count";
@@ -47,7 +43,6 @@ import {
   discoveredDocumentFile,
   deriveReportAccounts,
   directiveToText,
-  endPushScopePlan,
   entryBalances,
   entryDocumentFiles,
   filesAsStockLexes,
@@ -91,7 +86,6 @@ import {
   windowEndInclusive,
 } from "@/foundation/rustledger";
 import { pluginEntrySources } from "@/foundation/rustledger/plugin-entry-sources";
-import { withDeclarationsAsRead } from "@/foundation/rustledger/parseable-files";
 import {
   loadCachedFileMapForRepo,
   type GiteaCommitClient,
@@ -381,86 +375,6 @@ function relocateSlices(
     }
     throw new NotFoundError("Entry", target.base);
   });
-}
-
-const UTF8_BOM = String.fromCharCode(0xfeff);
-
-/**
- * Append `block` to `toPath`'s content (`current`) in its own line ending,
- * isolated from any unpopped `pushtag`/`pushmeta` scope active at EOF
- * (w31-routine/493). Returns the written content, the 0-based line where
- * `block` starts, and the line edit that wrote it. Lines below it, when it
- * steps above trailing pushes, map back across it (w31-routine/116), and its
- * own lines are not in `toPath` yet (w23-routine/431).
- */
-function appendToMoveTarget(
-  current: string | null,
-  block: string,
-): { content: string; blockStart: number; edit: LineEdit } {
-  const bom = current !== null && current.startsWith(UTF8_BOM) ? UTF8_BOM : "";
-  const raw = current === null ? null : bom ? current.slice(1) : current;
-  if (raw === null || raw.trim() === "") {
-    return {
-      content: `${bom}${withLineEnding(block, "\n")}\n`,
-      blockStart: 0,
-      edit: {
-        start: 0,
-        end: raw === null ? 0 : raw.split("\n").length,
-        lines: block.split("\n").length,
-      },
-    };
-  }
-  const eol = lineEndingOf(raw);
-  const kept = withoutTrailingNewlines(raw);
-  const lines = kept.split("\n");
-  const { insertBeforeLine, open } = endPushScopePlan(
-    kept,
-    withDeclarationsAsRead,
-  );
-  const body = withLineEnding(block, eol);
-  if (open.length === 0 && insertBeforeLine === lines.length) {
-    return {
-      content: `${bom}${kept}${eol}${eol}${body}${eol}`,
-      blockStart: lines.length + 1,
-      edit: {
-        start: lines.length,
-        end: lines.length,
-        lines: body.split("\n").length + 1,
-      },
-    };
-  }
-  const pops = [...open].reverse().map(({ pop }) => pop);
-  const pushes = open.map(({ push }) => withLineEnding(push, eol));
-  const inserted = [...pops, body, ...pushes].join(eol);
-  let beforeEnd = insertBeforeLine;
-  while (beforeEnd > 0 && lines[beforeEnd - 1]!.trim() === "") beforeEnd -= 1;
-  const before =
-    beforeEnd === 0
-      ? ""
-      : withoutTrailingNewlines(lines.slice(0, beforeEnd).join("\n"));
-  const tail =
-    insertBeforeLine === lines.length
-      ? ""
-      : withoutTrailingNewlines(lines.slice(insertBeforeLine).join("\n"));
-  const prefix = before === "" ? "" : `${before}${eol}${eol}`;
-  const blockStart = (before === "" ? 0 : beforeEnd + 1) + pops.length;
-  const content =
-    tail === ""
-      ? `${bom}${prefix}${inserted}${eol}`
-      : `${bom}${prefix}${inserted}${eol}${eol}${tail}${eol}`;
-  const written = (before === "" ? 0 : 1) + inserted.split("\n").length;
-  if (insertBeforeLine === lines.length) {
-    return {
-      content,
-      blockStart,
-      edit: { start: beforeEnd, end: lines.length, lines: written },
-    };
-  }
-  return {
-    content,
-    blockStart,
-    edit: { start: beforeEnd, end: insertBeforeLine, lines: written + 1 },
-  };
 }
 
 /** Where each transform edited its file, recorded when it runs (w31-routine/116). */
@@ -2217,20 +2131,22 @@ export class LedgerJournalService implements ILedgerJournalService {
         repoFiles.has(path),
       ),
     );
-    const block = texts.map(withoutTrailingNewlines).join("\n\n");
-
     // After a blank line, in the target's own line ending (w21/673), isolated
     // from any open pushtag/pushmeta scope at EOF of toPath (w31-routine/493).
-    // Where the block starts locates every moved entry's post-move hash.
+    // Where each block lands locates every moved entry's post-move hash.
     // toPath has none of its lines yet, so a refusal names an error in them
     // by the entry being moved, not by a line past toPath's end (w23-routine/431).
     const adds = `in ${moved.length === 1 ? "the entry" : "an entry"} being moved to ${toPath}`;
-    let blockStart = 0;
+    let ranges: ReplacedSourceRange[] = [];
     transforms.set(toPath, (current) => {
-      const appended = appendToMoveTarget(current, block);
-      blockStart = appended.blockStart;
-      edits.set(toPath, [{ ...appended.edit, adds }]);
-      return appended.content;
+      const appended = appendBlocks(
+        current ?? "",
+        texts,
+        texts.map(() => adds),
+      );
+      ranges = appended.blocks.map((block) => ({ file: toPath, ...block }));
+      edits.set(toPath, appended.edits);
+      return appended.text;
     });
     const includeAdded = includeFrom !== undefined && !reached;
     if (includeFrom !== undefined && !reached) {
@@ -2273,13 +2189,6 @@ export class LedgerJournalService implements ILedgerJournalService {
     // document filename (w31-routine/133) or an identical twin whose position
     // shifts (w31-routine/493) changes the hash even when the entry's text did
     // not.
-    const ranges: ReplacedSourceRange[] = [];
-    let start = blockStart;
-    for (const text of texts) {
-      const lineCount = withoutTrailingNewlines(text).split("\n").length;
-      ranges.push({ file: toPath, startLine: start, lineCount });
-      start += lineCount + 1;
-    }
     const resolved = await this.resolveEntryHashesAt(
       projected,
       entryPoint,

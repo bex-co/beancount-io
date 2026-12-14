@@ -639,4 +639,127 @@ describe("bulk entries refuse a write that adds ledger errors", () => {
       `${multilineMain}include "txns/2026.bean"\n`,
     );
   });
+
+  // w31-routine/570: an error inside an entry added between pop/push lines or
+  // stepped above trailing pushes still names the entry, and pre-existing
+  // unpopped-push errors do not block a clean add.
+  describe("error reporting with open push scopes at EOF (w31-routine/570)", () => {
+    const CLOSED_TX = {
+      type: "transaction",
+      item: {
+        date: "2026-12-13",
+        flag: "*",
+        narration: "Jar",
+        postings: [
+          { account: "Assets:Old", units: { number: "-5", currency: "USD" } },
+          { account: "Assets:Cash", units: { number: "5", currency: "USD" } },
+        ],
+      },
+    };
+
+    it("names the added entry when refused inside a pop/push isolation block", async () => {
+      mainContent = [
+        DEFAULT_MAIN.trimEnd(),
+        "2026-01-01 open Assets:Old USD",
+        "2026-02-01 close Assets:Old",
+        "pushtag #work",
+        '2026-01-10 * "scoped"',
+        "  Assets:Cash  1.00 USD",
+        "  Equity:Opening  -1.00 USD",
+        "",
+      ].join("\n");
+      const response = await post({
+        entries: [open("Assets:Savings"), CLOSED_TX],
+      });
+      const body = (await response.json()) as Record<string, any>;
+      expect(response.status).toBe(400);
+      expect(body.code).toBe("NEW_LEDGER_ERRORS");
+      expect(body.details.detail).toBe(
+        "Posting to inactive account Assets:Old (in entry 1 being added to main.bean)",
+      );
+      expect(committed).toEqual([]);
+    });
+
+    it("names the added entry when refused while stepping above trailing pushes", async () => {
+      mainContent = [
+        DEFAULT_MAIN.trimEnd(),
+        "2026-01-01 open Assets:Old USD",
+        "2026-02-01 close Assets:Old",
+        "",
+        "pushtag #work",
+        'pushmeta project: "alpha"',
+        "",
+      ].join("\n");
+      const response = await post({ entries: [CLOSED_TX] });
+      const body = (await response.json()) as Record<string, any>;
+      expect(response.status).toBe(400);
+      expect(body.code).toBe("NEW_LEDGER_ERRORS");
+      expect(body.details.detail).toBe(
+        "Posting to inactive account Assets:Old (in the entry being added to main.bean)",
+      );
+      expect(committed).toEqual([]);
+    });
+
+    it("preserves pre-existing unpopped-push errors without blocking a valid dryRun or commit, and honors allowInvalid", async () => {
+      mainContent = [
+        DEFAULT_MAIN.trimEnd(),
+        "",
+        "pushtag #work",
+        'pushmeta project: "alpha"',
+        "",
+      ].join("\n");
+      baselineErrors = [
+        {
+          message: "pushtag 'work' was never popped",
+          source: { filename: "main.bean", lineno: 4 },
+        },
+        {
+          message: "pushmeta 'project' was never popped",
+          source: { filename: "main.bean", lineno: 5 },
+        },
+      ];
+
+      const preview = await post({
+        entries: [open("Assets:Savings")],
+        dryRun: true,
+      });
+      const previewBody = (await preview.json()) as Record<string, any>;
+      expect(preview.status).toBe(200);
+      expect(previewBody.data.errors_before).toBe(2);
+      expect(previewBody.data.errors_after).toBe(2);
+      expect(previewBody.data.new_errors).toEqual([]);
+      expect(committed).toEqual([]);
+
+      const commit = await post({ entries: [open("Assets:Savings")] });
+      const commitBody = (await commit.json()) as Record<string, any>;
+      expect(commit.status).toBe(200);
+      expect(commitBody.data.errors_before).toBe(2);
+      expect(commitBody.data.errors_after).toBe(2);
+      expect(commitBody.data.new_errors).toEqual([]);
+      expect(committed).toHaveLength(1);
+      expect(fromB64(committed[0].files[0].content)).toBe(
+        [
+          DEFAULT_MAIN.trimEnd(),
+          "",
+          "2026-10-17 open Assets:Savings                                  USD",
+          "",
+          "pushtag #work",
+          'pushmeta project: "alpha"',
+          "",
+        ].join("\n"),
+      );
+
+      committed.length = 0;
+      const forced = await post({
+        entries: [open("Assets:Cash")],
+        allowInvalid: true,
+      });
+      const forcedBody = (await forced.json()) as Record<string, any>;
+      expect(forced.status).toBe(200);
+      expect(committed).toHaveLength(1);
+      expect(forcedBody.data.errors_before).toBe(2);
+      expect(forcedBody.data.errors_after).toBe(3);
+      expect(forcedBody.data.new_errors).toHaveLength(1);
+    });
+  });
 });
