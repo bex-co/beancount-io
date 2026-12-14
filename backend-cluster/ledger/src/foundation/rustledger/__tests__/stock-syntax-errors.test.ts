@@ -7174,3 +7174,109 @@ describe("a run of dated lines stock's parser refuses", () => {
     ]);
   });
 });
+
+// w31-routine/594: date-glued `balance` (and other dated directives) must be
+// read by `directiveSyntaxError` so invalid syntax is dropped and reported,
+// while column-0 mid-currency tolerances stay dropped without duplicating
+// `midCurrencyToleranceErrors`'s TOLERANCE error.
+describe("date-glued directives and mid-currency balance tolerances (w31-routine/594)", () => {
+  const LEDGER_PREFIX = [
+    "2026-01-01 open Assets:Cash USD",
+    "2026-01-01 open Equity:Opening USD",
+    '2026-01-01 * "Open"',
+    "  Assets:Cash  50 USD",
+    "  Equity:Opening  -50 USD",
+  ];
+
+  it.each<[string, string]>([
+    [
+      "standard mid-currency tolerance",
+      "2026-01-02 balance Assets:Cash 49.75 USD ~ 0.05 USD",
+    ],
+    [
+      "parenthesized amount mid-currency tolerance",
+      "2026-01-02 balance Assets:Cash (9999) USD ~ 0.05 USD",
+    ],
+    [
+      "currency-glued mid-currency tolerance",
+      "2026-01-02 balance Assets:Cash 9999USD ~ 0.05 USD",
+    ],
+    [
+      "date-glued balance mid-currency tolerance",
+      "2026-01-02balance Assets:Cash 50 USD ~ 0.05 USD",
+    ],
+    [
+      "date-glued parenthesized currency-glued mid-currency tolerance",
+      "2026-01-02balance Assets:Cash (9999)USD ~ 0.05 USD",
+    ],
+  ])(
+    "drops %s without emitting a duplicate P0012 beside TOLERANCE",
+    (_label, line) => {
+      const files = { "main.bean": [...LEDGER_PREFIX, line, ""].join("\n") };
+      expect(stockSyntaxErrors(files, "main.bean", [], true)).toEqual([]);
+      expect(directivesStockDrops(files, "main.bean", [], true)).toEqual(
+        new Map([["main.bean", [[5, 6]]]]),
+      );
+    },
+  );
+
+  it.each([
+    "2026-01-02 balance Assets:Cash (40 + 10) ~ 0.05 USD",
+    "2026-01-02balance Assets:Cash (40 + 10) ~ 0.05 USD",
+    "2026-01-02balance Assets:Cash 50 USD",
+    "2026-01-02 balance Assets:Cash 50 USD ; ~ 0.05 USD",
+  ])("keeps valid balance %p clean and undropped", (line) => {
+    const files = { "main.bean": [...LEDGER_PREFIX, line, ""].join("\n") };
+    expect(stockSyntaxErrors(files, "main.bean", [], true)).toEqual([]);
+    expect(directivesStockDrops(files, "main.bean", [], true).size).toBe(0);
+  });
+
+  it("reports and drops other trailing tokens on date-glued directives", () => {
+    const files = {
+      "main.bean": [
+        ...LEDGER_PREFIX,
+        "2026-01-02balance Assets:Cash 50 USD USD",
+        "2026-01-02close Assets:Cash USD",
+        "",
+      ].join("\n"),
+    };
+    const found = stockSyntaxErrors(files, "main.bean", [], true);
+    expect(found.map((e) => `${e.line} ${e.code} ${e.message}`)).toEqual([
+      "6 P0012 syntax error, unexpected CURRENCY, expecting end of file or EOL: nothing may follow a balance directive's amount",
+      "7 P0012 syntax error, unexpected CURRENCY, expecting end of file or EOL: nothing may follow a close directive's account",
+    ]);
+    expect(directivesStockDrops(files, "main.bean", [], true)).toEqual(
+      new Map([
+        [
+          "main.bean",
+          [
+            [5, 6],
+            [6, 7],
+          ],
+        ],
+      ]),
+    );
+  });
+
+  it("still reports P0012 on a recovered mid-currency balance tolerance outside column 0", () => {
+    const files = {
+      "main.bean": [
+        ...LEDGER_PREFIX,
+        "// 2026-01-02 balance Assets:Cash (9999) USD ~ 0.05 USD",
+        "",
+      ].join("\n"),
+    };
+    const found = stockSyntaxErrors(files, "main.bean", [], true);
+    expect(
+      found.some(
+        (e) =>
+          e.line === 6 &&
+          e.code === "P0012" &&
+          e.message.includes("unexpected TILDE"),
+      ),
+    ).toBe(true);
+    expect(directivesStockDrops(files, "main.bean", [], true)).toEqual(
+      new Map([["main.bean", [[5, 6]]]]),
+    );
+  });
+});

@@ -1,4 +1,5 @@
 import type { BeancountError, FileMap } from "@rustledger/wasm";
+import { midCurrencyTolerancesInLines } from "./balance-tolerance-syntax";
 import { indexBlocks } from "./block-index";
 import { UNDECODABLE_SOURCE } from "./file-map-loader";
 import { costReadShortLine, mayReadCostShort } from "./cost-read-short";
@@ -1374,12 +1375,13 @@ function readingSyntaxError(
 }
 
 /**
- * The keyword of a dated directive read by {@link DIRECTIVE_READINGS}, and
- * whatever is written against it: stock's lexer reads `openopen`, `open-` and
- * `open1` as the keyword and a token after it (w31-routine/290).
+ * The keyword of a dated directive read by {@link DIRECTIVE_READINGS}, spaced
+ * or written directly against its date (`2026-01-02balance`, w31-routine/594),
+ * and whatever is written against it: stock's lexer reads `openopen`, `open-`
+ * and `open1` as the keyword and a token after it (w31-routine/290).
  */
 const DIRECTIVE_KEYWORD = new RegExp(
-  String.raw`^${SOURCE_DATE}[ \t]+(close|commodity|pad|event|query|note|document|price|balance|open|custom)`,
+  String.raw`^${SOURCE_DATE}[ \t\r]*(close|commodity|pad|event|query|note|document|price|balance|open|custom)`,
   "u",
 );
 
@@ -2765,6 +2767,10 @@ function scan(
     // (w31-routine/266); no line or column moves.
     const masked = withStrayQuotesMasked(source);
     const readLines = masked === source ? sourceLines : masked.split("\n");
+    const toleranceLines =
+      masked.includes("~") && masked.includes("balance")
+        ? midCurrencyTolerancesInLines(readLines)
+        : undefined;
     const strayRanges = strayQuoteLineRanges(source);
     const runaways = strayRanges.length === 0 ? [] : runawayStrings(source);
     const recovered = recoveredRangeStarts(readLines, strayRanges);
@@ -3487,26 +3493,34 @@ function scan(
           block.startLine + syntax.index - (syntax.nextLine === true ? 1 : 0),
         );
       // A silent syntax error assumes the engine refused its line itself
-      // (w31-routine/243, w31-routine/593). When the real engine read that line
-      // clean (`engineChecked && !engineRefusedLine(...)`), dropping the
-      // directive without reporting would erase it with `valid: true`: report
-      // stock's error here instead.
+      // (w31-routine/243, w31-routine/593) — or, for `BALANCE`'s `TILDE`,
+      // that `midCurrencyToleranceErrors` reported `TOLERANCE` on that exact
+      // column-0 line (w31-routine/594). When neither handled it, dropping
+      // the directive without reporting would erase it with `valid: true`:
+      // report stock's error here instead.
       const syntaxLine =
         syntax === undefined
           ? -1
           : block.startLine + syntax.index - (syntax.nextLine === true ? 1 : 0);
+      const toleranceHandled =
+        syntax?.silent === true &&
+        block.recovered === undefined &&
+        trailer === undefined &&
+        syntax.index === 0 &&
+        syntax.nextLine !== true &&
+        toleranceLines?.has(block.startLine) === true;
       const engineMissedSilent =
         engineChecked &&
         syntax?.silent === true &&
-        !engineRefusedLine(syntaxLine);
+        !engineRefusedLine(syntaxLine) &&
+        !toleranceHandled;
       if (
         syntax !== undefined &&
         failed === syntax &&
         !quiet &&
         (syntax.silent !== true ||
-          engineBlind(syntax) ||
-          restatedOn ||
-          engineMissedSilent) &&
+          (!toleranceHandled &&
+            (engineBlind(syntax) || restatedOn || engineMissedSilent))) &&
         !engineOwns
       ) {
         reported = true;

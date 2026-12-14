@@ -9802,6 +9802,74 @@ async function main(): Promise<void> {
     !validTolerance.errors.some((e) => e.code === "TOLERANCE"),
     "the valid balance tolerance spelling stays clean",
   );
+  // w31-routine/594: parenthesized amounts, currencies glued to numbers or `)`,
+  // and date-glued `balance` with a mid-currency `~` are also accepted by raw
+  // rustledger 0.24.0; each must emit a single TOLERANCE error (`valid: false`)
+  // and drop the balance directive so a failing balance never passes or runs
+  // stock-invalid tolerance syntax.
+  for (const [label, balanceLine] of [
+    [
+      "parenthesized failing balance",
+      "2026-08-30 balance Assets:Cash (9999) USD ~ 0.05 USD",
+    ],
+    [
+      "currency-glued failing balance",
+      "2026-08-30 balance Assets:Cash 9999USD ~ 0.05 USD",
+    ],
+    [
+      "date-glued matching balance",
+      "2026-08-30balance Assets:Cash 49.75 USD ~ 0.05 USD",
+    ],
+    [
+      "date-glued failing balance",
+      "2026-08-30balance Assets:Cash 9999 USD ~ 0.05 USD",
+    ],
+    [
+      "date-glued parenthesized currency-glued failing balance",
+      "2026-08-30balance Assets:Cash (9999)USD ~ 0.05 USD",
+    ],
+  ]) {
+    const files = toleranceLedger(balanceLine);
+    const raw = await rawValidate(files, "main.beancount");
+    assert(
+      !raw.errors.some((e) => e.code === "LOAD" || e.code === "P0012"),
+      `the raw engine still parses ${label} without syntax errors, so the rule is load-bearing`,
+    );
+    const parsed = await parseLedgerFiles(files, "main.beancount");
+    assert(
+      !parsed.valid &&
+        parsed.errors.length === 1 &&
+        parsed.errors[0]?.code === "TOLERANCE" &&
+        parsed.errors[0]?.line === 6,
+      `${label} emits one TOLERANCE error at line 6 and drops the balance (got ${JSON.stringify(parsed.errors.map((e) => `${e.code}@${e.line}:${e.message}`))})`,
+    );
+  }
+  for (const validLine of [
+    "2026-08-30 balance Assets:Cash (40 + 9.75) ~ 0.05 USD",
+    "2026-08-30balance Assets:Cash (40 + 9.75) ~ 0.05 USD",
+    "2026-08-30 balance Assets:Cash 49.75 USD ; ~ 0.05 USD",
+  ]) {
+    const parsed = await parseLedgerFiles(
+      toleranceLedger(validLine),
+      "main.beancount",
+    );
+    assert(
+      parsed.valid && parsed.errors.length === 0,
+      `valid tolerance control stays clean: ${validLine} (got ${JSON.stringify(parsed.errors.map((e) => `${e.code}@${e.line}:${e.message}`))})`,
+    );
+  }
+  const failingValidParen = await parseLedgerFiles(
+    toleranceLedger("2026-08-30 balance Assets:Cash (9999) ~ 0.05 USD"),
+    "main.beancount",
+  );
+  assert(
+    !failingValidParen.valid &&
+      failingValidParen.errors.some(
+        (e) => e.code === "E2002" && e.line === 6,
+      ) &&
+      !failingValidParen.errors.some((e) => e.code === "TOLERANCE"),
+    "a valid parenthesized tolerance that genuinely fails keeps its E2002 error",
+  );
   // w23-routine/240: stock refuses these three and the engine (0.24.0) loads them, so
   // the snapshot reports each at its line. The raw-engine assertions say when
   // the engine catches up: delete that rule from `stock-syntax-errors.ts`.
