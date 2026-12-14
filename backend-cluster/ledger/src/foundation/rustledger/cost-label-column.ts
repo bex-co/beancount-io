@@ -2,10 +2,13 @@ import {
   aliasName,
   applyEdits,
   type Edit,
+  endsClauseItem,
+  isCallParen,
   isKeywordToken,
   lower,
   type Own,
   postingRowsOf,
+  readsClauseAlias,
   selectScopes,
 } from "./bql-select-scopes";
 import { type Token, tokenize } from "./bql-tokens";
@@ -65,30 +68,6 @@ const COLUMN = "cost_label";
 
 type Clause = Own["clause"];
 
-/** Words that precede a grouping or subquery `(`, never a function call. */
-const NON_CALL_WORDS: ReadonlySet<string> = new Set([
-  "select",
-  "distinct",
-  "all",
-  "from",
-  "where",
-  "group",
-  "having",
-  "order",
-  "pivot",
-  "limit",
-  "by",
-  "and",
-  "or",
-  "not",
-  "in",
-  "is",
-  "as",
-  "on",
-  "between",
-  "over",
-]);
-
 type Reference = {
   token: Token;
   clause: Clause;
@@ -121,9 +100,7 @@ function editsFor(own: Own[], significant: Token[]): Edit[] {
     const entry = own[i] as Own;
     const { token, rel, clause } = entry;
     if (token.text === "(") {
-      const before = own[i - 1]?.token;
-      const isCall =
-        before?.kind === "word" && !NON_CALL_WORDS.has(lower(before));
+      const isCall = isCallParen(own, i);
       callParens.push(isCall);
       if (isCall) callDepth += 1;
       continue;
@@ -161,7 +138,7 @@ function editsFor(own: Own[], significant: Token[]): Edit[] {
         rel === 0 &&
         startsSelectItem(own, i) &&
         endsClauseItem(own[i + 1], "select"),
-      readsAlias: readsClauseAlias(own, i, entry, callDepth),
+      readsAlias: readsClauseAlias(own, i, entry, callDepth, significant),
     });
   }
   const aliased = alias || references.some((reference) => reference.bareItem);
@@ -178,78 +155,6 @@ function editsFor(own: Own[], significant: Token[]): Edit[] {
   return edits;
 }
 
-/**
- * Whether `own[index]` sits where rustledger resolves a `SELECT` alias named
- * `cost_label` instead of the raw postings column:
- * - a standalone bare `GROUP BY` key (`GROUP BY cost_label`);
- * - a standalone `ORDER BY` key, bare or wrapped in grouping parentheses,
- *   optionally followed by `ASC` or `DESC` (`ORDER BY cost_label DESC`,
- *   `ORDER BY (cost_label)`);
- * - a `HAVING` reference outside any function call (`HAVING cost_label = ''`),
- *   not inside `max(cost_label)`, `first(cost_label)`, `upper(cost_label)`, …
- */
-function readsClauseAlias(
-  own: readonly Own[],
-  index: number,
-  entry: Own,
-  callDepth: number,
-): boolean {
-  if (entry.clause === "group") {
-    return (
-      entry.rel === 0 &&
-      startsKey(own, index, "group") &&
-      endsClauseItem(own[index + 1], "group")
-    );
-  }
-  if (entry.clause === "order") {
-    return isOrderKey(own, index, entry.rel);
-  }
-  if (entry.clause === "having") {
-    return callDepth === 0;
-  }
-  return false;
-}
-
-/** Whether `own[index]` starts a key in `GROUP BY` or `ORDER BY`. */
-function startsKey(
-  own: readonly Own[],
-  index: number,
-  clause: "group" | "order",
-): boolean {
-  const previous = own[index - 1];
-  if (previous === undefined || previous.clause !== clause) return false;
-  if (previous.token.text === ",") return true;
-  if (lower(previous.token) !== "by") return false;
-  const lead = own[index - 2];
-  return lead?.clause === clause && lower(lead.token) === clause;
-}
-
-/**
- * Whether `own[index]` is a standalone `ORDER BY` sort key, bare or wrapped
- * only in grouping parentheses, optionally followed by `ASC`/`DESC`.
- */
-function isOrderKey(own: readonly Own[], index: number, rel: number): boolean {
-  let open = 0;
-  while (
-    open < rel &&
-    own[index - 1 - open]?.token.text === "(" &&
-    own[index + 1 + open]?.token.text === ")"
-  ) {
-    open += 1;
-  }
-  if (rel - open !== 0) return false;
-  if (!startsKey(own, index - open, "order")) return false;
-  const next = own[index + 1 + open];
-  const after =
-    next !== undefined &&
-    next.clause === "order" &&
-    next.token.kind === "word" &&
-    /^(?:asc|desc)$/i.test(next.token.text)
-      ? own[index + 2 + open]
-      : next;
-  return endsClauseItem(after, "order");
-}
-
 /** Whether `own[index]` starts an item in its SELECT list. */
 function startsSelectItem(own: readonly Own[], index: number): boolean {
   if (index === 1) return true;
@@ -259,11 +164,4 @@ function startsSelectItem(own: readonly Own[], index: number): boolean {
   if (index !== 2) return false;
   const word = lower(previous);
   return word === "distinct" || word === "all";
-}
-
-/** Whether an item in `clause` ends before `entry`. */
-function endsClauseItem(entry: Own | undefined, clause: Clause): boolean {
-  if (entry === undefined || entry.clause !== clause) return true;
-  const { text } = entry.token;
-  return entry.rel === 0 && (text === "," || text === ")" || text === ";");
 }

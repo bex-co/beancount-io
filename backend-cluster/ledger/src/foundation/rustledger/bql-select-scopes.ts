@@ -1276,6 +1276,143 @@ export function applyEdits(query: string, edits: Edit[]): string {
   return out + query.slice(cursor);
 }
 
+/** Words that precede a grouping or subquery `(`, never a function call. */
+const NON_CALL_WORDS: ReadonlySet<string> = new Set([
+  "select",
+  "distinct",
+  "all",
+  "from",
+  "where",
+  "group",
+  "having",
+  "order",
+  "pivot",
+  "limit",
+  "by",
+  "and",
+  "or",
+  "not",
+  "in",
+  "is",
+  "as",
+  "on",
+  "between",
+  "over",
+]);
+
+/** Whether `own[openIndex]` opens a function call rather than grouping parens. */
+export function isCallParen(own: readonly Own[], openIndex: number): boolean {
+  const before = own[openIndex - 1]?.token;
+  return before?.kind === "word" && !NON_CALL_WORDS.has(lower(before));
+}
+
+/** Whether an item in `clause` ends before `entry`. */
+export function endsClauseItem(
+  entry: Own | undefined,
+  clause: Clause,
+): boolean {
+  if (entry === undefined || entry.clause !== clause) return true;
+  const { text } = entry.token;
+  return entry.rel === 0 && (text === "," || text === ")" || text === ";");
+}
+
+/**
+ * Whether `own[index]` sits where rustledger resolves a `SELECT` alias instead
+ * of a raw postings column (w31-routine/495, w31-routine/611):
+ * - a standalone bare `GROUP BY` or `PIVOT BY` key (`GROUP BY cost`,
+ *   `PIVOT BY account, cost`);
+ * - a standalone `ORDER BY` key, bare or wrapped in grouping parentheses,
+ *   optionally followed by `ASC` or `DESC` (`ORDER BY cost DESC`,
+ *   `ORDER BY (cost)`);
+ * - a `HAVING` reference outside any function call (`HAVING cost > 0`),
+ *   not inside `sum(cost)`, `number(cost)`, `upper(cost)`, …
+ */
+export function readsClauseAlias(
+  own: readonly Own[],
+  index: number,
+  entry: Own,
+  callDepth: number,
+  significant: Token[],
+): boolean {
+  if (entry.clause === "group" || entry.clause === "pivot") {
+    return (
+      entry.rel === 0 &&
+      startsClauseKey(own, index, entry.clause, significant) &&
+      endsClauseItem(own[index + 1], entry.clause)
+    );
+  }
+  if (entry.clause === "order") {
+    return isOrderKey(own, index, entry.rel, significant);
+  }
+  if (entry.clause === "having") {
+    return callDepth === 0;
+  }
+  return false;
+}
+
+/** Whether `own[index]` starts a key in `GROUP BY`, `ORDER BY`, or `PIVOT BY`. */
+function startsClauseKey(
+  own: readonly Own[],
+  index: number,
+  clause: "group" | "order" | "pivot",
+  significant: Token[],
+): boolean {
+  const previous = own[index - 1];
+  if (
+    previous === undefined ||
+    previous.clause !== clause ||
+    previous.rel !== 0
+  ) {
+    return false;
+  }
+  if (previous.token.text === ",") return true;
+  if (
+    lower(previous.token) !== "by" ||
+    !isKeywordToken(significant, previous.token)
+  ) {
+    return false;
+  }
+  const lead = own[index - 2];
+  return (
+    lead !== undefined &&
+    lead.clause === clause &&
+    lead.rel === 0 &&
+    lower(lead.token) === clause &&
+    isKeywordToken(significant, lead.token)
+  );
+}
+
+/**
+ * Whether `own[index]` is a standalone `ORDER BY` sort key, bare or wrapped
+ * only in grouping parentheses, optionally followed by `ASC`/`DESC`.
+ */
+function isOrderKey(
+  own: readonly Own[],
+  index: number,
+  rel: number,
+  significant: Token[],
+): boolean {
+  let open = 0;
+  while (
+    open < rel &&
+    own[index - 1 - open]?.token.text === "(" &&
+    own[index + 1 + open]?.token.text === ")"
+  ) {
+    open += 1;
+  }
+  if (rel - open !== 0) return false;
+  if (!startsClauseKey(own, index - open, "order", significant)) return false;
+  const next = own[index + 1 + open];
+  const after =
+    next !== undefined &&
+    next.clause === "order" &&
+    next.token.kind === "word" &&
+    /^(?:asc|desc)$/i.test(next.token.text)
+      ? own[index + 2 + open]
+      : next;
+  return endsClauseItem(after, "order");
+}
+
 export function lower(token: Token | undefined): string {
   return token?.kind === "word" ? token.text.toLowerCase() : "";
 }

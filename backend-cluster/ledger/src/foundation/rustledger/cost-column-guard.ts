@@ -1,10 +1,13 @@
 import type { QueryResult } from "@rustledger/wasm";
 import {
+  aliasName,
   fromAt,
+  isCallParen,
   isFromSubquery,
   isKeywordToken,
   lower,
   type Own,
+  readsClauseAlias,
   selectScopes,
 } from "./bql-select-scopes";
 import { type Token, tokenize } from "./bql-tokens";
@@ -31,9 +34,16 @@ import { type Token, tokenize } from "./bql-tokens";
  *   `JOURNAL`, an attribute (`position.cost`), a longer name (`cost_number`),
  *   and string literals and slash-star block comments are not.
  * - In `GROUP BY`, `ORDER BY`, `HAVING` and `PIVOT BY`, a query that declares
- *   `AS cost` reads its alias, as the engine does. In its `SELECT` list and
- *   `WHERE` the word is still the column (the engine resolves aliases only in
- *   those four clauses), so `sum(cost) AS cost` is refused.
+ *   `AS cost` (case-insensitively: `AS cost`, `AS COST`, `AS Cost`, …) reads
+ *   its alias only where the engine resolves SELECT aliases (`readsClauseAlias`,
+ *   w31-routine/611): a standalone bare `GROUP BY` or `PIVOT BY` key, a
+ *   standalone bare or parenthesized `ORDER BY` key (with optional `ASC`/`DESC`),
+ *   or a `HAVING` reference outside any function call. Compound `GROUP BY` /
+ *   `ORDER BY` / `PIVOT BY` expressions (`GROUP BY payee, number(cost)`,
+ *   `GROUP BY (cost)`, `ORDER BY number(cost)`, `ORDER BY sum(cost)`, …),
+ *   function arguments in `HAVING` (`HAVING number(sum(cost)) = 700`), and any
+ *   mention in `SELECT` or `WHERE` still read the raw postings `cost` column
+ *   and are refused.
  * - A query that reads `FROM (SELECT …)` reads the subquery's columns, and a
  *   subquery can only output `cost` by naming it. The subquery's own words
  *   are judged in their own scope.
@@ -46,13 +56,6 @@ import { type Token, tokenize } from "./bql-tokens";
  * Remove once the engine signs the column (or drops it); the live check in
  * `scripts/verify-rustledger.ts` shows when.
  */
-const ALIAS_CLAUSES: ReadonlySet<Own["clause"]> = new Set([
-  "group",
-  "order",
-  "having",
-  "pivot",
-]);
-const QUOTED_IDENT = /^"[A-Za-z_][\w$]*"$/;
 
 /** The query error for a bare `cost` column, or `undefined`. */
 export function costColumnError(query: string): QueryResult | undefined {
@@ -76,16 +79,6 @@ export function costColumnError(query: string): QueryResult | undefined {
       },
     ],
   };
-}
-
-/** Case-preserving alias name after `AS`, accepting bare words and `"ident"` quotes. */
-function exactAliasName(token: Token | undefined): string | undefined {
-  if (token === undefined) return undefined;
-  if (token.kind === "word") return token.text;
-  if (token.kind === "string" && QUOTED_IDENT.test(token.text)) {
-    return token.text.slice(1, -1);
-  }
-  return undefined;
 }
 
 /**
@@ -155,12 +148,25 @@ function scopeMentionsCostColumn(own: Own[], significant: Token[]): boolean {
   const readsSubquery = from !== -1 && isFromSubquery(own, from, significant);
   let hasCostAlias = false;
   let afterSemi = false;
-  const mentions: Array<{ clause: Own["clause"]; afterSemi: boolean }> = [];
+  const callParens: boolean[] = [];
+  let callDepth = 0;
+  const mentions: Array<{ readsAlias: boolean; afterSemi: boolean }> = [];
 
   for (let i = 0; i < own.length; i += 1) {
-    const { token, rel, clause } = own[i] as Own;
+    const entry = own[i] as Own;
+    const { token, rel, clause } = entry;
     if (rel === 0 && token.text === ";") {
       afterSemi = true;
+      continue;
+    }
+    if (token.text === "(") {
+      const isCall = isCallParen(own, i);
+      callParens.push(isCall);
+      if (isCall) callDepth += 1;
+      continue;
+    }
+    if (token.text === ")") {
+      if (callParens.pop() === true) callDepth -= 1;
       continue;
     }
     const prev = own[i - 1]?.token;
@@ -171,11 +177,7 @@ function scopeMentionsCostColumn(own: Own[], significant: Token[]): boolean {
       lower(prev) === "as" &&
       isKeywordToken(significant, prev)
     ) {
-      if (
-        rel === 0 &&
-        clause === "select" &&
-        exactAliasName(token) === "cost"
-      ) {
+      if (rel === 0 && clause === "select" && aliasName(token) === "cost") {
         hasCostAlias = true;
       }
       continue;
@@ -185,12 +187,15 @@ function scopeMentionsCostColumn(own: Own[], significant: Token[]): boolean {
       continue;
     }
     if (afterSemi && lower(prev) === "at") continue;
-    mentions.push({ clause, afterSemi });
+    mentions.push({
+      readsAlias: readsClauseAlias(own, i, entry, callDepth, significant),
+      afterSemi,
+    });
   }
 
   return mentions.some(
     (mention) =>
       mention.afterSemi ||
-      (!readsSubquery && !(ALIAS_CLAUSES.has(mention.clause) && hasCostAlias)),
+      (!readsSubquery && !(mention.readsAlias && hasCostAlias)),
   );
 }

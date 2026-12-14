@@ -8638,6 +8638,173 @@ async function verifyCostAndIdGuardKeywordAliases(): Promise<void> {
 }
 
 /**
+ * w31-routine/611: `costColumnError` must match `AS cost` case-insensitively
+ * (`AS COST`, `AS Cost`) and exempt `cost` in `GROUP BY` / `HAVING` /
+ * `ORDER BY` / `PIVOT BY` only where `@rustledger/wasm` resolves the SELECT
+ * alias — never inside compound expressions or function calls that read the
+ * raw unsigned postings `cost` column.
+ */
+async function verifyCostColumnAliasPositionsAndCase(): Promise<void> {
+  const source = [
+    "2026-01-01 open Assets:Bank:Checking",
+    "2026-01-01 open Assets:Broker:VTI",
+    "2026-01-01 open Income:CapitalGains",
+    '2026-01-02 * "QA-Broker2" "Buy 1"',
+    "  Assets:Broker:VTI         2 VTI {100.00 USD}",
+    "  Assets:Bank:Checking   -200.00 USD",
+    '2026-01-03 * "QA-Broker2" "Sell 1"',
+    "  Assets:Broker:VTI        -2 VTI {100.00 USD} @ 120.00 USD",
+    "  Assets:Bank:Checking    240.00 USD",
+    "  Income:CapitalGains     -40.00 USD",
+    '2026-01-04 * "QA-Broker2" "Buy 2"',
+    "  Assets:Broker:VTI         3 VTI {100.00 USD}",
+    "  Assets:Bank:Checking   -300.00 USD",
+    "",
+  ].join("\n");
+  const files = { "main.bean": source };
+
+  // Pin that the raw engine still leaks unsigned cost (+200 + 200 + 300 = 700)
+  // in HAVING / GROUP BY function calls even when `AS cost` is declared.
+  await withLedger(files, "main.bean", (ledger) => {
+    const rawHaving = ledger.query(
+      "SELECT payee AS cost, count(*) WHERE payee = 'QA-Broker2' GROUP BY payee HAVING number(sum(cost)) = 700",
+    );
+    assert(
+      rawHaving.errors.length === 0,
+      "raw engine still evaluates number(sum(cost)) in HAVING without error (w31-routine/611)",
+    );
+    deepStrictEqual(
+      rawHaving.rows,
+      [["QA-Broker2", 7]],
+      "raw engine still sums unsigned cost (+200 + 200 + 300 = 700) inside HAVING function calls (w31-routine/611)",
+    );
+
+    const rawGroup = ledger.query(
+      "SELECT payee AS cost, count(*) WHERE payee = 'QA-Broker2' GROUP BY payee, number(cost)",
+    );
+    assert(
+      rawGroup.errors.length === 0 && rawGroup.rows.length === 3,
+      "raw engine still groups by raw unsigned number(cost) in GROUP BY (w31-routine/611)",
+    );
+  });
+
+  const shell = new LedgerShellService(
+    singleFileRepoFactory(source) as never,
+    {} as never,
+  );
+  const base = {
+    ledgerId: "synthetic/cost-column-alias-positions-and-case",
+    userId: undefined,
+  };
+
+  for (const query of [
+    "SELECT payee AS cost, count(*) WHERE payee = 'QA-Broker2' GROUP BY payee HAVING number(sum(cost)) = 700",
+    "SELECT payee AS COST, count(*) WHERE payee = 'QA-Broker2' GROUP BY payee HAVING number(sum(COST)) = 700",
+    "SELECT payee AS cost, count(*) WHERE payee = 'QA-Broker2' GROUP BY payee, number(cost)",
+    "SELECT payee AS cost, count(*) WHERE payee = 'QA-Broker2' GROUP BY (cost)",
+    "SELECT payee AS cost, count(*) WHERE payee = 'QA-Broker2' ORDER BY number(cost)",
+    "SELECT account, -sum(number) AS cost GROUP BY account ORDER BY sum(cost)",
+    "SELECT cost AS cost",
+    "SELECT COST AS COST",
+  ]) {
+    const direct = await queryLedgerFilesResult(
+      files,
+      "main.bean",
+      normalizeBqlQueryForEngine(query),
+    );
+    assert(
+      direct.rows.length === 0 &&
+        direct.errors.some((e) => e.message.includes("Use cost(position)")),
+      `queryLedgerFilesResult must refuse unsigned cost bypass: ${query} (w31-routine/611)`,
+    );
+    await rejects(
+      () => shell.queryShell({ ...base, query }),
+      (err: unknown) =>
+        err instanceof BadUserInputError &&
+        err.message.includes("Use cost(position)"),
+      `queryShell must refuse unsigned cost bypass: ${query} (w31-routine/611)`,
+    );
+    await rejects(
+      () => shell.queryShellText({ ...base, query }),
+      (err: unknown) =>
+        err instanceof BadUserInputError &&
+        err.message.includes("Use cost(position)"),
+      `queryShellText must refuse unsigned cost bypass: ${query} (w31-routine/611)`,
+    );
+  }
+
+  const havingUpper = await shell.queryShell({
+    ...base,
+    query:
+      "SELECT account, sum(number) AS COST GROUP BY account HAVING cost > 0",
+  });
+  deepStrictEqual(
+    havingUpper.table?.rows,
+    [["Assets:Broker:VTI", "3"]],
+    "AS COST with HAVING cost > 0 succeeds (w31-routine/611)",
+  );
+  const havingUpperText = await shell.queryShellText({
+    ...base,
+    query:
+      "SELECT account, sum(number) AS COST GROUP BY account HAVING cost > 0",
+  });
+  assert(
+    havingUpperText.rowCount === 1 &&
+      havingUpperText.text.includes("Assets:Broker:VTI"),
+    "queryShellText AS COST with HAVING cost > 0 returns expected row (w31-routine/611)",
+  );
+
+  const groupUpper = await shell.queryShell({
+    ...base,
+    query:
+      "SELECT account, -number * cost_number AS COST FROM postings WHERE cost_number IS NOT NULL GROUP BY account, cost ORDER BY cost",
+  });
+  deepStrictEqual(
+    groupUpper.table?.rows,
+    [
+      ["Assets:Broker:VTI", "-300.00"],
+      ["Assets:Broker:VTI", "-200.00"],
+      ["Assets:Broker:VTI", "200.00"],
+    ],
+    "AS COST FROM postings with GROUP BY account, cost ORDER BY cost succeeds (w31-routine/611)",
+  );
+
+  const orderUpper = await shell.queryShell({
+    ...base,
+    query:
+      "SELECT account, -number * cost_number AS COST WHERE cost_number IS NOT NULL ORDER BY cost",
+  });
+  deepStrictEqual(
+    orderUpper.table?.rows,
+    [
+      ["Assets:Broker:VTI", "-300.00"],
+      ["Assets:Broker:VTI", "-200.00"],
+      ["Assets:Broker:VTI", "200.00"],
+    ],
+    "AS COST with ORDER BY cost succeeds (w31-routine/611)",
+  );
+
+  const pivotUpper = await shell.queryShell({
+    ...base,
+    query:
+      "SELECT account, payee AS COST, count(*) GROUP BY account, cost PIVOT BY account, cost",
+  });
+  deepStrictEqual(
+    pivotUpper.table?.rows,
+    [
+      ["Assets:Broker:VTI", 3],
+      ["Assets:Bank:Checking", 3],
+      ["Income:CapitalGains", 1],
+    ],
+    "AS COST with PIVOT BY account, cost succeeds (w31-routine/611)",
+  );
+
+  console.log(
+    "✓ cost-column-guard refuses compound/call clause bypasses and accepts case-insensitive AS COST aliases (w31-routine/611)",
+  );
+}
+
+/**
  * w31-routine/565: escaped quoted numeric/date metadata and indented/recovered
  * pushmeta preserve string types across BQL, PRINT, commodity_attr, and
  * link_documents (writtenMetaInSource).
@@ -19359,6 +19526,7 @@ poptag #qa-pushed
   await verifySelectAliasKeywordHeaders();
   await verifyCostLabelAndStockKeysKeywordAliases();
   await verifyCostAndIdGuardKeywordAliases();
+  await verifyCostColumnAliasPositionsAndCase();
   await verifyQuotedMetaEscapesAndPushmeta();
   await verifyBulkEntriesOpenPushScopes();
   await verifyDateGluedSourceSlice();
