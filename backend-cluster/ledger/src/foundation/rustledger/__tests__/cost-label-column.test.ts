@@ -106,6 +106,23 @@ describe("withStockCostLabel", () => {
       "SELECT count(*) FROM TRUE AND year = 2026 WHERE cost_label = ''",
       `SELECT count(*) FROM TRUE AND year = 2026 WHERE ${E} = ''`,
     ],
+    // Postings FROM filters starting with dual table/column `accounts` (w31-routine/590).
+    [
+      "SELECT count(*) FROM accounts AND flag = '*' WHERE cost_label = ''",
+      `SELECT count(*) FROM accounts AND flag = '*' WHERE ${E} = ''`,
+    ],
+    [
+      "SELECT count(*) FROM accounts OR year = 2026 WHERE cost_label = ''",
+      `SELECT count(*) FROM accounts OR year = 2026 WHERE ${E} = ''`,
+    ],
+    [
+      "SELECT count(*) FROM accounts IS NOT NULL WHERE cost_label = ''",
+      `SELECT count(*) FROM accounts IS NOT NULL WHERE ${E} = ''`,
+    ],
+    [
+      "SELECT date, cost_label FROM accounts AND flag = '*' LIMIT 2",
+      `SELECT date, ${E} AS cost_label FROM accounts AND flag = '*' LIMIT 2`,
+    ],
     [
       "SELECT cost_label FROM (cost_label = '') WHERE cost_label = ''",
       `SELECT ${E} AS cost_label FROM (cost_label = '') WHERE ${E} = ''`,
@@ -143,6 +160,8 @@ describe("withStockCostLabel", () => {
     "SELECT cost_label FROM #entries",
     "SELECT cost_label FROM entries",
     "SELECT cost_label FROM accounts",
+    "SELECT cost_label FROM accounts WHERE account ~ 'Assets'",
+    "SELECT cost_label FROM #accounts",
     "SELECT cost_label FROM prices",
     // An unknown FROM name or shape: unproven, left alone.
     "SELECT cost_label FROM nosuchtable",

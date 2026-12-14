@@ -240,6 +240,39 @@ describe("query accounts of a transaction that names an account twice", () => {
     );
   });
 
+  it("answers accounts and other_accounts under FROM filters starting with accounts (w31-routine/590)", async () => {
+    mockEngine.answer = () => ({
+      columns: ["account", "accounts", "length(accounts)"],
+      rows: [["Assets:Broker", ["Assets:Broker", "Assets:Broker"], 1]],
+      errors: [],
+    });
+    mockEngine.names = ["account", "accounts", "length(accounts)"];
+    const acctResult = await run(
+      "SELECT account, accounts, length(accounts) FROM accounts AND flag = '*'",
+    );
+    expect(mockRan).toEqual([
+      "SELECT account, accounts, int(length(accounts) - 1 * int(str(id) ~ '^1$')) FROM accounts AND flag = '*'",
+    ]);
+    expect(acctResult.errors).toEqual([]);
+    expect(acctResult.rows).toEqual([["Assets:Broker", ["Assets:Broker"], 1]]);
+
+    mockRan.length = 0;
+    mockEngine.answer = () => ({
+      columns: ["account", "other_accounts", "id", "account"],
+      rows: [["Assets:Broker", [], 1, "Assets:Broker"]],
+      errors: [],
+    });
+    mockEngine.names = ["account", "other_accounts"];
+    const otherResult = await run(
+      "SELECT account, other_accounts FROM accounts AND flag = '*'",
+    );
+    expect(mockRan).toEqual([
+      "SELECT account, other_accounts, id, account FROM accounts AND flag = '*'",
+    ]);
+    expect(otherResult.errors).toEqual([]);
+    expect(otherResult.rows).toEqual([["Assets:Broker", ["Assets:Broker"]]]);
+  });
+
   it("runs every query as written when each transaction names an account once", async () => {
     mockEngine.directives = BROKER.slice(0, 1);
     const rows = [[["Assets:Broker", "Assets:Bank"]]];

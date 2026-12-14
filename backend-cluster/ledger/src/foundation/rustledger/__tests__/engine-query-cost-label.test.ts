@@ -57,8 +57,35 @@ describe("query cost_label", () => {
       "main.beancount",
       "SELECT account WHERE cost_label IS NULL",
     );
+    expect(ran).toEqual([`SELECT account WHERE ${STOCK_COST_LABEL} IS NULL`]);
+  });
+
+  it("rewrites cost_label under FROM filters starting with accounts while leaving table queries alone (w31-routine/590)", async () => {
+    await queryLedgerFilesResult(
+      FILES,
+      "main.beancount",
+      "SELECT count(*) FROM accounts AND flag = '*' WHERE cost_label = ''",
+    );
+    await queryLedgerFilesResult(
+      FILES,
+      "main.beancount",
+      "SELECT count(*) FROM accounts OR year = 2026 WHERE cost_label = ''",
+    );
+    await queryLedgerFilesResult(
+      FILES,
+      "main.beancount",
+      "SELECT count(*) FROM accounts WHERE cost_label = ''",
+    );
+    await queryLedgerFilesResult(
+      FILES,
+      "main.beancount",
+      "SELECT count(*) FROM #accounts WHERE cost_label = ''",
+    );
     expect(ran).toEqual([
-      `SELECT account WHERE ${STOCK_COST_LABEL} IS NULL`,
+      `SELECT count(*) FROM accounts AND flag = '*' WHERE ${STOCK_COST_LABEL} = ''`,
+      `SELECT count(*) FROM accounts OR year = 2026 WHERE ${STOCK_COST_LABEL} = ''`,
+      "SELECT count(*) FROM accounts WHERE cost_label = ''",
+      "SELECT count(*) FROM #accounts WHERE cost_label = ''",
     ]);
   });
 

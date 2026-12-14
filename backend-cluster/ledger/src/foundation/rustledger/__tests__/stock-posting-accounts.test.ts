@@ -89,6 +89,23 @@ describe("withStockPostingAccounts", () => {
       "SELECT date, length(accounts) FROM TRUE AND year = 2026",
       `SELECT date, ${LENGTH} FROM TRUE AND year = 2026`,
     ],
+    // Postings FROM filters starting with dual table/column `accounts` (w31-routine/590).
+    [
+      "SELECT date, length(accounts) FROM accounts AND flag = '*'",
+      `SELECT date, ${LENGTH} FROM accounts AND flag = '*'`,
+    ],
+    [
+      "SELECT date, length(accounts) FROM accounts OR year = 2026",
+      `SELECT date, ${LENGTH} FROM accounts OR year = 2026`,
+    ],
+    [
+      "SELECT date, length(accounts) FROM flag = '*' AND accounts",
+      `SELECT date, ${LENGTH} FROM flag = '*' AND accounts`,
+    ],
+    [
+      "SELECT date, length(accounts) FROM accounts IS NOT NULL",
+      `SELECT date, ${LENGTH} FROM accounts IS NOT NULL`,
+    ],
     [
       "SELECT count(*) FROM (SELECT length(accounts) AS n) WHERE n = 2",
       `SELECT count(*) FROM (SELECT ${LENGTH} AS n) WHERE n = 2`,
@@ -222,6 +239,10 @@ describe("withStockPostingAccounts", () => {
       "NOT flag = '!'",
       "'Assets:Cash' IN accounts",
       "2026 = year",
+      "accounts AND flag = '*'",
+      "accounts OR year = 2026",
+      "flag = '*' AND accounts",
+      "accounts IS NOT NULL",
     ]) {
       const { finish } = withStockPostingAccounts(
         `SELECT date, accounts FROM ${from}`,
@@ -280,6 +301,18 @@ describe("postingAccountsError", () => {
     "SELECT joinstr(accounts) FROM (year = 2026)",
     "SELECT joinstr(accounts) FROM NOT flag = '!'",
     "SELECT joinstr(accounts) FROM 2026 = year",
+    "SELECT joinstr(accounts) FROM accounts AND flag = '*'",
+    "SELECT date FROM accounts = accounts",
+    "SELECT date FROM (accounts) = (accounts)",
+    "SELECT date FROM joinstr(accounts) ~ 'Broker'",
+    "SELECT date WHERE str(accounts) ~ 'Broker'",
+    "SELECT date WHERE accounts != accounts",
+    "SELECT date WHERE flag = '*' AND accounts = accounts",
+    "SELECT date WHERE flag = '*' AND joinstr(accounts) = 'x'",
+    "SELECT date WHERE accounts IN ('Assets:Broker')",
+    "SELECT date WHERE accounts NOT IN ('Assets:Broker')",
+    "SELECT date WHERE (accounts) IN ('Assets:Broker')",
+    "SELECT date, accounts FROM accounts AND flag = '*' ORDER BY accounts",
     "SELECT payee AS id, length(accounts)",
   ])("refuses %s", (query) => {
     const error = postingAccountsError(query, () => REPEATS);
@@ -297,6 +330,20 @@ describe("postingAccountsError", () => {
     "SELECT date, account, accounts FROM NOT flag = '!'",
     "SELECT date, account, accounts FROM 'Assets:Cash' IN accounts",
     "SELECT date, account, accounts FROM 2026 = year",
+    // Boolean/nullness filter checks over `accounts` are duplicate-invariant (w31-routine/590).
+    "SELECT count(*) FROM accounts AND flag = '*' WHERE cost_label = ''",
+    "SELECT count(*) FROM flag = '*' AND accounts WHERE cost_label = ''",
+    "SELECT count(*) FROM accounts OR year = 2026 WHERE cost_label = ''",
+    "SELECT count(*) FROM accounts IS NOT NULL",
+    "SELECT count(*) FROM accounts IS NULL",
+    "SELECT date, account, accounts FROM accounts AND flag = '*'",
+    "SELECT date, account, accounts, length(accounts) FROM accounts AND flag = '*'",
+    "SELECT date FROM (accounts) AND flag = '*'",
+    "SELECT date FROM (accounts AND flag = '*')",
+    "SELECT date FROM (flag = '*' AND accounts)",
+    "SELECT date WHERE accounts AND flag = '*'",
+    "SELECT date WHERE NOT accounts",
+    "SELECT date WHERE accounts IS NOT NULL",
     "SELECT date, accounts AS a WHERE year = 2026 ORDER BY date DESC LIMIT 2",
     "SELECT date, accounts ORDER BY date, 1",
     "SELECT date, accounts ORDER BY date, 1 + 0",

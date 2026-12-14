@@ -48,6 +48,66 @@ const NON_SELECT_NEXT_WORDS: ReadonlySet<string> = new Set([
 ]);
 
 /**
+ * Punctuation that starts an expression after a `FROM` operand (`=`, `!=`,
+ * `<`, `>`, `~`, `+`, `-`, `*`, `/`, `%`, `[`), matching `quoted-column-guard.ts`
+ * and `bql-scan.ts`.
+ */
+const EXPRESSION_START_PUNCT: ReadonlySet<string> = new Set([
+  "=",
+  "!",
+  "<",
+  ">",
+  "~",
+  "+",
+  "-",
+  "*",
+  "/",
+  "%",
+  "[",
+]);
+
+/**
+ * Words that start an expression after a `FROM` operand (`AND`, `OR`, `IN`,
+ * `IS`, `NOT`, `BETWEEN`), matching `quoted-column-guard.ts` and `bql-scan.ts`.
+ */
+const EXPRESSION_START_WORDS: ReadonlySet<string> = new Set([
+  "and",
+  "or",
+  "in",
+  "is",
+  "not",
+  "between",
+]);
+
+/**
+ * Whether `significant[at]` continues a `FROM` filter expression after an
+ * operand rather than ending a table reference (e.g. `FROM accounts AND …` vs
+ * `FROM accounts WHERE …`, w31-routine/590).
+ */
+function startsExpressionAfterFrom(
+  significant: readonly Token[],
+  at: number,
+): boolean {
+  const next = significant[at];
+  if (next === undefined) return false;
+  if (next.kind === "word") {
+    return EXPRESSION_START_WORDS.has(next.text.toLowerCase());
+  }
+  if (next.kind !== "other" || !EXPRESSION_START_PUNCT.has(next.text)) {
+    return false;
+  }
+  // Do not mistake an unstripped `/*` block comment for the division operator.
+  if (
+    next.text === "/" &&
+    significant[at + 1]?.text === "*" &&
+    next.end === significant[at + 1]?.start
+  ) {
+    return false;
+  }
+  return true;
+}
+
+/**
  * Whether `tokens[at]` opens a parenthesized subquery: `(` followed, after any
  * nested `(`, by the word `SELECT` (case-insensitive) starting a target list
  * rather than a column expression such as `(select)` or `(select = 'x')`.
@@ -116,8 +176,13 @@ export function rowsAfterFrom(
   ) {
     return "postings";
   }
-  if (TABLE_COLUMNS.has(name)) return "other";
   if (significant[at + 1]?.text === "(") return "postings";
+  if (
+    TABLE_COLUMNS.has(name) &&
+    !startsExpressionAfterFrom(significant, at + 1)
+  ) {
+    return "other";
+  }
   return TABLE_COLUMNS.get("postings")?.has(name) === true
     ? "postings"
     : "other";

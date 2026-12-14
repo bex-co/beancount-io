@@ -39,7 +39,9 @@ import { idPattern, type RepeatedAccounts } from "./stock-other-accounts";
  * names an account twice, a SELECT over the default table is answered as
  * stock:
  *
- * - `<x> IN accounts` and `NOT IN` run as written.
+ * - `<x> IN accounts`, `NOT IN`, and boolean/nullness filter checks
+ *   (`FROM accounts AND …`, `WHERE accounts IS NOT NULL`) run as written:
+ *   membership, emptiness, and nullness agree whether accounts repeat or not.
  * - `length(accounts)` runs as `int(length(accounts) - …)`, less the repeats
  *   of each of those transactions, matched by its id with one regex over
  *   `str(id)` ({@link idPattern}).
@@ -199,6 +201,109 @@ type Plan =
 const NONE: Plan = { kind: "none" };
 const REFUSE: Plan = { kind: "refuse" };
 
+/** Clauses whose top-level filter expression is evaluated in boolean context. */
+const PREDICATE_CLAUSES: ReadonlySet<Own["clause"]> = new Set([
+  "from",
+  "where",
+  "having",
+]);
+
+/** Words that may precede `(` without making it a function call. */
+const NON_CALL_WORDS: ReadonlySet<string> = new Set([
+  "select",
+  "distinct",
+  "all",
+  "from",
+  "where",
+  "group",
+  "having",
+  "order",
+  "pivot",
+  "limit",
+  "and",
+  "or",
+  "not",
+  "in",
+  "is",
+  "as",
+  "on",
+  "between",
+  "case",
+  "when",
+  "then",
+  "else",
+  "over",
+]);
+
+/** Whether `own[openIndex]` (`(`) opens grouping parens rather than a function call. */
+function isGroupingParen(own: readonly Own[], openIndex: number): boolean {
+  if (own[openIndex]?.token.text !== "(") return false;
+  const before = own[openIndex - 1]?.token;
+  return (
+    before === undefined ||
+    before.kind !== "word" ||
+    NON_CALL_WORDS.has(lower(before))
+  );
+}
+
+/**
+ * Whether `own[at]` (`accounts`) is read solely as a boolean truthiness or
+ * `IS [NOT] NULL` predicate inside `FROM`/`WHERE`/`HAVING` (e.g.
+ * `FROM accounts AND flag = '*'`, `FROM accounts OR year = 2026`,
+ * `WHERE accounts IS NOT NULL`). A list with repeated members has the same
+ * truthiness and nullness as the deduplicated set, so these reads match stock
+ * as written (w31-routine/590).
+ */
+function isBooleanOrNullRead(own: readonly Own[], at: number): boolean {
+  const entry = own[at];
+  if (entry === undefined || !PREDICATE_CLAUSES.has(entry.clause)) {
+    return false;
+  }
+  const { clause } = entry;
+  let lo = at;
+  let hi = at;
+  while (
+    isGroupingParen(own, lo - 1) &&
+    own[hi + 1]?.token.text === ")" &&
+    own[lo - 1]?.clause === clause &&
+    own[hi + 1]?.clause === clause
+  ) {
+    lo -= 1;
+    hi += 1;
+  }
+  const prev = own[lo - 1];
+  const prevWord = lower(prev?.token);
+  const validPrev =
+    prev !== undefined &&
+    prev.clause === clause &&
+    ((prev.rel === 0 && prevWord === clause) ||
+      prevWord === "and" ||
+      prevWord === "or" ||
+      prevWord === "not" ||
+      isGroupingParen(own, lo - 1));
+  if (!validPrev) return false;
+
+  const next = own[hi + 1];
+  if (next === undefined || next.clause !== clause) return true;
+  if (next.token.text === ";" || next.token.text === ")") return true;
+  const nextWord = lower(next.token);
+  if (nextWord === "and" || nextWord === "or") return true;
+  if (nextWord === "is") {
+    const afterIs = own[hi + 2];
+    const afterIsWord = lower(afterIs?.token);
+    if (afterIs?.clause === clause && afterIsWord === "null") return true;
+    if (
+      afterIs?.clause === clause &&
+      afterIsWord === "not" &&
+      own[hi + 3]?.clause === clause &&
+      lower(own[hi + 3]?.token) === "null"
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /** How the query reads `accounts` on the default table; see the module comment. */
 function planPostingAccounts(query: string): Plan {
   if (!/\baccounts\b/i.test(query)) return NONE;
@@ -217,9 +322,11 @@ function planPostingAccounts(query: string): Plan {
   let starOverSubquery = false;
   for (const { top, own, rows } of scopes) {
     if (rows === "postings" || rows === "other") continue;
-    // A membership test reads the members alike, repeated or not.
+    // A membership test or boolean/nullness filter reads the members alike, repeated or not.
     const reads = own.flatMap((_, at) =>
-      isMention(own, at, "accounts") && lower(own[at - 1]?.token) !== "in"
+      isMention(own, at, "accounts") &&
+      lower(own[at - 1]?.token) !== "in" &&
+      !isBooleanOrNullRead(own, at)
         ? [at]
         : [],
     );

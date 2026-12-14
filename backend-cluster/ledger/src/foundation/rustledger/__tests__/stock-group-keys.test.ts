@@ -136,6 +136,19 @@ describe("withStockGroupKeys", () => {
       "SELECT DISTINCT number FROM 2026 = year",
       `SELECT number FROM 2026 = year GROUP BY number(${N})`,
     ],
+    // Postings FROM filters starting with dual table/column `accounts` (w31-routine/590).
+    [
+      "SELECT position, count(*) FROM accounts AND flag = '*' GROUP BY position",
+      `SELECT position, count(*) FROM accounts AND flag = '*' GROUP BY ${POSITION}`,
+    ],
+    [
+      "SELECT DISTINCT number FROM accounts AND flag = '*'",
+      `SELECT number FROM accounts AND flag = '*' GROUP BY number(${N})`,
+    ],
+    [
+      "SELECT DISTINCT number FROM accounts OR year = 2026",
+      `SELECT number FROM accounts OR year = 2026 GROUP BY number(${N})`,
+    ],
     // DISTINCT runs as a GROUP BY of every item's key.
     [
       "SELECT DISTINCT number WHERE account ~ 'Coffee'",
@@ -376,6 +389,15 @@ describe("withStockOrderKeys", () => {
       "SELECT units(position) FROM 2026 = year ORDER BY 1 DESC LIMIT 3",
       "SELECT units(position) FROM 2026 = year ORDER BY currency(units(position)) DESC, number(units(position)) DESC LIMIT 3",
     ],
+    // Postings FROM filters starting with dual table/column `accounts` (w31-routine/590).
+    [
+      "SELECT units(position) FROM accounts AND flag = '*' ORDER BY 1 DESC LIMIT 3",
+      "SELECT units(position) FROM accounts AND flag = '*' ORDER BY currency(units(position)) DESC, number(units(position)) DESC LIMIT 3",
+    ],
+    [
+      "SELECT units(position) FROM accounts OR year = 2026 ORDER BY 1 DESC LIMIT 3",
+      "SELECT units(position) FROM accounts OR year = 2026 ORDER BY currency(units(position)) DESC, number(units(position)) DESC LIMIT 3",
+    ],
     // DISTINCT the GROUP BY rewrite leaves alone orders as stock.
     [
       "SELECT DISTINCT payee, weight ORDER BY units(position)",
@@ -403,6 +425,9 @@ describe("withStockOrderKeys", () => {
     "SELECT payee, weight GROUP BY payee, weight HAVING count(*) > 1 ORDER BY weight",
     // Another table, a subquery, or more than one SELECT.
     "SELECT date, amount FROM #prices ORDER BY amount",
+    "SELECT date, weight FROM accounts ORDER BY weight",
+    "SELECT date, weight FROM accounts WHERE account ~ 'Assets' ORDER BY weight",
+    "SELECT date, weight FROM #accounts ORDER BY weight",
     "SELECT * FROM (SELECT weight AS w FROM postings) ORDER BY w",
     "SELECT * FROM ((SELECT weight AS w FROM postings)) ORDER BY w",
     "SELECT date, weight FROM () ORDER BY weight",

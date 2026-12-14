@@ -2515,11 +2515,17 @@ async function verifyFromFilterPostingsParity(): Promise<void> {
     "payee BETWEEN 'QaA' AND 'QaZz'",
     "'Assets:Cash' IN accounts",
     "2026 = year",
+    // w31-routine/590: dual table/column `accounts` starting a postings FROM filter.
+    "accounts OR year = 2026",
+    "accounts IS NOT NULL",
   ];
   // The 5 non-'!' transactions match these filters (12 postings, 2 costed lots -> 10 uncosted).
   const nonFlaggedFilters = [
     "NOT flag = '!'",
     "payee NOT BETWEEN 'QaZ' AND 'QaZz'",
+    // w31-routine/590: `FROM accounts AND flag = '*'` matches reversed `FROM flag = '*' AND accounts`.
+    "accounts AND flag = '*'",
+    "flag = '*' AND accounts",
   ];
 
   // 1. cost_label
@@ -2553,6 +2559,8 @@ async function verifyFromFilterPostingsParity(): Promise<void> {
     "payee BETWEEN 'QaA' AND 'QaZz'",
     "NOT flag = '!'",
     "'Assets:Cash' IN accounts",
+    "accounts AND flag = '*'",
+    "accounts OR year = 2026",
   ]) {
     const rows = await shellRows(
       `SELECT units(position) FROM ${filter} WHERE account = 'Expenses:Food' ORDER BY 1 DESC LIMIT 2`,
@@ -2569,6 +2577,8 @@ async function verifyFromFilterPostingsParity(): Promise<void> {
     "(year = 2026)",
     "payee BETWEEN 'QaA' AND 'QaZz'",
     "NOT flag = '!'",
+    "accounts AND flag = '*'",
+    "accounts OR year = 2026",
   ]) {
     const rows = await shellRows(
       `SELECT position, count(*) FROM ${filter} WHERE cost_number IS NOT NULL GROUP BY position`,
@@ -2585,6 +2595,8 @@ async function verifyFromFilterPostingsParity(): Promise<void> {
     "(year = 2026)",
     "payee BETWEEN 'QaA' AND 'QaZz'",
     "NOT flag = '!'",
+    "accounts AND flag = '*'",
+    "accounts OR year = 2026",
   ]) {
     deepStrictEqual(
       await shellRows(
@@ -2623,6 +2635,8 @@ async function verifyFromFilterPostingsParity(): Promise<void> {
     "NOT flag = '!'",
     "'Assets:Cash' IN accounts",
     "2026 = year",
+    "accounts AND flag = '*'",
+    "accounts OR year = 2026",
   ]) {
     deepStrictEqual(
       await shellRows(
@@ -2640,6 +2654,52 @@ async function verifyFromFilterPostingsParity(): Promise<void> {
     );
   }
 
+  // Direct in-process engine checks (w31-routine/590): `FROM accounts AND …`
+  // matches reversed `FROM flag = '*' AND accounts` and stock beanquery 0.2.0,
+  // while bare `FROM accounts`, `FROM accounts WHERE …`, and `FROM #accounts`
+  // remain table queries over the 4 opened accounts.
+  const files = { "main.beancount": source };
+  const directRows = async (query: string) => {
+    const res = await queryLedgerFilesResultInProcess(
+      files,
+      "main.beancount",
+      query,
+    );
+    deepStrictEqual(res.errors, [], `unexpected errors for ${query}`);
+    return res.rows;
+  };
+  deepStrictEqual(
+    await directRows(
+      "SELECT count(*) FROM accounts AND flag = '*' WHERE cost_label = ''",
+    ),
+    [[10]],
+    "queryLedgerFilesResultInProcess counts uncosted postings under FROM accounts AND flag = '*'",
+  );
+  deepStrictEqual(
+    await directRows(
+      "SELECT count(*) FROM flag = '*' AND accounts WHERE cost_label = ''",
+    ),
+    [[10]],
+    "queryLedgerFilesResultInProcess matches reversed FROM flag = '*' AND accounts",
+  );
+  deepStrictEqual(
+    await directRows("SELECT count(*) FROM accounts"),
+    [[4]],
+    "bare FROM accounts stays on the accounts table",
+  );
+  deepStrictEqual(
+    await directRows(
+      "SELECT count(*) FROM accounts WHERE account ~ 'Assets'",
+    ),
+    [[2]],
+    "FROM accounts WHERE ... stays on the accounts table",
+  );
+  deepStrictEqual(
+    await directRows("SELECT count(*) FROM #accounts"),
+    [[4]],
+    "FROM #accounts stays on the accounts table",
+  );
+
   // Negative control: a real FROM (SELECT ...) subquery stays refused for other_accounts.
   await rejects(
     () =>
@@ -2653,7 +2713,7 @@ async function verifyFromFilterPostingsParity(): Promise<void> {
   );
 
   console.log(
-    "✓ parenthesized, BETWEEN, negated, and literal-first postings FROM filters keep all stock-parity rewrites active (w31-routine/513)",
+    "✓ parenthesized, BETWEEN, negated, literal-first, and accounts-leading postings FROM filters keep all stock-parity rewrites active (w31-routine/513, w31-routine/590)",
   );
 }
 

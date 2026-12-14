@@ -154,6 +154,15 @@ describe("withStockOtherAccounts", () => {
       "SELECT date, account, other_accounts FROM 2026 = year WHERE account = 'Assets:Broker'",
       "SELECT date, account, other_accounts, id, account FROM 2026 = year WHERE account = 'Assets:Broker'",
     ],
+    // Postings FROM filters starting with dual table/column `accounts` (w31-routine/590).
+    [
+      "SELECT date, account, other_accounts FROM accounts AND flag = '*' WHERE account = 'Assets:Broker'",
+      "SELECT date, account, other_accounts, id, account FROM accounts AND flag = '*' WHERE account = 'Assets:Broker'",
+    ],
+    [
+      "SELECT date, account, other_accounts FROM accounts OR year = 2026 WHERE account = 'Assets:Broker'",
+      "SELECT date, account, other_accounts, id, account FROM accounts OR year = 2026 WHERE account = 'Assets:Broker'",
+    ],
     // A parenthesized FROM filter naming other_accounts stays in the owning scope's own.
     [
       "SELECT date FROM ('Assets:Cash' IN other_accounts)",
