@@ -11,6 +11,7 @@ import { isSkippedLine } from "./skipped-line";
 import {
   afterClosedString,
   DATED_HEADER_TOKEN,
+  findCustomDirectiveRecovery,
   findLastStackStatementStart,
   findRecoveredDatedHeader,
   findStatementKeyword,
@@ -86,6 +87,35 @@ function assertNoEmbeddedStatement(
     `line ${lineNumber}: \`${embedded}\` must start at column zero: ${line.trim()}`,
     "text",
   );
+}
+
+/**
+ * Refuse a dated directive recovered from `maskedLine` (indented, trailing on
+ * a dated header, posting, metadata, or stack line, or after a closed
+ * multiline string) (w31-routine/577). Stock Beancount and the hosted engine
+ * recover and execute it under its own date and kind, which would misroute it
+ * and bypass budget account checks.
+ */
+function refuseEmbeddedDirective(line: string, lineNumber: number): never {
+  throw new BadUserInputError(
+    `line ${lineNumber}: each dated directive must start on its own line at column zero: ${line.trim()}`,
+    "text",
+  );
+}
+
+function assertNoEmbeddedDirective(
+  line: string,
+  maskedLine: string,
+  lineNumber: number,
+  options: {
+    from?: number;
+    skipMetaValue?: boolean;
+    allowCostSpec?: boolean;
+  } = {},
+): void {
+  if (findRecoveredDatedHeader(maskedLine, options) !== null) {
+    refuseEmbeddedDirective(line, lineNumber);
+  }
 }
 
 /**
@@ -625,17 +655,31 @@ export function parseDirectiveText(text: string): ParsedDirective[] {
     current = null;
   };
 
+  let inCustomValues = false;
+
   lines.forEach((line, index) => {
+    const masked = maskedLines[index];
     if (startsInString[index]) {
-      const afterString = afterClosedString(maskedLines[index]);
+      const afterString = afterClosedString(masked);
       if (afterString !== null) {
-        assertNoEmbeddedStatement(
-          line,
-          maskedLines[index],
-          index + 1,
-          afterString,
-        );
+        assertNoEmbeddedStatement(line, masked, index + 1, afterString);
+        if (inCustomValues) {
+          const custom = findCustomDirectiveRecovery(masked, afterString, {
+            expectType: false,
+          });
+          if (custom.recoveredAt !== null) {
+            refuseEmbeddedDirective(line, index + 1);
+          }
+          inCustomValues = custom.endsInCustomString;
+        } else {
+          assertNoEmbeddedDirective(line, masked, index + 1, {
+            from: afterString,
+            allowCostSpec: false,
+          });
+        }
       }
+    } else {
+      inCustomValues = false;
     }
     if (isBlank(line)) {
       // Keep a blank line that follows an active directive or a pending `;`
@@ -648,7 +692,13 @@ export function parseDirectiveText(text: string): ParsedDirective[] {
     }
     if (isContinuation(line)) {
       if (!startsInString[index]) {
-        assertNoEmbeddedStatement(line, maskedLines[index], index + 1);
+        assertNoEmbeddedStatement(line, masked, index + 1);
+        const metaKey = INDENTED_META_KEY.exec(masked);
+        assertNoEmbeddedDirective(line, masked, index + 1, {
+          from: metaKey ? metaKey[0].length : 0,
+          skipMetaValue: metaKey !== null,
+          allowCostSpec: metaKey === null,
+        });
       }
       if (!current) {
         throw new BadUserInputError(
@@ -690,10 +740,35 @@ export function parseDirectiveText(text: string): ParsedDirective[] {
     if (!startsInString[index]) {
       assertNoEmbeddedStatement(
         line,
-        maskedLines[index],
+        masked,
         index + 1,
         head.date === null && keyword ? keyword.length : 0,
       );
+      const customPrefix = STARTS_WITH_CUSTOM.exec(masked);
+      if (customPrefix) {
+        const custom = findCustomDirectiveRecovery(
+          masked,
+          customPrefix[0].length,
+          { expectType: true },
+        );
+        if (custom.recoveredAt !== null) {
+          refuseEmbeddedDirective(line, index + 1);
+        }
+        inCustomValues = custom.endsInCustomString;
+      } else {
+        const pushmetaKey = PUSHMETA_KEY.exec(masked);
+        const datedPrefix = DATE_LINE.exec(masked);
+        const from = pushmetaKey
+          ? pushmetaKey[0].length
+          : datedPrefix
+            ? datedPrefix[1].length
+            : (keyword?.length ?? 0);
+        assertNoEmbeddedDirective(line, masked, index + 1, {
+          from,
+          skipMetaValue: pushmetaKey !== null,
+          allowCostSpec: false,
+        });
+      }
     }
     // The current directive takes the stack as it stood at its header.
     flush();

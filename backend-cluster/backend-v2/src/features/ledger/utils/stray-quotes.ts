@@ -42,6 +42,22 @@ interface Rule {
 const NON_ASCII = String.raw`[^\x00-\x7f]`;
 const ACCOUNT_TYPE = String.raw`(?:[A-Z]|${NON_ASCII})(?:[A-Za-z0-9-]|${NON_ASCII})*`;
 const ACCOUNT_NAME = String.raw`(?:[A-Z0-9]|${NON_ASCII})(?:[A-Za-z0-9-]|${NON_ASCII})*`;
+const BOOL_RULE: Rule = { pattern: /TRUE|FALSE/y, context: 0 };
+const NONE_RULE: Rule = { pattern: /NULL/y, context: 0 };
+const CURRENCY_RULE: Rule = {
+  pattern: /[A-Z][A-Z0-9'._-]*[A-Z0-9]/y,
+  context: 0,
+};
+const SLASH_CURRENCY_RULE: Rule = {
+  pattern: /\/[A-Z0-9'._-]*[A-Z](?:[A-Z0-9'._-]*[A-Z0-9])?/y,
+  context: 0,
+};
+const PUNCT_RULE: Rule = {
+  pattern: /@@|\{\{|\}\}|[|@{},~+\-/()#*:!&?%]/y,
+  context: 0,
+};
+// A capital alone, before whitespace or end-of-line.
+const CAPITAL_RULE: Rule = { pattern: /[A-Z](?=[ \t\r\n]|$)/y, context: 0 };
 const KEYWORD_RULE: Rule = {
   pattern:
     /txn|balance|open|close|commodity|pad|event|query|custom|price|note|document|pushtag|poptag|pushmeta|popmeta|option|plugin|include/y,
@@ -51,21 +67,26 @@ const DATE_RULE: Rule = {
   pattern: /[0-9]{4,}[-/][0-9]+[-/][0-9]+/y,
   context: 0,
 };
+const ACCOUNT_RULE: Rule = {
+  pattern: new RegExp(`${ACCOUNT_TYPE}(?::${ACCOUNT_NAME})+`, "y"),
+  context: 0,
+};
+// Flex takes `1,000` whole where `[0-9]+` would stop at `1`.
+const NUMBER_RULE: Rule = {
+  pattern: /(?:[0-9][0-9,]*[0-9]|[0-9])(?:\.[0-9]*)?/y,
+  context: 0,
+};
 const RULES: readonly Rule[] = [
-  { pattern: /TRUE|FALSE|NULL/y, context: 0 },
-  { pattern: /[A-Z][A-Z0-9'._-]*[A-Z0-9]/y, context: 0 },
-  { pattern: /\/[A-Z0-9'._-]*[A-Z](?:[A-Z0-9'._-]*[A-Z0-9])?/y, context: 0 },
-  { pattern: /@@|\{\{|\}\}|[|@{},~+\-/()#*:!&?%]/y, context: 0 },
-  // A capital alone, before whitespace.
-  { pattern: /[A-Z][ \t\n]/y, context: 1 },
+  BOOL_RULE,
+  NONE_RULE,
+  CURRENCY_RULE,
+  SLASH_CURRENCY_RULE,
+  PUNCT_RULE,
+  CAPITAL_RULE,
   KEYWORD_RULE,
   DATE_RULE,
-  {
-    pattern: new RegExp(`${ACCOUNT_TYPE}(?::${ACCOUNT_NAME})+`, "y"),
-    context: 0,
-  },
-  // Flex takes `1,000` whole where `[0-9]+` would stop at `1`.
-  { pattern: /(?:[0-9][0-9,]*[0-9]|[0-9])(?:\.[0-9]*)?/y, context: 0 },
+  ACCOUNT_RULE,
+  NUMBER_RULE,
   { pattern: /[#^][A-Za-z0-9_/.-]+/y, context: 0 },
   // A key, before its colon.
   { pattern: /[a-z][A-Za-z0-9_-]+:/y, context: 1 },
@@ -376,11 +397,14 @@ export function findRecoveredDatedHeader(
   {
     from = 0,
     skipMetaValue = false,
-  }: { from?: number; skipMetaValue?: boolean } = {},
+    allowCostSpec = true,
+  }: { from?: number; skipMetaValue?: boolean; allowCostSpec?: boolean } = {},
 ): number | null {
   if (!MAY_HOLD_DATE.test(maskedLine.slice(from))) return null;
   let at = from;
   let braceDepth = 0;
+  let seenAccount = false;
+  let costDelimBefore = false;
   let skipFirstDate = skipMetaValue;
   let recovered: number | null = null;
   while (at < maskedLine.length) {
@@ -394,6 +418,7 @@ export function findRecoveredDatedHeader(
       STRING.lastIndex = at;
       if (STRING.test(maskedLine)) {
         skipFirstDate = false;
+        costDelimBefore = false;
         at = STRING.lastIndex;
         continue;
       }
@@ -404,25 +429,32 @@ export function findRecoveredDatedHeader(
       INVALID.lastIndex = at;
       INVALID.test(maskedLine);
       skipFirstDate = false;
+      costDelimBefore = false;
       at = INVALID.lastIndex;
       continue;
     }
     const raw = maskedLine.slice(at, token.end);
-    if (raw === "{" || raw === "{{") {
+    if (token.rule === ACCOUNT_RULE && braceDepth === 0) {
+      seenAccount = true;
+    }
+    if ((raw === "{" || raw === "{{") && allowCostSpec && seenAccount) {
       braceDepth += 1;
+      costDelimBefore = true;
       skipFirstDate = false;
       at = token.end;
       continue;
     }
-    if (raw === "}" || raw === "}}") {
-      if (braceDepth > 0) braceDepth -= 1;
+    if ((raw === "}" || raw === "}}") && braceDepth > 0) {
+      braceDepth -= 1;
+      costDelimBefore = false;
       skipFirstDate = false;
       at = token.end;
       continue;
     }
     if (token.rule === DATE_RULE) {
-      if (braceDepth === 0) {
-        if (skipFirstDate) {
+      const inCostSlot = braceDepth > 0 && costDelimBefore;
+      if (!inCostSlot) {
+        if (braceDepth === 0 && skipFirstDate) {
           skipFirstDate = false;
           at = token.end;
           continue;
@@ -435,15 +467,173 @@ export function findRecoveredDatedHeader(
           at = DATED_HEADER_AFTER_DATE.lastIndex;
           continue;
         }
-      } else {
-        // `custom` is never valid inside a `{...}` lot cost spec, so an
-        // unclosed `{` followed by `<date> custom` still recovers as `custom`.
-        CUSTOM_AFTER_DATE.lastIndex = token.end;
-        if (CUSTOM_AFTER_DATE.test(maskedLine)) return at;
       }
     }
+    costDelimBefore = braceDepth > 0 && raw === ",";
     skipFirstDate = false;
     at = token.end;
   }
   return recovered;
+}
+
+/**
+ * Whether `maskedLine` from `from` onward (after a `custom` directive's
+ * keyword, or after a closed multiline string inside its values) recovers a
+ * dated directive past the first token stock Beancount's `custom` grammar
+ * refuses (w31-routine/577).
+ *
+ * `custom` accepts a type string followed by `custom_value`s (`STRING`, `DATE`,
+ * `BOOL`, `ACCOUNT`, or `number_expr CURRENCY?`), so a date value like
+ * `2026-08-25 custom "x" 2026-08-26 * "flag"` is shifted as a value before `*`
+ * errors and recovers nothing, while a date at or after a refused token
+ * (`2026-08-25 custom 2026-08-26 * "x"`, `2026-08-25 custom "x" * 2026-08-26 * "x"`)
+ * recovers that dated directive.
+ */
+export function findCustomDirectiveRecovery(
+  maskedLine: string,
+  from: number,
+  { expectType }: { expectType: boolean },
+): { recoveredAt: number | null; endsInCustomString: boolean } {
+  const skipWs = (pos: number): number => {
+    while (
+      pos < maskedLine.length &&
+      (maskedLine[pos] === " " ||
+        maskedLine[pos] === "\t" ||
+        maskedLine[pos] === "\r")
+    ) {
+      pos += 1;
+    }
+    return pos;
+  };
+
+  let at = skipWs(from);
+  if (expectType) {
+    if (at >= maskedLine.length || maskedLine[at] === ";") {
+      return { recoveredAt: null, endsInCustomString: false };
+    }
+    if (maskedLine[at] !== '"') {
+      return {
+        recoveredAt: findRecoveredDatedHeader(maskedLine, {
+          from: at,
+          allowCostSpec: false,
+        }),
+        endsInCustomString: false,
+      };
+    }
+    STRING.lastIndex = at;
+    if (!STRING.test(maskedLine)) {
+      return { recoveredAt: null, endsInCustomString: true };
+    }
+    at = STRING.lastIndex;
+  }
+
+  for (;;) {
+    at = skipWs(at);
+    if (at >= maskedLine.length || maskedLine[at] === ";") {
+      return { recoveredAt: null, endsInCustomString: false };
+    }
+    if (maskedLine[at] === '"') {
+      STRING.lastIndex = at;
+      if (!STRING.test(maskedLine)) {
+        return { recoveredAt: null, endsInCustomString: true };
+      }
+      at = STRING.lastIndex;
+      continue;
+    }
+    const token = matchToken(maskedLine, at);
+    if (
+      token !== undefined &&
+      (token.rule === DATE_RULE ||
+        token.rule === BOOL_RULE ||
+        token.rule === ACCOUNT_RULE)
+    ) {
+      at = token.end;
+      continue;
+    }
+    const raw = token ? maskedLine.slice(at, token.end) : "";
+    if (
+      token !== undefined &&
+      (token.rule === NUMBER_RULE ||
+        (token.rule === PUNCT_RULE &&
+          (raw === "+" || raw === "-" || raw === "(")))
+    ) {
+      let openParens = 0;
+      let exprOk = true;
+      outer: for (;;) {
+        for (;;) {
+          at = skipWs(at);
+          const sign = matchToken(maskedLine, at);
+          const signRaw = sign ? maskedLine.slice(at, sign.end) : "";
+          if (
+            sign?.rule === PUNCT_RULE &&
+            (signRaw === "+" || signRaw === "-")
+          ) {
+            at = sign.end;
+            continue;
+          }
+          break;
+        }
+        const op = matchToken(maskedLine, at);
+        if (op?.rule === PUNCT_RULE && maskedLine.slice(at, op.end) === "(") {
+          openParens += 1;
+          at = op.end;
+          continue;
+        }
+        if (op?.rule !== NUMBER_RULE) {
+          exprOk = false;
+          break outer;
+        }
+        at = op.end;
+        for (;;) {
+          at = skipWs(at);
+          const next = matchToken(maskedLine, at);
+          const nextRaw = next ? maskedLine.slice(at, next.end) : "";
+          if (
+            next?.rule === PUNCT_RULE &&
+            (nextRaw === "*" ||
+              nextRaw === "/" ||
+              nextRaw === "+" ||
+              nextRaw === "-")
+          ) {
+            at = next.end;
+            break;
+          }
+          if (openParens === 0) break outer;
+          if (next?.rule !== PUNCT_RULE || nextRaw !== ")") {
+            exprOk = false;
+            break outer;
+          }
+          openParens -= 1;
+          at = next.end;
+        }
+      }
+      if (!exprOk) {
+        return {
+          recoveredAt: findRecoveredDatedHeader(maskedLine, {
+            from: at,
+            allowCostSpec: false,
+          }),
+          endsInCustomString: false,
+        };
+      }
+      at = skipWs(at);
+      const currency = matchToken(maskedLine, at);
+      if (
+        currency !== undefined &&
+        (currency.rule === CURRENCY_RULE ||
+          currency.rule === SLASH_CURRENCY_RULE ||
+          currency.rule === CAPITAL_RULE)
+      ) {
+        at = currency.end;
+      }
+      continue;
+    }
+    return {
+      recoveredAt: findRecoveredDatedHeader(maskedLine, {
+        from: at,
+        allowCostSpec: false,
+      }),
+      endsInCustomString: false,
+    };
+  }
 }

@@ -1364,6 +1364,68 @@ describe("appending Beancount text through the real adapters", () => {
           await f.close();
         }
       });
+
+      // w31-routine/577: trailing, indented, and post-multiline-string dated
+      // directives recover under their own date and kind in stock Beancount
+      // and the hosted engine, bypassing date routing and budget checks unless
+      // refused upfront identically on REST, GraphQL, and MCP.
+      it.each([
+        '2026-08-25 note Assets:Cash "ok" 2026-08-26 custom "budget" Expenses:Never "monthly" 100.00 USD',
+        '2026-08-25 note Assets:Cash "ok" 2026-08-26custom "budget" Expenses:Never "monthly" 100.00 USD',
+        '2026-08-25 note Assets:Cash "ok" 2026-08-26* "Hidden"',
+        '2026-08-25 note Assets:Cash "ok"\n  2026-08-26 custom "budget" Expenses:Never "monthly" 100.00 USD',
+        '2026-08-25 note Assets:Cash "ok"\n  2026-08-26 * "Hidden"\n    Assets:Cash 1 USD\n    Income:Salary -1 USD',
+        '2026-08-25 note Assets:Cash "first\n  second" 2026-08-26 custom "budget" Expenses:Never "monthly" 100.00 USD',
+      ])(
+        "refuses embedded syntax-recovered dated directive %p on dryRun, commit, and allowInvalid before any check or write (w31-routine/577)",
+        async (text) => {
+          const f = await fixture();
+          try {
+            for (const opts of [
+              { dryRun: true },
+              { dryRun: false },
+              { dryRun: false, allowInvalid: true },
+            ]) {
+              const refused = refusal(
+                surface,
+                await f.call(surface, { text, ...opts }),
+              );
+              expect(refused.code).toBe("BAD_USER_INPUT");
+              expect(refused.message).toContain(
+                "must start on its own line at column zero",
+              );
+              if (surface !== "mcp") {
+                expect(refused.field).toBe("text");
+              }
+            }
+            expect(f.checkProjectedErrors).not.toHaveBeenCalled();
+            expect(f.getLedgerAccounts).not.toHaveBeenCalled();
+            expect(f.changeLedgerFiles).not.toHaveBeenCalled();
+          } finally {
+            await f.close();
+          }
+        },
+      );
+
+      it("still accepts metadata dates, pushmeta dates, cost spec dates, custom date values, and dates in strings or comments (w31-routine/577)", async () => {
+        const f = await fixture();
+        try {
+          const text = [
+            "pushmeta settled: 2026-08-26",
+            '2026-08-25 * "Buy" "see 2026-08-26 * item" ; 2026-08-26 * todo',
+            "  settled: 2026-08-26",
+            "  Assets:Stock  1 HOOL {100 USD, 2026-08-26}",
+            "  Assets:Cash  -100 USD",
+            "popmeta settled:",
+            "",
+            '2026-08-25 custom "x" 2026-08-26 "ok"',
+          ].join("\n");
+          const result = await f.call(surface, { text, dryRun: true });
+          expect(result.ok).toBe(true);
+        } finally {
+          await f.close();
+        }
+      });
     },
   );
 

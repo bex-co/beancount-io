@@ -844,6 +844,181 @@ describe("parseDirectiveText", () => {
     expect(parseDirectiveText(valid)).toHaveLength(2);
   });
 
+  // w31-routine/577: stock Beancount and the hosted engine recover and execute
+  // trailing, indented, and post-multiline-string dated directives under their
+  // own date and kind, which would misroute them and skip budget account checks.
+  it.each([
+    [
+      '2026-08-25 note Assets:Cash "ok" 2026-08-26 custom "budget" Expenses:Never "monthly" 100.00 USD',
+      1,
+    ],
+    [
+      '2026-08-25 note Assets:Cash "ok" 2026-08-26custom "budget" Expenses:Never "monthly" 100.00 USD',
+      1,
+    ],
+    [
+      '2026-08-25 note Assets:Cash "ok" 2026-08-26custom"budget"Expenses:Never"monthly"100.00USD',
+      1,
+    ],
+    ['2026-08-25 note Assets:Cash "ok" 2026-08-26* "Hidden"', 1],
+    [
+      '2026-08-25 note Assets:Cash "ok" 02026-08-26 custom "budget" Expenses:Never "monthly" 100.00 USD',
+      1,
+    ],
+    ['2026-08-25 note Assets:Cash "ok" { 2026-08-26 * "Hidden"', 1],
+    [
+      '2026-08-25 * "Cafe" 2026-08-26 * "Hidden"\n  Assets:Cash -1 USD\n  Expenses:Food 1 USD',
+      1,
+    ],
+    ['2026-08-25 * "BESTBUY" "Dell 27" Monitor" 2026-08-26 * "Hidden"', 1],
+    [
+      '2026-08-25 2026-08-26 custom "budget" Expenses:Never "monthly" 100.00 USD',
+      1,
+    ],
+    ['2026-08-25 2026-08-26 * "Hidden"', 1],
+    [
+      '2026-08-25 open Assets:Cash USD 2026-08-26 custom "budget" Expenses:Never "monthly" 100.00 USD',
+      1,
+    ],
+    [
+      '2026-08-25 custom 2026-08-26 custom "budget" Expenses:Never "monthly" 100.00 USD',
+      1,
+    ],
+    [
+      '2026-08-25 custom "x" * 2026-08-26 custom "budget" Expenses:Never "monthly" 100.00 USD',
+      1,
+    ],
+    [
+      '2026-08-25 custom "x" 2026-08-26 * 2026-08-27 custom "budget" Expenses:Never "monthly" 100.00 USD',
+      1,
+    ],
+    [
+      'pushtag #trip 2026-08-26 * "Hidden"\n2026-08-25 note Assets:Cash "ok"\npoptag #trip',
+      1,
+    ],
+    [
+      'pushtag #trip\n2026-08-25 note Assets:Cash "ok"\npoptag #trip 2026-08-26 * "Hidden"',
+      3,
+    ],
+    [
+      'pushmeta settled: "ok" 2026-08-26 * "Hidden"\n2026-08-25 note Assets:Cash "ok"\npopmeta settled:',
+      1,
+    ],
+    [
+      'pushmeta settled: 2026-08-26 2026-08-27 * "Hidden"\n2026-08-25 note Assets:Cash "ok"\npopmeta settled:',
+      1,
+    ],
+    ['pushmeta 2026-08-26 * "Hidden"\n2026-08-25 note Assets:Cash "ok"', 1],
+    [
+      'pushmeta settled: "ok"\n2026-08-25 note Assets:Cash "ok"\npopmeta settled: 2026-08-26 * "Hidden"',
+      3,
+    ],
+    [
+      '2026-08-25 note Assets:Cash "ok"\n  2026-08-26 custom "budget" Expenses:Never "monthly" 100.00 USD',
+      2,
+    ],
+    [
+      '2026-08-25 note Assets:Cash "ok"\n  2026-08-26custom "budget" Expenses:Never "monthly" 100.00 USD',
+      2,
+    ],
+    [
+      '2026-08-25 note Assets:Cash "ok"\n  02026-08-26 custom "budget" Expenses:Never "monthly" 100.00 USD',
+      2,
+    ],
+    [
+      '2026-08-25 note Assets:Cash "ok"\n  2026-08-26 * "Hidden"\n    Assets:Cash 1 USD\n    Income:Salary -1 USD',
+      2,
+    ],
+    ['2026-08-25 note Assets:Cash "ok"\n\n  2026-08-26 * "Hidden"', 3],
+    [
+      '2026-08-25 * "Cafe"\n  Assets:Cash  -5.00 USD 2026-08-26 * "Hidden"\n  Expenses:Food  5.00 USD',
+      2,
+    ],
+    [
+      '2026-08-25 * "Cafe"\n  Assets:Stock 1 HOOL {100 USD, 2026-08-25} 2026-08-26 * "Hidden"\n  Assets:Cash -100 USD',
+      2,
+    ],
+    [
+      '2026-08-25 * "Cafe"\n  Assets:Stock 1 HOOL {100 USD 2026-08-26 * "Hidden"\n  Assets:Cash -100 USD',
+      2,
+    ],
+    [
+      '2026-08-25 * "Cafe"\n  settled: 2026-08-25 2026-08-26 * "Hidden"\n  Assets:Cash -1 USD\n  Expenses:Food 1 USD',
+      2,
+    ],
+    [
+      '2026-08-25 * "Cafe"\n  ref: "ok" 2026-08-26 * "Hidden"\n  Assets:Cash -1 USD\n  Expenses:Food 1 USD',
+      2,
+    ],
+    [
+      '2026-08-25 note Assets:Cash "first\n  second" 2026-08-26 custom "budget" Expenses:Never "monthly" 100.00 USD',
+      2,
+    ],
+    ['2026-08-25 note Assets:Cash "first\n; second" 2026-08-26 * "Hidden"', 2],
+    [
+      '2026-08-25 * "Cafe"\n  note: "first\n  second" 2026-08-26 * "Hidden"\n  Assets:Cash -1 USD\n  Expenses:Food 1 USD',
+      3,
+    ],
+    [
+      '2026-08-25 custom "x" "ok"\n  note: "first\n  second" 2026-08-26 * "Hidden"',
+      3,
+    ],
+    [
+      '2026-08-25 custom "x" "first\n  second" * 2026-08-26 custom "budget" Expenses:Never "monthly" 100.00 USD',
+      2,
+    ],
+  ])(
+    "refuses trailing, indented, or post-string syntax-recovered dated directive %p",
+    (text, expectedLine) => {
+      expect.hasAssertions();
+      try {
+        parseDirectiveText(text);
+      } catch (error) {
+        expect(error).toBeInstanceOf(BadUserInputError);
+        expect((error as BadUserInputError).category).toBe("BAD_USER_INPUT");
+        expect((error as BadUserInputError).metadata).toMatchObject({
+          field: "text",
+        });
+        expect((error as BadUserInputError).message).toMatch(
+          new RegExp(
+            `^line ${expectedLine}: each dated directive must start on its own line at column zero`,
+          ),
+        );
+      }
+    },
+  );
+
+  it("keeps legitimate dates in metadata, pushmeta, cost specs, custom values, strings, and comments", () => {
+    const valid = [
+      "pushmeta settled: 2026-08-26",
+      '2026-08-25 * "Buy" "see 2026-08-26 * item" ; 2026-08-26 * todo',
+      "  settled: 2026-08-26",
+      "  Assets:Stock  1 HOOL {100 USD, 2026-08-26}",
+      '  Assets:Stock  1 HOOL {"first',
+      '  second", 2026-08-26}',
+      '  Assets:Cash  -200 USD ; 2026-08-26 custom "budget" Expenses:Never "monthly" 100 USD',
+      "popmeta settled:",
+      "",
+      '2026-08-25 note Assets:Cash "see 2026-08-26 * item" ; 2026-08-26 * todo',
+      '2026-08-25 note Assets:Cash "first line',
+      "  2026-08-26 * inside multiline string",
+      '  last line"',
+      '2026-08-25 custom "x" 2026-08-26 "ok"',
+      '2026-08-25 custom "x" 2026-08-26 * "flag"',
+      '2026-08-25 custom "x" "first line',
+      '  second line" 2026-08-26 * "flag"',
+    ].join("\n");
+    const parsed = parseDirectiveText(valid);
+    expect(parsed.map((d) => d.kind)).toEqual([
+      "Transaction",
+      "Note",
+      "Note",
+      "Custom",
+      "Custom",
+      "Custom",
+    ]);
+  });
+
   it("refuses content that is not directives, naming the line", () => {
     expect(() =>
       parseDirectiveText("Here are the transactions you asked for:"),
