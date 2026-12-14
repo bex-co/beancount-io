@@ -2,6 +2,7 @@ import type { QueryResult } from "@rustledger/wasm";
 import { tokenize } from "./bql-tokens";
 import {
   applyEdits,
+  columnName,
   declaresAlias,
   type Edit,
   isMention,
@@ -12,9 +13,12 @@ import {
   ordersByOrdinal,
   plainItemAt,
   postingRowsOf,
+  type Query,
   readsAlias,
+  selectItems,
   selectScopes,
   starItem,
+  subqueryOf,
 } from "./bql-select-scopes";
 import { idPattern, type RepeatedAccounts } from "./stock-other-accounts";
 
@@ -310,16 +314,21 @@ function planPostingAccounts(query: string): Plan {
   const tokens = tokenize(query);
   if (tokens === undefined) return NONE;
   const significant = tokens.filter((token) => token.kind !== "space");
-  const scopes = selectScopes(significant).map((scope) => ({
-    ...scope,
-    rows: postingRowsOf(scope.own, significant),
-  }));
+  const rawScopes = selectScopes(significant);
+  const parsed: Query = { scopes: rawScopes, significant };
+  const scopes = rawScopes
+    .map((scope) => ({
+      ...scope,
+      rows: postingRowsOf(scope.own, significant),
+    }))
+    .sort(
+      (a, b) => (b.own[0]?.token.start ?? 0) - (a.own[0]?.token.start ?? 0),
+    );
   // `#postings`, `#entries` and the other tables list each account once.
   if (!scopes.some(({ rows }) => rows === "default")) return NONE;
   const lengths: Span[] = [];
+  const taintedOut = new Map<Own[], ReadonlySet<string>>();
   let fill: Fill | undefined;
-  let nested = false;
-  let starOverSubquery = false;
   for (const { top, own, rows } of scopes) {
     if (rows === "postings" || rows === "other") continue;
     // A membership test or boolean/nullness filter reads the members alike, repeated or not.
@@ -332,7 +341,24 @@ function planPostingAccounts(query: string): Plan {
     );
     if (rows === "subquery") {
       if (reads.length > 0) return REFUSE;
-      if (starItem(own)) starOverSubquery = true;
+      const inner = subqueryOf(parsed, own);
+      const innerNames =
+        inner !== undefined ? taintedOut.get(inner) : undefined;
+      if (innerNames === undefined) continue;
+      if (starItem(own)) return REFUSE;
+      for (let at = 0; at < own.length; at += 1) {
+        const token = own[at]?.token;
+        if (token?.kind !== "word") continue;
+        const name = lower(token);
+        if (
+          innerNames.has(name) &&
+          isMention(own, at, name) &&
+          lower(own[at - 1]?.token) !== "in" &&
+          !isBooleanOrNullRead(own, at)
+        ) {
+          return REFUSE;
+        }
+      }
       continue;
     }
     const items: { item: number; alias: string | undefined }[] = [];
@@ -355,14 +381,28 @@ function planPostingAccounts(query: string): Plan {
     if (
       !keepsRows(own) ||
       items.some(
-        ({ alias }) => alias !== undefined && readsAlias(significant, alias),
+        ({ alias }) =>
+          alias !== undefined && readsAlias(own, significant, alias),
       )
     ) {
       return REFUSE;
     }
     if (!top) {
       if (distinct) return REFUSE;
-      nested = true;
+      const itemNames = new Map(
+        items.map(({ item, alias }) => [item, alias ?? "accounts"]),
+      );
+      const outNames = new Set<string>();
+      selectItems(own).forEach((item, index) => {
+        const taintedName = itemNames.get(index);
+        if (taintedName !== undefined) {
+          outNames.add(taintedName);
+          return;
+        }
+        const outName = item.alias ?? columnName(item.expr);
+        if (outName !== undefined) outNames.delete(outName);
+      });
+      taintedOut.set(own, outNames);
       continue;
     }
     const positions = items.map(({ item }) => item);
@@ -375,8 +415,6 @@ function planPostingAccounts(query: string): Plan {
     }
     fill = { items: positions, distinct, limit };
   }
-  // A `*` over a subquery would read a nested plain column with its repeats.
-  if (nested && starOverSubquery) return REFUSE;
   if (lengths.length === 0 && fill === undefined) return NONE;
   return { kind: "answer", lengths, fill };
 }

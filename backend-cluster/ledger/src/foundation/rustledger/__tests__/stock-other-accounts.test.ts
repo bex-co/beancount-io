@@ -214,6 +214,28 @@ describe("withStockOtherAccounts", () => {
       "SELECT date, other_accounts ORDER BY date, narration",
       "SELECT date, other_accounts, id, account ORDER BY date, narration",
     ],
+    // w31-routine/614: base-column predicates in WHERE, duplicate AS
+    // declarations, and non-alias ORDER BY expressions do not read the alias.
+    [
+      "SELECT date, other_accounts AS account WHERE account = 'Assets:Broker' LIMIT 2",
+      "SELECT date, other_accounts AS account, id, account WHERE account = 'Assets:Broker' LIMIT 2",
+    ],
+    [
+      "SELECT date AS o, other_accounts AS o FROM #postings",
+      "SELECT date AS o, other_accounts AS o, id, account FROM #postings",
+    ],
+    [
+      "SELECT other_accounts AS o, date AS o FROM #postings",
+      "SELECT other_accounts AS o, date AS o, id, account FROM #postings",
+    ],
+    [
+      "SELECT date, other_accounts AS account WHERE account = 'Assets:Broker' ORDER BY upper(account)",
+      "SELECT date, other_accounts AS account, id, account WHERE account = 'Assets:Broker' ORDER BY upper(account)",
+    ],
+    [
+      "SELECT date, other_accounts AS desc ORDER BY date DESC",
+      "SELECT date, other_accounts AS desc, id, account ORDER BY date DESC",
+    ],
   ])("%s", (query, expected) => {
     expect(rewrite(query)).toBe(expected);
   });
@@ -336,6 +358,21 @@ describe("otherAccountsError", () => {
     "SELECT joinstr(other_accounts) FROM 2026 = year",
     "SELECT payee AS account, 'Assets:Broker' IN other_accounts",
     "SELECT count(*) FROM other_accounts;",
+    // w31-routine/614: post-SELECT alias reads, subquery alias propagation
+    // (respecting last-wins + wildcard), and SELECT * FROM #postings ORDER BY 18.
+    "SELECT date, other_accounts AS account ORDER BY account",
+    "SELECT date, other_accounts AS account ORDER BY (account) DESC",
+    "SELECT date AS o, other_accounts AS o ORDER BY o",
+    "SELECT other_accounts AS o, date AS o ORDER BY o",
+    "SELECT date FROM (SELECT date, other_accounts AS o FROM #postings) WHERE o IS NOT NULL",
+    "SELECT o FROM (SELECT date AS o, other_accounts AS o FROM #postings)",
+    "SELECT * FROM (SELECT other_accounts AS o, date AS o FROM #postings)",
+    "SELECT x FROM (SELECT o AS x FROM (SELECT other_accounts AS o FROM #postings))",
+    "SELECT * FROM #postings ORDER BY 18",
+    "SELECT * FROM #postings ORDER BY 18 DESC",
+    "SELECT *, date FROM #postings ORDER BY 18",
+    "SELECT date, * FROM #postings ORDER BY 19",
+    "SELECT * FROM (SELECT * FROM #postings) ORDER BY 18",
   ])("refuses %s", (query) => {
     const error = otherAccountsError(query, () => REPEATS);
     expect(error?.errors[0]?.message).toContain(
@@ -364,6 +401,13 @@ describe("otherAccountsError", () => {
     "SELECT date WHERE 'Assets:Broker' NOT IN other_accounts",
     "SELECT length(other_accounts) AS n, count(*) GROUP BY n",
     "SELECT * FROM #postings",
+    "SELECT * FROM #postings ORDER BY 1",
+    "SELECT *, date FROM #postings ORDER BY 32",
+    "SELECT date, * FROM #postings ORDER BY 18",
+    "SELECT date, other_accounts AS account WHERE account = 'Assets:Broker' LIMIT 2",
+    "SELECT date AS o, other_accounts AS o FROM #postings",
+    "SELECT date FROM (SELECT date, other_accounts AS o FROM #postings)",
+    "SELECT o FROM (SELECT other_accounts AS o, date AS o FROM #postings)",
     "SELECT date FROM (SELECT date, other_accounts FROM #postings)",
     "SELECT date, findfirst('Assets', other_accounts) FROM #entries",
   ])("answers %s", (query) => {

@@ -136,7 +136,8 @@ describe("balances.discrepancy through the shell", () => {
     for (const query of [
       "SELECT date, account, amount, discrepancy FROM balances ORDER BY 4",
       "SELECT discrepancy AS d FROM balances ORDER BY d",
-      "SELECT discrepancy AS d FROM balances WHERE d IS NOT NULL",
+      "SELECT discrepancy AS d FROM balances ORDER BY (d)",
+      "SELECT date, discrepancy AS account FROM balances ORDER BY account",
     ]) {
       const error = await service()
         .queryShell(params(query))
@@ -144,6 +145,33 @@ describe("balances.discrepancy through the shell", () => {
       expect(error).toBeInstanceOf(BadUserInputError);
     }
     expect(queryMock).not.toHaveBeenCalled();
+  });
+
+  it("fills discrepancy aliased to a base column filtered in WHERE (w31-routine/614)", async () => {
+    queryMock.mockResolvedValue({
+      columns: ["date", "account", "date", "account", "amount"],
+      rows: [
+        [
+          "2024-01-05",
+          null,
+          "2024-01-05",
+          "Assets:Bank",
+          { number: "999.00", currency: "USD" },
+        ],
+      ],
+      errors: [],
+    });
+
+    const result = await service().queryShell(
+      params(
+        "SELECT date, discrepancy AS account FROM #balances WHERE account = 'Assets:Bank'",
+      ),
+    );
+
+    expect(queryMock.mock.calls[0]?.[2]).toBe(
+      "SELECT date, discrepancy AS account, date, account, amount FROM #balances WHERE account = 'Assets:Bank'",
+    );
+    expect(result.table!.rows).toEqual([["2024-01-05", { USD: "-989.00" }]]);
   });
 
   it("fills a quoted alias the pipeline unquotes into the supported form", async () => {

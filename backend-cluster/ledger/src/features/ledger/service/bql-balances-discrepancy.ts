@@ -1,15 +1,17 @@
 import { BadUserInputError } from "@/shared/errors";
 import {
-  aliasName,
+  columnName,
   fromAt,
-  isKeywordToken,
+  isWildcardItem,
   latestFirst,
   lower,
   type Own,
   plainItemAt,
   type Query,
+  readsAlias,
   selectItems,
   selectScopes,
+  subqueryColumn,
   subqueryOf,
 } from "@/foundation/rustledger/bql-select-scopes";
 import { type Token, tokenize } from "@/foundation/rustledger/bql-tokens";
@@ -72,6 +74,12 @@ const BALANCES_TAINTED: ReadonlySet<string> = new Set(["discrepancy"]);
  */
 const BALANCES_STAR_COLUMNS = 5;
 const BALANCES_DISCREPANCY_OFFSET = 4;
+const BALANCES_SAFE_STAR_COLUMNS = [
+  "date",
+  "account",
+  "amount",
+  "tolerance",
+] as const;
 
 function refuseDiscrepancy(): never {
   throw new BadUserInputError(
@@ -111,17 +119,6 @@ function taintedMentionAt(
   return lower(previous) === "as" ? undefined : name;
 }
 
-function isWildcardItem(item: {
-  expr: Own[];
-  alias: string | undefined;
-}): boolean {
-  return (
-    item.alias === undefined &&
-    item.expr.length === 1 &&
-    item.expr[0]?.token.text === "*"
-  );
-}
-
 function hasGroupedOrAggregated(own: Own[]): boolean {
   const grouped = own.some(
     ({ rel, clause }) =>
@@ -135,44 +132,6 @@ function hasGroupedOrAggregated(own: Own[]): boolean {
       AGGREGATES.has(lower(token)) &&
       own[at + 1]?.token.text === "(",
   );
-}
-
-/**
- * True when an alias of a bare tainted projection (other than one already in
- * `tainted`, such as `AS discrepancy`) is read anywhere else in the same
- * scope: `ORDER BY d`, `WHERE d IS NOT NULL`, or a later SELECT item. The one
- * forgiven occurrence is the table name after FROM (`AS balances ... FROM
- * balances` aliases the column, not the table).
- */
-function leaksScopeAlias(
-  own: Own[],
-  significant: Token[],
-  aliases: string[],
-  tainted: ReadonlySet<string>,
-  tableToken: Token | undefined,
-): boolean {
-  const checked = aliases.filter((alias) => !tainted.has(alias));
-  if (checked.length === 0) return false;
-  const counts = new Map<string, number>();
-  for (let i = 0; i < own.length; i += 1) {
-    const token = (own[i] as Own).token;
-    if (token === tableToken || isKeywordToken(significant, token)) continue;
-    const prev = own[i - 1]?.token;
-    const next = own[i + 1]?.token;
-    if (token.kind === "word") {
-      if (prev?.text === "." || next?.text === "(") continue;
-      const word = lower(token);
-      counts.set(word, (counts.get(word) ?? 0) + 1);
-    } else if (
-      prev !== undefined &&
-      isKeywordToken(significant, prev) &&
-      lower(prev) === "as"
-    ) {
-      const alias = aliasName(token);
-      if (alias !== undefined) counts.set(alias, (counts.get(alias) ?? 0) + 1);
-    }
-  }
-  return checked.some((alias) => (counts.get(alias) ?? 0) > 1);
 }
 
 /** Whether `entry` may immediately follow a 1-based ORDER BY ordinal. */
@@ -245,18 +204,22 @@ export function planDiscrepancy(query: string): DiscrepancyPlan {
     const inner = subqueryOf(parsed, own);
     if (inner !== undefined) fedParent.add(inner);
   }
-  const taintedOut = new Map<Own[], ReadonlySet<string>>();
+  const taintedOut = new Map<
+    Own[],
+    { names: ReadonlySet<string>; hasAny: boolean }
+  >();
 
   for (const own of latestFirst(scopes)) {
     const table = balancesTableToken(own);
     const inner = table === undefined ? subqueryOf(parsed, own) : undefined;
+    const innerTaint = inner !== undefined ? taintedOut.get(inner) : undefined;
     const taintedIn =
       table !== undefined
         ? BALANCES_TAINTED
-        : inner !== undefined
-          ? taintedOut.get(inner)
+        : innerTaint !== undefined && innerTaint.hasAny
+          ? innerTaint.names
           : undefined;
-    if (taintedIn === undefined || taintedIn.size === 0) continue;
+    if (taintedIn === undefined) continue;
 
     const items = selectItems(own);
     const hasWildcard = items.some(isWildcardItem);
@@ -276,11 +239,12 @@ export function planDiscrepancy(query: string): DiscrepancyPlan {
 
     // `discrepancy` anywhere but as a bare SELECT item: a filter, an ordering,
     // a function argument, an attribute lookup or a computed column. An alias
-    // of a bare projection (`AS d` then `ORDER BY d` or `WHERE d IS NOT NULL`),
-    // a SELECT position holding one (`ORDER BY 4`, `ORDER BY 5` on `SELECT *`),
+    // of a bare projection read in a post-SELECT clause (`ORDER BY d`), a
+    // SELECT position holding one (`ORDER BY 4`, `ORDER BY 5` on `SELECT *`),
     // and a position past the last visible column when hidden keys are appended
     // reach the same NULL cell without naming it, so they refuse the same way;
-    // a redundant alias (`AS discrepancy`) still names the plain projection.
+    // base-column predicates in `WHERE` and duplicate `AS` declarations in
+    // `SELECT` never resolve aliases and fill normally (w31-routine/614).
     const bareItems = new Map<number, string>();
     const aliases: string[] = [];
     for (const { at, name } of mentions) {
@@ -289,27 +253,46 @@ export function planDiscrepancy(query: string): DiscrepancyPlan {
       bareItems.set(plain.item, plain.alias ?? name);
       if (plain.alias !== undefined) aliases.push(plain.alias);
     }
-    if (leaksScopeAlias(own, significant, aliases, taintedIn, table)) {
+    if (aliases.some((alias) => readsAlias(own, significant, alias))) {
       refuseDiscrepancy();
     }
 
     const columns: number[] = [];
     const outNames = new Set<string>();
+    let hasAny = false;
     let visibleWidth = 0;
     const unknownStarLayout = hasWildcard && table === undefined;
     items.forEach((item, index) => {
       if (isWildcardItem(item)) {
-        for (const name of taintedIn) outNames.add(name);
+        hasAny = true;
         if (table !== undefined) {
+          for (const safe of BALANCES_SAFE_STAR_COLUMNS) outNames.delete(safe);
+          outNames.add("discrepancy");
           columns.push(visibleWidth + BALANCES_DISCREPANCY_OFFSET);
           visibleWidth += BALANCES_STAR_COLUMNS;
+        } else {
+          if (inner !== undefined) {
+            for (const existing of [...outNames]) {
+              if (
+                !taintedIn.has(existing) &&
+                subqueryColumn(inner, existing, parsed) !== undefined
+              ) {
+                outNames.delete(existing);
+              }
+            }
+          }
+          for (const name of taintedIn) outNames.add(name);
         }
         return;
       }
       const outName = bareItems.get(index);
       if (outName !== undefined) {
+        hasAny = true;
         outNames.add(outName);
         columns.push(visibleWidth);
+      } else {
+        const safeName = item.alias ?? columnName(item.expr);
+        if (safeName !== undefined) outNames.delete(safeName);
       }
       visibleWidth += 1;
     });
@@ -328,9 +311,9 @@ export function planDiscrepancy(query: string): DiscrepancyPlan {
     }
 
     if (own !== topOwn) {
-      if (outNames.size > 0) {
+      if (hasAny) {
         if (!fedParent.has(own)) refuseDiscrepancy();
-        taintedOut.set(own, outNames);
+        taintedOut.set(own, { names: outNames, hasAny });
       }
       continue;
     }

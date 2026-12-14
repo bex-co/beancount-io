@@ -3,10 +3,13 @@ import { tokenize } from "./bql-tokens";
 import {
   answersItems,
   applyEdits,
+  columnName,
   declaresAlias,
   type Edit,
   isMention,
+  isWildcardItem,
   lengthAt,
+  lower,
   type Member,
   memberAt,
   onlyIndex,
@@ -15,9 +18,12 @@ import {
   plainItemAt,
   type PostingRows,
   postingRowsOf,
+  type Query,
   readsAlias,
+  selectItems,
   selectScopes,
   starItem,
+  subqueryOf,
 } from "./bql-select-scopes";
 
 /**
@@ -318,11 +324,28 @@ function filled(
     }
     targets = fill.items;
   } else {
-    idAt = onlyIndex(columns, "id");
-    accountAt = onlyIndex(columns, "account");
-    const at = onlyIndex(columns, "other_accounts");
-    if (idAt === -1 || accountAt === -1 || at === -1) return result;
-    targets = [at];
+    const onlyId = onlyIndex(columns, "id");
+    const onlyAccount = onlyIndex(columns, "account");
+    const onlyOther = onlyIndex(columns, "other_accounts");
+    if (onlyId !== -1 && onlyAccount !== -1 && onlyOther !== -1) {
+      idAt = onlyId;
+      accountAt = onlyAccount;
+      targets = [onlyOther];
+    } else if (
+      fill.layout !== "unknown" &&
+      columns.length === fill.layout.width &&
+      columns[fill.layout.idAt] === "id" &&
+      columns[fill.layout.accountAt] === "account" &&
+      fill.layout.targets.every(
+        (target) => columns[target] === "other_accounts",
+      )
+    ) {
+      idAt = fill.layout.idAt;
+      accountAt = fill.layout.accountAt;
+      targets = fill.layout.targets;
+    } else {
+      return result;
+    }
   }
   const hidden = fill.kind === "items";
   const rows = result.rows.map((row) => {
@@ -346,12 +369,79 @@ function filled(
 type LengthCall = { start: number; end: number; rows: PostingRows };
 
 /**
+ * Shape of `*` over `#postings` (31 columns, with `id` at 1, `account` at 16,
+ * and `other_accounts` at 17): locates `other_accounts` in wildcard lists
+ * (`SELECT * FROM #postings`, `SELECT *, date FROM #postings`, `SELECT date, *
+ * FROM #postings`) and positional `ORDER BY` checks (`ORDER BY 18`).
+ */
+const POSTINGS_STAR_COLUMNS = 31;
+const POSTINGS_ID_OFFSET = 1;
+const POSTINGS_ACCOUNT_OFFSET = 16;
+const POSTINGS_OTHER_ACCOUNTS_OFFSET = 17;
+
+type StarLayout =
+  | { width: number; idAt: number; accountAt: number; targets: number[] }
+  | "unknown";
+
+const POSTINGS_STAR_LAYOUT: Exclude<StarLayout, "unknown"> = {
+  width: POSTINGS_STAR_COLUMNS,
+  idAt: POSTINGS_ID_OFFSET,
+  accountAt: POSTINGS_ACCOUNT_OFFSET,
+  targets: [POSTINGS_OTHER_ACCOUNTS_OFFSET],
+};
+
+type SubqueryTaint =
+  | { kind: "items"; names: ReadonlySet<string> }
+  | { kind: "star"; names: ReadonlySet<string>; layout: StarLayout };
+
+/** Expands `own`'s wildcard layout and last-wins tainted column names. */
+function expandPostingsStar(
+  own: Own[],
+  star: StarLayout,
+  starNames: ReadonlySet<string>,
+): { layout: StarLayout; names: Set<string> } {
+  const list = selectItems(own);
+  const names = new Set<string>();
+  let starCount = 0;
+  for (const item of list) {
+    if (isWildcardItem(item)) {
+      starCount += 1;
+      for (const name of starNames) names.add(name);
+    } else {
+      const outName = item.alias ?? columnName(item.expr);
+      if (outName !== undefined) names.delete(outName);
+    }
+  }
+  if (star === "unknown" || starCount * star.targets.length > own.length) {
+    return { layout: "unknown", names };
+  }
+  let width = 0;
+  let idAt = -1;
+  let accountAt = -1;
+  const targets: number[] = [];
+  for (const item of list) {
+    if (isWildcardItem(item)) {
+      if (idAt === -1) {
+        idAt = width + star.idAt;
+        accountAt = width + star.accountAt;
+      }
+      for (const offset of star.targets) targets.push(width + offset);
+      width += star.width;
+    } else {
+      width += 1;
+    }
+  }
+  return { layout: { width, idAt, accountAt, targets }, names };
+}
+
+/**
  * The hidden `id` and `account` go at `insertAt`, the end of the outermost
  * SELECT list, and fill the plain `other_accounts` items at `items`; or a
  * `*` is filled from its own `id`, `account` and `other_accounts` columns.
  */
 type Fill =
-  { kind: "items"; insertAt: number; items: number[] } | { kind: "star" };
+  | { kind: "items"; insertAt: number; items: number[] }
+  | { kind: "star"; layout: StarLayout };
 
 type Plan =
   | { kind: "none" }
@@ -374,10 +464,14 @@ function planOtherAccounts(query: string): Plan {
   const significant = tokens.filter((token) => token.kind !== "space");
   const members: Member[] = [];
   const lengths: LengthCall[] = [];
+  const rawScopes = selectScopes(significant);
+  const parsed: Query = { scopes: rawScopes, significant };
+  const scopes = [...rawScopes].sort(
+    (a, b) => (b.own[0]?.token.start ?? 0) - (a.own[0]?.token.start ?? 0),
+  );
+  const taintedOut = new Map<Own[], SubqueryTaint>();
   let fill: Fill | undefined;
-  let nested = false;
-  let starOverSubquery = false;
-  for (const { top, own } of selectScopes(significant)) {
+  for (const { top, own } of scopes) {
     const rows = postingRowsOf(own, significant);
     if (rows === "other") continue;
     const mentions = own.flatMap((_, at) =>
@@ -385,9 +479,35 @@ function planOtherAccounts(query: string): Plan {
     );
     if (rows === "subquery") {
       if (mentions.length > 0) return REFUSE;
+      const inner = subqueryOf(parsed, own);
+      const innerTaint =
+        inner !== undefined ? taintedOut.get(inner) : undefined;
+      if (innerTaint === undefined) continue;
+      for (let at = 0; at < own.length; at += 1) {
+        const token = own[at]?.token;
+        if (token?.kind !== "word") continue;
+        const name = lower(token);
+        if (innerTaint.names.has(name) && isMention(own, at, name)) {
+          return REFUSE;
+        }
+      }
       if (starItem(own)) {
-        starOverSubquery = true;
-        if (top) fill = { kind: "star" };
+        if (innerTaint.kind === "items") return REFUSE;
+        const { layout, names } = expandPostingsStar(
+          own,
+          innerTaint.layout,
+          innerTaint.names,
+        );
+        if (
+          ordersByOrdinal(own, layout === "unknown" ? [] : layout.targets, {
+            appendsHidden: false,
+            unknownStarLayout: layout === "unknown",
+          })
+        ) {
+          return REFUSE;
+        }
+        if (top) fill = { kind: "star", layout };
+        else taintedOut.set(own, { kind: "star", names, layout });
       }
       continue;
     }
@@ -419,19 +539,49 @@ function planOtherAccounts(query: string): Plan {
     }
     if (
       items.some(
-        ({ alias }) => alias !== undefined && readsAlias(significant, alias),
+        ({ alias }) =>
+          alias !== undefined && readsAlias(own, significant, alias),
       )
     ) {
       return REFUSE;
     }
     if (items.length === 0) {
       // The default table's `*` carries no `other_accounts`.
-      if (top && rows === "postings" && starItem(own)) fill = { kind: "star" };
+      if (rows === "postings" && starItem(own)) {
+        const { layout, names } = expandPostingsStar(
+          own,
+          POSTINGS_STAR_LAYOUT,
+          new Set(["other_accounts"]),
+        );
+        if (
+          ordersByOrdinal(own, layout === "unknown" ? [] : layout.targets, {
+            appendsHidden: false,
+            unknownStarLayout: layout === "unknown",
+          })
+        ) {
+          return REFUSE;
+        }
+        if (top) fill = { kind: "star", layout };
+        else taintedOut.set(own, { kind: "star", names, layout });
+      }
       continue;
     }
     if (!answersItems(own)) return REFUSE;
     if (!top) {
-      nested = true;
+      const itemNames = new Map(
+        items.map(({ item, alias }) => [item, alias ?? "other_accounts"]),
+      );
+      const outNames = new Set<string>();
+      selectItems(own).forEach((item, index) => {
+        const taintedName = itemNames.get(index);
+        if (taintedName !== undefined) {
+          outNames.add(taintedName);
+          return;
+        }
+        const outName = item.alias ?? columnName(item.expr);
+        if (outName !== undefined) outNames.delete(outName);
+      });
+      taintedOut.set(own, { kind: "items", names: outNames });
       continue;
     }
     if (
@@ -448,8 +598,6 @@ function planOtherAccounts(query: string): Plan {
       items: items.map(({ item }) => item),
     };
   }
-  // A `*` over a subquery would read a nested plain column unfilled.
-  if (nested && starOverSubquery) return REFUSE;
   if (members.length === 0 && lengths.length === 0 && fill === undefined) {
     return NONE;
   }

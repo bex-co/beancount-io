@@ -1143,6 +1143,26 @@ describe("each query guard at the size cap", () => {
         "tags = 1",
       ),
     ],
+    // w31-routine/614: post-SELECT alias reads and nested wildcard layout
+    // checks stay strictly linear at 262 KB.
+    [
+      "many * items over a subquery's many * items (entryAccountsError)",
+      entryAccountsError,
+      (size) =>
+        `SELECT ${half(size - 32, "*, ")}* FROM (SELECT ${half(size - 32, "*, ")}* FROM #entries) ORDER BY 16`,
+    ],
+    [
+      "many * items over a subquery's many * items (otherAccountsError)",
+      (query) => otherAccountsError(query, REPEATS),
+      (size) =>
+        `SELECT ${half(size - 32, "*, ")}* FROM (SELECT ${half(size - 32, "*, ")}* FROM #postings) ORDER BY 18`,
+    ],
+    [
+      "many aliased accounts items with WHERE and ORDER BY (entryAccountsError)",
+      entryAccountsError,
+      (size) =>
+        `SELECT ${numbered((index) => `accounts AS a${index}, `, size - 64)}date FROM #entries WHERE type = 'open' ORDER BY date`,
+    ],
   ])("%s reads in linear time (%#)", async (_, guard, sized) => {
     const { query, ms, limit } = await atTheCap(sized, guard);
     expect(query.length).toBeGreaterThan(CAP - 64);

@@ -7,6 +7,7 @@ import {
   fromAt,
   isFromSubquery,
   isMention,
+  isWildcardItem,
   lower,
   type Member,
   memberAt,
@@ -14,9 +15,12 @@ import {
   type Own,
   ordersByOrdinal,
   plainItemAt,
+  type Query,
   readsAlias,
+  selectItems,
   selectScopes,
   starItem,
+  subqueryOf,
 } from "./bql-select-scopes";
 
 /**
@@ -182,10 +186,22 @@ function filled(
     if (columns[idAt] !== "id") return result;
     targets = fill.items;
   } else {
-    idAt = onlyIndex(columns, "id");
-    const at = onlyIndex(columns, "accounts");
-    if (idAt === -1 || at === -1) return result;
-    targets = [at];
+    const onlyId = onlyIndex(columns, "id");
+    const onlyAccounts = onlyIndex(columns, "accounts");
+    if (onlyId !== -1 && onlyAccounts !== -1) {
+      idAt = onlyId;
+      targets = [onlyAccounts];
+    } else if (
+      fill.layout !== "unknown" &&
+      columns.length === fill.layout.width &&
+      columns[fill.layout.idAt] === "id" &&
+      fill.layout.targets.every((target) => columns[target] === "accounts")
+    ) {
+      idAt = fill.layout.idAt;
+      targets = fill.layout.targets;
+    } else {
+      return result;
+    }
   }
   const { byId } = accounts();
   const hidden = fill.kind === "items";
@@ -205,12 +221,60 @@ function filled(
 }
 
 /**
+ * Shape of `*` over `#entries` (`id`, `type`, `filename`, `lineno`, `date`,
+ * `year`, `month`, `day`, `flag`, `payee`, `narration`, `description`, `tags`,
+ * `links`, `meta`, `accounts`): locates `id` and `accounts` in wildcard lists
+ * (`SELECT * FROM #entries`, `SELECT *, date FROM #entries`, `SELECT date, *
+ * FROM #entries`) and positional `ORDER BY` checks (`ORDER BY 16`).
+ */
+const ENTRIES_STAR_COLUMNS = 16;
+const ENTRIES_ID_OFFSET = 0;
+const ENTRIES_ACCOUNTS_OFFSET = 15;
+
+type StarLayout =
+  { width: number; idAt: number; targets: number[] } | "unknown";
+
+const ENTRIES_STAR_LAYOUT: Exclude<StarLayout, "unknown"> = {
+  width: ENTRIES_STAR_COLUMNS,
+  idAt: ENTRIES_ID_OFFSET,
+  targets: [ENTRIES_ACCOUNTS_OFFSET],
+};
+
+/**
+ * Expands `own`'s SELECT list given what each bare `*` expands to, returning
+ * `"unknown"` when nested wildcards would multiply targets past `own.length`.
+ */
+function expandStarLayout(own: Own[], star: StarLayout): StarLayout {
+  if (star === "unknown") return "unknown";
+  const list = selectItems(own);
+  let starCount = 0;
+  for (const item of list) {
+    if (isWildcardItem(item)) starCount += 1;
+  }
+  if (starCount * star.targets.length > own.length) return "unknown";
+  let width = 0;
+  let idAt = -1;
+  const targets: number[] = [];
+  for (const item of list) {
+    if (isWildcardItem(item)) {
+      if (idAt === -1) idAt = width + star.idAt;
+      for (const offset of star.targets) targets.push(width + offset);
+      width += star.width;
+    } else {
+      width += 1;
+    }
+  }
+  return { width, idAt, targets };
+}
+
+/**
  * The hidden `id` goes at `insertAt`, the end of the outermost SELECT list,
  * and fills the plain `accounts` items at `items`; or a `*` is filled from
  * its own `id` and `accounts` columns.
  */
 type Fill =
-  { kind: "items"; insertAt: number; items: number[] } | { kind: "star" };
+  | { kind: "items"; insertAt: number; items: number[] }
+  | { kind: "star"; layout: StarLayout };
 
 type Plan =
   | { kind: "none" }
@@ -241,12 +305,19 @@ function planEntryAccounts(query: string): Plan {
   const tokens = tokenize(query);
   if (tokens === undefined) return NONE;
   const significant = tokens.filter((token) => token.kind !== "space");
-  const scopes: Scope[] = selectScopes(significant).map((scope) => ({
-    ...scope,
-    rows: rowsOf(scope.own, significant),
-  }));
+  const rawScopes = selectScopes(significant);
+  const parsed: Query = { scopes: rawScopes, significant };
+  const scopes: Scope[] = rawScopes
+    .map((scope) => ({
+      ...scope,
+      rows: rowsOf(scope.own, significant),
+    }))
+    .sort(
+      (a, b) => (b.own[0]?.token.start ?? 0) - (a.own[0]?.token.start ?? 0),
+    );
   if (!scopes.some((scope) => scope.rows === "entries")) return NONE;
   const members: Member[] = [];
+  const starLayouts = new Map<Own[], StarLayout>();
   let fill: Fill | undefined;
   for (const scope of scopes) {
     if (scope.rows === "other") continue;
@@ -255,7 +326,26 @@ function planEntryAccounts(query: string): Plan {
     );
     if (scope.rows === "subquery") {
       if (mentions.length > 0) return { kind: "refuse" };
-      if (scope.top && starItem(scope.own)) fill = { kind: "star" };
+      const inner = subqueryOf(parsed, scope.own);
+      const innerLayout =
+        inner !== undefined ? starLayouts.get(inner) : undefined;
+      if (innerLayout !== undefined && starItem(scope.own)) {
+        const layout = expandStarLayout(scope.own, innerLayout);
+        if (
+          ordersByOrdinal(
+            scope.own,
+            layout === "unknown" ? [] : layout.targets,
+            {
+              appendsHidden: false,
+              unknownStarLayout: layout === "unknown",
+            },
+          )
+        ) {
+          return { kind: "refuse" };
+        }
+        if (scope.top) fill = { kind: "star", layout };
+        else starLayouts.set(scope.own, layout);
+      }
       continue;
     }
     if (keepsAgreeingKinds(scope.own)) continue;
@@ -271,13 +361,30 @@ function planEntryAccounts(query: string): Plan {
       items.push(item);
     }
     if (items.length === 0) {
-      if (scope.top && starItem(scope.own)) fill = { kind: "star" };
+      if (starItem(scope.own)) {
+        const layout = expandStarLayout(scope.own, ENTRIES_STAR_LAYOUT);
+        if (
+          ordersByOrdinal(
+            scope.own,
+            layout === "unknown" ? [] : layout.targets,
+            {
+              appendsHidden: false,
+              unknownStarLayout: layout === "unknown",
+            },
+          )
+        ) {
+          return { kind: "refuse" };
+        }
+        if (scope.top) fill = { kind: "star", layout };
+        else starLayouts.set(scope.own, layout);
+      }
       continue;
     }
     if (
       !answersItems(scope.own) ||
       items.some(
-        ({ alias }) => alias !== undefined && readsAlias(significant, alias),
+        ({ alias }) =>
+          alias !== undefined && readsAlias(scope.own, significant, alias),
       ) ||
       ordersByOrdinal(
         scope.own,

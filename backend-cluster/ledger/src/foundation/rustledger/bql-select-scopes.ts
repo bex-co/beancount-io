@@ -503,7 +503,13 @@ const subqueries = new WeakMap<Own[], Own[] | undefined>();
 export function selectItems(own: Own[]): Item[] {
   const known = itemsOf.get(own);
   if (known !== undefined) return known;
-  const list = own.filter((entry) => entry.clause === "select").slice(1);
+  const list: Own[] = [];
+  for (let i = 1; i < own.length; i += 1) {
+    const entry = own[i] as Own;
+    if (entry.clause !== "select") continue;
+    if (entry.rel === 0 && entry.token.text === ";") break;
+    list.push(entry);
+  }
   const modifier = lower(list[0]?.token);
   if (
     (modifier === "distinct" || modifier === "all") &&
@@ -813,8 +819,20 @@ export function hasRetypingSelectAlias(
   return !isSelf || isSubqueryShadowed(query, own, name);
 }
 
+/** Whether a `selectItems` entry is a bare `*` wildcard (no alias). */
+export function isWildcardItem(item: {
+  expr: Own[];
+  alias: string | undefined;
+}): boolean {
+  return (
+    item.alias === undefined &&
+    item.expr.length === 1 &&
+    item.expr[0]?.token.text === "*"
+  );
+}
+
 /** The column a bare or `table.`-prefixed name reads, lowercased. */
-function columnName(expr: Own[]): string | undefined {
+export function columnName(expr: Own[]): string | undefined {
   const inner = unwrapped(expr);
   const last = inner[inner.length - 1]?.token;
   if (last?.kind !== "word") return undefined;
@@ -1230,37 +1248,84 @@ export function declaresAlias(own: Own[], name: string): boolean {
   );
 }
 
-/** Whether `alias` is read anywhere in the query but its own declaration. */
-export function readsAlias(significant: Token[], alias: string): boolean {
-  return (wordCountsOf(significant).get(alias) ?? 0) > 1;
+/**
+ * Lowercased identifiers read in alias-binding positions of `own`'s
+ * post-SELECT clauses (`GROUP BY`, `HAVING`, `ORDER BY`, `PIVOT BY`),
+ * computed once per SELECT scope so checking every item's alias stays O(n).
+ *
+ * `SELECT`, `FROM`, `WHERE`, and `LIMIT` never resolve same-scope `AS`
+ * aliases in BQL (w31-routine/614), nor do `AS <alias>` declarations,
+ * function names, qualified fields (`x.name`), or tokens after `;`.
+ */
+const postSelectAliasReads = new WeakMap<Own[], ReadonlySet<string>>();
+
+function clauseAliasReadsOf(
+  own: Own[],
+  significant: Token[],
+): ReadonlySet<string> {
+  const known = postSelectAliasReads.get(own);
+  if (known !== undefined) return known;
+  const read = new Set<string>();
+  let afterSemi = false;
+  const callParens: boolean[] = [];
+  let callDepth = 0;
+
+  for (let i = 0; i < own.length; i += 1) {
+    const entry = own[i] as Own;
+    const { token, rel, clause } = entry;
+    if (rel === 0 && token.text === ";") {
+      afterSemi = true;
+      continue;
+    }
+    if (token.text === "(") {
+      const isCall = isCallParen(own, i);
+      callParens.push(isCall);
+      if (isCall) callDepth += 1;
+      continue;
+    }
+    if (token.text === ")") {
+      if (callParens.pop() === true) callDepth -= 1;
+      continue;
+    }
+    if (afterSemi || token.kind !== "word") continue;
+    if (
+      clause !== "group" &&
+      clause !== "having" &&
+      clause !== "order" &&
+      clause !== "pivot"
+    ) {
+      continue;
+    }
+    if (isKeywordToken(significant, token)) continue;
+    const prev = own[i - 1]?.token;
+    const next = own[i + 1]?.token;
+    if (prev?.text === "." || next?.text === "(") continue;
+    if (
+      prev !== undefined &&
+      lower(prev) === "as" &&
+      isKeywordToken(significant, prev)
+    ) {
+      continue;
+    }
+    if (readsClauseAlias(own, i, entry, callDepth, significant)) {
+      read.add(lower(token));
+    }
+  }
+
+  postSelectAliasReads.set(own, read);
+  return read;
 }
 
 /**
- * How often each word, lowercased, is written in a query's tokens, not after
- * a `.` and not as a SQL clause/alias keyword, read once per query: counting
- * one alias's reads at a time costs time that grows with the square of the
- * query's length (w31-routine/381).
+ * Whether `alias` is read in a post-SELECT alias-binding position (`GROUP BY`,
+ * `HAVING`, `ORDER BY`, `PIVOT BY`) of `own` (w31-routine/614).
  */
-const wordCounts = new WeakMap<Token[], Map<string, number>>();
-
-function wordCountsOf(significant: Token[]): Map<string, number> {
-  let known = wordCounts.get(significant);
-  if (known === undefined) {
-    known = new Map();
-    const keywords = keywordTokensOf.get(significant);
-    for (const [at, token] of significant.entries()) {
-      if (token.kind === "word") {
-        if (significant[at - 1]?.text === "." || keywords?.has(token)) continue;
-        const word = lower(token);
-        known.set(word, (known.get(word) ?? 0) + 1);
-      } else if (lower(significant[at - 1]) === "as") {
-        const alias = aliasName(token);
-        if (alias !== undefined) known.set(alias, (known.get(alias) ?? 0) + 1);
-      }
-    }
-    wordCounts.set(significant, known);
-  }
-  return known;
+export function readsAlias(
+  own: Own[],
+  significant: Token[],
+  alias: string,
+): boolean {
+  return clauseAliasReadsOf(own, significant).has(alias);
 }
 
 /** Whether `own[at]` ends a bare `ORDER BY` ordinal (with optional `ASC`/`DESC`). */
@@ -1279,21 +1344,32 @@ function endsOrderOrdinal(own: Own[], at: number): boolean {
 }
 
 /**
- * Whether an `ORDER BY` ordinal reads one of `items` by position, or would
- * read a hidden column a fill appends. Stock resolves an ordinal against the
- * visible items and refuses one past the end (`invalid ORDER-BY column
- * index`); an appended column would rescue exactly that ordinal and sort by
- * it instead, answering where stock refuses.
+ * Whether an `ORDER BY` ordinal reads one of `items` by position, or — when
+ * `appendsHidden` is set (default) — would read a hidden column a fill
+ * appends. Stock resolves an ordinal against the visible items and refuses
+ * one past the end (`invalid ORDER-BY column index`); an appended column
+ * would rescue exactly that ordinal and sort by it instead, answering where
+ * stock refuses. Pass `appendsHidden: false` for wildcard fills that append
+ * no hidden columns, and `unknownStarLayout: true` to refuse any ordinal when
+ * an expanded wildcard layout cannot be enumerated safely.
  */
-export function ordersByOrdinal(own: Own[], items: number[]): boolean {
+export function ordersByOrdinal(
+  own: Own[],
+  items: number[],
+  options?: { appendsHidden?: boolean; unknownStarLayout?: boolean },
+): boolean {
+  const appendsHidden = options?.appendsHidden ?? true;
+  const unknownStarLayout = options?.unknownStarLayout ?? false;
+  if (!appendsHidden && !unknownStarLayout && items.length === 0) return false;
   const read = new Set(items);
   // The visible SELECT width: its own commas plus one. Only explicit lists
-  // reach here (a star refuses in answersItems before this runs).
-  const width =
-    own.filter(
-      ({ token, rel, clause }) =>
-        rel === 0 && clause === "select" && token.text === ",",
-    ).length + 1;
+  // reach here with `appendsHidden` (a star refuses in answersItems before this runs).
+  const width = appendsHidden
+    ? own.filter(
+        ({ token, rel, clause }) =>
+          rel === 0 && clause === "select" && token.text === ",",
+      ).length + 1
+    : Infinity;
   return own.some(({ token, rel, clause }, at) => {
     if (rel !== 0 || clause !== "order" || !/^\d+$/.test(token.text)) {
       return false;
@@ -1316,7 +1392,7 @@ export function ordersByOrdinal(own: Own[], items: number[]): boolean {
     if (!endsOrderOrdinal(own, at)) return false;
     const index = Number(token.text) - 1;
     if (index < 0) return false;
-    return index >= width || read.has(index);
+    return unknownStarLayout || index >= width || read.has(index);
   });
 }
 

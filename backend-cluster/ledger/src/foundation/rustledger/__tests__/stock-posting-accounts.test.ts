@@ -314,6 +314,14 @@ describe("postingAccountsError", () => {
     "SELECT date WHERE (accounts) IN ('Assets:Broker')",
     "SELECT date, accounts FROM accounts AND flag = '*' ORDER BY accounts",
     "SELECT payee AS id, length(accounts)",
+    // w31-routine/614: post-SELECT alias reads and subquery alias propagation.
+    "SELECT date, accounts AS account ORDER BY account",
+    "SELECT date, accounts AS account ORDER BY (account) DESC",
+    "SELECT date AS a, accounts AS a ORDER BY a",
+    "SELECT accounts AS a, date AS a ORDER BY a",
+    "SELECT a FROM (SELECT date AS a, accounts AS a)",
+    "SELECT * FROM (SELECT accounts AS a, date AS a)",
+    "SELECT b FROM (SELECT a AS b FROM (SELECT accounts AS a))",
   ])("refuses %s", (query) => {
     const error = postingAccountsError(query, () => REPEATS);
     expect(error?.errors[0]?.message).toContain(
@@ -345,6 +353,16 @@ describe("postingAccountsError", () => {
     "SELECT date WHERE NOT accounts",
     "SELECT date WHERE accounts IS NOT NULL",
     "SELECT date, accounts AS a WHERE year = 2026 ORDER BY date DESC LIMIT 2",
+    // w31-routine/614: base-column WHERE predicates, duplicate AS declarations,
+    // non-alias ORDER BY calls, and last-wins shadowed subquery aliases answer.
+    "SELECT date, accounts AS account WHERE account = 'Assets:Broker'",
+    "SELECT date AS a, accounts AS a",
+    "SELECT accounts AS a, date AS a",
+    "SELECT date, accounts AS account WHERE account = 'Assets:Broker' ORDER BY upper(account)",
+    "SELECT date, accounts AS desc ORDER BY date DESC",
+    "SELECT date FROM (SELECT date, accounts AS a)",
+    "SELECT a FROM (SELECT accounts AS a, date AS a)",
+    "SELECT count(*) FROM (SELECT date, accounts AS a) WHERE 'Assets:Cash' IN a",
     "SELECT date, accounts ORDER BY date, 1",
     "SELECT date, accounts ORDER BY date, 1 + 0",
     "SELECT date, accounts ORDER BY date, 2 + 0",

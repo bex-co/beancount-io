@@ -148,17 +148,80 @@ describe("planDiscrepancy", () => {
     });
   });
 
-  it("refuses a discrepancy alias used outside its own projection", () => {
+  it("refuses a discrepancy alias read in post-SELECT clauses", () => {
     for (const query of [
       "SELECT discrepancy AS d FROM balances ORDER BY d",
       "SELECT discrepancy AS d FROM balances ORDER BY D DESC",
-      "SELECT discrepancy AS d FROM balances WHERE d IS NOT NULL",
-      "SELECT discrepancy AS d, d FROM balances",
+      "SELECT discrepancy AS d FROM balances ORDER BY (d)",
+      "SELECT discrepancy AS d FROM balances ORDER BY date, d DESC",
       "SELECT *, discrepancy AS d FROM #balances ORDER BY d",
+      "SELECT date, discrepancy AS account FROM #balances ORDER BY account",
+      "SELECT date AS d, discrepancy AS d FROM #balances ORDER BY d",
+      "SELECT discrepancy AS d, date AS d FROM #balances ORDER BY d",
+      "SELECT discrepancy AS desc FROM #balances ORDER BY desc",
     ])
       expect(() => planDiscrepancy(query)).toThrow(
         /balances\.discrepancy cannot be used here/,
       );
+  });
+
+  it("fills when a discrepancy alias shares a base column in WHERE/SELECT or another AS declaration (w31-routine/614)", () => {
+    expect(
+      fill(
+        "SELECT date, discrepancy AS account FROM #balances WHERE account = 'Assets:Cash'",
+      ),
+    ).toMatchObject({
+      query:
+        "SELECT date, discrepancy AS account, date, account, amount FROM #balances WHERE account = 'Assets:Cash'",
+      hidden: 3,
+      columns: [1],
+    });
+    expect(
+      fill("SELECT date AS d, discrepancy AS d FROM #balances"),
+    ).toMatchObject({ hidden: 3, columns: [1] });
+    expect(
+      fill("SELECT discrepancy AS d, date AS d FROM #balances"),
+    ).toMatchObject({ hidden: 3, columns: [0] });
+    expect(
+      fill(
+        "SELECT date, discrepancy AS account FROM #balances ORDER BY upper(account)",
+      ),
+    ).toMatchObject({ hidden: 3, columns: [1] });
+    expect(
+      fill(
+        "SELECT date, discrepancy AS desc FROM #balances ORDER BY date DESC",
+      ),
+    ).toMatchObject({ hidden: 3, columns: [1] });
+    // Aliases do not resolve in WHERE or SELECT; these pass planDiscrepancy so
+    // the engine rejects the unknown column `d` just like stock beanquery.
+    expect(
+      fill("SELECT discrepancy AS d FROM balances WHERE d IS NOT NULL"),
+    ).toMatchObject({ hidden: 3, columns: [0] });
+    expect(fill("SELECT discrepancy AS d, d FROM balances")).toMatchObject({
+      hidden: 3,
+      columns: [0],
+    });
+  });
+
+  it("respects last-wins subquery output columns while still refusing wildcard passthrough (w31-routine/614)", () => {
+    expect(
+      planDiscrepancy(
+        "SELECT d FROM (SELECT discrepancy AS d, date AS d FROM #balances)",
+      ),
+    ).toEqual({ kind: "none" });
+    expect(
+      planDiscrepancy(
+        "SELECT date FROM (SELECT discrepancy AS date, * FROM #balances)",
+      ),
+    ).toEqual({ kind: "none" });
+    for (const query of [
+      "SELECT d FROM (SELECT date AS d, discrepancy AS d FROM #balances)",
+      "SELECT * FROM (SELECT discrepancy AS d, date AS d FROM #balances)",
+    ]) {
+      expect(() => planDiscrepancy(query)).toThrow(
+        /balances\.discrepancy cannot be used here/,
+      );
+    }
   });
 
   it("fills a redundant alias or an alias sharing the table name", () => {
@@ -258,7 +321,6 @@ describe("planDiscrepancy", () => {
       "SELECT date AS where, discrepancy FROM balances ORDER BY 2",
       "SELECT discrepancy AS from FROM balances ORDER BY from",
       'SELECT discrepancy AS "from" FROM balances ORDER BY from',
-      "SELECT discrepancy AS from FROM balances WHERE from IS NOT NULL",
       "SELECT date, d FROM (SELECT date AS from, discrepancy AS d FROM balances)",
     ]) {
       expect(() => planDiscrepancy(query)).toThrow(

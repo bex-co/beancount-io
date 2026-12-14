@@ -166,6 +166,33 @@ describe("withStockEntryAccounts", () => {
       "SELECT date AS where, accounts FROM #entries WHERE type = 'open'",
       "SELECT date AS where, accounts, id FROM #entries WHERE type = 'open'",
     ],
+    // w31-routine/614: base-column predicates in WHERE, other SELECT items,
+    // duplicate AS declarations, and ORDER BY direction/call tokens do not
+    // read the same-scope accounts alias.
+    [
+      "SELECT date, accounts AS type FROM #entries WHERE type = 'open'",
+      "SELECT date, accounts AS type, id FROM #entries WHERE type = 'open'",
+    ],
+    [
+      "SELECT date AS d, accounts AS d FROM #entries",
+      "SELECT date AS d, accounts AS d, id FROM #entries",
+    ],
+    [
+      "SELECT accounts AS d, date AS d FROM #entries",
+      "SELECT accounts AS d, date AS d, id FROM #entries",
+    ],
+    [
+      "SELECT accounts AS type, type FROM #entries WHERE type = 'open'",
+      "SELECT accounts AS type, type, id FROM #entries WHERE type = 'open'",
+    ],
+    [
+      "SELECT date, accounts AS type FROM #entries ORDER BY upper(type)",
+      "SELECT date, accounts AS type, id FROM #entries ORDER BY upper(type)",
+    ],
+    [
+      "SELECT date, accounts AS desc FROM #entries ORDER BY date DESC",
+      "SELECT date, accounts AS desc, id FROM #entries ORDER BY date DESC",
+    ],
   ])("%s", (query, expected) => {
     expect(rewrite(query)).toBe(expected);
   });
@@ -186,6 +213,11 @@ describe("withStockEntryAccounts", () => {
     // No read of the column.
     "SELECT type, count(*) FROM #entries GROUP BY type",
     "SELECT * FROM #entries",
+    "SELECT * FROM #entries ORDER BY 1",
+    "SELECT * FROM #entries ORDER BY 15",
+    "SELECT *, date FROM #entries ORDER BY 17",
+    "SELECT date, * FROM #entries ORDER BY 16",
+    "SELECT * FROM #entries WHERE type = 'transaction' ORDER BY 16",
     "SELECT type AS accounts FROM #entries",
     // A parenthesized postings filter is not a subquery over #entries (w31-routine/513).
     "SELECT accounts FROM (year = 2026) WHERE narration IN (SELECT narration FROM #entries)",
@@ -231,6 +263,23 @@ describe("withStockEntryAccounts", () => {
     "SELECT date AS from, length(accounts) FROM #entries",
     "SELECT date AS select, accounts FROM #entries ORDER BY 2",
     "SELECT accounts AS from FROM #entries ORDER BY from",
+    // w31-routine/614: post-SELECT alias reads (including parenthesized and
+    // duplicate aliases in ORDER BY) and SELECT * positional ORDER BY targeting
+    // accounts (column 16 on #entries, shifted in mixed wildcard lists) refuse.
+    "SELECT date, accounts AS type FROM #entries ORDER BY type",
+    "SELECT date, accounts AS type FROM #entries ORDER BY (type) DESC",
+    "SELECT date, accounts AS desc FROM #entries ORDER BY desc",
+    "SELECT date AS d, accounts AS d FROM #entries ORDER BY d",
+    "SELECT accounts AS d, date AS d FROM #entries ORDER BY d",
+    "SELECT * FROM #entries ORDER BY 16",
+    "SELECT * FROM #entries ORDER BY 16 DESC LIMIT 3",
+    "SELECT * FROM #entries ORDER BY date, 16",
+    "SELECT *, date FROM #entries ORDER BY 16",
+    "SELECT date, * FROM #entries ORDER BY 17",
+    "SELECT *, * FROM #entries ORDER BY 32",
+    "SELECT * FROM (SELECT * FROM #entries) ORDER BY 16",
+    "SELECT date, * FROM (SELECT * FROM #entries) ORDER BY 17",
+    "SELECT count(*) FROM (SELECT * FROM #entries ORDER BY 16)",
   ])("refuses %s", (query) => {
     const error = entryAccountsError(query);
     expect(error?.errors[0]?.message).toMatch(
@@ -290,6 +339,75 @@ describe("filling the accounts cells", () => {
       [5, "note", ["Assets:Bank"]],
       [6, "close", ["Assets:Bank"]],
     ]);
+  });
+
+  it("fills multi-item and duplicate wildcard projections using expanded offsets (w31-routine/614)", () => {
+    const entriesCols = [
+      "id",
+      "type",
+      "filename",
+      "lineno",
+      "date",
+      "year",
+      "month",
+      "day",
+      "flag",
+      "payee",
+      "narration",
+      "description",
+      "tags",
+      "links",
+      "meta",
+      "accounts",
+    ];
+    const openRow = [
+      0,
+      "open",
+      null,
+      null,
+      "2026-01-01",
+      2026,
+      1,
+      1,
+      null,
+      null,
+      null,
+      null,
+      [],
+      [],
+      {},
+      [],
+    ];
+
+    const dupStar = withStockEntryAccounts(
+      "SELECT *, * FROM #entries",
+      () => ACCOUNTS,
+    );
+    const dupRes = dupStar.finish(
+      answer([...entriesCols, ...entriesCols], [[...openRow, ...openRow]]),
+    );
+    expect(dupRes.rows[0]?.[15]).toEqual(["Assets:Cash"]);
+    expect(dupRes.rows[0]?.[31]).toEqual(["Assets:Cash"]);
+
+    const aliasedId = withStockEntryAccounts(
+      "SELECT date AS id, * FROM #entries",
+      () => ACCOUNTS,
+    );
+    const aliasedRes = aliasedId.finish(
+      answer(["id", ...entriesCols], [["2026-01-01", ...openRow]]),
+    );
+    expect(aliasedRes.rows[0]?.[0]).toBe("2026-01-01");
+    expect(aliasedRes.rows[0]?.[16]).toEqual(["Assets:Cash"]);
+
+    const aliasedAccounts = withStockEntryAccounts(
+      "SELECT *, date AS accounts FROM #entries",
+      () => ACCOUNTS,
+    );
+    const aliasedAccountsRes = aliasedAccounts.finish(
+      answer([...entriesCols, "accounts"], [[...openRow, "2026-01-01"]]),
+    );
+    expect(aliasedAccountsRes.rows[0]?.[15]).toEqual(["Assets:Cash"]);
+    expect(aliasedAccountsRes.rows[0]?.[16]).toBe("2026-01-01");
   });
 
   it("leaves an answer without the hidden id as the engine gave it", () => {

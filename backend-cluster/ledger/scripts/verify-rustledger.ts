@@ -20068,6 +20068,7 @@ poptag #qa-pushed
   await verifyCostAndIdGuardKeywordAliases();
   await verifyCostColumnAliasPositionsAndCase();
   await verifyScopedAliasShadowingGuards();
+  await verifyScopedAliasReadsAndStarOrdinals();
   await verifyStockAmountCallKeys();
   await verifyQuotedMetaEscapesAndPushmeta();
   await verifyBulkEntriesOpenPushScopes();
@@ -20894,6 +20895,198 @@ async function verifyBookErrorHeaderVariants(): Promise<void> {
 
   console.log(
     "✓ booking errors on ?, &, #, %, P, A-Z, date/flag-glued, trailing-comment, omitted/multiline/escaped, and BOM/indented/recovered headers locate accurately, preserve valid sibling currency groups, and exclude failed sales from BQL (w31-routine/582)",
+  );
+}
+
+/**
+ * w31-routine/614: `readsAlias` (shared by `entry-accounts.ts`,
+ * `stock-other-accounts.ts`, `stock-posting-accounts.ts`, and
+ * `bql-balances-discrepancy.ts`) inspects only post-SELECT alias-binding
+ * positions (`GROUP BY`, `HAVING`, `ORDER BY`, `PIVOT BY`), never `WHERE`
+ * base-column predicates or duplicate `AS` declarations in `SELECT`, and
+ * wildcard projections on `#entries` / `#postings` enforce `ordersByOrdinal`
+ * against their expanded `accounts` (16) / `other_accounts` (18) positions.
+ */
+async function verifyScopedAliasReadsAndStarOrdinals(): Promise<void> {
+  const src = [
+    "2026-01-01 open Assets:Cash USD",
+    "2026-01-01 open Assets:QA:Broker USD",
+    "2026-01-01 open Income:Salary USD",
+    '2026-01-02 * "Pay"',
+    "  Assets:Cash  100 USD",
+    "  Income:Salary",
+    '2026-01-03 * "Self"',
+    "  Assets:QA:Broker  50 USD",
+    "  Assets:QA:Broker  -50 USD",
+    "2026-01-04 balance Assets:Cash 999 USD",
+    '2026-01-05 note Assets:Cash "hi"',
+    "",
+  ].join("\n");
+
+  const shell = new LedgerShellService(
+    singleFileRepoFactory(src) as never,
+    {} as never,
+  );
+  const queryRows = async (query: string) =>
+    (
+      await shell.queryShell({
+        ledgerId: "synthetic/scoped-alias-reads-star-ordinals",
+        userId: undefined,
+        query,
+      })
+    ).table?.rows;
+  const assertRefused = async (query: string, pattern: RegExp) => {
+    let caught: unknown;
+    try {
+      await shell.queryShell({
+        ledgerId: "synthetic/scoped-alias-reads-star-ordinals",
+        userId: undefined,
+        query,
+      });
+    } catch (error) {
+      caught = error;
+    }
+    assert(
+      caught instanceof Error && pattern.test(caught.message),
+      `expected "${query}" to fail matching ${pattern}, got ${String(caught)}`,
+    );
+  };
+
+  // Repro 1: WHERE base column + duplicate AS declaration on #entries.
+  deepStrictEqual(
+    await queryRows(
+      "SELECT date, accounts AS type FROM #entries WHERE type = 'open'",
+    ),
+    [
+      ["2026-01-01", "Assets:Cash"],
+      ["2026-01-01", "Assets:QA:Broker"],
+      ["2026-01-01", "Income:Salary"],
+    ],
+    "SELECT date, accounts AS type FROM #entries WHERE type = 'open' succeeds and fills accounts (w31-routine/614)",
+  );
+  deepStrictEqual(
+    (await queryRows("SELECT date AS d, accounts AS d FROM #entries"))?.slice(
+      0,
+      3,
+    ),
+    [
+      ["2026-01-01", "Assets:Cash"],
+      ["2026-01-01", "Assets:QA:Broker"],
+      ["2026-01-01", "Income:Salary"],
+    ],
+    "SELECT date AS d, accounts AS d FROM #entries succeeds and fills accounts (w31-routine/614)",
+  );
+
+  // Repro 2: WHERE base column on postings other_accounts and accounts.
+  deepStrictEqual(
+    await queryRows(
+      "SELECT date, other_accounts AS account WHERE account = 'Assets:QA:Broker' LIMIT 2",
+    ),
+    [
+      ["2026-01-03", "Assets:QA:Broker"],
+      ["2026-01-03", "Assets:QA:Broker"],
+    ],
+    "SELECT date, other_accounts AS account WHERE account = 'Assets:QA:Broker' succeeds and fills other_accounts (w31-routine/614)",
+  );
+  deepStrictEqual(
+    await queryRows(
+      "SELECT date, accounts AS account WHERE account = 'Assets:QA:Broker' LIMIT 2",
+    ),
+    [
+      ["2026-01-03", "Assets:QA:Broker"],
+      ["2026-01-03", "Assets:QA:Broker"],
+    ],
+    "SELECT date, accounts AS account WHERE account = 'Assets:QA:Broker' succeeds and deduplicates accounts (w31-routine/614)",
+  );
+
+  // Repro 3: WHERE base column + duplicate AS declaration on #balances.
+  deepStrictEqual(
+    await queryRows(
+      "SELECT date, discrepancy AS account FROM #balances WHERE account = 'Assets:Cash'",
+    ),
+    [["2026-01-04", { USD: "-899" }]],
+    "SELECT date, discrepancy AS account FROM #balances WHERE account = 'Assets:Cash' succeeds and fills discrepancy (w31-routine/614)",
+  );
+  deepStrictEqual(
+    await queryRows("SELECT date AS d, discrepancy AS d FROM #balances"),
+    [["2026-01-04", { USD: "-899" }]],
+    "SELECT date AS d, discrepancy AS d FROM #balances succeeds and fills discrepancy (w31-routine/614)",
+  );
+
+  // Repro 4: SELECT * positional ORDER BY on #entries (16) and #postings (18).
+  for (const query of [
+    "SELECT * FROM #entries ORDER BY 16 LIMIT 3",
+    "SELECT * FROM #entries ORDER BY 16 DESC LIMIT 3",
+    "SELECT *, date FROM #entries ORDER BY 16 LIMIT 3",
+    "SELECT date, * FROM #entries ORDER BY 17 LIMIT 3",
+    "SELECT * FROM (SELECT * FROM #entries) ORDER BY 16 LIMIT 3",
+  ]) {
+    await assertRefused(query, /accounts on #entries is not supported here/);
+  }
+  await assertRefused(
+    "SELECT * FROM #postings ORDER BY 18 LIMIT 2",
+    /other_accounts is not supported in this form on this ledger/,
+  );
+
+  // Controls: non-accounts wildcard ordinals still succeed and fill accounts,
+  // and post-SELECT alias reads / unknown WHERE names stay refused.
+  const starBy1 = await queryRows("SELECT * FROM #entries ORDER BY 1 LIMIT 3");
+  deepStrictEqual(
+    starBy1?.map((row) => [row[0], row[15]]),
+    [
+      [0, "Assets:Cash"],
+      [1, "Assets:QA:Broker"],
+      [2, "Income:Salary"],
+    ],
+    "SELECT * FROM #entries ORDER BY 1 succeeds and fills accounts (w31-routine/614)",
+  );
+  const starPlusDate = await queryRows(
+    "SELECT *, date FROM #entries ORDER BY 17 LIMIT 1",
+  );
+  deepStrictEqual(
+    starPlusDate?.map((row) => [row[0], row[15], row[16]]),
+    [[0, "Assets:Cash", "2026-01-01"]],
+    "SELECT *, date FROM #entries ORDER BY 17 succeeds and fills accounts (w31-routine/614)",
+  );
+  const datePlusStar = await queryRows(
+    "SELECT date, * FROM #entries ORDER BY 16 LIMIT 1",
+  );
+  deepStrictEqual(
+    datePlusStar?.map((row) => [row[0], row[1], row[16]]),
+    [["2026-01-01", 0, "Assets:Cash"]],
+    "SELECT date, * FROM #entries ORDER BY 16 succeeds and fills accounts (w31-routine/614)",
+  );
+  await assertRefused(
+    "SELECT date, accounts AS a FROM #entries ORDER BY a",
+    /accounts on #entries is not supported here/,
+  );
+  await assertRefused(
+    "SELECT date, accounts AS type FROM #entries ORDER BY type",
+    /accounts on #entries is not supported here/,
+  );
+  await assertRefused(
+    "SELECT accounts AS d, date AS d FROM #entries ORDER BY d",
+    /accounts on #entries is not supported here/,
+  );
+  await assertRefused(
+    "SELECT date AS d, accounts AS d FROM #entries ORDER BY d",
+    /accounts on #entries is not supported here/,
+  );
+  await assertRefused(
+    "SELECT date, other_accounts AS account ORDER BY account",
+    /other_accounts is not supported in this form on this ledger/,
+  );
+  await assertRefused(
+    "SELECT date, discrepancy AS account FROM #balances ORDER BY account",
+    /balances\.discrepancy cannot be used here/,
+  );
+  await assertRefused(
+    "SELECT date, discrepancy AS d FROM #balances WHERE d IS NOT NULL",
+    /column 'd' not found/,
+  );
+
+  console.log(
+    "✓ post-SELECT alias read checks and #entries/#postings wildcard ordinal ordering match stock (w31-routine/614)",
   );
 }
 
