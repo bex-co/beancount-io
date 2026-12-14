@@ -651,6 +651,81 @@ describe("SegmentedPages reveal and RTL overflow fade (w23-routine/297)", () => 
     expect(hasFade(tree)).toBe(false);
   });
 
+  // w23-routine/426: the selected label is set in the medium weight. It grew
+  // after the reveal had scrolled the strip, so German's last tab at AX2 came
+  // to rest 4.67 pt short of the end, under the fade; scrolling again from the
+  // layout handlers jumped the strip instead of letting it glide.
+  describe("when the selected label is set bolder", () => {
+    const flatten = (style: unknown): Record<string, unknown> =>
+      Array.isArray(style)
+        ? Object.assign({}, ...style.map(flatten))
+        : style && typeof style === "object"
+          ? (style as Record<string, unknown>)
+          : {};
+    const texts = (tab: Node) => findAll(tab, (node) => node.type === "Text");
+    // The text laid out in the flow is the one the tab takes its width from.
+    const sizingText = (tab: Node) =>
+      texts(tab).find(
+        (text) => flatten(text.props.style).position !== "absolute",
+      )!;
+
+    // As on the device: a tab is as wide as the text that sizes it, and the
+    // medium weight draws German's labels at AX2 3 to 8.67 pt wider.
+    const REGULAR = [249, 172, 277];
+    const MEDIUM = [253, 175, 285.67];
+    const layOut = (tree: Node): number => {
+      let x = 16;
+      tabsOf(tree).forEach((tab, index) => {
+        const width =
+          flatten(sizingText(tab).props.style).fontWeight === "500"
+            ? MEDIUM[index]
+            : REGULAR[index];
+        fireTabLayout(tab, x, width);
+        x += width + 4;
+      });
+      const contentWidth = x + 16;
+      scrollViewOf(tree).props.onContentSizeChange(contentWidth, 58);
+      return contentWidth;
+    };
+
+    it("glides a stacked strip once, to its end, for the last tab", () => {
+      let tree = renderStrip(ltrTabs);
+      const scrollCalls = attachScrollSpy(tree);
+      const [headerRow, trailingBox] = findAll(
+        tree,
+        (node) =>
+          node.type === "View" && typeof node.props.onLayout === "function",
+      );
+      headerRow.props.onLayout({ nativeEvent: { layout: { width: 358 } } });
+      trailingBox.props.onLayout({ nativeEvent: { layout: { width: 200 } } });
+      layOut(tree);
+      tree = renderStrip(ltrTabs);
+      scrollViewOf(tree).props.onLayout({
+        nativeEvent: { layout: { width: 357 } },
+      });
+      tree = renderStrip(ltrTabs);
+
+      tabsOf(tree)[2].props.onPress();
+      tree = renderStrip(ltrTabs);
+      const contentWidth = layOut(tree);
+      tree = renderStrip(ltrTabs);
+      expect(scrollCalls).toEqual([{ x: contentWidth - 357, animated: true }]);
+      expect(hasFade(tree)).toBe(false);
+    });
+
+    it("reads each tab's label once", () => {
+      const tree = renderStrip(ltrTabs);
+      for (const tab of tabsOf(tree)) {
+        const spoken = texts(tab).filter(
+          (text) =>
+            !text.props.accessibilityElementsHidden &&
+            text.props.importantForAccessibility !== "no-hide-descendants",
+        );
+        expect(spoken.length).toBe(1);
+      }
+    });
+  });
+
   it("reveals clipped بدهی‌ها on tap at large and re-reveals it on live large -> AX2 in Persian RTL (Repro B)", () => {
     for (const contentFirst of [false, true]) {
       fontScale = 1;

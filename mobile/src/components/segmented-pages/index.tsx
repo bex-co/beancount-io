@@ -48,6 +48,7 @@ const TAB_HIT_SLOP = { top: TAB_SLOP_V, bottom: TAB_SLOP_V };
 const STRIP_INSET = 16;
 /** The end inset beside a trailing action, which brings its own. */
 const STRIP_INSET_BESIDE_TRAILING = 8;
+const SELECTED_LABEL_WEIGHT = fontWeights.medium;
 
 interface PageSelectedEvent {
   position: number;
@@ -137,8 +138,24 @@ const getStyles = (theme: ColorTheme) =>
       color: theme.black80,
     },
     labelActive: {
-      fontWeight: fontWeights.medium,
+      fontWeight: SELECTED_LABEL_WEIGHT,
       color: theme.text01,
+    },
+    // An unseen copy of the label in its selected weight sizes every tab, so
+    // selecting one widens nothing. The label grew after the reveal had
+    // scrolled the strip, and left the last tab short of the end, under the
+    // fade (w23-routine/426).
+    labelSizer: {
+      fontWeight: SELECTED_LABEL_WEIGHT,
+      opacity: 0,
+    },
+    labelShown: {
+      position: "absolute",
+      top: 0,
+      bottom: 0,
+      start: 0,
+      end: 0,
+      textAlign: "center",
     },
     pager: {
       width: "100%",
@@ -500,13 +517,28 @@ export function SegmentedPages({
                     accessibilityRole={tabRole}
                     accessibilityState={{ selected: active }}
                   >
-                    <Text
-                      key={fontScale}
-                      style={[styles.label, active && styles.labelActive]}
-                      numberOfLines={1}
-                    >
-                      {tab}
-                    </Text>
+                    <View>
+                      <Text
+                        key={`sizer-${fontScale}`}
+                        style={[styles.label, styles.labelSizer]}
+                        numberOfLines={1}
+                        accessibilityElementsHidden
+                        importantForAccessibility="no-hide-descendants"
+                      >
+                        {tab}
+                      </Text>
+                      <Text
+                        key={fontScale}
+                        style={[
+                          styles.label,
+                          styles.labelShown,
+                          active && styles.labelActive,
+                        ]}
+                        numberOfLines={1}
+                      >
+                        {tab}
+                      </Text>
+                    </View>
                   </TouchableOpacity>
                 );
               })}

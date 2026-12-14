@@ -25,7 +25,8 @@ import {
 import { easeStandard } from "@/common/theme/motion-easing";
 import { iconActionSize } from "@/common/theme/spacing";
 import { useThemeStyle } from "@/common/hooks/use-theme-style";
-import { pillScrollTarget, selectedPillRevealOffset } from "./reveal-offset";
+import { tabRevealScrollX } from "@/components/segmented-pages/tab-strip-overflow";
+import { selectedPillRevealOffset } from "./reveal-offset";
 
 /**
  * A pill's key. `null` is a legal key so a row can carry an "All" sentinel
@@ -103,6 +104,9 @@ export const PILL_HEIGHT = PILL_PADDING_V * 2 + 16;
  */
 export const PILL_SLOP_V = (iconActionSize - PILL_HEIGHT) / 2;
 const PILL_HIT_SLOP = { top: PILL_SLOP_V, bottom: PILL_SLOP_V };
+/** The padding at each end of a scrolling row, and of a fitting one. */
+const SCROLL_ROW_INSET = gutter;
+const FIT_ROW_INSET = space.sm;
 
 const getStyles = (theme: ColorTheme) =>
   StyleSheet.create({
@@ -116,14 +120,14 @@ const getStyles = (theme: ColorTheme) =>
     // centring content wider than the viewport just clips both ends.
     scrollRow: {
       justifyContent: "flex-start",
-      paddingHorizontal: gutter,
+      paddingHorizontal: SCROLL_ROW_INSET,
     },
     // Fills the viewport so a row that fits stays centred; once the pills
     // outgrow it the container takes their width and the ends scroll into
     // reach instead of being centred off both edges.
     fitRow: {
       flexGrow: 1,
-      paddingHorizontal: space.sm,
+      paddingHorizontal: FIT_ROW_INSET,
     },
     // A horizontal ScrollView defaults to grow+shrink, so an overflowing
     // column would squeeze this band until it clipped its own pills. The
@@ -262,6 +266,27 @@ export function TimeRangePills<T extends PillKey>({
     return Math.max(0, maxOffset - rtlOffsetFromRightRef.current);
   }, []);
 
+  // Where to scroll so a pill shows whole, from where the row is, or `null`
+  // when it does. The same reveal as Home's chart tabs: past the first and last
+  // pills lies only the row's padding, so bringing either in goes on to the
+  // end. A gutter short left the first chip 3 pt into its inset (w23-routine/426).
+  const rowInset = scrollable ? SCROLL_ROW_INSET : FIT_ROW_INSET;
+  const pillScrollTarget = useCallback(
+    (layout: PillLayout, viewport: number) =>
+      tabRevealScrollX({
+        tabX: layout.x,
+        tabWidth: layout.width,
+        viewportWidth: viewport,
+        offset: currentScrollOffset(),
+        contentWidth:
+          contentWidthRef.current > 0 ? contentWidthRef.current : undefined,
+        gutter,
+        insetLeft: rowInset,
+        insetRight: rowInset,
+      }),
+    [currentScrollOffset, rowInset],
+  );
+
   const scrollToOffset = useCallback((target: number, animated: boolean) => {
     if (!scrollRef.current) {
       return;
@@ -305,17 +330,12 @@ export function TimeRangePills<T extends PillKey>({
     }
     revealedRef.current = true;
     const target = I18nManager.isRTL
-      ? pillScrollTarget(
-          layout,
-          viewport,
-          currentScrollOffset(),
-          contentWidthRef.current,
-        )
+      ? pillScrollTarget(layout, viewport)
       : selectedPillRevealOffset(layout, viewport);
     if (target !== null) {
       scrollToOffset(target, false);
     }
-  }, [value, currentScrollOffset, scrollToOffset]);
+  }, [value, pillScrollTarget, scrollToOffset]);
 
   // Brings a pill cut off at either edge whole into view, from where the row
   // has been scrolled to: a tapped chip, a range set from outside, or the
@@ -332,17 +352,12 @@ export function TimeRangePills<T extends PillKey>({
       ) {
         return;
       }
-      const target = pillScrollTarget(
-        layout,
-        viewport,
-        currentScrollOffset(),
-        contentWidthRef.current > 0 ? contentWidthRef.current : undefined,
-      );
+      const target = pillScrollTarget(layout, viewport);
       if (target !== null) {
         scrollToOffset(target, animated);
       }
     },
-    [currentScrollOffset, scrollToOffset],
+    [pillScrollTarget, scrollToOffset],
   );
 
   useEffect(() => {

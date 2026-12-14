@@ -350,7 +350,9 @@ describe("TimeRangePills live font-scale remeasurement", () => {
     "@/common/theme/spacing": { iconActionSize: 44 },
     "./reveal-offset": {
       selectedPillRevealOffset: (layout: { x: number }) => layout.x,
-      pillScrollTarget: () => null,
+    },
+    "@/components/segmented-pages/tab-strip-overflow": {
+      tabRevealScrollX: () => null,
     },
   });
   const options = [

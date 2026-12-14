@@ -3,45 +3,11 @@ import path from "path";
 import vm from "vm";
 import ts from "typescript";
 import * as revealOffset from "../reveal-offset";
-import { pillScrollTarget } from "../reveal-offset";
-import { gutter } from "../../../common/theme/spacing";
+import * as tabStripOverflow from "../../segmented-pages/tab-strip-overflow";
+import { gutter, space } from "../../../common/theme/spacing";
 
 // w21/891: the chip strip scrolled the selection into view only on first paint,
 // so tapping the cut-off "AL" chip at AX2 left the selection off-screen.
-describe("pillScrollTarget", () => {
-  it("scrolls a chip cut off at the trailing edge whole into view", () => {
-    expect(pillScrollTarget({ x: 300, width: 90 }, 320, 0)).toBe(
-      300 + 90 - 320 + gutter,
-    );
-  });
-
-  it("brings a chip cut off at the leading edge back", () => {
-    expect(pillScrollTarget({ x: 20, width: 90 }, 320, 80)).toBe(
-      Math.max(0, 20 - gutter),
-    );
-  });
-
-  it("judges against where the row is scrolled, and leaves a whole chip", () => {
-    expect(pillScrollTarget({ x: 300, width: 90 }, 320, 100)).toBe(null);
-    expect(pillScrollTarget({ x: 10, width: 60 }, 320, 0)).toBe(null);
-  });
-
-  it("does nothing before the row is measured", () => {
-    expect(pillScrollTarget({ x: 300, width: 90 }, 0, 0)).toBe(null);
-    expect(pillScrollTarget({ x: 300, width: 0 }, 320, 0)).toBe(null);
-  });
-
-  it("clamps targets to the scrollable range when contentWidth is known", () => {
-    // 540 pt row in a 390 pt viewport has maxOffset = 150.
-    // A pill near the right edge [466, 529] would ask for 529 - 390 + 16 = 155,
-    // which clamps to 150; when already at 150 it returns null.
-    expect(pillScrollTarget({ x: 466, width: 63 }, 390, 0, 540)).toBe(150);
-    expect(pillScrollTarget({ x: 466, width: 63 }, 390, 150, 540)).toBe(null);
-    // A row that fits inside the viewport never scrolls.
-    expect(pillScrollTarget({ x: 300, width: 80 }, 390, 0, 390)).toBe(null);
-  });
-});
-
 describe("the chip strip", () => {
   const source = fs
     .readFileSync(path.join(__dirname, "..", "index.tsx"), "utf8")
@@ -186,8 +152,20 @@ describe("TimeRangePills post-initial layout reveal (w23-routine/246, w23-routin
       if (id === "@/common/theme/spacing") {
         return { iconActionSize: 44 };
       }
+      if (id === "@/common/theme") {
+        return {
+          gutter,
+          space,
+          durations: { fast: 150 },
+          fontSizes: { sm: 14 },
+          fontWeights: { medium: "500" },
+        };
+      }
       if (id === "./reveal-offset") {
         return revealOffset;
+      }
+      if (id === "@/components/segmented-pages/tab-strip-overflow") {
+        return tabStripOverflow;
       }
       return stubModule;
     },
@@ -206,10 +184,13 @@ describe("TimeRangePills post-initial layout reveal (w23-routine/246, w23-routin
     { key: "ALL", label: "ALL" },
   ];
 
-  function renderPills(value: string): Node {
+  function renderPills(
+    value: string | null,
+    props: Record<string, unknown> = {},
+  ): Node {
     cursor = 0;
     pendingEffects = [];
-    const tree = TimeRangePills({ value, options, onChange() {} });
+    const tree = TimeRangePills({ value, options, onChange() {}, ...props });
     pendingEffects.forEach((effect) => effect());
     return tree;
   }
@@ -320,6 +301,66 @@ describe("TimeRangePills post-initial layout reveal (w23-routine/246, w23-routin
     expect(scrollCalls).toEqual([
       { x: 300 + 70 - 320 + gutter, animated: false },
     ]);
+  });
+
+  // w23-routine/426: the account picker's chips start at 19 pt, the row's
+  // 16 pt inset and a 3 pt margin. Revealing at `x - 16` parked the row at 3,
+  // with All 3 pt left of where a cold launch puts it, and Equity 3 pt short of
+  // the end. Widths close to the picker's at `medium` on the iPhone 17e.
+  it("takes a scrolling row to its end for the last chip and back to its start for the first", () => {
+    const roots = [
+      { key: null, label: "All" },
+      { key: "Assets", label: "Assets" },
+      { key: "Liabilities", label: "Liabilities" },
+      { key: "Income", label: "Income" },
+      { key: "Expenses", label: "Expenses" },
+      { key: "Equity", label: "Equity" },
+    ];
+    const boxes: [number, number][] = [
+      [19, 36],
+      [61, 60],
+      [127, 74],
+      [207, 60],
+      [273, 72],
+      [351, 57],
+    ];
+    const picker = { options: roots, scrollable: true };
+    const tree = renderPills(null, picker);
+    const scrollCalls = attachScrollSpy(tree);
+    tree.props.onLayout({ nativeEvent: { layout: { width: 390 } } });
+    // Equity ends at 408; its margin and the inset bring the row to 427.
+    tree.props.onContentSizeChange(427, 44);
+    boxes.forEach(([x, width], index) =>
+      fireLayout(pillsOf(tree)[index], x, width),
+    );
+    expect(scrollCalls).toEqual([]);
+
+    pillsOf(tree)[5].props.onPress();
+    expect(scrollCalls).toEqual([{ x: 427 - 390, animated: true }]);
+
+    pillsOf(renderPills("Equity", picker))[0].props.onPress();
+    expect(scrollCalls).toEqual([
+      { x: 427 - 390, animated: true },
+      { x: 0, animated: true },
+    ]);
+  });
+
+  it("keeps the gutter before a chip that has another before it", () => {
+    const tree = renderPills("1M", { scrollable: true });
+    const scrollCalls = attachScrollSpy(tree);
+    tree.props.onLayout({ nativeEvent: { layout: { width: 200 } } });
+    tree.props.onContentSizeChange(427, 44);
+    fireLayout(pillsOf(tree)[0], 19, 36);
+    fireLayout(pillsOf(tree)[3], 207, 60);
+    tree.props.onScroll({
+      nativeEvent: {
+        contentOffset: { x: 227 },
+        contentSize: { width: 427 },
+        layoutMeasurement: { width: 200 },
+      },
+    });
+    pillsOf(tree)[3].props.onPress();
+    expect(scrollCalls).toEqual([{ x: 207 - gutter, animated: true }]);
   });
 
   it("scrolls the selected ALL pill into view in RTL on live AX2 when pill onLayout precedes onContentSizeChange (w23-routine/296)", () => {

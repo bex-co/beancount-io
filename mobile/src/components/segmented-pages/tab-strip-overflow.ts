@@ -72,7 +72,9 @@ export function tabStripHasMoreAfter({
  * Beyond the first and last tabs there is only the strip's padding, so a
  * reveal there goes on to the end of the strip. Stopping a gutter short left
  * the first tab 4 pt into its 16 pt inset, out of line with the card below it
- * until relaunch (w23-routine/425).
+ * until relaunch (w23-routine/425). `TimeRangePills` reveals its chips with
+ * this too: its own copy left the account picker's first chip 3 pt into the
+ * row's inset (w23-routine/426).
  */
 export function tabRevealScrollX({
   tabX,
