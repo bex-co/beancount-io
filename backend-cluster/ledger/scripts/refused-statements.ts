@@ -86,10 +86,85 @@ export async function verifyRefusedStatements(): Promise<void> {
   );
 
   const BALANCE = "probe.bean:5 Balance failed for Assets";
+  // The raw engine also loads a standalone indented include with trailing text
+  // (w31-routine/604), which stock Beancount 3.2.3 refuses.
+  const rawIndented = mod.Ledger.fromFiles(
+    {
+      "main.bean": [...FUNDED, '  include "probe.bean" extra', ""].join("\n"),
+      "probe.bean": PROBE,
+    },
+    "main.bean",
+  );
+  const rawIndentedNarrations = rawIndented
+    .getDirectives()
+    .flatMap((directive: DirectiveJson) =>
+      directive.type === "transaction" ? [directive.narration] : [],
+    );
+  rawIndented.free();
+  deepStrictEqual(
+    rawIndentedNarrations,
+    ["fund", "qa-20261203-r7 grocery"],
+    "the raw engine refuses a standalone indented include with trailing text now; check it loads nothing, then drop the w31-routine/604 blanking",
+  );
+
   deepStrictEqual(
     await load('include "probe.bean"'),
     [BALANCE],
     "control: the include loads the probe file, whose balance fails",
+  );
+  deepStrictEqual(
+    await load('  include "probe.bean"'),
+    [
+      "main.bean:9 parse error",
+      BALANCE,
+    ].sort(),
+    "control: a clean standalone indented include still loads the probe file",
+  );
+  for (const [line, errors] of [
+    [
+      '  include "probe.bean" extra',
+      ["main.bean:9 syntax error, unexpected INDENT", "main.bean:9 Invalid token"],
+    ],
+    [
+      '  include "probe.bean" "other.bean"',
+      ["main.bean:9 syntax error, unexpected INDENT"],
+    ],
+    [
+      '  include "probe.bean" # archived',
+      ["main.bean:9 syntax error, unexpected INDENT", "main.bean:9 Invalid token"],
+    ],
+    [
+      '  include "p*.bean" extra',
+      ["main.bean:9 syntax error, unexpected INDENT", "main.bean:9 Invalid token"],
+    ],
+    [
+      '  includes "probe.bean"',
+      ["main.bean:9 syntax error, unexpected INDENT", "main.bean:9 Invalid token"],
+    ],
+  ] as const) {
+    deepStrictEqual(
+      await load(line),
+      [...errors].sort(),
+      `standalone indented \`${line}\` loads no file, beside stock's errors on its line (w31-routine/604)`,
+    );
+  }
+  // Deleting `probe.bean` when `main.bean` only mentions it in a refused
+  // standalone indented include must produce no `Included file not found` error
+  // (the exact w31-routine/604 live MCP repro).
+  const withoutProbe = await parseLedgerFiles(
+    {
+      "main.bean": [...FUNDED, '  include "probe.bean" extra', ""].join("\n"),
+    },
+    "main.bean",
+    { today: "2099-01-01" },
+  );
+  deepStrictEqual(
+    withoutProbe.errors
+      .filter((error) => error.severity === "error")
+      .map((error) => `${error.file}:${error.line} ${error.message.split(":")[0]}`)
+      .sort(),
+    ["main.bean:9 Invalid token", "main.bean:9 syntax error, unexpected INDENT"],
+    "deleting an unreferenced file named only by standalone indented `  include \"probe.bean\" extra` adds no LOAD error (w31-routine/604)",
   );
   for (const [line, errors] of [
     [
@@ -154,6 +229,13 @@ export async function verifyRefusedStatements(): Promise<void> {
       [
         "main.bean:9 Invalid token",
         "main.bean:9 syntax error, unexpected HASH, expecting end of file or EOL or STRING",
+      ],
+    ],
+    [
+      '  plugin "beancount.plugins.auto_accounts" extra',
+      [
+        "main.bean:9 Invalid token",
+        "main.bean:9 syntax error, unexpected INDENT",
       ],
     ],
   ] as const) {

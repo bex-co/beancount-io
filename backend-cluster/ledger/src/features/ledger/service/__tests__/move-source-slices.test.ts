@@ -1595,3 +1595,31 @@ describe("moveSourceSlices for date-glued entries inside pushtag/pushmeta (w31-r
     },
   );
 });
+
+// w31-routine/604: a standalone indented include with trailing text is refused
+// by stock Beancount 3.2.3 and loads nothing, so moveSourceSlices must treat
+// its target (literal or glob) as unloaded (refusing without includeFrom) while
+// honoring clean standalone indented includes.
+describe("moveSourceSlices reach for standalone indented includes (w31-routine/604)", () => {
+  it("refuses moving into a new file matched only by standalone indented `  include ... extra` without includeFrom", async () => {
+    sourceFiles = ["main.bean"];
+    files = {
+      "main.bean": `${MAIN.replace('include "2026.bean"\n', "")}\n  include "txns/*.bean" extra\n`,
+    };
+    await expect(move({ toPath: "txns/2026.bean" })).rejects.toMatchObject({
+      message: expect.stringContaining(
+        "txns/2026.bean is not included by the ledger",
+      ),
+    });
+  });
+
+  it("still treats a new file matched by a clean standalone indented glob include as reached", async () => {
+    sourceFiles = ["main.bean"];
+    files = {
+      "main.bean": `${MAIN.replace('include "2026.bean"\n', "")}\n  include "txns/*.bean"\n`,
+    };
+    const result = await move({ toPath: "txns/2026.bean", dryRun: true });
+    expect(result.includeAdded).toBe(false);
+    expect(result.files.sort()).toEqual(["main.bean", "txns/2026.bean"]);
+  });
+});

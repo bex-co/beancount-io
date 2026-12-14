@@ -113,6 +113,10 @@ describe("findDanglingDeleteIncluders and planIncludeRemovals for syntax-recover
       '# include "sub.bean"',
       '; include "sub.bean"',
       '// include "sub.bean" junk',
+      "",
+      '  include "sub.bean" extra',
+      '  include "sub.bean" "other.bean"',
+      '  include "sub.bean" #archived',
       '2026-02-01 * "memo',
       '// include "sub.bean"',
       'end"',
@@ -123,6 +127,40 @@ describe("findDanglingDeleteIncluders and planIncludeRemovals for syntax-recover
       deletedPaths: ["sub.bean"],
     });
     expect(dangling.size).toBe(0);
+  });
+
+  it("flags and strips clean standalone indented includes while leaving refused trailing-text ones untouched (w31-routine/604)", async () => {
+    const main = [
+      "2026-01-01 open Assets:Cash USD",
+      "",
+      '  include "sub.bean" extra',
+      '  include "sub.bean"',
+      '  include "sub.bean" ; note',
+      "",
+    ].join("\n");
+    const dangling = await findDanglingDeleteIncluders({
+      ...access({ "main.bean": main, "sub.bean": "; sub\n" }),
+      deletedPaths: ["sub.bean"],
+    });
+    expect(dangling).toEqual(new Map([["sub.bean", ["main.bean"]]]));
+
+    const removals = await planIncludeRemovals({
+      ...access({ "main.bean": main, "sub.bean": "; sub\n" }),
+      deletedPaths: ["sub.bean"],
+    });
+    expect(removals).toEqual([
+      {
+        path: "main.bean",
+        sha: "sha-main.bean",
+        droppedLines: [4, 5],
+        content: [
+          "2026-01-01 open Assets:Cash USD",
+          "",
+          '  include "sub.bean" extra',
+          "",
+        ].join("\n"),
+      },
+    ]);
   });
 
   it("drops junk-prefixed recovered include lines whole and strips only the include slice after valid directives or postings", async () => {

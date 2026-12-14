@@ -242,13 +242,16 @@ describe("a glob include is handed to the engine as Beancount loads it", () => {
     ).not.toContain("[*]");
   });
 
-  // w31-routine/560: refused, commented, and skipped glob include lines are
-  // ignored and never emit orphan glob list files.
+  // w31-routine/560, w31-routine/604: refused (column-0 or standalone
+  // indented), commented, and skipped glob include lines are ignored and never
+  // emit orphan glob list files.
   it("ignores refused, commented, and skipped glob include lines", () => {
     const files: FileMap = {
       "main.bean": [
         MAIN.trimEnd(),
         'include "txns/*.bean" extra',
+        "",
+        '  include "txns/*.bean" extra',
         '* include "txns/*.bean"',
         '# include "txns/*.bean"',
         '; include "txns/*.bean"',
@@ -259,6 +262,7 @@ describe("a glob include is handed to the engine as Beancount loads it", () => {
     expect(withGlobIncludesListed(files, "main.bean")).toBe(files);
     const parseable = parseableFiles(files, "main.bean");
     expect(Object.keys(parseable).sort()).toEqual(["main.bean", "txns/a.bean"]);
+    expect(parseable["main.bean"]!.split("\n")[3]).toBe("");
   });
 
   // w31-routine/560: recovered glob includes must run through

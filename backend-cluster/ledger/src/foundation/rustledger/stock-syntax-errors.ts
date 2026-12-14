@@ -41,6 +41,7 @@ import {
   declarationRead,
   statementHint,
   statementSyntaxError,
+  stockRefusesStatement,
 } from "./stock-statements";
 import { misgroupedNumbers } from "./stock-numbers";
 import {
@@ -55,6 +56,7 @@ import {
   indentedLineError,
   indentedLineRecovery,
   refusedLineStop,
+  STATEMENT_KEYWORD_RE,
   statementTrailerStop,
   tagLineStop,
 } from "./tag-lines";
@@ -2501,9 +2503,9 @@ function outerLines(
   lines: readonly string[],
   strayRanges: ReadonlyArray<readonly [number, number]>,
   on: {
-    indent: (line: number) => void;
+    indent: (line: number, refusedStatementIndent?: number) => void;
     /** An indented line stock's parser, quiet, reports no INDENT on. */
-    quietIndent: (line: number) => void;
+    quietIndent: (line: number, refusedStatementIndent?: number) => void;
     /** A line a string stock's parser drops starts, which runs on past it (w31-routine/299), if its parser is not quiet. */
     string: (line: number) => void;
     unskipped: (
@@ -2618,12 +2620,22 @@ function outerLines(
         }
         // An indented line, or text at column 0 that starts no directive.
         // The engine refuses an indented one itself, unless it skips it or
-        // is handed it blank.
+        // is handed it blank (stray quote or refused statement, w31-routine/604).
         if (INDENTED.test(line)) {
+          const indent = /^[ \t]+/u.exec(line)![0].length;
+          const trimmed = line.slice(indent);
+          const refusedStatement =
+            !blanked(next) &&
+            STATEMENT_KEYWORD_RE.test(trimmed) &&
+            stockRefusesStatement(trimmed);
           if (quiet > 0) {
-            on.quietIndent(next);
-          } else if (INDENTED_SKIPPED.test(line) || blanked(next)) {
-            on.indent(next);
+            on.quietIndent(next, refusedStatement ? indent : undefined);
+          } else if (
+            INDENTED_SKIPPED.test(line) ||
+            blanked(next) ||
+            refusedStatement
+          ) {
+            on.indent(next, refusedStatement ? indent : undefined);
           }
         } else {
           // A declaration after the token stock refuses (`// 2026-08-30 *
@@ -2847,19 +2859,77 @@ function scan(
     const runawayText = new Set(
       runaways.filter(({ text }) => text).map(({ line }) => line),
     );
+    const reportIndentedStatement = (line: number, indent: number) => {
+      if (engineRefusedLine(line)) return;
+      const trimmed = readLines[line]!.slice(indent);
+      const endsFile = line === sourceLines.length - 1;
+      // After the line's INDENT error, stock's parser stays quiet until it has
+      // shifted three tokens (bison's yyerrstatus), so only a syntax error
+      // past three shifted tokens (`pushmeta k: "a" "b"`, `popmeta k: "b"`,
+      // `plugin "a" "b" "c"`) is heard (w31-routine/604).
+      const statement = statementSyntaxError(trimmed, endsFile);
+      if (
+        statement !== undefined &&
+        statement.shifted >= 3 &&
+        !lexedAt.has(
+          `${line + (statement.nextLine ? 1 : 0)}:${statement.nextLine ? 0 : indent + statement.column}`,
+        )
+      ) {
+        fileErrors.push(
+          error(
+            statement.message,
+            "P0012",
+            "parse",
+            file,
+            line + (statement.nextLine ? 2 : 1),
+            (statement.nextLine ? 0 : indent + statement.column) + 1,
+          ),
+        );
+      }
+      // Stock's lexer is never quiet: report each invalid token on the line
+      // unless already covered by `optionsWithTrailers` or `invalidTokens`.
+      if (
+        !failedOptions.has(line) &&
+        stockTokens(trimmed, false).stop?.end === false
+      ) {
+        const written = sourceLines[line]!;
+        const hint = statementHint(trimmed) ?? null;
+        for (const { column, message } of strayTokenErrors(
+          written,
+          indent,
+          endsFile,
+          undefined,
+          true,
+        )) {
+          if (lexedAt.has(`${line}:${column}`)) continue;
+          fileErrors.push(
+            error(message, "P0012", "parse", file, line + 1, column + 1, hint),
+          );
+        }
+      }
+    };
     // A stray indented line (w31-routine/240), a column-0 line stock's lexer does not
     // skip (w31-routine/244), and how long stock's parser stays quiet after an error.
     const outer = outerLines(readLines, strayRanges, {
-      indent: (line) =>
-        fileErrors.push(
-          error(UNEXPECTED_INDENT, "P0012", "parse", file, line + 1),
-        ),
+      indent: (line, refusedStatementIndent) => {
+        if (!engineRefusedLine(line)) {
+          fileErrors.push(
+            error(UNEXPECTED_INDENT, "P0012", "parse", file, line + 1),
+          );
+        }
+        if (refusedStatementIndent !== undefined) {
+          reportIndentedStatement(line, refusedStatementIndent);
+        }
+      },
       // The engine's error there stands in for stock's INDENT, which its
       // quiet parser does not report: its lexer's errors on the line, which
       // the scan above reports, are all stock says (w31-routine/321).
-      quietIndent: (line) => {
+      quietIndent: (line, refusedStatementIndent) => {
         if (engineRefusedLine(line) && invalidColumn.has(line)) {
           restatedLines.add(`${file}\u0000${line + 1}`);
+        }
+        if (refusedStatementIndent !== undefined) {
+          reportIndentedStatement(line, refusedStatementIndent);
         }
       },
       string: (line) => {

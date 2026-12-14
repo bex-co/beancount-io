@@ -115,11 +115,10 @@ interface IncludeMatch {
  * error earlier on its line (`// include "x"`, `option "title" "t" include
  * "x"`, w31-routine/285, see `columnZeroStop`). An include stock refuses is
  * none: one with anything but a `;` comment after its path (`include "a" "b"`,
- * `include "a" # archived`, `include "a" archived`, w31-routine/286), or with a
+ * `include "a" # archived`, `include "a" archived`, w31-routine/286; and one
+ * indented alone too, `  include "a" extra`, w31-routine/604), or with a
  * declaration there (`include "a" include "b"`), which is read in its place.
- * An indented one is refused so only where it goes on a dated directive
- * (w31-routine/285): the engine loads one written alone indented whatever
- * follows its path. One run onto an indented line of a dated directive
+ * One run onto an indented line of a dated directive
  * (`  Assets:Cash -5.00 USD include "x"`, w31-routine/289, see
  * `indentedLineRecovery`) is read too.
  *
@@ -170,7 +169,6 @@ export function scanIncludeMatches(content: string): IncludeMatch[] {
       const trailer = line.slice(direct[0].length);
       const refused =
         !NOTHING_AFTER_RE.test(trailer) &&
-        (!indented || datedHeader !== undefined) &&
         stockRefusesStatement(line.slice(indent));
       if (!refused) {
         const rawStart = lineStart + bom + direct[1]!.length;

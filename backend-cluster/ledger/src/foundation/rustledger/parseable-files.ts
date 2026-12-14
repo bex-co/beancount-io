@@ -13,6 +13,7 @@ import { lowercaseBoolOffsets } from "./lowercase-bools";
 import { refusedDates } from "./refused-dates";
 import {
   endsInsideString,
+  probeBlocks,
   splitIntoBlocks,
   strayQuoteLineRanges,
 } from "./source-slice";
@@ -467,39 +468,49 @@ export function withoutStrayQuoteDirectives(source: string): string {
   return lines.join("\n");
 }
 
-/** A line that starts with a statement's keyword, as stock's lexer reads one. */
+/** A line that starts with a statement's keyword (at column 0, behind a BOM, or indented), as stock's lexer reads one. */
 const STATEMENT_LINE_RE = withStockLines(
-  new RegExp(STATEMENT_KEYWORD_RE.source, "mu"),
+  new RegExp(
+    String.raw`^\uFEFF?[ \t]*${STATEMENT_KEYWORD_RE.source.slice(1)}`,
+    "mu",
+  ),
 );
 
 /**
  * `source` with each `option`, `include`, `plugin` and tag or metadata stack
- * statement stock refuses blanked, its line breaks kept (w31-routine/243, w31-routine/286).
+ * statement stock refuses blanked, its line breaks kept (w31-routine/243,
+ * w31-routine/286, w31-routine/604).
  * Stock drops a statement at its syntax error or at a token its lexer cannot
  * read (`stockSyntaxErrors` reports either, `stockRefusesStatement`), so
- * `include "2024.bean" "2025.bean"`, `include "2024.bean" # archived` or
- * `include "2024.bean" archived` loads no file, `plugin "…" extra` runs
- * nothing, `pushmeta trip: "a" "b"` pushes nothing and a `popmeta trip:`
- * below pops a key never pushed. The engine loaded the file, ran the plugin
- * and pushed `"a"` onto every entry under it. A statement with a bool spelled
- * `true`, `True`, `false` or `False` (`pushmeta reviewed: true`, w31-routine/248) or
- * a date that is no calendar day (`pushmeta due: 2026-02-30`, w31-routine/259) is
- * one stock refuses too, and so is one with a token written against its
- * keyword (`includes "2024.bean"`, `pushtag1 #trip`, `options
- * "booking_method" "LIFO"`, w31-routine/294), which the engine read as the statement:
- * it loaded the file, set the option, and pushed or popped the tag.
+ * `include "2024.bean" "2025.bean"`, `include "2024.bean" # archived`,
+ * `include "2024.bean" archived`, or standalone indented `  include "2024.bean"
+ * extra` loads no file, `plugin "…" extra` runs nothing, `pushmeta trip: "a"
+ * "b"` pushes nothing and a `popmeta trip:` below pops a key never pushed. The
+ * engine loaded the file, ran the plugin and pushed `"a"` onto every entry
+ * under it. A statement with a bool spelled `true`, `True`, `false` or `False`
+ * (`pushmeta reviewed: true`, w31-routine/248) or a date that is no calendar
+ * day (`pushmeta due: 2026-02-30`, w31-routine/259) is one stock refuses too,
+ * and so is one with a token written against its keyword (`includes
+ * "2024.bean"`, `pushtag1 #trip`, `options "booking_method" "LIFO"`,
+ * w31-routine/294), which the engine read as the statement: it loaded the file,
+ * set the option, and pushed or popped the tag.
  */
 export function withoutRefusedStatements(source: string): string {
   if (!STATEMENT_LINE_RE.test(source)) return source;
+  const bom = source.startsWith("\uFEFF") ? "\uFEFF" : "";
+  const body = bom === "" ? source : source.slice(1);
   let lines: string[] | undefined;
-  for (const block of splitIntoBlocks(source)) {
-    // A block with no date starts with a statement's keyword.
+  for (const block of probeBlocks(body)) {
+    // A block with no date starts with a statement's keyword (column-0 or
+    // standalone indented outside any dated directive, w31-routine/604).
     if (block.isDated) continue;
     if (!stockRefusesStatement(block.text.split("\n", 1)[0]!)) continue;
-    lines ??= source.split("\n");
+    lines ??= body.split("\n");
     // Its indented lines go with it: stock's parser, quiet after its error,
     // drops them unheard, where the engine refused each one left alone. Lines
     // a declaration may start on, which stock may read, are left as they are.
+    // For a standalone indented block, `probeBlocks` already caps `endLine` at
+    // `headerEndLine + 1`, so only the refused statement line(s) are blanked.
     const tail = lines.slice(block.headerEndLine + 1, block.endLine);
     lines.fill(
       "",
@@ -507,7 +518,7 @@ export function withoutRefusedStatements(source: string): string {
       tail.some(mayHoldDeclaration) ? block.headerEndLine + 1 : block.endLine,
     );
   }
-  return lines === undefined ? source : lines.join("\n");
+  return lines === undefined ? source : bom + lines.join("\n");
 }
 
 /**

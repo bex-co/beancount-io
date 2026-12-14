@@ -3725,6 +3725,75 @@ describe("a statement stock's grammar refuses", () => {
     expect(found?.column).toBe("pushtag #a ".length + 1);
   });
 
+  // w31-routine/604: standalone indented statements refused by stock are
+  // blanked before reaching the engine (`withoutRefusedStatements`), so this
+  // scan reports stock's `unexpected INDENT` (when not quiet), any lexer error
+  // on the line, and any statement syntax error past bison's 3-token quiet
+  // window (`pushmeta k: "a" "b"`, `popmeta k: "b"`, `plugin "a" "b" "c"`).
+  describe("standalone indented statements stock refuses (w31-routine/604)", () => {
+    const INDENT_ERR = (line: number) =>
+      `main.bean:${line} P0012 syntax error, unexpected INDENT: an indented line continues the dated directive straight above it, and none is open here (a blank line, a column-0 comment or a non-dated line closes it); start this line at column 1`;
+    const lexAt = (line: number, message: string) =>
+      `main.bean:${line} P0012 ${message}`;
+
+    it.each<[string, string[]]>([
+      [
+        '  include "sub.bean" extra\n',
+        [INDENT_ERR(3), lexAt(3, "Invalid token: 'extra'")],
+      ],
+      ['  include "sub.bean" "sub2.bean"\n', [INDENT_ERR(3)]],
+      ['  include "sub.bean" #archived\n', [INDENT_ERR(3)]],
+      [
+        '  include "sub.bean" # archived\n',
+        [INDENT_ERR(3), lexAt(3, "Invalid token: 'archived'")],
+      ],
+      [
+        '  include "sub.bean" true\n',
+        [INDENT_ERR(3), lexAt(3, "Invalid token: 'true'")],
+      ],
+      [
+        '  includes "sub.bean"\n',
+        [INDENT_ERR(3), lexAt(3, "Invalid token: 's'")],
+      ],
+      ['  include1 "sub.bean"\n', [INDENT_ERR(3)]],
+      [
+        '  pushmeta qa: "a" "b"\n',
+        [INDENT_ERR(3), at(3, "STRING", AT_EOL, "pushmeta")],
+      ],
+      [
+        '  popmeta qa: "b"\n',
+        [INDENT_ERR(3), at(3, "STRING", AT_EOL, "popmeta")],
+      ],
+      [
+        '  plugin "a" "b" "c"\n',
+        [INDENT_ERR(3), at(3, "STRING", AT_EOL, "plugin")],
+      ],
+      [
+        '  include "a.bean" extra\n  include "b.bean" extra\n',
+        [
+          INDENT_ERR(3),
+          lexAt(3, "Invalid token: 'extra'"),
+          lexAt(4, "Invalid token: 'extra'"),
+        ],
+      ],
+    ])("reports stock's exact errors on %j", (body, expected) => {
+      expect(check(`2026-01-01 open Assets:Cash USD\n\n${body}`)).toEqual(
+        expected,
+      );
+    });
+
+    it("suppresses unexpected INDENT in bison's quiet window while keeping lexer and 3-shifted statement errors", () => {
+      expect(check('badline\n  include "sub.bean" extra\n')).toEqual([
+        lexAt(1, "Invalid token: 'badline'"),
+        lexAt(2, "Invalid token: 'extra'"),
+      ]);
+      expect(check('badline\n  pushmeta qa: "a" "b"\n')).toEqual([
+        lexAt(1, "Invalid token: 'badline'"),
+        at(2, "STRING", AT_EOL, "pushmeta"),
+      ]);
+    });
+  });
+
   // w31-routine/294: stock's lexer reads a token written against a statement's
   // keyword as a token of its own (`pushtag1` is PUSHTAG and NUMBER), which
   // its grammar or its lexer then refuses, and drops the statement. A field

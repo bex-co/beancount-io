@@ -2982,3 +2982,104 @@ describe.each(["rest", "gql", "mcp"])(
     });
   },
 );
+
+// w31-routine/604: standalone indented includes with trailing non-comment text
+// (`  include "qa-sub.bean" extra`) are refused by stock Beancount 3.2.3 and
+// `ledger`, so `deleteLedgerFiles` and `renameLedgerFile` treat them as not
+// including the file, whereas clean standalone indented includes
+// (`  include "qa-sub.bean"`) are guarded, removed, and rewritten identically
+// across REST, MCP, and GraphQL.
+describe.each(["rest", "mcp", "gql"])(
+  "standalone indented include delete guard and rename via %s (w31-routine/604)",
+  (surface) => {
+    it("allows deleting and renaming a file mentioned only by standalone indented `  include ... extra` without touching main.bean", async () => {
+      const mainWithExtra = [
+        "2026-01-01 open Assets:Cash USD",
+        "",
+        '  include "qa-sub.bean" extra',
+        "",
+      ].join("\n");
+      const f = await fixture(identity, {
+        "main.bean": mainWithExtra,
+        "qa-sub.bean": "2026-01-02 open Assets:Sub USD\n",
+      });
+      try {
+        const renamed = await f.call(surface, "qa-sub.bean", "qa-sub2.bean", {
+          updateIncludes: true,
+        });
+        expect(renamed.success).toBe(true);
+        expect(
+          (renamed.result as { updatedIncludes?: string[] }).updatedIncludes,
+        ).toEqual([]);
+        expect(f.files.get("main.bean")?.content).toBe(mainWithExtra);
+        expect(f.files.has("qa-sub2.bean")).toBe(true);
+        expect(f.files.has("qa-sub.bean")).toBe(false);
+
+        const deleted = await f.deleteFile(surface, "qa-sub2.bean");
+        expect(deleted.success).toBe(true);
+        expect(f.files.get("main.bean")?.content).toBe(mainWithExtra);
+        expect(f.files.has("qa-sub2.bean")).toBe(false);
+      } finally {
+        await f.close();
+      }
+    });
+
+    it("refuses deleting/renaming without the flag and drops/rewrites clean standalone indented includes with it", async () => {
+      const mainClean = [
+        "2026-01-01 open Assets:Cash USD",
+        "",
+        '  include "qa-sub.bean" ; keep',
+        "",
+      ].join("\n");
+      const f = await fixture(identity, {
+        "main.bean": mainClean,
+        "qa-sub.bean": "2026-01-02 open Assets:Sub USD\n",
+      });
+      try {
+        const deleteFlag =
+          surface === "mcp" ? "remove_includes" : "removeIncludes";
+        const deleteRefused = await f.deleteFile(surface, "qa-sub.bean");
+        expect(deleteRefused.success).toBe(false);
+        expect(JSON.stringify(deleteRefused.result)).toContain(
+          `qa-sub.bean is still included by main.bean; pass ${deleteFlag}: true`,
+        );
+
+        const renameRefused = await f.call(
+          surface,
+          "qa-sub.bean",
+          "qa-sub2.bean",
+        );
+        expect(renameRefused).toMatchObject({
+          success: false,
+          code: "BAD_USER_INPUT",
+          message: expect.stringContaining("main.bean"),
+        });
+
+        const renamed = await f.call(surface, "qa-sub.bean", "qa-sub2.bean", {
+          updateIncludes: true,
+        });
+        expect(renamed.success).toBe(true);
+        expect(
+          (renamed.result as { updatedIncludes?: string[] }).updatedIncludes,
+        ).toEqual(["main.bean"]);
+        expect(f.files.get("main.bean")?.content).toBe(
+          [
+            "2026-01-01 open Assets:Cash USD",
+            "",
+            '  include "qa-sub2.bean" ; keep',
+            "",
+          ].join("\n"),
+        );
+
+        const deleted = await f.deleteFile(surface, "qa-sub2.bean", true);
+        expect(deleted.success).toBe(true);
+        expect(f.files.has("qa-sub2.bean")).toBe(false);
+        expect(f.files.get("main.bean")?.content).toBe(
+          ["2026-01-01 open Assets:Cash USD", "", ""].join("\n"),
+        );
+      } finally {
+        await f.close();
+      }
+    });
+  },
+);

@@ -1006,10 +1006,44 @@ describe("syntax-recovered include and option directives (w31-routine/573)", () 
     '# option "documents" "docs"',
     '// option "documents" "docs" extra',
     'option "documents" "docs" 2026-02-01 * "a"',
+    // w31-routine/604: standalone indented includes with trailing non-comment
+    // tokens (refused by stock Beancount 3.2.3 and ledger) must not match.
+    '  include "sub.bean" extra',
+    '  include "sub.bean" "sub2.bean"',
+    '  include "sub.bean" #archived',
+    '  include "sub.bean" # archived',
+    '  include "sub*.bean" extra',
+    '\tinclude "sub.bean" extra',
+    '  include"sub.bean" extra',
+    '  includes "sub.bean"',
+    '  include1 "sub.bean"',
+    '\uFEFF  include "sub.bean" extra',
   ])("ignores non-executed line %p", (line) => {
     const scanned = scanIncludeLines(line)[0]!;
     expect(scanned.include).toBeNull();
     expect(scanned.option).toBeNull();
+  });
+
+  it("distinguishes clean standalone indented includes from standalone indented includes with trailing text (w31-routine/604)", () => {
+    const content = [
+      "2026-01-01 open Assets:Cash USD",
+      "",
+      '  include "sub.bean" extra',
+      '  include "sub2.bean"',
+      '  include "sub3.bean" ; keep',
+      '  include"sub4.bean"',
+      "",
+    ].join("\n");
+    const scanned = scanIncludeLines(content);
+    expect(
+      scanned.flatMap((entry) =>
+        entry.include ? [[entry.index, entry.include.target]] : [],
+      ),
+    ).toEqual([
+      [3, "sub2.bean"],
+      [4, "sub3.bean"],
+      [5, "sub4.bean"],
+    ]);
   });
 
   it("ignores recovered-looking include and option lines inside multiline strings", () => {

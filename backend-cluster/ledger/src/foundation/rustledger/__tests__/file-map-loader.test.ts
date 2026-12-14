@@ -869,10 +869,10 @@ describe("include targets", () => {
     ]);
   });
 
-  it("refuses an indented include in a dated directive as stock does, and reads one alone as the engine does", () => {
-    // The engine loads an include indented alone whatever follows its path,
-    // where stock refuses it (`unexpected INDENT`); the scan lists what the
-    // engine loads.
+  it("refuses an indented include with trailing text both inside a dated directive and standalone (w31-routine/604)", () => {
+    // Stock Beancount 3.2.3 refuses an indented include with trailing non-comment
+    // text whether inside a dated directive or standalone (after a blank line or
+    // comment), loading nothing; clean indented includes still load.
     const text = (...lines: string[]) =>
       extractIncludeTargets(
         ['2026-09-02 * "x"', "  Assets:Cash  1 USD", ...lines, ""].join("\n"),
@@ -882,10 +882,47 @@ describe("include targets", () => {
     expect(text("  ; note", '  include "sub.bean" #x')).toEqual([]);
     // It loads one read clean (w31-routine/285).
     expect(text('  include "sub.bean"')).toEqual(["sub.bean"]);
-    // Below a blank line, or a column-0 line, which end the transaction.
-    expect(text("", '  include "sub.bean" archived')).toEqual(["sub.bean"]);
-    expect(text("; note", '  include "sub.bean" archived')).toEqual([
+    // Standalone indented: clean or comment-suffixed loads; trailing tokens do not.
+    expect(text("", '  include "sub.bean"')).toEqual(["sub.bean"]);
+    expect(text("", '  include "sub.bean" ; note')).toEqual(["sub.bean"]);
+    expect(text("", '  include"sub.bean"')).toEqual(["sub.bean"]);
+    expect(text("", '  include "sub.bean" extra')).toEqual([]);
+    expect(text("", '  include "sub.bean" archived')).toEqual([]);
+    expect(text("; note", '  include "sub.bean" archived')).toEqual([]);
+    expect(text("", '  include "sub.bean" "sub2.bean"')).toEqual([]);
+    expect(text("", '  include "sub.bean" #archived')).toEqual([]);
+    expect(text("", '  include "sub.bean" # archived')).toEqual([]);
+    expect(text("", '\tinclude "sub.bean" extra')).toEqual([]);
+    expect(text("", '  include"sub.bean" extra')).toEqual([]);
+    expect(text("", '  include "sub*.bean" extra')).toEqual([]);
+    expect(
+      text("", '  include "sub.bean" extra', '  include "sub2.bean"'),
+    ).toEqual(["sub2.bean"]);
+    expect(extractIncludeTargets('\uFEFF  include "sub.bean" extra\n')).toEqual(
+      [],
+    );
+    expect(extractIncludeTargets('\uFEFF  include "sub.bean"\n')).toEqual([
       "sub.bean",
+    ]);
+  });
+
+  it("closes over no file a standalone indented refused include names (w31-routine/604)", () => {
+    const files = {
+      "main.bean": [
+        "2026-01-01 open Assets:Cash USD",
+        "",
+        '  include "sub.bean" extra',
+        '  include "notes.txt" #archived',
+        '  include "ok.bean" ; keep',
+        "",
+      ].join("\n"),
+      "sub.bean": "2026-01-02 open Assets:Sub USD\n",
+      "notes.txt": "2026-01-02 open Assets:Notes USD\n",
+      "ok.bean": "2026-01-02 open Assets:Ok USD\n",
+    };
+    expect(collectSourceFiles(files, "main.bean")).toEqual([
+      "main.bean",
+      "ok.bean",
     ]);
   });
 

@@ -674,10 +674,28 @@ export function probeBlocks(text: string): SourceBlock[] {
     ) {
       continue;
     }
-    if (!isContinuation(readLines[index]!)) continue;
+    if (!isContinuation(readLines[index]!)) {
+      const line = readLines[index]!;
+      if (
+        line.includes('"') &&
+        !SKIPPED_LINE_RE.test(line) &&
+        endsInsideString(line, false)
+      ) {
+        const after = lineAfterString(readLines, index);
+        if (after !== undefined) index = after - 1;
+      }
+      continue;
+    }
     const start = readLines[index]!.trimStart();
     const isDated = DATE_PREFIX.test(start);
-    if (!isDated && !STATEMENT_KEYWORD_RE.test(start)) continue;
+    if (!isDated && !STATEMENT_KEYWORD_RE.test(start)) {
+      const line = readLines[index]!;
+      if (line.includes('"') && endsInsideString(line, false)) {
+        const after = lineAfterString(readLines, index);
+        if (after !== undefined) index = after - 1;
+      }
+      continue;
+    }
     const { headerEndLine } = blockExtent(readLines, index);
     indented.push({
       startLine: index,

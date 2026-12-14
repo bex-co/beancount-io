@@ -2066,14 +2066,69 @@ describe("withoutRefusedStatements", () => {
       'include \\"sub.bean\\" archived',
       "pushtag1 #trip",
       'last"',
-      // An indented one, in a dated directive (w31-routine/285) or alone, which the
-      // engine refuses or reads itself.
+      // An indented one inside a dated directive (w31-routine/285): left for
+      // directive-drop handling so the enclosing directive is dropped too.
       '  include "sub.bean" archived',
       "",
-      '  include "sub.bean" archived',
+      // Clean standalone indented statements are kept.
+      '  include "sub.bean"',
+      '  include "sub.bean" ; note',
+      '  include"sub.bean"',
       "",
     ].join("\n");
     expect(withoutRefusedStatements(source)).toBe(source);
+  });
+
+  // w31-routine/604: stock Beancount 3.2.3 refuses standalone indented
+  // statements with trailing text or glued tokens (and BOM-prefixed ones) and
+  // loads/runs/pushes nothing, while rustledger 0.24 still executed them.
+  it("blanks standalone indented and BOM-prefixed statements stock refuses while keeping following lines and multiline strings (w31-routine/604)", () => {
+    const refusedStandalone = [
+      '  include "sub.bean" extra',
+      '  include "sub.bean" "sub2.bean"',
+      '  include "sub.bean" #archived',
+      '  include "sub.bean" # archived',
+      '  include "sub*.bean" extra',
+      '\tinclude "sub.bean" extra',
+      '  include"sub.bean" extra',
+      '  includes "sub.bean"',
+      '  include1 "sub.bean"',
+      '  plugin "beancount.plugins.auto_accounts" extra',
+      "  pushtag #trip extra",
+      '  pushmeta qa: "a" "b"',
+      '  popmeta qa: "b"',
+    ];
+    for (const line of refusedStandalone) {
+      const source = [
+        "2026-01-01 open Assets:Cash USD",
+        "",
+        line,
+        '  include "sub2.bean"',
+        "",
+      ].join("\n");
+      expect(withoutRefusedStatements(source)).toBe(
+        [
+          "2026-01-01 open Assets:Cash USD",
+          "",
+          "",
+          '  include "sub2.bean"',
+          "",
+        ].join("\n"),
+      );
+    }
+    // Leading UTF-8 BOM on line 1 (column-0 or indented) is preserved while blanking.
+    expect(withoutRefusedStatements('\uFEFFinclude "sub.bean" extra\n')).toBe(
+      "\uFEFF\n",
+    );
+    expect(withoutRefusedStatements('\uFEFF  include "sub.bean" extra\n')).toBe(
+      "\uFEFF\n",
+    );
+    expect(withoutRefusedStatements('\uFEFF  include "sub.bean"\n')).toBe(
+      '\uFEFF  include "sub.bean"\n',
+    );
+    // An indented refused-looking line inside a non-block multiline string stays untouched.
+    const inNonBlockString = 'bad "first\n  include "sub.bean" extra\nlast"\n';
+    expect(withoutRefusedStatements(inNonBlockString)).toBe(inNonBlockString);
   });
 
   // w31-routine/248: stock's lexer refuses a bool spelled `true`, `True`, `false` or
