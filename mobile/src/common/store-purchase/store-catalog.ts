@@ -1,8 +1,11 @@
 /**
- * The six plans the stores sell (ADR 001 D1), in the pricing page's order:
- * all six on the App Store, five on Google Play. Each maps to a tier and a
- * cycle and nothing more: prices come from the store, never from here or from
- * Stripe.
+ * The five plans both apps sell (ADR 001 D1), in the pricing page's order.
+ * Each maps to a tier and a cycle and nothing more: prices come from the
+ * store, never from here or from Stripe.
+ *
+ * Organization yearly is sold only on beancount.io. Its App Store product
+ * stays in the subscription group unpriced, and the app never asks StoreKit
+ * for it, so pricing it in App Store Connect puts nothing on sale here.
  *
  * Free of `@/` imports so the unit-test runner can require it.
  */
@@ -30,8 +33,8 @@ export interface StorePlan {
   appStoreId: string;
   /** The Google Play subscription, one per tier... */
   playId: string;
-  /** ...and its base plan, one per cycle, or null where Play does not sell it. */
-  playBasePlan: string | null;
+  /** ...and its base plan, one per cycle. */
+  playBasePlan: string;
 }
 
 const plan = (tier: PaidTier, interval: PlanCycle): StorePlan => {
@@ -52,8 +55,6 @@ export const STORE_PLANS: readonly StorePlan[] = [
   plan("GROWTH", "month"),
   plan("GROWTH", "year"),
   plan("ORGANIZATION", "month"),
-  // Above Play's $999.99 ceiling, so the Android app does not sell it (D1).
-  { ...plan("ORGANIZATION", "year"), playBasePlan: null },
 ];
 
 export const APP_STORE_PRODUCT_IDS = STORE_PLANS.map((p) => p.appStoreId);

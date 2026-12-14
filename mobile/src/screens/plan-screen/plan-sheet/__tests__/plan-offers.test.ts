@@ -10,9 +10,11 @@ import {
   quotaRows,
   storeActions,
   storePrice,
+  type StoreProductLike,
   withSizeLimits,
 } from "../plan-offers";
 import {
+  APP_STORE_PRODUCT_IDS,
   STORE_PLANS,
   type StorePlatform,
 } from "../../../../common/store-purchase/store-catalog";
@@ -105,13 +107,13 @@ describe("the plans the sheet offers (ADR 001 D14)", () => {
       "GROWTH/month",
       "GROWTH/year",
       "ORGANIZATION/month",
-      "ORGANIZATION/year",
     ]);
     expect(offered("android", store("GOOGLE_PLAY", "GROWTH", "year"))).toEqual([
       "GROWTH/month",
       "ORGANIZATION/month",
-      "ORGANIZATION/year",
     ]);
+    // The App Store does not sell Organization yearly, but the backend still
+    // reads a purchase of it; its subscriber may move to the monthly cycle.
     expect(
       offered("ios", store("APP_STORE", "ORGANIZATION", "year", false)),
     ).toEqual(["ORGANIZATION/month"]);
@@ -175,29 +177,9 @@ describe("store prices", () => {
     expect(storePrice(premiumMonthly, [], "android")).toBe(null);
   });
 
-  it("are missing for Organization yearly on Google Play, which Android does not sell (D1)", () => {
-    const [organizationMonthly, organizationYearly] = STORE_PLANS.filter(
-      (plan) => plan.tier === "ORGANIZATION",
-    );
-    const products = [
-      playProduct(
-        "organization",
-        ["monthly", ["$499.99"]],
-        ["yearly", ["$999.99"]],
-      ),
-    ];
-    expect(storePrice(organizationMonthly, products, "android")).toBe(
-      "$499.99",
-    );
-    expect(storePrice(organizationYearly, products, "android")).toBe(null);
-    const ios = [iosProduct("io.beancount.organization.yearly", "$4,799.99")];
-    expect(storePrice(organizationYearly, ios, "ios")).toBe("$4,799.99");
-  });
-
   it("never offer a plan the store did not price, grouped by tier", () => {
-    // StoreKit returns no Organization yearly until Apple grants its price (w7/008).
     const products = STORE_PLANS.filter(
-      (plan) => plan.appStoreId !== "io.beancount.organization.yearly",
+      (plan) => plan.appStoreId !== "io.beancount.growth.yearly",
     ).map((plan) => iosProduct(plan.appStoreId, `price of ${plan.appStoreId}`));
     const groups = pricedOffers(STORE_PLANS, products, "ios");
     expect(groups.map((group) => group.tier)).toEqual([
@@ -206,43 +188,68 @@ describe("store prices", () => {
       "ORGANIZATION",
     ]);
     expect(
-      groups[2].offers.map(({ plan, price }) => [plan.interval, price]),
-    ).toEqual([["month", "price of io.beancount.organization.monthly"]]);
+      groups[1].offers.map(({ plan, price }) => [plan.interval, price]),
+    ).toEqual([["month", "price of io.beancount.growth.monthly"]]);
+  });
+});
+
+describe("Organization yearly, sold only on beancount.io (D1)", () => {
+  it("is not a product the iOS app asks StoreKit for", () => {
+    expect(
+      APP_STORE_PRODUCT_IDS.includes("io.beancount.organization.yearly"),
+    ).toBe(false);
+    expect(ALL.includes("ORGANIZATION/year")).toBe(false);
   });
 
-  it("never offer Organization yearly on Android, which Google Play does not sell (D1)", () => {
-    // Priced as if Play returned every cycle, so only the catalog leaves it out.
-    const products = ["premium", "growth", "organization"].map((id) =>
+  // Each store priced as if it returned Organization yearly, so only the
+  // catalog leaves it out: pricing it in a store console sells nothing here.
+  const everyCycle: Record<StorePlatform, StoreProductLike[]> = {
+    ios: ["premium", "growth", "organization"].flatMap((tier) =>
+      ["monthly", "yearly"].map((cycle) =>
+        iosProduct(`io.beancount.${tier}.${cycle}`, `${tier} ${cycle}`),
+      ),
+    ),
+    android: ["premium", "growth", "organization"].map((id) =>
       playProduct(
         id,
         ["monthly", [`${id} monthly`]],
         ["yearly", [`${id} yearly`]],
       ),
-    );
-    const prices = (billing: OfferBilling, tier = "FREE") =>
-      pricedOffers(
-        offeredPlans({ platform: "android", tier, billing, switchOn: true }),
-        products,
-        "android",
-      ).flatMap((group) => group.offers.map(({ price }) => price));
+    ),
+  };
+  const homeStore = {
+    ios: ["APP_STORE", "io.beancount.organization.monthly"],
+    android: ["GOOGLE_PLAY", "organization"],
+  } as const;
 
-    expect(prices(NONE)).toEqual([
-      "premium monthly",
-      "premium yearly",
-      "growth monthly",
-      "growth yearly",
-      "organization monthly",
-    ]);
-    // An Organization monthly subscriber has no other cycle to move to.
-    const organizationMonthly = store(
-      "GOOGLE_PLAY",
-      "ORGANIZATION",
-      "month",
-      true,
-      "organization",
-    );
-    expect(prices(organizationMonthly, "ORGANIZATION")).toEqual([]);
-  });
+  for (const platform of ["ios", "android"] as const) {
+    it(`is never offered on ${platform}, even when the store prices it`, () => {
+      const prices = (billing: OfferBilling, tier = "FREE") =>
+        pricedOffers(
+          offeredPlans({ platform, tier, billing, switchOn: true }),
+          everyCycle[platform],
+          platform,
+        ).flatMap((group) => group.offers.map(({ price }) => price));
+
+      expect(prices(NONE)).toEqual([
+        "premium monthly",
+        "premium yearly",
+        "growth monthly",
+        "growth yearly",
+        "organization monthly",
+      ]);
+      // An Organization monthly subscriber has no other cycle to move to.
+      const [provider, productId] = homeStore[platform];
+      const organizationMonthly = store(
+        provider,
+        "ORGANIZATION",
+        "month",
+        true,
+        productId,
+      );
+      expect(prices(organizationMonthly, "ORGANIZATION")).toEqual([]);
+    });
+  }
 });
 
 describe("the pricing page's rows", () => {

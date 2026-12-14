@@ -219,8 +219,6 @@ export interface StoreProductLike {
 
 /** A plan's base-plan offer on Google Play, or undefined where Play has none. */
 function playOffer(plan: StorePlan, products: readonly StoreProductLike[]) {
-  // Not sold on Play; without this, null would match an offer with no base plan.
-  if (plan.playBasePlan === null) return undefined;
   return products
     .find((p) => p.id === plan.playId)
     ?.subscriptionOffers?.find(
@@ -230,9 +228,9 @@ function playOffer(plan: StorePlan, products: readonly StoreProductLike[]) {
 
 /**
  * The price the store shows for a plan, as the store formatted it, or null
- * when the store did not return the plan (an unpriced product, say) or does
- * not sell it. On Android a base plan's last pricing phase is its recurring
- * price, whatever offer phases come before it.
+ * when the store did not return the plan (an unpriced product, say). On
+ * Android a base plan's last pricing phase is its recurring price, whatever
+ * offer phases come before it.
  */
 export function storePrice(
   plan: StorePlan,

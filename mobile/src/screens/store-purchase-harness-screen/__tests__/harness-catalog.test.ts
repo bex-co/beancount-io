@@ -25,12 +25,14 @@ const purchase = (id: string, transactionDate: number, productId = "p") => ({
 });
 
 describe("the harness catalog", () => {
-  it("is ADR 001's six App Store products", () => {
-    expect(APP_STORE_PRODUCT_IDS).toEqual(
-      ["premium", "growth", "organization"].flatMap((tier) =>
-        ["monthly", "yearly"].map((cycle) => `io.beancount.${tier}.${cycle}`),
-      ),
-    );
+  it("is the five App Store products ADR 001 sells, without Organization yearly", () => {
+    expect(APP_STORE_PRODUCT_IDS).toEqual([
+      "io.beancount.premium.monthly",
+      "io.beancount.premium.yearly",
+      "io.beancount.growth.monthly",
+      "io.beancount.growth.yearly",
+      "io.beancount.organization.monthly",
+    ]);
   });
 
   it("lists the products in catalog order with the store's names and prices", () => {
@@ -53,17 +55,24 @@ describe("the harness catalog", () => {
 
   it("keeps a product the store did not return, without a price", () => {
     const rows = catalogRows([]);
-    expect(rows[5]).toEqual({
-      id: "io.beancount.organization.yearly",
-      name: "io.beancount.organization.yearly",
+    expect(rows[4]).toEqual({
+      id: "io.beancount.organization.monthly",
+      name: "io.beancount.organization.monthly",
       price: null,
     });
     expect(rows.every((row) => row.price === null)).toBe(true);
   });
 
-  it("ignores products outside the catalog", () => {
-    const rows = catalogRows([product("io.beancount.other", "$1")]);
-    expect(rows.some((row) => row.price !== null)).toBe(false);
+  it("ignores products outside the catalog, Organization yearly among them", () => {
+    for (const id of [
+      "io.beancount.other",
+      "io.beancount.organization.yearly",
+    ]) {
+      const rows = catalogRows([product(id, "$1")]);
+      expect(rows.some((row) => row.id === id || row.price !== null)).toBe(
+        false,
+      );
+    }
   });
 });
 
