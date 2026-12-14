@@ -3956,6 +3956,73 @@ describe.each(["rest", "gql", "mcp"] as const)(
   },
 );
 
+// w31-routine/575: date-glued, quote-glued, extended-date, and trailing
+// syntax-recovered `custom` values past 28 digits are refused with
+// BAD_USER_INPUT on dryRun and commit across REST, GraphQL, and MCP.
+describe.each(["rest", "gql", "mcp"] as const)(
+  "date-glued, extended-date, and recovered custom values via %s (w31-routine/575)",
+  (surface) => {
+    const BIG_FRAC = "0.12345678901234567890123456789";
+    const BIG_INT = "123456789012345678901234567890";
+    const FITS_FRAC = "0.1234567890123456789012345678";
+
+    it.each([
+      ["date-glued custom", `2026-12-12custom "qa" ${BIG_FRAC}`, BIG_FRAC],
+      ["date+quote-glued custom", `2026-12-12custom"qa" ${BIG_INT}`, BIG_INT],
+      ["5-digit year custom", `02026-12-12 custom "qa" ${BIG_FRAC}`, BIG_FRAC],
+      [
+        "3-digit month/day custom",
+        `2026-012-012 custom "qa" ${BIG_FRAC}`,
+        BIG_FRAC,
+      ],
+      [
+        "trailing syntax-recovered custom",
+        `2026-12-12 note Assets:Cash "ok" 2026-12-12 custom "qa" ${BIG_FRAC}`,
+        BIG_FRAC,
+      ],
+    ])(
+      "refuses %s with BAD_USER_INPUT on dryRun and commit",
+      async (_label, text, literal) => {
+        const f = await fixture();
+        try {
+          for (const dryRun of [true, false]) {
+            const res = await f.call(surface, { text, dryRun });
+            expect(res.ok).toBe(false);
+            const error = (res.ok ? {} : res.error) as {
+              code?: string;
+              message?: string;
+              originalError?: { category?: string; message?: string };
+            };
+            expect(error.code ?? error.originalError?.category).toBe(
+              "BAD_USER_INPUT",
+            );
+            expect(error.message ?? error.originalError?.message).toContain(
+              `amount ${literal} has more than 28 significant digits`,
+            );
+          }
+          expect(f.changeLedgerFiles).not.toHaveBeenCalled();
+        } finally {
+          await f.close();
+        }
+      },
+    );
+
+    it("still commits a 28-digit date-glued custom directive", async () => {
+      const f = await fixture();
+      try {
+        const res = await f.call(surface, {
+          text: `2026-12-12custom "qa" ${FITS_FRAC}`,
+        });
+        expect(res.ok).toBe(true);
+        expect(f.changeLedgerFiles).toHaveBeenCalledTimes(1);
+        expect(f.state.files.get("main.bean")).toContain(FITS_FRAC);
+      } finally {
+        await f.close();
+      }
+    });
+  },
+);
+
 // w31-routine/271: stock's parser drops the dated directive straight above a column-0
 // line whose first token its lexer refuses, and since w31-routine/270 the ledger
 // service does too. An entry placed by date straight above such a line was

@@ -2,7 +2,11 @@ import { BadUserInputError, echoWithSuffix } from "@/shared/errors";
 import { ACCOUNT_CHAR } from "./account-matcher";
 import { splitByteOrderMark } from "./byte-order-mark";
 import { isSkippedLine } from "./skipped-line";
-import { withStrayQuotesMasked } from "./stray-quotes";
+import {
+  afterClosedString,
+  findRecoveredDatedHeader,
+  withStrayQuotesMasked,
+} from "./stray-quotes";
 
 /**
  * The engine's Decimal holds 28 significant digits: a literal past that is an
@@ -18,14 +22,20 @@ export const MAX_DECIMAL_DIGITS = 28;
 const LITERAL_PREVIEW = 64;
 
 /**
- * A date as Beancount's lexer reads it: four digits, `-` or `/`, the month,
- * `-` or `/`, the day, so `2026-9-1` and `2026/9/1` are dates as much as
- * `2026-09-01`. The ledger service's `SOURCE_DATE` (w31-routine/106), restated.
+ * A date as Beancount's lexer reads it (`[0-9]{4,}[\-/][0-9]+[\-/][0-9]+`):
+ * four or more digits, `-` or `/`, the month, `-` or `/`, the day, so
+ * `2026-9-1`, `2026/9/1`, `02026-12-12`, and `2026-012-012` are all dates
+ * (`w31-routine/106`, `w31-routine/258`, `w31-routine/575`).
  */
-const SOURCE_DATE = String.raw`\d{4}[-/]\d{1,2}[-/]\d{1,2}`;
+const SOURCE_DATE = String.raw`\d{4,}[-/]\d+[-/]\d+`;
 
 const WS = /\s+/y;
-const DATE_TOKEN = new RegExp(`${SOURCE_DATE}(?![A-Za-z0-9_./-])`, "y");
+/**
+ * Beancount's Flex lexer matches `DATE` without trailing context, so
+ * date-glued headers (`2026-12-12custom`, `2026-12-12open`) and values
+ * (`2026-12-12-0.5`) tokenize as a date followed by the next token.
+ */
+const DATE_TOKEN = new RegExp(SOURCE_DATE, "y");
 const TAG_TOKEN = /#[^\s#^,;{}()]+/y;
 const LINK_TOKEN = /\^[^\s#^,;{}()]+/y;
 const SLASH_CURRENCY = /\/[A-Z][A-Za-z0-9'._-]*/y;
@@ -39,8 +49,10 @@ const ACCOUNT_TOKEN = new RegExp(
 const WORD_TOKEN = /[\p{L}][\p{L}\p{Nd}'._-]*/uy;
 const CURRENCY_WORD = /^(?:\/[A-Z]|[A-Za-z])[A-Za-z0-9'._-]*$/;
 const CUSTOM_DIRECTIVE_START = new RegExp(
-  String.raw`^\s*${SOURCE_DATE}\s+custom\b`,
+  String.raw`^${SOURCE_DATE}[ \t\r]*custom(?=[ \t\r\n"]|$)`,
 );
+const INDENTED_META_KEY = /^[ \t]+[a-z][A-Za-z0-9_-]+:/;
+const PUSHMETA_KEY = /^pushmeta[ \t]+[a-z][A-Za-z0-9_-]+:/;
 /** A posting or metadata line: indented, as Beancount's grammar requires. */
 const INDENTED_LINE = /^[ \t]/;
 const EXPR_PUNCT = new Set(["+", "-", "*", "/", "(", ")"]);
@@ -322,6 +334,35 @@ export function textAmountLiterals(
   return amountLiteralsByLine(text, onlyLines).map(({ literal }) => literal);
 }
 
+/**
+ * Column index where a `custom` directive header starts on `maskedLine` from
+ * `from` onward — whether column-0, indented, date-glued (`2026-12-12custom`),
+ * quote-glued (`2026-12-12custom"qa"`), extended-date (`02026-12-12 custom`,
+ * `2026-012-012 custom`), or syntax-recovered after another directive,
+ * statement, or refused token — or `null` when none starts on this line
+ * (w31-routine/575).
+ */
+function findCustomDirectiveStart(maskedLine: string, from = 0): number | null {
+  let startFrom = from;
+  let skipMetaValue = false;
+  if (from === 0) {
+    const metaKey =
+      INDENTED_META_KEY.exec(maskedLine) ?? PUSHMETA_KEY.exec(maskedLine);
+    if (metaKey) {
+      startFrom = metaKey[0].length;
+      skipMetaValue = true;
+    }
+  }
+  const recovered = findRecoveredDatedHeader(maskedLine, {
+    from: startFrom,
+    skipMetaValue,
+  });
+  return recovered !== null &&
+    CUSTOM_DIRECTIVE_START.test(maskedLine.slice(recovered))
+    ? recovered
+    : null;
+}
+
 /** {@link textAmountLiterals}, each with the 0-based line it sits on. */
 function amountLiteralsByLine(
   text: string,
@@ -337,20 +378,55 @@ function amountLiteralsByLine(
     const line = lines[index]!;
     if (!inString && isSkippedLine(line)) continue;
     const startedInString = inString;
-    const scanned = scanLine(line, inString);
-    inString = scanned.inString;
-    const customLine: boolean = startedInString
-      ? inCustomDirective
-      : CUSTOM_DIRECTIVE_START.test(scanned.code);
-    inCustomDirective = inString ? customLine : false;
+    const continuedCustom = startedInString && inCustomDirective;
+    let customAt: number | null = null;
+    if (!continuedCustom) {
+      const from = startedInString ? afterClosedString(line) : 0;
+      if (from !== null) {
+        customAt = findCustomDirectiveStart(line, from);
+      }
+    }
+
+    let prefixCode = "";
+    let customCode = "";
+    if (continuedCustom) {
+      const scanned = scanLine(line, true);
+      inString = scanned.inString;
+      inCustomDirective = inString;
+      customCode = scanned.code;
+    } else if (customAt !== null) {
+      if (customAt > 0) {
+        prefixCode = scanLine(line.slice(0, customAt), startedInString).code;
+      }
+      const suffix = scanLine(line.slice(customAt), false);
+      inString = suffix.inString;
+      inCustomDirective = inString;
+      customCode = suffix.code;
+    } else {
+      const scanned = scanLine(line, startedInString);
+      inString = scanned.inString;
+      inCustomDirective = false;
+      prefixCode = scanned.code;
+    }
+
     if (onlyLines && !onlyLines.has(index)) continue;
-    if (!scanned.code.trim()) continue;
-    for (const literal of lineAmountLiterals(
-      tokenizeCode(scanned.code),
-      customLine,
-      !startedInString && INDENTED_LINE.test(line),
-    )) {
-      literals.push({ literal, line: index });
+    if (prefixCode.trim()) {
+      for (const literal of lineAmountLiterals(
+        tokenizeCode(prefixCode),
+        false,
+        !startedInString && INDENTED_LINE.test(line),
+      )) {
+        literals.push({ literal, line: index });
+      }
+    }
+    if (customCode.trim()) {
+      for (const literal of lineAmountLiterals(
+        tokenizeCode(customCode),
+        true,
+        false,
+      )) {
+        literals.push({ literal, line: index });
+      }
     }
   }
   return literals;

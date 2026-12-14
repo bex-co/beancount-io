@@ -515,3 +515,181 @@ describe("amounts Beancount reads without a spaced currency (w31-routine/108)", 
     expect(() => assertAmountsFitEngineDecimal(text)).not.toThrow();
   });
 });
+
+/**
+ * w31-routine/575: date-glued, quote-glued, extended-date, and syntax-recovered
+ * `custom` directives (including multiline continuations) all reach the engine
+ * as bare numeric values, so the 28-digit check must cover them without
+ * misreading extended dates or non-custom text as amounts.
+ */
+describe("date-glued, extended-date, and recovered custom directives (w31-routine/575)", () => {
+  const BIG_FRAC = "0.12345678901234567890123456789";
+  const BIG_INT = "123456789012345678901234567890";
+  const FITS_FRAC = "0.1234567890123456789012345678";
+  const FITS_INT = "1234567890123456789012345678";
+
+  const bypasses: [string, string, string][] = [
+    ["date-glued custom", `2026-12-12custom "qa" ${BIG_FRAC}\n`, BIG_FRAC],
+    ["date+quote-glued custom", `2026-12-12custom"qa" ${BIG_INT}\n`, BIG_INT],
+    [
+      "date+quote+value-glued custom",
+      `2026-12-12custom"qa"${BIG_FRAC}\n`,
+      BIG_FRAC,
+    ],
+    ["5-digit year custom", `02026-12-12 custom "qa" ${BIG_FRAC}\n`, BIG_FRAC],
+    [
+      "3-digit month/day custom",
+      `2026-012-012 custom "qa" ${BIG_FRAC}\n`,
+      BIG_FRAC,
+    ],
+    [
+      "extended slash date-glued custom",
+      `02026/012/012custom"qa" ${BIG_FRAC}\n`,
+      BIG_FRAC,
+    ],
+    [
+      "trailing syntax-recovered custom after note",
+      `2026-12-12 note Assets:Cash "ok" 2026-12-12 custom "qa" ${BIG_FRAC}\n`,
+      BIG_FRAC,
+    ],
+    [
+      "trailing syntax-recovered date+quote-glued custom",
+      `2026-12-12 note Assets:Cash "ok" 2026-12-12custom"qa" ${BIG_INT}\n`,
+      BIG_INT,
+    ],
+    [
+      "indented recovered custom",
+      `  2026-12-12custom "qa" ${BIG_FRAC}\n`,
+      BIG_FRAC,
+    ],
+    [
+      "recovered custom after column-0 tag",
+      `#tag 2026-12-12 custom "qa" ${BIG_FRAC}\n`,
+      BIG_FRAC,
+    ],
+    [
+      "recovered custom after unclosed brace",
+      `{ 2026-12-12 custom "qa" ${BIG_FRAC}\n`,
+      BIG_FRAC,
+    ],
+    [
+      "recovered custom after metadata date value",
+      `2026-12-12 * "t"\n  meta: 2026-12-12 2026-12-12 custom "qa" ${BIG_FRAC}\n`,
+      BIG_FRAC,
+    ],
+    [
+      "negative number glued after custom date value",
+      `2026-12-12 custom "qa" 2026-12-12-${BIG_FRAC}\n`,
+      `-${BIG_FRAC}`,
+    ],
+    [
+      "multiline string continuation on date-glued custom",
+      `2026-12-12custom "qa\nline2" ${BIG_FRAC}\n`,
+      BIG_FRAC,
+    ],
+    [
+      "multiline string continuation on trailing recovered custom",
+      `2026-12-12 note Assets:Cash "ok" 2026-12-12custom "qa\nline2" ${BIG_FRAC}\n`,
+      BIG_FRAC,
+    ],
+    [
+      "recovered custom after closed multiline string",
+      `2026-12-12 note Assets:Cash "line1\nline2" 2026-12-12 custom "qa" ${BIG_FRAC}\n`,
+      BIG_FRAC,
+    ],
+  ];
+
+  it.each(bypasses)("refuses %s", (_name, text, literal) => {
+    expect(textAmountLiterals(text)).toContain(literal);
+    expect(() => assertAmountsFitEngineDecimal(text)).toThrow(
+      BadUserInputError,
+    );
+    expect(() => assertAmountsFitEngineDecimal(text)).toThrow(
+      new RegExp(
+        `amount ${literal.replace(/\./g, "\\.")} has more than 28 significant digits`,
+      ),
+    );
+  });
+
+  it("tracks multiline date-glued custom state when checking only changed lines", () => {
+    const file = `2026-12-12custom "qa\nline2" ${BIG_FRAC}\n`;
+    expect(() =>
+      assertAmountsFitEngineDecimal(file, { onlyLines: new Set([1]) }),
+    ).toThrow(BadUserInputError);
+  });
+
+  it.each([
+    ["28-digit date-glued custom", `2026-12-12custom "qa" ${FITS_FRAC}\n`],
+    ["28-digit date+quote-glued custom", `2026-12-12custom"qa" ${FITS_INT}\n`],
+    ["28-digit 5-digit year custom", `02026-12-12 custom "qa" ${FITS_FRAC}\n`],
+    [
+      "28-digit 3-digit month/day custom",
+      `2026-012-012 custom "qa" ${FITS_FRAC}\n`,
+    ],
+    [
+      "28-digit trailing syntax-recovered custom",
+      `2026-12-12 note Assets:Cash "ok" 2026-12-12 custom "qa" ${FITS_FRAC}\n`,
+    ],
+    [
+      "28-digit multiline date-glued custom",
+      `2026-12-12custom "qa\nline2" ${FITS_FRAC}\n`,
+    ],
+    [
+      "custom string holding 30-digit text",
+      `2026-12-12custom "qa" "${BIG_INT}"\n`,
+    ],
+    [
+      "extended-date open and transaction controls",
+      [
+        "02026-12-12 open Assets:Cash USD",
+        '2026-012-012 * "ok"',
+        "  due: 02026-12-12",
+        "  Assets:Cash  10.00 USD",
+        "  Equity:Initial",
+      ].join("\n"),
+    ],
+    [
+      "extended dates inside custom values",
+      `2026-12-12 custom "qa" 02026-12-12 2026-012-012\n`,
+    ],
+    [
+      "long number before a recovered custom directive",
+      `${BIG_INT} 2026-12-12 custom "qa" 10\n`,
+    ],
+    [
+      "custom word separated from date by a string",
+      `2026-12-12 "foo" custom ${BIG_INT}\n`,
+    ],
+    [
+      "metadata date followed by stray custom token",
+      `2026-12-12 * "t"\n  meta: 2026-12-12 custom "qa" ${BIG_FRAC}\n`,
+    ],
+    [
+      "skipped # comment containing custom directive",
+      `# comment 2026-12-12 custom "qa" ${BIG_FRAC}\n`,
+    ],
+    [
+      "semicolon comment containing custom directive",
+      `; 2026-12-12 custom "qa" ${BIG_FRAC}\n`,
+    ],
+  ])("accepts %s", (_name, text) => {
+    expect(() => assertAmountsFitEngineDecimal(text)).not.toThrow();
+  });
+
+  it("tokenizes extended and date-glued dates as dates rather than numbers", () => {
+    expect(
+      textAmountLiterals(
+        [
+          "02026-12-12 open Assets:Cash USD",
+          "2026-12-12open Assets:Bank USD",
+          "2026-012-012 balance Assets:Cash 10.00 USD",
+          '2026-12-12 custom "qa" 02026-12-12 2026-012-012',
+          `2026-12-12 * "ok"`,
+          "  due: 02026-12-12",
+          "  Assets:Cash  5.00 USD",
+          "  Equity:Initial",
+        ].join("\n"),
+      ),
+    ).toEqual(["10.00", "5.00"]);
+  });
+});

@@ -1208,6 +1208,26 @@ describe("amounts written without a spaced currency in exact-text edits (w31-rou
       "  Income:Salary\n",
       `  Income:Salary\n2026-9-1 custom "qa" ${amount}\n`,
     ],
+    [
+      "a date-glued custom value (w31-routine/575)",
+      "  Income:Salary\n",
+      `  Income:Salary\n2026-12-12custom "qa" ${amount}\n`,
+    ],
+    [
+      "a date+quote-glued custom value (w31-routine/575)",
+      "  Income:Salary\n",
+      `  Income:Salary\n2026-12-12custom"qa" ${amount}\n`,
+    ],
+    [
+      "a 5-digit year custom value (w31-routine/575)",
+      "  Income:Salary\n",
+      `  Income:Salary\n02026-12-12 custom "qa" ${amount}\n`,
+    ],
+    [
+      "a multiline date-glued custom value (w31-routine/575)",
+      "  Income:Salary\n",
+      `  Income:Salary\n2026-12-12custom "qa\nline2" ${amount}\n`,
+    ],
   ];
   const edit = (
     f: Awaited<ReturnType<typeof fixture>>,

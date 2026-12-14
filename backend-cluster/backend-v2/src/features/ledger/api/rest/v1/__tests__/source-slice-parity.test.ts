@@ -2159,6 +2159,16 @@ describe.each(["rest", "gql", "mcp"])(
         `2026-9-1 custom "qa" ${amount}\n`,
         amount,
       ],
+      [
+        "a date-glued custom value (w31-routine/575)",
+        `2026-12-12custom "qa" ${amount}\n`,
+        amount,
+      ],
+      [
+        "a 5-digit year custom value (w31-routine/575)",
+        `02026-12-12 custom "qa" ${amount}\n`,
+        amount,
+      ],
     ];
     const dryRunFlag = (dryRun: boolean) =>
       surface === "mcp" ? { dry_run: dryRun } : { dryRun };

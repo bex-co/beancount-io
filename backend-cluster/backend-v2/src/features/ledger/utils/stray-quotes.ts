@@ -354,6 +354,18 @@ const CUSTOM_AFTER_DATE = /[ \t\r]*custom(?=[ \t\r\n"]|$)/y;
 const MAY_HOLD_DATE = /\d{4}[-/]\d/;
 
 /**
+ * Index right after the closing `"` of a multiline string that opened on an
+ * earlier line, or `null` if the string stays open past `maskedLine`.
+ */
+export function afterClosedString(maskedLine: string): number | null {
+  for (let i = 0; i < maskedLine.length; i += 1) {
+    if (maskedLine[i] === "\\") i += 1;
+    else if (maskedLine[i] === '"') return i + 1;
+  }
+  return null;
+}
+
+/**
  * Column index of a dated directive recovered from `maskedLine` starting at
  * `from` (indented, past a refused token, or trailing another statement or
  * directive), outside strings, `;` comments, and `{...}` cost specs
@@ -408,19 +420,26 @@ export function findRecoveredDatedHeader(
       at = token.end;
       continue;
     }
-    if (token.rule === DATE_RULE && braceDepth === 0) {
-      if (skipFirstDate) {
-        skipFirstDate = false;
-        at = token.end;
-        continue;
-      }
-      DATED_HEADER_AFTER_DATE.lastIndex = token.end;
-      if (DATED_HEADER_AFTER_DATE.test(maskedLine)) {
-        recovered = at;
+    if (token.rule === DATE_RULE) {
+      if (braceDepth === 0) {
+        if (skipFirstDate) {
+          skipFirstDate = false;
+          at = token.end;
+          continue;
+        }
+        DATED_HEADER_AFTER_DATE.lastIndex = token.end;
+        if (DATED_HEADER_AFTER_DATE.test(maskedLine)) {
+          recovered = at;
+          CUSTOM_AFTER_DATE.lastIndex = token.end;
+          if (CUSTOM_AFTER_DATE.test(maskedLine)) return recovered;
+          at = DATED_HEADER_AFTER_DATE.lastIndex;
+          continue;
+        }
+      } else {
+        // `custom` is never valid inside a `{...}` lot cost spec, so an
+        // unclosed `{` followed by `<date> custom` still recovers as `custom`.
         CUSTOM_AFTER_DATE.lastIndex = token.end;
-        if (CUSTOM_AFTER_DATE.test(maskedLine)) return recovered;
-        at = DATED_HEADER_AFTER_DATE.lastIndex;
-        continue;
+        if (CUSTOM_AFTER_DATE.test(maskedLine)) return at;
       }
     }
     skipFirstDate = false;

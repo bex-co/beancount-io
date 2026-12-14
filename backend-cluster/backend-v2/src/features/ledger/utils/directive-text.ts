@@ -4,6 +4,7 @@ import { splitByteOrderMark } from "./byte-order-mark";
 import { isRefusedDate, refusesLineStart } from "./refused-line-start";
 import { isSkippedLine } from "./skipped-line";
 import {
+  afterClosedString,
   DATED_HEADER_TOKEN,
   findLastStackStatementStart,
   findRecoveredDatedHeader,
@@ -52,18 +53,6 @@ const UNDATED_KEYWORDS = new Set([
  * applied to those entries instead (see `TagStack`).
  */
 const CONFIGURATION_KEYWORDS = new Set(["option", "plugin", "include"]);
-
-/**
- * Index right after the closing `"` of a multiline string that opened on an
- * earlier line, or `null` if the string stays open past `maskedLine`.
- */
-function afterClosedString(maskedLine: string): number | null {
-  for (let i = 0; i < maskedLine.length; i += 1) {
-    if (maskedLine[i] === "\\") i += 1;
-    else if (maskedLine[i] === '"') return i + 1;
-  }
-  return null;
-}
 
 /**
  * Refuse any configuration (`option`, `plugin`, `include`) or stack

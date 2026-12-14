@@ -998,6 +998,93 @@ describe.each<Surface>(["rest", "gql", "mcp"])(
 );
 
 /**
+ * w31-routine/575. Date-glued, quote-glued, extended-date, and trailing
+ * syntax-recovered `custom` directives with 29+-digit bare numbers must be
+ * refused identically with BAD_USER_INPUT / HTTP 400 across REST, GraphQL,
+ * and MCP, while 28-digit and extended-date controls still commit.
+ */
+describe.each<Surface>(["rest", "gql", "mcp"])(
+  "date-glued, extended-date, and recovered custom values via %s (w31-routine/575)",
+  (surface) => {
+    const BIG_FRAC = "0.12345678901234567890123456789";
+    const BIG_INT = "123456789012345678901234567890";
+    const FITS_FRAC = "0.1234567890123456789012345678";
+
+    const refusedForms: [string, string, string][] = [
+      ["date-glued custom", `2026-12-12custom "qa" ${BIG_FRAC}\n`, BIG_FRAC],
+      ["date+quote-glued custom", `2026-12-12custom"qa" ${BIG_INT}\n`, BIG_INT],
+      [
+        "5-digit year custom",
+        `02026-12-12 custom "qa" ${BIG_FRAC}\n`,
+        BIG_FRAC,
+      ],
+      [
+        "3-digit month/day custom",
+        `2026-012-012 custom "qa" ${BIG_FRAC}\n`,
+        BIG_FRAC,
+      ],
+      [
+        "trailing syntax-recovered custom",
+        `2026-12-12 note Assets:Cash "ok" 2026-12-12 custom "qa" ${BIG_FRAC}\n`,
+        BIG_FRAC,
+      ],
+    ];
+
+    it.each(refusedForms)(
+      "refuses a create or replacement holding %s",
+      async (_label, content, literal) => {
+        const original = "; previous\n";
+        const f = await fixture({ "existing.bean": original });
+        try {
+          for (const update of [false, true]) {
+            const outcome = await f.write(surface, content, update);
+            expect(outcome).toMatchObject({
+              ok: false,
+              code: "BAD_USER_INPUT",
+              ...(surface === "rest" ? { status: 400 } : {}),
+            });
+            expect(outcome.message).toContain(
+              `amount ${literal} has more than 28 significant digits`,
+            );
+          }
+          expect(f.files.has("new.bean")).toBe(false);
+          expect(f.files.get("existing.bean")?.content).toBe(original);
+          expect(f.commits).toHaveLength(0);
+        } finally {
+          await f.close();
+        }
+      },
+    );
+
+    it.each([
+      ["28-digit date-glued custom", `2026-12-12custom "qa" ${FITS_FRAC}\n`],
+      [
+        "28-digit 5-digit year custom",
+        `02026-12-12 custom "qa" ${FITS_FRAC}\n`,
+      ],
+      ["extended-date open control", "02026-12-12 open Assets:Cash USD\n"],
+    ])(
+      "still creates and replaces a file holding %s",
+      async (_label, content) => {
+        const f = await fixture({ "existing.bean": "; previous\n" });
+        try {
+          for (const update of [false, true]) {
+            expect(await f.write(surface, content, update)).toMatchObject({
+              ok: true,
+            });
+          }
+          expect(f.files.get("new.bean")?.content).toBe(content);
+          expect(f.files.get("existing.bean")?.content).toBe(content);
+          expect(f.commits).toHaveLength(2);
+        } finally {
+          await f.close();
+        }
+      },
+    );
+  },
+);
+
+/**
  * w1/212. A blank commit message wrote a blank commit, and "" defaulted
  * differently by surface (Gitea's "Add <path>" through MCP, the server's
  * "Create <path>" on REST). Blank is omitted: REST and GraphQL default it,
