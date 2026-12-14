@@ -20198,6 +20198,7 @@ poptag #qa-pushed
   await verifyCostColumnAliasPositionsAndCase();
   await verifyScopedAliasShadowingGuards();
   await verifyScopedAliasReadsAndStarOrdinals();
+  await verifyStockStringPositions();
   await verifyStockAmountCallKeys();
   await verifyQuotedMetaEscapesAndPushmeta();
   await verifyBulkEntriesOpenPushScopes();
@@ -21216,6 +21217,130 @@ async function verifyScopedAliasReadsAndStarOrdinals(): Promise<void> {
 
   console.log(
     "✓ post-SELECT alias read checks and #entries/#postings wildcard ordinal ordering match stock (w31-routine/614)",
+  );
+}
+
+/**
+ * w31-routine/617: `withStockStrings` resolves `stockDescription` and
+ * `stockJoinstr` by positional SELECT origin rather than alias name, so
+ * duplicate aliases never corrupt unrelated sibling columns, `SELECT *` keeps
+ * normalizing real `description`, and subqueries / `#events` / `PIVOT BY` stay
+ * exact across both `queryShell` and `queryShellText`.
+ */
+async function verifyStockStringPositions(): Promise<void> {
+  const src = [
+    "2026-01-01 open Assets:Cash USD",
+    "2026-01-01 open Expenses:Food USD",
+    '2026-01-02 event "location" " | New York | "',
+    '2026-01-02 * "" "Opening balances" #t1 #t2',
+    "  Assets:Cash    100 USD",
+    "  Expenses:Food  -100 USD",
+    '2026-01-03 * "description" " | keep | " #a #b',
+    "  Assets:Cash    -10 USD",
+    "  Expenses:Food   10 USD",
+    "",
+  ].join("\n");
+
+  const shell = new LedgerShellService(
+    singleFileRepoFactory(src) as never,
+    {} as never,
+  );
+  const base = {
+    ledgerId: "synthetic/stock-string-positions",
+    userId: undefined,
+  };
+  const rows = async (query: string) =>
+    (await shell.queryShell({ ...base, query })).table?.rows;
+  const textBody = async (query: string) =>
+    (await shell.queryShellText({ ...base, query })).text
+      .split("\n")
+      .slice(2, -1)
+      .map((line) => line.trimEnd());
+
+  deepStrictEqual(
+    await rows("SELECT ' | keep | ' AS d, description AS d LIMIT 1"),
+    [[" | keep | ", "Opening balances"]],
+    "duplicate alias preserves col 0 literal and normalizes col 1 description (w31-routine/617)",
+  );
+  deepStrictEqual(
+    await textBody("SELECT ' | keep | ' AS d, description AS d LIMIT 1"),
+    [" | keep |   Opening balances"],
+    "queryShellText matches structured for literal-then-description duplicate alias (w31-routine/617)",
+  );
+  deepStrictEqual(
+    await rows("SELECT description AS d, ' | keep | ' AS d LIMIT 1"),
+    [["Opening balances", " | keep | "]],
+    "duplicate alias normalizes col 0 description and preserves col 1 literal (w31-routine/617)",
+  );
+  deepStrictEqual(
+    await rows("SELECT 'a, b' AS x, joinstr(tags) AS x LIMIT 1"),
+    [["a, b", "t1,t2"]],
+    "duplicate alias preserves col 0 literal and normalizes col 1 joinstr (w31-routine/617)",
+  );
+  deepStrictEqual(
+    await textBody("SELECT 'a, b' AS x, joinstr(tags) AS x LIMIT 1"),
+    ["a, b  t1,t2"],
+    "queryShellText matches structured for literal-then-joinstr duplicate alias (w31-routine/617)",
+  );
+  deepStrictEqual(
+    await rows(
+      "SELECT ' | keep | ' AS x, description AS x, 'a, b' AS x, joinstr(tags) AS x LIMIT 1",
+    ),
+    [[" | keep | ", "Opening balances", "a, b", "t1,t2"]],
+    "four columns sharing one alias each keep their own rewrite (w31-routine/617)",
+  );
+
+  const starPostings = await rows("SELECT * FROM postings LIMIT 1");
+  deepStrictEqual(
+    starPostings?.[0]?.[12],
+    "Opening balances",
+    "SELECT * FROM postings still normalizes description at index 12 (w31-routine/617)",
+  );
+  const starWithLiteral = await rows(
+    "SELECT *, ' | keep | ' AS description FROM postings LIMIT 1",
+  );
+  deepStrictEqual(
+    [starWithLiteral?.[0]?.[12], starWithLiteral?.[0]?.[31]],
+    ["Opening balances", " | keep | "],
+    "SELECT *, literal AS description normalizes postings description and preserves literal (w31-routine/617)",
+  );
+  deepStrictEqual(
+    await rows("SELECT * FROM (SELECT ' | keep | ' AS description) LIMIT 1"),
+    [[" | keep | "]],
+    "SELECT * over subquery literal aliased as description preserves literal (w31-routine/617)",
+  );
+  deepStrictEqual(
+    await rows(
+      "SELECT * FROM (SELECT ' | keep | ' AS d, description AS d) LIMIT 1",
+    ),
+    [[" | keep | ", "Opening balances"]],
+    "SELECT * over subquery duplicate alias preserves col 0 and normalizes col 1 (w31-routine/617)",
+  );
+  deepStrictEqual(
+    await rows(
+      "SELECT * FROM (SELECT 'a, b' AS x, joinstr(tags) AS x) LIMIT 1",
+    ),
+    [["a, b", "t1,t2"]],
+    "SELECT * over subquery joinstr duplicate alias preserves col 0 and normalizes col 1 (w31-routine/617)",
+  );
+  deepStrictEqual(
+    await rows("SELECT description FROM #events LIMIT 1"),
+    [[" | New York | "]],
+    "#events.description is preserved verbatim (w31-routine/617)",
+  );
+  deepStrictEqual(
+    await rows(
+      "SELECT account, payee, first(narration) GROUP BY 1, 2 PIVOT BY 1, 2",
+    ),
+    [
+      ["Assets:Cash", "Opening balances", " | keep | "],
+      ["Expenses:Food", "Opening balances", " | keep | "],
+    ],
+    "PIVOT BY value column literally named description is preserved verbatim (w31-routine/617)",
+  );
+
+  console.log(
+    "✓ positional stockDescription/stockJoinstr rewrites handle duplicate aliases, SELECT *, subqueries, #events, and PIVOT BY (w31-routine/617)",
   );
 }
 

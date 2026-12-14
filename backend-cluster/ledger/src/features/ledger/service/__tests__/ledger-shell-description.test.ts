@@ -147,4 +147,243 @@ describe("LedgerShellService description column", () => {
     expect(result.structured).toEqual([["1042"], ["2077"]]);
     expect(result.types).toEqual([{ name: "description", dtype: "str" }]);
   });
+
+  // w31-routine/617: stockDescription matches by column position rather than
+  // alias name, so duplicate aliases never corrupt unrelated sibling columns
+  // or drop normalization on an earlier description column.
+  it("preserves an earlier column sharing an alias with a later description", async () => {
+    const result = await answer(
+      "SELECT ' | keep | ' AS d, description AS d LIMIT 1",
+      ["d", "d"],
+      [[" | keep | ", " | Opening balances"]],
+    );
+    expect(result.structured).toEqual([[" | keep | ", "Opening balances"]]);
+    expect(result.text).toEqual([" | keep |   Opening balances"]);
+  });
+
+  it("normalizes an earlier description sharing an alias with a later literal", async () => {
+    const result = await answer(
+      "SELECT description AS d, ' | keep | ' AS d LIMIT 1",
+      ["d", "d"],
+      [[" | Opening balances", " | keep | "]],
+    );
+    expect(result.structured).toEqual([["Opening balances", " | keep | "]]);
+    expect(result.text).toEqual(["Opening balances   | keep |"]);
+  });
+
+  it("handles bare description beside a duplicate-named literal, DISTINCT, quotes, keywords, and parens", async () => {
+    const bareFirst = await answer(
+      "SELECT description, ' | keep | ' AS description LIMIT 1",
+      ["description", "description"],
+      [["Shop | ", " | keep | "]],
+    );
+    expect(bareFirst.structured).toEqual([["Shop", " | keep | "]]);
+
+    const bareSecond = await answer(
+      "SELECT ' | keep | ' AS description, description LIMIT 1",
+      ["description", "description"],
+      [[" | keep | ", " | Rent"]],
+    );
+    expect(bareSecond.structured).toEqual([[" | keep | ", "Rent"]]);
+
+    const distinct = await answer(
+      "SELECT DISTINCT ' | keep | ' AS d, description AS d",
+      ["d", "d"],
+      [[" | keep | ", "Shop | "]],
+    );
+    expect(distinct.structured).toEqual([[" | keep | ", "Shop"]]);
+
+    const quoted = await answer(
+      'SELECT \' | keep | \' AS "d", description AS "d" LIMIT 1',
+      ["d", "d"],
+      [[" | keep | ", " | Rent"]],
+    );
+    expect(quoted.structured).toEqual([[" | keep | ", "Rent"]]);
+
+    const keywordAlias = await answer(
+      "SELECT description AS from, ' | keep | ' AS from LIMIT 1",
+      ["from", "from"],
+      [["Shop | ", " | keep | "]],
+    );
+    expect(keywordAlias.structured).toEqual([["Shop", " | keep | "]]);
+
+    const parenthesized = await answer(
+      "SELECT (description) AS d, ' | keep | ' AS d LIMIT 1",
+      ["d", "d"],
+      [[" | Rent", " | keep | "]],
+    );
+    expect(parenthesized.structured).toEqual([["Rent", " | keep | "]]);
+  });
+
+  it("normalizes description in SELECT * over postings and entries, even beside an aliased literal", async () => {
+    const postingsCols = [
+      "type",
+      "id",
+      "date",
+      "year",
+      "month",
+      "day",
+      "filename",
+      "lineno",
+      "location",
+      "flag",
+      "payee",
+      "narration",
+      "description",
+      "tags",
+      "links",
+      "posting_flag",
+      "account",
+      "other_accounts",
+      "number",
+      "currency",
+      "cost_number",
+      "cost_currency",
+      "cost_date",
+      "cost_label",
+      "position",
+      "price",
+      "weight",
+      "balance",
+      "account_balance",
+      "meta",
+      "accounts",
+    ];
+    const postingsRow: CellValue[] = postingsCols.map((col) =>
+      col === "description" ? " | Opening balances" : null,
+    );
+
+    const starOnly = await answer(
+      "SELECT * FROM postings LIMIT 1",
+      postingsCols,
+      [postingsRow],
+    );
+    expect(starOnly.structured[0]?.[12]).toBe("Opening balances");
+
+    const starThenLiteral = await answer(
+      "SELECT *, ' | keep | ' AS description FROM postings LIMIT 1",
+      [...postingsCols, "description"],
+      [[...postingsRow, " | keep | "]],
+    );
+    expect(starThenLiteral.structured[0]?.[12]).toBe("Opening balances");
+    expect(starThenLiteral.structured[0]?.[31]).toBe(" | keep | ");
+
+    const literalThenStar = await answer(
+      "SELECT ' | keep | ' AS description, * FROM postings LIMIT 1",
+      ["description", ...postingsCols],
+      [[" | keep | ", ...postingsRow]],
+    );
+    expect(literalThenStar.structured[0]?.[0]).toBe(" | keep | ");
+    expect(literalThenStar.structured[0]?.[13]).toBe("Opening balances");
+
+    const entriesCols = [
+      "id",
+      "type",
+      "filename",
+      "lineno",
+      "date",
+      "year",
+      "month",
+      "day",
+      "flag",
+      "payee",
+      "narration",
+      "description",
+      "tags",
+      "links",
+      "meta",
+      "accounts",
+    ];
+    const entriesRow: CellValue[] = entriesCols.map((col) =>
+      col === "description" ? "Shop | " : null,
+    );
+    const entriesStar = await answer(
+      "SELECT * FROM #entries LIMIT 1",
+      entriesCols,
+      [entriesRow],
+    );
+    expect(entriesStar.structured[0]?.[11]).toBe("Shop");
+  });
+
+  it("tracks description provenance through subqueries and wildcards", async () => {
+    const literalStar = await answer(
+      "SELECT * FROM (SELECT ' | keep | ' AS description) LIMIT 1",
+      ["description"],
+      [[" | keep | "]],
+    );
+    expect(literalStar.structured).toEqual([[" | keep | "]]);
+
+    const dupStar1 = await answer(
+      "SELECT * FROM (SELECT ' | keep | ' AS d, description AS d) LIMIT 1",
+      ["d", "d"],
+      [[" | keep | ", " | Opening balances"]],
+    );
+    expect(dupStar1.structured).toEqual([[" | keep | ", "Opening balances"]]);
+
+    const dupStar2 = await answer(
+      "SELECT * FROM (SELECT description AS d, ' | keep | ' AS d) LIMIT 1",
+      ["d", "d"],
+      [[" | Opening balances", " | keep | "]],
+    );
+    expect(dupStar2.structured).toEqual([["Opening balances", " | keep | "]]);
+
+    const selectedShadowed = await answer(
+      "SELECT description FROM (SELECT ' | keep | ' AS description) LIMIT 1",
+      ["description"],
+      [[" | keep | "]],
+    );
+    expect(selectedShadowed.structured).toEqual([[" | keep | "]]);
+
+    const selectedAliased = await answer(
+      "SELECT d FROM (SELECT description AS d FROM postings) LIMIT 1",
+      ["d"],
+      [[" | Opening balances"]],
+    );
+    expect(selectedAliased.structured).toEqual([["Opening balances"]]);
+
+    const lastWinsAndStar1 = await answer(
+      "SELECT d, * FROM (SELECT ' | keep | ' AS d, description AS d) LIMIT 1",
+      ["d", "d", "d"],
+      [[" | Opening balances", " | keep | ", " | Opening balances"]],
+    );
+    expect(lastWinsAndStar1.structured).toEqual([
+      ["Opening balances", " | keep | ", "Opening balances"],
+    ]);
+
+    const lastWinsAndStar2 = await answer(
+      "SELECT d, * FROM (SELECT description AS d, ' | keep | ' AS d) LIMIT 1",
+      ["d", "d", "d"],
+      [[" | keep | ", " | Opening balances", " | keep | "]],
+    );
+    expect(lastWinsAndStar2.structured).toEqual([
+      [" | keep | ", "Opening balances", " | keep | "],
+    ]);
+  });
+
+  it("does not strip event descriptions or PIVOT BY value columns named description", async () => {
+    const eventCol = await answer(
+      "SELECT description FROM #events LIMIT 1",
+      ["description"],
+      [[" | New York | "]],
+    );
+    expect(eventCol.structured).toEqual([[" | New York | "]]);
+
+    const eventStar = await answer(
+      "SELECT * FROM #events LIMIT 1",
+      ["date", "type", "description"],
+      [["2026-01-02", "location", " | New York | "]],
+    );
+    expect(eventStar.structured).toEqual([
+      ["2026-01-02", "location", " | New York | "],
+    ]);
+
+    const pivoted = await answer(
+      "SELECT account, payee, first(narration) GROUP BY 1, 2 PIVOT BY 1, 2",
+      ["account/payee", "", "description"],
+      [["Assets:Cash", "Opening balances", " | keep | "]],
+    );
+    expect(pivoted.structured).toEqual([
+      ["Assets:Cash", "Opening balances", " | keep | "],
+    ]);
+  });
 });

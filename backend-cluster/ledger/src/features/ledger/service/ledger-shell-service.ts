@@ -32,6 +32,7 @@ import {
   sourceSelectHeaders,
   type SelectAliasInfo,
 } from "./bql-select-aliases";
+import { planStockStrings, type StockStringPlan } from "./bql-stock-strings";
 import { foldBqlColumnFrom } from "./bql-from-fold";
 import { dropPostingsFromForWindows } from "./bql-from-windows";
 import { rescueInnerTableFrom } from "./bql-from-inner-tables";
@@ -187,6 +188,7 @@ export class LedgerShellService implements ILedgerShellService {
   ): Promise<{
     result: QueryResult;
     aliases: SelectAliasInfo;
+    stockStrings: StockStringPlan | undefined;
     normalized: string;
   }> {
     const command = readStoredQueryCommand(query);
@@ -235,12 +237,16 @@ export class LedgerShellService implements ILedgerShellService {
     // Aliases extract from whitespace-folded text: the scan's gaps are ASCII
     // (w23-routine/162), while the full pipeline's rewrites would hide the list.
     const aliases = extractSelectAliasInfo(folded);
+    // Stock-string rewrites resolve positionally on the normalized query the
+    // engine ran (w31-routine/617), so unquoted tables, window FROM drops, and
+    // duplicate aliases match the exact result columns.
+    const stockStrings = planStockStrings(normalized);
     const ordered = await withMetaAsWritten(
       withSourceHeaders(answer, folded),
       aliases,
       async () => (await snapshot()).directives,
     );
-    return { result: ordered, aliases, normalized };
+    return { result: ordered, aliases, stockStrings, normalized };
   }
 
   async queryShell(params: {
@@ -249,8 +255,17 @@ export class LedgerShellService implements ILedgerShellService {
     query: string;
   }): Promise<ShellQueryResult> {
     const { ledgerId, userId, query } = params;
-    const { result, aliases } = await this.runQuery(ledgerId, userId, query);
-    return queryResultToShellResult(result, aliases.roots, aliases.heads);
+    const { result, aliases, stockStrings } = await this.runQuery(
+      ledgerId,
+      userId,
+      query,
+    );
+    return queryResultToShellResult(
+      result,
+      aliases.roots,
+      aliases.heads,
+      stockStrings,
+    );
   }
 
   async queryShellText(params: {
@@ -259,7 +274,7 @@ export class LedgerShellService implements ILedgerShellService {
     query: string;
   }): Promise<ShellTextResult> {
     const { ledgerId, userId, query } = params;
-    const { result, aliases, normalized } = await this.runQuery(
+    const { result, aliases, stockStrings, normalized } = await this.runQuery(
       ledgerId,
       userId,
       query,
@@ -270,7 +285,12 @@ export class LedgerShellService implements ILedgerShellService {
       return { text: stockPrintText(result), rowCount: result.rows.length };
     }
     return {
-      text: queryResultToText(result, aliases.roots, aliases.heads),
+      text: queryResultToText(
+        result,
+        aliases.roots,
+        aliases.heads,
+        stockStrings,
+      ),
       rowCount: result.rows.length,
     };
   }

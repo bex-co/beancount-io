@@ -8,6 +8,11 @@ import {
 import type { ShellQueryResult } from "./ledger-shell-types";
 import { STRING_LITERAL_ROOT } from "./bql-select-aliases";
 import {
+  SET_COLUMNS,
+  type StockStringKind,
+  type StockStringPlan,
+} from "./bql-stock-strings";
+import {
   amountKindOfSelectExpression,
   IDENT_RE,
   STRING_FUNCTIONS,
@@ -224,7 +229,6 @@ const DECIMAL_COLUMNS = new Set([
   "price_number",
   "tolerance",
 ]);
-const SET_COLUMNS = new Set(["tags", "links", "other_accounts", "accounts"]);
 // Amount-typed bare columns (w23-routine/167 + w23-routine/169): `price`/`weight` on
 // postings per stock's registry, `amount` on prices/balances,
 // `discrepancy` on balances, and MCP-only `cost` (default scope) per its
@@ -464,15 +468,30 @@ function stockCellRewrite(
   return undefined;
 }
 
+function rewriteForStockString(
+  kind: StockStringKind | undefined,
+): ((cell: CellValue) => CellValue) | undefined {
+  if (kind === "description") return stockDescription;
+  if (kind === "joinstr") return stockJoinstr;
+  return undefined;
+}
+
 /**
  * The result with each selected `description` and `joinstr(<set column>)`
- * cell as stock prints it, for both renderers.
+ * cell as stock prints it, for both renderers. Prefers the positional
+ * {@link StockStringPlan} (w31-routine/617) so duplicate aliases never collide;
+ * falls back to name lookup only when no positional plan applies.
  */
 function withStockStrings(
   result: QueryResult,
   heads: ReadonlyMap<string, string>,
+  stockStrings?: StockStringPlan,
 ): QueryResult {
-  const rewrites = result.columns.map((name) => stockCellRewrite(name, heads));
+  if (stockStrings === "none") return result;
+  const rewrites =
+    stockStrings !== undefined && stockStrings.length === result.columns.length
+      ? stockStrings.map(rewriteForStockString)
+      : result.columns.map((name) => stockCellRewrite(name, heads));
   if (rewrites.every((rewrite) => rewrite === undefined)) return result;
   return {
     ...result,
@@ -516,8 +535,9 @@ export function queryResultToShellResult(
   engineResult: QueryResult,
   aliases: ReadonlyMap<string, string> = EMPTY_ALIASES,
   heads: ReadonlyMap<string, string> = EMPTY_ALIASES,
+  stockStrings?: StockStringPlan,
 ): ShellQueryResult {
-  const result = withStockStrings(engineResult, heads);
+  const result = withStockStrings(engineResult, heads, stockStrings);
   const types = result.columns.map((name, index) => ({
     name,
     dtype: classifyColumnDtype(result.rows, index, name, aliases, heads),
@@ -653,8 +673,9 @@ export function queryResultToText(
   engineResult: QueryResult,
   aliases: ReadonlyMap<string, string> = EMPTY_ALIASES,
   heads: ReadonlyMap<string, string> = EMPTY_ALIASES,
+  stockStrings?: StockStringPlan,
 ): string {
-  const result = withStockStrings(engineResult, heads);
+  const result = withStockStrings(engineResult, heads, stockStrings);
   if (result.columns.length === 0 || result.rows.length === 0) return "";
 
   const headers = result.columns.map((name) =>
