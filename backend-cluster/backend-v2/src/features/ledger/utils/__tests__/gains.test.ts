@@ -1446,4 +1446,269 @@ describe("composeGains", () => {
       expect(result.lots_dated_after_sale).toEqual([]);
     });
   });
+
+  describe("zero-unit costed postings (w31-routine/599)", () => {
+    const emptyTotals = {
+      one_year_or_less: {},
+      more_than_one_year: {},
+      holding_unknown: {},
+    };
+    const lot = { number: "100", currency: "USD", date: "2026-01-05" };
+    const buyLong = txn("2026-01-05", [
+      {
+        account: "Assets:QA:Broker",
+        number: "10",
+        currency: "QAAPL",
+        cost: lot,
+      },
+      { account: "Assets:QA:Cash", number: "-1000", currency: "USD" },
+    ]);
+    const pricedZeroLong = txn("2026-06-01", [
+      {
+        account: "Assets:QA:Broker",
+        number: "0",
+        currency: "QAAPL",
+        cost: lot,
+        price: { number: "120", currency: "USD" },
+      },
+      { account: "Assets:QA:Cash", number: "0", currency: "USD" },
+    ]);
+    const unpricedZeroLong = txn("2026-06-02", [
+      {
+        account: "Assets:QA:Broker",
+        number: "0",
+        currency: "QAAPL",
+        cost: lot,
+      },
+      { account: "Assets:QA:Cash", number: "0", currency: "USD" },
+    ]);
+
+    it("ignores priced and unpriced zero-unit costed postings against a long lot", () => {
+      const noneStyleZero = txn("2026-06-03", [
+        {
+          account: "Assets:QA:Broker",
+          number: "0.00",
+          currency: "QAAPL",
+          cost: { number: "100", currency: "USD", date: "" },
+          price: { number: "120", currency: "USD" },
+        },
+        { account: "Assets:QA:Cash", number: "0", currency: "USD" },
+      ]);
+      const result = composeGains({
+        ...base,
+        transactions: [
+          noneStyleZero,
+          unpricedZeroLong,
+          pricedZeroLong,
+          buyLong,
+        ],
+      });
+      expect(result).toEqual({
+        rows: [],
+        totals: emptyTotals,
+        unpriced_reductions: [],
+        lots_dated_after_sale: [],
+      });
+    });
+
+    it("ignores priced and unpriced zero-unit postings against a lot dated after the transaction", () => {
+      const futureLot = { number: "100", currency: "USD", date: "2027-01-05" };
+      const buyFuture = txn("2026-01-05", [
+        {
+          account: "Assets:QA:Broker",
+          number: "10",
+          currency: "QAAPL",
+          cost: futureLot,
+        },
+        { account: "Assets:QA:Cash", number: "-1000", currency: "USD" },
+      ]);
+      const pricedZero = txn("2026-06-01", [
+        {
+          account: "Assets:QA:Broker",
+          number: "0",
+          currency: "QAAPL",
+          cost: futureLot,
+          price: { number: "120", currency: "USD" },
+        },
+        { account: "Assets:QA:Cash", number: "0", currency: "USD" },
+      ]);
+      const unpricedZero = txn("2026-06-02", [
+        {
+          account: "Assets:QA:Broker",
+          number: "0",
+          currency: "QAAPL",
+          cost: futureLot,
+        },
+        { account: "Assets:QA:Cash", number: "0", currency: "USD" },
+      ]);
+      const result = composeGains({
+        ...base,
+        transactions: [unpricedZero, pricedZero, buyFuture],
+      });
+      expect(result).toEqual({
+        rows: [],
+        totals: emptyTotals,
+        unpriced_reductions: [],
+        lots_dated_after_sale: [],
+      });
+    });
+
+    it("ignores priced and unpriced zero-unit costed postings against a short lot (normal and backdated)", () => {
+      const futureLot = { number: "100", currency: "USD", date: "2027-01-05" };
+      const openShort = txn("2026-01-05", [
+        {
+          account: "Assets:QA:Broker",
+          number: "-10",
+          currency: "QAAPL",
+          cost: lot,
+          price: { number: "100", currency: "USD" },
+        },
+        { account: "Assets:QA:Cash", number: "1000", currency: "USD" },
+      ]);
+      const openBackdatedShort = txn("2026-01-05", [
+        {
+          account: "Assets:QA:Broker",
+          number: "-5",
+          currency: "QMSFT",
+          cost: futureLot,
+          price: { number: "100", currency: "USD" },
+        },
+        { account: "Assets:QA:Cash", number: "500", currency: "USD" },
+      ]);
+      const pricedZeroShort = txn("2026-06-01", [
+        {
+          account: "Assets:QA:Broker",
+          number: "0",
+          currency: "QAAPL",
+          cost: lot,
+          price: { number: "80", currency: "USD" },
+        },
+        { account: "Assets:QA:Cash", number: "0", currency: "USD" },
+      ]);
+      const unpricedZeroShort = txn("2026-06-02", [
+        {
+          account: "Assets:QA:Broker",
+          number: "-0",
+          currency: "QAAPL",
+          cost: lot,
+        },
+        { account: "Assets:QA:Cash", number: "0", currency: "USD" },
+      ]);
+      const pricedZeroBackdatedShort = txn("2026-06-03", [
+        {
+          account: "Assets:QA:Broker",
+          number: "0",
+          currency: "QMSFT",
+          cost: futureLot,
+          price: { number: "80", currency: "USD" },
+        },
+        { account: "Assets:QA:Cash", number: "0", currency: "USD" },
+      ]);
+      const result = composeGains({
+        ...base,
+        transactions: [
+          pricedZeroBackdatedShort,
+          unpricedZeroShort,
+          pricedZeroShort,
+          openBackdatedShort,
+          openShort,
+        ],
+      });
+      expect(result).toEqual({
+        rows: [],
+        totals: emptyTotals,
+        unpriced_reductions: [],
+        lots_dated_after_sale: [],
+      });
+    });
+
+    it("keeps genuine partial/full sales and short covers unchanged alongside zero-unit postings", () => {
+      const partialSale = txn("2026-07-01", [
+        {
+          account: "Assets:QA:Broker",
+          number: "-4",
+          currency: "QAAPL",
+          cost: lot,
+          price: { number: "120", currency: "USD" },
+        },
+        { account: "Assets:QA:Cash", number: "480", currency: "USD" },
+      ]);
+      const closingSale = txn("2026-08-01", [
+        {
+          account: "Assets:QA:Broker",
+          number: "-6",
+          currency: "QAAPL",
+          cost: lot,
+          price: { number: "130", currency: "USD" },
+        },
+        { account: "Assets:QA:Cash", number: "780", currency: "USD" },
+      ]);
+      const openShort = txn("2026-01-05", [
+        {
+          account: "Assets:QA:Short",
+          number: "-5",
+          currency: "QMSFT",
+          cost: lot,
+          price: { number: "100", currency: "USD" },
+        },
+        { account: "Assets:QA:Cash", number: "500", currency: "USD" },
+      ]);
+      const zeroShort = txn("2026-06-01", [
+        {
+          account: "Assets:QA:Short",
+          number: "0",
+          currency: "QMSFT",
+          cost: lot,
+          price: { number: "80", currency: "USD" },
+        },
+        { account: "Assets:QA:Cash", number: "0", currency: "USD" },
+      ]);
+      const shortCover = txn("2026-09-01", [
+        {
+          account: "Assets:QA:Short",
+          number: "2",
+          currency: "QMSFT",
+          cost: lot,
+          price: { number: "80", currency: "USD" },
+        },
+        { account: "Assets:QA:Cash", number: "-160", currency: "USD" },
+      ]);
+
+      const result = composeGains({
+        ...base,
+        transactions: [
+          shortCover,
+          closingSale,
+          partialSale,
+          unpricedZeroLong,
+          pricedZeroLong,
+          zeroShort,
+          openShort,
+          buyLong,
+        ],
+      });
+      expect(
+        result.rows.map((row) => [
+          row.account,
+          row.commodity,
+          row.sold,
+          row.quantity.number,
+          row.proceeds.number,
+          row.basis.number,
+          row.gain.number,
+        ]),
+      ).toEqual([
+        ["Assets:QA:Broker", "QAAPL", "2026-07-01", "4", "480", "400", "80"],
+        ["Assets:QA:Broker", "QAAPL", "2026-08-01", "6", "780", "600", "180"],
+        ["Assets:QA:Short", "QMSFT", "2026-09-01", "2", "200", "160", "40"],
+      ]);
+      expect(result.totals).toEqual({
+        one_year_or_less: { USD: "300" },
+        more_than_one_year: {},
+        holding_unknown: {},
+      });
+      expect(result.unpriced_reductions).toEqual([]);
+      expect(result.lots_dated_after_sale).toEqual([]);
+    });
+  });
 });

@@ -199,9 +199,14 @@ type HeldLot = {
   units: BigNumber;
 };
 
-/** Whether a posting of `units` shrinks a holding of `held`: a sale from a long one, a cover into a short one. */
+/**
+ * Whether a posting of `units` shrinks a holding of `held`: a sale from a long
+ * one, a cover into a short one. A zero posting moves nothing either way, so
+ * it is neither, as `offsetInEntry` already holds for the same-transaction
+ * side (w31-routine/599, the CLI's #334).
+ */
 function runsAgainst(held: BigNumber, units: BigNumber): boolean {
-  return !held.isZero() && held.gt(0) !== units.gt(0);
+  return !held.isZero() && !units.isZero() && held.gt(0) !== units.gt(0);
 }
 
 /**
