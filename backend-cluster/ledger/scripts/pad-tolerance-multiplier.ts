@@ -294,3 +294,118 @@ export async function verifyNonColumnZeroPadTolerance(): Promise<void> {
     "✓ indented, recovered, BOM-prefixed, and date-glued pads drop within-tolerance padding in BQL, locate E2003, and re-check later balances at unpadded totals (w31-routine/563)",
   );
 }
+
+/**
+ * w31-routine/569: `inactivePads` must locate `E1003 Invalid reference to
+ * inactive account` to the exact `file:line` of date-glued, indented,
+ * BOM-prefixed, syntax-recovered, and glued-comment `pad` directives, matching
+ * stock Beancount 3.2.3 and `E2003 Unused Pad entry`.
+ */
+export async function verifyNonColumnZeroInactivePads(): Promise<void> {
+  const closed = "Assets:QA:Closed";
+  const open = "Equity:QA:Open";
+  const make = (padLine: string) =>
+    [
+      `2026-01-01 open ${closed} USD`,
+      `2026-01-01 open ${open} USD`,
+      `2026-01-02 close ${closed}`,
+      "",
+      padLine,
+      "",
+    ].join("\n");
+
+  const cases: ReadonlyArray<{
+    label: string;
+    files: FileMap;
+    expectedAt: [string, number];
+  }> = [
+    {
+      label: "column-0 control",
+      files: { "main.bean": make(`2026-01-03 pad ${closed} ${open}`) },
+      expectedAt: ["main.bean", 5],
+    },
+    {
+      label: "date-glued",
+      files: { "main.bean": make(`2026-01-03pad ${closed} ${open}`) },
+      expectedAt: ["main.bean", 5],
+    },
+    {
+      label: "space-indented",
+      files: { "main.bean": make(`  2026-01-03 pad ${closed} ${open}`) },
+      expectedAt: ["main.bean", 5],
+    },
+    {
+      label: "tab-indented",
+      files: { "main.bean": make(`\t2026-01-03 pad ${closed} ${open}`) },
+      expectedAt: ["main.bean", 5],
+    },
+    {
+      label: "slash-recovered",
+      files: { "main.bean": make(`// 2026-01-03 pad ${closed} ${open}`) },
+      expectedAt: ["main.bean", 5],
+    },
+    {
+      label: "tag-recovered",
+      files: { "main.bean": make(`#review 2026-01-03 pad ${closed} ${open}`) },
+      expectedAt: ["main.bean", 5],
+    },
+    {
+      label: "option-trailer recovered",
+      files: {
+        "main.bean": make(
+          `option "title" "T" 2026-01-03 pad ${closed} ${open}`,
+        ),
+      },
+      expectedAt: ["main.bean", 5],
+    },
+    {
+      label: "glued trailing semicolon comment",
+      files: { "main.bean": make(`2026-01-03 pad ${closed} ${open};note`) },
+      expectedAt: ["main.bean", 5],
+    },
+    {
+      label: "BOM-prefixed on line 1",
+      files: {
+        "main.bean": `\uFEFF2026-01-03 pad ${closed} ${open}\n${make("; pad above")}`,
+      },
+      expectedAt: ["main.bean", 1],
+    },
+    {
+      label: "BOM-prefixed in included file",
+      files: {
+        "main.bean": `include "pad.bean"\n${make("; pad included")}`,
+        "pad.bean": `\uFEFF2026-01-03 pad ${closed} ${open}\n`,
+      },
+      expectedAt: ["pad.bean", 1],
+    },
+  ];
+
+  for (const { label, files, expectedAt } of cases) {
+    const snapshot = await parseLedgerFiles(files, "main.bean", {
+      today: "2099-01-01",
+    });
+    deepStrictEqual(
+      snapshot.errors
+        .filter((error) => error.code === "E2003")
+        .map((error) => [error.file, error.line]),
+      [expectedAt],
+      `${label}: E2003 Unused Pad entry locates to ${expectedAt.join(":")}`,
+    );
+    deepStrictEqual(
+      snapshot.errors
+        .filter((error) => error.code === "E1003")
+        .map((error) => [error.file, error.line, error.message]),
+      [
+        [
+          expectedAt[0],
+          expectedAt[1],
+          `Invalid reference to inactive account '${closed}'`,
+        ],
+      ],
+      `${label}: E1003 Invalid reference to inactive account locates to ${expectedAt.join(":")}`,
+    );
+  }
+  console.log(
+    "✓ inactivePads locates E1003 on date-glued, indented, BOM-prefixed, recovered, and glued-comment pads (w31-routine/569)",
+  );
+}

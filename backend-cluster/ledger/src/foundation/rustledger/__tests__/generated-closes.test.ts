@@ -341,6 +341,213 @@ describe("inactivePads", () => {
       ]);
     },
   );
+
+  // w31-routine/569: inactivePads must locate date-glued, indented,
+  // BOM-prefixed, syntax-recovered, and glued-comment pads consistently with
+  // padLocator / E2003 Unused Pad entry.
+  const locatedWithFile = (errors: BeancountError[]) =>
+    errors.map((error) => [
+      error.code,
+      error.file,
+      error.line,
+      error.column,
+      error.message,
+    ]);
+
+  it.each([
+    ["date-glued", "2024-05-01pad Assets:Broker:VTI Equity:Opening"],
+    ["slash date-glued", "2024/05/01pad Assets:Broker:VTI Equity:Opening"],
+    ["unpadded date-glued", "2024-5-1pad Assets:Broker:VTI Equity:Opening"],
+    [
+      "space-indented after blank line",
+      "  2024-05-01 pad Assets:Broker:VTI Equity:Opening",
+    ],
+    [
+      "tab-indented after blank line",
+      "\t2024-05-01 pad Assets:Broker:VTI Equity:Opening",
+    ],
+    [
+      "indented and date-glued",
+      "  2024-05-01pad Assets:Broker:VTI Equity:Opening",
+    ],
+    ["slash-recovered", "// 2024-05-01 pad Assets:Broker:VTI Equity:Opening"],
+    [
+      "slash-recovered and date-glued",
+      "// 2024-05-01pad Assets:Broker:VTI Equity:Opening",
+    ],
+    [
+      "tag-recovered",
+      "#review 2024-05-01 pad Assets:Broker:VTI Equity:Opening",
+    ],
+    [
+      "option-trailer recovered",
+      'option "title" "T" 2024-05-01 pad Assets:Broker:VTI Equity:Opening',
+    ],
+    [
+      "glued trailing semicolon comment",
+      "2024-05-01 pad Assets:Broker:VTI Equity:Opening;note",
+    ],
+  ])(
+    "locates a %s inactive pad to its exact file and line (w31-routine/569)",
+    (_label, padLine) => {
+      const written = [
+        "2024-01-01 open Assets:Broker:VTI",
+        "2024-01-01 open Equity:Opening",
+        "2024-04-01 close Assets:Broker:VTI",
+        "",
+        padLine,
+        "",
+      ].join("\n");
+      expect(
+        locatedWithFile(
+          inactivePads(
+            [close("Assets:Broker:VTI"), pad("2024-05-01")],
+            { "main.bean": written },
+            "main.bean",
+          ),
+        ),
+      ).toEqual([
+        [
+          "E1003",
+          "main.bean",
+          5,
+          1,
+          "Invalid reference to inactive account 'Assets:Broker:VTI'",
+        ],
+      ]);
+    },
+  );
+
+  it.each([
+    [
+      "BOM-prefixed on line 1",
+      {
+        "main.bean": [
+          "\uFEFF2024-05-01 pad Assets:Broker:VTI Equity:Opening",
+          "2024-04-01 close Assets:Broker:VTI",
+        ].join("\n"),
+      },
+      "main.bean",
+      1,
+    ],
+    [
+      "BOM-prefixed date-glued on line 1",
+      {
+        "main.bean": [
+          "\uFEFF2024-05-01pad Assets:Broker:VTI Equity:Opening",
+          "2024-04-01 close Assets:Broker:VTI",
+        ].join("\n"),
+      },
+      "main.bean",
+      1,
+    ],
+    [
+      "BOM-prefixed indented on line 1",
+      {
+        "main.bean": [
+          "\uFEFF  2024-05-01 pad Assets:Broker:VTI Equity:Opening",
+          "2024-04-01 close Assets:Broker:VTI",
+        ].join("\n"),
+      },
+      "main.bean",
+      1,
+    ],
+    [
+      "BOM-prefixed in included file",
+      {
+        "main.bean": [
+          'include "pad.bean"',
+          "2024-04-01 close Assets:Broker:VTI",
+        ].join("\n"),
+        "pad.bean": "\uFEFF2024-05-01 pad Assets:Broker:VTI Equity:Opening\n",
+      },
+      "pad.bean",
+      1,
+    ],
+  ])(
+    "locates a %s inactive pad (w31-routine/569)",
+    (_label, files, expectedFile, expectedLine) => {
+      expect(
+        locatedWithFile(
+          inactivePads(
+            [close("Assets:Broker:VTI"), pad("2024-05-01")],
+            files,
+            "main.bean",
+          ),
+        ),
+      ).toEqual([
+        [
+          "E1003",
+          expectedFile,
+          expectedLine,
+          1,
+          "Invalid reference to inactive account 'Assets:Broker:VTI'",
+        ],
+      ]);
+    },
+  );
+
+  it("ignores pad-like comments, multiline strings, and refused-line decoys and locates twin non-column-0 pads (w31-routine/569)", () => {
+    const files = {
+      "main.bean": [
+        "2024-04-01 close Assets:Broker:VTI",
+        "2024-04-01 close Equity:Opening",
+        "; 2024-05-01 pad Assets:Broker:VTI Equity:Opening",
+        '2024-01-01 note Assets:Broker:VTI "multiline',
+        "2024-05-01 pad Assets:Broker:VTI Equity:Opening",
+        'end"',
+        "2024-05-01 pad Assets:Broker:VTI Equity:Opening",
+        "remember to check",
+        "",
+        "2024-05-01pad Assets:Broker:VTI Equity:Opening",
+        "// 2024-05-01 pad Assets:Broker:VTI Equity:Opening",
+        "",
+      ].join("\n"),
+    };
+    expect(
+      locatedWithFile(
+        inactivePads(
+          [
+            close("Assets:Broker:VTI"),
+            close("Equity:Opening"),
+            pad("2024-05-01"),
+            pad("2024-05-01"),
+          ],
+          files,
+          "main.bean",
+        ),
+      ),
+    ).toEqual([
+      [
+        "E1003",
+        "main.bean",
+        10,
+        1,
+        "Invalid reference to inactive account 'Assets:Broker:VTI'",
+      ],
+      [
+        "E1003",
+        "main.bean",
+        10,
+        1,
+        "Invalid reference to inactive account 'Equity:Opening'",
+      ],
+      [
+        "E1003",
+        "main.bean",
+        11,
+        1,
+        "Invalid reference to inactive account 'Assets:Broker:VTI'",
+      ],
+      [
+        "E1003",
+        "main.bean",
+        11,
+        1,
+        "Invalid reference to inactive account 'Equity:Opening'",
+      ],
+    ]);
+  });
 });
 
 // w21/775: close_tree runs at its place among the plugins. Declared before

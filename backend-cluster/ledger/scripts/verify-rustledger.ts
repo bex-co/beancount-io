@@ -200,6 +200,7 @@ import { verifyRepeatedEntries } from "./repeated-entries";
 import { verifyCrossFileDuplicates } from "./cross-file-duplicates";
 import { verifyPadAtCost } from "./pad-at-cost";
 import {
+  verifyNonColumnZeroInactivePads,
   verifyNonColumnZeroPadTolerance,
   verifyPadToleranceMultiplier,
 } from "./pad-tolerance-multiplier";
@@ -18616,6 +18617,7 @@ poptag #qa-pushed
   await verifyPadAtCost();
   await verifyPadToleranceMultiplier();
   await verifyNonColumnZeroPadTolerance();
+  await verifyNonColumnZeroInactivePads();
   await verifyUnbookedChecks();
   await verifyPadVerdicts();
   await verifyRawPluginSteps();

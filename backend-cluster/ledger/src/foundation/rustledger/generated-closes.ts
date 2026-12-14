@@ -7,10 +7,9 @@ import {
   openLocations,
   type BlockIndex,
 } from "./block-index";
+import { padLocator } from "./pad-tolerance";
 import { collectLedgerPlugins } from "./plugins/collect-plugins";
 import { isUnbookedDirective } from "./plugins/provenance";
-import { SOURCE_DATE, sourceDateOf } from "./source-date";
-import { includeTraversalOrder } from "./source-slice";
 
 /** A posting line's account, after its flag if it has one. */
 export const POSTING = /^\s+(?:[*!&#?%]\s*|[PSTCURM]\s+)?(\S+)/u;
@@ -207,12 +206,6 @@ export function postingsAfterCloses(
   return errors;
 }
 
-/** A pad's header; its date any spelling the lexer reads (w31-routine/107). */
-const PAD = new RegExp(
-  String.raw`^(${SOURCE_DATE})\s+pad\s+(\S+)\s+(\S+)`,
-  "u",
-);
-
 /**
  * A pad naming an account after its close. Beancount allows only balances,
  * documents and notes after a close, so a pad is "Invalid reference to
@@ -261,31 +254,9 @@ export function inactivePads(
   );
   if (pads.length === 0) return [];
 
-  const index = indexBlocks(files);
-  const order = includeTraversalOrder(files, entryPoint);
-  const claimed = new Set<string>();
-  const locate = (pad: Extract<DirectiveJson, { type: "pad" }>) => {
-    for (const file of order) {
-      for (const block of index.blocks(file)) {
-        const key = `${file}\u0000${block.startLine}`;
-        const match = PAD.exec(block.text);
-        if (
-          claimed.has(key) ||
-          match === null ||
-          sourceDateOf(match[1]!) !== pad.date ||
-          match[2] !== pad.account ||
-          match[3] !== pad.source_account
-        ) {
-          continue;
-        }
-        claimed.add(key);
-        return { file, line: block.startLine + 1 };
-      }
-    }
-    return null;
-  };
+  const locate = padLocator(files, undefined, entryPoint);
   return pads.flatMap((pad) => {
-    const at = locate(pad);
+    const [file, line] = locate(pad);
     return [pad.account, pad.source_account]
       .filter((account) => late(account, pad.date))
       .map((account): BeancountError => ({
@@ -293,9 +264,9 @@ export function inactivePads(
         code: "E1003",
         phase: "validate",
         hint: null,
-        file: at?.file ?? null,
-        line: at?.line ?? null,
-        column: at ? 1 : null,
+        file,
+        line,
+        column: line === null ? null : 1,
         end_line: null,
         end_column: null,
         severity: "error",
