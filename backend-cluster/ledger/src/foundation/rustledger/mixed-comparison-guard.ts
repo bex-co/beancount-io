@@ -4,6 +4,7 @@ import {
   type MayStart,
   matchesWhere,
 } from "./bql-guard-scans";
+import { maskShadowedAliases } from "./bql-select-scopes";
 
 /**
  * Mixed-type `=` / `!=` / `IN` without coercion (w23-routine/132).
@@ -53,10 +54,16 @@ import {
  *   str-left lists abstain — stock answers those leniently too — as do
  *   mixed-element lists with a matching member (both sides murky there)
  *   and bool-left lists (unprobed).
- * - A name shadowed by an `AS <name>` alias anywhere in the query is
- *   skipped, since the alias may retype it; parenthesized operands, calls,
- *   `IN` lists, and predicate groups are scanned bottom-up in one linear
- *   pass (w23-routine/193, w31-routine/530) so inner comparisons fire
+ * - `AS <name>` alias shadowing is scoped per `SELECT` and per clause
+ *   (w31-routine/612): in `SELECT`, `FROM`, and `WHERE`, aliases declared in
+ *   that same `SELECT` list never shadow base columns (nor function calls);
+ *   only outer queries over a `FROM (SELECT …)` subquery projecting a
+ *   non-identity `AS <name>` alias, and post-SELECT alias positions where
+ *   `@rustledger/wasm` binds the alias (`GROUP BY` / `PIVOT BY` standalone
+ *   keys, `ORDER BY` standalone keys, and `HAVING` references outside
+ *   function calls), skip the shadowed column name. Parenthesized operands,
+ *   calls, `IN` lists, and predicate groups are scanned bottom-up in one
+ *   linear pass (w23-routine/193, w31-routine/530) so inner comparisons fire
  *   before each group collapses to a placeholder of its resolved class
  *   (`bool` for non-subquery, non-CASE predicate groups).
  *   Inequalities and BETWEEN need no guard (loud on both sides, it.5659).
@@ -189,7 +196,13 @@ export const PASSTHROUGH_FUNCTIONS = new Set([
   "last",
 ]);
 
-const ALIAS_DEF = /\bas\s+([A-Za-z_]\w*)/gi;
+const KNOWN_COLUMNS: ReadonlySet<string> = new Set([
+  ...DATE_COLUMNS,
+  ...NUMBER_COLUMNS,
+  ...STR_COLUMNS,
+  ...COMPOSITE_COLUMNS,
+]);
+const NO_SHADOWED: ReadonlySet<string> = new Set();
 
 const NUMBER = String.raw`(?:\d+(?:\.\d+)?|\.\d+)`;
 const OPERAND = String.raw`(?:''|\d{4}-\d{2}-\d{2}|[+-]?${NUMBER}(?:\s*[-+*/%]\s*[+-]?${NUMBER})*|true|false|null|(?<![\w.])[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)?(?:\s*\([^()]*\))?)`;
@@ -270,12 +283,11 @@ type Frame =
 
 /** The query error for a mixed-type comparison, or `undefined`. */
 export function mixedComparisonError(query: string): QueryResult | undefined {
-  // String literals and block comments may compare mixed text.
-  const unquoted = blankCommentsAndStrings(query);
-  const shadowed = new Set(
-    [...unquoted.matchAll(ALIAS_DEF)].map((m) =>
-      (m[1] as string).toLowerCase(),
-    ),
+  // Mask scoped shadowed column mentions before blanking literals so quoted
+  // aliases (`AS "date"`) remain visible to `selectScopes`, while string
+  // literals and block comments still cannot trigger comparisons.
+  const unquoted = blankCommentsAndStrings(
+    maskShadowedAliases(query, KNOWN_COLUMNS, UNKNOWN_TOKEN),
   );
   // Pick date/composite placeholders that cannot collide with user identifiers.
   let suffix = "";
@@ -291,7 +303,7 @@ export function mixedComparisonError(query: string): QueryResult | undefined {
     const trimmed = text.trim();
     if (trimmed === dateToken) return "date";
     if (trimmed === compositeToken) return "composite";
-    return classifyOperand(trimmed, shadowed);
+    return classifyOperand(trimmed, NO_SHADOWED);
   };
   const classifyExpr = (expr: string): OperandClass => {
     const trimmed = expr.trim();
@@ -301,7 +313,7 @@ export function mixedComparisonError(query: string): QueryResult | undefined {
     return classify(trimmed);
   };
   const classifyCall = (fn: string, args: string): OperandClass => {
-    if (fn === "" || shadowed.has(fn)) return "unknown";
+    if (fn === "") return "unknown";
     if (PASSTHROUGH_FUNCTIONS.has(fn)) {
       const arg = args.trim();
       if (arg === "" || arg === "*" || arg.includes(",")) return "unknown";

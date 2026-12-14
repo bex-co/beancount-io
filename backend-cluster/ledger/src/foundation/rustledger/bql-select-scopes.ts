@@ -1,4 +1,10 @@
-import { isParenthesizedSelect, rowsAfterFrom, type Token } from "./bql-tokens";
+import { stripBlockComments } from "./bql-guard-scans";
+import {
+  isParenthesizedSelect,
+  rowsAfterFrom,
+  type Token,
+  tokenize,
+} from "./bql-tokens";
 import { TABLE_COLUMNS } from "./quoted-column-guard";
 
 /**
@@ -597,6 +603,8 @@ function firstOwnOf(scopes: SelectScope[]): Map<Token, Own[]> {
  */
 type ItemNames = {
   aliased: Map<string, Own[]>;
+  /** Whether the last `AS <name>` alias expression is an identity alias (`<name>` / `(<name>)`). */
+  aliasedSelf: Map<string, boolean>;
   columns: Map<string, { value: Own[] | "passed"; at: number }>;
   lastStar: number;
 };
@@ -616,18 +624,24 @@ const starColumnsOf = new WeakMap<
   SelectScope[],
   Map<Own[], Map<string, boolean>>
 >();
+const subqueryShadowedOf = new WeakMap<
+  SelectScope[],
+  Map<Own[], Map<string, boolean>>
+>();
 
 function itemNames(own: Own[]): ItemNames {
   const known = itemNamesOf.get(own);
   if (known !== undefined) return known;
   const names: ItemNames = {
     aliased: new Map(),
+    aliasedSelf: new Map(),
     columns: new Map(),
     lastStar: -1,
   };
   selectItems(own).forEach(({ expr, alias }, at) => {
     if (alias !== undefined) {
       names.aliased.set(alias, expr);
+      names.aliasedSelf.set(alias, columnName(expr) === alias);
       names.columns.set(alias, { value: expr, at });
       return;
     }
@@ -731,6 +745,72 @@ export function subqueryColumn(
     return "passed";
   }
   return entry.value;
+}
+
+/**
+ * Whether `own` reads a `FROM (SELECT …)` subquery whose resolved `name`
+ * column is retyped by a non-identity `AS <name>` alias (rather than passing
+ * through the underlying base-table column `name`). Iterative and memoized per
+ * query so deeply nested subqueries stay O(n) (w31-routine/612).
+ */
+export function isSubqueryShadowed(
+  query: Query,
+  own: Own[],
+  name: string,
+): boolean {
+  const inner = subqueryOf(query, own);
+  if (inner === undefined) return false;
+  let byScope = subqueryShadowedOf.get(query.scopes);
+  if (byScope === undefined) {
+    byScope = new Map();
+    subqueryShadowedOf.set(query.scopes, byScope);
+  }
+  const trail: Own[][] = [];
+  let current: Own[] | undefined = inner;
+  let result = false;
+  while (current !== undefined) {
+    const cached = byScope.get(current)?.get(name);
+    if (cached !== undefined) {
+      result = cached;
+      break;
+    }
+    trail.push(current);
+    const col = subqueryColumn(current, name, query);
+    if (col === undefined) {
+      result = false;
+      break;
+    }
+    if (col !== "passed" && itemNames(current).aliasedSelf.get(name) !== true) {
+      result = true;
+      break;
+    }
+    current = subqueryOf(query, current);
+  }
+  for (const visited of trail) {
+    let byName = byScope.get(visited);
+    if (byName === undefined) {
+      byName = new Map();
+      byScope.set(visited, byName);
+    }
+    byName.set(name, result);
+  }
+  return result;
+}
+
+/**
+ * Whether `own` declares a non-identity `AS <name>` alias in its SELECT list
+ * (last-wins for duplicate aliases). An identity alias such as `SELECT date AS
+ * date` keeps the underlying column's type/value unless `own` itself reads a
+ * subquery that already shadows `name` (w31-routine/612).
+ */
+export function hasRetypingSelectAlias(
+  query: Query,
+  own: Own[],
+  name: string,
+): boolean {
+  const isSelf = itemNames(own).aliasedSelf.get(name);
+  if (isSelf === undefined) return false;
+  return !isSelf || isSubqueryShadowed(query, own, name);
 }
 
 /** The column a bare or `table.`-prefixed name reads, lowercased. */
@@ -1298,6 +1378,10 @@ const NON_CALL_WORDS: ReadonlySet<string> = new Set([
   "on",
   "between",
   "over",
+  "case",
+  "when",
+  "then",
+  "else",
 ]);
 
 /** Whether `own[openIndex]` opens a function call rather than grouping parens. */
@@ -1415,4 +1499,86 @@ function isOrderKey(
 
 export function lower(token: Token | undefined): string {
   return token?.kind === "word" ? token.text.toLowerCase() : "";
+}
+
+/**
+ * Replaces every token in `query` that reads a column name from `candidates`
+ * shadowed by a non-identity `AS <name>` alias with `replacement`, scoped per
+ * `SELECT` and per clause (w31-routine/612):
+ *
+ * - Inside `SELECT`, `FROM`, `WHERE`, and `LIMIT`, aliases declared in that
+ *   same `SELECT` list never shadow base columns.
+ * - Inside `GROUP BY`, `PIVOT BY`, `ORDER BY`, and `HAVING`, a same-scope
+ *   non-identity `AS <name>` alias shadows `name` only where `@rustledger/wasm`
+ *   binds SELECT aliases (`readsClauseAlias`).
+ * - Inside an outer `SELECT` reading `FROM (SELECT …)`, `name` is shadowed in
+ *   every clause when the subquery's resolved `name` output column is a
+ *   non-identity `AS <name>` alias (`isSubqueryShadowed`).
+ *
+ * Function calls (`name(…)`), alias declarations (`AS name`), qualified
+ * field/column accesses (`name.x`, or `p.name` for same-scope aliases), and
+ * string/comment contents are never masked.
+ */
+export function maskShadowedAliases(
+  query: string,
+  candidates: ReadonlySet<string>,
+  replacement: string,
+): string {
+  const cleaned = stripBlockComments(query);
+  if (!/\bas\b/i.test(cleaned)) return cleaned;
+  const tokens = tokenize(cleaned);
+  if (tokens === undefined) return cleaned;
+  const significant = tokens.filter((token) => token.kind !== "space");
+  const scopes = selectScopes(significant);
+  const parsed: Query = { scopes, significant };
+  const edits: Edit[] = [];
+
+  for (const { own } of scopes) {
+    let afterSemi = false;
+    const callParens: boolean[] = [];
+    let callDepth = 0;
+
+    for (let i = 0; i < own.length; i += 1) {
+      const entry = own[i] as Own;
+      const { token, rel } = entry;
+      if (rel === 0 && token.text === ";") {
+        afterSemi = true;
+        continue;
+      }
+      if (token.text === "(") {
+        const isCall = isCallParen(own, i);
+        callParens.push(isCall);
+        if (isCall) callDepth += 1;
+        continue;
+      }
+      if (token.text === ")") {
+        if (callParens.pop() === true) callDepth -= 1;
+        continue;
+      }
+      if (afterSemi || token.kind !== "word") continue;
+      const name = lower(token);
+      if (!candidates.has(name)) continue;
+      const prev = own[i - 1]?.token;
+      const next = own[i + 1]?.token;
+      if (prev?.text === "." || next?.text === "(" || next?.text === ".") {
+        continue;
+      }
+      if (
+        prev !== undefined &&
+        lower(prev) === "as" &&
+        isKeywordToken(significant, prev)
+      ) {
+        continue;
+      }
+      if (
+        isSubqueryShadowed(parsed, own, name) ||
+        (hasRetypingSelectAlias(parsed, own, name) &&
+          readsClauseAlias(own, i, entry, callDepth, significant))
+      ) {
+        edits.push({ start: token.start, end: token.end, text: replacement });
+      }
+    }
+  }
+
+  return applyEdits(cleaned, edits);
 }

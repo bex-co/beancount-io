@@ -1,5 +1,6 @@
 import type { QueryResult } from "@rustledger/wasm";
-import { blankCommentsAndStrings } from "./bql-guard-scans";
+import { blankCommentsAndStrings, stripBlockComments } from "./bql-guard-scans";
+import { maskShadowedAliases } from "./bql-select-scopes";
 import {
   scanCallAndGroupFrames,
   uniquePlaceholderSuffix,
@@ -34,10 +35,15 @@ import {
  *   beanquery 0.2.0 (`weight`/`price`/`other_accounts` postings-only amounts
  *   and sets; `amount` on balances/prices; `accounts` on
  *   entries/postings/transactions; `account_balance` rustledger's inventory
- *   column). A name shadowed by an `AS <name>` alias anywhere in a `SELECT`
- *   query is skipped, since the alias may retype it; subquery aliases the
- *   guard cannot see through stay a false negative (the status quo), never a
- *   false positive.
+ *   column). `AS <name>` alias shadowing is scoped per `SELECT` and per clause
+ *   (w31-routine/612): in `SELECT`, `FROM`, and `WHERE`, aliases declared in
+ *   that same `SELECT` list never shadow base columns; only outer queries over
+ *   a `FROM (SELECT …)` subquery projecting a non-identity `AS <name>` alias,
+ *   and post-SELECT alias positions where `@rustledger/wasm` binds the alias
+ *   (`GROUP BY` / `PIVOT BY` standalone keys, `ORDER BY` standalone keys, and
+ *   `HAVING` references outside function calls), skip the shadowed column.
+ *   Subquery aliases the guard cannot see through stay a false negative (the
+ *   status quo), never a false positive.
  * - Composite-returning calls (`cost`, `value`, `units`, `convert`,
  *   `filter_currency`, `only`, `convert_amount`, `convert_position`,
  *   `convert_inventory`, `inventory_value`, `position_value`), regardless of
@@ -88,7 +94,7 @@ const COMPOSITE_FUNCTIONS = new Set([
 
 const AGGREGATE_PASSTHROUGH = new Set(["sum", "min", "max", "first", "last"]);
 
-const ALIAS_DEF = /\bas\s+([A-Za-z_]\w*)/gi;
+const COMPOSITE_COLUMN_NAMES = [...COMPOSITE_COLUMNS].join("|");
 const QUERY_STMT = /^(select|balances|journal)\b/i;
 const DOTTED_IDENT = /^(?:[A-Za-z_]\w*\.)?([A-Za-z_]\w*)$/;
 const PLACEHOLDER_SCAN = /__cc_(?:composite|other)(_*)__/gi;
@@ -98,27 +104,25 @@ const EQUALS = String.raw`(?:!=|(?<![<>=!])=(?!=))`;
 export function compositeComparisonError(
   query: string,
 ): QueryResult | undefined {
-  // String literals and block comments may compare text that names composite columns.
-  const unquoted = blankCommentsAndStrings(query);
-  const stmt = QUERY_STMT.exec(unquoted.trimStart())?.[1]?.toLowerCase();
+  // Strip block comments first so leading statement detection and quoted
+  // aliases (`AS "tags"`) stay intact before string literals are blanked.
+  const cleaned = stripBlockComments(query);
+  const stmt = QUERY_STMT.exec(cleaned.trimStart())?.[1]?.toLowerCase();
   if (stmt === undefined) return undefined;
-  const shadowed =
-    stmt === "select"
-      ? new Set(
-          [...unquoted.matchAll(ALIAS_DEF)].map((m) =>
-            (m[1] as string).toLowerCase(),
-          ),
-        )
-      : new Set<string>();
 
   // Pick placeholders that cannot collide with user identifiers (case-insensitively).
-  const suffix = uniquePlaceholderSuffix(unquoted, PLACEHOLDER_SCAN);
+  const suffix = uniquePlaceholderSuffix(cleaned, PLACEHOLDER_SCAN);
   const compositeToken = `__cc_composite${suffix}__`;
   const otherToken = `__cc_other${suffix}__`;
   const placeholders = new Set([compositeToken, otherToken]);
 
-  const columns = [...COMPOSITE_COLUMNS].filter((c) => !shadowed.has(c));
-  const col = `(?:${[compositeToken, ...columns].join("|")})`;
+  const unquoted = blankCommentsAndStrings(
+    stmt === "select"
+      ? maskShadowedAliases(cleaned, COMPOSITE_COLUMNS, otherToken)
+      : cleaned,
+  );
+
+  const col = `(?:${compositeToken}|${COMPOSITE_COLUMN_NAMES})`;
   const operand = String.raw`(?<![\w.])(?:[A-Za-z_]\w*\.)?${col}\b(?!\s*\()(?!\.)`;
   const compared = new RegExp(
     String.raw`${operand}\s*${EQUALS}|${EQUALS}\s*${operand}`,
@@ -131,8 +135,7 @@ export function compositeComparisonError(
     if (trimmed === "" || trimmed === otherToken) return false;
     const match = DOTTED_IDENT.exec(trimmed);
     if (match === null) return false;
-    const name = (match[1] as string).toLowerCase();
-    return COMPOSITE_COLUMNS.has(name) && !shadowed.has(name);
+    return COMPOSITE_COLUMNS.has((match[1] as string).toLowerCase());
   };
 
   const isCompositeCall = (fn: string, inner: string): boolean => {

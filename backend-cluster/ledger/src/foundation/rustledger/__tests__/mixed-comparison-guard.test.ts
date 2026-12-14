@@ -57,6 +57,30 @@ describe("mixedComparisonError", () => {
     "SELECT '\\', 1 = '1', 'x' FROM postings LIMIT 1",
     "SELECT 'a\\' = 1 FROM postings LIMIT 1",
     "SELECT /* don't */ 1 = '1' FROM postings LIMIT 1",
+    // w31-routine/612: same-scope AS <name> never shadows base columns in
+    // SELECT, FROM, WHERE, compound GROUP BY / ORDER BY, or HAVING calls, nor
+    // function calls anywhere, nor unrelated scopes / identity aliases.
+    "SELECT 1 AS date FROM postings WHERE date = '2026-01-01'",
+    "SELECT 'a' AS date FROM postings WHERE date = 'x'",
+    "SELECT 1 AS DATE FROM postings WHERE date = '2026-01-01'",
+    "SELECT 1 AS \"date\" FROM postings WHERE date = '2026-01-01'",
+    "SELECT 1 AS date, date = '2026-01-01' FROM postings LIMIT 1",
+    "SELECT 1 AS date FROM date = '2026-01-01'",
+    "SELECT 'a' AS neg FROM postings WHERE neg(number) = '100'",
+    "SELECT 1 AS year FROM postings WHERE year(date) = '2026'",
+    "SELECT 1 AS date, count(*) FROM postings GROUP BY date HAVING max(date) = '2026-01-01'",
+    "SELECT 'x' AS date, count(*) FROM postings GROUP BY date = 'x'",
+    "SELECT 'x' AS date, account FROM postings ORDER BY date = 'x'",
+    "SELECT date AS date, count(*) FROM postings GROUP BY date HAVING date = '2026-01-01'",
+    "SELECT 1 AS date, date AS date, count(*) FROM postings GROUP BY date HAVING date = '2026-01-01'",
+    "SELECT 1 AS date FROM (SELECT date FROM postings WHERE date = '2026-01-01')",
+    "SELECT account FROM postings WHERE date = '2026-01-01' AND 1 IN (SELECT 1 AS date FROM postings)",
+    "SELECT * FROM (SELECT date AS date FROM postings) WHERE date = '2026-01-01'",
+    "SELECT * FROM (SELECT (date) AS date FROM postings) WHERE date = '2026-01-01'",
+    "SELECT * FROM (SELECT 1 AS date, date FROM postings) WHERE date = '2026-01-01'",
+    "SELECT * FROM (SELECT 1 AS date, * FROM postings) WHERE date = '2026-01-01'",
+    "SELECT 1 AS date FROM (SELECT date FROM postings) WHERE date = '2026-01-01'",
+    "SELECT 'a' AS date, count(*) FROM postings GROUP BY date HAVING p.date = 'a'",
   ])("refuses %p", (query) => {
     const refused = mixedComparisonError(query);
     expect(refused?.rows).toEqual([]);
@@ -94,6 +118,10 @@ describe("mixedComparisonError", () => {
     "SELECT account FROM postings WHERE number IN (weekday(date))",
     "SELECT account FROM postings WHERE number IN (startswith(account, 'Assets'))",
     "SELECT account FROM postings WHERE number IN (endswith(account, 'Checking'))",
+    // w31-routine/612: same-scope AS date does not shadow IN lists in WHERE or HAVING calls.
+    "SELECT 'a' AS date FROM postings WHERE (date) IN ('2026-08-28')",
+    "SELECT 1 AS date FROM postings WHERE date IN ('2026-01-01')",
+    "SELECT 1 AS date, count(*) FROM postings GROUP BY date HAVING max(date) IN ('2026-01-01')",
   ])("refuses %p", (query) => {
     expect(mixedComparisonError(query)?.errors[0]).toMatchObject({
       severity: "error",
@@ -119,9 +147,28 @@ describe("mixedComparisonError", () => {
     // Same-composite-type defers to the composite guard.
     "SELECT tags = tags AS e FROM postings LIMIT 1",
     "SELECT weight = weight AS e FROM postings LIMIT 1",
-    // An AS alias may retype the name.
-    "SELECT 'a' AS date FROM postings WHERE date = 'x'",
-    "SELECT 'a' AS date FROM postings WHERE (date) IN ('2026-08-28')",
+    // w31-routine/612: scoped AS aliases retype only in subquery outer queries
+    // and post-SELECT alias positions (GROUP BY / HAVING / ORDER BY / PIVOT BY).
+    "SELECT account AS date FROM postings ORDER BY date",
+    "SELECT * FROM (SELECT 1 AS date FROM postings) WHERE date = 1",
+    "SELECT * FROM (SELECT 1 AS date) WHERE date = 1",
+    "SELECT * FROM (SELECT 'a' AS date FROM postings) WHERE date = 'x'",
+    "SELECT * FROM (SELECT 'a' AS date FROM postings) WHERE (date) IN ('2026-08-28')",
+    'SELECT * FROM (SELECT 1 AS "date" FROM postings) WHERE date = 1',
+    "SELECT * FROM (SELECT * FROM (SELECT 1 AS date FROM postings)) WHERE date = 1",
+    "SELECT * FROM (SELECT date FROM (SELECT 1 AS date FROM postings)) WHERE date = 1",
+    "SELECT * FROM (SELECT *, 1 AS date FROM postings) WHERE date = 1",
+    "SELECT * FROM (SELECT date, 1 AS date FROM postings) WHERE date = 1",
+    "SELECT 'a' AS date, count(*) FROM postings GROUP BY date HAVING date = 'x'",
+    "SELECT 'a' AS date, count(*) FROM postings GROUP BY date HAVING (date) = 'x'",
+    "SELECT 'a' AS date, count(*) FROM postings GROUP BY date HAVING (date) IN ('2026-08-28')",
+    "SELECT 'a' AS date, count(*) FROM postings GROUP BY date HAVING NOT (date = 'b')",
+    "SELECT 1 AS DATE, count(*) FROM postings GROUP BY date HAVING date = 1",
+    'SELECT 1 AS "date", count(*) FROM postings GROUP BY date HAVING date = 1',
+    "SELECT 1 AS date, date, count(*) FROM postings GROUP BY date HAVING date = 1",
+    "SELECT date AS date, 1 AS date, count(*) FROM postings GROUP BY date HAVING date = 1",
+    "SELECT 1 AS date FROM postings WHERE date = 2026-01-01",
+    "SELECT 'x' AS date FROM (SELECT 1 AS date FROM postings) WHERE date = 1",
     // IN lists stock answers leniently (or correctly) stay untouched.
     "SELECT count(*) FROM postings WHERE payee IN ('a', 'b')",
     "SELECT count(*) FROM postings WHERE payee IN ('a', 1)",
@@ -168,7 +215,6 @@ describe("mixedComparisonError", () => {
     "SELECT neg(date) = 2026-01-01 FROM postings LIMIT 2",
     "SELECT neg('x') = 1 FROM postings LIMIT 2",
     "SELECT neg(1, 2) = '1' FROM postings LIMIT 2",
-    "SELECT 'a' AS neg FROM postings WHERE neg(number) = '100'",
     "SELECT * FROM postings LIMIT 1",
     // w31-routine/540: comment delimiters or trailing backslashes inside strings do not flip quote parity.
     "SELECT \"/*\", '*/', \"1 = '1'\" FROM postings LIMIT 1",

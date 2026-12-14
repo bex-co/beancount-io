@@ -1,9 +1,14 @@
 import type { QueryResult } from "@rustledger/wasm";
-import { blankCommentsAndStrings } from "./bql-guard-scans";
+import { blankCommentsAndStrings, stripBlockComments } from "./bql-guard-scans";
 import {
+  endsClauseItem,
+  hasRetypingSelectAlias,
+  isCallParen,
   isKeywordToken,
+  isSubqueryShadowed,
   lower,
   type Own,
+  readsClauseAlias,
   selectScopes,
   subqueryOf,
 } from "./bql-select-scopes";
@@ -58,10 +63,17 @@ import { type Token, tokenize } from "./bql-tokens";
  *   without meaning the column. `--` is deliberately NOT stripped: it
  *   is double negation in BQL, not a comment (w23-routine/blocked/022
  *   it.1514), so `id` beside one still fires.
- * - A name shadowed by an `AS id` alias anywhere in the query is
- *   skipped, since the alias retypes it (the 128 convention) — except
- *   the absurd `SELECT id AS id`, which leaks by construction, as does
- *   a table aliased `AS id` beside a genuine column mention.
+ * - `AS id` alias shadowing is scoped per `SELECT` and per clause
+ *   (w31-routine/612): in `SELECT`, `FROM`, and `WHERE`, a same-scope `AS id`
+ *   never shadows the base `id` column (`SELECT id AS id` and
+ *   `SELECT account AS id WHERE id = 12` both fire). A non-identity `AS id`
+ *   shadows `id` only in post-SELECT positions where `@rustledger/wasm` binds
+ *   SELECT aliases (`readsClauseAlias`: standalone bare `GROUP BY`/`PIVOT BY`
+ *   keys, standalone bare or parenthesized `ORDER BY` keys, and `HAVING`
+ *   references outside function calls), and in outer queries over a
+ *   `FROM (SELECT …)` subquery whose resolved `id` output column is a
+ *   non-identity `AS id` alias (`isSubqueryShadowed`). A table aliased `AS id`
+ *   beside a genuine column mention still fires.
  * - `SELECT *` carries no mention and passes. On the served path that
  *   is safe — the shell trims `*` to a set without `id` (022 it.905);
  *   the raw engine's wider `*` expansion is 022's item, not this one's.
@@ -74,40 +86,46 @@ import { type Token, tokenize } from "./bql-tokens";
  * Remove once the engine projects stock's hashes (or refuses `id`
  * itself); the live check in `scripts/verify-rustledger.ts` shows when.
  */
-const ALIAS_DEF = /\bas\s+([A-Za-z_]\w*)/gi;
 const QUERY_STMT = /^(select|balances|journal)\b/i;
 const ID_MENTION = /(?<![\w.])(?:[A-Za-z_]\w*\.)?id\b(?!\s*\()(?!\.)/i;
-const TABLE_ALIAS_ID =
-  /\b(?:from|join)\s+(?!(?:not|open|close|clear|true|false|null)\b)[A-Za-z_]\w*\s+(?:as\s+)?id\b|\bid\s*\.\s*[A-Za-z_]\w*/gi;
 
-/** Words that precede a grouping or subquery `(`, never a function call. */
-const NON_CALL_WORDS: ReadonlySet<string> = new Set([
-  "select",
-  "from",
-  "where",
-  "group",
-  "having",
-  "order",
-  "pivot",
-  "limit",
-  "distinct",
-  "all",
-  "by",
-  "and",
-  "or",
+/** Words in `FROM` that begin a filter/window rather than a table name. */
+const TABLE_ALIAS_EXCLUDED: ReadonlySet<string> = new Set([
   "not",
-  "in",
-  "is",
-  "as",
-  "on",
-  "between",
-  "over",
+  "open",
+  "close",
+  "clear",
+  "true",
+  "false",
+  "null",
 ]);
 
-/** Whether `own[openIndex]` opens a function call rather than grouping parens. */
-function isCallParen(own: readonly Own[], openIndex: number): boolean {
-  const before = own[openIndex - 1]?.token;
-  return before?.kind === "word" && !NON_CALL_WORDS.has(lower(before));
+/** Whether `own[index]` declares a plain table alias `FROM <table> id` / `JOIN <table> id`. */
+function isPlainTableAlias(
+  own: readonly Own[],
+  index: number,
+  significant: Token[],
+): boolean {
+  const entry = own[index] as Own;
+  if (entry.rel !== 0 || entry.clause !== "from") return false;
+  const table = own[index - 1];
+  if (
+    table === undefined ||
+    table.rel !== 0 ||
+    table.clause !== "from" ||
+    table.token.kind !== "word" ||
+    TABLE_ALIAS_EXCLUDED.has(lower(table.token))
+  ) {
+    return false;
+  }
+  const before = own[index - 2];
+  const lead = before?.token.text === "#" ? own[index - 3] : before;
+  if (lead === undefined || lead.rel !== 0 || lead.clause !== "from") {
+    return false;
+  }
+  const leadWord = lower(lead.token);
+  if (leadWord === "from") return isKeywordToken(significant, lead.token);
+  return leadWord === "join";
 }
 
 /** Whether `own[index]` starts a SELECT list item. */
@@ -121,16 +139,6 @@ function startsSelectItem(own: readonly Own[], index: number): boolean {
   if (index !== 2) return false;
   const word = lower(prev.token);
   return word === "distinct" || word === "all";
-}
-
-/** Whether an item in `clause` ends before `entry`. */
-function endsClauseItem(
-  entry: Own | undefined,
-  clause: Own["clause"],
-): boolean {
-  if (entry === undefined || entry.clause !== clause) return true;
-  const { text } = entry.token;
-  return entry.rel === 0 && (text === "," || text === ")" || text === ";");
 }
 
 /**
@@ -184,13 +192,28 @@ function onlyGroupsOrCounts(query: string): boolean {
 
   for (const { own } of scopes) {
     const feedsParent = parentOf.has(own);
+    const subqueryShadowed = isSubqueryShadowed(parsed, own, "id");
+    const hasAlias = hasRetypingSelectAlias(parsed, own, "id");
     let afterSemi = false;
     let selectsId = false;
+    const callParens: boolean[] = [];
+    let callDepth = 0;
 
     for (let i = 0; i < own.length; i += 1) {
-      const { token, rel, clause } = own[i] as Own;
+      const entry = own[i] as Own;
+      const { token, rel, clause } = entry;
       if (rel === 0 && token.text === ";") {
         afterSemi = true;
+        continue;
+      }
+      if (token.text === "(") {
+        const isCall = isCallParen(own, i);
+        callParens.push(isCall);
+        if (isCall) callDepth += 1;
+        continue;
+      }
+      if (token.text === ")") {
+        if (callParens.pop() === true) callDepth -= 1;
         continue;
       }
       if (
@@ -209,6 +232,29 @@ function onlyGroupsOrCounts(query: string): boolean {
         lower(token) !== "id" ||
         next?.text === "(" ||
         next?.text === "."
+      ) {
+        continue;
+      }
+      const prev = own[i - 1]?.token;
+      if (
+        !afterSemi &&
+        prev !== undefined &&
+        lower(prev) === "as" &&
+        isKeywordToken(significant, prev)
+      ) {
+        continue;
+      }
+      if (!afterSemi && isPlainTableAlias(own, i, significant)) {
+        continue;
+      }
+      if (!afterSemi && subqueryShadowed && prev?.text !== ".") {
+        continue;
+      }
+      if (
+        !afterSemi &&
+        hasAlias &&
+        prev?.text !== "." &&
+        readsClauseAlias(own, i, entry, callDepth, significant)
       ) {
         continue;
       }
@@ -287,19 +333,8 @@ export function idColumnError(query: string): QueryResult | undefined {
   const unquoted = blankCommentsAndStrings(query);
   const stmt = QUERY_STMT.exec(unquoted.trimStart())?.[1]?.toLowerCase();
   if (stmt === undefined) return undefined;
-  if (stmt === "select") {
-    const shadowed = new Set(
-      [...unquoted.matchAll(ALIAS_DEF)].map((m) =>
-        (m[1] as string).toLowerCase(),
-      ),
-    );
-    if (shadowed.has("id")) return undefined;
-    // A table alias named `id` is not the column; strip the declaration
-    // and its qualified refs so only genuine mentions fire.
-    const unaliased = unquoted.replace(TABLE_ALIAS_ID, " ");
-    if (!ID_MENTION.test(unaliased)) return undefined;
-    if (onlyGroupsOrCounts(unaliased)) return undefined;
-  } else if (!ID_MENTION.test(unquoted)) {
+  if (!ID_MENTION.test(unquoted)) return undefined;
+  if (stmt === "select" && onlyGroupsOrCounts(stripBlockComments(query))) {
     return undefined;
   }
   return {

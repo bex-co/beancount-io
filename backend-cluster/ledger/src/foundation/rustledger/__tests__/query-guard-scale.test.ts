@@ -1105,6 +1105,44 @@ describe("each query guard at the size cap", () => {
         "9223372036854775808",
       ),
     ],
+    // w31-routine/612: scoped AS alias shadowing stays strictly linear on
+    // 262 KB nested subqueries, deeply parenthesized identity aliases, and
+    // many HAVING alias references across all three guards.
+    [
+      "deeply nested subqueries with AS id shadow (idColumnError)",
+      idColumnError,
+      (size) =>
+        `${nested("", "SELECT * FROM (", "SELECT 'abc' AS id", ")")(size - 16)} WHERE id = 'abc'`,
+    ],
+    [
+      "deeply nested subqueries with AS date shadow (mixedComparisonError)",
+      mixedComparisonError,
+      (size) =>
+        `${nested("", "SELECT * FROM (", "SELECT 1 AS date", ")")(size - 15)} WHERE date = 1`,
+    ],
+    [
+      "deeply nested subqueries with AS tags shadow (compositeComparisonError)",
+      compositeComparisonError,
+      (size) =>
+        `${nested("", "SELECT * FROM (", "SELECT 1 AS tags", ")")(size - 18)} WHERE tags = tags`,
+    ],
+    [
+      "deeply parenthesized identity AS date with many HAVING refs (mixedComparisonError)",
+      mixedComparisonError,
+      (size) => {
+        const depth = Math.floor((size - 80) / 4);
+        return `SELECT ${"(".repeat(depth)}date${")".repeat(depth)} AS date, count(*) GROUP BY date HAVING ${half(size - 80, "date = 2026-01-01 AND ")}date = 2026-01-01`;
+      },
+    ],
+    [
+      "many HAVING alias references (compositeComparisonError)",
+      compositeComparisonError,
+      filled(
+        "SELECT 1 AS tags, count(*) GROUP BY tags HAVING ",
+        "tags = 1 AND ",
+        "tags = 1",
+      ),
+    ],
   ])("%s reads in linear time (%#)", async (_, guard, sized) => {
     const { query, ms, limit } = await atTheCap(sized, guard);
     expect(query.length).toBeGreaterThan(CAP - 64);

@@ -102,6 +102,31 @@ describe("compositeComparisonError", () => {
     "SELECT '/*', tags = tags, '*/' FROM postings LIMIT 1",
     "SELECT '\\', tags = tags, 'x' FROM postings LIMIT 1",
     "SELECT /* don't */ tags = tags FROM postings LIMIT 1",
+    // w31-routine/612: same-scope AS <name> never shadows base composite columns
+    // in SELECT, FROM, WHERE, compound GROUP BY / ORDER BY, or HAVING calls, nor
+    // across unrelated scopes / identity aliases.
+    "SELECT 1 AS tags FROM postings WHERE tags = tags",
+    "SELECT 1 AS tags FROM postings WHERE tags = 1",
+    "SELECT 1 AS weight FROM postings WHERE weight = 1",
+    "SELECT 1 AS tags FROM postings WHERE (tags) = 1",
+    "SELECT 1 AS account_balance FROM postings WHERE (account_balance) = 1",
+    "SELECT 1 AS TAGS FROM postings WHERE tags = tags",
+    'SELECT 1 AS "tags" FROM postings WHERE tags = tags',
+    "SELECT 1 AS tags, tags = tags FROM postings LIMIT 1",
+    "SELECT 1 AS tags FROM tags = tags",
+    "SELECT 1 AS tags, count(*) FROM postings GROUP BY tags HAVING first(tags) = first(tags)",
+    "SELECT 1 AS tags, count(*) FROM postings GROUP BY tags HAVING coalesce(tags, 0) = 1",
+    "SELECT 1 AS tags, count(*) FROM postings GROUP BY tags = 1",
+    "SELECT 1 AS tags, account FROM postings ORDER BY tags = tags",
+    "SELECT tags AS tags, count(*) FROM postings GROUP BY tags HAVING tags = tags",
+    "SELECT 1 AS tags, tags AS tags, count(*) FROM postings GROUP BY tags HAVING tags = tags",
+    "SELECT 1 AS tags FROM (SELECT tags FROM postings WHERE tags = tags)",
+    "SELECT account FROM postings WHERE tags = tags AND 1 IN (SELECT 1 AS tags FROM postings)",
+    "SELECT * FROM (SELECT tags AS tags FROM postings) WHERE tags = tags",
+    "SELECT * FROM (SELECT 1 AS tags, tags FROM postings) WHERE tags = tags",
+    "SELECT * FROM (SELECT 1 AS tags, * FROM postings) WHERE tags = tags",
+    "SELECT 1 AS tags FROM (SELECT tags FROM postings) WHERE tags = tags",
+    "SELECT 1 AS tags, count(*) FROM postings GROUP BY tags HAVING p.tags = 1",
   ])("refuses %p", (query) => {
     const refused = compositeComparisonError(query);
     expect(refused?.rows).toEqual([]);
@@ -118,8 +143,27 @@ describe("compositeComparisonError", () => {
     "SELECT tags FROM postings WHERE payee = 'x' LIMIT 1",
     "SELECT date = 2024-01-01 AS e FROM postings LIMIT 1",
     "SELECT number != 0 AS e FROM postings LIMIT 1",
-    // An AS alias may retype the name; the guard stays out.
-    "SELECT 1 AS tags FROM postings WHERE tags = 1",
+    // w31-routine/612: scoped AS aliases retype only in subquery outer queries
+    // and post-SELECT alias positions (GROUP BY / HAVING / ORDER BY / PIVOT BY).
+    "SELECT * FROM (SELECT 1 AS tags FROM postings) WHERE tags = 1",
+    "SELECT * FROM (SELECT 1 AS tags FROM postings) WHERE tags = tags",
+    "SELECT * FROM (SELECT 1 AS weight FROM postings) WHERE weight = 1",
+    "SELECT * FROM (SELECT 1 AS tags FROM postings) WHERE (tags) = 1",
+    "SELECT * FROM (SELECT 1 AS account_balance FROM postings) WHERE (account_balance) = 1",
+    'SELECT * FROM (SELECT 1 AS "tags" FROM postings) WHERE tags = 1',
+    "SELECT * FROM (SELECT * FROM (SELECT 1 AS tags FROM postings)) WHERE tags = 1",
+    "SELECT * FROM (SELECT tags FROM (SELECT 1 AS tags FROM postings)) WHERE tags = 1",
+    "SELECT * FROM (SELECT 1 AS tags, *) WHERE tags = 1",
+    "SELECT * FROM (SELECT *, 1 AS tags FROM postings) WHERE tags = 1",
+    "SELECT 1 AS tags, count(*) FROM postings GROUP BY tags HAVING tags = 1",
+    "SELECT 1 AS tags, count(*) FROM postings GROUP BY tags HAVING tags = tags",
+    "SELECT 1 AS tags, count(*) FROM postings GROUP BY tags HAVING (tags) = 1",
+    "SELECT 1 AS tags, count(*) FROM postings GROUP BY tags HAVING NOT (tags = 2)",
+    "SELECT 1 AS TAGS, count(*) FROM postings GROUP BY tags HAVING tags = 1",
+    'SELECT 1 AS "tags", count(*) FROM postings GROUP BY tags HAVING tags = 1',
+    "SELECT 1 AS weight, count(*) FROM postings GROUP BY weight HAVING weight = 1",
+    "SELECT 1 AS account_balance, count(*) FROM postings GROUP BY account_balance HAVING (account_balance) = 1",
+    "SELECT tags AS tags, 1 AS tags, count(*) FROM postings GROUP BY tags HAVING tags = 1",
     // The comparison inside a string literal or block comment is not syntax.
     "SELECT narration WHERE narration = 'tags = tags'",
     "SELECT payee /* tags = tags */ FROM postings LIMIT 1",
@@ -134,8 +178,6 @@ describe("compositeComparisonError", () => {
     // w23-routine/152: word boundaries hold for the new names on both sides.
     "SELECT weight_class = weight_class AS e FROM postings LIMIT 1",
     "SELECT unit_price = unit_price AS e FROM postings LIMIT 1",
-    // An AS alias may retype a new name too; the guard stays out.
-    "SELECT 1 AS weight FROM postings WHERE weight = 1",
     "SELECT * FROM postings LIMIT 1",
     // w31-routine/519: BALANCES and JOURNAL negative controls.
     "BALANCES",
@@ -171,8 +213,6 @@ describe("compositeComparisonError", () => {
     "SELECT possign(number, account) = number FROM postings LIMIT 2",
     "SELECT coalesce(payee, 'x') = 'x' FROM postings LIMIT 2",
     "SELECT number(coalesce(only('USD', balance), units(position))) = 10 FROM postings",
-    "SELECT 1 AS tags FROM postings WHERE (tags) = 1",
-    "SELECT 1 AS account_balance FROM postings WHERE (account_balance) = 1",
     "SELECT __cc_composite__ = 1 FROM postings LIMIT 1",
     "SELECT __CC_COMPOSITE__ = 1 FROM postings LIMIT 1",
     "SELECT (__cc_composite__) = 1 FROM postings LIMIT 1",

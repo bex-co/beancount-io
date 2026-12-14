@@ -8805,6 +8805,223 @@ async function verifyCostColumnAliasPositionsAndCase(): Promise<void> {
 }
 
 /**
+ * w31-routine/612: `idColumnError`, `mixedComparisonError`, and
+ * `compositeComparisonError` must scope `AS <name>` shadowing per `SELECT` and
+ * per clause — never skipping base columns in `SELECT`, `FROM`, `WHERE`,
+ * compound `GROUP BY`/`ORDER BY`, or function calls inside `HAVING`, while
+ * still allowing legitimate post-SELECT alias bindings and outer queries over
+ * subqueries projecting `AS <name>`.
+ */
+async function verifyScopedAliasShadowingGuards(): Promise<void> {
+  const source = [
+    "2026-01-01 open Assets:Bank:Checking USD",
+    "2026-01-01 open Expenses:Food USD",
+    '2026-01-02 * "Cafe" "Coffee" #trip',
+    "  Expenses:Food         10.00 USD",
+    "  Assets:Bank:Checking -10.00 USD",
+    '2026-01-03 * "Shop" "Lunch" #work',
+    "  Expenses:Food         20.00 USD",
+    "  Assets:Bank:Checking -20.00 USD",
+    "",
+  ].join("\n");
+  const files = { "main.bean": source };
+
+  // Pin that raw @rustledger/wasm still leaks positional `id` ordinals and
+  // silently evaluates mixed/composite equality in WHERE when AS <name> exists.
+  await withLedger(files, "main.bean", (ledger) => {
+    const rawIdAlias = ledger.query("SELECT id AS id FROM postings LIMIT 2");
+    deepStrictEqual(
+      rawIdAlias.rows,
+      [[2], [2]],
+      "raw engine still leaks positional ordinal for SELECT id AS id (w31-routine/612)",
+    );
+    const rawIdWhere = ledger.query(
+      "SELECT account AS id FROM postings WHERE id = 2",
+    );
+    deepStrictEqual(
+      rawIdWhere.rows,
+      [["Expenses:Food"], ["Assets:Bank:Checking"]],
+      "raw engine still matches positional ordinal in WHERE id = 2 despite AS id (w31-routine/612)",
+    );
+    const rawDateWhere = ledger.query(
+      "SELECT 1 AS date FROM postings WHERE date = '2026-01-02'",
+    );
+    deepStrictEqual(
+      [rawDateWhere.errors.length, rawDateWhere.rows],
+      [0, []],
+      "raw engine still returns silent [] for WHERE date = '2026-01-02' despite AS date (w31-routine/612)",
+    );
+    const rawTagsWhere = ledger.query(
+      "SELECT 1 AS tags FROM postings WHERE tags = tags",
+    );
+    deepStrictEqual(
+      [rawTagsWhere.errors.length, rawTagsWhere.rows],
+      [0, []],
+      "raw engine still returns silent [] for WHERE tags = tags despite AS tags (w31-routine/612)",
+    );
+  });
+
+  const shell = new LedgerShellService(
+    fileMapRepoFactory(files) as never,
+    {} as never,
+  );
+  const base = {
+    ledgerId: "synthetic/scoped-alias-shadowing",
+    userId: undefined,
+  };
+
+  const refusedCases: Array<[query: string, expectedFragment: string]> = [
+    ["SELECT id AS id FROM postings LIMIT 2", "positional ordinals"],
+    ["SELECT account AS id FROM postings WHERE id = 2", "positional ordinals"],
+    [
+      "SELECT account AS id, count(*) FROM postings GROUP BY account HAVING max(id) = 3",
+      "positional ordinals",
+    ],
+    [
+      "SELECT 1 AS id, account FROM postings ORDER BY id = 2",
+      "positional ordinals",
+    ],
+    [
+      "SELECT 1 AS date FROM postings WHERE date = '2026-01-02'",
+      "Mixed-type comparison",
+    ],
+    [
+      "SELECT 'a' AS neg FROM postings WHERE neg(number) = '-10'",
+      "Mixed-type comparison",
+    ],
+    [
+      "SELECT 1 AS date, count(*) FROM postings GROUP BY date HAVING max(date) = '2026-01-02'",
+      "Mixed-type comparison",
+    ],
+    [
+      "SELECT * FROM (SELECT 1 AS date, * FROM postings) WHERE date = '2026-01-02'",
+      "Mixed-type comparison",
+    ],
+    [
+      "SELECT 1 AS tags FROM postings WHERE tags = tags",
+      "composite BQL values",
+    ],
+    [
+      "SELECT 1 AS tags FROM postings WHERE tags = 1",
+      "composite BQL values",
+    ],
+    [
+      "SELECT 1 AS tags, count(*) FROM postings GROUP BY tags HAVING first(tags) = first(tags)",
+      "composite BQL values",
+    ],
+    [
+      "SELECT 1 AS tags, account FROM postings ORDER BY tags = tags",
+      "composite BQL values",
+    ],
+  ];
+
+  for (const [query, expectedFragment] of refusedCases) {
+    const direct = await queryLedgerFilesResult(
+      files,
+      "main.bean",
+      normalizeBqlQueryForEngine(query),
+    );
+    assert(
+      direct.rows.length === 0 &&
+        direct.errors.some((e) => e.message.includes(expectedFragment)),
+      `queryLedgerFilesResult must refuse scoped-alias bypass: ${query} (w31-routine/612)`,
+    );
+    await rejects(
+      () => shell.queryShell({ ...base, query }),
+      (err: unknown) =>
+        err instanceof BadUserInputError &&
+        err.message.includes(expectedFragment),
+      `queryShell must refuse scoped-alias bypass: ${query} (w31-routine/612)`,
+    );
+    await rejects(
+      () => shell.queryShellText({ ...base, query }),
+      (err: unknown) =>
+        err instanceof BadUserInputError &&
+        err.message.includes(expectedFragment),
+      `queryShellText must refuse scoped-alias bypass: ${query} (w31-routine/612)`,
+    );
+  }
+
+  // Legitimate alias uses remain accepted across queryShell and queryShellText.
+  const groupId = await shell.queryShell({
+    ...base,
+    query: "SELECT account AS id FROM postings GROUP BY id ORDER BY id",
+  });
+  deepStrictEqual(
+    groupId.table?.rows,
+    [["Assets:Bank:Checking"], ["Expenses:Food"]],
+    "SELECT account AS id GROUP BY id ORDER BY id succeeds (w31-routine/612)",
+  );
+
+  const orderDate = await shell.queryShell({
+    ...base,
+    query: "SELECT account AS date FROM postings ORDER BY date LIMIT 2",
+  });
+  deepStrictEqual(
+    orderDate.table?.rows,
+    [["Assets:Bank:Checking"], ["Assets:Bank:Checking"]],
+    "SELECT account AS date ORDER BY date succeeds (w31-routine/612)",
+  );
+
+  const subDate = await shell.queryShell({
+    ...base,
+    query: "SELECT * FROM (SELECT 1 AS date FROM postings) WHERE date = 1",
+  });
+  deepStrictEqual(
+    subDate.table?.rows,
+    [[1], [1], [1], [1]],
+    "SELECT * FROM (SELECT 1 AS date FROM postings) WHERE date = 1 succeeds (w31-routine/612)",
+  );
+
+  const subId = await shell.queryShell({
+    ...base,
+    query:
+      "SELECT * FROM (SELECT 'abc' AS id FROM postings) WHERE id = 'abc' LIMIT 2",
+  });
+  deepStrictEqual(
+    subId.table?.rows,
+    [["abc"], ["abc"]],
+    "SELECT * FROM (SELECT 'abc' AS id FROM postings) WHERE id = 'abc' succeeds (w31-routine/612)",
+  );
+
+  const subTags = await shell.queryShell({
+    ...base,
+    query:
+      "SELECT * FROM (SELECT 1 AS tags FROM postings) WHERE tags = tags LIMIT 2",
+  });
+  deepStrictEqual(
+    subTags.table?.rows,
+    [[1], [1]],
+    "SELECT * FROM (SELECT 1 AS tags FROM postings) WHERE tags = tags succeeds (w31-routine/612)",
+  );
+
+  const havingTags = await shell.queryShell({
+    ...base,
+    query:
+      "SELECT 1 AS tags, count(*) FROM postings GROUP BY tags HAVING tags = 1",
+  });
+  deepStrictEqual(
+    havingTags.table?.rows,
+    [[1, 4]],
+    "SELECT 1 AS tags GROUP BY tags HAVING tags = 1 succeeds (w31-routine/612)",
+  );
+
+  const havingDate = await shell.queryShellText({
+    ...base,
+    query:
+      "SELECT 'a' AS date, count(*) FROM postings GROUP BY date HAVING date = 'a'",
+  });
+  assert(
+    havingDate.rowCount === 1 && havingDate.text.includes("a"),
+    "queryShellText SELECT 'a' AS date GROUP BY date HAVING date = 'a' succeeds (w31-routine/612)",
+  );
+
+  console.log(
+    "✓ id-column-guard, mixed-comparison-guard, and composite-comparison-guard scope AS alias shadowing per SELECT and clause (w31-routine/612)",
+  );
+}
+
+/**
  * w31-routine/565: escaped quoted numeric/date metadata and indented/recovered
  * pushmeta preserve string types across BQL, PRINT, commodity_attr, and
  * link_documents (writtenMetaInSource).
@@ -19527,6 +19744,7 @@ poptag #qa-pushed
   await verifyCostLabelAndStockKeysKeywordAliases();
   await verifyCostAndIdGuardKeywordAliases();
   await verifyCostColumnAliasPositionsAndCase();
+  await verifyScopedAliasShadowingGuards();
   await verifyQuotedMetaEscapesAndPushmeta();
   await verifyBulkEntriesOpenPushScopes();
   await verifyDateGluedSourceSlice();

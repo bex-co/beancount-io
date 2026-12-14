@@ -113,6 +113,32 @@ describe("idColumnError", () => {
     "SELECT count(*) FROM postings GROUP BY id from",
     "SELECT count(*) FROM postings GROUP BY 1; , id",
     "SELECT account AS group, id FROM (SELECT account AS group, id FROM postings) GROUP BY group, id",
+    // w31-routine/612: same-scope AS id never shadows base `id` in SELECT, FROM,
+    // WHERE, compound GROUP BY / ORDER BY, or function calls inside HAVING; and
+    // aliases never leak across unrelated scopes or past last-wins bare columns.
+    "SELECT id AS id FROM postings LIMIT 2",
+    "SELECT (id) AS id FROM postings LIMIT 2",
+    "SELECT id AS id FROM postings GROUP BY id",
+    "SELECT account AS id FROM postings WHERE id = 12",
+    "SELECT 1 AS id FROM postings WHERE id = 1",
+    "SELECT account AS ID FROM postings WHERE id = 12",
+    'SELECT account AS "id" FROM postings WHERE id = 12',
+    "SELECT 1 AS id, id FROM postings LIMIT 1",
+    "SELECT 1 AS id FROM id = 2",
+    "SELECT account AS id FROM postings ORDER BY lower(id)",
+    "SELECT 1 AS id, account FROM postings ORDER BY id = 2",
+    "SELECT account AS id, count(*) FROM postings GROUP BY account HAVING max(id) = 3",
+    "SELECT account AS id, count(*) FROM postings GROUP BY account HAVING lower(id) = 'x'",
+    "SELECT account AS id FROM postings GROUP BY id + 0",
+    "SELECT account AS id FROM postings GROUP BY lower(id)",
+    "SELECT 1 AS id FROM (SELECT id FROM postings WHERE id = 2)",
+    "SELECT id FROM postings WHERE 1 IN (SELECT 1 AS id FROM postings)",
+    "SELECT id FROM (SELECT 1 AS id, id FROM postings) WHERE id = 2",
+    "SELECT * FROM (SELECT id, 1 AS id FROM postings)",
+    "SELECT * FROM (SELECT id AS id FROM postings)",
+    "SELECT id FROM (SELECT 1 AS id, * FROM postings) WHERE id = 2",
+    "SELECT id FROM postings AS id LIMIT 1",
+    "SELECT account AS id FROM postings ORDER BY p.id",
   ])("refuses %p", (query) => {
     const refused = idColumnError(query);
     expect(refused?.rows).toEqual([]);
@@ -137,8 +163,6 @@ describe("idColumnError", () => {
     "SELECT payee /* id */ FROM postings LIMIT 1",
     // Star expansion carries no mention (022 it.905 owns the set).
     "SELECT * FROM postings LIMIT 1",
-    // An AS alias retypes the name; the guard stays out.
-    "SELECT 1 AS id FROM postings WHERE id = 1",
     // Substring names are not the column.
     "SELECT valid = valid AS e FROM postings LIMIT 1",
     "SELECT identifier FROM postings LIMIT 1",
@@ -230,6 +254,30 @@ describe("idColumnError", () => {
     "SELECT account AS having, count(*) GROUP BY having, id HAVING having = 'Assets:Cash'",
     "SELECT account AS from, count(id) FROM (SELECT account AS from, id FROM postings) GROUP BY from",
     "SELECT account AS from, count((id)) FROM (SELECT account AS from, (id) FROM postings) GROUP BY from, (id)",
+    // w31-routine/612: legitimate AS id alias uses in post-SELECT alias
+    // positions and outer queries over subqueries projecting AS id.
+    "SELECT account AS id FROM postings GROUP BY id",
+    "SELECT account AS id FROM postings GROUP BY (id)",
+    "SELECT account AS id FROM postings ORDER BY id",
+    "SELECT account AS id FROM postings ORDER BY (id) DESC",
+    "SELECT account AS ID FROM postings ORDER BY id",
+    'SELECT account AS "id" FROM postings GROUP BY id',
+    'SELECT account AS "id" FROM postings ORDER BY id',
+    "SELECT account AS id, count(*) FROM postings GROUP BY account HAVING id = 'Assets:Checking'",
+    "SELECT account AS id, count(*) FROM postings GROUP BY account HAVING (id) = 'Assets:Checking'",
+    "SELECT account AS id, count(*) FROM postings GROUP BY account HAVING count(id) > 0",
+    "SELECT count(id) AS id FROM postings GROUP BY account HAVING id = 2",
+    "SELECT account AS id, year, count(*) FROM postings GROUP BY id, year PIVOT BY id, year",
+    "SELECT * FROM (SELECT 'abc' AS id FROM postings) WHERE id = 'abc'",
+    "SELECT * FROM (SELECT account AS id FROM postings) WHERE id = 'Assets:Checking'",
+    "SELECT id FROM (SELECT 'abc' AS id FROM postings)",
+    "SELECT * FROM (SELECT * FROM (SELECT 'abc' AS id FROM postings)) WHERE id = 'abc'",
+    "SELECT * FROM (SELECT id FROM (SELECT 'abc' AS id FROM postings)) WHERE id = 'abc'",
+    "SELECT id FROM (SELECT id, 1 AS id FROM postings) WHERE id = 1",
+    "SELECT id FROM (SELECT 1 AS id, *) WHERE id = 1",
+    "SELECT id FROM (SELECT *, 1 AS id FROM postings) WHERE id = 1",
+    'SELECT * FROM (SELECT 1 AS "id" FROM postings) WHERE id = 1',
+    "SELECT payee AS id FROM postings WHERE FALSE",
   ])("lets %p through", (query) => {
     expect(idColumnError(query)).toBeUndefined();
   });

@@ -57,6 +57,38 @@ export function blankCommentsAndStrings(
 }
 
 /**
+ * `query` with closed `/* … *\/` block comments outside `'…'` / `"…"` string
+ * literals replaced by `" "` in one linear pass, keeping string literals
+ * intact for `tokenize` (so quoted aliases such as `AS "date"` remain visible
+ * on raw unnormalized SQL). Shares the lexical rules of
+ * {@link blankCommentsAndStrings}: no backslash escapes inside strings, and an
+ * unclosed string literal or unclosed block comment leaves the remainder
+ * untouched and stops the scan immediately.
+ */
+export function stripBlockComments(query: string): string {
+  if (!query.includes("/*")) return query;
+  let out = "";
+  let copied = 0;
+  for (let at = 0; at < query.length; at += 1) {
+    const ch = query[at];
+    if (ch === "'" || ch === '"') {
+      const close = query.indexOf(ch, at + 1);
+      if (close === -1) break;
+      at = close;
+      continue;
+    }
+    if (ch === "/" && query[at + 1] === "*") {
+      const close = query.indexOf("*/", at + 2);
+      if (close === -1) break;
+      out += `${query.slice(copied, at)} `;
+      copied = close + 2;
+      at = close + 1;
+    }
+  }
+  return copied === 0 ? query : out + query.slice(copied);
+}
+
+/**
  * Whether a match may start at `at`. `failedFrom` is the first offset of the
  * run of offsets just before `at` where none started (`at` when there is
  * none): an offset from `failedFrom` to `at - 1` was tried, or skipped
