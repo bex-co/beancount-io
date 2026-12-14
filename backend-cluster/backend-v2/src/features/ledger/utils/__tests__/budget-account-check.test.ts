@@ -425,6 +425,48 @@ describe("extractSingleBudget", () => {
       ),
     ).toEqual({ budgets: [], opens: [], closes: [] });
   });
+
+  // w31-routine/576: stock Beancount 3.2.3 and backend-cluster/ledger accept
+  // extended zero-padded dates (`02026-12-12`, `2026-012-012`) with zero errors.
+  it.each([
+    [
+      '02026-12-12 custom "budget" Expenses:Never "monthly" 100.00 USD',
+      { account: "Expenses:Never", date: "2026-12-12", currency: "USD" },
+    ],
+    [
+      '2026-012-012 custom "budget" Expenses:Never "monthly" 100.00 USD',
+      { account: "Expenses:Never", date: "2026-12-12", currency: "USD" },
+    ],
+    [
+      '02026/006/001 custom "budget" Expenses:Never "monthly" 50.00 EUR',
+      { account: "Expenses:Never", date: "2026-06-01", currency: "EUR" },
+    ],
+    [
+      '02026-12-12custom"budget"Expenses:Never"monthly"100.00USD',
+      { account: "Expenses:Never", date: "2026-12-12", currency: "USD" },
+    ],
+    [
+      '00001-001-001 custom "budget" Expenses:Ancient "monthly" 10 USD',
+      { account: "Expenses:Ancient", date: "0001-01-01", currency: "USD" },
+    ],
+  ])("reads extended zero-padded budget date: %s", (line, expected) => {
+    expect(extractSingleBudget(line)).toEqual(expected);
+    expect(fileBudgetAccounts(`${line}\n`).budgets).toEqual([
+      { line: 1, ...expected },
+    ]);
+  });
+
+  it.each([
+    '10000-01-01 custom "budget" Expenses:Never "monthly" 100.00 USD',
+    '0000-01-01 custom "budget" Expenses:Never "monthly" 100.00 USD',
+    '00000-01-01 custom "budget" Expenses:Never "monthly" 100.00 USD',
+    '02026-02-030 custom "budget" Expenses:Never "monthly" 100.00 USD',
+    '2026-08-255 custom "budget" Expenses:Never "monthly" 100.00 USD',
+    '4294969322-01-01 custom "budget" Expenses:Never "monthly" 100.00 USD',
+  ])("ignores invalid calendar or out-of-range budget date: %s", (line) => {
+    expect(extractSingleBudget(line)).toBeUndefined();
+    expect(fileBudgetAccounts(`${line}\n`).budgets).toEqual([]);
+  });
 });
 
 // w31-routine/168: what a file write adds is read from the whole file it leaves.
@@ -570,6 +612,68 @@ describe("fileBudgetAccounts", () => {
       ],
       opens: [],
       closes: [],
+    });
+  });
+
+  // w31-routine/576: extended zero-padded dates on open, close, and budget
+  // normalize to canonical YYYY-MM-DD, while invalid/out-of-range dates are ignored.
+  it("reads extended zero-padded opens, closes, and budgets and ignores invalid dates (w31-routine/576)", () => {
+    const file = [
+      "02026-01-01 open Expenses:QAExt USD",
+      "2026-001-002 open Expenses:QAPadded EUR",
+      "02026-06-01 close Expenses:QAExt",
+      "2026-006-015 close Expenses:QAPadded",
+      '02026-12-12 custom "budget" Expenses:Never "monthly" 100.00 USD',
+      '2026-012-012 custom "budget" Expenses:Never2 "monthly" 50.00 EUR',
+      "",
+      '  02026-07-01 custom "budget" Expenses:Indented "monthly" 25 USD',
+      'junk 2026-007-002 custom "budget" Expenses:Recovered "monthly" 10 USD',
+      // Extended-date custom directive must not recover a trailing date value as a budget:
+      '02026-01-09 custom "other" 2026-01-10 custom "budget" Expenses:NotRecovered "monthly" 1 USD',
+      // Invalid dates must NOT register as opens, closes, or budgets:
+      "10000-01-01 open Expenses:InvalidYear USD",
+      "0000-01-01 open Expenses:ZeroYear USD",
+      "10000-06-01 close Expenses:QAExt",
+      "0000-06-01 close Expenses:QAExt",
+      '10000-12-12 custom "budget" Expenses:Never "monthly" 100.00 USD',
+      '0000-12-12 custom "budget" Expenses:Never "monthly" 100.00 USD',
+      "",
+    ].join("\n");
+    expect(fileBudgetAccounts(file)).toEqual({
+      budgets: [
+        {
+          line: 5,
+          account: "Expenses:Never",
+          date: "2026-12-12",
+          currency: "USD",
+        },
+        {
+          line: 6,
+          account: "Expenses:Never2",
+          date: "2026-12-12",
+          currency: "EUR",
+        },
+        {
+          line: 8,
+          account: "Expenses:Indented",
+          date: "2026-07-01",
+          currency: "USD",
+        },
+        {
+          line: 9,
+          account: "Expenses:Recovered",
+          date: "2026-07-02",
+          currency: "USD",
+        },
+      ],
+      opens: [
+        { line: 1, account: "Expenses:QAExt", currencies: ["USD"] },
+        { line: 2, account: "Expenses:QAPadded", currencies: ["EUR"] },
+      ],
+      closes: [
+        { line: 3, account: "Expenses:QAExt", date: "2026-06-01" },
+        { line: 4, account: "Expenses:QAPadded", date: "2026-06-15" },
+      ],
     });
   });
 });

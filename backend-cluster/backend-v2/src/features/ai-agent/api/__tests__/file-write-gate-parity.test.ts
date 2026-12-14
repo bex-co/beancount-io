@@ -2415,4 +2415,204 @@ describe("file write budget gating handles tight spacing and escaped custom type
         expect(f.changeLedgerFiles).not.toHaveBeenCalled();
       }),
   );
+
+  // w31-routine/576: extended zero-padded dates (`02026-12-12`, `2026-012-012`)
+  // must participate in unopened-budget, extended-open, and close-date checks
+  // identically across MCP (`updateLedgerFiles`, `createLedgerFiles`) and REST PUT.
+  it.each([
+    [
+      "unopened 5-digit year budget",
+      '02026-12-12 custom "budget" Expenses:NeverOpened "monthly" 100.00 USD',
+      UNOPENED,
+    ],
+    [
+      "unopened 3-digit month/day budget",
+      '2026-012-012 custom "budget" Expenses:NeverOpened "monthly" 100.00 USD',
+      UNOPENED,
+    ],
+    [
+      "closed 5-digit year budget",
+      '02026-04-01 custom "budget" Expenses:Rent "monthly" 100.00 USD',
+      CLOSED,
+    ],
+    [
+      "closed 3-digit month/day budget",
+      '2026-004-001 custom "budget" Expenses:Rent "monthly" 100.00 USD',
+      CLOSED,
+    ],
+    [
+      "currency-mismatched 5-digit year budget",
+      '02026-02-10 custom "budget" Expenses:Food:Groceries "monthly" 100.00 EUR',
+      FOREIGN,
+    ],
+  ])(
+    "previews and refuses %s on updateLedgerFiles and REST PUT (w31-routine/576)",
+    (_label, line, message) =>
+      withFixture(ledger(), async (f) => {
+        const content = `${MAIN}\n${line}\n`;
+        const preview = await f.mcp("updateLedgerFiles", {
+          files: [{ path: "main.bean", content, sha: shaOf("main.bean") }],
+          dry_run: true,
+        });
+        expect(
+          (preview.structuredContent as any).result.validation,
+        ).toMatchObject({
+          valid: false,
+          newErrors: [
+            {
+              message: expect.stringContaining(message),
+              source: "main.bean:5",
+            },
+          ],
+        });
+
+        const updated = await f.mcp("updateLedgerFiles", {
+          files: [{ path: "main.bean", content, sha: shaOf("main.bean") }],
+          dry_run: false,
+        });
+        expect(updated.structuredContent).toMatchObject({
+          error: {
+            code: "VALIDATION_FAILED",
+            message: expect.stringContaining(message),
+          },
+        });
+
+        const restPreview = await f.send("PUT", "main.bean", {
+          content,
+          sha: shaOf("main.bean"),
+          dryRun: true,
+        });
+        expect(restPreview.status).toBe(200);
+        expect(await restPreview.json()).toMatchObject({
+          dryRun: true,
+          valid: false,
+          newErrors: [
+            {
+              message: expect.stringContaining(message),
+              source: "main.bean:5",
+            },
+          ],
+        });
+
+        const restCommit = await f.send("PUT", "main.bean", {
+          content,
+          sha: shaOf("main.bean"),
+        });
+        expect(restCommit.status).toBe(400);
+        expect(((await restCommit.json()) as any).error).toMatchObject({
+          code: "VALIDATION_FAILED",
+          message: expect.stringContaining(message),
+        });
+        expect(f.changeLedgerFiles).not.toHaveBeenCalled();
+      }),
+  );
+
+  it("refuses createLedgerFiles adding a loaded file with an extended-date unopened budget (w31-routine/576)", () =>
+    withFixture(
+      {
+        projected: [],
+        files: { "main.bean": `${MAIN}include "budgets.bean"\n` },
+        missing: ["budgets.bean"],
+        accounts: ["Expenses:Food:Groceries", "Expenses:Rent"],
+        loaded: ["main.bean", "budgets.bean"],
+      },
+      async (f) => {
+        const created = await f.mcp("createLedgerFiles", {
+          files: [
+            {
+              path: "budgets.bean",
+              content:
+                '02026-12-12 custom "budget" Expenses:NeverOpened "monthly" 100.00 USD\n',
+            },
+          ],
+          dry_run: false,
+        });
+        expect(created.structuredContent).toMatchObject({
+          error: {
+            code: "VALIDATION_FAILED",
+            message: expect.stringContaining(`${UNOPENED} (budgets.bean:1)`),
+          },
+        });
+        expect(f.changeLedgerFiles).not.toHaveBeenCalled();
+      },
+    ));
+
+  it("accepts a budget opened by an extended-date open and refuses one after an extended-date close across MCP and REST (w31-routine/576)", () =>
+    withFixture(ledger(), async (f) => {
+      const validContent = [
+        MAIN.trimEnd(),
+        "02026-01-01 open Expenses:QA20261214Ext USD",
+        '2026-07-01 custom "budget" Expenses:QA20261214Ext "monthly" 100.00 USD',
+        "",
+      ].join("\n");
+      const mcpValid = await f.mcp("updateLedgerFiles", {
+        files: [
+          { path: "main.bean", content: validContent, sha: shaOf("main.bean") },
+        ],
+        dry_run: true,
+      });
+      expect(
+        (mcpValid.structuredContent as any).result.validation,
+      ).toMatchObject({ valid: true, newErrors: [] });
+
+      const restValid = await f.send("PUT", "main.bean", {
+        content: validContent,
+        sha: shaOf("main.bean"),
+        dryRun: true,
+      });
+      expect(restValid.status).toBe(200);
+      expect(await restValid.json()).toMatchObject({
+        dryRun: true,
+        valid: true,
+        newErrors: [],
+      });
+
+      const closedContent = [
+        MAIN.trimEnd(),
+        "02026-06-01 close Expenses:Food:Groceries",
+        '2026-07-01 custom "budget" Expenses:Food:Groceries "monthly" 100.00 USD',
+        "",
+      ].join("\n");
+      const expectedClosed =
+        "budget account Expenses:Food:Groceries is closed on 2026-06-01 at main.bean:4, on or before the budget's date 2026-07-01";
+      const mcpClosed = await f.mcp("updateLedgerFiles", {
+        files: [
+          {
+            path: "main.bean",
+            content: closedContent,
+            sha: shaOf("main.bean"),
+          },
+        ],
+        dry_run: true,
+      });
+      expect(
+        (mcpClosed.structuredContent as any).result.validation,
+      ).toMatchObject({
+        valid: false,
+        newErrors: [
+          {
+            message: expect.stringContaining(expectedClosed),
+            source: "main.bean:5",
+          },
+        ],
+      });
+
+      const restClosed = await f.send("PUT", "main.bean", {
+        content: closedContent,
+        sha: shaOf("main.bean"),
+        dryRun: true,
+      });
+      expect(restClosed.status).toBe(200);
+      expect(await restClosed.json()).toMatchObject({
+        dryRun: true,
+        valid: false,
+        newErrors: [
+          {
+            message: expect.stringContaining(expectedClosed),
+            source: "main.bean:5",
+          },
+        ],
+      });
+      expect(f.changeLedgerFiles).not.toHaveBeenCalled();
+    }));
 });

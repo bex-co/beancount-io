@@ -825,4 +825,120 @@ describe("unopenedBudgets with loaded and unloaded files (w31-routine/549)", () 
       },
     ]);
   });
+
+  // w31-routine/576: extended zero-padded dates on budget, open, and close must
+  // normalize to YYYY-MM-DD so unopened budgets are caught, extended opens avoid
+  // false-positive refusals, and extended closes compare chronologically.
+  it.each([
+    [
+      "5-digit year budget",
+      '02026-12-12 custom "budget" Expenses:NeverOpened "monthly" 100.00 USD',
+    ],
+    [
+      "3-digit month/day budget",
+      '2026-012-012 custom "budget" Expenses:NeverOpened "monthly" 100.00 USD',
+    ],
+  ])(
+    "refuses an unopened %s at its file:line (w31-routine/576)",
+    async (_label, line) => {
+      const svc = budgetServices({
+        files: { "main.bean": MAIN },
+        loadedBefore: ["main.bean"],
+      });
+      const errors = await unopenedBudgets(svc, identity, "alice/main", [
+        { path: "main.bean", content: `${MAIN}\n${line}\n` },
+      ]);
+      expect(errors).toEqual([
+        {
+          message: expect.stringContaining(
+            "budget account Expenses:NeverOpened is not opened",
+          ),
+          source: "main.bean:5",
+        },
+      ]);
+    },
+  );
+
+  it("handles extended zero-padded opens, closes, and invalid dates accurately (w31-routine/576)", async () => {
+    const svc = budgetServices({
+      files: { "main.bean": MAIN },
+      loadedBefore: ["main.bean"],
+    });
+    // Extended open + canonical budget: valid (no false positive).
+    expect(
+      await unopenedBudgets(svc, identity, "alice/main", [
+        {
+          path: "main.bean",
+          content: [
+            MAIN.trimEnd(),
+            "02026-01-01 open Expenses:QA20261214Ext USD",
+            '2026-07-01 custom "budget" Expenses:QA20261214Ext "monthly" 100.00 USD',
+            "",
+          ].join("\n"),
+        },
+      ]),
+    ).toEqual([]);
+
+    // Extended close (02026-06-01) + budget before it (2026-05-01): valid!
+    // Raw string comparison ("02026-06-01" <= "2026-05-01") would falsely refuse this.
+    expect(
+      await unopenedBudgets(svc, identity, "alice/main", [
+        {
+          path: "main.bean",
+          content: [
+            MAIN.trimEnd(),
+            "02026-06-01 close Expenses:Food:Groceries",
+            '2026-05-01 custom "budget" Expenses:Food:Groceries "monthly" 100.00 USD',
+            "",
+          ].join("\n"),
+        },
+      ]),
+    ).toEqual([]);
+
+    // Extended close (02026-06-01) + budget after it (2026-07-01 and 02026-07-01): refused!
+    for (const budgetDate of ["2026-07-01", "02026-07-01", "2026-007-001"]) {
+      const closed = await unopenedBudgets(svc, identity, "alice/main", [
+        {
+          path: "main.bean",
+          content: [
+            MAIN.trimEnd(),
+            "02026-06-01 close Expenses:Food:Groceries",
+            `${budgetDate} custom "budget" Expenses:Food:Groceries "monthly" 100.00 USD`,
+            "",
+          ].join("\n"),
+        },
+      ]);
+      expect(closed).toEqual([
+        {
+          message: expect.stringContaining(
+            "budget account Expenses:Food:Groceries is closed on 2026-06-01 at main.bean:4, on or before the budget's date 2026-07-01",
+          ),
+          source: "main.bean:5",
+        },
+      ]);
+    }
+
+    // Out-of-range / year-0 opens (10000-01-01, 0000-01-01) must NOT open an account:
+    for (const badOpenDate of ["10000-01-01", "0000-01-01"]) {
+      const stillUnopened = await unopenedBudgets(svc, identity, "alice/main", [
+        {
+          path: "main.bean",
+          content: [
+            MAIN.trimEnd(),
+            `${badOpenDate} open Expenses:BadDate USD`,
+            '2026-07-01 custom "budget" Expenses:BadDate "monthly" 100.00 USD',
+            "",
+          ].join("\n"),
+        },
+      ]);
+      expect(stillUnopened).toEqual([
+        {
+          message: expect.stringContaining(
+            "budget account Expenses:BadDate is not opened",
+          ),
+          source: "main.bean:5",
+        },
+      ]);
+    }
+  });
 });

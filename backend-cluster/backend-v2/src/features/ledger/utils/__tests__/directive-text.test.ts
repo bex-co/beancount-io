@@ -3094,3 +3094,128 @@ describe("date-glued directives (w31-routine/568)", () => {
     ]);
   });
 });
+
+// w31-routine/576: stock Beancount 3.2.3 and backend-cluster/ledger accept
+// extended zero-padded dates (`02026-12-12`, `2026-012-012`).
+describe("extended zero-padded dates (w31-routine/576)", () => {
+  it("recognizes extended-date headers in directiveHeaders and preserves STARTS_WITH_CUSTOM guard", () => {
+    const file = [
+      "02026-01-01 open Expenses:Ext USD",
+      "2026-006-001 close Expenses:Ext",
+      '02026-12-12 custom "budget" Expenses:Never "monthly" 100.00 USD',
+      '2026-012-012 custom "budget" Expenses:Never2 "monthly" 50.00 USD',
+      '02026-01-09 custom "other" 2026-01-10 custom "budget" Expenses:NotRecovered "monthly" 1 USD',
+      // Refused dates (year > 9999 or year 0) are not directives:
+      "10000-01-01 open Expenses:InvalidYear USD",
+      "0000-01-01 open Expenses:ZeroYear USD",
+      "",
+    ].join("\n");
+    expect(directiveHeaders(file)).toEqual([
+      { line: 1, kind: "Open", header: "02026-01-01 open Expenses:Ext USD" },
+      { line: 2, kind: "Close", header: "2026-006-001 close Expenses:Ext" },
+      {
+        line: 3,
+        kind: "Budget",
+        header:
+          '02026-12-12 custom "budget" Expenses:Never "monthly" 100.00 USD',
+      },
+      {
+        line: 4,
+        kind: "Budget",
+        header:
+          '2026-012-012 custom "budget" Expenses:Never2 "monthly" 50.00 USD',
+      },
+      {
+        line: 5,
+        kind: "Custom",
+        header:
+          '02026-01-09 custom "other" 2026-01-10 custom "budget" Expenses:NotRecovered "monthly" 1 USD',
+      },
+    ]);
+  });
+
+  it("places new entries in chronological order around extended zero-padded dates", () => {
+    const file = [
+      txn("02026-12-05", "Early"),
+      "",
+      txn("2026-012-020", "Late"),
+      "",
+    ].join("\n");
+    const payees = (content: string) =>
+      [...content.matchAll(/^\S+ \* "([^"]+)"/gm)].map((match) => match[1]);
+
+    const middle = insertDirectives(
+      file,
+      parseDirectiveText(txn("2026-12-10", "Mid")),
+    );
+    expect(middle.appended).toBe(false);
+    expect(payees(middle.content)).toEqual(["Early", "Mid", "Late"]);
+
+    const before = insertDirectives(
+      file,
+      parseDirectiveText(txn("2026-12-01", "First")),
+    );
+    expect(before.appended).toBe(false);
+    expect(payees(before.content)).toEqual(["First", "Early", "Late"]);
+
+    const after = insertDirectives(
+      file,
+      parseDirectiveText(txn("2026-12-25", "Last")),
+    );
+    expect(after.appended).toBe(false);
+    expect(payees(after.content)).toEqual(["Early", "Late", "Last"]);
+
+    // Unsorted extended dates are detected by normalized date comparison:
+    const unsorted = [
+      txn("2026-012-020", "Late"),
+      "",
+      txn("02026-12-05", "Early"),
+      "",
+    ].join("\n");
+    const appended = insertDirectives(
+      unsorted,
+      parseDirectiveText(txn("2026-12-10", "Mid")),
+    );
+    expect(appended.appended).toBe(true);
+    expect(payees(appended.content)).toEqual(["Late", "Early", "Mid"]);
+  });
+
+  it.each([
+    ["02026-12-12", "2026-12-12"],
+    ["2026-012-012", "2026-12-12"],
+    ["02026/006/001", "2026-06-01"],
+  ])(
+    "refuses %s in parseDirectiveText with a hint naming %s",
+    (written, canonical) => {
+      const text = `${written} note Assets:Cash "hello"`;
+      expect.hasAssertions();
+      expect(() => parseDirectiveText(text)).toThrow(
+        `line 1: not a Beancount directive: ${written} note`,
+      );
+      try {
+        parseDirectiveText(text);
+      } catch (error) {
+        expect((error as BadUserInputError).metadata).toMatchObject({
+          field: "text",
+          hint: expect.stringContaining(`write ${written} as ${canonical}`),
+        });
+      }
+    },
+  );
+
+  it.each(["10000-01-01", "00000-01-01", "02026-02-030", "2026-08-255"])(
+    "refuses invalid extended date %s in parseDirectiveText without a rewrite hint",
+    (written) => {
+      const text = `${written} note Assets:Cash "hello"`;
+      expect.hasAssertions();
+      try {
+        parseDirectiveText(text);
+      } catch (error) {
+        expect(error).toBeInstanceOf(BadUserInputError);
+        expect((error as BadUserInputError).metadata).not.toHaveProperty(
+          "hint",
+        );
+      }
+    },
+  );
+});

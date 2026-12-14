@@ -1,6 +1,11 @@
 import { BadUserInputError } from "@/shared/errors";
 import type { LineEdit } from "./bean-check-errors";
 import { splitByteOrderMark } from "./byte-order-mark";
+import {
+  normalizeIsoDate,
+  parseDirectiveDate,
+  SOURCE_DATE_PATTERN,
+} from "./directive-date";
 import { isRefusedDate, refusesLineStart } from "./refused-line-start";
 import { isSkippedLine } from "./skipped-line";
 import {
@@ -481,20 +486,21 @@ export interface ParsedDirective {
 }
 
 /**
- * A date at the start of a line as Beancount's lexer reads one: four digits,
- * `-` or `/`, the month, `-` or `/`, the day. `2026/08/25` and `2026-8-26` are
- * dates to the engine, and a ledger converted from ledger-cli is full of them.
- * Reading only `YYYY-MM-DD` left such an entry out of the file's date order, so
- * a new one landed above it (w31-routine/109). The ledger service reads source dates
- * the same way (`SOURCE_DATE`, w31-routine/106); the packages share no code, so it is
- * restated here. A keyword ends before a `"` too (`custom"budget"`,
- * `event"loc"`, w31-routine/551), falling back to `\S+` when the token itself
- * starts with `"`, and horizontal whitespace between the date and a valid
- * directive keyword or flag is optional (`2026-01-01custom`, `2026-01-01open`,
- * `2026-01-01close`, `2026-01-01*`; w31-routine/568).
+ * A date at the start of a line as Beancount's lexer reads one: four or more
+ * digits, `-` or `/`, the month, `-` or `/`, the day. `2026/08/25`, `2026-8-26`,
+ * `02026-12-12`, and `2026-012-012` are all dates to the engine, and a ledger
+ * converted from ledger-cli is full of them. Reading only `YYYY-MM-DD` left
+ * such an entry out of the file's date order, so a new one landed above it
+ * (w31-routine/109, w31-routine/576). The ledger service reads source dates
+ * the same way (`SOURCE_DATE`, w31-routine/106, w31-routine/258); the packages
+ * share no code, so it is restated here. A keyword ends before a `"` too
+ * (`custom"budget"`, `event"loc"`, w31-routine/551), falling back to `\S+`
+ * when the token itself starts with `"`, and horizontal whitespace between the
+ * date and a valid directive keyword or flag is optional (`2026-01-01custom`,
+ * `2026-01-01open`, `2026-01-01close`, `2026-01-01*`; w31-routine/568).
  */
 const DATE_LINE = new RegExp(
-  `^((\\d{4})[-/](\\d{1,2})[-/](\\d{1,2}))(?:[ \\t]+([^\\s"]+|\\S+)|(${DATED_HEADER_TOKEN}))`,
+  `^(${SOURCE_DATE_PATTERN})(?:[ \\t]+([^\\s"]+|\\S+)|(${DATED_HEADER_TOKEN}))`,
 );
 
 interface DirectiveHead {
@@ -511,13 +517,15 @@ function directiveHead(line: string): DirectiveHead | null {
   if (dated) {
     const [head, written, year, month, day, spacedKeyword, gluedKeyword] =
       dated;
+    const date = normalizeIsoDate(year, month, day);
+    if (date === undefined) return null;
     const keyword = spacedKeyword ?? gluedKeyword;
     const customType =
       keyword === "custom"
         ? CUSTOM_TYPE.exec(line.slice(head.length))?.[1]
         : undefined;
     return {
-      date: `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`,
+      date,
       written,
       kind:
         customType !== undefined && unescapeString(customType) === "budget"
@@ -656,6 +664,12 @@ export function parseDirectiveText(text: string): ParsedDirective[] {
       return;
     }
     const head = directiveHead(line);
+    if (!head) {
+      const rawDate = DATE_LINE.exec(line)?.[1];
+      if (rawDate && /^\d{4}-\d{2}-\d{2}$/.test(rawDate)) {
+        parseDirectiveDate(rawDate);
+      }
+    }
     // New text is spelled `YYYY-MM-DD` (w23-routine/240), though the file it goes
     // into may spell its own dates otherwise.
     if (!head || head.written !== head.date) {
@@ -912,8 +926,9 @@ export function quoteOpeningLine(
 
 const INDENTED_META_KEY = /^[ \t]+([a-z][A-Za-z0-9_-]+):/;
 const PUSHMETA_KEY = /^pushmeta[ \t]+([a-z][A-Za-z0-9_-]+):/;
-const STARTS_WITH_CUSTOM =
-  /^\d{4}[-/]\d{1,2}[-/]\d{1,2}[ \t]*custom(?=[ \t\r\n"]|$)/;
+const STARTS_WITH_CUSTOM = new RegExp(
+  String.raw`^${SOURCE_DATE_PATTERN}[ \t]*custom(?=[ \t\r\n"]|$)`,
+);
 
 /**
  * The line each directive in a whole ledger file starts on, 1-based, with
@@ -1051,12 +1066,6 @@ function insertionPoint(
     const head = directiveHead(line);
     if (!head) continue;
     if (head.date !== null && head.date > date) {
-      // A header whose date is no calendar day is no entry to Beancount: its
-      // lexer refuses the date (w31-routine/259), so the header ends no run of
-      // entries and the scan reads on past it. A directive placed straight
-      // above it goes below it instead ({@link pastRefusedLines}), where a
-      // later one of this call finds it and follows it (w31-routine/271).
-      if (isRefusedDate(head.date)) continue;
       return last
         ? { at: last.end, after: last.kind }
         : { at: index, after: null };

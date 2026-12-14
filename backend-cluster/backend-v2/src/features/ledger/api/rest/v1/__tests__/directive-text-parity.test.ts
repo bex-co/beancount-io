@@ -1943,6 +1943,58 @@ describe("appending Beancount text through the real adapters", () => {
     },
   );
 
+  // w31-routine/576: files with extended zero-padded dates (`02026-12-05`,
+  // `2026-012-020`) keep chronological insertion order, while newly appended
+  // extended dates are still refused with the canonical rewrite hint.
+  it.each(["rest", "gql", "mcp"] as const)(
+    "inserts chronologically among extended zero-padded dates and hints on new ones via %s (w31-routine/576)",
+    async (surface) => {
+      const entry = (date: string, payee: string) =>
+        `${date} * "${payee}" "n"\n  Assets:Cash     -1.00 USD\n  Expenses:Food    1.00 USD`;
+      const existing = [
+        entry("02026-12-05", "Early"),
+        "",
+        entry("2026-012-020", "Late"),
+        "",
+      ].join("\n");
+      const f = await fixture();
+      f.state.files.set("main.bean", existing);
+      try {
+        const commit = await f.call(surface, {
+          text: entry("2026-12-10", "Mid"),
+        });
+        expect(commit.ok).toBe(true);
+        const data = commit.ok ? (commit.data as Record<string, never>) : {};
+        expect(data.appendedUnsorted).toEqual([]);
+        expect(
+          [
+            ...f.state.files.get("main.bean")!.matchAll(/^\S+ \* "([^"]+)"/gm),
+          ].map((match) => match[1]),
+        ).toEqual(["Early", "Mid", "Late"]);
+
+        for (const written of ["02026-12-12", "2026-012-012"]) {
+          const refused = await f.call(surface, {
+            text: `${written} note Assets:Cash "hello"`,
+            dryRun: true,
+          });
+          expect(refused.ok).toBe(false);
+          const error = (refused.ok ? {} : refused.error) as {
+            hint?: string;
+            metadata?: { hint?: string };
+            originalError?: { metadata?: { hint?: string } };
+          };
+          expect(
+            error.hint ??
+              error.metadata?.hint ??
+              error.originalError?.metadata?.hint,
+          ).toContain(`write ${written} as 2026-12-12`);
+        }
+      } finally {
+        await f.close();
+      }
+    },
+  );
+
   it("appends at the end of a file whose directives are out of order, and says so", async () => {
     const f = await fixture();
     f.state.files.set(

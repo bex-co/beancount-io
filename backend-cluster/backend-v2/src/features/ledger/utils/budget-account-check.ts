@@ -8,6 +8,10 @@ import {
 import { ValidationError } from "@/shared/errors";
 import type { ReportedProjection } from "@/features/ledger/utils/bean-check-errors";
 import {
+  normalizeIsoDate,
+  SOURCE_DATE_PATTERN,
+} from "@/features/ledger/utils/directive-date";
+import {
   directiveHeaders,
   type ParsedDirective,
   unescapeString,
@@ -69,13 +73,17 @@ interface BudgetAccountsFavaClient {
 
 /** Account tokens start with an uppercase, titlecase, or caseless letter (w31-routine/081). */
 const ACCOUNT_START = /^[\p{Lu}\p{Lt}\p{Lo}]/u;
-// A date as Beancount's lexer reads one, `2026/09/01` and `2026-9-1` too
-// (w31-routine/109): a file written through `updateLedgerFiles` may spell it so.
+// A date as Beancount's lexer reads one: `2026/09/01`, `2026-9-1`, and
+// extended zero-padded spellings like `02026-12-12` and `2026-012-012` too
+// (w31-routine/109, w31-routine/576).
 /** A column-0 tag (`#TODO`), which starts no entry. */
 const TAG_LINE = /^#[A-Za-z0-9_/.-]/;
-const OPEN_ACCOUNT = /^\d{4}[-/]\d{1,2}[-/]\d{1,2}[ \t]*open[ \t]+([^\s";]+)/;
-const CLOSE_ACCOUNT =
-  /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})[ \t]*close[ \t]+([^\s";]+)/;
+const OPEN_ACCOUNT = new RegExp(
+  `^${SOURCE_DATE_PATTERN}[ \\t]*open[ \\t]+([^\\s";]+)`,
+);
+const CLOSE_ACCOUNT = new RegExp(
+  `^${SOURCE_DATE_PATTERN}[ \\t]*close[ \\t]+([^\\s";]+)`,
+);
 /**
  * A budget's header through its account: `custom` (with or without a space
  * after the date, w31-routine/568) and its quoted type string (with or without
@@ -86,8 +94,9 @@ const CLOSE_ACCOUNT =
  * budget on `Expenses:Fod`, with or without spaces adjacent to quoted strings
  * (w31-routine/450, w31-routine/551).
  */
-const BUDGET_ACCOUNT =
-  /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})[ \t]*custom[ \t]*"((?:[^"\\]|\\.)*)"[ \t]*(?:"((?:[^"\\]|\\.)*)"|([^\s";]+))/;
+const BUDGET_ACCOUNT = new RegExp(
+  `^${SOURCE_DATE_PATTERN}[ \\t]*custom[ \\t]*"((?:[^"\\\\]|\\\\.)*)"[ \\t]*(?:"((?:[^"\\\\]|\\\\.)*)"|([^\\s";]+))`,
+);
 /**
  * A budget's `"interval"` after its account (with or without spaces adjacent
  * to the quoted string, and allowing escaped characters inside it,
@@ -121,10 +130,6 @@ function headerLineOf(text: string): string | undefined {
   return undefined;
 }
 
-/** A date as the header spells it (`2026/9/1`), as `YYYY-MM-DD`. */
-const isoDate = (year: string, month: string, day: string) =>
-  `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`;
-
 /**
  * A budget header's account and date and, when its amount has a number and a
  * currency after it, that currency. A quoted account is the string's text,
@@ -137,8 +142,9 @@ function budgetFromHeader(header: string): HeaderBudget | undefined {
   const [, year, month, day, customType, quoted, token] = match;
   if (unescapeString(customType) !== "budget") return undefined;
   if (quoted === undefined && !ACCOUNT_START.test(token)) return undefined;
+  const date = normalizeIsoDate(year, month, day);
+  if (date === undefined) return undefined;
   const account = quoted === undefined ? token : unescapeString(quoted);
-  const date = isoDate(year, month, day);
   const [, number, currency] =
     BUDGET_AMOUNT.exec(header.slice(match[0].length)) ?? [];
   const budget: HeaderBudget =
@@ -155,7 +161,9 @@ function closeFromHeader(
   const match = CLOSE_ACCOUNT.exec(header);
   const account = match?.[4];
   if (!match || !account || !ACCOUNT_START.test(account)) return undefined;
-  return { account, date: isoDate(match[1], match[2], match[3]) };
+  const date = normalizeIsoDate(match[1], match[2], match[3]);
+  if (date === undefined) return undefined;
+  return { account, date };
 }
 
 /**
@@ -166,8 +174,11 @@ function openFromHeader(
   header: string,
 ): { account: string; currencies: string[] } | undefined {
   const match = OPEN_ACCOUNT.exec(header);
-  const account = match?.[1];
+  const account = match?.[4];
   if (!match || !account || !ACCOUNT_START.test(account)) return undefined;
+  if (normalizeIsoDate(match[1], match[2], match[3]) === undefined) {
+    return undefined;
+  }
   const currencies = header
     .slice(match[0].length)
     .replace(/"[^"]*"/g, " ")

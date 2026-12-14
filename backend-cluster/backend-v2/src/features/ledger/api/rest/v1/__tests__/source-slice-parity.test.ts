@@ -2538,6 +2538,31 @@ describe.each(["rest", "gql", "mcp"])(
           '2026-02-10custom"budget"Expenses:Food:Coffee"monthly"100.00EUR\n',
           FOREIGN,
         ],
+        [
+          "unopened 5-digit year custom (w31-routine/576)",
+          '02026-12-12 custom "budget" Expenses:DoesNotExist "monthly" 100 USD\n',
+          UNOPENED,
+        ],
+        [
+          "unopened 3-digit month/day custom (w31-routine/576)",
+          '2026-012-012 custom "budget" Expenses:DoesNotExist "monthly" 100 USD\n',
+          UNOPENED,
+        ],
+        [
+          "closed 5-digit year custom (w31-routine/576)",
+          '02026-04-01 custom "budget" Expenses:Food:Coffee "monthly" 100 USD\n',
+          CLOSED,
+        ],
+        [
+          "closed 3-digit month/day custom (w31-routine/576)",
+          '2026-004-001 custom "budget" Expenses:Food:Coffee "monthly" 100 USD\n',
+          CLOSED,
+        ],
+        [
+          "currency-mismatched 5-digit year custom (w31-routine/576)",
+          '02026-02-10 custom "budget" Expenses:Food:Coffee "monthly" 100.00 EUR\n',
+          FOREIGN,
+        ],
       ] as const;
 
       it.each(cases)(
