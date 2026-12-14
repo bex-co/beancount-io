@@ -284,43 +284,175 @@ describe("mixedComparisonError's scans", () => {
 });
 
 describe("keyLists", () => {
-  const LIST_END = /^(?:having|order\s+by|pivot\s+by|limit)\b/i;
   const CLAUSE = /\b(group\s+by|order\s+by|pivot\s+by)\b/gi;
+  const CLAUSE_AT = /^(?:group|order|pivot)\s+by(?![\w$])/i;
+  const LIMIT_AFTER = /^\s+[+-]?\d/;
+  const NON_HAVING_PUNCT = new Set([
+    ",",
+    ".",
+    ")",
+    "]",
+    ";",
+    "=",
+    "!",
+    "<",
+    ">",
+    "~",
+    "*",
+    "/",
+    "%",
+    "[",
+  ]);
+  const NON_HAVING_WORDS = new Set([
+    "as",
+    "and",
+    "or",
+    "in",
+    "is",
+    "like",
+    "between",
+    "asc",
+    "desc",
+    "by",
+    "on",
+  ]);
+  const PREFIX_WORDS = new Set([
+    "and",
+    "or",
+    "not",
+    "in",
+    "is",
+    "like",
+    "between",
+  ]);
 
-  /** How a guard read one list's items from its start before w31-routine/379. */
-  function itemsBefore(text: string, from: number): string[] {
+  function findClauseStarts(
+    text: string,
+  ): { clause: "group by" | "order by" | "pivot by"; from: number }[] {
+    const out: {
+      clause: "group by" | "order by" | "pivot by";
+      from: number;
+    }[] = [];
+    for (const m of text.matchAll(CLAUSE)) {
+      const start = m.index as number;
+      const from = start + m[0].length;
+      if (text[start - 1] === "$" || text[from] === "$") continue;
+      let prev = start - 1;
+      while (prev >= 0 && /\s/.test(text[prev] as string)) prev -= 1;
+      if (prev >= 0 && (text[prev] === "." || text[prev] === "#")) continue;
+      const c = (m[1] as string).toLowerCase().replace(/\s+/g, " ") as
+        "group by" | "order by" | "pivot by";
+      out.push({ clause: c, from });
+    }
+    return out;
+  }
+
+  /** Independent per-list reference scan from `from` (w31-routine/379, w31-routine/548). */
+  function referenceItems(
+    text: string,
+    from: number,
+    clause: "group by" | "order by" | "pivot by",
+  ): string[] {
     const items: string[] = [];
     let depth = 0;
     let start = from;
     let end = text.length;
+    let role: "prefix" | "qual" | "value" = "prefix";
+    let prevWord = "";
     for (let i = from; i < text.length; i += 1) {
       const ch = text[i] as string;
-      if (ch === "(") depth += 1;
-      else if (ch === ")" && depth > 0) depth -= 1;
-      else if (depth === 0 && (ch === ")" || ch === ";")) {
+      if (ch === "(") {
+        depth += 1;
+        continue;
+      }
+      if (ch === ")") {
+        if (depth > 0) {
+          depth -= 1;
+          if (depth === 0) {
+            role = "value";
+            prevWord = "";
+          }
+          continue;
+        }
         end = i;
         break;
-      } else if (depth === 0 && ch === ",") {
+      }
+      if (depth > 0) continue;
+      if (ch === ";") {
+        end = i;
+        break;
+      }
+      if (ch === ",") {
         items.push(text.slice(start, i).trim());
         start = i + 1;
-      } else if (
-        depth === 0 &&
-        /\w/.test(ch) &&
-        !/\w/.test(text[i - 1] ?? " ") &&
-        LIST_END.test(text.slice(i))
-      ) {
-        end = i;
-        break;
+        role = "prefix";
+        prevWord = "";
+        continue;
+      }
+      if (/\s/.test(ch)) continue;
+      if (/[\w$]/.test(ch)) {
+        let j = i + 1;
+        while (j < text.length && /[\w$]/.test(text[j] as string)) j += 1;
+        if (role !== "qual" && ch !== "$" && CLAUSE_AT.test(text.slice(i))) {
+          end = i;
+          break;
+        }
+        const word = text.slice(i, j).toLowerCase();
+        if (
+          role === "value" &&
+          word === "limit" &&
+          LIMIT_AFTER.test(text.slice(j))
+        ) {
+          end = i;
+          break;
+        }
+        if (role === "value" && word === "having" && clause === "group by") {
+          let k = j;
+          while (k < text.length && /\s/.test(text[k] as string)) k += 1;
+          if (k > j && k < text.length) {
+            const nextCh = text[k] as string;
+            let ok = !NON_HAVING_PUNCT.has(nextCh);
+            if (ok && /[A-Za-z_]/.test(nextCh)) {
+              let kEnd = k + 1;
+              while (kEnd < text.length && /[\w$]/.test(text[kEnd] as string)) {
+                kEnd += 1;
+              }
+              ok = !NON_HAVING_WORDS.has(text.slice(k, kEnd).toLowerCase());
+            }
+            if (ok) {
+              end = i;
+              break;
+            }
+          }
+        }
+        if (role === "qual") {
+          role = "value";
+        } else if (PREFIX_WORDS.has(word)) {
+          role =
+            role === "prefix" && word !== "not" && prevWord !== "not"
+              ? "value"
+              : "prefix";
+        } else {
+          role = "value";
+        }
+        prevWord = word;
+        i = j - 1;
+      } else if (ch === "." || ch === "#") {
+        role = "qual";
+        prevWord = "";
+      } else if (ch === "'" || ch === '"' || ch === "]") {
+        role = "value";
+        prevWord = "";
+      } else {
+        role = "prefix";
+        prevWord = "";
       }
     }
     items.push(text.slice(start, end).trim());
     return items;
   }
 
-  const starts = (text: string) =>
-    [...text.matchAll(CLAUSE)].map((m) => (m.index as number) + m[0].length);
-
-  it("splits each list as reading it from its start does", () => {
+  it("splits each list as reading it independently from its start does", () => {
     expect(
       firstDisagreement(
         randomStrings(
@@ -330,27 +462,132 @@ describe("keyLists", () => {
             ",",
             ";",
             " ",
+            ".",
+            "#",
+            "+",
+            "-",
+            "'x'",
             "1",
             "x",
             "group by ",
             "order by ",
             "pivot by ",
-            "having ",
-            "limit ",
+            "having",
+            "limit",
+            "desc",
+            "asc",
+            "not ",
+            "and ",
             "f(",
           ],
           30_000,
           2,
-          18,
+          20,
         ),
         (text) =>
-          keyLists(text, starts(text), LIST_END).map((list) =>
+          keyLists(text).map((list) =>
             [...itemSpans(list)].map(({ start, end }) =>
               text.slice(start, end).trim(),
             ),
           ),
-        (text) => starts(text).map((from) => itemsBefore(text, from)),
+        (text) =>
+          findClauseStarts(text).map(({ from, clause }) =>
+            referenceItems(text, from, clause),
+          ),
       ),
     ).toBeUndefined();
+  });
+
+  it("keeps limit/having aliases and attributes inside key lists while honoring real HAVING/LIMIT clauses (w31-routine/548)", () => {
+    const read = (text: string) =>
+      keyLists(text).map((list) => ({
+        clause: list.clause,
+        items: [...itemSpans(list)].map(({ start, end }) =>
+          text.slice(start, end).trim(),
+        ),
+      }));
+
+    expect(
+      read(
+        "SELECT account AS limit, count(*) GROUP BY limit, 9007199254740993",
+      ),
+    ).toEqual([{ clause: "group by", items: ["limit", "9007199254740993"] }]);
+    expect(
+      read(
+        "SELECT account AS having, count(*) GROUP BY having, 9007199254740993",
+      ),
+    ).toEqual([{ clause: "group by", items: ["having", "9007199254740993"] }]);
+    expect(
+      read(
+        "SELECT account, count(*) GROUP BY account, entry.limit, 9007199254740993",
+      ),
+    ).toEqual([
+      {
+        clause: "group by",
+        items: ["account", "entry.limit", "9007199254740993"],
+      },
+    ]);
+    expect(
+      read(
+        "SELECT account, count(*) GROUP BY account, entry . having, 9007199254740993",
+      ),
+    ).toEqual([
+      {
+        clause: "group by",
+        items: ["account", "entry . having", "9007199254740993"],
+      },
+    ]);
+    expect(
+      read(
+        "SELECT account AS limit ORDER BY limit DESC, 9223372036854775808 LIMIT 2",
+      ),
+    ).toEqual([
+      { clause: "order by", items: ["limit DESC", "9223372036854775808"] },
+    ]);
+    expect(
+      read(
+        "SELECT account AS having ORDER BY having, 9223372036854775808 LIMIT 2",
+      ),
+    ).toEqual([
+      { clause: "order by", items: ["having", "9223372036854775808"] },
+    ]);
+    expect(
+      read(
+        "SELECT year, account AS limit, sum(number) GROUP BY year, limit PIVOT BY limit, 0",
+      ),
+    ).toEqual([
+      { clause: "group by", items: ["year", "limit"] },
+      { clause: "pivot by", items: ["limit", "0"] },
+    ]);
+    expect(
+      read(
+        "SELECT account AS having, count(*) GROUP BY having HAVING having != '' LIMIT 5",
+      ),
+    ).toEqual([{ clause: "group by", items: ["having"] }]);
+    expect(
+      read(
+        "SELECT account AS limit, count(*) GROUP BY limit HAVING (count(*) > 0) LIMIT 9007199254740993",
+      ),
+    ).toEqual([{ clause: "group by", items: ["limit"] }]);
+    expect(
+      read(
+        "SELECT count(*) FROM (SELECT number AS limit) GROUP BY 1 + limit, limit -1, 9007199254740993 LIMIT 2",
+      ),
+    ).toEqual([
+      {
+        clause: "group by",
+        items: ["1 + limit", "limit -1", "9007199254740993"],
+      },
+    ]);
+    expect(
+      read(
+        "SELECT count(*) FROM (SELECT number > 0 AS having) GROUP BY NOT having, true AND having, 9007199254740993",
+      ),
+    ).toEqual([
+      {
+        clause: "group by",
+        items: ["NOT having", "true AND having", "9007199254740993"],
+      },
+    ]);
   });
 });

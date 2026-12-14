@@ -1068,6 +1068,31 @@ describe("each query guard at the size cap", () => {
         "count(*) GROUP BY from, id LIMIT 1",
       ),
     ],
+    // w31-routine/548: role-aware keyLists stays strictly linear on 262 KB
+    // `limit` / `having` key lists and repeated lookahead candidates.
+    [
+      "many limit / having keys in GROUP BY (ordinalRangeError)",
+      ordinalRangeError,
+      filled("SELECT x GROUP BY ", "limit, having, ", "9007199254740993"),
+    ],
+    [
+      "many non-clause limit / having lookaheads in GROUP BY (ordinalRangeError)",
+      ordinalRangeError,
+      filled(
+        "SELECT x GROUP BY ",
+        "a limit a, a having , ",
+        "9007199254740993",
+      ),
+    ],
+    [
+      "many limit / having keys in ORDER BY (ordinalRangeError)",
+      ordinalRangeError,
+      filled(
+        "SELECT x ORDER BY ",
+        "limit DESC, having ASC, ",
+        "9223372036854775808",
+      ),
+    ],
   ])("%s reads in linear time (%#)", async (_, guard, sized) => {
     const { query, ms, limit } = await atTheCap(sized, guard);
     expect(query.length).toBeGreaterThan(CAP - 64);

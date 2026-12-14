@@ -42,6 +42,109 @@ describe("ordinalRangeError (w23-routine/187)", () => {
       "ORDER BY",
     ],
     ["SELECT /* don't */ flag ORDER BY 4294967296", "ORDER BY"],
+    // w31-routine/548: `limit` / `having` aliases, dotted attributes, and
+    // expressions inside GROUP BY / ORDER BY / PIVOT BY do not prematurely
+    // close the key list and bypass ordinal validation.
+    [
+      "SELECT account AS limit, count(*) GROUP BY limit, 9007199254740993",
+      "GROUP BY",
+    ],
+    [
+      "SELECT account AS having, count(*) GROUP BY having, 9007199254740993",
+      "GROUP BY",
+    ],
+    [
+      "SELECT account AS limit, count(*) GROUP BY limit, 99999999999999999999999",
+      "GROUP BY",
+    ],
+    [
+      "SELECT account AS having, count(*) GROUP BY having, 99999999999999999999999",
+      "GROUP BY",
+    ],
+    [
+      "SELECT account AS limit, count(*) GROUP BY limit, 4294967296",
+      "GROUP BY",
+    ],
+    [
+      "SELECT account AS having, count(*) GROUP BY having, 4294967296",
+      "GROUP BY",
+    ],
+    [
+      "SELECT account, count(*) GROUP BY account, entry.limit, 9007199254740993",
+      "GROUP BY",
+    ],
+    [
+      "SELECT account, count(*) GROUP BY account, entry.having, 99999999999999999999999",
+      "GROUP BY",
+    ],
+    [
+      "SELECT account, count(*) GROUP BY account, entry . limit, 9007199254740993",
+      "GROUP BY",
+    ],
+    [
+      "SELECT account, count(*) GROUP BY account, #limit, 9007199254740993",
+      "GROUP BY",
+    ],
+    [
+      "SELECT count(*) FROM (SELECT number AS limit) GROUP BY 1 + limit, 9007199254740993",
+      "GROUP BY",
+    ],
+    [
+      "SELECT count(*) FROM (SELECT number AS limit) GROUP BY limit -1, 9007199254740993",
+      "GROUP BY",
+    ],
+    [
+      "SELECT count(*) FROM (SELECT number > 0 AS having) GROUP BY NOT having, 9007199254740993",
+      "GROUP BY",
+    ],
+    [
+      "SELECT count(*) FROM (SELECT number > 0 AS having) GROUP BY true AND having, 9007199254740993",
+      "GROUP BY",
+    ],
+    [
+      "SELECT account AS limit ORDER BY limit, 9223372036854775808 LIMIT 2",
+      "ORDER BY",
+    ],
+    [
+      "SELECT account AS having ORDER BY having, 9223372036854775808 LIMIT 2",
+      "ORDER BY",
+    ],
+    [
+      "SELECT account AS limit ORDER BY limit DESC, 9007199254740993 LIMIT 2",
+      "ORDER BY",
+    ],
+    [
+      "SELECT account AS having ORDER BY having ASC, 9007199254740993 LIMIT 2",
+      "ORDER BY",
+    ],
+    [
+      "SELECT account ORDER BY account, entry.limit, 9223372036854775808 LIMIT 2",
+      "ORDER BY",
+    ],
+    [
+      "SELECT account ORDER BY account, entry.having, 9223372036854775808 LIMIT 2",
+      "ORDER BY",
+    ],
+    [
+      "SELECT row_number() OVER (ORDER BY limit, 9007199254740993) FROM postings",
+      "ORDER BY",
+    ],
+    [
+      "SELECT year, account AS limit, sum(number) GROUP BY year, limit PIVOT BY limit, 0",
+      "PIVOT BY",
+    ],
+    [
+      "SELECT year, account AS having, sum(number) GROUP BY year, having PIVOT BY having, 0",
+      "PIVOT BY",
+    ],
+    [
+      "SELECT year, account, sum(number) GROUP BY year, account PIVOT BY entry.limit, 0",
+      "PIVOT BY",
+    ],
+    [
+      "SELECT year, account AS limit, sum(number) GROUP BY year, limit PIVOT BY limit, 9007199254740993",
+      "PIVOT BY",
+    ],
   ])("refuses %p", (query, clause) => {
     const refused = ordinalRangeError(query);
     expect(refused?.rows).toEqual([]);
@@ -76,6 +179,18 @@ describe("ordinalRangeError (w23-routine/187)", () => {
     "SELECT '\\', 'ORDER BY 4294967296' FROM postings LIMIT 1",
     "SELECT 'ORDER BY 4294967296\\' FROM postings LIMIT 1",
     "SELECT /* don't */ 'ORDER BY 4294967296' FROM postings LIMIT 1",
+    // w31-routine/548: genuine HAVING and LIMIT clauses after `limit`/`having`
+    // keys still close the key list so their numerals are not read as ordinals.
+    "SELECT account AS limit, count(*) GROUP BY limit LIMIT 9007199254740993",
+    "SELECT account AS having, count(*) GROUP BY having LIMIT 99999999999999999999999",
+    "SELECT account AS limit, count(*) GROUP BY limit HAVING count(*) > 9007199254740993",
+    "SELECT account AS having, count(*) GROUP BY having HAVING having != '' LIMIT 5",
+    "SELECT account, count(*) GROUP BY account HAVING (count(*) > 9007199254740993)",
+    "SELECT account AS limit ORDER BY limit DESC LIMIT 9007199254740993",
+    "SELECT account AS having ORDER BY having ASC LIMIT 9223372036854775808",
+    "SELECT year, account AS limit, sum(number) GROUP BY year, limit PIVOT BY year, limit LIMIT 9007199254740993",
+    "SELECT account, count(*) GROUP BY entry.limit LIMIT 9007199254740993",
+    "SELECT account, count(*) GROUP BY entry.having HAVING count(*) > 0",
   ])("leaves %p alone", (query) => {
     expect(ordinalRangeError(query)).toBeUndefined();
   });

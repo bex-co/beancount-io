@@ -59,8 +59,6 @@ const LIMIT_GAP = /\s*/y;
 const DIGITS_AT = /\d+/y;
 const INT_WORD = /\bint\b/iy;
 const INT_GAP = /\s*/y;
-const KEY_CLAUSE = /\b(?:group\s+by|order\s+by|pivot\s+by)\b/gi;
-const KEY_LIST_END = /^(?:having|order\s+by|pivot\s+by|limit)\b/i;
 
 export function routeIntegerLiterals(query: string): string {
   const blanked = blankStringsKeepOffsets(query);
@@ -121,29 +119,22 @@ export function routeIntegerLiterals(query: string): string {
  * `blanked` has string-literal interiors replaced with spaces at matching
  * offsets, so quotes never confuse clause detection, paren nesting, or
  * top-level commas. `keyLists` scans the query once tracking parenthesis
- * depth, ending each list only at a clause keyword, `;`, or enclosing `)`
- * at that list's own depth and splitting items only on commas at that depth:
- * ordinals after function calls or parenthesized keys (`lower(account), 9…`)
- * stay exempt, while nested call arguments (`fn(account, 9…)`) do not.
- * Overlapping lists at one depth share every comma after the later start, so
- * stopping at a comma already read keeps the scan O(n) on 262 KB queries
- * (w31-routine/381, w31-routine/528).
+ * depth and preceding token roles, ending each list only at a genuine clause
+ * boundary (`HAVING` for `GROUP BY`, `LIMIT <numeral>`, another key-list
+ * clause, `;`, or enclosing `)` at that list's own depth) and splitting items
+ * only on commas at that depth: ordinals after function calls, parenthesized
+ * keys (`lower(account), 9…`), or `limit`/`having` aliases and attributes
+ * (`limit, 9…`, `entry.limit, 9…`) stay exempt, while nested call arguments
+ * (`fn(account, 9…)`) and subsequent `HAVING`/`LIMIT` clauses do not. Lists
+ * at the same depth never overlap, keeping the scan strictly O(n) on 262 KB
+ * queries (w31-routine/381, w31-routine/528, w31-routine/548).
  */
 function exemptOrdinals(blanked: string): Uint8Array | undefined {
-  const starts: number[] = [];
-  for (const m of blanked.matchAll(KEY_CLAUSE)) {
-    starts.push((m.index as number) + m[0].length);
-  }
-  if (starts.length === 0) return undefined;
+  const lists = keyLists(blanked);
+  if (lists.length === 0) return undefined;
   const exempt = new Uint8Array(blanked.length);
-  const lists = keyLists(blanked, starts, KEY_LIST_END);
-  const read = new Set<number>();
   for (const list of lists) {
-    for (const { start, end, comma } of itemSpans(list)) {
-      if (comma !== undefined) {
-        if (read.has(comma)) break;
-        read.add(comma);
-      }
+    for (const { start, end } of itemSpans(list)) {
       const at = ordinalStart(blanked, start, end);
       if (at !== undefined) exempt[at] = 1;
     }

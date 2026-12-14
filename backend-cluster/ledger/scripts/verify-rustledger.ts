@@ -12861,6 +12861,117 @@ async function main(): Promise<void> {
   console.log(
     "✓ LedgerShellService refuses dead-zone ordinals after function/parenthesized keys and rewrites call arguments (w31-routine/528)",
   );
+  // w31-routine/548: `limit` / `having` aliases and dotted attributes inside
+  // GROUP BY / ORDER BY / PIVOT BY must not close `keyLists` early and bypass
+  // `ordinalRangeError` or `routeIntegerLiterals`'s ordinal exemption.
+  for (const rawBypass of [
+    "SELECT account AS limit, count(*) GROUP BY limit, 99999999999999999999999",
+    "SELECT account AS limit ORDER BY limit, 9223372036854775808 LIMIT 2",
+    "SELECT year, account AS limit, sum(number) GROUP BY year, limit PIVOT BY limit, 0",
+  ]) {
+    const rawResult = await withLedger(FILES, "main.beancount", (ledger) =>
+      ledger.query(rawBypass),
+    );
+    assert(
+      rawResult.rows.length > 0 &&
+        !rawResult.errors.some((e) => e.severity === "error"),
+      `raw engine still silently answers ${rawBypass} (the guard is load-bearing, w31-routine/548)`,
+    );
+  }
+  for (const [query, clause, ordinal] of [
+    [
+      "SELECT account AS limit, count(*) GROUP BY limit, 9007199254740993",
+      "GROUP BY",
+      "9007199254740993",
+    ],
+    [
+      "SELECT account AS having, count(*) GROUP BY having, 9007199254740993",
+      "GROUP BY",
+      "9007199254740993",
+    ],
+    [
+      "SELECT account AS limit, count(*) GROUP BY limit, 99999999999999999999999",
+      "GROUP BY",
+      "99999999999999999999999",
+    ],
+    [
+      "SELECT account AS limit, count(*) GROUP BY limit, 4294967296",
+      "GROUP BY",
+      "4294967296",
+    ],
+    [
+      "SELECT account, count(*) GROUP BY account, entry.limit, 9007199254740993",
+      "GROUP BY",
+      "9007199254740993",
+    ],
+    [
+      "SELECT account AS limit ORDER BY limit, 9223372036854775808 LIMIT 2",
+      "ORDER BY",
+      "9223372036854775808",
+    ],
+    [
+      "SELECT account AS having ORDER BY having, 9223372036854775808 LIMIT 2",
+      "ORDER BY",
+      "9223372036854775808",
+    ],
+    [
+      "SELECT account AS limit ORDER BY limit DESC, 9007199254740993 LIMIT 2",
+      "ORDER BY",
+      "9007199254740993",
+    ],
+    [
+      "SELECT year, account AS limit, sum(number) GROUP BY year, limit PIVOT BY limit, 0",
+      "PIVOT BY",
+      "0",
+    ],
+    [
+      "SELECT year, account AS having, sum(number) GROUP BY year, having PIVOT BY having, 0",
+      "PIVOT BY",
+      "0",
+    ],
+  ] as const) {
+    await rejects(
+      () =>
+        ordinalShell.queryShell({
+          ledgerId: "synthetic/bql-ordinal-limit-having",
+          userId: undefined,
+          query,
+        }),
+      (err: unknown) =>
+        err instanceof BadUserInputError &&
+        err.message.includes(`Invalid ${clause} column index ${ordinal}`),
+    );
+    await rejects(
+      () =>
+        ordinalShell.queryShellText({
+          ledgerId: "synthetic/bql-ordinal-limit-having",
+          userId: undefined,
+          query,
+        }),
+      (err: unknown) =>
+        err instanceof BadUserInputError &&
+        err.message.includes(`Invalid ${clause} column index ${ordinal}`),
+    );
+  }
+  for (const validLimitHaving of [
+    "SELECT account AS limit, count(*) GROUP BY limit HAVING count(*) > 0 LIMIT 9007199254740993",
+    "SELECT account AS having, count(*) GROUP BY having HAVING having != '' LIMIT 2",
+    "SELECT account AS limit ORDER BY limit DESC LIMIT 9007199254740993",
+    "SELECT year, account AS limit, sum(number) GROUP BY year, limit PIVOT BY year, limit LIMIT 2",
+  ]) {
+    const ok = await ordinalShell.queryShell({
+      ledgerId: "synthetic/bql-ordinal-limit-having",
+      userId: undefined,
+      query: validLimitHaving,
+    });
+    assert(
+      (ok.table?.rows.length ?? 0) > 0,
+      `genuine HAVING/LIMIT after limit/having key still answers: ${validLimitHaving}`,
+    );
+  }
+  console.log(
+    "✓ LedgerShellService refuses out-of-range ordinals and PIVOT BY 0 after limit/having keys while preserving genuine HAVING/LIMIT clauses (w31-routine/548)",
+  );
   // GROUP-BY coverage on PIVOT BY and function keys (w23-routine/189): the key list
   // ends at the clause word and keeps a function key's parens, so a grouped
   // column after `month(date)` or before `PIVOT BY` is never called bare.

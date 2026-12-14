@@ -232,4 +232,74 @@ describe("routeIntegerLiterals", () => {
       },
     );
   });
+
+  // w31-routine/548: `limit` / `having` aliases, dotted attributes, and
+  // expressions inside GROUP BY / ORDER BY / PIVOT BY must not close the key
+  // list prematurely and let dead-zone ordinals rewrite to `decimal(...)`.
+  describe("limit/having alias and attribute keys (w31-routine/548)", () => {
+    it.each([
+      "SELECT account AS limit, count(*) GROUP BY limit, 9007199254740993",
+      "SELECT account AS having, count(*) GROUP BY having, 9007199254740993",
+      "SELECT account, count(*) GROUP BY account, entry.limit, 9007199254740993",
+      "SELECT account, count(*) GROUP BY account, entry.having, 9007199254740993",
+      "SELECT account, count(*) GROUP BY account, entry . limit, 9007199254740993",
+      "SELECT account, count(*) GROUP BY account, #having, 9007199254740993",
+      "SELECT count(*) FROM (SELECT number AS limit) GROUP BY 1 + limit, 9007199254740993",
+      "SELECT count(*) FROM (SELECT number AS limit) GROUP BY limit -1, 9007199254740993",
+      "SELECT count(*) FROM (SELECT number > 0 AS having) GROUP BY NOT having, 9007199254740993",
+      "SELECT count(*) FROM (SELECT number > 0 AS having) GROUP BY true AND having, 9007199254740993",
+      "SELECT account AS limit ORDER BY limit, 9007199254740993 LIMIT 2",
+      "SELECT account AS having ORDER BY having, 9007199254740993 LIMIT 2",
+      "SELECT account AS limit ORDER BY limit DESC, 9007199254740993",
+      "SELECT account AS having ORDER BY having ASC, 9007199254740993 DESC",
+      "SELECT year, account AS limit, sum(number) GROUP BY year, limit PIVOT BY limit, 9007199254740993",
+      "SELECT year, account AS having, sum(number) GROUP BY year, having PIVOT BY having, 9007199254740993",
+    ])("exempts dead-zone ordinal past limit/having key in %p", (query) => {
+      expect(routeIntegerLiterals(query)).toBe(query);
+    });
+
+    it.each([
+      [
+        "SELECT account AS limit, count(*) GROUP BY limit HAVING count(*) > 9007199254740993",
+        "SELECT account AS limit, count(*) GROUP BY limit HAVING count(*) > decimal('9007199254740993')",
+      ],
+      [
+        "SELECT account AS having, count(*) GROUP BY having HAVING having > 9007199254740993",
+        "SELECT account AS having, count(*) GROUP BY having HAVING having > decimal('9007199254740993')",
+      ],
+      [
+        "SELECT account, count(*) GROUP BY account HAVING (count(*) > 9007199254740993)",
+        "SELECT account, count(*) GROUP BY account HAVING (count(*) > decimal('9007199254740993'))",
+      ],
+      [
+        "SELECT account AS limit, count(*) GROUP BY limit, 9007199254740993 HAVING count(*) > 9007199254740993",
+        "SELECT account AS limit, count(*) GROUP BY limit, 9007199254740993 HAVING count(*) > decimal('9007199254740993')",
+      ],
+      [
+        "SELECT account AS limit, count(*) GROUP BY limit LIMIT 9007199254740993",
+        "SELECT account AS limit, count(*) GROUP BY limit LIMIT 2147483647",
+      ],
+      [
+        "SELECT account AS limit ORDER BY limit DESC LIMIT 9007199254740993",
+        "SELECT account AS limit ORDER BY limit DESC LIMIT 2147483647",
+      ],
+      [
+        "SELECT account AS limit ORDER BY limit, 9007199254740993 LIMIT 9007199254740993",
+        "SELECT account AS limit ORDER BY limit, 9007199254740993 LIMIT 2147483647",
+      ],
+      [
+        "SELECT account, count(*) GROUP BY entry.limit LIMIT 9007199254740993",
+        "SELECT account, count(*) GROUP BY entry.limit LIMIT 2147483647",
+      ],
+      [
+        "SELECT row_number() OVER (ORDER BY limit, 9007199254740993), 9007199254740993 FROM postings",
+        "SELECT row_number() OVER (ORDER BY limit, 9007199254740993), decimal('9007199254740993') FROM postings",
+      ],
+    ])(
+      "still rewrites HAVING literals and caps LIMIT after limit/having keys: %p",
+      (query, expected) => {
+        expect(routeIntegerLiterals(query)).toBe(expected);
+      },
+    );
+  });
 });

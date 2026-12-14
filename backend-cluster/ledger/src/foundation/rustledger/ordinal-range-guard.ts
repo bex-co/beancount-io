@@ -1,6 +1,6 @@
 import type { QueryResult } from "@rustledger/wasm";
 import { blankCommentsAndStrings } from "./bql-guard-scans";
-import { itemSpans, type KeyList, keyLists } from "./bql-key-lists";
+import { itemSpans, keyLists } from "./bql-key-lists";
 
 /**
  * Out-of-range column ordinals in `GROUP BY` / `ORDER BY` / `PIVOT BY`
@@ -34,39 +34,21 @@ import { itemSpans, type KeyList, keyLists } from "./bql-key-lists";
 const I64_MAX = "9223372036854775807";
 /** First magnitude the engine's ordinal reader stops reading reliably. */
 const U32 = "4294967296";
-const CLAUSE = /\b(group\s+by|order\s+by|pivot\s+by)\b/gi;
-const LIST_END = /^(?:having|order\s+by|pivot\s+by|limit)\b/i;
-
 export function ordinalRangeError(query: string): QueryResult | undefined {
   const blanked = blankCommentsAndStrings(query);
-  const clauses = [...blanked.matchAll(CLAUSE)];
-  const lists = keyLists(
-    blanked,
-    clauses.map((match) => (match.index as number) + match[0].length),
-    LIST_END,
-  );
-  // The commas whose items to their list's end are judged already: for
-  // every clause (1), or for a PIVOT BY too (2). Lists that hold one share
-  // the rest of it (`bql-key-lists.ts`, w31-routine/379).
-  const judged = new Map<number, number>();
-  for (const [index, match] of clauses.entries()) {
-    const clause = (match[1] as string).toLowerCase().replace(/\s+/g, " ");
-    const strictness = clause === "pivot by" ? 2 : 1;
-    for (const { start, end, comma } of itemSpans(lists[index] as KeyList)) {
-      if (comma !== undefined) {
-        if ((judged.get(comma) ?? 0) >= strictness) break;
-        judged.set(comma, strictness);
-      }
+  const lists = keyLists(blanked);
+  for (const list of lists) {
+    for (const { start, end } of itemSpans(list)) {
       const ordinal = ordinalItem(blanked, start, end);
       if (ordinal === undefined) continue;
       if (unreliableOrdinal(ordinal)) {
         return refusal(
-          clause.toUpperCase(),
+          list.clause.toUpperCase(),
           ordinal,
           "is past the largest column index this engine reads reliably",
         );
       }
-      if (clause === "pivot by" && /^0+$/.test(ordinal)) {
+      if (list.clause === "pivot by" && /^0+$/.test(ordinal)) {
         return refusal(
           "PIVOT BY",
           ordinal,

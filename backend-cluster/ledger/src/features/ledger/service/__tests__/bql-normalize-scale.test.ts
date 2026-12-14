@@ -57,6 +57,18 @@ describe("normalizeBqlQueryForEngine at the size cap", () => {
       "function keys before a dead-zone ordinal in GROUP BY",
       filled("SELECT x GROUP BY ", "lower(a), ", "9007199254740993"),
     ],
+    [
+      "limit and having keys before a dead-zone ordinal in GROUP BY",
+      filled("SELECT x GROUP BY ", "limit, having, ", "9007199254740993"),
+    ],
+    [
+      "non-clause limit and having lookaheads before a dead-zone ordinal in GROUP BY",
+      filled(
+        "SELECT x GROUP BY ",
+        "a limit a, a having , ",
+        "9007199254740993",
+      ),
+    ],
   ])("%s reads in linear time, unchanged", async (_, sized) => {
     const { query, value, ms, limit } = await atTheCap(sized);
     expect(query.length).toBeGreaterThan(CAP - 32);
