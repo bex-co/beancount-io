@@ -116,6 +116,7 @@ function NotificationsBellButton(): JSX.Element {
   const styles = useThemeStyle(getStyles);
   const { t } = useTranslations();
   const { count } = useLedgerErrors();
+  const { fontScale } = useWindowDimensions();
 
   const handlePress = () => {
     router.push("/(app)/notifications");
@@ -139,6 +140,7 @@ function NotificationsBellButton(): JSX.Element {
         {count > 0 && (
           <View style={styles.badge}>
             <Text
+              key={`badge-${fontScale}`}
               style={styles.badgeText}
               maxFontSizeMultiplier={BADGE_MAX_FONT_SIZE_MULTIPLIER}
             >
@@ -194,8 +196,12 @@ export function LedgerDrawerHeader({
       {/* Between two fixed action groups there are about 190 pt, and a title
           that scales with Dynamic Type read "Transacti…" at AX2: it shrinks
           to fit, down to 60%, before it would truncate (w21/246). A heading,
-          like a pushed screen's native title (w23-routine/371). */}
+          like a pushed screen's native title (w23-routine/371). Keyed on the
+          text size: iOS reuses a kept Text's measured height while it still
+          fits, so after AX2 -> large the title kept its 46 pt frame in the
+          50 pt bar and was drawn 12 pt high (w23-routine/422). */}
       <Text
+        key={`title-${fontScale}`}
         style={styles.navTitle}
         accessibilityRole="header"
         numberOfLines={1}

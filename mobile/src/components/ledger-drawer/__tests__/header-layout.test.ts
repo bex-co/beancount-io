@@ -18,6 +18,7 @@ let fontScale = 1;
 let guest: { ledgerId: string } | null = null;
 let drawerOpens = 0;
 let notificationReads = 0;
+let errorCount = 0;
 const react = {
   createElement(type: any, props: any, ...children: any[]) {
     return typeof type === "function"
@@ -66,7 +67,7 @@ function loadComponent(file: string): any {
         return {
           useLedgerErrors: () => {
             notificationReads += 1;
-            return { count: 0 };
+            return { count: errorCount };
           },
         };
       if (id === "@/common/guest/guest-context")
@@ -220,5 +221,57 @@ describe("tab header layout contract", () => {
       expect(found[0].type).toBe("Text");
       expect(found[0].children).toEqual([title]);
     }
+  });
+});
+
+// w23-routine/422: after a live drop from AX2 to large, every open tab's title
+// kept the 46 pt frame measured at AX2 in the 50 pt bar and was drawn 12 pt
+// above the buttons. iOS reuses a kept Text's measurement while it still fits,
+// so the title and the badge count remount on the text size.
+describe("tab header across a live text-size change", () => {
+  const texts = (node: Node): Node[] => [
+    ...(node.type === "Text" ? [node] : []),
+    ...node.children.flatMap((child) =>
+      typeof child === "object" ? texts(child) : [],
+    ),
+  ];
+  const titleOf = (tree: Node) =>
+    texts(tree).filter((node) => node.props.accessibilityRole === "header");
+  const badgeOf = (tree: Node) =>
+    texts(tree).filter((node) => node.props.accessibilityRole !== "header");
+  const header = (scale: number, title = "Home", count = 3): Node => {
+    fontScale = scale;
+    errorCount = count;
+    return LedgerDrawerHeader({ title });
+  };
+
+  afterEach(() => {
+    fontScale = 1;
+    errorCount = 0;
+  });
+
+  it("remounts the title and badge count at a new scale and restores them on the way back", () => {
+    const large = header(1);
+    const ax2 = header(2.143);
+    const back = header(1);
+    for (const pick of [titleOf, badgeOf]) {
+      expect(pick(large).length).toBe(1);
+      expect(typeof pick(large)[0].props.key).toBe("string");
+      expect(pick(ax2)[0].props.key).not.toEqual(pick(large)[0].props.key);
+      expect(pick(back)[0].props.key).toEqual(pick(large)[0].props.key);
+    }
+    expect(titleOf(ax2)[0].children).toEqual(["Home"]);
+    expect(badgeOf(ax2)[0].children).toEqual([3]);
+    // A remount must not undo w21/246's shrink-to-fit.
+    expect(titleOf(ax2)[0].props.adjustsFontSizeToFit).toBe(true);
+  });
+
+  it("keeps the title and count mounted when only their words change", () => {
+    expect(titleOf(header(1, "Home"))[0].props.key).toEqual(
+      titleOf(header(1, "Reports"))[0].props.key,
+    );
+    expect(badgeOf(header(1, "Home", 3))[0].props.key).toEqual(
+      badgeOf(header(1, "Home", 120))[0].props.key,
+    );
   });
 });
