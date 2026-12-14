@@ -25,11 +25,28 @@ import { SKIPPED_LINE } from "./tag-lines";
 import { withStockLines } from "./stock-lines";
 
 /**
- * The word at a token's start: after a space or a tab, since a value never
- * starts a line, and not run on into a key's or an account's colon.
+ * A bool word stock's lexer refuses as an invalid token:
+ *  - `true` or `false` unless a metadata key goes on from it (`true:`,
+ *    `true_1:`, `true-1:`);
+ *  - `True` or `False` unless a stock account goes on from it (`True:Cash`,
+ *    `Trueé:Cash`, `False日本:Sub`, `True-1:Cash`), matching `STOCK_ACCOUNT`'s
+ *    root and next-part characters (`posting-syntax-errors.ts`,
+ *    w31-routine/593).
  */
-const LOWERCASE_BOOL = String.raw`(?<=[ \t])(?:[tT]rue|[fF]alse)(?![A-Za-z0-9_-]*:)`;
-const MAYBE_LOWERCASE_BOOL = new RegExp(LOWERCASE_BOOL, "u");
+const LOWERCASE_BOOL_WORD = String.raw`(?:(?:true|false)(?![A-Za-z0-9_-]*:)|(?:True|False)(?!(?:[A-Za-z0-9-]|[^\x00-\x7f])*:(?:[A-Z0-9]|[^\x00-\x7f])))`;
+/**
+ * A metadata key's colon on an indented metadata line (`  reviewed:true`) or a
+ * `pushmeta` statement (`pushmeta reviewed:true`), so a value written straight
+ * against `:` is read as stock's lexer reads it (w31-routine/593).
+ */
+const METADATA_KEY_PREFIX = String.raw`(?:^[ \t]+|(?:^|(?<=[ \t]))pushmeta[ \t]+)[a-z][A-Za-z0-9_-]+:`;
+/**
+ * The word at a token's start: after whitespace or an opening/separating
+ * delimiter (`(`, `{`, `,`, `"`), or immediately after a metadata key's colon,
+ * and not run on into a key or a stock account.
+ */
+const LOWERCASE_BOOL = String.raw`(?:(?<=[ \t({,"])|(${METADATA_KEY_PREFIX}))${LOWERCASE_BOOL_WORD}`;
+const MAYBE_LOWERCASE_BOOL = withStockLines(new RegExp(LOWERCASE_BOOL, "mu"));
 /**
  * A line Beancount skips, a string (one that never closes runs to the end, so
  * nothing after its quote is read), a `;` comment, or the word.
@@ -46,7 +63,12 @@ export function lowercaseBoolOffsets(source: string): number[] {
   if (!MAYBE_LOWERCASE_BOOL.test(source)) return [];
   const offsets: number[] = [];
   for (const match of source.matchAll(LOWERCASE_BOOL_OR_TOKEN_RE)) {
-    if (/^[tTfF]/u.test(match[0])) offsets.push(match.index);
+    const prefix = match[1];
+    if (prefix !== undefined) {
+      offsets.push(match.index + prefix.length);
+    } else if (/^[tTfF]/u.test(match[0])) {
+      offsets.push(match.index);
+    }
   }
   return offsets;
 }

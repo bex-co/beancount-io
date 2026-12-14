@@ -1315,6 +1315,8 @@ interface PostingStray {
   expecting: string | null;
   /** The engine refuses it itself, so it is not reported; it still ends what stock reads. */
   engineRefuses: boolean;
+  /** The posting stops at a token stock's lexer refuses rather than a grammar error. */
+  invalidToken?: true;
   /**
    * The engine may refuse it itself or read past it: it is reported only
    * when the engine raised no parse error on the line (w31-routine/291).
@@ -1613,6 +1615,7 @@ export function postingStrayToken(line: string): PostingStray | undefined {
           unexpected: "",
           expecting: "",
           engineRefuses: true,
+          invalidToken: true as const,
         }
       : undefined;
   const stray = strayAfterAmount(text, tokens, whole ? null : stop);

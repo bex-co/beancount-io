@@ -4591,6 +4591,216 @@ describe("a bool spelled true, True, false or False", () => {
       ),
     ).toEqual([bool(6, "true"), bool(12, "false")]);
   });
+
+  // w31-routine/593: colon-glued metadata values (`reviewed:true`,
+  // `pushmeta reviewed:true`) and valid Unicode roots starting with
+  // `True`/`False` (`Trueé:Cash`, `False日本:Sub`).
+  it.each(["true", "True", "false", "False"])(
+    "is refused when colon-glued on transaction metadata: %s",
+    (word) => {
+      const files = {
+        "main.bean": [...OPENS, ...tagged(`reviewed:${word}`), ""].join("\n"),
+      };
+      const found = stockSyntaxErrors(files, "main.bean");
+      expect(
+        found.map((e) => `${e.file}:${e.line} ${e.code} ${e.message}`),
+      ).toEqual([bool(5, word)]);
+      expect(found[0]?.column).toBe("  reviewed:".length + 1);
+      expect(found[0]?.hint).toMatch(/^a bool is TRUE or FALSE, in capitals/u);
+    },
+  );
+
+  it.each<[string, string[], string[]]>([
+    [
+      "colon-glued on a posting",
+      [
+        '2026-01-02 * "Coffee"',
+        "  Assets:Cash  -5 USD",
+        "    reviewed:true",
+        "  Expenses:Food  5 USD",
+      ],
+      [bool(6, "true")],
+    ],
+    [
+      "colon-glued on a pushmeta",
+      [
+        "pushmeta reviewed:true",
+        ...tagged("qa-other: TRUE"),
+        "popmeta reviewed:",
+      ],
+      [bool(4, "true")],
+    ],
+    [
+      "colon-glued on a tab-separated pushmeta",
+      [
+        "pushmeta\treviewed:False",
+        ...tagged("qa-other: TRUE"),
+        "popmeta reviewed:",
+      ],
+      [bool(4, "False")],
+    ],
+    [
+      "colon-glued when the key itself is true",
+      tagged("true:true"),
+      [bool(5, "true")],
+    ],
+    [
+      "colon-glued with a trailing bool on the same line",
+      tagged("reviewed:true false"),
+      [bool(5, "true"), bool(5, "false")],
+    ],
+    [
+      "colon-glued with a trailing comment or punctuation",
+      tagged("reviewed:true;c"),
+      [bool(5, "true;c")],
+    ],
+    [
+      "colon-glued capitalized bool with trailing colon",
+      tagged("reviewed:True:"),
+      [bool(5, "True:")],
+    ],
+    [
+      "spaced capitalized bool with trailing colon",
+      tagged("reviewed: True:"),
+      [bool(5, "True:")],
+    ],
+    [
+      "parenthesized bool in metadata",
+      tagged("reviewed: (true)"),
+      [bool(5, "true)")],
+    ],
+    [
+      "glued after a custom directive string",
+      ['2026-01-02 custom "x"true'],
+      [bool(4, "true")],
+    ],
+    [
+      "glued inside a posting cost spec",
+      [
+        '2026-01-02 * "x"',
+        "  Assets:Cash  -5 USD {true}",
+        "  Expenses:Food  5 USD",
+      ],
+      [bool(5, "true}")],
+    ],
+  ])("is refused when %s", (_where, lines, expected) => {
+    expect(at(...lines)).toEqual(expected);
+  });
+
+  it("leaves valid Unicode roots starting with True/False alone (w31-routine/593)", () => {
+    const unicodeRoots = [
+      'option "name_assets" "Trueé"',
+      'option "name_expenses" "False日本"',
+      "2026-01-01 open Trueé:Cash USD",
+      "2026-01-01 open False日本:Sub USD",
+      "pushmeta ref:Trueé:Cash",
+      '2026-01-02 * "Coffee"',
+      "  reviewed:Trueé:Cash",
+      "  note: Trueé:Cash",
+      "  Trueé:Cash  -5 USD",
+      "  False日本:Sub  5 USD",
+      "popmeta ref:",
+      '2026-01-03 custom "x" Trueé:Cash',
+      "",
+    ].join("\n");
+    const files = { "main.bean": unicodeRoots };
+    expect(stockSyntaxErrors(files, "main.bean")).toEqual([]);
+    expect(directivesStockDrops(files, "main.bean").size).toBe(0);
+  });
+
+  it("leaves colon-glued negative controls and account components alone (w31-routine/593)", () => {
+    const clean = [
+      "2026-01-01 open Assets:Cash USD",
+      "2026-01-01 open Assets:True:Sub USD",
+      "2026-01-01 open Assets:Cash:True USD",
+      "2026-01-01 open Assets:Bank-True USD",
+      "2026-01-01 open Expenses:Food USD",
+      "* reviewed:true",
+      "; reviewed:true",
+      '2026-01-02 * "Coffee"',
+      "  reviewed:TRUE",
+      "  checked:FALSE",
+      "  true: TRUE",
+      '  note: "reviewed:true"',
+      '  quoted:"reviewed:true"',
+      '  multi: "first',
+      "  reviewed:true",
+      '  last"',
+      "  ref:Assets:Cash:True",
+      "  ; reviewed:true",
+      "  Assets:Cash  -5 USD ; reviewed:true",
+      "  Assets:True:Sub  2 USD",
+      "  Assets:Cash:True  1 USD",
+      "  Assets:Bank-True  1 USD",
+      "  Expenses:Food  1 USD",
+      "",
+    ].join("\n");
+    const files = { "main.bean": clean };
+    expect(stockSyntaxErrors(files, "main.bean")).toEqual([]);
+    expect(directivesStockDrops(files, "main.bean").size).toBe(0);
+  });
+
+  it("never drops a directive silently when engineChecked sees no engine error (w31-routine/593)", () => {
+    const cases: Array<[string, string[], string[]]> = [
+      [
+        "unrecognized capitalized colon token in metadata",
+        tagged("reviewed: Foo:"),
+        [bool(5, "Foo:")],
+      ],
+      [
+        "glued bool after balance currency",
+        ["2026-01-02 balance Assets:Cash 0 USDtrue"],
+        [bool(4, "true")],
+      ],
+      [
+        "glued bool after posting currency",
+        [
+          '2026-01-02 * "x"',
+          "  Assets:Cash  -5 USDtrue",
+          "  Expenses:Food  5 USD",
+        ],
+        [bool(5, "true")],
+      ],
+      [
+        "lowercase bool glued after account colon on open",
+        ["2026-01-02 open Assets:Cash:true USD"],
+        [strayError(4, "COLON", AT_EOL, ENDS.open), bool(4, "true")],
+      ],
+      [
+        "lowercase bool glued after account colon on posting",
+        [
+          '2026-01-02 * "x"',
+          "  Assets:Cash:true  -5 USD",
+          "  Expenses:Food  5 USD",
+        ],
+        [strayError(5, "COLON", AFTER_UNITS, ENDS.posting), bool(5, "true")],
+      ],
+    ];
+    for (const [_label, lines, expected] of cases) {
+      const files = { "main.bean": [...OPENS, ...lines, ""].join("\n") };
+      const checked = stockSyntaxErrors(files, "main.bean", [], true);
+      expect(
+        checked.map((e) => `${e.file}:${e.line} ${e.code} ${e.message}`),
+      ).toEqual(expected);
+      expect(
+        directivesStockDrops(files, "main.bean", [], true).size,
+      ).toBeGreaterThan(0);
+    }
+    // When the engine already refused the line, engineChecked keeps quiet so
+    // the engine's error is not duplicated.
+    const refused = {
+      "main.bean": [...OPENS, ...tagged("reviewed: Foo:"), ""].join("\n"),
+    };
+    const withEngine = stockSyntaxErrors(
+      refused,
+      "main.bean",
+      [engineRefusal(5)],
+      true,
+    );
+    expect(
+      withEngine.map((e) => `${e.file}:${e.line} ${e.code} ${e.message}`),
+    ).toEqual([bool(5, "Foo:")]);
+  });
 });
 
 // w31-routine/259: stock's lexer builds each date it reads with `datetime.date`, so a

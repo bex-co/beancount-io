@@ -570,6 +570,28 @@ describe("withoutLowercaseBoolDirectives", () => {
       "a header",
       ['2026-01-02 * "x" trueX', "  Assets:Cash  1 USD", "  Equity:O"],
     ],
+    [
+      "colon-glued metadata (w31-routine/593)",
+      [
+        '2026-01-02 * "x"',
+        "  reviewed:true",
+        "  Assets:Cash  1 USD",
+        "  Equity:O",
+      ],
+    ],
+    [
+      "colon-glued posting metadata (w31-routine/593)",
+      [
+        '2026-01-02 * "x"',
+        "  Assets:Cash  1 USD",
+        "    reviewed:False",
+        "  Equity:O",
+      ],
+    ],
+    [
+      "colon-glued metadata whose key is true (w31-routine/593)",
+      ['2026-01-02 * "x"', "  true:true", "  Assets:Cash  1 USD", "  Equity:O"],
+    ],
   ])(
     "blanks a dated directive with one in %s, keeping every line",
     (_where, refused) => {
@@ -584,13 +606,25 @@ describe("withoutLowercaseBoolDirectives", () => {
     },
   );
 
-  it("leaves TRUE, FALSE, strings, comments and lines Beancount skips", () => {
+  it("leaves TRUE, FALSE, strings, comments, Unicode roots and lines Beancount skips", () => {
     const source = [
+      'option "name_assets" "Trueé"',
+      'option "name_expenses" "False日本"',
+      "2026-01-01 open Trueé:Cash USD",
+      "2026-01-01 open False日本:Sub USD",
       ...OPENS,
       ...kept,
+      '2026-01-03 * "unicode and colon-glued controls"',
+      "  reviewed:TRUE",
+      '  note:"reviewed:true"',
+      "  ref:Trueé:Cash",
+      "  Trueé:Cash  -5 USD ; reviewed:true",
+      "  False日本:Sub  5 USD",
+      "* reviewed:true",
       "* true heading",
       '2026-01-04 note Assets:Cash "first',
       "  qa: true",
+      "  reviewed:true",
       'last"',
       "",
     ].join("\n");
@@ -601,6 +635,7 @@ describe("withoutLowercaseBoolDirectives", () => {
     const source = [
       ...OPENS,
       "pushmeta qa-pushed: true",
+      "pushmeta reviewed:true",
       ...kept,
       "popmeta qa-pushed:",
       '2026-01-04 custom "x" true',
@@ -609,9 +644,15 @@ describe("withoutLowercaseBoolDirectives", () => {
     expect(
       parseableFiles({ "main.bean": source.join("\n") }, "main.bean"),
     ).toEqual({
-      "main.bean": [...OPENS, "", ...kept, "popmeta qa-pushed:", "", ""].join(
-        "\n",
-      ),
+      "main.bean": [
+        ...OPENS,
+        "",
+        "",
+        ...kept,
+        "popmeta qa-pushed:",
+        "",
+        "",
+      ].join("\n"),
     });
   });
 });

@@ -572,7 +572,7 @@ function ledgerFromFiles(
     ];
     const blanked = withoutDirectivesStockDrops(
       withoutParseRefusedDirectives(stockBlanked, errors),
-      directivesStockDrops(files, entryPoint, errors),
+      directivesStockDrops(files, entryPoint, errors, true),
     );
     parseRefusals.set(files, {
       entryPoint,
@@ -592,7 +592,7 @@ function ledgerFromFiles(
   ];
   const blanked = withoutDirectivesStockDrops(
     withoutParseRefusedDirectives(parseable, errors),
-    scanned ? directivesStockDrops(files, entryPoint, errors) : new Map(),
+    scanned ? directivesStockDrops(files, entryPoint, errors, true) : new Map(),
   );
   parseRefusals.set(files, {
     entryPoint,
@@ -1907,7 +1907,7 @@ async function parseLedgerFilesUncached(
   // (w31-routine/148). The engine's parse errors show where stock's parser stays
   // quiet after one (w31-routine/240), and which lines it refuses itself (w31-routine/243).
   // On a line it refused, stock's words stand in for its own (w31-routine/255).
-  const scanned = stockSyntaxErrors(files, entryPoint, located);
+  const scanned = stockSyntaxErrors(files, entryPoint, located, true);
   const restated = new Set([
     ...scanned
       .filter(restatesEngineParseError)

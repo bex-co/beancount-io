@@ -908,6 +908,8 @@ interface StockSyntaxError extends Place {
    * what stock reads of the directive.
    */
   silent?: boolean;
+  /** Stops at a token stock's lexer refuses rather than a grammar error. */
+  invalidToken?: boolean;
   /** An unexpected end of the line, which stock places on the next line. */
   nextLine?: boolean;
   /**
@@ -1320,6 +1322,7 @@ function readingSyntaxError(
           message: "syntax error",
           flagless: false,
           silent: true,
+          invalidToken: !walk.stop.end,
           nextLine: walk.stop.end,
         };
   if (!reading.read(walk)) {
@@ -1521,6 +1524,7 @@ function postingStray(
         ),
     flagless: false,
     silent: stray.engineRefuses,
+    invalidToken: stray.invalidToken,
     nextLine,
     unlessEngineRefuses: stray.unlessEngineRefuses,
   };
@@ -2721,14 +2725,15 @@ export function stockSyntaxErrors(
   files: FileMap,
   entryPoint: string,
   engineErrors: readonly BeancountError[] = [],
+  engineChecked = false,
 ): readonly BeancountError[] {
   const engineRefusals = engineParseErrorLines(engineErrors);
-  const refusals = JSON.stringify([...engineRefusals]);
+  const refusals = `${engineChecked ? "1" : "0"}:${JSON.stringify([...engineRefusals])}`;
   const known = scans.get(files);
   if (known?.entryPoint === entryPoint && known.refusals === refusals) {
     return known.errors;
   }
-  const errors = scan(files, entryPoint, engineRefusals);
+  const errors = scan(files, entryPoint, engineRefusals, engineChecked);
   scans.set(files, { entryPoint, refusals, errors });
   return errors;
 }
@@ -2738,6 +2743,7 @@ function scan(
   files: FileMap,
   entryPoint: string,
   engineRefusals: ReadonlyMap<string, number[]>,
+  engineChecked: boolean,
 ): BeancountError[] {
   const index = indexBlocks(files);
   const errors: BeancountError[] = [];
@@ -3480,24 +3486,65 @@ function scan(
         engineOwnsLine(
           block.startLine + syntax.index - (syntax.nextLine === true ? 1 : 0),
         );
+      // A silent syntax error assumes the engine refused its line itself
+      // (w31-routine/243, w31-routine/593). When the real engine read that line
+      // clean (`engineChecked && !engineRefusedLine(...)`), dropping the
+      // directive without reporting would erase it with `valid: true`: report
+      // stock's error here instead.
+      const syntaxLine =
+        syntax === undefined
+          ? -1
+          : block.startLine + syntax.index - (syntax.nextLine === true ? 1 : 0);
+      const engineMissedSilent =
+        engineChecked &&
+        syntax?.silent === true &&
+        !engineRefusedLine(syntaxLine);
       if (
         syntax !== undefined &&
         failed === syntax &&
         !quiet &&
-        (syntax.silent !== true || engineBlind(syntax) || restatedOn) &&
+        (syntax.silent !== true ||
+          engineBlind(syntax) ||
+          restatedOn ||
+          engineMissedSilent) &&
         !engineOwns
       ) {
         reported = true;
-        const syntaxError = error(
-          syntax.message,
-          syntax.code,
-          "parse",
-          file,
-          block.startLine + syntax.index + 1,
-          syntax.column + 1,
-        );
-        if (syntax.restates === true) restating.add(syntaxError);
-        fileErrors.push(syntaxError);
+        if (syntax.invalidToken === true) {
+          report(
+            block.startLine + syntax.index,
+            strayTokenErrors(
+              lines[syntax.index]!,
+              syntax.column,
+              endsFile(syntax.index),
+              undefined,
+              true,
+            ),
+          );
+        } else {
+          const syntaxError = error(
+            syntax.message,
+            syntax.code,
+            "parse",
+            file,
+            block.startLine + syntax.index + 1,
+            syntax.column + 1,
+          );
+          if (syntax.restates === true) restating.add(syntaxError);
+          fileErrors.push(syntaxError);
+          if (engineMissedSilent && syntax.nextLine !== true) {
+            report(
+              block.startLine + syntax.index,
+              strayTokenErrors(
+                lines[syntax.index]!,
+                syntax.column,
+                endsFile(syntax.index),
+                undefined,
+                true,
+              ),
+            );
+          }
+        }
         reportedOn(syntax.index);
         // And the line it is read from, where stock places it a line lower.
         if (syntax.nextLine === true) reportedOn(syntax.index - 1);
@@ -3743,9 +3790,11 @@ export function directivesStockDrops(
   files: FileMap,
   entryPoint: string,
   engineErrors: readonly BeancountError[] = [],
+  engineChecked = false,
 ): DroppedDirectives {
   return (
-    droppedOf.get(stockSyntaxErrors(files, entryPoint, engineErrors)) ??
-    NO_DROPS
+    droppedOf.get(
+      stockSyntaxErrors(files, entryPoint, engineErrors, engineChecked),
+    ) ?? NO_DROPS
   );
 }

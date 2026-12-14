@@ -250,7 +250,167 @@ export async function verifyLowercaseBools(): Promise<void> {
     true,
     `the append is refused without allowInvalid (got ${refusal})`,
   );
+
+  // w31-routine/593: colon-glued metadata values (`reviewed:true`,
+  // `pushmeta reviewed:true`) must fail validation with Invalid token rather
+  // than silently dropping the transaction with `valid: true, errors: []`;
+  // Unicode account roots starting with True/False (`Trueé:Cash`,
+  // `False日本:Sub`) must stay clean and keep every directive.
+  for (const [label, text, expected] of [
+    [
+      "colon-glued transaction reviewed:true",
+      [
+        "2026-01-01 open Assets:Cash USD",
+        "2026-01-01 open Expenses:Food USD",
+        '2026-01-02 * "Coffee"',
+        "  reviewed:true",
+        "  Assets:Cash  -5 USD",
+        "  Expenses:Food  5 USD",
+        "",
+      ].join("\n"),
+      [[4, "Invalid token: 'true'"]],
+    ],
+    [
+      "colon-glued transaction reviewed:True",
+      [
+        "2026-01-01 open Assets:Cash USD",
+        "2026-01-01 open Expenses:Food USD",
+        '2026-01-02 * "Coffee"',
+        "  reviewed:True",
+        "  Assets:Cash  -5 USD",
+        "  Expenses:Food  5 USD",
+        "",
+      ].join("\n"),
+      [[4, "Invalid token: 'True'"]],
+    ],
+    [
+      "colon-glued transaction reviewed:false",
+      [
+        "2026-01-01 open Assets:Cash USD",
+        "2026-01-01 open Expenses:Food USD",
+        '2026-01-02 * "Coffee"',
+        "  reviewed:false",
+        "  Assets:Cash  -5 USD",
+        "  Expenses:Food  5 USD",
+        "",
+      ].join("\n"),
+      [[4, "Invalid token: 'false'"]],
+    ],
+    [
+      "colon-glued posting reviewed:False",
+      [
+        "2026-01-01 open Assets:Cash USD",
+        "2026-01-01 open Expenses:Food USD",
+        '2026-01-02 * "Coffee"',
+        "  Assets:Cash  -5 USD",
+        "    reviewed:False",
+        "  Expenses:Food  5 USD",
+        "",
+      ].join("\n"),
+      [[5, "Invalid token: 'False'"]],
+    ],
+    [
+      "colon-glued pushmeta reviewed:true",
+      [
+        "pushmeta reviewed:true",
+        "2026-01-01 open Assets:Cash USD",
+        "popmeta reviewed:",
+        "",
+      ].join("\n"),
+      [
+        [1, "Invalid token: 'true'"],
+        [3, "popmeta attempted on key 'reviewed' which was never pushed"],
+      ],
+    ],
+    [
+      "silent-drop guard on engine-missed invalid token",
+      [
+        "2026-01-01 open Assets:Cash USD",
+        "2026-01-01 open Expenses:Food USD",
+        '2026-01-02 * "Coffee"',
+        "  reviewed: Foo:",
+        "  Assets:Cash  -5 USD",
+        "  Expenses:Food  5 USD",
+        "",
+      ].join("\n"),
+      [[4, "Invalid token: 'Foo:'"]],
+    ],
+  ] as const) {
+    const parsed = await parseLedgerFiles({ "main.bean": text }, "main.bean");
+    deepStrictEqual(
+      [
+        parsed.valid,
+        parsed.errors
+          .map((error) => [error.line, error.message] as const)
+          .sort((a, b) => Number(a[0]) - Number(b[0])),
+      ],
+      [false, expected],
+      `${label} fails validation with stock's error (w31-routine/593)`,
+    );
+  }
+
+  // Write preview on colon-glued `reviewed:true` must reject with the new error.
+  const gluedProjected = await projectNewLedgerErrors(
+    await service.checkProjectedErrors({
+      ...params,
+      overlays: [
+        {
+          path: "main.bean",
+          content: Buffer.from(
+            [
+              "2026-01-01 open Assets:Cash USD",
+              "2026-01-01 open Expenses:Food USD",
+              '2026-01-02 * "Coffee"',
+              "  reviewed:true",
+              "  Assets:Cash  -5 USD",
+              "  Expenses:Food  5 USD",
+              "",
+            ].join("\n"),
+          ).toString("base64"),
+        },
+      ],
+    }),
+    () => service.getErrors(params),
+  );
+  deepStrictEqual(
+    gluedProjected.newErrors.map((error) => [
+      error.source?.lineno,
+      error.message,
+    ]),
+    [[4, "Invalid token: 'true'"]],
+    "colon-glued reviewed:true previews Invalid token rather than valid: true (w31-routine/593)",
+  );
+
+  // Valid Unicode account roots starting with True/False stay clean and keep
+  // all directives and balances intact.
+  const unicodeRoot = [
+    'option "name_assets" "Trueé"',
+    'option "name_expenses" "False日本"',
+    "2026-01-01 open Trueé:Cash USD",
+    "2026-01-01 open False日本:Food USD",
+    '2026-01-02 * "Coffee"',
+    "  reviewed:TRUE",
+    '  note: "reviewed:true"',
+    "  ; reviewed:true",
+    "  Trueé:Cash  -5 USD",
+    "  False日本:Food  5 USD",
+    "",
+  ].join("\n");
+  const unicodeParsed = await parseLedgerFiles(
+    { "main.bean": unicodeRoot },
+    "main.bean",
+  );
+  deepStrictEqual(
+    [
+      unicodeParsed.valid,
+      unicodeParsed.errors,
+      unicodeParsed.directives.map((directive) => directive.type),
+    ],
+    [true, [], ["open", "open", "transaction"]],
+    "Unicode roots starting with True/False load clean and keep every directive (w31-routine/593)",
+  );
+
   console.log(
-    "✓ a bool spelled true, True, false or False is stock's invalid token, and its directive leaves every balance and fails a write's preview (w31-routine/248)",
+    "✓ a bool spelled true, True, false or False (spaced or colon-glued) is stock's invalid token, its directive leaves every balance and fails a write's preview, and Unicode True/False roots stay clean (w31-routine/248, w31-routine/593)",
   );
 }
