@@ -1085,6 +1085,21 @@ function wordCountsOf(significant: Token[]): Map<string, number> {
   return known;
 }
 
+/** Whether `own[at]` ends a bare `ORDER BY` ordinal (with optional `ASC`/`DESC`). */
+function endsOrderOrdinal(own: Own[], at: number): boolean {
+  const next = own[at + 1];
+  const after =
+    next !== undefined &&
+    next.rel === 0 &&
+    next.clause === "order" &&
+    (lower(next.token) === "asc" || lower(next.token) === "desc")
+      ? own[at + 2]
+      : next;
+  if (after === undefined || after.clause !== "order") return true;
+  const { text } = after.token;
+  return after.rel === 0 && (text === "," || text === ";" || text === ")");
+}
+
 /**
  * Whether an `ORDER BY` ordinal reads one of `items` by position, or would
  * read a hidden column a fill appends. Stock resolves an ordinal against the
@@ -1105,9 +1120,24 @@ export function ordersByOrdinal(own: Own[], items: number[]): boolean {
     if (rel !== 0 || clause !== "order" || !/^\d+$/.test(token.text)) {
       return false;
     }
-    const previous = lower(own[at - 1]?.token);
-    if (previous !== "by" && previous !== ",") return false;
+    const previous = own[at - 1];
+    if (
+      previous === undefined ||
+      previous.rel !== 0 ||
+      previous.clause !== "order"
+    ) {
+      return false;
+    }
+    const afterComma = previous.token.text === ",";
+    const afterOrderBy =
+      lower(previous.token) === "by" &&
+      own[at - 2]?.rel === 0 &&
+      own[at - 2]?.clause === "order" &&
+      lower(own[at - 2]?.token) === "order";
+    if (!afterComma && !afterOrderBy) return false;
+    if (!endsOrderOrdinal(own, at)) return false;
     const index = Number(token.text) - 1;
+    if (index < 0) return false;
     return index >= width || read.has(index);
   });
 }

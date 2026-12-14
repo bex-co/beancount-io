@@ -98,6 +98,48 @@ describe("withStockEntryAccounts", () => {
       "SELECT date, accounts FROM #entries ORDER BY 00",
       "SELECT date, accounts, id FROM #entries ORDER BY 00",
     ],
+    [
+      "SELECT date, accounts FROM #entries ORDER BY date, 00",
+      "SELECT date, accounts, id FROM #entries ORDER BY date, 00",
+    ],
+    // w31-routine/589: 2nd+ ORDER BY keys that are valid non-tainted ordinals
+    // or non-ordinal expressions still rewrite and fill accounts.
+    [
+      "SELECT date, accounts FROM #entries ORDER BY date, 1",
+      "SELECT date, accounts, id FROM #entries ORDER BY date, 1",
+    ],
+    [
+      "SELECT date, accounts FROM #entries ORDER BY date, 1 + 0",
+      "SELECT date, accounts, id FROM #entries ORDER BY date, 1 + 0",
+    ],
+    [
+      "SELECT date, accounts FROM #entries ORDER BY date, 2 + 0",
+      "SELECT date, accounts, id FROM #entries ORDER BY date, 2 + 0",
+    ],
+    [
+      "SELECT date, accounts FROM #entries ORDER BY date, 3 + 0",
+      "SELECT date, accounts, id FROM #entries ORDER BY date, 3 + 0",
+    ],
+    [
+      "SELECT date, accounts FROM #entries ORDER BY date, 2026-01-01",
+      "SELECT date, accounts, id FROM #entries ORDER BY date, 2026-01-01",
+    ],
+    [
+      "SELECT date, accounts FROM #entries ORDER BY 2 + 0",
+      "SELECT date, accounts, id FROM #entries ORDER BY 2 + 0",
+    ],
+    [
+      "SELECT date, accounts FROM #entries ORDER BY 3 + 0",
+      "SELECT date, accounts, id FROM #entries ORDER BY 3 + 0",
+    ],
+    [
+      "SELECT date, accounts FROM #entries ORDER BY 2026-01-01",
+      "SELECT date, accounts, id FROM #entries ORDER BY 2026-01-01",
+    ],
+    [
+      "SELECT date, accounts FROM #entries ORDER BY date, narration",
+      "SELECT date, accounts, id FROM #entries ORDER BY date, narration",
+    ],
     // w31-routine/544: clause-keyword aliases before FROM #entries do not
     // hijack fromAt or hide plain accounts / IN accounts rewrites.
     [
@@ -167,6 +209,13 @@ describe("withStockEntryAccounts", () => {
     "SELECT accounts FROM #entries WHERE type = 'open' ORDER BY 2",
     "SELECT date, accounts FROM #entries WHERE type = 'open' ORDER BY 3",
     "SELECT accounts FROM #entries WHERE 'Assets:Cash' IN accounts ORDER BY 2",
+    // w31-routine/589: 2nd+ ORDER BY ordinals naming accounts or past the
+    // visible SELECT width must be refused just like 1st-position ordinals.
+    "SELECT date, accounts FROM #entries ORDER BY date, 3 LIMIT 4",
+    "SELECT date, accounts FROM #entries WHERE date = 2026-01-01 ORDER BY date, 2",
+    "SELECT date, accounts FROM #entries ORDER BY date DESC, 2 ASC",
+    "SELECT date, accounts FROM #entries ORDER BY date, narration, 3 DESC LIMIT 4",
+    "SELECT date, accounts FROM #entries ORDER BY 1, 2",
     "SELECT *, accounts FROM #entries",
     "SELECT date FROM #entries WHERE upper('assets:cash') IN accounts",
     "SELECT date FROM #entries WHERE accounts IS NOT NULL",

@@ -137,6 +137,43 @@ describe("query accounts on #entries", () => {
     );
   });
 
+  it("refuses 2nd+ ORDER BY ordinals targeting accounts or past the visible width (w31-routine/589)", async () => {
+    for (const query of [
+      "SELECT date, accounts FROM #entries ORDER BY date, 3 LIMIT 4",
+      "SELECT date, accounts FROM #entries WHERE date = 2026-01-01 ORDER BY date, 2",
+    ]) {
+      mockRan.length = 0;
+      const result = await run(query);
+      expect(mockRan).toEqual([]);
+      expect(result.errors[0]?.message).toMatch(
+        /^accounts on #entries is not supported here/,
+      );
+    }
+  });
+
+  it("answers and fills accounts when a 2nd ORDER BY ordinal names a safe column (w31-routine/589)", async () => {
+    mockEngine.answer = () => ({
+      columns: ["date", "accounts", "id"],
+      rows: [
+        ["2026-01-01", [], 0],
+        ["2026-01-02", [], 1],
+      ],
+      errors: [],
+    });
+    mockEngine.names = ["date", "accounts"];
+    const result = await run(
+      "SELECT date, accounts FROM #entries ORDER BY date, 1",
+    );
+    expect(mockRan).toEqual([
+      "SELECT date, accounts, id FROM #entries ORDER BY date, 1",
+    ]);
+    expect(result.columns).toEqual(["date", "accounts"]);
+    expect(result.rows).toEqual([
+      ["2026-01-01", ["Assets:Cash"]],
+      ["2026-01-02", ["Assets:Cash"]],
+    ]);
+  });
+
   it("leaves a query that keeps only transactions alone", async () => {
     mockEngine.answer = () => ({ columns: ["n"], rows: [[2]], errors: [] });
     const query =

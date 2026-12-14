@@ -187,6 +187,24 @@ describe("withStockOtherAccounts", () => {
       "SELECT other_accounts AS from FROM #postings",
       "SELECT other_accounts AS from, id, account FROM #postings",
     ],
+    // w31-routine/589: 2nd+ ORDER BY keys naming a safe column or expression
+    // still rewrite with the hidden columns.
+    [
+      "SELECT date, other_accounts ORDER BY date, 1",
+      "SELECT date, other_accounts, id, account ORDER BY date, 1",
+    ],
+    [
+      "SELECT date, other_accounts ORDER BY date, 1 + 0",
+      "SELECT date, other_accounts, id, account ORDER BY date, 1 + 0",
+    ],
+    [
+      "SELECT date, other_accounts ORDER BY date, 3 + 0",
+      "SELECT date, other_accounts, id, account ORDER BY date, 3 + 0",
+    ],
+    [
+      "SELECT date, other_accounts ORDER BY date, narration",
+      "SELECT date, other_accounts, id, account ORDER BY date, narration",
+    ],
   ])("%s", (query, expected) => {
     expect(rewrite(query)).toBe(expected);
   });
@@ -288,6 +306,13 @@ describe("otherAccountsError", () => {
     "SELECT account, other_accounts ORDER BY 2",
     // An ordinal past the list would sort by the hidden id.
     "SELECT account, other_accounts ORDER BY 3",
+    // w31-routine/589: 2nd+ ORDER BY ordinals naming other_accounts or past
+    // the visible SELECT width are refused consistently with 1st ordinals.
+    "SELECT date, other_accounts ORDER BY date, 2",
+    "SELECT date, other_accounts ORDER BY date, 3",
+    "SELECT date, other_accounts ORDER BY date, 4",
+    "SELECT date, other_accounts ORDER BY date DESC, 2 ASC",
+    "SELECT date, other_accounts ORDER BY date, account, 3 DESC LIMIT 4",
     "SELECT account, other_accounts AS o ORDER BY o",
     "SELECT account, other_accounts, count(*) GROUP BY account",
     "SELECT * , other_accounts FROM #postings",
@@ -315,6 +340,11 @@ describe("otherAccountsError", () => {
   it.each([
     "SELECT date, account, other_accounts",
     "SELECT account, other_accounts AS o ORDER BY account DESC LIMIT 2",
+    "SELECT date, other_accounts ORDER BY date, 1",
+    "SELECT date, other_accounts ORDER BY date, 1 + 0",
+    "SELECT date, other_accounts ORDER BY date, 2 + 0",
+    "SELECT date, other_accounts ORDER BY date, 3 + 0",
+    "SELECT date, other_accounts ORDER BY date, narration",
     "SELECT date, account, other_accounts FROM (year = 2026) WHERE account = 'Assets:Broker'",
     "SELECT date, account, other_accounts FROM ((year = 2026))",
     "SELECT date, account, other_accounts FROM (payee >= 'A' AND payee <= 'Z')",
