@@ -2158,3 +2158,187 @@ describe("unloaded files do not participate in budget gating (w31-routine/549)",
       },
     ));
 });
+
+// w31-routine/551: stock Beancount, rustledger and Fava require no whitespace
+// adjacent to quoted strings and unescape string literals (`cunescape`), so
+// file writes (`createLedgerFiles`, `updateLedgerFiles`, REST PUT) must gate
+// those spellings for unopened, closed, orphaned and currency-mismatched budgets.
+describe("file write budget gating handles tight spacing and escaped custom types (w31-routine/551)", () => {
+  const OPENS = [
+    "2026-01-01 open Expenses:Food:Groceries USD",
+    "2026-01-01 open Expenses:Rent USD",
+    "2026-03-31 close Expenses:Rent",
+  ].join("\n");
+  const MAIN = `${OPENS}\n`;
+  const UNOPENED =
+    "budget account Expenses:NeverOpened is not opened in this ledger, nor is any account under it; nearest: Expenses:Food:Groceries, Expenses:Rent";
+  const CLOSED =
+    "budget account Expenses:Rent is closed on 2026-03-31 at main.bean:3, on or before the budget's date 2026-04-01";
+  const FOREIGN =
+    "Expenses:Food:Groceries is opened at main.bean:1 for USD only, so a EUR budget on Expenses:Food:Groceries would match no spending";
+
+  const ledger = (files: Record<string, string> = { "main.bean": MAIN }) => ({
+    projected: [],
+    files,
+    accounts: ["Expenses:Food:Groceries", "Expenses:Rent"],
+    loaded: Object.keys(files),
+  });
+
+  const invalidCases = [
+    [
+      'unopened custom"budget"',
+      '2026-02-10 custom"budget" Expenses:NeverOpened "monthly" 100.00 USD',
+      UNOPENED,
+    ],
+    [
+      'unopened custom "bud\\get"',
+      String.raw`2026-02-10 custom "bud\get" Expenses:NeverOpened "monthly" 100.00 USD`,
+      UNOPENED,
+    ],
+    [
+      'closed custom"budget"',
+      '2026-04-01 custom"budget" Expenses:Rent "monthly" 100.00 USD',
+      CLOSED,
+    ],
+    [
+      'currency-mismatched custom"budget"',
+      '2026-02-10 custom"budget" Expenses:Food:Groceries "monthly" 100.00 EUR',
+      FOREIGN,
+    ],
+    [
+      'currency-mismatched Account"monthly"',
+      '2026-02-10 custom "budget" Expenses:Food:Groceries"monthly" 100.00 EUR',
+      FOREIGN,
+    ],
+    [
+      'currency-mismatched "Account""monthly"',
+      '2026-02-10 custom "budget" "Expenses:Food:Groceries""monthly" 100.00 EUR',
+      FOREIGN,
+    ],
+    [
+      'currency-mismatched "monthly"100.00 EUR',
+      '2026-02-10 custom "budget" Expenses:Food:Groceries "monthly"100.00 EUR',
+      FOREIGN,
+    ],
+  ] as const;
+
+  it.each(invalidCases)(
+    "previews and refuses %s on updateLedgerFiles, createLedgerFiles, and REST PUT",
+    (_label, line, message) =>
+      withFixture(ledger(), async (f) => {
+        const edit = {
+          files: [
+            {
+              path: "main.bean",
+              old_string: "2026-03-31 close Expenses:Rent",
+              new_string: `2026-03-31 close Expenses:Rent\n${line}`,
+            },
+          ],
+        };
+        const preview = await f.mcp("updateLedgerFiles", {
+          ...edit,
+          dry_run: true,
+        });
+        expect(
+          (preview.structuredContent as any).result.validation,
+        ).toMatchObject({
+          valid: false,
+          newErrors: [
+            {
+              message: expect.stringContaining(message),
+              source: "main.bean:4",
+            },
+          ],
+        });
+
+        const updated = await f.mcp("updateLedgerFiles", {
+          ...edit,
+          dry_run: false,
+        });
+        expect(updated.structuredContent).toMatchObject({
+          error: {
+            code: "VALIDATION_FAILED",
+            message: expect.stringContaining(message),
+          },
+        });
+
+        const rest = await f.send("PUT", "main.bean", {
+          content: `${MAIN}${line}\n`,
+          sha: shaOf("main.bean"),
+        });
+        expect(rest.status).toBe(400);
+        expect(((await rest.json()) as any).error).toMatchObject({
+          code: "VALIDATION_FAILED",
+          message: expect.stringContaining(message),
+        });
+        expect(f.changeLedgerFiles).not.toHaveBeenCalled();
+      }),
+  );
+
+  it('refuses createLedgerFiles adding a loaded file with custom"budget" on an unopened account', () =>
+    withFixture(
+      {
+        projected: [],
+        files: { "main.bean": `${MAIN}include "budgets.bean"\n` },
+        missing: ["budgets.bean"],
+        accounts: ["Expenses:Food:Groceries", "Expenses:Rent"],
+        loaded: ["main.bean", "budgets.bean"],
+      },
+      async (f) => {
+        const created = await f.mcp("createLedgerFiles", {
+          files: [
+            {
+              path: "budgets.bean",
+              content:
+                '2026-02-10 custom"budget" Expenses:NeverOpened "monthly" 100.00 USD\n',
+            },
+          ],
+          dry_run: false,
+        });
+        expect(created.structuredContent).toMatchObject({
+          error: {
+            code: "VALIDATION_FAILED",
+            message: expect.stringContaining(`${UNOPENED} (budgets.bean:1)`),
+          },
+        });
+        expect(f.changeLedgerFiles).not.toHaveBeenCalled();
+      },
+    ));
+
+  it('orphans custom"budget" and custom "bud\\get" when their account\'s open is dropped', () =>
+    withFixture(
+      ledger({
+        "main.bean": MAIN,
+        "budgets.bean": [
+          '2026-02-10 custom"budget" Expenses:Food:Groceries "monthly" 100.00 USD',
+          String.raw`2026-02-11 custom "bud\get" Expenses:Food:Groceries "monthly" 100.00 USD`,
+          "",
+        ].join("\n"),
+      }),
+      async (f) => {
+        const response = await f.send("PUT", "main.bean", {
+          content:
+            "2026-01-01 open Expenses:Rent USD\n2026-03-31 close Expenses:Rent\n",
+          sha: shaOf("main.bean"),
+          dryRun: true,
+        });
+        expect(await response.json()).toMatchObject({
+          valid: false,
+          newErrors: [
+            {
+              message: expect.stringContaining(
+                "budget account Expenses:Food:Groceries is not opened",
+              ),
+              source: "budgets.bean:1",
+            },
+            {
+              message: expect.stringContaining(
+                "budget account Expenses:Food:Groceries is not opened",
+              ),
+              source: "budgets.bean:2",
+            },
+          ],
+        });
+      },
+    ));
+});

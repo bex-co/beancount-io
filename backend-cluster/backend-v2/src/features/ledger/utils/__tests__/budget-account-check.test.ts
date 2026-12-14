@@ -275,6 +275,107 @@ describe("extractSingleBudget", () => {
       quoted: true,
     });
   });
+
+  // w31-routine/551: stock Beancount, rustledger and Fava require no spaces
+  // adjacent to quoted strings and unescape string literals (`cunescape`).
+  it.each([
+    [
+      '2026-02-10 custom"budget" Expenses:Food "monthly" 100.00 EUR',
+      { account: "Expenses:Food", date: "2026-02-10", currency: "EUR" },
+    ],
+    [
+      String.raw`2026-02-10 custom "bud\get" Expenses:Food "monthly" 100.00 EUR`,
+      { account: "Expenses:Food", date: "2026-02-10", currency: "EUR" },
+    ],
+    [
+      String.raw`2026-02-10 custom"bud\get" Expenses:Food "monthly" 100.00 EUR`,
+      { account: "Expenses:Food", date: "2026-02-10", currency: "EUR" },
+    ],
+    [
+      '2026-02-10 custom "budget"Expenses:Food "monthly" 100.00 EUR',
+      { account: "Expenses:Food", date: "2026-02-10", currency: "EUR" },
+    ],
+    [
+      '2026-02-10 custom "budget" Expenses:Food"monthly" 100.00 EUR',
+      { account: "Expenses:Food", date: "2026-02-10", currency: "EUR" },
+    ],
+    [
+      '2026-02-10 custom "budget" "Expenses:Food""monthly" 100.00 EUR',
+      {
+        account: "Expenses:Food",
+        date: "2026-02-10",
+        currency: "EUR",
+        quoted: true,
+      },
+    ],
+    [
+      '2026-02-10 custom "budget" Expenses:Food "monthly"100.00 EUR',
+      { account: "Expenses:Food", date: "2026-02-10", currency: "EUR" },
+    ],
+    [
+      '2026-02-10 custom "budget" Expenses:Food "monthly"100.00EUR',
+      { account: "Expenses:Food", date: "2026-02-10", currency: "EUR" },
+    ],
+    [
+      String.raw`2026-02-10 custom"bud\get"Expenses:Food"monthly"100.00EUR`,
+      { account: "Expenses:Food", date: "2026-02-10", currency: "EUR" },
+    ],
+    [
+      '2026-02-10 custom"budget""Expenses:Food""monthly"100.00EUR',
+      {
+        account: "Expenses:Food",
+        date: "2026-02-10",
+        currency: "EUR",
+        quoted: true,
+      },
+    ],
+    [
+      String.raw`2026-02-10 custom "budget" Expenses:Food "mo\"nthly" 100.00 EUR`,
+      { account: "Expenses:Food", date: "2026-02-10", currency: "EUR" },
+    ],
+    [
+      String.raw`2026-02-10 custom "budget" Expenses:Food "mont\hly"100.00 EUR`,
+      { account: "Expenses:Food", date: "2026-02-10", currency: "EUR" },
+    ],
+    [
+      '2026-02-10 custom "budget" Expenses:Food "monthly"(40+10)EUR',
+      { account: "Expenses:Food", date: "2026-02-10", currency: "EUR" },
+    ],
+    [
+      '2026-02-10 custom "budget" Expenses:Food "monthly"50/ESZ26',
+      { account: "Expenses:Food", date: "2026-02-10", currency: "/ESZ26" },
+    ],
+    [
+      '2026-02-10 custom "budget" Expenses:Food "monthly"50"USD"',
+      { account: "Expenses:Food", date: "2026-02-10" },
+    ],
+    [
+      '2026-02-10 custom "budget" Expenses:Food "monthly"USD',
+      { account: "Expenses:Food", date: "2026-02-10" },
+    ],
+  ])("reads tight spacing and string escapes: %s", (line, expected) => {
+    expect(extractSingleBudget(line)).toEqual(expected);
+    expect(
+      extractDirectiveBudgetAccounts(parseDirectiveText(line)).budgets,
+    ).toEqual([{ index: 0, ...expected }]);
+    expect(fileBudgetAccounts(`${line}\n`).budgets).toEqual([
+      { line: 1, ...expected },
+    ]);
+  });
+
+  it.each([
+    String.raw`2026-02-10 custom "bud\nget" Expenses:Food "monthly" 100.00 EUR`,
+    String.raw`2026-02-10 custom "bud\\get" Expenses:Food "monthly" 100.00 EUR`,
+    String.raw`2026-02-10 custom "budge\t" Expenses:Food "monthly" 100.00 EUR`,
+    String.raw`2026-02-10 custom "\budget" Expenses:Food "monthly" 100.00 EUR`,
+    '2026-02-10 custom"budgets" Expenses:Food "monthly" 100.00 EUR',
+  ])("ignores non-budget escaped/tight custom types: %s", (line) => {
+    expect(extractSingleBudget(line)).toBeUndefined();
+    expect(
+      extractDirectiveBudgetAccounts(parseDirectiveText(line)).budgets,
+    ).toEqual([]);
+    expect(fileBudgetAccounts(`${line}\n`).budgets).toEqual([]);
+  });
 });
 
 // w31-routine/168: what a file write adds is read from the whole file it leaves.

@@ -79,17 +79,17 @@ function favaBudgetFault(
 
 /**
  * A `custom` header as written: `<date> custom "<type>"`, then the rest of
- * its line.
+ * its line (with or without a space before `"<type>"`, w31-routine/551).
  */
 const WRITTEN_CUSTOM = withStockLines(
   new RegExp(
-    String.raw`^(${SOURCE_DATE})[ \t]+custom[ \t]+"((?:[^"\\]|\\.)*)"([^\n]*)`,
+    String.raw`^(${SOURCE_DATE})[ \t]+custom[ \t]*"((?:[^"\\]|\\.)*)"([^\n]*)`,
     "u",
   ),
 );
 
-/** Where a written value ends: at a blank, a comment or the line's end. */
-const VALUE_END = String.raw`(?=[ \t;]|$)`;
+/** Where a written value ends: at a blank, a quote, a comment or the line's end. */
+const VALUE_END = String.raw`(?=[ \t\r";]|$)`;
 
 /**
  * A number as written, with its signs and parentheses, and an expression of
@@ -171,12 +171,12 @@ function writtenBudget(
   if (header === null) return undefined;
   if (unescapeStringLiteral(header[2]!) !== "budget") return undefined;
   const kinds: string[] = [];
-  let rest = header[3]!.replace(/^[ \t]+/u, "");
+  let rest = header[3]!.replace(/^[ \t\r]+/u, "");
   while (rest !== "" && !rest.startsWith(";")) {
     const read = readValue(rest);
     kinds.push(read?.[0] ?? UNREAD);
     if (read === undefined) break;
-    rest = rest.slice(read[1]).replace(/^[ \t]+/u, "");
+    rest = rest.slice(read[1]).replace(/^[ \t\r]+/u, "");
   }
   return { date: sourceDateOf(header[1]!)!, kinds };
 }

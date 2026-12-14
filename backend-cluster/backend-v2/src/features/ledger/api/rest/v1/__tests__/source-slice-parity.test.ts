@@ -2458,6 +2458,102 @@ describe.each(["rest", "gql", "mcp"])(
       });
     });
 
+    // w31-routine/551: tight spacing around quoted strings and string escapes
+    // in `custom "budget"` must run unopened, closed, and currency checks on
+    // updateEntrySource across REST, GraphQL, and MCP.
+    describe("written with tight spacing or escaped custom type (w31-routine/551)", () => {
+      const UNOPENED =
+        "entry 0: budget account Expenses:DoesNotExist is not opened in this ledger, nor is any account under it; nearest: Expenses:Food:Coffee, Expenses:Food:Groceries";
+      const CLOSED =
+        "entry 0: budget account Expenses:Food:Coffee is closed on 2026-03-31 at main.bean:9, on or before the budget's date 2026-04-01";
+      const FOREIGN =
+        "entry 0: Expenses:Food:Coffee is opened at main.bean:2 for USD only, so a EUR budget on Expenses:Food:Coffee would match no spending";
+
+      const budgetFixture = async () => {
+        const f = await fixture();
+        f.state.openCurrencies = { "Expenses:Food:Coffee": ["USD"] };
+        f.state.closes = [
+          { account: "Expenses:Food:Coffee", date: "2026-03-31", lineno: 9 },
+        ];
+        return f;
+      };
+
+      const cases = [
+        [
+          'unopened custom"budget"',
+          '2026-02-10 custom"budget" Expenses:DoesNotExist "monthly" 100 USD\n',
+          UNOPENED,
+        ],
+        [
+          'unopened custom "bud\\get"',
+          String.raw`2026-02-10 custom "bud\get" Expenses:DoesNotExist "monthly" 100 USD` +
+            "\n",
+          UNOPENED,
+        ],
+        [
+          'closed custom"budget"',
+          '2026-04-01 custom"budget" Expenses:Food:Coffee "monthly" 100 USD\n',
+          CLOSED,
+        ],
+        [
+          'currency-mismatched Account"monthly"',
+          '2026-02-10 custom "budget" Expenses:Food:Coffee"monthly" 100.00 EUR\n',
+          FOREIGN,
+        ],
+        [
+          'currency-mismatched "Account""monthly"',
+          '2026-02-10 custom "budget" "Expenses:Food:Coffee""monthly" 100.00 EUR\n',
+          FOREIGN,
+        ],
+        [
+          'currency-mismatched "monthly"100.00 EUR',
+          '2026-02-10 custom "budget" Expenses:Food:Coffee "monthly"100.00 EUR\n',
+          FOREIGN,
+        ],
+      ] as const;
+
+      it.each(cases)(
+        "previews %s as valid: false and refuses committing with VALIDATION_FAILED",
+        async (_label, newContent, message) => {
+          const f = await budgetFixture();
+          const before = [...f.slices];
+          try {
+            const preview = await f.call(surface, "update", {
+              ...args("update"),
+              newContent,
+              ...dryFlag(),
+            });
+            expect(preview.success).toBe(true);
+            expect([...f.slices]).toEqual(before);
+            const body = preview.result as Record<string, any>;
+            expect(surface === "mcp" ? body.validation : body).toMatchObject({
+              valid: false,
+              newErrors: [{ message: expect.stringContaining(message) }],
+            });
+
+            const commit = await f.call(surface, "update", {
+              ...args("update"),
+              newContent,
+            });
+            expect(commit.success).toBe(false);
+            expect([...f.slices]).toEqual(before);
+            const refusal =
+              surface === "rest"
+                ? (commit.result as { error?: unknown }).error
+                : surface === "gql"
+                  ? commit.errors?.[0]?.originalError
+                  : (commit.full as { error?: unknown }).error;
+            expect(refusal).toMatchObject({
+              [surface === "gql" ? "category" : "code"]: "VALIDATION_FAILED",
+              message: expect.stringContaining(message),
+            });
+          } finally {
+            await f.close();
+          }
+        },
+      );
+    });
+
     it("preserves CONFLICT for a stale sha256sum even when the budget account is unopened", async () => {
       const f = await fixture();
       const before = [...f.slices];

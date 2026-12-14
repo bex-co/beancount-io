@@ -13,15 +13,17 @@ const OPEN_HEADER = new RegExp(
   "u",
 );
 /**
- * A budget's header through its account: an account token, or a string on
- * the header's line. Stock reads a quoted first value as a string, and Fava
- * 1.31 keys the budget by its text all the same (`tuple[str, str, Amount]`),
- * so `custom "budget" "Expenses:Food"` is a budget on `Expenses:Food`, with or
- * without a space before the string (w31-routine/450).
+ * A budget's header through its account: `custom` and its quoted type string
+ * (with or without spaces adjacent to quoted strings, its escapes read in
+ * {@link budgetAccount}, w31-routine/551), then an account token or a string
+ * on the header's line. Stock reads a quoted first value as a string, and
+ * Fava 1.31 keys the budget by its text all the same (`tuple[str, str, Amount]`),
+ * so `custom "budget" "Expenses:Food"` is a budget on `Expenses:Food`
+ * (w31-routine/450).
  */
 const BUDGET_HEADER = withStockLines(
   new RegExp(
-    String.raw`^${SOURCE_DATE}[ \t]+custom[ \t]+"budget"(?:[ \t]+([^\s";]+)|[ \t]*"((?:[^"\\]|\\.)*)")`,
+    String.raw`^${SOURCE_DATE}[ \t]+custom[ \t]*"((?:[^"\\]|\\.)*)"[ \t]*(?:"((?:[^"\\]|\\.)*)"|([^\s";]+))`,
     "u",
   ),
 );
@@ -31,7 +33,10 @@ const BUDGET_HEADER = withStockLines(
  * string's text as stock reads it.
  */
 function budgetAccount(header: string): string | undefined {
-  const [, token, quoted] = BUDGET_HEADER.exec(header) ?? [];
+  const match = BUDGET_HEADER.exec(header);
+  if (!match) return undefined;
+  const [, customType, quoted, token] = match;
+  if (unescapeStringLiteral(customType!) !== "budget") return undefined;
   if (quoted !== undefined) return unescapeStringLiteral(quoted);
   return token && ACCOUNT_START.test(token) ? token : undefined;
 }

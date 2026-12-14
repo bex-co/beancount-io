@@ -285,6 +285,80 @@ describe("budgets Fava 1.31 cannot read (w31-routine/449)", () => {
     ]);
   });
 
+  // w31-routine/551: stock Beancount and rustledger need no space adjacent to
+  // quoted strings, so `custom"budget"` and tightly spaced values must keep
+  // their file and line on `FAVA_BUDGET` errors.
+  it('locates FAVA_BUDGET errors on custom"budget" and tightly spaced tokens', () => {
+    const tight = ledger([
+      ...HEAD,
+      [
+        '2026-01-01 custom"budget" Expenses:Food "bogus" 100.00 USD',
+        budget(
+          "2026-01-01",
+          account("Expenses:Food"),
+          string("bogus"),
+          amount("100.00", "USD"),
+        ),
+      ],
+      [
+        String.raw`2026-01-01 custom"bud\get"Expenses:Food"bogus"100.00EUR`,
+        budget(
+          "2026-01-01",
+          account("Expenses:Food"),
+          string("bogus"),
+          amount("100.00", "EUR"),
+        ),
+      ],
+      [
+        '2026-01-01 custom "budget" Expenses:Food "monthly" 100.00 USD"extra"\r',
+        budget(
+          "2026-01-01",
+          account("Expenses:Food"),
+          string("monthly"),
+          amount("100.00", "USD"),
+          string("extra"),
+        ),
+      ],
+      [
+        '2026-01-01 custom "budget" Expenses:Food "monthly" 100.00 EUR"extra"\r',
+        budget(
+          "2026-01-01",
+          account("Expenses:Food"),
+          string("monthly"),
+          amount("100.00", "EUR"),
+          string("extra"),
+        ),
+      ],
+    ]);
+    // Pass the EUR 4-value directive before the USD one to verify VALUE_END
+    // distinguishes `USD"extra"` from `EUR"extra"` on the same day.
+    const reordered = {
+      files: tight.files,
+      directives: [
+        tight.directives[0]!,
+        tight.directives[1]!,
+        tight.directives[3]!,
+        tight.directives[2]!,
+      ],
+    };
+    expect(errorsOf(reordered)).toEqual([
+      ["main.bean:4", INTERVAL, "FAVA_BUDGET", "error"],
+      ["main.bean:5", INTERVAL, "FAVA_BUDGET", "error"],
+      [
+        "main.bean:7",
+        `${FAVA}Expected \`array\` of length 3, got 4`,
+        "FAVA_BUDGET",
+        "error",
+      ],
+      [
+        "main.bean:6",
+        `${FAVA}Expected \`array\` of length 3, got 4`,
+        "FAVA_BUDGET",
+        "error",
+      ],
+    ]);
+  });
+
   describe("under the ledger's fiscal-year-end", () => {
     const fiscal = (end: string, interval: string) =>
       ledger([

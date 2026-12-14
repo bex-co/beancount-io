@@ -213,6 +213,30 @@ describe("orphanedBudgets", () => {
       orphanedBudgets(...write(before, { "accounts.bean": `${COFFEE}\n` })),
     ).toEqual([at("budgets.bean", 1), at("budgets.bean", 2)]);
   });
+
+  // w31-routine/551: tight spacing and escaped custom types (`custom"budget"`,
+  // `custom "bud\get"`, `custom"budget"Expenses:Food:Groceries"monthly"`)
+  // declare real Fava budgets too.
+  it("names a budget written without spaces or with an escaped custom type", () => {
+    const before = ledger({
+      "budgets.bean": [
+        '2026-09-01 custom"budget" Expenses:Food:Groceries "monthly" 1 USD',
+        String.raw`2026-09-01 custom "bud\get" Expenses:Food:Groceries "monthly" 1 USD`,
+        '2026-09-01 custom"budget"Expenses:Food:Groceries"monthly"1 USD',
+        String.raw`2026-09-01 custom"bud\get""Expenses:Food:Groceries""monthly"1 USD`,
+        String.raw`2026-09-01 custom "bud\nget" Expenses:Food:Groceries "monthly" 1 USD`,
+        "",
+      ].join("\n"),
+    });
+    expect(
+      orphanedBudgets(...write(before, { "accounts.bean": `${COFFEE}\n` })),
+    ).toEqual([
+      at("budgets.bean", 1),
+      at("budgets.bean", 2),
+      at("budgets.bean", 3),
+      at("budgets.bean", 4),
+    ]);
+  });
 });
 
 describe("unopenedBudgetAccount", () => {

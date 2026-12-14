@@ -109,6 +109,25 @@ export async function verifyFavaBudgetErrors(): Promise<void> {
     fail("the errors list Fava 1.31's error at each budget it refuses"),
   );
 
+  // w31-routine/551: `custom"budget"`, escaped `"bud\get"`, and tight spacing
+  // around quoted strings are valid Beancount and keep their file:line source.
+  const tight = data(
+    "tight",
+    [
+      ...HEAD,
+      '2026-01-01 custom"budget" Expenses:Food "bogus" 100.00 USD',
+      String.raw`2026-01-01 custom "bud\get" Expenses:Food "bogus" 100.00 USD`,
+      '2026-01-01 custom "budget" Expenses:Food"bogus" 100.00 USD',
+      '2026-01-01 custom "budget" Expenses:Food "bogus"100.00 USD',
+      "",
+    ].join("\n"),
+  );
+  deepStrictEqual(
+    errorsOf(await tight.service.getErrors(tight.params)),
+    [5, 6, 7, 8].map((lineno) => [{ filename: "main.bean", lineno }, INTERVAL]),
+    fail("tightly spaced and escaped custom budget errors keep file:line"),
+  );
+
   // A line stock's parser refuses is no budget: the one below it, written
   // the same up to the tag, is the one Fava names.
   const tagged = data(

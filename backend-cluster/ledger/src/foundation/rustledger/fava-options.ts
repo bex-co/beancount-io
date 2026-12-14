@@ -407,10 +407,14 @@ function fiscalYearEndOptionError(entry: CustomDirective): string | undefined {
     : `Invalid 'fiscal_year_end' option: '${value}'.`;
 }
 
-/** A `fava-option` header as written: `<date> custom "fava-option" "<name>"`. */
+/**
+ * A `fava-option` header as written: `<date> custom "<type>" "<name>"`
+ * (with or without spaces adjacent to the quoted strings, its type unescaped
+ * in {@link locateEntries}, w31-routine/551).
+ */
 const WRITTEN_OPTION = withStockLines(
   new RegExp(
-    String.raw`^(${SOURCE_DATE})[ \t]+custom[ \t]+"fava-option"[ \t]+"((?:[^"\\]|\\.)*)"`,
+    String.raw`^(${SOURCE_DATE})[ \t]+custom[ \t]*"((?:[^"\\]|\\.)*)"[ \t]*"((?:[^"\\]|\\.)*)"`,
     "u",
   ),
 );
@@ -492,7 +496,9 @@ function locateEntries(
       written: (text) => {
         const header = WRITTEN_OPTION.exec(text);
         if (header === null) return undefined;
-        const name = unescapeStringLiteral(header[2]!).replace(/-/g, "_");
+        if (unescapeStringLiteral(header[2]!) !== FAVA_CUSTOM_TYPE)
+          return undefined;
+        const name = unescapeStringLiteral(header[3]!).replace(/-/g, "_");
         return `${sourceDateOf(header[1]!)}\u0000${name}`;
       },
       entry: (entry) => `${entry.date}\u0000${optionName(entry)}`,

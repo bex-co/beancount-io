@@ -64,6 +64,59 @@ describe("parseDirectiveText", () => {
     ]);
   });
 
+  // w31-routine/551: stock Beancount requires no whitespace between `custom`
+  // and its quoted type string and unescapes the string (`cunescape`).
+  it("classifies custom directives without space before quotes or with escaped types", () => {
+    const text = [
+      '2026-09-01 custom"budget" Expenses:Food "monthly" 400.00 USD',
+      String.raw`2026-09-01 custom "bud\get" Expenses:Food "monthly" 400.00 USD`,
+      String.raw`2026-09-01 custom"bud\get"Expenses:Food"monthly"400.00USD`,
+      '2026-09-01 custom"other" "x"',
+      '2026-09-01 custom"budgets" Expenses:Food "monthly" 1 USD',
+      String.raw`2026-09-01 custom "bud\nget" Expenses:Food "monthly" 1 USD`,
+      String.raw`2026-09-01 custom "bud\\get" Expenses:Food "monthly" 1 USD`,
+      String.raw`2026-09-01 custom "budge\t" Expenses:Food "monthly" 1 USD`,
+      String.raw`2026-09-01 custom "\budget" Expenses:Food "monthly" 1 USD`,
+      '2026-09-01 event"location""NYC"',
+      '2026-09-01 query"q""SELECT 1"',
+    ].join("\n");
+    const expected = [
+      "Budget",
+      "Budget",
+      "Budget",
+      "Custom",
+      "Custom",
+      "Custom",
+      "Custom",
+      "Custom",
+      "Custom",
+      "Event",
+      "Custom",
+    ];
+    expect(parseDirectiveText(text).map((d) => d.kind)).toEqual(expected);
+    expect(directiveHeaders(text).map((h) => h.kind)).toEqual(expected);
+
+    // Neither `custom"budget"` nor `custom"other"` is misclassified as a
+    // Transaction, so pushtag/pushmeta never annotate them.
+    const scoped = parseDirectiveText(
+      [
+        "pushtag #trip",
+        'pushmeta trip: "Lisbon"',
+        '2026-09-01 custom"budget" Expenses:Food "monthly" 400.00 USD',
+        '2026-09-01 custom"other" "x"',
+        "popmeta trip:",
+        "poptag #trip",
+      ].join("\n"),
+    );
+    expect(scoped.map((d) => [d.kind, d.text])).toEqual([
+      [
+        "Budget",
+        '2026-09-01 custom"budget" Expenses:Food "monthly" 400.00 USD',
+      ],
+      ["Custom", '2026-09-01 custom"other" "x"'],
+    ]);
+  });
+
   it("carries a comment above a directive along with it", () => {
     const [directive] = parseDirectiveText(
       `; groceries\n${txn("2026-03-01", "Shop")}`,

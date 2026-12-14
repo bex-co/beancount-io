@@ -367,7 +367,7 @@ class TagStack {
  * `resolveEntryFile` understands. Anything else after a date is a transaction
  * flag — `*`, `!`, `txn`, and the other flag characters Beancount allows.
  * Beancount has no `budget` keyword: a budget is a `custom` whose type is
- * `"budget"` ({@link BUDGET_TYPE}).
+ * `"budget"` ({@link CUSTOM_TYPE}).
  */
 const DATED_KEYWORDS: Record<string, DirectiveKind> = {
   open: "Open",
@@ -384,12 +384,31 @@ const DATED_KEYWORDS: Record<string, DirectiveKind> = {
 };
 
 /**
- * What follows `custom` on a budget's header. A `custom "budget"` is the
- * "Budget" kind, so `budget_file` routes it as it routes the same budget sent
- * to `addLedgerEntries`; reading every `custom` as "Custom" sent it to
- * `default_file` instead (w31-routine/151). Any other custom type stays "Custom".
+ * What stock's lexer reads each string escape as (`cunescape`): `\n`, `\t`,
+ * `\r`, `\f` and `\b` are their control characters, and any other escaped
+ * character is itself, so `\"` reads `"`, `\\` reads `\` and `\g` reads `g`.
  */
-const BUDGET_TYPE = /^[ \t]+"budget"/;
+const STRING_ESCAPES: Readonly<Record<string, string>> = {
+  n: "\n",
+  t: "\t",
+  r: "\r",
+  f: "\f",
+  b: "\b",
+};
+
+/** Unescape a Beancount string literal's body as stock's lexer reads it. */
+export const unescapeString = (text: string): string =>
+  text.replace(/\\(.)/gsu, (_, next: string) => STRING_ESCAPES[next] ?? next);
+
+/**
+ * What follows `custom` on a directive's header: an optional blank and its
+ * quoted type string (`custom"budget"` and `custom "bud\get"` read as stock's
+ * lexer reads them, w31-routine/551). When the unescaped type is `"budget"`,
+ * the directive is the `"Budget"` kind, so `budget_file` routes it as it
+ * routes the same budget sent to `addLedgerEntries` (w31-routine/151). Any
+ * other custom type stays `"Custom"`.
+ */
+const CUSTOM_TYPE = /^[ \t]*"((?:[^"\\]|\\.)*)"/;
 
 type DirectiveKind =
   | "Transaction"
@@ -420,9 +439,11 @@ export interface ParsedDirective {
  * Reading only `YYYY-MM-DD` left such an entry out of the file's date order, so
  * a new one landed above it (w31-routine/109). The ledger service reads source dates
  * the same way (`SOURCE_DATE`, w31-routine/106); the packages share no code, so it is
- * restated here.
+ * restated here. A keyword ends before a `"` too (`custom"budget"`,
+ * `event"loc"`, w31-routine/551), falling back to `\S+` when the token itself
+ * starts with `"`.
  */
-const DATE_LINE = /^((\d{4})[-/](\d{1,2})[-/](\d{1,2}))[ \t]+(\S+)/;
+const DATE_LINE = /^((\d{4})[-/](\d{1,2})[-/](\d{1,2}))[ \t]+([^\s"]+|\S+)/;
 
 interface DirectiveHead {
   /** `YYYY-MM-DD` however the line spells it, or null for an undated directive. */
@@ -437,11 +458,15 @@ function directiveHead(line: string): DirectiveHead | null {
   const dated = DATE_LINE.exec(line);
   if (dated) {
     const [head, written, year, month, day, keyword] = dated;
+    const customType =
+      keyword === "custom"
+        ? CUSTOM_TYPE.exec(line.slice(head.length))?.[1]
+        : undefined;
     return {
       date: `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`,
       written,
       kind:
-        keyword === "custom" && BUDGET_TYPE.test(line.slice(head.length))
+        customType !== undefined && unescapeString(customType) === "budget"
           ? "Budget"
           : (DATED_KEYWORDS[keyword] ?? "Transaction"),
     };

@@ -124,6 +124,21 @@ describe("fiscalYearEndOptionErrors (Fava 1.31's errors, at the line)", () => {
       ["options.bean", 3, INVALID("06/30")],
     ]);
   });
+
+  // w31-routine/551: stock Beancount and rustledger need no space before or
+  // between quoted strings and unescape the custom type (`cunescape`).
+  it.each([
+    '2020-01-01 custom"fava-option" "fiscal-year-end" "06-31"',
+    '2020-01-01 custom"fava-option""fiscal-year-end""06-31"',
+    String.raw`2020-01-01 custom "fava-opt\ion" "fiscal-year-end" "06-31"`,
+  ])(
+    "locates a declaration without spaces or with escaped type: %s",
+    (written) => {
+      expect(errorsOf([declare("06-31")], ledger(written))).toEqual([
+        ["main.bean", 2, INVALID("06-31")],
+      ]);
+    },
+  );
 });
 
 describe("ledgerFiscalYearEnd (bea's reading)", () => {

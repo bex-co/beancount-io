@@ -4084,3 +4084,151 @@ describe.each(["rest", "gql", "mcp"] as const)(
     });
   },
 );
+
+// w31-routine/551: stock Beancount, rustledger and Fava require no whitespace
+// adjacent to quoted strings and unescape string literals (`cunescape`), so
+// `custom"budget"`, `custom "bud\get"`, `Account"monthly"`, `"Account""monthly"`
+// and `"monthly"100 EUR` must route to `budget_file` and run unopened-account,
+// closed-account and unmatched-currency checks on every surface.
+describe.each(["rest", "gql", "mcp"] as const)(
+  'custom "budget" tight spacing and string escapes via %s (w31-routine/551)',
+  (surface) => {
+    const UNOPENED =
+      "directive 0: budget account Expenses:NeverOpened is not opened in this ledger, nor is any account under it; nearest: Expenses:Food:Coffee, Expenses:Food:Groceries";
+    const CLOSED =
+      "directive 0: budget account Expenses:Food:Coffee is closed on 2026-03-31 at main.bean:9, on or before the budget's date 2026-04-01";
+    const FOREIGN =
+      "directive 0: Expenses:Food:Coffee is opened at main.bean:2 for USD only, so a EUR budget on Expenses:Food:Coffee would match no spending";
+
+    const budgetFixture = async () => {
+      const f = await fixture();
+      f.state.openCurrencies = { "Expenses:Food:Coffee": ["USD"] };
+      f.state.closes = [
+        { account: "Expenses:Food:Coffee", date: "2026-03-31", lineno: 9 },
+      ];
+      return f;
+    };
+
+    type Validation = { valid: boolean; newErrors: { message: string }[] };
+    const validationOf = (data: Record<string, unknown>) =>
+      (data.validation ?? data) as Validation;
+
+    it.each([
+      [
+        'custom"budget"',
+        '2026-09-01 custom"budget" Expenses:Food:Groceries "monthly" 400.00 USD',
+      ],
+      [
+        'custom "bud\\get"',
+        String.raw`2026-09-01 custom "bud\get" Expenses:Food:Groceries "monthly" 400.00 USD`,
+      ],
+    ])(
+      'routes %s to budget_file while keeping custom"other" in default_file',
+      async (_label, line) => {
+        const f = await fixture();
+        f.state.routeBudgetsTo = "budgets.bean";
+        f.state.sourceFiles = ["main.bean"];
+        try {
+          const dry = await f.call(surface, { text: line, dryRun: true });
+          expect(dry.ok).toBe(true);
+          const preview = dry.ok ? (dry.data as Record<string, never>) : {};
+          expect(
+            (preview.diff as { path: string }[]).map(({ path }) => path),
+          ).toEqual(["budgets.bean", "main.bean"]);
+
+          const commit = await f.call(surface, { text: line });
+          expect(commit.ok).toBe(true);
+          expect(f.state.files.get("budgets.bean")).toBe(`${line}\n`);
+
+          const other = await f.call(surface, {
+            text: '2026-09-01 custom"other" "x"',
+            dryRun: true,
+          });
+          expect(other.ok).toBe(true);
+          const otherPreview = other.ok
+            ? (other.data as Record<string, never>)
+            : {};
+          expect(
+            (otherPreview.diff as { path: string }[]).map(({ path }) => path),
+          ).toEqual(["main.bean"]);
+        } finally {
+          await f.close();
+        }
+      },
+    );
+
+    const invalidCases = [
+      [
+        'unopened custom"budget"',
+        '2026-02-10 custom"budget" Expenses:NeverOpened "monthly" 100.00 USD',
+        UNOPENED,
+      ],
+      [
+        'unopened custom "bud\\get"',
+        String.raw`2026-02-10 custom "bud\get" Expenses:NeverOpened "monthly" 100.00 USD`,
+        UNOPENED,
+      ],
+      [
+        'closed custom"budget"',
+        '2026-04-01 custom"budget" Expenses:Food:Coffee "monthly" 100.00 USD',
+        CLOSED,
+      ],
+      [
+        'closed custom "bud\\get"',
+        String.raw`2026-04-01 custom "bud\get" Expenses:Food:Coffee "monthly" 100.00 USD`,
+        CLOSED,
+      ],
+      [
+        'currency-mismatched custom"budget"',
+        '2026-02-10 custom"budget" Expenses:Food:Coffee "monthly" 100.00 EUR',
+        FOREIGN,
+      ],
+      [
+        'currency-mismatched Account"monthly"',
+        '2026-02-10 custom "budget" Expenses:Food:Coffee"monthly" 100.00 EUR',
+        FOREIGN,
+      ],
+      [
+        'currency-mismatched "Account""monthly"',
+        '2026-02-10 custom "budget" "Expenses:Food:Coffee""monthly" 100.00 EUR',
+        FOREIGN,
+      ],
+      [
+        'currency-mismatched "monthly"100.00 EUR',
+        '2026-02-10 custom "budget" Expenses:Food:Coffee "monthly"100.00 EUR',
+        FOREIGN,
+      ],
+      [
+        "currency-mismatched all tight + escaped type",
+        String.raw`2026-02-10 custom"bud\get"Expenses:Food:Coffee"monthly"100.00EUR`,
+        FOREIGN,
+      ],
+    ] as const;
+
+    it.each(invalidCases)(
+      "previews %s as valid: false and refuses committing with VALIDATION_FAILED",
+      async (_label, text, message) => {
+        const f = await budgetFixture();
+        try {
+          const dry = await f.call(surface, { text, dryRun: true });
+          expect(dry.ok).toBe(true);
+          expect(
+            validationOf(dry.ok ? (dry.data as Record<string, unknown>) : {}),
+          ).toMatchObject({
+            valid: false,
+            newErrors: [{ message: expect.stringContaining(message) }],
+          });
+
+          const commit = await f.call(surface, { text });
+          expect(commit.ok).toBe(false);
+          const refused = refusal(surface, commit);
+          expect(refused.code).toBe("VALIDATION_FAILED");
+          expect(refused.message).toContain(message);
+          expect(f.changeLedgerFiles).not.toHaveBeenCalled();
+        } finally {
+          await f.close();
+        }
+      },
+    );
+  },
+);

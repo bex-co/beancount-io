@@ -10,6 +10,7 @@ import type { ReportedProjection } from "@/features/ledger/utils/bean-check-erro
 import {
   directiveHeaders,
   type ParsedDirective,
+  unescapeString,
 } from "@/features/ledger/utils/directive-text";
 import { splitByteOrderMark } from "@/features/ledger/utils/byte-order-mark";
 import { isSkippedLine } from "@/features/ledger/utils/skipped-line";
@@ -76,38 +77,28 @@ const OPEN_ACCOUNT = /^\d{4}[-/]\d{1,2}[-/]\d{1,2}[ \t]+open[ \t]+([^\s";]+)/;
 const CLOSE_ACCOUNT =
   /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})[ \t]+close[ \t]+([^\s";]+)/;
 /**
- * A budget's header through its account: an account token, or a string on
- * the header's line. Stock reads a quoted first value as a string, and Fava
- * 1.31 keys the budget by its text all the same (`tuple[str, str, Amount]`),
- * so `custom "budget" "Expenses:Fod" …` is a budget on `Expenses:Fod`, with
- * or without a space before the string (w31-routine/450).
+ * A budget's header through its account: `custom` and its quoted type string
+ * (with or without a space before it, its escapes read in `budgetFromHeader`,
+ * w31-routine/551), then an account token or a string on the header's line.
+ * Stock reads a quoted first value as a string, and Fava 1.31 keys the budget
+ * by its text all the same (`tuple[str, str, Amount]`), so
+ * `custom "budget" "Expenses:Fod" …` is a budget on `Expenses:Fod`, with or
+ * without spaces adjacent to quoted strings (w31-routine/450, w31-routine/551).
  */
 const BUDGET_ACCOUNT =
-  /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})[ \t]+custom[ \t]+"budget"(?:[ \t]+([^\s";]+)|[ \t]*"((?:[^"\\]|\\.)*)")/;
+  /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})[ \t]+custom[ \t]*"((?:[^"\\]|\\.)*)"[ \t]*(?:"((?:[^"\\]|\\.)*)"|([^\s";]+))/;
 /**
- * What stock's lexer reads each string escape as (`cunescape`): `\n`, `\t`,
- * `\r`, `\f` and `\b` are their control characters, and any other escaped
- * character is itself, so `\"` reads `"` and `\\` reads `\`.
- */
-const STRING_ESCAPES: Readonly<Record<string, string>> = {
-  n: "\n",
-  t: "\t",
-  r: "\r",
-  f: "\f",
-  b: "\b",
-};
-const unescapeString = (text: string) =>
-  text.replace(/\\(.)/gsu, (_, next: string) => STRING_ESCAPES[next] ?? next);
-/**
- * A budget's `"interval"` after its account, then its amount as Beancount's
- * grammar reads one: a number expression (`50`, `40 + 10`, `(300)`,
- * `600 / 12`), then the token right after it, its currency, with or without a
- * space before it (`50.00EUR`) (w31-routine/276). A `/` that starts a futures currency
- * (`50 /ESZ26`, `10/6USD`) is that currency's, as the lexer's longest match
- * reads it, not a division.
+ * A budget's `"interval"` after its account (with or without spaces adjacent
+ * to the quoted string, and allowing escaped characters inside it,
+ * w31-routine/551), then its amount as Beancount's grammar reads one: a number
+ * expression (`50`, `40 + 10`, `(300)`, `600 / 12`), then the token right
+ * after it, its currency, with or without a space before it (`50.00EUR`)
+ * (w31-routine/276). A `/` that starts a futures currency (`50 /ESZ26`,
+ * `10/6USD`) is that currency's, as the lexer's longest match reads it, not a
+ * division.
  */
 const BUDGET_AMOUNT =
-  /^[ \t]+"[^"]*"[ \t]+((?:[-+*()\d.,\t ]|\/(?![A-Z0-9'._-]*[A-Z]))*)([^\s";,]*)/;
+  /^[ \t]*"(?:[^"\\]|\\.)*"[ \t]*((?:[-+*()\d.,\t ]|\/(?![A-Z0-9'._-]*[A-Z]))*)([^\s";,]*)/;
 
 /**
  * First non-blank, non-comment line of a directive's text that Beancount
@@ -142,7 +133,8 @@ const isoDate = (year: string, month: string, day: string) =>
 function budgetFromHeader(header: string): HeaderBudget | undefined {
   const match = BUDGET_ACCOUNT.exec(header);
   if (!match) return undefined;
-  const [, year, month, day, token, quoted] = match;
+  const [, year, month, day, customType, quoted, token] = match;
+  if (unescapeString(customType) !== "budget") return undefined;
   if (quoted === undefined && !ACCOUNT_START.test(token)) return undefined;
   const account = quoted === undefined ? token : unescapeString(quoted);
   const date = isoDate(year, month, day);
