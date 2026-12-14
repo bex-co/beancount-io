@@ -1585,6 +1585,45 @@ class WatchTest(WatchFixture):
         self.assertEqual(self.watch("--every", "5").returncode, 2)
 
 
+class MarkWriteTest(unittest.TestCase):
+    """Rewriting a mark must never let a concurrent reader see it half-written.
+
+    `watch` republishes its session's mark from a background process while
+    `wait_for_transcript_recorded` polls it from the test; truncating the
+    file in place let that poll read it empty (JSONDecodeError at char 0,
+    once in CI). The writer here is a separate process hammering the guard's
+    own `write_json`, and the reader is deliberately raw — `json.loads` of
+    `read_text`, like `mark()` above — over a payload large enough to widen
+    the window a truncating writer leaves open.
+    """
+
+    def test_a_concurrent_reader_never_sees_a_half_written_mark(self) -> None:
+        writer = (
+            "import importlib.util, pathlib, sys\n"
+            "spec = importlib.util.spec_from_file_location('guard', sys.argv[1])\n"
+            "mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)\n"
+            "path = pathlib.Path(sys.argv[2]); blob = 'x' * 300_000\n"
+            "for i in range(300):\n"
+            "    mod.write_json(path, {'blob': blob, 'n': i})\n"
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            mark = pathlib.Path(directory) / "session-a.json"
+            mark.write_text(json.dumps({"blob": "x" * 300_000, "n": -1}))
+            proc = subprocess.Popen([sys.executable, "-c", writer, str(GUARD), str(mark)])
+            failures: list[str] = []
+            reads = 0
+            while proc.poll() is None:
+                try:
+                    json.loads(mark.read_text())
+                    reads += 1
+                except (OSError, ValueError) as error:  # a reader must never land here
+                    failures.append(repr(error))
+            self.assertEqual(proc.wait(), 0)
+            self.assertGreater(reads, 0)
+            self.assertEqual(failures, [])
+            self.assertEqual(json.loads(mark.read_text())["n"], 299)
+
+
 class DiagnoseTest(WatchFixture):
     """`diagnose` says what the worker's transcript means, without reading it into context."""
 

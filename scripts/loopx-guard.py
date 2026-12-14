@@ -275,11 +275,20 @@ def read_json(path: pathlib.Path) -> dict:
 
 
 def write_json(path: pathlib.Path, data: dict) -> None:
+    # Write beside the target and rename over it: hooks, `watch` and readers
+    # poll these files from other processes, and truncating in place lets a
+    # concurrent reader open the file between the truncate and the write and
+    # see it empty or half-written.
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(data))
+        tmp.write_text(json.dumps(data))
+        os.replace(tmp, path)
     except OSError:
-        pass
+        try:
+            tmp.unlink(missing_ok=True)
+        except OSError:
+            pass
 
 
 def sweep() -> None:
