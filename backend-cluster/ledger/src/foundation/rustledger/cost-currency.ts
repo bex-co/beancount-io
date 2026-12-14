@@ -7,7 +7,11 @@ import {
   indexBlocks,
   transactionPostings,
 } from "./block-index";
-import { pairBookErrors, unbookedTransactions } from "./book-errors";
+import {
+  bookErrorEntryKey,
+  pairBookErrors,
+  unbookedTransactions,
+} from "./book-errors";
 import { restoreEntrySortOrder } from "./entry-sort-order";
 import {
   postingCurrencies,
@@ -64,13 +68,6 @@ type Slot = string | typeof MISSING | null;
 /** A one-line cost spec's inside, `{{…}}`'s too. */
 const BRACED = /\{([^{}\n]*)\}/gu;
 const STRING = withStockLines(/"(?:[^"\\]|\\.)*"/gu);
-/** The date and narration that end an engine `BOOK` error with no place. */
-const BOOK_ENTRY = withStockLines(
-  /\((\d{4}-\d{2}-\d{2}), "((?:[^"\\]|\\.)*)"\)$/u,
-);
-const ESCAPE = withStockLines(/\\(.)/gu);
-
-const unescape = (text: string): string => text.replace(ESCAPE, "$1");
 
 /**
  * A posting line that may leave its units currency out at a cost or a price:
@@ -680,11 +677,9 @@ export function costCurrencyRefusals(
     );
     for (const error of errors) {
       if (error.severity !== "error" || error.phase === "parse") continue;
-      const entry = error.file ? null : BOOK_ENTRY.exec(error.message.trim());
       const naming =
-        error.code === "BOOK" &&
-        entry !== null &&
-        entryKey(entry[1]!, unescape(entry[2]!)) ===
+        !error.file &&
+        bookErrorEntryKey(error) ===
           entryKey(directive.date, directive.narration ?? "");
       // Of twins, the one the engine left unbooked as the error says
       // (w31-routine/315).

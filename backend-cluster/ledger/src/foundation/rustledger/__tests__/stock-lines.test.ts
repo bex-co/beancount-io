@@ -269,6 +269,6 @@ describe("the ledger's line scanners", () => {
       ts.forEachChild(source, visit);
     }
     expect(bare).toEqual([]);
-    expect(wrapped).toBeGreaterThan(120);
+    expect(wrapped).toBeGreaterThan(100);
   });
 });

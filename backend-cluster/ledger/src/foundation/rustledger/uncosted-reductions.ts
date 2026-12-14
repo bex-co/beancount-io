@@ -5,7 +5,11 @@ import {
   defaultBookingMethod,
   mayBookAverage,
 } from "./average-booking";
-import { indexBlocks, transactionPostings } from "./block-index";
+import {
+  headerNarration,
+  indexBlocks,
+  transactionPostings,
+} from "./block-index";
 import {
   bookErrorEntryKey,
   transactionEntryKey,
@@ -330,18 +334,6 @@ interface Source {
   spec: CostSpec;
 }
 
-const QUOTED = withStockLines(/"((?:[^"\\]|\\.)*)"/gu);
-const ESCAPE = withStockLines(/\\(.)/gu);
-const unescape = (text: string): string => text.replace(ESCAPE, "$1");
-
-/** The narration a transaction's first line ends its strings with. */
-function headerNarration(block: SourceBlock): string {
-  const header = block.text.split("\n")[0]!.split(";")[0]!;
-  const strings = [...header.matchAll(QUOTED)];
-  const last = strings[strings.length - 1];
-  return last === undefined ? "" : unescape(last[1]!);
-}
-
 /**
  * Finds a booked posting's line: the first transaction on its day, in
  * include order, with its narration and a posting line of its account and
@@ -400,7 +392,8 @@ function postingLocator(files: FileMap, entryPoint: string) {
     for (const { file, block } of day(directive.date)) {
       const key = `${file}\u0000${block.startLine}`;
       if (own === undefined ? taken.has(key) : own !== key) continue;
-      if (headerNarration(block) !== (directive.narration ?? "")) continue;
+      if ((headerNarration(block) ?? "") !== (directive.narration ?? ""))
+        continue;
       const postings = postingsOf(file, block);
       const found = postings?.find(({ read }) => fits(read));
       if (found === undefined) continue;

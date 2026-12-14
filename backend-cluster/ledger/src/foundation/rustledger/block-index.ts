@@ -1,4 +1,5 @@
 import type { FileMap } from "@rustledger/wasm";
+import { decodeStringLiteral } from "./plugins/collect-plugins";
 import { SOURCE_DATE, sourceDateOf } from "./source-date";
 import {
   endsInsideString,
@@ -7,7 +8,6 @@ import {
   splitIntoBlocks,
   type SourceBlock,
 } from "./source-slice";
-import { withStockLines } from "./stock-lines";
 
 /**
  * Each file's top-level blocks, split on first use and kept for the pass. A
@@ -89,21 +89,28 @@ export function bodyLines(
   return found;
 }
 
-/** A string, its inside captured, or the `;` that starts a comment. */
-const QUOTED_OR_COMMENT = withStockLines(/"((?:[^"\\]|\\.)*)"|;/gu);
-/** An escaped character in a string. */
-const ESCAPE = withStockLines(/\\(.)/gu);
+/** A string (single- or multi-line), its inside captured, or the `;` that starts a comment. */
+const QUOTED_OR_COMMENT = /"((?:[^"\\]|\\[^\n])*)"|;/gu;
 
 /**
- * The narration a one-line transaction header ends its strings with, as the
- * engine's `narration` holds it; `undefined` for a header over several lines.
+ * The narration a transaction header ends its strings with (one-line or
+ * multiline), decoded as Beancount's lexer reads string escapes, stopping at
+ * any trailing `;` comment outside strings; `""` when the header writes no
+ * strings, and `undefined` if a quoted string in the header is unclosed.
  */
 export function headerNarration(block: SourceBlock): string | undefined {
-  if (block.headerEndLine !== block.startLine) return undefined;
+  const headerLines = block.headerEndLine - block.startLine + 1;
+  const lines = block.text.split("\n", headerLines);
+  let inString = false;
+  for (const line of lines) {
+    inString = endsInsideString(line, inString);
+  }
+  if (inString) return undefined;
+  const header = headerLines === 1 ? lines[0]! : lines.join("\n");
   let narration = "";
-  for (const token of block.text.split("\n")[0]!.matchAll(QUOTED_OR_COMMENT)) {
+  for (const token of header.matchAll(QUOTED_OR_COMMENT)) {
     if (token[1] === undefined) break;
-    narration = token[1].replace(ESCAPE, "$1");
+    narration = decodeStringLiteral(token[1]);
   }
   return narration;
 }

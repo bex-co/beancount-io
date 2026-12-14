@@ -788,3 +788,81 @@ describe("a failed sale beside a posting at cost in another group of its account
     ).toBeUndefined();
   });
 });
+
+// w31-routine/582: failedCurrencyGroups must locate failed sales regardless of
+// valid transaction flag (`?`, `&`, `#`, `%`, `P`, `[A-Z]`), date-glued or
+// flag-glued header, trailing quoted `;` comment, omitted/multiline narration,
+// or BOM/indented/syntax-recovered header, keeping sibling valid currency
+// groups booked.
+describe("failedCurrencyGroups with transaction header variants (w31-routine/582)", () => {
+  it.each([
+    ["? flag", '2026-01-03 ? "sale"', "sale"],
+    ["P flag", '2026-01-03 P "sale"', "sale"],
+    ["date-glued *", '2026-01-03* "sale"', "sale"],
+    ["flag-glued string", '2026-01-03 *"sale"', "sale"],
+    [
+      "trailing comment with quotes",
+      '2026-01-03 * "sale" ; retry "v2"',
+      "sale",
+    ],
+    ["omitted narration", "2026-01-03 *", ""],
+    ["multiline narration", '2026-01-03 * "sale\npart2"', "sale\npart2"],
+    [
+      "escaped quotes (raw engine error)",
+      '2026-01-03 * "sale \\"v1\\"" ; "v2"',
+      'sale "v1"',
+    ],
+    ["standalone indented header", '  2026-01-03 * "sale"', "sale"],
+    ["syntax-recovered header", '#TODO 2026-01-03 * "sale"', "sale"],
+  ])(
+    "comments out only the failed USD group and keeps the valid EUR fee for %s",
+    (_label, header, narration) => {
+      const indent = header.startsWith("  ") ? "    " : "  ";
+      const text = [
+        ...HEADER,
+        header,
+        `${indent}Assets:Broker  -20 QAX {}`,
+        `${indent}Assets:Usd  240 USD`,
+        `${indent}Income:Gains`,
+        `${indent}Expenses:Fees  5 EUR`,
+        `${indent}Assets:Eur  -5 EUR`,
+        "",
+      ].join("\n");
+      const sale = transaction("2026-01-03", narration, [
+        { account: "Assets:Broker", units: { number: "-20", currency: "QAX" } },
+        leg("Assets:Usd", "240", "USD"),
+        { account: "Income:Gains" },
+        leg("Expenses:Fees", "5", "EUR"),
+        leg("Assets:Eur", "-5", "EUR"),
+      ]);
+      const error = bookError(
+        `Not enough units in Assets:Broker: requested 20, available 5; not enough to reduce (2026-01-03, "${narration}")`,
+      );
+      const found = failedCurrencyGroups(
+        [
+          open("Assets:Broker", "FIFO"),
+          open("Assets:Usd"),
+          open("Assets:Eur"),
+          open("Expenses:Fees"),
+          BUY,
+          sale,
+        ],
+        [error],
+        { "main.bean": text },
+        "main.bean",
+      );
+      expect(found).toBeDefined();
+      expect(found!.errors).toEqual([
+        expect.objectContaining({
+          file: "main.bean",
+          line: HEADER.length + 1,
+        }),
+      ]);
+      const rewritten = found!.files["main.bean"]!;
+      expect(rewritten).not.toContain("-20 QAX");
+      expect(rewritten).not.toContain("240 USD");
+      expect(rewritten).toContain(`${indent}Expenses:Fees  5 EUR`);
+      expect(rewritten).toContain(`${indent}Assets:Eur  -5 EUR`);
+    },
+  );
+});

@@ -1,14 +1,19 @@
 import type { BeancountError, DirectiveJson } from "@rustledger/wasm";
 import type BigNumber from "bignumber.js";
 import {
+  headerNarration,
   indexBlocks,
   transactionPostings,
   type BlockIndex,
 } from "./block-index";
+import { readCrossFileSource } from "./cross-file-order";
 import { postingDecimals } from "./posting-syntax-errors";
-import { SOURCE_DATE, sourceDateOf } from "./source-date";
-import { splitIntoBlocks, type SourceBlock } from "./source-slice";
-import { withStockLines } from "./stock-lines";
+import { sourceDateOf } from "./source-date";
+import {
+  isTransactionBlock,
+  splitIntoBlocks,
+  type SourceBlock,
+} from "./source-slice";
 
 /**
  * Put booking and interpolation errors on the transaction they are about.
@@ -27,22 +32,28 @@ import { withStockLines } from "./stock-lines";
  * the error is left as it was.
  */
 
-const BOOK_ENTRY = withStockLines(
-  /\((\d{4}-\d{2}-\d{2}), "((?:[^"\\]|\\.)*)"\)$/u,
-);
-/** A transaction's first line, its date spelled any way the lexer reads (w31-routine/107). */
-const TRANSACTION_LINE = new RegExp(
-  String.raw`^${SOURCE_DATE}\s+(?:[*!]|txn)(\s|$)`,
-  "u",
-);
-const QUOTED = withStockLines(/"((?:[^"\\]|\\.)*)"/gu);
-const ESCAPE = withStockLines(/\\(.)/gu);
+/**
+ * The trailing `(YYYY-MM-DD, "narration")` suffix of a `BOOK` error.
+ * rustledger interpolates the decoded narration directly without re-escaping
+ * quotes, backslashes, or line breaks (e.g. `(2026-01-05, "say "hi"")`), while
+ * synthetic AVERAGE errors use `JSON.stringify` (`"say \"hi\""`). Matching
+ * from the first `(YYYY-MM-DD, "` to the final `")$` captures raw narrations
+ * containing quotes, newlines, or parenthesized dates (w31-routine/582).
+ */
+const BOOK_ENTRY = /\((\d{4}-\d{2}-\d{2}), "([^]*)"\)$/u;
 
 type Block = { file: string; line: number };
 type Transaction = Extract<DirectiveJson, { type: "transaction" }>;
 type Posting = Transaction["postings"][number];
 
-const unescape = (text: string): string => text.replace(ESCAPE, "$1");
+function parseErrorNarration(raw: string): string {
+  if (!raw.includes("\\")) return raw;
+  try {
+    return JSON.parse(`"${raw}"`) as string;
+  } catch {
+    return raw;
+  }
+}
 
 /** What pairs a `BOOK` error with its transaction: the date and the narration. */
 export const entryKey = (date: string, narration: string): string =>
@@ -56,7 +67,9 @@ export const entryKey = (date: string, narration: string): string =>
 export function bookErrorEntryKey(error: BeancountError): string | undefined {
   if (error.code !== "BOOK") return undefined;
   const match = BOOK_ENTRY.exec(error.message.trim());
-  return match ? entryKey(match[1], unescape(match[2])) : undefined;
+  return match
+    ? entryKey(match[1]!, parseErrorNarration(match[2]!))
+    : undefined;
 }
 
 /**
@@ -218,10 +231,18 @@ export function transactionEntryKey(
   return entryKey(directive.date, directive.narration ?? "");
 }
 
-/** Every transaction's first line, keyed by its date and last quoted string. */
+/**
+ * Every transaction's first line, keyed by its date and narration, reading
+ * each file as the engine reads its declarations (BOM stripped,
+ * syntax-recovered and standalone indented headers normalized) and matching
+ * every valid Beancount transaction header ({@link isTransactionBlock}) and
+ * single- or multi-line narration before any `;` comment
+ * ({@link headerNarration}, w31-routine/582).
+ */
 function transactionLines(
   files: Readonly<Record<string, string>>,
   entryPoint: string,
+  blocks: BlockIndex,
 ): Map<string, Block[]> {
   const found = new Map<string, Block[]>();
   const names = [
@@ -231,18 +252,17 @@ function transactionLines(
       .sort(),
   ];
   for (const file of names) {
-    const content = files[file];
-    if (content === undefined) continue;
-    content.split(/\r?\n/u).forEach((text, index) => {
-      if (!TRANSACTION_LINE.test(text)) return;
-      const strings = [...text.matchAll(QUOTED)];
-      const last = strings[strings.length - 1];
-      if (!last) return;
-      const key = entryKey(sourceDateOf(text)!, unescape(last[1]));
+    if (files[file] === undefined) continue;
+    for (const block of blocks.blocks(file)) {
+      if (!block.isDated || !isTransactionBlock(block)) continue;
+      const date = sourceDateOf(block.text);
+      const narration = headerNarration(block);
+      if (date === undefined || narration === undefined) continue;
+      const key = entryKey(date, narration);
       const list = found.get(key) ?? [];
-      list.push({ file, line: index + 1 });
+      list.push({ file, line: block.startLine + 1 });
       found.set(key, list);
-    });
+    }
   }
   return found;
 }
@@ -316,22 +336,19 @@ export function locateBookErrors(
     settled?: ReadonlySet<DirectiveJson>;
   },
 ): BeancountError[] {
-  const wanted = (error: BeancountError) =>
-    error.code === "BOOK" && !error.file
-      ? BOOK_ENTRY.exec(error.message.trim())
-      : null;
-  if (!errors.some(wanted)) return [...errors];
+  const keyOf = (error: BeancountError) =>
+    error.file ? undefined : bookErrorEntryKey(error);
+  if (!errors.some((error) => keyOf(error) !== undefined)) return [...errors];
 
-  const blocks = transactionLines(files, entryPoint);
-  const keyOf = (match: RegExpExecArray) =>
-    entryKey(match[1], unescape(match[2]));
+  const index = indexBlocks(files, readCrossFileSource);
+  const blocks = transactionLines(files, entryPoint, index);
   const keyed = new Map<string, BeancountError[]>();
   for (const error of errors) {
-    const match = wanted(error);
-    if (!match) continue;
-    const list = keyed.get(keyOf(match)) ?? [];
+    const key = keyOf(error);
+    if (key === undefined) continue;
+    const list = keyed.get(key) ?? [];
     list.push(error);
-    keyed.set(keyOf(match), list);
+    keyed.set(key, list);
   }
   const seen = new Map<string, number>();
   const inSeveralFiles = (candidates: readonly Block[]) =>
@@ -343,7 +360,7 @@ export function locateBookErrors(
   const twinOf = (error: BeancountError, candidates: readonly Block[]) => {
     if (booked === undefined || inSeveralFiles(candidates)) return undefined;
     paired ??= pairBookErrors(
-      errors.filter(wanted),
+      errors.filter((candidate) => keyOf(candidate) !== undefined),
       booked.directives(),
       booked.settled,
     );
@@ -352,13 +369,11 @@ export function locateBookErrors(
       ? candidates[pair.nth]
       : undefined;
   };
-  let index: BlockIndex | undefined;
   const onlyFitting = (error: BeancountError, candidates: readonly Block[]) => {
     const reduced = reduction(error);
     if (reduced === undefined) return undefined;
-    const blocks = (index ??= indexBlocks(files));
     const fitting = candidates.filter(({ file, line }) => {
-      const block = blocks.at(file, line);
+      const block = index.at(file, line);
       return block === undefined || mayBeAbout(reduced, block);
     });
     return fitting.length === 1 ? fitting[0] : undefined;
@@ -386,9 +401,8 @@ export function locateBookErrors(
     left.forEach((error, n) => acrossFiles.set(error, free[n]!));
   };
   return errors.map((error) => {
-    const match = wanted(error);
-    if (!match) return error;
-    const key = keyOf(match);
+    const key = keyOf(error);
+    if (key === undefined) return error;
     const candidates = blocks.get(key);
     if (!candidates) return error;
     let at: Block | undefined;
@@ -479,9 +493,9 @@ export function bookErrorsNaming(
     keys.add(entryKey(directive.date, directive.narration ?? ""));
   }
   return errors.filter((error) => {
-    if (error.code !== "BOOK" || error.file) return false;
-    const match = BOOK_ENTRY.exec(error.message.trim());
-    return match !== null && keys.has(entryKey(match[1], unescape(match[2])));
+    if (error.file) return false;
+    const key = bookErrorEntryKey(error);
+    return key !== undefined && keys.has(key);
   });
 }
 
@@ -497,9 +511,8 @@ export function autoPostingCount(directive: DirectiveJson): number {
 }
 
 /** The engine's message for an elided posting it found no currency for. */
-const NO_CURRENCY = withStockLines(
-  /^interpolation failed: cannot infer currency for posting to account (\S+) \((\d{4}-\d{2}-\d{2}), "((?:[^"\\]|\\.)*)"\)$/u,
-);
+const NO_CURRENCY =
+  /^interpolation failed: cannot infer currency for posting to account (\S+) \((\d{4}-\d{2}-\d{2}), "([^]*)"\)$/u;
 
 /** The account of a transaction's only posting when it has no amount, cost or price. */
 function loneElidedAccount(directive: DirectiveJson): string | undefined {
@@ -542,7 +555,7 @@ export function loneElidedTransactions(
     const match = NO_CURRENCY.exec(error.message.trim());
     if (!match) continue;
     slot(
-      `${entryKey(match[2], unescape(match[3]))}\u0000${match[1]}`,
+      `${entryKey(match[2]!, parseErrorNarration(match[3]!))}\u0000${match[1]}`,
     ).errors.push(error);
   }
   const found = {
@@ -598,34 +611,23 @@ export function withoutUnbookedTransactions(
     const content = files[file];
     if (content === undefined) continue;
     const text = content.split(/(\r?\n)/u);
-    const heads = new Set<number>();
-    let blocks: ReturnType<typeof splitIntoBlocks> | undefined;
+    const blocks = splitIntoBlocks(readCrossFileSource(content));
+    const blank = new Set<number>();
     for (const line of placed) {
-      // A transaction's first line is not indented; its postings are.
-      if (!/^[ \t]/u.test(text[(line - 1) * 2] ?? "")) {
-        heads.add(line);
-        continue;
-      }
-      blocks ??= splitIntoBlocks(content);
+      const zeroBased = line - 1;
       const block = blocks.find(
-        ({ startLine, endLine }) => startLine < line - 1 && line - 1 < endLine,
+        ({ startLine, endLine }) =>
+          startLine <= zeroBased && zeroBased < endLine,
       );
-      if (block !== undefined) heads.add(block.startLine + 1);
+      if (block !== undefined) {
+        for (let at = block.startLine; at < block.endLine; at += 1) {
+          blank.add(at);
+        }
+      }
     }
     // `split` keeps the separators at odd indexes: lines are the even ones.
-    let blanking = false;
-    for (let i = 0, line = 1; i < text.length; i += 2, line++) {
-      if (heads.has(line)) {
-        blanking = true;
-        text[i] = "";
-        continue;
-      }
-      // A transaction's postings and metadata are indented; anything else ends it.
-      if (blanking && /^[ \t]+\S/u.test(text[i])) {
-        text[i] = "";
-        continue;
-      }
-      blanking = false;
+    for (const at of blank) {
+      if (at * 2 < text.length) text[at * 2] = "";
     }
     result[file] = text.join("");
   }

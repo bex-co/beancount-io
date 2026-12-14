@@ -775,3 +775,244 @@ describe("withoutUnbookedTransactions", () => {
     ).toBeUndefined();
   });
 });
+
+// w31-routine/582: book-errors.ts missed non-`*`/`!`/`txn` flags (`?`, `&`, `#`,
+// `%`, `P`, `[A-Z]`), date-glued headers (`2026-01-05*`), flag-glued strings
+// (`2026-01-05 *"..."`), trailing `;` comments containing quotes, omitted or
+// multiline narrations, raw unescaped quotes in rustledger `BOOK` errors, and
+// BOM/indented/syntax-recovered headers.
+describe("transaction header variants and trailing comments (w31-routine/582)", () => {
+  const noLot = (narration: string, date = "2026-01-05") =>
+    book(`No matching lot for QAL2 in Assets:Broker (${date}, "${narration}")`);
+
+  it.each([
+    ["? flag", '2026-01-05 ? "sell-q"', "sell-q"],
+    ["& flag", '2026-01-05 & "sell-amp"', "sell-amp"],
+    ["# flag", '2026-01-05 # "sell-hash"', "sell-hash"],
+    ["% flag", '2026-01-05 % "sell-pct"', "sell-pct"],
+    ["P flag", '2026-01-05 P "sell-P"', "sell-P"],
+    ["custom uppercase flag", '2026-01-05 Q "sell-Q"', "sell-Q"],
+    ["date-glued *", '2026-01-05* "sell-dglued"', "sell-dglued"],
+    ["date-glued ?", '2026-01-05? "sell-qglued"', "sell-qglued"],
+    ["date-glued txn", '2026-01-05txn "sell-txng"', "sell-txng"],
+    ["date-glued P", '2026-01-05P "sell-Pg"', "sell-Pg"],
+    ["flag-glued string", '2026-01-05 *"sell-fglued"', "sell-fglued"],
+    ["date+flag-glued string", '2026-01-05*"sell-bglued"', "sell-bglued"],
+    ["flag-glued txn string", '2026-01-05 txn"sell-txnf"', "sell-txnf"],
+    ["flag-glued # string", '2026-01-05 #"sell-hashf"', "sell-hashf"],
+    ["flag-glued pipe string", '2026-01-05 *|"sell-pipe"', "sell-pipe"],
+    [
+      "trailing comment with quotes",
+      '2026-01-05 * "sell-cmt" ; retry "v2"',
+      "sell-cmt",
+    ],
+    [
+      "payee + narration + quoted comment",
+      '2026-01-05 * "Payee" "sell-pn" ; retry "v2"',
+      "sell-pn",
+    ],
+    [
+      "semicolon inside narration + quoted comment",
+      '2026-01-05 * "sell ; inner" ; retry "v2"',
+      "sell ; inner",
+    ],
+    ["omitted narration", "2026-01-05 *", ""],
+    ["omitted narration with quoted comment", '2026-01-05 * #tag ; "v2"', ""],
+    ["empty narration", '2026-01-05 * "" ; "v2"', ""],
+    ["payee with empty narration", '2026-01-05 * "Payee" "" ; "v2"', ""],
+    [
+      "escaped quotes in narration (raw engine error)",
+      '2026-01-05 * "sell \\"hi\\"" ; "v2"',
+      'sell "hi"',
+    ],
+    ["escaped newline in narration", '2026-01-05 * "sell\\nhi"', "sell\nhi"],
+    [
+      "escaped backslash in narration",
+      '2026-01-05 * "sell \\\\hi"',
+      "sell \\hi",
+    ],
+    [
+      "multiline narration (LF)",
+      '2026-01-05 * "sell\nline2" ; "v2"',
+      "sell\nline2",
+    ],
+    [
+      "multiline payee and narration",
+      '2026-01-05 * "Payee\np2" "sell\nline2" ; "v2"',
+      "sell\nline2",
+    ],
+    [
+      "standalone indented header",
+      '  2026-01-05 * "sell-indent"',
+      "sell-indent",
+    ],
+    [
+      "syntax-recovered header",
+      '#TODO 2026-01-05 * "sell-recov"',
+      "sell-recov",
+    ],
+  ])("locateBookErrors locates %s", (_label, header, narration) => {
+    const body = header.startsWith("  ")
+      ? "    Assets:Broker  -1 QAL2 {100 USD}\n    Assets:Cash  100 USD"
+      : "  Assets:Broker  -1 QAL2 {100 USD}\n  Assets:Cash  100 USD";
+    const source = ["2026-01-01 open Assets:Broker", "", header, body, ""].join(
+      "\n",
+    );
+    const [located] = locateBookErrors(
+      [noLot(narration)],
+      { "main.bean": source },
+      "main.bean",
+    );
+    expect(located).toMatchObject({ file: "main.bean", line: 3, column: 1 });
+  });
+
+  it("locates a BOM-prefixed transaction on line 1 and CRLF multiline narration", () => {
+    const bomSource = [
+      '\uFEFF2026-01-05 * "sell-bom" ; "v2"',
+      "  Assets:Broker  -1 QAL2 {100 USD}",
+      "  Assets:Cash  100 USD",
+    ].join("\n");
+    expect(
+      locateBookErrors(
+        [noLot("sell-bom")],
+        { "main.bean": bomSource },
+        "main.bean",
+      )[0],
+    ).toMatchObject({ file: "main.bean", line: 1, column: 1 });
+
+    const crlfSource = [
+      "2026-01-01 open Assets:Broker",
+      '2026-01-05 * "sell\r\nline2" ; "v2"',
+      "  Assets:Broker  -1 QAL2 {100 USD}",
+      "  Assets:Cash  100 USD",
+    ].join("\r\n");
+    expect(
+      locateBookErrors(
+        [noLot("sell\r\nline2")],
+        { "main.bean": crlfSource },
+        "main.bean",
+      )[0],
+    ).toMatchObject({ file: "main.bean", line: 2, column: 1 });
+  });
+
+  it("ignores date-like lines inside multiline notes and invalid transaction headers", () => {
+    const source = [
+      '2026-01-01 note Assets:Cash "quoted',
+      '2026-01-05 * "fake"',
+      '"',
+      '2026-01-05 #tag "not-a-flag"',
+      '2026-01-05 P"glued-capital"',
+      '2026-01-05 PP "two-capitals"',
+      '2026-01-05 ** "double-star"',
+    ].join("\n");
+    for (const narr of [
+      "fake",
+      "not-a-flag",
+      "glued-capital",
+      "two-capitals",
+      "double-star",
+    ]) {
+      expect(
+        locateBookErrors(
+          [noLot(narr)],
+          { "main.bean": source },
+          "main.bean",
+        )[0],
+      ).toMatchObject({ file: null, line: null });
+    }
+  });
+
+  it("unbookedTransactions matches raw unescaped quotes, backslashes, and multiline narrations", () => {
+    const makeTx = (narration: string): DirectiveJson =>
+      ({
+        type: "transaction",
+        date: "2026-01-05",
+        narration,
+        postings: [],
+      }) as never;
+    const quoted = makeTx('sell "hi"');
+    const slash = makeTx("sell \\hi");
+    const multi = makeTx("sell\nline2");
+    expect(
+      unbookedTransactions(
+        [noLot('sell "hi"'), noLot("sell \\hi"), noLot("sell\nline2")],
+        [quoted, slash, multi],
+      ),
+    ).toEqual([quoted, slash, multi]);
+  });
+
+  it("loneElidedTransactions matches raw unescaped quotes and multiline narrations", () => {
+    const cash = { account: "Assets:Cash" };
+    const makeTx = (narration: string): DirectiveJson =>
+      ({
+        type: "transaction",
+        date: "2026-01-05",
+        narration,
+        postings: [cash],
+      }) as never;
+    const noCurrency = (narration: string) =>
+      book(
+        `interpolation failed: cannot infer currency for posting to account Assets:Cash (2026-01-05, "${narration}")`,
+      );
+    const quoted = makeTx('Say "hi"');
+    const multi = makeTx("line1\nline2");
+    const found = loneElidedTransactions(
+      [noCurrency('Say "hi"'), noCurrency("line1\nline2")],
+      [quoted, multi],
+    );
+    expect([...found.transactions]).toEqual([quoted, multi]);
+    expect(found.errors.size).toBe(2);
+  });
+
+  it.each([
+    ["? flag", '2026-01-05 ? "sell-q"', "sell-q"],
+    ["P flag", '2026-01-05 P "sell-P"', "sell-P"],
+    ["date-glued *", '2026-01-05* "sell-dglued"', "sell-dglued"],
+    ["flag-glued string", '2026-01-05 *"sell-fglued"', "sell-fglued"],
+    [
+      "trailing comment with quotes",
+      '2026-01-05 * "sell-cmt" ; retry "v2"',
+      "sell-cmt",
+    ],
+    ["omitted narration", "2026-01-05 *", ""],
+    ["multiline narration", '2026-01-05 * "sell\nline2"', "sell\nline2"],
+    [
+      "standalone indented header",
+      '  2026-01-05 * "sell-indent"',
+      "sell-indent",
+    ],
+    [
+      "syntax-recovered header",
+      '#TODO 2026-01-05 * "sell-recov"',
+      "sell-recov",
+    ],
+  ])(
+    "withoutUnbookedTransactions blanks the full transaction for %s",
+    (_label, header, narration) => {
+      const body = header.startsWith("  ")
+        ? ["    Assets:Broker  -1 QAL2 {100 USD}", "    Assets:Cash  100 USD"]
+        : ["  Assets:Broker  -1 QAL2 {100 USD}", "  Assets:Cash  100 USD"];
+      const before = [
+        "2026-01-01 open Assets:Broker",
+        '2026-01-02 * "buy"',
+        "  Assets:Broker  1 QAL2 {50 USD}",
+        "  Assets:Cash  -50 USD",
+        "",
+      ];
+      const after = ["", '2026-01-06 * "after"', "  Assets:Cash  1 USD"];
+      const source = [...before, header, ...body, ...after].join("\n");
+      const out = withoutUnbookedTransactions(
+        { "main.bean": source },
+        [noLot(narration)],
+        "main.bean",
+      );
+      expect(out).toBeDefined();
+      const blankedLines = out!["main.bean"]!.split("\n");
+      expect(blankedLines).toHaveLength(source.split("\n").length);
+      expect(out!["main.bean"]).toContain('"buy"');
+      expect(out!["main.bean"]).toContain('"after"');
+      expect(out!["main.bean"]).not.toContain("100 USD");
+      expect(out!["main.bean"]).not.toContain("line2");
+    },
+  );
+});

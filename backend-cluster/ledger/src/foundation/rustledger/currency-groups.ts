@@ -20,6 +20,7 @@ import {
   costCurrencyRefusals,
   lotsHeld,
 } from "./cost-currency";
+import { readCrossFileSource } from "./cross-file-order";
 import { restoreEntrySortOrder } from "./entry-sort-order";
 import {
   postingCurrencies,
@@ -484,7 +485,7 @@ function failedSaleGroups(
     return refused;
   };
 
-  const index = indexBlocks(files);
+  const index = indexBlocks(files, readCrossFileSource);
   const read = new Map<DirectiveJson, Grouped>();
   // A posting at cost that reduces a position held without a cost and
   // matches no lot fails its group, the transaction's others booked (w31-routine/203).

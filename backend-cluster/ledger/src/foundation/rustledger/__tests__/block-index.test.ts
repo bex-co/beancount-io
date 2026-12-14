@@ -3,6 +3,7 @@ import {
   datedCloseLocations,
   everyCloseLocation,
   everyOpenLocation,
+  headerNarration,
   NOT_POSTING,
   openLocations,
   transactionPostings,
@@ -156,5 +157,32 @@ describe("date-glued directives in block-index (w31-routine/574)", () => {
         ["Expenses:Food", [{ file: "main.bean", line: 7, date: "2026-02-02" }]],
       ]),
     );
+  });
+});
+
+// w31-routine/582: headerNarration must decode escapes, strip trailing `;`
+// comments outside strings, and read multiline narrations and payees.
+describe("headerNarration (w31-routine/582)", () => {
+  const blockOf = (text: string) => {
+    const [block] = splitIntoBlocks(`${text}\n`);
+    if (!block) throw new Error(`no block for ${JSON.stringify(text)}`);
+    return block;
+  };
+
+  it.each([
+    ['2026-01-05 ? "Sell"', "Sell"],
+    ['2026-01-05 * "Payee" "Sell"', "Sell"],
+    ['2026-01-05 * "Sell" ; retry "v2"', "Sell"],
+    ['2026-01-05 * "Sell ; inner" ; retry "v2"', "Sell ; inner"],
+    ['2026-01-05 * ; retry "v2"', ""],
+    ["2026-01-05 *", ""],
+    ['2026-01-05 * "Payee" ""', ""],
+    ['2026-01-05 * "Say \\"hi\\"\\nline2\\t\\\\end"', 'Say "hi"\nline2\t\\end'],
+    ['2026-01-05 * "line1\nline2" ; "v2"', "line1\nline2"],
+    ['2026-01-05 * "line1\r\nline2" ; "v2"', "line1\r\nline2"],
+    ['2026-01-05 * "Payee\np2" "line1\nline2" ; "v2"', "line1\nline2"],
+  ])("reads narration of %j as %j", (header, expected) => {
+    const text = `${header}\n  Expenses:Food  5 USD\n  Assets:Cash  -5 USD`;
+    expect(headerNarration(blockOf(text))).toBe(expected);
   });
 });

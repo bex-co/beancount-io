@@ -82,6 +82,7 @@ import { formatCellValue } from "@/foundation/rustledger/mappers";
 import { LedgerDataService } from "@/features/ledger/service/ledger-data-service";
 import { LedgerFinanceService } from "@/features/ledger/service/ledger-finance-service";
 import { LedgerJournalService } from "@/features/ledger/service/ledger-journal-service";
+import { isUnbookedDirective } from "@/foundation/rustledger/plugins/provenance";
 import { verifyBatchDeleteScale } from "./batch-delete-scale";
 import { verifyRefusedLineScale } from "./refused-line-scale";
 import { verifyPatternLimits } from "./pattern-limits";
@@ -18734,6 +18735,7 @@ poptag #qa-pushed
   await verifyBulkEntriesOpenPushScopes();
   await verifyDateGluedSourceSlice();
   await verifySpacedParenTotalCosts();
+  await verifyBookErrorHeaderVariants();
 
   console.log("\nAll rustledger engine checks passed.");
 }
@@ -19135,6 +19137,216 @@ async function verifySpacedParenTotalCosts(): Promise<void> {
 
   console.log(
     "✓ spaced-paren and unary-sign total costs (`{{ ( 500 ) USD }}`, `{{ ( 250 * 2 ) USD }}`, `{{ + ( 500 ) USD }}`) book cleanly across parse and BQL without WASM panic (w31-routine/581)",
+  );
+}
+
+/**
+ * w31-routine/582: `locateBookErrors`, `failedCurrencyGroups`, and
+ * `withoutUnbookedTransactions` must locate failed bookings across every
+ * valid Beancount transaction header (`?`, `&`, `#`, `%`, `P`, `[A-Z]`,
+ * date-glued `2026-01-05*`, flag-glued `2026-01-05 *"..."`, trailing `;`
+ * comments with quotes, omitted or multiline narrations, escaped quotes, and
+ * BOM/indented/syntax-recovered headers), keeping valid sibling currency
+ * groups booked in snapshot/journal/statements and excluding failed sales from
+ * BQL so Journal, Statements, and BQL match stock Beancount 3.2.3.
+ */
+async function verifyBookErrorHeaderVariants(): Promise<void> {
+  const buyBlock = [
+    "2026-01-01 open Assets:Broker",
+    "2026-01-01 open Assets:Cash",
+    "2026-01-01 open Expenses:Fee",
+    '2026-01-02 * "buy"',
+    "  Assets:Broker  1 QAL2 {50 USD}",
+    "  Assets:Cash  -50 USD",
+  ].join("\n");
+  const expectedMultiBql = [
+    [
+      "Assets:Broker",
+      { positions: [{ units: { number: "1", currency: "QAL2" } }] },
+    ],
+    [
+      "Assets:Cash",
+      {
+        positions: [
+          { units: { number: "-50", currency: "USD" } },
+          { units: { number: "-5", currency: "EUR" } },
+        ],
+      },
+    ],
+    [
+      "Expenses:Fee",
+      { positions: [{ units: { number: "5", currency: "EUR" } }] },
+    ],
+  ];
+  const expectedSingleBql = [
+    [
+      "Assets:Broker",
+      { positions: [{ units: { number: "1", currency: "QAL2" } }] },
+    ],
+    [
+      "Assets:Cash",
+      { positions: [{ units: { number: "-50", currency: "USD" } }] },
+    ],
+  ];
+  const bqlQuery =
+    "SELECT account, units(sum(position)) GROUP BY account ORDER BY account";
+
+  const variants: Array<[label: string, header: string, expectedLine: number]> =
+    [
+      ["? flag", '2026-01-05 ? "sell-q"', 7],
+      ["& flag", '2026-01-05 & "sell-amp"', 7],
+      ["# flag", '2026-01-05 # "sell-hash"', 7],
+      ["% flag", '2026-01-05 % "sell-pct"', 7],
+      ["P flag", '2026-01-05 P "sell-P"', 7],
+      ["custom uppercase flag", '2026-01-05 Q "sell-Q"', 7],
+      ["date-glued *", '2026-01-05* "sell-dglued"', 7],
+      ["flag-glued string", '2026-01-05 *"sell-fglued"', 7],
+      ["date+flag-glued string", '2026-01-05*"sell-bglued"', 7],
+      ["date-glued txn", '2026-01-05txn "sell-txng"', 7],
+      ["trailing comment with quotes", '2026-01-05 * "sell-cmt" ; retry "v2"', 7],
+      ["payee + narration + quoted comment", '2026-01-05 * "Payee" "sell-pn" ; "v2"', 7],
+      ["omitted narration", "2026-01-05 *", 7],
+      ["omitted narration + quoted comment", '2026-01-05 * ; "v2"', 7],
+      ["escaped quotes", '2026-01-05 * "sell \\"hi\\"" ; "v2"', 7],
+      ["multiline narration", '2026-01-05 * "sell\nline2" ; "v2"', 7],
+      ["standalone indented header", '  2026-01-05 * "sell-indent"', 8],
+      ["syntax-recovered header", '#TODO 2026-01-05 * "sell-recov"', 7],
+      ["BOM-prefixed header", '\uFEFF2026-01-05 * "sell-bom"', 1],
+    ];
+
+  for (const [label, header, expectedLine] of variants) {
+    const indent = header.startsWith("  ") ? "    " : "  ";
+    const multiSell = [
+      header,
+      `${indent}Assets:Broker  -1 QAL2 {100 USD}`,
+      `${indent}Assets:Cash  100 USD`,
+      `${indent}Expenses:Fee  5 EUR`,
+      `${indent}Assets:Cash  -5 EUR`,
+    ].join("\n");
+    const multiSrc =
+      expectedLine === 1
+        ? `${multiSell}\n${buyBlock}\n`
+        : `${buyBlock}\n${expectedLine === 8 ? "\n" : ""}${multiSell}\n`;
+
+    const parsedMulti = await parseLedgerFilesInProcess(
+      { "main.bean": multiSrc },
+      "main.bean",
+    );
+    const multiBookErrors = parsedMulti.errors.filter(
+      (error) => error.code === "BOOK",
+    );
+    deepStrictEqual(
+      multiBookErrors.map((error) => [error.file, error.line]),
+      [["main.bean", expectedLine]],
+      `multi-currency ${label}: BOOK error located on exact line (w31-routine/582)`,
+    );
+    const multiTxn = parsedMulti.directives.find(
+      (directive) =>
+        directive.type === "transaction" && directive.date === "2026-01-05",
+    );
+    deepStrictEqual(
+      multiTxn !== undefined &&
+        !isUnbookedDirective(multiTxn) &&
+        multiTxn.type === "transaction"
+        ? multiTxn.postings.map((posting) => [
+            posting.account,
+            posting.units?.number,
+            posting.units?.currency,
+          ])
+        : null,
+      [
+        ["Expenses:Fee", "5", "EUR"],
+        ["Assets:Cash", "-5", "EUR"],
+      ],
+      `multi-currency ${label}: valid EUR fee stays booked in snapshot (w31-routine/582)`,
+    );
+    const multiBql = await queryLedgerFilesResultInProcess(
+      { "main.bean": multiSrc },
+      "main.bean",
+      bqlQuery,
+    );
+    deepStrictEqual(
+      multiBql.rows,
+      expectedMultiBql,
+      `multi-currency ${label}: BQL keeps 1 QAL2, -50 USD, -5 EUR, +5 EUR fee (w31-routine/582)`,
+    );
+
+    // Single-currency failed sale: excluded from both snapshot balances and BQL.
+    const singleSell = [
+      header,
+      `${indent}Assets:Broker  -1 QAL2 {100 USD}`,
+      `${indent}Assets:Cash  100 USD`,
+    ].join("\n");
+    const singleSrc =
+      expectedLine === 1
+        ? `${singleSell}\n${buyBlock}\n`
+        : `${buyBlock}\n${expectedLine === 8 ? "\n" : ""}${singleSell}\n`;
+    const parsedSingle = await parseLedgerFilesInProcess(
+      { "main.bean": singleSrc },
+      "main.bean",
+    );
+    const singleBookErrors = parsedSingle.errors.filter(
+      (error) => error.code === "BOOK",
+    );
+    deepStrictEqual(
+      singleBookErrors.map((error) => [error.file, error.line]),
+      [["main.bean", expectedLine]],
+      `single-currency ${label}: BOOK error located on exact line (w31-routine/582)`,
+    );
+    const singleTxn = parsedSingle.directives.find(
+      (directive) =>
+        directive.type === "transaction" && directive.date === "2026-01-05",
+    );
+    deepStrictEqual(
+      singleTxn !== undefined && isUnbookedDirective(singleTxn),
+      true,
+      `single-currency ${label}: failed sale marked unbooked in snapshot (w31-routine/582)`,
+    );
+    const singleBql = await queryLedgerFilesResultInProcess(
+      { "main.bean": singleSrc },
+      "main.bean",
+      bqlQuery,
+    );
+    deepStrictEqual(
+      singleBql.rows,
+      expectedSingleBql,
+      `single-currency ${label}: BQL excludes failed USD sale (w31-routine/582)`,
+    );
+  }
+
+  // Exact repro through Journal + Trial Balance service layers (? flag).
+  const reproSrc = [
+    buyBlock,
+    '2026-01-05 ? "qa-20261214-l2-sell-and-fee"',
+    "  Assets:Broker  -1 QAL2 {100 USD}",
+    "  Assets:Cash  100 USD",
+    "  Expenses:Fee  5 EUR",
+    "  Assets:Cash  -5 EUR",
+    "",
+  ].join("\n");
+  const journal = new LedgerJournalService(
+    fileMapRepoFactory({ "main.bean": reproSrc }) as never,
+    {} as never,
+  );
+  const feeJournal = await journal.getJournal({
+    ledgerId: "synthetic/book-errors-question-flag",
+    userId: undefined,
+    query: { account: "Expenses:Fee" },
+  });
+  const feeRow = (
+    feeJournal.data as unknown as Array<{
+      narration?: string;
+      not_booked?: boolean;
+    }>
+  ).find((row) => row.narration === "qa-20261214-l2-sell-and-fee");
+  deepStrictEqual(
+    [feeRow?.narration, Boolean(feeRow?.not_booked)],
+    ["qa-20261214-l2-sell-and-fee", false],
+    "Journal lists ?-flagged multi-currency transaction as booked for surviving EUR fee (w31-routine/582)",
+  );
+
+  console.log(
+    "✓ booking errors on ?, &, #, %, P, A-Z, date/flag-glued, trailing-comment, omitted/multiline/escaped, and BOM/indented/recovered headers locate accurately, preserve valid sibling currency groups, and exclude failed sales from BQL (w31-routine/582)",
   );
 }
 

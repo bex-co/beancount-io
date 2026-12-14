@@ -2618,6 +2618,8 @@ describe("date-glued headers (w31-routine/574)", () => {
     '2026-01-15\r*"Stray CR"',
     '2026-01-15 * "Spaced control"',
     '2026-01-15 txn "Spaced txn control"',
+    '2026-01-15 *|"Pipe glued"',
+    '2026-01-15*|"Date+pipe glued"',
   ])("isTransactionBlock matches %j", (header) => {
     const text = `${header}\n  Expenses:Food  5.00 USD\n  Assets:Cash  -5.00 USD`;
     expect(isTransactionBlock(blockOf(text))).toBe(true);

@@ -701,7 +701,7 @@ export function probeBlocks(text: string): SourceBlock[] {
  * `&`, `#`, `?`, `%`, or a single uppercase letter; w31-routine/574).
  */
 const TRANSACTION = new RegExp(
-  String.raw`^${SOURCE_DATE}[ \t\r]*(?:(?:txn|[*!&#?%])(?=[ \t\r\n"^;]|#[A-Za-z0-9_/.-]|$)|[A-Z](?=[ \t\r\n]|$))`,
+  String.raw`^${SOURCE_DATE}[ \t\r]*(?:(?:txn|[*!&#?%])(?=[ \t\r\n"^;|]|#[A-Za-z0-9_/.-]|$)|[A-Z](?=[ \t\r\n]|$))`,
   "u",
 );
 
