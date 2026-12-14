@@ -6100,13 +6100,14 @@ describe("PostingRow live font-scale remeasurement", () => {
       expect(textsRestored[index].props.key).toEqual(node.props.key);
     });
 
-    // Outer TouchableOpacity and wrapper Views stay unkeyed so press/row
-    // identity survives live scale changes, while stacked layout stays active.
+    // The outer TouchableOpacity stays unkeyed and the wrapper Views keep their
+    // keys inside a band, so press/row identity survives live scale changes,
+    // while stacked layout stays active.
     expect(ax2.type).toBe("TouchableOpacity");
     expect(ax2.props.key).toBe(undefined);
-    for (const view of findAll(ax2, ofType("View"))) {
-      expect(view.props.key).toBe(undefined);
-    }
+    expect(findAll(ax2, ofType("View")).map((view) => view.props.key)).toEqual(
+      findAll(ax1, ofType("View")).map((view) => view.props.key),
+    );
     expect(
       flatStyle(findAll(ax2, ofType("View"))[0].props.style).flexDirection,
     ).toBe("column");
@@ -6132,6 +6133,34 @@ describe("PostingRow live font-scale remeasurement", () => {
     expect(
       flatStyle(findAll(xxxl, ofType("View"))[0].props.style).flexDirection,
     ).toBe("row");
+  });
+
+  // w23-routine/420: Yoga caches the account column's flex basis, and React
+  // Native restyles a kept node without clearing it. Laid out in the AX2
+  // column, a posting with a long `receipt:` came back to the row with its
+  // stacked height as its basis instead of 0. After a live AX2 → large change
+  // that basis was wider than the room beside the amount, so "+$12.34" and its
+  // chevron were pushed off the card until the screen was reopened.
+  it("gives the account column a new node when the row stacks or unstacks, and only then", () => {
+    const props = makeProps();
+    // The line's first child: direction label, account and metadata.
+    const accountColumn = (tree: Node) =>
+      findAll(tree, ofType("View"))[0].children[0] as Node;
+    const [large, xxxl, ax1, ax2, restored] = [1, 1.353, 1.786, 2.143, 1].map(
+      (scale) => {
+        fontScale = scale;
+        const column = accountColumn(render(PostingRow, props));
+        expect(textOf(column.children[0] as Node)).toBe("To");
+        return column.props.key;
+      },
+    );
+
+    expect(typeof large).toBe("string");
+    expect(ax1).not.toEqual(xxxl);
+    expect(restored).toBe(large);
+    // Inside a band the column stays; only its labels remount.
+    expect(xxxl).toBe(large);
+    expect(ax2).toBe(ax1);
   });
 
   it("keeps non-meta Text keys stable when only posting data changes and isolates meta keys from sibling prefixes", () => {

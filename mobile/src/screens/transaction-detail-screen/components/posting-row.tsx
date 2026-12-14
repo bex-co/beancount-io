@@ -213,6 +213,13 @@ export function PostingRow({
         onLayout={onLineLayout}
       >
         <View
+          // A new column when the row stacks or unstacks. Laid out in the
+          // stacked column, it caches its height as its flex basis, and React
+          // Native restyles it to `flex: 1` without clearing that cache. After
+          // AX2 → large, a posting with a long `receipt:` kept a basis wider
+          // than the room beside its amount, which pushed "+$12.34" and its
+          // chevron off the card (w23-routine/420; 419 on Budget).
+          key={stacked ? "account-stacked" : "account-row"}
           style={[styles.accountColumn, stacked && styles.accountColumnStacked]}
         >
           {directionLabel ? (
