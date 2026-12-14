@@ -1,8 +1,15 @@
 import BigNumber from "bignumber.js";
 import type { BeancountError, DirectiveJson, FileMap } from "@rustledger/wasm";
-import { indexBlocks, type BlockIndex } from "./block-index";
+import type { BlockIndex } from "./block-index";
+import { withoutDirectivesAboveRefusedLines } from "./parse-refused-directives";
+import { withDeclarationsAsRead } from "./parseable-files";
 import { SOURCE_DATE, sourceDateOf } from "./source-date";
-import { includeTraversalOrder } from "./source-slice";
+import {
+  includeTraversalOrder,
+  probeBlocks,
+  type SourceBlock,
+} from "./source-slice";
+import { withStockLines } from "./stock-lines";
 import { DEFAULT_TOLERANCE_MULTIPLIER } from "./tolerance-options";
 
 type Balance = Extract<DirectiveJson, { type: "balance" }>;
@@ -66,12 +73,82 @@ export function unusedPadError(
   };
 }
 
+/** A leading UTF-8 byte-order mark, which rustledger drops on load. */
+const UTF8_BOM = "\uFEFF";
+
+/**
+ * A pad's date written against `pad` (`2026-08-02pad`), which stock's lexer
+ * and the engine both read as a pad directive (w31-routine/563).
+ */
+const GLUED_PAD = withStockLines(
+  new RegExp(String.raw`^([ \t]*${SOURCE_DATE})pad(?=[ \t\r])`, "gmu"),
+);
+
+/**
+ * `source` as the engine reads its pad declarations: any leading UTF-8 BOM
+ * dropped, recovered declarations moved to column 0, directives above refused
+ * column-0 lines blanked, and a date written against `pad` spaced so
+ * `probeBlocks` starts a block for it, every line kept in place
+ * (w31-routine/563).
+ */
+function readForPads(source: string): string {
+  if (!source.includes("pad")) return source;
+  const body = source.startsWith(UTF8_BOM) ? source.slice(1) : source;
+  const recovered = withoutDirectivesAboveRefusedLines(
+    withDeclarationsAsRead(body),
+    body,
+  );
+  return recovered.replace(GLUED_PAD, "$1 pad");
+}
+
+/**
+ * Each file's blocks as the engine reads pad declarations (column-0,
+ * recovered, indented, BOM-prefixed, or date-glued), split on first use and
+ * kept for the pass, with each file's normalized text so pad blanking in
+ * `pad-recheck.ts` drops the exact block located (w21/706, w31-routine/563).
+ */
+export function indexPadBlocks(files: FileMap) {
+  const split = new Map<
+    string,
+    { text: string; byLine: Map<number, SourceBlock> }
+  >();
+  const entry = (file: string) => {
+    let found = split.get(file);
+    if (found === undefined) {
+      const raw = files[file] ?? "";
+      const text = readForPads(raw);
+      const byLine = new Map<number, SourceBlock>();
+      if (text.includes("pad")) {
+        for (const block of probeBlocks(text)) {
+          byLine.set(block.startLine + 1, block);
+        }
+      }
+      found = { text, byLine };
+      split.set(file, found);
+    }
+    return found;
+  };
+  return {
+    /** `file`'s normalized blocks in order (empty when `file` contains no `pad`). */
+    blocks: (file: string): Iterable<SourceBlock> =>
+      entry(file).byLine.values(),
+    /** The normalized block that starts on 1-based `line` of `file`, if one does. */
+    at: (file: string, line: number): SourceBlock | undefined =>
+      entry(file).byLine.get(line),
+    /** `file` normalized by {@link readForPads}. */
+    text: (file: string): string => entry(file).text,
+  };
+}
+
+export type PadBlockIndex = ReturnType<typeof indexPadBlocks>;
+
 /**
  * A pad's header, its date, account and source account; its date any
- * spelling the lexer reads (w31-routine/107).
+ * spelling the lexer reads (w31-routine/107), with optional whitespace
+ * between date and `pad` and an optional glued `;` comment (w31-routine/563).
  */
 export const PAD_HEADER = new RegExp(
-  String.raw`^(${SOURCE_DATE})\s+pad\s+(\S+)\s+(\S+)(\s|$)`,
+  String.raw`^(${SOURCE_DATE})[ \t\r]*pad[ \t\r]+([^\s;]+)[ \t\r]+([^\s;]+)(?:\s|;|$)`,
   "u",
 );
 
@@ -89,7 +166,7 @@ const padKey = (date: string, account: string, source: string) =>
  */
 export function padLocator(
   files: FileMap,
-  index: BlockIndex = indexBlocks(files),
+  index: BlockIndex = indexPadBlocks(files),
   entryPoint?: string,
 ): (pad: Pad) => [string, number] | [null, null] {
   let written: Map<string, Array<[string, number]>> | undefined;
@@ -140,6 +217,7 @@ export function dropPaddingWithinTolerance(
   paddingTransactions: DirectiveJson[],
   files: FileMap,
   multiplier: BigNumber = DEFAULT_TOLERANCE_MULTIPLIER,
+  entryPoint?: string,
 ): {
   paddingTransactions: DirectiveJson[];
   errors: BeancountError[];
@@ -200,7 +278,7 @@ export function dropPaddingWithinTolerance(
     if (balance) balances.set(transaction, balance);
   }
 
-  const locate = padLocator(files);
+  const locate = padLocator(files, undefined, entryPoint);
   const errors: BeancountError[] = [];
   dropped.forEach((unused, padIndex) => {
     if (!unused) return;

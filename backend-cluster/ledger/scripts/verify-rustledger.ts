@@ -199,7 +199,10 @@ import { verifyDuplicateBalances } from "./duplicate-balances";
 import { verifyRepeatedEntries } from "./repeated-entries";
 import { verifyCrossFileDuplicates } from "./cross-file-duplicates";
 import { verifyPadAtCost } from "./pad-at-cost";
-import { verifyPadToleranceMultiplier } from "./pad-tolerance-multiplier";
+import {
+  verifyNonColumnZeroPadTolerance,
+  verifyPadToleranceMultiplier,
+} from "./pad-tolerance-multiplier";
 import { verifyUnbookedChecks } from "./unbooked-checks";
 import { verifyPadVerdicts } from "./pad-verdicts";
 import { verifyRawPluginSteps } from "./raw-plugin-steps";
@@ -18198,6 +18201,7 @@ poptag #qa-pushed
   await verifyCrossFileDuplicates();
   await verifyPadAtCost();
   await verifyPadToleranceMultiplier();
+  await verifyNonColumnZeroPadTolerance();
   await verifyUnbookedChecks();
   await verifyPadVerdicts();
   await verifyRawPluginSteps();

@@ -302,7 +302,6 @@ import {
   type QuotedMetaLookup,
 } from "./source-meta-quoting";
 import { getRustledgerWorkerPool } from "./rustledger-worker-pool";
-import { withStockLines } from "./stock-lines";
 import { assertIncludeDepth } from "./include-depth";
 
 const UNSUPPORTED_JS_INTEGER_MESSAGE =
@@ -1130,9 +1129,16 @@ function mergeSourceSyntax(
   });
 }
 
-// A dated directive's keyword, its date any spelling the lexer reads (w31-routine/107).
-const PAD_LINE = withStockLines(
-  new RegExp(String.raw`^${SOURCE_DATE}\s+pad\s`, "mu"),
+/**
+ * A pad's date and keyword wherever they are on a line: stock's parser and
+ * the engine read one indented, past an error on its line, after a leading
+ * UTF-8 BOM, or with nothing between the date and `pad` (`2026-08-02pad`,
+ * w31-routine/563). Cheap and loose; a false positive only materializes BQL
+ * over the cached snapshot.
+ */
+const PAD_LINE = new RegExp(
+  String.raw`${SOURCE_DATE}[ \t\r]*pad(?=[ \t\r]|$)`,
+  "u",
 );
 /**
  * A note's or document's date and keyword wherever they are on a line: stock's
@@ -2012,6 +2018,7 @@ async function parseLedgerFilesUncached(
     paddingTransactions,
     engineFiles,
     scanToleranceMultiplier([files[entryPoint] ?? ""]),
+    entryPoint,
   );
   // The engine reports an earlier twin unused itself, beside the padding of
   // the last it pads within tolerance; once is enough (w31-routine/273).

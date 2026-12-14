@@ -130,4 +130,79 @@ describe("queryLedgerFilesResultInProcess and pads", () => {
       'option "name_assets"',
     );
   });
+
+  // w31-routine/563: indented, syntax-recovered, BOM-prefixed, and date-glued
+  // pad directives must also route BQL through the materialized stream so
+  // within-tolerance padding dropped by the parse path never reappears in BQL.
+  it.each([
+    [
+      "space-indented pad",
+      {
+        "main.bean":
+          "2020-01-01 open Assets:Cash USD\n  2020-01-04 pad Assets:Cash Equity:Opening\n2020-01-05 balance Assets:Cash 100.00 USD\n",
+      },
+    ],
+    [
+      "tab-indented pad",
+      {
+        "main.bean":
+          "2020-01-01 open Assets:Cash USD\n\t2020-01-04 pad Assets:Cash Equity:Opening\n2020-01-05 balance Assets:Cash 100.00 USD\n",
+      },
+    ],
+    [
+      "slash-recovered pad",
+      {
+        "main.bean":
+          "2020-01-01 open Assets:Cash USD\n// 2020-01-04 pad Assets:Cash Equity:Opening\n2020-01-05 balance Assets:Cash 100.00 USD\n",
+      },
+    ],
+    [
+      "tag-recovered pad",
+      {
+        "main.bean":
+          "2020-01-01 open Assets:Cash USD\n#review 2020-01-04 pad Assets:Cash Equity:Opening\n2020-01-05 balance Assets:Cash 100.00 USD\n",
+      },
+    ],
+    [
+      "option-trailer recovered pad",
+      {
+        "main.bean":
+          '2020-01-01 open Assets:Cash USD\noption "title" "T" 2020-01-04 pad Assets:Cash Equity:Opening\n2020-01-05 balance Assets:Cash 100.00 USD\n',
+      },
+    ],
+    [
+      "BOM-prefixed pad on line 1",
+      {
+        "main.bean":
+          "\uFEFF2020-01-04 pad Assets:Cash Equity:Opening\n2020-01-01 open Assets:Cash USD\n2020-01-05 balance Assets:Cash 100.00 USD\n",
+      },
+    ],
+    [
+      "BOM-prefixed indented pad on line 1",
+      {
+        "main.bean":
+          "\uFEFF  2020-01-04 pad Assets:Cash Equity:Opening\n2020-01-01 open Assets:Cash USD\n2020-01-05 balance Assets:Cash 100.00 USD\n",
+      },
+    ],
+    [
+      "BOM-prefixed pad in included file",
+      {
+        "main.bean": 'include "sub.bean"\n' + WITHOUT_PAD,
+        "sub.bean": "\uFEFF2020-01-04 pad Assets:Cash Equity:Opening\n",
+      },
+    ],
+    [
+      "date glued to pad keyword",
+      {
+        "main.bean":
+          "2020-01-01 open Assets:Cash USD\n2020-01-04pad Assets:Cash Equity:Opening\n2020-01-05 balance Assets:Cash 100.00 USD\n",
+      },
+    ],
+  ])(
+    "queries the materialized stream for a %s (w31-routine/563)",
+    async (_, files) => {
+      await queryLedgerFilesResultInProcess(files, "main.bean", "SELECT 1");
+      expect(queriedEntryPoints).toEqual(["__plugin_transformed__.bean"]);
+    },
+  );
 });

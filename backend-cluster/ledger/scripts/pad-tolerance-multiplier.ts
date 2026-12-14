@@ -13,7 +13,15 @@
  * Run by `verify-rustledger.ts` (live engine; not a jest test).
  */
 import { deepStrictEqual } from "node:assert";
-import { parseLedgerFiles } from "@/foundation/rustledger/engine";
+import type { FileMap } from "@rustledger/wasm";
+import { LedgerShellService } from "@/features/ledger/service/ledger-shell-service";
+import { accountHierarchy, buildPriceMap } from "@/foundation/rustledger";
+import {
+  parseLedgerFiles,
+  queryLedgerFilesResult,
+} from "@/foundation/rustledger/engine";
+import { loadRustledger } from "@/foundation/rustledger/loader";
+import { fileMapRepoFactory } from "./single-file-repo";
 
 async function served(
   option: string,
@@ -60,5 +68,229 @@ export async function verifyPadToleranceMultiplier(): Promise<void> {
   deepStrictEqual(await served("", "100.005"), { padded: 1, errors: [] });
   console.log(
     "✓ pad tolerance follows the ledger's tolerance_multiplier (stock parity)",
+  );
+}
+
+/**
+ * w31-routine/563: indented, syntax-recovered, BOM-prefixed, and date-glued
+ * `pad` directives must route BQL over the materialized stream so within-
+ * tolerance padding dropped by the parse path never reappears in BQL, must
+ * locate `E2003 Unused Pad entry` to the pad's `file:line`, and must blank the
+ * unused pad before re-checking later balances.
+ */
+export async function verifyNonColumnZeroPadTolerance(): Promise<void> {
+  const account = "Assets:QA:PadTest";
+  const make = (padLine: string, extraBalance = true) =>
+    [
+      `2026-08-01 open ${account} USD`,
+      "2026-08-01 open Equity:Opening-Balances USD",
+      "",
+      padLine,
+      '2026-08-03 * "qa-pad-init"',
+      `  ${account}  100.004 USD`,
+      "  Equity:Opening-Balances",
+      `2026-08-04 balance ${account}  100.00 USD`,
+      ...(extraBalance ? [`2026-08-05 balance ${account}  200.00 USD`] : []),
+      "",
+    ].join("\n");
+
+  // Canary: raw `@rustledger/wasm` still pads the within-tolerance 0.004 gap.
+  const mod = await loadRustledger();
+  const raw = mod.Ledger.fromFiles(
+    { "main.bean": make(`  2026-08-02 pad ${account} Equity:Opening-Balances`, false) },
+    "main.bean",
+  );
+  const rawP = raw.query("SELECT date, flag FROM entries WHERE flag = 'P'");
+  raw.free();
+  deepStrictEqual(
+    rawP.rows,
+    [["2026-08-02", "P"]],
+    "canary: raw rustledger still invents a within-tolerance P txn on an indented pad (w31-routine/563)",
+  );
+
+  const cases: ReadonlyArray<{
+    label: string;
+    files: FileMap;
+    unusedAt: [string, number];
+    failedLine: number;
+  }> = [
+    {
+      label: "column-0 control",
+      files: {
+        "main.bean": make(`2026-08-02 pad ${account} Equity:Opening-Balances`),
+      },
+      unusedAt: ["main.bean", 4],
+      failedLine: 9,
+    },
+    {
+      label: "space-indented pad",
+      files: {
+        "main.bean": make(`  2026-08-02 pad ${account} Equity:Opening-Balances`),
+      },
+      unusedAt: ["main.bean", 4],
+      failedLine: 9,
+    },
+    {
+      label: "tab-indented pad",
+      files: {
+        "main.bean": make(`\t2026-08-02 pad ${account} Equity:Opening-Balances`),
+      },
+      unusedAt: ["main.bean", 4],
+      failedLine: 9,
+    },
+    {
+      label: "slash-recovered pad",
+      files: {
+        "main.bean": make(
+          `// 2026-08-02 pad ${account} Equity:Opening-Balances`,
+        ),
+      },
+      unusedAt: ["main.bean", 4],
+      failedLine: 9,
+    },
+    {
+      label: "tag-recovered pad",
+      files: {
+        "main.bean": make(
+          `#review 2026-08-02 pad ${account} Equity:Opening-Balances`,
+        ),
+      },
+      unusedAt: ["main.bean", 4],
+      failedLine: 9,
+    },
+    {
+      label: "option-trailer recovered pad",
+      files: {
+        "main.bean": make(
+          `option "title" "T" 2026-08-02 pad ${account} Equity:Opening-Balances`,
+        ),
+      },
+      unusedAt: ["main.bean", 4],
+      failedLine: 9,
+    },
+    {
+      label: "date glued to pad keyword",
+      files: {
+        "main.bean": make(`2026-08-02pad ${account} Equity:Opening-Balances`),
+      },
+      unusedAt: ["main.bean", 4],
+      failedLine: 9,
+    },
+    {
+      label: "BOM-prefixed pad on line 1",
+      files: {
+        "main.bean": `\uFEFF2026-08-02 pad ${account} Equity:Opening-Balances\n${make("; pad above")}`,
+      },
+      unusedAt: ["main.bean", 1],
+      failedLine: 10,
+    },
+    {
+      label: "BOM-prefixed indented pad on line 1",
+      files: {
+        "main.bean": `\uFEFF  2026-08-02 pad ${account} Equity:Opening-Balances\n${make("; pad above")}`,
+      },
+      unusedAt: ["main.bean", 1],
+      failedLine: 10,
+    },
+    {
+      label: "BOM-prefixed pad in included file",
+      files: {
+        "main.bean": `include "pad.bean"\n${make("; pad included")}`,
+        "pad.bean": `\uFEFF2026-08-02 pad ${account} Equity:Opening-Balances\n`,
+      },
+      unusedAt: ["pad.bean", 1],
+      failedLine: 10,
+    },
+  ];
+
+  const sumQuery = `SELECT account, sum(position) FROM postings WHERE account = '${account}' GROUP BY account`;
+  const padTxnQuery = "SELECT date, flag, narration FROM entries WHERE flag = 'P'";
+
+  for (const { label, files, unusedAt, failedLine } of cases) {
+    const snapshot = await parseLedgerFiles(files, "main.bean", {
+      today: "2099-01-01",
+    });
+    const paddingTxns = snapshot.directives.filter(
+      (directive) =>
+        directive.type === "transaction" && directive.flag === "P",
+    );
+    deepStrictEqual(
+      paddingTxns.length,
+      0,
+      `${label}: snapshot drops within-tolerance padding`,
+    );
+    const prices = buildPriceMap(snapshot.directives);
+    const tree = accountHierarchy(snapshot.directives, "Assets", "USD", prices);
+    deepStrictEqual(
+      tree.balance_children,
+      { USD: "100.004" },
+      `${label}: trial balance keeps unpadded 100.004 USD`,
+    );
+    deepStrictEqual(
+      snapshot.errors
+        .filter((error) => error.code === "E2003")
+        .map((error) => [error.file, error.line]),
+      [unusedAt],
+      `${label}: E2003 Unused Pad entry locates to ${unusedAt.join(":")}`,
+    );
+    deepStrictEqual(
+      snapshot.errors
+        .filter((error) => error.code === "E2001")
+        .map((error) => [error.line, error.message]),
+      [
+        [
+          failedLine,
+          `Balance failed for ${account}: expected 200.00 USD, got 100.004 USD`,
+        ],
+      ],
+      `${label}: later failing balance reports unpadded 100.004 USD`,
+    );
+
+    const bqlSum = await queryLedgerFilesResult(files, "main.bean", sumQuery);
+    const bqlP = await queryLedgerFilesResult(files, "main.bean", padTxnQuery);
+    deepStrictEqual(
+      bqlSum.errors,
+      [],
+      `${label}: direct BQL sum query has no errors`,
+    );
+    deepStrictEqual(
+      bqlSum.rows,
+      [
+        [
+          account,
+          { positions: [{ units: { number: "100.004", currency: "USD" } }] },
+        ],
+      ],
+      `${label}: direct BQL sum agrees with Journal and Trial Balance`,
+    );
+    deepStrictEqual(
+      bqlP.rows,
+      [],
+      `${label}: direct BQL emits zero phantom P transactions`,
+    );
+
+    const shell = new LedgerShellService(
+      fileMapRepoFactory(files) as never,
+      {} as never,
+    );
+    const params = {
+      ledgerId: `synthetic/pad-${label.replaceAll(/\W+/gu, "-")}`,
+      userId: undefined,
+    };
+    const shellSum = await shell.queryShell({ ...params, query: sumQuery });
+    const shellP = await shell.queryShell({ ...params, query: padTxnQuery });
+    deepStrictEqual(
+      shellSum.table?.rows,
+      [[account, { USD: "100.004" }]],
+      `${label}: LedgerShellService sum agrees with Journal and Trial Balance`,
+    );
+    deepStrictEqual(
+      shellP.table?.rows,
+      [],
+      `${label}: LedgerShellService emits zero phantom P transactions`,
+    );
+  }
+  console.log(
+    "✓ indented, recovered, BOM-prefixed, and date-glued pads drop within-tolerance padding in BQL, locate E2003, and re-check later balances at unpadded totals (w31-routine/563)",
   );
 }

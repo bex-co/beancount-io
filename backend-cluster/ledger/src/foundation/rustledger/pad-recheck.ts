@@ -1,7 +1,11 @@
 import type { BeancountError, DirectiveJson, FileMap } from "@rustledger/wasm";
-import { indexBlocks, type BlockIndex } from "./block-index";
 import { directiveToText } from "./journal-serialize";
-import { padLocator, unusedPadError } from "./pad-tolerance";
+import {
+  indexPadBlocks,
+  padLocator,
+  unusedPadError,
+  type PadBlockIndex,
+} from "./pad-tolerance";
 import { SOURCE_DATE } from "./source-date";
 
 type Pad = Extract<DirectiveJson, { type: "pad" }>;
@@ -253,12 +257,11 @@ function movesCheckedBalance(
 
 /** `file`'s source with the blocks written at 1-based `starts` blanked, every other line number kept. */
 function withoutBlocks(
-  index: BlockIndex,
+  index: PadBlockIndex,
   file: string,
-  source: string,
   starts: readonly number[],
 ): string {
-  const lines = source.split("\n");
+  const lines = index.text(file).split("\n");
   for (const start of starts) {
     const block = index.at(file, start);
     if (block === undefined) continue;
@@ -268,7 +271,10 @@ function withoutBlocks(
 }
 
 /** A block that is a `pad`: its date, any spelling the lexer reads, and the keyword. */
-const PAD_BLOCK = new RegExp(String.raw`^${SOURCE_DATE}[ \t]+pad[ \t]`, "u");
+const PAD_BLOCK = new RegExp(
+  String.raw`^${SOURCE_DATE}[ \t\r]*pad[ \t\r]`,
+  "u",
+);
 
 /**
  * `files` with every `pad` blanked, every other line number kept, or
@@ -276,15 +282,15 @@ const PAD_BLOCK = new RegExp(String.raw`^${SOURCE_DATE}[ \t]+pad[ \t]`, "u");
  * before any padding (w31-routine/371).
  */
 export function withoutPads(files: FileMap): FileMap | undefined {
-  const index = indexBlocks(files);
+  const index = indexPadBlocks(files);
   let blanked: FileMap | undefined;
-  for (const [file, source] of Object.entries(files)) {
+  for (const file of Object.keys(files)) {
     const starts = [...index.blocks(file)]
       .filter((block) => block.isDated && PAD_BLOCK.test(block.text))
       .map((block) => block.startLine + 1);
     if (starts.length === 0) continue;
     blanked ??= { ...files };
-    blanked[file] = withoutBlocks(index, file, source, starts);
+    blanked[file] = withoutBlocks(index, file, starts);
   }
   return blanked;
 }
@@ -372,7 +378,7 @@ export async function errorsHiddenByUnusedPads(
   const pads = directives.filter(
     (directive): directive is Pad => directive.type === "pad",
   );
-  const index = indexBlocks(files);
+  const index = indexPadBlocks(files);
   const twins = padTwins(pads, padding, padLocator(files, index, entryPoint));
   const unused = pads.filter(
     (pad) => !padding.has(keyOf(pad)) || twins.before.has(pad),
@@ -440,7 +446,7 @@ export async function errorsHiddenByUnusedPads(
   if (starts.size === 0) return { added, cleared: misread };
   const blanked: FileMap = { ...files };
   for (const [file, lines] of starts) {
-    blanked[file] = withoutBlocks(index, file, files[file], lines);
+    blanked[file] = withoutBlocks(index, file, lines);
   }
   for (const [file, texts] of written) {
     blanked[file] = `${blanked[file]}\n${texts.join("\n")}`;

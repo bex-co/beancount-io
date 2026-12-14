@@ -1,6 +1,6 @@
 import BigNumber from "bignumber.js";
 import type { DirectiveJson } from "@rustledger/wasm";
-import { dropPaddingWithinTolerance } from "../pad-tolerance";
+import { dropPaddingWithinTolerance, padLocator } from "../pad-tolerance";
 
 /**
  * w21/135: rustledger padded a 2.00 gap that a `~ 5.00` balance already
@@ -146,5 +146,192 @@ describe("dropPaddingWithinTolerance", () => {
     expect(result.errors.map((error) => error.message)).toEqual([
       "Unused Pad entry",
     ]);
+  });
+
+  // w31-routine/563: E2003 Unused Pad entry must still point at file:line for
+  // indented, syntax-recovered, BOM-prefixed, date-glued, and glued-comment pads.
+  it.each([
+    [
+      "space-indented pad after blank line",
+      {
+        "main.bean": [
+          "2020-01-01 open Assets:Cash USD",
+          "",
+          "  2026-01-31 pad Assets:Cash Equity:Opening-Balances",
+          "2026-02-01 balance Assets:Cash 100.00 ~ 5.00 USD",
+          "",
+        ].join("\n"),
+      },
+      ["main.bean", 3],
+    ],
+    [
+      "tab-indented pad after blank line",
+      {
+        "main.bean": [
+          "2020-01-01 open Assets:Cash USD",
+          "",
+          "\t2026-01-31 pad Assets:Cash Equity:Opening-Balances",
+          "2026-02-01 balance Assets:Cash 100.00 ~ 5.00 USD",
+          "",
+        ].join("\n"),
+      },
+      ["main.bean", 3],
+    ],
+    [
+      "slash-recovered pad",
+      {
+        "main.bean": [
+          "2020-01-01 open Assets:Cash USD",
+          "// 2026-01-31 pad Assets:Cash Equity:Opening-Balances",
+          "2026-02-01 balance Assets:Cash 100.00 ~ 5.00 USD",
+          "",
+        ].join("\n"),
+      },
+      ["main.bean", 2],
+    ],
+    [
+      "tag-recovered pad",
+      {
+        "main.bean": [
+          "2020-01-01 open Assets:Cash USD",
+          "#review 2026-01-31 pad Assets:Cash Equity:Opening-Balances",
+          "2026-02-01 balance Assets:Cash 100.00 ~ 5.00 USD",
+          "",
+        ].join("\n"),
+      },
+      ["main.bean", 2],
+    ],
+    [
+      "option-trailer recovered pad",
+      {
+        "main.bean": [
+          "2020-01-01 open Assets:Cash USD",
+          'option "title" "T" 2026-01-31 pad Assets:Cash Equity:Opening-Balances',
+          "2026-02-01 balance Assets:Cash 100.00 ~ 5.00 USD",
+          "",
+        ].join("\n"),
+      },
+      ["main.bean", 2],
+    ],
+    [
+      "indented pad directly under a transaction",
+      {
+        "main.bean": [
+          "2020-01-01 open Assets:Cash USD",
+          '2026-01-30 * "dropped"',
+          "  Assets:Cash  10.00 USD",
+          "  2026-01-31 pad Assets:Cash Equity:Opening-Balances",
+          "2026-02-01 balance Assets:Cash 100.00 ~ 5.00 USD",
+          "",
+        ].join("\n"),
+      },
+      ["main.bean", 4],
+    ],
+    [
+      "pad run onto a posting line",
+      {
+        "main.bean": [
+          "2020-01-01 open Assets:Cash USD",
+          '2026-01-30 * "dropped"',
+          "  Assets:Cash  10.00 USD 2026-01-31 pad Assets:Cash Equity:Opening-Balances",
+          "2026-02-01 balance Assets:Cash 100.00 ~ 5.00 USD",
+          "",
+        ].join("\n"),
+      },
+      ["main.bean", 3],
+    ],
+    [
+      "BOM-prefixed pad on line 1",
+      {
+        "main.bean": [
+          "\uFEFF2026-01-31 pad Assets:Cash Equity:Opening-Balances",
+          "2020-01-01 open Assets:Cash USD",
+          "2026-02-01 balance Assets:Cash 100.00 ~ 5.00 USD",
+          "",
+        ].join("\n"),
+      },
+      ["main.bean", 1],
+    ],
+    [
+      "BOM-prefixed indented pad on line 1",
+      {
+        "main.bean": [
+          "\uFEFF  2026-01-31 pad Assets:Cash Equity:Opening-Balances",
+          "2020-01-01 open Assets:Cash USD",
+          "2026-02-01 balance Assets:Cash 100.00 ~ 5.00 USD",
+          "",
+        ].join("\n"),
+      },
+      ["main.bean", 1],
+    ],
+    [
+      "BOM-prefixed pad in included file",
+      {
+        "main.bean": [
+          'include "pad.bean"',
+          "2020-01-01 open Assets:Cash USD",
+          "2026-02-01 balance Assets:Cash 100.00 ~ 5.00 USD",
+          "",
+        ].join("\n"),
+        "pad.bean":
+          "\uFEFF2026-01-31 pad Assets:Cash Equity:Opening-Balances\n",
+      },
+      ["pad.bean", 1],
+    ],
+    [
+      "date glued to pad keyword",
+      {
+        "main.bean": [
+          "2020-01-01 open Assets:Cash USD",
+          "2026-01-31pad Assets:Cash Equity:Opening-Balances",
+          "2026-02-01 balance Assets:Cash 100.00 ~ 5.00 USD",
+          "",
+        ].join("\n"),
+      },
+      ["main.bean", 2],
+    ],
+    [
+      "comment glued to source account",
+      {
+        "main.bean": [
+          "2020-01-01 open Assets:Cash USD",
+          "2026-01-31 pad Assets:Cash Equity:Opening-Balances;note",
+          "2026-02-01 balance Assets:Cash 100.00 ~ 5.00 USD",
+          "",
+        ].join("\n"),
+      },
+      ["main.bean", 2],
+    ],
+  ])(
+    "locates E2003 Unused Pad entry for %s (w31-routine/563)",
+    (_, written, expected) => {
+      const result = dropPaddingWithinTolerance(
+        [pad, balance("100.00", "5.00")],
+        [padding("2.00")],
+        written,
+      );
+      expect(result.paddingTransactions).toEqual([]);
+      expect(result.errors.map((e) => [e.code, e.file, e.line])).toEqual([
+        ["E2003", ...expected],
+      ]);
+    },
+  );
+
+  it("ignores pad-like text inside comments, strings, or directives dropped above a refused line (w31-routine/563)", () => {
+    const written = {
+      "main.bean": [
+        "; 2026-01-31 pad Assets:Cash Equity:Opening-Balances",
+        '2026-01-01 note Assets:Cash "multiline',
+        "2026-01-31 pad Assets:Cash Equity:Opening-Balances",
+        'end"',
+        "2026-01-31 pad Assets:Cash Equity:Opening-Balances",
+        "remember to check",
+        "  2026-01-31 pad Assets:Cash Equity:Opening-Balances",
+        "",
+      ].join("\n"),
+    };
+    const locate = padLocator(written, undefined, "main.bean");
+    expect(locate(pad)).toEqual(["main.bean", 7]);
+    expect(locate(pad)).toEqual([null, null]);
   });
 });

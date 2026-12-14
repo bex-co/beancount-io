@@ -1019,6 +1019,103 @@ describe("errorsHiddenByUnusedPads", () => {
       expect(result).toEqual({ added: [], cleared: [] });
     });
   });
+
+  // w31-routine/563: unused indented, recovered, and BOM-prefixed pads must
+  // be located and blanked before reparsing so hidden balance failures surface
+  // at the unpadded total instead of keeping the pad's adjustment.
+  describe("non-column-0 unused pads (w31-routine/563)", () => {
+    it.each([
+      [
+        "space-indented pad",
+        [
+          "2026-01-01 open Assets:Cash",
+          "",
+          "  2026-02-01 pad Assets:Cash Equity:Open",
+          "2026-02-02 balance Assets:Cash  100.00 USD",
+          "2026-02-04 balance Assets:Cash  100.00 USD",
+          "",
+        ].join("\n"),
+        3,
+      ],
+      [
+        "slash-recovered pad",
+        [
+          "2026-01-01 open Assets:Cash",
+          "// 2026-02-01 pad Assets:Cash Equity:Open",
+          "2026-02-02 balance Assets:Cash  100.00 USD",
+          "2026-02-04 balance Assets:Cash  100.00 USD",
+          "",
+        ].join("\n"),
+        2,
+      ],
+      [
+        "BOM-prefixed pad",
+        [
+          "\uFEFF2026-02-01 pad Assets:Cash Equity:Open",
+          "2026-01-01 open Assets:Cash",
+          "2026-02-02 balance Assets:Cash  100.00 USD",
+          "2026-02-04 balance Assets:Cash  100.00 USD",
+          "",
+        ].join("\n"),
+        1,
+      ],
+    ])(
+      "locates and blanks an unused %s before reparsing",
+      async (_, source, line) => {
+        const seen: string[] = [];
+        const errors = await added(
+          [pad],
+          [],
+          { "main.bean": source },
+          [],
+          async (files) => {
+            seen.push(files["main.bean"]!);
+            return [failed];
+          },
+        );
+        expect(seen).toHaveLength(1);
+        expect(seen[0]!.split("\n")[line - 1]).toBe("");
+        expect(errors.map((e) => [e.code, e.file, e.line])).toEqual([
+          ["E2003", "main.bean", line],
+          ["E2001", "main.bean", 4],
+        ]);
+      },
+    );
+
+    it("keeps a directive dropped by an indented pad blanked when reparsing", async () => {
+      const source = [
+        "2026-01-01 open Assets:Cash",
+        '2026-01-31 * "dropped"',
+        "  Assets:Cash  50.00 USD",
+        "  Equity:Open",
+        "  2026-02-01 pad Assets:Cash Equity:Open",
+        "2026-02-04 balance Assets:Cash  100.00 USD",
+        "",
+      ].join("\n");
+      const seen: string[] = [];
+      const errors = await added(
+        [pad],
+        [],
+        { "main.bean": source },
+        [],
+        async (files) => {
+          seen.push(files["main.bean"]!);
+          return [failed];
+        },
+      );
+      expect(seen).toHaveLength(1);
+      expect(
+        seen[0]!
+          .split("\n")
+          .slice(1, 5)
+          .map((line) => line.trim()),
+      ).toEqual(["", "", "", ""]);
+      expect(errors.map((e) => [e.code, e.file, e.line])).toEqual([
+        ["E2003", "main.bean", 5],
+        ["E2001", "main.bean", 4],
+      ]);
+    });
+  });
 });
 
 // w31-routine/371: a raw-mode balance step with no pad step before it checks the
@@ -1053,5 +1150,34 @@ describe("withoutPads", () => {
     expect(
       withoutPads({ "main.bean": "2026-01-01 open Assets:Cash\n" }),
     ).toBeUndefined();
+  });
+
+  // w31-routine/563: indented, recovered, BOM-prefixed, and date-glued pads
+  // are blanked just like column-0 pads.
+  it("blanks indented, recovered, BOM-prefixed, and date-glued pads (w31-routine/563)", () => {
+    const files = {
+      "main.bean": [
+        "\uFEFF2026-02-01 pad Assets:Cash Equity:Open",
+        "2026-01-01 open Assets:Cash",
+        "",
+        "  2026-02-02 pad Assets:Cash Equity:Open",
+        "// 2026-02-03 pad Assets:Cash Equity:Open",
+        "2026-02-04pad Assets:Cash Equity:Open",
+        "2026-02-05 balance Assets:Cash  100.00 USD",
+        "",
+      ].join("\n"),
+    };
+    expect(withoutPads(files)).toEqual({
+      "main.bean": [
+        "",
+        "2026-01-01 open Assets:Cash",
+        "",
+        "",
+        "",
+        "",
+        "2026-02-05 balance Assets:Cash  100.00 USD",
+        "",
+      ].join("\n"),
+    });
   });
 });
