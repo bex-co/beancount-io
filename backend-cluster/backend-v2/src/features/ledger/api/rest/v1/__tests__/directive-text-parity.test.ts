@@ -132,6 +132,8 @@ async function fixture(caller = identity) {
           source: { filename: string; lineno: number };
         }[]),
     routeTransactionsTo: null as string | null,
+    /** The ledger's `account_file` option (w31-routine/600). */
+    routeAccountsTo: null as string | null,
     /** The ledger's `budget_file` option (w31-routine/151). */
     routeBudgetsTo: null as string | null,
     /** The ledger's `note_file` option (w31-routine/451). */
@@ -293,6 +295,7 @@ async function fixture(caller = identity) {
           envelope({
             default_file: "main.bean",
             transaction_file: state.routeTransactionsTo,
+            account_file: state.routeAccountsTo,
             budget_file: state.routeBudgetsTo,
             note_file: state.routeNotesTo,
           }),
@@ -4935,5 +4938,120 @@ describe.each(["rest", "gql", "mcp"] as const)(
         }
       },
     );
+  },
+);
+
+// w31-routine/600: auto-routing interleaved directives across multiple files
+// returned `wrote` and `entryHashes` grouped by target file instead of input
+// text order, silently swapping `entryHashes[i]` across surfaces.
+describe.each(["rest", "gql", "mcp"] as const)(
+  "interleaved multi-file auto-routing preserves input text order via %s (w31-routine/600)",
+  (surface) => {
+    it("reports wrote and entryHashes in input text order when routing by directive type", async () => {
+      const f = await fixture();
+      f.state.routeAccountsTo = "qa-acc.bean";
+      f.state.routeTransactionsTo = "qa-txn.bean";
+      f.state.files.set("qa-acc.bean", "2025-01-01 open Assets:Existing USD\n");
+      f.state.files.set(
+        "qa-txn.bean",
+        '2025-01-01 * "Existing" ""\n  Assets:Existing  1 USD\n  Equity:Opening-Balances\n',
+      );
+      const text = [
+        "2026-01-01 open Assets:QA:RouteA USD",
+        '2026-01-02 * "qa-route-txn"',
+        "  Assets:QA:RouteA  10 USD",
+        "  Equity:Opening-Balances",
+        "2026-01-03 open Assets:QA:RouteB USD",
+      ].join("\n");
+      try {
+        const dry = await f.call(surface, { text, dryRun: true });
+        expect(dry.ok).toBe(true);
+        const preview = dry.ok ? (dry.data as Record<string, unknown>) : {};
+        expect(preview.count).toBe(3);
+        expect(preview.wrote).toEqual([]);
+        expect(preview.entryHashes).toEqual([]);
+        expect(
+          (preview.diff as { path: string }[]).map(({ path }) => path),
+        ).toEqual(["qa-acc.bean", "qa-txn.bean"]);
+        expect(f.changeLedgerFiles).not.toHaveBeenCalled();
+        expect(f.getProjectedEntryIds).not.toHaveBeenCalled();
+
+        const res = await f.call(surface, { text });
+        expect(res.ok).toBe(true);
+        const data = res.ok ? (res.data as Record<string, unknown>) : {};
+        const wrote = data.wrote as { path: string; line: number }[];
+        expect(wrote).toEqual([
+          { path: "qa-acc.bean", line: 3 },
+          { path: "qa-txn.bean", line: 5 },
+          { path: "qa-acc.bean", line: 5 },
+        ]);
+        expect(
+          wrote.map(
+            ({ path, line }) => f.state.files.get(path)!.split("\n")[line - 1],
+          ),
+        ).toEqual([
+          "2026-01-01 open Assets:QA:RouteA USD",
+          '2026-01-02 * "qa-route-txn"',
+          "2026-01-03 open Assets:QA:RouteB USD",
+        ]);
+        expect(data.entryHashes).toEqual([
+          "hash-qa-acc.bean:3",
+          "hash-qa-txn.bean:5",
+          "hash-qa-acc.bean:5",
+        ]);
+      } finally {
+        await f.close();
+      }
+    });
+
+    it("reports wrote and entryHashes in input text order across {year} templates", async () => {
+      const f = await fixture();
+      f.state.routeTransactionsTo = "txns/{year}.bean";
+      f.state.files.set("txns/2025.bean", "");
+      f.state.files.set("txns/2026.bean", "");
+      const txn = (date: string, payee: string) =>
+        [
+          `${date} * "${payee}" "Coffee"`,
+          "  Expenses:Food    4.50 USD",
+          "  Assets:Cash     -4.50 USD",
+        ].join("\n");
+      const text = [
+        txn("2025-09-01", "Late2025"),
+        txn("2026-02-05", "Mid2026"),
+        txn("2025-02-01", "Early2025"),
+      ].join("\n\n");
+      try {
+        const dry = await f.call(surface, { text, dryRun: true });
+        expect(dry.ok).toBe(true);
+        const preview = dry.ok ? (dry.data as Record<string, unknown>) : {};
+        expect(preview.wrote).toEqual([]);
+        expect(preview.entryHashes).toEqual([]);
+        expect(f.changeLedgerFiles).not.toHaveBeenCalled();
+
+        const res = await f.call(surface, { text });
+        expect(res.ok).toBe(true);
+        const data = res.ok ? (res.data as Record<string, unknown>) : {};
+        const wrote = data.wrote as { path: string; line: number }[];
+        expect(wrote.map(({ path }) => path)).toEqual([
+          "txns/2025.bean",
+          "txns/2026.bean",
+          "txns/2025.bean",
+        ]);
+        expect(
+          wrote.map(
+            ({ path, line }) => f.state.files.get(path)!.split("\n")[line - 1],
+          ),
+        ).toEqual([
+          '2025-09-01 * "Late2025" "Coffee"',
+          '2026-02-05 * "Mid2026" "Coffee"',
+          '2025-02-01 * "Early2025" "Coffee"',
+        ]);
+        expect(data.entryHashes).toEqual(
+          wrote.map(({ path, line }) => `hash-${path}:${line}`),
+        );
+      } finally {
+        await f.close();
+      }
+    });
   },
 );

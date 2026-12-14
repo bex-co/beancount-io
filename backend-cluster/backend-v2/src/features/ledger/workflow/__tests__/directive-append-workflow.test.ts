@@ -40,6 +40,8 @@ function fixture(
     /** Files whose bytes are not valid UTF-8, as the repo service marks them. */
     lossy?: string[];
     transactionFile?: string | null;
+    accountFile?: string | null;
+    noteFile?: string | null;
     projectedErrors?: BeanError[];
     /** The ledger's errors before the write (the projection of no change). */
     baselineErrors?: BeanError[];
@@ -176,6 +178,10 @@ function fixture(
                 options.transactionFile === undefined
                   ? null
                   : options.transactionFile,
+              account_file:
+                options.accountFile === undefined ? null : options.accountFile,
+              note_file:
+                options.noteFile === undefined ? null : options.noteFile,
             },
           },
         }),
@@ -747,6 +753,197 @@ describe("DirectiveAppendWorkflow", () => {
         message: expect.stringContaining("main.bean:3"),
       });
       expect(ledgerRepo.changeGeneratedFiles).not.toHaveBeenCalled();
+    });
+
+    // w31-routine/600: auto-routing groups directives by target file for
+    // batched inserts, so flattening `targets` returned `wrote` and
+    // `entryHashes` grouped by file instead of in input text order.
+    describe("interleaved multi-file auto-routing (w31-routine/600)", () => {
+      it("preserves input text order when routing by directive type on preview and commit", async () => {
+        const text = [
+          "2026-01-01 open Assets:QA:RouteA USD",
+          '2026-01-02 * "qa-route-txn"',
+          "  Assets:QA:RouteA  10 USD",
+          "  Equity:Opening-Balances",
+          "2026-01-03 open Assets:QA:RouteB USD",
+        ].join("\n");
+        const { workflow, ledgerRepo } = fixture({
+          files: {
+            "main.bean": 'include "qa-acc.bean"\ninclude "qa-txn.bean"\n',
+            "qa-acc.bean": "2025-01-01 open Assets:Existing USD\n",
+            "qa-txn.bean":
+              '2025-01-01 * "Existing" ""\n  Assets:Existing  1 USD\n  Equity:Opening-Balances\n',
+          },
+          accountFile: "qa-acc.bean",
+          transactionFile: "qa-txn.bean",
+        });
+
+        const dry = await workflow.appendDirectiveText({
+          identity: IDENTITY,
+          ledgerId: LEDGER_ID,
+          input: { text, dryRun: true },
+        });
+        expect(dry.dryRun).toBe(true);
+        expect(dry.count).toBe(3);
+        expect(dry.wrote).toEqual([]);
+        expect(dry.entryHashes).toEqual([]);
+        expect(dry.diff.map(({ path }) => path)).toEqual([
+          "qa-acc.bean",
+          "qa-txn.bean",
+        ]);
+        expect(dry.diff[0]!.diff).toContain("Assets:QA:RouteA");
+        expect(dry.diff[0]!.diff).toContain("Assets:QA:RouteB");
+        expect(dry.diff[1]!.diff).toContain("qa-route-txn");
+        expect(ledgerRepo.changeGeneratedFiles).not.toHaveBeenCalled();
+        expect(ledgerRepo.projectedEntryHashes).not.toHaveBeenCalled();
+
+        const result = await workflow.appendDirectiveText({
+          identity: IDENTITY,
+          ledgerId: LEDGER_ID,
+          input: { text },
+        });
+        const committed = new Map(
+          ledgerRepo.changeGeneratedFiles.mock.calls[0]![0].operations.map(
+            (op) => [op.path, op.content!],
+          ),
+        );
+        expect(result.wrote).toEqual([
+          { path: "qa-acc.bean", line: 3 },
+          { path: "qa-txn.bean", line: 5 },
+          { path: "qa-acc.bean", line: 5 },
+        ]);
+        expect(
+          result.wrote.map(
+            ({ path, line }) => committed.get(path)!.split("\n")[line - 1],
+          ),
+        ).toEqual([
+          "2026-01-01 open Assets:QA:RouteA USD",
+          '2026-01-02 * "qa-route-txn"',
+          "2026-01-03 open Assets:QA:RouteB USD",
+        ]);
+        const [{ locations }] = ledgerRepo.projectedEntryHashes.mock.calls[0]!;
+        expect(locations).toEqual(result.wrote);
+        expect(result.entryHashes).toEqual([
+          "qa-acc.bean:3",
+          "qa-txn.bean:5",
+          "qa-acc.bean:5",
+        ]);
+      });
+
+      it("preserves input text order across {year} templates with interleaved and reversed dates", async () => {
+        const text = [
+          at("2025-09-01", "Late2025"),
+          at("2026-02-05", "Mid2026"),
+          at("2025-02-01", "Early2025"),
+        ].join("\n");
+        const { workflow, ledgerRepo } = fixture({
+          files: {
+            "main.bean": 'include "txns/2025.bean"\ninclude "txns/2026.bean"\n',
+            "txns/2025.bean": at("2025-06-01", "Mid2025"),
+            "txns/2026.bean": at("2026-01-01", "Early2026"),
+          },
+          transactionFile: "txns/{year}.bean",
+        });
+
+        const dry = await workflow.appendDirectiveText({
+          identity: IDENTITY,
+          ledgerId: LEDGER_ID,
+          input: { text, dryRun: true },
+        });
+        expect(dry.dryRun).toBe(true);
+        expect(dry.count).toBe(3);
+        expect(dry.wrote).toEqual([]);
+        expect(dry.entryHashes).toEqual([]);
+        expect(dry.diff.map(({ path }) => path)).toEqual([
+          "txns/2025.bean",
+          "txns/2026.bean",
+        ]);
+        expect(ledgerRepo.changeGeneratedFiles).not.toHaveBeenCalled();
+
+        const result = await workflow.appendDirectiveText({
+          identity: IDENTITY,
+          ledgerId: LEDGER_ID,
+          input: { text },
+        });
+        const committed = new Map(
+          ledgerRepo.changeGeneratedFiles.mock.calls[0]![0].operations.map(
+            (op) => [op.path, op.content!],
+          ),
+        );
+        expect(result.wrote.map(({ path }) => path)).toEqual([
+          "txns/2025.bean",
+          "txns/2026.bean",
+          "txns/2025.bean",
+        ]);
+        // `2025-02-01` threads above `2025-09-01`, so directive 0 sits below directive 2.
+        expect(result.wrote[0]!.line).toBeGreaterThan(result.wrote[2]!.line);
+        expect(
+          result.wrote.map(
+            ({ path, line }) => committed.get(path)!.split("\n")[line - 1],
+          ),
+        ).toEqual([
+          '2025-09-01 * "Late2025" "Coffee"',
+          '2026-02-05 * "Mid2026" "Coffee"',
+          '2025-02-01 * "Early2025" "Coffee"',
+        ]);
+        expect(result.entryHashes).toEqual(
+          result.wrote.map(({ path, line }) => `${path}:${line}`),
+        );
+      });
+
+      it("preserves input text order for duplicate interleaved directives and unloaded include targets", async () => {
+        const text = [
+          '2026-01-01 note Assets:Cash "dup"',
+          at("2026-01-02", "Between"),
+          '2026-01-01 note Assets:Cash "dup"',
+          '2025-01-01 note Assets:Cash "dup"',
+        ].join("\n");
+        const { workflow, ledgerRepo } = fixture({
+          files: {
+            "main.bean":
+              'include "notes/2025.bean"\ninclude "notes/2026.bean"\n',
+            "notes/2025.bean": "",
+            "notes/2026.bean": "",
+          },
+          noteFile: "notes/{year}.bean",
+          transactionFile: "txns/{year}.bean",
+          unloaded: ["txns/2026.bean"],
+        });
+
+        const result = await workflow.appendDirectiveText({
+          identity: IDENTITY,
+          ledgerId: LEDGER_ID,
+          input: { text },
+        });
+        const committed = new Map(
+          ledgerRepo.changeGeneratedFiles.mock.calls[0]![0].operations.map(
+            (op) => [op.path, op.content!],
+          ),
+        );
+        expect(committed.get("main.bean")).toContain(
+          'include "txns/2026.bean"',
+        );
+        expect(result.wrote.map(({ path }) => path)).toEqual([
+          "notes/2026.bean",
+          "txns/2026.bean",
+          "notes/2026.bean",
+          "notes/2025.bean",
+        ]);
+        expect(result.wrote[0]!.line).toBeLessThan(result.wrote[2]!.line);
+        expect(
+          result.wrote.map(
+            ({ path, line }) => committed.get(path)!.split("\n")[line - 1],
+          ),
+        ).toEqual([
+          '2026-01-01 note Assets:Cash "dup"',
+          '2026-01-02 * "Between" "Coffee"',
+          '2026-01-01 note Assets:Cash "dup"',
+          '2025-01-01 note Assets:Cash "dup"',
+        ]);
+        expect(result.entryHashes).toEqual(
+          result.wrote.map(({ path, line }) => `${path}:${line}`),
+        );
+      });
     });
   });
   // w23-routine/062: a routed write to a file nothing included committed directives

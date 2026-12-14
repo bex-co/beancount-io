@@ -319,7 +319,10 @@ export class DirectiveAppendWorkflow implements IDirectiveAppendWorkflow {
         sha: current?.sha,
         before: current ? before : null,
         content: result.content,
-        lines: result.inserted.map((inserted) => inserted.line),
+        placed: result.inserted.map((inserted, position) => ({
+          index: indexes[position],
+          line: inserted.line,
+        })),
         insertions,
         appended: result.appended,
       };
@@ -339,7 +342,7 @@ export class DirectiveAppendWorkflow implements IDirectiveAppendWorkflow {
         sha: entryPoint.sha,
         before: entryPoint.content,
         content: includes.content,
-        lines: [],
+        placed: [],
         insertions: includes.insertions,
         appended: false,
       });
@@ -420,12 +423,18 @@ export class DirectiveAppendWorkflow implements IDirectiveAppendWorkflow {
         ? ""
         : `; ${LEDGER_ENTRY_POINT} ${dryRun ? "would include" : "now includes"} ${included.join(", ")}`;
     const summary = `${directives.length} ${noun} to ${paths.join(", ")}${includes}`;
-    const wrote = targets.flatMap((target) =>
-      target.lines.map((line) => ({ path: target.path, line })),
-    );
+    // Reassemble in input text order so `wrote[i]` and `entryHashes[i]`
+    // align with the i-th directive in `text` even when auto-routing
+    // interleaves directives across multiple files (w31-routine/600).
+    const wrote: { path: string; line: number }[] = [];
     let entryHashes: string[] = [];
     let commit: string | undefined;
     if (!dryRun) {
+      for (const target of targets) {
+        for (const { index, line } of target.placed) {
+          wrote[index] = { path: target.path, line };
+        }
+      }
       ({ commit } = await this.ledgerRepo.changeGeneratedFiles({
         ledgerId,
         identity,
@@ -455,7 +464,7 @@ export class DirectiveAppendWorkflow implements IDirectiveAppendWorkflow {
       message: dryRun ? `Would add ${summary}` : `Added ${summary}`,
       dryRun,
       count: directives.length,
-      wrote: dryRun ? [] : wrote,
+      wrote,
       entryHashes,
       // A commit's diff is the ledger's history; a preview's diff is the only
       // place the caller can see what it approved — so it is only computed

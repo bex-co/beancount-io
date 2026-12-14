@@ -49,7 +49,7 @@ export interface AppendDirectiveTextResult {
   readonly dryRun: boolean;
   /** Directives parsed out of the text. */
   readonly count: number;
-  /** Where each directive landed: file and 1-based line. */
+  /** Where each directive landed: file and 1-based line, in text order; empty for a dry run. */
   readonly wrote: readonly { path: string; line: number }[];
   /**
    * The hash each committed directive now carries, in text order; empty for
