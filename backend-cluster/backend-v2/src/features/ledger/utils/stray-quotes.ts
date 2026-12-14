@@ -437,7 +437,12 @@ export function findRecoveredDatedHeader(
     if (token.rule === ACCOUNT_RULE && braceDepth === 0) {
       seenAccount = true;
     }
-    if ((raw === "{" || raw === "{{") && allowCostSpec && seenAccount) {
+    if (
+      (raw === "{" || raw === "{{") &&
+      allowCostSpec &&
+      recovered === null &&
+      seenAccount
+    ) {
       braceDepth += 1;
       costDelimBefore = true;
       skipFirstDate = false;
@@ -463,7 +468,15 @@ export function findRecoveredDatedHeader(
         if (DATED_HEADER_AFTER_DATE.test(maskedLine)) {
           recovered = at;
           CUSTOM_AFTER_DATE.lastIndex = token.end;
-          if (CUSTOM_AFTER_DATE.test(maskedLine)) return recovered;
+          if (CUSTOM_AFTER_DATE.test(maskedLine)) {
+            return (
+              findCustomDirectiveRecovery(
+                maskedLine,
+                CUSTOM_AFTER_DATE.lastIndex,
+                { expectType: true },
+              ).recoveredAt ?? recovered
+            );
+          }
           at = DATED_HEADER_AFTER_DATE.lastIndex;
           continue;
         }

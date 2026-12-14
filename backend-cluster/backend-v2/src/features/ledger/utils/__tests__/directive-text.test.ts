@@ -3394,3 +3394,156 @@ describe("extended zero-padded dates (w31-routine/576)", () => {
     },
   );
 });
+
+// w31-routine/602: directiveHeaders must recover dated headers on custom lines,
+// double-date headers, and brace-preceded lines just as parseDirectiveText and
+// backend-cluster/ledger's withDeclarationsRecovered do.
+describe("directiveHeaders syntax-recovered headers (w31-routine/602)", () => {
+  it.each([
+    [
+      "custom line missing type string (budget)",
+      '2026-01-01 custom 2026-01-02 custom "budget" Expenses:NeverOpened "monthly" 100 USD',
+      "Budget",
+      '2026-01-02 custom "budget" Expenses:NeverOpened "monthly" 100 USD',
+    ],
+    [
+      "date-glued custom line missing type string (budget)",
+      '2026-01-01custom 2026-01-02 custom "budget" Expenses:NeverOpened "monthly" 100 USD',
+      "Budget",
+      '2026-01-02 custom "budget" Expenses:NeverOpened "monthly" 100 USD',
+    ],
+    [
+      "custom line past refused token (budget)",
+      '2026-01-01 custom "x" * 2026-01-02 custom "budget" Expenses:NeverOpened "monthly" 100 USD',
+      "Budget",
+      '2026-01-02 custom "budget" Expenses:NeverOpened "monthly" 100 USD',
+    ],
+    [
+      "custom line past date value then refused token (budget)",
+      '2026-01-01 custom "x" 2026-01-02 * 2026-01-03 custom "budget" Expenses:NeverOpened "monthly" 100 USD',
+      "Budget",
+      '2026-01-03 custom "budget" Expenses:NeverOpened "monthly" 100 USD',
+    ],
+    [
+      "chained custom recovery past second custom refused token (budget)",
+      '2026-01-01 custom 2026-01-02 custom "x" * 2026-01-03 custom "budget" Expenses:NeverOpened "monthly" 100 USD',
+      "Budget",
+      '2026-01-03 custom "budget" Expenses:NeverOpened "monthly" 100 USD',
+    ],
+    [
+      "custom line missing type string (open)",
+      "2026-01-01 custom 2026-01-02 open Expenses:RecoveredCustom USD",
+      "Open",
+      "2026-01-02 open Expenses:RecoveredCustom USD",
+    ],
+    [
+      "custom line past refused token (close)",
+      '2026-01-01 custom "x" * 2026-01-02 close Expenses:Food:Groceries',
+      "Close",
+      "2026-01-02 close Expenses:Food:Groceries",
+    ],
+    [
+      "double-date header (budget)",
+      '2026-01-01 2026-01-02 custom "budget" Expenses:NeverOpened "monthly" 100 USD',
+      "Budget",
+      '2026-01-02 custom "budget" Expenses:NeverOpened "monthly" 100 USD',
+    ],
+    [
+      "double-date header glued (budget)",
+      '2026-01-01 2026-01-02custom "budget" Expenses:NeverOpened "monthly" 100 USD',
+      "Budget",
+      '2026-01-02custom "budget" Expenses:NeverOpened "monthly" 100 USD',
+    ],
+    [
+      "double-date header (open)",
+      "2026-01-01 2026-01-02 open Expenses:RecoveredDouble USD",
+      "Open",
+      "2026-01-02 open Expenses:RecoveredDouble USD",
+    ],
+    [
+      "double-date header (close)",
+      "2026-01-01 2026-01-02 close Expenses:Food:Groceries",
+      "Close",
+      "2026-01-02 close Expenses:Food:Groceries",
+    ],
+    [
+      "brace-preceded note line (budget)",
+      '2026-01-01 note Assets:Cash "ok" { 2026-01-02 custom "budget" Expenses:NeverOpened "monthly" 100 USD',
+      "Budget",
+      '2026-01-02 custom "budget" Expenses:NeverOpened "monthly" 100 USD',
+    ],
+    [
+      "brace-preceded note line (open)",
+      '2026-01-01 note Assets:Cash "ok" { 2026-01-02 open Expenses:RecoveredBrace USD',
+      "Open",
+      "2026-01-02 open Expenses:RecoveredBrace USD",
+    ],
+    [
+      "brace-preceded note line (close)",
+      '2026-01-01 note Assets:Cash "ok" { 2026-01-02 close Expenses:Food:Groceries',
+      "Close",
+      "2026-01-02 close Expenses:Food:Groceries",
+    ],
+    [
+      "brace-preceded open line (budget)",
+      '2026-01-01 open Assets:Cash { 2026-01-02 custom "budget" Expenses:NeverOpened "monthly" 100 USD',
+      "Budget",
+      '2026-01-02 custom "budget" Expenses:NeverOpened "monthly" 100 USD',
+    ],
+    [
+      "brace-preceded column-0 non-header account line (budget)",
+      'Assets:Cash { 2026-01-02 custom "budget" Expenses:NeverOpened "monthly" 100 USD',
+      "Budget",
+      '2026-01-02 custom "budget" Expenses:NeverOpened "monthly" 100 USD',
+    ],
+    [
+      "brace-preceded indented metadata line (budget)",
+      '  ref: Assets:Cash { 2026-01-02 custom "budget" Expenses:NeverOpened "monthly" 100 USD',
+      "Budget",
+      '2026-01-02 custom "budget" Expenses:NeverOpened "monthly" 100 USD',
+    ],
+    [
+      "brace-preceded indented recovered note line (budget)",
+      '  2026-01-01 note Assets:Cash "ok" { 2026-01-02 custom "budget" Expenses:NeverOpened "monthly" 100 USD',
+      "Budget",
+      '2026-01-02 custom "budget" Expenses:NeverOpened "monthly" 100 USD',
+    ],
+  ])("recovers %s", (_label, line, expectedKind, expectedHeader) => {
+    expect(directiveHeaders(`${line}\n`)).toEqual([
+      { line: 1, kind: expectedKind, header: expectedHeader },
+    ]);
+  });
+
+  it("keeps custom date arguments and posting cost dates non-recovered", () => {
+    const file = [
+      '2026-01-01 custom "x" 2026-01-02 custom "budget" Expenses:NotRecovered "monthly" 100 USD',
+      '2026-01-01 custom "x" 2026-01-02 open Expenses:NotRecovered USD',
+      '2026-01-01 custom "x" 2026-01-02 close Expenses:Food:Groceries',
+      '2026-01-01 * "Buy"',
+      "  Assets:Stock  1 AAPL {100 USD, 2026-01-01}",
+      "  Assets:Cash  -100 USD",
+      "",
+    ].join("\n");
+    expect(directiveHeaders(file)).toEqual([
+      {
+        line: 1,
+        kind: "Custom",
+        header:
+          '2026-01-01 custom "x" 2026-01-02 custom "budget" Expenses:NotRecovered "monthly" 100 USD',
+      },
+      {
+        line: 2,
+        kind: "Custom",
+        header:
+          '2026-01-01 custom "x" 2026-01-02 open Expenses:NotRecovered USD',
+      },
+      {
+        line: 3,
+        kind: "Custom",
+        header:
+          '2026-01-01 custom "x" 2026-01-02 close Expenses:Food:Groceries',
+      },
+      { line: 4, kind: "Transaction", header: '2026-01-01 * "Buy"' },
+    ]);
+  });
+});

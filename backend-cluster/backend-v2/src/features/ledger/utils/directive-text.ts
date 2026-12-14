@@ -103,21 +103,6 @@ function refuseEmbeddedDirective(line: string, lineNumber: number): never {
   );
 }
 
-function assertNoEmbeddedDirective(
-  line: string,
-  maskedLine: string,
-  lineNumber: number,
-  options: {
-    from?: number;
-    skipMetaValue?: boolean;
-    allowCostSpec?: boolean;
-  } = {},
-): void {
-  if (findRecoveredDatedHeader(maskedLine, options) !== null) {
-    refuseEmbeddedDirective(line, lineNumber);
-  }
-}
-
 /**
  * One line read from `inString` on (`"` escapes with a backslash; `;` outside
  * a string starts a comment): where its comment starts, or its length if it
@@ -671,11 +656,13 @@ export function parseDirectiveText(text: string): ParsedDirective[] {
             refuseEmbeddedDirective(line, index + 1);
           }
           inCustomValues = custom.endsInCustomString;
-        } else {
-          assertNoEmbeddedDirective(line, masked, index + 1, {
+        } else if (
+          findRecoveredDatedHeader(masked, {
             from: afterString,
             allowCostSpec: false,
-          });
+          }) !== null
+        ) {
+          refuseEmbeddedDirective(line, index + 1);
         }
       }
     } else {
@@ -693,12 +680,9 @@ export function parseDirectiveText(text: string): ParsedDirective[] {
     if (isContinuation(line)) {
       if (!startsInString[index]) {
         assertNoEmbeddedStatement(line, masked, index + 1);
-        const metaKey = INDENTED_META_KEY.exec(masked);
-        assertNoEmbeddedDirective(line, masked, index + 1, {
-          from: metaKey ? metaKey[0].length : 0,
-          skipMetaValue: metaKey !== null,
-          allowCostSpec: metaKey === null,
-        });
+        if (findIndentedDirectiveRecovery(masked) !== null) {
+          refuseEmbeddedDirective(line, index + 1);
+        }
       }
       if (!current) {
         throw new BadUserInputError(
@@ -744,31 +728,11 @@ export function parseDirectiveText(text: string): ParsedDirective[] {
         index + 1,
         head.date === null && keyword ? keyword.length : 0,
       );
-      const customPrefix = STARTS_WITH_CUSTOM.exec(masked);
-      if (customPrefix) {
-        const custom = findCustomDirectiveRecovery(
-          masked,
-          customPrefix[0].length,
-          { expectType: true },
-        );
-        if (custom.recoveredAt !== null) {
-          refuseEmbeddedDirective(line, index + 1);
-        }
-        inCustomValues = custom.endsInCustomString;
-      } else {
-        const pushmetaKey = PUSHMETA_KEY.exec(masked);
-        const datedPrefix = DATE_LINE.exec(masked);
-        const from = pushmetaKey
-          ? pushmetaKey[0].length
-          : datedPrefix
-            ? datedPrefix[1].length
-            : (keyword?.length ?? 0);
-        assertNoEmbeddedDirective(line, masked, index + 1, {
-          from,
-          skipMetaValue: pushmetaKey !== null,
-          allowCostSpec: false,
-        });
+      const recovery = findColumnZeroDirectiveRecovery(masked);
+      if (recovery.recoveredAt !== null) {
+        refuseEmbeddedDirective(line, index + 1);
       }
+      inCustomValues = recovery.endsInCustomString;
     }
     // The current directive takes the stack as it stood at its header.
     flush();
@@ -1006,6 +970,56 @@ const STARTS_WITH_CUSTOM = new RegExp(
 );
 
 /**
+ * Column index of a dated directive syntax-recovered on an indented line
+ * `masked`, skipping a metadata key's own date value and only recognizing
+ * `{...}` cost specs on non-metadata posting lines (w31-routine/577,
+ * w31-routine/602).
+ */
+function findIndentedDirectiveRecovery(masked: string): number | null {
+  const metaKey = INDENTED_META_KEY.exec(masked);
+  return findRecoveredDatedHeader(masked, {
+    from: metaKey ? metaKey[0].length : 0,
+    skipMetaValue: metaKey !== null,
+    allowCostSpec: metaKey === null,
+  });
+}
+
+/**
+ * Column index of a dated directive syntax-recovered past the header of a
+ * column-0 directive or statement line `masked` (a `custom` line past its
+ * first refused token, a double-date header, or a trailing dated directive on
+ * a non-`custom` header or statement line), plus whether a `custom` line ended
+ * inside an unclosed multiline string in its values (w31-routine/577,
+ * w31-routine/602).
+ */
+function findColumnZeroDirectiveRecovery(masked: string): {
+  recoveredAt: number | null;
+  endsInCustomString: boolean;
+} {
+  const customPrefix = STARTS_WITH_CUSTOM.exec(masked);
+  if (customPrefix) {
+    return findCustomDirectiveRecovery(masked, customPrefix[0].length, {
+      expectType: true,
+    });
+  }
+  const pushmetaKey = PUSHMETA_KEY.exec(masked);
+  const datedPrefix = DATE_LINE.exec(masked);
+  const from = pushmetaKey
+    ? pushmetaKey[0].length
+    : datedPrefix
+      ? datedPrefix[1].length
+      : (/^([a-z]+)\b/.exec(masked)?.[0].length ?? 0);
+  return {
+    recoveredAt: findRecoveredDatedHeader(masked, {
+      from,
+      skipMetaValue: pushmetaKey !== null,
+      allowCostSpec: false,
+    }),
+    endsInCustomString: false,
+  };
+}
+
+/**
  * The line each directive in a whole ledger file starts on, 1-based, with
  * that line and the directive's kind: what a check of a file write reads
  * (w31-routine/168), where {@link parseDirectiveText} reads only text to append. A
@@ -1013,7 +1027,7 @@ const STARTS_WITH_CUSTOM = new RegExp(
  * string start none, and the file is read past a leading byte-order mark, as
  * the engine reads it (w31-routine/100). Date-glued, indented, and
  * syntax-recovered dated directives (which stock Beancount and the hosted
- * engine parse) are included too (w31-routine/568).
+ * engine parse) are included too (w31-routine/568, w31-routine/602).
  */
 export function directiveHeaders(
   text: string,
@@ -1041,11 +1055,7 @@ export function directiveHeaders(
       continue;
     }
     if (isContinuation(line)) {
-      const metaKey = INDENTED_META_KEY.exec(masked);
-      const recoveredAt = findRecoveredDatedHeader(masked, {
-        from: metaKey ? metaKey[0].length : 0,
-        skipMetaValue: metaKey !== null,
-      });
+      const recoveredAt = findIndentedDirectiveRecovery(masked);
       if (recoveredAt === null) continue;
       const recoveredHeader = line.slice(recoveredAt);
       const head = directiveHead(recoveredHeader);
@@ -1068,7 +1078,9 @@ export function directiveHeaders(
     const head = directiveHead(line);
     if (!head) {
       inDatedBlock = false;
-      const recoveredAt = findRecoveredDatedHeader(masked);
+      const recoveredAt = findRecoveredDatedHeader(masked, {
+        allowCostSpec: false,
+      });
       if (recoveredAt === null) continue;
       const recoveredHeader = line.slice(recoveredAt);
       const recoveredHead = directiveHead(recoveredHeader);
@@ -1081,30 +1093,18 @@ export function directiveHeaders(
       inDatedBlock = true;
       continue;
     }
-    if (!STARTS_WITH_CUSTOM.test(masked)) {
-      const pushmetaKey = PUSHMETA_KEY.exec(masked);
-      const datedPrefix = DATE_LINE.exec(masked);
-      const from = pushmetaKey
-        ? pushmetaKey[0].length
-        : datedPrefix
-          ? datedPrefix[0].length
-          : (/^([a-z]+)\b/.exec(masked)?.[0].length ?? 0);
-      const recoveredAt = findRecoveredDatedHeader(masked, {
-        from,
-        skipMetaValue: pushmetaKey !== null,
-      });
-      if (recoveredAt !== null) {
-        const recoveredHeader = line.slice(recoveredAt);
-        const recoveredHead = directiveHead(recoveredHeader);
-        if (recoveredHead && recoveredHead.date !== null) {
-          headers.push({
-            line: index + 1,
-            kind: recoveredHead.kind,
-            header: recoveredHeader,
-          });
-          inDatedBlock = true;
-          continue;
-        }
+    const { recoveredAt } = findColumnZeroDirectiveRecovery(masked);
+    if (recoveredAt !== null) {
+      const recoveredHeader = line.slice(recoveredAt);
+      const recoveredHead = directiveHead(recoveredHeader);
+      if (recoveredHead && recoveredHead.date !== null) {
+        headers.push({
+          line: index + 1,
+          kind: recoveredHead.kind,
+          header: recoveredHeader,
+        });
+        inDatedBlock = true;
+        continue;
       }
     }
     headers.push({ line: index + 1, kind: head.kind, header: line });
@@ -1283,18 +1283,11 @@ function plainFileStatement(
  */
 function startsDatedBlock(line: string, masked: string): boolean {
   const head = directiveHead(line);
-  if (!head) return findRecoveredDatedHeader(masked) !== null;
+  if (!head) {
+    return findRecoveredDatedHeader(masked, { allowCostSpec: false }) !== null;
+  }
   if (head.date !== null) return true;
-  const pushmetaKey = PUSHMETA_KEY.exec(masked);
-  const from = pushmetaKey
-    ? pushmetaKey[0].length
-    : (/^([a-z]+)\b/.exec(masked)?.[0].length ?? 0);
-  return (
-    findRecoveredDatedHeader(masked, {
-      from,
-      skipMetaValue: pushmetaKey !== null,
-    }) !== null
-  );
+  return findColumnZeroDirectiveRecovery(masked).recoveredAt !== null;
 }
 
 /**

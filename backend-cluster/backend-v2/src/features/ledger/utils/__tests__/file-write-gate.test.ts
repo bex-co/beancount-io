@@ -941,4 +941,139 @@ describe("unopenedBudgets with loaded and unloaded files (w31-routine/549)", () 
       ]);
     }
   });
+
+  // w31-routine/602: directiveHeaders must match parseDirectiveText and
+  // withDeclarationsRecovered on custom-line, double-date, and brace-preceded
+  // syntax-recovered budgets, opens, and closes.
+  it.each([
+    [
+      "custom line missing type string",
+      '2026-01-01 custom 2026-01-02 custom "budget" Expenses:NeverOpened "monthly" 100 USD',
+    ],
+    [
+      "custom line past refused token",
+      '2026-01-01 custom "x" * 2026-01-02 custom "budget" Expenses:NeverOpened "monthly" 100 USD',
+    ],
+    [
+      "double-date header",
+      '2026-01-01 2026-01-02 custom "budget" Expenses:NeverOpened "monthly" 100 USD',
+    ],
+    [
+      "brace-preceded note line",
+      '2026-01-01 note Assets:Cash "ok" { 2026-01-02 custom "budget" Expenses:NeverOpened "monthly" 100 USD',
+    ],
+  ])(
+    "refuses an unopened budget recovered from %s (w31-routine/602)",
+    async (_label, line) => {
+      const svc = budgetServices({
+        files: { "main.bean": MAIN },
+        loadedBefore: ["main.bean"],
+      });
+      const errors = await unopenedBudgets(svc, identity, "alice/main", [
+        { path: "main.bean", content: `${MAIN}\n${line}\n` },
+      ]);
+      expect(errors).toEqual([
+        {
+          message: expect.stringContaining(
+            "budget account Expenses:NeverOpened is not opened",
+          ),
+          source: "main.bean:5",
+        },
+      ]);
+    },
+  );
+
+  it("ignores a non-recovered date argument on custom lines and honors recovered opens and closes (w31-routine/602)", async () => {
+    const svc = budgetServices({
+      files: { "main.bean": MAIN },
+      loadedBefore: ["main.bean"],
+    });
+
+    // Date value of `custom "x"` is not recovered as a budget:
+    expect(
+      await unopenedBudgets(svc, identity, "alice/main", [
+        {
+          path: "main.bean",
+          content: [
+            MAIN.trimEnd(),
+            '2026-01-01 custom "x" 2026-01-02 custom "budget" Expenses:NotRecovered "monthly" 100 USD',
+            "",
+          ].join("\n"),
+        },
+      ]),
+    ).toEqual([]);
+
+    // Recovered `open` across all three shapes opens the account for a USD
+    // budget and enforces its USD currency constraint against a EUR budget:
+    for (const openLine of [
+      "2026-01-01 custom 2026-01-02 open Expenses:Recovered USD",
+      '2026-01-01 custom "x" * 2026-01-02 open Expenses:Recovered USD',
+      "2026-01-01 2026-01-02 open Expenses:Recovered USD",
+      '2026-01-01 note Assets:Cash "ok" { 2026-01-02 open Expenses:Recovered USD',
+    ]) {
+      expect(
+        await unopenedBudgets(svc, identity, "alice/main", [
+          {
+            path: "main.bean",
+            content: [
+              MAIN.trimEnd(),
+              openLine,
+              '2026-02-01 custom "budget" Expenses:Recovered "monthly" 100 USD',
+              "",
+            ].join("\n"),
+          },
+        ]),
+      ).toEqual([]);
+
+      expect(
+        await unopenedBudgets(svc, identity, "alice/main", [
+          {
+            path: "main.bean",
+            content: [
+              MAIN.trimEnd(),
+              openLine,
+              '2026-02-01 custom "budget" Expenses:Recovered "monthly" 100 EUR',
+              "",
+            ].join("\n"),
+          },
+        ]),
+      ).toEqual([
+        {
+          message: expect.stringContaining(
+            "Expenses:Recovered is opened at main.bean:4 for USD only",
+          ),
+          source: "main.bean:5",
+        },
+      ]);
+    }
+
+    // Recovered `close` across all three shapes closes the account for a later budget:
+    for (const closeLine of [
+      "2026-01-01 custom 2026-02-28 close Expenses:Food:Groceries",
+      '2026-01-01 custom "x" * 2026-02-28 close Expenses:Food:Groceries',
+      "2026-01-01 2026-02-28 close Expenses:Food:Groceries",
+      '2026-01-01 note Assets:Cash "ok" { 2026-02-28 close Expenses:Food:Groceries',
+    ]) {
+      expect(
+        await unopenedBudgets(svc, identity, "alice/main", [
+          {
+            path: "main.bean",
+            content: [
+              MAIN.trimEnd(),
+              closeLine,
+              '2026-03-01 custom "budget" Expenses:Food:Groceries "monthly" 100 USD',
+              "",
+            ].join("\n"),
+          },
+        ]),
+      ).toEqual([
+        {
+          message: expect.stringContaining(
+            "budget account Expenses:Food:Groceries is closed on 2026-02-28 at main.bean:4",
+          ),
+          source: "main.bean:5",
+        },
+      ]);
+    }
+  });
 });

@@ -2615,4 +2615,299 @@ describe("file write budget gating handles tight spacing and escaped custom type
       });
       expect(f.changeLedgerFiles).not.toHaveBeenCalled();
     }));
+
+  // w31-routine/602: syntax-recovered custom "budget", open, and close
+  // directives on custom lines, double-date headers, and brace-preceded lines
+  // must report budget errors in newErrors (clean dry_run / allow_invalid) and
+  // refuse VALIDATION_FAILED even when a pre-existing P0012 syntax error sits
+  // on the same line across MCP and REST.
+  it.each([
+    [
+      "custom line missing type string",
+      "2026-01-01 custom",
+      '2026-01-01 custom 2026-01-02 custom "budget" Expenses:NeverOpened "monthly" 100 USD',
+    ],
+    [
+      "custom line past refused token",
+      '2026-01-01 custom "x" *',
+      '2026-01-01 custom "x" * 2026-01-02 custom "budget" Expenses:NeverOpened "monthly" 100 USD',
+    ],
+    [
+      "double-date header",
+      "2026-01-01 2026-01-02",
+      '2026-01-01 2026-01-02 custom "budget" Expenses:NeverOpened "monthly" 100 USD',
+    ],
+    [
+      "brace-preceded note line",
+      '2026-01-01 note Assets:Cash "ok" {',
+      '2026-01-01 note Assets:Cash "ok" { 2026-01-02 custom "budget" Expenses:NeverOpened "monthly" 100 USD',
+    ],
+  ])(
+    "reports unopened budget on clean and pre-existing-P0012 %s across MCP and REST (w31-routine/602)",
+    async (_label, preExistingLine, line) => {
+      // 1) Clean ledger: dry_run: true and allow_invalid: true include the
+      //    unopened budget error alongside the syntax error in newErrors.
+      const syntaxError = {
+        message: "syntax error (P0012)",
+        source: { filename: "main.bean", lineno: 4 },
+      };
+      await withFixture(
+        { ...ledger(), current: [], projected: [syntaxError] },
+        async (f) => {
+          const content = `${MAIN}${line}\n`;
+          const mcpPreview = await f.mcp("updateLedgerFiles", {
+            files: [{ path: "main.bean", content, sha: shaOf("main.bean") }],
+            dry_run: true,
+          });
+          expect(
+            (mcpPreview.structuredContent as any).result.validation,
+          ).toMatchObject({
+            valid: false,
+            errorsBefore: 0,
+            errorsAfter: 2,
+            newErrors: expect.arrayContaining([
+              {
+                message: expect.stringContaining(UNOPENED),
+                source: "main.bean:4",
+              },
+            ]),
+          });
+
+          const restPreview = await f.send("PUT", "main.bean", {
+            content,
+            sha: shaOf("main.bean"),
+            dryRun: true,
+          });
+          expect(restPreview.status).toBe(200);
+          expect(await restPreview.json()).toMatchObject({
+            dryRun: true,
+            valid: false,
+            newErrors: expect.arrayContaining([
+              {
+                message: "syntax error (P0012)",
+                source: "main.bean:4",
+              },
+              {
+                message: expect.stringContaining(UNOPENED),
+                source: "main.bean:4",
+              },
+            ]),
+          });
+
+          const mcpAllowInvalid = await f.mcp("updateLedgerFiles", {
+            files: [{ path: "main.bean", content, sha: shaOf("main.bean") }],
+            dry_run: false,
+            allow_invalid: true,
+          });
+          expect(mcpAllowInvalid.isError).toBeFalsy();
+          expect(
+            (mcpAllowInvalid.structuredContent as any).result.validation,
+          ).toMatchObject({
+            valid: false,
+            errorsBefore: 0,
+            errorsAfter: 2,
+            newErrors: expect.arrayContaining([
+              {
+                message: expect.stringContaining(UNOPENED),
+                source: "main.bean:4",
+              },
+            ]),
+          });
+
+          const restAllowInvalid = await f.send("PUT", "main.bean", {
+            content,
+            sha: shaOf("main.bean"),
+            allowInvalid: true,
+          });
+          expect(restAllowInvalid.status).toBe(200);
+          expect(await restAllowInvalid.json()).toMatchObject({
+            valid: false,
+            newErrors: expect.arrayContaining([
+              {
+                message: "syntax error (P0012)",
+                source: "main.bean:4",
+              },
+              {
+                message: expect.stringContaining(UNOPENED),
+                source: "main.bean:4",
+              },
+            ]),
+          });
+        },
+      );
+
+      // 2) Pre-existing P0012 on the same line: diffBeanCheckErrors sees 0 new
+      //    syntax errors, so allow_invalid: false must still refuse
+      //    VALIDATION_FAILED on both MCP updateLedgerFiles and REST PUT.
+      await withFixture(
+        {
+          ...ledger({ "main.bean": `${MAIN}${preExistingLine}\n` }),
+          current: [syntaxError],
+          projected: [syntaxError],
+        },
+        async (f) => {
+          const content = `${MAIN}${line}\n`;
+          const mcpPreview = await f.mcp("updateLedgerFiles", {
+            files: [{ path: "main.bean", content, sha: shaOf("main.bean") }],
+            dry_run: true,
+          });
+          expect(
+            (mcpPreview.structuredContent as any).result.validation,
+          ).toMatchObject({
+            valid: false,
+            errorsBefore: 1,
+            errorsAfter: 2,
+            newErrors: [
+              {
+                message: expect.stringContaining(UNOPENED),
+                source: "main.bean:4",
+              },
+            ],
+          });
+
+          const restPreview = await f.send("PUT", "main.bean", {
+            content,
+            sha: shaOf("main.bean"),
+            dryRun: true,
+          });
+          expect(restPreview.status).toBe(200);
+          expect(await restPreview.json()).toMatchObject({
+            dryRun: true,
+            valid: false,
+            newErrors: [
+              {
+                message: expect.stringContaining(UNOPENED),
+                source: "main.bean:4",
+              },
+            ],
+          });
+
+          const mcpCommit = await f.mcp("updateLedgerFiles", {
+            files: [{ path: "main.bean", content, sha: shaOf("main.bean") }],
+            dry_run: false,
+          });
+          expect(mcpCommit.isError).toBe(true);
+          expect(mcpCommit.structuredContent).toMatchObject({
+            error: {
+              code: "VALIDATION_FAILED",
+              message: expect.stringContaining(`${UNOPENED} (main.bean:4)`),
+            },
+          });
+
+          const restCommit = await f.send("PUT", "main.bean", {
+            content,
+            sha: shaOf("main.bean"),
+          });
+          expect(restCommit.status).toBe(400);
+          expect(((await restCommit.json()) as any).error).toMatchObject({
+            code: "VALIDATION_FAILED",
+            message: expect.stringContaining(`${UNOPENED} (main.bean:4)`),
+          });
+          expect(f.changeLedgerFiles).not.toHaveBeenCalled();
+        },
+      );
+    },
+  );
+
+  it.each([
+    [
+      "custom line",
+      "2026-01-01 custom 2026-01-02 open Expenses:Recovered USD",
+      "2026-01-01 custom 2026-02-28 close Expenses:Food:Groceries",
+    ],
+    [
+      "double-date header",
+      "2026-01-01 2026-01-02 open Expenses:Recovered USD",
+      "2026-01-01 2026-02-28 close Expenses:Food:Groceries",
+    ],
+    [
+      "brace-preceded note line",
+      '2026-01-01 note Assets:Cash "ok" { 2026-01-02 open Expenses:Recovered USD',
+      '2026-01-01 note Assets:Cash "ok" { 2026-02-28 close Expenses:Food:Groceries',
+    ],
+  ])(
+    "honors recovered open and close on %s across MCP and REST (w31-routine/602)",
+    (_label, openLine, closeLine) =>
+      withFixture(ledger(), async (f) => {
+        const openedContent = [
+          MAIN.trimEnd(),
+          openLine,
+          '2026-02-01 custom "budget" Expenses:Recovered "monthly" 100 USD',
+          "",
+        ].join("\n");
+        const mcpOpen = await f.mcp("updateLedgerFiles", {
+          files: [
+            {
+              path: "main.bean",
+              content: openedContent,
+              sha: shaOf("main.bean"),
+            },
+          ],
+          dry_run: true,
+        });
+        expect(
+          (mcpOpen.structuredContent as any).result.validation,
+        ).toMatchObject({ valid: true, newErrors: [] });
+
+        const restOpen = await f.send("PUT", "main.bean", {
+          content: openedContent,
+          sha: shaOf("main.bean"),
+          dryRun: true,
+        });
+        expect(restOpen.status).toBe(200);
+        expect(await restOpen.json()).toMatchObject({
+          dryRun: true,
+          valid: true,
+          newErrors: [],
+        });
+
+        const closedContent = [
+          MAIN.trimEnd(),
+          closeLine,
+          '2026-03-01 custom "budget" Expenses:Food:Groceries "monthly" 100 USD',
+          "",
+        ].join("\n");
+        const expectedClosed =
+          "budget account Expenses:Food:Groceries is closed on 2026-02-28 at main.bean:4, on or before the budget's date 2026-03-01";
+        const mcpClose = await f.mcp("updateLedgerFiles", {
+          files: [
+            {
+              path: "main.bean",
+              content: closedContent,
+              sha: shaOf("main.bean"),
+            },
+          ],
+          dry_run: true,
+        });
+        expect(
+          (mcpClose.structuredContent as any).result.validation,
+        ).toMatchObject({
+          valid: false,
+          newErrors: [
+            {
+              message: expect.stringContaining(expectedClosed),
+              source: "main.bean:5",
+            },
+          ],
+        });
+
+        const restClose = await f.send("PUT", "main.bean", {
+          content: closedContent,
+          sha: shaOf("main.bean"),
+          dryRun: true,
+        });
+        expect(restClose.status).toBe(200);
+        expect(await restClose.json()).toMatchObject({
+          dryRun: true,
+          valid: false,
+          newErrors: [
+            {
+              message: expect.stringContaining(expectedClosed),
+              source: "main.bean:5",
+            },
+          ],
+        });
+        expect(f.changeLedgerFiles).not.toHaveBeenCalled();
+      }),
+  );
 });
