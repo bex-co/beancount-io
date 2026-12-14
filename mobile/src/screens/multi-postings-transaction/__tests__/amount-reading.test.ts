@@ -261,7 +261,7 @@ describe("New Transaction with a lone group of three", () => {
       .replace(/\s+/g, "");
     expect(
       source.includes(
-        "constcanSave=validationError===null&&!saved&&!metaFailed;",
+        "constcanSave=validationError===null&&dateNotice===null&&!saved&&!metaFailed;",
       ),
     ).toBe(true);
     expect(source.includes("<AmountReadingNote")).toBe(true);

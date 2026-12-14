@@ -184,6 +184,7 @@ describe("every drawing of an account's breaks", () => {
     );
     expect(callers.map(relative).sort()).toEqual([
       "components/account-text/index.tsx",
+      "screens/multi-postings-transaction/multi-postings-transaction-screen.tsx",
       "screens/open-account-screen/open-account-screen.tsx",
     ]);
     for (const file of callers) {
@@ -198,6 +199,16 @@ describe("every drawing of an account's breaks", () => {
       ).includes(
         "<InlineError style={styles.error} message={existingNotice} />",
       ),
+    ).toBe(true);
+    // New Transaction's notice under a posting whose account the date rules
+    // out (w23-routine/430); its toast takes the spoken text.
+    expect(
+      read(
+        path.join(
+          src,
+          "screens/multi-postings-transaction/multi-postings-transaction-screen.tsx",
+        ),
+      ).includes("message={dateNotice}"),
     ).toBe(true);
   });
 

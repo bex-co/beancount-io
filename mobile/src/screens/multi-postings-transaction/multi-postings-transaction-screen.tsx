@@ -1,6 +1,8 @@
 import { CardLoadFailure } from "@/components/card-load-failure";
 import { AccountText } from "@/components/account-text";
 import { isolateAccountPath } from "@/common/bidi";
+import { accountLine, type AccountLine } from "@/common/account-util";
+import { formatLedgerDate } from "@/common/date-format";
 import {
   currencyMinorUnits,
   ledgerPrimaryCurrency,
@@ -81,6 +83,7 @@ import {
   lastPostingAutoToggle,
   makePosting,
   postingAmountAccessibility,
+  postingDateProblems,
   recordedAmountNote,
   removePosting,
   remainder,
@@ -176,6 +179,16 @@ const getStyles = (theme: ColorTheme) =>
       backgroundColor: theme.white,
       paddingHorizontal: 16,
       paddingBottom: POSTING_ROW_PADDING_V,
+    },
+    // The amount's note follows with its own padding.
+    postingNoteFollowed: {
+      paddingBottom: 8,
+    },
+    postingDateNotice: {
+      fontSize: fontSizes.sm,
+      color: theme.error,
+      lineHeight: 18,
+      textAlign: LEADING_TEXT_ALIGN,
     },
     postingAccountWrap: {
       flex: 1,
@@ -338,6 +351,7 @@ const PostingRow = ({
   onToggleAuto,
   onRemove,
   locked,
+  dateNotice,
 }: {
   posting: Posting;
   index: number;
@@ -355,6 +369,8 @@ const PostingRow = ({
   onRemove: () => void;
   /** Held still while Done's write is on its way (w23-routine/402). */
   locked: boolean;
+  /** Why the account takes no entry on the form's date (w23-routine/430). */
+  dateNotice: AccountLine | null;
 }) => {
   const theme = useTheme().colorTheme;
   const styles = useThemeStyle(getStyles);
@@ -380,6 +396,7 @@ const PostingRow = ({
     minorUnits,
     commaDecimal,
   );
+  const amountNoted = Boolean(posting.readings) || recordedAs !== null;
   const amountColor = hasUnsettledAmount(posting)
     ? theme.error
     : !hasAmount
@@ -442,7 +459,7 @@ const PostingRow = ({
           styles.postingRow,
           stacked && styles.postingRowStacked,
           index > 0 && styles.postingRowDivider,
-          (posting.readings || recordedAs !== null) && styles.postingRowNoted,
+          (amountNoted || dateNotice) && styles.postingRowNoted,
         ]}
       >
         <TouchableOpacity
@@ -588,6 +605,22 @@ const PostingRow = ({
           ) : null}
         </View>
       </View>
+      {/* The account's, so above the amount's note. Add Budget's words for
+          the same case (w21/877, w21/948). */}
+      {dateNotice ? (
+        <View
+          style={[
+            styles.postingNote,
+            amountNoted && styles.postingNoteFollowed,
+          ]}
+        >
+          <InlineError
+            style={styles.postingDateNotice}
+            message={dateNotice}
+            testID={`new-transaction-account-date-${index}`}
+          />
+        </View>
+      ) : null}
       <AmountReadingNote
         style={styles.postingNote}
         typed={absValue}
@@ -805,7 +838,28 @@ const MultiPostingsTransactionScreenComponent = () => {
   const amountUnreadable = postings.some(hasUnparsedAmount);
   // An amount waiting for its reading to be picked counts as nothing too.
   const amountUnsettled = postings.some(hasUnsettledAmount);
-  const canSave = validationError === null && !saved && !metaFailed;
+  // An account picked for one date stays when the date changes: one closed or
+  // not yet open on the new date says so under its row, and Done sends
+  // nothing the server must refuse (w23-routine/430).
+  const dateNotices = postingDateProblems(postings, date, closeDates).map(
+    (problem, i) =>
+      problem
+        ? accountLine(postings[i]!.account, (path) =>
+            t(
+              problem.kind === "closed"
+                ? "accountPickerClosedOn"
+                : "accountPickerOpensOn",
+              {
+                name: isolateAccountPath(path),
+                date: formatLedgerDate(problem.on, locale),
+              },
+            ),
+          )
+        : null,
+  );
+  const dateNotice = dateNotices.find((notice) => notice !== null) ?? null;
+  const canSave =
+    validationError === null && dateNotice === null && !saved && !metaFailed;
   const hasUnsavedChanges = isTransactionDraftDirty(initialDraft, {
     date,
     payee,
@@ -834,7 +888,8 @@ const MultiPostingsTransactionScreenComponent = () => {
     }
     if (!canSave) {
       let msg = t("multiPostingsInvalidBalance");
-      if (validationError === "missingAccount")
+      if (dateNotice) msg = dateNotice.spoken;
+      else if (validationError === "missingAccount")
         msg = t("multiPostingsMissingAccount");
       else if (validationError === "zeroAmount")
         msg = t("multiPostingsZeroAmount");
@@ -1026,6 +1081,7 @@ const MultiPostingsTransactionScreenComponent = () => {
                   isLast={i === postings.length - 1}
                   canRemove={postings.length > 2 && !saving}
                   locked={saving}
+                  dateNotice={dateNotices[i] ?? null}
                   currency={currency}
                   minorUnits={minorUnits}
                   commaDecimal={commaDecimal}

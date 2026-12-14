@@ -1300,7 +1300,7 @@ describe("a failed first metadata read", () => {
     ).toBe(true);
     expect(
       screen.includes(
-        "constcanSave=validationError===null&&!saved&&!metaFailed;",
+        "constcanSave=validationError===null&&dateNotice===null&&!saved&&!metaFailed;",
       ),
     ).toBe(true);
   });

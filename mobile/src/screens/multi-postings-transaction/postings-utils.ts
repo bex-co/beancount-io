@@ -4,6 +4,7 @@ import {
 } from "../../common/number-utils";
 import { currencyMinorUnits } from "../../common/currency-util";
 import { toAsciiNumerals } from "../../common/ascii-numerals";
+import { isOpenOn, type CloseDates } from "../../common/account-close-dates";
 
 let _postingIdCounter = 0;
 const nextId = () => `posting-${++_postingIdCounter}`;
@@ -704,6 +705,38 @@ export function validatePostings(postings: Posting[]): ValidationError | null {
   }
   if (!isZeroExact(remainder(postings))) return "unbalanced";
   return null;
+}
+
+/** Why a posting's account takes no entry on the form's date, and the day that decides it. */
+export type PostingDateProblem = {
+  kind: "closed" | "opensLater";
+  /** The account's close date, or its open date (YYYY-MM-DD). */
+  on: string;
+};
+
+/**
+ * Each posting's account checked against the entry's date, as Add Budget
+ * checks its account (w21/877, w21/948): closed before the date, or opened
+ * after it. The picker lists only accounts open on the date it was opened
+ * with, but a date changed after the pick kept a closed account with no word,
+ * and Done sent an entry the server refused (w23-routine/430). An entry dated
+ * on the close day still fits (`isOpenOn`); an account whose dates are not
+ * known, or an empty row, is not flagged.
+ */
+export function postingDateProblems(
+  postings: readonly Pick<Posting, "account">[],
+  date: string,
+  closeDates: CloseDates,
+): (PostingDateProblem | null)[] {
+  return postings.map(({ account }) => {
+    if (!account || isOpenOn(account, date, closeDates)) return null;
+    const openedAt = closeDates.openedOn?.get(account);
+    if (openedAt !== undefined && date < openedAt) {
+      return { kind: "opensLater", on: openedAt };
+    }
+    const closedAt = closeDates.get(account);
+    return closedAt === undefined ? null : { kind: "closed", on: closedAt };
+  });
 }
 
 export function buildEntryInput(
