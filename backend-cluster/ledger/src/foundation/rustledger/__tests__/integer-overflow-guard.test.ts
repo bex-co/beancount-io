@@ -160,7 +160,137 @@ describe("integerOverflowError", () => {
     "SELECT '\\', '9999999999999999999999999999999' FROM postings LIMIT 1",
     "SELECT '9999999999999999999999999999999\\' FROM postings LIMIT 1",
     "SELECT /* don't */ '9999999999999999999999999999999' FROM postings LIMIT 1",
+    // w31-routine/616: precedence, left-associativity, safe BETWEEN, and malformed syntax controls.
+    "SELECT number + 1 * 2 FROM postings LIMIT 1",
+    "SELECT number * 100 + 1 FROM postings LIMIT 1",
+    `SELECT number * ${MAX} + 1 FROM postings LIMIT 1`,
+    "SELECT number * 1000000000000000 + 1 FROM postings LIMIT 1",
+    `SELECT number + ${MAX} + 1 FROM postings LIMIT 1`,
+    `SELECT number - ${MAX} - 1 FROM postings LIMIT 1`,
+    "SELECT number * 1000000000000000 * 1000000000000000 FROM postings LIMIT 1",
+    "SELECT 2 / 1000000000000000 * 1000000000000000 FROM postings LIMIT 1",
+    "SELECT 0.0001 * 1000000000000000 * 1000000000000000 FROM postings LIMIT 1",
+    "SELECT number + 0 * 1000000000000000 * 1000000000000000 FROM postings LIMIT 1",
+    `SELECT number + 2 * (${MAX} - ${MAX}) FROM postings LIMIT 1`,
+    "SELECT date FROM postings WHERE year BETWEEN 2020 AND 2030",
+    "SELECT date FROM postings WHERE date BETWEEN 2026-01-01 AND 2026-12-31",
+    `SELECT .5 * ${MAX} * 2 FROM postings LIMIT 1`,
+    "SELECT 1000000000000000 * 1000000000000000 + FROM postings LIMIT 1",
+    "SELECT 1000000000000000 * 1000000000000000 total FROM postings LIMIT 1",
+    `SELECT (${MAX} - ) + 1000000000000000 * 1000000000000000 FROM postings LIMIT 1`,
+    `SELECT abs(1)(${MAX} + 1) FROM postings LIMIT 1`,
   ])("leaves %p alone", (query) => {
     expect(integerOverflowError(query)).toBeUndefined();
+  });
+
+  // w31-routine/616: constant integer overflow inside compound expressions and BETWEEN bounds.
+  it.each<[string, string]>([
+    [
+      "SELECT number + 1000000000000000 * 1000000000000000 FROM postings LIMIT 1",
+      "1000000000000000 * 1000000000000000",
+    ],
+    [
+      "SELECT 1000000000000000 * 1000000000000000 + number FROM postings LIMIT 1",
+      "1000000000000000 * 1000000000000000",
+    ],
+    [
+      "SELECT number - 1000000000000000 * 1000000000000000 FROM postings LIMIT 1",
+      "1000000000000000 * 1000000000000000",
+    ],
+    [
+      "SELECT number + -1000000000000000 * 1000000000000000 FROM postings LIMIT 1",
+      "-1000000000000000 * 1000000000000000",
+    ],
+    [
+      "SELECT 1000000000000000 * 1000000000000000 * number FROM postings LIMIT 1",
+      "1000000000000000 * 1000000000000000",
+    ],
+    [`SELECT ${MAX} + 1 + number FROM postings LIMIT 1`, `${MAX} + 1`],
+    [`SELECT ${MAX} + 1 - 1 + number FROM postings LIMIT 1`, `${MAX} + 1 - 1`],
+    [
+      `SELECT number + (${MAX} - 1) * 2 FROM postings LIMIT 1`,
+      `(${MAX} - 1) * 2`,
+    ],
+    [
+      "SELECT abs(number + 1000000000000000 * 1000000000000000) FROM postings LIMIT 1",
+      "1000000000000000 * 1000000000000000",
+    ],
+    [
+      "SELECT abs(1) + 1000000000000000 * 1000000000000000 FROM postings LIMIT 1",
+      "1000000000000000 * 1000000000000000",
+    ],
+    [
+      "SELECT count(*) + 1000000000000000 * 1000000000000000 FROM postings LIMIT 1",
+      "1000000000000000 * 1000000000000000",
+    ],
+    [
+      "SELECT entry.year + 1000000000000000 * 1000000000000000 FROM postings LIMIT 1",
+      "1000000000000000 * 1000000000000000",
+    ],
+    [
+      "SELECT entry.meta['k'] + 1000000000000000 * 1000000000000000 FROM postings LIMIT 1",
+      "1000000000000000 * 1000000000000000",
+    ],
+    [
+      "SELECT sum(number) OVER (ORDER BY date) + 1000000000000000 * 1000000000000000 FROM postings LIMIT 1",
+      "1000000000000000 * 1000000000000000",
+    ],
+    [
+      "SELECT (SELECT 1 FROM postings) + 1000000000000000 * 1000000000000000 FROM postings LIMIT 1",
+      "1000000000000000 * 1000000000000000",
+    ],
+    [
+      "SELECT number / 2 + 1000000000000000 * 1000000000000000 FROM postings LIMIT 1",
+      "1000000000000000 * 1000000000000000",
+    ],
+    [
+      "SELECT number + 1000000000000000 * 1000000000000000 / 2 FROM postings LIMIT 1",
+      "1000000000000000 * 1000000000000000",
+    ],
+    [
+      "SELECT (number + 1000000000000000 * 1000000000000000) + 1 FROM postings LIMIT 1",
+      "1000000000000000 * 1000000000000000",
+    ],
+    [
+      "SELECT 1.5 + 1000000000000000 * 1000000000000000 FROM postings LIMIT 1",
+      "1000000000000000 * 1000000000000000",
+    ],
+    [
+      "SELECT number + 1000000000000000 * 1000000000000000 * 0 FROM postings LIMIT 1",
+      "1000000000000000 * 1000000000000000 * 0",
+    ],
+    [
+      `SELECT date FROM postings WHERE year BETWEEN ${MAX} + 1 AND 2030`,
+      `${MAX} + 1`,
+    ],
+    [
+      `SELECT date FROM postings WHERE year BETWEEN 2000 AND ${MAX} + 1`,
+      `${MAX} + 1`,
+    ],
+    [
+      `SELECT date FROM postings WHERE year BETWEEN (${MAX} - 1) * 2 AND 2030`,
+      `(${MAX} - 1) * 2`,
+    ],
+    [
+      "SELECT date FROM postings WHERE year BETWEEN number + 1000000000000000 * 1000000000000000 AND 2030",
+      "1000000000000000 * 1000000000000000",
+    ],
+    [
+      "SELECT date FROM postings WHERE number + 1000000000000000 * 1000000000000000 BETWEEN 0 AND 100",
+      "1000000000000000 * 1000000000000000",
+    ],
+    [
+      `SELECT date FROM postings WHERE NOT year BETWEEN ${MAX} + 1 AND 2030`,
+      `${MAX} + 1`,
+    ],
+  ])("refuses compound or BETWEEN overflow %p", (query, quoted) => {
+    const refused = integerOverflowError(query);
+    expect(refused?.rows).toEqual([]);
+    expect(refused?.errors[0]).toMatchObject({
+      severity: "error",
+      message: expect.stringContaining(
+        `integer arithmetic ${quoted} overflows the maximum`,
+      ),
+    });
   });
 });

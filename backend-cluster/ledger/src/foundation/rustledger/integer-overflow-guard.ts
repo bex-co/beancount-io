@@ -33,12 +33,16 @@ import { type Token, tokenize } from "./bql-tokens";
  *   places (rust_decimal's max scale zeroes it). Stock renders every
  *   such literal exactly. The rule is mantissa-vs-MAX, not digit
  *   count: a 29-digit mantissa below MAX stays exact.
- * - A `+`/`-`/`*` expression over pure integer literals that BigInt-evaluates
- *   past ±Decimal::MAX at any intermediate refuses, respecting grouping and
- *   standard precedence. Runs with `/`, `%`, dots, identifiers, or invalid
- *   operator shapes abstain (division semantics and decimal overflow
- *   are unprobed); bare `YYYY-MM-DD` dates scan as runs but always
- *   evaluate in range, so they can never fire.
+ * - A `+`/`-`/`*` expression or subexpression over pure integer literals
+ *   that BigInt-evaluates past ±Decimal::MAX at any intermediate refuses,
+ *   respecting grouping, standard precedence, and left-associativity
+ *   (w31-routine/616: including constant subexpressions inside compound
+ *   expressions like `number + 1000000000000000 * 1000000000000000` and
+ *   `BETWEEN` bounds). Operations touching `/`, `%`, decimals, columns,
+ *   strings, or calls produce opaque values so non-constant overflow and
+ *   unprobed division/decimal shapes still abstain, and malformed operator
+ *   shapes abstain so the engine reports syntax errors; bare `YYYY-MM-DD`
+ *   dates scan as runs but always evaluate in range, so they can never fire.
  *
  * Dot-led/dot-trailing decimals (`.5`, `5.`) abstain: the engine
  * syntax-errors those loudly already (its message is w23-routine/162's).
@@ -189,9 +193,26 @@ function stripTrailingZeros(digits: string): string {
 }
 
 type Span = Pick<Token, "start" | "end">;
-type IntegerResult = bigint | "overflow";
-type RunToken = Token | (Span & { value: IntegerResult });
-type Group = { open: Token; outer: RunToken[]; operand: boolean };
+
+type ExprValue =
+  | { kind: "int"; value: bigint; start: number; end: number }
+  | { kind: "overflow"; start: number; end: number }
+  | { kind: "opaque"; overflow?: Span };
+
+type GroupToken =
+  | { group: "expr"; value: ExprValue; start: number; end: number }
+  | { group: "call"; start: number; end: number };
+
+type RunToken = Token | GroupToken;
+
+type Group = {
+  open: Token;
+  outer: RunToken[];
+  operand: boolean;
+  call: boolean;
+};
+
+type Cursor = { index: number };
 
 const EXPR_BOUNDARY = new Set([
   "select",
@@ -213,6 +234,7 @@ const EXPR_BOUNDARY = new Set([
   "not",
   "in",
   "is",
+  "between",
   "matches",
   ",",
   ";",
@@ -222,6 +244,24 @@ const EXPR_BOUNDARY = new Set([
   "!",
   "~",
 ]);
+
+function overflowSpan(value: ExprValue | undefined): Span | undefined {
+  if (!value) return undefined;
+  if (value.kind === "overflow") return { start: value.start, end: value.end };
+  if (value.kind === "opaque") return value.overflow;
+  return undefined;
+}
+
+function wrapGroupedValue(
+  value: ExprValue,
+  start: number,
+  end: number,
+): ExprValue {
+  if (value.kind === "int")
+    return { kind: "int", value: value.value, start, end };
+  if (value.kind === "overflow") return { kind: "overflow", start, end };
+  return value;
+}
 
 /** Scan each level once. A grouped value takes the place of one operand. */
 function overflowingExpression(tokens: Token[] | undefined): Span | undefined {
@@ -233,28 +273,51 @@ function overflowingExpression(tokens: Token[] | undefined): Span | undefined {
     if (token.text === "(") {
       const previous = run.at(-1);
       const followsName =
-        previous && "kind" in previous && previous.kind === "word";
-      groups.push({ open: token, outer: run, operand: !followsName });
+        previous !== undefined &&
+        "kind" in previous &&
+        previous.kind === "word";
+      groups.push({
+        open: token,
+        outer: run,
+        operand: !followsName,
+        call: followsName,
+      });
       run = [];
     } else if (token.text === ")") {
       const group = groups.pop();
       if (!group) return undefined;
       const result = evaluateRun(run);
-      if (group.operand && result !== undefined) {
-        group.outer.push({
-          start: group.open.start,
-          end: token.end,
-          value: result,
-        });
+      if (group.operand) {
+        if (result === undefined) {
+          // Empty or malformed grouping parens: leave an unparseable token so
+          // the enclosing run abstains and lets the engine report syntax.
+          group.outer.push(group.open);
+        } else {
+          group.outer.push({
+            group: "expr",
+            value: wrapGroupedValue(result, group.open.start, token.end),
+            start: group.open.start,
+            end: token.end,
+          });
+        }
       } else {
-        const span = overflowInRun(run, result);
+        const span = overflowSpan(result);
         if (span) return span;
-        // A call, subquery, or unsupported group is an opaque operand.
-        group.outer.push(group.open);
+        // A call, subquery, or boundary-containing group is an opaque operand.
+        group.outer.push(
+          group.call
+            ? { group: "call", start: group.open.start, end: token.end }
+            : {
+                group: "expr",
+                value: { kind: "opaque" },
+                start: group.open.start,
+                end: token.end,
+              },
+        );
       }
       run = group.outer;
     } else if (EXPR_BOUNDARY.has(token.text.toLowerCase())) {
-      const span = overflowInRun(run, evaluateRun(run));
+      const span = overflowSpan(evaluateRun(run));
       if (span) return span;
       const group = groups.at(-1);
       if (group) group.operand = false;
@@ -263,75 +326,192 @@ function overflowingExpression(tokens: Token[] | undefined): Span | undefined {
       run.push(token);
     }
   }
-  return groups.length === 0 ? overflowInRun(run, evaluateRun(run)) : undefined;
+  return groups.length === 0 ? overflowSpan(evaluateRun(run)) : undefined;
 }
 
-function overflowInRun(
-  run: RunToken[],
-  result: IntegerResult | undefined,
-): Span | undefined {
-  const first = run[0];
-  const last = run.at(-1);
-  if (result === "overflow" && first && last) {
-    return { start: first.start, end: last.end };
+/**
+ * Parse and evaluate one expression run respecting standard precedence
+ * (unary `+`/`-` > `*`/`/`/`%` > `+`/`-`) and left-associativity.
+ *
+ * Returns `undefined` for an empty or syntactically malformed run so the
+ * engine reports syntax errors itself. Pure integer `+`/`-`/`*` runs return
+ * `int` or `overflow`; compound runs containing columns, calls, decimals,
+ * strings, `/`, or `%` return `opaque` carrying the first overflowing
+ * constant integer subexpression, if any.
+ */
+function evaluateRun(run: RunToken[]): ExprValue | undefined {
+  if (run.length === 0) return undefined;
+  const cursor: Cursor = { index: 0 };
+  const result = readAdditive(run, cursor);
+  return cursor.index === run.length ? result : undefined;
+}
+
+function readAdditive(run: RunToken[], cursor: Cursor): ExprValue | undefined {
+  let acc = readMultiplicative(run, cursor);
+  if (!acc) return undefined;
+  while (cursor.index < run.length) {
+    const op = tokenText(run[cursor.index]);
+    if (op !== "+" && op !== "-") break;
+    cursor.index += 1;
+    const rhs = readMultiplicative(run, cursor);
+    if (!rhs) return undefined;
+    acc = combineBinary(acc, op, rhs);
   }
-  // The surrounding run can be opaque while an explicit, pure integer
-  // group in it still overflows before its parent can use the value.
-  return run.find((token) => "value" in token && token.value === "overflow");
+  return acc;
 }
 
-/** Validate the run, then check multiplication chains and additive terms. */
-function evaluateRun(run: RunToken[]): IntegerResult | undefined {
-  const values: bigint[] = [];
-  const ops: string[] = [];
-  let expectOperand = true;
+function readMultiplicative(
+  run: RunToken[],
+  cursor: Cursor,
+): ExprValue | undefined {
+  let term = readUnary(run, cursor);
+  if (!term) return undefined;
+  while (cursor.index < run.length) {
+    const op = tokenText(run[cursor.index]);
+    if (op !== "*" && op !== "/" && op !== "%") break;
+    cursor.index += 1;
+    const rhs = readUnary(run, cursor);
+    if (!rhs) return undefined;
+    term = combineBinary(term, op, rhs);
+  }
+  return term;
+}
+
+function readUnary(run: RunToken[], cursor: Cursor): ExprValue | undefined {
   let sign = BigInt(1);
-  let groupOverflow = false;
-  for (const token of run) {
-    const text = "text" in token ? token.text : "";
-    const digits = /^\d+$/.test(text) ? stripZeros(text) : undefined;
-    const value =
-      "value" in token
-        ? token.value
-        : digits !== undefined && digits.length <= DECIMAL_MAX.length
-          ? BigInt(digits)
-          : undefined;
-    if (value !== undefined) {
-      if (!expectOperand) return undefined;
-      if (value === "overflow") groupOverflow = true;
-      values.push(value === "overflow" ? BigInt(0) : sign * value);
-      sign = BigInt(1);
-      expectOperand = false;
-    } else {
-      if (text !== "+" && text !== "-" && text !== "*") return undefined;
-      if (expectOperand) {
-        if (text === "*") return undefined;
-        if (text === "-") sign = -sign;
-      } else {
-        ops.push(text);
-        expectOperand = true;
+  let signStart: number | undefined;
+  while (cursor.index < run.length) {
+    const token = run[cursor.index] as RunToken;
+    const text = tokenText(token);
+    if (text !== "+" && text !== "-") break;
+    if (signStart === undefined) signStart = token.start;
+    if (text === "-") sign = -sign;
+    cursor.index += 1;
+  }
+  const operand = readPrimary(run, cursor);
+  if (!operand) return undefined;
+  if (signStart === undefined) return operand;
+  if (operand.kind === "int") {
+    return {
+      kind: "int",
+      value: sign * operand.value,
+      start: signStart,
+      end: operand.end,
+    };
+  }
+  if (operand.kind === "overflow") {
+    return { kind: "overflow", start: signStart, end: operand.end };
+  }
+  return operand;
+}
+
+function readPrimary(run: RunToken[], cursor: Cursor): ExprValue | undefined {
+  const token = run[cursor.index];
+  if (!token) return undefined;
+  if ("group" in token) {
+    if (token.group === "call") return undefined;
+    cursor.index += 1;
+    return token.value;
+  }
+  if (token.kind === "string") {
+    cursor.index += 1;
+    return { kind: "opaque" };
+  }
+  if (token.kind === "word") {
+    cursor.index += 1;
+    consumePostfix(run, cursor);
+    return { kind: "opaque" };
+  }
+  if (/^\d+$/.test(token.text)) {
+    const digits = stripZeros(token.text);
+    if (digits.length > DECIMAL_MAX.length) return undefined;
+    cursor.index += 1;
+    return {
+      kind: "int",
+      value: BigInt(digits),
+      start: token.start,
+      end: token.end,
+    };
+  }
+  if (/^\d+\.\d+$/.test(token.text)) {
+    cursor.index += 1;
+    return { kind: "opaque" };
+  }
+  return undefined;
+}
+
+function consumePostfix(run: RunToken[], cursor: Cursor): void {
+  while (cursor.index < run.length) {
+    const next = run[cursor.index] as RunToken;
+    if ("group" in next) {
+      if (next.group !== "call") break;
+      cursor.index += 1;
+      continue;
+    }
+    if (next.text === ".") {
+      const member = run[cursor.index + 1];
+      if (member && "kind" in member && member.kind === "word") {
+        cursor.index += 2;
+        continue;
+      }
+      break;
+    }
+    if (next.text === "[") {
+      const key = run[cursor.index + 1];
+      const close = run[cursor.index + 2];
+      if (
+        key &&
+        "kind" in key &&
+        key.kind === "string" &&
+        close &&
+        "text" in close &&
+        close.text === "]"
+      ) {
+        cursor.index += 3;
+        continue;
+      }
+      break;
+    }
+    if (next.kind === "word" && next.text.toLowerCase() === "over") {
+      const spec = run[cursor.index + 1];
+      if (spec && "group" in spec && spec.group === "call") {
+        cursor.index += 2;
+        continue;
       }
     }
+    break;
   }
-  if (expectOperand) return undefined;
-  if (groupOverflow) return "overflow";
-  let acc = BigInt(0);
-  let term = values[0] as bigint;
-  let termSign = BigInt(1);
-  for (const [index, operator] of ops.entries()) {
-    const rhs = values[index + 1] as bigint;
-    if (operator === "*") {
-      term *= rhs;
-      if (absExceedsMax(term)) return "overflow";
-    } else {
-      acc += termSign * term;
-      if (absExceedsMax(acc)) return "overflow";
-      termSign = operator === "+" ? BigInt(1) : BigInt(-1);
-      term = rhs;
+}
+
+function combineBinary(
+  lhs: ExprValue,
+  op: "+" | "-" | "*" | "/" | "%",
+  rhs: ExprValue,
+): ExprValue {
+  if (
+    (op === "+" || op === "-" || op === "*") &&
+    lhs.kind !== "opaque" &&
+    rhs.kind !== "opaque"
+  ) {
+    if (lhs.kind === "overflow" || rhs.kind === "overflow") {
+      return { kind: "overflow", start: lhs.start, end: rhs.end };
     }
+    const value =
+      op === "*"
+        ? lhs.value * rhs.value
+        : op === "+"
+          ? lhs.value + rhs.value
+          : lhs.value - rhs.value;
+    if (absExceedsMax(value)) {
+      return { kind: "overflow", start: lhs.start, end: rhs.end };
+    }
+    return { kind: "int", value, start: lhs.start, end: rhs.end };
   }
-  acc += termSign * term;
-  return absExceedsMax(acc) ? "overflow" : acc;
+  return { kind: "opaque", overflow: overflowSpan(lhs) ?? overflowSpan(rhs) };
+}
+
+function tokenText(token: RunToken | undefined): string {
+  return token && "text" in token ? token.text : "";
 }
 
 /** Whether |value| exceeds Decimal::MAX. */

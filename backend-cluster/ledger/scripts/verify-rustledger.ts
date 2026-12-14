@@ -15389,6 +15389,23 @@ async function main(): Promise<void> {
       "SELECT 79228162514264337593543950335 + 5 - 5",
       "overflows the maximum",
     ],
+    // w31-routine/616: compound expressions and BETWEEN bounds.
+    [
+      "SELECT number + 1000000000000000 * 1000000000000000 FROM postings LIMIT 1",
+      "overflows the maximum",
+    ],
+    [
+      "SELECT 1000000000000000 * 1000000000000000 + number FROM postings LIMIT 1",
+      "overflows the maximum",
+    ],
+    [
+      "SELECT date FROM postings WHERE year BETWEEN 79228162514264337593543950335 + 1 AND 2030",
+      "overflows the maximum",
+    ],
+    [
+      "SELECT date FROM postings WHERE year BETWEEN 2000 AND 79228162514264337593543950335 + 1",
+      "overflows the maximum",
+    ],
   ]) {
     const refused = await queryLedgerFilesResult(
       FILES,
@@ -15401,6 +15418,50 @@ async function main(): Promise<void> {
           (e) => e.severity === "error" && e.message.includes(marker),
         ),
       `the query path refuses ${query} naming ${marker}`,
+    );
+  }
+  // w31-routine/616: raw engine still NULLs compound constant overflow and
+  // rejects overflowing BETWEEN bounds as type errors, while safe controls pass.
+  const rawCompoundOverflow = await withLedger(
+    FILES,
+    "main.beancount",
+    (ledger) =>
+      ledger.query(
+        "SELECT number + 1000000000000000 * 1000000000000000 FROM postings LIMIT 1",
+      ),
+  );
+  assert(
+    JSON.stringify(rawCompoundOverflow.rows) === "[[null]]" &&
+      !rawCompoundOverflow.errors.some((e) => e.severity === "error"),
+    "raw engine still NULLs compound constant overflow (w31-routine/616 refusal is load-bearing)",
+  );
+  const rawBetweenOverflow = await withLedger(
+    FILES,
+    "main.beancount",
+    (ledger) =>
+      ledger.query(
+        "SELECT date FROM postings WHERE year BETWEEN 79228162514264337593543950335 + 1 AND 2030",
+      ),
+  );
+  assert(
+    rawBetweenOverflow.errors.some((e) =>
+      e.message.includes("cannot compare values"),
+    ),
+    "raw engine still reports opaque cannot compare values on overflowing BETWEEN bound (w31-routine/616)",
+  );
+  for (const safeQuery of [
+    "SELECT number + 1 * 2 FROM postings LIMIT 1",
+    "SELECT number * 100 + 1 FROM postings LIMIT 1",
+    "SELECT date FROM postings WHERE year BETWEEN 2020 AND 2030",
+  ]) {
+    const safeRes = await queryLedgerFilesResult(
+      FILES,
+      "main.beancount",
+      normalizeBqlQueryForEngine(safeQuery),
+    );
+    assert(
+      !safeRes.errors.some((e) => e.severity === "error"),
+      `safe compound/BETWEEN control still runs cleanly: ${safeQuery}`,
     );
   }
 
