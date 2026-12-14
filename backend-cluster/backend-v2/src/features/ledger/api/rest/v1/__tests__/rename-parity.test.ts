@@ -103,7 +103,9 @@ async function fixture(
       const content = files.get(path)?.content;
       if (content === undefined || reached.has(path)) continue;
       reached.add(path);
-      for (const [, target = ""] of content.matchAll(/^include\s+"([^"]+)"/gm))
+      for (const [, target = ""] of content.matchAll(
+        /^include[ \t]*"([^"]+)"/gm,
+      ))
         pending.push(
           target.startsWith("/")
             ? target.slice(1)
@@ -2639,5 +2641,77 @@ describe.each(["rest", "gql", "mcp"])(
         }
       },
     );
+  },
+);
+
+// w31-routine/553: `include"..."` without whitespace between `include` and the
+// quoted path must trigger the delete-include guard, `removeIncludes`, and
+// `renameLedgerFile` (`updateIncludes: true`) identically to `include "..."`.
+describe.each(["rest", "mcp", "gql"])(
+  'tight-spaced `include"..."` delete guard and rename via %s (w31-routine/553)',
+  (surface) => {
+    const tightIncluded = {
+      "main.bean": "; main\n",
+      "qa-a.bean": 'include"qa-b.bean"\n',
+      "qa-b.bean": "2026-01-01 open Expenses:QaIncTest USD\n",
+    };
+
+    it('refuses deleting the target of `include"..."` without removeIncludes', async () => {
+      const flag = surface === "mcp" ? "remove_includes" : "removeIncludes";
+      const f = await fixture(identity, tightIncluded);
+      try {
+        const outcome = await f.deleteFile(surface, "qa-b.bean");
+        expect(outcome.success).toBe(false);
+        expect(JSON.stringify(outcome.result)).toContain(
+          `qa-b.bean is still included by qa-a.bean; pass ${flag}: true`,
+        );
+        expect(f.files.has("qa-b.bean")).toBe(true);
+        expect(f.change).not.toHaveBeenCalled();
+      } finally {
+        await f.close();
+      }
+    });
+
+    it('strips `include"..."` when deleting with removeIncludes: true', async () => {
+      const f = await fixture(identity, {
+        ...tightIncluded,
+        "qa-a.bean": '; keep\ninclude"qa-b.bean"\n',
+      });
+      try {
+        const outcome = await f.deleteFile(surface, "qa-b.bean", true);
+        expect(outcome.success).toBe(true);
+        expect(f.files.has("qa-b.bean")).toBe(false);
+        expect(f.files.get("qa-a.bean")?.content).toBe("; keep\n");
+        expect(f.change).toHaveBeenCalledTimes(1);
+      } finally {
+        await f.close();
+      }
+    });
+
+    it('refuses renaming without updateIncludes, and rewrites `include"..."` with updateIncludes: true', async () => {
+      const f = await fixture(identity, tightIncluded);
+      try {
+        const refused = await f.call(surface, "qa-b.bean", "qa-b2.bean");
+        expect(refused).toMatchObject({
+          success: false,
+          code: "BAD_USER_INPUT",
+          message: expect.stringContaining("qa-a.bean"),
+        });
+        expect(f.change).not.toHaveBeenCalled();
+
+        const renamed = await f.call(surface, "qa-b.bean", "qa-b2.bean", {
+          updateIncludes: true,
+        });
+        expect(renamed.success).toBe(true);
+        expect(
+          (renamed.result as { updatedIncludes?: string[] }).updatedIncludes,
+        ).toEqual(["qa-a.bean"]);
+        expect(f.files.get("qa-a.bean")?.content).toBe('include"qa-b2.bean"\n');
+        expect(f.files.has("qa-b2.bean")).toBe(true);
+        expect(f.files.has("qa-b.bean")).toBe(false);
+      } finally {
+        await f.close();
+      }
+    });
   },
 );

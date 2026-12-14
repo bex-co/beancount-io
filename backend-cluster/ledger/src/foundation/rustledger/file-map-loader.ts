@@ -14,6 +14,7 @@ import {
   type GiteaTextContents,
 } from "@/features/gitea/utils/gitea-file-content";
 import { SOURCE_DATE } from "./source-date";
+import { decodeStringLiteral } from "./plugins/collect-plugins";
 import {
   type DeclarationRead,
   declarationRead,
@@ -74,22 +75,27 @@ export const MAX_LEDGER_FILE_MAP_FILES = 4_096;
 /** Upper bound on aggregate NFA state/path work across include glob expansion. */
 export const MAX_INCLUDE_GLOB_WORK = 10_000_000;
 
+/** One double-quoted `include` path on a line, its raw content captured. */
+const INCLUDE_STRING = String.raw`"((?:[^"\\\n]|\\[^\n])*)"`;
 /**
  * Beancount's `include "path"` directive. `include` must be the first token on
  * the line (a top-level directive), so a comment (`; include "x"`) or a string
- * value never matches. Only the double-quoted form exists in beancount syntax.
- * The file is read as committed, so its lines are stock's
+ * value never matches. Only the double-quoted form exists in beancount syntax;
+ * whitespace between `include` and the quote is optional (`include"x"`,
+ * w31-routine/553). The file is read as committed, so its lines are stock's
  * ({@link withStockLines}): a comment holding U+2028 or a lone `\r` runs on
  * past it, and an `include` there is still comment (w31-routine/401).
  */
-const INCLUDE_RE = withStockLines(/^[^\S\n]*include[^\S\n]+"([^"]*)"/gmu);
+const INCLUDE_RE = withStockLines(
+  new RegExp(String.raw`^[^\S\n]*include[^\S\n]*${INCLUDE_STRING}`, "gmu"),
+);
 /**
  * A column-0 line with an `include` and a quote later on it: one stock's
  * parser may read an include on past an error (`// include "x"`, `#TODO
  * include "x"`, `option "title" "t" include "x"`, w31-routine/285).
  */
 const LATER_INCLUDE_RE = withStockLines(
-  /^[^ \t\r\n;][^\n]*?include[^\S\r\n]+"/gmu,
+  /^[^ \t\r\n;][^\n]*?include[^\S\r\n]*"/gmu,
 );
 /**
  * An indented line with an `include` and a quote after its first character:
@@ -97,12 +103,15 @@ const LATER_INCLUDE_RE = withStockLines(
  * directive (`  Assets:Cash -5.00 USD include "x"`, w31-routine/289).
  */
 const INDENTED_LATER_INCLUDE_RE = withStockLines(
-  /^[ \t]+[^ \t\r\n;][^\n]*?include[^\S\r\n]+"/gmu,
+  /^[ \t]+[^ \t\r\n;][^\n]*?include[^\S\r\n]*"/gmu,
 );
 /** What may follow an include's path: spaces, then a comment or the line's end. */
 const NOTHING_AFTER_RE = /^[ \t\r]*(?:;|$)/u;
 /** An include read past an error, written from its line's start. */
-const RECOVERED_INCLUDE_RE = /^include[^\S\r\n]+"([^"]*)"/u;
+const RECOVERED_INCLUDE_RE = new RegExp(
+  String.raw`^include[^\S\r\n]*${INCLUDE_STRING}`,
+  "u",
+);
 /** A line that starts a dated directive. */
 const DATED_LINE_RE = new RegExp(String.raw`^${SOURCE_DATE}\b`, "u");
 
@@ -151,6 +160,7 @@ function includeMatches(
   content: string,
 ): Array<{ target: string; index: number }> {
   const found: Array<{ target: string; index: number }> = [];
+  const matchedLines = new Set<number>();
   for (const match of content.matchAll(INCLUDE_RE)) {
     const index = match.index ?? 0;
     const indent = match[0].indexOf("include");
@@ -162,25 +172,28 @@ function includeMatches(
     ) {
       continue;
     }
-    found.push({ target: match[1]!, index });
+    matchedLines.add(index);
+    found.push({ target: decodeStringLiteral(match[1]!), index });
   }
   let recovered = false;
   const recover = (index: number, read: DeclarationRead | undefined) => {
-    const target =
+    const raw =
       read === undefined
         ? undefined
         : RECOVERED_INCLUDE_RE.exec(read.line)?.[1];
-    if (target === undefined) return;
-    found.push({ target, index });
+    if (raw === undefined) return;
+    found.push({ target: decodeStringLiteral(raw), index });
     recovered = true;
   };
   for (const match of content.matchAll(LATER_INCLUDE_RE)) {
     const index = match.index ?? 0;
+    if (matchedLines.has(index)) continue;
     const line = lineAt(content, index);
     recover(index, declarationRead(line, columnZeroStop(line)));
   }
   for (const match of content.matchAll(INDENTED_LATER_INCLUDE_RE)) {
     const index = match.index ?? 0;
+    if (matchedLines.has(index)) continue;
     const header = datedDirectiveAbove(content, index);
     if (header === undefined) continue;
     const line = lineAt(content, index);

@@ -7,6 +7,7 @@ import {
   isUrlIncludeTarget,
   resolveIncludeTarget,
 } from "./file-map-loader";
+import { decodeStringLiteral } from "./plugins/collect-plugins";
 import { withStockLines } from "./stock-lines";
 
 /**
@@ -18,11 +19,11 @@ const GLOB_LIST_KEY = "\0include-glob-";
 const NO_MATCH = "\0";
 /** An `include` line as `extractIncludeTargets` reads it, its target apart. */
 const INCLUDE_TARGET_RE = withStockLines(
-  /^([^\S\r\n]*include[^\S\r\n]+")([^"]*)"/gmu,
+  /^([^\S\r\n]*include[^\S\r\n]*")((?:[^"\\\n]|\\[^\n])*)"/gmu,
 );
 /** An `include` whose target holds a glob character. */
 const GLOB_INCLUDE_RE = withStockLines(
-  /^[^\S\r\n]*include[^\S\r\n]+"[^"]*[*?[]/mu,
+  /^[^\S\r\n]*include[^\S\r\n]*"(?:[^"\\\n]|\\[^\n])*[*?[]/mu,
 );
 
 /** `text` with each glob character in a class of its own, so it is literal. */
@@ -76,13 +77,14 @@ export function withGlobIncludesListed(
   for (const file of collectSourceFiles(files, entryPoint)) {
     listed[file] = files[file]!.replace(
       INCLUDE_TARGET_RE,
-      (include, head: string, target: string) => {
+      (include, head: string, rawTarget: string) => {
+        const target = decodeStringLiteral(rawTarget);
         if (isUrlIncludeTarget(target)) return include;
         const resolved = resolveIncludeTarget(file, target);
         if (!isGlob(resolved)) return include;
         const matched = includeGlobMatches(resolved, paths, budget);
         if (matched.length === 0) {
-          return `${head}${NO_MATCH}${escapeGlob(target)}"`;
+          return `${head}${NO_MATCH}${literalTarget(target)}"`;
         }
         const key = `${GLOB_LIST_KEY}${lists}`;
         lists += 1;

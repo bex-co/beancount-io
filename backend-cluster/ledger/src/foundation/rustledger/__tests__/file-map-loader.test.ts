@@ -122,7 +122,15 @@ function mockClient(
       data: {
         type: "file",
         encoding: "base64",
-        content: b64(contents[filepath]),
+        content: b64(
+          contents[filepath] ??
+            contents[
+              filepath
+                .split("/")
+                .map((segment) => decodeURIComponent(segment))
+                .join("/")
+            ],
+        ),
       },
     }),
   );
@@ -828,6 +836,28 @@ describe("include targets", () => {
     ['include "sub.bean" ; note', ["sub.bean"]],
     ['include "sub.bean";note', ["sub.bean"]],
     ['include "sub.bean" \t\r', ["sub.bean"]],
+    // w31-routine/553: whitespace between `include` and `"..."` is optional,
+    // and string escapes decode as in Beancount's C lexer.
+    ['include"sub.bean"', ["sub.bean"]],
+    ['include"sub.txt"', ["sub.txt"]],
+    ['  include"sub.bean"', ["sub.bean"]],
+    ['include"sub.bean";note', ["sub.bean"]],
+    ['include"sub.bean" ; note', ["sub.bean"]],
+    ['include"a\\"b.bean"', ['a"b.bean']],
+    ['include "a\\\\b.bean"', ["a\\b.bean"]],
+    ['include"s\\ub.bean"', ["sub.bean"]],
+    ['include"s\\tb.bean"', ["s\tb.bean"]],
+    ['include"myinclude"', ["myinclude"]],
+    ['// include"sub.bean"', ["sub.bean"]],
+    ['option"title""t" include"sub.bean"', ["sub.bean"]],
+    ['include"a.bean" include"sub.bean"', ["sub.bean"]],
+    ['include"a.bean"include"sub.bean"', ["sub.bean"]],
+    ['includeinclude"sub.bean"', ["sub.bean"]],
+    ['2026-01-31 include"sub.bean"', ["sub.bean"]],
+    ['2026-02-01 * "a" include"sub.bean"', ["sub.bean"]],
+    ['include"sub.bean" junk', []],
+    ['myinclude"sub.bean"', []],
+    ['// myinclude"sub.bean"', []],
   ])("loads what stock's loader loads for %j", (line, targets) => {
     expect(
       extractIncludeDeclarations(
@@ -936,6 +966,16 @@ describe("include targets", () => {
       '  Assets:Cash include "sub.bean"',
       ["sub.bean"],
     ],
+    // w31-routine/553: optional whitespace before `"..."` on indented lines too,
+    // without double-counting an include whose target ends with `include`.
+    [
+      '2026-02-01 * "a"',
+      '  Assets:Cash -5.00 USD include"sub.bean"',
+      ["sub.bean"],
+    ],
+    ['2026-02-01 * "a"', '  include"x.bean" include"sub.bean"', ["sub.bean"]],
+    ['2026-02-01 * "a"', '  include"myinclude"', ["myinclude"]],
+    ['2026-02-01 * "a"', '  include"sub.bean" junk', []],
     // Controls: a statement stock refuses in turn, a string, a comment, and
     // an indented line on no dated directive.
     ['2026-02-01 * "a"', '  Assets:Cash -5.00 USD include "sub.bean" junk', []],
@@ -994,6 +1034,44 @@ describe("include targets", () => {
 
     expect(Object.keys(result.files)).toEqual(["main.bean"]);
     expect(repoGetContents).toHaveBeenCalledTimes(1);
+  });
+
+  // w31-routine/553: `include"..."` without whitespace loads non-.bean files,
+  // globs, and escaped targets identically to `include "..."`.
+  it('loads non-.bean files, globs, and escaped paths via `include"..."`', async () => {
+    const { client } = mockClient(
+      [
+        { path: "main.bean", type: "blob" },
+        { path: "sub.txt", type: "blob" },
+        { path: "sub/a.bean", type: "blob" },
+        { path: "sub/b.txt", type: "blob" },
+        { path: 'odd"file.txt', type: "blob" },
+      ],
+      {
+        "main.bean": [
+          'include"sub.txt"',
+          'include"sub/*.bean"',
+          'include"sub/*.txt"',
+          'include"odd\\"file.txt"',
+          "",
+        ].join("\n"),
+        "sub.txt": "2026-01-01 open Expenses:TxtTest USD\n",
+        "sub/a.bean": "2026-01-01 open Expenses:BeanTest USD\n",
+        "sub/b.txt": "2026-01-01 open Expenses:GlobTxt USD\n",
+        'odd"file.txt': "2026-01-01 open Expenses:EscTest USD\n",
+      },
+    );
+
+    const result = await loadLedgerFileMap(client, "alice", "book");
+    const expected = [
+      "main.bean",
+      'odd"file.txt',
+      "sub.txt",
+      "sub/a.bean",
+      "sub/b.txt",
+    ];
+    expect(Object.keys(result.files).sort()).toEqual(expected);
+    expect(result.sourceFiles).toEqual(expected);
   });
 });
 

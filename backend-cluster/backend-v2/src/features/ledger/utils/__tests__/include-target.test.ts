@@ -19,15 +19,33 @@ describe("include lines", () => {
     ['include "x.bean"', "x.bean", '"'],
     ['  include "my file.bean"  ; note', "my file.bean", '"'],
     ['include "c\\"x.bean"', 'c"x.bean', '"'],
+    // w31-routine/553: optional horizontal whitespace before double-quoted targets,
+    // C-lexer escape decoding, and U+2028/U+2029/lone-CR inside trailing comments.
+    ['include"x.bean"', "x.bean", '"'],
+    ['  include"my file.bean" ; note', "my file.bean", '"'],
+    ['include"x.bean";note', "x.bean", '"'],
+    ['include"c\\"x.bean"', 'c"x.bean', '"'],
+    ['include"a\\\\b.bean"', "a\\b.bean", '"'],
+    ['include"s\\ub.bean"', "sub.bean", '"'],
+    ['include"s\\tb.bean"', "s\tb.bean", '"'],
+    ['include"x.bean" ; note\u2028more', "x.bean", '"'],
+    ['include"x.bean" ; a\rb\r', "x.bean", '"'],
     ["include 'x.bean'", "x.bean", "'"],
     ["include x.bean", "x.bean", ""],
   ])("reads the target of %p", (line, target, quote) => {
     expect(parseIncludeLine(line)).toMatchObject({ target, quote });
   });
 
-  it.each(['option "title" "x"', "; include x.bean", "include"])(
-    "reads %p as no include",
-    (line) => expect(parseIncludeLine(line)).toBeNull(),
+  it.each([
+    'option "title" "x"',
+    "; include x.bean",
+    "include",
+    "included",
+    'include "unclosed',
+    'include"x.bean" junk',
+    'include"x.bean"\rjunk',
+  ])("reads %p as no include", (line) =>
+    expect(parseIncludeLine(line)).toBeNull(),
   );
 
   // w31-routine/286: stock's grammar takes one path after `include`, then the line's
@@ -61,6 +79,9 @@ describe("include lines", () => {
 
   it.each([
     ['include "x.bean" ; keep', "y.bean", 'include "y.bean" ; keep'],
+    ['include"x.bean"', "y.bean", 'include"y.bean"'],
+    ['  include"x.bean" ; keep', "y.bean", '  include"y.bean" ; keep'],
+    ['include"x.bean";keep', "y.bean", 'include"y.bean";keep'],
     ['include "x.bean"', 'c"x\\y.bean', 'include "c\\"x\\\\y.bean"'],
     ["include 'x.bean'", "y.bean", "include 'y.bean'"],
     ["include x.bean", "my file.bean", 'include "my file.bean"'],
@@ -478,6 +499,25 @@ describe("addIncludeLines", () => {
         'include "txns/2025.bean"',
         "include 'txns/2026.bean' ; per year",
         'include "txns/2027.bean"',
+        "",
+        "2020-01-01 open Assets:Cash USD",
+        "",
+      ].join("\n"),
+    );
+  });
+
+  // w31-routine/553: tight-spaced `include"..."` is also an include anchor.
+  it('anchors after a tight-spaced `include"..."` directive', () => {
+    const main = [
+      'include"txns/2025.bean"',
+      "",
+      "2020-01-01 open Assets:Cash USD",
+      "",
+    ].join("\n");
+    expect(addIncludeLines(main, ["txns/2026.bean"])).toBe(
+      [
+        'include"txns/2025.bean"',
+        'include "txns/2026.bean"',
         "",
         "2020-01-01 open Assets:Cash USD",
         "",

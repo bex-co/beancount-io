@@ -192,6 +192,22 @@ describe("a glob include is handed to the engine as Beancount loads it", () => {
     );
     expect(parseable["draft.bean"]).toBe('include "txns/*.bean"\n');
   });
+
+  // w31-routine/553: glob includes without whitespace (`include"txns/*.bean"`)
+  // must expand through the same list-file rewrite so `*` does not cross `/`
+  // or load hidden files, and unmatched globs keep NUL-prefixed reporting.
+  it('rewrites glob includes written without whitespace (`include"..."`)', () => {
+    const files: FileMap = {
+      "main.bean": `${MAIN}include"txns/*.bean"\ninclude"txns/nothing*.bean"\n`,
+      "txns/a.bean": tx("txns/a.bean"),
+      "txns/2025/q1/b.bean": tx("txns/2025/q1/b.bean"),
+      "txns/.hidden.bean": tx("txns/.hidden.bean"),
+    };
+    const loaded = handed(files);
+    expect(loaded.loads).toEqual(["main.bean", "txns/a.bean"]);
+    expect(loaded.sources).toEqual(["main.bean", "txns/a.bean"]);
+    expect(loaded.unmatched).toEqual(["txns/nothing*.bean"]);
+  });
 });
 
 describe("a hidden file in an included folder (w21/657)", () => {

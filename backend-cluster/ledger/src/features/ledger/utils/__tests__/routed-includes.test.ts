@@ -34,6 +34,29 @@ describe("addIncludes", () => {
     expect(addIncludes("", ["a.bean"])).toBe('include "a.bean"\n');
   });
 
+  // w31-routine/553: `include"..."` without whitespace is a real include anchor.
+  it('anchors after a tight-spaced `include"..."` directive', () => {
+    const main = [
+      'option "title" "Books"',
+      'include"txns/2025.bean"',
+      'include"txns/2026.bean"',
+      "",
+      "2020-01-01 open Assets:Cash USD",
+      "",
+    ].join("\n");
+    expect(addIncludes(main, ["txns/2027.bean"])).toBe(
+      [
+        'option "title" "Books"',
+        'include"txns/2025.bean"',
+        'include"txns/2026.bean"',
+        'include "txns/2027.bean"',
+        "",
+        "2020-01-01 open Assets:Cash USD",
+        "",
+      ].join("\n"),
+    );
+  });
+
   // w31-routine/116: where the lines went maps an error below them back to its line.
   it("says where it put the lines, in a CRLF file too", () => {
     const seen: [number, number][] = [];

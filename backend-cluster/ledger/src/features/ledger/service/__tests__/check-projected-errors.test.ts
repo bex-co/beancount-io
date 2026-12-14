@@ -731,4 +731,21 @@ describe("projectedSourceFiles", () => {
     withMain('include "txns/2026.bean"\ninclude "txns/2027.bean"\n');
     expect(await project()).toContain("txns/2027.bean");
   });
+
+  // w31-routine/553: tight-spaced `include"..."` directives and globs load too.
+  it('loads a new file reached via tight-spaced `include"..."` or glob', async () => {
+    withMain('include"txns/2026.bean"\ninclude"txns/2027.bean"\n');
+    expect(await project()).toEqual([
+      "main.bean",
+      "txns/2026.bean",
+      "txns/2027.bean",
+    ]);
+
+    withMain('include"txns/*.bean"\n');
+    expect(await project()).toEqual([
+      "main.bean",
+      "txns/2026.bean",
+      "txns/2027.bean",
+    ]);
+  });
 });

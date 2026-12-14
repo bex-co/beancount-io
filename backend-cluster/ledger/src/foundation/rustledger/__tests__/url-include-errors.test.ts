@@ -205,6 +205,42 @@ describe("reportUrlIncludes", () => {
       `include "https://beancount.io/prices/BTC-USD": ${notAllowed("managed price includes are disabled on this server")}`,
     );
   });
+
+  // w31-routine/553: `include"..."` without whitespace and escaped paths must
+  // locate missing-file and URL errors instead of leaking virtual-filesystem text.
+  it('locates missing repository, URL, and escaped includes written without whitespace (`include"..."`)', () => {
+    const files = {
+      "main.bean": [
+        "2020-01-01 open Assets:Cash USD",
+        'include"qa-missing.bean"',
+        'include"https://beancount.io/prices/BTC-USD"',
+        'include"odd\\"missing.bean"',
+        "",
+      ].join("\n"),
+    };
+    const out = reportUrlIncludes(
+      [
+        readFailure("qa-missing.bean"),
+        readFailure("https:/beancount.io/prices/BTC-USD"),
+        readFailure('odd"missing.bean'),
+      ],
+      files,
+      "main.bean",
+      ORIGINS,
+    );
+    expect(out.map((e) => [e.message, e.file, e.line])).toEqual([
+      ["Included file not found: qa-missing.bean", "main.bean", 2],
+      [
+        `include "https://beancount.io/prices/BTC-USD": ${UNAVAILABLE}`,
+        "main.bean",
+        3,
+      ],
+      ['Included file not found: odd"missing.bean', "main.bean", 4],
+    ]);
+    for (const error of out) {
+      expect(error.message).not.toContain("virtual filesystem");
+    }
+  });
 });
 
 // w21/773: a glob matching nothing, a file included twice and a Python plugin
@@ -420,5 +456,39 @@ describe("locateIncludeAndPluginErrors", () => {
       "main.bean",
     );
     expect(out).toEqual([located, unplaced]);
+  });
+
+  // w31-routine/553: unmatched globs, duplicates, and cycles written `include"..."`.
+  it('locates unmatched globs, duplicates, and cycles written without whitespace (`include"..."`)', () => {
+    const [globError] = locateIncludeAndPluginErrors(
+      [engine('include pattern "qa20261020/*.bean" does not match any files')],
+      { "main.bean": 'include"qa20261020/*.bean"\n' },
+      "main.bean",
+    );
+    expect(place(globError!)).toEqual(["main.bean", 1]);
+
+    const [dupError] = locateIncludeAndPluginErrors(
+      [engine('Duplicate filename parsed: "sub.bean"')],
+      {
+        "main.bean": 'include"sub.bean"\ninclude"sub.bean"\n',
+        "sub.bean": "",
+      },
+      "main.bean",
+    );
+    expect(place(dupError!)).toEqual(["main.bean", 2]);
+
+    const [cycleError] = locateIncludeAndPluginErrors(
+      [
+        engine(
+          'Duplicate filename parsed: "a.bean" (include cycle: main.bean -> a.bean -> a.bean)',
+        ),
+      ],
+      {
+        "main.bean": 'include"a.bean"\n',
+        "a.bean": '\ninclude"a.bean"\n',
+      },
+      "main.bean",
+    );
+    expect(place(cycleError!)).toEqual(["a.bean", 2]);
   });
 });

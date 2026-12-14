@@ -21,21 +21,57 @@ export interface IncludeLine {
   suffix: string;
 }
 
-const INCLUDE_LINE =
-  /^(\s*include\s+)(?:"((?:[^"\\]|\\.)*)"|'([^']+)'|(\S+))(\s*(?:;.*)?)$/;
+/**
+ * Decode Beancount's string-literal escapes as the ledger service's
+ * `decodeStringLiteral` (`collect-plugins.ts`) decodes them: `\n`, `\t`, `\r`,
+ * `\\` and `\"` map to their control/literal characters, and any other
+ * `\<char>` drops the backslash and keeps the following character.
+ */
+function decodeStringLiteral(raw: string): string {
+  let out = "";
+  let escaped = false;
+  for (const ch of raw) {
+    if (escaped) {
+      if (ch === "n") out += "\n";
+      else if (ch === "t") out += "\t";
+      else if (ch === "r") out += "\r";
+      else out += ch;
+      escaped = false;
+    } else if (ch === "\\") {
+      escaped = true;
+    } else {
+      out += ch;
+    }
+  }
+  return out;
+}
+
+/**
+ * Double-quoted `include` line as Beancount reads one: horizontal whitespace
+ * before `"` is optional (`include"..."`, w31-routine/553), only spaces and a
+ * `;` comment (running over U+2028, U+2029, and lone `\r` to the `\n`) may
+ * follow, and a trailing `\r` from CRLF is kept in the suffix.
+ */
+const DOUBLE_QUOTED_INCLUDE_LINE =
+  /^([ \t]*include[ \t]*)"((?:[^"\\]|\\[^\n])*)"([ \t]*(?:;[^\n]*)?\r?)$/;
+/** Legacy single-quoted or bare `include` line: whitespace after `include` stays required so words like `included` never match. */
+const OTHER_INCLUDE_LINE =
+  /^([ \t]*include[ \t]+)(?:'([^']+)'|([^"'\s]\S*))([ \t]*(?:;[^\n]*)?\r?)$/;
 
 export function parseIncludeLine(line: string): IncludeLine | null {
-  const match = line.match(INCLUDE_LINE);
-  if (!match) return null;
-  const [, prefix, doubled, single, bare, suffix] = match;
-  if (doubled !== undefined) {
+  const doubled = line.match(DOUBLE_QUOTED_INCLUDE_LINE);
+  if (doubled) {
+    const [, prefix, target, suffix] = doubled;
     return {
       prefix: prefix!,
-      target: doubled.replace(/\\(.)/g, "$1"),
+      target: decodeStringLiteral(target!),
       quote: '"',
       suffix: suffix!,
     };
   }
+  const other = line.match(OTHER_INCLUDE_LINE);
+  if (!other) return null;
+  const [, prefix, single, bare, suffix] = other;
   return {
     prefix: prefix!,
     target: (single ?? bare)!,
@@ -108,31 +144,6 @@ interface OptionLine {
 }
 
 /**
- * Decode Beancount's string-literal escapes as the ledger service's
- * `decodeStringLiteral` (`collect-plugins.ts`) decodes them: `\n`, `\t`, `\r`,
- * `\\` and `\"` map to their control/literal characters, and any other
- * `\<char>` drops the backslash and keeps the following character.
- */
-function decodeOptionString(raw: string): string {
-  let out = "";
-  let escaped = false;
-  for (const ch of raw) {
-    if (escaped) {
-      if (ch === "n") out += "\n";
-      else if (ch === "t") out += "\t";
-      else if (ch === "r") out += "\r";
-      else out += ch;
-      escaped = false;
-    } else if (ch === "\\") {
-      escaped = true;
-    } else {
-      out += ch;
-    }
-  }
-  return out;
-}
-
-/**
  * An `option` line as Beancount applies one (the ledger service's
  * `OPTION_LINE_RE` / `scanDirectives`): indentation and the spaces between
  * the keyword and its two strings are optional, only spaces and a `;` comment
@@ -148,8 +159,8 @@ function parseOptionLine(line: string): OptionLine | null {
   const [, prefix, name, value, suffix] = match;
   return {
     prefix: prefix!,
-    name: decodeOptionString(name!),
-    value: decodeOptionString(value!),
+    name: decodeStringLiteral(name!),
+    value: decodeStringLiteral(value!),
     suffix: suffix!,
   };
 }

@@ -8,7 +8,7 @@ import { lineEndingOf } from "./line-ending";
 
 /** A real top-level double-quoted Beancount `include "..."` directive line. */
 const INCLUDE_LINE_RE = withStockLines(
-  /^[^\S\r\n]*include[^\S\r\n]+"(?:[^"\\]|\\.)*"[^\S\r\n]*(?:;.*)?$/,
+  /^[^\S\r\n]*include[^\S\r\n]*"(?:[^"\\]|\\.)*"[^\S\r\n]*(?:;.*)?$/,
 );
 
 /**

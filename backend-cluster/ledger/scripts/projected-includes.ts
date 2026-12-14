@@ -34,67 +34,77 @@ export async function verifyProjectedIncludes(): Promise<void> {
   });
   const service = new LedgerDataService(factory as never, {} as never);
   const params = { ledgerId: "synthetic/includes", userId: undefined };
-  const overlays = (target: string, deletes: string[] = []) => [
+  const overlays = (target: string, deletes: string[] = [], space = " ") => [
     ...deletes.map((path) => ({ path, content: null })),
     {
       path: "main.bean",
-      content: Buffer.from(`${MAIN}include "${target}"\n`).toString("base64"),
+      content: Buffer.from(`${MAIN}include${space}"${target}"\n`).toString(
+        "base64",
+      ),
     },
   ];
-  const preview = async (target: string, deletes: string[] = []) =>
+  const preview = async (
+    target: string,
+    deletes: string[] = [],
+    space = " ",
+  ) =>
     (
       await service.checkProjectedErrors({
         ...params,
-        overlays: overlays(target, deletes),
+        overlays: overlays(target, deletes, space),
       })
     ).map(
       (error) =>
         `${error.source?.filename}:${error.source?.lineno} ${error.message}`,
     );
 
-  for (const [target, loaded] of [
-    ["qa/list.txt", ["main.bean", "qa/list.txt", "qa/y.bean"]],
-    ["./qa/list.txt", ["main.bean", "qa/list.txt", "qa/y.bean"]],
-    ["qa/extra.ldg", ["main.bean", "qa/extra.ldg"]],
-    ["qa/*.ldg", ["main.bean", "qa/extra.ldg"]],
-  ] as const) {
-    const errors = await preview(target);
-    if (errors.length > 0) {
-      fail(`include "${target}" previews ${JSON.stringify(errors)}`);
-    }
-    const sources = await service.projectedSourceFiles({
-      ...params,
-      overlays: overlays(target),
-    });
-    if (JSON.stringify(sources) !== JSON.stringify(loaded)) {
-      fail(`include "${target}" loads ${JSON.stringify(sources)}`);
+  for (const space of [" ", ""] as const) {
+    for (const [target, loaded] of [
+      ["qa/list.txt", ["main.bean", "qa/list.txt", "qa/y.bean"]],
+      ["./qa/list.txt", ["main.bean", "qa/list.txt", "qa/y.bean"]],
+      ["qa/extra.ldg", ["main.bean", "qa/extra.ldg"]],
+      ["qa/*.ldg", ["main.bean", "qa/extra.ldg"]],
+    ] as const) {
+      const errors = await preview(target, [], space);
+      if (errors.length > 0) {
+        fail(`include${space}"${target}" previews ${JSON.stringify(errors)}`);
+      }
+      const sources = await service.projectedSourceFiles({
+        ...params,
+        overlays: overlays(target, [], space),
+      });
+      if (JSON.stringify(sources) !== JSON.stringify(loaded)) {
+        fail(`include${space}"${target}" loads ${JSON.stringify(sources)}`);
+      }
     }
   }
   console.log(
-    "✓ a write that includes a committed .txt, .ldg or glob over .ldg files previews clean and loads them (w31-routine/022)",
+    '✓ a write that includes a committed .txt, .ldg or glob over .ldg files previews clean and loads them, with or without whitespace after `include` (w31-routine/022, w31-routine/553)',
   );
 
-  for (const [target, deletes, expected] of [
-    ["qa/nope.txt", [], "main.bean:3 Included file not found: qa/nope.txt"],
-    [
-      "qa/list.txt",
-      ["qa/list.txt"],
-      "main.bean:3 Included file not found: qa/list.txt",
-    ],
-    [
-      "qa/*.dat",
-      [],
-      'main.bean:3 include pattern "qa/*.dat" does not match any files',
-    ],
-  ] as const) {
-    const errors = await preview(target, [...deletes]);
-    if (JSON.stringify(errors) !== JSON.stringify([expected])) {
-      fail(
-        `include "${target}"${deletes.length ? " with it deleted" : ""} previews ${JSON.stringify(errors)}`,
-      );
+  for (const space of [" ", ""] as const) {
+    for (const [target, deletes, expected] of [
+      ["qa/nope.txt", [], "main.bean:3 Included file not found: qa/nope.txt"],
+      [
+        "qa/list.txt",
+        ["qa/list.txt"],
+        "main.bean:3 Included file not found: qa/list.txt",
+      ],
+      [
+        "qa/*.dat",
+        [],
+        'main.bean:3 include pattern "qa/*.dat" does not match any files',
+      ],
+    ] as const) {
+      const errors = await preview(target, [...deletes], space);
+      if (JSON.stringify(errors) !== JSON.stringify([expected])) {
+        fail(
+          `include${space}"${target}"${deletes.length ? " with it deleted" : ""} previews ${JSON.stringify(errors)}`,
+        );
+      }
     }
   }
   console.log(
-    "✓ an include of a missing or deleted file, or an unmatched glob, still previews its error (w31-routine/022)",
+    '✓ an include of a missing or deleted file, or an unmatched glob, still previews its error, with or without whitespace after `include` (w31-routine/022, w31-routine/553)',
   );
 }
