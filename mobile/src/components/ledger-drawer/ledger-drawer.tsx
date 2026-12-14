@@ -54,6 +54,7 @@ import {
 } from "@/common/rtl";
 import { ThemedRefreshControl } from "@/components/dashboard-scroll-view";
 import { clampProgress, settleTarget } from "./drawer-motion";
+import { createSettleResync } from "./settle-resync";
 import { LoadingTile } from "@/components/loading-tile";
 import { MenuButton } from "@/components/menu-button";
 import { SearchBar } from "@/components/search-bar";
@@ -576,6 +577,17 @@ export function LedgerDrawer({
   // Progress the drag started from, back-dated by the travel that activating the
   // gesture already consumed so the content doesn't jump on the first frame.
   const dragOrigin = useSharedValue(0);
+  // Bumped to send the content's resting style again (settle-resync.ts).
+  const resync = useSharedValue(0);
+  const settleResync = useMemo(
+    () =>
+      createSettleResync(() => {
+        resync.value += 1;
+      }),
+    [resync],
+  );
+  useEffect(() => settleResync.stop, [settleResync]);
+  const onSettled = settleResync.settled;
 
   // Gates the tap-to-close catcher and the content's edge shadow. Derived from
   // the animation rather than from `open`, so it can't drift out of sync with
@@ -600,9 +612,13 @@ export function LedgerDrawer({
         return;
       }
       settledTarget.value = target;
-      progress.value = withSpring(target, SETTLE_SPRING);
+      progress.value = withSpring(target, SETTLE_SPRING, (finished) => {
+        if (finished) {
+          runOnJS(onSettled)();
+        }
+      });
     })();
-  }, [open, progress, settledTarget]);
+  }, [open, progress, settledTarget, onSettled]);
 
   useEffect(() => {
     if (!open) {
@@ -659,10 +675,18 @@ export function LedgerDrawer({
           const velocity = success ? event.velocityX / signedDrawerWidth : 0;
           const target = settleTarget(progress.value, velocity);
           settledTarget.value = target;
-          progress.value = withSpring(target, {
-            ...SETTLE_SPRING,
-            velocity,
-          });
+          progress.value = withSpring(
+            target,
+            {
+              ...SETTLE_SPRING,
+              velocity,
+            },
+            (finished) => {
+              if (finished) {
+                runOnJS(onSettled)();
+              }
+            },
+          );
           runOnJS(commitSettle)(target === 1);
         }),
     [
@@ -673,12 +697,17 @@ export function LedgerDrawer({
       dragOrigin,
       settledTarget,
       commitSettle,
+      onSettled,
     ],
   );
 
-  const contentStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: progress.value * signedDrawerWidth }],
-  }));
+  const contentStyle = useAnimatedStyle(() => {
+    // Read so that bumping it sends the same transform again.
+    resync.value;
+    return {
+      transform: [{ translateX: progress.value * signedDrawerWidth }],
+    };
+  });
 
   const handleSelect = (id: string) => {
     if (id !== ledgerId) {
