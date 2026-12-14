@@ -309,6 +309,12 @@ export interface LineEdit {
   readonly at: number;
   readonly lines: number;
   readonly replaced?: number;
+  /**
+   * What the written lines hold when they bring a directive the file does
+   * not have, in the words a refusal names it by ({@link citation}): "in the
+   * entry being added to main.bean". An include line has none.
+   */
+  readonly adds?: string;
 }
 
 /** Each file's edits, by path, in the order the write made them. */
@@ -321,8 +327,10 @@ export type LineEdits = ReadonlyMap<string, readonly LineEdit[]>;
  * `main.bean:91` in an 87-line file (w31-routine/116), and a file edit that grew one
  * line into three named every error below it two lines low (w31-routine/118). An
  * error on a line the write wrote has no line in the file as it stands and
- * keeps its own, the one the preview's diff shows. The twin of {@link atCurrentLines}, which takes the lines a
- * write drops by their number in the file as it stands.
+ * keeps its own, the one the preview's diff shows; a refusal names it by
+ * what the write adds there ({@link citation}). The twin of
+ * {@link atCurrentLines}, which takes the lines a write drops by their number
+ * in the file as it stands.
  */
 export function atLinesBeforeEdits(
   errors: readonly BeanCheckError[],
@@ -347,14 +355,47 @@ export function lineBeforeEdits(
   index: number,
   edits: readonly LineEdit[],
 ): number | null {
+  const at = beforeEdits(index, edits);
+  return typeof at === "number" ? at : null;
+}
+
+/** {@link lineBeforeEdits}, with the edit that wrote the line, if one did. */
+function beforeEdits(
+  index: number,
+  edits: readonly LineEdit[],
+): number | LineEdit {
   // Undo the edits last to first, each in the text it produced.
   let at = index;
-  for (const { at: start, lines, replaced = 0 } of [...edits].reverse()) {
+  for (const edit of [...edits].reverse()) {
+    const { at: start, lines, replaced = 0 } = edit;
     if (at < start) continue;
-    if (at < start + lines) return null;
+    if (at < start + lines) return edit;
     at += replaced - lines;
   }
   return at;
+}
+
+/**
+ * Where a refusal names `error`: its `file:line` in the file as it stands,
+ * as a preview does ({@link atLinesBeforeEdits}). An error in a directive the
+ * write would add is named by that directive (`adds`) instead. A refusal
+ * writes nothing, so the file has no such line, and its written line sent the
+ * reader to an unrelated entry, past the file's last line, or into a file
+ * that does not exist (w23-routine/432). An error on a line an edit without
+ * `adds` wrote keeps its written line. The ledger service's `citation` for
+ * the structured writes (w23-routine/431), restated because packages share no
+ * code.
+ */
+export function citation(
+  { source }: BeanCheckError,
+  edited: LineEdits,
+): string | undefined {
+  const located = source?.match(/^(.+):(\d+)$/);
+  if (!located) return source;
+  const at = beforeEdits(Number(located[2]) - 1, edited.get(located[1]) ?? []);
+  return typeof at === "number"
+    ? `${located[1]}:${at + 1}`
+    : (at.adds ?? source);
 }
 
 /**

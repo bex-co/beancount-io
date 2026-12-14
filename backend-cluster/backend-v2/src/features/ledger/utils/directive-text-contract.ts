@@ -3,9 +3,11 @@ import {
   UnbalancedTransactionError,
 } from "@/shared/errors";
 import {
+  citation,
   hasParseError,
   UNBALANCED_ERROR_CODE,
   type BeanCheckError,
+  type LineEdits,
 } from "@/features/ledger/utils/bean-check-errors";
 
 /**
@@ -79,14 +81,21 @@ export interface AppendDirectiveTextResult {
  * `UNBALANCED` for the same mistake made in the structured dialect. The two
  * write paths refusing the same thing under different codes is exactly the
  * dialect problem w2/m28 removed.
+ *
+ * `newErrors` are at their lines in the written text; `edited` are the
+ * write's line edits, so each error is named where the reader finds it
+ * ({@link citation}), in `addLedgerEntries`' words for an entry it would add
+ * (w23-routine/432).
  */
 export function unbalancedOrValidationError(
   newErrors: readonly DirectiveTextError[],
+  edited: LineEdits = new Map(),
 ): Error {
   const detail = newErrors
-    .map((error) =>
-      error.source ? `${error.message} (${error.source})` : error.message,
-    )
+    .map((error) => {
+      const at = citation(error, edited);
+      return at ? `${error.message} (${at})` : error.message;
+    })
     .join("; ");
   // The engine's code, not its prose (w2/013). Errors that predate the code
   // travelling through — or an engine build that reports none — fall back to

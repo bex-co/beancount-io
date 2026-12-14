@@ -195,8 +195,9 @@ export class DirectiveAppendWorkflow implements IDirectiveAppendWorkflow {
     const bcioData = await this.fetchBcioOptions(ledgerId, identity);
 
     // Group by target file so one commit covers however many files the
-    // ledger's own routing rules spread the text across.
-    const byPath = new Map<string, typeof directives>();
+    // ledger's own routing rules spread the text across: each file's
+    // directives, by their index in the text.
+    const byPath = new Map<string, number[]>();
     const newFileRefusals = new Map<string, BadUserInputError>();
     for (const [index, directive] of directives.entries()) {
       const route: EntryRoute =
@@ -210,8 +211,8 @@ export class DirectiveAppendWorkflow implements IDirectiveAppendWorkflow {
         newFileRefusals.set(target, route.newFileRefusal);
       }
       const group = byPath.get(target);
-      if (group) group.push(directive);
-      else byPath.set(target, [directive]);
+      if (group) group.push(index);
+      else byPath.set(target, [index]);
     }
 
     // One batched read rather than one call per file. A target that does not
@@ -273,13 +274,30 @@ export class DirectiveAppendWorkflow implements IDirectiveAppendWorkflow {
     // One record per touched file rather than five collections keyed on the
     // same path: the sha, the projected text, and where each directive landed
     // travel together, so nothing has to be re-looked-up to build the commit.
-    const targets = [...byPath].map(([target, targetDirectives]) => {
+    const targets = [...byPath].map(([target, indexes]) => {
       const current = existing.get(target);
       // Inserting re-encodes the whole file (w23-routine/030).
       if (current) assertWritableText(current);
       const before = current?.content ?? "";
       const includes = withIncludes(target, before);
-      const result = insertDirectives(includes.content, targetDirectives);
+      const result = insertDirectives(
+        includes.content,
+        indexes.map((index) => directives[index]),
+      );
+      // Each directive's lines name it, so a refusal of an error in one cites
+      // the directive, not a line the file does not have (w23-routine/432),
+      // in addLedgerEntries' words, with the text's index when it holds
+      // several (w23-routine/431).
+      const insertions = [
+        ...includes.insertions,
+        ...result.insertions.map((edit, position) => ({
+          ...edit,
+          adds:
+            directives.length === 1
+              ? `in the entry being added to ${target}`
+              : `in entry ${indexes[position]} being added to ${target}`,
+        })),
+      ];
       // Written below a quote nothing closes, an include or directive would be
       // that string's text (w31-routine/282): refused, previewed or not. Check
       // `startLine` so a leading `;` comment whose own `"` closes the string
@@ -294,7 +312,7 @@ export class DirectiveAppendWorkflow implements IDirectiveAppendWorkflow {
         target,
         result.content,
         result.inserted.map((inserted) => inserted.startLine),
-        [...includes.insertions, ...result.insertions],
+        insertions,
       );
       return {
         path: target,
@@ -302,7 +320,7 @@ export class DirectiveAppendWorkflow implements IDirectiveAppendWorkflow {
         before: current ? before : null,
         content: result.content,
         lines: result.inserted.map((inserted) => inserted.line),
-        insertions: [...includes.insertions, ...result.insertions],
+        insertions,
         appended: result.appended,
       };
     });
@@ -362,18 +380,19 @@ export class DirectiveAppendWorkflow implements IDirectiveAppendWorkflow {
           ),
     ]);
     const beanCheckNewErrors = diffBeanCheckErrors(baseline, projected);
-    // A refusal and a preview commit nothing, so each names an error at its
-    // line in the file as it stands, above the lines the write would insert;
-    // a commit reports the line the error has once written (w31-routine/116).
-    const currentNewErrors = atLinesBeforeEdits(
-      beanCheckNewErrors,
-      new Map(targets.map((target) => [target.path, target.insertions])),
+    const edited = new Map(
+      targets.map((target) => [target.path, target.insertions]),
     );
     const validation = withBudgetIssues(
       {
         errorsBefore: baseline.length,
         errorsAfter: projected.length,
-        newErrors: dryRun ? currentNewErrors : beanCheckNewErrors,
+        // A preview commits nothing, so it names an error at its line in the
+        // file as it stands, above the lines the write would insert; a commit
+        // reports the line the error has once written (w31-routine/116).
+        newErrors: dryRun
+          ? atLinesBeforeEdits(beanCheckNewErrors, edited)
+          : beanCheckNewErrors,
         valid: beanCheckNewErrors.length === 0,
       },
       budgetIssues,
@@ -383,9 +402,11 @@ export class DirectiveAppendWorkflow implements IDirectiveAppendWorkflow {
     // break, so it returns the diff and `newErrors` instead (w1/037). The
     // alternative taught agents to preview with `allowInvalid` and then commit
     // the same call — recording exactly what this refusal guards against.
+    // The refusal names each error where the reader finds it, or by the
+    // directive it would add (w23-routine/432).
     if (!allowInvalid && !dryRun) {
-      if (currentNewErrors.length > 0) {
-        throw unbalancedOrValidationError(currentNewErrors);
+      if (beanCheckNewErrors.length > 0) {
+        throw unbalancedOrValidationError(beanCheckNewErrors, edited);
       }
       if (budgetIssues[0]) {
         throw budgetIssues[0];

@@ -85,6 +85,48 @@ describe("unbalancedOrValidationError", () => {
     expect(error.message).toContain("Expenses:NotOpened");
   });
 
+  // w23-routine/432: an error in a directive the refused text would add has
+  // no line in the file, so it is named by that directive.
+  it("names an error in an added directive by the directive, and others by their line", () => {
+    const edited = new Map([
+      [
+        "main.bean",
+        [{ at: 14, lines: 4, adds: "in entry 1 being added to main.bean" }],
+      ],
+    ]);
+    const unbalanced = unbalancedOrValidationError(
+      [
+        {
+          message: "Transaction does not balance: residual 1.50 USD",
+          source: "main.bean:16",
+          code: UNBALANCED_ERROR_CODE,
+        },
+      ],
+      edited,
+    );
+    expect(unbalanced).toMatchObject({
+      category: ErrorCategory.UNBALANCED,
+      metadata: { residual: "1.50 USD" },
+    });
+    expect(unbalanced.message).toContain(
+      "residual 1.50 USD (in entry 1 being added to main.bean)",
+    );
+    expect(
+      unbalancedOrValidationError(
+        [
+          { message: "Duplicate open", source: "main.bean:16", code: "E1002" },
+          { message: "Duplicate open", source: "main.bean:20", code: "E1002" },
+        ],
+        edited,
+      ),
+    ).toMatchObject({
+      metadata: {
+        newLedgerErrors:
+          "Duplicate open (in entry 1 being added to main.bean); Duplicate open (main.bean:16)",
+      },
+    });
+  });
+
   it("names a remedy the transport can use verbatim", () => {
     expect(
       unbalancedOrValidationError([{ message: "boom", code: "E1001" }]),

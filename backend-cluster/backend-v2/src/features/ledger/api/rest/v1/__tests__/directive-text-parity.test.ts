@@ -2466,6 +2466,56 @@ describe.each(["rest", "gql", "mcp"] as const)(
       }
     });
 
+    // w23-routine/432: a refusal writes nothing, so an error in the refused
+    // text has no line in the file. Its written line sent the reader to an
+    // unrelated entry, or past the file's last line, so the refusal names
+    // the entry instead, in addLedgerEntries' words (w23-routine/431).
+    const LATE = UNOPENED.replace("2026-08-20", "2026-09-01");
+    const NOTE = '2026-09-02 note Assets:Cash "qa-432"';
+    it.each([
+      ["threaded in above existing lines", undefined, UNOPENED, "main.bean"],
+      ["appended past the file's last line", undefined, LATE, "main.bean"],
+      [
+        "routed to a file that does not exist",
+        "txns/2026.bean",
+        UNOPENED,
+        "txns/2026.bean",
+      ],
+    ])(
+      "refuses an error in the new text by its entry when %s (w23-routine/432)",
+      async (_label, route, text, file) => {
+        const f = await ledger(route);
+        try {
+          const res = await f.call(surface, { text });
+          expect(refusedAt(res)).toBeNull();
+          expect(
+            (res as { error: { message: string } }).error.message,
+          ).toContain(`${NEVER} (in the entry being added to ${file})`);
+          expect(f.changeLedgerFiles).not.toHaveBeenCalled();
+        } finally {
+          await f.close();
+        }
+      },
+    );
+
+    it("names a refused entry by its index, beside an error on a line the file has (w23-routine/432)", async () => {
+      const f = await ledger();
+      try {
+        const res = await f.call(surface, {
+          text: [COFFEE, LATE, NOTE].join("\n\n"),
+        });
+        expect(refusedAt(res)).toEqual([AT]);
+        const { message } = (res as { error: { message: string } }).error;
+        expect(message).toContain(`${FAILED} (${AT})`);
+        expect(message).toContain(
+          `${NEVER} (in entry 1 being added to main.bean)`,
+        );
+        expect(f.changeLedgerFiles).not.toHaveBeenCalled();
+      } finally {
+        await f.close();
+      }
+    });
+
     it("reports the line after the write on a commit allowInvalid lets through", async () => {
       const f = await ledger();
       try {

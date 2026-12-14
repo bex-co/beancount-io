@@ -1,6 +1,7 @@
 import {
   atCurrentLines,
   atLinesBeforeEdits,
+  citation,
   diffBeanCheckErrors,
   toWriteValidation,
 } from "@/features/ledger/utils/bean-check-errors";
@@ -927,5 +928,43 @@ describe("atLinesBeforeEdits", () => {
         replaces([0, 1, 3], [3, 1, 0]),
       ),
     ).toEqual([error(failed, "main.bean:6")]);
+  });
+});
+
+// w23-routine/432: a refusal writes nothing, so an error in a directive it
+// would add has no line in the file and is named by that directive.
+describe("citation", () => {
+  const never = "Account Expenses:Nope was never opened";
+  const ADDS = "in the entry being added to main.bean";
+  // An include at index 2 (line 3), then a 4-line directive block, blank line
+  // first, at index 15 of that text: the end of a 15-line file.
+  const edits = new Map([
+    [
+      "main.bean",
+      [
+        { at: 2, lines: 1 },
+        { at: 15, lines: 4, adds: ADDS },
+      ],
+    ],
+  ]);
+
+  it("names an error in an added directive by that directive", () => {
+    expect(citation(error(never, "main.bean:18"), edits)).toBe(ADDS);
+  });
+
+  it("cites a line the file has at its line there", () => {
+    expect(citation(error(never, "main.bean:12"), edits)).toBe("main.bean:11");
+    expect(citation(error(never, "main.bean:2"), edits)).toBe("main.bean:2");
+  });
+
+  it("keeps the written line of an edit that adds no directive", () => {
+    expect(citation(error(never, "main.bean:3"), edits)).toBe("main.bean:3");
+  });
+
+  it("leaves other files, and errors with no file, as they are", () => {
+    expect(citation(error(never, "other.bean:18"), edits)).toBe(
+      "other.bean:18",
+    );
+    expect(citation(error(never), edits)).toBeUndefined();
   });
 });
