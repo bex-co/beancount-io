@@ -1030,8 +1030,172 @@ async function verifyCrossFileLotOrder(): Promise<void> {
     { slice: '2026-04-01 * "sell FIFO"', cost: "200" },
     "the sale's Entry Context opens its own text with the 200 USD lot (w31-routine/178)",
   );
+  // w31-routine/564: no-space, indented, and recovered entry-point options/plugins
+  // must survive into `__stock_order__.bean`, and date-glued/indented/recovered
+  // cross-file buys must trigger stock-order rebooking across snapshot and BQL.
+  const noMethodOpens = [
+    "2026-01-01 open Assets:Broker QAVTI",
+    "2026-01-01 open Equity:Funding USD",
+    "2026-01-01 open Income:Gains USD",
+  ];
+  const lifoFiles = (optionLine: string, useOpens = true): FileMap => ({
+    "main.bean": text(
+      [optionLine, 'option "operating_currency" "USD"', 'include "b.bean"', 'include "a.bean"'],
+      useOpens ? noMethodOpens : [],
+      sale(),
+    ),
+    "b.bean": text([";", ";", ";", ";"], buy("buy at 100", 100)),
+    "a.bean": text(buy("buy at 200", 200)),
+  });
+  deepStrictEqual(
+    await book("no-space-lifo", lifoFiles('option"booking_method" "LIFO"')),
+    {
+      errors: [],
+      order: ["buy at 200", "buy at 100", "sell FIFO"],
+      sold: ["200"],
+      bql: stock("500", "500"),
+    },
+    'no-space option"booking_method" "LIFO" is preserved by stockOrderedSource (w31-routine/564)',
+  );
+  for (const [label, optionLine] of [
+    ["indented-lifo", '  option "booking_method" "LIFO"'],
+    ["recovered-lifo", '// option "booking_method" "LIFO"'],
+  ] as const) {
+    const result = await book(label, lifoFiles(optionLine));
+    deepStrictEqual(
+      {
+        hasBookError: result.errors.some(([, , message]) =>
+          String(message).includes("Ambiguous lot match"),
+        ),
+        order: result.order,
+        sold: result.sold,
+        bql: result.bql,
+      },
+      {
+        hasBookError: false,
+        order: ["buy at 200", "buy at 100", "sell FIFO"],
+        sold: ["200"],
+        bql: stock("500", "500"),
+      },
+      `${label} is preserved by stockOrderedSource with no false BOOK error (w31-routine/564)`,
+    );
+  }
+  deepStrictEqual(
+    await book("no-space-plugin-auto", {
+      "main.bean": text(
+        [
+          'option"booking_method" "FIFO"',
+          'plugin"beancount.plugins.auto_accounts"',
+          'option "operating_currency" "USD"',
+          'include "b.bean"',
+          'include "a.bean"',
+        ],
+        sale(),
+      ),
+      "b.bean": text([";", ";", ";", ";"], buy("buy at 100", 100)),
+      "a.bean": text(buy("buy at 200", 200)),
+    }),
+    {
+      errors: [],
+      order: ["buy at 200", "buy at 100", "sell FIFO"],
+      sold: ["200"],
+      bql: stock("500", "500"),
+    },
+    'no-space plugin"beancount.plugins.auto_accounts" is preserved by stockOrderedSource (w31-routine/564)',
+  );
+  const actifsResult = await book("no-space-name-assets", {
+    "main.bean": text(
+      [
+        'option"name_assets" "Actifs"',
+        'option "booking_method" "FIFO"',
+        'option "operating_currency" "USD"',
+        'include "b.bean"',
+        'include "a.bean"',
+      ],
+      noMethodOpens.map((line) => line.replaceAll("Assets:", "Actifs:")),
+      sale().map((line) => line.replaceAll("Assets:", "Actifs:")),
+    ),
+    "b.bean": text(
+      [";", ";", ";", ";"],
+      buy("buy at 100", 100).map((line) => line.replaceAll("Assets:", "Actifs:")),
+    ),
+    "a.bean": text(
+      buy("buy at 200", 200).map((line) => line.replaceAll("Assets:", "Actifs:")),
+    ),
+  });
+  deepStrictEqual(
+    actifsResult.bql,
+    [
+      ["Actifs:Broker", "5", { USD: "500" }],
+      ["Income:Gains", "500", { USD: "500" }],
+    ],
+    'no-space option"name_assets" "Actifs" rebooks the stock-order FIFO lot (w31-routine/564)',
+  );
+  deepStrictEqual(
+    await book("date-glued", {
+      "main.bean": text(
+        [
+          'option "booking_method" "FIFO"',
+          'option "operating_currency" "USD"',
+          'include "b.bean"',
+          'include "a.bean"',
+        ],
+        noMethodOpens,
+        sale(),
+      ),
+      "b.bean": text(
+        [";", ";", ";", ";"],
+        buy("buy at 100", 100).map((line) =>
+          line.replace("2026-03-02 *", "2026-03-02*"),
+        ),
+      ),
+      "a.bean": text(
+        buy("buy at 200", 200).map((line) =>
+          line.replace("2026-03-02 *", "2026-03-02*"),
+        ),
+      ),
+    }),
+    {
+      errors: [],
+      order: ["buy at 200", "buy at 100", "sell FIFO"],
+      sold: ["200"],
+      bql: stock("500", "500"),
+    },
+    "date-glued cross-file buys (2026-03-02*) book the stock-order FIFO lot across snapshot and BQL (w31-routine/564)",
+  );
+  for (const [label, prefix] of [
+    ["indented-buy", "  "],
+    ["recovered-buy", "// "],
+  ] as const) {
+    const result = await book(label, {
+      "main.bean": text(
+        [
+          'option "booking_method" "FIFO"',
+          'option "operating_currency" "USD"',
+          'include "b.bean"',
+          'include "a.bean"',
+        ],
+        noMethodOpens,
+        sale(),
+      ),
+      "b.bean": text(
+        [";", ";", ";", ""],
+        buy("buy at 100", 100).map((line, i) => (i === 0 ? `${prefix}${line}` : line)),
+      ),
+      "a.bean": text(buy("buy at 200", 200)),
+    });
+    deepStrictEqual(
+      { order: result.order, sold: result.sold, bql: result.bql },
+      {
+        order: ["buy at 200", "buy at 100", "sell FIFO"],
+        sold: ["200"],
+        bql: stock("500", "500"),
+      },
+      `${label} cross-file buy books the stock-order FIFO lot across snapshot and BQL (w31-routine/564)`,
+    );
+  }
   console.log(
-    "✓ same-day lots in two files are booked by line number, as stock books them (w31-routine/176, w31-routine/178)",
+    "✓ same-day lots in two files are booked by line number, as stock books them (w31-routine/176, w31-routine/178, w31-routine/564)",
   );
 }
 

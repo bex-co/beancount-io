@@ -93,6 +93,27 @@ describe("stockOrderedSource: when a ledger is booked again", () => {
     },
   );
 
+  // w31-routine/564: date-glued, indented, and syntax-recovered transactions.
+  it.each([
+    ["date-glued * flag", '2026-03-02* "buy at 200"'],
+    ["date-and-string-glued *", '2026-03-02*"buy at 200"'],
+    ["date-glued ! flag", '2026-03-02! "buy at 200"'],
+    ["date-glued txn", '2026-03-02txn "buy at 200"'],
+    ["date-glued capital flag", '2026-03-02P "buy at 200"'],
+    ["BOM + date-glued *", '\uFEFF2026-03-02* "buy at 200"'],
+    ["indented", '  2026-03-02 * "buy at 200"'],
+    ["indented + date-glued", '  2026-03-02* "buy at 200"'],
+    ["syntax-recovered //", '// 2026-03-02 * "buy at 200"'],
+    ["syntax-recovered #tag + date-glued", '#review 2026-03-02* "buy at 200"'],
+  ])("sees a %s same-day buy across files", (_label, header) => {
+    expect(
+      rebooks({
+        "main.bean": MAIN.replace('2026-03-02 * "buy at 100"', '2026-03-02* "buy at 100"'),
+        "lots.bean": `${buy(200).replace('2026-03-02 * "buy at 200"', header)}\n\n${OPENS}\n`,
+      }),
+    ).toBe(true);
+  });
+
   it.each([
     ["one file", { "main.bean": `${OPENS}\n${buy(200)}\n${buy(100)}\n` }],
     [
@@ -214,6 +235,16 @@ describe("stockOrderedSource: when two files pad one account on one day", () => 
     ).toBe(true);
   });
 
+  // w31-routine/564: date-glued, indented, and syntax-recovered pads.
+  it.each([
+    ["date-glued", "2026-01-04pad Assets:Cash Equity:Other"],
+    ["indented", "  2026-01-04 pad Assets:Cash Equity:Other"],
+    ["indented + date-glued", "  2026-01-04pad Assets:Cash Equity:Other"],
+    ["syntax-recovered", "// 2026-01-04 pad Assets:Cash Equity:Other"],
+  ])("sees a %s pad across files", (_label, line) => {
+    expect(rebooks({ ...later, "b.bean": `${line}\n` })).toBe(true);
+  });
+
   it.each([
     [
       "twin pads, whose padding names the twin stock pads from (w31-routine/330)",
@@ -320,6 +351,25 @@ describe("stockOrderedSource: when two files assert a padded account on one day"
         "main.bean": main("above"),
         "stmt.bean":
           "2026-02-01\tbalance\tAssets:Cash\t180.00 ~ 0.01\tUSD ; bank\n",
+      }),
+    ).toBe(true);
+  });
+
+  // w31-routine/564: date-glued, indented, and syntax-recovered balances and pads.
+  it.each([
+    ["date-glued", "2026-02-01balance Assets:Cash 180.00 USD"],
+    ["BOM + date-glued", "\uFEFF2026-02-01balance Assets:Cash 180.00 USD"],
+    ["indented", "  2026-02-01 balance Assets:Cash 180.00 USD"],
+    ["indented + date-glued", "  2026-02-01balance Assets:Cash 180.00 USD"],
+    ["syntax-recovered", "// 2026-02-01 balance Assets:Cash 180.00 USD"],
+  ])("sees a %s balance across files", (_label, line) => {
+    expect(
+      rebooks({
+        "main.bean": main("above").replace(
+          "2026-01-10 pad Assets:Cash Equity:Opening",
+          "2026-01-10pad Assets:Cash Equity:Opening",
+        ),
+        "stmt.bean": `${line}\n`,
       }),
     ).toBe(true);
   });
@@ -496,6 +546,94 @@ describe("stockOrderedSource", () => {
         "main.bean",
       ),
     ).toBeUndefined();
+  });
+
+  // w31-routine/564: entry-point options and plugins written without space,
+  // indented, BOM-prefixed, syntax-recovered, or multiline must stay in the
+  // stock-ordered file at column 0 with their original line origins.
+  it("preserves no-space, indented, BOM-prefixed, recovered, and multiline options/plugins", () => {
+    const main = [
+      '\uFEFFoption"booking_method" "LIFO"',
+      '  option "name_assets" "Actifs"',
+      '// option "operating_currency" "USD"',
+      'plugin"beancount.plugins.auto_accounts"',
+      '  plugin "beancount.plugins.implicit_prices" "line1',
+      '  line2"',
+      'option "title" "ignored" extra',
+      'include "lots.bean"',
+      "",
+      buy(100).replaceAll("Assets:", "Actifs:"),
+      SALE.replaceAll("Assets:", "Actifs:"),
+      "",
+    ].join("\n");
+    const lotsFile = `${buy(200).replaceAll("Assets:", "Actifs:")}\n${OPENS.replaceAll("Assets:", "Actifs:")}\n`;
+    const lots = stockOrderedSource(
+      { "main.bean": main, "lots.bean": lotsFile },
+      "main.bean",
+    )!;
+    expect(lots).toBeDefined();
+    const lines = lots.files[STOCK_ORDER_ENTRY_POINT]!.split("\n");
+    expect(lines.slice(0, 6)).toEqual([
+      'option"booking_method" "LIFO"',
+      'option "name_assets" "Actifs"',
+      'option    "operating_currency" "USD"',
+      'plugin"beancount.plugins.auto_accounts"',
+      'plugin "beancount.plugins.implicit_prices" "line1',
+      '  line2"',
+    ]);
+    expect(lots.files[STOCK_ORDER_ENTRY_POINT]).not.toContain("ignored");
+    expect(lots.origins.slice(0, 6)).toEqual([
+      { file: "main.bean", line: 1 },
+      { file: "main.bean", line: 2 },
+      { file: "main.bean", line: 3 },
+      { file: "main.bean", line: 4 },
+      { file: "main.bean", line: 5 },
+      { file: "main.bean", line: 6 },
+    ]);
+  });
+
+  it("unindents and recovers cross-file buys with their postings and line origins", () => {
+    const lots = stockOrderedSource(
+      {
+        "main.bean": [
+          'option"booking_method" "FIFO"',
+          'include "b.bean"',
+          'include "a.bean"',
+          OPENS,
+          SALE,
+          "",
+        ].join("\n"),
+        "b.bean": [
+          "; 1",
+          "; 2",
+          "; 3",
+          "",
+          '  2026-03-02* "buy at 100"',
+          "  Assets:Broker   5 QAVTI {100 USD}",
+          "  Equity:Funding  -500 USD",
+          "",
+        ].join("\n"),
+        "a.bean": [
+          '// 2026-03-02* "buy at 200"',
+          "  Assets:Broker   5 QAVTI {200 USD}",
+          "  Equity:Funding  -1000 USD",
+          "",
+        ].join("\n"),
+      },
+      "main.bean",
+    )!;
+    expect(lots).toBeDefined();
+    const lines = lots.files[STOCK_ORDER_ENTRY_POINT]!.split("\n");
+    const aHeader = lines.findIndex((line) => line.includes('"buy at 200"'));
+    const bHeader = lines.findIndex((line) => line.includes('"buy at 100"'));
+    expect(aHeader).toBeGreaterThan(-1);
+    expect(bHeader).toBeGreaterThan(aHeader);
+    expect(lines[aHeader]).toMatch(/^2026-03-02/u);
+    expect(lines[bHeader]).toBe('2026-03-02* "buy at 100"');
+    expect(lines[bHeader + 2]).toBe("  Assets:Broker   5 QAVTI {100 USD}");
+    expect(lots.origins[aHeader]).toEqual({ file: "a.bean", line: 1 });
+    expect(lots.origins[bHeader]).toEqual({ file: "b.bean", line: 5 });
+    expect(lots.origins[bHeader + 2]).toEqual({ file: "b.bean", line: 6 });
   });
 });
 

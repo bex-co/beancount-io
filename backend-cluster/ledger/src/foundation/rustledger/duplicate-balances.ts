@@ -13,7 +13,7 @@ const MESSAGE = "Duplicate balance assertion with different amounts";
 /** A written balance's header: account, amount, an optional tolerance, currency. */
 export const BALANCE = withStockLines(
   new RegExp(
-    String.raw`^${SOURCE_DATE}[ \t]+balance[ \t]+(\S+)[ \t]+([^;~]+?)(?:[ \t]*~[ \t]*[^;~]+?)?[ \t]+(${CURRENCY})[ \t]*(?:;.*)?$`,
+    String.raw`^${SOURCE_DATE}[ \t\r]*balance[ \t\r]+(\S+)[ \t\r]+([^;~]+?)(?:[ \t\r]*~[ \t\r]*[^;~]+?)?[ \t\r]+(${CURRENCY})[ \t\r]*(?:;.*)?$`,
     "u",
   ),
 );

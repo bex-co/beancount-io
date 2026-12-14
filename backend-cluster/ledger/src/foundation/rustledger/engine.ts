@@ -170,7 +170,10 @@ import { unreadableCurrencyErrors } from "./unreadable-currencies";
 import { withStockAccountNameErrors } from "./stock-account-names";
 import { withIncludedOptionErrors } from "./included-option-errors";
 import { SOURCE_DATE } from "./source-date";
-import { sourceListsADayOutOfOrder } from "./cross-file-order";
+import {
+  readCrossFileSource,
+  sourceListsADayOutOfOrder,
+} from "./cross-file-order";
 import {
   sourceRegroupsPostings,
   withStockPostingOrder,
@@ -1474,7 +1477,12 @@ async function parseLedgerFilesUncached(
     knownParseErrors(engineFiles, entryPoint),
   );
   let directives = dropUnparsedTransactions(
-    restoreEntrySortOrder(raw.directives, engineFiles, entryPoint),
+    restoreEntrySortOrder(
+      raw.directives,
+      engineFiles,
+      entryPoint,
+      readCrossFileSource,
+    ),
     located,
     engineFiles,
   );
@@ -1526,6 +1534,7 @@ async function parseLedgerFilesUncached(
       await bookedDirectives(sourceProbe.files, entryPoint),
       engineFiles,
       entryPoint,
+      readCrossFileSource,
     );
     sourceDetails = sourceDetailsFromProbe(probedDirectives, sourceProbe, {
       syntaxOnly: !needsCompleteSourceIndex,
@@ -2883,7 +2892,12 @@ async function probeBookErrors(
       );
       if (!refuses) return { bookErrors: engine, movesLots: false, priced };
       // The refusals read the accounts' lots in stock's order.
-      const ordered = restoreEntrySortOrder(directives, files, entryPoint);
+      const ordered = restoreEntrySortOrder(
+        directives,
+        files,
+        entryPoint,
+        readCrossFileSource,
+      );
       const found = ledgerRefusals(ordered, errors, files, entryPoint);
       return {
         bookErrors: [...engine, ...found.errors],

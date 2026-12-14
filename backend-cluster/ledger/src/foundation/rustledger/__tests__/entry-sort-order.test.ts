@@ -278,4 +278,30 @@ describe("restoreEntrySortOrder across files", () => {
       "main-late-line",
     ]);
   });
+
+  // w31-routine/564: date-glued, BOM-prefixed, and indented cross-file entries.
+  it.each([
+    [
+      "date-glued *",
+      MAIN.replace("2024-01-05 *", "2024-01-05*"),
+      B.replace("2024-01-05 *", "2024-01-05*"),
+    ],
+    [
+      "date-glued txn",
+      MAIN.replace("2024-01-05 *", "2024-01-05txn"),
+      B.replace("2024-01-05 *", "2024-01-05txn"),
+    ],
+    ["BOM-prefixed", MAIN, `\uFEFF${B}`],
+    ["indented", MAIN, `  ${B}`],
+  ])("orders %s same-day entries by line number", (_label, main, other) => {
+    const sorted = restoreEntrySortOrder(
+      ENGINE,
+      { "main.bean": main, "b.bean": other },
+      "main.bean",
+    );
+    expect(sorted.map((d) => (d as { narration: string }).narration)).toEqual([
+      "inc-early-line",
+      "main-late-line",
+    ]);
+  });
 });

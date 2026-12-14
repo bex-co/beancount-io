@@ -1,5 +1,6 @@
 import type { BeancountError, DirectiveJson, FileMap } from "@rustledger/wasm";
 import { numberValue } from "./check-closing";
+import { readCrossFileSource } from "./cross-file-order";
 import { isDocumentValidationError } from "./document-validation";
 import { BALANCE } from "./duplicate-balances";
 import {
@@ -8,6 +9,8 @@ import {
   headerType,
 } from "./entry-sort-order";
 import { PAD_HEADER } from "./pad-tolerance";
+import { withDeclarationsRecovered } from "./parseable-files";
+import { scanDirectives } from "./plugins/collect-plugins";
 import { SOURCE_DATE, sourceDateOf } from "./source-date";
 import {
   loadedFiles,
@@ -17,6 +20,7 @@ import {
   stockLoadOrder,
 } from "./source-slice";
 import { withStockLines } from "./stock-lines";
+import { withStrayQuotesMasked } from "./stray-quotes";
 
 /**
  * Same-day lots, pads and balances in two files (w31-routine/178, w31-routine/331, w31-routine/375).
@@ -58,11 +62,6 @@ export const STOCK_ORDER_ENTRY_POINT = "__stock_order__.bean";
 const COST_POSTING =
   /^[ \t]+(?:\S[ \t]+)?([^\s;"]*:[^\s;"]*)[ \t]+[^;"]*?([A-Z][A-Z0-9'._-]*)[ \t]*\{$/u;
 
-/** A leading byte-order mark would keep line 1 from starting with its date. */
-function withoutBom(source: string): string {
-  return source.charCodeAt(0) === 0xfeff ? source.slice(1) : source;
-}
-
 /**
  * The header of the entry whose indented line starts at `index`: the nearest
  * unindented line above it, unless a blank line comes first.
@@ -84,15 +83,18 @@ function headerAbove(source: string, index: number): string | undefined {
  * Cheap and loose: a file with no `{` is skipped, and a false positive (a
  * cost-shaped line inside a string) only costs the order check below.
  */
-function crossFileLotDays(files: FileMap): Set<string> {
+function crossFileLotDays(
+  files: FileMap,
+  read: (file: string) => string,
+): Set<string> {
   const days = new Set<string>();
   const withCost = Object.entries(files).filter(([, source]) =>
     source.includes("{"),
   );
   if (withCost.length < 2) return days;
   const fileOf = new Map<string, string>();
-  for (const [file, source] of withCost) {
-    const text = withoutBom(source);
+  for (const [file] of withCost) {
+    const text = read(file);
     // Each line's first `{`, then the next line: braces are rare in a ledger.
     for (let at = text.indexOf("{"); at !== -1; at = text.indexOf("{", at)) {
       const start = text.lastIndexOf("\n", at - 1) + 1;
@@ -123,12 +125,15 @@ const PAD_HEADERS = withStockLines(new RegExp(PAD_HEADER.source, "gmu"));
  * {@link crossFileLotDays}: a pad-shaped line inside a string only costs the
  * order check below.
  */
-function crossFilePadDays(files: FileMap): Set<string> {
+function crossFilePadDays(
+  files: FileMap,
+  read: (file: string) => string,
+): Set<string> {
   const days = new Set<string>();
   const fileOf = new Map<string, string>();
   for (const [file, source] of Object.entries(files)) {
     if (!source.includes("pad")) continue;
-    for (const [, date, account] of withoutBom(source).matchAll(PAD_HEADERS)) {
+    for (const [, date, account] of read(file).matchAll(PAD_HEADERS)) {
       const day = sourceDateOf(date!)!;
       const key = `${day}|${account}`;
       const first = fileOf.get(key);
@@ -139,12 +144,15 @@ function crossFilePadDays(files: FileMap): Set<string> {
   return days;
 }
 
-/** A balance keyword, where a line may hold a balance header. */
-const BALANCE_KEYWORD = /[ \t]balance[ \t]/gu;
+/** A balance keyword, where a line may hold a balance header (spaced or date-glued). */
+const BALANCE_KEYWORD = /[\d \t\r]balance[ \t\r]/gu;
 
 /** A balance header's date, account, and the rest of its line. */
 const BALANCE_HEADER = withStockLines(
-  new RegExp(String.raw`^(${SOURCE_DATE})[ \t]+balance[ \t]+(\S+)(.*)$`, "u"),
+  new RegExp(
+    String.raw`^(${SOURCE_DATE})[ \t\r]*balance[ \t\r]+(\S+)(.*)$`,
+    "u",
+  ),
 );
 /** A trailing comment. */
 const COMMENT = withStockLines(/;.*$/u);
@@ -156,7 +164,10 @@ const COMMENT = withStockLines(/;.*$/u);
  * below, and twins written alike, a statement's balance copied into the
  * ledger, stay off it.
  */
-function crossFileBalanceDays(files: FileMap): Set<string> {
+function crossFileBalanceDays(
+  files: FileMap,
+  read: (file: string) => string,
+): Set<string> {
   // Each day and account's first balance, and whether another file, and
   // another spelling, asserts it too.
   const seen = new Map<
@@ -166,7 +177,7 @@ function crossFileBalanceDays(files: FileMap): Set<string> {
   const days = new Set<string>();
   for (const [file, source] of Object.entries(files)) {
     if (!source.includes("balance")) continue;
-    const text = withoutBom(source);
+    const text = read(file);
     for (const { index } of text.matchAll(BALANCE_KEYWORD)) {
       const start = text.lastIndexOf("\n", index) + 1;
       const end = text.indexOf("\n", index);
@@ -280,9 +291,18 @@ function reorderedEntries(
   files: FileMap,
   entryPoint: string,
 ): LoadedEntries | undefined {
-  const days = crossFileLotDays(files);
-  const padDays = crossFilePadDays(files);
-  const balanceDays = crossFileBalanceDays(files);
+  const normalized = new Map<string, string>();
+  const read = (file: string): string => {
+    let text = normalized.get(file);
+    if (text === undefined) {
+      text = readCrossFileSource(files[file] ?? "");
+      normalized.set(file, text);
+    }
+    return text;
+  };
+  const days = crossFileLotDays(files, read);
+  const padDays = crossFilePadDays(files, read);
+  const balanceDays = crossFileBalanceDays(files, read);
   if (days.size === 0 && padDays.size === 0 && balanceDays.size === 0) {
     return undefined;
   }
@@ -303,7 +323,7 @@ function reorderedEntries(
   );
   loadedFiles(files, entryPoint).forEach((file) => {
     const scopes = new PushScopes();
-    for (const block of splitIntoBlocks(withoutBom(files[file]!))) {
+    for (const block of splitIntoBlocks(read(file))) {
       if (scopes.apply(block.text)) continue;
       if (!block.isDated) continue;
       const keyword = DATED_HEADER.exec(block.text)?.[1];
@@ -412,14 +432,29 @@ export function stockOrderedSource(
     lines.push(text);
     origins.push(origin);
   };
-  const entryPointSource = withoutBom(files[entryPoint] ?? "");
-  for (const block of splitIntoBlocks(entryPointSource)) {
-    if (!/^(?:option|plugin)\s/u.test(block.text)) continue;
-    block.text
-      .split("\n")
-      .forEach((text, offset) =>
-        write(text, { file: entryPoint, line: block.startLine + 1 + offset }),
-      );
+  const entryPointSource = files[entryPoint] ?? "";
+  if (
+    entryPointSource.includes("option") ||
+    entryPointSource.includes("plugin")
+  ) {
+    const { ranges } = scanDirectives(entryPointSource);
+    if (ranges.length > 0) {
+      const body = entryPointSource.startsWith("\uFEFF")
+        ? entryPointSource.slice(1)
+        : entryPointSource;
+      const entryLines = withDeclarationsRecovered(
+        withStrayQuotesMasked(body),
+      ).split("\n");
+      for (const { line, endLine } of ranges) {
+        for (let at = line; at <= endLine; at += 1) {
+          const raw = entryLines[at - 1] ?? "";
+          write(at === line ? raw.replace(/^[ \t]+/u, "") : raw, {
+            file: entryPoint,
+            line: at,
+          });
+        }
+      }
+    }
   }
 
   const transactions: DatedBlock[] = [];

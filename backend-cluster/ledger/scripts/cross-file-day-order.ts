@@ -210,7 +210,60 @@ export async function verifyCrossFileDayOrder(): Promise<void> {
     },
     "files that already load in stock's order read the same, as in stock (w31-routine/318)",
   );
+  // w31-routine/564: date-glued, indented, and syntax-recovered cross-file same-day entries.
+  const glue = (lines: string[]) =>
+    lines.map((line) =>
+      line
+        .replace("2026-08-20 *", "2026-08-20*")
+        .replace("2026-08-20 note", "2026-08-20note"),
+    );
+  deepStrictEqual(
+    await rowsOf("date-glued", {
+      "main.bean": text(
+        upTo(10, ...OPENS),
+        glue(GROCERIES),
+        glue(note("main note")),
+        ['include "refund.bean"'],
+      ),
+      "refund.bean": text(glue(REFUND), glue(note("refund note"))),
+    }),
+    REFUND_FIRST,
+    "date-glued cross-file same-day entries (2026-08-20*, 2026-08-20note) read in stock line order in BQL (w31-routine/564)",
+  );
+  deepStrictEqual(
+    await rowsOf("indented", {
+      "main.bean": text(
+        upTo(10, ...OPENS),
+        GROCERIES,
+        note("main note"),
+        ['include "refund.bean"'],
+      ),
+      "refund.bean": text(
+        REFUND.map((line, i) => (i === 0 ? `  ${line}` : line)),
+        [""],
+        note("refund note").map((line) => `  ${line}`),
+      ),
+    }),
+    REFUND_FIRST,
+    "indented cross-file same-day entries read in stock line order in BQL (w31-routine/564)",
+  );
+  deepStrictEqual(
+    await rowsOf("recovered", {
+      "main.bean": text(
+        upTo(10, ...OPENS),
+        GROCERIES,
+        note("main note"),
+        ['include "refund.bean"'],
+      ),
+      "refund.bean": text(
+        REFUND.map((line, i) => (i === 0 ? `// ${line}` : line)),
+        note("refund note").map((line) => `// ${line}`),
+      ),
+    }),
+    REFUND_FIRST,
+    "syntax-recovered cross-file same-day entries read in stock line order in BQL (w31-routine/564)",
+  );
   console.log(
-    "✓ BQL reads a day's entries from two or three files by line number, as stock does (w31-routine/318)",
+    "✓ BQL reads a day's entries from two or three files by line number, as stock does (w31-routine/318, w31-routine/564)",
   );
 }

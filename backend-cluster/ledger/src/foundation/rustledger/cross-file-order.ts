@@ -1,14 +1,38 @@
 import type { FileMap } from "@rustledger/wasm";
-import { headerType } from "./entry-sort-order";
-import { SOURCE_DATE, sourceDateOf } from "./source-date";
+import {
+  headerType,
+  unindentStandaloneDeclarations,
+} from "./entry-sort-order";
+import { withoutDirectivesAboveRefusedLines } from "./parse-refused-directives";
+import { withDeclarationsAsRead } from "./parseable-files";
+import { DATED_HEADER_TOKEN, SOURCE_DATE, sourceDateOf } from "./source-date";
 import { loadedFiles } from "./source-slice";
 
+const UTF8_BOM = "\uFEFF";
+
 /**
- * A dated line, read from its start: its date, its keyword or flag, and the
- * token after that.
+ * `source` as the engine reads its declarations: any leading UTF-8 BOM
+ * dropped, syntax-recovered declarations moved to column 0, directives straight
+ * above refused column-0 lines blanked, and standalone indented declarations
+ * unindented to column 0 while keeping every line number and continuation line
+ * intact (w31-routine/564).
+ */
+export function readCrossFileSource(source: string): string {
+  const body = source.startsWith(UTF8_BOM) ? source.slice(1) : source;
+  const recovered = withoutDirectivesAboveRefusedLines(
+    withDeclarationsAsRead(body),
+    body,
+  );
+  return unindentStandaloneDeclarations(recovered);
+}
+
+/**
+ * A dated line, read from its start: its date, its keyword or flag (with
+ * optional horizontal whitespace between them, e.g. `2026-01-02*`,
+ * `2026-01-02priceQAPX`; w31-routine/564), and the token after that.
  */
 const DATED_LINE = new RegExp(
-  String.raw`(${SOURCE_DATE})[ \t]+(\S+)(?:[ \t]+([^\s;]+))?`,
+  String.raw`(${SOURCE_DATE})[ \t\r]*(${DATED_HEADER_TOKEN})(?:[ \t\r]*([^\s;]+))?`,
   "uy",
 );
 
@@ -40,8 +64,7 @@ type Span = [first: number, last: number];
 /** One file's spans, keyed by day and kind (and a price's commodity). */
 function daySpans(source: string): Map<string, Span> {
   const spans = new Map<string, Span>();
-  // A leading byte-order mark would keep line 1 from starting with its date.
-  const text = source.charCodeAt(0) === 0xfeff ? source.slice(1) : source;
+  const text = readCrossFileSource(source);
   let line = 0;
   // The last entry's date and kind as written, and its span: a day's entries
   // mostly follow one another.

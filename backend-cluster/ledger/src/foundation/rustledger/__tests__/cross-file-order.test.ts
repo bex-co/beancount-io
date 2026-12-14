@@ -107,6 +107,91 @@ describe("sourceListsADayOutOfOrder", () => {
     },
   );
 
+  // w31-routine/564: date-glued, indented, and syntax-recovered directives.
+  it.each([
+    [
+      "date-glued * transactions",
+      GROCERIES.replace("2026-08-20 *", "2026-08-20*"),
+      REFUND.replace("2026-08-20 *", "2026-08-20*"),
+    ],
+    [
+      "date-and-string-glued * transactions",
+      GROCERIES.replace('2026-08-20 * "', '2026-08-20*"'),
+      REFUND.replace('2026-08-20 * "', '2026-08-20*"'),
+    ],
+    [
+      "date-glued ! transaction",
+      GROCERIES,
+      REFUND.replace("2026-08-20 *", "2026-08-20!"),
+    ],
+    [
+      "date-glued txn",
+      GROCERIES,
+      REFUND.replace("2026-08-20 *", "2026-08-20txn"),
+    ],
+    [
+      "date-glued capital flag",
+      GROCERIES,
+      REFUND.replace("2026-08-20 *", "2026-08-20P"),
+    ],
+    [
+      "date-glued balance",
+      "2026-08-20balance Assets:Bank:Checking 0 USD",
+      "2026-08-20balance Income:Salary 0 USD",
+    ],
+    [
+      "date-glued note",
+      '2026-08-20note Assets:Bank:Checking "main"',
+      '2026-08-20note Assets:Bank:Checking "other"',
+    ],
+    [
+      "date-glued event",
+      '2026-08-20event"location" "Lisbon"',
+      '2026-08-20event"location" "Porto"',
+    ],
+    [
+      "date-glued document",
+      '2026-08-20document Assets:Bank:Checking "main.pdf"',
+      '2026-08-20document Assets:Bank:Checking "other.pdf"',
+    ],
+    [
+      "date-glued commodity",
+      "2026-08-20commodityQAPX",
+      "2026-08-20commodityQAPY",
+    ],
+    [
+      "date-glued price",
+      "2026-08-20price QAPX 150 USD",
+      "2026-08-20price QAPX 300 USD",
+    ],
+    [
+      "date-and-currency-glued price",
+      "2026-08-20priceQAPX 150 USD",
+      "2026-08-20priceQAPX 300 USD",
+    ],
+    ["indented transaction", GROCERIES, `  ${REFUND}`],
+    [
+      "indented + date-glued transaction",
+      GROCERIES,
+      `  ${REFUND.replace("2026-08-20 *", "2026-08-20*")}`,
+    ],
+    ["syntax-recovered // transaction", GROCERIES, `// ${REFUND}`],
+    [
+      "syntax-recovered #tag + date-glued transaction",
+      GROCERIES,
+      `#review ${REFUND.replace("2026-08-20 *", "2026-08-20*")}`,
+    ],
+    [
+      "BOM + date-glued transaction",
+      GROCERIES,
+      `\uFEFF${REFUND.replace("2026-08-20 *", "2026-08-20*")}`,
+    ],
+  ])("finds %s out of line order", (_label, mine, other) => {
+    expect(outOfOrder({ "main.bean": main(mine), "other.bean": other })).toBe(
+      true,
+    );
+  });
+
   it("reads CRLF line endings", () => {
     expect(
       outOfOrder({
@@ -184,6 +269,27 @@ describe("sourceListsADayOutOfOrder", () => {
     [
       "a dated line written as a comment",
       { "main.bean": main(GROCERIES), "other.bean": `; ${REFUND}` },
+    ],
+    [
+      "a date glued to a tag (not a # flag)",
+      {
+        "main.bean": main(GROCERIES),
+        "other.bean": '2026-08-20#tag "not a transaction"\n',
+      },
+    ],
+    [
+      "date-glued opens, which the engine lists by account name",
+      {
+        "main.bean": main("2026-08-20open Assets:Main"),
+        "other.bean": "2026-08-20open Assets:Other",
+      },
+    ],
+    [
+      "date-glued customs, which no table of their own lists",
+      {
+        "main.bean": main('2026-08-20custom"budget" "main"'),
+        "other.bean": '2026-08-20custom"budget" "other"',
+      },
     ],
   ])("leaves the files as written for %s", (_name, files) => {
     expect(outOfOrder(files)).toBe(false);

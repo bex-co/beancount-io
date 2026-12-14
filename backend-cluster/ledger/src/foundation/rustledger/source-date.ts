@@ -11,6 +11,22 @@
 export const SOURCE_DATE = String.raw`\d{4,}[-/]\d+[-/]\d+`;
 
 /**
+ * The keyword or flag that opens a dated directive right after its date (with
+ * optional horizontal whitespace, e.g. `2026-01-01*`, `2026-01-02balance`,
+ * `2026-01-02priceQAPX`, `2026-01-02event"loc"`; w31-routine/564). Matches
+ * Beancount's Flex lexer so `#tag`, `USD`, or `balances` is never mistaken for
+ * a directive header, and works on both single-line and full-file (`y`) scans.
+ */
+export const DATED_HEADER_TOKEN =
+  String.raw`(?:open|close|pad|balance|note|document)(?=[ \t\r\n]|$)` +
+  String.raw`|(?:commodity|price)(?=[ \t\r\nA-Z/]|$)` +
+  String.raw`|(?:event|query|custom)(?=[ \t\r\n"]|$)` +
+  String.raw`|txn(?=[ \t\r\n"#;^]|$)` +
+  String.raw`|[*!&?%]` +
+  String.raw`|#(?![A-Za-z0-9_/.-])` +
+  String.raw`|[A-Z](?=[ \t\r\n;]|$)`;
+
+/**
  * Where stock's lexer starts a date token: where no account, tag, link,
  * currency, key or number runs into it (`Assets:2026-01-005`,
  * `#trip-2026-01-005`, `Assets:X-2026-01-005`, `1,2026-01-05`). A `-` after

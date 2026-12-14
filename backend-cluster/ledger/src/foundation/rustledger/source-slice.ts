@@ -16,7 +16,7 @@ import {
   isUrlIncludeTarget,
   resolveIncludeTarget,
 } from "./file-map-loader";
-import { SOURCE_DATE } from "./source-date";
+import { DATED_HEADER_TOKEN, SOURCE_DATE } from "./source-date";
 import { decimalTextWithPythonContext } from "./decimal-context";
 import { POSTING_HEAD, stockTokenAt } from "./posting-syntax-errors";
 import { stockRefusesStatement } from "./stock-statements";
@@ -139,9 +139,14 @@ function formatScaled(dec: ScaledDecimal): string {
 
 /**
  * A date anchored at the start of a line, in any spelling the lexer reads
- * (`2026-08-30`, `2026/08/30`, `2026-8-30`; w31-routine/106).
+ * (`2026-08-30`, `2026/08/30`, `2026-8-30`; w31-routine/106), including a
+ * keyword or flag written against it (`2026-01-01*`, `2026-01-02balance`,
+ * `2026-01-02txn`; w31-routine/564).
  */
-const DATE_PREFIX = new RegExp(String.raw`^${SOURCE_DATE}\b`, "u");
+const DATE_PREFIX = new RegExp(
+  String.raw`^${SOURCE_DATE}(?:\b|(?=${DATED_HEADER_TOKEN}))`,
+  "u",
+);
 
 /** The keywords of the `pushtag`/`poptag`/`pushmeta`/`popmeta` statements. */
 const STACK_KEYWORDS: ReadonlySet<string> = new Set([

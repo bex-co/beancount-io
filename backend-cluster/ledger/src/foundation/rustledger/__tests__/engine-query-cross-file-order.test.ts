@@ -78,6 +78,19 @@ describe("queryLedgerFilesResultInProcess and one day's entries in two files", (
     // w31-routine/178: and books a day's lots in load order.
     ["lots", buy(100), `${buy(200)}\n`],
     ["lots in two accounts", buy(100), buy(200).replace("Broker", "Ira")],
+    // w31-routine/564: date-glued, indented, and syntax-recovered same-day entries.
+    [
+      "date-glued transactions",
+      GROCERIES.replace("2026-08-20 *", "2026-08-20*"),
+      REFUND.replace("2026-08-20 *", "2026-08-20*"),
+    ],
+    [
+      "date-glued prices",
+      QUOTE.replace("2026-06-01 price", "2026-06-01price"),
+      "2026-06-01price QAPX 300 USD\n",
+    ],
+    ["indented transaction", GROCERIES, `  ${REFUND}`],
+    ["syntax-recovered transaction", GROCERIES, `// ${REFUND}`],
   ])(
     "queries the materialized stream for %s out of line order",
     async (_name, mine, other) => {
