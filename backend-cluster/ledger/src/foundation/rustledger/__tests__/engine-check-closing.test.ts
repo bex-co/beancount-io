@@ -149,4 +149,47 @@ describe("check_closing markers through the engine", () => {
     );
     expect(queriedEntryPoints).toEqual(["main.bean"]);
   });
+
+  it.each([
+    [
+      "letter transaction flag A",
+      '2026-08-31 A "repay part"',
+      "  Liabilities:Loan    60.00 USD",
+    ],
+    [
+      "letter posting flag A",
+      '2026-08-31 * "repay part"',
+      "  A Liabilities:Loan    60.00 USD",
+    ],
+    [
+      "date-glued header 2026-08-31*",
+      '2026-08-31* "repay part"',
+      "  Liabilities:Loan    60.00 USD",
+    ],
+  ])(
+    'rewrites closing: "yes" and queries the stripped stream for %s (w31-routine/606)',
+    async (_label, header, posting) => {
+      const mk = (value: string) =>
+        [
+          'plugin "beancount.plugins.check_closing"',
+          header,
+          posting,
+          `    closing: ${value}`,
+          "  Assets:Cash        -60.00 USD",
+          "",
+        ].join("\n");
+      await parseLedgerFilesInProcess(
+        { "main.bean": mk('"yes"') },
+        "main.bean",
+      );
+      expect(builtFrom[0]!.files["main.bean"]).toBe(mk("TRUE"));
+
+      await queryLedgerFilesResultInProcess(
+        { "main.bean": mk('"yes"') },
+        "main.bean",
+        "SELECT 1",
+      );
+      expect(queriedEntryPoints).toEqual(["__plugin_transformed__.bean"]);
+    },
+  );
 });

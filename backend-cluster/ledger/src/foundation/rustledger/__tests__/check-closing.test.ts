@@ -137,6 +137,42 @@ describe("withStockClosingMarkers", () => {
       '2026-08-31 open Assets:Other\n  closing: "yes"\n',
     ],
     [
+      "a balance directive's key",
+      '2026-08-31 balance Assets:Loan 0 USD\n  closing: "yes"\n',
+    ],
+    [
+      "a note directive's key",
+      '2026-08-31 note Assets:Loan "paid"\n  closing: "yes"\n',
+    ],
+    [
+      "a date-glued custom directive's key",
+      '2026-08-31custom "loan" "paid"\n  closing: "yes"\n',
+    ],
+    [
+      "a two-letter uppercase token on a dated line",
+      '2026-08-31 AB "repay"\n  Assets:Loan  -50 USD\n    closing: "yes"\n',
+    ],
+    [
+      "a letter flag glued to a quote",
+      '2026-08-31 A"repay"\n  Assets:Loan  -50 USD\n    closing: "yes"\n',
+    ],
+    [
+      "a tag after a date (not a # flag)",
+      '2026-08-31 #tag\n  Assets:Loan  -50 USD\n    closing: "yes"\n',
+    ],
+    [
+      "an unknown word starting with txn",
+      '2026-08-31 txnx "repay"\n  Assets:Loan  -50 USD\n    closing: "yes"\n',
+    ],
+    [
+      "a # glued to an ASCII account (lexed as a tag)",
+      '2026-08-31 * "repay"\n  #Assets:Loan  -50 USD\n    closing: "yes"\n',
+    ],
+    [
+      "a two-letter token before an account on a posting line",
+      '2026-08-31 * "repay"\n  AB Assets:Loan  -50 USD\n    closing: "yes"\n',
+    ],
+    [
       "a key after a blank line",
       '2026-08-31 * "repay"\n  Liabilities:Loan  60.00 USD\n\n  closing: "yes"\n',
     ],
@@ -171,6 +207,109 @@ describe("withStockClosingMarkers", () => {
       `${between === null ? "  " : "    "}closing: TRUE`,
     );
   });
+
+  // w31-routine/606: stock accepts any [A-Z] transaction or posting flag and
+  // date-glued transaction headers.
+  it.each([
+    ...Array.from({ length: 26 }, (_, i) => String.fromCharCode(65 + i)),
+    "*",
+    "!",
+    "&",
+    "#",
+    "?",
+    "%",
+    "txn",
+  ])('rewrites closing: "yes" under transaction flag %s', (flag) => {
+    const source = [
+      PLUGIN,
+      `2026-01-03 ${flag} "Partial repay"`,
+      "  Assets:Loan  -50 USD",
+      '    closing: "yes"',
+      "  Assets:Cash  50 USD",
+      "",
+    ].join("\n");
+    expect(rewritten({ "main.bean": source })[3]).toBe("    closing: TRUE");
+  });
+
+  it.each([
+    ...Array.from(
+      { length: 26 },
+      (_, i) => `  ${String.fromCharCode(65 + i)} Assets:Loan  -50 USD`,
+    ),
+    "  Z\tAssets:Loan  -50 USD",
+    "  Assets:Loan  -50 USD",
+    "  *Assets:Loan  -50 USD",
+    "  * Assets:Loan  -50 USD",
+    "  !Assets:Loan  -50 USD",
+    "  &Assets:Loan  -50 USD",
+    "  ?Assets:Loan  -50 USD",
+    "  %Assets:Loan  -50 USD",
+    "  # Assets:Loan  -50 USD",
+  ])('rewrites closing: "yes" under posting line %j', (postingLine) => {
+    const source = [
+      PLUGIN,
+      '2026-01-03 * "Partial repay"',
+      postingLine,
+      '    closing: "yes"',
+      "  Assets:Cash  50 USD",
+      "",
+    ].join("\n");
+    expect(rewritten({ "main.bean": source })[3]).toBe("    closing: TRUE");
+  });
+
+  it.each([
+    '2026-01-03* "Partial repay"',
+    '2026-01-03*"Partial repay"',
+    '2026-01-03! "Partial repay"',
+    '2026-01-03& "Partial repay"',
+    '2026-01-03? "Partial repay"',
+    '2026-01-03% "Partial repay"',
+    '2026-01-03# "Partial repay"',
+    '2026-01-03#"Partial repay"',
+    '2026-01-03txn "Partial repay"',
+    '2026-01-03txn"Partial repay"',
+    '2026-01-03A "Partial repay"',
+    "2026-01-03A",
+    "2026-01-03*#tag",
+    "2026-01-03*^link",
+    "2026-01-03*;comment",
+    '2026-01-03 *|"Partial repay"',
+    "2026-01-03 ##tag",
+  ])('rewrites closing: "yes" under date/flag-glued header %s', (header) => {
+    const source = [
+      PLUGIN,
+      header,
+      "  Assets:Loan  -50 USD",
+      '    closing: "yes"',
+      "  Assets:Cash  50 USD",
+      "",
+    ].join("\n");
+    expect(rewritten({ "main.bean": source })[3]).toBe("    closing: TRUE");
+  });
+
+  it.each([
+    ['2026-01-03 A "Partial repay"', "  Assets:Loan  -50 USD", "FALSE"],
+    ['2026-01-03 A "Partial repay"', "  Assets:Loan  -50 USD", '""'],
+    ['2026-01-03 * "Partial repay"', "  A Assets:Loan  -50 USD", "FALSE"],
+    ['2026-01-03 * "Partial repay"', "  A Assets:Loan  -50 USD", '""'],
+    ['2026-01-03* "Partial repay"', "  Assets:Loan  -50 USD", "FALSE"],
+    ['2026-01-03* "Partial repay"', "  Assets:Loan  -50 USD", '""'],
+  ])(
+    "leaves falsy closing (%s / %s / %s) untouched",
+    (header, postingLine, value) => {
+      const files: FileMap = {
+        "main.bean": [
+          PLUGIN,
+          header,
+          postingLine,
+          `    closing: ${value}`,
+          "  Assets:Cash  50 USD",
+          "",
+        ].join("\n"),
+      };
+      expect(withStockClosingMarkers(files, "main.bean")).toBe(files);
+    },
+  );
 });
 
 describe("marksClosingPostings", () => {
@@ -185,6 +324,37 @@ describe("marksClosingPostings", () => {
       marksClosingPostings({ "main.bean": loan(value) }, "main.bean"),
     ).toBe(false);
   });
+
+  it.each([
+    ['2026-01-03 A "Partial repay"', "  Assets:Loan  -50 USD", '"yes"', true],
+    ['2026-01-03 A "Partial repay"', "  Assets:Loan  -50 USD", "TRUE", true],
+    ['2026-01-03 A "Partial repay"', "  Assets:Loan  -50 USD", "FALSE", false],
+    ['2026-01-03 A "Partial repay"', "  Assets:Loan  -50 USD", '""', false],
+    ['2026-01-03 * "Partial repay"', "  A Assets:Loan  -50 USD", '"yes"', true],
+    [
+      '2026-01-03 * "Partial repay"',
+      "  A Assets:Loan  -50 USD",
+      "FALSE",
+      false,
+    ],
+    ['2026-01-03* "Partial repay"', "  Assets:Loan  -50 USD", '"yes"', true],
+    ['2026-01-03* "Partial repay"', "  Assets:Loan  -50 USD", '""', false],
+  ])(
+    "marks %s / %s / closing: %s as %s",
+    (header, postingLine, value, expected) => {
+      const source = [
+        PLUGIN,
+        header,
+        postingLine,
+        `    closing: ${value}`,
+        "  Assets:Cash  50 USD",
+        "",
+      ].join("\n");
+      expect(marksClosingPostings({ "main.bean": source }, "main.bean")).toBe(
+        expected,
+      );
+    },
+  );
 
   it("is false without check_closing", () => {
     expect(

@@ -4957,6 +4957,105 @@ async function verifyCheckClosingMarkers(): Promise<void> {
       `the write marked closing: ${value} is refused without allowInvalid (got ${String(refusal)})`,
     );
   }
+
+  // w31-routine/606: any [A-Z] transaction or posting flag and date-glued
+  // transaction headers trigger check_closing's zero-balance assertion and
+  // strip the closing metadata key, matching stock Beancount 3.2.3.
+  const variantLedger = (
+    header: string,
+    posting: string,
+    value: string,
+    repaid = "-50",
+  ) =>
+    [
+      'plugin "beancount.plugins.check_closing"',
+      "2026-01-01 open Assets:Loan USD",
+      "2026-01-01 open Assets:Cash USD",
+      '2026-01-02 * "Lend"',
+      "  Assets:Loan  100 USD",
+      "  Assets:Cash  -100 USD",
+      header,
+      posting.replace("AMOUNT", repaid),
+      `    closing: ${value}`,
+      `  Assets:Cash  ${repaid.startsWith("-") ? repaid.slice(1) : `-${repaid}`} USD`,
+      "",
+    ].join("\n");
+  const variantFailed =
+    "Balance failed for Assets:Loan: expected 0 USD, got 50 USD";
+  for (const [label, header, posting] of [
+    [
+      "transaction flag A",
+      '2026-01-03 A "Partial repay"',
+      "  Assets:Loan  AMOUNT USD",
+    ],
+    [
+      "transaction flag Z",
+      '2026-01-03 Z "Partial repay"',
+      "  Assets:Loan  AMOUNT USD",
+    ],
+    [
+      "posting flag A",
+      '2026-01-03 * "Partial repay"',
+      "  A Assets:Loan  AMOUNT USD",
+    ],
+    [
+      "date-glued star",
+      '2026-01-03* "Partial repay"',
+      "  Assets:Loan  AMOUNT USD",
+    ],
+    [
+      "date-glued txn",
+      '2026-01-03txn "Partial repay"',
+      "  Assets:Loan  AMOUNT USD",
+    ],
+    [
+      "date-glued letter A",
+      '2026-01-03A "Partial repay"',
+      "  Assets:Loan  AMOUNT USD",
+    ],
+    ["date-glued star+tag", "2026-01-03*#tag", "  Assets:Loan  AMOUNT USD"],
+  ] as const) {
+    const partial = variantLedger(header, posting, '"yes"');
+    const checked = await parseLedgerFiles({ [main]: partial }, main);
+    assert(
+      !checked.valid,
+      `${label} with closing: "yes" marks the partly repaid loan invalid`,
+    );
+    deepStrictEqual(
+      failures(checked.errors),
+      [variantFailed],
+      `${label} with closing: "yes" emits the next-day zero-balance failure`,
+    );
+    deepStrictEqual(
+      await marker(partial),
+      [null, null],
+      `${label} with closing: "yes" strips meta('closing') in BQL`,
+    );
+
+    const full = variantLedger(header, posting, '"yes"', "-100");
+    const cleanFull = await parseLedgerFiles({ [main]: full }, main);
+    assert(
+      cleanFull.valid && failures(cleanFull.errors).length === 0,
+      `${label} with closing: "yes" passes when fully repaid (got ${JSON.stringify(failures(cleanFull.errors))})`,
+    );
+
+    for (const [falsy, kept] of [
+      ["FALSE", false],
+      ['""', ""],
+    ] as const) {
+      const control = variantLedger(header, posting, falsy);
+      const cleanControl = await parseLedgerFiles({ [main]: control }, main);
+      assert(
+        cleanControl.valid && failures(cleanControl.errors).length === 0,
+        `${label} with closing: ${falsy} stays clean (got ${JSON.stringify(failures(cleanControl.errors))})`,
+      );
+      const [, read] = await marker(control);
+      assert(
+        read === kept,
+        `${label} with closing: ${falsy} preserves meta('closing') in BQL (got ${JSON.stringify(read)})`,
+      );
+    }
+  }
 }
 
 /**

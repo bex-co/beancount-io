@@ -6,19 +6,30 @@ import {
 } from "./decimal-context";
 import { isSkippedLine } from "./parseable-files";
 import { beancountPluginRuns } from "./plugins/collect-plugins";
+import { STOCK_ACCOUNT } from "./posting-syntax-errors";
 import { SOURCE_DATE } from "./source-date";
 import { endsInsideString } from "./source-slice";
 import { withStockLines } from "./stock-lines";
 import { withStrayQuotesMasked } from "./stray-quotes";
 
-/** A transaction's first line: its date, then `txn` or a flag. */
+/**
+ * A transaction's first line: a date, optional horizontal whitespace
+ * (including stray `\r`, w31-routine/347), then `txn` or a flag (`*`, `!`,
+ * `&`, `#`, `?`, `%`, or any uppercase ASCII letter `[A-Z]`; w31-routine/606).
+ */
 const TRANSACTION_HEADER = new RegExp(
-  String.raw`^${SOURCE_DATE}[ \t]+(?:txn|[*!&#?%PSTCURM])(?=[\s"]|$)`,
+  String.raw`^${SOURCE_DATE}[ \t\r]*(?:(?:txn|[*!&#?%])(?=[ \t\r"^;|]|#[A-Za-z0-9_/.-]|$)|[A-Z](?=[ \t]|$))`,
   "u",
 );
-/** An indented posting line: an optional flag, then an account. */
-const POSTING_LINE =
-  /^[ \t]+(?:[*!&#?%][ \t]*|[PSTCURM][ \t]+)?[^\s;a-z"]\S*:/u;
+/**
+ * An indented posting line: an optional flag (`*`, `!`, `&`, `?`, `%`, `#`
+ * not starting a tag, or any uppercase ASCII letter `[A-Z]` followed by
+ * horizontal whitespace), then an account (w31-routine/606).
+ */
+const POSTING_LINE = new RegExp(
+  String.raw`^[ \t]+(?:[*!&?%][ \t\r]*|#(?![A-Za-z0-9_/.-])[ \t\r]*|[A-Z][ \t]+)?${STOCK_ACCOUNT}`,
+  "u",
+);
 /**
  * An indented `closing` metadata line: the key, then its value as written,
  * a comment holding U+2028 or U+2029 included (w31-routine/402).
