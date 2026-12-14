@@ -166,7 +166,79 @@ export async function verifyCustomExpressions(): Promise<void> {
     [0, []],
     "appending a budget of (50) USD previews no new error (w31-routine/267)",
   );
+
+  // w31-routine/605: multiline strings containing `<date> custom <expr>` stay
+  // byte-identical through the full parse and journal, while date-glued custom
+  // directives still evaluate their arithmetic expressions.
+  const multilineAndGlued = [
+    ...OPENS,
+    '2026-01-02 note Assets:Cash "See:',
+    '2026-01-01 custom 40 + 10 USD"',
+    '2026-01-03 * "See:',
+    "2026-01-01 custom (2 + 3) USD",
+    'done"',
+    '  memo: "Line 1',
+    '2026-01-01 custom 10 + 20 USD"',
+    "  Expenses:Food:Coffee  10 USD",
+    "  Assets:Cash",
+    '2026-01-04custom "budget" Expenses:Food:Coffee "monthly" (40 + 10) USD',
+    '2026-01-05custom"budget" Expenses:Food:Groceries "monthly" 40 + 10 USD',
+    "",
+  ].join("\n");
+  const w605Files = { "main.bean": multilineAndGlued };
+  const w605Snapshot = await parseLedgerFiles(w605Files, "main.bean");
+  const w605Note = w605Snapshot.directives.find(
+    (directive) => directive.type === "note",
+  );
+  const w605Txn = w605Snapshot.directives.find(
+    (directive) => directive.type === "transaction",
+  );
+  deepStrictEqual(
+    [
+      w605Snapshot.errors,
+      w605Note?.type === "note" ? w605Note.comment : undefined,
+      w605Txn?.type === "transaction" ? w605Txn.narration : undefined,
+      w605Txn?.type === "transaction" ? w605Txn.meta?.memo : undefined,
+      customValues(w605Snapshot.directives),
+    ],
+    [
+      [],
+      "See:\n2026-01-01 custom 40 + 10 USD",
+      "See:\n2026-01-01 custom (2 + 3) USD\ndone",
+      "Line 1\n2026-01-01 custom 10 + 20 USD",
+      [
+        ["budget", ["Expenses:Food:Coffee", "monthly", usd("50")]],
+        ["budget", ["Expenses:Food:Groceries", "monthly", usd("50")]],
+      ],
+    ],
+    "multiline strings stay untouched while date-glued custom expressions evaluate (w31-routine/605)",
+  );
+
+  const w605Journal = new LedgerJournalService(
+    fileMapRepoFactory(w605Files) as never,
+    {} as never,
+  );
+  const w605Rows = (
+    await w605Journal.getJournal({
+      ledgerId: "synthetic/custom-expressions-multiline",
+      userId: undefined,
+    })
+  ).data as unknown as Array<
+    JournalRow & { comment?: string; narration?: string }
+  >;
+  deepStrictEqual(
+    [
+      w605Rows.find((row) => row.directive_type === "Note")?.comment,
+      w605Rows.find((row) => row.directive_type === "Transaction")?.narration,
+    ],
+    [
+      "See:\n2026-01-01 custom 40 + 10 USD",
+      "See:\n2026-01-01 custom (2 + 3) USD\ndone",
+    ],
+    "journal preserves multiline note and narration text containing custom lines (w31-routine/605)",
+  );
+
   console.log(
-    "✓ a custom value written as an expression reads as stock reads it, in checks, the journal, the Entry Context and write previews (w31-routine/267)",
+    "✓ a custom value written as an expression reads as stock reads it, in checks, the journal, the Entry Context and write previews (w31-routine/267, w31-routine/605)",
   );
 }

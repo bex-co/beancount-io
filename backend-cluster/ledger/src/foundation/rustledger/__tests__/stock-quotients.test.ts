@@ -95,6 +95,7 @@ describe("withStockQuotients", () => {
       "  Assets:Cash",
       '2026-02-02 note Assets:Cash "was',
       '5 / 2 over two lines"',
+      '2026-02-03 note Assets:Cash "path\\\r\n5 / 2 over crlf"\r',
       "",
     ].join("\n");
     expect(withStockQuotients(source)).toBe(source);
@@ -250,5 +251,108 @@ describe("withStockCustomValues", () => {
   it("returns a source with no custom line as it is", () => {
     const source = '2026-01-01 * "custom"\n  Expenses:Food  40 + 10 USD\n';
     expect(withStockCustomValues(source)).toBe(source);
+  });
+
+  // w31-routine/605: multiline strings in note comments, transaction
+  // narrations/payees, events, queries, and metadata must never be rewritten
+  // when a line inside them starts with `<date> custom <expr>`, while genuine
+  // spaced and date-glued `custom` directives still evaluate their expressions.
+  it("leaves <date> custom lines inside multiline strings untouched", () => {
+    const noteSource = [
+      "2020-01-01 open Assets:QA:Cash",
+      '2026-01-02 note Assets:QA:Cash "See:',
+      '2026-01-01 custom 40 + 10 USD"',
+      "",
+    ].join("\n");
+    expect(withStockCustomValues(noteSource)).toBe(noteSource);
+
+    const narrationSource = [
+      "2020-01-01 open Assets:QA:Cash USD",
+      "2020-01-01 open Expenses:Food USD",
+      '2026-01-02 * "See:',
+      "2026-01-01 custom (2 + 3) USD",
+      'done"',
+      "  Expenses:Food  10 USD",
+      "  Assets:QA:Cash",
+      "",
+    ].join("\n");
+    expect(withStockCustomValues(narrationSource)).toBe(narrationSource);
+
+    const mixedSource = [
+      '2026-01-02 * "Payee',
+      '2026-01-01 custom 40 + 10 USD" "Narration \\"quoted\\"',
+      '2026-01-01 custom \\"budget\\" (2 + 3) USD',
+      'done"',
+      '  memo: "Line 1 ; not a comment',
+      '2026-01-01custom 40 + 10 USD"',
+      '2026-01-02 event "loc" "Line 1',
+      '2026-01-01 custom 10 + 20 USD"',
+      '2026-01-02 query "q" "SELECT * WHERE narration ~ \'',
+      "2026-01-01 custom 30 + 40 USD'\"",
+      '2026-01-02 note Assets:QA:Cash "path\\\r\n2026-01-01 custom 40 + 10 USD"\r',
+      "",
+    ].join("\n");
+    expect(withStockCustomValues(mixedSource)).toBe(mixedSource);
+  });
+
+  it("handles escaped quotes, comments, skipped lines, and nested custom strings around genuine custom lines", () => {
+    const source = [
+      '; a comment with an unclosed " quote',
+      '* org heading with an unclosed " quote',
+      '2026-01-02 note Assets:QA:Cash "ends with backslash \\\\"',
+      '2026-01-01 custom "budget" Expenses:Food "monthly" (40 + 10) USD ; trailing " quote',
+      '2026-01-02 note Assets:QA:Cash "See:',
+      '2026-01-01 custom 40 + 10 USD"',
+      '2026-01-03 custom "note" "multi',
+      "2026-01-04 custom 10 + 20 USD",
+      'line" (2 + 3) USD',
+      "",
+    ].join("\n");
+    expect(withStockCustomValues(source)).toBe(
+      [
+        '; a comment with an unclosed " quote',
+        '* org heading with an unclosed " quote',
+        '2026-01-02 note Assets:QA:Cash "ends with backslash \\\\"',
+        '2026-01-01 custom "budget" Expenses:Food "monthly" 50        USD ; trailing " quote',
+        '2026-01-02 note Assets:QA:Cash "See:',
+        '2026-01-01 custom 40 + 10 USD"',
+        '2026-01-03 custom "note" "multi',
+        "2026-01-04 custom 10 + 20 USD",
+        'line" 5       USD',
+        "",
+      ].join("\n"),
+    );
+  });
+
+  it("evaluates date-glued, quote-glued, and BOM-prefixed custom directives", () => {
+    expect(
+      withStockCustomValues(
+        '2026-01-01custom "budget" Expenses:Food "monthly" (40 + 10) USD',
+      ),
+    ).toBe('2026-01-01custom "budget" Expenses:Food "monthly" 50        USD');
+    expect(
+      withStockCustomValues(
+        '2026-01-01custom"budget" Expenses:Food "monthly" (40 + 10) USD',
+      ),
+    ).toBe('2026-01-01custom"budget" Expenses:Food "monthly" 50        USD');
+    expect(
+      withStockCustomValues(
+        '\uFEFF2026-01-01custom "budget" Expenses:Food "monthly" (40 + 10) USD',
+      ),
+    ).toBe(
+      '\uFEFF2026-01-01custom "budget" Expenses:Food "monthly" 50        USD',
+    );
+    expect(
+      withStockCustomValues(
+        '2026-01-01\rcustom\r"budget" Expenses:Food "monthly" 40\r+\r10 USD',
+      ),
+    ).toBe('2026-01-01\rcustom\r"budget" Expenses:Food "monthly" 50      USD');
+    // Keys or words starting with `custom` stay untouched.
+    const untouched = [
+      '2026-01-01custom: "1 + 1"',
+      '2026-01-01customs "budget" (40 + 10) USD',
+      "",
+    ].join("\n");
+    expect(withStockCustomValues(untouched)).toBe(untouched);
   });
 });

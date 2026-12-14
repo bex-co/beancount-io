@@ -4,6 +4,7 @@ import {
   type NumberExpression,
 } from "./posting-syntax-errors";
 import { withStockLines } from "./stock-lines";
+import { SKIPPED_LINE } from "./tag-lines";
 
 /**
  * A division in ledger text, written as the number stock gives it (w31-routine/228).
@@ -42,18 +43,22 @@ import { withStockLines } from "./stock-lines";
  */
 const SLASH = String.raw`\/(?![A-Z0-9'._-]*[A-Z])`;
 const DATE = String.raw`\d{4,}[-/]\d+[-/]\d+`;
+/**
+ * A string literal as stock's lexer reads one (`"([^\\"]|\\.)*"` in flex):
+ * runs across line breaks, and `\` escapes any character except `\n` (including
+ * `\"`, `\\`, and `\r` in a CRLF `\\\r\n` sequence).
+ */
+const STRING = String.raw`"(?:[^"\\]|\\[^\n])*"`;
 /** A division, the cheap test that gates the scans. */
-const DIVISION_RE = new RegExp(String.raw`[\d)][ \t]*${SLASH}`, "u");
+const DIVISION_RE = new RegExp(String.raw`[\d)][ \t\r]*${SLASH}`, "u");
 /** A string, a comment, a date, a tag or a link matched whole, or a division. */
-const DIVISION_OR_QUOTED_RE = withStockLines(
-  new RegExp(
-    String.raw`"(?:[^"\\]|\\.)*"|;[^\n]*|${DATE}|[#^][\p{L}\p{N}_/.-]*|([\d)][ \t]*${SLASH})`,
-    "gu",
-  ),
+const DIVISION_OR_QUOTED_RE = new RegExp(
+  String.raw`${STRING}|;[^\n]*|${DATE}|[#^][\p{L}\p{N}_/.-]*|([\d)][ \t\r]*${SLASH})`,
+  "gu",
 );
 /** A string, a comment, a date or a word, each matched whole and left alone. */
 const SKIPPED = [
-  String.raw`"(?:[^"\\]|\\.)*"`,
+  STRING,
   String.raw`;[^\n]*`,
   DATE,
   String.raw`[\p{L}_#^][\p{L}\p{M}\p{N}_#^'./:-]*`,
@@ -63,25 +68,21 @@ const SKIPPED = [
  * signs, operators, parentheses and blanks that starts with a number, a sign
  * or a `(`, captured. One character class, so a long run costs one pass.
  */
-const QUOTIENT_OR_TOKEN_RE = withStockLines(
-  new RegExp(
-    [...SKIPPED, String.raw`([-+(\d](?:[\d,.()+\-* \t]|${SLASH})*)`].join("|"),
-    "gu",
-  ),
+const QUOTIENT_OR_TOKEN_RE = new RegExp(
+  [...SKIPPED, String.raw`([-+(\d](?:[\d,.()+\-* \t\r]|${SLASH})*)`].join("|"),
+  "gu",
 );
 /**
  * {@link QUOTIENT_OR_TOKEN_RE} for a `custom` line's values, where a date is
  * a value of its own: a run stops at the blank before one, so the expressions
  * after it are read too.
  */
-const CUSTOM_VALUE_OR_TOKEN_RE = withStockLines(
-  new RegExp(
-    [
-      ...SKIPPED,
-      String.raw`([-+(\d](?:[\d,.()+\-*]|[ \t](?!${DATE})|${SLASH})*)`,
-    ].join("|"),
-    "gu",
-  ),
+const CUSTOM_VALUE_OR_TOKEN_RE = new RegExp(
+  [
+    ...SKIPPED,
+    String.raw`([-+(\d](?:[\d,.()+\-*]|[ \t\r](?!${DATE})|${SLASH})*)`,
+  ].join("|"),
+  "gu",
 );
 /** The most digits before the point the engine's decimal holds in full. */
 const WHOLE_DIGITS = 28;
@@ -141,13 +142,19 @@ export function withStockQuotients(source: string): string {
 }
 
 /**
- * A `custom` directive's dated line, from its keyword to the end of its
- * values: strings, which may run on over lines, `;` comments and anything
- * else up to the line's end. The keyword is captured, then the values.
+ * A string literal (possibly multiline), a `;` comment, a skipped column-0
+ * line (`*`, `#`, …), or a `custom` directive's dated line from its keyword
+ * (spaced or date-glued, w31-routine/605) to the end of its values: strings
+ * (which may run on over lines), `;` comments and anything else up to the
+ * line's end. Strings, comments and skipped lines are matched whole first so a
+ * line inside a multiline string (e.g. a `note` comment, transaction narration
+ * or metadata string) is never mistaken for a `custom` directive, and a `"` in
+ * a comment or skipped line opens nothing. The keyword is captured, then the
+ * values.
  */
-const CUSTOM_LINE_RE = withStockLines(
+const CUSTOM_LINE_OR_TOKEN_RE = withStockLines(
   new RegExp(
-    String.raw`^(${DATE}[ \t]+custom)(?=[ \t"])((?:"(?:[^"\\]|\\.)*"|;[^\n]*|[^\n";])*)`,
+    String.raw`${STRING}|;[^\n]*|^${SKIPPED_LINE}|^(${DATE}[ \t\r]*custom)(?=[ \t\r"])((?:${STRING}|;[^\n]*|[^\n";])*)`,
     "gmu",
   ),
 );
@@ -155,7 +162,7 @@ const CUSTOM_LINE_RE = withStockLines(
 /**
  * `source` with each number expression in a `custom` directive's values that
  * holds an operator or a parenthesis written as the number stock's `Decimal`
- * gives it (w31-routine/267).
+ * gives it (w31-routine/267, w31-routine/605).
  *
  * Stock's grammar takes a number expression wherever a `custom` value holds a
  * number, as it does in an amount: `custom "budget" Expenses:Food:Coffee
@@ -169,20 +176,23 @@ const CUSTOM_LINE_RE = withStockLines(
  * Only a `custom` line's own values are read: the engine evaluates these
  * expressions in an amount, a cost, a price, a `balance`, a `price` directive
  * and metadata, so every other line is left alone, as are a `custom` entry's
- * metadata lines. The limits and padding are {@link withStockQuotients}': a
- * division by zero, a value past 28 whole digits and a run of more than 100
- * parentheses stay as written, strings, comments, dates, accounts and other
- * words are not read, and no line moves. It runs before
- * {@link withStockQuotients}, which would leave `3.7 54.59 / 6 - 50.31` as
- * `3.7 -41.21…` for this to read as one subtraction. Editing and source
- * slices read the text as written. The live check is
+ * metadata lines and any line inside a multiline string literal. The limits
+ * and padding are {@link withStockQuotients}': a division by zero, a value
+ * past 28 whole digits and a run of more than 100 parentheses stay as written,
+ * strings, comments, dates, accounts and other words are not read, and no line
+ * moves. It runs before {@link withStockQuotients}, which would leave `3.7
+ * 54.59 / 6 - 50.31` as `3.7 -41.21…` for this to read as one subtraction.
+ * Editing and source slices read the text as written. The live check is
  * `scripts/custom-expressions.ts`.
  */
 export function withStockCustomValues(source: string): string {
   if (!source.includes("custom")) return source;
-  return source.replace(
-    CUSTOM_LINE_RE,
-    (line, keyword: string, values: string) => {
+  const bom = source.startsWith("\uFEFF") ? "\uFEFF" : "";
+  const body = bom === "" ? source : source.slice(1);
+  const rewritten = body.replace(
+    CUSTOM_LINE_OR_TOKEN_RE,
+    (line, keyword?: string, values?: string) => {
+      if (keyword === undefined || values === undefined) return line;
       const written = values.replace(
         CUSTOM_VALUE_OR_TOKEN_RE,
         (token, run?: string) =>
@@ -193,4 +203,5 @@ export function withStockCustomValues(source: string): string {
       return written === values ? line : keyword + written;
     },
   );
+  return rewritten === body ? source : bom + rewritten;
 }
