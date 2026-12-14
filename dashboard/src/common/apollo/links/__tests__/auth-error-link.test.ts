@@ -128,6 +128,15 @@ describe("locationAsNext", () => {
     },
   );
 
+  // The router matches routes case-insensitively, so an uppercase spelling
+  // is on the sign-in page too.
+  it.each(["/AUTH/LOGIN", "/Auth/Sign-Up", "/auth/LOGOUT"])(
+    "never makes the sign-in page %s its own destination, in any case",
+    (pathname) => {
+      expect(at(pathname, "?lang=en")).toBeUndefined();
+    },
+  );
+
   it("keeps the destination a sign-in page was carrying", () => {
     expect(
       at(
@@ -139,6 +148,9 @@ describe("locationAsNext", () => {
 
   it("drops a carried destination that is itself a sign-in page or hostile", () => {
     expect(at("/auth/login", "?next=%2Fauth%2Flogin%3Flang%3Den")).toBe(
+      undefined,
+    );
+    expect(at("/auth/login", "?next=%2FAUTH%2FLOGIN%3Flang%3Den")).toBe(
       undefined,
     );
     expect(at("/auth/login", "?next=%2F%2Fevil.example")).toBeUndefined();

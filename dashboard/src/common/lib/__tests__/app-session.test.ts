@@ -64,6 +64,14 @@ describe("where a sign-in continues", () => {
     "/pricing/",
     "/settings/billing",
     "/settings/billing?plan=growth",
+    // The router matches routes case-insensitively, so these spellings land
+    // on the same billing pages as the lowercase ones above.
+    "/PRICING",
+    "/PRICING?billing=yearly",
+    "/Settings/Billing",
+    "/SETTINGS/BILLING?plan=growth",
+    "/%50RICING",
+    "/settings/%42illing",
   ])("drops %s in a session an app started", (next) => {
     visit(`?${APP_MARKER_PARAM}=1`);
 
@@ -103,6 +111,9 @@ describe("where a sign-in continues", () => {
     );
     expect(getSafeRedirectPath("/%70ricing?billing=yearly")).toBe(
       "/%70ricing?billing=yearly",
+    );
+    expect(getSafeRedirectPath("/PRICING?billing=yearly")).toBe(
+      "/PRICING?billing=yearly",
     );
   });
 });

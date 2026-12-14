@@ -80,7 +80,9 @@ const leavesOrigin = (candidate: string): boolean => {
   );
 };
 
-const BILLING_PATH = /^\/(?:pricing|settings\/billing)(?:\/|$)/;
+// Case-insensitive: the router matches routes without regard to case, so
+// "/PRICING" and "/Settings/Billing" land on the billing pages too.
+const BILLING_PATH = /^\/(?:pricing|settings\/billing)(?:\/|$)/i;
 
 /**
  * Guards against open redirects. Only same-origin relative paths survive:
