@@ -1693,11 +1693,14 @@ describe("PlaidSyncService", () => {
           { accountId: "account-ext-1", transactionId: "tx_mod_ok" },
           { accountId: "account-ext-1", transactionId: "tx_mod_missing" },
           { accountId: "account-ext-1", transactionId: "tx_mod_other" },
+          { accountId: "account-ext-new", transactionId: "tx_add_new_acct" },
+          { accountId: "account-ext-new", transactionId: "tx_mod_new_missing" },
         ],
         removed: [
           { transactionId: "tx_gone_enabled" },
           { transactionId: "tx_gone_disabled" },
           { transactionId: "tx_gone_missing" },
+          { transactionId: "tx_add_new_acct" },
         ],
         hasMore: false,
         nextCursor: "cursor-next",
@@ -1714,8 +1717,8 @@ describe("PlaidSyncService", () => {
       expect(result).toMatchObject({
         dryRun: true,
         wouldAdd: 2,
-        wouldModify: 1,
-        wouldRemove: 1,
+        wouldModify: 2,
+        wouldRemove: 2,
       });
       expect(mockPlaidTransactionModel.create).not.toHaveBeenCalled();
       expect(mockPlaidTransactionModel.update).not.toHaveBeenCalled();

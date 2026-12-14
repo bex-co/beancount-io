@@ -452,6 +452,8 @@ export class PlaidSyncService implements IPlaidSyncService {
         // add are tracked locally, since the preview creates none.
         const accountRecordFor = (accountId: string) =>
           enabledAccounts.find((acc) => acc.accountId === accountId);
+        const rowIdFor = (accountId: string) =>
+          accountRecordFor(accountId)?.id ?? `new:${accountId}`;
         const addedOnRow = new Map<string, string>();
         let wouldAdd = 0;
         for (const tx of preview.added) {
@@ -464,10 +466,7 @@ export class PlaidSyncService implements IPlaidSyncService {
             );
           if (existing) continue;
           wouldAdd += 1;
-          addedOnRow.set(
-            tx.transactionId,
-            accountRecordFor(tx.accountId)?.id ?? `new:${tx.accountId}`,
-          );
+          addedOnRow.set(tx.transactionId, rowIdFor(tx.accountId));
         }
         const storedRowAccount = async (transactionId: string) => {
           const added = addedOnRow.get(transactionId);
@@ -482,9 +481,10 @@ export class PlaidSyncService implements IPlaidSyncService {
         let wouldModify = 0;
         for (const tx of preview.modified) {
           if (!enabledAccountIds.has(tx.accountId)) continue;
-          const accountRecord = accountRecordFor(tx.accountId);
-          if (!accountRecord) continue;
-          if ((await storedRowAccount(tx.transactionId)) === accountRecord.id)
+          if (
+            (await storedRowAccount(tx.transactionId)) ===
+            rowIdFor(tx.accountId)
+          )
             wouldModify += 1;
         }
         let wouldRemove = 0;
