@@ -490,4 +490,70 @@ describe("budgets Fava 1.31 cannot read (w31-routine/449)", () => {
   it("reads nothing where no budget is refused", () => {
     expect(favaBudgetErrors([], { "main.bean": "" }, "main.bean")).toEqual([]);
   });
+
+  // w31-routine/568: date-glued, indented, BOM-prefixed, and syntax-recovered
+  // `custom "budget"` entries must retain their file and line on FAVA_BUDGET.
+  it.each([
+    [
+      "date-glued",
+      '2026-01-01custom "budget" Expenses:Food "bogus-interval" 100 USD',
+    ],
+    [
+      "date-glued tight",
+      '2026-01-01custom"budget"Expenses:Food"bogus-interval"100USD',
+    ],
+    [
+      "indented",
+      '  2026-01-01 custom "budget" Expenses:Food "bogus-interval" 100 USD',
+    ],
+    [
+      "indented date-glued",
+      '  2026-01-01custom "budget" Expenses:Food "bogus-interval" 100 USD',
+    ],
+    [
+      "recovered after junk",
+      'junk 2026-01-01 custom "budget" Expenses:Food "bogus-interval" 100 USD',
+    ],
+    [
+      "recovered after tag",
+      '#TODO 2026-01-01 custom "budget" Expenses:Food "bogus-interval" 100 USD',
+    ],
+    [
+      "recovered after option trailer",
+      'option "title" "x" 2026-01-01 custom "budget" Expenses:Food "bogus-interval" 100 USD',
+    ],
+  ])(
+    "locates %s budget error to file:line (w31-routine/568)",
+    (_label, written) => {
+      const entry = budget(
+        "2026-01-01",
+        account("Expenses:Food"),
+        string("bogus-interval"),
+        amount("100", "USD"),
+      );
+      const caseLedger = ledger([...HEAD, [written, entry]]);
+      expect(errorsOf(caseLedger)).toEqual([
+        ["main.bean:4", INTERVAL, "FAVA_BUDGET", "error"],
+      ]);
+    },
+  );
+
+  it("locates a BOM-prefixed budget error on line 1 (w31-routine/568)", () => {
+    const entry = budget(
+      "2026-01-01",
+      account("Expenses:Food"),
+      string("bogus-interval"),
+      amount("100", "USD"),
+    );
+    expect(
+      favaBudgetErrors(
+        [entry],
+        {
+          "main.bean":
+            '\uFEFF2026-01-01custom "budget" Expenses:Food "bogus-interval" 100 USD\n',
+        },
+        "main.bean",
+      ).map((error) => [`${error.file}:${error.line}`, error.code]),
+    ).toEqual([["main.bean:1", "FAVA_BUDGET"]]);
+  });
 });

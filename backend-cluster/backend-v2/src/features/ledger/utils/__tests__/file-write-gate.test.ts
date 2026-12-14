@@ -740,4 +740,89 @@ describe("unopenedBudgets with loaded and unloaded files (w31-routine/549)", () 
     expect(notLoaded).toEqual(["qa-unloaded.bean"]);
     expect(svc.ledgerRepo.projectedSourceFiles).toHaveBeenCalledTimes(1);
   });
+
+  // w31-routine/568: date-glued, indented, and recovered budgets, opens, and closes
+  // must participate in unopenedBudgets checks identically to spaced directives.
+  it.each([
+    [
+      "date-glued budget",
+      '2026-09-01custom "budget" Expenses:NeverOpened "monthly" 100.00 USD',
+    ],
+    [
+      "date-glued tight budget",
+      '2026-09-01custom"budget"Expenses:NeverOpened"monthly"100.00USD',
+    ],
+    [
+      "indented budget",
+      '  2026-09-01 custom "budget" Expenses:NeverOpened "monthly" 100.00 USD',
+    ],
+    [
+      "recovered budget",
+      'junk 2026-09-01 custom "budget" Expenses:NeverOpened "monthly" 100.00 USD',
+    ],
+  ])("refuses an unopened %s at its file:line", async (_label, line) => {
+    const svc = budgetServices({
+      files: { "main.bean": MAIN },
+      loadedBefore: ["main.bean"],
+    });
+    const errors = await unopenedBudgets(svc, identity, "alice/main", [
+      { path: "main.bean", content: `${MAIN}\n${line}\n` },
+    ]);
+    expect(errors).toEqual([
+      {
+        message: expect.stringContaining(
+          "budget account Expenses:NeverOpened is not opened",
+        ),
+        source: "main.bean:5",
+      },
+    ]);
+  });
+
+  it("reads date-glued opens and closes for currency and close-date budget checks (w31-routine/568)", async () => {
+    const svc = budgetServices({
+      files: { "main.bean": MAIN },
+      loadedBefore: ["main.bean"],
+    });
+    // Date-glued open in same write opens the account with USD-only currency constraint:
+    const mismatch = await unopenedBudgets(svc, identity, "alice/main", [
+      {
+        path: "main.bean",
+        content: [
+          MAIN.trimEnd(),
+          "2026-01-01open Expenses:Glued USD",
+          '2026-02-01custom "budget" Expenses:Glued "monthly" 100.00 EUR',
+          "",
+        ].join("\n"),
+      },
+    ]);
+    expect(mismatch).toEqual([
+      {
+        message: expect.stringContaining(
+          "Expenses:Glued is opened at main.bean:4 for USD only",
+        ),
+        source: "main.bean:5",
+      },
+    ]);
+
+    // Date-glued close in same write closes the account on or before the budget date:
+    const closed = await unopenedBudgets(svc, identity, "alice/main", [
+      {
+        path: "main.bean",
+        content: [
+          MAIN.trimEnd(),
+          "2026-02-28close Expenses:Food:Groceries",
+          '2026-03-01custom "budget" Expenses:Food:Groceries "monthly" 100.00 USD',
+          "",
+        ].join("\n"),
+      },
+    ]);
+    expect(closed).toEqual([
+      {
+        message: expect.stringContaining(
+          "budget account Expenses:Food:Groceries is closed on 2026-02-28 at main.bean:4",
+        ),
+        source: "main.bean:5",
+      },
+    ]);
+  });
 });

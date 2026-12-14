@@ -79,11 +79,12 @@ function favaBudgetFault(
 
 /**
  * A `custom` header as written: `<date> custom "<type>"`, then the rest of
- * its line (with or without a space before `"<type>"`, w31-routine/551).
+ * its line (with or without spaces after the date or before `"<type>"`,
+ * w31-routine/551, w31-routine/568).
  */
 const WRITTEN_CUSTOM = withStockLines(
   new RegExp(
-    String.raw`^(${SOURCE_DATE})[ \t]+custom[ \t]*"((?:[^"\\]|\\.)*)"([^\n]*)`,
+    String.raw`^(${SOURCE_DATE})[ \t\r]*custom[ \t\r]*"((?:[^"\\]|\\.)*)"([^\n]*)`,
     "u",
   ),
 );

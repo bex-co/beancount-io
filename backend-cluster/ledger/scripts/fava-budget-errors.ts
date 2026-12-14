@@ -128,6 +128,59 @@ export async function verifyFavaBudgetErrors(): Promise<void> {
     fail("tightly spaced and escaped custom budget errors keep file:line"),
   );
 
+  // w31-routine/568: date-glued, indented, BOM-prefixed, and syntax-recovered
+  // `custom "budget"` and `custom "fava-option"` errors keep their exact
+  // file:line through the live engine.
+  const gluedAndRecovered = data(
+    "glued-recovered",
+    [
+      ...HEAD,
+      '2026-01-01custom "budget" Expenses:Food "bogus-interval" 100 USD',
+      '2026-01-01custom "fava-option" "fiscal-year-end" "99-99"',
+      "",
+      '  2026-01-02 custom "budget" Expenses:Food "bogus-interval" 100 USD',
+      '  2026-01-02 custom "fava-option" "fiscal-year-end" "99-99"',
+      "",
+      'junk 2026-01-03 custom "budget" Expenses:Food "bogus-interval" 100 USD',
+      "",
+      'junk 2026-01-03 custom "fava-option" "fiscal-year-end" "99-99"',
+      "",
+    ].join("\n"),
+  );
+  const favaCustomErrors = (await gluedAndRecovered.service.getErrors(
+    gluedAndRecovered.params,
+  ))
+    .filter(
+      (error) => error.code === "FAVA_BUDGET" || error.code === "FAVA_OPTION",
+    )
+    .map((error) => [error.code, error.source, error.message]);
+  deepStrictEqual(
+    favaCustomErrors,
+    [
+      ["FAVA_BUDGET", { filename: "main.bean", lineno: 5 }, INTERVAL],
+      [
+        "FAVA_OPTION",
+        { filename: "main.bean", lineno: 6 },
+        "Failed to parse fava-option entry: Invalid 'fiscal_year_end' option: '99-99'.",
+      ],
+      ["FAVA_BUDGET", { filename: "main.bean", lineno: 8 }, INTERVAL],
+      [
+        "FAVA_OPTION",
+        { filename: "main.bean", lineno: 9 },
+        "Failed to parse fava-option entry: Invalid 'fiscal_year_end' option: '99-99'.",
+      ],
+      ["FAVA_BUDGET", { filename: "main.bean", lineno: 11 }, INTERVAL],
+      [
+        "FAVA_OPTION",
+        { filename: "main.bean", lineno: 13 },
+        "Failed to parse fava-option entry: Invalid 'fiscal_year_end' option: '99-99'.",
+      ],
+    ],
+    fail(
+      "date-glued, indented, and recovered custom budget/fava-option errors keep file:line",
+    ),
+  );
+
   // A line stock's parser refuses is no budget: the one below it, written
   // the same up to the tag, is the one Fava names.
   const tagged = data(

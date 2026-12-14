@@ -2533,3 +2533,50 @@ describe("quoteOpeningLine", () => {
     expect(quoteOpeningLine(lines.join("\n"), lines.length)).toBeNull();
   });
 });
+
+// w31-routine/568: stock Beancount and rustledger lex date-glued headers
+// (`2026-01-01custom`, `2026-01-01open`, `2026-01-01close`, `2026-01-01*`).
+describe("date-glued directives (w31-routine/568)", () => {
+  it("classifies date-glued directives in parseDirectiveText and directiveHeaders", () => {
+    const text = [
+      "2026-01-01open Expenses:Food USD",
+      '2026-01-02custom "budget" Expenses:Food "monthly" 100 USD',
+      '2026-01-03custom"budget"Expenses:Food"monthly"100USD',
+      '2026-01-04custom"other" "x"',
+      "2026-01-05close Expenses:Food",
+      '2026-01-06* "Cafe"\n  Expenses:Food 5 USD\n  Assets:Cash',
+    ].join("\n");
+    const expected = [
+      "Open",
+      "Budget",
+      "Budget",
+      "Custom",
+      "Close",
+      "Transaction",
+    ];
+    expect(parseDirectiveText(text).map((d) => d.kind)).toEqual(expected);
+    expect(directiveHeaders(text).map((h) => h.kind)).toEqual(expected);
+  });
+
+  it.each([
+    '2026-01-01customs "budget" Expenses:Food "monthly" 100 USD',
+    "2026-01-01opens Expenses:Food USD",
+    "2026-01-01closed Expenses:Food",
+    "2026-01-01foo bar",
+  ])("still refuses non-keyword date-glued line %s", (line) => {
+    expect(() => parseDirectiveText(line)).toThrow(BadUserInputError);
+    expect(directiveHeaders(line)).toEqual([]);
+  });
+
+  it("does not mistake a posting cost date inside braces for a recovered directive", () => {
+    const file = [
+      '2026-01-01 * "Buy"',
+      "  Assets:Stock  1 AAPL {100 USD, 2026-01-01}",
+      "  Assets:Cash  -100 USD",
+      "",
+    ].join("\n");
+    expect(directiveHeaders(file)).toEqual([
+      { line: 1, kind: "Transaction", header: '2026-01-01 * "Buy"' },
+    ]);
+  });
+});

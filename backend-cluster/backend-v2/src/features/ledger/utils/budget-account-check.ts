@@ -73,20 +73,21 @@ const ACCOUNT_START = /^[\p{Lu}\p{Lt}\p{Lo}]/u;
 // (w31-routine/109): a file written through `updateLedgerFiles` may spell it so.
 /** A column-0 tag (`#TODO`), which starts no entry. */
 const TAG_LINE = /^#[A-Za-z0-9_/.-]/;
-const OPEN_ACCOUNT = /^\d{4}[-/]\d{1,2}[-/]\d{1,2}[ \t]+open[ \t]+([^\s";]+)/;
+const OPEN_ACCOUNT = /^\d{4}[-/]\d{1,2}[-/]\d{1,2}[ \t]*open[ \t]+([^\s";]+)/;
 const CLOSE_ACCOUNT =
-  /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})[ \t]+close[ \t]+([^\s";]+)/;
+  /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})[ \t]*close[ \t]+([^\s";]+)/;
 /**
- * A budget's header through its account: `custom` and its quoted type string
- * (with or without a space before it, its escapes read in `budgetFromHeader`,
- * w31-routine/551), then an account token or a string on the header's line.
- * Stock reads a quoted first value as a string, and Fava 1.31 keys the budget
- * by its text all the same (`tuple[str, str, Amount]`), so
- * `custom "budget" "Expenses:Fod" …` is a budget on `Expenses:Fod`, with or
- * without spaces adjacent to quoted strings (w31-routine/450, w31-routine/551).
+ * A budget's header through its account: `custom` (with or without a space
+ * after the date, w31-routine/568) and its quoted type string (with or without
+ * a space before it, its escapes read in `budgetFromHeader`, w31-routine/551),
+ * then an account token or a string on the header's line. Stock reads a quoted
+ * first value as a string, and Fava 1.31 keys the budget by its text all the
+ * same (`tuple[str, str, Amount]`), so `custom "budget" "Expenses:Fod" …` is a
+ * budget on `Expenses:Fod`, with or without spaces adjacent to quoted strings
+ * (w31-routine/450, w31-routine/551).
  */
 const BUDGET_ACCOUNT =
-  /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})[ \t]+custom[ \t]*"((?:[^"\\]|\\.)*)"[ \t]*(?:"((?:[^"\\]|\\.)*)"|([^\s";]+))/;
+  /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})[ \t]*custom[ \t]*"((?:[^"\\]|\\.)*)"[ \t]*(?:"((?:[^"\\]|\\.)*)"|([^\s";]+))/;
 /**
  * A budget's `"interval"` after its account (with or without spaces adjacent
  * to the quoted string, and allowing escaped characters inside it,

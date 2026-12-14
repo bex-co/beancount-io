@@ -2202,14 +2202,11 @@ async function parseLedgerFilesUncached(
   // Fava lists a `fiscal-year-end` it cannot read among the ledger's errors,
   // and a budget it cannot read; stock reads no custom value, and hosted said
   // nothing (w31-routine/326, w31-routine/449).
+  const loadedSourceFiles = filesAsLoaded(engineFiles, entryPoint);
   errors = [
     ...errors,
-    ...fiscalYearEndOptionErrors(directives, files, entryPoint),
-    ...favaBudgetErrors(
-      directives,
-      filesAsLoaded(engineFiles, entryPoint),
-      entryPoint,
-    ),
+    ...fiscalYearEndOptionErrors(directives, loadedSourceFiles, entryPoint),
+    ...favaBudgetErrors(directives, loadedSourceFiles, entryPoint),
   ];
   // A failed balance's figure at stock's places, which its residual, hint,
   // `diff_amount` and `discrepancy` read (w31-routine/455). Last, once every

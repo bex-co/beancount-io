@@ -1,29 +1,31 @@
 import type { FileMap } from "@rustledger/wasm";
 import type { BeancountErrorPublic } from "@/foundation/ledger-api-types";
+import { readCrossFileSource } from "@/foundation/rustledger/cross-file-order";
 import { unescapeStringLiteral } from "@/foundation/rustledger/custom-strings";
 import { collectSourceFiles } from "@/foundation/rustledger/file-map-loader";
 import { SOURCE_DATE } from "@/foundation/rustledger/source-date";
-import { splitIntoBlocks } from "@/foundation/rustledger/source-slice";
+import { probeBlocks } from "@/foundation/rustledger/source-slice";
 import { withStockLines } from "@/foundation/rustledger/stock-lines";
 
 /** Account tokens start with an uppercase, titlecase, or caseless letter. */
 const ACCOUNT_START = /^[\p{Lu}\p{Lt}\p{Lo}]/u;
 const OPEN_HEADER = new RegExp(
-  String.raw`^${SOURCE_DATE}[ \t]+open[ \t]+([^\s";]+)`,
+  String.raw`^${SOURCE_DATE}[ \t]*open[ \t]+([^\s";]+)`,
   "u",
 );
 /**
- * A budget's header through its account: `custom` and its quoted type string
- * (with or without spaces adjacent to quoted strings, its escapes read in
- * {@link budgetAccount}, w31-routine/551), then an account token or a string
- * on the header's line. Stock reads a quoted first value as a string, and
- * Fava 1.31 keys the budget by its text all the same (`tuple[str, str, Amount]`),
- * so `custom "budget" "Expenses:Food"` is a budget on `Expenses:Food`
+ * A budget's header through its account: `custom` (with or without a space
+ * after the date, w31-routine/568) and its quoted type string (with or without
+ * spaces adjacent to quoted strings, its escapes read in {@link budgetAccount},
+ * w31-routine/551), then an account token or a string on the header's line.
+ * Stock reads a quoted first value as a string, and Fava 1.31 keys the budget
+ * by its text all the same (`tuple[str, str, Amount]`), so
+ * `custom "budget" "Expenses:Food"` is a budget on `Expenses:Food`
  * (w31-routine/450).
  */
 const BUDGET_HEADER = withStockLines(
   new RegExp(
-    String.raw`^${SOURCE_DATE}[ \t]+custom[ \t]*"((?:[^"\\]|\\.)*)"[ \t]*(?:"((?:[^"\\]|\\.)*)"|([^\s";]+))`,
+    String.raw`^${SOURCE_DATE}[ \t]*custom[ \t]*"((?:[^"\\]|\\.)*)"[ \t]*(?:"((?:[^"\\]|\\.)*)"|([^\s";]+))`,
     "u",
   ),
 );
@@ -55,7 +57,7 @@ type Declarations = {
 function declarations(text: string): Declarations {
   const opened: string[] = [];
   const budgets: Declarations["budgets"] = [];
-  for (const block of splitIntoBlocks(text.replace(/^\uFEFF/u, ""))) {
+  for (const block of probeBlocks(readCrossFileSource(text))) {
     if (!block.isDated) continue;
     const header = block.text.split("\n", 1)[0] ?? "";
     const open = OPEN_HEADER.exec(header)?.[1];

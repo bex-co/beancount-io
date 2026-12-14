@@ -768,6 +768,11 @@ describe("assertSingleEntryText", () => {
       "  Assets:Cash  -202.00 USD",
     ].join("\n"),
     '2026-01-02 custom "budget" Expenses:Food "monthly" 2026-01-03',
+    // w31-routine/568: date-glued headers are valid Beancount directives.
+    '2026-01-01custom "budget" Expenses:Food "monthly" 100 USD',
+    '2026-01-01custom"budget"Expenses:Food"monthly"100USD',
+    "2026-01-01open Assets:Cash USD",
+    "2026-01-02close Assets:Cash",
   ])("accepts %p", (text) => {
     expect(() => assertSingleEntryText(text, "newContent")).not.toThrow();
   });
@@ -945,6 +950,20 @@ describe("assertSingleEntryText", () => {
       '2026-01-02 * "first\nsecond" 2026-01-03 * "Second"',
       "newContent must be one dated directive",
     ],
+    // w31-routine/568: indented date-glued headers report indentation, while
+    // non-keyword date-glued words and trailing recoveries stay refused.
+    [
+      '  2026-01-01custom "budget" Expenses:Food "monthly" 100 USD',
+      "newContent's date line is indented",
+    ],
+    [
+      '2026-01-01customs "budget" Expenses:Food "monthly" 100 USD',
+      "newContent must be one dated directive",
+    ],
+    [
+      '2026-01-01custom "budget" Expenses:Food "monthly" 100 USD option "title" "x"',
+      "`option` configures the ledger",
+    ],
   ])("refuses %p", (text, message) => {
     expect(() => assertSingleEntryText(text, "newContent")).toThrow(message);
   });
@@ -1002,6 +1021,20 @@ describe("assertDashedEntryDate", () => {
       category: "BAD_USER_INPUT",
       metadata: { field: "newContent" },
     });
+  });
+
+  it("refuses non-dashed date-glued headers naming the rewrite (w31-routine/568)", () => {
+    expect(() =>
+      assertDashedEntryDate(
+        '2026/08/29custom "budget" A:B "monthly" 1 USD',
+        "newContent",
+      ),
+    ).toThrow(
+      new BadUserInputError(
+        "newContent dates its entry 2026/08/29; an entry edit takes YYYY-MM-DD: write 2026/08/29 as 2026-08-29",
+        "newContent",
+      ),
+    );
   });
 
   it.each([

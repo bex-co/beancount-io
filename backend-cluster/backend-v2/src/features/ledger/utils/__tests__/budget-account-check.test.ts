@@ -376,6 +376,55 @@ describe("extractSingleBudget", () => {
     ).toEqual([]);
     expect(fileBudgetAccounts(`${line}\n`).budgets).toEqual([]);
   });
+
+  // w31-routine/568: stock Beancount and rustledger lex date-glued custom/open/close
+  // directives (`2026-01-01custom ...`, `2026-01-01open ...`, `2026-01-01close ...`)
+  // cleanly with zero parse errors.
+  it.each([
+    [
+      '2026-01-01custom "budget" Expenses:Food "monthly" 100.00 USD',
+      { account: "Expenses:Food", date: "2026-01-01", currency: "USD" },
+    ],
+    [
+      '2026-01-01custom"budget"Expenses:Food"monthly"100.00EUR',
+      { account: "Expenses:Food", date: "2026-01-01", currency: "EUR" },
+    ],
+    [
+      String.raw`2026-01-01custom"bud\get""Expenses:Food""monthly"100.00EUR`,
+      {
+        account: "Expenses:Food",
+        date: "2026-01-01",
+        currency: "EUR",
+        quoted: true,
+      },
+    ],
+  ])("reads date-glued custom budgets: %s", (line, expected) => {
+    expect(extractSingleBudget(line)).toEqual(expected);
+    expect(
+      extractDirectiveBudgetAccounts(parseDirectiveText(line)).budgets,
+    ).toEqual([{ index: 0, ...expected }]);
+    expect(fileBudgetAccounts(`${line}\n`).budgets).toEqual([
+      { line: 1, ...expected },
+    ]);
+  });
+
+  it("ignores date-glued non-keyword tokens like customs, opens, and closed", () => {
+    expect(
+      extractSingleBudget(
+        '2026-01-01customs "budget" Expenses:Food "monthly" 100.00 USD',
+      ),
+    ).toBeUndefined();
+    expect(
+      fileBudgetAccounts(
+        [
+          '2026-01-01customs "budget" Expenses:Food "monthly" 100.00 USD',
+          "2026-01-01opens Expenses:Food USD",
+          "2026-01-02closed Expenses:Food",
+          "",
+        ].join("\n"),
+      ),
+    ).toEqual({ budgets: [], opens: [], closes: [] });
+  });
 });
 
 // w31-routine/168: what a file write adds is read from the whole file it leaves.
@@ -427,6 +476,100 @@ describe("fileBudgetAccounts", () => {
       closes: [
         { line: 14, account: "Expenses:Food:Groceries", date: "2026-06-30" },
       ],
+    });
+  });
+
+  // w31-routine/568: date-glued, indented, and syntax-recovered budgets, opens,
+  // and closes are all parsed by stock Beancount and rustledger.
+  it("reads date-glued, indented, and syntax-recovered budgets, opens, and closes (w31-routine/568)", () => {
+    const file = [
+      "\uFEFF2026-01-01open Expenses:Food USD",
+      "2026-03-31close Expenses:Old",
+      '2026-01-01custom "budget" Expenses:NeverOpened "monthly" 100 USD',
+      "",
+      "  2026-01-02 open Expenses:Indented EUR",
+      '  2026-01-03 custom "budget" Expenses:IndentedUnopened "monthly" 50 EUR',
+      '  2026-01-04custom "budget" Expenses:IndentedGlued "monthly" 25 USD',
+      "  2026-04-30 close Expenses:Indented",
+      'junk 2026-01-05 custom "budget" Expenses:RecoveredJunk "monthly" 10 USD',
+      '#TODO 2026-01-06 custom "budget" Expenses:RecoveredTag "monthly" 10 USD',
+      "// 2026-01-07 open Expenses:RecoveredOpen GBP",
+      'option "title" "x" 2026-01-08 custom "budget" Expenses:RecoveredOption "monthly" 10 USD',
+      // Non-recovered date values must NOT be mistaken for budgets:
+      '2026-01-09 custom "other" 2026-01-10 custom "budget" Expenses:NotRecoveredCustom "monthly" 1 USD',
+      "2026-01-11 open Expenses:MetaHolder USD",
+      '  due: 2026-01-12 custom "budget" Expenses:NotRecoveredMeta "monthly" 1 USD',
+      "",
+    ].join("\n");
+    expect(fileBudgetAccounts(file)).toEqual({
+      budgets: [
+        {
+          line: 3,
+          account: "Expenses:NeverOpened",
+          date: "2026-01-01",
+          currency: "USD",
+        },
+        {
+          line: 6,
+          account: "Expenses:IndentedUnopened",
+          date: "2026-01-03",
+          currency: "EUR",
+        },
+        {
+          line: 7,
+          account: "Expenses:IndentedGlued",
+          date: "2026-01-04",
+          currency: "USD",
+        },
+        {
+          line: 9,
+          account: "Expenses:RecoveredJunk",
+          date: "2026-01-05",
+          currency: "USD",
+        },
+        {
+          line: 10,
+          account: "Expenses:RecoveredTag",
+          date: "2026-01-06",
+          currency: "USD",
+        },
+        {
+          line: 12,
+          account: "Expenses:RecoveredOption",
+          date: "2026-01-08",
+          currency: "USD",
+        },
+      ],
+      opens: [
+        { line: 1, account: "Expenses:Food", currencies: ["USD"] },
+        { line: 5, account: "Expenses:Indented", currencies: ["EUR"] },
+        { line: 11, account: "Expenses:RecoveredOpen", currencies: ["GBP"] },
+        { line: 14, account: "Expenses:MetaHolder", currencies: ["USD"] },
+      ],
+      closes: [
+        { line: 2, account: "Expenses:Old", date: "2026-03-31" },
+        { line: 8, account: "Expenses:Indented", date: "2026-04-30" },
+      ],
+    });
+  });
+
+  it("drops an enclosing open when an indented budget recovers inside its body (w31-routine/568)", () => {
+    const file = [
+      "2026-01-01 open Expenses:Dropped USD",
+      '  2026-01-02 custom "budget" Expenses:Dropped "monthly" 50 USD',
+      "",
+    ].join("\n");
+    expect(fileBudgetAccounts(file)).toEqual({
+      budgets: [
+        {
+          line: 2,
+          account: "Expenses:Dropped",
+          date: "2026-01-02",
+          currency: "USD",
+        },
+      ],
+      opens: [],
+      closes: [],
     });
   });
 });

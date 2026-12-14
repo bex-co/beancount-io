@@ -139,6 +139,51 @@ describe("fiscalYearEndOptionErrors (Fava 1.31's errors, at the line)", () => {
       ]);
     },
   );
+
+  // w31-routine/568: date-glued, indented, BOM-prefixed, and recovered
+  // `custom "fava-option"` entries are parsed by stock Beancount and rustledger
+  // and must retain their file and line in FAVA_OPTION diagnostics.
+  it.each([
+    ["date-glued", '2020-01-01custom "fava-option" "fiscal-year-end" "99-99"'],
+    [
+      "date-glued tight",
+      '2020-01-01custom"fava-option""fiscal-year-end""99-99"',
+    ],
+    ["indented", '  2020-01-01 custom "fava-option" "fiscal-year-end" "99-99"'],
+    [
+      "indented date-glued",
+      '  2020-01-01custom "fava-option" "fiscal-year-end" "99-99"',
+    ],
+    [
+      "recovered after junk",
+      'junk 2020-01-01 custom "fava-option" "fiscal-year-end" "99-99"',
+    ],
+    [
+      "recovered after tag",
+      '#TODO 2020-01-01 custom "fava-option" "fiscal-year-end" "99-99"',
+    ],
+    [
+      "recovered after option trailer",
+      'option "title" "x" 2020-01-01 custom "fava-option" "fiscal-year-end" "99-99"',
+    ],
+  ])(
+    "locates %s fava-option error to file:line (w31-routine/568)",
+    (_label, written) => {
+      expect(errorsOf([declare("99-99")], ledger(written))).toEqual([
+        ["main.bean", 2, INVALID("99-99")],
+      ]);
+    },
+  );
+
+  it("locates a BOM-prefixed fava-option on line 1 (w31-routine/568)", () => {
+    const files = {
+      "main.bean":
+        '\uFEFF2020-01-01custom "fava-option" "fiscal-year-end" "99-99"\n',
+    };
+    expect(errorsOf([declare("99-99")], files)).toEqual([
+      ["main.bean", 1, INVALID("99-99")],
+    ]);
+  });
 });
 
 describe("ledgerFiscalYearEnd (bea's reading)", () => {

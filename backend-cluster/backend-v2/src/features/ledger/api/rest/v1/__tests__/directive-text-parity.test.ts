@@ -4313,6 +4313,21 @@ describe.each(["rest", "gql", "mcp"] as const)(
         String.raw`2026-02-10 custom"bud\get"Expenses:Food:Coffee"monthly"100.00EUR`,
         FOREIGN,
       ],
+      [
+        "unopened date-glued custom (w31-routine/568)",
+        '2026-02-10custom "budget" Expenses:NeverOpened "monthly" 100.00 USD',
+        UNOPENED,
+      ],
+      [
+        "closed date-glued custom (w31-routine/568)",
+        '2026-04-01custom "budget" Expenses:Food:Coffee "monthly" 100.00 USD',
+        CLOSED,
+      ],
+      [
+        "currency-mismatched date-glued custom (w31-routine/568)",
+        '2026-02-10custom"budget"Expenses:Food:Coffee"monthly"100.00EUR',
+        FOREIGN,
+      ],
     ] as const;
 
     it.each(invalidCases)(

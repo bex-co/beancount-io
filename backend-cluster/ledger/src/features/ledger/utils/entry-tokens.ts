@@ -1,5 +1,9 @@
 import { isSkippedLine } from "@/foundation/rustledger/parseable-files";
-import { SOURCE_DATE, sourceDateOf } from "@/foundation/rustledger/source-date";
+import {
+  DATED_HEADER_TOKEN,
+  SOURCE_DATE,
+  sourceDateOf,
+} from "@/foundation/rustledger/source-date";
 import { endsInsideString } from "@/foundation/rustledger/source-slice";
 import { stockAccountProblem } from "@/foundation/rustledger/stock-account-names";
 import { withStrayQuotesMasked } from "@/foundation/rustledger/stray-quotes";
@@ -330,7 +334,7 @@ interface ClosedStringTail {
 }
 
 const CUSTOM_HEADER = new RegExp(
-  String.raw`^${SOURCE_DATE}[ \t]+custom(?:[ \t]|")`,
+  String.raw`^${SOURCE_DATE}[ \t]*custom(?:[ \t]|")`,
   "u",
 );
 
@@ -489,9 +493,12 @@ function assertNoClosedStringTailRecoveries(
  * directive at all and the clients told the user to indent postings that
  * already were (w31-routine/110).
  */
-const DATED_LINE = new RegExp(String.raw`^(${SOURCE_DATE})\s`, "u");
+const DATED_LINE = new RegExp(
+  String.raw`^(${SOURCE_DATE})(?:\s|(?=${DATED_HEADER_TOKEN}))`,
+  "u",
+);
 const INDENTED_DATED_LINE = new RegExp(
-  String.raw`^[ \t]+${SOURCE_DATE}\s`,
+  String.raw`^[ \t]+${SOURCE_DATE}(?:\s|(?=${DATED_HEADER_TOKEN}))`,
   "u",
 );
 

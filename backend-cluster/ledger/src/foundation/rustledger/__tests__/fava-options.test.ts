@@ -1,6 +1,7 @@
 import type { DirectiveJson } from "@rustledger/wasm";
 import {
   formatFiscalYearEnd,
+  locateCustomEntries,
   parseFavaOptions,
 } from "@/foundation/rustledger/fava-options";
 import golden from "./fava-options.golden.json";
@@ -351,5 +352,60 @@ describe("formatFiscalYearEnd (#3 — feeds the MM-DD back to the time filter)",
   it("defaults to 12-31 when no fiscal-year-end is declared", () => {
     const parsed = parseFavaOptions([]).fiscal_year_end;
     expect(formatFiscalYearEnd(parsed)).toBe("12-31");
+  });
+});
+
+// w31-routine/568: locateCustomEntries must normalize BOM, recovered, indented,
+// and date-glued custom blocks so custom diagnostics keep their file:line.
+describe("locateCustomEntries (w31-routine/568)", () => {
+  const custom = (date: string, type: string) =>
+    ({
+      type: "custom",
+      date,
+      custom_type: type,
+      values: [],
+    }) as Extract<DirectiveJson, { type: "custom" }>;
+
+  const key = {
+    written: (text: string) => {
+      const m = /^(\d{4}-\d{2}-\d{2})[ \t]*custom[ \t]*"([^"]+)"/u.exec(text);
+      return m ? `${m[1]}:${m[2]}` : undefined;
+    },
+    entry: (entry: Extract<DirectiveJson, { type: "custom" }>) =>
+      `${entry.date}:${entry.custom_type}`,
+  };
+
+  it("locates BOM-prefixed, date-glued, indented, and recovered custom entries", () => {
+    const files = {
+      "main.bean": [
+        '\uFEFF2026-01-01custom "bom-glued"',
+        "",
+        '  2026-01-02 custom "indented"',
+        '  2026-01-03custom "indented-glued"',
+        "",
+        'junk 2026-01-04 custom "recovered-junk"',
+        "",
+        '#TODO 2026-01-05custom "recovered-tag"',
+        "",
+        'option "title" "x" 2026-01-06 custom "recovered-option"',
+        "",
+      ].join("\n"),
+    };
+    const entries = [
+      custom("2026-01-01", "bom-glued"),
+      custom("2026-01-02", "indented"),
+      custom("2026-01-03", "indented-glued"),
+      custom("2026-01-04", "recovered-junk"),
+      custom("2026-01-05", "recovered-tag"),
+      custom("2026-01-06", "recovered-option"),
+    ];
+    expect(locateCustomEntries(entries, files, "main.bean", [key])).toEqual([
+      { file: "main.bean", line: 1 },
+      { file: "main.bean", line: 3 },
+      { file: "main.bean", line: 4 },
+      { file: "main.bean", line: 6 },
+      { file: "main.bean", line: 8 },
+      { file: "main.bean", line: 10 },
+    ]);
   });
 });

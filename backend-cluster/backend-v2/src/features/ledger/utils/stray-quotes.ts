@@ -47,6 +47,10 @@ const KEYWORD_RULE: Rule = {
     /txn|balance|open|close|commodity|pad|event|query|custom|price|note|document|pushtag|poptag|pushmeta|popmeta|option|plugin|include/y,
   context: 0,
 };
+const DATE_RULE: Rule = {
+  pattern: /[0-9]{4,}[-/][0-9]+[-/][0-9]+/y,
+  context: 0,
+};
 const RULES: readonly Rule[] = [
   { pattern: /TRUE|FALSE|NULL/y, context: 0 },
   { pattern: /[A-Z][A-Z0-9'._-]*[A-Z0-9]/y, context: 0 },
@@ -55,7 +59,7 @@ const RULES: readonly Rule[] = [
   // A capital alone, before whitespace.
   { pattern: /[A-Z][ \t\n]/y, context: 1 },
   KEYWORD_RULE,
-  { pattern: /[0-9]{4,}[-/][0-9]+[-/][0-9]+/y, context: 0 },
+  DATE_RULE,
   {
     pattern: new RegExp(`${ACCOUNT_TYPE}(?::${ACCOUNT_NAME})+`, "y"),
     context: 0,
@@ -273,4 +277,102 @@ export function findStatementKeyword(
     at = token.end;
   }
   return null;
+}
+
+/**
+ * The keyword or flag that opens a dated directive right after its date (with
+ * optional horizontal whitespace, e.g. `2026-01-01custom`, `2026-01-01open`,
+ * `2026-01-01close`, `2026-01-01*`; w31-routine/568). Mirrors
+ * `backend-cluster/ledger/src/foundation/rustledger/source-date.ts`.
+ */
+export const DATED_HEADER_TOKEN =
+  "(?:open|close|pad|balance|note|document)(?=[ \\t\\r\\n]|$)" +
+  "|(?:commodity|price)(?=[ \\t\\r\\nA-Z/]|$)" +
+  '|(?:event|query|custom)(?=[ \\t\\r\\n"]|$)' +
+  '|txn(?=[ \\t\\r\\n"#;^]|$)' +
+  "|[*!&?%]" +
+  "|#(?![A-Za-z0-9_/.-])" +
+  "|[A-Z](?=[ \\t\\r\\n;]|$)";
+
+const DATED_HEADER_AFTER_DATE = new RegExp(
+  `[ \\t\\r]*(?:${DATED_HEADER_TOKEN})`,
+  "y",
+);
+const CUSTOM_AFTER_DATE = /[ \t\r]*custom(?=[ \t\r\n"]|$)/y;
+const MAY_HOLD_DATE = /\d{4}[-/]\d/;
+
+/**
+ * Column index of a dated directive recovered from `maskedLine` starting at
+ * `from` (indented, past a refused token, or trailing another statement or
+ * directive), outside strings, `;` comments, and `{...}` cost specs
+ * (w31-routine/568). Returns `null` when none is recovered.
+ */
+export function findRecoveredDatedHeader(
+  maskedLine: string,
+  {
+    from = 0,
+    skipMetaValue = false,
+  }: { from?: number; skipMetaValue?: boolean } = {},
+): number | null {
+  if (!MAY_HOLD_DATE.test(maskedLine.slice(from))) return null;
+  let at = from;
+  let braceDepth = 0;
+  let skipFirstDate = skipMetaValue;
+  let recovered: number | null = null;
+  while (at < maskedLine.length) {
+    const char = maskedLine[at]!;
+    if (char === " " || char === "\t" || char === "\r") {
+      at += 1;
+      continue;
+    }
+    if (char === ";") break;
+    if (char === '"') {
+      STRING.lastIndex = at;
+      if (STRING.test(maskedLine)) {
+        skipFirstDate = false;
+        at = STRING.lastIndex;
+        continue;
+      }
+      break;
+    }
+    const token = matchToken(maskedLine, at);
+    if (token === undefined) {
+      INVALID.lastIndex = at;
+      INVALID.test(maskedLine);
+      skipFirstDate = false;
+      at = INVALID.lastIndex;
+      continue;
+    }
+    const raw = maskedLine.slice(at, token.end);
+    if (raw === "{" || raw === "{{") {
+      braceDepth += 1;
+      skipFirstDate = false;
+      at = token.end;
+      continue;
+    }
+    if (raw === "}" || raw === "}}") {
+      if (braceDepth > 0) braceDepth -= 1;
+      skipFirstDate = false;
+      at = token.end;
+      continue;
+    }
+    if (token.rule === DATE_RULE && braceDepth === 0) {
+      if (skipFirstDate) {
+        skipFirstDate = false;
+        at = token.end;
+        continue;
+      }
+      DATED_HEADER_AFTER_DATE.lastIndex = token.end;
+      if (DATED_HEADER_AFTER_DATE.test(maskedLine)) {
+        recovered = at;
+        CUSTOM_AFTER_DATE.lastIndex = token.end;
+        if (CUSTOM_AFTER_DATE.test(maskedLine)) return recovered;
+        at = DATED_HEADER_AFTER_DATE.lastIndex;
+        continue;
+      }
+    }
+    skipFirstDate = false;
+    at = token.end;
+  }
+  return recovered;
 }

@@ -3,7 +3,12 @@ import type { LineEdit } from "./bean-check-errors";
 import { splitByteOrderMark } from "./byte-order-mark";
 import { isRefusedDate, refusesLineStart } from "./refused-line-start";
 import { isSkippedLine } from "./skipped-line";
-import { findStatementKeyword, withStrayQuotesMasked } from "./stray-quotes";
+import {
+  DATED_HEADER_TOKEN,
+  findRecoveredDatedHeader,
+  findStatementKeyword,
+  withStrayQuotesMasked,
+} from "./stray-quotes";
 
 /**
  * Beancount text, as directives (w2/m28:t005).
@@ -482,9 +487,13 @@ export interface ParsedDirective {
  * the same way (`SOURCE_DATE`, w31-routine/106); the packages share no code, so it is
  * restated here. A keyword ends before a `"` too (`custom"budget"`,
  * `event"loc"`, w31-routine/551), falling back to `\S+` when the token itself
- * starts with `"`.
+ * starts with `"`, and horizontal whitespace between the date and a valid
+ * directive keyword or flag is optional (`2026-01-01custom`, `2026-01-01open`,
+ * `2026-01-01close`, `2026-01-01*`; w31-routine/568).
  */
-const DATE_LINE = /^((\d{4})[-/](\d{1,2})[-/](\d{1,2}))[ \t]+([^\s"]+|\S+)/;
+const DATE_LINE = new RegExp(
+  `^((\\d{4})[-/](\\d{1,2})[-/](\\d{1,2}))(?:[ \\t]+([^\\s"]+|\\S+)|(${DATED_HEADER_TOKEN}))`,
+);
 
 interface DirectiveHead {
   /** `YYYY-MM-DD` however the line spells it, or null for an undated directive. */
@@ -498,7 +507,9 @@ interface DirectiveHead {
 function directiveHead(line: string): DirectiveHead | null {
   const dated = DATE_LINE.exec(line);
   if (dated) {
-    const [head, written, year, month, day, keyword] = dated;
+    const [head, written, year, month, day, spacedKeyword, gluedKeyword] =
+      dated;
+    const keyword = spacedKeyword ?? gluedKeyword;
     const customType =
       keyword === "custom"
         ? CUSTOM_TYPE.exec(line.slice(head.length))?.[1]
@@ -892,13 +903,20 @@ export function quoteOpeningLine(
   return { index, text: lines[index].slice(opening) };
 }
 
+const INDENTED_META_KEY = /^[ \t]+([a-z][A-Za-z0-9_-]+):/;
+const PUSHMETA_KEY = /^pushmeta[ \t]+([a-z][A-Za-z0-9_-]+):/;
+const STARTS_WITH_CUSTOM =
+  /^\d{4}[-/]\d{1,2}[-/]\d{1,2}[ \t]*custom(?=[ \t\r\n"]|$)/;
+
 /**
  * The line each directive in a whole ledger file starts on, 1-based, with
  * that line and the directive's kind: what a check of a file write reads
  * (w31-routine/168), where {@link parseDirectiveText} reads only text to append. A
- * blank, a comment, an indented line, a line Beancount skips and a line inside
- * a multi-line string start none, and the file is read past a leading
- * byte-order mark, as the engine reads it (w31-routine/100).
+ * blank, a comment, a line Beancount skips and a line inside a multi-line
+ * string start none, and the file is read past a leading byte-order mark, as
+ * the engine reads it (w31-routine/100). Date-glued, indented, and
+ * syntax-recovered dated directives (which stock Beancount and the hosted
+ * engine parse) are included too (w31-routine/568).
  */
 export function directiveHeaders(
   text: string,
@@ -906,18 +924,96 @@ export function directiveHeaders(
   const lines = splitByteOrderMark(text)
     .text.replace(/\r\n?/g, "\n")
     .split("\n");
-  const startsInString = lineStartsInString(lines);
-  return lines.flatMap((header, index) => {
-    if (
-      startsInString[index] ||
-      isBlank(header) ||
-      isComment(header) ||
-      isContinuation(header)
-    )
-      return [];
-    const head = directiveHead(header);
-    return head ? [{ line: index + 1, kind: head.kind, header }] : [];
-  });
+  const { read: maskedLines, startsInString } = readLines(lines);
+  const headers: {
+    line: number;
+    kind: ParsedDirective["kind"];
+    header: string;
+  }[] = [];
+  let inDatedBlock = false;
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index];
+    const masked = maskedLines[index];
+    if (startsInString[index]) continue;
+    if (isBlank(line)) {
+      inDatedBlock = false;
+      continue;
+    }
+    if (isComment(line)) {
+      if (!isContinuation(line)) inDatedBlock = false;
+      continue;
+    }
+    if (isContinuation(line)) {
+      const metaKey = INDENTED_META_KEY.exec(masked);
+      const recoveredAt = findRecoveredDatedHeader(masked, {
+        from: metaKey ? metaKey[0].length : 0,
+        skipMetaValue: metaKey !== null,
+      });
+      if (recoveredAt === null) continue;
+      const recoveredHeader = line.slice(recoveredAt);
+      const head = directiveHead(recoveredHeader);
+      if (!head || head.date === null) continue;
+      // An indented dated directive inside a column-0 dated directive's body
+      // drops that enclosing directive in stock Beancount and rustledger.
+      if (inDatedBlock && headers.length > 0) headers.pop();
+      headers.push({
+        line: index + 1,
+        kind: head.kind,
+        header: recoveredHeader,
+      });
+      inDatedBlock = false;
+      continue;
+    }
+    if (isSkippedLine(line)) {
+      inDatedBlock = false;
+      continue;
+    }
+    const head = directiveHead(line);
+    if (!head) {
+      inDatedBlock = false;
+      const recoveredAt = findRecoveredDatedHeader(masked);
+      if (recoveredAt === null) continue;
+      const recoveredHeader = line.slice(recoveredAt);
+      const recoveredHead = directiveHead(recoveredHeader);
+      if (!recoveredHead || recoveredHead.date === null) continue;
+      headers.push({
+        line: index + 1,
+        kind: recoveredHead.kind,
+        header: recoveredHeader,
+      });
+      inDatedBlock = true;
+      continue;
+    }
+    if (!STARTS_WITH_CUSTOM.test(masked)) {
+      const pushmetaKey = PUSHMETA_KEY.exec(masked);
+      const datedPrefix = DATE_LINE.exec(masked);
+      const from = pushmetaKey
+        ? pushmetaKey[0].length
+        : datedPrefix
+          ? datedPrefix[0].length
+          : (/^([a-z]+)\b/.exec(masked)?.[0].length ?? 0);
+      const recoveredAt = findRecoveredDatedHeader(masked, {
+        from,
+        skipMetaValue: pushmetaKey !== null,
+      });
+      if (recoveredAt !== null) {
+        const recoveredHeader = line.slice(recoveredAt);
+        const recoveredHead = directiveHead(recoveredHeader);
+        if (recoveredHead && recoveredHead.date !== null) {
+          headers.push({
+            line: index + 1,
+            kind: recoveredHead.kind,
+            header: recoveredHeader,
+          });
+          inDatedBlock = true;
+          continue;
+        }
+      }
+    }
+    headers.push({ line: index + 1, kind: head.kind, header: line });
+    inDatedBlock = head.date !== null;
+  }
+  return headers;
 }
 
 /** CRLF when the file's first line ends that way, else LF. */

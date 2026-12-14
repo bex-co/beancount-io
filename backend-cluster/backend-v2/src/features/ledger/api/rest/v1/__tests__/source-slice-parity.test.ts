@@ -17,6 +17,7 @@ import {
 } from "@/server/api/authorization";
 import { graphqlScopeMiddleware } from "@/server/graphql/scope-middleware";
 import { assembleMcpRegistry } from "@/server/api/composition-root";
+import { clearRateLimitShadows } from "@/server/api/rate-limit";
 import { startV1TestServer } from "@/server/rest/__tests__/v1-test-server";
 import type { Identity } from "@/server/api/identity";
 import type { AppConfig } from "@/config/config";
@@ -32,6 +33,8 @@ const identity: Identity = {
 };
 let resolver: LedgerJournalMutationResolver;
 let schema: Awaited<ReturnType<typeof buildSchema>>;
+beforeEach(() => clearRateLimitShadows());
+
 beforeAll(async () => {
   schema = await buildSchema({
     resolvers: [LedgerJournalMutationResolver, HealthResolver],
@@ -2508,6 +2511,21 @@ describe.each(["rest", "gql", "mcp"])(
         [
           'currency-mismatched "monthly"100.00 EUR',
           '2026-02-10 custom "budget" Expenses:Food:Coffee "monthly"100.00 EUR\n',
+          FOREIGN,
+        ],
+        [
+          "unopened date-glued custom (w31-routine/568)",
+          '2026-02-10custom "budget" Expenses:DoesNotExist "monthly" 100 USD\n',
+          UNOPENED,
+        ],
+        [
+          "closed date-glued custom (w31-routine/568)",
+          '2026-04-01custom "budget" Expenses:Food:Coffee "monthly" 100 USD\n',
+          CLOSED,
+        ],
+        [
+          "currency-mismatched date-glued custom (w31-routine/568)",
+          '2026-02-10custom"budget"Expenses:Food:Coffee"monthly"100.00EUR\n',
           FOREIGN,
         ],
       ] as const;

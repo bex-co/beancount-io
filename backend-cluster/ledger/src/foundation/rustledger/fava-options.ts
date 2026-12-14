@@ -1,5 +1,6 @@
 import type { BeancountError, DirectiveJson, FileMap } from "@rustledger/wasm";
 import type { FavaOptionsPublic } from "@/foundation/ledger-api-types";
+import { readCrossFileSource } from "./cross-file-order";
 import { optionValue, unescapeStringLiteral } from "./custom-strings";
 import { parseFyeString, type FiscalYearEndOption } from "./fiscal-year";
 import {
@@ -8,7 +9,7 @@ import {
   UnsupportedPatternError,
 } from "./python-pattern";
 import { SOURCE_DATE, sourceDateOf } from "./source-date";
-import { loadedFiles, splitIntoBlocks } from "./source-slice";
+import { loadedFiles, probeBlocks } from "./source-slice";
 import { withStockLines } from "./stock-lines";
 
 export type { FiscalYearEndOption } from "./fiscal-year";
@@ -409,12 +410,12 @@ function fiscalYearEndOptionError(entry: CustomDirective): string | undefined {
 
 /**
  * A `fava-option` header as written: `<date> custom "<type>" "<name>"`
- * (with or without spaces adjacent to the quoted strings, its type unescaped
- * in {@link locateEntries}, w31-routine/551).
+ * (with or without spaces after the date or adjacent to the quoted strings,
+ * its type unescaped in {@link locateEntries}, w31-routine/551, w31-routine/568).
  */
 const WRITTEN_OPTION = withStockLines(
   new RegExp(
-    String.raw`^(${SOURCE_DATE})[ \t]+custom[ \t]*"((?:[^"\\]|\\.)*)"[ \t]*"((?:[^"\\]|\\.)*)"`,
+    String.raw`^(${SOURCE_DATE})[ \t\r]*custom[ \t\r]*"((?:[^"\\]|\\.)*)"[ \t\r]*"((?:[^"\\]|\\.)*)"`,
     "u",
   ),
 );
@@ -449,7 +450,7 @@ export function locateCustomEntries(
   keys: readonly CustomEntryKey[],
 ): Array<WrittenAt | undefined> {
   const blocks = loadedFiles(files, entryPoint).flatMap((file) =>
-    splitIntoBlocks(files[file] ?? "")
+    probeBlocks(readCrossFileSource(files[file] ?? ""))
       .filter((block) => block.isDated)
       .map((block) => ({
         text: block.text,

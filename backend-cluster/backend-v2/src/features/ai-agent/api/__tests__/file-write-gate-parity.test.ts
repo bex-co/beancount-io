@@ -2341,4 +2341,78 @@ describe("file write budget gating handles tight spacing and escaped custom type
         });
       },
     ));
+
+  // w31-routine/568: date-glued, indented, and recovered custom budgets, opens,
+  // and closes must be gated identically across MCP and REST file writes.
+  it.each([
+    [
+      "unopened date-glued custom",
+      '2026-02-10custom "budget" Expenses:NeverOpened "monthly" 100.00 USD',
+      UNOPENED,
+    ],
+    [
+      "unopened date-glued tight custom",
+      '2026-02-10custom"budget"Expenses:NeverOpened"monthly"100.00USD',
+      UNOPENED,
+    ],
+    [
+      "unopened indented custom",
+      '  2026-02-10 custom "budget" Expenses:NeverOpened "monthly" 100.00 USD',
+      UNOPENED,
+    ],
+    [
+      "unopened recovered custom",
+      'junk 2026-02-10 custom "budget" Expenses:NeverOpened "monthly" 100.00 USD',
+      UNOPENED,
+    ],
+    [
+      "closed date-glued custom",
+      '2026-04-01custom "budget" Expenses:Rent "monthly" 100.00 USD',
+      CLOSED,
+    ],
+    [
+      "currency-mismatched date-glued custom",
+      '2026-02-10custom "budget" Expenses:Food:Groceries "monthly" 100.00 EUR',
+      FOREIGN,
+    ],
+  ])(
+    "previews and refuses %s on updateLedgerFiles and REST PUT (w31-routine/568)",
+    (_label, line, message) =>
+      withFixture(ledger(), async (f) => {
+        const content = `${MAIN}\n${line}\n`;
+        const preview = await f.mcp("updateLedgerFiles", {
+          files: [{ path: "main.bean", content, sha: shaOf("main.bean") }],
+          dry_run: true,
+        });
+        expect(
+          (preview.structuredContent as any).result.validation,
+        ).toMatchObject({
+          valid: false,
+          newErrors: [
+            {
+              message: expect.stringContaining(message),
+              source: "main.bean:5",
+            },
+          ],
+        });
+
+        const rest = await f.send("PUT", "main.bean", {
+          content,
+          sha: shaOf("main.bean"),
+          dryRun: true,
+        });
+        expect(rest.status).toBe(200);
+        expect(await rest.json()).toMatchObject({
+          dryRun: true,
+          valid: false,
+          newErrors: [
+            {
+              message: expect.stringContaining(message),
+              source: "main.bean:5",
+            },
+          ],
+        });
+        expect(f.changeLedgerFiles).not.toHaveBeenCalled();
+      }),
+  );
 });
