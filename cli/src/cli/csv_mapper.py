@@ -1023,6 +1023,39 @@ def _is_header_repeat(row: dict[str, str], headers: list[str]) -> bool:
     return bool(headers) and all(_normalize_header(row.get(header) or "") == header for header in headers)
 
 
+def _refuse_surplus_fields(
+    source: Path, line: int, headers: list[str], record: list[str], *, headerless: bool = False
+) -> None:
+    """Refuse a row carrying more fields than the header declares.
+
+    Keying the row by enumerating the headers silently dropped everything past
+    the last one, and the surviving cells then shifted: an unquoted thousands
+    separator turned `2026-01-02,-1,234.56,Coffee` into `-1 USD` with the
+    narration `234.56`, which imports, balances, and passes `bea check`. The
+    row is structurally ambiguous — it could be a quoting mistake or the wrong
+    delimiter — so it is refused rather than guessed at, before anything is
+    written.
+
+    Surplus cells that are *empty* are tolerated and dropped: a trailing
+    delimiter is common and carries no data to lose. Only content is refused,
+    which keeps this to the reported defect rather than a change of
+    short-row/optional-field policy.
+    """
+    if len(record) <= len(headers) or not any(cell.strip() for cell in record[len(headers) :]):
+        return
+    surplus = ", ".join(repr(cell) for cell in record[len(headers) :][:3])
+    # With no header row (`--csv header=none`) the first row sets the width.
+    declares = "the first row has" if headerless else "the header declares"
+    raise UsageError(
+        f"Line {line} of {source.name} has {len(record)} fields but {declares} {len(headers)}: {surplus}.",
+        details=[
+            'A value containing the delimiter must be quoted, as in "-1,234.56".',
+            "If the file uses a different separator, name it with --delimiter.",
+            "Nothing was imported; no row was guessed at.",
+        ],
+    )
+
+
 @contextmanager
 def open_records(
     source: Path, *, delimiter: str | None = None, encoding: str = "utf-8", skip: int = 0, headerless: bool = False
@@ -1092,6 +1125,7 @@ def open_records(
             start = reader.line_num + 1
             try:
                 for record in reader:
+                    _refuse_surplus_fields(source, start, headers, record, headerless=headerless)
                     yield start, {name: record[i] if i < len(record) else "" for i, name in enumerate(headers)}
                     start = reader.line_num + 1
             except csv.Error as exc:

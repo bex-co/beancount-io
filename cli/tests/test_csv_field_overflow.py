@@ -21,6 +21,7 @@ import json
 import os
 import subprocess
 import sys
+from importlib import import_module
 from pathlib import Path
 
 import pytest
@@ -196,3 +197,35 @@ def test_automatic_mapping_refuses_it_too(tmp_path: Path, ledger: Path) -> None:
 
     assert done.returncode == 2, done.stdout
     assert "fields but the header declares" in json.loads(done.stderr)["error"]["message"]
+
+
+@pytest.mark.parametrize("module", ["cli.csv_mapper", "bea_engine.csv_mapper"])
+def test_both_readers_refuse_a_wider_row(tmp_path: Path, module: str) -> None:
+    """Each `open_records` copy is the one reader its side's paths share, so both refuse.
+
+    The frontend copy feeds date inference and mapping inference; left
+    truncating, it yielded the shifted `-1` / `234.56` row the engine copy
+    refuses, and inference could then read a format off cells that are not
+    the columns they claim to be.
+    """
+    source = _csv(tmp_path, "bank.csv", "2026-01-02,-1,234.56,Coffee\n")
+
+    with import_module(module).open_records(source) as (headers, rows):
+        assert headers == ["Date", "Amount", "Description"]
+        with pytest.raises(Exception, match=r"Line 2 of bank\.csv has 4 fields but the header declares 3: 'Coffee'"):
+            list(rows)
+
+
+@pytest.mark.parametrize("module", ["cli.csv_mapper", "bea_engine.csv_mapper"])
+def test_both_readers_tolerate_empty_surplus_and_refuse_headerless_overflow(tmp_path: Path, module: str) -> None:
+    reader = import_module(module)
+    fine = _csv(tmp_path, "fine.csv", "2026-01-02,-5.00,Coffee,\n")
+    with reader.open_records(fine) as (headers, rows):
+        assert list(rows) == [(2, {"Date": "2026-01-02", "Amount": "-5.00", "Description": "Coffee"})]
+
+    source = tmp_path / "headerless.csv"
+    source.write_text("2026-01-02,-5.00,Coffee\n2026-01-03,-1,234.56,Tea\n", encoding="utf-8")
+    with reader.open_records(source, headerless=True) as (headers, rows):
+        assert headers == ["1", "2", "3"]
+        with pytest.raises(Exception, match=r"has 4 fields but the first row has 3"):
+            list(rows)
