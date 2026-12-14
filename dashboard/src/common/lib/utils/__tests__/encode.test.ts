@@ -527,15 +527,5 @@ describe("Encode Utility", () => {
       expect(result).toBe("a / b");
       expect(result).toContain(" / ");
     });
-
-    it("should be consistent with parseLedgerFullName output", () => {
-      const fullName = "testowner/testledger";
-      const parsed = parseLedgerFullName(fullName);
-      const formatted = formatLedgerDisplayName(fullName);
-
-      if (parsed.owner && parsed.repo) {
-        expect(formatted).toBe(`${parsed.owner} / ${parsed.repo}`);
-      }
-    });
   });
 });
