@@ -495,3 +495,117 @@ describe("ApiClient query serialization", () => {
     expect(params.get("amount_max")).toBe("0");
   });
 });
+
+describe("ApiClient Retry-After parsing (w31-routine/554)", () => {
+  const NOW = Date.parse("2026-12-14T02:00:00.200Z");
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  async function request429(
+    headers: Record<string, string>,
+    body = JSON.stringify({ success: false, error: "Too many requests" }),
+    contentType = "application/json",
+  ): Promise<FavaApiError> {
+    const customFetch = jest.fn(async () => {
+      return new Response(body, {
+        status: 429,
+        headers: { "Content-Type": contentType, ...headers },
+      });
+    }) as unknown as typeof fetch;
+    const client = new ApiClient({ baseUrl: "http://ledger", customFetch });
+    try {
+      await client.request({
+        path: "/v1/journal",
+        method: "GET",
+        format: "json",
+      });
+    } catch (error) {
+      expect(error).toBeInstanceOf(FavaApiError);
+      return error as FavaApiError;
+    }
+    throw new Error("expected 429 request to reject");
+  }
+
+  it.each([
+    ["positive integer", { "Retry-After": "42" }, 42],
+    ["trimmed integer", { "retry-after": " 15 " }, 15],
+    ["minimum positive integer", { "Retry-After": "1" }, 1],
+  ])(
+    "parses %s delta-seconds onto FavaApiError",
+    async (_label, headers, expected) => {
+      const error = await request429(headers);
+      expect(error).toMatchObject({ status: 429, retryAfter: expected });
+    },
+  );
+
+  it("preserves Retry-After even when an upstream 429 returns a non-JSON body", async () => {
+    const error = await request429(
+      { "Retry-After": "19" },
+      "<html>429 Too Many Requests</html>",
+      "text/html",
+    );
+    expect(error).toMatchObject({ status: 429, retryAfter: 19 });
+  });
+
+  it.each([
+    ["IMF-fixdate", "Mon, 14 Dec 2026 02:00:45 GMT", 45],
+    ["RFC 850 date", "Monday, 14-Dec-26 02:00:45 GMT", 45],
+    ["asctime date (GMT)", "Mon Dec 14 02:00:45 2026", 45],
+    [
+      "sub-second future IMF-fixdate rounds up to 1s",
+      "Mon, 14 Dec 2026 02:00:01 GMT",
+      1,
+    ],
+  ])(
+    "parses future %s HTTP-date into ceiling seconds",
+    async (_label, header, expected) => {
+      jest.spyOn(Date, "now").mockReturnValue(NOW);
+      const error = await request429({ "Retry-After": header });
+      expect(error).toMatchObject({ status: 429, retryAfter: expected });
+    },
+  );
+
+  it("parses single-digit day asctime HTTP-date (space-padded)", async () => {
+    jest
+      .spyOn(Date, "now")
+      .mockReturnValue(Date.parse("2026-12-06T08:49:00.000Z"));
+    const error = await request429({
+      "Retry-After": "Sun Dec  6 08:49:37 2026",
+    });
+    expect(error).toMatchObject({ status: 429, retryAfter: 37 });
+  });
+
+  it.each([
+    ["missing header", {}],
+    ["empty string", { "Retry-After": "" }],
+    ["whitespace only", { "Retry-After": "   " }],
+    ["zero", { "Retry-After": "0" }],
+    ["negative integer", { "Retry-After": "-5" }],
+    ["fractional seconds", { "Retry-After": "1.5" }],
+    ["fractional future year", { "Retry-After": "2099.5" }],
+    ["plus-prefixed integer", { "Retry-After": "+30" }],
+    ["unsafe integer", { "Retry-After": "9007199254740992" }],
+    ["unparseable text", { "Retry-After": "soon" }],
+    [
+      "ISO timestamp (not HTTP-date)",
+      { "Retry-After": "2099-01-01T00:00:00Z" },
+    ],
+    [
+      "impossible calendar date",
+      { "Retry-After": "Wed, 31 Feb 2099 07:28:00 GMT" },
+    ],
+    ["invalid hour", { "Retry-After": "Mon, 14 Dec 2026 25:00:00 GMT" }],
+    ["past HTTP-date", { "Retry-After": "Mon, 14 Dec 2026 01:59:59 GMT" }],
+    [
+      "elapsed HTTP-date (now > header)",
+      { "Retry-After": "Mon, 14 Dec 2026 02:00:00 GMT" },
+    ],
+  ])("ignores %s and leaves retryAfter undefined", async (_label, headers) => {
+    jest.spyOn(Date, "now").mockReturnValue(NOW);
+    const error = await request429(headers);
+    expect(error.status).toBe(429);
+    expect((error as { retryAfter?: unknown }).retryAfter).toBeUndefined();
+  });
+});

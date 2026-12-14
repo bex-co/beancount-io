@@ -430,7 +430,7 @@ export function favaApiErrorToDomainError(
         "the request URL exceeded the ledger's length limit; shorten the value or split it into smaller requests",
       );
     case 429:
-      return new RateLimitedError();
+      return new RateLimitedError(error.retryAfter);
     case 502:
     case 503:
     case 504:

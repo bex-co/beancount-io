@@ -307,6 +307,35 @@ describe("envelopeFromThrown", () => {
     const envelope = envelopeFromThrown(new RateLimitedError(42));
     expect(envelope.code).toBe("RATE_LIMITED");
     expect(envelope.retryAfter).toBe(42);
+    expect(envelope.hint).toBe(
+      "Wait `retryAfter` seconds before the next call. Reads have a much larger budget than writes; batch writes rather than looping.",
+    );
+    expect(renderErrorText(envelope)).toContain("\nRetry after: 42s");
+  });
+
+  // w31-routine/554: an upstream 429 without Retry-After leaves `retryAfter`
+  // absent; the fallback hint must not tell callers to read a missing field.
+  it("does not refer to retryAfter in the fallback hint when retryAfter is absent", () => {
+    for (const options of [{}, { surface: "resource" as const }]) {
+      const envelope = envelopeFromThrown(new RateLimitedError(), options);
+      expect(envelope.code).toBe("RATE_LIMITED");
+      expect(envelope.retryAfter).toBeUndefined();
+      expect(envelope.hint).not.toContain("retryAfter");
+      expect(envelope.hint).toMatch(/batch writes/i);
+      expect(renderErrorText(envelope)).not.toContain("Retry after:");
+      expect(renderErrorText(envelope)).not.toContain("retryAfter");
+    }
+  });
+
+  it("keeps an explicit hint on a rate-limit refusal without retryAfter", () => {
+    const envelope = envelopeFromThrown(
+      new RateLimitedError(undefined, "Shared quota busy", {
+        hint: "Wait for the shared window to reset.",
+      }),
+    );
+    expect(envelope.code).toBe("RATE_LIMITED");
+    expect(envelope.retryAfter).toBeUndefined();
+    expect(envelope.hint).toBe("Wait for the shared window to reset.");
   });
 
   it("gives an unbalanced transaction the residual in its hint", () => {
@@ -452,6 +481,49 @@ describe("splitToolFailure", () => {
     const stale = envelopeFromThrown(new ConflictError("Entry", "changed"));
     expect(stale).not.toHaveProperty("reasonCode");
     expect(stale).not.toHaveProperty("requestInProgress");
+  });
+
+  // w31-routine/554: tool failures returned through runToolSafely obey the
+  // same rule as thrown failures when RATE_LIMITED has no retryAfter.
+  it("matches RATE_LIMITED fallback hint to whether retryAfter is present", async () => {
+    const withRetry = await runToolSafely({
+      execute: async () => {
+        throw new RateLimitedError(30);
+      },
+      logger: { warn: () => {}, error: () => {} } as never,
+      message: "read",
+    });
+    const withRetryEnv = splitToolFailure(
+      withRetry as unknown as Record<string, unknown>,
+    ).envelope;
+    expect(withRetryEnv.code).toBe("RATE_LIMITED");
+    expect(withRetryEnv.retryAfter).toBe(30);
+    expect(withRetryEnv.hint).toBe(
+      "Wait `retryAfter` seconds before the next call. Reads have a much larger budget than writes; batch writes rather than looping.",
+    );
+
+    const withoutRetry = await runToolSafely({
+      execute: async () => {
+        throw new RateLimitedError();
+      },
+      logger: { warn: () => {}, error: () => {} } as never,
+      message: "read",
+    });
+    const withoutRetryEnv = splitToolFailure(
+      withoutRetry as unknown as Record<string, unknown>,
+    ).envelope;
+    expect(withoutRetryEnv.code).toBe("RATE_LIMITED");
+    expect(withoutRetryEnv.retryAfter).toBeUndefined();
+    expect(withoutRetryEnv.hint).not.toContain("retryAfter");
+    expect(withoutRetryEnv.hint).toMatch(/batch writes/i);
+
+    const explicitHint = splitToolFailure({
+      ok: false,
+      error: "Too many requests",
+      errorCode: "RATE_LIMITED",
+      errorHint: "Custom backoff advice",
+    }).envelope;
+    expect(explicitHint.hint).toBe("Custom backoff advice");
   });
 });
 

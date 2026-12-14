@@ -232,14 +232,26 @@ export interface EnvelopeOptions {
 }
 
 /**
- * The category fallback for the refusing surface. Only the two
- * validation categories name a catalog; every other fallback already
- * reads the same on tools, resources, and prompts.
+ * Fallback for `RATE_LIMITED` when no `retryAfter` value is carried (e.g. an
+ * upstream 429 without a `Retry-After` header, w31-routine/554): avoids
+ * directing callers to a nonexistent `retryAfter` field.
+ */
+const RATE_LIMITED_NO_RETRY_AFTER_HINT =
+  "Wait briefly and retry with backoff. Reads have a much larger budget than writes; batch writes rather than looping.";
+
+/**
+ * The category fallback for the refusing surface. The two validation
+ * categories name the surface's catalog, and `RATE_LIMITED` drops the
+ * `retryAfter` reference when no `retryAfter` value is carried.
  */
 function fallbackHintFor(
   category: ErrorCategory,
   options: EnvelopeOptions,
+  retryAfter?: number,
 ): string {
+  if (category === ErrorCategory.RATE_LIMITED && retryAfter === undefined) {
+    return RATE_LIMITED_NO_RETRY_AFTER_HINT;
+  }
   const fallback = CATEGORY_HINTS[category];
   if (options.surface === "resource") {
     if (category === ErrorCategory.BAD_USER_INPUT)
@@ -285,9 +297,14 @@ export function envelopeFromThrown(
 ): McpErrorEnvelope {
   if (error instanceof DomainError) {
     const metadata = error.metadata as { hint?: unknown } | undefined;
+    const carriers = carrierFields(error.metadata);
     // The throw site's own hint wins; the category fallback is what a
     // refusal that has nothing more specific to say still carries (w2/013).
-    const fallbackHint = fallbackHintFor(error.category, options);
+    const fallbackHint = fallbackHintFor(
+      error.category,
+      options,
+      carriers.retryAfter,
+    );
     let hint =
       typeof metadata?.hint === "string" ? metadata.hint : fallbackHint;
     let message = error.message;
@@ -299,7 +316,7 @@ export function envelopeFromThrown(
       code: error.category,
       message,
       hint,
-      ...carrierFields(error.metadata),
+      ...carriers,
     };
   }
   // A DomainError bounded its own echoes; anything else is bounded here
@@ -387,9 +404,24 @@ export function splitToolFailure(
   const message = uncoded
     ? unexpectedMessage(code as ErrorCategory, raw, options)
     : raw;
-  const fallbackHint =
-    CATEGORY_HINTS[code as ErrorCategory] ??
-    CATEGORY_HINTS[ErrorCategory.INTERNAL_SERVER_ERROR];
+  const carriers = carrierFields({
+    retryAfter,
+    newLedgerErrors,
+    limitOwner,
+    reasonCode,
+    requestInProgress,
+  });
+  const knownCategory = Object.prototype.hasOwnProperty.call(
+    CATEGORY_HINTS,
+    code,
+  )
+    ? (code as ErrorCategory)
+    : ErrorCategory.INTERNAL_SERVER_ERROR;
+  const fallbackHint = fallbackHintFor(
+    knownCategory,
+    options,
+    carriers.retryAfter,
+  );
   const hint = typeof errorHint === "string" ? errorHint : fallbackHint;
   const plain = PLAN_CATEGORIES.has(code as ErrorCategory)
     ? (text: string) => withoutPlanWording(text, fallbackHint)
@@ -399,13 +431,7 @@ export function splitToolFailure(
       code,
       message: plain(message),
       hint: plain(hint),
-      ...carrierFields({
-        retryAfter,
-        newLedgerErrors,
-        limitOwner,
-        reasonCode,
-        requestInProgress,
-      }),
+      ...carriers,
     },
     rest,
   };

@@ -12,6 +12,103 @@ const favaLogger = logger.child({ module: "fava-api-client" });
 
 const DEFAULT_TIMEOUT_MS = 30_000;
 
+const HTTP_MONTHS: Readonly<Record<string, number>> = {
+  Jan: 0,
+  Feb: 1,
+  Mar: 2,
+  Apr: 3,
+  May: 4,
+  Jun: 5,
+  Jul: 6,
+  Aug: 7,
+  Sep: 8,
+  Oct: 9,
+  Nov: 10,
+  Dec: 11,
+};
+
+// RFC 9110 §5.6.7 HTTP-date formats (IMF-fixdate, obsolete RFC 850, asctime).
+const IMF_FIXDATE =
+  /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), (\d{2}) ([A-Z][a-z]{2}) (\d{4}) (\d{2}):(\d{2}):(\d{2}) GMT$/;
+const RFC850_DATE =
+  /^(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday), (\d{2})-([A-Z][a-z]{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2}) GMT$/;
+const ASCTIME_DATE =
+  /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) ([A-Z][a-z]{2}) ( \d|\d{2}) (\d{2}):(\d{2}):(\d{2}) (\d{4})$/;
+
+function parseHttpDateMs(value: string, nowMs: number): number | undefined {
+  let dayStr: string;
+  let monStr: string;
+  let year: number;
+  let hourStr: string;
+  let minStr: string;
+  let secStr: string;
+
+  const imf = IMF_FIXDATE.exec(value);
+  if (imf) {
+    [, dayStr, monStr, , hourStr, minStr, secStr] = imf;
+    year = Number(imf[3]);
+  } else {
+    const rfc850 = RFC850_DATE.exec(value);
+    if (rfc850) {
+      [, dayStr, monStr, , hourStr, minStr, secStr] = rfc850;
+      const twoDigit = Number(rfc850[3]);
+      const currentYear = new Date(nowMs).getUTCFullYear();
+      const century = Math.floor(currentYear / 100) * 100;
+      year = century + twoDigit;
+      if (year - currentYear > 50) year -= 100;
+      else if (currentYear - year > 50) year += 100;
+    } else {
+      const asctime = ASCTIME_DATE.exec(value);
+      if (!asctime) return undefined;
+      [, monStr, dayStr, hourStr, minStr, secStr] = asctime;
+      year = Number(asctime[6]);
+    }
+  }
+
+  const month = HTTP_MONTHS[monStr];
+  if (month === undefined) return undefined;
+  const day = Number(dayStr);
+  const hour = Number(hourStr);
+  const minute = Number(minStr);
+  const second = Number(secStr);
+  if (hour > 23 || minute > 59 || second > 59) return undefined;
+
+  const ms = Date.UTC(year, month, day, hour, minute, second);
+  const date = new Date(ms);
+  if (
+    date.getUTCFullYear() !== year ||
+    date.getUTCMonth() !== month ||
+    date.getUTCDate() !== day
+  ) {
+    return undefined;
+  }
+  return ms;
+}
+
+/**
+ * Parse an RFC 9110 §10.2.3 `Retry-After` header (positive delta-seconds or a
+ * future HTTP-date) into positive integer seconds; returns `undefined` for
+ * absent, non-positive, elapsed, or malformed values.
+ */
+function parseRetryAfter(
+  header: string | null | undefined,
+  nowMs = Date.now(),
+): number | undefined {
+  if (typeof header !== "string") return undefined;
+  const trimmed = header.trim();
+  if (!trimmed) return undefined;
+
+  if (/^\d+$/.test(trimmed)) {
+    const seconds = Number(trimmed);
+    return Number.isSafeInteger(seconds) && seconds > 0 ? seconds : undefined;
+  }
+
+  const targetMs = parseHttpDateMs(trimmed, nowMs);
+  if (targetMs === undefined || targetMs <= nowMs) return undefined;
+  const seconds = Math.ceil((targetMs - nowMs) / 1000);
+  return Number.isSafeInteger(seconds) && seconds > 0 ? seconds : undefined;
+}
+
 /**
  * Thrown when a Fava API request fails with a non-2xx response. Carries the
  * full parsed error body (`status`/`body`) so callers can recognize
@@ -25,6 +122,8 @@ export class FavaApiError extends Error {
     public readonly body?: ErrorResponse,
     /** The request outlived its deadline; the ledger may still have acted on it. */
     public readonly timedOut = false,
+    /** Positive integer seconds from the upstream `Retry-After` header, when valid. */
+    public readonly retryAfter?: number,
   ) {
     super(message);
     this.name = "FavaApiError";
@@ -114,6 +213,11 @@ export class ApiClient extends Api<unknown> {
 
         const response = e as HttpResponse<unknown, ErrorResponse>;
         const err = response.error as ErrorResponse;
+        const retryAfter = parseRetryAfter(
+          typeof response?.headers?.get === "function"
+            ? response.headers.get("retry-after")
+            : null,
+        );
         favaLogger.error("[Fava API] failed", {
           method,
           path,
@@ -123,6 +227,8 @@ export class ApiClient extends Api<unknown> {
           err?.error ?? "Unknown API error",
           response.status,
           err,
+          false,
+          retryAfter,
         );
       }
     };
