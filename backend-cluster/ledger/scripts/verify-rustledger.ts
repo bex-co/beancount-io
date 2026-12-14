@@ -5710,11 +5710,37 @@ async function verifyStockOptionSpellings(): Promise<void> {
       ['option "infer_tolerance_from_cost" "on"'],
       true,
     ],
+    [
+      "infer_tolerance_from_cost escaped name with on (w31-routine/561)",
+      ['option "infer_t\\olerance_from_cost" "on"'],
+      true,
+    ],
+    [
+      "infer_tolerance_from_cost escaped value \\on (w31-routine/561)",
+      ['option "infer_tolerance_from_cost" "\\on"'],
+      true,
+    ],
+    [
+      "infer_tolerance_from_cost glued escaped name and \\on (w31-routine/561)",
+      ['option"infer_t\\olerance_from_cost""\\on"'],
+      true,
+    ],
     ["infer_tolerance_from_cost TRUE", on, true],
-    // Stock reads `yes` as false here, so the buy does not balance.
+    // Stock reads `yes`, `o\n` (newline) and `\true` (tab) as false here, so
+    // the buy does not balance.
     [
       "infer_tolerance_from_cost yes",
       ['option "infer_tolerance_from_cost" "yes"'],
+      false,
+    ],
+    [
+      "infer_tolerance_from_cost escaped newline o\\n (w31-routine/561)",
+      ['option "infer_tolerance_from_cost" "o\\n"'],
+      false,
+    ],
+    [
+      "infer_tolerance_from_cost escaped tab \\true (w31-routine/561)",
+      ['option "infer_tolerance_from_cost" "\\true"'],
       false,
     ],
     ["booking_method BOGUS", ['option "booking_method" "BOGUS"', ...on], false],
@@ -5731,14 +5757,16 @@ async function verifyStockOptionSpellings(): Promise<void> {
       `${label} is ${valid ? "accepted" : "refused"}, as stock does (got ${JSON.stringify(checked.errors.map((e) => `${e.severity} ${e.code} ${e.message}`))})`,
     );
   }
-  const yes = await parseLedgerFiles(
-    ledger('option "infer_tolerance_from_cost" "yes"'),
-    "main.bean",
-  );
-  assert(
-    yes.errors.every((e) => e.code === "E3001"),
-    `infer_tolerance_from_cost "yes" reports only the unbalanced buy, as stock does (got ${JSON.stringify(yes.errors.map((e) => e.message))})`,
-  );
+  for (const falseValue of ["yes", "o\\n"]) {
+    const checked = await parseLedgerFiles(
+      ledger(`option "infer_tolerance_from_cost" "${falseValue}"`),
+      "main.bean",
+    );
+    assert(
+      checked.errors.every((e) => e.code === "E3001"),
+      `infer_tolerance_from_cost "${falseValue}" reports only the unbalanced buy, as stock does (got ${JSON.stringify(checked.errors.map((e) => e.message))})`,
+    );
+  }
   const repeated = await parseLedgerFiles(
     ledger('option "title" "qa second title"', ...on),
     "main.bean",

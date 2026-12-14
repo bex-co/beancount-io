@@ -7,6 +7,7 @@ import { withGlobIncludesListed } from "./glob-includes";
 import { withoutCostsReadShort } from "./cost-read-short";
 import { withoutDirectivesAboveRefusedLines } from "./parse-refused-directives";
 import { withRepeatedHeaderTagsBlank } from "./repeated-header-tags";
+import { decodeStringLiteral } from "./plugins/collect-plugins";
 import { lowercaseBoolOffsets } from "./lowercase-bools";
 import { refusedDates } from "./refused-dates";
 import {
@@ -675,11 +676,23 @@ export function withCollapsedSigns(source: string): string {
   );
 }
 
+/** `"infer_tolerance_from_cost"` as written in a string literal, with any non-control escape (`\o`, `\_`, …). */
+const ESCAPED_TOLERANCE_FROM_COST_NAME = [..."infer_tolerance_from_cost"]
+  .map((ch) =>
+    ch === "n" || ch === "r" || ch === "t" ? ch : String.raw`\\?${ch}`,
+  )
+  .join("");
 const TOLERANCE_FROM_COST_RE = withStockLines(
-  /^[ \t]*option[ \t]*"infer_tolerance_from_cost"/mu,
+  new RegExp(
+    String.raw`^[ \t]*option[ \t]*"${ESCAPED_TOLERANCE_FROM_COST_NAME}"`,
+    "mu",
+  ),
 );
 const TOLERANCE_FROM_COST_OR_TOKEN_RE = withStockLines(
-  /^([ \t]*option[ \t]*"infer_tolerance_from_cost"[ \t]*)"([^"\\\n]*)"|"(?:[^"\\]|\\.)*"|;[^\n]*/gmu,
+  new RegExp(
+    String.raw`^([ \t]*option[ \t]*"((?:[^"\\\n]|\\[^\n])*)"[ \t]*)"((?:[^"\\\n]|\\[^\n])*)"(?=[ \t\r]*(?:;[^\n]*)?$)|"(?:[^"\\]|\\.)*"|;[^\n]*`,
+    "gmu",
+  ),
 );
 
 /**
@@ -689,17 +702,36 @@ const TOLERANCE_FROM_COST_OR_TOKEN_RE = withStockLines(
  * any case, or `1`, as true and every other value as false, with no error.
  * rustledger 0.24 takes `true` or `false` in any case, `1` or `0`, and
  * leaves the flag off for anything else, so `on` lost the cost tolerance a
- * buy needs to balance (w31-routine/139). Strings and `;` comments are matched whole,
- * so an option line inside a multi-line string is left as it is; a value with
- * an escape or a line break is not rewritten, so no line moves.
+ * buy needs to balance (w31-routine/139). Both strings' Beancount escapes are
+ * decoded and spacing around the string tokens is optional (w31-routine/561),
+ * so `option "infer_t\olerance_from_cost" "on"`,
+ * `option "infer_tolerance_from_cost" "\on"` and `option"…""…"` are rewritten
+ * too, while `"o\n"` (decoded `"o\n"`, not `"on"`) becomes `"FALSE"`. Strings
+ * and `;` comments are matched whole, so an option line inside a multi-line
+ * string is left as it is; a value with a line break is not rewritten, so no
+ * line moves.
  */
 export function withStockToleranceFromCost(source: string): string {
   if (!TOLERANCE_FROM_COST_RE.test(source)) return source;
   return source.replace(
     TOLERANCE_FROM_COST_OR_TOKEN_RE,
-    (token, head: string | undefined, value: string | undefined) => {
-      if (head === undefined || value === undefined) return token;
-      const lower = value.toLowerCase();
+    (
+      token,
+      head: string | undefined,
+      rawName: string | undefined,
+      rawValue: string | undefined,
+    ) => {
+      if (
+        head === undefined ||
+        rawName === undefined ||
+        rawValue === undefined
+      ) {
+        return token;
+      }
+      if (decodeStringLiteral(rawName) !== "infer_tolerance_from_cost") {
+        return token;
+      }
+      const lower = decodeStringLiteral(rawValue).toLowerCase();
       if (["true", "false", "1", "0"].includes(lower)) return token;
       return `${head}"${lower === "on" ? "TRUE" : "FALSE"}"`;
     },

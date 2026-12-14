@@ -355,18 +355,60 @@ describe("withStockToleranceFromCost", () => {
     expect(withStockToleranceFromCost(source)).toBe(source);
   });
 
-  it("leaves a comment, a multi-line string and an escaped value alone", () => {
+  it("leaves a comment, a multi-line string, trailing junk and a multi-line value alone", () => {
     const source = [
       `; ${option("on")}`,
       '2024-01-01 note Assets:Cash "first line',
       option("on"),
+      'option "infer_t\\olerance_from_cost" "\\on"',
       'last line"',
-      'option "infer_tolerance_from_cost" "o\\n"',
+      'option "infer_t\\olerance_from_cost" "\\on" extra',
       'option "infer_tolerance_from_cost" "two',
       'lines"',
       "",
     ].join("\n");
     expect(withStockToleranceFromCost(source)).toBe(source);
+  });
+
+  // w31-routine/561: Beancount decodes string escapes in both option name and
+  // value and allows optional whitespace around string tokens.
+  it("decodes escapes and allows optional spacing in option name and value (w31-routine/561)", () => {
+    expect(
+      withStockToleranceFromCost('option "infer_t\\olerance_from_cost" "on"'),
+    ).toBe('option "infer_t\\olerance_from_cost" "TRUE"');
+    expect(
+      withStockToleranceFromCost('option "infer_tolerance_from_cost" "\\on"'),
+    ).toBe('option "infer_tolerance_from_cost" "TRUE"');
+    expect(
+      withStockToleranceFromCost('option "infer_tolerance_from_cost" "O\\N"'),
+    ).toBe('option "infer_tolerance_from_cost" "TRUE"');
+    expect(
+      withStockToleranceFromCost('option"infer_t\\olerance_from_cost""\\on"'),
+    ).toBe('option"infer_t\\olerance_from_cost""TRUE"');
+    expect(
+      withStockToleranceFromCost(
+        'option"infer_t\\olerance_from_cost""\\on" ; note\u2028more\r\n',
+      ),
+    ).toBe('option"infer_t\\olerance_from_cost""TRUE" ; note\u2028more\r\n');
+    // Control escapes decode to control characters, not letters: "o\n" is
+    // "o<LF>" (false), "\true" is "<TAB>rue" (false), "t\rue" is "t<CR>ue" (false).
+    for (const value of ["o\\n", "\\true", "t\\rue", "on\\\\", '\\"on\\"']) {
+      expect(withStockToleranceFromCost(option(value))).toBe(option("FALSE"));
+    }
+    // Engine-accepted decoded values and control-escaped non-matching names stay as written.
+    const unchanged = [
+      'option "infer_t\\olerance_from_cost" "TRUE"',
+      'option "infer_tolerance_from_cost" "\\TRUE"',
+      'option "infer_tolerance_from_cost" "T\\RUE"',
+      'option "infer_tolerance_from_cost" "\\1"',
+      'option "infer_tolerance_from_cost" "\\0"',
+      'option "infer_tolerance_from_cost" "\\FALSE"',
+      'option "infer_\\tolerance_from_cost" "on"',
+      'option "i\\nfer_tolerance_from_cost" "on"',
+      'option "infe\\r_tolerance_from_cost" "on"',
+      "",
+    ].join("\n");
+    expect(withStockToleranceFromCost(unchanged)).toBe(unchanged);
   });
 
   it("is applied to the files the engine parses, includes too", () => {

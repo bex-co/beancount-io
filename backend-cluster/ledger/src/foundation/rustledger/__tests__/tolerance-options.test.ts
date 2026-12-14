@@ -63,9 +63,28 @@ describe("tolerance option scanners: spacing, escapes, and multiline strings (w3
       "escaped name and value",
       'option "infer_toler\\ance_from_cost" "TR\\UE"\n',
     ],
+    ["escaped name with on", 'option "infer_t\\olerance_from_cost" "on"\n'],
+    ["escaped value \\on", 'option "infer_tolerance_from_cost" "\\on"\n'],
+    [
+      "glued escaped name and \\on",
+      'option"infer_t\\olerance_from_cost""\\on"\n',
+    ],
     ["leading UTF-8 BOM", '\uFEFFoption"infer_tolerance_from_cost""TRUE"\n'],
   ])("scanInferToleranceFromCost reads %s", (_label, source) => {
     expect(scanInferToleranceFromCost([source])).toBe(true);
+  });
+
+  it("reads control-escaped infer_tolerance_from_cost values as false (w31-routine/561)", () => {
+    expect(
+      scanInferToleranceFromCost([
+        'option "infer_tolerance_from_cost" "o\\n"\n',
+      ]),
+    ).toBe(false);
+    expect(
+      scanInferToleranceFromCost([
+        'option "infer_tolerance_from_cost" "\\true"\n',
+      ]),
+    ).toBe(false);
   });
 
   it.each([
