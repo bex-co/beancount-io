@@ -622,6 +622,159 @@ describe("appending Beancount text through the real adapters", () => {
     },
   );
 
+  // w31-routine/572: indented top-level and syntax-recovered `pushtag`/`pushmeta`
+  // scopes in the target file execute in Beancount and rustledger, so appends
+  // must pop and re-push them at column 0 without false-triggering on metadata keys.
+  it.each(["rest", "gql", "mcp"] as const)(
+    "isolates appended entries from indented and syntax-recovered target scopes via %s (w31-routine/572)",
+    async (surface) => {
+      const txn = (date: string, payee: string, meta: string[] = []) =>
+        [
+          `${date} * "${payee}" "n"`,
+          ...meta,
+          "  Expenses:Food   1.00 USD",
+          "  Assets:Cash    -1.00 USD",
+        ].join("\n");
+      const indentedTarget = [
+        "  pushtag #qa-20261214-ind",
+        '  pushmeta qa_ind: "beta"',
+        "",
+        txn("2026-01-05", "First"),
+        "",
+        txn("2026-01-25", "Last"),
+        "",
+        "  popmeta qa_ind:",
+        "  poptag #qa-20261214-ind",
+        "",
+      ].join("\n");
+      const recoveredTarget = [
+        "#TODO pushtag #recov-tag",
+        '// pushmeta recov_meta: "beta"',
+        "",
+        txn("2026-01-05", "First", [
+          '  pushtag: "decoy"',
+          '  pushmeta: "decoy"',
+        ]),
+        "",
+        txn("2026-01-25", "Last"),
+        "",
+        "// popmeta recov_meta:",
+        "#TODO poptag #recov-tag",
+        "",
+      ].join("\n");
+      const decoyOnlyTarget = [
+        txn("2026-01-05", "First", ['  pushtag: "val"', '  pushmeta: "val"']),
+        "",
+        txn("2026-01-25", "Last"),
+        "",
+      ].join("\n");
+      const mid = `${txn("2026-01-15", "Mid")}\n`;
+
+      const f = await fixture();
+      f.state.files.set("sub/indpush.bean", indentedTarget);
+      f.state.files.set("sub/recovpush.bean", recoveredTarget);
+      f.state.files.set("sub/decoys.bean", decoyOnlyTarget);
+      try {
+        // 1. Indented top-level scopes (dryRun preview + commit)
+        const indDry = await f.call(surface, {
+          text: mid,
+          path: "sub/indpush.bean",
+          dryRun: true,
+        });
+        expect(indDry.ok).toBe(true);
+        const indPreview = indDry.ok
+          ? (indDry.data as Record<string, never>)
+          : {};
+        const [{ diff: indDiff }] = indPreview.diff as {
+          path: string;
+          diff: string;
+        }[];
+        expect(indDiff).toContain(
+          "+popmeta qa_ind:\n+poptag #qa-20261214-ind\n",
+        );
+        expect(indDiff).toContain(
+          '+pushtag #qa-20261214-ind\n+pushmeta qa_ind: "beta"\n',
+        );
+        expect(f.changeLedgerFiles).not.toHaveBeenCalled();
+
+        const indCommit = await f.call(surface, {
+          text: mid,
+          path: "sub/indpush.bean",
+        });
+        expect(indCommit.ok).toBe(true);
+        const indData = indCommit.ok
+          ? (indCommit.data as Record<string, never>)
+          : {};
+        const indWritten = f.state.files.get("sub/indpush.bean")!;
+        expect(indWritten).toBe(
+          [
+            "  pushtag #qa-20261214-ind",
+            '  pushmeta qa_ind: "beta"',
+            "",
+            txn("2026-01-05", "First"),
+            "",
+            "popmeta qa_ind:",
+            "poptag #qa-20261214-ind",
+            txn("2026-01-15", "Mid"),
+            "pushtag #qa-20261214-ind",
+            'pushmeta qa_ind: "beta"',
+            "",
+            txn("2026-01-25", "Last"),
+            "",
+            "  popmeta qa_ind:",
+            "  poptag #qa-20261214-ind",
+            "",
+          ].join("\n"),
+        );
+        const [{ line: indLine }] = indData.wrote as { line: number }[];
+        expect(indWritten.split("\n")[indLine - 1]).toBe(
+          '2026-01-15 * "Mid" "n"',
+        );
+        expect(indData.entryHashes).toEqual([
+          `hash-sub/indpush.bean:${indLine}`,
+        ]);
+
+        // 2. Syntax-recovered scopes (#TODO pushtag / // pushmeta)
+        const recCommit = await f.call(surface, {
+          text: mid,
+          path: "sub/recovpush.bean",
+        });
+        expect(recCommit.ok).toBe(true);
+        const recData = recCommit.ok
+          ? (recCommit.data as Record<string, never>)
+          : {};
+        const recWritten = f.state.files.get("sub/recovpush.bean")!;
+        expect(recWritten).toContain(
+          [
+            "popmeta recov_meta:",
+            "poptag #recov-tag",
+            txn("2026-01-15", "Mid"),
+            "pushtag #recov-tag",
+            'pushmeta recov_meta: "beta"',
+          ].join("\n"),
+        );
+        const [{ line: recLine }] = recData.wrote as { line: number }[];
+        expect(recWritten.split("\n")[recLine - 1]).toBe(
+          '2026-01-15 * "Mid" "n"',
+        );
+        expect(recData.entryHashes).toEqual([
+          `hash-sub/recovpush.bean:${recLine}`,
+        ]);
+
+        // 3. Decoy metadata keys only: no spurious pop/push emitted
+        const decoyCommit = await f.call(surface, {
+          text: mid,
+          path: "sub/decoys.bean",
+        });
+        expect(decoyCommit.ok).toBe(true);
+        const decoyWritten = f.state.files.get("sub/decoys.bean")!;
+        expect(decoyWritten).not.toMatch(/^(push|pop)(tag|meta)/m);
+      } finally {
+        await f.close();
+      }
+    },
+  );
+
   // w31-routine/018: a note or document inside the text's own `pushtag` was stored
   // without the tag, though Beancount and the engine both give it one.
   it.each(["rest", "gql", "mcp"] as const)(

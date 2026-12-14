@@ -222,22 +222,18 @@ const STATEMENT_FOLLOWERS: Readonly<Record<string, ReadonlySet<string>>> = {
   popmeta: new Set([" ", "\t", ";"]),
 };
 
-/**
- * The first configuration or stack statement keyword (`option`, `plugin`,
- * `include`, `pushtag`, `poptag`, `pushmeta`, `popmeta`) lexed on a single
- * stray-quote-masked line from `from` onward, outside strings and `;` comments
- * (w31-routine/559, w31-routine/566). Uses stock Beancount's longest-match
- * rules so strings (`"option"`), comments (`; option`), metadata keys
- * (`option:`, `my-option:`), tags/links (`#option`, `^include`), and accounts
- * (`Expenses:Option:Fee`, `Expenses:Stock-option`) are left untouched, while
- * statements placed at the start of an indented line or trailing after a
- * header, posting, metadata field, or closed string — spaced or glued — are
- * caught.
- */
-export function findStatementKeyword(
+const STACK_STATEMENT_KEYWORDS: ReadonlySet<string> = new Set([
+  "pushtag",
+  "poptag",
+  "pushmeta",
+  "popmeta",
+]);
+
+function scanStatementKeywords(
   maskedLine: string,
-  from = 0,
-): string | null {
+  from: number,
+  onKeyword: (word: string, at: number) => boolean | void,
+): void {
   let at = from;
   while (at < maskedLine.length) {
     const char = maskedLine[at]!;
@@ -245,7 +241,7 @@ export function findStatementKeyword(
       at += 1;
       continue;
     }
-    if (char === ";") return null;
+    if (char === ";") return;
     if (char === '"') {
       STRING.lastIndex = at;
       if (STRING.test(maskedLine)) {
@@ -254,7 +250,7 @@ export function findStatementKeyword(
       }
       // On a stray-quote-masked line, an unclosed `"` opens a real multiline
       // string whose body covers the rest of this line.
-      return null;
+      return;
     }
     const token = matchToken(maskedLine, at);
     if (token === undefined) {
@@ -271,12 +267,51 @@ export function findStatementKeyword(
         followers !== undefined &&
         (next === undefined || followers.has(next))
       ) {
-        return word;
+        if (onKeyword(word, at) === false) return;
       }
     }
     at = token.end;
   }
-  return null;
+}
+
+/**
+ * The first configuration or stack statement keyword (`option`, `plugin`,
+ * `include`, `pushtag`, `poptag`, `pushmeta`, `popmeta`) lexed on a single
+ * stray-quote-masked line from `from` onward, outside strings and `;` comments
+ * (w31-routine/559, w31-routine/566). Uses stock Beancount's longest-match
+ * rules so strings (`"option"`), comments (`; option`), metadata keys
+ * (`option:`, `my-option:`), tags/links (`#option`, `^include`), and accounts
+ * (`Expenses:Option:Fee`, `Expenses:Stock-option`) are left untouched, while
+ * statements placed at the start of an indented line or trailing after a
+ * header, posting, metadata field, or closed string — spaced or glued — are
+ * caught.
+ */
+export function findStatementKeyword(
+  maskedLine: string,
+  from = 0,
+): string | null {
+  let found: string | null = null;
+  scanStatementKeywords(maskedLine, from, (word) => {
+    found = word;
+    return false;
+  });
+  return found;
+}
+
+/**
+ * Column index of the last stack statement keyword (`pushtag`, `poptag`,
+ * `pushmeta`, `popmeta`) lexed on a single stray-quote-masked line, outside
+ * strings and `;` comments, unless a configuration keyword (`option`,
+ * `plugin`, `include`) follows it (w31-routine/572). Mirrors stock Beancount's
+ * parser recovery: an earlier statement on the same line is dropped when
+ * another statement starts later on that line.
+ */
+export function findLastStackStatementStart(maskedLine: string): number | null {
+  let last: number | null = null;
+  scanStatementKeywords(maskedLine, 0, (word, at) => {
+    last = STACK_STATEMENT_KEYWORDS.has(word) ? at : null;
+  });
+  return last;
 }
 
 /**

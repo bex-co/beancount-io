@@ -1572,6 +1572,506 @@ describe("insertDirectives around the target file's pushtag/pushmeta scopes", ()
       ),
     );
   });
+
+  // w31-routine/572: stock Beancount and rustledger execute indented top-level
+  // and syntax-recovered `pushtag`/`pushmeta` statements in the target file.
+  describe("indented and syntax-recovered target-file stack statements (w31-routine/572)", () => {
+    it("isolates an entry inside indented top-level pushtag/pushmeta scopes and closes on indented pops", () => {
+      const scoped = [
+        "  pushtag #qa-20261214-ind",
+        '  pushmeta qa_ind: "beta"',
+        "",
+        txn("2026-01-05", "First"),
+        "",
+        txn("2026-01-25", "Last"),
+        "",
+        "  popmeta qa_ind:",
+        "  poptag #qa-20261214-ind",
+      ];
+      const mid = insert(scoped, txn("2026-01-15", "Mid"));
+      expect(mid.content).toBe(
+        file(
+          "  pushtag #qa-20261214-ind",
+          '  pushmeta qa_ind: "beta"',
+          "",
+          txn("2026-01-05", "First"),
+          "",
+          "popmeta qa_ind:",
+          "poptag #qa-20261214-ind",
+          txn("2026-01-15", "Mid"),
+          "pushtag #qa-20261214-ind",
+          'pushmeta qa_ind: "beta"',
+          "",
+          txn("2026-01-25", "Last"),
+          "",
+          "  popmeta qa_ind:",
+          "  poptag #qa-20261214-ind",
+        ),
+      );
+      expect(mid.at).toEqual(['2026-01-15 * "Mid" "note"']);
+
+      // Before the first entry: never steps above indented pushes, wraps with
+      // valid column-0 pops and pushes instead.
+      const early = insert(scoped, txn("2026-01-01", "Early"));
+      expect(early.content).toBe(
+        file(
+          "  pushtag #qa-20261214-ind",
+          '  pushmeta qa_ind: "beta"',
+          "",
+          "popmeta qa_ind:",
+          "poptag #qa-20261214-ind",
+          txn("2026-01-01", "Early"),
+          "pushtag #qa-20261214-ind",
+          'pushmeta qa_ind: "beta"',
+          txn("2026-01-05", "First"),
+          "",
+          txn("2026-01-25", "Last"),
+          "",
+          "  popmeta qa_ind:",
+          "  poptag #qa-20261214-ind",
+        ),
+      );
+      expect(early.at).toEqual(['2026-01-01 * "Early" "note"']);
+
+      // After the indented pops: scope is closed, so no pop/push wrapper.
+      const after = insert(scoped, txn("2026-01-30", "After"));
+      expect(after.content).toBe(
+        file(...scoped, "", txn("2026-01-30", "After")),
+      );
+
+      // Multiple directives share the gap opened around the first one.
+      const two = insert(
+        scoped,
+        file(txn("2026-01-15", "One"), "", txn("2026-01-16", "Two")),
+      );
+      expect(
+        two.lines.filter((line) => /^(push|pop)(tag|meta)/.test(line)),
+      ).toEqual([
+        "popmeta qa_ind:",
+        "poptag #qa-20261214-ind",
+        "pushtag #qa-20261214-ind",
+        'pushmeta qa_ind: "beta"',
+      ]);
+      expect(two.at).toEqual([
+        '2026-01-15 * "One" "note"',
+        '2026-01-16 * "Two" "note"',
+      ]);
+    });
+
+    it("handles tab-indented and glued indented stack statements", () => {
+      const scoped = [
+        "\tpushtag#tab-tag ; inline note",
+        '\tpushmeta tab_key: "v" ; inline note',
+        txn("2026-01-05", "First"),
+        "",
+        txn("2026-01-25", "Last"),
+        "\tpopmeta tab_key:",
+        "\tpoptag#tab-tag",
+      ];
+      const { content, at } = insert(scoped, txn("2026-01-15", "Mid"));
+      expect(content).toBe(
+        file(
+          "\tpushtag#tab-tag ; inline note",
+          '\tpushmeta tab_key: "v" ; inline note',
+          txn("2026-01-05", "First"),
+          "",
+          "popmeta tab_key:",
+          "poptag #tab-tag",
+          txn("2026-01-15", "Mid"),
+          "pushtag#tab-tag",
+          'pushmeta tab_key: "v"',
+          "",
+          txn("2026-01-25", "Last"),
+          "\tpopmeta tab_key:",
+          "\tpoptag#tab-tag",
+        ),
+      );
+      expect(at).toEqual(['2026-01-15 * "Mid" "note"']);
+    });
+
+    it("isolates entries inside syntax-recovered column-0 scopes without copying error prefixes or stepping above them", () => {
+      const scoped = [
+        "#TODO pushtag #trip ; recovered tag",
+        '// pushmeta proj: "beta" ; recovered meta',
+        txn("2026-01-05", "First"),
+        "",
+        txn("2026-01-25", "Last"),
+        "// popmeta proj:",
+        "#TODO poptag #trip",
+      ];
+      const mid = insert(scoped, txn("2026-01-15", "Mid"));
+      expect(mid.content).toBe(
+        file(
+          "#TODO pushtag #trip ; recovered tag",
+          '// pushmeta proj: "beta" ; recovered meta',
+          txn("2026-01-05", "First"),
+          "",
+          "popmeta proj:",
+          "poptag #trip",
+          txn("2026-01-15", "Mid"),
+          "pushtag #trip",
+          'pushmeta proj: "beta"',
+          "",
+          txn("2026-01-25", "Last"),
+          "// popmeta proj:",
+          "#TODO poptag #trip",
+        ),
+      );
+      expect(mid.at).toEqual(['2026-01-15 * "Mid" "note"']);
+
+      // Before First: stays below the recovered lines rather than stepping above.
+      const early = insert(scoped, txn("2026-01-01", "Early"));
+      expect(early.content).toBe(
+        file(
+          "#TODO pushtag #trip ; recovered tag",
+          '// pushmeta proj: "beta" ; recovered meta',
+          "",
+          "popmeta proj:",
+          "poptag #trip",
+          txn("2026-01-01", "Early"),
+          "pushtag #trip",
+          'pushmeta proj: "beta"',
+          txn("2026-01-05", "First"),
+          "",
+          txn("2026-01-25", "Last"),
+          "// popmeta proj:",
+          "#TODO poptag #trip",
+        ),
+      );
+
+      // After recovered pops (and a later transaction so insertion lands past them).
+      const closed = [...scoped, "", txn("2026-01-28", "AfterPop")];
+      const after = insert(closed, txn("2026-01-30", "After"));
+      expect(after.content).toBe(
+        file(...closed, "", txn("2026-01-30", "After")),
+      );
+    });
+
+    it.each([
+      ['option "title" "T" pushtag #opt', "poptag #opt", "pushtag #opt"],
+      ['2026-01-02 * "Hdr" pushtag #hdr', "poptag #hdr", "pushtag #hdr"],
+      ["old pushtag #old", "poptag #old", "pushtag #old"],
+      ["pushtag #dropped pushtag #kept", "poptag #kept", "pushtag #kept"],
+      ["pushtagpushtag #glued", "poptag #glued", "pushtag #glued"],
+      ['//pushmeta proj:"tight"', "popmeta proj:", 'pushmeta proj:"tight"'],
+    ])(
+      "recovers trailing stack statement on %p and re-pushes at column 0",
+      (opener, expectedPop, expectedPush) => {
+        const scoped = [
+          opener,
+          "",
+          txn("2026-01-05", "First"),
+          "",
+          txn("2026-01-25", "Last"),
+        ];
+        const { content } = insert(scoped, txn("2026-01-15", "Mid"));
+        expect(content).toBe(
+          file(
+            opener,
+            "",
+            txn("2026-01-05", "First"),
+            "",
+            expectedPop,
+            txn("2026-01-15", "Mid"),
+            expectedPush,
+            "",
+            txn("2026-01-25", "Last"),
+          ),
+        );
+      },
+    );
+
+    it("tracks poptag dropped by a trailing pushtag and drops statements superseded by option or dated directive", () => {
+      // `poptag #a` is dropped when `pushtag #b` follows on the same line, so both stay open.
+      const chained = [
+        "pushtag #a",
+        "poptag #a pushtag #b",
+        txn("2026-01-05", "First"),
+        "",
+        txn("2026-01-25", "Last"),
+      ];
+      expect(insert(chained, txn("2026-01-15", "Mid")).content).toBe(
+        file(
+          "pushtag #a",
+          "poptag #a pushtag #b",
+          txn("2026-01-05", "First"),
+          "",
+          "poptag #b",
+          "poptag #a",
+          txn("2026-01-15", "Mid"),
+          "pushtag #a",
+          "pushtag #b",
+          "",
+          txn("2026-01-25", "Last"),
+        ),
+      );
+
+      // A statement superseded by `option` or a dated directive on the same line pushes nothing.
+      const superseded = [
+        'pushtag #drop-opt option "title" "T"',
+        'pushtag #drop-date 2026-01-02 * "Recovered"',
+        'pushmeta drop_k: "v" option "title" "T"',
+        "pushmeta drop_kw: option",
+        txn("2026-01-05", "First"),
+        "",
+        txn("2026-01-25", "Last"),
+      ];
+      expect(insert(superseded, txn("2026-01-15", "Mid")).content).toBe(
+        file(
+          ...superseded.slice(0, 5),
+          "",
+          txn("2026-01-15", "Mid"),
+          ...superseded.slice(5),
+        ),
+      );
+    });
+
+    it("tracks indented and trailing stack statements recovered inside a dated directive body", () => {
+      const inBody = [
+        '2026-01-05 * "First"',
+        "  Expenses:Food:Coffee  1.00 USD",
+        "  Assets:Bank:Checking  -1.00 USD pushtag #from-post",
+        '  ref: "x" pushmeta from_meta: "m"',
+        "",
+        txn("2026-01-25", "Last"),
+      ];
+      // Note: `Assets:Bank:Checking -1.00 USD pushtag #from-post` drops `First`
+      // and ends the dated block; the next indented `ref: "x" pushmeta ...` is
+      // outside a dated block so only `#from-post` executes.
+      expect(insert(inBody, txn("2026-01-15", "Mid")).content).toBe(
+        file(
+          ...inBody.slice(0, 4),
+          "",
+          "poptag #from-post",
+          txn("2026-01-15", "Mid"),
+          "pushtag #from-post",
+          ...inBody.slice(4),
+        ),
+      );
+
+      const separateMeta = [
+        '2026-01-05 * "First"',
+        '  ref: "x" pushmeta from_meta: "m"',
+        "",
+        txn("2026-01-25", "Last"),
+      ];
+      expect(insert(separateMeta, txn("2026-01-15", "Mid")).content).toBe(
+        file(
+          ...separateMeta.slice(0, 2),
+          "",
+          "popmeta from_meta:",
+          txn("2026-01-15", "Mid"),
+          'pushmeta from_meta: "m"',
+          ...separateMeta.slice(2),
+        ),
+      );
+    });
+
+    it("does not trigger on transaction metadata keys, strings, comments, tags, accounts, skipped lines, or top-level indented error lines", () => {
+      const decoys = [
+        "* Heading pushtag #skip-star",
+        "# Heading pushtag #skip-hash",
+        "  // pushtag #ind-error-top",
+        '  foo: "val" pushtag #ind-key-top',
+        "  * pushtag #ind-star-top",
+        '  pushtag: "top-decoy"',
+        '  pushmeta: "top-decoy"',
+        'foo"bar pushtag #after-stray',
+        '  pushmeta stray_unclosed: "never closed',
+        '  pushmeta bad_two: "a" "b"',
+        "  pushmeta bad_bool: true",
+        "  pushmeta bad_date: 2026-02-30",
+        "  pushtag #bad1 #bad2",
+        "  pushtag1 #glued-num",
+        "#TODO pushtag #bad-bang!",
+        "",
+        '2026-01-05 * "First"',
+        '  pushtag: "val"',
+        '  pushmeta: "val"',
+        '  poptag: "val"',
+        '  popmeta: "val"',
+        '  memo: "pushtag #in-string"',
+        "  tagref: #pushtag",
+        "  linkref: ^pushmeta",
+        "  ; pushtag #in-comment",
+        "  Expenses:Pushtag:Coffee  1.00 USD",
+        '  Assets:Pushmeta-Bank    -1.00 USD ; pushmeta k: "in-comment"',
+        "",
+        txn("2026-01-25", "Last"),
+      ];
+      const { content } = insert(decoys, txn("2026-01-15", "Mid"));
+      expect(content).toBe(
+        file(
+          ...decoys.slice(0, 27),
+          "",
+          txn("2026-01-15", "Mid"),
+          ...decoys.slice(27),
+        ),
+      );
+
+      // Multiline pushmeta with trailing tokens after its closing quote opens no scope.
+      const badMultiline = [
+        '  pushmeta bad_multi: "line one',
+        'line two" "extra"',
+        txn("2026-01-05", "First"),
+        "",
+        txn("2026-01-25", "Last"),
+      ];
+      expect(insert(badMultiline, txn("2026-01-15", "Mid")).content).toBe(
+        file(
+          ...badMultiline.slice(0, 3),
+          "",
+          txn("2026-01-15", "Mid"),
+          ...badMultiline.slice(3),
+        ),
+      );
+
+      // Truly unclosed quote in an indented pushmeta (no closing quote anywhere) opens no scope.
+      const unclosedOnly = [
+        '  pushmeta stray: "never closes',
+        "2026-01-05 open Assets:Cash",
+        "",
+        "2026-01-25 open Expenses:Food",
+      ];
+      expect(
+        insertDirectives(
+          `${unclosedOnly.join("\n")}\n`,
+          parseDirectiveText("2026-01-15 open Expenses:Coffee"),
+        ).content,
+      ).not.toContain("popmeta stray:");
+
+      // Incoming appended text still refuses empty pushmeta (only target-file scanning allows it).
+      expect(() =>
+        parseDirectiveText(
+          "pushmeta flag:\n2026-01-02 open Assets:Cash\npopmeta flag:",
+        ),
+      ).toThrow("line 1: `pushmeta` needs a value: pushmeta flag:");
+    });
+
+    it("handles empty-value pushmeta, multiline indented/recovered pushmeta, mixed scopes, BOM, and CRLF", () => {
+      // Empty-value pushmeta (pushes key: null in Beancount)
+      const emptyMeta = [
+        "  pushmeta flag: ; no value",
+        txn("2026-01-05", "First"),
+        "",
+        txn("2026-01-25", "Last"),
+        "  popmeta flag:",
+      ];
+      expect(insert(emptyMeta, txn("2026-01-15", "Mid")).content).toBe(
+        file(
+          "  pushmeta flag: ; no value",
+          txn("2026-01-05", "First"),
+          "",
+          "popmeta flag:",
+          txn("2026-01-15", "Mid"),
+          "pushmeta flag:",
+          "",
+          txn("2026-01-25", "Last"),
+          "  popmeta flag:",
+        ),
+      );
+
+      // Multiline pushmeta on indented and recovered lines
+      for (const prefix of ["  ", "// "]) {
+        const multiline = [
+          `${prefix}pushmeta memo: "line one`,
+          'line two"',
+          txn("2026-01-05", "First"),
+          "",
+          txn("2026-01-25", "Last"),
+          "popmeta memo:",
+        ];
+        expect(insert(multiline, txn("2026-01-15", "Mid")).content).toBe(
+          file(
+            `${prefix}pushmeta memo: "line one`,
+            'line two"',
+            txn("2026-01-05", "First"),
+            "",
+            "popmeta memo:",
+            txn("2026-01-15", "Mid"),
+            'pushmeta memo: "line one',
+            'line two"',
+            "",
+            txn("2026-01-25", "Last"),
+            "popmeta memo:",
+          ),
+        );
+        // Before First: never steps above indented/recovered multiline pushmeta.
+        expect(insert(multiline, txn("2026-01-01", "Early")).content).toBe(
+          file(
+            `${prefix}pushmeta memo: "line one`,
+            'line two"',
+            "",
+            "popmeta memo:",
+            txn("2026-01-01", "Early"),
+            'pushmeta memo: "line one',
+            'line two"',
+            txn("2026-01-05", "First"),
+            "",
+            txn("2026-01-25", "Last"),
+            "popmeta memo:",
+          ),
+        );
+      }
+
+      // Outer indented push + inner plain column-0 push: steps above inner only.
+      const mixed = [
+        "  pushtag #outer",
+        "pushtag #inner",
+        txn("2026-01-05", "Scoped"),
+        "poptag #inner",
+        "  poptag #outer",
+      ];
+      expect(insert(mixed, txn("2026-01-01", "Early")).content).toBe(
+        file(
+          "  pushtag #outer",
+          "",
+          "poptag #outer",
+          txn("2026-01-01", "Early"),
+          "pushtag #outer",
+          "",
+          "pushtag #inner",
+          txn("2026-01-05", "Scoped"),
+          "poptag #inner",
+          "  poptag #outer",
+        ),
+      );
+
+      // BOM + CRLF with indented and recovered pushes
+      const bomCrlf = [
+        "\uFEFF  pushtag #bom-ind",
+        '// pushmeta bom_meta: "beta"',
+        txn("2026-01-05", "First"),
+        "",
+        txn("2026-01-25", "Last"),
+        "  popmeta bom_meta:",
+        "  poptag #bom-ind",
+        "",
+      ].join("\r\n");
+      const bomResult = insertDirectives(
+        bomCrlf,
+        parseDirectiveText(txn("2026-01-15", "Mid")),
+      );
+      expect(bomResult.content).toBe(
+        [
+          "\uFEFF  pushtag #bom-ind",
+          '// pushmeta bom_meta: "beta"',
+          txn("2026-01-05", "First").replace(/\n/g, "\r\n"),
+          "",
+          "popmeta bom_meta:",
+          "poptag #bom-ind",
+          txn("2026-01-15", "Mid").replace(/\n/g, "\r\n"),
+          "pushtag #bom-ind",
+          'pushmeta bom_meta: "beta"',
+          "",
+          txn("2026-01-25", "Last").replace(/\n/g, "\r\n"),
+          "  popmeta bom_meta:",
+          "  poptag #bom-ind",
+          "",
+        ].join("\r\n"),
+      );
+    });
+  });
 });
 
 // w1/197: an append rewrote every line of a CRLF file to LF, so each append to
@@ -2445,6 +2945,20 @@ describe("where insertDirectives says it wrote", () => {
     [
       "an entry inside a pushtag scope, which closes and reopens it",
       scoped,
+      txn("2026-09-03", "New"),
+    ],
+    [
+      "an entry inside indented and recovered scopes (w31-routine/572)",
+      [
+        "  pushtag #ind",
+        '// pushmeta proj: "beta"',
+        txn("2026-09-02", "First"),
+        "",
+        txn("2026-09-05", "Last"),
+        "  popmeta proj:",
+        "  poptag #ind",
+        "",
+      ].join("\n"),
       txn("2026-09-03", "New"),
     ],
     ["a CRLF file", existing.replace(/\n/g, "\r\n"), txn("2026-02-05", "Feb")],

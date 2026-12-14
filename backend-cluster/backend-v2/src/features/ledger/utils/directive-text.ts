@@ -5,6 +5,7 @@ import { isRefusedDate, refusesLineStart } from "./refused-line-start";
 import { isSkippedLine } from "./skipped-line";
 import {
   DATED_HEADER_TOKEN,
+  findLastStackStatementStart,
   findRecoveredDatedHeader,
   findStatementKeyword,
   withStrayQuotesMasked,
@@ -224,14 +225,22 @@ function isOneMetadataValue(value: string): boolean {
  * Read a stack statement at column 0: null when the line is not one, and
  * what is wrong with it, as a string, when it is one written wrongly.
  */
-function readStackStatement(line: string): StackStatement | string | null {
+function readStackStatement(
+  line: string,
+  {
+    allowEmptyPushmeta = false,
+    strictTag = false,
+  }: { allowEmptyPushmeta?: boolean; strictTag?: boolean } = {},
+): StackStatement | string | null {
   const keyword = /^(pushtag|poptag|pushmeta|popmeta)\b/.exec(line)?.[1] as
     | StackStatement["keyword"]
     | undefined;
   if (!keyword) return null;
   const body = line.slice(keyword.length, commentStart(line)).trim();
   if (keyword === "pushtag" || keyword === "poptag") {
-    const tag = /^#([^\s#^]+)$/.exec(body)?.[1];
+    const tag = (strictTag ? /^#([A-Za-z0-9_/.-]+)$/ : /^#([^\s#^]+)$/).exec(
+      body,
+    )?.[1];
     return tag ? { keyword, tag } : `\`${keyword}\` takes one #tag`;
   }
   const pair = /^([a-z][A-Za-z0-9_-]+):\s*(.*)$/.exec(body);
@@ -242,7 +251,11 @@ function readStackStatement(line: string): StackStatement | string | null {
       : `\`${keyword}\` takes a metadata key`;
   }
   const [, key, value] = pair;
-  if (keyword === "pushmeta" && !value) return "`pushmeta` needs a value";
+  if (keyword === "pushmeta" && !value) {
+    return allowEmptyPushmeta
+      ? { keyword, key, value }
+      : "`pushmeta` needs a value";
+  }
   // Beancount refuses either and drops it, so it pushes or pops nothing
   // (w31-routine/243).
   if (keyword === "pushmeta" && !isOneMetadataValue(value)) {
@@ -802,7 +815,12 @@ export function insertDirectives(
       !takenIntoString(working, placed, block)
         ? placed
         : past;
-    const { at, open, stepped } = outsideScopes(working, below, startsInString);
+    const { at, open, stepped } = outsideScopes(
+      working,
+      read,
+      below,
+      startsInString,
+    );
     // `at > 0` already implies the file is non-empty and that `working[at-1]`
     // exists, so this is the whole condition.
     const prefix = at > 0 && !isBlank(working[at - 1]) ? [""] : [];
@@ -1162,97 +1180,217 @@ interface OpenPush {
   readonly push: readonly string[];
 }
 
-/** A well-formed stack statement in an existing file; anything else is null. */
+const MAY_HOLD_STACK_STATEMENT = /(?:push|pop)(?:tag|meta)/;
+const MAY_PUSH_STATEMENT = /push(?:tag|meta)/;
+
+/** A well-formed stack statement at column 0 of `line`; anything else is null. */
 function fileStatement(line: string): StackStatement | null {
-  const statement = readStackStatement(line);
+  const statement = readStackStatement(line, {
+    allowEmptyPushmeta: true,
+    strictTag: true,
+  });
   return typeof statement === "object" ? statement : null;
+}
+
+/**
+ * A plain column-0 stack statement on `line` (no indent, no error prefix, no
+ * stray quote): the only push `outsideScopes` may step back over without
+ * splitting an error line or a dated directive (w31-routine/572).
+ */
+function plainFileStatement(
+  line: string,
+  masked: string,
+): StackStatement | null {
+  return masked === line ? fileStatement(line) : null;
+}
+
+/**
+ * Whether a column-0 line that did not resolve to a stack statement starts (or
+ * recovers) a dated directive whose indented body continues onto later lines.
+ */
+function startsDatedBlock(line: string, masked: string): boolean {
+  const head = directiveHead(line);
+  if (!head) return findRecoveredDatedHeader(masked) !== null;
+  if (head.date !== null) return true;
+  const pushmetaKey = PUSHMETA_KEY.exec(masked);
+  const from = pushmetaKey
+    ? pushmetaKey[0].length
+    : (/^([a-z]+)\b/.exec(masked)?.[0].length ?? 0);
+  return (
+    findRecoveredDatedHeader(masked, {
+      from,
+      skipMetaValue: pushmetaKey !== null,
+    }) !== null
+  );
+}
+
+/**
+ * The target-file stack statement active on `line` (with its stray-quote-masked
+ * text `masked`), plus the column-0 slice it starts at, or `null` when none
+ * executes there (w31-routine/572).
+ *
+ * Matches stock Beancount and the ledger service (`withDeclarationsAsRead` +
+ * `probeBlocks` + `PushScopes`): plain column-0 statements, indented top-level
+ * stack statements outside dated bodies (without mistaking metadata keys like
+ * `  pushtag: "val"` or indented error lines for them), and syntax-recovered
+ * statements on column-0 lines or inside dated-directive bodies.
+ */
+function targetStackStatement(
+  line: string,
+  masked: string,
+  inDatedBlock: boolean,
+): { statement: StackStatement; slice: string } | null {
+  if (masked !== line || !MAY_HOLD_STACK_STATEMENT.test(masked)) return null;
+  if (isContinuation(line) && !inDatedBlock) {
+    const slice = line.trimStart();
+    const statement = fileStatement(slice);
+    return statement ? { statement, slice } : null;
+  }
+  const at = findLastStackStatementStart(masked);
+  if (at === null) return null;
+  const slice = line.slice(at);
+  const statement = fileStatement(slice);
+  return statement ? { statement, slice } : null;
 }
 
 /**
  * The `pushtag`/`pushmeta` scopes open where line `end` starts, oldest first.
  * A pop closes the latest push of its tag or key, as in Beancount; one that
- * closes nothing is the file's own error and changes nothing here.
+ * closes nothing is the file's own error and changes nothing here. Recognizes
+ * plain column-0, indented top-level, and syntax-recovered stack statements
+ * (w31-routine/572), emitting clean column-0 slices for re-pushing.
  */
 function openPushes(
   lines: readonly string[],
+  read: readonly string[],
   end: number,
   startsInString: readonly boolean[],
 ): OpenPush[] {
+  let hasPush = false;
+  for (let i = 0; i < end; i += 1) {
+    if (MAY_PUSH_STATEMENT.test(lines[i])) {
+      hasPush = true;
+      break;
+    }
+  }
+  if (!hasPush) return [];
+
   const open: OpenPush[] = [];
+  let inDatedBlock = false;
   for (let index = 0; index < end; index += 1) {
     if (startsInString[index]) continue;
     const line = lines[index];
-    const statement = fileStatement(line);
-    if (!statement) continue;
-    const pop =
-      "tag" in statement
-        ? `poptag #${statement.tag}`
-        : `popmeta ${statement.key}:`;
-    if (statement.keyword.startsWith("push")) {
-      let scan = scanLine(line);
-      const push = [
-        scan.inString ? line : line.slice(0, scan.comment).trimEnd(),
-      ];
-      while (scan.inString && index + 1 < end) {
-        index += 1;
-        const continuation = lines[index];
-        scan = scanLine(continuation, true);
-        push.push(
-          scan.inString
-            ? continuation
-            : continuation.slice(0, scan.comment).trimEnd(),
-        );
-      }
-      open.push({ pop, push });
-    } else {
-      const at = open.map((push) => push.pop).lastIndexOf(pop);
-      if (at !== -1) open.splice(at, 1);
+    const masked = read[index];
+    if (isBlank(line)) {
+      inDatedBlock = false;
+      continue;
     }
+    if (isComment(line)) {
+      if (!isContinuation(line)) inDatedBlock = false;
+      continue;
+    }
+    if (!isContinuation(line) && isSkippedLine(line)) {
+      inDatedBlock = false;
+      continue;
+    }
+    const found = targetStackStatement(line, masked, inDatedBlock);
+    if (found) {
+      inDatedBlock = false;
+      const { statement, slice } = found;
+      const pop =
+        "tag" in statement
+          ? `poptag #${statement.tag}`
+          : `popmeta ${statement.key}:`;
+      if (statement.keyword.startsWith("push")) {
+        let scan = scanLine(slice);
+        const push = [
+          scan.inString ? slice : slice.slice(0, scan.comment).trimEnd(),
+        ];
+        let valid = true;
+        while (scan.inString && index + 1 < end) {
+          index += 1;
+          const continuation = lines[index];
+          const contMasked = read[index];
+          if (contMasked !== continuation) valid = false;
+          scan = scanLine(contMasked, true);
+          if (!scan.inString) {
+            const after = afterClosedString(contMasked);
+            if (
+              after === null ||
+              contMasked.slice(after, scan.comment).trim() !== ""
+            ) {
+              valid = false;
+            }
+          }
+          push.push(
+            scan.inString
+              ? continuation
+              : continuation.slice(0, scan.comment).trimEnd(),
+          );
+        }
+        if (valid && !scan.inString) open.push({ pop, push });
+      } else {
+        const at = open.map((push) => push.pop).lastIndexOf(pop);
+        if (at !== -1) open.splice(at, 1);
+      }
+      continue;
+    }
+    if (isContinuation(line)) {
+      if (inDatedBlock && masked === line && findStatementKeyword(masked)) {
+        inDatedBlock = false;
+      }
+      continue;
+    }
+    inDatedBlock = masked === line && startsDatedBlock(line, masked);
   }
   return open;
 }
 
-/** A line a directive may step back over: a blank, a column-0 comment, a push. */
-const precedesScope = (line: string) =>
+/** A line a directive may step back over: a blank, a column-0 comment, a plain column-0 push. */
+const precedesScope = (line: string, masked: string) =>
   isBlank(line) ||
   (isComment(line) && !isContinuation(line)) ||
-  fileStatement(line)?.keyword.startsWith("push") === true;
+  plainFileStatement(line, masked)?.keyword.startsWith("push") === true;
 
 /**
- * Where a directive goes so that it is stored as written (w31-routine/015). The
- * target file's `pushtag` and `pushmeta` apply by position, so a directive
- * placed by date inside a scope the file opened took its tag or metadata,
- * and the write still read "No new bean-check errors".
+ * Where a directive goes so that it is stored as written (w31-routine/015,
+ * w31-routine/572). The target file's `pushtag` and `pushmeta` apply by
+ * position, so a directive placed by date inside a scope the file opened took
+ * its tag or metadata, and the write still read "No new bean-check errors".
  *
- * Placed just past a scope's opening pushes, it steps back above them, and
- * above the comments and blank lines among them: that is before the scope's
- * first entry, so the file stays in date order. A scope still open there,
- * one it falls strictly inside, is closed around it: `open` holds the pushes
- * to pop before it and push again, in the same order and with the same
+ * Placed just past a scope's plain column-0 opening pushes, it steps back
+ * above them, and above the comments and blank lines among them: that is
+ * before the scope's first entry, so the file stays in date order. Non-plain
+ * (indented or syntax-recovered) pushes are never stepped over, so an error
+ * line or enclosing directive is never split. A scope still open there, one it
+ * falls strictly inside, is closed around it: `open` holds the pushes to pop
+ * before it and push again at column 0, in the same order and with the same
  * values, after it.
  */
 function outsideScopes(
   lines: readonly string[],
+  read: readonly string[],
   at: number,
   startsInString: readonly boolean[],
 ): { at: number; open: OpenPush[]; stepped: boolean } {
-  const open = openPushes(lines, at, startsInString);
+  const open = openPushes(lines, read, at, startsInString);
   if (open.length === 0) return { at, open, stepped: false };
   let start = at;
   while (start > 0) {
     if (startsInString[start - 1]) {
       let head = start - 1;
       while (head > 0 && startsInString[head]) head -= 1;
-      if (fileStatement(lines[head])?.keyword === "pushmeta") {
+      if (plainFileStatement(lines[head], read[head])?.keyword === "pushmeta") {
         start = head;
         continue;
       }
       break;
     }
-    if (!precedesScope(lines[start - 1])) break;
+    if (!precedesScope(lines[start - 1], read[start - 1])) break;
     start -= 1;
   }
-  const outer = start < at ? openPushes(lines, start, startsInString) : open;
+  const outer =
+    start < at ? openPushes(lines, read, start, startsInString) : open;
   return outer.length < open.length
     ? { at: start, open: outer, stepped: true }
     : { at, open, stepped: false };
