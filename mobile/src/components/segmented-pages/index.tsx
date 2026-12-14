@@ -44,6 +44,10 @@ const TAB_HEIGHT = 6 * 2 + 19;
  */
 const TAB_SLOP_V = Math.ceil((iconActionSize - TAB_HEIGHT) / 2);
 const TAB_HIT_SLOP = { top: TAB_SLOP_V, bottom: TAB_SLOP_V };
+/** The tab strip's inset before its first tab, and after its last. */
+const STRIP_INSET = 16;
+/** The end inset beside a trailing action, which brings its own. */
+const STRIP_INSET_BESIDE_TRAILING = 8;
 
 interface PageSelectedEvent {
   position: number;
@@ -93,12 +97,12 @@ const getStyles = (theme: ColorTheme) =>
     tabsContent: {
       alignItems: "center",
       paddingVertical: TAB_SLOP_V,
-      paddingStart: 16,
+      paddingStart: STRIP_INSET,
       // Trailing owns the end inset when present; keep 16 when it is not.
-      paddingEnd: 16,
+      paddingEnd: STRIP_INSET,
     },
     tabsContentWithTrailing: {
-      paddingEnd: 8,
+      paddingEnd: STRIP_INSET_BESIDE_TRAILING,
     },
     trailing: {
       flexShrink: 0,
@@ -231,6 +235,14 @@ export function SegmentedPages({
       tabsContentWidth: strip.contentWidth,
       widestTabWidth: Math.max(0, ...Object.values(tabWidths)),
     });
+  // The strip's padding on each physical side, for a reveal of the first or
+  // last tab to go on to the end. The leading inset is on the right in RTL.
+  const endInset =
+    trailing != null && !stacked ? STRIP_INSET_BESIDE_TRAILING : STRIP_INSET;
+  const stripInsetsRef = useRef({ left: 0, right: 0 });
+  stripInsetsRef.current = I18nManager.isRTL
+    ? { left: endInset, right: STRIP_INSET }
+    : { left: STRIP_INSET, right: endInset };
   const pagerRef = useRef<PagerView>(null);
   const [activeIndex, setActiveIndex] = useState(initialIndex);
   const activeIndexRef = useRef(activeIndex);
@@ -294,6 +306,8 @@ export function SegmentedPages({
           rtl: I18nManager.isRTL,
         }),
         contentWidth: contentWidth > 0 ? contentWidth : undefined,
+        insetLeft: stripInsetsRef.current.left,
+        insetRight: stripInsetsRef.current.right,
       });
       if (x !== null) {
         scrollToOffset(x, animated);

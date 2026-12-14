@@ -68,6 +68,11 @@ export function tabStripHasMoreAfter({
  * off after it was selected ("Liabilitie" under the fade) (w21/886), and an
  * RTL strip or live text-size resize pushed the active tab past the edge
  * (w23-routine/297). `gutter` leaves a little of the strip beyond it.
+ *
+ * Beyond the first and last tabs there is only the strip's padding, so a
+ * reveal there goes on to the end of the strip. Stopping a gutter short left
+ * the first tab 4 pt into its 16 pt inset, out of line with the card below it
+ * until relaunch (w23-routine/425).
  */
 export function tabRevealScrollX({
   tabX,
@@ -76,6 +81,8 @@ export function tabRevealScrollX({
   offset,
   contentWidth,
   gutter = 12,
+  insetLeft = 0,
+  insetRight = 0,
 }: {
   tabX: number;
   tabWidth: number;
@@ -83,6 +90,12 @@ export function tabRevealScrollX({
   offset: number;
   contentWidth?: number;
   gutter?: number;
+  /**
+   * The strip content's padding at its physical left and right edges, in the
+   * same x as `tabX` and `offset`: the leading inset is on the right in RTL.
+   */
+  insetLeft?: number;
+  insetRight?: number;
 }): number | null {
   if (viewportWidth <= 0 || tabWidth <= 0) return null;
   const maxOffset =
@@ -99,10 +112,17 @@ export function tabRevealScrollX({
   ) {
     return null;
   }
-  const raw =
-    tabX < clampedOffset
-      ? Math.max(0, tabX - gutter)
-      : tabX + tabWidth - viewportWidth + gutter;
+  let raw: number;
+  if (tabX < clampedOffset) {
+    // A gutter before the first tab would hold nothing but padding.
+    raw = tabX - gutter < insetLeft ? 0 : tabX - gutter;
+  } else {
+    raw = tabX + tabWidth - viewportWidth + gutter;
+    // Likewise after the last.
+    if (maxOffset !== undefined && raw > maxOffset - insetRight) {
+      raw = maxOffset;
+    }
+  }
   const target =
     maxOffset !== undefined
       ? Math.max(0, Math.min(raw, maxOffset))

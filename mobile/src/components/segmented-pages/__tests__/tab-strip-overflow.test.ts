@@ -203,6 +203,47 @@ describe("tabRevealScrollX", () => {
     ).toBe(0);
   });
 
+  // w23-routine/425: the first tab sits at the strip's 16 pt inset, so a
+  // gutter of 12 parked the strip at 4 and the pill 4 pt left of the card's
+  // content, until relaunch.
+  it("scrolls back to the start of the strip to bring the first tab back", () => {
+    expect(
+      tabRevealScrollX({
+        viewportWidth: 234.7,
+        offset: 60,
+        tabX: 16,
+        tabWidth: 140,
+        insetLeft: 16,
+      }),
+    ).toBe(0);
+  });
+
+  it("keeps the gutter before a later tab, whatever the inset", () => {
+    expect(
+      tabRevealScrollX({
+        viewportWidth: 234.7,
+        offset: 200,
+        tabX: 160,
+        tabWidth: 72,
+        insetLeft: 16,
+      }),
+    ).toBe(148);
+  });
+
+  it("scrolls on to the end of the strip to bring the last tab in", () => {
+    // 400 pt of tabs in a 234 pt viewport: maxOffset 166. The last tab ends
+    // 20 pt short of the content's end (its 4 pt margin and the 16 pt inset),
+    // so a 12 pt gutter would stop at 158, with the fade still over it.
+    const strip = { viewportWidth: 234, offset: 0, contentWidth: 400 };
+    expect(
+      tabRevealScrollX({ ...strip, tabX: 280, tabWidth: 100, insetRight: 16 }),
+    ).toBe(166);
+    // A tab with another after it keeps the gutter.
+    expect(
+      tabRevealScrollX({ ...strip, tabX: 180, tabWidth: 96, insetRight: 16 }),
+    ).toBe(54);
+  });
+
   it("does nothing before the strip is measured", () => {
     expect(
       tabRevealScrollX({
@@ -556,6 +597,60 @@ describe("SegmentedPages reveal and RTL overflow fade (w23-routine/297)", () => 
     }
   });
 
+  // w23-routine/425: Liabilities, then Net Worth, left the strip at 4 and the
+  // Net Worth pill 4 pt into its inset, out of line with the headline below.
+  it("returns the strip to its start when Net Worth comes back from Liabilities", () => {
+    let tree = renderStrip(ltrTabs);
+    const scrollCalls = attachScrollSpy(tree);
+    scrollViewOf(tree).props.onLayout({
+      nativeEvent: { layout: { width: 268 } },
+    });
+    scrollViewOf(tree).props.onContentSizeChange(310, 36);
+    fireTabLayout(tabsOf(tree)[0], 16, 94);
+    fireTabLayout(tabsOf(tree)[1], 114, 72);
+    fireTabLayout(tabsOf(tree)[2], 190, 108);
+    tree = renderStrip(ltrTabs);
+
+    tabsOf(tree)[2].props.onPress();
+    tree = renderStrip(ltrTabs);
+    tabsOf(tree)[0].props.onPress();
+    expect(scrollCalls).toEqual([
+      { x: 42, animated: true },
+      { x: 0, animated: true },
+    ]);
+  });
+
+  it("takes a stacked strip to its end for the last tab, leaving no fade over it", () => {
+    // Widths from German at AX2 on the iPhone 17e: the first tab no longer
+    // fits beside See all, which takes its own row and gives the tabs the row.
+    let tree = renderStrip(ltrTabs);
+    const scrollCalls = attachScrollSpy(tree);
+    const [headerRow, trailingBox] = findAll(
+      tree,
+      (node) =>
+        node.type === "View" && typeof node.props.onLayout === "function",
+    );
+    headerRow.props.onLayout({ nativeEvent: { layout: { width: 358 } } });
+    trailingBox.props.onLayout({ nativeEvent: { layout: { width: 200 } } });
+    fireTabLayout(tabsOf(tree)[0], 16, 253);
+    fireTabLayout(tabsOf(tree)[1], 273, 175);
+    fireTabLayout(tabsOf(tree)[2], 452, 281);
+    scrollViewOf(tree).props.onContentSizeChange(753, 58);
+    tree = renderStrip(ltrTabs);
+    scrollViewOf(tree).props.onLayout({
+      nativeEvent: { layout: { width: 357 } },
+    });
+    tree = renderStrip(ltrTabs);
+    expect(hasFade(tree)).toBe(true);
+
+    // The last tab ends 20 pt before the strip does: a 12 pt gutter would stop
+    // at 388 of 396, with the fade still drawn over it.
+    tabsOf(tree)[2].props.onPress();
+    expect(scrollCalls).toEqual([{ x: 396, animated: true }]);
+    tree = renderStrip(ltrTabs);
+    expect(hasFade(tree)).toBe(false);
+  });
+
   it("reveals clipped بدهی‌ها on tap at large and re-reveals it on live large -> AX2 in Persian RTL (Repro B)", () => {
     for (const contentFirst of [false, true]) {
       fontScale = 1;
@@ -608,12 +703,14 @@ describe("SegmentedPages reveal and RTL overflow fade (w23-routine/297)", () => 
       });
 
       // Tapping rightmost ارزش خالص ([374, 544]) scrolls it whole into view
-      // (544 - 230 + 12 = 326 <= maxOffset 330) and brings the trailing fade back.
+      // and brings the trailing fade back. Only the 16 pt leading inset lies
+      // past it, so the strip goes on to its end, maxOffset 330, rather than
+      // stopping a 12 pt gutter short at 326 (w23-routine/425).
       tree = renderStrip(rtlTabs);
       fireTabLayout(tabsOf(tree)[0], 374, 170);
       tabsOf(tree)[0].props.onPress();
       expect(scrollCalls[scrollCalls.length - 1]).toEqual({
-        x: 326,
+        x: 330,
         animated: true,
       });
       tree = renderStrip(rtlTabs);
