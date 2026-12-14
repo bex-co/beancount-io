@@ -26,7 +26,12 @@ import {
   SKIPPED_LINE,
   STATEMENT_KEYWORD_RE,
 } from "./tag-lines";
-import { strayQuoteTokens, withStrayQuotesMasked } from "./stray-quotes";
+import {
+  endsInsideString,
+  strayQuoteTokens,
+  withStrayQuotesMasked,
+} from "./stray-quotes";
+export { endsInsideString };
 import { withStrayCarriageReturnsAsSpaces } from "./stray-carriage-returns";
 
 /**
@@ -452,27 +457,6 @@ function startsDeclaration(line: string): boolean | undefined {
   if (isTopLevelStart(start)) return DATE_PREFIX.test(start);
   const stop = declarationOf(refusedLineStop(start));
   return stop === undefined ? undefined : stop.kind === "directive";
-}
-
-/**
- * Whether a quoted string is still open at the end of `line`, given whether
- * one was open at its start. Beancount strings escape `"` and `\\` with a
- * backslash; outside a string, `;` starts a comment that runs to line end.
- */
-export function endsInsideString(line: string, startsInside: boolean): boolean {
-  let inside = startsInside;
-  for (let i = 0; i < line.length; i += 1) {
-    const ch = line[i];
-    if (inside) {
-      if (ch === "\\") i += 1;
-      else if (ch === '"') inside = false;
-    } else if (ch === '"') {
-      inside = true;
-    } else if (ch === ";") {
-      break;
-    }
-  }
-  return inside;
 }
 
 /** Whether `line` continues the block above it outside a string. */

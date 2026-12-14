@@ -194,7 +194,81 @@ export async function verifyGlobIncludes(): Promise<void> {
     [],
     "a file in a folder under qa/*.bean counts in no balance",
   );
+
+  // w31-routine/560: a multiline custom directive whose closing line starts
+  // with `include "` parses cleanly without NUL / `[*]` corruption, and
+  // recovered glob includes expand through `withGlobIncludesListed`.
+  const multilineCustom = await parseLedgerFiles(
+    {
+      "main.bean":
+        '2026-08-30 custom "memo" "first\ninclude " 2 * 3 "second"\n2026-08-31 custom "memo" "first\ninclude " ; * "\n',
+    },
+    "main.bean",
+    { today: "2099-01-01" },
+  );
+  deepStrictEqual(
+    multilineCustom.errors,
+    [],
+    "multiline custom directives closing on `include \"` must parse cleanly",
+  );
+  deepStrictEqual(
+    multilineCustom.directives,
+    [
+      {
+        type: "custom",
+        date: "2026-08-30",
+        custom_type: "memo",
+        values: [
+          { type: "string", value: "first\ninclude " },
+          { type: "int", value: "6" },
+          { type: "string", value: "second" },
+        ],
+      },
+      {
+        type: "custom",
+        date: "2026-08-31",
+        custom_type: "memo",
+        values: [{ type: "string", value: "first\ninclude " }],
+      },
+    ],
+    "multiline custom directive values must match stock Beancount",
+  );
+
+  const recoveredUnmatched = await parseLedgerFiles(
+    { "main.bean": '// include "qa-20261214/**.bean"\n' },
+    "main.bean",
+    { today: "2099-01-01" },
+  );
+  deepStrictEqual(
+    recoveredUnmatched.errors
+      .filter((error) => error.code === "LOAD")
+      .map((error) => `${error.file}:${error.line} ${error.message}`),
+    ['main.bean:1 include pattern "qa-20261214/**.bean" does not match any files'],
+    "recovered `// include \"qa-20261214/**.bean\"` must report unmatched pattern via withGlobIncludesListed",
+  );
+
+  const recoveredGlob = await parseLedgerFiles(
+    {
+      "main.bean": `${MAIN.join("\n")}\n#review include "txns/*.bean"\n`,
+      "txns/a.bean":
+        '2026-01-05 * "top"\n  Expenses:Food  1.00 USD\n  Assets:Cash\n',
+      "txns/sub/b.bean":
+        '2026-01-05 * "nested"\n  Expenses:Food  2.00 USD\n  Assets:Cash\n',
+      "txns/.hidden.bean":
+        '2026-01-05 * "hidden"\n  Expenses:Food  4.00 USD\n  Assets:Cash\n',
+    },
+    "main.bean",
+    { today: "2099-01-01" },
+  );
+  deepStrictEqual(
+    recoveredGlob.directives.flatMap((directive) =>
+      directive.type === "transaction" ? [directive.narration ?? ""] : [],
+    ),
+    ["top"],
+    "recovered `#review include \"txns/*.bean\"` must not load nested or hidden files",
+  );
+
   console.log(
-    "✓ a glob include loads the files Beancount's glob gives it, and no other (w31-routine/247)",
+    "✓ a glob include loads the files Beancount's glob gives it, and no other (w31-routine/247, w31-routine/560)",
   );
 }

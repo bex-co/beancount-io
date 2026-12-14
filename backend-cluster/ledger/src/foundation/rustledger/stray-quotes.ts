@@ -395,6 +395,27 @@ export function withStrayQuotesMasked(source: string): string {
 }
 
 /**
+ * Whether a quoted string is still open at the end of `line`, given whether
+ * one was open at its start. Beancount strings escape `"` and `\\` with a
+ * backslash; outside a string, `;` starts a comment that runs to line end.
+ */
+export function endsInsideString(line: string, startsInside: boolean): boolean {
+  let inside = startsInside;
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i];
+    if (inside) {
+      if (ch === "\\") i += 1;
+      else if (ch === '"') inside = false;
+    } else if (ch === '"') {
+      inside = true;
+    } else if (ch === ";") {
+      break;
+    }
+  }
+  return inside;
+}
+
+/**
  * Stock's lexer errors from `from` (a line's start, outside any string) up to
  * `to`, in order: `Invalid token` at each token it cannot read, and
  * `ValueError: Invalid number format` at each number whose commas it refuses

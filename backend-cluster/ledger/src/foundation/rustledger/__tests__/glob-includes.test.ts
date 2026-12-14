@@ -4,7 +4,7 @@ import {
   extractIncludeTargets,
   resolveIncludeTarget,
 } from "../file-map-loader";
-import { withGlobIncludesRead } from "../glob-includes";
+import { withGlobIncludesListed, withGlobIncludesRead } from "../glob-includes";
 import { parseableFiles } from "../parseable-files";
 
 /**
@@ -207,6 +207,91 @@ describe("a glob include is handed to the engine as Beancount loads it", () => {
     expect(loaded.loads).toEqual(["main.bean", "txns/a.bean"]);
     expect(loaded.sources).toEqual(["main.bean", "txns/a.bean"]);
     expect(loaded.unmatched).toEqual(["txns/nothing*.bean"]);
+  });
+
+  // w31-routine/560: multiline strings whose closing line starts with
+  // `include "` must never be mistaken for an include directive and corrupted
+  // with NUL / `[*]` rewrites, even when `*` follows the closing quote.
+  it('leaves multiline directives whose closing line starts with `include "` untouched', () => {
+    const cases = [
+      `${MAIN}2026-08-30 custom "memo" "first\ninclude " 2 * 3 "second"\n`,
+      `${MAIN}2026-08-30 custom "memo" "first\ninclude " (2*3) "second"\n`,
+      `${MAIN}2026-08-30 custom "memo" "first\ninclude " ; * "\n`,
+      `${MAIN}2026-08-30 custom "memo" "first\ninclude " 2 * 3 "\nsecond"\n`,
+    ];
+    for (const source of cases) {
+      const files: FileMap = { "main.bean": source };
+      expect(withGlobIncludesListed(files, "main.bean")).toBe(files);
+      const parseable = parseableFiles(files, "main.bean");
+      expect(parseable["main.bean"]).not.toContain("\0");
+      expect(parseable["main.bean"]).not.toContain("[*]");
+      expect(Object.keys(parseable)).toEqual(["main.bean"]);
+    }
+
+    // A real glob include after such a multiline directive is still expanded.
+    const withFollowUp: FileMap = {
+      "main.bean": `${MAIN}2026-08-30 custom "memo" "first\ninclude " 2 * 3 "second"\ninclude "txns/*.bean"\n`,
+      "txns/a.bean": tx("txns/a.bean"),
+      "txns/sub/b.bean": tx("txns/sub/b.bean"),
+    };
+    const loaded = handed(withFollowUp);
+    expect(loaded.loads).toEqual(["main.bean", "txns/a.bean"]);
+    expect(loaded.sources).toEqual(["main.bean", "txns/a.bean"]);
+    expect(
+      parseableFiles(withFollowUp, "main.bean")["main.bean"],
+    ).not.toContain("[*]");
+  });
+
+  // w31-routine/560: refused, commented, and skipped glob include lines are
+  // ignored and never emit orphan glob list files.
+  it("ignores refused, commented, and skipped glob include lines", () => {
+    const files: FileMap = {
+      "main.bean": [
+        MAIN.trimEnd(),
+        'include "txns/*.bean" extra',
+        '* include "txns/*.bean"',
+        '# include "txns/*.bean"',
+        '; include "txns/*.bean"',
+        "",
+      ].join("\n"),
+      "txns/a.bean": tx("txns/a.bean"),
+    };
+    expect(withGlobIncludesListed(files, "main.bean")).toBe(files);
+    const parseable = parseableFiles(files, "main.bean");
+    expect(Object.keys(parseable).sort()).toEqual(["main.bean", "txns/a.bean"]);
+  });
+
+  // w31-routine/560: recovered glob includes must run through
+  // `withGlobIncludesListed` after declaration recovery so Beancount's glob
+  // semantics (and unmatched `**` reporting) apply instead of raw rustledger.
+  it("expands recovered glob includes under Beancount glob semantics", () => {
+    const tree = ["txns/a.bean", "txns/sub/b.bean", "txns/.hidden.bean"];
+    const recoveredForms = [
+      '// include "txns/*.bean"',
+      '#review include "txns/*.bean"',
+      'option "title" "t" include "txns/*.bean"',
+      '2026-01-31 include "txns/*.bean"',
+      'include "nope/*.bean" include "txns/*.bean"',
+      '2026-01-02 * "x"\n  Assets:Cash -5.00 USD include "txns/*.bean"',
+    ];
+    for (const line of recoveredForms) {
+      const files: FileMap = { "main.bean": `${MAIN}${line}\n` };
+      for (const path of tree) files[path] = tx(path);
+      const loaded = handed(files);
+      expect(loaded.loads).toEqual(["main.bean", "txns/a.bean"]);
+      expect(loaded.sources).toEqual(["main.bean", "txns/a.bean"]);
+      expect(loaded.unmatched).toEqual([]);
+    }
+
+    for (const line of [
+      '// include "qa-20261214/**.bean"',
+      '#review include "qa-20261214/**.bean"',
+    ]) {
+      const files: FileMap = { "main.bean": `${MAIN}${line}\n` };
+      const loaded = handed(files);
+      expect(loaded.loads).toEqual(["main.bean"]);
+      expect(loaded.unmatched).toEqual(["qa-20261214/**.bean"]);
+    }
   });
 });
 

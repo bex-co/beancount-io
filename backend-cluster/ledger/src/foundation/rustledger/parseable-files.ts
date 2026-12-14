@@ -1026,23 +1026,24 @@ export function withTotalCostsRead(
  * compound cost given the number stock books ({@link withStockCompoundUnits}),
  * a total cost written as the compound Beancount reads it as, a compound cost with a number
  * left out written as the currency-only cost Beancount books it as, a `%`
- * flag written as a flag the engine reads ({@link percentFlagStandIn}), a
- * glob `include` written as the files Beancount's glob loads for it
+ * flag written as a flag the engine reads ({@link percentFlagStandIn}), each
+ * repeat of a tag or a link on a transaction's header read as blanks, a
+ * recovered declaration's included, where stock reads a set
+ * ({@link withRepeatedHeaderTagsBlank}, w31-routine/417), and, last, after
+ * declaration recovery and refused-statement blanking, each glob `include`
+ * written as the files Beancount's glob loads for it
  * ({@link withGlobIncludesListed}), since the engine's matches
  * `txns/2025/b.bean` and `y/.draft.bean` for `include "txns/*.bean"` and
- * `include "y/*.bean"` where Beancount's does not (w21/657, w31-routine/247), and,
- * last, each repeat of a tag or a link on a transaction's header read as
- * blanks, a recovered declaration's included, where stock reads a set
- * ({@link withRepeatedHeaderTagsBlank}, w31-routine/417).
+ * `include "y/*.bean"` where Beancount's does not (w21/657, w31-routine/247,
+ * w31-routine/560).
  * {@link readAsWritten} reads the engine's directives back.
  */
 export function parseableFiles(files: FileMap, entryPoint: string): FileMap {
   const standIn = percentFlagStandIn(files);
   const interpolation = interpolationOptions(files[entryPoint]);
-  const listed = withGlobIncludesListed(files, entryPoint);
-  let changed = listed !== files;
+  let changed = false;
   const parseable = Object.create(null) as FileMap;
-  for (const [path, content] of Object.entries(listed)) {
+  for (const [path, content] of Object.entries(files)) {
     const commented =
       content === UNDECODABLE_SOURCE
         ? ""
@@ -1114,7 +1115,7 @@ export function parseableFiles(files: FileMap, entryPoint: string): FileMap {
     if (text !== content) changed = true;
     parseable[path] = text;
   }
-  return changed ? parseable : files;
+  return withGlobIncludesListed(changed ? parseable : files, entryPoint);
 }
 
 /**

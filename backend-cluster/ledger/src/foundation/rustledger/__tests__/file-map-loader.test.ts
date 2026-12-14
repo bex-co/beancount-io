@@ -1073,6 +1073,43 @@ describe("include targets", () => {
     expect(Object.keys(result.files).sort()).toEqual(expected);
     expect(result.sourceFiles).toEqual(expected);
   });
+
+  // w31-routine/560: lines continuing or closing a multiline string are not
+  // top-level `include` directives, while stray quotes in invalid tokens and
+  // skipped lines must not swallow later includes.
+  it('ignores `include "` on lines continuing or closing a multiline string', () => {
+    const cases = [
+      '2026-08-30 custom "memo" "first\ninclude " TRUE "\nsecond"\n',
+      '2026-08-30 custom "memo" "first\ninclude " 2 * 3 "second"\n',
+      '2026-08-30 custom "memo" "first\ninclude " 2 * 3 "\nsecond"\n',
+      '2026-08-30 custom "memo" "first\n// include " TRUE "\nsecond"\n',
+      '2026-08-30 query "q\ninclude " "\nSELECT *"\n',
+      '2026-08-30 * "payee\n  include " TRUE "\nend"\n',
+    ];
+    for (const prefix of cases) {
+      expect(extractIncludeTargets(prefix)).toEqual([]);
+      const withFollowUp = `${prefix}include "real.bean"\n`;
+      expect(extractIncludeDeclarations(withFollowUp)).toEqual([
+        { target: "real.bean", line: prefix.split("\n").length },
+      ]);
+    }
+  });
+
+  it("respects skipped lines and stray/runaway quotes when scanning includes", () => {
+    expect(
+      extractIncludeTargets(
+        '2026-01-01 * "Dell 27" Monitor"\ninclude "sub.bean"\n',
+      ),
+    ).toEqual(["sub.bean"]);
+    expect(
+      extractIncludeTargets('* Section "draft\ninclude "sub.bean"\n'),
+    ).toEqual(["sub.bean"]);
+    expect(
+      extractIncludeTargets(
+        '#NOTE bought a 27" monitor\ninclude "sub.bean"\ninclude "ok.bean"\n',
+      ),
+    ).toEqual(["ok.bean"]);
+  });
 });
 
 /**

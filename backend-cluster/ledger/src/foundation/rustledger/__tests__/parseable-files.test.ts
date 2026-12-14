@@ -2788,3 +2788,29 @@ describe("withStockDates", () => {
     });
   });
 });
+
+// w31-routine/560: `withGlobIncludesListed` runs after declaration recovery
+// and refused-statement blanking, and skips lines inside multiline strings.
+describe("parseableFiles and glob includes", () => {
+  it("rewrites recovered glob includes after recovery and preserves multiline custom directives", () => {
+    const custom = {
+      "main.bean":
+        '2026-08-30 custom "memo" "first\ninclude " 2 * 3 "second"\n',
+    };
+    expect(parseableFiles(custom, "main.bean")["main.bean"]).toBe(
+      '2026-08-30 custom "memo" "first\ninclude " 6     "second"\n',
+    );
+
+    const commentedStar = {
+      "main.bean": '2026-08-30 custom "memo" "first\ninclude " ; * "\n',
+    };
+    expect(parseableFiles(commentedStar, "main.bean")).toBe(commentedStar);
+
+    const recoveredUnmatched = {
+      "main.bean": '// include "qa-20261214/**.bean"\n',
+    };
+    expect(parseableFiles(recoveredUnmatched, "main.bean")["main.bean"]).toBe(
+      'include    "\0qa-20261214/[*][*].bean"\n',
+    );
+  });
+});

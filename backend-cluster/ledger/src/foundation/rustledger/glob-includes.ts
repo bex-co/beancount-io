@@ -6,9 +6,8 @@ import {
   isGlob,
   isUrlIncludeTarget,
   resolveIncludeTarget,
+  scanIncludeMatches,
 } from "./file-map-loader";
-import { decodeStringLiteral } from "./plugins/collect-plugins";
-import { withStockLines } from "./stock-lines";
 
 /**
  * The key a glob include's list file has: at the repository root, so its
@@ -17,14 +16,8 @@ import { withStockLines } from "./stock-lines";
 const GLOB_LIST_KEY = "\0include-glob-";
 /** Written before a glob that reaches no file, so the engine's finds none. */
 const NO_MATCH = "\0";
-/** An `include` line as `extractIncludeTargets` reads it, its target apart. */
-const INCLUDE_TARGET_RE = withStockLines(
-  /^([^\S\r\n]*include[^\S\r\n]*")((?:[^"\\\n]|\\[^\n])*)"/gmu,
-);
-/** An `include` whose target holds a glob character. */
-const GLOB_INCLUDE_RE = withStockLines(
-  /^[^\S\r\n]*include[^\S\r\n]*"(?:[^"\\\n]|\\[^\n])*[*?[]/mu,
-);
+/** Any character a glob pattern holds (`*`, `?`, `[`). */
+const GLOB_CHAR_RE = /[*?[]/u;
 
 /** `text` with each glob character in a class of its own, so it is literal. */
 function escapeGlob(text: string): string {
@@ -59,12 +52,22 @@ const listings = new WeakMap<FileMap, Map<string, FileMap>>();
  * which no path holds, so the engine still reports that it matches nothing,
  * and never refuses its `**`; {@link withGlobIncludesRead} reads its words
  * back. Only the target changes, so no line moves.
+ *
+ * Uses {@link scanIncludeMatches} so multiline strings, skipped lines,
+ * comments, and refused statements are never rewritten (w31-routine/560);
+ * `parseableFiles` runs this after declaration recovery and refused-statement
+ * blanking so recovered glob includes are normalized to column-0 includes
+ * before expansion.
  */
 export function withGlobIncludesListed(
   files: FileMap,
   entryPoint: string,
 ): FileMap {
-  if (!Object.values(files).some((text) => GLOB_INCLUDE_RE.test(text))) {
+  if (
+    !Object.values(files).some(
+      (text) => text.includes("include") && GLOB_CHAR_RE.test(text),
+    )
+  ) {
     return files;
   }
   // `parseableFiles` hands one ledger's files over several times a parse.
@@ -72,33 +75,44 @@ export function withGlobIncludesListed(
   if (known !== undefined) return known;
   const paths = Object.keys(files);
   const budget = new GlobWorkBudget();
-  const listed = Object.assign(Object.create(null), files) as FileMap;
+  let listed: FileMap | undefined;
   let lists = 0;
   for (const file of collectSourceFiles(files, entryPoint)) {
-    listed[file] = files[file]!.replace(
-      INCLUDE_TARGET_RE,
-      (include, head: string, rawTarget: string) => {
-        const target = decodeStringLiteral(rawTarget);
-        if (isUrlIncludeTarget(target)) return include;
-        const resolved = resolveIncludeTarget(file, target);
-        if (!isGlob(resolved)) return include;
-        const matched = includeGlobMatches(resolved, paths, budget);
-        if (matched.length === 0) {
-          return `${head}${NO_MATCH}${literalTarget(target)}"`;
-        }
+    const text = files[file]!;
+    if (!text.includes("include") || !GLOB_CHAR_RE.test(text)) continue;
+    let rewritten = "";
+    let cursor = 0;
+    for (const match of scanIncludeMatches(text)) {
+      if (match.rawSpan === undefined) continue;
+      if (isUrlIncludeTarget(match.target)) continue;
+      const resolved = resolveIncludeTarget(file, match.target);
+      if (!isGlob(resolved)) continue;
+      const [rawStart, rawEnd] = match.rawSpan;
+      listed ??= Object.assign(Object.create(null), files) as FileMap;
+      const matched = includeGlobMatches(resolved, paths, budget);
+      let replacement: string;
+      if (matched.length === 0) {
+        replacement = `${NO_MATCH}${literalTarget(match.target)}`;
+      } else {
         const key = `${GLOB_LIST_KEY}${lists}`;
         lists += 1;
         listed[key] = matched
           .map((path) => `include "${literalTarget(path)}"\n`)
           .join("");
-        return `${head}/${key}"`;
-      },
-    );
+        replacement = `/${key}`;
+      }
+      rewritten += text.slice(cursor, rawStart) + replacement;
+      cursor = rawEnd;
+    }
+    if (cursor > 0) {
+      listed![file] = rewritten + text.slice(cursor);
+    }
   }
+  const result = listed ?? files;
   const byEntryPoint = listings.get(files) ?? new Map<string, FileMap>();
-  byEntryPoint.set(entryPoint, listed);
+  byEntryPoint.set(entryPoint, result);
   listings.set(files, byEntryPoint);
-  return listed;
+  return result;
 }
 
 const UNMATCHED_RE = /^include pattern "\0(.*)" does not match any files$/su;

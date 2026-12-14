@@ -15,17 +15,14 @@ import {
 } from "@/features/gitea/utils/gitea-file-content";
 import { SOURCE_DATE } from "./source-date";
 import { decodeStringLiteral } from "./plugins/collect-plugins";
-import {
-  type DeclarationRead,
-  declarationRead,
-  stockRefusesStatement,
-} from "./stock-statements";
+import { declarationRead, stockRefusesStatement } from "./stock-statements";
+import { endsInsideString, withStrayQuotesMasked } from "./stray-quotes";
 import {
   columnZeroStop,
   indentedLineRecovery,
   opensTransaction,
+  SKIPPED_LINE,
 } from "./tag-lines";
-import { withStockLines } from "./stock-lines";
 
 /**
  * A ledger source file that is not UTF-8 text (w23-routine/011).
@@ -78,155 +75,153 @@ export const MAX_INCLUDE_GLOB_WORK = 10_000_000;
 /** One double-quoted `include` path on a line, its raw content captured. */
 const INCLUDE_STRING = String.raw`"((?:[^"\\\n]|\\[^\n])*)"`;
 /**
- * Beancount's `include "path"` directive. `include` must be the first token on
- * the line (a top-level directive), so a comment (`; include "x"`) or a string
- * value never matches. Only the double-quoted form exists in beancount syntax;
- * whitespace between `include` and the quote is optional (`include"x"`,
- * w31-routine/553). The file is read as committed, so its lines are stock's
- * ({@link withStockLines}): a comment holding U+2028 or a lone `\r` runs on
- * past it, and an `include` there is still comment (w31-routine/401).
+ * Beancount's `include "path"` directive at the start of a line (already split
+ * on `\n`, matching stock's line breaks, w31-routine/401). Whitespace between
+ * `include` and the quote is optional (`include"x"`, w31-routine/553). Group 1
+ * is the prefix through the opening quote; group 2 is the raw target literal.
  */
-const INCLUDE_RE = withStockLines(
-  new RegExp(String.raw`^[^\S\n]*include[^\S\n]*${INCLUDE_STRING}`, "gmu"),
-);
-/**
- * A column-0 line with an `include` and a quote later on it: one stock's
- * parser may read an include on past an error (`// include "x"`, `#TODO
- * include "x"`, `option "title" "t" include "x"`, w31-routine/285).
- */
-const LATER_INCLUDE_RE = withStockLines(
-  /^[^ \t\r\n;][^\n]*?include[^\S\r\n]*"/gmu,
-);
-/**
- * An indented line with an `include` and a quote after its first character:
- * one stock's parser may read an include on past an error in a dated
- * directive (`  Assets:Cash -5.00 USD include "x"`, w31-routine/289).
- */
-const INDENTED_LATER_INCLUDE_RE = withStockLines(
-  /^[ \t]+[^ \t\r\n;][^\n]*?include[^\S\r\n]*"/gmu,
+const DIRECT_INCLUDE_RE = new RegExp(
+  String.raw`^([^\S\n]*include[^\S\n]*")((?:[^"\\\n]|\\[^\n])*)"`,
+  "u",
 );
 /** What may follow an include's path: spaces, then a comment or the line's end. */
 const NOTHING_AFTER_RE = /^[ \t\r]*(?:;|$)/u;
 /** An include read past an error, written from its line's start. */
 const RECOVERED_INCLUDE_RE = new RegExp(
-  String.raw`^include[^\S\r\n]*${INCLUDE_STRING}`,
+  String.raw`^include[^\S\n]*${INCLUDE_STRING}`,
   "u",
 );
 /** A line that starts a dated directive. */
 const DATED_LINE_RE = new RegExp(String.raw`^${SOURCE_DATE}\b`, "u");
+/** A column-0 line Beancount skips whole (opens no string). */
+const SKIPPED_LINE_RE = new RegExp(`^${SKIPPED_LINE}`, "u");
 
-/** The line of `content` that starts at `start`, without its line break. */
-function lineAt(content: string, start: number): string {
-  const end = content.indexOf("\n", start);
-  return content.slice(start, end === -1 ? content.length : end);
+/** One `include "…"` declaration scanned from a file's text. */
+interface IncludeMatch {
+  target: string;
+  /** 1-based line number of the declaration. */
+  line: number;
+  /**
+   * When the include is already a direct (leading) `include "…"` on its line,
+   * the `[start, end)` span in `content` of the raw target text between its
+   * quotes; omitted for includes recovered past an earlier error on the line.
+   */
+  rawSpan?: readonly [start: number, end: number];
 }
 
 /**
- * The first line of the dated directive the indented line that starts at
- * `start` in `content` goes on, or `undefined`: the nearest line above it that
- * is blank or starts at column 0, where that one starts with a date.
+ * Every `include "…"` declaration in one file's text, in source order: each
+ * line that starts with one, and each include stock's parser reads past an
+ * error earlier on its line (`// include "x"`, `option "title" "t" include
+ * "x"`, w31-routine/285, see `columnZeroStop`). An include stock refuses is
+ * none: one with anything but a `;` comment after its path (`include "a" "b"`,
+ * `include "a" # archived`, `include "a" archived`, w31-routine/286), or with a
+ * declaration there (`include "a" include "b"`), which is read in its place.
+ * An indented one is refused so only where it goes on a dated directive
+ * (w31-routine/285): the engine loads one written alone indented whatever
+ * follows its path. One run onto an indented line of a dated directive
+ * (`  Assets:Cash -5.00 USD include "x"`, w31-routine/289, see
+ * `indentedLineRecovery`) is read too.
+ *
+ * Lines are split on `\n` alone (stock's line breaks, w31-routine/401), stray
+ * and runaway quotes are masked (`withStrayQuotesMasked`, w31-routine/266,
+ * w31-routine/269), lines skipped whole open no string, and lines continuing
+ * or closing a multiline string are skipped so text like
+ * `custom "memo" "first\ninclude " 2 * 3 "second"` is never mistaken for an
+ * include (w31-routine/560).
  */
-function datedDirectiveAbove(
-  content: string,
-  start: number,
-): string | undefined {
-  for (let end = start - 1; end > 0;) {
-    const lineStart = content.lastIndexOf("\n", end - 1) + 1;
-    const line = content.slice(lineStart, end);
-    if (line.trim() === "") return undefined;
-    if (line[0] !== " " && line[0] !== "\t") {
-      return DATED_LINE_RE.test(line) ? line : undefined;
-    }
-    end = lineStart - 1;
-  }
-  return undefined;
-}
+export function scanIncludeMatches(content: string): IncludeMatch[] {
+  if (!content.includes("include")) return [];
+  const lines = content.split("\n");
+  const read = withStrayQuotesMasked(content);
+  const readLines = read === content ? lines : read.split("\n");
+  const found: IncludeMatch[] = [];
+  let inString = false;
+  let datedHeader: string | undefined;
+  let offset = 0;
 
-/**
- * Every `include "…"` target declared in one file's text, with the offset of
- * the line it is declared on, in source order: each line that starts with one,
- * and each include stock's parser reads past an error earlier on its line
- * (`// include "x"`, `option "title" "t" include "x"`, w31-routine/285, see
- * `columnZeroStop`). An include stock refuses is none: one with anything but
- * a `;` comment after its path (`include "a" "b"`, `include "a" # archived`,
- * `include "a" archived`, w31-routine/286), or with a declaration there (`include "a"
- * include "b"`), which is read in its place. An indented one is refused so
- * only where it goes on a dated directive (w31-routine/285): the engine loads one
- * written alone indented whatever follows its path. One run onto an indented
- * line of a dated directive (`  Assets:Cash -5.00 USD include "x"`, w31-routine/289,
- * see `indentedLineRecovery`) is read too.
- */
-function includeMatches(
-  content: string,
-): Array<{ target: string; index: number }> {
-  const found: Array<{ target: string; index: number }> = [];
-  const matchedLines = new Set<number>();
-  for (const match of content.matchAll(INCLUDE_RE)) {
-    const index = match.index ?? 0;
-    const indent = match[0].indexOf("include");
-    const line = lineAt(content, index);
-    if (
-      !NOTHING_AFTER_RE.test(line.slice(match[0].length)) &&
-      (indent === 0 || datedDirectiveAbove(content, index) !== undefined) &&
-      stockRefusesStatement(line.slice(indent))
-    ) {
+  for (let i = 0; i < lines.length; i += 1) {
+    const rawLine = lines[i]!;
+    const readLine = readLines[i]!;
+    const lineStart = offset;
+    offset += rawLine.length + 1;
+
+    if (inString) {
+      inString = endsInsideString(readLine, true);
       continue;
     }
-    matchedLines.add(index);
-    found.push({ target: decodeStringLiteral(match[1]!), index });
-  }
-  let recovered = false;
-  const recover = (index: number, read: DeclarationRead | undefined) => {
-    const raw =
-      read === undefined
+    const bom = i === 0 && readLine[0] === "\uFEFF" ? 1 : 0;
+    const line = bom === 0 ? readLine : readLine.slice(1);
+    if (line.trim() === "") {
+      datedHeader = undefined;
+      continue;
+    }
+    const indented = line[0] === " " || line[0] === "\t";
+    if (!indented && (line[0] === ";" || SKIPPED_LINE_RE.test(line))) {
+      datedHeader = undefined;
+      continue;
+    }
+
+    const direct = line.includes("include")
+      ? DIRECT_INCLUDE_RE.exec(line)
+      : null;
+    if (direct !== null) {
+      const indent = direct[1]!.indexOf("include");
+      const trailer = line.slice(direct[0].length);
+      const refused =
+        !NOTHING_AFTER_RE.test(trailer) &&
+        (!indented || datedHeader !== undefined) &&
+        stockRefusesStatement(line.slice(indent));
+      if (!refused) {
+        const rawStart = lineStart + bom + direct[1]!.length;
+        found.push({
+          target: decodeStringLiteral(direct[2]!),
+          line: i + 1,
+          rawSpan: [rawStart, rawStart + direct[2]!.length],
+        });
+        datedHeader = undefined;
+        inString = line.includes('"') && endsInsideString(line, false);
+        continue;
+      }
+    }
+
+    const stop = indented
+      ? datedHeader === undefined
         ? undefined
-        : RECOVERED_INCLUDE_RE.exec(read.line)?.[1];
-    if (raw === undefined) return;
-    found.push({ target: decodeStringLiteral(raw), index });
-    recovered = true;
-  };
-  for (const match of content.matchAll(LATER_INCLUDE_RE)) {
-    const index = match.index ?? 0;
-    if (matchedLines.has(index)) continue;
-    const line = lineAt(content, index);
-    recover(index, declarationRead(line, columnZeroStop(line)));
+        : indentedLineRecovery(line, opensTransaction(datedHeader))?.stop
+      : columnZeroStop(line);
+    const recovered = declarationRead(line, stop);
+    if (recovered === undefined) {
+      if (!indented) {
+        datedHeader = DATED_LINE_RE.test(line) ? line : undefined;
+      }
+      inString = line.includes('"') && endsInsideString(line, false);
+      continue;
+    }
+    const raw = RECOVERED_INCLUDE_RE.exec(recovered.line)?.[1];
+    if (raw !== undefined) {
+      found.push({ target: decodeStringLiteral(raw), line: i + 1 });
+    }
+    datedHeader = recovered.dated ? recovered.line : undefined;
+    inString =
+      recovered.line.includes('"') && endsInsideString(recovered.line, false);
   }
-  for (const match of content.matchAll(INDENTED_LATER_INCLUDE_RE)) {
-    const index = match.index ?? 0;
-    if (matchedLines.has(index)) continue;
-    const header = datedDirectiveAbove(content, index);
-    if (header === undefined) continue;
-    const line = lineAt(content, index);
-    const stop = indentedLineRecovery(line, opensTransaction(header))?.stop;
-    recover(index, declarationRead(line, stop));
-  }
-  return recovered ? found.sort((a, b) => a.index - b.index) : found;
+  return found;
 }
 
 /** Every `include "…"` target declared in one file's text. */
 export function extractIncludeTargets(content: string): string[] {
-  return includeMatches(content).map((match) => match.target);
+  return scanIncludeMatches(content).map((match) => match.target);
 }
 
-/**
- * Every `include "…"` target declared in one file's text, with its 1-based
- * line. Lines are counted incrementally between matches, so a large file with
- * many includes is scanned once rather than re-split per include.
- */
+/** Every `include "…"` target declared in one file's text, with its 1-based line. */
 export function extractIncludeDeclarations(
   content: string,
 ): Array<{ target: string; line: number }> {
-  const declarations: Array<{ target: string; line: number }> = [];
-  let line = 1;
-  let scanned = 0;
-  for (const { target, index } of includeMatches(content)) {
-    for (let i = scanned; i < index; i += 1) {
-      if (content.charCodeAt(i) === 10) line += 1;
-    }
-    scanned = index;
-    declarations.push({ target, line });
-  }
-  return declarations;
+  return scanIncludeMatches(content).map(({ target, line }) => ({
+    target,
+    line,
+  }));
 }
 
 /**
