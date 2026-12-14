@@ -62,6 +62,15 @@ describe("Files Utility", () => {
       const result = getParentPath("folder-name/sub_folder/file.txt");
       expect(result).toBe("folder-name/sub_folder");
     });
+
+    // Inputs formerly covered only by utils.enhanced.test.ts, whose other
+    // cases duplicated the tests above.
+    it("should handle trailing-slash, root, and bracketed paths", () => {
+      expect(getParentPath("folder/")).toBe("folder");
+      expect(getParentPath("/")).toBe("");
+      expect(getParentPath("folder (1)/file [2].txt")).toBe("folder (1)");
+      expect(getParentPath("a/b/c/file.txt")).toBe("a/b/c");
+    });
   });
 
   describe("getFileExtension", () => {
