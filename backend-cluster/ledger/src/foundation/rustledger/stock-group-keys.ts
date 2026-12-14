@@ -292,9 +292,11 @@ type Statement = {
   /** Character offset immediately after the last token of the SELECT list. */
   listEnd: number;
   /**
-   * The index of the first item each `AS` name is given. A key reads its
-   * alias from here, as finding the item for each key cost time that grew
-   * with the square of the query's length (w31-routine/381).
+   * The index of the last item each `AS` name is given (duplicate explicit
+   * `AS` aliases resolve last-wins in `GROUP BY` on both stock beanquery 0.2.0
+   * and rustledger 0.24.0, and in `ORDER BY` on stock; w31-routine/610). A key
+   * reads its alias from here, as finding the item for each key cost time that
+   * grew with the square of the query's length (w31-routine/381).
    */
   aliases: Map<string, number>;
   clauses: Map<string, Clause>;
@@ -368,7 +370,7 @@ function parseSelect(
   if (items.some((entry) => entry === undefined)) return undefined;
   const aliases = new Map<string, number>();
   (items as Item[]).forEach(({ alias }, index) => {
-    if (alias !== undefined && !aliases.has(alias)) aliases.set(alias, index);
+    if (alias !== undefined) aliases.set(alias, index);
   });
   return {
     distinct,

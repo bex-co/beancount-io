@@ -659,4 +659,94 @@ describe("inventoryGroupByError", () => {
       ).toBeUndefined();
     },
   );
+
+  /**
+   * w31-routine/610: duplicate `AS` aliases in `GROUP BY` and `FROM (SELECT …)`
+   * subqueries resolve last-wins (matching both stock beanquery 0.2.0 and
+   * rustledger 0.24.0), and a later bare column or wildcard exporting that
+   * column in a subquery shadows an earlier alias of the same name.
+   */
+  it.each([
+    [
+      "SELECT first(account) AS x, balance AS x, count(*) GROUP BY x",
+      "inventory column balance",
+    ],
+    [
+      'SELECT first(account) AS "x", balance AS "x", count(*) GROUP BY x',
+      "inventory column balance",
+    ],
+    [
+      "SELECT first(account) AS x, account_balance AS x, count(*) GROUP BY x",
+      "inventory column account_balance",
+    ],
+    [
+      "SELECT first(account) AS x, tags AS x, count(*) GROUP BY x",
+      "tags is a set",
+    ],
+    [
+      "SELECT first(account) AS x, units(balance) AS x, count(*) GROUP BY x",
+      "units(balance) is an inventory",
+    ],
+    [
+      "SELECT first(account) AS x, coalesce(NULL, balance) AS x, count(*) GROUP BY x",
+      "coalesce(NULL, balance) is an inventory",
+    ],
+    [
+      "SELECT x, count(*) FROM (SELECT account AS x, balance AS x) GROUP BY x",
+      "inventory column balance",
+    ],
+    [
+      "SELECT x, count(*) FROM (SELECT account AS x, tags AS x) GROUP BY x",
+      "tags is a set",
+    ],
+    [
+      "SELECT x, count(*) FROM (SELECT account AS x, units(balance) AS x) GROUP BY x",
+      "units(balance) is an inventory",
+    ],
+    [
+      "SELECT balance, count(*) FROM (SELECT account AS balance, balance) GROUP BY balance",
+      "inventory column balance",
+    ],
+    [
+      "SELECT balance, count(*) FROM (SELECT account AS balance, * FROM #postings) GROUP BY balance",
+      "inventory column balance",
+    ],
+    [
+      "SELECT balance, count(*) FROM (SELECT account AS balance, * FROM (SELECT account, balance)) GROUP BY balance",
+      "inventory column balance",
+    ],
+    [
+      "SELECT x, count(*) FROM (SELECT balance AS x, * FROM #postings) GROUP BY x",
+      "inventory column balance",
+    ],
+  ])(
+    "refuses last-wins duplicate alias or shadowed column in %p (w31-routine/610)",
+    (query, expected) => {
+      for (const candidate of [query, normalizeBqlQueryForEngine(query)]) {
+        const refused = inventoryGroupByError(candidate);
+        expect(refused?.rows).toEqual([]);
+        expect(refused?.errors[0]).toMatchObject({
+          severity: "error",
+          message: expect.stringContaining(expected),
+        });
+      }
+    },
+  );
+
+  it.each([
+    "SELECT balance AS x, first(account) AS x, count(*) GROUP BY x",
+    "SELECT tags AS x, first(account) AS x, count(*) GROUP BY x",
+    "SELECT x, count(*) FROM (SELECT balance AS x, account AS x) GROUP BY x",
+    "SELECT x, count(*) FROM (SELECT tags AS x, account AS x) GROUP BY x",
+    "SELECT balance, count(*) FROM (SELECT balance, account AS balance) GROUP BY balance",
+    "SELECT balance, count(*) FROM (SELECT *, account AS balance FROM #postings) GROUP BY balance",
+    "SELECT balance, count(*) FROM (SELECT account AS balance, *) GROUP BY balance",
+  ])(
+    "allows scalar last-wins duplicate alias in %p (w31-routine/610)",
+    (query) => {
+      for (const candidate of [query, normalizeBqlQueryForEngine(query)]) {
+        expect(inventoryGroupByError(candidate)).toBeUndefined();
+      }
+    },
+  );
 });

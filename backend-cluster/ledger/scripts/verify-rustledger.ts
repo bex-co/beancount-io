@@ -14084,6 +14084,102 @@ async function main(): Promise<void> {
     "✓ LedgerShellService refuses bare columns shadowed by same-named or duplicate AS aliases (w31-routine/591)",
   );
 
+  // w31-routine/610: duplicate `AS` aliases in `GROUP BY` and `FROM (SELECT …)`
+  // subqueries resolve last-wins across all 5 BQL guards and rewriters
+  // (`inventory-group-by-guard`, `inventory-cost-guard`, `inventory-value-guard`,
+  // `stock-group-keys`, `stock-meta-comparisons`).
+  const dupAliasFiles = {
+    "main.bean": [
+      "2026-01-01 open Assets:Bank:Checking",
+      "2026-01-01 open Expenses:QA:Food",
+      "2026-01-01 open Income:Salary",
+      "2026-01-02 price EUR 1.10 USD",
+      "2026-01-02 price QAVTI 160.00 USD",
+      '2026-01-02 * "QA-Employer" "Paycheck" #work #trip',
+      "  num: 5",
+      "  Assets:Bank:Checking   1000.00 USD",
+      "  Income:Salary         -1000.00 USD",
+      '2026-01-03 * "CafeA" "Coffee1" #trip #work',
+      "  Expenses:QA:Food          4.5 USD",
+      "  Assets:Bank:Checking     -4.5 USD",
+      '2026-01-04 * "CafeB" "Coffee2" #work #trip',
+      "  Expenses:QA:Food          4.50 USD",
+      "  Assets:Bank:Checking     -4.50 USD",
+      '2026-01-05 * "Hotel" "Trip"',
+      "  Expenses:QA:Food        300.00 EUR",
+      "  Assets:Bank:Checking   -300.00 EUR",
+      '2026-01-06 * "Broker" "Buy lot"',
+      "  Expenses:QA:Food          2 QAVTI {150.00 USD}",
+      "  Assets:Bank:Checking   -300.00 USD",
+    ].join("\n"),
+  };
+  const dupAliasShell = new LedgerShellService(
+    fileMapRepoFactory(dupAliasFiles) as never,
+    {} as never,
+  );
+  const dupAliasParams = {
+    ledgerId: "synthetic/bql-duplicate-aliases",
+    userId: undefined,
+  };
+  for (const [query, marker] of [
+    [
+      "SELECT first(account) AS x, balance AS x, count(*) GROUP BY x",
+      "inventory column balance",
+    ],
+    [
+      "SELECT first(account) AS x, tags AS x, count(*) GROUP BY x",
+      "tags is a set",
+    ],
+    [
+      "SELECT balance, count(*) FROM (SELECT account AS balance, balance) GROUP BY balance",
+      "inventory column balance",
+    ],
+    [
+      "SELECT cost(b) FROM (SELECT account AS b, sum(position) AS b WHERE account = 'Expenses:QA:Food' GROUP BY account)",
+      "sum(cost(position))",
+    ],
+    [
+      "SELECT value(b) FROM (SELECT account AS b, sum(position) AS b WHERE account = 'Expenses:QA:Food' GROUP BY account)",
+      "sum(value(position))",
+    ],
+  ] as const) {
+    await rejects(
+      () => dupAliasShell.queryShell({ ...dupAliasParams, query }),
+      (err: unknown) =>
+        err instanceof BadUserInputError && err.message.includes(marker),
+    );
+  }
+  const scalarLastSubquery = await dupAliasShell.queryShell({
+    ...dupAliasParams,
+    query: "SELECT x, count(*) FROM (SELECT balance AS x, account AS x) GROUP BY x",
+  });
+  assert(
+    scalarLastSubquery.table?.rows.length === 3,
+    `duplicate subquery alias resolving to scalar account should return 3 account groups, got ${scalarLastSubquery.table?.rows.length} (w31-routine/610)`,
+  );
+  const numberDupGroup = await dupAliasShell.queryShell({
+    ...dupAliasParams,
+    query:
+      "SELECT first(account) AS x, number AS x, count(*) WHERE account = 'Expenses:QA:Food' GROUP BY x",
+  });
+  assert(
+    numberDupGroup.table?.rows.length === 3 &&
+      numberDupGroup.table.rows.some((row) => row[2] === 2),
+    `duplicate alias resolving to number should merge 4.5 and 4.50 into 3 groups (w31-routine/610)`,
+  );
+  const metaDupSubquery = await dupAliasShell.queryShell({
+    ...dupAliasParams,
+    query:
+      "SELECT * FROM (SELECT account AS m, entry_meta('num') AS m WHERE payee = 'QA-Employer') WHERE m = '5'",
+  });
+  assert(
+    metaDupSubquery.table?.rows.length === 2,
+    `duplicate subquery alias resolving to entry_meta('num') should return 2 rows, got ${metaDupSubquery.table?.rows.length} (w31-routine/610)`,
+  );
+  console.log(
+    "✓ LedgerShellService resolves duplicate AS aliases last-wins across all 5 BQL guards/rewriters (w31-routine/610)",
+  );
+
   // Mixed-type comparison (w23-routine/132): the raw engine filters everything out
   // instead of coercing, while the typed form matches and stock refuses,
   // so the query path refuses the mixed =/!=/IN forms — and same-typed

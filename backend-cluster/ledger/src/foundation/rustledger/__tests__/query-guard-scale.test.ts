@@ -607,6 +607,12 @@ describe("each query guard at the size cap", () => {
         `SELECT * FROM (SELECT ${half(size, "x, ")}x) GROUP BY ${half(size, "y, ")}y`,
     ],
     [
+      "deeply nested subqueries with wildcard after shadowed alias (w31-routine/610)",
+      inventoryGroupByError,
+      (size) =>
+        `${nested("", "SELECT account AS balance, * FROM (", "SELECT account, balance", ")")(size - 18)} GROUP BY balance`,
+    ],
+    [
       "many keys over many items",
       withStockGroupKeys,
       (size) => `SELECT ${half(size, "x, ")}x GROUP BY ${half(size, "y, ")}y`,

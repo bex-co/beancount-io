@@ -273,7 +273,7 @@ function evalInventory(
                   : undefined;
             memo.set(current.name, value);
           } else {
-            const read = subqueryColumn(inner, current.name);
+            const read = subqueryColumn(inner, current.name, query);
             if (read === undefined) {
               value = undefined;
               memo.set(current.name, undefined);

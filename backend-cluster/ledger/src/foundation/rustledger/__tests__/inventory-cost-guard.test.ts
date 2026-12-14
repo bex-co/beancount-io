@@ -512,9 +512,68 @@ describe("collapsedInventoryCostError", () => {
     // An alias that is not an inventory, and the column itself in a SELECT
     // list, where aliases are not read.
     "SELECT account, cost(position) AS s ORDER BY cost(s)",
+    // w31-routine/610: last-wins duplicate aliases resolving to non-inventories.
+    "SELECT cost(b) FROM (SELECT sum(position) AS b, account AS b WHERE account = 'Expenses:QA:Food' GROUP BY account)",
+    "SELECT cost(balance) FROM (SELECT balance, account AS balance WHERE account ~ 'Qa:')",
+    "SELECT account, sum(position) AS s, first(account) AS s GROUP BY account ORDER BY cost(s)",
   ])("leaves %p alone", (query) => {
     const run = jest.fn();
     expect(collapsedInventoryCostError(query, answered, run)).toBeUndefined();
     expect(run).not.toHaveBeenCalled();
+  });
+
+  describe("duplicate AS aliases resolve last-wins (w31-routine/610)", () => {
+    it("probes and refuses cost(b) when the last AS b in a subquery is sum(position)", () => {
+      const run = jest.fn(() =>
+        result(
+          ["b", "b", "sum(cost(position))"],
+          [
+            [
+              "Expenses:QA:Food",
+              inventory(["9.00", "USD"], ["300.00", "EUR"]),
+              inventory(["9.00", "USD"], ["300.00", "EUR"]),
+            ],
+          ],
+        ),
+      );
+      refusedWith(
+        collapsedInventoryCostError(
+          "SELECT cost(b) FROM (SELECT account AS b, sum(position) AS b WHERE account = 'Expenses:QA:Food' GROUP BY account)",
+          answered,
+          run,
+        ),
+        "cost(b)",
+      );
+      expect(run).toHaveBeenCalledWith(
+        "SELECT account AS b, sum(position) AS b, sum(cost(position)) WHERE account = 'Expenses:QA:Food' GROUP BY account",
+      );
+    });
+
+    it("probes and refuses cost(balance) when a bare balance follows AS balance in a subquery", () => {
+      const run = jest.fn(() => costs(["9.00", "USD"], ["300.00", "EUR"]));
+      refusedWith(
+        collapsedInventoryCostError(
+          "SELECT cost(balance) FROM (SELECT account AS balance, balance WHERE account ~ 'Qa:')",
+          answered,
+          run,
+        ),
+        "cost(balance)",
+      );
+      expect(run).toHaveBeenCalledWith(
+        "SELECT cost(position) WHERE account ~ 'Qa:'",
+      );
+    });
+
+    it("refuses ORDER BY cost(s) when the last AS s is an inventory", () => {
+      const run = jest.fn();
+      const refused = collapsedInventoryCostError(
+        "SELECT account, first(account) AS s, sum(position) AS s GROUP BY account ORDER BY cost(s)",
+        answered,
+        run,
+      );
+      refusedWith(refused, "cost(s)");
+      expect(refused?.errors[0]?.message).toContain("cannot check");
+      expect(run).not.toHaveBeenCalled();
+    });
   });
 });

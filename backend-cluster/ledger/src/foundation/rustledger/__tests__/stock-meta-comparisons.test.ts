@@ -119,6 +119,29 @@ describe("withStockMetaComparisons", () => {
     expect(rewrite(other)).toBe(other);
   });
 
+  it("resolves duplicate AS aliases and bare columns last-wins in a subquery (w31-routine/610)", () => {
+    expect(
+      rewrite(
+        "SELECT * FROM (SELECT account AS m, entry_meta('num') AS m WHERE payee = 'QA-Employer') WHERE m = '5'",
+      ),
+    ).toBe(
+      "SELECT * FROM (SELECT account AS m, entry_meta('num') AS m WHERE payee = 'QA-Employer') WHERE str(m) = '5'",
+    );
+    expect(
+      rewrite(
+        "SELECT * FROM (SELECT account, entry_meta('num') AS account) WHERE account = '5'",
+      ),
+    ).toBe(
+      "SELECT * FROM (SELECT account, entry_meta('num') AS account) WHERE str(account) = '5'",
+    );
+    const scalarLast =
+      "SELECT * FROM (SELECT entry_meta('num') AS m, account AS m WHERE payee = 'QA-Employer') WHERE m = '5'";
+    expect(rewrite(scalarLast)).toBe(scalarLast);
+    const bareLast =
+      "SELECT * FROM (SELECT entry_meta('num') AS account, account) WHERE account = '5'";
+    expect(rewrite(bareLast)).toBe(bareLast);
+  });
+
   it.each([
     // Stock refuses these too, or converts nothing in them.
     ["a boolean", "SELECT 1 WHERE entry_meta('paid') = TRUE"],

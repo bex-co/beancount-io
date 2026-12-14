@@ -1,4 +1,5 @@
 import { isParenthesizedSelect, rowsAfterFrom, type Token } from "./bql-tokens";
+import { TABLE_COLUMNS } from "./quoted-column-guard";
 
 /**
  * A query read one SELECT at a time, for the rewrites that answer a set
@@ -585,54 +586,151 @@ function firstOwnOf(scopes: SelectScope[]): Map<Token, Own[]> {
 }
 
 /**
- * The names a SELECT's items answer to: the first item each `AS` name is
- * given, the columns its unaliased items name, and whether one is `*`. Read
- * once per SELECT: finding an item among them for each key that names one
- * costs time that grows with the square of the query's length (w31-routine/381).
+ * The names a SELECT's items answer to: the last item each `AS` name is
+ * given, the last output column per name (either an explicit `AS` item or a
+ * bare column, with its 0-based SELECT-item index), and the 0-based index of
+ * the last `*` item (or -1). Both stock beanquery 0.2.0 and rustledger 0.24.0
+ * resolve duplicate `AS` aliases and duplicate subquery output column names
+ * last-wins (w31-routine/610). Read once per SELECT: finding an item among
+ * them for each key that names one costs time that grows with the square of
+ * the query's length (w31-routine/381).
  */
 type ItemNames = {
   aliased: Map<string, Own[]>;
-  bare: Set<string>;
-  star: boolean;
+  columns: Map<string, { value: Own[] | "passed"; at: number }>;
+  lastStar: number;
 };
 
+/** Columns `SELECT *` expands on the default postings table (no explicit table). */
+const DEFAULT_POSTINGS_STAR: ReadonlySet<string> = new Set([
+  "date",
+  "flag",
+  "payee",
+  "narration",
+  "account",
+  "position",
+]);
+
 const itemNamesOf = new WeakMap<Own[], ItemNames>();
+const starColumnsOf = new WeakMap<
+  SelectScope[],
+  Map<Own[], Map<string, boolean>>
+>();
 
 function itemNames(own: Own[]): ItemNames {
   const known = itemNamesOf.get(own);
   if (known !== undefined) return known;
-  const names: ItemNames = { aliased: new Map(), bare: new Set(), star: false };
-  for (const { expr, alias } of selectItems(own)) {
+  const names: ItemNames = {
+    aliased: new Map(),
+    columns: new Map(),
+    lastStar: -1,
+  };
+  selectItems(own).forEach(({ expr, alias }, at) => {
     if (alias !== undefined) {
-      if (!names.aliased.has(alias)) names.aliased.set(alias, expr);
-      continue;
+      names.aliased.set(alias, expr);
+      names.columns.set(alias, { value: expr, at });
+      return;
     }
     const name = columnName(expr);
-    if (name !== undefined) names.bare.add(name);
-    if (expr.length === 1 && expr[0]?.token.text === "*") names.star = true;
-  }
+    if (name !== undefined) names.columns.set(name, { value: "passed", at });
+    if (expr.length === 1 && expr[0]?.token.text === "*") names.lastStar = at;
+  });
   itemNamesOf.set(own, names);
   return names;
 }
 
-/** The expression of the SELECT's first item `AS` names `name`, if any. */
+/** Whether a `*` item in `own` (whose FROM is not a subquery) exports `name`. */
+function tableStarHas(own: Own[], significant: Token[], name: string): boolean {
+  const rows = postingRowsOf(own, significant);
+  if (rows === "default") return DEFAULT_POSTINGS_STAR.has(name);
+  if (rows === "postings") {
+    return (
+      name === "account_balance" ||
+      TABLE_COLUMNS.get("postings")?.has(name) === true
+    );
+  }
+  const from = fromAt(own);
+  if (from === -1) return false;
+  const first = own[from + 1]?.token;
+  const table = first?.text === "#" ? own[from + 2]?.token : first;
+  return TABLE_COLUMNS.get(lower(table))?.has(name) === true;
+}
+
+/**
+ * Whether a `*` item in `scope` expands a column named `name` from its
+ * underlying table or nested subquery, iterative and memoized per query so
+ * deeply nested subqueries stay O(n).
+ */
+function starProvides(query: Query, scope: Own[], name: string): boolean {
+  let byScope = starColumnsOf.get(query.scopes);
+  if (byScope === undefined) {
+    byScope = new Map();
+    starColumnsOf.set(query.scopes, byScope);
+  }
+  const trail: Own[][] = [];
+  let current = scope;
+  let result: boolean;
+  for (;;) {
+    const cached = byScope.get(current)?.get(name);
+    if (cached !== undefined) {
+      result = cached;
+      break;
+    }
+    trail.push(current);
+    const deeper = subqueryOf(query, current);
+    if (deeper === undefined) {
+      result = tableStarHas(current, query.significant, name);
+      break;
+    }
+    const { columns, lastStar } = itemNames(deeper);
+    if (columns.has(name)) {
+      result = true;
+      break;
+    }
+    if (lastStar === -1) {
+      result = false;
+      break;
+    }
+    current = deeper;
+  }
+  for (const visited of trail) {
+    let byName = byScope.get(visited);
+    if (byName === undefined) {
+      byName = new Map();
+      byScope.set(visited, byName);
+    }
+    byName.set(name, result);
+  }
+  return result;
+}
+
+/** The expression of the SELECT's last item `AS` names `name`, if any. */
 export function aliasedItem(own: Own[], name: string): Own[] | undefined {
   return itemNames(own).aliased.get(name);
 }
 
 /**
  * What the name `name` reads from the subquery `inner`: the expression of the
- * item it aliases, `passed` when the subquery hands its own `name` on (a bare
- * column or `*`), or `undefined` when its rows have no such column.
+ * last item that aliases it, `passed` when the last item outputting `name` is
+ * a bare column or a `*` whose source exports `name`, or `undefined` when its
+ * rows have no such column.
  */
 export function subqueryColumn(
   inner: Own[],
   name: string,
+  query?: Query,
 ): Own[] | "passed" | undefined {
-  const { aliased, bare, star } = itemNames(inner);
-  const named = aliased.get(name);
-  if (named !== undefined) return named;
-  return star || bare.has(name) ? "passed" : undefined;
+  const { columns, lastStar } = itemNames(inner);
+  const entry = columns.get(name);
+  if (entry === undefined) return lastStar !== -1 ? "passed" : undefined;
+  if (
+    query !== undefined &&
+    lastStar > entry.at &&
+    starProvides(query, inner, name)
+  ) {
+    return "passed";
+  }
+  return entry.value;
 }
 
 /** The column a bare or `table.`-prefixed name reads, lowercased. */

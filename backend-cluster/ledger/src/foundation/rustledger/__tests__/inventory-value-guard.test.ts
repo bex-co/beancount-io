@@ -468,9 +468,70 @@ describe("convertedInventoryValueError", () => {
     "SELECT value(position) FROM (SELECT * FROM postings)",
     // An alias that is not an inventory.
     "SELECT account, value(position) AS s ORDER BY value(s)",
+    // w31-routine/610: last-wins duplicate aliases resolving to non-inventories.
+    "SELECT value(b) FROM (SELECT sum(position) AS b, account AS b WHERE account = 'Expenses:QA:Food' GROUP BY account)",
+    "SELECT value(balance) FROM (SELECT balance, account AS balance WHERE account ~ 'Qa:')",
+    "SELECT account, sum(position) AS s, first(account) AS s GROUP BY account ORDER BY value(s)",
   ])("leaves %p alone", (query) => {
     const run = jest.fn();
     expect(convertedInventoryValueError(query, answered, run)).toBeUndefined();
     expect(run).not.toHaveBeenCalled();
+  });
+
+  describe("duplicate AS aliases resolve last-wins (w31-routine/610)", () => {
+    it("probes and refuses value(b) when the last AS b in a subquery is sum(position)", () => {
+      const run = jest.fn(() =>
+        result(
+          ["b", "b", "value(sum(position))", "sum(value(position))"],
+          [["Expenses:QA:Food", null, converted, byPosition]],
+        ),
+      );
+      refusedWith(
+        convertedInventoryValueError(
+          "SELECT value(b) FROM (SELECT account AS b, sum(position) AS b WHERE account = 'Expenses:QA:Food' GROUP BY account)",
+          answered,
+          run,
+        ),
+        "value(b)",
+      );
+      expect(run).toHaveBeenCalledWith(
+        "SELECT account AS b, sum(position) AS b, value(sum(position)), sum(value(position)) WHERE account = 'Expenses:QA:Food' GROUP BY account",
+      );
+    });
+
+    it("probes and refuses value(balance) when a bare balance follows AS balance in a subquery", () => {
+      const run = jest.fn(() =>
+        result(
+          ["value(balance)", "value(position)"],
+          [
+            [inventory(["400.00", "EUR"]), amount("400.00", "EUR")],
+            [inventory(["1510.0000", "USD"]), amount("400.00", "USD")],
+          ],
+        ),
+      );
+      refusedWith(
+        convertedInventoryValueError(
+          "SELECT value(balance) FROM (SELECT account AS balance, balance WHERE account ~ 'Qa:')",
+          answered,
+          run,
+        ),
+        "value(balance)",
+      );
+      expect(run).toHaveBeenCalledWith(
+        "SELECT value(balance), value(position) WHERE account ~ 'Qa:'",
+      );
+    });
+
+    it("refuses ORDER BY value(s) when the last AS s is an inventory", () => {
+      const run = jest.fn();
+      const refused = convertedInventoryValueError(
+        "SELECT account, first(account) AS s, sum(position) AS s GROUP BY account ORDER BY value(s)",
+        answered,
+        run,
+      );
+      refusedWith(refused, "value(s)");
+      expect(refused?.errors[0]?.message).toContain("cannot check");
+      expect(run).not.toHaveBeenCalled();
+    });
   });
 });

@@ -595,3 +595,47 @@ describe("clause-keyword aliases and references (w31-routine/546)", () => {
     expect(withStockGroupKeys(query).query).toBe(query);
   });
 });
+
+// w31-routine/610: duplicate AS aliases resolve last-wins in GROUP BY and
+// ORDER BY (matching stock beanquery 0.2.0 and rustledger GROUP BY).
+describe("duplicate AS aliases resolve last-wins (w31-routine/610)", () => {
+  it.each([
+    [
+      "SELECT first(account) AS x, number AS x, count(*) WHERE account = 'Expenses:QA:Food' GROUP BY x",
+      `SELECT first(account) AS x, number AS x, count(*) WHERE account = 'Expenses:QA:Food' GROUP BY number(${N})`,
+    ],
+    [
+      'SELECT first(account) AS "x", number AS "x", count(*) GROUP BY x',
+      `SELECT first(account) AS "x", number AS "x", count(*) GROUP BY number(${N})`,
+    ],
+    [
+      "SELECT first(account) AS x, weight AS x, count(*) GROUP BY x",
+      `SELECT first(account) AS x, weight AS x, count(*) GROUP BY ${exactNumberKey("number(weight)")}, currency(weight)`,
+    ],
+    [
+      "SELECT DISTINCT account AS x, weight AS x ORDER BY x DESC",
+      `SELECT account AS x, weight AS x, currency(weight), number(weight) GROUP BY account, ${exactNumberKey("number(weight)")}, currency(weight) ORDER BY 3 DESC, 4 DESC`,
+    ],
+    [
+      "SELECT DISTINCT weight AS x, account AS x ORDER BY x DESC",
+      `SELECT weight AS x, account AS x GROUP BY ${exactNumberKey("number(weight)")}, currency(weight), account ORDER BY x DESC`,
+    ],
+  ])("rewrites withStockGroupKeys for %p", (query, expected) => {
+    expect(withStockGroupKeys(query).query).toBe(expected);
+  });
+
+  it("leaves GROUP BY untouched when the last duplicate AS alias is a scalar", () => {
+    const query = "SELECT number AS x, account AS x, count(*) GROUP BY x";
+    expect(withStockGroupKeys(query).query).toBe(query);
+  });
+
+  it("rewrites withStockOrderKeys using the last duplicate AS alias", () => {
+    expect(
+      withStockOrderKeys("SELECT account AS x, weight AS x ORDER BY x DESC"),
+    ).toBe(
+      "SELECT account AS x, weight AS x ORDER BY currency(weight) DESC, number(weight) DESC",
+    );
+    const scalarLast = "SELECT weight AS x, account AS x ORDER BY x DESC";
+    expect(withStockOrderKeys(scalarLast)).toBe(scalarLast);
+  });
+});

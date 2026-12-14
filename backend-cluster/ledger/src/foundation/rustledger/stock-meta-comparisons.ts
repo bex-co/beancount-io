@@ -239,7 +239,7 @@ function metadataReader(query: Query, own: Own[]): (expr: Own[]) => boolean {
     }
     const name = body.length === 1 ? body[0]?.token : undefined;
     if (nested || inner === undefined || name?.kind !== "word") return false;
-    const column = subqueryColumn(inner, lower(name));
+    const column = subqueryColumn(inner, lower(name), query);
     return Array.isArray(column) && reads(column, true);
   };
   return (expr) => reads(expr, false);
