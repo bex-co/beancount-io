@@ -8243,6 +8243,203 @@ async function verifyCostAndIdGuardKeywordAliases(): Promise<void> {
   );
 }
 
+/**
+ * w31-routine/565: escaped quoted numeric/date metadata and indented/recovered
+ * pushmeta preserve string types across BQL, PRINT, commodity_attr, and
+ * link_documents (writtenMetaInSource).
+ */
+async function verifyQuotedMetaEscapesAndPushmeta(): Promise<void> {
+  const paddedEscaped = [
+    "2026-01-01 open Assets:Cash USD",
+    "2026-01-01 open Expenses:Food USD",
+    "2026-01-01 open Equity:Open USD",
+    "2026-01-01 pad Assets:Cash Equity:Open",
+    "2026-01-02 balance Assets:Cash 100.00 USD",
+    '2026-01-03 * "qa" "clean"',
+    '  ctrl_ref: "00123"',
+    '  esc_ref: "001\\23"',
+    '  lead_ref: "\\00123"',
+    '  neg_esc: "-\\01"',
+    '  esc_date: "2026-03-\\01"',
+    "  Expenses:Food  5.00 USD",
+    '    po: "000\\7"',
+    "  Assets:Cash  -5.00 USD",
+    "",
+  ].join("\n");
+
+  const cleanSnap = await parseLedgerFiles(
+    { "main.bean": paddedEscaped },
+    "main.bean",
+  );
+  deepStrictEqual(cleanSnap.errors, [], "escaped quoted meta ledger is clean");
+
+  const bqlEscaped = await queryLedgerFilesResult(
+    { "main.bean": paddedEscaped },
+    "main.bean",
+    "SELECT entry_meta('ctrl_ref'), entry_meta('ctrl_ref') = '00123', entry_meta('esc_ref'), entry_meta('esc_ref') = '00123', entry_meta('lead_ref'), entry_meta('lead_ref') = '00123', entry_meta('neg_esc'), entry_meta('neg_esc') = '-01', entry_meta('esc_date'), entry_meta('esc_date') = '2026-03-01', meta('po'), meta('po') = '0007' WHERE account = 'Expenses:Food'",
+  );
+  deepStrictEqual(bqlEscaped.errors, [], "escaped meta BQL has no errors");
+  deepStrictEqual(
+    bqlEscaped.rows,
+    [
+      [
+        "00123",
+        true,
+        "00123",
+        true,
+        "00123",
+        true,
+        "-01",
+        true,
+        "2026-03-01",
+        true,
+        "0007",
+        true,
+      ],
+    ],
+    "escaped quoted entry and posting metadata stay strings in BQL (w31-routine/565)",
+  );
+
+  const dateTypeCheck = await queryLedgerFilesResult(
+    { "main.bean": paddedEscaped },
+    "main.bean",
+    "SELECT year(entry_meta('esc_date')) WHERE account = 'Expenses:Food'",
+  );
+  assert(
+    dateTypeCheck.errors.length > 0,
+    "esc_date stays a string rather than coercing to a Date in BQL (w31-routine/565)",
+  );
+
+  const printed = await queryLedgerFilesResult(
+    { "main.bean": paddedEscaped },
+    "main.bean",
+    "PRINT",
+  );
+  const lastPrinted = String(printed.rows[printed.rows.length - 1]?.[0] ?? "");
+  for (const snippet of [
+    '  esc_ref: "00123"\n',
+    '  lead_ref: "00123"\n',
+    '  neg_esc: "-01"\n',
+    '  esc_date: "2026-03-01"\n',
+    '    po: "0007"\n',
+  ]) {
+    assert(
+      lastPrinted.includes(snippet),
+      `PRINT preserves quotes for ${snippet.trim()} (w31-routine/565)`,
+    );
+  }
+
+  for (const [label, pushLine, popLine] of [
+    ["indented pushmeta", '  pushmeta ref: "00123"', "  popmeta ref:"],
+    ["recovered // pushmeta", '// pushmeta ref: "00123"', "// popmeta ref:"],
+  ] as const) {
+    const pushedSource = [
+      "2026-01-01 open Assets:Cash USD",
+      "2026-01-01 open Expenses:Food USD",
+      "2026-01-01 open Equity:Open USD",
+      "2026-01-01 pad Assets:Cash Equity:Open",
+      "2026-01-02 balance Assets:Cash 100.00 USD",
+      "",
+      pushLine,
+      '2026-01-03 * "qa" "pushed"',
+      "  Expenses:Food  5.00 USD",
+      "  Assets:Cash  -5.00 USD",
+      "",
+      popLine,
+      "",
+    ].join("\n");
+    const res = await queryLedgerFilesResult(
+      { "main.bean": pushedSource },
+      "main.bean",
+      "SELECT entry_meta('ref'), entry_meta('ref') = '00123' WHERE account = 'Expenses:Food'",
+    );
+    deepStrictEqual(res.errors, [], `${label} BQL has no errors`);
+    deepStrictEqual(
+      res.rows,
+      [["00123", true]],
+      `${label} preserves string type in materialized BQL (w31-routine/565)`,
+    );
+  }
+
+  const commoditySnap = await parseLedgerFiles(
+    {
+      "main.bean": [
+        `plugin "beancount.plugins.commodity_attr" "{'code': ['00123']}"`,
+        "2026-01-01 commodity USD",
+        '  code: "001\\23"',
+        "",
+        "  2026-01-02 commodity EUR",
+        '    code: "001\\23"',
+        "",
+        "// 2026-01-03 commodity GBP",
+        '  code: "00123"',
+        "",
+      ].join("\n"),
+    },
+    "main.bean",
+  );
+  deepStrictEqual(
+    commoditySnap.errors.filter((error) => error.code === "PLUGIN"),
+    [],
+    "commodity_attr preserves escaped/indented/recovered quoted string attributes (w31-routine/565)",
+  );
+
+  const linkBase = [
+    'plugin "fava.plugins.link_documents"',
+    "2026-01-01 open Assets:Cash USD",
+    "2026-01-01 open Expenses:Food USD",
+    '2026-01-02 document Assets:Cash "1004"',
+    "",
+    "",
+  ].join("\n");
+  for (const [label, pushLine, popLine, expectedLinks] of [
+    [
+      "indented bare pushmeta",
+      "  pushmeta document_number: 1004",
+      "  popmeta document_number:",
+      [],
+    ],
+    [
+      "indented quoted pushmeta",
+      '  pushmeta document_number: "1004"',
+      "  popmeta document_number:",
+      ["dok-2026-01-03"],
+    ],
+    [
+      "recovered bare pushmeta",
+      "// pushmeta document_number: 1004",
+      "// popmeta document_number:",
+      [],
+    ],
+    [
+      "recovered quoted pushmeta",
+      '// pushmeta document_number: "1004"',
+      "// popmeta document_number:",
+      ["dok-2026-01-03"],
+    ],
+  ] as const) {
+    const snap = await parseLedgerFiles(
+      {
+        "main.bean": `${linkBase}${pushLine}\n2026-01-03 * "qa"\n  Expenses:Food  5.00 USD\n  Assets:Cash  -5.00 USD\n\n${popLine}\n`,
+        "1004": "doc",
+      },
+      "main.bean",
+      { repoPaths: ["main.bean", "1004"] },
+    );
+    const tx = snap.directives.find((d) => d.type === "transaction");
+    assert(tx?.type === "transaction", `${label} parsed transaction`);
+    deepStrictEqual(
+      tx.links,
+      [...expectedLinks],
+      `link_documents resolves ${label} via writtenMetaInSource (w31-routine/565)`,
+    );
+  }
+
+  console.log(
+    "✓ escaped quoted metadata and indented/recovered pushmeta preserve string types across BQL, PRINT, commodity_attr, and link_documents (w31-routine/565)",
+  );
+}
+
 async function main(): Promise<void> {
   await verifyValidationHints();
   const version = await getRustledgerVersion();
@@ -18419,6 +18616,7 @@ poptag #qa-pushed
   await verifySelectAliasKeywordHeaders();
   await verifyCostLabelAndStockKeysKeywordAliases();
   await verifyCostAndIdGuardKeywordAliases();
+  await verifyQuotedMetaEscapesAndPushmeta();
 
   console.log("\nAll rustledger engine checks passed.");
 }

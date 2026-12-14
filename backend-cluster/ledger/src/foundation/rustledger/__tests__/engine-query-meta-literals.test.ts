@@ -148,4 +148,58 @@ describe("queryLedgerFilesResultInProcess and metadata types", () => {
   it("queries the files as written when there is nothing to re-render", async () => {
     expect(await streamFor(SOURCE)).toBe(SOURCE);
   });
+
+  // w31-routine/565: escaped quoted metadata and indented/recovered pushmeta stay quoted.
+  it("keeps escaped quoted metadata and indented/recovered pushmeta quoted in the pad stream", async () => {
+    directives = [
+      {
+        type: "transaction",
+        date: "2026-08-30",
+        flag: "*",
+        narration: "escaped",
+        tags: [],
+        links: [],
+        meta: {
+          esc_ref: "00123",
+          lead_ref: "00123",
+          esc_date: "2026-03-01",
+          ind_ref: "00456",
+          rec_ref: "00789",
+        },
+        postings: [
+          {
+            account: "Assets:Cash",
+            units: { number: "-1.00", currency: "USD" },
+            meta: { po: "0007" },
+          },
+          {
+            account: "Expenses:Food",
+            units: { number: "1.00", currency: "USD" },
+          },
+        ],
+      } as DirectiveJson,
+    ];
+    const source = [
+      '  pushmeta ind_ref: "00456"',
+      '// pushmeta rec_ref: "00789"',
+      '2026-08-30 * "escaped"',
+      '  esc_ref: "001\\23"',
+      '  lead_ref: "\\00123"',
+      '  esc_date: "2026-03-\\01"',
+      "  Assets:Cash  -1.00 USD",
+      '    po: "000\\7"',
+      "  Expenses:Food  1.00 USD",
+      "",
+      "  popmeta ind_ref:",
+      "// popmeta rec_ref:",
+      PAD,
+    ].join("\n");
+    const stream = await streamFor(source);
+    expect(stream).toContain('  esc_ref: "00123"\n');
+    expect(stream).toContain('  lead_ref: "00123"\n');
+    expect(stream).toContain('  esc_date: "2026-03-01"\n');
+    expect(stream).toContain('  ind_ref: "00456"\n');
+    expect(stream).toContain('  rec_ref: "00789"\n');
+    expect(stream).toContain('    po: "0007"\n');
+  });
 });

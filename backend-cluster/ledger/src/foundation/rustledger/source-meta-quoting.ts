@@ -1,16 +1,19 @@
 import type { DirectiveJson, FileMap } from "@rustledger/wasm";
 import { bodyLines, indexBlocks, NOT_POSTING } from "./block-index";
+import { readCrossFileSource } from "./cross-file-order";
 import { POSTING } from "./generated-closes";
 import { looksLikeMetaLiteral } from "./journal-serialize";
+import { decodeStringLiteral } from "./plugins/collect-plugins";
 import { getDirectiveSourceLocation } from "./plugins/provenance";
 import { sourceDateOf } from "./source-date";
 import {
-  endsInsideString,
   loadedFiles,
   PushScopes,
+  splitIntoBlocks,
   type PushScope,
 } from "./source-slice";
 import { withStockLines } from "./stock-lines";
+import { stockRefusesStatement } from "./stock-statements";
 
 /**
  * Which number- and date-shaped metadata values the source writes in quotes
@@ -42,19 +45,24 @@ export type QuotedMetaLookup = (
 const QUOTED = 1;
 const BARE = 2;
 
-/** A quoted or tag value that starts like a number or a date: index it. */
-const QUOTED_LITERAL_SHAPE = /:[ \t]*["#]-?\d/u;
+/**
+ * A quoted (plain or Beancount-escaped) or tag value that starts like a number
+ * or a date: index it (w31-routine/179, w31-routine/414, w31-routine/565).
+ */
+const QUOTED_LITERAL_SHAPE = /:[ \t\r]*(?:"-?[\\\d]|#-?\d)/u;
 /** An entry's or a posting's metadata line: its key and what follows. */
-const META_LINE = withStockLines(/^[ \t]+([a-z][A-Za-z0-9_-]+):[ \t]*(.*)$/u);
+const META_LINE = withStockLines(
+  /^[ \t]+([a-z][A-Za-z0-9_-]+):[ \t]*(.*)\r?$/u,
+);
 /** A `pushmeta` statement: its key and value. */
 const PUSHMETA_LINE = withStockLines(
-  /^pushmeta[ \t]+([a-z][A-Za-z0-9_-]+):[ \t]*(.*)$/u,
+  /^pushmeta[ \t]+([a-z][A-Za-z0-9_-]+):[ \t]*(.*)\r?$/u,
 );
 /**
- * A whole quoted value with no escape in it, a tag's text (stock's lexer
- * reads a tag as `#[A-Za-z0-9\-_/.]+`), or a bare value.
+ * A double-quoted string (with Beancount escapes), a tag's text (stock's
+ * lexer reads a tag as `#[A-Za-z0-9\-_/.]+`), or a bare value.
  */
-const VALUE = /^(?:"([^"\\]*)"|#([A-Za-z0-9_/.-]+)|([^\s";]+))/u;
+const VALUE = /^(?:"((?:[^"\\]|\\[^\n])*)"|#([A-Za-z0-9_/.-]+)|([^\s";]+))/u;
 
 /**
  * The lookup for the files `entryPoint` loads, or `undefined` when none of
@@ -71,40 +79,48 @@ export function quotedMetaInSource(
   }
   const byDate = new Map<string, number>();
   const anyDate = new Map<string, number>();
+  let hasQuoted = false;
   const note = (map: Map<string, number>, at: string, flag: number) =>
     map.set(at, (map.get(at) ?? 0) | flag);
   const valueOf = (text: string) => {
     const match = VALUE.exec(text);
     if (match === null) return undefined;
-    const value = match[1] ?? match[2] ?? match[3]!;
+    const value =
+      match[1] !== undefined
+        ? match[1].includes("\\")
+          ? decodeStringLiteral(match[1])
+          : match[1]
+        : (match[2] ?? match[3]!);
     if (!looksLikeMetaLiteral(value)) return undefined;
     return { value, flag: match[3] === undefined ? QUOTED : BARE };
   };
 
   for (const source of sources) {
-    let date: string | undefined;
-    let inside = false;
-    for (const line of source.split("\n")) {
-      const startsInside = inside;
-      inside = endsInsideString(line, startsInside);
-      // A line of a multi-line string is its text, not a key.
-      if (startsInside) continue;
-      if (line[0] !== " " && line[0] !== "\t") {
-        if (line.trim() === "" || line[0] === ";") continue;
-        date = sourceDateOf(line);
-        const pushed = date === undefined ? PUSHMETA_LINE.exec(line) : null;
-        const value = pushed ? valueOf(pushed[2]!) : undefined;
-        if (value) note(anyDate, `${pushed![1]}\0${value.value}`, value.flag);
+    for (const block of splitIntoBlocks(readCrossFileSource(source))) {
+      if (!block.isDated) {
+        const firstLine = block.text.split("\n", 1)[0]!;
+        const pushed = PUSHMETA_LINE.exec(firstLine);
+        if (pushed === null || stockRefusesStatement(firstLine)) continue;
+        const value = valueOf(pushed[2]!);
+        if (!value) continue;
+        if (value.flag === QUOTED) hasQuoted = true;
+        note(anyDate, `${pushed[1]}\0${value.value}`, value.flag);
         continue;
       }
+      const date = sourceDateOf(block.text);
       if (date === undefined) continue;
-      const meta = META_LINE.exec(line);
-      const value = meta ? valueOf(meta[2]!) : undefined;
-      if (!value) continue;
-      note(byDate, `${date}\0${meta![1]}\0${value.value}`, value.flag);
-      note(anyDate, `${meta![1]}\0${value.value}`, value.flag);
+      for (const { text } of bodyLines(block)) {
+        const meta = META_LINE.exec(text);
+        const value = meta ? valueOf(meta[2]!) : undefined;
+        if (!value) continue;
+        if (value.flag === QUOTED) hasQuoted = true;
+        note(byDate, `${date}\0${meta![1]}\0${value.value}`, value.flag);
+        note(anyDate, `${meta![1]}\0${value.value}`, value.flag);
+      }
     }
   }
+
+  if (!hasQuoted) return undefined;
 
   return (date, key, value) => {
     const flags =
@@ -140,7 +156,7 @@ export type WrittenMeta = (
  * stacks stand there.
  */
 export function writtenMetaInSource(files: FileMap): WrittenMeta {
-  const index = indexBlocks(files);
+  const index = indexBlocks(files, readCrossFileSource);
   const pushed = new Map<string, Map<number, PushScope["meta"]>>();
   const pushedAt = (file: string, startLine: number) => {
     let scopes = pushed.get(file);

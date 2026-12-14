@@ -15,13 +15,16 @@ import { withStockLines } from "./stock-lines";
  * 4000 unused pads took 36 s to load and 4000 failing balances 3.6 s
  * (w21/706).
  */
-export function indexBlocks(files: FileMap) {
+export function indexBlocks(
+  files: FileMap,
+  asRead: (source: string) => string = (source) => source,
+) {
   const split = new Map<string, Map<number, SourceBlock>>();
   const byLine = (file: string): Map<number, SourceBlock> => {
     let blocks = split.get(file);
     if (blocks === undefined) {
       blocks = new Map();
-      for (const block of splitIntoBlocks(files[file] ?? "")) {
+      for (const block of splitIntoBlocks(asRead(files[file] ?? ""))) {
         blocks.set(block.startLine + 1, block);
       }
       split.set(file, blocks);
