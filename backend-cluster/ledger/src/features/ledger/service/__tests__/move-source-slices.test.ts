@@ -772,13 +772,32 @@ describe("an error the moved entry already has (w31-routine/126)", () => {
 
   it("still refuses a second broken entry with the same message", async () => {
     cakeBreaksInTarget = true;
-    await expect(move(BOTH)).rejects.toBeInstanceOf(NewLedgerErrorsError);
+    // qa-move.bean does not exist yet, so the refusal names the entry being
+    // moved, not a line of the file (w23-routine/431).
+    await expect(move(BOTH)).rejects.toMatchObject({
+      constructor: NewLedgerErrorsError,
+      message: `moving these entries would introduce 1 new bean-check error: ${UNOPENED} (in an entry being moved to qa-move.bean)`,
+    });
     const preview = await move({ ...BOTH, dryRun: true, allowInvalid: true });
     expect(preview.validation.errorsAfter).toBe(2);
     expect(preview.validation.newErrors).toHaveLength(1);
     expect(preview.validation.newErrors[0]).toMatchObject({
       message: UNOPENED,
       source: { filename: "qa-move.bean" },
+    });
+    expect(commitMock).not.toHaveBeenCalled();
+  });
+
+  it("names a broken entry it moves to the end of a file by the entry", async () => {
+    cakeBreaksInTarget = true;
+    await expect(
+      move({
+        entries: [{ entryHash: CAKE_ID, sha256sum: sliceSha256(CAKE) }],
+        toPath: "2026.bean",
+      }),
+    ).rejects.toMatchObject({
+      constructor: NewLedgerErrorsError,
+      message: `moving these entries would introduce 1 new bean-check error: ${UNOPENED} (in the entry being moved to 2026.bean)`,
     });
     expect(commitMock).not.toHaveBeenCalled();
   });
@@ -1170,6 +1189,58 @@ describe("target open push scopes and post-move movedHashes (w31-routine/493)", 
         "",
       ].join("\n"),
     );
+  });
+
+  // w23-routine/431: b.bean has no line for the moved entry yet, between the
+  // pops and pushes the move writes at its end.
+  it("names a new error in an entry moved between the target's pops and pushes by the entry", async () => {
+    files = {
+      "main.bean":
+        '2026-01-01 open Assets:Cash USD\n2026-01-01 open Expenses:Food:Coffee USD\ninclude "a.bean"\ninclude "b.bean"\n',
+      "a.bean": `${LUNCH}\n`,
+      "b.bean": ["pushtag #work", "", WORK_DINNER, ""].join("\n"),
+    };
+    sourceFiles = ["main.bean", "a.bean", "b.bean"];
+    findMock.mockImplementation(async () => ({
+      file: "a.bean",
+      slice: LUNCH,
+      sha256: sliceSha256(LUNCH),
+      startLine: 0,
+      endLine: 3,
+      localOccurrence: 0,
+    }));
+    parseMock.mockImplementation(async (fileMap: Record<string, string>) => {
+      const bLines = String(fileMap["b.bean"]).split("\n");
+      const lunchLine = bLines.indexOf('2026-01-02 * "qa-lunch"') + 1;
+      return {
+        directives: [LUNCH_D],
+        errors:
+          lunchLine > 0
+            ? [
+                {
+                  message: "Posting to inactive account Assets:Cash",
+                  file: "b.bean",
+                  line: lunchLine,
+                },
+              ]
+            : [],
+        sourceDetails: {},
+      };
+    });
+
+    await expect(
+      service().moveSourceSlices({
+        ledgerId: "alice/main",
+        userId: "user-1",
+        entries: [{ entryHash: LUNCH_ID, sha256sum: sliceSha256(LUNCH) }],
+        toPath: "b.bean",
+      }),
+    ).rejects.toMatchObject({
+      constructor: NewLedgerErrorsError,
+      message:
+        "moving these entries would introduce 1 new bean-check error: Posting to inactive account Assets:Cash (in the entry being moved to b.bean)",
+    });
+    expect(commitMock).not.toHaveBeenCalled();
   });
 
   it("preserves CRLF and leading BOM when isolating open scopes and stepping above trailing pushes", async () => {

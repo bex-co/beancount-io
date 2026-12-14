@@ -56,12 +56,26 @@ jest.mock("@/core/ledger-limits", () => ({
 }));
 
 // A stand-in for bean-check: a second `open` of one account is the engine's
-// duplicate-open error on the line that repeats it, and a year-end assertion
-// in main.bean fails once a routed file opens its account (w31-routine/116).
+// duplicate-open error on the line that repeats it, a year-end assertion
+// in main.bean fails once a routed file opens its account (w31-routine/116),
+// and a posting to a closed account is an error on its transaction's first
+// line (w23-routine/431).
 function errorsOf(text: string, routed = "") {
   const seen = new Set<string>();
+  const closed = new Set<string>();
+  let header = 0;
   const errors = [...baselineErrors];
   text.split("\n").forEach((line, index) => {
+    const closing = /^\d{4}-\d{2}-\d{2} close (\S+)/.exec(line)?.[1];
+    if (closing) closed.add(closing);
+    if (/^\d{4}-\d{2}-\d{2} \*/.test(line)) header = index + 1;
+    const posted = /^ +(\S+)/.exec(line)?.[1];
+    if (posted && closed.has(posted)) {
+      errors.push({
+        message: `Posting to inactive account ${posted}`,
+        source: { filename: "main.bean", lineno: header },
+      });
+    }
     const asserted = /^2026-12-31 balance (\S+)/.exec(line)?.[1];
     if (asserted && routed.includes(`open ${asserted}`)) {
       errors.push({
@@ -171,11 +185,77 @@ describe("bulk entries refuse a write that adds ledger errors", () => {
     expect(body.success).toBe(false);
     expect(body.code).toBe("NEW_LEDGER_ERRORS");
     expect(body.details.count).toBe(1);
-    expect(body.details.detail).toMatch(
-      /^Duplicate open directive for Assets:Cash \(main\.bean:\d+\)$/,
+    expect(body.details.detail).toBe(
+      "Duplicate open directive for Assets:Cash (in the entry being added to main.bean)",
     );
     expect(body.error).toMatch(/would introduce 1 new bean-check error/);
     expect(committed).toEqual([]);
+  });
+
+  // w23-routine/431: the refused entry was never written, so the file has no
+  // line for its error. The refusal cited the line it would have had, one
+  // past a blank line after the end of the file.
+  describe("an error in an entry the add would write", () => {
+    const CLOSE = "2026-02-01 close Assets:Old";
+    const toClosed = (narration: string) => ({
+      type: "transaction",
+      item: {
+        date: "2026-12-13",
+        flag: "*",
+        narration,
+        postings: [
+          { account: "Assets:Old", units: { number: "-5", currency: "USD" } },
+          { account: "Assets:Cash", units: { number: "5", currency: "USD" } },
+        ],
+      },
+    });
+    const refusal = async (body: Record<string, unknown>) => {
+      const response = await post(body);
+      expect(response.status).toBe(400);
+      expect(committed).toEqual([]);
+      return ((await response.json()) as Record<string, any>).details
+        .detail as string;
+    };
+
+    beforeEach(() => {
+      mainContent = `${DEFAULT_MAIN}2026-01-01 open Assets:Old USD\n${CLOSE}\n`;
+    });
+
+    it("names the entry, not a line past the end of the file", async () => {
+      const detail = await refusal({ entries: [toClosed("Jar")] });
+      expect(detail).toBe(
+        "Posting to inactive account Assets:Old (in the entry being added to main.bean)",
+      );
+      expect(detail).not.toMatch(/main\.bean:\d/);
+    });
+
+    it("names which of several entries, by its index in the request", async () => {
+      const detail = await refusal({
+        entries: [open("Assets:Savings"), toClosed("Jar")],
+      });
+      expect(detail).toBe(
+        "Posting to inactive account Assets:Old (in entry 1 being added to main.bean)",
+      );
+    });
+
+    it("keeps the line of an error the file has, below an include it adds", async () => {
+      // The routed open fails main.bean's assertion, which the include line
+      // moves one lower in the checked text; the entry goes at the end.
+      const ASSERTION = "2026-12-31 balance Assets:Savings 5.00 USD";
+      mainContent = `include "prior.bean"\n${mainContent}${ASSERTION}\n`;
+      extraFiles["txns/2026.bean"] = "";
+      unloadedPaths.add("txns/2026.bean");
+      const current = mainContent.split("\n").indexOf(ASSERTION) + 1;
+      const detail = await refusal({
+        entries: [
+          { ...open("Assets:Savings"), filename: "txns/2026.bean" },
+          toClosed("Jar"),
+        ],
+      });
+      expect(detail).toBe(
+        `Balance failed for Assets:Savings: expected 5.00 USD, got 0 USD (main.bean:${current}); Posting to inactive account Assets:Old (in entry 1 being added to main.bean)`,
+      );
+    });
   });
 
   it("records the same entry when allowInvalid asks for it", async () => {

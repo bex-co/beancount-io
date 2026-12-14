@@ -4,6 +4,8 @@ import {
   newLedgerErrors,
   projectNewLedgerErrors,
   refuseNewLedgerErrors,
+  refuseProjectedErrors,
+  type LineEdit,
 } from "../new-ledger-errors";
 import {
   NewLedgerErrorsError,
@@ -824,7 +826,7 @@ describe("atLinesBeforeEdits", () => {
     projection.newErrors.map(({ source }) => source?.lineno);
   const project = (
     newErrors: BeancountErrorPublic[],
-    edits: [string, { start: number; end: number; lines: number }[]][],
+    edits: [string, LineEdit[]][],
   ) =>
     atLinesBeforeEdits(
       { errorsBefore: 0, errorsAfter: newErrors.length, newErrors },
@@ -904,5 +906,96 @@ describe("atLinesBeforeEdits", () => {
     expect(
       project(errors, [["main.bean", [{ start: 0, end: 0, lines: 3 }]]]),
     ).toEqual({ errorsBefore: 0, errorsAfter: 2, newErrors: errors });
+  });
+
+  it("keeps the written line of an error in an entry the write adds", () => {
+    expect(
+      lines(
+        project(
+          [at(FAILED, "main.bean", 94)],
+          [["main.bean", [{ start: 92, end: 93, lines: 4, adds: "x" }]]],
+        ),
+      ),
+    ).toEqual([94]);
+  });
+});
+
+// w23-routine/431: a refused add cited its entry's error at the line the
+// entry would have had, one past a blank line after the end of the file. The
+// entry was never written, so the refusal names it instead.
+describe("refuseProjectedErrors over the write's edits", () => {
+  const INACTIVE = "Posting to inactive account Assets:Old";
+  const FAILED = "Balance failed for Assets:Cash";
+  const ADDED = "in the entry being added to main.bean";
+  // main.bean had 92 lines and a final newline; the add wrote a blank line
+  // and a three-line entry after them, 0-based [92, 96).
+  const APPENDED = { start: 92, end: 93, lines: 4, adds: ADDED };
+  const refusal = (
+    newErrors: BeancountErrorPublic[],
+    edits: [string, LineEdit[]][],
+    action: "add" | "update" = "add",
+  ): Error => {
+    try {
+      refuseProjectedErrors(
+        { errorsBefore: 0, errorsAfter: newErrors.length, newErrors },
+        action,
+        new Map(edits),
+      );
+    } catch (error) {
+      return error as Error;
+    }
+    throw new Error("the write was not refused");
+  };
+
+  it("names an error in an entry the write adds by that entry", () => {
+    const refused = refusal(
+      [at(INACTIVE, "main.bean", 94)],
+      [["main.bean", [APPENDED]]],
+    );
+    expect(refused).toBeInstanceOf(NewLedgerErrorsError);
+    expect(refused.message).toBe(
+      `adding these entries would introduce 1 new bean-check error: ${INACTIVE} (${ADDED})`,
+    );
+  });
+
+  it("names an error the file has a line for at that line", () => {
+    // Above the entry, in another file, and below an include line put in at
+    // the top, which moved it one lower in the checked text.
+    const refused = refusal(
+      [
+        at(FAILED, "main.bean", 40),
+        at(FAILED, "2026.bean", 94),
+        at(INACTIVE, "main.bean", 95),
+      ],
+      [["main.bean", [{ start: 1, end: 1, lines: 1 }, APPENDED]]],
+    );
+    expect(refused.message).toBe(
+      `adding these entries would introduce 3 new bean-check errors: ${FAILED} (main.bean:39); ${FAILED} (2026.bean:94); ${INACTIVE} (${ADDED})`,
+    );
+  });
+
+  it("keeps the written line of an error in a rewritten entry", () => {
+    // Lines 83-86 (0-based [82, 86)) rewritten as five: an editor maps the
+    // written line onto its own (mobile's tidyRefusalDetail).
+    const refused = refusal(
+      [at(INACTIVE, "main.bean", 87), at(FAILED, "main.bean", 90)],
+      [["main.bean", [{ start: 82, end: 86, lines: 5 }]]],
+      "update",
+    );
+    expect(refused.message).toBe(
+      `this edit would introduce 2 new bean-check errors: ${INACTIVE} (main.bean:87); ${FAILED} (main.bean:89)`,
+    );
+  });
+
+  it("names an added entry's lone imbalance by the entry, as UNBALANCED", () => {
+    const refused = refusal(
+      [at("Transaction does not balance: residual -0.50 USD", "main.bean", 94)],
+      [["main.bean", [APPENDED]]],
+    );
+    expect(refused).toMatchObject({
+      constructor: UnbalancedTransactionError,
+      message: `Transaction does not balance: residual -0.50 USD (${ADDED})`,
+      metadata: { code: "UNBALANCED", details: { residual: "-0.50 USD" } },
+    });
   });
 });

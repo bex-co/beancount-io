@@ -389,19 +389,25 @@ const UTF8_BOM = String.fromCharCode(0xfeff);
  * Append `block` to `toPath`'s content (`current`) in its own line ending,
  * isolated from any unpopped `pushtag`/`pushmeta` scope active at EOF
  * (w31-routine/493). Returns the written content, the 0-based line where
- * `block` starts, and any pre-tail line edit when stepping above trailing
- * pushes.
+ * `block` starts, and the line edit that wrote it. Lines below it, when it
+ * steps above trailing pushes, map back across it (w31-routine/116), and its
+ * own lines are not in `toPath` yet (w23-routine/431).
  */
 function appendToMoveTarget(
   current: string | null,
   block: string,
-): { content: string; blockStart: number; edit?: LineEdit } {
+): { content: string; blockStart: number; edit: LineEdit } {
   const bom = current !== null && current.startsWith(UTF8_BOM) ? UTF8_BOM : "";
   const raw = current === null ? null : bom ? current.slice(1) : current;
   if (raw === null || raw.trim() === "") {
     return {
       content: `${bom}${withLineEnding(block, "\n")}\n`,
       blockStart: 0,
+      edit: {
+        start: 0,
+        end: raw === null ? 0 : raw.split("\n").length,
+        lines: block.split("\n").length,
+      },
     };
   }
   const eol = lineEndingOf(raw);
@@ -416,6 +422,11 @@ function appendToMoveTarget(
     return {
       content: `${bom}${kept}${eol}${eol}${body}${eol}`,
       blockStart: lines.length + 1,
+      edit: {
+        start: lines.length,
+        end: lines.length,
+        lines: body.split("\n").length + 1,
+      },
     };
   }
   const pops = [...open].reverse().map(({ pop }) => pop);
@@ -437,15 +448,18 @@ function appendToMoveTarget(
     tail === ""
       ? `${bom}${prefix}${inserted}${eol}`
       : `${bom}${prefix}${inserted}${eol}${eol}${tail}${eol}`;
+  const written = (before === "" ? 0 : 1) + inserted.split("\n").length;
   if (insertBeforeLine === lines.length) {
-    return { content, blockStart };
+    return {
+      content,
+      blockStart,
+      edit: { start: beforeEnd, end: lines.length, lines: written },
+    };
   }
-  const insertedLines =
-    (before === "" ? 0 : 1) + inserted.split("\n").length + 1;
   return {
     content,
     blockStart,
-    edit: { start: beforeEnd, end: insertBeforeLine, lines: insertedLines },
+    edit: { start: beforeEnd, end: insertBeforeLine, lines: written + 1 },
   };
 }
 
@@ -1267,9 +1281,8 @@ export class LedgerJournalService implements ILedgerJournalService {
             errorsAfter: checked.errorsAfter + orphaned.length,
             newErrors: [...checked.newErrors, ...orphaned],
           };
-    const current = edits ? atLinesBeforeEdits(projection, edits) : projection;
-    if (!allowInvalid) refuseProjectedErrors(current, action);
-    return dryRun ? current : projection;
+    if (!allowInvalid) refuseProjectedErrors(projection, action, edits);
+    return dryRun && edits ? atLinesBeforeEdits(projection, edits) : projection;
   }
 
   /**
@@ -2209,11 +2222,14 @@ export class LedgerJournalService implements ILedgerJournalService {
     // After a blank line, in the target's own line ending (w21/673), isolated
     // from any open pushtag/pushmeta scope at EOF of toPath (w31-routine/493).
     // Where the block starts locates every moved entry's post-move hash.
+    // toPath has none of its lines yet, so a refusal names an error in them
+    // by the entry being moved, not by a line past toPath's end (w23-routine/431).
+    const adds = `in ${moved.length === 1 ? "the entry" : "an entry"} being moved to ${toPath}`;
     let blockStart = 0;
     transforms.set(toPath, (current) => {
       const appended = appendToMoveTarget(current, block);
       blockStart = appended.blockStart;
-      if (appended.edit) edits.set(toPath, [appended.edit]);
+      edits.set(toPath, [{ ...appended.edit, adds }]);
       return appended.content;
     });
     const includeAdded = includeFrom !== undefined && !reached;

@@ -550,13 +550,16 @@ describe("where an edit's new errors are reported", () => {
     const before = files["main.bean"];
     const preview = await edit(UNOPENED, { allowInvalid: true, dryRun: true });
     const written = before.replace(FARMERS, UNOPENED);
+    const expected = [
+      `main.bean:${lineOf(before, BALANCE)}`,
+      `main.bean:${lineOf(written, "  Expenses:Nope  0.00 USD")}`,
+    ].sort();
 
-    expect(reportedAt(preview.validation).sort()).toEqual(
-      [
-        `main.bean:${lineOf(before, BALANCE)}`,
-        `main.bean:${lineOf(written, "  Expenses:Nope  0.00 USD")}`,
-      ].sort(),
-    );
+    expect(reportedAt(preview.validation).sort()).toEqual(expected);
+    // The refusal cites the same lines: the rewritten entry's line counts
+    // from where the entry starts, which an editor maps onto its own
+    // (w23-routine/431 names only an added entry instead).
+    expect((await refusedAt(edit(UNOPENED, {}))).sort()).toEqual(expected);
   });
 
   it("reports the line after the edit once a forced edit commits", async () => {

@@ -362,8 +362,9 @@ describe("bulk entries read the tolerance from the entry point", () => {
 
       expect(response.status).toBe(400);
       expect(body.code).toBe("UNBALANCED");
+      // main.bean has 7 lines: the sale was never written (w23-routine/431).
       expect(body.error).toBe(
-        "Transaction does not balance: residual 1.1 USD (main.bean:9)",
+        "Transaction does not balance: residual 1.1 USD (in the entry being added to main.bean)",
       );
       expect(body.details).toEqual({ residual: "1.1 USD" });
       expect(committed).toEqual([]);

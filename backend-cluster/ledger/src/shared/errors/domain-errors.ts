@@ -156,28 +156,26 @@ const LEDGER_WRITE_SUBJECT: Record<LedgerWriteAction, string> = {
  * A structured write whose entries would leave the ledger with bean-check
  * errors it did not have — a second `open` for an account already open, a
  * balance against an account never opened (w0/m2). Carries the
- * `NEW_LEDGER_ERRORS` code, the count and each new error as `message (file:line)`
- * so clients can refuse without parsing prose. `allowInvalid` records the
- * entries deliberately, as the text-append route already allows. Source-slice
- * edits and deletes refuse the same way (w21/m1); `details.action` says which
- * write it was so a client can word the refusal.
+ * `NEW_LEDGER_ERRORS` code, the count and each new error as `message (at)`
+ * so clients can refuse without parsing prose. `at` is `file:line`, or for an
+ * error in an entry the write would add, that entry ("in the entry being
+ * added to main.bean"), as the file has no line for it (w23-routine/431).
+ * `allowInvalid` records the entries deliberately, as the text-append route
+ * already allows. Source-slice edits and deletes refuse the same way
+ * (w21/m1); `details.action` says which write it was so a client can word the
+ * refusal.
  */
 export class NewLedgerErrorsError extends DomainError {
   constructor(
-    newErrors: readonly {
-      message: string;
-      source?: { filename: string; lineno: number } | null;
-    }[],
+    newErrors: readonly { message: string; at?: string }[],
     action: LedgerWriteAction = "add",
   ) {
     // A parse error can repeat the same message at the same place several
     // times; naming it once says the same thing (w21/369).
     const named = [
       ...new Set(
-        newErrors.map((error) =>
-          error.source
-            ? `${error.message} (${error.source.filename}:${error.source.lineno})`
-            : error.message,
+        newErrors.map(({ message, at }) =>
+          at ? `${message} (${at})` : message,
         ),
       ),
     ];

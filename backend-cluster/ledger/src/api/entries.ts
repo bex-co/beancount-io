@@ -186,6 +186,27 @@ function refuseTakenIntoString(
 }
 
 /**
+ * The lines `appendBlocks` wrote after `current`, as one edit per block
+ * with the blank line above it, each naming its entry in `adds`. The first
+ * edit replaces `current`'s trailing blank lines.
+ */
+function appendedEdits(
+  current: string,
+  blocks: readonly { startLine: number; lineCount: number }[],
+  adds: readonly string[],
+): LineEdit[] {
+  return blocks.map(({ startLine, lineCount }, position) => {
+    const start = Math.max(startLine - 1, 0);
+    return {
+      start,
+      end: position === 0 ? newlines(current) + 1 : start,
+      lines: startLine + lineCount - start,
+      adds: adds[position],
+    };
+  });
+}
+
+/**
  * Wire shape (Python `EntryAddBulkEntriesRequest`): a discriminated union of
  * `{type, item, filename?}` rows plus a request-level default `filename`.
  * File routing is the PYTHON rule — `entry.filename ?? request.filename ??
@@ -549,9 +570,11 @@ export function setEntriesHandler(router: Router): void {
         }),
       );
       const included = [...byFile.keys()].filter((path) => !loaded.has(path));
-      // The entries go at the end of each file, which moves no error, but
-      // an include line goes in above the entry point's entries (w31-routine/116).
-      const includeEdits = new Map<string, LineEdit[]>();
+      // Each file's line edits. An include line goes in above the entry
+      // point's entries, which moves every error below it (w31-routine/116).
+      // The entries go at the end of each file, which moves no error, but the
+      // file has no line yet for an error in one (w23-routine/431).
+      const lineEdits = new Map<string, LineEdit[]>();
       if (included.length > 0) {
         for (const path of included) {
           assertLiteralIncludePath(path, "filename");
@@ -566,7 +589,7 @@ export function setEntriesHandler(router: Router): void {
             included,
             "filename",
             (start, lines) =>
-              includeEdits.set(DEFAULT_ENTRY_POINT, [
+              lineEdits.set(DEFAULT_ENTRY_POINT, [
                 { start, end: start, lines },
               ]),
           ),
@@ -574,7 +597,7 @@ export function setEntriesHandler(router: Router): void {
         // With no include to follow, they go at the file's end, where a
         // quote left open above would take them in.
         const written = currentContents.get(DEFAULT_ENTRY_POINT)!.current;
-        for (const { start } of includeEdits.get(DEFAULT_ENTRY_POINT) ?? []) {
+        for (const { start } of lineEdits.get(DEFAULT_ENTRY_POINT) ?? []) {
           refuseTakenIntoString(
             DEFAULT_ENTRY_POINT,
             written,
@@ -608,8 +631,20 @@ export function setEntriesHandler(router: Router): void {
           path,
           newContents,
           appended.from,
-          includeEdits.get(path) ?? [],
+          lineEdits.get(path) ?? [],
         );
+        lineEdits.set(path, [
+          ...(lineEdits.get(path) ?? []),
+          ...appendedEdits(
+            cached.current,
+            appended.blocks,
+            written.map(({ index }) =>
+              rows.length === 1
+                ? `in the entry being added to ${path}`
+                : `in entry ${index} being added to ${path}`,
+            ),
+          ),
+        ]);
         preview.push({ path, text: newContents.slice(appended.from) });
         updates.push({
           path,
@@ -648,9 +683,9 @@ export function setEntriesHandler(router: Router): void {
         data.getErrors({ ledgerId, userId: undefined }),
       );
       // A refusal and a preview name the line the reader has (w31-routine/116).
-      const current = atLinesBeforeEdits(projection, includeEdits);
+      const current = atLinesBeforeEdits(projection, lineEdits);
       if (!allowInvalid) {
-        refuseProjectedErrors(current, "add");
+        refuseProjectedErrors(projection, "add", lineEdits);
         // A parse error already in the file can keep out what is written
         // after it, and the same message at another line counts as nothing
         // new: look for the entries themselves (w21/682). An unclosed quote

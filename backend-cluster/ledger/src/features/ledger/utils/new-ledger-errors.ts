@@ -287,6 +287,13 @@ export interface LineEdit {
   start: number;
   end: number;
   lines: number;
+  /**
+   * What the written lines hold when they bring an entry the file does not
+   * have, in the words a refusal names it by: "in the entry being added to
+   * main.bean" for an appended entry, or the same for an entry a move brings
+   * in. A rewritten entry has none, as its lines stand where it does.
+   */
+  adds?: string;
 }
 
 /** Each file's edits, by path, in the order the write made them. */
@@ -299,7 +306,8 @@ export type SourceLineEdits = ReadonlyMap<string, readonly LineEdit[]>;
  * that made an entry one line longer named the line below the error
  * (w31-routine/116). A refusal and a preview commit nothing, so both name the
  * reader's line. An error on a line the write itself wrote has no line in
- * the file as it stands and keeps its own, the one the preview shows.
+ * the file as it stands and keeps its own, the one the preview shows; a
+ * refusal names it by what the write adds there ({@link refuseProjectedErrors}).
  */
 export function atLinesBeforeEdits(
   projection: ProjectedLedgerErrors,
@@ -327,14 +335,43 @@ export function lineBeforeEdits(
   index: number,
   edits: readonly LineEdit[],
 ): number | undefined {
+  const at = beforeEdits(index, edits);
+  return typeof at === "number" ? at : undefined;
+}
+
+/** {@link lineBeforeEdits}, with the edit that wrote the line, if one did. */
+function beforeEdits(
+  index: number,
+  edits: readonly LineEdit[],
+): number | LineEdit {
   // Undo the edits last to first, each in the text it produced.
   let at = index;
-  for (const { start, end, lines } of [...edits].reverse()) {
+  for (const edit of [...edits].reverse()) {
+    const { start, end, lines } = edit;
     if (at < start) continue;
-    if (at < start + lines) return undefined;
+    if (at < start + lines) return edit;
     at += end - start - lines;
   }
   return at;
+}
+
+/**
+ * Where a refusal names `error`: its `file:line` in the file as it stands,
+ * as a preview does (w31-routine/116). An error in an entry the write would
+ * add is named by that entry instead. The file has no such line yet, and a
+ * reader sent past its end, or to a blank line there, could not tell the
+ * entry was never written (w23-routine/431). A rewritten entry keeps its
+ * written line, counted from where the entry starts, which an editor maps
+ * onto its own lines (mobile's `tidyRefusalDetail`).
+ */
+function citation(
+  { source }: BeancountErrorPublic,
+  edits: SourceLineEdits,
+): string | undefined {
+  if (!source) return undefined;
+  const at = beforeEdits(source.lineno - 1, edits.get(source.filename) ?? []);
+  if (typeof at === "number") return `${source.filename}:${at + 1}`;
+  return at.adds ?? `${source.filename}:${source.lineno}`;
 }
 
 /**
@@ -352,12 +389,18 @@ export async function refuseNewLedgerErrors(
 /**
  * The refusal half of the write gate, over an already-computed projection:
  * callers that report the projection refuse from it instead of diffing twice.
+ * `edits` are the write's, so each error is named where the reader finds it
+ * ({@link citation}).
  */
 export function refuseProjectedErrors(
   projection: ProjectedLedgerErrors,
   action: LedgerWriteAction,
+  edits: SourceLineEdits = new Map(),
 ): void {
-  const introduced = projection.newErrors;
+  const introduced = projection.newErrors.map((error) => ({
+    message: error.message,
+    at: citation(error, edits),
+  }));
   if (introduced.length === 0) return;
   const [only] = introduced;
   if (introduced.length === 1 && only !== undefined) {
@@ -365,9 +408,7 @@ export function refuseProjectedErrors(
     const residual = RESIDUAL_SUFFIX.exec(text)?.[1];
     if (text.startsWith(IMBALANCE_PREFIX) && residual !== undefined) {
       throw new UnbalancedTransactionError(
-        only.source
-          ? `${only.message} (${only.source.filename}:${only.source.lineno})`
-          : only.message,
+        only.at ? `${only.message} (${only.at})` : only.message,
         { residual },
       );
     }
