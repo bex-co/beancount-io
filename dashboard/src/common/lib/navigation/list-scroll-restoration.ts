@@ -24,8 +24,9 @@ export function getScrollRestorationKey({
   state,
   href,
 }: ParsedLocation): string {
-  const profile = /^\/ledger\/[^/]+\/?$/.test(pathname);
-  const accountJournal = /^\/ledger\/[^/]+\/[^/]+\/account\/[^/]+\/?$/.test(
+  // Case-insensitive, as the router's own matching is (#345).
+  const profile = /^\/ledger\/[^/]+\/?$/i.test(pathname);
+  const accountJournal = /^\/ledger\/[^/]+\/[^/]+\/account\/[^/]+\/?$/i.test(
     pathname,
   );
   const listKey = profile || accountJournal ? state.listScrollKey : undefined;

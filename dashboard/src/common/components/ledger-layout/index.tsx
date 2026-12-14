@@ -34,7 +34,7 @@ import { isReactNative } from "@/common/providers/react-native-bridge-provider/r
 import { useRefreshFailedToast } from "@/common/hooks/use-refresh-failed-toast";
 import { useState } from "react";
 
-const COMMIT_DETAIL_PATH = /\/commit\/[^/]+\/?$/;
+const COMMIT_DETAIL_PATH = /\/commit\/[^/]+\/?$/i;
 
 /**
  * Ledger layout component
@@ -69,10 +69,10 @@ export function LedgerLayout() {
       // Opening another file or folder of the same ledger keeps the Files
       // workspace, its tree and its scroll; the editor pane shows that the
       // next one is loading.
-      const filesLedger = filesWorkspaceLedger(current.pathname);
+      const filesLedger = filesWorkspaceLedger(current.pathname)?.toLowerCase();
       if (
-        filesLedger !== null &&
-        filesLedger === filesWorkspaceLedger(next.pathname)
+        filesLedger !== undefined &&
+        filesLedger === filesWorkspaceLedger(next.pathname)?.toLowerCase()
       ) {
         return false;
       }
@@ -138,7 +138,7 @@ export function LedgerLayout() {
   };
   useRefreshFailedToast(keepShown ? error : undefined, handleRetry);
 
-  const isCommitWorkspace = /\/(?:commits|commit\/[^/]+)\/?$/.test(
+  const isCommitWorkspace = /\/(?:commits|commit\/[^/]+)\/?$/i.test(
     location.pathname,
   );
   // The Files workspace puts its tree beside the editor, so the sidebar rests

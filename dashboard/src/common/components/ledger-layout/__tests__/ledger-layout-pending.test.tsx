@@ -408,6 +408,50 @@ describe("LedgerLayout commit selection", () => {
     expect(screen.getByTestId("ledger-outlet")).toBeInTheDocument();
   });
 
+  it("keeps the workspace across uppercase commit and Files URLs", () => {
+    const upperCommit = {
+      routeId: "/ledger/$ledgerOwner/$ledgerName/commit/$commitSha",
+      pathname: "/LEDGER/open_ledger/minimax/COMMIT/aaa",
+      search: {},
+    };
+    useLocation.mockReturnValue({ pathname: upperCommit.pathname });
+    useRouterState.mockImplementation(
+      ({ select }: { select: (s: unknown) => unknown }) =>
+        select({
+          isLoading: true,
+          location: commit("bbb"),
+          matches: [upperCommit],
+          pendingMatches: [commit("bbb")],
+        }),
+    );
+    const { unmount } = render(<LedgerLayout />);
+    expect(screen.getByTestId("ledger-outlet")).toBeInTheDocument();
+    unmount();
+
+    const upperFile = {
+      routeId: "/ledger/$ledgerOwner/$ledgerName/files/blob/$",
+      pathname: "/LEDGER/Open_Ledger/Minimax/FILES/BLOB/main/a.bean",
+      search: {},
+    };
+    const nextFile = {
+      routeId: "/ledger/$ledgerOwner/$ledgerName/files/blob/$",
+      pathname: "/ledger/open_ledger/minimax/files/blob/main/b.bean",
+      search: {},
+    };
+    useLocation.mockReturnValue({ pathname: upperFile.pathname });
+    useRouterState.mockImplementation(
+      ({ select }: { select: (s: unknown) => unknown }) =>
+        select({
+          isLoading: true,
+          location: nextFile,
+          matches: [upperFile],
+          pendingMatches: [nextFile],
+        }),
+    );
+    render(<LedgerLayout />);
+    expect(screen.getByTestId("ledger-outlet")).toBeInTheDocument();
+  });
+
   it("still hides it when leaving for another page", () => {
     pendingTo({
       routeId: "/ledger/$ledgerOwner/$ledgerName/journal",
