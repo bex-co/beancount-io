@@ -59,7 +59,7 @@ History: *Blocked 2026-11-01:* nothing here can start yet. - **t003 needs the we
 
 - The end-to-end list passes on both platforms against a non-production backend.
 - Every client gets the same plan limits, apart from the owner's decided grace period.
-- Both stores have published a version that sells the plans its catalog lists (ADR 001 D1: five on Google Play; five on the App Store, plus Organization yearly once w7/008 clears), and ADR 001 says Done.
+- Both stores have published a version that sells the plans its catalog lists (ADR 001 D1: five in each app; Organization yearly is sold only on beancount.io, and [w7/008](../../README.md#dropped) was dropped on 2026-12-13), and ADR 001 says Done.
 - `yarn format:check` and `yarn test` (lint, typecheck, unit tests) from `mobile/` pass, with the backend gates.
 
 ## Source + Goal linkage

@@ -40,7 +40,7 @@ The offers have no Subscribe button yet, and the sheet has no Restore Purchases 
 
 - The line now names the plans each store can sell:
   - five on Google Play, because the owner decided on 2026-12-10 that Android does not sell Organization yearly (D1);
-  - the five priced App Store products, because Organization yearly follows [w7/008](../../blocked/008.md).
+  - the five priced App Store products, because Organization yearly follows [w7/008](../../README.md#dropped).
 - The device runs recorded in t004 to t008 stand for this milestone. The combinations they did not run move to w7/m9/t001's launch sweep, which already runs every plan, change, and restore on both platforms:
   - on iOS: Premium yearly, Growth yearly, Organization monthly, and a cycle change;
   - on Android: Premium yearly and Restore.
@@ -72,7 +72,7 @@ What is left:
 
 - **Neither app can sell Organization yearly.**
   - *Android:* the owner decided on 2026-12-10 (ADR 001 D1) that the Android app does not sell it. Google Play caps a base plan at $999.99. The app sells five plans, but the line still says six.
-  - *iOS:* the App Store product has no price. Apple's default price points stop at $1,000. The request for higher points is [w7/008](../../blocked/008.md).
+  - *iOS:* the App Store product has no price. Apple's default price points stop at $1,000. The request for higher points is [w7/008](../../README.md#dropped).
   - That request needs the refund and manage capabilities to reach users in a store release (m9), and m9 waits for this milestone. So this milestone cannot wait for w7/008: each would wait for the other.
 - **The device checks ran some plans and actions, not each plan.** Both platforms ran against production, as t004 to t008 record:
 
@@ -144,7 +144,7 @@ Then t009 screenshots every state, the refusal sites included, at AX2 text size,
 
 *Record of the block cleared above:*
 
-**Blocked 2026-12-09** — t002 and t003 landed in `b7630cf68` (see above), and no other task can proceed. t001's code landed in `7acf831fc`: `expo-iap` 6.7.2 with its config plugin, `com.android.vending.BILLING` in `mobile/app.json`, an `internal` submit profile in `mobile/eas.json` on Play's internal testing track, and a development-only harness at `beancount:///store-purchase-harness` (`mobile/src/screens/store-purchase-harness-screen/`). A release build redirects that route to the tabs. On the iPhone 17e simulator the rebuilt client lists five products at their store prices; StoreKit does not return Organization yearly until [w7/008](../../blocked/008.md). What is left of t001 needs the owner's iPhone, sandbox account, and store access.
+**Blocked 2026-12-09** — t002 and t003 landed in `b7630cf68` (see above), and no other task can proceed. t001's code landed in `7acf831fc`: `expo-iap` 6.7.2 with its config plugin, `com.android.vending.BILLING` in `mobile/app.json`, an `internal` submit profile in `mobile/eas.json` on Play's internal testing track, and a development-only harness at `beancount:///store-purchase-harness` (`mobile/src/screens/store-purchase-harness-screen/`). A release build redirects that route to the tabs. On the iPhone 17e simulator the rebuilt client lists five products at their store prices; StoreKit does not return Organization yearly until [w7/008](../../README.md#dropped). What is left of t001 needs the owner's iPhone, sandbox account, and store access.
 
 - **t001 done 2026-12-10**, with the owner present:
   1. *Sandbox purchase on a physical iPhone 15 (iOS 27.2.1).* A Sandbox Apple Account bought Premium monthly in the development build's harness. The Apple-signed transaction is ES256 with its x5c chain, `environment: Sandbox`, bundle `io.beancount.ios`, product `io.beancount.premium.monthly`, the USA storefront, and an `appAccountToken`. It is with the m3/t002 worker privately, in the gitignored `.internal/w7-m3/` directory of the loop host, never in the board, a commit or a log. *For the next device run:* Xcode's automatic signing could not create a profile, so the device was registered and a development profile created through the App Store Connect API. `npx expo run:ios --device` then failed to install on iOS 27 with `InvalidHostID`, and `xcrun devicectl device install app` installed the build.
@@ -165,7 +165,7 @@ History: blocked 2026-11-02 on t001's product fetch, with t002 waiting on t003. 
 
 ## Definition of done
 
-- In sandbox and with license testers, each plan its store sells can be bought, changed, restored, and managed in its app, and the plan applies on the Web at once. Google Play sells five plans (D1). The App Store sells its five priced products, and Organization yearly follows [w7/008](../../blocked/008.md). The device runs in t004 to t008 show each action against production, and the remaining combinations of plans and changes run in [w7/m9/t001](../../blocked/m9/done/t001.md) before launch.
+- In sandbox and with license testers, each plan its store sells can be bought, changed, restored, and managed in its app, and the plan applies on the Web at once. Google Play sells five plans (D1). The App Store sells its five priced products, and Organization yearly follows [w7/008](../../README.md#dropped). The device runs in t004 to t008 show each action against production, and the remaining combinations of plans and changes run in [w7/m9/t001](../../blocked/m9/done/t001.md) before launch.
 - Purchase is offered only where D14 allows, and the per-provider switch stops it.
 - No transaction is finished before the backend accepts it.
 - `yarn format:check` and `yarn test` (lint, typecheck, unit tests) from `mobile/` pass, with simulator screenshots in both themes.
