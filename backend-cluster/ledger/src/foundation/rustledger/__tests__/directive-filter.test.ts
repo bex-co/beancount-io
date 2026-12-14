@@ -1480,6 +1480,71 @@ describe("filterDirectives — AdvancedFilter parity", () => {
     }
   });
 
+  // w23-routine/429: a bank export or a Mac writes "Café" decomposed ("Cafe" +
+  // U+0301), a phone composes it (U+00E9). `cafe` matched the decomposed
+  // spelling's base letters and none of the composed ones, so a search for it
+  // listed one of five identical-looking entries.
+  it("finds a composed and a decomposed payee together or not at all", () => {
+    const entry = (payee: string): DirectiveJson => ({
+      type: "transaction",
+      date: "2026-11-28",
+      flag: "*",
+      payee,
+      narration: "",
+      tags: [],
+      links: [],
+      postings: [],
+    });
+    const composed = entry("Café");
+    const decomposed = entry("Café");
+    const capital = entry("CAFÉ ");
+    const other = entry("Starbucks");
+    const cafes = [composed, decomposed, capital];
+    const found = (filter: string) =>
+      filterDirectives([...cafes, other], { filter });
+    for (const filter of ["cafe", '"cafe"', 'payee:"cafe"', '"cafe$"']) {
+      expect([filter, found(filter)]).toEqual([filter, []]);
+    }
+    for (const filter of [
+      "café",
+      "café",
+      '"café"',
+      '"café"',
+      'payee:"CAFÉ"',
+      '"caf"',
+      // One letter to a pattern, however it was written.
+      '"^caf.\\s*$"',
+    ]) {
+      expect([filter, found(filter)]).toEqual([filter, cafes]);
+    }
+  });
+
+  // The account filter is not a text search: the engine keeps the composed
+  // and decomposed spellings as two accounts (w21/256), and the dashboard's
+  // and mobile's copies of this filter compare them as written.
+  it("keeps a composed and a decomposed account apart in the account filter", () => {
+    const paid = (account: string): DirectiveJson => ({
+      type: "transaction",
+      date: "2026-11-28",
+      flag: "*",
+      payee: "Lunch",
+      narration: "",
+      tags: [],
+      links: [],
+      postings: [{ account, units: { number: "5", currency: "USD" } }],
+    });
+    const composed = paid("Expenses:Café");
+    const decomposed = paid("Expenses:Café");
+    const both = [composed, decomposed];
+    expect(filterDirectives(both, { account: "Expenses:Café" })).toEqual([
+      composed,
+    ]);
+    expect(filterDirectives(both, { account: "Café" })).toEqual([decomposed]);
+    expect(filterDirectives(both, { account: "^Expenses:Café$" })).toEqual([
+      composed,
+    ]);
+  });
+
   it("compares only Amount-shaped metadata values", () => {
     const primitiveMeta = {
       type: "note",

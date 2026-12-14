@@ -302,13 +302,29 @@ function foldWidth(text: string): string {
 const NOT_ASCII = /[^\p{ASCII}]/u;
 
 /**
- * What a search and the text it searches are compared as. Every fold reads
- * only characters past ASCII, so ASCII text, most account names among it, is
- * returned as it is.
+ * What an account filter and the account names it selects are compared as:
+ * width, the dotted and dotless I, and Arabic script. Not composed, since the
+ * engine keeps "Expenses:Café" composed and decomposed as two accounts
+ * (w21/256), and the dashboard's and mobile's copies of the account filter
+ * compare them so. Every fold reads only characters past ASCII, so ASCII
+ * text, most account names among it, is returned as it is.
+ */
+function foldAccountName(text: string): string {
+  if (!NOT_ASCII.test(text)) return text;
+  return foldArabicScript(foldDottedI(foldWidth(text)));
+}
+
+/**
+ * What a search and the text it searches are compared as: composed (NFC),
+ * then {@link foldAccountName}'s folds. A bank export or a Mac writes "Café"
+ * as "Cafe" + U+0301 and a phone as U+00E9, so `cafe` found only the first
+ * and the search split identical-looking entries (w23-routine/429). Composed,
+ * the two spellings are one text, as the CLI's `--search` reads them
+ * (w3-routine/275) and mobile's Merchants search does.
  */
 function foldForSearch(text: string): string {
   if (!NOT_ASCII.test(text)) return text;
-  return foldArabicScript(foldDottedI(foldWidth(text)));
+  return foldAccountName(text.normalize("NFC"));
 }
 
 /**
@@ -316,19 +332,22 @@ function foldForSearch(text: string): string {
  * w31-routine/278): `\b`, `\w` and `\d` know every script, `\A` and `\Z` are the
  * text's ends. A pattern Python cannot compile goes to `uncompilable`, which
  * compares it as plain text unless told otherwise, as Fava does; one
- * JavaScript cannot match as Python does is refused by name.
+ * JavaScript cannot match as Python does is refused by name. `fold` is how
+ * the pattern and each value are compared; an account filter passes
+ * {@link foldAccountName}.
  */
 function makeMatcher(
   rawSearch: string,
   uncompilable: UncompilableSearch = plainTextSearch,
   patternLabel: "Filter pattern" | "Account filter" = "Filter pattern",
+  fold: (text: string) => string = foldForSearch,
 ): FilterValueMatcher {
   if (rawSearch.length > MAX_PATTERN_LENGTH) {
     throw new AdvancedFilterParseError(
       `${patternLabel} exceeds ${MAX_PATTERN_LENGTH} characters`,
     );
   }
-  const search = foldForSearch(rawSearch);
+  const search = fold(rawSearch);
   let source: string;
   try {
     source = translatePythonPattern(search);
@@ -357,8 +376,7 @@ function makeMatcher(
   if (refusal !== undefined) {
     throw new AdvancedFilterParseError(`${patternLabel} is ${refusal}`);
   }
-  return (value): boolean =>
-    regex.test(foldForSearch(stringifyFilterValue(value)));
+  return (value): boolean => regex.test(fold(stringifyFilterValue(value)));
 }
 
 /** Characters that make a filter value a pattern rather than an account name. */
@@ -397,7 +415,12 @@ export function makeAccountNameMatcher(
   value: string,
 ): (accountName: string) => boolean {
   const matches = REGEX_SYNTAX.test(value)
-    ? makeMatcher(value, refuseAccountPattern(value), "Account filter")
+    ? makeMatcher(
+        value,
+        refuseAccountPattern(value),
+        "Account filter",
+        foldAccountName,
+      )
     : makeComponentRunMatcher(value);
   return (accountName) => matches(accountName);
 }
@@ -420,8 +443,8 @@ function refuseAccountPattern(value: string): UncompilableSearch {
 
 /**
  * A whole run of `:`-delimited components, case-insensitively, with the run
- * and the account compared as a search is (`foldForSearch`): "Akaryakit" and
- * "izmir" select `Expenses:Akaryakıt` and `Assets:Banka:İzmir`, as the
+ * and the account folded as {@link foldAccountName} reads them: "Akaryakit"
+ * and "izmir" select `Expenses:Akaryakıt` and `Assets:Banka:İzmir`, as the
  * filter's `account:` key does (w31-routine/279).
  *
  * A colon at either end of the run is the component boundary on that side, so
@@ -436,12 +459,12 @@ function makeComponentRunMatcher(run: string): FilterValueMatcher {
       `Account filter exceeds ${MAX_PATTERN_LENGTH} characters`,
     );
   }
-  const folded = foldForSearch(run);
+  const folded = foldAccountName(run);
   const before = folded.startsWith(":") ? "" : "(^|:)";
   const after = folded.endsWith(":") ? "" : "(:|$)";
   const regex = new RegExp(`${before}${escapeRegExp(folded)}${after}`, "i");
   return (value): boolean =>
-    regex.test(foldForSearch(stringifyFilterValue(value)));
+    regex.test(foldAccountName(stringifyFilterValue(value)));
 }
 
 // ── Advanced filter (core/filters.py FilterSyntaxLexer + FilterSyntaxParser) ──
