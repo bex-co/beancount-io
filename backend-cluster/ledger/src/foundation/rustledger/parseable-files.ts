@@ -6,6 +6,7 @@ import { deepExpressions } from "./deep-expressions";
 import { withGlobIncludesListed } from "./glob-includes";
 import { withoutCostsReadShort } from "./cost-read-short";
 import { withoutDirectivesAboveRefusedLines } from "./parse-refused-directives";
+import { STOCK_CURRENCY } from "./posting-syntax-errors";
 import { withRepeatedHeaderTagsBlank } from "./repeated-header-tags";
 import { decodeStringLiteral } from "./plugins/collect-plugins";
 import { lowercaseBoolOffsets } from "./lowercase-bools";
@@ -788,10 +789,11 @@ export function withoutOptionsWithTrailers(source: string): string {
 }
 
 /**
- * A total cost on one line, its labels matched whole and with no `#` or `;`
- * outside them: `{{500 USD, "lotA"}}`, its inside captured.
+ * A total cost, its labels matched whole (including multiline quoted labels,
+ * w31-routine/592) and with no `#` or `;` outside them: `{{500 USD, "lotA"}}`,
+ * its inside captured. Unquoted newlines remain excluded.
  */
-const TOTAL_COST = String.raw`\{\{((?:[^{}#;"\n]|"(?:[^"\\\n]|\\.)*")*)\}\}`;
+const TOTAL_COST = String.raw`\{\{((?:[^{}#;"\n]|"(?:[^"\\]|\\.)*")*)\}\}`;
 const TOTAL_COST_OR_TOKEN_RE = withStockLines(
   new RegExp(String.raw`"(?:[^"\\]|\\.)*"|;[^\n]*|${TOTAL_COST}`, "gu"),
 );
@@ -841,26 +843,61 @@ function isNumberExpression(text: string): boolean {
   return !operand && depth === 0;
 }
 
+type CostPartKind = "other" | "full" | "number" | "currency" | "invalid";
+
+/** Keywords stock's lexer reads as bool/null, never as a cost currency. */
+const COST_KEYWORDS = new Set(["TRUE", "FALSE", "NULL"]);
+/** A stock currency or lone capital, as Beancount's cost grammar accepts it. */
+const COST_CURRENCY = String.raw`(?:${STOCK_CURRENCY}|[A-Z])`;
+const COST_CURRENCY_PART_RE = new RegExp(
+  String.raw`^\s*(${COST_CURRENCY})\s*$`,
+  "u",
+);
 /**
  * A cost's amount: a number expression followed by a currency, the space
  * between them optional (`500 USD`, `500USD`, `( 250 * 2 ) USD`,
  * `+ ( 500 ) USD`), its expression captured for {@link isNumberExpression}
  * (w31-routine/581).
  */
-const COST_AMOUNT_PART_RE =
-  /^\s*([\d,.+\-*/() \t\r]*?)\/?[A-Z][A-Z0-9'._-]*\s*$/u;
+const COST_AMOUNT_PART_RE = new RegExp(
+  String.raw`^\s*([\d,.+\-*/() \t\r]*?)(${COST_CURRENCY})\s*$`,
+  "u",
+);
 
-/** Whether `part` is a valid cost amount (a number expression and a currency). */
-function isCostAmountPart(part: string): boolean {
-  const match = COST_AMOUNT_PART_RE.exec(part);
-  return match !== null && isNumberExpression(match[1]!);
+/** Classify one comma-separated part of a total-cost spec without `#`. */
+function classifyCostPart(part: string): CostPartKind {
+  if (COST_OTHER_PART_RE.test(part)) return "other";
+  const amount = COST_AMOUNT_PART_RE.exec(part);
+  if (
+    amount !== null &&
+    !COST_KEYWORDS.has(amount[2]!) &&
+    isNumberExpression(amount[1]!)
+  ) {
+    return "full";
+  }
+  const currency = COST_CURRENCY_PART_RE.exec(part);
+  if (currency !== null && !COST_KEYWORDS.has(currency[1]!)) {
+    return "currency";
+  }
+  if (isNumberExpression(part)) return "number";
+  return "invalid";
+}
+
+/** Prefix `0 # ` onto an amount part after its leading whitespace. */
+function withZeroPerUnit(part: string): string {
+  const lead = part.length - part.trimStart().length;
+  return `${part.slice(0, lead)}0 # ${part.slice(lead)}`;
 }
 
 /**
  * The compound `{… 0 # T C …}` Beancount reads the total cost `{{…}}` with
- * inside `inner` as, or `undefined` when `inner` is not a list of one amount
- * and any labels, dates or `*` between single commas, so a cost that is a
- * syntax error, has no number or names no currency stays as written.
+ * inside `inner` as, or `undefined` when `inner` is a syntax error, has no
+ * amount, or has a single amount missing a number or currency. When a total
+ * cost repeats amount components (`{{500 USD, 500 USD}}`, `{{USD, 500 USD}}`),
+ * stock keeps only the first amount and reports `Duplicate cost` for the rest
+ * (`postingSyntaxErrors` on the original source); dropping the duplicate amount
+ * parts here keeps raw `{{…}}` from reaching rustledger 0.24 and panicking on
+ * short covers or misbooking long sales (w31-routine/592).
  */
 function compoundTotalCost(inner: string): string | undefined {
   const commas = [...inner.matchAll(COST_COMMA_RE)]
@@ -870,20 +907,18 @@ function compoundTotalCost(inner: string): string | undefined {
   const parts = starts.map((start, at) =>
     inner.slice(start, commas[at] ?? inner.length),
   );
-  const amounts = parts.flatMap((part, at) =>
-    isCostAmountPart(part) ? [at] : [],
-  );
-  if (
-    amounts.length !== 1 ||
-    parts.some(
-      (part, at) => at !== amounts[0] && !COST_OTHER_PART_RE.test(part),
-    )
-  ) {
-    return undefined;
-  }
-  const amount = parts[amounts[0]];
-  const at = starts[amounts[0]] + amount.length - amount.trimStart().length;
-  return `{${inner.slice(0, at)}0 # ${inner.slice(at)}}`;
+  const kinds = parts.map(classifyCostPart);
+  if (kinds.includes("invalid")) return undefined;
+  const amounts = kinds.flatMap((kind, at) => (kind !== "other" ? [at] : []));
+  if (amounts.length === 0) return undefined;
+  const first = amounts[0]!;
+  if (amounts.length === 1 && kinds[first] !== "full") return undefined;
+  const rewritten = parts.flatMap((part, at) => {
+    if (kinds[at] === "other") return [part];
+    if (at !== first) return [];
+    return [kinds[first] === "currency" ? part : withZeroPerUnit(part)];
+  });
+  return `{${rewritten.join(",")}}`;
 }
 
 /**
@@ -897,12 +932,16 @@ function compoundTotalCost(inner: string): string | undefined {
  * panicked the engine, failing the whole load; the compound books the lot
  * whose per-unit cost is the total over the units, and refuses a total that
  * matches none, as stock does (w31-routine/187, w31-routine/188,
- * w31-routine/581). A buy books the same either way. A total that is already a
- * compound, has no currency or is a syntax error (`{{500 USD,}}`) stays as
- * written. Strings and `;` comments are matched whole and left as they are; no
- * line moves. Upstream fixed the booking after 0.24 (rustledger#2306, #2325);
- * the live check in `scripts/bare-total-cost-sale.ts` (`verify:rustledger`)
- * shows when the engine no longer needs this.
+ * w31-routine/581, w31-routine/592). Multiline quoted lot labels stay intact
+ * with their line breaks, and repeated amount components keep only the first
+ * amount (while `postingSyntaxErrors` reports `Duplicate cost` on the original
+ * text). A buy books the same either way. A total that is already a
+ * compound, has a single amount with no currency or number, or is a syntax
+ * error (`{{500 USD,}}`) stays as written. Strings and `;` comments are matched
+ * whole and left as they are; no line moves. Upstream fixed the booking after
+ * 0.24 (rustledger#2306, #2325); the live check in
+ * `scripts/bare-total-cost-sale.ts` (`verify:rustledger`) shows when the
+ * engine no longer needs this.
  */
 export function withCompoundTotalCosts(source: string): string {
   if (!source.includes("{{")) return source;

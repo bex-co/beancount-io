@@ -2312,9 +2312,15 @@ describe("withCompoundTotalCosts", () => {
       "  Assets:Broker  -5 VTI {{,500 USD}}",
       '  Assets:Broker  -5 VTI {{500 USD,,"lotA"}}',
       "  Assets:Broker  -5 VTI {{500 USD *}}",
-      "  Assets:Broker  -5 VTI {{500 USD, 600 USD}}",
       "  Assets:Broker  -5 VTI {{1000/4/2 USD}}",
       "  Assets:Broker  -5 VTI {{ foo USD }}",
+      "  Assets:Broker  -5 VTI {{500 USD, TRUE}}",
+      "  Assets:Broker  -5 VTI {{500 USD, FALSE}}",
+      "  Assets:Broker  -5 VTI {{500 USD, NULL}}",
+      "  Assets:Broker  -5 VTI {{500 TRUE}}",
+      "  Assets:Broker  -5 VTI {{500 USD, QAB-}}",
+      "  Assets:Broker  -5 VTI {{500 USD, 500 QAB-}}",
+      "  Assets:Broker  -5 VTI {{500 USD, foo}}",
       "  Assets:Broker  -5 VTI {{ ( 2026-01-02 ) USD }}",
       "  Assets:Broker  -5 VTI {{ +2026-01-02 USD }}",
       "  Assets:Broker  -5 VTI {{ ( 500 USD }}",
@@ -2323,10 +2329,102 @@ describe("withCompoundTotalCosts", () => {
       "  Assets:Broker  -5 VTI {{ 500 + USD }}",
       "  Assets:Broker  -5 VTI {{ 500 / USD }}",
       "  Assets:Broker  -5 VTI {{ 500 500 USD }}",
+      "  Assets:Broker  -5 VTI {{500 USD,",
+      '  "a"}}',
       "  Assets:Cash",
       "",
     ].join("\n");
     expect(withCompoundTotalCosts(source)).toBe(source);
+  });
+
+  it("writes a total cost with a multiline quoted lot label as the compound, keeping line counts exact (w31-routine/592)", () => {
+    const source = [
+      '2026-01-03 * "cover and sell"',
+      '  Assets:Broker  5 VTI {{500 USD, "a',
+      'b"}}',
+      '  Assets:Broker  -5 VTI {{500 USD, "lot',
+      '1"}}',
+      '  Assets:Broker  -5 VTI {{"a',
+      'b", 500 USD}}',
+      '  Assets:Broker  -5 VTI {{500 USD, "a\\"',
+      'b"}}',
+      '  Assets:Broker  -5 VTI {{500 USD, "a\\\\\\"',
+      'b"}}',
+      '  Assets:Broker  -5 VTI {{500 USD, "a{{b}}#c;d,e',
+      'f"}}',
+      '  Assets:Broker  -5 VTI {{ ( 250 * 2 ) USD, "line1',
+      "line2",
+      'line3" }}',
+      '  Assets:Broker  -5 VTI {{500 USD, "lotA',
+      '  "}}',
+      "  Assets:Cash  -500 USD",
+      "",
+    ].join("\n");
+    const rewritten = withCompoundTotalCosts(source);
+    expect(rewritten.split("\n")).toEqual([
+      '2026-01-03 * "cover and sell"',
+      '  Assets:Broker  5 VTI {0 # 500 USD, "a',
+      'b"}',
+      '  Assets:Broker  -5 VTI {0 # 500 USD, "lot',
+      '1"}',
+      '  Assets:Broker  -5 VTI {"a',
+      'b", 0 # 500 USD}',
+      '  Assets:Broker  -5 VTI {0 # 500 USD, "a\\"',
+      'b"}',
+      '  Assets:Broker  -5 VTI {0 # 500 USD, "a\\\\\\"',
+      'b"}',
+      '  Assets:Broker  -5 VTI {0 # 500 USD, "a{{b}}#c;d,e',
+      'f"}',
+      '  Assets:Broker  -5 VTI { 0 # ( 250 * 2 ) USD, "line1',
+      "line2",
+      'line3" }',
+      '  Assets:Broker  -5 VTI {0 # 500 USD, "lotA',
+      '  "}',
+      "  Assets:Cash  -500 USD",
+      "",
+    ]);
+    expect(rewritten.split("\n").length).toBe(source.split("\n").length);
+  });
+
+  it("keeps only the first cost amount when a total cost repeats amounts, matching stock booking (w31-routine/592)", () => {
+    const source = [
+      '2026-01-03 * "cover"',
+      "  Assets:Broker  5 VTI {{500 USD, 500 USD}}",
+      "  Assets:Broker  5 VTI {{500 USD, 600 USD}}",
+      "  Assets:Broker  5 VTI {{600 USD, 500 USD}}",
+      "  Assets:Broker  5 VTI {{500 USD, 600 USD, 700 USD}}",
+      "  Assets:Broker  5 VTI {{500 USD, USD}}",
+      "  Assets:Broker  5 VTI {{USD, 500 USD}}",
+      "  Assets:Broker  5 VTI {{500, 600 USD}}",
+      "  Assets:Broker  5 VTI {{500 USD, 600}}",
+      "  Assets:Broker  5 VTI {{500, 600}}",
+      '  Assets:Broker  5 VTI {{500 USD, "a',
+      'b", 600 USD}}',
+      "  Assets:Broker  5 VTI {{500 USD, 500 USD, *}}",
+      "  Assets:Broker  5 VTI {{ ( 500 ) USD, ( 600 ) USD }}",
+      "  Assets:Cash  -500 USD",
+      "",
+    ].join("\n");
+    const rewritten = withCompoundTotalCosts(source);
+    expect(rewritten.split("\n")).toEqual([
+      '2026-01-03 * "cover"',
+      "  Assets:Broker  5 VTI {0 # 500 USD}",
+      "  Assets:Broker  5 VTI {0 # 500 USD}",
+      "  Assets:Broker  5 VTI {0 # 600 USD}",
+      "  Assets:Broker  5 VTI {0 # 500 USD}",
+      "  Assets:Broker  5 VTI {0 # 500 USD}",
+      "  Assets:Broker  5 VTI {USD}",
+      "  Assets:Broker  5 VTI {0 # 500}",
+      "  Assets:Broker  5 VTI {0 # 500 USD}",
+      "  Assets:Broker  5 VTI {0 # 500}",
+      '  Assets:Broker  5 VTI {0 # 500 USD, "a',
+      'b"}',
+      "  Assets:Broker  5 VTI {0 # 500 USD, *}",
+      "  Assets:Broker  5 VTI { 0 # ( 500 ) USD}",
+      "  Assets:Cash  -500 USD",
+      "",
+    ]);
+    expect(rewritten.split("\n").length).toBe(source.split("\n").length);
   });
 
   it("leaves a total cost inside a string or a comment alone", () => {
@@ -2340,8 +2438,6 @@ describe("withCompoundTotalCosts", () => {
       '  Assets:Cash  1 USD ; was {{500 USD, "lotA"}}',
       "; Assets:Broker  -5 VTI {{500 USD}}",
       "  Assets:Broker  -5 VTI {{500 USD ; x}}",
-      '  Assets:Broker  -5 VTI {{500 USD, "lotA',
-      '  "}}',
       "  Equity:Open",
       "",
     ].join("\n");

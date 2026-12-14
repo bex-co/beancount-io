@@ -18850,6 +18850,7 @@ poptag #qa-pushed
   await verifyBulkEntriesOpenPushScopes();
   await verifyDateGluedSourceSlice();
   await verifySpacedParenTotalCosts();
+  await verifyMultilineAndDuplicateTotalCosts();
   await verifyBookErrorHeaderVariants();
 
   console.log("\nAll rustledger engine checks passed.");
@@ -19252,6 +19253,214 @@ async function verifySpacedParenTotalCosts(): Promise<void> {
 
   console.log(
     "✓ spaced-paren and unary-sign total costs (`{{ ( 500 ) USD }}`, `{{ ( 250 * 2 ) USD }}`, `{{ + ( 500 ) USD }}`) book cleanly across parse and BQL without WASM panic (w31-routine/581)",
+  );
+}
+
+/**
+ * w31-routine/592: total-cost specs with multiline quoted lot labels
+ * (`5 VTI {{500 USD, "a\nb"}}`, `-5 VTI {{500 USD, "lot\n1"}}`, escaped quotes)
+ * and duplicate or malformed total-cost components on short covers
+ * (`5 VTI {{500 USD, 500 USD}}`, `5 VTI {{USD, 600 USD}}`,
+ * `5 VTI {{500 USD, TRUE}}`, `5 VTI {{500 USD, foo}}`, `5 VTI {{( 500 USD}}`)
+ * must never bypass `withCompoundTotalCosts` / pre-blanking into a WASM panic
+ * or false `BOOK: No matching lot`, and must keep downstream line numbers exact.
+ */
+async function verifyMultilineAndDuplicateTotalCosts(): Promise<void> {
+  // 1. Variant A: valid short cover with multiline lot label `5 VTI {{500 USD, "a\nb"}}`.
+  const shortMultiline = [
+    "2026-01-01 open Assets:Broker",
+    "2026-01-01 open Assets:Cash USD",
+    '2026-01-02 * "Short"',
+    '  Assets:Broker  -5 VTI {100 USD, "a',
+    'b"}',
+    "  Assets:Cash  500 USD",
+    '2026-01-03 * "Cover"',
+    '  Assets:Broker  5 VTI {{500 USD, "a',
+    'b"}}',
+    "  Assets:Cash  -500 USD",
+    "",
+  ].join("\n");
+  const parsedShort = await parseLedgerFilesInProcess(
+    { "main.bean": shortMultiline },
+    "main.bean",
+  );
+  deepStrictEqual(
+    parsedShort.errors,
+    [],
+    'short cover with multiline lot label `{{500 USD, "a\\nb"}}` books with 0 errors and no WASM panic (w31-routine/592)',
+  );
+  const shortQuery = await queryLedgerFilesResultInProcess(
+    { "main.bean": shortMultiline },
+    "main.bean",
+    "SELECT account, units(sum(position)) AS units WHERE account ~ 'Broker|Cash' GROUP BY account ORDER BY account",
+  );
+  deepStrictEqual(
+    shortQuery.rows,
+    [
+      ["Assets:Broker", { positions: [] }],
+      ["Assets:Cash", { positions: [] }],
+    ],
+    "BQL on multiline-label short cover shows both positions fully closed (w31-routine/592)",
+  );
+
+  // 2. Variant B: valid long sale with multiline lot label `-5 VTI {{500 USD, "lot\n1"}}`
+  //    plus escaped quotes inside a multiline label and exact downstream error line.
+  const longMultiline = [
+    "2026-01-01 open Assets:Broker",
+    "2026-01-01 open Assets:Cash USD",
+    '2026-01-02 * "Buy"',
+    '  Assets:Broker  5 VTI {100 USD, "lot',
+    '1"}',
+    '  Assets:Broker  5 VTI {100 USD, "a\\"',
+    'b"}',
+    "  Assets:Cash  -1000 USD",
+    '2026-01-03 * "Sell"',
+    '  Assets:Broker  -5 VTI {{500 USD, "lot',
+    '1"}}',
+    '  Assets:Broker  -5 VTI {{500 USD, "a\\"',
+    'b"}}',
+    "  Assets:Cash  1000 USD",
+    "2026-01-04 balance Assets:Cash  1 USD",
+    "",
+  ].join("\n");
+  const parsedLong = await parseLedgerFilesInProcess(
+    { "main.bean": longMultiline },
+    "main.bean",
+  );
+  deepStrictEqual(
+    parsedLong.errors.map((e) => [e.line, e.code]),
+    [[15, "E2001"]],
+    "long sales with multiline and escaped-quote lot labels book with no false BOOK error and keep downstream line 15 exact (w31-routine/592)",
+  );
+
+  // 3. Variant C: duplicate total cost on short cover `5 VTI {{500 USD, 500 USD}}`
+  //    and mismatched first amount `{{600 USD, 500 USD}}`, plus long sale `{{500 USD, 600 USD}}`,
+  //    currency-first `{{USD, 600 USD}}`, and multiline + duplicate `{{500 USD, "a\nb", 600 USD}}`.
+  const dupShort = [
+    "2026-01-01 open Assets:Broker",
+    "2026-01-01 open Assets:Cash USD",
+    '2026-01-02 * "Short"',
+    "  Assets:Broker  -5 VTI {100 USD}",
+    "  Assets:Cash  500 USD",
+    '2026-01-03 * "Cover"',
+    "  Assets:Broker  5 VTI {{500 USD, 500 USD}}",
+    "  Assets:Cash  -500 USD",
+    "",
+  ].join("\n");
+  const parsedDupShort = await parseLedgerFilesInProcess(
+    { "main.bean": dupShort },
+    "main.bean",
+  );
+  deepStrictEqual(
+    parsedDupShort.errors.map((e) => [e.line, e.code, e.message]),
+    [
+      [
+        7,
+        "DUPLICATE_COST_COMPONENT",
+        "Duplicate cost: 'CompoundAmount(number_per=Decimal('500'), number_total=None, currency='USD')'.",
+      ],
+    ],
+    "duplicate total cost `{{500 USD, 500 USD}}` on short cover emits Duplicate cost cleanly without WASM panic (w31-routine/592)",
+  );
+
+  const dupLong = [
+    "2026-01-01 open Assets:Broker",
+    "2026-01-01 open Assets:Cash USD",
+    '2026-01-02 * "Buy"',
+    "  Assets:Broker  5 VTI {100 USD}",
+    "  Assets:Cash  -500 USD",
+    '2026-01-03 * "Sell"',
+    "  Assets:Broker  -5 VTI {{500 USD, 600 USD}}",
+    "  Assets:Cash  500 USD",
+    "",
+  ].join("\n");
+  const parsedDupLong = await parseLedgerFilesInProcess(
+    { "main.bean": dupLong },
+    "main.bean",
+  );
+  deepStrictEqual(
+    parsedDupLong.errors.map((e) => [e.line, e.code, e.message]),
+    [
+      [
+        7,
+        "DUPLICATE_COST_COMPONENT",
+        "Duplicate cost: 'CompoundAmount(number_per=Decimal('600'), number_total=None, currency='USD')'.",
+      ],
+    ],
+    "duplicate total cost `{{500 USD, 600 USD}}` on long sale books first cost and emits only Duplicate cost (w31-routine/592)",
+  );
+
+  const dupCurrencyFirst = dupShort.replace(
+    "{{500 USD, 500 USD}}",
+    "{{USD, 600 USD}}",
+  );
+  const parsedDupCur = await parseLedgerFilesInProcess(
+    { "main.bean": dupCurrencyFirst },
+    "main.bean",
+  );
+  deepStrictEqual(
+    parsedDupCur.errors.map((e) => [e.line, e.code, e.message]),
+    [
+      [
+        7,
+        "DUPLICATE_COST_COMPONENT",
+        "Duplicate cost: 'CompoundAmount(number_per=Decimal('600'), number_total=None, currency='USD')'.",
+      ],
+    ],
+    "currency-first duplicate `{{USD, 600 USD}}` on short cover keeps `{USD}` without WASM panic (w31-routine/592)",
+  );
+
+  const dupMultiline = shortMultiline.replace(
+    '5 VTI {{500 USD, "a\nb"}}',
+    '5 VTI {{500 USD, "a\nb", 600 USD}}',
+  );
+  const parsedDupMl = await parseLedgerFilesInProcess(
+    { "main.bean": dupMultiline },
+    "main.bean",
+  );
+  deepStrictEqual(
+    parsedDupMl.errors.map((e) => [e.line, e.code, e.message]),
+    [
+      [
+        8,
+        "DUPLICATE_COST_COMPONENT",
+        "Duplicate cost: 'CompoundAmount(number_per=Decimal('600'), number_total=None, currency='USD')'.",
+      ],
+    ],
+    "multiline label + duplicate total cost reports Duplicate cost at posting start line without WASM panic (w31-routine/592)",
+  );
+
+  // 4. Malformed total costs on short covers never panic WASM and report stock's syntax/lexer error.
+  for (const [spec, expectedLine, expectedFragment] of [
+    ["{{500 USD, TRUE}}", 7, "unexpected BOOL"],
+    ["{{500 USD, QAB-}}", 7, "unexpected MINUS"],
+    ["{{500 USD, foo}}", 7, "Invalid token: 'foo}}'"],
+    ["{{( 500 USD}}", 7, "unexpected CURRENCY"],
+    ["{{500 USD ; comment}}", 7, "unclosed cost specification"],
+  ] as const) {
+    const parsedBad = await parseLedgerFilesInProcess(
+      { "main.bean": dupShort.replace("{{500 USD, 500 USD}}", spec) },
+      "main.bean",
+    );
+    deepStrictEqual(
+      parsedBad.errors.length,
+      1,
+      `malformed short cover ${spec} reports one error without WASM panic (w31-routine/592)`,
+    );
+    deepStrictEqual(
+      parsedBad.errors[0]?.line,
+      expectedLine,
+      `malformed short cover ${spec} reports on line ${expectedLine} (w31-routine/592)`,
+    );
+    deepStrictEqual(
+      parsedBad.errors[0]?.message.includes(expectedFragment),
+      true,
+      `malformed short cover ${spec} message includes ${expectedFragment}, got ${parsedBad.errors[0]?.message} (w31-routine/592)`,
+    );
+  }
+
+  console.log(
+    "✓ multiline-label, duplicate-amount, and malformed total costs book or report stock errors cleanly without WASM panic (w31-routine/592)",
   );
 }
 

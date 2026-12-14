@@ -159,9 +159,11 @@ import { favaBudgetErrors } from "./fava-budgets";
 import {
   directivesStockDrops,
   ENGINE_PIPE_ERROR,
+  isEngineSyntaxError,
   linesRestated,
   restatesEngineParseError,
   stockSyntaxErrors,
+  type DroppedDirectives,
 } from "./stock-syntax-errors";
 import { withStockBookingMethodErrors } from "./stock-booking-methods";
 import { dateNoneBookedLots } from "./none-lot-dates";
@@ -487,6 +489,40 @@ interface ParseRefusal {
 const parseRefusals = new WeakMap<FileMap, ParseRefusal>();
 
 /**
+ * Locate the engine's syntax errors inside each directive `dropped` blanks,
+ * parsing each directive alone (all other lines blank, so line numbers stay
+ * intact and no prior short lot exists to trigger rustledger 0.24's raw-`{{`
+ * booking panic in `book.rs`, w31-routine/592).
+ */
+function droppedDirectiveParseErrors(
+  parseable: FileMap,
+  dropped: DroppedDirectives,
+  mod: RustledgerModule,
+): BeancountError[] {
+  const errors: BeancountError[] = [];
+  for (const [file, ranges] of dropped) {
+    const content = parseable[file];
+    if (content === undefined || ranges.length === 0) continue;
+    const lines = content.split("\n");
+    for (const [start, end] of ranges) {
+      const alone = new Array<string>(lines.length).fill("");
+      for (let at = start; at < end && at < lines.length; at += 1) {
+        alone[at] = lines[at]!;
+      }
+      const located = locatedParseErrors(
+        { [file]: alone.join("\n") },
+        file,
+        mod,
+      );
+      if (located !== undefined) {
+        errors.push(...located.filter(isEngineSyntaxError));
+      }
+    }
+  }
+  return errors;
+}
+
+/**
  * The engine's ledger of `files`, handed over as {@link parseableFiles} gives
  * them, with each dated directive stock's parser drops handed over blank, line
  * breaks kept, so none of its postings count in a balance, BQL or the journal:
@@ -515,8 +551,37 @@ function ledgerFromFiles(
     );
   }
   const parseable = parseableFiles(files, entryPoint);
-  const ledger = mod.Ledger.fromFiles(parseable, entryPoint);
   const scanned = entryPoint !== MATERIALIZED_ENTRY_POINT;
+  // If raw `{{` survives `withCompoundTotalCosts` (for example malformed
+  // `{{500 USD, foo}}`, `{{( 500 USD}}`, `{{500 USD, TRUE}}`, or
+  // `{{500 USD ; comment}}`), blank directives stock's pure-TS scan drops
+  // before `parseMultiFile` or `Ledger.fromFiles` runs so rustledger 0.24
+  // cannot panic in `book.rs` on short covers (w31-routine/592). Each dropped
+  // directive is parsed alone (no prior lots) so engine-only syntax errors
+  // still report at their exact line.
+  if (
+    scanned &&
+    Object.values(parseable).some((content) => content.includes("{{"))
+  ) {
+    const stockDrops = directivesStockDrops(files, entryPoint, []);
+    const stockBlanked = withoutDirectivesStockDrops(parseable, stockDrops);
+    const errors = [
+      ...(locatedParseErrors(stockBlanked, entryPoint, mod) ?? []),
+      ...droppedDirectiveParseErrors(parseable, stockDrops, mod),
+      ...directivesAboveRefusedLineErrors(files, entryPoint, mod),
+    ];
+    const blanked = withoutDirectivesStockDrops(
+      withoutParseRefusedDirectives(stockBlanked, errors),
+      directivesStockDrops(files, entryPoint, errors),
+    );
+    parseRefusals.set(files, {
+      entryPoint,
+      parseable: blanked === parseable ? null : blanked,
+      errors,
+    });
+    return mod.Ledger.fromFiles(blanked, entryPoint);
+  }
+  const ledger = mod.Ledger.fromFiles(parseable, entryPoint);
   const errors = [
     ...(ledger.isValid() || !ledger.getErrors().some(isParseSummary)
       ? []

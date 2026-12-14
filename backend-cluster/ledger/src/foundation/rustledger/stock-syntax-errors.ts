@@ -680,6 +680,49 @@ function* bodyLines(
   }
 }
 
+/**
+ * A posting body line starting at `start` with any continuation lines of an
+ * open quoted string joined by `\n`, stopping before `limit`. Single-line
+ * postings return `lines[start]` directly.
+ */
+function fullBodyLine(
+  lines: readonly string[],
+  start: number,
+  limit = lines.length,
+): { text: string; end: number } {
+  const first = lines[start]!;
+  let inString = endsInsideString(first, false);
+  if (!inString) return { text: first, end: start };
+  let end = start;
+  while (inString && end + 1 < limit) {
+    end += 1;
+    inString = endsInsideString(lines[end]!, true);
+  }
+  return { text: lines.slice(start, end + 1).join("\n"), end };
+}
+
+/** Place an error reported at offset `column` of `posting` onto its line in `lines`. */
+function placeInBodyLine(
+  start: number,
+  posting: { text: string; end: number },
+  found: Omit<StockSyntaxError, "index"> | undefined,
+): StockSyntaxError | undefined {
+  if (found === undefined) return undefined;
+  if (found.nextLine === true) {
+    return { index: posting.end + 1, ...found };
+  }
+  if (posting.end === start) return { index: start, ...found };
+  const prefix = posting.text.slice(0, found.column);
+  const lastNewline = prefix.lastIndexOf("\n");
+  if (lastNewline === -1) return { index: start, ...found };
+  const lineDelta = prefix.split("\n").length - 1;
+  return {
+    ...found,
+    index: start + lineDelta,
+    column: found.column - lastNewline - 1,
+  };
+}
+
 /** A Python set of strings as `repr` prints it; a set's own order is a hash's, so this keeps the written one. */
 const pythonSet = (items: readonly string[]) =>
   items.length === 0
@@ -1591,6 +1634,8 @@ function firstSyntaxError(
     return onHeader.reduce((a, b) => earlier(a, b)!);
   }
   for (const { index, line, key } of bodyLines(lines, firstBodyLine)) {
+    const posting =
+      key === null && transaction ? fullBodyLine(lines, index) : undefined;
     const colon = maybeColon
       ? trailingColon(
           line,
@@ -1601,23 +1646,32 @@ function firstSyntaxError(
               : [],
         )
       : undefined;
-    const minus = !maybeMinus
+    const minus: StockSyntaxError | undefined = !maybeMinus
       ? undefined
       : key !== null
-        ? currencyMinus(line, KEY_VALUE_MINUS_RULES)
-        : transaction
-          ? postingMinus(line)
+        ? (() => {
+            const m = currencyMinus(line, KEY_VALUE_MINUS_RULES);
+            return m && { index, ...m };
+          })()
+        : posting !== undefined
+          ? placeInBodyLine(index, posting, postingMinus(posting.text))
           : undefined;
-    const stray =
+    const stray: StockSyntaxError | undefined =
       key !== null || STOCK_KEY_LINE.test(line)
-        ? keyValueSyntaxError(line, endsFile(index))
-        : transaction
-          ? postingStray(line, endsFile(index))
+        ? (() => {
+            const s = keyValueSyntaxError(line, endsFile(index));
+            return (
+              s && { index: s.nextLine === true ? index + 1 : index, ...s }
+            );
+          })()
+        : posting !== undefined
+          ? placeInBodyLine(
+              index,
+              posting,
+              postingStray(posting.text, endsFile(posting.end)),
+            )
           : undefined;
-    const found = earlier(
-      earlier(colon && { index, ...colon }, minus && { index, ...minus }),
-      stray && { index: stray.nextLine === true ? index + 1 : index, ...stray },
-    );
+    const found = earlier(earlier(colon && { index, ...colon }, minus), stray);
     if (found !== undefined) return found;
   }
   return undefined;
@@ -3601,7 +3655,8 @@ function scan(
         for (const body of bodyLines(lines, firstBodyLine)) {
           if (failed !== undefined && body.index >= failed.index) break;
           if (body.key !== null) continue;
-          for (const { code, message } of postingSyntaxErrors(body.line)) {
+          const posting = fullBodyLine(lines, body.index, failed?.index).text;
+          for (const { code, message } of postingSyntaxErrors(posting)) {
             fileErrors.push(
               error(
                 message,
