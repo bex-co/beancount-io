@@ -12,11 +12,12 @@ import type { DirectiveJson, LedgerOptions } from "@rustledger/wasm";
 // The entry point of the ledger each query ran against (a live ledger is
 // cached by content, so this is what ran, not what was built last).
 const queriedEntryPoints: string[] = [];
+const queriedFiles: Record<string, string>[] = [];
 
 jest.mock("@/foundation/rustledger/loader", () => ({
   loadRustledger: async () => ({
     Ledger: {
-      fromFiles: (_files: unknown, entryPoint: string) => {
+      fromFiles: (files: Record<string, string>, entryPoint: string) => {
         return {
           isValid: () => true,
           getErrors: () => [],
@@ -31,6 +32,7 @@ jest.mock("@/foundation/rustledger/loader", () => ({
           directiveCount: () => 0,
           query: () => {
             queriedEntryPoints.push(entryPoint);
+            queriedFiles.push(files);
             return { columns: ["value"], rows: [["1"]], errors: [] };
           },
           free: () => undefined,
@@ -54,6 +56,7 @@ const WITHOUT_PAD =
 describe("queryLedgerFilesResultInProcess and pads", () => {
   beforeEach(() => {
     queriedEntryPoints.length = 0;
+    queriedFiles.length = 0;
     clearLedgerSnapshotCache();
   });
 
@@ -106,5 +109,25 @@ describe("queryLedgerFilesResultInProcess and pads", () => {
       "SELECT 1",
     );
     expect(queriedEntryPoints).toEqual(["__plugin_transformed__.bean"]);
+  });
+
+  // w31-routine/558: pad materialization must not lift an option swallowed by
+  // a tag-line runaway quote into __plugin_transformed__.bean.
+  it("omits an option swallowed by a tag-line runaway quote when materializing a padded ledger", async () => {
+    await queryLedgerFilesResultInProcess(
+      {
+        "main.bean": [
+          '#NOTE bought a 27" monitor',
+          'option "name_assets" "Activos"',
+          WITH_PAD,
+        ].join("\n"),
+      },
+      "main.bean",
+      "SELECT 1",
+    );
+    expect(queriedEntryPoints).toEqual(["__plugin_transformed__.bean"]);
+    expect(queriedFiles[0]?.["__plugin_transformed__.bean"]).not.toContain(
+      'option "name_assets"',
+    );
   });
 });

@@ -194,4 +194,22 @@ describe("plaintextJournal header", () => {
       expect(content).not.toContain("open Assets:Cash");
     }
   });
+
+  // w31-routine/558: an option swallowed by a tag-line runaway quote must not
+  // corrupt the exported root or booking_method options.
+  it("ignores root and booking_method options swallowed by a tag-line runaway quote", async () => {
+    const content = await exportOf(
+      [
+        '#NOTE bought a 27" monitor',
+        'option "name_assets" "Activos"',
+        '#NOTE another 27" monitor',
+        'option "booking_method" "FIFO"',
+        "",
+      ].join("\n"),
+      [open("Assets:Cash"), sale],
+    );
+    expect(content).toContain('option "name_assets" "Assets"');
+    expect(content).not.toContain('option "name_assets" "Activos"');
+    expect(content).not.toContain('option "booking_method" "FIFO"');
+  });
 });

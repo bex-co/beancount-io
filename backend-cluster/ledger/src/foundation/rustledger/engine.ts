@@ -286,7 +286,7 @@ import {
 import {
   aggregateOperatingCurrencies,
   deriveReportAccounts,
-  OPTION_LINE_RE,
+  entryPointOptionLines,
 } from "./beancount-options";
 import { directiveToText } from "./journal-serialize";
 import {
@@ -937,9 +937,7 @@ function materializeDirectiveStreamWithSourceMap(
   } = {},
 ): MaterializedDirectiveStream {
   const { quotedMeta } = materializeOptions;
-  const optionLines = (entryPointSource ?? "")
-    .split(/\r?\n/u)
-    .filter((line) => OPTION_LINE_RE.test(line));
+  const optionLines = entryPointOptionLines(entryPointSource);
   const segments: Array<{
     text: string;
     source?: DirectiveSourceLocation;

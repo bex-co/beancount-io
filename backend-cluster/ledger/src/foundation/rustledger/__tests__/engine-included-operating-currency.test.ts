@@ -65,4 +65,18 @@ describe("parseLedgerFilesInProcess with an operating currency in an include", (
     );
     expect(snapshot.options.operating_currencies).toEqual(["EUR"]);
   });
+
+  // w31-routine/558: string escapes in the included option name still apply.
+  it("reads an escaped operating_currency declared in an include", async () => {
+    engineCurrencies = ["USD"];
+    const snapshot = await parseLedgerFilesInProcess(
+      {
+        "main.bean":
+          'option "operating_currency" "USD"\ninclude "settings.bean"\n',
+        "settings.bean": 'option "operating_\\currency" "EUR"\n',
+      },
+      "main.bean",
+    );
+    expect(snapshot.options.operating_currencies).toEqual(["USD", "EUR"]);
+  });
 });

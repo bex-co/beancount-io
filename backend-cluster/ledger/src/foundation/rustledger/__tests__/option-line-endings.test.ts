@@ -47,7 +47,7 @@ const SCANNERS: Array<
   [name: string, ledger: Ledger, read: (text: string) => unknown, live: unknown]
 > = [
   [
-    "the options endpoint's root name (beancount-options OPTION_LINE_RE)",
+    "the options endpoint's root name (beancount-options scanDirectives)",
     (line) => [line('option "name_assets" "Activos"')],
     (source) =>
       deriveBeancountOptions({ title: null, operatingCurrencies: [], source })
@@ -55,7 +55,7 @@ const SCANNERS: Array<
     "Activos",
   ],
   [
-    "an included file's operating currency (beancount-options OPTION_LINE_RE)",
+    "an included file's operating currency (beancount-options scanDirectives)",
     (line) => [line('option "operating_currency" "EUR"')],
     (other) =>
       aggregateOperatingCurrencies(

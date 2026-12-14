@@ -1,12 +1,9 @@
 import type { FileMap } from "@rustledger/wasm";
 import type { BeancountOptionsPublic } from "@/foundation/ledger-api-types";
-import { isSkippedLine, withDeclarationsRecovered } from "./parseable-files";
-import { decodeStringLiteral } from "./plugins/collect-plugins";
-import { endsInsideString, stockLoadOrder } from "./source-slice";
+import { scanDirectives } from "./plugins/collect-plugins";
+import { stockLoadOrder } from "./source-slice";
 import { isValidLeafAccount, isValidRootAccount } from "./stock-account-names";
-import { withStrayQuotesMasked } from "./stray-quotes";
 import { BOOKING_METHODS } from "./stock-booking-methods";
-import { withStockLines } from "./stock-lines";
 import type { ClampAccountOptions } from "./time-clamp";
 import {
   DEFAULT_TOLERANCE_MULTIPLIER,
@@ -72,34 +69,6 @@ function parseBoolean(value: string): boolean {
 }
 
 /**
- * Match one `option "<name>" "<value>"` directive per source line and return
- * the decoded (name, value) pairs, in source order.
- *
- * Matches Beancount's *effective* behaviour (verified empirically):
- * - Leading whitespace is tolerated: an indented `option` line still applies
- *   its value (it emits a non-fatal parse error, but the resulting `options`
- *   map — which is what the endpoint reads — reflects the value), so we allow
- *   optional leading whitespace rather than anchoring to column 0.
- * - Whitespace between the keyword and the two string literals is optional
- *   (`option"title""T"` is accepted just like `option "title" "T"`).
- * - A `;`-prefixed line is a comment and skipped (it won't match here).
- * - Trailing non-comment content after the value invalidates the directive
- *   (`option "title" "T" extra` is NOT applied), so only trailing whitespace
- *   and an optional `;` comment are permitted.
- * Both string literals are double-quoted; embedded quotes must be escaped
- * (`\"`), so each value capture stops at the first unescaped quote.
- * - The comment runs to the line's end over U+2028 and U+2029 (w31-routine/402).
- */
-export const OPTION_LINE_RE = withStockLines(
-  /^[ \t]*option[ \t]*"((?:[^"\\]|\\.)*)"[ \t]*"((?:[^"\\]|\\.)*)"[ \t]*(?:;.*)?$/,
-);
-
-interface ParsedOption {
-  name: string;
-  value: string;
-}
-
-/**
  * The ledger's operating currencies as stock Beancount's loader resolves
  * them (`aggregate_options_map`): the entry file's, then each included
  * file's in the order the loader reads the files, without duplicates. This
@@ -116,56 +85,27 @@ export function aggregateOperatingCurrencies(
   const currencies = [...entryCurrencies];
   const declaresOne = Object.entries(files).some(
     ([path, source]) =>
-      path !== entryPoint && source?.includes("operating_currency") === true,
+      path !== entryPoint && source?.includes("option") === true,
   );
   if (declaresOne) {
     for (const path of stockLoadOrder(files, entryPoint).slice(1)) {
-      currencies.push(...declaredOperatingCurrencies(files[path] ?? ""));
+      for (const { name, value } of scanOptions(files[path] ?? "")) {
+        if (name === "operating_currency") currencies.push(value);
+      }
     }
   }
   return [...new Set(currencies)];
 }
 
-/** One file's `operating_currency` values, in source order. */
-function declaredOperatingCurrencies(source: string): string[] {
-  const currencies: string[] = [];
-  let inString = false;
-  // Read with the strings stock reads: a stray quote opens none, and what a
-  // tag line's runaway string holds is no option (w31-routine/266, w31-routine/269). An
-  // option stock's parser reads past an error on its line is one (`// option
-  // …`, w31-routine/285).
-  const read = withDeclarationsRecovered(withStrayQuotesMasked(source));
-  for (const line of read.split(/\r?\n/u)) {
-    if (!inString && isSkippedLine(line)) continue;
-    const startsInsideString = inString;
-    inString = endsInsideString(line, inString);
-    const match = startsInsideString ? null : OPTION_LINE_RE.exec(line);
-    if (
-      match !== null &&
-      decodeStringLiteral(match[1]) === "operating_currency"
-    )
-      currencies.push(decodeStringLiteral(match[2]));
-  }
-  return currencies;
-}
-
 /**
- * Each `option` line of `source`, an option stock's parser reads past an
- * error on its line included (`// option "name_assets" "Activos"`, w31-routine/285).
+ * Each `option` directive of `source`, read as Beancount's lexer reads it
+ * through {@link scanDirectives}: optional spacing, decoded string escapes,
+ * multiline strings and options, BOM stripping, skipped lines, stray and
+ * tag-line runaway quotes, and declarations stock's parser reads past an
+ * error (`// option "name_assets" "Activos"`, w31-routine/285, w31-routine/558).
  */
-function scanOptions(source: string): ParsedOption[] {
-  const results: ParsedOption[] = [];
-  withDeclarationsRecovered(source)
-    .split(/\r?\n/u)
-    .forEach((line) => {
-      const match = OPTION_LINE_RE.exec(line);
-      if (!match) return;
-      results.push({
-        name: decodeStringLiteral(match[1]),
-        value: decodeStringLiteral(match[2]),
-      });
-    });
-  return results;
+function scanOptions(source: string) {
+  return source.includes("option") ? scanDirectives(source).options : [];
 }
 
 export interface DeriveBeancountOptionsInput {
@@ -374,7 +314,24 @@ export function deriveReportAccounts(input: {
 }
 
 const quoted = (text: string) =>
-  `"${text.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
+  `"${text
+    .replace(/\\/gu, "\\\\")
+    .replace(/"/gu, '\\"')
+    .replace(/\n/gu, "\\n")
+    .replace(/\r/gu, "\\r")
+    .replace(/\t/gu, "\\t")}"`;
+
+/**
+ * Canonical single-line `option "<name>" "<value>"` directives for every
+ * `option` Beancount reads from `source`, for re-emitting an entry point's
+ * options onto a materialized directive stream (w31-routine/558).
+ */
+export function entryPointOptionLines(source: string | undefined): string[] {
+  if (source === undefined) return [];
+  return scanOptions(source).map(
+    ({ name, value }) => `option ${quoted(name)} ${quoted(value)}`,
+  );
+}
 
 /**
  * The `option` lines that decide whether the ledger's transactions balance

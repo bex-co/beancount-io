@@ -2,6 +2,7 @@ import {
   aggregateOperatingCurrencies,
   deriveBeancountOptions,
   deriveReportAccounts,
+  entryPointOptionLines,
   validityOptionLines,
 } from "@/foundation/rustledger/beancount-options";
 import type { BeancountOptionsPublic } from "@/foundation/ledger-api-types";
@@ -307,6 +308,50 @@ describe("deriveBeancountOptions", () => {
       expect(conv.account_current_conversions).toBe("Conversions:Current");
       expect(result.render_commas).toBe(true);
     });
+
+    // w31-routine/558: scanOptions must track stray/runaway quotes, skipped
+    // lines, multiline strings, BOMs, and decoded option names via scanDirectives.
+    it("ignores an option line swallowed by a tag-line runaway quote", () => {
+      const result = deriveBeancountOptions({
+        title: null,
+        operatingCurrencies: [],
+        source: [
+          '#NOTE bought a 27" monitor',
+          'option "name_assets" "Activos"',
+          'option "name_liabilities" "Pasivos"',
+          "",
+        ].join("\n"),
+      });
+      expect(result.name_assets).toBe("Assets");
+      expect(result.name_liabilities).toBe("Pasivos");
+    });
+
+    it("ignores an option line inside a multiline string or skipped line", () => {
+      const result = deriveBeancountOptions({
+        title: null,
+        operatingCurrencies: [],
+        source: [
+          '2026-01-01 note Assets:Cash "a note',
+          'option "name_assets" "Activos"',
+          'still the note"',
+          '* option "name_expenses" "Depenses"',
+          '# option "name_income" "Revenus"',
+          "",
+        ].join("\n"),
+      });
+      expect(result.name_assets).toBe("Assets");
+      expect(result.name_expenses).toBe("Expenses");
+      expect(result.name_income).toBe("Income");
+    });
+
+    it("applies escaped option names and leading UTF-8 BOM", () => {
+      const result = deriveBeancountOptions({
+        title: null,
+        operatingCurrencies: [],
+        source: '\uFEFFoption "na\\me_assets" "Activos"\n',
+      });
+      expect(result.name_assets).toBe("Activos");
+    });
   });
 
   describe("full override golden (rustledger source == Python source)", () => {
@@ -519,6 +564,23 @@ describe("deriveReportAccounts", () => {
       }),
     ).toEqual(DEFAULT_OPTIONS);
   });
+
+  // w31-routine/558: runaway quotes must not alter report roots or clamp accounts.
+  it("ignores root and clamp options swallowed by a tag-line runaway quote", () => {
+    const { roots, clamp } = deriveReportAccounts({
+      source: [
+        '#NOTE bought a 27" monitor',
+        'option "name_assets" "Activos"',
+        '#NOTE another 27" monitor',
+        'option "name_equity" "Capital"',
+        "",
+      ].join("\n"),
+      operatingCurrencies: ["USD"],
+    });
+    expect(roots.assets).toBe("Assets");
+    expect(roots.equity).toBe("Equity");
+    expect(clamp.accountCurrentEarnings).toBe("Equity:Earnings:Current");
+  });
 });
 
 // w31-routine/175: the plaintext export's header re-states the options that decide
@@ -581,6 +643,26 @@ describe("validityOptionLines", () => {
         'option "booking_method" "FIFO"\noption "booking_method" "STRICT"\n',
       ),
     ).toEqual([]);
+  });
+
+  // w31-routine/558: swallowed booking_method options must not leak into exports.
+  it("ignores booking_method swallowed by a tag-line runaway quote or multiline string", () => {
+    expect(
+      validityOptionLines(
+        '#NOTE bought a 27" monitor\noption "booking_method" "FIFO"\n',
+      ),
+    ).toEqual([]);
+    expect(
+      validityOptionLines(
+        '2026-01-01 note Assets:Cash "a note\noption "booking_method" "NONE"\nstill"\n',
+      ),
+    ).toEqual([]);
+  });
+
+  it("decodes escaped booking_method option names and values", () => {
+    expect(validityOptionLines('option "booking_\\method" "F\\IFO"\n')).toEqual(
+      ['option "booking_method" "FIFO"'],
+    );
   });
 });
 
@@ -714,6 +796,86 @@ describe("aggregateOperatingCurrencies", () => {
     };
     expect(aggregateOperatingCurrencies(["USD"], files, "main.bean")).toEqual([
       "USD",
+    ]);
+  });
+
+  // w31-routine/558: included files spelling `operating_currency` with a
+  // Beancount string escape must not be skipped by a literal pre-filter.
+  it("reads operating_currency with string escapes in an included file", () => {
+    expect(
+      aggregateOperatingCurrencies(
+        ["USD"],
+        {
+          "main.bean": `${option("USD")}\ninclude "settings.bean"\n`,
+          "settings.bean": [
+            'option "operating_\\currency" "EUR"',
+            'option"operating_\\currency""G\\BP"',
+            'option "operati\\ng_currency" "BAD"',
+            "",
+          ].join("\n"),
+        },
+        "main.bean",
+      ),
+    ).toEqual(["USD", "EUR", "GBP"]);
+  });
+
+  it("reads an escaped operating_currency after a leading UTF-8 BOM in an included file", () => {
+    expect(
+      aggregateOperatingCurrencies(
+        ["USD"],
+        {
+          "main.bean": `${option("USD")}\ninclude "settings.bean"\n`,
+          "settings.bean": '\uFEFFoption "operating_\\currency" "CHF"\n',
+        },
+        "main.bean",
+      ),
+    ).toEqual(["USD", "CHF"]);
+  });
+});
+
+// w31-routine/558: engine.ts re-emits entry-point options onto materialized
+// directive streams via scanDirectives instead of raw line filtering.
+describe("entryPointOptionLines", () => {
+  it("returns empty for undefined or sources without options", () => {
+    expect(entryPointOptionLines(undefined)).toEqual([]);
+    expect(entryPointOptionLines("2026-01-01 open Assets:Cash USD\n")).toEqual(
+      [],
+    );
+  });
+
+  it("omits options swallowed by runaway quotes, multiline strings, or skipped lines", () => {
+    expect(
+      entryPointOptionLines(
+        [
+          '#NOTE bought a 27" monitor',
+          'option "name_assets" "Activos"',
+          '2026-01-01 note Assets:Cash "a note',
+          'option "name_equity" "Capital"',
+          'still the note"',
+          '* option "name_income" "Revenus"',
+          '; option "name_expenses" "Depenses"',
+          'option "name_liabilities" "Pasivos"',
+          "",
+        ].join("\n"),
+      ),
+    ).toEqual(['option "name_liabilities" "Pasivos"']);
+  });
+
+  it("preserves multiline, escaped, BOM-prefixed, and recovered options as single lines", () => {
+    expect(
+      entryPointOptionLines(
+        [
+          '\uFEFFoption "title" "Line 1',
+          'Line\t2\\\\3\\"4"',
+          'option "na\\me_assets" "Activos"',
+          '// option "render_commas" "FALSE"',
+          "",
+        ].join("\r\n"),
+      ),
+    ).toEqual([
+      'option "title" "Line 1\\r\\nLine\\t2\\\\3\\"4"',
+      'option "name_assets" "Activos"',
+      'option "render_commas" "FALSE"',
     ]);
   });
 });

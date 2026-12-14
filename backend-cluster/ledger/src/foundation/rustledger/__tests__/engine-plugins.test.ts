@@ -699,4 +699,44 @@ describe("parseLedgerFiles — plugin orchestration (stubbed WASM)", () => {
       }),
     ]);
   });
+
+  // w31-routine/558: materialized streams must derive options through
+  // scanDirectives instead of raw line filtering with OPTION_LINE_RE.
+  it("omits swallowed options and preserves multiline and escaped options in materialized streams", async () => {
+    parsedDirectives = [forecastTxn];
+    const files = {
+      "main.bean": [
+        'plugin "fava.plugins.forecast"',
+        'option "title" "Line 1',
+        'Line 2"',
+        'option "na\\me_expenses" "Depenses"',
+        '#NOTE bought a 27" monitor',
+        'option "name_assets" "Activos"',
+        '2014-03-08 # "Electricity bill [MONTHLY REPEAT 3 TIMES]"',
+        "",
+      ].join("\n"),
+    };
+
+    await parseLedgerFiles(files, "main.bean");
+    const materializedAfterParse =
+      filesSeenByWasm["__plugin_transformed__.bean"];
+    expect(materializedAfterParse).toBeDefined();
+    expect(materializedAfterParse).not.toContain('option "name_assets"');
+    expect(materializedAfterParse).toContain(
+      'option "title" "Line 1\\nLine 2"',
+    );
+    expect(materializedAfterParse).toContain(
+      'option "name_expenses" "Depenses"',
+    );
+
+    const result = await queryLedgerFilesResult(
+      files,
+      "main.bean",
+      "SELECT narration",
+    );
+    const materializedForBql = String(result.rows[0][0]);
+    expect(materializedForBql).not.toContain('option "name_assets"');
+    expect(materializedForBql).toContain('option "title" "Line 1\\nLine 2"');
+    expect(materializedForBql).toContain('option "name_expenses" "Depenses"');
+  });
 });
