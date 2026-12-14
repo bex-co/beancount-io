@@ -62,7 +62,8 @@ function loadedFiles(files: ReadonlyMap<string, string>): string[] {
 
 const ERROR_MESSAGE = "Account Expenses:Nope was never opened";
 
-const OPEN = /^\d{4}-\d{2}-\d{2} open (\S+)/;
+const OPEN = /^\d{4}-\d{2}-\d{2} open (\S+)(.*)$/;
+const CLOSE = /^(\d{4}-\d{2}-\d{2}) close (\S+)/;
 const BALANCE = /^\d{4}-\d{2}-\d{2} balance (\S+)/;
 
 /** The accounts an `open` in a loaded file opens. */
@@ -73,6 +74,48 @@ function openedIn(files: ReadonlyMap<string, string>): Set<string> {
         .split("\n")
         .flatMap((line) => OPEN.exec(line)?.[1] ?? []),
     ),
+  );
+}
+
+/** The `open` directives in loaded files, as the ledger service's journal answers them. */
+function opensOf(files: ReadonlyMap<string, string>) {
+  return loadedFiles(files).flatMap((path) =>
+    (files.get(path) ?? "").split("\n").flatMap((line, index) => {
+      const open = OPEN.exec(line);
+      if (!open) return [];
+      const currencies = open[2]!
+        .replace(/"[^"]*"/g, " ")
+        .split(";")[0]!
+        .split(/[\s,]+/)
+        .filter(Boolean);
+      return [
+        {
+          directive_type: "Open",
+          account: open[1]!,
+          currencies: currencies.length > 0 ? currencies : null,
+          source: { path, lineno: index + 1 },
+        },
+      ];
+    }),
+  );
+}
+
+/** The `close` directives in loaded files, as the ledger service's journal answers them. */
+function closesOf(files: ReadonlyMap<string, string>) {
+  return loadedFiles(files).flatMap((path) =>
+    (files.get(path) ?? "").split("\n").flatMap((line, index) => {
+      const close = CLOSE.exec(line);
+      return close
+        ? [
+            {
+              directive_type: "Close",
+              account: close[2]!,
+              date: close[1]!,
+              source: { path, lineno: index + 1 },
+            },
+          ]
+        : [];
+    }),
   );
 }
 
@@ -245,6 +288,31 @@ export function createFakeLedger(
       },
     }),
     getPublicApiClient: async () => ({
+      journal: {
+        getJournal: async (
+          _o: string,
+          _n: string,
+          query?: {
+            directive_types?: string[];
+            limit?: number;
+            offset?: number;
+          },
+        ) => {
+          const files = head().files;
+          const all = [...opensOf(files), ...closesOf(files)];
+          const filtered = query?.directive_types?.length
+            ? all.filter((item) =>
+                query.directive_types!.includes(item.directive_type),
+              )
+            : all;
+          const offset = query?.offset ?? 0;
+          const items =
+            query?.limit !== undefined
+              ? filtered.slice(offset, offset + query.limit)
+              : filtered.slice(offset);
+          return envelope({ items, total: filtered.length });
+        },
+      },
       reports: {
         checkProjectedErrors: async (
           _o: string,

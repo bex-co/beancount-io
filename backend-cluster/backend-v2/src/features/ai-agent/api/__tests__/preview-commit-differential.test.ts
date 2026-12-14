@@ -418,6 +418,74 @@ const CASES: Case[] = [
     },
   },
   {
+    // w31-routine/601: restoring a wrong-currency budget reports the same new
+    // error on preview and commit.
+    name: "reverting a commit that fixed a wrong-currency budget names it the same way",
+    initial: [
+      {
+        "main.bean":
+          'include "budgets.bean"\n2026-01-01 open Expenses:QA:Bud USD\n',
+        "budgets.bean":
+          '2026-01-01 custom "budget" Expenses:QA:Bud "monthly" 100 EUR\n',
+      },
+      {
+        "main.bean":
+          'include "budgets.bean"\n2026-01-01 open Expenses:QA:Bud USD\n',
+        "budgets.bean":
+          '2026-01-01 custom "budget" Expenses:QA:Bud "monthly" 100 USD\n',
+      },
+    ],
+    tool: "revertCommit",
+    args: { sha: "c1" },
+    newErrors: [
+      {
+        message:
+          "Expenses:QA:Bud is opened at main.bean:2 for USD only, so a EUR budget on Expenses:QA:Bud would match no spending: budget reports never convert currencies. Budget in USD, or widen that open.",
+        source: "budgets.bean:1",
+      },
+    ],
+    after: {
+      "main.bean":
+        'include "budgets.bean"\n2026-01-01 open Expenses:QA:Bud USD\n',
+      "budgets.bean":
+        '2026-01-01 custom "budget" Expenses:QA:Bud "monthly" 100 EUR\n',
+    },
+  },
+  {
+    // w31-routine/601: restoring a post-close budget reports the same new error
+    // on preview and commit.
+    name: "reverting a commit that fixed a post-close budget names it the same way",
+    initial: [
+      {
+        "main.bean":
+          'include "budgets.bean"\n2026-01-01 open Expenses:QA:Open USD\n2026-01-01 open Expenses:QA:Closed USD\n2026-03-01 close Expenses:QA:Closed\n',
+        "budgets.bean":
+          '2026-04-01 custom "budget" Expenses:QA:Closed "monthly" 100 USD\n',
+      },
+      {
+        "main.bean":
+          'include "budgets.bean"\n2026-01-01 open Expenses:QA:Open USD\n2026-01-01 open Expenses:QA:Closed USD\n2026-03-01 close Expenses:QA:Closed\n',
+        "budgets.bean":
+          '2026-02-01 custom "budget" Expenses:QA:Closed "monthly" 100 USD\n',
+      },
+    ],
+    tool: "revertCommit",
+    args: { sha: "c1" },
+    newErrors: [
+      {
+        message:
+          "budget account Expenses:QA:Closed is closed on 2026-03-01 at main.bean:4, on or before the budget's date 2026-04-01, so a budget report would match no spending to it: Beancount refuses every posting to a closed account. Budget an account still open on 2026-04-01 (nearest open: Expenses:QA:Open), or open a new one first.",
+        source: "budgets.bean:1",
+      },
+    ],
+    after: {
+      "main.bean":
+        'include "budgets.bean"\n2026-01-01 open Expenses:QA:Open USD\n2026-01-01 open Expenses:QA:Closed USD\n2026-03-01 close Expenses:QA:Closed\n',
+      "budgets.bean":
+        '2026-04-01 custom "budget" Expenses:QA:Closed "monthly" 100 USD\n',
+    },
+  },
+  {
     // A later commit built on the file: reverting would discard it.
     name: "reverting a commit a later commit built on is refused the same way",
     initial: [

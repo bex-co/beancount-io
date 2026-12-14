@@ -3819,11 +3819,27 @@ describe("LedgerWorkflow", () => {
       currentFiles = [],
       blobs = {},
       dirs = {},
+      accounts = [],
+      projectedSourceFiles,
+      journalOpens = [],
+      journalCloses = [],
     }: {
       commitFiles: { filename: string; status: string }[];
-      currentFiles?: { path: string; sha: string }[];
+      currentFiles?: { path: string; sha: string; content?: string }[];
       blobs?: Record<string, { sha: string; content: string }>;
       dirs?: Record<string, { path: string; type: "file" | "dir" }[]>;
+      accounts?: string[];
+      projectedSourceFiles?: string[];
+      journalOpens?: {
+        account: string;
+        currencies?: string[] | null;
+        source?: { path: string; lineno: number };
+      }[];
+      journalCloses?: {
+        account: string;
+        date: string;
+        source?: { path: string; lineno: number };
+      }[];
     }) => {
       const repoGetAllCommits = jest.fn().mockResolvedValue({
         data: [
@@ -3863,9 +3879,16 @@ describe("LedgerWorkflow", () => {
       giteaClientFactory.getUserApiClient.mockResolvedValue({
         repos: { repoGetAllCommits, repoGetContents },
       });
-      mockFavaApiClient.ledgers.getLedgerFilesContent.mockResolvedValue({
-        data: { success: true, data: currentFiles },
-      });
+      mockFavaApiClient.ledgers.getLedgerFilesContent.mockImplementation(
+        async (_o: string, _n: string, body?: { files?: string[] }) => ({
+          data: {
+            success: true,
+            data: body?.files
+              ? currentFiles.filter((file) => body.files!.includes(file.path))
+              : currentFiles,
+          },
+        }),
+      );
       mockFavaApiClient.ledgers.getLedgerDirContent.mockImplementation(
         async (_o: string, _n: string, query?: { dir_path?: string }) => ({
           data: {
@@ -3877,11 +3900,50 @@ describe("LedgerWorkflow", () => {
       mockFavaApiClient.ledgers.changeLedgerFiles.mockResolvedValue({
         data: { success: true, data: { commit: "cccccccccccc" } },
       });
-      (
-        mockFavaApiClient.reports as unknown as Record<string, jest.Mock>
-      ).checkProjectedErrors = jest.fn().mockResolvedValue({
+      const reports = mockFavaApiClient.reports as unknown as Record<
+        string,
+        jest.Mock
+      >;
+      reports.checkProjectedErrors = jest.fn().mockResolvedValue({
         data: { success: true, data: [] },
       });
+      reports.getLedgerAccounts = jest.fn().mockResolvedValue({
+        data: {
+          success: true,
+          data: Object.fromEntries(accounts.map((account) => [account, {}])),
+        },
+      });
+      if (projectedSourceFiles) {
+        reports.getProjectedSourceFiles = jest.fn().mockResolvedValue({
+          data: { success: true, data: projectedSourceFiles },
+        });
+      }
+      (
+        mockFavaApiClient as unknown as {
+          journal?: { getJournal: jest.Mock };
+        }
+      ).journal = {
+        getJournal: jest.fn(
+          async (
+            _o: string,
+            _n: string,
+            query?: { directive_types?: string[] },
+          ) => {
+            const items = query?.directive_types?.includes("Close")
+              ? journalCloses.map((close) => ({
+                  directive_type: "Close",
+                  ...close,
+                }))
+              : journalOpens.map((open) => ({
+                  directive_type: "Open",
+                  ...open,
+                }));
+            return {
+              data: { success: true, data: { items, total: items.length } },
+            };
+          },
+        ),
+      };
     };
 
     it.each([
@@ -4200,6 +4262,222 @@ describe("LedgerWorkflow", () => {
       expect(
         mockFavaApiClient.ledgers.getLedgerDirContent,
       ).not.toHaveBeenCalled();
+    });
+
+    // w31-routine/601: validationServices must wire getOpensUnder and
+    // getClosesUnder so revertLedgerCommit flags wrong-currency and post-close
+    // budgets restored by a revert, on both preview and commit.
+    it("reports a wrong-currency budget restored by reverting a fix commit (preview and commit)", async () => {
+      const broken =
+        '2026-01-01 open Expenses:QA:Bud USD\n2026-01-01 custom "budget" Expenses:QA:Bud "monthly" 100 EUR\n';
+      const fixed =
+        '2026-01-01 open Expenses:QA:Bud USD\n2026-01-01 custom "budget" Expenses:QA:Bud "monthly" 100 USD\n';
+      for (const dryRun of [true, false]) {
+        jest.clearAllMocks();
+        setupRevert({
+          commitFiles: [{ filename: "main.bean", status: "modified" }],
+          currentFiles: [
+            { path: "main.bean", sha: "blob-fixed", content: fixed },
+          ],
+          blobs: {
+            [`${parentSha}:main.bean`]: { sha: "blob-broken", content: broken },
+            [`${commitSha}:main.bean`]: { sha: "blob-fixed", content: fixed },
+          },
+          accounts: ["Expenses:QA:Bud"],
+          projectedSourceFiles: ["main.bean"],
+          journalOpens: [
+            {
+              account: "Expenses:QA:Bud",
+              currencies: ["USD"],
+              source: { path: "main.bean", lineno: 1 },
+            },
+          ],
+        });
+
+        const result = await workflow.revertLedgerCommit({
+          identity: IDENTITY,
+          ledgerId,
+          input: { sha: commitSha, dryRun },
+        });
+        expect(result.validation).toEqual({
+          valid: false,
+          errorsBefore: 0,
+          errorsAfter: 1,
+          newErrors: [
+            {
+              message:
+                "Expenses:QA:Bud is opened at main.bean:1 for USD only, so a EUR budget on Expenses:QA:Bud would match no spending: budget reports never convert currencies. Budget in USD, or widen that open.",
+              source: "main.bean:2",
+            },
+          ],
+        });
+      }
+    });
+
+    it("reports wrong-currency and post-close budgets restored in a separate budgets file via getOpensUnder and getClosesUnder", async () => {
+      const wrongCurrency =
+        '2026-01-01 custom "budget" Expenses:QA:Bud "monthly" 100 EUR\n';
+      const fixedCurrency =
+        '2026-01-01 custom "budget" Expenses:QA:Bud "monthly" 100 USD\n';
+      const postClose =
+        '2026-04-01 custom "budget" Expenses:QA:Old "monthly" 100 USD\n';
+      const preClose =
+        '2026-02-01 custom "budget" Expenses:QA:Old "monthly" 100 USD\n';
+
+      for (const dryRun of [true, false]) {
+        jest.clearAllMocks();
+        setupRevert({
+          commitFiles: [{ filename: "budgets.bean", status: "modified" }],
+          currentFiles: [
+            {
+              path: "budgets.bean",
+              sha: "blob-fixed",
+              content: fixedCurrency,
+            },
+          ],
+          blobs: {
+            [`${parentSha}:budgets.bean`]: {
+              sha: "blob-broken",
+              content: wrongCurrency,
+            },
+            [`${commitSha}:budgets.bean`]: {
+              sha: "blob-fixed",
+              content: fixedCurrency,
+            },
+          },
+          accounts: ["Expenses:QA:Bud"],
+          projectedSourceFiles: ["main.bean", "budgets.bean"],
+          journalOpens: [
+            {
+              account: "Expenses:QA:Bud",
+              currencies: ["USD"],
+              source: { path: "main.bean", lineno: 2 },
+            },
+          ],
+        });
+
+        const currencyResult = await workflow.revertLedgerCommit({
+          identity: IDENTITY,
+          ledgerId,
+          input: { sha: commitSha, dryRun },
+        });
+        expect(currencyResult.validation).toEqual({
+          valid: false,
+          errorsBefore: 0,
+          errorsAfter: 1,
+          newErrors: [
+            {
+              message:
+                "Expenses:QA:Bud is opened at main.bean:2 for USD only, so a EUR budget on Expenses:QA:Bud would match no spending: budget reports never convert currencies. Budget in USD, or widen that open.",
+              source: "budgets.bean:1",
+            },
+          ],
+        });
+
+        jest.clearAllMocks();
+        setupRevert({
+          commitFiles: [{ filename: "budgets.bean", status: "modified" }],
+          currentFiles: [
+            { path: "budgets.bean", sha: "blob-pre", content: preClose },
+          ],
+          blobs: {
+            [`${parentSha}:budgets.bean`]: {
+              sha: "blob-post",
+              content: postClose,
+            },
+            [`${commitSha}:budgets.bean`]: {
+              sha: "blob-pre",
+              content: preClose,
+            },
+          },
+          accounts: ["Expenses:QA:Bud", "Expenses:QA:Old"],
+          projectedSourceFiles: ["main.bean", "budgets.bean"],
+          journalOpens: [
+            {
+              account: "Expenses:QA:Bud",
+              currencies: ["USD"],
+              source: { path: "main.bean", lineno: 2 },
+            },
+            {
+              account: "Expenses:QA:Old",
+              currencies: ["USD"],
+              source: { path: "main.bean", lineno: 3 },
+            },
+          ],
+          journalCloses: [
+            {
+              account: "Expenses:QA:Old",
+              date: "2026-03-01",
+              source: { path: "main.bean", lineno: 4 },
+            },
+          ],
+        });
+
+        const closeResult = await workflow.revertLedgerCommit({
+          identity: IDENTITY,
+          ledgerId,
+          input: { sha: commitSha, dryRun },
+        });
+        expect(closeResult.validation).toEqual({
+          valid: false,
+          errorsBefore: 0,
+          errorsAfter: 1,
+          newErrors: [
+            {
+              message:
+                "budget account Expenses:QA:Old is closed on 2026-03-01 at main.bean:4, on or before the budget's date 2026-04-01, so a budget report would match no spending to it: Beancount refuses every posting to a closed account. Budget an account still open on 2026-04-01 (nearest open: Expenses:QA:Bud), or open a new one first.",
+              source: "budgets.bean:1",
+            },
+          ],
+        });
+      }
+    });
+
+    it("keeps valid: true when reverting a clean budget edit", async () => {
+      const before =
+        '2026-01-01 custom "budget" Expenses:QA:Bud "monthly" 100 USD\n';
+      const after =
+        '2026-01-01 custom "budget" Expenses:QA:Bud "monthly" 200 USD\n';
+      for (const dryRun of [true, false]) {
+        jest.clearAllMocks();
+        setupRevert({
+          commitFiles: [{ filename: "budgets.bean", status: "modified" }],
+          currentFiles: [
+            { path: "budgets.bean", sha: "blob-after", content: after },
+          ],
+          blobs: {
+            [`${parentSha}:budgets.bean`]: {
+              sha: "blob-before",
+              content: before,
+            },
+            [`${commitSha}:budgets.bean`]: {
+              sha: "blob-after",
+              content: after,
+            },
+          },
+          accounts: ["Expenses:QA:Bud"],
+          projectedSourceFiles: ["main.bean", "budgets.bean"],
+          journalOpens: [
+            {
+              account: "Expenses:QA:Bud",
+              currencies: ["USD"],
+              source: { path: "main.bean", lineno: 2 },
+            },
+          ],
+        });
+
+        const result = await workflow.revertLedgerCommit({
+          identity: IDENTITY,
+          ledgerId,
+          input: { sha: commitSha, dryRun },
+        });
+        expect(result.validation).toEqual({
+          valid: true,
+          errorsBefore: 0,
+          errorsAfter: 0,
+          newErrors: [],
+        });
+      }
     });
   });
 });

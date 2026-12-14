@@ -175,6 +175,10 @@ import {
   type FileOverlay,
   type FileWriteGateServices,
 } from "@/features/ledger/utils/file-write-gate";
+import {
+  ledgerClosesUnder,
+  ledgerOpensUnder,
+} from "@/features/ledger/utils/budget-account-check";
 import { runWriteWithValidation } from "@/features/ledger/utils/write-validation";
 import { MAKE_PUBLIC_WARNING } from "@/features/ledger/utils/ledger-visibility";
 import {
@@ -1466,9 +1470,11 @@ export class LedgerWorkflow implements ILedgerWorkflow {
    * files through the ledger service. The write is authorized by the caller.
    *
    * `budgets` adds what the budget check reads: the ledger's accounts, the
-   * written files as they stand and the files the ledger would load. Only the
-   * revert can strand a budget (w31-routine/171); a file rename moves a file's text
-   * unchanged and refuses to unload it (w31-routine/170), so it skips those reads.
+   * opens and closes under a budgeted account, the written files as they stand
+   * and the files the ledger would load. Only the revert can strand or restore
+   * a budget (w31-routine/171, w31-routine/601); a file rename moves a file's
+   * text unchanged and refuses to unload it (w31-routine/170), so it skips
+   * those reads.
    */
   private validationServices(
     ledgerId: string,
@@ -1548,6 +1554,10 @@ export class LedgerWorkflow implements ILedgerWorkflow {
               "get ledger accounts",
             ),
           ),
+        getOpensUnder: async (_owner, _name, account) =>
+          ledgerOpensUnder(await client(), ledgerOwner, ledgerName, account),
+        getClosesUnder: async (_owner, _name, account) =>
+          ledgerClosesUnder(await client(), ledgerOwner, ledgerName, account),
       },
     };
   }

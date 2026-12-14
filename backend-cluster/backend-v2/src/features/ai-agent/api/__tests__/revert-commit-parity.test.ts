@@ -1118,6 +1118,232 @@ describe.each(["rest", "gql", "mcp"])("revertCommit via %s", (surface) => {
     });
   });
 
+  // w31-routine/601: LedgerWorkflow.validationServices omitted getOpensUnder
+  // and getClosesUnder, so unopenedBudgets short-circuited before checking
+  // currency bounds or close dates on revertCommit previews and commits.
+  describe("reverting a commit that restores a wrong-currency or post-close budget (w31-routine/601)", () => {
+    const CLEAN = {
+      errorsBefore: 0,
+      errorsAfter: 0,
+      newErrors: [],
+      valid: true,
+    };
+
+    it("reports a wrong-currency budget restored in the same file on preview and commit", async () => {
+      const BROKEN: Snapshot = {
+        "main.bean":
+          '2026-01-01 open Expenses:QA:Bud USD\n2026-01-01 custom "budget" Expenses:QA:Bud "monthly" 100 EUR\n',
+      };
+      const FIXED: Snapshot = {
+        "main.bean":
+          '2026-01-01 open Expenses:QA:Bud USD\n2026-01-01 custom "budget" Expenses:QA:Bud "monthly" 100 USD\n',
+      };
+      const EXPECTED = {
+        message:
+          "Expenses:QA:Bud is opened at main.bean:1 for USD only, so a EUR budget on Expenses:QA:Bud would match no spending: budget reports never convert currencies. Budget in USD, or widen that open.",
+        source: "main.bean:2",
+      };
+      const f = await fixture([BROKEN, FIXED]);
+      try {
+        const preview = await f.call(surface, { sha: "c1", dryRun: true });
+        expect(common(preview)).toMatchObject({
+          ok: true,
+          files: [{ path: "main.bean", change: "updated" }],
+          commit: undefined,
+          validation: {
+            errorsBefore: 0,
+            errorsAfter: 1,
+            newErrors: [EXPECTED],
+            valid: false,
+          },
+        });
+        if (surface === "mcp") {
+          expect(preview.result?.summary).toContain(
+            `1 new bean-check error: ${EXPECTED.message} (main.bean:2)`,
+          );
+        }
+        expect(f.snapshot()).toEqual(FIXED);
+
+        const committed = await f.call(surface, { sha: "c1" });
+        expect(common(committed)).toMatchObject({
+          ok: true,
+          files: [{ path: "main.bean", change: "updated" }],
+          commit: "c2",
+          validation: {
+            errorsBefore: 0,
+            errorsAfter: 1,
+            newErrors: [EXPECTED],
+            valid: false,
+          },
+        });
+        if (surface === "mcp") {
+          expect(committed.result?.summary).toContain(
+            `1 new bean-check error: ${EXPECTED.message} (main.bean:2)`,
+          );
+        }
+        expect(f.snapshot()).toEqual(BROKEN);
+      } finally {
+        await f.close();
+      }
+    });
+
+    it("reports a wrong-currency budget restored in a separate budgets file via getOpensUnder", async () => {
+      const MAIN =
+        'include "budgets.bean"\n2026-01-01 open Expenses:QA:Bud USD\n';
+      const BROKEN: Snapshot = {
+        "main.bean": MAIN,
+        "budgets.bean":
+          '2026-01-01 custom "budget" Expenses:QA:Bud "monthly" 100 EUR\n',
+      };
+      const FIXED: Snapshot = {
+        "main.bean": MAIN,
+        "budgets.bean":
+          '2026-01-01 custom "budget" Expenses:QA:Bud "monthly" 100 USD\n',
+      };
+      const EXPECTED = {
+        message:
+          "Expenses:QA:Bud is opened at main.bean:2 for USD only, so a EUR budget on Expenses:QA:Bud would match no spending: budget reports never convert currencies. Budget in USD, or widen that open.",
+        source: "budgets.bean:1",
+      };
+      const f = await fixture([BROKEN, FIXED]);
+      try {
+        for (const dryRun of [true, false]) {
+          const answer = await f.call(surface, { sha: "c1", dryRun });
+          expect(common(answer)).toMatchObject({
+            ok: true,
+            files: [{ path: "budgets.bean", change: "updated" }],
+            commit: dryRun ? undefined : "c2",
+            validation: {
+              errorsBefore: 0,
+              errorsAfter: 1,
+              newErrors: [EXPECTED],
+              valid: false,
+            },
+          });
+        }
+        expect(f.snapshot()).toEqual(BROKEN);
+      } finally {
+        await f.close();
+      }
+    });
+
+    it("reports a post-close budget restored in a separate budgets file via getClosesUnder on preview and commit", async () => {
+      const MAIN = [
+        'include "budgets.bean"',
+        "2026-01-01 open Expenses:QA:Open USD",
+        "2026-01-01 open Expenses:QA:Closed USD",
+        "2026-03-01 close Expenses:QA:Closed",
+        "",
+      ].join("\n");
+      const BROKEN: Snapshot = {
+        "main.bean": MAIN,
+        "budgets.bean":
+          '2026-04-01 custom "budget" Expenses:QA:Closed "monthly" 100 USD\n',
+      };
+      const FIXED: Snapshot = {
+        "main.bean": MAIN,
+        "budgets.bean":
+          '2026-02-01 custom "budget" Expenses:QA:Closed "monthly" 100 USD\n',
+      };
+      const EXPECTED = {
+        message:
+          "budget account Expenses:QA:Closed is closed on 2026-03-01 at main.bean:4, on or before the budget's date 2026-04-01, so a budget report would match no spending to it: Beancount refuses every posting to a closed account. Budget an account still open on 2026-04-01 (nearest open: Expenses:QA:Open), or open a new one first.",
+        source: "budgets.bean:1",
+      };
+      const f = await fixture([BROKEN, FIXED]);
+      try {
+        const preview = await f.call(surface, { sha: "c1", dryRun: true });
+        expect(common(preview)).toMatchObject({
+          ok: true,
+          files: [{ path: "budgets.bean", change: "updated" }],
+          commit: undefined,
+          validation: {
+            errorsBefore: 0,
+            errorsAfter: 1,
+            newErrors: [EXPECTED],
+            valid: false,
+          },
+        });
+        if (surface === "mcp") {
+          expect(preview.result?.summary).toContain(
+            `1 new bean-check error: ${EXPECTED.message} (budgets.bean:1)`,
+          );
+        }
+        expect(f.snapshot()).toEqual(FIXED);
+
+        const committed = await f.call(surface, { sha: "c1" });
+        expect(common(committed)).toMatchObject({
+          ok: true,
+          files: [{ path: "budgets.bean", change: "updated" }],
+          commit: "c2",
+          validation: {
+            errorsBefore: 0,
+            errorsAfter: 1,
+            newErrors: [EXPECTED],
+            valid: false,
+          },
+        });
+        expect(f.snapshot()).toEqual(BROKEN);
+      } finally {
+        await f.close();
+      }
+    });
+
+    it("reports valid: true when reverting a clean budget commit or leaving a pre-existing invalid budget unchanged", async () => {
+      const MAIN = [
+        'include "budgets.bean"',
+        "2026-01-01 open Expenses:QA:Bud USD",
+        "2026-01-01 open Expenses:QA:Closed USD",
+        "2026-03-01 close Expenses:QA:Closed",
+        "",
+      ].join("\n");
+      const histories: Snapshot[][] = [
+        // Reverting a clean budget amount edit on an open USD account.
+        [
+          {
+            "main.bean": MAIN,
+            "budgets.bean":
+              '2026-01-01 custom "budget" Expenses:QA:Bud "monthly" 100 USD\n',
+          },
+          {
+            "main.bean": MAIN,
+            "budgets.bean":
+              '2026-01-01 custom "budget" Expenses:QA:Bud "monthly" 200 USD\n',
+          },
+        ],
+        // Reverting a comment edit in a file that already carried wrong-currency
+        // and post-close budgets before the revert: pre-existing errors do not
+        // count as new.
+        [
+          {
+            "main.bean": MAIN,
+            "budgets.bean":
+              '; before\n2026-01-01 custom "budget" Expenses:QA:Bud "monthly" 100 EUR\n2026-04-01 custom "budget" Expenses:QA:Closed "monthly" 100 USD\n',
+          },
+          {
+            "main.bean": MAIN,
+            "budgets.bean":
+              '; after\n2026-01-01 custom "budget" Expenses:QA:Bud "monthly" 100 EUR\n2026-04-01 custom "budget" Expenses:QA:Closed "monthly" 100 USD\n',
+          },
+        ],
+      ];
+      for (const history of histories) {
+        for (const dryRun of [true, false]) {
+          const f = await fixture(history);
+          try {
+            const answer = await f.call(surface, { sha: "c1", dryRun });
+            expect(common(answer)).toMatchObject({
+              ok: true,
+              validation: CLEAN,
+            });
+          } finally {
+            await f.close();
+          }
+        }
+      }
+    });
+  });
+
   // w31-routine/150: a rename moves the ledger's bank mappings with the account, so
   // undoing it puts them back, or the next sync posts to an account that no
   // ledger file opens any more.
