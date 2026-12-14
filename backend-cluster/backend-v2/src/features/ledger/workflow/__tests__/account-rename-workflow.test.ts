@@ -1391,5 +1391,48 @@ describe("AccountRenameWorkflow (w1/m43)", () => {
       await rename({ from: "Equity:NetIncome", to: "Equity:Results:日本" });
       expect(ledgerRepo.changeGeneratedFiles).toHaveBeenCalledTimes(1);
     });
+
+    // w31-routine/573: syntax-recovered `option "documents"`, `option "name_equity"`,
+    // and `option "account_current_*"` directives take effect in stock Beancount
+    // and `ledger`, so `renameAccount` must honor and rewrite them too.
+    it("honors syntax-recovered documents, name_equity, and equity leaf options (w31-routine/573)", async () => {
+      const main = [
+        '// option "documents" "docs"',
+        '// option "name_equity" "Kapital"',
+        '// option "account_current_earnings" "Earnings:QA" ; keep',
+        "2026-01-01 open Kapital:Earnings:QA USD",
+        "",
+      ].join("\n");
+      const stmt = "docs/Kapital/Earnings/QA/2026-01-15.stmt.txt";
+      const movedStmt = "docs/Kapital/Earnings/New/2026-01-15.stmt.txt";
+      const { ledgerRepo, rename } = fixture({
+        files: { "main.bean": main },
+        repoFiles: [stmt],
+      });
+      const result = await rename({
+        from: "Kapital:Earnings:QA",
+        to: "Kapital:Earnings:New",
+      });
+      expect(result.documents).toEqual([{ from: stmt, to: movedStmt }]);
+      const { operations } = ledgerRepo.changeGeneratedFiles.mock.calls[0][0];
+      expect(operations.find((op) => op.path === "main.bean")!.content).toBe(
+        [
+          '// option "documents" "docs"',
+          '// option "name_equity" "Kapital"',
+          '// option "account_current_earnings" "Earnings:New" ; keep',
+          "2026-01-01 open Kapital:Earnings:New USD",
+          "",
+        ].join("\n"),
+      );
+      expect(operations).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            operation: "move",
+            from_path: stmt,
+            path: movedStmt,
+          }),
+        ]),
+      );
+    });
   });
 });

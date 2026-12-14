@@ -299,6 +299,24 @@ export function findStatementKeyword(
 }
 
 /**
+ * The last configuration or stack statement keyword (`option`, `plugin`,
+ * `include`, `pushtag`, `poptag`, `pushmeta`, `popmeta`) lexed on a single
+ * stray-quote-masked line outside strings and `;` comments, and its column
+ * index, or `null` when none appears (w31-routine/573). Mirrors stock
+ * Beancount's parser recovery: an earlier statement on the same line is
+ * dropped when another statement starts later on that line.
+ */
+export function findLastStatementStart(
+  maskedLine: string,
+): { keyword: string; at: number } | null {
+  let last: { keyword: string; at: number } | null = null;
+  scanStatementKeywords(maskedLine, 0, (keyword, at) => {
+    last = { keyword, at };
+  });
+  return last;
+}
+
+/**
  * Column index of the last stack statement keyword (`pushtag`, `poptag`,
  * `pushmeta`, `popmeta`) lexed on a single stray-quote-masked line, outside
  * strings and `;` comments, unless a configuration keyword (`option`,
@@ -307,11 +325,10 @@ export function findStatementKeyword(
  * another statement starts later on that line.
  */
 export function findLastStackStatementStart(maskedLine: string): number | null {
-  let last: number | null = null;
-  scanStatementKeywords(maskedLine, 0, (word, at) => {
-    last = STACK_STATEMENT_KEYWORDS.has(word) ? at : null;
-  });
-  return last;
+  const last = findLastStatementStart(maskedLine);
+  return last !== null && STACK_STATEMENT_KEYWORDS.has(last.keyword)
+    ? last.at
+    : null;
 }
 
 /**

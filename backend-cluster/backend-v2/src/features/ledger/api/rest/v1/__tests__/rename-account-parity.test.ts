@@ -136,7 +136,7 @@ function treeErrors(texts: ReadonlyMap<string, string>, tree: Set<string>) {
   for (const [path, text] of texts) {
     text.split("\n").forEach((line, index) => {
       const source = { filename: path, lineno: index + 1 };
-      const root = /^option "documents" "([^"]*)"/.exec(line)?.[1];
+      const root = /^(?:\/\/\s*)?option "documents" "([^"]*)"/.exec(line)?.[1];
       if (root && ![...tree].some((file) => file.startsWith(`${root}/`))) {
         errors.push({
           message: `Document root '${root}' does not exist`,
@@ -172,6 +172,8 @@ async function fixture(
     undeclaredUsd?: boolean;
     /** main.bean declares the `docs` documents root, holding these files. */
     documents?: string[];
+    /** Custom `option "documents"` line in main.bean (defaults to `DOCS_OPTION`). */
+    documentsOption?: string;
     /** Lines main.bean adds after the documents option. */
     options?: string;
     /** main.bean and books/statements.bean name the statements (w31-routine/181). */
@@ -192,7 +194,7 @@ async function fixture(
       {
         content: `${options.head ?? ""}${
           options.documents
-            ? `${DOCS_OPTION}${options.options ?? ""}${MAIN}${options.documentLines ? MAIN_DOCUMENT : ""}`
+            ? `${options.documentsOption ?? DOCS_OPTION}${options.options ?? ""}${MAIN}${options.documentLines ? MAIN_DOCUMENT : ""}`
             : MAIN
         }`,
         sha: "sha-main",
@@ -1225,6 +1227,61 @@ describe.each(SURFACES)("renameAccount on %s (w1/m43)", (surface) => {
         'option "account_current_earnings" "NetIncome"',
       );
       expect(env.commits).toHaveLength(0);
+    } finally {
+      await env.close();
+    }
+  });
+
+  // w31-routine/573: syntax-recovered `option "documents"`, `option "name_equity"`,
+  // and `option "account_current_*"` directives are honored across REST,
+  // GraphQL, and MCP.
+  it("honors syntax-recovered documents, name_equity, and equity leaf options across surfaces (w31-routine/573)", async () => {
+    const recoveredHead = [
+      '// option "name_equity" "Kapital"',
+      '// option "account_current_earnings" "Earnings:QA" ; keep',
+      "2026-01-01 open Kapital:Earnings:QA USD",
+      "",
+    ].join("\n");
+    const stmt = "docs/Kapital/Earnings/QA/2026-01-15.stmt.txt";
+    const movedStmt = "docs/Kapital/Earnings/New/2026-01-15.stmt.txt";
+    const env = await fixture({
+      head: recoveredHead,
+      documents: [stmt],
+      documentsOption: '// option "documents" "docs"\n',
+    });
+    const rename = { from: "Kapital:Earnings:QA", to: "Kapital:Earnings:New" };
+    try {
+      const preview = await env.call(surface, { ...rename, dryRun: true });
+      expect(preview.success).toBe(true);
+      const verdict = preview.result as {
+        valid?: boolean;
+        newErrors?: unknown[];
+        validation?: { valid: boolean; newErrors: unknown[] };
+        documents?: { from: string; to: string }[];
+      };
+      expect(verdict.valid ?? verdict.validation?.valid).toBe(true);
+      expect(verdict.newErrors ?? verdict.validation?.newErrors).toEqual([]);
+      expect(verdict.documents).toEqual([{ from: stmt, to: movedStmt }]);
+      expect(env.commits).toHaveLength(0);
+
+      const renamed = await env.call(surface, rename);
+      expect(renamed.success).toBe(true);
+      expect(env.commits[0]).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            operation: "update",
+            path: "main.bean",
+            content: expect.stringContaining(
+              '// option "account_current_earnings" "Earnings:New" ; keep',
+            ),
+          }),
+          expect.objectContaining({
+            operation: "move",
+            from_path: stmt,
+            path: movedStmt,
+          }),
+        ]),
+      );
     } finally {
       await env.close();
     }

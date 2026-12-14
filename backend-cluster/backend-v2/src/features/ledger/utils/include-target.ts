@@ -3,7 +3,12 @@ import { BadUserInputError } from "@/shared/errors";
 import type { LineEdit } from "./bean-check-errors";
 import { splitByteOrderMark } from "./byte-order-mark";
 import { isSkippedLine } from "./skipped-line";
-import { withStrayQuotesMasked } from "./stray-quotes";
+import {
+  DATED_HEADER_TOKEN,
+  findLastStatementStart,
+  findRecoveredDatedHeader,
+  withStrayQuotesMasked,
+} from "./stray-quotes";
 
 /**
  * `include` lines as the ledger service loads them: a target resolves against
@@ -19,6 +24,11 @@ export interface IncludeLine {
   target: string;
   quote: '"' | "'" | "";
   suffix: string;
+  /**
+   * Column index in the line where the `include` keyword begins (including any
+   * line-1 BOM). `prefix.slice(0, keywordAt)` is whatever precedes the keyword.
+   */
+  keywordAt?: number;
 }
 
 /**
@@ -71,7 +81,23 @@ const DOUBLE_QUOTED_INCLUDE_LINE =
 const OTHER_INCLUDE_LINE =
   /^([ \t]*include[ \t]+)(?:'([^']+)'|([^"'\s]\S*))([ \t]*(?:;[^\n]*)?\r?)$/;
 
-export function parseIncludeLine(line: string): IncludeLine | null {
+/** A column-0 line that starts with a date, opening a dated directive block. */
+const DATED_LINE_START = /^\d{4,}[-/]\d+[-/]\d+\b/;
+const PUSHMETA_KEY = /^pushmeta[ \t]+([a-z][A-Za-z0-9_-]+):/;
+const PLUGIN_STATEMENT_RE =
+  /^plugin[ \t]*"(?:[^"\\]|\\[^\n])*"(?:[ \t]*"(?:[^"\\]|\\[^\n])*")?[ \t]*$/;
+const TAG_STATEMENT_RE = /^(?:push|pop)tag[ \t]*#[A-Za-z0-9_/.-]+[ \t]*$/;
+const META_STATEMENT_RE =
+  /^(?:popmeta[ \t]+[a-z][A-Za-z0-9_-]+:|pushmeta[ \t]+[a-z][A-Za-z0-9_-]+:(?:[ \t]+\S.*)?)[ \t]*$/;
+const DATED_DIRECTIVE_PREFIX_RE = new RegExp(
+  `^\\d{4,}[-/]\\d+[-/]\\d+[ \\t]*(?:${DATED_HEADER_TOKEN})`,
+);
+const INDENTED_BODY_PREFIX_RE =
+  /^[ \t]+(?:[*!&?%]|[A-Z][ \t]|(?:[A-Z]|\P{ASCII})[^\s]*:|[a-z][A-Za-z0-9_-]+:|[#^])/u;
+const MAY_HOLD_ANY_STATEMENT =
+  /include|option|plugin|pushtag|poptag|pushmeta|popmeta/;
+
+function parseDirectIncludeLine(line: string): IncludeLine | null {
   const doubled = line.match(DOUBLE_QUOTED_INCLUDE_LINE);
   if (doubled) {
     const [, prefix, target, suffix] = doubled;
@@ -80,6 +106,7 @@ export function parseIncludeLine(line: string): IncludeLine | null {
       target: decodeStringLiteral(target!),
       quote: '"',
       suffix: suffix!,
+      keywordAt: prefix!.indexOf("include"),
     };
   }
   const other = line.match(OTHER_INCLUDE_LINE);
@@ -90,7 +117,41 @@ export function parseIncludeLine(line: string): IncludeLine | null {
     target: (single ?? bare)!,
     quote: single !== undefined ? "'" : "",
     suffix: suffix!,
+    keywordAt: prefix!.indexOf("include"),
   };
+}
+
+function parseRecoveredIncludeAt(
+  rawLine: string,
+  at: number,
+): IncludeLine | null {
+  const match = rawLine.slice(at).match(DOUBLE_QUOTED_INCLUDE_LINE);
+  if (!match) return null;
+  const [, prefix, target, suffix] = match;
+  return {
+    prefix: rawLine.slice(0, at) + prefix!,
+    target: decodeStringLiteral(target!),
+    quote: '"',
+    suffix: suffix!,
+    keywordAt: at,
+  };
+}
+
+export function parseIncludeLine(line: string): IncludeLine | null {
+  const direct = parseDirectIncludeLine(line);
+  if (direct) return direct;
+  if (!line.includes("include")) return null;
+  if (
+    line[0] === " " ||
+    line[0] === "\t" ||
+    line[0] === ";" ||
+    isSkippedLine(line)
+  ) {
+    return null;
+  }
+  const last = findLastStatementStart(withStrayQuotesMasked(line));
+  if (last?.keyword !== "include" || last.at === 0) return null;
+  return parseRecoveredIncludeAt(line, last.at);
 }
 
 /**
@@ -170,7 +231,7 @@ interface OptionLine {
 const OPTION_LINE =
   /^([ \t]*option[ \t]*"((?:[^"\\]|\\[^\n])*)"[ \t]*)"((?:[^"\\]|\\[^\n])*)"([ \t]*(?:;[^\n]*)?\r?)$/;
 
-function parseOptionLine(line: string): OptionLine | null {
+function parseDirectOptionLine(line: string): OptionLine | null {
   const match = line.match(OPTION_LINE);
   if (!match) return null;
   const [, prefix, name, value, suffix] = match;
@@ -180,6 +241,106 @@ function parseOptionLine(line: string): OptionLine | null {
     value: decodeStringLiteral(value!),
     suffix: suffix!,
   };
+}
+
+function parseRecoveredOptionAt(
+  rawLine: string,
+  at: number,
+): OptionLine | null {
+  const match = rawLine.slice(at).match(OPTION_LINE);
+  if (!match) return null;
+  const [, prefix, name, value, suffix] = match;
+  return {
+    prefix: rawLine.slice(0, at) + prefix!,
+    name: decodeStringLiteral(name!),
+    value: decodeStringLiteral(value!),
+    suffix: suffix!,
+  };
+}
+
+function isValidOtherStatement(slice: string): boolean {
+  const trimmed = slice.replace(/[ \t]*(?:;[^\n]*)?\r?$/, "");
+  return (
+    PLUGIN_STATEMENT_RE.test(trimmed) ||
+    TAG_STATEMENT_RE.test(trimmed) ||
+    META_STATEMENT_RE.test(trimmed)
+  );
+}
+
+function isValidPrecedingStatementOrDirective(prefix: string): boolean {
+  return (
+    OPTION_LINE.test(prefix) ||
+    DOUBLE_QUOTED_INCLUDE_LINE.test(prefix) ||
+    PLUGIN_STATEMENT_RE.test(prefix) ||
+    TAG_STATEMENT_RE.test(prefix) ||
+    META_STATEMENT_RE.test(prefix) ||
+    DATED_DIRECTIVE_PREFIX_RE.test(prefix)
+  );
+}
+
+function hasRecoveredDatedHeader(maskedLine: string): boolean {
+  const pushmetaKey = PUSHMETA_KEY.exec(maskedLine);
+  if (pushmetaKey) {
+    return (
+      findRecoveredDatedHeader(maskedLine, {
+        from: pushmetaKey[0].length,
+        skipMetaValue: true,
+      }) !== null
+    );
+  }
+  return findRecoveredDatedHeader(maskedLine) !== null;
+}
+
+/**
+ * Remove a matching `include` from `line` (without a leading BOM), preserving
+ * any valid preceding directive, statement, or indented body content on the
+ * same line, or returning `null` to drop the whole line when the include stood
+ * alone or followed only error junk (w31-routine/573). Loops when stripping a
+ * recovered include uncovers an earlier include on the same line that also
+ * matches `shouldDrop` (e.g. `include "a.bean" include "a.bean"`).
+ */
+export function stripIncludeFromLine(
+  line: string,
+  include: IncludeLine,
+  shouldDrop: (target: string) => boolean,
+): string | null {
+  const indented = line[0] === " " || line[0] === "\t";
+  let currentLine = line;
+  let currentInclude: IncludeLine | null = include;
+  while (currentInclude) {
+    const keywordAt =
+      currentInclude.keywordAt ?? currentInclude.prefix.indexOf("include");
+    const before = currentLine.slice(0, keywordAt);
+    const keptPrefix = before.trimEnd();
+    if (keptPrefix === "") return null;
+    const keepPrefix = indented
+      ? INDENTED_BODY_PREFIX_RE.test(keptPrefix) ||
+        isValidPrecedingStatementOrDirective(keptPrefix.trimStart())
+      : isValidPrecedingStatementOrDirective(keptPrefix);
+    if (!keepPrefix) return null;
+    const tail = currentInclude.suffix.includes(";")
+      ? currentInclude.suffix
+      : currentInclude.suffix.endsWith("\r")
+        ? "\r"
+        : "";
+    currentLine = `${keptPrefix}${tail}`;
+    const masked = withStrayQuotesMasked(currentLine);
+    const nextDirect = parseDirectIncludeLine(currentLine);
+    const nextLast =
+      nextDirect === null && currentLine.includes("include")
+        ? findLastStatementStart(masked)
+        : null;
+    const nextInclude =
+      nextDirect ??
+      (nextLast?.keyword === "include"
+        ? parseRecoveredIncludeAt(currentLine, nextLast.at)
+        : null);
+    if (!nextInclude || !shouldDrop(nextInclude.target)) {
+      return currentLine;
+    }
+    currentInclude = nextInclude;
+  }
+  return currentLine;
 }
 
 /** Writes `value` as the option's value, escaped so it parses back intact. */
@@ -248,31 +409,86 @@ interface ScannedIncludeLine {
 }
 
 /**
- * Walk `content` line by line while tracking Beancount multiline string state,
- * so lines that start inside an open `"..."` string never produce an
- * `include`, `document` or `option` directive (w31-routine/097). A `"` Beancount's
- * lexer reads inside an invalid token (`"Dell 27" Monitor"`) opens no string
- * (`withStrayQuotesMasked`, w31-routine/266). Line 1 is read past a
- * leading byte-order mark, as the engine reads it (w31-routine/100); the mark stays at
- * the front of that line and of its directive's `prefix`, so joining the lines
- * or rewriting the directive keeps the file's bytes.
+ * Walk `content` line by line while tracking Beancount multiline string state
+ * and dated directive blocks, so lines that start inside an open `"..."`
+ * string never produce an `include`, `document` or `option` directive
+ * (w31-routine/097, w31-routine/560), while syntax-recovered `include` and
+ * `option` statements written past an earlier syntax error on column-0 lines
+ * or inside dated-directive bodies match `backend-cluster/ledger`'s
+ * `scanIncludeMatches` and `scanDirectives` (w31-routine/285, w31-routine/573).
+ * A `"` Beancount's lexer reads inside an invalid token (`"Dell 27" Monitor"`)
+ * opens no string (`withStrayQuotesMasked`, w31-routine/266). Line 1 is read
+ * past a leading byte-order mark, as the engine reads it (w31-routine/100);
+ * the mark stays at the front of that line and of its directive's `prefix`, so
+ * joining the lines or rewriting the directive keeps the file's bytes.
  */
 export function scanIncludeLines(content: string): ScannedIncludeLine[] {
   const { bom, text } = splitByteOrderMark(content);
   const lines = text.split("\n");
   const read = withStrayQuotesMasked(text).split("\n");
   let inString = false;
+  let inDatedBlock = false;
   return lines.map((line, index) => {
-    const include = inString ? null : parseIncludeLine(line);
-    const document = inString || include ? null : parseDocumentLine(line);
-    const option =
-      inString || include || document ? null : parseOptionLine(line);
-    inString = endsInsideString(read[index]!, inString);
+    const masked = read[index]!;
+    let include: IncludeLine | null = null;
+    let document: DocumentLine | null = null;
+    let option: OptionLine | null = null;
+    if (inString) {
+      inString = endsInsideString(masked, true);
+    } else if (line.trim() === "") {
+      inDatedBlock = false;
+    } else {
+      const indented = line[0] === " " || line[0] === "\t";
+      if (!indented && (line[0] === ";" || isSkippedLine(line))) {
+        inDatedBlock = false;
+      } else {
+        include = parseDirectIncludeLine(line);
+        option = include ? null : parseDirectOptionLine(line);
+        let recoveredOtherStatement = false;
+        if (
+          !include &&
+          !option &&
+          (!indented || inDatedBlock) &&
+          MAY_HOLD_ANY_STATEMENT.test(masked)
+        ) {
+          const last = findLastStatementStart(masked);
+          if (last?.keyword === "include") {
+            include = parseRecoveredIncludeAt(line, last.at);
+          } else if (last?.keyword === "option") {
+            option = parseRecoveredOptionAt(line, last.at);
+          } else if (last !== null) {
+            recoveredOtherStatement = isValidOtherStatement(
+              line.slice(last.at),
+            );
+          }
+        }
+        if (include || option) {
+          inDatedBlock = false;
+        } else {
+          document = parseDocumentLine(line);
+          if (indented) {
+            if (recoveredOtherStatement) inDatedBlock = false;
+          } else if (recoveredOtherStatement) {
+            inDatedBlock = false;
+          } else {
+            inDatedBlock =
+              DATED_LINE_START.test(masked) || hasRecoveredDatedHeader(masked);
+          }
+        }
+        inString = endsInsideString(masked, false);
+      }
+    }
     if (index > 0 || !bom) return { line, index, include, document, option };
     return {
       line: bom + line,
       index,
-      include: include && { ...include, prefix: bom + include.prefix },
+      include: include && {
+        ...include,
+        prefix: bom + include.prefix,
+        ...(include.keywordAt !== undefined && {
+          keywordAt: bom.length + include.keywordAt,
+        }),
+      },
       document: document && { ...document, prefix: bom + document.prefix },
       option: option && { ...option, prefix: bom + option.prefix },
     };

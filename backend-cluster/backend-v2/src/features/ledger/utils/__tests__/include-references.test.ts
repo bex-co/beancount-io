@@ -1,4 +1,8 @@
-import { refuseDanglingDeletes } from "@/features/ledger/utils/include-references";
+import {
+  findDanglingDeleteIncluders,
+  planIncludeRemovals,
+  refuseDanglingDeletes,
+} from "@/features/ledger/utils/include-references";
 import { BadUserInputError } from "@/shared/errors";
 
 function refusal(
@@ -63,4 +67,117 @@ describe("refuseDanglingDeletes", () => {
       );
     },
   );
+});
+
+// w31-routine/573: delete guard and removeIncludes honor syntax-recovered includes.
+describe("findDanglingDeleteIncluders and planIncludeRemovals for syntax-recovered includes (w31-routine/573)", () => {
+  function access(files: Record<string, string>) {
+    return {
+      listDir: async (dir?: string) => {
+        if (dir !== undefined) return [];
+        return Object.keys(files).map((path) => ({ path, type: "file" }));
+      },
+      readFiles: async (paths: string[]) =>
+        paths
+          .filter((path) => Object.hasOwn(files, path))
+          .map((path) => ({
+            path,
+            content: files[path],
+            sha: `sha-${path}`,
+          })),
+      listSourceFiles: async () => Object.keys(files),
+    };
+  }
+
+  it.each([
+    ["comment-like prefix", '// include "sub.bean"\n'],
+    ["tag prefix", '#TODO include "sub.bean"\n'],
+    ["preceding option", 'option "title" "t" include "sub.bean"\n'],
+    ["tight spacing", 'option"title""t"include"sub.bean"\n'],
+    [
+      "indented posting line",
+      '2026-02-01 * "a"\n  Assets:Cash -5.00 USD include "sub.bean"\n',
+    ],
+  ])("flags a file included via %s", async (_label, main) => {
+    const dangling = await findDanglingDeleteIncluders({
+      ...access({ "main.bean": main, "sub.bean": "; sub\n" }),
+      deletedPaths: ["sub.bean"],
+    });
+    expect(dangling).toEqual(new Map([["sub.bean", ["main.bean"]]]));
+  });
+
+  it("ignores recovered glob includes, skipped lines, comments, and trailing-junk lines", async () => {
+    const main = [
+      '// include "*.bean"',
+      '* include "sub.bean"',
+      '# include "sub.bean"',
+      '; include "sub.bean"',
+      '// include "sub.bean" junk',
+      '2026-02-01 * "memo',
+      '// include "sub.bean"',
+      'end"',
+      "",
+    ].join("\n");
+    const dangling = await findDanglingDeleteIncluders({
+      ...access({ "main.bean": main, "sub.bean": "; sub\n" }),
+      deletedPaths: ["sub.bean"],
+    });
+    expect(dangling.size).toBe(0);
+  });
+
+  it("drops junk-prefixed recovered include lines whole and strips only the include slice after valid directives or postings", async () => {
+    const main = [
+      '\uFEFF// include "sub.bean"',
+      'option "title" "t" include "sub.bean" ; keep',
+      '2026-02-01 * "a" include "sub.bean"',
+      '  Assets:Cash -5.00 USD include "sub.bean"',
+      "  Expenses:Food 5.00 USD",
+      'include "kept.bean" include "sub.bean"',
+      'include "sub.bean" include "sub.bean"',
+      "",
+    ].join("\n");
+    const removals = await planIncludeRemovals({
+      ...access({
+        "main.bean": main,
+        "sub.bean": "; sub\n",
+        "kept.bean": "; kept\n",
+      }),
+      deletedPaths: ["sub.bean"],
+    });
+    expect(removals).toEqual([
+      {
+        path: "main.bean",
+        sha: "sha-main.bean",
+        droppedLines: [1, 7],
+        content: [
+          '\uFEFFoption "title" "t" ; keep',
+          '2026-02-01 * "a"',
+          "  Assets:Cash -5.00 USD",
+          "  Expenses:Food 5.00 USD",
+          'include "kept.bean"',
+          "",
+        ].join("\n"),
+      },
+    ]);
+  });
+
+  it("drops a chained include line whole when every target on it is deleted", async () => {
+    const removals = await planIncludeRemovals({
+      ...access({
+        "main.bean":
+          'include "a.bean" include "b.bean"\n2026-01-01 open Assets:Cash\n',
+        "a.bean": "; a\n",
+        "b.bean": "; b\n",
+      }),
+      deletedPaths: ["a.bean", "b.bean"],
+    });
+    expect(removals).toEqual([
+      {
+        path: "main.bean",
+        sha: "sha-main.bean",
+        droppedLines: [1],
+        content: "2026-01-01 open Assets:Cash\n",
+      },
+    ]);
+  });
 });

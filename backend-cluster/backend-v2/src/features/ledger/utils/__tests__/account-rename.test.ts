@@ -811,6 +811,30 @@ describe("renameAccountOptions", () => {
   ])("leaves an option %s alone", (_case, text) => {
     expect(renameAccountOptions(text, "Equity", from, to)).toBe(text);
   });
+
+  // w31-routine/573: syntax-recovered equity leaf options keep their prefix and suffix.
+  it("rewrites syntax-recovered equity options while preserving prefix, comment, CRLF, and BOM (w31-routine/573)", () => {
+    const text = [
+      '\uFEFF// option "account_current_earnings" "NetIncome" ; keep\r',
+      '#off option "account_previous_earnings" "NetIncome:Prior"\r',
+      '2026-01-01 * "a"\r',
+      '  ref: "x" option "account_current_conversions" "NetIncome"\r',
+      '// option "account_current_earnings" "NetIncome" extra\r',
+      'option "account_current_earnings" "NetIncome" include "sub.bean"\r',
+      "",
+    ].join("\n");
+    expect(renameAccountOptions(text, "Equity", from, to)).toBe(
+      [
+        '\uFEFF// option "account_current_earnings" "Results:Current" ; keep\r',
+        '#off option "account_previous_earnings" "Results:Current:Prior"\r',
+        '2026-01-01 * "a"\r',
+        '  ref: "x" option "account_current_conversions" "Results:Current"\r',
+        '// option "account_current_earnings" "NetIncome" extra\r',
+        'option "account_current_earnings" "NetIncome" include "sub.bean"\r',
+        "",
+      ].join("\n"),
+    );
+  });
 });
 
 describe("equityRoot", () => {
@@ -825,6 +849,12 @@ describe("equityRoot", () => {
       "Capital",
     ],
     ['; option "name_equity" "Capital"\n', "Equity"],
+    // w31-routine/573: syntax-recovered `name_equity` options.
+    ['// option "name_equity" "Kapital"\n', "Kapital"],
+    ['#off option "name_equity" "Eigen"\n', "Eigen"],
+    ['option "name_equity" "First" option "name_equity" "Second"\n', "Second"],
+    ['// option "name_equity" "Kapital" extra\n', "Equity"],
+    ['option "name_equity" "Kapital" include "sub.bean"\n', "Equity"],
   ])("reads %p as %p", (source, root) => {
     expect(equityRoot(source)).toBe(root);
   });
@@ -899,5 +929,28 @@ describe("accountsRenamedByCommit with an option it rewrote (w31-routine/214)", 
         },
       ]).size,
     ).toBe(0);
+  });
+
+  // w31-routine/573: a commit rewriting a syntax-recovered equity option (and its revert).
+  it("maps the account of a commit and its revert when the equity option is syntax-recovered (w31-routine/573)", () => {
+    const recoveredOption = (leaf: string) =>
+      `// option "account_current_earnings" "${leaf}"\n`;
+    const commit = [
+      {
+        path: "main.bean",
+        before: recoveredOption("NetIncome") + OPEN("Equity:NetIncome"),
+        after: recoveredOption("Results") + OPEN("Equity:Results"),
+      },
+    ];
+    expect(accountsRenamedByCommit(commit)).toEqual(RENAMED);
+    expect(
+      accountsRenamedByCommit(
+        commit.map(({ path, before, after }) => ({
+          path,
+          before: after,
+          after: before,
+        })),
+      ),
+    ).toEqual(new Map([["Equity:NetIncome", "Equity:Results"]]));
   });
 });

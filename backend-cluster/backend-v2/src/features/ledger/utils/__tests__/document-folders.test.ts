@@ -114,6 +114,30 @@ describe("documentRoots", () => {
       ),
     ).toEqual([]);
   });
+
+  // w31-routine/573: syntax-recovered `option "documents"` directives match
+  // stock Beancount and `ledger`'s `document-discovery.ts`.
+  it("reads syntax-recovered documents options and ignores superseded or invalid ones (w31-routine/573)", () => {
+    expect(
+      documentRoots(
+        [
+          '\uFEFF// option "documents" "docs"',
+          '#off option "documents" "scans"',
+          'include "a.bean" option "documents" "receipts"',
+          '2026-01-01 * "a"',
+          '  ref: "x" option "documents" "nested"',
+          'option "documents" "superseded" include "sub.bean"',
+          '// option "documents" "bad" extra',
+          '* option "documents" "skipped"',
+          '# option "documents" "skipped-hash"',
+          'option "title" "T"',
+          '  ref: "x" option "documents" "outside-block"',
+          "",
+        ].join("\n"),
+        "main.bean",
+      ),
+    ).toEqual(["docs", "scans", "receipts", "nested"]);
+  });
 });
 
 // w31-routine/429: stock discovery (`account.walk`) reads a folder's name

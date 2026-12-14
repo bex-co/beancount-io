@@ -2781,3 +2781,138 @@ describe.each(["rest", "mcp", "gql"])(
     });
   },
 );
+
+// w31-routine/573: syntax-recovered `include` directives (`// include "..."`,
+// `option "title" "t" include "..."`, and indented inside a dated directive)
+// must trigger the delete-include guard, `removeIncludes`, and
+// `renameLedgerFile` (`updateIncludes: true`) identically across REST, MCP, and
+// GraphQL.
+describe.each(["rest", "mcp", "gql"])(
+  "syntax-recovered `include` delete guard and rename via %s (w31-routine/573)",
+  (surface) => {
+    const recoveredSlash = {
+      "main.bean": '; keep\n// include "qa-rec.bean"\n',
+      "qa-rec.bean": "2026-01-01 open Assets:Bank:QaRec USD\n",
+    };
+
+    const recoveredAfterOption = {
+      "main.bean": 'option "title" "t" include "qa-rec.bean"\n',
+      "qa-rec.bean": "2026-01-01 open Assets:Bank:QaRec USD\n",
+    };
+
+    it.each([
+      ["comment-like prefix", recoveredSlash],
+      ["preceding option", recoveredAfterOption],
+    ])(
+      "refuses deleting a file loaded via recovered include (%s) without removeIncludes",
+      async (_label, initial) => {
+        const flag = surface === "mcp" ? "remove_includes" : "removeIncludes";
+        const f = await fixture(identity, initial);
+        try {
+          const outcome = await f.deleteFile(surface, "qa-rec.bean");
+          expect(outcome.success).toBe(false);
+          expect(JSON.stringify(outcome.result)).toContain(
+            `qa-rec.bean is still included by main.bean; pass ${flag}: true`,
+          );
+          expect(f.files.has("qa-rec.bean")).toBe(true);
+          expect(f.change).not.toHaveBeenCalled();
+        } finally {
+          await f.close();
+        }
+      },
+    );
+
+    it("drops junk-prefixed recovered include lines and strips only the include slice after a valid option or posting with removeIncludes: true", async () => {
+      const f = await fixture(identity, {
+        "main.bean": [
+          "; keep",
+          '// include "qa-rec.bean"',
+          'option "title" "t" include "qa-rec.bean" ; keep',
+          '2026-02-01 * "a"',
+          '  Assets:Cash -5.00 USD include "qa-rec.bean"',
+          "  Expenses:Food 5.00 USD",
+          "",
+        ].join("\n"),
+        "qa-rec.bean": "2026-01-01 open Assets:Bank:QaRec USD\n",
+      });
+      try {
+        const outcome = await f.deleteFile(surface, "qa-rec.bean", true);
+        expect(outcome.success).toBe(true);
+        expect(f.files.has("qa-rec.bean")).toBe(false);
+        expect(f.files.get("main.bean")?.content).toBe(
+          [
+            "; keep",
+            'option "title" "t" ; keep',
+            '2026-02-01 * "a"',
+            "  Assets:Cash -5.00 USD",
+            "  Expenses:Food 5.00 USD",
+            "",
+          ].join("\n"),
+        );
+        expect(f.change).toHaveBeenCalledTimes(1);
+      } finally {
+        await f.close();
+      }
+    });
+
+    it("refuses renaming without updateIncludes, and rewrites recovered includes in preview and commit with updateIncludes: true", async () => {
+      const f = await fixture(identity, {
+        "main.bean": [
+          '// include "qa-rec.bean"',
+          'option "title" "t" include "qa-rec.bean"',
+          "",
+        ].join("\n"),
+        "qa-rec.bean": "2026-01-01 open Assets:Bank:QaRec USD\n",
+      });
+      try {
+        const refused = await f.call(surface, "qa-rec.bean", "qa-rec2.bean");
+        expect(refused).toMatchObject({
+          success: false,
+          code: "BAD_USER_INPUT",
+          message: expect.stringContaining("main.bean"),
+        });
+        expect(f.change).not.toHaveBeenCalled();
+
+        const previewFlag =
+          surface === "mcp" ? { dry_run: true } : { dryRun: true };
+        const preview = await f.call(surface, "qa-rec.bean", "qa-rec2.bean", {
+          updateIncludes: true,
+          ...previewFlag,
+        });
+        expect(preview.success).toBe(true);
+        expect(preview.result).toMatchObject({
+          updatedIncludes: ["main.bean"],
+          preview: [
+            {
+              path: "main.bean",
+              text: [
+                '// include "qa-rec2.bean"',
+                'option "title" "t" include "qa-rec2.bean"',
+              ].join("\n"),
+            },
+          ],
+        });
+        expect(f.change).not.toHaveBeenCalled();
+
+        const renamed = await f.call(surface, "qa-rec.bean", "qa-rec2.bean", {
+          updateIncludes: true,
+        });
+        expect(renamed.success).toBe(true);
+        expect(
+          (renamed.result as { updatedIncludes?: string[] }).updatedIncludes,
+        ).toEqual(["main.bean"]);
+        expect(f.files.get("main.bean")?.content).toBe(
+          [
+            '// include "qa-rec2.bean"',
+            'option "title" "t" include "qa-rec2.bean"',
+            "",
+          ].join("\n"),
+        );
+        expect(f.files.has("qa-rec2.bean")).toBe(true);
+        expect(f.files.has("qa-rec.bean")).toBe(false);
+      } finally {
+        await f.close();
+      }
+    });
+  },
+);

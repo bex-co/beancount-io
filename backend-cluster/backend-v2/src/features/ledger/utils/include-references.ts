@@ -23,6 +23,7 @@ import {
   isUrlTarget,
   resolveIncludeTarget,
   scanIncludeLines,
+  stripIncludeFromLine,
 } from "./include-target";
 
 /**
@@ -240,9 +241,13 @@ export async function findDanglingDeleteIncluders(opts: {
 }
 
 /**
- * `content` without the exact `include` lines that resolve into `deleted`,
- * and the 1-based lines it dropped. A leading byte-order mark stays even when
- * line 1 is one of them (w31-routine/100).
+ * `content` without the exact `include` directives that resolve into `deleted`,
+ * and the 1-based lines dropped whole. A leading byte-order mark stays even
+ * when line 1 is dropped (w31-routine/100). A syntax-recovered `include` that
+ * shares a line with a valid directive, statement, or indented body keeps the
+ * preceding content intact, and passes repeat to a fixpoint so unblocking an
+ * enclosing dated directive cannot expose another recovered `include` on a
+ * following indented line (w31-routine/573).
  */
 function stripIncludeLines(
   includerPath: string,
@@ -250,18 +255,43 @@ function stripIncludeLines(
   deleted: ReadonlySet<string>,
 ): { content: string; droppedLines: number[] } {
   const { bom, text } = splitByteOrderMark(content);
-  const kept: string[] = [];
   const droppedLines: number[] = [];
-  for (const { line, index, include } of scanIncludeLines(text)) {
-    const resolved =
-      include && !isUrlTarget(include.target)
-        ? resolveIncludeTarget(includerPath, include.target)
-        : undefined;
-    if (resolved && !isGlobPattern(resolved) && deleted.has(resolved))
-      droppedLines.push(index + 1);
-    else kept.push(line);
+  const targetsDeleted = (target: string): boolean => {
+    if (isUrlTarget(target)) return false;
+    const resolved = resolveIncludeTarget(includerPath, target);
+    return !isGlobPattern(resolved) && deleted.has(resolved);
+  };
+  let current = text
+    .split("\n")
+    .map((line, index) => ({ line, origLine: index + 1 }));
+  for (;;) {
+    let changed = false;
+    const next: { line: string; origLine: number }[] = [];
+    const scanned = scanIncludeLines(
+      current.map((entry) => entry.line).join("\n"),
+    );
+    for (let i = 0; i < scanned.length; i += 1) {
+      const { line, include } = scanned[i]!;
+      const { origLine } = current[i]!;
+      if (include && targetsDeleted(include.target)) {
+        changed = true;
+        const remaining = stripIncludeFromLine(line, include, targetsDeleted);
+        if (remaining === null) droppedLines.push(origLine);
+        else next.push({ line: remaining, origLine });
+      } else {
+        next.push({ line, origLine });
+      }
+    }
+    current = next;
+    if (!changed || !current.some((entry) => entry.line.includes("include"))) {
+      break;
+    }
   }
-  return { content: bom + kept.join("\n"), droppedLines };
+  droppedLines.sort((a, b) => a - b);
+  return {
+    content: bom + current.map((entry) => entry.line).join("\n"),
+    droppedLines,
+  };
 }
 
 export interface IncludeRemoval {

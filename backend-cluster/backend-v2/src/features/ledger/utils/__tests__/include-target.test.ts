@@ -11,6 +11,7 @@ import {
   refileDocuments,
   resolveIncludeTarget,
   scanIncludeLines,
+  stripIncludeFromLine,
 } from "@/features/ledger/utils/include-target";
 import { BadUserInputError } from "@/shared/errors";
 
@@ -710,5 +711,347 @@ describe("addIncludeLines", () => {
         "",
       ].join("\n"),
     );
+  });
+});
+
+// w31-routine/573: syntax-recovered `include` and `option` directives written
+// past an earlier syntax error on the same line (matching `ledger`'s
+// `file-map-loader.ts` and `collect-plugins.ts`).
+describe("syntax-recovered include and option directives (w31-routine/573)", () => {
+  it.each<[string, string, string]>([
+    ['// include "sub.bean"', "sub.bean", '// include "sub2.bean"'],
+    ['//include "sub.bean"', "sub.bean", '//include "sub2.bean"'],
+    ['// include"sub.bean"', "sub.bean", '// include"sub2.bean"'],
+    ['-- include "sub.bean"', "sub.bean", '-- include "sub2.bean"'],
+    ['TODO: include "sub.bean"', "sub.bean", 'TODO: include "sub2.bean"'],
+    ['x include "sub.bean"', "sub.bean", 'x include "sub2.bean"'],
+    ['#TODO include "sub.bean"', "sub.bean", '#TODO include "sub2.bean"'],
+    ['"note" include "sub.bean"', "sub.bean", '"note" include "sub2.bean"'],
+    ['foo" include "sub.bean"', "sub.bean", 'foo" include "sub2.bean"'],
+    [
+      'option "title" "t" include "sub.bean"',
+      "sub.bean",
+      'option "title" "t" include "sub2.bean"',
+    ],
+    [
+      'option"title""t"include"sub.bean"',
+      "sub.bean",
+      'option"title""t"include"sub2.bean"',
+    ],
+    [
+      'plugin "beancount.plugins.auto_accounts" include "sub.bean"',
+      "sub.bean",
+      'plugin "beancount.plugins.auto_accounts" include "sub2.bean"',
+    ],
+    [
+      'pushmeta k1: include "sub.bean"',
+      "sub.bean",
+      'pushmeta k1: include "sub2.bean"',
+    ],
+    [
+      'include "a.bean" include "sub.bean"',
+      "sub.bean",
+      'include "a.bean" include "sub2.bean"',
+    ],
+    [
+      '#TODO include "a.bean" include "sub.bean"',
+      "sub.bean",
+      '#TODO include "a.bean" include "sub2.bean"',
+    ],
+    ['includeinclude "sub.bean"', "sub.bean", 'includeinclude "sub2.bean"'],
+    ['pushtaginclude "sub.bean"', "sub.bean", 'pushtaginclude "sub2.bean"'],
+    [
+      'pushmeta1 include "sub.bean"',
+      "sub.bean",
+      'pushmeta1 include "sub2.bean"',
+    ],
+    [
+      '2026-01-31 include "sub.bean"',
+      "sub.bean",
+      '2026-01-31 include "sub2.bean"',
+    ],
+    [
+      '2026-02-01 * "a" include "sub.bean"',
+      "sub.bean",
+      '2026-02-01 * "a" include "sub2.bean"',
+    ],
+    [
+      '2026-02-01 balance Assets:Cash 0 USD include "sub.bean"',
+      "sub.bean",
+      '2026-02-01 balance Assets:Cash 0 USD include "sub2.bean"',
+    ],
+    [
+      '2026-01-15 document Assets:Cash "r.txt" include "sub.bean"',
+      "sub.bean",
+      '2026-01-15 document Assets:Cash "r.txt" include "sub2.bean"',
+    ],
+    [
+      '// include "sub/*.bean" ; keep\r',
+      "sub/*.bean",
+      '// include "sub2.bean" ; keep\r',
+    ],
+    ['// include "a\\"b\\tc.bean"', 'a"b\tc.bean', '// include "sub2.bean"'],
+  ])(
+    "recovers and rewrites column-0 include on %p",
+    (line, target, rewritten) => {
+      const parsed = parseIncludeLine(line);
+      expect(parsed?.target).toBe(target);
+      expect(formatIncludeLine(parsed!, "sub2.bean")).toBe(rewritten);
+
+      const scanned = scanIncludeLines(line)[0]!;
+      expect(scanned.include?.target).toBe(target);
+      expect(scanned.option).toBeNull();
+      expect(scanned.document).toBeNull();
+      expect(formatIncludeLine(scanned.include!, "sub2.bean")).toBe(rewritten);
+    },
+  );
+
+  it("preserves a line-1 UTF-8 BOM on recovered include and option lines", () => {
+    const inc = scanIncludeLines('\uFEFF// include "sub.bean" ; note\r')[0]!;
+    expect(inc.include?.target).toBe("sub.bean");
+    expect(inc.include?.keywordAt).toBe(4);
+    expect(formatIncludeLine(inc.include!, "sub2.bean")).toBe(
+      '\uFEFF// include "sub2.bean" ; note\r',
+    );
+
+    const opt = scanIncludeLines(
+      '\uFEFF// option "account_current_earnings" "Earnings:QA" ; note\r',
+    )[0]!;
+    expect(opt.option).toMatchObject({
+      name: "account_current_earnings",
+      value: "Earnings:QA",
+    });
+    expect(formatOptionLine(opt.option!, "Earnings:New")).toBe(
+      '\uFEFF// option "account_current_earnings" "Earnings:New" ; note\r',
+    );
+  });
+
+  it.each<[string, string, string, string]>([
+    [
+      '// option "documents" "docs"',
+      "documents",
+      "docs",
+      '// option "documents" "next"',
+    ],
+    [
+      '// option "name_equity" "Kapital"',
+      "name_equity",
+      "Kapital",
+      '// option "name_equity" "next"',
+    ],
+    [
+      '// option "account_current_earnings" "Earnings:QA" ; c\r',
+      "account_current_earnings",
+      "Earnings:QA",
+      '// option "account_current_earnings" "next" ; c\r',
+    ],
+    [
+      '#off option "documents" "docs"',
+      "documents",
+      "docs",
+      '#off option "documents" "next"',
+    ],
+    [
+      'optionoption "documents" "docs"',
+      "documents",
+      "docs",
+      'optionoption "documents" "next"',
+    ],
+    [
+      'include "a.bean" option "documents" "docs"',
+      "documents",
+      "docs",
+      'include "a.bean" option "documents" "next"',
+    ],
+    [
+      'option "documents" "a" option "documents" "b"',
+      "documents",
+      "b",
+      'option "documents" "a" option "documents" "next"',
+    ],
+    [
+      '2026-01-01 * "a" option "documents" "docs"',
+      "documents",
+      "docs",
+      '2026-01-01 * "a" option "documents" "next"',
+    ],
+    [
+      '2026-01-15 document Assets:Cash "r.txt" option "documents" "docs"',
+      "documents",
+      "docs",
+      '2026-01-15 document Assets:Cash "r.txt" option "documents" "next"',
+    ],
+    [
+      '// option"docu\\ments""docs\\/sub"',
+      "documents",
+      "docs/sub",
+      '// option"docu\\ments""next"',
+    ],
+    [
+      '"note" option "documents" "docs"',
+      "documents",
+      "docs",
+      '"note" option "documents" "next"',
+    ],
+    [
+      'foo" option "documents" "docs"',
+      "documents",
+      "docs",
+      'foo" option "documents" "next"',
+    ],
+  ])(
+    "recovers and rewrites column-0 option on %p",
+    (line, name, value, rewritten) => {
+      const scanned = scanIncludeLines(line)[0]!;
+      expect(scanned.include).toBeNull();
+      expect(scanned.document).toBeNull();
+      expect(scanned.option).toMatchObject({ name, value });
+      expect(formatOptionLine(scanned.option!, "next")).toBe(rewritten);
+    },
+  );
+
+  it("recovers indented include and option directives inside dated blocks, and ignores them outside", () => {
+    const inside = [
+      '2026-02-01 * "a"',
+      '  Assets:Cash -5.00 USD include "sub.bean"',
+      '2026-02-02 * "b"',
+      '  ref: "x" option "name_equity" "Kapital"',
+      '// 2026-02-03 * "c"',
+      '  Assets:Cash -1.00 USD include "after-recovered-header.bean"',
+      'option "title" "t" 2026-02-04 * "d"',
+      '  Assets:Cash -1.00 USD option "documents" "docs"',
+      "",
+    ].join("\n");
+    const scanned = scanIncludeLines(inside);
+    expect(scanned[1]!.include?.target).toBe("sub.bean");
+    expect(formatIncludeLine(scanned[1]!.include!, "sub2.bean")).toBe(
+      '  Assets:Cash -5.00 USD include "sub2.bean"',
+    );
+    expect(scanned[3]!.option).toMatchObject({
+      name: "name_equity",
+      value: "Kapital",
+    });
+    expect(scanned[5]!.include?.target).toBe("after-recovered-header.bean");
+    expect(scanned[7]!.option).toMatchObject({
+      name: "documents",
+      value: "docs",
+    });
+
+    const outside = [
+      'option "title" "T"',
+      '  Assets:Cash -5.00 USD include "sub.bean"',
+      '  // include "sub.bean"',
+      '  Assets:Cash -5.00 USD option "documents" "docs"',
+      '2026-02-01 * "a"',
+      '  include "first.bean"',
+      '  Assets:Cash -5.00 USD include "after-block-ended.bean"',
+      '2026-02-02 * "b"',
+      '  include: "sub.bean"',
+      '  option: "documents"',
+      '  memo: "include \\"sub.bean\\""',
+      "",
+    ].join("\n");
+    const outsideScanned = scanIncludeLines(outside);
+    expect(
+      outsideScanned.flatMap((entry) =>
+        entry.include ? [[entry.index, entry.include.target]] : [],
+      ),
+    ).toEqual([[5, "first.bean"]]);
+    expect(
+      outsideScanned.flatMap((entry) =>
+        entry.option ? [[entry.index, entry.option.name]] : [],
+      ),
+    ).toEqual([[0, "title"]]);
+  });
+
+  it.each([
+    '; include "sub.bean"',
+    '* include "sub.bean"',
+    '# include "sub.bean"',
+    '## include "sub.bean"',
+    ': include "sub.bean"',
+    '! include "sub.bean"',
+    '& include "sub.bean"',
+    '? include "sub.bean"',
+    '% include "sub.bean"',
+    '// include "sub.bean" junk',
+    '// include "a.bean" "b.bean"',
+    '// include "sub.bean" 2026-02-01 * "a"',
+    '"include "sub.bean"',
+    'myinclude"sub.bean"',
+    '// myinclude"sub.bean"',
+    'Xinclude "sub.bean"',
+    'pushmeta include: "sub.bean"',
+    '; option "documents" "docs"',
+    '* option "documents" "docs"',
+    '# option "documents" "docs"',
+    '// option "documents" "docs" extra',
+    'option "documents" "docs" 2026-02-01 * "a"',
+  ])("ignores non-executed line %p", (line) => {
+    const scanned = scanIncludeLines(line)[0]!;
+    expect(scanned.include).toBeNull();
+    expect(scanned.option).toBeNull();
+  });
+
+  it("ignores recovered-looking include and option lines inside multiline strings", () => {
+    const content = [
+      '2026-08-30 custom "memo" "first',
+      '// include " TRUE "',
+      '// option "documents" "docs"',
+      'second"',
+      '// include "real.bean"',
+      '// option "documents" "real-docs"',
+      "",
+    ].join("\n");
+    const scanned = scanIncludeLines(content);
+    expect(
+      scanned.flatMap((e) => (e.include ? [e.include.target] : [])),
+    ).toEqual(["real.bean"]);
+    expect(
+      scanned.flatMap((e) =>
+        e.option ? [[e.option.name, e.option.value]] : [],
+      ),
+    ).toEqual([["documents", "real-docs"]]);
+  });
+
+  it("strips recovered includes without corrupting valid preceding directives or postings", () => {
+    const drop = (target: string) => target === "sub.bean";
+    const strip = (line: string, header?: string) => {
+      const content = header ? `${header}\n${line}` : line;
+      const entry = scanIncludeLines(content).at(-1)!;
+      expect(entry.include).not.toBeNull();
+      return stripIncludeFromLine(entry.line, entry.include!, drop);
+    };
+
+    expect(strip('// include "sub.bean"')).toBeNull();
+    expect(strip('#TODO include "sub.bean"')).toBeNull();
+    expect(strip('includeinclude "sub.bean"')).toBeNull();
+    expect(strip('2026-01-31 include "sub.bean"')).toBeNull();
+    expect(strip('include "sub.bean" include "sub.bean"')).toBeNull();
+    expect(strip('option "title" "t" include "sub.bean"')).toBe(
+      'option "title" "t"',
+    );
+    expect(strip('option "title" "t" include "sub.bean" ; keep\r')).toBe(
+      'option "title" "t" ; keep\r',
+    );
+    expect(strip('option "title" "include" include "sub.bean"')).toBe(
+      'option "title" "include"',
+    );
+    expect(strip('2026-02-01 * "a" include "sub.bean"')).toBe(
+      '2026-02-01 * "a"',
+    );
+    expect(
+      strip('2026-02-01 * "a" include "sub.bean" include "sub.bean"'),
+    ).toBe('2026-02-01 * "a"');
+    expect(strip('include "kept.bean" include "sub.bean"')).toBe(
+      'include "kept.bean"',
+    );
+    expect(
+      strip('  Assets:Cash -5.00 USD include "sub.bean"', '2026-02-01 * "a"'),
+    ).toBe("  Assets:Cash -5.00 USD");
+    expect(
+      strip('  ref: "x" include "sub.bean" ; c\r', '2026-02-01 * "a"'),
+    ).toBe('  ref: "x" ; c\r');
+    expect(strip('  // include "sub.bean"', '2026-02-01 * "a"')).toBeNull();
   });
 });
