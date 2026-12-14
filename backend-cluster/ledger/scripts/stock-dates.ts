@@ -18,7 +18,10 @@ import { LedgerDataService } from "@/features/ledger/service/ledger-data-service
 import { LedgerJournalService } from "@/features/ledger/service/ledger-journal-service";
 import { projectNewLedgerErrors } from "@/features/ledger/utils/new-ledger-errors";
 import { sliceSha256 } from "@/foundation/rustledger";
-import { parseLedgerFiles } from "@/foundation/rustledger/engine";
+import {
+  parseLedgerFiles,
+  queryLedgerFilesResult,
+} from "@/foundation/rustledger/engine";
 import { loadRustledger } from "@/foundation/rustledger/loader";
 import { committingRepo } from "./entry-move";
 
@@ -267,7 +270,76 @@ export async function verifyStockDates(): Promise<void> {
     [0, []],
     "a write holding 2026-11-030 previews no new error, as bean-check reads it (w31-routine/258)",
   );
+
+  // w31-routine/609: colon-glued extended metadata dates (`  due:02026-01-05`,
+  // posting `    due:02026-01-05`, `pushmeta due:02026-01-05`,
+  // `  due:2026/01/005`, `  due:2026/01/05`) parse as 2026-01-05 (not 2020/5/2026)
+  // in both directives and BQL, while account colons, strings and comments stay untouched.
+  const colonGluedSource = [
+    "2026-01-01 open Assets:Cash USD",
+    "2026-01-01 open Assets:2026-01-005 USD",
+    "2026-01-01 open Expenses:Food USD",
+    "",
+    '2026-01-02 * "QA-Employer" "txn extended"',
+    "  due:02026-01-05",
+    "  slash:2026/01/05",
+    "  slash_ext:2026/01/005",
+    "  acct:Assets:2026-01-005",
+    '  quoted: "due:02026-01-05"',
+    "  ; due:02026-01-05",
+    "  Assets:Cash  -5 USD",
+    "    due:02026-01-05",
+    "  Expenses:Food  5 USD",
+    "",
+    "pushmeta due:02026-01-05",
+    '2026-01-03 * "QA-Pushed" "pushed extended"',
+    "  Assets:Cash  -2 USD",
+    "  Expenses:Food  2 USD",
+    "popmeta due:",
+    "",
+  ].join("\n");
+  const colonGlued = await parse(colonGluedSource);
+  const colonTxns = colonGlued.directives.filter(
+    (directive) => directive.type === "transaction",
+  );
+  const colonBql = await queryLedgerFilesResult(
+    { "main.bean": colonGluedSource },
+    "main.bean",
+    "SELECT date, entry_meta('due') WHERE payee = 'QA-Employer' OR payee = 'QA-Pushed'",
+  );
+  deepStrictEqual(
+    [
+      colonGlued.errors,
+      colonTxns.map((txn) => [txn.meta, txn.postings[0]?.meta]),
+      colonBql.errors,
+      colonBql.rows,
+    ],
+    [
+      [],
+      [
+        [
+          {
+            due: "2026-01-05",
+            slash: "2026-01-05",
+            slash_ext: "2026-01-05",
+            acct: "Assets:2026-01-005",
+            quoted: "due:02026-01-05",
+          },
+          { due: "2026-01-05" },
+        ],
+        [{ due: "2026-01-05" }, undefined],
+      ],
+      [],
+      [
+        ["2026-01-02", "2026-01-05"],
+        ["2026-01-02", "2026-01-05"],
+        ["2026-01-03", "2026-01-05"],
+        ["2026-01-03", "2026-01-05"],
+      ],
+    ],
+    "colon-glued extended metadata dates parse as dates (not integer arithmetic) across directives and BQL while leaving account colons and strings untouched (w31-routine/609)",
+  );
   console.log(
-    "✓ a date written with an extra zero reads as stock reads it, in checks, the journal, edits by hash and write previews (w31-routine/258)",
+    "✓ a date written with an extra zero reads as stock reads it, in checks, the journal, edits by hash and write previews (w31-routine/258, w31-routine/609)",
   );
 }

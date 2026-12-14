@@ -242,7 +242,99 @@ export async function verifyRefusedDates(): Promise<void> {
     true,
     `the append is refused without allowInvalid (got ${refusal})`,
   );
+
+  // w31-routine/609: colon-glued metadata dates (`  due:2026-02-30`, posting
+  // `    due:2026-02-30`, `pushmeta due:2026-02-30`, `  due:-2026-02-30`) emit
+  // stock's ValueError and drop their directives/statements, while account
+  // colons, strings, comments and single-char invalid keys behave as in stock.
+  const colonGlued = await parseLedgerFiles(
+    {
+      "main.bean": [
+        "2026-01-01 open Assets:Cash USD",
+        "2026-01-01 open Assets:2026-02-30 USD",
+        "2026-01-01 open Expenses:Food USD",
+        "2026-01-01 open Equity:Opening",
+        "",
+        '2026-01-02 * "fund"',
+        "  Assets:Cash  100.00 USD",
+        "  Equity:Opening",
+        "",
+        '2026-02-01 * "txn colon-glued"',
+        "  due:2026-02-30",
+        "  Expenses:Food  10.00 USD",
+        "  Assets:Cash  -10.00 USD",
+        "",
+        '2026-02-02 * "posting colon-glued"',
+        "  Expenses:Food  5.00 USD",
+        "    due:2026-02-30",
+        "  Assets:Cash  -5.00 USD",
+        "",
+        "pushmeta due:2026-02-30",
+        '2026-02-03 * "pushed colon-glued"',
+        "  Expenses:Food  3.00 USD",
+        "  Assets:Cash  -3.00 USD",
+        "popmeta due:",
+        "",
+        '2026-02-04 * "minus colon-glued"',
+        "  due:-2026-02-30",
+        "  Expenses:Food  4.00 USD",
+        "  Assets:Cash  -4.00 USD",
+        "",
+        '2026-02-05 * "single-char key"',
+        "  a:2026-02-30",
+        "  Expenses:Food  6.00 USD",
+        "  Assets:Cash  -6.00 USD",
+        "",
+        '2026-02-06 * "controls"',
+        "  due:Assets:2026-02-30",
+        '  memo: "due:2026-02-30"',
+        "  ; due:2026-02-30",
+        "  Expenses:Food  7.00 USD",
+        "  Assets:Cash  -7.00 USD",
+        "",
+        "2026-03-01 balance Assets:Cash  90.00 USD",
+        "",
+      ].join("\n"),
+    },
+    "main.bean",
+    { today: "2099-01-01" },
+  );
+  deepStrictEqual(
+    [
+      colonGlued.errors
+        .map((error) => [error.line, error.message])
+        .sort(
+          (a, b) =>
+            Number(a[0]) - Number(b[0]) ||
+            String(a[1]).localeCompare(String(b[1])),
+        ),
+      colonGlued.directives.flatMap((directive) =>
+        directive.type === "transaction"
+          ? [[directive.narration, directive.meta ?? {}]]
+          : [],
+      ),
+    ],
+    [
+      [
+        [11, DAY],
+        [17, DAY],
+        [20, DAY],
+        [24, "popmeta attempted on key 'due' which was never pushed"],
+        [27, DAY],
+        [32, "Invalid token: 'a:2026-02-30'"],
+      ],
+      [
+        ["fund", {}],
+        ["pushed colon-glued", {}],
+        [
+          "controls",
+          { due: "Assets:2026-02-30", memo: "due:2026-02-30" },
+        ],
+      ],
+    ],
+    "colon-glued refused metadata dates fail with stock's ValueError and drop their directives/statements, leaving controls intact (w31-routine/609)",
+  );
   console.log(
-    "✓ a date that is no calendar day is stock's ValueError, and its directive leaves every balance and fails a write's preview (w31-routine/259)",
+    "✓ a date that is no calendar day is stock's ValueError, and its directive leaves every balance and fails a write's preview (w31-routine/259, w31-routine/609)",
   );
 }

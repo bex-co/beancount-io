@@ -5021,6 +5021,30 @@ describe("a date that is no calendar day", () => {
     ],
     ["after a sign", tagged("due: -2026-02-30"), [refused(5, DAY)]],
     ["in parentheses", tagged("due: (2026-02-30)"), [refused(5, DAY)]],
+    // w31-routine/609: colon-glued metadata dates (`  due:2026-02-30`,
+    // posting-level `    due:2026-04-31`, `pushmeta due:2026-02-30`,
+    // `  due:-2026-02-30`).
+    [
+      "colon-glued on a transaction",
+      tagged("due:2026-02-30"),
+      [refused(5, DAY)],
+    ],
+    [
+      "colon-glued on a posting",
+      [
+        '2026-01-02 * "x"',
+        "  Assets:Cash  -1.00 USD",
+        "    due:2026-04-31",
+        "  Expenses:Food  1.00 USD",
+      ],
+      [refused(6, DAY)],
+    ],
+    [
+      "colon-glued on a pushmeta",
+      ["pushmeta due:2026-02-30", ...tagged("other: TRUE"), "popmeta due:"],
+      [refused(4, DAY)],
+    ],
+    ["colon-glued after a sign", tagged("due:-2026-02-30"), [refused(5, DAY)]],
   ])("is refused %s", (_where, lines, expected) => {
     expect(at(...lines)).toEqual(expected);
   });
@@ -5034,6 +5058,12 @@ describe("a date that is no calendar day", () => {
     expect(found?.hint).toBe(
       '2026-02-30 is no calendar day, so Beancount drops the entry or statement that holds it; write a real day as YYYY-MM-DD (such as 2026-02-28), or quote the value ("2026-02-30") to keep it as text',
     );
+    const [glued] = stockSyntaxErrors(
+      { "main.bean": [...OPENS, ...tagged("due:2026-02-30")].join("\n") },
+      "main.bean",
+    );
+    expect(glued?.column).toBe("  due:".length + 1);
+    expect(glued?.message).toBe(`ValueError: ${DAY}`);
   });
 
   it("leaves calendar days, strings, comments, accounts, tags and skipped lines", () => {
@@ -5041,16 +5071,22 @@ describe("a date that is no calendar day", () => {
       at(
         '2026-01-02 * "x 2026-02-30"',
         "  ; due: 2026-02-30",
+        "  ; due:2026-02-30",
         '  quoted: "0000-00-00"',
+        '  memo: "due:2026-02-30"',
         "  leap: 2024-02-29",
         "  padded: 2026-02-028",
+        "  glued:02026-01-05",
+        "  slash:2026/01/05",
         "  wrapped: 4294967297-01-01",
         "  acct: Assets:X-2026-02-30",
+        "  due:Assets:2026-02-30",
         "  tag: #trip-2026-02-30",
         "  Assets:Cash  -1.00 USD",
         "  Expenses:Food  1.00 USD",
         "* heading 2026-02-30",
         "; 2026-02-30",
+        "; due:2026-02-30",
       ),
     ).toEqual([]);
   });
@@ -5059,6 +5095,9 @@ describe("a date that is no calendar day", () => {
     expect(at(...tagged("due: true,2026-02-30"))).toEqual([
       invalid(5, "true,2026-02-30"),
     ]);
+    // Single-character `a:` is an invalid token to stock (not KEY + COLON + DATE),
+    // which the live engine itself refuses rather than refusedDates emitting ValueError.
+    expect(at(...tagged("a:2026-02-30"))).toEqual([]);
   });
 
   it("reports nothing more from the directive stock drops", () => {

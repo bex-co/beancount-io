@@ -3086,6 +3086,87 @@ describe("withStockDates", () => {
       "b.bean": '2026-01-05  * "y"\n  Assets:Cash  1 USD\n  Equity:Opening\n',
     });
   });
+
+  // w31-routine/609: colon-glued metadata dates (`  due:02026-01-05`,
+  // `pushmeta due:02026-01-05`) are rewritten while account colons, strings,
+  // comments and invalid single-char keys stay untouched.
+  it("rewrites colon-glued extended metadata dates without touching account colons or strings", () => {
+    const source = [
+      "  due:02026-01-05",
+      "    due:02026-01-05",
+      "\tdue:2026-01-005",
+      "  due:2026-001-05",
+      "  due:2026/01/005",
+      "pushmeta due:02026-01-05",
+      "pushmeta\tdue:2026-01-005",
+      "  due:-02026-01-05",
+      "  due:2026/01/05",
+      "2026-01-01 open Assets:2026-01-005",
+      "  due:Assets:2026-01-005",
+      "2026-01-01 open Assets:2025ab:2026-01-005",
+      "  a:02026-01-05",
+      '  memo: "due:02026-01-05"',
+      "  ; due:02026-01-05",
+      "",
+    ].join("\n");
+    const written = withStockDates(source).split("\n");
+    expect(written).toEqual([
+      "  due:2026-01-05 ",
+      "    due:2026-01-05 ",
+      "\tdue:2026-01-05 ",
+      "  due:2026-01-05 ",
+      "  due:2026/01/05 ",
+      "pushmeta due:2026-01-05 ",
+      "pushmeta\tdue:2026-01-05 ",
+      "  due:-2026-01-05 ",
+      "  due:2026/01/05",
+      "2026-01-01 open Assets:2026-01-005",
+      "  due:Assets:2026-01-005",
+      "2026-01-01 open Assets:2025ab:2026-01-005",
+      "  a:02026-01-05",
+      '  memo: "due:02026-01-05"',
+      "  ; due:02026-01-05",
+      "",
+    ]);
+    source.split("\n").forEach((was, at) => {
+      expect(written[at]).toHaveLength(was.length);
+    });
+  });
+
+  it("blanks directives and pushmeta statements holding colon-glued refused dates in parseableFiles", () => {
+    const files = {
+      "main.bean": [
+        "2026-01-01 open Assets:Cash USD",
+        "2026-01-01 open Expenses:Food USD",
+        "pushmeta due:2026-02-30",
+        '2026-01-02 * "Coffee"',
+        "  due:2026-02-30",
+        "  Assets:Cash  -5 USD",
+        "  Expenses:Food  5 USD",
+        '2026-01-03 * "Keep"',
+        "  due:02026-01-05",
+        "  Assets:Cash  -1 USD",
+        "  Expenses:Food  1 USD",
+        "",
+      ].join("\n"),
+    };
+    expect(parseableFiles(files, "main.bean")["main.bean"]).toBe(
+      [
+        "2026-01-01 open Assets:Cash USD",
+        "2026-01-01 open Expenses:Food USD",
+        "",
+        "",
+        "",
+        "",
+        "",
+        '2026-01-03 * "Keep"',
+        "  due:2026-01-05 ",
+        "  Assets:Cash  -1 USD",
+        "  Expenses:Food  1 USD",
+        "",
+      ].join("\n"),
+    );
+  });
 });
 
 // w31-routine/560: `withGlobIncludesListed` runs after declaration recovery

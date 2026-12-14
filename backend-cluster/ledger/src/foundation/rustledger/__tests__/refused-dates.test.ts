@@ -101,6 +101,75 @@ describe("refusedDates", () => {
       ),
     ).toEqual(["2026-02-28", "0001-01-01", "2026-12-31", "9999-01-01"]);
   });
+
+  // w31-routine/609: stock's lexer closes KEY + COLON before the value even
+  // with no whitespace (`  due:2026-02-30`, `pushmeta due:2026-02-30`).
+  it("refuses colon-glued metadata dates while leaving account colons and invalid keys alone", () => {
+    const source = [
+      "  due:2026-02-30",
+      "    due:2026-04-31",
+      "\tdue:0000-00-00",
+      "pushmeta due:2026-02-30",
+      "pushmeta\tdue:2026-13-01",
+      "  pushmeta due:10000-01-01",
+      "// pushmeta due:2026/02/30",
+      "\uFEFFpushmeta due:2026-02-030",
+      "  due:-2026-02-30",
+      "  due:--2026-02-29",
+      "  ab:2026-02-30",
+      "  due_date:2026-02-30",
+      "  due-1:2026-02-30",
+      "  a-:2026-02-30",
+      "  a_:2026-02-30",
+      // Negative controls: accounts, invalid single-char/prefixed keys, strings, comments, skipped lines.
+      "  due:Assets:2026-02-30",
+      "  acct: Assets:2025ab:2026-02-30",
+      "  acct: A:2026-02-30",
+      "  acct: É:2026-02-30",
+      "  acct: üa:2026-02-30",
+      "  a:2026-02-30",
+      "  a:-2026-02-30",
+      "  _a:2026-02-30",
+      "  foo.bar:2026-02-30",
+      "  Assets:foo:2026-02-30",
+      "  Assets:-2026-02-30",
+      '  memo: "due:2026-02-30"',
+      "  ; due:2026-02-30",
+      "; due:2026-02-30",
+      "* due:2026-02-30",
+      '2026-01-01 * "x"\u2028due:2026-02-30',
+      "  due:2026-01-05",
+      "  due:02026-01-05",
+      "  due:2026/01/05",
+      "",
+    ].join("\n");
+    expect(
+      refusedDates(source).map(({ offset, date }) => {
+        const lineStart = source.lastIndexOf("\n", offset) + 1;
+        return [
+          source.slice(0, offset).split("\n").length,
+          offset - lineStart,
+          date,
+        ];
+      }),
+    ).toEqual([
+      [1, "  due:".length, "2026-02-30"],
+      [2, "    due:".length, "2026-04-31"],
+      [3, "\tdue:".length, "0000-00-00"],
+      [4, "pushmeta due:".length, "2026-02-30"],
+      [5, "pushmeta\tdue:".length, "2026-13-01"],
+      [6, "  pushmeta due:".length, "10000-01-01"],
+      [7, "// pushmeta due:".length, "2026/02/30"],
+      [8, "\uFEFFpushmeta due:".length, "2026-02-030"],
+      [9, "  due:-".length, "2026-02-30"],
+      [10, "  due:--".length, "2026-02-29"],
+      [11, "  ab:".length, "2026-02-30"],
+      [12, "  due_date:".length, "2026-02-30"],
+      [13, "  due-1:".length, "2026-02-30"],
+      [14, "  a-:".length, "2026-02-30"],
+      [15, "  a_:".length, "2026-02-30"],
+    ]);
+  });
 });
 
 describe("stockDateRefusal", () => {
