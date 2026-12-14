@@ -1,3 +1,4 @@
+import { stockDateRefusal } from "../refused-dates";
 import { withStockMetaComparisons } from "../stock-meta-comparisons";
 
 /**
@@ -8,8 +9,10 @@ import { withStockMetaComparisons } from "../stock-meta-comparisons";
  */
 const NUMBER = (read: string) =>
   `decimal(grep('^[+-]?([0-9]{1,28}([.][0-9]*)?|[.][0-9]+)$', str(${read})))`;
+const YEAR = "(?:000[1-9]|00[1-9][0-9]|0[1-9][0-9]{2}|[1-9][0-9]{3})";
+const MULT4 = "(?:0[48]|[2468][048]|[13579][26])";
 const DATE = (read: string) =>
-  `grep('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$', str(${read}))`;
+  `grep('^(?:${YEAR}-(?:(?:0[1-9]|1[0-2])-(?:0[1-9]|1[0-9]|2[0-8])|(?:0[13-9]|1[0-2])-(?:29|30)|(?:0[13578]|1[02])-31)|(?:[0-9]{2}${MULT4}|${MULT4}00)-02-29)$', str(${read}))`;
 
 const rewrite = withStockMetaComparisons;
 
@@ -117,6 +120,142 @@ describe("withStockMetaComparisons", () => {
     const other =
       "SELECT narration FROM (SELECT narration, payee AS c) WHERE c = '1234'";
     expect(rewrite(other)).toBe(other);
+  });
+
+  it("matches only valid Gregorian calendar dates against date operands (w31-routine/615)", () => {
+    const rewritten = rewrite(
+      "SELECT date, entry_meta('dt') WHERE entry_meta('dt') > 2026-02-01",
+    );
+    const match =
+      /grep\('([^']+)', str\(entry_meta\('dt'\)\)\) > '2026-02-01'/.exec(
+        rewritten,
+      );
+    expect(match).not.toBeNull();
+    const pattern = new RegExp(match![1]!);
+    for (const invalid of [
+      "2026-02-31",
+      "2026-02-29",
+      "2026-04-31",
+      "2026-06-31",
+      "2026-09-31",
+      "2026-11-31",
+      "1900-02-29",
+      "2100-02-29",
+      "0000-01-01",
+      "0000-02-29",
+      "2026-00-10",
+      "2026-13-01",
+      "2026-01-00",
+      "2026-01-32",
+    ]) {
+      expect(pattern.test(invalid)).toBe(false);
+    }
+    for (const valid of [
+      "2024-02-29",
+      "2000-02-29",
+      "2400-02-29",
+      "0400-02-29",
+      "0004-02-29",
+      "2026-02-28",
+      "2026-04-30",
+      "2026-01-31",
+      "0001-01-01",
+      "9999-12-31",
+    ]) {
+      expect(pattern.test(valid)).toBe(true);
+    }
+    for (const y of [0, 1, 4, 100, 400, 1900, 2000, 2024, 2026, 2100, 9999]) {
+      const ys = String(y).padStart(4, "0");
+      for (let m = 0; m <= 13; m += 1) {
+        const ms = String(m).padStart(2, "0");
+        for (let d = 0; d <= 32; d += 1) {
+          const ds = String(d).padStart(2, "0");
+          expect(pattern.test(`${ys}-${ms}-${ds}`)).toBe(
+            stockDateRefusal(y, m, d) === undefined,
+          );
+        }
+      }
+    }
+  });
+
+  it("traces metadata across 2+ subquery levels, SELECT *, bare columns, and renamed aliases (w31-routine/615)", () => {
+    expect(
+      rewrite(
+        "SELECT * FROM (SELECT * FROM (SELECT date, entry_meta('num') AS m WHERE payee = 'QA-Employer')) WHERE m = '5'",
+      ),
+    ).toBe(
+      "SELECT * FROM (SELECT * FROM (SELECT date, entry_meta('num') AS m WHERE payee = 'QA-Employer')) WHERE str(m) = '5'",
+    );
+    expect(
+      rewrite(
+        "SELECT * FROM (SELECT * FROM (SELECT * FROM (SELECT date, entry_meta('num') AS m))) WHERE m > 4",
+      ),
+    ).toBe(
+      `SELECT * FROM (SELECT * FROM (SELECT * FROM (SELECT date, entry_meta('num') AS m))) WHERE ${NUMBER("m")} > 4`,
+    );
+    expect(
+      rewrite(
+        "SELECT m FROM (SELECT m FROM (SELECT date, entry_meta('num') AS m)) WHERE m = '5'",
+      ),
+    ).toBe(
+      "SELECT m FROM (SELECT m FROM (SELECT date, entry_meta('num') AS m)) WHERE str(m) = '5'",
+    );
+    expect(
+      rewrite(
+        "SELECT * FROM (SELECT (m) FROM (SELECT date, entry_meta('num') AS m)) WHERE m = '5'",
+      ),
+    ).toBe(
+      "SELECT * FROM (SELECT (m) FROM (SELECT date, entry_meta('num') AS m)) WHERE str(m) = '5'",
+    );
+    expect(
+      rewrite(
+        "SELECT * FROM (SELECT k AS z FROM (SELECT * FROM (SELECT m AS k FROM (SELECT entry_meta('num') AS m)))) WHERE z = '5'",
+      ),
+    ).toBe(
+      "SELECT * FROM (SELECT k AS z FROM (SELECT * FROM (SELECT m AS k FROM (SELECT entry_meta('num') AS m)))) WHERE str(z) = '5'",
+    );
+    expect(
+      rewrite(
+        "SELECT * FROM (SELECT * FROM (SELECT date, entry_meta('num') AS m) WHERE m = '5') WHERE m = '5'",
+      ),
+    ).toBe(
+      "SELECT * FROM (SELECT * FROM (SELECT date, entry_meta('num') AS m) WHERE str(m) = '5') WHERE str(m) = '5'",
+    );
+    // Wildcard last-wins and shadowing across nested subqueries.
+    expect(
+      rewrite(
+        "SELECT * FROM (SELECT date AS m, * FROM (SELECT date, entry_meta('num') AS m)) WHERE m = '5'",
+      ),
+    ).toBe(
+      "SELECT * FROM (SELECT date AS m, * FROM (SELECT date, entry_meta('num') AS m)) WHERE str(m) = '5'",
+    );
+    expect(
+      rewrite(
+        "SELECT * FROM (SELECT entry_meta('num') AS date, * FROM (SELECT payee)) WHERE date = '5'",
+      ),
+    ).toBe(
+      "SELECT * FROM (SELECT entry_meta('num') AS date, * FROM (SELECT payee)) WHERE str(date) = '5'",
+    );
+    expect(
+      rewrite("SELECT * FROM (SELECT entry_meta('num') AS m, *) WHERE m = '5'"),
+    ).toBe(
+      "SELECT * FROM (SELECT entry_meta('num') AS m, *) WHERE str(m) = '5'",
+    );
+    const shadowedAfterStar =
+      "SELECT * FROM (SELECT *, date AS m FROM (SELECT date, entry_meta('num') AS m)) WHERE m = '5'";
+    expect(rewrite(shadowedAfterStar)).toBe(shadowedAfterStar);
+    const clobberedByInnerStar =
+      "SELECT * FROM (SELECT entry_meta('num') AS date, * FROM (SELECT date)) WHERE date = '5'";
+    expect(rewrite(clobberedByInnerStar)).toBe(clobberedByInnerStar);
+    const clobberedByBaseStar =
+      "SELECT * FROM (SELECT entry_meta('num') AS date, *) WHERE date = '5'";
+    expect(rewrite(clobberedByBaseStar)).toBe(clobberedByBaseStar);
+    const notProjected =
+      "SELECT * FROM (SELECT date FROM (SELECT date, entry_meta('num') AS m)) WHERE m = '5'";
+    expect(rewrite(notProjected)).toBe(notProjected);
+    const alreadyConverted =
+      "SELECT * FROM (SELECT str(m) AS m FROM (SELECT entry_meta('num') AS m)) WHERE m = '5'";
+    expect(rewrite(alreadyConverted)).toBe(alreadyConverted);
   });
 
   it("resolves duplicate AS aliases and bare columns last-wins in a subquery (w31-routine/610)", () => {

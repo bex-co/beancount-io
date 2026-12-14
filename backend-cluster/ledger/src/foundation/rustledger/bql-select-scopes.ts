@@ -660,7 +660,11 @@ function itemNames(own: Own[]): ItemNames {
 }
 
 /** Whether a `*` item in `own` (whose FROM is not a subquery) exports `name`. */
-function tableStarHas(own: Own[], significant: Token[], name: string): boolean {
+export function tableStarHas(
+  own: Own[],
+  significant: Token[],
+  name: string,
+): boolean {
   const rows = postingRowsOf(own, significant);
   if (rows === "default") return DEFAULT_POSTINGS_STAR.has(name);
   if (rows === "postings") {

@@ -86,6 +86,7 @@ import { withStockFindfirst } from "../stock-findfirst";
 import { functionGapError, withStockOpenMeta } from "../stock-function-gaps";
 import { withStockGroupKeys, withStockOrderKeys } from "../stock-group-keys";
 import { withStockHasAccount } from "../stock-has-account";
+import { withStockMetaComparisons } from "../stock-meta-comparisons";
 import { otherAccountsError } from "../stock-other-accounts";
 import { parseDateLiteralError, withStockParseDate } from "../stock-parse-date";
 import { postingAccountsError } from "../stock-posting-accounts";
@@ -1162,6 +1163,31 @@ describe("each query guard at the size cap", () => {
       entryAccountsError,
       (size) =>
         `SELECT ${numbered((index) => `accounts AS a${index}, `, size - 64)}date FROM #entries WHERE type = 'open' ORDER BY date`,
+    ],
+    // w31-routine/615: bottom-up subquery metadata propagation stays strictly
+    // linear and stack-safe at 262 KB across deep `SELECT *` chains and
+    // per-level comparisons.
+    [
+      "deeply nested SELECT * over entry_meta (withStockMetaComparisons)",
+      withStockMetaComparisons,
+      (size) =>
+        `${nested("", "SELECT * FROM (", "SELECT date, entry_meta('num') AS m", ")")(size - 14)} WHERE m = '5'`,
+    ],
+    [
+      "deeply nested SELECT * with WHERE m = '5' at every level (withStockMetaComparisons)",
+      withStockMetaComparisons,
+      nested(
+        "",
+        "SELECT * FROM (",
+        "SELECT date, entry_meta('num') AS m",
+        ") WHERE m = '5'",
+      ),
+    ],
+    [
+      "deeply nested SELECT entry_meta AS a, * chains (withStockMetaComparisons)",
+      withStockMetaComparisons,
+      (size) =>
+        `${nested("", "SELECT entry_meta('x') AS a, * FROM (", "SELECT date", ")")(size - 14)} WHERE a = '5'`,
     ],
   ])("%s reads in linear time (%#)", async (_, guard, sized) => {
     const { query, ms, limit } = await atTheCap(sized, guard);

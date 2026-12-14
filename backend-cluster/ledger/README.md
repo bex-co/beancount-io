@@ -1448,8 +1448,8 @@ that type. It applies in every clause, a `FROM` filter and `JOURNAL` included:
 WHERE str(entry_meta('check')) = '1234'
 -- WHERE entry_meta('num') > 10
 WHERE decimal(grep('^[+-]?([0-9]{1,28}([.][0-9]*)?|[.][0-9]+)$', str(entry_meta('num')))) > 10
--- WHERE entry_meta('memo') = 2026-04-01
-WHERE grep('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$', str(entry_meta('memo'))) = '2026-04-01'
+-- WHERE entry_meta('memo') = 2026-04-01 (DATE checks calendar YYYY-MM-DD, 0001-01-01..9999-12-31)
+WHERE grep('<DATE>', str(entry_meta('memo'))) = '2026-04-01'
 ```
 
 - **Against a string** the value reads as its text, as in stock: a number as
@@ -1461,15 +1461,16 @@ WHERE grep('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$', str(entry_meta
   other value reads NULL here and its row drops out.
 - **Against a date** the comparison runs on the text, because the engine's
   `date()` refuses NULL and unreadable text, where stock's reads NULL, and the
-  engine has no `CASE` to keep them from it. A `YYYY-MM-DD` value is compared
-  with the date's text (a literal quoted, anything else in `str()`), which
-  sorts as the date does. Any other value reads NULL.
+  engine has no `CASE` to keep them from it. A valid Gregorian calendar
+  `YYYY-MM-DD` value (`0001-01-01`–`9999-12-31`, respecting month lengths and
+  leap years) is compared with the date's text (a literal quoted, anything else
+  in `str()`), which sorts as the date does. Any other value (including
+  impossible dates like `'2026-02-31'` or `'1900-02-29'`) reads NULL.
 
 Where it still differs, stock's cast reads more than the conversion here: text
 such as ` 12 `, `1e3`, `1_000` or `NaN`, and a boolean compared with a number
 (stock reads TRUE as 1), read NULL here. Text written without zero padding
-(`2026-4-1`) reads NULL here against a date, and `YYYY-MM-DD` text that names
-no day (`2026-02-30`) compares as its text, where stock reads NULL.
+(`2026-4-1`) reads NULL here against a date.
 
 These are left as written, because stock refuses them or converts nothing in
 them:

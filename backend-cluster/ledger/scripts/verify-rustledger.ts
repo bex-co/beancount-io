@@ -2938,8 +2938,76 @@ async function verifyStockMetaComparisons(): Promise<void> {
     JSON.stringify([[["typed"]], [["quoted"]], [["quoted"]]]),
     "the query path converts a metadata value to the type it is compared with, as stock",
   );
+  // w31-routine/615: impossible calendar dates are dropped by date comparison
+  // (only valid Gregorian dates match), and metadata columns survive 2+ levels
+  // of `SELECT *` / renamed-alias subqueries.
+  const nestedAndDatesFiles = {
+    "main.bean": [
+      "2026-01-01 open Assets:Cash USD",
+      "2026-01-01 open Expenses:Food USD",
+      '2026-01-02 * "QA-Employer" "bad-feb31"',
+      '  dt: "2026-02-31"',
+      "  num: 5",
+      "  Expenses:Food  1 USD",
+      "  Assets:Cash",
+      '2026-01-03 * "bad-feb29"',
+      '  dt: "2026-02-29"',
+      "  Expenses:Food  1 USD",
+      "  Assets:Cash",
+      '2026-01-04 * "bad-apr31"',
+      '  dt: "2026-04-31"',
+      "  Expenses:Food  1 USD",
+      "  Assets:Cash",
+      '2026-01-05 * "bad-1900"',
+      '  dt: "1900-02-29"',
+      "  Expenses:Food  1 USD",
+      "  Assets:Cash",
+      '2026-01-06 * "ok-2024"',
+      '  dt: "2024-02-29"',
+      "  Expenses:Food  1 USD",
+      "  Assets:Cash",
+      '2026-01-07 * "ok-2000"',
+      '  dt: "2000-02-29"',
+      "  Expenses:Food  1 USD",
+      "  Assets:Cash",
+      "",
+    ].join("\n"),
+  };
+  const dateDrop = await queryLedgerFilesResult(
+    nestedAndDatesFiles,
+    "main.bean",
+    "SELECT DISTINCT narration FROM postings WHERE entry_meta('dt') > 2026-02-01",
+  );
+  deepStrictEqual(
+    dateDrop.rows,
+    [],
+    "impossible calendar dates in metadata must not match date comparisons (w31-routine/615)",
+  );
+  const dateKeep = await queryLedgerFilesResult(
+    nestedAndDatesFiles,
+    "main.bean",
+    "SELECT DISTINCT entry_meta('dt') FROM postings WHERE entry_meta('dt') >= 1800-01-01 ORDER BY 1",
+  );
+  deepStrictEqual(
+    dateKeep.rows,
+    [["2000-02-29"], ["2024-02-29"]],
+    "valid Gregorian leap-year dates match while 1900-02-29 and impossible dates drop (w31-routine/615)",
+  );
+  const nestedSubquery = await queryLedgerFilesResult(
+    nestedAndDatesFiles,
+    "main.bean",
+    "SELECT * FROM (SELECT * FROM (SELECT date, entry_meta('num') AS m WHERE payee = 'QA-Employer')) WHERE m = '5'",
+  );
+  deepStrictEqual(
+    nestedSubquery.rows,
+    [
+      ["2026-01-02", 5],
+      ["2026-01-02", 5],
+    ],
+    "metadata conversion survives 2+ nested SELECT * subqueries (w31-routine/615)",
+  );
   console.log(
-    "✓ a metadata value compared with a typed literal is converted to its type, as stock (w31-routine/372)",
+    "✓ a metadata value compared with a typed literal is converted to its type, as stock (w31-routine/372, w31-routine/615)",
   );
 }
 

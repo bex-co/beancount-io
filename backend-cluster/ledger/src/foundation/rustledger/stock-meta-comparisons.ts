@@ -1,13 +1,16 @@
 import {
   applyEdits,
   callOf,
+  columnName,
   type Edit,
+  isWildcardItem,
   lower,
   type Own,
   type Query,
+  selectItems,
   selectScopes,
-  subqueryColumn,
   subqueryOf,
+  tableStarHas,
   unwrapped,
 } from "./bql-select-scopes";
 import { type Token, tokenize } from "./bql-tokens";
@@ -47,9 +50,11 @@ import { classifyOperand } from "./mixed-comparison-guard";
  * - **a date** (all but `~` and `!~`): `grep(DATE, str(m))` against the date
  *   as text, a literal quoted (`'2026-09-15'`) and anything else in `str()`.
  *   The engine's `date()` refuses NULL and unreadable text where stock's
- *   reads NULL, and the engine has no `CASE` to keep them from it. A
- *   `YYYY-MM-DD` date sorts as its text does, so the comparison is the same;
- *   a value that is not one reads NULL.
+ *   reads NULL, and the engine has no `CASE` to keep them from it. A calendar
+ *   `YYYY-MM-DD` date (`0001-01-01`–`9999-12-31`, respecting month lengths and
+ *   Gregorian leap years) sorts as its text does, so the comparison is the
+ *   same; any other value (including impossible dates like `'2026-02-31'`)
+ *   reads NULL.
  *
  * Left as written: a comparison whose other side is a boolean or NULL
  * (stock refuses `equal(bool, bool)` and `equal(object, NULL)`) or another
@@ -117,8 +122,18 @@ const OPERATOR_CHARS: ReadonlySet<string> = new Set(["=", "<", ">", "!", "~"]);
  */
 const NUMBER = "^[+-]?([0-9]{1,28}([.][0-9]*)?|[.][0-9]+)$";
 
-/** A `YYYY-MM-DD` date, the text stock's `date()` and `str()` share. */
-const DATE = "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$";
+/** A valid four-digit Gregorian year (`0001`–`9999`, matching Python's `datetime.date`). */
+const YEAR = "(?:000[1-9]|00[1-9][0-9]|0[1-9][0-9]{2}|[1-9][0-9]{3})";
+
+/** Two digits forming a nonzero multiple of 4 (`04`–`96`). */
+const MULT4 = "(?:0[48]|[2468][048]|[13579][26])";
+
+/**
+ * A calendar `YYYY-MM-DD` date (`0001-01-01`–`9999-12-31`, respecting month
+ * lengths and Gregorian leap years), the text stock's `date()` and `str()`
+ * share (w31-routine/615).
+ */
+const DATE = `^(?:${YEAR}-(?:(?:0[1-9]|1[0-2])-(?:0[1-9]|1[0-9]|2[0-8])|(?:0[13-9]|1[0-2])-(?:29|30)|(?:0[13578]|1[02])-31)|(?:[0-9]{2}${MULT4}|${MULT4}00)-02-29)$`;
 
 /** A date literal as stock's lexer reads one. */
 const DATE_LITERAL = /^\d{4}-\d{2}-\d{2}$/;
@@ -139,6 +154,7 @@ export function withStockMetaComparisons(query: string): string {
     ? significant
     : [STATEMENT, ...significant];
   const scopes = selectScopes(statement);
+  const parsed: Query = { scopes, significant: statement };
   const shadowed = new Set(
     significant.flatMap((token, at) =>
       lower(token) === "as" && significant[at + 1]?.kind === "word"
@@ -147,24 +163,46 @@ export function withStockMetaComparisons(query: string): string {
     ),
   );
   const edits: Edit[] = [];
-  for (const { own } of scopes) {
-    const reads = metadataReader({ scopes, significant: statement }, own);
-    for (let at = 0; at < own.length; at += 1) {
-      const operator = operatorAt(own, at);
-      if (operator === undefined) continue;
-      const rel = (own[at] as Own).rel;
-      const left = operandBefore(own, at, rel);
-      const right = operandAfter(own, operator.last + 1, rel);
-      if (left.length === 0 || right.length === 0) continue;
-      const [onLeft, onRight] = [reads(left), reads(right)];
-      if (onLeft === onRight) continue;
-      const [read, other] = onLeft ? [left, right] : [right, left];
-      const kind = classifyOperand(
-        operandText(query, unwrapped(other)),
-        shadowed,
-      );
-      edits.push(...conversion(read, other, kind, operator.text));
-      at = operator.last;
+  for (const chain of bottomUpSubqueryChains(parsed)) {
+    let liveMeta = new Set<string>();
+    let exportedCols = new Set<string>();
+    let baseStarScope: Own[] | undefined;
+    for (let i = 0; i < chain.length; i += 1) {
+      const own = chain[i] as Own[];
+      const reads = (expr: Own[]): boolean => {
+        const body = unwrapped(expr);
+        if (isDirectMetadataRead(body)) return true;
+        const name = bareWord(body);
+        return name !== undefined && liveMeta.has(name);
+      };
+      for (let at = 0; at < own.length; at += 1) {
+        const operator = operatorAt(own, at);
+        if (operator === undefined) continue;
+        const rel = (own[at] as Own).rel;
+        const left = operandBefore(own, at, rel);
+        const right = operandAfter(own, operator.last + 1, rel);
+        if (left.length === 0 || right.length === 0) continue;
+        const [onLeft, onRight] = [reads(left), reads(right)];
+        if (onLeft === onRight) continue;
+        const [read, other] = onLeft ? [left, right] : [right, left];
+        const kind = classifyOperand(
+          operandText(query, unwrapped(other)),
+          shadowed,
+        );
+        edits.push(...conversion(read, other, kind, operator.text));
+        at = operator.last;
+      }
+      if (i + 1 < chain.length) {
+        ({ liveMeta, exportedCols, baseStarScope } = nextScopeColumns(
+          own,
+          statement,
+          i > 0,
+          liveMeta,
+          exportedCols,
+          baseStarScope,
+          reads,
+        ));
+      }
     }
   }
   return applyEdits(query, edits);
@@ -208,41 +246,164 @@ function wrap(expr: Own[], before: string, after: string): Edit[] {
 }
 
 /**
- * Whether an expression reads one metadata value: a call above, `dict[…]`,
- * or a column of the SELECT's `FROM (…)` subquery that is one.
+ * Partitions `parsed.scopes` into disjoint `FROM (SELECT …)` chains ordered
+ * bottom-up (innermost subquery first, outermost enclosing SELECT last), so
+ * each scope's incoming metadata columns are known in O(1) per lookup without
+ * recursion or quadratic re-walks (w31-routine/615).
  */
-function metadataReader(query: Query, own: Own[]): (expr: Own[]) => boolean {
-  const inner = subqueryOf(query, own);
-  const reads = (expr: Own[], nested: boolean): boolean => {
-    const body = unwrapped(expr);
-    const call = callOf(body);
-    if (call !== undefined) {
-      const given = call.args.filter((arg) => arg.length > 0).length;
-      if (KEY_READS.has(call.name))
-        return call.args.length === 1 && given === 1;
-      return PAIR_READS.has(call.name) && call.args.length === 2 && given === 2;
+function bottomUpSubqueryChains(parsed: Query): Own[][][] {
+  const childOf = new Map<Own[], Own[]>();
+  const hasParent = new Set<Own[]>();
+  for (const { own } of parsed.scopes) {
+    const inner = subqueryOf(parsed, own);
+    if (inner !== undefined && inner !== own && !hasParent.has(inner)) {
+      childOf.set(own, inner);
+      hasParent.add(inner);
     }
-    const n = body.length;
-    if (
-      n >= 4 &&
-      body[n - 1]?.token.text === "]" &&
-      body[n - 2]?.token.kind === "string" &&
-      body[n - 3]?.token.text === "["
-    ) {
-      const head = body.slice(0, n - 3);
-      return (
-        head.length % 2 === 1 &&
-        head.every(({ token }, at) =>
-          at % 2 === 0 ? token.kind === "word" : token.text === ".",
-        )
-      );
+  }
+  const chains: Own[][][] = [];
+  const placed = new Set<Own[]>();
+  for (const { own } of parsed.scopes) {
+    if (hasParent.has(own)) continue;
+    const chain: Own[][] = [];
+    let current: Own[] | undefined = own;
+    while (current !== undefined && !placed.has(current)) {
+      placed.add(current);
+      chain.push(current);
+      current = childOf.get(current);
     }
-    const name = body.length === 1 ? body[0]?.token : undefined;
-    if (nested || inner === undefined || name?.kind !== "word") return false;
-    const column = subqueryColumn(inner, lower(name), query);
-    return Array.isArray(column) && reads(column, true);
-  };
-  return (expr) => reads(expr, false);
+    chain.reverse();
+    chains.push(chain);
+  }
+  return chains;
+}
+
+/**
+ * Propagates `liveMeta` (metadata-bearing output columns), `exportedCols`
+ * (explicitly exported column names), and `baseStarScope` (underlying base
+ * table when `*` reaches a table) across one SELECT scope in O(|selectItems|),
+ * preserving BQL's last-wins rule for duplicate aliases, bare columns, and `*`.
+ */
+function nextScopeColumns(
+  own: Own[],
+  significant: Token[],
+  hasSubquery: boolean,
+  liveMeta: Set<string>,
+  exportedCols: Set<string>,
+  baseStarScope: Own[] | undefined,
+  reads: (expr: Own[]) => boolean,
+): {
+  liveMeta: Set<string>;
+  exportedCols: Set<string>;
+  baseStarScope: Own[] | undefined;
+} {
+  const items = selectItems(own);
+  let lastStar = -1;
+  for (let at = 0; at < items.length; at += 1) {
+    if (isWildcardItem(items[at]!)) lastStar = at;
+  }
+
+  if (lastStar === -1) {
+    const nextMeta = new Set<string>();
+    const nextExported = new Set<string>();
+    for (const { expr, alias } of items) {
+      if (alias !== undefined) {
+        nextExported.add(alias);
+        if (reads(expr)) nextMeta.add(alias);
+        else nextMeta.delete(alias);
+        continue;
+      }
+      const col = columnName(expr);
+      if (col !== undefined) {
+        nextExported.add(col);
+        const bare = bareWord(unwrapped(expr));
+        if (bare !== undefined && liveMeta.has(bare)) nextMeta.add(col);
+        else nextMeta.delete(col);
+      }
+    }
+    return {
+      liveMeta: nextMeta,
+      exportedCols: nextExported,
+      baseStarScope: undefined,
+    };
+  }
+
+  const beforeStar = new Map<string, boolean>();
+  const afterStar = new Map<string, boolean>();
+  for (let at = 0; at < items.length; at += 1) {
+    if (at === lastStar) continue;
+    const item = items[at]!;
+    if (isWildcardItem(item)) continue;
+    const target = at < lastStar ? beforeStar : afterStar;
+    if (item.alias !== undefined) {
+      target.set(item.alias, reads(item.expr));
+      continue;
+    }
+    const col = columnName(item.expr);
+    if (col !== undefined) {
+      const bare = bareWord(unwrapped(item.expr));
+      target.set(col, bare !== undefined && liveMeta.has(bare));
+    }
+  }
+
+  const starExports = (name: string): boolean =>
+    hasSubquery
+      ? exportedCols.has(name) ||
+        (baseStarScope !== undefined &&
+          tableStarHas(baseStarScope, significant, name))
+      : tableStarHas(own, significant, name);
+
+  for (const [name, isMeta] of beforeStar) {
+    if (isMeta && !liveMeta.has(name) && !starExports(name)) {
+      liveMeta.add(name);
+    }
+  }
+  for (const [name, isMeta] of afterStar) {
+    if (isMeta) liveMeta.add(name);
+    else liveMeta.delete(name);
+  }
+
+  if (!hasSubquery) {
+    exportedCols = new Set<string>();
+    baseStarScope = own;
+  }
+  for (const name of beforeStar.keys()) exportedCols.add(name);
+  for (const name of afterStar.keys()) exportedCols.add(name);
+
+  return { liveMeta, exportedCols, baseStarScope };
+}
+
+/** Whether an unwrapped expression directly reads one metadata value. */
+function isDirectMetadataRead(body: Own[]): boolean {
+  const call = callOf(body);
+  if (call !== undefined) {
+    const given = call.args.filter((arg) => arg.length > 0).length;
+    if (KEY_READS.has(call.name)) return call.args.length === 1 && given === 1;
+    return PAIR_READS.has(call.name) && call.args.length === 2 && given === 2;
+  }
+  const n = body.length;
+  if (
+    n >= 4 &&
+    body[n - 1]?.token.text === "]" &&
+    body[n - 2]?.token.kind === "string" &&
+    body[n - 3]?.token.text === "["
+  ) {
+    const head = body.slice(0, n - 3);
+    return (
+      head.length % 2 === 1 &&
+      head.every(({ token }, at) =>
+        at % 2 === 0 ? token.kind === "word" : token.text === ".",
+      )
+    );
+  }
+  return false;
+}
+
+/** The bare lowercased identifier when `body` is a single word token. */
+function bareWord(body: Own[]): string | undefined {
+  return body.length === 1 && body[0]?.token.kind === "word"
+    ? lower(body[0].token)
+    : undefined;
 }
 
 /** The comparison operator that starts at `own[at]`, and its last token. */
