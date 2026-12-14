@@ -187,4 +187,24 @@ describe("an elided leg beside a {} sale the engine fills otherwise than stock",
     expect(queried).toHaveLength(1);
     expect(queried[0]!.split("\n")[12]).toBe("  Income:Gains");
   });
+
+  it("also books and queries stock's -1795 beside an extended 5-digit cost date {02026-01-02} (w31-routine/580)", async () => {
+    const extended = SOURCE.replace("{} @ 500", "{02026-01-02} @ 500");
+    const snapshot = await parseLedgerFilesInProcess(
+      { "main.bean": extended },
+      "main.bean",
+    );
+    expect(gains(snapshot.directives)).toEqual({
+      number: "-1795",
+      currency: "USD",
+    });
+    expect(snapshot.errors).toEqual([]);
+    await queryLedgerFilesResultInProcess(
+      { "main.bean": extended },
+      "main.bean",
+      "SELECT account, position",
+    );
+    expect(queried).toHaveLength(1);
+    expect(queried[0]!.split("\n")[12]).toBe(WRITTEN);
+  });
 });

@@ -78,12 +78,35 @@ interface Candidate {
 }
 
 /**
- * A cost spec whose first token is no number (`{}`, `{USD}`, a label, a date,
- * a `#` with nothing before it), a total or compound cost, or one whose number
- * runs to 28 digits. Read only to skip a block that holds none.
+ * Inside a single-line `{…}` cost spec, stepping past quoted labels so a
+ * `#`, digit run, or operator inside `"…"` never looks like a cost number.
  */
-const MAY_WEIGH_PAST_TEXT =
-  /\{\{|\{[^{}\n]*#|\{[ \t]*(?:[},"A-Z]|\d{4}[-/]|\d[\d.]{27})/u;
+const COST_INNER = String.raw`(?:[^"{}\n]|"(?:[^"\\\n]|\\[^\n])*")*`;
+
+/**
+ * A binary arithmetic operator inside a cost spec (`+`, `*`, or a `-`/`/`
+ * outside a date `\d{4,}[-/]\d+[-/]\d+` and a futures currency `/…A`).
+ */
+const COST_EXPR_OP = String.raw`[\d.)][ \t\r]*(?:[+*]|(?<!\d{4,}[-/]\d+)(?:(?<!\d{4,})[-/]|[-/](?!\d+[-/]\d))(?![A-Z0-9'._-]*[A-Z]))`;
+
+/**
+ * A total or compound cost spec (`{{`, or `#` inside braces), or a per-unit
+ * cost written as a 28-digit literal (with optional commas) or arithmetic
+ * expression that may evaluate to 28 digits (w31-routine/580).
+ */
+const TOTAL_COST_SOURCE = String.raw`\{\{|\{${COST_INNER}(?:#|\d[\d,.]{27}|${COST_EXPR_OP})`;
+const TOTAL_COST = new RegExp(TOTAL_COST_SOURCE, "u");
+
+/**
+ * A cost spec whose first token is no number (`{}`, `{USD}`, `{/ESZ26}`, a
+ * label, a date including 5+-digit years, a `#` with nothing before it), a
+ * total or compound cost, or one whose number may run to 28 digits
+ * (w31-routine/580). Read only to skip a block that holds none.
+ */
+const MAY_WEIGH_PAST_TEXT = new RegExp(
+  String.raw`${TOTAL_COST_SOURCE}|\{[ \t\r]*(?:[},"A-Z/]|\d{4,}[-/])`,
+  "u",
+);
 
 /**
  * Whether a cost spec leaves its per-unit number to the lot booking picks,
@@ -169,12 +192,6 @@ export function mayFillBesideBookedCost(
     candidates(files, entryPoint).size > 0
   );
 }
-
-/**
- * A total or compound cost spec, `{{` or a `#` inside braces, or a per-unit
- * number of 28 digits.
- */
-const TOTAL_COST = /\{\{|\{[^{}\n]*#|\{[ \t]*\d[\d.]{27}/u;
 
 /**
  * The options stock rounds an elided leg under, or `undefined` when the

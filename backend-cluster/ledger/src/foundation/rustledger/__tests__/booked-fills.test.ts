@@ -604,3 +604,230 @@ describe("withStockBookedFills under a currency's own tolerance default", () => 
     }
   });
 });
+
+/**
+ * w31-routine/580: extended 5+-digit cost dates (`{02026-01-02}`), futures
+ * currency-only specs (`{/ESZ26}`), comma-grouped / signed / non-first
+ * 28-digit cost literals (`{1,000.333333333333333333333335 USD}`), and
+ * arithmetic expressions evaluating to 28 digits (`{3001 / 3 USD}`) must pass
+ * the pre-filters in `booked-fills.ts` while plain cost specs stay skipped.
+ * Every expected figure is `bean-check` 3.2.3's for the same text.
+ */
+describe("withStockBookedFills pre-filters for extended dates, futures currencies and 28-digit costs", () => {
+  it("writes stock's -1795 beside extended and short-part cost dates under infer_tolerance_from_cost", () => {
+    for (const spec of [
+      "{02026-01-02}",
+      "{02026/01/02}",
+      "{2026-001-002}",
+      "{2026-1-2}",
+    ]) {
+      const text = AT_500.replace("{} @ 500", `${spec} @ 500`);
+      expect(mayFillBesideBookedCost({ "main.bean": text }, "main.bean")).toBe(
+        true,
+      );
+      expect(written(AT_500_BOOKED(), text, 13)).toBe(
+        "  Income:Gains  -1795 USD",
+      );
+    }
+  });
+
+  it("writes stock's -1795 beside a futures currency-only cost spec {/ESZ26}", () => {
+    const text = AT_500.replace(/USD/gu, "/ESZ26").replace(
+      "{} @ 500",
+      "{/ESZ26} @ 500",
+    );
+    const directives: DirectiveJson[] = [
+      txn("2026-01-02", "buy", [
+        {
+          account: "Assets:Broker",
+          units: { number: "4.5", currency: "QAY" },
+          cost: {
+            number: { kind: "per_unit", value: "101" },
+            currency: "/ESZ26",
+            date: "2026-01-02",
+          },
+        },
+        {
+          account: "Assets:Cash",
+          units: { number: "-454.5", currency: "/ESZ26" },
+        },
+      ]),
+      txn("2026-01-09", "sell", [
+        {
+          account: "Assets:Broker",
+          units: { number: "-4.5", currency: "QAY" },
+          cost: {
+            number: { kind: "per_unit", value: "101" },
+            currency: "/ESZ26",
+            date: "2026-01-02",
+          },
+          price: { number: "500", currency: "/ESZ26" },
+        },
+        {
+          account: "Assets:Cash",
+          units: { number: "2249.72", currency: "/ESZ26" },
+        },
+        {
+          account: "Income:Gains",
+          units: { number: "-1800", currency: "/ESZ26" },
+        },
+      ]),
+    ];
+    expect(mayFillBesideBookedCost({ "main.bean": text }, "main.bean")).toBe(
+      true,
+    );
+    expect(written(directives, text, 13)).toBe("  Income:Gains  -1795 /ESZ26");
+  });
+
+  it("writes stock's -10000.50 beside comma-grouped, signed, or non-first 28-digit costs with no rounding options", () => {
+    // -3 × 1000.333333333333333333333335 + 13002.00 = 10000.999999999999999999999995,
+    // which stock rounds to 28 digits (10001.00000000000000000000000); adding
+    // -0.5 × 1.01 (-0.505) leaves an exact half-cent tie 10000.495 -> -10000.50,
+    // whereas the engine keeps the 29th digit and books -10000.49.
+    const PER_UNIT = "1000.333333333333333333333335";
+    const directives: DirectiveJson[] = [
+      txn("2026-01-02", "buy", [
+        lot("3", PER_UNIT, "2026-01-02"),
+        {
+          account: "Assets:Broker",
+          units: { number: "0.5", currency: "QAZ" },
+          cost: {
+            number: { kind: "per_unit", value: "1.01" },
+            currency: "USD",
+            date: "2026-01-02",
+          },
+        },
+        usd("Assets:Cash", "-3001.51"),
+      ]),
+      txn("2026-02-01", "sell", [
+        lot("-3", PER_UNIT, "2026-01-02", "1000.00"),
+        usd("Assets:Cash", "13002.00"),
+        {
+          account: "Assets:Broker",
+          units: { number: "-0.5", currency: "QAZ" },
+          cost: {
+            number: { kind: "per_unit", value: "1.01" },
+            currency: "USD",
+            date: "2026-01-02",
+          },
+          price: { number: "1.00", currency: "USD" },
+        },
+        usd("Income:Gains", "-10000.49"),
+      ]),
+    ];
+    for (const spec of [
+      "{1,000.333333333333333333333335 USD}",
+      "{+1,000.333333333333333333333335 USD}",
+      "{2026-01-02, 1,000.333333333333333333333335 USD}",
+      '{"lot", 1,000.333333333333333333333335 USD}',
+    ]) {
+      const text = [
+        "2026-01-01 open Assets:Cash",
+        "2026-01-01 open Assets:Broker",
+        "2026-01-01 open Income:Gains",
+        "",
+        '2026-01-02 * "buy"',
+        `  Assets:Broker  3 QAY ${spec}`,
+        "  Assets:Broker  0.5 QAZ {1.01 USD}",
+        "  Assets:Cash  -3001.51 USD",
+        "",
+        '2026-02-01 * "sell"',
+        `  Assets:Broker  -3 QAY ${spec} @ 1000.00 USD`,
+        "  Assets:Cash  13002.00 USD",
+        "  Assets:Broker  -0.5 QAZ {1.01 USD} @ 1.00 USD",
+        "  Income:Gains",
+        "",
+      ].join("\n");
+      expect(mayFillBesideBookedCost({ "main.bean": text }, "main.bean")).toBe(
+        true,
+      );
+      expect(written(directives, text, 14)).toBe(
+        "  Income:Gains  -10000.50 USD",
+      );
+    }
+  });
+
+  it("writes stock's 4.52 beside a 28-digit cost expression with no rounding options", () => {
+    // Each expression evaluates to 1000.333333333333333333333333 (28 digits).
+    // -12 × that is -12003.999999999999999999999996 exact (-12004.000…0 in
+    // stock's 28 digits); with -0.505 and +11999.99, stock rounds 4.515 -> 4.52
+    // while the engine keeps 4.514999… -> 4.51.
+    const PER_UNIT = "1000.333333333333333333333333";
+    const directives: DirectiveJson[] = [
+      txn("2026-01-02", "buy", [
+        lot("12", PER_UNIT, "2026-01-02"),
+        {
+          account: "Assets:Broker",
+          units: { number: "0.5", currency: "QAZ" },
+          cost: {
+            number: { kind: "per_unit", value: "1.01" },
+            currency: "USD",
+            date: "2026-01-02",
+          },
+        },
+        usd("Assets:Cash", "-12004.51"),
+      ]),
+      txn("2026-02-01", "sell", [
+        lot("-12", PER_UNIT, "2026-01-02", "1000.00"),
+        {
+          account: "Assets:Broker",
+          units: { number: "-0.5", currency: "QAZ" },
+          cost: {
+            number: { kind: "per_unit", value: "1.01" },
+            currency: "USD",
+            date: "2026-01-02",
+          },
+          price: { number: "1.00", currency: "USD" },
+        },
+        usd("Assets:Cash", "11999.99"),
+        usd("Income:Gains", "4.51"),
+      ]),
+    ];
+    for (const spec of [
+      "{3001 / 3 USD}",
+      "{1000.333333333333 + 0.000000000000333333333333 USD}",
+      "{1001 - 0.666666666666666666666667 USD}",
+    ]) {
+      const text = [
+        "2026-01-01 open Assets:Cash",
+        "2026-01-01 open Assets:Broker",
+        "2026-01-01 open Income:Gains",
+        "",
+        '2026-01-02 * "buy"',
+        `  Assets:Broker  12 QAY ${spec}`,
+        "  Assets:Broker  0.5 QAZ {1.01 USD}",
+        "  Assets:Cash  -12004.51 USD",
+        "",
+        '2026-02-01 * "sell"',
+        `  Assets:Broker  -12 QAY ${spec} @ 1000.00 USD`,
+        "  Assets:Broker  -0.5 QAZ {1.01 USD} @ 1.00 USD",
+        "  Assets:Cash  11999.99 USD",
+        "  Income:Gains",
+        "",
+      ].join("\n");
+      expect(mayFillBesideBookedCost({ "main.bean": text }, "main.bean")).toBe(
+        true,
+      );
+      expect(written(directives, text, 14)).toBe("  Income:Gains  4.52 USD");
+    }
+  });
+
+  it("keeps ordinary cost specs on the fast-path skip when no rounding option is set", () => {
+    for (const buySpec of [
+      "{101 USD}",
+      "{1,234.56 USD}",
+      "{101 USD, 2026-01-02}",
+      "{101 USD, 2026/01/02}",
+      "{101 /ESZ26}",
+      '{101 USD, "lot#1-2"}',
+    ]) {
+      const text = ledger([], "4.5", "-454.5", SELL_AT_500, "2249.72").replace(
+        "{101 USD}",
+        buySpec,
+      );
+      expect(mayFillBesideBookedCost({ "main.bean": text }, "main.bean")).toBe(
+        false,
+      );
+    }
+  });
+});
