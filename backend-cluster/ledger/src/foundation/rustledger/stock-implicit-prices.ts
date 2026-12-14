@@ -1,5 +1,6 @@
 import BigNumber from "bignumber.js";
 import type { DirectiveJson, FileMap } from "@rustledger/wasm";
+import { readCrossFileSource } from "./cross-file-order";
 import { bookedNumber } from "./decimal-context";
 import {
   DATED_HEADER,
@@ -12,7 +13,7 @@ import {
   isUnbookedDirective,
 } from "./plugins/provenance";
 import { STOCK_CURRENCY } from "./posting-syntax-errors";
-import { SOURCE_DATE, sourceDateOf } from "./source-date";
+import { DATED_HEADER_TOKEN, SOURCE_DATE, sourceDateOf } from "./source-date";
 import { loadedFiles, splitIntoBlocks } from "./source-slice";
 import { withStockLines } from "./stock-lines";
 
@@ -64,19 +65,48 @@ type Transaction = Extract<DirectiveJson, { type: "transaction" }>;
 type Posting = Transaction["postings"][number];
 type Price = Extract<DirectiveJson, { type: "price" }>;
 
-const PRICE_SOURCE = String.raw`^(${SOURCE_DATE})[ \t]+price[ \t]+(${STOCK_CURRENCY})[ \t]+([^\r\n;]*)`;
-/** A written `price` directive: its date, currency and the rest of its line. */
+/**
+ * Not one of stock's keywords where a currency could stand: `TRUE` is a bool,
+ * while `TRUE-1` and `TRUEX` are currencies (`stock-syntax-errors.ts`).
+ */
+const NOT_KEYWORD = String.raw`(?!(?:TRUE|FALSE|NULL)(?![A-Z0-9'._-]*[A-Z0-9]))`;
+const CURRENCY_TOKEN = String.raw`${NOT_KEYWORD}(?:${STOCK_CURRENCY})`;
+/**
+ * A written `price` directive: its date, base currency, and the rest of its
+ * first line. Horizontal whitespace between the date, `price`, and base
+ * currency is optional (`2026-09-10price HOOL 110 USD`,
+ * `2026-09-10priceHOOL 110USD`, `2026-09-10price/CL 110 USD`; w31-routine/579);
+ * a multi-character base currency may also run straight into `+` or `(`
+ * (`2026-09-10 price HOOL+110 USD`, `2026-09-10 price HOOL(100+10) USD`),
+ * whereas a single-letter capital currency requires whitespace after it.
+ */
+const PRICE_SOURCE = String.raw`^(${SOURCE_DATE})[ \t\r]*price[ \t\r]*(${CURRENCY_TOKEN}|[A-Z](?=[ \t\r]))(?:[ \t\r]+|(?=[+(]))([^\n]*)`;
+/** A written `price` directive on any line of a normalized source file. */
 const PRICE_LINE = withStockLines(new RegExp(PRICE_SOURCE, "gmu"));
 /** {@link PRICE_LINE}, read from the start of one block. */
 const PRICE_HEADER = new RegExp(PRICE_SOURCE, "u");
-/** The rest of a `price` line read as a plain number and its quote. */
+/**
+ * The rest of a `price` line read as a plain number (with optional unary sign)
+ * and its quote currency, followed only by whitespace and an optional `;`
+ * comment. Whitespace between the number and quote currency is optional
+ * (`110USD`, `110/CL`, `110X`; w31-routine/579). A single-letter quote
+ * currency must be followed by horizontal whitespace or EOL (Beancount's
+ * `CAPITAL` token rejects `110X;note` and `110X\r\n`).
+ */
 const PLAIN_AMOUNT = new RegExp(
-  String.raw`^([-+]?(?:\d[\d,]*(?:\.\d*)?|\.\d+))[ \t]+(${STOCK_CURRENCY})(?![A-Za-z0-9'._-])`,
+  String.raw`^([-+]?)[ \t\r]*((?:\d[\d,]*\d|\d)(?:\.\d*)?)[ \t\r]*(?:(${CURRENCY_TOKEN})[ \t\r]*(?:;[^\n]*)?|([A-Z])(?:[ \t]+[ \t\r]*(?:;[^\n]*)?|$))$`,
   "u",
 );
-/** A dated line, read from its start: its date and its keyword or flag. */
+/**
+ * A dated line, read from its start: its date and its keyword or flag
+ * (matching {@link DATED_HEADER}, including date-glued headers like
+ * `2026-09-12*"Buy"` and `2026-09-12txn"Buy"`; w31-routine/579).
+ */
 const DATED_LINE = withStockLines(
-  new RegExp(String.raw`^(${SOURCE_DATE})[ \t]+(\S+)`, "gmu"),
+  new RegExp(
+    String.raw`^(${SOURCE_DATE})[ \t\r]*(${DATED_HEADER_TOKEN})`,
+    "gmu",
+  ),
 );
 
 /** A number's value, so `100` and `100.00` are one, as Decimals are. */
@@ -230,11 +260,38 @@ export function drawingTransaction(
 }
 
 /**
+ * Parse a normalized `price` directive header line into its canonical date,
+ * base currency, and plain-amount key (`undefined` when the amount is an
+ * expression or otherwise unreadable). Returns `undefined` when `text` does
+ * not start with a `price` directive header.
+ */
+function parsePriceHeader(
+  text: string,
+): { date: string; currency: string; key?: string } | undefined {
+  const match = PRICE_HEADER.exec(text);
+  if (match === null) return undefined;
+  const date = sourceDateOf(match[1]!)!;
+  const currency = match[2]!;
+  const amount = PLAIN_AMOUNT.exec(match[3]!);
+  if (amount === null) return { date, currency };
+  return {
+    date,
+    currency,
+    key: priceKey(
+      date,
+      currency,
+      `${amount[1]}${amount[2]}`,
+      (amount[3] ?? amount[4])!,
+    ),
+  };
+}
+
+/**
  * The `price` directives the loaded files write, counted by key, and the
  * days and currencies of those whose number this does not read (an
  * expression): the engine's prices there are left as it drew them.
  */
-function writtenPrices(
+export function writtenPrices(
   files: FileMap,
   entryPoint: string,
 ): { counts: Map<string, number>; unread: Set<string> } {
@@ -243,15 +300,15 @@ function writtenPrices(
   for (const file of loadedFiles(files, entryPoint)) {
     const text = files[file] ?? "";
     if (!text.includes("price")) continue;
-    for (const match of text.matchAll(PRICE_LINE)) {
-      const date = sourceDateOf(match[1]!)!;
-      const amount = PLAIN_AMOUNT.exec(match[3]!);
-      if (amount === null) {
-        unread.add(dayOf(date, match[2]!));
+    for (const block of splitIntoBlocks(readCrossFileSource(text))) {
+      if (!block.isDated) continue;
+      const parsed = parsePriceHeader(block.text);
+      if (parsed === undefined) continue;
+      if (parsed.key === undefined) {
+        unread.add(dayOf(parsed.date, parsed.currency));
         continue;
       }
-      const key = priceKey(date, match[2]!, amount[1]!, amount[2]!);
-      counts.set(key, (counts.get(key) ?? 0) + 1);
+      counts.set(parsed.key, (counts.get(parsed.key) ?? 0) + 1);
     }
   }
   return { counts, unread };
@@ -279,7 +336,7 @@ function sourceDays(
 ): Map<string, SourceEntry[]> {
   const entries = new Map<string, SourceEntry[]>();
   loadedFiles(files, entryPoint).forEach((name, file) => {
-    for (const block of splitIntoBlocks(files[name]!)) {
+    for (const block of splitIntoBlocks(readCrossFileSource(files[name]!))) {
       if (!block.isDated) continue;
       const date = sourceDateOf(block.text);
       if (date === undefined || !days.has(date)) continue;
@@ -290,14 +347,11 @@ function sourceDays(
       if (type === "transaction") {
         dayList(entries, date).push({ line, file });
       } else if (type === "price") {
-        const match = PRICE_HEADER.exec(block.text);
-        const amount = match && PLAIN_AMOUNT.exec(match[3]!);
+        const parsed = parsePriceHeader(block.text);
         dayList(entries, date).push({
           line,
           file,
-          price: amount
-            ? priceKey(date, match![2]!, amount[1]!, amount[2]!)
-            : null,
+          price: parsed?.key ?? null,
         });
       }
     }
@@ -641,16 +695,25 @@ export function sourceMayDrawOtherPrices(
   }
   const sources = Object.values(files);
   if (sources.some((source) => source.includes('"NONE"'))) return true;
+  const normalized = new Map<string, string>();
+  const read = (source: string) => {
+    let text = normalized.get(source);
+    if (text === undefined) {
+      text = readCrossFileSource(source);
+      normalized.set(source, text);
+    }
+    return text;
+  };
   const priced = new Set<string>();
   for (const source of sources) {
     if (!source.includes("price")) continue;
-    for (const match of source.matchAll(PRICE_LINE)) {
+    for (const match of read(source).matchAll(PRICE_LINE)) {
       priced.add(sourceDateOf(match[1]!)!);
     }
   }
   if (priced.size === 0) return false;
   return sources.some((source) => {
-    for (const match of source.matchAll(DATED_LINE)) {
+    for (const match of read(source).matchAll(DATED_LINE)) {
       if (
         headerType(match[2]!) === "transaction" &&
         priced.has(sourceDateOf(match[1]!)!)

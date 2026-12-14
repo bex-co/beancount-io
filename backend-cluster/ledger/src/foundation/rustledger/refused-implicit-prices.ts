@@ -1,10 +1,6 @@
-import BigNumber from "bignumber.js";
 import type { DirectiveJson, FileMap } from "@rustledger/wasm";
 import { collectLedgerPlugins } from "./plugins/collect-plugins";
-import { SOURCE_DATE, sourceDateOf } from "./source-date";
-import { loadedFiles } from "./source-slice";
-import { STOCK_CURRENCY } from "./posting-syntax-errors";
-import { withStockLines } from "./stock-lines";
+import { priceKey, writtenPrices } from "./stock-implicit-prices";
 
 /**
  * The prices `implicit_prices` drew from a transaction the ledger refuses
@@ -20,27 +16,6 @@ import { withStockLines } from "./stock-lines";
  */
 
 const IMPLICIT_PRICES = "beancount.plugins.implicit_prices";
-
-/** A written `price` directive: its date, currency, number and quote. */
-const PRICE = withStockLines(
-  new RegExp(
-    String.raw`^(${SOURCE_DATE})[ \t]+price[ \t]+(${STOCK_CURRENCY})[ \t]+([-+]?(?:\d[\d,]*(?:\.\d*)?|\.\d+))[ \t]+(${STOCK_CURRENCY})(?![A-Za-z0-9'._-])`,
-    "gmu",
-  ),
-);
-
-const priceKey = (
-  date: string,
-  currency: string,
-  number: string,
-  quote: string,
-) =>
-  [
-    date,
-    currency,
-    new BigNumber(number.replace(/,/gu, "")).toFixed(),
-    quote,
-  ].join("\u0000");
 
 type Posting = Extract<
   DirectiveJson,
@@ -102,14 +77,8 @@ export function withoutRefusedImplicitPrices(
       if (key !== undefined) drawn.delete(key);
     }
   }
-  for (const file of loadedFiles(files, entryPoint)) {
-    const text = files[file] ?? "";
-    if (!text.includes("price")) continue;
-    for (const match of text.matchAll(PRICE)) {
-      drawn.delete(
-        priceKey(sourceDateOf(match[1]!)!, match[2]!, match[3]!, match[4]!),
-      );
-    }
+  for (const key of writtenPrices(files, entryPoint).counts.keys()) {
+    drawn.delete(key);
   }
   if (drawn.size === 0) return directives;
   return directives.filter(

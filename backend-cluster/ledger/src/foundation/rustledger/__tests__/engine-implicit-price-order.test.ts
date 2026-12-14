@@ -95,6 +95,51 @@ const FIXTURES: Record<string, Fixture> = {
     },
     booked: () => written("Price below"),
   },
+  // w31-routine/579: date-glued price written below the buy.
+  "Date-glued price below": {
+    files: {
+      "main.bean": [
+        ...HEAD,
+        ...OPENS,
+        ...buyLines("Date-glued price below", "Assets:Broker", "100.00"),
+        "",
+        "2026-08-03price QAORD 110.00 USD",
+        "",
+      ].join("\n"),
+    },
+    booked: () => written("Date-glued price below"),
+  },
+  // w31-routine/579: glued amount written below the buy.
+  "Glued amount below": {
+    files: {
+      "main.bean": [
+        ...HEAD,
+        ...OPENS,
+        ...buyLines("Glued amount below", "Assets:Broker", "100.00"),
+        "",
+        "2026-08-03 price QAORD 110.00USD",
+        "",
+      ].join("\n"),
+    },
+    booked: () => written("Glued amount below"),
+  },
+  // w31-routine/579: date-glued transaction with a spaced price below it.
+  "Date-glued buy below": {
+    files: {
+      "main.bean": [
+        ...HEAD,
+        ...OPENS,
+        "",
+        '2026-08-03*"Date-glued buy below"',
+        "  Assets:Broker  2 QAORD {100.00 USD}",
+        "  Assets:Cash",
+        "",
+        PRICE,
+        "",
+      ].join("\n"),
+    },
+    booked: () => written("Date-glued buy below"),
+  },
   // The control: the price written above it.
   "Price above": {
     files: {
@@ -270,5 +315,23 @@ describe("BQL under implicit_prices", () => {
     await query("Price above");
     expect(queried).toHaveLength(1);
     expect(queried[0]).toContain('plugin "beancount.plugins.implicit_prices"');
+  });
+
+  it.each([
+    "Date-glued price below",
+    "Glued amount below",
+    "Date-glued buy below",
+  ])("reorders and materializes BQL for %s (w31-routine/579)", async (name) => {
+    expect(await prices(name)).toEqual({
+      errors: [],
+      prices: ["100.00", "110.00"],
+      reordered: true,
+    });
+    await query(name);
+    expect(queried).toHaveLength(1);
+    expect(queried[0]).toMatch(
+      /^2026-08-03 price QAORD +100\.00 USD$[\s\S]*^2026-08-03 price QAORD +110\.00 USD$/mu,
+    );
+    expect(queried[0]).not.toContain("implicit_prices");
   });
 });

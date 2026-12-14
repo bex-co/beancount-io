@@ -178,6 +178,32 @@ const FIXTURES: Record<string, Fixture> = {
       price("2026-08-06", "100.00"),
     ],
   },
+  // w31-routine/579: date-glued written price under NONE must be preserved and last.
+  "NONE date-glued price": {
+    lines: [
+      ...BUY,
+      ...SELL,
+      '2026-08-06 * "NONE date-glued price"',
+      "  Assets:Broker  2 QANONE {100.00 USD}",
+      "  Assets:Cash",
+      "2026-08-06price QANONE 110.00 USD",
+    ],
+    booked: () => [
+      ...bought(),
+      transaction("2026-08-06", "Sell", [
+        lot("-2", "100.00", undefined, "120.00"),
+        usd("Assets:Cash", "240.00"),
+        usd("Income:Gains", "-40.00"),
+      ]),
+      transaction("2026-08-06", "NONE date-glued price", [
+        lot("2", "100.00"),
+        usd("Assets:Cash", "-200.00"),
+      ]),
+      // The real engine lists the written 110.00 price before the drawn 120.00.
+      price("2026-08-06", "110.00"),
+      price("2026-08-06", "120.00"),
+    ],
+  },
   // FIFO and STRICT take the lot, and the engine draws as stock does.
   "FIFO buy back": {
     lines: [...BUY, ...SELL, ...buyBack("FIFO buy back", "100.00")],
@@ -343,5 +369,23 @@ describe("BQL on a NONE account under implicit_prices", () => {
     );
     expect(queried).toHaveLength(1);
     expect(queried[0]).toContain('plugin "beancount.plugins.implicit_prices"');
+  });
+
+  it("preserves a date-glued written price under NONE in snapshot and BQL (w31-routine/579)", async () => {
+    expect(await prices("NONE date-glued price")).toEqual({
+      errors: [],
+      prices: ["2026-08-03 100.00", "2026-08-06 120.00", "2026-08-06 110.00"],
+      redrawn: true,
+    });
+    await queryLedgerFilesResultInProcess(
+      { "main.bean": source("NONE date-glued price") },
+      "main.bean",
+      "SELECT date, amount FROM #prices",
+    );
+    expect(queried).toHaveLength(1);
+    expect(queried[0]).toMatch(
+      /^2026-08-06 price QANONE +120\.00 USD$[\s\S]*^2026-08-06 price QANONE +110\.00 USD$/mu,
+    );
+    expect(queried[0]).not.toContain("implicit_prices");
   });
 });

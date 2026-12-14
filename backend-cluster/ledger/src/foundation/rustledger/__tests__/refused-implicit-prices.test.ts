@@ -123,6 +123,9 @@ describe("withoutRefusedImplicitPrices", () => {
     "2026-11-04 price QAV  USD",
     "2026-11-04 price QAV , USD",
     "2026-11-04 price QAV - USD",
+    "2026-11-04 price QAV 10,USD",
+    "2026-11-04 price QAV .5USD",
+    "2026-11-04 price QAV 10TRUE",
   ])("ignores malformed price line %s without throwing", (badLine) => {
     expect(
       prices(
@@ -130,6 +133,59 @@ describe("withoutRefusedImplicitPrices", () => {
           [REFUSED, price("2026-11-04", "10")],
           new Set([REFUSED]),
           { "main.bean": `${PLUGIN}${badLine}\n` },
+          "main.bean",
+        ),
+      ),
+    ).toEqual([]);
+  });
+
+  it.each([
+    ["date-glued price with glued amount", "2026-11-04price QAV 10USD"],
+    ["all-glued price", "2026-11-04priceQAV 10USD"],
+    ["spaced price with glued amount", "2026-11-04 price QAV 10USD"],
+    ["standalone indented date-glued price", "\n  2026-11-04price QAV 10USD"],
+    ["syntax-recovered date-glued price", "#TODO 2026-11-04price QAV 10USD"],
+  ])(
+    "keeps a written %s alongside a refused transaction at the same price (w31-routine/579)",
+    (_, priceLine) => {
+      expect(
+        prices(
+          withoutRefusedImplicitPrices(
+            [REFUSED, price("2026-11-04", "10")],
+            new Set([REFUSED]),
+            { "main.bean": `${PLUGIN}${priceLine}\n` },
+            "main.bean",
+          ),
+        ),
+      ).toEqual(["2026-11-04 10"]);
+    },
+  );
+
+  it("keeps a BOM-prefixed date-glued price in an included file (w31-routine/579)", () => {
+    expect(
+      prices(
+        withoutRefusedImplicitPrices(
+          [REFUSED, price("2026-11-04", "10")],
+          new Set([REFUSED]),
+          {
+            "main.bean": `${PLUGIN}include "prices.bean"\n`,
+            "prices.bean": "\uFEFF2026-11-04priceQAV 10USD\n",
+          },
+          "main.bean",
+        ),
+      ),
+    ).toEqual(["2026-11-04 10"]);
+  });
+
+  it("does not treat a price-like line inside a multi-line narration string as a written price", () => {
+    expect(
+      prices(
+        withoutRefusedImplicitPrices(
+          [REFUSED, price("2026-11-04", "10")],
+          new Set([REFUSED]),
+          {
+            "main.bean": `${PLUGIN}2026-11-04 * "note\n2026-11-04 price QAV 10 USD\n"\n`,
+          },
           "main.bean",
         ),
       ),

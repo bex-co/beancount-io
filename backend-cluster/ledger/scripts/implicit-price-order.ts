@@ -95,6 +95,51 @@ const FIXTURES = {
       .slice(1)
       .join("\n")}\n`,
   },
+  // w31-routine/579: date-glued price, glued amount, all-glued price, and
+  // date-glued transaction with a spaced price below it.
+  dateGluedPrice: {
+    "main.bean": [
+      ...HEAD,
+      ...opens("", "Assets:Broker"),
+      ...buy("Assets:Broker", "2", "100.00"),
+      "",
+      "2026-08-03price QAORD 110.00 USD",
+      "",
+    ].join("\n"),
+  },
+  gluedAmount: {
+    "main.bean": [
+      ...HEAD,
+      ...opens("", "Assets:Broker"),
+      ...buy("Assets:Broker", "2", "100.00"),
+      "",
+      "2026-08-03 price QAORD 110.00USD",
+      "",
+    ].join("\n"),
+  },
+  allGluedPrice: {
+    "main.bean": [
+      ...HEAD,
+      ...opens("", "Assets:Broker"),
+      ...buy("Assets:Broker", "2", "100.00"),
+      "",
+      "2026-08-03priceQAORD 110.00USD",
+      "",
+    ].join("\n"),
+  },
+  dateGluedTxn: {
+    "main.bean": [
+      ...HEAD,
+      ...opens("", "Assets:Broker"),
+      "",
+      '2026-08-03*"Buy"',
+      "  Assets:Broker  2 QAORD {100.00 USD}",
+      "  Assets:Cash",
+      "",
+      PRICE,
+      "",
+    ].join("\n"),
+  },
 };
 
 type Tree = {
@@ -235,7 +280,19 @@ export async function verifyImplicitPriceOrder(): Promise<void> {
     },
     "of two same-day buys in two files, the one on the higher line draws the day's last quote, as stock (w31-routine/368)",
   );
+  for (const [name, fixture] of [
+    ["date-glued-price", FIXTURES.dateGluedPrice],
+    ["glued-amount", FIXTURES.gluedAmount],
+    ["all-glued-price", FIXTURES.allGluedPrice],
+    ["date-glued-txn", FIXTURES.dateGluedTxn],
+  ] as const) {
+    deepStrictEqual(
+      await surfaces(name, fixture),
+      later,
+      `${name} reads in stock's line order across snapshot, commodities, BQL getprice, and at_value balance sheet (w31-routine/579)`,
+    );
+  }
   console.log(
-    "✓ a day's written and drawn prices read in stock's line order (w31-routine/368)",
+    "✓ a day's written and drawn prices read in stock's line order (w31-routine/368, w31-routine/579)",
   );
 }

@@ -87,6 +87,22 @@ const FIXTURES = {
   // The FIFO and STRICT sales take the lot, and the buy back draws as ever.
   fifo: ledger(' "FIFO"', [...BUY, ...SELL, ...BUY_BACK]),
   strict: ledger(' "STRICT"', [...BUY, ...SELL, ...BUY_BACK]),
+  // w31-routine/579: global NONE booking with a same-day date-glued written price
+  // must preserve the written price and place it last.
+  dateGluedWrittenPrice: [
+    'option "booking_method" "NONE"',
+    ledger("", [
+      ...BUY,
+      ...SELL,
+      ...trade(
+        "2026-08-06",
+        "Buy back",
+        "Assets:Broker  2 QANONE {100.00 USD}",
+        "Assets:Cash",
+      ),
+      "2026-08-06price QANONE 110.00 USD",
+    ]),
+  ].join("\n"),
 };
 
 type Tree = {
@@ -218,7 +234,24 @@ export async function verifyNoneImplicitPrices(): Promise<void> {
       `a ${name.toUpperCase()} sale takes the lot and the buy back draws its price, as stock (w31-routine/365)`,
     );
   }
+  deepStrictEqual(
+    await surfaces("date-glued-written-price", FIXTURES.dateGluedWrittenPrice),
+    {
+      errors: [],
+      commodities: pair(
+        ["2026-08-03", "100.00"],
+        ["2026-08-06", "110.00"],
+      ),
+      prices: [
+        quote("2026-08-03", "100.00"),
+        quote("2026-08-06", "120.00"),
+        quote("2026-08-06", "110.00"),
+      ],
+      broker: { USD: "220.00" },
+    },
+    "a date-glued written price under booking_method NONE stays in the stream and is last on the day, as stock (w31-routine/579)",
+  );
   console.log(
-    "✓ implicit_prices draws stock's prices on a NONE account (w31-routine/365)",
+    "✓ implicit_prices draws stock's prices on a NONE account (w31-routine/365, w31-routine/579)",
   );
 }
