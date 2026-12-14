@@ -2571,5 +2571,89 @@
     "ledger": "zero-amounts.bean",
     "source": "w5/1516",
     "query": "SELECT date, account, neg(units(position)) AS amount, -number AS n WHERE currency = 'IRAUSD' ORDER BY date, account"
+  },
+  {
+    "id": "balances-where-year",
+    "ledger": "balances-order.bean",
+    "source": "w31-routine/598",
+    "query": "BALANCES WHERE year = 2026"
+  },
+  {
+    "id": "balances-where-year-multi",
+    "ledger": "main.bean",
+    "source": "w31-routine/598",
+    "query": "BALANCES WHERE year = 2025"
+  },
+  {
+    "id": "balances-where-payee",
+    "ledger": "main.bean",
+    "source": "w31-routine/598",
+    "query": "BALANCES WHERE payee = 'CITY MARKET'"
+  },
+  {
+    "id": "balances-at-units-where-year",
+    "ledger": "main.bean",
+    "source": "w31-routine/598",
+    "query": "BALANCES AT units WHERE year = 2026"
+  },
+  {
+    "id": "balances-at-cost-where-payee",
+    "ledger": "main.bean",
+    "source": "w31-routine/598",
+    "query": "BALANCES AT cost WHERE payee = 'Broker'"
+  },
+  {
+    "id": "balances-from-open-on-where-expenses",
+    "ledger": "main.bean",
+    "source": "w31-routine/598",
+    "query": "BALANCES FROM OPEN ON 2026-07-01 WHERE account ~ '^Expenses:'"
+  },
+  {
+    "id": "balances-from-year-where-payee",
+    "ledger": "main.bean",
+    "source": "w31-routine/598",
+    "query": "BALANCES FROM year = 2026 WHERE payee = 'CITY MARKET'"
+  },
+  {
+    "id": "balances-where-cost-label-empty",
+    "ledger": "cost-label.bean",
+    "source": "w31-routine/598",
+    "query": "BALANCES WHERE cost_label = ''"
+  },
+  {
+    "id": "balances-at-units-where-cost-label-null",
+    "ledger": "cost-label.bean",
+    "source": "w31-routine/598",
+    "query": "BALANCES AT units WHERE cost_label IS NULL"
+  },
+  {
+    "id": "balances-at-cost-where-cost-label-null",
+    "ledger": "cost-label.bean",
+    "source": "w31-routine/598",
+    "query": "BALANCES AT cost WHERE cost_label IS NULL"
+  },
+  {
+    "id": "balances-at-units-where-cost-label-value",
+    "ledger": "cost-label.bean",
+    "source": "w31-routine/598",
+    "query": "BALANCES AT units WHERE cost_label = 'grant-1'"
+  },
+  {
+    "id": "balances-where-entry-meta",
+    "ledger": "main.bean",
+    "source": "w31-routine/598",
+    "query": "BALANCES WHERE entry_meta('note') = 'entry-level'"
+  },
+  {
+    "id": "balances-where-balance-gt",
+    "ledger": "main.bean",
+    "source": "w31-routine/598",
+    "query": "BALANCES WHERE balance > 0"
+  },
+  {
+    "id": "balances-where-limit-refused",
+    "ledger": "main.bean",
+    "source": "w31-routine/598",
+    "query": "BALANCES WHERE year = 2026 LIMIT 1"
   }
 ]

@@ -272,6 +272,7 @@ import { hasAccountIds, withStockHasAccount } from "./stock-has-account";
 import { parseDateLiteralError, withStockParseDate } from "./stock-parse-date";
 import { withStockMetaComparisons } from "./stock-meta-comparisons";
 import { withStockBalancesOrder } from "./stock-balances-order";
+import { withStockBalancesWhere } from "./stock-balances-where";
 import {
   otherAccountsError,
   repeatedAccountsOf,
@@ -2567,6 +2568,10 @@ export async function queryLedgerFilesResultInProcess(
       }
       try {
         // An impossible date stops stock's parser before anything else does.
+        // Expand `BALANCES … WHERE …` before SELECT-scoped guards and rewriters
+        // (w31-routine/598); all BALANCES-aware pre-guards above still read the
+        // user's original query.
+        const balancesExpanded = withStockBalancesWhere(query);
         const refused =
           dateLiteralError(query) ??
           parseDateLiteralError(query, localTodayStr()) ??
@@ -2599,8 +2604,12 @@ export async function queryLedgerFilesResultInProcess(
           mixedComparisonError(query) ??
           // Last: a guard above names a composite comparison more exactly.
           entryAccountsError(query) ??
-          otherAccountsError(query, () => repeatedAccountsIn(ledger)) ??
-          postingAccountsError(query, () => repeatedAccountsIn(ledger));
+          otherAccountsError(balancesExpanded, () =>
+            repeatedAccountsIn(ledger),
+          ) ??
+          postingAccountsError(balancesExpanded, () =>
+            repeatedAccountsIn(ledger),
+          );
         if (refused !== undefined) return refused;
         // After the guards, which read the user's spelling (w31-routine/209).
         const run = (text: string) =>
@@ -2612,8 +2621,8 @@ export async function queryLedgerFilesResultInProcess(
           return result;
         return (
           groupByCoverageError(query) ??
-          collapsedInventoryCostError(query, result, run) ??
-          convertedInventoryValueError(query, result, run) ??
+          collapsedInventoryCostError(balancesExpanded, result, run) ??
+          convertedInventoryValueError(balancesExpanded, result, run) ??
           unresolvedNameError(query, result, run) ??
           // The engine lists BALANCES by name, stock by account type (w31-routine/268).
           withStockBalancesOrder(query, result, () =>
@@ -2634,8 +2643,9 @@ export async function queryLedgerFilesResultInProcess(
 }
 
 /**
- * `ledger.query(query)` with the columns and functions the engine reads
- * differently read as stock reads them: `GROUP BY` and `DISTINCT` keys
+ * `ledger.query(query)` with the statements, columns and functions the engine
+ * reads differently read as stock reads them: `BALANCES … WHERE …`
+ * (w31-routine/598), `GROUP BY` and `DISTINCT` keys
  * (w31-routine/235), `cost_label` (w31-routine/209), `parent()` and `leaf()` (w31-routine/210),
  * `accounts` on `#entries` (w31-routine/249), the `findfirst()` match (w31-routine/253), the
  * zero `only()` reads (w31-routine/254), `other_accounts` and `accounts` of a
@@ -2667,11 +2677,14 @@ function queryAsStock(
   query: string,
   files: FileMap,
 ): QueryResult {
-  // Kept by the retry as written: the engine's own reading of a short year
-  // is a wrong date, not the user's spelling (w31-routine/327), and a metadata value
+  // Kept by the retry as written: `BALANCES … WHERE …` runs as its postings
+  // `SELECT` so `WHERE` filters postings rather than the post-aggregation
+  // subquery (w31-routine/598), the engine's own reading of a short year is a
+  // wrong date, not the user's spelling (w31-routine/327), and a metadata value
   // compared unconverted reads no row (w31-routine/372).
+  const base = withStockBalancesWhere(query);
   const dates = withStockParseDate(
-    withStockMetaComparisons(query),
+    withStockMetaComparisons(base),
     localTodayStr(),
   );
   const entries = withStockEntryAccounts(dates.query, () =>
@@ -2743,8 +2756,33 @@ function queryAsStock(
     result = ledger.query(withoutOnly);
   }
   if (hasError(result)) {
-    if (active === dates.query) return dates.finish(result);
-    return dates.finish(tooWide(dates.query) ?? ledger.query(dates.query));
+    const fallback =
+      active === dates.query
+        ? dates.finish(result)
+        : dates.finish(tooWide(dates.query) ?? ledger.query(dates.query));
+    // A syntax error inside the expanded SELECT (for example `BALANCES WHERE
+    // year =` hitting the synthetic `GROUP BY account`) reports the user's own
+    // `BALANCES` syntax error when the original query is also a syntax error
+    // (w31-routine/598).
+    if (
+      base !== query &&
+      fallback.errors.some(
+        (error) =>
+          error.severity === "error" && /^syntax error\b/i.test(error.message),
+      )
+    ) {
+      const original = ledger.query(query);
+      if (
+        original.errors.some(
+          (error) =>
+            error.severity === "error" &&
+            /^syntax error\b/i.test(error.message),
+        )
+      ) {
+        return original;
+      }
+    }
+    return fallback;
   }
   if (active === query) return finish(result);
   const { columns } = mod.query("", query) as QueryResult;

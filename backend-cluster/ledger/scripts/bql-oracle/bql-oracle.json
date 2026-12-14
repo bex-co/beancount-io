@@ -54,6 +54,59 @@
       ],
       "source": "w23-routine/169"
     },
+    "balances-at-cost-where-cost-label-null": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Inventory",
+          "name": "SUM(cost(position))"
+        }
+      ],
+      "ledger": "cost-label.bean",
+      "query": "BALANCES AT cost WHERE cost_label IS NULL",
+      "rows": [
+        [
+          "Assets:Broker",
+          [
+            "260.00 USD"
+          ]
+        ]
+      ],
+      "source": "w31-routine/598"
+    },
+    "balances-at-cost-where-payee": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Inventory",
+          "name": "SUM(cost(position))"
+        }
+      ],
+      "ledger": "main.bean",
+      "query": "BALANCES AT cost WHERE payee = 'Broker'",
+      "rows": [
+        [
+          "Assets:Bank:Checking",
+          [
+            "-615.00 USD"
+          ]
+        ],
+        [
+          "Assets:Invest",
+          [
+            "100.00 EUR",
+            "500.00 USD"
+          ]
+        ]
+      ],
+      "source": "w31-routine/598"
+    },
     "balances-at-cost-where-type-order": {
       "columns": [
         {
@@ -100,6 +153,129 @@
         ]
       ],
       "source": "w31-routine/268"
+    },
+    "balances-at-units-where-cost-label-null": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Inventory",
+          "name": "SUM(units(position))"
+        }
+      ],
+      "ledger": "cost-label.bean",
+      "query": "BALANCES AT units WHERE cost_label IS NULL",
+      "rows": [
+        [
+          "Assets:Broker",
+          [
+            "5 QAVT"
+          ]
+        ]
+      ],
+      "source": "w31-routine/598"
+    },
+    "balances-at-units-where-cost-label-value": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Inventory",
+          "name": "SUM(units(position))"
+        }
+      ],
+      "ledger": "cost-label.bean",
+      "query": "BALANCES AT units WHERE cost_label = 'grant-1'",
+      "rows": [
+        [
+          "Assets:Broker",
+          [
+            "8 QAVT"
+          ]
+        ]
+      ],
+      "source": "w31-routine/598"
+    },
+    "balances-at-units-where-year": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Inventory",
+          "name": "SUM(units(position))"
+        }
+      ],
+      "ledger": "main.bean",
+      "query": "BALANCES AT units WHERE year = 2026",
+      "rows": [
+        [
+          "Assets:Bank:Checking",
+          [
+            "1585.00 USD"
+          ]
+        ],
+        [
+          "Assets:Cash",
+          [
+            "-56.20 USD"
+          ]
+        ],
+        [
+          "Assets:Invest",
+          [
+            "10 STOCK",
+            "100.00 EUR"
+          ]
+        ],
+        [
+          "Income:Salary",
+          [
+            "-3000.00 USD"
+          ]
+        ],
+        [
+          "Expenses:Food",
+          [
+            "56.20 USD"
+          ]
+        ],
+        [
+          "Expenses:Rent",
+          [
+            "800.00 USD"
+          ]
+        ]
+      ],
+      "source": "w31-routine/598"
+    },
+    "balances-from-open-on-where-expenses": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Inventory",
+          "name": "SUM((position))"
+        }
+      ],
+      "ledger": "main.bean",
+      "query": "BALANCES FROM OPEN ON 2026-07-01 WHERE account ~ '^Expenses:'",
+      "rows": [
+        [
+          "Expenses:Food",
+          [
+            "11.00 USD"
+          ]
+        ]
+      ],
+      "source": "w31-routine/598"
     },
     "balances-from-type-order": {
       "columns": [
@@ -165,6 +341,35 @@
         ]
       ],
       "source": "w31-routine/268"
+    },
+    "balances-from-year-where-payee": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Inventory",
+          "name": "SUM((position))"
+        }
+      ],
+      "ledger": "main.bean",
+      "query": "BALANCES FROM year = 2026 WHERE payee = 'CITY MARKET'",
+      "rows": [
+        [
+          "Assets:Cash",
+          [
+            "-45.20 USD"
+          ]
+        ],
+        [
+          "Expenses:Food",
+          [
+            "45.20 USD"
+          ]
+        ]
+      ],
+      "source": "w31-routine/598"
     },
     "balances-renamed-roots": {
       "columns": [
@@ -283,6 +488,241 @@
         ]
       ],
       "source": "w31-routine/268"
+    },
+    "balances-where-balance-gt": {
+      "error": "compile",
+      "ledger": "main.bean",
+      "query": "BALANCES WHERE balance > 0",
+      "source": "w31-routine/598"
+    },
+    "balances-where-cost-label-empty": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Inventory",
+          "name": "SUM((position))"
+        }
+      ],
+      "ledger": "cost-label.bean",
+      "query": "BALANCES WHERE cost_label = ''",
+      "rows": [
+        [
+          "Assets:Cash",
+          [
+            "260.00 USD"
+          ]
+        ],
+        [
+          "Assets:Euro",
+          [
+            "90.00 EUR"
+          ]
+        ],
+        [
+          "Equity:Opening",
+          [
+            "-1000.00 USD"
+          ]
+        ],
+        [
+          "Income:Gains",
+          [
+            "-20.00 USD"
+          ]
+        ]
+      ],
+      "source": "w31-routine/598"
+    },
+    "balances-where-entry-meta": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Inventory",
+          "name": "SUM((position))"
+        }
+      ],
+      "ledger": "main.bean",
+      "query": "BALANCES WHERE entry_meta('note') = 'entry-level'",
+      "rows": [
+        [
+          "Assets:Cash",
+          [
+            "-8.00 USD"
+          ]
+        ],
+        [
+          "Expenses:Food",
+          [
+            "8.00 USD"
+          ]
+        ]
+      ],
+      "source": "w31-routine/598"
+    },
+    "balances-where-limit-refused": {
+      "error": "parse",
+      "ledger": "main.bean",
+      "query": "BALANCES WHERE year = 2026 LIMIT 1",
+      "source": "w31-routine/598"
+    },
+    "balances-where-payee": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Inventory",
+          "name": "SUM((position))"
+        }
+      ],
+      "ledger": "main.bean",
+      "query": "BALANCES WHERE payee = 'CITY MARKET'",
+      "rows": [
+        [
+          "Assets:Cash",
+          [
+            "-45.20 USD"
+          ]
+        ],
+        [
+          "Expenses:Food",
+          [
+            "45.20 USD"
+          ]
+        ]
+      ],
+      "source": "w31-routine/598"
+    },
+    "balances-where-year": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Inventory",
+          "name": "SUM((position))"
+        }
+      ],
+      "ledger": "balances-order.bean",
+      "query": "BALANCES WHERE year = 2026",
+      "rows": [
+        [
+          "Assets:Bank:Checking",
+          [
+            "6640.00 USD"
+          ]
+        ],
+        [
+          "Assets:Bank:Savings",
+          [
+            "10500.00 USD"
+          ]
+        ],
+        [
+          "Assets:Cash",
+          [
+            "49.75 USD"
+          ]
+        ],
+        [
+          "Liabilities:CreditCard:Visa",
+          [
+            "-135.49 USD"
+          ]
+        ],
+        [
+          "Equity:Opening-Balances",
+          [
+            "-13200.00 USD"
+          ]
+        ],
+        [
+          "Income:Salary",
+          [
+            "-4000.00 USD"
+          ]
+        ],
+        [
+          "Expenses:Entertainment:Streaming",
+          [
+            "15.49 USD"
+          ]
+        ],
+        [
+          "Expenses:Food",
+          [
+            "10.25 USD"
+          ]
+        ],
+        [
+          "Expenses:Transport",
+          [
+            "120.00 USD"
+          ]
+        ]
+      ],
+      "source": "w31-routine/598"
+    },
+    "balances-where-year-multi": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Inventory",
+          "name": "SUM((position))"
+        }
+      ],
+      "ledger": "main.bean",
+      "query": "BALANCES WHERE year = 2025",
+      "rows": [
+        [
+          "Assets:Bank:Checking",
+          [
+            "3200.00 USD"
+          ]
+        ],
+        [
+          "Assets:Cash",
+          [
+            "-12.40 USD"
+          ]
+        ],
+        [
+          "Equity:Opening",
+          [
+            "-1000.00 USD"
+          ]
+        ],
+        [
+          "Income:Salary",
+          [
+            "-3000.00 USD"
+          ]
+        ],
+        [
+          "Expenses:Food",
+          [
+            "12.40 USD"
+          ]
+        ],
+        [
+          "Expenses:Rent",
+          [
+            "800.00 USD"
+          ]
+        ]
+      ],
+      "source": "w31-routine/598"
     },
     "bare-price-at-cost": {
       "columns": [
@@ -16345,5 +16785,5 @@
       "source": "w31-routine/357"
     }
   },
-  "sourceHash": "e865818f2517e7b67675ec95501c5c47dd5f8b4ab2f59d9e932b03c93e71a40b"
+  "sourceHash": "8eff2eb175972eee3a95cf869892035cbec5dff52166559d697fd3f969765ab5"
 }

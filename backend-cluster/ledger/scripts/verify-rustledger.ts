@@ -3303,6 +3303,180 @@ async function verifyStockBalancesOrder(): Promise<void> {
 }
 
 /**
+ * Raw `@rustledger/wasm` 0.24.0 evaluates `BALANCES … WHERE …` against its
+ * post-aggregation `(account, balance)` subquery rather than postings, so
+ * every postings column other than `account` crashes with
+ * `column '<col>' not found in subquery result` (and metadata calls like
+ * `entry_meta(...)` silently read NULL). The query path expands
+ * `BALANCES … WHERE …` to its stock postings `SELECT … GROUP BY account`
+ * before `SELECT`-scoped stock rewriters run (`stock-balances-where.ts`,
+ * w31-routine/598). This raw check turns red once the engine evaluates
+ * `BALANCES … WHERE …` over postings itself, so the rewrite can be retired.
+ */
+async function verifyStockBalancesWhere(): Promise<void> {
+  const files = {
+    "main.bean": [
+      "2025-01-01 open Assets:Bank:Checking USD",
+      "2025-01-01 open Assets:Broker",
+      "2025-01-01 open Liabilities:CreditCard:Visa USD",
+      "2025-01-01 open Income:Salary USD",
+      "2025-01-01 open Expenses:Food:Groceries USD",
+      "2025-01-01 open Expenses:Rent USD",
+      '2025-06-01 * "Employer" "2025 pay"',
+      '  note: "keep"',
+      "  Income:Salary  -1000.00 USD",
+      "  Assets:Bank:Checking  1000.00 USD",
+      '2026-01-15 * "TRADER JOES" "Groceries"',
+      '  note: "keep"',
+      "  Expenses:Food:Groceries  215.65 USD",
+      "  Liabilities:CreditCard:Visa  -215.65 USD",
+      '2026-02-01 * "Broker" "Buy labeled VTI"',
+      '  Assets:Broker  2 VTI {150.00 USD, "lot1"}',
+      "  Assets:Bank:Checking  -300.00 USD",
+      '2026-03-01 * "Broker" "Buy unlabeled VTI"',
+      "  Assets:Broker  1 VTI {160.00 USD}",
+      "  Assets:Bank:Checking  -160.00 USD",
+      '2026-08-01 * "Landlord" "August rent"',
+      "  Expenses:Rent  900.00 USD",
+      "  Assets:Bank:Checking  -900.00 USD",
+      "",
+    ].join("\n"),
+  };
+
+  for (const [query, col] of [
+    ["BALANCES WHERE year = 2026", "year"],
+    ["BALANCES WHERE cost_label = ''", "cost_label"],
+  ] as const) {
+    const raw = await withLedger(files, "main.bean", (ledger) =>
+      ledger.query(query),
+    );
+    assert(
+      raw.errors[0]?.message.includes(
+        `column '${col}' not found in subquery result`,
+      ) === true,
+      `raw engine still fails ${query} with subquery-column error (if this fails, stock-balances-where.ts may be removable)`,
+    );
+  }
+
+  const shell = new LedgerShellService(
+    fileMapRepoFactory(files) as never,
+    {} as never,
+  );
+  const runShell = (query: string) =>
+    shell.queryShell({
+      ledgerId: "synthetic/balances-where",
+      userId: undefined,
+      query,
+    });
+
+  const byYear = await runShell("BALANCES WHERE year = 2026");
+  deepStrictEqual(
+    byYear.table?.types,
+    [
+      { name: "account", dtype: "str" },
+      { name: "balance", dtype: "Inventory" },
+    ],
+    "BALANCES WHERE year = 2026 keeps account/balance headers and dtypes",
+  );
+  deepStrictEqual(
+    byYear.table?.rows.map((row) => row[0]),
+    [
+      "Assets:Bank:Checking",
+      "Assets:Broker",
+      "Liabilities:CreditCard:Visa",
+      "Expenses:Food:Groceries",
+      "Expenses:Rent",
+    ],
+    "BALANCES WHERE year = 2026 returns stock rows in account-type order",
+  );
+
+  const byPayee = await runShell("BALANCES WHERE payee = 'TRADER JOES'");
+  deepStrictEqual(
+    byPayee.table?.rows,
+    [
+      ["Liabilities:CreditCard:Visa", { USD: "-215.65" }],
+      ["Expenses:Food:Groceries", { USD: "215.65" }],
+    ],
+    "BALANCES WHERE payee = 'TRADER JOES' matches stock",
+  );
+
+  const atUnits = await runShell("BALANCES AT units WHERE year = 2026");
+  deepStrictEqual(
+    atUnits.table?.rows.find((row) => row[0] === "Assets:Broker"),
+    ["Assets:Broker", { VTI: "3" }],
+    "BALANCES AT units WHERE year = 2026 sums units",
+  );
+
+  const atCost = await runShell("BALANCES AT cost WHERE payee = 'Broker'");
+  deepStrictEqual(
+    atCost.table?.rows,
+    [
+      ["Assets:Bank:Checking", { USD: "-460.00" }],
+      ["Assets:Broker", { USD: "460.00" }],
+    ],
+    "BALANCES AT cost WHERE payee = 'Broker' sums cost",
+  );
+
+  const openOn = await runShell(
+    "BALANCES FROM OPEN ON 2026-07-01 WHERE account ~ '^Expenses:'",
+  );
+  deepStrictEqual(
+    openOn.table?.rows,
+    [["Expenses:Rent", { USD: "900.00" }]],
+    "BALANCES FROM OPEN ON 2026-07-01 WHERE account ~ '^Expenses:' excludes pre-open expenses",
+  );
+
+  const emptyLabel = await runShell("BALANCES WHERE cost_label = ''");
+  deepStrictEqual(
+    emptyLabel.table?.rows.map((row) => row[0]),
+    [
+      "Assets:Bank:Checking",
+      "Liabilities:CreditCard:Visa",
+      "Income:Salary",
+      "Expenses:Food:Groceries",
+      "Expenses:Rent",
+    ],
+    "BALANCES WHERE cost_label = '' returns non-cost postings only",
+  );
+
+  const nullLabel = await runShell("BALANCES WHERE cost_label IS NULL");
+  deepStrictEqual(
+    nullLabel.table?.rows,
+    [["Assets:Broker", { VTI: "1" }]],
+    "BALANCES WHERE cost_label IS NULL returns unlabeled lots only",
+  );
+
+  const byMeta = await runShell("BALANCES WHERE entry_meta('note') = 'keep'");
+  deepStrictEqual(
+    byMeta.table?.rows.map((row) => row[0]),
+    [
+      "Assets:Bank:Checking",
+      "Liabilities:CreditCard:Visa",
+      "Income:Salary",
+      "Expenses:Food:Groceries",
+    ],
+    "BALANCES WHERE entry_meta('note') = 'keep' evaluates on postings",
+  );
+
+  for (const invalid of [
+    "BALANCES WHERE balance > 0",
+    "BALANCES WHERE year = 2026 LIMIT 1",
+  ]) {
+    let failed = false;
+    try {
+      await runShell(invalid);
+    } catch {
+      failed = true;
+    }
+    assert(failed, `${invalid} is refused as in stock beanquery`);
+  }
+
+  console.log(
+    "✓ BALANCES WHERE evaluates on postings with stock cost_label, entry_meta, AT units/cost, FROM OPEN ON, and account-type order (w31-routine/598)",
+  );
+}
+
+/**
  * RAW WASM validity — deliberately BYPASSES the sanitization pre-pass
  * (`neutralizeIncludedOptionsAndPlugins` + fava-plugin stripping) that the
  * production `parseLedgerFiles` pipeline applies. Used below to CONTRAST raw
@@ -18733,6 +18907,8 @@ poptag #qa-pushed
   await verifyStockFunctionGaps();
   // w31-routine/268: the engine lists BALANCES by name, stock by account type.
   await verifyStockBalancesOrder();
+  // w31-routine/598: raw BALANCES WHERE evaluates on the post-aggregation subquery.
+  await verifyStockBalancesWhere();
   // w23-routine/m20: replay the stock beanquery oracle through the shell service.
   await verifyFilteredPrint();
   // w31-routine/322: the engine's PRINT drops costs, prices and metadata, and windows.
