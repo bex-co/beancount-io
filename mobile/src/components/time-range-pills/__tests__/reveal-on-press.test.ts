@@ -183,6 +183,9 @@ describe("TimeRangePills post-initial layout reveal (w23-routine/246, w23-routin
       if (id === "@/common/haptics") {
         return { haptics: { selection() {} } };
       }
+      if (id === "@/common/theme/spacing") {
+        return { iconActionSize: 44 };
+      }
       if (id === "./reveal-offset") {
         return revealOffset;
       }

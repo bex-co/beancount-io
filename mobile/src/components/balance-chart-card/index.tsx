@@ -173,6 +173,7 @@ export function BalanceChartCard({
         value={range}
         options={rangeOptions}
         onChange={setRange}
+        endsCard
       />
     </DashboardCard>
   );

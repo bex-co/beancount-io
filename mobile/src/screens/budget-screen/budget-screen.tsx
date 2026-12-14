@@ -28,7 +28,12 @@ import { useTranslations } from "@/common/hooks/use-translations";
 import { GetLedgerIntervalTotalsDocument } from "@/generated-graphql/graphql";
 import { LoadingTile } from "@/components/loading-tile";
 import { FadeInView } from "@/components/crossfade";
-import { Button, DashboardCard, TimeRangePills } from "@/components";
+import {
+  Button,
+  DashboardCard,
+  PILL_SLOP_V,
+  TimeRangePills,
+} from "@/components";
 import { rangePillText } from "@/common/series-util";
 import { LedgerGuard, useLedgerGuard } from "@/components/ledger-guard";
 import { ThemedRefreshControl } from "@/components/dashboard-scroll-view";
@@ -69,6 +74,11 @@ const getStyles = (theme: ColorTheme) =>
       paddingTop: space.lg,
       paddingBottom: space.xxl,
       flexGrow: 1,
+    },
+    // The range pills' row already ends in the band that takes their taps, so
+    // the first card keeps its 16 pt from the pills' drawing (w23-routine/418).
+    listUnderPills: {
+      paddingTop: space.lg - PILL_SLOP_V,
     },
     stateContainer: {
       flex: 1,
@@ -220,6 +230,7 @@ function BudgetScreenImpl(): JSX.Element {
 
   const isFirstLoad = loading && groups.length === 0;
   const hasContent = isFirstLoad || groups.length > 0;
+  const listStyle = [styles.list, hasContent && styles.listUnderPills];
 
   return (
     <SafeAreaView edges={["bottom"]} style={styles.container}>
@@ -262,7 +273,7 @@ function BudgetScreenImpl(): JSX.Element {
 
       {isFirstLoad ? (
         // Skeleton in the same card the loaded state uses, so nothing shifts.
-        <View style={styles.list}>
+        <View style={listStyle}>
           <DashboardCard bleed>
             <LoadingTile height={CARD_SKELETON_HEIGHT} mx={gutter} />
           </DashboardCard>
@@ -276,7 +287,7 @@ function BudgetScreenImpl(): JSX.Element {
             ref={listRef}
             data={groups}
             keyExtractor={(group) => `${group.account}::${group.currency}`}
-            contentContainerStyle={styles.list}
+            contentContainerStyle={listStyle}
             alwaysBounceVertical
             showsVerticalScrollIndicator={false}
             indicatorStyle={isDark ? "white" : "default"}

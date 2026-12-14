@@ -2,6 +2,7 @@ import fs from "fs";
 import path from "path";
 import vm from "vm";
 import ts from "typescript";
+import { space } from "../../../common/theme/spacing";
 
 // w21/862: a failed first load was a bare "Failed to load budgets" with no Retry,
 // and a failed pull left an unhandled rejection. w23-routine/352: the Retry tile
@@ -67,9 +68,16 @@ function renderFailedBudgetScreen(refetch: () => Promise<unknown>): {
       fontSizes: stub,
       fontWeights: stub,
       gutter: 16,
-      space: stub,
+      // Real numbers: the list's top gutter is computed from them.
+      space,
       relaxLineHeights: (styles: unknown) => styles,
       useTheme: () => ({ colorTheme: stub, name: "light" }),
+    },
+    "@/components": {
+      Button: "Button",
+      DashboardCard: "DashboardCard",
+      PILL_SLOP_V: 8,
+      TimeRangePills: "TimeRangePills",
     },
     "@/common/content-column": { contentColumn: {} },
     "@/common/hooks": { useThemeStyle: (fn: any) => fn(stub) },

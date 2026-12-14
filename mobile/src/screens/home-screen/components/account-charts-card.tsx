@@ -323,6 +323,7 @@ export function AccountChartsCard({
           value={range}
           options={rangeOptions}
           onChange={setRange}
+          endsCard
         />
       </FadeInView>
     </DashboardCard>

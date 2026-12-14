@@ -346,6 +346,7 @@ describe("TimeRangePills live font-scale remeasurement", () => {
     },
     "@/common/hooks/use-theme-style": themeHooks,
     "@/common/haptics": { haptics: { selection() {} } },
+    "@/common/theme/spacing": { iconActionSize: 44 },
     "./reveal-offset": {
       selectedPillRevealOffset: (layout: { x: number }) => layout.x,
       pillScrollTarget: () => null,

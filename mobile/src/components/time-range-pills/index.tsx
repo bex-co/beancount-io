@@ -23,6 +23,7 @@ import {
   space,
 } from "@/common/theme";
 import { easeStandard } from "@/common/theme/motion-easing";
+import { iconActionSize } from "@/common/theme/spacing";
 import { useThemeStyle } from "@/common/hooks/use-theme-style";
 import { pillScrollTarget, selectedPillRevealOffset } from "./reveal-offset";
 
@@ -62,6 +63,14 @@ type TimeRangePillsProps<T extends PillKey> = {
    * is a rapid browse surface where a tick per tap becomes noise.
    */
   haptics?: boolean;
+  /**
+   * The row is the last thing in a `DashboardCard`, so the band under the
+   * pills that takes their taps can lie over the card's bottom padding instead
+   * of adding to the card's height. Leave it off wherever anything is laid out
+   * after the row: a later sibling is drawn over the band and takes its taps
+   * (w23-routine/418).
+   */
+  endsCard?: boolean;
 };
 
 type PillLayout = { x: number; y: number; width: number; height: number };
@@ -88,11 +97,12 @@ export const PILL_HEIGHT = PILL_PADDING_V * 2 + 16;
 /**
  * The pill is drawn 28 pt tall; a tap a little above or below missed it. Slop
  * brings the target to 44 pt without changing how the row looks (w21/998).
+ * The strip is a ScrollView, which takes no touch outside its own bounds, so
+ * the row carries the same band as padding above and below the pills: without
+ * it a tap just below a pill did nothing (w23-routine/418).
  */
-const PILL_HIT_SLOP = {
-  top: (44 - PILL_HEIGHT) / 2,
-  bottom: (44 - PILL_HEIGHT) / 2,
-};
+export const PILL_SLOP_V = (iconActionSize - PILL_HEIGHT) / 2;
+const PILL_HIT_SLOP = { top: PILL_SLOP_V, bottom: PILL_SLOP_V };
 
 const getStyles = (theme: ColorTheme) =>
   StyleSheet.create({
@@ -100,14 +110,13 @@ const getStyles = (theme: ColorTheme) =>
       flexDirection: "row",
       justifyContent: "center",
       alignItems: "center",
-      paddingTop: space.sm,
+      paddingVertical: PILL_SLOP_V,
     },
     // A scrolling row is left-aligned and gutter-inset instead of centred:
     // centring content wider than the viewport just clips both ends.
     scrollRow: {
       justifyContent: "flex-start",
       paddingHorizontal: gutter,
-      paddingBottom: space.sm,
     },
     // Fills the viewport so a row that fits stays centred; once the pills
     // outgrow it the container takes their width and the ends scroll into
@@ -122,6 +131,11 @@ const getStyles = (theme: ColorTheme) =>
     scrollView: {
       flexGrow: 0,
       flexShrink: 0,
+    },
+    // Gives the band under the pills back to the card's bottom padding, so the
+    // card is laid out exactly as before the band.
+    endsCard: {
+      marginBottom: -PILL_SLOP_V,
     },
     // Pill internals are a self-contained segmented control; these compact
     // metrics are intentional and not part of the shared spacing scale.
@@ -177,6 +191,7 @@ export function TimeRangePills<T extends PillKey>({
   onChange,
   scrollable = false,
   haptics: hapticsEnabled = true,
+  endsCard = false,
 }: TimeRangePillsProps<T>): JSX.Element {
   const styles = useThemeStyle(getStyles);
   // Keyed on the live scale so a text-size change while the app is open
@@ -411,7 +426,7 @@ export function TimeRangePills<T extends PillKey>({
       // A row that fits should not rubber-band under a stray drag.
       alwaysBounceHorizontal={scrollable}
       keyboardShouldPersistTaps="handled"
-      style={styles.scrollView}
+      style={[styles.scrollView, endsCard && styles.endsCard]}
       onLayout={(event) => {
         const nextWidth = event.nativeEvent.layout.width;
         const resized =

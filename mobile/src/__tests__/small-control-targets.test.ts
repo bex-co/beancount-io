@@ -6,7 +6,8 @@ import { iconActionSize, rowMinHeight, space } from "../common/theme/spacing";
 // w23-routine/417: six controls on Home, Budget and New Transaction took taps
 // in a box 21 to 34 pt tall, and a tap a little above or below one did
 // nothing. Their styles read tokens getStyles cannot evaluate outside the app,
-// so each box is computed from its source, as the range pills' is (w21/998).
+// so each box is computed from its source, as the range pills' is (w21/998,
+// w23-routine/418).
 const read = (file: string) =>
   fs.readFileSync(path.join(__dirname, "..", file), "utf8").replace(/\s+/g, "");
 
@@ -165,5 +166,159 @@ describe("small controls take taps in a 44 pt box", () => {
         "style={styles.toggle}onPress={()=>setExpanded((value)=>!value)}",
       ),
     ).toBe(true);
+  });
+
+  describe("the range pills", () => {
+    const source = read("components/time-range-pills/index.tsx");
+    const metrics = () => {
+      const padding = constant(source, "PILL_PADDING_V");
+      const height = constant(source, "PILL_HEIGHT", {
+        PILL_PADDING_V: padding,
+      });
+      return {
+        height,
+        slop: constant(source, "PILL_SLOP_V", { PILL_HEIGHT: height }),
+      };
+    };
+
+    it("take taps 8 pt above and below their 28 pt drawing", () => {
+      const { height, slop } = metrics();
+      // The drawing the height models: 6 pt of padding above and below a
+      // label of 16 pt type.
+      expect(
+        style(source, "pill").includes("paddingVertical:PILL_PADDING_V"),
+      ).toBe(true);
+      expect(style(source, "label").includes("fontSize:fontSizes.sm")).toBe(
+        true,
+      );
+      expect(height).toBe(28);
+      const hitSlop = constant(source, "PILL_HIT_SLOP", { PILL_SLOP_V: slop });
+      // Nothing at the sides: neighbouring pills are 6 pt apart.
+      expect(Object.keys(hitSlop).join()).toBe("top,bottom");
+      expect(hitSlop.top).toBe(slop);
+      expect(hitSlop.bottom).toBe(slop);
+      expect(height + slop * 2 >= 44).toBe(true);
+      expect(
+        source.includes("style={styles.pill}hitSlop={PILL_HIT_SLOP}"),
+      ).toBe(true);
+    });
+
+    it("lie inside their strip, slop and all", () => {
+      // A ScrollView takes no touch outside its bounds: a strip that ended at
+      // the pills' bottom edge left the slop below them dead.
+      expect(style(source, "row").includes("paddingVertical:PILL_SLOP_V")).toBe(
+        true,
+      );
+      for (const variant of ["fitRow", "scrollRow"]) {
+        expect(
+          /padding(Top|Bottom|Vertical)/.test(style(source, variant)),
+        ).toBe(false);
+      }
+      expect(
+        source.includes(
+          "contentContainerStyle={[styles.row,scrollable?styles.scrollRow:styles.fitRow,]}",
+        ),
+      ).toBe(true);
+      // Only a row that ends its card gives the band back, over the card's
+      // bottom padding.
+      expect(
+        style(source, "endsCard").includes("marginBottom:-PILL_SLOP_V"),
+      ).toBe(true);
+      expect(
+        source.includes(
+          "style={[styles.scrollView,endsCard&&styles.endsCard]}",
+        ),
+      ).toBe(true);
+      expect(source.includes("endsCard=false,")).toBe(true);
+      const card = read("components/dashboard-card/index.tsx");
+      expect(style(card, "card").includes("paddingVertical:space.lg")).toBe(
+        true,
+      );
+      expect(space.lg >= metrics().slop).toBe(true);
+    });
+
+    it("keep the band clear of what follows them on every screen", () => {
+      const callers: string[] = [];
+      const walk = (dir: string) => {
+        for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+          const file = path.join(dir, entry.name);
+          if (entry.isDirectory()) {
+            if (entry.name !== "__tests__") walk(file);
+          } else if (
+            /\.tsx$/.test(entry.name) &&
+            fs.readFileSync(file, "utf8").includes("<TimeRangePills")
+          ) {
+            callers.push(path.relative(path.join(__dirname, ".."), file));
+          }
+        }
+      };
+      walk(path.join(__dirname, ".."));
+      // A new caller decides here whether its row ends a card.
+      expect(callers.sort()).toEqual([
+        "components/balance-chart-card/index.tsx",
+        "screens/account-picker-screen/account-picker-screen.tsx",
+        "screens/budget-screen/budget-screen.tsx",
+        "screens/home-screen/components/account-charts-card.tsx",
+        "screens/reports-screen/reports-screen.tsx",
+      ]);
+
+      // Home's chart card and account detail end with the row: the band lies
+      // over the card's bottom padding and nothing moves.
+      expect(
+        read("screens/home-screen/components/account-charts-card.tsx").includes(
+          "onChange={setRange}endsCard/></FadeInView></DashboardCard>",
+        ),
+      ).toBe(true);
+      expect(
+        read("components/balance-chart-card/index.tsx").includes(
+          "onChange={setRange}endsCard/></DashboardCard>",
+        ),
+      ).toBe(true);
+
+      // On Reports and Budget a list follows the row and would be drawn over
+      // the band, so the band stays in the layout and the list's top gutter
+      // gives up as much: the first card stays 16 pt below the pills.
+      const reports = read("screens/reports-screen/reports-screen.tsx");
+      expect(
+        reports.includes(
+          "<TimeRangePillsvalue={timeRange}options={rangeOptions}onChange={setTimeRange}/>",
+        ),
+      ).toBe(true);
+      expect(
+        reports.includes("contentContainerStyle={reportScrollStyles.content}"),
+      ).toBe(true);
+      expect(
+        read(
+          "screens/reports-screen/components/report-scroll-style.ts",
+        ).includes("content:{paddingTop:space.lg-PILL_SLOP_V,}"),
+      ).toBe(true);
+
+      const budget = read("screens/budget-screen/budget-screen.tsx");
+      expect(budget.includes("onChange={changeSpan}/>")).toBe(true);
+      expect(budget.includes("endsCard")).toBe(false);
+      expect(
+        style(budget, "listUnderPills").includes(
+          "paddingTop:space.lg-PILL_SLOP_V",
+        ),
+      ).toBe(true);
+      expect(style(budget, "list").includes("paddingTop:space.lg,")).toBe(true);
+      // Under the pills, and only there: they show exactly when hasContent.
+      expect(budget.includes("{hasContent&&(<TimeRangePills")).toBe(true);
+      expect(
+        budget.includes(
+          "constlistStyle=[styles.list,hasContent&&styles.listUnderPills];",
+        ),
+      ).toBe(true);
+      expect(budget.includes("<Viewstyle={listStyle}>")).toBe(true);
+      expect(budget.includes("contentContainerStyle={listStyle}")).toBe(true);
+      expect(budget.includes("styles.list}")).toBe(false);
+
+      // The account picker's chips scroll and are followed by their list, so
+      // they keep the band in the layout too.
+      const picker = read(
+        "screens/account-picker-screen/account-picker-screen.tsx",
+      );
+      expect(picker.includes("endsCard")).toBe(false);
+    });
   });
 });
