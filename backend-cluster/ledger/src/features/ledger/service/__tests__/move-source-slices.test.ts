@@ -1449,3 +1449,149 @@ describe("target open push scopes and post-move movedHashes (w31-routine/493)", 
     },
   );
 });
+
+// w31-routine/574: date-glued transactions, notes, and documents moved out of
+// a pushtag/pushmeta scope must keep the scope's tags (and metadata for
+// transactions alone) identically to spaced headers.
+describe("moveSourceSlices for date-glued entries inside pushtag/pushmeta (w31-routine/574)", () => {
+  const GLUED_TXN = [
+    '2026-01-15*"Glued Coffee"',
+    "  Expenses:Food  5.00 USD",
+    "  Assets:Cash   -5.00 USD",
+  ].join("\n");
+  const GLUED_TXN_KW = [
+    '2026-01-15txn "Glued Txn"',
+    "  Expenses:Food  6.00 USD",
+    "  Assets:Cash   -6.00 USD",
+  ].join("\n");
+  const GLUED_NOTE = '2026-01-16note Assets:Cash "hi"';
+  const GLUED_DOC = '2026-01-16document Assets:Cash "local.txt"';
+  const FIXTURE = [
+    "2026-01-01 open Expenses:Food USD",
+    "2026-01-01 open Assets:Cash USD",
+    "",
+    "pushtag #trip",
+    'pushmeta proj: "alpha"',
+    GLUED_TXN,
+    GLUED_TXN_KW,
+    GLUED_NOTE,
+    GLUED_DOC,
+    "popmeta proj:",
+    "poptag #trip",
+    "",
+  ].join("\n");
+
+  const D_TXN = {
+    type: "transaction",
+    date: "2026-01-15",
+    flag: "*",
+    narration: "Glued Coffee",
+    tags: ["trip"],
+    links: [],
+    postings: [
+      { account: "Expenses:Food", units: { number: "5.00", currency: "USD" } },
+      { account: "Assets:Cash", units: { number: "-5.00", currency: "USD" } },
+    ],
+  } as DirectiveJson;
+  const D_TXN_KW = {
+    type: "transaction",
+    date: "2026-01-15",
+    flag: "*",
+    narration: "Glued Txn",
+    tags: ["trip"],
+    links: [],
+    postings: [
+      { account: "Expenses:Food", units: { number: "6.00", currency: "USD" } },
+      { account: "Assets:Cash", units: { number: "-6.00", currency: "USD" } },
+    ],
+  } as DirectiveJson;
+  const D_NOTE = {
+    type: "note",
+    date: "2026-01-16",
+    account: "Assets:Cash",
+    comment: "hi",
+  } as DirectiveJson;
+  const D_DOC = {
+    type: "document",
+    date: "2026-01-16",
+    account: "Assets:Cash",
+    path: "local.txt",
+  } as DirectiveJson;
+
+  const ids = buildEntryIdMap([D_TXN, D_TXN_KW, D_NOTE, D_DOC]);
+  const textById = new Map<string, string>([
+    [ids.get(D_TXN)!, GLUED_TXN],
+    [ids.get(D_TXN_KW)!, GLUED_TXN_KW],
+    [ids.get(D_NOTE)!, GLUED_NOTE],
+    [ids.get(D_DOC)!, GLUED_DOC],
+  ]);
+
+  beforeEach(() => {
+    files = { "main.bean": FIXTURE, "local.txt": "receipt\n" };
+    sourceFiles = ["main.bean"];
+    findMock.mockImplementation(
+      async (fileMap: Record<string, string>, _e: unknown, hash: string) => {
+        const text = textById.get(hash);
+        const block = splitIntoBlocks(fileMap["main.bean"]!).find(
+          (candidate) => candidate.text === text,
+        );
+        if (!block) return null;
+        return {
+          file: "main.bean",
+          slice: block.text,
+          sha256: sliceSha256(block.text),
+          startLine: block.startLine,
+          endLine: block.endLine,
+          localOccurrence: 0,
+        };
+      },
+    );
+    parseMock.mockImplementation(async () => ({
+      directives: [D_TXN, D_TXN_KW, D_NOTE, D_DOC],
+      errors: [],
+      sourceDetails: {},
+    }));
+  });
+
+  it.each([true, false])(
+    "preserves pushtag and pushmeta and rewrites document paths when moving date-glued entries (dryRun=%s)",
+    async (dryRun) => {
+      const expected = [
+        [
+          '2026-01-15*"Glued Coffee" #trip',
+          '  proj: "alpha"',
+          "  Expenses:Food  5.00 USD",
+          "  Assets:Cash   -5.00 USD",
+        ].join("\n"),
+        [
+          '2026-01-15txn "Glued Txn" #trip',
+          '  proj: "alpha"',
+          "  Expenses:Food  6.00 USD",
+          "  Assets:Cash   -6.00 USD",
+        ].join("\n"),
+        '2026-01-16note Assets:Cash "hi" #trip',
+        '2026-01-16document Assets:Cash "../local.txt" #trip',
+      ];
+      const result = await service().moveSourceSlices({
+        ledgerId: "alice/main",
+        userId: "user-1",
+        entries: [
+          { entryHash: ids.get(D_TXN)!, sha256sum: sliceSha256(GLUED_TXN) },
+          {
+            entryHash: ids.get(D_TXN_KW)!,
+            sha256sum: sliceSha256(GLUED_TXN_KW),
+          },
+          { entryHash: ids.get(D_NOTE)!, sha256sum: sliceSha256(GLUED_NOTE) },
+          { entryHash: ids.get(D_DOC)!, sha256sum: sliceSha256(GLUED_DOC) },
+        ],
+        toPath: "2026/moved.bean",
+        includeFrom: "main.bean",
+        dryRun,
+      });
+      expect(result.preview.map(({ text }) => text)).toEqual(expected);
+      if (!dryRun) {
+        expect(files["2026/moved.bean"]).toBe(`${expected.join("\n\n")}\n`);
+      }
+    },
+  );
+});

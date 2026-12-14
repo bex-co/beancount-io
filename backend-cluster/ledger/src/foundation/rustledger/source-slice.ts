@@ -695,9 +695,13 @@ export function probeBlocks(text: string): SourceBlock[] {
   return [...blocks, ...indented].sort((a, b) => a.startLine - b.startLine);
 }
 
-/** A transaction's first line: a date, then a flag or `txn`. */
+/**
+ * A transaction's first line: a date, optional horizontal whitespace
+ * (including stray `\r`, w31-routine/347), then `txn` or a flag (`*`, `!`,
+ * `&`, `#`, `?`, `%`, or a single uppercase letter; w31-routine/574).
+ */
 const TRANSACTION = new RegExp(
-  String.raw`^${SOURCE_DATE}[ \t]+(?:txn|[*!&#?%]|[A-Z])(?=[\s"]|$)`,
+  String.raw`^${SOURCE_DATE}[ \t\r]*(?:(?:txn|[*!&#?%])(?=[ \t\r\n"^;]|#[A-Za-z0-9_/.-]|$)|[A-Z](?=[ \t\r\n]|$))`,
   "u",
 );
 
@@ -1391,7 +1395,7 @@ const DATED_KEYWORDS = new Set([
 /** The directives besides transactions that Beancount gives pushed tags (`_finalize_tags_links`, w21/655). */
 const STACK_TAGGED_KEYWORDS = new Set(["note", "document"]);
 const DATED_HEADER_RE = new RegExp(
-  String.raw`^${SOURCE_DATE}[^\S\r\n]+(\S+)`,
+  String.raw`^${SOURCE_DATE}[ \t\r]*(${DATED_HEADER_TOKEN})`,
   "u",
 );
 const OWN_TAG_RE = /#([A-Za-z0-9\-_/.]+)/gu;

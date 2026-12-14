@@ -11,6 +11,7 @@ import {
   findEntrySliceBySourceSha,
   includeTraversalOrder,
   indexDatedBlocks,
+  isTransactionBlock,
   loadedFiles,
   normalizeSliceReplacement,
   replaceSliceInFile,
@@ -2579,5 +2580,270 @@ describe("endPushScopePlan (w31-routine/493)", () => {
       insertBeforeLine: 1,
       open: [{ pop: "poptag #recovered", push: "pushtag #recovered" }],
     });
+  });
+});
+
+// w31-routine/574: date-glued headers (valid zero-error Beancount syntax with
+// no whitespace after the date) must be recognized by isTransactionBlock,
+// markPostingLines, and withPushScope identically to spaced headers.
+describe("date-glued headers (w31-routine/574)", () => {
+  const blockOf = (text: string) => {
+    const [block] = splitIntoBlocks(`${text}\n`);
+    if (!block) throw new Error(`no block for ${JSON.stringify(text)}`);
+    return block;
+  };
+
+  it.each([
+    '2026-01-15*"Glued"',
+    '2026-01-15* "Glued space"',
+    '2026-01-15!"Bang"',
+    '2026-01-15&"Amp"',
+    '2026-01-15?"Question"',
+    '2026-01-15%"Pct"',
+    '2026-01-15#"Hash"',
+    '2026-01-15# "Hash space"',
+    "2026-01-15##t1",
+    "2026-01-15*#t1",
+    "2026-01-15*^l1",
+    "2026-01-15*;comment",
+    "2026-01-15*",
+    '2026-01-15txn "Glued txn"',
+    '2026-01-15txn"Glued quote"',
+    "2026-01-15txn",
+    "2026-01-15txn#t1",
+    '2026-01-15P "Cap flag"',
+    "2026-01-15P",
+    '2026/01/15*"Slash"',
+    '2026-1-5*"Unpadded"',
+    '2026-01-15\r*"Stray CR"',
+    '2026-01-15 * "Spaced control"',
+    '2026-01-15 txn "Spaced txn control"',
+  ])("isTransactionBlock matches %j", (header) => {
+    const text = `${header}\n  Expenses:Food  5.00 USD\n  Assets:Cash  -5.00 USD`;
+    expect(isTransactionBlock(blockOf(text))).toBe(true);
+  });
+
+  it.each([
+    "2026-01-15open Assets:Cash",
+    "2026-01-15close Assets:Cash",
+    "2026-01-15balance Assets:Cash 0 USD",
+    "2026-01-15pad Assets:Cash Equity:Opening",
+    '2026-01-15note Assets:Cash "hi"',
+    '2026-01-15document Assets:Cash "local.txt"',
+    '2026-01-15custom"budget" Expenses:Food "monthly" 1 USD',
+    "2026-01-15commodity EUR",
+    "2026-01-15commodityEUR",
+    '2026-01-15event"location" "NYC"',
+    "2026-01-15price EUR 1.10 USD",
+    "2026-01-15priceEUR 1.10 USD",
+    '2026-01-15query"q" "SELECT 1"',
+    "2026-01-15 open Assets:Cash",
+    '2026-01-15#tag "Not a flag"',
+    '2026-01-15txnx "Invalid"',
+    '2026-01-15PP "Invalid"',
+    '2026-01-15P"Invalid"',
+    '2026-01-15** "Double flag"',
+  ])("isTransactionBlock rejects non-transaction %j", (header) => {
+    const [block] = splitIntoBlocks(`${header}\n`);
+    const candidate = block ?? {
+      startLine: 0,
+      endLine: 1,
+      text: header,
+      isDated: true,
+      headerEndLine: 0,
+    };
+    expect(isTransactionBlock(candidate)).toBe(false);
+  });
+
+  it("marks posting lines in buildSourceDetailsProbe for date-glued transactions", () => {
+    const source = [
+      "2026-01-01open Assets:Cash",
+      "2026-01-01open Expenses:Food",
+      "",
+      '2026-01-15*"Glued"',
+      "  Expenses:Food  5.00 USD",
+      "  Assets:Cash   -5.00 USD",
+      "",
+      '2026/01/16txn "Slash glued"',
+      "  Expenses:Food  6.00 USD",
+      "  Assets:Cash   -6.00 USD",
+      "",
+      '2026-1-17!"Unpadded"',
+      "  Expenses:Food  7.00 USD",
+      "  Assets:Cash   -7.00 USD",
+      "",
+    ].join("\n");
+    const probe = buildSourceDetailsProbe(
+      { "main.bean": source },
+      { "main.bean": source },
+      (text) => text,
+      true,
+    );
+    const lines = probe.files["main.bean"]!.split("\n");
+    expect(lines).toContain(`    ${probe.markerKey}: 5`);
+    expect(lines).toContain(`    ${probe.markerKey}: 6`);
+    expect(lines).toContain(`    ${probe.markerKey}: 9`);
+    expect(lines).toContain(`    ${probe.markerKey}: 10`);
+    expect(lines).toContain(`    ${probe.markerKey}: 13`);
+    expect(lines).toContain(`    ${probe.markerKey}: 14`);
+  });
+
+  it("preserves pushtag and pushmeta scopes on date-glued transactions, notes, and documents while leaving other directives untouched", () => {
+    const gluedTxn = [
+      '2026-01-15*"Glued Coffee"',
+      "  Expenses:Food  5.00 USD",
+      "  Assets:Cash   -5.00 USD",
+    ].join("\n");
+    const gluedTxnKw = [
+      '2026-01-15txn "Glued Txn"',
+      "  Expenses:Food  4.00 USD",
+      "  Assets:Cash   -4.00 USD",
+    ].join("\n");
+    const gluedTxnQuote = [
+      '2026-01-15txn"Glued Quote"',
+      "  Expenses:Food  3.00 USD",
+      "  Assets:Cash   -3.00 USD",
+    ].join("\n");
+    const gluedHash = [
+      '2026-01-15#"Glued Hash"',
+      "  Expenses:Food  2.00 USD",
+      "  Assets:Cash   -2.00 USD",
+    ].join("\n");
+    const gluedCap = [
+      '2026-01-15P "Glued Cap"',
+      "  Expenses:Food  1.00 USD",
+      "  Assets:Cash   -1.00 USD",
+    ].join("\n");
+    const slashGlued = [
+      '2026/01/15*"Slash Coffee" ; receipt',
+      "  Expenses:Food  5.00 USD",
+      "  Assets:Cash   -5.00 USD",
+    ].join("\n");
+    const unpaddedGlued = [
+      '2026-1-5*"Unpadded"#trip',
+      "  Expenses:Food  5.00 USD",
+      "  Assets:Cash   -5.00 USD",
+    ].join("\n");
+    const gluedNote = '2026-01-16note Assets:Cash "hi"';
+    const gluedNoteQuote = '2026-01-16note Assets:Cash"hi"';
+    const gluedDoc = '2026-01-16document Assets:Cash "local.txt"';
+    const untouched = [
+      "2026-01-16open Assets:Bank USD",
+      "2026-01-16close Assets:Old",
+      "2026-01-16balance Assets:Cash 0.00 USD",
+      "2026-01-16pad Assets:Cash Equity:Opening",
+      "2026-01-16commodity EUR",
+      "2026-01-16commodityEUR",
+      "2026-01-16price EUR 1.10 USD",
+      "2026-01-16priceEUR 1.10 USD",
+      '2026-01-16event"location" "Lyon"',
+      '2026-01-16 event"location" "Paris"',
+      '2026-01-16custom"budget" Expenses:Food "monthly" 1.00 USD',
+      '2026-01-16query"q" "SELECT 1"',
+    ];
+    const entries = [
+      gluedTxn,
+      gluedTxnKw,
+      gluedTxnQuote,
+      gluedHash,
+      gluedCap,
+      slashGlued,
+      unpaddedGlued,
+      gluedNote,
+      gluedNoteQuote,
+      gluedDoc,
+      ...untouched,
+    ];
+    const files: FileMap = {
+      "main.bean": [
+        "pushtag #trip",
+        "pushtag #work",
+        'pushmeta proj: "alpha"',
+        ...entries,
+        "popmeta proj:",
+        "poptag #work",
+        "poptag #trip",
+        "",
+      ].join("\n"),
+    };
+    const blocks = splitIntoBlocks(files["main.bean"]!).filter(
+      (block) => block.isDated,
+    );
+    expect(blocks).toHaveLength(entries.length);
+    const slices: EntrySlice[] = blocks.map((block) => ({
+      file: "main.bean",
+      slice: block.text,
+      sha256: sliceSha256(block.text),
+      startLine: block.startLine,
+      endLine: block.endLine,
+      localOccurrence: 0,
+    }));
+    const result = slicesWithPushScopes(files, slices);
+
+    expect(result[0]).toBe(
+      [
+        '2026-01-15*"Glued Coffee" #trip #work',
+        '  proj: "alpha"',
+        "  Expenses:Food  5.00 USD",
+        "  Assets:Cash   -5.00 USD",
+      ].join("\n"),
+    );
+    expect(result[1]).toBe(
+      [
+        '2026-01-15txn "Glued Txn" #trip #work',
+        '  proj: "alpha"',
+        "  Expenses:Food  4.00 USD",
+        "  Assets:Cash   -4.00 USD",
+      ].join("\n"),
+    );
+    expect(result[2]).toBe(
+      [
+        '2026-01-15txn"Glued Quote" #trip #work',
+        '  proj: "alpha"',
+        "  Expenses:Food  3.00 USD",
+        "  Assets:Cash   -3.00 USD",
+      ].join("\n"),
+    );
+    expect(result[3]).toBe(
+      [
+        '2026-01-15#"Glued Hash" #trip #work',
+        '  proj: "alpha"',
+        "  Expenses:Food  2.00 USD",
+        "  Assets:Cash   -2.00 USD",
+      ].join("\n"),
+    );
+    expect(result[4]).toBe(
+      [
+        '2026-01-15P "Glued Cap" #trip #work',
+        '  proj: "alpha"',
+        "  Expenses:Food  1.00 USD",
+        "  Assets:Cash   -1.00 USD",
+      ].join("\n"),
+    );
+    expect(result[5]).toBe(
+      [
+        '2026/01/15*"Slash Coffee" #trip #work ; receipt',
+        '  proj: "alpha"',
+        "  Expenses:Food  5.00 USD",
+        "  Assets:Cash   -5.00 USD",
+      ].join("\n"),
+    );
+    // Inline `#trip` glued to the narration is deduplicated; `#work` and `proj` are added.
+    expect(result[6]).toBe(
+      [
+        '2026-1-5*"Unpadded"#trip #work',
+        '  proj: "alpha"',
+        "  Expenses:Food  5.00 USD",
+        "  Assets:Cash   -5.00 USD",
+      ].join("\n"),
+    );
+    // Note and document take pushed tags alone, not pushmeta (w31-routine/370).
+    expect(result.slice(7, 10)).toEqual([
+      '2026-01-16note Assets:Cash "hi" #trip #work',
+      '2026-01-16note Assets:Cash"hi" #trip #work',
+      '2026-01-16document Assets:Cash "local.txt" #trip #work',
+    ]);
+    // Every other dated directive stays byte for byte unchanged.
+    expect(result.slice(10)).toEqual(untouched);
   });
 });

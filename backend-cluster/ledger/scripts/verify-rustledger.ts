@@ -18674,8 +18674,225 @@ poptag #qa-pushed
   await verifyCostAndIdGuardKeywordAliases();
   await verifyQuotedMetaEscapesAndPushmeta();
   await verifyBulkEntriesOpenPushScopes();
+  await verifyDateGluedSourceSlice();
 
   console.log("\nAll rustledger engine checks passed.");
+}
+
+/**
+ * w31-routine/574: date-glued headers (`2026-12-12*"Glued"`,
+ * `2026-12-13txn "Glued"`, `2026-01-16note …`, `2026-01-16document …`,
+ * `2026-01-01open …`, `2026-02-01close …`) must match `isTransactionBlock`,
+ * `markPostingLines`, `withPushScope`, and `openLocations`/`closeLocations`
+ * identically to spaced headers on the live engine.
+ */
+async function verifyDateGluedSourceSlice(): Promise<void> {
+  // 1. Repro A: elided zero-residual postings on date-glued transactions must
+  // drop false-positive E1001 (never opened) and E1003 (closed) errors.
+  const reproA = [
+    "2026-01-01 open Expenses:Food:Coffee",
+    "2026-01-01 open Assets:Bank:Checking",
+    "2026-01-01 open Expenses:Closed",
+    "2026-02-01 close Expenses:Closed",
+    "",
+    '2026-12-12*"Glued"',
+    "  Expenses:Food:Coffee  5.00 USD",
+    "  Assets:Bank:Checking -5.00 USD",
+    "  Expenses:QA20261214:NeverOpened",
+    "",
+    '2026-12-13txn "Glued txn"',
+    "  Expenses:Food:Coffee  6.00 USD",
+    "  Assets:Bank:Checking -6.00 USD",
+    "  Expenses:Closed",
+    "",
+    '2026/12/14*"Slash glued"',
+    "  Expenses:Food:Coffee  7.00 USD",
+    "  Assets:Bank:Checking -7.00 USD",
+    "  Expenses:QA20261214:NeverOpened",
+    "",
+    '2026-1-15*"Unpadded glued"',
+    "  Expenses:Food:Coffee  8.00 USD",
+    "  Assets:Bank:Checking -8.00 USD",
+    "  Expenses:Closed",
+    "",
+  ].join("\n");
+  const parsedA = await parseLedgerFilesInProcess(
+    { "main.bean": reproA },
+    "main.bean",
+  );
+  deepStrictEqual(
+    parsedA.errors,
+    [],
+    "date-glued transactions with elided zero-residual postings raise no E1001/E1003 (w31-routine/574)",
+  );
+
+  // 2. Posting-level source line numbers (markPostingLines) work on date-glued
+  // transactions through the real journal filter path.
+  const journalA = new LedgerJournalService(
+    fileMapRepoFactory({ "main.bean": reproA }) as never,
+    {} as never,
+  );
+  const countFilter = async (filter: string) =>
+    (
+      await journalA.getJournal({
+        ledgerId: "synthetic/date-glued-posting-lines",
+        userId: undefined,
+        query: { filter, directiveTypes: [DirectiveType.Transaction] },
+      })
+    ).total;
+  deepStrictEqual(
+    await countFilter('any(lineno:"^7$" account:Coffee)'),
+    1,
+    'markPostingLines annotates posting line 7 of 2026-12-12*"Glued" (w31-routine/574)',
+  );
+  deepStrictEqual(
+    await countFilter('any(lineno:"^12$" account:Coffee)'),
+    1,
+    'markPostingLines annotates posting line 12 of 2026-12-13txn "Glued txn" (w31-routine/574)',
+  );
+
+  // 3. Repro B: moving date-glued transactions, note, and document out of
+  // pushtag + pushmeta preserves tags on all four and metadata on transactions
+  // alone, keeping errors at 0 after reload.
+  const filesB: Record<string, string> = {
+    "main.bean": [
+      'option "operating_currency" "USD"',
+      "2026-01-01 open Expenses:Food USD",
+      "2026-01-01 open Assets:Cash USD",
+      "",
+      "pushtag #trip",
+      'pushmeta proj: "alpha"',
+      '2026-01-15*"Glued Coffee"',
+      "  Expenses:Food  5.00 USD",
+      "  Assets:Cash   -5.00 USD",
+      '2026-01-15txn "Glued Txn"',
+      "  Expenses:Food  6.00 USD",
+      "  Assets:Cash   -6.00 USD",
+      '2026-01-16note Assets:Cash "hi"',
+      '2026-01-16document Assets:Cash "local.txt"',
+      "popmeta proj:",
+      "poptag #trip",
+      "",
+    ].join("\n"),
+    "local.txt": "receipt\n",
+  };
+  const { factory: factoryB } = committingRepo(filesB);
+  const journalB = new LedgerJournalService(factoryB as never, {} as never);
+  const paramsB = { ledgerId: "synthetic/date-glued-move", userId: "usr_1" };
+  type RowB = {
+    entry_hash: string;
+    narration?: string;
+    comment?: string;
+    filename?: string;
+    tags?: string[];
+    meta?: Record<string, unknown>;
+    source?: { sha256sum: string } | null;
+  };
+  const rowsB = async () =>
+    (
+      await journalB.getJournal({
+        ...paramsB,
+        userId: undefined,
+        query: { includeSource: true },
+      })
+    ).data as unknown as RowB[];
+  const listedB = await rowsB();
+  const findB = (list: RowB[], match: (row: RowB) => boolean, label: string) => {
+    const found = list.find(match);
+    if (!found?.source) {
+      throw new Error(`verifyDateGluedSourceSlice: missing row for ${label}`);
+    }
+    return found;
+  };
+  const targetsB = [
+    findB(listedB, (row) => row.narration === "Glued Coffee", "Glued Coffee"),
+    findB(listedB, (row) => row.narration === "Glued Txn", "Glued Txn"),
+    findB(listedB, (row) => row.comment === "hi", "note"),
+    findB(listedB, (row) => row.filename === "local.txt", "document"),
+  ];
+  const movedB = await journalB.moveSourceSlices({
+    ...paramsB,
+    entries: targetsB.map((row) => ({
+      entryHash: row.entry_hash,
+      sha256sum: row.source!.sha256sum,
+    })),
+    toPath: "2026/moved.bean",
+    includeFrom: "main.bean",
+  });
+  deepStrictEqual(
+    movedB.validation.newErrors,
+    [],
+    "moving date-glued scoped entries previews and commits cleanly (w31-routine/574)",
+  );
+  deepStrictEqual(
+    filesB["2026/moved.bean"],
+    [
+      '2026-01-15*"Glued Coffee" #trip',
+      '  proj: "alpha"',
+      "  Expenses:Food  5.00 USD",
+      "  Assets:Cash   -5.00 USD",
+      "",
+      '2026-01-15txn "Glued Txn" #trip',
+      '  proj: "alpha"',
+      "  Expenses:Food  6.00 USD",
+      "  Assets:Cash   -6.00 USD",
+      "",
+      '2026-01-16note Assets:Cash "hi" #trip',
+      "",
+      '2026-01-16document Assets:Cash "../local.txt" #trip',
+      "",
+    ].join("\n"),
+    "moved date-glued entries keep #trip and transaction-only proj metadata (w31-routine/574)",
+  );
+  const reloadedB = await rowsB();
+  const afterTxn = findB(
+    reloadedB,
+    (row) => row.narration === "Glued Coffee",
+    "Glued Coffee after move",
+  );
+  const afterNote = findB(
+    reloadedB,
+    (row) => row.comment === "hi",
+    "note after move",
+  );
+  const afterDoc = findB(
+    reloadedB,
+    (row) => row.filename === "local.txt",
+    "document after move",
+  );
+  deepStrictEqual(
+    [
+      afterTxn.tags,
+      afterTxn.meta?.["proj"],
+      afterNote.tags,
+      afterDoc.tags,
+    ],
+    [["trip"], "alpha", ["trip"], ["trip"]],
+    "reloaded moved date-glued entries retain tags and metadata (w31-routine/574)",
+  );
+
+  // 4. Date-glued open/close directives resolve their written locations
+  // (e.g. nounused places the unused-account error on line 2).
+  const gluedOpenClose = [
+    'plugin "beancount.plugins.nounused"',
+    "2026-01-01open Expenses:Unused",
+    "2026-01-01open Assets:Cash",
+    "2026-02-01close Assets:Cash",
+    "",
+  ].join("\n");
+  const parsedOC = await parseLedgerFilesInProcess(
+    { "main.bean": gluedOpenClose },
+    "main.bean",
+  );
+  deepStrictEqual(
+    parsedOC.errors.map((error) => [error.line, error.message]),
+    [[2, "Unused account 'Expenses:Unused'"]],
+    "date-glued open locates nounused error at line 2 (w31-routine/574)",
+  );
+
+  console.log(
+    "✓ date-glued transactions, notes, documents, and opens/closes drop elided E1001/E1003, mark posting lines, preserve push scopes on move, and resolve locations (w31-routine/574)",
+  );
 }
 
 void main()

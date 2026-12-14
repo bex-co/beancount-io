@@ -293,6 +293,88 @@ const LEDGERS: Record<
     ],
     errors: [unopened(SNACKS, 3), unopened(SNACKS, 7)],
   },
+  // w31-routine/574: date-glued transactions whose elided zero-residual posting
+  // stock drops must drop false-positive E1001/E1003 errors identically to
+  // spaced transactions.
+  gluedBlankUnopened: {
+    text: [
+      CASH,
+      "2026-01-01 open Expenses:Food:Coffee",
+      "",
+      '2026-12-12*"Glued"',
+      "  Expenses:Food:Coffee  5.00 USD",
+      "  Assets:Cash          -5.00 USD",
+      `  ${SNACKS}`,
+      "",
+      '2026-12-13txn "Glued txn"',
+      "  Expenses:Food:Coffee  6.00 USD",
+      "  Assets:Cash          -6.00 USD",
+      `  ${SNACKS}`,
+    ].join("\n"),
+    directives: [
+      open("2026-01-01", "Assets:Cash"),
+      open("2026-01-01", "Expenses:Food:Coffee"),
+      transaction("2026-12-12", "Glued", [
+        usd("Expenses:Food:Coffee", "5.00"),
+        usd("Assets:Cash", "-5.00"),
+      ]),
+      transaction("2026-12-13", "Glued txn", [
+        usd("Expenses:Food:Coffee", "6.00"),
+        usd("Assets:Cash", "-6.00"),
+      ]),
+    ],
+    errors: [unopened(SNACKS, 4), unopened(SNACKS, 9)],
+  },
+  gluedBlankClosed: {
+    text: [
+      CASH,
+      "2026-01-01 open Expenses:Food:Coffee",
+      `2026-01-01 open ${SNACKS}`,
+      `2026-02-01 close ${SNACKS}`,
+      "",
+      '2026/08/30*"Slash glued closed"',
+      "  Expenses:Food:Coffee  5.00 USD",
+      "  Assets:Cash          -5.00 USD",
+      `  ${SNACKS}`,
+      "",
+      '2026-8-30txn"Unpadded glued closed"',
+      "  Expenses:Food:Coffee  6.00 USD",
+      "  Assets:Cash          -6.00 USD",
+      `  ${SNACKS}`,
+    ].join("\n"),
+    directives: [
+      open("2026-01-01", "Assets:Cash"),
+      open("2026-01-01", "Expenses:Food:Coffee"),
+      open("2026-01-01", SNACKS),
+      close("2026-02-01", SNACKS),
+      transaction("2026-08-30", "Slash glued closed", [
+        usd("Expenses:Food:Coffee", "5.00"),
+        usd("Assets:Cash", "-5.00"),
+      ]),
+      transaction("2026-08-30", "Unpadded glued closed", [
+        usd("Expenses:Food:Coffee", "6.00"),
+        usd("Assets:Cash", "-6.00"),
+      ]),
+    ],
+    errors: [closed(SNACKS, 6), closed(SNACKS, 11)],
+  },
+  gluedRealUnopened: {
+    text: [
+      CASH,
+      "",
+      '2026-12-12*"Glued real error"',
+      `  ${SNACKS}  5.00 USD`,
+      "  Assets:Cash  -5.00 USD",
+    ].join("\n"),
+    directives: [
+      open("2026-01-01", "Assets:Cash"),
+      transaction("2026-12-12", "Glued real error", [
+        usd(SNACKS, "5.00"),
+        usd("Assets:Cash", "-5.00"),
+      ]),
+    ],
+    errors: [unopened(SNACKS, 3)],
+  },
 };
 
 const engineFor = (text: string) => {
@@ -424,6 +506,22 @@ describe("the write gate over a transaction that names such an account twice", (
   it("adds one when a posting to it leaves and another transaction names it", async () => {
     expect(await added("repro", "onceThenAnother")).toEqual([
       [7, `Account ${SNACKS} was never opened`],
+    ]);
+  });
+});
+
+describe("dropped elided blank postings on date-glued transactions (w31-routine/574)", () => {
+  it("drops false-positive E1001 on date-glued * and txn headers", async () => {
+    expect(await read("gluedBlankUnopened")).toEqual([]);
+  });
+
+  it("drops false-positive E1003 on slash- and unpadded date-glued headers", async () => {
+    expect(await read("gluedBlankClosed")).toEqual([]);
+  });
+
+  it("keeps a genuine E1001 on a non-elided posting in a date-glued transaction", async () => {
+    expect(await read("gluedRealUnopened")).toEqual([
+      [3, `Account ${SNACKS} was never opened`],
     ]);
   });
 });

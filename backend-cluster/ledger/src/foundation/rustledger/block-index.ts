@@ -108,9 +108,15 @@ export function headerNarration(block: SourceBlock): string | undefined {
   return narration;
 }
 
-// A written `2026/08/30 close` is no close_tree close (w31-routine/106).
-const OPEN = new RegExp(String.raw`^${SOURCE_DATE}\s+open\s+(\S+)`, "u");
-const CLOSE = new RegExp(String.raw`^${SOURCE_DATE}\s+close\s+(\S+)`, "u");
+// A written `2026/08/30 close` or `2026-08-30close` is no close_tree close (w31-routine/106, w31-routine/574).
+const OPEN = new RegExp(
+  String.raw`^${SOURCE_DATE}[ \t\r]*open[ \t\r]+([^\s;]+)`,
+  "u",
+);
+const CLOSE = new RegExp(
+  String.raw`^${SOURCE_DATE}[ \t\r]*close[ \t\r]+([^\s;]+)`,
+  "u",
+);
 
 /** Where each account's first directive matching `pattern` is written, in include order. */
 function accountLocations(
