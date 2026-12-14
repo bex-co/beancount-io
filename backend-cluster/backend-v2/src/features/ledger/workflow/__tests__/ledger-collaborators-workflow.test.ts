@@ -302,6 +302,77 @@ describe("LedgerCollaboratorsWorkflow authorization", () => {
     },
   );
 
+  // w31-routine/550: GraphQL delivers permission as an unvalidated String.
+  it.each(["superadmin", "READ", "", "   ", "read\u0000"])(
+    "refuses invalid permission %j on preview and commit before authorization or upstream calls",
+    async (bad) => {
+      for (const input of [undefined, { dryRun: false }, { dryRun: true }]) {
+        await expect(
+          workflow.addOrUpdateCollaborator({
+            identity,
+            ledgerId,
+            collaborator: "newbie",
+            permission: bad as never,
+            input,
+          }),
+        ).rejects.toMatchObject({
+          name: "BadUserInputError",
+          category: "BAD_USER_INPUT",
+          metadata: {
+            field: "permission",
+            hint: expect.stringMatching(/read.*write.*admin/),
+          },
+        });
+      }
+      expect(authorizeOrThrow).not.toHaveBeenCalled();
+      expect(getPublicApiClient).not.toHaveBeenCalled();
+      expect(listLedgerCollaborators).not.toHaveBeenCalled();
+      expect(getLedgerCollaboratorPermission).not.toHaveBeenCalled();
+      expect(addOrUpdateLedgerCollaborator).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([undefined, null])(
+    "treats %p permission as the repository default on preview and commit",
+    async (permission) => {
+      const preview = await workflow.addOrUpdateCollaborator({
+        identity,
+        ledgerId,
+        collaborator: "newbie",
+        permission,
+        input: { dryRun: true },
+      });
+      expect(addOrUpdateLedgerCollaborator).not.toHaveBeenCalled();
+      expect(preview).toMatchObject({
+        success: true,
+        dryRun: true,
+        preview: {
+          collaborator: "newbie",
+          current: null,
+          requested: null,
+          warnings: [
+            "This would add newbie to owner/main with the repository default access.",
+            "If newbie names no known user, applying this would fail.",
+          ],
+        },
+      });
+
+      const commit = await workflow.addOrUpdateCollaborator({
+        identity,
+        ledgerId,
+        collaborator: "newbie",
+        permission,
+      });
+      expect(commit).toMatchObject({ success: true, dryRun: false });
+      expect(addOrUpdateLedgerCollaborator).toHaveBeenCalledWith(
+        "owner",
+        "main",
+        "newbie",
+        { permission: null },
+      );
+    },
+  );
+
   it("rethrows other collaborator-update failures unchanged", async () => {
     addOrUpdateLedgerCollaborator.mockRejectedValueOnce(
       new Error("team is full"),

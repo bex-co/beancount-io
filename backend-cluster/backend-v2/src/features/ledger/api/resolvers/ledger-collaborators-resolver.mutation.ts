@@ -22,7 +22,7 @@ class AddCollaboratorArgs {
   collaborator: string;
 
   @Field(() => String, { nullable: true })
-  permission?: "read" | "write" | "admin";
+  permission?: "read" | "write" | "admin" | null;
 
   @Field(() => Boolean, {
     nullable: true,

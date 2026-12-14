@@ -86,6 +86,37 @@ function collaboratorNotFound(
   );
 }
 
+const COLLABORATOR_PERMISSIONS = ["read", "write", "admin"] as const;
+type CollaboratorPermission = (typeof COLLABORATOR_PERMISSIONS)[number];
+
+function isCollaboratorPermission(
+  value: unknown,
+): value is CollaboratorPermission {
+  return (
+    typeof value === "string" &&
+    (COLLABORATOR_PERMISSIONS as readonly string[]).includes(value)
+  );
+}
+
+/**
+ * GraphQL takes `permission` as a plain `String`, so arbitrary values used to
+ * pass through to previews and the ledger service while REST and MCP refused
+ * them via Zod (w31-routine/550). Refusing here aligns all three surfaces
+ * without a breaking GraphQL enum rename.
+ */
+function assertCollaboratorPermission(
+  permission: unknown,
+): asserts permission is CollaboratorPermission | null | undefined {
+  if (permission === undefined || permission === null) return;
+  if (!isCollaboratorPermission(permission)) {
+    throw new BadUserInputError(
+      'permission must be one of "read", "write", or "admin"',
+      "permission",
+      'Pass "read", "write", or "admin", or omit permission to use the repository default.',
+    );
+  }
+}
+
 /**
  * A blank collaborator name is refused here rather than only in the adapters'
  * schemas, because GraphQL hands its string argument over unvalidated. Sent
@@ -132,7 +163,7 @@ export type CollaboratorData = {
   isAdmin?: boolean;
   created?: string;
   lastLogin?: string;
-  permission?: "read" | "write" | "admin";
+  permission?: CollaboratorPermission;
 };
 
 export type CollaboratorPermissionData = {
@@ -157,8 +188,8 @@ export type CollaboratorPermissionData = {
  */
 type CollaboratorPreview = {
   collaborator: string;
-  current: "read" | "write" | "admin" | null;
-  requested: "read" | "write" | "admin" | null;
+  current: CollaboratorPermission | null;
+  requested: CollaboratorPermission | null;
   warnings: string[];
 };
 
@@ -174,7 +205,7 @@ export interface ILedgerCollaboratorsWorkflow {
     identity: Identity;
     ledgerId: string;
     collaborator: string;
-    permission?: "read" | "write" | "admin";
+    permission?: CollaboratorPermission | null;
     input?: { dryRun?: boolean };
   }): Promise<CollaboratorMutationResult>;
 
@@ -253,7 +284,7 @@ export class LedgerCollaboratorsWorkflow implements ILedgerCollaboratorsWorkflow
     ledgerOwner: string,
     ledgerName: string,
     collaborator: string,
-  ): Promise<"read" | "write" | "admin" | null> {
+  ): Promise<CollaboratorPermission | null> {
     let response;
     try {
       response =
@@ -268,9 +299,7 @@ export class LedgerCollaboratorsWorkflow implements ILedgerCollaboratorsWorkflow
     const value = response.data?.success
       ? response.data.data?.permission
       : undefined;
-    return value === "read" || value === "write" || value === "admin"
-      ? value
-      : null;
+    return isCollaboratorPermission(value) ? value : null;
   }
 
   /**
@@ -324,11 +353,12 @@ export class LedgerCollaboratorsWorkflow implements ILedgerCollaboratorsWorkflow
     identity: Identity;
     ledgerId: string;
     collaborator: string;
-    permission?: "read" | "write" | "admin";
+    permission?: CollaboratorPermission | null;
     input?: { dryRun?: boolean };
   }): Promise<CollaboratorMutationResult> {
     const { identity, ledgerId, collaborator, permission, input } = params;
     assertCollaboratorName(collaborator);
+    assertCollaboratorPermission(permission);
     await this.authorization.authorizeOrThrow({
       principal: identity,
       action: AUTHORIZATION_ACTIONS.LEDGER_COLLABORATORS_UPDATE,
@@ -399,7 +429,7 @@ export class LedgerCollaboratorsWorkflow implements ILedgerCollaboratorsWorkflow
           ledgerOwner,
           ledgerName,
           collaborator,
-          { permission: permission || null },
+          { permission: permission ?? null },
         );
     } catch (error) {
       throw translateUnknownUser(error, collaborator);
@@ -539,8 +569,6 @@ export class LedgerCollaboratorsWorkflow implements ILedgerCollaboratorsWorkflow
       throw new InternalServerError("Failed to fetch collaborators");
     }
 
-    const validPermissions = ["read", "write", "admin"] as const;
-
     const permissionResults = await Promise.allSettled(
       response.data.data.map(async (user: UserPublic) => {
         const permission =
@@ -564,13 +592,9 @@ export class LedgerCollaboratorsWorkflow implements ILedgerCollaboratorsWorkflow
 
         const { user, permission } = result.value;
         const permissionValue = permission.data?.data?.permission;
-        const validatedPermission =
-          permissionValue &&
-          validPermissions.includes(
-            permissionValue as (typeof validPermissions)[number],
-          )
-            ? (permissionValue as "read" | "write" | "admin")
-            : undefined;
+        const validatedPermission = isCollaboratorPermission(permissionValue)
+          ? permissionValue
+          : undefined;
 
         return {
           id: user.id ?? undefined,

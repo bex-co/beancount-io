@@ -339,6 +339,57 @@ describe.each(["rest", "gql", "mcp"])(
         await f.close();
       }
     });
+
+    it("renders omitted and explicit null permission as the repository default on preview", async () => {
+      const f = await fixture();
+      try {
+        for (const permissionArg of [{}, { permission: null }]) {
+          const { success, result } = await f.call(surface, "set", {
+            collaborator: "newbie",
+            ...permissionArg,
+            ...echoFor(surface, true),
+          });
+          expect(success).toBe(true);
+          expect(result).toMatchObject({
+            success: true,
+            ...echoFor(surface, true),
+            preview: {
+              collaborator: "newbie",
+              current: null,
+              requested: null,
+            },
+          });
+          expect((result?.preview as { warnings: string[] }).warnings).toEqual([
+            "This would add newbie to alice/main with the repository default access.",
+            "If newbie names no known user, applying this would fail.",
+          ]);
+        }
+        expect(f.updateSpy).not.toHaveBeenCalled();
+      } finally {
+        await f.close();
+      }
+    });
+
+    it.each(["superadmin", "READ", "", "   "])(
+      "refuses invalid permission %j on preview without reading or granting",
+      async (bad) => {
+        const f = await fixture();
+        try {
+          const { success } = await f.call(surface, "set", {
+            collaborator: "newbie",
+            permission: bad,
+            ...echoFor(surface, true),
+          });
+          expect(success).toBe(false);
+          expect(f.authorizeOrThrow).not.toHaveBeenCalled();
+          expect(f.listSpy).not.toHaveBeenCalled();
+          expect(f.permissionSpy).not.toHaveBeenCalled();
+          expect(f.updateSpy).not.toHaveBeenCalled();
+        } finally {
+          await f.close();
+        }
+      },
+    );
   },
 );
 

@@ -1181,6 +1181,68 @@ describe("collaborators through actual adapters, workflow, PDP, and relationship
       }
     },
   );
+  // w31-routine/550: GraphQL takes permission as a plain String and used to
+  // accept arbitrary values in previews and commits while REST and MCP
+  // validated against "read" | "write" | "admin".
+  it.each(["superadmin", "READ", "", "   "])(
+    "refuses invalid permission %j on commit and preview across every surface without upstream calls",
+    async (bad) => {
+      const f = await fixture();
+      try {
+        for (const dryRun of [false, true]) {
+          const rest = await f.request("collaborators/bob", "PUT", {
+            permission: bad,
+            dryRun,
+          });
+          expect(rest.status).toBe(400);
+          expect(await rest.json()).toMatchObject({
+            error: { code: "VALIDATION_FAILED" },
+          });
+
+          const mcp = await f.client.callTool(
+            perOperation({
+              operation: "update",
+              ledger: "alice/main",
+              collaborator: "bob",
+              permission: bad,
+              dry_run: dryRun,
+            }),
+          );
+          expect(mcp.isError).toBe(true);
+          expect(mcp.structuredContent).toMatchObject({
+            error: { code: "BAD_USER_INPUT" },
+          });
+
+          const gql = await f.gql(
+            `mutation { addOrUpdateLedgerCollaborator(ledgerId: "alice/main", collaborator: "bob", permission: ${JSON.stringify(bad)}, dryRun: ${String(dryRun)}) { success dryRun preview { collaborator current requested warnings } } }`,
+          );
+          expect(gql.errors).toHaveLength(1);
+          const gqlError = gql.errors![0]!;
+          expect(gqlError.originalError).toMatchObject({
+            category: "BAD_USER_INPUT",
+            metadata: {
+              field: "permission",
+              hint: expect.stringMatching(/read.*write.*admin/),
+            },
+          });
+          const formatted = formatError(gqlError.toJSON(), gqlError);
+          expect(formatted.extensions).toMatchObject({
+            code: "BAD_USER_INPUT",
+            field: "permission",
+            hint: expect.stringMatching(/read.*write.*admin/),
+          });
+        }
+        expect(f.repoGet).not.toHaveBeenCalled();
+        expect(f.getPublicApiClient).not.toHaveBeenCalled();
+        expect(f.list).not.toHaveBeenCalled();
+        expect(f.permission).not.toHaveBeenCalled();
+        expect(f.update).not.toHaveBeenCalled();
+        expect(f.members.get("bob")).toBe("admin");
+      } finally {
+        await f.close();
+      }
+    },
+  );
   it("rejects unknown operations, missing branch inputs, other-ledger targets, and conflicting preview twins without mutation", async () => {
     const f = await fixture(token("alice", "ledger.admin", "alice/main"));
     try {
