@@ -17,6 +17,7 @@ import * as flattenRowsModule from "../components/account-table/flatten-rows";
 import * as accountUtil from "../common/account-util";
 import * as ledgerFileBrowserUtils from "../screens/ledger-file-browser-screen/utils";
 import * as budgetFocus from "../screens/budget-screen/budget-focus";
+import * as postingsUtils from "../screens/multi-postings-transaction/postings-utils";
 import {
   brokenLabels,
   loadAccountText,
@@ -7347,6 +7348,97 @@ describe("Home BudgetCard live font-scale remeasurement", () => {
       pathname: "/budget",
       params: { account: "Expenses:Entertainment:Streaming", currency: "USD" },
     });
+  });
+});
+
+// New Transaction's own posting row. Its labels' keys are pinned with the
+// screen's entry in KEYED_TEXTS below.
+describe("New Transaction PostingRow live font-scale remeasurement", () => {
+  const { PostingRow } = load(
+    "screens/multi-postings-transaction/multi-postings-transaction-screen.tsx",
+    {
+      "react-native": { ...reactNative, TextInput: "TextInput" },
+      "react-native-gesture-handler": { Swipeable: "Swipeable" },
+      "@expo/vector-icons": { Ionicons: "Ionicons" },
+      "@/common/bidi": bidi,
+      "@/common/hooks": partial({ useThemeStyle: themeHooks.useThemeStyle }),
+      "@/common/hooks/use-translations": {
+        useTranslations: () => ({ t: (key: string) => key, locale: "en" }),
+      },
+      "@/common/rtl": partial({
+        LEADING_TEXT_ALIGN: "left",
+        isRtlLayout: () => false,
+        trailingInputTextAlign: () => "right",
+      }),
+      "@/common/theme": partial({
+        fontSizes: { xs: 12, sm: 13, lg: 17 },
+        fontWeights: { regular: "400", medium: "500" },
+        amountStyle: {},
+        amountMaxFontSizeMultiplier: 1.5,
+        prefersStackedLayout: dynamicType.prefersStackedLayout,
+        useTheme: () => ({ colorTheme: {} }),
+      }),
+      "@/common/theme/spacing": { iconActionSize: 44 },
+      "./postings-utils": postingsUtils,
+      "./amount-reading-note": { AmountReadingNote: "AmountReadingNote" },
+    },
+    "exports.PostingRow = PostingRow;",
+  );
+
+  // w23-routine/421: Yoga caches the account button's flex basis, and React
+  // Native restyles a kept node without clearing it. Laid out in the AX2
+  // column, the button came back to the row with its three-line height as its
+  // basis instead of 0. After a live AX2 → large change, a long account beside
+  // a 15-digit amount kept a basis wider than the room left, so the amount sat
+  // 38 pt right and the "auto" switch was cut to "au" until the form closed.
+  it("gives the account button a new node when the row stacks or unstacks, and keeps the amount field", () => {
+    const account = "Expenses:QaProbe:Groceries:Weekly";
+    const props = {
+      posting: postingsUtils.makePosting({
+        id: "p2",
+        account,
+        amountInput: "123456789012.3",
+      }),
+      index: 1,
+      isLast: true,
+      canRemove: true,
+      currency: "USD",
+      minorUnits: 2,
+      commaDecimal: false,
+      onPickAccount: () => {},
+      onChangeAmount: () => {},
+      onChooseReading: () => {},
+      onToggleAuto: () => {},
+      onRemove: () => {},
+      locked: false,
+    };
+    const rows = [1, 1.353, 1.786, 2.143, 1].map((scale) => {
+      fontScale = scale;
+      const row = render(PostingRow, props).children[0] as Node;
+      const [button, amount] = row.children as Node[];
+      expect(button.props.accessibilityLabel).toBe(account);
+      return { button, amount };
+    });
+    const [large, xxxl, ax1, ax2, restored] = rows.map(
+      ({ button }) => button.props.key,
+    );
+
+    expect(typeof large).toBe("string");
+    expect(ax1).not.toEqual(xxxl);
+    expect(restored).toBe(large);
+    // Inside a band the button stays; only its label remounts.
+    expect(xxxl).toBe(large);
+    expect(ax2).toBe(ax1);
+    // The amount controls stay the button's unkeyed sibling at every size, so
+    // React keeps the field, with a half-typed amount and its focus, through
+    // the button's remount.
+    for (const { amount } of rows) {
+      expect(amount.props.key).toBe(undefined);
+      const inputs = findAll(amount, ofType("TextInput"));
+      expect(inputs.length).toBe(1);
+      expect(inputs[0].props.key).toBe(undefined);
+      expect(inputs[0].props.value).toBe("123456789012.3");
+    }
   });
 });
 

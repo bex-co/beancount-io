@@ -446,6 +446,15 @@ const PostingRow = ({
         ]}
       >
         <TouchableOpacity
+          // A new button when the row stacks or unstacks. Laid out in the
+          // stacked column, it caches its height as its flex basis, and React
+          // Native restyles it to `flex: 1` without clearing that cache. After
+          // AX2 → large, a long account beside a wide amount kept a basis
+          // wider than the room left, which pushed the amount right and cut
+          // the "auto" switch at the card edge (w23-routine/421; 419, 420).
+          // It holds only the account's label: the amount field beside it is
+          // kept, with its text and focus.
+          key={stacked ? "account-stacked" : "account-row"}
           style={stacked ? undefined : styles.postingAccountWrap}
           activeOpacity={0.6}
           onPress={onPickAccount}
