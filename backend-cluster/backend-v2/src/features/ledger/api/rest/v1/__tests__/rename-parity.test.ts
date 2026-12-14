@@ -2916,3 +2916,69 @@ describe.each(["rest", "mcp", "gql"])(
     });
   },
 );
+
+// w31-routine/588: astral Unicode paths in glob includes (e.g. `📒/*.bean`)
+// must match by Unicode code point, so moving a file out of the glob is
+// refused with BAD_USER_INPUT / HTTP 400 across REST, GraphQL, and MCP.
+describe.each(["rest", "gql", "mcp"])(
+  "astral Unicode glob include guard via %s (w31-routine/588)",
+  (surface) => {
+    it.each([true, false])(
+      'refuses moving 📒/2026.bean out of include "📒/*.bean" (dryRun=%s)',
+      async (dryRun) => {
+        const f = await fixture(identity, {
+          "main.bean": 'include "📒/*.bean"\n',
+          "📒/2026.bean": "2026-01-01 open Assets:Bank:Checking USD\n",
+        });
+        try {
+          const previewFlag = dryRun
+            ? surface === "mcp"
+              ? { dry_run: true }
+              : { dryRun: true }
+            : {};
+          const refused = await f.call(
+            surface,
+            "📒/2026.bean",
+            "archive/2026.bean",
+            { updateIncludes: true, ...previewFlag },
+          );
+          expect(refused).toMatchObject({
+            success: false,
+            code: "BAD_USER_INPUT",
+            message: expect.stringContaining(
+              "is included by the glob in main.bean",
+            ),
+          });
+          if (surface === "rest") {
+            expect(refused).toMatchObject({ status: 400 });
+          }
+          expect(f.files.has("📒/2026.bean")).toBe(true);
+          expect(f.files.has("archive/2026.bean")).toBe(false);
+          expect(f.change).not.toHaveBeenCalled();
+        } finally {
+          await f.close();
+        }
+      },
+    );
+
+    it('allows renaming 📒/2026.bean within include "📒/*.bean"', async () => {
+      const f = await fixture(identity, {
+        "main.bean": 'include "📒/*.bean"\n',
+        "📒/2026.bean": "2026-01-01 open Assets:Bank:Checking USD\n",
+      });
+      try {
+        const kept = await f.call(surface, "📒/2026.bean", "📒/2027.bean", {
+          updateIncludes: true,
+        });
+        expect(kept.success).toBe(true);
+        expect(
+          (kept.result as { updatedIncludes?: string[] }).updatedIncludes,
+        ).toEqual([]);
+        expect(f.files.has("📒/2027.bean")).toBe(true);
+        expect(f.files.has("📒/2026.bean")).toBe(false);
+      } finally {
+        await f.close();
+      }
+    });
+  },
+);

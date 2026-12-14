@@ -536,6 +536,25 @@ describe("include globs", () => {
     ["**/*.bean", "a/.git2/x.bean", false],
     ["d/**", "d/a/x.bean", true],
     ["d/**/x.bean", "d/x.bean", true],
+    // w31-routine/588: astral Unicode code points (emoji, CJK Ext B) in
+    // literal segments, wildcards, `?`, and `[...]` classes / ranges.
+    ["📒/*.bean", "📒/2026.bean", true],
+    ["📒/*.bean", "archive/2026.bean", false],
+    ["💰*.bean", "💰2026.bean", true],
+    ["💰*.bean", "📒2026.bean", false],
+    ["?.bean", "📒.bean", true],
+    ["?.bean", "📒💰.bean", false],
+    ["[📒💰].bean", "📒.bean", true],
+    ["[📒💰].bean", "💰.bean", true],
+    ["[!📒].bean", "📒.bean", false],
+    ["[!📒].bean", "💰.bean", true],
+    ["[💰-📒].bean", "💳.bean", true],
+    ["[a-📒].bean", "！.bean", true],
+    ["[\uE000-📒].bean", "📒.bean", true],
+    ["𠀀/*.bean", "𠀀/2026.bean", true],
+    ["d/[!]].bean", "d/].bean", false],
+    ["d/[!]].bean", "d/📒.bean", true],
+    ["d/[📒.bean", "d/[📒.bean", true],
   ])("%p matching %p is %p", (pattern, path, matches) => {
     expect(globMatches(pattern, path)).toBe(matches);
   });

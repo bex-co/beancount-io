@@ -602,9 +602,13 @@ type SegmentToken =
   | { kind: "class"; test: (char: string) => boolean };
 
 function segmentTokens(pattern: string): SegmentToken[] {
+  // Iterate by Unicode code points so astral characters (emoji, CJK Ext B)
+  // match `for (const char of name)` in `segmentMatches` and Python/ledger
+  // globbing (w31-routine/588).
+  const chars = [...pattern];
   const tokens: SegmentToken[] = [];
-  for (let i = 0; i < pattern.length; i += 1) {
-    const char = pattern[i]!;
+  for (let i = 0; i < chars.length; i += 1) {
+    const char = chars[i]!;
     if (char === "*") {
       if (tokens.at(-1)?.kind !== "star") tokens.push({ kind: "star" });
       continue;
@@ -616,24 +620,28 @@ function segmentTokens(pattern: string): SegmentToken[] {
     if (char === "[") {
       // fnmatch: `[!…]` negates, and a `]` right after the opening is literal.
       let end = i + 1;
-      if (pattern[end] === "!") end += 1;
-      if (pattern[end] === "]") end += 1;
-      while (end < pattern.length && pattern[end] !== "]") end += 1;
-      if (end < pattern.length) {
-        const body = pattern.slice(i + 1, end);
-        const negate = body.startsWith("!");
-        const set = negate ? body.slice(1) : body;
-        const ranges: [string, string][] = [];
+      if (chars[end] === "!") end += 1;
+      if (chars[end] === "]") end += 1;
+      while (end < chars.length && chars[end] !== "]") end += 1;
+      if (end < chars.length) {
+        const negate = chars[i + 1] === "!";
+        const set = chars.slice(i + 1 + (negate ? 1 : 0), end);
+        const ranges: [number, number][] = [];
         for (let j = 0; j < set.length; j += 1) {
+          const low = set[j]!.codePointAt(0)!;
           if (set[j + 1] === "-" && j + 2 < set.length) {
-            ranges.push([set[j]!, set[j + 2]!]);
+            ranges.push([low, set[j + 2]!.codePointAt(0)!]);
             j += 2;
-          } else ranges.push([set[j]!, set[j]!]);
+          } else ranges.push([low, low]);
         }
         tokens.push({
           kind: "class",
-          test: (c) =>
-            ranges.some(([low, high]) => c >= low && c <= high) !== negate,
+          test: (c) => {
+            const cp = c.codePointAt(0)!;
+            return (
+              ranges.some(([low, high]) => cp >= low && cp <= high) !== negate
+            );
+          },
         });
         i = end;
         continue;
