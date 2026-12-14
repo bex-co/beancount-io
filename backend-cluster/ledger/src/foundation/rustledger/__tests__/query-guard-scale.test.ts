@@ -564,6 +564,12 @@ describe("each query guard at the size cap", () => {
       ),
     ],
     [
+      "many shadowed AS aliases with block comments",
+      groupByCoverageError,
+      (size) =>
+        `SELECT date, ${'/* c */ account AS "date", '.repeat(Math.floor(size / 27))}sum(position) GROUP BY date`,
+    ],
+    [
       "many GROUP BY keys",
       inventoryGroupByError,
       filled("SELECT date GROUP BY ", "x,", "x"),

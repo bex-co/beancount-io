@@ -10,7 +10,8 @@ import {
 import { tokenize } from "./bql-tokens";
 
 /**
- * Bare non-grouped columns under `GROUP BY` (w23-routine/131, w31-routine/529).
+ * Bare non-grouped columns under `GROUP BY` (w23-routine/131, w31-routine/529,
+ * w31-routine/591).
  *
  * rustledger 0.24.0 answers `SELECT account, date … GROUP BY account` with
  * each group's first-row date — silently arbitrary (the group's postings
@@ -35,15 +36,20 @@ import { tokenize } from "./bql-tokens";
  *   numbers, strings), and every other expression shape (including
  *   compound expressions like `(a) + (b)`) abstain. In particular
  *   `length(account)` stays working: deterministic and benign.
- * - A bare item is covered by a textual key (unwrapping redundant outer
- *   grouping parentheses like `GROUP BY account, (date)`), an alias it
- *   defines that a key names, or an unparenthesized ordinal resolving to
- *   its position (dotted names match liberally on either side; `(1)` is
- *   the constant `1`, not ordinal 1). Constants, ORDER BY, HAVING, and
- *   `*` are unchecked even though stock is stricter there: constants
- *   and key filters are harmless, ORDER BY picks are deterministic, and
- *   the engine already refuses bare HAVING refs, stars, and bad
- *   ordinals loudly (all verified live).
+ * - `GROUP BY` keys resolve as rustledger 0.24.0 evaluates them:
+ *   - An unparenthesized integer ordinal (`1`, `2`, …) covers only that
+ *     1-based `SELECT` item (`(1)` is the constant `1`, not ordinal 1).
+ *   - An unparenthesized single identifier (`name`) binds to the last
+ *     `SELECT` item declaring an explicit `AS name` alias when one exists —
+ *     shadowing any bare column of the same name and any earlier duplicate
+ *     `AS name` item — and otherwise covers the underlying column `name`.
+ *   - A parenthesized identifier (`(col)`) or dotted name (`table.col`)
+ *     never binds to an explicit `AS` alias in rustledger; it always covers
+ *     the underlying column (dotted names match liberally on either side).
+ * - Constants, ORDER BY, HAVING, and `*` are unchecked even though stock is
+ *   stricter there: constants and key filters are harmless, ORDER BY picks
+ *   are deterministic, and the engine already refuses bare HAVING refs,
+ *   stars, and bad ordinals loudly (all verified live).
  *
  * Remove once the engine validates GROUP-BY coverage; the live check in
  * `scripts/verify-rustledger.ts` shows when.
@@ -58,7 +64,9 @@ export function groupByCoverageError(query: string): QueryResult | undefined {
   // Literals and block comments may narrate grouping queries.
   const unquoted = blankCommentsAndStrings(query);
   if (!GROUP_BY.test(unquoted)) return undefined;
-  const tokens = tokenize(unquoted);
+  // Strip only block comments before tokenizing so quoted aliases (`AS "date"`)
+  // remain visible to `selectItems` / `aliasName` even on raw unnormalized SQL.
+  const tokens = tokenize(stripBlockComments(query));
   if (tokens === undefined) return undefined;
   const significant = tokens.filter((token) => token.kind !== "space");
   for (const { own } of selectScopes(significant)) {
@@ -70,14 +78,40 @@ export function groupByCoverageError(query: string): QueryResult | undefined {
   return undefined;
 }
 
-type GroupKeys = { ordinals: Set<number>; names: Set<string> };
+/**
+ * Strip closed block comments outside string literals in one linear pass,
+ * leaving quoted strings intact for `tokenize` (which lexes strings itself).
+ */
+function stripBlockComments(query: string): string {
+  if (!query.includes("/*")) return query;
+  let out = "";
+  let copied = 0;
+  for (let at = 0; at < query.length; at += 1) {
+    const ch = query[at];
+    if (ch === "'" || ch === '"') {
+      const close = query.indexOf(ch, at + 1);
+      if (close === -1) break;
+      at = close;
+      continue;
+    }
+    if (ch === "/" && query[at + 1] === "*") {
+      const close = query.indexOf("*/", at + 2);
+      if (close === -1) break;
+      out += `${query.slice(copied, at)} `;
+      copied = close + 2;
+      at = close + 1;
+    }
+  }
+  return copied === 0 ? query : out + query.slice(copied);
+}
 
 /**
- * The `GROUP BY` keys of one `SELECT` scope, or `undefined` when this scope
- * has no `GROUP BY` clause. Keys run to the next clause (`HAVING`, `ORDER BY`,
- * `PIVOT BY`, `LIMIT`), `OFFSET`, `;`, or the end of the scope.
+ * The raw comma-separated `GROUP BY` key token lists of one `SELECT` scope,
+ * or `undefined` when this scope has no `GROUP BY` clause. Keys run to the
+ * next clause (`HAVING`, `ORDER BY`, `PIVOT BY`, `LIMIT`), `OFFSET`, `;`, or
+ * the end of the scope.
  */
-function scopeGroupKeys(own: Own[]): GroupKeys | undefined {
+function scopeGroupKeys(own: Own[]): Own[][] | undefined {
   const keys: Own[][] = [];
   let current: Own[] | undefined;
   for (let i = 0; i < own.length; i += 1) {
@@ -117,40 +151,57 @@ function scopeGroupKeys(own: Own[]): GroupKeys | undefined {
     current.push(entry);
   }
   if (current !== undefined) keys.push(current);
-  if (keys.length === 0) return undefined;
+  return keys.length === 0 ? undefined : keys;
+}
 
-  const ordinals = new Set<number>();
-  const names = new Set<string>();
-  for (const key of keys) {
+/** The uncovered bare column names of one grouped `SELECT` scope. */
+function uncoveredColumns(own: Own[], rawKeys: Own[][]): string[] {
+  const items = selectItems(own);
+  // Explicit `AS` aliases take precedence over underlying column names for
+  // unparenthesized single-identifier `GROUP BY` keys; duplicate aliases
+  // resolve to the last declaring item (verified on both rustledger 0.24.0
+  // and stock beanquery 0.2.0).
+  const aliasTarget = new Map<string, number>();
+  for (let index = 0; index < items.length; index += 1) {
+    const alias = items[index]?.alias;
+    if (alias !== undefined) aliasTarget.set(alias, index);
+  }
+
+  const coveredIndices = new Set<number>();
+  const columnNames = new Set<string>();
+  for (const key of rawKeys) {
     if (key.length === 0) continue;
     // Only an unparenthesized integer is a 1-based SELECT ordinal; `(1)` is
     // the constant expression `1` in both stock beanquery and rustledger.
     if (key.length === 1 && /^\d+$/.test((key[0] as Own).token.text)) {
-      ordinals.add(Number.parseInt((key[0] as Own).token.text, 10) - 1);
+      coveredIndices.add(Number.parseInt((key[0] as Own).token.text, 10) - 1);
       continue;
     }
     const column = bareColumn(key);
-    if (column !== undefined) {
-      names.add(column.fullLower);
-      names.add(column.lastLower);
+    if (column === undefined) continue;
+    // Only an unparenthesized single identifier binds to an explicit `AS`
+    // alias in rustledger 0.24.0; parenthesized `(col)` and dotted `table.col`
+    // keys always resolve to the underlying column instead.
+    if (key.length === 1) {
+      const aliased = aliasTarget.get(column.lastLower);
+      if (aliased !== undefined) {
+        coveredIndices.add(aliased);
+        continue;
+      }
     }
+    columnNames.add(column.fullLower);
+    columnNames.add(column.lastLower);
   }
-  return { ordinals, names };
-}
 
-/** The uncovered bare column names of one grouped `SELECT` scope. */
-function uncoveredColumns(own: Own[], keys: GroupKeys): string[] {
   const uncovered: string[] = [];
-  const items = selectItems(own);
   for (let index = 0; index < items.length; index += 1) {
     const item = items[index] as (typeof items)[number];
     const column = bareColumn(item.expr);
     if (column === undefined) continue;
     const covered =
-      keys.ordinals.has(index) ||
-      keys.names.has(column.fullLower) ||
-      keys.names.has(column.lastLower) ||
-      (item.alias !== undefined && keys.names.has(item.alias));
+      coveredIndices.has(index) ||
+      columnNames.has(column.fullLower) ||
+      columnNames.has(column.lastLower);
     if (!covered) uncovered.push(column.display);
   }
   return uncovered;

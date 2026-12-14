@@ -13688,6 +13688,61 @@ async function main(): Promise<void> {
     "✓ LedgerShellService enforces GROUP-BY coverage across nested subqueries and parenthesized columns/keys (w31-routine/529)",
   );
 
+  // w31-routine/591: explicit `AS` aliases shadow bare columns of the same name
+  // for unparenthesized single-identifier `GROUP BY` keys (and duplicate aliases
+  // bind to the last declaring item), while parenthesized `(name)` binds to the
+  // underlying column instead.
+  const rawShadowedAlias = await withLedger(FILES, "main.beancount", (ledger) =>
+    ledger.query("SELECT date, account AS date, sum(position) GROUP BY date"),
+  );
+  assert(
+    rawShadowedAlias.rows.length === 3 &&
+      !rawShadowedAlias.errors.some((e) => e.severity === "error"),
+    "raw engine still returns arbitrary first-row dates when an AS alias shadows a bare column (w31-routine/591)",
+  );
+  for (const [query, column] of [
+    ["SELECT date, account AS date, sum(position) GROUP BY date", '"date"'],
+    [
+      "SELECT account, date AS account, sum(position) GROUP BY account",
+      '"account"',
+    ],
+    ["SELECT date, year(date) AS date, sum(position) GROUP BY date", '"date"'],
+    ['SELECT date, account AS "date", sum(position) GROUP BY date', '"date"'],
+    ["SELECT date AS d, account AS d, sum(position) GROUP BY d", '"date"'],
+    [
+      "SELECT date, account AS date, sum(position) GROUP BY (date), 1",
+      '"account"',
+    ],
+    [
+      "SELECT date AS d, count(*) FROM (SELECT account AS d, date) GROUP BY (d)",
+      '"date"',
+    ],
+  ] as const) {
+    await rejects(
+      () => coverageShell.queryShell({ ...coverageParams, query }),
+      (err: unknown) =>
+        err instanceof BadUserInputError &&
+        err.message.includes(`Bare column ${column}`),
+    );
+  }
+  for (const [query, expectedRows] of [
+    ["SELECT date AS date, sum(position) GROUP BY date", 2],
+    ["SELECT account AS acct, sum(position) GROUP BY acct", 3],
+    ["SELECT date, account AS date, sum(position) GROUP BY 1, 2", 4],
+    ["SELECT date, account AS date, sum(position) GROUP BY 1, date", 4],
+    ["SELECT date AS d, account AS d, sum(position) GROUP BY 1, 2", 4],
+    ["SELECT date, account AS date", 4],
+  ] as const) {
+    const allowed = await coverageShell.queryShell({ ...coverageParams, query });
+    assert(
+      allowed.table?.rows.length === expectedRows,
+      `valid aliased query returned ${allowed.table?.rows.length} rows instead of ${expectedRows}: ${query}`,
+    );
+  }
+  console.log(
+    "✓ LedgerShellService refuses bare columns shadowed by same-named or duplicate AS aliases (w31-routine/591)",
+  );
+
   // Mixed-type comparison (w23-routine/132): the raw engine filters everything out
   // instead of coercing, while the typed form matches and stock refuses,
   // so the query path refuses the mixed =/!=/IN forms — and same-typed

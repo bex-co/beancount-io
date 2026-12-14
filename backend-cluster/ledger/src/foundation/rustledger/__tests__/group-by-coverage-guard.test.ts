@@ -125,7 +125,9 @@ describe("groupByCoverageError", () => {
     "SELECT account, (date), count(*) FROM postings GROUP BY account, (date)",
     "SELECT account, (date), count(*) FROM postings GROUP BY account, ((date))",
     "SELECT account, (date) AS d, count(*) FROM postings GROUP BY account, d",
-    "SELECT account, ((date)) AS d, count(*) FROM postings GROUP BY account, (d)",
+    // Parenthesized `(date)` resolves to the column `date` in rustledger 0.24.0
+    // (never to an alias like `(d)` — tested below under w31-routine/591).
+    "SELECT account, ((date)) AS d, count(*) FROM postings GROUP BY account, (date)",
     "SELECT account, (date), count(*) FROM postings GROUP BY 1, 2",
     "SELECT t.account, (t.date), count(*) FROM postings t GROUP BY (t.account), (t.date)",
     "SELECT account, count(*) FROM postings GROUP BY account;",
@@ -198,4 +200,127 @@ describe("groupByCoverageError", () => {
       ).toBeUndefined();
     },
   );
+
+  /**
+   * w31-routine/591: an explicit `AS` alias shadows a bare column of the same
+   * name for unparenthesized single-identifier `GROUP BY` keys, duplicate
+   * aliases resolve to the last declaring item, and parenthesized `(name)` or
+   * dotted `table.col` keys bind to the underlying column rather than an alias.
+   */
+  it.each([
+    ["SELECT date, account AS date, sum(position) GROUP BY date", '"date"'],
+    ["SELECT account AS date, date, sum(position) GROUP BY date", '"date"'],
+    [
+      "SELECT account, date AS account, sum(position) GROUP BY account",
+      '"account"',
+    ],
+    ["SELECT date, year(date) AS date, sum(position) GROUP BY date", '"date"'],
+    ["SELECT date, 1 AS date, sum(position) GROUP BY date", '"date"'],
+    ["SELECT date, count(*) AS date, sum(position) GROUP BY date", '"date"'],
+    [
+      "SELECT date, upper(account) AS date, sum(position) GROUP BY date",
+      '"date"',
+    ],
+    ['SELECT date, account AS "date", sum(position) GROUP BY date', '"date"'],
+    ["SELECT date, account AS DATE, sum(position) GROUP BY date", '"date"'],
+    ["SELECT date, date AS date, sum(position) GROUP BY date", '"date"'],
+    ["SELECT date AS d, account AS d, sum(position) GROUP BY d", '"date"'],
+    ["SELECT account AS d, date AS d, sum(position) GROUP BY d", '"account"'],
+    ["SELECT date AS d, year(date) AS d, sum(position) GROUP BY d", '"date"'],
+    [
+      "SELECT date AS d, account AS d, sum(position) GROUP BY d, account",
+      '"date"',
+    ],
+    ["SELECT date AS d, account AS d, sum(position) GROUP BY 2, d", '"date"'],
+    [
+      "SELECT date AS date, account AS date, sum(position) GROUP BY date",
+      '"date"',
+    ],
+    [
+      "SELECT account AS date, date AS date, sum(position) GROUP BY date",
+      '"account"',
+    ],
+    [
+      "SELECT date AS d, account AS date, sum(position) GROUP BY date",
+      '"date"',
+    ],
+    [
+      "SELECT date AS d, account AS date, sum(position) GROUP BY d",
+      '"account"',
+    ],
+    [
+      "SELECT date, account AS date, sum(position) GROUP BY date, account",
+      '"date"',
+    ],
+    [
+      "SELECT account AS date, date, sum(position) GROUP BY date, account",
+      '"date"',
+    ],
+    ["SELECT date, account AS date, sum(position) GROUP BY 2, date", '"date"'],
+    [
+      "SELECT date AS account, account AS date, sum(position) GROUP BY date",
+      '"date"',
+    ],
+    [
+      "SELECT entry.date, account AS date, sum(position) GROUP BY date",
+      '"entry.date"',
+    ],
+    [
+      "SELECT entry.date, account AS date, sum(position) GROUP BY entry.date",
+      '"account"',
+    ],
+    [
+      "SELECT date, account AS date, sum(position) GROUP BY (date)",
+      '"account"',
+    ],
+    [
+      "SELECT date, account AS date, sum(position) GROUP BY (date), 1",
+      '"account"',
+    ],
+    [
+      "SELECT date AS d, count(*) FROM (SELECT account AS d, date) GROUP BY (d)",
+      '"date"',
+    ],
+    [
+      "SELECT date, account AS date, sum(position) FROM (SELECT date, account, position FROM postings) GROUP BY date",
+      '"date"',
+    ],
+    [
+      "SELECT date, total FROM (SELECT date, account AS date, sum(position) AS total FROM postings GROUP BY date)",
+      '"date"',
+    ],
+  ])(
+    "refuses uncovered column shadowed by AS alias in %p (w31-routine/591)",
+    (query, column) => {
+      for (const candidate of [query, normalizeBqlQueryForEngine(query)]) {
+        const refused = groupByCoverageError(candidate);
+        expect(refused?.rows).toEqual([]);
+        expect(refused?.errors[0]?.message).toContain(
+          `Bare column ${column} is not grouped`,
+        );
+      }
+    },
+  );
+
+  it.each([
+    "SELECT date AS date, sum(position) GROUP BY date",
+    "SELECT account AS acct, sum(position) GROUP BY acct",
+    "SELECT date, account AS date, sum(position) GROUP BY 1, 2",
+    "SELECT date, account AS date, sum(position) GROUP BY 1, date",
+    "SELECT date AS d, account AS date, sum(position) GROUP BY d, date",
+    "SELECT date AS account, account AS date, sum(position) GROUP BY date, account",
+    "SELECT date AS d, account AS d, sum(position) GROUP BY 1, 2",
+    "SELECT date AS d, account AS d, sum(position) GROUP BY date, account",
+    "SELECT date AS d, account AS d, sum(position) GROUP BY 1, d",
+    "SELECT date AS d, account AS d, sum(position) GROUP BY d, date",
+    "SELECT entry.date, account AS date, sum(position) GROUP BY date, entry.date",
+    "SELECT date, account AS date, sum(position) GROUP BY (date), account",
+    "SELECT date, account AS date, sum(position) GROUP BY date, (date)",
+    "SELECT date AS d, count(*) FROM (SELECT account AS d, date) GROUP BY d",
+    "SELECT date, account AS date",
+  ])("leaves valid aliased query %p alone (w31-routine/591)", (query) => {
+    for (const candidate of [query, normalizeBqlQueryForEngine(query)]) {
+      expect(groupByCoverageError(candidate)).toBeUndefined();
+    }
+  });
 });
