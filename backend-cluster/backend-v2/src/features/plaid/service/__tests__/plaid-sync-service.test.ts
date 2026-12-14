@@ -1602,13 +1602,27 @@ describe("PlaidSyncService", () => {
           type: "depository",
         },
       ]);
+      // The modified and removed rows are stored on the enabled account:
+      // the real sync counts only a row it can update/delete there, so a
+      // bare page entry with nothing stored behind it would count as 0.
+      const storedRows: Record<string, { id: string; plaidAccountId: string }> =
+        {
+          tx_mod_existing: { id: "ptxn_mod", plaidAccountId: "pacc_1" },
+          tx_gone: { id: "ptxn_gone", plaidAccountId: "pacc_1" },
+        };
+      mockPlaidTransactionModel.getByTransactionId.mockImplementation(
+        async (_db: unknown, transactionId: string) =>
+          storedRows[transactionId] ?? null,
+      );
       mockPlaidClient.transactionsSync.mockResolvedValue({
         added: [
-          { accountId: "account-ext-1" },
-          { accountId: "account-ext-new" },
-          { accountId: "account-ext-disabled" },
+          { accountId: "account-ext-1", transactionId: "tx_add_1" },
+          { accountId: "account-ext-new", transactionId: "tx_add_2" },
+          { accountId: "account-ext-disabled", transactionId: "tx_add_3" },
         ],
-        modified: [{ accountId: "account-ext-new" }],
+        modified: [
+          { accountId: "account-ext-1", transactionId: "tx_mod_existing" },
+        ],
         removed: [{ transactionId: "tx_gone" }],
         hasMore: false,
         nextCursor: "cursor-next",
@@ -1636,6 +1650,76 @@ describe("PlaidSyncService", () => {
       expect(mockPlaidItemModel.update).not.toHaveBeenCalled();
       expect(mockPlaidSyncLogModel.create).not.toHaveBeenCalled();
       expect(mockDb.transaction).not.toHaveBeenCalled();
+    });
+
+    it("sync preview counts only what the real sync would change on the page", async () => {
+      // The preview promises "what a real sync would do" (PlaidSyncResult):
+      // the write skips an added transaction it already holds, a modified
+      // one it cannot find on that account, and a removed one that is not
+      // stored on an enabled account. Counting the bank's page raw would
+      // report changes the sync then never makes.
+      mockPlaidItemModel.getById.mockResolvedValue(mockItem);
+      mockPlaidAccountModel.getByItemId.mockResolvedValue([enabledAccount]);
+      mockPlaidAccountModel.getEnabledByItemId.mockResolvedValue([
+        enabledAccount,
+      ]);
+      mockPlaidClient.getAccounts.mockResolvedValue([
+        { accountId: "account-ext-1", name: "Checking", type: "depository" },
+        {
+          accountId: "account-ext-new",
+          name: "New Savings",
+          type: "depository",
+        },
+      ]);
+      const stored: Record<string, { id: string; plaidAccountId: string }> = {
+        tx_add_dup: { id: "ptxn_dup", plaidAccountId: "pacc_1" },
+        tx_mod_ok: { id: "ptxn_mod", plaidAccountId: "pacc_1" },
+        tx_mod_other: { id: "ptxn_other", plaidAccountId: "pacc_other" },
+        tx_gone_enabled: { id: "ptxn_gone", plaidAccountId: "pacc_1" },
+        tx_gone_disabled: { id: "ptxn_gone2", plaidAccountId: "pacc_off" },
+      };
+      mockPlaidTransactionModel.getByTransactionId.mockImplementation(
+        async (_db: unknown, transactionId: string) =>
+          stored[transactionId] ?? null,
+      );
+      mockPlaidClient.transactionsSync.mockResolvedValue({
+        added: [
+          { accountId: "account-ext-1", transactionId: "tx_add_new" },
+          { accountId: "account-ext-1", transactionId: "tx_add_dup" },
+          { accountId: "account-ext-new", transactionId: "tx_add_new_acct" },
+          { accountId: "account-ext-disabled", transactionId: "tx_add_off" },
+        ],
+        modified: [
+          { accountId: "account-ext-1", transactionId: "tx_mod_ok" },
+          { accountId: "account-ext-1", transactionId: "tx_mod_missing" },
+          { accountId: "account-ext-1", transactionId: "tx_mod_other" },
+        ],
+        removed: [
+          { transactionId: "tx_gone_enabled" },
+          { transactionId: "tx_gone_disabled" },
+          { transactionId: "tx_gone_missing" },
+        ],
+        hasMore: false,
+        nextCursor: "cursor-next",
+      });
+
+      const result = await service.syncItemTransactions(
+        systemIdentity(userId),
+        itemId,
+        "manual",
+        "owner/ledger",
+        true,
+      );
+
+      expect(result).toMatchObject({
+        dryRun: true,
+        wouldAdd: 2,
+        wouldModify: 1,
+        wouldRemove: 1,
+      });
+      expect(mockPlaidTransactionModel.create).not.toHaveBeenCalled();
+      expect(mockPlaidTransactionModel.update).not.toHaveBeenCalled();
+      expect(mockPlaidTransactionModel.delete).not.toHaveBeenCalled();
     });
 
     it("submit preview refuses a missing target file without writing", async () => {

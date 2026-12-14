@@ -444,8 +444,63 @@ export class PlaidSyncService implements IPlaidSyncService {
           accessToken,
           cursor,
         );
-        const forEnabled = (txs: Array<{ accountId: string }>) =>
-          txs.filter((tx) => enabledAccountIds.has(tx.accountId)).length;
+        // Count only what the write loop below would change on this page,
+        // with reads alone: an added transaction it already holds is
+        // skipped, a modified one counts only when the stored row sits on
+        // the account the scoped update names, and a removed one counts
+        // only when stored on an enabled account. Rows this page would
+        // add are tracked locally, since the preview creates none.
+        const accountRecordFor = (accountId: string) =>
+          enabledAccounts.find((acc) => acc.accountId === accountId);
+        const addedOnRow = new Map<string, string>();
+        let wouldAdd = 0;
+        for (const tx of preview.added) {
+          if (!enabledAccountIds.has(tx.accountId)) continue;
+          if (addedOnRow.has(tx.transactionId)) continue;
+          const existing =
+            await this.models.plaidTransaction.getByTransactionId(
+              this.db,
+              tx.transactionId,
+            );
+          if (existing) continue;
+          wouldAdd += 1;
+          addedOnRow.set(
+            tx.transactionId,
+            accountRecordFor(tx.accountId)?.id ?? `new:${tx.accountId}`,
+          );
+        }
+        const storedRowAccount = async (transactionId: string) => {
+          const added = addedOnRow.get(transactionId);
+          if (added !== undefined) return added;
+          const existing =
+            await this.models.plaidTransaction.getByTransactionId(
+              this.db,
+              transactionId,
+            );
+          return existing?.plaidAccountId;
+        };
+        let wouldModify = 0;
+        for (const tx of preview.modified) {
+          if (!enabledAccountIds.has(tx.accountId)) continue;
+          const accountRecord = accountRecordFor(tx.accountId);
+          if (!accountRecord) continue;
+          if ((await storedRowAccount(tx.transactionId)) === accountRecord.id)
+            wouldModify += 1;
+        }
+        let wouldRemove = 0;
+        const removedSeen = new Set<string>();
+        for (const tx of preview.removed) {
+          if (removedSeen.has(tx.transactionId)) continue;
+          const rowAccount = await storedRowAccount(tx.transactionId);
+          if (
+            rowAccount !== undefined &&
+            (rowAccount.startsWith("new:") ||
+              enabledAccountRowIds.has(rowAccount))
+          ) {
+            wouldRemove += 1;
+            removedSeen.add(tx.transactionId);
+          }
+        }
         return {
           success: true,
           transactionsFetched:
@@ -456,9 +511,9 @@ export class PlaidSyncService implements IPlaidSyncService {
           transactionsModified: 0,
           transactionsRemoved: 0,
           dryRun: true,
-          wouldAdd: forEnabled(preview.added),
-          wouldModify: forEnabled(preview.modified),
-          wouldRemove: preview.removed.length,
+          wouldAdd,
+          wouldModify,
+          wouldRemove,
           morePagesAvailable: preview.hasMore,
         };
       }
