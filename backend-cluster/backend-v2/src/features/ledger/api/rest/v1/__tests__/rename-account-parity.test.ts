@@ -935,6 +935,136 @@ describe.each(SURFACES)("renameAccount on %s (w1/m43)", (surface) => {
     }
   });
 
+  // w31-routine/586: parent → child and child → parent renames enforce the
+  // target documents-folder collision check identically on REST, GraphQL and MCP.
+  describe("ancestor and descendant documents folders (w31-routine/586)", () => {
+    const VAULT_OPEN = "2026-01-01 open Assets:Vault USD\n";
+    const VAULT_STMT = "docs/Assets/Vault/2026-01-01.stmt.txt";
+    const VAULT_CHECKING_STMT =
+      "docs/Assets/Vault/Checking/2026-01-02.stmt.txt";
+    const BANK_STMT = "docs/Assets/Bank/2026-01-01.stmt.txt";
+
+    it("refuses parent to child when the target child folder already holds a file, committing nothing", async () => {
+      const env = await fixture({
+        documents: [VAULT_STMT, VAULT_CHECKING_STMT],
+        options: VAULT_OPEN,
+      });
+      try {
+        for (const dryRun of [true, false]) {
+          const refused = await env.call(surface, {
+            from: "Assets:Vault",
+            to: "Assets:Vault:Checking",
+            dryRun,
+          });
+          expect(refused).toMatchObject({
+            success: false,
+            code: "BAD_USER_INPUT",
+          });
+          expect(refused.message).toContain(
+            `${VAULT_CHECKING_STMT} is already in docs/Assets/Vault/Checking, the documents folder of Assets:Vault:Checking`,
+          );
+        }
+        expect(env.commits).toHaveLength(0);
+      } finally {
+        await env.close();
+      }
+    });
+
+    it("moves parent documents into a new child folder when the child folder does not exist", async () => {
+      const env = await fixture({
+        documents: [VAULT_STMT],
+        options: VAULT_OPEN,
+      });
+      const moved = "docs/Assets/Vault/Checking/2026-01-01.stmt.txt";
+      try {
+        const preview = await env.call(surface, {
+          from: "Assets:Vault",
+          to: "Assets:Vault:Checking",
+          dryRun: true,
+        });
+        expect(preview.success).toBe(true);
+        expect(preview.result).toMatchObject({
+          documents: [{ from: VAULT_STMT, to: moved }],
+        });
+        expect(env.commits).toHaveLength(0);
+
+        const renamed = await env.call(surface, {
+          from: "Assets:Vault",
+          to: "Assets:Vault:Checking",
+        });
+        expect(renamed.success).toBe(true);
+        expect(renamed.result).toMatchObject({
+          documents: [{ from: VAULT_STMT, to: moved }],
+          commit: "c1",
+        });
+        expect(env.commits).toHaveLength(1);
+        expect(env.commits[0].filter((op) => op.operation === "move")).toEqual([
+          {
+            operation: "move",
+            path: moved,
+            from_path: VAULT_STMT,
+            sha: `sha-${VAULT_STMT}`,
+          },
+        ]);
+      } finally {
+        await env.close();
+      }
+    });
+
+    it("moves child documents up into an empty parent folder and refuses when the parent already holds a file", async () => {
+      const emptyParent = await fixture({ documents: [STATEMENT] });
+      const moved = "docs/Assets/Bank/2026-08-15.statement.pdf";
+      try {
+        const preview = await emptyParent.call(surface, {
+          from: "Assets:Bank:Checking",
+          to: "Assets:Bank",
+          dryRun: true,
+        });
+        expect(preview.success).toBe(true);
+        expect(preview.result).toMatchObject({
+          documents: [{ from: STATEMENT, to: moved }],
+        });
+        expect(emptyParent.commits).toHaveLength(0);
+
+        const renamed = await emptyParent.call(surface, {
+          from: "Assets:Bank:Checking",
+          to: "Assets:Bank",
+        });
+        expect(renamed.success).toBe(true);
+        expect(renamed.result).toMatchObject({
+          documents: [{ from: STATEMENT, to: moved }],
+          commit: "c1",
+        });
+        expect(emptyParent.commits).toHaveLength(1);
+      } finally {
+        await emptyParent.close();
+      }
+
+      const occupiedParent = await fixture({
+        documents: [STATEMENT, BANK_STMT],
+      });
+      try {
+        for (const dryRun of [true, false]) {
+          const refused = await occupiedParent.call(surface, {
+            from: "Assets:Bank:Checking",
+            to: "Assets:Bank",
+            dryRun,
+          });
+          expect(refused).toMatchObject({
+            success: false,
+            code: "BAD_USER_INPUT",
+          });
+          expect(refused.message).toContain(
+            `${BANK_STMT} is already in docs/Assets/Bank, the documents folder of Assets:Bank`,
+          );
+        }
+        expect(occupiedParent.commits).toHaveLength(0);
+      } finally {
+        await occupiedParent.close();
+      }
+    });
+  });
+
   it("renames as before when the documents root has no folder for the account (w31-routine/149)", async () => {
     const env = await fixture({ documents: [STATEMENT] });
     try {

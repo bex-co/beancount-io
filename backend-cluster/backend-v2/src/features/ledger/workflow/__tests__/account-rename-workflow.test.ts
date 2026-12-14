@@ -1243,6 +1243,238 @@ describe("AccountRenameWorkflow (w1/m43)", () => {
         expect(ledgerRepo.changeGeneratedFiles).not.toHaveBeenCalled();
       });
     });
+
+    // w31-routine/586: renaming a parent to a descendant (`Assets:Bank` →
+    // `Assets:Bank:Checking`) whose documents folder already holds files must
+    // refuse rather than sweeping those files into `left` and relocating them
+    // into `Checking/Checking/`.
+    describe("ancestor and descendant folders (w31-routine/586)", () => {
+      const BANK_MAIN = [
+        'option "documents" "docs"',
+        "2026-01-01 open Assets:Bank USD",
+        "",
+      ].join("\n");
+      const CHECKING_MAIN = [
+        'option "documents" "docs"',
+        "2026-01-01 open Assets:Bank:Checking USD",
+        "",
+      ].join("\n");
+      const BANK_STMT = "docs/Assets/Bank/2026-01-01.stmt.txt";
+      const CHECKING_STMT = "docs/Assets/Bank/Checking/2026-01-02.stmt.txt";
+      const SAVINGS_STMT = "docs/Assets/Bank/Savings/2026-01-03.stmt.txt";
+
+      it.each([
+        ["beside the parent's own file", [BANK_STMT, CHECKING_STMT]],
+        ["as the only file under the parent", [CHECKING_STMT]],
+      ])(
+        "refuses parent to child when the child folder already holds a file %s",
+        async (_case, repoFiles) => {
+          const { ledgerRepo, rename } = fixture({
+            files: { "main.bean": BANK_MAIN },
+            repoFiles,
+          });
+          for (const dryRun of [true, false]) {
+            const refused = rename({
+              from: "Assets:Bank",
+              to: "Assets:Bank:Checking",
+              dryRun,
+            });
+            await expect(refused).rejects.toBeInstanceOf(BadUserInputError);
+            await expect(refused).rejects.toMatchObject({
+              category: "BAD_USER_INPUT",
+              metadata: { field: "to" },
+              message: expect.stringContaining(
+                `${CHECKING_STMT} is already in docs/Assets/Bank/Checking`,
+              ),
+            });
+          }
+          expect(ledgerRepo.changeGeneratedFiles).not.toHaveBeenCalled();
+        },
+      );
+
+      it("refuses parent to child when an NFKC-equivalent child folder already holds a file", async () => {
+        const cafe = "Expenses:Café".normalize("NFC");
+        const decomposed = "Café".normalize("NFD");
+        const heldDecomposedChild = `docs/Expenses/Food/${decomposed}/2026-01-02.stmt.txt`;
+        const childCase = fixture({
+          files: {
+            "main.bean":
+              'option "documents" "docs"\n2026-01-01 open Expenses:Food USD\n',
+          },
+          repoFiles: [
+            "docs/Expenses/Food/2026-01-01.stmt.txt",
+            heldDecomposedChild,
+          ],
+        });
+        const refusedChild = childCase.rename({
+          from: "Expenses:Food",
+          to: `Expenses:Food:${"Café".normalize("NFC")}`,
+        });
+        await expect(refusedChild).rejects.toBeInstanceOf(BadUserInputError);
+        await expect(refusedChild).rejects.toMatchObject({
+          category: "BAD_USER_INPUT",
+          metadata: { field: "to" },
+          message: expect.stringContaining(
+            `${heldDecomposedChild} is already in docs/Expenses/Food/${decomposed}`,
+          ),
+        });
+        expect(
+          childCase.ledgerRepo.changeGeneratedFiles,
+        ).not.toHaveBeenCalled();
+
+        const heldDecomposedParent = `docs/Expenses/${decomposed}/Bar/2026-01-02.stmt.txt`;
+        const parentCase = fixture({
+          files: {
+            "main.bean": `option "documents" "docs"\n2026-01-01 open ${cafe} USD\n`,
+          },
+          repoFiles: [
+            `docs/Expenses/${"Café".normalize("NFC")}/2026-01-01.stmt.txt`,
+            heldDecomposedParent,
+          ],
+        });
+        const refusedParent = parentCase.rename({
+          from: cafe,
+          to: `${cafe}:Bar`,
+        });
+        await expect(refusedParent).rejects.toBeInstanceOf(BadUserInputError);
+        await expect(refusedParent).rejects.toMatchObject({
+          category: "BAD_USER_INPUT",
+          metadata: { field: "to" },
+          message: expect.stringContaining(
+            `${heldDecomposedParent} is already in docs/Expenses/${decomposed}/Bar`,
+          ),
+        });
+        expect(
+          parentCase.ledgerRepo.changeGeneratedFiles,
+        ).not.toHaveBeenCalled();
+
+        // Both NFC and NFD child folders holding the same filename still refuse
+        // on `to` (target occupied) rather than reporting a bogus `Bar/Bar/`
+        // duplicate-source collision on `from`.
+        const dupChildCase = fixture({
+          files: {
+            "main.bean": `option "documents" "docs"\n2026-01-01 open ${cafe} USD\n`,
+          },
+          repoFiles: [
+            `docs/Expenses/${"Café".normalize("NFC")}/Bar/2026-01-02.stmt.txt`,
+            heldDecomposedParent,
+          ],
+        });
+        const refusedDupChild = dupChildCase.rename({
+          from: cafe,
+          to: `${cafe}:Bar`,
+        });
+        await expect(refusedDupChild).rejects.toBeInstanceOf(BadUserInputError);
+        await expect(refusedDupChild).rejects.toMatchObject({
+          category: "BAD_USER_INPUT",
+          metadata: { field: "to" },
+        });
+        expect(
+          dupChildCase.ledgerRepo.changeGeneratedFiles,
+        ).not.toHaveBeenCalled();
+      });
+
+      it("still allows normalizing a decomposed account name to its composed form when the composed folder is empty", async () => {
+        const nfd = `Expenses:${"Café".normalize("NFD")}`;
+        const nfc = `Expenses:${"Café".normalize("NFC")}`;
+        const fromPath = `docs/Expenses/${"Café".normalize("NFD")}/2026-01-01.stmt.txt`;
+        const toPath = `docs/Expenses/${"Café".normalize("NFC")}/2026-01-01.stmt.txt`;
+        const { rename } = fixture({
+          files: {
+            "main.bean": `option "documents" "docs"\n2026-01-01 open ${nfd} USD\n`,
+          },
+          repoFiles: [fromPath],
+        });
+        const result = await rename({ from: nfd, to: nfc });
+        expect(result.documents).toEqual([{ from: fromPath, to: toPath }]);
+      });
+
+      it("moves parent documents into a new child folder when the child folder does not exist", async () => {
+        const { ledgerRepo, rename } = fixture({
+          files: { "main.bean": BANK_MAIN },
+          repoFiles: [BANK_STMT, SAVINGS_STMT],
+        });
+        const expected = [
+          {
+            from: BANK_STMT,
+            to: "docs/Assets/Bank/Checking/2026-01-01.stmt.txt",
+          },
+          {
+            from: SAVINGS_STMT,
+            to: "docs/Assets/Bank/Checking/Savings/2026-01-03.stmt.txt",
+          },
+        ];
+        const preview = await rename({
+          from: "Assets:Bank",
+          to: "Assets:Bank:Checking",
+          dryRun: true,
+        });
+        expect(preview.documents).toEqual(expected);
+        expect(ledgerRepo.changeGeneratedFiles).not.toHaveBeenCalled();
+
+        const result = await rename({
+          from: "Assets:Bank",
+          to: "Assets:Bank:Checking",
+        });
+        expect(result.documents).toEqual(expected);
+        expect(ledgerRepo.changeGeneratedFiles).toHaveBeenCalledTimes(1);
+      });
+
+      it("moves child documents up into the parent folder when the parent holds no other files", async () => {
+        const { ledgerRepo, rename } = fixture({
+          files: { "main.bean": CHECKING_MAIN },
+          repoFiles: [CHECKING_STMT],
+        });
+        const expected = [
+          {
+            from: CHECKING_STMT,
+            to: "docs/Assets/Bank/2026-01-02.stmt.txt",
+          },
+        ];
+        const preview = await rename({
+          from: "Assets:Bank:Checking",
+          to: "Assets:Bank",
+          dryRun: true,
+        });
+        expect(preview.documents).toEqual(expected);
+        expect(ledgerRepo.changeGeneratedFiles).not.toHaveBeenCalled();
+
+        const result = await rename({
+          from: "Assets:Bank:Checking",
+          to: "Assets:Bank",
+        });
+        expect(result.documents).toEqual(expected);
+        expect(ledgerRepo.changeGeneratedFiles).toHaveBeenCalledTimes(1);
+      });
+
+      it.each([
+        ["directly in the parent folder", BANK_STMT],
+        ["in a sibling subfolder", SAVINGS_STMT],
+        [
+          "at a child path another moved file would land on",
+          "docs/Assets/Bank/Checking/Checking/2026-01-02.stmt.txt",
+        ],
+      ])(
+        "refuses child to parent when the parent folder already holds a file %s",
+        async (_case, extra) => {
+          const { ledgerRepo, rename } = fixture({
+            files: { "main.bean": CHECKING_MAIN },
+            repoFiles: [CHECKING_STMT, extra],
+          });
+          const refused = rename({
+            from: "Assets:Bank:Checking",
+            to: "Assets:Bank",
+          });
+          await expect(refused).rejects.toBeInstanceOf(BadUserInputError);
+          await expect(refused).rejects.toMatchObject({
+            category: "BAD_USER_INPUT",
+            metadata: { field: "to" },
+            message: expect.stringContaining("is already in docs/Assets/Bank"),
+          });
+          expect(ledgerRepo.changeGeneratedFiles).not.toHaveBeenCalled();
+        },
+      );
+    });
   });
 
   // w31-routine/214: Beancount books net income, conversions and a time filter's

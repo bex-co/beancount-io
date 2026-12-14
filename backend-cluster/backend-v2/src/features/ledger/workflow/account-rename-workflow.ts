@@ -421,24 +421,22 @@ export class AccountRenameWorkflow implements IAccountRenameWorkflow {
       }
       if (arriving.length === 0) continue;
       const left = new Set(arriving.map((move) => move.from));
-      const landing = new Map<string, string>();
-      for (const move of arriving) {
-        const other = landing.get(move.to);
-        if (other !== undefined) {
-          throw new BadUserInputError(
-            `${other} and ${move.from} are both documents of ${from} and would both move to ${move.to}. Rename or remove one of them first.`,
-            "from",
-          );
-        }
-        landing.set(move.to, move.from);
-      }
+      const landing = new Set(arriving.map((move) => move.to));
       const targets = new Set([
         target,
         ...(await this.accountFolders(ledgerId, identity, root, to)),
       ]);
       for (const folder of targets) {
+        // When `folder` sits inside a `source` (parent → child, e.g.
+        // `Assets:Bank` → `Assets:Bank:Checking`, NFKC variants included),
+        // `filesUnder(source)` swept `folder`'s pre-existing files into
+        // `left`; they already live in `to`'s folder rather than vacating it
+        // (w31-routine/586).
+        const nested = sources.some((source) =>
+          folder.startsWith(`${source}/`),
+        );
         const held = (await this.filesUnder(ledgerId, identity, folder)).find(
-          (file) => !left.has(file.path) || landing.has(file.path),
+          (file) => nested || !left.has(file.path) || landing.has(file.path),
         );
         if (held) {
           throw new BadUserInputError(
@@ -446,6 +444,17 @@ export class AccountRenameWorkflow implements IAccountRenameWorkflow {
             "to",
           );
         }
+      }
+      const destinations = new Map<string, string>();
+      for (const move of arriving) {
+        const other = destinations.get(move.to);
+        if (other !== undefined) {
+          throw new BadUserInputError(
+            `${other} and ${move.from} are both documents of ${from} and would both move to ${move.to}. Rename or remove one of them first.`,
+            "from",
+          );
+        }
+        destinations.set(move.to, move.from);
       }
       for (const move of arriving) moving.add(move.from);
       moves.push(...arriving);
