@@ -35,6 +35,9 @@ import { connectionTone } from "./connection-tone";
 import { useStackKeyboardOffset } from "@/common/hooks/use-stack-keyboard-offset";
 import { InlineError } from "@/components/inline-error";
 
+/** How far the title may shrink to stay on one line, as the tab header's. */
+const TITLE_MIN_SCALE = 0.6;
+
 const getStyles = (theme: ColorTheme) =>
   StyleSheet.create({
     screen: {
@@ -194,6 +197,9 @@ export function ServerSettingsScreen(): JSX.Element {
   const [testing, setTesting] = useState(false);
   const [saving, setSaving] = useState(false);
   const [testGate] = useState(createConnectionTestGate);
+  // The screen's own texts are keyed on the text size: iOS reuses a kept
+  // Text's measurement, so after a live change they clipped at the right edge
+  // (a rise to AX2) or left tall gaps (a drop to large) (w23-routine/424).
   const { fontScale } = useWindowDimensions();
   const stacked = prefersStackedLayout(fontScale);
   // Stacked buttons stretch to the column width; `flex: 1` would instead
@@ -288,10 +294,25 @@ export function ServerSettingsScreen(): JSX.Element {
           contentContainerStyle={styles.content}
           keyboardShouldPersistTaps="handled"
         >
-          <Text style={styles.title}>{t("serverSettings")}</Text>
-          <Text style={styles.copy}>{t("serverSettingsDescription")}</Text>
+          {/* One line that shrinks to fit: at AX2 "Servereinstellungen" (de)
+              and "Serverinstellingen" (nl) are wider than a phone's column,
+              and iOS broke them inside the word (w23-routine/424). */}
+          <Text
+            key={`title-${fontScale}`}
+            style={styles.title}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={TITLE_MIN_SCALE}
+          >
+            {t("serverSettings")}
+          </Text>
+          <Text key={`copy-${fontScale}`} style={styles.copy}>
+            {t("serverSettingsDescription")}
+          </Text>
           <View>
-            <Text style={styles.label}>{t("serverUrl")}</Text>
+            <Text key={`label-${fontScale}`} style={styles.label}>
+              {t("serverUrl")}
+            </Text>
             <TextInput
               style={[styles.input, validationError && styles.inputError]}
               value={url}
@@ -312,7 +333,9 @@ export function ServerSettingsScreen(): JSX.Element {
               accessibilityLabel={t("serverUrl")}
               testID="server-url-input"
             />
-            <Text style={styles.helper}>{t("serverUrlHelper")}</Text>
+            <Text key={`helper-${fontScale}`} style={styles.helper}>
+              {t("serverUrlHelper")}
+            </Text>
             {validationError && (
               <InlineError
                 style={styles.error}
@@ -334,13 +357,15 @@ export function ServerSettingsScreen(): JSX.Element {
                 disabled={saving || testing}
                 onPress={() => void onUseCanonical(canonical)}
               >
-                <Text style={styles.restoreText}>
+                <Text key={`canonical-${fontScale}`} style={styles.restoreText}>
                   {t("serverUseCanonical")}
                 </Text>
               </PressableScale>
             )}
             {tone === "error" && (
-              <Text style={styles.helper}>{t("serverConnectionAdvisory")}</Text>
+              <Text key={`advisory-${fontScale}`} style={styles.helper}>
+                {t("serverConnectionAdvisory")}
+              </Text>
             )}
           </View>
           <View
@@ -380,7 +405,9 @@ export function ServerSettingsScreen(): JSX.Element {
             disabled={saving || testing}
             onPress={() => void onRestoreDefault()}
           >
-            <Text style={styles.restoreText}>{t("restoreDefaultServer")}</Text>
+            <Text key={`restore-${fontScale}`} style={styles.restoreText}>
+              {t("restoreDefaultServer")}
+            </Text>
           </PressableScale>
         </ScrollView>
       </KeyboardAvoidingView>

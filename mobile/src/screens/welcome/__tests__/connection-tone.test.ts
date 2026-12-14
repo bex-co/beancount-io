@@ -26,9 +26,10 @@ describe("connectionTone", () => {
       )
       .replace(/\s+/g, "");
     expect(screen.includes('style={styles[tone??"error"]}')).toBe(true);
+    // The advisory's Text may carry other props, such as its text-size key.
     expect(
-      screen.includes(
-        '{tone==="error"&&(<Textstyle={styles.helper}>{t("serverConnectionAdvisory")}',
+      /\{tone==="error"&&\(<Text[^>]*style=\{styles\.helper\}>\{t\("serverConnectionAdvisory"\)\}/.test(
+        screen,
       ),
     ).toBe(true);
   });

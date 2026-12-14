@@ -16,6 +16,9 @@ type Node = {
   children: (Node | string)[];
 };
 let fontScale = 1;
+// State a render starts from, by the order of the screen's useState calls.
+let stateCalls = 0;
+let forcedState: Record<number, unknown> = {};
 const react = {
   createElement(type: any, props: any, ...children: any[]) {
     return typeof type === "function"
@@ -36,10 +39,17 @@ function loadServerSettings(): any {
       if (id === "react")
         return {
           useCallback: (fn: unknown) => fn,
-          useState: (initial: unknown) => [
-            typeof initial === "function" ? initial() : initial,
-            () => {},
-          ],
+          useState: (initial: unknown) => {
+            const index = stateCalls++;
+            return [
+              index in forcedState
+                ? forcedState[index]
+                : typeof initial === "function"
+                  ? initial()
+                  : initial,
+              () => {},
+            ];
+          },
         };
       if (id === "react-native")
         return {
@@ -104,6 +114,7 @@ const find = (node: Node, match: (n: Node) => boolean): Node[] => [
 ];
 function render(scale: number) {
   fontScale = scale;
+  stateCalls = 0;
   const tree: Node = ServerSettingsScreen();
   const row = find(tree, (n) =>
     n.children.some(
@@ -179,5 +190,77 @@ describe("Server settings actions at every text size", () => {
     const input = find(tree, (n) => n.props.testID === "server-url-input");
     expect(input.length).toBe(1);
     expect(find(row, (n) => n.type === "TextInput").length).toBe(0);
+  });
+});
+
+// w23-routine/424: after a live text-size change the screen's own texts kept
+// the measurement of the old size: they clipped at the right edge after a rise
+// to AX2 and left tall gaps after a drop to large. iOS reuses a kept Text's
+// measurement, so each one remounts on the text size (422 did the same for the
+// tab header's title).
+describe("Server settings texts across a live text-size change", () => {
+  // The third useState is the last connection result. A server that names
+  // another address draws the two conditional texts as well: "Use this
+  // address" and the advisory under a failed test.
+  const MISMATCH = {
+    kind: "incompatible",
+    detail: { reason: "mismatch", canonicalUrl: "https://ledger.example.com/" },
+  };
+  const textsAt = (scale: number): Node[] => {
+    forcedState = { 2: MISMATCH };
+    return find(render(scale).tree, (n) => n.type === "Text");
+  };
+  const keysAt = (scale: number) => textsAt(scale).map((n) => n.props.key);
+  const titleAt = (scale: number) =>
+    textsAt(scale).filter((n) => n.children[0] === "serverSettings");
+
+  afterEach(() => {
+    forcedState = {};
+  });
+
+  it("draws every text of the screen, the conditional ones included", () => {
+    expect(textsAt(1).map((n) => n.children)).toEqual([
+      ["serverSettings"],
+      ["serverSettingsDescription"],
+      ["serverUrl"],
+      ["serverUrlHelper"],
+      ["serverUseCanonical"],
+      ["serverConnectionAdvisory"],
+      ["restoreDefaultServer"],
+    ]);
+  });
+
+  it("remounts each text at a new size and restores it on the way back", () => {
+    const [large, xxxl, ax1, ax2, restored] = [1, 1.353, 1.786, 2.143, 1].map(
+      keysAt,
+    );
+    for (const key of large) expect(typeof key).toBe("string");
+    expect(new Set(large).size).toBe(large.length);
+    for (const next of [xxxl, ax1, ax2]) {
+      large.forEach((key, i) => expect(next[i]).not.toEqual(key));
+    }
+    ax1.forEach((key, i) => expect(ax2[i]).not.toEqual(key));
+    expect(restored).toEqual(large);
+  });
+
+  it("keeps each text mounted while the size stays", () => {
+    expect(keysAt(2.143)).toEqual(keysAt(2.143));
+  });
+
+  // At AX2 (51 pt) "Servereinstellungen" (de) and "Serverinstellingen" (nl)
+  // are wider than the 350 pt column of a 390 pt phone, so iOS broke them
+  // inside the word. On one line the title shrinks to fit instead: German
+  // needs about 74%.
+  it("keeps the title on one line, shrinking it to fit", () => {
+    for (const scale of [1, 1.353, 1.786, 2.143]) {
+      const titles = titleAt(scale);
+      expect(titles.length).toBe(1);
+      const { props } = titles[0];
+      expect(props.numberOfLines).toBe(1);
+      expect(props.adjustsFontSizeToFit).toBe(true);
+      // Low enough for German, not so low that a title turns small.
+      const floor = props.minimumFontScale;
+      expect(floor > 0.5 && floor < 0.74).toBe(true);
+    }
   });
 });
