@@ -18,17 +18,15 @@ describe("filesWorkspaceLedger", () => {
 
   // The router matches routes case-insensitively, so an uppercase spelling
   // is in the same Files workspace (as in #345 for billing and sign-in).
-  // Owner and ledger names keep the case they were addressed with.
+  // The literal `/ledger` prefix normalizes while owner and ledger names keep
+  // the case they were addressed with.
   it.each([
-    "/LEDGER/alice/books/FILES/BLOB/main/notes.bean",
-    "/Ledger/Alice/Books/Files/Tree/main/",
-    "/ledger/alice/books/files/Content/",
-    "/LEDGER/alice/books/files/UPLOAD/draft.bean",
-  ])("reads the ledger on %s, in any case", (pathname) => {
-    expect(filesWorkspaceLedger(pathname)).not.toBeNull();
-    expect(filesWorkspaceLedger(pathname)?.toLowerCase()).toBe(
-      "/ledger/alice/books",
-    );
+    ["/LEDGER/alice/books/FILES/BLOB/main/notes.bean", "/ledger/alice/books"],
+    ["/Ledger/Alice/Books/Files/Tree/main/", "/ledger/Alice/Books"],
+    ["/ledger/alice/books/files/Content/", "/ledger/alice/books"],
+    ["/LEDGER/alice/books/files/UPLOAD/draft.bean", "/ledger/alice/books"],
+  ])("reads %s as %s, in any case", (pathname, expected) => {
+    expect(filesWorkspaceLedger(pathname)).toBe(expected);
   });
 
   it.each([
