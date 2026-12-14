@@ -6,7 +6,9 @@ export const V1_PREFIX = "/api-gateway/v1";
 
 /** Whether a request path is under the v1 REST surface. */
 export function isV1Path(path: string): boolean {
-  return path === V1_PREFIX || path.startsWith(`${V1_PREFIX}/`);
+  // @koa/router matches static path segments case-insensitively.
+  const lower = path.toLowerCase();
+  return lower === V1_PREFIX || lower.startsWith(`${V1_PREFIX}/`);
 }
 
 /**

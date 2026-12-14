@@ -63,74 +63,91 @@ describe("bodyParserMiddleware", () => {
   // can race the client's pending writes. Chunked requests exercise the byte
   // limit while allowing the client to read the actual HTTP refusal.
   const postOversized = (path: string, body: string) =>
-    new Promise<{ status: number | undefined; body: string }>(
-      (resolve, reject) => {
-        const request = http.request(
-          `${base}${path}`,
-          {
-            method: "POST",
-            agent: false,
-            headers: {
-              "content-type": "application/json",
-              "transfer-encoding": "chunked",
-            },
-            signal: AbortSignal.timeout(5000),
+    new Promise<{
+      status: number | undefined;
+      contentType: string | undefined;
+      body: string;
+    }>((resolve, reject) => {
+      const request = http.request(
+        `${base}${path}`,
+        {
+          method: "POST",
+          agent: false,
+          headers: {
+            "content-type": "application/json",
+            "transfer-encoding": "chunked",
           },
-          (response) => {
-            const chunks: Buffer[] = [];
-            response.on("data", (chunk: Buffer) => chunks.push(chunk));
-            response.on("error", reject);
-            response.on("end", () =>
-              resolve({
-                status: response.statusCode,
-                body: Buffer.concat(chunks).toString("utf8"),
-              }),
-            );
-          },
-        );
-        request.on("error", reject);
-        request.end(body);
-      },
-    );
+          signal: AbortSignal.timeout(5000),
+        },
+        (response) => {
+          const chunks: Buffer[] = [];
+          response.on("data", (chunk: Buffer) => chunks.push(chunk));
+          response.on("error", reject);
+          response.on("end", () =>
+            resolve({
+              status: response.statusCode,
+              contentType: response.headers["content-type"],
+              body: Buffer.concat(chunks).toString("utf8"),
+            }),
+          );
+        },
+      );
+      request.on("error", reject);
+      request.end(body);
+    });
 
   it.each([
-    ["a scalar", "5", -32600],
-    ["a JSON string", '"hello"', -32600],
-    ["malformed JSON", "{oops", -32700],
-    ["whitespace only", "   ", -32700],
+    ["exact path", MCP_ENDPOINT_PATH],
+    ["trailing slash", `${MCP_ENDPOINT_PATH}/`],
+    ["uppercase path", "/api-gateway/MCP"],
+    ["uppercase path with trailing slash", "/API-GATEWAY/MCP/"],
   ])(
-    "answers %s on the MCP endpoint as a JSON-RPC error",
-    async (_label, body, code) => {
-      const response = await post(MCP_ENDPOINT_PATH, body);
-      expect(response.status).toBe(400);
-      expect(response.headers.get("content-type")).toMatch(/application\/json/);
-      expect(await response.json()).toEqual({
+    "answers unreadable bodies on the MCP endpoint (%s) as JSON-RPC errors",
+    async (_variant, path) => {
+      for (const [body, code] of [
+        ["5", -32600],
+        ["42", -32600],
+        ['"hello"', -32600],
+        ["{oops", -32700],
+        ["   ", -32700],
+      ] as const) {
+        const response = await post(path, body);
+        expect(response.status).toBe(400);
+        expect(response.headers.get("content-type")).toMatch(
+          /application\/json/,
+        );
+        expect(await response.json()).toEqual({
+          jsonrpc: "2.0",
+          error: { code, message: expect.any(String) },
+          id: null,
+        });
+      }
+      expect(reached).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([MCP_ENDPOINT_PATH, `${MCP_ENDPOINT_PATH}/`, "/api-gateway/MCP"])(
+    "answers an oversized MCP body on %s as a JSON-RPC error with the parser's status",
+    async (path) => {
+      const response = await postOversized(
+        path,
+        JSON.stringify({ pad: "x".repeat(2 * 1024 * 1024 + 1) }),
+      );
+      expect(response.status).toBe(413);
+      expect(response.contentType).toMatch(/application\/json/);
+      // w23-routine/073: it said "could not be read as a JSON-RPC request".
+      expect(JSON.parse(response.body)).toEqual({
         jsonrpc: "2.0",
-        error: { code, message: expect.any(String) },
+        error: {
+          code: -32600,
+          message:
+            "Invalid Request: the body exceeds the 2 MiB limit (including JSON escaping and the envelope); split large batches into separate requests",
+        },
         id: null,
       });
       expect(reached).not.toHaveBeenCalled();
     },
   );
-
-  it("answers an oversized MCP body as a JSON-RPC error with the parser's status", async () => {
-    const response = await postOversized(
-      MCP_ENDPOINT_PATH,
-      JSON.stringify({ pad: "x".repeat(2 * 1024 * 1024 + 1) }),
-    );
-    expect(response.status).toBe(413);
-    // w23-routine/073: it said "could not be read as a JSON-RPC request".
-    expect(JSON.parse(response.body)).toEqual({
-      jsonrpc: "2.0",
-      error: {
-        code: -32600,
-        message:
-          "Invalid Request: the body exceeds the 2 MiB limit (including JSON escaping and the envelope); split large batches into separate requests",
-      },
-      id: null,
-    });
-    expect(reached).not.toHaveBeenCalled();
-  });
 
   it("admits the JSON envelope for an exactly 1 MiB base64 GraphQL file upload", async () => {
     const bytes = Buffer.alloc(1024 * 1024, "a");
@@ -199,17 +216,73 @@ describe("bodyParserMiddleware", () => {
     expect(reached).toHaveBeenCalledTimes(1);
   });
 
-  it("parses a well-formed MCP body and hands it to the route", async () => {
-    const request = { jsonrpc: "2.0", method: "ping", id: 1 };
-    const response = await post(MCP_ENDPOINT_PATH, JSON.stringify(request));
-    expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ received: request });
+  it.each([MCP_ENDPOINT_PATH, `${MCP_ENDPOINT_PATH}/`, "/api-gateway/MCP"])(
+    "parses a well-formed MCP body on %s and hands it to the route",
+    async (path) => {
+      const request = { jsonrpc: "2.0", method: "ping", id: 1 };
+      const response = await post(path, JSON.stringify(request));
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ received: request });
+    },
+  );
+
+  it.each([
+    "/api-gateway/v1/echo",
+    "/api-gateway/mcp/archive/alice/main/main.zip",
+    "/api-gateway/mcp//",
+  ])(
+    "does not wrap a malformed body on non-MCP path %s as JSON-RPC",
+    async (path) => {
+      const response = await post(path, "{oops");
+      expect(response.status).toBe(400);
+      expect(await response.text()).not.toContain("jsonrpc");
+      expect(reached).not.toHaveBeenCalled();
+    },
+  );
+
+  it("does not match double trailing slashes on the MCP route or its body refusal", async () => {
+    const valid = await post(
+      "/api-gateway/mcp//",
+      JSON.stringify({ jsonrpc: "2.0", method: "ping", id: 1 }),
+    );
+    expect(valid.status).toBe(404);
+    expect(reached).not.toHaveBeenCalled();
+
+    const malformed = await post("/api-gateway/mcp//", "{oops");
+    expect(malformed.status).toBe(400);
+    expect(await malformed.text()).not.toContain("jsonrpc");
+    expect(reached).not.toHaveBeenCalled();
   });
 
-  it("leaves a malformed body on any other path to the parser's own refusal", async () => {
-    const response = await post("/api-gateway/v1/echo", "{oops");
-    expect(response.status).toBe(400);
-    expect(await response.text()).not.toContain("jsonrpc");
+  it("answers malformed bodies on uppercase GraphQL and REST v1 paths in their JSON envelopes", async () => {
+    for (const path of ["/API-GATEWAY", "/API-GATEWAY/"]) {
+      const gql = await post(path, "{oops");
+      expect(gql.status).toBe(400);
+      expect(gql.headers.get("content-type")).toMatch(/application\/json/);
+      expect(await gql.json()).toEqual({
+        errors: [
+          {
+            message: expect.stringContaining(
+              "The request body is not a JSON object",
+            ),
+            extensions: { code: "BAD_REQUEST" },
+          },
+        ],
+      });
+    }
+
+    const v1 = await post("/api-gateway/V1/echo", "{oops");
+    expect(v1.status).toBe(400);
+    expect(v1.headers.get("content-type")).toMatch(/application\/json/);
+    expect(await v1.json()).toEqual({
+      ok: false,
+      error: {
+        code: "VALIDATION_FAILED",
+        message: expect.stringContaining(
+          "The request body is not a JSON object",
+        ),
+      },
+    });
     expect(reached).not.toHaveBeenCalled();
   });
 
@@ -240,16 +313,22 @@ describe("bodyParserMiddleware", () => {
       expect(reached).not.toHaveBeenCalled();
     });
 
-    it("refuses one on the MCP endpoint as a JSON-RPC error", async () => {
-      const response = await postEncoded(MCP_ENDPOINT_PATH, brotli, "br");
-      expect(response.status).toBe(415);
-      expect(await response.json()).toMatchObject({
-        jsonrpc: "2.0",
-        error: { code: -32600 },
-        id: null,
-      });
-      expect(reached).not.toHaveBeenCalled();
-    });
+    it.each([MCP_ENDPOINT_PATH, `${MCP_ENDPOINT_PATH}/`, "/api-gateway/MCP"])(
+      "refuses one on the MCP endpoint (%s) as a JSON-RPC error",
+      async (path) => {
+        const response = await postEncoded(path, brotli, "br");
+        expect(response.status).toBe(415);
+        expect(response.headers.get("content-type")).toMatch(
+          /application\/json/,
+        );
+        expect(await response.json()).toMatchObject({
+          jsonrpc: "2.0",
+          error: { code: -32600 },
+          id: null,
+        });
+        expect(reached).not.toHaveBeenCalled();
+      },
+    );
 
     it("still parses a gzip body", async () => {
       const response = await postEncoded(
@@ -262,13 +341,20 @@ describe("bodyParserMiddleware", () => {
     });
   });
 
-  it("skips oidc-provider's core routes but still parses interaction routes", async () => {
-    const core = await post("/api-gateway/oauth/token", '{"a":1}');
-    expect(await core.json()).toEqual({ received: null });
-    const interaction = await post(
+  it("skips oidc-provider's core routes but still parses interaction routes (case-insensitively)", async () => {
+    for (const path of [
+      "/api-gateway/oauth/token",
+      "/api-gateway/OAUTH/token",
+    ]) {
+      const core = await post(path, '{"a":1}');
+      expect(await core.json()).toEqual({ received: null });
+    }
+    for (const path of [
       "/api-gateway/oauth/interaction/abc",
-      '{"a":1}',
-    );
-    expect(await interaction.json()).toEqual({ received: { a: 1 } });
+      "/api-gateway/oauth/INTERACTION/abc",
+    ]) {
+      const interaction = await post(path, '{"a":1}');
+      expect(await interaction.json()).toEqual({ received: { a: 1 } });
+    }
   });
 });

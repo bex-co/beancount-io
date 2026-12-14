@@ -291,6 +291,22 @@ it("answers malformed GraphQL JSON as a JSON BAD_REQUEST", async () => {
   expect(reached).not.toHaveBeenCalled();
 });
 
+it("answers a wrong method on a case-variant v1 path with a JSON 405", async () => {
+  const response = await send("DELETE", "/api-gateway/V1/qa/report");
+  expect(response.headers.get("allow")).toBe("HEAD, GET");
+  expect(await envelope(response)).toEqual({
+    status: 405,
+    body: {
+      ok: false,
+      error: {
+        code: "BAD_USER_INPUT",
+        message:
+          "DELETE is not allowed on /api-gateway/V1/qa/report; it accepts HEAD, GET",
+      },
+    },
+  });
+});
+
 it("leaves a path outside v1 to Koa", async () => {
   const response = await send("GET", "/api-gateway/elsewhere");
   expect(response.status).toBe(404);

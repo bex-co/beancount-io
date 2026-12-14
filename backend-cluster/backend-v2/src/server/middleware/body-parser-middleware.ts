@@ -30,7 +30,7 @@ class BodyParseFailure extends Error {
 const BROTLI_ENCODING = /(^|,)\s*br\s*(,|$)/i;
 
 /** GraphQL's one endpoint, where Apollo answers its own refusals in JSON. */
-const GRAPHQL_PATHS = new Set(["/api-gateway", "/api-gateway/"]);
+const GRAPHQL_ENDPOINT_PATH = "/api-gateway";
 
 /** What a refused body was, in words a caller can act on. */
 function describeBodyFailure(status: number, cause: Error): string {
@@ -77,11 +77,14 @@ export function bodyParserMiddleware(): Koa.Middleware {
     },
   });
   return async (ctx, next) => {
+    // @koa/router matches static paths case-insensitively and accepts one
+    // optional trailing slash (w31-routine/618).
+    const lowerPath = ctx.path.toLowerCase();
     // Interaction routes (/interaction/*) still need bodyParser — our handlers
     // read ctx.request.body there.
     const isOidcCore =
-      ctx.path.startsWith("/api-gateway/oauth/") &&
-      !ctx.path.startsWith("/api-gateway/oauth/interaction/");
+      lowerPath.startsWith("/api-gateway/oauth/") &&
+      !lowerPath.startsWith("/api-gateway/oauth/interaction/");
     try {
       if (BROTLI_ENCODING.test(ctx.get("Content-Encoding"))) {
         throw brotliBodyRefusal();
@@ -106,7 +109,8 @@ export function bodyParserMiddleware(): Koa.Middleware {
         );
         return;
       }
-      if (GRAPHQL_PATHS.has(ctx.path)) {
+      const normalizedPath = lowerPath.replace(/\/$/, "");
+      if (normalizedPath === GRAPHQL_ENDPOINT_PATH) {
         ctx.status = status;
         ctx.body = {
           errors: [
@@ -118,7 +122,7 @@ export function bodyParserMiddleware(): Koa.Middleware {
         };
         return;
       }
-      if (ctx.path !== MCP_ENDPOINT_PATH) throw error.cause;
+      if (normalizedPath !== MCP_ENDPOINT_PATH) throw error.cause;
       ctx.status = status;
       ctx.body = mcpBodyParseFailure(
         error.cause.body,
