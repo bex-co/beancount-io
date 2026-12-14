@@ -284,10 +284,15 @@ const ReportsScreenImpl = (): JSX.Element => {
     contextState === "loading" ||
     toTodayPending;
   const failed = statementState === "failed" || contextState === "failed";
-  const showStale = isShowingStaleDataFromQueries([
-    { data: incomeData, error: incomeError },
-    { data: ledgerMeta, error: ledgerMetaError },
-  ]);
+  // Never over the failure tile: the read context is Home's read too, so it is
+  // cached when the statement never loaded, and the banner said cached numbers
+  // were on screen when none were (w23-routine/433).
+  const showStale =
+    !failed &&
+    isShowingStaleDataFromQueries([
+      { data: incomeData, error: incomeError },
+      { data: ledgerMeta, error: ledgerMetaError },
+    ]);
 
   return (
     <View style={styles.container}>

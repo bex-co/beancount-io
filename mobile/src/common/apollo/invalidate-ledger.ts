@@ -3,9 +3,9 @@
  * to hand-maintain a `refetchQueries` array.
  *
  * Why this exists: the cache has no `typePolicies` that normalize or invalidate
- * anything (its one policy, in `./cache.ts`, only merges `getLedgerEntryContext`
- * selections), so root fields are keyed by field name + args and a write
- * invalidates nothing implicitly. Nothing self-heals either — `(tabs)/_layout`
+ * anything (its policies, in `./cache.ts`, only merge selections and give every
+ * through-today trial balance one key), so root fields are keyed by field name
+ * + args and a write invalidates nothing implicitly. Nothing self-heals either — `(tabs)/_layout`
  * sets `lazy: false`, so all five tabs mount once and stay mounted, and
  * `network-only` only fires on mount.
  *

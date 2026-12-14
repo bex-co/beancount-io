@@ -213,13 +213,19 @@ const AccountsScreenImpl = (): JSX.Element => {
       hasData: accountData !== undefined,
       error: accountsError,
     }) === "failed";
-  const showStale = isShowingStaleDataFromQueries([
-    { data: accountData, error: accountsError },
-    { data: unitsData, error: unitsError },
-    { data: byCostData, error: byCostError },
-    { data: pricesData, error: pricesError },
-    { data: ledgerMeta, error: ledgerMetaError },
-  ]);
+  // Only over the table: the prices and the read context are Home's reads too,
+  // so they are cached when the tree is not, and the banner said cached
+  // numbers were on screen over the failure tile (w23-routine/433).
+  const showStale =
+    !accountsPending &&
+    !accountsFailed &&
+    isShowingStaleDataFromQueries([
+      { data: accountData, error: accountsError },
+      { data: unitsData, error: unitsError },
+      { data: byCostData, error: byCostError },
+      { data: pricesData, error: pricesError },
+      { data: ledgerMeta, error: ledgerMetaError },
+    ]);
 
   return (
     <View style={styles.container}>

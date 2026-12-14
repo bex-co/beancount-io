@@ -1,6 +1,10 @@
 import fs from "fs";
 import path from "path";
-import { resolveCurrencyBalance, throughToday } from "../balance-util";
+import {
+  isThroughToday,
+  resolveCurrencyBalance,
+  throughToday,
+} from "../balance-util";
 
 describe("resolveCurrencyBalance", () => {
   it("returns 0 for null/undefined maps", () => {
@@ -71,5 +75,27 @@ describe("throughToday", () => {
     expect(
       detail.includes("useTrialBalance(ledgerId,throughToday(today))"),
     ).toBe(true);
+  });
+});
+
+// w23-routine/433: the cache keys every day's through-today read as one.
+describe("isThroughToday", () => {
+  it("knows a through-today range for any day", () => {
+    expect(isThroughToday(throughToday("2026-12-13"))).toBe(true);
+    expect(isThroughToday(throughToday("2027-01-01"))).toBe(true);
+  });
+
+  it("leaves every other time alone", () => {
+    for (const time of [
+      undefined,
+      "",
+      "2026",
+      "0001 - 2026-12",
+      "0001 - day",
+      "2026-01-01 - 2026-12-13",
+      "0001 - 2026-12-13 ",
+    ]) {
+      expect(isThroughToday(time)).toBe(false);
+    }
   });
 });

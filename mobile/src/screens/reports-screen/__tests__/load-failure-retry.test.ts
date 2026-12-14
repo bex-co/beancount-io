@@ -3,6 +3,7 @@ import path from "path";
 import vm from "vm";
 import ts from "typescript";
 import * as cardLoadState from "../../../common/apollo/card-load-state";
+import * as staleData from "../../../common/apollo/stale-data";
 
 // w23-routine/362: after a failed first load, Reports' Try again re-read the
 // statement and the read context but not the scheduled-entry check or the
@@ -37,7 +38,13 @@ const TO_TODAY = "to-today";
 function renderFailedReports({
   scheduled = false,
   rejects = [],
-}: { scheduled?: boolean; rejects?: string[] } = {}): {
+  contextCached = false,
+}: {
+  scheduled?: boolean;
+  rejects?: string[];
+  // Home's read of the read context, cached when Reports never loaded.
+  contextCached?: boolean;
+} = {}): {
   tree: Node;
   refetched: string[];
 } {
@@ -77,7 +84,7 @@ function renderFailedReports({
     "@/common/hooks/use-ledger-read-context": {
       useLedgerReadContext: () => ({
         primaryCurrency: "USD",
-        data: undefined,
+        data: contextCached ? { getLedger: { options: {} } } : undefined,
         ...failed,
         refetch: read("context"),
       }),
@@ -128,9 +135,8 @@ function renderFailedReports({
       TIME_RANGES: [],
       rangePillText: () => ({}),
     },
-    "@/common/apollo/stale-data": {
-      isShowingStaleDataFromQueries: () => false,
-    },
+    "@/common/apollo/stale-data": staleData,
+    "@/components/stale-data-banner": { StaleDataBanner: "StaleDataBanner" },
   };
   const source = ts.transpileModule(
     fs.readFileSync(path.join(__dirname, "..", "reports-screen.tsx"), "utf8"),
@@ -176,6 +182,13 @@ describe("Reports' Try again after a failed first load", () => {
     const { tree } = renderFailedReports();
     expect(findAll(tree, "CardLoadFailure").length).toBe(1);
     expect(findAll(tree, "AccountTransactionsCard").length).toBe(0);
+  });
+
+  // w23-routine/433: no report is on screen for the banner to call cached.
+  it("keeps the stale banner off it when only Home's read context is cached", () => {
+    const { tree } = renderFailedReports({ contextCached: true });
+    expect(findAll(tree, "CardLoadFailure").length).toBe(1);
+    expect(findAll(tree, "StaleDataBanner").length).toBe(0);
   });
 
   it("re-reads the scheduled-entry check and the latest-entry month with the statement", async () => {

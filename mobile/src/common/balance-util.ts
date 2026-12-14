@@ -40,6 +40,12 @@ export const VALUATION_CONVERSION = "at_value";
  */
 export const throughToday = (today: string): string => `0001 - ${today}`;
 
+const THROUGH_A_DAY = /^0001 - \d{4}-\d{2}-\d{2}$/;
+
+/** Whether a `time` is a {@link throughToday} range, whichever day it ends. */
+export const isThroughToday = (time: unknown): boolean =>
+  typeof time === "string" && THROUGH_A_DAY.test(time);
+
 /**
  * Resolve a single currency balance from a beancount `balance_children` /
  * `balance` map in the active currency, coercing string amounts to numbers and

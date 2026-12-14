@@ -3,6 +3,8 @@ import {
   type Reference,
   type StoreObject,
 } from "@apollo/client";
+import { getStoreKeyName } from "@apollo/client/utilities";
+import { isThroughToday } from "../balance-util";
 
 type Row = StoreObject | Reference;
 
@@ -21,6 +23,25 @@ export const cache = new InMemoryCache({
         // overwrites. `common/apollo/__tests__/root-field-selections.test.ts`
         // fails when another root field gets two selections without a policy.
         getLedgerEntryContext: { merge: true },
+        // The Accounts tab and account detail read balances through today
+        // (`throughToday`, w21/674), and a root field is stored once per set of
+        // arguments, so each day's read was a new entry. A day began with
+        // nothing cached, and an offline open of Accounts on a later day
+        // showed "Failed to load" where m34 promised the last tree
+        // (w23-routine/433). Every through-today read shares one entry: a new
+        // day draws the last tree at once, and `cache-and-network` still asks
+        // for today's, which replaces it. Any other `time`, or none (Add
+        // Budget's units), keeps the key Apollo gives it by default.
+        getLedgerTrialBalance: {
+          keyArgs: (args, { fieldName }) =>
+            args && isThroughToday(args.time)
+              ? getStoreKeyName(fieldName, {
+                  ...args,
+                  time: undefined,
+                  throughToday: true,
+                })
+              : getStoreKeyName(fieldName, args),
+        },
         // `LedgerAccountItem` has no id either, and Add Budget mounts two reads
         // of this list for one ledger: the close dates, and the currencies each
         // `open` allows, a document of its own because an older server refuses
