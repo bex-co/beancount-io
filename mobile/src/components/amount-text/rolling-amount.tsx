@@ -8,11 +8,14 @@ import {
   View,
 } from "react-native";
 import Animated, {
+  runOnJS,
+  type SharedValue,
   useAnimatedStyle,
   useSharedValue,
   withTiming,
 } from "react-native-reanimated";
 import { durations } from "@/common/theme";
+import { useSettleResync } from "@/common/hooks/use-settle-resync";
 import { easeDecelerate } from "@/common/theme/motion-easing";
 import { LTR_PLOT } from "@/common/rtl";
 import { AmountText } from "./amount-text";
@@ -52,6 +55,9 @@ type DigitSlotProps = {
   animate: boolean;
   duration: number;
   textStyle: StyleProp<TextStyle>;
+  /** The row's `useSettleResync`, shared by every slot. */
+  resync: SharedValue<number>;
+  onSettled: () => void;
 };
 
 /**
@@ -61,27 +67,52 @@ type DigitSlotProps = {
  * so Dynamic Type, the amount cap and the fit scale all land in the measured
  * height the roll steps by.
  */
-function DigitSlot({ digit, animate, duration, textStyle }: DigitSlotProps) {
+function DigitSlot({
+  digit,
+  animate,
+  duration,
+  textStyle,
+  resync,
+  onSettled,
+}: DigitSlotProps) {
   const cellHeight = useSharedValue(0);
   // A slot mounted with the roll on starts from zero, so the first paint counts
   // up like the chart draws in.
   const position = useSharedValue(animate ? 0 : digit);
 
+  // Every way the column comes to rest reports it, so a JS stall cannot leave
+  // React with the column at zero (w23-routine/436).
   useEffect(() => {
-    position.value = animate
-      ? withTiming(digit, { duration, easing: easeDecelerate })
-      : digit;
-  }, [digit, animate, duration, position]);
+    if (!animate) {
+      position.value = digit;
+      onSettled();
+      return;
+    }
+    position.value = withTiming(
+      digit,
+      { duration, easing: easeDecelerate },
+      (finished) => {
+        if (finished) {
+          runOnJS(onSettled)();
+        }
+      },
+    );
+  }, [digit, animate, duration, position, onSettled]);
 
-  const columnStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: -position.value * cellHeight.value }],
-  }));
+  const columnStyle = useAnimatedStyle(() => {
+    // Read so that bumping it sends the same transform again.
+    resync.value;
+    return {
+      transform: [{ translateY: -position.value * cellHeight.value }],
+    };
+  });
 
   const onLayout = useCallback(
     (event: LayoutChangeEvent) => {
       cellHeight.value = event.nativeEvent.layout.height;
+      onSettled();
     },
-    [cellHeight],
+    [cellHeight, onSettled],
   );
 
   return (
@@ -124,6 +155,8 @@ export function RollingAmount({
 }: RollingAmountProps) {
   const text = format(value);
   const glyphs = useMemo(() => rollingGlyphs(text), [text]);
+  // One watch for the row: its slots roll together and come to rest together.
+  const { resync, onSettled } = useSettleResync();
 
   // Hand-rolled `adjustsFontSizeToFit`: the outer row reports the room, the
   // inner row its own width at the current scale.
@@ -198,6 +231,8 @@ export function RollingAmount({
               animate={animate}
               duration={duration}
               textStyle={textStyle}
+              resync={resync}
+              onSettled={onSettled}
             />
           ) : (
             <AmountText key={glyph.key} style={textStyle}>

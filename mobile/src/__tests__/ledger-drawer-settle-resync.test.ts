@@ -7,7 +7,7 @@ import {
   RESYNC_TICK_MS,
   createSettleResync,
   type ResyncClock,
-} from "../components/ledger-drawer/settle-resync";
+} from "../common/settle-resync";
 
 // A clock the test advances by hand. `tick(gap)` stands for one interval
 // callback arriving `gap` ms after the previous one: a gap far above the

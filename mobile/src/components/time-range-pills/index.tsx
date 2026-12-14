@@ -9,12 +9,14 @@ import {
   useWindowDimensions,
 } from "react-native";
 import Animated, {
+  runOnJS,
   useAnimatedStyle,
   useSharedValue,
   withTiming,
 } from "react-native-reanimated";
 import { ColorTheme } from "@/types/theme-props";
 import { haptics } from "@/common/haptics";
+import { useSettleResync } from "@/common/hooks/use-settle-resync";
 import {
   durations,
   fontSizes,
@@ -224,6 +226,9 @@ export function TimeRangePills<T extends PillKey>({
   // The white active label is legible only over the fill, so it waits for the
   // indicator's first placement instead of following `value` on its own.
   const [indicatorPlaced, setIndicatorPlaced] = useState(false);
+  // Bumped to send the indicator's resting style again, so a JS stall cannot
+  // leave the fill under the old pill (w23-routine/436).
+  const { resync, onSettled } = useSettleResync();
 
   const moveTo = useCallback(
     (key: T, animate: boolean) => {
@@ -240,13 +245,19 @@ export function TimeRangePills<T extends PillKey>({
         x.value = layout.x;
         width.value = layout.width;
         placedRef.current = true;
+        onSettled();
         return;
       }
       const config = { duration: durations.fast, easing: easeStandard };
-      x.value = withTiming(layout.x, config);
+      // Both run the same timing from the same frame, so they rest together.
+      x.value = withTiming(layout.x, config, (finished) => {
+        if (finished) {
+          runOnJS(onSettled)();
+        }
+      });
       width.value = withTiming(layout.width, config);
     },
-    [x, y, width, height],
+    [x, y, width, height, onSettled],
   );
 
   // Covers a selection driven from outside (a parent resetting the range), and
@@ -376,15 +387,21 @@ export function TimeRangePills<T extends PillKey>({
     }
   };
 
-  const indicatorStyle = useAnimatedStyle(() => ({
-    // Hidden until measured, so no zero-width pill flashes at the origin; shown
-    // whenever it has a size, so no flag can leave a placed fill invisible.
-    opacity: width.value > 0 ? 1 : 0,
-    width: width.value,
-    height: height.value,
-    top: y.value,
-    transform: [{ translateX: x.value }],
-  }));
+  const indicatorStyle = useAnimatedStyle(() => {
+    // Read so that bumping it sends the same style again. The transform is
+    // what makes Reanimated send it (use-settle-resync.ts).
+    resync.value;
+    return {
+      // Hidden until measured, so no zero-width pill flashes at the origin;
+      // shown whenever it has a size, so no flag can leave a placed fill
+      // invisible.
+      opacity: width.value > 0 ? 1 : 0,
+      width: width.value,
+      height: height.value,
+      top: y.value,
+      transform: [{ translateX: x.value }],
+    };
+  });
 
   const content = (
     <>

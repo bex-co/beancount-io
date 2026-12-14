@@ -54,7 +54,7 @@ import {
 } from "@/common/rtl";
 import { ThemedRefreshControl } from "@/components/dashboard-scroll-view";
 import { clampProgress, settleTarget } from "./drawer-motion";
-import { createSettleResync } from "./settle-resync";
+import { useSettleResync } from "@/common/hooks/use-settle-resync";
 import { LoadingTile } from "@/components/loading-tile";
 import { MenuButton } from "@/components/menu-button";
 import { SearchBar } from "@/components/search-bar";
@@ -577,17 +577,8 @@ export function LedgerDrawer({
   // Progress the drag started from, back-dated by the travel that activating the
   // gesture already consumed so the content doesn't jump on the first frame.
   const dragOrigin = useSharedValue(0);
-  // Bumped to send the content's resting style again (settle-resync.ts).
-  const resync = useSharedValue(0);
-  const settleResync = useMemo(
-    () =>
-      createSettleResync(() => {
-        resync.value += 1;
-      }),
-    [resync],
-  );
-  useEffect(() => settleResync.stop, [settleResync]);
-  const onSettled = settleResync.settled;
+  // Bumped to send the content's resting style again (use-settle-resync.ts).
+  const { resync, onSettled } = useSettleResync();
 
   // Gates the tap-to-close catcher and the content's edge shadow. Derived from
   // the animation rather than from `open`, so it can't drift out of sync with
