@@ -21,8 +21,13 @@ const isIsoDay = (date: string | null | undefined): date is string => {
     number,
     number,
   ];
-  const probe = new Date(Date.UTC(year, month - 1, day));
+  // `Date.UTC` maps years 0-99 to 1900-1999, refusing every valid
+  // 0001-0099 day; `setUTCFullYear` keeps the year. Year 0000 is not a
+  // Beancount date and stays refused.
+  const probe = new Date(0);
+  probe.setUTCFullYear(year, month - 1, day);
   return (
+    year >= 1 &&
     probe.getUTCFullYear() === year &&
     probe.getUTCMonth() === month - 1 &&
     probe.getUTCDate() === day

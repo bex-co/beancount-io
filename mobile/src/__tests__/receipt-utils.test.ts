@@ -279,6 +279,17 @@ test("receiptDate falls back to today for anything that is not an ISO day", () =
   expect(receiptDate("2024-02-29")).toBe("2024-02-29");
 });
 
+// A valid 0001-0099 day is a real ISO day: Date.UTC would remap its year to
+// 19xx and refuse it, as build-ledger's isCalendarDate (w21/548) records.
+test("receiptDate passes a valid pre-100 year through unchanged", () => {
+  const today = getFormatDate(new Date());
+  expect(receiptDate("0099-03-01")).toBe("0099-03-01");
+  expect(receiptDate("0096-02-29")).toBe("0096-02-29");
+  expect(receiptDate("0001-01-01")).toBe("0001-01-01");
+  expect(receiptDate("0099-02-29")).toBe(today);
+  expect(receiptDate("0000-01-01")).toBe(today);
+});
+
 // w21/389: a scanned 1500 JPY receipt saved "1500.00 JPY" because the prefill was
 // always padded to two places and the payload never trimmed it.
 describe("a scanned receipt's amount in the payload", () => {

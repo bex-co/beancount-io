@@ -18,6 +18,15 @@ describe("normalizeReceiptDate", () => {
     expect(normalizeReceiptDate("2026-1-5")).toBe("2026-01-05");
   });
 
+  it("keeps a valid pre-100 year, whose probe Date.UTC would remap to 19xx", () => {
+    expect(normalizeReceiptDate("0099-03-01")).toBe("0099-03-01");
+    expect(normalizeReceiptDate("0096-02-29")).toBe("0096-02-29");
+    expect(normalizeReceiptDate("0001-01-01")).toBe("0001-01-01");
+    expect(normalizeReceiptDate("0099-02-29")).toBe(null);
+    expect(normalizeReceiptDate("0042-04-31")).toBe(null);
+    expect(normalizeReceiptDate("0000-01-01")).toBe(null);
+  });
+
   it("drops what it cannot read unambiguously", () => {
     for (const raw of [
       "21/10/2026",
