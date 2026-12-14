@@ -4137,6 +4137,110 @@ describe.each(["rest", "gql", "mcp"] as const)(
   },
 );
 
+// w31-routine/584: colon-glued metadata values past 28 digits (`num:123…`,
+// `num:-123…`, `num:+123…`, `num:(123…)`, `num:123… USD`, `pushmeta num:123…`)
+// are refused with BAD_USER_INPUT on dryRun and commit across REST, GraphQL,
+// and MCP, while 28-digit, date, and quoted-string controls still commit.
+describe.each(["rest", "gql", "mcp"] as const)(
+  "colon-glued metadata values via %s (w31-routine/584)",
+  (surface) => {
+    const BIG = "12345678901234567890123456789";
+    const FITS = "1234567890123456789012345678";
+
+    it.each([
+      [
+        "colon-glued bare integer",
+        `2026-01-01 open Assets:Cash USD\n  num:${BIG}`,
+        BIG,
+      ],
+      [
+        "colon-glued negative integer",
+        `2026-01-01 open Assets:Cash USD\n  num:-${BIG}`,
+        `-${BIG}`,
+      ],
+      [
+        "colon-glued positive integer",
+        `2026-01-01 open Assets:Cash USD\n  num:+${BIG}`,
+        `+${BIG}`,
+      ],
+      [
+        "colon-glued parenthesized integer",
+        `2026-01-01 open Assets:Cash USD\n  num:(${BIG})`,
+        BIG,
+      ],
+      [
+        "colon-glued amount with currency",
+        `2026-01-01 open Assets:Cash USD\n  num:${BIG} USD`,
+        BIG,
+      ],
+      [
+        "pushmeta colon-glued integer",
+        [
+          `pushmeta num:${BIG}`,
+          '2026-09-02 * "qa" "meta"',
+          "  Assets:Cash  1.00 USD",
+          "  Expenses:Food:Coffee",
+          "popmeta num:",
+        ].join("\n"),
+        BIG,
+      ],
+    ])(
+      "refuses %s with BAD_USER_INPUT on dryRun and commit",
+      async (_label, text, literal) => {
+        const f = await fixture();
+        try {
+          for (const dryRun of [true, false]) {
+            const res = await f.call(surface, { text, dryRun });
+            expect(res.ok).toBe(false);
+            const error = (res.ok ? {} : res.error) as {
+              code?: string;
+              message?: string;
+              originalError?: { category?: string; message?: string };
+            };
+            expect(error.code ?? error.originalError?.category).toBe(
+              "BAD_USER_INPUT",
+            );
+            expect(error.message ?? error.originalError?.message).toContain(
+              `amount ${literal} has more than 28 significant digits`,
+            );
+          }
+          expect(f.changeLedgerFiles).not.toHaveBeenCalled();
+        } finally {
+          await f.close();
+        }
+      },
+    );
+
+    it.each([
+      [
+        "28-digit colon-glued integer",
+        `2026-01-01 open Assets:Cash USD\n  num:${FITS}`,
+        FITS,
+      ],
+      [
+        "colon-glued date metadata",
+        "2026-01-01 open Assets:Cash USD\n  due:2026-12-12",
+        "due:2026-12-12",
+      ],
+      [
+        "colon-glued string metadata holding 29 digits",
+        `2026-01-01 open Assets:Cash USD\n  ref:"${BIG}"`,
+        `ref:"${BIG}"`,
+      ],
+    ])("still commits %s", async (_label, text, expected) => {
+      const f = await fixture();
+      try {
+        const res = await f.call(surface, { text });
+        expect(res.ok).toBe(true);
+        expect(f.changeLedgerFiles).toHaveBeenCalledTimes(1);
+        expect(f.state.files.get("main.bean")).toContain(expected);
+      } finally {
+        await f.close();
+      }
+    });
+  },
+);
+
 // w31-routine/271: stock's parser drops the dated directive straight above a column-0
 // line whose first token its lexer refuses, and since w31-routine/270 the ledger
 // service does too. An entry placed by date straight above such a line was

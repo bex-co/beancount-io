@@ -41,9 +41,16 @@ const LINK_TOKEN = /\^[^\s#^,;{}()]+/y;
 const SLASH_CURRENCY = /\/[A-Z][A-Za-z0-9'._-]*/y;
 const UNSIGNED_NUMBER = /[0-9]+(?:,[0-9]+)*(?:\.[0-9]*)?/y;
 const ALNUM_WORD = /[0-9A-Za-z'._-]+/y;
-const META_KEY = /[a-z][A-Za-z0-9_-]+:(?=\s|$)/y;
+/**
+ * Beancount's Flex lexer matches `KEY` (`[a-z][A-Za-z0-9_-]+/:`) without
+ * requiring whitespace after `:`, so colon-glued metadata values (`num:123…`,
+ * `num:-123…`, `num:+123…`, `num:(123…)`, `pushmeta num:123…`) are valid
+ * (`w31-routine/584`). Account roots start with an uppercase, titlecase, or
+ * caseless letter (`[\p{Lu}\p{Lt}\p{Lo}]`), never lowercase ASCII `[a-z]`.
+ */
+const META_KEY = /[a-z][A-Za-z0-9_-]+:/y;
 const ACCOUNT_TOKEN = new RegExp(
-  `[\\p{L}](?:${ACCOUNT_CHAR.source})*(?::(?:${ACCOUNT_CHAR.source})+)+`,
+  `[\\p{Lu}\\p{Lt}\\p{Lo}](?:${ACCOUNT_CHAR.source})*(?::(?:${ACCOUNT_CHAR.source})+)+`,
   "yu",
 );
 const WORD_TOKEN = /[\p{L}][\p{L}\p{Nd}'._-]*/uy;
@@ -133,7 +140,7 @@ function matchSticky(re: RegExp, text: string, index: number): string | null {
 }
 
 /** Tokenize one line's non-string, non-comment code, tracking `{...}` depth. */
-function tokenizeCode(code: string): CodeToken[] {
+function tokenizeCode(code: string, isIndentedLine: boolean): CodeToken[] {
   const tokens: CodeToken[] = [];
   let braceDepth = 0;
   for (let i = 0; i < code.length; ) {
@@ -220,11 +227,17 @@ function tokenizeCode(code: string): CodeToken[] {
         continue;
       }
     }
-    const metaKey = matchSticky(META_KEY, code, i);
-    if (metaKey) {
-      tokens.push({ kind: "metaKey", text: metaKey, braceDepth });
-      i += metaKey.length;
-      continue;
+    const inMetaKeyPos =
+      braceDepth === 0 &&
+      ((isIndentedLine && tokens.length === 0) ||
+        (prev?.kind === "word" && prev.text === "pushmeta"));
+    if (inMetaKeyPos) {
+      const metaKey = matchSticky(META_KEY, code, i);
+      if (metaKey) {
+        tokens.push({ kind: "metaKey", text: metaKey, braceDepth });
+        i += metaKey.length;
+        continue;
+      }
     }
     const account = matchSticky(ACCOUNT_TOKEN, code, i);
     if (account) {
@@ -411,17 +424,18 @@ function amountLiteralsByLine(
 
     if (onlyLines && !onlyLines.has(index)) continue;
     if (prefixCode.trim()) {
+      const isIndented = !startedInString && INDENTED_LINE.test(line);
       for (const literal of lineAmountLiterals(
-        tokenizeCode(prefixCode),
+        tokenizeCode(prefixCode, isIndented),
         false,
-        !startedInString && INDENTED_LINE.test(line),
+        isIndented,
       )) {
         literals.push({ literal, line: index });
       }
     }
     if (customCode.trim()) {
       for (const literal of lineAmountLiterals(
-        tokenizeCode(customCode),
+        tokenizeCode(customCode, false),
         true,
         false,
       )) {

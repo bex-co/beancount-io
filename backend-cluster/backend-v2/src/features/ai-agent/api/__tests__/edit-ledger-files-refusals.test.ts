@@ -1228,6 +1228,36 @@ describe("amounts written without a spaced currency in exact-text edits (w31-rou
       "  Income:Salary\n",
       `  Income:Salary\n2026-12-12custom "qa\nline2" ${amount}\n`,
     ],
+    [
+      "a colon-glued bare metadata value (w31-routine/584)",
+      "  Income:Salary\n",
+      `  Income:Salary\n  num:${amount}\n`,
+    ],
+    [
+      "a colon-glued negative metadata value (w31-routine/584)",
+      "  Income:Salary\n",
+      `  Income:Salary\n  num:-${amount}\n`,
+    ],
+    [
+      "a colon-glued positive metadata value (w31-routine/584)",
+      "  Income:Salary\n",
+      `  Income:Salary\n  num:+${amount}\n`,
+    ],
+    [
+      "a colon-glued parenthesized metadata value (w31-routine/584)",
+      "  Income:Salary\n",
+      `  Income:Salary\n  num:(${amount})\n`,
+    ],
+    [
+      "a colon-glued metadata amount with currency (w31-routine/584)",
+      "  Income:Salary\n",
+      `  Income:Salary\n  num:${amount} USD\n`,
+    ],
+    [
+      "a pushmeta colon-glued metadata value (w31-routine/584)",
+      "  Income:Salary\n",
+      `  Income:Salary\npushmeta num:${amount}\n`,
+    ],
   ];
   const edit = (
     f: Awaited<ReturnType<typeof fixture>>,

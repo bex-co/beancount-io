@@ -1085,6 +1085,112 @@ describe.each<Surface>(["rest", "gql", "mcp"])(
 );
 
 /**
+ * w31-routine/584. Colon-glued metadata values past 28 digits (`num:123…`,
+ * `num:-123…`, `num:+123…`, `num:(123…)`, `num:123… USD`, `pushmeta num:123…`)
+ * must be refused identically with BAD_USER_INPUT / HTTP 400 across REST,
+ * GraphQL, and MCP, while 28-digit, date, and quoted-string controls still
+ * commit.
+ */
+describe.each<Surface>(["rest", "gql", "mcp"])(
+  "colon-glued metadata values via %s (w31-routine/584)",
+  (surface) => {
+    const BIG = "12345678901234567890123456789";
+    const FITS = "1234567890123456789012345678";
+
+    const refusedForms: [string, string, string][] = [
+      [
+        "colon-glued bare integer",
+        `2026-01-01 open Assets:Cash USD\n  num:${BIG}\n`,
+        BIG,
+      ],
+      [
+        "colon-glued negative integer",
+        `2026-01-01 open Assets:Cash USD\n  num:-${BIG}\n`,
+        `-${BIG}`,
+      ],
+      [
+        "colon-glued positive integer",
+        `2026-01-01 open Assets:Cash USD\n  num:+${BIG}\n`,
+        `+${BIG}`,
+      ],
+      [
+        "colon-glued parenthesized integer",
+        `2026-01-01 open Assets:Cash USD\n  num:(${BIG})\n`,
+        BIG,
+      ],
+      [
+        "colon-glued amount with currency",
+        `2026-01-01 open Assets:Cash USD\n  num:${BIG} USD\n`,
+        BIG,
+      ],
+      [
+        "pushmeta colon-glued integer",
+        `pushmeta num:${BIG}\n2026-01-01 open Assets:Cash USD\npopmeta num:\n`,
+        BIG,
+      ],
+    ];
+
+    it.each(refusedForms)(
+      "refuses a create or replacement holding %s",
+      async (_label, content, literal) => {
+        const original = "; previous\n";
+        const f = await fixture({ "existing.bean": original });
+        try {
+          for (const update of [false, true]) {
+            const outcome = await f.write(surface, content, update);
+            expect(outcome).toMatchObject({
+              ok: false,
+              code: "BAD_USER_INPUT",
+              ...(surface === "rest" ? { status: 400 } : {}),
+            });
+            expect(outcome.message).toContain(
+              `amount ${literal} has more than 28 significant digits`,
+            );
+          }
+          expect(f.files.has("new.bean")).toBe(false);
+          expect(f.files.get("existing.bean")?.content).toBe(original);
+          expect(f.commits).toHaveLength(0);
+        } finally {
+          await f.close();
+        }
+      },
+    );
+
+    it.each([
+      [
+        "28-digit colon-glued integer",
+        `2026-01-01 open Assets:Cash USD\n  num:${FITS}\n`,
+      ],
+      [
+        "colon-glued date metadata",
+        "2026-01-01 open Assets:Cash USD\n  due:2026-12-12\n",
+      ],
+      [
+        "colon-glued string metadata holding 29 digits",
+        `2026-01-01 open Assets:Cash USD\n  ref:"${BIG}"\n`,
+      ],
+    ])(
+      "still creates and replaces a file holding %s",
+      async (_label, content) => {
+        const f = await fixture({ "existing.bean": "; previous\n" });
+        try {
+          for (const update of [false, true]) {
+            expect(await f.write(surface, content, update)).toMatchObject({
+              ok: true,
+            });
+          }
+          expect(f.files.get("new.bean")?.content).toBe(content);
+          expect(f.files.get("existing.bean")?.content).toBe(content);
+          expect(f.commits).toHaveLength(2);
+        } finally {
+          await f.close();
+        }
+      },
+    );
+  },
+);
+
+/**
  * w1/212. A blank commit message wrote a blank commit, and "" defaulted
  * differently by surface (Gitea's "Add <path>" through MCP, the server's
  * "Create <path>" on REST). Blank is omitted: REST and GraphQL default it,

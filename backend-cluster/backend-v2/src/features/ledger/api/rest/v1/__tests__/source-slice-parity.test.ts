@@ -2169,6 +2169,31 @@ describe.each(["rest", "gql", "mcp"])(
         `02026-12-12 custom "qa" ${amount}\n`,
         amount,
       ],
+      [
+        "colon-glued bare metadata value (w31-routine/584)",
+        `2026-01-01 open Assets:Cash USD\n  num:${amount}\n`,
+        amount,
+      ],
+      [
+        "colon-glued negative metadata value (w31-routine/584)",
+        `2026-01-01 open Assets:Cash USD\n  num:-${amount}\n`,
+        `-${amount}`,
+      ],
+      [
+        "colon-glued positive metadata value (w31-routine/584)",
+        `2026-01-01 open Assets:Cash USD\n  num:+${amount}\n`,
+        `+${amount}`,
+      ],
+      [
+        "colon-glued parenthesized metadata value (w31-routine/584)",
+        `2026-01-01 open Assets:Cash USD\n  num:(${amount})\n`,
+        amount,
+      ],
+      [
+        "colon-glued metadata amount with currency (w31-routine/584)",
+        `2026-01-01 open Assets:Cash USD\n  num:${amount} USD\n`,
+        amount,
+      ],
     ];
     const dryRunFlag = (dryRun: boolean) =>
       surface === "mcp" ? { dry_run: dryRun } : { dryRun };

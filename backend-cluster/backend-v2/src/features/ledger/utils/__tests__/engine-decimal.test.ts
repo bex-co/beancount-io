@@ -693,3 +693,231 @@ describe("date-glued, extended-date, and recovered custom directives (w31-routin
     ).toEqual(["10.00", "5.00"]);
   });
 });
+
+/**
+ * w31-routine/584: stock Beancount and `@rustledger/wasm` both accept metadata
+ * values glued immediately after `:` with no intervening whitespace (`num:123…`,
+ * `num:-123…`, `num:+123…`, `num:(123…)`, `num:123… USD`, `pushmeta num:123…`).
+ * The 28-digit check must cover them without false-positiving on strings,
+ * dates, accounts, tags/links, URLs, or valid 28-digit values.
+ */
+describe("colon-glued metadata values (w31-routine/584)", () => {
+  const BIG = "12345678901234567890123456789";
+  const FITS = "1234567890123456789012345678";
+
+  const bypasses: [string, string, string][] = [
+    [
+      "colon-glued bare integer on open",
+      `2026-01-01 open Assets:Cash USD\n  num:${BIG}\n`,
+      BIG,
+    ],
+    [
+      "colon-glued negative integer",
+      `2026-01-01 open Assets:Cash USD\n  num:-${BIG}\n`,
+      `-${BIG}`,
+    ],
+    [
+      "colon-glued positive integer",
+      `2026-01-01 open Assets:Cash USD\n  num:+${BIG}\n`,
+      `+${BIG}`,
+    ],
+    [
+      "colon-glued parenthesized integer",
+      `2026-01-01 open Assets:Cash USD\n  num:(${BIG})\n`,
+      BIG,
+    ],
+    [
+      "colon-glued unary-negated parenthesized integer",
+      `2026-01-01 open Assets:Cash USD\n  num:-(${BIG})\n`,
+      BIG,
+    ],
+    [
+      "colon-glued parenthesized expression",
+      `2026-01-01 open Assets:Cash USD\n  num:(${BIG} + 0)\n`,
+      BIG,
+    ],
+    [
+      "colon-glued amount with spaced currency",
+      `2026-01-01 open Assets:Cash USD\n  num:${BIG} USD\n`,
+      BIG,
+    ],
+    [
+      "colon-glued amount with flush currency",
+      `2026-01-01 open Assets:Cash USD\n  num:${BIG}USD\n`,
+      BIG,
+    ],
+    [
+      "colon-glued amount with flush slash currency",
+      `2026-01-01 open Assets:Cash USD\n  num:${BIG}/ES\n`,
+      BIG,
+    ],
+    [
+      "colon-glued bare integer with trailing comment",
+      `2026-01-01 open Assets:Cash USD\n  num:${BIG} ; note\n`,
+      BIG,
+    ],
+    [
+      "tab-indented colon-glued integer",
+      `2026-01-01 open Assets:Cash USD\n\tnum:${BIG}\n`,
+      BIG,
+    ],
+    [
+      "pushmeta colon-glued bare integer",
+      `pushmeta num:${BIG}\n2026-01-01 open Assets:Cash USD\npopmeta num:\n`,
+      BIG,
+    ],
+    [
+      "pushmeta colon-glued negative integer",
+      `pushmeta num:-${BIG}\n2026-01-01 open Assets:Cash USD\npopmeta num:\n`,
+      `-${BIG}`,
+    ],
+    [
+      "pushmeta colon-glued positive integer",
+      `pushmeta num:+${BIG}\n2026-01-01 open Assets:Cash USD\npopmeta num:\n`,
+      `+${BIG}`,
+    ],
+    [
+      "pushmeta colon-glued parenthesized integer",
+      `pushmeta num:(${BIG})\n2026-01-01 open Assets:Cash USD\npopmeta num:\n`,
+      BIG,
+    ],
+    [
+      "pushmeta colon-glued amount with currency",
+      `pushmeta num:${BIG} USD\n2026-01-01 open Assets:Cash USD\npopmeta num:\n`,
+      BIG,
+    ],
+    [
+      "pushmeta tab-separated colon-glued integer",
+      `pushmeta\tnum:${BIG}\n2026-01-01 open Assets:Cash USD\npopmeta num:\n`,
+      BIG,
+    ],
+    [
+      "colon-glued metadata on transaction",
+      `2026-01-02 * "Cafe"\n  num:${BIG}\n  Expenses:Food 10 USD\n  Assets:Cash\n`,
+      BIG,
+    ],
+    [
+      "colon-glued metadata on posting",
+      `2026-01-02 * "Cafe"\n  Expenses:Food 10 USD\n    num:${BIG}\n  Assets:Cash\n`,
+      BIG,
+    ],
+    [
+      "colon-glued metadata on note",
+      `2026-01-02 note Assets:Cash "hi"\n  num:${BIG}\n`,
+      BIG,
+    ],
+    [
+      "colon-glued metadata on custom",
+      `2026-01-02 custom "qa" "ok"\n  num:${BIG}\n`,
+      BIG,
+    ],
+    [
+      "colon-glued metadata on balance",
+      `2026-01-02 balance Assets:Cash 0 USD\n  num:${BIG}\n`,
+      BIG,
+    ],
+  ];
+
+  it.each(bypasses)("refuses %s", (_name, text, literal) => {
+    expect(textAmountLiterals(text)).toContain(literal);
+    expect(() => assertAmountsFitEngineDecimal(text)).toThrow(
+      BadUserInputError,
+    );
+    expect(() => assertAmountsFitEngineDecimal(text)).toThrow(
+      new RegExp(
+        `amount ${literal.replace(/[.+]/g, "\\$&")} has more than 28 significant digits`,
+      ),
+    );
+  });
+
+  it("refuses a colon-glued metadata line when checking only changed lines", () => {
+    const file = `2026-01-01 open Assets:Cash USD\n  num:${BIG}\n`;
+    expect(() =>
+      assertAmountsFitEngineDecimal(file, { onlyLines: new Set([1]) }),
+    ).toThrow(BadUserInputError);
+  });
+
+  it.each([
+    [
+      "28-digit colon-glued bare integer",
+      `2026-01-01 open Assets:Cash USD\n  num:${FITS}\n`,
+    ],
+    [
+      "28-digit colon-glued negative integer",
+      `2026-01-01 open Assets:Cash USD\n  num:-${FITS}\n`,
+    ],
+    [
+      "28-digit colon-glued positive integer",
+      `2026-01-01 open Assets:Cash USD\n  num:+${FITS}\n`,
+    ],
+    [
+      "28-digit colon-glued parenthesized integer",
+      `2026-01-01 open Assets:Cash USD\n  num:(${FITS})\n`,
+    ],
+    [
+      "28-digit colon-glued amount with currency",
+      `2026-01-01 open Assets:Cash USD\n  num:${FITS} USD\n`,
+    ],
+    [
+      "28-digit pushmeta colon-glued integer",
+      `pushmeta num:${FITS}\n2026-01-01 open Assets:Cash USD\npopmeta num:\n`,
+    ],
+    [
+      "colon-glued date metadata",
+      `2026-01-01 open Assets:Cash USD\n  due:2026-12-12\n`,
+    ],
+    [
+      "colon-glued extended date metadata",
+      `2026-01-01 open Assets:Cash USD\n  due:02026-12-12\n`,
+    ],
+    [
+      "pushmeta colon-glued date metadata",
+      `pushmeta due:2026-12-12\n2026-01-01 open Assets:Cash USD\npopmeta due:\n`,
+    ],
+    [
+      "colon-glued string metadata holding 29 digits",
+      `2026-01-01 open Assets:Cash USD\n  ref:"${BIG}"\n`,
+    ],
+    [
+      "colon-glued multiline string holding colon-glued 29 digits",
+      `2026-01-01 open Assets:Cash USD\n  ref:"line1\n  num:${BIG}"\n`,
+    ],
+    [
+      "quoted string holding http:29-digits",
+      `2026-01-02 * "p" "http:${BIG}"\n  Assets:Cash 10.00 USD\n  Equity:Initial\n`,
+    ],
+    [
+      "colon-glued string holding http:29-digits",
+      `2026-01-01 open Assets:Cash USD\n  ref:"http:${BIG}"\n`,
+    ],
+    [
+      "tag and link holding colon-glued 29 digits",
+      `2026-01-02 * "p" #http:${BIG} ^urn:${BIG}\n  tag:#http:${BIG}\n  link:^urn:${BIG}\n  Assets:Cash 10.00 USD\n  Equity:Initial\n`,
+    ],
+    [
+      "unquoted URL holding colon-port 29 digits",
+      `2026-01-01 open Assets:Cash USD\n  url:http://example.com:${BIG}\n`,
+    ],
+    [
+      "colon-glued account metadata holding 29 digits",
+      `2026-01-01 open Assets:Cash USD\n  acct:Assets:Vault${BIG}\n  acct:Assets:${BIG}\n`,
+    ],
+    [
+      "non-ASCII accounts and colon-glued non-ASCII account metadata",
+      [
+        "2026-01-01 open 資産:現金 USD",
+        "2026-01-01 open Equity:Initial USD",
+        '2026-01-02 * "ok"',
+        `  acct:資産:${BIG}`,
+        "  資産:現金 10.00 USD",
+        "  Equity:Initial",
+      ].join("\n"),
+    ],
+    [
+      "colon-glued alphanumeric word starting with 29 digits",
+      `2026-01-01 open Assets:Cash USD\n  ref:${BIG}abc\n`,
+    ],
+  ])("accepts %s", (_name, text) => {
+    expect(() => assertAmountsFitEngineDecimal(text)).not.toThrow();
+  });
+});
