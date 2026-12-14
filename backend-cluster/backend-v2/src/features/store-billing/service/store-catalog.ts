@@ -33,8 +33,9 @@ export interface StorePlan {
 }
 
 /**
- * The six products of the one App Store subscription group. Group levels
- * (D6) are set in App Store Connect, not here.
+ * The App Store products the iOS app sells, the same five plans as the
+ * Android app (D1). They sit in one subscription group, whose levels (D6) are
+ * set in App Store Connect, not here.
  */
 const APP_STORE_PRODUCTS: Readonly<Record<string, StorePlan>> = {
   "io.beancount.premium.monthly": {
@@ -57,6 +58,12 @@ const APP_STORE_PRODUCTS: Readonly<Record<string, StorePlan>> = {
     tier: SubscriptionTier.ORGANIZATION,
     interval: "month",
   },
+  /**
+   * Not sold: Organization yearly is web-only (D1). The product stays in the
+   * group, unpriced, and the app no longer asks StoreKit for it (w7/014). It
+   * is still mapped, so a purchase of it, should the App Store ever make one,
+   * grants its plan rather than nothing.
+   */
   "io.beancount.organization.yearly": {
     tier: SubscriptionTier.ORGANIZATION,
     interval: "year",

@@ -11,7 +11,6 @@ describe("storePlan (ADR 001 D1)", () => {
     ["io.beancount.growth.monthly", GROWTH, "month"],
     ["io.beancount.growth.yearly", GROWTH, "year"],
     ["io.beancount.organization.monthly", ORGANIZATION, "month"],
-    ["io.beancount.organization.yearly", ORGANIZATION, "year"],
   ])(
     "maps App Store product %s to %s billed per %s",
     (product, tier, interval) => {
@@ -21,6 +20,12 @@ describe("storePlan (ADR 001 D1)", () => {
       });
     },
   );
+
+  it("still maps Organization yearly, which the App Store does not sell, so a purchase of it grants its plan", () => {
+    expect(
+      storePlan(StoreProvider.APP_STORE, "io.beancount.organization.yearly"),
+    ).toEqual({ tier: ORGANIZATION, interval: "year" });
+  });
 
   it.each([
     ["premium", "monthly", PREMIUM, "month"],
