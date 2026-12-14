@@ -19,5 +19,8 @@ describe("isAllowedOrigin with EXTRA_ALLOWED_ORIGINS", () => {
     expect(isAllowedOrigin("https://other.example.com")).toBe(true);
     expect(isAllowedOrigin("https://app.example.com.evil.test")).toBe(false);
     expect(isAllowedOrigin("http://app.example.com")).toBe(false);
+    expect(isAllowedOrigin("https://app.example.com/")).toBe(false);
+    expect(isAllowedOrigin("https://evil@app.example.com")).toBe(false);
+    expect(isAllowedOrigin("https://app.example.com/evil")).toBe(false);
   });
 });

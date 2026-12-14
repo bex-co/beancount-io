@@ -21,14 +21,22 @@ const config = { oauth: { issuer: "https://beancount.io" } } as AppConfig;
 describe("isAllowedOrigin", () => {
   it.each([
     "https://beancount.io",
+    "https://sub.beancount.io",
     "https://git.beancount.io",
     "http://localhost:3000",
-    "http://127.0.0.1:8080",
+    "https://localhost:3000",
+    "http://127.0.0.1:42601",
   ])("trusts %s", (origin) => expect(isAllowedOrigin(origin)).toBe(true));
 
   it.each([
     "https://evil.example",
     "https://beancount.io.evil.example",
+    "http://beancount.io",
+    "http://sub.beancount.io",
+    "javascript://beancount.io/%0aalert(1)",
+    "https://evil@beancount.io",
+    "https://beancount.io/evil?a=1",
+    "https://beancount.io/",
     "null",
     "not a url",
   ])("refuses %s", (origin) => expect(isAllowedOrigin(origin)).toBe(false));
@@ -60,26 +68,36 @@ describe("MCP route Origin validation", () => {
   const post = (origin?: string) =>
     fetch(url, { method: "POST", headers: origin ? { Origin: origin } : {} });
 
-  it.each(["https://evil.example", "null"])(
-    "answers 403 for Origin %s before any server is built",
-    async (origin) => {
-      const res = await post(origin);
-      expect(res.status).toBe(403);
-      expect(await res.json()).toMatchObject({
-        jsonrpc: "2.0",
-        id: null,
-        error: { code: -32000 },
-      });
-      expect(buildMcpServer).not.toHaveBeenCalled();
-    },
-  );
+  it.each([
+    "https://evil.example",
+    "null",
+    "http://beancount.io",
+    "http://sub.beancount.io",
+    "javascript://beancount.io/%0aalert(1)",
+    "https://evil@beancount.io",
+    "https://beancount.io/evil?a=1",
+    "https://beancount.io/",
+  ])("answers 403 for Origin %s before any server is built", async (origin) => {
+    const res = await post(origin);
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({
+      jsonrpc: "2.0",
+      id: null,
+      error: { code: -32000 },
+    });
+    expect(buildMcpServer).not.toHaveBeenCalled();
+  });
 
-  it.each([undefined, "https://beancount.io", "http://localhost:3000"])(
-    "does not refuse Origin %s",
-    async (origin) => {
-      expect((await post(origin)).status).not.toBe(403);
-    },
-  );
+  it.each([
+    undefined,
+    "https://beancount.io",
+    "https://sub.beancount.io",
+    "http://localhost:3000",
+    "https://localhost:3000",
+    "http://127.0.0.1:42601",
+  ])("does not refuse Origin %s", async (origin) => {
+    expect((await post(origin)).status).not.toBe(403);
+  });
 
   it("keeps the 401 discovery hint for an anonymous foreign Origin", async () => {
     (resolveIdentity as jest.Mock).mockResolvedValue(null);

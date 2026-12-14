@@ -58,13 +58,40 @@ describe("corsMiddleware", () => {
     }
   });
 
-  it("gives an untrusted origin no Access-Control-Allow-Origin, so nothing is readable", async () => {
+  it.each([
+    "https://beancount.io",
+    "https://sub.beancount.io",
+    "http://localhost:3000",
+    "https://localhost:3000",
+    "http://127.0.0.1:42601",
+  ])("echoes trusted origin %s with credentials", async (origin) => {
     const res = await fetch(url, {
-      headers: { Origin: "https://evil.example" },
+      headers: { Origin: origin },
     });
 
-    expect(res.headers.get("access-control-allow-origin")).toBeNull();
+    expect(res.headers.get("access-control-allow-origin")).toBe(origin);
+    expect(res.headers.get("access-control-allow-credentials")).toBe("true");
   });
+
+  it.each([
+    "https://evil.example",
+    "http://beancount.io",
+    "http://sub.beancount.io",
+    "javascript://beancount.io/%0aalert(1)",
+    "https://evil@beancount.io",
+    "https://beancount.io/evil?a=1",
+    "https://beancount.io/",
+  ])(
+    "gives untrusted or non-canonical origin %s no Access-Control-Allow-Origin",
+    async (origin) => {
+      const res = await fetch(url, {
+        headers: { Origin: origin },
+      });
+
+      expect(res.headers.get("access-control-allow-origin")).toBeNull();
+      expect(res.headers.get("access-control-allow-credentials")).toBeNull();
+    },
+  );
 
   it("answers a preflight from a trusted origin without reaching the handler", async () => {
     const res = await fetch(url, {
