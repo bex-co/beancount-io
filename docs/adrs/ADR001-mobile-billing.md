@@ -31,7 +31,7 @@ A subscriber has one Beancount plan whichever of Stripe, the App Store, or Googl
   - entry writes skip the 1,000-entry limit (`features/ledger/operations/directive-limit-bypass.ts`);
   - file import, receipt reading, and category suggestions skip the AI-token limit (`assertAssistedQuotaAvailable` in `features/llm/service/llm-service.ts:153`).
 
-  Ask AI is not exempt: `features/ai-agent/service/agent-handler/self-hosted-agent-handler.ts:74` checks the token allowance on every client. So a Web plan changes what the app allows, which is what guideline 3.1.3(b) requires to be purchasable in the app. The exemptions are keyed on the client-supplied `x-app-id` header, which the code itself documents is "not proof of a native client".
+  The AI assistant is not exempt: `features/ai-agent/service/agent-handler/self-hosted-agent-handler.ts:74` checks the token allowance on every client. So a Web plan changes what the app allows, which is what guideline 3.1.3(b) requires to be purchasable in the app. The exemptions are keyed on the client-supplied `x-app-id` header, which the code itself documents is "not proof of a native client".
 
 - **Every plan limit already resolves through one function.** `getUserTier` (`features/stripe/operations/get-user-tier.ts`) lists the user's live Stripe subscriptions and takes the highest recognized tier. If Stripe is unreachable, it falls back to the last tier it verified, cached in `paid_customers.period_tier` and `current_period_end`. Its callers are ledger creation, collaborators, the entry-limit lookup, AI usage, the account profile, and API-key creation. No product code calls Stripe directly.
 - **Billing verbs are GraphQL-only, and that is documented.** `BILLING_VERBS` in `backend-cluster/backend-v2/src/server/api/op-class.ts` exempts them from REST and MCP with recorded reasons and per-verb authorization actions.
@@ -314,7 +314,7 @@ What a subscriber sees depends on three things: which source bills them (none, S
 - **Plan screen and sheet.** The plan screen lives in Settings. The plan sheet opens from every refused limit that a purchase would lift:
   - creating a ledger;
   - adding an entry past 1,000 to the user's own ledger;
-  - Ask AI over the allowance;
+  - the AI assistant over the allowance;
   - receipt or import AI over the allowance.
 
   The sheet compares the plans with the same rows as the pricing page and shows store prices. It also shows 3.1.2 disclosures (what each plan includes, price, period, auto-renewal), Terms and Privacy links, Restore Purchases, and Manage Subscription (StoreKit's sheet on iOS; Play's subscriptions page for the package on Android). A store subscriber on the home platform sees the higher tiers and the other cycle; any other subscriber sees the plan card instead.
@@ -475,7 +475,7 @@ On 2026-12-13 the owner made the platform lead the decision-maker for the launch
 - **A provider-neutral billing domain that also migrates Stripe** (this ADR's 2026-07-27 design: dual-write, backfill, shadow comparison, an authorization switch). Not adopted. It rewrites a working Stripe path to gain nothing the merged `getUserTier` lacks. Revisit if a fourth source appears or if tier resolution must stop calling Stripe live.
 - **Stripe Checkout for mobile purchases.** Rejected by store policy outside the programs named under Store Policy Constraints.
 - **Keeping the mobile plan exemptions.** Rejected. The app would sell plans whose limits it waives, and the waiver remains reachable through a header.
-- **A tier-independent app with no purchase** (exempting Ask AI too). Rejected because it contradicts the goal.
+- **A tier-independent app with no purchase** (exempting the AI assistant too). Rejected because it contradicts the goal.
 
 ## Rollback and Failure Containment
 

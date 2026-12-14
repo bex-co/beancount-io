@@ -1,14 +1,14 @@
-# ADR022: Ask AI Chat History Persistence
+# ADR022: AI Assistant Chat History Persistence
 
 - Status: Draft
 - Status notes: Draft since 2026-11-14 (was Proposed): the [requirements to settle before implementation](#requirements-to-settle-before-implementation) are open, and nothing is scheduled from this record. On 2026-11-21 the dashboard's second, sandbox-backed chat surface was removed (`/ask` now always redirects to `/agent`), so this record covers the one remaining surface.
 - Date: 2026-08-17
 - Decision owners: Backend (persistence + endpoint), Dashboard (client)
-- Scope: Persisting the Ask AI conversations of the dashboard's chat surface in `dashboard/src/features/ai-agent/pages/agent/` — what survives reload/navigation, **which service owns the store**, and which mechanism to reuse.
+- Scope: Persisting the AI assistant conversations of the dashboard's chat surface in `dashboard/src/features/ai-agent/pages/agent/` — what survives reload/navigation, **which service owns the store**, and which mechanism to reuse.
 
 ## Context
 
-The dashboard has one Ask AI surface, `AgentPageImpl` in `dashboard/src/features/ai-agent/pages/agent/page.tsx`, which already uses the Vercel AI SDK: **`useChat` + `DefaultChatTransport`** from `@ai-sdk/react` / `ai`, cookie auth (`credentials: "include"`), calling the backend directly at `${config.apiUrl}agent`. The backend route already answers with the AI SDK **`UIMessage` stream**. The protocol half of a history mechanism is therefore in place; the storage half is not.
+The dashboard has one AI assistant surface, `AgentPageImpl` in `dashboard/src/features/ai-agent/pages/agent/page.tsx`, which already uses the Vercel AI SDK: **`useChat` + `DefaultChatTransport`** from `@ai-sdk/react` / `ai`, cookie auth (`credentials: "include"`), calling the backend directly at `${config.apiUrl}agent`. The backend route already answers with the AI SDK **`UIMessage` stream**. The protocol half of a history mechanism is therefore in place; the storage half is not.
 
 | | Agent |
 | --- | --- |
@@ -139,11 +139,11 @@ New tables in the backend's existing database, following its conventions: `text`
 
 ```mermaid
 erDiagram
-  users ||--o{ ask_ai_chats : owns
-  ask_ai_chats ||--o{ ask_ai_messages : contains
-  ask_ai_chats ||--o{ ask_ai_streams : "has (resumable, optional)"
+  users ||--o{ ai_assistant_chats : owns
+  ai_assistant_chats ||--o{ ai_assistant_messages : contains
+  ai_assistant_chats ||--o{ ai_assistant_streams : "has (resumable, optional)"
 
-  ask_ai_chats {
+  ai_assistant_chats {
     text id PK "chat_<base58>"
     text user_id FK "users.id (owner)"
     text ledger_id "owner/name"
@@ -152,9 +152,9 @@ erDiagram
     timestamp created_at
     timestamp updated_at
   }
-  ask_ai_messages {
+  ai_assistant_messages {
     text id PK "msg_<base58> (stable, server-generated)"
-    text chat_id FK "ask_ai_chats.id"
+    text chat_id FK "ai_assistant_chats.id"
     integer seq "position within the chat"
     text role "user | assistant | system"
     jsonb parts "AI SDK UIMessage.parts"
@@ -162,9 +162,9 @@ erDiagram
     timestamp created_at
     timestamp updated_at
   }
-  ask_ai_streams {
+  ai_assistant_streams {
     text id PK "strm_<base58>"
-    text chat_id FK "ask_ai_chats.id"
+    text chat_id FK "ai_assistant_chats.id"
     timestamp created_at
   }
 ```
@@ -172,7 +172,7 @@ erDiagram
 ### Drizzle definitions
 
 ```ts
-// New file: backend-cluster/backend-v2/src/features/ai-agent/data/ask-ai-chat-model/schema.ts
+// New file: backend-cluster/backend-v2/src/features/ai-agent/data/ai-assistant-chat-model/schema.ts
 import {
   pgTable,
   text,
@@ -186,8 +186,8 @@ import { users } from "@/features/auth/data/user-model/schema";
 
 // id: prefixedNanoidBase58("chat_" | "msg_" | "strm_", 20)
 
-export const askAiChats = pgTable(
-  "ask_ai_chats",
+export const aiAssistantChats = pgTable(
+  "ai_assistant_chats",
   {
     id: text("id").primaryKey(), // chat_<base58>
     userId: text("user_id")
@@ -201,7 +201,7 @@ export const askAiChats = pgTable(
   },
   (t) => [
     // List a user's chats within a ledger, most-recent first.
-    index("ask_ai_chats_user_ledger_updated_idx").on(
+    index("ai_assistant_chats_user_ledger_updated_idx").on(
       t.userId,
       t.ledgerId,
       t.updatedAt,
@@ -209,13 +209,13 @@ export const askAiChats = pgTable(
   ],
 );
 
-export const askAiMessages = pgTable(
-  "ask_ai_messages",
+export const aiAssistantMessages = pgTable(
+  "ai_assistant_messages",
   {
     id: text("id").primaryKey(), // msg_<base58>, stable + server-generated
     chatId: text("chat_id")
       .notNull()
-      .references(() => askAiChats.id, { onDelete: "cascade" }),
+      .references(() => aiAssistantChats.id, { onDelete: "cascade" }),
     seq: integer("seq").notNull(), // position within the chat
     role: text("role").notNull(), // "user" | "assistant" | "system"
     parts: jsonb("parts").notNull(), // AI SDK UIMessage.parts (text/tool/file/data)
@@ -225,21 +225,21 @@ export const askAiMessages = pgTable(
   },
   (t) => [
     // Load one chat's messages in order.
-    uniqueIndex("ask_ai_messages_chat_seq_idx").on(t.chatId, t.seq),
+    uniqueIndex("ai_assistant_messages_chat_seq_idx").on(t.chatId, t.seq),
   ],
 );
 
 // Optional — only if resumable streams are adopted.
-export const askAiStreams = pgTable(
-  "ask_ai_streams",
+export const aiAssistantStreams = pgTable(
+  "ai_assistant_streams",
   {
     id: text("id").primaryKey(), // strm_<base58>
     chatId: text("chat_id")
       .notNull()
-      .references(() => askAiChats.id, { onDelete: "cascade" }),
+      .references(() => aiAssistantChats.id, { onDelete: "cascade" }),
     createdAt: timestamp("created_at").notNull().defaultNow(),
   },
-  (t) => [index("ask_ai_streams_chat_idx").on(t.chatId)],
+  (t) => [index("ai_assistant_streams_chat_idx").on(t.chatId)],
 );
 ```
 
@@ -249,7 +249,7 @@ export const askAiStreams = pgTable(
 - **Messages are upserted, not appended.** An assistant message is not final when first streamed: a tool part moves from `approval-requested` to its result after the user answers, in a later request. `saveChat` therefore upserts by message `id` and bumps `updated_at`; an insert-only log would store the pending state forever. `seq` gives a stable order that does not depend on timestamps.
 - **The stored conversation is complete.** The stored `UIMessage[]` is the whole conversation and can drive the next turn. The `ask`/`agent` access mode stays a per-request decision and is not stored on the chat.
 - **Scoping & auth.** Every query filters by the caller's `user_id` (from `resolveAuthUser`) and passes the same ledger authorization as a turn (`resolveAgentAccessMode`). As drawn, chats are private to their owner within a ledger; `visibility` is reserved, and whether anything wider is ever allowed is an open requirement below.
-- **Deletion.** `ON DELETE CASCADE` from `ask_ai_chats` → messages/streams, and from `users` → chats, so deleting a chat or a user removes the rows. Retention policy and what deletion must reach beyond these tables are open requirements below.
+- **Deletion.** `ON DELETE CASCADE` from `ai_assistant_chats` → messages/streams, and from `users` → chats, so deleting a chat or a user removes the rows. Retention policy and what deletion must reach beyond these tables are open requirements below.
 - **At rest.** Rows live in the backend's own Postgres (encryption at rest per infra). For stronger guarantees on financial text, `pgcrypto` column encryption of `parts`/`metadata` is an option (trade-off: defeats server-side search/analytics).
 
 ## Migration Plan
@@ -263,11 +263,11 @@ Nothing in this plan is started, and it is not scheduled on the `.pm` board. It 
 
 ### Backend-v2 (`backend-cluster/backend-v2`)
 
-- Add the `ask_ai_chats` / `ask_ai_messages` tables (Drizzle — see [Database Schema](#database-schema-backend-v2-postgres--drizzle)) with a migration under `backend-cluster/backend-v2/src/drizzle/migrations`.
+- Add the `ai_assistant_chats` / `ai_assistant_messages` tables (Drizzle — see [Database Schema](#database-schema-backend-v2-postgres--drizzle)) with a migration under `backend-cluster/backend-v2/src/drizzle/migrations`.
 - Accept a `chatId` on the agent route and persist the turn in the handler that pipes the stream (`backend-cluster/backend-v2/src/features/ai-agent/service/agent-handler/self-hosted-agent-handler.ts`). Assign stable server message IDs.
 - Add history **list**, **read**, and **delete** as service operations exposed on REST, GraphQL, and MCP, following `backend-cluster/backend-v2/docs/api-parity.md`.
 - Leave the agent unchanged.
-- Later: resumable streams on the backend's existing Redis + the `ask_ai_streams` table.
+- Later: resumable streams on the backend's existing Redis + the `ai_assistant_streams` table.
 
 ### Dashboard (`dashboard/`) — client only, behind a flag
 
