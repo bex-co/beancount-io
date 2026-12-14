@@ -114,6 +114,8 @@ describe("GalleryPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockNavigate.mockResolvedValue(undefined);
+    mockLocation.href = "/ledger-gallery";
+    mockLocation.pathname = "/ledger-gallery";
   });
 
   it("uses each search description's direction on a right-to-left page", async () => {
@@ -263,6 +265,43 @@ describe("GalleryPage", () => {
     expect(mockNavigate).toHaveBeenCalledWith({
       to: "/ledger/$ledgerOwner/$ledgerName",
       params: { ledgerOwner: "un_test", ledgerName: "test-ledger" },
+    });
+  });
+
+  // The router matches routes case-insensitively, so an uppercase spelling
+  // is on the gallery page and its search draft still syncs to the URL.
+  it("syncs the search draft on an uppercase gallery URL", async () => {
+    mockLocation.pathname = "/LEDGER-GALLERY";
+    mockLocation.href = "/LEDGER-GALLERY";
+    const mockData: SearchLedgersQuery = {
+      searchLedgers: [
+        {
+          id: "un_test/test-ledger",
+          name: "test-ledger",
+          fullName: "un_test/test-ledger",
+          description: "Test ledger",
+          __typename: "Ledger",
+        },
+      ],
+    };
+    const mockQueryTuple: SearchLedgersQueryTuple = createMockLazyQueryTuple(
+      mockSearchLedgers,
+      {
+        data: mockData,
+        loading: false,
+        error: undefined,
+      },
+    );
+    mockQuery(mockQueryTuple);
+
+    const user = userEvent.setup();
+    render(<GalleryPage />);
+    await user.type(screen.getByRole("combobox"), "test");
+
+    await waitFor(() => {
+      expect(mockNavigate).toHaveBeenCalledWith(
+        expect.objectContaining({ to: "/ledger-gallery" }),
+      );
     });
   });
 

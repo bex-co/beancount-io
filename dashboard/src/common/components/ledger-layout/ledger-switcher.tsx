@@ -170,18 +170,22 @@ function LedgerAuthenticatedSwitcher({
     a[0].localeCompare(b[0]),
   );
 
+  // Case-insensitive, as the router's own matching is (#345): an uppercase
+  // URL is on the same page. Only the tests fold case; the destination
+  // keeps the page path as addressed.
   const pagePath =
-    location.pathname.match(/^\/ledger\/[^/]+\/[^/]+(.*)$/)?.[1] ?? "";
+    location.pathname.match(/^\/ledger\/[^/]+\/[^/]+(.*)$/i)?.[1] ?? "";
+  const foldedPagePath = pagePath.toLowerCase();
   const fileSelection =
-    /^\/files\/(?:blob|tree|new|upload|content|create)(?:\/|$)/.test(pagePath);
+    /^\/files\/(?:blob|tree|new|upload|content|create)(?:\/|$)/i.test(pagePath);
 
   // Detail references belong to the current ledger. Open the destination's
   // list or Files root in their place.
   let destination = pagePath;
   if (fileSelection) destination = "/files/tree/main";
-  else if (pagePath.startsWith("/account/")) destination = "/accounts";
-  else if (pagePath.startsWith("/entry/")) destination = "/journal";
-  else if (/^\/(?:commit|pull)\//.test(pagePath)) destination = "/commits";
+  else if (foldedPagePath.startsWith("/account/")) destination = "/accounts";
+  else if (foldedPagePath.startsWith("/entry/")) destination = "/journal";
+  else if (/^\/(?:commit|pull)\//i.test(pagePath)) destination = "/commits";
 
   // Clear filters and positions scoped to the current ledger, and keep
   // display preferences and the reader's BQL query.

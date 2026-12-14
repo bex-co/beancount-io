@@ -58,4 +58,30 @@ describe("ledgerFilterFields", () => {
   ])("offers none on %s", (pathname) => {
     expect(ledgerFilterFields(pathname)).toEqual([]);
   });
+
+  // The router matches routes case-insensitively, so an uppercase spelling
+  // is on the same ledger page (as in #345 for billing and sign-in).
+  it.each([
+    "/LEDGER/alice/books/JOURNAL",
+    "/Ledger/alice/books/Income-Statement",
+    "/ledger/alice/books/ACCOUNT/Assets%3ABank",
+    "/LEDGER/JOURNAL/BOOKS/JOURNAL",
+  ])("offers all three on %s, in any case", (pathname) => {
+    expect(ledgerFilterFields(pathname)).toEqual(["time", "account", "filter"]);
+  });
+
+  it.each([
+    "/ledger/alice/books/COMMODITIES",
+    "/LEDGER/alice/books/Commodities/",
+  ])("offers only Time on %s, in any case", (pathname) => {
+    expect(ledgerFilterFields(pathname)).toEqual(["time"]);
+  });
+
+  it.each([
+    "/LEDGER/alice/books/SETTINGS",
+    "/ledger/alice/books/JOURNALX",
+    "/ledger/alice/books/FILES/blob/main/journal.txt",
+  ])("offers none on %s, in any case", (pathname) => {
+    expect(ledgerFilterFields(pathname)).toEqual([]);
+  });
 });

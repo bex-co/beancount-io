@@ -210,6 +210,41 @@ describe("LedgerSwitcher", () => {
     );
   });
 
+  // The router matches routes case-insensitively, so switching ledgers from
+  // an uppercase URL keeps the page it is on (as in #345).
+  it("keeps the page when switching from an uppercase ledger URL", async () => {
+    const user = userEvent.setup();
+    const router = await render(
+      <SidebarProvider>
+        <LedgerSwitcher
+          currentLedgerId="open_ledger/ledger-1"
+          currentLedgerName="ledger-1"
+        />
+      </SidebarProvider>,
+      "/LEDGER/open_ledger/ledger-1/JOURNAL",
+    );
+    expect(
+      router.state.matches.some((match) => match.routeId.endsWith("/journal")),
+    ).toBe(true);
+
+    await user.click(
+      screen.getByRole("combobox", { name: "ledger-1 — switch ledger" }),
+    );
+    await user.click(
+      await screen.findByRole("option", {
+        name: (_, element) =>
+          element.getAttribute("data-value") ===
+          "open_ledger/ledger-2 ledger-2",
+      }),
+    );
+
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe(
+        "/ledger/open_ledger/ledger-2/JOURNAL",
+      ),
+    );
+  });
+
   it("scrolls ledger results while keeping global actions outside the list", async () => {
     const user = userEvent.setup();
     await render(

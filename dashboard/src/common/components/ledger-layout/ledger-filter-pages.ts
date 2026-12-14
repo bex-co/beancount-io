@@ -33,10 +33,14 @@ const FILTERED_PAGES: ReadonlyMap<string, readonly LedgerFilterField[]> =
 export function ledgerFilterFields(
   pathname: string,
 ): readonly LedgerFilterField[] {
-  const match = /^\/ledger\/[^/]+\/[^/]+(\/.*)?$/.exec(pathname);
+  // Case-insensitive, as the router's own matching is: "/LEDGER/alice/books/
+  // JOURNAL" is on the journal page too (#345).
+  const match = /^\/ledger\/[^/]+\/[^/]+(\/.*)?$/i.exec(pathname);
   if (!match) return NO_FIELDS;
   const [page, ...rest] = (match[1] ?? "").split("/").filter(Boolean);
-  if (page === undefined) return ALL_FIELDS;
-  if (page === "account") return rest.length === 1 ? ALL_FIELDS : NO_FIELDS;
-  return (rest.length === 0 && FILTERED_PAGES.get(page)) || NO_FIELDS;
+  const foldedPage = page?.toLowerCase();
+  if (foldedPage === undefined) return ALL_FIELDS;
+  if (foldedPage === "account")
+    return rest.length === 1 ? ALL_FIELDS : NO_FIELDS;
+  return (rest.length === 0 && FILTERED_PAGES.get(foldedPage)) || NO_FIELDS;
 }

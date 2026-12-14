@@ -34,7 +34,8 @@ import { validateGallerySearch } from "./search";
 const GALLERY_PAGE_SIZE = 50;
 
 function isGalleryLocation(pathname: string): boolean {
-  return pathname === "/ledger-gallery" || pathname === "/ledger-gallery/";
+  // Case-insensitive, as the router's own matching is (#345).
+  return /^\/ledger-gallery\/?$/i.test(pathname);
 }
 
 type GalleryLedger = SearchLedgersQuery["searchLedgers"][number];
