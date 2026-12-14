@@ -96,8 +96,10 @@ export function buildUnauthenticatedLoginHref(next?: string): string {
  * only shows the form again, so none of them is ever a `next`. The device
  * page under `/auth/login/` and the welcome page are real destinations.
  */
+// Case-insensitive, as the router's own matching is: "/AUTH/LOGIN" is on
+// the sign-in page too.
 const SIGN_IN_PAGE =
-  /^\/auth\/(?:login|sign-up|forgot-password|reset-password|callback|logout)\/?(?:[?#]|$)/;
+  /^\/auth\/(?:login|sign-up|forgot-password|reset-password|callback|logout)\/?(?:[?#]|$)/i;
 
 /**
  * The current page as a safe relative `next` for login, or none.
