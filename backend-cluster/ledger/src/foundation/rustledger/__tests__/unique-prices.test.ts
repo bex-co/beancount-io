@@ -218,3 +218,318 @@ describe("reconcileUniquePriceErrors and plugin order", () => {
     expect(run("unique_prices", "auto")).toEqual([]);
   });
 });
+
+// w31-routine/608: writtenPrices() and disagreementLocator() must evaluate
+// Beancount arithmetic expressions, leading +, trailing ., date/currency-glued
+// tokens, and all [A-Z] posting flags.
+describe("reconcileUniquePriceErrors arithmetic, glued syntax, and [A-Z] flags (w31-routine/608)", () => {
+  const withOrder = (first: string, second: string, lines: string[]) =>
+    [
+      `plugin "beancount.plugins.${first}"`,
+      `plugin "beancount.plugins.${second}"`,
+      ...lines,
+    ].join("\n") + "\n";
+
+  it.each([
+    [
+      "addition expression",
+      ["2026-01-02 price VTI 100 USD", "2026-01-02 price VTI 100 + 1 USD"],
+      "101",
+    ],
+    [
+      "parenthesized expression",
+      ["2026-01-02 price VTI 100 USD", "2026-01-02 price VTI (100 + 1) USD"],
+      "101",
+    ],
+    [
+      "division expression (1 / 0.90 vs 1.10)",
+      ["2026-01-02 price VTI 1.10 USD", "2026-01-02 price VTI 1 / 0.90 USD"],
+      "1.111111111111111111111111111",
+    ],
+    [
+      "leading unary +",
+      ["2026-01-02 price VTI +100 USD", "2026-01-02 price VTI 101 USD"],
+      "101",
+    ],
+    [
+      "trailing decimal point",
+      ["2026-01-02 price VTI 100. USD", "2026-01-02 price VTI 101 USD"],
+      "101",
+    ],
+    [
+      "date-glued price keyword",
+      ["2026-01-02price VTI 100 USD", "2026-01-02 price VTI 101 USD"],
+      "101",
+    ],
+    [
+      "currency-glued amount",
+      ["2026-01-02 price VTI 100 USD", "2026-01-02 price VTI 101USD"],
+      "101",
+    ],
+    [
+      "all-glued parenthesized expression",
+      ["2026-01-02priceVTI(100+1)USD", "2026-01-02 price VTI 100 USD"],
+      "101",
+    ],
+    [
+      "currency-glued sum expression",
+      ["2026-01-02 price VTI 100+1USD", "2026-01-02 price VTI 100 USD"],
+      "101",
+    ],
+    [
+      "base-glued unary +",
+      ["2026-01-02 price VTI+101 USD", "2026-01-02 price VTI 100 USD"],
+      "101",
+    ],
+  ])(
+    "emits Disagreeing price entries when unique_prices precedes implicit_prices (%s)",
+    (_, lines, secondNum) => {
+      const source = withOrder("unique_prices", "implicit_prices", lines);
+      const stream = [
+        price("2026-01-02", "100"),
+        price("2026-01-02", secondNum),
+      ];
+      expect(check([duplicate("2026-01-02")], stream, source)).toEqual([
+        ["main.bean", 3, "Disagreeing price entries"],
+      ]);
+    },
+  );
+
+  it("emits Disagreeing price entries when pedantic precedes implicit_prices with arithmetic prices", () => {
+    const addSource = withOrder("pedantic", "implicit_prices", [
+      "2026-01-02 price VTI 100 USD",
+      "2026-01-02 price VTI 100 + 1 USD",
+    ]);
+    expect(
+      check(
+        [],
+        [price("2026-01-02", "100"), price("2026-01-02", "101")],
+        addSource,
+      ),
+    ).toEqual([["main.bean", 3, "Disagreeing price entries"]]);
+
+    const divSource = withOrder("pedantic", "implicit_prices", [
+      "2026-01-02 price VTI 1.10 USD",
+      "2026-01-02 price VTI 1 / 0.90 USD",
+    ]);
+    expect(
+      check(
+        [],
+        [
+          price("2026-01-02", "1.10"),
+          price("2026-01-02", "1.111111111111111111111111111"),
+        ],
+        divSource,
+      ),
+    ).toEqual([["main.bean", 3, "Disagreeing price entries"]]);
+  });
+
+  it("emits zero errors for agreeing arithmetic prices when unique_prices precedes implicit_prices", () => {
+    const pairs: Array<[string, string, string]> = [
+      [
+        "2026-01-02 price VTI 100 USD",
+        "2026-01-02 price VTI 50 + 50 USD",
+        "100",
+      ],
+      ["2026-01-02 price VTI 100 USD", "2026-01-02 price VTI +100. USD", "100"],
+      [
+        "2026-01-02 price VTI 0.3 USD",
+        "2026-01-02 price VTI 0.1 + 0.2 USD",
+        "0.3",
+      ],
+      [
+        "2026-01-02 price VTI 1.111111111111111111111111111 USD",
+        "2026-01-02 price VTI 1 / 0.90 USD",
+        "1.111111111111111111111111111",
+      ],
+      [
+        "2026-01-02priceVTI(50+50)USD",
+        "2026-01-02 price VTI 100.00 USD",
+        "100",
+      ],
+    ];
+    for (const [firstLine, secondLine, value] of pairs) {
+      const source = withOrder("unique_prices", "implicit_prices", [
+        firstLine,
+        secondLine,
+      ]);
+      expect(
+        check(
+          [duplicate("2026-01-02")],
+          [price("2026-01-02", value), price("2026-01-02", value)],
+          source,
+        ),
+      ).toEqual([]);
+    }
+  });
+
+  it("still excludes @-derived implicit prices when unique_prices precedes implicit_prices", () => {
+    const source = withOrder("unique_prices", "implicit_prices", [
+      "2026-01-02 price VTI 100 + 1 USD",
+      '2026-01-02 * "Buy"',
+      "  A Assets:Broker  1 VTI @ 100 USD",
+      "  Assets:Cash  -100 USD",
+    ]);
+    expect(
+      check(
+        [duplicate("2026-01-02")],
+        [price("2026-01-02", "101"), price("2026-01-02", "100")],
+        source,
+      ),
+    ).toEqual([]);
+  });
+
+  it("locates arithmetic price disagreements on the last occurrence of the first value", () => {
+    const source = [
+      UNIQUE.trim(),
+      "2026-01-02 price VTI 100 + 1 USD",
+      "2026-01-02 price VTI 102 USD",
+      "2026-01-02 price VTI 50 + 51 USD",
+    ].join("\n");
+    expect(
+      check(
+        [duplicate("2026-01-02"), duplicate("2026-01-02")],
+        [
+          price("2026-01-02", "101"),
+          price("2026-01-02", "102"),
+          price("2026-01-02", "101"),
+        ],
+        source,
+      ),
+    ).toEqual([["main.bean", 4, "Disagreeing price entries"]]);
+  });
+
+  it("recognizes posting flag A (and other [A-Z] flags) with @ price when implicit_prices runs first", () => {
+    const source = withOrder("implicit_prices", "unique_prices", [
+      '2026-01-02 * "Buy"',
+      "  A Assets:Broker  1 VTI @ 100 USD",
+      "  Assets:Cash  -100 USD",
+      "2026-01-02 price VTI 101 USD",
+    ]);
+    expect(
+      check(
+        [duplicate("2026-01-02")],
+        [price("2026-01-02", "101"), price("2026-01-02", "100")],
+        source,
+      ),
+    ).toEqual([["main.bean", 3, "Disagreeing price entries"]]);
+
+    const exprSource = withOrder("implicit_prices", "unique_prices", [
+      '2026-01-02 * "Buy expr"',
+      "  A Assets:Broker  1 VTI @ (50 + 50) USD",
+      "  Assets:Cash  -100 USD",
+      "2026-01-02 price VTI 100 + 1 USD",
+    ]);
+    expect(
+      check(
+        [duplicate("2026-01-02")],
+        [price("2026-01-02", "101"), price("2026-01-02", "100")],
+        exprSource,
+      ),
+    ).toEqual([["main.bean", 3, "Disagreeing price entries"]]);
+  });
+
+  it("handles futures currencies, BOM-prefixed files, and ignores price text inside multiline strings", () => {
+    const futuresSource = withOrder("unique_prices", "implicit_prices", [
+      "2026-01-02 price /CL 100 /ES",
+      "2026-01-02 price /CL 100 + 1 /ES",
+    ]);
+    expect(
+      check(
+        [],
+        [
+          {
+            type: "price",
+            date: "2026-01-02",
+            currency: "/CL",
+            amount: { number: "100", currency: "/ES" },
+          },
+          {
+            type: "price",
+            date: "2026-01-02",
+            currency: "/CL",
+            amount: { number: "101", currency: "/ES" },
+          },
+        ],
+        futuresSource,
+      ),
+    ).toEqual([["main.bean", 3, "Disagreeing price entries"]]);
+
+    const bomSource = `\uFEFF${withOrder("unique_prices", "implicit_prices", [
+      "2026-01-02 price VTI 100 USD",
+      "2026-01-02 price VTI 100 + 1 USD",
+    ])}`;
+    expect(
+      check(
+        [duplicate("2026-01-02")],
+        [price("2026-01-02", "100"), price("2026-01-02", "101")],
+        bomSource,
+      ),
+    ).toEqual([["main.bean", 3, "Disagreeing price entries"]]);
+
+    const multilineStringSource = withOrder(
+      "unique_prices",
+      "implicit_prices",
+      [
+        '2026-01-02 * "Narration',
+        "2026-01-02 price VTI 999 USD",
+        'end"',
+        "  Assets:Cash  10 USD",
+        "  Income:Misc",
+        "2026-01-02 price VTI 100 USD",
+      ],
+    );
+    expect(
+      check([], [price("2026-01-02", "100")], multilineStringSource),
+    ).toEqual([]);
+  });
+
+  it("handles total-price @@ expressions, combined costs, # flag vs #tag, trailing U+2028 comments, and unincluded files", () => {
+    const totalPriceSource = withOrder("implicit_prices", "unique_prices", [
+      '2026-01-02 A "Total buy"',
+      "  #tag-not-a-posting",
+      "  Z Assets:Broker  2 VTI @@ (100 + 100) USD ; note\u2028more",
+      "  Assets:Cash  -200 USD",
+      "2026-01-02 price VTI 101 USD ; note\u2028end",
+    ]);
+    expect(
+      check(
+        [duplicate("2026-01-02")],
+        [price("2026-01-02", "101"), price("2026-01-02", "100")],
+        totalPriceSource,
+      ),
+    ).toEqual([["main.bean", 3, "Disagreeing price entries"]]);
+
+    const combinedCostSource = withOrder("implicit_prices", "unique_prices", [
+      '2026-01-02 * "Combined cost"',
+      "  # Assets:Broker  2 VTI {100 # 2 USD}",
+      "  Assets:Cash  -202 USD",
+      "2026-01-02 price VTI 100 USD",
+    ]);
+    expect(
+      check(
+        [duplicate("2026-01-02")],
+        [price("2026-01-02", "100"), price("2026-01-02", "101")],
+        combinedCostSource,
+      ),
+    ).toEqual([["main.bean", 3, "Disagreeing price entries"]]);
+
+    // Division by zero is malformed and ignored without throwing; unincluded
+    // files are ignored when scanning written prices.
+    const files = {
+      "main.bean": withOrder("unique_prices", "implicit_prices", [
+        "2026-01-02 price VTI 100 USD",
+        "2026-01-02 price VTI 100 / 0 USD",
+      ]),
+      "unincluded.bean": "2026-01-02 price VTI 999 USD\n",
+    };
+    expect(
+      reconcileUniquePriceErrors(
+        [],
+        [price("2026-01-02", "100")],
+        files,
+        "main.bean",
+      ),
+    ).toEqual([]);
+  });
+});

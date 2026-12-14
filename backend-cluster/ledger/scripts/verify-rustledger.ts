@@ -16376,6 +16376,80 @@ async function main(): Promise<void> {
       `${first} then ${second} matches bean-check (got ${JSON.stringify(ordered)})`,
     );
   }
+  // w31-routine/608: unique_prices/pedantic before implicit_prices must read
+  // arithmetic expressions, leading +, trailing ., and date/currency-glued
+  // prices; implicit_prices before unique_prices must recognize [A-Z] flags
+  // (e.g. `A`) and arithmetic `@` prices on the transaction's line.
+  for (const [label, lines, expected] of [
+    [
+      "unique_prices + implicit_prices disagreeing addition",
+      [
+        'plugin "beancount.plugins.unique_prices"',
+        'plugin "beancount.plugins.implicit_prices"',
+        "2026-01-02 price VTI 100 USD",
+        "2026-01-02 price VTI 100 + 1 USD",
+      ],
+      ["3 Disagreeing price entries"],
+    ],
+    [
+      "pedantic + implicit_prices disagreeing division",
+      [
+        'plugin "beancount.plugins.pedantic"',
+        'plugin "beancount.plugins.implicit_prices"',
+        "2026-01-01 commodity USD",
+        "2026-01-01 commodity VTI",
+        "2026-01-02 price VTI 1.10 USD",
+        "2026-01-02 price VTI 1 / 0.90 USD",
+      ],
+      ["5 Disagreeing price entries"],
+    ],
+    [
+      "unique_prices + implicit_prices agreeing arithmetic",
+      [
+        'plugin "beancount.plugins.unique_prices"',
+        'plugin "beancount.plugins.implicit_prices"',
+        "2026-01-02 price VTI 100 USD",
+        "2026-01-02 price VTI 50 + 50 USD",
+      ],
+      [],
+    ],
+    [
+      "unique_prices + implicit_prices glued + leading + trailing .",
+      [
+        'plugin "beancount.plugins.unique_prices"',
+        'plugin "beancount.plugins.implicit_prices"',
+        "2026-01-02price VTI +100. USD",
+        "2026-01-02 price VTI 101USD",
+      ],
+      ["3 Disagreeing price entries"],
+    ],
+    [
+      "implicit_prices + unique_prices posting flag A with @ expression",
+      [
+        'plugin "beancount.plugins.implicit_prices"',
+        'plugin "beancount.plugins.unique_prices"',
+        "2026-01-01 open Assets:Broker",
+        "2026-01-01 open Assets:Cash",
+        '2026-01-02 * "Buy"',
+        "  A Assets:Broker  1 VTI @ (50 + 50) USD",
+        "  Assets:Cash  -100 USD",
+        "2026-01-02 price VTI 100 + 1 USD",
+      ],
+      ["5 Disagreeing price entries"],
+    ],
+  ] as const) {
+    const actual = (
+      await parseLedgerFiles(
+        { "main.beancount": `${lines.join("\n")}\n` },
+        "main.beancount",
+        { today: "2099-01-01" },
+      )
+    ).errors.map((e) => `${e.line} ${e.message}`);
+    assert(
+      JSON.stringify(actual) === JSON.stringify(expected),
+      `w31-routine/608 ${label}: expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`,
+    );
+  }
   // w31-routine/155: Beancount's two bundles did not run their plugins. The engine
   // refused `auto` with E8005 and opened no account, and its `pedantic` ran
   // no check_drained, so closing an account that held money read clean.
