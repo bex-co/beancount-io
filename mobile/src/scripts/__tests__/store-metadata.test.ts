@@ -376,15 +376,18 @@ describe("remote release gate", () => {
           phase === "metadata"
             ? metadataReviewDirectory
             : screenshotReviewDirectory;
-        expect(
-          validateReleaseGate({
-            phase,
-            version: "1.20260824.45",
-            state: "DEVELOPER_REJECTED",
-            confirmedVersion: "1.20260824.45",
-            reviewDirectory,
-          }),
-        ).toEqual([]);
+        // App Review's rejection leaves the version editable for resubmission.
+        for (const state of ["DEVELOPER_REJECTED", "REJECTED"]) {
+          expect(
+            validateReleaseGate({
+              phase,
+              version: "1.20260824.45",
+              state,
+              confirmedVersion: "1.20260824.45",
+              reviewDirectory,
+            }),
+          ).toEqual([]);
+        }
         for (const state of [
           "READY_FOR_REVIEW",
           "WAITING_FOR_REVIEW",

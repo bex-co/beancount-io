@@ -19,7 +19,8 @@
     "production": {
       "android": {
         "track": "production",
-        "releaseStatus": "completed"
+        "releaseStatus": "inProgress",
+        "rollout": 0.2
       },
       "ios": {
         "ascAppId": "1527950512"

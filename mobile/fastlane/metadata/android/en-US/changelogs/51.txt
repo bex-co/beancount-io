@@ -1,0 +1,1 @@
+You can now subscribe to Premium, Growth, or Organization in the app, and restore a subscription in Settings > Plan. The app now has the same Free plan limits as beancount.io: 1 ledger, 1 collaborator per ledger, 1,000 entries and 100 MB per ledger, and 20,000 AI Assistant tokens a month. Nothing you already recorded is removed.

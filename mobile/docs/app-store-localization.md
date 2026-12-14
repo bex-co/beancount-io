@@ -280,14 +280,19 @@ subscription, so every plan is for sale to the reviewer.
 ```text
 Beancount keeps double-entry ledgers as plain-text Beancount files on beancount.io. Sign in with the demo account in the sign-in fields. It is on the Free plan.
 
-In-app purchases: six auto-renewable subscriptions in one group, the beancount.io plans:
+In-app purchases: five auto-renewable subscriptions in one group, the beancount.io plans:
 - Premium: io.beancount.premium.monthly, io.beancount.premium.yearly
 - Growth: io.beancount.growth.monthly, io.beancount.growth.yearly
-- Organization: io.beancount.organization.monthly, io.beancount.organization.yearly
+- Organization: io.beancount.organization.monthly
 Each raises the account's limits on ledgers, collaborators per ledger, entries per ledger, ledger size, and AI Assistant tokens a month. A plan belongs to the beancount.io account, so it also applies when that account signs in on beancount.io.
 
 To find them, open Settings > Plan. It shows the current plan and, below it, every plan with its limits, price, and renewal terms, a Subscribe button for each, Restore purchases, and the Terms of Use and Privacy Policy links. Purchases made during review use the sandbox, which the server accepts.
 ```
+
+Organization yearly is sold on beancount.io only, in both apps: its price is
+above the App Store's standard price points, and the Android app never sold it
+(ADR 001 D1). The App Store product `io.beancount.organization.yearly` stays
+unpriced and is not attached to the version.
 
 **Release notes.** The release ends the app's exemption from the Free plan's
 limits, so every `whatsNew` says so, with the shipped terms for the plans and

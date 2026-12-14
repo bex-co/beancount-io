@@ -796,10 +796,14 @@ export function screenshotIdentityErrors(
   return errors;
 }
 
-// A withdrawn submission can be edited and resubmitted with a replacement build.
-// READY_FOR_REVIEW and active review states remain locked.
+// A withdrawn or rejected submission can be edited and resubmitted with a
+// replacement build. READY_FOR_REVIEW and active review states remain locked.
 export function isEditableStoreState(state: string): boolean {
-  return state === "PREPARE_FOR_SUBMISSION" || state === "DEVELOPER_REJECTED";
+  return (
+    state === "PREPARE_FOR_SUBMISSION" ||
+    state === "DEVELOPER_REJECTED" ||
+    state === "REJECTED"
+  );
 }
 
 export function validateReleaseGate(input: ReleaseGateInput): string[] {
@@ -811,7 +815,7 @@ export function validateReleaseGate(input: ReleaseGateInput): string[] {
   }
   if (!isEditableStoreState(input.state)) {
     errors.push(
-      `target version must be PREPARE_FOR_SUBMISSION or DEVELOPER_REJECTED, found ${input.state || "missing"}`,
+      `target version must be PREPARE_FOR_SUBMISSION, DEVELOPER_REJECTED or REJECTED, found ${input.state || "missing"}`,
     );
   }
   const requiredFiles =

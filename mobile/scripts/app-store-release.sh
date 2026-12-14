@@ -33,8 +33,10 @@ version_id() {
     head -1
 }
 
+# A REJECTED version stays editable: App Store Connect allows one in-flight
+# version, so the next release renames and resubmits it (as 1.20261213.51 did).
 is_editable_state() {
-  [[ "$1" == "PREPARE_FOR_SUBMISSION" || "$1" == "DEVELOPER_REJECTED" ]]
+  [[ "$1" == "PREPARE_FOR_SUBMISSION" || "$1" == "DEVELOPER_REJECTED" || "$1" == "REJECTED" ]]
 }
 
 ensure_version_locales() {
@@ -104,7 +106,7 @@ case "$ACTION" in
   plan)
     STATE=$(version_state)
     if ! is_editable_state "$STATE"; then
-      echo "target $VERSION must be PREPARE_FOR_SUBMISSION or DEVELOPER_REJECTED; found ${STATE:-missing}" >&2
+      echo "target $VERSION must be PREPARE_FOR_SUBMISSION, DEVELOPER_REJECTED or REJECTED; found ${STATE:-missing}" >&2
       exit 1
     fi
     npx tsx ./src/scripts/validate-store-metadata.ts
@@ -170,7 +172,7 @@ case "$ACTION" in
   plan-screenshots)
     STATE=$(version_state)
     if ! is_editable_state "$STATE"; then
-      echo "target $VERSION must be PREPARE_FOR_SUBMISSION or DEVELOPER_REJECTED; found ${STATE:-missing}" >&2
+      echo "target $VERSION must be PREPARE_FOR_SUBMISSION, DEVELOPER_REJECTED or REJECTED; found ${STATE:-missing}" >&2
       exit 1
     fi
     NEXT_JSON="$SCREENSHOT_REVIEW/plan.json.next"
@@ -217,7 +219,7 @@ case "$ACTION" in
   verify)
     STATE=$(version_state)
     if ! is_editable_state "$STATE"; then
-      echo "target $VERSION must still be PREPARE_FOR_SUBMISSION or DEVELOPER_REJECTED; found ${STATE:-missing}" >&2
+      echo "target $VERSION must still be PREPARE_FOR_SUBMISSION, DEVELOPER_REJECTED or REJECTED; found ${STATE:-missing}" >&2
       exit 1
     fi
     mkdir -p "tmp/asc-parity-$VERSION"

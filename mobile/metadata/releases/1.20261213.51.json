@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "appId": "1527950512",
+  "version": "1.20261213.51",
+  "verifiedState": "REJECTED",
+  "storeLocales": [
+    "en-US",
+    "zh-Hans",
+    "ca",
+    "de-DE",
+    "es-ES",
+    "es-MX",
+    "fr-FR",
+    "fr-CA",
+    "nl-NL",
+    "pt-BR",
+    "pt-PT",
+    "ru",
+    "sk",
+    "uk"
+  ],
+  "displayTypes": ["APP_IPHONE_65", "APP_IPAD_PRO_3GEN_129"],
+  "screenshotsPerSet": 3,
+  "inputDigest": "sha256:6642147ec7ecb3d4a80c949cff299722a547a90d386d32b8cb09a45724803031"
+}

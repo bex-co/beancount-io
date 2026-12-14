@@ -1,6 +1,6 @@
 {
   "expo": {
-    "version": "1.20261002.50",
+    "version": "1.20261213.51",
     "name": "Beancount",
     "scheme": ["beancount", "io.beancount.ios", "io.beancount.android"],
     "slug": "beancount",
@@ -46,7 +46,7 @@
         "NSFaceIDUsageDescription": false,
         "ITSAppUsesNonExemptEncryption": false
       },
-      "buildNumber": "50"
+      "buildNumber": "51"
     },
     "locales": {
       "en": "./locales/ios/en.json",
@@ -64,7 +64,7 @@
       "uk": "./locales/ios/uk.json"
     },
     "android": {
-      "versionCode": 50,
+      "versionCode": 51,
       "package": "io.beancount.android",
       "permissions": [
         "com.google.android.gms.permission.AD_ID",
