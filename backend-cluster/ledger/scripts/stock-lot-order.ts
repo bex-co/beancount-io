@@ -222,7 +222,92 @@ export async function verifyStockLotOrder(): Promise<void> {
     [],
     "an edit of the sale finds its text (w31-routine/333)",
   );
+
+  // w31-routine/578: unpadded and extended cost or header dates on a uniform-
+  // scale STRICT sale still trigger the materialized BQL stream and return
+  // stock's lot order matching the snapshot.
+  const dateVariants: Array<[string, string]> = [
+    [
+      "unpadded cost dates (2026-9-3 / 2026-9-2)",
+      `2026-01-01 open Assets:Qa:Cash USD
+2026-01-01 open Assets:Qa:Broker QAR "STRICT"
+2026-01-01 open Income:Qa:Gains USD
+
+2026-09-03 * "buy1"
+  Assets:Qa:Broker  2 QAR {110 USD, 2026-9-3}
+  Assets:Qa:Cash  -220 USD
+2026-09-04 * "buy2"
+  Assets:Qa:Broker  1 QAR {100 USD, 2026-9-2}
+  Assets:Qa:Cash  -100 USD
+2026-09-05 * "sell"
+  Assets:Qa:Broker  -3 QAR {} @ 120 USD
+  Assets:Qa:Cash  360 USD
+  Income:Qa:Gains
+`,
+    ],
+    [
+      "extended cost dates (02026-09-03 / 2026-009-002)",
+      `2026-01-01 open Assets:Qa:Cash USD
+2026-01-01 open Assets:Qa:Broker QAR "STRICT"
+2026-01-01 open Income:Qa:Gains USD
+
+2026-09-03 * "buy1"
+  Assets:Qa:Broker  2 QAR {110 USD, 02026-09-03}
+  Assets:Qa:Cash  -220 USD
+2026-09-04 * "buy2"
+  Assets:Qa:Broker  1 QAR {100 USD, 2026-009-002}
+  Assets:Qa:Cash  -100 USD
+2026-09-05 * "sell"
+  Assets:Qa:Broker  -3 QAR {} @ 120 USD
+  Assets:Qa:Cash  360 USD
+  Income:Qa:Gains
+`,
+    ],
+    [
+      "unpadded buy header after earlier 2026-09-02 transaction",
+      `2026-01-01 open Assets:Qa:Cash USD
+2026-01-01 open Assets:Qa:Broker QAR "STRICT"
+2026-01-01 open Income:Qa:Gains USD
+
+2026-09-03 * "buy1"
+  Assets:Qa:Broker  2 QAR {110 USD, 2026-09-03}
+  Assets:Qa:Cash  -220 USD
+2026-09-02 * "unrelated"
+  Assets:Qa:Cash  1 USD
+  Income:Qa:Gains  -1 USD
+2026-9-4 * "buy2"
+  Assets:Qa:Broker  1 QAR {100 USD, 2026-09-02}
+  Assets:Qa:Cash  -100 USD
+2026-09-05 * "sell"
+  Assets:Qa:Broker  -3 QAR {} @ 120 USD
+  Assets:Qa:Cash  360 USD
+  Income:Qa:Gains
+`,
+    ],
+  ];
+  for (const [index, [label, source]] of dateVariants.entries()) {
+    const variantShell = new LedgerShellService(
+      singleFileRepoFactory(source) as never,
+      {} as never,
+    );
+    const variantRows = (
+      await variantShell.queryShell({
+        ledgerId: `synthetic/stock-lot-order-578-${index}`,
+        userId: undefined,
+        query:
+          "SELECT position FROM narration = 'sell' WHERE account = 'Assets:Qa:Broker'",
+      })
+    ).table?.rows;
+    deepStrictEqual(
+      variantRows,
+      [
+        ["-2 QAR {110 USD, 2026-09-03}"],
+        ["-1 QAR {100 USD, 2026-09-02}"],
+      ],
+      `BQL returns stock STRICT lot order for ${label} (w31-routine/578)`,
+    );
+  }
   console.log(
-    "✓ a sale that takes whole lots lists them at their units and in stock's order in BQL, JOURNAL, PRINT, the journal and Entry Context, and its edit finds the text (w31-routine/333)",
+    "✓ a sale that takes whole lots lists them at their units and in stock's order in BQL, JOURNAL, PRINT, the journal and Entry Context, and its edit finds the text (w31-routine/333, w31-routine/578)",
   );
 }

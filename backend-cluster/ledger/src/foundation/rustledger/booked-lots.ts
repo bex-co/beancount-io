@@ -1,5 +1,8 @@
 import type { DirectiveJson, FileMap } from "@rustledger/wasm";
 import type { StockBookedLots, TakenLot } from "./booked-units";
+import { DATED_HEADER_TOKEN, SOURCE_DATE, sourceDateOf } from "./source-date";
+import { withStockLines } from "./stock-lines";
+import { refusedLineStop } from "./tag-lines";
 import { blockFinder } from "./total-rounding";
 
 /**
@@ -151,16 +154,30 @@ export function withStockBookedLots(
 }
 
 /**
- * A posting line at cost: the text before its cost spec, and the spec. A
- * metadata line starts in lower case.
+ * A posting line at cost: the text before its cost spec, the spec (allowing
+ * double-brace total costs and quoted labels), and its closing brace when on
+ * the same line. A metadata line starts in lower case.
  */
-const AT_COST =
-  /^[ \t]+(?:\S{1,2}[ \t]+)?(?![a-z])[^\s;:]+:[^\s;]*[ \t]+([^\n;{]*)\{([^\n;}]*)/u;
+const AT_COST = withStockLines(
+  /^[ \t]+(?:\S{1,2}[ \t]+)?(?![a-z])[^\s;:]+:[^\s;]*[ \t]+([^\n;{]*)\{\{?((?:[^"\n;}]|"(?:[^"\\\n]|\\.)*")*)(\})?/u,
+);
 /** Units as a plain number and a currency. */
 const UNITS = /^([-+]?)(?:\d[\d,]*(?:\.(\d*))?|\.(\d+))[ \t]+(\S+)$/u;
-const DATE = /^\d{4}[-/]\d{2}[-/]\d{2}/u;
-/** A date in a cost spec. */
-const COST_DATE = /(?:^|[\s,])(\d{4}[-/]\d{2}[-/]\d{2})(?=[\s,]|$)/u;
+/**
+ * A dated directive header (column-0, BOM-prefixed, or standalone indented),
+ * allowing any source-date spelling and date-glued header tokens (w31-routine/578).
+ */
+const HEADER_DATE = new RegExp(
+  String.raw`^\uFEFF?[ \t]*(${SOURCE_DATE})[ \t\r]*(?:${DATED_HEADER_TOKEN})`,
+  "u",
+);
+/** A quoted label inside a cost spec, masked so a date inside it is ignored. */
+const QUOTED_IN_COST = withStockLines(/"(?:[^"\\]|\\.)*"/gu);
+/** A date in a cost spec, in any spelling Beancount's lexer reads (w31-routine/578). */
+const COST_DATE = new RegExp(
+  String.raw`(?:^|[\s,])(${SOURCE_DATE})(?=[\s,]|$)`,
+  "u",
+);
 
 /** What a text's postings at cost say about its lots. */
 interface LotLines {
@@ -174,10 +191,22 @@ interface LotLines {
 const lineAbove = (source: string, start: number): number =>
   start === 0 ? -1 : start === 1 ? 0 : source.lastIndexOf("\n", start - 2) + 1;
 
+/** Canonical `YYYY-MM-DD` date of a directive header line, or `undefined`. */
+function headerDateOf(line: string): string | undefined {
+  const match = HEADER_DATE.exec(line);
+  if (match !== null) return sourceDateOf(match[1]!);
+  const stop = refusedLineStop(line);
+  if (stop?.kind === "directive") {
+    return sourceDateOf(line.slice(stop.at, stop.dateEnd));
+  }
+  return undefined;
+}
+
 /**
- * The day of the dated line at or above the line `line` starts, a posting's
- * transaction. The walk stops at the line `floor` starts, the last posting
- * read, whose day is `above`, so each line is read once for the whole text.
+ * The day of the dated header above the posting line `line` starts, a
+ * posting's transaction. The walk stops at the line `floor` starts, the last
+ * posting read, whose day is `above`, so each line is read once for the whole
+ * text.
  */
 function dayOf(
   source: string,
@@ -185,9 +214,14 @@ function dayOf(
   floor: number,
   above: string | undefined,
 ): string | undefined {
-  for (let start = line; start > floor; start = lineAbove(source, start)) {
-    const day = DATE.exec(source.slice(start, start + 10))?.[0];
-    if (day !== undefined) return day.replaceAll("/", "-");
+  let lineEnd = line;
+  for (
+    let start = lineAbove(source, line);
+    start > floor;
+    lineEnd = start, start = lineAbove(source, start)
+  ) {
+    const day = headerDateOf(source.slice(start, lineEnd - 1));
+    if (day !== undefined) return day;
   }
   return above;
 }
@@ -204,17 +238,18 @@ function readLotLines(source: string): LotLines {
       source.slice(start, end === -1 ? undefined : end),
     );
     if (posting === null) continue;
+    if (posting[3] === undefined) return { may: true, scales };
     const read = UNITS.exec(posting[1]!.trim());
     if (read === null) return { may: true, scales };
     const [, sign, fraction, bare, currency = ""] = read;
     day = dayOf(source, start, floor, day);
     floor = start;
-    const dated = COST_DATE.exec(posting[2]!)?.[1];
-    if (
-      dated !== undefined &&
-      sign !== "-" &&
-      dated.replaceAll("/", "-") !== day
-    ) {
+    const spec = posting[2]!;
+    const rawDated = COST_DATE.exec(
+      spec.includes('"') ? spec.replace(QUOTED_IN_COST, " ") : spec,
+    )?.[1];
+    const dated = rawDated === undefined ? undefined : sourceDateOf(rawDated);
+    if (dated !== undefined && sign !== "-" && dated !== day) {
       return { may: true, scales };
     }
     const scale = (fraction ?? bare ?? "").length;

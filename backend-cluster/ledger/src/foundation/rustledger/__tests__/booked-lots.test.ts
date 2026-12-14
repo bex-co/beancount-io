@@ -325,4 +325,121 @@ describe("sourceMayRebookLots", () => {
     ).toBe(true);
     expect(may('2026-01-02 * "x {1}"\n  Assets:Cash  2 USD\n')).toBe(false);
   });
+
+  // w31-routine/578: unpadded, extended, BOM-prefixed, and indented dates.
+  it.each([
+    ["unpadded dash cost date", "2026-9-2"],
+    ["unpadded slash cost date", "2026/9/2"],
+    ["extended year cost date", "02026-09-02"],
+    ["extended month/day cost date", "2026-009-002"],
+  ])("detects a different-day %s in a cost spec", (_label, costDate) => {
+    expect(
+      may(`2026-09-03 * "buy1"
+  Assets:Broker  2 QAR {110 USD, 2026-09-03}
+  Assets:Cash  -220 USD
+2026-09-04 * "buy2"
+  Assets:Broker  1 QAR {100 USD, ${costDate}}
+  Assets:Cash  -100 USD
+2026-09-05 * "sell"
+  Assets:Broker  -3 QAR {} @ 120 USD
+  Assets:Cash  360 USD
+`),
+    ).toBe(true);
+  });
+
+  it.each([
+    ["unpadded header date", '2026-9-4 * "buy2"'],
+    ["unpadded slash header date", '2026/9/4 * "buy2"'],
+    ["extended year header date", '02026-09-04 * "buy2"'],
+    ["extended month/day header date", '2026-009-004 * "buy2"'],
+    ["date-glued unpadded header", '2026-9-4*"buy2"'],
+    ["indented standalone header", '  2026-09-04 * "buy2"'],
+    ["indented unpadded standalone header", '\t2026-9-4 * "buy2"'],
+    ["recovered header after refused token", 'old 2026-09-04 * "buy2"'],
+  ])(
+    "reads a %s above a costed buy instead of reusing an earlier transaction's date",
+    (_label, header) => {
+      // An earlier 2026-09-02 transaction sits above buy2 so skipping buy2's
+      // header would mistakenly treat {100 USD, 2026-09-02} as same-day.
+      expect(
+        may(`2026-09-02 * "unrelated"
+  Assets:Cash  1 USD
+  Income:Other  -1 USD
+
+${header}
+  Assets:Broker  1 QAR {100 USD, 2026-09-02}
+  Assets:Cash  -100 USD
+`),
+      ).toBe(true);
+    },
+  );
+
+  it("reads a BOM-prefixed header and normalizes same-day vs different-day cost dates", () => {
+    expect(
+      may(`\uFEFF2026-09-04 * "buy2"
+  Assets:Broker  1 QAR {100 USD, 2026-9-2}
+  Assets:Cash  -100 USD
+`),
+    ).toBe(true);
+    expect(
+      may(`\uFEFF2026-09-03 * "buy1"
+  Assets:Broker  2 QAR {110 USD, 2026-9-3}
+  Assets:Cash  -220 USD
+`),
+    ).toBe(false);
+  });
+
+  it.each([
+    ["double-brace total cost with date first", "{{2026-9-2, 100 USD}}"],
+    [
+      "double-brace total cost with padded date first",
+      "{{2026-09-02, 100 USD}}",
+    ],
+    [
+      "cost label containing a same-day date before the real cost date",
+      '{"bought 2026-09-04 lot", 100 USD, 2026-9-2}',
+    ],
+    ["cost label containing a closing brace", '{"a}b", 100 USD, 2026-09-02}'],
+    ["multiline cost label", '{"line1\nline2", 100 USD, 2026-9-2}'],
+  ])("detects a different-day cost date in %s", (_label, spec) => {
+    expect(
+      may(`2026-09-04 * "buy2"
+  Assets:Broker  1 QAR ${spec}
+  Assets:Cash  -100 USD
+`),
+    ).toBe(true);
+  });
+
+  it("ignores a date-shaped line inside a multiline narration", () => {
+    expect(
+      may(`2026-09-04 * "buy2
+2026-09-02"
+  Assets:Broker  1 QAR {100 USD, 2026-09-02}
+  Assets:Cash  -100 USD
+`),
+    ).toBe(true);
+  });
+
+  it.each([
+    ["unpadded dash cost on padded header", "2026-09-03", "2026-9-3"],
+    ["unpadded slash cost on padded header", "2026-09-03", "2026/9/3"],
+    ["extended year cost on padded header", "2026-09-03", "02026-09-03"],
+    ["extended month/day cost on padded header", "2026-09-03", "2026-009-003"],
+    ["padded cost on unpadded header", "2026-9-3", "2026-09-03"],
+    ["unpadded cost on extended header", "02026-009-003", "2026/9/3"],
+    ["unpadded cost on indented header", "  2026-9-3", "02026-09-03"],
+  ])(
+    "preserves the fast path for same-day %s",
+    (_label, headerDate, costDate) => {
+      expect(
+        may(`2026-01-01 open Assets:Broker "STRICT"
+2026-01-01 open Assets:Cash USD
+
+${headerDate} * "buy"
+  Assets:Broker  2 QAR {110 USD, ${costDate}}
+  Assets:Cash  -220 USD
+`),
+      ).toBe(false);
+    },
+  );
 });

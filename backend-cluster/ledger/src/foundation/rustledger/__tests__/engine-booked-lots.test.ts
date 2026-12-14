@@ -226,4 +226,133 @@ describe("the parse and BQL over a sale stock books otherwise (w31-routine/333)"
     );
     expect(queriedEntryPoints).toEqual([AS_WRITTEN]);
   });
+
+  // w31-routine/578: uniform-scale ledgers whose lot cost or header date is
+  // written unpadded, extended, BOM-prefixed, or indented still query the
+  // materialized stream, while same-day spellings keep the fast path.
+  it.each([
+    [
+      "unpadded cost date",
+      REPRO.replace("-3.0 QAR", "-3 QAR")
+        .replaceAll("2026-09-03}", "2026-9-3}")
+        .replaceAll("2026-09-02}", "2026-9-2}"),
+    ],
+    [
+      "unpadded slash cost date",
+      REPRO.replace("-3.0 QAR", "-3 QAR")
+        .replaceAll("2026-09-03}", "2026/9/3}")
+        .replaceAll("2026-09-02}", "2026/9/2}"),
+    ],
+    [
+      "extended zero-padded cost date",
+      REPRO.replace("-3.0 QAR", "-3 QAR")
+        .replaceAll("2026-09-03}", "02026-09-03}")
+        .replaceAll("2026-09-02}", "2026-009-002}"),
+    ],
+    [
+      "unpadded buy header after earlier same-day directive",
+      `2026-09-01 open Assets:Broker "STRICT"
+2026-09-01 open Assets:Other
+2026-09-01 open Assets:Cash
+
+2026-09-03 * "buy"
+  Assets:Broker  2 QAR {110 USD, 2026-09-03}
+  Assets:Cash  -220 USD
+
+2026-09-02 * "buy"
+  Assets:Other  1 QAR {100 USD, 2026-09-02}
+  Assets:Cash  -100 USD
+
+2026-9-4 * "transfer"
+  Assets:Other  -1 QAR {100 USD, 2026-09-02}
+  Assets:Broker  1 QAR {100 USD, 2026-09-02}
+
+2026-09-10 * "sell all"
+  Assets:Broker  -3 QAR {}
+  Assets:Cash  320 USD
+`,
+    ],
+    [
+      "indented buy header after earlier same-day directive",
+      `2026-09-01 open Assets:Broker "STRICT"
+2026-09-01 open Assets:Other
+2026-09-01 open Assets:Cash
+
+2026-09-03 * "buy"
+  Assets:Broker  2 QAR {110 USD, 2026-09-03}
+  Assets:Cash  -220 USD
+
+2026-09-02 * "buy"
+  Assets:Other  1 QAR {100 USD, 2026-09-02}
+  Assets:Cash  -100 USD
+
+  2026-09-04 * "transfer"
+  Assets:Other  -1 QAR {100 USD, 2026-09-02}
+  Assets:Broker  1 QAR {100 USD, 2026-09-02}
+
+2026-09-10 * "sell all"
+  Assets:Broker  -3 QAR {}
+  Assets:Cash  320 USD
+`,
+    ],
+    [
+      "BOM-prefixed buy header with unpadded cost date",
+      `\uFEFF2026-09-04 * "transfer"
+  Assets:Other  -1 QAR {100 USD, 2026-9-2}
+  Assets:Broker  1 QAR {100 USD, 2026-9-2}
+
+2026-09-01 open Assets:Broker "STRICT"
+2026-09-01 open Assets:Other
+2026-09-01 open Assets:Cash
+
+2026-09-02 * "buy"
+  Assets:Other  1 QAR {100 USD, 2026-9-2}
+  Assets:Cash  -100 USD
+
+2026-09-03 * "buy"
+  Assets:Broker  2 QAR {110 USD, 2026-9-3}
+  Assets:Cash  -220 USD
+
+2026-09-10 * "sell all"
+  Assets:Broker  -3 QAR {}
+  Assets:Cash  320 USD
+`,
+    ],
+  ])(
+    "queries the materialized stream for %s (w31-routine/578)",
+    async (_label, source) => {
+      mockStrict = true;
+      await queryLedgerFilesResultInProcess(
+        { "main.bean": source },
+        "main.bean",
+        "SELECT 1",
+      );
+      expect(queriedEntryPoints).toEqual([MATERIALIZED]);
+    },
+  );
+
+  it("keeps the as-written fast path for same-day unpadded and extended cost dates (w31-routine/578)", async () => {
+    mockStrict = false;
+    const sameDay = `2026-09-01 open Assets:Broker "FIFO"
+2026-09-01 open Assets:Cash
+
+2026-09-02 * "buy"
+  Assets:Broker  1 QAR {100 USD, 2026-9-2}
+  Assets:Cash  -100 USD
+
+2026-9-3 * "buy"
+  Assets:Broker  2 QAR {110 USD, 02026-009-003}
+  Assets:Cash  -220 USD
+
+2026-09-10 * "sell all"
+  Assets:Broker  -3 QAR {}
+  Assets:Cash  320 USD
+`;
+    await queryLedgerFilesResultInProcess(
+      { "main.bean": sameDay },
+      "main.bean",
+      "SELECT 1",
+    );
+    expect(queriedEntryPoints).toEqual([AS_WRITTEN]);
+  });
 });
