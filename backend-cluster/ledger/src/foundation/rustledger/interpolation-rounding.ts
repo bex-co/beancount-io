@@ -1,6 +1,7 @@
 import BigNumber from "bignumber.js";
 import { transactionPostings } from "./block-index";
 import {
+  COST_INNER,
   divided,
   fitted,
   postingDecimals,
@@ -543,7 +544,10 @@ const unitsLeftOutAtCompound = ({ units, cost }: PostingDecimals): boolean =>
  * holds a `#`. Read only to skip a file that holds none.
  */
 const MAY_LEAVE_UNITS_OUT_AT_COMPOUND_RE = withStockLines(
-  /^[ \t]+(?:\S[ \t]+)?\S+[ \t]+\/?[A-Z][A-Z0-9'._-]*[ \t]*\{[^{}\n]*#/mu,
+  new RegExp(
+    String.raw`^[ \t]+(?:\S[ \t]+)?\S+[ \t]+\/?[A-Z][A-Z0-9'._-]*[ \t]*\{${COST_INNER}#`,
+    "mu",
+  ),
 );
 
 /**

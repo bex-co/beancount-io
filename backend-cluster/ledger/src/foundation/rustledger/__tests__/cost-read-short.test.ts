@@ -32,6 +32,9 @@ describe("withoutCostsReadShort", () => {
     "2 QAR {1 USD} {1500 USD}",
     "2 QAR {10 USD} {{20 USD}}",
     "2 QAR @ 2 USD {3 USD}",
+    '2 QAR {"LOT}1", 1 500.00 USD}',
+    '2 QAR {"a{b", 1 500.00 USD}',
+    '2 QAR {"a\\"}b", 1 500.00 USD}',
   ])("blanks the transaction of %s, keeping every line", (posting) => {
     const source = [
       ...OPENS,

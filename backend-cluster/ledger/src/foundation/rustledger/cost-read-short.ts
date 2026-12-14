@@ -1,4 +1,4 @@
-import { postingStrayToken } from "./posting-syntax-errors";
+import { COST_INNER, postingStrayToken } from "./posting-syntax-errors";
 import { endsInsideString, splitIntoBlocks } from "./source-slice";
 
 /**
@@ -31,7 +31,10 @@ import { endsInsideString, splitIntoBlocks } from "./source-slice";
  * a brace after a closed cost, or one after a price: the cheap test before a
  * line is read.
  */
-const MAYBE_READ_SHORT = /\{[^{}\n]*[\d.)][ \t]+[\d(]|\}[ \t]*\{|@[^\n;{}]*\{/u;
+const MAYBE_READ_SHORT = new RegExp(
+  String.raw`\{${COST_INNER}[\d.)][ \t]+[\d(]|\}[ \t]*\{|@[^\n;{}]*\{`,
+  "u",
+);
 
 /** Whether `text` may hold a cost the engine reads short. */
 export function mayReadCostShort(text: string): boolean {

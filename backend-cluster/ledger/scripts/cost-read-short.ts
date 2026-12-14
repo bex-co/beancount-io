@@ -79,6 +79,11 @@ const REFUSED: ReadonlyArray<readonly [string, string, string]> = [
     "2 QAR @ 2 USD {3 USD}",
     "syntax error, unexpected LCURL, expecting end of file or EOL: a posting has one cost, written before its price",
   ],
+  [
+    "buy, quoted brace label then space-grouped",
+    '2 QAR {"LOT}1", 1 500.00 USD}',
+    'syntax error, unexpected NUMBER, expecting RCURL or COMMA: "1 500.00" is not one number; a number has no spaces in it (1500.00 or 1,500.00)',
+  ],
 ];
 
 const HEAD = [

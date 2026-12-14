@@ -54,6 +54,119 @@ const transaction = (
 
 /** What the engine books for `text`: the buy when its text is there. */
 function booked(text: string): DirectiveJson[] {
+  if (text.includes("QALOT")) {
+    const labelMatch = /\{(?:USD,\s*)?"((?:[^"\\]|\\.)*)"\}/u.exec(text);
+    const label = labelMatch
+      ? labelMatch[1]!.replace(/\\(.)/gu, "$1")
+      : "LOT}1";
+    const inferredUsd = /\{USD,\s*"(?:[^"\\]|\\.)*"\}\s*@\s*110 USD/u.test(
+      text,
+    );
+    return [
+      {
+        type: "open",
+        date: "2026-01-01",
+        account: "Assets:Broker",
+        currencies: [],
+        booking: "FIFO",
+      },
+      {
+        type: "open",
+        date: "2026-01-01",
+        account: "Assets:Cash",
+        currencies: [],
+      },
+      {
+        type: "open",
+        date: "2026-01-01",
+        account: "Income:Gains",
+        currencies: [],
+      },
+      transaction("2026-01-02", "buy-eur", [
+        {
+          account: "Assets:Broker",
+          units: { number: "1", currency: "QALOT" },
+          cost: {
+            number: { kind: "per_unit", value: "100" },
+            currency: "EUR",
+            date: "2026-01-02",
+            label,
+          },
+        },
+        {
+          account: "Assets:Cash",
+          units: { number: "-100", currency: "EUR" },
+        },
+      ]),
+      transaction("2026-01-03", "buy-usd", [
+        {
+          account: "Assets:Broker",
+          units: { number: "1", currency: "QALOT" },
+          cost: {
+            number: { kind: "per_unit", value: "100" },
+            currency: "USD",
+            date: "2026-01-03",
+            label,
+          },
+        },
+        {
+          account: "Assets:Cash",
+          units: { number: "-100", currency: "USD" },
+        },
+      ]),
+      transaction(
+        "2026-01-04",
+        "sell-usd",
+        inferredUsd
+          ? [
+              {
+                account: "Assets:Broker",
+                units: { number: "-1", currency: "QALOT" },
+                cost: {
+                  number: { kind: "per_unit", value: "100" },
+                  currency: "USD",
+                  date: "2026-01-03",
+                  label,
+                },
+                price: { number: "110", currency: "USD" },
+              },
+              {
+                account: "Assets:Cash",
+                units: { number: "110", currency: "USD" },
+              },
+              {
+                account: "Income:Gains",
+                units: { number: "-10", currency: "USD" },
+              },
+            ]
+          : [
+              {
+                account: "Assets:Broker",
+                units: { number: "-1", currency: "QALOT" },
+                cost: {
+                  number: { kind: "per_unit", value: "100" },
+                  currency: "EUR",
+                  date: "2026-01-02",
+                  label,
+                },
+                price: { number: "110", currency: "USD" },
+              },
+              {
+                account: "Assets:Cash",
+                units: { number: "110", currency: "USD" },
+              },
+              {
+                account: "Income:Gains",
+                units: { number: "100", currency: "EUR" },
+              },
+              {
+                account: "Income:Gains",
+                units: { number: "-110", currency: "USD" },
+              },
+            ],
+      ),
+    ];
+  }
   return [
     {
       type: "open",
@@ -171,4 +284,71 @@ describe("a cost whose currency stock cannot tell", () => {
     expect(ran).toContain('"fund"');
     expect(ran.split("\n")).toHaveLength(SOURCE.split("\n").length);
   });
+});
+
+describe("cost-currency inference with quoted brace/escape lot labels (w31-routine/583)", () => {
+  const braceLedger = (rawLabel: string) =>
+    [
+      '2026-01-01 open Assets:Broker "FIFO"',
+      "2026-01-01 open Assets:Cash",
+      "2026-01-01 open Income:Gains",
+      '2026-01-02 * "buy-eur"',
+      `  Assets:Broker  1 QALOT {100 EUR, "${rawLabel}"}`,
+      "  Assets:Cash  -100 EUR",
+      '2026-01-03 * "buy-usd"',
+      `  Assets:Broker  1 QALOT {100 USD, "${rawLabel}"}`,
+      "  Assets:Cash  -100 USD",
+      '2026-01-04 * "sell-usd"',
+      `  Assets:Broker  -1 QALOT {"${rawLabel}"} @ 110 USD`,
+      "  Assets:Cash  110 USD",
+      "  Income:Gains",
+      "",
+    ].join("\n");
+
+  it.each([
+    ["LOT}1", "LOT}1"],
+    ["a{b", "a{b"],
+    ["a{LOT", "a{LOT"],
+    ['a\\"}b', 'a"}b'],
+    ['LOT\\"}1', 'LOT"}1'],
+  ])(
+    'sells the USD lot and books Income:Gains -10 USD for label "%s" in snapshot and BQL',
+    async (rawLabel, decodedLabel) => {
+      const source = braceLedger(rawLabel);
+      const snapshot = await parseLedgerFilesInProcess(
+        { "main.bean": source },
+        "main.bean",
+      );
+      expect(snapshot.errors).toEqual([]);
+      expect(snapshot.valid).toBe(true);
+      const sell = snapshot.directives.find(
+        (d) => d.type === "transaction" && d.narration === "sell-usd",
+      ) as Extract<DirectiveJson, { type: "transaction" }>;
+      expect(sell.postings[0]?.cost).toEqual({
+        number: { kind: "per_unit", value: "100" },
+        currency: "USD",
+        date: "2026-01-03",
+        label: decodedLabel,
+      });
+      expect(sell.postings.filter((p) => p.account === "Income:Gains")).toEqual(
+        [
+          {
+            account: "Income:Gains",
+            units: { number: "-10", currency: "USD" },
+          },
+        ],
+      );
+
+      await queryLedgerFilesResultInProcess(
+        { "main.bean": source },
+        "main.bean",
+        "SELECT account, sum(position) GROUP BY account",
+      );
+      expect(queried).toHaveLength(1);
+      expect(queried[0]).toContain(
+        `  Assets:Broker  -1 QALOT {USD, "${rawLabel}"} @ 110 USD`,
+      );
+      expect(queried[0]!.split("\n")).toHaveLength(source.split("\n").length);
+    },
+  );
 });

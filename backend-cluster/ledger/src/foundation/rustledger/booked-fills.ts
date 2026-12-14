@@ -10,7 +10,11 @@ import {
   type WrittenTolerances,
   writtenTolerances,
 } from "./interpolation-rounding";
-import { postingDecimals, type PostingDecimals } from "./posting-syntax-errors";
+import {
+  COST_INNER,
+  postingDecimals,
+  type PostingDecimals,
+} from "./posting-syntax-errors";
 import { sourceDateOf } from "./source-date";
 import { loadedFiles, splitIntoBlocks } from "./source-slice";
 import {
@@ -76,12 +80,6 @@ interface Candidate {
   /** Its lines as written, `undefined` when one does not read. */
   written: WrittenTolerances | undefined;
 }
-
-/**
- * Inside a single-line `{…}` cost spec, stepping past quoted labels so a
- * `#`, digit run, or operator inside `"…"` never looks like a cost number.
- */
-const COST_INNER = String.raw`(?:[^"{}\n]|"(?:[^"\\\n]|\\[^\n])*")*`;
 
 /**
  * A binary arithmetic operator inside a cost spec (`+`, `*`, or a `-`/`/`

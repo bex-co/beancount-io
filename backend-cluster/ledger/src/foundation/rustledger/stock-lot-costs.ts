@@ -1,4 +1,5 @@
 import {
+  COST_INNER,
   type Decimal,
   divided,
   fitted,
@@ -39,8 +40,11 @@ function costParts(inner: string): string[] {
   return parts;
 }
 
-/** A total cost, `{{`, or a compound one, a `#` inside braces. */
-const TOTAL_OR_COMPOUND_COST = /\{\{|\{[^{}\n]*#/u;
+/** A total cost, `{{`, or a compound one, a `#` inside braces outside labels. */
+const TOTAL_OR_COMPOUND_COST = new RegExp(
+  String.raw`\{\{|\{${COST_INNER}#`,
+  "u",
+);
 
 /** A cost's date, label or merge `*`, alone between its commas. */
 const OTHER_PART_RE = withStockLines(

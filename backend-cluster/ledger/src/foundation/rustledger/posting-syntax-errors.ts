@@ -652,6 +652,13 @@ export const POSTING_HEAD = new RegExp(
   "u",
 );
 
+/**
+ * Inside a single-line `{…}` cost spec, stepping past quoted labels so a
+ * `}`, `{`, `#`, digit run, or operator inside `"…"` never cuts the scan
+ * short or mimics a cost token (w31-routine/580, w31-routine/583).
+ */
+export const COST_INNER = String.raw`(?:[^"{}\n]|"(?:[^"\\\n]|\\[^\n])*")*`;
+
 const isOp = (token: Token | undefined, ...ops: Op[]) =>
   token?.kind === "op" && ops.includes(token.op);
 

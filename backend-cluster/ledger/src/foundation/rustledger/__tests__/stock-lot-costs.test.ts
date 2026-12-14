@@ -45,6 +45,20 @@ describe("withStockLotCosts", () => {
     );
   });
 
+  it("steps over quoted lot labels containing braces, escaped quotes, hashes, and commas (w31-routine/583)", () => {
+    for (const label of ['"lot}1"', '"a{b"', '"a\\"}b"', '"a#b,c"']) {
+      expect(rewritten(`  Assets:Broker  3 VTI {${label}, 10 # 5 USD}`)).toBe(
+        `  Assets:Broker  3 VTI {${label}, 11.66666666666666666666666667 USD}`,
+      );
+    }
+    expect(rewritten('  Assets:Broker  3 VTI {{"lot}1", 100.00 USD}}')).toBe(
+      `  Assets:Broker  3 VTI {"lot}1", ${THIRD} USD}`,
+    );
+    // A `#` only inside a quoted label stays on the fast path unchanged.
+    const quotedHash = '  Assets:Broker  3 VTI {"lot#1", 10 USD}\n';
+    expect(withStockLotCosts(quotedHash)).toBe(quotedHash);
+  });
+
   it("reads units and amounts written as expressions", () => {
     expect(rewritten("  Assets:Broker  (1 + 2) VTI {{(50 * 2) USD}}")).toBe(
       `  Assets:Broker  (1 + 2) VTI {${THIRD} USD}`,

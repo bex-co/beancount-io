@@ -83,6 +83,115 @@ describe("withCostCurrencies", () => {
     );
   });
 
+  // w31-routine/583: BRACED must step over quoted lot labels containing `}`,
+  // `{`, `\"`, `#`, and `,`, and MAY_LEAVE_PRICE_OUT must match after them.
+  it("steps over quoted lot labels containing braces, escaped quotes, hashes, and commas (w31-routine/583)", () => {
+    const sale = (spec: string, price = "@ 110 USD") =>
+      rewritten(
+        ledger(
+          `  Assets:Broker  -1 QAS ${spec} ${price}`,
+          "  Assets:Cash  110 USD",
+          "  Income:Gains",
+        ),
+        15,
+      );
+    expect(sale('{"LOT}1"}')).toBe(
+      '  Assets:Broker  -1 QAS {USD, "LOT}1"} @ 110 USD',
+    );
+    expect(sale('{"a{b"}')).toBe(
+      '  Assets:Broker  -1 QAS {USD, "a{b"} @ 110 USD',
+    );
+    expect(sale('{"a{LOT"}')).toBe(
+      '  Assets:Broker  -1 QAS {USD, "a{LOT"} @ 110 USD',
+    );
+    expect(sale('{"a\\"}b"}')).toBe(
+      '  Assets:Broker  -1 QAS {USD, "a\\"}b"} @ 110 USD',
+    );
+    expect(sale('{"LOT\\"}1"}')).toBe(
+      '  Assets:Broker  -1 QAS {USD, "LOT\\"}1"} @ 110 USD',
+    );
+    expect(sale('{"LOT\\\\"}')).toBe(
+      '  Assets:Broker  -1 QAS {USD, "LOT\\\\"} @ 110 USD',
+    );
+    expect(sale('{"LOT}1", 100}')).toBe(
+      '  Assets:Broker  -1 QAS {"LOT}1", 100 USD} @ 110 USD',
+    );
+    expect(sale('{{"LOT}1", 100}}')).toBe(
+      '  Assets:Broker  -1 QAS {{"LOT}1", 100 USD}} @ 110 USD',
+    );
+    expect(sale('{"LOT}1#a,b"}')).toBe(
+      '  Assets:Broker  -1 QAS {USD, "LOT}1#a,b"} @ 110 USD',
+    );
+    // Settled by the transaction's other leg (no price).
+    expect(
+      rewritten(
+        ledger(
+          '  Assets:Broker  -1 QAS {"LOT}1"}',
+          "  Assets:Cash  110 USD",
+          "  Income:Gains",
+        ),
+        15,
+      ),
+    ).toBe('  Assets:Broker  -1 QAS {USD, "LOT}1"}');
+    // An unclosed `{` in a header narration on the line above never swallows
+    // the next line's braced cost spec.
+    const withBracedHeader = [
+      ...HEAD,
+      '2026-03-01 * "sell {LOT"',
+      '  Assets:Broker  -1 QAS {"LOT}1"} @ 110 USD',
+      "  Assets:Cash  110 USD",
+      "  Income:Gains",
+    ].join("\n");
+    expect(rewritten(withBracedHeader, 15)).toBe(
+      '  Assets:Broker  -1 QAS {USD, "LOT}1"} @ 110 USD',
+    );
+    // Bare prices after quoted labels with braces/escaped quotes still pass
+    // MAY_LEAVE_PRICE_OUT and get the cost's currency.
+    expect(sale('{100 USD, "LOT}1"}', "@ 110.00")).toBe(
+      '  Assets:Broker  -1 QAS {100 USD, "LOT}1"} @ 110.00 USD',
+    );
+    expect(sale('{100 USD, "a{b"}', "@ 110.00")).toBe(
+      '  Assets:Broker  -1 QAS {100 USD, "a{b"} @ 110.00 USD',
+    );
+    expect(sale('{100 USD, "a\\"}b"}', "@ 110.00")).toBe(
+      '  Assets:Broker  -1 QAS {100 USD, "a\\"}b"} @ 110.00 USD',
+    );
+    expect(sale('{"LOT}1"}', "@ 110.00")).toBe(
+      '  Assets:Broker  -1 QAS {USD, "LOT}1"} @ 110.00 USD',
+    );
+    // Plain cost specs that already name a currency beside quoted braces stay
+    // on the fast path unchanged.
+    for (const writtenSpec of [
+      '{100 USD, "LOT}1"}',
+      '{100 USD, "a{b"}',
+      '{100 USD, "a\\"}b"}',
+      '{{100 USD, "LOT}1"}}',
+    ]) {
+      const clean = ledger(
+        `  Assets:Broker  -1 QAS ${writtenSpec} @ 110 USD`,
+        "  Assets:Cash  110 USD",
+        "  Income:Gains",
+      );
+      expect(withCostCurrencies(clean)).toBe(clean);
+      expect(
+        mayLeaveCostCurrencyUnsettled({ "main.bean": clean }, "main.bean"),
+      ).toBe(false);
+    }
+    // Unsettled cost spec with quoted `}` still enters refusal/holdings walk.
+    const unsettledBrace = ledger(
+      '  Assets:Broker  -1 QAS {"LOT}1"}',
+      "  Assets:Cash  60 USD",
+      "  Assets:Eur  50 EUR",
+      "  Income:Gains",
+    );
+    expect(
+      mayLeaveCostCurrencyUnsettled(
+        { "main.bean": unsettledBrace },
+        "main.bean",
+      ),
+    ).toBe(true);
+  });
+
   it("takes the transaction's one other currency when this is its only posting of unknown currency", () => {
     const source = ledger(
       "  Assets:Broker  -3 QAS {}",

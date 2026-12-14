@@ -260,7 +260,51 @@ export async function verifyCostCurrencyInference(): Promise<void> {
     },
     "two buys that leave their cost currency to the account's EUR lots are EUR lots, and the sale for EUR takes all three, as stock books them (w31-routine/202)",
   );
+
+  // w31-routine/583: quoted lot labels containing `}`, `{`, `\"`, `#`, or `,`
+  // must not cut BRACED short and skip cost-currency inference.
+  for (const [slug, rawLabel] of [
+    ["brace-close", "LOT}1"],
+    ["brace-open", "a{LOT"],
+    ["escaped-quote", 'LOT\\"}1'],
+    ["hash-comma", "LOT}1#x,y"],
+  ] as const) {
+    const braceLedger = [
+      '2026-08-20 open Assets:Broker "FIFO"',
+      "2026-08-20 open Assets:Cash",
+      "2026-08-20 open Income:Gains",
+      '2026-08-21 * "buy eur"',
+      `  Assets:Broker  1 QACC {100 EUR, "${rawLabel}"}`,
+      "  Assets:Cash  -100 EUR",
+      '2026-08-22 * "buy usd"',
+      `  Assets:Broker  1 QACC {100 USD, "${rawLabel}"}`,
+      "  Assets:Cash  -100 USD",
+      '2026-08-23 * "sell"',
+      `  Assets:Broker  -1 QACC {"${rawLabel}"} @ 110 USD`,
+      "  Assets:Cash  110 USD",
+      "  Income:Gains",
+      "",
+    ].join("\n");
+    deepStrictEqual(
+      await surfaces(`cost-currency-label-${slug}`, braceLedger),
+      {
+        errors: [],
+        sales: { sell: { notBooked: false, cost: ["100 USD 2026-08-22"] } },
+        trial: {
+          "Assets:Broker": { QACC: "1" },
+          "Assets:Cash": { EUR: "-100", USD: "10" },
+          "Income:Gains": { USD: "-10" },
+        },
+        lots: [lot("100", "1", "100", "EUR")],
+        balances: [
+          ["Assets:Cash", { EUR: "-100", USD: "10" }],
+          ["Income:Gains", units("-10", "USD")],
+        ],
+      },
+      `sale with quoted label "${rawLabel}" takes the USD lot and books -10 USD gain (w31-routine/583)`,
+    );
+  }
   console.log(
-    "✓ a sale without its lot's currency takes the lot of the currency stock gives it, one stock cannot tell is refused (w31-routine/198), and a buy takes the currency of the account's lots (w31-routine/202)",
+    "✓ a sale without its lot's currency takes the lot of the currency stock gives it, one stock cannot tell is refused (w31-routine/198), a buy takes the currency of the account's lots (w31-routine/202), and quoted brace/escape lot labels keep cost-currency inference (w31-routine/583)",
   );
 }

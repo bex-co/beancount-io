@@ -249,7 +249,46 @@ export async function verifyCompoundCostUnits(): Promise<void> {
     },
     "units left out at a total cost alone are refused on the posting's line in stock's words, and every read still answers (w31-routine/218)",
   );
+
+  // w31-routine/583: quoted lot labels containing `}`, `{`, or `\"` before `#`
+  // still trigger compound units interpolation.
+  for (const [slug, rawLabel] of [
+    ["brace-close", "lot}1"],
+    ["brace-open", "a{b"],
+    ["escaped-quote", 'a\\"}b'],
+  ] as const) {
+    const labeled = [
+      "2026-08-20 open Assets:Broker",
+      "2026-08-20 open Assets:Cash USD",
+      '2026-08-21 * "buy"',
+      `  Assets:Broker  QAR {"${rawLabel}", 10 # 5 USD}`,
+      "  Assets:Cash  -55.00 USD",
+      "",
+    ].join("\n");
+    deepStrictEqual(
+      await surfaces(`compound-units-label-${slug}`, labeled),
+      {
+        errors: [],
+        sales: {},
+        trial: {
+          "Assets:Broker": { QAR: "5.00" },
+          "Assets:Cash": { USD: "-55.00" },
+        },
+        lots: [
+          [
+            "Assets:Broker",
+            "QAR",
+            "11",
+            units("5.00", "QAR"),
+            units("55.00", "USD"),
+          ],
+        ],
+        balances: [["Assets:Cash", units("-55.00", "USD")]],
+      },
+      `units left out at compound cost with quoted label "${rawLabel}" book 5.00 QAR {11 USD} (w31-routine/583)`,
+    );
+  }
   console.log(
-    "✓ units left out at a compound cost book as stock books them, and at a total cost alone are refused in stock's words, without failing the ledger (w31-routine/218)",
+    "✓ units left out at a compound cost book as stock books them (quoted brace/escape labels included, w31-routine/583), and at a total cost alone are refused in stock's words, without failing the ledger (w31-routine/218)",
   );
 }

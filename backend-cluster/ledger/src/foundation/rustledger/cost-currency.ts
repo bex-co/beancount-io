@@ -14,6 +14,7 @@ import {
 } from "./book-errors";
 import { restoreEntrySortOrder } from "./entry-sort-order";
 import {
+  COST_INNER,
   postingCurrencies,
   type PostingCurrencies,
 } from "./posting-syntax-errors";
@@ -65,8 +66,8 @@ import { withStockLines } from "./stock-lines";
 const MISSING = Symbol("MISSING");
 type Slot = string | typeof MISSING | null;
 
-/** A one-line cost spec's inside, `{{…}}`'s too. */
-const BRACED = /\{([^{}\n]*)\}/gu;
+/** A one-line cost spec's inside, `{{…}}`'s too, stepping over quoted labels. */
+const BRACED = new RegExp(String.raw`\{(${COST_INNER})\}`, "gu");
 const STRING = withStockLines(/"(?:[^"\\]|\\.)*"/gu);
 
 /**

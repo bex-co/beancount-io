@@ -433,6 +433,25 @@ describe("withStockCompoundUnits (w31-routine/218)", () => {
     expect(withStockCompoundUnits(source, source)).toBe(source);
   });
 
+  it("steps over quoted lot labels containing braces, escaped quotes, hashes, and commas (w31-routine/583)", () => {
+    for (const label of ['"lot}1"', '"a{b"', '"a\\"}b"', '"a#b,c"']) {
+      expect(
+        broker([
+          `  Assets:Broker  QAR {${label}, 10 # 5 USD}`,
+          "  Assets:Cash  -55.00 USD",
+        ]),
+      ).toBe(`  Assets:Broker  5.00  QAR {${label}, 10 # 5 USD}`);
+    }
+    // A `#` only inside a quoted label stays on the fast path unchanged.
+    const quotedHash = [
+      ...BUY,
+      '  Assets:Broker  QAR {"a#b", 10 USD}',
+      "  Assets:Cash  -55.00 USD",
+      "",
+    ].join("\n");
+    expect(withStockCompoundUnits(quotedHash, quotedHash)).toBe(quotedHash);
+  });
+
   it("is written into every file parseableFiles hands the engine", () => {
     const files = {
       "main.bean": 'include "trades.bean"\n',
