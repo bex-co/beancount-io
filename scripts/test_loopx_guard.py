@@ -10,7 +10,6 @@ the Stop and SessionEnd hooks with a JSON payload on stdin.
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import os
 import pathlib
@@ -1617,7 +1616,7 @@ class MarkWriteTest(unittest.TestCase):
                 try:
                     json.loads(mark.read_text())
                     reads += 1
-                except Exception as error:  # a reader must never land here
+                except (OSError, ValueError) as error:  # a reader must never land here
                     failures.append(repr(error))
             self.assertEqual(proc.wait(), 0)
             self.assertGreater(reads, 0)
