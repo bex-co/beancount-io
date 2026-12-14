@@ -1472,4 +1472,119 @@ describe.each(SURFACES)("renameAccount on %s (w1/m43)", (surface) => {
       }
     });
   });
+
+  // w31-routine/585: colon-glued metadata account references (`  ref:Assets:...`,
+  // `pushmeta ref:Assets:...`) are rewritten and checked for target collisions
+  // identically across REST, GraphQL, and MCP.
+  describe("colon-glued metadata account references (w31-routine/585)", () => {
+    const META_FILE = [
+      "pushmeta pm_ref:Assets:Bank:Checking",
+      '2026-01-05 * "ref:Assets:Bank:Checking"',
+      "  ref:Assets:Bank:Checking",
+      "  child:Assets:Bank:Checking:Sub",
+      '  quoted:"Assets:Bank:Checking"',
+      "  other:Other:Assets:Bank:Checking",
+      "  ; ref:Assets:Bank:Checking",
+      "  Assets:Bank:Checking  10 USD",
+      "  Expenses:Coffee",
+      "popmeta pm_ref:",
+      "",
+    ].join("\n");
+
+    it("rewrites colon-glued metadata and pushmeta refs on preview and commit while leaving negative controls untouched", async () => {
+      const env = await fixture({ budgets: META_FILE });
+      try {
+        const preview = await env.call(surface, { ...RENAME, dryRun: true });
+        expect(preview.success).toBe(true);
+        expect(preview.result).toMatchObject({
+          accounts: [
+            { from: "Assets:Bank:Checking", to: "Assets:Bank:Main" },
+            { from: "Assets:Bank:Checking:Sub", to: "Assets:Bank:Main:Sub" },
+          ],
+          files: expect.arrayContaining([
+            {
+              path: "budgets.bean",
+              changes: [
+                {
+                  line: 1,
+                  before: "pushmeta pm_ref:Assets:Bank:Checking",
+                  after: "pushmeta pm_ref:Assets:Bank:Main",
+                },
+                {
+                  line: 3,
+                  before: "  ref:Assets:Bank:Checking",
+                  after: "  ref:Assets:Bank:Main",
+                },
+                {
+                  line: 4,
+                  before: "  child:Assets:Bank:Checking:Sub",
+                  after: "  child:Assets:Bank:Main:Sub",
+                },
+                {
+                  line: 8,
+                  before: "  Assets:Bank:Checking  10 USD",
+                  after: "  Assets:Bank:Main  10 USD",
+                },
+              ],
+            },
+          ]),
+        });
+        expect(env.commits).toHaveLength(0);
+
+        const renamed = await env.call(surface, RENAME);
+        expect(renamed.success).toBe(true);
+        const committed = env.commits[0].find(
+          (op) => op.path === "budgets.bean",
+        );
+        expect(committed?.content).toBe(
+          [
+            "pushmeta pm_ref:Assets:Bank:Main",
+            '2026-01-05 * "ref:Assets:Bank:Checking"',
+            "  ref:Assets:Bank:Main",
+            "  child:Assets:Bank:Main:Sub",
+            '  quoted:"Assets:Bank:Checking"',
+            "  other:Other:Assets:Bank:Checking",
+            "  ; ref:Assets:Bank:Checking",
+            "  Assets:Bank:Main  10 USD",
+            "  Expenses:Coffee",
+            "popmeta pm_ref:",
+            "",
+          ].join("\n"),
+        );
+      } finally {
+        await env.close();
+      }
+    });
+
+    it.each([
+      [
+        "an indented colon-glued metadata line",
+        '2026-01-05 * "t"\n  ref:Assets:Bank:Main\n  Assets:Bank:Checking  10 USD\n  Expenses:Coffee\n',
+      ],
+      [
+        "a colon-glued pushmeta line",
+        "pushmeta ref:Assets:Bank:Main\npopmeta ref:\n",
+      ],
+    ])(
+      "refuses renaming onto a target referenced only via %s on preview and commit",
+      async (_where, meta) => {
+        const env = await fixture({ budgets: meta });
+        try {
+          for (const dryRun of [true, false]) {
+            const refused = await env.call(surface, { ...RENAME, dryRun });
+            expect(refused).toMatchObject({
+              success: false,
+              code: "BAD_USER_INPUT",
+            });
+            expect(refused.message).toContain(
+              "Assets:Bank:Main is already in the ledger; renaming Assets:Bank:Checking onto it would merge the two accounts.",
+            );
+          }
+          expect(env.commits).toHaveLength(0);
+        } finally {
+          await env.close();
+        }
+      },
+    );
+  });
 });

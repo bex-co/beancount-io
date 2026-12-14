@@ -1374,6 +1374,57 @@ describe.each(["rest", "gql", "mcp"])("revertCommit via %s", (surface) => {
         await f.close();
       }
     });
+
+    // w31-routine/585: a rename commit whose first changed account tokens sit
+    // in colon-glued metadata (`  ref:Assets:...`, `pushmeta ref:Assets:...`)
+    // still moves bank mappings back on revert.
+    it("moves mappings back when reverting a rename commit with colon-glued metadata account refs (w31-routine/585)", async () => {
+      const WITH_META: Snapshot = {
+        "a-meta.bean": [
+          "pushmeta pm_ref:Assets:Bank:Checking:Joint",
+          '2026-02-02 * "t"',
+          "  ref:Assets:Bank:Checking",
+          "  Assets:Bank:Checking  1 USD",
+          "  Expenses:Coffee",
+          "popmeta pm_ref:",
+          "",
+        ].join("\n"),
+        "main.bean": `${BANK["main.bean"]}include "a-meta.bean"\n`,
+        "bank.bean": BANK["bank.bean"],
+      };
+      const bank = fakeBank(MAPPINGS);
+      const f = await fixture([WITH_META], writer, bank);
+      try {
+        const renamed = await f.rename(
+          "Assets:Bank:Checking",
+          "Assets:Bank:Main",
+        );
+        expect(renamed.commit).toBe("c1");
+        expect(f.snapshot()["a-meta.bean"]).toBe(
+          [
+            "pushmeta pm_ref:Assets:Bank:Main:Joint",
+            '2026-02-02 * "t"',
+            "  ref:Assets:Bank:Main",
+            "  Assets:Bank:Main  1 USD",
+            "  Expenses:Coffee",
+            "popmeta pm_ref:",
+            "",
+          ].join("\n"),
+        );
+        expect(bank.accounts()).toEqual(AFTER);
+
+        const committed = await f.call(surface, { sha: "c1" });
+        expect(common(committed)).toMatchObject({
+          ok: true,
+          bankMappings: movedBack(true),
+          commit: "c2",
+        });
+        expect(f.snapshot()).toEqual(WITH_META);
+        expect(bank.accounts()).toEqual(BEFORE);
+      } finally {
+        await f.close();
+      }
+    });
   });
 
   // w31-routine/406: another write lands between the revert's reads and its commit,

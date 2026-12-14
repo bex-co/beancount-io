@@ -54,18 +54,68 @@ function continuesName(text: string, j: number): boolean {
   return isNameChar(text[j]) || (text[j] === ":" && isNameChar(text[j + 1]));
 }
 
-/** Whether a name can start at `text[i]`: it follows no name character and no `:`. */
-function startsName(text: string, i: number): boolean {
-  return !isNameChar(text[i - 1]) && text[i - 1] !== ":";
+/**
+ * Whether a name can start at `text[i]`: it follows no name character and no
+ * `:`, unless that `:` closes a metadata key whose value starts right at `i`
+ * (`  ref:Assets:Cash`, `pushmeta ref:Assets:Cash`, w31-routine/585).
+ */
+function startsName(text: string, i: number, afterMetaKey: boolean): boolean {
+  return afterMetaKey || (!isNameChar(text[i - 1]) && text[i - 1] !== ":");
 }
 
 /**
- * Calls `visit` with each position in `text` outside strings and comments.
+ * Beancount metadata key prefixes whose `:` may immediately precede an account
+ * token with no whitespace (`  ref:Assets:Cash`, `pushmeta ref:Assets:Cash`,
+ * w31-routine/585). Both stock Beancount's Flex lexer (`[a-z][A-Za-z0-9_-]+/:`)
+ * and `@rustledger/wasm` require at least two characters starting with ASCII
+ * lowercase `[a-z]`.
+ */
+const INDENTED_META_KEY = /[ \t]+[a-z][A-Za-z0-9_-]+:/y;
+const PUSHMETA_KEY = /pushmeta[ \t]+[a-z][A-Za-z0-9_-]+:/y;
+
+/**
+ * Characters that may immediately precede a standalone `pushmeta` keyword in
+ * Beancount's lexer (start of line, whitespace, a closing `"`, or single-char
+ * punctuation that never continues into an identifier, tag `#`, link `^`, or
+ * account `:`).
+ */
+const BEFORE_PUSHMETA = /[ \t\r\n"/|@{},~+()*!&?%]/;
+
+/**
+ * End offset of a metadata key prefix (`  ref:` at line start, or
+ * `pushmeta ref:`) starting at `i` in `read`, or `undefined` if none begins
+ * there.
+ */
+function metadataKeyEnd(
+  read: string,
+  i: number,
+  start: number,
+): number | undefined {
+  const char = read[i];
+  if (
+    (i === start || read[i - 1] === "\n") &&
+    (char === " " || char === "\t")
+  ) {
+    INDENTED_META_KEY.lastIndex = i;
+    if (INDENTED_META_KEY.test(read)) return INDENTED_META_KEY.lastIndex;
+  }
+  if (char === "p" && (i === start || BEFORE_PUSHMETA.test(read[i - 1]!))) {
+    PUSHMETA_KEY.lastIndex = i;
+    if (PUSHMETA_KEY.test(read)) return PUSHMETA_KEY.lastIndex;
+  }
+  return undefined;
+}
+
+/**
+ * Calls `visit` with each position in `text` outside strings and comments,
+ * stepping past metadata key prefixes so an account value immediately
+ * following a metadata key's `:` is visited at its start with
+ * `afterMetaKey = true`.
  * `visit` may return a later position to go on from, past a name it read.
  */
 function forEachCodeOffset(
   text: string,
-  visit: (offset: number) => number | void,
+  visit: (offset: number, afterMetaKey: boolean) => number | void,
 ) {
   // Offsets stay positions in `text`, mark included, so a rewrite keeps it.
   const { bom, text: body } = splitByteOrderMark(text);
@@ -73,6 +123,7 @@ function forEachCodeOffset(
   // Strings as Beancount reads them: a stray quote opens none (w31-routine/266).
   const read = bom + withStrayQuotesMasked(body);
   let inString = false;
+  let metaValueAt = -1;
   for (let i = start; i < read.length; i++) {
     const char = read[i];
     if (inString) {
@@ -89,7 +140,13 @@ function forEachCodeOffset(
       if (end === -1) break;
       i = end;
     } else {
-      const next = visit(i);
+      const metaEnd = metadataKeyEnd(read, i, start);
+      if (metaEnd !== undefined) {
+        metaValueAt = metaEnd;
+        i = metaEnd - 1;
+        continue;
+      }
+      const next = visit(i, i === metaValueAt);
       // A name holds no quote, `;` or line break, so skipping it skips none.
       if (next !== undefined) i = next - 1;
     }
@@ -99,8 +156,10 @@ function forEachCodeOffset(
 /** Each position in `text` where an account token names `account` or one under it. */
 export function accountTokenOffsets(text: string, account: string): number[] {
   const offsets: number[] = [];
-  forEachCodeOffset(text, (i) => {
-    if (!text.startsWith(account, i) || !startsName(text, i)) return;
+  forEachCodeOffset(text, (i, afterMetaKey) => {
+    if (!text.startsWith(account, i) || !startsName(text, i, afterMetaKey)) {
+      return;
+    }
     const j = i + account.length;
     // The name ends here, or goes on only under `account` (`account:Child`).
     if (text[j] === ":" ? isNameChar(text[j + 1]) : !isNameChar(text[j])) {
@@ -113,8 +172,8 @@ export function accountTokenOffsets(text: string, account: string): number[] {
 /** The name of each token in `text` that holds a `:`, as an account does, in order. */
 function accountTokenNames(text: string): string[] {
   const names: string[] = [];
-  forEachCodeOffset(text, (i) => {
-    if (!isNameChar(text[i]) || !startsName(text, i)) return;
+  forEachCodeOffset(text, (i, afterMetaKey) => {
+    if (!isNameChar(text[i]) || !startsName(text, i, afterMetaKey)) return;
     const name = nameAt(text, i, 0);
     if (name.includes(":")) names.push(name);
     return i + name.length;

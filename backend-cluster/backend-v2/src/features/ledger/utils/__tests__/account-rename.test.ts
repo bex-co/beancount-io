@@ -1,4 +1,5 @@
 import {
+  accountNamesUnder,
   accountTokenOffsets,
   accountsRenamedByCommit,
   equityRoot,
@@ -371,6 +372,242 @@ describe("renameAccountInText (w1/m43)", () => {
     expect(accountTokenOffsets("Assets:Bank:Checking ; tail", FROM)).toEqual([
       0,
     ]);
+  });
+
+  // w31-routine/585: both stock Beancount 3.2.3 and @rustledger/wasm accept an
+  // account token immediately after a metadata key's `:` (`  ref:Assets:Cash`,
+  // `pushmeta ref:Assets:Cash`) with no intervening whitespace.
+  describe("colon-glued metadata account references (w31-routine/585)", () => {
+    const SRC = "Assets:Cash";
+    const DST = "Assets:Checking";
+
+    it("rewrites indented metadata and pushmeta colon-glued account tokens, including children and BOM/tab/escaped/recovered forms", () => {
+      const source = [
+        "2026-01-01 open Assets:Cash USD",
+        "2026-01-01 open Assets:Cash:Sub USD",
+        "2026-01-01 open Equity:Open USD",
+        "pushmeta ref:Assets:Cash",
+        "pushmeta\tref2:Assets:Cash:Sub",
+        "pushmeta pushmeta:Assets:Cash",
+        "  pushmeta ind:Assets:Cash",
+        "// pushmeta rec:Assets:Cash",
+        "#review pushmeta tag_rec:Assets:Cash",
+        'option "title" "T" pushmeta opt_rec:Assets:Cash',
+        '2026-01-05 * "escaped \\"quote\\""',
+        "  ref:Assets:Cash",
+        "  ref_child:Assets:Cash:Sub",
+        "\tmeta_1-B:Assets:Cash ; keep Assets:Cash",
+        "  open:Assets:Cash",
+        "  pushmeta:Assets:Cash",
+        '  note:"x" pushmeta trail:Assets:Cash',
+        "  Assets:Cash  10 USD",
+        "    posting_ref:Assets:Cash",
+        "  Equity:Open",
+        '2026-01-06 * "Dell 27" Monitor"',
+        "  after_stray:Assets:Cash",
+        "popmeta ref:",
+        "",
+      ].join("\n");
+      const { text, changes } = renameAccountInText(source, SRC, DST);
+      expect(text.split("\n")).toEqual([
+        "2026-01-01 open Assets:Checking USD",
+        "2026-01-01 open Assets:Checking:Sub USD",
+        "2026-01-01 open Equity:Open USD",
+        "pushmeta ref:Assets:Checking",
+        "pushmeta\tref2:Assets:Checking:Sub",
+        "pushmeta pushmeta:Assets:Checking",
+        "  pushmeta ind:Assets:Checking",
+        "// pushmeta rec:Assets:Checking",
+        "#review pushmeta tag_rec:Assets:Checking",
+        'option "title" "T" pushmeta opt_rec:Assets:Checking',
+        '2026-01-05 * "escaped \\"quote\\""',
+        "  ref:Assets:Checking",
+        "  ref_child:Assets:Checking:Sub",
+        "\tmeta_1-B:Assets:Checking ; keep Assets:Cash",
+        "  open:Assets:Checking",
+        "  pushmeta:Assets:Checking",
+        '  note:"x" pushmeta trail:Assets:Checking',
+        "  Assets:Checking  10 USD",
+        "    posting_ref:Assets:Checking",
+        "  Equity:Open",
+        '2026-01-06 * "Dell 27" Monitor"',
+        "  after_stray:Assets:Checking",
+        "popmeta ref:",
+        "",
+      ]);
+      expect(changes.map((c) => c.line)).toEqual([
+        1, 2, 4, 5, 6, 7, 8, 9, 10, 12, 13, 14, 15, 16, 17, 18, 19, 22,
+      ]);
+    });
+
+    it("handles BOM-prefixed, CRLF, and non-ASCII colon-glued metadata account references", () => {
+      const bomPush = renameAccountInText(
+        "\uFEFFpushmeta ref:Assets:Cash\r\n  ref:Assets:Cash:Sub\r\n",
+        SRC,
+        DST,
+      );
+      expect(bomPush.text).toBe(
+        "\uFEFFpushmeta ref:Assets:Checking\r\n  ref:Assets:Checking:Sub\r\n",
+      );
+      expect(bomPush.changes).toEqual([
+        {
+          line: 1,
+          before: "pushmeta ref:Assets:Cash",
+          after: "pushmeta ref:Assets:Checking",
+        },
+        {
+          line: 2,
+          before: "  ref:Assets:Cash:Sub",
+          after: "  ref:Assets:Checking:Sub",
+        },
+      ]);
+
+      const bomIndented = renameAccountInText(
+        "\uFEFF  ref:Assets:Cash",
+        SRC,
+        DST,
+      );
+      expect(bomIndented.text).toBe("\uFEFF  ref:Assets:Checking");
+      expect(bomIndented.changes).toEqual([
+        {
+          line: 1,
+          before: "  ref:Assets:Cash",
+          after: "  ref:Assets:Checking",
+        },
+      ]);
+
+      const nonAscii = renameAccountInText(
+        "2026-01-01 open Expenses:Food:日本 USD\n  ref:Expenses:Food:日本\n",
+        "Expenses:Food:日本",
+        "Expenses:Food:Japan",
+      );
+      expect(nonAscii.text).toBe(
+        "2026-01-01 open Expenses:Food:Japan USD\n  ref:Expenses:Food:Japan\n",
+      );
+    });
+
+    it.each([
+      ["a parent account segment", "2026-01-01 open Other:Assets:Cash USD\n"],
+      ["an indented parent account segment", "  Other:Assets:Cash  10 USD\n"],
+      [
+        "a parent segment inside colon-glued metadata",
+        "  ref:Other:Assets:Cash\n",
+      ],
+      [
+        "a prefix neighbour inside colon-glued metadata",
+        "  ref:Assets:CashOld\n",
+      ],
+      ["a colon-glued quoted string", '  ref:"Assets:Cash"\n'],
+      ["a pushmeta colon-glued quoted string", 'pushmeta ref:"Assets:Cash"\n'],
+      ["a quoted narration", '2026-01-01 * "ref:Assets:Cash"\n'],
+      [
+        "a colon-glued metadata line inside a multiline string",
+        '2026-01-01 note Assets:Other "first\n  ref:Assets:Cash"\n',
+      ],
+      [
+        "an escaped quote inside a string",
+        '2026-01-01 * "a \\" ref:Assets:Cash"\n',
+      ],
+      ["a column-0 comment", "; ref:Assets:Cash\n"],
+      ["an indented comment", "  ; ref:Assets:Cash\n"],
+      ["a skipped org-mode heading", "* pushmeta ref:Assets:Cash\n"],
+      ["a skipped # comment line", "# pushmeta ref:Assets:Cash\n"],
+      ["a single-character metadata key", "  a:Assets:Cash\n"],
+      ["a pushmeta single-character metadata key", "pushmeta a:Assets:Cash\n"],
+      ["a double colon after a metadata key", "  ref::Assets:Cash\n"],
+      ["chained metadata keys", "  aa:bb:Assets:Cash\n"],
+      ["a tag with colon", "  #tag:Assets:Cash\n"],
+      ["a link with colon", "  ^link:Assets:Cash\n"],
+      ["a column-0 non-indented metadata key", "ref:Assets:Cash\n"],
+      ["a #pushmeta tag", "#pushmeta ref:Assets:Cash\n"],
+      ["a ^pushmeta link", "^pushmeta ref:Assets:Cash\n"],
+      ["a word ending in pushmeta", "mypushmeta ref:Assets:Cash\n"],
+      ["a hyphenated pushmeta", "my-pushmeta ref:Assets:Cash\n"],
+      ["an underscored pushmeta", "a_pushmeta ref:Assets:Cash\n"],
+      ["a dotted pushmeta", "foo.pushmeta ref:Assets:Cash\n"],
+      [
+        "an account component named pushmeta",
+        "Assets:pushmeta ref:Assets:Cash\n",
+      ],
+      ["pushmeta glued to the key", "pushmetaref:Assets:Cash\n"],
+    ])("leaves %s untouched", (_label, source) => {
+      expect(renameAccountInText(source, SRC, DST)).toEqual({
+        text: source,
+        changes: [],
+      });
+    });
+
+    it("detects target collisions when the target is referenced only via colon-glued metadata", () => {
+      const indentedTarget = [
+        "2026-01-01 open Assets:Cash USD",
+        '2026-01-05 * "t"',
+        "  ref:Assets:Target",
+        "  sub:Assets:Target:Child",
+        "  Assets:Cash  10 USD",
+        "  Equity:Open",
+        "",
+      ].join("\n");
+      expect(accountNamesUnder([indentedTarget], "Assets:Target")).toEqual(
+        new Set(["Assets:Target", "Assets:Target:Child"]),
+      );
+      expect(
+        accountNamesUnder(["pushmeta ref:Assets:Target\n"], "Assets:Target"),
+      ).toEqual(new Set(["Assets:Target"]));
+      expect(
+        accountNamesUnder(
+          [
+            '2026-01-01 open Other:Assets:Target USD\n  ref:"Assets:Target"\n; ref:Assets:Target\n  ref:Other:Assets:Target\n',
+          ],
+          "Assets:Target",
+        ),
+      ).toEqual(new Set());
+    });
+
+    it("recognizes a rename commit and its revert when colon-glued metadata comes first, and rejects merges", () => {
+      const before = [
+        "pushmeta ref:Assets:Cash",
+        '2026-01-05 * "t"',
+        "  ref:Assets:Cash:Sub",
+        "  Assets:Cash  10 USD",
+        "  Equity:Open",
+        "",
+      ].join("\n");
+      const after = [
+        "pushmeta ref:Assets:Checking",
+        '2026-01-05 * "t"',
+        "  ref:Assets:Checking:Sub",
+        "  Assets:Checking  10 USD",
+        "  Equity:Open",
+        "",
+      ].join("\n");
+      expect(
+        accountsRenamedByCommit([{ path: "main.bean", before, after }]),
+      ).toEqual(
+        new Map([
+          ["Assets:Checking", "Assets:Cash"],
+          ["Assets:Checking:Sub", "Assets:Cash:Sub"],
+        ]),
+      );
+      expect(
+        accountsRenamedByCommit([
+          { path: "main.bean", before: after, after: before },
+        ]),
+      ).toEqual(
+        new Map([
+          ["Assets:Cash", "Assets:Checking"],
+          ["Assets:Cash:Sub", "Assets:Checking:Sub"],
+        ]),
+      );
+
+      // Merging onto a target that existed only via colon-glued metadata is no rename.
+      const withTarget = `${before}  existing:Assets:Checking\n`;
+      const mergedAfter = `${after}  existing:Assets:Checking\n`;
+      expect(
+        accountsRenamedByCommit([
+          { path: "main.bean", before: withTarget, after: mergedAfter },
+        ]).size,
+      ).toBe(0);
+    });
   });
 });
 
