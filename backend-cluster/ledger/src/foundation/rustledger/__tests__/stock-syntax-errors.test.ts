@@ -961,6 +961,128 @@ describe("a pipe between the header's strings", () => {
     ]);
   });
 
+  // w31-routine/567: stock reads allow_pipe_separator through its lexer/parser,
+  // accepting optional spacing, non-control string escapes, leading indent, and
+  // syntax-recovered declarations; control escapes (\t, \r, \n) and FALSE keep
+  // P0024 active, and each file keeps its own setting in line order.
+  describe("allow_pipe_separator spellings, indentation, and recovery (w31-routine/567)", () => {
+    const pipeTxn = (date = "2026-08-02") =>
+      block(
+        `${date} * "payee" | "narration"`,
+        "  Assets:Cash  -1.00 USD",
+        "  Equity:E",
+      );
+    const pipeErrors = (main: string, other?: Record<string, string>) =>
+      check(main, other).filter((entry) => entry.includes("Pipe symbol"));
+
+    it.each([
+      ["no space after option", 'option"allow_pipe_separator" "TRUE"'],
+      ["no space between strings", 'option "allow_pipe_separator""TRUE"'],
+      ["no spaces anywhere", 'option"allow_pipe_separator""TRUE"'],
+      ["escaped value \\TRUE", 'option "allow_pipe_separator" "\\TRUE"'],
+      ["escaped name", 'option "allow_pipe_separat\\or" "TRUE"'],
+      ["escaped value \\1", 'option "allow_pipe_separator" "\\1"'],
+      ["escaped value y\\es", 'option "allow_pipe_separator" "y\\es"'],
+      ["indented with spaces", '  option "allow_pipe_separator" "TRUE"'],
+      ["indented with tab", '\toption "allow_pipe_separator" "TRUE"'],
+      ["indented no-space escaped", '  option"allow_pipe_separat\\or""\\TRUE"'],
+      ["recovered after //", '// option "allow_pipe_separator" "TRUE"'],
+      ["recovered after #tag", '#tag option "allow_pipe_separator" "TRUE"'],
+      [
+        "recovered after another option",
+        'option "title" "x" option "allow_pipe_separator" "TRUE"',
+      ],
+      [
+        "recovered after a dated header",
+        '2026-08-01 * "a" option "allow_pipe_separator" "TRUE"',
+      ],
+      [
+        "recovered no-space escaped after //",
+        '// option"allow_pipe_separat\\or""\\TRUE"',
+      ],
+    ])("suppresses P0024 for %s", (_label, optionLine) => {
+      expect(pipeErrors(`${optionLine}\n${pipeTxn()}`)).toEqual([]);
+    });
+
+    it("suppresses P0024 when indented inside a preceding transaction, without hiding an earlier pipe", () => {
+      const source = [
+        '2026-08-01 * "before" | "pipe"',
+        '  option "allow_pipe_separator" "TRUE"',
+        "  Assets:Cash  -1.00 USD",
+        "  Equity:E",
+        "",
+        pipeTxn("2026-08-02"),
+      ].join("\n");
+      expect(pipeErrors(source)).toEqual([`main.bean:1 ${PIPE}`]);
+    });
+
+    it("applies non-spaced/escaped/recovered toggles in line order and keeps them file-scoped", () => {
+      const main = [
+        pipeTxn("2026-08-01"),
+        'option"allow_pipe_separator""\\TRUE"',
+        'include "sub.bean"',
+        pipeTxn("2026-08-02"),
+        '// option "allow_pipe_separat\\or" "FALSE"',
+        pipeTxn("2026-08-03"),
+        '  option "allow_pipe_separator" "1"',
+        pipeTxn("2026-08-04"),
+      ].join("\n");
+      const sub = [
+        pipeTxn("2026-08-05"),
+        'option"allow_pipe_separator" "TRUE"',
+        pipeTxn("2026-08-06"),
+      ].join("\n");
+      expect(pipeErrors(main, { "sub.bean": sub })).toEqual([
+        `main.bean:1 ${PIPE}`,
+        `main.bean:12 ${PIPE}`,
+        `sub.bean:1 ${PIPE}`,
+      ]);
+    });
+
+    it.each([
+      ["FALSE", 'option "allow_pipe_separator" "FALSE"'],
+      ["0", 'option "allow_pipe_separator" "0"'],
+      [
+        "on (not in stock options_validate_boolean)",
+        'option "allow_pipe_separator" "on"',
+      ],
+      ["escaped newline o\\n", 'option "allow_pipe_separator" "o\\n"'],
+      ["escaped newline 1\\n", 'option "allow_pipe_separator" "1\\n"'],
+      ["escaped tab \\true", 'option "allow_pipe_separator" "\\true"'],
+      [
+        "escaped carriage return t\\rue",
+        'option "allow_pipe_separator" "t\\rue"',
+      ],
+      [
+        "escaped literal backslash \\\\TRUE",
+        'option "allow_pipe_separator" "\\\\TRUE"',
+      ],
+      ["trailing garbage token", 'option "allow_pipe_separator" "TRUE" extra'],
+      [
+        "superseded by a later option on the same line",
+        'option "title" "a" option "allow_pipe_separator" "TRUE" option "operating_currency" "USD"',
+      ],
+      ["skipped org-mode line", '* option "allow_pipe_separator" "TRUE"'],
+      [
+        "inside a multiline string",
+        '2026-08-01 note Assets:Cash "before\noption \\"allow_pipe_separator\\" \\"TRUE\\"\nafter"',
+      ],
+    ])("still reports P0024 for %s", (_label, prefix) => {
+      const line = prefix.split("\n").length + 1;
+      expect(pipeErrors(`${prefix}\n${pipeTxn()}`)).toEqual([
+        `main.bean:${line} ${PIPE}`,
+      ]);
+    });
+
+    it("still reports a pipe on a line before an option line", () => {
+      const source = [
+        pipeTxn("2026-08-01"),
+        'option"allow_pipe_separator" "\\TRUE"',
+      ].join("\n");
+      expect(pipeErrors(source)).toEqual([`main.bean:1 ${PIPE}`]);
+    });
+  });
+
   const PIPE_AFTER_TAGS =
     "P0012 syntax error, unexpected PIPE, expecting end of file or EOL or TAG or LINK: a | stands only between the payee and the narration, before any tag or link";
 

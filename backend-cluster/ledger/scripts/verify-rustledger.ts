@@ -10084,6 +10084,59 @@ async function main(): Promise<void> {
     ["5 P0024 Pipe symbol is deprecated."],
     "a load that fails to parse reports each pipe stock does, once",
   );
+  // w31-routine/567: no-space, escaped, indented, and recovered
+  // allow_pipe_separator options suppress P0024 on later pipes in the same
+  // file, while control escapes, FALSE, and another file's option do not.
+  for (const [label, optionLine, expectPipe] of [
+    ["no space after option", 'option"allow_pipe_separator" "TRUE"', false],
+    ["no space between strings", 'option "allow_pipe_separator""TRUE"', false],
+    ["escaped \\TRUE", 'option "allow_pipe_separator" "\\TRUE"', false],
+    ["escaped name", 'option "allow_pipe_separat\\or" "TRUE"', false],
+    ["indented", '  option "allow_pipe_separator" "TRUE"', false],
+    ["recovered after //", '// option "allow_pipe_separator" "TRUE"', false],
+    ["FALSE", 'option "allow_pipe_separator" "FALSE"', true],
+    ["escaped tab \\true", 'option "allow_pipe_separator" "\\true"', true],
+    ["escaped newline o\\n", 'option "allow_pipe_separator" "o\\n"', true],
+  ] as const) {
+    const res = await parseLedgerFiles(
+      parserLedger(
+        optionLine,
+        '2026-09-04 * "c" | "d"',
+        "  Assets:Cash  -1.00 USD",
+        "  Expenses:Food:Coffee  1.00 USD",
+      ),
+      "main.beancount",
+    );
+    deepStrictEqual(
+      res.errors
+        .filter((e) => /^Pipe symbol/u.test(e.message))
+        .map((e) => `${e.line} ${e.code} ${e.message}`),
+      expectPipe ? ["6 P0024 Pipe symbol is deprecated."] : [],
+      `allow_pipe_separator (${label})`,
+    );
+  }
+  const pipeInIncluded = await parseLedgerFiles(
+    {
+      ...parserLedger(
+        'option"allow_pipe_separator" "TRUE"',
+        'include "sub.beancount"',
+      ),
+      "sub.beancount": [
+        '2026-09-04 * "c" | "d"',
+        "  Assets:Cash  -1.00 USD",
+        "  Expenses:Food:Coffee  1.00 USD",
+        "",
+      ].join("\n"),
+    },
+    "main.beancount",
+  );
+  deepStrictEqual(
+    pipeInIncluded.errors
+      .filter((e) => /^Pipe symbol/u.test(e.message))
+      .map((e) => `${e.file}:${e.line} ${e.code} ${e.message}`),
+    ["sub.beancount:1 P0024 Pipe symbol is deprecated."],
+    "allow_pipe_separator stays file-scoped across includes (w31-routine/567)",
+  );
   // w31-routine/239: the engine's recovery error for a bad dated line starts on the
   // first line after the previous directive, here the ledger's blank line 4
   // and the lines after it, and its token error on the bad line. One row at

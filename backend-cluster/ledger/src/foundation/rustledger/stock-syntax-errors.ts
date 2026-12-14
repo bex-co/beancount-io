@@ -16,6 +16,7 @@ import {
   mayHoldOptionWithTrailer,
   OPTION_WITH_TRAILER_RE,
 } from "./parseable-files";
+import { scanDirectives } from "./plugins/collect-plugins";
 import {
   postingCurrencyMinus,
   postingKeywordCurrency,
@@ -401,10 +402,8 @@ const TAG_OR_LINK = /([#^])([A-Za-z0-9_/.-]+)/gu;
  * `allow_pipe_separator`; the scan's pipe errors take its place.
  */
 export const ENGINE_PIPE_ERROR = /^Pipe symbol is deprecated$/u;
-/** `option "allow_pipe_separator" "<value>"`, which turns the pipe's error off. */
-const ALLOW_PIPE = withStockLines(
-  /^option[ \t]+"allow_pipe_separator"[ \t]+"([^"\\]*)"[ \t\r]*(?:;.*)?$/u,
-);
+/** Stock's `options_validate_boolean` values for `allow_pipe_separator`. */
+const ALLOW_PIPE_TRUE: ReadonlySet<string> = new Set(["1", "true", "yes"]);
 /** A dated line whose next token is a string: no flag, `txn` or keyword. */
 const FLAGLESS_HEADER = new RegExp(String.raw`^${SOURCE_DATE}[ \t]*"`, "u");
 
@@ -2944,8 +2943,16 @@ function scan(
         }
       },
     });
-    // Stock reads options per file, as it meets them.
+    // Stock reads options per file, as it meets them (`options_validate_boolean`
+    // in beancount/parser/options.py): optional spacing, decoded string escapes,
+    // indentation, and syntax-recovered options all apply (w31-routine/567).
+    const allowPipeOptions = source.includes("option")
+      ? scanDirectives(source).options.filter(
+          ({ name }) => name === "allow_pipe_separator",
+        )
+      : [];
     let allowPipe = false;
+    let allowPipeAt = 0;
     /** The first of `strayRanges` that does not end before the block read. */
     let strayAt = 0;
     /**
@@ -3078,12 +3085,6 @@ function scan(
               engineRefused(block.startLine, block.headerEndLine + 1),
             false,
           );
-        }
-        // Matched without a CRLF's `\r`, which stopped a trailing comment
-        // short of the line's end, so the option was read as absent (w31-routine/403).
-        const allow = ALLOW_PIPE.exec(lines[0]!.replace(/\r$/u, ""))?.[1];
-        if (allow !== undefined) {
-          allowPipe = ["1", "true", "yes"].includes(allow.toLowerCase());
         }
         continue;
       }
@@ -3522,6 +3523,15 @@ function scan(
         }
       }
 
+      while (
+        allowPipeAt < allowPipeOptions.length &&
+        allowPipeOptions[allowPipeAt]!.endLine < line
+      ) {
+        allowPipe = ALLOW_PIPE_TRUE.has(
+          allowPipeOptions[allowPipeAt]!.value.toLowerCase(),
+        );
+        allowPipeAt += 1;
+      }
       // Stock reports each pipe as it reads it, so one before the directive's
       // syntax error is reported too.
       for (const pipe of allowPipe ? [] : (read?.pipes ?? [])) {

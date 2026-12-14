@@ -105,9 +105,26 @@ const SCANNERS: Array<
     ],
   ],
   [
-    "allow_pipe_separator (stock-syntax-errors ALLOW_PIPE)",
+    "allow_pipe_separator (stock-syntax-errors scanDirectives)",
     (line) => [
       line('option "allow_pipe_separator" "TRUE"'),
+      "2026-01-01 open Assets:Cash USD",
+      "2026-01-01 open Expenses:Food USD",
+      "",
+      '2026-01-02 * "shop" | "lunch"',
+      "  Expenses:Food  10 USD",
+      "  Assets:Cash  -10 USD",
+    ],
+    (text) =>
+      stockSyntaxErrors({ "main.bean": text }, "main.bean").map(
+        (error) => `${error.line} ${error.message}`,
+      ),
+    [],
+  ],
+  [
+    "allow_pipe_separator glued/escaped (stock-syntax-errors scanDirectives)",
+    (line) => [
+      line('option"allow_pipe_separat\\or""\\TRUE"'),
       "2026-01-01 open Assets:Cash USD",
       "2026-01-01 open Expenses:Food USD",
       "",
