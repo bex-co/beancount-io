@@ -3724,6 +3724,33 @@ describe.each(["rest", "gql", "mcp"] as const)(
         await f.close();
       }
     });
+
+    // w31-routine/603: control proving appendLedgerText refuses a post-close
+    // wrong-currency parent budget when the only USD child closed before the
+    // budget's date, leaving only a EUR child open.
+    it("refuses a parent USD budget dated after the USD child closes, leaving only a EUR child open (w31-routine/603)", async () => {
+      const f = await closedCoffee();
+      f.state.openCurrencies = {
+        "Expenses:Food:Coffee": ["USD"],
+        "Expenses:Food:Groceries": ["EUR"],
+      };
+      try {
+        const res = await f.call(surface, {
+          text: budget("Expenses:Food", "2026-06-01"),
+        });
+        expect(res.ok).toBe(false);
+        const error = (res.ok ? {} : res.error) as Refusal;
+        expect(error.code ?? error.originalError?.category).toBe(
+          "VALIDATION_FAILED",
+        );
+        expect(error.message ?? error.originalError?.message).toContain(
+          "directive 0: Every account opened at or under Expenses:Food allows other currencies only (Expenses:Food:Groceries at main.bean:3 for EUR), so a USD budget on Expenses:Food would match no spending: budget reports never convert currencies.",
+        );
+        expect(f.changeLedgerFiles).not.toHaveBeenCalled();
+      } finally {
+        await f.close();
+      }
+    });
   },
 );
 

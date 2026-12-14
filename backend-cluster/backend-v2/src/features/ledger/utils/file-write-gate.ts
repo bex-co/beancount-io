@@ -111,13 +111,9 @@ type ReadFile = { path: string } & ReturnType<typeof fileBudgetAccounts>;
 const openedIn = ({ opens }: Pick<ReadFile, "opens">) =>
   opens.map(({ account }) => account);
 
-/** A budget's account and currency, the pair a report matches it by. */
-const budgetKey = ({ account, currency }: ReadFile["budgets"][number]) =>
-  `${account} ${currency ?? ""}`;
-
 /** A budget's account, currency and date: the budget itself, wherever it is. */
-const datedKey = (budget: ReadFile["budgets"][number]) =>
-  `${budgetKey(budget)} ${budget.date}`;
+const datedKey = ({ account, currency, date }: ReadFile["budgets"][number]) =>
+  `${account} ${currency ?? ""} ${date}`;
 
 /** The files loaded before and after a write, when already known. */
 type LoadedFiles = {
@@ -216,17 +212,17 @@ async function readLoadedFiles(
  * files held and no other file the ledger loads opens it. The rest of the
  * ledger is read only when the write drops an `open`.
  *
- * A budget the write adds in a currency its account's opens forbid counts too
- * (w1/444): one whose account and currency the written files did not budget
- * before, on an opened account where every `open` at or under it, as the
- * write leaves the ledger, names currencies and none is the budget's
- * ({@link unmatchedBudgetCurrency}).
- *
- * So does a budget the write adds, at a date the written files did not budget
- * its account and currency on before, when every account opened at or under
- * its account is closed on or before that date ({@link closedBudgetAccount},
- * w1/468), judging the written files' own closes in place of those they
- * rewrite. An account closed by then counts toward no currency either.
+ * A budget the write adds, or moves to a date the written files did not budget
+ * its account and currency on before, is also checked for closed accounts and
+ * currency mismatches:
+ * - when every account opened at or under its account is closed on or before
+ *   that date ({@link closedBudgetAccount}, w1/468), judging the written files'
+ *   own closes in place of those they rewrite;
+ * - when every `open` at or under it still live on that date, as the write
+ *   leaves the ledger, names currencies and none is the budget's
+ *   ({@link unmatchedBudgetCurrency}, w1/444, w31-routine/603). An account
+ *   closed by then counts toward no currency either, even when an earlier
+ *   budget already used the same `(account, currency)`.
  *
  * It reads the ledger as it stands, so a write that commits first and reads
  * its verdict back (the revert) runs it before the commit (w31-routine/171).
@@ -329,7 +325,6 @@ export async function unopenedBudgets(
   // A kept budget's account by the name the ledger has it under.
   const formerly = new Map(held.map(({ account, was }) => [account, was]));
   const budgeted = new Set(held.map(({ account }) => account));
-  const budgetedIn = new Set(held.map(budgetKey));
   const budgetedOn = new Set(held.map(datedKey));
   const reopened = new Set(written.flatMap(openedIn));
   const dropped = new Set(
@@ -375,7 +370,6 @@ export async function unopenedBudgets(
         path,
         ...budget,
         added: !budgeted.has(budget.account),
-        newCurrency: !budgetedIn.has(budgetKey(budget)),
         newDate: !budgetedOn.has(datedKey(budget)),
       })),
     ),
@@ -385,7 +379,6 @@ export async function unopenedBudgets(
           path,
           ...budget,
           added: false,
-          newCurrency: false,
           newDate: false,
         })),
     ),
@@ -468,14 +461,14 @@ export async function unopenedBudgets(
       )
     : async () => [];
   const judgements = await Promise.all(
-    judged.map(async ({ path, line, account, currency, date, newCurrency }) => {
+    judged.map(async ({ path, line, account, currency, date }) => {
       const closes = [
         ...(await closesUnder(rootOf(account))).filter(elsewhere),
         ...writtenCloses,
       ];
       const refused =
         closedBudgetAccount(account, date, opened, closes) ??
-        (newCurrency && currency !== undefined && opensUnder
+        (currency !== undefined && opensUnder
           ? unmatchedBudgetCurrency(
               account,
               currency,

@@ -1076,4 +1076,174 @@ describe("unopenedBudgets with loaded and unloaded files (w31-routine/549)", () 
       ]);
     }
   });
+
+  // w31-routine/603: unmatchedBudgetCurrency must run for new or forward-dated
+  // budgets even when an earlier budget already used the same (account, currency)
+  // before a currency-bearing child account closed.
+  describe("currency check on new or moved budget dates after a child account closes (w31-routine/603)", () => {
+    const BASE_ACCOUNTS = [
+      "2026-01-01 open Expenses:Food:USD USD",
+      "2026-01-01 open Expenses:Food:EUR EUR",
+      "2026-03-01 close Expenses:Food:USD",
+    ].join("\n");
+    const EXISTING_VALID = `${BASE_ACCOUNTS}\n2026-01-01 custom "budget" Expenses:Food "monthly" 100 USD\n`;
+    const EXPECTED_EUR_ONLY =
+      "Every account opened at or under Expenses:Food allows other currencies only (Expenses:Food:EUR at main.bean:2 for EUR), so a USD budget on Expenses:Food would match no spending: budget reports never convert currencies. Budget in EUR, or widen one of those opens.";
+
+    const foodServices = (
+      files: Record<string, string>,
+      loadedBefore = Object.keys(files),
+    ) =>
+      budgetServices({
+        files,
+        loadedBefore,
+        accounts: ["Expenses:Food:USD", "Expenses:Food:EUR"],
+        opensUnder: {
+          "Expenses:Food": [
+            {
+              account: "Expenses:Food:USD",
+              currencies: ["USD"],
+              path: "main.bean",
+              where: "main.bean:1",
+            },
+            {
+              account: "Expenses:Food:EUR",
+              currencies: ["EUR"],
+              path: "main.bean",
+              where: "main.bean:2",
+            },
+          ],
+        },
+        closesUnder: {
+          Expenses: [
+            {
+              account: "Expenses:Food:USD",
+              date: "2026-03-01",
+              path: "main.bean",
+              where: "main.bean:3",
+            },
+          ],
+        },
+      });
+
+    it.each(["2026-06-01", "2026-03-01"])(
+      "refuses adding a new %s USD budget when 2026-01-01 USD already existed before Expenses:Food:USD closed",
+      async (day) => {
+        const svc = foodServices({ "main.bean": EXISTING_VALID });
+        const errors = await unopenedBudgets(svc, identity, "alice/main", [
+          {
+            path: "main.bean",
+            content: `${EXISTING_VALID}${day} custom "budget" Expenses:Food "monthly" 200 USD\n`,
+          },
+        ]);
+        expect(errors).toEqual([
+          {
+            message: EXPECTED_EUR_ONLY,
+            source: "main.bean:5",
+          },
+        ]);
+      },
+    );
+
+    it("refuses adding a post-close USD budget in a separate budgets file using opens/closes from accounts.bean", async () => {
+      const budgetsFile =
+        '2026-01-01 custom "budget" Expenses:Food "monthly" 100 USD\n';
+      const svc = budgetServices({
+        files: {
+          "accounts.bean": `${BASE_ACCOUNTS}\n`,
+          "budgets.bean": budgetsFile,
+        },
+        loadedBefore: ["accounts.bean", "budgets.bean"],
+        accounts: ["Expenses:Food:USD", "Expenses:Food:EUR"],
+        opensUnder: {
+          "Expenses:Food": [
+            {
+              account: "Expenses:Food:USD",
+              currencies: ["USD"],
+              path: "accounts.bean",
+              where: "accounts.bean:1",
+            },
+            {
+              account: "Expenses:Food:EUR",
+              currencies: ["EUR"],
+              path: "accounts.bean",
+              where: "accounts.bean:2",
+            },
+          ],
+        },
+        closesUnder: {
+          Expenses: [
+            {
+              account: "Expenses:Food:USD",
+              date: "2026-03-01",
+              path: "accounts.bean",
+              where: "accounts.bean:3",
+            },
+          ],
+        },
+      });
+      const errors = await unopenedBudgets(svc, identity, "alice/main", [
+        {
+          path: "budgets.bean",
+          content: `${budgetsFile}2026-06-01 custom "budget" Expenses:Food "monthly" 200 USD\n`,
+        },
+      ]);
+      expect(errors).toEqual([
+        {
+          message:
+            "Every account opened at or under Expenses:Food allows other currencies only (Expenses:Food:EUR at accounts.bean:2 for EUR), so a USD budget on Expenses:Food would match no spending: budget reports never convert currencies. Budget in EUR, or widen one of those opens.",
+          source: "budgets.bean:2",
+        },
+      ]);
+    });
+
+    it("refuses moving an existing budget date from 2026-01-01 to 2026-06-01 past the child account close", async () => {
+      const svc = foodServices({ "main.bean": EXISTING_VALID });
+      const errors = await unopenedBudgets(svc, identity, "alice/main", [
+        {
+          path: "main.bean",
+          content: EXISTING_VALID.replace(
+            "2026-01-01 custom",
+            "2026-06-01 custom",
+          ),
+        },
+      ]);
+      expect(errors).toEqual([
+        {
+          message: EXPECTED_EUR_ONLY,
+          source: "main.bean:4",
+        },
+      ]);
+    });
+
+    it("does not newly flag a pre-existing broken post-close budget when editing an unrelated transaction", async () => {
+      const legacyBroken = [
+        BASE_ACCOUNTS,
+        '2026-06-01 custom "budget" Expenses:Food "monthly" 100 USD',
+        '2026-04-01 * "Cafe" "lunch"',
+        "  Expenses:Food:EUR  12.00 EUR",
+        "  Assets:Cash",
+        "",
+      ].join("\n");
+      const svc = foodServices({ "main.bean": legacyBroken });
+      const errors = await unopenedBudgets(svc, identity, "alice/main", [
+        {
+          path: "main.bean",
+          content: legacyBroken.replace('"lunch"', '"coffee and lunch"'),
+        },
+      ]);
+      expect(errors).toEqual([]);
+    });
+
+    it("accepts adding a new 2026-02-01 USD budget dated before the 2026-03-01 child account close", async () => {
+      const svc = foodServices({ "main.bean": EXISTING_VALID });
+      const errors = await unopenedBudgets(svc, identity, "alice/main", [
+        {
+          path: "main.bean",
+          content: `${EXISTING_VALID}2026-02-01 custom "budget" Expenses:Food "monthly" 200 USD\n`,
+        },
+      ]);
+      expect(errors).toEqual([]);
+    });
+  });
 });

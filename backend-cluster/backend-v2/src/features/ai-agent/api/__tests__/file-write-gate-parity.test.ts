@@ -6,6 +6,7 @@ import { LedgerAccountService } from "@/features/ledger/service/ledger-account-s
 import { LedgerRepoService } from "@/features/ledger/service/ledger-repo-service";
 import { AuthorizationService } from "@/server/api/authorization";
 import { assembleMcpRegistry } from "@/server/api/composition-root";
+import { clearRateLimitShadows } from "@/server/api/rate-limit";
 import { startV1TestServer } from "@/server/rest/__tests__/v1-test-server";
 import { DIRECTORY_NOT_FILE_HINT } from "@/features/ledger/utils/directory-listing";
 import type { AppConfig } from "@/config/config";
@@ -34,6 +35,11 @@ const NEW_ERROR = {
   message: "Account Assets:Chekcing was never opened",
   source: { filename: "main.bean", lineno: 3 },
 };
+
+// Every fixture is a fresh client of one process-wide limiter. Without a
+// reset, the whole file's MCP writes as alice share a single minute's write
+// budget, and whichever test runs past it is refused as RATE_LIMITED.
+beforeEach(() => clearRateLimitShadows());
 
 async function fixture(opts: {
   current?: unknown[];
@@ -2910,4 +2916,229 @@ describe("file write budget gating handles tight spacing and escaped custom type
         expect(f.changeLedgerFiles).not.toHaveBeenCalled();
       }),
   );
+});
+
+// w31-routine/603: unmatchedBudgetCurrency must still run on new or moved budget
+// dates even when an earlier budget already existed on the same (account, currency)
+// before a currency-bearing child account closed.
+describe("a file write refuses a post-close wrong-currency budget even when an earlier budget shared (account, currency) (w31-routine/603)", () => {
+  const ACCOUNTS = [
+    "2026-01-01 open Expenses:Food:USD USD",
+    "2026-01-01 open Expenses:Food:EUR EUR",
+    "2026-03-01 close Expenses:Food:USD",
+  ].join("\n");
+  const BUDGET = (day: string, amount = "100 USD") =>
+    `${day} custom "budget" Expenses:Food "monthly" ${amount}`;
+  const MAIN = `${ACCOUNTS}\n${BUDGET("2026-01-01")}\n`;
+  const EXPECTED_ERROR =
+    "Every account opened at or under Expenses:Food allows other currencies only (Expenses:Food:EUR at main.bean:2 for EUR), so a USD budget on Expenses:Food would match no spending: budget reports never convert currencies. Budget in EUR, or widen one of those opens.";
+  const ledger = (files: Record<string, string> = { "main.bean": MAIN }) => ({
+    projected: [],
+    files,
+    accounts: ["Expenses:Food:USD", "Expenses:Food:EUR"],
+  });
+
+  it("previews and refuses adding a 2026-06-01 USD budget on MCP updateLedgerFiles and REST PUT, and commits with allowInvalid", () =>
+    withFixture(ledger(), async (f) => {
+      const appendedLine = BUDGET("2026-06-01", "200 USD");
+      const updatedContent = `${MAIN}${appendedLine}\n`;
+      const editArgs = {
+        files: [
+          {
+            path: "main.bean",
+            old_string: BUDGET("2026-01-01"),
+            new_string: `${BUDGET("2026-01-01")}\n${appendedLine}`,
+          },
+        ],
+      };
+      const wholeArgs = {
+        files: [
+          {
+            path: "main.bean",
+            content: updatedContent,
+            sha: shaOf("main.bean"),
+          },
+        ],
+      };
+
+      for (const args of [editArgs, wholeArgs]) {
+        const preview = await f.mcp("updateLedgerFiles", {
+          ...args,
+          dry_run: true,
+        });
+        expect(preview.isError).toBeFalsy();
+        expect(
+          (preview.structuredContent as any).result.validation,
+        ).toMatchObject({
+          valid: false,
+          newErrors: [{ message: EXPECTED_ERROR, source: "main.bean:5" }],
+        });
+
+        const commit = await f.mcp("updateLedgerFiles", {
+          ...args,
+          dry_run: false,
+        });
+        expect(commit.isError).toBe(true);
+        expect(commit.structuredContent).toMatchObject({
+          error: {
+            code: "VALIDATION_FAILED",
+            message: expect.stringContaining(`${EXPECTED_ERROR} (main.bean:5)`),
+          },
+        });
+      }
+
+      const restPreview = await f.send("PUT", "main.bean", {
+        content: updatedContent,
+        sha: shaOf("main.bean"),
+        dryRun: true,
+      });
+      expect(restPreview.status).toBe(200);
+      expect(await restPreview.json()).toMatchObject({
+        dryRun: true,
+        valid: false,
+        newErrors: [{ message: EXPECTED_ERROR, source: "main.bean:5" }],
+      });
+
+      const restCommit = await f.send("PUT", "main.bean", {
+        content: updatedContent,
+        sha: shaOf("main.bean"),
+      });
+      expect(restCommit.status).toBe(400);
+      expect(((await restCommit.json()) as any).error).toMatchObject({
+        code: "VALIDATION_FAILED",
+        message: expect.stringContaining(`${EXPECTED_ERROR} (main.bean:5)`),
+      });
+      expect(f.changeLedgerFiles).not.toHaveBeenCalled();
+
+      const mcpAllow = await f.mcp("updateLedgerFiles", {
+        ...editArgs,
+        dry_run: false,
+        allow_invalid: true,
+      });
+      expect(mcpAllow.isError).toBeFalsy();
+      expect(
+        (mcpAllow.structuredContent as any).result.validation,
+      ).toMatchObject({
+        valid: false,
+        newErrors: [{ message: EXPECTED_ERROR, source: "main.bean:5" }],
+      });
+
+      const restAllow = await f.send("PUT", "main.bean", {
+        content: updatedContent,
+        sha: shaOf("main.bean"),
+        allowInvalid: true,
+      });
+      expect(restAllow.status).toBe(200);
+      expect(await restAllow.json()).toMatchObject({
+        valid: false,
+        newErrors: [{ message: EXPECTED_ERROR, source: "main.bean:5" }],
+      });
+      expect(f.changeLedgerFiles).toHaveBeenCalledTimes(2);
+    }));
+
+  it("refuses moving an existing USD budget from 2026-01-01 to 2026-06-01 on MCP updateLedgerFiles and REST PUT", () =>
+    withFixture(ledger(), async (f) => {
+      const movedContent = MAIN.replace(
+        "2026-01-01 custom",
+        "2026-06-01 custom",
+      );
+      const mcpCommit = await f.mcp("updateLedgerFiles", {
+        files: [
+          {
+            path: "main.bean",
+            old_string: BUDGET("2026-01-01"),
+            new_string: BUDGET("2026-06-01"),
+          },
+        ],
+        dry_run: false,
+      });
+      expect(mcpCommit.isError).toBe(true);
+      expect(mcpCommit.structuredContent).toMatchObject({
+        error: {
+          code: "VALIDATION_FAILED",
+          message: expect.stringContaining(`${EXPECTED_ERROR} (main.bean:4)`),
+        },
+      });
+
+      const restCommit = await f.send("PUT", "main.bean", {
+        content: movedContent,
+        sha: shaOf("main.bean"),
+      });
+      expect(restCommit.status).toBe(400);
+      expect(((await restCommit.json()) as any).error).toMatchObject({
+        code: "VALIDATION_FAILED",
+        message: expect.stringContaining(`${EXPECTED_ERROR} (main.bean:4)`),
+      });
+      expect(f.changeLedgerFiles).not.toHaveBeenCalled();
+    }));
+
+  it("does not newly flag a pre-existing broken post-close budget when editing an unrelated transaction", () => {
+    const legacyBroken = [
+      ACCOUNTS,
+      BUDGET("2026-06-01"),
+      '2026-04-01 * "Cafe" "lunch"',
+      "  Expenses:Food:EUR  12.00 EUR",
+      "  Assets:Cash",
+      "",
+    ].join("\n");
+    return withFixture(ledger({ "main.bean": legacyBroken }), async (f) => {
+      const editedContent = legacyBroken.replace('"lunch"', '"dinner"');
+      const mcpPreview = await f.mcp("updateLedgerFiles", {
+        files: [
+          {
+            path: "main.bean",
+            old_string: '"lunch"',
+            new_string: '"dinner"',
+          },
+        ],
+        dry_run: true,
+      });
+      expect(
+        (mcpPreview.structuredContent as any).result.validation,
+      ).toMatchObject({ valid: true, newErrors: [] });
+
+      const restPreview = await f.send("PUT", "main.bean", {
+        content: editedContent,
+        sha: shaOf("main.bean"),
+        dryRun: true,
+      });
+      expect(restPreview.status).toBe(200);
+      expect(await restPreview.json()).toMatchObject({
+        dryRun: true,
+        valid: true,
+        newErrors: [],
+      });
+    });
+  });
+
+  it("accepts adding a 2026-02-01 USD budget dated before the 2026-03-01 child account close", () =>
+    withFixture(ledger(), async (f) => {
+      const preCloseLine = BUDGET("2026-02-01", "200 USD");
+      const preCloseContent = `${MAIN}${preCloseLine}\n`;
+      const mcpPreview = await f.mcp("updateLedgerFiles", {
+        files: [
+          {
+            path: "main.bean",
+            old_string: BUDGET("2026-01-01"),
+            new_string: `${BUDGET("2026-01-01")}\n${preCloseLine}`,
+          },
+        ],
+        dry_run: true,
+      });
+      expect(
+        (mcpPreview.structuredContent as any).result.validation,
+      ).toMatchObject({ valid: true, newErrors: [] });
+
+      const restPreview = await f.send("PUT", "main.bean", {
+        content: preCloseContent,
+        sha: shaOf("main.bean"),
+        dryRun: true,
+      });
+      expect(restPreview.status).toBe(200);
+      expect(await restPreview.json()).toMatchObject({
+        dryRun: true,
+        valid: true,
+        newErrors: [],
+      });
+    }));
 });
