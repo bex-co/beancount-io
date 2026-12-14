@@ -10,6 +10,10 @@ import { HealthResolver } from "@/features/healthz/api/health-resolver";
 import { LedgerWorkflow } from "@/features/ledger/workflow/ledger-workflow";
 import { LedgerRepoService } from "@/features/ledger/service/ledger-repo-service";
 import { RENAME_DIRECTORY_HINT } from "@/features/ledger/utils/directory-listing";
+import {
+  globMatches,
+  isGlobPattern,
+} from "@/features/ledger/utils/include-target";
 import { ENTRY_POINT_HINT } from "@/features/ledger/utils/ledger-entry-point";
 import {
   AuthorizationService,
@@ -93,27 +97,71 @@ async function fixture(
     commit: undefined as string | undefined,
   };
   const envelope = (data: unknown) => ({ data: { success: true, data } });
-  // The include closure from main.bean, as the ledger service lists it
-  // (exact includes are enough here): a non-`.bean` file in it is an
-  // includer (w31-routine/023).
-  const sourceFiles = () => {
+  // The include closure from main.bean, as the ledger service lists it (exact
+  // and glob includes): a non-`.bean` file in it is an includer (w31-routine/023).
+  const sourceFilesOf = (map: ReadonlyMap<string, { content: string }>) => {
     const reached = new Set<string>();
     const pending = ["main.bean"];
     for (let path = pending.pop(); path !== undefined; path = pending.pop()) {
-      const content = files.get(path)?.content;
+      const content = map.get(path)?.content;
       if (content === undefined || reached.has(path)) continue;
       reached.add(path);
       for (const [, target = ""] of content.matchAll(
         /^include[ \t]*"([^"]+)"/gm,
-      ))
-        pending.push(
-          target.startsWith("/")
-            ? target.slice(1)
-            : posix.join(posix.dirname(path), target),
-        );
+      )) {
+        const resolved = target.startsWith("/")
+          ? target.slice(1)
+          : posix.join(posix.dirname(path), target);
+        if (isGlobPattern(resolved)) {
+          for (const candidate of map.keys()) {
+            if (globMatches(resolved, candidate)) pending.push(candidate);
+          }
+        } else {
+          pending.push(resolved);
+        }
+      }
     }
     return [...reached].sort();
   };
+  const sourceFiles = () => sourceFilesOf(files);
+  const OPEN_RE = /^\d{4}-\d{2}-\d{2} open (\S+)(.*)$/;
+  const CLOSE_RE = /^(\d{4}-\d{2}-\d{2}) close (\S+)/;
+  const loadedOpens = () =>
+    sourceFiles().flatMap((path) =>
+      (files.get(path)?.content ?? "").split("\n").flatMap((line, index) => {
+        const open = OPEN_RE.exec(line);
+        if (!open) return [];
+        const currencies = open[2]!
+          .replace(/"[^"]*"/g, " ")
+          .split(";")[0]!
+          .split(/[\s,]+/)
+          .filter(Boolean);
+        return [
+          {
+            directive_type: "Open",
+            account: open[1]!,
+            currencies: currencies.length > 0 ? currencies : null,
+            source: { path, lineno: index + 1 },
+          },
+        ];
+      }),
+    );
+  const loadedCloses = () =>
+    sourceFiles().flatMap((path) =>
+      (files.get(path)?.content ?? "").split("\n").flatMap((line, index) => {
+        const close = CLOSE_RE.exec(line);
+        return close
+          ? [
+              {
+                directive_type: "Close",
+                account: close[2]!,
+                date: close[1]!,
+                source: { path, lineno: index + 1 },
+              },
+            ]
+          : [];
+      }),
+    );
   const toPublic = (path: string) => {
     const entry = files.get(path);
     if (!entry) return null;
@@ -224,10 +272,61 @@ async function fixture(
       },
     }),
     getPublicApiClient: async () => ({
+      journal: {
+        getJournal: async (
+          _o: string,
+          _n: string,
+          query?: {
+            directive_types?: string[];
+            limit?: number;
+            offset?: number;
+          },
+        ) => {
+          const all = [...loadedOpens(), ...loadedCloses()];
+          const filtered = query?.directive_types?.length
+            ? all.filter((item) =>
+                query.directive_types!.includes(item.directive_type),
+              )
+            : all;
+          const offset = query?.offset ?? 0;
+          const items =
+            query?.limit !== undefined
+              ? filtered.slice(offset, offset + query.limit)
+              : filtered.slice(offset);
+          return envelope({ items, total: filtered.length });
+        },
+      },
       // The file-write gate projects bean-check over the new contents.
       reports: {
         checkProjectedErrors: async () => envelope([]),
         getLedgerSourceFiles: async () => envelope(sourceFiles()),
+        getProjectedSourceFiles: async (
+          _o: string,
+          _n: string,
+          body: { files: { path: string; content: string | null }[] },
+        ) => {
+          const projected = new Map(files);
+          for (const overlay of body.files) {
+            if (overlay.content === null) {
+              projected.delete(overlay.path);
+            } else {
+              projected.set(overlay.path, {
+                content: Buffer.from(
+                  overlay.content.replace(/\s/g, ""),
+                  "base64",
+                ).toString("utf-8"),
+                sha: shaOf(`proj-${overlay.path}`),
+              });
+            }
+          }
+          return envelope(sourceFilesOf(projected));
+        },
+        getLedgerAccounts: async () =>
+          envelope(
+            Object.fromEntries(
+              loadedOpens().map(({ account }) => [account, {}]),
+            ),
+          ),
       },
       ledgers: {
         changeLedgerFiles: change,
@@ -3079,6 +3178,266 @@ describe.each(["rest", "mcp", "gql"])(
         );
       } finally {
         await f.close();
+      }
+    });
+  },
+);
+
+// w31-routine/619: renameLedgerFile must run budget validation (including
+// getOpensUnder/getClosesUnder) so renaming an unloaded file into an existing
+// glob include reports any unopened, wrong-currency, or post-close budget it
+// activates on both preview and commit across REST, GraphQL, and MCP, while
+// renaming an already-loaded file carrying pre-existing broken budgets still
+// reports newErrors: [].
+describe.each(["rest", "gql", "mcp"])(
+  "budget validation on renameLedgerFile via %s (w31-routine/619)",
+  (surface) => {
+    const validationOf = (result: unknown) => {
+      const r = result as {
+        validation?: {
+          valid: boolean;
+          errorsBefore: number;
+          errorsAfter: number;
+          newErrors: { message: string; source?: string }[];
+        };
+        valid?: boolean;
+        errorsBefore?: number;
+        errorsAfter?: number;
+        newErrors?: { message: string; source?: string }[];
+      };
+      return surface === "mcp"
+        ? r.validation
+        : {
+            valid: r.valid,
+            errorsBefore: r.errorsBefore,
+            errorsAfter: r.errorsAfter,
+            newErrors: r.newErrors,
+          };
+    };
+
+    const CLEAN = {
+      valid: true,
+      errorsBefore: 0,
+      errorsAfter: 0,
+      newErrors: [],
+    };
+
+    it("reports an unopened budget when renaming an unloaded file into a glob include (preview and commit)", async () => {
+      const expected = {
+        message:
+          "budget account Expenses:QA:NeverOpened is not opened in this ledger, nor is any account under it; nearest: Expenses:QA:Food",
+        source: "txns/2026.bean:1",
+      };
+      const f = await fixture(identity, {
+        "main.bean":
+          'include "txns/*.bean"\n2026-01-01 open Expenses:QA:Food USD\n',
+        "txns/dummy.bean": "; keep glob non-empty\n",
+        "draft.bean":
+          '2026-01-01 custom "budget" Expenses:QA:NeverOpened "monthly" 100 USD\n',
+      });
+      try {
+        const preview = await f.call(surface, "draft.bean", "txns/2026.bean", {
+          dryRun: true,
+        });
+        expect(preview.success).toBe(true);
+        expect(validationOf(preview.result)).toEqual({
+          valid: false,
+          errorsBefore: 0,
+          errorsAfter: 1,
+          newErrors: [expected],
+        });
+        if (surface === "mcp") {
+          expect((preview.result as { summary?: string }).summary).toContain(
+            `1 new bean-check error: ${expected.message} (txns/2026.bean:1)`,
+          );
+        }
+        expect(f.files.has("draft.bean")).toBe(true);
+        expect(f.files.has("txns/2026.bean")).toBe(false);
+
+        const committed = await f.call(surface, "draft.bean", "txns/2026.bean");
+        expect(committed.success).toBe(true);
+        expect(validationOf(committed.result)).toEqual({
+          valid: false,
+          errorsBefore: 0,
+          errorsAfter: 1,
+          newErrors: [expected],
+        });
+        if (surface === "mcp") {
+          expect((committed.result as { summary?: string }).summary).toContain(
+            `1 new bean-check error: ${expected.message} (txns/2026.bean:1)`,
+          );
+        }
+        expect(f.files.has("draft.bean")).toBe(false);
+        expect(f.files.has("txns/2026.bean")).toBe(true);
+      } finally {
+        await f.close();
+      }
+    });
+
+    it("reports a wrong-currency budget when renaming an unloaded file into a glob include (preview and commit)", async () => {
+      const expected = {
+        message:
+          "Expenses:QA:Bud is opened at main.bean:2 for USD only, so a EUR budget on Expenses:QA:Bud would match no spending: budget reports never convert currencies. Budget in USD, or widen that open.",
+        source: "txns/2026.bean:1",
+      };
+      const f = await fixture(identity, {
+        "main.bean":
+          'include "txns/*.bean"\n2026-01-01 open Expenses:QA:Bud USD\n',
+        "txns/dummy.bean": "; keep glob non-empty\n",
+        "draft.bean":
+          '2026-01-01 custom "budget" Expenses:QA:Bud "monthly" 100 EUR\n',
+      });
+      try {
+        for (const dryRun of [true, false]) {
+          const answer = await f.call(surface, "draft.bean", "txns/2026.bean", {
+            dryRun,
+          });
+          expect(answer.success).toBe(true);
+          expect(validationOf(answer.result)).toEqual({
+            valid: false,
+            errorsBefore: 0,
+            errorsAfter: 1,
+            newErrors: [expected],
+          });
+        }
+      } finally {
+        await f.close();
+      }
+    });
+
+    it("reports a post-close budget when renaming an unloaded file into a glob include (preview and commit)", async () => {
+      const expected = {
+        message:
+          "budget account Expenses:QA:Closed is closed on 2026-03-01 at main.bean:4, on or before the budget's date 2026-04-01, so a budget report would match no spending to it: Beancount refuses every posting to a closed account. Budget an account still open on 2026-04-01 (nearest open: Expenses:QA:Open), or open a new one first.",
+        source: "txns/2026.bean:1",
+      };
+      const f = await fixture(identity, {
+        "main.bean": [
+          'include "txns/*.bean"',
+          "2026-01-01 open Expenses:QA:Open USD",
+          "2026-01-01 open Expenses:QA:Closed USD",
+          "2026-03-01 close Expenses:QA:Closed",
+          "",
+        ].join("\n"),
+        "txns/dummy.bean": "; keep glob non-empty\n",
+        "draft.bean":
+          '2026-04-01 custom "budget" Expenses:QA:Closed "monthly" 100 USD\n',
+      });
+      try {
+        for (const dryRun of [true, false]) {
+          const answer = await f.call(surface, "draft.bean", "txns/2026.bean", {
+            dryRun,
+          });
+          expect(answer.success).toBe(true);
+          expect(validationOf(answer.result)).toEqual({
+            valid: false,
+            errorsBefore: 0,
+            errorsAfter: 1,
+            newErrors: [expected],
+          });
+        }
+      } finally {
+        await f.close();
+      }
+    });
+
+    it("keeps newErrors empty when renaming an already-loaded file carrying pre-existing broken budgets (glob and explicit include)", async () => {
+      const legacy = [
+        '2026-01-01 custom "budget" Expenses:QA:NeverOpened "monthly" 100 USD',
+        '2026-01-01 custom "budget" Expenses:QA:Bud "monthly" 100 EUR',
+        '2026-04-01 custom "budget" Expenses:QA:Closed "monthly" 100 USD',
+        "",
+      ].join("\n");
+      const accountsHeader = [
+        "2026-01-01 open Expenses:QA:Bud USD",
+        "2026-01-01 open Expenses:QA:Closed USD",
+        "2026-03-01 close Expenses:QA:Closed",
+        "",
+      ].join("\n");
+      const cases: {
+        files: Record<string, string>;
+        oldPath: string;
+        newPath: string;
+        extra: Record<string, unknown>;
+      }[] = [
+        {
+          files: {
+            "main.bean": `include "txns/*.bean"\n${accountsHeader}`,
+            "txns/legacy.bean": legacy,
+          },
+          oldPath: "txns/legacy.bean",
+          newPath: "txns/renamed.bean",
+          extra: {},
+        },
+        {
+          files: {
+            "main.bean": `include "legacy.bean"\n${accountsHeader}`,
+            "legacy.bean": legacy,
+          },
+          oldPath: "legacy.bean",
+          newPath: "renamed.bean",
+          extra: { updateIncludes: true },
+        },
+      ];
+      for (const c of cases) {
+        const f = await fixture(identity, c.files);
+        try {
+          for (const dryRun of [true, false]) {
+            const answer = await f.call(surface, c.oldPath, c.newPath, {
+              ...c.extra,
+              dryRun,
+            });
+            expect(answer.success).toBe(true);
+            expect(validationOf(answer.result)).toEqual(CLEAN);
+          }
+        } finally {
+          await f.close();
+        }
+      }
+    });
+
+    it("keeps valid: true when moving an unloaded invalid budget to another unloaded path or activating a valid budget", async () => {
+      const fUnloaded = await fixture(identity, {
+        "main.bean":
+          'include "txns/*.bean"\n2026-01-01 open Expenses:QA:Bud USD\n',
+        "draft.bean":
+          '2026-01-01 custom "budget" Expenses:QA:NeverOpened "monthly" 100 USD\n',
+      });
+      try {
+        for (const dryRun of [true, false]) {
+          const answer = await fUnloaded.call(
+            surface,
+            "draft.bean",
+            "draft2.bean",
+            { dryRun },
+          );
+          expect(answer.success).toBe(true);
+          expect(validationOf(answer.result)).toEqual(CLEAN);
+        }
+      } finally {
+        await fUnloaded.close();
+      }
+
+      const fValid = await fixture(identity, {
+        "main.bean":
+          'include "txns/*.bean"\n2026-01-01 open Expenses:QA:Bud USD\n',
+        "txns/dummy.bean": "; keep glob non-empty\n",
+        "draft.bean":
+          '2026-01-01 custom "budget" Expenses:QA:Bud "monthly" 100 USD\n',
+      });
+      try {
+        for (const dryRun of [true, false]) {
+          const answer = await fValid.call(
+            surface,
+            "draft.bean",
+            "txns/2026.bean",
+            { dryRun },
+          );
+          expect(answer.success).toBe(true);
+          expect(validationOf(answer.result)).toEqual(CLEAN);
+        }
+      } finally {
+        await fValid.close();
       }
     });
   },

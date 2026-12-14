@@ -1466,20 +1466,21 @@ export class LedgerWorkflow implements ILedgerWorkflow {
 
   /**
    * The ledger's own checks, as the write-verdict helpers read them: the
-   * current errors through the data service, and bean-check over projected
-   * files through the ledger service. The write is authorized by the caller.
+   * current errors through the data service, bean-check over projected files
+   * through the ledger service, and what the budget check reads (the ledger's
+   * accounts, the opens and closes under a budgeted account, the written files
+   * as they stand and the files the ledger would load). The write is authorized
+   * by the caller.
    *
-   * `budgets` adds what the budget check reads: the ledger's accounts, the
-   * opens and closes under a budgeted account, the written files as they stand
-   * and the files the ledger would load. Only the revert can strand or restore
-   * a budget (w31-routine/171, w31-routine/601); a file rename moves a file's
-   * text unchanged and refuses to unload it (w31-routine/170), so it skips
-   * those reads.
+   * Both `revertLedgerCommit` (w31-routine/171, w31-routine/601) and
+   * `renameLedgerFile` (w31-routine/619) need budget validation: a revert can
+   * strand or restore a budget, and renaming an unloaded file into a path
+   * matched by an existing glob `include` newly loads it and can activate an
+   * unopened, closed-account, or wrong-currency budget.
    */
   private validationServices(
     ledgerId: string,
     identity: Identity,
-    { budgets = false }: { budgets?: boolean } = {},
   ): FileWriteGateServices {
     const { ledgerOwner, ledgerName } = parseLedgerId(ledgerId);
     const client = () =>
@@ -1494,29 +1495,18 @@ export class LedgerWorkflow implements ILedgerWorkflow {
             : Buffer.from(overlay.content, "utf8").toString("base64"),
       })),
     });
-    const checkProjectedFiles = async ({
-      overlays,
-    }: {
-      overlays: FileOverlay[];
-    }) =>
-      unwrapFavaResponse(
-        (await client()).reports.checkProjectedErrors(
-          ledgerOwner,
-          ledgerName,
-          projected(overlays),
-        ),
-        "check projected files",
-      );
-    if (!budgets) {
-      return {
-        ledgerData: this.ledgerDataService,
-        ledgerRepo: { checkProjectedFiles },
-      };
-    }
     return {
       ledgerData: this.ledgerDataService,
       ledgerRepo: {
-        checkProjectedFiles,
+        checkProjectedFiles: async ({ overlays }) =>
+          unwrapFavaResponse(
+            (await client()).reports.checkProjectedErrors(
+              ledgerOwner,
+              ledgerName,
+              projected(overlays),
+            ),
+            "check projected files",
+          ),
         // A file the write creates is not there, so it is not returned.
         getFilesContent: async ({ paths }) =>
           (
@@ -1890,7 +1880,7 @@ export class LedgerWorkflow implements ILedgerWorkflow {
     // Undoing the commit that added an `open`, or removed a budget, can leave
     // a budget on an account nothing opens: the verdict names it (w31-routine/171).
     const { written, validation } = await runWriteWithValidation({
-      services: this.validationServices(ledgerId, identity, { budgets: true }),
+      services: this.validationServices(ledgerId, identity),
       identity,
       ledgerId,
       previewing: input.dryRun === true,

@@ -3096,6 +3096,19 @@ describe("LedgerWorkflow", () => {
       mockFavaApiClient.ledgers.changeLedgerFiles.mockResolvedValue({
         data: { success: true },
       });
+      const reports = mockFavaApiClient.reports as unknown as Record<
+        string,
+        jest.Mock
+      >;
+      reports.checkProjectedErrors = jest.fn().mockResolvedValue({
+        data: { success: true, data: [] },
+      });
+      reports.getProjectedSourceFiles = jest.fn().mockResolvedValue({
+        data: { success: true, data: [] },
+      });
+      reports.getLedgerAccounts = jest.fn().mockResolvedValue({
+        data: { success: true, data: {} },
+      });
     });
 
     it("should rename a ledger file preserving content", async () => {
@@ -3355,6 +3368,407 @@ describe("LedgerWorkflow", () => {
           input: { oldPath: "old.bean", newPath: "new.bean" },
         }),
       ).rejects.toThrow(OperationNotAllowedError);
+    });
+
+    // w31-routine/619: renaming an unloaded file into a path matched by a glob
+    // include newly loads it and activates any invalid custom "budget" inside,
+    // while renaming an already-loaded file carrying a pre-existing broken
+    // budget must not report it as new.
+    describe("budget validation on rename (w31-routine/619)", () => {
+      const setupBudgetRename = ({
+        files,
+        loadedBefore,
+        loadedAfter,
+        accounts = [],
+        journalOpens = [],
+        journalCloses = [],
+      }: {
+        files: Record<string, string>;
+        loadedBefore: string[];
+        loadedAfter: string[];
+        accounts?: string[];
+        journalOpens?: {
+          account: string;
+          currencies: string[] | null;
+          source: { path: string; lineno: number };
+        }[];
+        journalCloses?: {
+          account: string;
+          date: string;
+          source: { path: string; lineno: number };
+        }[];
+      }) => {
+        mockFavaApiClient.ledgers.getLedgerFile.mockImplementation(
+          async (_o, _n, query: { path: string }) => ({
+            data: {
+              success: true,
+              data:
+                query.path in files
+                  ? {
+                      name: query.path.split("/").pop(),
+                      path: query.path,
+                      type: "file",
+                      sha: `sha-${query.path}`,
+                      size: files[query.path]!.length,
+                      content: files[query.path]!,
+                      encoding: null,
+                    }
+                  : null,
+            },
+          }),
+        );
+        mockFavaApiClient.ledgers.getLedgerDirContent.mockImplementation(
+          async (_o, _n, query?: { dir_path?: string }) => {
+            const prefix = query?.dir_path ? `${query.dir_path}/` : "";
+            const entries = new Map<
+              string,
+              { type: string; path: string; name: string }
+            >();
+            for (const path of Object.keys(files)) {
+              if (!path.startsWith(prefix)) continue;
+              const rest = path.slice(prefix.length);
+              const slash = rest.indexOf("/");
+              if (slash === -1) {
+                entries.set(path, { type: "file", path, name: rest });
+              } else {
+                const sub = prefix + rest.slice(0, slash);
+                entries.set(sub, {
+                  type: "dir",
+                  path: sub,
+                  name: rest.slice(0, slash),
+                });
+              }
+            }
+            return { data: { success: true, data: [...entries.values()] } };
+          },
+        );
+        mockFavaApiClient.ledgers.getLedgerFilesContent.mockImplementation(
+          async (_o, _n, body?: { files?: string[] }) => ({
+            data: {
+              success: true,
+              data: (body?.files ?? Object.keys(files))
+                .filter((path) => path in files)
+                .map((path) => ({
+                  name: path.split("/").pop(),
+                  path,
+                  type: "file",
+                  sha: `sha-${path}`,
+                  size: files[path]!.length,
+                  content: files[path]!,
+                  encoding: null,
+                })),
+            },
+          }),
+        );
+        mockFavaApiClient.ledgers.changeLedgerFiles.mockResolvedValue({
+          data: { success: true, data: { commit: "cccccccccccc" } },
+        });
+        mockFavaApiClient.reports.getLedgerSourceFiles.mockResolvedValue({
+          data: { success: true, data: loadedBefore },
+        });
+        const reports = mockFavaApiClient.reports as unknown as Record<
+          string,
+          jest.Mock
+        >;
+        reports.checkProjectedErrors = jest.fn().mockResolvedValue({
+          data: { success: true, data: [] },
+        });
+        reports.getProjectedSourceFiles = jest.fn(
+          async (
+            _o: string,
+            _n: string,
+            body?: { files?: { path: string; content: string | null }[] },
+          ) => ({
+            data: {
+              success: true,
+              data:
+                (body?.files?.length ?? 0) === 0 ? loadedBefore : loadedAfter,
+            },
+          }),
+        );
+        reports.getLedgerAccounts = jest.fn().mockResolvedValue({
+          data: {
+            success: true,
+            data: Object.fromEntries(accounts.map((account) => [account, {}])),
+          },
+        });
+        (
+          mockFavaApiClient as unknown as {
+            journal?: { getJournal: jest.Mock };
+          }
+        ).journal = {
+          getJournal: jest.fn(
+            async (
+              _o: string,
+              _n: string,
+              query?: { directive_types?: string[] },
+            ) => {
+              const items = query?.directive_types?.includes("Close")
+                ? journalCloses.map((close) => ({
+                    directive_type: "Close",
+                    ...close,
+                  }))
+                : journalOpens.map((open) => ({
+                    directive_type: "Open",
+                    ...open,
+                  }));
+              return {
+                data: { success: true, data: { items, total: items.length } },
+              };
+            },
+          ),
+        };
+      };
+
+      it("reports an unopened budget when renaming an unloaded file into a glob include (preview and commit)", async () => {
+        for (const dryRun of [true, false]) {
+          jest.clearAllMocks();
+          setupBudgetRename({
+            files: {
+              "main.bean":
+                'include "txns/*.bean"\n2026-01-01 open Expenses:QA:Food USD\n',
+              "txns/dummy.bean": "; keep glob non-empty\n",
+              "draft.bean":
+                '2026-01-01 custom "budget" Expenses:QA:NeverOpened "monthly" 100 USD\n',
+            },
+            loadedBefore: ["main.bean", "txns/dummy.bean"],
+            loadedAfter: ["main.bean", "txns/dummy.bean", "txns/2026.bean"],
+            accounts: ["Expenses:QA:Food"],
+          });
+
+          const result = await workflow.renameLedgerFile({
+            identity: IDENTITY,
+            ledgerId,
+            input: { oldPath: "draft.bean", newPath: "txns/2026.bean", dryRun },
+          });
+
+          expect(result.validation).toEqual({
+            valid: false,
+            errorsBefore: 0,
+            errorsAfter: 1,
+            newErrors: [
+              {
+                message:
+                  "budget account Expenses:QA:NeverOpened is not opened in this ledger, nor is any account under it; nearest: Expenses:QA:Food",
+                source: "txns/2026.bean:1",
+              },
+            ],
+          });
+        }
+      });
+
+      it("reports wrong-currency and post-close budgets when renaming an unloaded file into a glob include (preview and commit)", async () => {
+        for (const dryRun of [true, false]) {
+          jest.clearAllMocks();
+          setupBudgetRename({
+            files: {
+              "main.bean":
+                'include "txns/*.bean"\n2026-01-01 open Expenses:QA:Bud USD\n',
+              "txns/dummy.bean": "; keep glob non-empty\n",
+              "draft.bean":
+                '2026-01-01 custom "budget" Expenses:QA:Bud "monthly" 100 EUR\n',
+            },
+            loadedBefore: ["main.bean", "txns/dummy.bean"],
+            loadedAfter: ["main.bean", "txns/dummy.bean", "txns/2026.bean"],
+            accounts: ["Expenses:QA:Bud"],
+            journalOpens: [
+              {
+                account: "Expenses:QA:Bud",
+                currencies: ["USD"],
+                source: { path: "main.bean", lineno: 2 },
+              },
+            ],
+          });
+
+          const wrongCurrency = await workflow.renameLedgerFile({
+            identity: IDENTITY,
+            ledgerId,
+            input: { oldPath: "draft.bean", newPath: "txns/2026.bean", dryRun },
+          });
+          expect(wrongCurrency.validation).toEqual({
+            valid: false,
+            errorsBefore: 0,
+            errorsAfter: 1,
+            newErrors: [
+              {
+                message:
+                  "Expenses:QA:Bud is opened at main.bean:2 for USD only, so a EUR budget on Expenses:QA:Bud would match no spending: budget reports never convert currencies. Budget in USD, or widen that open.",
+                source: "txns/2026.bean:1",
+              },
+            ],
+          });
+
+          jest.clearAllMocks();
+          setupBudgetRename({
+            files: {
+              "main.bean":
+                'include "txns/*.bean"\n2026-01-01 open Expenses:QA:Open USD\n2026-01-01 open Expenses:QA:Closed USD\n2026-03-01 close Expenses:QA:Closed\n',
+              "txns/dummy.bean": "; keep glob non-empty\n",
+              "draft.bean":
+                '2026-04-01 custom "budget" Expenses:QA:Closed "monthly" 100 USD\n',
+            },
+            loadedBefore: ["main.bean", "txns/dummy.bean"],
+            loadedAfter: ["main.bean", "txns/dummy.bean", "txns/2026.bean"],
+            accounts: ["Expenses:QA:Open", "Expenses:QA:Closed"],
+            journalOpens: [
+              {
+                account: "Expenses:QA:Open",
+                currencies: ["USD"],
+                source: { path: "main.bean", lineno: 2 },
+              },
+              {
+                account: "Expenses:QA:Closed",
+                currencies: ["USD"],
+                source: { path: "main.bean", lineno: 3 },
+              },
+            ],
+            journalCloses: [
+              {
+                account: "Expenses:QA:Closed",
+                date: "2026-03-01",
+                source: { path: "main.bean", lineno: 4 },
+              },
+            ],
+          });
+
+          const postClose = await workflow.renameLedgerFile({
+            identity: IDENTITY,
+            ledgerId,
+            input: { oldPath: "draft.bean", newPath: "txns/2026.bean", dryRun },
+          });
+          expect(postClose.validation).toEqual({
+            valid: false,
+            errorsBefore: 0,
+            errorsAfter: 1,
+            newErrors: [
+              {
+                message:
+                  "budget account Expenses:QA:Closed is closed on 2026-03-01 at main.bean:4, on or before the budget's date 2026-04-01, so a budget report would match no spending to it: Beancount refuses every posting to a closed account. Budget an account still open on 2026-04-01 (nearest open: Expenses:QA:Open), or open a new one first.",
+                source: "txns/2026.bean:1",
+              },
+            ],
+          });
+        }
+      });
+
+      it("keeps newErrors empty when renaming an already-loaded file carrying pre-existing broken budgets", async () => {
+        const legacyBudgets = [
+          '2026-01-01 custom "budget" Expenses:QA:NeverOpened "monthly" 100 USD',
+          '2026-01-01 custom "budget" Expenses:QA:Bud "monthly" 100 EUR',
+          '2026-04-01 custom "budget" Expenses:QA:Closed "monthly" 100 USD',
+          "",
+        ].join("\n");
+        for (const dryRun of [true, false]) {
+          jest.clearAllMocks();
+          setupBudgetRename({
+            files: {
+              "main.bean":
+                'include "txns/*.bean"\n2026-01-01 open Expenses:QA:Bud USD\n2026-01-01 open Expenses:QA:Closed USD\n2026-03-01 close Expenses:QA:Closed\n',
+              "txns/legacy.bean": legacyBudgets,
+            },
+            loadedBefore: ["main.bean", "txns/legacy.bean"],
+            loadedAfter: ["main.bean", "txns/renamed.bean"],
+            accounts: ["Expenses:QA:Bud", "Expenses:QA:Closed"],
+            journalOpens: [
+              {
+                account: "Expenses:QA:Bud",
+                currencies: ["USD"],
+                source: { path: "main.bean", lineno: 2 },
+              },
+              {
+                account: "Expenses:QA:Closed",
+                currencies: ["USD"],
+                source: { path: "main.bean", lineno: 3 },
+              },
+            ],
+            journalCloses: [
+              {
+                account: "Expenses:QA:Closed",
+                date: "2026-03-01",
+                source: { path: "main.bean", lineno: 4 },
+              },
+            ],
+          });
+
+          const result = await workflow.renameLedgerFile({
+            identity: IDENTITY,
+            ledgerId,
+            input: {
+              oldPath: "txns/legacy.bean",
+              newPath: "txns/renamed.bean",
+              dryRun,
+            },
+          });
+          expect(result.validation).toEqual({
+            valid: true,
+            errorsBefore: 0,
+            errorsAfter: 0,
+            newErrors: [],
+          });
+        }
+      });
+
+      it("keeps valid: true when moving an unloaded file to another unloaded path or activating a valid budget", async () => {
+        for (const dryRun of [true, false]) {
+          jest.clearAllMocks();
+          setupBudgetRename({
+            files: {
+              "main.bean":
+                'include "txns/*.bean"\n2026-01-01 open Expenses:QA:Bud USD\n',
+              "draft.bean":
+                '2026-01-01 custom "budget" Expenses:QA:NeverOpened "monthly" 100 USD\n',
+            },
+            loadedBefore: ["main.bean"],
+            loadedAfter: ["main.bean"],
+            accounts: ["Expenses:QA:Bud"],
+          });
+
+          const stillUnloaded = await workflow.renameLedgerFile({
+            identity: IDENTITY,
+            ledgerId,
+            input: { oldPath: "draft.bean", newPath: "draft2.bean", dryRun },
+          });
+          expect(stillUnloaded.validation).toEqual({
+            valid: true,
+            errorsBefore: 0,
+            errorsAfter: 0,
+            newErrors: [],
+          });
+
+          jest.clearAllMocks();
+          setupBudgetRename({
+            files: {
+              "main.bean":
+                'include "txns/*.bean"\n2026-01-01 open Expenses:QA:Bud USD\n',
+              "txns/dummy.bean": "; keep glob non-empty\n",
+              "draft.bean":
+                '2026-01-01 custom "budget" Expenses:QA:Bud "monthly" 100 USD\n',
+            },
+            loadedBefore: ["main.bean", "txns/dummy.bean"],
+            loadedAfter: ["main.bean", "txns/dummy.bean", "txns/2026.bean"],
+            accounts: ["Expenses:QA:Bud"],
+            journalOpens: [
+              {
+                account: "Expenses:QA:Bud",
+                currencies: ["USD"],
+                source: { path: "main.bean", lineno: 2 },
+              },
+            ],
+          });
+
+          const validBudget = await workflow.renameLedgerFile({
+            identity: IDENTITY,
+            ledgerId,
+            input: { oldPath: "draft.bean", newPath: "txns/2026.bean", dryRun },
+          });
+          expect(validBudget.validation).toEqual({
+            valid: true,
+            errorsBefore: 0,
+            errorsAfter: 0,
+            newErrors: [],
+          });
+        }
+      });
     });
   });
 

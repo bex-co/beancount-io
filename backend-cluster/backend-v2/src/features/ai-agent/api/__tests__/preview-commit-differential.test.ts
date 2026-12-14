@@ -199,6 +199,107 @@ const CASES: Case[] = [
     after: { "main.bean": 'include "ok2.bean"\n', "ok2.bean": "; fine\n" },
   },
   {
+    // w31-routine/619: renaming an unloaded file into a glob include activates
+    // its unopened budget and reports it identically on preview and commit.
+    name: "renaming an unloaded file with an unopened budget into a glob include names it the same way",
+    initial: {
+      "main.bean":
+        'include "txns/*.bean"\n2026-01-01 open Expenses:QA:Food USD\n',
+      "txns/dummy.bean": "; keep glob non-empty\n",
+      "draft.bean":
+        '2026-01-01 custom "budget" Expenses:QA:NeverOpened "monthly" 100 USD\n',
+    },
+    tool: "renameLedgerFile",
+    args: { oldPath: "draft.bean", newPath: "txns/2026.bean" },
+    newErrors: [
+      {
+        message:
+          "budget account Expenses:QA:NeverOpened is not opened in this ledger, nor is any account under it; nearest: Expenses:QA:Food",
+        source: "txns/2026.bean:1",
+      },
+    ],
+    after: {
+      "main.bean":
+        'include "txns/*.bean"\n2026-01-01 open Expenses:QA:Food USD\n',
+      "txns/dummy.bean": "; keep glob non-empty\n",
+      "txns/2026.bean":
+        '2026-01-01 custom "budget" Expenses:QA:NeverOpened "monthly" 100 USD\n',
+    },
+  },
+  {
+    // w31-routine/619: wrong-currency budget activated by glob rename.
+    name: "renaming an unloaded file with a wrong-currency budget into a glob include names it the same way",
+    initial: {
+      "main.bean":
+        'include "txns/*.bean"\n2026-01-01 open Expenses:QA:Bud USD\n',
+      "txns/dummy.bean": "; keep glob non-empty\n",
+      "draft.bean":
+        '2026-01-01 custom "budget" Expenses:QA:Bud "monthly" 100 EUR\n',
+    },
+    tool: "renameLedgerFile",
+    args: { oldPath: "draft.bean", newPath: "txns/2026.bean" },
+    newErrors: [
+      {
+        message:
+          "Expenses:QA:Bud is opened at main.bean:2 for USD only, so a EUR budget on Expenses:QA:Bud would match no spending: budget reports never convert currencies. Budget in USD, or widen that open.",
+        source: "txns/2026.bean:1",
+      },
+    ],
+    after: {
+      "main.bean":
+        'include "txns/*.bean"\n2026-01-01 open Expenses:QA:Bud USD\n',
+      "txns/dummy.bean": "; keep glob non-empty\n",
+      "txns/2026.bean":
+        '2026-01-01 custom "budget" Expenses:QA:Bud "monthly" 100 EUR\n',
+    },
+  },
+  {
+    // w31-routine/619: post-close budget activated by glob rename.
+    name: "renaming an unloaded file with a post-close budget into a glob include names it the same way",
+    initial: {
+      "main.bean":
+        'include "txns/*.bean"\n2026-01-01 open Expenses:QA:Open USD\n2026-01-01 open Expenses:QA:Closed USD\n2026-03-01 close Expenses:QA:Closed\n',
+      "txns/dummy.bean": "; keep glob non-empty\n",
+      "draft.bean":
+        '2026-04-01 custom "budget" Expenses:QA:Closed "monthly" 100 USD\n',
+    },
+    tool: "renameLedgerFile",
+    args: { oldPath: "draft.bean", newPath: "txns/2026.bean" },
+    newErrors: [
+      {
+        message:
+          "budget account Expenses:QA:Closed is closed on 2026-03-01 at main.bean:4, on or before the budget's date 2026-04-01, so a budget report would match no spending to it: Beancount refuses every posting to a closed account. Budget an account still open on 2026-04-01 (nearest open: Expenses:QA:Open), or open a new one first.",
+        source: "txns/2026.bean:1",
+      },
+    ],
+    after: {
+      "main.bean":
+        'include "txns/*.bean"\n2026-01-01 open Expenses:QA:Open USD\n2026-01-01 open Expenses:QA:Closed USD\n2026-03-01 close Expenses:QA:Closed\n',
+      "txns/dummy.bean": "; keep glob non-empty\n",
+      "txns/2026.bean":
+        '2026-04-01 custom "budget" Expenses:QA:Closed "monthly" 100 USD\n',
+    },
+  },
+  {
+    // w31-routine/619: renaming an already-loaded file carrying pre-existing
+    // broken budgets adds no new errors on either preview or commit.
+    name: "renaming an already-loaded file with pre-existing broken budgets adds none",
+    initial: {
+      "main.bean":
+        'include "txns/*.bean"\n2026-01-01 open Expenses:QA:Bud USD\n2026-01-01 open Expenses:QA:Closed USD\n2026-03-01 close Expenses:QA:Closed\n',
+      "txns/legacy.bean":
+        '2026-01-01 custom "budget" Expenses:QA:NeverOpened "monthly" 100 USD\n2026-01-01 custom "budget" Expenses:QA:Bud "monthly" 100 EUR\n2026-04-01 custom "budget" Expenses:QA:Closed "monthly" 100 USD\n',
+    },
+    tool: "renameLedgerFile",
+    args: { oldPath: "txns/legacy.bean", newPath: "txns/renamed.bean" },
+    after: {
+      "main.bean":
+        'include "txns/*.bean"\n2026-01-01 open Expenses:QA:Bud USD\n2026-01-01 open Expenses:QA:Closed USD\n2026-03-01 close Expenses:QA:Closed\n',
+      "txns/renamed.bean":
+        '2026-01-01 custom "budget" Expenses:QA:NeverOpened "monthly" 100 USD\n2026-01-01 custom "budget" Expenses:QA:Bud "monthly" 100 EUR\n2026-04-01 custom "budget" Expenses:QA:Closed "monthly" 100 USD\n',
+    },
+  },
+  {
     name: "creating a file a loaded glob includes adds an error",
     initial: { "main.bean": 'include "extra/*.bean"\n' },
     tool: "createLedgerFiles",
