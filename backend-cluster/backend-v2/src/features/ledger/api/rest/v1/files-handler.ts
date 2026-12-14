@@ -17,6 +17,7 @@ import {
 import {
   gateFileWrite,
   unloadedLedgerFiles,
+  withCachedProjection,
 } from "@/features/ledger/utils/file-write-gate";
 import {
   beanCheckErrorSchema,
@@ -277,11 +278,13 @@ export const FILE_ROUTES = [
       await layers.services.ledgerRepo.changeFiles({ ...write, dryRun: true });
       // A preview reports the new errors and `valid`; only a commit is
       // refused for them (w23-routine/219).
+      const overlays = [{ path: params.path, content: body.content }];
+      const gated = withCachedProjection(layers.services, overlays);
       const { newErrors, valid, checked, checkError } = await gateFileWrite(
-        layers.services,
+        gated,
         identity,
         write.ledgerId,
-        [{ path: params.path, content: body.content }],
+        overlays,
         dryRun ||
           resolveFlagAlias(
             { primary: body.allow_invalid, legacy: body.allowInvalid },
@@ -290,10 +293,10 @@ export const FILE_ROUTES = [
       );
       // A file nothing includes is checked by nothing; say so (w1/227).
       const notLoaded = await unloadedLedgerFiles(
-        layers.services,
+        gated,
         identity,
         write.ledgerId,
-        [{ path: params.path, content: body.content }],
+        overlays,
       );
       const committed = dryRun
         ? {}

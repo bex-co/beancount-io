@@ -232,8 +232,14 @@ export class AccountRenameWorkflow implements IAccountRenameWorkflow {
         ],
         dryRun || allowInvalid,
         // The budget check reads the files it judges, so it gets the text
-        // files alone, never a moved statement (w31-routine/437).
-        { account: { from, to }, budgetOverlays: rewritten },
+        // files alone, never a moved statement (w31-routine/437). Account
+        // renames never alter `include` directives, so the loaded closure stays
+        // `paths`.
+        {
+          account: { from, to },
+          budgetOverlays: rewritten,
+          loadedFiles: { before: paths, after: paths },
+        },
       ),
       this.mappingMoves(ledgerId, identity, (account) =>
         renameAccountName(account, from, to),

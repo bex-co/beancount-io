@@ -1,6 +1,12 @@
 import { NewLedgerErrorsError } from "@/shared/errors";
 import type { Identity } from "@/server/api/identity";
-import { gateFileWrite, type FileWriteGateServices } from "../file-write-gate";
+import {
+  gateFileWrite,
+  unloadedLedgerFiles,
+  unopenedBudgets,
+  withCachedProjection,
+  type FileWriteGateServices,
+} from "../file-write-gate";
 
 const identity = { userId: "usr_alice" } as Identity;
 const overlays = [{ path: "a.bean", content: "x" }];
@@ -359,5 +365,379 @@ describe("gateFileWrite with dropped lines", () => {
       { message: never.message, source: "main.bean:89" },
       { message: above.message, source: "main.bean:3" },
     ]);
+  });
+});
+
+// w31-routine/549: unopenedBudgets scanned every overlay regardless of whether
+// the ledger loads it, refusing unloaded README.md / unincluded .bean writes
+// and letting open/close directives in unloaded files mask or block loaded budgets.
+describe("unopenedBudgets with loaded and unloaded files (w31-routine/549)", () => {
+  const MAIN = [
+    "2026-01-01 open Expenses:Food:Groceries USD",
+    "2026-01-01 open Expenses:Rent USD",
+    "2026-03-31 close Expenses:Rent",
+    "",
+  ].join("\n");
+  const BUDGET = (account: string, currency = "USD", day = "2026-09-01") =>
+    `${day} custom "budget" ${account} "monthly" 100.00 ${currency}`;
+
+  function budgetServices(opts: {
+    files: Record<string, string>;
+    loadedBefore: string[];
+    loadedAfter?: (
+      overlays: { path: string; content: string | null }[],
+    ) => string[];
+    accounts?: string[];
+    opensUnder?: Record<
+      string,
+      { account: string; currencies: string[]; path?: string; where?: string }[]
+    >;
+    closesUnder?: Record<
+      string,
+      { account: string; date: string; path?: string; where?: string }[]
+    >;
+    omitProjected?: boolean;
+  }): FileWriteGateServices {
+    const projectedSourceFiles = opts.omitProjected
+      ? undefined
+      : jest.fn(
+          async ({
+            overlays,
+          }: {
+            overlays: { path: string; content: string | null }[];
+          }) =>
+            opts.loadedAfter
+              ? opts.loadedAfter(overlays)
+              : opts.loadedBefore.filter(
+                  (path) =>
+                    !overlays.some(
+                      (o) => o.path === path && o.content === null,
+                    ),
+                ),
+        );
+    return {
+      ledgerRepo: {
+        checkProjectedFiles: jest.fn(async () => []),
+        getFilesContent: jest.fn(async ({ paths }: { paths: string[] }) =>
+          paths
+            .filter((path) => Object.hasOwn(opts.files, path))
+            .map((path) => ({
+              path,
+              sha: `sha-${path}`,
+              content: opts.files[path],
+            })),
+        ),
+        ...(projectedSourceFiles && { projectedSourceFiles }),
+      },
+      ledgerData: {
+        getErrors: jest.fn(async () => []),
+        ...(!opts.omitProjected && {
+          getSourceFiles: jest.fn(async () => opts.loadedBefore),
+        }),
+      },
+      ledgerAccount: {
+        getAccounts: jest.fn(
+          async () =>
+            opts.accounts ?? ["Expenses:Food:Groceries", "Expenses:Rent"],
+        ),
+        getOpensUnder: jest.fn(
+          async (_owner, _name, account) =>
+            opts.opensUnder?.[account] ?? [
+              {
+                account: "Expenses:Food:Groceries",
+                currencies: ["USD"],
+                path: "main.bean",
+                where: "main.bean:1",
+              },
+            ],
+        ),
+        getClosesUnder: jest.fn(
+          async (_owner, _name, root) =>
+            opts.closesUnder?.[root] ?? [
+              {
+                account: "Expenses:Rent",
+                date: "2026-03-31",
+                path: "main.bean",
+                where: "main.bean:3",
+              },
+            ],
+        ),
+      },
+    };
+  }
+
+  it.each([
+    [
+      "unopened account in README.md",
+      "README.md",
+      BUDGET("Expenses:NeverOpened"),
+    ],
+    [
+      "currency-mismatched budget in README.md",
+      "README.md",
+      BUDGET("Expenses:Food:Groceries", "EUR"),
+    ],
+    [
+      "closed-account budget in unincluded .bean",
+      "qa-unloaded.bean",
+      BUDGET("Expenses:Rent", "USD", "2026-04-01"),
+    ],
+  ])("ignores %s", async (_label, path, line) => {
+    const svc = budgetServices({
+      files: { "main.bean": MAIN },
+      loadedBefore: ["main.bean"],
+    });
+    const errors = await unopenedBudgets(svc, identity, "alice/main", [
+      { path, content: `# Notes\n${line}\n` },
+    ]);
+    expect(errors).toEqual([]);
+  });
+
+  it("does not let an open in an unloaded file suppress an unopened budget in main.bean", async () => {
+    const svc = budgetServices({
+      files: { "main.bean": MAIN, "notes.md": "# notes\n" },
+      loadedBefore: ["main.bean"],
+    });
+    const errors = await unopenedBudgets(svc, identity, "alice/main", [
+      {
+        path: "main.bean",
+        content: `${MAIN}${BUDGET("Expenses:NeverOpened")}\n`,
+      },
+      {
+        path: "notes.md",
+        content: "2020-01-01 open Expenses:NeverOpened USD\n",
+      },
+    ]);
+    expect(errors).toEqual([
+      {
+        message: expect.stringContaining(
+          "budget account Expenses:NeverOpened is not opened",
+        ),
+        source: "main.bean:4",
+      },
+    ]);
+  });
+
+  it("does not let a currency-widening open in an unloaded file suppress a currency mismatch in main.bean", async () => {
+    const svc = budgetServices({
+      files: { "main.bean": MAIN, "notes.md": "# notes\n" },
+      loadedBefore: ["main.bean"],
+    });
+    const errors = await unopenedBudgets(svc, identity, "alice/main", [
+      {
+        path: "main.bean",
+        content: `${MAIN}${BUDGET("Expenses:Food:Groceries", "EUR")}\n`,
+      },
+      {
+        path: "notes.md",
+        content: "2020-01-01 open Expenses:Food:Groceries EUR\n",
+      },
+    ]);
+    expect(errors).toEqual([
+      {
+        message: expect.stringContaining(
+          "Expenses:Food:Groceries is opened at main.bean:1 for USD only",
+        ),
+        source: "main.bean:4",
+      },
+    ]);
+  });
+
+  it("does not let a close in an unloaded file block a valid budget in main.bean", async () => {
+    const svc = budgetServices({
+      files: { "main.bean": MAIN, "notes.md": "# notes\n" },
+      loadedBefore: ["main.bean"],
+    });
+    const errors = await unopenedBudgets(svc, identity, "alice/main", [
+      {
+        path: "main.bean",
+        content: `${MAIN}${BUDGET("Expenses:Food:Groceries")}\n`,
+      },
+      {
+        path: "notes.md",
+        content: "2020-01-01 close Expenses:Food:Groceries\n",
+      },
+    ]);
+    expect(errors).toEqual([]);
+  });
+
+  it("does not orphan a budget when deleting an unloaded file that contains an open", async () => {
+    // Expenses:Auto is opened by a plugin (in getAccounts, not an explicit open
+    // in main.bean). Deleting an unloaded file that happened to contain an open
+    // for it must not mark it dropped/gone.
+    const svc = budgetServices({
+      files: {
+        "main.bean":
+          'plugin "beancount.plugins.auto_accounts"\ninclude "budgets.bean"\n',
+        "budgets.bean": `${BUDGET("Expenses:Auto")}\n`,
+        "notes.md": "2020-01-01 open Expenses:Auto USD\n",
+      },
+      loadedBefore: ["main.bean", "budgets.bean"],
+      accounts: ["Expenses:Auto"],
+    });
+    const errors = await unopenedBudgets(svc, identity, "alice/main", [
+      { path: "notes.md", content: null },
+    ]);
+    expect(errors).toEqual([]);
+  });
+
+  it("does not treat a budget in a previously unloaded file as a pre-existing ledger error", async () => {
+    const line = BUDGET("Expenses:NeverOpened");
+    const svc = budgetServices({
+      files: { "main.bean": MAIN, "notes.md": `${line}\n` },
+      loadedBefore: ["main.bean"],
+    });
+    const errors = await unopenedBudgets(svc, identity, "alice/main", [
+      { path: "notes.md", content: "# moved\n" },
+      { path: "main.bean", content: `${MAIN}${line}\n` },
+    ]);
+    expect(errors).toEqual([
+      {
+        message: expect.stringContaining(
+          "budget account Expenses:NeverOpened is not opened",
+        ),
+        source: "main.bean:4",
+      },
+    ]);
+  });
+
+  it("checks budgets inside an existing file newly brought into the loaded closure via include", async () => {
+    const svc = budgetServices({
+      files: {
+        "main.bean": MAIN,
+        "extra-budgets.bean": `${BUDGET("Expenses:NeverOpened")}\n`,
+      },
+      loadedBefore: ["main.bean"],
+      loadedAfter: (overlays) =>
+        overlays.some(
+          (o) =>
+            o.path === "main.bean" &&
+            o.content?.includes('include "extra-budgets.bean"'),
+        )
+          ? ["main.bean", "extra-budgets.bean"]
+          : ["main.bean"],
+    });
+    const errors = await unopenedBudgets(svc, identity, "alice/main", [
+      {
+        path: "main.bean",
+        content: `include "extra-budgets.bean"\n${MAIN}`,
+      },
+    ]);
+    expect(errors).toEqual([
+      {
+        message: expect.stringContaining(
+          "budget account Expenses:NeverOpened is not opened",
+        ),
+        source: "extra-budgets.bean:1",
+      },
+    ]);
+  });
+
+  it("checks orphaned budgets when an include is removed without deleting the file", async () => {
+    const svc = budgetServices({
+      files: {
+        "main.bean": 'include "opens.bean"\ninclude "budgets.bean"\n',
+        "opens.bean": "2026-01-01 open Expenses:Food:Groceries USD\n",
+        "budgets.bean": `${BUDGET("Expenses:Food:Groceries")}\n`,
+      },
+      loadedBefore: ["main.bean", "opens.bean", "budgets.bean"],
+      loadedAfter: (overlays) =>
+        overlays.some(
+          (o) =>
+            o.path === "main.bean" &&
+            !o.content?.includes('include "opens.bean"'),
+        )
+          ? ["main.bean", "budgets.bean"]
+          : ["main.bean", "opens.bean", "budgets.bean"],
+      accounts: ["Expenses:Food:Groceries"],
+    });
+    const errors = await unopenedBudgets(svc, identity, "alice/main", [
+      { path: "main.bean", content: 'include "budgets.bean"\n' },
+    ]);
+    expect(errors).toEqual([
+      {
+        message: expect.stringContaining(
+          "budget account Expenses:Food:Groceries is not opened",
+        ),
+        source: "budgets.bean:1",
+      },
+    ]);
+  });
+
+  it("preserves fallback checking when projectedSourceFiles is absent on minimal stubs", async () => {
+    const svc = budgetServices({
+      files: { "main.bean": MAIN },
+      loadedBefore: ["main.bean"],
+      omitProjected: true,
+    });
+    const errors = await unopenedBudgets(svc, identity, "alice/main", [
+      {
+        path: "main.bean",
+        content: `${MAIN}${BUDGET("Expenses:NeverOpened")}\n`,
+      },
+    ]);
+    expect(errors).toEqual([
+      {
+        message: expect.stringContaining(
+          "budget account Expenses:NeverOpened is not opened",
+        ),
+        source: "main.bean:4",
+      },
+    ]);
+  });
+
+  it("recognizes opens inside a newly included existing file", async () => {
+    const svc = budgetServices({
+      files: {
+        "main.bean": MAIN,
+        "extra-opens.bean": "2020-01-01 open Expenses:Travel USD\n",
+      },
+      loadedBefore: ["main.bean"],
+      loadedAfter: (overlays) =>
+        overlays.some(
+          (o) =>
+            o.path === "main.bean" &&
+            o.content?.includes('include "extra-opens.bean"'),
+        )
+          ? ["main.bean", "extra-opens.bean"]
+          : ["main.bean"],
+    });
+    const errors = await unopenedBudgets(svc, identity, "alice/main", [
+      {
+        path: "main.bean",
+        content: `include "extra-opens.bean"\n${MAIN}${BUDGET("Expenses:Travel")}\n`,
+      },
+    ]);
+    expect(errors).toEqual([]);
+  });
+
+  it("reuses one projectedSourceFiles RPC across gateFileWrite and unloadedLedgerFiles via withCachedProjection", async () => {
+    const svc = budgetServices({
+      files: { "main.bean": MAIN },
+      loadedBefore: ["main.bean"],
+    });
+    const writeOverlays = [
+      {
+        path: "qa-unloaded.bean",
+        content: `${BUDGET("Expenses:NeverOpened")}\n`,
+      },
+    ];
+    const gated = withCachedProjection(svc, writeOverlays);
+    const validation = await gateFileWrite(
+      gated,
+      identity,
+      "alice/main",
+      writeOverlays,
+      false,
+    );
+    const notLoaded = await unloadedLedgerFiles(
+      gated,
+      identity,
+      "alice/main",
+      writeOverlays,
+    );
+    expect(validation).toMatchObject({ valid: true, newErrors: [] });
+    expect(notLoaded).toEqual(["qa-unloaded.bean"]);
+    expect(svc.ledgerRepo.projectedSourceFiles).toHaveBeenCalledTimes(1);
   });
 });

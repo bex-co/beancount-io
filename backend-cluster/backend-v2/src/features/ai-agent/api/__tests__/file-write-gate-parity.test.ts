@@ -41,10 +41,18 @@ async function fixture(opts: {
   readOnly?: boolean;
   /** Files' text as they stand; any other path not starting `n` reads "; content". */
   files?: Record<string, string>;
+  /** Extra paths treated as absent even if they do not start with `n`. */
+  missing?: string[];
   /** The accounts the ledger opens. */
   accounts?: string[];
-  /** The files the ledger loads; a write's deletions leave it. */
-  loaded?: string[];
+  /**
+   * The files the ledger loads. When a function, computes the projected loaded
+   * closure for `files` (empty `files` is the current closure before the write).
+   * When omitted, every existing and newly written non-deleted file counts as loaded.
+   */
+  loaded?:
+    | string[]
+    | ((files: { path: string; content: string | null }[]) => string[]);
 }) {
   const identity: Identity = opts.readOnly
     ? { ...writer, scopes: new Set(["ledger.read"]) }
@@ -56,10 +64,32 @@ async function fixture(opts: {
     { check: jest.fn().mockResolvedValue(true) },
     jest.fn(),
   );
+  const resolveLoaded = (
+    files: { path: string; content: string | null }[],
+  ): string[] => {
+    if (typeof opts.loaded === "function") return opts.loaded(files);
+    if (opts.loaded) {
+      return opts.loaded.filter(
+        (path) =>
+          !files.some((file) => file.path === path && file.content === null),
+      );
+    }
+    const paths = new Set(Object.keys(opts.files ?? {}));
+    for (const file of files) {
+      if (file.content === null) paths.delete(file.path);
+      else paths.add(file.path);
+    }
+    return [...paths];
+  };
+  const loadedBefore = resolveLoaded([]);
+  const loadedBeforeSet = new Set(loadedBefore);
+  const loadedFileEntries = Object.entries(opts.files ?? {}).filter(([path]) =>
+    opts.loaded ? loadedBeforeSet.has(path) : true,
+  );
   // The ledger's opens, as the journal answers them: each `open` line in the
-  // files with its currencies and place, then any other account the ledger
-  // has as a plugin's open, which names none (w1/444).
-  const fileOpens = Object.entries(opts.files ?? {}).flatMap(([path, text]) =>
+  // loaded files with its currencies and place, then any other account the
+  // ledger has as a plugin's open, which names none (w1/444).
+  const fileOpens = loadedFileEntries.flatMap(([path, text]) =>
     text.split("\n").flatMap((line, index) => {
       const open = /^\d{4}-\d{2}-\d{2} open (\S+)(.*)$/.exec(line);
       if (!open) return [];
@@ -85,8 +115,8 @@ async function fixture(opts: {
         source: null,
       })),
   ];
-  // The ledger's closes, each `close` line in the files at its place (w1/468).
-  const closes = Object.entries(opts.files ?? {}).flatMap(([path, text]) =>
+  // The ledger's closes, each `close` line in the loaded files at its place (w1/468).
+  const closes = loadedFileEntries.flatMap(([path, text]) =>
     text.split("\n").flatMap((line, index) => {
       const close = /^(\d{4}-\d{2}-\d{2}) close (\S+)/.exec(line);
       return close
@@ -99,6 +129,26 @@ async function fixture(opts: {
             },
           ]
         : [];
+    }),
+  );
+  const getProjectedSourceFiles = jest.fn(
+    async (
+      _owner: string,
+      _name: string,
+      { files }: { files: { path: string; content: string | null }[] },
+    ) => ({
+      data: {
+        success: true,
+        data: resolveLoaded(
+          files.map((file) => ({
+            path: file.path,
+            content:
+              file.content === null
+                ? null
+                : Buffer.from(file.content, "base64").toString("utf-8"),
+          })),
+        ),
+      },
     }),
   );
   const favaClients = {
@@ -129,23 +179,7 @@ async function fixture(opts: {
             ),
           },
         }),
-        ...(opts.loaded && {
-          getProjectedSourceFiles: async (
-            _owner: string,
-            _name: string,
-            { files }: { files: { path: string; content: string | null }[] },
-          ) => ({
-            data: {
-              success: true,
-              data: opts.loaded!.filter(
-                (path) =>
-                  !files.some(
-                    (file) => file.path === path && file.content === null,
-                  ),
-              ),
-            },
-          }),
-        }),
+        getProjectedSourceFiles,
       },
       ledgers: {
         changeLedgerFiles,
@@ -157,7 +191,11 @@ async function fixture(opts: {
           data: {
             success: true,
             data: files
-              .filter((path) => !path.startsWith("n"))
+              .filter(
+                (path) =>
+                  Object.hasOwn(opts.files ?? {}, path) ||
+                  (!path.startsWith("n") && !opts.missing?.includes(path)),
+              )
               .map((path) =>
                 path === "FY2026"
                   ? {
@@ -184,7 +222,10 @@ async function fixture(opts: {
     }),
   } as never;
   const services = {
-    ledgerData: { getErrors: jest.fn().mockResolvedValue(opts.current ?? []) },
+    ledgerData: {
+      getErrors: jest.fn().mockResolvedValue(opts.current ?? []),
+      getSourceFiles: jest.fn().mockResolvedValue(loadedBefore),
+    },
     ledgerRepo: new LedgerRepoService(favaClients, authorization),
     ledgerAccount: new LedgerAccountService(favaClients, authorization),
   };
@@ -211,6 +252,7 @@ async function fixture(opts: {
     });
   return {
     changeLedgerFiles,
+    getProjectedSourceFiles,
     send,
     put: (body: object) =>
       send("PUT", "new.bean", { content: "; x\n", message: "m", ...body }),
@@ -1556,7 +1598,7 @@ describe("a file write that drops the only open of a budget's account is a new e
   it.each([
     [
       "the same write opens the account in another file",
-      ledger(),
+      ledger({ "opens.bean": "; opens\n" }),
       {
         files: [
           ...drop.whole.files,
@@ -1739,4 +1781,380 @@ describe("a file write that adds a budget with its account quoted is judged by t
       });
       expect(f.changeLedgerFiles).toHaveBeenCalledTimes(1);
     }));
+});
+
+// w31-routine/549: unopenedBudgets scanned unloaded and non-Beancount overlay
+// files, refusing README.md / unincluded .bean writes and letting open/close
+// lines in unloaded files mask or falsely block budgets in loaded files.
+describe("unloaded files do not participate in budget gating (w31-routine/549)", () => {
+  const MAIN = [
+    "2026-01-01 open Expenses:Food:Groceries USD",
+    "2026-01-01 open Expenses:Rent USD",
+    "2026-03-31 close Expenses:Rent",
+    "",
+  ].join("\n");
+  const BUDGET = (account: string, currency = "USD", day = "2026-09-01") =>
+    `${day} custom "budget" ${account} "monthly" 100.00 ${currency}`;
+
+  it.each([
+    [
+      "README.md with an unopened budget",
+      "README.md",
+      `# Notes\n${BUDGET("Expenses:NeverOpened")}\n`,
+      false,
+    ],
+    [
+      "README.md with a currency-mismatched budget",
+      "README.md",
+      `# Notes\n${BUDGET("Expenses:Food:Groceries", "EUR")}\n`,
+      false,
+    ],
+    [
+      "README.md with a closed-account budget",
+      "README.md",
+      `# Notes\n${BUDGET("Expenses:Rent", "USD", "2026-04-01")}\n`,
+      false,
+    ],
+    [
+      "an unincluded .bean file with an unopened budget",
+      "qa-unloaded.bean",
+      `${BUDGET("Expenses:NeverOpened")}\n`,
+      true,
+    ],
+  ])(
+    "allows creating and updating %s on MCP and REST (dry_run and commit)",
+    async (_label, path, content, expectNotLoaded) => {
+      // Creating the unloaded file
+      await withFixture(
+        {
+          projected: [],
+          files: { "main.bean": MAIN },
+          missing: [path],
+          accounts: ["Expenses:Food:Groceries", "Expenses:Rent"],
+          loaded: ["main.bean"],
+        },
+        async (f) => {
+          for (const dryRun of [true, false]) {
+            const mcp = await f.mcp("createLedgerFiles", {
+              files: [{ path, content }],
+              dry_run: dryRun,
+            });
+            expect(mcp.isError).toBeFalsy();
+            const out = (mcp.structuredContent as any).result;
+            expect(out.validation).toMatchObject({
+              valid: true,
+              errorsBefore: 0,
+              errorsAfter: 0,
+              newErrors: [],
+            });
+            expect(out.summary).toContain("No new bean-check errors.");
+            if (expectNotLoaded) {
+              expect(out.notLoaded).toEqual([path]);
+              expect(out.summary).toContain(
+                `${path} is not included by any loaded file`,
+              );
+            } else {
+              expect(out.notLoaded).toBeUndefined();
+            }
+
+            const rest = await f.send("PUT", path, {
+              content,
+              message: "add notes",
+              dryRun,
+            });
+            expect(rest.status).toBe(200);
+            const body = (await rest.json()) as any;
+            expect(body).toMatchObject({
+              ok: true,
+              valid: true,
+              newErrors: [],
+            });
+            if (expectNotLoaded) expect(body.notLoaded).toEqual([path]);
+            else expect(body.notLoaded).toBeUndefined();
+          }
+          expect(f.changeLedgerFiles).toHaveBeenCalledTimes(2);
+        },
+      );
+
+      // Updating the unloaded file
+      await withFixture(
+        {
+          projected: [],
+          files: { "main.bean": MAIN, [path]: "; before\n" },
+          accounts: ["Expenses:Food:Groceries", "Expenses:Rent"],
+          loaded: ["main.bean"],
+        },
+        async (f) => {
+          for (const dryRun of [true, false]) {
+            const mcp = await f.mcp("updateLedgerFiles", {
+              files: [{ path, content, sha: shaOf(path) }],
+              dry_run: dryRun,
+            });
+            expect(mcp.isError).toBeFalsy();
+            expect(
+              (mcp.structuredContent as any).result.validation,
+            ).toMatchObject({ valid: true, newErrors: [] });
+
+            const rest = await f.send("PUT", path, {
+              content,
+              sha: shaOf(path),
+              message: "update notes",
+              dryRun,
+            });
+            expect(rest.status).toBe(200);
+            expect(await rest.json()).toMatchObject({
+              ok: true,
+              valid: true,
+              newErrors: [],
+            });
+          }
+          expect(f.changeLedgerFiles).toHaveBeenCalledTimes(2);
+        },
+      );
+    },
+  );
+
+  it("still refuses an unopened budget in main.bean when an unloaded file in the same batch opens it", () =>
+    withFixture(
+      {
+        projected: [],
+        files: { "main.bean": MAIN, "notes.md": "# Notes\n" },
+        accounts: ["Expenses:Food:Groceries", "Expenses:Rent"],
+        loaded: ["main.bean"],
+      },
+      async (f) => {
+        const files = [
+          {
+            path: "main.bean",
+            content: `${MAIN}${BUDGET("Expenses:NeverOpened")}\n`,
+            sha: shaOf("main.bean"),
+          },
+          {
+            path: "notes.md",
+            content: "2020-01-01 open Expenses:NeverOpened USD\n",
+            sha: shaOf("notes.md"),
+          },
+        ];
+        const preview = await f.mcp("updateLedgerFiles", {
+          files,
+          dry_run: true,
+        });
+        expect(preview.isError).toBeFalsy();
+        expect(
+          (preview.structuredContent as any).result.validation,
+        ).toMatchObject({
+          valid: false,
+          newErrors: [
+            {
+              message: expect.stringContaining(
+                "budget account Expenses:NeverOpened is not opened",
+              ),
+              source: "main.bean:4",
+            },
+          ],
+        });
+
+        const committed = await f.mcp("updateLedgerFiles", {
+          files,
+          dry_run: false,
+        });
+        expect(committed.isError).toBe(true);
+        expect(committed.structuredContent).toMatchObject({
+          error: {
+            code: "VALIDATION_FAILED",
+            message: expect.stringContaining(
+              "budget account Expenses:NeverOpened is not opened",
+            ),
+          },
+        });
+        expect(f.changeLedgerFiles).not.toHaveBeenCalled();
+      },
+    ));
+
+  it("passes a valid budget in main.bean when an unloaded file in the same batch contains a close for it", () =>
+    withFixture(
+      {
+        projected: [],
+        files: { "main.bean": MAIN, "notes.md": "# Notes\n" },
+        accounts: ["Expenses:Food:Groceries", "Expenses:Rent"],
+        loaded: ["main.bean"],
+      },
+      async (f) => {
+        const files = [
+          {
+            path: "main.bean",
+            content: `${MAIN}${BUDGET("Expenses:Food:Groceries")}\n`,
+            sha: shaOf("main.bean"),
+          },
+          {
+            path: "notes.md",
+            content: "2020-01-01 close Expenses:Food:Groceries\n",
+            sha: shaOf("notes.md"),
+          },
+        ];
+        for (const dryRun of [true, false]) {
+          const result = await f.mcp("updateLedgerFiles", {
+            files,
+            dry_run: dryRun,
+          });
+          expect(result.isError).toBeFalsy();
+          expect(
+            (result.structuredContent as any).result.validation,
+          ).toMatchObject({ valid: true, newErrors: [] });
+        }
+        expect(f.changeLedgerFiles).toHaveBeenCalledTimes(1);
+      },
+    ));
+
+  it("allows deleting an unloaded file containing an open without falsely orphaning a loaded budget", () =>
+    withFixture(
+      {
+        projected: [],
+        files: {
+          "main.bean":
+            'plugin "beancount.plugins.auto_accounts"\ninclude "budgets.bean"\n',
+          "budgets.bean": `${BUDGET("Expenses:Auto")}\n`,
+          "notes.md": "2020-01-01 open Expenses:Auto USD\n",
+        },
+        accounts: ["Expenses:Auto"],
+        loaded: ["main.bean", "budgets.bean"],
+      },
+      async (f) => {
+        for (const dryRun of [true, false]) {
+          const mcp = await f.mcp("deleteLedgerFiles", {
+            files: [{ path: "notes.md", sha: shaOf("notes.md") }],
+            dry_run: dryRun,
+          });
+          expect(mcp.isError).toBeFalsy();
+          expect(
+            (mcp.structuredContent as any).result.validation,
+          ).toMatchObject({ valid: true, newErrors: [] });
+
+          const rest = await f.send("DELETE", "notes.md", {
+            sha: shaOf("notes.md"),
+            message: "delete notes",
+            dryRun,
+          });
+          expect(rest.status).toBe(200);
+          expect(await rest.json()).toMatchObject({
+            ok: true,
+            valid: true,
+            newErrors: [],
+          });
+        }
+        expect(f.changeLedgerFiles).toHaveBeenCalledTimes(2);
+      },
+    ));
+
+  it("refuses adding an include to an existing file that holds an unopened budget on MCP and REST", () =>
+    withFixture(
+      {
+        projected: [],
+        files: {
+          "main.bean": MAIN,
+          "extra-budgets.bean": `${BUDGET("Expenses:NeverOpened")}\n`,
+        },
+        accounts: ["Expenses:Food:Groceries", "Expenses:Rent"],
+        loaded: (overlays) =>
+          overlays.some(
+            (o) =>
+              o.path === "main.bean" &&
+              o.content?.includes('include "extra-budgets.bean"'),
+          )
+            ? ["main.bean", "extra-budgets.bean"]
+            : ["main.bean"],
+      },
+      async (f) => {
+        const nextMain = `include "extra-budgets.bean"\n${MAIN}`;
+        const mcpPreview = await f.mcp("updateLedgerFiles", {
+          files: [
+            { path: "main.bean", content: nextMain, sha: shaOf("main.bean") },
+          ],
+          dry_run: true,
+        });
+        expect(mcpPreview.isError).toBeFalsy();
+        expect(
+          (mcpPreview.structuredContent as any).result.validation,
+        ).toMatchObject({
+          valid: false,
+          newErrors: [
+            {
+              message: expect.stringContaining(
+                "budget account Expenses:NeverOpened is not opened",
+              ),
+              source: "extra-budgets.bean:1",
+            },
+          ],
+        });
+
+        const mcpCommit = await f.mcp("updateLedgerFiles", {
+          files: [
+            { path: "main.bean", content: nextMain, sha: shaOf("main.bean") },
+          ],
+          dry_run: false,
+        });
+        expect(mcpCommit.isError).toBe(true);
+        expect(mcpCommit.structuredContent).toMatchObject({
+          error: { code: "VALIDATION_FAILED" },
+        });
+
+        const restPreview = await f.send("PUT", "main.bean", {
+          content: nextMain,
+          sha: shaOf("main.bean"),
+          dryRun: true,
+        });
+        expect(restPreview.status).toBe(200);
+        expect(await restPreview.json()).toMatchObject({
+          valid: false,
+          newErrors: [
+            {
+              message: expect.stringContaining(
+                "budget account Expenses:NeverOpened is not opened",
+              ),
+              source: "extra-budgets.bean:1",
+            },
+          ],
+        });
+
+        const restCommit = await f.send("PUT", "main.bean", {
+          content: nextMain,
+          sha: shaOf("main.bean"),
+          dryRun: false,
+        });
+        expect(restCommit.status).toBe(400);
+        expect(((await restCommit.json()) as any).error.code).toBe(
+          "VALIDATION_FAILED",
+        );
+        expect(f.changeLedgerFiles).not.toHaveBeenCalled();
+      },
+    ));
+
+  it("reuses one getProjectedSourceFiles call across budget gating and notLoaded on MCP and REST", () =>
+    withFixture(
+      {
+        projected: [],
+        files: { "main.bean": MAIN },
+        missing: ["qa-unloaded.bean"],
+        accounts: ["Expenses:Food:Groceries", "Expenses:Rent"],
+        loaded: ["main.bean"],
+      },
+      async (f) => {
+        const content = `${BUDGET("Expenses:NeverOpened")}\n`;
+        const mcp = await f.mcp("createLedgerFiles", {
+          files: [{ path: "qa-unloaded.bean", content }],
+          dry_run: true,
+        });
+        expect(mcp.isError).toBeFalsy();
+        expect(f.getProjectedSourceFiles).toHaveBeenCalledTimes(1);
+
+        f.getProjectedSourceFiles.mockClear();
+        const rest = await f.send("PUT", "qa-unloaded.bean", {
+          content,
+          message: "add unloaded",
+          dryRun: true,
+        });
+        expect(rest.status).toBe(200);
+        expect(f.getProjectedSourceFiles).toHaveBeenCalledTimes(1);
+      },
+    ));
 });

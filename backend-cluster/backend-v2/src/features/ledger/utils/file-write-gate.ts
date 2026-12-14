@@ -88,6 +88,10 @@ export interface FileWriteGateServices {
       ledgerId: string;
       identity: Identity;
     }) => Promise<Parameters<typeof toBeanCheckErrors>[0]>;
+    getSourceFiles?: (params: {
+      ledgerId: string;
+      identity: Identity;
+    }) => Promise<string[]>;
   };
   /**
    * The ledger's accounts, for {@link unopenedBudgets}, the opens under a
@@ -115,28 +119,82 @@ const budgetKey = ({ account, currency }: ReadFile["budgets"][number]) =>
 const datedKey = (budget: ReadFile["budgets"][number]) =>
   `${budgetKey(budget)} ${budget.date}`;
 
+/** The files loaded before and after a write, when already known. */
+type LoadedFiles = {
+  before?: readonly string[];
+  after?: readonly string[];
+};
+
 /**
- * The files the ledger loads after the write, other than those it writes, as
- * they stand; `undefined` when the composition cannot list them.
+ * Share one `projectedSourceFiles` read for `overlays` between
+ * {@link gateFileWrite} and {@link unloadedLedgerFiles} so a file write does
+ * not ask the ledger service for the same projection twice (w31-routine/549).
  */
-async function unwrittenLoadedFiles(
-  { ledgerRepo }: FileWriteGateServices,
+export function withCachedProjection(
+  services: FileWriteGateServices,
+  overlays: readonly FileOverlay[],
+): FileWriteGateServices {
+  const read = services.ledgerRepo.projectedSourceFiles;
+  if (!read) return services;
+  let cached: Promise<string[]> | undefined;
+  const ledgerRepo: FileWriteGateServices["ledgerRepo"] = {
+    checkProjectedFiles: (params) =>
+      services.ledgerRepo.checkProjectedFiles(params),
+    ...(services.ledgerRepo.getFilesContent && {
+      getFilesContent: (params) => services.ledgerRepo.getFilesContent!(params),
+    }),
+    projectedSourceFiles: (params) => {
+      if (params.overlays !== overlays) {
+        return read.call(services.ledgerRepo, params);
+      }
+      return (cached ??= read.call(services.ledgerRepo, params));
+    },
+  };
+  return { ...services, ledgerRepo };
+}
+
+/**
+ * The files the ledger loads before and after `overlays`, when the composition
+ * can project them. An `undefined` `after` means the composition cannot list
+ * projected source files (e.g. a minimal test stub), so callers preserve the
+ * fallback of checking every overlay as loaded.
+ */
+async function readLoadedFiles(
+  services: FileWriteGateServices,
   identity: Identity,
   ledgerId: string,
   overlays: FileOverlay[],
-): Promise<ReadFile[] | undefined> {
-  if (!ledgerRepo.projectedSourceFiles || !ledgerRepo.getFilesContent)
-    return undefined;
-  const writing = new Set(overlays.map(({ path }) => path));
-  const paths = (
-    await ledgerRepo.projectedSourceFiles({ ledgerId, identity, overlays })
-  ).filter((path) => !writing.has(path));
-  if (paths.length === 0) return [];
-  const files = await ledgerRepo.getFilesContent({ ledgerId, identity, paths });
-  return files.map(({ path, content }) => ({
-    path,
-    ...fileBudgetAccounts(content),
-  }));
+  known?: LoadedFiles,
+): Promise<LoadedFiles> {
+  const { ledgerRepo, ledgerData } = services;
+  if (known?.after === undefined && !ledgerRepo.projectedSourceFiles) {
+    return {};
+  }
+  const readAfter = async (): Promise<readonly string[] | undefined> => {
+    if (known?.after !== undefined) return known.after;
+    const paths = await ledgerRepo.projectedSourceFiles!({
+      ledgerId,
+      identity,
+      overlays,
+    });
+    return Array.isArray(paths) ? paths : undefined;
+  };
+  const readBefore = async (): Promise<readonly string[] | undefined> => {
+    if (known?.before !== undefined) return known.before;
+    if (ledgerData?.getSourceFiles) {
+      const paths = await ledgerData.getSourceFiles({ ledgerId, identity });
+      if (Array.isArray(paths)) return paths;
+    }
+    if (!ledgerRepo.projectedSourceFiles) return undefined;
+    const paths = await ledgerRepo.projectedSourceFiles({
+      ledgerId,
+      identity,
+      overlays: [],
+    });
+    return Array.isArray(paths) ? paths : undefined;
+  };
+  const [after, before] = await Promise.all([readAfter(), readBefore()]);
+  return after === undefined ? {} : { after, before };
 }
 
 /**
@@ -187,20 +245,75 @@ export async function unopenedBudgets(
   ledgerId: string,
   overlays: FileOverlay[],
   renaming?: AccountRenaming,
+  loaded?: LoadedFiles,
 ): Promise<BeanCheckError[]> {
   const { ledgerRepo, ledgerAccount } = services;
-  if (!ledgerAccount || !ledgerRepo.getFilesContent) return [];
-  const written: ReadFile[] = overlays.flatMap(({ path, content }) =>
-    content === null ? [] : [{ path, ...fileBudgetAccounts(content) }],
+  if (!ledgerAccount || !ledgerRepo.getFilesContent || overlays.length === 0)
+    return [];
+  // Restrict budgets, opens and closes to files the ledger actually loads
+  // before/after the write (w31-routine/549): unloaded files (e.g. README.md or
+  // unincluded .bean files) never count in Beancount and must neither refuse a
+  // write nor mask/block budgets in loaded files.
+  const { before: loadedBefore, after: loadedAfter } = await readLoadedFiles(
+    services,
+    identity,
+    ledgerId,
+    overlays,
+    loaded,
   );
-  // The written files as they stand; a file the write creates is not there.
-  const current = (
-    await ledgerRepo.getFilesContent({
-      ledgerId,
-      identity,
-      paths: overlays.map(({ path }) => path),
-    })
-  ).map(({ content }) => fileBudgetAccounts(content));
+  const overlayMap = new Map(
+    overlays.map(({ path, content }) => [path, content]),
+  );
+  const afterSet = loadedAfter !== undefined ? new Set(loadedAfter) : undefined;
+  const beforeSet =
+    loadedBefore !== undefined ? new Set(loadedBefore) : undefined;
+  const writtenOverlays: ReadFile[] = [...overlayMap.entries()].flatMap(
+    ([path, content]) =>
+      content === null || (afterSet !== undefined && !afterSet.has(path))
+        ? []
+        : [{ path, ...fileBudgetAccounts(content) }],
+  );
+  // Existing repo files not in `overlays` that newly enter the loaded closure
+  // (e.g. `main.bean` added an `include` of an already-committed file).
+  const newlyIncludedPaths =
+    afterSet !== undefined && beforeSet !== undefined
+      ? [...afterSet].filter(
+          (path) => !beforeSet.has(path) && !overlayMap.has(path),
+        )
+      : [];
+  // Loaded files as they stood before the write that are modified, deleted, or
+  // newly excluded by it (or all overlays when loaded files are unavailable).
+  const currentPaths =
+    afterSet === undefined
+      ? [...overlayMap.keys()]
+      : beforeSet !== undefined
+        ? [...beforeSet].filter(
+            (path) => overlayMap.has(path) || !afterSet.has(path),
+          )
+        : [...overlayMap.entries()]
+            .filter(([path, content]) => content === null || afterSet.has(path))
+            .map(([path]) => path);
+  const toRead = [...currentPaths, ...newlyIncludedPaths];
+  const fetched =
+    toRead.length === 0
+      ? []
+      : await ledgerRepo.getFilesContent({
+          ledgerId,
+          identity,
+          paths: toRead,
+        });
+  const currentPathSet = new Set(currentPaths);
+  const newlyIncludedSet = new Set(newlyIncludedPaths);
+  const current = fetched
+    .filter(({ path }) => currentPathSet.has(path))
+    .map(({ content }) => fileBudgetAccounts(content));
+  const written: ReadFile[] = [
+    ...writtenOverlays,
+    ...fetched
+      .filter(({ path }) => newlyIncludedSet.has(path))
+      .map(({ path, content }) => ({ path, ...fileBudgetAccounts(content) })),
+  ];
+  if (written.length === 0 && current.length === 0) return [];
   // Each budget the files held, under the name the write leaves it on. The
   // rename rewrites account tokens, never a string (w31-routine/450).
   const held = current.flatMap(({ budgets }) =>
@@ -222,10 +335,31 @@ export async function unopenedBudgets(
   const dropped = new Set(
     current.flatMap(openedIn).filter((account) => !reopened.has(account)),
   );
-  const rest =
+  const writtenPathSet = new Set([
+    ...writtenOverlays.map(({ path }) => path),
+    ...newlyIncludedPaths,
+  ]);
+  const restPaths =
+    loadedAfter === undefined
+      ? undefined
+      : loadedAfter.filter((path) => !writtenPathSet.has(path));
+  const rest: ReadFile[] | undefined =
     dropped.size === 0
       ? []
-      : await unwrittenLoadedFiles(services, identity, ledgerId, overlays);
+      : restPaths === undefined
+        ? undefined
+        : restPaths.length === 0
+          ? []
+          : (
+              await ledgerRepo.getFilesContent({
+                ledgerId,
+                identity,
+                paths: restPaths,
+              })
+            ).map(({ path, content }) => ({
+              path,
+              ...fileBudgetAccounts(content),
+            }));
   // An account another loaded file still opens stays opened; without the
   // loaded files, no dropped `open` is known to be the last.
   const gone = new Set(
@@ -291,11 +425,10 @@ export async function unopenedBudgets(
   const { getOpensUnder, getClosesUnder } = ledgerAccount;
   if (judged.length === 0 || (!getOpensUnder && !getClosesUnder))
     return unopened;
-  // The ledger's opens and closes outside the written files, and the written
-  // files' own.
-  const writing = new Set(overlays.map(({ path }) => path));
+  // The ledger's opens and closes in unchanged surviving loaded files, and the
+  // written/newly-included loaded files' own.
   const elsewhere = ({ path }: { path?: string }) =>
-    path === undefined || !writing.has(path);
+    path === undefined || !currentPathSet.has(path);
   const writtenOpens: BudgetOpen[] = written.flatMap(({ path, opens }) =>
     opens.map(({ line, account, currencies }) => ({
       account,
@@ -405,6 +538,7 @@ export async function gateFileWrite(
     edits,
     dryRun = false,
     budgetOverlays = overlays,
+    loadedFiles,
   }: {
     renames?: FileRenames;
     account?: AccountRenaming;
@@ -412,6 +546,7 @@ export async function gateFileWrite(
     edits?: LineEdits;
     dryRun?: boolean;
     budgetOverlays?: FileOverlay[];
+    loadedFiles?: LoadedFiles;
   } = {},
 ): Promise<WriteValidation> {
   const getErrors = services.ledgerData?.getErrors;
@@ -437,7 +572,14 @@ export async function gateFileWrite(
   const [before, projectedErrors, budgetErrors] = await Promise.all([
     readBaseline(),
     services.ledgerRepo.checkProjectedFiles({ ledgerId, identity, overlays }),
-    unopenedBudgets(services, identity, ledgerId, budgetOverlays, account),
+    unopenedBudgets(
+      services,
+      identity,
+      ledgerId,
+      budgetOverlays,
+      account,
+      loadedFiles,
+    ),
   ]);
   if ("failure" in before) {
     return {

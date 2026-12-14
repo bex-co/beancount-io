@@ -22,6 +22,7 @@ import {
   gateFileWrite,
   unloadedLedgerFiles,
   unloadedNotice,
+  withCachedProjection,
 } from "@/features/ledger/utils/file-write-gate";
 import { staleFileConflict } from "@/features/ledger/utils/stale-file-conflict";
 import type {
@@ -599,19 +600,21 @@ export async function executeEditLedgerFiles(
         }));
         // A preview reports the new errors and `valid`; only the commit
         // below is refused for them (w23-routine/219).
+        const overlays = overlaysOf(first);
+        const gated = withCachedProjection(services, overlays);
         const validation = await gateFileWrite(
-          services,
+          gated,
           identity,
           ledgerId,
-          overlaysOf(first),
+          overlays,
           true,
           { droppedLines, edits, dryRun: true },
         );
         const notLoaded = await unloadedLedgerFiles(
-          services,
+          gated,
           identity,
           ledgerId,
-          overlaysOf(first),
+          overlays,
         );
         // `diff` leads the payload so the serialized text content is the
         // diff followed by the one-line summary.
@@ -654,21 +657,23 @@ export async function executeEditLedgerFiles(
           dryRun: true,
           removeIncludesFlag,
         });
+        const overlays = overlaysOf(attempt);
+        const gated = withCachedProjection(services, overlays);
         const validation = await gateFileWrite(
-          services,
+          gated,
           identity,
           ledgerId,
-          overlaysOf(attempt),
+          overlays,
           allowInvalid,
           { droppedLines, edits: attempt.edits },
         ).catch((error: unknown) => {
           throw offersAllowInvalid ? error : withoutAllowInvalidOffer(error);
         });
         const notLoaded = await unloadedLedgerFiles(
-          services,
+          gated,
           identity,
           ledgerId,
-          overlaysOf(attempt),
+          overlays,
         );
         return { validation, notLoaded };
       };
