@@ -79,6 +79,31 @@ describe("dateNoneBookedLots", () => {
     ).toEqual(STOCK);
   });
 
+  // w31-routine/557: no-space, escaped, indented, and stray-quote booking_method options.
+  it.each([
+    ["no-space", 'option"booking_method""NONE"\n'],
+    ["escaped name and value", 'option "booking_\\method" "NO\\NE"\n'],
+    ["indented", '  option "booking_method" "NONE"\n'],
+  ])("reads %s booking_method NONE options", (_label, source) => {
+    expect(dated([open("Assets:Crypto"), ...repro()], source)).toEqual(STOCK);
+  });
+
+  it("ignores booking_method NONE inside a stray-quote multiline note", () => {
+    const source = [
+      'option "booking_method" "STRICT"',
+      '2024-01-05 note Assets:Crypto "hello',
+      'option "booking_method" "NONE"',
+      'world"',
+      "",
+    ].join("\n");
+    expect(dated([open("Assets:Crypto"), ...repro()], source)).toEqual([
+      "2024-01-10",
+      undefined,
+      undefined,
+      undefined,
+    ]);
+  });
+
   it("reads an open's method over the option, wherever the open is in the stream", () => {
     const directives = [...repro(), open("Assets:Crypto", "FIFO")];
     expect(dated(directives, 'option "booking_method" "NONE"\n')).toEqual([

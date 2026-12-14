@@ -255,6 +255,26 @@ describe("withStockBookedLots", () => {
     expect(rebook(REPRO, refused.directives)).toBe(false);
     expect(show(refused.sale)[1]).toBe("Assets:Broker -2.0 {110}");
   });
+
+  // w31-routine/557: defaultBookingMethod callers observe no-space, escaped,
+  // and indented booking_method options and ignore stray-quote spans.
+  it.each([
+    ["no-space", 'option"booking_method""NONE"\n'],
+    ["escaped", 'option "booking_\\method" "NO\\NE"\n'],
+    ["indented", '  option "booking_method" "NONE"\n'],
+  ])(
+    "leaves an account defaulting to %s booking_method NONE as booked",
+    (_label, optionLine) => {
+      const text = `${optionLine}${REPRO.replace(' "STRICT"', "")}`;
+      const stream = reproStream();
+      stream.directives[0] = open("Assets:Broker");
+      expect(rebook(text, stream.directives)).toBe(false);
+      expect(show(stream.sale).slice(0, 2)).toEqual([
+        "Assets:Broker -1 {100}",
+        "Assets:Broker -2.0 {110}",
+      ]);
+    },
+  );
 });
 
 describe("sourceMayRebookLots", () => {

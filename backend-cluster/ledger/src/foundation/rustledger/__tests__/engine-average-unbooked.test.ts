@@ -35,12 +35,12 @@ const SOURCE = [
   "  Assets:Cash  120 USD",
 ].join("\n");
 
-const open = (account: string, booking: string): DirectiveJson => ({
+const open = (account: string, booking?: string): DirectiveJson => ({
   type: "open",
   date: "2026-08-30",
   account,
   currencies: [],
-  booking,
+  ...(booking === undefined ? {} : { booking }),
 });
 const lot = (account: string, number: string, currency: string) => ({
   account,
@@ -89,8 +89,15 @@ const NOT_ENOUGH: BeancountError = {
 
 /** What the engine books for `text`: every entry it still holds, sales included. */
 function booked(text: string): DirectiveJson[] {
+  const brokerBooking =
+    text.includes('open Assets:Broker "AVERAGE"') ||
+    text.includes('open Assets:Broker "AVER\\AGE"')
+      ? "AVERAGE"
+      : text.includes('open Assets:Broker "FIFO"')
+        ? "FIFO"
+        : undefined;
   return [
-    open("Assets:Broker", "AVERAGE"),
+    open("Assets:Broker", brokerBooking),
     open("Assets:Fifo", "FIFO"),
     {
       type: "open",
@@ -244,6 +251,38 @@ describe("a sale from an AVERAGE position", () => {
     );
     // The cash leg gives each `{}` its currency (w31-routine/198).
     expect(queried).toEqual([fifo.replace(/\{\}/gu, "{USD}")]);
+    expect(directivesRead).toBe(0);
+  });
+
+  // w31-routine/557: escaped `"AVER\AGE"` in an option or open must still
+  // activate AVERAGE refusal during BQL queries, while unrelated backslashes
+  // keep the zero-read fast path.
+  it("excludes an AVERAGE sale in BQL when booking_method is escaped", async () => {
+    const escapedOption = [
+      'option "booking_\\method" "AVER\\AGE"',
+      SOURCE.replace('open Assets:Broker "AVERAGE"', "open Assets:Broker"),
+    ].join("\n");
+    await queryLedgerFilesResultInProcess(
+      { "main.bean": escapedOption },
+      "main.bean",
+      "SELECT account",
+    );
+    expect(queried).toHaveLength(1);
+    expect(queried[0]).not.toContain("average sell");
+    expect(queried[0]).toContain("fifo sell");
+
+    queried.length = 0;
+    directivesRead = 0;
+    clearQueryLedgerCache();
+    const fifoWithEscape = SOURCE.replace('"AVERAGE"', '"FIFO"').replace(
+      '"buy"',
+      '"buy \\"lot\\""',
+    );
+    await queryLedgerFilesResultInProcess(
+      { "main.bean": fifoWithEscape },
+      "main.bean",
+      "SELECT account",
+    );
     expect(directivesRead).toBe(0);
   });
 });

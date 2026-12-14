@@ -1,5 +1,9 @@
 import type { BeancountError, DirectiveJson } from "@rustledger/wasm";
-import { averageBookingErrors, mayBookAverage } from "../average-booking";
+import {
+  averageBookingErrors,
+  defaultBookingMethod,
+  mayBookAverage,
+} from "../average-booking";
 
 /**
  * w21/708: Beancount 3.2 refuses a sale from an AVERAGE position ("AVERAGE
@@ -281,6 +285,127 @@ describe("averageBookingErrors", () => {
     ).toBe(true);
     expect(
       mayBookAverage({ "main.bean": '2024-01-01 open Assets:Broker "FIFO"' }),
+    ).toBe(false);
+  });
+
+  // w31-routine/557: defaultBookingMethod and mayBookAverage must follow
+  // Beancount's option lexer (optional spacing, indentation, escapes, BOM,
+  // and string/stray-quote state).
+  it.each([
+    ["no spaces", 'option"booking_method""AVERAGE"\n'],
+    ["no space after option", 'option"booking_method" "AVERAGE"\n'],
+    ["no space between strings", 'option "booking_method""AVERAGE"\n'],
+    ["escaped name", 'option "booking_\\method" "AVERAGE"\n'],
+    ["escaped value", 'option "booking_method" "AVER\\AGE"\n'],
+    [
+      "fully escaped value",
+      'option "booking_method" "\\A\\V\\E\\R\\A\\G\\E"\n',
+    ],
+    [
+      "no-space escaped name and value",
+      'option"booking_\\method""AVER\\AGE"\n',
+    ],
+    ["indented with spaces", '  option "booking_method" "AVERAGE"\n'],
+    ["indented with tab", '\toption "booking_method" "AVERAGE"\n'],
+    ["leading UTF-8 BOM", '\uFEFFoption "booking_method" "AVERAGE"\n'],
+  ])("reads booking_method AVERAGE with %s", (_label, source) => {
+    expect(defaultBookingMethod({ "main.bean": source }, "main.bean")).toBe(
+      "AVERAGE",
+    );
+    expect(mayBookAverage({ "main.bean": source })).toBe(true);
+    expect(check([open("Assets:Broker"), ...buys, sell], source)).toHaveLength(
+      1,
+    );
+  });
+
+  it("lets a later no-space, escaped, or indented option override AVERAGE", () => {
+    const overridden = [
+      'option "booking_method" "AVERAGE"',
+      '  option"booking_\\method""FI\\FO"',
+      "",
+    ].join("\n");
+    expect(defaultBookingMethod({ "main.bean": overridden }, "main.bean")).toBe(
+      "FIFO",
+    );
+    expect(check([open("Assets:Broker"), ...buys, sell], overridden)).toEqual(
+      [],
+    );
+  });
+
+  it.each([
+    [
+      "stray-quote multiline note",
+      [
+        'option "booking_method" "STRICT"',
+        '2024-01-05 note Assets:Broker "hello',
+        'option "booking_method" "AVERAGE"',
+        'world"',
+        "",
+      ].join("\n"),
+      "STRICT",
+    ],
+    [
+      "tag-line runaway string",
+      [
+        'option "booking_method" "STRICT"',
+        '#NOTE bought a 27" monitor',
+        'option "booking_method" "AVERAGE"',
+        "",
+      ].join("\n"),
+      "STRICT",
+    ],
+    [
+      "valid multiline string",
+      [
+        'option "booking_method" "STRICT"',
+        '2024-01-05 note Assets:Broker "hello',
+        'option \\"booking_method\\" \\"AVERAGE\\"',
+        'world"',
+        "",
+      ].join("\n"),
+      "STRICT",
+    ],
+    [
+      "control-escaped name (\\n is newline)",
+      'option "booki\\ng_method" "AVERAGE"\n',
+      undefined,
+    ],
+    [
+      "double-backslash value (decodes to literal backslash)",
+      'option "booking_method" "AVER\\\\AGE"\n',
+      undefined,
+    ],
+  ])(
+    "does not falsely trigger AVERAGE on %s",
+    (_label, source, expectedDefault) => {
+      expect(defaultBookingMethod({ "main.bean": source }, "main.bean")).toBe(
+        expectedDefault,
+      );
+      expect(check([open("Assets:Broker"), ...buys, sell], source)).toEqual([]);
+    },
+  );
+
+  it("recognizes escaped AVERAGE in open directives while skipping unrelated backslashes", () => {
+    expect(
+      mayBookAverage({
+        "main.bean": 'include "broker.bean"\n',
+        "broker.bean": '2024-01-01 open Assets:Broker VTI "AVER\\AGE"\n',
+      }),
+    ).toBe(true);
+    expect(
+      mayBookAverage({
+        "main.bean": [
+          'option "booking_method" "FIFO"',
+          '2024-01-01 open Assets:Broker "FIFO"',
+          '2024-01-02 * "escaped \\"quote\\" and \\n newline"',
+          "",
+        ].join("\n"),
+      }),
+    ).toBe(false);
+    expect(
+      mayBookAverage({
+        "main.bean": 'option "booking_method" "AVER\\\\AGE"\n',
+      }),
     ).toBe(false);
   });
 });

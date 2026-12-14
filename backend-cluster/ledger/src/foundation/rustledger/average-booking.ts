@@ -5,14 +5,12 @@ import {
   reducedAccount,
   transactionEntryKey,
 } from "./book-errors";
+import { scanDirectives } from "./plugins/collect-plugins";
 import { BOOKING_METHODS } from "./stock-booking-methods";
-import { withStockLines } from "./stock-lines";
 
 const AVERAGE = "AVERAGE";
-/** Text after the value makes the line a syntax error stock drops (w31-routine/184). */
-const OPTION = withStockLines(
-  /^option\s+"booking_method"\s+"([A-Z_]+)"[ \t]*(?:;.*)?$/gmu,
-);
+/** `"AVERAGE"` as a Beancount string literal with any non-control escape (`\A`, `\V`, …). */
+const ESCAPED_AVERAGE = /"\\?A\\?V\\?E\\?R\\?A\\?G\\?E"/u;
 const MESSAGE = "AVERAGE method is not supported";
 /**
  * A posting line's account, number and commodity, after its flag if it has
@@ -194,15 +192,22 @@ function supersededBySale(
  * last one wins, as the engine says when an option is set twice; the first
  * was read, so AVERAGE then FIFO raised a false error (w21/722). A value that
  * is no `Booking` name sets nothing, as in stock: AVERAGE then BOGUS is still
- * AVERAGE (w31-routine/246).
+ * AVERAGE (w31-routine/246). Reads through {@link scanDirectives} so optional
+ * whitespace, indentation, string escapes, BOMs, and string/stray-quote state
+ * match stock Beancount (w31-routine/557).
  */
 export function defaultBookingMethod(
   files: FileMap,
   entryPoint: string,
 ): string | undefined {
-  return [...(files[entryPoint] ?? "").matchAll(OPTION)]
-    .filter((option) => BOOKING_METHODS.has(option[1]!))
-    .at(-1)?.[1];
+  const source = files[entryPoint];
+  if (source === undefined || !source.includes("option")) return undefined;
+  return scanDirectives(source)
+    .options.filter(
+      (option) =>
+        option.name === "booking_method" && BOOKING_METHODS.has(option.value),
+    )
+    .at(-1)?.value;
 }
 
 /** The accounts opened with the AVERAGE method, or left to it by default. */
@@ -223,10 +228,15 @@ export function averageAccounts(
 }
 
 /**
- * Whether any file names the AVERAGE method, which {@link averageBookingErrors}
- * needs the booked stream to act on. A ledger that never writes it is spared
- * reading every directive out of the engine.
+ * Whether any file names the AVERAGE method (including with Beancount string
+ * escapes such as `"AVER\AGE"`, w31-routine/557), which
+ * {@link averageBookingErrors} needs the booked stream to act on. A ledger
+ * that never writes it is spared reading every directive out of the engine.
  */
 export function mayBookAverage(files: FileMap): boolean {
-  return Object.values(files).some((text) => text.includes(AVERAGE));
+  return Object.values(files).some(
+    (text) =>
+      text.includes(AVERAGE) ||
+      (text.includes("\\") && ESCAPED_AVERAGE.test(text)),
+  );
 }

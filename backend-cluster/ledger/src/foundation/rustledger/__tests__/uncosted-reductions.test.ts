@@ -320,6 +320,38 @@ describe("uncostedReductionRefusals", () => {
     // Without the uncosted sale, nothing is reduced.
     expect(refusals(text, directives, [], [SALE]).refused).toEqual([]);
   });
+
+  // w31-routine/557: defaultBookingMethod callers observe no-space, escaped,
+  // and indented booking_method options and ignore stray-quote spans.
+  it.each([
+    ["no-space", 'option"booking_method""NONE"\n'],
+    ["escaped", 'option "booking_\\method" "NO\\NE"\n'],
+    ["indented", '  option "booking_method" "NONE"\n'],
+  ])(
+    "honors %s booking_method NONE as the account default",
+    (_label, optionLine) => {
+      const text = `${optionLine}${ledger(BUY_MORE_LINES("1 QAV {10 USD}", "-10 USD"))}`;
+      const more = buyMore("1", "10", "-10");
+      expect(
+        refusals(text, [open("Assets:Broker"), BUY, SALE, more]).refused,
+      ).toEqual([]);
+    },
+  );
+
+  it("ignores booking_method NONE inside a stray-quote multiline note", () => {
+    const text = [
+      'option "booking_method" "STRICT"',
+      ledger(BUY_MORE_LINES("1 QAV {10 USD}", "-10 USD")),
+      '2026-11-05 note Assets:Broker "hello',
+      'option "booking_method" "NONE"',
+      'world"',
+      "",
+    ].join("\n");
+    const more = buyMore("1", "10", "-10");
+    expect(
+      refusals(text, [open("Assets:Broker"), BUY, SALE, more]).refused,
+    ).toEqual([more]);
+  });
 });
 
 describe("withMatchedLotCosts", () => {
