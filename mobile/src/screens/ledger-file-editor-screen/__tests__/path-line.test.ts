@@ -13,9 +13,31 @@ describe("the editor's path line", () => {
     );
   });
 
-  it("is absent for a file at the root, where the name says it all", () => {
+  it("is absent for a short root name, which the header shows whole", () => {
     expect(editorPathLine("main.bean")).toBe(null);
     expect(editorPathLine("بانک.bean")).toBe(null);
+    expect(editorPathLine("income-expenses.bean")).toBe(null);
+    expect(editorPathLine("账本.bean")).toBe(null);
+  });
+
+  // w23-routine/428: the header cut `qa-20261213-mqa2011-b.bean` to
+  // `qa-20261213-mqa2011-b.be…`, and nothing else showed the whole name.
+  it("shows a root name longer than the header holds", () => {
+    expect(editorPathLine("qa-20261213-mqa2011-b.bean")).toBe(
+      "qa-20261213-mqa2011-b.bean",
+    );
+    expect(editorPathLine("checking-statements-2025.bean")).toBe(
+      "checking-statements-2025.bean",
+    );
+    expect(editorPathLine("checking-statements-2026.bean")).not.toBe(
+      editorPathLine("checking-statements-2025.bean"),
+    );
+    // Han letters are about two cells wide: nine and `.bean` fill 23 cells.
+    expect(editorPathLine("招商银行信用卡账单.bean")).toBe(
+      "招商银行信用卡账单.bean",
+    );
+    const rtl = "بانک-ملی-حساب-جاری-2026.bean";
+    expect(editorPathLine(rtl)).toBe(isolatePath(rtl));
   });
 
   // w23-routine/307: raw `qa-20261208/بانک/2026.bean` let `/` and `2026` join

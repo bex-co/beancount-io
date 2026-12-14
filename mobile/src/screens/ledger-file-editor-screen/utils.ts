@@ -80,14 +80,36 @@ export function fileBannerErrors(
 }
 
 /**
- * The line that says where a nested file lives, or null at the root. The
- * header shows the file name only, so `books/2025/jan.bean` and
- * `books/2026/jan.bean` looked the same before saving (w21/590). Paths with
- * right-to-left segments are isolated segment-by-segment so CoreText keeps
- * folder and filename order root-first (w23-routine/307).
+ * The most cells of a root file's name the header is sure to show whole. At
+ * `large` the 14 pt monospaced title held about 24 beside Save on a 390 pt
+ * iPhone; a narrower screen or a larger Save holds fewer (w23-routine/428).
+ */
+const HEADER_TITLE_CELLS = 20;
+
+/** Han, kana and Hangul letters take about two cells of the monospaced face. */
+const WIDE_LETTER = /[ᄀ-ᅟ⺀-꓏가-힣豈-﫿︰-﹏＀-｠￠-￦]/;
+
+function titleCells(name: string): number {
+  let cells = 0;
+  for (const letter of name) cells += WIDE_LETTER.test(letter) ? 2 : 1;
+  return cells;
+}
+
+/**
+ * The line that says which file this is, or null where the header already
+ * shows it whole. The header shows the file name only, so
+ * `books/2025/jan.bean` and `books/2026/jan.bean` looked the same before
+ * saving (w21/590). iOS cuts a long title at its end, so a root name longer
+ * than the header holds gets the line too: `checking-statements-2025.bean`
+ * and `checking-statements-2026.bean` both read `checking-statements-202…`
+ * (w23-routine/428). Paths with right-to-left segments are isolated
+ * segment-by-segment so CoreText keeps folder and filename order root-first
+ * (w23-routine/307).
  */
 export function editorPathLine(path: string): string | null {
-  return path.includes("/") ? isolatePath(path) : null;
+  return path.includes("/") || titleCells(path) > HEADER_TITLE_CELLS
+    ? isolatePath(path)
+    : null;
 }
 
 /**
