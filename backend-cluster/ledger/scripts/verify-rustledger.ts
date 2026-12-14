@@ -39,6 +39,7 @@ import {
   parseLedgerFilesInProcess,
   queryLedgerFiles,
   queryLedgerFilesResult,
+  queryLedgerFilesResultInProcess,
   RustledgerWorkerPool,
   serializeDirective,
   withLedger,
@@ -18732,6 +18733,7 @@ poptag #qa-pushed
   await verifyQuotedMetaEscapesAndPushmeta();
   await verifyBulkEntriesOpenPushScopes();
   await verifyDateGluedSourceSlice();
+  await verifySpacedParenTotalCosts();
 
   console.log("\nAll rustledger engine checks passed.");
 }
@@ -18949,6 +18951,190 @@ async function verifyDateGluedSourceSlice(): Promise<void> {
 
   console.log(
     "✓ date-glued transactions, notes, documents, and opens/closes drop elided E1001/E1003, mark posting lines, preserve push scopes on move, and resolve locations (w31-routine/574)",
+  );
+}
+
+/**
+ * w31-routine/581: total-cost expressions with whitespace after `(` or unary
+ * signs (`{{ ( 500 ) USD }}`, `{{ ( 250 * 2 ) USD }}`, `{{ + ( 500 ) USD }}`)
+ * must rewrite through `withCompoundTotalCosts` so `@rustledger/wasm` books
+ * short covers without panicking and long sales without false `No matching
+ * lot`, matching stock Beancount 3.2.3 across parse and BQL.
+ */
+async function verifySpacedParenTotalCosts(): Promise<void> {
+  // 1. Short cover `5 VTI {{ ( 500 ) USD }}`: no WASM panic, 0 errors, zeroed position.
+  const shortCover = [
+    "2026-01-01 open Assets:Broker",
+    "2026-01-01 open Assets:Cash",
+    '2026-01-02 * "short"',
+    "  Assets:Broker  -5 VTI {100 USD}",
+    "  Assets:Cash  500 USD",
+    '2026-01-03 * "cover"',
+    "  Assets:Broker  5 VTI {{ ( 500 ) USD }}",
+    "  Assets:Cash  -500 USD",
+    "",
+  ].join("\n");
+  const parsedCover = await parseLedgerFilesInProcess(
+    { "main.bean": shortCover },
+    "main.bean",
+  );
+  deepStrictEqual(
+    parsedCover.errors,
+    [],
+    "short cover with `{{ ( 500 ) USD }}` books with 0 errors and no WASM panic (w31-routine/581)",
+  );
+  const coverTxn = parsedCover.directives.find(
+    (d) => d.type === "transaction" && d.narration === "cover",
+  );
+  deepStrictEqual(
+    coverTxn?.type === "transaction" ? coverTxn.postings[0]?.cost : undefined,
+    {
+      number: { kind: "per_unit", value: "100" },
+      currency: "USD",
+      date: "2026-01-02",
+    },
+    "short cover books against the 100 USD 2026-01-02 lot (w31-routine/581)",
+  );
+  const coverQuery = await queryLedgerFilesResultInProcess(
+    { "main.bean": shortCover },
+    "main.bean",
+    "SELECT account, units(sum(position)) AS units WHERE account ~ 'Broker|Cash' GROUP BY account ORDER BY account",
+  );
+  deepStrictEqual(
+    coverQuery.errors,
+    [],
+    "BQL on short cover `{{ ( 500 ) USD }}` returns 0 errors (w31-routine/581)",
+  );
+  deepStrictEqual(
+    coverQuery.rows,
+    [
+      ["Assets:Broker", { positions: [] }],
+      ["Assets:Cash", { positions: [] }],
+    ],
+    "BQL on short cover `{{ ( 500 ) USD }}` shows both positions fully closed (w31-routine/581)",
+  );
+
+  // 2. Long sale with spaced parens, unary signs, date+label, single-letter, and futures currencies.
+  const longSale = [
+    "2026-01-01 open Assets:Broker",
+    "2026-01-01 open Assets:Cash",
+    '2026-01-02 * "buy"',
+    '  Assets:Broker  25 VTI {100 USD, "lot1"}',
+    "  Assets:Broker  5 VTI { 100 X }",
+    "  Assets:Broker  5 VTI {100 /ESZ26}",
+    "  Assets:Cash  -2500 USD",
+    "  Assets:Cash  -500 X",
+    "  Assets:Cash  -500 /ESZ26",
+    '2026-01-03 * "sell"',
+    "  Assets:Broker  -5 VTI {{ ( 250 * 2 ) USD }}",
+    "  Assets:Broker  -5 VTI {{ + ( 500 ) USD }}",
+    '  Assets:Broker  -5 VTI {{ ( 500 ) USD, 2026-01-02, "lot1" }}',
+    '  Assets:Broker  -5 VTI {{ 2026-01-02, ( 500 ) USD, "lot1" }}',
+    "  Assets:Broker  -5 VTI {{ - ( - 500 ) USD }}",
+    "  Assets:Broker  -5 VTI {{ ( 500 ) X }}",
+    "  Assets:Broker  -5 VTI {{ ( 500 ) /ESZ26 }}",
+    "  Assets:Cash  2500 USD",
+    "  Assets:Cash  500 X",
+    "  Assets:Cash  500 /ESZ26",
+    "",
+  ].join("\n");
+  const parsedSale = await parseLedgerFilesInProcess(
+    { "main.bean": longSale },
+    "main.bean",
+  );
+  deepStrictEqual(
+    parsedSale.errors,
+    [],
+    "long sales with spaced-paren, unary-sign, dated/labelled, single-letter, and futures total costs book with 0 errors (w31-routine/581)",
+  );
+  const saleQuery = await queryLedgerFilesResultInProcess(
+    { "main.bean": longSale },
+    "main.bean",
+    "SELECT account, units(sum(position)) AS units WHERE account ~ 'Broker|Cash' GROUP BY account ORDER BY account",
+  );
+  deepStrictEqual(
+    saleQuery.rows,
+    [
+      ["Assets:Broker", { positions: [] }],
+      ["Assets:Cash", { positions: [] }],
+    ],
+    "BQL on spaced-paren long sales shows every lot cleanly reduced to zero (w31-routine/581)",
+  );
+
+  // 3. Mismatched total cost `{{ ( 505 ) USD }}` is still refused and keeps its total cost read.
+  const wrongTotal = [
+    "2026-01-01 open Assets:Broker",
+    "2026-01-01 open Assets:Cash",
+    '2026-01-02 * "buy"',
+    "  Assets:Broker  5 VTI {100 USD}",
+    "  Assets:Cash  -500 USD",
+    '2026-01-03 * "sell"',
+    "  Assets:Broker  -5 VTI {{ ( 505 ) USD }}",
+    "  Assets:Cash  505 USD",
+    "",
+  ].join("\n");
+  const parsedWrong = await parseLedgerFilesInProcess(
+    { "main.bean": wrongTotal },
+    "main.bean",
+  );
+  deepStrictEqual(
+    parsedWrong.errors.map((e) => [e.code, e.message]),
+    [['BOOK', 'No matching lot for VTI in Assets:Broker (2026-01-03, "sell")']],
+    "mismatched `{{ ( 505 ) USD }}` is refused as No matching lot (w31-routine/581)",
+  );
+  const wrongTxn = parsedWrong.directives.find(
+    (d) => d.type === "transaction" && d.narration === "sell",
+  );
+  deepStrictEqual(
+    wrongTxn?.type === "transaction"
+      ? wrongTxn.postings[0]?.cost?.number
+      : undefined,
+    { kind: "total", value: "505" },
+    "unbooked `{{ ( 505 ) USD }}` reads back as total 505 via withTotalCostsRead (w31-routine/581)",
+  );
+
+  // 4. Negative controls: date-only `{{ 2026-01-02 }}` books by date; `{{ foo USD }}` reports stock's syntax error.
+  const dateOnly = [
+    "2026-01-01 open Assets:Broker",
+    "2026-01-01 open Assets:Cash",
+    '2026-01-02 * "buy"',
+    "  Assets:Broker  5 VTI {100 USD}",
+    "  Assets:Cash  -500 USD",
+    '2026-01-03 * "sell"',
+    "  Assets:Broker  -5 VTI {{ 2026-01-02 }}",
+    "  Assets:Cash  500 USD",
+    "",
+  ].join("\n");
+  const parsedDateOnly = await parseLedgerFilesInProcess(
+    { "main.bean": dateOnly },
+    "main.bean",
+  );
+  deepStrictEqual(
+    parsedDateOnly.errors,
+    [],
+    "date-only `{{ 2026-01-02 }}` stays unrewritten and books cleanly (w31-routine/581)",
+  );
+
+  const syntaxInvalid = [
+    "2026-01-01 open Assets:Broker",
+    "2026-01-01 open Assets:Cash",
+    '2026-01-03 * "invalid"',
+    "  Assets:Broker  -5 VTI {{ foo USD }}",
+    "  Assets:Cash  500 USD",
+    "",
+  ].join("\n");
+  const parsedInvalid = await parseLedgerFilesInProcess(
+    { "main.bean": syntaxInvalid },
+    "main.bean",
+  );
+  deepStrictEqual(
+    parsedInvalid.errors.map((e) => [e.line, e.message]),
+    [[4, "Invalid token: 'foo'"]],
+    "syntax-invalid `{{ foo USD }}` stays unrewritten and reports stock's lexer error (w31-routine/581)",
+  );
+
+  console.log(
+    "✓ spaced-paren and unary-sign total costs (`{{ ( 500 ) USD }}`, `{{ ( 250 * 2 ) USD }}`, `{{ + ( 500 ) USD }}`) book cleanly across parse and BQL without WASM panic (w31-routine/581)",
   );
 }
 

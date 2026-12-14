@@ -2252,6 +2252,49 @@ describe("withCompoundTotalCosts", () => {
     ]);
   });
 
+  it("writes a total with whitespace after `(` or unary signs as the compound (w31-routine/581)", () => {
+    const source = [
+      '2026-08-22 * "cover and sell"',
+      "  Assets:Broker  5 VTI {{ ( 500 ) USD }}",
+      "  Assets:Broker  -5 VTI {{ ( 250 * 2 ) USD }}",
+      "  Assets:Broker  -5 VTI {{ + ( 500 ) USD }}",
+      "  Assets:Broker  -5 VTI {{ - ( - 500 ) USD }}",
+      "  Assets:Broker  -5 VTI {{ ( + 500 ) USD }}",
+      "  Assets:Broker  -5 VTI {{ - ( 500 ) USD }}",
+      "  Assets:Broker  -5 VTI {{ (\t500\t) USD }}",
+      "  Assets:Broker  -5 VTI {{ ( ( 500 ) ) USD }}",
+      "  Assets:Broker  -5 VTI {{ ( 1,000 + 2,000 ) USD }}",
+      '  Assets:Broker  -5 VTI {{ ( 500 ) USD, 2026-01-02, "lot1" }}',
+      '  Assets:Broker  -5 VTI {{ 2026-01-02, ( 500 ) USD, "lot1" }}',
+      "  Assets:Broker  -5 VTI {{ ( 500 )USD }}",
+      "  Assets:Broker  -5 VTI {{ ( 500 ) X }}",
+      "  Assets:Broker  -5 VTI {{ ( 500 ) /ESZ26 }}",
+      "  Assets:Broker  -5 VTI {{ ( 500 )/ESZ26 }}",
+      "  Assets:Cash",
+      "",
+    ].join("\n");
+    expect(withCompoundTotalCosts(source).split("\n")).toEqual([
+      '2026-08-22 * "cover and sell"',
+      "  Assets:Broker  5 VTI { 0 # ( 500 ) USD }",
+      "  Assets:Broker  -5 VTI { 0 # ( 250 * 2 ) USD }",
+      "  Assets:Broker  -5 VTI { 0 # + ( 500 ) USD }",
+      "  Assets:Broker  -5 VTI { 0 # - ( - 500 ) USD }",
+      "  Assets:Broker  -5 VTI { 0 # ( + 500 ) USD }",
+      "  Assets:Broker  -5 VTI { 0 # - ( 500 ) USD }",
+      "  Assets:Broker  -5 VTI { 0 # (\t500\t) USD }",
+      "  Assets:Broker  -5 VTI { 0 # ( ( 500 ) ) USD }",
+      "  Assets:Broker  -5 VTI { 0 # ( 1,000 + 2,000 ) USD }",
+      '  Assets:Broker  -5 VTI { 0 # ( 500 ) USD, 2026-01-02, "lot1" }',
+      '  Assets:Broker  -5 VTI { 2026-01-02, 0 # ( 500 ) USD, "lot1" }',
+      "  Assets:Broker  -5 VTI { 0 # ( 500 )USD }",
+      "  Assets:Broker  -5 VTI { 0 # ( 500 ) X }",
+      "  Assets:Broker  -5 VTI { 0 # ( 500 ) /ESZ26 }",
+      "  Assets:Broker  -5 VTI { 0 # ( 500 )/ESZ26 }",
+      "  Assets:Cash",
+      "",
+    ]);
+  });
+
   it("leaves a per-unit or compound cost, a total with no number or currency, and a malformed total alone", () => {
     const source = [
       '2026-08-22 * "sell"',
@@ -2263,6 +2306,7 @@ describe("withCompoundTotalCosts", () => {
       "  Assets:Broker  -5 VTI {{USD}}",
       '  Assets:Broker  -5 VTI {{"lotA"}}',
       "  Assets:Broker  -5 VTI {{2026-08-21}}",
+      "  Assets:Broker  -5 VTI {{ 2026-01-02 }}",
       "  Assets:Broker  -5 VTI {{}}",
       "  Assets:Broker  -5 VTI {{500 USD,}}",
       "  Assets:Broker  -5 VTI {{,500 USD}}",
@@ -2270,6 +2314,15 @@ describe("withCompoundTotalCosts", () => {
       "  Assets:Broker  -5 VTI {{500 USD *}}",
       "  Assets:Broker  -5 VTI {{500 USD, 600 USD}}",
       "  Assets:Broker  -5 VTI {{1000/4/2 USD}}",
+      "  Assets:Broker  -5 VTI {{ foo USD }}",
+      "  Assets:Broker  -5 VTI {{ ( 2026-01-02 ) USD }}",
+      "  Assets:Broker  -5 VTI {{ +2026-01-02 USD }}",
+      "  Assets:Broker  -5 VTI {{ ( 500 USD }}",
+      "  Assets:Broker  -5 VTI {{ 500 ) USD }}",
+      "  Assets:Broker  -5 VTI {{ ( ) USD }}",
+      "  Assets:Broker  -5 VTI {{ 500 + USD }}",
+      "  Assets:Broker  -5 VTI {{ 500 / USD }}",
+      "  Assets:Broker  -5 VTI {{ 500 500 USD }}",
       "  Assets:Cash",
       "",
     ].join("\n");
@@ -2298,13 +2351,25 @@ describe("withCompoundTotalCosts", () => {
   it("is applied to the files the engine parses, after a leading zero, keeping lines", () => {
     const files = {
       "main.bean": 'include "b.bean"\n',
-      "b.bean":
-        '2026-08-22 *\n  Assets:Broker  -5 VTI {{.5 USD, "lotA"}}\n  Assets:Cash\n',
+      "b.bean": [
+        "2026-08-22 *",
+        '  Assets:Broker  -5 VTI {{.5 USD, "lotA"}}',
+        "  Assets:Broker  -5 VTI {{ ( .5 * 1000 ) USD }}",
+        "  Assets:Broker  -5 VTI {{ ( 500 ) }}",
+        "  Assets:Cash  500 USD",
+        "",
+      ].join("\n"),
     };
     expect(parseableFiles(files, "main.bean")).toEqual({
       "main.bean": 'include "b.bean"\n',
-      "b.bean":
-        '2026-08-22 *\n  Assets:Broker  -5 VTI {0 # 0.5 USD, "lotA"}\n  Assets:Cash\n',
+      "b.bean": [
+        "2026-08-22 *",
+        '  Assets:Broker  -5 VTI {0 # 0.5 USD, "lotA"}',
+        "  Assets:Broker  -5 VTI { 0 # ( 0.5 * 1000 ) USD }",
+        "  Assets:Broker  -5 VTI { 0 # ( 500 ) USD }",
+        "  Assets:Cash  500 USD",
+        "",
+      ].join("\n"),
     });
     const malformed = {
       "main.bean": "2026-08-22 *\n  Assets:Broker  -5 VTI {{500 USD,}}\n",

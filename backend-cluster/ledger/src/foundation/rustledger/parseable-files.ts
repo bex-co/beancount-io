@@ -803,13 +803,58 @@ const COST_COMMA_RE = withStockLines(
 const COST_OTHER_PART_RE = withStockLines(
   /^\s*(?:"(?:[^"\\]|\\.)*"|\d{4,}[-/]\d+[-/]\d+|\*)\s*$/u,
 );
+/** A date, which Beancount's lexer prefers to a number it starts with. */
+const DATE_TOKEN_RE = /^\d{4,}[-/]\d+[-/]\d+/u;
+/** A number as Beancount lexes it: `5`, `1,000.50`, `5.`. */
+const NUMBER_TOKEN_RE = /^(?:\d[\d,]*\d|\d)(?:\.\d*)?/u;
+
 /**
- * A cost's amount: a number, or an expression of numbers, then a currency,
- * the space between them optional (`500 USD`, `500USD`, `(250*2) USD`,
- * `+500 USD`), and not a date.
+ * Whether `text` is one number or one expression of numbers, signs, `+ - * /`
+ * and balanced parentheses, as Beancount's grammar reads a cost number, so a
+ * malformed one is never rewritten or blanked out of its syntax error.
+ */
+function isNumberExpression(text: string): boolean {
+  let rest = text.trim();
+  let depth = 0;
+  let operand = true;
+  while (rest !== "") {
+    const next = rest[0];
+    if (operand && (next === "-" || next === "+" || next === "(")) {
+      if (next === "(") depth += 1;
+      rest = rest.slice(1);
+    } else if (operand) {
+      const number = NUMBER_TOKEN_RE.exec(rest);
+      if (number === null || DATE_TOKEN_RE.test(rest)) return false;
+      rest = rest.slice(number[0].length);
+      operand = false;
+    } else if (next === ")" && depth > 0) {
+      depth -= 1;
+      rest = rest.slice(1);
+    } else if ("+-*/".includes(next)) {
+      operand = true;
+      rest = rest.slice(1);
+    } else {
+      return false;
+    }
+    rest = rest.trimStart();
+  }
+  return !operand && depth === 0;
+}
+
+/**
+ * A cost's amount: a number expression followed by a currency, the space
+ * between them optional (`500 USD`, `500USD`, `( 250 * 2 ) USD`,
+ * `+ ( 500 ) USD`), its expression captured for {@link isNumberExpression}
+ * (w31-routine/581).
  */
 const COST_AMOUNT_PART_RE =
-  /^\s*(?!\d{4,}[-/]\d+[-/]\d)[-+(]*\d[\d,.+\-*/() \t]*?\/?[A-Z][A-Z0-9'._-]*\s*$/u;
+  /^\s*([\d,.+\-*/() \t\r]*?)\/?[A-Z][A-Z0-9'._-]*\s*$/u;
+
+/** Whether `part` is a valid cost amount (a number expression and a currency). */
+function isCostAmountPart(part: string): boolean {
+  const match = COST_AMOUNT_PART_RE.exec(part);
+  return match !== null && isNumberExpression(match[1]!);
+}
 
 /**
  * The compound `{… 0 # T C …}` Beancount reads the total cost `{{…}}` with
@@ -826,7 +871,7 @@ function compoundTotalCost(inner: string): string | undefined {
     inner.slice(start, commas[at] ?? inner.length),
   );
   const amounts = parts.flatMap((part, at) =>
-    COST_AMOUNT_PART_RE.test(part) ? [at] : [],
+    isCostAmountPart(part) ? [at] : [],
   );
   if (
     amounts.length !== 1 ||
@@ -843,20 +888,21 @@ function compoundTotalCost(inner: string): string | undefined {
 
 /**
  * `source` with each total cost (`{{500 USD}}`, `{{500 USD, "lotA"}}`,
- * `{{500USD}}`, `{{(250*2) USD}}`) written as the compound `{0 # 500 USD}`
- * with its labels, dates and `*` kept in place. Beancount reads the two as one
- * `CostSpec(number_per=0, number_total=500)`. rustledger 0.24 books a
- * reduction written the first way against the sale's date, so
- * `-5 VTI {{500 USD}}` found no lot, was refused `No matching lot` and left
- * out of every balance, and a positive one that covers a short panicked the
- * engine, failing the whole load; the compound books the lot whose per-unit
- * cost is the total over the units, and refuses a total that matches none, as
- * stock does (w31-routine/187, w31-routine/188). A buy books the same either way. A total that
- * is already a compound, has no currency or is a syntax error (`{{500 USD,}}`)
- * stays as written. Strings and `;` comments are matched whole and left as
- * they are; no line moves. Upstream fixed the booking after 0.24
- * (rustledger#2306, #2325); the live check in `scripts/bare-total-cost-sale.ts`
- * (`verify:rustledger`) shows when the engine no longer needs this.
+ * `{{500USD}}`, `{{(250*2) USD}}`, `{{ ( 500 ) USD }}`) written as the
+ * compound `{0 # 500 USD}` with its labels, dates and `*` kept in place.
+ * Beancount reads the two as one `CostSpec(number_per=0, number_total=500)`.
+ * rustledger 0.24 books a reduction written the first way against the sale's
+ * date, so `-5 VTI {{500 USD}}` found no lot, was refused `No matching lot`
+ * and left out of every balance, and a positive one that covers a short
+ * panicked the engine, failing the whole load; the compound books the lot
+ * whose per-unit cost is the total over the units, and refuses a total that
+ * matches none, as stock does (w31-routine/187, w31-routine/188,
+ * w31-routine/581). A buy books the same either way. A total that is already a
+ * compound, has no currency or is a syntax error (`{{500 USD,}}`) stays as
+ * written. Strings and `;` comments are matched whole and left as they are; no
+ * line moves. Upstream fixed the booking after 0.24 (rustledger#2306, #2325);
+ * the live check in `scripts/bare-total-cost-sale.ts` (`verify:rustledger`)
+ * shows when the engine no longer needs this.
  */
 export function withCompoundTotalCosts(source: string): string {
   if (!source.includes("{{")) return source;
@@ -886,43 +932,6 @@ const ONE_NUMBER_COMPOUND_RE = new RegExp(
   String.raw`^(\s*(?:${HASH}([^#]*?)|([^#]*?)${HASH})\s*)\/?[A-Z][A-Z0-9'._-]*\s*$`,
   "u",
 );
-/** A date, which Beancount's lexer prefers to a number it starts with. */
-const DATE_TOKEN_RE = /^\d{4,}[-/]\d+[-/]\d+/u;
-/** A number as Beancount lexes it: `5`, `1,000.50`, `5.`. */
-const NUMBER_TOKEN_RE = /^(?:\d[\d,]*\d|\d)(?:\.\d*)?/u;
-
-/**
- * Whether `text` is one number or one expression of numbers, signs, `+ - * /`
- * and balanced parentheses, as Beancount's grammar reads a cost number, so a
- * malformed one is never blanked out of its syntax error.
- */
-function isNumberExpression(text: string): boolean {
-  let rest = text.trim();
-  let depth = 0;
-  let operand = true;
-  while (rest !== "") {
-    const next = rest[0];
-    if (operand && (next === "-" || next === "+" || next === "(")) {
-      if (next === "(") depth += 1;
-      rest = rest.slice(1);
-    } else if (operand) {
-      const number = NUMBER_TOKEN_RE.exec(rest);
-      if (number === null || DATE_TOKEN_RE.test(rest)) return false;
-      rest = rest.slice(number[0].length);
-      operand = false;
-    } else if (next === ")" && depth > 0) {
-      depth -= 1;
-      rest = rest.slice(1);
-    } else if ("+-*/".includes(next)) {
-      operand = true;
-      rest = rest.slice(1);
-    } else {
-      return false;
-    }
-    rest = rest.trimStart();
-  }
-  return !operand && depth === 0;
-}
 
 /**
  * The cost `{…}` with inside `inner` with its compound amount's number and
