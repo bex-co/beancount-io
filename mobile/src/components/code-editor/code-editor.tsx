@@ -7,18 +7,23 @@ import {
   type DOMProps,
 } from "expo/dom";
 import {
+  Decoration,
+  type DecorationSet,
   EditorView,
   keymap,
   lineNumbers,
   highlightActiveLine,
   highlightActiveLineGutter,
   drawSelection,
+  ViewPlugin,
+  type ViewUpdate,
 } from "@codemirror/view";
 import {
   Compartment,
   EditorState,
   Extension,
   Prec,
+  RangeSetBuilder,
   Text,
 } from "@codemirror/state";
 import {
@@ -31,6 +36,7 @@ import {
   StreamLanguage,
   indentService,
   syntaxHighlighting,
+  syntaxTree,
   HighlightStyle,
   indentUnit,
 } from "@codemirror/language";
@@ -41,6 +47,7 @@ import { detectIndentUnit, INSERT_INDENT, wrapSelection } from "./indent-unit";
 import { jumpScrollTop } from "./jump-scroll";
 import { editorFontSize } from "./editor-font";
 import { DRAFT_DEBOUNCE_MS } from "./editor-recovery";
+import { amountRuns, lineColumns } from "./amount-runs";
 import { EDITOR_LINE_SEPARATOR, editorText, pastedText } from "./editor-text";
 import {
   beancountIndent,
@@ -115,6 +122,82 @@ const beancountStreamLanguage = StreamLanguage.define<BeancountState>({
   copyState: copyBeancountState,
 });
 
+// A wrapped line breaks at its last space that fits, and in `-120.40 USD` that
+// was the one before the currency, which went to a line of its own
+// (w23-routine/427). Each amount is marked `white-space: pre`, so the line
+// breaks before it and the amount moves whole. An outer decoration, so the
+// highlighter's number and currency spans do not split the mark at the space.
+const amountRunMark = Decoration.mark({ class: "cm-amount" });
+
+/** The columns one line of the editor holds, from its first line's box. */
+function editorLineColumns(view: EditorView): number {
+  const line = view.contentDOM.querySelector<HTMLElement>(".cm-line");
+  if (!line) return 0;
+  const style = getComputedStyle(line);
+  return lineColumns(
+    line.clientWidth -
+      parseFloat(style.paddingLeft) -
+      parseFloat(style.paddingRight),
+    view.defaultCharacterWidth,
+  );
+}
+
+function amountDecorations(view: EditorView, columns: number): DecorationSet {
+  const builder = new RangeSetBuilder<Decoration>();
+  const { doc } = view.state;
+  const { from, to } = view.viewport;
+  // A string that opened above the viewport: its first line is a string token.
+  let inString =
+    syntaxTree(view.state).resolveInner(doc.lineAt(from).from, 1).name ===
+    "string";
+  for (let pos = from; pos <= to;) {
+    const line = doc.lineAt(pos);
+    const { runs, endsInString } = amountRuns(line.text, {
+      startsInString: inString,
+      maxLength: columns,
+    });
+    for (const run of runs) {
+      builder.add(line.from + run.from, line.from + run.to, amountRunMark);
+    }
+    inString = endsInString;
+    pos = line.to + 1;
+  }
+  return builder.finish();
+}
+
+class AmountRunView {
+  columns: number;
+  decorations: DecorationSet;
+
+  constructor(view: EditorView) {
+    this.columns = editorLineColumns(view);
+    this.decorations = amountDecorations(view, this.columns);
+  }
+
+  update(update: ViewUpdate) {
+    // A new width or text size changes which amounts fit on a line.
+    const columns = update.geometryChanged
+      ? editorLineColumns(update.view)
+      : this.columns;
+    if (
+      columns !== this.columns ||
+      update.docChanged ||
+      update.viewportChanged ||
+      syntaxTree(update.state) !== syntaxTree(update.startState)
+    ) {
+      this.columns = columns;
+      this.decorations = amountDecorations(update.view, columns);
+    }
+  }
+}
+
+const amountRunPlugin = ViewPlugin.fromClass(AmountRunView, {
+  provide: (plugin) =>
+    EditorView.outerDecorations.of(
+      (view) => view.plugin(plugin)?.decorations ?? Decoration.none,
+    ),
+});
+
 // Enter indents a posting under its header and puts a new date at column 0
 // (w21/338); without a rule the line's own indentation was copied, so a date
 // typed after a posting was indented and bean-check refused it ("unexpected
@@ -126,6 +209,8 @@ const beancountLanguage: Extension = [
   indentService.of((cx, pos) =>
     beancountIndent(cx.lineAt(pos, -1).text, cx.textAfterPos(pos), cx.unit),
   ),
+  amountRunPlugin,
+  EditorView.baseTheme({ ".cm-amount": { whiteSpace: "pre" } }),
 ];
 
 // ─── Theme extensions ─────────────────────────────────────────────────────────

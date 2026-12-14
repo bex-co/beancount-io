@@ -32,4 +32,21 @@ describe("code editor line wrapping", () => {
   it("leaves wrapping out of the language compartment, initially and on reconfigure", () => {
     expect(count(compact, "beancount?beancountLanguage:[]")).toBe(2);
   });
+
+  // w23-routine/427: wrapping broke `-120.40 USD` at its space, leaving the
+  // currency on a line of its own.
+  it("keeps amounts whole in Beancount files", () => {
+    const start = source.indexOf("const beancountLanguage: Extension = [");
+    const language = source.slice(start, source.indexOf("];", start));
+    expect(start === -1).toBe(false);
+    expect(/^\s*amountRunPlugin,$/mu.test(language)).toBe(true);
+    expect(
+      compact.includes(
+        'EditorView.baseTheme({".cm-amount":{whiteSpace:"pre"}})',
+      ),
+    ).toBe(true);
+    expect(compact.includes('Decoration.mark({class:"cm-amount"})')).toBe(true);
+    // Outside the highlighter's spans, which would split the mark at the space.
+    expect(compact.includes("EditorView.outerDecorations.of(")).toBe(true);
+  });
 });
