@@ -55,6 +55,8 @@ function fixture(
     accounts?: string[];
     /** The currencies each account's `open` names; any unless listed (w1/444). */
     openCurrencies?: Record<string, string[]>;
+    /** Close directives in the ledger, for closed-account budget validation (w1/468). */
+    closes?: { account: string; date: string; lineno: number }[];
   } = {},
 ) {
   const files = new Map(Object.entries(options.files ?? {}));
@@ -122,20 +124,38 @@ function fixture(
       data: Object.fromEntries(accounts.map((account) => [account, {}])),
     },
   }));
-  const getJournal = jest.fn(async () => ({
-    data: {
-      success: true,
+  const getJournal = jest.fn(
+    async (
+      _owner: string,
+      _name: string,
+      query?: { directive_types?: string[] },
+    ) => ({
       data: {
-        items: accounts.map((account, index) => ({
-          directive_type: "Open",
-          account,
-          currencies: options.openCurrencies?.[account] ?? null,
-          source: { path: "main.bean", lineno: index + 1 },
-        })),
-        total: accounts.length,
+        success: true,
+        data: query?.directive_types?.includes("Close")
+          ? {
+              items: (options.closes ?? []).map(
+                ({ account, date, lineno }) => ({
+                  directive_type: "Close",
+                  account,
+                  date,
+                  source: { path: "main.bean", lineno },
+                }),
+              ),
+              total: (options.closes ?? []).length,
+            }
+          : {
+              items: accounts.map((account, index) => ({
+                directive_type: "Open",
+                account,
+                currencies: options.openCurrencies?.[account] ?? null,
+                source: { path: "main.bean", lineno: index + 1 },
+              })),
+              total: accounts.length,
+            },
       },
-    },
-  }));
+    }),
+  );
   const favaClientFactory = {
     getPublicApiClient: async () => ({
       journal: { getJournal },
@@ -993,23 +1013,126 @@ describe("DirectiveAppendWorkflow", () => {
       expect(ledgerRepo.changeGeneratedFiles).not.toHaveBeenCalled();
     });
 
-    it("commits an unopened budget account when allowInvalid is true, without reading accounts", async () => {
-      const { workflow, ledgerRepo, getLedgerAccounts } = fixture({
-        files: { "main.bean": "" },
-      });
-      const result = await workflow.appendDirectiveText({
-        identity: IDENTITY,
-        ledgerId: LEDGER_ID,
-        input: {
-          text: budget("Expenses:NoSuchAccount"),
-          allowInvalid: true,
-        },
-      });
-      expect(result.success).toBe(true);
-      expect(result.valid).toBe(true);
-      expect(getLedgerAccounts).not.toHaveBeenCalled();
-      expect(ledgerRepo.changeGeneratedFiles).toHaveBeenCalledTimes(1);
-    });
+    it.each([
+      ["commit", false],
+      ["preview", true],
+    ])(
+      "reports an unopened budget as valid: false with allowInvalid on %s (w31-routine/587)",
+      async (_mode, dryRun) => {
+        const { workflow, ledgerRepo, getLedgerAccounts } = fixture({
+          files: { "main.bean": "" },
+        });
+        const result = await workflow.appendDirectiveText({
+          identity: IDENTITY,
+          ledgerId: LEDGER_ID,
+          input: {
+            text: budget("Expenses:NoSuchAccount"),
+            allowInvalid: true,
+            dryRun,
+          },
+        });
+        expect(result.success).toBe(true);
+        expect(result.dryRun).toBe(dryRun);
+        expect(result.valid).toBe(false);
+        expect(result.errorsBefore).toBe(0);
+        expect(result.errorsAfter).toBe(1);
+        expect(result.newErrors).toEqual([
+          {
+            message: expect.stringContaining(
+              "directive 0: budget account Expenses:NoSuchAccount is not opened in this ledger, nor is any account under it; nearest: Expenses:Food:Coffee, Expenses:Food:Groceries",
+            ),
+          },
+        ]);
+        expect(getLedgerAccounts).toHaveBeenCalledTimes(1);
+        expect(ledgerRepo.changeGeneratedFiles).toHaveBeenCalledTimes(
+          dryRun ? 0 : 1,
+        );
+      },
+    );
+
+    it.each([
+      ["commit", false],
+      ["preview", true],
+    ])(
+      "reports closed-account and wrong-currency budgets as valid: false with allowInvalid on %s (w31-routine/587)",
+      async (_mode, dryRun) => {
+        const closed = fixture({
+          files: { "main.bean": "" },
+          closes: [
+            { account: "Expenses:Food:Coffee", date: "2026-03-31", lineno: 9 },
+          ],
+        });
+        const closedRes = await closed.workflow.appendDirectiveText({
+          identity: IDENTITY,
+          ledgerId: LEDGER_ID,
+          input: {
+            text: budget("Expenses:Food:Coffee"),
+            allowInvalid: true,
+            dryRun,
+          },
+        });
+        expect(closedRes.valid).toBe(false);
+        expect(closedRes.errorsBefore).toBe(0);
+        expect(closedRes.errorsAfter).toBe(1);
+        expect(closedRes.newErrors).toEqual([
+          {
+            message: expect.stringContaining(
+              "directive 0: budget account Expenses:Food:Coffee is closed on 2026-03-31 at main.bean:9, on or before the budget's date 2026-08-30",
+            ),
+          },
+        ]);
+        expect(closed.ledgerRepo.changeGeneratedFiles).toHaveBeenCalledTimes(
+          dryRun ? 0 : 1,
+        );
+
+        const wrongCurrency = fixture({
+          files: { "main.bean": "" },
+          openCurrencies: { "Expenses:Food:Coffee": ["USD"] },
+        });
+        const currencyRes = await wrongCurrency.workflow.appendDirectiveText({
+          identity: IDENTITY,
+          ledgerId: LEDGER_ID,
+          input: {
+            text: budget("Expenses:Food:Coffee").replace("USD", "EUR"),
+            allowInvalid: true,
+            dryRun,
+          },
+        });
+        expect(currencyRes.valid).toBe(false);
+        expect(currencyRes.errorsBefore).toBe(0);
+        expect(currencyRes.errorsAfter).toBe(1);
+        expect(currencyRes.newErrors).toEqual([
+          {
+            message: expect.stringContaining(
+              "directive 0: Expenses:Food:Coffee is opened at main.bean:2 for USD only, so a EUR budget on Expenses:Food:Coffee would match no spending",
+            ),
+          },
+        ]);
+        expect(
+          wrongCurrency.ledgerRepo.changeGeneratedFiles,
+        ).toHaveBeenCalledTimes(dryRun ? 0 : 1);
+      },
+    );
+
+    it.each([false, true])(
+      "reports a valid budget as valid: true with allowInvalid (dryRun: %s)",
+      async (dryRun) => {
+        const { workflow } = fixture({ files: { "main.bean": "" } });
+        const result = await workflow.appendDirectiveText({
+          identity: IDENTITY,
+          ledgerId: LEDGER_ID,
+          input: {
+            text: budget("Expenses:Food:Coffee"),
+            allowInvalid: true,
+            dryRun,
+          },
+        });
+        expect(result.valid).toBe(true);
+        expect(result.errorsBefore).toBe(0);
+        expect(result.errorsAfter).toBe(0);
+        expect(result.newErrors).toEqual([]);
+      },
+    );
 
     it.each([
       ["an opened leaf account", budget("Expenses:Food:Coffee")],

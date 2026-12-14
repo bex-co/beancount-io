@@ -668,7 +668,7 @@ export function fileBudgetAccounts(text: string): {
   return { budgets, opens, closes };
 }
 
-/** A preview's projection with the budget findings added as new errors (w23-routine/221, w31-routine/094). */
+/** A write's projection (preview or allowInvalid commit) with the budget findings added as new errors (w23-routine/221, w31-routine/094, w31-routine/587). */
 export function withBudgetIssues(
   validation: ReportedProjection,
   issues: readonly ValidationError[],

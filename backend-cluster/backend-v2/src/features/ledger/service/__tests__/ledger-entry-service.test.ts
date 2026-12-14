@@ -651,11 +651,117 @@ describe("LedgerEntryService", () => {
         expect(mockAddBulkEntries).toHaveBeenCalledTimes(1);
       });
 
-      it("is recorded anyway with allowInvalid, without reading the accounts", async () => {
-        await add([budget("Expenses:NopeQa")], true);
-        expect(mockAddBulkEntries).toHaveBeenCalledTimes(1);
-        expect(mockGetLedgerAccounts).not.toHaveBeenCalled();
-      });
+      it.each([
+        ["commit", false],
+        ["preview", true],
+      ])(
+        "reports an unopened budget as valid: false with allowInvalid on %s (w31-routine/587)",
+        async (_mode, dryRun) => {
+          const result = await service.addBulkEntries(
+            IDENTITY,
+            "testuser",
+            "test-ledger",
+            [budget("Expenses:NopeQa")],
+            "web",
+            true,
+            dryRun,
+          );
+          expect(result.success).toBe(true);
+          expect(result.dryRun).toBe(dryRun);
+          expect(mockAddBulkEntries).toHaveBeenCalledTimes(1);
+          expect(mockGetLedgerAccounts).toHaveBeenCalledTimes(1);
+          expect(result.validation).toEqual({
+            errorsBefore: 0,
+            errorsAfter: 1,
+            newErrors: [
+              {
+                message: expect.stringContaining(
+                  "entry 0: budget account Expenses:NopeQa is not opened in this ledger, nor is any account under it",
+                ),
+              },
+            ],
+            valid: false,
+          });
+        },
+      );
+
+      it.each([false, true])(
+        "reports a valid budget as valid: true with allowInvalid (dryRun: %s)",
+        async (dryRun) => {
+          const result = await service.addBulkEntries(
+            IDENTITY,
+            "testuser",
+            "test-ledger",
+            [budget("Expenses:Food:Groceries")],
+            "web",
+            true,
+            dryRun,
+          );
+          expect(result.success).toBe(true);
+          expect(result.validation).toEqual({
+            errorsBefore: 0,
+            errorsAfter: 0,
+            newErrors: [],
+            valid: true,
+          });
+        },
+      );
+
+      it.each([
+        ["commit", false],
+        ["preview", true],
+      ])(
+        "reports a closed-account budget as valid: false with allowInvalid on %s (w31-routine/587)",
+        async (_mode, dryRun) => {
+          mockGetJournal.mockImplementation(
+            async (
+              _owner: string,
+              _name: string,
+              query?: { directive_types?: string[] },
+            ) => ({
+              data: {
+                success: true,
+                data: query?.directive_types?.includes("Close")
+                  ? {
+                      items: [
+                        {
+                          directive_type: "Close",
+                          account: "Expenses:Food:Groceries",
+                          date: "2023-12-31",
+                          source: { path: "main.bean", lineno: 9 },
+                        },
+                      ],
+                      total: 1,
+                    }
+                  : { items: [], total: 0 },
+              },
+            }),
+          );
+          const result = await service.addBulkEntries(
+            IDENTITY,
+            "testuser",
+            "test-ledger",
+            [budget("Expenses:Food:Groceries")],
+            "web",
+            true,
+            dryRun,
+          );
+          expect(result.success).toBe(true);
+          expect(mockAddBulkEntries).toHaveBeenCalledTimes(1);
+          expect(result.validation).toEqual({
+            errorsBefore: 0,
+            errorsAfter: 1,
+            newErrors: [
+              {
+                message: expect.stringContaining(
+                  "entry 0: budget account Expenses:Food:Groceries is closed on 2023-12-31 at main.bean:9, on or before the budget's date 2024-01-01",
+                ),
+              },
+            ],
+            valid: false,
+          });
+        },
+      );
 
       // w1/444: the CLI's w1/443 rule, on the ledger as the call leaves it.
       describe("in a currency its account's open forbids", () => {
@@ -726,12 +832,39 @@ describe("LedgerEntryService", () => {
           expect(mockAddBulkEntries).toHaveBeenCalledTimes(1);
         });
 
-        it("is recorded anyway with allowInvalid, without reading the opens", async () => {
-          mockGetJournal.mockResolvedValue(USD_ONLY);
-          await add([priced("EUR")], true);
-          expect(mockAddBulkEntries).toHaveBeenCalledTimes(1);
-          expect(mockGetJournal).not.toHaveBeenCalled();
-        });
+        it.each([
+          ["commit", false],
+          ["preview", true],
+        ])(
+          "reports currency mismatch as valid: false with allowInvalid on %s (w31-routine/587)",
+          async (_mode, dryRun) => {
+            mockGetJournal.mockResolvedValue(USD_ONLY);
+            const result = await service.addBulkEntries(
+              IDENTITY,
+              "testuser",
+              "test-ledger",
+              [priced("EUR")],
+              "web",
+              true,
+              dryRun,
+            );
+            expect(result.success).toBe(true);
+            expect(mockAddBulkEntries).toHaveBeenCalledTimes(1);
+            expect(mockGetJournal).toHaveBeenCalled();
+            expect(result.validation).toEqual({
+              errorsBefore: 0,
+              errorsAfter: 1,
+              newErrors: [
+                {
+                  message: expect.stringContaining(
+                    "entry 0: Expenses:Food:Groceries is opened at accounts.bean:7 for USD only, so a EUR budget on Expenses:Food:Groceries would match no spending",
+                  ),
+                },
+              ],
+              valid: false,
+            });
+          },
+        );
       });
     });
 

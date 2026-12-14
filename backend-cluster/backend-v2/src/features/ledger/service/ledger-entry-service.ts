@@ -807,53 +807,53 @@ class FavaLedgerEntryWriter implements ILedgerEntryWriter {
     }
     // A commit is refused for the first budget on an unopened account, on
     // one every account under it is closed by its date (w1/468), or in a
-    // currency its opens forbid (w1/444); a preview reports each as a new
-    // error with `valid:false` instead (w23-routine/221), like every other bean-check
-    // finding.
-    const budgetIssues = allowInvalid
-      ? []
-      : await checkBudgetAccountsExist({
-          favaApiClient,
-          ledgerOwner,
-          ledgerName,
-          budgets: inputs.flatMap((input, index) =>
-            input.type === "budget"
-              ? [
-                  {
-                    index,
-                    account: input.entry.account,
-                    currency: input.entry.amount.currency,
-                    date: input.entry.date,
-                  },
-                ]
-              : [],
-          ),
-          openedInCall: inputs.flatMap((input, index) =>
-            input.type === "open"
-              ? [
-                  {
-                    account: input.entry.account,
-                    currencies: input.entry.currencies ?? [],
-                    where: `entry ${index} of this call`,
-                  },
-                ]
-              : [],
-          ),
-          closedInCall: inputs.flatMap((input, index) =>
-            input.type === "close"
-              ? [
-                  {
-                    account: input.entry.account,
-                    date: input.entry.date,
-                    where: `entry ${index} of this call`,
-                  },
-                ]
-              : [],
-          ),
-          field: "entries",
-          itemLabel: "entry",
-        });
-    if ((!dryRun || refuseOnError) && budgetIssues[0]) throw budgetIssues[0];
+    // currency its opens forbid (w1/444); a preview and an allowInvalid
+    // write report each as a new error with `valid:false` instead
+    // (w23-routine/221, w31-routine/587), like every other bean-check finding.
+    const budgetIssues = await checkBudgetAccountsExist({
+      favaApiClient,
+      ledgerOwner,
+      ledgerName,
+      budgets: inputs.flatMap((input, index) =>
+        input.type === "budget"
+          ? [
+              {
+                index,
+                account: input.entry.account,
+                currency: input.entry.amount.currency,
+                date: input.entry.date,
+              },
+            ]
+          : [],
+      ),
+      openedInCall: inputs.flatMap((input, index) =>
+        input.type === "open"
+          ? [
+              {
+                account: input.entry.account,
+                currencies: input.entry.currencies ?? [],
+                where: `entry ${index} of this call`,
+              },
+            ]
+          : [],
+      ),
+      closedInCall: inputs.flatMap((input, index) =>
+        input.type === "close"
+          ? [
+              {
+                account: input.entry.account,
+                date: input.entry.date,
+                where: `entry ${index} of this call`,
+              },
+            ]
+          : [],
+      ),
+      field: "entries",
+      itemLabel: "entry",
+    });
+    if (!allowInvalid && (!dryRun || refuseOnError) && budgetIssues[0]) {
+      throw budgetIssues[0];
+    }
 
     // Fetch routing options once for the whole batch.
     const bcioData = await this.fetchBcioOptions(

@@ -369,7 +369,7 @@ export class DirectiveAppendWorkflow implements IDirectiveAppendWorkflow {
         identity,
         targets.map(({ path: p, content }) => ({ path: p, content })),
       ),
-      allowInvalid || budgets.length === 0
+      budgets.length === 0
         ? Promise.resolve([])
         : this.checkBudgetAccounts(
             ledgerId,

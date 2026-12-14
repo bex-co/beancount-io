@@ -3154,16 +3154,114 @@ describe.each(["rest", "gql", "mcp"] as const)(
       }
     });
 
-    it("commits an unopened budget account when allowInvalid is true without reading accounts", async () => {
+    it.each([
+      ["commit", false],
+      ["preview", true],
+    ])(
+      "reports an unopened budget account as valid: false when allowInvalid is true on %s (w31-routine/587)",
+      async (_mode, dryRun) => {
+        const f = await fixture();
+        try {
+          const res = await f.call(surface, {
+            text: budget("Expenses:NoSuchAccount"),
+            allowInvalid: true,
+            ...(dryRun && { dryRun: true }),
+          });
+          expect(res.ok).toBe(true);
+          expect(f.getLedgerAccounts).toHaveBeenCalledTimes(1);
+          expect(f.changeLedgerFiles).toHaveBeenCalledTimes(dryRun ? 0 : 1);
+          const data = res.ok ? (res.data as Record<string, unknown>) : {};
+          expect(data.validation ?? data).toMatchObject({
+            errorsBefore: 0,
+            errorsAfter: 1,
+            valid: false,
+            newErrors: [
+              {
+                message: expect.stringContaining(
+                  "directive 0: budget account Expenses:NoSuchAccount is not opened in this ledger, nor is any account under it; nearest: Expenses:Food:Coffee, Expenses:Food:Groceries",
+                ),
+              },
+            ],
+          });
+          if (surface === "mcp") {
+            expect(data.summary).toContain("1 new bean-check error");
+          }
+        } finally {
+          await f.close();
+        }
+      },
+    );
+
+    it.each([false, true])(
+      "keeps a valid budget valid: true with allowInvalid (dryRun: %s)",
+      async (dryRun) => {
+        const f = await fixture();
+        try {
+          const res = await f.call(surface, {
+            text: budget("Expenses:Food:Coffee"),
+            allowInvalid: true,
+            ...(dryRun && { dryRun: true }),
+          });
+          expect(res.ok).toBe(true);
+          const data = res.ok ? (res.data as Record<string, unknown>) : {};
+          expect(data.validation ?? data).toMatchObject({
+            errorsBefore: 0,
+            errorsAfter: 0,
+            valid: true,
+            newErrors: [],
+          });
+          if (surface === "mcp") {
+            expect(data.summary).toContain("No new bean-check errors.");
+          }
+        } finally {
+          await f.close();
+        }
+      },
+    );
+
+    it("caches and replays truthful valid: false for an unopened budget commit under requestId (w31-routine/587)", async () => {
+      fakeRedisIdempotencyState.reset();
       const f = await fixture();
+      const requestId = `budget-allow-invalid-${surface}`;
       try {
-        const res = await f.call(surface, {
+        const first = await f.call(surface, {
           text: budget("Expenses:NoSuchAccount"),
           allowInvalid: true,
+          requestId,
         });
-        expect(res.ok).toBe(true);
-        expect(f.getLedgerAccounts).not.toHaveBeenCalled();
+        const replay = await f.call(surface, {
+          text: budget("Expenses:NoSuchAccount"),
+          allowInvalid: true,
+          requestId,
+        });
+        const previewReplay = await f.call(surface, {
+          text: budget("Expenses:NoSuchAccount"),
+          allowInvalid: true,
+          dryRun: true,
+          requestId,
+        });
+        expect(first.ok).toBe(true);
+        expect(replay.ok).toBe(true);
+        expect(previewReplay.ok).toBe(true);
         expect(f.changeLedgerFiles).toHaveBeenCalledTimes(1);
+        for (const res of [first, replay, previewReplay]) {
+          const data = res.ok ? (res.data as Record<string, unknown>) : {};
+          expect(data.validation ?? data).toMatchObject({
+            errorsBefore: 0,
+            errorsAfter: 1,
+            valid: false,
+            newErrors: [
+              {
+                message: expect.stringContaining(
+                  "directive 0: budget account Expenses:NoSuchAccount is not opened in this ledger, nor is any account under it",
+                ),
+              },
+            ],
+          });
+          if (surface === "mcp") {
+            expect(data.summary).toContain("1 new bean-check error");
+          }
+        }
       } finally {
         await f.close();
       }
@@ -3289,19 +3387,40 @@ describe.each(["rest", "gql", "mcp"] as const)(
       }
     });
 
-    it("commits it when allowInvalid is true", async () => {
-      const f = await limited();
-      try {
-        const res = await f.call(surface, {
-          text: budget("Expenses:Food", "EUR"),
-          allowInvalid: true,
-        });
-        expect(res.ok).toBe(true);
-        expect(f.changeLedgerFiles).toHaveBeenCalledTimes(1);
-      } finally {
-        await f.close();
-      }
-    });
+    it.each([
+      ["commit", false],
+      ["preview", true],
+    ])(
+      "reports currency mismatch as valid: false when allowInvalid is true on %s (w31-routine/587)",
+      async (_mode, dryRun) => {
+        const f = await limited();
+        try {
+          const res = await f.call(surface, {
+            text: budget("Expenses:Food", "EUR"),
+            allowInvalid: true,
+            ...(dryRun && { dryRun: true }),
+          });
+          expect(res.ok).toBe(true);
+          expect(f.changeLedgerFiles).toHaveBeenCalledTimes(dryRun ? 0 : 1);
+          const data = res.ok ? (res.data as Record<string, unknown>) : {};
+          expect(data.validation ?? data).toMatchObject({
+            errorsBefore: 0,
+            errorsAfter: 1,
+            valid: false,
+            newErrors: [
+              {
+                message: expect.stringContaining(`directive 0: ${COFFEE_USD}`),
+              },
+            ],
+          });
+          if (surface === "mcp") {
+            expect(data.summary).toContain("1 new bean-check error");
+          }
+        } finally {
+          await f.close();
+        }
+      },
+    );
 
     it.each([
       ["a currency one open under it allows", budget("Expenses:Food", "CAD")],
@@ -3529,19 +3648,42 @@ describe.each(["rest", "gql", "mcp"] as const)(
       }
     });
 
-    it("commits it when allowInvalid is true", async () => {
-      const f = await closedCoffee();
-      try {
-        const res = await f.call(surface, {
-          text: budget("Expenses:Food:Coffee", "2026-04-01"),
-          allowInvalid: true,
-        });
-        expect(res.ok).toBe(true);
-        expect(f.changeLedgerFiles).toHaveBeenCalledTimes(1);
-      } finally {
-        await f.close();
-      }
-    });
+    it.each([
+      ["commit", false],
+      ["preview", true],
+    ])(
+      "reports a closed-account budget as valid: false when allowInvalid is true on %s (w31-routine/587)",
+      async (_mode, dryRun) => {
+        const f = await closedCoffee();
+        try {
+          const res = await f.call(surface, {
+            text: budget("Expenses:Food:Coffee", "2026-04-01"),
+            allowInvalid: true,
+            ...(dryRun && { dryRun: true }),
+          });
+          expect(res.ok).toBe(true);
+          expect(f.changeLedgerFiles).toHaveBeenCalledTimes(dryRun ? 0 : 1);
+          const data = res.ok ? (res.data as Record<string, unknown>) : {};
+          expect(data.validation ?? data).toMatchObject({
+            errorsBefore: 0,
+            errorsAfter: 1,
+            valid: false,
+            newErrors: [
+              {
+                message: expect.stringContaining(
+                  `directive 0: ${CLOSED("2026-04-01")}`,
+                ),
+              },
+            ],
+          });
+          if (surface === "mcp") {
+            expect(data.summary).toContain("1 new bean-check error");
+          }
+        } finally {
+          await f.close();
+        }
+      },
+    );
 
     it.each([
       [

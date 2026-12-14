@@ -2369,22 +2369,93 @@ describe.each(["rest", "gql", "mcp"])(
       }
     });
 
-    it("commits an unopened budget account when allowInvalid is true without reading accounts", async () => {
-      const f = await fixture();
-      const text = budget("Expenses:DoesNotExist");
-      try {
-        const result = await f.call(surface, "update", {
-          ...args("update"),
-          newContent: text,
-          allowInvalid: true,
-        });
-        expect(result.success).toBe(true);
-        expect(f.slices.get(ENTRY1)).toBe(text);
-        expect(f.getLedgerAccounts).not.toHaveBeenCalled();
-      } finally {
-        await f.close();
-      }
-    });
+    it.each([
+      ["commit", false],
+      ["preview", true],
+    ])(
+      "reports an unopened budget account as valid: false when allowInvalid is true on %s (w31-routine/587)",
+      async (_mode, dryRun) => {
+        const f = await fixture();
+        const before = [...f.slices];
+        const text = budget("Expenses:DoesNotExist");
+        try {
+          const result = await f.call(
+            surface,
+            "update",
+            {
+              ...args("update"),
+              newContent: text,
+              allowInvalid: true,
+              ...(dryRun && dryFlag()),
+            },
+            dryRun
+              ? ""
+              : "errorsBefore errorsAfter newErrors { message source } valid",
+          );
+          expect(result.success).toBe(true);
+          if (dryRun) {
+            expect([...f.slices]).toEqual(before);
+          } else {
+            expect(f.slices.get(ENTRY1)).toBe(text);
+          }
+          expect(f.getLedgerAccounts).toHaveBeenCalledTimes(1);
+          const body = result.result as Record<string, any>;
+          expect(surface === "mcp" ? body.validation : body).toMatchObject({
+            errorsBefore: 0,
+            errorsAfter: 1,
+            valid: false,
+            newErrors: [
+              {
+                message: expect.stringContaining(
+                  "entry 0: budget account Expenses:DoesNotExist is not opened in this ledger, nor is any account under it; nearest: Expenses:Food:Coffee, Expenses:Food:Groceries",
+                ),
+              },
+            ],
+          });
+          if (surface === "mcp") {
+            expect(body.summary).toContain("1 new bean-check error");
+          }
+        } finally {
+          await f.close();
+        }
+      },
+    );
+
+    it.each([false, true])(
+      "keeps a valid budget valid: true when allowInvalid is true (dryRun: %s)",
+      async (dryRun) => {
+        const f = await fixture();
+        const text = budget("Expenses:Food:Coffee");
+        try {
+          const result = await f.call(
+            surface,
+            "update",
+            {
+              ...args("update"),
+              newContent: text,
+              allowInvalid: true,
+              ...(dryRun && dryFlag()),
+            },
+            dryRun
+              ? ""
+              : "errorsBefore errorsAfter newErrors { message source } valid",
+          );
+          expect(result.success).toBe(true);
+          const body = result.result as Record<string, any>;
+          expect(surface === "mcp" ? body.validation : body).toMatchObject({
+            errorsBefore: 0,
+            errorsAfter: 0,
+            valid: true,
+            newErrors: [],
+          });
+          if (surface === "mcp") {
+            expect(body.summary).toContain("No new bean-check errors.");
+          }
+        } finally {
+          await f.close();
+        }
+      },
+    );
 
     it.each([
       ["opened leaf account", "Expenses:Food:Coffee"],
@@ -2809,21 +2880,54 @@ describe.each(["rest", "gql", "mcp"])(
         }
       });
 
-      it("commits it when allowInvalid is true", async () => {
-        const f = await limited();
-        const text = priced("Expenses:Food:Coffee", "USDD");
-        try {
-          const result = await f.call(surface, "update", {
-            ...args("update"),
-            newContent: text,
-            allowInvalid: true,
-          });
-          expect(result.success).toBe(true);
-          expect(f.slices.get(ENTRY1)).toBe(text);
-        } finally {
-          await f.close();
-        }
-      });
+      it.each([
+        ["commit", false],
+        ["preview", true],
+      ])(
+        "reports currency mismatch as valid: false when allowInvalid is true on %s (w31-routine/587)",
+        async (_mode, dryRun) => {
+          const f = await limited();
+          const before = [...f.slices];
+          const text = priced("Expenses:Food:Coffee", "USDD");
+          try {
+            const result = await f.call(
+              surface,
+              "update",
+              {
+                ...args("update"),
+                newContent: text,
+                allowInvalid: true,
+                ...(dryRun && dryFlag()),
+              },
+              dryRun
+                ? ""
+                : "errorsBefore errorsAfter newErrors { message source } valid",
+            );
+            expect(result.success).toBe(true);
+            if (dryRun) {
+              expect([...f.slices]).toEqual(before);
+            } else {
+              expect(f.slices.get(ENTRY1)).toBe(text);
+            }
+            const body = result.result as Record<string, any>;
+            expect(surface === "mcp" ? body.validation : body).toMatchObject({
+              errorsBefore: 0,
+              errorsAfter: 1,
+              valid: false,
+              newErrors: [
+                {
+                  message: expect.stringContaining(COFFEE),
+                },
+              ],
+            });
+            if (surface === "mcp") {
+              expect(body.summary).toContain("1 new bean-check error");
+            }
+          } finally {
+            await f.close();
+          }
+        },
+      );
 
       // w31-routine/276: Beancount reads the amount `40 + 10 USD` as 50 USD and
       // `50.00EUR` as 50.00 EUR; the check read the `+` as the currency.
@@ -2996,21 +3100,54 @@ describe.each(["rest", "gql", "mcp"])(
       }
     });
 
-    it("commits it when allowInvalid is true", async () => {
-      const f = await closedCoffee();
-      const text = budget("Expenses:Food:Coffee", "2026-04-01");
-      try {
-        const result = await f.call(surface, "update", {
-          ...args("update"),
-          newContent: text,
-          allowInvalid: true,
-        });
-        expect(result.success).toBe(true);
-        expect(f.slices.get(ENTRY1)).toBe(text);
-      } finally {
-        await f.close();
-      }
-    });
+    it.each([
+      ["commit", false],
+      ["preview", true],
+    ])(
+      "reports a closed-account budget as valid: false when allowInvalid is true on %s (w31-routine/587)",
+      async (_mode, dryRun) => {
+        const f = await closedCoffee();
+        const before = [...f.slices];
+        const text = budget("Expenses:Food:Coffee", "2026-04-01");
+        try {
+          const result = await f.call(
+            surface,
+            "update",
+            {
+              ...args("update"),
+              newContent: text,
+              allowInvalid: true,
+              ...(dryRun && dryFlag()),
+            },
+            dryRun
+              ? ""
+              : "errorsBefore errorsAfter newErrors { message source } valid",
+          );
+          expect(result.success).toBe(true);
+          if (dryRun) {
+            expect([...f.slices]).toEqual(before);
+          } else {
+            expect(f.slices.get(ENTRY1)).toBe(text);
+          }
+          const body = result.result as Record<string, any>;
+          expect(surface === "mcp" ? body.validation : body).toMatchObject({
+            errorsBefore: 0,
+            errorsAfter: 1,
+            valid: false,
+            newErrors: [
+              {
+                message: expect.stringContaining(CLOSED("2026-04-01")),
+              },
+            ],
+          });
+          if (surface === "mcp") {
+            expect(body.summary).toContain("1 new bean-check error");
+          }
+        } finally {
+          await f.close();
+        }
+      },
+    );
   },
 );
 

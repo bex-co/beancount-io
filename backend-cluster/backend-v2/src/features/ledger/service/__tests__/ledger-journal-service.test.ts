@@ -1265,6 +1265,7 @@ describe("LedgerJournalService", () => {
       const stubAccounts = (
         accounts: string[],
         currencies: Record<string, string[]> = {},
+        closes: { account: string; date: string; lineno: number }[] = [],
       ) => {
         mockGetLedgerAccounts.mockResolvedValue({
           data: {
@@ -1272,20 +1273,36 @@ describe("LedgerJournalService", () => {
             data: Object.fromEntries(accounts.map((a) => [a, {}])),
           },
         });
-        mockGetJournal.mockResolvedValue({
-          data: {
-            success: true,
+        mockGetJournal.mockImplementation(
+          async (
+            _owner: string,
+            _name: string,
+            query?: { directive_types?: string[] },
+          ) => ({
             data: {
-              items: accounts.map((account, index) => ({
-                directive_type: "Open",
-                account,
-                currencies: currencies[account] ?? null,
-                source: { path: "main.bean", lineno: index + 1 },
-              })),
-              total: accounts.length,
+              success: true,
+              data: query?.directive_types?.includes("Close")
+                ? {
+                    items: closes.map(({ account, date, lineno }) => ({
+                      directive_type: "Close",
+                      account,
+                      date,
+                      source: { path: "main.bean", lineno },
+                    })),
+                    total: closes.length,
+                  }
+                : {
+                    items: accounts.map((account, index) => ({
+                      directive_type: "Open",
+                      account,
+                      currencies: currencies[account] ?? null,
+                      source: { path: "main.bean", lineno: index + 1 },
+                    })),
+                    total: accounts.length,
+                  },
             },
-          },
-        });
+          }),
+        );
       };
 
       const okSliceResponse = (extra: Record<string, unknown> = {}) => ({
@@ -1415,32 +1432,145 @@ describe("LedgerJournalService", () => {
         );
       });
 
-      it("commits unopened budget when allowInvalid is true without reading accounts", async () => {
-        mockUpdateSourceSlice.mockResolvedValue(okSliceResponse());
+      it.each([
+        ["commit", false],
+        ["preview", true],
+      ])(
+        "reports unopened budget as valid: false when allowInvalid is true on %s (w31-routine/587)",
+        async (_mode, dryRun) => {
+          stubAccounts(["Expenses:Food:Coffee", "Expenses:Food:Groceries"]);
+          mockUpdateSourceSlice.mockResolvedValue(okSliceResponse());
 
-        const result = await service.updateSourceSlice({
-          ledgerId: LEDGER_ID,
-          identity: IDENTITY,
-          entryHash: HASH_OLD,
-          sha256sum: SHA_OLD,
-          newContent: UNOPENED_BUDGET,
-          allowInvalid: true,
-        });
-
-        expect(result.validation.valid).toBe(true);
-        expect(mockGetLedgerAccounts).not.toHaveBeenCalled();
-        expect(mockUpdateSourceSlice).toHaveBeenCalledWith(
-          "testowner",
-          "testledger",
-          {
-            entry_hash: HASH_OLD,
+          const result = await service.updateSourceSlice({
+            ledgerId: LEDGER_ID,
+            identity: IDENTITY,
+            entryHash: HASH_OLD,
             sha256sum: SHA_OLD,
-            new_content: UNOPENED_BUDGET,
+            newContent: UNOPENED_BUDGET,
             allowInvalid: true,
-          },
-          {},
-        );
-      });
+            dryRun,
+          });
+
+          expect(result.validation).toEqual({
+            errorsBefore: 0,
+            errorsAfter: 1,
+            newErrors: [
+              {
+                message: expect.stringContaining(
+                  "entry 0: budget account Expenses:DoesNotExist is not opened in this ledger, nor is any account under it; nearest: Expenses:Food:Coffee, Expenses:Food:Groceries",
+                ),
+              },
+            ],
+            valid: false,
+          });
+          expect(mockGetLedgerAccounts).toHaveBeenCalledTimes(1);
+          expect(mockUpdateSourceSlice).toHaveBeenCalledWith(
+            "testowner",
+            "testledger",
+            {
+              entry_hash: HASH_OLD,
+              sha256sum: SHA_OLD,
+              new_content: UNOPENED_BUDGET,
+              allowInvalid: true,
+              ...(dryRun && { dryRun: true }),
+            },
+            {},
+          );
+        },
+      );
+
+      it.each([
+        ["commit", false],
+        ["preview", true],
+      ])(
+        "reports closed-account and wrong-currency budgets as valid: false with allowInvalid on %s (w31-routine/587)",
+        async (_mode, dryRun) => {
+          stubAccounts(
+            ["Expenses:Food:Coffee"],
+            { "Expenses:Food:Coffee": ["USD"] },
+            [
+              {
+                account: "Expenses:Food:Coffee",
+                date: "2026-01-31",
+                lineno: 9,
+              },
+            ],
+          );
+          mockUpdateSourceSlice.mockResolvedValue(okSliceResponse());
+
+          const closedRes = await service.updateSourceSlice({
+            ledgerId: LEDGER_ID,
+            identity: IDENTITY,
+            entryHash: HASH_OLD,
+            sha256sum: SHA_OLD,
+            newContent: OPENED_PARENT_BUDGET,
+            allowInvalid: true,
+            dryRun,
+          });
+          expect(closedRes.validation).toEqual({
+            errorsBefore: 0,
+            errorsAfter: 1,
+            newErrors: [
+              {
+                message: expect.stringContaining(
+                  "entry 0: Every account opened at or under Expenses:Food is closed on or before the budget's date 2026-02-10",
+                ),
+              },
+            ],
+            valid: false,
+          });
+
+          stubAccounts(["Expenses:Food:Coffee"], {
+            "Expenses:Food:Coffee": ["USD"],
+          });
+          const currencyRes = await service.updateSourceSlice({
+            ledgerId: LEDGER_ID,
+            identity: IDENTITY,
+            entryHash: HASH_OLD,
+            sha256sum: SHA_OLD,
+            newContent: OPENED_PARENT_BUDGET.replace("USD", "EUR"),
+            allowInvalid: true,
+            dryRun,
+          });
+          expect(currencyRes.validation).toEqual({
+            errorsBefore: 0,
+            errorsAfter: 1,
+            newErrors: [
+              {
+                message: expect.stringContaining(
+                  "entry 0: Every account opened at or under Expenses:Food allows other currencies only (Expenses:Food:Coffee at main.bean:1 for USD), so a EUR budget on Expenses:Food would match no spending",
+                ),
+              },
+            ],
+            valid: false,
+          });
+        },
+      );
+
+      it.each([false, true])(
+        "reports a valid budget as valid: true with allowInvalid (dryRun: %s)",
+        async (dryRun) => {
+          stubAccounts(["Expenses:Food:Coffee"]);
+          mockUpdateSourceSlice.mockResolvedValue(okSliceResponse());
+
+          const result = await service.updateSourceSlice({
+            ledgerId: LEDGER_ID,
+            identity: IDENTITY,
+            entryHash: HASH_OLD,
+            sha256sum: SHA_OLD,
+            newContent: OPENED_PARENT_BUDGET,
+            allowInvalid: true,
+            dryRun,
+          });
+
+          expect(result.validation).toEqual({
+            errorsBefore: 0,
+            errorsAfter: 0,
+            newErrors: [],
+            valid: true,
+          });
+        },
+      );
 
       it("allows a budget on an opened parent account and commits directly", async () => {
         stubAccounts(["Expenses:Food:Coffee"]);
@@ -1561,9 +1691,14 @@ describe("LedgerJournalService", () => {
         },
       );
 
-      it.each([false, true])(
-        "keeps unchanged no-op edits valid without throwing (dryRun: %s)",
-        async (dryRun) => {
+      it.each([
+        [false, false],
+        [false, true],
+        [true, false],
+        [true, true],
+      ])(
+        "keeps unchanged no-op edits valid without throwing (dryRun: %s, allowInvalid: %s)",
+        async (dryRun, allowInvalid) => {
           stubAccounts(["Expenses:Food:Coffee"]);
           mockUpdateSourceSlice.mockResolvedValue(
             okSliceResponse({ unchanged: true }),
@@ -1576,6 +1711,7 @@ describe("LedgerJournalService", () => {
             sha256sum: SHA_OLD,
             newContent: UNOPENED_BUDGET,
             dryRun,
+            allowInvalid,
           });
 
           expect(result.unchanged).toBe(true);

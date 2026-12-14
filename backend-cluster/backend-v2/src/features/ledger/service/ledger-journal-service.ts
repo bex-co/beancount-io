@@ -713,8 +713,9 @@ export class LedgerJournalService
     // into (or modifying) a budget for an unopened account, one every account
     // under it is closed by its date, or in a currency its opens forbid, must
     // match addLedgerEntries / appendLedgerText (w23-routine/071, w31-routine/094, w31-routine/096,
-    // w1/444, w1/468).
-    const budget = allowInvalid ? undefined : extractSingleBudget(newContent);
+    // w1/444, w1/468, w31-routine/587). Always compute the check — allowInvalid
+    // suppresses only the refusal, never the reported validation errors.
+    const budget = extractSingleBudget(newContent);
     const checkBudget = () =>
       budget === undefined
         ? Promise.resolve([])
@@ -728,13 +729,14 @@ export class LedgerJournalService
             itemLabel: "entry",
           });
 
-    // On a commit with an unopened budget account, probe with `dryRun: true`
-    // (without `allowInvalid`) first so missing entryHash (NOT_FOUND), stale
-    // sha256sum (CONFLICT), malformed/multi-directive text (BAD_USER_INPUT),
-    // bean-check errors, and unchanged no-ops keep their exact precedence
-    // without mutating the repository.
+    // On a commit that refuses errors with an invalid budget, probe with
+    // `dryRun: true` (without `allowInvalid`) first so missing entryHash
+    // (NOT_FOUND), stale sha256sum (CONFLICT), malformed/multi-directive text
+    // (BAD_USER_INPUT), bean-check errors, and unchanged no-ops keep their
+    // exact precedence without mutating the repository.
     const commitBudgetIssues = dryRun ? [] : await checkBudget();
-    const probingForBudgetRefusal = !dryRun && commitBudgetIssues.length > 0;
+    const probingForBudgetRefusal =
+      !dryRun && !allowInvalid && commitBudgetIssues.length > 0;
 
     const data = await unwrapFavaResponse(
       favaApiClient.journal.updateSourceSlice(
@@ -757,10 +759,14 @@ export class LedgerJournalService
     if (probingForBudgetRefusal && !unchanged) {
       throw commitBudgetIssues[0];
     }
-    const previewBudgetIssues = dryRun && !unchanged ? await checkBudget() : [];
+    const reportedBudgetIssues = unchanged
+      ? []
+      : dryRun
+        ? await checkBudget()
+        : commitBudgetIssues;
     const validation = withBudgetIssues(
       toReportedProjection(data),
-      previewBudgetIssues,
+      reportedBudgetIssues,
     );
     return {
       message: unchanged

@@ -470,7 +470,9 @@ async function fixture(
             ? opts.requestId !== undefined
               ? "mutation($ledgerId:String!,$entries:[AddEntryInput!]!,$allowInvalid:Boolean,$allow_invalid:Boolean,$dryRun:Boolean,$dry_run:Boolean,$requestId:String) { bulkEntries(ledgerId:$ledgerId,entries:$entries,allowInvalid:$allowInvalid,allow_invalid:$allow_invalid,dryRun:$dryRun,dry_run:$dry_run,requestId:$requestId) { success message dryRun entryHashes preview { path text } errorsBefore errorsAfter newErrors { message source code } valid } }"
               : "mutation($ledgerId:String!,$entries:[AddEntryInput!]!,$allowInvalid:Boolean,$allow_invalid:Boolean,$dryRun:Boolean,$dry_run:Boolean) { bulkEntries(ledgerId:$ledgerId,entries:$entries,allowInvalid:$allowInvalid,allow_invalid:$allow_invalid,dryRun:$dryRun,dry_run:$dry_run) { success message dryRun entryHashes preview { path text } errorsBefore errorsAfter newErrors { message source code } valid } }"
-            : opts.requestId !== undefined
+            : opts.requestId !== undefined ||
+                opts.allowInvalid === true ||
+                opts.allow_invalid === true
               ? "mutation($ledgerId:String!,$entries:[AddEntryInput!]!,$allowInvalid:Boolean,$allow_invalid:Boolean,$requestId:String) { bulkEntries(ledgerId:$ledgerId,entries:$entries,allowInvalid:$allowInvalid,allow_invalid:$allow_invalid,requestId:$requestId) { success message entryHashes commit errorsBefore errorsAfter newErrors { message source code } valid } }"
               : "mutation($ledgerId:String!,$entries:[AddEntryInput!]!,$allowInvalid:Boolean,$allow_invalid:Boolean) { bulkEntries(ledgerId:$ledgerId,entries:$entries,allowInvalid:$allowInvalid,allow_invalid:$allow_invalid) { success message entryHashes } }",
           variableValues: { ledgerId: spelling, entries: input, ...opts },
@@ -1399,18 +1401,76 @@ describe.each(["rest", "gql", "mcp"])(
         await f.close();
       }
     });
-    it("records an unknown one with allowInvalid", async () => {
-      const f = await fixture();
-      try {
-        const outcome = await f.call(surface, [budget("Expenses:NopeQa")], {
-          allowInvalid: true,
-        });
-        expect(outcome.success).toBe(true);
-        expect(f.committed).toHaveLength(1);
-      } finally {
-        await f.close();
-      }
-    });
+    it.each([
+      ["commit", false],
+      ["preview", true],
+    ])(
+      "reports an unopened budget as valid: false with allowInvalid on %s (w31-routine/587)",
+      async (_mode, dryRun) => {
+        const f = await fixture();
+        const dryOpts = dryRun
+          ? surface === "mcp"
+            ? { dry_run: true }
+            : { dryRun: true }
+          : {};
+        try {
+          const outcome = await f.call(surface, [budget("Expenses:NopeQa")], {
+            allowInvalid: true,
+            ...dryOpts,
+          });
+          expect(outcome.success).toBe(true);
+          expect(f.committed).toHaveLength(dryRun ? 0 : 1);
+          const body = outcome.result as Record<string, unknown>;
+          expect(surface === "mcp" ? body.validation : body).toMatchObject({
+            errorsBefore: 0,
+            errorsAfter: 1,
+            valid: false,
+            newErrors: [
+              {
+                message: expect.stringContaining(
+                  "entry 0: budget account Expenses:NopeQa is not opened in this ledger, nor is any account under it; nearest: Expenses:Food",
+                ),
+              },
+            ],
+          });
+          if (surface === "mcp") {
+            expect(body.summary).toContain("1 new bean-check error");
+          }
+        } finally {
+          await f.close();
+        }
+      },
+    );
+    it.each([false, true])(
+      "keeps a valid budget valid: true with allowInvalid (dryRun: %s)",
+      async (dryRun) => {
+        const f = await fixture();
+        const dryOpts = dryRun
+          ? surface === "mcp"
+            ? { dry_run: true }
+            : { dryRun: true }
+          : {};
+        try {
+          const outcome = await f.call(surface, [budget("Expenses:Food")], {
+            allowInvalid: true,
+            ...dryOpts,
+          });
+          expect(outcome.success).toBe(true);
+          const body = outcome.result as Record<string, unknown>;
+          expect(surface === "mcp" ? body.validation : body).toMatchObject({
+            errorsBefore: 0,
+            errorsAfter: 0,
+            valid: true,
+            newErrors: [],
+          });
+          if (surface === "mcp") {
+            expect(body.summary).toContain("No new bean-check errors.");
+          }
+        } finally {
+          await f.close();
+        }
+      },
+    );
   },
 );
 
@@ -1604,21 +1664,44 @@ describe.each(["rest", "gql", "mcp"])(
         await f.close();
       }
     });
-    it("records it with allowInvalid", async () => {
-      const f = await fixture();
-      f.state.openCurrencies = { "Expenses:Food": ["USD"] };
-      try {
-        const outcome = await f.call(
-          surface,
-          [budget("Expenses:Food", "USDD")],
-          { allowInvalid: true },
-        );
-        expect(outcome.success).toBe(true);
-        expect(f.committed).toHaveLength(1);
-      } finally {
-        await f.close();
-      }
-    });
+    it.each([
+      ["commit", false],
+      ["preview", true],
+    ])(
+      "reports currency mismatch as valid: false with allowInvalid on %s (w31-routine/587)",
+      async (_mode, dryRun) => {
+        const f = await fixture();
+        f.state.openCurrencies = { "Expenses:Food": ["USD"] };
+        const dryOpts = dryRun
+          ? surface === "mcp"
+            ? { dry_run: true }
+            : { dryRun: true }
+          : {};
+        try {
+          const outcome = await f.call(
+            surface,
+            [budget("Expenses:Food", "USDD")],
+            { allowInvalid: true, ...dryOpts },
+          );
+          expect(outcome.success).toBe(true);
+          expect(f.committed).toHaveLength(dryRun ? 0 : 1);
+          const body = outcome.result as Record<string, unknown>;
+          expect(surface === "mcp" ? body.validation : body).toMatchObject({
+            errorsBefore: 0,
+            errorsAfter: 1,
+            valid: false,
+            newErrors: [
+              { message: expect.stringContaining(`entry 0: ${USD_FOOD}`) },
+            ],
+          });
+          if (surface === "mcp") {
+            expect(body.summary).toContain("1 new bean-check error");
+          }
+        } finally {
+          await f.close();
+        }
+      },
+    );
   },
 );
 
@@ -1743,21 +1826,47 @@ describe.each(["rest", "gql", "mcp"])(
       }
     });
 
-    // As for an unopened account: the override records it unread (w23-routine/071).
-    it("records it with allowInvalid", async () => {
-      const f = await closedFood();
-      try {
-        const outcome = await f.call(
-          surface,
-          [budget("Expenses:Food", "2026-04-01")],
-          { allowInvalid: true },
-        );
-        expect(outcome.success).toBe(true);
-        expect(f.committed).toHaveLength(1);
-      } finally {
-        await f.close();
-      }
-    });
+    it.each([
+      ["commit", false],
+      ["preview", true],
+    ])(
+      "reports a closed-account budget as valid: false with allowInvalid on %s (w31-routine/587)",
+      async (_mode, dryRun) => {
+        const f = await closedFood();
+        const dryOpts = dryRun
+          ? surface === "mcp"
+            ? { dry_run: true }
+            : { dryRun: true }
+          : {};
+        try {
+          const outcome = await f.call(
+            surface,
+            [budget("Expenses:Food", "2026-04-01")],
+            { allowInvalid: true, ...dryOpts },
+          );
+          expect(outcome.success).toBe(true);
+          expect(f.committed).toHaveLength(dryRun ? 0 : 1);
+          const body = outcome.result as Record<string, unknown>;
+          expect(validationOf(outcome)).toMatchObject({
+            errorsBefore: 0,
+            errorsAfter: 1,
+            valid: false,
+            newErrors: [
+              {
+                message: expect.stringContaining(
+                  `entry 0: ${CLOSED("2026-04-01")}`,
+                ),
+              },
+            ],
+          });
+          if (surface === "mcp") {
+            expect(body.summary).toContain("1 new bean-check error");
+          }
+        } finally {
+          await f.close();
+        }
+      },
+    );
   },
 );
 
@@ -3989,6 +4098,78 @@ describe("cross-surface allow_invalid: true requestId replay parity (w31-routine
         ...expectedValidation,
       });
       expect(f.ledgerData.getErrors).not.toHaveBeenCalled();
+    } finally {
+      await f.close();
+    }
+  });
+
+  // w31-routine/587: caching an allow_invalid: true unopened-budget commit under
+  // requestId must store and replay valid: false and the budget error across surfaces.
+  it("caches and replays truthful valid: false for an unopened budget commit under requestId (w31-routine/587)", async () => {
+    const unopenedBudget: LedgerEntryInput[] = [
+      {
+        type: "budget",
+        entry: {
+          date,
+          account: "Expenses:NopeQa",
+          interval: "monthly",
+          amount,
+        },
+      },
+    ];
+    const f = await fixture({
+      ...identity,
+      userId: "usr_cross_allow_invalid_budget_replay",
+    });
+    f.state.commit = "72ab910c";
+    try {
+      const opts = { allow_invalid: true, requestId: "cross-budget-1" };
+      const mcpFirst = await f.call("mcp", unopenedBudget, opts, true);
+      const mcpRetry = await f.call("mcp", unopenedBudget, opts, true);
+      const restRetry = await f.call("rest", unopenedBudget, opts, true);
+      const gqlRetry = await f.call("gql", unopenedBudget, opts, true);
+      const mcpPreviewReplay = await f.call(
+        "mcp",
+        unopenedBudget,
+        { ...opts, dry_run: true },
+        true,
+      );
+
+      expect(f.write).toHaveBeenCalledTimes(1);
+      expect(mcpFirst.success).toBe(true);
+      expect(mcpRetry.result).toEqual(mcpFirst.result);
+      expect(mcpPreviewReplay.success).toBe(true);
+
+      const expectedValidation = {
+        errorsBefore: 0,
+        errorsAfter: 1,
+        newErrors: [
+          {
+            message: expect.stringContaining(
+              "entry 0: budget account Expenses:NopeQa is not opened in this ledger, nor is any account under it; nearest: Expenses:Food",
+            ),
+          },
+        ],
+        valid: false,
+      };
+      expect(mcpFirst.result).toMatchObject({
+        commit: "72ab910c",
+        summary: expect.stringContaining("1 new bean-check error"),
+        validation: expectedValidation,
+      });
+      expect(mcpPreviewReplay.result).toMatchObject({
+        dry_run: true,
+        summary: expect.stringContaining("1 new bean-check error"),
+        validation: expectedValidation,
+      });
+      expect(restRetry.result).toMatchObject({
+        commit: "72ab910c",
+        ...expectedValidation,
+      });
+      expect(gqlRetry.result).toMatchObject({
+        commit: "72ab910c",
+        ...expectedValidation,
+      });
     } finally {
       await f.close();
     }
