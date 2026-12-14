@@ -210,6 +210,106 @@ describe("locateOptionErrors", () => {
     ]);
     expect(locateOptionErrors([unknown], {}, "main.bean")).toEqual([unknown]);
   });
+
+  // w31-routine/555: stock Beancount and rustledger accept optional whitespace
+  // around quoted option strings and decode string-literal escapes.
+  it("places E7001/E7002/E7004 on no-space, escaped, and BOM option lines", () => {
+    const spacedAndEscaped = [
+      '\uFEFFoption"bom_opt""v"',
+      'option"bogus_opt""val"',
+      'option "bogus_\\opt" "val"',
+      'option"tolerance_multiplier""abc"',
+      'option "t\\olerance_multiplier" "a\\bc"',
+      'option"inferred_tolerance_multiplier""3"',
+      'option "inferred_t\\olerance_multiplier" "3"',
+      'option "use_p\\recise_interpolation" "TRUE"',
+      'option "name_assets" "a\\ssets"',
+      "",
+    ].join("\n");
+    const locateIn = (source: string, message: string) =>
+      locateOptionErrors(
+        [error(message)],
+        { "main.bean": source },
+        "main.bean",
+      )[0]!;
+
+    expect(
+      locateIn(spacedAndEscaped, '[E7001] Invalid option "bom_opt"'),
+    ).toMatchObject({ code: "E7001", file: "main.bean", line: 1 });
+    expect(
+      locateIn(
+        'option"bogus_opt""val"\n',
+        '[E7001] Invalid option "bogus_opt"',
+      ),
+    ).toMatchObject({ code: "E7001", file: "main.bean", line: 1 });
+    expect(
+      locateIn(spacedAndEscaped, '[E7001] Invalid option "bogus_opt"'),
+    ).toMatchObject({ code: "E7001", file: "main.bean", line: 3 });
+    expect(
+      locateIn(
+        'option"tolerance_multiplier""abc"\n',
+        '[E7002] Invalid value "abc" for option "tolerance_multiplier": expected decimal number',
+      ),
+    ).toMatchObject({ code: "E7002", file: "main.bean", line: 1 });
+    expect(
+      locateIn(
+        spacedAndEscaped,
+        '[E7002] Invalid value "abc" for option "tolerance_multiplier": expected decimal number',
+      ),
+    ).toMatchObject({ code: "E7002", file: "main.bean", line: 5 });
+    expect(
+      locateIn(
+        'option"inferred_tolerance_multiplier""3"\n',
+        "[E7004] Renamed to 'tolerance_multiplier'.",
+      ),
+    ).toMatchObject({ code: "E7004", file: "main.bean", line: 1 });
+    expect(
+      locateIn(spacedAndEscaped, "[E7004] Renamed to 'tolerance_multiplier'."),
+    ).toMatchObject({ code: "E7004", file: "main.bean", line: 7 });
+    // `\r` decodes to CR (not `r`), matching rustledger's E7001 message.
+    expect(
+      locateIn(
+        spacedAndEscaped,
+        '[E7001] Invalid option "use_p\recise_interpolation"',
+      ),
+    ).toMatchObject({ code: "E7001", file: "main.bean", line: 8 });
+    expect(
+      locateIn(
+        spacedAndEscaped,
+        "[E7008] Invalid account type name: 'assets' cannot begin",
+      ),
+    ).toMatchObject({ code: "E7008", file: "main.bean", line: 9 });
+  });
+
+  it("ignores option-like lines swallowed by stray-quote or tag-line strings", () => {
+    const withStrayQuote = [
+      'option "bogus_opt" "real"',
+      '2026-08-29 note Assets:Cash "Start',
+      'option "bogus_opt" "real"',
+      'end"',
+      "",
+    ].join("\n");
+    expect(
+      locateOptionErrors(
+        [error('[E7001] Invalid option "bogus_opt"')],
+        { "main.bean": withStrayQuote },
+        "main.bean",
+      )[0],
+    ).toMatchObject({ code: "E7001", file: "main.bean", line: 1 });
+
+    const withRunaway = [
+      '#NOTE bought a 27" monitor',
+      'option "bogus_opt" "val"',
+      "",
+    ].join("\n");
+    expect(
+      locateOptionErrors(
+        [error('[E7001] Invalid option "bogus_opt"')],
+        { "main.bean": withRunaway },
+        "main.bean",
+      )[0],
+    ).toMatchObject({ code: "E7001", file: null, line: null });
+  });
 });
 
 // w21/656: the engine ignores `option "plugin_processing_mode" "raw"`.
@@ -260,5 +360,54 @@ describe("raw plugin processing", () => {
         "main.bean",
       ),
     ).toBe(false);
+  });
+
+  // w31-routine/555: optional whitespace, escape decoding, and string boundaries.
+  it.each([
+    ["no spaces", 'option"plugin_processing_mode""raw"\n'],
+    ["no space after option", 'option"plugin_processing_mode" "raw"\n'],
+    ["no space between strings", 'option "plugin_processing_mode""raw"\n'],
+    ["escaped name", 'option "plugin_\\processing_mode" "raw"\n'],
+    ["escaped value", 'option "plugin_processing_mode" "ra\\w"\n'],
+    ["escaped name and value", 'option"plugin_\\processing_mode""ra\\w"\n'],
+    ["leading UTF-8 BOM", '\uFEFFoption"plugin_processing_mode""raw"\n'],
+  ])("enables raw mode for %s", (_label, source) => {
+    expect(isRawPluginProcessing(main(source), "main.bean")).toBe(true);
+  });
+
+  it("lets a later no-space or escaped declaration turn raw mode back off", () => {
+    expect(
+      isRawPluginProcessing(
+        main(
+          'option "plugin_processing_mode" "raw"\noption"plugin_\\processing_mode""defa\\ult"\n',
+        ),
+        "main.bean",
+      ),
+    ).toBe(false);
+  });
+
+  it.each([
+    [
+      "option swallowed by a stray-quote multiline note",
+      '2026-08-29 note Assets:Cash "Start\noption "plugin_processing_mode" "raw"\nend"\n',
+    ],
+    [
+      "option swallowed by a tag-line runaway string",
+      '#NOTE bought a 27" monitor\noption "plugin_processing_mode" "raw"\n',
+    ],
+    [
+      "control-escaped name (\\n is newline)",
+      'option "plugi\\n_processing_mode" "raw"\n',
+    ],
+    [
+      "control-escaped value (\\n is newline)",
+      'option "plugin_processing_mode" "r\\naw"\n',
+    ],
+    [
+      "no-space option with trailing junk",
+      'option"plugin_processing_mode""raw" extra\n',
+    ],
+  ])("does not enable raw mode for %s", (_label, source) => {
+    expect(isRawPluginProcessing(main(source), "main.bean")).toBe(false);
   });
 });

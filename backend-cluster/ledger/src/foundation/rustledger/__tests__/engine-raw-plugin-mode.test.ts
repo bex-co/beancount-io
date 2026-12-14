@@ -251,4 +251,33 @@ describe("parseLedgerFilesInProcess with raw plugin processing", () => {
     expect(await errors([RAW, ...plugins("documents")])).toContain(missingRoot);
     expect(await errors([])).toContain(missingRoot);
   });
+
+  // w31-routine/555: no-space and escaped option spellings enable raw mode;
+  // an option swallowed by a stray-quote or tag-line string does not.
+  it.each([
+    ["no-space option", 'option"plugin_processing_mode""raw"'],
+    ["escaped option name", 'option "plugin_\\processing_mode" "raw"'],
+    ["escaped option value", 'option "plugin_processing_mode" "ra\\w"'],
+  ])("enables raw mode for %s", async (_label, line) => {
+    expect(await parse([line])).toEqual({
+      types: ["open", "pad", "document"],
+      errors: [NEVER_OPENED],
+    });
+  });
+
+  it("keeps default steps when raw mode is swallowed by a stray-quote note", async () => {
+    const result = await parse([
+      '2020-01-01 note Assets:Bank "Start',
+      RAW,
+      'end"',
+    ]);
+    expect(result.types).toEqual(DEFAULT.types);
+    expect(result.errors).toEqual(expect.arrayContaining(DEFAULT.errors));
+  });
+
+  it("keeps default steps when raw mode is swallowed by a tag-line runaway string", async () => {
+    const result = await parse(['#NOTE bought a 27" monitor', RAW]);
+    expect(result.types).toEqual(DEFAULT.types);
+    expect(result.errors).toEqual(expect.arrayContaining(DEFAULT.errors));
+  });
 });

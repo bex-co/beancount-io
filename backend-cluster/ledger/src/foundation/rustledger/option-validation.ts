@@ -1,6 +1,6 @@
 import type { BeancountError } from "@rustledger/wasm";
+import { scanDirectives } from "./plugins/collect-plugins";
 import { isValidLeafAccount } from "./stock-account-names";
-import { withStockLines } from "./stock-lines";
 
 /**
  * Reconcile the engine's option-value checks with Beancount's.
@@ -64,37 +64,8 @@ export function reconcileOptionErrors(
   });
 }
 
-/**
- * `option "name" "value"`, a top-level directive: a comment never matches,
- * nor a line with text after the value, which stock does not apply (w31-routine/184).
- */
-const OPTION_RE = withStockLines(
-  /^[^\S\r\n]*option[^\S\r\n]+"([^"]*)"[^\S\r\n]+"([^"]*)"[^\S\r\n]*(?:;.*)?$/gmu,
-);
-
 /** An engine option error: its `[E70xx]` tag leads the message and `code` is null. */
 const OPTION_ERROR = /^\[(E70\d\d)\] ([\s\S]*)$/u;
-
-/**
- * The directive line of each `option` in one file's text, with its 1-based
- * line. Lines are counted between matches, so a large file is scanned once.
- */
-function optionDeclarations(
-  content: string,
-): Array<{ name: string; value: string; line: number }> {
-  const declarations: Array<{ name: string; value: string; line: number }> = [];
-  let line = 1;
-  let scanned = 0;
-  for (const match of content.matchAll(OPTION_RE)) {
-    const index = match.index ?? 0;
-    for (let i = scanned; i < index; i += 1) {
-      if (content.charCodeAt(i) === 10) line += 1;
-    }
-    scanned = index;
-    declarations.push({ name: match[1], value: match[2], line });
-  }
-  return declarations;
-}
 
 /**
  * The options the engine renamed, by new name: its E7004 "Renamed to 'X'."
@@ -125,12 +96,12 @@ export function locateOptionErrors(
 ): BeancountError[] {
   const content = files[entryPoint];
   if (content === undefined) return [...errors];
-  let options: ReturnType<typeof optionDeclarations> | undefined;
+  let options: ReturnType<typeof scanDirectives>["options"] | undefined;
   return errors.map((error) => {
     if (error.file || error.code) return error;
     const tagged = OPTION_ERROR.exec(error.message);
     if (!tagged || tagged[1] === "E7006") return error;
-    options ??= optionDeclarations(content);
+    options ??= scanDirectives(content).options;
     const quoted = new Set(
       [...tagged[2].matchAll(/"([^"]*)"|'([^']*)'/gu)].map(
         (match) => match[1] ?? match[2],
@@ -176,11 +147,11 @@ export function isRawPluginProcessing(
   entryPoint: string,
 ): boolean {
   const content = files[entryPoint];
-  if (content === undefined || !content.includes("plugin_processing_mode")) {
+  if (content === undefined || !content.includes("option")) {
     return false;
   }
-  const mode = optionDeclarations(content)
-    .filter((option) => option.name === "plugin_processing_mode")
+  const mode = scanDirectives(content)
+    .options.filter((option) => option.name === "plugin_processing_mode")
     .at(-1);
   return mode?.value === "raw";
 }

@@ -77,9 +77,6 @@ const MAX_TOLERANCE_DIGITS = 5;
 /** Python `Decimal`'s default precision, in significant digits. */
 const PRECISION = 28;
 
-const TOLERANCE_OPTION_RE =
-  /inferred_tolerance_default|infer_tolerance_from_cost|use_precise_interpolation|tolerance_multiplier/u;
-
 /** The last entry point read, and its options: every query reads them again. */
 let lastRead: { entryPoint: string; options: InterpolationOptions } | undefined;
 
@@ -91,9 +88,7 @@ export function toleranceOptions(
   entryPoint: string | undefined,
 ): InterpolationOptions {
   const text =
-    entryPoint !== undefined && TOLERANCE_OPTION_RE.test(entryPoint)
-      ? entryPoint
-      : "";
+    entryPoint !== undefined && entryPoint.includes("option") ? entryPoint : "";
   if (lastRead?.entryPoint !== text) {
     lastRead = { entryPoint: text, options: readOptions(text) };
   }

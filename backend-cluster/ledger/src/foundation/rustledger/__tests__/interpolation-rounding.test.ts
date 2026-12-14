@@ -1,5 +1,6 @@
 import {
   interpolationOptions,
+  toleranceOptions,
   withStockCompoundUnits,
   withStockInterpolation,
 } from "../interpolation-rounding";
@@ -447,5 +448,75 @@ describe("withStockCompoundUnits (w31-routine/218)", () => {
     );
     expect(lines).toHaveLength(files["trades.bean"].split("\n").length);
     expect(lines[4]).toBe("  Assets:Broker  5.00  QAR {10 # 5 USD}");
+  });
+});
+
+// w31-routine/555: TOLERANCE_OPTION_RE previously filtered on unescaped literal
+// option names, bypassing tolerance-options.ts's escape decoding.
+describe("escaped and no-space tolerance options (w31-routine/555)", () => {
+  it("rounds elided postings under escaped inferred_tolerance_default", () => {
+    expect(
+      elided(
+        ['option "inferred_t\\olerance_default" "*:0.1"'],
+        ["  Assets:A  10.123 EUR @ 1.1 USD", "  Equity:E"],
+      ),
+    ).toBe("  Equity:E  -11.1 USD");
+    expect(
+      elided(
+        ['option"inferred_t\\olerance_default""*:0.1"'],
+        ["  Assets:A  10.123 EUR @ 1.1 USD", "  Equity:E"],
+      ),
+    ).toBe("  Equity:E  -11.1 USD");
+  });
+
+  it("honors escaped infer_tolerance_from_cost and use_precise_interpolation", () => {
+    expect(
+      elided(
+        ['option "infer_t\\olerance_from_cost" "TRUE"'],
+        ["  Equity:E", "  Assets:B  70.70 USD @ 574.0 EUR"],
+      ),
+    ).toBe("  Equity:E  -40582 EUR");
+    expect(
+      elided(
+        ['option "use_pr\\ecise_interpolation" "TRUE"'],
+        [
+          "  Assets:A  -401.87 EUR",
+          "  Assets:A  368.51 EUR",
+          "  Equity:E",
+          "  Assets:A  -466.8 EUR",
+        ],
+      ),
+    ).toBe("  Equity:E  500.16 EUR");
+    // `\r` decodes to carriage return, not `r`, so it is not use_precise_interpolation.
+    expect(
+      interpolationOptions('option "use_p\\recise_interpolation" "TRUE"\n'),
+    ).toBeUndefined();
+  });
+
+  it("honors escaped tolerance_multiplier and its deprecated alias", () => {
+    expect(
+      toleranceOptions(
+        'option "t\\olerance_multiplier" "2"\n',
+      ).multiplier.toFixed(),
+    ).toBe("2");
+    expect(
+      toleranceOptions(
+        'option"inferred_t\\olerance_multiplier""5"\n',
+      ).multiplier.toFixed(),
+    ).toBe("5");
+    // Combined with an escaped star default in compound-unit rounding.
+    const source = [
+      'option "inferred_t\\olerance_default" "*:0.005"',
+      "2026-01-01 open Assets:Broker",
+      "2026-01-01 open Assets:Cash",
+      "",
+      '2026-08-30 * "Broker" "buy"',
+      "  Assets:Broker  QAR {7 # 1 USD}",
+      "  Assets:Cash  -55.00 USD",
+      "",
+    ].join("\n");
+    expect(withStockCompoundUnits(source, source)).toContain(
+      "  Assets:Broker  7.71  QAR {7 # 1 USD}",
+    );
   });
 });
