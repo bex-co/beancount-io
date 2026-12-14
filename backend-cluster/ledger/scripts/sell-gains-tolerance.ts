@@ -203,5 +203,120 @@ export async function verifySellGainsTolerance(): Promise<void> {
       `malformed price "${badPrice}" parses without throwing and reports errors (w31-routine/490)`,
     );
   }
+
+  // w31-routine/607: earlier same-day comments, metadata, inline comments, or
+  // mixed-cost transactions containing `{` and `@` must never steal the sale's
+  // block in sellgains (live parse + dry-run preview).
+  const OFF_301 =
+    "Invalid price vs. proceeds/gains: (300.9999999999999999999999999 USD) vs. (301 USD); difference: (-0.0000000000000000000000001 USD)";
+  const noisyCases: Array<[string, string[], string[], [number, string]]> = [
+    [
+      "earlier comment with { and @",
+      [
+        '2026-01-03 * "Earlier note"',
+        "  ; note {x} @ y",
+        "  Assets:Cash  10 USD",
+        "  Income:Gains  -10 USD",
+      ],
+      [
+        '2026-01-03 * "Sell exact"',
+        "  Assets:Broker  -3 VTI {100 USD} @@ 301 USD",
+        "  Assets:Cash  301 USD",
+        "  Income:Gains",
+      ],
+      [12, OFF_301],
+    ],
+    [
+      "earlier metadata with { and @",
+      [
+        '2026-01-03 * "Earlier meta"',
+        '  memo: "see {a} @ b"',
+        "  Assets:Cash  10 USD",
+        "  Income:Gains  -10 USD",
+      ],
+      [
+        '2026-01-03 * "Sell exact"',
+        "  Assets:Broker  -3 VTI {100 USD} @@ 301 USD",
+        "  Assets:Cash  301 USD",
+        "  Income:Gains",
+      ],
+      [12, OFF_301],
+    ],
+    [
+      "larger proceeds mismatch after noisy comment",
+      [
+        '2026-01-03 * "Earlier note"',
+        "  ; note {x} @ y",
+        "  Assets:Cash  10 USD",
+        "  Income:Gains  -10 USD",
+      ],
+      [
+        '2026-01-03 * "Sell mismatch"',
+        "  Assets:Broker  -3 VTI {100 USD} @ 100 USD",
+        "  Assets:Cash  305 USD",
+        "  Income:Gains  -5 USD",
+      ],
+      [
+        12,
+        "Invalid price vs. proceeds/gains: (300 USD) vs. (305 USD); difference: (-5 USD)",
+      ],
+    ],
+  ];
+  for (const [label, earlier, saleBlock, expected] of noisyCases) {
+    const ledger = [
+      'plugin "beancount.plugins.sellgains"',
+      "2026-01-01 open Assets:Broker",
+      "2026-01-01 open Assets:Cash USD",
+      "2026-01-01 open Income:Gains USD",
+      '2026-01-02 * "Buy"',
+      "  Assets:Broker  3 VTI {100 USD}",
+      "  Assets:Cash  -300 USD",
+      ...earlier,
+      ...saleBlock,
+      "",
+    ].join("\n");
+    const parsed = await parseLedgerFilesInProcess(
+      { "main.bean": ledger },
+      "main.bean",
+    );
+    deepStrictEqual(
+      parsed.errors.map((error) => [error.line, error.message]),
+      [expected],
+      `sellgains locates the sale after ${label} (w31-routine/607)`,
+    );
+  }
+  const noisyPreviewLedger = [
+    'plugin "beancount.plugins.sellgains"',
+    "2026-01-01 open Assets:Broker",
+    "2026-01-01 open Assets:Cash USD",
+    "2026-01-01 open Income:Gains USD",
+    '2026-01-02 * "Buy"',
+    "  Assets:Broker  3 VTI {100 USD}",
+    "  Assets:Cash  -300 USD",
+    '2026-01-03 * "Earlier note"',
+    "  ; note {x} @ y",
+    "  Assets:Cash  10 USD",
+    "  Income:Gains  -10 USD",
+    '2026-01-03 * "Sell exact"',
+    "  Assets:Broker  -3 VTI {100 USD} @@ 301 USD",
+    "  Assets:Cash  301 USD",
+    "  Income:Gains",
+    "",
+  ].join("\n");
+  const noisyPreview = await data.checkProjectedErrors({
+    ledgerId: "synthetic/sell-gains-locator-607",
+    userId: undefined,
+    overlays: [
+      {
+        path: "main.bean",
+        content: Buffer.from(noisyPreviewLedger).toString("base64"),
+      },
+    ],
+  });
+  deepStrictEqual(
+    noisyPreview.map((error) => [error.source?.lineno, error.message]),
+    [[12, OFF_301]],
+    "dry-run preview rejects invalid @@ sale after noisy same-day comment (w31-routine/607)",
+  );
   console.log("✓ sellgains infers no tolerance from an interpolated leg (w31-routine/207)");
 }

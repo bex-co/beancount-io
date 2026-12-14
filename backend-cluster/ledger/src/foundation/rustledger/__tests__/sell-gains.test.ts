@@ -636,3 +636,325 @@ describe("sellGainsErrors reads an elided leg as stock fills it", () => {
     expect(ledger("6.0")).toEqual([]);
   });
 });
+
+/**
+ * w31-routine/607: locating a sale by raw `{` and `@` substrings matched
+ * comments, metadata, inline comments, cost labels, multiline strings, or
+ * earlier mixed-cost blocks on the same date, dropping `writtenPostings` (so
+ * an invalid `@@` sale passed clean) or stamping errors on the wrong line.
+ */
+describe("sellGainsErrors locates only matching sale blocks (w31-routine/607)", () => {
+  const OFF_301 =
+    "Invalid price vs. proceeds/gains: (300.9999999999999999999999999 USD) vs. (301 USD); difference: (-0.0000000000000000000000001 USD)";
+
+  const saleDirective = (
+    narration: string,
+    cash: string,
+    gains: string,
+    streamPrice = "100.33333333333333333333333333",
+  ): DirectiveJson =>
+    ({
+      type: "transaction",
+      date: "2026-01-03",
+      flag: "*",
+      narration,
+      tags: [],
+      links: [],
+      postings: [
+        {
+          account: "Assets:Broker",
+          units: { number: "-3", currency: "VTI" },
+          cost: {
+            number: { kind: "per_unit", value: "100" },
+            currency: "USD",
+            date: "2026-01-02",
+          },
+          price: { number: streamPrice, currency: "USD" },
+        },
+        { account: "Assets:Cash", units: { number: cash, currency: "USD" } },
+        { account: "Income:Gains", units: { number: gains, currency: "USD" } },
+      ],
+    }) as unknown as DirectiveJson;
+
+  const ledgerWithEarlier = (
+    earlier: string[],
+    saleLines: string[] = [
+      '2026-01-03 * "Sell exact"',
+      "  Assets:Broker  -3 VTI {100 USD} @@ 301 USD",
+      "  Assets:Cash  301 USD",
+      "  Income:Gains",
+    ],
+  ) => ({
+    "main.bean": [
+      'plugin "beancount.plugins.sellgains"',
+      "2026-01-01 open Assets:Broker",
+      "2026-01-01 open Assets:Cash USD",
+      "2026-01-01 open Income:Gains USD",
+      '2026-01-02 * "Buy"',
+      "  Assets:Broker  3 VTI {100 USD}",
+      "  Assets:Cash  -300 USD",
+      ...earlier,
+      ...saleLines,
+      "",
+    ].join("\n"),
+  });
+
+  it("ignores an earlier same-day comment containing `{` and `@` before an invalid @@ sale", () => {
+    const files = ledgerWithEarlier([
+      '2026-01-03 * "Earlier note"',
+      "  ; note {x} @ y",
+      "  Assets:Cash  10 USD",
+      "  Income:Gains  -10 USD",
+    ]);
+    expect(
+      sellGainsErrors(
+        [saleDirective("Sell exact", "301", "-1")],
+        files,
+        "main.bean",
+      ),
+    ).toEqual([
+      expect.objectContaining({
+        message: OFF_301,
+        file: "main.bean",
+        line: 12,
+      }),
+    ]);
+  });
+
+  it("ignores earlier same-day metadata containing `{` and `@` before an invalid @@ sale", () => {
+    const files = ledgerWithEarlier([
+      '2026-01-03 * "Earlier meta"',
+      '  memo: "see {a} @ b"',
+      "  Assets:Cash  10 USD",
+      "  Income:Gains  -10 USD",
+    ]);
+    expect(
+      sellGainsErrors(
+        [saleDirective("Sell exact", "301", "-1")],
+        files,
+        "main.bean",
+      ),
+    ).toEqual([
+      expect.objectContaining({
+        message: OFF_301,
+        file: "main.bean",
+        line: 12,
+      }),
+    ]);
+  });
+
+  it("stamps a larger proceeds mismatch on the sale's line rather than an earlier noisy transaction, with no duplicate error", () => {
+    for (const noise of ["  ; note {x} @ y", '  memo: "see {a} @ b"']) {
+      const files = ledgerWithEarlier(
+        [
+          '2026-01-03 * "Earlier noisy"',
+          noise,
+          "  Assets:Cash  10 USD",
+          "  Income:Gains  -10 USD",
+        ],
+        [
+          '2026-01-03 * "Sell mismatch"',
+          "  Assets:Broker  -3 VTI {100 USD} @ 100 USD",
+          "  Assets:Cash  305 USD",
+          "  Income:Gains  -5 USD",
+        ],
+      );
+      const errors = sellGainsErrors(
+        [saleDirective("Sell mismatch", "305", "-5", "100")],
+        files,
+        "main.bean",
+      );
+      expect(errors).toHaveLength(1);
+      expect(errors[0]).toMatchObject({
+        message:
+          "Invalid price vs. proceeds/gains: (300 USD) vs. (305 USD); difference: (-5 USD)",
+        file: "main.bean",
+        line: 12,
+      });
+    }
+  });
+
+  it.each([
+    [
+      "inline posting comment with `{` and `@`",
+      [
+        '2026-01-03 * "Earlier inline"',
+        "  Assets:Cash  10 USD  ; {x} @ y",
+        "  Income:Gains  -10 USD",
+      ],
+      11,
+    ],
+    [
+      "buy with `@` in an inline comment",
+      [
+        '2026-01-03 * "Same-day buy"',
+        "  Assets:Broker  3 VTI {100 USD} ; bought @ noon",
+        "  Assets:Cash  -300 USD",
+      ],
+      11,
+    ],
+    [
+      "buy with `@` inside a cost label string",
+      [
+        '2026-01-03 * "Same-day buy label"',
+        '  Assets:Broker  3 VTI {100 USD, "lot@1"}',
+        "  Assets:Cash  -300 USD",
+      ],
+      11,
+    ],
+    [
+      "currency conversion with `{` in an inline comment",
+      [
+        '2026-01-03 * "Same-day fx"',
+        "  Assets:Cash  10 EUR @ 1 USD ; {fx}",
+        "  Income:Gains  -10 USD",
+      ],
+      11,
+    ],
+    [
+      "non-transaction directive with `{` and `@` in a comment",
+      ["2026-01-03 open Assets:Extra USD", "  ; note {x} @ y"],
+      10,
+    ],
+    [
+      "numberless `@ USD` price at cost skipped by sellgains",
+      [
+        '2026-01-03 * "Earlier numberless price"',
+        "  Assets:Broker  -3 VTI {100 USD} @ USD",
+        "  Assets:Cash  300 USD",
+      ],
+      11,
+    ],
+    [
+      "multiline narration containing a posting-shaped line",
+      [
+        '2026-01-03 * "Earlier',
+        "  Assets:Broker  -3 VTI {100 USD} @@ 301 USD",
+        '"',
+        "  Assets:Cash  10 USD",
+        "  Income:Gains  -10 USD",
+      ],
+      13,
+    ],
+    [
+      "multiline metadata containing a posting-shaped line",
+      [
+        '2026-01-03 * "Earlier"',
+        '  memo: "see:',
+        "  Assets:Broker  -3 VTI {100 USD} @@ 301 USD",
+        '"',
+        "  Assets:Cash  10 USD",
+        "  Income:Gains  -10 USD",
+      ],
+      14,
+    ],
+    [
+      "mixed-cost transaction skipped by sellgains",
+      [
+        '2026-01-03 * "Earlier mixed"',
+        "  Assets:Broker  -1 AAPL {50 USD} @ 60 USD",
+        "  Assets:Broker  1 MSFT {200 USD}",
+        "  Assets:Cash  -140 USD",
+        "  Income:Gains  -10 USD",
+      ],
+      13,
+    ],
+  ])("skips an earlier same-day %s", (_label, earlier, expectedLine) => {
+    const files = ledgerWithEarlier(earlier);
+    expect(
+      sellGainsErrors(
+        [saleDirective("Sell exact", "301", "-1")],
+        files,
+        "main.bean",
+      ),
+    ).toEqual([
+      expect.objectContaining({
+        message: OFF_301,
+        file: "main.bean",
+        line: expectedLine,
+      }),
+    ]);
+  });
+
+  it("locates a sale whose own lines carry inline comments and metadata with `{` and `@`", () => {
+    const files = ledgerWithEarlier(
+      [
+        '2026-01-03 * "Earlier note"',
+        "  ; note {x} @ y",
+        "  Assets:Cash  10 USD",
+        "  Income:Gains  -10 USD",
+      ],
+      [
+        '2026-01-03 * "Sell exact"',
+        '  memo: "lot {a} @ b"',
+        "  ; comment {x} @ y",
+        "  Assets:Broker  -3 VTI {100 USD} @@ 301 USD ; {inline} @ note",
+        "  Assets:Cash  301 USD ; {cash} @ proceeds",
+        "  Income:Gains ; {gains} @ elided",
+      ],
+    );
+    expect(
+      sellGainsErrors(
+        [saleDirective("Sell exact", "301", "-1")],
+        files,
+        "main.bean",
+      ),
+    ).toEqual([
+      expect.objectContaining({
+        message: OFF_301,
+        file: "main.bean",
+        line: 12,
+      }),
+    ]);
+  });
+
+  it("locates multiple same-day sales in order across noisy intervening transactions", () => {
+    const files = ledgerWithEarlier(
+      [
+        '2026-01-03 * "Noise 1"',
+        "  ; note {x} @ y",
+        "  Assets:Cash  1 USD",
+        "  Income:Gains  -1 USD",
+        '2026-01-03 * "First sale (clean)"',
+        "  Assets:Broker  -3 VTI {100 USD} @ 100 USD",
+        "  Assets:Cash  300 USD",
+        '2026-01-03 * "Noise 2"',
+        '  memo: "see {a} @ b"',
+        "  Assets:Cash  2 USD",
+        "  Income:Gains  -2 USD",
+      ],
+      [
+        '2026-01-03 * "Second sale (invalid)"',
+        "  Assets:Broker  -3 VTI {100 USD} @@ 301 USD",
+        "  Assets:Cash  301 USD",
+        "  Income:Gains",
+        '2026-01-03 * "Third sale (mismatch)"',
+        "  Assets:Broker  -3 VTI {100 USD} @ 100 USD",
+        "  Assets:Cash  305 USD",
+        "  Income:Gains  -5 USD",
+      ],
+    );
+    const errors = sellGainsErrors(
+      [
+        saleDirective("First sale (clean)", "300", "0", "100"),
+        saleDirective("Second sale (invalid)", "301", "-1"),
+        saleDirective("Third sale (mismatch)", "305", "-5", "100"),
+      ],
+      files,
+      "main.bean",
+    );
+    expect(errors).toEqual([
+      expect.objectContaining({
+        message: OFF_301,
+        file: "main.bean",
+        line: 19,
+      }),
+      expect.objectContaining({
+        message:
+          "Invalid price vs. proceeds/gains: (300 USD) vs. (305 USD); difference: (-5 USD)",
+        file: "main.bean",
+        line: 23,
+      }),
+    ]);
+  });
+});

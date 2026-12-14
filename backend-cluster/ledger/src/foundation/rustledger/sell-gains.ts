@@ -1,8 +1,13 @@
 import BigNumber from "bignumber.js";
 import type { BeancountError, DirectiveJson, FileMap } from "@rustledger/wasm";
 import { deriveReportAccounts } from "./beancount-options";
-import { entryLocator, indexBlocks, transactionPostings } from "./block-index";
+import {
+  headerNarration,
+  indexBlocks,
+  transactionPostings,
+} from "./block-index";
 import type { BookedUnits } from "./booked-units";
+import { bookedNumber } from "./decimal-context";
 import { beancountPluginRuns } from "./plugins/collect-plugins";
 import { isUnbookedDirective } from "./plugins/provenance";
 import {
@@ -12,7 +17,12 @@ import {
   type Decimal,
   type PostingDecimals,
 } from "./posting-syntax-errors";
-import type { SourceBlock } from "./source-slice";
+import { sourceDateOf } from "./source-date";
+import {
+  includeTraversalOrder,
+  isTransactionBlock,
+  type SourceBlock,
+} from "./source-slice";
 import {
   inferPostingTolerances,
   resolvedTolerance,
@@ -90,30 +100,57 @@ interface Written {
 }
 
 /** Whether a booked posting's units are the ones a line writes. */
-const writesUnits = (read: PostingDecimals, posting: Posting): boolean =>
-  read.units.number !== undefined &&
-  posting.units?.number !== undefined &&
-  read.units.number.value.isEqualTo(posting.units.number);
+const writesUnits = (read: PostingDecimals, posting: Posting): boolean => {
+  if (read.units.number === undefined || posting.units === undefined) {
+    return false;
+  }
+  const units = bookedNumber(posting.units.number);
+  return units !== undefined && read.units.number.value.isEqualTo(units);
+};
+
+/** Whether two non-negative magnitudes agree past 28-digit rounding. */
+function nearUnits(a: BigNumber, b: BigNumber): boolean {
+  const slack = BigNumber.max(a.abs(), b.abs()).times("1e-25").plus("1e-27");
+  return a.minus(b).abs().isLessThanOrEqualTo(slack);
+}
 
 /**
- * Each booked posting of `postings` as its line in `block` writes it, or
- * `undefined` where no line does. A posting at cost reads the first line of
- * its account with a cost spec whose units are not used up yet, so every
- * leg of a sale split across lots reads the one line. Any other posting
- * reads the first line of its account that writes its units, else the line
- * of its account that leaves them out: stock interpolates an amount left out
- * once for each currency the transaction leaves unbalanced. A block that
- * does not read as postings gives none.
+ * Matches each booked posting of `postings` against a transaction block's
+ * parsed posting lines (`lines`), returning the `Written` details per posting
+ * or `null` when the block cannot be the source of this `sellgains` candidate:
+ *  - every cost posting in the block carries a numbered price (skipping buys,
+ *    numberless `@ USD` prices, and mixed-cost transactions `sellgains` skips);
+ *  - every cost posting of `postings` maps to a cost line of its account (and
+ *    units/price currencies and sign where written), with split-lot legs
+ *    sharing one cost line until its units are used up;
+ *  - every cost line of the block is accounted for, and its written units
+ *    magnitude matches the sum of its booked legs when both carry units.
+ *
+ * Non-cost postings read the first unused line of their account that writes
+ * their units, else the line that leaves them out (`interpolated: true`).
  */
-function writtenPostings(
-  block: SourceBlock,
+function matchWrittenPostings(
+  lines: ReadonlyArray<{ line: number; read: PostingDecimals }>,
   postings: readonly Posting[],
-): Array<Written | undefined> {
-  const lines = transactionPostings(block, postingDecimals) ?? [];
+): Array<Written | undefined> | null {
+  let costCount = 0;
+  for (const { read } of lines) {
+    if (read.cost === undefined) continue;
+    if (read.price?.number === undefined) return null;
+    costCount += 1;
+  }
+  if (costCount === 0) return null;
+
   const used = new Set<number>();
-  // What is left of each cost line's units after the legs read so far.
-  const left = new Map<number, BigNumber>();
+  const touchedCost = new Set<number>();
+  // Magnitude consumed from each cost line by the legs assigned to it so far.
+  const booked = new Map<number, BigNumber>();
+  const exactCost = new Map<number, boolean>();
   const lineOf = (posting: Posting): number => {
+    const postingUnits =
+      posting.units === undefined
+        ? undefined
+        : bookedNumber(posting.units.number);
     const candidates = lines
       .map(({ read }, index) => ({ read, index }))
       .filter(
@@ -123,16 +160,49 @@ function writtenPostings(
           (read.cost !== undefined) === (posting.cost !== undefined),
       );
     if (posting.cost) {
-      const found = candidates[0];
+      const found = candidates.find(({ read }) => {
+        if (
+          read.units.currency !== undefined &&
+          posting.units?.currency !== undefined &&
+          read.units.currency !== posting.units.currency
+        ) {
+          return false;
+        }
+        if (
+          read.price?.currency !== undefined &&
+          posting.price?.currency !== undefined &&
+          read.price.currency !== posting.price.currency
+        ) {
+          return false;
+        }
+        const lineUnits = read.units.number?.value;
+        return (
+          lineUnits === undefined ||
+          postingUnits === undefined ||
+          lineUnits.isZero() ||
+          postingUnits.isZero() ||
+          lineUnits.isNegative() === postingUnits.isNegative()
+        );
+      });
       if (found === undefined) return -1;
+      touchedCost.add(found.index);
       const written = found.read.units.number?.value.abs();
       // A posting the engine could not fill has an empty number (w31-routine/218).
-      const legs = new BigNumber(posting.units?.number || 0).abs();
-      const remaining = (left.get(found.index) ?? written)?.minus(legs);
-      if (remaining === undefined || !remaining.isPositive()) {
+      if (written === undefined || postingUnits === undefined) {
+        exactCost.set(found.index, false);
         used.add(found.index);
       } else {
-        left.set(found.index, remaining);
+        if (!exactCost.has(found.index)) exactCost.set(found.index, true);
+        const total = (booked.get(found.index) ?? new BigNumber(0)).plus(
+          postingUnits.abs(),
+        );
+        booked.set(found.index, total);
+        if (
+          total.isGreaterThanOrEqualTo(written) ||
+          nearUnits(written, total)
+        ) {
+          used.add(found.index);
+        }
       }
       return found.index;
     }
@@ -146,23 +216,105 @@ function writtenPostings(
       -1
     );
   };
-  return postings.map((posting) => {
+  const written: Array<Written | undefined> = [];
+  for (const posting of postings) {
     const index = lineOf(posting);
-    if (index === -1) return undefined;
+    if (index === -1) {
+      if (posting.cost) return null;
+      written.push(undefined);
+      continue;
+    }
     const { units, price } = lines[index]!.read;
-    const written: Written = {
+    const item: Written = {
       interpolated:
         units.number === undefined ||
         (price !== undefined && price.number === undefined),
     };
     if (price?.total && price.number !== undefined && units.number) {
       // `ZERO if units.number == ZERO else price_number / abs(units.number)`
-      written.price = units.number.value.isZero()
+      item.price = units.number.value.isZero()
         ? { value: new BigNumber(0), exponent: 0 }
         : divided(absolute(price.number), absolute(units.number))!;
     }
-    return written;
-  });
+    written.push(item);
+  }
+  if (touchedCost.size !== costCount) return null;
+  for (const index of touchedCost) {
+    if (exactCost.get(index) !== true) continue;
+    const writtenAbs = lines[index]!.read.units.number!.value.abs();
+    const bookedAbs = booked.get(index)!;
+    if (!nearUnits(writtenAbs, bookedAbs)) return null;
+  }
+  return written;
+}
+
+/**
+ * Finds the source transaction block of each `sellgains` candidate: the first
+ * unclaimed transaction block on `directive.date`, in include order, whose
+ * parsed postings satisfy {@link matchWrittenPostings}. Prefers a matching
+ * header narration before falling back to posting-only matching, and ignores
+ * non-transaction directives, comments, metadata, inline comments, cost labels,
+ * and multiline string continuations (w31-routine/607).
+ */
+function saleLocator(files: FileMap, entryPoint: string) {
+  const index = indexBlocks(files);
+  const order = includeTraversalOrder(files, entryPoint);
+  const claimed = new Set<SourceBlock>();
+  const parsed = new Map<
+    SourceBlock,
+    Array<{ line: number; read: PostingDecimals }> | null
+  >();
+  let days:
+    Map<string, Array<{ file: string; block: SourceBlock }>> | undefined;
+  const day = (date: string) => {
+    if (days === undefined) {
+      days = new Map();
+      for (const file of order) {
+        for (const block of index.blocks(file)) {
+          if (!block.isDated || !isTransactionBlock(block)) continue;
+          const dated = sourceDateOf(block.text);
+          if (dated === undefined) continue;
+          const list = days.get(dated) ?? [];
+          list.push({ file, block });
+          days.set(dated, list);
+        }
+      }
+    }
+    return days.get(date) ?? [];
+  };
+  const postingsOf = (block: SourceBlock) => {
+    let lines = parsed.get(block);
+    if (lines === undefined) {
+      lines = transactionPostings(block, postingDecimals);
+      parsed.set(block, lines);
+    }
+    return lines;
+  };
+  return (
+    directive: Transaction,
+  ): {
+    file: string;
+    line: number;
+    written: Array<Written | undefined>;
+  } | null => {
+    const candidates = day(directive.date);
+    const narration = directive.narration ?? "";
+    for (const requireNarration of [true, false]) {
+      for (const { file, block } of candidates) {
+        if (claimed.has(block)) continue;
+        if (requireNarration && (headerNarration(block) ?? "") !== narration) {
+          continue;
+        }
+        const lines = postingsOf(block);
+        if (lines === null) continue;
+        const written = matchWrittenPostings(lines, directive.postings);
+        if (written === null) continue;
+        claimed.add(block);
+        return { file, line: block.startLine + 1, written };
+      }
+    }
+    return null;
+  };
 }
 
 /**
@@ -258,9 +410,7 @@ export function sellGainsErrors(
   if (runs.length === 0) return [];
   const counted = proceedRoots(source);
   const defaults = scanInferredToleranceDefaults([source ?? ""]);
-  // The blocks the locator finds, read again for their postings.
-  const index = indexBlocks(files);
-  const locate = entryLocator(files, entryPoint, index);
+  const locate = saleLocator(files, entryPoint);
   const errors: BeancountError[] = [];
   for (const directive of directives) {
     if (directive.type !== "transaction") continue;
@@ -268,15 +418,10 @@ export function sellGainsErrors(
     if (atCost.length === 0 || !atCost.every((posting) => posting.price)) {
       continue;
     }
-    const at = locate(
-      directive.date,
-      (line) => line.includes("{") && line.includes("@"),
-    );
+    const found = locate(directive);
     // Stock refuses it while booking, before any plugin sees it (w31-routine/203).
     if (isUnbookedDirective(directive)) continue;
-    const block = at === null ? undefined : index.at(at.file, at.line);
-    const written =
-      block === undefined ? [] : writtenPostings(block, directive.postings);
+    const written = found?.written ?? [];
     const price: Money = new Map();
     const proceeds: Money = new Map();
     const rows: ToleranceRow[] = [];
@@ -355,9 +500,9 @@ export function sellGainsErrors(
         code: "PLUGIN",
         phase: "plugin",
         hint: null,
-        file: at?.file ?? null,
-        line: at?.line ?? null,
-        column: at ? 1 : null,
+        file: found?.file ?? null,
+        line: found?.line ?? null,
+        column: found ? 1 : null,
         end_line: null,
         end_column: null,
         severity: "error",
