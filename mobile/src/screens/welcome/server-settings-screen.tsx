@@ -7,11 +7,12 @@ import {
   Text,
   TextInput,
   View,
+  useWindowDimensions,
 } from "react-native";
 import { Stack, router } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useReactiveVar } from "@apollo/client";
-import { useTheme } from "@/common/theme";
+import { prefersStackedLayout, useTheme } from "@/common/theme";
 import { contentColumn } from "@/common/content-column";
 import { ColorTheme } from "@/types/theme-props";
 import { useTranslations } from "@/common/hooks/use-translations";
@@ -100,6 +101,12 @@ const getStyles = (theme: ColorTheme) =>
       flexDirection: "row",
       gap: 12,
     },
+    // At accessibility text sizes a half-width button broke "Проверить
+    // подключение" inside both words, so the actions stack full width, as
+    // Welcome's do (w23-routine/423).
+    actionRowStacked: {
+      flexDirection: "column",
+    },
     action: {
       flex: 1,
     },
@@ -187,6 +194,11 @@ export function ServerSettingsScreen(): JSX.Element {
   const [testing, setTesting] = useState(false);
   const [saving, setSaving] = useState(false);
   const [testGate] = useState(createConnectionTestGate);
+  const { fontScale } = useWindowDimensions();
+  const stacked = prefersStackedLayout(fontScale);
+  // Stacked buttons stretch to the column width; `flex: 1` would instead
+  // divide the column's height between them.
+  const actionStyle = stacked ? undefined : styles.action;
 
   const validate = useCallback(() => {
     const validation = validateServerUrl(url);
@@ -331,10 +343,17 @@ export function ServerSettingsScreen(): JSX.Element {
               <Text style={styles.helper}>{t("serverConnectionAdvisory")}</Text>
             )}
           </View>
-          <View style={styles.actionRow}>
+          <View
+            // A new row when the actions stack or unstack: React Native
+            // restyles a kept button to `flex: 1` without clearing the flex
+            // basis Yoga cached for it in the column (w23-routine/419-421).
+            // The URL field is outside the row and keeps its text.
+            key={stacked ? "actions-stacked" : "actions-row"}
+            style={[styles.actionRow, stacked && styles.actionRowStacked]}
+          >
             <Button
               type="outline"
-              style={styles.action}
+              style={actionStyle}
               loading={testing}
               disabled={saving}
               testID="test-server-connection"
@@ -344,7 +363,7 @@ export function ServerSettingsScreen(): JSX.Element {
             </Button>
             <Button
               type="primary"
-              style={styles.action}
+              style={actionStyle}
               loading={saving}
               disabled={testing}
               testID="save-server-url"
