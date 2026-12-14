@@ -92,6 +92,7 @@ import {
   verifyEntryMoveWithKnownError,
   verifyGlobCoveredEntryMove,
   verifyMoveIntoOpenPushScopes,
+  verifyNonColumnZeroPushmeta,
   verifyOwnKeyUnderPushmeta,
   verifyPushmetaOnTransactionsAlone,
   verifyScopedEntryMove,
@@ -18109,6 +18110,7 @@ poptag #qa-pushed
   await verifyDocumentEntryMove();
   await verifyOwnKeyUnderPushmeta();
   await verifyPushmetaOnTransactionsAlone();
+  await verifyNonColumnZeroPushmeta();
   await verifyGlobCoveredEntryMove();
   await verifyMoveIntoOpenPushScopes();
   await verifyDuplicateTwinEntryMove();

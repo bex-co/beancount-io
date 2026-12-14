@@ -68,6 +68,54 @@ describe("sourceMayShadowPushedMeta", () => {
       }),
     ).toBe(false);
   });
+
+  it.each([
+    ["recovered // pushmeta", '// pushmeta qa-c: "pushed"'],
+    ["recovered #tag pushmeta", '#review pushmeta qa-c: "pushed"'],
+    ["recovered option trailer", 'option "title" "T" pushmeta qa-c: "pushed"'],
+    ["indented pushmeta", '  pushmeta qa-c: "pushed"'],
+    ["BOM-prefixed pushmeta", '\uFEFFpushmeta qa-c: "pushed"'],
+    ["BOM + indented pushmeta", '\uFEFF  pushmeta qa-c: "pushed"'],
+  ])("sees shadowing under %s (w31-routine/562)", (_, pushLine) => {
+    const source = [
+      pushLine,
+      '2026-09-26 * "PAYEE-C1" "own key"',
+      '  qa-c: "own"',
+      "  Expenses:Food:Coffee   1.00 USD",
+      "  Assets:Cash",
+      "popmeta qa-c:",
+      "",
+    ].join("\n");
+    expect(sourceMayShadowPushedMeta({ "main.bean": source })).toBe(true);
+    expect(
+      sourceMayShadowPushedMeta({
+        "main.bean": source.replace('  qa-c: "own"\n', ""),
+      }),
+    ).toBe(false);
+  });
+
+  it("ignores a pushmeta inside a multiline string or dropped before another declaration (w31-routine/562)", () => {
+    const inString = [
+      '2026-09-26 * "PAYEE" "first',
+      "pushmeta qa-c: 1",
+      '  pushmeta qa-c: \\"pushed\\"',
+      '// pushmeta qa-c: \\"pushed\\"',
+      'last"',
+      '  qa-c: "own"',
+      "  Assets:Cash",
+      "",
+    ].join("\n");
+    expect(sourceMayShadowPushedMeta({ "main.bean": inString })).toBe(false);
+
+    const dropped = [
+      'pushmeta qa-c: "pushed" option "title" "T"',
+      '2026-09-26 * "PAYEE"',
+      '  qa-c: "own"',
+      "  Assets:Cash",
+      "",
+    ].join("\n");
+    expect(sourceMayShadowPushedMeta({ "main.bean": dropped })).toBe(false);
+  });
 });
 
 describe("withoutMetaStacks", () => {
@@ -104,6 +152,104 @@ describe("withoutMetaStacks", () => {
     const blanked = withoutMetaStacks(files);
     expect(blanked["main.bean"]).toBe(narration);
     expect(blanked["plain.bean"]).toBe(files["plain.bean"]);
+  });
+
+  it("blanks recovered, indented, and BOM-prefixed stacks line for line (w31-routine/562)", () => {
+    const source = [
+      '\uFEFFpushmeta qa-bom: "pushed"',
+      '// pushmeta qa-recov: "pushed"',
+      '#review pushmeta qa-tag: "pushed"',
+      'option "title" "T" pushmeta qa-opt: "pushed"',
+      '  pushmeta qa-indent: "line1',
+      'line2"',
+      '2026-09-26 * "PAYEE-C1"',
+      '  qa-bom: "own"',
+      "  Assets:Cash",
+      "// popmeta qa-recov:",
+      "  popmeta qa-indent:",
+      "",
+    ].join("\n");
+    const blanked = withoutMetaStacks({ "main.bean": source })["main.bean"];
+    expect(blanked.split("\n")).toEqual([
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      '2026-09-26 * "PAYEE-C1"',
+      '  qa-bom: "own"',
+      "  Assets:Cash",
+      "",
+      "",
+      "",
+    ]);
+  });
+
+  it("keeps an indented directive right after pushmeta instead of swallowing it (w31-routine/562)", () => {
+    const source = [
+      'pushmeta qa-c: "pushed"',
+      '  2026-09-26 note Assets:Cash "indented"',
+      "popmeta qa-c:",
+      "",
+    ].join("\n");
+    expect(
+      withoutMetaStacks({ "main.bean": source })["main.bean"].split("\n"),
+    ).toEqual(["", '  2026-09-26 note Assets:Cash "indented"', "", ""]);
+  });
+
+  it("keeps directives dropped by an indented or refused-start pushmeta blanked (w31-routine/562)", () => {
+    const indentedInTxn = [
+      '2026-09-26 * "dropped"',
+      "  Expenses:Food 1.00 USD",
+      "  Assets:Cash -1.00 USD",
+      '  pushmeta qa-c: "pushed"',
+      '2026-09-26 * "kept"',
+      '  qa-c: "own"',
+      "  Expenses:Food 1.00 USD",
+      "  Assets:Cash -1.00 USD",
+      "popmeta qa-c:",
+      "",
+    ].join("\n");
+    const blankedIndented = withoutMetaStacks({ "main.bean": indentedInTxn })[
+      "main.bean"
+    ].split("\n");
+    expect(
+      blankedIndented.slice(0, 4).every((line) => line.trim() === ""),
+    ).toBe(true);
+    expect(blankedIndented.slice(4)).toEqual([
+      '2026-09-26 * "kept"',
+      '  qa-c: "own"',
+      "  Expenses:Food 1.00 USD",
+      "  Assets:Cash -1.00 USD",
+      "",
+      "",
+    ]);
+
+    const aboveRefused = [
+      '2026-09-26 * "dropped"',
+      "  Expenses:Food 1.00 USD",
+      "  Assets:Cash -1.00 USD",
+      'x pushmeta qa-c: "pushed"',
+      '2026-09-26 * "kept"',
+      '  qa-c: "own"',
+      "  Expenses:Food 1.00 USD",
+      "  Assets:Cash -1.00 USD",
+      "popmeta qa-c:",
+      "",
+    ].join("\n");
+    const blankedAbove = withoutMetaStacks({ "main.bean": aboveRefused })[
+      "main.bean"
+    ].split("\n");
+    expect(blankedAbove.slice(0, 4)).toEqual(["", "", "", ""]);
+    expect(blankedAbove.slice(4)).toEqual([
+      '2026-09-26 * "kept"',
+      '  qa-c: "own"',
+      "  Expenses:Food 1.00 USD",
+      "  Assets:Cash -1.00 USD",
+      "",
+      "",
+    ]);
   });
 });
 
@@ -219,6 +365,23 @@ describe("mayHoldPushedMetaPastTransactions", () => {
       }),
     ).toBe(false);
   });
+
+  it.each([
+    ["recovered // pushmeta", '// pushmeta stmt: "2026-08"\n'],
+    ["recovered #tag pushmeta", '#review pushmeta stmt: "2026-08"\n'],
+    [
+      "recovered option trailer",
+      'option "title" "T" pushmeta stmt: "2026-08"\n',
+    ],
+    ["indented pushmeta", '  pushmeta stmt: "2026-08"\n'],
+    ["BOM-prefixed pushmeta", '\uFEFFpushmeta stmt: "2026-08"\n'],
+  ])("sees a pushed key from %s on a note (w31-routine/562)", (_, source) => {
+    expect(
+      mayHoldPushedMetaPastTransactions([note("n", { stmt: "2026-08" })], {
+        "main.bean": source,
+      }),
+    ).toBe(true);
+  });
 });
 
 describe("sourcePushesMeta", () => {
@@ -229,6 +392,35 @@ describe("sourcePushesMeta", () => {
     expect(
       sourcePushesMeta({
         "a.bean": 'popmeta k:\n  pushmeta: "key"\n; pushmeta k: "v"\n',
+      }),
+    ).toBe(false);
+  });
+
+  it.each([
+    ["recovered // pushmeta", '// pushmeta kk: "v"\n'],
+    ["recovered #tag pushmeta", '#review pushmeta kk: "v"\n'],
+    ["recovered option trailer", 'option "title" "T" pushmeta kk: "v"\n'],
+    ["indented pushmeta", '  pushmeta kk: "v"\n'],
+    ["tab-indented pushmeta", '\tpushmeta kk: "v"\n'],
+    ["BOM-prefixed pushmeta", '\uFEFFpushmeta kk: "v"\n'],
+    ["BOM + indented pushmeta", '\uFEFF  pushmeta kk: "v"\n'],
+  ])("sees %s (w31-routine/562)", (_, source) => {
+    expect(sourcePushesMeta({ "a.bean": source })).toBe(true);
+  });
+
+  it("ignores skipped lines, comments, and multiline strings holding pushmeta (w31-routine/562)", () => {
+    expect(
+      sourcePushesMeta({
+        "a.bean": [
+          '* pushmeta kk: "v"',
+          '# pushmeta kk: "v"',
+          '  ; pushmeta kk: "v"',
+          '2026-09-26 * "PAYEE" "first',
+          "  pushmeta kk: 1",
+          '// pushmeta kk: \\"v\\"',
+          'last"',
+          "",
+        ].join("\n"),
       }),
     ).toBe(false);
   });

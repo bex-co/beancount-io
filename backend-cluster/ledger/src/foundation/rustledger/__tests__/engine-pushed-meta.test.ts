@@ -37,7 +37,11 @@ jest.mock("@/foundation/rustledger/loader", () => ({
     Ledger: {
       fromFiles: (files: FileMap, entryPoint: string) => {
         const source = Object.values(files).join("\n");
-        const pushes = /^pushmeta /mu.test(source);
+        const pushes = Object.values(files).some((text) =>
+          /^[ \t]*pushmeta[ \t]/mu.test(
+            text.startsWith("\uFEFF") ? text.slice(1) : text,
+          ),
+        );
         const pushed = pushes ? { meta: { "qa-c": "pushed" } } : {};
         const directives = (): DirectiveJson[] => [
           entry(
@@ -160,6 +164,99 @@ describe("a note inside a pushmeta scope (w31-routine/370)", () => {
   it("queries the corrected stream", async () => {
     await queryLedgerFilesResultInProcess(
       { "main.bean": SCOPED },
+      "main.bean",
+      "SELECT meta('qa-c') FROM #notes",
+    );
+    expect(queriedEntryPoints).toEqual(["__plugin_transformed__.bean"]);
+  });
+});
+
+describe("recovered, indented, and BOM-prefixed pushmeta (w31-routine/562)", () => {
+  const VARIANTS: ReadonlyArray<readonly [string, string]> = [
+    ["recovered // pushmeta", '// pushmeta qa-c: "pushed"'],
+    ["recovered #tag pushmeta", '#review pushmeta qa-c: "pushed"'],
+    ["recovered option trailer", 'option "title" "T" pushmeta qa-c: "pushed"'],
+    ["indented pushmeta", '  pushmeta qa-c: "pushed"'],
+    ["BOM-prefixed pushmeta", '\uFEFFpushmeta qa-c: "pushed"'],
+  ];
+
+  beforeEach(() => {
+    queriedEntryPoints.length = 0;
+    clearLedgerSnapshotCache();
+    clearQueryLedgerCache();
+  });
+
+  it.each(VARIANTS)(
+    "preserves own transaction metadata and materializes BQL for %s",
+    async (_, pushLine) => {
+      const source = pushLine.startsWith("\uFEFF")
+        ? `${pushLine}\n${OPENS}${ENTRY}popmeta qa-c:\n`
+        : `${OPENS}${pushLine}\n${ENTRY}popmeta qa-c:\n`;
+      const snapshot = await parseLedgerFilesInProcess(
+        { "main.bean": source },
+        "main.bean",
+      );
+      expect(snapshot.directives.map((directive) => directive.meta)).toEqual([
+        { "qa-c": "own" },
+      ]);
+
+      await queryLedgerFilesResultInProcess(
+        { "main.bean": source },
+        "main.bean",
+        "SELECT entry_meta('qa-c')",
+      );
+      expect(queriedEntryPoints).toEqual(["__plugin_transformed__.bean"]);
+    },
+  );
+
+  it.each(VARIANTS)(
+    "drops pushed metadata from notes and materializes BQL for %s",
+    async (_, pushLine) => {
+      const bareEntry = ENTRY.replace('  qa-c: "own"\n', "");
+      const body = `${bareEntry}2026-09-26 note Assets:Cash "counted the float"\npopmeta qa-c:\n`;
+      const source = pushLine.startsWith("\uFEFF")
+        ? `${pushLine}\n${OPENS}${body}`
+        : `${OPENS}${pushLine}\n${body}`;
+      const snapshot = await parseLedgerFilesInProcess(
+        { "main.bean": source },
+        "main.bean",
+      );
+      expect(
+        snapshot.directives.map((directive) => [
+          directive.type,
+          directive.meta,
+        ]),
+      ).toEqual([
+        ["transaction", { "qa-c": "pushed" }],
+        ["note", undefined],
+      ]);
+      expect(snapshot.unpushedMeta).toBe(true);
+
+      await queryLedgerFilesResultInProcess(
+        { "main.bean": source },
+        "main.bean",
+        "SELECT meta('qa-c') FROM #notes",
+      );
+      expect(queriedEntryPoints).toEqual(["__plugin_transformed__.bean"]);
+    },
+  );
+
+  it("handles BOM-prefixed pushmeta inside an included file", async () => {
+    const files = {
+      "main.bean": `${OPENS}include "sub.bean"\n`,
+      "sub.bean": `\uFEFFpushmeta qa-c: "pushed"\n${ENTRY}2026-09-26 note Assets:Cash "counted the float"\npopmeta qa-c:\n`,
+    };
+    const snapshot = await parseLedgerFilesInProcess(files, "main.bean");
+    expect(
+      snapshot.directives.map((directive) => [directive.type, directive.meta]),
+    ).toEqual([
+      ["transaction", { "qa-c": "own" }],
+      ["note", undefined],
+    ]);
+    expect(snapshot.unpushedMeta).toBe(true);
+
+    await queryLedgerFilesResultInProcess(
+      files,
       "main.bean",
       "SELECT meta('qa-c') FROM #notes",
     );

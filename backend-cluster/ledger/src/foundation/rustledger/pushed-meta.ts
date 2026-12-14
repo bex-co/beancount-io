@@ -1,31 +1,61 @@
 import type { DirectiveJson, FileMap } from "@rustledger/wasm";
 import { buildEntryIdMap } from "./entry-hash";
-import { splitIntoBlocks } from "./source-slice";
+import { withoutDirectivesAboveRefusedLines } from "./parse-refused-directives";
+import { withDeclarationsAsRead } from "./parseable-files";
+import { probeBlocks, type SourceBlock } from "./source-slice";
 import { withStockLines } from "./stock-lines";
 
+/** A leading UTF-8 byte-order mark, which rustledger drops on load. */
+const UTF8_BOM = "\uFEFF";
 /** A block that is a `pushmeta`/`popmeta` statement. */
 const META_STACK_RE = /^(?:pushmeta|popmeta)[^\S\r\n]/u;
-/** Any line that may start one, to skip files without a stack. */
-const META_STACK_LINE_RE = withStockLines(/^(?:pushmeta|popmeta)[^\S\r\n]/mu);
-/** A line that may start a `pushmeta`. */
-const PUSHMETA_LINE_RE = withStockLines(/^pushmeta[^\S\r\n]/mu);
+/** A block that is a `pushmeta` statement. */
+const PUSHMETA_RE = /^pushmeta[^\S\r\n]/u;
 /** A pushed key; the lexer's key has two characters at least (w23-routine/237). */
-const PUSHED_KEY_RE = withStockLines(
-  /^pushmeta[^\S\r\n]+([a-z][A-Za-z0-9_-]+):/gmu,
-);
+const PUSHED_KEY_RE = /^pushmeta[^\S\r\n]+([a-z][A-Za-z0-9_-]+):/u;
+
+/**
+ * `source` as the engine reads its declarations, with any leading UTF-8 BOM
+ * dropped and any dated directive straight above a refused column-0 line
+ * blanked, every line kept in place (w31-routine/562).
+ */
+function readForMetaStacks(source: string): string {
+  const body = source.startsWith(UTF8_BOM) ? source.slice(1) : source;
+  return withoutDirectivesAboveRefusedLines(withDeclarationsAsRead(body), body);
+}
+
+/** Every `pushmeta` block the engine reads in `source`: column-0, recovered, indented, or BOM-prefixed. */
+function pushMetaBlocks(source: string): SourceBlock[] {
+  if (!source.includes("pushmeta")) return [];
+  return probeBlocks(readForMetaStacks(source)).filter((block) =>
+    PUSHMETA_RE.test(block.text),
+  );
+}
+
+/** Every key a `pushmeta` in `source` pushes. */
+function pushedKeysOfSource(source: string): string[] {
+  const keys = new Set<string>();
+  for (const block of pushMetaBlocks(source)) {
+    const key = PUSHED_KEY_RE.exec(block.text)?.[1];
+    if (key !== undefined) keys.add(key);
+  }
+  return [...keys];
+}
 
 /** Every key a `pushmeta` in `files` pushes. */
 function pushedKeys(files: FileMap): Set<string> {
   const keys = new Set<string>();
   for (const source of Object.values(files)) {
-    for (const [, key] of source.matchAll(PUSHED_KEY_RE)) keys.add(key);
+    for (const key of pushedKeysOfSource(source)) keys.add(key);
   }
   return keys;
 }
 
 /** Whether any of `files` may hold a `pushmeta` statement. */
 export function sourcePushesMeta(files: FileMap): boolean {
-  return Object.values(files).some((source) => PUSHMETA_LINE_RE.test(source));
+  return Object.values(files).some(
+    (source) => pushMetaBlocks(source).length > 0,
+  );
 }
 
 /**
@@ -57,7 +87,7 @@ export function mayHoldPushedMetaPastTransactions(
  */
 export function sourceMayShadowPushedMeta(files: FileMap): boolean {
   return Object.values(files).some((source) => {
-    const keys = [...source.matchAll(PUSHED_KEY_RE)].map(([, key]) => key);
+    const keys = pushedKeysOfSource(source);
     if (keys.length === 0) return false;
     return withStockLines(
       new RegExp(`^[ \\t]+(?:${keys.join("|")}):`, "mu"),
@@ -69,11 +99,23 @@ export function sourceMayShadowPushedMeta(files: FileMap): boolean {
 export function withoutMetaStacks(files: FileMap): FileMap {
   return Object.fromEntries(
     Object.entries(files).map(([file, source]) => {
-      if (!META_STACK_LINE_RE.test(source)) return [file, source];
-      const lines = source.split("\n");
-      for (const block of splitIntoBlocks(source)) {
-        if (!META_STACK_RE.test(block.text)) continue;
-        for (let line = block.startLine; line < block.endLine; line += 1) {
+      if (!source.includes("pushmeta") && !source.includes("popmeta")) {
+        return [file, source];
+      }
+      const read = readForMetaStacks(source);
+      const stacks = probeBlocks(read).filter((block) =>
+        META_STACK_RE.test(block.text),
+      );
+      if (stacks.length === 0) return [file, source];
+      const lines = read.split("\n");
+      for (const block of stacks) {
+        // Blank only the statement's own lines (including any multiline string
+        // value), never an indented directive written right below it.
+        for (
+          let line = block.startLine;
+          line <= block.headerEndLine;
+          line += 1
+        ) {
           lines[line] = "";
         }
       }

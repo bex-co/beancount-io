@@ -871,6 +871,227 @@ export async function verifyPushmetaOnTransactionsAlone(): Promise<void> {
 }
 
 /**
+ * Recovered (`// pushmeta`, `#review pushmeta`, `option "title" "T" pushmeta`),
+ * indented (`  pushmeta`), and BOM-prefixed (`\uFEFFpushmeta`, in `main.bean`
+ * or an included file) stack statements preserve transaction-owned metadata
+ * (w31-routine/028) and never leak pushed keys onto non-transaction directives
+ * (w31-routine/370), in both `parseLedgerFiles` / Journal and BQL
+ * (w31-routine/562).
+ */
+export async function verifyNonColumnZeroPushmeta(): Promise<void> {
+  const base = [
+    'option "operating_currency" "USD"',
+    "2026-01-01 open Assets:Bank:Checking USD",
+    "2026-01-01 open Expenses:Food:Coffee USD",
+    "2026-01-01 open Equity:Opening",
+    "",
+  ];
+  const combined: Record<string, string> = {
+    "main.bean": [
+      ...base,
+      'pushmeta qa_ctrl: "pushed"',
+      '// pushmeta qa_recov: "pushed"',
+      '#review pushmeta qa_tag: "pushed"',
+      'option "title" "T" pushmeta qa_opt: "pushed"',
+      '  pushmeta qa_indent: "pushed"',
+      '2026-08-29 * "qa-pm-own"',
+      '  qa_ctrl: "own"',
+      '  qa_recov: "own"',
+      '  qa_tag: "own"',
+      '  qa_opt: "own"',
+      '  qa_indent: "own"',
+      "  Expenses:Food:Coffee  1.00 USD",
+      "  Assets:Bank:Checking",
+      '2026-08-29 * "qa-pm-inh"',
+      "  Expenses:Food:Coffee  1.00 USD",
+      "  Assets:Bank:Checking",
+      "2026-08-29 open Assets:Other USD",
+      "2026-08-29 pad Assets:Bank:Checking Equity:Opening",
+      '2026-08-29 note Assets:Bank:Checking "qa-pm-note"',
+      '2026-08-29 event "location" "Lisbon"',
+      "2026-08-29 price EUR 1.10 USD",
+      '2026-08-29 document Assets:Bank:Checking "2026-08-29.pdf"',
+      '2026-08-29 custom "memo" "ok"',
+      "2026-08-30 balance Assets:Bank:Checking  -2.00 USD",
+      "popmeta qa_ctrl:",
+      "// popmeta qa_recov:",
+      "#done popmeta qa_tag:",
+      "popmeta qa_opt:",
+      "  popmeta qa_indent:",
+      "",
+    ].join("\n"),
+  };
+  const keys = ["qa_ctrl", "qa_recov", "qa_tag", "qa_opt", "qa_indent"] as const;
+  const parsed = await parseLedgerFiles(combined, "main.bean");
+  const ownTxn = parsed.directives.find(
+    (directive) =>
+      directive.type === "transaction" && directive.narration === "qa-pm-own",
+  );
+  const inhTxn = parsed.directives.find(
+    (directive) =>
+      directive.type === "transaction" && directive.narration === "qa-pm-inh",
+  );
+  const wantOwn = Object.fromEntries(keys.map((key) => [key, "own"]));
+  const wantInh = Object.fromEntries(keys.map((key) => [key, "pushed"]));
+  if (JSON.stringify(ownTxn?.meta) !== JSON.stringify(wantOwn)) {
+    fail(`recovered/indented own txn meta reads ${JSON.stringify(ownTxn?.meta)}`);
+  }
+  if (
+    JSON.stringify(
+      Object.fromEntries(keys.map((key) => [key, inhTxn?.meta?.[key]])),
+    ) !== JSON.stringify(wantInh)
+  ) {
+    fail(`recovered/indented inh txn meta reads ${JSON.stringify(inhTxn?.meta)}`);
+  }
+  for (const directive of parsed.directives.filter(
+    (item) => item.type !== "transaction" && item.date >= "2026-08-29",
+  )) {
+    if (directive.meta !== undefined) {
+      fail(
+        `recovered/indented ${directive.type} leaked meta ${JSON.stringify(directive.meta)}`,
+      );
+    }
+  }
+  const bqlTxn = await queryLedgerFilesResult(
+    combined,
+    "main.bean",
+    `SELECT DISTINCT narration, ${keys.map((key) => `entry_meta('${key}')`).join(", ")} WHERE narration ~ '^qa-pm-' ORDER BY narration`,
+  );
+  if (
+    bqlTxn.errors.length > 0 ||
+    JSON.stringify(bqlTxn.rows) !==
+      JSON.stringify([
+        ["qa-pm-inh", ...keys.map(() => "pushed")],
+        ["qa-pm-own", ...keys.map(() => "own")],
+      ])
+  ) {
+    fail(`recovered/indented BQL txn reads ${JSON.stringify(bqlTxn)}`);
+  }
+  for (const table of ["#notes", "#events", "#prices", "#balances"] as const) {
+    const bqlOther = await queryLedgerFilesResult(
+      combined,
+      "main.bean",
+      `SELECT ${keys.map((key) => `meta('${key}')`).join(", ")} FROM ${table}`,
+    );
+    if (
+      bqlOther.errors.length > 0 ||
+      JSON.stringify(bqlOther.rows) !== JSON.stringify([keys.map(() => null)])
+    ) {
+      fail(`recovered/indented BQL ${table} reads ${JSON.stringify(bqlOther)}`);
+    }
+  }
+
+  // BOM-prefixed pushmeta in main.bean and in an included file, plus an
+  // indented note written straight after a pushmeta.
+  const bomCases: ReadonlyArray<readonly [string, Record<string, string>]> = [
+    [
+      "BOM in main.bean",
+      {
+        "main.bean": [
+          '\uFEFFpushmeta qa_bom: "pushed"',
+          ...base,
+          '2026-08-29 * "bom-own"',
+          '  qa_bom: "own"',
+          "  Expenses:Food:Coffee  1.00 USD",
+          "  Assets:Bank:Checking",
+          '2026-08-29 * "bom-inh"',
+          "  Expenses:Food:Coffee  1.00 USD",
+          "  Assets:Bank:Checking",
+          '2026-08-29 note Assets:Bank:Checking "bom-note"',
+          "popmeta qa_bom:",
+          "",
+        ].join("\n"),
+      },
+    ],
+    [
+      "BOM in included file",
+      {
+        "main.bean": [...base, 'include "sub.bean"', ""].join("\n"),
+        "sub.bean": [
+          '\uFEFFpushmeta qa_bom: "pushed"',
+          '2026-08-29 * "bom-own"',
+          '  qa_bom: "own"',
+          "  Expenses:Food:Coffee  1.00 USD",
+          "  Assets:Bank:Checking",
+          '2026-08-29 * "bom-inh"',
+          "  Expenses:Food:Coffee  1.00 USD",
+          "  Assets:Bank:Checking",
+          '2026-08-29 note Assets:Bank:Checking "bom-note"',
+          "popmeta qa_bom:",
+          "",
+        ].join("\n"),
+      },
+    ],
+    [
+      "indented note right after pushmeta",
+      {
+        "main.bean": [
+          ...base,
+          'pushmeta qa_bom: "pushed"',
+          '  2026-08-29 note Assets:Bank:Checking "bom-note"',
+          '2026-08-29 * "bom-own"',
+          '  qa_bom: "own"',
+          "  Expenses:Food:Coffee  1.00 USD",
+          "  Assets:Bank:Checking",
+          '2026-08-29 * "bom-inh"',
+          "  Expenses:Food:Coffee  1.00 USD",
+          "  Assets:Bank:Checking",
+          "popmeta qa_bom:",
+          "",
+        ].join("\n"),
+      },
+    ],
+  ];
+  for (const [label, files] of bomCases) {
+    const snap = await parseLedgerFiles(files, "main.bean");
+    const own = snap.directives.find(
+      (directive) =>
+        directive.type === "transaction" && directive.narration === "bom-own",
+    );
+    const inh = snap.directives.find(
+      (directive) =>
+        directive.type === "transaction" && directive.narration === "bom-inh",
+    );
+    const noteDir = snap.directives.find((directive) => directive.type === "note");
+    if (
+      own?.meta?.qa_bom !== "own" ||
+      inh?.meta?.qa_bom !== "pushed" ||
+      noteDir?.meta !== undefined
+    ) {
+      fail(
+        `${label} parse reads ${JSON.stringify({ own: own?.meta, inh: inh?.meta, note: noteDir?.meta })}`,
+      );
+    }
+    const bql = await queryLedgerFilesResult(
+      files,
+      "main.bean",
+      "SELECT DISTINCT narration, entry_meta('qa_bom') WHERE narration ~ '^bom-' ORDER BY narration",
+    );
+    const bqlNote = await queryLedgerFilesResult(
+      files,
+      "main.bean",
+      "SELECT meta('qa_bom') FROM #notes",
+    );
+    if (
+      bql.errors.length > 0 ||
+      JSON.stringify(bql.rows) !==
+        JSON.stringify([
+          ["bom-inh", "pushed"],
+          ["bom-own", "own"],
+        ]) ||
+      bqlNote.errors.length > 0 ||
+      JSON.stringify(bqlNote.rows) !== JSON.stringify([[null]])
+    ) {
+      fail(`${label} BQL reads ${JSON.stringify({ bql, bqlNote })}`);
+    }
+  }
+
+  console.log(
+    "✓ recovered, indented, and BOM-prefixed pushmeta keep own transaction keys and never leak onto non-transaction directives in parse or BQL (w31-routine/562)",
+  );
+}
+
+/**
  * Moving entries into a new file that a loaded file's glob `include` already
  * covers (w31-routine/332). The move decided reach on the files the ledger loaded
  * before it, where a file it creates never is, so `include "txns/*.bean"`
