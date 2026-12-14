@@ -143,8 +143,14 @@ function treeErrors(texts: ReadonlyMap<string, string>, tree: Set<string>) {
           source,
         });
       }
-      const target = /^\S+ document \S+ "([^"]*)"/.exec(line)?.[1];
-      if (target === undefined) return;
+      const rawTarget =
+        /^\uFEFF?[ \t]*\d{4,}[-/]\d+[-/]\d+[ \t]*document[ \t]+[^\s"]+[ \t]*"((?:[^"\\]|\\[^\n])*)"/.exec(
+          line,
+        )?.[1];
+      if (rawTarget === undefined) return;
+      const target = rawTarget.replace(/\\(.)/g, (_, ch: string) =>
+        ch === "n" ? "\n" : ch === "t" ? "\t" : ch === "r" ? "\r" : ch,
+      );
       const file = posix
         .normalize(posix.join(posix.dirname(path), target))
         .replace(/^\/+/, "");
@@ -170,6 +176,8 @@ async function fixture(
     options?: string;
     /** main.bean and books/statements.bean name the statements (w31-routine/181). */
     documentLines?: boolean;
+    /** Custom books/statements.bean content (w31-routine/571). */
+    statements?: string;
     /** digits.bean holds an account whose part starts with `۱` (w31-routine/212). */
     digits?: boolean;
     /** Lines main.bean starts with (w31-routine/214). */
@@ -207,11 +215,14 @@ async function fixture(
           ] as const,
         ]
       : []),
-    ...(options.documentLines
+    ...(options.documentLines || options.statements !== undefined
       ? [
           [
             "books/statements.bean",
-            { content: STATEMENTS, sha: "sha-statements" },
+            {
+              content: options.statements ?? STATEMENTS,
+              sha: "sha-statements",
+            },
           ] as const,
         ]
       : []),
@@ -1054,6 +1065,58 @@ describe.each(SURFACES)("renameAccount on %s (w1/m43)", (surface) => {
       expect(moves.map((op) => [op.operation, op.from_path, op.path])).toEqual([
         ["move", STATEMENT, moved],
         ["move", JOINT, joint],
+      ]);
+    } finally {
+      await env.close();
+    }
+  });
+
+  // w31-routine/571: date-glued, indented, BOM-line-1, and escape-bearing
+  // `document` lines naming moved files are rewritten cleanly across all three
+  // surfaces with valid: true and 0 new errors.
+  it("rewrites date-glued, indented, BOM-prefixed, and escape-bearing document lines across surfaces (w31-routine/571)", async () => {
+    const TAB_STMT = "docs/Assets/Bank/Checking/2026-08-17\tstmt.pdf";
+    const TAB_MOVED = "docs/Assets/Bank/Main/2026-08-17\tstmt.pdf";
+    const moved = "docs/Assets/Bank/Main/2026-08-15.statement.pdf";
+    const env = await fixture({
+      documents: [STATEMENT, TAB_STMT],
+      statements: [
+        `\uFEFF2026-08-15document Assets:Bank:Checking "../${STATEMENT}"`,
+        `  2026-08-16 document Assets:Bank:Checking "../docs/Assets/Bank/Checking/2026-08-17\\tstmt.pdf"`,
+        `2026-08-17document Expenses:Coffee"../${STATEMENT}"`,
+        "",
+      ].join("\n"),
+    });
+    const expected = [
+      `\uFEFF2026-08-15document Assets:Bank:Main "../${moved}"`,
+      `  2026-08-16 document Assets:Bank:Main "../docs/Assets/Bank/Main/2026-08-17\\tstmt.pdf"`,
+      `2026-08-17document Expenses:Coffee"../${moved}"`,
+      "",
+    ].join("\n");
+    try {
+      const preview = await env.call(surface, { ...RENAME, dryRun: true });
+      expect(preview.success).toBe(true);
+      const verdict = preview.result as {
+        valid?: boolean;
+        newErrors?: unknown[];
+        validation?: { valid: boolean; newErrors: unknown[] };
+      };
+      expect(verdict.valid ?? verdict.validation?.valid).toBe(true);
+      expect(verdict.newErrors ?? verdict.validation?.newErrors).toEqual([]);
+
+      const renamed = await env.call(surface, RENAME);
+      expect(renamed.success).toBe(true);
+      const statementsOp = env.commits[0].find(
+        (op) => op.path === "books/statements.bean",
+      );
+      expect(statementsOp?.content).toBe(expected);
+      expect(
+        env.commits[0]
+          .filter((op) => op.operation === "move")
+          .map((op) => [op.from_path, op.path]),
+      ).toEqual([
+        [STATEMENT, moved],
+        [TAB_STMT, TAB_MOVED],
       ]);
     } finally {
       await env.close();

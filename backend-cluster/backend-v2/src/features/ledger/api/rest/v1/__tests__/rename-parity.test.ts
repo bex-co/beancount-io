@@ -1995,6 +1995,72 @@ describe.each(["rest", "gql", "mcp"])(
         await f.close();
       }
     });
+
+    // w31-routine/571: date-glued, indented, BOM-prefixed, and escape-bearing
+    // `document` lines are guarded without updateIncludes and rewritten with it.
+    it("guards and rewrites date-glued, indented, BOM-prefixed, and escape-bearing document lines (w31-routine/571)", async () => {
+      const content = [
+        '\uFEFF2026-01-15document Assets:Cash "receipt.txt" #trip',
+        '  2026-01-16 document Assets:Cash "a\\tb.txt"',
+        '\t2026-01-17document Assets:Cash"./receipt.txt"\r',
+        "",
+      ].join("\n");
+      const f = await fixture(identity, {
+        "main.bean": 'include "qa-books/docs.bean"\n',
+        "qa-books/docs.bean": content,
+        "qa-books/receipt.txt": "receipt\n",
+        "qa-books/a\tb.txt": "tabbed\n",
+      });
+      try {
+        const refused = await f.call(
+          surface,
+          "qa-books/docs.bean",
+          "docs.bean",
+          previewFlag,
+        );
+        expect(refused).toMatchObject({
+          success: false,
+          code: "BAD_USER_INPUT",
+        });
+
+        const preview = await f.call(
+          surface,
+          "qa-books/docs.bean",
+          "docs.bean",
+          { ...previewFlag, updateIncludes: true },
+        );
+        expect(preview.success).toBe(true);
+        expect(preview.result).toMatchObject({
+          updatedIncludes: ["docs.bean", "main.bean"],
+          preview: [
+            {
+              path: "docs.bean",
+              text: [
+                '\uFEFF2026-01-15document Assets:Cash "qa-books/receipt.txt" #trip',
+                '  2026-01-16 document Assets:Cash "qa-books/a\\tb.txt"',
+                '\t2026-01-17document Assets:Cash"./qa-books/receipt.txt"\r',
+              ].join("\n"),
+            },
+            { path: "main.bean", text: 'include "docs.bean"' },
+          ],
+        });
+
+        const moved = await f.call(surface, "qa-books/docs.bean", "docs.bean", {
+          updateIncludes: true,
+        });
+        expect(moved.success).toBe(true);
+        expect(f.files.get("docs.bean")?.content).toBe(
+          [
+            '\uFEFF2026-01-15document Assets:Cash "qa-books/receipt.txt" #trip',
+            '  2026-01-16 document Assets:Cash "qa-books/a\\tb.txt"',
+            '\t2026-01-17document Assets:Cash"./qa-books/receipt.txt"\r',
+            "",
+          ].join("\n"),
+        );
+      } finally {
+        await f.close();
+      }
+    });
   },
 );
 

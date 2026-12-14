@@ -1023,6 +1023,74 @@ describe("moving a document entry to another folder (w31-routine/133)", () => {
       TEXT.set(OLD.get(RECEIPT_D)!, RECEIPT);
     }
   });
+
+  // w31-routine/571: date-glued, tight-quoted, extended-date, and
+  // escape-bearing `document` slices moved across folders have their relative
+  // paths rewritten and control characters cleanly escaped.
+  it.each([
+    [
+      "date-glued",
+      '2026-08-30document Assets:Cash "receipt.txt" #trip',
+      '2026-08-30document Assets:Cash "qa-books/receipt.txt" #trip',
+      "qa-books/receipt.txt",
+    ],
+    [
+      "date-glued tight-quoted",
+      '2026-08-30document Assets:Cash"receipt.txt" #trip',
+      '2026-08-30document Assets:Cash"qa-books/receipt.txt" #trip',
+      "qa-books/receipt.txt",
+    ],
+    [
+      "extended-date date-glued",
+      '02026-08-030document Assets:Cash "receipt.txt" #trip',
+      '02026-08-030document Assets:Cash "qa-books/receipt.txt" #trip',
+      "qa-books/receipt.txt",
+    ],
+    [
+      "tab-escaped",
+      '2026-08-30document Assets:Cash "a\\tb.txt" #trip',
+      '2026-08-30document Assets:Cash "qa-books/a\\tb.txt" #trip',
+      "qa-books/a\tb.txt",
+    ],
+    [
+      "newline-escaped",
+      '2026-08-30document Assets:Cash "a\\nb.txt" #trip',
+      '2026-08-30document Assets:Cash "qa-books/a\\nb.txt" #trip',
+      "qa-books/a\nb.txt",
+    ],
+  ])(
+    "rewrites a %s document slice when moved across folders (w31-routine/571)",
+    async (_label, sliceText, movedText, repoFile) => {
+      files["qa-books/docs.bean"] = `${sliceText}\n`;
+      files[repoFile] = "doc\n";
+      findMock.mockImplementation(async () => ({
+        file: "qa-books/docs.bean",
+        slice: sliceText,
+        sha256: sliceSha256(sliceText),
+        startLine: 0,
+        endLine: 1,
+        localOccurrence: 0,
+      }));
+      landed = new Map([[NEW.get(RECEIPT_NEW_D)!, 4]]);
+      const preview = await moveDocs({
+        entries: [ref(RECEIPT_D, sliceText)],
+        dryRun: true,
+      });
+      expect(preview.preview).toEqual([
+        { path: "qa-books/docs.bean", text: movedText },
+      ]);
+      expect(preview.movedHashes).toEqual([NEW.get(RECEIPT_NEW_D)]);
+
+      const committed = await moveDocs({
+        entries: [ref(RECEIPT_D, sliceText)],
+      });
+      expect(committed.movedHashes).toEqual([NEW.get(RECEIPT_NEW_D)]);
+      expect(files["main.bean"]).toBe(
+        `${MAIN_DOCS.trimEnd()}\n\n${movedText}\n`,
+      );
+      expect(files["qa-books/docs.bean"]).not.toContain("document");
+    },
+  );
 });
 
 // w31-routine/493: moving into a target file that ends inside open

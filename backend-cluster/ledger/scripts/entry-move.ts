@@ -552,8 +552,77 @@ export async function verifyDocumentEntryMove(): Promise<void> {
   if (context.slice !== written)
     fail(`${result.movedHashes[0]} resolves to ${context.slice}`);
 
+  // w31-routine/571: date-glued and escape-bearing document entries also move
+  // cleanly across folders on the live engine with 0 errors.
+  const gluedDoc = '2026-08-31document Assets:Cash "receipt.txt"';
+  const escapedDoc = '2026-09-01document Assets:Cash "a\\tb.txt"';
+  const gluedFiles: Record<string, string> = {
+    "main.bean": main,
+    "qa-books/docs.bean": `${gluedDoc}\n${escapedDoc}\n`,
+    "qa-books/receipt.txt": "receipt\n",
+    "qa-books/a\tb.txt": "tabbed\n",
+  };
+  if ((await errorsOf(gluedFiles)).length > 0)
+    fail(
+      `the date-glued document fixture has errors: ${JSON.stringify(await errorsOf(gluedFiles))}`,
+    );
+  const gluedRepo = committingRepo(gluedFiles);
+  const gluedJournal = new LedgerJournalService(
+    gluedRepo.factory as never,
+    {} as never,
+  );
+  const { data: gluedRows } = await gluedJournal.getJournal({
+    ...params,
+    userId: undefined,
+    query: { includeSource: true },
+  });
+  const docsToMove = (
+    gluedRows as unknown as (SourcedRow & { filename?: string })[]
+  ).filter((item) => item.filename !== undefined);
+  if (docsToMove.length !== 2)
+    fail(`expected 2 date-glued documents, saw ${docsToMove.length}`);
+  const gluedWritten = [
+    '2026-08-31document Assets:Cash "qa-books/receipt.txt"',
+    '2026-09-01document Assets:Cash "qa-books/a\\tb.txt"',
+  ];
+  const gluedMove = {
+    ...params,
+    entries: docsToMove.map((row) => ({
+      entryHash: row.entry_hash,
+      sha256sum: row.source!.sha256sum,
+    })),
+    toPath: "main.bean",
+  };
+  const gluedPreview = await gluedJournal.moveSourceSlices({
+    ...gluedMove,
+    dryRun: true,
+  });
+  if (gluedPreview.validation.newErrors.length !== 0)
+    fail(
+      `date-glued document move preview not clean: ${JSON.stringify(gluedPreview.validation)}`,
+    );
+  if (
+    JSON.stringify(gluedPreview.preview.map(({ text }) => text)) !==
+    JSON.stringify(gluedWritten)
+  )
+    fail(`date-glued preview shows ${JSON.stringify(gluedPreview.preview)}`);
+  const gluedResult = await gluedJournal.moveSourceSlices(gluedMove);
+  if (gluedResult.validation.newErrors.length !== 0)
+    fail(
+      `date-glued document move did not commit cleanly: ${JSON.stringify(gluedResult.validation)}`,
+    );
+  if ((await errorsOf(gluedFiles)).length > 0)
+    fail(
+      `the moved date-glued ledger has errors: ${JSON.stringify(await errorsOf(gluedFiles))}`,
+    );
+  if (
+    gluedFiles["main.bean"] !==
+    `${main.trimEnd()}\n\n${gluedWritten.join("\n\n")}\n`
+  )
+    fail(`glued main.bean holds:\n${gluedFiles["main.bean"]}`);
+
   console.log(
-    "✓ a document entry moved to another folder keeps naming its file, and its new hash resolves (w31-routine/133)",
+    "✓ a document entry moved to another folder keeps naming its file, and its new hash resolves (w31-routine/133, w31-routine/571)",
   );
 }
 

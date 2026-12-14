@@ -211,13 +211,30 @@ describe("document lines", () => {
     ['2026/08/30 document Assets:Cash "r.txt" #trip ; c', "r.txt"],
     ['2026-8-3\tdocument\tAssets:Cash\t"r.txt"\r', "r.txt"],
     ['2026-08-30 document Assets:Cash "we\\"ird.txt"', 'we"ird.txt'],
+    // w31-routine/571: date-glued, tight-quoted, indented, BOM-prefixed,
+    // extended-date, and C-escaped `document` directives.
+    ['2026-01-15document Assets:Cash "receipt.txt"', "receipt.txt"],
+    ['2026-01-15document Assets:Cash"receipt.txt"', "receipt.txt"],
+    ['  2026-08-30 document Assets:Cash "receipt.txt"', "receipt.txt"],
+    [
+      '\t2026-01-16document Assets:Cash "receipt.txt" #trip ; c\r',
+      "receipt.txt",
+    ],
+    ['\uFEFF2026-01-17document Assets:Cash "receipt.txt"', "receipt.txt"],
+    ['\uFEFF  2026-01-17 document Assets:Cash "receipt.txt"', "receipt.txt"],
+    ['02026-01-015document Assets:Cash "receipt.txt"', "receipt.txt"],
+    [
+      '2026-01-15 document Assets:Cash "a\\tb\\nc\\rd\\\\e\\"\\uf.txt"',
+      'a\tb\nc\rd\\e"uf.txt',
+    ],
+    ['2026-01-15 document Assets:Cash "a\\\u2028b.txt"', "a\u2028b.txt"],
   ])("reads the filename of %p", (line, target) => {
     expect(documentOf(line)).toMatchObject({ target });
   });
 
   it.each([
     '2026-08-30 note Assets:Cash "receipt.txt"',
-    '  2026-08-30 document Assets:Cash "receipt.txt"',
+    '2026-08-30 documentAssets:Cash "receipt.txt"',
     '; 2026-08-30 document Assets:Cash "receipt.txt"',
     '20260830 document Assets:Cash "receipt.txt"',
     "2026-08-30 document Assets:Cash receipt.txt",
@@ -249,9 +266,24 @@ describe("document lines", () => {
     expect(formatDocumentLine(documentOf(line)!, 'd/we"ird\\x.txt')).toBe(
       '2026-08-30 document Assets:Cash "d/we\\"ird\\\\x.txt" #trip ; c\r',
     );
+    const control = formatDocumentLine(
+      documentOf('  2026-01-15document Assets:Cash "a\\tb.txt" ; c')!,
+      "d/a\tb\nc\rd.txt",
+    );
+    expect(control).toBe(
+      '  2026-01-15document Assets:Cash "d/a\\tb\\nc\\rd.txt" ; c',
+    );
+    expect(documentOf(control)?.target).toBe("d/a\tb\nc\rd.txt");
   });
 
-  const files = new Set(["books/receipt.txt", "receipt.txt", "shared/s.pdf"]);
+  const files = new Set([
+    "books/receipt.txt",
+    "receipt.txt",
+    "shared/s.pdf",
+    "books/a\tb.txt",
+    "books/a\nb.txt",
+    "books/a\rb.txt",
+  ]);
   const exists = (path: string) => files.has(path);
   it.each([
     ["books/docs.bean", "docs.bean", "receipt.txt", "books/receipt.txt"],
@@ -265,6 +297,9 @@ describe("document lines", () => {
     ["books/docs.bean", "docs.bean", "./receipt.txt", "./books/receipt.txt"],
     ["books/docs.bean", "docs.bean", "../shared/s.pdf", "shared/s.pdf"],
     ["docs.bean", "books/docs.bean", "receipt.txt", "../receipt.txt"],
+    ["books/docs.bean", "docs.bean", "a\tb.txt", "books/a\tb.txt"],
+    ["books/docs.bean", "docs.bean", "a\nb.txt", "books/a\nb.txt"],
+    ["books/docs.bean", "docs.bean", "a\rb.txt", "books/a\rb.txt"],
   ])("moves %s to %s: %p reads %p", (oldPath, newPath, target, written) => {
     expect(movedDocumentTarget(oldPath, newPath, target, exists)).toBe(written);
   });
@@ -400,6 +435,32 @@ describe("refileDocuments", () => {
       `2026-08-15 document Assets:Other "${name}" ^stmt ; kept\r`;
     expect(refileDocuments(path, `\uFEFF${line(target)}\n`, MOVES)).toBe(
       `\uFEFF${line(written)}\n`,
+    );
+  });
+
+  it("rewrites date-glued, indented, BOM-prefixed, and escape-bearing document lines (w31-routine/571)", () => {
+    const moves = new Map([
+      ...MOVES,
+      ["docs/Assets/Bank/Checking/a\tb.pdf", "docs/Assets/Bank/Main/a\tb.pdf"],
+      ["docs/Assets/Bank/Checking/a\nb.pdf", "docs/Assets/Bank/Main/a\nb.pdf"],
+    ]);
+    const content = [
+      '\uFEFF2026-08-15document Assets:Bank:Main "../docs/Assets/Bank/Checking/2026-08-15.statement.pdf" ^stmt',
+      '  2026-08-16 document Assets:Bank:Main "../docs/Assets/Bank/Checking/Joint/j.pdf"',
+      '\t2026-08-16document Assets:Bank:Main"../docs/Assets/Bank/Checking/a\\tb.pdf"\r',
+      '2026-08-17document Assets:Bank:Main "../docs/Assets/Bank/Checking/a\\nb.pdf"',
+      '2026-08-18 documentAssets:Bank:Main "../docs/Assets/Bank/Checking/2026-08-15.statement.pdf"',
+      "",
+    ].join("\n");
+    expect(refileDocuments("books/docs.bean", content, moves)).toBe(
+      [
+        '\uFEFF2026-08-15document Assets:Bank:Main "../docs/Assets/Bank/Main/2026-08-15.statement.pdf" ^stmt',
+        '  2026-08-16 document Assets:Bank:Main "../docs/Assets/Bank/Main/Joint/j.pdf"',
+        '\t2026-08-16document Assets:Bank:Main"../docs/Assets/Bank/Main/a\\tb.pdf"\r',
+        '2026-08-17document Assets:Bank:Main "../docs/Assets/Bank/Main/a\\nb.pdf"',
+        '2026-08-18 documentAssets:Bank:Main "../docs/Assets/Bank/Checking/2026-08-15.statement.pdf"',
+        "",
+      ].join("\n"),
     );
   });
 

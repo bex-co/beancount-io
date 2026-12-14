@@ -11,6 +11,10 @@ describe("withDocumentPathFor", () => {
     "receipt.txt",
     "shared/s.pdf",
     'books/we"ird\\x.txt',
+    "books/a\tb.txt",
+    "books/a\nb.txt",
+    "books/a\rb.txt",
+    "books/aub.txt",
   ]);
   const exists = (path: string) => files.has(path);
   const header = (filename: string, rest = "") =>
@@ -49,6 +53,73 @@ describe("withDocumentPathFor", () => {
       ),
     ).toBe('2026-08-30 document Assets:Cash "books/we\\"ird\\\\x.txt"');
   });
+
+  // w31-routine/571: date-glued, tight-quoted, indented, BOM-line-1, and
+  // control-character/identity escapes in `document` slices.
+  it.each([
+    [
+      "date-glued",
+      '2026-01-15document Assets:Cash "receipt.txt" #trip',
+      '2026-01-15document Assets:Cash "books/receipt.txt" #trip',
+    ],
+    [
+      "date-glued tight-quoted",
+      '2026-01-15document Assets:Cash"receipt.txt"',
+      '2026-01-15document Assets:Cash"books/receipt.txt"',
+    ],
+    [
+      "indented with spaces",
+      '  2026-01-16 document Assets:Cash "receipt.txt"\n  note: "x"',
+      '  2026-01-16 document Assets:Cash "books/receipt.txt"\n  note: "x"',
+    ],
+    [
+      "indented with tab and date-glued",
+      '\t2026-01-16document Assets:Cash "./receipt.txt" ; kept\r',
+      '\t2026-01-16document Assets:Cash "./books/receipt.txt" ; kept\r',
+    ],
+    [
+      "BOM-prefixed line 1",
+      '\uFEFF2026-01-17 document Assets:Cash "receipt.txt"',
+      '\uFEFF2026-01-17 document Assets:Cash "books/receipt.txt"',
+    ],
+    [
+      "BOM-prefixed date-glued",
+      '\uFEFF2026-01-17document Assets:Cash "receipt.txt"',
+      '\uFEFF2026-01-17document Assets:Cash "books/receipt.txt"',
+    ],
+    [
+      "BOM-prefixed indented",
+      '\uFEFF  2026-01-17 document Assets:Cash "receipt.txt"',
+      '\uFEFF  2026-01-17 document Assets:Cash "books/receipt.txt"',
+    ],
+    [
+      "tab escape re-encoded cleanly",
+      '2026-01-18 document Assets:Cash "a\\tb.txt"',
+      '2026-01-18 document Assets:Cash "books/a\\tb.txt"',
+    ],
+    [
+      "newline escape re-encoded cleanly",
+      '2026-01-18 document Assets:Cash "a\\nb.txt"',
+      '2026-01-18 document Assets:Cash "books/a\\nb.txt"',
+    ],
+    [
+      "carriage-return escape re-encoded cleanly",
+      '2026-01-18 document Assets:Cash "a\\rb.txt"',
+      '2026-01-18 document Assets:Cash "books/a\\rb.txt"',
+    ],
+    [
+      "identity escape decoded",
+      '2026-01-18document Assets:Cash "a\\ub.txt"',
+      '2026-01-18document Assets:Cash "books/aub.txt"',
+    ],
+  ])(
+    "rewrites %s document slice (w31-routine/571)",
+    (_label, text, written) => {
+      expect(
+        withDocumentPathFor(text, "books/d.bean", "main.bean", exists),
+      ).toBe(written);
+    },
+  );
 
   it.each([
     ["the same folder", header("receipt.txt"), "books/d.bean", "books/e.bean"],
@@ -93,6 +164,24 @@ describe("withDocumentPathFor", () => {
     [
       "an unclosed filename",
       '2026-08-30 document Assets:Cash "receipt.txt',
+      "books/d.bean",
+      "main.bean",
+    ],
+    [
+      "document glued to the account name",
+      '2026-08-30 documentAssets:Cash "receipt.txt"',
+      "books/d.bean",
+      "main.bean",
+    ],
+    [
+      "a BOM after leading spaces",
+      '  \uFEFF2026-08-30 document Assets:Cash "receipt.txt"',
+      "books/d.bean",
+      "main.bean",
+    ],
+    [
+      "a missing newline-escaped filename",
+      '2026-08-30 document Assets:Cash "missing\\nfile.txt"',
       "books/d.bean",
       "main.bean",
     ],

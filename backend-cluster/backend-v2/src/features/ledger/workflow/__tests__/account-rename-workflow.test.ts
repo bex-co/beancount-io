@@ -1051,6 +1051,70 @@ describe("AccountRenameWorkflow (w1/m43)", () => {
       expect(ledgerRepo.changeGeneratedFiles).not.toHaveBeenCalled();
     });
 
+    it("refiles date-glued, indented, BOM-prefixed, and escape-bearing document lines (w31-routine/571)", async () => {
+      const TAB_STMT = "Assets/Bank/Checking/2026-08-16\tstmt.pdf";
+      const DOCS_FILE = [
+        '\uFEFF2026-08-15document Assets:Bank:Checking "../Assets/Bank/Checking/2026-08-15.statement.pdf"',
+        '  2026-08-16 document Assets:Bank:Checking "../Assets/Bank/Checking/2026-08-16\\tstmt.pdf"',
+        '2026-08-17document Expenses:Coffee"../Assets/Bank/Checking/2026-08-15.statement.pdf"',
+        "",
+      ].join("\n");
+      const { ledgerRepo, rename } = fixture({
+        files: {
+          "main.bean": ROOTED,
+          "books/docs.bean": DOCS_FILE,
+        },
+        repoFiles: [STATEMENT, TAB_STMT],
+      });
+      const preview = await rename({
+        from: "Assets:Bank:Checking",
+        to: "Assets:Bank:Main",
+        dryRun: true,
+      });
+      expect(preview.validation.valid).toBe(true);
+      expect(preview.files).toContainEqual({
+        path: "books/docs.bean",
+        changes: [
+          {
+            line: 1,
+            before:
+              '2026-08-15document Assets:Bank:Checking "../Assets/Bank/Checking/2026-08-15.statement.pdf"',
+            after:
+              '2026-08-15document Assets:Bank:Main "../Assets/Bank/Main/2026-08-15.statement.pdf"',
+          },
+          {
+            line: 2,
+            before:
+              '  2026-08-16 document Assets:Bank:Checking "../Assets/Bank/Checking/2026-08-16\\tstmt.pdf"',
+            after:
+              '  2026-08-16 document Assets:Bank:Main "../Assets/Bank/Main/2026-08-16\\tstmt.pdf"',
+          },
+          {
+            line: 3,
+            before:
+              '2026-08-17document Expenses:Coffee"../Assets/Bank/Checking/2026-08-15.statement.pdf"',
+            after:
+              '2026-08-17document Expenses:Coffee"../Assets/Bank/Main/2026-08-15.statement.pdf"',
+          },
+        ],
+      });
+      const { overlays } = (
+        ledgerRepo.checkProjectedFiles.mock.calls as unknown as [
+          { overlays: { path: string; content: string | null }[] },
+        ][]
+      )[0][0];
+      expect(
+        overlays.find((overlay) => overlay.path === "books/docs.bean")?.content,
+      ).toBe(
+        [
+          '\uFEFF2026-08-15document Assets:Bank:Main "../Assets/Bank/Main/2026-08-15.statement.pdf"',
+          '  2026-08-16 document Assets:Bank:Main "../Assets/Bank/Main/2026-08-16\\tstmt.pdf"',
+          '2026-08-17document Expenses:Coffee"../Assets/Bank/Main/2026-08-15.statement.pdf"',
+          "",
+        ].join("\n"),
+      );
+    });
+
     it("refuses to refile a document line in a file that is not valid UTF-8", async () => {
       const { ledgerRepo, rename } = fixture({
         files: {

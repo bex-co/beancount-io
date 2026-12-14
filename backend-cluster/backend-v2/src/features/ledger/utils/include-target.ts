@@ -47,6 +47,19 @@ function decodeStringLiteral(raw: string): string {
 }
 
 /**
+ * Escape a Beancount double-quoted string literal so control characters and
+ * quotes stay single-line and parse back via {@link decodeStringLiteral}.
+ */
+function encodeStringLiteral(value: string): string {
+  return value.replace(/[\\"\n\r\t]/g, (ch) => {
+    if (ch === "\n") return "\\n";
+    if (ch === "\r") return "\\r";
+    if (ch === "\t") return "\\t";
+    return `\\${ch}`;
+  });
+}
+
+/**
  * Double-quoted `include` line as Beancount reads one: horizontal whitespace
  * before `"` is optional (`include"..."`, w31-routine/553), only spaces and a
  * `;` comment (running over U+2028, U+2029, and lone `\r` to the `\n`) may
@@ -112,12 +125,16 @@ interface DocumentLine {
 }
 
 /**
- * A `document` header: a date as the lexer reads it (`2026/08/30` and
- * `2026-8-30` too, w31-routine/106), the keyword, the account, then the filename as a
- * one-line double-quoted string. Its tags, links and comment are the suffix.
+ * A `document` header: optional leading horizontal whitespace (Beancount
+ * recovers indented `document` lines), a date as the lexer reads it
+ * (`2026/08/30`, `2026-8-30`, and `02026-08-30` too, w31-routine/106,
+ * w31-routine/258), optional horizontal whitespace before `document`
+ * (`2026-01-15document`, w31-routine/571), required horizontal whitespace
+ * before the account, then the filename as a one-line double-quoted string.
+ * Its tags, links and comment are the suffix.
  */
 const DOCUMENT_LINE =
-  /^(\d{4}[-/]\d{1,2}[-/]\d{1,2}[ \t]+document[ \t]+[^\s"]+[ \t]*)"((?:[^"\\]|\\.)*)"([^\n]*)$/;
+  /^([ \t]*\d{4,}[-/]\d+[-/]\d+[ \t]*document[ \t]+[^\s"]+[ \t]*)"((?:[^"\\]|\\[^\n])*)"([^\n]*)$/;
 
 function parseDocumentLine(line: string): DocumentLine | null {
   const match = line.match(DOCUMENT_LINE);
@@ -125,14 +142,14 @@ function parseDocumentLine(line: string): DocumentLine | null {
   const [, prefix, target, suffix] = match;
   return {
     prefix: prefix!,
-    target: target!.replace(/\\(.)/g, "$1"),
+    target: decodeStringLiteral(target!),
     suffix: suffix!,
   };
 }
 
 /** Writes `target` as the line's filename, escaped so it parses back intact. */
 export function formatDocumentLine(line: DocumentLine, target: string): string {
-  return `${line.prefix}"${target.replace(/[\\"]/g, "\\$&")}"${line.suffix}`;
+  return `${line.prefix}"${encodeStringLiteral(target)}"${line.suffix}`;
 }
 
 /** One `option "<name>" "<value>"` line split around its value string. */
@@ -167,7 +184,7 @@ function parseOptionLine(line: string): OptionLine | null {
 
 /** Writes `value` as the option's value, escaped so it parses back intact. */
 export function formatOptionLine(line: OptionLine, value: string): string {
-  return `${line.prefix}"${value.replace(/[\\"]/g, "\\$&")}"${line.suffix}`;
+  return `${line.prefix}"${encodeStringLiteral(value)}"${line.suffix}`;
 }
 
 /**
@@ -187,7 +204,6 @@ export function movedDocumentTarget(
   exists: (path: string) => boolean,
 ): string | undefined {
   if (!target || target.startsWith("/") || isUrlTarget(target)) return;
-  if (/[\r\n]/.test(target)) return;
   const before = resolveIncludeTarget(oldPath, target);
   if (before === resolveIncludeTarget(newPath, target) || !exists(before))
     return;
@@ -269,7 +285,7 @@ export function formatIncludeLine(line: IncludeLine, target: string): string {
     line.quote === '"' || /[\s"'\\;]/.test(target) ? '"' : line.quote;
   const written =
     quote === '"'
-      ? `"${target.replace(/[\\"]/g, "\\$&")}"`
+      ? `"${encodeStringLiteral(target)}"`
       : `${quote}${target}${quote}`;
   return `${line.prefix}${written}${line.suffix}`;
 }

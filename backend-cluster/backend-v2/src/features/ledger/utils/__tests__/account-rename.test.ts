@@ -693,6 +693,36 @@ describe("accountsRenamedByCommit (w31-routine/150)", () => {
         new Map([[cafe, "Expenses:Bistro"]]),
       );
     });
+
+    // w31-routine/571: date-glued, indented, BOM-prefixed, and escape-bearing
+    // `document` lines refiled by a rename are recognized on both the rename
+    // commit and its revert.
+    it("maps the accounts of a commit and its revert when refiled document lines are date-glued, indented, BOM-prefixed, or escape-bearing (w31-routine/571)", () => {
+      const commit = [
+        {
+          path: "books/docs.bean",
+          before: [
+            `\uFEFF2026-08-15document ${FROM} "../${STATEMENT}" ^stmt`,
+            `  2026-08-16 document ${FROM} "../docs/Assets/Bank/Checking/a\\tb.pdf"`,
+            `\t2026-08-17document Expenses:Coffee"../${STATEMENT}"`,
+            "",
+          ].join("\n"),
+          after: [
+            `\uFEFF2026-08-15document ${TO} "../${MOVED}" ^stmt`,
+            `  2026-08-16 document ${TO} "../docs/Assets/Bank/Main/a\\tb.pdf"`,
+            `\t2026-08-17document Expenses:Coffee"../${MOVED}"`,
+            "",
+          ].join("\n"),
+        },
+      ];
+      expect(accountsRenamedByCommit(commit)).toEqual(new Map([[TO, FROM]]));
+      const reverted = commit.map(({ path, before, after }) => ({
+        path,
+        before: after,
+        after: before,
+      }));
+      expect(accountsRenamedByCommit(reverted)).toEqual(new Map([[FROM, TO]]));
+    });
   });
 });
 
