@@ -408,7 +408,16 @@ export function BudgetGroupCard({
         </View>
       </View>
 
-      <View style={[styles.stats, stacked && styles.statsStacked]}>
+      <View
+        // New stats when the size crosses the stacking threshold. Laid out in
+        // the column, a stat caches its height as its flex basis, and React
+        // Native restyles it to `flex: 1` without clearing that cache. After
+        // AX2 → large the kept Budget and Actual held 60 pt bases, so a
+        // Variance mounted later (LY → 1Y) got 68 pt and wrapped
+        // (w23-routine/419).
+        key={stacked ? "stats-stacked" : "stats-row"}
+        style={[styles.stats, stacked && styles.statsStacked]}
+      >
         <View style={[styles.stat, stacked && styles.statStacked]}>
           <Text key={`budget-${fontScale}`} style={styles.statLabel}>
             {t("budget")}

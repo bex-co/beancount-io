@@ -82,9 +82,7 @@ describe("Budget card stats at large text sizes", () => {
       true,
     );
     expect(
-      source.includes(
-        "<View style={[styles.stats, stacked && styles.statsStacked]}>",
-      ),
+      source.includes("style={[styles.stats, stacked && styles.statsStacked]}"),
     ).toBe(true);
     // Budget, Actual and Variance each get the stacked variant.
     expect(

@@ -7058,6 +7058,41 @@ describe("BudgetGroupCard live font-scale remeasurement", () => {
     expect(restored.props.key).toEqual(atLarge.props.key);
   });
 
+  // w23-routine/419: Yoga caches a stat's flex basis, and React Native
+  // restyles a kept node without clearing it. Laid out in the AX2 column, a
+  // stat came back to the row with its height (about 60 pt) as its basis
+  // instead of 0. After a live AX2 → large change the kept Budget and Actual
+  // took 128 pt each, and a Variance mounted later (LY → 1Y) got 68 pt and
+  // read "-" over "$100.00" until the app was relaunched.
+  it("gives the stats new nodes when the size crosses the stacking threshold, and only then", () => {
+    const props = { group: sampleGroup, ledgerId: "qa/mcp-agent-eval" };
+    // The row whose stats hold the Variance label.
+    const statsRow = (tree: Node) =>
+      findAll(tree, ofType("View")).find((row) =>
+        row.children.some(
+          (stat) =>
+            typeof stat !== "string" &&
+            stat.children.some(
+              (label) =>
+                typeof label !== "string" && textOf(label) === "Variance",
+            ),
+        ),
+      )!;
+    const [large, xxxl, ax1, ax2, restored] = [1, 1.353, 1.786, 2.143, 1].map(
+      (scale) => {
+        fontScale = scale;
+        return statsRow(render(BudgetGroupCard, props)).props.key;
+      },
+    );
+
+    expect(typeof large).toBe("string");
+    expect(ax1).not.toEqual(xxxl);
+    expect(restored).toBe(large);
+    // Inside a band the stats stay; only their labels remount.
+    expect(xxxl).toBe(large);
+    expect(ax2).toBe(ax1);
+  });
+
   // w23-routine/382: one middle-ellipsized line at the default size, and two
   // unbreakable lines at AX2 that split "Expenses:Entertainm" / "ent:Streaming".
   it("draws the title wrapped at its colons on up to three lines at every size", () => {
