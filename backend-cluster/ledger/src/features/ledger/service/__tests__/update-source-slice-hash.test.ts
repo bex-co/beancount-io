@@ -251,10 +251,27 @@ describe("updateSourceSlice directive-limit exemption", () => {
 
 // w23-routine/036: newContent was spliced in unchecked, so an `option` line or a
 // second entry committed as an "update" of the entry it replaced.
+// w31-routine/559: indented configuration and stack directives also execute in
+// the engine and must be refused identically without touching the file.
 describe("updateSourceSlice newContent", () => {
   it.each([
     ['option "title" "qa-option"', "configures the ledger"],
     ['include "other.bean"', "configures the ledger"],
+    [
+      `${TXN_NEW}\n  plugin "beancount.plugins.auto_accounts"`,
+      "configures the ledger",
+    ],
+    [
+      `${TXN_NEW}\n  option "documents" "qa-missing-docs"`,
+      "configures the ledger",
+    ],
+    [
+      `${TXN_NEW}\n  option"documents""qa-missing-docs"`,
+      "configures the ledger",
+    ],
+    [`${TXN_NEW}\n\n  include "other.bean"`, "configures the ledger"],
+    [`${TXN_NEW}\n  pushtag #leaked`, "must be one dated directive"],
+    [`${TXN_NEW}\n  pushmeta trip: "Lisbon"`, "must be one dated directive"],
     [`${TXN_NEW}\n${TXN_OLD}`, "holds 2 entries"],
     ["", "holds no entry"],
     ["; only a comment\n", "holds no entry"],
@@ -285,6 +302,28 @@ describe("updateSourceSlice newContent", () => {
       newContent: `; tea, not coffee\n${TXN_NEW}`,
     });
     expect(files["main.bean"]).toContain('"Tea edit"');
+  });
+
+  it("still commits metadata keys named option, plugin, include, pushtag and multiline strings", async () => {
+    await service().updateSourceSlice({
+      ledgerId: "alice/main",
+      userId: "user-1",
+      entryHash: OLD_ID,
+      sha256sum: sliceSha256(TXN_OLD),
+      newContent: [
+        '2026-03-04 * "Tea edit"',
+        '  option: "val"',
+        '  plugin: "val"',
+        '  include: "val"',
+        '  pushtag: "val"',
+        '  note: "line one',
+        '  plugin something"',
+        "  Expenses:Food  6.00 USD",
+        "  Assets:Cash  -6.00 USD",
+      ].join("\n"),
+    });
+    expect(files["main.bean"]).toContain('option: "val"');
+    expect(files["main.bean"]).toContain('plugin something"');
   });
 });
 

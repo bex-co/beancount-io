@@ -1,5 +1,8 @@
+import { isSkippedLine } from "@/foundation/rustledger/parseable-files";
 import { SOURCE_DATE, sourceDateOf } from "@/foundation/rustledger/source-date";
+import { endsInsideString } from "@/foundation/rustledger/source-slice";
 import { stockAccountProblem } from "@/foundation/rustledger/stock-account-names";
+import { withStrayQuotesMasked } from "@/foundation/rustledger/stray-quotes";
 import { BadUserInputError } from "@/shared/errors";
 
 /**
@@ -309,31 +312,34 @@ export function assertNoControlCharacters(
   });
 }
 
-/** The lines of `text` that start at column zero outside a string. */
-function topLevelLines(text: string): string[] {
-  const lines: string[] = [];
+/**
+ * Non-empty lines of `text` that begin outside a quoted string, split into
+ * column-zero lines and indented lines. Stray quotes are masked as stock
+ * Beancount's lexer reads them so a stray quote (such as `"Dell 27" Monitor"`)
+ * cannot hide a directive on a following line as string content.
+ */
+function linesOutsideStrings(text: string): {
+  topLevel: string[];
+  indented: string[];
+} {
+  const normalized = text.replace(/\r\n?/g, "\n");
+  const rawLines = normalized.split("\n");
+  const maskedLines = withStrayQuotesMasked(normalized).split("\n");
+  const topLevel: string[] = [];
+  const indented: string[] = [];
   let inString = false;
-  let lineStart = true;
-  for (let i = 0; i < text.length; i += 1) {
-    const char = text[i]!;
-    if (lineStart && !inString && char !== "\n" && !/\s/.test(char)) {
-      const end = text.indexOf("\n", i);
-      lines.push(text.slice(i, end === -1 ? undefined : end));
+  for (let i = 0; i < rawLines.length; i += 1) {
+    const raw = rawLines[i]!;
+    const masked = maskedLines[i]!;
+    const startsInString = inString;
+    if (startsInString || !isSkippedLine(masked)) {
+      inString = endsInsideString(masked, startsInString);
     }
-    lineStart = false;
-    if (inString) {
-      if (char === "\\") i += 1;
-      else if (char === '"') inString = false;
-      else if (char === "\n") lineStart = true;
-      continue;
-    }
-    if (char === '"') inString = true;
-    else if (char === ";") {
-      // A comment runs to the end of the line, quotes and all.
-      while (i + 1 < text.length && text[i + 1] !== "\n") i += 1;
-    } else if (char === "\n") lineStart = true;
+    if (startsInString || raw.trim().length === 0) continue;
+    if (/^\s/.test(raw)) indented.push(raw);
+    else topLevel.push(raw);
   }
-  return lines;
+  return { topLevel, indented };
 }
 
 /**
@@ -342,10 +348,46 @@ function topLevelLines(text: string): string[] {
  * defense behind `assertEntryTokens` for whatever it does not anticipate.
  */
 export function isSingleDirective(text: string): boolean {
-  return topLevelLines(text).length === 1;
+  return linesOutsideStrings(text).topLevel.length === 1;
 }
 
 const CONFIGURATION_KEYWORDS = new Set(["option", "plugin", "include"]);
+
+/**
+ * An indented line that starts a configuration directive (`option`, `plugin`,
+ * `include`), with or without whitespace before its quoted argument, excluding
+ * metadata keys such as `  option: "val"` or `  option-name: "val"`
+ * (w31-routine/559). Stock Beancount and rustledger recover from the indent
+ * and execute the statement against the whole ledger.
+ */
+const INDENTED_CONFIGURATION_KEYWORD =
+  /^\s+(option|plugin|include)(?:[ \t]|"|;|$)/;
+
+/**
+ * An indented line that starts a `pushtag`/`poptag`/`pushmeta`/`popmeta`
+ * stack statement, excluding metadata keys such as `  pushtag: "val"` or
+ * `  pushmeta_x: "val"` (w31-routine/559).
+ */
+const INDENTED_STACK_KEYWORD =
+  /^\s+(?:(pushtag|poptag)(?:[ \t]|#|;|$)|(pushmeta|popmeta)(?:[ \t]|;|$))/;
+
+function assertNoIndentedStatements(indented: string[], field: string): void {
+  for (const line of indented) {
+    const configKeyword = INDENTED_CONFIGURATION_KEYWORD.exec(line)?.[1];
+    if (configKeyword) {
+      throw new BadUserInputError(
+        `\`${configKeyword}\` configures the ledger and is not an entry; change it with updateLedgerFiles: ${line.trim()}`,
+        field,
+      );
+    }
+    if (INDENTED_STACK_KEYWORD.test(line)) {
+      throw new BadUserInputError(
+        `${field} must be one dated directive: ${line.trim()}`,
+        field,
+      );
+    }
+  }
+}
 
 /**
  * A line that starts with a date as the lexer reads one: `2026-08-25`, and
@@ -399,18 +441,18 @@ export function assertSingleEntryText(
   { controls = true }: { controls?: boolean } = {},
 ): void {
   if (controls) assertNoNewControlCharacters(text, field);
-  const directives = topLevelLines(text).filter(
-    (line) => !line.startsWith(";"),
-  );
+  const { topLevel, indented } = linesOutsideStrings(text);
+  const directives = topLevel.filter((line) => !line.startsWith(";"));
   if (directives.length === 0) {
+    assertNoIndentedStatements(indented, field);
     // A space before the date reads as no entry at all, and the advice to
     // delete it would remove the transaction (w21/814).
-    const indented = text
+    const indentedDate = text
       .split("\n")
       .find((line) => INDENTED_DATED_LINE.test(line));
-    if (indented !== undefined) {
+    if (indentedDate !== undefined) {
       throw new BadUserInputError(
-        `${field}'s date line is indented; a dated directive starts at column zero: ${indented.trim()}`,
+        `${field}'s date line is indented; a dated directive starts at column zero: ${indentedDate.trim()}`,
         field,
       );
     }
@@ -440,6 +482,7 @@ export function assertSingleEntryText(
       field,
     );
   }
+  assertNoIndentedStatements(indented, field);
 }
 
 /**
@@ -452,7 +495,7 @@ export function assertSingleEntryText(
  * backend-v2 matches this wording to attach its hint.
  */
 export function assertDashedEntryDate(text: string, field: string): void {
-  for (const line of topLevelLines(text)) {
+  for (const line of linesOutsideStrings(text).topLevel) {
     const written = DATED_LINE.exec(line)?.[1];
     if (written === undefined) continue;
     const dashed = sourceDateOf(written)!;

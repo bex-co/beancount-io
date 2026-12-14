@@ -592,6 +592,131 @@ describe("parseDirectiveText", () => {
     }
   });
 
+  // w31-routine/559: stock Beancount and rustledger recover from an indented
+  // configuration or stack directive and execute it against the whole ledger.
+  it.each([
+    ['  option "documents" "qa-nonexistent-docs"', "option", 2],
+    ['  option"documents""qa-nonexistent-docs"', "option", 2],
+    ['\toption "operating_currency" "EUR"', "option", 2],
+    ['  plugin "beancount.plugins.auto_accounts"', "plugin", 2],
+    ['  plugin"beancount.plugins.auto_accounts"', "plugin", 2],
+    ['  include "qa-nonexistent.bean"', "include", 2],
+    ['  include"qa-nonexistent.bean"', "include", 2],
+    ['\n  plugin "beancount.plugins.auto_accounts"', "plugin", 3],
+    ['\n  option"documents""qa-nonexistent-docs"', "option", 3],
+  ])(
+    "refuses indented configuration directive %p",
+    (continuation, keyword, expectedLine) => {
+      const text = `2026-08-30 open Assets:QaProbe\n${continuation}`;
+      expect.hasAssertions();
+      expect(() => parseDirectiveText(text)).toThrow(
+        new RegExp(
+          `line ${expectedLine}: \`${keyword}\` configures the ledger`,
+        ),
+      );
+      try {
+        parseDirectiveText(text);
+      } catch (error) {
+        expect(error).toBeInstanceOf(BadUserInputError);
+        expect((error as BadUserInputError).metadata).toMatchObject({
+          field: "text",
+          hint: expect.stringContaining("updateLedgerFiles"),
+        });
+      }
+    },
+  );
+
+  it("refuses indented configuration directive after a closed multiline string or stray quote", () => {
+    expect(() =>
+      parseDirectiveText(
+        [
+          '2026-08-30 note Assets:QaProbe "first',
+          '  second"',
+          '  plugin "beancount.plugins.auto_accounts"',
+        ].join("\n"),
+      ),
+    ).toThrow(/line 3: `plugin` configures the ledger/);
+    expect(() =>
+      parseDirectiveText(
+        [
+          '2026-08-30 * "BESTBUY" "Dell 27" Monitor"',
+          '  plugin "beancount.plugins.auto_accounts"',
+        ].join("\n"),
+      ),
+    ).toThrow(/line 2: `plugin` configures the ledger/);
+  });
+
+  it.each([
+    ["  pushtag #leaked", "pushtag", 2],
+    ["  pushtag#leaked", "pushtag", 2],
+    ["  poptag #leaked", "poptag", 2],
+    ["  poptag#leaked", "poptag", 2],
+    ['  pushmeta trip: "Lisbon"', "pushmeta", 2],
+    ["  popmeta trip:", "popmeta", 2],
+    ["\n  pushtag #leaked", "pushtag", 3],
+  ])(
+    "refuses indented stack statement %p",
+    (continuation, keyword, expectedLine) => {
+      const text = `2026-08-30 open Assets:QaProbe\n${continuation}`;
+      expect.hasAssertions();
+      expect(() => parseDirectiveText(text)).toThrow(
+        new RegExp(
+          `line ${expectedLine}: \`${keyword}\` must start at column zero`,
+        ),
+      );
+      try {
+        parseDirectiveText(text);
+      } catch (error) {
+        expect(error).toBeInstanceOf(BadUserInputError);
+        expect((error as BadUserInputError).metadata).toMatchObject({
+          field: "text",
+        });
+      }
+    },
+  );
+
+  it("keeps metadata keys named like configuration or stack keywords and multiline strings", () => {
+    const withMeta = [
+      '2026-08-30 * "Shop" "Receipt"',
+      '  option: "val"',
+      '  plugin: "val"',
+      '  include: "val"',
+      '  pushtag: "val"',
+      '  poptag: "val"',
+      '  pushmeta: "val"',
+      '  popmeta: "val"',
+      '  option-name: "val"',
+      '  plugin_id: "val"',
+      '  included: "val"',
+      '  ; plugin "beancount.plugins.auto_accounts"',
+      "  Expenses:Food   10.00 USD",
+      "  Assets:Cash    -10.00 USD",
+    ].join("\n");
+    expect(parseDirectiveText(withMeta)).toHaveLength(1);
+
+    const withMultilineString = [
+      '2026-08-30 note Assets:Cash "first line',
+      '  option \\"documents\\" \\"qa-docs\\"',
+      '  plugin \\"beancount.plugins.auto_accounts\\"',
+      '  include \\"other.bean\\"',
+      "  pushtag #not-a-tag",
+      '  last line"',
+    ].join("\n");
+    expect(parseDirectiveText(withMultilineString)).toHaveLength(1);
+
+    const withMultilineMeta = [
+      '2026-08-30 * "Shop" "Note"',
+      '  note: "line one',
+      "  option something",
+      "  plugin something",
+      "",
+      '  include something"',
+      "  Expenses:Food   10.00 USD",
+      "  Assets:Cash    -10.00 USD",
+    ].join("\n");
+    expect(parseDirectiveText(withMultilineMeta)).toHaveLength(1);
+  });
+
   it("refuses content that is not directives, naming the line", () => {
     expect(() =>
       parseDirectiveText("Here are the transactions you asked for:"),

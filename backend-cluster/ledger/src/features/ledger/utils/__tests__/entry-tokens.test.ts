@@ -716,6 +716,43 @@ describe("assertSingleEntryText", () => {
     '; why\n2026-01-01 * "a"\n  Assets:Cash  1 USD\n  Equity:X\n; after\n',
     '2026-01-01 * "two\nlines"\n  Assets:Cash  1 USD\n  Equity:X',
     "2026-01-01 open Assets:Cash USD",
+    // w31-routine/559: valid metadata keys named like configuration/stack
+    // keywords and multiline strings containing those words still pass.
+    [
+      '2026-01-01 * "a"',
+      '  option: "val"',
+      '  plugin: "val"',
+      '  include: "val"',
+      '  pushtag: "val"',
+      '  poptag: "val"',
+      '  pushmeta: "val"',
+      '  popmeta: "val"',
+      '  option-name: "val"',
+      '  plugin_id: "val"',
+      '  included: "val"',
+      '  ; plugin "beancount.plugins.auto_accounts"',
+      "  Assets:Cash  1 USD",
+      "  Equity:X",
+    ].join("\n"),
+    [
+      '2026-01-01 * "a" "first line',
+      '  option \\"documents\\" \\"qa\\"',
+      '  plugin \\"beancount.plugins.auto_accounts\\"',
+      '  include \\"other.bean\\"',
+      "  pushtag #not-a-tag",
+      '  end"',
+      "  Assets:Cash  1 USD",
+      "  Equity:X",
+    ].join("\n"),
+    [
+      '2026-01-01 * "a"',
+      '  note: "first line',
+      "  option something",
+      "",
+      '  plugin something"',
+      "  Assets:Cash  1 USD",
+      "  Equity:X",
+    ].join("\n"),
   ])("accepts %p", (text) => {
     expect(() => assertSingleEntryText(text, "newContent")).not.toThrow();
   });
@@ -740,6 +777,72 @@ describe("assertSingleEntryText", () => {
     // empty entry with advice to delete it.
     ['  2026/08/25 * "a"', "newContent's date line is indented"],
     ['\t2026-8-25 * "a"', "newContent's date line is indented"],
+    // w31-routine/559: indented configuration and stack directives execute in
+    // the engine and must be refused just like column-0 lines.
+    [
+      '2026-01-01 * "a"\n  plugin "beancount.plugins.auto_accounts"',
+      "`plugin` configures the ledger",
+    ],
+    [
+      '2026-01-01 * "a"\n  plugin"beancount.plugins.auto_accounts"',
+      "`plugin` configures the ledger",
+    ],
+    [
+      '2026-01-01 * "a"\n  option "documents" "qa-missing-docs"',
+      "`option` configures the ledger",
+    ],
+    [
+      '2026-01-01 * "a"\n  option"documents""qa-missing-docs"',
+      "`option` configures the ledger",
+    ],
+    [
+      '2026-01-01 * "a"\n\tinclude "other.bean"',
+      "`include` configures the ledger",
+    ],
+    [
+      '2026-01-01 * "a"\n  include"other.bean"',
+      "`include` configures the ledger",
+    ],
+    [
+      '2026-01-01 * "a"\n\n  plugin "beancount.plugins.auto_accounts"',
+      "`plugin` configures the ledger",
+    ],
+    [
+      '2026-01-01 * "first\n  second"\n  option "documents" "qa-missing-docs"',
+      "`option` configures the ledger",
+    ],
+    [
+      '2026-01-01 * "BESTBUY" "Dell 27" Monitor"\n  plugin "beancount.plugins.auto_accounts"',
+      "`plugin` configures the ledger",
+    ],
+    [
+      '  plugin "beancount.plugins.auto_accounts"',
+      "`plugin` configures the ledger",
+    ],
+    [
+      '2026-01-01 * "a"\n  pushtag #leaked',
+      "newContent must be one dated directive",
+    ],
+    [
+      '2026-01-01 * "a"\n  pushtag#leaked',
+      "newContent must be one dated directive",
+    ],
+    [
+      '2026-01-01 * "a"\n  poptag #leaked',
+      "newContent must be one dated directive",
+    ],
+    [
+      '2026-01-01 * "a"\n  pushmeta trip: "Lisbon"',
+      "newContent must be one dated directive",
+    ],
+    [
+      '2026-01-01 * "a"\n  popmeta trip:',
+      "newContent must be one dated directive",
+    ],
+    [
+      '2026-01-01 * "a"\n\n  pushtag #leaked',
+      "newContent must be one dated directive",
+    ],
   ])("refuses %p", (text, message) => {
     expect(() => assertSingleEntryText(text, "newContent")).toThrow(message);
   });

@@ -48,6 +48,26 @@ const UNDATED_KEYWORDS = new Set([
 const CONFIGURATION_KEYWORDS = new Set(["option", "plugin", "include"]);
 
 /**
+ * An indented line that starts a configuration directive (`option`, `plugin`,
+ * `include`), with or without whitespace before its quoted argument, excluding
+ * metadata keys such as `  option: "val"` or `  option-name: "val"`
+ * (w31-routine/559). Stock Beancount and rustledger recover from the indent
+ * and execute the statement against the whole ledger.
+ */
+const INDENTED_CONFIGURATION_KEYWORD =
+  /^[ \t]+(option|plugin|include)(?:[ \t]|"|;|$)/;
+
+/**
+ * An indented line that starts a `pushtag`/`poptag`/`pushmeta`/`popmeta`
+ * stack statement, excluding metadata keys such as `  pushtag: "val"` or
+ * `  pushmeta_x: "val"` (w31-routine/559). Indented inside a directive, the
+ * engine recovers and executes the statement past `TagStack`, leaking
+ * unclosed stack state into the file.
+ */
+const INDENTED_STACK_KEYWORD =
+  /^[ \t]+(?:(pushtag|poptag)(?:[ \t]|#|;|$)|(pushmeta|popmeta)(?:[ \t]|;|$))/;
+
+/**
  * One line read from `inString` on (`"` escapes with a backslash; `;` outside
  * a string starts a comment): where its comment starts, or its length if it
  * has none; its code with each string blanked out; and whether it ends inside
@@ -536,6 +556,7 @@ const isContinuation = (line: string) => /^[ \t]/.test(line);
  */
 export function parseDirectiveText(text: string): ParsedDirective[] {
   const lines = text.replace(/\r\n?/g, "\n").split("\n");
+  const startsInString = lineStartsInString(lines);
   const directives: ParsedDirective[] = [];
   // Comments and blanks seen since the last directive ended. They belong to
   // whatever comes next — a `; groceries` line above a transaction is that
@@ -573,6 +594,24 @@ export function parseDirectiveText(text: string): ParsedDirective[] {
       return;
     }
     if (isContinuation(line)) {
+      if (!startsInString[index]) {
+        const configKeyword = INDENTED_CONFIGURATION_KEYWORD.exec(line)?.[1];
+        if (configKeyword) {
+          throw new BadUserInputError(
+            `line ${index + 1}: \`${configKeyword}\` configures the ledger and is not appended as an entry: ${line.trim()}`,
+            "text",
+            CONFIGURATION_LINE_HINT,
+          );
+        }
+        const stackMatch = INDENTED_STACK_KEYWORD.exec(line);
+        const stackKeyword = stackMatch?.[1] ?? stackMatch?.[2];
+        if (stackKeyword) {
+          throw new BadUserInputError(
+            `line ${index + 1}: \`${stackKeyword}\` must start at column zero: ${line.trim()}`,
+            "text",
+          );
+        }
+      }
       if (!current) {
         throw new BadUserInputError(
           `line ${index + 1}: indented line has no directive above it: ${line.trim()}`,

@@ -1128,6 +1128,9 @@ describe("appending Beancount text through the real adapters", () => {
   );
 
   // w23-routine/018: ledger configuration is not an entry to append.
+  // w31-routine/559: indented configuration and stack directives after a valid
+  // directive must be refused identically across all surfaces, while valid
+  // metadata keys with the same names pass.
   describe.each(["rest", "gql", "mcp"] as const)(
     "refuses ledger configuration via %s",
     (surface) => {
@@ -1135,11 +1138,15 @@ describe("appending Beancount text through the real adapters", () => {
         'option "operating_currency" "EUR"',
         'plugin "beancount.plugins.auto_accounts"',
         'include "other.bean"',
-      ])("%s, previewed or not, before any check or write", async (line) => {
+        '2026-08-30 open Assets:QaProbe\n  option "documents" "qa-docs"',
+        '2026-08-30 open Assets:QaProbe\n  option"documents""qa-docs"',
+        '2026-08-30 open Assets:QaProbe\n  plugin "beancount.plugins.auto_accounts"',
+        '2026-08-30 open Assets:QaProbe\n\n  include "qa-nonexistent.bean"',
+      ])("%s, previewed or not, before any check or write", async (text) => {
         const f = await fixture();
         try {
           for (const dryRun of [true, false]) {
-            const result = await f.call(surface, { text: line, dryRun });
+            const result = await f.call(surface, { text, dryRun });
             expect(result.ok).toBe(false);
             expect(JSON.stringify(result.error)).toContain(
               "configures the ledger",
@@ -1147,6 +1154,48 @@ describe("appending Beancount text through the real adapters", () => {
           }
           expect(f.checkProjectedErrors).not.toHaveBeenCalled();
           expect(f.changeLedgerFiles).not.toHaveBeenCalled();
+        } finally {
+          await f.close();
+        }
+      });
+
+      it.each([
+        "2026-08-30 open Assets:QaProbe\n  pushtag #leaked",
+        '2026-08-30 open Assets:QaProbe\n  pushmeta trip: "Lisbon"',
+      ])(
+        "refuses indented stack statement %p before any check or write",
+        async (text) => {
+          const f = await fixture();
+          try {
+            for (const dryRun of [true, false]) {
+              const result = await f.call(surface, { text, dryRun });
+              expect(result.ok).toBe(false);
+              expect(JSON.stringify(result.error)).toContain(
+                "must start at column zero",
+              );
+            }
+            expect(f.checkProjectedErrors).not.toHaveBeenCalled();
+            expect(f.changeLedgerFiles).not.toHaveBeenCalled();
+          } finally {
+            await f.close();
+          }
+        },
+      );
+
+      it("still accepts metadata keys named option, plugin, include, and pushtag", async () => {
+        const f = await fixture();
+        try {
+          const text = [
+            '2026-08-30 * "Shop" "Receipt"',
+            '  option: "val"',
+            '  plugin: "val"',
+            '  include: "val"',
+            '  pushtag: "val"',
+            "  Expenses:Food   1.00 USD",
+            "  Assets:Cash    -1.00 USD",
+          ].join("\n");
+          const result = await f.call(surface, { text, dryRun: true });
+          expect(result.ok).toBe(true);
         } finally {
           await f.close();
         }
