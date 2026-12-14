@@ -1,4 +1,5 @@
 import { ARGUMENT_LIMITS } from "@/shared/argument-limits";
+import { ECHO_MAX, echoValue } from "@/shared/errors/bound-echoes";
 import { BadUserInputError } from "@/shared/errors/domain-errors";
 
 /**
@@ -39,12 +40,7 @@ function assertTree(
     const limit = isFileText
       ? ARGUMENT_LIMITS.maxFileTextLength
       : ARGUMENT_LIMITS.maxStringLength;
-    if (value.length > limit) {
-      throw new BadUserInputError(
-        `${name} must be at most ${limit} characters (received ${value.length})`,
-        name,
-      );
-    }
+    assertMaxLength(value, limit, name);
     if (!isFileText) assertNoNul(value, name);
     assertWellFormed(value, name);
     return;
@@ -76,16 +72,44 @@ function assertTree(
   }
   for (const [key, item] of Object.entries(value)) {
     // A key is text too; it reaches the same stores.
+    assertMaxLength(key, ARGUMENT_LIMITS.maxStringLength, name);
     assertNoNul(key, name);
     assertWellFormed(key, name);
     assertTree(
       item,
       exempt,
       member(schemaPath, key),
-      member(path, key),
+      member(path, boundedPathKey(key)),
       depth + 1,
     );
   }
+}
+
+function assertMaxLength(value: string, limit: number, field: string) {
+  if (value.length > limit) {
+    throw new BadUserInputError(
+      `${field} must be at most ${limit} characters (received ${value.length})`,
+      field,
+    );
+  }
+}
+
+/**
+ * Bound an object key before placing it in a refusal path. `DomainError`
+ * applies `boundEchoes`, which cuts long non-space runs, but a valid key up to
+ * 1 MiB holding spaces would otherwise echo in full inside a child's refusal
+ * path (w31-routine/596).
+ */
+function boundedPathKey(key: string): string {
+  if (key.length <= ECHO_MAX) return key;
+  let prefix = "";
+  let count = 0;
+  for (const char of key) {
+    count += 1;
+    if (count > ECHO_MAX) return echoValue(`${prefix}${char}`);
+    prefix += char;
+  }
+  return key;
 }
 
 function member(path: string, key: string | number): string {

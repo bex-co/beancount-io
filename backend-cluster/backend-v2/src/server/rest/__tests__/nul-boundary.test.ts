@@ -147,6 +147,10 @@ const HOSTILE: [string, unknown][] = [
     "an array past the ceiling",
     new Array(ARGUMENT_LIMITS.maxArrayLength + 1).fill("x"),
   ],
+  [
+    "an object key past the ceiling",
+    { ["k".repeat(ARGUMENT_LIMITS.maxStringLength + 1)]: "x" },
+  ],
 ];
 
 describe.each(HOSTILE)("hostile value: %s", (_name, value) => {
@@ -179,6 +183,7 @@ describe("the argument ceilings", () => {
         memo: "a".repeat(ARGUMENT_LIMITS.maxStringLength),
         list: new Array(ARGUMENT_LIMITS.maxArrayLength).fill("x"),
         tree: deepObject(ARGUMENT_LIMITS.maxDepth - 2),
+        meta: { ["k".repeat(ARGUMENT_LIMITS.maxStringLength)]: "x" },
       },
     });
     expect(next).toHaveBeenCalled();
@@ -279,6 +284,23 @@ const MEMBER_CASES: [string, Record<string, unknown>, string, RegExp][] = [
     },
     "entries.2.entry",
     /^entries\.2\.entry must not contain a NUL/,
+  ],
+  [
+    "an over-long key",
+    {
+      entries: [
+        note("ok"),
+        note("ok"),
+        {
+          type: "note",
+          entry: { meta: { ["k".repeat(maxStringLength + 1)]: "v" } },
+        },
+      ],
+    },
+    "entries.2.entry.meta",
+    new RegExp(
+      `^entries\\.2\\.entry\\.meta must be at most ${maxStringLength} characters`,
+    ),
   ],
   [
     "a NUL in a file path",

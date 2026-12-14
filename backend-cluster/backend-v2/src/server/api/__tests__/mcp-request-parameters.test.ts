@@ -428,6 +428,16 @@ describe("MCP protocol handler argument limits (w31-routine/079)", () => {
       },
       field: "capabilities.experimental.items",
     },
+    {
+      label: "initialize capabilities.experimental key over 1 MiB",
+      method: "initialize",
+      params: {
+        protocolVersion: LATEST_PROTOCOL_VERSION,
+        capabilities: { experimental: { [overLimitString]: true } },
+        clientInfo: { name: "test", version: "1" },
+      },
+      field: "params.capabilities.experimental",
+    },
     // */list
     ...listMethods.flatMap((method) => [
       {
@@ -498,6 +508,12 @@ describe("MCP protocol handler argument limits (w31-routine/079)", () => {
       params: { _meta: { progressToken: "a\u0000b" } },
       field: "params._meta.progressToken",
     },
+    {
+      label: "ping _meta key over 1 MiB",
+      method: "ping",
+      params: { _meta: { [overLimitString]: 1 } },
+      field: "params._meta",
+    },
     // tools/call outer params
     {
       label: "tools/call task with NUL",
@@ -557,6 +573,16 @@ describe("MCP protocol handler argument limits (w31-routine/079)", () => {
       },
       field: "params._meta.items",
     },
+    {
+      label: "tools/call _meta key over 1 MiB",
+      method: "tools/call",
+      params: {
+        name: "runBqlQuery",
+        arguments: { query: "BALANCES" },
+        _meta: { [overLimitString]: 1 },
+      },
+      field: "params._meta",
+    },
     // prompts/get outer params
     {
       label: "prompts/get name with NUL",
@@ -606,6 +632,16 @@ describe("MCP protocol handler argument limits (w31-routine/079)", () => {
       },
       field: "params._meta.items",
     },
+    {
+      label: "prompts/get _meta key over 1 MiB",
+      method: "prompts/get",
+      params: {
+        name: "close-month",
+        arguments: {},
+        _meta: { [overLimitString]: 1 },
+      },
+      field: "params._meta",
+    },
     // resources/read _meta
     {
       label: "resources/read _meta with NUL",
@@ -622,6 +658,15 @@ describe("MCP protocol handler argument limits (w31-routine/079)", () => {
       params: {
         uri: "beancount://configuration/health",
         _meta: overDepthObject,
+      },
+      field: "params._meta",
+    },
+    {
+      label: "resources/read _meta key over 1 MiB",
+      method: "resources/read",
+      params: {
+        uri: "beancount://configuration/health",
+        _meta: { [overLimitString]: 1 },
       },
       field: "params._meta",
     },

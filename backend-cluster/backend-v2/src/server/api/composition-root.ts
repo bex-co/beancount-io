@@ -1259,11 +1259,12 @@ function assertMcpToolOuterParams(rawRequest: unknown, hint: string): void {
       assertNoNulDeep(params, undefined, "params");
       return;
     }
+    const outer: Record<string, unknown> = Object.create(null);
     for (const [key, value] of Object.entries(params)) {
-      assertNoNulDeep(key, undefined, "params");
       if (key === "arguments") continue;
-      assertNoNulDeep(value, undefined, `params.${key}`, 1);
+      outer[key] = value;
     }
+    assertNoNulDeep(outer, undefined, "params");
   } catch (error) {
     return refuseMcpParameters(error, hint);
   }

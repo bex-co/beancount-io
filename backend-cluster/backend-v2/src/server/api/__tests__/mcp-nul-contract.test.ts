@@ -208,6 +208,14 @@ describe("a refusal inside an MCP array argument names the member (w31-routine/4
       { type: "note", entry: { [`k${String.fromCharCode(0)}`]: "v" } },
       /^entries\.2\.entry must not contain a NUL/,
     ],
+    [
+      "an over-long key",
+      {
+        type: "note",
+        entry: { meta: { ["k".repeat(1024 * 1024 + 1)]: "v" } },
+      },
+      /^entries\.2\.entry\.meta must be at most 1048576 characters/,
+    ],
   ])("addLedgerEntries: %s in entry 2", async (_name, entry2, message) => {
     expect(refusal(await addEntries(entry2))).toMatch(message);
   });
