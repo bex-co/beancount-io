@@ -4909,6 +4909,37 @@
       ],
       "source": "w31-routine/235"
     },
+    "group-keys-convert-position": {
+      "columns": [
+        {
+          "dtype": "Amount",
+          "name": "convert(position, 'USD')"
+        },
+        {
+          "dtype": "int",
+          "name": "n"
+        }
+      ],
+      "ledger": "group-keys.bean",
+      "query": "SELECT convert(position, 'USD'), count(*) AS n WHERE account = 'Expenses:Food:Coffee' GROUP BY convert(position, 'USD')",
+      "rows": [
+        [
+          [
+            "4.5",
+            "USD"
+          ],
+          3
+        ],
+        [
+          [
+            "3",
+            "USD"
+          ],
+          1
+        ]
+      ],
+      "source": "w31-routine/613"
+    },
     "group-keys-cost-number": {
       "columns": [
         {
@@ -5054,6 +5085,37 @@
         ]
       ],
       "source": "w31-routine/235"
+    },
+    "group-keys-neg-units": {
+      "columns": [
+        {
+          "dtype": "Amount",
+          "name": "neg(units(position))"
+        },
+        {
+          "dtype": "int",
+          "name": "n"
+        }
+      ],
+      "ledger": "group-keys.bean",
+      "query": "SELECT neg(units(position)), count(*) AS n WHERE account = 'Expenses:Food:Coffee' GROUP BY neg(units(position))",
+      "rows": [
+        [
+          [
+            "-4.5",
+            "USD"
+          ],
+          3
+        ],
+        [
+          [
+            "-3",
+            "USD"
+          ],
+          1
+        ]
+      ],
+      "source": "w31-routine/613"
     },
     "group-keys-number": {
       "columns": [
@@ -5401,6 +5463,37 @@
         ]
       ],
       "source": "w31-routine/235"
+    },
+    "group-keys-value-position": {
+      "columns": [
+        {
+          "dtype": "Amount",
+          "name": "value(position)"
+        },
+        {
+          "dtype": "int",
+          "name": "n"
+        }
+      ],
+      "ledger": "group-keys.bean",
+      "query": "SELECT value(position), count(*) AS n WHERE account = 'Expenses:Food:Coffee' GROUP BY value(position)",
+      "rows": [
+        [
+          [
+            "4.5",
+            "USD"
+          ],
+          3
+        ],
+        [
+          [
+            "3",
+            "USD"
+          ],
+          1
+        ]
+      ],
+      "source": "w31-routine/613"
     },
     "group-keys-weight": {
       "columns": [
@@ -9473,6 +9566,51 @@
       ],
       "source": "w31-routine/353"
     },
+    "order-keys-convert-position": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "str",
+          "name": "payee"
+        },
+        {
+          "dtype": "Amount",
+          "name": "convert(position, 'USD')"
+        }
+      ],
+      "ledger": "order-keys.bean",
+      "query": "SELECT date, payee, convert(position, 'USD') WHERE account = 'Expenses:Qa:Travel' ORDER BY convert(position, 'USD')",
+      "rows": [
+        [
+          "2026-08-30",
+          "Hotel",
+          [
+            "300.00",
+            "EUR"
+          ]
+        ],
+        [
+          "2026-09-01",
+          "Broker",
+          [
+            "5.00",
+            "USD"
+          ]
+        ],
+        [
+          "2026-08-31",
+          "Cafe",
+          [
+            "45.00",
+            "USD"
+          ]
+        ]
+      ],
+      "source": "w31-routine/613"
+    },
     "order-keys-cost": {
       "columns": [
         {
@@ -9848,6 +9986,37 @@
       ],
       "source": "w31-routine/497"
     },
+    "order-keys-distinct-value-position": {
+      "columns": [
+        {
+          "dtype": "Amount",
+          "name": "value(position)"
+        }
+      ],
+      "ledger": "order-keys.bean",
+      "query": "SELECT DISTINCT value(position) WHERE account = 'Expenses:Qa:Travel' ORDER BY value(position) DESC",
+      "rows": [
+        [
+          [
+            "45.00",
+            "USD"
+          ]
+        ],
+        [
+          [
+            "5.00",
+            "USD"
+          ]
+        ],
+        [
+          [
+            "300.00",
+            "EUR"
+          ]
+        ]
+      ],
+      "source": "w31-routine/613"
+    },
     "order-keys-distinct-weight": {
       "columns": [
         {
@@ -10059,6 +10228,112 @@
         ]
       ],
       "source": "w31-routine/353"
+    },
+    "order-keys-neg-units": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "str",
+          "name": "payee"
+        },
+        {
+          "dtype": "Amount",
+          "name": "neg(units(position))"
+        }
+      ],
+      "ledger": "order-keys.bean",
+      "query": "SELECT date, payee, neg(units(position)) WHERE account = 'Expenses:Qa:Travel' ORDER BY neg(units(position))",
+      "rows": [
+        [
+          "2026-08-30",
+          "Hotel",
+          [
+            "-300.00",
+            "EUR"
+          ]
+        ],
+        [
+          "2026-08-31",
+          "Cafe",
+          [
+            "-45.00",
+            "USD"
+          ]
+        ],
+        [
+          "2026-09-01",
+          "Broker",
+          [
+            "-5.00",
+            "USD"
+          ]
+        ]
+      ],
+      "source": "w31-routine/613"
+    },
+    "order-keys-neg-weight": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Amount",
+          "name": "neg(weight)"
+        }
+      ],
+      "ledger": "order-keys.bean",
+      "query": "SELECT date, account, neg(weight) WHERE account ~ '^Expenses:' ORDER BY neg(weight), date",
+      "rows": [
+        [
+          "2026-08-30",
+          "Expenses:Qa:Travel",
+          [
+            "-300.00",
+            "EUR"
+          ]
+        ],
+        [
+          "2026-08-31",
+          "Expenses:Qa:Travel",
+          [
+            "-45.00",
+            "USD"
+          ]
+        ],
+        [
+          "2026-09-02",
+          "Expenses:Food",
+          [
+            "-30.00",
+            "USD"
+          ]
+        ],
+        [
+          "2026-09-03",
+          "Expenses:Food",
+          [
+            "-12.50",
+            "USD"
+          ]
+        ],
+        [
+          "2026-09-01",
+          "Expenses:Qa:Travel",
+          [
+            "-5.00",
+            "USD"
+          ]
+        ]
+      ],
+      "source": "w31-routine/613"
     },
     "order-keys-position": {
       "columns": [
@@ -10506,6 +10781,51 @@
       ],
       "source": "w31-routine/353"
     },
+    "order-keys-possign-units": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "str",
+          "name": "payee"
+        },
+        {
+          "dtype": "Amount",
+          "name": "possign(units(position), account)"
+        }
+      ],
+      "ledger": "order-keys.bean",
+      "query": "SELECT date, payee, possign(units(position), account) WHERE account = 'Expenses:Qa:Travel' ORDER BY possign(units(position), account)",
+      "rows": [
+        [
+          "2026-08-30",
+          "Hotel",
+          [
+            "300.00",
+            "EUR"
+          ]
+        ],
+        [
+          "2026-09-01",
+          "Broker",
+          [
+            "5.00",
+            "USD"
+          ]
+        ],
+        [
+          "2026-08-31",
+          "Cafe",
+          [
+            "45.00",
+            "USD"
+          ]
+        ]
+      ],
+      "source": "w31-routine/613"
+    },
     "order-keys-price": {
       "columns": [
         {
@@ -10573,6 +10893,96 @@
         ]
       ],
       "source": "w31-routine/353"
+    },
+    "order-keys-value-position": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "str",
+          "name": "payee"
+        },
+        {
+          "dtype": "Amount",
+          "name": "value(position)"
+        }
+      ],
+      "ledger": "order-keys.bean",
+      "query": "SELECT date, payee, value(position) WHERE account = 'Expenses:Qa:Travel' ORDER BY value(position)",
+      "rows": [
+        [
+          "2026-08-30",
+          "Hotel",
+          [
+            "300.00",
+            "EUR"
+          ]
+        ],
+        [
+          "2026-09-01",
+          "Broker",
+          [
+            "5.00",
+            "USD"
+          ]
+        ],
+        [
+          "2026-08-31",
+          "Cafe",
+          [
+            "45.00",
+            "USD"
+          ]
+        ]
+      ],
+      "source": "w31-routine/613"
+    },
+    "order-keys-value-position-desc": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "str",
+          "name": "payee"
+        },
+        {
+          "dtype": "Amount",
+          "name": "value(position)"
+        }
+      ],
+      "ledger": "order-keys.bean",
+      "query": "SELECT date, payee, value(position) WHERE account = 'Expenses:Qa:Travel' ORDER BY value(position) DESC",
+      "rows": [
+        [
+          "2026-08-31",
+          "Cafe",
+          [
+            "45.00",
+            "USD"
+          ]
+        ],
+        [
+          "2026-09-01",
+          "Broker",
+          [
+            "5.00",
+            "USD"
+          ]
+        ],
+        [
+          "2026-08-30",
+          "Hotel",
+          [
+            "300.00",
+            "EUR"
+          ]
+        ]
+      ],
+      "source": "w31-routine/613"
     },
     "order-keys-weight": {
       "columns": [
@@ -16785,5 +17195,5 @@
       "source": "w31-routine/357"
     }
   },
-  "sourceHash": "8eff2eb175972eee3a95cf869892035cbec5dff52166559d697fd3f969765ab5"
+  "sourceHash": "7fec186e378ce4a1a72bd6cb9e3cfcf8332881d301461b215dbb8918e90f715e"
 }

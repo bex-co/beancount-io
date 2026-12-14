@@ -665,8 +665,10 @@ fraction as integers (`stock-group-keys.ts`, w31-routine/235). On one SELECT ove
 postings with no subquery:
 
 - a `GROUP BY` key that reads a number (`number`, `cost_number`,
-  `abs(number)`, `number * 2`) groups by that value. An amount (`weight`,
-  `price`, `units(position)`, `cost(position)`) groups by its number's value
+  `abs(number)`, `neg(number)`, `possign(number, account)`, `number * 2`)
+  groups by that value. An amount (`weight`, `price`, `units(position)`,
+  `cost(position)`, `value(position[, …])`, `convert(position|<amount>, …)`,
+  `neg(<amount>)`, `possign(<amount>, …)`) groups by its number's value
   and its currency, and `position` by its units and every part of its cost.
   An ordinal or a SELECT alias reads the item it names. The SELECT list is
   left alone, so a group shows its first row's number, as stock does. A bare
@@ -755,10 +757,12 @@ order the ledger added them, and a settled account by its zero position, as
 
 The query path orders amounts and positions as stock does
 (`withStockOrderKeys` and `withStockGroupKeys` in `stock-group-keys.ts`,
-w31-routine/353, w31-routine/497). On one SELECT over postings with no
-subquery, `GROUP BY`, `HAVING`, `PIVOT BY` or aggregate, an `ORDER BY` key
-that reads an amount (`weight`, `price`, `units(position)`, `cost(position)`,
-an alias or an ordinal of one) runs as `currency(x), number(x)`, and a
+w31-routine/353, w31-routine/497, w31-routine/613). On one SELECT over postings
+with no subquery, `GROUP BY`, `HAVING`, `PIVOT BY` or aggregate, an `ORDER BY`
+key that reads an amount (`weight`, `price`, `units(position)`,
+`cost(position)`, `value(position[, …])`, `convert(position|<amount>, …)`,
+`neg(<amount>)`, `possign(<amount>, …)`, an alias or an ordinal of one) runs as
+`currency(x), number(x)`, and a
 `position` key as the parts of stock's sort key, each in the key's direction
 (for a `SELECT DISTINCT` that `withStockGroupKeys` runs as a `GROUP BY`, those
 sort keys are appended as hidden SELECT columns referenced by ordinal and

@@ -46,12 +46,14 @@ import {
  * as written):
  *
  * - Each `GROUP BY` key that reads a number (`number`, `cost_number`,
- *   `abs(number)`, `number * 2`, …) is grouped by its exact key, an amount
- *   (`weight`, `price`, `units(position)`, `cost(position)`) by its number's
- *   exact key and its currency, and `position` by its units and every part
- *   of its cost. An ordinal or a SELECT alias resolves to the SELECT item it
- *   names first. The SELECT list is left alone: the engine reads a grouped
- *   column from the group's first row, as stock does.
+ *   `abs(number)`, `neg(number)`, `possign(number, account)`, `number * 2`, …)
+ *   is grouped by its exact key, an amount (`weight`, `price`,
+ *   `units(position)`, `cost(position)`, `value(position[, …])`,
+ *   `convert(position|<amount>, …)`, `neg(<amount>)`, `possign(<amount>, …)`)
+ *   by its number's exact key and its currency, and `position` by its units
+ *   and every part of its cost. An ordinal or a SELECT alias resolves to the
+ *   SELECT item it names first. The SELECT list is left alone: the engine
+ *   reads a grouped column from the group's first row, as stock does.
  * - The key for a bare `number` is wrapped in `number()`, the identity on a
  *   number. The engine accepts a `PIVOT BY` column only when a `GROUP BY`
  *   key resolves to it, and a call resolves to the column its function is
@@ -126,9 +128,19 @@ const AGGREGATES = new Set([
 ]);
 const NUMBER_CALLS = new Set(["decimal", "getprice", "number", "safediv"]);
 /** Calls that read a number when their first argument does. */
-const NUMBER_PRESERVING = new Set(["abs", "neg", "round"]);
-/** Calls that read an amount from `position`. */
+const NUMBER_PRESERVING = new Set(["abs", "round"]);
+/** Calls that read a single-argument amount from `position`. */
 const AMOUNT_OF_POSITION = new Set(["cost", "units"]);
+
+/** Whether `significant` contains any aggregate function call. */
+function hasAggregates(significant: Token[]): boolean {
+  return significant.some(
+    (token, i) =>
+      token.kind === "word" &&
+      AGGREGATES.has(token.text.toLowerCase()) &&
+      significant[i + 1]?.text === "(",
+  );
+}
 
 /** The keys that group `expr` as stock does, or `undefined` when it already does. */
 function stockKeys(expr: string, kind: Kind): string[] | undefined {
@@ -169,10 +181,8 @@ export function withStockGroupKeys(query: string): {
   }
   const tokens = tokenize(query);
   if (tokens === undefined) return { query, finish: identity };
-  const statement = parseSelect(
-    query,
-    tokens.filter((t) => t.kind !== "space"),
-  );
+  const significant = tokens.filter((t) => t.kind !== "space");
+  const statement = parseSelect(query, significant);
   if (statement === undefined) return { query, finish: identity };
   if (statement.clauses.has("group")) {
     return {
@@ -180,6 +190,7 @@ export function withStockGroupKeys(query: string): {
       finish: identity,
     };
   }
+  if (hasAggregates(significant)) return { query, finish: identity };
   return rewriteDistinct(query, statement);
 }
 
@@ -198,10 +209,11 @@ export function withStockGroupKeys(query: string): {
  *
  * On one SELECT over postings with no subquery, no `GROUP BY`, `HAVING`,
  * `PIVOT BY` or aggregate, each `ORDER BY` key that reads an amount
- * (`weight`, `price`, `units(position)`, `cost(position)`) is ordered by
- * `currency(E), number(E)`, and a `position` key by the parts of stock's
- * key, each with the key's direction. An ordinal or a SELECT alias resolves
- * to the item it names. The engine ranks `false` before `true`, so eight
+ * (`weight`, `price`, `units(position)`, `cost(position)`,
+ * `value(position[, …])`, `convert(position|<amount>, …)`, `neg(<amount>)`,
+ * `possign(<amount>, …)`) is ordered by `currency(E), number(E)`, and a
+ * `position` key by the parts of stock's key, each with the key's direction.
+ * An ordinal or a SELECT alias resolves to the item it names. The engine ranks `false` before `true`, so eight
  * `currency != '…'` tests and `length(currency)` rank a currency as stock
  * does. The units number is read through `number(units(position))`, because
  * the engine reads a bare `number` key as a SELECT alias of that name. A
@@ -229,13 +241,7 @@ export function withStockOrderKeys(query: string): string {
   if (GROUPING_CLAUSES.some((name) => statement.clauses.has(name))) {
     return query;
   }
-  const aggregates = significant.some(
-    (token, i) =>
-      token.kind === "word" &&
-      AGGREGATES.has(token.text.toLowerCase()) &&
-      significant[i + 1]?.text === "(",
-  );
-  if (aggregates) return query;
+  if (hasAggregates(significant)) return query;
   const edits: Edit[] = [];
   for (const key of splitList(order.body)) {
     const split = key === undefined ? undefined : orderKey(key);
@@ -650,8 +656,41 @@ function classifyCall(head: string, args: string[], depth: number): Kind {
     const operand = classify(args[0] ?? "", depth + 1);
     return operand === "number" || operand === "int" ? operand : "unknown";
   }
+  if (head === "neg" || head === "possign") {
+    const expectedArity = head === "neg" ? 1 : 2;
+    if (
+      args.length !== expectedArity ||
+      args.some((arg) => arg.trim() === "")
+    ) {
+      return "unknown";
+    }
+    const operand = classify(args[0] ?? "", depth + 1);
+    return operand === "number" || operand === "int" || operand === "amount"
+      ? operand
+      : "unknown";
+  }
   if (AMOUNT_OF_POSITION.has(head)) {
-    return args.length === 1 && args[0]?.trim() === "position"
+    return args.length === 1 &&
+      classify(args[0] ?? "", depth + 1) === "position"
+      ? "amount"
+      : "unknown";
+  }
+  if (head === "value") {
+    return (args.length === 1 || args.length === 2) &&
+      args.every((arg) => arg.trim() !== "") &&
+      classify(args[0] ?? "", depth + 1) === "position"
+      ? "amount"
+      : "unknown";
+  }
+  if (head === "convert") {
+    if (
+      (args.length !== 2 && args.length !== 3) ||
+      args.some((arg) => arg.trim() === "")
+    ) {
+      return "unknown";
+    }
+    const operand = classify(args[0] ?? "", depth + 1);
+    return operand === "position" || operand === "amount"
       ? "amount"
       : "unknown";
   }

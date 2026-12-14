@@ -1139,6 +1139,24 @@
     "query": "SELECT weight, count(*) AS n WHERE account = 'Expenses:Food:Coffee' GROUP BY weight"
   },
   {
+    "id": "group-keys-value-position",
+    "ledger": "group-keys.bean",
+    "source": "w31-routine/613",
+    "query": "SELECT value(position), count(*) AS n WHERE account = 'Expenses:Food:Coffee' GROUP BY value(position)"
+  },
+  {
+    "id": "group-keys-convert-position",
+    "ledger": "group-keys.bean",
+    "source": "w31-routine/613",
+    "query": "SELECT convert(position, 'USD'), count(*) AS n WHERE account = 'Expenses:Food:Coffee' GROUP BY convert(position, 'USD')"
+  },
+  {
+    "id": "group-keys-neg-units",
+    "ledger": "group-keys.bean",
+    "source": "w31-routine/613",
+    "query": "SELECT neg(units(position)), count(*) AS n WHERE account = 'Expenses:Food:Coffee' GROUP BY neg(units(position))"
+  },
+  {
     "id": "group-keys-cost-number",
     "ledger": "group-keys.bean",
     "source": "w31-routine/235",
@@ -2163,6 +2181,48 @@
     "ledger": "order-keys.bean",
     "source": "w31-routine/497",
     "query": "SELECT DISTINCT position WHERE account = 'Assets:Broker' ORDER BY position DESC"
+  },
+  {
+    "id": "order-keys-value-position",
+    "ledger": "order-keys.bean",
+    "source": "w31-routine/613",
+    "query": "SELECT date, payee, value(position) WHERE account = 'Expenses:Qa:Travel' ORDER BY value(position)"
+  },
+  {
+    "id": "order-keys-value-position-desc",
+    "ledger": "order-keys.bean",
+    "source": "w31-routine/613",
+    "query": "SELECT date, payee, value(position) WHERE account = 'Expenses:Qa:Travel' ORDER BY value(position) DESC"
+  },
+  {
+    "id": "order-keys-convert-position",
+    "ledger": "order-keys.bean",
+    "source": "w31-routine/613",
+    "query": "SELECT date, payee, convert(position, 'USD') WHERE account = 'Expenses:Qa:Travel' ORDER BY convert(position, 'USD')"
+  },
+  {
+    "id": "order-keys-neg-units",
+    "ledger": "order-keys.bean",
+    "source": "w31-routine/613",
+    "query": "SELECT date, payee, neg(units(position)) WHERE account = 'Expenses:Qa:Travel' ORDER BY neg(units(position))"
+  },
+  {
+    "id": "order-keys-neg-weight",
+    "ledger": "order-keys.bean",
+    "source": "w31-routine/613",
+    "query": "SELECT date, account, neg(weight) WHERE account ~ '^Expenses:' ORDER BY neg(weight), date"
+  },
+  {
+    "id": "order-keys-possign-units",
+    "ledger": "order-keys.bean",
+    "source": "w31-routine/613",
+    "query": "SELECT date, payee, possign(units(position), account) WHERE account = 'Expenses:Qa:Travel' ORDER BY possign(units(position), account)"
+  },
+  {
+    "id": "order-keys-distinct-value-position",
+    "ledger": "order-keys.bean",
+    "source": "w31-routine/613",
+    "query": "SELECT DISTINCT value(position) WHERE account = 'Expenses:Qa:Travel' ORDER BY value(position) DESC"
   },
   {
     "id": "order-keys-grouped-amount",

@@ -9022,6 +9022,329 @@ async function verifyScopedAliasShadowingGuards(): Promise<void> {
 }
 
 /**
+ * w31-routine/613: `stock-group-keys.ts` classifies single-posting
+ * `value(position[, …])`, `convert(position|<amount>, …)`, `neg(<amount>)`, and
+ * `possign(<number|amount>, …)` as amounts (or numbers) for `ORDER BY`,
+ * `GROUP BY`, and `SELECT DISTINCT` without misclassifying inventory calls.
+ */
+async function verifyStockAmountCallKeys(): Promise<void> {
+  const source = [
+    "2026-01-01 open Assets:Cash USD, EUR, NOPRICE",
+    "2026-01-01 open Assets:QA:Broker USD, EUR, QAAPL, QAVTI",
+    "2026-01-01 open Expenses:QA:Food USD, EUR, NOPRICE",
+    "2026-01-02 price EUR 1.10 USD",
+    "2026-01-02 price QAAPL 150.00 USD",
+    "2026-01-02 price QAVTI 250.00 USD",
+    '2026-01-03 * "Coffee A"',
+    "  Expenses:QA:Food  4.5 USD",
+    "  Assets:Cash      -4.5 USD",
+    '2026-01-04 * "Coffee B"',
+    "  Expenses:QA:Food  4.50 USD",
+    "  Assets:Cash      -4.50 USD",
+    '2026-01-05 * "Hotel"',
+    "  Expenses:QA:Food  300.00 EUR",
+    "  Assets:Cash      -300.00 EUR",
+    '2026-01-06 * "Unpriced"',
+    "  Expenses:QA:Food  5 NOPRICE",
+    "  Assets:Cash      -5 NOPRICE",
+    '2026-01-07 * "Deposit USD"',
+    "  Assets:QA:Broker  200.00 USD",
+    "  Assets:Cash      -200.00 USD",
+    '2026-01-08 * "Deposit EUR"',
+    "  Assets:QA:Broker  50.00 EUR",
+    "  Assets:Cash      -50.00 EUR",
+    '2026-01-09 * "Buy QAAPL"',
+    "  Assets:QA:Broker  10 QAAPL {120.00 USD}",
+    "  Assets:Cash      -1200.00 USD",
+    '2026-01-10 * "Buy QAVTI"',
+    "  Assets:QA:Broker  2 QAVTI {100.00 USD}",
+    "  Assets:Cash      -200.00 USD",
+    "",
+  ].join("\n");
+  const files = { "main.bean": source };
+
+  // Pin that raw @rustledger/wasm still sorts value(position), neg(units(position)),
+  // and convert(position, 'USD') numerically across currencies and splits 4.5 USD
+  // vs 4.50 USD in GROUP BY value(position).
+  await withLedger(files, "main.bean", (ledger) => {
+    const rawValueOrder = ledger.query(
+      "SELECT account, value(position) WHERE account = 'Expenses:QA:Food' ORDER BY value(position)",
+    );
+    deepStrictEqual(
+      JSON.parse(JSON.stringify(rawValueOrder.rows)),
+      [
+        ["Expenses:QA:Food", { number: "4.5", currency: "USD" }],
+        ["Expenses:QA:Food", { number: "4.50", currency: "USD" }],
+        ["Expenses:QA:Food", { number: "5", currency: "NOPRICE" }],
+        ["Expenses:QA:Food", { number: "300.00", currency: "EUR" }],
+      ],
+      "raw engine still sorts ORDER BY value(position) numerically across currencies (w31-routine/613)",
+    );
+    const rawNegOrder = ledger.query(
+      "SELECT neg(units(position)) WHERE account = 'Assets:QA:Broker' ORDER BY neg(units(position))",
+    );
+    deepStrictEqual(
+      JSON.parse(JSON.stringify(rawNegOrder.rows)),
+      [
+        [{ number: "-200.00", currency: "USD" }],
+        [{ number: "-50.00", currency: "EUR" }],
+        [{ number: "-10", currency: "QAAPL" }],
+        [{ number: "-2", currency: "QAVTI" }],
+      ],
+      "raw engine still sorts ORDER BY neg(units(position)) numerically across currencies (w31-routine/613)",
+    );
+    const rawConvertOrder = ledger.query(
+      "SELECT convert(position, 'USD') WHERE account = 'Expenses:QA:Food' ORDER BY convert(position, 'USD')",
+    );
+    deepStrictEqual(
+      JSON.parse(JSON.stringify(rawConvertOrder.rows)),
+      [
+        [{ number: "4.5", currency: "USD" }],
+        [{ number: "4.50", currency: "USD" }],
+        [{ number: "5", currency: "NOPRICE" }],
+        [{ number: "330.0000", currency: "USD" }],
+      ],
+      "raw engine still sorts ORDER BY convert(position, 'USD') numerically across currencies (w31-routine/613)",
+    );
+    const rawValueGroup = ledger.query(
+      "SELECT value(position), count(*) WHERE account = 'Expenses:QA:Food' GROUP BY value(position)",
+    );
+    deepStrictEqual(
+      rawValueGroup.rows.length,
+      4,
+      "raw engine still splits 4.5 USD and 4.50 USD in GROUP BY value(position) (w31-routine/613)",
+    );
+  });
+
+  const shell = new LedgerShellService(
+    fileMapRepoFactory(files) as never,
+    {} as never,
+  );
+  const base = {
+    ledgerId: "synthetic/stock-amount-call-keys",
+    userId: undefined,
+  };
+
+  const valueAsc = await shell.queryShell({
+    ...base,
+    query:
+      "SELECT account, value(position) WHERE account = 'Expenses:QA:Food' ORDER BY value(position)",
+  });
+  deepStrictEqual(
+    valueAsc.table?.rows,
+    [
+      ["Expenses:QA:Food", { EUR: "300.00" }],
+      ["Expenses:QA:Food", { NOPRICE: "5" }],
+      ["Expenses:QA:Food", { USD: "4.5" }],
+      ["Expenses:QA:Food", { USD: "4.50" }],
+    ],
+    "ORDER BY value(position) orders EUR before NOPRICE before USD (w31-routine/613)",
+  );
+
+  const valueDesc = await shell.queryShell({
+    ...base,
+    query:
+      "SELECT account, value(position) WHERE account = 'Expenses:QA:Food' ORDER BY value(position) DESC",
+  });
+  deepStrictEqual(
+    valueDesc.table?.rows,
+    [
+      ["Expenses:QA:Food", { USD: "4.5" }],
+      ["Expenses:QA:Food", { USD: "4.50" }],
+      ["Expenses:QA:Food", { NOPRICE: "5" }],
+      ["Expenses:QA:Food", { EUR: "300.00" }],
+    ],
+    "ORDER BY value(position) DESC orders USD before NOPRICE before EUR (w31-routine/613)",
+  );
+
+  const valueDated = await shell.queryShell({
+    ...base,
+    query:
+      "SELECT account, value(position, 2026-01-02) WHERE account = 'Assets:QA:Broker' ORDER BY value(position, 2026-01-02)",
+  });
+  deepStrictEqual(
+    valueDated.table?.rows,
+    [
+      ["Assets:QA:Broker", { EUR: "50.00" }],
+      ["Assets:QA:Broker", { USD: "200.00" }],
+      ["Assets:QA:Broker", { USD: "500.00" }],
+      ["Assets:QA:Broker", { USD: "1500.00" }],
+    ],
+    "ORDER BY value(position, date) orders priced lots by currency then number (w31-routine/613)",
+  );
+
+  const negUnits = await shell.queryShell({
+    ...base,
+    query:
+      "SELECT account, neg(units(position)) WHERE account = 'Assets:QA:Broker' ORDER BY neg(units(position))",
+  });
+  deepStrictEqual(
+    negUnits.table?.rows,
+    [
+      ["Assets:QA:Broker", { EUR: "-50.00" }],
+      ["Assets:QA:Broker", { QAAPL: "-10" }],
+      ["Assets:QA:Broker", { QAVTI: "-2" }],
+      ["Assets:QA:Broker", { USD: "-200.00" }],
+    ],
+    "ORDER BY neg(units(position)) orders by currency then number (w31-routine/613)",
+  );
+
+  const negWeight = await shell.queryShell({
+    ...base,
+    query:
+      "SELECT account, neg(weight) WHERE account = 'Expenses:QA:Food' ORDER BY neg(weight)",
+  });
+  deepStrictEqual(
+    negWeight.table?.rows,
+    [
+      ["Expenses:QA:Food", { EUR: "-300.00" }],
+      ["Expenses:QA:Food", { NOPRICE: "-5" }],
+      ["Expenses:QA:Food", { USD: "-4.5" }],
+      ["Expenses:QA:Food", { USD: "-4.50" }],
+    ],
+    "ORDER BY neg(weight) orders by currency then number (w31-routine/613)",
+  );
+
+  const convertPos = await shell.queryShell({
+    ...base,
+    query:
+      "SELECT account, convert(position, 'USD') WHERE account = 'Expenses:QA:Food' ORDER BY convert(position, 'USD')",
+  });
+  deepStrictEqual(
+    convertPos.table?.rows,
+    [
+      ["Expenses:QA:Food", { NOPRICE: "5" }],
+      ["Expenses:QA:Food", { USD: "4.5" }],
+      ["Expenses:QA:Food", { USD: "4.50" }],
+      ["Expenses:QA:Food", { USD: "330.0000" }],
+    ],
+    "ORDER BY convert(position, 'USD') orders by currency then number (w31-routine/613)",
+  );
+
+  const convertWeight = await shell.queryShell({
+    ...base,
+    query:
+      "SELECT account, convert(weight, 'USD') WHERE account = 'Expenses:QA:Food' ORDER BY convert(weight, 'USD') DESC",
+  });
+  deepStrictEqual(
+    convertWeight.table?.rows,
+    [
+      ["Expenses:QA:Food", { USD: "330.0000" }],
+      ["Expenses:QA:Food", { USD: "4.5" }],
+      ["Expenses:QA:Food", { USD: "4.50" }],
+      ["Expenses:QA:Food", { NOPRICE: "5" }],
+    ],
+    "ORDER BY convert(weight, 'USD') DESC orders USD before NOPRICE (w31-routine/613)",
+  );
+
+  const possignUnits = await shell.queryShell({
+    ...base,
+    query:
+      "SELECT account, possign(units(position), account) WHERE account = 'Expenses:QA:Food' ORDER BY possign(units(position), account)",
+  });
+  deepStrictEqual(
+    possignUnits.table?.rows,
+    [
+      ["Expenses:QA:Food", { EUR: "300.00" }],
+      ["Expenses:QA:Food", { NOPRICE: "5" }],
+      ["Expenses:QA:Food", { USD: "4.5" }],
+      ["Expenses:QA:Food", { USD: "4.50" }],
+    ],
+    "ORDER BY possign(units(position), account) orders by currency then number (w31-routine/613)",
+  );
+
+  const groupValue = await shell.queryShell({
+    ...base,
+    query:
+      "SELECT value(position), count(*) WHERE account = 'Expenses:QA:Food' GROUP BY value(position)",
+  });
+  deepStrictEqual(
+    groupValue.table?.rows,
+    [
+      [{ USD: "4.5" }, 2],
+      [{ EUR: "300.00" }, 1],
+      [{ NOPRICE: "5" }, 1],
+    ],
+    "GROUP BY value(position) merges 4.5 USD and 4.50 USD into one group (w31-routine/613)",
+  );
+
+  const groupConvert = await shell.queryShell({
+    ...base,
+    query:
+      "SELECT convert(position, 'USD'), count(*) WHERE account = 'Expenses:QA:Food' GROUP BY convert(position, 'USD')",
+  });
+  deepStrictEqual(
+    groupConvert.table?.rows,
+    [
+      [{ USD: "4.5" }, 2],
+      [{ USD: "330.0000" }, 1],
+      [{ NOPRICE: "5" }, 1],
+    ],
+    "GROUP BY convert(position, 'USD') merges 4.5 USD and 4.50 USD into one group (w31-routine/613)",
+  );
+
+  const groupNeg = await shell.queryShell({
+    ...base,
+    query:
+      "SELECT neg(units(position)), count(*) WHERE account = 'Expenses:QA:Food' GROUP BY neg(units(position))",
+  });
+  deepStrictEqual(
+    groupNeg.table?.rows,
+    [
+      [{ USD: "-4.5" }, 2],
+      [{ EUR: "-300.00" }, 1],
+      [{ NOPRICE: "-5" }, 1],
+    ],
+    "GROUP BY neg(units(position)) merges -4.5 USD and -4.50 USD into one group (w31-routine/613)",
+  );
+
+  const distinctValue = await shell.queryShell({
+    ...base,
+    query:
+      "SELECT DISTINCT value(position) WHERE account = 'Expenses:QA:Food' ORDER BY value(position)",
+  });
+  deepStrictEqual(
+    distinctValue.table?.types.map((c) => c.name),
+    ["value(position)"],
+    "SELECT DISTINCT value(position) ORDER BY value(position) keeps 1 visible column (w31-routine/613)",
+  );
+  deepStrictEqual(
+    distinctValue.table?.rows,
+    [[{ EUR: "300.00" }], [{ NOPRICE: "5" }], [{ USD: "4.5" }]],
+    "SELECT DISTINCT value(position) ORDER BY value(position) merges scale and sorts by currency (w31-routine/613)",
+  );
+
+  // Inventory calls must stay untouched (never rewritten as single-posting amounts).
+  const invValue = await shell.queryShell({
+    ...base,
+    query:
+      "SELECT account, value(balance) WHERE account = 'Expenses:QA:Food' ORDER BY date LIMIT 2",
+  });
+  deepStrictEqual(
+    invValue.table?.rows,
+    [
+      ["Expenses:QA:Food", { USD: "4.5" }],
+      ["Expenses:QA:Food", { USD: "9.00" }],
+    ],
+    "value(balance) remains an inventory query (w31-routine/613)",
+  );
+  const invConvert = await shell.queryShell({
+    ...base,
+    query:
+      "SELECT account, convert(sum(position), 'USD') WHERE account = 'Expenses:QA:Food' GROUP BY account ORDER BY account",
+  });
+  deepStrictEqual(
+    invConvert.table?.rows,
+    [["Expenses:QA:Food", { NOPRICE: "5", USD: "339.0000" }]],
+    "convert(sum(position), 'USD') remains an inventory query (w31-routine/613)",
+  );
+
+  console.log(
+    "✓ stock-group-keys classifies value(position), convert(position|<amount>), neg(<amount>), and possign(<amount>) for ORDER BY, GROUP BY, and DISTINCT (w31-routine/613)",
+  );
+}
+
+/**
  * w31-routine/565: escaped quoted numeric/date metadata and indented/recovered
  * pushmeta preserve string types across BQL, PRINT, commodity_attr, and
  * link_documents (writtenMetaInSource).
@@ -19745,6 +20068,7 @@ poptag #qa-pushed
   await verifyCostAndIdGuardKeywordAliases();
   await verifyCostColumnAliasPositionsAndCase();
   await verifyScopedAliasShadowingGuards();
+  await verifyStockAmountCallKeys();
   await verifyQuotedMetaEscapesAndPushmeta();
   await verifyBulkEntriesOpenPushScopes();
   await verifyDateGluedSourceSlice();

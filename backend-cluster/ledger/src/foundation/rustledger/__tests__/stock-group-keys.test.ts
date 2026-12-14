@@ -639,3 +639,203 @@ describe("duplicate AS aliases resolve last-wins (w31-routine/610)", () => {
     expect(withStockOrderKeys(scalarLast)).toBe(scalarLast);
   });
 });
+
+// w31-routine/613: single-posting value(position[, …]), convert(position|<amount>, …),
+// neg(<amount>), and possign(<number|amount>, …) classify as amounts (or numbers)
+// for ORDER BY, GROUP BY, and SELECT DISTINCT without touching inventory calls.
+describe("value(), convert(), neg(), and possign() amount classification (w31-routine/613)", () => {
+  it.each([
+    [
+      "SELECT account, value(position) WHERE account = 'Expenses:QA:Food' ORDER BY value(position)",
+      "SELECT account, value(position) WHERE account = 'Expenses:QA:Food' ORDER BY currency(value(position)), number(value(position))",
+    ],
+    [
+      "SELECT account, value(position) AS v WHERE account = 'Expenses:QA:Food' ORDER BY v DESC",
+      "SELECT account, value(position) AS v WHERE account = 'Expenses:QA:Food' ORDER BY currency(value(position)) DESC, number(value(position)) DESC",
+    ],
+    [
+      "SELECT account, value(position, 2026-01-05) ORDER BY 2 ASC",
+      "SELECT account, value(position, 2026-01-05) ORDER BY currency(value(position, 2026-01-05)) ASC, number(value(position, 2026-01-05)) ASC",
+    ],
+    [
+      "SELECT account, value((position), 'USD') ORDER BY value((position), 'USD') DESC",
+      "SELECT account, value((position), 'USD') ORDER BY currency(value((position), 'USD')) DESC, number(value((position), 'USD')) DESC",
+    ],
+    [
+      "SELECT account, convert(position, 'USD') ORDER BY convert(position, 'USD')",
+      "SELECT account, convert(position, 'USD') ORDER BY currency(convert(position, 'USD')), number(convert(position, 'USD'))",
+    ],
+    [
+      "SELECT account, convert(position, 'USD', 2026-01-05) AS cv ORDER BY cv DESC",
+      "SELECT account, convert(position, 'USD', 2026-01-05) AS cv ORDER BY currency(convert(position, 'USD', 2026-01-05)) DESC, number(convert(position, 'USD', 2026-01-05)) DESC",
+    ],
+    [
+      "SELECT account, convert(units(position), 'USD') ORDER BY convert(units(position), 'USD')",
+      "SELECT account, convert(units(position), 'USD') ORDER BY currency(convert(units(position), 'USD')), number(convert(units(position), 'USD'))",
+    ],
+    [
+      "SELECT account, convert(weight, 'USD', date) ORDER BY convert(weight, 'USD', date) DESC",
+      "SELECT account, convert(weight, 'USD', date) ORDER BY currency(convert(weight, 'USD', date)) DESC, number(convert(weight, 'USD', date)) DESC",
+    ],
+    [
+      "SELECT account, convert(value(position), 'EUR') ORDER BY convert(value(position), 'EUR')",
+      "SELECT account, convert(value(position), 'EUR') ORDER BY currency(convert(value(position), 'EUR')), number(convert(value(position), 'EUR'))",
+    ],
+    [
+      "SELECT account, neg(units(position)) WHERE account = 'Assets:QA:Broker' ORDER BY neg(units(position)) LIMIT 6",
+      "SELECT account, neg(units(position)) WHERE account = 'Assets:QA:Broker' ORDER BY currency(neg(units(position))), number(neg(units(position))) LIMIT 6",
+    ],
+    [
+      "SELECT account, neg(weight) AS nw ORDER BY nw DESC",
+      "SELECT account, neg(weight) AS nw ORDER BY currency(neg(weight)) DESC, number(neg(weight)) DESC",
+    ],
+    [
+      "SELECT account, neg(price) WHERE price IS NOT NULL ORDER BY neg(price)",
+      "SELECT account, neg(price) WHERE price IS NOT NULL ORDER BY currency(neg(price)), number(neg(price))",
+    ],
+    [
+      "SELECT account, neg(value(position)) ORDER BY 2 DESC",
+      "SELECT account, neg(value(position)) ORDER BY currency(neg(value(position))) DESC, number(neg(value(position))) DESC",
+    ],
+    [
+      "SELECT account, neg(convert(position, 'USD')) ORDER BY neg(convert(position, 'USD'))",
+      "SELECT account, neg(convert(position, 'USD')) ORDER BY currency(neg(convert(position, 'USD'))), number(neg(convert(position, 'USD')))",
+    ],
+    [
+      "SELECT account, convert(neg(weight), 'USD') ORDER BY convert(neg(weight), 'USD') ASC",
+      "SELECT account, convert(neg(weight), 'USD') ORDER BY currency(convert(neg(weight), 'USD')) ASC, number(convert(neg(weight), 'USD')) ASC",
+    ],
+    [
+      "SELECT account, possign(units(position), account) ORDER BY possign(units(position), account)",
+      "SELECT account, possign(units(position), account) ORDER BY currency(possign(units(position), account)), number(possign(units(position), account))",
+    ],
+    [
+      "SELECT account, VALUE(POSITION), CONVERT(position, 'USD') ORDER BY VALUE(POSITION) DESC, CONVERT(position, 'USD') ASC",
+      "SELECT account, VALUE(POSITION), CONVERT(position, 'USD') ORDER BY currency(VALUE(POSITION)) DESC, number(VALUE(POSITION)) DESC, currency(CONVERT(position, 'USD')) ASC, number(CONVERT(position, 'USD')) ASC",
+    ],
+  ])("rewrites withStockOrderKeys for %p", (query, expected) => {
+    expect(withStockOrderKeys(query)).toBe(expected);
+  });
+
+  it.each([
+    [
+      "SELECT value(position), count(*) WHERE account = 'Expenses:QA:Food' GROUP BY value(position)",
+      `SELECT value(position), count(*) WHERE account = 'Expenses:QA:Food' GROUP BY ${exactNumberKey("number(value(position))")}, currency(value(position))`,
+    ],
+    [
+      "SELECT value(position, 2026-01-05) AS v, count(*) GROUP BY v",
+      `SELECT value(position, 2026-01-05) AS v, count(*) GROUP BY ${exactNumberKey("number(value(position, 2026-01-05))")}, currency(value(position, 2026-01-05))`,
+    ],
+    [
+      "SELECT convert(position, 'USD'), count(*) GROUP BY 1",
+      `SELECT convert(position, 'USD'), count(*) GROUP BY ${exactNumberKey("number(convert(position, 'USD'))")}, currency(convert(position, 'USD'))`,
+    ],
+    [
+      "SELECT convert(weight, 'USD', date), count(*) GROUP BY convert(weight, 'USD', date)",
+      `SELECT convert(weight, 'USD', date), count(*) GROUP BY ${exactNumberKey("number(convert(weight, 'USD', date))")}, currency(convert(weight, 'USD', date))`,
+    ],
+    [
+      "SELECT neg(units(position)), count(*) GROUP BY neg(units(position))",
+      `SELECT neg(units(position)), count(*) GROUP BY ${exactNumberKey("number(neg(units(position)))")}, currency(neg(units(position)))`,
+    ],
+    [
+      "SELECT neg(weight), count(*) GROUP BY neg(weight)",
+      `SELECT neg(weight), count(*) GROUP BY ${exactNumberKey("number(neg(weight))")}, currency(neg(weight))`,
+    ],
+    [
+      "SELECT neg(value(position)), count(*) GROUP BY neg(value(position))",
+      `SELECT neg(value(position)), count(*) GROUP BY ${exactNumberKey("number(neg(value(position)))")}, currency(neg(value(position)))`,
+    ],
+    [
+      "SELECT possign(units(position), account), count(*) GROUP BY possign(units(position), account)",
+      `SELECT possign(units(position), account), count(*) GROUP BY ${exactNumberKey("number(possign(units(position), account))")}, currency(possign(units(position), account))`,
+    ],
+    [
+      "SELECT possign(number, account), count(*) GROUP BY possign(number, account)",
+      `SELECT possign(number, account), count(*) GROUP BY ${exactNumberKey("possign(number, account)")}`,
+    ],
+    [
+      "SELECT DISTINCT value(position) WHERE account = 'Expenses:QA:Food' ORDER BY value(position)",
+      `SELECT value(position), currency(value(position)), number(value(position)) WHERE account = 'Expenses:QA:Food' GROUP BY ${exactNumberKey("number(value(position))")}, currency(value(position)) ORDER BY 2, 3`,
+    ],
+    [
+      "SELECT DISTINCT convert(position, 'USD') AS cv ORDER BY cv DESC",
+      `SELECT convert(position, 'USD') AS cv, currency(convert(position, 'USD')), number(convert(position, 'USD')) GROUP BY ${exactNumberKey("number(convert(position, 'USD'))")}, currency(convert(position, 'USD')) ORDER BY 2 DESC, 3 DESC`,
+    ],
+    [
+      "SELECT DISTINCT neg(units(position)) ORDER BY neg(units(position)) ASC",
+      `SELECT neg(units(position)), currency(neg(units(position))), number(neg(units(position))) GROUP BY ${exactNumberKey("number(neg(units(position)))")}, currency(neg(units(position))) ORDER BY 2 ASC, 3 ASC`,
+    ],
+  ])("rewrites withStockGroupKeys for %p", (query, expected) => {
+    expect(withStockGroupKeys(query).query).toBe(expected);
+  });
+
+  it("strips hidden sort-key columns in finish for rewritten SELECT DISTINCT value(position)", () => {
+    const rewritten = withStockGroupKeys(
+      "SELECT DISTINCT value(position) WHERE account = 'Expenses:QA:Food' ORDER BY value(position)",
+    );
+    const stripped = rewritten.finish({
+      columns: [
+        "value(position)",
+        "currency(value(position))",
+        "number(value(position))",
+      ],
+      rows: [
+        [{ number: "300.00", currency: "EUR" }, "EUR", "300.00"],
+        [{ number: "4.5", currency: "USD" }, "USD", "4.5"],
+      ],
+      errors: [],
+    });
+    expect(stripped.columns).toEqual(["value(position)"]);
+    expect(stripped.rows).toEqual([
+      [{ number: "300.00", currency: "EUR" }],
+      [{ number: "4.5", currency: "USD" }],
+    ]);
+  });
+
+  it.each([
+    // Inventory calls must never be misclassified as single-posting amounts.
+    "SELECT account, value(balance) ORDER BY value(balance)",
+    "SELECT account, value(balance, 2026-01-05) ORDER BY value(balance, 2026-01-05)",
+    "SELECT account, convert(balance, 'USD') ORDER BY convert(balance, 'USD')",
+    "SELECT account, convert(units(balance), 'USD') ORDER BY convert(units(balance), 'USD')",
+    "SELECT account, value(sum(position)) GROUP BY account ORDER BY value(sum(position))",
+    "SELECT account, convert(sum(position), 'USD') GROUP BY account ORDER BY convert(sum(position), 'USD')",
+    "SELECT account, value(position, max(date)) ORDER BY value(position, max(date))",
+    // Unsupported or non-amount forms stay untouched.
+    "SELECT account, abs(units(position)) ORDER BY abs(units(position))",
+    "SELECT account, abs(weight) ORDER BY abs(weight)",
+    "SELECT account, round(weight) ORDER BY round(weight)",
+    "SELECT account, -weight ORDER BY -weight",
+    "SELECT account, -units(position) ORDER BY -units(position)",
+    "SELECT account, neg(position) ORDER BY neg(position)",
+    "SELECT account, neg(balance) ORDER BY neg(balance)",
+    "SELECT account, possign(position, account) ORDER BY possign(position, account)",
+    "SELECT account, possign(balance, account) ORDER BY possign(balance, account)",
+    "SELECT account, value(position, 2026-01-05, 'USD') ORDER BY value(position, 2026-01-05, 'USD')",
+    "SELECT account, convert(position) ORDER BY convert(position)",
+    "SELECT account, convert(position, 'USD', 2026-01-05, 'EUR') ORDER BY convert(position, 'USD', 2026-01-05, 'EUR')",
+    "SELECT account, neg(weight, 2) ORDER BY neg(weight, 2)",
+    "SELECT account, possign(weight) ORDER BY possign(weight)",
+    "SELECT account, value(position, ) ORDER BY value(position, )",
+  ])("leaves withStockOrderKeys untouched for %p", (query) => {
+    expect(withStockOrderKeys(query)).toBe(query);
+  });
+
+  it.each([
+    // Inventory calls and aggregate arguments must stay untouched in GROUP BY / DISTINCT.
+    "SELECT value(balance), count(*) GROUP BY value(balance)",
+    "SELECT convert(balance, 'USD'), count(*) GROUP BY convert(balance, 'USD')",
+    "SELECT convert(units(balance), 'USD'), count(*) GROUP BY convert(units(balance), 'USD')",
+    "SELECT DISTINCT value(balance)",
+    "SELECT DISTINCT convert(balance, 'USD')",
+    "SELECT DISTINCT value(position, max(date))",
+    "SELECT DISTINCT convert(position, 'USD', max(date))",
+    "SELECT DISTINCT possign(units(position), first(account))",
+    "SELECT neg(position), count(*) GROUP BY neg(position)",
+    "SELECT abs(weight), count(*) GROUP BY abs(weight)",
+    "SELECT -weight, count(*) GROUP BY -weight",
+  ])("leaves withStockGroupKeys untouched for %p", (query) => {
+    expect(withStockGroupKeys(query).query).toBe(query);
+  });
+});
