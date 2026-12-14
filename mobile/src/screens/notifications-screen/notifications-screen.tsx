@@ -439,6 +439,9 @@ function NotificationsScreenImpl(): JSX.Element {
       <SafeAreaView edges={["bottom"]} style={styles.container}>
         {showStale ? <StaleDataBanner /> : null}
         <ScrollView
+          // A Back that revives this screen after a link switched ledgers starts
+          // the other ledger's notifications at the top (w23-routine/434).
+          key={ledgerId}
           // flexGrow keeps short content (healthy ledger, no changes) filling the
           // frame, so the whole area stays pull-to-refreshable, not just the rows.
           contentContainerStyle={styles.scrollContent}

@@ -280,7 +280,11 @@ const HomeScreenImpl = (): JSX.Element => {
         }
       />
       {showStale ? <StaleDataBanner /> : null}
-      <DashboardScrollView refreshing={refreshing} onRefresh={onPull}>
+      <DashboardScrollView
+        refreshing={refreshing}
+        onRefresh={onPull}
+        ledgerId={ledgerId}
+      >
         {!guest && config.features.agentChat && <AskAiCard />}
         <AccountChartsCard
           currency={currency}

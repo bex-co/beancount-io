@@ -1,4 +1,4 @@
-import { ReactNode, useRef } from "react";
+import { ReactNode, useEffect, useRef } from "react";
 import { useScrollToTop } from "expo-router";
 import {
   RefreshControl,
@@ -28,6 +28,8 @@ const styles = StyleSheet.create({
 type Props = {
   refreshing: boolean;
   onRefresh: () => void;
+  /** The ledger shown: another one starts the scroll at the top again. */
+  ledgerId?: string;
   /** Extra content-container styles (merged after the shared gutters). */
   contentContainerStyle?: StyleProp<ViewStyle>;
   children: ReactNode;
@@ -63,11 +65,23 @@ export function ThemedRefreshControl(
 export function DashboardScrollView({
   refreshing,
   onRefresh,
+  ledgerId,
   contentContainerStyle,
   children,
 }: Props): JSX.Element {
   const scrollRef = useRef<ScrollView>(null);
   useScrollToTop(scrollRef);
+
+  // The tab stays mounted across a ledger switch, and the native offset stayed
+  // with it, so another ledger opened scrolled down. Keying the view would
+  // remount every card; only a switch scrolls, so a refresh or a lost
+  // connection keeps the reader's place (w23-routine/434).
+  const shownLedger = useRef(ledgerId);
+  useEffect(() => {
+    if (shownLedger.current === ledgerId) return;
+    shownLedger.current = ledgerId;
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
+  }, [ledgerId]);
 
   // The resolved theme, not `themeVar` — that holds the *setting*, which can be
   // "system", and comparing it to "dark" gave every system-theme user the light

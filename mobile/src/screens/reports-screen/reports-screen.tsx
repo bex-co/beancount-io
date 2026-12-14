@@ -313,6 +313,7 @@ const ReportsScreenImpl = (): JSX.Element => {
       <DashboardScrollView
         refreshing={refreshing}
         onRefresh={onRefresh}
+        ledgerId={ledgerId}
         contentContainerStyle={reportScrollStyles.content}
       >
         {failed ? (

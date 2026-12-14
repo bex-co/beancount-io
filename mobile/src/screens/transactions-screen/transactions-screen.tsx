@@ -404,6 +404,11 @@ const TransactionList = () => {
       {showStale ? <StaleDataBanner /> : null}
       <SectionList
         ref={listRef}
+        // The tab stays mounted across a ledger switch, and the native offset
+        // stayed with it: another ledger opened mid-journal with its search
+        // field above the screen. Only a switch starts at the top; a refresh
+        // or a lost connection keeps the reader's place (w23-routine/434).
+        key={ledgerId}
         ListHeaderComponent={
           <TransactionsHeader
             searchQuery={searchQuery}

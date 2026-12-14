@@ -994,6 +994,9 @@ export function LedgerFileBrowserScreen(): JSX.Element {
         <FadeInView fill>
           <FlatList
             ref={listRef}
+            // A ledger read before lists at once, with no skeleton between, so
+            // it opened at the previous ledger's offset (w23-routine/434).
+            key={ledgerId}
             data={sorted}
             contentContainerStyle={styles.listContent}
             contentInsetAdjustmentBehavior="automatic"

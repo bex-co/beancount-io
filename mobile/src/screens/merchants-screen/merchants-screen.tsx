@@ -382,6 +382,9 @@ function MerchantsDirectory() {
     <View style={styles.container}>
       {showStale ? <StaleDataBanner /> : null}
       <SectionList
+        // A Back that revives this screen after a link switched ledgers starts
+        // the other ledger's directory at the top (w23-routine/434).
+        key={ledgerId}
         style={styles.list}
         // A pushed screen has no tab bar to clear the home indicator (w21/1001).
         contentContainerStyle={[

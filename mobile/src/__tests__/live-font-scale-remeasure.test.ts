@@ -4424,8 +4424,9 @@ describe("TransactionsScreen footer and load-error live font-scale remeasurement
     expect(noMoreEnlarged.props.key).not.toEqual(noMoreBefore.props.key);
     expect(noMoreRestored.props.key).toEqual(noMoreBefore.props.key);
 
-    // SectionList stays unkeyed and keeps the user's search query across AX2.
-    expect(listOf(enlarged).props.key).toBe(undefined);
+    // SectionList keeps its key (its ledger's, w23-routine/434), so it stays
+    // mounted, and keeps the user's search query across AX2.
+    expect(listOf(enlarged).props.key).toBe(listOf(before).props.key);
     expect(
       (listOf(enlarged).props.ListHeaderComponent as Node).props.searchQuery,
     ).toBe("coffee");
@@ -4893,11 +4894,12 @@ describe("MerchantsScreen live font-scale remeasurement", () => {
       expect(flatStyle(headerRestored.props.style).lineHeight).toBe(18);
     }
 
-    // SectionList passes fontScale as extraData, stays unkeyed, and preserves
-    // both search query and sort toggle state across AX2.
+    // SectionList passes fontScale as extraData, keeps its key (its ledger's,
+    // w23-routine/434) so it stays mounted, and preserves both search query
+    // and sort toggle state across AX2.
     expect(listOf(before).props.extraData).toBe(1);
     expect(listOf(enlarged).props.extraData).toBe(2.143);
-    expect(listOf(enlarged).props.key).toBe(undefined);
+    expect(listOf(enlarged).props.key).toBe(listOf(before).props.key);
     expect(
       findAll(
         listOf(enlarged).props.ListHeaderComponent,
@@ -6741,10 +6743,12 @@ describe("LedgerFileBrowserScreen live font-scale remeasurement", () => {
     expect(crumbAx2Again.props.key).toEqual(crumbAx2.props.key);
     expect(crumbRestored.props.key).toEqual(crumbLarge.props.key);
 
-    // FlatList stays unkeyed and createModalVisible stays open across scale changes.
+    // FlatList keeps its key (its ledger's, w23-routine/434) so it stays
+    // mounted, and createModalVisible stays open across scale changes.
+    const listKey = findAll(atLarge, ofType("FlatList"))[0].props.key;
     for (const tree of [atLarge, atAx2, atXxxl, atAx1, restoredLarge]) {
       const list = findAll(tree, ofType("FlatList"))[0];
-      expect(list.props.key).toBe(undefined);
+      expect(list.props.key).toBe(listKey);
       const modal = findAll(tree, ofType("TextInputModal"))[0];
       expect(modal.props.visible).toBe(true);
     }
