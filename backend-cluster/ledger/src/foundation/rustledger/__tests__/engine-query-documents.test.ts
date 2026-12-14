@@ -220,6 +220,22 @@ describe("queryLedgerFilesResultInProcess with option documents and repoPaths", 
     );
   });
 
+  // w31-routine/552: glued and escaped option "documents" trigger materialization too.
+  it.each(['option"documents""docs"', 'option "docu\\ments" "docs"'])(
+    "materializes discovered documents for %s",
+    async (optionLine) => {
+      const docs = await queryLedgerFilesResultInProcess(
+        { "main.bean": `${optionLine}\n${BASE_BODY}` },
+        "main.bean",
+        "SELECT * FROM #documents",
+        { repoPaths: ["main.bean", STATEMENT] },
+      );
+      expect(docs.rows).toEqual([
+        ["2026-01-03", "Assets:Bank:Checking", STATEMENT, [], []],
+      ]);
+    },
+  );
+
   it("threads repoPaths into fava.plugins.link_documents for #documents, postings.links, and PRINT", async () => {
     const files = { "main.bean": WITH_LINK_DOCUMENTS };
     const repoPaths = ["main.bean", STATEMENT];

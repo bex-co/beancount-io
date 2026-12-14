@@ -1,5 +1,5 @@
 import BigNumber from "bignumber.js";
-import { withStockLines } from "./stock-lines";
+import { scanDirectives } from "./plugins/collect-plugins";
 
 /**
  * The transaction tolerance options both engines read, shared by the
@@ -156,18 +156,16 @@ export function resolvedTolerance(
 }
 
 /**
- * Each line of `contents`, without a CRLF line's `\r`: a pattern below ends
- * its line at the text's end, so on `… "USD:0.01" ; note<CR>` the comment
- * stopped short of it and the option read as absent, where stock reads the
- * `\r` as a blank (w31-routine/403).
+ * Every `option` directive across `contents`, read as Beancount's lexer reads
+ * them (optional whitespace around quoted strings, decoded escapes, multiline
+ * strings and comments skipped, and CRLF / U+2028 / lone-`\r` preserved via
+ * `scanDirectives`, w31-routine/403, w31-routine/552).
  */
-function* linesOf(contents: readonly string[]): Generator<string> {
-  for (const content of contents) yield* content.split(/\r?\n/u);
+function* optionsOf(
+  contents: readonly string[],
+): Generator<{ name: string; value: string }> {
+  for (const content of contents) yield* scanDirectives(content).options;
 }
-
-const INFERRED_TOLERANCE_DEFAULT = withStockLines(
-  /^\s*option\s+"inferred_tolerance_default"\s+"([^"]+)"\s*(;.*)?$/,
-);
 
 /**
  * Scan raw file contents for `option "inferred_tolerance_default"
@@ -182,21 +180,13 @@ export function scanInferredToleranceDefaults(
   contents: readonly string[],
 ): ToleranceDefaults {
   const defaults = new Map<string, BigNumber>();
-  for (const line of linesOf(contents)) {
-    const value = INFERRED_TOLERANCE_DEFAULT.exec(line)?.[1];
-    const entry =
-      value === undefined
-        ? null
-        : /^\s*([^:\s]+)\s*:\s*(\d+(?:\.\d*)?|\.\d+)\s*$/.exec(value);
+  for (const { name, value } of optionsOf(contents)) {
+    if (name !== "inferred_tolerance_default") continue;
+    const entry = /^\s*([^:\s]+)\s*:\s*(\d+(?:\.\d*)?|\.\d+)\s*$/.exec(value);
     if (entry) defaults.set(entry[1], new BigNumber(entry[2]));
   }
   return defaults;
 }
-
-const lineOption = (names: string) =>
-  withStockLines(
-    new RegExp(`^\\s*option\\s+"(?:${names})"\\s+"([^"]*)"\\s*(;.*)?$`),
-  );
 
 /**
  * The effective `tolerance_multiplier` read from the entry point's text: the
@@ -209,15 +199,17 @@ const lineOption = (names: string) =>
 export function scanToleranceMultiplier(
   contents: readonly string[],
 ): BigNumber {
-  const pattern = lineOption(
-    "tolerance_multiplier|inferred_tolerance_multiplier",
-  );
   const valid =
     /^[+-]?(?:\d[\d_]*(?:\.(?:\d[\d_]*)?)?|\.\d[\d_]*)(?:[eE][+-]?\d[\d_]*)?$/;
   let multiplier = DEFAULT_TOLERANCE_MULTIPLIER;
-  for (const line of linesOf(contents)) {
-    const value = pattern.exec(line)?.[1];
-    if (value === undefined || !valid.test(value)) continue;
+  for (const { name, value } of optionsOf(contents)) {
+    if (
+      name !== "tolerance_multiplier" &&
+      name !== "inferred_tolerance_multiplier"
+    ) {
+      continue;
+    }
+    if (!valid.test(value)) continue;
     const parsed = new BigNumber(value.replace(/_/g, ""));
     if (parsed.isFinite()) multiplier = parsed;
   }
@@ -231,13 +223,10 @@ export function scanToleranceMultiplier(
 export function scanUsePreciseInterpolation(
   contents: readonly string[],
 ): boolean {
-  const pattern = lineOption("use_precise_interpolation");
   let precise = false;
-  for (const line of linesOf(contents)) {
-    const value = pattern.exec(line)?.[1];
-    if (value !== undefined) {
-      precise = ["1", "true", "yes"].includes(value.toLowerCase());
-    }
+  for (const { name, value } of optionsOf(contents)) {
+    if (name !== "use_precise_interpolation") continue;
+    precise = ["1", "true", "yes"].includes(value.toLowerCase());
   }
   return precise;
 }
@@ -246,15 +235,11 @@ export function scanUsePreciseInterpolation(
 export function scanInferToleranceFromCost(
   contents: readonly string[],
 ): boolean {
-  const pattern = lineOption("infer_tolerance_from_cost");
   let fromCost = false;
-  for (const line of linesOf(contents)) {
-    const value = pattern.exec(line)?.[1];
-    if (value === undefined) continue;
-    fromCost =
-      value === "1" ||
-      value.toLowerCase() === "true" ||
-      value.toLowerCase() === "on";
+  for (const { name, value } of optionsOf(contents)) {
+    if (name !== "infer_tolerance_from_cost") continue;
+    const lower = value.toLowerCase();
+    fromCost = value === "1" || lower === "true" || lower === "on";
   }
   return fromCost;
 }

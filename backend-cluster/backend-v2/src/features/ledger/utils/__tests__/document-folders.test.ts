@@ -69,6 +69,51 @@ describe("documentRoots", () => {
     );
     expect(accountFolder("", "Expenses:Food:日本")).toBe("Expenses/Food/日本");
   });
+
+  // w31-routine/552: optional spacing, string escapes, trailing-junk rejection,
+  // and multiline string exclusion match Beancount and document-discovery.ts.
+  it.each([
+    ["no space after option", 'option"documents" "docs"\n', ["docs"]],
+    ["no space between strings", 'option "documents""docs"\n', ["docs"]],
+    ["no spaces at all", 'option"documents""docs"\n', ["docs"]],
+    ["escaped option name", 'option "docu\\ments" "docs"\n', ["docs"]],
+    [
+      "escaped path separator",
+      'option "documents" "docs\\/sub"\n',
+      ["docs/sub"],
+    ],
+    ["escaped quote in value", 'option "documents" "my\\"docs"\n', ['my"docs']],
+    ["leading UTF-8 BOM", '\uFEFFoption"documents""docs"\n', ["docs"]],
+    [
+      "trailing comment with U+2028",
+      'option"documents""docs" ; note\u2028more\n',
+      ["docs"],
+    ],
+    [
+      "trailing comment with lone \\r (CRLF)",
+      'option"documents""docs" ; a\rb\r\n',
+      ["docs"],
+    ],
+  ])("reads %s", (_label, source, expected) => {
+    expect(documentRoots(source, "main.bean")).toEqual(expected);
+  });
+
+  it("rejects trailing junk, control-escaped names, and options inside multiline strings", () => {
+    expect(
+      documentRoots(
+        [
+          'option "documents" "docs" junk',
+          'option "documents" "docs"\rjunk',
+          'option "docume\\nts" "docs"',
+          '2026-01-01 note Assets:Cash "see',
+          'option "documents" "inside"',
+          'end"',
+          "",
+        ].join("\n"),
+        "main.bean",
+      ),
+    ).toEqual([]);
+  });
 });
 
 // w31-routine/429: stock discovery (`account.walk`) reads a folder's name

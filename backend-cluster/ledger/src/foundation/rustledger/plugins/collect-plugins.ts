@@ -85,8 +85,12 @@ export function decodeStringLiteral(raw: string): string {
 /** One string token as Beancount's lexer reads it, its text captured. */
 const STRING = String.raw`"((?:[^"\\]|\\[^\n])*)"`;
 
-/** What may end a directive: space, an optional `;` comment, the line break. */
-const DIRECTIVE_END = String.raw`[ \t]*(?:;[^\r\n]*)?(?=[\r\n]|$)`;
+/**
+ * What may end a directive: space, an optional `;` comment (which runs over
+ * U+2028, U+2029, and any lone `\r` not ending a CRLF break, w31-routine/403),
+ * then the line break (or EOF).
+ */
+const DIRECTIVE_END = String.raw`[ \t]*(?:;(?:[^\r\n]|\r(?=[^\n]))*)?(?=\r?(?:\n|$))`;
 
 /**
  * A `plugin` directive from the start of a line: the keyword, the name
@@ -115,7 +119,7 @@ const STRING_RE = new RegExp(STRING, "y");
 const PLAIN_RE = /[^"\r\n;]+/y;
 /** Stock's invalid token: a quote with no string, through the next space. */
 const INVALID_TOKEN_RE = /[^ \t\r\n]*/y;
-const REST_OF_LINE_RE = /[^\r\n]*/y;
+const REST_OF_LINE_RE = /[^\n]*/y;
 const LINE_BREAK_RE = /\r?\n/gu;
 
 const lineBreaks = (text: string) => text.match(LINE_BREAK_RE)?.length ?? 0;
@@ -175,17 +179,18 @@ let lastScan: { source: string; scan: DirectiveScan } | undefined;
  */
 export function scanDirectives(source: string): DirectiveScan {
   if (lastScan?.source === source) return lastScan.scan;
+  const body = source.startsWith("\uFEFF") ? source.slice(1) : source;
   const scan: DirectiveScan = {
     plugins: [],
     options: [],
     ranges: [],
-    unclosedQuote: strayQuoteTokens(source).some(
-      ({ start, runaway }) => runaway !== true && source[start] === '"',
+    unclosedQuote: strayQuoteTokens(body).some(
+      ({ start, runaway }) => runaway !== true && body[start] === '"',
     ),
   };
-  // Every offset is one in `source`: masking moves nothing, and nor does
+  // Every offset is one in `body`: masking moves nothing, and nor does
   // reading a declaration stock's parser reads past an error (w31-routine/285).
-  const read = withDeclarationsRecovered(withStrayQuotesMasked(source));
+  const read = withDeclarationsRecovered(withStrayQuotesMasked(body));
   let at = 0;
   let line = 1;
   let lineStart = true;
@@ -216,7 +221,7 @@ export function scanDirectives(source: string): DirectiveScan {
               plugin[2] === undefined ? null : decodeStringLiteral(plugin[2]),
             rawConfig: plugin[2],
             ...range,
-            text: source.slice(at, at + plugin[0].length),
+            text: body.slice(at, at + plugin[0].length),
           });
         } else if (option !== null) {
           scan.options.push({

@@ -155,6 +155,27 @@ describe("bulk entries read the tolerance from the entry point", () => {
     expect(files["txns/2026.bean"]).toContain("Expenses:Transport");
   });
 
+  // w31-routine/552: glued and escaped tolerance options (with or without a
+  // leading UTF-8 BOM) apply to the bulk-entries balance precheck too.
+  it.each([
+    'option"inferred_tolerance_default""USD:0.01"\n',
+    'option "inferred_toler\\ance_default" "U\\SD:0.01"\n',
+    'option"tolerance_multiplier""5"\n',
+    '\uFEFFoption"inferred_tolerance_default""USD:0.01"\n',
+  ])(
+    "honors glued/escaped tolerance option %j on bulk entries",
+    async (opt) => {
+      repo.set("main.bean", `${opt}${OPENS}include "txns/2026.bean"\n`);
+      repo.set("txns/2026.bean", "");
+
+      const response = await post({
+        entries: [fare("9.99", "txns/2026.bean")],
+      });
+
+      expect(response.status).toBe(200);
+    },
+  );
+
   // backend-v2's pre-write guard dry-runs before the routed file exists; the
   // commit runs after it created the file empty.
   it("applies main.bean's option to a batch routed to a file the write creates", async () => {

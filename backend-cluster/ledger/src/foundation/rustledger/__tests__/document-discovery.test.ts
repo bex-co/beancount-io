@@ -1,6 +1,7 @@
 import type { DirectiveJson } from "@rustledger/wasm";
 import {
   discoverDocuments,
+  hasDocumentsOption,
   mergeDiscoveredDocuments,
 } from "../document-discovery";
 import { entryDocumentFiles } from "../document-files";
@@ -492,5 +493,74 @@ describe("a discovered document of an account never opened", () => {
     expect(
       discover(statements.slice(0, 1), [note("2026-03-05")], source).errors,
     ).toHaveLength(1);
+  });
+});
+
+// w31-routine/552: Beancount treats whitespace around `option` strings as
+// optional and decodes string escapes, matching `scanDirectives`.
+describe("option documents spacing, escapes, and multiline strings (w31-routine/552)", () => {
+  const statement = "qa-docs/Assets/Bank/Checking/2026-02-01.statement.pdf";
+
+  it.each([
+    ["no space after option", 'option"documents" "qa-docs"\n'],
+    ["no space between strings", 'option "documents""qa-docs"\n'],
+    ["no spaces at all", 'option"documents""qa-docs"\n'],
+    ["escaped char in option name", 'option "docu\\ments" "qa-docs"\n'],
+    ["escaped char in value", 'option "documents" "qa-\\docs"\n'],
+    [
+      "glued with lone \\r in trailing comment",
+      'option"documents""qa-docs" ; a\rb\r\n',
+    ],
+    [
+      "glued with U+2028 in trailing comment",
+      'option"documents""qa-docs" ; note\u2028more\n',
+    ],
+    ["leading UTF-8 BOM", '\uFEFFoption"documents""qa-docs"\n'],
+  ])("discovers documents and detects missing root for %s", (_label, src) => {
+    expect(hasDocumentsOption(src)).toBe(true);
+
+    const found = discover(["main.beancount", statement], undefined, src);
+    expect(found.errors).toEqual([]);
+    expect(found.documents).toEqual([
+      expect.objectContaining({
+        type: "document",
+        date: "2026-02-01",
+        account: "Assets:Bank:Checking",
+        path: statement,
+      }),
+    ]);
+
+    const missingSource = src.startsWith("\uFEFF")
+      ? `\uFEFFoption "title" "T"\n${src.slice(1)}`
+      : `option "title" "T"\n${src}`;
+    const missing = discover(["main.beancount"], undefined, missingSource);
+    expect(missing.errors.map((e) => [e.code, e.line, e.message])).toEqual([
+      ["E7006", 2, "Document root 'qa-docs' does not exist"],
+    ]);
+  });
+
+  it("ignores control-escaped names, trailing junk after lone \\r, and options inside multiline strings", () => {
+    const controlEscaped = 'option "docume\\nts" "qa-docs"\n';
+    expect(hasDocumentsOption(controlEscaped)).toBe(false);
+    expect(
+      discover(["main.beancount"], undefined, controlEscaped).errors,
+    ).toEqual([]);
+
+    const junkAfterCr = 'option "documents" "qa-docs"\rjunk\n';
+    expect(hasDocumentsOption(junkAfterCr)).toBe(false);
+    expect(discover(["main.beancount"], undefined, junkAfterCr).errors).toEqual(
+      [],
+    );
+
+    const inString = [
+      '2026-01-01 note Assets:Bank:Checking "see',
+      'option "documents" "qa-docs"',
+      'end"',
+      "",
+    ].join("\n");
+    expect(hasDocumentsOption(inString)).toBe(false);
+    expect(discover(["main.beancount"], undefined, inString).errors).toEqual(
+      [],
+    );
   });
 });

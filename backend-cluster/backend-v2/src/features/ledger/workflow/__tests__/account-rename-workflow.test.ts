@@ -927,6 +927,48 @@ describe("AccountRenameWorkflow (w1/m43)", () => {
       ]);
     });
 
+    // w31-routine/552: glued/escaped option "documents" moves folders; trailing junk does not.
+    it.each(['option"documents""."', 'option "docu\\ments" "."'])(
+      "moves document folders when declared as %s",
+      async (optionLine) => {
+        const { rename } = fixture({
+          files: {
+            "main.bean": ROOTED.replace('option "documents" "."', optionLine),
+            "Assets/Bank/Checking/2026.bean": YEAR,
+          },
+          repoFiles: [STATEMENT],
+        });
+        const result = await rename({
+          from: "Assets:Bank:Checking",
+          to: "Assets:Bank:Main",
+          dryRun: true,
+        });
+        expect(result.documents).toEqual([
+          { from: STATEMENT, to: "Assets/Bank/Main/2026-08-15.statement.pdf" },
+        ]);
+      },
+    );
+
+    it("ignores option documents lines with trailing junk (w31-routine/552)", async () => {
+      const { ledgerRepo, rename } = fixture({
+        files: {
+          "main.bean": ROOTED.replace(
+            'option "documents" "."',
+            'option "documents" "." junk',
+          ),
+          "Assets/Bank/Checking/2026.bean": YEAR,
+        },
+        repoFiles: [STATEMENT],
+      });
+      const result = await rename({
+        from: "Assets:Bank:Checking",
+        to: "Assets:Bank:Main",
+        dryRun: true,
+      });
+      expect(result.documents).toEqual([]);
+      expect(ledgerRepo.listDirContent).not.toHaveBeenCalled();
+    });
+
     it("rewrites each document line naming a moved file and checks the tree the moves leave (w31-routine/181)", async () => {
       const STATEMENTS = [
         '2026-08-15 document Assets:Bank:Checking "2026-08-15.statement.pdf" ^stmt',

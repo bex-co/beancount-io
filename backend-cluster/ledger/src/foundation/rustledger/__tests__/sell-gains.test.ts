@@ -330,6 +330,27 @@ describe("sellGainsErrors", () => {
       sellGainsErrors([wired("12.00", "12.50")], costed, "main.bean"),
     ).toEqual([]);
   });
+
+  // w31-routine/552: glued/escaped tolerance options behave identically to spaced forms.
+  it.each([
+    ['option"inferred_tolerance_default""USD:0.10"', sale("12.00", "12.05")],
+    [
+      'option "inferred_toler\\ance_default" "U\\SD:0.10"',
+      sale("12.00", "12.05"),
+    ],
+    ['option"tolerance_multiplier""5"', sale("12.00", "12.05")],
+    ['option "toler\\ance_multiplier" "\\5"', sale("12.00", "12.05")],
+  ])("honors %s in sellgains", (optionLine, entry) => {
+    // Without the option, 0.05 USD exceeds the default 2 * 0.005 = 0.01 USD.
+    expect(sellGainsErrors([entry], files, "main.bean")).toHaveLength(1);
+    expect(
+      sellGainsErrors(
+        [entry],
+        { "main.bean": `${optionLine}\n${SOURCE}` },
+        "main.bean",
+      ),
+    ).toEqual([]);
+  });
 });
 
 // w31-routine/207: the engine's stream does not mark the postings booking

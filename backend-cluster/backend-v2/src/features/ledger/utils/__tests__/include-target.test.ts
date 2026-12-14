@@ -273,6 +273,11 @@ describe("option lines", () => {
     ['  option\t"account_current_earnings" "NetIncome" ; c\r', "NetIncome"],
     ['option"account_current_earnings""NetIncome"', "NetIncome"],
     ['option "account_current_earnings" "Net\\"Income"', 'Net"Income'],
+    [
+      'option "account_current_earnings" "NetIncome" ; note\u2028more',
+      "NetIncome",
+    ],
+    ['option "account_current_earnings" "NetIncome" ; a\rb\r', "NetIncome"],
   ])("reads the value of %p", (line, value) => {
     expect(optionOf(line)).toMatchObject({
       name: "account_current_earnings",
@@ -280,8 +285,19 @@ describe("option lines", () => {
     });
   });
 
+  it('decodes option string escapes like decodeStringLiteral (\\n, \\t, \\r, \\\\, \\", and identity)', () => {
+    expect(
+      optionOf('option "docu\\ments" "a\\tb\\nc\\rd\\\\e\\"f"'),
+    ).toMatchObject({
+      name: "documents",
+      value: 'a\tb\nc\rd\\e"f',
+    });
+    expect(optionOf('option "docume\\nts" "docs"')?.name).toBe("docume\nts");
+  });
+
   it.each([
     'option "account_current_earnings" "NetIncome" extra',
+    'option "account_current_earnings" "NetIncome"\rjunk',
     '; option "account_current_earnings" "NetIncome"',
     'option "account_current_earnings"',
     "option account_current_earnings NetIncome",

@@ -2,24 +2,24 @@ import { posix } from "node:path";
 import type { BeancountError, DirectiveJson } from "@rustledger/wasm";
 import { directiveAccounts } from "./auto-accounts";
 import { decimalValue } from "./decimal-value";
+import { scanDirectives } from "./plugins/collect-plugins";
 import { markGeneratedDirective } from "./plugins/provenance";
 import { pluginError } from "./plugins/types";
 import { stockDateRefusal } from "./refused-dates";
-import { withStockLines } from "./stock-lines";
 
-/** Text after the value makes the line a syntax error stock drops (w31-routine/184). */
-const DOCUMENTS_OPTION = withStockLines(
-  /^[^\S\r\n]*option[^\S\r\n]+"documents"[^\S\r\n]+"([^"]*)"[^\S\r\n]*(?:;.*)?$/gmu,
-);
+/** Every `option "documents"` declaration in `entryPointSource` (w31-routine/552). */
+const documentsOptions = (entryPointSource: string | undefined) =>
+  entryPointSource === undefined
+    ? []
+    : scanDirectives(entryPointSource).options.filter(
+        (opt) => opt.name === "documents",
+      );
 
 /** Whether the entry point declares any `option "documents"` root. */
 export function hasDocumentsOption(
   entryPointSource: string | undefined,
 ): boolean {
-  return (
-    entryPointSource !== undefined &&
-    entryPointSource.search(DOCUMENTS_OPTION) !== -1
-  );
+  return documentsOptions(entryPointSource).length > 0;
 }
 /**
  * Beancount's `(\d\d\d\d)-(\d\d)-(\d\d).(.*)`, matched from the start of a
@@ -115,10 +115,9 @@ export function discoverDocuments(
   errors: BeancountError[];
   reported: ReadonlySet<string>;
 } {
-  const source = entryPointSource ?? "";
-  const roots = [...source.matchAll(DOCUMENTS_OPTION)].map((match) => ({
-    root: normalize(posix.join(posix.dirname(entryPoint), match[1]!)),
-    line: source.slice(0, match.index).split("\n").length,
+  const roots = documentsOptions(entryPointSource).map(({ value, line }) => ({
+    root: normalize(posix.join(posix.dirname(entryPoint), value)),
+    line,
   }));
   const reported = new Set<string>();
   if (roots.length === 0 || repoPaths === undefined) {

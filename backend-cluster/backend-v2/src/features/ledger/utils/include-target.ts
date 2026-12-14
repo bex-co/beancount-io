@@ -108,14 +108,39 @@ interface OptionLine {
 }
 
 /**
+ * Decode Beancount's string-literal escapes as the ledger service's
+ * `decodeStringLiteral` (`collect-plugins.ts`) decodes them: `\n`, `\t`, `\r`,
+ * `\\` and `\"` map to their control/literal characters, and any other
+ * `\<char>` drops the backslash and keeps the following character.
+ */
+function decodeOptionString(raw: string): string {
+  let out = "";
+  let escaped = false;
+  for (const ch of raw) {
+    if (escaped) {
+      if (ch === "n") out += "\n";
+      else if (ch === "t") out += "\t";
+      else if (ch === "r") out += "\r";
+      else out += ch;
+      escaped = false;
+    } else if (ch === "\\") {
+      escaped = true;
+    } else {
+      out += ch;
+    }
+  }
+  return out;
+}
+
+/**
  * An `option` line as Beancount applies one (the ledger service's
- * `OPTION_LINE_RE`, `beancount-options.ts`): indentation and the spaces
- * between the keyword and its two strings are optional, and only spaces and a
- * `;` comment may follow the value. A `\r` before the line break is kept in
- * the suffix.
+ * `OPTION_LINE_RE` / `scanDirectives`): indentation and the spaces between
+ * the keyword and its two strings are optional, only spaces and a `;` comment
+ * (running over U+2028, U+2029, and lone `\r` to the `\n`) may follow the
+ * value, and a trailing `\r` from CRLF is kept in the suffix.
  */
 const OPTION_LINE =
-  /^([ \t]*option[ \t]*"((?:[^"\\]|\\.)*)"[ \t]*)"((?:[^"\\]|\\.)*)"([ \t]*(?:;.*)?\r?)$/;
+  /^([ \t]*option[ \t]*"((?:[^"\\]|\\[^\n])*)"[ \t]*)"((?:[^"\\]|\\[^\n])*)"([ \t]*(?:;[^\n]*)?\r?)$/;
 
 function parseOptionLine(line: string): OptionLine | null {
   const match = line.match(OPTION_LINE);
@@ -123,8 +148,8 @@ function parseOptionLine(line: string): OptionLine | null {
   const [, prefix, name, value, suffix] = match;
   return {
     prefix: prefix!,
-    name: name!.replace(/\\(.)/g, "$1"),
-    value: value!.replace(/\\(.)/g, "$1"),
+    name: decodeOptionString(name!),
+    value: decodeOptionString(value!),
     suffix: suffix!,
   };
 }
