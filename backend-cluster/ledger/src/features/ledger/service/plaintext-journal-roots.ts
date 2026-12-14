@@ -1,6 +1,5 @@
 import type { DirectiveJson, FileMap } from "@rustledger/wasm";
 import { directiveAccounts } from "@/foundation/rustledger/auto-accounts";
-import { withDeclarationsRecovered } from "@/foundation/rustledger/parseable-files";
 import { getDirectiveSourceLocation } from "@/foundation/rustledger/plugins/provenance";
 import { loadedFiles } from "@/foundation/rustledger/source-slice";
 import {
@@ -8,7 +7,6 @@ import {
   DEFAULT_ROOTS,
   type RootAccountOption,
 } from "@/foundation/rustledger/stock-account-names";
-import { withStrayQuotesMasked } from "@/foundation/rustledger/stray-quotes";
 import { BadUserInputError } from "@/shared/errors";
 
 type RootOptions = Record<RootAccountOption, string>;
@@ -38,10 +36,8 @@ export function plaintextJournalRoots(files: FileMap, entryPoint: string) {
   );
   for (const path of loadedFiles(files, entryPoint)) {
     const source = files[path]!;
-    if (!source.includes('"name_')) continue;
-    const changes = accountRootChanges(
-      withDeclarationsRecovered(withStrayQuotesMasked(source)),
-    );
+    if (!source.includes("option")) continue;
+    const changes = accountRootChanges(source);
     changesByFile.set(path, changes);
     for (const { name, value } of changes) {
       const options = optionsByRoot.get(value) ?? new Set<RootAccountOption>();

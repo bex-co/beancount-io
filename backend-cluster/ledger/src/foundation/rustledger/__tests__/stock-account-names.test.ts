@@ -1,6 +1,7 @@
 import type { BeancountError } from "@rustledger/wasm";
 import { parseableFiles } from "../parseable-files";
 import {
+  accountRootChanges,
   isValidLeafAccount,
   isValidRootAccount,
   withStockAccountNameErrors,
@@ -356,6 +357,72 @@ describe("a root option", () => {
       `main.bean:2:1 ${optionError("name_income", "root", `"it's"`)}`,
     ]);
   });
+
+  // w31-routine/556: stock decodes string escapes in option names.
+  it("decodes string escapes in root option names for valid renames and invalid values", () => {
+    const validRename = [
+      'option "na\\me_expenses" "Spending"',
+      "2026-01-01 open Spending:Food",
+      "",
+    ].join("\n");
+    expect(check(validRename)).toEqual([]);
+    expect(accountRootChanges(validRename)).toEqual([
+      { line: 1, name: "name_expenses", value: "Spending" },
+    ]);
+
+    const invalidRoot = [
+      'option "na\\me_expenses" "支出"',
+      "2026-01-01 open 支出:Food",
+      "2026-01-01 open Expenses:Food",
+      "",
+    ].join("\n");
+    expect(check(invalidRoot)).toEqual([
+      `main.bean:1:1 ${optionError("name_expenses", "root", "'支出'")}`,
+      `main.bean:2:17 ${invalid("支出:Food")}`,
+    ]);
+
+    // Included file with escaped root rename drops the engine's E1005.
+    const included =
+      'option "na\\me_assets" "Aktiva"\n2026-01-01 open Aktiva:Bank EUR\n';
+    const e1005 = engineError(
+      'Invalid account name "Aktiva:Bank": account must start with one of: Assets, Liabilities, Equity, Income, Expenses.',
+      "E1005",
+      "b.bean",
+      2,
+    );
+    expect(
+      errorsOf('include "b.bean"\n', { "b.bean": included }, [e1005]),
+    ).toEqual([]);
+  });
+
+  it("aligns with stray quotes, tag-line runaway strings, and recovered declarations", () => {
+    // Stray quote on an earlier line does not swallow an escaped option.
+    const afterStrayQuote = [
+      '2026-01-01 note Assets:Cash "Dell 27" Monitor"',
+      'option "na\\me_expenses" "Spending"',
+      "2026-01-01 open Spending:Food",
+      "",
+    ].join("\n");
+    expect(check(afterStrayQuote)).toEqual([]);
+
+    // Runaway string opened on a column-0 tag line swallows the option below it.
+    const swallowedByTag = [
+      '#NOTE bought a 27" monitor',
+      'option "na\\me_expenses" "支出"',
+      "",
+    ].join("\n");
+    expect(check(swallowedByTag)).toEqual([]);
+
+    // Recovered option after a refused prefix still validates.
+    const recovered = [
+      '// option "na\\me_expenses" "支出"',
+      "2026-01-01 open Expenses:Food",
+      "",
+    ].join("\n");
+    expect(check(recovered)).toEqual([
+      `main.bean:1:1 ${optionError("name_expenses", "root", "'支出'")}`,
+    ]);
+  });
 });
 
 describe("a leaf option", () => {
@@ -415,6 +482,18 @@ describe("a leaf option", () => {
       `main.bean:2:1 ${optionError("account_previous_earnings", "leaf", "'Earnings:本期'")}`,
     ]);
   });
+
+  // w31-routine/556: escaped leaf option names are decoded and checked.
+  it("reports an invalid leaf value when the option name contains string escapes", () => {
+    expect(
+      check(
+        'option "ac\\count_current_earnings" "Earnings:本期"\noption"ac\\count_previous_earnings""收益"\n',
+      ),
+    ).toEqual([
+      `main.bean:1:1 ${optionError("account_current_earnings", "leaf", "'Earnings:本期'")}`,
+      `main.bean:2:1 ${optionError("account_previous_earnings", "leaf", "'收益'")}`,
+    ]);
+  });
 });
 
 describe("withStockRootOptions", () => {
@@ -448,6 +527,28 @@ describe("withStockRootOptions", () => {
     expect(parseableFiles({ "main.bean": main }, "main.bean")).toEqual({
       "main.bean": "\n2026-01-01 open Expenses:Food\n",
     });
+  });
+
+  // w31-routine/556: escaped invalid root options are blanked while valid ones stay untouched.
+  it("blanks escaped invalid root options and keeps escaped valid ones", () => {
+    const invalid =
+      'option "na\\me_expenses" "支出"\n2026-01-01 open Expenses:Food\n';
+    expect(withStockRootOptions(invalid)).toBe(
+      "\n2026-01-01 open Expenses:Food\n",
+    );
+    expect(parseableFiles({ "main.bean": invalid }, "main.bean")).toEqual({
+      "main.bean": "\n2026-01-01 open Expenses:Food\n",
+    });
+
+    const valid =
+      'option "na\\me_expenses" "Spending"\n2026-01-01 open Spending:Food\n';
+    expect(withStockRootOptions(valid)).toBe(valid);
+
+    const afterStray =
+      '2026-01-01 note Assets:Cash "Dell 27" Monitor"\noption "na\\me_expenses" "支出"\n2026-01-01 open Expenses:Food\n';
+    expect(withStockRootOptions(afterStray)).toBe(
+      '2026-01-01 note Assets:Cash "Dell 27" Monitor"\n\n2026-01-01 open Expenses:Food\n',
+    );
   });
 });
 

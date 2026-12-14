@@ -139,6 +139,60 @@ describe("withStockBookingMethods", () => {
     );
     expect(withStockBookingMethods(source)).toBe(source);
   });
+
+  // w31-routine/556: stock decodes string escapes in option names.
+  it("rewrites invalid methods and tracks valid methods when booking_method has escapes", () => {
+    expect(withStockBookingMethods('option "booking_\\method" "fifo"\n')).toBe(
+      'option "booking_\\method" "STRICT"\n',
+    );
+    expect(
+      withStockBookingMethods(
+        'option"\\b\\o\\o\\k\\in\\g\\_\\m\\et\\h\\o\\d""fifo"\n',
+      ),
+    ).toBe('option"\\b\\o\\o\\k\\in\\g\\_\\m\\et\\h\\o\\d""STRICT"\n');
+    expect(
+      withStockBookingMethods(
+        lines(
+          'option "booking_\\method" "LIFO"',
+          'option "booking_\\method" "fifo"',
+          '2026-01-01 open Assets:Broker "fifo"',
+        ),
+      ),
+    ).toBe(
+      lines(
+        'option "booking_\\method" "LIFO"',
+        'option "booking_\\method" "LIFO"',
+        '2026-01-01 open Assets:Broker "LIFO"',
+      ),
+    );
+    // Valid escaped booking_method with no invalid methods stays untouched.
+    const validOnly = 'option "booking_\\method" "FIFO"\n';
+    expect(withStockBookingMethods(validOnly)).toBe(validOnly);
+  });
+
+  it("aligns with stray quotes, tag-line runaway strings, and recovered declarations", () => {
+    expect(
+      withStockBookingMethods(
+        lines(
+          '2026-01-01 note Assets:Cash "Dell 27" Monitor"',
+          'option "booking_\\method" "fifo"',
+        ),
+      ),
+    ).toBe(
+      lines(
+        '2026-01-01 note Assets:Cash "Dell 27" Monitor"',
+        'option "booking_\\method" "STRICT"',
+      ),
+    );
+    const swallowed = lines(
+      '#NOTE bought a 27" monitor',
+      'option "booking_\\method" "fifo"',
+    );
+    expect(withStockBookingMethods(swallowed)).toBe(swallowed);
+    expect(
+      withStockBookingMethods('// option "booking_\\method" "fifo"\n'),
+    ).toBe('// option "booking_\\method" "STRICT"\n');
+  });
 });
 
 const engineError = (over: Partial<BeancountError>): BeancountError => ({
@@ -210,6 +264,31 @@ describe("withStockBookingMethodErrors", () => {
       "draft.bean": '2026-01-01 open Assets:Broker "fifo"\n',
     };
     expect(withStockBookingMethodErrors([], files, "main.bean")).toEqual([]);
+  });
+
+  // w31-routine/556: escaped booking_method option names emit the same E7002.
+  it("reports invalid values on escaped booking_method options and aligns with lexer recovery", () => {
+    const files = {
+      "main.bean": lines(
+        'option "booking_\\method" "fifo"',
+        'option "booking_\\method" "FIFO"',
+        '2026-01-01 note Assets:Cash "Dell 27" Monitor"',
+        'option "booking_\\method" "average"',
+        '#NOTE bought a 27" monitor',
+        'option "booking_\\method" "hifo"',
+        '// option "booking_\\method" "none"',
+        'include "b.bean"',
+      ),
+      "b.bean": 'option "booking_\\method" "Lifo"\n',
+    };
+    expect(
+      placed(withStockBookingMethodErrors([], files, "main.bean")),
+    ).toEqual([
+      ["main.bean", 1, "E7002", "Error for option 'booking_method': 'fifo'"],
+      ["main.bean", 4, "E7002", "Error for option 'booking_method': 'average'"],
+      ["main.bean", 7, "E7002", "Error for option 'booking_method': 'none'"],
+      ["b.bean", 1, "E7002", "Error for option 'booking_method': 'Lifo'"],
+    ]);
   });
 
   describe("an open stock's parser drops for a syntax error", () => {

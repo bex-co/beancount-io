@@ -145,6 +145,8 @@ interface OptionDirective {
   value: string;
   /** 1-based line of the `option` keyword. */
   line: number;
+  /** 1-based line the directive ends on, past `line` when a string spans lines. */
+  endLine: number;
 }
 
 interface DirectiveScan {
@@ -227,7 +229,7 @@ export function scanDirectives(source: string): DirectiveScan {
           scan.options.push({
             name: decodeStringLiteral(option[1]!),
             value: decodeStringLiteral(option[2]!),
-            line,
+            ...range,
           });
         }
         at += directive[0].length;

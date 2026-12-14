@@ -1,9 +1,13 @@
 import type { BeancountError, FileMap } from "@rustledger/wasm";
+import { withDeclarationsRecovered } from "./parseable-files";
+import { decodeStringLiteral } from "./plugins/collect-plugins";
 import { STOCK_ACCOUNT, STOCK_CURRENCY } from "./posting-syntax-errors";
 import { pythonStringRepr } from "./python-literal";
 import { SOURCE_DATE } from "./source-date";
 import { loadedFiles, splitIntoBlocks } from "./source-slice";
 import { withStockLines } from "./stock-lines";
+import { withStrayQuotesMasked } from "./stray-quotes";
+import { SKIPPED_LINE } from "./tag-lines";
 
 /**
  * Beancount's `Booking` names: the only spellings it reads as a booking
@@ -23,17 +27,22 @@ export const BOOKING_METHODS: ReadonlySet<string> = new Set([
 const LITERAL = String.raw`"((?:[^"\\\n]|\\[^\n])*)"(?=[ \t\r]*(?:;[^\n]*)?$)`;
 /** An `open` currency: a lone capital only before a blank, as stock lexes it. */
 const OPEN_CURRENCY = String.raw`(?:${STOCK_CURRENCY}|[A-Z](?=[ \t]))`;
+/** `"booking_method"` as written in a string literal, with any non-control escape (`\m`, `\_`, …). */
+const ESCAPED_BOOKING_METHOD_NAME = [..."booking_method"]
+  .map((ch) => (ch === "n" || ch === "t" ? ch : String.raw`\\?${ch}`))
+  .join("");
 /**
  * A line Beancount skips, a string or a comment, matched whole so a quote on
- * one opens nothing; or an `option "booking_method"` line (an indented one
- * too, which stock applies) or an `open` line that ends at its quoted
- * method, the text before the method and the method captured.
+ * one opens nothing; or an `option` line (an indented one too, which stock
+ * applies — filtered to decoded `"booking_method"` in {@link writtenMethods})
+ * or an `open` line that ends at its quoted method, the text before the method
+ * and the method captured.
  */
 const BOOKING_METHOD_OR_TOKEN_RE = withStockLines(
   new RegExp(
     [
-      String.raw`^[*#:!&?%][^\n]*`,
-      String.raw`(^[ \t]*option[ \t]*"booking_method"[ \t]*)${LITERAL}`,
+      String.raw`^${SKIPPED_LINE}`,
+      String.raw`(^[ \t]*option[ \t]*"((?:[^"\\\n]|\\[^\n])*)"[ \t]*)${LITERAL}`,
       String.raw`(^${SOURCE_DATE}[ \t]+open[ \t]+(?:${STOCK_ACCOUNT})(?:[ \t]+${OPEN_CURRENCY}(?:[ \t]*,[ \t]*${OPEN_CURRENCY})*)?[ \t]*)${LITERAL}`,
       String.raw`"(?:[^"\\]|\\.)*"`,
       String.raw`;[^\n]*`,
@@ -45,17 +54,10 @@ const BOOKING_METHOD_OR_TOKEN_RE = withStockLines(
  * An option's or an `open`'s string that is not a `Booking` name as written:
  * a ledger whose every method is one is left unread.
  */
-const MAY_HOLD_UNREAD_METHOD_RE = withStockLines(
-  new RegExp(
-    String.raw`(?:"booking_method"[ \t]*|^${SOURCE_DATE}[ \t]+open[ \t][^\n;"]*)"(?!(?:${[...BOOKING_METHODS].join("|")})")`,
-    "mu",
-  ),
+const MAY_HOLD_UNREAD_METHOD_RE = new RegExp(
+  String.raw`(?:"${ESCAPED_BOOKING_METHOD_NAME}"[ \t]*|${SOURCE_DATE}[ \t]+open[ \t][^\n;"]*)"(?!(?:${[...BOOKING_METHODS].join("|")})")`,
+  "u",
 );
-
-const ESCAPES: Readonly<Record<string, string>> = { n: "\n", t: "\t", r: "\r" };
-/** A string's text as stock's lexer reads it: `\n`, `\t`, `\r`, and any other escaped character as itself. */
-const unescaped = (text: string) =>
-  text.replace(/\\(.)/gsu, (_, next: string) => ESCAPES[next] ?? next);
 
 /** A booking method written in a file. */
 interface WrittenMethod {
@@ -87,23 +89,30 @@ interface WrittenMethod {
  */
 function* writtenMethods(source: string): Generator<WrittenMethod> {
   if (!MAY_HOLD_UNREAD_METHOD_RE.test(source)) return;
+  const bom = source.startsWith("\uFEFF") ? 1 : 0;
+  const body = bom === 1 ? source.slice(1) : source;
+  const read = withDeclarationsRecovered(withStrayQuotesMasked(body));
   let line = 0;
   let scanned = 0;
   let option = "STRICT";
-  for (const match of source.matchAll(BOOKING_METHOD_OR_TOKEN_RE)) {
-    const head = match[1] ?? match[3];
+  for (const match of read.matchAll(BOOKING_METHOD_OR_TOKEN_RE)) {
+    const isOption = match[1] !== undefined;
+    const head = isOption ? match[1] : match[4];
     if (head === undefined) continue;
-    for (; scanned < match.index; scanned += 1) {
-      if (source.charCodeAt(scanned) === 10) line += 1;
+    if (isOption && decodeStringLiteral(match[2]!) !== "booking_method") {
+      continue;
     }
-    const value = unescaped(match[2] ?? match[4]!);
+    for (; scanned < match.index; scanned += 1) {
+      if (read.charCodeAt(scanned) === 10) line += 1;
+    }
+    const value = decodeStringLiteral(isOption ? match[3]! : match[5]!);
     const known = BOOKING_METHODS.has(value);
-    const kind = match[1] === undefined ? "open" : "option";
+    const kind = isOption ? "option" : "open";
     if (kind === "option" && known) option = value;
     yield {
       kind,
       line,
-      at: match.index + head.length,
+      at: bom + match.index + head.length,
       length: match[0].length - head.length,
       value,
       applied: known ? value : kind === "open" && value === "" ? null : option,

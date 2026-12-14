@@ -1,5 +1,5 @@
 import type { BeancountError, FileMap } from "@rustledger/wasm";
-import { decodeStringLiteral } from "./plugins/collect-plugins";
+import { scanDirectives } from "./plugins/collect-plugins";
 import { pythonStringRepr } from "./python-literal";
 import { loadedFiles, splitIntoBlocks } from "./source-slice";
 import {
@@ -7,7 +7,6 @@ import {
   ENGINE_ROOT_START,
   UNREADABLE_PART,
 } from "./unreadable-accounts";
-import { withStockLines } from "./stock-lines";
 
 /**
  * Account names stock Beancount refuses and the engine reads (w31-routine/251).
@@ -116,33 +115,12 @@ export function stockAccountProblem(
     : "first part";
 }
 
-/** The `option` lines a file may name a root or a leaf in. */
-const MAY_HOLD_ACCOUNT_OPTION_RE = /option[ \t]*"(?:name|account)_/u;
-/**
- * A line Beancount skips, a string or a comment, matched whole so a quote on
- * one opens nothing; or an `option` line stock applies (an indented one too),
- * its name and value captured, with any space and comment after it but not a
- * CRLF line's `\r`.
- */
-const OPTION_OR_TOKEN_RE = withStockLines(
-  new RegExp(
-    [
-      String.raw`^[*#:!&?%][^\n]*`,
-      String.raw`^[ \t]*option[ \t]*"((?:[^"\\\r\n]|\\.)*)"[ \t]*"((?:[^"\\\r\n]|\\.)*)"[ \t]*(?:;[^\r\n]*)?(?=\r?$)`,
-      String.raw`"(?:[^"\\]|\\.)*"`,
-      String.raw`;[^\n]*`,
-    ].join("|"),
-    "gmu",
-  ),
-);
-
 /** A `name_*` or leaf option a file sets. */
 interface AccountOption {
-  /** 0-based line. */
+  /** 0-based line of the `option` keyword. */
   line: number;
-  /** Where its line's text starts and how long it is. */
-  at: number;
-  length: number;
+  /** 1-based line the directive ends on, past `line + 1` when a string spans lines. */
+  endLine: number;
   name: string;
   value: string;
   /** Whether stock takes the value: `is_valid_root` or `is_valid_leaf`. */
@@ -151,26 +129,19 @@ interface AccountOption {
 
 /** Each `name_*` and leaf option `source` sets, in order. */
 function accountOptions(source: string): AccountOption[] {
-  if (!MAY_HOLD_ACCOUNT_OPTION_RE.test(source)) return [];
+  if (!source.includes("option")) return [];
   const found: AccountOption[] = [];
-  let line = 0;
-  let scanned = 0;
-  for (const match of source.matchAll(OPTION_OR_TOKEN_RE)) {
-    if (match[1] === undefined) continue;
-    const name = decodeStringLiteral(match[1]);
-    const root = isRootAccountOption(name);
-    if (!root && !LEAF_OPTIONS.has(name)) continue;
-    for (; scanned < match.index; scanned += 1) {
-      if (source.charCodeAt(scanned) === 10) line += 1;
-    }
-    const value = decodeStringLiteral(match[2]!);
+  for (const option of scanDirectives(source).options) {
+    const root = isRootAccountOption(option.name);
+    if (!root && !LEAF_OPTIONS.has(option.name)) continue;
     found.push({
-      line,
-      at: match.index,
-      length: match[0].length,
-      name,
-      value,
-      valid: root ? isValidRootAccount(value) : isValidLeafAccount(value),
+      line: option.line - 1,
+      endLine: option.endLine,
+      name: option.name,
+      value: option.value,
+      valid: root
+        ? isValidRootAccount(option.value)
+        : isValidLeafAccount(option.value),
     });
   }
   return found;
@@ -193,14 +164,15 @@ export function accountRootChanges(source: string) {
  * stock's error at the option's line.
  */
 export function withStockRootOptions(source: string): string {
-  let rewritten: string | undefined;
-  let end = 0;
+  let parts: string[] | undefined;
   for (const option of accountOptions(source)) {
     if (option.valid || !isRootAccountOption(option.name)) continue;
-    rewritten = `${rewritten ?? ""}${source.slice(end, option.at)}`;
-    end = option.at + option.length;
+    parts ??= source.split(/(\r?\n)/u);
+    for (let index = option.line; index < option.endLine; index += 1) {
+      if (2 * index < parts.length) parts[2 * index] = "";
+    }
   }
-  return rewritten === undefined ? source : rewritten + source.slice(end);
+  return parts === undefined ? source : parts.join("");
 }
 
 /** What stock reports in a file, with where. */

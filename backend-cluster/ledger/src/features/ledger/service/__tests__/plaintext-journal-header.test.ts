@@ -126,6 +126,21 @@ describe("plaintextJournal header", () => {
     );
   });
 
+  // w31-routine/556: escaped root option names in included files are still discovered.
+  it("discovers root renames in included files when the option name has string escapes", async () => {
+    const escapedSplitFiles = {
+      "main.bean": 'include "renamed.bean"\n',
+      "renamed.bean": 'option "na\\me_assets" "Vermögen"\n',
+    };
+    const content = await exportOf(escapedSplitFiles, [
+      open("Vermögen:Bank", "NONE"),
+      incomeAndSavings,
+    ]);
+    expect(content).toContain(
+      'option "name_assets" "Vermögen"\n\n2026-11-01 open Vermögen:Bank',
+    );
+  });
+
   it("refuses incompatible roots in a selected entry and names its accounts", async () => {
     const incompatible = {
       ...incomeAndSavings,

@@ -652,6 +652,21 @@ describe("neutralizeIncludedOptionsAndPlugins (#4)", () => {
     );
   });
 
+  // w31-routine/556: escaped booking_method in an included file still governs invalid opens before neutralization.
+  it("honors an included file's escaped booking_method option before blanking it", () => {
+    const files: FileMap = {
+      "main.bean": 'option "booking_method" "STRICT"\ninclude "b.bean"\n',
+      "b.bean": [
+        'option "booking_\\method" "FIFO"',
+        '2024-01-01 open Assets:After "fifo"',
+        "",
+      ].join("\n"),
+    };
+    expect(
+      neutralizeIncludedOptionsAndPlugins(files, "main.bean")["b.bean"],
+    ).toBe(["", '2024-01-01 open Assets:After "FIFO"', ""].join("\n"));
+  });
+
   it("never touches the entry-point file's option/plugin directives", () => {
     const files: FileMap = {
       "main.bean": 'option "name_assets" "Actif"\ninclude "a.bean"',
