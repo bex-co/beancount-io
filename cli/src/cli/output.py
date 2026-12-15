@@ -424,8 +424,13 @@ def local_day(stamp: object) -> str:
     return moment.date().isoformat()
 
 
-def fields(values: Mapping[str, object], *, indent: int = 0) -> None:
-    """Render object fields with yes/no booleans and indented nested objects."""
+def fields(values: Mapping[str, object], *, indent: int = 0, units: Mapping[str, str] | None = None) -> None:
+    """Render object fields with yes/no booleans and indented nested objects.
+
+    `units` names what a top-level number measures, so `{"size": "KiB"}`
+    prints `size: 4,313 KiB` where a bare `4313` left the reader to guess
+    (w1/598). `--json` keeps the number alone.
+    """
     if _json_mode():
         return
     for key, value in values.items():
@@ -436,6 +441,9 @@ def fields(values: Mapping[str, object], *, indent: int = 0) -> None:
             continue
         if isinstance(value, bool):
             text = "yes" if value else "no"
+        elif units and key in units and isinstance(value, (int, float)):
+            number = int(value) if isinstance(value, float) and value.is_integer() else value
+            text = f"{number:,} {units[key]}"
         elif value is None:
             text = ""
         elif isinstance(value, list):

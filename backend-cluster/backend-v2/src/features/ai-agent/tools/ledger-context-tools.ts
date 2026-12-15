@@ -24,8 +24,16 @@ const toolLogger = logger.child({ module: "tool:ledger-context" });
 
 // --- listLedgers --------------------------------------------------------
 
-export const listLedgersDescription =
-  "List the ledgers this credential can reach — every one when `page` and `limit` are omitted. A pinned credential returns its one ledger; for an unpinned credential, ledger tools take one of these as `ledger: owner/name`.";
+/**
+ * What a ledger's `size` is, as the MCP ledger reads (this tool, the metadata
+ * and catalog resources) say it: their results carry no per-field schema, so
+ * the description is where the unit goes (w1/598). deleteLedger's preview
+ * publishes the long form, `LEDGER_STORAGE_SIZE_DESCRIPTION`, on the field.
+ */
+export const MCP_LEDGER_SIZE_NOTE =
+  "A ledger's `size` is its Git storage in KiB, history included, not the `bytes` its size limit measures (`beancount://{owner}/{name}/size`).";
+
+export const listLedgersDescription = `List the ledgers this credential can reach — every one when \`page\` and \`limit\` are omitted. A pinned credential returns its one ledger; for an unpinned credential, ledger tools take one of these as \`ledger: owner/name\`. ${MCP_LEDGER_SIZE_NOTE}`;
 
 export const listLedgersInputSchema = z.object({
   page: z

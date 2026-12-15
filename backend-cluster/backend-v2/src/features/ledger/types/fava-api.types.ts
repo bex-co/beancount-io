@@ -40,7 +40,10 @@ export interface FavaLedgerPublic {
   empty: boolean;
   /** Whether the ledger is private */
   private: boolean;
-  /** Ledger size in bytes */
+  /**
+   * The Git server's repository size in KiB, history included: not bytes, and
+   * not the size the size limit measures (`LEDGER_STORAGE_SIZE_DESCRIPTION`).
+   */
   size: number;
   /** Created timestamp (ISO 8601) */
   created_at: string;

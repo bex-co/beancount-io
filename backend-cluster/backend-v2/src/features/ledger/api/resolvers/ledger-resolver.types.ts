@@ -31,6 +31,7 @@ import {
 } from "@/features/ledger/utils/commit-revert";
 import { PREVIEW_FLAG_DESCRIPTION } from "@/features/ledger/utils/preview-flag-description";
 import { MAKE_PUBLIC_FIELD } from "@/features/ledger/utils/ledger-visibility";
+import { LEDGER_STORAGE_SIZE_DESCRIPTION } from "@/features/ledger/utils/ledger-storage-size-description";
 import { RENAMED_DOCUMENTS_DESCRIPTION } from "@/features/ledger/utils/account-rename";
 import {
   HISTORY_START_DESCRIPTION,
@@ -280,7 +281,7 @@ export class Ledger {
   @Field(() => String)
   updatedAt: string;
 
-  @Field(() => Number)
+  @Field(() => Number, { description: LEDGER_STORAGE_SIZE_DESCRIPTION })
   size: number;
 
   @Field(() => Permission, { nullable: true })
@@ -799,7 +800,7 @@ export class LedgerDeletePreview {
   @Field(() => Boolean)
   empty: boolean;
 
-  @Field(() => Number)
+  @Field(() => Number, { description: LEDGER_STORAGE_SIZE_DESCRIPTION })
   size: number;
 
   @Field(() => [String])

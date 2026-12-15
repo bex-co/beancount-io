@@ -70,7 +70,16 @@ class Command:
     # `truncated` and an empty `data` say (w1/365).
     noun: str | None = None
     empty_first_page: str | None = None
+    # What a number in the text output measures, keyed by its wire name:
+    # `size: 4,313 KiB (...)` instead of a bare `4313` (w1/598). Generation
+    # checks each unit's first word against the spec's description of that
+    # field, so the label cannot outlive what the server says it measures.
+    units: dict[str, str] = field(default_factory=dict)
 
+
+# A ledger's `size` is the Git server's repository size, history included,
+# not the bytes its size limit counts (`…/size`); the spec says so (w1/598).
+LEDGER_UNITS = {"size": "KiB (Git storage, history included)"}
 
 COMMANDS: list[Command] = [
     Command(
@@ -88,7 +97,7 @@ COMMANDS: list[Command] = [
         noun="ledger",
         empty_first_page="No ledgers yet; create one with bea cloud ledger create NAME.",
     ),
-    Command(operation_id="getLedger", group="ledger", name="show"),
+    Command(operation_id="getLedger", group="ledger", name="show", units=LEDGER_UNITS),
     Command(
         operation_id="deleteLedger",
         group="ledger",
@@ -103,6 +112,7 @@ COMMANDS: list[Command] = [
             "it may not support --dry-run and may have deleted the ledger. "
             "The outcome is unknown — check with bea cloud ledger show {full_name} before retrying."
         ),
+        units=LEDGER_UNITS,
     ),
 ]
 
@@ -171,6 +181,32 @@ def cli_description(cmd: Command, op: dict[str, Any]) -> str:
     return text
 
 
+def described_fields(spec: dict[str, Any], node: Any, name: str) -> list[str]:
+    """The description of every `name` property in a schema, `$ref`s followed."""
+    if isinstance(node, list):
+        return [text for item in node for text in described_fields(spec, item, name)]
+    if not isinstance(node, dict):
+        return []
+    ref = node.get("$ref")
+    if isinstance(ref, str):
+        node = spec["components"]["schemas"][ref.rsplit("/", 1)[1]]
+    prop = (node.get("properties") or {}).get(name)
+    found = [str(prop.get("description") or "")] if isinstance(prop, dict) else []
+    return found + [text for value in node.values() for text in described_fields(spec, value, name)]
+
+
+def require_units(cmd: Command, spec: dict[str, Any], op: dict[str, Any]) -> None:
+    """A unit the text output prints must be the one the spec states for that field."""
+    for name, unit in cmd.units.items():
+        word = unit.split()[0]
+        described = described_fields(spec, op.get("responses", {}).get("200"), name)
+        if not described or not all(re.search(rf"\b{re.escape(word)}\b", text) for text in described):
+            fail(
+                f"operation '{cmd.operation_id}' prints '{name}' in {word}, but the spec does not "
+                "describe that field in it; reword the description in backend-v2 or the registry"
+            )
+
+
 def esc(text: str) -> str:
     return text.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
 
@@ -210,6 +246,10 @@ def emit_command(cmd: Command, spec: dict[str, Any]) -> str:
                 f"operation '{cmd.operation_id}' has --dry-run; "
                 "add `preview_done` and `preview_unconfirmed` templates to its registry entry"
             )
+
+    require_units(cmd, spec, op)
+    text_units = {snake(name): unit for name, unit in cmd.units.items()}
+    units = f", units={text_units!r}" if text_units else ""
 
     module = snake(cmd.operation_id)
     headline = cmd.row or op["summary"]
@@ -295,7 +335,7 @@ def emit_command(cmd: Command, spec: dict[str, Any]) -> str:
         lines.append("            output.emit(row, target=output.server_target())")
         lines.append("            return")
         lines.append('        warnings = summary.pop("warnings", None) or []')
-        lines.append("        output.fields(summary)")
+        lines.append(f"        output.fields(summary{units})")
         lines.append("        for warning in warnings:")
         lines.append('            output.fields({"warning": warning})')
         lines.append(f'        output.success(f"{esc(cmd.preview_done or "")}")')
@@ -380,7 +420,7 @@ def emit_command(cmd: Command, spec: dict[str, Any]) -> str:
         lines.append("    if context.current().json_output:")
         lines.append("        output.emit(rows[0], target=output.server_target())")
         lines.append("        return")
-        lines.append("    output.fields(rows[0])")
+        lines.append(f"    output.fields(rows[0]{units})")
     else:
         lines.append("    if context.current().json_output:")
         lines.append("        output.emit(rows[0], target=output.server_target())")

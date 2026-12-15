@@ -4119,6 +4119,14 @@ ledger's name, visibility, size and whether it is empty, followed by one
 `warning:` line per irreversible effect. Under `--json` the envelope's `data`
 holds `dry_run: true` and that summary under `preview`.
 
+The size, there and in `bea cloud ledger show`, is the Git server's storage
+for the ledger's repository, whole history included, in KiB:
+`size: 4,313 KiB (Git storage, history included)`. `--json` gives the same
+number with no unit, under `size`. It is not the size your plan's ledger size
+limit counts, which is the uncompressed bytes of the files on `main` (the
+`bytes` that REST `GET /api-gateway/v1/ledgers/OWNER/NAME/size` returns), so
+the two can differ widely in either direction.
+
 A server built before the delete preview existed ignores the flag and would
 delete the ledger, so `--dry-run` first reads the server's own contract
 (`/api-gateway/v1/openapi.json`). When that contract cannot be read or lists no

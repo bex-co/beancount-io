@@ -19,7 +19,9 @@ class LedgerDeletePreview:
         description (None | str): Its current description, null when unset.
         private (bool): Its current visibility.
         empty (bool): Whether it holds any content.
-        size (float): Its current size in bytes.
+        size (float): The ledger's Git repository storage in KiB (1 KiB = 1024 bytes), whole history included, as the
+            Git server reports it. Not the size the ledger's size limit measures: its size read returns that as `bytes`, the
+            uncompressed bytes of the files in its main tree.
         warnings (list[str]): What makes the irreversibility unmissable: permanent deletion and linked-bank cleanup.
     """
 

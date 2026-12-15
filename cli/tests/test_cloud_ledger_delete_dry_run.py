@@ -89,7 +89,7 @@ def test_dry_run_sends_the_flag_without_prompting_and_renders_the_preview(
     else:
         assert "name: books\n" in result.stdout
         assert "private: yes\n" in result.stdout
-        assert "size: 2048\n" in result.stdout
+        assert "size: 2,048 KiB (Git storage, history included)\n" in result.stdout
         assert "warning: Deleting a ledger is permanent.\n" in result.stdout
         assert "was not deleted" in result.stdout
         assert "' deleted." not in result.stdout

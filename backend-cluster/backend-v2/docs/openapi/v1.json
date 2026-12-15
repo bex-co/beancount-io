@@ -178,7 +178,7 @@
           },
           "size": {
             "type": "number",
-            "description": "Its current size in bytes."
+            "description": "The ledger's Git repository storage in KiB (1 KiB = 1024 bytes), whole history included, as the Git server reports it. Not the size the ledger's size limit measures: its size read returns that as `bytes`, the uncompressed bytes of the files in its main tree."
           },
           "warnings": {
             "type": "array",
@@ -1850,7 +1850,8 @@
                         "type": "string"
                       },
                       "size": {
-                        "type": "number"
+                        "type": "number",
+                        "description": "The ledger's Git repository storage in KiB (1 KiB = 1024 bytes), whole history included, as the Git server reports it. Not the size the ledger's size limit measures: its size read returns that as `bytes`, the uncompressed bytes of the files in its main tree."
                       },
                       "description": {
                         "type": "string",
@@ -2208,7 +2209,8 @@
                       "type": "string"
                     },
                     "size": {
-                      "type": "number"
+                      "type": "number",
+                      "description": "The ledger's Git repository storage in KiB (1 KiB = 1024 bytes), whole history included, as the Git server reports it. Not the size the ledger's size limit measures: its size read returns that as `bytes`, the uncompressed bytes of the files in its main tree."
                     },
                     "description": {
                       "type": "string",
@@ -2460,7 +2462,8 @@
                         "type": "string"
                       },
                       "size": {
-                        "type": "number"
+                        "type": "number",
+                        "description": "The ledger's Git repository storage in KiB (1 KiB = 1024 bytes), whole history included, as the Git server reports it. Not the size the ledger's size limit measures: its size read returns that as `bytes`, the uncompressed bytes of the files in its main tree."
                       },
                       "description": {
                         "type": "string",
@@ -2869,7 +2872,8 @@
                         "type": "string"
                       },
                       "size": {
-                        "type": "number"
+                        "type": "number",
+                        "description": "The ledger's Git repository storage in KiB (1 KiB = 1024 bytes), whole history included, as the Git server reports it. Not the size the ledger's size limit measures: its size read returns that as `bytes`, the uncompressed bytes of the files in its main tree."
                       },
                       "description": {
                         "type": "string",
@@ -3095,7 +3099,8 @@
                       "type": "string"
                     },
                     "size": {
-                      "type": "number"
+                      "type": "number",
+                      "description": "The ledger's Git repository storage in KiB (1 KiB = 1024 bytes), whole history included, as the Git server reports it. Not the size the ledger's size limit measures: its size read returns that as `bytes`, the uncompressed bytes of the files in its main tree."
                     },
                     "description": {
                       "type": "string",
@@ -3358,7 +3363,8 @@
                       "type": "string"
                     },
                     "size": {
-                      "type": "number"
+                      "type": "number",
+                      "description": "The ledger's Git repository storage in KiB (1 KiB = 1024 bytes), whole history included, as the Git server reports it. Not the size the ledger's size limit measures: its size read returns that as `bytes`, the uncompressed bytes of the files in its main tree."
                     },
                     "description": {
                       "type": "string",

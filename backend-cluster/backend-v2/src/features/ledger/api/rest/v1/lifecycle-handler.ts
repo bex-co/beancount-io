@@ -25,6 +25,7 @@ import {
   newLedgerNameRule,
 } from "@/shared/ledger-slug";
 import { MAKE_PUBLIC_FIELD } from "@/features/ledger/utils/ledger-visibility";
+import { LEDGER_STORAGE_SIZE_DESCRIPTION } from "@/features/ledger/utils/ledger-storage-size-description";
 const name = z
   .string()
   .max(LEDGER_NAME_MAX)
@@ -187,7 +188,10 @@ const ledgerDeletePreviewSchema = z
     empty: z.boolean().openapi({
       description: "Whether it holds any content.",
     }),
-    size: z.number().openapi({ description: "Its current size in bytes." }),
+    // `.describe`, not `.openapi`: MCP's deleteLedger output schema reads only
+    // Zod's own description, and the unit must reach the preview shown before
+    // an irreversible delete there too (w1/598).
+    size: z.number().describe(LEDGER_STORAGE_SIZE_DESCRIPTION),
     warnings: z.array(z.string()).openapi({
       description:
         "What makes the irreversibility unmissable: permanent deletion and linked-bank cleanup.",
@@ -247,7 +251,11 @@ export const ledgerResultSchema = z.object({
   private: z.boolean(),
   createdAt: z.string(),
   updatedAt: z.string(),
-  size: z.number(),
+  // `.openapi`, which MCP's output schemas do not carry: on MCP this shape is
+  // createLedger's and updateLedger's result, and tools/list is budgeted
+  // (mcp-tool-list.test.ts). MCP's ledger reads say it in their descriptions
+  // (MCP_LEDGER_SIZE_NOTE) instead (w1/598).
+  size: z.number().openapi({ description: LEDGER_STORAGE_SIZE_DESCRIPTION }),
   description: z.string().nullish(),
   permissions: z
     .object({ admin: z.boolean(), pull: z.boolean(), push: z.boolean() })

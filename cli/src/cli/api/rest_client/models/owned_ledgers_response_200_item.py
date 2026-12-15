@@ -29,7 +29,9 @@ class OwnedLedgersResponse200Item:
         private (bool):
         created_at (str):
         updated_at (str):
-        size (float):
+        size (float): The ledger's Git repository storage in KiB (1 KiB = 1024 bytes), whole history included, as the
+            Git server reports it. Not the size the ledger's size limit measures: its size read returns that as `bytes`, the
+            uncompressed bytes of the files in its main tree.
         description (None | str | Unset):
         permissions (OwnedLedgersResponse200ItemPermissions | Unset):
         is_starred (bool | Unset):

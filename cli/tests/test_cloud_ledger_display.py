@@ -50,7 +50,7 @@ def test_ledger_show_formats_human_values_and_preserves_json(
         assert f"private: {'yes' if private else 'no'}\n" in result.stdout
         assert f"empty: {'no' if private else 'yes'}\n" in result.stdout
         assert f"permissions:\n  admin: no\n  pull: yes\n  push: {'yes' if private else 'no'}\n" in result.stdout
-        assert "size: 144\n" in result.stdout
+        assert "size: 144 KiB (Git storage, history included)\n" in result.stdout
         assert "description: \n" in result.stdout
         assert "http_url: https://example.test/alice/books.git\n" in result.stdout
         assert "created_at: 2026-01-01T00:00:00Z\n" in result.stdout

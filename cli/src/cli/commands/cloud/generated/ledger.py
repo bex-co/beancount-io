@@ -88,7 +88,7 @@ def register_ledger_commands(ledger_app: typer.Typer) -> None:
         if context.current().json_output:
             output.emit(rows[0], target=output.server_target())
             return
-        output.fields(rows[0])
+        output.fields(rows[0], units={"size": "KiB (Git storage, history included)"})
 
     @ledger_app.command(
         "delete",
@@ -128,7 +128,7 @@ def register_ledger_commands(ledger_app: typer.Typer) -> None:
                 output.emit(row, target=output.server_target())
                 return
             warnings = summary.pop("warnings", None) or []
-            output.fields(summary)
+            output.fields(summary, units={"size": "KiB (Git storage, history included)"})
             for warning in warnings:
                 output.fields({"warning": warning})
             output.success(f"Dry run: ledger '{full_name}' was not deleted.")

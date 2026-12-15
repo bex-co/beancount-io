@@ -40,6 +40,7 @@ import {
   accountsQuerySchema,
 } from "@/features/ledger/api/rest/v1/reports-handler";
 import { CATALOG_READS } from "@/features/ledger/api/rest/v1/catalog-reads";
+import { MCP_LEDGER_SIZE_NOTE } from "../tools/ledger-context-tools";
 import {
   queryTemplate,
   type QueryResourceTemplate,
@@ -906,7 +907,7 @@ const RESOURCE_DESCRIPTORS: readonly McpResourceDescriptor[] = [
     (read): McpResourceDescriptor => ({
       name: read.name,
       title: read.summary,
-      description: read.summary,
+      description: `${read.summary}. ${MCP_LEDGER_SIZE_NOTE}`,
       mimeType: "application/json",
       uriTemplate: `${RESOURCE_SCHEME}://catalog/ledgers${read.segment ? `/${read.segment}` : ""}`,
       queryNames: Object.keys(read.query.shape),
@@ -923,8 +924,7 @@ const RESOURCE_DESCRIPTORS: readonly McpResourceDescriptor[] = [
   {
     name: "ledgerMetadata",
     title: "Ledger Metadata",
-    description:
-      "Read ledger metadata, visibility, repository URLs, caller permissions, and whether the caller has starred it (isStarred).",
+    description: `Read ledger metadata, visibility, repository URLs, caller permissions, and whether the caller has starred it (isStarred). ${MCP_LEDGER_SIZE_NOTE}`,
     mimeType: "application/json",
     uriTemplate: `${RESOURCE_SCHEME}://{owner}/{name}/metadata`,
     listSegment: "metadata",
