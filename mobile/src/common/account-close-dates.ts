@@ -60,30 +60,33 @@ export function budgetHasEnded(
 }
 
 /**
- * The day a budget on `account` ends: the account's close date, once every
- * account beneath it is closed too, else null. The budget's actuals roll up
- * every descendant, and Beancount refuses postings only to the closed account
+ * The day a budget on `account` ends: the latest close among the accounts the
+ * ledger opens at or under it, once every one of them is closed, else
+ * undefined — `bea report budget`'s `budget_end` (w1/469), as the dashboard's
+ * `budgetEnd` reads it (w1/470). The budget's actuals roll up every
+ * descendant, and Beancount refuses postings only to the closed account
  * itself, so a parent closed when it was split into open children keeps taking
- * spending and its budget runs on (w21/486). Without a declared-account list
- * the descendants are not known and the account's own date stands.
+ * spending and its budget runs on (w21/486); and a parent the ledger never
+ * opens itself — no directive of its own, only its children's — ends with the
+ * last of them, while an account with nothing opened at or under it has no
+ * end. Without a declared-account list the descendants are not known and the
+ * account's own date stands.
  */
 export function budgetEndsOn(
   account: string,
   closeDates: CloseDates,
 ): string | undefined {
-  const own = closeDates.get(account);
-  if (own === undefined) return undefined;
-  let end = own;
+  let end: string | undefined;
   // Every account the read knows: the closed ones and the declared ones.
   const known = new Set([
     ...closeDates.keys(),
     ...(closeDates.openedOn?.keys() ?? []),
   ]);
   for (const declared of known) {
-    if (!declared.startsWith(`${account}:`)) continue;
+    if (declared !== account && !declared.startsWith(`${account}:`)) continue;
     const closedAt = closeDates.get(declared);
     if (closedAt === undefined) return undefined;
-    if (closedAt > end) end = closedAt;
+    if (end === undefined || closedAt > end) end = closedAt;
   }
   return end;
 }
