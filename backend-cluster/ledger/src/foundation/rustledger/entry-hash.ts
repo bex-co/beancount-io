@@ -5,6 +5,7 @@ import type {
   PostingJson,
   TypedValueJson,
 } from "@rustledger/wasm";
+import { pythonStringRepr } from "./python-literal";
 
 /**
  * Fava-EXACT entry hashing — a faithful port of
@@ -43,11 +44,8 @@ import type {
  * test for golden values captured from the real Python `beancount`.
  */
 
-/** Python `repr()` of a string: single-quoted, backslash/quote-escaped. */
-function pyStrRepr(value: string): string {
-  const escaped = value.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
-  return `'${escaped}'`;
-}
+/** Python `repr()` of a string, as the cost's currency and label fold in. */
+const pyStrRepr = pythonStringRepr;
 
 /** Python `str(datetime.date(...))` — ISO `YYYY-MM-DD` (as the wire already is). */
 function dateStr(isoDate: string): string {
