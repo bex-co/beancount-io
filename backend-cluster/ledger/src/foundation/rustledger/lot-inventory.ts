@@ -2,7 +2,11 @@ import BigNumber from "bignumber.js";
 import type { PostingJson } from "@rustledger/wasm";
 import type { PriceMap } from "./price-map";
 import { perUnitFromTotalCost, perUnitFromTotalCostString } from "./total-cost";
-import { roundWithPythonDecimalContext, writtenScale } from "./decimal-context";
+import {
+  normalizeEnginePerUnit,
+  withDecimalContext,
+  writtenScale,
+} from "./decimal-context";
 
 /**
  * A cost-lot-aware inventory + Fava's three valuation reducers, ported from
@@ -49,38 +53,8 @@ interface Lot {
 /** An amount, its currency, and the decimal places Python's `Decimal` keeps. */
 type ValuedAmount = [currency: string, value: BigNumber, scale: number];
 
-/**
- * Digits Python's `Decimal` drops when rounding an exact result to its
- * 28-digit context. The exact coefficient is an integer at exponent `-scale`,
- * so its digit count is `scale + exponent + 1`, trailing zeros included —
- * the count `Decimal` rounds down to 28. Zero carries no digits and keeps its
- * scale (mirrors `journal-running-balance.ts`).
- */
-function droppedDigits(exact: BigNumber, scale: number): number {
-  if (exact.isZero()) return 0;
-  return Math.max(scale + (exact.e ?? 0) + 1 - 28, 0);
-}
-
-/**
- * An exact sum/product under beancount's 28-digit `Decimal` context: the
- * value rounded to 28 significant digits half-even, the scale dropped a place
- * per digit rounding removes (matching `Decimal`'s exponent). A value that
- * already fits passes through untouched — an identity everywhere except past
- * beancount's precision, where exact arithmetic would erase the dust
- * beancount's intermediate rounding leaves behind.
- */
-function withDecimalContext(
-  exact: BigNumber,
-  scale: number,
-): { value: BigNumber; scale: number } {
-  const dropped = droppedDigits(exact, scale);
-  if (dropped === 0) return { value: exact, scale };
-  const value = roundWithPythonDecimalContext(exact);
-  // Rounding up across a power of ten (999.99… → 1000.0…) gains a digit the
-  // count above cannot see; `Decimal`'s exponent shifts one more place.
-  const overflow = (value.e ?? 0) > (exact.e ?? 0) ? 1 : 0;
-  return { value, scale: Math.max(scale - dropped - overflow, 0) };
-}
+/** `withDecimalContext` lives in `decimal-context.ts`, shared with
+ * `journal-running-balance.ts` and `time-clamp.ts`. */
 
 /** `Decimal.__add__` under beancount's context: sum, then scale = max. */
 function addDecimal(
@@ -142,26 +116,8 @@ export function parseConversion(target: string): Conversion {
   return { kind: "currency", targets: target.split(",") };
 }
 
-/**
- * The engine derives `per_unit` from a total with its own division precision
- * (29 digits for a repeating quotient); beancount's
- * `booking_full.compute_cost_number` divides under its 28-digit Decimal
- * context, so restore that booking here. Values that already fit pass through
- * untouched — and a user-typed `per_unit` is never normalized, which is why
- * the call site applies this only to the engine-derived kind
- * (mirrors `time-clamp.ts`).
- */
-function normalizeEnginePerUnit(
-  source: string,
-  currency: string,
-): { number: BigNumber; currency: string; scale: number } {
-  const parsed = new Amount(source);
-  const rounded = roundWithPythonDecimalContext(parsed);
-  if (rounded.eq(parsed)) {
-    return { number: parsed, currency, scale: writtenScale(source) };
-  }
-  return { number: rounded, currency, scale: rounded.decimalPlaces() ?? 0 };
-}
+/** `normalizeEnginePerUnit` lives in `decimal-context.ts`; the call site in
+ * {@link bookedCostPerUnit} parses with `Amount` and reshapes its result. */
 
 /**
  * The booked per-unit cost of a posting (number + currency), or `null` when the
@@ -195,8 +151,17 @@ export function bookedCostPerUnit(
         currency: cost.currency,
         scale: writtenScale(n.value),
       };
-    case "per_unit_from_total":
-      return normalizeEnginePerUnit(n.per_unit, cost.currency);
+    case "per_unit_from_total": {
+      const normalized = normalizeEnginePerUnit({
+        value: new Amount(n.per_unit),
+        scale: writtenScale(n.per_unit),
+      });
+      return {
+        number: normalized.value,
+        currency: cost.currency,
+        scale: normalized.scale,
+      };
+    }
     case "compound": {
       const totalPart = perUnitFromTotalCost(n.total, unitsNumber);
       if (totalPart === null) {
