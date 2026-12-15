@@ -1,6 +1,6 @@
 import { getFormatDate } from "../../../common/format-util";
 import { type RootNames } from "../../../common/account-root";
-import { isAnchoredRootAccount } from "./account-matcher";
+import { foldForAccountMatch, isAnchoredRootAccount } from "./account-matcher";
 import {
   NO_FILTERS,
   ScopedTransactionFilters,
@@ -164,7 +164,7 @@ export const toFilterQuery = (
     // ledger reads the plain name — not as `^Assets:Bank:(:|$)`, which
     // asks for an empty component and matches nothing.
     query.account = isAnchoredRootAccount(filters.account, roots)
-      ? filters.account.endsWith(":")
+      ? foldForAccountMatch(filters.account).endsWith(":")
         ? `^${filters.account}`
         : `^${filters.account}(:|$)`
       : filters.account;

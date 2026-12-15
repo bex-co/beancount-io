@@ -16,7 +16,7 @@ function escapeRegExp(value: string): string {
  * the regex `i` flag, keeping parity with the ledger's `directive-filter.ts`
  * and dashboard's `transaction-summary.ts`.
  */
-function foldForAccountMatch(text: string): string {
+export function foldForAccountMatch(text: string): string {
   return foldArabicScript(foldDottedI(foldWidth(text)));
 }
 

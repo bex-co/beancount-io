@@ -1,6 +1,8 @@
 import fs from "fs";
 import path from "path";
 import { getFormatDate } from "../../../../common/format-util";
+import { foldWidth } from "../../../../common/width-fold";
+import { makeAccountMatcher } from "../account-matcher";
 import {
   countActiveFilters,
   formatTimeFilter,
@@ -255,6 +257,16 @@ describe("toFilterQuery", () => {
     const query = toFilterQuery(filters({ account: "Assets:Bank:" }), TODAY);
     expect(query.account).toBe("^Assets:Bank:");
     const pattern = new RegExp(query.account!, "i");
+    expect(pattern.test("Assets:Bank:Checking")).toBe(true);
+    expect(pattern.test("Assets:Bank")).toBe(false);
+  });
+
+  it("keeps a full-width trailing colon in a journal link in step with local matching", () => {
+    const account = "Assets:Bank：";
+    const query = toFilterQuery(filters({ account }), TODAY);
+    const pattern = new RegExp(foldWidth(query.account!), "i");
+    const matches = makeAccountMatcher(account);
+    expect(matches("Assets:Bank:Checking")).toBe(true);
     expect(pattern.test("Assets:Bank:Checking")).toBe(true);
     expect(pattern.test("Assets:Bank")).toBe(false);
   });
