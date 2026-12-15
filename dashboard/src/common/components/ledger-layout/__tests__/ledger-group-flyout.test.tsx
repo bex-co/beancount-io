@@ -110,6 +110,19 @@ describe("LedgerSidebarGroup", () => {
     expect(screen.getByText("Balance sheet")).toBeInTheDocument();
   });
 
+  // The router matches routes case-insensitively (#347), so the flyout's
+  // current destination is marked in any case too.
+  it("marks the current destination in any case", async () => {
+    renderFlyout({ currentPath: "/X/INCOME" });
+    fireEvent.click(screen.getByRole("button", { name: "Reports" }));
+    expect(
+      (await screen.findByText("Income statement")).closest("[data-active]"),
+    ).toHaveAttribute("data-active", "true");
+    expect(
+      screen.getByText("Balance sheet").closest("[data-active]"),
+    ).toHaveAttribute("data-active", "false");
+  });
+
   it.each([
     ["Reports", "keyboard"],
     ["Berichte", "keyboard"],
