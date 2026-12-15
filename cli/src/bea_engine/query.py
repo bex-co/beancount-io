@@ -4844,18 +4844,70 @@ def impossible_date_message(message: str, text: str) -> str | None:
     return None
 
 
-def readable_parser_message(message: str, *, text: str = "") -> str:
+#: The lexer's refusal of a token it cannot start. It reads on to the next
+#: space, so the `usd` of `{100.00 usd}` is quoted as `usd}`, and from the
+#: first character it cannot place, so `USd` is quoted as `d`.
+_INVALID_TOKEN = re.compile(r"Invalid token: '(?P<token>.*)'", re.DOTALL)
+#: One word of posting or amount text, between spaces and the grammar's
+#: punctuation; an account is one word.
+_WORD = r'[^\s"{}@,~#()*]+'
+#: A quoted string, skipped, or a word.
+_AMOUNT_WORD = re.compile(rf'"(?:[^"\\]|\\.)*"|(?P<word>{_WORD})')
+
+
+def _miscased_commodity_message(message: str, text: str, reads: Callable[[str], bool]) -> str | None:
+    """`'usd' is not one commodity …` for a lexer refusal of a currency typed in the wrong case, or None.
+
+    `--posting` and `add balance --amount` relayed `Invalid token: 'usd'` (and
+    `'usd}'` inside a cost, a token nobody typed) while every other `add`
+    surface names a lowercase currency as not a commodity (w1/601). The word
+    quoted is the one in `text` that ends with the lexer's token up to its
+    punctuation. It is a commodity in the wrong case only when `reads`, the
+    caller's own parse of one `text`, accepts it with every such word in
+    capitals: a lowercase word that is no currency (`12.50 USD lunch`) keeps
+    the lexer's message, and so does anything else the lexer refused.
+    """
+    from bea_engine.ledger.text import is_commodity, require_commodity
+
+    refused = _INVALID_TOKEN.fullmatch(message)
+    quoted = re.match(_WORD, refused["token"]) if refused else None
+    if quoted is None:
+        return None
+
+    def miscased(found: re.Match[str]) -> bool:
+        word = found["word"]
+        return word is not None and word != word.upper() and is_commodity(word.upper())
+
+    words = [found["word"] for found in _AMOUNT_WORD.finditer(text) if miscased(found)]
+    typed = next((word for word in words if word.endswith(quoted[0])), None)
+    if typed is None or not reads(
+        _AMOUNT_WORD.sub(lambda found: found[0].upper() if miscased(found) else found[0], text)
+    ):
+        return None
+    try:
+        require_commodity(typed)
+    except ValueError as refusal:
+        return f"{refusal} Did you mean {typed.upper()!r}?"
+    return None
+
+
+def readable_parser_message(message: str, *, text: str = "", reads: Callable[[str], bool] | None = None) -> str:
     """A parser diagnostic with the grammar value it quotes written as Beancount text.
 
     Upstream's grammar formats a `CompoundAmount`, `KeyValue`, `TagsLinks` or a
     list with `str()`, which is their repr: `Decimal('101.00')`,
     `datetime.date(2026, 1, 2)`, `links=set()` reached `check` details,
     strict-read refusals and the `add` posting refusal (w5/334). A message
-    that does not parse as expected is returned unchanged.
+    that does not parse as expected is returned unchanged. With `reads`, the
+    caller's parse of one `text`, a currency typed in the wrong case is named
+    as one (`_miscased_commodity_message`).
     """
     dated = impossible_date_message(message, text)
     if dated is not None:
         return dated
+    miscased = None if reads is None else _miscased_commodity_message(message, text, reads)
+    if miscased is not None:
+        return miscased
     # Beancount's lexer relays a decimal comma as a bare ValueError; `add price`
     # already explains it, postings and balances now do too (w5/534).
     comma = re.fullmatch(r"(?:ValueError: )?Invalid number format: '([^']*,[^']*)'", message)

@@ -1996,11 +1996,16 @@ def _parse_balance_amount(text: str) -> tuple[Decimal, str, Decimal | None]:
         "".join(" " if unicodedata.category(character) == "Zs" else character for character in typed)
         for typed in (text, spelled)
     )
-    entries, errors, _ = parse_exact(f"2000-01-01 balance Assets:Balance {spelled}\n")
+    probe = "2000-01-01 balance Assets:Balance {}\n".format
+
+    def reads(typed: str) -> bool:
+        return not parse_exact(probe(grammar_spelling(typed)))[1]
+
+    entries, errors, _ = parse_exact(probe(spelled))
     if errors or len(entries) != 1 or not isinstance(entries[0], Balance):
         raise protocol.UsageError(
             "Balance amount must be 'NUMBER [~ TOLERANCE] CURRENCY', for example '1538 ~ 1 EUR'.",
-            details=[f"--amount: {readable_parser_message(error.message, text=text)}" for error in errors],
+            details=[f"--amount: {readable_parser_message(error.message, text=text, reads=reads)}" for error in errors],
         )
     entry = entries[0]
     if entry.amount.number is None:
@@ -2266,6 +2271,12 @@ def _transaction(
     errors = without_root_name_errors(errors)
     if errors or len(entries) != 1 or not isinstance(entries[0], Transaction):
         details = []
+
+        def reads(posting: str) -> bool:
+            """Whether one posting, as typed, parses on its own."""
+            alone = f"2000-01-01 *\n  {grammar_spelling(posting).strip()}\n"
+            return not without_root_name_errors(parse_exact(alone)[1])
+
         # Lines as the lexer counts them, on `\n` alone: a U+2028 in the
         # narration made `splitlines` count one more header line (w5/486).
         header_lines = header_text.count("\n")
@@ -2280,7 +2291,7 @@ def _transaction(
             blamed = 0 < posting_number <= len(postings)
             location = f"--posting {posting_number}" if blamed else "Transaction options"
             scope = postings[posting_number - 1] if blamed else ""
-            readable = readable_parser_message(error.message, text=scope)
+            readable = readable_parser_message(error.message, text=scope, reads=reads)
             if readable.startswith(STRAY_COMMA):
                 # `-p 'Expenses:Food 10 USD, Assets:Checking'` is two postings in one flag (w1/370).
                 readable += " Give each posting its own --posting."

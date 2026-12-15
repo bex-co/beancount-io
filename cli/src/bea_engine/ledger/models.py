@@ -389,14 +389,17 @@ def _posting_fragment(amount: str) -> dict[str, Any]:
 
     from bea_engine.query import impossible_date_message, readable_parser_message
 
+    def parse(typed: str) -> tuple[list[Any], list[Any], dict[str, Any]]:
+        return parse_exact(f'2026-01-02 * "probe"\n  Assets:Probe {grammar_spelling(typed)}\n  Equity:Probe\n')
+
     def refuse(reason: str) -> NoReturn:
         # The fragment's shape is fine: the 'NUMBER CURRENCY' help would send
         # the user after the wrong part (w1/546).
         dated = impossible_date_message(reason, amount)
         if dated is not None:
             raise ValueError(dated)
-        readable = readable_parser_message(reason, text=amount)
-        stop = "" if readable.endswith(".") else "."
+        readable = readable_parser_message(reason, text=amount, reads=lambda typed: not parse(typed)[1])
+        stop = "" if readable.endswith((".", "?")) else "."
         raise ValueError(f"Could not parse amount {amount!r} as a posting fragment: {readable}{stop} {_FRAGMENT_HELP}")
 
     if "\n" in amount or "\r" in amount:
@@ -408,7 +411,7 @@ def _posting_fragment(amount: str) -> dict[str, Any]:
     # `.5 HOOL {.5 USD} @ .5 USD` reads as 0.5, as a plain `.5 USD` does
     # (w1/347), and `−3 USD` as `-3 USD`, as `--posting` reads it (w1/397).
     line = grammar_spelling(amount)
-    entries, errors, _ = parse_exact(f'2026-01-02 * "probe"\n  Assets:Probe {line}\n  Equity:Probe\n')
+    entries, errors, _ = parse(amount)
     entry: Any = entries[0] if len(entries) == 1 and not errors else None
     posting: Any = entry.postings[0] if entry is not None else None
     if posting is None:

@@ -1757,6 +1757,12 @@ read as `-`, as `bea import` reads it: `--posting 'Expenses:Food −10.00 USD'`,
 metadata number, and an opening balance are written with the ASCII sign,
 and between two numbers it subtracts (`10.50−0.50 USD` is `10.00 USD`).
 Quoted text, comments and account names (`Assets:Bank:A−B`) keep it as typed.
+A currency is never upper-cased for you: one typed in the wrong case in
+`--posting` (units, cost or price, `12.50 usd`, `2 VTI {100.00 Usd}`),
+`add balance --amount` or a bulk `amount` is refused with exit 2, as `add
+price` and bulk `units.currency` refuse it, naming the word as typed (`'usd'
+is not one commodity; …`) and the spelling it would be (`Did you mean
+'USD'?`).
 A no-break space (U+00A0),
 narrow no-break space (U+202F) or thin space (U+2009) between a number's
 digits is a thousands separator, as `bea import` reads it: grouping in threes
