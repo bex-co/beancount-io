@@ -195,6 +195,9 @@ def check(ctx: typer.Context) -> None:
             # A `document` missing only for the `\` in its path: bean-check
             # never names the `/` spelling that finds its file (w1/591).
             backslashed = [] if args else [str(line) for line in loaded.get("backslash_documents") or []]
+            # An include that refuses a root the root file renames: bean-check
+            # never says that `option "name_*"` applies per file (w1/600).
+            renamed = [] if args else [str(line) for line in loaded.get("renamed_roots") or []]
             if (
                 failed
                 or unbookable
@@ -205,6 +208,7 @@ def check(ctx: typer.Context) -> None:
                 or line_zero
                 or divisors
                 or backslashed
+                or renamed
             ):
                 # bean-check reports a plugin that cannot load as a traceback at
                 # `<load>:0`, and a transaction booking cannot do the arithmetic

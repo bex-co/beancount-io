@@ -118,7 +118,15 @@ def test_init_existing_records_and_shows_the_push_line(tmp_path: Path, kind: str
 
     assert described.returncode == 0, described.stderr
     data = json.loads(described.stdout)["data"]
-    assert data["errors"] == [{"file": str(books / "trips.bean"), "line": 2, "message": EXPECTED[kind], "option": None}]
+    assert data["errors"] == [
+        {
+            "file": str(books / "trips.bean"),
+            "line": 2,
+            "message": EXPECTED[kind],
+            "option": None,
+            "root_options": None,
+        }
+    ]
     assert data["attention"][0]["location"] == "trips.bean:2"
 
     (books / "AGENTS.md").unlink()

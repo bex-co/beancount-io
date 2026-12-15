@@ -78,12 +78,27 @@ def attention(description: dict[str, Any], check_command: str) -> list[dict[str,
                     "next": "Remove the option line, or replace it with its Beancount 3 name.",
                 }
             )
+        elif error.get("root_options"):
+            # An include reads the default roots unless it repeats the root's
+            # `option "name_*"` lines, so its first account under a renamed
+            # root names the lines; the rest of that file's are plain (w1/600).
+            shown = _location(error["file"], None, folder)
+            items.append(
+                {
+                    "kind": "renamed-root",
+                    "location": location,
+                    "subject": shown,
+                    "message": f'{error["message"]}. Beancount applies option "name_*" per file, '
+                    f"so {shown} reads the default roots.",
+                    "next": f"Repeat the root's options at the top of {shown}: {'; '.join(error['root_options'])}.",
+                }
+            )
         else:
             items.append(
                 {"kind": "error", "location": location, "subject": "", "message": error["message"], "next": ""}
             )
     # Plugins first, then options, then the rest, each in ledger order.
-    order = {"option-unknown": 1, "error": 2}
+    order = {"option-unknown": 1, "renamed-root": 1, "error": 2}
     return sorted(items, key=lambda item: order.get(item["kind"], 0))
 
 

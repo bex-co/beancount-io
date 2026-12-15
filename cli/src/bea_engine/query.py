@@ -4513,12 +4513,58 @@ def format_errors(errors: Iterable[Any], ledger_file: Path | str | None = None) 
     again or matches nothing, every one with the same text, so worded one at
     a time they all named the first such include (w1/395). A misdated
     document file of one name in two account folders is two such errors too.
+    An included file that refuses a root the root file renames is told so
+    after its first such error (`default_root_errors`, w1/600).
     """
+    from bea_engine.ledger.text import default_roots_hint
+
     listed = list(errors)
-    return [
+    worded = [
         format_error(error, ledger_file, occurrence)
         for error, occurrence in zip(listed, unlocated_occurrences(listed), strict=True)
     ]
+    for index, (source, renamed) in default_root_errors(listed, ledger_file).items():
+        worded[index] += f". {default_roots_hint(source, renamed)}"
+    return worded
+
+
+_INVALID_ACCOUNT = "Invalid account name: "
+
+
+def default_root_errors(errors: Sequence[Any], ledger_file: Path | str | None) -> dict[int, tuple[str, list[str]]]:
+    """`{index: (file, option lines)}` for each included file's first error under a root the root file renames.
+
+    Beancount applies `option "name_*"` per file, so an include that does not
+    repeat the root's `option "name_assets" "Activa"` refuses `Activa:Bank`
+    with a bare `Invalid account name`, which reads as contradicting the
+    ledger. Only `--into` writes said why (w5/462); every read, `check` and
+    `init --existing` now do too (w1/600). One per file: the remedy is the
+    same lines at its top, however many of its accounts are refused.
+    """
+    from bea_engine.ledger.text import default_roots_cause, root_names_of
+
+    if ledger_file is None:
+        return {}
+    root = Path(ledger_file)
+    roots: tuple[str, ...] | None = None
+    found: dict[int, tuple[str, list[str]]] = {}
+    hinted: set[str] = set()
+    for index, error in enumerate(errors):
+        message = getattr(error, "message", None)
+        source = (getattr(error, "source", None) or {}).get("filename")
+        if not isinstance(message, str) or not message.startswith(_INVALID_ACCOUNT) or not isinstance(source, str):
+            continue
+        if source in hinted:
+            continue
+        if roots is None:
+            # The root's own options, read once: the loader keeps no include's.
+            roots = root_names_of(root)
+        account = unicodedata.normalize("NFC", message.removeprefix(_INVALID_ACCOUNT))
+        renamed = default_roots_cause(account, roots)
+        if renamed and not same_file(Path(source), root):
+            hinted.add(source)
+            found[index] = (source, renamed)
+    return found
 
 
 def unlocated_occurrences(errors: Sequence[Any]) -> list[tuple[int, int] | None]:

@@ -87,7 +87,6 @@ m46–m48 were materialized on 2026-11-14 from `/pm-brainstorm for w1` items 1, 
 
 ## Inbox
 
-- [600](./600.md) — On a ledger whose root renames a root, every read and `bea init --existing` report an included file's `open Activa:Bank` as a bare `Invalid account name`; only `--into` writes say Beancount applies `name_*` per file and give the option line to repeat (A2; routine cli-qa, 2026-12-15; gap in w5/462)
 - [601](./601.md) — `bea add transaction -p '… 12.50 usd'` and `add balance --amount '… usd'` get a bare `Invalid token: 'usd'` (`'usd}'` in a cost), while every other `add` surface says the currency needs capital letters (A2; routine cli-qa, 2026-12-15)
 - [241](./blocked/241.md) — Port the CLI off typer's private click so typer 0.29+ can install (A2; follow-up to the 239 stopgap) — **blocked:** its 2026-11-14 promotion (w3-routine/m67) was dropped the same day; owner re-funds the port or drops the note
 

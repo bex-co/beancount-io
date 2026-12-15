@@ -781,6 +781,9 @@ item at its `file:line` with one next step:
 - a plugin that imports but fails while running;
 - an option this Beancount does not know (a Beancount 2 option removed or
   renamed in Beancount 3);
+- an included file that uses a root the root file renames
+  (`option "name_assets" "Activa"`): Beancount applies `name_*` options per
+  file, so the step gives the lines to repeat at the top of that file;
 - every other error, the first five shown, with the check command for all.
 
 Nothing else changes: no ledger file is written, an existing `AGENTS.md` or
@@ -801,9 +804,10 @@ with and exits **0**. In JSON mode
 `plugins` (each with its `file` and `line`, `loaded`, `source`:
 `beancount`, `beside-ledger` or `package`, and `replacement`, the bundled
 plugin to use instead or `null`), `errors` (each with `file`,
-`line`, `message`, and `option` when it is an option Beancount does not
-know), `attention` (each item's `kind`, `location`, `subject`, `message` and
-`next`), and `agent_files`.
+`line`, `message`, `option` when it is an option Beancount does not
+know, and `root_options`, the `option "name_*"` lines an included file must
+repeat, on its first account under a renamed root), `attention` (each item's
+`kind`, `location`, `subject`, `message` and `next`), and `agent_files`.
 
 ## Checking, formatting, querying
 
@@ -1899,7 +1903,9 @@ only while it parses the file that sets them, so an included file reads the
 default roots unless it repeats them. A new destination on a ledger with renamed
 roots starts with the root's `name_*` option lines. A write into an existing
 include that lacks them is refused, and the error lists the lines to add at
-the top of that file.
+the top of that file. Reads, `bea check` (plain and `--json`) and
+`init --existing` say the same after that file's first account under a
+renamed root, once per file.
 Write checks and new-file seeds use NFC root names and the last valid option
 values; a leading UTF-8 BOM does not hide the first option.
 

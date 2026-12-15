@@ -472,6 +472,7 @@ def test_errors_keep_their_location_when_the_folder_name_holds_a_colon(tmp_path:
             "line": 1,
             "message": "Invalid option: 'booking_algorithm'",
             "option": "booking_algorithm",
+            "root_options": None,
         }
     ]
     assert [(item["kind"], item["location"]) for item in data["attention"]] == [("option-unknown", "main.bean:1")]

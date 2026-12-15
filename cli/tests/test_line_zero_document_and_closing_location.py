@@ -130,7 +130,9 @@ def test_init_existing_records_and_shows_the_documents_option_line(tmp_path: Pat
     assert described.returncode == 0, described.stderr
     data = json.loads(described.stdout)["data"]
     expected = _missing(books / "statements")
-    assert data["errors"] == [{"file": str(books / "main.bean"), "line": 4, "message": expected, "option": None}]
+    assert data["errors"] == [
+        {"file": str(books / "main.bean"), "line": 4, "message": expected, "option": None, "root_options": None}
+    ]
     assert data["attention"][0]["location"] == "main.bean:4"
 
     (books / "AGENTS.md").unlink()
@@ -208,7 +210,13 @@ def test_a_check_closing_failure_is_named_at_its_closing_posting(tmp_path: Path)
     assert described.returncode == 0, described.stderr
     data = json.loads(described.stdout)["data"]
     assert data["errors"] == [
-        {"file": str(books / "main.bean"), "line": 10, "message": CLOSING_FAILURE, "option": None}
+        {
+            "file": str(books / "main.bean"),
+            "line": 10,
+            "message": CLOSING_FAILURE,
+            "option": None,
+            "root_options": None,
+        }
     ]
 
 

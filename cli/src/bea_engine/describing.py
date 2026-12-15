@@ -36,7 +36,13 @@ def describe(file: Path) -> dict[str, Any]:
     from beancount.core.data import Close, Open
 
     from bea_engine.managed_load import data_type_errors
-    from bea_engine.query import format_error, plugin_directive, plugin_failure, unlocated_occurrences
+    from bea_engine.query import (
+        default_root_errors,
+        format_error,
+        plugin_directive,
+        plugin_failure,
+        unlocated_occurrences,
+    )
     from fava.core.loader import load_file
 
     loaded = load_file(str(file))
@@ -61,6 +67,7 @@ def describe(file: Path) -> dict[str, Any]:
         for name, config in options.get("plugin") or ()
     ]
     others += data_type_errors(entries, options)
+    renamed = default_root_errors(others, file)
     from beancount import __version__ as beancount_version
 
     return {
@@ -70,8 +77,8 @@ def describe(file: Path) -> dict[str, Any]:
         "open_accounts": sorted(opened - closed),
         "plugins": plugins,
         "errors": [
-            _error(error, file, occurrence)
-            for error, occurrence in zip(others, unlocated_occurrences(others), strict=True)
+            _error(error, file, occurrence, renamed[index][1] if index in renamed else None)
+            for index, (error, occurrence) in enumerate(zip(others, unlocated_occurrences(others), strict=True))
         ],
         "beancount_version": beancount_version,
         "included_by": _included_by(file),
@@ -94,11 +101,15 @@ def _included_by(file: Path) -> list[str]:
         return []
 
 
-def _error(error: Any, root: Path, occurrence: tuple[int, int] | None) -> dict[str, Any]:
-    """One loader error as `{file, line, message, option}`, read from the error, not its rendering.
+def _error(
+    error: Any, root: Path, occurrence: tuple[int, int] | None, root_options: list[str] | None
+) -> dict[str, Any]:
+    """One loader error as `{file, line, message, option, root_options}`, read from the error, not its rendering.
 
     `option` names an option this Beancount does not know, which is how a
-    Beancount 2 option removed in Beancount 3 reads. An include the loader
+    Beancount 2 option removed in Beancount 3 reads. `root_options`, on an
+    included file's first account under a root the root file renames, are
+    the `option "name_*"` lines it must repeat (w1/600). An include the loader
     reports at `<load>:0` is located at the include that wrote it, and the
     paths its message names read as "Needs attention" names locations (w1/284),
     each of several identical ones at its own include (`occurrence`, w1/395).
@@ -123,7 +134,13 @@ def _error(error: Any, root: Path, occurrence: tuple[int, int] | None) -> dict[s
         message = format_error(error, root, occurrence).removeprefix(prefix)
     raw = getattr(error, "message", None)
     match = _UNKNOWN_OPTION.match(raw) if isinstance(raw, str) else None
-    return {"file": filename, "line": line, "message": message, "option": match[1] if match else None}
+    return {
+        "file": filename,
+        "line": line,
+        "message": message,
+        "option": match[1] if match else None,
+        "root_options": root_options,
+    }
 
 
 def _shown(path: str, folder: Path) -> str:

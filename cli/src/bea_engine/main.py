@@ -1081,6 +1081,7 @@ def _validate(file: Path, *, documents_only: bool = False) -> dict[str, Any]:
     from bea_engine.query import (
         backslash_document,
         closing_assertion,
+        default_root_errors,
         documents_error,
         documents_options,
         dropped_zero_divisor,
@@ -1143,14 +1144,29 @@ def _validate(file: Path, *, documents_only: bool = False) -> dict[str, Any]:
     # path as Beancount built it, never the `/` spelling that names the file
     # (w1/591).
     backslashed = [f"{path}:{line}: {text}" for path, line, text in filter(None, map(backslash_document, errors))]
-    if failed or unbookable or reserved or includes or customs or pushes or line_zero or divisors or backslashed:
+    # An included file that refuses a root the root file renames: bean-check
+    # never says that Beancount applies `option "name_*"` per file (w1/600).
+    renamed = default_root_errors(errors, file)
+    if (
+        failed
+        or unbookable
+        or reserved
+        or includes
+        or customs
+        or pushes
+        or line_zero
+        or divisors
+        or backslashed
+        or renamed
+    ):
         # bean-check prints these as a traceback at `<load>:0`, raises on the
         # transaction booking cannot do the arithmetic for (w5/538), or accepts
         # metadata that overwrites an entry's location (w5/630); the caller,
         # which knows the options bean-check was given, picks the lines to show (w5/256).
+        worded = format_errors(errors, file)
         return {
             "valid": False,
-            "errors": format_errors(errors, file),
+            "errors": worded,
             "plugin_failures": failed,
             "booking_failures": unbookable,
             "valueless_customs": customs,
@@ -1160,6 +1176,7 @@ def _validate(file: Path, *, documents_only: bool = False) -> dict[str, Any]:
             "line_zero_errors": line_zero,
             "zero_divisors": divisors,
             "backslash_documents": backslashed,
+            "renamed_roots": [worded[index] for index in renamed],
             "root_hint": hint,
             "clean": False,
         }

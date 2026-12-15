@@ -4627,8 +4627,9 @@ def validate_candidate(
 
     from bea_engine import managed_load
     from bea_engine.ledger.text import (
+        default_roots_cause,
+        default_roots_hint,
         ledger_roots,
-        renamed_root_options,
         reports_unused_accounts,
         unknown_root_message,
     )
@@ -5677,15 +5678,12 @@ def validate_candidate(
             and source not in per_file_hinted
         ):
             account = message.split("Invalid account name: ", 1)[1].split()[0].rstrip(".")
-            renamed = renamed_root_options(options)
-            if renamed and account.split(":", 1)[0] in roots:
+            renamed = default_roots_cause(account, roots)
+            if renamed:
                 per_file_hinted.add(source)
                 # Upstream checks names against the options of the file being
                 # parsed, so an include reads the default roots (w5/462).
-                hints.append(
-                    f'Beancount applies option "name_*" per file, so {source.name} reads the default roots. '
-                    f"Repeat the root's options at the top of {source.name}: {'; '.join(renamed)}."
-                )
+                hints.append(default_roots_hint(source, renamed))
         if "AVERAGE method is not supported" in message:
             if lifecycles is None:
                 lifecycles = _lifecycles(entries, original_lines)

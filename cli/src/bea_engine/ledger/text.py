@@ -563,6 +563,32 @@ def renamed_root_options(options: Mapping[str, object]) -> list[str]:
     ]
 
 
+def default_roots_cause(account: str, roots: tuple[str, ...]) -> list[str] | None:
+    """The root's `option "name_*"` lines an included file must repeat to load `account`, or None.
+
+    None unless `account` loads under the root's five `roots`, by the
+    parser's own pattern, and starts with one the root renames: an include
+    reads the default roots, so that root alone is why it says
+    `Invalid account name` (w5/462, w1/600).
+    """
+    from beancount.parser.grammar import valid_account_regexp
+
+    options = dict(zip(_ROOT_OPTIONS, roots, strict=True))
+    pattern = valid_account_regexp(options)  # type: ignore[no-untyped-call]
+    if account.split(":", 1)[0] in _DEFAULT_ROOTS or not pattern.match(account):
+        return None
+    return renamed_root_options(options)
+
+
+def default_roots_hint(source: Path | str, renamed: list[str]) -> str:
+    """Why included `source` refuses an account under a renamed root, and the lines to add, once per file (w5/462)."""
+    name = os.path.basename(source)
+    return (
+        f'Beancount applies option "name_*" per file, so {name} reads the default roots. '
+        f"Repeat the root's options at the top of {name}: {'; '.join(renamed)}."
+    )
+
+
 #: Plugins that report an account opened but not yet used; `pedantic` bundles `nounused`.
 _UNUSED_ACCOUNT_PLUGINS = frozenset({"beancount.plugins.nounused", "beancount.plugins.pedantic"})
 
