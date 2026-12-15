@@ -936,7 +936,9 @@ def _refuse_unknown_rule_keys(path: Path, raw: dict[str, Any]) -> None:
 #: Status words for a row not posted yet: it posts later, often at another
 #: amount (w5/614). Card exports spell holds and authorizations many ways, and
 #: `Temporary Hold` or `Pre-authorized` rows were imported as posted (w5/831).
-#: `cli.csv_mapper` keeps the same words; a test pins that they agree.
+#: DKB marks a charge that has not posted `Vorgemerkt`, Sparkasse's CSV-CAMT
+#: export `Umsatz vorgemerkt` (w1/597). `cli.csv_mapper` keeps the same words;
+#: a test pins that they agree.
 PENDING_STATUSES = frozenset(
     {
         "authorized",
@@ -957,11 +959,33 @@ PENDING_STATUSES = frozenset(
         "processing",
         "not posted",
         "unposted",
+        "vorgemerkt",
+        "umsatz vorgemerkt",
     }
 )
 #: Status words for a row that never posted and never will: no amount to book.
 NEVER_POSTED_STATUSES = frozenset(
     {"declined", "reverted", "failed", "cancelled", "canceled", "void", "voided", "rejected"}
+)
+#: Status words for a posted row, imported as it is. Any other value in a
+#: mapped status column is named in a note, so a bank whose word for a hold
+#: bea does not know yet never double-books in silence (w1/597).
+POSTED_STATUSES = frozenset(
+    {
+        "posted",
+        "completed",
+        "complete",
+        "cleared",
+        "settled",
+        "booked",
+        "processed",
+        "paid",
+        "success",
+        "successful",
+        "succeeded",
+        "gebucht",
+        "umsatz gebucht",
+    }
 )
 
 
@@ -974,6 +998,12 @@ def is_pending(value: str | None) -> bool:
 def never_posts(value: str | None) -> bool:
     """Whether a status cell marks a row that will never post: declined, reverted, failed, cancelled."""
     return (value or "").strip().casefold() in NEVER_POSTED_STATUSES
+
+
+def is_unread_status(value: str | None) -> bool:
+    """Whether a status cell holds a word bea reads as neither posted nor not posted (blank is posted)."""
+    text = (value or "").strip().casefold()
+    return bool(text) and text not in POSTED_STATUSES and not is_pending(text)
 
 
 def _row_summary(row: dict[str, str], columns: dict[str, str]) -> str:
@@ -1774,6 +1804,10 @@ class CsvImporter:
         # note; and, with none mapped, a column that marks some pending (w5/614).
         self.skipped_pending: list[str] = []
         self.skipped_unposted: list[str] = []
+        # The mapped status column, and its values read as neither posted nor
+        # pending, in file order: those rows are imported as posted (w1/597).
+        self.status_column: str | None = None
+        self.unread_statuses: dict[str, None] = {}
         self._account_names: dict[str, bool] = {}
         self.pending_column: tuple[str, int] | None = None
         # Category values that were not account names, for the caller to report once.
@@ -2074,7 +2108,7 @@ class CsvImporter:
             # because a quoted cell may contain newlines and then a record is
             # no longer a line.
             numbered: list[tuple[int, int, dict[str, str]]] = []
-            status_header = columns.get("status")
+            status_header = self.status_column = columns.get("status")
             for line, row in materialized:
                 if self._is_blank_row(row, blank_headers):
                     self.skipped_blank_rows += 1
@@ -2092,6 +2126,8 @@ class CsvImporter:
                     unposted = self.skipped_unposted if never_posts(status) else self.skipped_pending
                     unposted.append(_row_summary(row, columns))
                     continue
+                if status_header is not None and is_unread_status(row.get(status_header)):
+                    self.unread_statuses[(row.get(status_header) or "").strip()] = None
                 numbered.append((len(numbered) + 1, line, row))
             if status_header is None:
                 self.pending_column = _pending_column(

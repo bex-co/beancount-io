@@ -492,16 +492,24 @@ a pending charge often posts days later at another amount (a tip, a hold, a
 currency conversion). Map that column with `status=Column`, as header
 inference does for a `Status` header, and a row whose status reads `Pending…`,
 an authorization (`Authorized`, `Pre-authorized`, `Authorization`), a hold
-(`Hold`, `Held`, `On-Hold`, `Temporary Hold`), `Processing` or `Not Posted` is
-left out; so is one that never posted (`Declined`, `Reverted`, `Failed`,
+(`Hold`, `Held`, `On-Hold`, `Temporary Hold`), `Processing`, `Not Posted`,
+DKB's `Vorgemerkt` or Sparkasse's `Umsatz vorgemerkt` (map its `Info` column)
+is left out; so is one that never posted (`Declined`, `Reverted`, `Failed`,
 `Cancelled`, `Void`, `Rejected`), matched case-insensitively. The preview names
 them ("Left out 1 pending row(s) (…); import them from the export they post
 in", and a separate note for rows that never posted) and counts them in
 `skipped_pending`. Those rows are not read for the date format either, so a
 pending row's empty or `Pending` date cell never refuses the export. The posted
-row then arrives once, in the next export. A mapping without `status=` imports
-such rows as they are, and a column that marks some rows so is named in a note
-suggesting `status=` for it; a date that will not parse on such a row says so too.
+row then arrives once, in the next export. A blank status or a posted word
+(`Posted`, `Completed`, `Cleared`, `Settled`, `Booked`, `Gebucht`,
+`Umsatz gebucht` and the like) imports the row. Any other value is imported as
+posted too, and the preview names it ("Column 'Status' holds 'Reservado', which
+bea does not read as pending or posted; those rows are imported as posted"), so
+a bank whose word for a hold bea does not know yet never books it twice in
+silence. A mapping without `status=` imports pending rows as they are, and a
+column that marks some rows pending (an English or German word above) is named
+in a note suggesting `status=` for it; a date that will not parse on such a row
+says so too.
 
 The mapping is remembered per root ledger, CSV header row, and source account
 (for a `header=none` mapping, per the file's shape instead: no header row and

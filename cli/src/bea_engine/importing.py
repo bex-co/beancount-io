@@ -325,6 +325,15 @@ def answer(
                 f"Left out {len(importer.skipped_unposted)} row(s) whose status says they never posted "
                 f"({unposted}): declined, failed or reverted charges have no amount to book."
             )
+        if importer.unread_statuses:
+            # A bank's word for a hold that bea does not know would book the
+            # hold and, later, the posted charge: say so (w1/597).
+            unread = list(importer.unread_statuses)
+            named = ", ".join(repr(value) for value in unread[:3]) + (", …" if len(unread) > 3 else "")
+            notes.append(
+                f"Column {importer.status_column!r} holds {named}, which bea does not read as pending or posted; "
+                "those rows are imported as posted."
+            )
         if importer.pending_column is not None:
             column, count = importer.pending_column
             notes.append(

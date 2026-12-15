@@ -1214,6 +1214,8 @@ UNPOSTED_STATUSES = frozenset(
         "processing",
         "not posted",
         "unposted",
+        "vorgemerkt",
+        "umsatz vorgemerkt",
         "declined",
         "reverted",
         "failed",
