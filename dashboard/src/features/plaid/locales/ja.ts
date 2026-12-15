@@ -16,11 +16,6 @@ const jaPlaid: Record<string, TranslationEntry> = {
     message: "✓ 接続しました",
     description: "Success message shown when bank is connected",
   },
-  "plaid.sidebar.label": {
-    message: "銀行同期",
-    description:
-      "Main ledger sidebar nav label for the bank/Plaid page — a stable noun that covers both the not-yet-connected (connect a bank) and already-connected (review bank transactions) states, unlike an action phrase such as 'Connect Bank'",
-  },
 
   // Onboarding State - Header
   "plaid.onboarding.title": {

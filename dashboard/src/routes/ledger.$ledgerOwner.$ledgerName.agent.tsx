@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { z } from "zod";
+import * as z from "zod/mini";
 import AgentPage from "@/features/ai-agent/pages/agent";
 import { createLedgerHead } from "@/common/lib/seo/ledger-head";
 import { searchString } from "@/common/lib/search-params/tolerant";

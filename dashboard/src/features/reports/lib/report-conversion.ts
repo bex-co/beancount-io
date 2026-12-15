@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as z from "zod/mini";
 import { retainSearchParams } from "@tanstack/react-router";
 import { getCookie } from "@/common/hooks/use-cookie-storage-state/cookie";
 import { offeredConversionCurrencies } from "@/common/providers/ledger-provider/conversion-currencies";
@@ -21,12 +21,13 @@ function parseConversion(value: unknown): string | undefined {
 }
 
 // The route schema checks shape. The report can check the currencies on its ledger.
-export const reportConversionSearchSchema = z
-  .object({ conversion: z.unknown().optional() })
-  .transform(({ conversion }): { conversion?: string } => {
+export const reportConversionSearchSchema = z.pipe(
+  z.object({ conversion: z.optional(z.unknown()) }),
+  z.transform(({ conversion }): { conversion?: string } => {
     const parsed = parseConversion(conversion);
     return parsed === undefined ? {} : { conversion: parsed };
-  });
+  }),
+);
 
 // Only report routes use this middleware, so links to other pages drop it.
 export function retainReportConversion<

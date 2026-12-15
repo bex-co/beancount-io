@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as z from "zod/mini";
 import {
   createViewSearchSchema,
   isOneOfViews,
@@ -33,17 +33,15 @@ export const DEFAULT_MONEY_MOVEMENT_VIEW: MoneyMovementView = "flow";
  * Each Overview view has its own search parameter. The stepped month is
  * independent of the ledger's shared `time` filter.
  */
-export const overviewSearchSchema = z
-  .object({
-    movement: z.unknown().optional(),
-    month: z
-      .string()
-      .regex(/^\d{4}-(?:0[1-9]|1[0-2])$/)
-      .optional()
-      .catch(undefined),
-  })
-  .passthrough()
-  .transform(
+export const overviewSearchSchema = z.pipe(
+  z.looseObject({
+    movement: z.optional(z.unknown()),
+    month: z.catch(
+      z.optional(z.string().check(z.regex(/^\d{4}-(?:0[1-9]|1[0-2])$/))),
+      undefined,
+    ),
+  }),
+  z.transform(
     (
       search,
     ): z.output<typeof netWorthSearchSchema> & {
@@ -56,4 +54,5 @@ export const overviewSearchSchema = z
         ? search.movement
         : undefined,
     }),
-  );
+  ),
+);

@@ -1,3 +1,4 @@
+import * as z from "zod/mini";
 import { createViewSearchSchema } from "@/common/lib/navigation/view-search";
 import { reportConversionSearchSchema } from "../lib/report-conversion";
 
@@ -18,6 +19,7 @@ export const DEFAULT_VIEW: TrialBalanceViewsView = "assets";
  * The selected chart lives in the URL so it survives the ledger layout
  * replacing its Outlet on a shared account/filter/time change.
  */
-export const viewSearchSchema = createViewSearchSchema(TRIAL_BALANCE_VIEWS).and(
+export const viewSearchSchema = z.intersection(
+  createViewSearchSchema(TRIAL_BALANCE_VIEWS),
   reportConversionSearchSchema,
 );

@@ -1444,6 +1444,120 @@ const ukCommon: Record<string, TranslationEntry> = {
     message: "Необов’язково. Як продаж вибирає, які лоти зменшити.",
     description: "Help under the Open Account booking method select",
   },
+  // Sidebar labels for pages whose own catalog loads with the page (w1/m51).
+  "plaid.sidebar.label": {
+    message: "Банківська синхронізація",
+    description:
+      "Main ledger sidebar nav label for the bank/Plaid page — a stable noun that covers both the not-yet-connected (connect a bank) and already-connected (review bank transactions) states, unlike an action phrase such as 'Connect Bank'",
+  },
+  "page.bql.query": {
+    message: "Запит",
+    description: "Sidebar navigation label for the BQL query page",
+  },
+  "page.budget.budget": {
+    message: "Бюджет",
+    description: "Page title and label for the budget feature",
+  },
+  // Shared ledger-page and billing copy; the rest of userSettings loads with
+  // the settings pages (w1/m51).
+  "userSettings.invite": {
+    message: "Запросити",
+    description: "Invite action button",
+  },
+  "userSettings.dangerZone": {
+    message: "Небезпечна зона",
+    description: "Section title for dangerous account actions",
+  },
+  "userSettings.themeLight": {
+    message: "Світла",
+    description: "Light theme option",
+  },
+  "userSettings.themeSystem": {
+    message: "Системна",
+    description: "System theme option (follows OS preference)",
+  },
+  "userSettings.theme": {
+    message: "Тема",
+    description: "Label for theme selection",
+  },
+  "userSettings.themeDark": {
+    message: "Темна",
+    description: "Dark theme option",
+  },
+  "userSettings.currentLanguage": {
+    message: "Мова",
+    description: "Label showing current language selection",
+  },
+  "userSettings.monthly": {
+    message: "Щомісяця",
+    description: "Monthly frequency option",
+  },
+  "userSettings.weekly": {
+    message: "Щотижня",
+    description: "Weekly frequency option",
+  },
+  "userSettings.manageOnGooglePlay": {
+    message: "Керувати в Google Play",
+    description: "Link to Google Play's subscriptions page",
+  },
+  "userSettings.billing": {
+    message: "Оплата",
+    description: "Section header for billing management",
+  },
+  "userSettings.freePlan": {
+    message: "Безкоштовний план",
+    description: "Display name for the free tier",
+  },
+  "userSettings.enterprisePlan": {
+    message: "Корпоративний",
+    description: "Display name for the enterprise tier",
+  },
+  "userSettings.featureAutomationIntegrations": {
+    message: "Розширена автоматизація та інтеграції",
+    description: "Plan feature from the pricing table",
+  },
+  "userSettings.featureMultiEntity": {
+    message: "Консолідація кількох юросіб",
+    description: "Plan feature from the pricing table",
+  },
+  "userSettings.featureOidcSso": {
+    message: "Єдиний вхід (SSO) через OIDC",
+    description:
+      "Plan feature from the pricing table; OIDC and SSO stay as written",
+  },
+  "userSettings.featureAutomaticBackups": {
+    message: "Автоматичне резервне копіювання",
+    description: "Plan feature from the pricing table",
+  },
+  "userSettings.deferredStartAppStore": {
+    message:
+      "Ваш план App Store закінчується {date}. Цей план почнеться тоді ж.",
+    description: "A Stripe plan that starts when an App Store plan ends",
+  },
+  "userSettings.overlapGooglePlay": {
+    message:
+      "Ваш план Google Play діє до {date}, а за цей план кошти спишуться сьогодні.",
+    description:
+      "A Stripe plan charged today beside a running Google Play plan",
+  },
+  "userSettings.deferredStartGooglePlay": {
+    message:
+      "Ваш план Google Play закінчується {date}. Цей план почнеться тоді ж.",
+    description: "A Stripe plan that starts when a Google Play plan ends",
+  },
+  "userSettings.billedByAppStore": {
+    message: "Оплата через App Store",
+    description: "Billing source on the plan card: the App Store",
+  },
+  "userSettings.overlapAppStore": {
+    message:
+      "Ваш план App Store діє до {date}, а за цей план кошти спишуться сьогодні.",
+    description: "A Stripe plan charged today beside a running App Store plan",
+  },
+  "userSettings.billedByGooglePlay": {
+    message: "Оплата через Google Play",
+    description: "Billing source on the plan card: Google Play",
+  },
 };
 
 export default ukCommon;

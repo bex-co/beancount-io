@@ -157,17 +157,9 @@ const esUserSettings: Record<string, TranslationEntry> = {
     message: "Creando...",
     description: "Button text while creating key",
   },
-  "userSettings.currentLanguage": {
-    message: "Idioma",
-    description: "Label showing current language selection",
-  },
   "userSettings.customizeAppearance": {
     message: "Personaliza cómo se ve y se siente la aplicación",
     description: "Description for appearance settings",
-  },
-  "userSettings.dangerZone": {
-    message: "Zona de peligro",
-    description: "Section title for dangerous account actions",
   },
   "userSettings.dark": {
     message: "Oscuro",
@@ -328,10 +320,6 @@ const esUserSettings: Record<string, TranslationEntry> = {
     message: "General",
     description: "General settings section label",
   },
-  "userSettings.invite": {
-    message: "Invitar",
-    description: "Invite action button",
-  },
   "userSettings.irreversibleActions": {
     message: "Acciones irreversibles y destructivas",
     description: "Description for danger zone",
@@ -409,10 +397,6 @@ const esUserSettings: Record<string, TranslationEntry> = {
   "userSettings.manageSubscription": {
     message: "Administrar tu suscripción y facturación",
     description: "Description for subscription section",
-  },
-  "userSettings.monthly": {
-    message: "Mensual",
-    description: "Monthly frequency option",
   },
   "userSettings.name": {
     message: "Nombre",
@@ -497,48 +481,15 @@ const esUserSettings: Record<string, TranslationEntry> = {
     message: "Se renueva el",
     description: "Label for subscription renewal date",
   },
-  "userSettings.deferredStartAppStore": {
-    message:
-      "Tu plan de App Store termina el {date}. Este plan empieza entonces.",
-    description: "A Stripe plan that starts when an App Store plan ends",
-  },
-  "userSettings.deferredStartGooglePlay": {
-    message:
-      "Tu plan de Google Play termina el {date}. Este plan empieza entonces.",
-    description: "A Stripe plan that starts when a Google Play plan ends",
-  },
-  "userSettings.overlapAppStore": {
-    message:
-      "Tu plan de App Store sigue hasta el {date} y este plan se cobra hoy.",
-    description: "A Stripe plan charged today beside a running App Store plan",
-  },
-  "userSettings.overlapGooglePlay": {
-    message:
-      "Tu plan de Google Play sigue hasta el {date} y este plan se cobra hoy.",
-    description:
-      "A Stripe plan charged today beside a running Google Play plan",
-  },
   "userSettings.billedByStripe": {
     message: "Facturado a través de Stripe",
     description: "Billing source on the plan card: Stripe",
-  },
-  "userSettings.billedByAppStore": {
-    message: "Facturado a través de App Store",
-    description: "Billing source on the plan card: the App Store",
-  },
-  "userSettings.billedByGooglePlay": {
-    message: "Facturado a través de Google Play",
-    description: "Billing source on the plan card: Google Play",
   },
   "userSettings.appStoreManagePath": {
     message:
       "Adminístralo en tu iPhone o iPad: Ajustes → tu nombre → Suscripciones.",
     description:
       "Where an App Store plan is managed; Apple has no web page for it",
-  },
-  "userSettings.manageOnGooglePlay": {
-    message: "Gestionar en Google Play",
-    description: "Link to Google Play's subscriptions page",
   },
   "userSettings.planEndsOn": {
     message: "Finaliza el {date}",
@@ -632,22 +583,6 @@ const esUserSettings: Record<string, TranslationEntry> = {
     message: "Sistema",
     description: "System theme option",
   },
-  "userSettings.theme": {
-    message: "Tema",
-    description: "Label for theme selection",
-  },
-  "userSettings.themeDark": {
-    message: "Oscuro",
-    description: "Dark theme option",
-  },
-  "userSettings.themeLight": {
-    message: "Claro",
-    description: "Light theme option",
-  },
-  "userSettings.themeSystem": {
-    message: "Sistema",
-    description: "System theme option (follows OS preference)",
-  },
   "userSettings.titleMaxLength": {
     message: "El título debe tener menos de 100 caracteres",
     description: "Validation error for title too long",
@@ -672,10 +607,6 @@ const esUserSettings: Record<string, TranslationEntry> = {
   "userSettings.usernameUpdatedSuccess": {
     message: "Nombre de usuario actualizado con éxito",
     description: "Success message after updating username",
-  },
-  "userSettings.weekly": {
-    message: "Semanal",
-    description: "Weekly frequency option",
   },
   "userSettings.yesDeleteMyAccount": {
     message: "Sí, eliminar mi cuenta",
@@ -705,14 +636,6 @@ const esUserSettings: Record<string, TranslationEntry> = {
     message: "Plan actual",
     description: "Badge label for the user's current subscription tier",
   },
-  "userSettings.freePlan": {
-    message: "Plan gratuito",
-    description: "Display name for the free tier",
-  },
-  "userSettings.enterprisePlan": {
-    message: "Empresa",
-    description: "Display name for the enterprise tier",
-  },
   "userSettings.usage": {
     message: "Uso",
     description: "Section header for usage overview",
@@ -735,10 +658,6 @@ const esUserSettings: Record<string, TranslationEntry> = {
     message: "{used} / {max} libros mayores",
     description:
       "Ledger quota count display. The unit agrees with the maximum {count}.",
-  },
-  "userSettings.billing": {
-    message: "Facturación",
-    description: "Section header for billing management",
   },
   "userSettings.unlimited": {
     message: "Ilimitado",
@@ -1209,23 +1128,6 @@ const esUserSettings: Record<string, TranslationEntry> = {
   "userSettings.planChangeUseAnotherCard": {
     message: "Usar otra tarjeta",
     description: "Button that opens billing settings to change the card",
-  },
-  "userSettings.featureAutomaticBackups": {
-    message: "Copias de seguridad automáticas",
-    description: "Plan feature from the pricing table",
-  },
-  "userSettings.featureAutomationIntegrations": {
-    message: "Automatización e integraciones avanzadas",
-    description: "Plan feature from the pricing table",
-  },
-  "userSettings.featureOidcSso": {
-    message: "Inicio de sesión único (SSO) con OIDC",
-    description:
-      "Plan feature from the pricing table; OIDC and SSO stay as written",
-  },
-  "userSettings.featureMultiEntity": {
-    message: "Consolidación de varias entidades",
-    description: "Plan feature from the pricing table",
   },
 };
 

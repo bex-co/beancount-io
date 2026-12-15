@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as z from "zod/mini";
 import { createFileRoute } from "@tanstack/react-router";
 import WelcomePage from "@/features/ledger-list/pages/welcome-page";
 import { welcomeLoader } from "@/features/ledger-list/pages/welcome-page/loader";

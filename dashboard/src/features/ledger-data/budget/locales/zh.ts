@@ -24,10 +24,6 @@ const zhBudget: Record<string, TranslationEntry> = {
     description:
       "Same as budgetDeleteEntry, with the row's position when other rows read identically",
   },
-  "page.budget.budget": {
-    message: "预算",
-    description: "Page title and label for the budget feature",
-  },
   "page.budget.budgetAccountHelp": {
     message:
       "预算适用于单个账户，例如 Expenses:Food:Groceries。同一账户和币种的新指令从其日期起生效。",

@@ -1,6 +1,6 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import { InvalidAuthorizationLinkPage } from "@/common/root-route/not-found-page";
-import { z } from "zod";
+import * as z from "zod/mini";
 import OAuthConsentPage from "@/features/oauth/pages/consent";
 import { handleConsentPost } from "@/features/oauth/funcs/handle-consent-post";
 import { oauthConsentLoader } from "@/features/oauth/funcs/loader";
@@ -9,7 +9,7 @@ import { fetchDeploymentInfo } from "@/common/lib/deployment-info";
 
 const searchSchema = z.object({
   uid: z.string(),
-  scope: z.string().optional(),
+  scope: z.optional(z.string()),
 });
 
 export const Route = createFileRoute("/oauth/consent")({

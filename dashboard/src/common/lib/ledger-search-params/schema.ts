@@ -1,17 +1,17 @@
-import { z } from "zod";
+import * as z from "zod/mini";
 import { normalizeLedgerSearchValue, toLedgerFilterSearchParam } from "./parse";
 
 /**
  * Parent-ledger search schema for the shared account/filter/time filters.
  * Optional keys omit from the validated object when empty so URLs stay clean.
  */
-export const ledgerFilterSearchSchema = z
-  .object({
-    account: z.unknown().optional(),
-    filter: z.unknown().optional(),
-    time: z.unknown().optional(),
-  })
-  .transform((raw) => {
+export const ledgerFilterSearchSchema = z.pipe(
+  z.object({
+    account: z.optional(z.unknown()),
+    filter: z.optional(z.unknown()),
+    time: z.optional(z.unknown()),
+  }),
+  z.transform((raw) => {
     const account = normalizeLedgerSearchValue(raw.account);
     const filter = normalizeLedgerSearchValue(raw.filter);
     const time = normalizeLedgerSearchValue(raw.time);
@@ -25,6 +25,7 @@ export const ledgerFilterSearchSchema = z
     const timeParam = toLedgerFilterSearchParam(time);
     if (timeParam !== undefined) search.time = timeParam;
     return search;
-  });
+  }),
+);
 
 export type LedgerFilterSearch = z.infer<typeof ledgerFilterSearchSchema>;

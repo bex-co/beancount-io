@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import LedgerFilePage from "@/features/ledger-editor/file-editor";
-import { z } from "zod";
+import * as z from "zod/mini";
 import {
   searchBoolean,
   searchPositiveInteger,

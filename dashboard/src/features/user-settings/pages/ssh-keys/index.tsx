@@ -1,3 +1,4 @@
+import "../../english";
 import { useRef } from "react";
 import {
   Card,

@@ -338,10 +338,6 @@ const faBql: Record<string, TranslationEntry> = {
     description:
       "Query error when a string function could build a string over the size limit; {name} is the BQL function name from the query",
   },
-  "page.bql.query": {
-    message: "پرس‌وجو",
-    description: "Sidebar navigation label for the BQL query page",
-  },
   "page.bql.queryResult": {
     message: "نتیجه پرس‌وجو",
     description: "Label for a query result section header",

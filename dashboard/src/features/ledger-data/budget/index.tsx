@@ -1,3 +1,4 @@
+import "./english";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useHydrated, useParams } from "@tanstack/react-router";
 import { useQuery } from "@apollo/client/react";

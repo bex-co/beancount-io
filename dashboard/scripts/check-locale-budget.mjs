@@ -131,20 +131,126 @@ for (const file of initialFiles) {
   }
 }
 
-let gzipBytes = 0;
-for (const file of initialFiles)
-  gzipBytes += gzipSync(await readFile(resolve(root, file)), {
-    level: 9,
-  }).length;
-// Baseline: 951,559 bytes. The first locale split measured ~334 KB gzip.
-const maxGzipBytes = 370_000;
+const gzipSizes = new Map();
+async function gzipBytesOf(fileList) {
+  let total = 0;
+  for (const file of fileList) {
+    if (!gzipSizes.has(file))
+      gzipSizes.set(
+        file,
+        gzipSync(await readFile(resolve(root, file)), { level: 9 }).length,
+      );
+    total += gzipSizes.get(file);
+  }
+  return total;
+}
+const gzipBytes = await gzipBytesOf(initialFiles);
+// Baseline: 951,559 bytes. The first locale split measured ~334 KB gzip; the
+// entry grew to 368,426 by 2026-12-11 and w1/m51 cut it to 295,920. The budget
+// is that plus about 3% (9,080 bytes) for ordinary growth.
+const maxGzipBytes = 305_000;
 if (gzipBytes > maxGzipBytes)
   failures.push(`Initial JS gzip ${gzipBytes} exceeds ${maxGzipBytes} bytes`);
+
+// What a ledger page downloads before it can respond (w1/m51): the entry plus
+// every chunk its matched routes modulepreload (component, loader, error and
+// not-found pieces, with their static imports). `yarn perf:interactive`
+// measures what these bytes cost in time on a phone-class connection; CI
+// checks the bytes, which, unlike a runner's timing, do not vary.
+const ledgerRoutes = [
+  "src/routes/ledger.tsx",
+  "src/routes/ledger.$ledgerOwner.$ledgerName.tsx",
+];
+const routeBudgets = [
+  {
+    page: "ledger overview",
+    routes: [
+      ...ledgerRoutes,
+      "src/routes/ledger.$ledgerOwner.$ledgerName.index.tsx",
+    ],
+    // 668,366 before w1/m51; 468,701 after it, plus about 2.5%.
+    maxGzipBytes: 480_000,
+  },
+  {
+    page: "ledger files",
+    routes: [
+      ...ledgerRoutes,
+      "src/routes/ledger.$ledgerOwner.$ledgerName.files.tree.$branch.$.tsx",
+    ],
+    // 625,339 before w1/m51; 432,495 after it, plus about 2.5%.
+    maxGzipBytes: 443_000,
+  },
+];
+// Code those pages load on demand, which must not return to what they preload.
+const onDemand = [
+  "src/common/components/markdown-renderer.tsx",
+  "src/features/journal/components/journal-table.tsx",
+  "src/features/ledger-list/components/ledger-form.tsx",
+  "node_modules/react-hook-form/",
+  "node_modules/zod/v4/classic/",
+  "node_modules/date-fns/parse.js",
+  "node_modules/culori/src/index.js",
+];
+// English a feature registers with its own pages (src/i18n/english.ts).
+const everywhere = await readFile(
+  new URL("../src/i18n/english-everywhere.ts", import.meta.url),
+  "utf8",
+);
+const pageEnglish = [
+  ...everywhere.matchAll(/import "@\/(features\/.+)\/english";/g),
+].map((match) => `src/${match[1]}/locales/en.ts`);
+if (!pageEnglish.length)
+  failures.push("src/i18n/english-everywhere.ts names no page English");
+
+async function sourcesOf(fileList) {
+  const sources = new Set();
+  for (const file of fileList) {
+    const map = JSON.parse(
+      await readFile(resolve(root, `${file}.map`), "utf8"),
+    );
+    for (const source of map.sources)
+      sources.add(source.replace(/^(?:\.\.\/)+/u, ""));
+  }
+  return sources;
+}
+for (const source of await sourcesOf(initialFiles)) {
+  if (pageEnglish.includes(source))
+    failures.push(`${source} loads with its pages but is in the entry`);
+}
+const routeBytes = {};
+for (const { page, routes, maxGzipBytes: max } of routeBudgets) {
+  const keys = routes.flatMap((route) => {
+    const split = Object.keys(manifest).filter((key) =>
+      key.startsWith(`${route}?tsr-split=`),
+    );
+    if (!split.length) failures.push(`${route} has no route chunks`);
+    return split;
+  });
+  const pageFiles = [
+    ...new Set(
+      [...closure([...entries, ...keys])].map((key) => manifest[key].file),
+    ),
+  ];
+  routeBytes[page] = await gzipBytesOf(pageFiles);
+  if (routeBytes[page] > max)
+    failures.push(
+      `${page}: JS before hydration gzip ${routeBytes[page]} exceeds ${max} bytes`,
+    );
+  for (const source of await sourcesOf(pageFiles)) {
+    const deferred = onDemand.find((path) => source.includes(path));
+    if (deferred)
+      failures.push(`${page} preloads ${source}, which loads on demand`);
+  }
+}
 console.log(
   JSON.stringify(
     {
       initialGzipBytes: gzipBytes,
       maxGzipBytes,
+      routeGzipBytes: routeBytes,
+      routeMaxGzipBytes: Object.fromEntries(
+        routeBudgets.map(({ page, maxGzipBytes: max }) => [page, max]),
+      ),
       lazyLocales: files.size,
       failures,
     },

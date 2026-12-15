@@ -125,7 +125,7 @@ describe("LedgerSwitcher", () => {
         />
       </SidebarProvider>,
     );
-    const logo = document.querySelector('img[src="/lgasset/logo.png"]')!;
+    const logo = document.querySelector('img[src="/lgasset/logo-64.png"]')!;
     const box = logo.parentElement!;
     const row = box.closest("a")!.parentElement!;
     const rules = parseRules(

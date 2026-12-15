@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import AuthPage from "@/features/auth/pages/auth-callback-page";
-import { z } from "zod";
+import * as z from "zod/mini";
 import { getSEOMetadata, createHeadMeta } from "@/common/lib/seo/seo-helpers";
 import { searchString } from "@/common/lib/search-params/tolerant";
 

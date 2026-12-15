@@ -4,7 +4,7 @@ import {
   useParams,
   useSearch,
 } from "@tanstack/react-router";
-import { z } from "zod";
+import * as z from "zod/mini";
 import {
   searchBoolean,
   searchEnum,
@@ -18,8 +18,14 @@ import { fileHandoff } from "@/features/ledger-editor/files-content/file-handoff
 
 const filesSchema = z.object({
   ...globalPreferencesSearchSchema.shape,
-  type: searchEnum(["file", "dir"]).transform((type) => type ?? "dir"),
-  path: searchString().transform((path) => path ?? ""),
+  type: z.pipe(
+    searchEnum(["file", "dir"]),
+    z.transform((type) => type ?? "dir"),
+  ),
+  path: z.pipe(
+    searchString(),
+    z.transform((path) => path ?? ""),
+  ),
   editMode: searchBoolean(),
   lineNumber: searchPositiveInteger(),
 });

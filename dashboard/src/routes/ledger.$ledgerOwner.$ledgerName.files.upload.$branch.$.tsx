@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { z } from "zod";
+import * as z from "zod/mini";
 import LedgerUploadFilesPage from "@/features/ledger-editor/upload-files";
 import { createLedgerHead } from "@/common/lib/seo/ledger-head";
 import { requireSupportedBranch } from "@/features/ledger-editor/shared/lib/supported-branch";

@@ -328,10 +328,6 @@ const jaBql: Record<string, TranslationEntry> = {
     description:
       "Query error when a string function could build a string over the size limit; {name} is the BQL function name from the query",
   },
-  "page.bql.query": {
-    message: "クエリ",
-    description: "Sidebar navigation label for the BQL query page",
-  },
   "page.bql.queryResult": {
     message: "クエリ結果",
     description: "Label for a query result section header",

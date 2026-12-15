@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { parse } from "date-fns";
 import { enUS } from "date-fns/locale/en-US";
 import { fr } from "date-fns/locale/fr";
 import { de } from "date-fns/locale/de";
@@ -10,11 +11,11 @@ import {
   formatIsoDate,
   getDisplayPattern,
   getPatternHint,
-  parseStrictCalendarDate,
   rollingCalendarBounds,
   isoDateToCalendar,
   todayIsoDate,
 } from "../date-picker-utils";
+import { parseStrictCalendarDate } from "../date-picker-input";
 
 /**
  * One row per tested ordering. `typed` is the locale's own writing of
@@ -289,5 +290,54 @@ describe("parseStrictCalendarDate with localized digits", () => {
     ["a two-digit year", "۲۶/۱۰/۲۲"],
   ])("still refuses %s", (_name, typed) => {
     expect(parseStrictCalendarDate(typed, "yyyy/MM/dd")).toBeUndefined();
+  });
+});
+
+describe("isoDateToCalendar reads yyyy-MM-dd exactly as date-fns parse did", () => {
+  // It replaced `parse(isoDate, ISO_PATTERN, civil)`, which pulled date-fns'
+  // whole parser into the entry chunk (w1/m51); the calendar day must not move.
+  const inputs = [
+    "2024-02-29",
+    "2023-02-29",
+    "2024-12-31",
+    "2024-13-01",
+    "2024-00-10",
+    "2024-04-31",
+    "2024-04-00",
+    "0001-01-01",
+    "0000-01-01",
+    "0099-06-15",
+    "99-06-15",
+    "9999-12-31",
+    "12345-01-01",
+    "2024-1-5",
+    "2024-01-05 ",
+    "2024-01-05\n",
+    " 2024-01-05",
+    "2024-01-05T00:00",
+    "2024/01/05",
+    "2024-01-",
+    "",
+    "２０２４-01-05",
+    "2011-12-30",
+  ];
+  const civil = () => {
+    const date = new Date(0);
+    // The same UTC-field class the calendar uses, through its constructor.
+    return Object.setPrototypeOf(
+      date,
+      Object.getPrototypeOf(isoDateToCalendar("2000-01-01")),
+    ) as Date;
+  };
+  it.each(inputs)("%j", (input) => {
+    const expected = parse(input, ISO_PATTERN, civil());
+    const actual = isoDateToCalendar(input);
+    expect(Number.isNaN(actual.getTime())).toBe(
+      Number.isNaN(expected.getTime()),
+    );
+    if (!Number.isNaN(expected.getTime())) {
+      expect(actual.getTime()).toBe(expected.getTime());
+      expect(calendarToIsoDate(actual)).toBe(calendarToIsoDate(expected));
+    }
   });
 });

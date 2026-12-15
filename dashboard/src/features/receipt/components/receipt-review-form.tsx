@@ -24,9 +24,9 @@ import {
 import { DatePicker } from "@/common/components/ui/date-picker";
 import {
   ISO_PATTERN,
-  parseStrictCalendarDate,
   todayIsoDate,
 } from "@/common/components/ui/date-picker-utils";
+import { parseStrictCalendarDate } from "@/common/components/ui/date-picker-input";
 import {
   AccountCombobox,
   CurrencyCombobox,

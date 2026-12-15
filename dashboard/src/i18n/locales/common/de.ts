@@ -1414,6 +1414,118 @@ const deCommon: Record<string, TranslationEntry> = {
     message: "Optional. Wie ein Verkauf auswählt, welche Lose er abbaut.",
     description: "Help under the Open Account booking method select",
   },
+  // Sidebar labels for pages whose own catalog loads with the page (w1/m51).
+  "plaid.sidebar.label": {
+    message: "Banksynchronisierung",
+    description:
+      "Main ledger sidebar nav label for the bank/Plaid page — a stable noun that covers both the not-yet-connected (connect a bank) and already-connected (review bank transactions) states, unlike an action phrase such as 'Connect Bank'",
+  },
+  "page.bql.query": {
+    message: "Abfrage",
+    description: "Sidebar navigation label for the BQL query page",
+  },
+  "page.budget.budget": {
+    message: "Budget",
+    description: "Page title and label for the budget feature",
+  },
+  // Shared ledger-page and billing copy; the rest of userSettings loads with
+  // the settings pages (w1/m51).
+  "userSettings.invite": {
+    message: "Einladen",
+    description: "Invite action button",
+  },
+  "userSettings.dangerZone": {
+    message: "Gefahrenzone",
+    description: "Section title for dangerous account actions",
+  },
+  "userSettings.themeLight": {
+    message: "Hell",
+    description: "Light theme option",
+  },
+  "userSettings.themeSystem": {
+    message: "System",
+    description: "System theme option (follows OS preference)",
+  },
+  "userSettings.theme": {
+    message: "Design",
+    description: "Label for theme selection",
+  },
+  "userSettings.themeDark": {
+    message: "Dunkel",
+    description: "Dark theme option",
+  },
+  "userSettings.currentLanguage": {
+    message: "Sprache",
+    description: "Label showing current language selection",
+  },
+  "userSettings.monthly": {
+    message: "Monatlich",
+    description: "Monthly frequency option",
+  },
+  "userSettings.weekly": {
+    message: "Wöchentlich",
+    description: "Weekly frequency option",
+  },
+  "userSettings.manageOnGooglePlay": {
+    message: "Bei Google Play verwalten",
+    description: "Link to Google Play's subscriptions page",
+  },
+  "userSettings.billing": {
+    message: "Abrechnung",
+    description: "Section header for billing management",
+  },
+  "userSettings.freePlan": {
+    message: "Kostenloser Plan",
+    description: "Display name for the free tier",
+  },
+  "userSettings.enterprisePlan": {
+    message: "Unternehmen",
+    description: "Display name for the enterprise tier",
+  },
+  "userSettings.featureAutomationIntegrations": {
+    message: "Erweiterte Automatisierung und Integrationen",
+    description: "Plan feature from the pricing table",
+  },
+  "userSettings.featureMultiEntity": {
+    message: "Konsolidierung mehrerer Unternehmen",
+    description: "Plan feature from the pricing table",
+  },
+  "userSettings.featureOidcSso": {
+    message: "Einmalanmeldung (SSO) mit OIDC",
+    description:
+      "Plan feature from the pricing table; OIDC and SSO stay as written",
+  },
+  "userSettings.featureAutomaticBackups": {
+    message: "Automatische Sicherungen",
+    description: "Plan feature from the pricing table",
+  },
+  "userSettings.deferredStartAppStore": {
+    message: "Ihr App-Store-Plan endet am {date}. Dieser Plan beginnt dann.",
+    description: "A Stripe plan that starts when an App Store plan ends",
+  },
+  "userSettings.overlapGooglePlay": {
+    message:
+      "Ihr Google-Play-Plan läuft bis {date}, und dieser Plan wird heute berechnet.",
+    description:
+      "A Stripe plan charged today beside a running Google Play plan",
+  },
+  "userSettings.deferredStartGooglePlay": {
+    message: "Ihr Google-Play-Plan endet am {date}. Dieser Plan beginnt dann.",
+    description: "A Stripe plan that starts when a Google Play plan ends",
+  },
+  "userSettings.billedByAppStore": {
+    message: "Abrechnung über den App Store",
+    description: "Billing source on the plan card: the App Store",
+  },
+  "userSettings.overlapAppStore": {
+    message:
+      "Ihr App-Store-Plan läuft bis {date}, und dieser Plan wird heute berechnet.",
+    description: "A Stripe plan charged today beside a running App Store plan",
+  },
+  "userSettings.billedByGooglePlay": {
+    message: "Abrechnung über Google Play",
+    description: "Billing source on the plan card: Google Play",
+  },
 };
 
 export default deCommon;

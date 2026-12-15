@@ -1,6 +1,6 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import { InvalidAuthorizationLinkPage } from "@/common/root-route/not-found-page";
-import { z } from "zod";
+import * as z from "zod/mini";
 import IdentityOAuthConsentPage from "@/features/oauth/pages/identity-consent";
 import { handleConsentPost } from "@/features/oauth/funcs/handle-consent-post";
 import { identityOauthConsentLoader } from "@/features/oauth/funcs/identity-loader";

@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as z from "zod/mini";
 import {
   normalizeLedgerSearchValue,
   toLedgerFilterSearchParam,
@@ -65,13 +65,13 @@ export function isJournalDirectiveAction(
   return JOURNAL_DIRECTIVE_ACTIONS.some((directive) => directive === value);
 }
 
-export const accountsActionSearchSchema = z
-  .object({
-    action: z.unknown().optional(),
-    search: z.unknown().optional(),
-    type: z.unknown().optional(),
-  })
-  .transform((raw): AccountsActionSearch => {
+export const accountsActionSearchSchema = z.pipe(
+  z.object({
+    action: z.optional(z.unknown()),
+    search: z.optional(z.unknown()),
+    type: z.optional(z.unknown()),
+  }),
+  z.transform((raw): AccountsActionSearch => {
     const search: AccountsActionSearch = {};
     if (raw.action === OPEN_ACCOUNT_ACTION) search.action = OPEN_ACCOUNT_ACTION;
 
@@ -82,19 +82,20 @@ export const accountsActionSearchSchema = z
     if (type !== undefined && type !== ACCOUNT_TYPE_ALL) search.type = type;
 
     return search;
-  });
+  }),
+);
 
-export const journalActionSearchSchema = z
-  .object({
-    account: z.unknown().optional(),
-    filter: z.unknown().optional(),
-    time: z.unknown().optional(),
-    offset: z.unknown().optional(),
-    showMarkedEntries: z.unknown().optional(),
-    action: z.unknown().optional(),
-    directive: z.unknown().optional(),
-  })
-  .transform((raw): JournalActionSearch => {
+export const journalActionSearchSchema = z.pipe(
+  z.object({
+    account: z.optional(z.unknown()),
+    filter: z.optional(z.unknown()),
+    time: z.optional(z.unknown()),
+    offset: z.optional(z.unknown()),
+    showMarkedEntries: z.optional(z.unknown()),
+    action: z.optional(z.unknown()),
+    directive: z.optional(z.unknown()),
+  }),
+  z.transform((raw): JournalActionSearch => {
     const search: JournalActionSearch = {};
 
     const account = normalizeLedgerSearchValue(raw.account);
@@ -122,4 +123,5 @@ export const journalActionSearchSchema = z
     }
 
     return search;
-  });
+  }),
+);

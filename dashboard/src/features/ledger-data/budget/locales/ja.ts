@@ -24,10 +24,6 @@ const jaBudget: Record<string, TranslationEntry> = {
     description:
       "Same as budgetDeleteEntry, with the row's position when other rows read identically",
   },
-  "page.budget.budget": {
-    message: "予算",
-    description: "Page title and label for the budget feature",
-  },
   "page.budget.budgetAccountHelp": {
     message:
       "予算は1つの口座に適用されます（例: Expenses:Food:Groceries）。同じ口座と通貨の新しい指令は、その日付から有効になります。",

@@ -1,5 +1,5 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
-import { z } from "zod";
+import * as z from "zod/mini";
 import { searchString } from "@/common/lib/search-params/tolerant";
 import { legacyFilesRedirectHref } from "@/common/lib/router/files-workspace-path";
 

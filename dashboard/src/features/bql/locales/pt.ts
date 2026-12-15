@@ -345,10 +345,6 @@ const ptBql: Record<string, TranslationEntry> = {
     description:
       "Query error when a string function could build a string over the size limit; {name} is the BQL function name from the query",
   },
-  "page.bql.query": {
-    message: "Consulta",
-    description: "Sidebar navigation label for the BQL query page",
-  },
   "page.bql.queryResult": {
     message: "Resultado da consulta",
     description: "Label for a query result section header",

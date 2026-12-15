@@ -6,7 +6,8 @@ import {
   loadDateLocale,
 } from "@/common/lib/format/date-locale";
 import { SUPPORTED_LANGUAGES, type SupportedLanguage } from "./config";
-import en from "./locales/en";
+import { addRegisteredEnglish } from "./english";
+import en from "./locales/en-core";
 
 const localeLoaders = {
   en: async () => ({ default: en }),
@@ -49,6 +50,7 @@ export function createLocalization() {
     interpolation: { escapeValue: false, prefix: "{", suffix: "}" },
     react: { useSuspense: false },
   });
+  addRegisteredEnglish(i18n);
   let revision = 0;
   let dateLocale: Locale = defaultDateLocale;
   const dateLocales = new Map<SupportedLanguage, Locale>([

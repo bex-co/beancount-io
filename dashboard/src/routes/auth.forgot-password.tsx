@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import ForgotPasswordPage from "@/features/auth/pages/forgot-password-page";
-import { z } from "zod";
+import * as z from "zod/mini";
 import { searchString } from "@/common/lib/search-params/tolerant";
 
 const forgotPasswordSearchSchema = z.object({

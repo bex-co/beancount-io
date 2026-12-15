@@ -345,10 +345,6 @@ const skBql: Record<string, TranslationEntry> = {
     description:
       "Query error when a string function could build a string over the size limit; {name} is the BQL function name from the query",
   },
-  "page.bql.query": {
-    message: "Dotaz",
-    description: "Sidebar navigation label for the BQL query page",
-  },
   "page.bql.queryResult": {
     message: "Výsledok dotazu",
     description: "Label for a query result section header",

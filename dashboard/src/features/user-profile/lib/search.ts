@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as z from "zod/mini";
 import type { GetUserRepositoriesQueryVariables } from "@/graphql/definitions";
 import { searchEnum } from "@/common/lib/search-params/tolerant";
 import {
@@ -62,14 +62,14 @@ export interface UserProfileSearch {
  * same list. Unknown sorts, unusable counts and a mistyped tab coerce to the
  * defaults instead of throwing a SearchParamError (an HTTP 500 during SSR).
  */
-export const userProfileSearchSchema = z
-  .object({
+export const userProfileSearchSchema = z.pipe(
+  z.object({
     tab: searchEnum(USER_PROFILE_TAB_SPELLINGS),
-    q: z.unknown().optional(),
-    sort: z.unknown().optional(),
-    show: z.unknown().optional(),
-  })
-  .transform((raw): UserProfileSearch => {
+    q: z.optional(z.unknown()),
+    sort: z.optional(z.unknown()),
+    show: z.optional(z.unknown()),
+  }),
+  z.transform((raw): UserProfileSearch => {
     const search: UserProfileSearch = {
       // Present even when undefined: the router lays this result over the raw
       // URL search, so leaving the key out kept a mistyped tab, which selected
@@ -94,7 +94,8 @@ export const userProfileSearchSchema = z
     if (show !== undefined) search.show = show;
 
     return search;
-  });
+  }),
+);
 
 /**
  * The `getUserRepositories` reads the collection makes for a search: its first

@@ -1,4 +1,21 @@
-import { formatHex, formatRgb, parse } from "culori";
+import {
+  formatHex,
+  formatRgb,
+  modeHsl,
+  modeOklab,
+  modeOklch,
+  modeRgb,
+  parse,
+  useMode as registerMode,
+} from "culori/fn";
+
+// Only the spaces the theme and palettes are written in. The default entry
+// registers every space culori knows, which every report page downloaded
+// before it could hydrate (w1/m51).
+registerMode(modeRgb);
+registerMode(modeHsl);
+registerMode(modeOklab);
+registerMode(modeOklch);
 
 /**
  * Apply opacity to a color

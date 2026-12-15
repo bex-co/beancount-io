@@ -24,10 +24,6 @@ const caBudget: Record<string, TranslationEntry> = {
     description:
       "Same as budgetDeleteEntry, with the row's position when other rows read identically",
   },
-  "page.budget.budget": {
-    message: "Pressupost",
-    description: "Page title and label for the budget feature",
-  },
   "page.budget.budgetAccountHelp": {
     message:
       "Els pressupostos s'apliquen a un sol compte, p. ex. Expenses:Food:Groceries. Una directiva més recent per al mateix compte i moneda entra en vigor en la seva data.",

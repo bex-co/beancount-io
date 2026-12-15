@@ -1,3 +1,4 @@
+import "../../english";
 import { useQuery } from "@apollo/client/react";
 import { Button } from "@/common/components/ui/button";
 import { User, Palette, CreditCard, Clock, AlertCircle } from "lucide-react";

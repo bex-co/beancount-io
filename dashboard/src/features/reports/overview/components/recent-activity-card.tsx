@@ -11,13 +11,31 @@ import {
   isJournalTransaction,
   type JournalDirectiveType,
 } from "@/common/types/journal";
-import {
-  JournalTable,
-  type JournalTableItem,
-} from "@/features/journal/components/journal-table";
+import type { JournalTableItem } from "@/features/journal/components/journal-table";
+import { ErrorBoundary } from "@/common/components/error-boundary";
+import { KeepServerMarkup } from "@/common/components/keep-server-markup";
+import { RouteChunkError } from "@/common/root-route/route-chunk-error";
+import { lazyComponent } from "@/common/lib/lazy-component";
 import { NEW_TRANSACTION_ACTION_SEARCH } from "@/common/lib/ledger-action-search";
 import { useRecentTransactions } from "../hooks/use-recent-transactions";
 import { toLocalISODate } from "../lib/overview-utils";
+
+// The Journal's rows are drawn by the server; their code (the Journal's
+// table) hydrates them after the page around them, not before (w1/m51).
+const journalTable = lazyComponent(
+  () => import("@/features/journal/components/journal-table"),
+  (module) => module.JournalTable,
+);
+const JournalTable = journalTable.Component;
+void journalTable.load().catch(() => {});
+
+const rowsPending = (
+  <div className="space-y-1 px-5 py-4">
+    {Array.from({ length: 5 }).map((_, index) => (
+      <div key={index} className="h-14 animate-pulse rounded-lg bg-muted/60" />
+    ))}
+  </div>
+);
 
 const EntryContextDialog = lazy(async () => {
   const module =
@@ -160,34 +178,31 @@ export function RecentActivityCard({
                 />
               </div>
             ) : loading && !data ? (
-              <div className="space-y-1 px-5 py-4">
-                {Array.from({ length: 5 }).map((_, index) => (
-                  <div
-                    key={index}
-                    className="h-14 animate-pulse rounded-lg bg-muted/60"
-                  />
-                ))}
-              </div>
+              rowsPending
             ) : transactions.length === 0 ? (
               <div className="px-6 py-12 text-center text-sm text-muted-foreground">
                 {t("page.overview.noRecentActivity")}
               </div>
             ) : (
-              <JournalTable
-                layout="days"
-                money={money}
-                data={transactions}
-                showMetadata={false}
-                showPostings={false}
-                ledgerOwner={ledgerOwner}
-                ledgerName={ledgerName}
-                label={t("page.overview.recentActivity")}
-                onEntryClick={(entry, opener) => {
-                  entryOpenerRef.current = opener;
-                  setSelectedEntry(entry);
-                  setIsEntryOpen(true);
-                }}
-              />
+              <KeepServerMarkup pending={rowsPending}>
+                <ErrorBoundary fallback={<RouteChunkError />}>
+                  <JournalTable
+                    layout="days"
+                    money={money}
+                    data={transactions}
+                    showMetadata={false}
+                    showPostings={false}
+                    ledgerOwner={ledgerOwner}
+                    ledgerName={ledgerName}
+                    label={t("page.overview.recentActivity")}
+                    onEntryClick={(entry, opener) => {
+                      entryOpenerRef.current = opener;
+                      setSelectedEntry(entry);
+                      setIsEntryOpen(true);
+                    }}
+                  />
+                </ErrorBoundary>
+              </KeepServerMarkup>
             )}
           </CardContent>
         </Card>

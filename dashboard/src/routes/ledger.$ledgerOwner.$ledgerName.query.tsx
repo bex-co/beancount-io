@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { z } from "zod";
+import * as z from "zod/mini";
 import { searchString } from "@/common/lib/search-params/tolerant";
 import LedgerQueryPage from "@/features/bql/pages";
 import { createLedgerHead } from "@/common/lib/seo/ledger-head";

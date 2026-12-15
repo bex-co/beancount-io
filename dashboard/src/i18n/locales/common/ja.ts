@@ -1383,6 +1383,120 @@ const jaCommon: Record<string, TranslationEntry> = {
     message: "任意。売却時にどのロットを減らすかを決めます。",
     description: "Help under the Open Account booking method select",
   },
+  // Sidebar labels for pages whose own catalog loads with the page (w1/m51).
+  "plaid.sidebar.label": {
+    message: "銀行同期",
+    description:
+      "Main ledger sidebar nav label for the bank/Plaid page — a stable noun that covers both the not-yet-connected (connect a bank) and already-connected (review bank transactions) states, unlike an action phrase such as 'Connect Bank'",
+  },
+  "page.bql.query": {
+    message: "クエリ",
+    description: "Sidebar navigation label for the BQL query page",
+  },
+  "page.budget.budget": {
+    message: "予算",
+    description: "Page title and label for the budget feature",
+  },
+  // Shared ledger-page and billing copy; the rest of userSettings loads with
+  // the settings pages (w1/m51).
+  "userSettings.invite": {
+    message: "招待",
+    description: "Invite action button",
+  },
+  "userSettings.dangerZone": {
+    message: "危険ゾーン",
+    description: "Section title for dangerous account actions",
+  },
+  "userSettings.themeLight": {
+    message: "ライト",
+    description: "Light theme option",
+  },
+  "userSettings.themeSystem": {
+    message: "システム",
+    description: "System theme option (follows OS preference)",
+  },
+  "userSettings.theme": {
+    message: "テーマ",
+    description: "Label for theme selection",
+  },
+  "userSettings.themeDark": {
+    message: "ダーク",
+    description: "Dark theme option",
+  },
+  "userSettings.currentLanguage": {
+    message: "言語",
+    description: "Label showing current language selection",
+  },
+  "userSettings.monthly": {
+    message: "毎月",
+    description: "Monthly frequency option",
+  },
+  "userSettings.weekly": {
+    message: "毎週",
+    description: "Weekly frequency option",
+  },
+  "userSettings.manageOnGooglePlay": {
+    message: "Google Play で管理",
+    description: "Link to Google Play's subscriptions page",
+  },
+  "userSettings.billing": {
+    message: "請求",
+    description: "Section header for billing management",
+  },
+  "userSettings.freePlan": {
+    message: "無料プラン",
+    description: "Display name for the free tier",
+  },
+  "userSettings.enterprisePlan": {
+    message: "エンタープライズ",
+    description: "Display name for the enterprise tier",
+  },
+  "userSettings.featureAutomationIntegrations": {
+    message: "高度な自動化と連携",
+    description: "Plan feature from the pricing table",
+  },
+  "userSettings.featureMultiEntity": {
+    message: "複数事業体の連結",
+    description: "Plan feature from the pricing table",
+  },
+  "userSettings.featureOidcSso": {
+    message: "OIDC によるシングルサインオン（SSO）",
+    description:
+      "Plan feature from the pricing table; OIDC and SSO stay as written",
+  },
+  "userSettings.featureAutomaticBackups": {
+    message: "自動バックアップ",
+    description: "Plan feature from the pricing table",
+  },
+  "userSettings.deferredStartAppStore": {
+    message:
+      "App Store のプランは {date} に終了します。このプランはその時点で開始します。",
+    description: "A Stripe plan that starts when an App Store plan ends",
+  },
+  "userSettings.overlapGooglePlay": {
+    message:
+      "Google Play のプランは {date} まで続き、このプランは本日請求されます。",
+    description:
+      "A Stripe plan charged today beside a running Google Play plan",
+  },
+  "userSettings.deferredStartGooglePlay": {
+    message:
+      "Google Play のプランは {date} に終了します。このプランはその時点で開始します。",
+    description: "A Stripe plan that starts when a Google Play plan ends",
+  },
+  "userSettings.billedByAppStore": {
+    message: "App Store で請求",
+    description: "Billing source on the plan card: the App Store",
+  },
+  "userSettings.overlapAppStore": {
+    message:
+      "App Store のプランは {date} まで続き、このプランは本日請求されます。",
+    description: "A Stripe plan charged today beside a running App Store plan",
+  },
+  "userSettings.billedByGooglePlay": {
+    message: "Google Play で請求",
+    description: "Billing source on the plan card: Google Play",
+  },
 };
 
 export default jaCommon;

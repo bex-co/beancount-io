@@ -19,11 +19,6 @@ const zhPlaid: Record<string, TranslationEntry> = {
     message: "✓ 连接成功",
     description: "Success message shown when bank is connected",
   },
-  "plaid.sidebar.label": {
-    message: "银行同步",
-    description:
-      "Main ledger sidebar nav label for the bank/Plaid page — a stable noun that covers both the not-yet-connected (connect a bank) and already-connected (review bank transactions) states, unlike an action phrase such as 'Connect Bank'",
-  },
 
   // Onboarding State - Header
   "plaid.onboarding.title": {

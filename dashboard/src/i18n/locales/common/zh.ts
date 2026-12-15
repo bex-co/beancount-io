@@ -1352,6 +1352,116 @@ const zhCommon: Record<string, TranslationEntry> = {
     message: "可选。卖出时选择减少哪些批次。",
     description: "Help under the Open Account booking method select",
   },
+  // Sidebar labels for pages whose own catalog loads with the page (w1/m51).
+  "plaid.sidebar.label": {
+    message: "银行同步",
+    description:
+      "Main ledger sidebar nav label for the bank/Plaid page — a stable noun that covers both the not-yet-connected (connect a bank) and already-connected (review bank transactions) states, unlike an action phrase such as 'Connect Bank'",
+  },
+  "page.bql.query": {
+    message: "查询",
+    description: "Sidebar navigation label for the BQL query page",
+  },
+  "page.budget.budget": {
+    message: "预算",
+    description: "Page title and label for the budget feature",
+  },
+  // Shared ledger-page and billing copy; the rest of userSettings loads with
+  // the settings pages (w1/m51).
+  "userSettings.invite": {
+    message: "邀请",
+    description: "Invite action button",
+  },
+  "userSettings.dangerZone": {
+    message: "危险区域",
+    description: "Section title for dangerous account actions",
+  },
+  "userSettings.themeLight": {
+    message: "浅色",
+    description: "Light theme option",
+  },
+  "userSettings.themeSystem": {
+    message: "跟随系统",
+    description: "System theme option (follows OS preference)",
+  },
+  "userSettings.theme": {
+    message: "主题",
+    description: "Label for theme selection",
+  },
+  "userSettings.themeDark": {
+    message: "深色",
+    description: "Dark theme option",
+  },
+  "userSettings.currentLanguage": {
+    message: "当前语言",
+    description: "Label showing current language selection",
+  },
+  "userSettings.monthly": {
+    message: "每月",
+    description: "Monthly frequency option",
+  },
+  "userSettings.weekly": {
+    message: "每周",
+    description: "Weekly frequency option",
+  },
+  "userSettings.manageOnGooglePlay": {
+    message: "在 Google Play 上管理",
+    description: "Link to Google Play's subscriptions page",
+  },
+  "userSettings.billing": {
+    message: "账单",
+    description: "Section header for billing management",
+  },
+  "userSettings.freePlan": {
+    message: "免费计划",
+    description: "Display name for the free tier",
+  },
+  "userSettings.enterprisePlan": {
+    message: "企业版",
+    description: "Display name for the enterprise tier",
+  },
+  "userSettings.featureAutomationIntegrations": {
+    message: "高级自动化与集成",
+    description: "Plan feature from the pricing table",
+  },
+  "userSettings.featureMultiEntity": {
+    message: "多实体合并",
+    description: "Plan feature from the pricing table",
+  },
+  "userSettings.featureOidcSso": {
+    message: "基于 OIDC 的单点登录（SSO）",
+    description:
+      "Plan feature from the pricing table; OIDC and SSO stay as written",
+  },
+  "userSettings.featureAutomaticBackups": {
+    message: "自动备份",
+    description: "Plan feature from the pricing table",
+  },
+  "userSettings.deferredStartAppStore": {
+    message: "你的 App Store 计划将于 {date} 结束，此计划届时开始。",
+    description: "A Stripe plan that starts when an App Store plan ends",
+  },
+  "userSettings.overlapGooglePlay": {
+    message: "你的 Google Play 计划持续到 {date}，此计划今天开始扣款。",
+    description:
+      "A Stripe plan charged today beside a running Google Play plan",
+  },
+  "userSettings.deferredStartGooglePlay": {
+    message: "你的 Google Play 计划将于 {date} 结束，此计划届时开始。",
+    description: "A Stripe plan that starts when a Google Play plan ends",
+  },
+  "userSettings.billedByAppStore": {
+    message: "通过 App Store 计费",
+    description: "Billing source on the plan card: the App Store",
+  },
+  "userSettings.overlapAppStore": {
+    message: "你的 App Store 计划持续到 {date}，此计划今天开始扣款。",
+    description: "A Stripe plan charged today beside a running App Store plan",
+  },
+  "userSettings.billedByGooglePlay": {
+    message: "通过 Google Play 计费",
+    description: "Billing source on the plan card: Google Play",
+  },
 };
 
 export default zhCommon;

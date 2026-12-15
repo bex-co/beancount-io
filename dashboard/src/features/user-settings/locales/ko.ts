@@ -136,17 +136,9 @@ const koUserSettings: Record<string, TranslationEntry> = {
     message: "생성 중...",
     description: "Button text while creating key",
   },
-  "userSettings.currentLanguage": {
-    message: "언어",
-    description: "Label showing current language selection",
-  },
   "userSettings.customizeAppearance": {
     message: "애플리케이션의 외관과 느낌을 사용자 지정",
     description: "Description for appearance settings",
-  },
-  "userSettings.dangerZone": {
-    message: "위험 구역",
-    description: "Section title for dangerous account actions",
   },
   "userSettings.dark": {
     message: "다크",
@@ -254,10 +246,6 @@ const koUserSettings: Record<string, TranslationEntry> = {
   "userSettings.general": {
     message: "일반",
     description: "General settings section label",
-  },
-  "userSettings.invite": {
-    message: "초대",
-    description: "Invite action button",
   },
   "userSettings.irreversibleActions": {
     message: "되돌릴 수 없는 파괴적인 작업",
@@ -378,10 +366,6 @@ const koUserSettings: Record<string, TranslationEntry> = {
     message: "구독 및 청구 관리",
     description: "Description for subscription section",
   },
-  "userSettings.monthly": {
-    message: "매월",
-    description: "Monthly frequency option",
-  },
   "userSettings.neverUsed": {
     message: "사용한 적 없음",
     description: "Status when key has never been used",
@@ -461,45 +445,14 @@ const koUserSettings: Record<string, TranslationEntry> = {
     message: "갱신일",
     description: "Label for subscription renewal date",
   },
-  "userSettings.deferredStartAppStore": {
-    message: "App Store 플랜은 {date}에 종료됩니다. 이 플랜은 그때 시작됩니다.",
-    description: "A Stripe plan that starts when an App Store plan ends",
-  },
-  "userSettings.deferredStartGooglePlay": {
-    message:
-      "Google Play 플랜은 {date}에 종료됩니다. 이 플랜은 그때 시작됩니다.",
-    description: "A Stripe plan that starts when a Google Play plan ends",
-  },
-  "userSettings.overlapAppStore": {
-    message: "App Store 플랜은 {date}까지 유지되며 이 플랜은 오늘 청구됩니다.",
-    description: "A Stripe plan charged today beside a running App Store plan",
-  },
-  "userSettings.overlapGooglePlay": {
-    message:
-      "Google Play 플랜은 {date}까지 유지되며 이 플랜은 오늘 청구됩니다.",
-    description:
-      "A Stripe plan charged today beside a running Google Play plan",
-  },
   "userSettings.billedByStripe": {
     message: "Stripe로 청구",
     description: "Billing source on the plan card: Stripe",
-  },
-  "userSettings.billedByAppStore": {
-    message: "App Store로 청구",
-    description: "Billing source on the plan card: the App Store",
-  },
-  "userSettings.billedByGooglePlay": {
-    message: "Google Play로 청구",
-    description: "Billing source on the plan card: Google Play",
   },
   "userSettings.appStoreManagePath": {
     message: "iPhone 또는 iPad에서 관리하세요: 설정 → 사용자 이름 → 구독.",
     description:
       "Where an App Store plan is managed; Apple has no web page for it",
-  },
-  "userSettings.manageOnGooglePlay": {
-    message: "Google Play에서 관리",
-    description: "Link to Google Play's subscriptions page",
   },
   "userSettings.planEndsOn": {
     message: "{date}에 종료",
@@ -593,22 +546,6 @@ const koUserSettings: Record<string, TranslationEntry> = {
     message: "시스템",
     description: "System theme option",
   },
-  "userSettings.theme": {
-    message: "테마",
-    description: "Label for theme selection",
-  },
-  "userSettings.themeDark": {
-    message: "다크",
-    description: "Dark theme option",
-  },
-  "userSettings.themeLight": {
-    message: "라이트",
-    description: "Light theme option",
-  },
-  "userSettings.themeSystem": {
-    message: "시스템",
-    description: "System theme option (follows OS preference)",
-  },
   "userSettings.titleMaxLength": {
     message: "제목은 100자 미만이어야 합니다",
     description: "Validation error for title too long",
@@ -632,10 +569,6 @@ const koUserSettings: Record<string, TranslationEntry> = {
   "userSettings.userProfile": {
     message: "사용자 프로필",
     description: "Section title for user profile settings",
-  },
-  "userSettings.weekly": {
-    message: "매주",
-    description: "Weekly frequency option",
   },
   "userSettings.yesDeleteMyAccount": {
     message: "예, 내 계정을 삭제합니다",
@@ -690,14 +623,6 @@ const koUserSettings: Record<string, TranslationEntry> = {
     message: "현재 플랜",
     description: "Badge label for the user's current subscription tier",
   },
-  "userSettings.freePlan": {
-    message: "무료 플랜",
-    description: "Display name for the free tier",
-  },
-  "userSettings.enterprisePlan": {
-    message: "엔터프라이즈",
-    description: "Display name for the enterprise tier",
-  },
   "userSettings.usage": {
     message: "사용량",
     description: "Section header for usage overview",
@@ -710,10 +635,6 @@ const koUserSettings: Record<string, TranslationEntry> = {
     message: "{used} / {max} 원장",
     description:
       "Ledger quota count display. The unit agrees with the maximum {count}.",
-  },
-  "userSettings.billing": {
-    message: "청구",
-    description: "Section header for billing management",
   },
   "userSettings.unlimited": {
     message: "무제한",
@@ -1162,23 +1083,6 @@ const koUserSettings: Record<string, TranslationEntry> = {
   "userSettings.planChangeUseAnotherCard": {
     message: "다른 카드 사용",
     description: "Button that opens billing settings to change the card",
-  },
-  "userSettings.featureAutomaticBackups": {
-    message: "자동 백업",
-    description: "Plan feature from the pricing table",
-  },
-  "userSettings.featureAutomationIntegrations": {
-    message: "고급 자동화 및 연동",
-    description: "Plan feature from the pricing table",
-  },
-  "userSettings.featureOidcSso": {
-    message: "OIDC 기반 통합 인증(SSO)",
-    description:
-      "Plan feature from the pricing table; OIDC and SSO stay as written",
-  },
-  "userSettings.featureMultiEntity": {
-    message: "여러 법인 통합",
-    description: "Plan feature from the pricing table",
   },
 };
 

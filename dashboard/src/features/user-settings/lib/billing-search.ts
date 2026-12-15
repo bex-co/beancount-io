@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as z from "zod/mini";
 import { UPGRADE_SURFACES } from "@/common/analytics";
 import { getSafeRedirectPath } from "@/common/lib/auth/auth";
 import { searchEnum, searchString } from "@/common/lib/search-params/tolerant";
@@ -19,9 +19,12 @@ export const billingSearchSchema = z.object({
   // Stripe.js returning from a redirect-only bank approval of a plan change.
   payment_intent: searchString(),
   redirect_status: searchString(),
-  return: searchString()
-    .transform((path) => getSafeRedirectPath(path))
-    .optional(),
+  return: z.optional(
+    z.pipe(
+      searchString(),
+      z.transform((path) => getSafeRedirectPath(path)),
+    ),
+  ),
   plan: searchEnum(SUBSCRIPTION_TIERS),
   billing: searchEnum(BILLING_CYCLES),
   // A surface this app does not know (the pricing page's) is a plain deep link.

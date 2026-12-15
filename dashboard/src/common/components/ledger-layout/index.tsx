@@ -32,9 +32,24 @@ import { cn } from "@/common/lib/utils/utils.ts";
 import { LayoutHeader } from "./layout-header";
 import { isReactNative } from "@/common/providers/react-native-bridge-provider/react-native-bridge";
 import { useRefreshFailedToast } from "@/common/hooks/use-refresh-failed-toast";
-import { useState } from "react";
+import { memo, Suspense, useState } from "react";
 
 const COMMIT_DETAIL_PATH = /\/commit\/[^/]+\/?$/i;
+
+/**
+ * The page under the header and sidebar, in its own Suspense boundary: React
+ * hydrates and commits the ledger's header and sidebar first, so their
+ * controls accept a click while the page's own tables and cards still hydrate
+ * (w1/m51). Memoized, so a layout render does not reach the page while it is
+ * still dehydrated.
+ */
+const LedgerPage = memo(function LedgerPage() {
+  return (
+    <Suspense fallback={<ReportLoadingState />}>
+      <Outlet />
+    </Suspense>
+  );
+});
 
 /**
  * Ledger layout component
@@ -226,7 +241,7 @@ export function LedgerLayout() {
                         onRetry={() => router.invalidate()}
                       >
                         <LedgerPrintAppearance>
-                          <Outlet />
+                          <LedgerPage />
                         </LedgerPrintAppearance>
                       </ErrorBoundary>
                     )}

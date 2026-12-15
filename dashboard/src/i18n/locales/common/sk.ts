@@ -1444,6 +1444,119 @@ const skCommon: Record<string, TranslationEntry> = {
     message: "Voliteľné. Ako predaj vyberá, ktoré loty zníži.",
     description: "Help under the Open Account booking method select",
   },
+  // Sidebar labels for pages whose own catalog loads with the page (w1/m51).
+  "plaid.sidebar.label": {
+    message: "Banková synchronizácia",
+    description:
+      "Main ledger sidebar nav label for the bank/Plaid page — a stable noun that covers both the not-yet-connected (connect a bank) and already-connected (review bank transactions) states, unlike an action phrase such as 'Connect Bank'",
+  },
+  "page.bql.query": {
+    message: "Dotaz",
+    description: "Sidebar navigation label for the BQL query page",
+  },
+  "page.budget.budget": {
+    message: "Rozpočet",
+    description: "Page title and label for the budget feature",
+  },
+  // Shared ledger-page and billing copy; the rest of userSettings loads with
+  // the settings pages (w1/m51).
+  "userSettings.invite": {
+    message: "Pozvať",
+    description: "Invite action button",
+  },
+  "userSettings.dangerZone": {
+    message: "Nebezpečná zóna",
+    description: "Section title for dangerous account actions",
+  },
+  "userSettings.themeLight": {
+    message: "Svetlá",
+    description: "Light theme option",
+  },
+  "userSettings.themeSystem": {
+    message: "Systémová",
+    description: "System theme option (follows OS preference)",
+  },
+  "userSettings.theme": {
+    message: "Téma",
+    description: "Label for theme selection",
+  },
+  "userSettings.themeDark": {
+    message: "Tmavá",
+    description: "Dark theme option",
+  },
+  "userSettings.currentLanguage": {
+    message: "Jazyk",
+    description: "Label showing current language selection",
+  },
+  "userSettings.monthly": {
+    message: "Mesačne",
+    description: "Monthly frequency option",
+  },
+  "userSettings.weekly": {
+    message: "Týždenne",
+    description: "Weekly frequency option",
+  },
+  "userSettings.manageOnGooglePlay": {
+    message: "Spravovať v Google Play",
+    description: "Link to Google Play's subscriptions page",
+  },
+  "userSettings.billing": {
+    message: "Fakturácia",
+    description: "Section header for billing management",
+  },
+  "userSettings.freePlan": {
+    message: "Bezplatný plán",
+    description: "Display name for the free tier",
+  },
+  "userSettings.enterprisePlan": {
+    message: "Podnikový",
+    description: "Display name for the enterprise tier",
+  },
+  "userSettings.featureAutomationIntegrations": {
+    message: "Pokročilá automatizácia a integrácie",
+    description: "Plan feature from the pricing table",
+  },
+  "userSettings.featureMultiEntity": {
+    message: "Konsolidácia viacerých subjektov",
+    description: "Plan feature from the pricing table",
+  },
+  "userSettings.featureOidcSso": {
+    message: "Jednotné prihlásenie (SSO) cez OIDC",
+    description:
+      "Plan feature from the pricing table; OIDC and SSO stay as written",
+  },
+  "userSettings.featureAutomaticBackups": {
+    message: "Automatické zálohy",
+    description: "Plan feature from the pricing table",
+  },
+  "userSettings.deferredStartAppStore": {
+    message: "Váš plán z App Store sa končí {date}. Tento plán sa vtedy začne.",
+    description: "A Stripe plan that starts when an App Store plan ends",
+  },
+  "userSettings.overlapGooglePlay": {
+    message:
+      "Váš plán z Google Play platí do {date} a tento plán sa strhne dnes.",
+    description:
+      "A Stripe plan charged today beside a running Google Play plan",
+  },
+  "userSettings.deferredStartGooglePlay": {
+    message:
+      "Váš plán z Google Play sa končí {date}. Tento plán sa vtedy začne.",
+    description: "A Stripe plan that starts when a Google Play plan ends",
+  },
+  "userSettings.billedByAppStore": {
+    message: "Fakturované cez App Store",
+    description: "Billing source on the plan card: the App Store",
+  },
+  "userSettings.overlapAppStore": {
+    message:
+      "Váš plán z App Store platí do {date} a tento plán sa strhne dnes.",
+    description: "A Stripe plan charged today beside a running App Store plan",
+  },
+  "userSettings.billedByGooglePlay": {
+    message: "Fakturované cez Google Play",
+    description: "Billing source on the plan card: Google Play",
+  },
 };
 
 export default skCommon;

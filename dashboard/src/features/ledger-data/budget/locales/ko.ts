@@ -24,10 +24,6 @@ const koBudget: Record<string, TranslationEntry> = {
     description:
       "Same as budgetDeleteEntry, with the row's position when other rows read identically",
   },
-  "page.budget.budget": {
-    message: "예산",
-    description: "Page title and label for the budget feature",
-  },
   "page.budget.budgetAccountHelp": {
     message:
       "예산은 하나의 계정에 적용됩니다(예: Expenses:Food:Groceries). 동일한 계정과 통화의 새 지시문은 해당 날짜부터 적용됩니다.",

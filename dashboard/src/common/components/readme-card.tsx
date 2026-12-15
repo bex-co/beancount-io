@@ -12,7 +12,10 @@ import { flushSync } from "react-dom";
 import { Link } from "@tanstack/react-router";
 import { useLedgerReadme } from "@/common/hooks/use-ledger-readme";
 import type { InitialLedgerReadme } from "@/common/lib/ledger-readme";
-import { MarkdownRenderer } from "@/common/components/markdown-renderer";
+import { ErrorBoundary } from "@/common/components/error-boundary";
+import { KeepServerMarkup } from "@/common/components/keep-server-markup";
+import { RouteChunkError } from "@/common/root-route/route-chunk-error";
+import { lazyComponent } from "@/common/lib/lazy-component";
 import { Button } from "@/common/components/ui/button";
 import { Card, CardContent } from "@/common/components/ui/card";
 import { Skeleton } from "@/common/components/ui/skeleton";
@@ -21,6 +24,28 @@ import { useTranslations } from "@/common/hooks/use-translations";
 import { BookOpen, ChevronDown, ChevronUp, Pencil } from "lucide-react";
 import { decodeLedgerId } from "@/common/lib/utils/encode";
 import { cn } from "@/common/lib/utils/utils";
+
+// The Markdown parser is a sixth of a ledger page's JavaScript, and nothing
+// but the notes uses it: the page hydrates without it, the server's notes stay
+// on screen, and they hydrate once it arrives (w1/m51). The download starts
+// when this module evaluates, alongside hydration rather than after it.
+const markdown = lazyComponent(
+  () => import("@/common/components/markdown-renderer"),
+  (module) => module.MarkdownRenderer,
+);
+const MarkdownRenderer = markdown.Component;
+void markdown.load().catch(() => {});
+
+function ReadmeSkeleton() {
+  return (
+    <div className="space-y-3">
+      <Skeleton className="h-6 w-3/4" />
+      <Skeleton className="h-4 w-full" />
+      <Skeleton className="h-4 w-5/6" />
+      <Skeleton className="h-4 w-2/3" />
+    </div>
+  );
+}
 
 interface ReadmeCardProps {
   ledgerId: string;
@@ -211,12 +236,7 @@ export function ReadmeCard({
       <Card className="gap-0 py-0">
         {header}
         <CardContent className="px-4 py-4">
-          <div className="space-y-3">
-            <Skeleton className="h-6 w-3/4" />
-            <Skeleton className="h-4 w-full" />
-            <Skeleton className="h-4 w-5/6" />
-            <Skeleton className="h-4 w-2/3" />
-          </div>
+          <ReadmeSkeleton />
         </CardContent>
       </Card>
     );
@@ -234,11 +254,15 @@ export function ReadmeCard({
           className={cn("relative", collapsed && "max-h-52 overflow-hidden")}
           onClick={followFragment}
         >
-          <MarkdownRenderer
-            content={content}
-            headingOffset={headingOffset}
-            source={{ ledgerId, path }}
-          />
+          <KeepServerMarkup pending={<ReadmeSkeleton />}>
+            <ErrorBoundary fallback={<RouteChunkError />}>
+              <MarkdownRenderer
+                content={content}
+                headingOffset={headingOffset}
+                source={{ ledgerId, path }}
+              />
+            </ErrorBoundary>
+          </KeepServerMarkup>
           {collapsed && overflows && (
             <div
               aria-hidden="true"

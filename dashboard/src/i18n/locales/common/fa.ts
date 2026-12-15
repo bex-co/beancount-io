@@ -1403,6 +1403,120 @@ const faCommon: Record<string, TranslationEntry> = {
     message: "اختیاری. اینکه فروش کدام دسته‌ها را کاهش دهد.",
     description: "Help under the Open Account booking method select",
   },
+  // Sidebar labels for pages whose own catalog loads with the page (w1/m51).
+  "plaid.sidebar.label": {
+    message: "همگام‌سازی بانکی",
+    description:
+      "Main ledger sidebar nav label for the bank/Plaid page — a stable noun that covers both the not-yet-connected (connect a bank) and already-connected (review bank transactions) states, unlike an action phrase such as 'Connect Bank'",
+  },
+  "page.bql.query": {
+    message: "پرس‌وجو",
+    description: "Sidebar navigation label for the BQL query page",
+  },
+  "page.budget.budget": {
+    message: "بودجه",
+    description: "Page title and label for the budget feature",
+  },
+  // Shared ledger-page and billing copy; the rest of userSettings loads with
+  // the settings pages (w1/m51).
+  "userSettings.invite": {
+    message: "دعوت",
+    description: "Invite action button",
+  },
+  "userSettings.dangerZone": {
+    message: "منطقه خطر",
+    description: "Section title for dangerous account actions",
+  },
+  "userSettings.themeLight": {
+    message: "روشن",
+    description: "Light theme option",
+  },
+  "userSettings.themeSystem": {
+    message: "سیستم",
+    description: "System theme option (follows OS preference)",
+  },
+  "userSettings.theme": {
+    message: "تم",
+    description: "Label for theme selection",
+  },
+  "userSettings.themeDark": {
+    message: "تیره",
+    description: "Dark theme option",
+  },
+  "userSettings.currentLanguage": {
+    message: "زبان",
+    description: "Label showing current language selection",
+  },
+  "userSettings.monthly": {
+    message: "ماهانه",
+    description: "Monthly frequency option",
+  },
+  "userSettings.weekly": {
+    message: "هفتگی",
+    description: "Weekly frequency option",
+  },
+  "userSettings.manageOnGooglePlay": {
+    message: "مدیریت در Google Play",
+    description: "Link to Google Play's subscriptions page",
+  },
+  "userSettings.billing": {
+    message: "صورتحساب",
+    description: "Section header for billing management",
+  },
+  "userSettings.freePlan": {
+    message: "طرح رایگان",
+    description: "Display name for the free tier",
+  },
+  "userSettings.enterprisePlan": {
+    message: "سازمانی",
+    description: "Display name for the enterprise tier",
+  },
+  "userSettings.featureAutomationIntegrations": {
+    message: "خودکارسازی و یکپارچه‌سازی پیشرفته",
+    description: "Plan feature from the pricing table",
+  },
+  "userSettings.featureMultiEntity": {
+    message: "تجمیع چند نهاد",
+    description: "Plan feature from the pricing table",
+  },
+  "userSettings.featureOidcSso": {
+    message: "ورود یکپارچه (SSO) با OIDC",
+    description:
+      "Plan feature from the pricing table; OIDC and SSO stay as written",
+  },
+  "userSettings.featureAutomaticBackups": {
+    message: "پشتیبان‌گیری خودکار",
+    description: "Plan feature from the pricing table",
+  },
+  "userSettings.deferredStartAppStore": {
+    message:
+      "طرح App Store شما در {date} پایان می‌یابد. این طرح از همان زمان شروع می‌شود.",
+    description: "A Stripe plan that starts when an App Store plan ends",
+  },
+  "userSettings.overlapGooglePlay": {
+    message:
+      "طرح Google Play شما تا {date} ادامه دارد و هزینه این طرح امروز دریافت می‌شود.",
+    description:
+      "A Stripe plan charged today beside a running Google Play plan",
+  },
+  "userSettings.deferredStartGooglePlay": {
+    message:
+      "طرح Google Play شما در {date} پایان می‌یابد. این طرح از همان زمان شروع می‌شود.",
+    description: "A Stripe plan that starts when a Google Play plan ends",
+  },
+  "userSettings.billedByAppStore": {
+    message: "پرداخت از طریق App Store",
+    description: "Billing source on the plan card: the App Store",
+  },
+  "userSettings.overlapAppStore": {
+    message:
+      "طرح App Store شما تا {date} ادامه دارد و هزینه این طرح امروز دریافت می‌شود.",
+    description: "A Stripe plan charged today beside a running App Store plan",
+  },
+  "userSettings.billedByGooglePlay": {
+    message: "پرداخت از طریق Google Play",
+    description: "Billing source on the plan card: Google Play",
+  },
 };
 
 export default faCommon;

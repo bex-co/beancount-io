@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as z from "zod/mini";
 
 /**
  * Search params the authorization server puts on `/oauth/mobile-consent`.
@@ -10,9 +10,12 @@ import { z } from "zod";
  */
 export const mobileConsentSearchSchema = z.object({
   // ConsentRequest checks the UID format and renders the recovery page.
-  uid: z.string().min(1),
-  scope: z.string().min(1).max(512),
-  screen_hint: z.enum(["signup", "select_account"]).optional().catch(undefined),
+  uid: z.string().check(z.minLength(1)),
+  scope: z.string().check(z.minLength(1), z.maxLength(512)),
+  screen_hint: z.catch(
+    z.optional(z.enum(["signup", "select_account"])),
+    undefined,
+  ),
 });
 
 export type MobileConsentSearch = z.infer<typeof mobileConsentSearchSchema>;

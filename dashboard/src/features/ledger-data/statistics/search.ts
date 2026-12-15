@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as z from "zod/mini";
 
 export const LAST_ENTRY_SORTS = [
   "account-asc",
@@ -10,5 +10,5 @@ export const LAST_ENTRY_SORTS = [
 export const DEFAULT_LAST_ENTRY_SORT = "account-asc";
 
 export const statisticsSearchSchema = z.object({
-  lastEntrySort: z.enum(LAST_ENTRY_SORTS).optional().catch(undefined),
+  lastEntrySort: z.catch(z.optional(z.enum(LAST_ENTRY_SORTS)), undefined),
 });

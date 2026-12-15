@@ -24,10 +24,6 @@ const esBudget: Record<string, TranslationEntry> = {
     description:
       "Same as budgetDeleteEntry, with the row's position when other rows read identically",
   },
-  "page.budget.budget": {
-    message: "Presupuesto",
-    description: "Page title and label for the budget feature",
-  },
   "page.budget.budgetAccountHelp": {
     message:
       "Los presupuestos se aplican a una cuenta, p. ej. Expenses:Food:Groceries. Una directiva más reciente para la misma cuenta y moneda entra en vigor en su fecha.",

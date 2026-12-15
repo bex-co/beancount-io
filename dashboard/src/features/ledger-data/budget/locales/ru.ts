@@ -24,10 +24,6 @@ const ruBudget: Record<string, TranslationEntry> = {
     description:
       "Same as budgetDeleteEntry, with the row's position when other rows read identically",
   },
-  "page.budget.budget": {
-    message: "Бюджет",
-    description: "Page title and label for the budget feature",
-  },
   "page.budget.budgetAccountHelp": {
     message:
       "Бюджеты применяются к одному счёту, например Expenses:Food:Groceries. Более новая директива для того же счёта и валюты действует с указанной даты.",

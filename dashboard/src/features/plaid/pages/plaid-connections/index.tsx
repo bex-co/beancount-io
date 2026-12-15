@@ -1,3 +1,4 @@
+import "../../english";
 import { Building2, ChevronLeft, Loader2, Plus } from "lucide-react";
 import { Link, useParams } from "@tanstack/react-router";
 import { Button } from "@/common/components/ui/button";

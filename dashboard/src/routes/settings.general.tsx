@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { z } from "zod";
+import * as z from "zod/mini";
 import { oidcErrorSearch } from "@/features/auth/lib/oidc-error";
 import GeneralSettingsPage from "@/features/user-settings/pages/general";
 

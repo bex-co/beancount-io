@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import RegisterFlow from "@/features/auth/pages/register";
-import { z } from "zod";
+import * as z from "zod/mini";
 import {
   searchBoolean,
   searchString,

@@ -139,17 +139,9 @@ const jaUserSettings: Record<string, TranslationEntry> = {
     message: "作成中...",
     description: "Button text while creating key",
   },
-  "userSettings.currentLanguage": {
-    message: "言語",
-    description: "Label showing current language selection",
-  },
   "userSettings.customizeAppearance": {
     message: "アプリケーションの外観をカスタマイズ",
     description: "Description for appearance settings",
-  },
-  "userSettings.dangerZone": {
-    message: "危険ゾーン",
-    description: "Section title for dangerous account actions",
   },
   "userSettings.dark": {
     message: "ダーク",
@@ -258,10 +250,6 @@ const jaUserSettings: Record<string, TranslationEntry> = {
   "userSettings.general": {
     message: "一般",
     description: "General settings section label",
-  },
-  "userSettings.invite": {
-    message: "招待",
-    description: "Invite action button",
   },
   "userSettings.irreversibleActions": {
     message: "元に戻せない破壊的な操作",
@@ -382,10 +370,6 @@ const jaUserSettings: Record<string, TranslationEntry> = {
     message: "サブスクリプションと請求を管理",
     description: "Description for subscription section",
   },
-  "userSettings.monthly": {
-    message: "毎月",
-    description: "Monthly frequency option",
-  },
   "userSettings.neverUsed": {
     message: "未使用",
     description: "Status when key has never been used",
@@ -465,48 +449,15 @@ const jaUserSettings: Record<string, TranslationEntry> = {
     message: "更新日",
     description: "Label for subscription renewal date",
   },
-  "userSettings.deferredStartAppStore": {
-    message:
-      "App Store のプランは {date} に終了します。このプランはその時点で開始します。",
-    description: "A Stripe plan that starts when an App Store plan ends",
-  },
-  "userSettings.deferredStartGooglePlay": {
-    message:
-      "Google Play のプランは {date} に終了します。このプランはその時点で開始します。",
-    description: "A Stripe plan that starts when a Google Play plan ends",
-  },
-  "userSettings.overlapAppStore": {
-    message:
-      "App Store のプランは {date} まで続き、このプランは本日請求されます。",
-    description: "A Stripe plan charged today beside a running App Store plan",
-  },
-  "userSettings.overlapGooglePlay": {
-    message:
-      "Google Play のプランは {date} まで続き、このプランは本日請求されます。",
-    description:
-      "A Stripe plan charged today beside a running Google Play plan",
-  },
   "userSettings.billedByStripe": {
     message: "Stripe で請求",
     description: "Billing source on the plan card: Stripe",
-  },
-  "userSettings.billedByAppStore": {
-    message: "App Store で請求",
-    description: "Billing source on the plan card: the App Store",
-  },
-  "userSettings.billedByGooglePlay": {
-    message: "Google Play で請求",
-    description: "Billing source on the plan card: Google Play",
   },
   "userSettings.appStoreManagePath": {
     message:
       "iPhone または iPad で管理してください: 設定 → ユーザ名 → サブスクリプション。",
     description:
       "Where an App Store plan is managed; Apple has no web page for it",
-  },
-  "userSettings.manageOnGooglePlay": {
-    message: "Google Play で管理",
-    description: "Link to Google Play's subscriptions page",
   },
   "userSettings.planEndsOn": {
     message: "{date} に終了",
@@ -600,22 +551,6 @@ const jaUserSettings: Record<string, TranslationEntry> = {
     message: "システム",
     description: "System theme option",
   },
-  "userSettings.theme": {
-    message: "テーマ",
-    description: "Label for theme selection",
-  },
-  "userSettings.themeDark": {
-    message: "ダーク",
-    description: "Dark theme option",
-  },
-  "userSettings.themeLight": {
-    message: "ライト",
-    description: "Light theme option",
-  },
-  "userSettings.themeSystem": {
-    message: "システム",
-    description: "System theme option (follows OS preference)",
-  },
   "userSettings.titleMaxLength": {
     message: "タイトルは100文字未満にしてください",
     description: "Validation error for title too long",
@@ -639,10 +574,6 @@ const jaUserSettings: Record<string, TranslationEntry> = {
   "userSettings.userProfile": {
     message: "ユーザープロフィール",
     description: "Section title for user profile settings",
-  },
-  "userSettings.weekly": {
-    message: "毎週",
-    description: "Weekly frequency option",
   },
   "userSettings.yesDeleteMyAccount": {
     message: "はい、アカウントを削除します",
@@ -697,14 +628,6 @@ const jaUserSettings: Record<string, TranslationEntry> = {
     message: "現在のプラン",
     description: "Badge label for the user's current subscription tier",
   },
-  "userSettings.freePlan": {
-    message: "無料プラン",
-    description: "Display name for the free tier",
-  },
-  "userSettings.enterprisePlan": {
-    message: "エンタープライズ",
-    description: "Display name for the enterprise tier",
-  },
   "userSettings.usage": {
     message: "使用状況",
     description: "Section header for usage overview",
@@ -717,10 +640,6 @@ const jaUserSettings: Record<string, TranslationEntry> = {
     message: "{used} / {max} 元帳",
     description:
       "Ledger quota count display. The unit agrees with the maximum {count}.",
-  },
-  "userSettings.billing": {
-    message: "請求",
-    description: "Section header for billing management",
   },
   "userSettings.unlimited": {
     message: "無制限",
@@ -1172,23 +1091,6 @@ const jaUserSettings: Record<string, TranslationEntry> = {
   "userSettings.planChangeUseAnotherCard": {
     message: "別のカードを使う",
     description: "Button that opens billing settings to change the card",
-  },
-  "userSettings.featureAutomaticBackups": {
-    message: "自動バックアップ",
-    description: "Plan feature from the pricing table",
-  },
-  "userSettings.featureAutomationIntegrations": {
-    message: "高度な自動化と連携",
-    description: "Plan feature from the pricing table",
-  },
-  "userSettings.featureOidcSso": {
-    message: "OIDC によるシングルサインオン（SSO）",
-    description:
-      "Plan feature from the pricing table; OIDC and SSO stay as written",
-  },
-  "userSettings.featureMultiEntity": {
-    message: "複数事業体の連結",
-    description: "Plan feature from the pricing table",
   },
 };
 

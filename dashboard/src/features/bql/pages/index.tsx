@@ -1,3 +1,4 @@
+import "../english";
 import { LedgerPage, LedgerPageHeading } from "@/common/components/ledger-page";
 import { PageDraftGuard } from "@/common/components/page-draft-guard";
 import { DraftSessionNotice } from "@/common/components/draft-session-notice";

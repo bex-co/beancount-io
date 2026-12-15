@@ -1,3 +1,4 @@
+import "../english";
 import { useParams } from "@tanstack/react-router";
 import { Loader2, AlertCircle } from "lucide-react";
 import { Button } from "@/common/components/ui/button";

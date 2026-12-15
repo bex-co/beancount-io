@@ -78,6 +78,9 @@ const SYNTHETIC_PROFILE = {
     userProfile: {
       __typename: "UserProfileResponse",
       locale: "en",
+      // Every field GetCurrentUser selects: a missing one leaves the cached
+      // profile incomplete, so SSR draws the header's user menu as loading.
+      defaultCurrency: "USD",
       lastName: null,
       id: "synthetic-owner",
       firstName: "Synthetic",

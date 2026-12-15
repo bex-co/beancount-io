@@ -1,3 +1,4 @@
+import "../../english";
 import { useParams } from "@tanstack/react-router";
 import { usePlaidItems } from "../../hooks/use-plaid-accounts";
 import { PlaidOnboardingState } from "./components/plaid-onboarding-state";

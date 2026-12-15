@@ -24,10 +24,6 @@ const enBudget: Record<string, TranslationEntry> = {
     description:
       "Same as budgetDeleteEntry, with the row's position when other rows read identically",
   },
-  "page.budget.budget": {
-    message: "Budget",
-    description: "Page title and label for the budget feature",
-  },
   "page.budget.budgetDescription": {
     message:
       "Set dated targets for an account, such as an expense or income category. Each card compares actual activity with the target that was active for that period.",

@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as z from "zod/mini";
 
 /** The four holdings groupings, in tab order. */
 export const HOLDINGS_VIEWS = [
@@ -26,10 +26,11 @@ export function isHoldingsView(value: unknown): value is HoldingsView {
  * known view — a typo, an array, an injected value — silently becomes the
  * default grouping; the page must never fail to render over a search param.
  */
-export const holdingsSearchSchema = z
-  .object({ view: z.unknown().optional() })
-  .transform(
+export const holdingsSearchSchema = z.pipe(
+  z.object({ view: z.optional(z.unknown()) }),
+  z.transform(
     ({ view }): HoldingsSearch => ({
       view: isHoldingsView(view) ? view : DEFAULT_HOLDINGS_VIEW,
     }),
-  );
+  ),
+);

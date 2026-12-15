@@ -11,11 +11,11 @@ import tailwindcss from "@tailwindcss/vite";
 import { nitro } from "nitro/vite";
 
 const routesDir = normalizePath(resolve(__dirname, "src/routes"));
-const browserEnglishCatalogs = new Set(
-  ["src/i18n/locales/common/en.ts", "src/features/journal/locales/en.ts"].map(
-    (path) => normalizePath(resolve(__dirname, path)),
-  ),
-);
+const srcDir = normalizePath(resolve(__dirname, "src"));
+// Every translation catalog (`…/locales/[…/]xx.ts`), English or not, and the
+// helper that builds the statement-export catalogs.
+const translationCatalog =
+  /\/locales\/(?:[^/]+\/)*[a-z]{2}\.ts$|\/features\/reports\/export\/export-locale\.ts$/;
 const generatedLazyComponentImport =
   /^import\s*\{\s*lazyRouteComponent\s*\}\s*from\s*["']@tanstack\/react-router["'];?/m;
 
@@ -25,19 +25,37 @@ export default defineConfig({
     devtools(),
     tsconfigPaths({ projects: ["./tsconfig.json"] }),
     tailwindcss(),
-    tanstackStart(),
+    tanstackStart({
+      router: {
+        // Loaders split too, so the entry chunk every page downloads stops
+        // carrying every route's data code. Intent preloading fetches a
+        // loader's chunk on hover or touch, and a matched route's chunk is
+        // modulepreloaded with its page (w1/m51). Unit tests (vitest.config.ts)
+        // keep loaders inline, where route tests read them.
+        codeSplittingOptions: {
+          defaultBehavior: [
+            ["loader"],
+            ["component"],
+            ["errorComponent"],
+            ["notFoundComponent"],
+          ],
+        },
+      },
+    }),
     {
-      name: "dashboard:strip-english-catalog-descriptions",
+      name: "dashboard:strip-catalog-descriptions",
       apply: "build",
       enforce: "pre",
       transform(code, id) {
         if (
           this.environment.name !== "client" ||
-          !browserEnglishCatalogs.has(id)
+          !id.startsWith(`${srcDir}/`) ||
+          !translationCatalog.test(id)
         ) {
           return;
         }
-        // The browser reads each message. Descriptions guide translators.
+        // The browser reads each message. Descriptions guide translators, and
+        // were a third of the English the entry chunk carried (w1/m51).
         // Pad the removed strings to preserve source-map offsets.
         return {
           code: code.replace(

@@ -152,17 +152,9 @@ const faUserSettings: Record<string, TranslationEntry> = {
     message: "در حال ایجاد...",
     description: "Button text while creating key",
   },
-  "userSettings.currentLanguage": {
-    message: "زبان",
-    description: "Label showing current language selection",
-  },
   "userSettings.customizeAppearance": {
     message: "سفارشی‌سازی ظاهر و احساس برنامه",
     description: "Description for appearance settings",
-  },
-  "userSettings.dangerZone": {
-    message: "منطقه خطر",
-    description: "Section title for dangerous account actions",
   },
   "userSettings.dark": {
     message: "تیره",
@@ -322,10 +314,6 @@ const faUserSettings: Record<string, TranslationEntry> = {
     message: "عمومی",
     description: "General settings section label",
   },
-  "userSettings.invite": {
-    message: "دعوت",
-    description: "Invite action button",
-  },
   "userSettings.irreversibleActions": {
     message: "عملیات‌های غیرقابل بازگشت و مخرب",
     description: "Description for danger zone",
@@ -402,10 +390,6 @@ const faUserSettings: Record<string, TranslationEntry> = {
   "userSettings.manageSubscription": {
     message: "مدیریت اشتراک و صورتحساب خود",
     description: "Description for subscription section",
-  },
-  "userSettings.monthly": {
-    message: "ماهانه",
-    description: "Monthly frequency option",
   },
   "userSettings.name": {
     message: "نام",
@@ -490,48 +474,15 @@ const faUserSettings: Record<string, TranslationEntry> = {
     message: "تمدید در",
     description: "Label for subscription renewal date",
   },
-  "userSettings.deferredStartAppStore": {
-    message:
-      "طرح App Store شما در {date} پایان می‌یابد. این طرح از همان زمان شروع می‌شود.",
-    description: "A Stripe plan that starts when an App Store plan ends",
-  },
-  "userSettings.deferredStartGooglePlay": {
-    message:
-      "طرح Google Play شما در {date} پایان می‌یابد. این طرح از همان زمان شروع می‌شود.",
-    description: "A Stripe plan that starts when a Google Play plan ends",
-  },
-  "userSettings.overlapAppStore": {
-    message:
-      "طرح App Store شما تا {date} ادامه دارد و هزینه این طرح امروز دریافت می‌شود.",
-    description: "A Stripe plan charged today beside a running App Store plan",
-  },
-  "userSettings.overlapGooglePlay": {
-    message:
-      "طرح Google Play شما تا {date} ادامه دارد و هزینه این طرح امروز دریافت می‌شود.",
-    description:
-      "A Stripe plan charged today beside a running Google Play plan",
-  },
   "userSettings.billedByStripe": {
     message: "پرداخت از طریق Stripe",
     description: "Billing source on the plan card: Stripe",
-  },
-  "userSettings.billedByAppStore": {
-    message: "پرداخت از طریق App Store",
-    description: "Billing source on the plan card: the App Store",
-  },
-  "userSettings.billedByGooglePlay": {
-    message: "پرداخت از طریق Google Play",
-    description: "Billing source on the plan card: Google Play",
   },
   "userSettings.appStoreManagePath": {
     message:
       "آن را در iPhone یا iPad خود مدیریت کنید: تنظیمات ← نام شما ← اشتراک‌ها.",
     description:
       "Where an App Store plan is managed; Apple has no web page for it",
-  },
-  "userSettings.manageOnGooglePlay": {
-    message: "مدیریت در Google Play",
-    description: "Link to Google Play's subscriptions page",
   },
   "userSettings.planEndsOn": {
     message: "پایان در {date}",
@@ -625,22 +576,6 @@ const faUserSettings: Record<string, TranslationEntry> = {
     message: "سیستم",
     description: "System theme option",
   },
-  "userSettings.theme": {
-    message: "تم",
-    description: "Label for theme selection",
-  },
-  "userSettings.themeDark": {
-    message: "تیره",
-    description: "Dark theme option",
-  },
-  "userSettings.themeLight": {
-    message: "روشن",
-    description: "Light theme option",
-  },
-  "userSettings.themeSystem": {
-    message: "سیستم",
-    description: "System theme option (follows OS preference)",
-  },
   "userSettings.titleMaxLength": {
     message: "عنوان باید کمتر از ۱۰۰ کاراکتر باشد",
     description: "Validation error for title too long",
@@ -665,10 +600,6 @@ const faUserSettings: Record<string, TranslationEntry> = {
   "userSettings.usernameUpdatedSuccess": {
     message: "نام کاربری با موفقیت به‌روزرسانی شد",
     description: "Success message after updating username",
-  },
-  "userSettings.weekly": {
-    message: "هفتگی",
-    description: "Weekly frequency option",
   },
   "userSettings.yesDeleteMyAccount": {
     message: "بله، حساب من را حذف کن",
@@ -698,14 +629,6 @@ const faUserSettings: Record<string, TranslationEntry> = {
     message: "طرح فعلی",
     description: "Badge label for the user's current subscription tier",
   },
-  "userSettings.freePlan": {
-    message: "طرح رایگان",
-    description: "Display name for the free tier",
-  },
-  "userSettings.enterprisePlan": {
-    message: "سازمانی",
-    description: "Display name for the enterprise tier",
-  },
   "userSettings.usage": {
     message: "میزان استفاده",
     description: "Section header for usage overview",
@@ -723,10 +646,6 @@ const faUserSettings: Record<string, TranslationEntry> = {
     message: "{used} / {max} دفتر",
     description:
       "Ledger quota count display. The unit agrees with the maximum {count}.",
-  },
-  "userSettings.billing": {
-    message: "صورتحساب",
-    description: "Section header for billing management",
   },
   "userSettings.unlimited": {
     message: "نامحدود",
@@ -1186,23 +1105,6 @@ const faUserSettings: Record<string, TranslationEntry> = {
   "userSettings.planChangeUseAnotherCard": {
     message: "استفاده از کارت دیگر",
     description: "Button that opens billing settings to change the card",
-  },
-  "userSettings.featureAutomaticBackups": {
-    message: "پشتیبان‌گیری خودکار",
-    description: "Plan feature from the pricing table",
-  },
-  "userSettings.featureAutomationIntegrations": {
-    message: "خودکارسازی و یکپارچه‌سازی پیشرفته",
-    description: "Plan feature from the pricing table",
-  },
-  "userSettings.featureOidcSso": {
-    message: "ورود یکپارچه (SSO) با OIDC",
-    description:
-      "Plan feature from the pricing table; OIDC and SSO stay as written",
-  },
-  "userSettings.featureMultiEntity": {
-    message: "تجمیع چند نهاد",
-    description: "Plan feature from the pricing table",
   },
 };
 

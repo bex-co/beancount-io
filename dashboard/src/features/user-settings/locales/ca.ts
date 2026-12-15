@@ -157,17 +157,9 @@ const caUserSettings: Record<string, TranslationEntry> = {
     message: "Creant...",
     description: "Button text while creating key",
   },
-  "userSettings.currentLanguage": {
-    message: "Idioma",
-    description: "Label showing current language selection",
-  },
   "userSettings.customizeAppearance": {
     message: "Personalitzeu com es veu i se sent l'aplicació",
     description: "Description for appearance settings",
-  },
-  "userSettings.dangerZone": {
-    message: "Zona perillosa",
-    description: "Section title for dangerous account actions",
   },
   "userSettings.dark": {
     message: "Fosc",
@@ -328,10 +320,6 @@ const caUserSettings: Record<string, TranslationEntry> = {
     message: "General",
     description: "General settings section label",
   },
-  "userSettings.invite": {
-    message: "Convida",
-    description: "Invite action button",
-  },
   "userSettings.irreversibleActions": {
     message: "Accions irreversibles i destructives",
     description: "Description for danger zone",
@@ -409,10 +397,6 @@ const caUserSettings: Record<string, TranslationEntry> = {
   "userSettings.manageSubscription": {
     message: "Gestioneu la vostra subscripció i facturació",
     description: "Description for subscription section",
-  },
-  "userSettings.monthly": {
-    message: "Mensual",
-    description: "Monthly frequency option",
   },
   "userSettings.name": {
     message: "Nom",
@@ -497,48 +481,15 @@ const caUserSettings: Record<string, TranslationEntry> = {
     message: "Es renova el",
     description: "Label for subscription renewal date",
   },
-  "userSettings.deferredStartAppStore": {
-    message:
-      "El vostre pla de l’App Store acaba el {date}. Aquest pla comença llavors.",
-    description: "A Stripe plan that starts when an App Store plan ends",
-  },
-  "userSettings.deferredStartGooglePlay": {
-    message:
-      "El vostre pla de Google Play acaba el {date}. Aquest pla comença llavors.",
-    description: "A Stripe plan that starts when a Google Play plan ends",
-  },
-  "userSettings.overlapAppStore": {
-    message:
-      "El vostre pla de l’App Store continua fins al {date}, i aquest pla es cobra avui.",
-    description: "A Stripe plan charged today beside a running App Store plan",
-  },
-  "userSettings.overlapGooglePlay": {
-    message:
-      "El vostre pla de Google Play continua fins al {date}, i aquest pla es cobra avui.",
-    description:
-      "A Stripe plan charged today beside a running Google Play plan",
-  },
   "userSettings.billedByStripe": {
     message: "Facturat a través de Stripe",
     description: "Billing source on the plan card: Stripe",
-  },
-  "userSettings.billedByAppStore": {
-    message: "Facturat a través de l’App Store",
-    description: "Billing source on the plan card: the App Store",
-  },
-  "userSettings.billedByGooglePlay": {
-    message: "Facturat a través de Google Play",
-    description: "Billing source on the plan card: Google Play",
   },
   "userSettings.appStoreManagePath": {
     message:
       "Gestioneu-ho al vostre iPhone o iPad: Configuració → el vostre nom → Subscripcions.",
     description:
       "Where an App Store plan is managed; Apple has no web page for it",
-  },
-  "userSettings.manageOnGooglePlay": {
-    message: "Gestiona a Google Play",
-    description: "Link to Google Play's subscriptions page",
   },
   "userSettings.planEndsOn": {
     message: "Acaba el {date}",
@@ -632,22 +583,6 @@ const caUserSettings: Record<string, TranslationEntry> = {
     message: "Sistema",
     description: "System theme option",
   },
-  "userSettings.theme": {
-    message: "Tema",
-    description: "Label for theme selection",
-  },
-  "userSettings.themeDark": {
-    message: "Fosc",
-    description: "Dark theme option",
-  },
-  "userSettings.themeLight": {
-    message: "Clar",
-    description: "Light theme option",
-  },
-  "userSettings.themeSystem": {
-    message: "Sistema",
-    description: "System theme option (follows OS preference)",
-  },
   "userSettings.titleMaxLength": {
     message: "El títol ha de tenir menys de 100 caràcters",
     description: "Validation error for title too long",
@@ -672,10 +607,6 @@ const caUserSettings: Record<string, TranslationEntry> = {
   "userSettings.usernameUpdatedSuccess": {
     message: "Nom d'usuari actualitzat correctament",
     description: "Success message after updating username",
-  },
-  "userSettings.weekly": {
-    message: "Setmanal",
-    description: "Weekly frequency option",
   },
   "userSettings.yesDeleteMyAccount": {
     message: "Sí, eliminar el meu compte",
@@ -705,14 +636,6 @@ const caUserSettings: Record<string, TranslationEntry> = {
     message: "Pla actual",
     description: "Badge label for the user's current subscription tier",
   },
-  "userSettings.freePlan": {
-    message: "Pla gratuït",
-    description: "Display name for the free tier",
-  },
-  "userSettings.enterprisePlan": {
-    message: "Empresa",
-    description: "Display name for the enterprise tier",
-  },
   "userSettings.usage": {
     message: "Ús",
     description: "Section header for usage overview",
@@ -735,10 +658,6 @@ const caUserSettings: Record<string, TranslationEntry> = {
     message: "{used} / {max} llibres",
     description:
       "Ledger quota count display. The unit agrees with the maximum {count}.",
-  },
-  "userSettings.billing": {
-    message: "Facturació",
-    description: "Section header for billing management",
   },
   "userSettings.unlimited": {
     message: "Il·limitat",
@@ -1210,23 +1129,6 @@ const caUserSettings: Record<string, TranslationEntry> = {
   "userSettings.planChangeUseAnotherCard": {
     message: "Fes servir una altra targeta",
     description: "Button that opens billing settings to change the card",
-  },
-  "userSettings.featureAutomaticBackups": {
-    message: "Còpies de seguretat automàtiques",
-    description: "Plan feature from the pricing table",
-  },
-  "userSettings.featureAutomationIntegrations": {
-    message: "Automatització i integracions avançades",
-    description: "Plan feature from the pricing table",
-  },
-  "userSettings.featureOidcSso": {
-    message: "Inici de sessió únic (SSO) amb OIDC",
-    description:
-      "Plan feature from the pricing table; OIDC and SSO stay as written",
-  },
-  "userSettings.featureMultiEntity": {
-    message: "Consolidació de diverses entitats",
-    description: "Plan feature from the pricing table",
   },
 };
 

@@ -25,10 +25,10 @@ import {
   getDisplayPattern,
   getPatternHint,
   isoDateToCalendar,
-  parseStrictCalendarDate,
   rollingCalendarBounds,
   todayIsoDate,
 } from "./date-picker-utils";
+import { parseStrictCalendarDate } from "./date-picker-input";
 
 interface DatePickerProps {
   id?: string;

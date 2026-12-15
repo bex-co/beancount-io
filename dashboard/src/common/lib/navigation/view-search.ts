@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as z from "zod/mini";
 import { CHART_INTERVALS, type ChartInterval } from "@/common/types/chart";
 
 /**
@@ -42,10 +42,14 @@ export function createViewSearchSchema<T extends string>(
   // Both stay optional in the output: the default selection leaves the URL
   // clean, and nothing that links here has to name a view it does not care
   // about. The page applies its default when either is absent or unrecognised.
-  return z
-    .object({ view: z.unknown().optional(), interval: z.unknown().optional() })
-    .transform((search): { view?: T; interval?: ChartInterval } => ({
+  return z.pipe(
+    z.object({
+      view: z.optional(z.unknown()),
+      interval: z.optional(z.unknown()),
+    }),
+    z.transform((search): { view?: T; interval?: ChartInterval } => ({
       view: isOneOfViews(views, search.view) ? search.view : undefined,
       ...(interval ? { interval: parseIntervalSearch(search.interval) } : {}),
-    }));
+    })),
+  );
 }

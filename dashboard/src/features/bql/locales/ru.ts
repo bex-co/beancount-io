@@ -349,10 +349,6 @@ const ruBql: Record<string, TranslationEntry> = {
     description:
       "Query error when a string function could build a string over the size limit; {name} is the BQL function name from the query",
   },
-  "page.bql.query": {
-    message: "Запрос",
-    description: "Sidebar navigation label for the BQL query page",
-  },
   "page.bql.queryResult": {
     message: "Результат запроса",
     description: "Label for a query result section header",

@@ -1,3 +1,4 @@
+import "../../english";
 import { DangerZoneSection } from "../general/danger-zone-section";
 import { PageSEO } from "@/common/components/seo/page-seo";
 

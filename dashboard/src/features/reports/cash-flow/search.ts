@@ -1,3 +1,4 @@
+import * as z from "zod/mini";
 import { createViewSearchSchema } from "@/common/lib/navigation/view-search";
 import { reportConversionSearchSchema } from "../lib/report-conversion";
 
@@ -14,6 +15,9 @@ export const DEFAULT_VIEW: CashFlowViewsView = "netCashFlow";
  * change (w4/m57). Unknown values become the defaults, which leave the URL
  * clean.
  */
-export const viewSearchSchema = createViewSearchSchema(CASH_FLOW_VIEWS, {
-  interval: true,
-}).and(reportConversionSearchSchema);
+export const viewSearchSchema = z.intersection(
+  createViewSearchSchema(CASH_FLOW_VIEWS, {
+    interval: true,
+  }),
+  reportConversionSearchSchema,
+);

@@ -146,17 +146,9 @@ const zhUserSettings: Record<string, TranslationEntry> = {
     message: "创建中...",
     description: "Button text while creating key",
   },
-  "userSettings.currentLanguage": {
-    message: "当前语言",
-    description: "Label showing current language selection",
-  },
   "userSettings.customizeAppearance": {
     message: "自定义应用程序的外观和感觉",
     description: "Description for appearance settings",
-  },
-  "userSettings.dangerZone": {
-    message: "危险区域",
-    description: "Section title for dangerous account actions",
   },
   "userSettings.dark": {
     message: "深色",
@@ -312,10 +304,6 @@ const zhUserSettings: Record<string, TranslationEntry> = {
     message: "通用",
     description: "General settings section label",
   },
-  "userSettings.invite": {
-    message: "邀请",
-    description: "Invite action button",
-  },
   "userSettings.irreversibleActions": {
     message: "不可逆转的破坏性操作",
     description: "Description for danger zone",
@@ -392,10 +380,6 @@ const zhUserSettings: Record<string, TranslationEntry> = {
   "userSettings.manageSubscription": {
     message: "管理你的订阅和账单",
     description: "Description for subscription section",
-  },
-  "userSettings.monthly": {
-    message: "每月",
-    description: "Monthly frequency option",
   },
   "userSettings.name": {
     message: "姓名",
@@ -480,43 +464,14 @@ const zhUserSettings: Record<string, TranslationEntry> = {
     message: "续订日期",
     description: "Label for subscription renewal date",
   },
-  "userSettings.deferredStartAppStore": {
-    message: "你的 App Store 计划将于 {date} 结束，此计划届时开始。",
-    description: "A Stripe plan that starts when an App Store plan ends",
-  },
-  "userSettings.deferredStartGooglePlay": {
-    message: "你的 Google Play 计划将于 {date} 结束，此计划届时开始。",
-    description: "A Stripe plan that starts when a Google Play plan ends",
-  },
-  "userSettings.overlapAppStore": {
-    message: "你的 App Store 计划持续到 {date}，此计划今天开始扣款。",
-    description: "A Stripe plan charged today beside a running App Store plan",
-  },
-  "userSettings.overlapGooglePlay": {
-    message: "你的 Google Play 计划持续到 {date}，此计划今天开始扣款。",
-    description:
-      "A Stripe plan charged today beside a running Google Play plan",
-  },
   "userSettings.billedByStripe": {
     message: "通过 Stripe 计费",
     description: "Billing source on the plan card: Stripe",
-  },
-  "userSettings.billedByAppStore": {
-    message: "通过 App Store 计费",
-    description: "Billing source on the plan card: the App Store",
-  },
-  "userSettings.billedByGooglePlay": {
-    message: "通过 Google Play 计费",
-    description: "Billing source on the plan card: Google Play",
   },
   "userSettings.appStoreManagePath": {
     message: "请在 iPhone 或 iPad 上管理：设置 → 你的姓名 → 订阅。",
     description:
       "Where an App Store plan is managed; Apple has no web page for it",
-  },
-  "userSettings.manageOnGooglePlay": {
-    message: "在 Google Play 上管理",
-    description: "Link to Google Play's subscriptions page",
   },
   "userSettings.planEndsOn": {
     message: "{date} 结束",
@@ -610,22 +565,6 @@ const zhUserSettings: Record<string, TranslationEntry> = {
     message: "系统",
     description: "System theme option",
   },
-  "userSettings.theme": {
-    message: "主题",
-    description: "Label for theme selection",
-  },
-  "userSettings.themeDark": {
-    message: "深色",
-    description: "Dark theme option",
-  },
-  "userSettings.themeLight": {
-    message: "浅色",
-    description: "Light theme option",
-  },
-  "userSettings.themeSystem": {
-    message: "跟随系统",
-    description: "System theme option (follows OS preference)",
-  },
   "userSettings.titleMaxLength": {
     message: "标题必须少于100个字符",
     description: "Validation error for title too long",
@@ -649,10 +588,6 @@ const zhUserSettings: Record<string, TranslationEntry> = {
   "userSettings.usernameUpdatedSuccess": {
     message: "用户名更新成功",
     description: "Success message after updating username",
-  },
-  "userSettings.weekly": {
-    message: "每周",
-    description: "Weekly frequency option",
   },
   "userSettings.yesDeleteMyAccount": {
     message: "是的，删除我的账户",
@@ -682,14 +617,6 @@ const zhUserSettings: Record<string, TranslationEntry> = {
     message: "当前计划",
     description: "Badge label for the user's current subscription tier",
   },
-  "userSettings.freePlan": {
-    message: "免费计划",
-    description: "Display name for the free tier",
-  },
-  "userSettings.enterprisePlan": {
-    message: "企业版",
-    description: "Display name for the enterprise tier",
-  },
   "userSettings.usage": {
     message: "用量",
     description: "Section header for usage overview",
@@ -702,10 +629,6 @@ const zhUserSettings: Record<string, TranslationEntry> = {
     message: "{used} / {max} 个账本",
     description:
       "Ledger quota count display. The unit agrees with the maximum {count}.",
-  },
-  "userSettings.billing": {
-    message: "账单",
-    description: "Section header for billing management",
   },
   "userSettings.unlimited": {
     message: "无限制",
@@ -1144,23 +1067,6 @@ const zhUserSettings: Record<string, TranslationEntry> = {
   "userSettings.planChangeUseAnotherCard": {
     message: "使用其他卡",
     description: "Button that opens billing settings to change the card",
-  },
-  "userSettings.featureAutomaticBackups": {
-    message: "自动备份",
-    description: "Plan feature from the pricing table",
-  },
-  "userSettings.featureAutomationIntegrations": {
-    message: "高级自动化与集成",
-    description: "Plan feature from the pricing table",
-  },
-  "userSettings.featureOidcSso": {
-    message: "基于 OIDC 的单点登录（SSO）",
-    description:
-      "Plan feature from the pricing table; OIDC and SSO stay as written",
-  },
-  "userSettings.featureMultiEntity": {
-    message: "多实体合并",
-    description: "Plan feature from the pricing table",
   },
 };
 

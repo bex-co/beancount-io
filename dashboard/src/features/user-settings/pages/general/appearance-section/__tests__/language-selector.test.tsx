@@ -11,10 +11,10 @@ import { LanguageSelector } from "../language-selector";
 import { createLocalization } from "@/i18n/init";
 import { LocalizationProvider } from "@/i18n/provider";
 import { LANGUAGE_NAMES } from "@/i18n/config";
-import de from "@/features/user-settings/locales/de";
-import en from "@/features/user-settings/locales/en";
-import fr from "@/features/user-settings/locales/fr";
-import zh from "@/features/user-settings/locales/zh";
+import de from "@/i18n/locales/common/de";
+import en from "@/i18n/locales/common/en";
+import fr from "@/i18n/locales/common/fr";
+import zh from "@/i18n/locales/common/zh";
 
 vi.unmock("react-i18next");
 vi.unmock("@/common/hooks/use-translations");

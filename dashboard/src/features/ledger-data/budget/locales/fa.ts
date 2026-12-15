@@ -24,10 +24,6 @@ const faBudget: Record<string, TranslationEntry> = {
     description:
       "Same as budgetDeleteEntry, with the row's position when other rows read identically",
   },
-  "page.budget.budget": {
-    message: "بودجه",
-    description: "Page title and label for the budget feature",
-  },
   "page.budget.budgetAccountHelp": {
     message:
       "بودجه‌ها برای یک حساب اعمال می‌شوند، مثلاً Expenses:Food:Groceries. دستور جدیدتر برای همان حساب و ارز از تاریخ خود اعمال می‌شود.",

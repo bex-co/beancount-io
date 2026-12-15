@@ -155,17 +155,9 @@ const ruUserSettings: Record<string, TranslationEntry> = {
     message: "Создание...",
     description: "Button text while creating key",
   },
-  "userSettings.currentLanguage": {
-    message: "Язык",
-    description: "Label showing current language selection",
-  },
   "userSettings.customizeAppearance": {
     message: "Настройте внешний вид и стиль приложения",
     description: "Description for appearance settings",
-  },
-  "userSettings.dangerZone": {
-    message: "Опасная зона",
-    description: "Section title for dangerous account actions",
   },
   "userSettings.dark": {
     message: "Тёмная",
@@ -326,10 +318,6 @@ const ruUserSettings: Record<string, TranslationEntry> = {
     message: "Общие",
     description: "General settings section label",
   },
-  "userSettings.invite": {
-    message: "Пригласить",
-    description: "Invite action button",
-  },
   "userSettings.irreversibleActions": {
     message: "Необратимые и разрушительные действия",
     description: "Description for danger zone",
@@ -407,10 +395,6 @@ const ruUserSettings: Record<string, TranslationEntry> = {
   "userSettings.manageSubscription": {
     message: "Управление подпиской и оплатой",
     description: "Description for subscription section",
-  },
-  "userSettings.monthly": {
-    message: "Ежемесячно",
-    description: "Monthly frequency option",
   },
   "userSettings.name": {
     message: "Имя",
@@ -495,48 +479,15 @@ const ruUserSettings: Record<string, TranslationEntry> = {
     message: "Продлевается",
     description: "Label for subscription renewal date",
   },
-  "userSettings.deferredStartAppStore": {
-    message:
-      "Ваш тарифный план App Store заканчивается {date}. Этот план начнётся тогда же.",
-    description: "A Stripe plan that starts when an App Store plan ends",
-  },
-  "userSettings.deferredStartGooglePlay": {
-    message:
-      "Ваш тарифный план Google Play заканчивается {date}. Этот план начнётся тогда же.",
-    description: "A Stripe plan that starts when a Google Play plan ends",
-  },
-  "userSettings.overlapAppStore": {
-    message:
-      "Ваш тарифный план App Store действует до {date}, а за этот план плата спишется сегодня.",
-    description: "A Stripe plan charged today beside a running App Store plan",
-  },
-  "userSettings.overlapGooglePlay": {
-    message:
-      "Ваш тарифный план Google Play действует до {date}, а за этот план плата спишется сегодня.",
-    description:
-      "A Stripe plan charged today beside a running Google Play plan",
-  },
   "userSettings.billedByStripe": {
     message: "Оплата через Stripe",
     description: "Billing source on the plan card: Stripe",
-  },
-  "userSettings.billedByAppStore": {
-    message: "Оплата через App Store",
-    description: "Billing source on the plan card: the App Store",
-  },
-  "userSettings.billedByGooglePlay": {
-    message: "Оплата через Google Play",
-    description: "Billing source on the plan card: Google Play",
   },
   "userSettings.appStoreManagePath": {
     message:
       "Управляйте подпиской на iPhone или iPad: Настройки → ваше имя → Подписки.",
     description:
       "Where an App Store plan is managed; Apple has no web page for it",
-  },
-  "userSettings.manageOnGooglePlay": {
-    message: "Управлять в Google Play",
-    description: "Link to Google Play's subscriptions page",
   },
   "userSettings.planEndsOn": {
     message: "Заканчивается {date}",
@@ -630,22 +581,6 @@ const ruUserSettings: Record<string, TranslationEntry> = {
     message: "Системная",
     description: "System theme option",
   },
-  "userSettings.theme": {
-    message: "Тема",
-    description: "Label for theme selection",
-  },
-  "userSettings.themeDark": {
-    message: "Тёмная",
-    description: "Dark theme option",
-  },
-  "userSettings.themeLight": {
-    message: "Светлая",
-    description: "Light theme option",
-  },
-  "userSettings.themeSystem": {
-    message: "Системная",
-    description: "System theme option (follows OS preference)",
-  },
   "userSettings.titleMaxLength": {
     message: "Название должно содержать менее 100 символов",
     description: "Validation error for title too long",
@@ -670,10 +605,6 @@ const ruUserSettings: Record<string, TranslationEntry> = {
   "userSettings.usernameUpdatedSuccess": {
     message: "Имя пользователя успешно обновлено",
     description: "Success message after updating username",
-  },
-  "userSettings.weekly": {
-    message: "Еженедельно",
-    description: "Weekly frequency option",
   },
   "userSettings.yesDeleteMyAccount": {
     message: "Да, удалить мою учётную запись",
@@ -703,14 +634,6 @@ const ruUserSettings: Record<string, TranslationEntry> = {
     message: "Текущий тарифный план",
     description: "Badge label for the user's current subscription tier",
   },
-  "userSettings.freePlan": {
-    message: "Бесплатный тарифный план",
-    description: "Display name for the free tier",
-  },
-  "userSettings.enterprisePlan": {
-    message: "Корпоративный",
-    description: "Display name for the enterprise tier",
-  },
   "userSettings.usage": {
     message: "Использование",
     description: "Section header for usage overview",
@@ -738,10 +661,6 @@ const ruUserSettings: Record<string, TranslationEntry> = {
     message: "{used} / {max} главной книги",
     description:
       "Ledger quota count display. The unit agrees with the maximum {count}.",
-  },
-  "userSettings.billing": {
-    message: "Оплата",
-    description: "Section header for billing management",
   },
   "userSettings.unlimited": {
     message: "Без ограничений",
@@ -1223,23 +1142,6 @@ const ruUserSettings: Record<string, TranslationEntry> = {
   "userSettings.planChangeUseAnotherCard": {
     message: "Использовать другую карту",
     description: "Button that opens billing settings to change the card",
-  },
-  "userSettings.featureAutomaticBackups": {
-    message: "Автоматическое резервное копирование",
-    description: "Plan feature from the pricing table",
-  },
-  "userSettings.featureAutomationIntegrations": {
-    message: "Расширенная автоматизация и интеграции",
-    description: "Plan feature from the pricing table",
-  },
-  "userSettings.featureOidcSso": {
-    message: "Единый вход (SSO) через OIDC",
-    description:
-      "Plan feature from the pricing table; OIDC and SSO stay as written",
-  },
-  "userSettings.featureMultiEntity": {
-    message: "Консолидация нескольких юрлиц",
-    description: "Plan feature from the pricing table",
   },
 };
 

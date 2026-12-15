@@ -31,8 +31,13 @@ and sums gzip level-9 bytes of the initial JavaScript graph. It fails if:
 - any non-English language loses its own dynamic entry;
 - an initial/route chunk eagerly imports a non-English locale;
 - the initial source maps include a non-English locale file or a multilingual dictionary;
-- one locale eagerly imports another locale; or
-- the initial JavaScript graph exceeds 370,000 gzip bytes.
+- one locale eagerly imports another locale;
+- the initial JavaScript graph exceeds 305,000 gzip bytes (370,000 until
+  w1/m51 lowered it);
+- the English a feature loads with its own pages (`src/i18n/english.ts`) is in
+  the initial graph; or
+- a ledger page's JavaScript before hydration exceeds its budget, or preloads
+  code that page loads on demand ([interactive timing](./performance-interactive.md)).
 
 The language list comes from `src/i18n/config.ts`; asset hashes are not pinned.
 To inspect an archived build, pass its public-assets directory:

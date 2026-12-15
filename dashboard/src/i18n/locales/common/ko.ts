@@ -1376,6 +1376,118 @@ const koCommon: Record<string, TranslationEntry> = {
     message: "선택 사항. 매도 시 어떤 로트를 줄일지 정합니다.",
     description: "Help under the Open Account booking method select",
   },
+  // Sidebar labels for pages whose own catalog loads with the page (w1/m51).
+  "plaid.sidebar.label": {
+    message: "은행 동기화",
+    description:
+      "Main ledger sidebar nav label for the bank/Plaid page — a stable noun that covers both the not-yet-connected (connect a bank) and already-connected (review bank transactions) states, unlike an action phrase such as 'Connect Bank'",
+  },
+  "page.bql.query": {
+    message: "쿼리",
+    description: "Sidebar navigation label for the BQL query page",
+  },
+  "page.budget.budget": {
+    message: "예산",
+    description: "Page title and label for the budget feature",
+  },
+  // Shared ledger-page and billing copy; the rest of userSettings loads with
+  // the settings pages (w1/m51).
+  "userSettings.invite": {
+    message: "초대",
+    description: "Invite action button",
+  },
+  "userSettings.dangerZone": {
+    message: "위험 구역",
+    description: "Section title for dangerous account actions",
+  },
+  "userSettings.themeLight": {
+    message: "라이트",
+    description: "Light theme option",
+  },
+  "userSettings.themeSystem": {
+    message: "시스템",
+    description: "System theme option (follows OS preference)",
+  },
+  "userSettings.theme": {
+    message: "테마",
+    description: "Label for theme selection",
+  },
+  "userSettings.themeDark": {
+    message: "다크",
+    description: "Dark theme option",
+  },
+  "userSettings.currentLanguage": {
+    message: "언어",
+    description: "Label showing current language selection",
+  },
+  "userSettings.monthly": {
+    message: "매월",
+    description: "Monthly frequency option",
+  },
+  "userSettings.weekly": {
+    message: "매주",
+    description: "Weekly frequency option",
+  },
+  "userSettings.manageOnGooglePlay": {
+    message: "Google Play에서 관리",
+    description: "Link to Google Play's subscriptions page",
+  },
+  "userSettings.billing": {
+    message: "청구",
+    description: "Section header for billing management",
+  },
+  "userSettings.freePlan": {
+    message: "무료 플랜",
+    description: "Display name for the free tier",
+  },
+  "userSettings.enterprisePlan": {
+    message: "엔터프라이즈",
+    description: "Display name for the enterprise tier",
+  },
+  "userSettings.featureAutomationIntegrations": {
+    message: "고급 자동화 및 연동",
+    description: "Plan feature from the pricing table",
+  },
+  "userSettings.featureMultiEntity": {
+    message: "여러 법인 통합",
+    description: "Plan feature from the pricing table",
+  },
+  "userSettings.featureOidcSso": {
+    message: "OIDC 기반 통합 인증(SSO)",
+    description:
+      "Plan feature from the pricing table; OIDC and SSO stay as written",
+  },
+  "userSettings.featureAutomaticBackups": {
+    message: "자동 백업",
+    description: "Plan feature from the pricing table",
+  },
+  "userSettings.deferredStartAppStore": {
+    message: "App Store 플랜은 {date}에 종료됩니다. 이 플랜은 그때 시작됩니다.",
+    description: "A Stripe plan that starts when an App Store plan ends",
+  },
+  "userSettings.overlapGooglePlay": {
+    message:
+      "Google Play 플랜은 {date}까지 유지되며 이 플랜은 오늘 청구됩니다.",
+    description:
+      "A Stripe plan charged today beside a running Google Play plan",
+  },
+  "userSettings.deferredStartGooglePlay": {
+    message:
+      "Google Play 플랜은 {date}에 종료됩니다. 이 플랜은 그때 시작됩니다.",
+    description: "A Stripe plan that starts when a Google Play plan ends",
+  },
+  "userSettings.billedByAppStore": {
+    message: "App Store로 청구",
+    description: "Billing source on the plan card: the App Store",
+  },
+  "userSettings.overlapAppStore": {
+    message: "App Store 플랜은 {date}까지 유지되며 이 플랜은 오늘 청구됩니다.",
+    description: "A Stripe plan charged today beside a running App Store plan",
+  },
+  "userSettings.billedByGooglePlay": {
+    message: "Google Play로 청구",
+    description: "Billing source on the plan card: Google Play",
+  },
 };
 
 export default koCommon;

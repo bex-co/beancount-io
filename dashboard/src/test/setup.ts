@@ -1,6 +1,9 @@
 import "@testing-library/jest-dom/vitest";
-import { afterAll, vi } from "vitest";
+import { afterAll, beforeEach, vi } from "vitest";
 import { settleDeferredUnmount } from "./settle-deferred-unmount";
+// All of English, as the server has it: a component renders here without the
+// page module that registers its feature's English in the browser (w1/m51).
+import "@/i18n/english-everywhere";
 
 // Apollo's development build registers every client with its browser devtools,
 // and the first client of a file queues a 10 s timer that suggests installing
@@ -18,6 +21,13 @@ vi.mock("@apollo/client", async (importOriginal) => {
 vi.mock("@apollo/client/testing/react", async (importOriginal) => {
   await import("@apollo/client");
   return importOriginal();
+});
+
+// Components that load their code on demand render at once in tests, as they
+// do once their chunk has arrived (w1/m51).
+beforeEach(async () => {
+  const { loadLazyComponents } = await import("@/common/lib/lazy-component");
+  await loadLazyComponents();
 });
 
 // Mock DOM-specific globals only in DOM environments

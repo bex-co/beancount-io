@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { Suspense, useState } from "react";
 import {
   useHydrated,
   useNavigate,
@@ -40,7 +40,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/common/components/ui/dialog";
-import { LedgerForm } from "@/features/ledger-list/components/ledger-form";
+import { Skeleton } from "@/common/components/ui/skeleton";
+import { ErrorBoundary } from "@/common/components/error-boundary";
+import { RouteChunkError } from "@/common/root-route/route-chunk-error";
+import { lazyComponent } from "@/common/lib/lazy-component";
 import { LedgerVisibilityIcon } from "./ledger-visibility-icon";
 import { toast } from "sonner";
 import { cn } from "@/common/lib/utils/utils";
@@ -55,6 +58,31 @@ import {
 import { Authenticated } from "../authenticated";
 import { useReactNativeContext } from "@/common/providers/react-native-bridge-provider";
 import { useSidebar } from "@/common/components/ui/sidebar";
+
+// The create form and its validation (react-hook-form, zod) only serve a
+// click, so they load when the switcher opens rather than with every ledger
+// page (w1/m51).
+const ledgerForm = lazyComponent(
+  () => import("@/features/ledger-list/components/ledger-form"),
+  (module) => module.LedgerForm,
+);
+const LedgerForm = ledgerForm.Component;
+
+/**
+ * The 32px mark in its own small files: the 256px logo.png (22 KB, kept for
+ * social cards) shared a phone's bandwidth with the scripts the page needs
+ * before it can respond (w1/m51).
+ */
+function LedgerLogo() {
+  return (
+    <img
+      src="/lgasset/logo-64.png"
+      srcSet="/lgasset/logo-64.png 2x, /lgasset/logo-96.png 3x"
+      alt=""
+      className="size-full rounded"
+    />
+  );
+}
 
 interface LedgerSwitcherProps {
   currentLedgerId: string;
@@ -88,7 +116,7 @@ function LedgerSwitcherButtonContent({
             ledgerLogoSize,
           )}
         >
-          <img src="/lgasset/logo.png" alt="" className="size-full rounded" />
+          <LedgerLogo />
         </div>
         <div className="flex flex-col items-start min-w-0 rail:hidden">
           <Link
@@ -254,7 +282,7 @@ function LedgerAuthenticatedSwitcher({
               ledgerLogoSize,
             )}
           >
-            <img src="/lgasset/logo.png" alt="" className="size-full rounded" />
+            <LedgerLogo />
           </div>
         </Link>
 
@@ -278,6 +306,8 @@ function LedgerAuthenticatedSwitcher({
             onOpenChange={(nextOpen) => {
               setIsSearching(false);
               setOpen(nextOpen);
+              // Ready by the time Create Ledger is chosen.
+              if (nextOpen) void ledgerForm.load().catch(() => {});
             }}
           >
             <PopoverTrigger asChild>
@@ -527,11 +557,15 @@ function LedgerAuthenticatedSwitcher({
               {t("page.dashboard.createNewLedgerDescription")}
             </DialogDescription>
           </DialogHeader>
-          <LedgerForm
-            onSubmit={handleCreateLedger}
-            isLoading={createLoading}
-            {...createDialog.formProps}
-          />
+          <ErrorBoundary fallback={<RouteChunkError />}>
+            <Suspense fallback={<Skeleton className="h-64 w-full" />}>
+              <LedgerForm
+                onSubmit={handleCreateLedger}
+                isLoading={createLoading}
+                {...createDialog.formProps}
+              />
+            </Suspense>
+          </ErrorBoundary>
           {createDialog.confirmation}
         </DialogContent>
       </Dialog>

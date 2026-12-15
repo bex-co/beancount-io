@@ -1447,6 +1447,120 @@ const ruCommon: Record<string, TranslationEntry> = {
     message: "Необязательно. Как продажа выбирает, какие лоты уменьшить.",
     description: "Help under the Open Account booking method select",
   },
+  // Sidebar labels for pages whose own catalog loads with the page (w1/m51).
+  "plaid.sidebar.label": {
+    message: "Банковская синхронизация",
+    description:
+      "Main ledger sidebar nav label for the bank/Plaid page — a stable noun that covers both the not-yet-connected (connect a bank) and already-connected (review bank transactions) states, unlike an action phrase such as 'Connect Bank'",
+  },
+  "page.bql.query": {
+    message: "Запрос",
+    description: "Sidebar navigation label for the BQL query page",
+  },
+  "page.budget.budget": {
+    message: "Бюджет",
+    description: "Page title and label for the budget feature",
+  },
+  // Shared ledger-page and billing copy; the rest of userSettings loads with
+  // the settings pages (w1/m51).
+  "userSettings.invite": {
+    message: "Пригласить",
+    description: "Invite action button",
+  },
+  "userSettings.dangerZone": {
+    message: "Опасная зона",
+    description: "Section title for dangerous account actions",
+  },
+  "userSettings.themeLight": {
+    message: "Светлая",
+    description: "Light theme option",
+  },
+  "userSettings.themeSystem": {
+    message: "Системная",
+    description: "System theme option (follows OS preference)",
+  },
+  "userSettings.theme": {
+    message: "Тема",
+    description: "Label for theme selection",
+  },
+  "userSettings.themeDark": {
+    message: "Тёмная",
+    description: "Dark theme option",
+  },
+  "userSettings.currentLanguage": {
+    message: "Язык",
+    description: "Label showing current language selection",
+  },
+  "userSettings.monthly": {
+    message: "Ежемесячно",
+    description: "Monthly frequency option",
+  },
+  "userSettings.weekly": {
+    message: "Еженедельно",
+    description: "Weekly frequency option",
+  },
+  "userSettings.manageOnGooglePlay": {
+    message: "Управлять в Google Play",
+    description: "Link to Google Play's subscriptions page",
+  },
+  "userSettings.billing": {
+    message: "Оплата",
+    description: "Section header for billing management",
+  },
+  "userSettings.freePlan": {
+    message: "Бесплатный тарифный план",
+    description: "Display name for the free tier",
+  },
+  "userSettings.enterprisePlan": {
+    message: "Корпоративный",
+    description: "Display name for the enterprise tier",
+  },
+  "userSettings.featureAutomationIntegrations": {
+    message: "Расширенная автоматизация и интеграции",
+    description: "Plan feature from the pricing table",
+  },
+  "userSettings.featureMultiEntity": {
+    message: "Консолидация нескольких юрлиц",
+    description: "Plan feature from the pricing table",
+  },
+  "userSettings.featureOidcSso": {
+    message: "Единый вход (SSO) через OIDC",
+    description:
+      "Plan feature from the pricing table; OIDC and SSO stay as written",
+  },
+  "userSettings.featureAutomaticBackups": {
+    message: "Автоматическое резервное копирование",
+    description: "Plan feature from the pricing table",
+  },
+  "userSettings.deferredStartAppStore": {
+    message:
+      "Ваш тарифный план App Store заканчивается {date}. Этот план начнётся тогда же.",
+    description: "A Stripe plan that starts when an App Store plan ends",
+  },
+  "userSettings.overlapGooglePlay": {
+    message:
+      "Ваш тарифный план Google Play действует до {date}, а за этот план плата спишется сегодня.",
+    description:
+      "A Stripe plan charged today beside a running Google Play plan",
+  },
+  "userSettings.deferredStartGooglePlay": {
+    message:
+      "Ваш тарифный план Google Play заканчивается {date}. Этот план начнётся тогда же.",
+    description: "A Stripe plan that starts when a Google Play plan ends",
+  },
+  "userSettings.billedByAppStore": {
+    message: "Оплата через App Store",
+    description: "Billing source on the plan card: the App Store",
+  },
+  "userSettings.overlapAppStore": {
+    message:
+      "Ваш тарифный план App Store действует до {date}, а за этот план плата спишется сегодня.",
+    description: "A Stripe plan charged today beside a running App Store plan",
+  },
+  "userSettings.billedByGooglePlay": {
+    message: "Оплата через Google Play",
+    description: "Billing source on the plan card: Google Play",
+  },
 };
 
 export default ruCommon;

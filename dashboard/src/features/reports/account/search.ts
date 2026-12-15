@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as z from "zod/mini";
 import { normalizeListSearchOffset } from "@/common/lib/list-search-params";
 import type { ChartInterval } from "@/common/types/chart";
 import {
@@ -42,22 +42,25 @@ export interface AccountJournalSearch {
  * The shared account/filter/time params stay on the parent ledger route; this
  * position belongs to one account's journal and is not a shared report filter.
  */
-export const accountJournalSearchSchema = z
-  .object({
-    offset: z.unknown().optional(),
-    view: z.unknown().optional(),
-    interval: z.unknown().optional(),
-  })
-  .transform(({ offset, view, interval }): AccountJournalSearch => {
-    const bounded = normalizeListSearchOffset(
-      offset,
-      ACCOUNT_JOURNAL_MAX_OFFSET,
-    );
-    const chosenInterval = parseIntervalSearch(interval);
-    return {
-      ...(bounded === undefined ? {} : { offset: bounded }),
-      ...(isOneOfViews(ACCOUNT_VIEWS, view) ? { view } : {}),
-      ...(chosenInterval ? { interval: chosenInterval } : {}),
-    };
-  })
-  .and(reportConversionSearchSchema);
+export const accountJournalSearchSchema = z.intersection(
+  z.pipe(
+    z.object({
+      offset: z.optional(z.unknown()),
+      view: z.optional(z.unknown()),
+      interval: z.optional(z.unknown()),
+    }),
+    z.transform(({ offset, view, interval }): AccountJournalSearch => {
+      const bounded = normalizeListSearchOffset(
+        offset,
+        ACCOUNT_JOURNAL_MAX_OFFSET,
+      );
+      const chosenInterval = parseIntervalSearch(interval);
+      return {
+        ...(bounded === undefined ? {} : { offset: bounded }),
+        ...(isOneOfViews(ACCOUNT_VIEWS, view) ? { view } : {}),
+        ...(chosenInterval ? { interval: chosenInterval } : {}),
+      };
+    }),
+  ),
+  reportConversionSearchSchema,
+);

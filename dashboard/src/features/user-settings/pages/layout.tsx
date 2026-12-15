@@ -1,3 +1,4 @@
+import "../english";
 import { BillingStatusBanner } from "@/common/components/billing/billing-status-banner";
 import { FailedRenewalBanner } from "@/common/components/billing/failed-renewal-banner";
 import { useEffect, useRef } from "react";

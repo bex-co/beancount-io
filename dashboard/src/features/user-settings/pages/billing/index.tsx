@@ -1,3 +1,4 @@
+import "../../english";
 import { useEffect, useRef } from "react";
 import { Navigate, useNavigate, useSearch } from "@tanstack/react-router";
 import { toast } from "sonner";

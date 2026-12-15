@@ -1,4 +1,4 @@
-import { format, isValid, parse, type Locale as DateFnsLocale } from "date-fns";
+import { format, isValid, type Locale as DateFnsLocale } from "date-fns";
 import type { DateLib } from "react-day-picker";
 
 /** Always-accepted fallback, in every language. */
@@ -23,7 +23,7 @@ const MAX_CALENDAR_YEAR = 9999;
  * so a local Date for it silently becomes the 31st (w4/m32). date-fns builds
  * every intermediate value from this class via `constructor`.
  */
-class CivilDate extends Date {
+export class CivilDate extends Date {
   getFullYear() {
     return this.getUTCFullYear();
   }
@@ -91,12 +91,24 @@ function civilDay(year: number, monthIndex: number, day: number): Date {
   return date;
 }
 
+/** What date-fns reads for `yyyy-MM-dd`; trailing whitespace is ignored. */
+const ISO_DATE_PARTS = /^(\d{1,4})-(\d{1,2})-(\d{1,2})\s*$/;
+
 /**
  * The calendar's dates are CivilDates too, so a civil day maps to its UTC
  * midnight there and back — never to a local midnight that may not exist.
  */
 export function isoDateToCalendar(isoDate: string): Date {
-  return parse(isoDate, ISO_PATTERN, new CivilDate(0));
+  // date-fns `parse(isoDate, ISO_PATTERN, …)` read exactly this, and pulled
+  // its whole parser into the entry chunk every page downloads (w1/m51).
+  const match = ISO_DATE_PARTS.exec(isoDate);
+  if (match) {
+    const [year, month, day] = match.slice(1).map(Number);
+    const date = civilDay(year, month - 1, day);
+    if (year > 0 && date.getMonth() === month - 1 && date.getDate() === day)
+      return date;
+  }
+  return new CivilDate(Number.NaN);
 }
 
 /**
@@ -210,40 +222,4 @@ function widenYearToken(pattern: string): string {
     i += 1;
   }
   return out;
-}
-
-/**
- * Arabic-Indic (U+0660–0669) and Persian (U+06F0–06F9) decimal digits as
- * ASCII, so a Gregorian date typed in a Persian or Arabic layout reads the
- * same as its ASCII writing (w4/325). Each block's low nibble is its value;
- * nothing else is treated as a digit.
- */
-function asciiDigits(text: string): string {
-  return text.replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (digit) =>
-    String(digit.charCodeAt(0) & 0xf),
-  );
-}
-
-/**
- * Strict calendar-date parse under exactly one locale pattern plus the ISO
- * fallback; rejects partial text and month-length rollover. Never tries
- * several orderings: input matching neither pattern is invalid, so a
- * day-first string under a month-first language (or vice versa) is refused
- * rather than silently reinterpreted. Returns the canonical `yyyy-MM-dd`
- * civil day, independent of the browser timezone.
- */
-export function parseStrictCalendarDate(
-  input: string,
-  displayPattern: string,
-): string | undefined {
-  const trimmed = asciiDigits(input.trim());
-  if (!trimmed) return undefined;
-
-  for (const pattern of [displayPattern, ISO_PATTERN]) {
-    const parsed = parse(trimmed, pattern, new CivilDate(0));
-    if (isValid(parsed) && format(parsed, pattern) === trimmed) {
-      return format(parsed, ISO_PATTERN);
-    }
-  }
-  return undefined;
 }

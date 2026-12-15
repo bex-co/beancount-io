@@ -24,10 +24,6 @@ const skBudget: Record<string, TranslationEntry> = {
     description:
       "Same as budgetDeleteEntry, with the row's position when other rows read identically",
   },
-  "page.budget.budget": {
-    message: "Rozpočet",
-    description: "Page title and label for the budget feature",
-  },
   "page.budget.budgetAccountHelp": {
     message:
       "Rozpočty sa vzťahujú na jeden účet, napr. Expenses:Food:Groceries. Novšia direktíva pre rovnaký účet a menu platí od svojho dátumu.",

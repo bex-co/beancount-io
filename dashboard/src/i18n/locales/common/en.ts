@@ -1410,6 +1410,118 @@ const enCommon: Record<string, TranslationEntry> = {
     message: "Optional. How a sale chooses which lots it reduces.",
     description: "Help under the Open Account booking method select",
   },
+  // Sidebar labels for pages whose own catalog loads with the page (w1/m51).
+  "plaid.sidebar.label": {
+    message: "Bank Sync",
+    description:
+      "Main ledger sidebar nav label for the bank/Plaid page — a stable noun that covers both the not-yet-connected (connect a bank) and already-connected (review bank transactions) states, unlike an action phrase such as 'Connect Bank'",
+  },
+  "page.bql.query": {
+    message: "Query",
+    description: "Sidebar navigation label for the BQL query page",
+  },
+  "page.budget.budget": {
+    message: "Budget",
+    description: "Page title and label for the budget feature",
+  },
+  // Shared ledger-page and billing copy; the rest of userSettings loads with
+  // the settings pages (w1/m51).
+  "userSettings.invite": {
+    message: "Invite",
+    description: "Invite action button",
+  },
+  "userSettings.dangerZone": {
+    message: "Danger Zone",
+    description: "Section title for dangerous account actions",
+  },
+  "userSettings.themeLight": {
+    message: "Light",
+    description: "Light theme option",
+  },
+  "userSettings.themeSystem": {
+    message: "System",
+    description: "System theme option (follows OS preference)",
+  },
+  "userSettings.theme": {
+    message: "Theme",
+    description: "Label for theme selection",
+  },
+  "userSettings.themeDark": {
+    message: "Dark",
+    description: "Dark theme option",
+  },
+  "userSettings.currentLanguage": {
+    message: "Language",
+    description: "Label showing current language selection",
+  },
+  "userSettings.monthly": {
+    message: "Monthly",
+    description: "Monthly frequency option",
+  },
+  "userSettings.weekly": {
+    message: "Weekly",
+    description: "Weekly frequency option",
+  },
+  "userSettings.manageOnGooglePlay": {
+    message: "Manage on Google Play",
+    description: "Link to Google Play's subscriptions page",
+  },
+  "userSettings.billing": {
+    message: "Billing",
+    description: "Section header for billing management",
+  },
+  "userSettings.freePlan": {
+    message: "Free Plan",
+    description: "Display name for the free tier",
+  },
+  "userSettings.enterprisePlan": {
+    message: "Enterprise",
+    description: "Display name for the enterprise tier",
+  },
+  "userSettings.featureAutomationIntegrations": {
+    message: "Advanced automation & integrations",
+    description: "Plan feature from the pricing table",
+  },
+  "userSettings.featureMultiEntity": {
+    message: "Multi-entity consolidation",
+    description: "Plan feature from the pricing table",
+  },
+  "userSettings.featureOidcSso": {
+    message: "OIDC single sign-on (SSO)",
+    description:
+      "Plan feature from the pricing table; OIDC and SSO stay as written",
+  },
+  "userSettings.featureAutomaticBackups": {
+    message: "Automatic backups",
+    description: "Plan feature from the pricing table",
+  },
+  "userSettings.deferredStartAppStore": {
+    message: "Your App Store plan ends on {date}. This plan starts then.",
+    description: "A Stripe plan that starts when an App Store plan ends",
+  },
+  "userSettings.overlapGooglePlay": {
+    message:
+      "Your Google Play plan runs until {date}, and this plan charges today.",
+    description:
+      "A Stripe plan charged today beside a running Google Play plan",
+  },
+  "userSettings.deferredStartGooglePlay": {
+    message: "Your Google Play plan ends on {date}. This plan starts then.",
+    description: "A Stripe plan that starts when a Google Play plan ends",
+  },
+  "userSettings.billedByAppStore": {
+    message: "App Store billing",
+    description: "Billing source on the plan card: the App Store",
+  },
+  "userSettings.overlapAppStore": {
+    message:
+      "Your App Store plan runs until {date}, and this plan charges today.",
+    description: "A Stripe plan charged today beside a running App Store plan",
+  },
+  "userSettings.billedByGooglePlay": {
+    message: "Google Play billing",
+    description: "Billing source on the plan card: Google Play",
+  },
 };
 
 export default enCommon;

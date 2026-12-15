@@ -16,11 +16,6 @@ const koPlaid: Record<string, TranslationEntry> = {
     message: "✓ 연결되었습니다",
     description: "Success message shown when bank is connected",
   },
-  "plaid.sidebar.label": {
-    message: "은행 동기화",
-    description:
-      "Main ledger sidebar nav label for the bank/Plaid page — a stable noun that covers both the not-yet-connected (connect a bank) and already-connected (review bank transactions) states, unlike an action phrase such as 'Connect Bank'",
-  },
 
   // Onboarding State - Header
   "plaid.onboarding.title": {

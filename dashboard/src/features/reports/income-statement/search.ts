@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as z from "zod/mini";
 import type { ChartInterval } from "@/common/types/chart";
 import {
   isOneOfViews,
@@ -29,25 +29,28 @@ export const DEFAULT_CHART_MODE: (typeof CHART_MODES)[number] = "stacked";
  * so they survive the ledger layout replacing its Outlet on a shared
  * account/filter/time change (w4/998, w4/m57). Unknown values become the defaults, which leave the URL clean.
  */
-export const incomeStatementSearchSchema = z
-  .object({
-    view: z.unknown().optional(),
-    mode: z.unknown().optional(),
-    interval: z.unknown().optional(),
-  })
-  .transform(
-    ({
-      view,
-      mode,
-      interval,
-    }): {
-      view?: IncomeStatementViewsView;
-      mode?: (typeof CHART_MODES)[number];
-      interval?: ChartInterval;
-    } => ({
-      view: isOneOfViews(INCOME_STATEMENT_VIEWS, view) ? view : undefined,
-      mode: isOneOfViews(CHART_MODES, mode) ? mode : undefined,
-      interval: parseIntervalSearch(interval),
+export const incomeStatementSearchSchema = z.intersection(
+  z.pipe(
+    z.object({
+      view: z.optional(z.unknown()),
+      mode: z.optional(z.unknown()),
+      interval: z.optional(z.unknown()),
     }),
-  )
-  .and(reportConversionSearchSchema);
+    z.transform(
+      ({
+        view,
+        mode,
+        interval,
+      }): {
+        view?: IncomeStatementViewsView;
+        mode?: (typeof CHART_MODES)[number];
+        interval?: ChartInterval;
+      } => ({
+        view: isOneOfViews(INCOME_STATEMENT_VIEWS, view) ? view : undefined,
+        mode: isOneOfViews(CHART_MODES, mode) ? mode : undefined,
+        interval: parseIntervalSearch(interval),
+      }),
+    ),
+  ),
+  reportConversionSearchSchema,
+);
