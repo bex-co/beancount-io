@@ -28,7 +28,6 @@
     "kill": "lsof -ti tcp:8000 | xargs kill -9 || true"
   },
   "dependencies": {
-    "@koa/multer": "^4.0.0",
     "@koa/router": "^15.7.0",
     "@rustledger/wasm": "0.24.0",
     "async-lock": "^1.4.1",
@@ -36,7 +35,6 @@
     "cache-manager": "^7.2.9",
     "koa": "^3.2.1",
     "koa-bodyparser": "^4.4.1",
-    "multer": "^2.4.0",
     "prom-client": "^15.1.3",
     "winston": "3.19.0",
     "winston-loki": "^6.1.7",
@@ -48,10 +46,7 @@
     "@types/jest": "^30.0.0",
     "@types/koa": "3.0.3",
     "@types/koa-bodyparser": "^4.3.13",
-    "@types/koa__multer": "^2.0.8",
-    "@types/multer": "^2.2.0",
     "@types/node": "26.6.2",
-    "@types/tar": "^7.0.87",
     "eslint": "10.11.0",
     "globals": "^17.12.0",
     "jest": "^30.5.2",
