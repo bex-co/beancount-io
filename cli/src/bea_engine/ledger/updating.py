@@ -25,6 +25,7 @@ import codecs
 import math
 import os
 import re
+import shlex
 import unicodedata
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from contextlib import ExitStack
@@ -35,6 +36,7 @@ from typing import Any, NamedTuple
 
 from bea_engine import protocol
 from bea_engine.amounts import JsonFloat
+from bea_engine.include_glob import typed_backslash
 from bea_engine.ledger import reader
 from bea_engine.ledger import write as ledger_write
 from bea_engine.ledger.formatting import PostingColumns
@@ -140,19 +142,37 @@ def parse_location(id_text: str, root: Path | None = None, entries: Sequence[Any
     return existing[0], lineno
 
 
+def _as_typed(text: str) -> str:
+    """`text` quoted as it was typed: `repr` without the second `\\` it writes for each one.
+
+    `repr` quoted `--id '2026\\jan.bean:2'` back as `'2026\\\\jan.bean:2'`, an id
+    nobody typed (w1/594). A control character is still escaped.
+    """
+    return repr(text).replace("\\\\", "\\")
+
+
 def _no_file_named(id_text: str, root: Path | None) -> str:
     """`, and FILE is not a file under ...` for an id shaped `file:line`, or nothing.
 
     The import-id refusal alone never said the id was tried as a location,
-    nor where its file was looked for (w1/340).
+    nor where its file was looked for (w1/340). A `\\` in FILE is a folder
+    separator only on Windows: elsewhere `2026\\jan.bean:2` names a file called
+    `2026\\jan.bean`, so when the `/` spelling names a file the refusal gives
+    that id, as `add --into` gives its `/` spelling (w1/591, w1/594).
     """
     shape = _location_shape(id_text)
     if shape is None:
         return ""
-    path_text = shape[0]
+    path_text, lineno = shape
     bases = [] if Path(path_text).is_absolute() else _location_bases(root)
     where = f" under {' or '.join(bases)}" if bases else ""
-    return f", and {path_text!r} is not a file{where}"
+    refusal = f", and {_as_typed(path_text)} is not a file{where}"
+    typed = typed_backslash(path_text)
+    if typed is not None:
+        reading, portable = typed
+        if parse_location(f"{portable}:{lineno}", root) is not None:
+            refusal += f": {reading}. Use {_as_typed(f'{portable}:{lineno}')} as the id"
+    return refusal
 
 
 def _same_location(entry: Any, path: Path, lineno: int) -> bool:
@@ -199,7 +219,7 @@ def _ambiguous(id_text: str, key: str, matches: list[Any]) -> protocol.UsageErro
             "a plugin duplicated the entry, so it cannot be updated in place. Nothing was written."
         )
     return protocol.UsageError(
-        f"{key} {id_text!r} matches {len(matches)} transactions ({places}); "
+        f"{key} {_as_typed(id_text)} matches {len(matches)} transactions ({places}); "
         "name one with file:line instead. Nothing was written."
     )
 
@@ -386,11 +406,11 @@ class EntryIndex:
                 return matches[0]
         for key in (key for keys in _ID_TIERS for key in keys):
             self._refuse_held_back(
-                f"with {key} {id_text!r}",
+                f"with {key} {_as_typed(id_text)}",
                 [held for held in self._held_back if wanted in _metadata_values(held[1], key)],
             )
         raise protocol.UsageError(
-            f"No transaction with import-id, ref, or bank ID {id_text!r} in this ledger"
+            f"No transaction with import-id, ref, or bank ID {_as_typed(id_text)} in this ledger"
             f"{_no_file_named(id_text, root)}. Nothing was written."
         )
 
@@ -1401,7 +1421,7 @@ def _plan_rows(
     file_lines: dict[Path, list[str]],
     *,
     root: Path,
-    into: Path | None = None,
+    into: _Into | None = None,
     csv: bool = False,
 ) -> tuple[list[_RowPlan], dict[int, _Rejection], bool]:
     """Resolve and plan every row.
@@ -1828,7 +1848,7 @@ def _row_payload(
 
 
 def _transactions(
-    file: Path, request: dict[str, Any], *, into: Path | None, apply: bool, allow_errors: bool
+    file: Path, request: dict[str, Any], *, into: _Into | None, apply: bool, allow_errors: bool
 ) -> dict[str, Any]:
     """Preview or apply a batch of rows, writing every valid row.
 
@@ -2090,13 +2110,37 @@ def _transactions(
         )
 
 
-def _require_into(target: Path, into: Path | None) -> None:
-    """An explicit file constrains existing entries; updates never relocate them."""
-    if into is not None and not same_file(target, into):
-        raise protocol.UsageError(
-            f"Transaction in {target} does not match --into {into}. "
-            "Select the entry's existing file; updates never move entries. Nothing was written."
-        )
+class _Into(NamedTuple):
+    """An explicit `--into`: the root it is read from, the path as typed, and the file that names."""
+
+    root: Path
+    typed: Path
+    file: Path
+
+
+def _require_into(target: Path, into: _Into | None) -> None:
+    """An explicit file constrains existing entries; updates never relocate them.
+
+    A `\\` typed in `--into` is a folder separator only on Windows: elsewhere
+    `--into '2026\\jan.bean'` named a file called `2026\\jan.bean`, and the
+    refusal said the entry in `2026/jan.bean` did not match it, two paths
+    apart only in the separator. When the `/` spelling is the entry's file,
+    the refusal gives it, as `add --into` does (w1/591, w1/594).
+    """
+    if into is None or same_file(target, into.file):
+        return
+    typed = typed_backslash(str(into.typed))
+    if typed is not None:
+        reading, portable = typed
+        if same_file(target, ledger_write.destination(into.root, Path(portable))):
+            raise protocol.UsageError(
+                f"--into {into.file} is not {target}, the transaction's file: {reading}. "
+                f"Pass --into {shlex.quote(portable)}, which names it. Nothing was written."
+            )
+    raise protocol.UsageError(
+        f"Transaction in {target} does not match --into {into.file}. "
+        "Select the entry's existing file; updates never move entries. Nothing was written."
+    )
 
 
 def answer(
@@ -2109,7 +2153,7 @@ def answer(
     allow_errors: bool = False,
 ) -> dict[str, Any]:
     """Preview or apply one entry's update, and report what changed."""
-    selected = ledger_write.destination(file, into) if into is not None else None
+    selected = None if into is None else _Into(file, into, ledger_write.destination(file, into))
     if directive_type == "transactions":
         return _transactions(file, request, into=selected, apply=apply, allow_errors=allow_errors)
     if directive_type != "transaction":

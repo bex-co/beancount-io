@@ -2807,7 +2807,10 @@ the `WRITTEN IN` listings use: run from the folder holding `books/`,
 `books/2026/jan.bean`. When both places hold such a file, the one the ledger
 loads wins. An id shaped `file:line` that names a file in neither place is
 looked up as an import-id, `ref`, or bank ID, and its refusal names where
-it looked.
+it looked. A `\` in its file is a folder separator only on Windows: on macOS
+and Linux, when the `/` spelling names a file, the refusal says so and gives
+that id (`2026/jan.bean:2` for `2026\jan.bean:2`), for `--id` and a batch
+row's `id` alike.
 
 Both update commands accept `--into FILE` to explicitly select the existing
 file the entries must belong to. Keep `--file` on the governing root;
@@ -2825,6 +2828,8 @@ bea --file main.bean update transactions --from selection.json --into 2026.bean 
 ```
 
 This constrains updates in place: it never moves entries or creates a file.
+An `--into` typed with `\` whose `/` spelling is the entry's file is refused
+with exit **2** and given that spelling, as `add --into` is.
 Lookup and validation still use the whole selected ledger, so duplicate ids
 remain ambiguous and a root's balance assertions still govern an included
 file's edits. A batch row outside the selected file is rejected; valid rows
