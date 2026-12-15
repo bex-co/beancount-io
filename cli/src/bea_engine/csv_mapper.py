@@ -25,6 +25,7 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
 
+from bea_engine.amounts import SYMBOL_CURRENCIES as _SYMBOL_CURRENCIES
 from bea_engine.amounts import require_decimal_notation
 from bea_engine.ledger.text import (
     bea_command,
@@ -147,42 +148,6 @@ _LEADING_WORD = re.compile(r"\A[^\W\d_]+")
 _TRAILING_WORD = re.compile(r"[^\W\d_]+\Z")
 # What an amount cell may say its currency with: a code, or one character.
 _CELL_MARK = re.compile(r"[^\W\d_]+|\S")
-
-
-# Symbols that name the commodity a row must post, most exactly one. `£` is
-# also GIP, FKP, SHP and EGP, and `₩` is also KPW, so those accept any
-# commodity they name (w5/757). `$` (dollars of a dozen countries)
-# and `¥` (JPY and CNY) are deliberately absent: they say nothing a row can be
-# refused over, and every existing `$` column must keep importing unchanged.
-_SYMBOL_CURRENCIES: dict[str, tuple[str, ...]] = {
-    "€": ("EUR",),
-    "£": ("GBP", "GIP", "FKP", "SHP", "EGP"),
-    # The fullwidth forms name the same commodities (w5/1064).
-    "￡": ("GBP", "GIP", "FKP", "SHP", "EGP"),
-    "￦": ("KRW", "KPW"),
-    "₹": ("INR",),
-    "₽": ("RUB",),
-    "₩": ("KRW", "KPW"),
-    "₪": ("ILS",),
-    "₺": ("TRY",),
-    "₫": ("VND",),
-    "₴": ("UAH",),
-    "฿": ("THB",),
-    "₱": ("PHP",),
-    "₦": ("NGN",),
-    "₾": ("GEL",),
-    "₸": ("KZT",),
-    "₮": ("MNT",),
-    "₼": ("AZN",),
-    "₲": ("PYG",),
-    "₿": ("BTC",),
-    "₭": ("LAK",),
-    "៛": ("KHR",),
-    "֏": ("AMD",),
-    "؋": ("AFN",),
-    # The cedi sign names the current GHS and the 1979–2007 GHC (w5/924).
-    "₵": ("GHS", "GHC"),
-}
 
 
 def _cell_symbol_currencies(value: str) -> list[tuple[str, tuple[str, ...]]]:

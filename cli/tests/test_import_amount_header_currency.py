@@ -375,10 +375,14 @@ def test_a_symbol_that_names_no_single_commodity_changes_nothing(tmp_path: Path,
 
 
 def test_the_inferred_symbols_are_the_engine_symbols() -> None:
+    from bea_engine.amounts import SYMBOL_CURRENCIES as engine_table
     from bea_engine.csv_mapper import _SYMBOL_CURRENCIES
+    from cli.amounts import SYMBOL_CURRENCIES
     from cli.csv_mapper import _NAMING_SYMBOLS
 
     assert sorted(_NAMING_SYMBOLS) == sorted(_SYMBOL_CURRENCIES)
+    # `bea add` names a sign's commodity from the frontend's copy (w1/602).
+    assert SYMBOL_CURRENCIES == engine_table == _SYMBOL_CURRENCIES
 
 
 def test_a_symbol_headed_amount_maps_with_no_csv_and_is_refused(tmp_path: Path) -> None:

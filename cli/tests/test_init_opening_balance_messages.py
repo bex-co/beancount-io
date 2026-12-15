@@ -217,9 +217,17 @@ def test_the_stated_currency_reads_as_currency_reads_it(
         ),
         (
             "USD",
+            ["--opening-balance", "Assets:Checking 1000 U$D"],
+            "--opening-balance 'Assets:Checking 1000 U$D': Invalid operating currency: 'U$D'. Use a symbol such as "
+            "USD or EUR.",
+        ),
+        (
+            # A currency sign is named as one, with what to write (w1/602).
+            "USD",
             ["--opening-balance", "Assets:Checking 1000 $"],
-            "--opening-balance 'Assets:Checking 1000 $': Invalid operating currency: '$'. Use a symbol such as USD "
-            "or EUR.",
+            "--opening-balance 'Assets:Checking 1000 $': '1000 $': Beancount amounts take a commodity code after "
+            "the number, not a currency sign; write '1000 USD', or '1000' alone, which takes the operating "
+            "currency USD.",
         ),
         (
             "USD",
@@ -232,7 +240,14 @@ def test_the_stated_currency_reads_as_currency_reads_it(
             "--opening-balance 'Assets:Cash 100 btc': Unsupported operating currency 'BTC' for a preset ledger.",
         ),
     ],
-    ids=["no-currency-flag", "other-currency-lowercase", "not-a-symbol", "reserved-word", "preset-unsupported"],
+    ids=[
+        "no-currency-flag",
+        "other-currency-lowercase",
+        "not-a-symbol",
+        "currency-sign",
+        "reserved-word",
+        "preset-unsupported",
+    ],
 )
 def test_a_refused_stated_currency_suggests_only_what_works(
     tmp_path: Path, currency: str | None, args: list[str], message: str

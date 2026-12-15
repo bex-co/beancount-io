@@ -198,11 +198,10 @@ def test_a_decimal_comma_after_a_grouped_amount_is_the_one_quoted(tmp_path: Path
 @pytest.mark.parametrize(
     ("args", "quoted"),
     [
-        (("price", "--date", "2026-02-01", "-c", "HOOL", "--amount", "$1,500.00 EUR"), "$1,500.00"),
         (("custom", "--date", "2026-02-01", "-t", "goal", "-v", "number:1,500.5.5"), "1,500.5.5"),
         (("custom", "--date", "2026-02-01", "-t", "goal", "-v", "amount:~1,500 EUR"), "~1,500"),
     ],
-    ids=["currency-symbol", "second-point", "tilde"],
+    ids=["second-point", "tilde"],
 )
 def test_a_well_grouped_number_refused_for_another_reason_gets_the_generic_message(
     tmp_path: Path, args: tuple[str, ...], quoted: str
@@ -215,6 +214,20 @@ def test_a_well_grouped_number_refused_for_another_reason_gets_the_generic_messa
     assert (tmp_path / "main.bean").read_text() == LEDGER
 
 
+def test_a_well_grouped_number_with_a_currency_symbol_is_told_about_the_symbol(tmp_path: Path) -> None:
+    """Not the separators, and not "ASCII digits", which it has (w1/370, w1/602)."""
+    result = _add(tmp_path, "price", "--date", "2026-02-01", "-c", "HOOL", "--amount", "$1,500.00 EUR")
+
+    assert result.returncode == 2, result.stdout + result.stderr
+    assert (
+        "'$1,500.00 EUR': Beancount amounts take a commodity code after the number, not a currency sign; "
+        "write '1,500.00 EUR'." in result.stderr
+    )
+    assert "thousands separator" not in result.stderr
+    assert GENERIC not in result.stderr
+    assert (tmp_path / "main.bean").read_text() == LEDGER
+
+
 def test_following_the_symbol_refusal_leads_to_an_accepted_price(tmp_path: Path) -> None:
     result = _add(tmp_path, "price", "--date", "2026-02-01", "-c", "HOOL", "--amount", "1,500.00 EUR")
 
@@ -222,7 +235,7 @@ def test_following_the_symbol_refusal_leads_to_an_accepted_price(tmp_path: Path)
     assert "price HOOL" in (tmp_path / "main.bean").read_text()
 
 
-def test_init_names_a_symbol_in_a_grouped_opening_balance_generically(tmp_path: Path) -> None:
+def test_init_names_a_symbol_in_a_grouped_opening_balance(tmp_path: Path) -> None:
     books = tmp_path / "books"
     result = _bea(
         tmp_path,
@@ -238,8 +251,13 @@ def test_init_names_a_symbol_in_a_grouped_opening_balance_generically(tmp_path: 
     )
 
     assert result.returncode == 2, result.stdout + result.stderr
-    assert f"--opening-balance 'Assets:Checking $1,000.00': Invalid amount '$1,000.00'. {GENERIC}" in result.stderr
+    assert (
+        "--opening-balance 'Assets:Checking $1,000.00': '$1,000.00': Beancount amounts take a commodity code "
+        "after the number, not a currency sign; write '1,000.00 USD', or '1,000.00' alone, which takes the "
+        "operating currency USD." in result.stderr
+    )
     assert "thousands separator" not in result.stderr
+    assert GENERIC not in result.stderr
     assert not books.exists()
 
 

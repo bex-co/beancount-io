@@ -16,6 +16,7 @@ date arithmetic, and the messages a person reads.
 from __future__ import annotations
 
 import datetime
+import functools
 import json
 import math
 import os
@@ -1249,7 +1250,9 @@ def _balance(
     from bea_engine.query import format_error, format_errors
 
     date = _date(request)
-    number, currency, tolerance = _parse_balance_amount(_text(request, "amount"))
+    number, currency, tolerance = _parse_balance_amount(
+        _text(request, "amount"), operating=_LedgerCurrencies(file).operating
+    )
     account = parse_account(_text(request, "account"))
     directive = BalanceDirective(
         date=date, account=account, amount=Amount(number=number, currency=currency), tolerance=tolerance
@@ -1965,8 +1968,14 @@ def _unused_pad_only(exc: protocol.LedgerError) -> bool:
     return bool(details) and all("Unused Pad" in detail for detail in details)
 
 
-def _parse_balance_amount(text: str) -> tuple[Decimal, str, Decimal | None]:
-    """`NUMBER [~ TOLERANCE] CURRENCY`, read by the parser that will read it back."""
+def _parse_balance_amount(
+    text: str, *, operating: Callable[[], list[str]] = list
+) -> tuple[Decimal, str, Decimal | None]:
+    """`NUMBER [~ TOLERANCE] CURRENCY`, read by the parser that will read it back.
+
+    `operating` names the ledger's operating currencies for a refusal of a
+    currency sign that may stand for one (w1/602).
+    """
     from beancount.core.data import Balance
 
     from bea_engine.ledger.models import COMMENT_HELP, comment_start
@@ -2005,7 +2014,10 @@ def _parse_balance_amount(text: str) -> tuple[Decimal, str, Decimal | None]:
     if errors or len(entries) != 1 or not isinstance(entries[0], Balance):
         raise protocol.UsageError(
             "Balance amount must be 'NUMBER [~ TOLERANCE] CURRENCY', for example '1538 ~ 1 EUR'.",
-            details=[f"--amount: {readable_parser_message(error.message, text=text, reads=reads)}" for error in errors],
+            details=[
+                f"--amount: {readable_parser_message(error.message, text=text, reads=reads, operating=operating)}"
+                for error in errors
+            ],
         )
     entry = entries[0]
     if entry.amount.number is None:
@@ -2184,6 +2196,50 @@ def _price(
 # --------------------------------------------------------------------------- #
 
 
+class _LedgerCurrencies:
+    """The ledger's operating currencies and each account's open currencies, read once when first asked.
+
+    Only a refusal that suggests a commodity for a currency sign asks
+    (w1/602), so a write that parses never pays for the read. A ledger that
+    cannot be read suggests none, and its own error stays the next command's.
+    """
+
+    def __init__(self, file: Path) -> None:
+        self._file = file
+        self._read: tuple[list[str], dict[str, list[str]]] | None = None
+
+    def _load(self) -> tuple[list[str], dict[str, list[str]]]:
+        if self._read is None:
+            from beancount.core.data import Open
+
+            from bea_engine import managed_load
+
+            try:
+                entries, _, options = managed_load.load_file(self._file)
+            except (OSError, protocol.EngineError):
+                entries, options = [], {}
+            operating = [str(value) for value in options.get("operating_currency") or ()]
+            allowed = {entry.account: list(entry.currencies or []) for entry in entries if isinstance(entry, Open)}
+            self._read = ([value for value in operating if is_commodity(value)], allowed)
+        return self._read
+
+    def operating(self) -> list[str]:
+        return self._load()[0]
+
+    def bare(self, posting_text: str) -> str | None:
+        """The operating currency a number alone in this posting is written in, or None.
+
+        The choice the units take in `_transaction`: the account's only
+        currency, else the sole operating currency when the account allows it.
+        """
+        operating, allowed = self._load()
+        parts = posting_text.split()
+        if parts and len(parts[0]) == 1:
+            parts = parts[1:]
+        choices = allowed.get(_nfc(parts[0]) if parts else "") or []
+        return operating[0] if len(operating) == 1 and (not choices or operating[0] in choices) else None
+
+
 def _refuse_misread_separator(number: int, posting_text: str) -> None:
     """Refuse a space Beancount does not read as one, or a misplaced group separator, outside a quoted label.
 
@@ -2271,6 +2327,7 @@ def _transaction(
     errors = without_root_name_errors(errors)
     if errors or len(entries) != 1 or not isinstance(entries[0], Transaction):
         details = []
+        ledger = _LedgerCurrencies(file)
 
         def reads(posting: str) -> bool:
             """Whether one posting, as typed, parses on its own."""
@@ -2291,7 +2348,13 @@ def _transaction(
             blamed = 0 < posting_number <= len(postings)
             location = f"--posting {posting_number}" if blamed else "Transaction options"
             scope = postings[posting_number - 1] if blamed else ""
-            readable = readable_parser_message(error.message, text=scope, reads=reads)
+            readable = readable_parser_message(
+                error.message,
+                text=scope,
+                reads=reads,
+                operating=ledger.operating,
+                bare=functools.partial(ledger.bare, scope),
+            )
             if readable.startswith(STRAY_COMMA):
                 # `-p 'Expenses:Food 10 USD, Assets:Checking'` is two postings in one flag (w1/370).
                 readable += " Give each posting its own --posting."
@@ -2972,6 +3035,9 @@ def _transactions(
 
     rows = list(request.get("rows") or [])
     partial = bool(request.get("partial"))
+    # A currency sign in an `amount` is named with the ledger's operating
+    # currency when it may stand for it (w1/602); read only if one is.
+    context = {**WRITE_INPUT, "operating": _LedgerCurrencies(file).operating}
 
     valid: list[tuple[int, Any]] = []
     rejected: list[str] = []
@@ -2988,7 +3054,7 @@ def _transactions(
             rejected_rows.append(index)
             continue
         try:
-            directive = TransactionDirective.model_validate(item, context=WRITE_INPUT)
+            directive = TransactionDirective.model_validate(item, context=context)
         except ValidationError as exc:
             for error in exc.errors(include_url=False, include_input=False):
                 location = ".".join(str(part) for part in error["loc"]) or "transaction"

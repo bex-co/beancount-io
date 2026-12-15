@@ -4891,7 +4891,36 @@ def _miscased_commodity_message(message: str, text: str, reads: Callable[[str], 
     return None
 
 
-def readable_parser_message(message: str, *, text: str = "", reads: Callable[[str], bool] | None = None) -> str:
+def _currency_sign_message(
+    message: str, text: str, operating: Callable[[], Sequence[str]], bare: Callable[[], str | None] | None
+) -> str | None:
+    """`'$12.50': … not a currency sign; write '12.50 USD'.` for a lexer refusal of a sign on a number, or None.
+
+    The lexer refused `$12.50` and `€12.50` as a bare `Invalid token`, and
+    quoted `-$12.50` without its minus (w1/602). Only a refused token that
+    holds the sign, in `text` at a number's end, is named; `bare` speaks only
+    for the units, not for a number inside a cost or after a price's `@`.
+    """
+    from bea_engine.amounts import currency_sign_advice, signed_amount
+
+    refused = _INVALID_TOKEN.fullmatch(message)
+    if refused is None or not any(unicodedata.category(character) == "Sc" for character in refused["token"]):
+        return None
+    signed = signed_amount(text)
+    if signed is None:
+        return None
+    units = not re.search(r"[{@]", text[: signed.start])
+    return currency_sign_advice(signed, operating, bare=bare if units else None)
+
+
+def readable_parser_message(
+    message: str,
+    *,
+    text: str = "",
+    reads: Callable[[str], bool] | None = None,
+    operating: Callable[[], Sequence[str]] = tuple,
+    bare: Callable[[], str | None] | None = None,
+) -> str:
     """A parser diagnostic with the grammar value it quotes written as Beancount text.
 
     Upstream's grammar formats a `CompoundAmount`, `KeyValue`, `TagsLinks` or a
@@ -4900,11 +4929,17 @@ def readable_parser_message(message: str, *, text: str = "", reads: Callable[[st
     strict-read refusals and the `add` posting refusal (w5/334). A message
     that does not parse as expected is returned unchanged. With `reads`, the
     caller's parse of one `text`, a currency typed in the wrong case is named
-    as one (`_miscased_commodity_message`).
+    as one (`_miscased_commodity_message`). A currency sign on a number in
+    `text` is named with the code to write, which `operating`, the ledger's
+    operating currencies, may decide, and `bare`, the one a number alone
+    would take, may make unnecessary (`_currency_sign_message`).
     """
     dated = impossible_date_message(message, text)
     if dated is not None:
         return dated
+    signed = _currency_sign_message(message, text, operating, bare)
+    if signed is not None:
+        return signed
     miscased = None if reads is None else _miscased_commodity_message(message, text, reads)
     if miscased is not None:
         return miscased

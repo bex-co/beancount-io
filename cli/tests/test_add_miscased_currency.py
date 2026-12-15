@@ -6,7 +6,8 @@ Both flags hand their text to Beancount's grammar, which relayed the lexer's
 said "'usd' is not one commodity", and `--conversion usd` "Did you mean
 'USD'?". The refusal now says both, quoting the word as typed. The value is
 never upper-cased silently, and a lowercase word that is no currency, or any
-other token the lexer refuses, keeps the lexer's message.
+other token the lexer refuses, keeps the lexer's message. A currency sign
+(`$12.50`) is named as one instead (w1/602, `test_add_currency_sign.py`).
 """
 
 from __future__ import annotations
@@ -107,10 +108,8 @@ def test_a_posting_names_a_currency_in_the_wrong_case(ledger: Path, posting: str
 @pytest.mark.parametrize(
     ("posting", "token"),
     [
-        # No currency in the wrong case: the lexer's message stands.
-        ("Expenses:Food $12.50", "$12.50"),
-        ("Expenses:Food 12.50 €", "€"),
         # A lowercase word where no currency goes is not one in the wrong case.
+        # A currency sign is named as one (test_add_currency_sign.py, w1/602).
         ("Expenses:Food twelve USD", "twelve"),
         ("Expenses:Food 12.50 USD lunch", "lunch"),
     ],
@@ -145,7 +144,7 @@ def test_a_ledger_with_renamed_roots_is_named_too(tmp_path: Path) -> None:
         ("-12.50 usd", _named("usd", "USD")),
         ("-12.50 Usd", _named("Usd", "USD")),
         ("-12.50 ~ 0.01 usd", _named("usd", "USD")),
-        ("-12.50 $", "Invalid token: '$'"),
+        ("-12.50 USD lunch", "Invalid token: 'lunch'"),
     ],
 )
 def test_a_balance_amount_names_a_currency_in_the_wrong_case(ledger: Path, amount: str, detail: str) -> None:
@@ -182,8 +181,10 @@ def test_the_cli_refuses_with_exit_2_in_text_and_json(ledger: Path) -> None:
     assert error["exit_code"] == 2
     assert error["details"] == [f"--amount: {_named('usd', 'USD')}"]
 
-    unchanged = _bea(ledger.parent, "--json", *transaction, "-p", "Expenses:Food $12.50", "-p", "Assets:Checking")
+    unchanged = _bea(
+        ledger.parent, "--json", *transaction, "-p", "Expenses:Food 12.50 USD lunch", "-p", "Assets:Checking"
+    )
     assert unchanged.returncode == 2, unchanged.stderr
     details = json.loads(unchanged.stdout or unchanged.stderr)["error"]["details"]
-    assert details == ["--posting 1: Invalid token: '$12.50'"]
+    assert details == ["--posting 1: Invalid token: 'lunch'"]
     assert ledger.read_text(encoding="utf-8") == BASE

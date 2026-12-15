@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import functools
 import math
 import re
 import unicodedata
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator, Sequence
 from decimal import Decimal, Inexact, InvalidOperation, Rounded, localcontext
-from typing import Any
+from typing import Any, NamedTuple
 
 _PLAIN_DECIMAL = re.compile(r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)")
 """A decimal without exponent notation, the only spelling that reaches here."""
@@ -347,7 +348,11 @@ def parse_decimal_number(value: str, *, grouping: bool = True) -> Decimal:
     if not re.fullmatch(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)", text):
         if grouping and _comma_is_the_obstacle(text):
             raise ValueError(f"Invalid amount {value!r}. {DECIMAL_COMMA_HELP}")
-        raise ValueError(f"Invalid amount {value!r}. Use finite decimal notation with ASCII digits, such as '1538.25'.")
+        # `$1000` has ASCII digits; its sign is what Beancount does not read (w1/602).
+        raise ValueError(
+            _signed_number_advice(value)
+            or f"Invalid amount {value!r}. Use finite decimal notation with ASCII digits, such as '1538.25'."
+        )
     return Decimal(text)
 
 
@@ -362,6 +367,160 @@ def _comma_is_the_obstacle(text: str) -> bool:
         re.fullmatch(r"[+-]?[0-9.,]*,[0-9.,]*", text) is not None
         and re.fullmatch(r"[+-]?[0-9]{1,3}(?:,[0-9]{3})+\.[0-9.]*", text) is None
     )
+
+
+# --------------------------------------------------------------------------- #
+# A currency sign written with a number (w1/602)
+# --------------------------------------------------------------------------- #
+
+#: Symbols that name the commodity an amount is in, most exactly one. `bea
+#: import` refuses a cell whose symbol names another commodity than its row
+#: posts. `£` is also GIP, FKP, SHP and EGP, and `₩` is also KPW, so those
+#: accept any commodity they name (w5/757). `$` (dollars of a dozen countries)
+#: and `¥` (JPY and CNY) are deliberately absent: they say nothing a row can be
+#: refused over, and every existing `$` column must keep importing unchanged.
+#: Twin of `cli.amounts`; the two execution environments cannot import each
+#: other, so keep them in step.
+SYMBOL_CURRENCIES: dict[str, tuple[str, ...]] = {
+    "€": ("EUR",),
+    "£": ("GBP", "GIP", "FKP", "SHP", "EGP"),
+    # The fullwidth forms name the same commodities (w5/1064).
+    "￡": ("GBP", "GIP", "FKP", "SHP", "EGP"),
+    "￦": ("KRW", "KPW"),
+    "₹": ("INR",),
+    "₽": ("RUB",),
+    "₩": ("KRW", "KPW"),
+    "₪": ("ILS",),
+    "₺": ("TRY",),
+    "₫": ("VND",),
+    "₴": ("UAH",),
+    "฿": ("THB",),
+    "₱": ("PHP",),
+    "₦": ("NGN",),
+    "₾": ("GEL",),
+    "₸": ("KZT",),
+    "₮": ("MNT",),
+    "₼": ("AZN",),
+    "₲": ("PYG",),
+    "₿": ("BTC",),
+    "₭": ("LAK",),
+    "៛": ("KHR",),
+    "֏": ("AMD",),
+    "؋": ("AFN",),
+    # The cedi sign names the current GHS and the 1979–2007 GHC (w5/924).
+    "₵": ("GHS", "GHC"),
+}
+_DOLLARS = (
+    "USD", "CAD", "AUD", "NZD", "HKD", "SGD", "TWD", "MXN", "ARS", "CLP", "COP", "UYU", "DOP", "CUP",
+    "BSD", "BBD", "BMD", "BND", "BZD", "FJD", "GYD", "JMD", "KYD", "LRD", "NAD", "SBD", "SRD", "TTD", "XCD",
+)  # fmt: skip
+#: The commodities a sign the table leaves out may still stand for. A refusal
+#: offers the ledger's operating currency for `$` only when it is one of them.
+_SIGN_MAY_BE: dict[str, tuple[str, ...]] = {
+    "$": _DOLLARS,
+    "＄": _DOLLARS,  # FULLWIDTH DOLLAR SIGN
+    "﹩": _DOLLARS,  # SMALL DOLLAR SIGN
+    "¥": ("JPY", "CNY"),
+    "￥": ("JPY", "CNY"),  # FULLWIDTH YEN SIGN
+}
+_QUOTED_TEXT = re.compile(r'"(?:[^"\\]|\\.)*"')
+_COMMODITY_AFTER = re.compile(r" +([A-Z](?:[A-Z0-9'._-]*[A-Z0-9])?)(?![^\s{}@,~#;)])")
+
+
+class SignedAmount(NamedTuple):
+    """A number typed with a currency sign at one end: `$12.50`, `-$12.50`, `$-12.50`, `12.50 $`, `€12.50`."""
+
+    typed: str
+    sign: str
+    number: str
+    code: str | None
+    start: int
+
+
+@functools.lru_cache(maxsize=32)
+def _signed_number(signs: str) -> re.Pattern[str]:
+    sign = f"[{re.escape(signs)}]"
+    number = r"(?:[0-9](?:[0-9,]*[0-9])?(?:\.[0-9]*)?|\.[0-9]+)"
+    minus = r"[+\-\u2212]?"
+    start = r"(?<![^\s{}@~(])"
+    return re.compile(
+        rf"{start}(?P<outer>{minus})(?P<lead>{sign}) ?(?P<inner>{minus})(?P<led>{number})(?![\w.])"
+        rf"|{start}(?P<minus>{minus})(?P<trailed>{number}) ?(?P<trail>{sign})(?![^\s{{}}@,~#;)])"
+    )
+
+
+def signed_amount(text: str) -> SignedAmount | None:
+    """The first number in `text` written with a currency sign (Unicode category Sc) at either end, or None.
+
+    Beancount takes a commodity code after the number, and its lexer refused
+    `$12.50` as a bare `Invalid token`, quoting `-$12.50` without its minus
+    (w1/602). The sign may sit on either side, one space apart, with the
+    minus before or after it. A sign glued to a word (`US$12`) or away from
+    a number (`12.50 USD $`) is not one, and neither is text inside a quoted
+    string. A commodity typed after a leading-sign number (`$12.50 USD`) is
+    part of what was typed. Twin of `cli.amounts`, kept in step by a test.
+    """
+    signs = "".join(sorted({character for character in text if unicodedata.category(character) == "Sc"}))
+    if not signs:
+        return None
+    masked = _QUOTED_TEXT.sub(lambda found: "x" * len(found[0]), text)
+    for found in _signed_number(signs).finditer(masked):
+        start, end = found.span()
+        if found["led"] is None:
+            number = found["minus"].replace("\u2212", "-") + found["trailed"]
+            return SignedAmount(text[start:end], found["trail"], number, None, start)
+        if found["outer"] and found["inner"]:
+            continue
+        after = _COMMODITY_AFTER.match(masked, end)
+        code = None if after is None else after[1]
+        number = (found["outer"] + found["inner"]).replace("\u2212", "-") + found["led"]
+        return SignedAmount(text[start : end if after is None else after.end()], found["lead"], number, code, start)
+    return None
+
+
+def _sign_code(sign: str, operating: Callable[[], Sequence[str]]) -> str | None:
+    """The code a sign stands for here: the one commodity it names, else the sole operating currency it may be."""
+    named = SYMBOL_CURRENCIES.get(sign, ())
+    if len(named) == 1:
+        return named[0]
+    candidates = named or _SIGN_MAY_BE.get(sign, ())
+    if not candidates:
+        return None
+    currencies = list(operating())
+    return currencies[0] if len(currencies) == 1 and currencies[0] in candidates else None
+
+
+def currency_sign_advice(
+    signed: SignedAmount, operating: Callable[[], Sequence[str]], *, bare: Callable[[], str | None] | None = None
+) -> str:
+    """`'$12.50': Beancount amounts take a commodity code …; write '12.50 USD'.` for a number typed with a sign.
+
+    The code is one typed after the number, else the commodity the sign names
+    when it names one (`€` is EUR), else the ledger's sole operating currency
+    when the sign may stand for it (`$` on a USD or CAD ledger), and else a
+    `CURRENCY` placeholder. `operating` is read only when it decides. `bare`,
+    the operating currency a number alone would take, adds that the number
+    alone is enough. The sign is never stripped silently (w1/602). Twin of
+    `cli.amounts`, kept in step by a test.
+    """
+    code = signed.code or _sign_code(signed.sign, operating)
+    advice = f"{signed.typed!r}: Beancount amounts take a commodity code after the number, not a currency sign; "
+    if code is None:
+        examples = (SYMBOL_CURRENCIES.get(signed.sign) or _SIGN_MAY_BE.get(signed.sign) or ())[:2]
+        such = f", such as {' or '.join(examples)}" if examples else ""
+        return advice + f"write '{signed.number} CURRENCY' with the commodity's code{such}."
+    advice += f"write '{signed.number} {code}'"
+    if bare is not None and bare() == code:
+        advice += f", or '{signed.number}' alone, which takes the operating currency {code}"
+    return advice + "."
+
+
+def _signed_number_advice(value: str) -> str | None:
+    """The refusal of a whole number value typed with a currency sign (`$1000`), or None."""
+    signed = signed_amount(value)
+    if signed is None or signed.typed != value.strip() or signed.code is not None:
+        return None
+    return f"Invalid amount {value!r}: write the number without its currency sign, such as '{signed.number}'."
 
 
 def require_plain_decimal(value: Any) -> Any:

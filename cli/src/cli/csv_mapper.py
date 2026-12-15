@@ -20,6 +20,7 @@ from datetime import UTC, datetime, time, timedelta, timezone
 from pathlib import Path
 from typing import Any, NamedTuple
 
+from cli.amounts import SYMBOL_CURRENCIES
 from cli.errors import UsageError
 from cli.utils import regex_reads_otherwise
 
@@ -595,10 +596,10 @@ class InferredMapping:
     example: str
 
 
-#: The symbols that name a commodity, the keys of the engine's
-#: `_SYMBOL_CURRENCIES` (`bea_engine/csv_mapper.py`); a test keeps the two
-#: equal. `$` and `¥` name none, so `Amount ($)` claims nothing.
-_NAMING_SYMBOLS = "€£￡￦₹₽₩₪₺₫₴฿₱₦₾₸₮₼₲₿₭៛֏؋₵"
+#: The symbols that name a commodity, read as the engine reads them; a test
+#: keeps `SYMBOL_CURRENCIES` and its engine twin equal. `$` and `¥` name none,
+#: so `Amount ($)` claims nothing.
+_NAMING_SYMBOLS = "".join(SYMBOL_CURRENCIES)
 #: A money column's header with its currency code or symbol: N26's
 #: `Amount (EUR)`, Apple Card's `Amount (USD)`, DKB's `Betrag (€)`. The
 #: engine refuses a row that would post another commodity, so claiming the

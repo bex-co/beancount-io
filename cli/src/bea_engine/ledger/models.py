@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import datetime
-from collections.abc import Callable
+import unicodedata
+from collections.abc import Callable, Sequence
 from decimal import Decimal, InvalidOperation
 from typing import Annotated, Any, Literal, NoReturn
 
@@ -257,7 +258,7 @@ class Posting(BaseModel):
 
     @model_validator(mode="before")
     @classmethod
-    def amount_shorthand(cls, value: Any) -> Any:
+    def amount_shorthand(cls, value: Any, info: ValidationInfo) -> Any:
         if not isinstance(value, dict) or "amount" not in value:
             return value
         if "units" in value:
@@ -275,7 +276,8 @@ class Posting(BaseModel):
         # `1<U+202F>250.00 USD` is one number grouped in threes, not three
         # fields: `split` would part it at the no-break space (w1/399).
         words = ungrouped(amount).split()
-        if len(words) == 2:
+        # `12.50 $` is a number and a sign, not a currency: the grammar names it (w1/602).
+        if len(words) == 2 and not any(unicodedata.category(character) == "Sc" for character in words[1]):
             number, currency = words
             try:
                 Decimal(number)
@@ -290,7 +292,9 @@ class Posting(BaseModel):
                 # at that path.
                 value["units"] = {"number": number, "currency": currency}
                 return value
-        fragment = _posting_fragment(amount)
+        context = info.context
+        operating = context.get("operating") if isinstance(context, dict) else None
+        fragment = _posting_fragment(amount, operating=operating or tuple)
         # The fragment's cost or price replaced the explicit field beside it,
         # changing the cost basis and lot without a word (w5/539).
         for key in fragment:
@@ -374,7 +378,7 @@ def comment_start(text: str) -> int | None:
 COMMENT_HELP = "Beancount would drop everything from that ';' on; put a note in metadata instead."
 
 
-def _posting_fragment(amount: str) -> dict[str, Any]:
+def _posting_fragment(amount: str, *, operating: Callable[[], Sequence[str]] = tuple) -> dict[str, Any]:
     """Expand a cost/price shorthand fragment to structured posting fields.
 
     A plain decimal and a currency never reach here; this is the lot spelling
@@ -384,6 +388,8 @@ def _posting_fragment(amount: str) -> dict[str, Any]:
     decimals: str() of a tiny Decimal would spell an exponent the schema
     refuses. A `@@` total is read from the raw text for the same reason the
     flag path reads it there: the parser divides it into a unit price.
+    `operating`, the ledger's operating currencies, may decide the code a
+    refused currency sign is named with (w1/602).
     """
     from beancount.core.number import MISSING
 
@@ -398,7 +404,9 @@ def _posting_fragment(amount: str) -> dict[str, Any]:
         dated = impossible_date_message(reason, amount)
         if dated is not None:
             raise ValueError(dated)
-        readable = readable_parser_message(reason, text=amount, reads=lambda typed: not parse(typed)[1])
+        readable = readable_parser_message(
+            reason, text=amount, reads=lambda typed: not parse(typed)[1], operating=operating
+        )
         stop = "" if readable.endswith((".", "?")) else "."
         raise ValueError(f"Could not parse amount {amount!r} as a posting fragment: {readable}{stop} {_FRAGMENT_HELP}")
 

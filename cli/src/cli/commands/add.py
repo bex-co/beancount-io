@@ -20,9 +20,16 @@ from typing import Annotated, Any
 import typer
 
 from cli import context, output
-from cli.amounts import check_decimal_notation, json_float_default, parse_decimal_number, ungrouped
+from cli.amounts import (
+    check_decimal_notation,
+    currency_sign_advice,
+    json_float_default,
+    parse_decimal_number,
+    signed_amount,
+    ungrouped,
+)
 from cli.completion import complete_transaction_flag, fixed_values
-from cli.errors import UsageError
+from cli.errors import BeaError, UsageError
 from cli.rows import parse_json, read_text
 from cli.single_value import SingleValueCommand
 from cli.utils import IntoPath, RawPath, parse_date
@@ -58,11 +65,26 @@ AllowErrorsOpt = Annotated[
 
 def _parse_amount(amount_str: str) -> tuple[Decimal, str]:
     """Parse 'NUMBER CURRENCY' → (number, currency)."""
+    signed = signed_amount(amount_str)
+    if signed is not None:
+        # `$250.00` was refused for its shape, never for its sign (w1/602).
+        raise typer.BadParameter(currency_sign_advice(signed, _operating_currencies))
     # `1<U+202F>234.5 USD` is one number grouped in threes, not three words (w1/399).
     parts = ungrouped(amount_str, f"Amount {amount_str.strip()!r}").split()
     if len(parts) != 2:
         raise typer.BadParameter(f"Amount must be 'NUMBER CURRENCY', got: {amount_str!r}")
     return parse_decimal_number(parts[0]), parts[1]
+
+
+def _operating_currencies() -> list[str]:
+    """The ledger's operating currencies, read only to name what a currency sign stands for; none if unreadable."""
+    from cli.engine import launch
+
+    try:
+        description = launch.helper_json(["describe", "--file", str(context.current().entry_file())])
+    except BeaError:
+        return []
+    return [str(currency) for currency in description.get("operating_currencies") or []]
 
 
 def _single_amount(amounts: list[str], name: str) -> str:

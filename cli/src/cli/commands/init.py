@@ -31,7 +31,7 @@ from cli.agent_guidance import (
     write_agent_files,
     write_existing_agent_files,
 )
-from cli.amounts import parse_decimal_number, ungrouped
+from cli.amounts import currency_sign_advice, parse_decimal_number, signed_amount, ungrouped
 from cli.completion import fixed_values
 from cli.errors import AuthError, BeaError, ConflictError, UsageError
 from cli.paths import expand_path
@@ -388,6 +388,13 @@ def _opening_balance_parts(
     (w1/448).
     """
     prefix = f"--opening-balance {balance!r}:"
+    words = balance.split(None, 1)
+    signed = signed_amount(words[1]) if len(words) == 2 else None
+    if signed is not None:
+        # `$1000` was told to use ASCII digits, which it does (w1/602).
+        operating = [currency] if currency else []
+        advice = currency_sign_advice(signed, lambda: operating, bare=lambda: currency)
+        raise UsageError(f"{prefix} {advice}")
     # `ACCOUNT 1<U+202F>250.00` is an account and one number grouped in
     # threes: split there, the group after the space was read as the
     # currency (w1/399).

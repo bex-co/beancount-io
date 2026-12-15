@@ -1763,6 +1763,16 @@ A currency is never upper-cased for you: one typed in the wrong case in
 price` and bulk `units.currency` refuse it, naming the word as typed (`'usd'
 is not one commodity; …`) and the spelling it would be (`Did you mean
 'USD'?`).
+A currency sign is never stripped for you either: `$12.50`, `-$12.50`,
+`12.50 $` or `€12.50` in `--posting`, `add balance --amount`, a bulk
+`amount`, `add price --amount`, `add custom --value amount:…` or `init
+--opening-balance` is refused with its usual exit code, quoting the amount as
+typed and the code to write after the number (`write '12.50 USD'`). The code
+is the commodity the sign names when it names one (`€` is EUR), else the
+ledger's sole operating currency when the sign may stand for it (`$` on a
+USD, CAD or AUD ledger, `¥` on a JPY or CNY ledger), else a `CURRENCY`
+placeholder. Where a number alone already takes the operating currency
+(`--posting` units, `init --opening-balance`), the refusal says so.
 A no-break space (U+00A0),
 narrow no-break space (U+202F) or thin space (U+2009) between a number's
 digits is a thousands separator, as `bea import` reads it: grouping in threes
