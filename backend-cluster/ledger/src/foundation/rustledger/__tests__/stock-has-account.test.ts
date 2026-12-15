@@ -3,9 +3,10 @@ import type { EntryAccounts } from "../entry-accounts";
 import { hasAccountIds, withStockHasAccount } from "../stock-has-account";
 
 /**
- * `has_account()` on `#entries`, which the engine has only on the postings
- * table (w31-routine/328). The answers are pinned against stock by the BQL oracle
- * (`has-account-*`) in `verify:rustledger`; here the rewrite itself.
+ * `has_account()` on `#entries` and `#transactions`, which the engine lacks
+ * (w31-routine/328, w31-routine/621). The answers are pinned against stock by
+ * the BQL oracle (`has-account-*`) in `verify:rustledger`; here the rewrite
+ * itself.
  */
 describe("withStockHasAccount (w31-routine/328)", () => {
   const asked: string[] = [];
@@ -108,26 +109,115 @@ describe("withStockHasAccount (w31-routine/328)", () => {
     );
   });
 
+  it("rewrites has_account() on #transactions and bare transactions with no extra id lookups (w31-routine/621)", () => {
+    expect(
+      withStockHasAccount(
+        "SELECT date FROM #transactions WHERE has_account('Checking')",
+        matching,
+      ),
+    ).toBe(
+      "SELECT date FROM #transactions WHERE (findfirst('Checking', accounts) IS NOT NULL)",
+    );
+    expect(
+      withStockHasAccount(
+        "SELECT date FROM transactions WHERE has_account('checking')",
+        matching,
+      ),
+    ).toBe(
+      "SELECT date FROM transactions WHERE (findfirst('checking', accounts) IS NOT NULL)",
+    );
+    expect(
+      withStockHasAccount(
+        "SELECT date FROM #transactions WHERE NOT has_account('Savings')",
+        matching,
+      ),
+    ).toBe(
+      "SELECT date FROM #transactions WHERE NOT (findfirst('Savings', accounts) IS NOT NULL)",
+    );
+    expect(
+      withStockHasAccount(
+        "SELECT date FROM #transactions WHERE has_account('^Assets:Bank')",
+        matching,
+      ),
+    ).toBe(
+      "SELECT date FROM #transactions WHERE (findfirst('^Assets:Bank', accounts) IS NOT NULL)",
+    );
+    expect(
+      withStockHasAccount(
+        "SELECT has_account('Checking'), HAS_ACCOUNT(\"Savings\") FROM #TRANSACTIONS",
+        matching,
+      ),
+    ).toBe(
+      "SELECT (findfirst('Checking', accounts) IS NOT NULL), (findfirst(\"Savings\", accounts) IS NOT NULL) FROM #TRANSACTIONS",
+    );
+    expect(
+      withStockHasAccount(
+        "SELECT date FROM #transactions WHERE has_account(('Checking'))",
+        matching,
+      ),
+    ).toBe(
+      "SELECT date FROM #transactions WHERE (findfirst('Checking', accounts) IS NOT NULL)",
+    );
+    expect(
+      withStockHasAccount(
+        "SELECT * FROM (SELECT date FROM #transactions WHERE has_account('Checking'))",
+        matching,
+      ),
+    ).toBe(
+      "SELECT * FROM (SELECT date FROM #transactions WHERE (findfirst('Checking', accounts) IS NOT NULL))",
+    );
+    expect(
+      withStockHasAccount(
+        "SELECT payee AS from FROM #transactions WHERE has_account('Checking')",
+        matching,
+      ),
+    ).toBe(
+      "SELECT payee AS from FROM #transactions WHERE (findfirst('Checking', accounts) IS NOT NULL)",
+    );
+    expect(asked).toEqual([]);
+  });
+
+  it("keeps id lookups for #entries while skipping them for #transactions in the same query (w31-routine/621)", () => {
+    expect(
+      withStockHasAccount(
+        "SELECT has_account('Cash') FROM #entries WHERE date IN (SELECT date FROM #transactions WHERE has_account('Checking'))",
+        matching,
+      ),
+    ).toBe(
+      "SELECT (findfirst('Cash', accounts) IS NOT NULL OR id IN (3, 7)) FROM #entries WHERE date IN (SELECT date FROM #transactions WHERE (findfirst('Checking', accounts) IS NOT NULL))",
+    );
+    expect(asked).toEqual(["'Cash'"]);
+  });
+
   it("leaves the postings table, other tables, other arguments and an unread pattern as written", () => {
     for (const query of [
       "SELECT has_account('Cash')",
       "SELECT has_account(('Cash'))",
       "SELECT has_account('Cash') FROM #postings",
       "SELECT has_account(('Cash')) FROM #postings",
+      "SELECT has_account('Cash') FROM postings",
       "SELECT has_account('Cash') FROM #balances",
       "SELECT has_account(narration) FROM #entries",
+      "SELECT has_account(narration) FROM #transactions",
       "SELECT has_account((narration)) FROM #entries",
+      "SELECT has_account((narration)) FROM #transactions",
       "SELECT has_account(('Cash') + ('Bank')) FROM #entries",
       "SELECT has_account((('Cash') + ('Bank'))) FROM #entries",
       "SELECT has_account(('a'), ('b')) FROM #entries",
+      "SELECT has_account(('a'), ('b')) FROM #transactions",
       "SELECT has_account(('a', 'b')) FROM #entries",
       "SELECT has_account(()) FROM #entries",
       "SELECT has_account() FROM #entries",
+      "SELECT has_account() FROM #transactions",
       "SELECT has_account('a', 'b') FROM #entries",
       "SELECT t.has_account('Cash') FROM #entries",
+      "SELECT t.has_account('Checking') FROM #transactions",
       "SELECT t.has_account(('Cash')) FROM #entries",
       "SELECT has_account(('Cash') FROM #entries",
       "SELECT narration FROM #entries WHERE narration = 'has_account(''x'')'",
+      "SELECT narration FROM #transactions WHERE narration = 'has_account(''x'')'",
+      "SELECT date FROM has_account('transactions')",
+      "SELECT date FROM # transactions WHERE has_account('Checking')",
     ]) {
       expect(withStockHasAccount(query, matching)).toBe(query);
     }

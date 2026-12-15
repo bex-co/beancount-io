@@ -5783,6 +5783,127 @@
       ],
       "source": "w31-routine/328"
     },
+    "has-account-transactions": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "bool",
+          "name": "has_account('Checking')"
+        }
+      ],
+      "ledger": "function-gaps.bean",
+      "query": "SELECT date, has_account('Checking') FROM #transactions",
+      "rows": [
+        [
+          "1999-12-31",
+          true
+        ],
+        [
+          "2000-01-01",
+          true
+        ],
+        [
+          "2024-12-30",
+          false
+        ],
+        [
+          "2025-03-05",
+          true
+        ]
+      ],
+      "source": "w31-routine/621"
+    },
+    "has-account-transactions-bare-ci": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        }
+      ],
+      "ledger": "function-gaps.bean",
+      "query": "SELECT date FROM transactions WHERE has_account('checking')",
+      "rows": [
+        [
+          "1999-12-31"
+        ],
+        [
+          "2000-01-01"
+        ],
+        [
+          "2025-03-05"
+        ]
+      ],
+      "source": "w31-routine/621"
+    },
+    "has-account-transactions-not": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        }
+      ],
+      "ledger": "function-gaps.bean",
+      "query": "SELECT date FROM #transactions WHERE NOT has_account('Cash')",
+      "rows": [
+        [
+          "1999-12-31"
+        ],
+        [
+          "2000-01-01"
+        ],
+        [
+          "2025-03-05"
+        ]
+      ],
+      "source": "w31-routine/621"
+    },
+    "has-account-transactions-regex": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        }
+      ],
+      "ledger": "function-gaps.bean",
+      "query": "SELECT date FROM #transactions WHERE has_account('^assets:bank')",
+      "rows": [
+        [
+          "1999-12-31"
+        ],
+        [
+          "2000-01-01"
+        ],
+        [
+          "2025-03-05"
+        ]
+      ],
+      "source": "w31-routine/621"
+    },
+    "has-account-transactions-where": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        }
+      ],
+      "ledger": "function-gaps.bean",
+      "query": "SELECT date FROM #transactions WHERE has_account('Checking')",
+      "rows": [
+        [
+          "1999-12-31"
+        ],
+        [
+          "2000-01-01"
+        ],
+        [
+          "2025-03-05"
+        ]
+      ],
+      "source": "w31-routine/621"
+    },
     "header-alias-wins": {
       "columns": [
         {
@@ -17195,5 +17316,5 @@
       "source": "w31-routine/357"
     }
   },
-  "sourceHash": "7fec186e378ce4a1a72bd6cb9e3cfcf8332881d301461b215dbb8918e90f715e"
+  "sourceHash": "e3e82a2d70bda3bee2a63974bdf535c5ea6442df656ada2b840e88ec4aeed6a2"
 }

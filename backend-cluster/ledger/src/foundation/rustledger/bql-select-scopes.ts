@@ -1051,6 +1051,24 @@ export function fromAt(own: Own[]): number {
 }
 
 /**
+ * The bare lowercase table name after `own`'s `FROM` (stripping a tight `#`
+ * sigil), or `undefined` when `own` has no `FROM` or targets a subquery,
+ * function call, or malformed sigil.
+ */
+export function fromTable(own: Own[]): string | undefined {
+  const from = fromAt(own);
+  if (from === -1) return undefined;
+  const first = own[from + 1]?.token;
+  if (first === undefined || first.text === "(") return undefined;
+  const table = first.text === "#" ? own[from + 2]?.token : first;
+  if (table?.kind !== "word") return undefined;
+  if (first.text === "#" && first.end !== table.start) return undefined;
+  const after = own[from + (first.text === "#" ? 3 : 2)]?.token;
+  if (after?.text === "(") return undefined;
+  return lower(table);
+}
+
+/**
  * The postings tables: `FROM #postings` dedupes the engine's set members, the
  * default table (no `FROM`, or a `FROM` filter) keeps one per posting.
  */

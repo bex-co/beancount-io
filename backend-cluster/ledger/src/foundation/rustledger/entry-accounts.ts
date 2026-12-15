@@ -5,6 +5,7 @@ import {
   applyEdits,
   type Edit,
   fromAt,
+  fromTable,
   isFromSubquery,
   isMention,
   isWildcardItem,
@@ -404,17 +405,13 @@ function planEntryAccounts(query: string): Plan {
 }
 
 /** Whether a SELECT reads `#entries` rows, a subquery's, or another table's. */
-export function rowsOf(own: Own[], significant: Token[]): Scope["rows"] {
+function rowsOf(own: Own[], significant: Token[]): Scope["rows"] {
   const from = fromAt(own);
   if (from === -1) return "other";
-  const first = own[from + 1]?.token;
-  if (first?.text === "(") {
+  if (own[from + 1]?.token.text === "(") {
     return isFromSubquery(own, from, significant) ? "subquery" : "other";
   }
-  const table = first?.text === "#" ? own[from + 2]?.token : first;
-  return table?.kind === "word" && lower(table) === "entries"
-    ? "entries"
-    : "other";
+  return fromTable(own) === "entries" ? "entries" : "other";
 }
 
 /**

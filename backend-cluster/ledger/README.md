@@ -1510,7 +1510,7 @@ the others before the query runs, naming the spelling that works:
 | --- | --- |
 | `date_part(f, d)` for `'isodow'` (also `'isoweekday'`), `'isoyear'`, `'epoch'`, `'decade'`, `'century'` and `'millennium'` | Answers as stock: `3`, `2025`, `1741132800`, `202`, `21` and `3` for 2025-03-05 (`stock-date-fields.ts`). |
 | `date_trunc(f, d)` for `'decade'`, `'century'` and `'millennium'` | Answers as stock: `2020-01-01`, `2001-01-01` and `2001-01-01` for 2025-03-05. |
-| `has_account('pattern')` on `#entries` | Answers as stock (`stock-has-account.ts`). On the postings table the engine has the function and agrees. |
+| `has_account('pattern')` on `#entries` and `#transactions` | Answers as stock (`stock-has-account.ts`). On the default postings table the engine has the function and agrees. |
 | `getitem(open_meta(account), 'key')` | Runs as `open_meta(account, 'key')`, which reads the same value (`stock-function-gaps.ts`). |
 | `open_meta(account)` anywhere else | Refused. Write `open_meta(account, 'key')` for one value. |
 | `getitem(dict, key, default)` | Refused. Write `coalesce(getitem(dict, key), default)`. |
@@ -1526,16 +1526,18 @@ fields and the three `date_trunc` units meet the engine's refusal of a NULL
 date, as its own `date_part('year', cost_date)` does, where stock reads NULL.
 
 Stock's `has_account(p)` is true when `p` matches somewhere in one of the row's
-accounts, in any case. On `#entries` the pattern runs through the engine's
-`findfirst(p, accounts)`, which matches the same way. The engine fills
-`accounts` for a transaction only (see "BQL `accounts` on `#entries`" above),
-so an `open`, `close`, `balance`, `note`, `document` or `pad` whose account
-matches is added by its `id`, and the engine's own `~` decides which accounts
-match. Two forms stay refused with `no function matches "has_account"`: a
-pattern that is not one string literal (`has_account(narration)`, as stock
-builds `'(?i)' + p` with string concatenation the engine lacks), and an
-invalid pattern, which stock refuses too. Filter the default postings table to
-read a pattern from a column.
+accounts, in any case. On `#entries` and `#transactions` the pattern runs
+through the engine's `findfirst(p, accounts)`, which matches the same way. On
+`#entries` the engine fills `accounts` for a transaction only (see "BQL
+`accounts` on `#entries`" above), so an `open`, `close`, `balance`, `note`,
+`document` or `pad` whose account matches is added by its `id`, and the
+engine's own `~` decides which accounts match; `#transactions` holds only
+transactions so `findfirst(p, accounts) IS NOT NULL` already agrees on every
+row (w31-routine/621). Two forms stay refused with `no function matches
+"has_account"`: a pattern that is not one string literal
+(`has_account(narration)`, as stock builds `'(?i)' + p` with string
+concatenation the engine lacks), and an invalid pattern, which stock refuses
+too. Filter the default postings table to read a pattern from a column.
 
 A three-argument `getitem` is not rewritten to `coalesce()`, because the two
 differ where the dict itself is NULL. Stock reads

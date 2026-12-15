@@ -3051,6 +3051,7 @@ async function verifyStockFunctionGaps(): Promise<void> {
       (unit) => `SELECT date_trunc('${unit}', date) LIMIT 1`,
     ),
     "SELECT has_account('Cash') FROM #entries",
+    "SELECT has_account('Cash') FROM #transactions",
     "SELECT getitem(open_meta(account), 'institution') LIMIT 1",
     "SELECT getitem(open_meta(account, 'institution'), 'x', 'y') LIMIT 1",
     "SELECT repr(narration) LIMIT 1",
@@ -3085,6 +3086,46 @@ async function verifyStockFunctionGaps(): Promise<void> {
     JSON.stringify([["open"], ["transaction"], ["balance"]]),
     "the query path answers has_account() on #entries, the open and balance included",
   );
+  for (const [query, expectedRows, expectedCols] of [
+    [
+      "SELECT date FROM #transactions WHERE has_account('Cash')",
+      [["2025-03-05"]],
+      ["date"],
+    ],
+    [
+      "SELECT date FROM transactions WHERE has_account('cash')",
+      [["2025-03-05"]],
+      ["date"],
+    ],
+    [
+      "SELECT date FROM #transactions WHERE NOT has_account('Checking')",
+      [["2025-03-05"]],
+      ["date"],
+    ],
+    [
+      "SELECT date FROM #transactions WHERE has_account('^Expenses:Food')",
+      [["2025-03-05"]],
+      ["date"],
+    ],
+    [
+      "SELECT date, has_account('Cash'), has_account('Checking') FROM #transactions",
+      [["2025-03-05", true, false]],
+      ["date", "has_account('Cash')", "has_account('Checking')"],
+    ],
+  ] as const) {
+    const result = await queryLedgerFilesResult(files, "main.bean", query);
+    deepStrictEqual(result.errors, [], `no errors for ${query}`);
+    deepStrictEqual(
+      result.columns,
+      [...expectedCols],
+      `column names preserved for ${query}`,
+    );
+    deepStrictEqual(
+      JSON.stringify(result.rows),
+      JSON.stringify(expectedRows),
+      `the query path answers ${query} (w31-routine/621)`,
+    );
+  }
   for (const [query, words] of [
     ["SELECT repr(narration) LIMIT 1", "Use str(x)"],
     [

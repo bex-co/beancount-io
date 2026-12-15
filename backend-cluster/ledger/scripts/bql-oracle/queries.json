@@ -1841,6 +1841,36 @@
     "query": "SELECT date, has_account(narration) FROM #entries WHERE type = 'transaction'"
   },
   {
+    "id": "has-account-transactions",
+    "ledger": "function-gaps.bean",
+    "source": "w31-routine/621",
+    "query": "SELECT date, has_account('Checking') FROM #transactions"
+  },
+  {
+    "id": "has-account-transactions-where",
+    "ledger": "function-gaps.bean",
+    "source": "w31-routine/621",
+    "query": "SELECT date FROM #transactions WHERE has_account('Checking')"
+  },
+  {
+    "id": "has-account-transactions-bare-ci",
+    "ledger": "function-gaps.bean",
+    "source": "w31-routine/621",
+    "query": "SELECT date FROM transactions WHERE has_account('checking')"
+  },
+  {
+    "id": "has-account-transactions-not",
+    "ledger": "function-gaps.bean",
+    "source": "w31-routine/621",
+    "query": "SELECT date FROM #transactions WHERE NOT has_account('Cash')"
+  },
+  {
+    "id": "has-account-transactions-regex",
+    "ledger": "function-gaps.bean",
+    "source": "w31-routine/621",
+    "query": "SELECT date FROM #transactions WHERE has_account('^assets:bank')"
+  },
+  {
     "id": "getitem-open-meta",
     "ledger": "function-gaps.bean",
     "source": "w31-routine/328",

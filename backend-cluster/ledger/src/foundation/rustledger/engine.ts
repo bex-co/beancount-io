@@ -2651,8 +2651,9 @@ export async function queryLedgerFilesResultInProcess(
  * zero `only()` reads (w31-routine/254), `other_accounts` and `accounts` of a
  * transaction that names an account twice (w31-routine/304, w31-routine/352), a short year
  * in a one-argument `parse_date()` (w31-routine/327), and the `date_part` fields,
- * `date_trunc` units, `getitem(open_meta(account), key)` and `#entries`
- * `has_account()` stock reads and the engine refuses (w31-routine/328), and a
+ * `date_trunc` units, `getitem(open_meta(account), key)` and `#entries` /
+ * `#transactions` `has_account()` stock reads and the engine refuses
+ * (w31-routine/328, w31-routine/621), and a
  * metadata value compared with a typed one, converted to its type (w31-routine/372).
  * If the rewritten query fails and `withStockOnly` changed it (`only()` of one
  * posting's position or amount, which `filter_currency()` refuses, or an
