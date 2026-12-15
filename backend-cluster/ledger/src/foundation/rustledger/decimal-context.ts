@@ -76,7 +76,7 @@ export function decimalTextWithPythonContext(text: string): string {
  * the count `Decimal` rounds down to 28. Zero carries no digits and keeps its
  * scale (`Decimal("1.00") + Decimal("-1.00")` is `Decimal("0.00")`).
  */
-export function droppedDigits(exact: BigNumber, scale: number): number {
+function droppedDigits(exact: BigNumber, scale: number): number {
   if (exact.isZero()) return 0;
   return Math.max(scale + (exact.e ?? 0) + 1 - PYTHON_DECIMAL_PRECISION, 0);
 }
