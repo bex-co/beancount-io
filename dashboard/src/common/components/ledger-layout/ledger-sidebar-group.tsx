@@ -182,7 +182,10 @@ export function LedgerSidebarGroup({
       <ul className="flex flex-col gap-0.5">
         {items.map((item) => (
           <SidebarMenuSubItem key={item.id}>
-            <SidebarMenuSubButton asChild isActive={currentPath === item.path}>
+            <SidebarMenuSubButton
+              asChild
+              isActive={currentPath.toLowerCase() === item.path.toLowerCase()}
+            >
               <Link
                 to={item.path}
                 onClick={() => {

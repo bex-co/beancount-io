@@ -177,6 +177,11 @@ export function LedgerSidebar({ ledgerId, currentPath }: LedgerSidebarProps) {
   );
 
   const ledgerPath = `/ledger/${ledgerOwner}/${ledgerName}`;
+  // The router matches routes case-insensitively (#347), so an uppercase
+  // spelling is on the same page: the current item is marked in any case.
+  const foldedCurrentPath = currentPath.toLowerCase();
+  const isCurrentPath = (path: string): boolean =>
+    path.toLowerCase() === foldedCurrentPath;
 
   const primaryMenuItems: MenuItem[] = [
     {
@@ -307,7 +312,7 @@ export function LedgerSidebar({ ledgerId, currentPath }: LedgerSidebarProps) {
       label: t("page.errors.errors"),
       icon: AlertCircle,
       path: `${ledgerPath}/errors`,
-      hidden: errorCount === 0 && currentPath !== `${ledgerPath}/errors`,
+      hidden: errorCount === 0 && !isCurrentPath(`${ledgerPath}/errors`),
       railDot: errorCount > 0,
       rightContent:
         errorCount > 0 ? (
@@ -322,7 +327,7 @@ export function LedgerSidebar({ ledgerId, currentPath }: LedgerSidebarProps) {
       icon: AlertCircle,
       path: `${ledgerPath}/events`,
       hidden:
-        upcomingEventCount === 0 && currentPath !== `${ledgerPath}/events`,
+        upcomingEventCount === 0 && !isCurrentPath(`${ledgerPath}/events`),
       rightContent:
         upcomingEventCount > 0 ? (
           <SidebarMenuBadge>{formatCount(upcomingEventCount)}</SidebarMenuBadge>
@@ -388,8 +393,9 @@ export function LedgerSidebar({ ledgerId, currentPath }: LedgerSidebarProps) {
     // Files is a section: every folder and file in it marks the item, while
     // the link names itself the current page only on the root folder.
     const isActive =
-      currentPath === item.path ||
-      (item.id === "files" && currentPath.startsWith(`${ledgerPath}/files/`));
+      isCurrentPath(item.path) ||
+      (item.id === "files" &&
+        foldedCurrentPath.startsWith(`${ledgerPath.toLowerCase()}/files/`));
 
     return (
       <SidebarMenuItem key={item.id}>
@@ -424,9 +430,7 @@ export function LedgerSidebar({ ledgerId, currentPath }: LedgerSidebarProps) {
 
   const renderMenuGroup = (group: MenuGroup) => {
     const visibleItems = group.items.filter((item) => !item.hidden);
-    const hasActiveItem = visibleItems.some(
-      (item) => item.path === currentPath,
-    );
+    const hasActiveItem = visibleItems.some((item) => isCurrentPath(item.path));
 
     const isOpen =
       (hasActiveItem && !closedHere.has(group.id)) || openGroups.has(group.id);
@@ -448,7 +452,7 @@ export function LedgerSidebar({ ledgerId, currentPath }: LedgerSidebarProps) {
       >
         {visibleItems.map((item) => (
           <SidebarMenuSubItem key={item.id}>
-            <SidebarMenuSubButton asChild isActive={currentPath === item.path}>
+            <SidebarMenuSubButton asChild isActive={isCurrentPath(item.path)}>
               <Link
                 to={item.path}
                 onClick={handleNavigate}

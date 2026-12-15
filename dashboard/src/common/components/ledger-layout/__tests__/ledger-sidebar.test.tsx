@@ -254,6 +254,64 @@ describe("LedgerSidebar", () => {
     expect(screen.getByRole("link", { name: "Errors" })).toBeInTheDocument();
   });
 
+  // The router matches routes case-insensitively (#347), so an uppercase
+  // spelling is on the same page: its item is active and its group open.
+  it("marks the Journal item active on an uppercase journal URL", () => {
+    render(
+      <LedgerSidebar
+        ledgerId="alice/book"
+        currentPath="/LEDGER/alice/book/JOURNAL"
+      />,
+    );
+
+    expect(
+      screen.getByRole("link", { name: "Journal" }).closest("[data-active]"),
+    ).toHaveAttribute("data-active", "true");
+  });
+
+  it("keeps the Files item active on an uppercase file URL", () => {
+    render(
+      <LedgerSidebar
+        ledgerId="alice/book"
+        currentPath="/Ledger/alice/book/FILES/blob/main/journal.bean"
+      />,
+    );
+
+    expect(
+      screen.getByRole("link", { name: "Files" }).closest("[data-active]"),
+    ).toHaveAttribute("data-active", "true");
+  });
+
+  it("reveals the group containing an uppercase route", () => {
+    render(
+      <LedgerSidebar
+        ledgerId="alice/book"
+        currentPath="/LEDGER/alice/book/COMMODITIES"
+      />,
+    );
+
+    expect(screen.getByRole("button", { name: "Advanced" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    expect(
+      screen
+        .getByRole("link", { name: "Commodities" })
+        .closest("[data-active]"),
+    ).toHaveAttribute("data-active", "true");
+  });
+
+  it("promotes an uppercase status destination when it is the only visible item", () => {
+    render(
+      <LedgerSidebar
+        ledgerId="alice/book"
+        currentPath="/LEDGER/alice/book/EVENTS"
+      />,
+    );
+
+    expect(screen.getByRole("link", { name: "Events" })).toBeInTheDocument();
+  });
+
   it("shows status only when the ledger needs attention", async () => {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
