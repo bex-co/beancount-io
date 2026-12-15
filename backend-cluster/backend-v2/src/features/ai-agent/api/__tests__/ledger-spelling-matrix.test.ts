@@ -192,4 +192,27 @@ describe("ledger spellings the backend refuses", () => {
       expect(tool.message).toMatch(/select a ledger/i);
     }
   });
+
+  // w31-routine/623: an empty ledger string counts as omitted on pinned
+  // credentials too, falling back to the pin instead of refusing BAD_USER_INPUT;
+  // non-empty whitespace stays malformed and refused.
+  it("falls back to the pinned ledger when ledger is omitted or empty", () => {
+    const pin = "puncsky/example";
+    const pinned = { identity: { userId: "usr_1", ledgerScope: pin } } as never;
+
+    for (const none of [undefined, ""]) {
+      expect(resolveMcpLedger(pinned, none)).toBe(pin);
+    }
+    for (const blank of [" ", "\t\n"]) {
+      const tool = refusal(() => resolveMcpLedger(pinned, blank));
+      expect(tool).toMatchObject({
+        category: ErrorCategory.BAD_USER_INPUT,
+        message: refusal(() => parseLedgerId(blank)).message,
+        metadata: {
+          field: "ledger",
+          hint: expect.stringMatching(/owner\/name/),
+        },
+      });
+    }
+  });
 });

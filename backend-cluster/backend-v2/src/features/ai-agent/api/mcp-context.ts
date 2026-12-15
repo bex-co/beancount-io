@@ -96,7 +96,10 @@ export function resolveMcpLedger(
   context: McpRequestContext,
   requested?: string,
 ): string {
-  const ledger = requested ?? context.identity.ledgerScope;
+  // An empty string counts as omitted (w31-routine/623), matching prompts and
+  // unpinned tools; non-empty whitespace stays truthy so assertLedgerSpelling
+  // refuses it as malformed.
+  const ledger = requested || context.identity.ledgerScope;
   if (!ledger) {
     throw new BadUserInputError(
       "Select a ledger using ledger: owner/name",
