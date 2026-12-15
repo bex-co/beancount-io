@@ -267,7 +267,8 @@ def _round_budget(value: Fraction, digits: int) -> Decimal:
     units, remainder = divmod(scaled.numerator, scaled.denominator)
     if remainder * 2 >= scaled.denominator:
         units += 1
-    return Decimal((int(value < 0), Decimal(units).as_tuple().digits, -digits))
+    # A rounded zero has no sign, as elsewhere (the report's `_amounts`).
+    return Decimal((1 if value < 0 and units else 0, Decimal(units).as_tuple().digits, -digits))
 
 
 def calculate_budget_children(

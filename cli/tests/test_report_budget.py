@@ -660,6 +660,17 @@ def test_half_shares_keep_each_currencys_precision(tmp_path: Path) -> None:
     assert (rows[("Expenses:Food", "USD")]["budget"], rows[("Expenses:Food", "EUR")]["budget"]) == ("1500.01", "50.001")
 
 
+def test_a_share_rounded_to_zero_has_no_sign(tmp_path: Path) -> None:
+    """A negative share below half a unit rounds to an unsigned zero, as every rounded zero does."""
+    text = (
+        HEAD
+        + '2026-04-01 custom "budget" Expenses:Food "monthly" -0.001 USD\n'
+        + '2026-04-01 * "Coffee"\n  Expenses:Food  1.00 USD\n  Assets:Bank\n'
+    )
+    row = _rows(_report(["--time", "2026-04-01"], tmp_path, text))[("Expenses:Food", "USD")]
+    assert (row["budget"], row["actual"], row["variance"]) == ("0.000", "1.00", "1.000")
+
+
 def test_shared_budget_callers_still_receive_unrounded_decimals() -> None:
     from datetime import date
     from decimal import localcontext
