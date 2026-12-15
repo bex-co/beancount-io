@@ -87,6 +87,7 @@ m46–m48 were materialized on 2026-11-14 from `/pm-brainstorm for w1` items 1, 
 
 ## Inbox
 
+- [602](./602.md) — A currency sign in an amount (`-p '… $12.50'`, `add balance --amount '$-12.50'`, a bulk `amount`, `add price --amount '$250.00'`, `init --opening-balance '… $1000'`) gets a bare `Invalid token: '$12.50'`, a shape message or "use ASCII digits", never naming the `$` or the `12.50 USD` to write (A2; routine cli-qa, 2026-12-15; gap in w1/370 and w1/601)
 - [241](./blocked/241.md) — Port the CLI off typer's private click so typer 0.29+ can install (A2; follow-up to the 239 stopgap) — **blocked:** its 2026-11-14 promotion (w3-routine/m67) was dropped the same day; owner re-funds the port or drops the note
 
 
