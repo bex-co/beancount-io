@@ -49,6 +49,16 @@ describe("readPythonLiteral", () => {
     expect(readPythonLiteral("('A')")).toEqual(str("A"));
   });
 
+  it("reprises a string as Python does: quote choice and escapes", () => {
+    // An apostrophe with no double quote takes double quotes.
+    expect(repr(`"lot's A"`)).toBe(`"lot's A"`);
+    // Both quotes present: single quotes, the apostrophe escaped.
+    expect(repr(`'a\\'b"c'`)).toBe(`'a\\'b"c'`);
+    // A character Python calls non-printable takes a \x escape.
+    expect(repr(String.raw`'\x07'`)).toBe(String.raw`'\x07'`);
+    expect(repr(String.raw`'\u2028'`)).toBe(String.raw`'\u2028'`);
+  });
+
   it.each([
     ["'it\\'s'", "it's"],
     ['"say \\"hi\\""', 'say "hi"'],

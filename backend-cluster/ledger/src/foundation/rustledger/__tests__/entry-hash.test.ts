@@ -154,6 +154,47 @@ describe("cost-kind collision avoidance", () => {
   });
 });
 
+// The cost label folds into the hash as Python's repr() of it: a label with
+// an apostrophe takes Python's double quotes, and a tab is escaped. Golden
+// hashes are beancount 3.2.3's compare.hash_entry(exclude_meta=True) for the
+// same source text.
+describe("cost label repr parity", () => {
+  const labeled = (label: string): DirectiveJson => ({
+    type: "transaction",
+    date: "2024-01-01",
+    flag: "*",
+    narration: "buy",
+    tags: [],
+    links: [],
+    postings: [
+      {
+        account: "Assets:Broker",
+        units: { number: "10", currency: "HOOL" },
+        cost: {
+          number: { kind: "per_unit", value: "100.00" },
+          currency: "USD",
+          date: "2024-01-01",
+          label,
+        },
+      },
+      {
+        account: "Assets:Cash",
+        units: { number: "-1000", currency: "USD" },
+      },
+    ],
+  });
+
+  it("hashes an apostrophe label with Python's double-quoted repr", () => {
+    expect(hashEntry(labeled("lot's A"))).toBe(
+      "7271313473aa172bdcdcf032f2bce0ea",
+    );
+  });
+
+  it("hashes a tab label with Python's escaped repr", () => {
+    expect(hashEntry(labeled("a\tb"))).toBe("a62b804024c8a40cab64231fc76f74d4");
+  });
+});
+
 describe("occurrence-disambiguated entry IDs", () => {
   it("entryIdFor / parseEntryId round-trip", () => {
     expect(entryIdFor("abc", 0)).toBe("abc");

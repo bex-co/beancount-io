@@ -171,15 +171,34 @@ function floatRepr(value: number): string {
   return Number.isInteger(value) ? `${fixed}.0` : fixed;
 }
 
-/** Python's `repr` of a string. */
+/**
+ * Python's `repr` of a string: double quotes when it holds an apostrophe and
+ * no double quote, `\\n`/`\\r`/`\\t` escapes, and `\\x`/`\\u`/`\\U` escapes for
+ * the characters Python calls non-printable (anything outside the Unicode
+ * letter, mark, number, punctuation and symbol categories, plus separators
+ * other than the plain space).
+ */
 export function pythonStringRepr(text: string): string {
   const quote = text.includes("'") && !text.includes('"') ? '"' : "'";
-  const escaped = text
-    .replace(/\\/gu, "\\\\")
-    .replace(/\n/gu, "\\n")
-    .replace(/\r/gu, "\\r")
-    .replace(/\t/gu, "\\t");
-  return `${quote}${quote === "'" ? escaped.replace(/'/gu, "\\'") : escaped}${quote}`;
+  let escaped = "";
+  for (const char of text) {
+    if (char === "\\") escaped += "\\\\";
+    else if (char === quote) escaped += `\\${quote}`;
+    else if (char === "\n") escaped += "\\n";
+    else if (char === "\r") escaped += "\\r";
+    else if (char === "\t") escaped += "\\t";
+    else if (/^[\p{L}\p{M}\p{N}\p{P}\p{S} ]$/u.test(char)) escaped += char;
+    else {
+      const point = char.codePointAt(0)!;
+      escaped +=
+        point <= 0xff
+          ? `\\x${point.toString(16).padStart(2, "0")}`
+          : point <= 0xffff
+            ? `\\u${point.toString(16).padStart(4, "0")}`
+            : `\\U${point.toString(16).padStart(8, "0")}`;
+    }
+  }
+  return `${quote}${escaped}${quote}`;
 }
 
 /** Python's `repr`, which a container gives each of its items. */
