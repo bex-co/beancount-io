@@ -1,6 +1,6 @@
 import { getFormatDate } from "../../../common/format-util";
 import { type RootNames } from "../../../common/account-root";
-import { isAnchoredRootAccount } from "./account-matcher";
+import { foldForAccountMatch, isAnchoredRootAccount } from "./account-matcher";
 import {
   NO_FILTERS,
   ScopedTransactionFilters,
@@ -159,8 +159,14 @@ export const toFilterQuery = (
     // syntax is the server's own Fava regex, as a dashboard link writes it
     // (`^Expenses:(Food|Rent)`, `Expenses:Food.*`), and passes through as it
     // is, the same split the server makes (w21/983).
+    // A trailing colon already names the boundary (w31-routine/481), so
+    // `Assets:Bank:` anchors as `^Assets:Bank:` — its sub-accounts, as the
+    // ledger reads the plain name — not as `^Assets:Bank:(:|$)`, which
+    // asks for an empty component and matches nothing.
     query.account = isAnchoredRootAccount(filters.account, roots)
-      ? `^${filters.account}(:|$)`
+      ? foldForAccountMatch(filters.account).endsWith(":")
+        ? `^${filters.account}`
+        : `^${filters.account}(:|$)`
       : filters.account;
   }
 

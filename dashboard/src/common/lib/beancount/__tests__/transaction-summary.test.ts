@@ -644,6 +644,27 @@ describe("summarizeTransaction", () => {
       );
       expect(makeAccountMatcher("Cas{,2}h")("Assets:Cash")).toBe(true);
     });
+
+    // w31-routine/481: a colon at either end of a plain filter is the
+    // component boundary on that side, as the ledger's
+    // `makeComponentRunMatcher` reads it. Wrapping the run anyway asked for
+    // an empty component next to the colon, so the summary selected none of
+    // the postings the ledger returned.
+    it("reads a colon at either end as the boundary there, as the ledger does", () => {
+      expect(makeAccountMatcher("Assets:Bank:")("Assets:Bank:Checking")).toBe(
+        true,
+      );
+      expect(makeAccountMatcher("Assets:Bank:")("Assets:Bank")).toBe(false);
+      expect(makeAccountMatcher("Bank:")("Assets:Bank:Checking")).toBe(true);
+      expect(makeAccountMatcher("Bank:")("Assets:FooBank:Main")).toBe(false);
+      expect(makeAccountMatcher(":Checking")("Assets:Bank:Checking")).toBe(
+        true,
+      );
+      expect(makeAccountMatcher(":Checking")("Assets:Cash")).toBe(false);
+      expect(makeAccountMatcher(":Bank:")("Assets:Bank:Checking")).toBe(true);
+      expect(makeAccountMatcher(":Bank:")("Assets:FooBank:Main")).toBe(false);
+      expect(makeAccountMatcher(":Assets")("Assets:Bank")).toBe(false);
+    });
   });
 });
 
