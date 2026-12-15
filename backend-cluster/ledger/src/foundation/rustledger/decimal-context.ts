@@ -64,6 +64,60 @@ export function decimalTextWithPythonContext(text: string): string {
 }
 
 /**
+ * Digits Python's `Decimal` drops when rounding an exact result to its
+ * 28-digit context. The exact coefficient is an integer at exponent `-scale`,
+ * so its digit count is `scale + exponent + 1`, trailing zeros included —
+ * the count `Decimal` rounds down to 28. Zero carries no digits and keeps its
+ * scale (`Decimal("1.00") + Decimal("-1.00")` is `Decimal("0.00")`).
+ */
+function droppedDigits(exact: BigNumber, scale: number): number {
+  if (exact.isZero()) return 0;
+  return Math.max(scale + (exact.e ?? 0) + 1 - PYTHON_DECIMAL_PRECISION, 0);
+}
+
+/**
+ * An exact sum/product under beancount's 28-digit `Decimal` context: the
+ * value rounded to 28 significant digits half-even, the scale dropped a
+ * place per digit rounding removes (matching `Decimal`'s exponent, so
+ * `str` keeps no phantom trailing zero). A value that already fits passes
+ * through untouched — this is an identity everywhere except past
+ * beancount's precision, exactly where exact arithmetic would otherwise
+ * erase the dust beancount's intermediate rounding leaves behind.
+ */
+export function withDecimalContext(
+  exact: BigNumber,
+  scale: number,
+): { value: BigNumber; scale: number } {
+  const dropped = droppedDigits(exact, scale);
+  if (dropped === 0) return { value: exact, scale };
+  const value = roundWithPythonDecimalContext(exact);
+  // Rounding up across a power of ten (999.99… → 1000.0…) gains a digit the
+  // count above cannot see; `Decimal`'s exponent shifts one more place.
+  const overflow = (value.e ?? 0) > (exact.e ?? 0) ? 1 : 0;
+  return { value, scale: Math.max(scale - dropped - overflow, 0) };
+}
+
+/**
+ * An engine-derived `per_unit` restored to the booking beancount's
+ * `booking_full.compute_cost_number` makes under its 28-digit `Decimal`
+ * context: the engine derives `per_unit` from a total at its own division
+ * precision (29 digits for a repeating quotient), so round the parsed
+ * value the way `Decimal` would. Values that already fit pass through
+ * untouched — and a user-typed `per_unit` (no division involved, kept
+ * exact by beancount) is never normalized, which is why callers apply
+ * this only to the engine-derived kind. The scale follows the rounded
+ * value so the result spells the booking the way beancount does.
+ */
+export function normalizeEnginePerUnit(parsed: {
+  value: BigNumber;
+  scale: number;
+}): { value: BigNumber; scale: number } {
+  const rounded = roundWithPythonDecimalContext(parsed.value);
+  if (rounded.eq(parsed.value)) return parsed;
+  return { value: rounded, scale: rounded.decimalPlaces() ?? 0 };
+}
+
+/**
  * A number the engine booked, or `undefined` where it booked none. The engine
  * gives a posting whose units it could not fill an empty number (`QAR {10 #
  * 5 USD}` beside a leg it cannot balance), and `BigNumber` throws on that, so

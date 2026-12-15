@@ -155,6 +155,15 @@ describe("costColumnError", () => {
     expect(costColumnError(query)).toBeUndefined();
   });
 
+  it("only checks text before an unclosed block comment", () => {
+    const comment = normalizeBqlQueryForEngine("SELECT account /* cost");
+    const column = normalizeBqlQueryForEngine("SELECT cost /* don't");
+    expect(costColumnError(comment)).toBeUndefined();
+    expect(costColumnError(column)?.errors[0]?.message).toContain(
+      "Use cost(position)",
+    );
+  });
+
   it("handles normalized quoted clause-keyword aliases (w31-routine/547)", () => {
     for (const kw of ["group", "order", "having", "pivot"]) {
       const normalized = normalizeBqlQueryForEngine(

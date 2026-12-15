@@ -1,5 +1,8 @@
 import type { QueryResult } from "@rustledger/wasm";
-import { blankCommentsAndStrings } from "./bql-guard-scans";
+import {
+  blankCommentsAndStrings,
+  stripBlockComments,
+} from "./bql-guard-scans";
 import {
   lower,
   type Own,
@@ -76,33 +79,6 @@ export function groupByCoverageError(query: string): QueryResult | undefined {
     if (uncovered.length > 0) return refusal(uncovered);
   }
   return undefined;
-}
-
-/**
- * Strip closed block comments outside string literals in one linear pass,
- * leaving quoted strings intact for `tokenize` (which lexes strings itself).
- */
-function stripBlockComments(query: string): string {
-  if (!query.includes("/*")) return query;
-  let out = "";
-  let copied = 0;
-  for (let at = 0; at < query.length; at += 1) {
-    const ch = query[at];
-    if (ch === "'" || ch === '"') {
-      const close = query.indexOf(ch, at + 1);
-      if (close === -1) break;
-      at = close;
-      continue;
-    }
-    if (ch === "/" && query[at + 1] === "*") {
-      const close = query.indexOf("*/", at + 2);
-      if (close === -1) break;
-      out += `${query.slice(copied, at)} `;
-      copied = close + 2;
-      at = close + 1;
-    }
-  }
-  return copied === 0 ? query : out + query.slice(copied);
 }
 
 /**

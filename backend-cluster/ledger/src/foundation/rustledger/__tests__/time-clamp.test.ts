@@ -354,6 +354,65 @@ describe("clampDirectives — beancount summarize.clamp_opt parity", () => {
     ]);
   });
 
+  it("spells the balancing leg at the rounded Decimal scale for 30 units of a repeating total cost", () => {
+    // Same booking as the account journal's: `{{1000.00 USD}}` over 30 units
+    // books per-unit `33.33333333333333333333333333` (28 digits), and
+    // `get_cost` multiplies it by 30 under the 28-digit context, so the
+    // balancing leg is `999.9999999999999999999999999` — 28 digits, the
+    // digit rounding dropped taking one place off the multiply's scale.
+    // Keeping the unrounded scale would spell a phantom trailing zero
+    // (`...99990`) beancount's `Decimal` never writes.
+    const directives: DirectiveJson[] = [
+      {
+        type: "transaction",
+        date: "2024-01-20",
+        flag: "*",
+        narration: "Repeating total cost",
+        tags: [],
+        links: [],
+        postings: [
+          {
+            account: "Assets:Broker",
+            units: { number: "30", currency: "HOOL" },
+            cost: {
+              number: {
+                kind: "per_unit_from_total",
+                per_unit: "33.333333333333333333333333333",
+                total: "1000.00",
+              },
+              currency: "USD",
+            },
+          },
+          {
+            account: "Assets:Cash",
+            units: { number: "-1000.00", currency: "USD" },
+          },
+        ],
+      } as DirectiveJson,
+    ];
+    const clamped = clampDirectives(directives, "2024-02-01", "2024-03-01");
+    const opening = clamped.find(
+      (entry) =>
+        entry.type === "transaction" &&
+        (entry.narration ?? "").includes("Assets:Broker"),
+    );
+    expect(opening).toBeDefined();
+    if (opening?.type !== "transaction")
+      throw new Error("expected transaction");
+    expect(opening.postings[0]).toEqual({
+      account: "Assets:Broker",
+      units: { number: "30", currency: "HOOL" },
+      cost: {
+        number: { kind: "per_unit", value: "33.33333333333333333333333333" },
+        currency: "USD",
+      },
+    });
+    expect(opening.postings[1]).toEqual({
+      account: "Equity:Opening-Balances",
+      units: { number: "-999.9999999999999999999999999", currency: "USD" },
+    });
+  });
+
   it("does not leave phantom income balances when transferring cost lots", () => {
     const directives: DirectiveJson[] = [
       {

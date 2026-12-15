@@ -63,9 +63,13 @@ export function blankCommentsAndStrings(
  * on raw unnormalized SQL). Shares the lexical rules of
  * {@link blankCommentsAndStrings}: no backslash escapes inside strings, and an
  * unclosed string literal or unclosed block comment leaves the remainder
- * untouched and stops the scan immediately.
+ * untouched and stops the scan immediately. The cost column guard uses
+ * "drop" to ignore an unclosed comment through EOF in its token stream.
  */
-export function stripBlockComments(query: string): string {
+export function stripBlockComments(
+  query: string,
+  unclosedComment: "keep" | "drop" = "keep",
+): string {
   if (!query.includes("/*")) return query;
   let out = "";
   let copied = 0;
@@ -79,8 +83,9 @@ export function stripBlockComments(query: string): string {
     }
     if (ch === "/" && query[at + 1] === "*") {
       const close = query.indexOf("*/", at + 2);
-      if (close === -1) break;
+      if (close === -1 && unclosedComment === "keep") break;
       out += `${query.slice(copied, at)} `;
+      if (close === -1) return out;
       copied = close + 2;
       at = close + 1;
     }

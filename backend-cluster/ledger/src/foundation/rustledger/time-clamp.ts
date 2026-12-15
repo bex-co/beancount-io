@@ -1,7 +1,10 @@
 import BigNumber from "bignumber.js";
 import type { AmountValue, DirectiveJson, PostingJson } from "@rustledger/wasm";
 import { perUnitFromTotalCost } from "./total-cost";
-import { roundWithPythonDecimalContext } from "./decimal-context";
+import {
+  normalizeEnginePerUnit,
+  withDecimalContext,
+} from "./decimal-context";
 import { firstAndLastDate } from "./interval-series";
 import { shiftIsoDate } from "./utc-date";
 
@@ -95,27 +98,28 @@ function fromSource(source: string): ScaledDecimal {
  * merge (`pos.units.number + units.number`) is. Without the rounding, exact
  * multi-term sums erase the dust beancount's intermediate rounding leaves
  * (a repeating total cost converts at +1e-25 USD, not zero).
+ * {@link withDecimalContext} also drops the scale a place per digit the
+ * rounding removes, as `Decimal`'s exponent does, so `formatScaled` never
+ * spells a phantom trailing zero the context rounding already dropped.
  */
 function addScaled(left: ScaledDecimal, right: ScaledDecimal): ScaledDecimal {
-  return {
-    value: roundWithPythonDecimalContext(left.value.plus(right.value)),
-    scale: Math.max(left.scale, right.scale),
-  };
+  return withDecimalContext(
+    left.value.plus(right.value),
+    Math.max(left.scale, right.scale),
+  );
 }
 
 /**
  * Python `Decimal.__mul__`: value product, scale = sum of operand scales —
  * then rounded to the 28-digit context, the way beancount's
- * `convert.get_cost` (`cost.number * units.number`) is.
+ * `convert.get_cost` (`cost.number * units.number`) is, with the same
+ * scale-drop as {@link addScaled}.
  */
 function multiplyScaled(
   left: ScaledDecimal,
   right: ScaledDecimal,
 ): ScaledDecimal {
-  return {
-    value: roundWithPythonDecimalContext(left.value.times(right.value)),
-    scale: left.scale + right.scale,
-  };
+  return withDecimalContext(left.value.times(right.value), left.scale + right.scale);
 }
 
 function negateScaled(decimal: ScaledDecimal): ScaledDecimal {
@@ -307,7 +311,7 @@ function costNumberPerUnit(
     case "per_unit":
       return fromSource(costNumber.value);
     case "per_unit_from_total":
-      return normalizeEnginePerUnit(costNumber.per_unit);
+      return normalizeEnginePerUnit(fromSource(costNumber.per_unit));
     case "total": {
       // beancount CostSpec booking: per-unit = total / ABS(units) — see
       // `perUnitFromTotalCost` (should not occur in a booked ledger; `null`
@@ -332,22 +336,8 @@ function costNumberPerUnit(
   }
 }
 
-/**
- * The engine derives `per_unit` from a total with its own division precision
- * (29 digits for a repeating quotient); beancount's
- * `booking_full.compute_cost_number` divides under its 28-digit Decimal
- * context, so restore that booking here. Values that already fit pass through
- * untouched — and a user-typed `per_unit` (no division involved, kept exact by
- * beancount) is never normalized, which is why this applies only to the
- * engine-derived kind. The scale follows the rounded value so the synthetic
- * postings below spell the booking the way beancount does.
- */
-function normalizeEnginePerUnit(source: string): ScaledDecimal {
-  const parsed = fromSource(source);
-  const rounded = roundWithPythonDecimalContext(parsed.value);
-  if (rounded.eq(parsed.value)) return parsed;
-  return { value: rounded, scale: rounded.decimalPlaces() ?? 0 };
-}
+/** `normalizeEnginePerUnit` lives in `decimal-context.ts`, shared with
+ * `journal-running-balance.ts` and `lot-inventory.ts`. */
 
 // ── balance_by_account ───────────────────────────────────────────────────────
 
