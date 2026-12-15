@@ -58,6 +58,9 @@ describe("a budget on an account that closed", () => {
 
   it("is closed before a day only once that day has passed", () => {
     const closeDates = closeDatesOf([
+      // The parent is opened and still open, as the read lists every declared
+      // account: only the child closed, so the parent is not closed before.
+      { account: "Income:Salary", openedAt: "2020-01-01" },
       { account: "Income:Salary:OldCo", closedAt: "2026-06-30" },
     ]);
     expect(closedBefore("Income:Salary:OldCo", "2026-07-01", closeDates)).toBe(
@@ -105,6 +108,42 @@ describe("a budget on an account that closed", () => {
       expect(closedBefore("Expenses:Food", "2026-09-30", allClosed)).toBe(
         false,
       );
+    });
+
+    // As the dashboard's budgetEnd and `bea report budget`'s budget_end
+    // (w1/469, w1/470): a parent the ledger never opens itself — no directive
+    // for Expenses:Food, only for the children it was split into — ends with
+    // the last of them, so an ended budget stops running and its Update is
+    // not offered, instead of running on against $0 actuals forever.
+    it("ends a parent the ledger never opens with the last of its children", () => {
+      const neverOpened = closeDatesOf([
+        {
+          account: "Expenses:Food:Groceries",
+          openedAt: "2024-01-01",
+          closedAt: "2026-09-30",
+        },
+        {
+          account: "Expenses:Food:Restaurants",
+          openedAt: "2024-01-01",
+          closedAt: "2026-08-15",
+        },
+      ]);
+      expect(budgetEndsOn("Expenses:Food", neverOpened)).toBe("2026-09-30");
+      expect(closedBefore("Expenses:Food", "2026-10-01", neverOpened)).toBe(
+        true,
+      );
+      // While a child is still open it runs on, and an account with nothing
+      // opened at or under it has no end.
+      const childOpen = closeDatesOf([
+        {
+          account: "Expenses:Food:Groceries",
+          openedAt: "2024-01-01",
+          closedAt: "2026-09-30",
+        },
+        { account: "Expenses:Food:Restaurants", openedAt: "2024-01-01" },
+      ]);
+      expect(budgetEndsOn("Expenses:Food", childOpen)).toBe(undefined);
+      expect(budgetEndsOn("Expenses:Travel", neverOpened)).toBe(undefined);
     });
 
     it("still ends a closed leaf at its own close", () => {
