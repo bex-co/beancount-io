@@ -10,6 +10,7 @@ import {
   readsClauseAlias,
   selectScopes,
 } from "./bql-select-scopes";
+import { stripBlockComments } from "./bql-guard-scans";
 import { type Token, tokenize } from "./bql-tokens";
 
 /**
@@ -79,34 +80,6 @@ export function costColumnError(query: string): QueryResult | undefined {
       },
     ],
   };
-}
-
-/**
- * `query` with `/* … *\/` block comments outside `'…'` / `"…"` literals
- * replaced by `" "` in one linear pass (no backslash escapes inside literals;
- * an unclosed `/*` runs to EOF).
- */
-function stripBlockComments(query: string): string {
-  if (!query.includes("/*")) return query;
-  let out = "";
-  let copied = 0;
-  for (let at = 0; at < query.length; at += 1) {
-    const ch = query[at];
-    if (ch === "'" || ch === '"') {
-      const close = query.indexOf(ch, at + 1);
-      if (close === -1) break;
-      at = close;
-      continue;
-    }
-    if (ch === "/" && query[at + 1] === "*") {
-      const close = query.indexOf("*/", at + 2);
-      out += `${query.slice(copied, at)} `;
-      if (close === -1) return out;
-      copied = close + 2;
-      at = close + 1;
-    }
-  }
-  return copied === 0 ? query : out + query.slice(copied);
 }
 
 function mentionsCostColumn(query: string): boolean {
