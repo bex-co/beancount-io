@@ -7,6 +7,9 @@ import {
   type ListResourcesResult,
 } from "@modelcontextprotocol/sdk/types.js";
 import { assembleMcpRegistry } from "../composition-root";
+import * as opClass from "../op-class";
+import { clearRateLimitShadows } from "../rate-limit";
+import * as redisCounter from "@/foundation/redis/redis-counter";
 import {
   LEDGERS_PER_RESOURCE_PAGE,
   MAX_LISTED_SOURCE_FILES,
@@ -64,20 +67,28 @@ function toolCtx(overrides: {
   } as unknown as McpRequestContext;
 }
 
-async function listUris(ctx: McpRequestContext): Promise<string[]> {
+async function listPage(
+  ctx: McpRequestContext,
+  params?: { cursor: string },
+  appConfig: AppConfig = config,
+): Promise<ListResourcesResult> {
   const [clientTransport, serverTransport] =
     InMemoryTransport.createLinkedPair();
-  const server = assembleMcpRegistry(ctx, config);
+  const server = assembleMcpRegistry(ctx, appConfig);
   await server.connect(serverTransport);
   const client = new Client({ name: "test", version: "1.0.0" });
   await client.connect(clientTransport);
   try {
-    const { resources } = await client.listResources();
-    return resources.map((resource) => resource.uri);
+    return await client.listResources(params);
   } finally {
     await client.close();
     await server.close();
   }
+}
+
+async function listUris(ctx: McpRequestContext): Promise<string[]> {
+  const { resources } = await listPage(ctx);
+  return resources.map((resource) => resource.uri);
 }
 
 describe("resources/list over the wire", () => {
@@ -240,24 +251,6 @@ describe("resources/list pages by the ledger catalog", () => {
     return ctx;
   }
 
-  async function listPage(
-    ctx: McpRequestContext,
-    params?: { cursor: string },
-  ): Promise<ListResourcesResult> {
-    const [clientTransport, serverTransport] =
-      InMemoryTransport.createLinkedPair();
-    const server = assembleMcpRegistry(ctx, config);
-    await server.connect(serverTransport);
-    const client = new Client({ name: "test", version: "1.0.0" });
-    await client.connect(clientTransport);
-    try {
-      return await client.listResources(params);
-    } finally {
-      await client.close();
-      await server.close();
-    }
-  }
-
   const ledgersOf = ({ resources }: ListResourcesResult): string[] => [
     ...new Set(
       resources.map((resource) =>
@@ -348,4 +341,154 @@ describe("resources/list pages by the ledger catalog", () => {
       expect(ctx.ledgerWorkflow.listLedgers).not.toHaveBeenCalled();
     },
   );
+});
+
+/**
+ * w31-routine/622: `resources/list` called `gateMcpCall` outside `try/catch`,
+ * letting scope, rate-limit, and store failures escape to the SDK as uncoded
+ * `-32603` errors without `data`/`hint`/`retryAfter` and bypassing ADR 0007 D7
+ * production error masking.
+ */
+describe("resources/list gate refusals (w31-routine/622)", () => {
+  const enforcingProd = {
+    env: "production",
+    api: { scopeEnforcement: "enforce" },
+  } as AppConfig;
+  const enforcingDev = {
+    env: "development",
+    api: { scopeEnforcement: "enforce" },
+  } as AppConfig;
+  const LEAK = 'select * from "leak_marker_ratelimit" where key = $1';
+
+  beforeEach(() => clearRateLimitShadows());
+  afterEach(() => {
+    jest.restoreAllMocks();
+    clearRateLimitShadows();
+  });
+
+  it("refuses a scope denial with -32003 FORBIDDEN and a structured envelope", async () => {
+    const openidOnly: Identity = {
+      userId: "user-scope",
+      method: "oauth",
+      scopes: new Set(["openid"]),
+      tokenId: "tok_scope",
+    };
+    const realRequireScopeClass = opClass.requireScopeClass;
+    jest
+      .spyOn(opClass, "requireScopeClass")
+      .mockImplementation((identity, _opId, mode) =>
+        realRequireScopeClass(
+          identity,
+          "MCP resource:unclassifiedListable",
+          mode,
+        ),
+      );
+    const ctx = toolCtx({
+      identity: openidOnly,
+      ledgers: [{ fullName: "alice/personal" }],
+    });
+
+    const error = await listPage(ctx, undefined, enforcingProd).catch(
+      (caught: unknown) => caught,
+    );
+
+    expect(error).toBeInstanceOf(McpError);
+    expect((error as McpError).code).toBe(-32003);
+    expect((error as McpError).data).toEqual({
+      code: "FORBIDDEN",
+      message: expect.any(String),
+      hint: 'Use a credential that holds the "ledger.write" scope.',
+    });
+    expect((error as McpError).message).not.toMatch(
+      /MCP error -?\d+:.*MCP error/,
+    );
+    expect(ctx.ledgerWorkflow.listLedgers).not.toHaveBeenCalled();
+    expect(ctx.services.ledgerData.getSourceFiles).not.toHaveBeenCalled();
+  });
+
+  it("refuses a rate-limit denial with -32000 RATE_LIMITED and retryAfter", async () => {
+    jest
+      .spyOn(redisCounter, "incrementInWindow")
+      .mockResolvedValue({ count: 301, resetInMs: 60_000 });
+    const ctx = toolCtx({
+      identity: { ...pinned, userId: "user-rl", tokenId: "tok_rl" },
+    });
+
+    const error = await listPage(ctx, undefined, enforcingProd).catch(
+      (caught: unknown) => caught,
+    );
+
+    expect(error).toBeInstanceOf(McpError);
+    expect((error as McpError).code).toBe(-32000);
+    expect((error as McpError).data).toMatchObject({
+      code: "RATE_LIMITED",
+      message: expect.any(String),
+      hint: expect.stringContaining("retryAfter"),
+      retryAfter: 60,
+    });
+    expect((error as McpError).message).toContain("Retry after: 60s");
+    expect(ctx.ledgerWorkflow.listLedgers).not.toHaveBeenCalled();
+    expect(ctx.services.ledgerData.getSourceFiles).not.toHaveBeenCalled();
+  });
+
+  it("masks unexpected gate failures as -32000 INTERNAL_SERVER_ERROR in production", async () => {
+    jest
+      .spyOn(redisCounter, "incrementInWindow")
+      .mockRejectedValue(new Error(LEAK));
+    const ctx = toolCtx({
+      identity: {
+        ...pinned,
+        userId: "user-mask-prod",
+        tokenId: "tok_mask_prod",
+      },
+    });
+
+    const error = await listPage(ctx, undefined, enforcingProd).catch(
+      (caught: unknown) => caught,
+    );
+
+    expect(error).toBeInstanceOf(McpError);
+    expect((error as McpError).code).toBe(-32000);
+    expect((error as McpError).data).toMatchObject({
+      code: "INTERNAL_SERVER_ERROR",
+      message: "Internal server error",
+      hint: expect.any(String),
+    });
+    expect(((error as McpError).data as { hint: string }).hint.trim()).not.toBe(
+      "",
+    );
+    expect((error as McpError).message).not.toContain("leak_marker");
+    expect(JSON.stringify((error as McpError).data)).not.toContain(
+      "leak_marker",
+    );
+    expect(ctx.ledgerWorkflow.listLedgers).not.toHaveBeenCalled();
+    expect(ctx.services.ledgerData.getSourceFiles).not.toHaveBeenCalled();
+  });
+
+  it("keeps unexpected gate failure detail outside production in a structured envelope", async () => {
+    jest
+      .spyOn(redisCounter, "incrementInWindow")
+      .mockRejectedValue(new Error(LEAK));
+    const ctx = toolCtx({
+      identity: {
+        ...pinned,
+        userId: "user-mask-dev",
+        tokenId: "tok_mask_dev",
+      },
+    });
+
+    const error = await listPage(ctx, undefined, enforcingDev).catch(
+      (caught: unknown) => caught,
+    );
+
+    expect(error).toBeInstanceOf(McpError);
+    expect((error as McpError).code).toBe(-32000);
+    expect((error as McpError).data).toMatchObject({
+      code: "INTERNAL_SERVER_ERROR",
+      message: LEAK,
+      hint: expect.any(String),
+    });
+    expect(ctx.ledgerWorkflow.listLedgers).not.toHaveBeenCalled();
+    expect(ctx.services.ledgerData.getSourceFiles).not.toHaveBeenCalled();
+  });
 });

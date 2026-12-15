@@ -903,7 +903,16 @@ export function assembleMcpRegistry(
       // Listing is gated like a read of each op it lists: enumeration
       // authorizes per service call, and the shared budget applies.
       for (const descriptor of listableResources) {
-        await gateMcpCall(mcpResourceOpId(descriptor.name), toolCtx, config);
+        try {
+          await gateMcpCall(mcpResourceOpId(descriptor.name), toolCtx, config);
+        } catch (error) {
+          return refuseMcpRequest(
+            error,
+            "MCP resource listing failed",
+            { resource: descriptor.name },
+            config,
+          );
+        }
       }
       // A failed enumeration lists nothing rather than failing the call —
       // discovery is advisory, and the per-read gate still guards every fetch.
