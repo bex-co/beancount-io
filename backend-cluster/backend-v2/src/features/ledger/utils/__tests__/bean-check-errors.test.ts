@@ -730,6 +730,43 @@ describe("diffBeanCheckErrors with a renamed account", () => {
       [],
     );
   });
+
+  // w31-routine/620: parent-to-child renames (including reverting a
+  // child-to-parent rename) must not double-rename `to` on the `after` side.
+  it("matches when renaming a parent account under itself (e.g. Assets:Bank -> Assets:Bank:Sub)", () => {
+    const parentToChild = { from: "Assets:Bank", to: "Assets:Bank:Sub" };
+    expect(
+      diffBeanCheckErrors(
+        [
+          error(
+            "Balance failed for Assets:Bank: expected 100 USD, got 0 USD",
+            "main.bean:2",
+          ),
+          error("Account Assets:Bank:Checking was never opened", "main.bean:3"),
+          error(
+            'Transaction "From Assets:Bank" posts to Assets:Bank without a price',
+            "main.bean:4",
+          ),
+        ],
+        [
+          error(
+            "Balance failed for Assets:Bank:Sub: expected 100 USD, got 0 USD",
+            "main.bean:2",
+          ),
+          error(
+            "Account Assets:Bank:Sub:Checking was never opened",
+            "main.bean:3",
+          ),
+          error(
+            'Transaction "From Assets:Bank" posts to Assets:Bank:Sub without a price',
+            "main.bean:4",
+          ),
+        ],
+        undefined,
+        parentToChild,
+      ),
+    ).toEqual([]);
+  });
 });
 
 // w31-routine/102: a delete's removeIncludes drops include lines, and bean-check

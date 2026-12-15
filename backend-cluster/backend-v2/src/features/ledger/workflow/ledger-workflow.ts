@@ -145,7 +145,12 @@ import {
   assertSafeRepoPath,
   encodeRepoPath,
 } from "@/features/ledger/utils/safe-repo-path";
-import { toBeanCheckErrors } from "@/features/ledger/utils/bean-check-errors";
+import {
+  toBeanCheckErrors,
+  type AccountRenaming,
+  type FileRenames,
+} from "@/features/ledger/utils/bean-check-errors";
+import { revertedAccountRename } from "@/features/ledger/utils/account-rename";
 import { assertKeepsEntryPoint } from "@/features/ledger/utils/ledger-entry-point";
 import { assertExplicitFileContentSize } from "@/features/ledger/utils/explicit-file-size";
 import { assertWritableText, decodeFileContent } from "@/shared/file-content";
@@ -193,6 +198,7 @@ import {
   REVERT_ORDINARY_COMMIT_HINT,
   REVERT_SWAP_HINT,
   revertChanges,
+  revertedFileRenames,
   revertedStatus,
   type GitBlob,
   type RevertOperation,
@@ -1899,7 +1905,10 @@ export class LedgerWorkflow implements ILedgerWorkflow {
     identity: Identity;
     ledgerId: string;
     input: RevertLedgerCommitCommand;
-    onProjectedFiles: (overlays: FileOverlay[]) => Promise<void>;
+    onProjectedFiles: (
+      overlays: FileOverlay[],
+      hint?: { renames?: FileRenames; account?: AccountRenaming },
+    ) => Promise<void>;
   }): Promise<Omit<RevertLedgerCommitResult, "validation">> {
     await this.authorization.authorizeOrThrow({
       principal: identity,
@@ -2049,13 +2058,22 @@ export class LedgerWorkflow implements ILedgerWorkflow {
     // A rename moved the ledger's bank mappings with the account, so its
     // revert moves them back after the files (w31-routine/150). The commit's
     // content says whether it renamed one, whatever its message (w31-routine/458).
+    const modified = modifiedTexts(files, atRevisions);
     const mappingMoves =
       (await this.accountRename?.revertedBankMappings({
         identity,
         ledgerId,
-        files: modifiedTexts(files, atRevisions),
+        files: modified,
       })) ?? [];
-    await onProjectedFiles(overlaysOf(plan.operations));
+    // Pre-existing errors follow a reverted same-content file rename back to
+    // its original path and a reverted account rename back to its original
+    // name, as renameLedgerFile and renameAccount do (w31-routine/620).
+    const renames = revertedFileRenames(files, atRevisions);
+    const account = revertedAccountRename(modified);
+    await onProjectedFiles(overlaysOf(plan.operations), {
+      ...(renames.size > 0 && { renames }),
+      ...(account && { account }),
+    });
     const summary = {
       sha: commitSha,
       subject,

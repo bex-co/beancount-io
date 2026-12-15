@@ -93,6 +93,39 @@ describe("withPostWriteValidation", () => {
       valid: false,
     });
   });
+
+  it("forwards renamed files and renamed accounts to bean-check diffing (w31-routine/620)", async () => {
+    const getErrors = jest
+      .fn()
+      .mockResolvedValueOnce([
+        {
+          message:
+            "Balance failed for Assets:QA:ErrNew: expected 999 USD, got 0 USD",
+          source: { filename: "err2.bean", lineno: 2 },
+        },
+      ])
+      .mockResolvedValueOnce([
+        {
+          message:
+            "Balance failed for Assets:QA:ErrOld: expected 999 USD, got 0 USD",
+          source: { filename: "err1.bean", lineno: 2 },
+        },
+      ]);
+    const { validation } = await withPostWriteValidation(
+      { ledgerData: { getErrors } as never },
+      IDENTITY,
+      "alice/main",
+      async () => "written",
+      new Map([["err2.bean", "err1.bean"]]),
+      { from: "Assets:QA:ErrNew", to: "Assets:QA:ErrOld" },
+    );
+    expect(validation).toEqual({
+      errorsBefore: 1,
+      errorsAfter: 1,
+      newErrors: [],
+      valid: true,
+    });
+  });
 });
 
 /**
@@ -165,4 +198,56 @@ describe("runWriteWithValidation commits", () => {
       checkError: "the ledger check failed",
     });
   });
+
+  it.each([true, false])(
+    "forwards onProjectedFiles renames and account hints on previewing=%s (w31-routine/620)",
+    async (previewing) => {
+      const beforeError = {
+        message:
+          "Balance failed for Assets:QA:ErrNew: expected 999 USD, got 0 USD",
+        source: { filename: "err2.bean", lineno: 2 },
+      };
+      const afterError = {
+        message:
+          "Balance failed for Assets:QA:ErrOld: expected 999 USD, got 0 USD",
+        source: { filename: "err1.bean", lineno: 2 },
+      };
+      const getErrors = jest
+        .fn()
+        .mockResolvedValueOnce([beforeError])
+        .mockResolvedValueOnce([afterError]);
+      const checkProjectedFiles = jest.fn().mockResolvedValue([afterError]);
+      const { validation } = await runWriteWithValidation({
+        services: {
+          ledgerData: { getErrors },
+          ledgerRepo: { checkProjectedFiles },
+        },
+        identity: IDENTITY,
+        ledgerId: "alice/main",
+        previewing,
+        run: async (onProjectedFiles) => {
+          await onProjectedFiles(
+            [
+              { path: "err2.bean", content: null },
+              {
+                path: "err1.bean",
+                content: "2026-01-05 balance Assets:QA:ErrOld 999 USD\n",
+              },
+            ],
+            {
+              renames: new Map([["err2.bean", "err1.bean"]]),
+              account: { from: "Assets:QA:ErrNew", to: "Assets:QA:ErrOld" },
+            },
+          );
+          return "done";
+        },
+      });
+      expect(validation).toEqual({
+        errorsBefore: 1,
+        errorsAfter: 1,
+        newErrors: [],
+        valid: true,
+      });
+    },
+  );
 });

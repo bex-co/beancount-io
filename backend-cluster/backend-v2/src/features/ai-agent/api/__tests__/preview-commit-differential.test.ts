@@ -597,6 +597,47 @@ const CASES: Case[] = [
     tool: "revertCommit",
     args: { sha: "c1" },
   },
+  {
+    // w31-routine/620: undoing a same-content file rename carries the moved
+    // file's pre-existing errors back to its original path on preview & commit.
+    name: "reverting a file rename whose file carries a pre-existing error adds none",
+    initial: [
+      {
+        "main.bean": 'include "err1.bean"\n',
+        "err1.bean": "2026-01-05 balance Assets:QA:ErrOld 999 USD\n",
+      },
+      {
+        "main.bean": 'include "err2.bean"\n',
+        "err2.bean": "2026-01-05 balance Assets:QA:ErrOld 999 USD\n",
+      },
+    ],
+    tool: "revertCommit",
+    args: { sha: "c1" },
+    newErrors: [],
+    after: {
+      "main.bean": 'include "err1.bean"\n',
+      "err1.bean": "2026-01-05 balance Assets:QA:ErrOld 999 USD\n",
+    },
+  },
+  {
+    // w31-routine/620: undoing an account rename carries the renamed account's
+    // pre-existing errors back to its original name on preview & commit.
+    name: "reverting an account rename whose account carries a pre-existing error adds none",
+    initial: [
+      {
+        "main.bean": "2026-01-05 balance Assets:QA:ErrOld 999 USD\n",
+      },
+      {
+        "main.bean": "2026-01-05 balance Assets:QA:ErrNew 999 USD\n",
+      },
+    ],
+    tool: "revertCommit",
+    args: { sha: "c1" },
+    newErrors: [],
+    after: {
+      "main.bean": "2026-01-05 balance Assets:QA:ErrOld 999 USD\n",
+    },
+  },
 ];
 
 const historyOf = (initial: Snapshot | Snapshot[]): Snapshot[] =>
@@ -626,7 +667,10 @@ describe.each(CASES)("$tool: $name", (c) => {
       }
       if (c.newErrors) {
         expect(verdict(previewed)).toMatchObject({
-          validation: { valid: false, newErrors: c.newErrors },
+          validation: {
+            valid: c.newErrors.length === 0,
+            newErrors: c.newErrors,
+          },
         });
       }
       // A preview writes nothing; the commit writes what the case says.

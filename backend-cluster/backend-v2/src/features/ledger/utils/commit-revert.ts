@@ -284,6 +284,42 @@ export function modifiedTexts(
   return texts;
 }
 
+/**
+ * Exact same-content file renames undone by reverting a commit: each file the
+ * commit added mapped to the file it removed (`addedPath` -> `removedPath`)
+ * when their blob shas match as an unambiguous 1:1 pair, so pre-existing
+ * bean-check errors follow the moved file back to its original path
+ * (w31-routine/620).
+ */
+export function revertedFileRenames(
+  files: readonly CommitFile[],
+  revisions: readonly { atCommit: GitBlob; atParent: GitBlob }[],
+): Map<string, string> {
+  const addedBySha = new Map<string, string[]>();
+  const removedBySha = new Map<string, string[]>();
+  for (const [index, { path, status }] of files.entries()) {
+    const revision = revisions[index];
+    if (!revision) continue;
+    if (status === "added" && revision.atCommit !== null) {
+      const paths = addedBySha.get(revision.atCommit.sha) ?? [];
+      paths.push(path);
+      addedBySha.set(revision.atCommit.sha, paths);
+    } else if (status === "removed" && revision.atParent !== null) {
+      const paths = removedBySha.get(revision.atParent.sha) ?? [];
+      paths.push(path);
+      removedBySha.set(revision.atParent.sha, paths);
+    }
+  }
+  const renames = new Map<string, string>();
+  for (const [sha, added] of addedBySha) {
+    const removed = removedBySha.get(sha);
+    if (added.length === 1 && removed?.length === 1) {
+      renames.set(added[0]!, removed[0]!);
+    }
+  }
+  return renames;
+}
+
 /** The first line of a commit message. */
 export function commitSubject(message: string | undefined): string {
   return (message ?? "").split("\n")[0]!.trim();

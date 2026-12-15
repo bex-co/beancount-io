@@ -6,6 +6,7 @@ import {
   planRevert,
   REVERT_MAX_RESTORED_BYTES,
   REVERT_TOO_LARGE_HINT,
+  revertedFileRenames,
   revertedStatus,
   type GitBlob,
 } from "../commit-revert";
@@ -280,6 +281,85 @@ describe("modifiedTexts", () => {
       ).toEqual([]);
     },
   );
+});
+
+describe("revertedFileRenames", () => {
+  it("maps an added file to the removed file with the exact same blob sha", () => {
+    expect(
+      revertedFileRenames(
+        [
+          { path: "err1.bean", status: "removed" },
+          { path: "err2.bean", status: "added" },
+          { path: "main.bean", status: "modified" },
+        ],
+        [
+          { atCommit: null, atParent: blob("same-sha") },
+          { atCommit: blob("same-sha"), atParent: null },
+          { atCommit: blob("m-after"), atParent: blob("m-before") },
+        ],
+      ),
+    ).toEqual(new Map([["err2.bean", "err1.bean"]]));
+  });
+
+  it("maps multiple unambiguous 1:1 renames and skips ambiguous duplicate shas", () => {
+    expect(
+      revertedFileRenames(
+        [
+          { path: "a1.bean", status: "removed" },
+          { path: "a2.bean", status: "added" },
+          { path: "b1.bean", status: "removed" },
+          { path: "b2.bean", status: "added" },
+          // Ambiguous 2:1 (two added with same sha as one removed)
+          { path: "dup-old.bean", status: "removed" },
+          { path: "dup-new1.bean", status: "added" },
+          { path: "dup-new2.bean", status: "added" },
+          // Ambiguous 1:2 (one added with same sha as two removed)
+          { path: "rem1.bean", status: "removed" },
+          { path: "rem2.bean", status: "removed" },
+          { path: "add1.bean", status: "added" },
+          // Different content sha (not a rename)
+          { path: "diff-old.bean", status: "removed" },
+          { path: "diff-new.bean", status: "added" },
+        ],
+        [
+          { atCommit: null, atParent: blob("sha-a") },
+          { atCommit: blob("sha-a"), atParent: null },
+          { atCommit: null, atParent: blob("sha-b") },
+          { atCommit: blob("sha-b"), atParent: null },
+          { atCommit: null, atParent: blob("sha-dup") },
+          { atCommit: blob("sha-dup"), atParent: null },
+          { atCommit: blob("sha-dup"), atParent: null },
+          { atCommit: null, atParent: blob("sha-rem") },
+          { atCommit: null, atParent: blob("sha-rem") },
+          { atCommit: blob("sha-rem"), atParent: null },
+          { atCommit: null, atParent: blob("sha-old") },
+          { atCommit: blob("sha-new"), atParent: null },
+        ],
+      ),
+    ).toEqual(
+      new Map([
+        ["a2.bean", "a1.bean"],
+        ["b2.bean", "b1.bean"],
+      ]),
+    );
+  });
+
+  it("returns an empty map for modified-only commits or missing blobs", () => {
+    expect(
+      revertedFileRenames(
+        [
+          { path: "main.bean", status: "modified" },
+          { path: "added.bean", status: "added" },
+          { path: "removed.bean", status: "removed" },
+        ],
+        [
+          { atCommit: blob("c"), atParent: blob("p") },
+          { atCommit: null, atParent: null },
+          { atCommit: null, atParent: null },
+        ],
+      ).size,
+    ).toBe(0);
+  });
 });
 
 describe("the revert message", () => {

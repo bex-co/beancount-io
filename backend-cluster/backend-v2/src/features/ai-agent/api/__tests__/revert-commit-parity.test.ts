@@ -16,6 +16,7 @@ import {
 } from "@/server/api/authorization";
 import { graphqlScopeMiddleware } from "@/server/graphql/scope-middleware";
 import { assembleMcpRegistry } from "@/server/api/composition-root";
+import { clearRateLimitShadows } from "@/server/api/rate-limit";
 import { startV1TestServer } from "@/server/rest/__tests__/v1-test-server";
 import { formatError } from "@/server/graphql/format-error";
 import { FavaApiError } from "@/foundation/fava/api-client";
@@ -125,6 +126,11 @@ beforeAll(async () => {
     validate: true,
   });
 });
+
+// Without resetting the in-process shadow counters, the whole file's MCP writes
+// as alice share a single minute's write budget and later tests fail as
+// RATE_LIMITED.
+beforeEach(() => clearRateLimitShadows());
 
 type Answer = {
   ok: boolean;
@@ -351,6 +357,13 @@ async function fixture(
         identity: caller,
         ledgerId: "alice/main",
         input: { from, to },
+      }),
+    /** A real renameLedgerFile commit, as any surface makes one. */
+    renameFile: (oldPath: string, newPath: string, updateIncludes = true) =>
+      workflow.renameLedgerFile({
+        identity: caller,
+        ledgerId: "alice/main",
+        input: { oldPath, newPath, updateIncludes },
       }),
     /** A commit pushed some other way, with its own message. */
     push: land,
@@ -1880,4 +1893,253 @@ describe.each(["rest", "gql", "mcp"])("revertCommit via %s", (surface) => {
       }
     });
   });
+
+  // w31-routine/620: revertLedgerCommit omitted `renames` (same-SHA file moves)
+  // and `account` (renamed accounts) when calling runWriteWithValidation, so
+  // reverting a clean file rename or account rename on a ledger with a
+  // pre-existing error falsely reported `valid: false` with that error in
+  // `newErrors`.
+  describe("reverting a file or account rename with pre-existing errors (w31-routine/620)", () => {
+    it("reports valid: true when reverting a file rename whose file holds a pre-existing error", async () => {
+      const INITIAL: Snapshot = {
+        "main.bean": 'include "err1.bean"\n',
+        "err1.bean": "2026-01-05 balance Assets:QA:ErrOld 999 USD\n",
+      };
+      const f = await fixture([INITIAL]);
+      try {
+        const renamed = await f.renameFile("err1.bean", "err2.bean", true);
+        expect(renamed.commit).toBe("c1");
+        expect(renamed.validation).toEqual({
+          errorsBefore: 1,
+          errorsAfter: 1,
+          newErrors: [],
+          valid: true,
+        });
+
+        const preview = await f.call(surface, { sha: "c1", dryRun: true });
+        expect(common(preview)).toMatchObject({
+          ok: true,
+          commit: undefined,
+          validation: {
+            errorsBefore: 1,
+            errorsAfter: 1,
+            newErrors: [],
+            valid: true,
+          },
+        });
+        expect(f.snapshot()).toEqual({
+          "main.bean": 'include "err2.bean"\n',
+          "err2.bean": INITIAL["err1.bean"],
+        });
+
+        const committed = await f.call(surface, { sha: "c1" });
+        expect(common(committed)).toMatchObject({
+          ok: true,
+          commit: "c2",
+          validation: {
+            errorsBefore: 1,
+            errorsAfter: 1,
+            newErrors: [],
+            valid: true,
+          },
+        });
+        expect(f.snapshot()).toEqual(INITIAL);
+      } finally {
+        await f.close();
+      }
+    });
+
+    it("reports valid: true when reverting an account rename whose account holds a pre-existing error", async () => {
+      const INITIAL: Snapshot = {
+        "main.bean": 'include "err.bean"\n',
+        "err.bean": "2026-01-05 balance Assets:QA:ErrOld 999 USD\n",
+      };
+      const f = await fixture([INITIAL]);
+      try {
+        const renamed = await f.rename("Assets:QA:ErrOld", "Assets:QA:ErrNew");
+        expect(renamed.commit).toBe("c1");
+        expect(renamed.validation).toEqual({
+          errorsBefore: 1,
+          errorsAfter: 1,
+          newErrors: [],
+          valid: true,
+        });
+
+        const preview = await f.call(surface, { sha: "c1", dryRun: true });
+        expect(common(preview)).toMatchObject({
+          ok: true,
+          commit: undefined,
+          validation: {
+            errorsBefore: 1,
+            errorsAfter: 1,
+            newErrors: [],
+            valid: true,
+          },
+        });
+
+        const committed = await f.call(surface, { sha: "c1" });
+        expect(common(committed)).toMatchObject({
+          ok: true,
+          commit: "c2",
+          validation: {
+            errorsBefore: 1,
+            errorsAfter: 1,
+            newErrors: [],
+            valid: true,
+          },
+        });
+        expect(f.snapshot()).toEqual(INITIAL);
+      } finally {
+        await f.close();
+      }
+    });
+
+    it("reports valid: true when reverting a parent account rename with multiple children holding pre-existing errors", async () => {
+      const INITIAL: Snapshot = {
+        "main.bean": [
+          "2026-01-05 balance Assets:Bank:Checking 100 USD",
+          "2026-01-05 balance Assets:Bank:Savings 200 USD",
+          "",
+        ].join("\n"),
+      };
+      const f = await fixture([INITIAL]);
+      try {
+        const renamed = await f.rename("Assets:Bank", "Assets:Cash");
+        expect(renamed.commit).toBe("c1");
+        expect(renamed.validation).toEqual({
+          errorsBefore: 2,
+          errorsAfter: 2,
+          newErrors: [],
+          valid: true,
+        });
+
+        for (const dryRun of [true, false]) {
+          const answer = await f.call(surface, { sha: "c1", dryRun });
+          expect(common(answer)).toMatchObject({
+            ok: true,
+            validation: {
+              errorsBefore: 2,
+              errorsAfter: 2,
+              newErrors: [],
+              valid: true,
+            },
+          });
+        }
+        expect(f.snapshot()).toEqual(INITIAL);
+      } finally {
+        await f.close();
+      }
+    });
+
+    it("reports valid: true when reverting a child-to-parent account rename whose account holds a pre-existing error", async () => {
+      const INITIAL: Snapshot = {
+        "main.bean": "2026-01-05 balance Assets:Bank:Sub 100 USD\n",
+      };
+      const f = await fixture([INITIAL]);
+      try {
+        const renamed = await f.rename("Assets:Bank:Sub", "Assets:Bank");
+        expect(renamed.commit).toBe("c1");
+        expect(renamed.validation).toEqual({
+          errorsBefore: 1,
+          errorsAfter: 1,
+          newErrors: [],
+          valid: true,
+        });
+
+        for (const dryRun of [true, false]) {
+          const answer = await f.call(surface, { sha: "c1", dryRun });
+          expect(common(answer)).toMatchObject({
+            ok: true,
+            validation: {
+              errorsBefore: 1,
+              errorsAfter: 1,
+              newErrors: [],
+              valid: true,
+            },
+          });
+        }
+        expect(f.snapshot()).toEqual(INITIAL);
+      } finally {
+        await f.close();
+      }
+    });
+
+    it("reports valid: true when reverting an account rename with a pre-existing wrong-currency budget", async () => {
+      const INITIAL: Snapshot = {
+        "main.bean": [
+          "2026-01-01 open Expenses:QA:Old USD",
+          '2026-01-01 custom "budget" Expenses:QA:Old "monthly" 100 EUR',
+          "",
+        ].join("\n"),
+      };
+      const f = await fixture([INITIAL]);
+      try {
+        const renamed = await f.rename("Expenses:QA:Old", "Expenses:QA:New");
+        expect(renamed.commit).toBe("c1");
+        expect(renamed.validation).toEqual({
+          errorsBefore: 0,
+          errorsAfter: 0,
+          newErrors: [],
+          valid: true,
+        });
+
+        for (const dryRun of [true, false]) {
+          const answer = await f.call(surface, { sha: "c1", dryRun });
+          expect(common(answer)).toMatchObject({
+            ok: true,
+            validation: {
+              errorsBefore: 0,
+              errorsAfter: 0,
+              newErrors: [],
+              valid: true,
+            },
+          });
+        }
+        expect(f.snapshot()).toEqual(INITIAL);
+      } finally {
+        await f.close();
+      }
+    });
+
+    it("still reports valid: false when reverting a commit that genuinely fixed an error", async () => {
+      const BROKEN_BALANCE: Snapshot = {
+        "main.bean": "2026-01-05 balance Assets:QA:ErrOld 999 USD\n",
+      };
+      const FIXED_BALANCE: Snapshot = {
+        "main.bean": [
+          "2026-01-01 open Assets:QA:ErrOld USD",
+          "2026-01-05 balance Assets:QA:ErrOld 999 USD",
+          "",
+        ].join("\n"),
+      };
+      const f = await fixture([BROKEN_BALANCE, FIXED_BALANCE]);
+      try {
+        for (const dryRun of [true, false]) {
+          const answer = await f.call(surface, { sha: "c1", dryRun });
+          expect(common(answer)).toMatchObject({
+            ok: true,
+            validation: {
+              errorsBefore: 0,
+              errorsAfter: 1,
+              newErrors: [
+                {
+                  message: "Account Assets:QA:ErrOld was never opened",
+                  source: "main.bean:1",
+                },
+              ],
+              valid: false,
+            },
+          });
+        }
+        expect(f.snapshot()).toEqual(BROKEN_BALANCE);
+      } finally {
+        await f.close();
+      }
+    });
+  });
 });
+
+// Without resetting the in-process shadow counters, the whole file's MCP writes
+// as alice share a single minute's write budget and later tests fail as
+// RATE_LIMITED.
+beforeEach(() => clearRateLimitShadows());

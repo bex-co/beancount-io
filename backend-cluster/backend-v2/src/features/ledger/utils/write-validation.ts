@@ -10,6 +10,7 @@ import {
   checkFailureMessage,
   toBeanCheckErrors,
   toWriteValidation,
+  type AccountRenaming,
   type BeanCheckError,
   type FileRenames,
   type WriteValidation,
@@ -63,28 +64,27 @@ export async function readBeanCheckErrors(
   return "errors" in read ? read.errors : [];
 }
 
-/**
- * Run a write, then report bean-check's verdict around it: the same `errors`
- * check before and after, diffed by message+source. A failed check never fails
- * a write that already committed, but it is reported as `checked: false`
- * rather than as a clean ledger: deleting the entry point used to read "No
- * new bean-check errors" because the check after it could not load (w23-routine/031).
- */
-export async function withPostWriteValidation<T>(
+type ValidationRenameHint = {
+  renames?: FileRenames;
+  account?: AccountRenaming;
+};
+
+async function runPostWriteValidation<T>(
   services: Partial<ValidationServices>,
   identity: Identity,
   ledgerId: string,
   write: () => Promise<T>,
-  /** Files the write moves: their errors are not new for having moved (w1/236). */
-  renames?: FileRenames,
+  getHint: () => ValidationRenameHint,
 ): Promise<{ written: T; validation: WriteValidation }> {
   const before = await tryReadBeanCheckErrors(services, identity, ledgerId);
   const written = await write();
   const after = await tryReadBeanCheckErrors(services, identity, ledgerId);
+  const { renames, account } = getHint();
   const validation = toWriteValidation(
     "errors" in before ? before.errors : [],
     "errors" in after ? after.errors : [],
     renames,
+    account,
   );
   const failure =
     "failure" in after
@@ -102,6 +102,29 @@ export async function withPostWriteValidation<T>(
 }
 
 /**
+ * Run a write, then report bean-check's verdict around it: the same `errors`
+ * check before and after, diffed by message+source. A failed check never fails
+ * a write that already committed, but it is reported as `checked: false`
+ * rather than as a clean ledger: deleting the entry point used to read "No
+ * new bean-check errors" because the check after it could not load (w23-routine/031).
+ */
+export async function withPostWriteValidation<T>(
+  services: Partial<ValidationServices>,
+  identity: Identity,
+  ledgerId: string,
+  write: () => Promise<T>,
+  /** Files the write moves: their errors are not new for having moved (w1/236). */
+  renames?: FileRenames,
+  /** Account the write renames: its errors follow the new name (w31-routine/114, w31-routine/620). */
+  account?: AccountRenaming,
+): Promise<{ written: T; validation: WriteValidation }> {
+  return runPostWriteValidation(services, identity, ledgerId, write, () => ({
+    renames,
+    account,
+  }));
+}
+
+/**
  * A preview's verdict when the write has no commit to read back: bean-check
  * over the files the write would leave behind, against the ledger's errors
  * now. Never refuses for new errors (a preview returns them), and a check that
@@ -113,11 +136,13 @@ async function projectedWriteValidation(
   ledgerId: string,
   overlays: FileOverlay[],
   renames?: FileRenames,
+  account?: AccountRenaming,
 ): Promise<WriteValidation> {
   try {
     // `allowInvalid`: a preview returns the new errors, it never refuses.
     return await gateFileWrite(services, identity, ledgerId, overlays, true, {
       renames,
+      account,
     });
   } catch (error) {
     validationLogger.warn("Projected bean-check failed", {
@@ -142,10 +167,17 @@ async function tryUnopenedBudgets(
   identity: Identity,
   ledgerId: string,
   overlays: FileOverlay[],
+  account?: AccountRenaming,
 ): Promise<{ errors: BeanCheckError[] } | { failure: string }> {
   try {
     return {
-      errors: await unopenedBudgets(services, identity, ledgerId, overlays),
+      errors: await unopenedBudgets(
+        services,
+        identity,
+        ledgerId,
+        overlays,
+        account,
+      ),
     };
   } catch (error) {
     validationLogger.warn("Budget check before the commit failed", {
@@ -201,35 +233,48 @@ export async function runWriteWithValidation<T>(params: {
   ledgerId: string;
   previewing: boolean;
   renames?: FileRenames;
+  account?: AccountRenaming;
   run: (
-    onProjectedFiles: (overlays: FileOverlay[]) => Promise<void>,
+    onProjectedFiles: (
+      overlays: FileOverlay[],
+      hint?: ValidationRenameHint,
+    ) => Promise<void>,
   ) => Promise<T>;
 }): Promise<{ written: T; validation: WriteValidation }> {
-  const { services, identity, ledgerId, previewing, renames, run } = params;
+  const { services, identity, ledgerId, previewing, run } = params;
+  let resolvedRenames = params.renames;
+  let resolvedAccount = params.account;
+  const recordHint = (hint?: ValidationRenameHint) => {
+    if (hint?.renames !== undefined) resolvedRenames = hint.renames;
+    if (hint?.account !== undefined) resolvedAccount = hint.account;
+  };
   if (!previewing) {
     let budgets: { errors: BeanCheckError[] } | { failure: string } = {
       errors: [],
     };
-    const { written, validation } = await withPostWriteValidation(
+    const { written, validation } = await runPostWriteValidation(
       services,
       identity,
       ledgerId,
       () =>
-        run(async (overlays) => {
+        run(async (overlays, hint) => {
+          recordHint(hint);
           budgets = await tryUnopenedBudgets(
             services,
             identity,
             ledgerId,
             overlays,
+            resolvedAccount,
           );
         }),
-      renames,
+      () => ({ renames: resolvedRenames, account: resolvedAccount }),
     );
     return { written, validation: withStrandedBudgets(validation, budgets) };
   }
   let projected: FileOverlay[] = [];
-  const written = await run(async (overlays) => {
+  const written = await run(async (overlays, hint) => {
     projected = overlays;
+    recordHint(hint);
   });
   return {
     written,
@@ -238,7 +283,8 @@ export async function runWriteWithValidation<T>(params: {
       identity,
       ledgerId,
       projected,
-      renames,
+      resolvedRenames,
+      resolvedAccount,
     ),
   };
 }

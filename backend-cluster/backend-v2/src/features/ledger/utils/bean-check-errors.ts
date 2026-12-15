@@ -430,13 +430,21 @@ export function diffBeanCheckErrors(
     error.source?.replace(/:\d+$/, "") ?? "";
   // A renamed account's errors name its new name after the write: keyed on
   // the old one, every one of them read as new (w31-routine/114). Both sides read the
-  // new name, so a quoted narration that keeps the old one still matches.
-  const named = account
-    ? (message: string) =>
-        renameAccountInMessage(message, account.from, account.to)
-    : (message: string) => message;
-  const messageOf = (error: BeanCheckError) =>
-    withoutEntryTag(named(error.message));
+  // new name, so a quoted narration that keeps the old one still matches; on
+  // the `after` side, names already at or under `to` are not renamed twice when
+  // `to` sits under `from` (w31-routine/620).
+  const messageBefore = account
+    ? (error: BeanCheckError) =>
+        withoutEntryTag(
+          renameAccountInMessage(error.message, account.from, account.to),
+        )
+    : (error: BeanCheckError) => withoutEntryTag(error.message);
+  const messageAfter = account
+    ? (error: BeanCheckError) =>
+        withoutEntryTag(
+          renameAccountInMessage(error.message, account.from, account.to, true),
+        )
+    : (error: BeanCheckError) => withoutEntryTag(error.message);
   const fileKey = (message: string, file: string) =>
     placedAcrossFiles(message) ? "" : file;
   // Each message's `before` errors, counted per file ("" for none).
@@ -444,7 +452,7 @@ export function diffBeanCheckErrors(
   for (const error of before) {
     // A moved file's errors did not appear with the move: keyed on the old
     // path every one of them read as new (w1/236).
-    const message = messageOf(error);
+    const message = messageBefore(error);
     const file = fileOf(error);
     const files = left.get(message) ?? new Map<string, number>();
     const at = fileKey(message, renames.get(file) ?? file);
@@ -457,11 +465,11 @@ export function diffBeanCheckErrors(
     return count > 0;
   };
   const unmatched = after.filter((error) => {
-    const message = messageOf(error);
+    const message = messageAfter(error);
     return !take(left.get(message), fileKey(message, fileOf(error)));
   });
   return unmatched.filter((error) => {
-    const files = left.get(messageOf(error));
+    const files = left.get(messageAfter(error));
     if (fileOf(error) === "") {
       return ![...(files?.keys() ?? [])].some((file) => take(files, file));
     }

@@ -270,13 +270,18 @@ export function changedLines(
  * (w31-routine/114). Engine prose, not source: there are no strings or comments to
  * skip, and a name ends at the first character that cannot continue it, so
  * the `:` in `Balance failed for Assets:Cash: expected …` closes the name and
- * `Assets:Cash:Petty` is a child.
+ * `Assets:Cash:Petty` is a child. When `skipTo` is set (matching the `after`
+ * side of a parent-to-child rename such as `Assets:Bank` -> `Assets:Bank:Sub`),
+ * occurrences already at or under `to` are left alone rather than renamed a
+ * second time (w31-routine/620).
  */
 export function renameAccountInMessage(
   message: string,
   from: string,
   to: string,
+  skipTo = false,
 ): string {
+  const guardTo = skipTo && to.startsWith(`${from}:`);
   let renamed = "";
   let last = 0;
   for (
@@ -289,6 +294,13 @@ export function renameAccountInMessage(
       isNameChar(message[i - 1]) ||
       message[i - 1] === ":" ||
       isNameChar(message[end])
+    ) {
+      continue;
+    }
+    if (
+      guardTo &&
+      message.startsWith(to, i) &&
+      !isNameChar(message[i + to.length])
     ) {
       continue;
     }
@@ -383,12 +395,14 @@ export function renamedAccounts(
 
 /**
  * The renames that could have made the first account token a commit changed,
- * the shortest `from` first: `<from>:<rest>` at the parent became
+ * the narrowest (longest) `from` first: `<from>:<rest>` at the parent became
  * `<to>:<rest>` at the commit, for `rest` empty or any run of trailing
  * components the two names share, each side keeping a root and a component.
- * A rename keeps every token where it was, so a file whose token count
- * changed is no rename, and the first file whose tokens differ names the
- * pair if any does.
+ * Narrowest first yields the tightest prefix pair that explains every change,
+ * avoiding over-broad matches on unrelated sibling accounts when validating
+ * a revert (w31-routine/620). A rename keeps every token where it was, so a
+ * file whose token count changed is no rename, and the first file whose
+ * tokens differ names the pair if any does.
  */
 function renameCandidates(
   files: readonly { before: string; after: string }[],
@@ -413,34 +427,26 @@ function renameCandidates(
         renamed.slice(0, renamed.length - rest).join(":"),
       ]);
     }
-    // Usually the first that fits: the token is `from` or one under it.
-    return pairs.reverse();
+    return pairs;
   }
   return [];
 }
 
 /**
- * The accounts a commit renamed, each by its name at the commit to its name
- * at the parent: the names reverting the commit gives them back (w31-routine/150).
- * Read from the commit's content alone, whatever its message says, so a
- * revert given its own message, and a revert of that, count (w31-routine/458).
- * Empty unless every file the commit modified (`before` at the parent,
- * `after` at the commit, at `path`) is exactly one rename of its parent, the
- * pair taken from the first account token the commit changed, and no new
- * name is one the parent already used, which renameAccount refuses as a
- * merge.
- *
- * A rename also rewrites each `document` filename that names a file it moves
- * out of the account's documents folder (w31-routine/181), and each option that names
- * the account by its equity leaf (w31-routine/214), so a file may differ from its
- * renamed parent in those, and a file may change in them alone, provided some
- * file names the account. The option is read under the account's own root,
- * the only equity root under which a rename rewrites it; a rename from before
- * w31-routine/214 left it as it was, and counts as well.
+ * The single account rename a commit performed, if every modified file is
+ * explained by one rename pair `[from, to]` (parent -> commit). Returns both
+ * the reverted prefix pair `{ from: to, to: from }` (commit -> parent, for
+ * validation when undoing the commit) and the exact per-account map (for
+ * moving bank mappings back).
  */
-export function accountsRenamedByCommit(
+function matchCommitAccountRename(
   files: readonly { path: string; before: string; after: string }[],
-): Map<string, string> {
+):
+  | {
+      reverted: { from: string; to: string };
+      accounts: Map<string, string>;
+    }
+  | undefined {
   for (const [from, to] of renameCandidates(files)) {
     const root = from.slice(0, from.indexOf(":"));
     const offsets = files.map((file) => accountTokenOffsets(file.before, from));
@@ -470,15 +476,51 @@ export function accountsRenamedByCommit(
       files.map((file) => file.before),
       to,
     );
-    const renamed = new Map(
+    const accounts = new Map(
       [...names].map((name) => [renameAccountName(name, from, to)!, name]),
     );
-    const merged = [...renamed.keys()].some(
+    const merged = [...accounts.keys()].some(
       (name) => used.has(name) && !names.has(name),
     );
-    if (!merged) return renamed;
+    if (!merged) return { reverted: { from: to, to: from }, accounts };
   }
-  return new Map();
+  return undefined;
+}
+
+/**
+ * The accounts a commit renamed, each by its name at the commit to its name
+ * at the parent: the names reverting the commit gives them back (w31-routine/150).
+ * Read from the commit's content alone, whatever its message says, so a
+ * revert given its own message, and a revert of that, count (w31-routine/458).
+ * Empty unless every file the commit modified (`before` at the parent,
+ * `after` at the commit, at `path`) is exactly one rename of its parent, the
+ * pair taken from the first account token the commit changed, and no new
+ * name is one the parent already used, which renameAccount refuses as a
+ * merge.
+ *
+ * A rename also rewrites each `document` filename that names a file it moves
+ * out of the account's documents folder (w31-routine/181), and each option that names
+ * the account by its equity leaf (w31-routine/214), so a file may differ from its
+ * renamed parent in those, and a file may change in them alone, provided some
+ * file names the account. The option is read under the account's own root,
+ * the only equity root under which a rename rewrites it; a rename from before
+ * w31-routine/214 left it as it was, and counts as well.
+ */
+export function accountsRenamedByCommit(
+  files: readonly { path: string; before: string; after: string }[],
+): Map<string, string> {
+  return matchCommitAccountRename(files)?.accounts ?? new Map();
+}
+
+/**
+ * The single account-prefix rename `{ from, to }` that reverting a commit
+ * performs (its name at the commit back to its name at the parent), or
+ * `undefined` when the commit is not a single account rename (w31-routine/620).
+ */
+export function revertedAccountRename(
+  files: readonly { path: string; before: string; after: string }[],
+): { from: string; to: string } | undefined {
+  return matchCommitAccountRename(files)?.reverted;
 }
 
 /**

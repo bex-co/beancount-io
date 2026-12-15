@@ -532,7 +532,10 @@ go with it to its new path, so renaming a file that carries errors reports
 none as new. A revert projects over the files the undo would leave; it is
 refused for a conflict with a later commit, never for new errors. Its commit
 checks the budgets over those files before it writes them, since the errors
-read after it never sees a budget it strands (w31-routine/171). It carries
+read after it never sees a budget it strands (w31-routine/171). Undoing a
+same-content file rename or an account rename carries the moved file's or
+renamed account's pre-existing errors with it, as `renameLedgerFile` and
+`renameAccount` do (w31-routine/620). It carries
 no entry map, so undoing a move reports an error a moved entry already had as
 new, in the file it returns to; `errorsBefore` and `errorsAfter` stay equal. The bank
 tools and the lifecycle and collaborator tools preview a summary (a sync

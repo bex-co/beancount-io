@@ -121,7 +121,10 @@ describe("LedgerWorkflow", () => {
     stripe: { listSubscriptions: jest.Mock };
     stores: { grantedStoreTiers: jest.Mock };
   };
-  let ledgerDataService: { getEntriesCountPerType: jest.Mock };
+  let ledgerDataService: {
+    getEntriesCountPerType: jest.Mock;
+    getErrors?: jest.Mock;
+  };
   let models: {
     user: { getById: jest.Mock };
     paidCustomer: {
@@ -4237,6 +4240,8 @@ describe("LedgerWorkflow", () => {
       projectedSourceFiles,
       journalOpens = [],
       journalCloses = [],
+      errorsBefore,
+      errorsAfter,
     }: {
       commitFiles: { filename: string; status: string }[];
       currentFiles?: { path: string; sha: string; content?: string }[];
@@ -4253,6 +4258,16 @@ describe("LedgerWorkflow", () => {
         account: string;
         date: string;
         source?: { path: string; lineno: number };
+      }[];
+      errorsBefore?: {
+        message: string;
+        source?: { filename: string; lineno: number };
+        code?: string;
+      }[];
+      errorsAfter?: {
+        message: string;
+        source?: { filename: string; lineno: number };
+        code?: string;
       }[];
     }) => {
       const repoGetAllCommits = jest.fn().mockResolvedValue({
@@ -4319,8 +4334,16 @@ describe("LedgerWorkflow", () => {
         jest.Mock
       >;
       reports.checkProjectedErrors = jest.fn().mockResolvedValue({
-        data: { success: true, data: [] },
+        data: { success: true, data: errorsAfter ?? [] },
       });
+      if (errorsBefore !== undefined || errorsAfter !== undefined) {
+        ledgerDataService.getErrors = jest
+          .fn()
+          .mockResolvedValueOnce(errorsBefore ?? [])
+          .mockResolvedValueOnce(errorsAfter ?? []);
+      } else {
+        delete ledgerDataService.getErrors;
+      }
       reports.getLedgerAccounts = jest.fn().mockResolvedValue({
         data: {
           success: true,
@@ -4890,6 +4913,174 @@ describe("LedgerWorkflow", () => {
           errorsBefore: 0,
           errorsAfter: 0,
           newErrors: [],
+        });
+      }
+    });
+
+    // w31-routine/620: exact repro — reverting a file rename or account rename
+    // whose moved file / renamed account has a pre-existing balance failure
+    // (E2001) must report valid: true with newErrors: [], while reverting a
+    // fix commit that reintroduces the failure still reports valid: false.
+    it("carries pre-existing balance error across reverted file rename (preview and commit)", async () => {
+      const fileText =
+        "2026-01-01 open Assets:QA:ErrOld USD\n2026-01-05 balance Assets:QA:ErrOld 999 USD\n";
+      const mainBefore = 'include "err1.bean"\n';
+      const mainAfter = 'include "err2.bean"\n';
+      const errMsg =
+        "Balance failed for Assets:QA:ErrOld: expected 999 USD, got 0 USD (999 too little)";
+      for (const dryRun of [true, false]) {
+        jest.clearAllMocks();
+        setupRevert({
+          commitFiles: [
+            { filename: "err1.bean", status: "removed" },
+            { filename: "err2.bean", status: "added" },
+            { filename: "main.bean", status: "modified" },
+          ],
+          currentFiles: [
+            { path: "err2.bean", sha: "blob-err", content: fileText },
+            { path: "main.bean", sha: "blob-main-after", content: mainAfter },
+          ],
+          blobs: {
+            [`${parentSha}:err1.bean`]: { sha: "blob-err", content: fileText },
+            [`${commitSha}:err2.bean`]: { sha: "blob-err", content: fileText },
+            [`${parentSha}:main.bean`]: {
+              sha: "blob-main-before",
+              content: mainBefore,
+            },
+            [`${commitSha}:main.bean`]: {
+              sha: "blob-main-after",
+              content: mainAfter,
+            },
+          },
+          dirs: { "": [{ path: "err2.bean", type: "file" }] },
+          accounts: ["Assets:QA:ErrOld"],
+          projectedSourceFiles: ["main.bean", "err1.bean"],
+          errorsBefore: [
+            {
+              message: errMsg,
+              source: { filename: "err2.bean", lineno: 2 },
+              code: "E2001",
+            },
+          ],
+          errorsAfter: [
+            {
+              message: errMsg,
+              source: { filename: "err1.bean", lineno: 2 },
+              code: "E2001",
+            },
+          ],
+        });
+
+        const result = await workflow.revertLedgerCommit({
+          identity: IDENTITY,
+          ledgerId,
+          input: { sha: commitSha, dryRun },
+        });
+        expect(result.validation).toEqual({
+          valid: true,
+          errorsBefore: 1,
+          errorsAfter: 1,
+          newErrors: [],
+        });
+      }
+    });
+
+    it("carries pre-existing balance error across reverted account rename (preview and commit)", async () => {
+      const before =
+        "2026-01-01 open Assets:QA:ErrOld USD\n2026-01-05 balance Assets:QA:ErrOld 999 USD\n";
+      const after =
+        "2026-01-01 open Assets:QA:ErrNew USD\n2026-01-05 balance Assets:QA:ErrNew 999 USD\n";
+      for (const dryRun of [true, false]) {
+        jest.clearAllMocks();
+        setupRevert({
+          commitFiles: [{ filename: "err2.bean", status: "modified" }],
+          currentFiles: [
+            { path: "err2.bean", sha: "blob-after", content: after },
+          ],
+          blobs: {
+            [`${parentSha}:err2.bean`]: { sha: "blob-before", content: before },
+            [`${commitSha}:err2.bean`]: { sha: "blob-after", content: after },
+          },
+          accounts: ["Assets:QA:ErrNew"],
+          projectedSourceFiles: ["main.bean", "err2.bean"],
+          errorsBefore: [
+            {
+              message:
+                "Balance failed for Assets:QA:ErrNew: expected 999 USD, got 0 USD (999 too little)",
+              source: { filename: "err2.bean", lineno: 2 },
+              code: "E2001",
+            },
+          ],
+          errorsAfter: [
+            {
+              message:
+                "Balance failed for Assets:QA:ErrOld: expected 999 USD, got 0 USD (999 too little)",
+              source: { filename: "err2.bean", lineno: 2 },
+              code: "E2001",
+            },
+          ],
+        });
+
+        const result = await workflow.revertLedgerCommit({
+          identity: IDENTITY,
+          ledgerId,
+          input: { sha: commitSha, dryRun },
+        });
+        expect(result.validation).toEqual({
+          valid: true,
+          errorsBefore: 1,
+          errorsAfter: 1,
+          newErrors: [],
+        });
+      }
+    });
+
+    it("still reports valid: false when reverting a fix commit reintroduces a balance error (preview and commit)", async () => {
+      const broken =
+        "2026-01-01 open Assets:QA:ErrOld USD\n2026-01-05 balance Assets:QA:ErrOld 999 USD\n";
+      const fixed =
+        "2026-01-01 open Assets:QA:ErrOld USD\n2026-01-05 balance Assets:QA:ErrOld 0 USD\n";
+      const errMsg =
+        "Balance failed for Assets:QA:ErrOld: expected 999 USD, got 0 USD (999 too little)";
+      for (const dryRun of [true, false]) {
+        jest.clearAllMocks();
+        setupRevert({
+          commitFiles: [{ filename: "err1.bean", status: "modified" }],
+          currentFiles: [
+            { path: "err1.bean", sha: "blob-fixed", content: fixed },
+          ],
+          blobs: {
+            [`${parentSha}:err1.bean`]: { sha: "blob-broken", content: broken },
+            [`${commitSha}:err1.bean`]: { sha: "blob-fixed", content: fixed },
+          },
+          accounts: ["Assets:QA:ErrOld"],
+          projectedSourceFiles: ["main.bean", "err1.bean"],
+          errorsBefore: [],
+          errorsAfter: [
+            {
+              message: errMsg,
+              source: { filename: "err1.bean", lineno: 2 },
+              code: "E2001",
+            },
+          ],
+        });
+
+        const result = await workflow.revertLedgerCommit({
+          identity: IDENTITY,
+          ledgerId,
+          input: { sha: commitSha, dryRun },
+        });
+        expect(result.validation).toEqual({
+          valid: false,
+          errorsBefore: 0,
+          errorsAfter: 1,
+          newErrors: [
+            {
+              message: errMsg,
+              source: "err1.bean:2",
+              code: "E2001",
+            },
+          ],
         });
       }
     });

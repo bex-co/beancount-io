@@ -7,6 +7,7 @@ import {
   renameAccountInText,
   renameAccountOptions,
   renamedAccounts,
+  revertedAccountRename,
 } from "../account-rename";
 
 const FROM = "Assets:Bank:Checking";
@@ -1189,5 +1190,73 @@ describe("accountsRenamedByCommit with an option it rewrote (w31-routine/214)", 
         })),
       ),
     ).toEqual(new Map([["Equity:NetIncome", "Equity:Results"]]));
+  });
+});
+
+// w31-routine/620: revertedAccountRename returns the single prefix pair
+// `{ from: commitName, to: parentName }` for validation when undoing a rename.
+describe("revertedAccountRename (w31-routine/620)", () => {
+  it("returns the commit->parent pair for a single account rename", () => {
+    const before = "2026-01-01 open Assets:QA:ErrOld USD\n";
+    const after = "2026-01-01 open Assets:QA:ErrNew USD\n";
+    expect(
+      revertedAccountRename([{ path: "err.bean", before, after }]),
+    ).toEqual({ from: "Assets:QA:ErrNew", to: "Assets:QA:ErrOld" });
+  });
+
+  it("returns the parent prefix pair when multiple children were renamed together", () => {
+    const before = [
+      "2026-01-01 open Assets:Bank:Checking USD",
+      "2026-01-01 open Assets:Bank:Savings USD",
+      "",
+    ].join("\n");
+    const after = renameAccountInText(
+      before,
+      "Assets:Bank",
+      "Assets:Cash",
+    ).text;
+    expect(
+      revertedAccountRename([{ path: "main.bean", before, after }]),
+    ).toEqual({ from: "Assets:Cash", to: "Assets:Bank" });
+  });
+
+  it("picks the narrowest pair when only a leaf account changed, leaving siblings untouched", () => {
+    const before = [
+      "2026-01-01 open Assets:Bank:Checking USD",
+      "2026-01-01 open Assets:Cash:Savings USD",
+      "",
+    ].join("\n");
+    const after = renameAccountInText(
+      before,
+      "Assets:Bank:Checking",
+      "Assets:Cash:Checking",
+    ).text;
+    expect(
+      revertedAccountRename([{ path: "main.bean", before, after }]),
+    ).toEqual({ from: "Assets:Cash:Checking", to: "Assets:Bank:Checking" });
+  });
+
+  it("returns undefined when a commit is not a single account rename", () => {
+    expect(revertedAccountRename([])).toBeUndefined();
+    expect(
+      revertedAccountRename([
+        {
+          path: "main.bean",
+          before: "2026-01-05 balance Assets:Cash 999 USD\n",
+          after: "2026-01-05 balance Assets:Cash 0 USD\n",
+        },
+      ]),
+    ).toBeUndefined();
+    expect(
+      revertedAccountRename([
+        {
+          path: "main.bean",
+          before:
+            "2026-01-01 open Assets:A USD\n2026-01-01 open Expenses:X USD\n",
+          after:
+            "2026-01-01 open Assets:B USD\n2026-01-01 open Expenses:Y USD\n",
+        },
+      ]),
+    ).toBeUndefined();
   });
 });
